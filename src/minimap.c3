@@ -25,11 +25,18 @@ struct MinimapSettings
 	float zoom_threshold;
 }
 
-MinimapSettings g_minimap_settings = {
+const MinimapSettings DEFAULT_SETTINGS = {
 	.enabled = true,
 	.size = 1.0f,
 	.zoom_threshold = MINIMAP_ZOOM_THRESHOLD,
 };
+
+MinimapSettings g_minimap_settings = DEFAULT_SETTINGS;
+
+fn void reset_settings()
+{
+	g_minimap_settings = DEFAULT_SETTINGS;
+}
 
 fn MinimapSettings settings()
 {

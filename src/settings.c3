@@ -1224,6 +1224,11 @@ fn SettingSpec spec(SettingId id)
 
 String[] g_font_options = { };
 
+fn void reset()
+{
+	g_font_options = { };
+}
+
 fn void set_font_options(String[] options)
 {
 	g_font_options = options;

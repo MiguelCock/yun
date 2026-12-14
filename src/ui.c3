@@ -38,6 +38,26 @@ fn void set_animations(bool enabled)
 	g_animations = enabled;
 }
 
+fn void reset()
+{
+	g_font = (RLFont) { };
+	g_size = BASE_SIZE;
+	g_layout_scale = 1.0f;
+	g_font_scale = 1.0f;
+	g_ui_scale = 1.0f;
+	g_corner_radius = 6.0f;
+	g_tooltip = "";
+	g_tooltip_shortcut = "";
+	g_tooltip_anchor = { 0.0f, 0.0f };
+	g_tooltip_active = false;
+	g_tooltip_last_frame = -10;
+	g_frame_count = 0;
+	g_tooltip_since = 0.0;
+	g_cursor = RLMouseCursor.DEFAULT;
+	g_cursor_priority = -1;
+	g_animations = true;
+}
+
 fn bool animations()
 {
 	return g_animations;

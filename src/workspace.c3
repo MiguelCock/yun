@@ -199,6 +199,11 @@ fn bool migrated()
 	return g_migrated;
 }
 
+fn void reset_migrated()
+{
+	g_migrated = false;
+}
+
 fn bool load(project::Project* project, canvas::Canvas* canvas, console::ConsoleManager* console_manager = null)
 {
 	if (project.root.len == 0) return false;
