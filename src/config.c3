@@ -640,8 +640,32 @@ fn void append_json_string(DString* out, String s)
 	for (usz i = 0; i < s.len; i++)
 	{
 		char c = s[i];
-		if (c == '"' || c == '\\') out.append_char('\\');
-		out.append_char(c);
+		switch (c)
+		{
+			case '"':
+				out.append_string("\\\"");
+			case '\\':
+				out.append_string("\\\\");
+			case '\n':
+				out.append_string("\\n");
+			case '\r':
+				out.append_string("\\r");
+			case '\t':
+				out.append_string("\\t");
+			case '\b':
+				out.append_string("\\b");
+			case '\f':
+				out.append_string("\\f");
+			default:
+				if ((int)c < 32)
+				{
+					(void)out.appendf("\\u%04x", (int)(int)c);
+				}
+				else
+				{
+					out.append_char(c);
+				}
+		}
 	}
 	out.append_char('"');
 }
@@ -674,6 +698,26 @@ fn void Config.save_path(&self, Path path, settings::SettingLayer scope)
 			append_json_string(&out, self.lsp[i].language);
 			out.append_string(": ");
 			append_json_string(&out, self.lsp[i].command);
+		}
+		out.append_string("},\n  \"run\": {");
+		for (sz i = 0; i < self.run_profiles.len(); i++)
+		{
+			if (i > 0) out.append_string(", ");
+			RunProfile* profile = &self.run_profiles[i];
+			append_json_string(&out, profile.name);
+			out.append_string(": {\"command\": ");
+			append_json_string(&out, profile.command);
+			out.append_string(", \"cwd\": ");
+			append_json_string(&out, profile.cwd);
+			out.append_string(", \"env\": {");
+			for (sz e = 0; e < profile.env.len(); e++)
+			{
+				if (e > 0) out.append_string(", ");
+				append_json_string(&out, profile.env[e].key);
+				out.append_string(": ");
+				append_json_string(&out, profile.env[e].value);
+			}
+			out.append_string("}}");
 		}
 		out.append_string("}");
 		if (skin::has_output(scope))

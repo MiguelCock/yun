@@ -492,3 +492,44 @@ fn void test_reload_skin()
 		(void)path::rmtree(root);
 	};
 }
+fn void test_run_profiles_survive_save_and_control_characters()
+{
+	@pool()
+	{
+		Path? tmp = path::temp_directory(tmem);
+		if (catch err = tmp) return;
+		Path? dir = tmp.append(tmem, "yun_config_run_roundtrip");
+		if (catch err = dir) return;
+		(void)path::rmtree(dir);
+		if (catch err = path::mkdir(dir, recursive: true)) return;
+		Path? file_path = dir.append(tmem, "config.json");
+		if (catch err = file_path) return;
+		Path file = file_path;
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		assert(c.apply_json(
+			"{\"run\":{\"build\":{\"command\":\"printf \\\"a\\\\nb\\\"\",\"cwd\":\"src\",\"env\":{\"MODE\":\"debug\"}}}}",
+			"",
+			settings::SettingLayer.GLOBAL
+		));
+		assert(c.run_profiles.len() == 1);
+		c.save_path(file, settings::SettingLayer.GLOBAL);
+
+		Config loaded;
+		loaded.init(tmem);
+		assert(loaded.load_path(file, "", settings::SettingLayer.GLOBAL));
+		assert(loaded.warnings.len() == 0);
+		assert(loaded.run_profiles.len() == 1);
+		assert(loaded.run_profiles[0].name.compare_to("build") == 0);
+		assert(loaded.run_profiles[0].command.compare_to("printf \"a\\nb\"") == 0);
+		assert(loaded.run_profiles[0].cwd.compare_to("src") == 0);
+		assert(loaded.run_profiles[0].env.len() == 1);
+		assert(loaded.run_profiles[0].env[0].key.compare_to("MODE") == 0);
+
+		c.destroy();
+		loaded.destroy();
+		(void)path::rmtree(dir);
+	};
+}
