@@ -1122,9 +1122,6 @@ fn void Lsp.handle_open(&self, String path, PieceTable* table)
 		return;
 	}
 
-	LspClient* client = self.ensure_client(language);
-	if (!client) return;
-
 	LspDoc doc;
 	doc.path = path.copy(self.allocator);
 	doc.uri = path_to_uri(self.allocator, path);
@@ -1139,6 +1136,7 @@ fn void Lsp.handle_open(&self, String path, PieceTable* table)
 	doc.hints_send_at = 0.0;
 	doc.hints_request_id = -1;
 	self.docs.push(doc);
+	(void)self.ensure_client(language);
 }
 
 fn void Lsp.handle_change(&self, String path, PieceTable* table)
@@ -1150,12 +1148,9 @@ fn void Lsp.handle_change(&self, String path, PieceTable* table)
 	lsp_free_inlay_hints(&doc.hints, self.allocator);
 	doc.hints_send_at = 0.0;
 	doc.hints_request_id = -1;
-	if (!doc.opened)
-	{
-		if (doc.text.len) doc.text.free(self.allocator);
-		doc.text = table.slice(0, table.length(), self.allocator);
-		return;
-	}
+	if (doc.text.len) doc.text.free(self.allocator);
+	doc.text = table.slice(0, table.length(), self.allocator);
+	if (!doc.opened) return;
 	LspClient* client = self.client_for(doc.language);
 	if (!client || client.status != LspStatus.READY) return;
 	@pool()
@@ -1531,6 +1526,7 @@ fn void Lsp.update(&self, double now)
 		LspDoc* doc = &self.docs[i];
 		if (doc.opened) continue;
 		LspClient* client = self.client_for(doc.language);
+		if (!client) client = self.ensure_client(doc.language);
 		if (!client || client.status != LspStatus.READY) continue;
 		@pool()
 		{
@@ -1538,11 +1534,6 @@ fn void Lsp.update(&self, double now)
 			client.send_notification("textDocument/didOpen", params);
 		};
 		doc.opened = true;
-		if (doc.text.len)
-		{
-			doc.text.free(self.allocator);
-			doc.text = "";
-		}
 	}
 	self.update_inlay_hints(now);
 }

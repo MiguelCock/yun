@@ -3359,6 +3359,11 @@ fn int main(String[] args)
 						&mods
 					);
 					lsp.set_root((String)project.root);
+					for (sz i = 0; i < project.cards.len(); i++)
+					{
+						FileCard* card = &project.cards[i];
+						if (card.buffer) lsp::lsp_did_open((String)card.path, card.buffer);
+					}
 					completion::completion_close();
 					import_index.start_scan(&project);
 					if (recovery::available(&project))
