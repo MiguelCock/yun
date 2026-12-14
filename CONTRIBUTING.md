@@ -19,43 +19,102 @@ Prefix every commit with the issue number:
 ```
 
 ## Pull requests
-1. Branch off `development` (see the `start-issue` opencode command).
+1. Branch off `development` (see the `start-issue` opencode command). Use a dedicated worktree for the issue; see [Parallel agents and worktrees](#parallel-agents-and-worktrees).
 2. Implement against the issue's acceptance criteria; keep its task checklist updated.
-3. Verify locally (below).
-4. Push and open a PR into `development` using the template; link `Closes #N`.
+3. Verify locally using the applicable rows in the [verification matrix](#verification-matrix).
+4. Push and open a PR into `development` using the template; link `Closes #N` only for issues the PR completes (see [Issue and PR closure](#issue-and-pr-closure)).
 5. Wait for CI to be green. The maintainer reviews and merges with **Squash and merge**, then deletes the branch. An authorized agent may also merge when the user explicitly asks.
 
 Merging a PR auto-closes any issue referenced with a closing keyword in the PR body (`Closes #N`, `Fixes #N`, `Resolves #N`) via `.github/workflows/close-linked-issues.yml`, since feature PRs merge into `development` rather than the default branch.
 
 The `start-issue` and `finish-issue` opencode commands automate steps 1 and 3-4.
 
-## Verify before pushing
-```
-scripts/build-tree-sitter.sh linux-x64   # grammar shared libraries (not committed)
-c3c build
-c3c test
-c3fmt --check $(git ls-files '*.c3')
-```
-CI runs the same checks on every pull request.
+## Verification matrix
 
-## Setup
+This section is the single canonical source for local and PR verification. `AGENTS.md`, the repo skills, `.opencode/command/finish-issue.md`, and `.github/pull_request_template.md` point here instead of restating the matrix. Run the rows that apply to your change before pushing; CI is the backstop, not a substitute for local checks.
+
+### Setup (once per clone)
+
 - C3 compiler `c3c` 0.8.4 or newer; `c3fmt` ships alongside it. CI pins 0.8.4.
-- Always clone with submodules, or initialize them in an existing clone:
-```
+- Clone with submodules, or initialize them in an existing clone:
+
+```sh
 git clone --recurse-submodules https://github.com/MiguelCock/yun.git
 git submodule update --init --recursive
 ```
+
 Submodules include `lib/lua54.c3l` and the tree-sitter `upstream/` sources under `lib/tree_sitter*.c3l/`.
-- The runtime static library is committed, but grammar libraries are not: build
-  them once after cloning with `scripts/build-tree-sitter.sh linux-x64` (they are
-  loaded lazily at runtime, so `c3c test` needs them). See [`docs/tree-sitter.md`](docs/tree-sitter.md).
-- Lua 5.4 is linked through `lib/lua54.c3l`; build it with `scripts/build-lua.sh` (the Linux archive is committed, Windows ships a prebuilt DLL).
+
+- On Linux install the native dependencies from `.github/workflows/ci.yml`: `libx11-dev libxrandr-dev libxinerama-dev libxi-dev libxcursor-dev libgl1-mesa-dev`.
+- Build grammar shared libraries once after cloning (they are not committed and are loaded lazily at runtime, so `c3c test` needs them): `scripts/build-tree-sitter.sh linux-x64`. See [`docs/tree-sitter.md`](docs/tree-sitter.md).
+- The Lua runtime is built with `scripts/build-lua.sh [target]`; the Linux static archive is committed, while CI and release builds rebuild it. See [`docs/mods.md`](docs/mods.md).
+
+### Matrix
+
+| Check | Command | Required when | CI / caveats |
+| --- | --- | --- | --- |
+| **Build** | `c3c build` | Every code, build, dependency, or build-script change. Must be clean with no `no-unused` warnings. | CI `build-test` job. |
+| **Test** | `c3c test` | Every C3 change and any build-script change that can affect tests. Build the grammar libraries first. | CI `build-test` job. |
+| **Format** | `c3fmt --check $(git ls-files '*.c3')` | Every PR touching C3 files. Fix with `c3fmt --in-place <files>`. | CI `build-test` job. |
+| **Selftest** | `c3c run -- --selftest` or `./build/yun --selftest`. On headless Linux prefix `xvfb-run -a` and set `LIBGL_ALWAYS_SOFTWARE=1`. | App shell, startup/teardown, frame loop, input routing, overlays, draw/UI changes, and move-only refactors touching those paths. Exits after a few frames. | CI `sanitize` job runs the sanitized smoke; run locally for app changes. |
+| **Sanitizer** | Tests: `ASAN_OPTIONS=detect_leaks=1 LSAN_OPTIONS=suppressions=scripts/asan-suppressions.txt c3c test --sanitize=address`. Build: `c3c build --sanitize=address`. Smoke: `ASAN_OPTIONS=detect_leaks=0 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./build/yun --selftest`. | Memory ownership, allocator, cleanup/teardown, threading, PTY, mods, or LSP lifecycle changes. Recommended for app-shell refactors. | CI `sanitize` job. `scripts/asan-suppressions.txt` covers third-party allocators only; do not add Yun leaks. |
+| **Visual** | `scripts/visual-check.sh [out-dir]`. Use a fresh output directory or remove stale `.yun/visual-out`; on headless Linux prefix `xvfb-run -a` and set `LIBGL_ALWAYS_SOFTWARE=1`. Inspect the captured screenshots manually. | App, draw, UI, shared component, theme/skin, settings, or overlay changes, new visual states, and visual-affecting refactors. | The script builds the app, runs the fixture visual suite, and asserts expected PNGs exist as non-empty valid images with positive dimensions. It does **not** compare pixels/goldens or judge appearance yet (#441), so manual review is required. Linux-first; macOS/Windows best effort. |
+| **Benchmark** | Micro: `c3c benchmark`. Render: `c3c build && LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./build/yun --benchmark=200 --benchmark-frames=240`. Locally `c3c run -- --benchmark`, `--benchmark=N`, and `--benchmark-frames=N` are also available. | Frame loop, update/render/draw, canvas, editor, highlighting, imports, search, allocator hot paths, or performance issues. Compare before/after on the same machine, build, fixture, and frame counts. | CI `benchmark` job is non-gating and prints timings only. |
+| **Docs checks** | Run the repository docs checks when present (`scripts/check-docs*`, being added under #460), and manually verify changed links, paths, anchors, navigation, release index entries, and stale claims. Run `git diff --check` before committing. | Any change to `docs/**`, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.opencode/**`, `.github/pull_request_template.md`, issue templates, release notes, or wiki source. | Docs checks are being added to CI under #460. Until they land, verify links and paths manually and state what was checked. |
+| **Grammar/ABI** | `scripts/check-tree-sitter-grammars.sh` and `scripts/check-tree-sitter-abi.sh` | Adding or changing vendored tree-sitter grammars, language registry entries, or runtime bindings. | CI `build-test` runs both. |
+
+### Reporting verification
+
+- The PR template's Verification section lists the applicable rows; check off only commands actually run on the final tree. If a check could not run (no display, platform not available), leave it unchecked and explain why in Notes.
+- Include docs checks in docs/process PRs, before/after numbers for benchmark changes, and the list of manually reviewed visual states for UI changes.
+- CI pins `c3c` 0.8.4; local compiler differences are not a reason to skip a failing gate.
+
+## Parallel agents and worktrees
+
+Yun development uses an adversarial multi-agent workflow: an author agent implements in a dedicated worktree, and an independent verifier tries to falsify the result before the maintainer reviews the PR.
+
+### Worktree and branch ownership
+
+- One issue/task gets one branch `<issue>-<slug>` in one dedicated git worktree off up-to-date `development`. Use absolute worktree paths; never edit the primary checkout or another agent's worktree.
+- One writer per worktree. Only the owning agent stages, commits, and pushes that branch. Verifiers and other agents read it read-only (`git show`, `git diff`, file reads) or create their own worktree.
+- Declare file/path ownership before starting. Do not edit paths owned by another issue or agent; coordinate interface changes in the issue instead. For example, the release/CI hardening work (#460) owns `.github/workflows/**`, `.github/ISSUE_TEMPLATE/**`, and `scripts/check-docs*`; skills/workflow work points to those interfaces without editing them.
+- Stage explicit paths and review `git diff --cached`; never commit build output, generated fixture directories, or unrelated worktree setup changes. Run `git diff --check` before committing.
+- Keep branches scoped to one issue. Do not force-push or rebase a shared branch someone else is reviewing unless the owner coordinates it.
+
+### Adversarial review
+
+- Author: implement against the issue's acceptance criteria, keep its checklist updated, run the applicable [verification matrix](#verification-matrix) rows, and inspect the diff for scope creep and stale claims.
+- Verifier (a separate agent or a fresh review pass): assume the work is wrong until proven otherwise. Compare every acceptance item, inspect files and line numbers, verify that claimed files exist and planned paths are clearly marked as planned, check links/commands/documentation claims, audit required verification evidence, and look for unrelated edits. Do not accept "looks good" without evidence.
+- Findings go back to the author with concrete `file:line` references and failing command output; the author fixes them in the owning worktree and the verifier rechecks. If author and verifier disagree, escalate to the maintainer or issue rather than merging on a split decision.
+- Self-review never replaces independent verification for structural refactors, release changes, or UI/workflow work. Stop at the open PR unless the user explicitly authorizes a merge.
+
+## Move-only refactors
+
+Structural PRs move code without changing behavior. See [`.opencode/skills/yun-safe-refactor/SKILL.md`](.opencode/skills/yun-safe-refactor/SKILL.md) for the full procedure.
+
+- One cohesive move per PR; no renames, signature changes, formatting sweeps, bug fixes, or features in the same PR. File follow-up issues.
+- Start from a clean baseline (`c3c build`, `c3c test`, format) and coordinate if the source file has uncommitted edits in another worktree. Work in your own worktree; do not move files someone else is editing.
+- Move whole functions/blocks verbatim with `git mv` where practical. Copy the file's `module` declaration and per-file imports; remove imports the source no longer uses; delete originals with no stubs, wrappers, or commented-out code. Keep the same module so `@private` helpers and tests remain reachable; sibling files never import each other.
+- `src/project/` currently contains `project.c3`, `paths.c3`, and `clusters.c3`. Further project split files (`layout.c3`, `open_job.c3`, `draw.c3`, `cards.c3`, `selection.c3`, `focus.c3`, `pointer.c3`, `update.c3`) and the `src/app/` helper folder are planned, not existing; create them only when the issue explicitly scopes that split.
+- Do not move protected ordering/ownership regions in a generic move: `main()` and its `defer` teardown chain, the single draw block and frame phase order, input/event order, the `Project` struct and lifecycle, stable `App` owner pointers, and the `run_command`/overlay chain require a dedicated reviewed change.
+- Verify with the applicable rows in the [verification matrix](#verification-matrix): code rows plus selftest; visual for app/draw/UI; benchmark when frame/update paths move; sanitizer when lifetimes or cleanup move; docs checks when docs/links change.
+- Review with `git diff --color-moved=zebra --stat` and `git diff --numstat`; deletions and additions should balance. Commit as `#N <area> split: <file>`.
+
+## Issue and PR closure
+
+- Keep the issue task checklist current as work lands. The PR body uses `Closes #N` (or `Fixes #N`/`Resolves #N`) only for issues the PR completes; use `Refs #N` or plain `#N` for related issues that stay open.
+- `.github/workflows/close-linked-issues.yml` closes every closing-keyword issue when the PR merges, including PRs into `development`. Do not close issues manually while their PR is open unless the issue is invalid, duplicate, or superseded; record the resolution in a comment.
+- Do not add `Closes` for an epic/parent issue until all its acceptance items and sub-issues are complete. Close epics after their children and verification.
+- Open PRs into `development` using the template and stop there. The maintainer reviews and squash-merges, then deletes the branch. An authorized agent may merge only when the user explicitly asks. Never push directly to `main`; release publishing is a separate tagged flow (see [`yun-release`](.opencode/skills/yun-release/SKILL.md)).
+- If a PR is abandoned or rejected, leave linked issues open and record the findings. Triage duplicates or invalid issues with a comment and label per [`yun-issue-triage`](.opencode/skills/yun-issue-triage/SKILL.md).
 
 ## Ground rules
 - Do not hand-edit vendored libraries (`lib/*.c3l`, `lib/lua54.c3l`); they are packed or submodules. The exception is the hand-maintained runtime binding `lib/tree_sitter.c3l/tree-sitter.c3i`, which may be extended when the runtime API is needed.
+- Do not hand-edit `.github/workflows/**`, `.github/ISSUE_TEMPLATE/**`, or `scripts/check-docs*` outside the issue that owns them; coordinate through the owning issue.
 - Keep a successful `c3c build` free of `no-unused` warnings.
 - Match the C3 style in `.opencode/skills/yun-development/SKILL.md`.
+- Do not claim planned files, templates, workflows, or checks exist before they land; mark them planned and link the owning issue.
+- Documentation changes must keep links, paths, shortcuts, versions, and behavior claims accurate. See [`yun-docs-wiki`](.opencode/skills/yun-docs-wiki/SKILL.md).
 
 ## License
 Yun is MIT-licensed (see [`LICENSE`](LICENSE)): use it freely, but any copy or fork must retain the copyright and license notice. By contributing you agree your changes are licensed under the same terms. Vendored libraries and assets keep their own licenses.
-
