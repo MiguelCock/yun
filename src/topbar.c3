@@ -380,35 +380,6 @@ fn float bar_text_y(Rect bar, float text_height)
 	return bar.y + (bar.height - text_height) / 2.0f;
 }
 
-fn usz next_utf8(String text, usz i)
-{
-	i++;
-	while (i < text.len && ((int)text[i] & 0xC0) == 0x80) i++;
-	return i;
-}
-
-fn String elide_text(RLFont font, String text, float size, float max_width)
-{
-	if (text.len == 0 || max_width <= 0.0f) return "";
-	if (rl::measure_text_ex(font, (ZString)text.ptr, size, 0.0f)[0] <= max_width) return text;
-
-	String ellipsis      = "...";
-	float ellipsis_width = rl::measure_text_ex(font, (ZString)ellipsis.ptr, size, 0.0f)[0];
-	if (max_width <= ellipsis_width) return "";
-
-	usz end       = 0;
-	usz last_good = 0;
-	while (end < text.len)
-	{
-		end = next_utf8(text, end);
-		String prefix = text[0:end];
-		if (rl::measure_text_ex(font, (ZString)prefix.ptr, size, 0.0f)[0] + ellipsis_width > max_width) break;
-		last_good = end;
-	}
-	if (last_good == 0) return "";
-	return string::format(tmem, "%s...", text[0:last_good]);
-}
-
 fn void draw_elided_row(
 	RLFont font,
 	String text,
@@ -423,7 +394,7 @@ fn void draw_elided_row(
 {
 	if (text.len == 0) return;
 	if (*y + row_height > bottom) return;
-	String shown = elide_text(font, text, text_size, max_width);
+	String shown = ui::elide_text(font, text, text_size, max_width);
 	if (shown.len == 0) return;
 	rl::draw_text_ex(font, (ZString)shown.ptr, { x, *y }, text_size, 0.0f, color);
 	*y += row_height;
@@ -519,7 +490,7 @@ fn void TopBar.draw_horizontal_status(
 			String name      = project_name;
 			float name_width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
 			float name_max   = right_start - name_x - (float)ui::px(12);
-			if (name_max > 0.0f && name_width > name_max) name = elide_text(font, name, text_size, name_max);
+			if (name_max > 0.0f && name_width > name_max) name = ui::elide_text(font, name, text_size, name_max);
 			if (name.len > 0)
 			{
 				name_width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
@@ -537,7 +508,7 @@ fn void TopBar.draw_horizontal_status(
 					float status_max = right_start - status_x - (float)ui::px(12);
 					if (status_max > 0.0f)
 					{
-						String shown_mode = elide_text(font, mode, text_size, status_max);
+						String shown_mode = ui::elide_text(font, mode, text_size, status_max);
 						if (shown_mode.len > 0)
 						{
 							rl::draw_text_ex(
@@ -553,7 +524,7 @@ fn void TopBar.draw_horizontal_status(
 							float folder_max = right_start - folder_x - (float)ui::px(12);
 							if (folder.len > 0 && folder_max > 0.0f)
 							{
-								String shown_folder = elide_text(font, folder, text_size, folder_max);
+								String shown_folder = ui::elide_text(font, folder, text_size, folder_max);
 								if (shown_folder.len > 0)
 								{
 									rl::draw_text_ex(
@@ -792,7 +763,7 @@ fn void TopBar.draw(
 				float max_w   = r.x + r.width - (float)ui::px(8) - label_x;
 				if (max_w > 0.0f)
 				{
-					String shown  = elide_text(font, label, button_text_size, max_w);
+					String shown  = ui::elide_text(font, label, button_text_size, max_w);
 					RLColor faded = color;
 					faded.a = (char)((float)((int)color.a & 0xFF) * expand);
 					rl::draw_text_ex(

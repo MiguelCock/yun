@@ -5,6 +5,7 @@ import std::io::path;
 import std::math;
 import yun::commands;
 import yun::config;
+import yun::ui;
 import yun::image_picker;
 import yun::keymap;
 import yun::settings;
@@ -704,5 +705,19 @@ fn void test_skin_page_reload_and_reset_actions()
 		p.destroy();
 		cfg.destroy();
 		(void)path::rmtree(root);
+	};
+}
+
+fn void test_value_column_uses_scaled_width()
+{
+	@pool()
+	{
+		Panel panel;
+		Rect frame = { .x = 10.0f, .y = 20.0f, .width = 800.0f, .height = 600.0f };
+		ui::set_ui_scale(1.0f);
+		assert(panel.value_x(frame) == 810.0f - (float)ui::px(240));
+		ui::set_ui_scale(2.0f);
+		assert(panel.value_x(frame) == 810.0f - (float)ui::px(240));
+		ui::set_ui_scale(1.0f);
 	};
 }

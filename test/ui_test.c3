@@ -186,3 +186,13 @@ fn void test_cursor_priority()
 	assert(cursor_requested() == RLMouseCursor.IBEAM);
 	reset_cursor();
 }
+
+fn void test_utf8_stepping_and_elision()
+{
+	assert(next_utf8("abc", 0) == 1);
+	assert(next_utf8("é", 0) == 2);
+	assert(next_utf8("éx", 0) == 2);
+	assert(next_utf8("éx", 2) == 3);
+	assert(elide_text((RLFont) { }, "", 10.0f, 10.0f).len == 0);
+	assert(elide_text((RLFont) { }, "abc", 10.0f, 0.0f).len == 0);
+}

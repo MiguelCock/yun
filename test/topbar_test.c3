@@ -116,9 +116,9 @@ fn void test_keyboard_selection()
 fn void test_next_utf8()
 {
 	String text = "aé…";
-	assert(next_utf8(text, 0) == 1);
-	assert(next_utf8(text, 1) == 3);
-	assert(next_utf8(text, 3) == 6);
+	assert(ui::next_utf8(text, 0) == 1);
+	assert(ui::next_utf8(text, 1) == 3);
+	assert(ui::next_utf8(text, 3) == 6);
 }
 fn void test_animated_button_width()
 {

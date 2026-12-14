@@ -138,35 +138,6 @@ fn String file_name_view(String path)
 	return path;
 }
 
-fn usz next_utf8(String text, usz i)
-{
-	i++;
-	while (i < text.len && ((int)text[i] & 0xC0) == 0x80) i++;
-	return i;
-}
-
-fn String elide(RLFont font, String text, float size, float max_width)
-{
-	if (text.len == 0 || max_width <= 0.0f) return "";
-	if (rl::measure_text_ex(font, (ZString)text.ptr, size, 0.0f)[0] <= max_width) return text;
-
-	String ellipsis      = "...";
-	float ellipsis_width = rl::measure_text_ex(font, (ZString)ellipsis.ptr, size, 0.0f)[0];
-	if (max_width <= ellipsis_width) return "";
-
-	usz end       = 0;
-	usz last_good = 0;
-	while (end < text.len)
-	{
-		end = next_utf8(text, end);
-		String prefix = text[0:end];
-		if (rl::measure_text_ex(font, (ZString)prefix.ptr, size, 0.0f)[0] + ellipsis_width > max_width) break;
-		last_good = end;
-	}
-	if (last_good == 0) return "";
-	return string::format(tmem, "%s...", text[0:last_good]);
-}
-
 fn Rect Connections.panel_rect(&self)
 {
 	Rect content = topbar::content_rect();
@@ -566,7 +537,7 @@ fn void Connections.draw(
 				: string::format(tmem, "%s %s", arrow, file_name_view(row.path));
 			draw_text(
 				font,
-				elide(font, first, 16.0f * text, max_x - x),
+				ui::elide_text(font, first, 16.0f * text, max_x - x),
 				x,
 				y + (float)ui::px(5),
 				16.0f * text,
@@ -583,7 +554,7 @@ fn void Connections.draw(
 			);
 			draw_text(
 				font,
-				elide(font, meta, 14.0f * text, max_x - x),
+				ui::elide_text(font, meta, 14.0f * text, max_x - x),
 				x,
 				y + (float)ui::px(23),
 				14.0f * text,
@@ -612,13 +583,19 @@ fn void Connections.draw(
 	{
 		String specifier = row.specifier.len > 0 ? row.specifier : "(module)";
 		String header    = string::format(tmem, "%s  %s:%d", specifier, file_name_view(row.path), (long)(row.line + 1));
-		draw_text(font, elide(font, header, 15.0f * text, detail_w), detail_x, detail_y, 15.0f * text, theme::current()
+		draw_text(
+			font,
+			ui::elide_text(font, header, 15.0f * text, detail_w),
+			detail_x,
+			detail_y,
+			15.0f * text,
+			theme::current()
 			.panel_text);
 		String path_line = row.resolved ? string::format(tmem, "-> %s", file_name_view(row.other))
 			: "external / unresolved";
 		draw_text(
 			font,
-			elide(font, path_line, 13.0f * text, detail_w),
+			ui::elide_text(font, path_line, 13.0f * text, detail_w),
 			detail_x,
 			detail_y + (float)ui::px(20),
 			13.0f * text,
@@ -642,7 +619,7 @@ fn void Connections.draw(
 		);
 		draw_text(
 			font,
-			elide(font, summary, 12.0f * text, detail_w),
+			ui::elide_text(font, summary, 12.0f * text, detail_w),
 			detail_x,
 			detail_y + (float)ui::px(38),
 			12.0f * text,
@@ -739,7 +716,7 @@ fn void Connections.draw(
 					: string::format(tmem, "%s  %s  (%d %s)", symbol.kind, name, (long)symbol.usages.len(), uses);
 				draw_text(
 					font,
-					elide(font, label, 13.0f * text, detail_w - (float)ui::px(8)),
+					ui::elide_text(font, label, 13.0f * text, detail_w - (float)ui::px(8)),
 					detail_x,
 					y + 3.0f,
 					13.0f * text,
@@ -772,7 +749,7 @@ fn void Connections.draw(
 						);
 						draw_text(
 							font,
-							elide(font, label, 12.0f * text, detail_w - (float)ui::px(20)),
+							ui::elide_text(font, label, 12.0f * text, detail_w - (float)ui::px(20)),
 							detail_x + (float)ui::px(14),
 							y + 2.0f,
 							12.0f * text,
