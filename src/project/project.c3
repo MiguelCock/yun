@@ -1244,6 +1244,7 @@ fn void Project.remove_card(&self, int index)
 	{
 		self.selected--;
 	}
+	self.invalidate_bounds();
 }
 
 fn bool Project.rename_card(&self, int index, String new_name)
