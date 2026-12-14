@@ -7,9 +7,11 @@ description: Use when changing src/main.c3, the frame loop, startup/teardown, in
 
 ## Ownership
 - `main()` owns window creation/config, startup ordering, the frame loop, argument parsing, and LIFO `defer` teardown. Do not move teardown into helpers with a different ordering.
+- `src/main.c3` (`module yun;`) is still the whole app shell. An `src/app/` helper split is planned and does **not** exist yet; do not create `src/app/` unless the issue explicitly scopes that split. Further project split files under `src/project/` are likewise planned, not existing (current files: `project.c3`, `paths.c3`, `clusters.c3`).
 - `App` holds stable pointers to long-lived owners (project, canvas, config, menus, panels, views). Do not store per-frame values there; keep loop scalars local until a `FrameState`/`AppState` split exists, then put per-frame values in `FrameState` and session state in `AppState`.
 - Shared mutable state has one owner. Overlays and views are created in `main()`, pointed to by `App`, destroyed by defers, and closed through `close_overlays`.
 - `apply_settings` takes explicit pointers and runs at startup (before `App` exists), every frame, and after a project opens. Keep it safe when project or console data is empty.
+- Work in the issue-owned worktree; never edit the primary checkout or another agent's worktree. See [parallel agents and worktrees](../../../CONTRIBUTING.md#parallel-agents-and-worktrees).
 
 ## Preserve frame phase order
 Current loop order (do not reorder casually):
@@ -25,9 +27,10 @@ Current loop order (do not reorder casually):
 
 - Overlays call `poll_global` when they did not consume input; keep that pattern so global shortcuts keep working.
 - Draw app and editor content inside the existing drawing block; never open a second begin/end pair.
+- Frame/update/render/input/overlay changes are behaviorally sensitive; follow [yun-safe-refactor](../yun-safe-refactor/SKILL.md) if moving code and [yun-performance](../yun-performance/SKILL.md) for frame/perf work.
 
 ## `run_command` and new features
-- `run_command` is a dispatcher: `CommandId` -> handler. Keep command definitions and keymaps in `commands.c3`; put new command families in separate files under `src/app/` (with `module yun;`) once that folder is introduced, and call them from the dispatcher.
+- `run_command` is a dispatcher: `CommandId` -> handler. Keep command definitions and keymaps in `commands.c3`; put new command families in separate files under `src/app/` (with `module yun;`) only once that planned folder is introduced by a scoping issue, and call them from the dispatcher. Do not create planned `src/app/*.c3` files speculatively.
 - Do not grow the switch with feature logic that belongs in a domain module.
 - New overlay wiring checklist:
   - Add a stable field to `App` and a local owner in `main()`.
@@ -37,10 +40,10 @@ Current loop order (do not reorder casually):
   - Draw it in the drawing block (screen space unless it belongs in the world).
   - Add its command, palette, and context-menu entries.
   - Add or update tests under `test/**` and a visual state.
-- New visual states go in `VISUAL_STATE_NAMES` and the expected list in `scripts/visual-check.sh`.
+- New visual states go in `VISUAL_STATE_NAMES` (`src/main.c3`) and the expected list in `scripts/visual-check.sh`. Review screenshots manually per [yun-visual-review](../yun-visual-review/SKILL.md).
 
 ## Entry points and suites
-- Keep `--selftest` (exits after a few frames), `--visual-suite=<dir>` (writes deterministic screenshots), `--benchmark`, `--benchmark=N`, and `--benchmark-frames=N` working.
-- `scripts/visual-check.sh` builds, creates a fixture project, runs the suite, and asserts every expected PNG.
-- App/draw changes need `c3c build`, `c3c test`, `c3fmt --check $(git ls-files '*.c3')`, `c3c run -- --selftest`, and `scripts/visual-check.sh`; perf changes also `--benchmark`.
-- For large-file moves follow `yun-safe-refactor`; for new files/folders follow `yun-module-organization`.
+- Keep `--selftest` (exits after a few frames), `--visual-suite=<dir>` (writes screenshots), `--benchmark`, `--benchmark=N`, and `--benchmark-frames=N` working.
+- `scripts/visual-check.sh` builds, creates a fixture project, runs the suite, and asserts every expected PNG exists as a non-empty valid image with positive dimensions. It does not compare pixels/goldens or clear stale output yet (#441); use a fresh output dir and review screenshots manually. On headless Linux use `xvfb-run -a` with `LIBGL_ALWAYS_SOFTWARE=1`.
+- Required checks: run the applicable rows in the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) — build, test, format for C3 changes; selftest and visual (`scripts/visual-check.sh` + manual review) for app/draw/UI changes; sanitizer for ownership/lifetime/threading changes; benchmark for frame/perf changes; docs checks for docs/links.
+- For large-file moves follow [yun-safe-refactor](../yun-safe-refactor/SKILL.md) and the [move-only refactor rules](../../../CONTRIBUTING.md#move-only-refactors); for new files/folders follow [yun-module-organization](../yun-module-organization/SKILL.md); for shared UI work follow [yun-ui-components](../yun-ui-components/SKILL.md).
