@@ -1,5 +1,8 @@
 name: Wiki
 
+# Requires the WIKI_TOKEN repository secret with write access to the wiki git
+# repository; see docs/contributing/release.md for setup and manual sync steps.
+
 on:
   workflow_dispatch:
     inputs:

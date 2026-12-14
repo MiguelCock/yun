@@ -34,5 +34,6 @@ in every file card.
 
 - [README](../README.md)
 - [Contributing](../CONTRIBUTING.md)
+- [Release and wiki process](contributing/release.md)
 - [Release history](../docs/releases/)
 - [Issue tracker](https://github.com/MiguelCock/yun/issues)
