@@ -233,18 +233,24 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 
 		for (usz i = 0; i < state.cards.len; i++)
 		{
-			Path? abs = absolute_path(tmem, (String)project.root, state.cards[i].path);
+			CardState saved = state.cards[i];
+			if (!math::is_finite(
+				saved.x
+			) || !math::is_finite(
+				saved.y
+			) || !math::is_finite(saved.w) || !math::is_finite(saved.h) || saved.w <= 0.0f || saved.h <= 0.0f) continue;
+			Path? abs = absolute_path(tmem, (String)project.root, saved.path);
 			if (catch err = abs) continue;
 			int index = project.find_card((String)abs);
 			if (index < 0) continue;
 			project.cards[index].rect = {
-				.x = state.cards[i].x,
-				.y = state.cards[i].y,
-				.width = state.cards[i].w,
-				.height = state.cards[i].h,
+				.x = saved.x,
+				.y = saved.y,
+				.width = saved.w,
+				.height = saved.h,
 			};
-			project.cards[index].open = state.cards[i].open;
-			project.cards[index].preview = state.cards[i].preview;
+			project.cards[index].open = saved.open;
+			project.cards[index].preview = saved.preview;
 			project.cards[index].restored = true;
 		}
 
@@ -256,23 +262,34 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 			int index = project.folder_by_path((String)abs);
 			if (index >= 0)
 			{
-				project.folders[index].collapsed = state.folders[i].collapsed;
+				FolderState saved = state.folders[i];
+				bool valid_x      = math::is_finite(saved.x);
+				bool valid_y      = math::is_finite(saved.y);
+				bool valid_w      = body_version && math::is_finite(saved.w) && saved.w > 0.0f;
+				bool valid_h      = body_version && math::is_finite(saved.h) && saved.h > 0.0f;
+				project.folders[index].collapsed = saved.collapsed;
 				project.folders[index].body = {
-					.x = state.folders[i].x,
-					.y = state.folders[i].y,
-					.width = body_version && state.folders[i].w > 0.0f ? state.folders[i].w
-						: ui::pxf(project::CLUSTER_COLLAPSED_WIDTH),
-					.height = body_version && state.folders[i].h > 0.0f ? state.folders[i].h
-						: ui::pxf(project::CLUSTER_COLLAPSED_BODY),
+					.x = valid_x ? saved.x : 0.0f,
+					.y = valid_y ? saved.y : 0.0f,
+					.width = valid_w ? saved.w : ui::pxf(project::CLUSTER_COLLAPSED_WIDTH),
+					.height = valid_h ? saved.h : ui::pxf(project::CLUSTER_COLLAPSED_BODY),
 				};
 				project.folders[index].bounds_valid = false;
 			}
 		}
 
-		canvas.camera.target = { state.camera.target_x, state.camera.target_y };
-		canvas.camera.zoom = state.camera.zoom;
+		float camera_x                         = math::is_finite(state.camera.target_x) ? state.camera.target_x : 0.0f;
+		float camera_y                         = math::is_finite(state.camera.target_y) ? state.camera.target_y : 0.0f;
+		float camera_zoom                      = math::is_finite(
+			state.camera.zoom
+		) && state.camera.zoom > 0.0f ? state.camera.zoom
+			: 1.0f;
+		canvas::CanvasSettings canvas_settings = canvas::settings();
+		camera_zoom = math::clamp(camera_zoom, canvas_settings.min_zoom, canvas_settings.max_zoom);
+		canvas.camera.target = { camera_x, camera_y };
+		canvas.camera.zoom = camera_zoom;
 		canvas.target.target = canvas.camera.target;
-		canvas.target.zoom = canvas.camera.zoom;
+		canvas.target.zoom = camera_zoom;
 
 		if (console_manager && state.version.compare_to(WORKSPACE_VERSION) == 0)
 		{

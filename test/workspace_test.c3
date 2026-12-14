@@ -296,3 +296,38 @@ fn void test_workspace_v4_folder_body_migration()
 		(void)path::rmtree(dir);
 	};
 }
+fn void test_workspace_rejects_invalid_camera_and_card_geometry()
+{
+	@pool()
+	{
+		Path? tmp = path::temp_directory(tmem);
+		if (catch err = tmp) return;
+		Path? d = tmp.append(tmem, "yun_ws_invalid_geometry");
+		if (catch err = d) return;
+		Path dir = d;
+		(void)path::rmtree(dir);
+		if (catch err = path::mkdir(dir, recursive: true)) return;
+		if (catch err = path::mkdir(dir.append(tmem, ".yun"))) return;
+		Path? card_path = dir.append(tmem, "a.c3");
+		if (catch err = card_path) return;
+		char[] content = { 'x' };
+		if (catch err = file::save(card_path, content)) return;
+		Path? wf = dir.append(tmem, ".yun/workspace.json");
+		if (catch err = wf) return;
+		char[] json = "{\"version\":\"5\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":-1.0},\"cards\":[{\"path\":\"a.c3\",\"x\":0.0,\"y\":0.0,\"w\":-10.0,\"h\":100.0}],\"folders\":[]}";
+		if (catch err = file::save(wf, json)) return;
+
+		Project p;
+		p.init(tmem);
+		p.root = dir.copy(tmem);
+		int card = p.add_card((String)card_path, { 0.0f, 0.0f });
+		assert(card >= 0);
+		canvas::Canvas canvas;
+		canvas.init();
+		assert(load(&p, &canvas));
+		assert(canvas.camera.zoom == 1.0f);
+		assert(canvas.target.zoom == 1.0f);
+		assert(!p.cards[card].restored);
+		(void)path::rmtree(dir);
+	};
+}
