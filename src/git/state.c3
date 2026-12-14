@@ -31,7 +31,7 @@ struct GitSettings
 	String default_remote;
 }
 
-GitSettings g_git_settings = {
+const GitSettings DEFAULT_SETTINGS = {
 	.binary = "git",
 	.auto_refresh = true,
 	.debounce_ms = 250,
@@ -39,9 +39,16 @@ GitSettings g_git_settings = {
 	.default_remote = "origin",
 };
 
+GitSettings g_git_settings = DEFAULT_SETTINGS;
+
 fn GitSettings settings()
 {
 	return g_git_settings;
+}
+
+fn void reset_settings()
+{
+	g_git_settings = DEFAULT_SETTINGS;
 }
 
 fn void set_settings(GitSettings value)

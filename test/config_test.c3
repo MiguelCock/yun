@@ -1,11 +1,11 @@
 module yun::config @test;
 
-import std::io::file;
 import std::io::path;
 import std::math;
 import yun::commands;
 import yun::settings;
 import yun::skin;
+import yun::test_support;
 
 fn void test_defaults()
 {
@@ -106,24 +106,15 @@ fn void test_malformed_file_warns()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_config_bad");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "config.json");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "{ not json")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-bad");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path f = tmp.write_text(tmem, "config.json", "{ not json");
 
 		Config c;
 		c.init(tmem);
 		c.reset();
 		assert(!c.load_path(f, "", settings::SettingLayer.GLOBAL));
 		assert(c.warnings.len() == 1);
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -131,19 +122,10 @@ fn void test_project_overrides_global()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_config_project");
-		if (catch err = d) return;
-		Path root = d;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-		Path? yun = root.append(tmem, ".yun");
-		if (catch err = yun) return;
-		if (catch err = path::mkdir(yun, recursive: true)) return;
-		Path? f = yun.append(tmem, "config.json");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "{\"app\":{\"theme\":\"light\"},\"editor\":{\"font_size\":20}}")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-project");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.write_text(tmem, ".yun/config.json", "{\"app\":{\"theme\":\"light\"},\"editor\":{\"font_size\":20}}");
 
 		Config c;
 		c.init(tmem);
@@ -157,8 +139,6 @@ fn void test_project_overrides_global()
 		assert(c.settings.get_string(settings::SettingId.APP_THEME).compare_to("light") == 0);
 		assert(c.settings.get_int(settings::SettingId.EDITOR_FONT_SIZE) == 20);
 		assert(c.settings.source(settings::SettingId.APP_THEME) == settings::SettingLayer.PROJECT);
-
-		(void)path::rmtree(root);
 	};
 }
 
@@ -166,15 +146,10 @@ fn void test_ensure_defaults_creates_valid_file()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_config_defaults");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "config.json");
-		if (catch err = f) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-defaults");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		Path f   = tmp.child(tmem, "config.json");
 
 		Config c;
 		c.init(tmem);
@@ -185,8 +160,6 @@ fn void test_ensure_defaults_creates_valid_file()
 		assert(c.settings.get_string(settings::SettingId.APP_THEME).compare_to("dark") == 0);
 		assert(c.settings.get_int(settings::SettingId.EDITOR_FONT_SIZE) == 16);
 		assert(c.warnings.len() == 0);
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -194,16 +167,9 @@ fn void test_save_load_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_config_save");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "config.json");
-		if (catch err = f) return;
-		Path file = f;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-save");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file = tmp.child(tmem, "config.json");
 
 		Config c;
 		c.init(tmem);
@@ -224,7 +190,6 @@ fn void test_save_load_roundtrip()
 
 		c.destroy();
 		loaded.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -232,16 +197,9 @@ fn void test_empty_chord_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_config_empty_chord");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "config.json");
-		if (catch err = f) return;
-		Path file = f;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-empty-chord");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file = tmp.child(tmem, "config.json");
 
 		Config c;
 		c.init(tmem);
@@ -257,7 +215,6 @@ fn void test_empty_chord_roundtrip()
 
 		c.destroy();
 		loaded.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -284,18 +241,10 @@ fn void test_keymap_scope_save()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_config_keymap_layers");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-
-		Path? gf = dir.append(tmem, "global.json");
-		if (catch err = gf) return;
-		Path? pf = dir.append(tmem, "project.json");
-		if (catch err = pf) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-keymap-layers");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path gf = tmp.child(tmem, "global.json");
+		Path pf = tmp.child(tmem, "project.json");
 
 		Config c;
 		c.init(tmem);
@@ -315,7 +264,6 @@ fn void test_keymap_scope_save()
 
 		c.destroy();
 		loaded.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_run_profiles()
@@ -352,32 +300,24 @@ fn void test_save_serializes_skin_overrides()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_skin_save_test");
-		if (catch err = dir) return;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? input = dir.append(tmem, "config.json");
-		if (catch err = input) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-save");
+		defer test_support::temp_dir_cleanup(&tmp);
 		String skin_json = "{\n  \"app\": {\"theme\": \"dark\"},\n  \"skin\": {\"surfaces\": {\"card\": {\"image\": \"paper.png\"}}, \"legacy\": true},\n  \"keymap\": {}\n}";
-		if (catch err = file::save(input, skin_json)) return;
-		skin::init_headless(tmem);
+		Path input       = tmp.write_text(tmem, "config.json", skin_json);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		Config c;
 		c.init(tmem);
-		assert(c.load_path(input, (String)dir, settings::SettingLayer.GLOBAL));
+		assert(c.load_path(input, (String)tmp.path, settings::SettingLayer.GLOBAL));
 		assert(c.warnings.len() == 0);
 		skin::set_surface_fit(skin::SurfaceId.CARD, skin::SurfaceFit.TILE, settings::SettingLayer.GLOBAL);
 		c.save_path(input, settings::SettingLayer.GLOBAL);
-		char[]? saved = file::load(tmem, input);
-		if (catch err = saved) return;
-		String raw = (String)saved;
+		String raw = (String)test_support::read_file(tmem, input);
 		assert(raw.contains("\"skin\""));
 		assert(raw.contains("\"image\":\"paper.png\""));
 		assert(raw.contains("\"fit\":\"tile\""));
 		assert(!raw.contains("legacy"));
 		c.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -385,23 +325,17 @@ fn void test_save_omits_empty_skin()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_skin_empty_test");
-		if (catch err = dir) return;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? input = dir.append(tmem, "config.json");
-		if (catch err = input) return;
-		skin::init_headless(tmem);
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-empty");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path input = tmp.child(tmem, "config.json");
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		Config c;
 		c.init(tmem);
 		c.save_path(input, settings::SettingLayer.GLOBAL);
-		char[]? saved = file::load(tmem, input);
-		if (catch err = saved) return;
-		assert(!((String)saved).contains("\"skin\""));
+		String saved = (String)test_support::read_file(tmem, input);
+		assert(!saved.contains("\"skin\""));
 		c.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -409,18 +343,13 @@ fn void test_project_save_contains_only_project_skin()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_skin_layers_test");
-		if (catch err = dir) return;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? gf = dir.append(tmem, "global.json");
-		if (catch err = gf) return;
-		Path? pf = dir.append(tmem, "project.json");
-		if (catch err = pf) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-layers");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path gf = tmp.child(tmem, "global.json");
+		Path pf = tmp.child(tmem, "project.json");
 
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		Config c;
 		c.init(tmem);
 		skin::set_preset("paper", settings::SettingLayer.GLOBAL);
@@ -428,22 +357,17 @@ fn void test_project_save_contains_only_project_skin()
 		c.save_path(gf, settings::SettingLayer.GLOBAL);
 		c.save_path(pf, settings::SettingLayer.PROJECT);
 
-		char[]? saved_global = file::load(tmem, gf);
-		if (catch err = saved_global) return;
-		String global_raw = (String)saved_global;
+		String global_raw = (String)test_support::read_file(tmem, gf);
 		assert(global_raw.contains("\"skin\""));
 		assert(global_raw.contains("\"preset\":\"paper\""));
 		assert(!global_raw.contains("\"cards\""));
 
-		char[]? saved_project = file::load(tmem, pf);
-		if (catch err = saved_project) return;
-		String project_raw = (String)saved_project;
+		String project_raw = (String)test_support::read_file(tmem, pf);
 		assert(project_raw.contains("\"skin\""));
 		assert(project_raw.contains("\"cards\":{\"style\":\"flat\"}"));
 		assert(!project_raw.contains("\"preset\""));
 
 		c.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -451,26 +375,18 @@ fn void test_reload_skin()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? root_opt = tmp.append(tmem, "yun_skin_reload_test");
-		if (catch err = root_opt) return;
-		Path root = root_opt;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-		Path? yun_opt = root.append(tmem, ".yun");
-		if (catch err = yun_opt) return;
-		Path yun = yun_opt;
-		if (catch err = path::mkdir(yun, recursive: true)) return;
-		Path? cfg_opt = yun.append(tmem, "config.json");
-		if (catch err = cfg_opt) return;
-		Path cfg = cfg_opt;
-		if (catch err = file::save(
-			cfg,
-			"{\"app\":{\"theme\":\"light\"},\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"/tmp/project-card.png\",\"opacity\":0.6}}}}"
-		)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-reload");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root           = tmp.path;
+		Path expected_image = tmp.child(tmem, ".yun/card.png");
+		(void)tmp.write_text(
+			tmem,
+			".yun/config.json",
+			"{\"app\":{\"theme\":\"light\"},\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"card.png\",\"opacity\":0.6}}}}"
+		);
 
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		Config c;
 		c.init(tmem);
 		c.reset();
@@ -480,31 +396,23 @@ fn void test_reload_skin()
 		c.reload_skin((String)root);
 
 		assert(skin::preset().compare_to("glass") == 0);
-		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("/tmp/project-card.png") == 0);
-		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to("/tmp/project-card.png") == 0);
+		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("card.png") == 0);
+		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
 		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);
 		assert(c.settings.get_string(settings::SettingId.APP_THEME).compare_to("dracula") == 0);
 		assert(c.key_binding(commands::CommandId.SAVE).compare_to("Ctrl+Alt+S") == 0);
 		assert(c.lsp_command("c3").compare_to("c3-lsp") == 0);
 
-		skin::shutdown();
 		c.destroy();
-		(void)path::rmtree(root);
 	};
 }
 fn void test_run_profiles_survive_save_and_control_characters()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_config_run_roundtrip");
-		if (catch err = dir) return;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? file_path = dir.append(tmem, "config.json");
-		if (catch err = file_path) return;
-		Path file = file_path;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-run-roundtrip");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file = tmp.child(tmem, "config.json");
 
 		Config c;
 		c.init(tmem);
@@ -530,6 +438,5 @@ fn void test_run_profiles_survive_save_and_control_characters()
 
 		c.destroy();
 		loaded.destroy();
-		(void)path::rmtree(dir);
 	};
 }

@@ -1556,6 +1556,13 @@ fn void lsp_set_active(Lsp* lsp)
 	active_lsp = lsp;
 }
 
+fn void reset_globals()
+{
+	active_lsp = null;
+	g_lsp_debug_checked = false;
+	g_lsp_debug = false;
+}
+
 fn void lsp_did_open(String path, PieceTable* table)
 {
 	if (active_lsp) active_lsp.handle_open(path, table);

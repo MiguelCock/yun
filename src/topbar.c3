@@ -32,6 +32,11 @@ enum TopBarPosition : int
 
 TopBarPosition g_position = TopBarPosition.TOP;
 
+fn void reset()
+{
+	g_position = TopBarPosition.TOP;
+}
+
 fn void set_position(TopBarPosition position)
 {
 	g_position = position;

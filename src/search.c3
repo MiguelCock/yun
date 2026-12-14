@@ -45,7 +45,19 @@ struct SearchSettings
 	int preview_length;
 }
 
-SearchSettings g_search_settings = { 2, 200, 2000, 4, 150, 120 };
+const SearchSettings DEFAULT_SETTINGS = { 2, 200, 2000, 4, 150, 120 };
+
+SearchSettings g_search_settings = DEFAULT_SETTINGS;
+
+fn SearchSettings settings()
+{
+	return g_search_settings;
+}
+
+fn void reset_settings()
+{
+	g_search_settings = DEFAULT_SETTINGS;
+}
 
 fn void set_settings(SearchSettings s)
 {

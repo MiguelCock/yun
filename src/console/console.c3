@@ -34,7 +34,7 @@ struct ConsoleSettings
 	bool pty;
 }
 
-ConsoleSettings g_console_settings = {
+const ConsoleSettings DEFAULT_SETTINGS = {
 	.max_lines = DEFAULT_MAX_LINES,
 	.max_output_kb = (int)(DEFAULT_MAX_BYTES / 1024),
 	.history_size = DEFAULT_HISTORY,
@@ -51,6 +51,13 @@ ConsoleSettings g_console_settings = {
 	.restore_sessions = true,
 	.pty = false,
 };
+
+ConsoleSettings g_console_settings = DEFAULT_SETTINGS;
+
+fn void reset_settings()
+{
+	g_console_settings = DEFAULT_SETTINGS;
+}
 
 fn void set_settings(ConsoleSettings settings)
 {

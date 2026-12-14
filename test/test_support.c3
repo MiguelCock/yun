@@ -1,0 +1,480 @@
+module yun::test_support;
+
+import libc;
+import std::collections::list;
+import std::encoding::base64;
+import std::io::file;
+import std::io::path;
+import std::os::posix;
+import std::os::process;
+import std::os::win32;
+import std::time;
+import std::time::clock;
+import yun::canvas;
+import yun::console;
+import yun::editor;
+import yun::git;
+import yun::imports;
+import yun::lsp;
+import yun::minimap;
+import yun::mods;
+import yun::notify;
+import yun::project;
+import yun::search;
+import yun::settings;
+import yun::skin;
+import yun::theme;
+import yun::topbar;
+import yun::ui;
+import yun::workspace;
+
+const String TINY_PNG_BASE64  = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR42mP4z8DAAMIM/////w8AH+4F+2BscPIAAAAASUVORK5CYII=";
+const String TINY_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABgj/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABykX//Z";
+
+int g_temp_counter;
+
+<*
+ Test support foundation for unique fixtures, fail-fast setup, tool probes, and singleton
+ resets.
+
+ Temporary directories:
+ `TempDir tmp = test_support::temp_dir(tmem, "feature");`
+ `defer test_support::temp_dir_cleanup(&tmp);`
+ C3 has no RAII destructors, so cleanup is an explicit helper. `defer` runs on regular
+ scope exits; if a test panics, the unique path is left behind rather than colliding with
+ another test.
+
+ Setup failures use `fail`, `require`, `require_command`, or `require_tool`, which panic
+ through an assertion-like message instead of silently returning. `skip(reason)` writes an
+ explicit `[SKIP]` line directly to process stderr and returns; callers must return after it.
+
+ Singleton resets: `reset_ui`, `reset_theme`, `reset_skin(allocator)`, `reset_settings`,
+ `reset_topbar`, `reset_canvas`, `reset_imports`, `reset_editor`, `reset_console`,
+ `reset_git`, `reset_lsp`, `reset_mods`, `reset_search`, `reset_minimap`,
+ `reset_workspace`, and `reset_all(allocator)`. Per-test instances (`Config`, `Settings`,
+ `Project`, `Notifier`, `Mods`, `Lsp`, `Canvas`, consoles) are caller-owned; destroy them
+ with their own `destroy()` calls.
+*>
+struct TempDir
+{
+	Path path;
+	Allocator allocator;
+	bool active;
+}
+
+fn ulong temp_process_id()
+{
+	$if env::WIN32:
+		return (ulong)win32::getCurrentProcessId();
+	$else
+		return (ulong)posix::getpid();
+	$endif
+}
+
+<*
+ Create a unique temporary directory under the platform temp directory.
+ Never uses a fixed name or `/tmp/opencode`. Fails the test if creation fails.
+*>
+fn TempDir temp_dir(Allocator allocator, String prefix = "yun-test")
+{
+	Path? base_opt = path::temp_directory(tmem);
+	if (catch err = base_opt) unreachable("test setup: system temp directory unavailable");
+	Path base = base_opt;
+	for (int attempt = 0; attempt < 16; attempt++)
+	{
+		g_temp_counter++;
+		String name = string::format(
+			tmem,
+			"%s-%d-%d-%d-%d",
+			prefix,
+			(long)temp_process_id(),
+			(long)time::now(),
+			(long)clock::now(),
+			(long)g_temp_counter
+		);
+		Path? candidate_opt = base.append(tmem, name);
+		if (catch err = candidate_opt) unreachable("test setup: temp path too long for %s", prefix);
+		Path candidate = candidate_opt;
+		bool? made     = path::mkdir(candidate, recursive: true);
+		if (catch err = made) unreachable("test setup: could not create temp directory %s", (String)candidate);
+		if (!(bool)made) continue;
+		Path owned = (Path)((String)candidate).copy(allocator);
+		return { .path = owned, .allocator = allocator, .active = true };
+	}
+	unreachable("test setup: could not create a unique temp directory for %s", prefix);
+	return { };
+}
+
+<*
+ Recursively remove a TempDir and release its path. Safe to call twice.
+*>
+fn void temp_dir_cleanup(TempDir* dir)
+{
+	if (!dir.active) return;
+	(void)path::rmtree(dir.path);
+	if (((String)dir.path).len) ((String)dir.path).free(dir.allocator);
+	dir.path = (Path)"";
+	dir.active = false;
+}
+
+fn Path join_path(Allocator allocator, Path base, String relative)
+{
+	Path? joined = base.append(allocator, relative);
+	if (catch err = joined) unreachable("test setup: invalid path %s + %s", (String)base, relative);
+	Path result = joined;
+	return result;
+}
+
+fn Path TempDir.child(&self, Allocator allocator, String relative)
+{
+	return join_path(allocator, self.path, relative);
+}
+
+fn Path TempDir.make_dir(&self, Allocator allocator, String relative)
+{
+	Path full = join_path(allocator, self.path, relative);
+	if (path::is_dir(full)) return full;
+	if (catch err = path::mkdir(
+		full,
+		recursive: true
+	)) unreachable("test setup: could not create directory %s", (String)full);
+	assert(path::is_dir(full), "test setup: directory was not created: %s", (String)full);
+	return full;
+}
+
+<*
+ Write a file under the TempDir, creating parent directories as needed.
+ Fails the test if the directory or file cannot be created.
+*>
+fn Path TempDir.write_bytes(&self, Allocator allocator, String relative, char[] content)
+{
+	Path full        = join_path(allocator, self.path, relative);
+	Path? parent_opt = full.parent();
+	if (try parent = parent_opt)
+	{
+		if (!path::is_dir(parent))
+		{
+			if (catch err = path::mkdir(
+				parent,
+				recursive: true
+			)) unreachable("test setup: could not create directory %s", (String)parent);
+			assert(path::is_dir(parent), "test setup: directory was not created: %s", (String)parent);
+		}
+	}
+	if (catch err = file::save(full, content)) unreachable("test setup: could not write %s", (String)full);
+	return full;
+}
+
+fn Path TempDir.write_text(&self, Allocator allocator, String relative, String content)
+{
+	return self.write_bytes(allocator, relative, content);
+}
+
+fn char[] read_file(Allocator allocator, Path path)
+{
+	char[]? data = file::load(allocator, (String)path);
+	if (catch err = data) unreachable("test setup: could not read %s", (String)path);
+	char[] result = data;
+	return result;
+}
+
+<*
+ Fail the current test immediately with a setup message.
+*>
+fn void fail(String message)
+{
+	unreachable("%s", message);
+}
+
+fn void require(bool condition, String message)
+{
+	if (!condition) fail(message);
+}
+
+<*
+ Explicitly report a skipped test path. C3's test runner has no skip primitive, so this
+ writes a `[SKIP]` line directly to process stderr (bypassing test output capture) and
+ returns. Callers should `return` immediately after calling this.
+*>
+fn void skip(String reason)
+{
+	@pool()
+	{
+		String prefix  = "[SKIP] ";
+		String newline = "\n";
+		(void)libc::fputs(prefix.zstr_tcopy(), libc::stderr());
+		(void)libc::fputs(reason.zstr_tcopy(), libc::stderr());
+		(void)libc::fputs(newline.zstr_tcopy(), libc::stderr());
+		(void)libc::fflush(libc::stderr());
+	};
+}
+
+fn int run_process_code(String[] argv)
+{
+	int? code =  process::run(argv, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
+	int value = -1;
+	if (try result = code) value = result;
+	return value;
+}
+
+fn bool command_ok(String[] argv)
+{
+	return run_process_code(argv) == 0;
+}
+
+fn void require_command(String[] argv, String context)
+{
+	int? code    =  process::run(argv, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
+	int value    = -1;
+	bool started =  false;
+	if (try result = code)
+	{
+		value = result;
+		started = true;
+	}
+	assert(started, "test setup: could not start %s (%s)", context, argv[0]);
+	assert(value == 0, "test setup: %s failed with exit code %d", context, (long)value);
+}
+
+fn bool tool_available(String name)
+{
+	String[] probe = { name, "--version" };
+	return command_ok(probe);
+}
+
+fn void require_tool(String name)
+{
+	if (!tool_available(name)) unreachable("test setup: required tool '%s' is not available", name);
+}
+
+<*
+ Write a tiny real 2x2 PNG image under the TempDir.
+*>
+fn Path TempDir.write_small_png(&self, Allocator allocator, String name = "tiny.png")
+{
+	char[]? bytes = base64::decode(tmem, (char[])TINY_PNG_BASE64);
+	if (catch err = bytes) unreachable("test setup: invalid embedded PNG fixture");
+	char[] data = bytes;
+	return self.write_bytes(allocator, name, data);
+}
+
+<*
+ Write a tiny real 2x2 JPEG image under the TempDir.
+*>
+fn Path TempDir.write_small_jpeg(&self, Allocator allocator, String name = "tiny.jpg")
+{
+	char[]? bytes = base64::decode(tmem, (char[])TINY_JPEG_BASE64);
+	if (catch err = bytes) unreachable("test setup: invalid embedded JPEG fixture");
+	char[] data = bytes;
+	return self.write_bytes(allocator, name, data);
+}
+
+fn void init_project(project::Project* project, Allocator allocator, Path root)
+{
+	project.init(allocator);
+	if (((String)project.root).len) ((String)project.root).free(allocator);
+	project.root = (Path)root.copy(allocator);
+}
+
+fn int project_add_file(project::Project* project, TempDir* dir, String relative, String content)
+{
+	int index = -1;
+	@pool()
+	{
+		Path file = dir.write_text(tmem, relative, content);
+		index = project.append_card((String)file, { 0.0f, 0.0f });
+	};
+	return index;
+}
+
+fn void write_mod(TempDir* dir, String relative, String content)
+{
+	@pool()
+	{
+		String path = string::format(tmem, ".yun/mods/%s", relative);
+		(void)dir.write_text(tmem, path, content);
+	};
+}
+
+fn void init_mods(mods::Mods* registry, project::Project* project, notify::Notifier* notifier, bool* project_open)
+{
+	registry.init(
+		mem,
+		{
+			.project = project,
+			.notifier = notifier,
+			.config = null,
+			.project_open = project_open,
+		}
+	);
+}
+
+fn void git_run(Path root, String[] args)
+{
+	@pool()
+	{
+		List{String} command;
+		command.init(tmem, args.len + 3);
+		command.push("git");
+		command.push("-C");
+		command.push((String)root);
+		foreach (String arg : args) command.push(arg);
+		require_command(command.array_view(), "git");
+	};
+}
+
+<*
+ Initialize a deterministic Git repository with a `main` branch and test identity.
+ Fails fast if `git` is missing or any setup command fails.
+*>
+fn void git_init_repo(Path root)
+{
+	String root_text = (String)root;
+	String[] init    = { "git", "init", "-q", root_text };
+	require_command(init, "git init");
+	String[] name = { "config", "user.name", "Yun Test" };
+	git_run(root, name);
+	String[] email = { "config", "user.email", "yun@example.com" };
+	git_run(root, email);
+	String[] branch = { "symbolic-ref", "HEAD", "refs/heads/main" };
+	git_run(root, branch);
+}
+
+fn void git_commit_all(Path root, String message)
+{
+	String[] add = { "add", "-A" };
+	git_run(root, add);
+	String[] commit = { "commit", "-q", "-m", message };
+	git_run(root, commit);
+}
+
+fn String git_output(Allocator allocator, Path root, String[] args)
+{
+	String result = "";
+	@pool()
+	{
+		List{String} command;
+		command.init(tmem, args.len + 3);
+		command.push("git");
+		command.push("-C");
+		command.push((String)root);
+		foreach (String arg : args) command.push(arg);
+		char[65536] buffer;
+		String? output = process::run_capture_stdout(
+			&buffer,
+			command.array_view(),
+			process::SpawnOptions.INHERIT_ENV | process::SpawnOptions.STDERR_TO_STDOUT
+		);
+		if (catch err = output) unreachable("test setup: could not run git");
+		result = ((String)output).copy(allocator);
+	};
+	return result;
+}
+
+fn void reset_ui()
+{
+	ui::reset();
+}
+
+fn void reset_theme()
+{
+	theme::reset();
+}
+
+<*
+ Reinitialize headless skin state and its global layers using `allocator`, clearing any
+ previous overrides. Call inside `@pool` (typically with `tmem`) before skin-dependent
+ tests and `defer skin::shutdown()` when you want to release the state within the test.
+*>
+fn void reset_skin(Allocator allocator)
+{
+	skin::init_headless(allocator);
+}
+
+fn void reset_settings()
+{
+	settings::reset();
+}
+
+fn void reset_topbar()
+{
+	topbar::reset();
+}
+
+fn void reset_canvas()
+{
+	canvas::reset_settings();
+}
+
+fn void reset_imports()
+{
+	imports::reset_settings();
+}
+
+fn void reset_editor()
+{
+	editor::reset_settings();
+}
+
+fn void reset_console()
+{
+	console::reset_settings();
+}
+
+fn void reset_git()
+{
+	git::reset_settings();
+}
+
+fn void reset_lsp()
+{
+	lsp::reset_globals();
+}
+
+<*
+ Mods has no module-level mutable globals; each test owns its `mods::Mods` instance and
+ must call `destroy()` (use `init_mods`/`write_mod` for fixtures). This reset exists so
+ callers can use a uniform reset surface.
+*>
+fn void reset_mods()
+{
+}
+
+fn void reset_search()
+{
+	search::reset_settings();
+}
+
+fn void reset_minimap()
+{
+	minimap::reset_settings();
+}
+
+fn void reset_workspace()
+{
+	workspace::reset_migrated();
+}
+
+<*
+ Reset all module-level mutable test state. `settings` and `mods` are instance-owned and
+ have no singleton objects; their module-level overrides are cleared here. Per-test
+ `Config`/`Settings`/`Mods`/`Project` instances still need their own `destroy()` calls.
+*>
+fn void reset_all(Allocator allocator)
+{
+	reset_ui();
+	reset_theme();
+	reset_skin(allocator);
+	reset_settings();
+	reset_topbar();
+	reset_canvas();
+	reset_imports();
+	reset_editor();
+	reset_console();
+	reset_git();
+	reset_lsp();
+	reset_mods();
+	reset_search();
+	reset_minimap();
+	reset_workspace();
+}

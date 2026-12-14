@@ -678,6 +678,11 @@ fn void set_index(int index)
 	active_ready = true;
 }
 
+fn void reset()
+{
+	set_index(0);
+}
+
 fn bool set_by_name(String name)
 {
 	int found = index_by_name(name);

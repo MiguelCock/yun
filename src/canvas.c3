@@ -54,7 +54,7 @@ struct CanvasSettings
 	bool follow_selection;
 }
 
-CanvasSettings g_canvas_settings = {
+const CanvasSettings DEFAULT_SETTINGS = {
 	.min_zoom = MIN_ZOOM,
 	.max_zoom = MAX_ZOOM,
 	.zoom_step = ZOOM_STEP,
@@ -76,6 +76,13 @@ CanvasSettings g_canvas_settings = {
 	.jump_zoom_target = 1.0f,
 	.follow_selection = true,
 };
+
+CanvasSettings g_canvas_settings = DEFAULT_SETTINGS;
+
+fn void reset_settings()
+{
+	g_canvas_settings = DEFAULT_SETTINGS;
+}
 
 fn CanvasSettings settings()
 {

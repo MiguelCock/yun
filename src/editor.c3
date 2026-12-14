@@ -39,7 +39,7 @@ struct EditorSettings
 	int highlight_max_mb;
 }
 
-EditorSettings g_editor_settings = {
+const EditorSettings DEFAULT_SETTINGS = {
 	.line_height = 1.25f,
 	.padding_x = 8.0f,
 	.padding_y = 6.0f,
@@ -55,6 +55,8 @@ EditorSettings g_editor_settings = {
 	.diagnostic_segments = MAX_DIAGNOSTIC_SEGMENTS,
 	.highlight_max_mb = 4,
 };
+
+EditorSettings g_editor_settings = DEFAULT_SETTINGS;
 
 fn EditorSettings settings()
 {
@@ -572,6 +574,12 @@ float g_font_size = (float)FONT_SIZE_DEFAULT;
 fn void set_font_size(float size)
 {
 	g_font_size = size;
+}
+
+fn void reset_settings()
+{
+	g_editor_settings = DEFAULT_SETTINGS;
+	g_font_size = (float)FONT_SIZE_DEFAULT;
 }
 
 fn float text_scale()

@@ -75,7 +75,7 @@ enum ArrowMode : int
 	ALL,
 }
 
-ImportSettings g_import_settings = {
+const ImportSettings DEFAULT_SETTINGS = {
 	.enabled = true,
 	.related_only = true,
 	.min_zoom = 0.05f,
@@ -90,6 +90,8 @@ ImportSettings g_import_settings = {
 	.dash_length = 8.0f,
 	.dash_gap = 6.0f,
 };
+
+ImportSettings g_import_settings = DEFAULT_SETTINGS;
 
 fn ImportSettings settings()
 {
@@ -141,6 +143,12 @@ fn bool draw_on_top()
 fn void set_draw_on_top(bool enabled)
 {
 	g_draw_on_top = enabled;
+}
+
+fn void reset_settings()
+{
+	g_import_settings = DEFAULT_SETTINGS;
+	g_draw_on_top = false;
 }
 
 fn void set_settings(ImportSettings value)
