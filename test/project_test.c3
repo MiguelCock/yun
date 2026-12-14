@@ -2007,3 +2007,35 @@ fn void test_title_expansion_relayouts_when_content_overlaps()
 		assert(!rect_intersects(p.cluster_bounds(a), p.cards[root_card].rect));
 	};
 }
+fn void test_remove_card_invalidates_spatial_grid()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.cards.push(
+			{
+				.path = (Path)"/tmp/first.c3".copy(tmem),
+				.name = "first.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/tmp/second.c3".copy(tmem),
+				.name = "second.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.rect = { .x = 200.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
+			}
+		);
+		p.ensure_grid();
+		assert(p.hit_test({ 50.0f, 50.0f }) == 0);
+		assert(p.hit_test({ 250.0f, 50.0f }) == 1);
+		p.remove_card(1);
+		assert(p.cards.len() == 1);
+		assert(p.hit_test({ 50.0f, 50.0f }) == 0);
+		assert(p.hit_test({ 250.0f, 50.0f }) == -1);
+		p.destroy();
+	};
+}
