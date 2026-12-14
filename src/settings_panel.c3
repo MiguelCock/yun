@@ -1712,17 +1712,6 @@ fn float Panel.keys_view_height(&self)
 	return height > 1.0f ? height : 1.0f;
 }
 
-fn float measure_text(RLFont font, String text, float size)
-{
-	if (text.len == 0) return 0.0f;
-	float width = 0.0f;
-	@pool()
-	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
-	};
-	return width;
-}
-
 fn Rect Panel.filter_rect(&self, int filter)
 {
 	Rect panel = self.panel_rect();
@@ -1732,10 +1721,10 @@ fn Rect Panel.filter_rect(&self, int filter)
 	float size = (float)ui::tpx(14);
 	for (int i = 0; i < filter; i++)
 	{
-		float width = measure_text(ui::font(), KEY_FILTER_LABELS[i], size) + (float)ui::px(20);
+		float width = ui::measure_text(ui::font(), KEY_FILTER_LABELS[i], size) + (float)ui::px(20);
 		x += width + gap;
 	}
-	float width = measure_text(ui::font(), KEY_FILTER_LABELS[filter], size) + (float)ui::px(20);
+	float width = ui::measure_text(ui::font(), KEY_FILTER_LABELS[filter], size) + (float)ui::px(20);
 	return { .x = x, .y = y, .width = width, .height = (float)ui::px(KEY_FILTER_HEIGHT) };
 }
 
@@ -1799,7 +1788,7 @@ fn Rect Panel.key_chip_rect(&self, int index, keymap::Keymap* keymap)
 	if (self.rows[index].kind != RowKind.COMMAND) return card;
 	String text = self.key_chip_text(self.rows[index].command, keymap);
 	float size  = (float)ui::tpx(15);
-	float width = measure_text(ui::font(), text, size) + (float)ui::px(16);
+	float width = ui::measure_text(ui::font(), text, size) + (float)ui::px(16);
 	if (width < (float)ui::px(54)) width = (float)ui::px(54);
 	float max_width = card.width - (float)ui::px(20);
 	if (width > max_width) width = max_width;
@@ -1936,6 +1925,11 @@ fn void Panel.reset_page(
 	self.persist(config, project_open, project_root);
 	self.rebuild();
 	notifier.push("Page reset to defaults");
+}
+
+fn float Panel.value_x(&self, Rect panel)
+{
+	return panel.x + panel.width - (float)ui::px(240);
 }
 
 fn void Panel.update(
@@ -2376,7 +2370,7 @@ fn void Panel.update(
 			}
 			else if (skin_page)
 			{
-				float value_x = panel.x + panel.width - 260.0f;
+				float value_x = self.value_x(panel);
 				if (mouse[0] >= value_x && self.rows[row].kind == RowKind.SKIN)
 				{
 					self.activate_skin(config, project_open, project_root, notifier);
@@ -2388,7 +2382,7 @@ fn void Panel.update(
 			}
 			else
 			{
-				float value_x = panel.x + panel.width - 200.0f;
+				float value_x = self.value_x(panel);
 				if (mouse[0] >= value_x)
 				{
 					switch (self.rows[row].kind)
@@ -2439,26 +2433,10 @@ fn void draw_text(RLFont font, String text, float x, float y, float size, RLColo
 fn void draw_text_clipped(RLFont font, String text, float x, float y, float size, float max_width, RLColor color)
 {
 	if (text.len == 0) return;
-	if (measure_text(font, text, size) <= max_width)
-	{
-		draw_text(font, text, x, y, size, color);
-		return;
-	}
 	@pool()
 	{
-		float ellipsis_width = measure_text(font, "...", size);
-		usz fit              = 0;
-		for (usz i = 1; i <= text.len; i++)
-		{
-			if (measure_text(font, text[0:i], size) + ellipsis_width > max_width) break;
-			fit = i;
-		}
-		DString out;
-		out.init(tmem, (sz)(fit + 4));
-		out.append_bytes(text.ptr[0:fit]);
-		out.append_string("...");
-		rl::draw_text_ex(font, out.str_view().zstr_tcopy(), { x, y }, size, 0.0f, color);
-		out.free();
+		String shown = ui::elide_text(font, text, size, max_width);
+		if (shown.len > 0) draw_text(font, shown, x, y, size, color);
 	};
 }
 
@@ -2585,7 +2563,7 @@ fn void Panel.draw_key_card(
 
 	String source      = self.binding_source(id, config);
 	float source_size  = (float)ui::tpx(13);
-	float source_width = measure_text(font, source, source_size);
+	float source_width = ui::measure_text(font, source, source_size);
 	float pad          = (float)ui::px(10);
 	draw_text(
 		font,
@@ -2629,7 +2607,7 @@ fn void Panel.draw_key_card(
 	{
 		String marker     = "conflict";
 		float marker_size = (float)ui::tpx(12);
-		float marker_w    = measure_text(font, marker, marker_size);
+		float marker_w    = ui::measure_text(font, marker, marker_size);
 		draw_text(
 			font,
 			marker,
@@ -2759,7 +2737,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		settings::SettingLayer source = self.skin_source(item, config);
 		String source_text            = skin::source_label(source);
 		float source_size             = (float)ui::tpx(15);
-		float source_width            = measure_text(font, source_text, source_size);
+		float source_width            = ui::measure_text(font, source_text, source_size);
 		draw_text(
 			font,
 			source_text,
@@ -2784,7 +2762,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 			self.skin_value_text(&value_text, item, config);
 		}
 		float value_size = (float)ui::tpx(20);
-		if (measure_text(font, value_text.str_view(), value_size) > (float)ui::px(240))
+		if (ui::measure_text(font, value_text.str_view(), value_size) > (float)ui::px(240))
 		{
 			draw_text_clipped(
 				font,
@@ -2798,7 +2776,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		}
 		else
 		{
-			float width = measure_text(font, value_text.str_view(), value_size);
+			float width = ui::measure_text(font, value_text.str_view(), value_size);
 			draw_text(
 				font,
 				value_text.str_view(),

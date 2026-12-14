@@ -74,6 +74,46 @@ fn float Motion.offset(&self, float distance)
 	return (1.0f - self.value) * distance;
 }
 
+
+fn float measure_text(RLFont font, String text, float size)
+{
+	if (text.len == 0) return 0.0f;
+	float width = 0.0f;
+	@pool()
+	{
+		width = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
+	};
+	return width;
+}
+
+fn usz next_utf8(String text, usz i)
+{
+	i++;
+	while (i < text.len && ((int)text[i] & 0xC0) == 0x80) i++;
+	return i;
+}
+
+fn String elide_text(RLFont font, String text, float size, float max_width)
+{
+	if (text.len == 0 || max_width <= 0.0f) return "";
+	if (measure_text(font, text, size) <= max_width) return text;
+
+	String ellipsis      = "...";
+	float ellipsis_width = measure_text(font, ellipsis, size);
+	if (max_width <= ellipsis_width) return "";
+
+	usz end       = 0;
+	usz last_good = 0;
+	while (end < text.len)
+	{
+		end = next_utf8(text, end);
+		if (measure_text(font, text[0:end], size) + ellipsis_width > max_width) break;
+		last_good = end;
+	}
+	if (last_good == 0) return "";
+	return string::format(tmem, "%s...", text[0:last_good]);
+}
+
 fn RLFont font()
 {
 	return g_font;
