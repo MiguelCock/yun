@@ -51,7 +51,7 @@ jobs:
               ;;
             Windows)
               curl -fsSL -o c3.zip "https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-windows.zip"
-              unzip -q c3.zip -d "$HOME/c3c"
+              powershell.exe -NoProfile -Command 'Expand-Archive -LiteralPath c3.zip -DestinationPath "$env:USERPROFILE\c3c" -Force'
               ;;
           esac
           bin="$(find "$HOME/c3c" -maxdepth 4 -type f \( -name c3c -o -name c3c.exe \) | head -n1)"
