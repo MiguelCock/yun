@@ -67,7 +67,7 @@ fn void test_command_defs()
 
 	CommandDef settings = command_def(CommandId.TOGGLE_SETTINGS);
 	assert(settings.label.compare_to("Settings") == 0);
-	assert(settings.shortcut.compare_to("Ctrl+Shift+S") == 0);
+	assert(settings.shortcut.compare_to("Ctrl+,") == 0);
 	assert(settings.in_top_bar);
 
 	CommandDef quit = command_def(CommandId.QUIT);

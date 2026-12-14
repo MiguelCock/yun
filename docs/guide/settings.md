@@ -2,7 +2,7 @@
 
 ![Theme picker and live settings](../screenshots/settings.gif)
 
-Open Settings with `Ctrl+Shift+S`, the top-bar settings icon, or the command
+Open Settings with `Ctrl+,`, the top-bar settings icon, or the command
 palette. Settings are grouped into General, Appearance, Editor, Canvas,
 Integrations, Keys, Console, and Advanced.
 
