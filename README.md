@@ -225,7 +225,10 @@ git push origin v0.5.0
 Tagging builds Linux x64, macOS arm64, and Windows x64 archives with SHA-256
 checksums and publishes a GitHub Release. Merging a normal PR never publishes.
 
-Release notes are kept in [`docs/releases/`](docs/releases/).
+Release notes are kept in [`docs/releases/`](docs/releases/). See
+[`docs/contributing/release.md`](docs/contributing/release.md) for release
+gating, verification, and wiki sync (including the required `WIKI_TOKEN`
+secret).
 
 ## Contributing
 

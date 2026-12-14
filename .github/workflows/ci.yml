@@ -46,6 +46,14 @@ jobs:
       - name: Format check
         run: c3fmt --check $(git ls-files '*.c3')
 
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check docs links, navigation, and release index
+        run: scripts/check-docs.sh
+
   sanitize:
     runs-on: ubuntu-latest
     steps:
