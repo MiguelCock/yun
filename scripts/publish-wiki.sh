@@ -45,6 +45,7 @@ copy lives in [docs/guide](https://github.com/MiguelCock/yun/tree/${ref}/docs/gu
 - [Language servers](lsp)
 - [Mods](mods)
 - [Settings and keybindings](settings)
+- [Skins](skins)
 - [Troubleshooting](troubleshooting)
 - [Demo gallery](demos)
 EOF
@@ -60,6 +61,7 @@ cat > _Sidebar.md <<EOF
 - [LSP](lsp)
 - [Mods](mods)
 - [Settings](settings)
+- [Skins](skins)
 - [Troubleshooting](troubleshooting)
 - [Demos](demos)
 - [Repository](https://github.com/MiguelCock/yun)
