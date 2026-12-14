@@ -3,7 +3,7 @@
 ## What this is
 - **Yun**: a canvas-based code IDE written in C3, rendering with **raylib 6** (`raylib6::rl`). Files are movable cards on an infinite pan/zoom canvas with embedded editors and tree-sitter syntax highlighting. Import arrows, LSP code intelligence, sandboxed Lua mods, Connections, the command console/PTY, focus mode, and a visual screenshot suite are implemented.
 - The roadmap is the flat GitHub issue backlog: https://github.com/MiguelCock/yun/issues (canvas, cards/files, editor/highlighting, import arrows, LSP, mods, search, UX, perf/reliability). Many items are shipped; use the issue state, not this list, as the source of truth.
-- `src/main.c3` is the app shell (window setup, frame loop, input routing, menus, overlays); `src/project.c3` is the project/card domain. The rest of the architecture lives in the `src/**` modules.
+- `src/main.c3` is the app shell (window setup, frame loop, input routing, menus, overlays); `src/project/` is the project/card domain. The rest of the architecture lives in the `src/**` modules.
 - Repo skills: `yun-development` (C3 conventions, architecture, workflow), `yun-module-organization` (adding/moving/splitting files), `yun-safe-refactor` (behavior-preserving moves of long files), and `yun-app-shell` (main.c3, frame loop, overlays, suites). All live under `.opencode/skills/`.
 
 ## Implemented features

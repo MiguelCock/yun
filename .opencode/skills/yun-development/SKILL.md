@@ -32,7 +32,7 @@ description: Use when writing, reviewing, or refactoring C3 code in Yun, or when
 
 ## Yun architecture (current)
 - App shell: `src/main.c3` (`module yun;`) owns window/config setup, the frame loop, input routing, overlays, settings application, `run_command`, the draw pass, benchmarks, and the visual suite. Intended future split (not done): `src/app/*.c3` with the same `module yun;`.
-- Domain: `yun::project` (project/folder/card model, layout, open flow; `src/project.c3`; intended future `src/project/*.c3`), `yun::canvas`, `yun::card`, `yun::editor`, `yun::text` (`piece_table`, `history`), `yun::workspace`, `yun::recovery`, `yun::spatial`, `yun::index_cache`.
+- Domain: `yun::project` (project/folder/card model, layout, open flow; `src/project/project.c3`; intended future `src/project/*.c3`), `yun::canvas`, `yun::card`, `yun::editor`, `yun::text` (`piece_table`, `history`), `yun::workspace`, `yun::recovery`, `yun::spatial`, `yun::index_cache`.
 - Code intelligence: `yun::lsp` (`jsonrpc`, `client`, `protocol`, `manager`, `features`, `text`), `yun::completion`, `yun::hover`, `yun::problems`, `yun::symbols`, `yun::find`/`yun::findbar`, `yun::search`.
 - Imports/Connections: `yun::imports` (resolution, index, arrows), `yun::connections`, `yun::connection_details`.
 - Console/PTY: `yun::console` (`manager`, `console`, `panel`, `buffer`, `input`, `pty`, `runner`, `terminal`).
@@ -64,7 +64,7 @@ description: Use when writing, reviewing, or refactoring C3 code in Yun, or when
 - `lib/lua54.c3l` is a git submodule wired into `project.json` as `lua54`; run `git submodule update --init --recursive` after cloning. Build the runtime with `scripts/build-lua.sh [target]` (the Linux static archive is committed; Windows ships a prebuilt import library/DLL), then load sandboxed mods from the global config directory and `<project>/.yun/mods`.
 - `project.json`'s `langrev` is unrelated to the compiler version; `c3c` is external and unpinned (this repo is built with 0.8.4).
 - `test/**` holds `@test` coverage (e.g. `test/canvas_test.c3`); grammar libraries must be built before `c3c test`.
-- `src/main.c3` and `src/project.c3` are large. Do not split them ad hoc; follow `yun-safe-refactor` and keep behavior-preserving moves separate from features.
+- `src/main.c3` and `src/project/project.c3` are large. Do not split them ad hoc; follow `yun-safe-refactor` and keep behavior-preserving moves separate from features.
 - `c3fmt` uses defaults (no repo config).
 
 ## C3 gotchas (observed in this repo)

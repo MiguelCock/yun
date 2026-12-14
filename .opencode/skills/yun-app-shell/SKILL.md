@@ -27,7 +27,7 @@ Current loop order (do not reorder casually):
 - Draw app and editor content inside the existing drawing block; never open a second begin/end pair.
 
 ## `run_command` and new features
-- `run_command` is a dispatcher: `CommandId` -> handler. Keep command definitions and keymaps in `commands.c3`; put new command families in separate files (for example `src/app/commands_*.c3` with `module yun;`) and call them from the dispatcher.
+- `run_command` is a dispatcher: `CommandId` -> handler. Keep command definitions and keymaps in `commands.c3`; put new command families in separate files under `src/app/` (with `module yun;`) once that folder is introduced, and call them from the dispatcher.
 - Do not grow the switch with feature logic that belongs in a domain module.
 - New overlay wiring checklist:
   - Add a stable field to `App` and a local owner in `main()`.

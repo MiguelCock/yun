@@ -110,8 +110,8 @@ Override the command for a language id under the `lsp` section of the config
 ```
 
 - Keys are language ids (from the table above).
-- Values are the full command; arguments are split on whitespace (there is no
-  shell quoting, so avoid paths with spaces).
+- Values are the full command; arguments are split on whitespace, honoring
+  single/double quotes, so quote arguments that contain spaces.
 - An override takes precedence over the default command.
 - A key that is not a detected language id is accepted but unused (unless a
   future language uses that id).

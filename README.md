@@ -101,8 +101,9 @@ More clips — editing, search, console, and top-bar chrome — are in the
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
   notifications, themes/icons, DPI scaling, crash recovery, and layered config.
-- **Skins** — per-surface PNG/GIF wallpapers, paper cards, ruled closed pages,
-  explorer folders, language colours, and grid/deck/fan layouts. See
+- **Skins** — per-surface PNG/JPG/JPEG/JFIF/GIF/BMP wallpapers, in-app Skin
+  settings, image picker previews, paper cards, ruled closed pages, explorer
+  folders, language colours, wallpaper scope, and grid/deck/fan layouts. See
   [docs/skin.md](docs/skin.md).
 
 ## Install
@@ -145,6 +146,7 @@ Already cloned without submodules? Run `git submodule update --init --recursive`
 | [LSP](docs/guide/lsp.md) | Server setup and features |
 | [Mods](docs/guide/mods.md) | Lua mods and capabilities |
 | [Settings and keybindings](docs/guide/settings.md) | Config, Keys page, themes, DPI |
+| [Skins](docs/guide/skins.md) | Wallpapers, folder/card styles, image picker |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Missing grammars, LSP, fonts, recovery |
 
 The same guide is mirrored on the
@@ -216,8 +218,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 Tagging builds Linux x64, macOS arm64, and Windows x64 archives with SHA-256

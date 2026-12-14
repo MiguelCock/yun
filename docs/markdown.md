@@ -44,7 +44,7 @@ JetBrains Mono Regular, so bold is drawn twice with a 1px offset).
 
 ## Persistence
 
-The per-card preview flag is stored in `.yun/workspace.json`. The workspace
-version was bumped (`1` -> `2`) for this field, so an existing `.yun` folder is
-discarded once on first load; delete `.yun` and reopen the project to start
-fresh.
+The per-card preview flag is stored in `.yun/workspace.json`. The current
+workspace format is version 5; v3/v4 workspaces migrate once and are re-laid out
+automatically. Use **Project Data** from the command palette to inspect or reset
+`.yun` without leaving Yun.
