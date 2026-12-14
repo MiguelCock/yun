@@ -1074,3 +1074,30 @@ fn void test_inlay_hints_parse()
 		}
 	};
 }
+fn void test_document_text_retained_before_client_is_ready()
+{
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "fn void first() {}");
+		lsp.handle_open("/project/src/first.c3", &table);
+		assert(lsp.docs.len() == 1);
+		assert(!lsp.docs[0].opened);
+		assert(lsp.docs[0].text.compare_to("fn void first() {}") == 0);
+
+		PieceTable changed;
+		changed.init_from_buffer(tmem, "fn void second() {}");
+		lsp.handle_change("/project/src/first.c3", &changed);
+		assert(lsp.docs.len() == 1);
+		assert(lsp.docs[0].version == 2);
+		assert(!lsp.docs[0].opened);
+		assert(lsp.docs[0].text.compare_to("fn void second() {}") == 0);
+
+		lsp.shutdown_all();
+		table.destroy();
+		changed.destroy();
+	};
+}
