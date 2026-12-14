@@ -5,7 +5,7 @@ Yun embeds Lua 5.4 and loads mods from:
 - `<config dir>/yun/mods`
 - `<project>/.yun/mods`
 
-A mod is a directory with a Lua entry point and a manifest. Mods can add palette
+A mod is a single `.lua` file. Mods can add palette
 commands, context-menu items, notifications, logs, lifecycle hooks, and optional
 rendering/input overlays.
 
@@ -28,5 +28,5 @@ editor. Rendering and input capabilities are opt-in:
 Mods are trusted local code once enabled; the budgets are a stability guard, not
 a security boundary against a malicious local mod.
 
-See the [mods reference](../mods.md) for the manifest, event list, API, and
-examples.
+See the [mods reference](../mods.md) for the loading rules, event list, API,
+and examples.

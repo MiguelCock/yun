@@ -41,7 +41,6 @@ Diff commands use `--no-color --no-ext-diff --no-textconv`, so repository-config
 
 - One repository per project (the nearest repository containing the project root).
 - Nested repositories and submodules do not get separate status.
-- Hunk staging and commit history are separate milestones.
 - Untracked files are shown as added-file diffs via `git diff --no-index`.
 
 ## History

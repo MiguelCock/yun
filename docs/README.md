@@ -16,6 +16,7 @@ in every file card.
 - [Language servers](guide/lsp.md)
 - [Mods](guide/mods.md)
 - [Settings and keybindings](guide/settings.md)
+- [Skins](guide/skins.md)
 - [Troubleshooting](guide/troubleshooting.md)
 - [Demo gallery](guide/demos.md)
 

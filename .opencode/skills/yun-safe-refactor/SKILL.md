@@ -1,6 +1,6 @@
 ---
 name: yun-safe-refactor
-description: Use when moving or splitting long C3 files in Yun (especially src/main.c3 and src/project.c3) without changing behavior. Covers git mv, whole-function moves, module/import handling, protected regions, verification gates, and reviewable diffs.
+description: Use when moving or splitting long C3 files in Yun (especially src/main.c3 and src/project/project.c3) without changing behavior. Covers git mv, whole-function moves, module/import handling, protected regions, verification gates, and reviewable diffs.
 ---
 
 # Yun safe refactor
@@ -8,7 +8,7 @@ description: Use when moving or splitting long C3 files in Yun (especially src/m
 ## Contract
 - Structural PR only: move code, do not change it. No renames, signature changes, formatting sweeps, bug fixes, or features in the same PR. File follow-up issues.
 - One cohesive move per PR. If a split needs both a rename and a bug fix, ship the move first.
-- Baseline must build, test, and format clean before you start. If `src/main.c3` or `src/project.c3` already has uncommitted parallel edits, stop and coordinate.
+- Baseline must build, test, and format clean before you start. If `src/main.c3` or `src/project/project.c3` already has uncommitted parallel edits, stop and coordinate.
 
 ## Before moving
 - Write down the unit: whole functions or a self-contained block. Record its public surface, callers, module, and the imports it uses.
