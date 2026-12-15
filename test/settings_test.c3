@@ -5,7 +5,24 @@ import std::collections::object;
 import std::core::dstring;
 import std::encoding::json;
 import yun::editor;
+import yun::test_support;
 import yun::theme;
+
+macro Object* parse_json_fixture(String text)
+{
+	Object*? parsed = json::parse(tmem, text);
+	if (try value = parsed) return value;
+	test_support::fail("test setup: invalid settings JSON fixture");
+	return null;
+}
+
+macro Object* json_section(Object* root, String name)
+{
+	Object*? part = root.get(name);
+	if (try value = part) return value;
+	test_support::fail("test setup: missing settings JSON section");
+	return null;
+}
 
 fn void test_defaults()
 {
@@ -71,26 +88,11 @@ fn void test_clamp_high()
 		List{String} warnings;
 		warnings.init(tmem);
 
-		Object*? parsed = json::parse(tmem, "{\"editor\":{\"font_size\":999}}");
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("editor");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
-				assert(s.get_int(SettingId.EDITOR_FONT_SIZE) == 48);
-				assert(warnings.len() == 0);
-			}
-		}
+		Object* root = parse_json_fixture("{\"editor\":{\"font_size\":999}}");
+		Object* part = json_section(root, "editor");
+		s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
+		assert(s.get_int(SettingId.EDITOR_FONT_SIZE) == 48);
+		assert(warnings.len() == 0);
 
 		s.destroy();
 		warnings.free();
@@ -106,26 +108,11 @@ fn void test_clamp_low()
 		List{String} warnings;
 		warnings.init(tmem);
 
-		Object*? parsed = json::parse(tmem, "{\"editor\":{\"font_size\":1}}");
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("editor");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
-				assert(s.get_int(SettingId.EDITOR_FONT_SIZE) == 8);
-				assert(warnings.len() == 0);
-			}
-		}
+		Object* root = parse_json_fixture("{\"editor\":{\"font_size\":1}}");
+		Object* part = json_section(root, "editor");
+		s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
+		assert(s.get_int(SettingId.EDITOR_FONT_SIZE) == 8);
+		assert(warnings.len() == 0);
 
 		s.destroy();
 		warnings.free();
@@ -141,26 +128,11 @@ fn void test_type_mismatch_warns()
 		List{String} warnings;
 		warnings.init(tmem);
 
-		Object*? parsed = json::parse(tmem, "{\"editor\":{\"font_size\":\"big\"}}");
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("editor");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
-				assert(s.get_int(SettingId.EDITOR_FONT_SIZE) == 16);
-				assert(warnings.len() == 1);
-			}
-		}
+		Object* root = parse_json_fixture("{\"editor\":{\"font_size\":\"big\"}}");
+		Object* part = json_section(root, "editor");
+		s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
+		assert(s.get_int(SettingId.EDITOR_FONT_SIZE) == 16);
+		assert(warnings.len() == 1);
 
 		s.destroy();
 		warnings.free();
@@ -176,26 +148,11 @@ fn void test_unknown_key_warns()
 		List{String} warnings;
 		warnings.init(tmem);
 
-		Object*? parsed = json::parse(tmem, "{\"editor\":{\"nope\":1}}");
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("editor");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
-				assert(warnings.len() == 1);
-				assert(warnings[0].compare_to("Unknown config key: editor.nope") == 0);
-			}
-		}
+		Object* root = parse_json_fixture("{\"editor\":{\"nope\":1}}");
+		Object* part = json_section(root, "editor");
+		s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
+		assert(warnings.len() == 1);
+		assert(warnings[0].compare_to("Unknown config key: editor.nope") == 0);
 
 		s.destroy();
 		warnings.free();
@@ -218,54 +175,25 @@ fn void test_write_sections_roundtrip()
 		s.write_sections(&out, SettingLayer.GLOBAL);
 		out.append_string("  \"keymap\": {}\n}\n");
 
-		Object*? parsed = json::parse(tmem, out.str_view());
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root = parsed;
-			Settings s2;
-			s2.init(tmem);
-			List{String} warnings;
-			warnings.init(tmem);
+		Object* root = parse_json_fixture(out.str_view());
+		Settings s2;
+		s2.init(tmem);
+		List{String} warnings;
+		warnings.init(tmem);
 
-			Object*? app_section = root.get("app");
-			if (catch app_excuse = app_section)
-			{
-				assert(false);
-			}
-			else
-			{
-				s2.apply_section("app", app_section, SettingLayer.GLOBAL, &warnings);
-			}
-			Object*? editor_section = root.get("editor");
-			if (catch editor_excuse = editor_section)
-			{
-				assert(false);
-			}
-			else
-			{
-				s2.apply_section("editor", editor_section, SettingLayer.GLOBAL, &warnings);
-			}
+		Object* app_section = json_section(root, "app");
+		s2.apply_section("app", app_section, SettingLayer.GLOBAL, &warnings);
+		Object* editor_section = json_section(root, "editor");
+		s2.apply_section("editor", editor_section, SettingLayer.GLOBAL, &warnings);
 
-			assert(s2.get_string(SettingId.APP_THEME).compare_to("nord") == 0);
-			assert(s2.get_int(SettingId.EDITOR_FONT_SIZE) == 24);
-			Object*? canvas_section = root.get("canvas");
-			if (catch canvas_excuse = canvas_section)
-			{
-				assert(false);
-			}
-			else
-			{
-				s2.apply_section("canvas", canvas_section, SettingLayer.GLOBAL, &warnings);
-			}
-			assert(s2.get_int(SettingId.CANVAS_GRID_CELL) == 128);
-			assert(warnings.len() == 0);
-			s2.destroy();
-			warnings.free();
-		}
+		assert(s2.get_string(SettingId.APP_THEME).compare_to("nord") == 0);
+		assert(s2.get_int(SettingId.EDITOR_FONT_SIZE) == 24);
+		Object* canvas_section = json_section(root, "canvas");
+		s2.apply_section("canvas", canvas_section, SettingLayer.GLOBAL, &warnings);
+		assert(s2.get_int(SettingId.CANVAS_GRID_CELL) == 128);
+		assert(warnings.len() == 0);
+		s2.destroy();
+		warnings.free();
 
 		out.free();
 		s.destroy();
@@ -342,6 +270,8 @@ fn void test_editor_defaults()
 
 fn void test_font_options_hook()
 {
+	test_support::reset_settings();
+	defer test_support::reset_settings();
 	String[] opts = { "A", "B" };
 	set_font_options(opts);
 	assert(setting_options(SettingId.EDITOR_FONT_FAMILY).len == 2);
@@ -367,25 +297,10 @@ fn void test_editor_clamp()
 		s.init(tmem);
 		List{String} warnings;
 		warnings.init(tmem);
-		Object*? parsed = json::parse(tmem, "{\"editor\":{\"indent_width\":999}}");
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("editor");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
-				assert(s.get_int(SettingId.EDITOR_INDENT_WIDTH) == 16);
-			}
-		}
+		Object* root = parse_json_fixture("{\"editor\":{\"indent_width\":999}}");
+		Object* part = json_section(root, "editor");
+		s.apply_section("editor", part, SettingLayer.GLOBAL, &warnings);
+		assert(s.get_int(SettingId.EDITOR_INDENT_WIDTH) == 16);
 		s.destroy();
 		warnings.free();
 	};
@@ -424,30 +339,12 @@ fn void test_canvas_clamp()
 		s.init(tmem);
 		List{String} warnings;
 		warnings.init(tmem);
-		Object*? parsed = json::parse(
-			tmem,
-			"{\"canvas\":{\"grid_cell\":9999,\"zoom_min\":0.0001,\"grid_min_px\":500}}"
-		);
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("canvas");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("canvas", part, SettingLayer.GLOBAL, &warnings);
-				assert(s.get_int(SettingId.CANVAS_GRID_CELL) == 512);
-				assert(s.get_float(SettingId.CANVAS_ZOOM_MIN) == 0.01);
-				assert(s.get_float(SettingId.CANVAS_GRID_MIN_PX) == 128.0);
-			}
-		}
+		Object* root = parse_json_fixture("{\"canvas\":{\"grid_cell\":9999,\"zoom_min\":0.0001,\"grid_min_px\":500}}");
+		Object* part = json_section(root, "canvas");
+		s.apply_section("canvas", part, SettingLayer.GLOBAL, &warnings);
+		assert(s.get_int(SettingId.CANVAS_GRID_CELL) == 512);
+		assert(s.get_float(SettingId.CANVAS_ZOOM_MIN) == 0.01);
+		assert(s.get_float(SettingId.CANVAS_GRID_MIN_PX) == 128.0);
 		s.destroy();
 		warnings.free();
 	};
@@ -475,30 +372,14 @@ fn void test_legacy_arrow_keys_are_ignored()
 		s.init(tmem);
 		List{String} warnings;
 		warnings.init(tmem);
-		Object*? parsed = json::parse(
-			tmem,
+		Object* root = parse_json_fixture(
 			"{\"arrows\":{\"aggregation\":\"folder\",\"show_internal\":true,\"show_external\":true,"
 				"\"external_style\":\"dashed\"}}"
 		);
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("arrows");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("arrows", part, SettingLayer.GLOBAL, &warnings);
-				assert(warnings.len() == 0);
-				assert(s.get_bool(SettingId.ARROWS_RELATED_ONLY));
-			}
-		}
+		Object* part = json_section(root, "arrows");
+		s.apply_section("arrows", part, SettingLayer.GLOBAL, &warnings);
+		assert(warnings.len() == 0);
+		assert(s.get_bool(SettingId.ARROWS_RELATED_ONLY));
 		s.destroy();
 		warnings.free();
 	};
@@ -512,31 +393,15 @@ fn void test_arrows_clamp()
 		s.init(tmem);
 		List{String} warnings;
 		warnings.init(tmem);
-		Object*? parsed = json::parse(
-			tmem,
+		Object* root = parse_json_fixture(
 			"{\"arrows\":{\"scan_workers\":99,\"line_thickness\":0.0,\"arrowhead_size\":999,\"min_zoom\":99}}"
 		);
-		if (catch err = parsed)
-		{
-			assert(false);
-		}
-		else
-		{
-			Object* root  = parsed;
-			Object*? part = root.get("arrows");
-			if (catch part_excuse = part)
-			{
-				assert(false);
-			}
-			else
-			{
-				s.apply_section("arrows", part, SettingLayer.GLOBAL, &warnings);
-				assert(s.get_int(SettingId.ARROWS_SCAN_WORKERS) == 8);
-				assert(s.get_float(SettingId.ARROWS_LINE_THICKNESS) == 0.5);
-				assert(s.get_float(SettingId.ARROWS_ARROWHEAD_SIZE) == 40.0);
-				assert(s.get_float(SettingId.ARROWS_MIN_ZOOM) == 0.5);
-			}
-		}
+		Object* part = json_section(root, "arrows");
+		s.apply_section("arrows", part, SettingLayer.GLOBAL, &warnings);
+		assert(s.get_int(SettingId.ARROWS_SCAN_WORKERS) == 8);
+		assert(s.get_float(SettingId.ARROWS_LINE_THICKNESS) == 0.5);
+		assert(s.get_float(SettingId.ARROWS_ARROWHEAD_SIZE) == 40.0);
+		assert(s.get_float(SettingId.ARROWS_MIN_ZOOM) == 0.5);
 		s.destroy();
 		warnings.free();
 	};
