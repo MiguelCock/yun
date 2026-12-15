@@ -143,6 +143,7 @@ fn void ConsoleManager.apply_settings(&self, ConsoleSettings settings)
 
 fn void ConsoleManager.pump(&self)
 {
+	self.flush_pending();
 	for (sz i = 0; i < self.sessions.len(); i++) self.sessions[i].console.pump();
 }
 
@@ -182,6 +183,7 @@ fn bool ConsoleManager.close_session(&self, int index)
 		return true;
 	}
 	ConsoleSession* session = self.sessions[index];
+	session.console.kill();
 	session.panel.visible = false;
 	session.panel.focused = false;
 	self.sessions.remove_at(index);

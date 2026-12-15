@@ -1,6 +1,7 @@
 module yun::console;
 
 import libc;
+import std::core::dstring;
 import std::core::mem::alloc;
 import std::os::env;
 
@@ -18,6 +19,8 @@ struct ConsolePty
 	void* win_output;
 	void* win_process;
 	void* win_thread;
+	DString write_pending;
+	usz write_pending_offset;
 }
 
 struct ConsoleWinsize
@@ -186,11 +189,15 @@ fn void ConsolePty.init(&self, Allocator allocator)
 	self.win_output = null;
 	self.win_process = null;
 	self.win_thread = null;
+	self.write_pending.init(allocator);
+	self.write_pending_offset = 0;
 }
 
 fn void ConsolePty.destroy(&self)
 {
 	self.stop();
+	self.write_pending.free();
+	self.write_pending_offset = 0;
 	if (self.error.len) self.error.free(self.allocator);
 	self.error = "";
 }
@@ -216,6 +223,7 @@ fn void ConsolePty.update_winsize(&self) @feat(LINUX, MACOS)
 fn bool ConsolePty.start(&self, String root, int cols, int rows)
 {
 	if (self.running) return true;
+	self.clear_pending_write();
 	self.cols = cols > 0 ? cols : 80;
 	self.rows = rows > 0 ? rows : 24;
 	$if env::WIN32:
@@ -417,21 +425,77 @@ fn usz ConsolePty.read(&self, char[] buffer)
 	$endif
 }
 
+fn void ConsolePty.clear_pending_write(&self)
+{
+	self.write_pending.clear();
+	self.write_pending_offset = 0;
+}
+
+fn void ConsolePty.queue_pending_write(&self, String text)
+{
+	if (self.write_pending_offset > 0)
+	{
+		if (self.write_pending_offset >= (usz)self.write_pending.len())
+		{
+			self.clear_pending_write();
+		}
+		else
+		{
+			self.write_pending.delete(0, (sz)self.write_pending_offset);
+			self.write_pending_offset = 0;
+		}
+	}
+	self.write_pending.append_string(text);
+}
+
+fn void ConsolePty.flush_pending_write(&self)
+{
+	$if env::WIN32:
+		return;
+	$else
+		if (self.master < 0) return;
+		while (self.write_pending_offset < (usz)self.write_pending.len())
+		{
+			String pending = self.write_pending.str_view();
+			CInt count = write(
+				self.master,
+				(void*)&pending[self.write_pending_offset],
+				(usz)self.write_pending.len() - self.write_pending_offset
+			);
+			if (count > 0)
+			{
+				self.write_pending_offset += (usz)count;
+				continue;
+			}
+			if (count < 0)
+			{
+				if (libc::errno() == libc::Errno.EINTR) continue;
+				if (libc::errno() == libc::Errno.EAGAIN || libc::errno() == libc::Errno.EWOULDBLOCK) break;
+				self.clear_pending_write();
+				return;
+			}
+			break;
+		}
+		if (self.write_pending_offset >= (usz)self.write_pending.len()) self.clear_pending_write();
+	$endif
+}
+
+fn void ConsolePty.flush_pending(&self)
+{
+	if (!self.running || self.master < 0) return;
+	self.flush_pending_write();
+}
+
 fn void ConsolePty.write(&self, String text)
 {
-	if (!self.running || self.master < 0 || text.len == 0) return;
+	if (!self.running || self.master < 0) return;
 	$if env::WIN32:
-		if (!self.win_input) return;
+		if (text.len == 0 || !self.win_input) return;
 		uint written = 0;
 		(void)writeFile(self.win_input, (void*)&text[0], (uint)text.len, &written, null);
 	$else
-		usz offset = 0;
-		while (offset < text.len)
-		{
-			CInt count = write(self.master, (void*)&text[offset], text.len - offset);
-			if (count <= 0) break;
-			offset += (usz)count;
-		}
+		if (text.len > 0) self.queue_pending_write(text);
+		self.flush_pending_write();
 	$endif
 }
 
@@ -463,6 +527,7 @@ fn bool ConsolePty.poll_exit(&self, int* exit_code)
 		(void)getExitCodeProcess(self.win_process, &code);
 		*exit_code = (int)code;
 		self.running = false;
+		self.clear_pending_write();
 		(void)closeHandle(self.win_process);
 		(void)closeHandle(self.win_thread);
 		self.win_process = null;
@@ -474,6 +539,7 @@ fn bool ConsolePty.poll_exit(&self, int* exit_code)
 		if (result != self.child) return false;
 		*exit_code = ((status & 0x7F) == 0) ? ((status >> 8) & 0xFF) : -1;
 		self.running = false;
+		self.clear_pending_write();
 		self.child = -1;
 		if (self.master >= 0)
 		{
@@ -486,6 +552,7 @@ fn bool ConsolePty.poll_exit(&self, int* exit_code)
 
 fn void ConsolePty.stop(&self)
 {
+	self.clear_pending_write();
 	if (!self.running) return;
 	$if env::WIN32:
 		if (self.win_process)
