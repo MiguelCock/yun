@@ -33,9 +33,27 @@ enum LspStatus : int
 	ERROR,
 }
 
+struct LspRequestRef
+{
+	long owner;
+	long generation;
+	int id;
+}
+
+fn LspRequestRef lsp_request_none()
+{
+	return { .owner = 0, .generation = 0, .id = -1 };
+}
+
+fn bool lsp_request_active(LspRequestRef request)
+{
+	return request.id >= 0;
+}
+
 struct LspPending
 {
 	int id;
+	long generation;
 	String method;
 }
 
@@ -48,8 +66,10 @@ struct LspNotification
 struct LspResponse
 {
 	int id;
+	long generation;
 	String method;
 	Object* message;
+	bool is_error;
 }
 
 struct LspClient
@@ -67,6 +87,10 @@ struct LspClient
 	UnboundedChannel{String}* incoming;
 	UnboundedChannel{String}* errors;
 	int next_id;
+	long owner_id;
+	long generation;
+	int init_failures;
+	bool restart_scheduled;
 	bool handshake_done;
 	bool initialized_sent;
 	List{LspPending} pending;
@@ -81,6 +105,7 @@ struct LspClient
 
 bool g_lsp_debug_checked = false;
 bool g_lsp_debug         = false;
+long g_lsp_next_owner_id = 1;
 
 fn bool lsp_debug()
 {
@@ -110,6 +135,11 @@ fn void LspClient.init(&self, Allocator allocator, String language, String root_
 	self.incoming = null;
 	self.errors = null;
 	self.next_id = 1;
+	self.owner_id = g_lsp_next_owner_id;
+	g_lsp_next_owner_id++;
+	self.generation = 0;
+	self.init_failures = 0;
+	self.restart_scheduled = false;
 	self.handshake_done = false;
 	self.initialized_sent = false;
 	self.pending.init(allocator);
@@ -140,6 +170,12 @@ fn void LspClient.clear_responses(&self)
 		self.responses[i].message.free();
 	}
 	self.responses.clear();
+}
+
+fn void LspClient.set_last_error(&self, String text)
+{
+	if (self.last_error.len) self.last_error.free(self.allocator);
+	self.last_error = text.copy(self.allocator);
 }
 
 fn void LspClient.destroy(&self)
@@ -387,6 +423,7 @@ fn void LspClient.stop(&self)
 fn bool LspClient.restart(&self)
 {
 	self.stop();
+	self.restart_scheduled = false;
 	self.clear_notifications();
 	self.clear_responses();
 	self.handshake_done = false;
@@ -398,14 +435,21 @@ fn bool LspClient.restart(&self)
 	self.pending.clear();
 	lsp_capabilities_free(&self.caps, self.allocator);
 	lsp_capabilities_init(&self.caps, self.allocator);
+	self.generation++;
 
 	if (!self.spawn(self.argv.entries[0:self.argv.len()])) return false;
-	if (!self.start_threads()) return false;
+	if (!self.start_threads())
+	{
+		self.stop();
+		self.status = LspStatus.ERROR;
+		return false;
+	}
 	@pool()
 	{
 		Object* params = lsp_initialize_params(tmem, self.root_uri);
-		self.send_request("initialize", params);
+		(void)self.send_request("initialize", params);
 	};
+	if (self.status == LspStatus.ERROR) return false;
 	self.status = LspStatus.STARTING;
 	return true;
 }
@@ -416,7 +460,7 @@ fn bool LspClient.send_raw(&self, Allocator allocator, String json)
 	return self.transport.write(self.transport.ctx, frame.ptr[0:frame.len]);
 }
 
-fn int LspClient.send_request(&self, String method, Object* params)
+fn LspRequestRef LspClient.send_request(&self, String method, Object* params)
 {
 	int id = self.next_id;
 	self.next_id++;
@@ -426,8 +470,8 @@ fn int LspClient.send_request(&self, String method, Object* params)
 		String json = lsp_message(tmem, true, id, method, params);
 		if (!self.send_raw(tmem, json)) self.status = LspStatus.ERROR;
 	};
-	self.pending.push({ .id = id, .method = method.copy(self.allocator) });
-	return id;
+	self.pending.push({ .id = id, .generation = self.generation, .method = method.copy(self.allocator) });
+	return { .owner = self.owner_id, .generation = self.generation, .id = id };
 }
 
 fn void LspClient.send_notification(&self, String method, Object* params)
@@ -468,8 +512,7 @@ fn void LspClient.pump(&self)
 			String? line = self.errors.try_pop();
 			if (catch err = line) break;
 			if (lsp_debug()) io::eprintfn("LSP[%s] %s", self.language, line);
-			if (self.last_error.len) self.last_error.free(self.allocator);
-			self.last_error = line.copy(self.allocator);
+			self.set_last_error(line);
 			line.free(mem);
 		}
 	}
@@ -477,54 +520,104 @@ fn void LspClient.pump(&self)
 
 fn void LspClient.resolve_pending(&self, int id, Object* message)
 {
+	sz pending_index = -1;
 	for (sz i = 0; i < self.pending.len(); i++)
 	{
 		if (self.pending[i].id != id) continue;
-		String method = self.pending[i].method;
-
-		if (message.has_key("error"))
+		if (self.pending[i].generation != self.generation)
 		{
-			String msg       = "";
-			Object*? err_opt = message.get("error");
-			if (try err = err_opt)
-			{
-				Object*? m_opt = err.get("message");
-				if (try m = m_opt)
-				{
-					if (m.is_string()) msg = m.s;
-				}
-			}
-			io::eprintfn("LSP: %s %s error: %s", self.language, method, msg);
-			if (method.compare_to("initialize") == 0) self.status = LspStatus.ERROR;
+			io::eprintfn("LSP: %s ignoring response #%d from stale server generation", self.language, id);
 			message.free();
+			return;
 		}
-		else if (method.compare_to("initialize") == 0)
+		pending_index = i;
+		break;
+	}
+	if (pending_index < 0)
+	{
+		io::eprintfn("LSP: %s ignoring response for unknown request #%d", self.language, id);
+		message.free();
+		return;
+	}
+	String method = self.pending[pending_index].method;
+
+	if (message.has_key("error"))
+	{
+		String msg       = "";
+		int code         = 0;
+		Object*? err_opt = message.get("error");
+		if (try err = err_opt)
 		{
-			Object*? result_opt = message.get("result");
-			if (try result = result_opt)
+			Object*? code_opt = err.get("code");
+			if (try code_obj = code_opt)
 			{
-				lsp_parse_capabilities(self.allocator, result, &self.caps);
+				int? parsed = code_obj.to_value(int);
+				if (try value = parsed) code = value;
 			}
-			io::eprintfn(
-				"LSP: %s ready (hover=%b definition=%b completion=%b)",
-				self.language,
-				self.caps.hover,
-				self.caps.definition,
-				self.caps.completion
-			);
-			self.handshake_done = true;
+			Object*? m_opt = err.get("message");
+			if (try m = m_opt)
+			{
+				if (m.is_string()) msg = m.s;
+			}
+		}
+		io::eprintfn("LSP: %s %s error (%d): %s", self.language, method, code, msg);
+		@pool()
+		{
+			String detail = string::format(tmem, "%s error (%d): %s", method, code, msg);
+			self.set_last_error(detail);
+		};
+		if (method.compare_to("initialize") == 0)
+		{
+			self.status = LspStatus.ERROR;
+			self.init_failures++;
+			self.restart_scheduled = false;
+			self.handshake_done = false;
 			message.free();
 		}
 		else
 		{
-			self.responses.push({ .id = id, .method = method.copy(self.allocator), .message = message });
+			self.responses.push(
+				{
+					.id = id,
+					.generation = self.generation,
+					.method = method.copy(self.allocator),
+					.message = message,
+					.is_error = true,
+				}
+			);
 		}
-
-		self.pending[i].method.free(self.allocator);
-		self.pending.remove_at(i);
-		return;
 	}
-	message.free();
+	else if (method.compare_to("initialize") == 0)
+	{
+		Object*? result_opt = message.get("result");
+		if (try result = result_opt)
+		{
+			lsp_parse_capabilities(self.allocator, result, &self.caps);
+		}
+		io::eprintfn(
+			"LSP: %s ready (hover=%b definition=%b completion=%b)",
+			self.language,
+			self.caps.hover,
+			self.caps.definition,
+			self.caps.completion
+		);
+		self.handshake_done = true;
+		message.free();
+	}
+	else
+	{
+		self.responses.push(
+			{
+				.id = id,
+				.generation = self.generation,
+				.method = method.copy(self.allocator),
+				.message = message,
+			}
+		);
+	}
+
+	self.pending[pending_index].method.free(self.allocator);
+	self.pending.remove_at(pending_index);
 }
 
 fn void LspClient.handle_server_request(&self, long id, String method, Object* message)
@@ -617,6 +710,7 @@ fn void LspClient.handle_message(&self, String json)
 			self.resolve_pending(value, message);
 			return;
 		}
+		io::eprintfn("LSP: %s ignoring response with non-numeric id", self.language);
 	}
 	message.free();
 }

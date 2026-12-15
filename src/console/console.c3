@@ -226,6 +226,7 @@ fn void Console.pump(&self)
 {
 	if (self.pty_enabled && self.pty.running)
 	{
+		self.pty.flush_pending();
 		char[4096] buffer;
 		while (true)
 		{

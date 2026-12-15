@@ -45,7 +45,8 @@ fn int int_compare(void* a, void* b)
 
 fn int Project.folder_by_path(&self, String path)
 {
-	int*? found = self.folder_index.get_ref(path);
+	String normalized = path_trim_trailing_separators(path);
+	int*? found       = self.folder_index.get_ref(normalized);
 	if (catch err = found) return ROOT_FOLDER;
 	return *found;
 }
@@ -82,14 +83,21 @@ fn void Project.rebuild_folder_index(&self)
 
 fn int Project.ensure_folder(&self, String dir)
 {
-	if (dir.compare_to((String)self.root) == 0) return ROOT_FOLDER;
-	int existing = self.folder_by_path(dir);
+	String dir_view  = path_trim_trailing_separators(dir);
+	String root_view = path_trim_trailing_separators((String)self.root);
+	if (dir_view.compare_to(root_view) == 0) return ROOT_FOLDER;
+	int existing = self.folder_by_path(dir_view);
 	if (existing >= 0) return existing;
 
-	String parent = rl::get_prev_directory_path((ZString)dir.ptr).str_view().copy(self.allocator);
-	if (parent.compare_to(dir) == 0) return ROOT_FOLDER;
+	String parent = "";
+	@pool()
+	{
+		parent = rl::get_prev_directory_path((ZString)dir_view.zstr_tcopy()).str_view().copy(self.allocator);
+	};
+	defer parent.free(self.allocator);
+	if (parent.compare_to(dir_view) == 0) return ROOT_FOLDER;
 	int parent_index = self.ensure_folder(parent);
-	return self.add_folder(dir, parent_index);
+	return self.add_folder(dir_view, parent_index);
 }
 
 fn bool Project.folder_collapsed(&self, int index)

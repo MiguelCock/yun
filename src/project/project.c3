@@ -255,7 +255,10 @@ fn void Project.init(&self, Allocator allocator)
 		self.root = (Path)"";
 		return;
 	}
-	self.root = cwd;
+	Path cwd_path      = cwd;
+	String trimmed_cwd = path_trim_trailing_separators((String)cwd_path);
+	self.root = (Path)trimmed_cwd.copy(allocator);
+	cwd_path.free(allocator);
 }
 
 fn void Project.destroy_card(&self, FileCard* card)
@@ -410,8 +413,9 @@ fn int Project.find_card(&self, String abs)
 
 fn int Project.add_folder(&self, String folder_path, int parent)
 {
+	String normalized = path_trim_trailing_separators(folder_path);
 	FolderCluster cluster = {
-		.path = (Path)folder_path.copy(self.allocator),
+		.path = (Path)normalized.copy(self.allocator),
 		.bounds = { .x = 0.0f, .y = 0.0f, .width = ui::pxf(320.0f), .height = ui::pxf(220.0f) },
 		.body = {
 			.x = 0.0f,
@@ -571,9 +575,10 @@ fn int Project.add_card(&self, String abs, RLVector2 world_pos)
 
 fn int Project.add_folder_from_disk(&self, String dir, RLVector2 world_pos)
 {
-	if (!path_is_inside((String)self.root, dir)) return -1;
-	int parent = self.folder_for(dir);
-	int index  = self.add_folder(dir, parent);
+	String dir_view = path_trim_trailing_separators(dir);
+	if (!path_is_inside((String)self.root, dir_view)) return -1;
+	int parent = self.folder_for(dir_view);
+	int index  = self.add_folder(dir_view, parent);
 	self.folders[index].bounds = {
 		.x = world_pos[0],
 		.y = world_pos[1],
@@ -588,7 +593,7 @@ fn int Project.add_folder_from_disk(&self, String dir, RLVector2 world_pos)
 	};
 	self.invalidate_bounds();
 
-	PathList? entries = path::ls(self.allocator, (Path)dir, no_dirs: true, recursive: false, relative: false);
+	PathList? entries = path::ls(self.allocator, (Path)dir_view, no_dirs: true, recursive: false, relative: false);
 	if (catch err = entries) return index;
 
 	float x             = world_pos[0] + ui::pxf(CLUSTER_PADDING);
@@ -961,11 +966,78 @@ fn void Project.scale_geometry(&self, float factor)
 
 fn bool is_submodule_path(OpenJob* job, String abs)
 {
+	String candidate = path_trim_trailing_separators(abs);
 	for (sz i = 0; i < job.submodules.len(); i++)
 	{
-		if (((String)job.submodules[i]).compare_to(abs) == 0) return true;
+		String submodule = path_trim_trailing_separators((String)job.submodules[i]);
+		if (submodule.compare_to(candidate) == 0) return true;
 	}
 	return false;
+}
+
+fn String trim_whitespace_view(String value)
+{
+	usz start = 0;
+	usz end   = value.len;
+	while (start < end && (value[start] == ' ' || value[start] == '\t')) start++;
+	while (end > start && (value[end - 1] == ' ' || value[end - 1] == '\t')) end--;
+	return value[start:end - start];
+}
+
+fn String parse_gitmodule_path_value(Allocator allocator, String raw_value)
+{
+	String value = trim_whitespace_view(raw_value);
+	if (value.len == 0) return "";
+	if (value[0] != '"')
+	{
+		usz end = 0;
+		while (end < value.len && value[end] != '#' && value[end] != ';') end++;
+		return trim_whitespace_view(value[0:end]);
+	}
+
+	char[] buffer = alloc::new_array(allocator, char, (sz)value.len);
+	usz out_len   = 0;
+	bool closed   = false;
+	usz i         = 1;
+	while (i < value.len)
+	{
+		char c = value[i];
+		if (c == '\\' && i + 1 < value.len)
+		{
+			char escaped = value[i + 1];
+			if (escaped == 'n')
+			{
+				buffer[out_len++] = '\n';
+			}
+			else if (escaped == 't')
+			{
+				buffer[out_len++] = '\t';
+			}
+			else if (escaped == 'r')
+			{
+				buffer[out_len++] = '\r';
+			}
+			else
+			{
+				buffer[out_len++] = escaped;
+			}
+			i += 2;
+			continue;
+		}
+		if (c == '"')
+		{
+			closed = true;
+			break;
+		}
+		buffer[out_len++] = c;
+		i++;
+	}
+	if (!closed || out_len == 0)
+	{
+		alloc::free(allocator, buffer.ptr);
+		return "";
+	}
+	return (String)buffer[0:out_len];
 }
 
 fn void open_job_load_submodules(OpenJob* job, String root)
@@ -984,17 +1056,17 @@ fn void open_job_load_submodules(OpenJob* job, String root)
 			String raw = text[start:i - start];
 			start = i + 1;
 			if (raw.len > 0 && raw[raw.len - 1] == '\r') raw = raw[0:raw.len - 1];
-			usz at = 0;
-			while (at < raw.len && (raw[at] == ' ' || raw[at] == '\t')) at++;
-			if (!raw[at:raw.len - at].starts_with("path")) continue;
-			usz eq = at;
-			while (eq < raw.len && raw[eq] != '=') eq++;
-			if (eq >= raw.len) continue;
-			usz value_at = eq + 1;
-			while (value_at < raw.len && (raw[value_at] == ' ' || raw[value_at] == '\t')) value_at++;
-			String value = raw[value_at:raw.len - value_at];
+			String line = trim_whitespace_view(raw);
+			if (!line.starts_with("path")) continue;
+			if (line.len > 4 && line[4] != ' ' && line[4] != '\t' && line[4] != '=') continue;
+			usz eq = 4;
+			while (eq < line.len && (line[eq] == ' ' || line[eq] == '\t')) eq++;
+			if (eq >= line.len || line[eq] != '=') continue;
+			String value = parse_gitmodule_path_value(tmem, line[eq + 1:line.len - eq - 1]);
 			if (value.len == 0) continue;
-			job.submodules.push((Path)string::format(job.allocator, "%s/%s", root, value));
+			Path? sub_abs = ((Path)root).append(job.allocator, value);
+			if (catch err = sub_abs) continue;
+			job.submodules.push((Path)sub_abs);
 		}
 	};
 }
@@ -1004,7 +1076,8 @@ fn OpenJob* open_job_create(Allocator allocator, Project* project, String root)
 	OpenJob* job = alloc::new(allocator, OpenJob);
 	job.allocator = allocator;
 	job.project = project;
-	job.root = (Path)root;
+	String normalized_root = path_trim_trailing_separators(root);
+	job.root = (Path)normalized_root.copy(allocator);
 	job.entries.init(allocator);
 	job.pending.init(allocator);
 	job.submodules.init(allocator);
@@ -1014,8 +1087,8 @@ fn OpenJob* open_job_create(Allocator allocator, Project* project, String root)
 	job.skip_nested = project.skip_nested_repos;
 	job.scanned_dirs = 0;
 	job.build_cursor = 0;
-	job.pending.push((Path)root);
-	if (job.skip_nested) open_job_load_submodules(job, root);
+	job.pending.push(job.root);
+	if (job.skip_nested) open_job_load_submodules(job, (String)job.root);
 	return job;
 }
 
@@ -1026,6 +1099,7 @@ fn void open_job_destroy(OpenJob* job)
 	{
 		if (((String)job.submodules[i]).len) ((String)job.submodules[i]).free(job.allocator);
 	}
+	if (((String)job.root).len) ((String)job.root).free(job.allocator);
 	job.submodules.free();
 	job.entries.free();
 	job.pending.free();
@@ -1091,7 +1165,11 @@ fn bool OpenJob.step(&self, usz budget)
 			return false;
 		case OpenPhase.SORT:
 			self.project.reset();
-			self.project.root = (Path)self.root.copy(self.allocator);
+			if (((String)self.project.root).len)
+			{
+				((String)self.project.root).free(self.project.allocator);
+			}
+			self.project.root = (Path)self.root.copy(self.project.allocator);
 			if (self.entries.len() > 1)
 			{
 				libc::qsort(self.entries.entries, (usz)self.entries.size, Path::size, &path_compare);
@@ -1247,6 +1325,38 @@ fn void Project.remove_card(&self, int index)
 	self.invalidate_bounds();
 }
 
+fn void Project.refresh_card_path_state(&self, FileCard* card, String old_path)
+{
+	lsp::lsp_did_close(old_path);
+	if (card.highlight)
+	{
+		highlight::destroy(card.highlight, self.allocator);
+		card.highlight = null;
+	}
+	bool new_markdown = markdown::is_markdown_path((String)card.path);
+	if ((!new_markdown || !card.buffer) && card.view)
+	{
+		markdown::view_destroy(card.view, self.allocator);
+		card.view = null;
+	}
+	if (card.buffer)
+	{
+		card.highlight = highlight::create(self.allocator, card.buffer, (String)card.path);
+		if (new_markdown)
+		{
+			if (!card.view)
+			{
+				card.view = markdown::view_create(self.allocator);
+			}
+			else
+			{
+				markdown::view_mark_dirty(card.view);
+			}
+		}
+		lsp::lsp_did_open((String)card.path, card.buffer);
+	}
+}
+
 fn bool Project.rename_card(&self, int index, String new_name)
 {
 	if (index < 0 || index >= (int)self.cards.len()) return false;
@@ -1269,13 +1379,23 @@ fn bool Project.rename_card(&self, int index, String new_name)
 	};
 	if (!renamed) return false;
 
-	((String)card.path).free(self.allocator);
+	String old_path = (String)card.path;
+	String old_name = card.name;
+	int old_folder  = card.folder;
 	card.path = (Path)((String)dest).copy(self.allocator);
-	card.name.free(self.allocator);
 	card.name = new_name.copy(self.allocator);
-	card.folder = self.folder_for((String)card.path);
+	int new_folder = self.folder_for((String)card.path);
+	if (old_folder != new_folder)
+	{
+		self.adjust_folder_card_count(old_folder, -1);
+		self.adjust_folder_card_count(new_folder, 1);
+	}
+	card.folder = new_folder;
 	self.cards_revision++;
 	self.invalidate_bounds();
+	self.refresh_card_path_state(card, old_path);
+	old_path.free(self.allocator);
+	old_name.free(self.allocator);
 	editor::stamp_file(card);
 	return true;
 }
@@ -2064,33 +2184,56 @@ fn void Project.move_cluster(&self, int index, RLVector2 delta)
 
 fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 {
+	if (card_index < 0 || card_index >= (int)self.cards.len()) return false;
+	if (folder_index != ROOT_FOLDER && (folder_index < 0 || folder_index >= (int)self.folders.len())) return false;
 	String from = (String)self.cards[card_index].path;
-	String dir  = folder_index < 0 ? (String)self.root : (String)self.folders[folder_index].path;
+	String dir  = folder_index < 0 ? path_trim_trailing_separators((String)self.root)
+		: (String)self.folders[folder_index].path;
 
 	String name    = collision_name(self.allocator, file_stem(from), file_ext(from), 0);
 	Path? appended = ((Path)dir).append(self.allocator, name);
 	if (catch err = appended) return false;
-	Path dest = appended;
+	Path dest       = appended;
+	String dest_str = (String)dest;
 
 	int index = 1;
 	while (path::exists(dest))
 	{
 		String alt = collision_name(self.allocator, file_stem(from), file_ext(from), index);
 		Path? next = ((Path)dir).append(self.allocator, alt);
-		if (catch err = next) return false;
+		if (catch err = next)
+		{
+			dest_str.free(self.allocator);
+			return false;
+		}
+		dest_str.free(self.allocator);
 		dest = next;
+		dest_str = (String)dest;
 		index++;
 	}
 
-	if (libc::rename((ZString)from.ptr, (ZString)dest.ptr) != 0)
+	if (libc::rename((ZString)from.ptr, (ZString)dest_str.ptr) != 0)
 	{
 		char[]? data = file::load(self.allocator, from);
-		if (catch err = data) return false;
-		if (catch err = file::save(dest, data)) return false;
-		if (catch err = file::delete(from)) return false;
+		if (catch err = data)
+		{
+			dest_str.free(self.allocator);
+			return false;
+		}
+		if (catch err = file::save(dest_str, data))
+		{
+			dest_str.free(self.allocator);
+			return false;
+		}
+		if (catch err = file::delete(from))
+		{
+			dest_str.free(self.allocator);
+			return false;
+		}
 	}
 
-	String dest_str = (String)dest;
+	String old_path = (String)self.cards[card_index].path;
+	String old_name = self.cards[card_index].name;
 	int old_folder  = self.cards[card_index].folder;
 	int new_folder  = self.folder_for(dest_str);
 	if (old_folder != new_folder)
@@ -2103,6 +2246,11 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 	self.cards[card_index].folder = new_folder;
 	self.cards_revision++;
 	self.invalidate_bounds();
+	self.refresh_card_path_state(&self.cards[card_index], old_path);
+	old_path.free(self.allocator);
+	old_name.free(self.allocator);
+	editor::stamp_file(&self.cards[card_index]);
+	dest_str.free(self.allocator);
 	return true;
 }
 

@@ -743,15 +743,21 @@ fn bool save_buffer(FileCard* card, Allocator allocator)
 	return true;
 }
 
-fn void reload_buffer(FileCard* card, Allocator allocator)
+fn bool reload_buffer(FileCard* card, Allocator allocator)
 {
-	if (!card.buffer) return;
+	if (!card.buffer) return false;
+	PieceTable loaded;
+	if (!loaded.init_from_file(allocator, (String)card.path))
+	{
+		loaded.destroy();
+		return false;
+	}
 	card.buffer.destroy();
-	(void)card.buffer.init_from_file(allocator, (String)card.path);
+	*card.buffer = loaded;
 	if (card.history) card.history.reset();
 	if (card.highlight) card.highlight.mark_dirty();
 	if (card.view) markdown::view_mark_dirty(card.view);
-	if (card.buffer) lsp::lsp_did_change((String)card.path, card.buffer);
+	lsp::lsp_did_change((String)card.path, card.buffer);
 	card.cursor = 0;
 	card.selection_anchor = 0;
 	card.preferred_column = 0;
@@ -759,6 +765,7 @@ fn void reload_buffer(FileCard* card, Allocator allocator)
 	card.scroll_x = 0.0f;
 	card.dirty = false;
 	stamp_file(card);
+	return true;
 }
 
 fn Rect world_rect_to_screen(Rect area, RLCamera2D camera)

@@ -51,6 +51,96 @@ fn void test_loader_orders_and_skips_failures()
 	};
 }
 
+fn void test_metadata_metamethod_error_is_skipped()
+{
+	test_support::reset_mods();
+	defer test_support::reset_mods();
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-metadata-meta");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
+			"good.lua",
+			"MOD_NAME = 'global-good'\n" "MOD_VERSION = '0.1'\n" "return { name = 'table-good', version = '1.5' }\n"
+		);
+		test_support::write_mod(
+			&dir,
+			"hostile.lua",
+			"local meta = {\n"
+				"  __index = function(_, key) error('metadata trap: ' .. key) end,\n"
+				"}\n"
+				"return setmetatable({}, meta)\n"
+		);
+
+		project::Project project;
+		test_support::init_project(&project, mem, dir.path);
+		defer project.destroy();
+
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+
+		bool project_open = true;
+		mods::Mods registry;
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
+		defer registry.destroy();
+
+		registry.load_project((String)project.root);
+		assert(registry.mods.len() == 1);
+		assert(registry.mods[0].name.compare_to("global-good") == 0);
+		assert(registry.mods[0].version.compare_to("1.5") == 0);
+		assert(registry.skipped.len() == 1);
+		assert(registry.skipped[0].contains("metadata trap: version"));
+		assert(mods_test_helpers::notifier_has(&notifier, "Mod skipped: hostile"));
+	};
+}
+
+fn void test_metadata_global_metamethod_error_is_skipped()
+{
+	test_support::reset_mods();
+	defer test_support::reset_mods();
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-metadata-global");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
+			"good.lua",
+			"MOD_NAME = 'global-name'\n" "MOD_VERSION = '3.0'\n" "return { version = 'unknown' }\n"
+		);
+		test_support::write_mod(
+			&dir,
+			"hostile.lua",
+			"setmetatable(_G, {\n"
+				"  __index = function(_, key) error('global trap: ' .. key) end,\n"
+				"})\n"
+				"return {}\n"
+		);
+
+		project::Project project;
+		test_support::init_project(&project, mem, dir.path);
+		defer project.destroy();
+
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+
+		bool project_open = true;
+		mods::Mods registry;
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
+		defer registry.destroy();
+
+		registry.load_project((String)project.root);
+		assert(registry.mods.len() == 1);
+		assert(registry.mods[0].name.compare_to("global-name") == 0);
+		assert(registry.mods[0].version.compare_to("3.0") == 0);
+		assert(registry.skipped.len() == 1);
+		assert(registry.skipped[0].contains("global trap: MOD_VERSION"));
+		assert(mods_test_helpers::notifier_has(&notifier, "Mod skipped: hostile"));
+	};
+}
+
 fn void test_allocator_cap_disables_mod()
 {
 	test_support::reset_mods();

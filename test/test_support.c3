@@ -31,6 +31,10 @@ import yun::workspace;
 const String TINY_PNG_BASE64  = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR42mP4z8DAAMIM/////w8AH+4F+2BscPIAAAAASUVORK5CYII=";
 const String TINY_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABgj/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABykX//Z";
 
+extern fn CInt test_support_chmod_fn(ZString path, uint mode) @cname("chmod") @feat(!WIN32);
+extern fn CInt test_support_symlink_fn(ZString target, ZString link) @cname("symlink") @feat(!WIN32);
+extern fn CInt test_support_fcntl_fn(CInt fd, CInt cmd, ...) @cname("fcntl") @feat(LINUX, MACOS);
+
 int g_temp_counter;
 
 <*
@@ -75,6 +79,40 @@ fn ulong temp_process_id()
  Create a unique temporary directory under the platform temp directory.
  Never uses a fixed name or `/tmp/opencode`. Fails the test if creation fails.
 *>
+fn CInt chmod_path(String path, uint mode)
+{
+	$if env::WIN32:
+		(void)path;
+		(void)mode;
+		return -1;
+	$else
+		return test_support_chmod_fn(path.zstr_tcopy(), mode);
+	$endif
+}
+
+fn CInt symlink_path(String target, String link)
+{
+	$if env::WIN32:
+		(void)target;
+		(void)link;
+		return -1;
+	$else
+		return test_support_symlink_fn(target.zstr_tcopy(), link.zstr_tcopy());
+	$endif
+}
+
+fn CInt fcntl_fd(CInt fd, CInt cmd, CInt arg)
+{
+	$if env::LINUX || env::DARWIN:
+		return test_support_fcntl_fn(fd, cmd, arg);
+	$else
+		(void)fd;
+		(void)cmd;
+		(void)arg;
+		return -1;
+	$endif
+}
+
 fn TempDir temp_dir(Allocator allocator, String prefix = "yun-test")
 {
 	Path? base_opt = path::temp_directory(tmem);

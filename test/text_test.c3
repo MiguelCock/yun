@@ -1,5 +1,6 @@
 module yun::text @test;
 
+import libc;
 import std::io::path;
 import yun::test_support;
 
@@ -127,4 +128,81 @@ fn void test_save_to_file()
 		assert(check.slice(0, check.length(), tmem).compare_to("abcdef") == 0);
 		check.destroy();
 	};
+}
+
+fn void test_save_preserves_permissions()
+{
+	$if env::POSIX:
+		@pool()
+		{
+			test_support::TempDir dir = test_support::temp_dir(tmem, "text-save-perm");
+			defer test_support::temp_dir_cleanup(&dir);
+			Path f      = dir.write_text(tmem, "perm.txt", "abc");
+			String path = (String)f;
+			assert(test_support::chmod_path(path, 0o751) == 0);
+
+			PieceTable t;
+			assert(t.init_from_file(tmem, path));
+			t.insert(3, "def");
+			assert(t.save_to_file(path, tmem));
+			t.destroy();
+
+			libc::Stat st;
+			assert(libc::stat(path.zstr_tcopy(), &st) == 0);
+			assert(((uint)st.st_mode & 0o7777) == 0o751);
+
+			PieceTable check;
+			assert(check.init_from_file(tmem, path));
+			assert(check.slice(0, check.length(), tmem).compare_to("abcdef") == 0);
+			check.destroy();
+		};
+	$else
+		test_support::skip("save permission preservation test requires POSIX");
+		return;
+	$endif
+}
+
+fn void test_save_preserves_symlink_target()
+{
+	$if env::POSIX:
+		@pool()
+		{
+			test_support::TempDir dir = test_support::temp_dir(tmem, "text-save-symlink");
+			defer test_support::temp_dir_cleanup(&dir);
+			Path target        = dir.write_text(tmem, "target.txt", "abc");
+			String target_path = (String)target;
+			assert(test_support::chmod_path(target_path, 0o640) == 0);
+			Path link        = dir.child(tmem, "link.txt");
+			String link_path = (String)link;
+			if (test_support::symlink_path("target.txt", link_path) != 0)
+			{
+				test_support::fail("test setup: could not create symlink");
+				return;
+			}
+			assert(path::is_link(link));
+
+			PieceTable t;
+			assert(t.init_from_file(tmem, link_path));
+			t.insert(3, "def");
+			assert(t.save_to_file(link_path, tmem));
+			t.destroy();
+
+			assert(path::is_link(link));
+
+			char[] on_disk = test_support::read_file(tmem, target);
+			assert(((String)on_disk).compare_to("abcdef") == 0);
+
+			PieceTable check;
+			assert(check.init_from_file(tmem, link_path));
+			assert(check.slice(0, check.length(), tmem).compare_to("abcdef") == 0);
+			check.destroy();
+
+			libc::Stat st;
+			assert(libc::stat(target_path.zstr_tcopy(), &st) == 0);
+			assert(((uint)st.st_mode & 0o7777) == 0o640);
+		};
+	$else
+		test_support::skip("save symlink target preservation test requires POSIX");
+		return;
+	$endif
 }
