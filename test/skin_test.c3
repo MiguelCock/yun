@@ -5,11 +5,16 @@ import std::core::dstring;
 import std::encoding::json;
 import std::math;
 import yun::settings;
+import yun::test_support;
 
 macro void apply_text(String text, String base, settings::SettingLayer layer)
 {
 	Object*? parsed = json::parse(tmem, text);
-	if (catch err = parsed) assert(false);
+	if (catch err = parsed)
+	{
+		test_support::fail("test setup: invalid skin JSON fixture");
+		return;
+	}
 	Object* obj = parsed;
 	skin::apply_object(obj, base, layer);
 	obj.free();
@@ -74,7 +79,8 @@ fn void test_layer_precedence()
 {
 	@pool()
 	{
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		apply_text(
 			"{\"preset\":\"paper\",\"cards\":{\"closed_height\":120},\"surfaces\":{\"card\":{\"image\":\"global.png\",\"opacity\":0.5,\"fit\":\"contain\"}}}",
 			"/global",
@@ -114,7 +120,8 @@ fn void test_image_scope_layers()
 {
 	@pool()
 	{
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		assert(image_scope() == ImageScope.SELECTED);
 		assert(!show_image(false));
 		assert(show_image(true));
@@ -139,7 +146,8 @@ fn void test_preset_override_order()
 {
 	@pool()
 	{
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		apply_text("{\"preset\":\"paper\",\"cards\":{\"style\":\"flat\"}}", "/global", settings::SettingLayer.GLOBAL);
 		assert(card_style() == CardStyle.FLAT);
 		assert(folder_style() == FolderStyle.EXPLORER);
@@ -168,7 +176,8 @@ fn void test_image_base_resolution()
 {
 	@pool()
 	{
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		apply_text(
 			"{\"surfaces\":{\"folder\":{\"image\":\"pics/a.png\"}}}",
 			"/home/user/.config/yun",
@@ -182,11 +191,11 @@ fn void test_image_base_resolution()
 		);
 		assert(surface(SurfaceId.FOLDER).path.compare_to("/home/user/project/.yun/pics/b.png") == 0);
 		apply_text(
-			"{\"surfaces\":{\"folder\":{\"image\":\"/tmp/c.png\"}}}",
+			"{\"surfaces\":{\"folder\":{\"image\":\"/abs/c.png\"}}}",
 			"/ignored",
 			settings::SettingLayer.PROJECT
 		);
-		assert(surface(SurfaceId.FOLDER).path.compare_to("/tmp/c.png") == 0);
+		assert(surface(SurfaceId.FOLDER).path.compare_to("/abs/c.png") == 0);
 	};
 }
 
@@ -194,7 +203,8 @@ fn void test_clamping_and_clear_inherits()
 {
 	@pool()
 	{
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		apply_text(
 			"{\"cards\":{\"closed_height\":10},\"surfaces\":{\"app\":{\"opacity\":0.4,\"speed\":-2,\"fps\":0}}}",
 			"/global",
@@ -221,7 +231,8 @@ fn void test_setters_and_clear_layer()
 {
 	@pool()
 	{
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		set_preset("paper", settings::SettingLayer.PROJECT);
 		assert(preset().compare_to("paper") == 0);
 		set_card_style(CardStyle.GLASS, settings::SettingLayer.PROJECT);
@@ -266,7 +277,8 @@ fn void test_write_json_round_trip()
 {
 	@pool()
 	{
-		skin::init_headless(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
 		apply_text(
 			"{\"preset\":\"paper\",\"image_scope\":\"all\",\"cards\":{\"closed_height\":120,\"language_colors\":false},\"folders\":{\"style\":\"explorer\"},\"surfaces\":{\"card\":{\"image\":\"pics/card.png\",\"fit\":\"tile\",\"opacity\":0.5,\"tint\":\"#11223344\",\"scrim\":\"#00000080\",\"speed\":2,\"fps\":24}}}",
 			"/global",
@@ -296,11 +308,7 @@ fn void test_write_json_round_trip()
 		assert(project.str_view().compare_to("{}") == 0);
 
 		skin::reset();
-		Object*? parsed = json::parse(tmem, text);
-		if (catch err = parsed) assert(false);
-		Object* obj = parsed;
-		skin::apply_object(obj, "/reload", settings::SettingLayer.GLOBAL);
-		obj.free();
+		apply_text(text, "/reload", settings::SettingLayer.GLOBAL);
 		assert(preset().compare_to("paper") == 0);
 		assert(image_scope() == ImageScope.ALL);
 		assert(closed_height() == 120.0f);
