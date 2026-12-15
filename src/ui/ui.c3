@@ -163,6 +163,21 @@ fn float Motion.offset(&self, float distance)
 	return (1.0f - self.value) * distance;
 }
 
+fn bool caret_blink_visible(double elapsed, int blink_ms)
+{
+	if (blink_ms <= 0) return true;
+	float period = (float)blink_ms / 1000.0f;
+	if (period <= 0.0f) return true;
+	float time  = (float)elapsed;
+	float phase = time - math::floor(time / period) * period;
+	return phase < period * 0.5f;
+}
+
+fn bool caret_visible(double elapsed, int blink_ms)
+{
+	if (reduced_motion()) return true;
+	return caret_blink_visible(elapsed, blink_ms);
+}
 
 fn float measure_text(RLFont font, String text, float size)
 {
@@ -457,6 +472,7 @@ fn void tooltip(String text)
 
 fn bool tooltip_ready(double since, double now)
 {
+	if (reduced_motion()) return true;
 	return now - since >= TOOLTIP_DELAY_SECONDS;
 }
 

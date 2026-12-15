@@ -2,6 +2,7 @@ module yun::skin;
 
 import raylib6::rl;
 import std::math;
+import yun::ui;
 
 fn Rect cover_source(int width, int height, Rect dest)
 {
@@ -41,19 +42,22 @@ fn bool draw_surface(SurfaceId id, Rect dest, float radius)
 	return draw_asset(cfg, loaded, dest, radius);
 }
 
+fn int animated_frame(double now, int frame_count, float fps, float speed, bool reduced_motion)
+{
+	if (frame_count <= 1 || reduced_motion || fps <= 0.0f || speed <= 0.0f) return 0;
+	double t  = now * (double)fps * (double)speed;
+	int frame = (int)t % frame_count;
+	if (frame < 0) frame = 0;
+	return frame;
+}
+
 fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
 {
 	if (!entry.ok || entry.frames.len() == 0) return false;
-	int frame = 0;
-	if (entry.frames.len() > 1 && cfg.fps > 0.0f && cfg.speed > 0.0f)
-	{
-		double t = rl::get_time() * (double)cfg.fps * (double)cfg.speed;
-		frame = (int)(t) % (int)entry.frames.len();
-		if (frame < 0) frame = 0;
-	}
-	RLTexture2D tex  = entry.frames[frame];
+	int frame = animated_frame(rl::get_time(), (int)entry.frames.len(), cfg.fps, cfg.speed, ui::reduced_motion());
+	RLTexture2D tex = entry.frames[frame];
 	int frame_height = tex.height;
-	RLColor tint     = cfg.tint;
+	RLColor tint = cfg.tint;
 	tint.a = (char)((float)((int)tint.a & 0xFF) * cfg.opacity);
 	Rect source = { 0.0f, 0.0f, (float)tex.width, (float)frame_height };
 	Rect draw   = dest;

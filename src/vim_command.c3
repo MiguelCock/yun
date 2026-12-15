@@ -206,7 +206,7 @@ fn void CommandLine.draw(&self, RLFont font, String prefix)
 	};
 	float caret_x = rect.x + pad + rl::measure_text_ex(font, self.text_view()
 		.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
-	if (rl::get_time() - (double)((long)rl::get_time()) < 0.5)
+	if (ui::caret_visible(rl::get_time(), 1000))
 	{
 		rl::draw_rectangle(
 			(int)caret_x,
