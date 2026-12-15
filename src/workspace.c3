@@ -72,14 +72,19 @@ struct WorkspaceState
 fn String relative_path(Allocator allocator, String root, String abs)
 {
 	if (!project::path_is_inside(root, abs)) return abs.copy(allocator);
-	if (abs.len <= root.len) return "".copy(allocator);
-	return abs[root.len + 1..].copy(allocator);
+	String trimmed_root = project::path_trim_trailing_separators(root);
+	if (abs.len <= trimmed_root.len) return "".copy(allocator);
+	usz start = trimmed_root.len;
+	char last = trimmed_root[trimmed_root.len - 1];
+	if (last != '/' && last != '\\') start++;
+	return abs[start..].copy(allocator);
 }
 
 fn Path? absolute_path(Allocator allocator, String root, String rel)
 {
-	if (rel.len == 0) return (Path)root.copy(allocator);
-	return ((Path)root).append(allocator, rel);
+	String trimmed_root = project::path_trim_trailing_separators(root);
+	if (rel.len == 0) return (Path)trimmed_root.copy(allocator);
+	return ((Path)trimmed_root).append(allocator, rel);
 }
 
 fn bool save(project::Project* project, canvas::Canvas* canvas, console::ConsoleManager* console_manager = null)

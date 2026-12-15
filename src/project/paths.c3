@@ -4,12 +4,44 @@ import raylib6::rl;
 import std::core::mem::alloc;
 import std::io::path;
 
+fn String path_trim_trailing_separators(String path)
+{
+	if (path.len == 0) return path;
+	usz len = path.len;
+	while (len > 1 && (path[len - 1] == '/' || path[len - 1] == '\\'))
+	{
+		if (len == 3 && path[1] == ':') break;
+		len--;
+	}
+	return path[0:len];
+}
+
+fn bool path_separator_equal(char a, char b)
+{
+	if (a == b) return true;
+	return (a == '/' || a == '\\') && (b == '/' || b == '\\');
+}
+
+fn bool path_prefix_equal(String path, String prefix)
+{
+	if (path.len < prefix.len) return false;
+	for (usz i = 0; i < prefix.len; i++)
+	{
+		if (!path_separator_equal(path[i], prefix[i])) return false;
+	}
+	return true;
+}
+
 fn bool path_is_inside(String root, String abs)
 {
-	if (root.len == 0 || abs.len < root.len) return false;
-	if (abs[0:root.len].compare_to(root) != 0) return false;
-	if (abs.len == root.len) return true;
-	char next = abs[root.len];
+	if (root.len == 0) return false;
+	String trimmed_root = path_trim_trailing_separators(root);
+	if (trimmed_root.len == 0 || abs.len < trimmed_root.len) return false;
+	if (!path_prefix_equal(abs, trimmed_root)) return false;
+	if (abs.len == trimmed_root.len) return true;
+	char last = trimmed_root[trimmed_root.len - 1];
+	if (last == '/' || last == '\\') return true;
+	char next = abs[trimmed_root.len];
 	return next == '/' || next == '\\';
 }
 
