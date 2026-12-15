@@ -34,6 +34,7 @@ in every file card.
 
 - [README](../README.md)
 - [Contributing](../CONTRIBUTING.md)
+- [Agent guide](../AGENTS.md)
 - [Release and wiki process](contributing/release.md)
 - [Benchmarking and CI trends](contributing/benchmarking.md)
 - [Performance baseline](contributing/performance-baseline.md)

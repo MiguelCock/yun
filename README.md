@@ -233,8 +233,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives
@@ -260,6 +260,8 @@ and reference the issue. See [CONTRIBUTING.md](CONTRIBUTING.md) and
 - LSP servers are user-supplied; Yun does not bundle them.
 - Prebuilt targets are Linux x64, macOS arm64, and Windows x64.
 - Windows runtime validation is still in progress.
+- Consistent overlay enter/exit animations and remaining core file size targets
+  are deferred follow-ups (#443, #444).
 
 ## License
 

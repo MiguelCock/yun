@@ -44,6 +44,12 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
 - `mods` — enable mods and grant render/input capabilities.
 - `run` — named command profiles for `F5`.
 
+Setting `app.animations` to `false` enables reduced motion: text carets stay
+steady, tooltips and notifications appear immediately, canvas motion snaps
+without inertia, the top bar expands instantly, and animated GIF skin surfaces
+stay on the first frame. Consistent overlay enter/exit animations are a deferred
+follow-up under #443.
+
 ## Keybindings
 
 The **Keys** page is a searchable card grid grouped by General, Canvas, Editor,

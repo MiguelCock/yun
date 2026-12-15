@@ -15,7 +15,8 @@ description: Use when changing or reviewing rendered UI, visual-suite states, sc
 - The visual suite clears stale output files before capture, writes `manifest.json` with the expected state list and fixed window/dt metadata, captures 23 states after fixed frame stepping plus readiness conditions, and writes per-state semantic snapshots to `snapshots/<state>.json`.
 - `scripts/visual-compare.py compare` then checks the capture against `test/visual/golden/linux-x64/`: missing/unexpected states/files, manifest mismatches, PNG decode and dimension mismatches, per-pixel channel tolerance/max differing-pixel ratio, and semantic snapshot mismatches.
 - Default comparison thresholds are `--channel-tolerance 3` and `--max-diff-ratio 0.001` (0.1% of pixels). Goldens are Linux-first and generated from deterministic software-GL captures (`LIBGL_ALWAYS_SOFTWARE=1`); cross-GPU/driver differences are out of scope, and manual screenshot review is still required for UI changes.
-- macOS/Windows golden coverage is best effort; do not treat Linux goldens as portable across renderers.
+- CI's `visual` job installs Xvfb + Mesa software GL (`libgl1-mesa-dri`), pins c3c 0.8.4, builds grammars/Lua, and runs `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a scripts/visual-check.sh .yun/visual-out`. Matching the same compiler/GL stack locally is the best way to reproduce failures.
+- macOS/Windows golden coverage is best effort; do not treat Linux goldens as portable across renderers. The suite disables animations for deterministic capture; consistent overlay enter/exit animation remains a deferred follow-up under #443.
 
 ## Golden workflow
 - Normal check: `scripts/visual-check.sh [out-dir]` (headless Linux: `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a scripts/visual-check.sh`). It clears `out-dir`, captures all states, and fails on golden mismatches.
@@ -49,4 +50,4 @@ Run the rows in the canonical [verification matrix](../../../CONTRIBUTING.md#ver
 - Report what the script verified (PNG/manifest/golden comparison) versus what you inspected manually.
 
 ## Ownership
-- Work in your issue worktree and do not edit another agent's worktree or the primary checkout; see [CONTRIBUTING.md#parallel-agents-and-worktrees](../../../CONTRIBUTING.md#parallel-agents-and-worktrees). Workflow and docs-check scripts are owned by #460.
+- Work in your issue worktree and do not edit another agent's worktree or the primary checkout; see [CONTRIBUTING.md#parallel-agents-and-worktrees](../../../CONTRIBUTING.md#parallel-agents-and-worktrees). Release/CI workflow and docs-check scripts are owned by release/CI work; coordinate instead of editing them from unrelated issues.
