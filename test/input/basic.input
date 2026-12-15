@@ -1,0 +1,18 @@
+# Deterministic input script smoke fixture.
+wait 2
+assert mode move
+assert theme yun_dark
+assert overlay palette off
+snapshot initial
+key press ctrl+shift+p
+assert overlay palette on
+snapshot palette-open
+type "settings"
+wait 1
+key press enter
+assert overlay palette off
+assert overlay settings on
+snapshot settings-open
+key press esc
+assert overlay settings off
+quit
