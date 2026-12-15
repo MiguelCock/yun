@@ -4,6 +4,7 @@ import std::collections::list;
 import std::collections::object;
 import std::encoding::json;
 import yun::lsp::fake;
+import yun::test_support;
 import yun::text;
 
 fn void test_jsonrpc_roundtrip()
@@ -232,9 +233,11 @@ fn void test_client_correlation()
 		client.init(tmem, "c", "file:///root");
 		client.transport = fake::fake_transport(&fake_transport_ctx);
 
-		Object* params = lsp_initialize_params(tmem, "file:///root");
-		int id         = client.send_request("initialize", params);
-		assert(id == 1);
+		Object* params   = lsp_initialize_params(tmem, "file:///root");
+		LspRequestRef id = client.send_request("initialize", params);
+		assert(id.id == 1);
+		assert(id.owner == client.owner_id);
+		assert(id.generation == client.generation);
 		assert(fake_transport_ctx.written.len() == 1);
 		assert(fake_transport_ctx.written[0].contains("initialize"));
 		assert(client.pending.len() == 1);
@@ -304,7 +307,13 @@ fn void test_client_handles_request_error()
 
 		client.handle_message("{\"id\":7,\"error\":{\"code\":-32601,\"message\":\"nope\"}}");
 		assert(client.pending.len() == 0);
-		assert(client.responses.len() == 0);
+		assert(client.responses.len() == 1);
+		assert(client.responses[0].is_error);
+		assert(client.responses[0].id == 7);
+		assert(client.responses[0].generation == client.generation);
+		assert(client.responses[0].method.compare_to("textDocument/completion") == 0);
+		assert(client.last_error.contains("nope"));
+		assert(client.last_error.contains("-32601"));
 
 		client.destroy();
 	};
@@ -312,6 +321,8 @@ fn void test_client_handles_request_error()
 
 fn void test_diagnostics_store()
 {
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
 	@pool()
 	{
 		Lsp lsp;
@@ -345,7 +356,7 @@ fn void test_diagnostics_store()
 		lsp.counts(&errors, &warnings, &infos, &hints);
 		assert(errors == 0);
 
-		lsp.shutdown_all();
+		lsp.destroy();
 	};
 }
 fn void test_normalize_hover()
@@ -891,6 +902,8 @@ fn void test_semantic_tokens_parse()
 }
 fn void test_response_state_updates()
 {
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
 	@pool()
 	{
 		Lsp lsp;
@@ -904,7 +917,7 @@ fn void test_response_state_updates()
 			"textDocument/references",
 			"{\"result\":[{\"uri\":\"file:///a.sol\",\"range\":{\"start\":{\"line\":1,\"character\":2},\"end\":{\"line\":1,\"character\":5}}}]}"
 		);
-		lsp.references_request_id = 1;
+		lsp.references_request = { .owner = client.owner_id, .generation = client.generation, .id = 1 };
 		lsp.update(0.0);
 		List{DefinitionTarget} refs;
 		refs.init(tmem);
@@ -920,7 +933,7 @@ fn void test_response_state_updates()
 			"textDocument/prepareRename",
 			"{\"result\":{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":3}},\"placeholder\":\"old\"}}"
 		);
-		lsp.prepare_rename_request_id = 2;
+		lsp.prepare_rename_request = { .owner = client.owner_id, .generation = client.generation, .id = 2 };
 		lsp.update(0.0);
 		String placeholder = "";
 		assert(lsp.take_prepare_rename(&placeholder));
@@ -933,7 +946,7 @@ fn void test_response_state_updates()
 			"textDocument/rename",
 			"{\"result\":{\"changes\":{\"file:///a.sol\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":3}},\"newText\":\"new\"}]}}}"
 		);
-		lsp.rename_request_id = 3;
+		lsp.rename_request = { .owner = client.owner_id, .generation = client.generation, .id = 3 };
 		lsp.update(0.0);
 		WorkspaceEdit rename_edit = { };
 		assert(lsp.take_rename(&rename_edit));
@@ -947,7 +960,7 @@ fn void test_response_state_updates()
 			"textDocument/codeAction",
 			"{\"result\":[{\"title\":\"Fix\",\"edit\":{\"changes\":{\"file:///a.sol\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"newText\":\"x\"}]}}}]}"
 		);
-		lsp.code_action_request_id = 4;
+		lsp.code_action_request = { .owner = client.owner_id, .generation = client.generation, .id = 4 };
 		lsp.update(0.0);
 		List{CodeActionItem} actions;
 		actions.init(tmem);
@@ -965,7 +978,7 @@ fn void test_response_state_updates()
 		);
 		lsp.signature_path = "/a.sol".copy(tmem);
 		lsp.signature_offset = 7;
-		lsp.signature_request_id = 5;
+		lsp.signature_request = { .owner = client.owner_id, .generation = client.generation, .id = 5 };
 		lsp.update(0.0);
 		assert(lsp.signature_valid("/a.sol", 7));
 		assert(lsp.signature_message().compare_to("f(a: i32)") == 0);
@@ -977,7 +990,7 @@ fn void test_response_state_updates()
 			"textDocument/documentSymbol",
 			"{\"result\":[{\"name\":\"main\",\"kind\":12,\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":1,\"character\":1}},\"selectionRange\":{\"start\":{\"line\":0,\"character\":5},\"end\":{\"line\":0,\"character\":9}}}]}"
 		);
-		lsp.document_symbol_request_id = 6;
+		lsp.document_symbol_request = { .owner = client.owner_id, .generation = client.generation, .id = 6 };
 		lsp.update(0.0);
 		String symbol_path = "";
 		List{LspSymbol} symbols;
@@ -995,7 +1008,7 @@ fn void test_response_state_updates()
 			"workspace/symbol",
 			"{\"result\":[{\"name\":\"add\",\"kind\":12,\"location\":{\"uri\":\"file:///b.sol\",\"range\":{\"start\":{\"line\":2,\"character\":3},\"end\":{\"line\":2,\"character\":6}}}}]}"
 		);
-		lsp.workspace_symbol_request_id = 7;
+		lsp.workspace_symbol_request = { .owner = client.owner_id, .generation = client.generation, .id = 7 };
 		lsp.update(0.0);
 		List{LspSymbol} workspace_symbols;
 		workspace_symbols.init(tmem);
@@ -1016,12 +1029,12 @@ fn void test_response_state_updates()
 		doc.hints_version = -1;
 		doc.hints_request_version = 1;
 		doc.hints_send_at = 0.0;
-		doc.hints_request_id = 9;
+		doc.hints_request = { .owner = client.owner_id, .generation = client.generation, .id = 9 };
 		lsp.docs.push(doc);
 		lsp.semantic_path = "/a.sol".copy(tmem);
 		lsp.semantic_request_version = 1;
 		fake::fake_response(client, 8, "textDocument/semanticTokens/full", "{\"result\":{\"data\":[0,0,4,0,0]}}");
-		lsp.semantic_request_id = 8;
+		lsp.semantic_request = { .owner = client.owner_id, .generation = client.generation, .id = 8 };
 		lsp.update(0.0);
 		String semantic_path = "";
 		List{SemanticToken} tokens;
@@ -1044,7 +1057,6 @@ fn void test_response_state_updates()
 		assert(hints[0].label.compare_to(": Io") == 0);
 
 		client.status = LspStatus.STOPPED;
-		lsp.shutdown_all();
 		lsp.destroy();
 	};
 }
@@ -1072,5 +1084,524 @@ fn void test_inlay_hints_parse()
 			lsp_free_inlay_hints(&hints, tmem);
 			hints.free();
 		}
+	};
+}
+fn void test_document_text_retained_before_client_is_ready()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "fn void first() {}");
+		lsp.handle_open("/project/src/first.c3", &table);
+		assert(lsp.docs.len() == 1);
+		assert(!lsp.docs[0].opened);
+		assert(lsp.docs[0].text.compare_to("fn void first() {}") == 0);
+
+		PieceTable changed;
+		changed.init_from_buffer(tmem, "fn void second() {}");
+		lsp.handle_change("/project/src/first.c3", &changed);
+		assert(lsp.docs.len() == 1);
+		assert(lsp.docs[0].version == 2);
+		assert(!lsp.docs[0].opened);
+		assert(lsp.docs[0].text.compare_to("fn void second() {}") == 0);
+
+		lsp.destroy();
+		table.destroy();
+		changed.destroy();
+	};
+}
+
+fn void test_client_rejects_stale_generation_response()
+{
+	@pool()
+	{
+		FakeTransport fake_ctx;
+		fake::fake_init(&fake_ctx, tmem);
+
+		LspClient client;
+		client.init(tmem, "c", "file:///root");
+		client.transport = fake::fake_transport(&fake_ctx);
+
+		Object* params        = lsp_document_position_params(tmem, "file:///a.c", 0, 0);
+		LspRequestRef request = client.send_request("textDocument/hover", params);
+		assert(request.id == 1);
+		assert(client.pending.len() == 1);
+		assert(client.pending[0].generation == client.generation);
+
+		client.generation++;
+		client.handle_message("{\"id\":1,\"result\":{\"contents\":\"stale\"}}");
+		assert(client.responses.len() == 0);
+		assert(client.pending.len() == 1);
+
+		client.handle_message("{\"id\":1,\"error\":{\"code\":-32601,\"message\":\"stale error\"}}");
+		assert(client.responses.len() == 0);
+		assert(client.pending.len() == 1);
+
+		client.destroy();
+		fake::fake_free(&fake_ctx);
+	};
+}
+
+fn void test_client_rejects_non_numeric_response_id()
+{
+	@pool()
+	{
+		LspClient client;
+		client.init(tmem, "c", "file:///root");
+		client.pending.push({ .id = 3, .method = "textDocument/hover".copy(tmem) });
+
+		client.handle_message("{\"id\":\"3\",\"result\":{\"contents\":\"wrong\"}}");
+		assert(client.responses.len() == 0);
+		assert(client.pending.len() == 1);
+
+		client.destroy();
+	};
+}
+
+fn void test_responses_do_not_cross_clients()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		FakeTransport fa;
+		fake::fake_init(&fa, tmem);
+		FakeTransport fb;
+		fake::fake_init(&fb, tmem);
+		LspClient* a = fake::fake_client(tmem);
+		LspClient* b = fake::fake_client(tmem);
+		a.transport = fake::fake_transport(&fa);
+		b.transport = fake::fake_transport(&fb);
+		a.caps.definition = true;
+		b.caps.definition = true;
+		lsp.clients.push(a);
+		lsp.clients.push(b);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "fn void main() {}");
+		assert(lsp.request_definition("/project/a.c", &table, 0));
+
+		Object* b_params = lsp_document_position_params(tmem, "file:///project/b.c", 0, 0);
+		b.send_request("textDocument/definition", b_params);
+		assert(b.pending.len() == 1);
+		assert(b.pending[0].id == 1);
+
+		b.handle_message(
+			"{\"id\":1,\"result\":[{\"uri\":\"file:///project/b.c\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}"
+		);
+		lsp.update(0.0);
+		List{DefinitionTarget} defs;
+		defs.init(tmem);
+		assert(!lsp.take_definition(&defs));
+
+		a.handle_message(
+			"{\"id\":1,\"result\":[{\"uri\":\"file:///project/a.c\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}"
+		);
+		lsp.update(0.0);
+		assert(lsp.take_definition(&defs));
+		assert(defs.len() == 1);
+		assert(defs[0].path.compare_to("/project/a.c") == 0);
+		fake::clear_targets(&defs);
+		defs.free();
+
+		table.destroy();
+		lsp.destroy();
+		fake::fake_free(&fa);
+		fake::fake_free(&fb);
+	};
+}
+
+fn void test_responses_reject_stale_generation()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		FakeTransport fa;
+		fake::fake_init(&fa, tmem);
+		LspClient* a = fake::fake_client(tmem);
+		a.transport = fake::fake_transport(&fa);
+		a.caps.definition = true;
+		lsp.clients.push(a);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "fn void main() {}");
+		assert(lsp.request_definition("/project/a.c", &table, 0));
+
+		a.generation++;
+		fake::fake_response(
+			a,
+			1,
+			"textDocument/definition",
+			"{\"result\":[{\"uri\":\"file:///project/a.c\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}"
+		);
+		lsp.update(0.0);
+		List{DefinitionTarget} defs;
+		defs.init(tmem);
+		assert(lsp.take_definition(&defs));
+		assert(defs.len() == 0);
+		assert(!lsp_request_active(lsp.definition_request));
+		defs.free();
+
+		table.destroy();
+		lsp.destroy();
+		fake::fake_free(&fa);
+	};
+}
+
+fn void test_error_response_resolves_completion()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		FakeTransport ft;
+		fake::fake_init(&ft, tmem);
+		LspClient* client = fake::fake_client(tmem);
+		client.transport = fake::fake_transport(&ft);
+		client.caps.completion = true;
+		lsp.clients.push(client);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "int x;");
+		lsp.handle_open("/project/a.c", &table);
+		assert(lsp.docs.len() == 1);
+		assert(lsp.request_completion("/project/a.c", &table, 0, 1, ""));
+
+		client.handle_message("{\"id\":1,\"error\":{\"code\":-32601,\"message\":\"completion unavailable\"}}");
+		assert(client.pending.len() == 0);
+		assert(client.responses.len() == 1);
+		assert(client.responses[0].is_error);
+		assert(client.last_error.contains("completion unavailable"));
+
+		lsp.update(0.0);
+		List{CompletionItem} items = { };
+		bool incomplete            = true;
+		assert(lsp.take_completion(&items, &incomplete));
+		assert(items.len() == 0);
+		assert(!incomplete);
+		items.free();
+
+		table.destroy();
+		lsp.destroy();
+		fake::fake_free(&ft);
+	};
+}
+
+fn void test_formatting_discards_stale_result()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		FakeTransport ft;
+		fake::fake_init(&ft, tmem);
+		LspClient* client = fake::fake_client(tmem);
+		client.transport = fake::fake_transport(&ft);
+		client.caps.formatting = true;
+		lsp.clients.push(client);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "int main(){}\n");
+		lsp.handle_open("/project/a.c", &table);
+		assert(lsp.docs.len() == 1);
+		assert(lsp.docs[0].version == 1);
+		assert(lsp.request_formatting("/project/a.c"));
+
+		PieceTable changed;
+		changed.init_from_buffer(tmem, "int main() { return 0; }\n");
+		lsp.handle_change("/project/a.c", &changed);
+		assert(lsp.docs[0].version == 2);
+
+		client.handle_message(
+			"{\"id\":1,\"result\":[{\"newText\":\"stale\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}"
+		);
+		lsp.update(0.0);
+		List{FormattingEdit} edits = { };
+		String path                = "";
+		assert(!lsp.take_formatting(&edits, &path));
+
+		assert(lsp.request_formatting("/project/a.c"));
+		client.handle_message(
+			"{\"id\":2,\"result\":[{\"newText\":\"fresh\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}"
+		);
+		lsp.update(0.0);
+		assert(lsp.take_formatting(&edits, &path));
+		assert(path.compare_to("/project/a.c") == 0);
+		assert(edits.len() == 1);
+		assert(edits[0].new_text.compare_to("fresh") == 0);
+		for (sz i = 0; i < edits.len(); i++) edits[i].new_text.free(tmem);
+		edits.free();
+		path.free(tmem);
+
+		assert(lsp.request_formatting("/project/a.c"));
+		client.handle_message(
+			"{\"id\":3,\"result\":[{\"newText\":\"also stale\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}"
+		);
+		lsp.update(0.0);
+		PieceTable newer;
+		newer.init_from_buffer(tmem, "int main() { return 1; }\n");
+		lsp.handle_change("/project/a.c", &newer);
+		List{FormattingEdit} stale_edits = { };
+		String stale_path                = "";
+		assert(!lsp.take_formatting(&stale_edits, &stale_path));
+
+		assert(lsp.request_formatting("/project/a.c"));
+		client.handle_message(
+			"{\"id\":4,\"result\":[{\"newText\":\"old doc\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}"
+		);
+		lsp.handle_close("/project/a.c");
+		PieceTable reopened;
+		reopened.init_from_buffer(tmem, "int main(){}\n");
+		lsp.handle_open("/project/a.c", &reopened);
+		assert(lsp.docs.len() == 1);
+		lsp.update(0.0);
+		List{FormattingEdit} reopened_edits = { };
+		String reopened_path                = "";
+		assert(!lsp.take_formatting(&reopened_edits, &reopened_path));
+
+		table.destroy();
+		changed.destroy();
+		newer.destroy();
+		reopened.destroy();
+		lsp.destroy();
+		fake::fake_free(&ft);
+	};
+}
+
+fn void test_fake_stdio_initialize_request_and_document_lifecycle()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		FakeTransport ft;
+		fake::fake_init(&ft, tmem);
+		LspClient* client = fake::fake_client(tmem);
+		client.status = LspStatus.STARTING;
+		client.transport = fake::fake_transport(&ft);
+		lsp.clients.push(client);
+
+		Object* init_params   = lsp_initialize_params(tmem, "file:///root");
+		LspRequestRef request = client.send_request("initialize", init_params);
+		assert(request.id == 1);
+		assert(ft.written.len() == 1);
+		assert(ft.written[0].contains("Content-Length: "));
+		assert(ft.written[0].contains("\"method\":\"initialize\""));
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "int main() {}\n");
+		lsp.handle_open("/project/a.c", &table);
+		assert(lsp.docs.len() == 1);
+		assert(!lsp.docs[0].opened);
+		assert(fake::fake_written_count(&ft, "textDocument/didOpen") == 0);
+
+		fake::fake_queue(
+			client,
+			"{\"id\":1,\"result\":{\"capabilities\":{\"definitionProvider\":true,\"completionProvider\":{}}}}"
+		);
+		lsp.update(0.0);
+		assert(client.handshake_done);
+		assert(client.initialized_sent);
+		assert(client.status == LspStatus.READY);
+		assert(client.init_failures == 0);
+		assert(client.backoff == 0.0);
+		assert(client.caps.definition);
+		assert(client.caps.completion);
+		assert(fake::fake_written_count(&ft, "\"method\":\"initialized\"") == 1);
+		assert(fake::fake_written_count(&ft, "textDocument/didOpen") == 1);
+		assert(lsp.docs[0].opened);
+
+		PieceTable changed;
+		changed.init_from_buffer(tmem, "int main() { return 0; }\n");
+		lsp.handle_change("/project/a.c", &changed);
+		assert(lsp.docs[0].version == 2);
+		assert(fake::fake_written_count(&ft, "textDocument/didChange") == 1);
+		assert(ft.written[ft.written.len() - 1].contains("\"version\":2"));
+
+		assert(lsp.request_definition("/project/a.c", &changed, 0));
+		int definition_id = client.pending[client.pending.len() - 1].id;
+		fake::fake_queue(
+			client,
+			string::format(
+				tmem,
+				"{\"id\":%d,\"result\":[{\"uri\":\"file:///project/a.c\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}}]}",
+				definition_id
+			)
+		);
+		lsp.update(0.0);
+		List{DefinitionTarget} defs;
+		defs.init(tmem);
+		assert(lsp.take_definition(&defs));
+		assert(defs.len() == 1);
+		assert(defs[0].path.compare_to("/project/a.c") == 0);
+		fake::clear_targets(&defs);
+		defs.free();
+
+		assert(lsp.request_completion("/project/a.c", &changed, 0, 1, ""));
+		int completion_id = client.pending[client.pending.len() - 1].id;
+		fake::fake_queue(
+			client,
+			string::format(
+				tmem,
+				"{\"id\":%d,\"error\":{\"code\":-32601,\"message\":\"completion unavailable\"}}",
+				completion_id
+			)
+		);
+		lsp.update(0.0);
+		List{CompletionItem} items = { };
+		bool incomplete            = true;
+		assert(lsp.take_completion(&items, &incomplete));
+		assert(items.len() == 0);
+		assert(!incomplete);
+		assert(client.last_error.contains("completion unavailable"));
+		items.free();
+
+		lsp.mark_language_reopen("c");
+		assert(!lsp.docs[0].opened);
+		assert(lsp.docs[0].version == 3);
+		lsp.update(0.0);
+		assert(lsp.docs[0].opened);
+		assert(fake::fake_written_count(&ft, "textDocument/didOpen") == 2);
+
+		lsp.handle_close("/project/a.c");
+		assert(lsp.docs.len() == 0);
+		assert(fake::fake_written_count(&ft, "textDocument/didClose") == 1);
+
+		table.destroy();
+		changed.destroy();
+		lsp.destroy();
+		fake::fake_free(&ft);
+	};
+}
+
+fn void test_fake_stdio_shutdown_sends_exit_and_clears_documents()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		FakeTransport ft;
+		fake::fake_init(&ft, tmem);
+		LspClient* client = fake::fake_client(tmem);
+		client.transport = fake::fake_transport(&ft);
+		client.caps.hover = true;
+		lsp.clients.push(client);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "int main() {}\n");
+		lsp.handle_open("/project/a.c", &table);
+		lsp.update(0.0);
+		assert(lsp.docs.len() == 1);
+		assert(lsp.docs[0].opened);
+		assert(fake::fake_written_count(&ft, "textDocument/didOpen") == 1);
+		assert(lsp.status_text().compare_to("LSP: 1/1") == 0);
+		fake::fake_clear_written(&ft);
+
+		lsp.shutdown_all();
+		assert(lsp.clients.len() == 0);
+		assert(lsp.docs.len() == 0);
+		assert(fake::fake_written_count(&ft, "\"method\":\"exit\"") == 1);
+		assert(lsp.status_text().compare_to("LSP: off") == 0);
+
+		table.destroy();
+		lsp.destroy();
+		fake::fake_free(&ft);
+	};
+}
+
+fn void test_initialize_error_backoff_and_stop()
+{
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		Lsp lsp;
+		lsp.init(tmem, null);
+
+		LspClient* client = fake::fake_client(tmem);
+		client.status = LspStatus.STARTING;
+		client.pending.push({ .id = 1, .method = "initialize".copy(tmem) });
+		client.handle_message("{\"id\":1,\"error\":{\"code\":-32603,\"message\":\"init failed\"}}");
+		assert(client.status == LspStatus.ERROR);
+		assert(client.pending.len() == 0);
+		assert(client.responses.len() == 0);
+		assert(client.last_error.contains("init failed"));
+		assert(client.init_failures == 1);
+
+		client.argv.push("yun-missing-lsp-binary-477".copy(tmem));
+		lsp.clients.push(client);
+
+		PieceTable table;
+		table.init_from_buffer(tmem, "int main() {}");
+		lsp.handle_open("/project/a.c", &table);
+		assert(lsp.docs.len() == 1);
+
+		lsp.update(100.0);
+		assert(client.status == LspStatus.ERROR);
+		assert(client.backoff == 1.0);
+		assert(client.restart_at == 101.0);
+		assert(client.restart_scheduled);
+		assert(client.init_failures == 1);
+
+		lsp.update(100.5);
+		assert(client.backoff == 1.0);
+		assert(client.restart_at == 101.0);
+		assert(client.init_failures == 1);
+
+		lsp.update(101.0);
+		assert(client.status == LspStatus.ERROR);
+		assert(client.backoff == 2.0);
+		assert(client.restart_at == 103.0);
+		assert(client.restart_scheduled);
+		assert(client.init_failures == 2);
+
+		lsp.update(103.0);
+		assert(client.status == LspStatus.ERROR);
+		assert(client.backoff == 4.0);
+		assert(client.restart_at == 107.0);
+		assert(client.init_failures == 3);
+
+		lsp.update(107.0);
+		assert(client.status == LspStatus.ERROR);
+		assert(client.backoff == 8.0);
+		assert(client.restart_at == 115.0);
+		assert(client.init_failures == 4);
+
+		lsp.update(115.0);
+		assert(client.status == LspStatus.STOPPED);
+		assert(client.init_failures == 5);
+		assert(!client.restart_scheduled);
+		assert(client.restart_at == 0.0);
+		lsp.update(200.0);
+		assert(client.status == LspStatus.STOPPED);
+		assert(lsp.docs.len() == 1);
+		assert(lsp.docs[0].text.compare_to("int main() {}") == 0);
+
+		table.destroy();
+		lsp.destroy();
 	};
 }

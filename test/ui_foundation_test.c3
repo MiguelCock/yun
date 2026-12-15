@@ -1,0 +1,538 @@
+module yun::ui @test;
+
+import raylib6::rl;
+import std::math;
+import yun::skin;
+import yun::test_support;
+import yun::theme;
+
+macro bool same_rgba(a, b)
+{
+	return (a)[0] == (b)[0] && (a)[1] == (b)[1] && (a)[2] == (b)[2] && (a)[3] == (b)[3];
+}
+
+fn void test_utf8_caret_helpers()
+{
+	String text = "éx";
+	assert(prev_utf8(text, 0) == 0);
+	assert(prev_utf8(text, 1) == 0);
+	assert(prev_utf8(text, 2) == 0);
+	assert(prev_utf8(text, 3) == 2);
+	assert(utf8_caret_index(text, 0) == 0);
+	assert(utf8_caret_index(text, 1) == 0);
+	assert(utf8_caret_index(text, 2) == 2);
+	assert(utf8_caret_index(text, 3) == 3);
+	assert(utf8_caret_index(text, 99) == 3);
+	assert(utf8_count(text) == 2);
+
+	String emoji = "a😀b";
+	assert(utf8_count(emoji) == 3);
+	assert(prev_utf8(emoji, 6) == 5);
+	assert(prev_utf8(emoji, 5) == 1);
+	assert(prev_utf8(emoji, 1) == 0);
+	assert(utf8_caret_index(emoji, 3) == 1);
+	assert(utf8_caret_index(emoji, 4) == 1);
+	assert(utf8_caret_index(emoji, 5) == 5);
+	assert(prev_utf8("", 4) == 0);
+}
+
+fn void test_utf8_measure_and_caret_helpers()
+{
+	RLFont font = (RLFont) { };
+	assert(measure_text_prefix(font, "", 10.0f, 0) == 0.0f);
+	assert(measure_text_prefix(font, "abc", 10.0f, 0) == 0.0f);
+	assert(text_caret_x(font, "", 10.0f, 2) == 0.0f);
+	assert(text_caret_x(font, "abc", 10.0f, 0) == 0.0f);
+	assert(text_caret_index_at_x(font, "", 10.0f, 50.0f) == 0);
+	assert(text_caret_index_at_x(font, "abc", 10.0f, 0.0f) == 0);
+	assert(text_caret_index_at_x(font, "abc", 10.0f, -4.0f) == 0);
+
+	assert(text_scroll_to_caret(20.0f, 100.0f, 0.0f) == 0.0f);
+	assert(text_scroll_to_caret(150.0f, 100.0f, 0.0f) == 50.0f);
+	assert(text_scroll_to_caret(40.0f, 100.0f, 60.0f) == 40.0f);
+	assert(text_scroll_to_caret(-10.0f, 100.0f, 0.0f) == 0.0f);
+	assert(text_scroll_to_caret(20.0f, 0.0f, 30.0f) == 0.0f);
+}
+
+fn void test_control_state_flags_and_precedence()
+{
+	assert(control_state_from({ }) == ControlState.NORMAL);
+	assert(control_state_from({ .focused = true }) == ControlState.FOCUSED);
+	assert(control_state_from({ .focused = true, .toggled = true }) == ControlState.TOGGLED);
+	assert(control_state_from({ .focused = true, .toggled = true, .selected = true }) == ControlState.SELECTED);
+	assert(control_state_from(
+		{
+			.hovered = true,
+			.selected = true,
+		}
+	) == ControlState.HOVER);
+	assert(control_state_from(
+		{
+			.hovered = true,
+			.pressed = true,
+		}
+	) == ControlState.PRESSED);
+	assert(control_state_from(
+		{
+			.hovered = true,
+			.pressed = true,
+			.disabled = true,
+		}
+	) == ControlState.DISABLED);
+
+	Rect r = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 40.0f };
+	assert(control_state_full(r, { 20.0f, 30.0f }, false, true, false, true, false) == ControlState.HOVER);
+	assert(control_state_full(r, { 0.0f, 0.0f }, false, true, false, true, false) == ControlState.SELECTED);
+	assert(control_state_full(r, { 0.0f, 0.0f }, false, true, false, true, true) == ControlState.SELECTED);
+	assert(control_state_full(r, { 0.0f, 0.0f }, false, true, false, false, true) == ControlState.TOGGLED);
+	assert(control_state_full(r, { 0.0f, 0.0f }, false, true, false, false, false) == ControlState.NORMAL);
+}
+
+fn void test_control_fill_full_semantic_states()
+{
+	RLColor normal   = { 1, 2, 3, 4 };
+	RLColor hover    = { 5, 6, 7, 8 };
+	RLColor pressed  = { 9, 10, 11, 12 };
+	RLColor selected = { 17, 18, 19, 20 };
+	RLColor toggled  = { 21, 22, 23, 24 };
+	RLColor disabled = { 13, 14, 15, 16 };
+	assert(control_fill_full(ControlState.SELECTED, normal, hover, pressed, selected, toggled, disabled)[0] == 17);
+	assert(control_fill_full(ControlState.TOGGLED, normal, hover, pressed, selected, toggled, disabled)[0] == 21);
+	assert(control_fill_full(ControlState.FOCUSED, normal, hover, pressed, selected, toggled, disabled)[0] == 1);
+	assert(control_fill(ControlState.SELECTED, normal, hover, pressed, disabled)[0] == 9);
+}
+
+fn void test_control_press_origin_activation()
+{
+	Rect r            = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 40.0f };
+	RLVector2 inside  = { 20.0f, 30.0f };
+	RLVector2 outside = { 0.0f, 0.0f };
+
+	Control control;
+	assert(!control.update(r, control_input(inside, false, false, false, true)));
+	assert(control.state == ControlState.HOVER);
+	assert(control.hovered);
+
+	assert(!control.update(r, control_input(inside, true, true, false, true)));
+	assert(control.state == ControlState.PRESSED);
+	assert(control.pressed);
+	assert(control.press_origin);
+
+	assert(control.update(r, control_input(inside, false, false, true, true)));
+	assert(control.state == ControlState.HOVER);
+	assert(control.clicked);
+	assert(!control.press_origin);
+	assert(!control.pressed);
+}
+
+fn void test_control_press_origin_outside_start_and_drag_out()
+{
+	Rect r            = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 40.0f };
+	RLVector2 inside  = { 20.0f, 30.0f };
+	RLVector2 outside = { 0.0f, 0.0f };
+
+	Control from_outside;
+	assert(!from_outside.update(r, control_input(outside, true, true, false, true)));
+	assert(!from_outside.press_origin);
+	assert(!from_outside.pressed);
+	assert(!from_outside.update(r, control_input(inside, true, false, false, true)));
+	assert(!from_outside.pressed);
+	assert(from_outside.state == ControlState.HOVER);
+	assert(!from_outside.update(r, control_input(inside, false, false, true, true)));
+	assert(!from_outside.clicked);
+
+	Control drag_out;
+	assert(!drag_out.update(r, control_input(inside, true, true, false, true)));
+	assert(drag_out.state == ControlState.PRESSED);
+	assert(!drag_out.update(r, control_input(outside, true, false, false, true)));
+	assert(!drag_out.pressed);
+	assert(drag_out.state == ControlState.NORMAL);
+	assert(!drag_out.update(r, control_input(outside, false, false, true, true)));
+	assert(!drag_out.clicked);
+
+	Control disabled;
+	assert(!disabled.update(r, control_input(inside, true, true, false, false)));
+	assert(disabled.state == ControlState.DISABLED);
+	assert(!disabled.press_origin);
+	assert(!disabled.update(r, control_input(inside, false, false, true, false)));
+	assert(!disabled.clicked);
+}
+
+fn void test_control_flags_through_update()
+{
+	Rect r            = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 40.0f };
+	RLVector2 outside = { 0.0f, 0.0f };
+	Control control;
+	control.update(r, control_input(outside, false, false, false, true, true, false, false));
+	assert(control.state == ControlState.FOCUSED);
+	control.update(r, control_input(outside, false, false, false, true, false, true, false));
+	assert(control.state == ControlState.SELECTED);
+	control.update(r, control_input(outside, false, false, false, true, false, false, true));
+	assert(control.state == ControlState.TOGGLED);
+	assert(control.toggled);
+	assert(!control.selected);
+}
+
+fn void test_theme_semantic_tokens_default_to_existing()
+{
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	for (int i = 0; i < theme::count(); i++)
+	{
+		theme::set_index(i);
+		Theme* t = theme::current();
+		assert(same_rgba(t.control_bg, t.panel_field));
+		assert(same_rgba(t.control_hover, t.topbar_hover));
+		assert(same_rgba(t.control_pressed, t.panel_selected));
+		assert(same_rgba(t.control_selected, t.panel_selected));
+		assert(same_rgba(t.control_toggled, t.panel_selected));
+		assert(same_rgba(t.control_disabled, t.panel_bg_alt));
+		assert(same_rgba(t.control_text, t.panel_text));
+		assert(same_rgba(t.control_text_disabled, t.panel_disabled));
+		assert(same_rgba(t.control_border, t.panel_border));
+		assert(same_rgba(t.focus_ring, t.card_focus));
+		assert(same_rgba(t.scrim, t.loading_scrim));
+		assert(same_rgba(t.separator, t.panel_border));
+		assert(same_rgba(t.tooltip_bg, t.panel_bg_alt));
+		assert(same_rgba(t.tooltip_border, t.panel_border));
+		assert(same_rgba(t.tooltip_text, t.panel_text));
+		assert(same_rgba(t.tooltip_shortcut_bg, t.panel_selected));
+		assert(same_rgba(t.tooltip_shortcut_text, t.panel_text));
+		assert(same_rgba(t.header_bg, t.panel_bg_alt));
+		assert(same_rgba(t.header_text, t.panel_header));
+		assert(same_rgba(t.header_border, t.panel_border));
+		assert(same_rgba(t.list_hover, t.panel_bg_alt));
+		assert(same_rgba(t.list_selected, t.panel_selected));
+		assert(same_rgba(t.list_text, t.panel_text));
+		assert(same_rgba(t.list_text_disabled, t.panel_disabled));
+		assert(same_rgba(t.chip_bg, t.findbar_chip));
+		RLColor expected_shadow = theme::with_alpha(t.panel_border, 30);
+		assert(same_rgba(t.shadow, expected_shadow));
+		RLColor paper_body  = { 84, 68, 50, 255 };
+		RLColor paper_title = { 105, 82, 56, 255 };
+		assert(same_rgba(t.card_paper_body, theme::mix(t.card_body, paper_body, 0.45f)));
+		assert(same_rgba(t.card_paper_title, theme::mix(t.card_title, paper_title, 0.55f)));
+		assert(same_rgba(t.card_glass_body, theme::with_alpha(t.card_body, 210)));
+		assert(same_rgba(t.card_glass_title, theme::with_alpha(t.card_title, 220)));
+		RLColor icon_tint = { 255, 255, 255, 255 };
+		assert(same_rgba(t.icon_tint, icon_tint));
+		assert(same_rgba(t.overlay_scrim, theme::with_alpha(t.loading_scrim, 170)));
+	}
+}
+
+fn void test_easing_and_duration_tokens()
+{
+	assert(DURATION_FAST < DURATION_BASE);
+	assert(DURATION_BASE < DURATION_SLOW);
+	assert(DURATION_BASE == MOTION_SECONDS);
+
+	assert(ease_out_cubic(0.0f) == 0.0f);
+	assert(ease_out_cubic(1.0f) == 1.0f);
+	assert(math::abs(ease_out_cubic(0.5f) - 0.875f) < 0.0001f);
+	assert(ease_out_cubic(-1.0f) == 0.0f);
+	assert(ease_out_cubic(2.0f) == 1.0f);
+
+	assert(ease_smoothstep(0.0f) == 0.0f);
+	assert(ease_smoothstep(1.0f) == 1.0f);
+	assert(math::abs(ease_smoothstep(0.5f) - 0.5f) < 0.0001f);
+	assert(math::abs(ease_smoothstep(0.25f) - 0.15625f) < 0.0001f);
+
+	assert(ease_apply(Easing.LINEAR, 0.25f) == 0.25f);
+	assert(math::abs(ease_apply(Easing.OUT_CUBIC, 0.5f) - 0.875f) < 0.0001f);
+	assert(math::abs(ease_apply(Easing.SMOOTHSTEP, 0.25f) - 0.15625f) < 0.0001f);
+}
+
+fn void test_motion_fixed_dt_target_alpha_offset()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	set_animations(true);
+
+	Motion motion;
+	motion.update(true, DURATION_BASE * 0.5f);
+	assert(math::abs(motion.value - 0.5f) < 0.0001f);
+	assert(motion.target == 1.0f);
+	assert(math::abs(motion.alpha() - 0.5f) < 0.0001f);
+	assert(math::abs(motion.alpha(0.5f) - 0.25f) < 0.0001f);
+	assert(math::abs(motion.offset(10.0f) - 5.0f) < 0.0001f);
+
+	motion.update(true, DURATION_BASE);
+	assert(motion.value == 1.0f);
+	assert(motion.alpha() == 1.0f);
+	assert(motion.offset(10.0f) == 0.0f);
+
+	motion.update(false, DURATION_BASE * 0.25f);
+	assert(math::abs(motion.value - 0.75f) < 0.0001f);
+	assert(motion.target == 0.0f);
+	motion.update(false, DURATION_BASE * 0.25f);
+	assert(math::abs(motion.value - 0.5f) < 0.0001f);
+	motion.update(false, DURATION_BASE);
+	assert(motion.value == 0.0f);
+	assert(motion.offset(10.0f) == 10.0f);
+
+	Motion cubic;
+	cubic.configure(DURATION_SLOW, Easing.OUT_CUBIC);
+	assert(cubic.duration == DURATION_SLOW);
+	assert(cubic.easing == Easing.OUT_CUBIC);
+	cubic.update_target(1.0f, DURATION_SLOW * 0.5f);
+	assert(math::abs(cubic.value - 0.875f) < 0.0001f);
+	assert(cubic.target == 1.0f);
+	cubic.configure(0.0f, Easing.SMOOTHSTEP);
+	assert(cubic.duration == DURATION_BASE);
+}
+
+fn void test_motion_reduced_motion_gate()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	set_animations(false);
+	assert(reduced_motion());
+	assert(!animations());
+
+	Motion motion;
+	motion.update(true, 0.001f);
+	assert(motion.value == 1.0f);
+	assert(motion.alpha() == 1.0f);
+	assert(motion.offset(12.0f) == 0.0f);
+	motion.update(false, 0.001f);
+	assert(motion.value == 0.0f);
+	assert(motion.offset(12.0f) == 12.0f);
+}
+
+fn void test_layout_rect_helpers()
+{
+	Rect base  = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 50.0f };
+	Rect inset = rect_inset(base, 5.0f, 10.0f);
+	assert(inset.x == 15.0f && inset.y == 30.0f);
+	assert(inset.width == 90.0f && inset.height == 30.0f);
+	Rect empty = rect_inset(base, 60.0f, 30.0f);
+	assert(empty.width == 0.0f && empty.height == 0.0f);
+
+	Rect outer    = { .x = 0.0f, .y = 0.0f, .width = 200.0f, .height = 100.0f };
+	Rect centered = rect_centered_in(outer, 80.0f, 40.0f);
+	assert(centered.x == 60.0f && centered.y == 30.0f);
+	assert(centered.width == 80.0f && centered.height == 40.0f);
+}
+
+fn void test_scroll_list_state_and_geometry()
+{
+	ScrollList list = {
+		.bounds = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 80.0f },
+		.row_height = 20.0f,
+		.row_count = 10,
+		.scroll = 0,
+	};
+	assert(list.visible_rows() == 4);
+	assert(list.max_scroll() == 6);
+	assert(list.row_visible(0));
+	assert(!list.row_visible(4));
+	assert(!list.row_visible(-1));
+	assert(!list.row_visible(10));
+
+	list.scroll = -2;
+	list.clamp();
+	assert(list.scroll == 0);
+	list.scroll = 99;
+	list.clamp();
+	assert(list.scroll == 6);
+
+	list.scroll = 0;
+	list.ensure_visible(7);
+	assert(list.scroll == 4);
+	assert(list.row_visible(4));
+	assert(list.row_visible(7));
+	assert(!list.row_visible(8));
+	Rect row7 = list.row_rect(7);
+	assert(row7.x == 10.0f && row7.y == 80.0f && row7.width == 100.0f && row7.height == 20.0f);
+
+	assert(list.row_at({ 20.0f, 45.0f }) == 5);
+	assert(list.row_at({ 20.0f, 100.0f }) == -1);
+	assert(list.row_at({ 0.0f, 30.0f }) == -1);
+	assert(list.handle_wheel({ 20.0f, 30.0f }, 1.0f));
+	assert(list.scroll == 1);
+	assert(!list.handle_wheel({ 0.0f, 0.0f }, -1.0f));
+	assert(list.scroll == 1);
+	assert(list.handle_wheel({ 20.0f, 30.0f }, -1.0f));
+	assert(list.scroll == 4);
+	assert(!list.handle_wheel({ 20.0f, 30.0f }, 0.0f));
+
+	list.scroll = 0;
+	list.ensure_visible(2);
+	assert(list.scroll == 0);
+	list.ensure_visible(9);
+	assert(list.scroll == 6);
+	list.ensure_visible(-1);
+	assert(list.scroll == 6);
+
+	ScrollList empty = {
+		.bounds = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 10.0f },
+		.row_height = 20.0f,
+		.row_count = 5,
+		.scroll = 3,
+	};
+	assert(empty.visible_rows() == 0);
+	assert(empty.max_scroll() == 0);
+	empty.clamp();
+	assert(empty.scroll == 0);
+	assert(empty.row_at({ 5.0f, 5.0f }) == -1);
+}
+
+fn void test_popover_placement()
+{
+	Rect anchor = { .x = 100.0f, .y = 100.0f, .width = 80.0f, .height = 20.0f };
+	Rect normal = popover_place(anchor, 120.0f, 60.0f, 800.0f, 600.0f, 6.0f, 4.0f);
+	assert(normal.x == 100.0f && normal.y == 126.0f);
+	assert(normal.width == 120.0f && normal.height == 60.0f);
+
+	Rect right_anchor = { .x = 700.0f, .y = 100.0f, .width = 80.0f, .height = 20.0f };
+	Rect shifted      = popover_place(right_anchor, 120.0f, 60.0f, 800.0f, 600.0f, 6.0f, 4.0f);
+	assert(shifted.x == 660.0f);
+
+	Rect left_anchor = { .x = 0.0f, .y = 100.0f, .width = 20.0f, .height = 20.0f };
+	Rect clamped     = popover_place(left_anchor, 120.0f, 60.0f, 800.0f, 600.0f, 6.0f, 4.0f);
+	assert(clamped.x == 4.0f);
+
+	Rect bottom_anchor = { .x = 100.0f, .y = 550.0f, .width = 80.0f, .height = 20.0f };
+	Rect above         = popover_place(bottom_anchor, 120.0f, 60.0f, 800.0f, 600.0f, 6.0f, 4.0f);
+	assert(above.y == 484.0f);
+}
+
+fn void test_panel_footer_section_geometry()
+{
+	Rect panel  = { .x = 10.0f, .y = 20.0f, .width = 200.0f, .height = 100.0f };
+	Rect header = panel_header_rect(panel, 30.0f);
+	assert(header.x == 10.0f && header.y == 20.0f && header.width == 200.0f && header.height == 30.0f);
+	Rect body = panel_body_rect(panel, 30.0f);
+	assert(body.x == 10.0f && body.y == 50.0f && body.width == 200.0f && body.height == 70.0f);
+	Rect footer = footer_rect(panel, 20.0f);
+	assert(footer.x == 10.0f && footer.y == 100.0f && footer.width == 200.0f && footer.height == 20.0f);
+	Rect section = section_rect(panel, 24.0f);
+	assert(section.x == 10.0f && section.y == 20.0f && section.width == 200.0f && section.height == 24.0f);
+
+	Rect tall_header = panel_header_rect(panel, 300.0f);
+	assert(tall_header.height == 100.0f);
+	Rect empty_body = panel_body_rect(panel, 300.0f);
+	assert(empty_body.y == 120.0f && empty_body.height == 0.0f);
+}
+
+fn void test_primitive_styles_use_semantic_tokens()
+{
+	test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_ui();
+	defer test_support::reset_theme();
+
+	Theme* t                 = theme::current();
+	ButtonStyle button_theme = button_style();
+	assert(same_rgba(button_theme.normal, t.control_bg));
+	assert(same_rgba(button_theme.hover, t.control_hover));
+	assert(same_rgba(button_theme.pressed, t.control_pressed));
+	assert(same_rgba(button_theme.selected, t.control_selected));
+	assert(same_rgba(button_theme.toggled, t.control_toggled));
+	assert(same_rgba(button_theme.disabled, t.control_disabled));
+	assert(same_rgba(button_theme.text, t.control_text));
+	assert(same_rgba(button_theme.text_disabled, t.control_text_disabled));
+	assert(same_rgba(button_theme.border, t.control_border));
+	assert(same_rgba(button_fill(ControlState.HOVER, button_theme), t.control_hover));
+	assert(same_rgba(button_text_color(ControlState.DISABLED, button_theme), t.control_text_disabled));
+
+	TextFieldStyle field_theme = text_field_style();
+	assert(same_rgba(field_theme.bg, t.control_bg));
+	assert(same_rgba(field_theme.border, t.control_border));
+	assert(same_rgba(field_theme.focus_border, t.focus_ring));
+	assert(same_rgba(field_theme.text, t.control_text));
+	assert(same_rgba(field_theme.placeholder, t.panel_dim));
+	assert(same_rgba(field_theme.caret, t.panel_caret));
+
+	ListRowStyle row_theme = list_row_style();
+	assert(same_rgba(row_theme.hover, t.list_hover));
+	assert(same_rgba(row_theme.selected, t.list_selected));
+	assert(same_rgba(row_theme.disabled, t.control_disabled));
+	assert(same_rgba(row_theme.text, t.list_text));
+	assert(same_rgba(row_theme.text_disabled, t.list_text_disabled));
+	assert(same_rgba(list_row_fill(ControlState.SELECTED, row_theme), t.list_selected));
+	assert(same_rgba(list_row_text_color(ControlState.DISABLED, row_theme), t.list_text_disabled));
+
+	ChipStyle chip_theme = chip_style();
+	assert(same_rgba(chip_theme.bg, t.chip_bg));
+	assert(same_rgba(chip_theme.selected, t.control_selected));
+	assert(same_rgba(chip_theme.text, t.control_text));
+	assert(same_rgba(chip_fill(ControlState.TOGGLED, chip_theme), t.control_selected));
+	assert(chip_width((RLFont) { }, "", 12.0f, chip_theme) == chip_theme.padding_x * 2.0f);
+
+	PanelStyle panel_theme = panel_style();
+	assert(same_rgba(panel_theme.fill, t.panel_bg));
+	assert(same_rgba(panel_theme.border, t.panel_border));
+	assert(same_rgba(panel_theme.header_bg, t.header_bg));
+	assert(same_rgba(panel_theme.header_text, t.header_text));
+	assert(same_rgba(panel_theme.separator, t.separator));
+	assert(same_rgba(panel_theme.shadow, t.shadow));
+	assert(panel_theme.surface == skin::SurfaceId.PANEL);
+	assert(!panel_theme.shadow_enabled);
+	assert(!panel_theme.docked_bottom);
+	PanelStyle modal_theme = modal_style();
+	assert(modal_theme.shadow_enabled);
+	PanelStyle menu_theme = panel_style_for(skin::SurfaceId.MENU);
+	assert(menu_theme.surface == skin::SurfaceId.MENU);
+	assert(same_rgba(menu_theme.fill, t.panel_bg));
+
+	assert(same_rgba(control_fill_themed(ControlState.HOVER), t.control_hover));
+	assert(same_rgba(control_fill_themed(ControlState.SELECTED), t.control_selected));
+	assert(same_rgba(control_text_themed(ControlState.DISABLED), t.control_text_disabled));
+}
+
+fn void test_surface_base_color()
+{
+	RLColor fill  = { 10, 20, 30, 90 };
+	RLColor clear = surface_base_color(fill, false);
+	assert(same_rgba(clear, fill));
+	RLColor opaque = surface_base_color(fill, true);
+	assert(opaque[0] == 10 && opaque[1] == 20 && opaque[2] == 30 && opaque[3] == 255);
+}
+
+fn void test_language_color_fallback_uses_theme_token()
+{
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	assert(same_rgba(skin::language_color("a.unknown"), theme::current().panel_dim));
+}
+
+fn void test_header_icon_layout_geometry()
+{
+	Rect header             = { .x = 10.0f, .y = 20.0f, .width = 300.0f, .height = 34.0f };
+	HeaderIconLayout layout = header_icon_layout(header, 12.0f, 9.0f, 18.0f, 6.0f);
+	assert(layout.icon.x == 22.0f && layout.icon.y == 29.0f);
+	assert(layout.icon.width == 18.0f && layout.icon.height == 18.0f);
+	assert(layout.title.x == 46.0f && layout.title.y == 29.0f);
+	assert(layout.title.width == 252.0f);
+	HeaderIconLayout tight = header_icon_layout(header, 10.0f, 0.0f, 20.0f, 4.0f);
+	assert(tight.icon.x == 20.0f && tight.icon.y == 20.0f);
+	assert(tight.title.x == 44.0f);
+}
+
+fn void test_list_row_leading_layout_geometry()
+{
+	Rect row                   = { .x = 100.0f, .y = 50.0f, .width = 200.0f, .height = 23.0f };
+	ListRowLeadingLayout badge = list_row_leading_layout(row, 8.0f, 3.0f, 18.0f, 8.0f, 0.0f, true);
+	assert(badge.leading.x == 108.0f && badge.leading.y == 53.0f);
+	assert(badge.leading.width == 18.0f && badge.leading.height == 18.0f);
+	assert(badge.label.x == 126.0f && badge.label.y == 53.0f);
+	assert(badge.label.width == 174.0f);
+
+	ListRowLeadingLayout with_icon = list_row_leading_layout(row, 6.0f, 2.0f, 16.0f, 8.0f, 4.0f, true);
+	assert(with_icon.leading.x == 106.0f && with_icon.leading.y == 52.0f);
+	assert(with_icon.label.x == 128.0f);
+
+	ListRowLeadingLayout no_icon = list_row_leading_layout(row, 6.0f, 2.0f, 16.0f, 8.0f, 4.0f, false);
+	assert(no_icon.leading.width == 0.0f);
+	assert(no_icon.label.x == 108.0f);
+}
+
+fn void test_text_field_layout_helpers()
+{
+	TextFieldStyle style = { .padding_x = 8.0f, .padding_y = 3.0f };
+	Rect field           = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 30.0f };
+	Rect inner           = text_field_inner_rect(field, style);
+	assert(inner.x == 18.0f && inner.y == 23.0f);
+	assert(inner.width == 84.0f && inner.height == 24.0f);
+}

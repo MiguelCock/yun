@@ -1,12 +1,11 @@
 module yun::symbols @test;
 
 import std::collections::list;
-import std::io::file;
 import std::io::path;
-import std::io;
 import tree_sitter;
 import yun::language;
 import yun::project;
+import yun::test_support;
 
 macro bool has_symbol(list, name)
 {
@@ -27,17 +26,10 @@ fn void test_extract_c3()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_sym_c3");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.c3");
-		if (catch err = f) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "symbols-c3");
+		defer test_support::temp_dir_cleanup(&dir);
 		String src = "module demo;\nstruct Foo { int x; }\nenum Bar { A, B }\nfn int add(int a, int b) { return a + b; }\n";
-		if (catch err = file::save(f, src)) return;
+		Path f     = dir.write_text(tmem, "a.c3", src);
 
 		List{Symbol} out;
 		out.init(mem);
@@ -46,7 +38,6 @@ fn void test_extract_c3()
 		assert(has_symbol(&out, "Bar"));
 		assert(has_symbol(&out, "add"));
 		free_symbols(&out);
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -54,17 +45,10 @@ fn void test_extract_c()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_sym_c");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.c");
-		if (catch err = f) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "symbols-c");
+		defer test_support::temp_dir_cleanup(&dir);
 		String src = "int add(int a, int b) { return a + b; }\nstruct Foo { int x; };\nenum Bar { A, B };\nint g;\n";
-		if (catch err = file::save(f, src)) return;
+		Path f     = dir.write_text(tmem, "a.c", src);
 
 		List{Symbol} out;
 		out.init(mem);
@@ -74,7 +58,6 @@ fn void test_extract_c()
 		assert(has_symbol(&out, "Bar"));
 		assert(has_symbol(&out, "g"));
 		free_symbols(&out);
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -82,16 +65,9 @@ fn void test_extract_python()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_sym_py");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.py");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "def add(a, b):\n    return a + b\n\nclass Foo:\n    pass\n")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "symbols-python");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "a.py", "def add(a, b):\n    return a + b\n\nclass Foo:\n    pass\n");
 
 		List{Symbol} out;
 		out.init(mem);
@@ -99,7 +75,6 @@ fn void test_extract_python()
 		assert(has_symbol(&out, "add"));
 		assert(has_symbol(&out, "Foo"));
 		free_symbols(&out);
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -107,16 +82,9 @@ fn void test_extract_javascript()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_sym_js");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.js");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "function add(a, b) { return a + b; }\nclass Foo {}\nconst g = 1;\n")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "symbols-javascript");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "a.js", "function add(a, b) { return a + b; }\nclass Foo {}\nconst g = 1;\n");
 
 		List{Symbol} out;
 		out.init(mem);
@@ -125,7 +93,6 @@ fn void test_extract_javascript()
 		assert(has_symbol(&out, "Foo"));
 		assert(has_symbol(&out, "g"));
 		free_symbols(&out);
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -147,22 +114,14 @@ fn void test_symbol_cache_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_sym_cache");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.c3");
-		if (catch err = f) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "symbols-cache");
+		defer test_support::temp_dir_cleanup(&dir);
 		String src = "module demo;\nfn int add(int a, int b) { return a + b; }\n";
-		if (catch err = file::save(f, src)) return;
+		Path f     = dir.write_text(tmem, "a.c3", src);
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, dir.path);
+		defer p.destroy();
 		(void)p.append_card((String)f, { 0.0f, 0.0f });
 
 		Symbols first;
@@ -181,8 +140,6 @@ fn void test_symbol_cache_roundtrip()
 		assert(second.files[0].symbols.len() == 1);
 		assert(second.files[0].symbols[0].name.compare_to("add") == 0);
 		second.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -214,41 +171,61 @@ struct SymCase
 {
 	language::Language lang;
 	String path;
+	String source;
 }
+
+// Embedded symbol fixtures are written under a unique TempDir so tests never
+// depend on cwd-relative fixtures/ (ignored in .gitignore despite being tracked).
+const SymCase[] SYMBOL_FIXTURES = {
+	{ .lang = language::Language.C3, .path = "c3/app/util.c3", .source = "module app::util;\n\nfn void hi()\n{\n}\n" },
+	{ .lang = language::Language.GO, .path = "go/pkg/util/util.go", .source = "package util\n\nfunc Hi() {}\n" },
+	{ .lang = language::Language.RUST, .path = "rust/src/foo.rs", .source = "pub fn foo() {}\n" },
+	{ .lang = language::Language.ZIG, .path = "zig/foo.zig", .source = "pub const x = 1;\n" },
+	{ .lang = language::Language.NIM, .path = "nim/util.nim", .source = "proc foo() = discard\n" },
+	{
+		.lang = language::Language.JAVA,
+		.path = "java/src/main/java/com/example/App.java",
+		.source = "package com.example;\n\nimport com.example.util.Util;\n\nclass App {}\n"
+	},
+	{
+		.lang = language::Language.SCALA,
+		.path = "scala/src/main/scala/com/example/util/Util.scala",
+		.source = "package com.example.util\nobject Util\n"
+	},
+	{
+		.lang = language::Language.PHP,
+		.path = "php/src/Util/Helper.php",
+		.source = "<?php\nnamespace App\\Util;\nclass Helper {}\n"
+	},
+	{ .lang = language::Language.RUBY, .path = "ruby/lib/util.rb", .source = "module Util; end\n" },
+	{ .lang = language::Language.R, .path = "r/util.R", .source = "foo <- function() {}\n" },
+	{ .lang = language::Language.GLEAM, .path = "gleam/src/my/mod.gleam", .source = "pub fn x() { 1 }\n" },
+	{
+		.lang = language::Language.ELIXIR,
+		.path = "elixir/lib/demo/util.ex",
+		.source = "defmodule Demo.Util do\nend\n"
+	},
+	{ .lang = language::Language.DART, .path = "dart/lib/src/util.dart", .source = "int x = 1;\n" },
+	{ .lang = language::Language.TYPESCRIPT, .path = "typescript/src/lib/a.ts", .source = "export const a = 1;\n" },
+};
 
 fn void test_fixture_symbols()
 {
-	SymCase[] cases = {
-		{ .lang = language::Language.C3, .path = "fixtures/imports/c3/app/util.c3" },
-		{ .lang = language::Language.GO, .path = "fixtures/imports/go/pkg/util/util.go" },
-		{ .lang = language::Language.RUST, .path = "fixtures/imports/rust/src/foo.rs" },
-		{ .lang = language::Language.ZIG, .path = "fixtures/imports/zig/foo.zig" },
-		{ .lang = language::Language.NIM, .path = "fixtures/imports/nim/util.nim" },
-		{ .lang = language::Language.JAVA, .path = "fixtures/imports/java/src/main/java/com/example/App.java" },
-		{
-			.lang = language::Language.SCALA,
-			.path = "fixtures/imports/scala/src/main/scala/com/example/util/Util.scala"
-		},
-		{ .lang = language::Language.PHP, .path = "fixtures/imports/php/src/Util/Helper.php" },
-		{ .lang = language::Language.RUBY, .path = "fixtures/imports/ruby/lib/util.rb" },
-		{ .lang = language::Language.R, .path = "fixtures/imports/r/util.R" },
-		{ .lang = language::Language.GLEAM, .path = "fixtures/imports/gleam/src/my/mod.gleam" },
-		{ .lang = language::Language.ELIXIR, .path = "fixtures/imports/elixir/lib/demo/util.ex" },
-		{ .lang = language::Language.DART, .path = "fixtures/imports/dart/lib/src/util.dart" },
-		{ .lang = language::Language.TYPESCRIPT, .path = "fixtures/imports/typescript/src/lib/a.ts" },
-	};
-	for (usz i = 0; i < cases.len; i++)
+	@pool()
 	{
-		@pool()
+		test_support::TempDir dir = test_support::temp_dir(tmem, "symbols-fixtures");
+		defer test_support::temp_dir_cleanup(&dir);
+		for (usz i = 0; i < SYMBOL_FIXTURES.len; i++)
 		{
+			SymCase c = SYMBOL_FIXTURES[i];
+			Path path = dir.write_text(tmem, c.path, c.source);
 			List{Symbol} out;
-			out.init(tmem);
-			extract_file(tmem, cases[i].path, cases[i].lang, &out);
-			if (out.len() == 0) io::eprintfn("no symbols: %s", cases[i].path);
-			assert(out.len() > 0);
-			out.free();
-		};
-	}
+			out.init(mem);
+			extract_file(mem, (String)path, c.lang, &out);
+			assert(out.len() > 0, "no symbols extracted from %s", c.path);
+			free_symbols(&out);
+		}
+	};
 }
 
 fn void test_all_symbols_queries_compile()
@@ -259,7 +236,7 @@ fn void test_all_symbols_queries_compile()
 		if (text.len == 0) continue;
 		TSQuery* q = make_query((language::Language)i, text);
 		assert(q != null);
-		if (q) tree_sitter::ts_query_delete(q);
+		tree_sitter::ts_query_delete(q);
 	}
 }
 fn void test_lsp_kind_mapping()

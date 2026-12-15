@@ -73,7 +73,11 @@ fn void History.truncate_redo(&self)
 		sz last = self.commands.len() - 1;
 		self.memory -= self.commands[last].text.len;
 		self.commands[last].text.free(self.allocator);
-		if (self.commands[last].inserted.len > 0) self.commands[last].inserted.free(self.allocator);
+		if (self.commands[last].inserted.len > 0)
+		{
+			self.memory -= self.commands[last].inserted.len;
+			self.commands[last].inserted.free(self.allocator);
+		}
 		self.commands.remove_at(last);
 	}
 }

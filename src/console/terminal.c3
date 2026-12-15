@@ -154,6 +154,27 @@ fn void ConsoleTerminal.clear_all(&self)
 	}
 }
 
+fn void ConsoleTerminal.resize_buffer(&self, List{TermCell}* buffer, int old_cols, int old_rows, int cols, int rows)
+{
+	List{TermCell} old = *buffer;
+	*buffer = { };
+	buffer.init(self.allocator);
+	for (int y = 0; y < rows; y++)
+	{
+		for (int x = 0; x < cols; x++)
+		{
+			TermCell cell = term_cell(self.default_fg, self.default_bg);
+			if (x < old_cols && y < old_rows)
+			{
+				sz index = (sz)y * old_cols + x;
+				if (index < old.len()) cell = *old.get_ref(index);
+			}
+			buffer.push(cell);
+		}
+	}
+	old.free();
+}
+
 fn void ConsoleTerminal.resize(&self, int cols, int rows)
 {
 	if (cols < 1) cols = 1;
@@ -162,29 +183,31 @@ fn void ConsoleTerminal.resize(&self, int cols, int rows)
 	if (rows > TERM_MAX_ROWS) rows = TERM_MAX_ROWS;
 	if (cols == self.cols && rows == self.rows && self.cells.len() > 0) return;
 
-	int old_cols       = self.cols;
-	int old_rows       = self.rows;
-	List{TermCell} old = self.cells;
+	int old_cols = self.cols;
+	int old_rows = self.rows;
 	self.cols = cols;
 	self.rows = rows;
-	self.cells = { };
-	self.cells.init(self.allocator);
-	for (int y = 0; y < rows; y++)
+	self.resize_buffer(&self.cells, old_cols, old_rows, cols, rows);
+	if (self.alt_screen)
 	{
-		for (int x = 0; x < cols; x++)
-		{
-			TermCell cell = term_cell(self.default_fg, self.default_bg);
-			if (x < old_cols && y < old_rows && old.len() > 0)
-			{
-				TermCell* previous = old.get_ref((sz)y * old_cols + x);
-				cell = *previous;
-			}
-			self.cells.push(cell);
-		}
+		self.resize_buffer(&self.main_cells, old_cols, old_rows, cols, rows);
+		if (self.main_x < 0) self.main_x = 0;
+		if (self.main_x >= cols) self.main_x = cols - 1;
+		if (self.main_y < 0) self.main_y = 0;
+		if (self.main_y >= rows) self.main_y = rows - 1;
+		if (self.main_top < 0) self.main_top = 0;
+		if (self.main_top >= rows) self.main_top = rows - 1;
+		if (self.main_bottom >= rows) self.main_bottom = rows - 1;
+		if (self.main_bottom < self.main_top) self.main_bottom = self.main_top;
 	}
-	old.free();
+	if (self.cursor_x < 0) self.cursor_x = 0;
 	if (self.cursor_x >= cols) self.cursor_x = cols - 1;
+	if (self.cursor_y < 0) self.cursor_y = 0;
 	if (self.cursor_y >= rows) self.cursor_y = rows - 1;
+	if (self.saved_x < 0) self.saved_x = 0;
+	if (self.saved_x >= cols) self.saved_x = cols - 1;
+	if (self.saved_y < 0) self.saved_y = 0;
+	if (self.saved_y >= rows) self.saved_y = rows - 1;
 	self.scroll_top = 0;
 	self.scroll_bottom = rows - 1;
 	self.wrap_pending = false;
@@ -269,6 +292,18 @@ fn void ConsoleTerminal.enter_alt(&self)
 fn void ConsoleTerminal.exit_alt(&self)
 {
 	if (!self.alt_screen) return;
+	sz expected = (sz)self.cols * self.rows;
+	if (self.main_cells.len() != expected)
+	{
+		self.main_cells.clear();
+		for (int y = 0; y < self.rows; y++)
+		{
+			for (int x = 0; x < self.cols; x++)
+			{
+				self.main_cells.push(term_cell(self.default_fg, self.default_bg));
+			}
+		}
+	}
 	List{TermCell} tmp = self.cells;
 	self.cells = self.main_cells;
 	self.main_cells = tmp;
@@ -278,6 +313,14 @@ fn void ConsoleTerminal.exit_alt(&self)
 	self.cursor_y = self.main_y;
 	self.scroll_top = self.main_top;
 	self.scroll_bottom = self.main_bottom;
+	if (self.cursor_x < 0) self.cursor_x = 0;
+	if (self.cursor_x >= self.cols) self.cursor_x = self.cols - 1;
+	if (self.cursor_y < 0) self.cursor_y = 0;
+	if (self.cursor_y >= self.rows) self.cursor_y = self.rows - 1;
+	if (self.scroll_top < 0) self.scroll_top = 0;
+	if (self.scroll_top >= self.rows) self.scroll_top = self.rows - 1;
+	if (self.scroll_bottom >= self.rows) self.scroll_bottom = self.rows - 1;
+	if (self.scroll_bottom < self.scroll_top) self.scroll_bottom = self.scroll_top;
 	self.wrap_pending = false;
 }
 

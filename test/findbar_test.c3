@@ -1,14 +1,18 @@
 module yun::findbar @test;
 
 import yun::find;
+import yun::test_support;
 import yun::text;
 
 fn void test_query_editing()
 {
 	@pool()
 	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
 		FindBar b;
 		b.init(tmem);
+		defer b.destroy();
 		b.open_for(find::FindField.QUERY);
 		assert(b.open);
 
@@ -34,8 +38,11 @@ fn void test_navigation_wrap()
 {
 	@pool()
 	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
 		FindBar b;
 		b.init(tmem);
+		defer b.destroy();
 		assert(!b.move_next());
 		assert(!b.move_prev());
 	};
@@ -45,11 +52,14 @@ fn void test_research_and_navigation()
 {
 	@pool()
 	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
 		PieceTable t;
 		t.init_from_buffer(tmem, "aXbXcX");
 
 		FindBar b;
 		b.init(tmem);
+		defer b.destroy();
 		b.open_for(find::FindField.QUERY);
 		b.append_codepoint('X');
 		b.research(&t);
@@ -75,11 +85,14 @@ fn void test_backward_and_repeat()
 {
 	@pool()
 	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
 		PieceTable t;
 		t.init_from_buffer(tmem, "aXbXcX");
 
 		FindBar b;
 		b.init(tmem);
+		defer b.destroy();
 		b.open_for_direction(find::FindField.QUERY, true);
 		b.append_codepoint('X');
 		b.research(&t);
@@ -97,7 +110,6 @@ fn void test_backward_and_repeat()
 		assert(b.repeat(&t, 1, true, &start));
 		assert(start == 3);
 
-		b.destroy();
 		t.destroy();
 	};
 }

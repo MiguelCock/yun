@@ -1037,52 +1037,36 @@ fn Rect Symbols.panel_rect(&self)
 	};
 }
 
-fn int Symbols.visible_rows(&self)
+fn ui::ScrollList scroll_list_for(Rect panel, int count, int scroll)
 {
 	float s      = ui::scale();
-	Rect panel   = self.panel_rect();
 	float list_y = panel.y + 62.0f * s;
-	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
 	float list_h = panel.y + panel.height - list_y - 10.0f * s;
-	int visible  = (int)(list_h / (22.0f * s));
+	return {
+		.bounds = { .x = panel.x + 2.0f, .y = list_y, .width = panel.width - 4.0f, .height = list_h },
+		.row_height = 22.0f * s,
+		.row_count = count,
+		.scroll = scroll,
+	};
+}
+
+fn ui::ScrollList Symbols.list_scroll(&self)
+{
+	return scroll_list_for(self.panel_rect(), (int)self.matches.len(), self.scroll);
+}
+
+fn int Symbols.visible_rows(&self)
+{
+	ui::ScrollList list = self.list_scroll();
+	int visible         = list.visible_rows();
 	if (visible < 1) visible = 1;
 	return visible;
 }
 
 fn int Symbols.row_at_mouse(&self, RLVector2 mouse)
 {
-	float s      = ui::scale();
-	Rect panel   = self.panel_rect();
-	float list_y = panel.y + 62.0f * s;
-	if (mouse[1] < list_y) return -1;
-	int row = (int)((mouse[1] - list_y) / (22.0f * s)) + self.scroll;
-	if (row < 0 || row >= (int)self.matches.len()) return -1;
-	return row;
-}
-
-fn bool rect_contains(Rect r, RLVector2 point)
-{
-	return point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height;
-}
-
-fn float text_width(RLFont font, String text, float size)
-{
-	if (text.len == 0) return 0.0f;
-	float width = 0.0f;
-	@pool()
-	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
-	};
-	return width;
-}
-
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-	};
+	ui::ScrollList list = self.list_scroll();
+	return list.row_at(mouse);
 }
 
 fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* project, double now)
@@ -1177,45 +1161,48 @@ fn void Symbols.draw(&self, RLFont font)
 	float ts   = ui::text_scale();
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion.offset(ui::pxf(8.0f));
-	ui::floating_panel(panel, theme::current().panel_bg, theme::current().panel_border);
+	ui::popover_draw(panel);
 
+	String query                   = self.query_view();
+	ui::TextFieldStyle field_style = ui::text_field_style();
+	field_style.padding_x = 6.0f * s;
+	field_style.padding_y = 7.0f * s;
+	ui::TextFieldView view = {
+		.text = query,
+		.placeholder = "Go to symbol...",
+		.caret = query.len,
+		.scroll = 0.0f,
+	};
+	view.active = query.len > 0;
 	float pad     = 10.0f * s;
 	float field_h = 30.0f * s;
 	Rect field    = { .x = panel.x + pad, .y = panel.y + pad, .width = panel.width - pad * 2.0f, .height = field_h };
-	ui::rounded_rect(field, ui::row_radius(), theme::current().panel_field);
-	ui::rounded_rect_lines(field, ui::row_radius(), 1.0f, theme::current().panel_border);
-
-	String query  = self.query_view();
-	float query_w = text_width(font, query, 15.0f * ts);
-	draw_text(font, query, field.x + 6.0f * s, field.y + 7.0f * s, 15.0f * ts, theme::current().panel_text);
-	if (query.len == 0)
-	{
-		draw_text(font, "Go to symbol...", field.x + 6.0f * s, field.y + 7.0f * s, 15.0f * ts, theme::current()
-			.panel_dim);
-	}
-	else
-	{
-		rl::draw_rectangle(
-			(int)(field.x + 6.0f * s + query_w + 1.0f),
-			(int)(field.y + 6.0f * s),
-			2,
-			(int)(16.0f * s),
-			theme::current()
-			.panel_caret);
-	}
+	ui::text_field_draw(font, field, view, 15.0f * ts, ui::ControlState.FOCUSED, field_style);
 
 	@pool()
 	{
 		String status = string::format(tmem, "%d symbols", (long)self.matches.len());
-		draw_text(font, status, panel.x + pad, field.y + field_h + 6.0f * s, 13.0f * ts, theme::current().panel_dim);
+		ui::text_draw(font, status, panel.x + pad, field.y + field_h + 6.0f * s, 13.0f * ts, theme::current()
+			.panel_dim);
 	};
 
-	float list_y    = panel.y + 62.0f * s;
-	float list_h    = panel.y + panel.height - list_y - 10.0f * s;
-	float row_h     = 22.0f * s;
+	ui::ScrollList list = scroll_list_for(panel, (int)self.matches.len(), self.scroll);
+	float list_y        = list.bounds.y;
+	float list_h        = list.bounds.height;
+	float row_h         = list.row_height;
+	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
 	RLVector2 mouse = rl::get_mouse_position();
 	int hover_row   = self.row_at_mouse(mouse);
 	bool pressed    = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	if (hover_row >= 0)
+	{
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	}
+	else if (ui::pointer_in(field, mouse))
+	{
+		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+	}
+	ui::ListRowStyle row_style = ui::list_row_style();
 	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)panel.width - 4, (int)list_h);
 	int shown = self.scroll + MAX_VISIBLE_ROWS;
 	if (shown > (int)self.matches.len()) shown = (int)self.matches.len();
@@ -1224,35 +1211,20 @@ fn void Symbols.draw(&self, RLFont font)
 		SymbolRef ref     = self.matches[(sz)i];
 		CardSymbols* file = &self.files[(sz)ref.file];
 		Symbol* symbol    = &file.symbols[(sz)ref.index];
-		float y           = list_y + (float)(i - self.scroll) * row_h;
-
-		if (i == self.selected)
-		{
-			ui::row(
-				{
-					.x = panel.x + 2.0f,
-					.y = y,
-					.width = panel.width - 4.0f,
-					.height = row_h,
-				},
-				theme::current()
-				.panel_selected);
-		}
-		else if (i == hover_row)
-		{
-			ui::row(
-				{
-					.x = panel.x + 2.0f,
-					.y = y,
-					.width = panel.width - 4.0f,
-					.height = row_h,
-				},
-				pressed ? theme::current()
-				.panel_selected : theme::current().panel_bg_alt);
-		}
+		Rect row_rect     = list.row_rect(i);
+		float y           = row_rect.y;
+		ui::ControlState row_state = ui::control_state_from(
+			{
+				.hovered = i == hover_row && i != self.selected,
+				.pressed = i == hover_row && i != self.selected && pressed,
+				.selected = i == self.selected,
+			}
+		);
+		RLColor row_fill = ui::list_row_fill(row_state, row_style);
+		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
 
 		float x = panel.x + pad;
-		draw_text(font, symbol.name, x, y + 3.0f * s, 15.0f * ts, theme::current().panel_text);
+		ui::text_draw(font, symbol.name, x, y + 3.0f * s, 15.0f * ts, theme::current().panel_text);
 
 		if (query.len > 0)
 		{
@@ -1264,8 +1236,8 @@ fn void Symbols.draw(&self, RLFont font)
 				{
 					usz pos = positions[p];
 					if (pos >= symbol.name.len) break;
-					float mx = x + text_width(font, symbol.name[0:pos], 15.0f * ts);
-					draw_text(font, symbol.name[pos:1], mx, y + 3.0f * s, 15.0f * ts, theme::current().panel_match);
+					float mx = x + ui::measure_text(font, symbol.name[0:pos], 15.0f * ts);
+					ui::text_draw(font, symbol.name[pos:1], mx, y + 3.0f * s, 15.0f * ts, theme::current().panel_match);
 				}
 			}
 		}
@@ -1273,8 +1245,8 @@ fn void Symbols.draw(&self, RLFont font)
 		@pool()
 		{
 			String right  = string::format(tmem, "%s  %s", kind_label(symbol.kind), self.relative(file.path));
-			float right_w = text_width(font, right, 13.0f * ts);
-			draw_text(font, right, panel.x + panel.width - pad - right_w, y + 4.0f * s, 13.0f * ts, theme::current()
+			float right_w = ui::measure_text(font, right, 13.0f * ts);
+			ui::text_draw(font, right, panel.x + panel.width - pad - right_w, y + 4.0f * s, 13.0f * ts, theme::current()
 				.panel_dim);
 		};
 	}
@@ -1297,13 +1269,6 @@ fn void Symbols.draw(&self, RLFont font)
 			.width = (float)ui::px(3),
 			.height = list_h,
 		};
-		ui::draw_scrollbar(
-			track,
-			(float)self.matches.len(),
-			(float)visible_rows,
-			(float)self.scroll,
-			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+		list.draw_scrollbar(track);
 	}
 }

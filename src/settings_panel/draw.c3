@@ -1,0 +1,847 @@
+module yun::settings_panel;
+
+import raylib6::rl;
+import std::core::dstring;
+import std::math;
+import yun::commands;
+import yun::config;
+import yun::keymap;
+import yun::settings;
+import yun::skin;
+import yun::icons;
+import yun::theme;
+import yun::ui;
+
+fn ui::ControlState row_control_state(bool selected, bool hovered, bool mouse_down)
+{
+	if (selected) return ui::ControlState.SELECTED;
+	return ui::control_state_from(
+		{
+			.hovered = hovered,
+			.pressed = hovered && mouse_down,
+		}
+	);
+}
+
+fn RLColor key_card_fill(ui::ControlState state)
+{
+	Theme* t = theme::current();
+	return ui::control_fill_full(
+		state,
+		t.control_bg,
+		t.control_hover,
+		theme::with_alpha(t.control_pressed, 80),
+		t.header_bg,
+		t.control_selected,
+		t.control_disabled
+	);
+}
+
+fn void draw_row_fill(Rect r, ui::ControlState state)
+{
+	RLColor fill = ui::list_row_fill(state, ui::list_row_style());
+	if (fill[3] != 0) ui::row(r, fill);
+}
+
+fn String Panel.binding_source(&self, commands::CommandId id, config::Config* config)
+{
+	if (config == null) return "default";
+	String chord;
+	settings::SettingLayer layer;
+	if (!config.keymap_override(commands::command_name(id), &chord, &layer)) return "default";
+	return layer == settings::SettingLayer.PROJECT ? "project" : "global";
+}
+
+fn String Panel.key_empty_title(&self)
+{
+	if (self.query_len > 0) return "No matching keybindings";
+	switch (self.key_filter)
+	{
+		case KeyFilter.CONFLICTS:
+			return "No shortcut conflicts";
+		case KeyFilter.MODIFIED:
+			return "No modified bindings";
+		case KeyFilter.UNBOUND:
+			return "No unbound commands";
+		case KeyFilter.ALL:
+		case KeyFilter.COUNT:
+			return "No keybindings";
+	}
+}
+
+fn String Panel.key_empty_hint(&self)
+{
+	if (self.query_len > 0) return "Try another search or filter.";
+	switch (self.key_filter)
+	{
+		case KeyFilter.CONFLICTS:
+			return "Every shortcut is unique in its context.";
+		case KeyFilter.MODIFIED:
+			return "Every shortcut is at its default.";
+		case KeyFilter.UNBOUND:
+			return "Every command has a shortcut.";
+		case KeyFilter.ALL:
+		case KeyFilter.COUNT:
+			return "";
+	}
+}
+
+
+fn icons::IconKind page_icon(settings::SettingPage page)
+{
+	switch (page)
+	{
+		case settings::SettingPage.GENERAL:
+			return icons::IconKind.SETTINGS;
+		case settings::SettingPage.APPEARANCE:
+			return icons::IconKind.THEME;
+		case settings::SettingPage.EDITOR:
+			return icons::IconKind.SYMBOLS;
+		case settings::SettingPage.CANVAS:
+			return icons::IconKind.MAXIMIZE;
+		case settings::SettingPage.INTEGRATIONS:
+			return icons::IconKind.CONNECTIONS;
+		case settings::SettingPage.KEYS:
+			return icons::IconKind.KEYBOARD;
+		case settings::SettingPage.CONSOLE:
+			return icons::IconKind.CONSOLE;
+		case settings::SettingPage.ADVANCED:
+			return icons::IconKind.SETTINGS;
+		case settings::SettingPage.SKIN:
+			return icons::IconKind.THEME;
+		case settings::SettingPage.COUNT:
+			return icons::IconKind.SETTINGS;
+	}
+}
+
+fn void Panel.draw_key_filters(&self, RLFont font)
+{
+	RLVector2 mouse = rl::get_mouse_position();
+	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	Theme* t        = theme::current();
+	for (int i = 0; i < (int)KEY_FILTER_LABELS.len; i++)
+	{
+		Rect r                 = self.filter_rect(i);
+		bool active            = (int)self.key_filter == i;
+		ui::ControlState state = ui::control_state_full(r, mouse, mouse_down, true, false, active, false);
+		ui::ChipStyle style    = ui::chip_style();
+		style.padding_x = (float)ui::px(20) * 0.5f;
+		style.text = active ? t.control_text : t.panel_dim;
+		ui::chip_draw(font, r, key_filter_label((KeyFilter)i), (float)ui::tpx(14), state, style);
+	}
+}
+
+fn void Panel.draw_key_card(
+	&self,
+	RLFont font,
+	Rect card,
+	int index,
+	bool selected,
+	bool hovered,
+	bool mouse_down,
+	keymap::Keymap* keymap,
+	config::Config* config
+)
+{
+	Row row                = self.rows[index];
+	commands::CommandId id = row.command;
+	Theme* t               = theme::current();
+	ui::ControlState state = row_control_state(selected, hovered, mouse_down);
+	ui::rounded_rect(card, ui::row_radius(), key_card_fill(state));
+	if (selected)
+	{
+		ui::focus_ring(card);
+	}
+	else
+	{
+		ui::rounded_rect_lines(card, ui::row_radius(), 1.0f, t.control_border);
+	}
+
+	String source      = self.binding_source(id, config);
+	float source_size  = (float)ui::tpx(13);
+	float source_width = ui::measure_text(font, source, source_size);
+	float pad          = (float)ui::px(10);
+	ui::text_draw(
+		font,
+		source,
+		card.x + card.width - pad - source_width,
+		card.y + (float)ui::px(8),
+		source_size,
+		source.compare_to("default") == 0 ? t.panel_dim : t.header_text
+	);
+	ui::text_draw_elided(font, commands::command_def(id)
+		.label, card.x + pad, card.y + (float)ui::px(
+			5
+		), (float)ui::tpx(19), card.width - pad * 2.0f - source_width - (float)ui::px(8), t.control_text);
+	ui::text_draw_elided(
+		font,
+		commands::command_description(id),
+		card.x + pad,
+		card.y + (float)ui::px(26),
+		(float)ui::tpx(14),
+		card.width - pad * 2.0f,
+		t.panel_dim
+	);
+
+	Rect chip         = self.key_chip_rect(index, keymap);
+	bool capturing    = self.capturing && (int)id == (int)self.capture_id;
+	bool unbound      = !capturing && keymap != null && keymap.shortcut(id).len == 0;
+	RLColor chip_text = capturing ? t.panel_match : (unbound ? t.panel_dim : t.control_text);
+	ui::row(chip, t.chip_bg);
+	ui::text_draw(
+		font,
+		self.key_chip_text(id, keymap),
+		chip.x + (float)ui::px(8),
+		chip.y + (chip.height - (float)ui::tpx(15)) * 0.5f,
+		(float)ui::tpx(15),
+		chip_text
+	);
+
+	if (self.command_conflict(id))
+	{
+		String marker     = "conflict";
+		float marker_size = (float)ui::tpx(12);
+		float marker_w    = ui::measure_text(font, marker, marker_size);
+		ui::text_draw(
+			font,
+			marker,
+			card.x + card.width - pad - marker_w,
+			card.y + (float)ui::px(50),
+			marker_size,
+			t.panel_match
+		);
+	}
+}
+
+fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::Config* config)
+{
+	Rect panel   = self.panel_rect();
+	float top    = self.keys_list_top();
+	float limit  = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
+	bool has_any = false;
+	for (sz i = 0; i < self.rows.len(); i++)
+	{
+		if (self.rows[i].kind == RowKind.COMMAND)
+		{
+			has_any = true;
+			break;
+		}
+	}
+	if (!has_any)
+	{
+		ui::empty_state(
+			font,
+			{
+				.x = panel.x + (float)ui::px(PADDING),
+				.y = top,
+				.width = panel.width - (float)ui::px(PADDING * 2),
+				.height = limit - top,
+			},
+			self.key_empty_title(),
+			self.key_empty_hint()
+		);
+		return;
+	}
+
+	RLVector2 mouse = rl::get_mouse_position();
+	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	int hover       = self.row_at(mouse);
+	Theme* t        = theme::current();
+	rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
+	for (int i = 0; i < (int)self.rows.len(); i++)
+	{
+		Rect r = self.key_rect(i);
+		if (r.y + r.height < top || r.y > limit) continue;
+		Row row = self.rows[i];
+		if (row.kind == RowKind.HEADER)
+		{
+			ui::text_draw(
+				font,
+				row.section,
+				r.x + (float)ui::px(4),
+				r.y + (float)ui::px(5),
+				(float)ui::tpx(18),
+				t.header_text
+			);
+			ui::separator_h(
+				{
+					.x = r.x,
+					.y = r.y + r.height - (float)ui::px(2),
+					.width = r.width,
+					.height = 1.0f,
+				}
+			);
+			continue;
+		}
+		bool selected = i == self.selected;
+		bool hovered  = i == hover;
+		if (row.kind == RowKind.ACTION)
+		{
+			ui::ControlState state = row_control_state(selected, hovered, mouse_down);
+			ui::rounded_rect(r, ui::row_radius(), key_card_fill(state));
+			ui::text_draw(
+				font,
+				"Reset all keybindings in this scope",
+				r.x + (float)ui::px(10),
+				r.y + (float)ui::px(9),
+				(float)ui::tpx(17),
+				t.control_text
+			);
+			continue;
+		}
+		self.draw_key_card(font, r, i, selected, hovered, mouse_down, keymap, config);
+	}
+	rl::end_scissor_mode();
+}
+
+fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool selected, float y, config::Config* config)
+{
+	SkinItem item = row.skin;
+	String label  = skin_item_label(item);
+	Theme* t      = theme::current();
+	ui::text_draw_elided(
+		font,
+		label,
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+		y + (float)ui::px(5),
+		(float)ui::tpx(19),
+		panel.width - (float)ui::px(320),
+		t.list_text
+	);
+	ui::text_draw_elided(
+		font,
+		skin_item_description(item),
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+		y + (float)ui::px(25),
+		(float)ui::tpx(14),
+		panel.width - (float)ui::px(320),
+		t.panel_dim
+	);
+
+	bool action = item == SkinItem.RELOAD || item == SkinItem.RESET || item == SkinItem.BROWSE;
+	if (!action)
+	{
+		settings::SettingLayer source = self.skin_source(item, config);
+		String source_text            = skin::source_label(source);
+		float source_size             = (float)ui::tpx(15);
+		float source_width            = ui::measure_text(font, source_text, source_size);
+		ui::text_draw(
+			font,
+			source_text,
+			panel.x + panel.width - (float)ui::px(260) - source_width - (float)ui::px(8),
+			y + (float)ui::px(11),
+			source_size,
+			source == settings::SettingLayer.DEFAULT ? t.panel_dim : t.header_text
+		);
+	}
+
+	@pool()
+	{
+		DString value_text;
+		value_text.init(tmem, 64);
+		if (self.skin_editing && self.skin_edit_item == item)
+		{
+			value_text.append_string((String)self.skin_edit_buf[0:self.skin_edit_len]);
+			value_text.append_string("_");
+		}
+		else
+		{
+			self.skin_value_text(&value_text, item, config);
+		}
+		float value_size = (float)ui::tpx(20);
+		if (ui::measure_text(font, value_text.str_view(), value_size) > (float)ui::px(240))
+		{
+			ui::text_draw_elided(
+				font,
+				value_text.str_view(),
+				panel.x + panel.width - (float)ui::px(PADDING) - (float)ui::px(240),
+				y + (float)ui::px(6),
+				value_size,
+				(float)ui::px(240),
+				selected ? t.control_text : t.panel_dim
+			);
+		}
+		else
+		{
+			float width = ui::measure_text(font, value_text.str_view(), value_size);
+			ui::text_draw(
+				font,
+				value_text.str_view(),
+				panel.x + panel.width - (float)ui::px(PADDING) - width,
+				y + (float)ui::px(6),
+				value_size,
+				self.skin_editing && self.skin_edit_item == item ? t.panel_match
+					: (selected ? t.control_text : t.panel_dim)
+			);
+		}
+		value_text.free();
+	};
+}
+
+fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
+{
+	Rect panel   = self.panel_rect();
+	float y      = self.list_y();
+	float limit  = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
+	bool has_any = false;
+	for (sz i = 0; i < self.rows.len(); i++)
+	{
+		if (self.rows[i].kind == RowKind.SKIN)
+		{
+			has_any = true;
+			break;
+		}
+	}
+	if (!has_any)
+	{
+		ui::empty_state(
+			font,
+			{
+				.x = panel.x + (float)ui::px(PADDING),
+				.y = y,
+				.width = panel.width - (float)ui::px(PADDING * 2),
+				.height = limit - y,
+			},
+			"No matching skin settings",
+			"Try another search or clear the query."
+		);
+		return;
+	}
+	RLVector2 mouse = rl::get_mouse_position();
+	int hover_row   = self.row_at(mouse);
+	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	Theme* t        = theme::current();
+	for (int index = self.scroll; index < (int)self.rows.len(); index++)
+	{
+		if (y >= limit) break;
+		Row row = self.rows[index];
+		if (row.kind == RowKind.HEADER)
+		{
+			Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = (float)ui::px(HEADER_HEIGHT) };
+			ui::HeaderIconLayout layout = ui::header_icon_layout(
+				header,
+				(float)ui::px(PADDING),
+				(float)ui::px(7),
+				icons::icon_size(16),
+				(float)ui::px(6)
+			);
+			icons::draw(page_icon(row.page), layout.icon, t.header_text);
+			ui::text_draw(font, row.section, layout.title.x, layout.title.y, (float)ui::tpx(18), t.header_text);
+			y += (float)ui::px(HEADER_HEIGHT);
+			continue;
+		}
+		bool selected = index == self.selected;
+		Rect row_rect = {
+			.x = panel.x + 2.0f,
+			.y = y,
+			.width = panel.width - 4.0f,
+			.height = (float)ui::px(ROW_HEIGHT),
+		};
+		draw_row_fill(row_rect, row_control_state(selected, index == hover_row, mouse_down));
+		if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, y, config);
+		y += (float)ui::px(ROW_HEIGHT);
+	}
+}
+
+fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap, config::Config* config)
+{
+	if (!self.open) return;
+
+	Rect outer      = self.outer_rect();
+	Rect panel      = self.panel_rect();
+	Rect sidebar    = self.sidebar_rect();
+	Theme* t        = theme::current();
+	RLVector2 mouse = rl::get_mouse_position();
+	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	ui::modal_panel(outer);
+	ui::rounded_rect(sidebar, ui::corner_radius(), t.header_bg);
+	ui::separator_v(
+		{
+			.x = sidebar.x + sidebar.width,
+			.y = sidebar.y,
+			.width = 1.0f,
+			.height = sidebar.height,
+		}
+	);
+
+	ui::HeaderIconLayout title_layout = ui::header_icon_layout(
+		sidebar,
+		(float)ui::px(PADDING),
+		(float)ui::px(12),
+		icons::icon_size(20),
+		(float)ui::px(8)
+	);
+	icons::draw(icons::IconKind.SETTINGS, title_layout.icon, t.header_text);
+	ui::text_draw(font, "Settings", title_layout.title.x, title_layout.title.y, (float)ui::tpx(22), t.header_text);
+
+	for (int i = 0; i < (int)settings::SettingPage.COUNT; i++)
+	{
+		Rect pr                = self.page_rect(i);
+		bool active            = i == (int)self.page;
+		ui::ControlState state = ui::control_state_full(pr, mouse, mouse_down, true, false, active, false);
+		ui::ButtonStyle style  = ui::button_style();
+		style.text = active ? t.control_text : t.panel_dim;
+		RLColor text_color = ui::button_text_color(state, style);
+		ui::row(pr, ui::button_fill(state, style));
+		float icon_size = icons::icon_size(16);
+		icons::draw(
+			page_icon((settings::SettingPage)i),
+			{
+				.x = pr.x + (float)ui::px(6),
+				.y = pr.y + (pr.height - icon_size) * 0.5f,
+				.width = icon_size,
+				.height = icon_size,
+			},
+			text_color
+		);
+		ui::text_draw(
+			font,
+			settings::page_label((settings::SettingPage)i),
+			pr.x + (float)ui::px(6) + icon_size + (float)ui::px(6),
+			pr.y + (float)ui::px(5),
+			(float)ui::tpx(18),
+			text_color
+		);
+	}
+
+	Rect global_scope           = self.scope_rect(false);
+	Rect project_scope          = self.scope_rect(true);
+	bool project_enabled        = project_open;
+	bool global_active          = self.scope == settings::SettingLayer.GLOBAL;
+	bool project_active         = self.scope == settings::SettingLayer.PROJECT;
+	ui::ButtonStyle scope_style = ui::button_style();
+	ui::ControlState global_state = ui::control_state_full(
+		global_scope,
+		mouse,
+		mouse_down,
+		true,
+		false,
+		global_active,
+		false
+	);
+	ui::ControlState project_state = ui::control_state_full(
+		project_scope,
+		mouse,
+		mouse_down,
+		project_enabled,
+		false,
+		project_active,
+		false
+	);
+	ui::rounded_rect(global_scope, scope_style.radius, ui::button_fill(global_state, scope_style));
+	ui::rounded_rect(project_scope, scope_style.radius, ui::button_fill(project_state, scope_style));
+	ui::text_draw(
+		font,
+		"Global",
+		global_scope.x + (float)ui::px(12),
+		global_scope.y + (float)ui::px(6),
+		(float)ui::tpx(16),
+		ui::button_text_color(global_state, scope_style)
+	);
+	ui::text_draw(
+		font,
+		"Project",
+		project_scope.x + (float)ui::px(12),
+		project_scope.y + (float)ui::px(6),
+		(float)ui::tpx(16),
+		ui::button_text_color(project_state, scope_style)
+	);
+
+	Rect field               = self.field_rect();
+	ui::TextFieldStyle style = ui::text_field_style();
+	style.padding_x = (float)ui::px(8);
+	style.padding_y = (float)ui::px(8);
+	ui::TextFieldView view = {
+		.text = self.query_view(),
+		.placeholder = "Search settings and commands",
+		.caret = (usz)self.query_len,
+		.scroll = 0.0f,
+		.active = true,
+	};
+	ui::text_field_draw(font, field, view, (float)ui::tpx(20), ui::ControlState.FOCUSED, style);
+
+	if (self.page == settings::SettingPage.KEYS)
+	{
+		self.draw_key_filters(font);
+		self.draw_key_grid(font, keymap, config);
+	}
+	else if (self.page == settings::SettingPage.SKIN)
+	{
+		self.draw_skin_page(font, config);
+	}
+	else
+	{
+		float y       = self.list_y();
+		float limit   = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
+		int hover_row = self.row_at(mouse);
+		for (int index = self.scroll; index < (int)self.rows.len(); index++)
+		{
+			if (y >= limit) break;
+			Row row = self.rows[index];
+			if (row.kind == RowKind.HEADER)
+			{
+				Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = (float)ui::px(HEADER_HEIGHT) };
+				ui::HeaderIconLayout header_layout = ui::header_icon_layout(
+					header,
+					(float)ui::px(PADDING),
+					(float)ui::px(7),
+					icons::icon_size(16),
+					(float)ui::px(6)
+				);
+				icons::draw(page_icon(row.page), header_layout.icon, t.header_text);
+				ui::text_draw(
+					font,
+					row.section,
+					header_layout.title.x,
+					header_layout.title.y,
+					(float)ui::tpx(18),
+					t.header_text
+				);
+				y += (float)ui::px(HEADER_HEIGHT);
+				continue;
+			}
+			bool selected = index == self.selected;
+			Rect row_rect = {
+				.x = panel.x + 2.0f,
+				.y = y,
+				.width = panel.width - 4.0f,
+				.height = (float)ui::px(ROW_HEIGHT),
+			};
+			draw_row_fill(row_rect, row_control_state(selected, index == hover_row, mouse_down));
+			if (row.kind == RowKind.SETTING)
+			{
+				self.draw_setting_row(font, panel, row, selected, y, config);
+			}
+			else if (row.kind == RowKind.COMMAND)
+			{
+				self.draw_command_row(font, panel, row, selected, y, keymap, config);
+			}
+			else if (row.kind == RowKind.ACTION)
+			{
+				ui::text_draw(
+					font,
+					"Reset all keybindings (scope)",
+					panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+					y + (float)ui::px(9),
+					(float)ui::tpx(20),
+					t.control_text
+				);
+			}
+			else
+			{
+				@pool()
+				{
+					String label = string::format(tmem, "Reset %s to defaults", row.section);
+					ui::text_draw(
+						font,
+						label,
+						panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+						y + (float)ui::px(9),
+						(float)ui::tpx(20),
+						t.control_text
+					);
+				};
+			}
+			y += (float)ui::px(ROW_HEIGHT);
+		}
+	}
+
+	Rect footer = ui::footer_rect(panel, (float)ui::px(FOOTER_HEIGHT));
+	ui::separator_h(
+		{
+			.x = footer.x,
+			.y = footer.y,
+			.width = footer.width,
+			.height = 1.0f,
+		}
+	);
+	int index = self.selected_row();
+	if (index >= 0)
+	{
+		Row row = self.rows[index];
+		if (row.kind == RowKind.SETTING)
+		{
+			ui::text_draw(
+				font,
+				"Enter: edit/toggle   Del: reset   Tab: scope",
+				panel.x + (float)ui::px(PADDING),
+				footer.y + (float)ui::px(10),
+				(float)ui::tpx(18),
+				t.panel_dim
+			);
+		}
+		else if (row.kind == RowKind.COMMAND)
+		{
+			ui::text_draw(
+				font,
+				"Arrows: navigate   Enter: capture   Del: unbind   Backspace: reset",
+				panel.x + (float)ui::px(PADDING),
+				footer.y + (float)ui::px(10),
+				(float)ui::tpx(18),
+				t.panel_dim
+			);
+		}
+		else if (row.kind == RowKind.ACTION)
+		{
+			ui::text_draw(
+				font,
+				"Enter: reset all keybindings in this scope",
+				panel.x + (float)ui::px(PADDING),
+				footer.y + (float)ui::px(10),
+				(float)ui::tpx(18),
+				t.panel_dim
+			);
+		}
+		else if (row.kind == RowKind.SKIN)
+		{
+			ui::text_draw(
+				font,
+				"Enter: edit/cycle   Del: clear   Tab: scope   Arrows: navigate",
+				panel.x + (float)ui::px(PADDING),
+				footer.y + (float)ui::px(10),
+				(float)ui::tpx(18),
+				t.panel_dim
+			);
+		}
+		else
+		{
+			ui::text_draw(
+				font,
+				"Enter: reset this page to defaults",
+				panel.x + (float)ui::px(PADDING),
+				footer.y + (float)ui::px(10),
+				(float)ui::tpx(18),
+				t.panel_dim
+			);
+		}
+	}
+	ui::text_draw(
+		font,
+		self.capturing ? "Press a chord   Esc: cancel" : "Enter: activate   Tab: scope   Esc: close",
+		panel.x + (float)ui::px(PADDING),
+		footer.y + (float)ui::px(34),
+		(float)ui::tpx(15),
+		t.panel_dim
+	);
+	self.image_picker.draw();
+}
+
+fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool selected, float y, config::Config* config)
+{
+	settings::SettingSpec spec = settings::spec(row.setting);
+	Theme* t                   = theme::current();
+	ui::text_draw(
+		font,
+		spec.label,
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+		y + (float)ui::px(5),
+		(float)ui::tpx(19),
+		t.list_text
+	);
+	ui::text_draw(
+		font,
+		spec.description,
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+		y + (float)ui::px(25),
+		(float)ui::tpx(14),
+		t.panel_dim
+	);
+
+	@pool()
+	{
+		String source              = "default";
+		settings::SettingLayer src = config.settings.source(row.setting);
+		if (src == settings::SettingLayer.GLOBAL) source = "global";
+		if (src == settings::SettingLayer.PROJECT) source = "project";
+		float source_size = (float)ui::tpx(15);
+		float source_w    = ui::measure_text(font, source, source_size);
+		ui::text_draw(
+			font,
+			source,
+			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
+			y + (float)ui::px(11),
+			source_size,
+			t.panel_dim
+		);
+
+		DString value_text;
+		value_text.init(tmem, 32);
+		if (self.editing && (int)row.setting == (int)self.edit_id)
+		{
+			value_text.append_string(self.edit_view());
+			value_text.append_string("_");
+		}
+		else
+		{
+			append_value(&value_text, config.settings.effective(row.setting), spec.kind);
+		}
+		float value_size = (float)ui::tpx(20);
+		float value_w    = ui::measure_text(font, value_text.str_view(), value_size);
+		ui::text_draw(
+			font,
+			value_text.str_view(),
+			panel.x + panel.width - (float)ui::px(PADDING) - value_w,
+			y + (float)ui::px(6),
+			value_size,
+			selected ? t.control_text : t.panel_dim
+		);
+		value_text.free();
+	};
+}
+
+fn void Panel.draw_command_row(
+	&self,
+	RLFont font,
+	Rect panel,
+	Row row,
+	bool selected,
+	float y,
+	keymap::Keymap* keymap,
+	config::Config* config
+)
+{
+	commands::CommandId id = row.command;
+	Theme* t               = theme::current();
+	ui::text_draw(font, commands::command_def(id)
+		.label, panel.x + (float)ui::px(
+			PADDING
+		) + (float)ui::px(4), y + (float)ui::px(9), (float)ui::tpx(20), t.control_text);
+
+	bool capturing = self.capturing && (int)id == (int)self.capture_id;
+	bool conflict  = keymap.conflicts((int)id);
+	@pool()
+	{
+		String source = "default";
+		String chord;
+		settings::SettingLayer layer;
+		if (config.keymap_override(commands::command_name(id), &chord, &layer))
+		{
+			source = layer == settings::SettingLayer.PROJECT ? "project" : "global";
+		}
+		float source_size = (float)ui::tpx(15);
+		float source_w    = ui::measure_text(font, source, source_size);
+		ui::text_draw(
+			font,
+			source,
+			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
+			y + (float)ui::px(11),
+			source_size,
+			t.panel_dim
+		);
+
+		String text = capturing ? "Press a chord..." : keymap.shortcut(id);
+		if (text.len == 0) text = "(unbound)";
+		float value_size = (float)ui::tpx(20);
+		float value_w    = ui::measure_text(font, text, value_size);
+		RLColor color    = selected ? t.control_text : t.panel_dim;
+		if (conflict || capturing) color = t.panel_match;
+		ui::text_draw(
+			font,
+			text,
+			panel.x + panel.width - (float)ui::px(PADDING) - value_w,
+			y + (float)ui::px(9),
+			value_size,
+			color
+		);
+	};
+}

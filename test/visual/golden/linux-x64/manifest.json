@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "suite": "yun-visual",
+  "window": { "width": 1280, "height": 720 },
+  "dt": 0.016666667,
+  "settle_frames": 30,
+  "states": [
+    { "name": "canvas", "index": 0, "image": "canvas.png", "snapshot": "snapshots/canvas.json" },
+    { "name": "settings", "index": 1, "image": "settings.png", "snapshot": "snapshots/settings.json" },
+    { "name": "connections", "index": 2, "image": "connections.png", "snapshot": "snapshots/connections.json" },
+    { "name": "source-control", "index": 3, "image": "source-control.png", "snapshot": "snapshots/source-control.json" },
+    { "name": "console", "index": 4, "image": "console.png", "snapshot": "snapshots/console.json" },
+    { "name": "problems", "index": 5, "image": "problems.png", "snapshot": "snapshots/problems.json" },
+    { "name": "search", "index": 6, "image": "search.png", "snapshot": "snapshots/search.json" },
+    { "name": "symbols", "index": 7, "image": "symbols.png", "snapshot": "snapshots/symbols.json" },
+    { "name": "connections-details", "index": 8, "image": "connections-details.png", "snapshot": "snapshots/connections-details.json" },
+    { "name": "palette", "index": 9, "image": "palette.png", "snapshot": "snapshots/palette.json" },
+    { "name": "browser", "index": 10, "image": "browser.png", "snapshot": "snapshots/browser.json" },
+    { "name": "topbar-bottom", "index": 11, "image": "topbar-bottom.png", "snapshot": "snapshots/topbar-bottom.json" },
+    { "name": "topbar-left", "index": 12, "image": "topbar-left.png", "snapshot": "snapshots/topbar-left.json" },
+    { "name": "topbar-right", "index": 13, "image": "topbar-right.png", "snapshot": "snapshots/topbar-right.json" },
+    { "name": "topbar-labels", "index": 14, "image": "topbar-labels.png", "snapshot": "snapshots/topbar-labels.json" },
+    { "name": "terminal", "index": 15, "image": "terminal.png", "snapshot": "snapshots/terminal.json" },
+    { "name": "vim", "index": 16, "image": "vim.png", "snapshot": "snapshots/vim.json" },
+    { "name": "notifications", "index": 17, "image": "notifications.png", "snapshot": "snapshots/notifications.json" },
+    { "name": "imports", "index": 18, "image": "imports.png", "snapshot": "snapshots/imports.json" },
+    { "name": "imports-far", "index": 19, "image": "imports-far.png", "snapshot": "snapshots/imports-far.json" },
+    { "name": "skin", "index": 20, "image": "skin.png", "snapshot": "snapshots/skin.json" },
+    { "name": "image-picker", "index": 21, "image": "image-picker.png", "snapshot": "snapshots/image-picker.json" },
+    { "name": "wallpaper", "index": 22, "image": "wallpaper.png", "snapshot": "snapshots/wallpaper.json" }
+  ]
+}

@@ -1,9 +1,9 @@
 module yun::image_picker @test;
 
 import raylib6::rl;
-import std::io::file;
 import std::io::path;
 import std::math;
+import yun::test_support;
 
 fn void test_image_filtering()
 {
@@ -14,7 +14,7 @@ fn void test_image_filtering()
 	assert(image_path_supported("photo.jfif"));
 	assert(image_path_supported("anim.gif"));
 	assert(image_path_supported("icon.bmp"));
-	assert(image_path_supported("/tmp/deep/folder/photo.png"));
+	assert(image_path_supported("/images/deep/folder/photo.png"));
 	assert(!image_path_supported("photo.webp"));
 	assert(!image_path_supported("notes.txt"));
 	assert(!image_path_supported("archive.png.txt"));
@@ -25,34 +25,18 @@ fn void test_image_picker_scan_and_order()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_image_picker_test");
-		if (catch err = d) return;
-		Path root = d;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-
-		Path? pics = root.append(tmem, "pics");
-		if (catch err = pics) return;
-		if (catch err = path::mkdir(pics)) return;
-		Path? alpha = root.append(tmem, "alpha");
-		if (catch err = alpha) return;
-		if (catch err = path::mkdir(alpha)) return;
-
-		char[] content = { 'x' };
-		Path? png      = root.append(tmem, "b.png");
-		if (catch err = png) return;
-		if (catch err = file::save(png, content)) return;
-		Path? gif = root.append(tmem, "a.GIF");
-		if (catch err = gif) return;
-		if (catch err = file::save(gif, content)) return;
-		Path? txt = root.append(tmem, "note.txt");
-		if (catch err = txt) return;
-		if (catch err = file::save(txt, content)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-scan");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.make_dir(tmem, "pics");
+		(void)tmp.make_dir(tmem, "alpha");
+		(void)tmp.write_text(tmem, "b.png", "x");
+		(void)tmp.write_text(tmem, "a.GIF", "x");
+		(void)tmp.write_text(tmem, "note.txt", "x");
 
 		ImagePicker picker;
 		picker.init(tmem);
+		defer picker.destroy();
 		assert(picker.open_at((String)root));
 		assert(picker.open);
 		assert(picker.entries.len() == 5);
@@ -65,9 +49,6 @@ fn void test_image_picker_scan_and_order()
 		assert(!picker.entries[3].dir);
 		assert(file_name(picker.entries[4].path).compare_to("b.png") == 0);
 		assert(!picker.entries[4].dir);
-
-		picker.destroy();
-		(void)path::rmtree(root);
 	};
 }
 
@@ -75,24 +56,15 @@ fn void test_image_picker_navigation()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_image_picker_nav_test");
-		if (catch err = d) return;
-		Path root = d;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-
-		Path? sub = root.append(tmem, "sub");
-		if (catch err = sub) return;
-		if (catch err = path::mkdir(sub)) return;
-		char[] content = { 'x' };
-		Path? png      = root.append(tmem, "photo.png");
-		if (catch err = png) return;
-		if (catch err = file::save(png, content)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-nav");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.make_dir(tmem, "sub");
+		(void)tmp.write_text(tmem, "photo.png", "x");
 
 		ImagePicker picker;
 		picker.init(tmem);
+		defer picker.destroy();
 		assert(picker.open_at((String)root));
 		assert(picker.selected == 1);
 		assert(file_name(picker.selected_path()).compare_to("sub") == 0);
@@ -117,9 +89,6 @@ fn void test_image_picker_navigation()
 		assert(picker.dir.compare_to((String)root) == 0);
 		assert(picker.entries.len() == 3);
 		assert(file_name(picker.selected_path()).compare_to("sub") == 0);
-
-		picker.destroy();
-		(void)path::rmtree(root);
 	};
 }
 
@@ -127,24 +96,15 @@ fn void test_image_picker_selection_and_cancel()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_image_picker_select_test");
-		if (catch err = d) return;
-		Path root = d;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-
-		char[] content = { 'x' };
-		Path? png      = root.append(tmem, "photo.png");
-		if (catch err = png) return;
-		if (catch err = file::save(png, content)) return;
-		Path? gif = root.append(tmem, "anim.gif");
-		if (catch err = gif) return;
-		if (catch err = file::save(gif, content)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-select");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.write_text(tmem, "photo.png", "x");
+		Path gif = tmp.write_text(tmem, "anim.gif", "x");
 
 		ImagePicker picker;
 		picker.init(tmem);
+		defer picker.destroy();
 		assert(picker.open_at((String)root));
 		picker.select_path((String)gif);
 		assert(file_name(picker.selected_path()).compare_to("anim.gif") == 0);
@@ -162,9 +122,6 @@ fn void test_image_picker_selection_and_cancel()
 		picker.cancel();
 		assert(!picker.open);
 		assert(picker.result.len == 0);
-
-		picker.destroy();
-		(void)path::rmtree(root);
 	};
 }
 
@@ -186,23 +143,15 @@ fn void test_image_picker_preview_state()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_image_picker_preview_test");
-		if (catch err = d) return;
-		Path root = d;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-		Path? sub = root.append(tmem, "sub");
-		if (catch err = sub) return;
-		if (catch err = path::mkdir(sub)) return;
-		char[] content = { 'x' };
-		Path? png      = root.append(tmem, "photo.png");
-		if (catch err = png) return;
-		if (catch err = file::save(png, content)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-preview");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.make_dir(tmem, "sub");
+		Path png = tmp.write_text(tmem, "photo.png", "x");
 
 		ImagePicker picker;
 		picker.init(tmem);
+		defer picker.destroy();
 		assert(picker.open_at((String)root));
 		picker.sync_preview(1.0);
 		assert(picker.preview.kind == PreviewKind.FOLDER);
@@ -216,8 +165,123 @@ fn void test_image_picker_preview_state()
 		picker.selected = 0;
 		picker.sync_preview(2.0);
 		assert(picker.preview.kind == PreviewKind.PARENT);
+	};
+}
 
-		picker.destroy();
-		(void)path::rmtree(root);
+fn void test_update_closed_is_noop()
+{
+	@pool()
+	{
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		picker.consumed = true;
+		assert(picker.update() == PickerAction.NONE);
+		assert(picker.consumed);
+		assert(!picker.open);
+	};
+}
+
+fn void test_update_open_without_input_keeps_picker_and_preview()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-update");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.make_dir(tmem, "sub");
+		(void)tmp.write_text(tmem, "photo.png", "x");
+
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		assert(picker.open_at((String)root));
+		assert(picker.selected == 1);
+		picker.update();
+		assert(picker.open);
+		assert(!picker.consumed);
+		assert(picker.preview.kind == PreviewKind.FOLDER);
+		assert(file_name(picker.preview.path).compare_to("sub") == 0);
+
+		picker.selected = 2;
+		picker.update();
+		assert(picker.open);
+		assert(picker.preview.kind == PreviewKind.LOADING);
+		assert(file_name(picker.preview.path).compare_to("photo.png") == 0);
+	};
+}
+
+fn void test_update_preview_marks_failed_without_gpu_load()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-missing-preview");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path missing = tmp.child(tmem, "missing-thumbnail.png");
+
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		picker.preview.path = ((String)missing).copy(tmem);
+		picker.preview.kind = PreviewKind.LOADING;
+		picker.preview.due = 0.0;
+		picker.update_preview(1.0);
+		assert(picker.preview.kind == PreviewKind.FAILED);
+		assert(!picker.preview.texture.is_valid());
+	};
+}
+
+fn void test_move_selection_scrolls_long_lists()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-scroll");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		for (int i = 0; i < 20; i++) (void)tmp.write_text(tmem, string::format(tmem, "img_%02d.png", i), "x");
+
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		assert(picker.open_at((String)root));
+		assert(picker.entries.len() == 21);
+		assert(picker.selected == 1);
+		assert(picker.scroll == 0);
+
+		picker.move_selection(VISIBLE_ROWS + 10);
+		assert(picker.selected == 20);
+		assert(picker.scroll == 5);
+		picker.move_selection(-100);
+		assert(picker.selected == 0);
+		assert(picker.scroll == 0);
+
+		Path last = tmp.child(tmem, "img_19.png");
+		picker.select_path((String)last);
+		assert(picker.selected == 20);
+		assert(picker.scroll == 5);
+		picker.select_path((String)tmp.child(tmem, "missing.png"));
+		assert(picker.selected == 20);
+	};
+}
+
+fn void test_empty_entries_selection_guards()
+{
+	@pool()
+	{
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		picker.open = true;
+		picker.entries.clear();
+		picker.selected = 0;
+		assert(picker.selected_path().len == 0);
+		assert(!picker.selected_parent());
+		assert(picker.activate_selected() == PickerAction.NONE);
+		picker.move_selection(5);
+		assert(picker.selected == 0);
+		assert(picker.scroll == 0);
+		picker.move_selection(-5);
+		assert(picker.selected == 0);
+		assert(picker.scroll == 0);
 	};
 }

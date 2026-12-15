@@ -16,6 +16,7 @@ in every file card.
 - [Language servers](guide/lsp.md)
 - [Mods](guide/mods.md)
 - [Settings and keybindings](guide/settings.md)
+- [Skins](guide/skins.md)
 - [Troubleshooting](guide/troubleshooting.md)
 - [Demo gallery](guide/demos.md)
 
@@ -33,5 +34,9 @@ in every file card.
 
 - [README](../README.md)
 - [Contributing](../CONTRIBUTING.md)
+- [Agent guide](../AGENTS.md)
+- [Release and wiki process](contributing/release.md)
+- [Benchmarking and CI trends](contributing/benchmarking.md)
+- [Performance baseline](contributing/performance-baseline.md)
 - [Release history](../docs/releases/)
 - [Issue tracker](https://github.com/MiguelCock/yun/issues)

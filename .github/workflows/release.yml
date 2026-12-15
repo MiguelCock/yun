@@ -2,15 +2,20 @@ name: Release
 
 on:
   push:
-    branches: [main, development]
     tags: ['v*']
   pull_request:
     branches: [development, main]
+
+# Branch protection requires build-test plus build (linux-x64),
+# build (macos-aarch64), and build (windows-x64) on PRs, so the build matrix
+# stays on pull_request. Branch pushes are omitted to avoid duplicate matrix
+# runs; v* tags run verification and cross-platform builds before publishing.
 
 jobs:
   build:
     name: build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') && matrix.target != 'linux-x64' }}
     strategy:
       fail-fast: false
       matrix:
@@ -51,7 +56,7 @@ jobs:
               ;;
             Windows)
               curl -fsSL -o c3.zip "https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-windows.zip"
-              unzip -q c3.zip -d "$HOME/c3c"
+              powershell.exe -NoProfile -Command 'Expand-Archive -LiteralPath c3.zip -DestinationPath "$env:USERPROFILE\c3c" -Force'
               ;;
           esac
           bin="$(find "$HOME/c3c" -maxdepth 4 -type f \( -name c3c -o -name c3c.exe \) | head -n1)"
@@ -101,26 +106,49 @@ jobs:
           version=$(python3 -c "import json;print(json.load(open('project.json'))['version'])")
           target="${{ matrix.target }}"
           name="yun-$version-$target"
+          grammar_name="$name-grammars"
           dist="dist/$name"
-          mkdir -p "$dist"
+          grammar_root="dist/$grammar_name"
+          grammar_dist="$grammar_root/grammars"
+          mkdir -p "$dist" "$grammar_dist"
           cp build/yun "$dist/yun"
+          if ! command -v strip >/dev/null 2>&1; then
+            echo "::error::strip is required for release packaging"
+            exit 1
+          fi
+          strip_file() {
+            case "$target" in
+              macos-*) strip -x -S "$1" ;;
+              *) strip --strip-unneeded "$1" ;;
+            esac
+          }
+          strip_file "$dist/yun"
           cp -r assets "$dist/assets"
           for q in lib/tree_sitter*.c3l/queries; do
             mkdir -p "$dist/$(dirname "$q")"
             cp -r "$q" "$dist/$(dirname "$q")/"
           done
           shopt -s nullglob
-          mkdir -p "$dist/grammars"
-          for lib in lib/tree_sitter*.c3l/linked-libs/"$target"/*.so lib/tree_sitter*.c3l/linked-libs/"$target"/*.dylib; do
-            cp "$lib" "$dist/grammars/"
+          libs=(lib/tree_sitter*.c3l/linked-libs/"$target"/*.so lib/tree_sitter*.c3l/linked-libs/"$target"/*.dylib)
+          if [ "${#libs[@]}" -eq 0 ]; then
+            echo "::error::No grammar libraries found for $target"
+            exit 1
+          fi
+          for lib in "${libs[@]}"; do
+            dest="$grammar_dist/$(basename "$lib")"
+            cp "$lib" "$dest"
+            strip_file "$dest"
           done
           cp LICENSE README.md "$dist/"
           tar -czf "$name.tar.gz" -C dist "$name"
-          if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-          else
-            shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
-          fi
+          tar -czf "$grammar_name.tar.gz" -C "$grammar_root" grammars
+          for archive in "$name.tar.gz" "$grammar_name.tar.gz"; do
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "$archive" > "$archive.sha256"
+            else
+              shasum -a 256 "$archive" > "$archive.sha256"
+            fi
+          done
 
       - name: Stage package (Windows)
         if: runner.os == 'Windows'
@@ -129,9 +157,24 @@ jobs:
           $version = (Get-Content project.json | ConvertFrom-Json).version
           $target = "${{ matrix.target }}"
           $name = "yun-$version-$target"
+          $grammarName = "$name-grammars"
           $dist = "dist/$name"
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
           Copy-Item "build/yun.exe" "$dist/yun.exe"
+          $strip = Get-Command strip -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($null -ne $strip) {
+            $stripped = Join-Path $dist "yun.stripped.exe"
+            try {
+              Copy-Item "$dist/yun.exe" $stripped
+              & $strip.Source --strip-debug $stripped
+              if ($LASTEXITCODE -ne 0) { throw "strip exited with $LASTEXITCODE" }
+              Move-Item -Force $stripped "$dist/yun.exe"
+            } catch {
+              Remove-Item -Force -ErrorAction SilentlyContinue $stripped
+              $global:LASTEXITCODE = 0
+              Write-Warning "Skipping Windows executable strip: $_"
+            }
+          }
           Copy-Item -Recurse "assets" "$dist/assets"
           Get-ChildItem -Path "lib" -Directory -Filter "tree_sitter*.c3l" | ForEach-Object {
             $queries = Join-Path $_.FullName "queries"
@@ -141,17 +184,36 @@ jobs:
               Copy-Item -Recurse "$queries/*" $dest
             }
           }
-          $grammarDest = Join-Path $dist "grammars"
+          $grammarRoot = "dist/$grammarName"
+          $grammarDest = Join-Path $grammarRoot "grammars"
           New-Item -ItemType Directory -Force -Path $grammarDest | Out-Null
-          Get-ChildItem -Path "lib" -Directory -Filter "tree_sitter*.c3l" | ForEach-Object {
+          $dlls = @(Get-ChildItem -Path "lib" -Directory -Filter "tree_sitter*.c3l" | ForEach-Object {
             $libs = Join-Path $_.FullName "linked-libs/$target/*.dll"
-            if (Test-Path $libs) { Copy-Item $libs $grammarDest }
+            if (Test-Path $libs) { Get-ChildItem $libs }
+          })
+          if ($dlls.Count -eq 0) { throw "No grammar libraries found for $target" }
+          foreach ($dll in $dlls) {
+            $dest = Join-Path $grammarDest $dll.Name
+            Copy-Item $dll.FullName $dest
+            if ($null -ne $strip) {
+              try {
+                & $strip.Source --strip-debug $dest
+                if ($LASTEXITCODE -ne 0) { throw "strip exited with $LASTEXITCODE" }
+              } catch {
+                Copy-Item $dll.FullName $dest -Force
+                $global:LASTEXITCODE = 0
+                Write-Warning "Skipping Windows grammar strip for $($dll.Name): $_"
+              }
+            }
           }
           Copy-Item "lib/lua54.c3l/linked-libs/$target/lua54.dll" "$dist/lua54.dll"
           Copy-Item "LICENSE", "README.md" $dist
           Compress-Archive -Path $dist -DestinationPath "$name.zip" -Force
           $hash = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Out-File -Encoding ascii "$name.zip.sha256"
+          Compress-Archive -Path $grammarDest -DestinationPath "$grammarName.zip" -Force
+          $hash = (Get-FileHash "$grammarName.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $grammarName.zip" | Out-File -Encoding ascii "$grammarName.zip.sha256"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -163,9 +225,53 @@ jobs:
             yun-*.zip
             yun-*.sha256
 
+  verify:
+    name: verify (linux-x64)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxi-dev libxcursor-dev libgl1-mesa-dev
+
+      - name: Install c3c (pinned)
+        run: |
+          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          tar -xzf c3.tar.gz
+          echo "$PWD/c3" >> "$GITHUB_PATH"
+
+      - name: Build tree-sitter grammars
+        run: scripts/build-tree-sitter.sh linux-x64
+
+      - name: Build Lua runtime
+        run: scripts/build-lua.sh linux-x64
+
+      - name: Check tree-sitter grammars
+        run: scripts/check-tree-sitter-grammars.sh
+
+      - name: Check tree-sitter grammar ABI
+        run: scripts/check-tree-sitter-abi.sh
+
+      - name: Check documentation
+        run: scripts/check-docs.sh
+
+      - name: Build
+        run: c3c build
+
+      - name: Test
+        run: c3c test
+
+      - name: Format check
+        run: c3fmt --check $(git ls-files '*.c3')
+
   release:
     name: publish
-    needs: build
+    needs: [build, verify]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -182,35 +288,67 @@ jobs:
           fi
           echo "tag ${GITHUB_REF_NAME} matches project version $version"
 
+      - name: Verify release notes and index
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          notes="docs/releases/${tag}.md"
+          index="docs/releases/README.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::Missing release notes: $notes"
+            exit 1
+          fi
+          if [ ! -f "$index" ]; then
+            echo "::error::Missing release index: $index"
+            exit 1
+          fi
+          escaped_tag="${tag//./\\.}"
+          if ! grep -Eq "\]\(([^)]*/)?${escaped_tag}\.md(#[^)]*)?\)|releases/tag/${escaped_tag}([)#]|$)" "$index"; then
+            echo "::error::$index does not link to release notes for ${tag}"
+            exit 1
+          fi
+          scripts/check-docs.sh --release "$tag"
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Combine checksums
-        run: cat artifacts/*.sha256 > checksums.txt
+      - name: Combine core and grammar checksums
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sha_files=(artifacts/*.sha256)
+          if [ "${#sha_files[@]}" -eq 0 ]; then
+            echo "::error::No release checksum files found"
+            exit 1
+          fi
+          cat "${sha_files[@]}" > checksums.txt
+          if ! grep -q -- '-grammars\.' checksums.txt; then
+            echo "::error::Optional grammar pack checksum missing from artifacts"
+            exit 1
+          fi
 
       - name: Select release notes
         run: |
+          set -euo pipefail
           notes="docs/releases/${GITHUB_REF_NAME}.md"
-          if [ -f "$notes" ]; then
-            cp "$notes" release-body.md
-          else
-            {
-              echo "Prebuilt Yun binaries for ${GITHUB_REF_NAME}."
-              echo
-              echo "Download and extract the archive for your platform, then run yun"
-              echo "(yun.exe on Windows) from the extracted folder."
-              echo "Checksums are in checksums.txt."
-            } > release-body.md
+          if [ ! -f "$notes" ]; then
+            echo "::error::Missing release notes: $notes"
+            exit 1
           fi
+          cp "$notes" release-body.md
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
-            artifacts/*.tar.gz
-            artifacts/*.zip
+            artifacts/yun-*-linux-x64.tar.gz
+            artifacts/yun-*-linux-x64-grammars.tar.gz
+            artifacts/yun-*-macos-aarch64.tar.gz
+            artifacts/yun-*-macos-aarch64-grammars.tar.gz
+            artifacts/yun-*-windows-x64.zip
+            artifacts/yun-*-windows-x64-grammars.zip
             checksums.txt
           body_path: release-body.md

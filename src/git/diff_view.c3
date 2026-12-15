@@ -590,7 +590,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 		.width = (float)rl::get_screen_width(),
 		.height = (float)rl::get_screen_height(),
 	};
-	rl::draw_rectangle_rec(screen, { 0, 0, 0, 170 });
+	rl::draw_rectangle_rec(screen, theme::current().overlay_scrim);
 	Rect panel = self.rect(canvas);
 	ui::rounded_rect(panel, ui::corner_radius(), theme::current().panel_bg);
 	ui::rounded_rect_lines(panel, ui::corner_radius(), 1.0f, theme::current().panel_border);

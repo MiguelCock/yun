@@ -4,6 +4,7 @@ import std::collections::list;
 import std::collections::object;
 import std::core::mem::alloc;
 import std::encoding::json;
+import std::thread::channel;
 import yun::lsp;
 
 struct FakeTransport
@@ -76,8 +77,35 @@ fn LspClient* fake_client(Allocator allocator)
 fn void fake_response(LspClient* client, int id, String method, String json_text)
 {
 	Object*? parsed = json::parse(client.allocator, json_text);
-	if (catch err = parsed) return;
+	if (catch err = parsed) unreachable("invalid fake LSP response JSON");
 	client.responses.push({ .id = id, .method = method.copy(client.allocator), .message = parsed });
+}
+
+fn void fake_queue(LspClient* client, String json)
+{
+	if (!client.incoming)
+	{
+		UnboundedChannel{String}*? created = channel::create_unbounded{String}(mem);
+		if (catch err = created) unreachable("fake LSP: could not create incoming channel");
+		client.incoming = created;
+	}
+	(void)client.incoming.push(json.copy(mem));
+}
+
+fn int fake_written_count(FakeTransport* fake, String needle)
+{
+	int count = 0;
+	for (sz i = 0; i < fake.written.len(); i++)
+	{
+		if (fake.written[i].contains(needle)) count++;
+	}
+	return count;
+}
+
+fn void fake_clear_written(FakeTransport* fake)
+{
+	for (sz i = 0; i < fake.written.len(); i++) fake.written[i].free(fake.allocator);
+	fake.written.clear();
 }
 
 fn void clear_targets(List{DefinitionTarget}* list)

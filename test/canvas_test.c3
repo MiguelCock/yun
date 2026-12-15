@@ -2,6 +2,7 @@ module yun::canvas @test;
 
 import raylib6::rl;
 import std::math;
+import yun::test_support;
 
 fn void test_reset_zoom_returns_to_one()
 {
@@ -245,21 +246,22 @@ fn void test_key_zoom_clamps()
 
 fn void test_settings_clamp_zoom()
 {
-	CanvasSettings saved = settings();
-	CanvasSettings cs    = saved;
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	CanvasSettings cs = settings();
 	cs.min_zoom = 5.0f;
 	cs.max_zoom = 2.0f;
 	set_settings(cs);
 	CanvasSettings got = settings();
 	assert(got.min_zoom < got.max_zoom);
 	assert(got.min_zoom <= 2.0f);
-	set_settings(saved);
 }
 
 fn void test_settings_clamp_grid_and_step()
 {
-	CanvasSettings saved = settings();
-	CanvasSettings cs    = saved;
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	CanvasSettings cs = settings();
 	cs.grid_cell = 0.0f;
 	cs.grid_min_px = 100.0f;
 	cs.grid_max_px = 50.0f;
@@ -269,32 +271,31 @@ fn void test_settings_clamp_grid_and_step()
 	assert(got.grid_cell >= 1.0f);
 	assert(got.grid_min_px < got.grid_max_px);
 	assert(got.zoom_step > 1.0f);
-	set_settings(saved);
 }
 
 fn void test_settings_clamp_jump_zoom()
 {
-	CanvasSettings saved = settings();
-	CanvasSettings cs    = saved;
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	CanvasSettings cs = settings();
 	cs.jump_zoom_min = 4.0f;
 	cs.jump_zoom_target = 1.0f;
 	set_settings(cs);
 	CanvasSettings got = settings();
 	assert(got.jump_zoom_min <= got.jump_zoom_target);
-	set_settings(saved);
 }
 
 fn void test_grid_step_uses_cell()
 {
-	CanvasSettings saved = settings();
-	CanvasSettings cs    = saved;
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	CanvasSettings cs = settings();
 	cs.grid_cell = 32.0f;
 	set_settings(cs);
 	float ratio = grid_step(1.0f) / 32.0f;
 	while (ratio >= 2.0f) ratio *= 0.5f;
 	while (ratio < 1.0f) ratio *= 2.0f;
 	assert(ratio == 1.0f);
-	set_settings(saved);
 }
 fn void test_fit_zoom_floor_clamps()
 {
@@ -307,10 +308,12 @@ fn void test_fit_zoom_floor_clamps()
 
 fn void test_fit_zoom_floor_no_clamp()
 {
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
 	Canvas c;
 	Rect content = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
 	c.fit_zoom_floor(content, 1000, 800, 0.4f);
-	assert(c.target.zoom >= 0.4f);
+	assert(c.target.zoom == FIT_MAX_ZOOM);
 }
 fn void test_edge_pan_delta()
 {
@@ -469,4 +472,173 @@ fn void test_follow_settles_and_releases()
 	assert(c.following);
 	c.ease_camera(0.016f);
 	assert(!c.following);
+}
+
+fn void test_update_recenters_offsets_and_stops_slow_inertia()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	Canvas c = { };
+	c.top_inset = 34.0f;
+	c.bottom_inset = 20.0f;
+	c.left_inset = 120.0f;
+	c.right_inset = 40.0f;
+	c.camera.offset = { 1.0f, 2.0f };
+	c.target.offset = { 3.0f, 4.0f };
+	c.camera.target = { 5.0f, 6.0f };
+	c.target.target = { 5.0f, 6.0f };
+	c.camera.zoom = 2.0f;
+	c.target.zoom = 2.0f;
+	c.velocity = { 1.0f, 0.0f };
+
+	c.update();
+	assert(c.camera.offset[0] == 120.0f && c.camera.offset[1] == 34.0f);
+	assert(c.target.offset[0] == 120.0f && c.target.offset[1] == 34.0f);
+	assert(c.velocity[0] == 0.0f && c.velocity[1] == 0.0f);
+	assert(c.camera.target[0] == 5.0f && c.camera.target[1] == 6.0f);
+}
+
+fn void test_update_snaps_camera_when_smoothing_disabled()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	CanvasSettings cs = settings();
+	cs.smoothing = false;
+	set_settings(cs);
+
+	Canvas c = { };
+	c.camera.target = { 0.0f, 0.0f };
+	c.camera.zoom = 1.0f;
+	c.target.target = { 100.0f, -50.0f };
+	c.target.zoom = 2.0f;
+	c.velocity = { 500.0f, 0.0f };
+	c.follow({ 25.0f, 10.0f });
+
+	c.update();
+	assert(c.camera.target[0] == c.target.target[0]);
+	assert(c.camera.target[1] == c.target.target[1]);
+	assert(c.camera.zoom == 2.0f);
+	assert(!c.following);
+}
+
+fn void test_begin_drag_clears_follow_and_velocity()
+{
+	Canvas c = { };
+	c.follow({ 25.0f, 10.0f });
+	c.velocity = { 400.0f, -20.0f };
+	c.target.zoom = 2.0f;
+	c.begin_drag(RLMouseButton.LEFT, { 12.0f, 34.0f });
+	assert(!c.following);
+	assert(c.drag_pending);
+	assert(!c.dragging);
+	assert(c.drag_button == RLMouseButton.LEFT);
+	assert(c.drag_start[0] == 12.0f && c.drag_start[1] == 34.0f);
+	assert(c.velocity[0] == 0.0f && c.velocity[1] == 0.0f);
+}
+
+fn void test_settings_clamp_all_fields()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	CanvasSettings cs = DEFAULT_SETTINGS;
+	cs.zoom_step = 0.0f;
+	cs.pan_responsiveness = 0.0f;
+	cs.zoom_responsiveness = -1.0f;
+	cs.inertia_friction = -1.0f;
+	cs.inertia_min_speed = -1.0f;
+	cs.drag_threshold = -1.0f;
+	cs.max_pan_delta = 0.0f;
+	cs.grid_cell = 0.0f;
+	cs.grid_min_px = 0.0f;
+	cs.grid_max_px = 0.0f;
+	cs.snap_step = 5000.0f;
+	cs.jump_zoom_min = 5.0f;
+	cs.jump_zoom_target = 0.1f;
+	cs.min_zoom = 0.0f;
+	cs.max_zoom = 200.0f;
+	set_settings(cs);
+
+	CanvasSettings got = settings();
+	assert(got.zoom_step >= 1.001f);
+	assert(got.pan_responsiveness >= 0.1f);
+	assert(got.zoom_responsiveness >= 0.1f);
+	assert(got.inertia_friction == 0.0f);
+	assert(got.inertia_min_speed == 0.0f);
+	assert(got.drag_threshold == 0.0f);
+	assert(got.max_pan_delta >= 1.0f);
+	assert(got.grid_cell >= 1.0f);
+	assert(got.grid_min_px >= 0.5f);
+	assert(got.grid_min_px < got.grid_max_px);
+	assert(got.snap_step == 1024.0f);
+	assert(got.jump_zoom_min <= got.jump_zoom_target);
+	assert(got.min_zoom < got.max_zoom);
+	assert(got.max_zoom <= 100.0f);
+}
+
+fn void test_settings_friction_upper_clamp()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	CanvasSettings cs = settings();
+	cs.inertia_friction = 2.0f;
+	set_settings(cs);
+	assert(settings().inertia_friction == 0.99f);
+}
+
+fn void test_snap_step_uses_explicit_override()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	CanvasSettings cs = settings();
+	cs.snap_step = 8.0f;
+	set_settings(cs);
+	assert(snap_step(1.0f) == 8.0f);
+	assert(snap_step(4.0f) == 8.0f);
+
+	cs.snap_step = 0.0f;
+	set_settings(cs);
+	assert(snap_step(1.0f) == grid_step(1.0f));
+	assert(snap_step(0.5f) == grid_step(0.5f));
+}
+
+fn void test_clamp_delta_respects_configured_limit()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	CanvasSettings cs = settings();
+	cs.max_pan_delta = 10.0f;
+	set_settings(cs);
+
+	Canvas c          = { };
+	RLVector2 clamped = c.clamp_delta({ 100.0f, 0.0f });
+	assert(math::is_approx(clamped[0], 10.0f, 0.001f));
+	assert(clamped[1] == 0.0f);
+}
+
+fn void test_zero_zoom_guards_and_grid_step_fallback()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	Canvas c = { };
+	c.target.zoom = 0.0f;
+	c.target.target = { 3.0f, 4.0f };
+	c.pan_by({ 100.0f, 100.0f });
+	assert(c.target.target[0] == 3.0f && c.target.target[1] == 4.0f);
+
+	c.key_pan({ 10.0f, -20.0f });
+	assert(c.target.target[0] == 13.0f && c.target.target[1] == -16.0f);
+
+	assert(grid_step(0.0f) == settings().grid_cell);
+	assert(grid_step(-1.0f) == settings().grid_cell);
 }

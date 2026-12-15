@@ -1,7 +1,8 @@
 module yun::text @test;
 
-import std::io::file;
+import libc;
 import std::io::path;
+import yun::test_support;
 
 fn void test_insert_delete_slice()
 {
@@ -94,16 +95,9 @@ fn void test_mmap_file()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_text_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "text.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "line1\nline2")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "text-mmap");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "text.txt", "line1\nline2");
 
 		PieceTable t;
 		assert(t.init_from_file(tmem, (String)f));
@@ -112,24 +106,15 @@ fn void test_mmap_file()
 		t.insert(5, "!");
 		assert(t.slice(0, t.length(), tmem).compare_to("line1!\nline2") == 0);
 		t.destroy();
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_save_to_file()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_text_save");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "save.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "abc")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "text-save");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "save.txt", "abc");
 
 		PieceTable t;
 		assert(t.init_from_file(tmem, (String)f));
@@ -142,7 +127,137 @@ fn void test_save_to_file()
 		assert(check.init_from_file(tmem, (String)f));
 		assert(check.slice(0, check.length(), tmem).compare_to("abcdef") == 0);
 		check.destroy();
+	};
+}
 
-		(void)path::rmtree(dir);
+fn void test_save_preserves_permissions()
+{
+	$if env::POSIX:
+		@pool()
+		{
+			test_support::TempDir dir = test_support::temp_dir(tmem, "text-save-perm");
+			defer test_support::temp_dir_cleanup(&dir);
+			Path f      = dir.write_text(tmem, "perm.txt", "abc");
+			String path = (String)f;
+			assert(test_support::chmod_path(path, 0o751) == 0);
+
+			PieceTable t;
+			assert(t.init_from_file(tmem, path));
+			t.insert(3, "def");
+			assert(t.save_to_file(path, tmem));
+			t.destroy();
+
+			libc::Stat st;
+			assert(libc::stat(path.zstr_tcopy(), &st) == 0);
+			assert(((uint)st.st_mode & 0o7777) == 0o751);
+
+			PieceTable check;
+			assert(check.init_from_file(tmem, path));
+			assert(check.slice(0, check.length(), tmem).compare_to("abcdef") == 0);
+			check.destroy();
+		};
+	$else
+		test_support::skip("save permission preservation test requires POSIX");
+		return;
+	$endif
+}
+
+fn void test_save_preserves_symlink_target()
+{
+	$if env::POSIX:
+		@pool()
+		{
+			test_support::TempDir dir = test_support::temp_dir(tmem, "text-save-symlink");
+			defer test_support::temp_dir_cleanup(&dir);
+			Path target        = dir.write_text(tmem, "target.txt", "abc");
+			String target_path = (String)target;
+			assert(test_support::chmod_path(target_path, 0o640) == 0);
+			Path link        = dir.child(tmem, "link.txt");
+			String link_path = (String)link;
+			if (test_support::symlink_path("target.txt", link_path) != 0)
+			{
+				test_support::fail("test setup: could not create symlink");
+				return;
+			}
+			assert(path::is_link(link));
+
+			PieceTable t;
+			assert(t.init_from_file(tmem, link_path));
+			t.insert(3, "def");
+			assert(t.save_to_file(link_path, tmem));
+			t.destroy();
+
+			assert(path::is_link(link));
+
+			char[] on_disk = test_support::read_file(tmem, target);
+			assert(((String)on_disk).compare_to("abcdef") == 0);
+
+			PieceTable check;
+			assert(check.init_from_file(tmem, link_path));
+			assert(check.slice(0, check.length(), tmem).compare_to("abcdef") == 0);
+			check.destroy();
+
+			libc::Stat st;
+			assert(libc::stat(target_path.zstr_tcopy(), &st) == 0);
+			assert(((uint)st.st_mode & 0o7777) == 0o640);
+		};
+	$else
+		test_support::skip("save symlink target preservation test requires POSIX");
+		return;
+	$endif
+}
+fn void test_line_index_matches_rebuild_after_edits()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "one\ntwo\nthree\nfour");
+		(void)t.insert(3, "\nA\nB");
+		(void)t.delete(1, 5);
+		(void)t.insert(t.length(), "\nend");
+		(void)t.delete(t.line_start(1), 4);
+		(void)t.insert(0, "start\n");
+		(void)t.delete(2, 8);
+
+		String full = t.slice(0, t.length(), tmem);
+		PieceTable ref;
+		ref.init_from_buffer(tmem, full);
+		assert(t.line_count() == ref.line_count());
+		for (usz line = 0; line < ref.line_count(); line++)
+		{
+			assert(t.line_start(line) == ref.line_start(line));
+		}
+		for (usz offset = 0; offset <= t.length(); offset++)
+		{
+			assert(t.line_of(offset) == ref.line_of(offset));
+			if (offset < t.length())
+			{
+				assert(t.byte_at(offset) == full[offset]);
+			}
+		}
+		String copied = t.slice(0, t.length(), tmem);
+		assert(copied.compare_to(full) == 0);
+		ref.destroy();
+		t.destroy();
+	};
+}
+
+fn void test_byte_at_cache_invalidated_on_edits()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "hello");
+		assert(t.byte_at(0) == 'h');
+		assert(t.byte_at(4) == 'o');
+		(void)t.insert(0, "XY");
+		assert(t.byte_at(0) == 'X');
+		assert(t.byte_at(2) == 'h');
+		assert(t.byte_at(6) == 'o');
+		(void)t.delete(1, 3);
+		assert(t.byte_at(0) == 'X');
+		assert(t.byte_at(1) == 'l');
+		assert(t.byte_at(3) == 'o');
+		t.destroy();
 	};
 }

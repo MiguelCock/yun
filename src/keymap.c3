@@ -6,6 +6,7 @@ import std::core::dstring;
 import std::os::env;
 import yun::commands;
 import yun::config;
+import yun::input;
 import yun::settings;
 
 const uint MOD_CTRL    = 1;
@@ -451,14 +452,14 @@ fn bool chord_equals(Chord a, Chord b)
 fn void mod_state(bool* ctrl, bool* shift, bool* alt, bool* super)
 {
 	$if env::DARWIN:
-		*ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_SUPER) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SUPER);
+		*ctrl = input::key_down(rl::RLKeyboardKey.LEFT_SUPER) || input::key_down(rl::RLKeyboardKey.RIGHT_SUPER);
 		*super = false;
 	$else
-		*ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
-		*super = rl::is_key_down(rl::RLKeyboardKey.LEFT_SUPER) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SUPER);
+		*ctrl = input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+		*super = input::key_down(rl::RLKeyboardKey.LEFT_SUPER) || input::key_down(rl::RLKeyboardKey.RIGHT_SUPER);
 	$endif
-	*shift = rl::is_key_down(rl::RLKeyboardKey.LEFT_SHIFT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
-	*alt = rl::is_key_down(rl::RLKeyboardKey.LEFT_ALT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_ALT);
+	*shift = input::key_down(rl::RLKeyboardKey.LEFT_SHIFT) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
+	*alt = input::key_down(rl::RLKeyboardKey.LEFT_ALT) || input::key_down(rl::RLKeyboardKey.RIGHT_ALT);
 }
 
 fn bool chord_mods_ok(Chord chord)
@@ -479,14 +480,14 @@ fn bool chord_mods_ok(Chord chord)
 fn bool chord_pressed(Chord chord)
 {
 	if (!chord.valid) return false;
-	if (!rl::is_key_pressed(chord.key)) return false;
+	if (!input::key_pressed(chord.key)) return false;
 	return chord_mods_ok(chord);
 }
 
 fn bool chord_pressed_repeat(Chord chord)
 {
 	if (!chord.valid) return false;
-	if (!rl::is_key_pressed(chord.key) && !rl::is_key_pressed_repeat(chord.key)) return false;
+	if (!input::key_pressed(chord.key) && !input::key_pressed_repeat(chord.key)) return false;
 	return chord_mods_ok(chord);
 }
 
@@ -510,7 +511,7 @@ fn bool is_modifier_key(rl::RLKeyboardKey key)
 
 fn int capture_chord(Chord* out)
 {
-	rl::RLKeyboardKey key = rl::get_key_pressed();
+	rl::RLKeyboardKey key = input::key_pressed_queue();
 	while (key != rl::RLKeyboardKey.NONE)
 	{
 		if (key == rl::RLKeyboardKey.ESCAPE) return -1;
@@ -529,7 +530,7 @@ fn int capture_chord(Chord* out)
 			*out = { .mods = mods, .key = key, .valid = true };
 			return 1;
 		}
-		key = rl::get_key_pressed();
+		key = input::key_pressed_queue();
 	}
 	return 0;
 }
@@ -735,7 +736,7 @@ fn bool Keymap.held(&self, int id, ulong context)
 	if (!self.active(id, context)) return false;
 	Chord chord = self.chords[id];
 	if (!chord.valid) return false;
-	if (!rl::is_key_down(chord.key)) return false;
+	if (!input::key_down(chord.key)) return false;
 	return chord_mods_ok(chord);
 }
 
@@ -758,7 +759,7 @@ fn bool Keymap.pressed_move(&self, int id, ulong context)
 	if (!self.active(id, context)) return false;
 	Chord chord = self.chords[id];
 	if (!chord.valid) return false;
-	if (!rl::is_key_pressed(chord.key) && !rl::is_key_pressed_repeat(chord.key)) return false;
+	if (!input::key_pressed(chord.key) && !input::key_pressed_repeat(chord.key)) return false;
 	return chord_mods_ok_ignore_shift(chord);
 }
 

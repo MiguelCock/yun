@@ -152,7 +152,7 @@ fn void ConsoleRunner.kill_tree(&self)
 		if (child <= 0) return;
 		if (self.process_group)
 		{
-			(void)posix::kill(-child, 9);
+			if (posix::kill(-child, 9) != 0) (void)self.process.terminate();
 		}
 		else
 		{

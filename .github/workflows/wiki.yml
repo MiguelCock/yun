@@ -1,0 +1,41 @@
+name: Wiki
+
+# Requires the WIKI_TOKEN repository secret with write access to the wiki git
+# repository; see docs/contributing/release.md for setup and manual sync steps.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Repository ref to mirror (defaults to main)
+        required: false
+        default: main
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.ref || 'main' }}
+
+      - name: Verify WIKI_TOKEN
+        env:
+          WIKI_TOKEN: ${{ secrets.WIKI_TOKEN }}
+        run: |
+          if [ -z "$WIKI_TOKEN" ]; then
+            echo "::error::WIKI_TOKEN is not configured. Add a repo secret with wiki write access."
+            exit 1
+          fi
+
+      - name: Sync user guide to wiki
+        env:
+          WIKI_TOKEN: ${{ secrets.WIKI_TOKEN }}
+        run: |
+          ref="${{ github.event.release.tag_name || inputs.ref || 'main' }}"
+          scripts/publish-wiki.sh MiguelCock/yun "$ref"

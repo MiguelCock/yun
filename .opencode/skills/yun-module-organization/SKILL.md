@@ -8,12 +8,13 @@ description: Use when adding, moving, splitting, or naming C3 files in Yun, choo
 ## Ground truth first
 - `project.json` sources `src/**` and `test/**`; a new folder under either tree needs no manifest change.
 - Check actual module names with `grep -rn '^module ' src test` before inventing a folder.
-- Existing domain folders set the pattern: `src/console/*.c3` -> `module yun::console;`, `src/git/*.c3` -> `yun::git`, `src/lsp/*.c3` -> `yun::lsp`, `src/text/*.c3` -> `yun::text`. `src/main.c3` is `module yun;`.
-- `src/project/` is the first split project folder: `project.c3`, `paths.c3`, and `clusters.c3` all use `module yun::project;`. Further project files and `src/app/*.c3` (`module yun;`) are planned; do not claim they exist before they do.
+- Existing domain folders set the pattern: `src/console/*.c3` -> `module yun::console;`, `src/git/*.c3` -> `yun::git`, `src/lsp/*.c3` -> `yun::lsp`, `src/text/*.c3` -> `yun::text`, `src/project/*.c3` -> `yun::project`, `src/imports/*.c3` -> `yun::imports`, `src/mods/*.c3` -> `yun::mods`, `src/commands/*.c3` -> `yun::commands`, `src/settings/*.c3` -> `yun::settings`, `src/settings_panel/*.c3` -> `yun::settings_panel`, `src/editor/*.c3` -> `yun::editor`, `src/skin/*.c3` -> `yun::skin`, and `src/ui/*.c3` -> `yun::ui`. `src/main.c3` and `src/app/*.c3` are `module yun;`.
+- Current split folders: `src/project/` has `project.c3`, `paths.c3`, `clusters.c3`, `draw.c3`, `layout.c3`, `cards.c3`, `focus.c3`, `update.c3`, `keyboard.c3`, `open_job.c3`, and `editor_ops.c3`; `src/app/` has `visual_suite.c3`, `settings.c3`, `commands.c3`, and `navigation.c3`; `src/imports/` has `imports.c3`, `cache.c3`, `draw.c3`; `src/mods/` has `mods.c3`, `dispatch.c3`, `draw.c3`; `src/lsp/` has `manager.c3` plus `requests.c3`, `poll.c3`, `config.c3`, and the existing `jsonrpc.c3`/`client.c3`/`protocol.c3`/`features.c3`/`text.c3` files; `src/commands/` has `commands.c3`, `definitions.c3`, `lookup.c3`; `src/settings/` has `specs.c3`, `settings.c3`, `io.c3`; `src/editor/` has `editor.c3`, `geometry.c3`, `buffer.c3`, `draw.c3`; `src/skin/` has `skin.c3`, `model.c3`, `assets.c3`, `draw.c3`, `budget.c3`; `src/settings_panel/` has `settings_panel.c3`, `draw.c3`; `src/ui/` has `ui.c3`, `text.c3`, `controls.c3`, `layout.c3`; `src/git/panel_draw.c3` and `src/console/panel_draw.c3` are split draw files. Remaining planned slices (`src/project/selection.c3`/`pointer.c3` and core file size targets) are deferred follow-ups under #444, and consistent overlay enter/exit animation is deferred under #443 — do not claim or create them unless the issue explicitly scopes that split.
+- Before editing, confirm worktree/branch ownership and do not touch paths owned by another agent/issue; see [parallel agents and worktrees](../../../CONTRIBUTING.md#parallel-agents-and-worktrees).
 
 ## Folder and module rules
 - One module per domain folder. Every `.c3` file in a folder repeats the same module declaration; the folder is the namespace.
-- File names describe responsibility (`layout.c3`, `open.c3`, `keyboard.c3`), not sequence or layer.
+- File names describe responsibility (`layout.c3`, `open_job.c3`, `keyboard.c3`), not sequence or layer.
 - One new file should hold one cohesive responsibility. Split at natural seams (model vs layout vs I/O vs draw vs keyboard), not at arbitrary line counts.
 - Target roughly 200-500 lines per new file. Existing 1k+ files are legacy to shrink over time, not templates.
 - Sibling files in the same module do not import each other. The shared module declaration is the visibility boundary.
@@ -39,5 +40,6 @@ Do not create a module merely to shorten a file, hide a helper, or avoid learnin
 ## Tests and style
 - One test file per area under `test/**`; helper modules must omit `@test` because every function in a `@test` module is a parameterless test.
 - Tabs, Allman braces, no comments unless asked; C3 enforces naming; leave no unused declarations.
-- Verify with `c3c build`, `c3c test`, and `c3fmt --check $(git ls-files '*.c3')`.
-- Read `yun-development` for C3 language details and `yun-safe-refactor` before moving existing code.
+- Follow [yun-safe-refactor](../yun-safe-refactor/SKILL.md) and the [move-only refactor rules](../../../CONTRIBUTING.md#move-only-refactors) before moving existing code; follow [yun-testing](../yun-testing/SKILL.md) for test isolation/fixtures.
+- Required checks: run the applicable rows in the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) (build, test, format for C3 changes, plus selftest/visual/sanitizer/benchmark/docs checks when those paths apply; visual uses Linux software-GL goldens + manual review, benchmarks use `scripts/benchmark.sh` O2 workflows, docs use `scripts/check-docs.sh`), and run `git diff --check` before committing. Do not substitute a shorter ad hoc checklist.
+- Read [yun-development](../yun-development/SKILL.md) for C3 language details and [yun-app-shell](../yun-app-shell/SKILL.md) for `src/main.c3` constraints. Docs process lives in [yun-docs-wiki](../yun-docs-wiki/SKILL.md).

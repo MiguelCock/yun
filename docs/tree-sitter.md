@@ -112,9 +112,12 @@ The Linux path is verified; macOS and Windows are best-effort. Grammar `parser.c
 is self-contained (it exports `tree_sitter_<lang>()` and calls no runtime
 symbols), so a shared grammar needs no exported runtime symbols.
 
-Release archives bundle the shared libraries in a `grammars/` directory next to
-the executable (see `.github/workflows/release.yml`); set `YUN_GRAMMAR_DIR` to
-override the search location.
+Core release archives include the queries under
+`lib/tree_sitter_<name>.c3l/queries/`. The shared grammar libraries ship
+separately in the matching `yun-<version>-<target>-grammars` archive (see
+`.github/workflows/release.yml`); extract its top-level `grammars/` directory
+next to the executable, or set `YUN_GRAMMAR_DIR` to override the search
+location.
 
 ## Language ABI
 

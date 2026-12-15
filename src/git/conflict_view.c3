@@ -389,7 +389,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		.width = (float)rl::get_screen_width(),
 		.height = (float)rl::get_screen_height(),
 	};
-	rl::draw_rectangle_rec(screen, { 0, 0, 0, 170 });
+	rl::draw_rectangle_rec(screen, theme::current().overlay_scrim);
 	Rect panel = self.panel_rect(canvas);
 	ui::rounded_rect(panel, ui::corner_radius(), theme::current().panel_bg);
 	ui::rounded_rect_lines(panel, ui::corner_radius(), 1.0f, theme::current().panel_border);
@@ -508,7 +508,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 
 	if (self.confirm_abort)
 	{
-		rl::draw_rectangle_rec(screen, { 0, 0, 0, 120 });
+		rl::draw_rectangle_rec(screen, theme::current().scrim);
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(55.0f),

@@ -11,6 +11,11 @@ struct Theme
 	// cards
 	RLColor card_body;
 	RLColor card_title;
+	RLColor card_paper_body;
+	RLColor card_paper_title;
+	RLColor card_glass_body;
+	RLColor card_glass_title;
+	RLColor icon_tint;
 	RLColor card_border;
 	RLColor card_focus;
 	RLColor card_text;
@@ -95,6 +100,33 @@ struct Theme
 	RLColor hover_code;
 	RLColor hover_code_bg;
 	RLColor hover_heading;
+	RLColor control_bg;
+	RLColor control_hover;
+	RLColor control_pressed;
+	RLColor control_selected;
+	RLColor control_toggled;
+	RLColor control_disabled;
+	RLColor control_text;
+	RLColor control_text_disabled;
+	RLColor control_border;
+	RLColor focus_ring;
+	RLColor scrim;
+	RLColor overlay_scrim;
+	RLColor separator;
+	RLColor tooltip_bg;
+	RLColor tooltip_border;
+	RLColor tooltip_text;
+	RLColor tooltip_shortcut_bg;
+	RLColor tooltip_shortcut_text;
+	RLColor header_bg;
+	RLColor header_text;
+	RLColor header_border;
+	RLColor list_hover;
+	RLColor list_selected;
+	RLColor list_text;
+	RLColor list_text_disabled;
+	RLColor chip_bg;
+	RLColor shadow;
 	// syntax highlighting
 	RLColor syn_keyword;
 	RLColor syn_string;
@@ -514,6 +546,11 @@ fn Theme theme_build(ThemeSpec spec)
 
 	t.card_body = spec.surface;
 	t.card_title = spec.surface_alt;
+	t.card_paper_body = mix(spec.surface, { 84, 68, 50, 255 }, 0.45f);
+	t.card_paper_title = mix(spec.surface_alt, { 105, 82, 56, 255 }, 0.55f);
+	t.card_glass_body = with_alpha(spec.surface, 210);
+	t.card_glass_title = with_alpha(spec.surface_alt, 220);
+	t.icon_tint = { 255, 255, 255, 255 };
 	t.card_border = spec.border;
 	t.card_focus = spec.accent;
 	t.card_text = spec.fg;
@@ -598,6 +635,34 @@ fn Theme theme_build(ThemeSpec spec)
 	t.hover_code_bg = mix(spec.surface, spec.bg, 0.5f);
 	t.hover_heading = spec.syn_type;
 
+	t.control_bg = t.panel_field;
+	t.control_hover = t.topbar_hover;
+	t.control_pressed = t.panel_selected;
+	t.control_selected = t.panel_selected;
+	t.control_toggled = t.panel_selected;
+	t.control_disabled = t.panel_bg_alt;
+	t.control_text = t.panel_text;
+	t.control_text_disabled = t.panel_disabled;
+	t.control_border = t.panel_border;
+	t.focus_ring = t.card_focus;
+	t.scrim = t.loading_scrim;
+	t.overlay_scrim = with_alpha(t.loading_scrim, 170);
+	t.separator = t.panel_border;
+	t.tooltip_bg = t.panel_bg_alt;
+	t.tooltip_border = t.panel_border;
+	t.tooltip_text = t.panel_text;
+	t.tooltip_shortcut_bg = t.panel_selected;
+	t.tooltip_shortcut_text = t.panel_text;
+	t.header_bg = t.panel_bg_alt;
+	t.header_text = t.panel_header;
+	t.header_border = t.panel_border;
+	t.list_hover = t.panel_bg_alt;
+	t.list_selected = t.panel_selected;
+	t.list_text = t.panel_text;
+	t.list_text_disabled = t.panel_disabled;
+	t.chip_bg = t.findbar_chip;
+	t.shadow = with_alpha(spec.border, 30);
+
 	t.syn_keyword = spec.syn_keyword;
 	t.syn_string = spec.syn_string;
 	t.syn_comment = spec.syn_comment;
@@ -676,6 +741,11 @@ fn void set_index(int index)
 	active = theme_build(THEME_SPECS[(sz)index]);
 	active_index = index;
 	active_ready = true;
+}
+
+fn void reset()
+{
+	set_index(0);
 }
 
 fn bool set_by_name(String name)

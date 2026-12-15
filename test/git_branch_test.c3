@@ -1,10 +1,8 @@
 module yun::git @test;
 
 import std::collections::list;
-import std::io::file;
-import std::io::path;
-import std::os::process;
 import yun::git_test_helpers;
+import yun::test_support;
 
 fn void test_branch_parser()
 {
@@ -49,43 +47,25 @@ fn void test_branch_commands()
 
 fn void test_branch_integration()
 {
-	String[] probe = { "git", "--version" };
-	if (catch err = process::run(probe, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
-	String dir = git_test_helpers::temp_dir("yun_git_branches_test");
-	defer dir.free(mem);
-	(void)path::delete((PathCommon)dir);
-	if (catch err = path::mkdir(dir, recursive: true)) return;
-	defer (void)path::delete((PathCommon)dir);
-	String file = string::format(tmem, "%s/file.c3", dir);
-	if (catch err = file::save(file, "module test;\n")) return;
-	String[] init = { "git", "init", "-q", dir };
-	if (catch err = process::run(init, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
-	String[] name  = { "git", "-C", dir, "config", "user.name", "Yun Test" };
-	String[] email = { "git", "-C", dir, "config", "user.email", "yun@example.com" };
-	(void)process::run(name, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	(void)process::run(email, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	String[] add = { "git", "-C", dir, "add", "-A" };
-	(void)process::run(add, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	String[] commit = { "git", "-C", dir, "commit", "-q", "-m", "init" };
-	(void)process::run(commit, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
+	test_support::require_tool("git");
+	test_support::TempDir repo = test_support::temp_dir(tmem, "git-branches");
+	defer test_support::temp_dir_cleanup(&repo);
+	String root = (String)repo.path;
+	(void)repo.write_text(tmem, "file.c3", "module test;\n");
+	test_support::git_init_repo(repo.path);
+	test_support::git_commit_all(repo.path, "init");
 
-	GitSettings previous = settings();
-	GitSettings fast     = previous;
+	test_support::reset_git();
+	defer test_support::reset_git();
+	GitSettings fast = settings();
 	fast.debounce_ms = 0;
 	set_settings(fast);
-	defer set_settings(previous);
 
 	State state;
 	state.init(mem);
 	defer state.destroy();
-	state.set_project(dir);
-	assert(git_test_helpers::wait_for_status(&state, dir, 5000));
+	state.set_project(root);
+	assert(git_test_helpers::wait_for_status(&state, root, 5000));
 	assert(state.branches_loaded);
 	String original = state.status.branch.copy(mem);
 	defer original.free(mem);
@@ -93,19 +73,19 @@ fn void test_branch_integration()
 
 	ulong revision = state.action_revision;
 	assert(state.create_branch("feature"));
-	assert(git_test_helpers::wait_action(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_action(&state, root, revision, 5000));
 	assert(state.action.success);
-	assert(git_test_helpers::wait_branch(&state, dir, "feature", 5000));
+	assert(git_test_helpers::wait_branch(&state, root, "feature", 5000));
 
 	revision = state.action_revision;
 	assert(state.switch_branch(original));
-	assert(git_test_helpers::wait_action(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_action(&state, root, revision, 5000));
 	assert(state.action.success);
-	assert(git_test_helpers::wait_branch(&state, dir, original, 5000));
-	assert(git_test_helpers::wait_idle(&state, dir, 5000));
+	assert(git_test_helpers::wait_branch(&state, root, original, 5000));
+	assert(git_test_helpers::wait_idle(&state, root, 5000));
 	revision = state.action_revision;
 	assert(state.switch_branch("does-not-exist"));
-	assert(git_test_helpers::wait_action(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_action(&state, root, revision, 5000));
 	assert(!state.action.success);
 	assert(state.error.kind != GitErrorKind.NONE);
 }

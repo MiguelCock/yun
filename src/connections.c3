@@ -138,35 +138,6 @@ fn String file_name_view(String path)
 	return path;
 }
 
-fn usz next_utf8(String text, usz i)
-{
-	i++;
-	while (i < text.len && ((int)text[i] & 0xC0) == 0x80) i++;
-	return i;
-}
-
-fn String elide(RLFont font, String text, float size, float max_width)
-{
-	if (text.len == 0 || max_width <= 0.0f) return "";
-	if (rl::measure_text_ex(font, (ZString)text.ptr, size, 0.0f)[0] <= max_width) return text;
-
-	String ellipsis      = "...";
-	float ellipsis_width = rl::measure_text_ex(font, (ZString)ellipsis.ptr, size, 0.0f)[0];
-	if (max_width <= ellipsis_width) return "";
-
-	usz end       = 0;
-	usz last_good = 0;
-	while (end < text.len)
-	{
-		end = next_utf8(text, end);
-		String prefix = text[0:end];
-		if (rl::measure_text_ex(font, (ZString)prefix.ptr, size, 0.0f)[0] + ellipsis_width > max_width) break;
-		last_good = end;
-	}
-	if (last_good == 0) return "";
-	return string::format(tmem, "%s...", text[0:last_good]);
-}
-
 fn Rect Connections.panel_rect(&self)
 {
 	Rect content = topbar::content_rect();
@@ -180,14 +151,9 @@ fn Rect Connections.panel_rect(&self)
 	};
 }
 
-fn bool rect_contains(Rect r, RLVector2 p)
-{
-	return p[0] >= r.x && p[0] <= r.x + r.width && p[1] >= r.y && p[1] <= r.y + r.height;
-}
-
 fn bool Connections.contains_screen(&self, RLVector2 screen)
 {
-	return self.open && rect_contains(self.panel_rect(), screen);
+	return self.open && ui::pointer_in(self.panel_rect(), screen);
 }
 
 fn void Connections.add_row(&self, bool incoming, String path, String other, ImportRef ref)
@@ -353,11 +319,29 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 	self.clamp();
 }
 
+fn ui::ScrollList scroll_list_for(Rect panel, int count, int scroll)
+{
+	float scale  = ui::scale();
+	float list_y = panel.y + HEADER_HEIGHT * scale;
+	float list_h = panel.height - HEADER_HEIGHT * scale;
+	float list_w = LIST_WIDTH * scale;
+	return {
+		.bounds = { .x = panel.x + 2.0f, .y = list_y, .width = list_w - 4.0f, .height = list_h },
+		.row_height = ROW_HEIGHT * scale,
+		.row_count = count,
+		.scroll = scroll,
+	};
+}
+
+fn ui::ScrollList Connections.list_scroll(&self)
+{
+	return scroll_list_for(self.panel_rect(), (int)self.rows.len(), self.scroll);
+}
+
 fn int Connections.visible_rows(&self)
 {
-	float scale = ui::scale();
-	float list  = self.panel_rect().height - HEADER_HEIGHT * scale;
-	int rows    = (int)(list / (ROW_HEIGHT * scale));
+	ui::ScrollList list = self.list_scroll();
+	int rows            = list.visible_rows();
 	return rows > 0 ? rows : 1;
 }
 
@@ -373,26 +357,15 @@ fn void Connections.clamp(&self)
 	if (self.selected < 0) self.selected = 0;
 	if (self.selected >= count) self.selected = count - 1;
 
-	int visible    = self.visible_rows();
-	int max_scroll = count - visible;
-	if (max_scroll < 0) max_scroll = 0;
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	if (self.selected >= self.scroll + visible) self.scroll = self.selected - visible + 1;
-	if (self.scroll > max_scroll) self.scroll = max_scroll;
-	if (self.scroll < 0) self.scroll = 0;
+	ui::ScrollList list = self.list_scroll();
+	list.ensure_visible(self.selected);
+	self.scroll = list.scroll;
 }
 
 fn int Connections.row_at(&self, RLVector2 mouse)
 {
-	Rect panel   = self.panel_rect();
-	float scale  = ui::scale();
-	float list_y = panel.y + HEADER_HEIGHT * scale;
-	float row_h  = ROW_HEIGHT * scale;
-	if (mouse[0] > panel.x + LIST_WIDTH * scale) return -1;
-	if (mouse[1] < list_y) return -1;
-	int slot = (int)((mouse[1] - list_y) / row_h);
-	int row  = self.scroll + slot;
-	return row >= 0 && row < (int)self.rows.len() ? row : -1;
+	ui::ScrollList list = self.list_scroll();
+	return list.row_at(mouse);
 }
 
 fn ConnectionTarget Connections.update_input(
@@ -429,7 +402,7 @@ fn ConnectionTarget Connections.update_input(
 	for (sz i = 0; i < self.hits.len(); i++)
 	{
 		ConnectionHit hit = self.hits[i];
-		if (!rect_contains(hit.rect, mouse)) continue;
+		if (!ui::pointer_in(hit.rect, mouse)) continue;
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
 			target.valid = true;
@@ -444,6 +417,7 @@ fn ConnectionTarget Connections.update_input(
 
 	int row = self.row_at(mouse);
 	self.hover = row;
+	if (row >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT) && row >= 0)
 	{
 		if (self.selected != row) self.detail_dirty = true;
@@ -456,12 +430,6 @@ fn ConnectionTarget Connections.update_input(
 	}
 	self.clamp();
 	return target;
-}
-
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
 }
 
 fn void Connections.draw(
@@ -485,71 +453,74 @@ fn void Connections.draw(
 	float text  = ui::text_scale();
 	Rect panel  = self.panel_rect();
 	panel.x += self.motion.offset(ui::pxf(12.0f));
-	ui::floating_panel(panel, theme::current().panel_bg, theme::current().panel_border);
+	ui::PanelStyle style = ui::modal_style();
+	ui::panel_draw(panel, style);
 	self.hits.clear();
 
-	float list_w  = LIST_WIDTH * scale;
-	float icon_px = icons::icon_size(18);
-	icons::draw(
-		icons::IconKind.CONNECTIONS,
-		{ .x = panel.x + (float)ui::px(12), .y = panel.y + (float)ui::px(9), .width = icon_px, .height = icon_px },
-		theme::current()
-		.panel_header);
+	float list_w     = LIST_WIDTH * scale;
+	float icon_px    = icons::icon_size(18);
+	Rect header_rect = ui::panel_header_rect(panel, HEADER_HEIGHT * scale);
+	Rect body        = ui::panel_body_rect(panel, HEADER_HEIGHT * scale);
+	float list_y     = body.y;
+	ui::panel_header_surface(header_rect, style);
+	ui::HeaderIconLayout header_layout = ui::header_icon_layout(
+		header_rect,
+		(float)ui::px(12),
+		(float)ui::px(9),
+		icon_px,
+		(float)ui::px(6)
+	);
+	icons::draw(icons::IconKind.CONNECTIONS, header_layout.icon, theme::current().panel_header);
 	@pool()
 	{
 		String title = string::format(tmem, "Connections (%d)", (long)self.rows.len());
-		draw_text(
-			font,
-			title,
-			panel.x + (float)ui::px(12) + icon_px + (float)ui::px(6),
-			panel.y + (float)ui::px(9),
-			18.0f * text,
-			theme::current()
+		ui::text_draw(font, title, header_layout.title.x, header_layout.title.y, 18.0f * text, theme::current()
 			.panel_text);
 	};
-
-	float list_y = panel.y + HEADER_HEIGHT * scale;
-	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
-	ui::separator_v({ .x = panel.x + list_w, .y = list_y, .width = 1.0f, .height = panel.y + panel.height - list_y });
+	ui::separator_h(
+		{
+			.x = header_rect.x + 2.0f,
+			.y = header_rect.y + header_rect.height - 1.0f,
+			.width = header_rect.width - 4.0f,
+			.height = 1.0f,
+		}
+	);
+	ui::separator_v({ .x = panel.x + list_w, .y = list_y, .width = 1.0f, .height = body.height });
 	if (self.rows.len() == 0)
 	{
 		ui::empty_state(
 			font,
-			{
-				.x = panel.x + 2.0f,
-				.y = list_y,
-				.width = list_w - 4.0f,
-				.height = panel.height - HEADER_HEIGHT * scale
-			},
+			{ .x = panel.x + 2.0f, .y = list_y, .width = list_w - 4.0f, .height = body.height },
 			"No connections",
 			"Open imports from a card or hover an arrow"
 		);
 		return;
 	}
 
-	float row_h = ROW_HEIGHT * scale;
-	int visible = self.visible_rows();
-	int shown   = (int)self.rows.len() - self.scroll;
+	ui::ScrollList list = scroll_list_for(panel, (int)self.rows.len(), self.scroll);
+	float row_h         = list.row_height;
+	int visible         = self.visible_rows();
+	int shown           = (int)self.rows.len() - self.scroll;
 	if (shown > visible) shown = visible;
 	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)list_w - 4, (int)((float)shown * row_h));
+	bool pressed               = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	ui::ListRowStyle row_style = ui::list_row_style();
 	for (int slot = 0; slot < visible; slot++)
 	{
 		int row_index = self.scroll + slot;
 		if (row_index >= (int)self.rows.len()) break;
 		ConnectionRow row = self.rows[row_index];
-		float y           = list_y + (float)slot * row_h;
-		if (row_index == self.selected)
-		{
-			ui::row({ .x = panel.x + 2.0f, .y = y, .width = list_w - 4.0f, .height = row_h }, theme::current()
-				.panel_selected);
-		}
-		else if (row_index == self.hover)
-		{
-			ui::row(
-				{ .x = panel.x + 2.0f, .y = y, .width = list_w - 4.0f, .height = row_h },
-				rl::is_mouse_button_down(rl::RLMouseButton.LEFT) ? theme::current()
-				.panel_selected : theme::current().panel_bg_alt);
-		}
+		Rect row_rect     = list.row_rect(row_index);
+		float y           = row_rect.y;
+		ui::ControlState row_state = ui::control_state_from(
+			{
+				.hovered = row_index == self.hover && row_index != self.selected,
+				.pressed = row_index == self.hover && row_index != self.selected && pressed,
+				.selected = row_index == self.selected,
+			}
+		);
+		RLColor row_fill = ui::list_row_fill(row_state, row_style);
+		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
 
 		float x     = panel.x + (float)ui::px(12);
 		float max_x = panel.x + list_w - (float)ui::px(10);
@@ -564,9 +535,9 @@ fn void Connections.draw(
 				file_name_view(row.other)
 			)
 				: string::format(tmem, "%s %s", arrow, file_name_view(row.path));
-			draw_text(
+			ui::text_draw(
 				font,
-				elide(font, first, 16.0f * text, max_x - x),
+				ui::elide_text(font, first, 16.0f * text, max_x - x),
 				x,
 				y + (float)ui::px(5),
 				16.0f * text,
@@ -581,9 +552,9 @@ fn void Connections.draw(
 				(long)(row.column + 1),
 				row.resolved ? "" : "  external"
 			);
-			draw_text(
+			ui::text_draw(
 				font,
-				elide(font, meta, 14.0f * text, max_x - x),
+				ui::elide_text(font, meta, 14.0f * text, max_x - x),
 				x,
 				y + (float)ui::px(23),
 				14.0f * text,
@@ -600,8 +571,7 @@ fn void Connections.draw(
 			.width = (float)ui::px(3),
 			.height = panel.y + panel.height - list_y - 4.0f,
 		};
-		ui::draw_scrollbar(track, (float)self.rows.len(), (float)visible, (float)self.scroll, false, theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+		list.draw_scrollbar(track);
 	}
 
 	float detail_x    = panel.x + list_w + (float)ui::px(8);
@@ -612,13 +582,19 @@ fn void Connections.draw(
 	{
 		String specifier = row.specifier.len > 0 ? row.specifier : "(module)";
 		String header    = string::format(tmem, "%s  %s:%d", specifier, file_name_view(row.path), (long)(row.line + 1));
-		draw_text(font, elide(font, header, 15.0f * text, detail_w), detail_x, detail_y, 15.0f * text, theme::current()
+		ui::text_draw(
+			font,
+			ui::elide_text(font, header, 15.0f * text, detail_w),
+			detail_x,
+			detail_y,
+			15.0f * text,
+			theme::current()
 			.panel_text);
 		String path_line = row.resolved ? string::format(tmem, "-> %s", file_name_view(row.other))
 			: "external / unresolved";
-		draw_text(
+		ui::text_draw(
 			font,
-			elide(font, path_line, 13.0f * text, detail_w),
+			ui::elide_text(font, path_line, 13.0f * text, detail_w),
 			detail_x,
 			detail_y + (float)ui::px(20),
 			13.0f * text,
@@ -640,9 +616,9 @@ fn void Connections.draw(
 			(long)self.details.total_usages,
 			usages_word
 		);
-		draw_text(
+		ui::text_draw(
 			font,
-			elide(font, summary, 12.0f * text, detail_w),
+			ui::elide_text(font, summary, 12.0f * text, detail_w),
 			detail_x,
 			detail_y + (float)ui::px(38),
 			12.0f * text,
@@ -737,9 +713,9 @@ fn void Connections.draw(
 					uses
 				)
 					: string::format(tmem, "%s  %s  (%d %s)", symbol.kind, name, (long)symbol.usages.len(), uses);
-				draw_text(
+				ui::text_draw(
 					font,
-					elide(font, label, 13.0f * text, detail_w - (float)ui::px(8)),
+					ui::elide_text(font, label, 13.0f * text, detail_w - (float)ui::px(8)),
 					detail_x,
 					y + 3.0f,
 					13.0f * text,
@@ -770,9 +746,9 @@ fn void Connections.draw(
 							(long)(usage.column + 1),
 							usage.preview
 						);
-						draw_text(
+						ui::text_draw(
 							font,
-							elide(font, label, 12.0f * text, detail_w - (float)ui::px(20)),
+							ui::elide_text(font, label, 12.0f * text, detail_w - (float)ui::px(20)),
 							detail_x + (float)ui::px(14),
 							y + 2.0f,
 							12.0f * text,

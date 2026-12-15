@@ -2,9 +2,11 @@ module yun::ui @test;
 
 import raylib6::rl;
 import std::math::geometry;
+import yun::test_support;
 
 fn void test_scale_and_px()
 {
+	defer test_support::reset_ui();
 	set_ui_scale(1.0f);
 	set_dpi(1.0f, 1.0f);
 	set_font((RLFont) { }, 16);
@@ -28,6 +30,7 @@ fn void test_scale_and_px()
 
 fn void test_ui_scale_geometry()
 {
+	defer test_support::reset_ui();
 	set_font((RLFont) { }, 16);
 	set_dpi(1.0f, 1.5f);
 	set_ui_scale(2.0f);
@@ -47,6 +50,7 @@ fn void test_ui_scale_geometry()
 
 fn void test_dpi_scales()
 {
+	defer test_support::reset_ui();
 	set_font((RLFont) { }, 16);
 	set_ui_scale(1.0f);
 	set_dpi(2.0f, 1.0f);
@@ -67,6 +71,7 @@ fn void test_dpi_scales()
 
 fn void test_atlas_and_draw_px()
 {
+	defer test_support::reset_ui();
 	set_font((RLFont) { }, 12);
 	set_dpi(1.494f, 1.494f);
 	set_ui_scale(1.0f);
@@ -82,6 +87,7 @@ fn void test_atlas_and_draw_px()
 }
 fn void test_corner_radius()
 {
+	defer test_support::reset_ui();
 	set_ui_scale(1.0f);
 	set_dpi(1.0f, 1.0f);
 	set_corner_radius(6.0f);
@@ -125,6 +131,7 @@ fn void test_control_colors()
 
 fn void test_tooltip_ready_and_clamp()
 {
+	defer test_support::reset_ui();
 	set_ui_scale(1.0f);
 	set_dpi(1.0f, 1.0f);
 	assert(!tooltip_ready(0.0, 0.34));
@@ -142,6 +149,7 @@ fn void test_tooltip_ready_and_clamp()
 
 fn void test_scrollbar_geometry()
 {
+	defer test_support::reset_ui();
 	set_ui_scale(1.0f);
 	set_dpi(1.0f, 1.0f);
 	Rect vertical = { .x = 10.0f, .y = 20.0f, .width = 4.0f, .height = 100.0f };
@@ -163,6 +171,7 @@ fn void test_scrollbar_geometry()
 
 fn void test_motion_respects_animations_setting()
 {
+	defer test_support::reset_ui();
 	set_animations(false);
 	Motion motion;
 	motion.update(true);
@@ -176,6 +185,7 @@ fn void test_motion_respects_animations_setting()
 
 fn void test_cursor_priority()
 {
+	defer test_support::reset_ui();
 	reset_cursor();
 	assert(cursor_requested() == RLMouseCursor.DEFAULT);
 	request_cursor(RLMouseCursor.POINTING_HAND, 5);
@@ -185,4 +195,14 @@ fn void test_cursor_priority()
 	request_cursor(RLMouseCursor.IBEAM, 10);
 	assert(cursor_requested() == RLMouseCursor.IBEAM);
 	reset_cursor();
+}
+
+fn void test_utf8_stepping_and_elision()
+{
+	assert(next_utf8("abc", 0) == 1);
+	assert(next_utf8("é", 0) == 2);
+	assert(next_utf8("éx", 0) == 2);
+	assert(next_utf8("éx", 2) == 3);
+	assert(elide_text((RLFont) { }, "", 10.0f, 10.0f).len == 0);
+	assert(elide_text((RLFont) { }, "abc", 10.0f, 0.0f).len == 0);
 }

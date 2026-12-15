@@ -5,7 +5,10 @@ import std::io::file;
 import std::io::path;
 import std::math;
 import yun::card;
+import yun::highlight;
 import yun::lsp;
+import yun::markdown;
+import yun::test_support;
 import yun::text;
 
 fn void test_visible_lines()
@@ -200,16 +203,9 @@ fn void test_ensure_buffer()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_editor_buffer_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "x.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "hello")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-ensure");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "x.txt", "hello");
 
 		FileCard card = { .path = (Path)((String)f).copy(tmem) };
 		ensure_buffer(&card, tmem);
@@ -220,8 +216,6 @@ fn void test_ensure_buffer()
 		PieceTable* first = card.buffer;
 		ensure_buffer(&card, tmem);
 		assert(card.buffer == first);
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -328,29 +322,20 @@ fn void test_file_changed()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ext_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "f.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "abc")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-changed");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "f.txt", "abc");
 
 		FileCard card = { .path = (Path)((String)f).copy(tmem) };
 		stamp_file(&card);
 		assert(!card.missing);
 		assert(!file_changed(&card));
 
-		if (catch err = file::save(f, "abcdef")) return;
+		(void)dir.write_text(tmem, "f.txt", "abcdef");
 		assert(file_changed(&card));
 
 		stamp_file(&card);
 		assert(!file_changed(&card));
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -358,16 +343,9 @@ fn void test_reload_buffer()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_reload_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "g.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "abc")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-reload");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "g.txt", "abc");
 
 		FileCard card = { .path = (Path)((String)f).copy(tmem) };
 		ensure_buffer(&card, tmem);
@@ -378,14 +356,57 @@ fn void test_reload_buffer()
 		card.dirty = true;
 		card.cursor = 4;
 
-		reload_buffer(&card, tmem);
+		assert(reload_buffer(&card, tmem));
 		assert(card.buffer.length() == 3);
 		assert(line_text(card.buffer, 0, tmem).compare_to("abc") == 0);
 		assert(card.history.commands.len() == 0);
 		assert(!card.dirty);
 		assert(card.cursor == 0);
+	};
+}
 
-		(void)path::rmtree(dir);
+fn void test_reload_buffer_failure_preserves_state()
+{
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-reload-fail");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "r.txt", "abc");
+
+		FileCard card = { .path = (Path)((String)f).copy(tmem) };
+		ensure_buffer(&card, tmem);
+		usz cursor = card.history.insert(card.buffer, 3, "X", 1.0);
+		assert(cursor == 4);
+		card.dirty = true;
+		card.cursor = 4;
+		card.selection_anchor = 1;
+		card.scroll = 12.0f;
+		usz history_memory = card.history.memory;
+
+		if (catch err = file::delete((String)f))
+		{
+			test_support::fail("test setup: could not remove file before reload failure");
+			return;
+		}
+		assert(!reload_buffer(&card, tmem));
+		assert(card.buffer.length() == 4);
+		assert(line_text(card.buffer, 0, tmem).compare_to("abcX") == 0);
+		assert(card.history.commands.len() == 1);
+		assert(card.history.memory == history_memory);
+		assert(card.dirty);
+		assert(card.cursor == 4);
+		assert(card.selection_anchor == 1);
+		assert(card.scroll == 12.0f);
+
+		(void)dir.write_text(tmem, "r.txt", "new\ntext");
+		assert(reload_buffer(&card, tmem));
+		assert(card.buffer.length() == 8);
+		assert(line_text(card.buffer, 0, tmem).compare_to("new") == 0);
+		assert(card.history.commands.len() == 0);
+		assert(!card.dirty);
+		assert(card.cursor == 0);
+		assert(card.selection_anchor == 0);
+		assert(card.scroll == 0.0f);
 	};
 }
 fn void test_min_card_size()
@@ -445,16 +466,9 @@ fn void test_unload_buffer()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_close_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "h.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "abc")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-unload");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "h.txt", "abc");
 
 		FileCard card = { .path = (Path)((String)f).copy(tmem) };
 		ensure_buffer(&card, tmem);
@@ -470,24 +484,15 @@ fn void test_unload_buffer()
 		ensure_buffer(&card, tmem);
 		assert(card.buffer != null);
 		assert(line_text(card.buffer, 0, tmem).compare_to("abc") == 0);
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_save_buffer()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_save_buffer");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "s.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "one")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-save");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "s.txt", "one");
 
 		FileCard card = { .path = (Path)((String)f).copy(tmem) };
 		ensure_buffer(&card, tmem);
@@ -503,24 +508,15 @@ fn void test_save_buffer()
 
 		FileCard empty;
 		assert(!save_buffer(&empty, tmem));
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_destroy_buffer()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_destroy_buffer");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "d.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "abc")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-destroy");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "d.txt", "abc");
 
 		FileCard card = { .path = (Path)((String)f).copy(tmem) };
 		ensure_buffer(&card, tmem);
@@ -530,8 +526,6 @@ fn void test_destroy_buffer()
 		destroy_buffer(&card, tmem);
 		assert(card.buffer == null && card.history == null);
 		assert(card.dirty == false && card.cursor == 0 && card.scroll == 0.0f);
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_match_rect()
@@ -795,12 +789,13 @@ fn void test_outdent_count()
 
 fn void test_tab_columns()
 {
+	test_support::reset_editor();
+	defer test_support::reset_editor();
 	@pool()
 	{
 		PieceTable t;
 		t.init_from_buffer(tmem, "\tabc");
-		EditorSettings saved = settings();
-		EditorSettings s     = saved;
+		EditorSettings s = settings();
 		s.indent_width = 4;
 		set_settings(s);
 
@@ -811,7 +806,6 @@ fn void test_tab_columns()
 		assert(offset_for_column(&t, 0, 5) == t.line_start(0) + 2);
 
 		t.destroy();
-		set_settings(saved);
 	};
 }
 
@@ -944,8 +938,9 @@ fn void test_word_navigation_utf8()
 }
 fn void test_highlight_size_limit()
 {
-	EditorSettings saved = settings();
-	EditorSettings es    = saved;
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	EditorSettings es = settings();
 	es.highlight_max_mb = 1;
 	set_settings(es);
 
@@ -963,5 +958,32 @@ fn void test_highlight_size_limit()
 	unlimited.total = 64u * 1024u * 1024u;
 	assert(highlight_allowed(&unlimited));
 	unlimited.destroy();
-	set_settings(saved);
+}
+fn void test_reload_buffer_invalidates_caches()
+{
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-reload-cache");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "doc.md", "# One\n");
+
+		FileCard card = { .path = (Path)((String)f).copy(tmem) };
+		ensure_buffer(&card, tmem);
+		assert(card.highlight != null && card.view != null);
+		markdown::view_ensure(card.view, card.buffer, 80.0f, 8.0f, 10.0f, 10.0f);
+		assert(card.view.doc.blocks.len() == 1);
+		assert(card.view.doc.blocks[0].text.compare_to("One") == 0);
+		card.highlight.ensure_parsed();
+		assert(card.highlight.source.compare_to("# One\n") == 0);
+
+		(void)dir.write_text(tmem, "doc.md", "# Two\n");
+		assert(reload_buffer(&card, tmem));
+		markdown::view_ensure(card.view, card.buffer, 80.0f, 8.0f, 10.0f, 10.0f);
+		assert(card.view.doc.blocks.len() == 1);
+		assert(card.view.doc.blocks[0].text.compare_to("Two") == 0);
+		card.highlight.ensure_parsed();
+		assert(card.highlight.source.compare_to("# Two\n") == 0);
+
+		destroy_buffer(&card, tmem);
+	};
 }

@@ -1,11 +1,8 @@
 module yun::image @test;
 
 import raylib6::rl;
-import std::encoding::base64;
-import std::io::file;
 import std::io::path;
-
-const String TINY_JPEG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABgj/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABykX//Z";
+import yun::test_support;
 
 fn void test_supported_extensions()
 {
@@ -25,27 +22,14 @@ fn void test_jpeg_fallback_decode()
 {
 	@pool()
 	{
-		char[]? bytes = base64::decode(tmem, (char[])TINY_JPEG);
-		if (catch err = bytes)
-		{
-			assert(false);
-			return;
-		}
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_image_jpeg_test");
-		if (catch err = dir) return;
-		Path root = dir;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-		Path? file_path = root.append(tmem, "tiny.jpg");
-		if (catch err = file_path) return;
-		if (catch err = file::save(file_path, bytes)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-jpeg");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path jpg = tmp.write_small_jpeg(tmem);
 
-		DecodedImage? loaded = load_still((String)file_path);
+		DecodedImage? loaded = load_still((String)jpg);
 		if (catch err = loaded)
 		{
-			assert(false);
+			test_support::fail("test setup: tiny JPEG fixture did not decode");
 			return;
 		}
 		DecodedImage image = loaded;
@@ -54,6 +38,5 @@ fn void test_jpeg_fallback_decode()
 		assert(image.image.height == 2);
 		assert(image.image.format == rl::RLPixelFormat.UNCOMPRESSED_R8G8B8A8);
 		image.free();
-		(void)path::rmtree(root);
 	};
 }

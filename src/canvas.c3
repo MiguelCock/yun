@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::skin;
 import yun::theme;
+import yun::ui;
 
 const float BASE_CELL                  = 64.0f;
 const float MIN_GRID_PX                = 16.0f;
@@ -54,7 +55,7 @@ struct CanvasSettings
 	bool follow_selection;
 }
 
-CanvasSettings g_canvas_settings = {
+const CanvasSettings DEFAULT_SETTINGS = {
 	.min_zoom = MIN_ZOOM,
 	.max_zoom = MAX_ZOOM,
 	.zoom_step = ZOOM_STEP,
@@ -76,6 +77,13 @@ CanvasSettings g_canvas_settings = {
 	.jump_zoom_target = 1.0f,
 	.follow_selection = true,
 };
+
+CanvasSettings g_canvas_settings = DEFAULT_SETTINGS;
+
+fn void reset_settings()
+{
+	g_canvas_settings = DEFAULT_SETTINGS;
+}
 
 fn CanvasSettings settings()
 {
@@ -309,6 +317,11 @@ fn RLVector2 screen_to_world_camera(RLCamera2D camera, RLVector2 screen)
 
 fn void Canvas.apply_inertia(&self, float dt)
 {
+	if (ui::reduced_motion())
+	{
+		self.velocity = { 0.0f, 0.0f };
+		return;
+	}
 	float speed_sq = self.velocity[0] * self.velocity[0] + self.velocity[1] * self.velocity[1];
 	if (speed_sq <= g_canvas_settings.inertia_min_speed * g_canvas_settings.inertia_min_speed)
 	{
@@ -452,7 +465,9 @@ fn void Canvas.ensure_item_visible(&self, Rect item, float margin_ratio)
 
 fn void Canvas.ease_camera(&self, float dt)
 {
-	if (!g_canvas_settings.smoothing)
+	bool reduced = ui::reduced_motion();
+	if (reduced) self.velocity = { 0.0f, 0.0f };
+	if (!g_canvas_settings.smoothing || reduced)
 	{
 		self.camera = self.target;
 		self.following = false;
@@ -657,12 +672,10 @@ fn void Canvas.draw_grid(&self)
 
 fn void Canvas.draw(&self)
 {
-	rl::clear_background(theme::current().window_bg);
-	skin::draw_screen(
-		skin::SurfaceId.APP,
+	ui::surface_draw(
 		{ .x = 0.0f, .y = 0.0f, .width = (float)rl::get_screen_width(), .height = (float)rl::get_screen_height() },
-		0.0f
-	);
+		theme::current()
+		.window_bg, 0.0f, skin::SurfaceId.APP);
 	rl::@mode2d(self.camera)
 	{
 		self.draw_grid();

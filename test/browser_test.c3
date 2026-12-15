@@ -1,34 +1,23 @@
 module yun::browser @test;
 
-import std::io::file;
 import std::io::path;
+import yun::test_support;
 
 fn void test_browser_lists_directories_only()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_browser_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-
-		Path? alpha = dir.append(tmem, "alpha");
-		if (catch err = alpha) return;
-		if (catch err = path::mkdir(alpha)) return;
-		Path? beta = dir.append(tmem, "beta");
-		if (catch err = beta) return;
-		if (catch err = path::mkdir(beta)) return;
-
-		char[] content = { 'x' };
-		Path? note     = dir.append(tmem, "note.txt");
-		if (catch err = note) return;
-		if (catch err = file::save(note, content)) return;
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "browser");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		(void)tmp.make_dir(tmem, "alpha");
+		(void)tmp.make_dir(tmem, "beta");
+		(void)tmp.write_text(tmem, "note.txt", "x");
 
 		Browser b;
 		b.init(tmem);
+		defer b.destroy();
 		b.open_at((String)dir);
 		assert(b.open);
 		assert(b.entries.len() == 2);
@@ -39,7 +28,5 @@ fn void test_browser_lists_directories_only()
 		assert(b.selected == b.rows() - 1);
 		b.move_selection(-100);
 		assert(b.selected == 0);
-
-		(void)path::rmtree(dir);
 	};
 }

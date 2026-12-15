@@ -160,7 +160,7 @@ fn void Prompt.draw(&self, RLFont font)
 	float pad       = (float)ui::px(12);
 	float text_size = (float)ui::tpx(16);
 	float hint_size = (float)ui::tpx(14);
-	ui::panel(panel, theme::current().panel_bg, theme::current().panel_border);
+	ui::modal_panel(panel);
 
 	Rect field = {
 		.x = panel.x + pad,
@@ -168,31 +168,41 @@ fn void Prompt.draw(&self, RLFont font)
 		.width = panel.width - pad * 2.0f,
 		.height = (float)ui::px(28),
 	};
-	ui::rounded_rect(field, ui::row_radius(), theme::current().panel_field);
+	ui::TextFieldStyle field_style = ui::text_field_style();
+	field_style.padding_x = (float)ui::px(6);
+	field_style.padding_y = (float)ui::px(6);
+	ui::text_field_draw(
+		font,
+		field,
+		{
+			.text = self.text_view(),
+			.placeholder = "",
+			.caret = (usz)self.len,
+			.scroll = 0.0f,
+			.active = true,
+		},
+		text_size,
+		ui::control_state_from({ .focused = true }),
+		field_style
+	);
+	RLVector2 mouse = rl::get_mouse_position();
+	if (ui::pointer_in(field, mouse)) ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 
-	String text = self.text_view();
 	@pool()
 	{
-		rl::draw_text_ex(
-			font,
-			self.title.zstr_tcopy(),
-			{ panel.x + pad, panel.y + (float)ui::px(8) },
-			text_size,
-			0.0f,
-			theme::current()
-			.panel_header);
-		float tx = panel.x + (float)ui::px(18);
-		float ty = panel.y + (float)ui::px(42);
-		rl::draw_text_ex(font, text.zstr_tcopy(), { tx, ty }, text_size, 0.0f, theme::current().panel_text);
-		float width = rl::measure_text_ex(font, text.zstr_tcopy(), text_size, 0.0f)[0];
-		rl::draw_rectangle((int)(tx + width + 1.0f), (int)ty, 2, ui::px(16), theme::current().panel_caret);
+		String title = ui::elide_text(font, self.title, text_size, panel.width - pad * 2.0f);
+		if (title.len > 0)
+		{
+			rl::draw_text_ex(
+				font,
+				title.zstr_tcopy(),
+				{ panel.x + pad, panel.y + (float)ui::px(8) },
+				text_size,
+				0.0f,
+				theme::current()
+				.header_text);
+		}
 	};
-	rl::draw_text_ex(
-		font,
-		"Enter: create    Esc: cancel",
-		{ panel.x + pad, panel.y + panel.height - (float)ui::px(22) },
-		hint_size,
-		0.0f,
-		theme::current()
-		.panel_dim);
+	Rect footer = ui::footer_rect(panel, (float)ui::px(28));
+	ui::footer_draw(font, footer, "Enter: create    Esc: cancel", hint_size);
 }

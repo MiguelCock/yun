@@ -30,7 +30,7 @@ fn void Notifier.init(&self, Allocator allocator)
 {
 	self.allocator = allocator;
 	self.items.init(allocator);
-	self.ttl = self.ttl;
+	self.ttl = NOTICE_TTL;
 	self.max_items = MAX_NOTICES;
 	self.position = 2;
 }

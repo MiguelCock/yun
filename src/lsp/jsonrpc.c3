@@ -45,6 +45,7 @@ fn bool jsonrpc_parse_length(char[] buffer, usz header_end, usz* length)
 			{
 				char c = value[k];
 				if (c < '0' || c > '9') return false;
+				if (parsed > LSP_MAX_MESSAGE / 10) return false;
 				parsed = parsed * 10 + (usz)(c - '0');
 				has_digits = true;
 			}

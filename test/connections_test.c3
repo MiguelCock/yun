@@ -10,20 +10,23 @@ import std::io::path;
 import yun::card;
 import yun::imports;
 import yun::project;
+import yun::test_support;
 
 fn void test_refresh_outgoing_and_incoming()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		project::Project project;
 		project.init(tmem);
+		defer project.destroy();
 		FileCard a;
 		a.path = (Path)"/a.c3".copy(tmem);
-		a.name = "a.c3";
+		a.name = "a.c3".copy(tmem);
 		project.cards.push(a);
 		FileCard b;
 		b.path = (Path)"/b.c3".copy(tmem);
-		b.name = "b.c3";
+		b.name = "b.c3".copy(tmem);
 		project.cards.push(b);
 		project.focused = 0;
 

@@ -32,6 +32,11 @@ enum TopBarPosition : int
 
 TopBarPosition g_position = TopBarPosition.TOP;
 
+fn void reset()
+{
+	g_position = TopBarPosition.TOP;
+}
+
 fn void set_position(TopBarPosition position)
 {
 	g_position = position;
@@ -130,6 +135,11 @@ fn float ease_expand(float t)
 	return t * t * (3.0f - 2.0f * t);
 }
 
+fn float expand_step(float dt, bool reduced_motion)
+{
+	return reduced_motion ? 1.0f : dt / EXPAND_SECONDS;
+}
+
 fn float TopBar.button_width(&self, usz index)
 {
 	CommandDef def = commands::bar_command(index);
@@ -203,7 +213,7 @@ fn float TopBar.status_start(&self)
 
 fn void TopBar.update_expansion(&self, RLVector2 mouse, bool focused)
 {
-	float step = ui::animations() ? rl::get_frame_time() / EXPAND_SECONDS : 1.0f;
+	float step = expand_step(rl::get_frame_time(), ui::reduced_motion());
 	usz count  = commands::bar_command_count();
 	for (usz i = 0; i < count && i < MAX_BAR_SLOTS; i++)
 	{
@@ -380,35 +390,6 @@ fn float bar_text_y(Rect bar, float text_height)
 	return bar.y + (bar.height - text_height) / 2.0f;
 }
 
-fn usz next_utf8(String text, usz i)
-{
-	i++;
-	while (i < text.len && ((int)text[i] & 0xC0) == 0x80) i++;
-	return i;
-}
-
-fn String elide_text(RLFont font, String text, float size, float max_width)
-{
-	if (text.len == 0 || max_width <= 0.0f) return "";
-	if (rl::measure_text_ex(font, (ZString)text.ptr, size, 0.0f)[0] <= max_width) return text;
-
-	String ellipsis      = "...";
-	float ellipsis_width = rl::measure_text_ex(font, (ZString)ellipsis.ptr, size, 0.0f)[0];
-	if (max_width <= ellipsis_width) return "";
-
-	usz end       = 0;
-	usz last_good = 0;
-	while (end < text.len)
-	{
-		end = next_utf8(text, end);
-		String prefix = text[0:end];
-		if (rl::measure_text_ex(font, (ZString)prefix.ptr, size, 0.0f)[0] + ellipsis_width > max_width) break;
-		last_good = end;
-	}
-	if (last_good == 0) return "";
-	return string::format(tmem, "%s...", text[0:last_good]);
-}
-
 fn void draw_elided_row(
 	RLFont font,
 	String text,
@@ -423,7 +404,7 @@ fn void draw_elided_row(
 {
 	if (text.len == 0) return;
 	if (*y + row_height > bottom) return;
-	String shown = elide_text(font, text, text_size, max_width);
+	String shown = ui::elide_text(font, text, text_size, max_width);
 	if (shown.len == 0) return;
 	rl::draw_text_ex(font, (ZString)shown.ptr, { x, *y }, text_size, 0.0f, color);
 	*y += row_height;
@@ -519,7 +500,7 @@ fn void TopBar.draw_horizontal_status(
 			String name      = project_name;
 			float name_width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
 			float name_max   = right_start - name_x - (float)ui::px(12);
-			if (name_max > 0.0f && name_width > name_max) name = elide_text(font, name, text_size, name_max);
+			if (name_max > 0.0f && name_width > name_max) name = ui::elide_text(font, name, text_size, name_max);
 			if (name.len > 0)
 			{
 				name_width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
@@ -537,7 +518,7 @@ fn void TopBar.draw_horizontal_status(
 					float status_max = right_start - status_x - (float)ui::px(12);
 					if (status_max > 0.0f)
 					{
-						String shown_mode = elide_text(font, mode, text_size, status_max);
+						String shown_mode = ui::elide_text(font, mode, text_size, status_max);
 						if (shown_mode.len > 0)
 						{
 							rl::draw_text_ex(
@@ -553,7 +534,7 @@ fn void TopBar.draw_horizontal_status(
 							float folder_max = right_start - folder_x - (float)ui::px(12);
 							if (folder.len > 0 && folder_max > 0.0f)
 							{
-								String shown_folder = elide_text(font, folder, text_size, folder_max);
+								String shown_folder = ui::elide_text(font, folder, text_size, folder_max);
 								if (shown_folder.len > 0)
 								{
 									rl::draw_text_ex(
@@ -680,14 +661,11 @@ fn void TopBar.draw(
 	bool focused
 )
 {
-	Rect bar            = bar_rect();
-	float screen_w      = (float)rl::get_screen_width();
-	float screen_h      = (float)rl::get_screen_height();
-	bool horizontal     = horizontal_position(g_position);
-	RLColor topbar_base = theme::current().topbar_bg;
-	if (skin::has_image(skin::SurfaceId.TOPBAR)) topbar_base.a = 255;
-	rl::draw_rectangle_rec(bar, topbar_base);
-	skin::draw_screen(skin::SurfaceId.TOPBAR, bar, 0.0f);
+	Rect bar        = bar_rect();
+	float screen_w  = (float)rl::get_screen_width();
+	float screen_h  = (float)rl::get_screen_height();
+	bool horizontal = horizontal_position(g_position);
+	ui::surface_draw(bar, theme::current().topbar_bg, 0.0f, skin::SurfaceId.TOPBAR);
 	if (g_position == TopBarPosition.TOP)
 	{
 		rl::draw_line(0, (int)(bar.y + bar.height), (int)screen_w, (int)(bar.y + bar.height), theme::current()
@@ -792,7 +770,7 @@ fn void TopBar.draw(
 				float max_w   = r.x + r.width - (float)ui::px(8) - label_x;
 				if (max_w > 0.0f)
 				{
-					String shown  = elide_text(font, label, button_text_size, max_w);
+					String shown  = ui::elide_text(font, label, button_text_size, max_w);
 					RLColor faded = color;
 					faded.a = (char)((float)((int)color.a & 0xFF) * expand);
 					rl::draw_text_ex(

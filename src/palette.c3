@@ -121,13 +121,14 @@ fn int Palette.score_of(&self, int id, String query)
 
 fn void Palette.clamp_scroll(&self)
 {
-	int rows = (int)self.results.len();
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	if (self.selected >= self.scroll + MAX_VISIBLE_ROWS) self.scroll = self.selected - MAX_VISIBLE_ROWS + 1;
-	int max_scroll = rows - MAX_VISIBLE_ROWS;
-	if (max_scroll < 0) max_scroll = 0;
-	if (self.scroll > max_scroll) self.scroll = max_scroll;
-	if (self.scroll < 0) self.scroll = 0;
+	ui::ScrollList list = {
+		.bounds = { .height = (float)MAX_VISIBLE_ROWS },
+		.row_height = 1.0f,
+		.row_count = (int)self.results.len(),
+		.scroll = self.scroll,
+	};
+	list.ensure_visible(self.selected);
+	self.scroll = list.scroll;
 }
 
 fn void Palette.filter(&self)
@@ -372,13 +373,7 @@ fn void draw_run(RLFont font, String text, float x, float y, RLColor color)
 
 fn float measure_width(RLFont font, String text)
 {
-	if (text.len == 0) return 0.0f;
-	float width;
-	@pool()
-	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
-	};
-	return width;
+	return ui::measure_text(font, text, (float)ui::tpx(16));
 }
 
 fn float draw_label(RLFont font, String label, String query, float x, float y, RLColor color)
@@ -421,26 +416,33 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion.offset(ui::pxf(6.0f));
-	ui::floating_panel(panel, theme::current().panel_bg, theme::current().panel_border);
+	ui::panel_draw(panel, ui::modal_style());
 
 	Rect field = self.field_rect();
 	field.y -= self.motion.offset(ui::pxf(6.0f));
-	ui::rounded_rect(field, ui::row_radius(), theme::current().panel_field);
-	String query = self.query_view();
-	draw_run(font, query, field.x + (float)ui::px(8), field.y + (float)ui::px(5), theme::current().panel_text);
-	float query_width = measure_width(font, query);
-	rl::draw_rectangle(
-		(int)(field.x + (float)ui::px(8) + query_width + 1.0f),
-		(int)(field.y + (float)ui::px(5)),
-		2,
-		ui::px(16),
-		theme::current()
-		.panel_caret);
-
-	float list_y    = panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
+	ui::TextFieldStyle field_style = ui::text_field_style();
+	field_style.padding_x = (float)ui::px(8);
+	field_style.padding_y = (float)ui::px(5);
+	ui::text_field_draw(
+		font,
+		field,
+		{
+			.text = self.query_view(),
+			.placeholder = "",
+			.caret = (usz)self.query_len,
+			.scroll = 0.0f,
+			.active = true,
+		},
+		(float)ui::tpx(16),
+		ui::control_state_from({ .focused = true }),
+		field_style
+	);
 	RLVector2 mouse = rl::get_mouse_position();
-	int hover_row   = self.row_at(mouse);
-	bool pressed    = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	if (ui::pointer_in(field, mouse)) ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+
+	float list_y  = panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
+	int hover_row = self.row_at(mouse);
+	bool pressed  = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	if (self.results.len() == 0)
 	{
 		ui::empty_state(
@@ -457,46 +459,57 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		return;
 	}
 
+	String query               = self.query_view();
+	ui::ListRowStyle row_style = ui::list_row_style();
+	float row_h                = (float)ui::px(ROW_HEIGHT);
+	ui::ScrollList list = {
+		.bounds = {
+			.x = panel.x + 2.0f,
+			.y = list_y,
+			.width = panel.width - 4.0f,
+			.height = (float)MAX_VISIBLE_ROWS * row_h,
+		},
+		.row_height = row_h,
+		.row_count = (int)self.results.len(),
+		.scroll = self.scroll,
+	};
 	for (int slot = 0; slot < MAX_VISIBLE_ROWS; slot++)
 	{
 		int index = self.scroll + slot;
 		if (index >= (int)self.results.len()) break;
-		int id       = self.results[index];
-		String label = self.label_of(id);
-		bool enabled = self.enabled_of(id, has_project, has_buffer);
-		float row_y  = list_y + (float)slot * (float)ui::px(ROW_HEIGHT);
+		int id        = self.results[index];
+		String label  = self.label_of(id);
+		bool enabled  = self.enabled_of(id, has_project, has_buffer);
+		Rect row_rect = list.row_rect(index);
+		ui::ControlState state;
 		if (index == self.selected)
 		{
-			ui::row(
-				{
-					.x = panel.x + 2.0f,
-					.y = row_y,
-					.width = panel.width - 4.0f,
-					.height = (float)ui::px(ROW_HEIGHT),
-				},
-				theme::current()
-				.panel_selected);
+			state = ui::ControlState.SELECTED;
 		}
-		else if (index == hover_row)
+		else
 		{
-			ui::row(
+			state = ui::control_state_from(
 				{
-					.x = panel.x + 2.0f,
-					.y = row_y,
-					.width = panel.width - 4.0f,
-					.height = (float)ui::px(ROW_HEIGHT),
-				},
-				pressed ? theme::current()
-				.panel_selected : theme::current().panel_bg_alt);
+					.hovered = index == hover_row,
+					.pressed = index == hover_row && pressed,
+					.disabled = !enabled,
+				}
+			);
 		}
+		if (index == hover_row && enabled && ui::pointer_in(panel, mouse))
+		{
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+		}
+		ui::list_row_draw(font, row_rect, "", "", (float)ui::tpx(16), state, row_style);
+		RLColor label_color = !enabled ? row_style.text_disabled : ui::list_row_text_color(state, row_style);
 		draw_label(
 			font,
 			label,
 			query,
 			panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-			row_y + (float)ui::px(5),
-			enabled ? theme::current()
-			.panel_text : theme::current().panel_disabled);
+			row_rect.y + (float)ui::px(5),
+			label_color
+		);
 		String shortcut = id >= 0 ? keymap.shortcut((commands::CommandId)id) : "";
 		if (shortcut.len > 0)
 		{
@@ -507,11 +520,11 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 				rl::draw_text_ex(
 					font,
 					z,
-					{ panel.x + panel.width - (float)ui::px(PADDING) - size[0], row_y + (float)ui::px(6) },
+					{ panel.x + panel.width - (float)ui::px(PADDING) - size[0], row_rect.y + (float)ui::px(6) },
 					(float)ui::tpx(14),
 					0.0f,
-					theme::current()
-					.panel_dim);
+					row_style.meta
+				);
 			};
 		}
 	}

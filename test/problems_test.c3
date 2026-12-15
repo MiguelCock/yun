@@ -1,13 +1,16 @@
 module yun::problems @test;
 
 import yun::lsp;
+import yun::test_support;
 
 fn void test_grouping_and_navigation()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		Problems p;
 		p.init(tmem);
+		defer p.destroy();
 		p.entries.push(
 			{
 				.path = "a.c".copy(tmem),
@@ -58,9 +61,5 @@ fn void test_grouping_and_navigation()
 
 		p.move_selection(-1);
 		assert(p.selected == 2);
-
-		p.free_contents();
-		p.entries.free();
-		p.rows.free();
 	};
 }

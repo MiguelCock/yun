@@ -110,6 +110,64 @@ fn void Grid.query_point(&self, RLVector2 world, List{int}* out)
 	for (sz i = 0; i < items.len(); i++) out.push(items[i]);
 }
 
+fn void Grid.remove_from_cell(&self, int cx, int cy, int value)
+{
+	int*? found = self.lookup.get_ref(cell_key(cx, cy));
+	if (catch err = found) return;
+	int bucket      = *found;
+	List{int} items = self.buckets[bucket].items;
+	for (sz i = 0; i < items.size; i++)
+	{
+		if (items.entries[i] != value) continue;
+		self.buckets[bucket].items.remove_unordered_at(i);
+		return;
+	}
+}
+
+fn void Grid.update_rect(&self, Rect old_rect, Rect new_rect, int value)
+{
+	bool old_valid = old_rect.width > 0.0f && old_rect.height > 0.0f;
+	bool new_valid = new_rect.width > 0.0f && new_rect.height > 0.0f;
+	if (!old_valid)
+	{
+		if (new_valid) self.insert(new_rect, value);
+		return;
+	}
+	int old_cx0 = (int)math::floor(old_rect.x / self.cell);
+	int old_cy0 = (int)math::floor(old_rect.y / self.cell);
+	int old_cx1 = (int)math::floor((old_rect.x + old_rect.width - 0.001f) / self.cell);
+	int old_cy1 = (int)math::floor((old_rect.y + old_rect.height - 0.001f) / self.cell);
+	if (!new_valid)
+	{
+		for (int cy = old_cy0; cy <= old_cy1; cy++)
+		{
+			for (int cx = old_cx0; cx <= old_cx1; cx++) self.remove_from_cell(cx, cy, value);
+		}
+		return;
+	}
+	int new_cx0 = (int)math::floor(new_rect.x / self.cell);
+	int new_cy0 = (int)math::floor(new_rect.y / self.cell);
+	int new_cx1 = (int)math::floor((new_rect.x + new_rect.width - 0.001f) / self.cell);
+	int new_cy1 = (int)math::floor((new_rect.y + new_rect.height - 0.001f) / self.cell);
+	if (old_cx0 == new_cx0 && old_cy0 == new_cy0 && old_cx1 == new_cx1 && old_cy1 == new_cy1) return;
+	for (int cy = old_cy0; cy <= old_cy1; cy++)
+	{
+		for (int cx = old_cx0; cx <= old_cx1; cx++)
+		{
+			if (cx >= new_cx0 && cx <= new_cx1 && cy >= new_cy0 && cy <= new_cy1) continue;
+			self.remove_from_cell(cx, cy, value);
+		}
+	}
+	for (int cy = new_cy0; cy <= new_cy1; cy++)
+	{
+		for (int cx = new_cx0; cx <= new_cx1; cx++)
+		{
+			if (cx >= old_cx0 && cx <= old_cx1 && cy >= old_cy0 && cy <= old_cy1) continue;
+			self.buckets[self.bucket_for(cx, cy)].items.push(value);
+		}
+	}
+}
+
 fn bool Grid.mark(&self, int value)
 {
 	if (value < 0) return false;

@@ -2,6 +2,7 @@ module yun::workspace;
 
 import libc;
 import std::collections::list;
+import std::collections::map;
 import std::encoding::json;
 import std::io::file;
 import std::io::path;
@@ -72,14 +73,19 @@ struct WorkspaceState
 fn String relative_path(Allocator allocator, String root, String abs)
 {
 	if (!project::path_is_inside(root, abs)) return abs.copy(allocator);
-	if (abs.len <= root.len) return "".copy(allocator);
-	return abs[root.len + 1..].copy(allocator);
+	String trimmed_root = project::path_trim_trailing_separators(root);
+	if (abs.len <= trimmed_root.len) return "".copy(allocator);
+	usz start = trimmed_root.len;
+	char last = trimmed_root[trimmed_root.len - 1];
+	if (last != '/' && last != '\\') start++;
+	return abs[start..].copy(allocator);
 }
 
 fn Path? absolute_path(Allocator allocator, String root, String rel)
 {
-	if (rel.len == 0) return (Path)root.copy(allocator);
-	return ((Path)root).append(allocator, rel);
+	String trimmed_root = project::path_trim_trailing_separators(root);
+	if (rel.len == 0) return (Path)trimmed_root.copy(allocator);
+	return ((Path)trimmed_root).append(allocator, rel);
 }
 
 fn bool save(project::Project* project, canvas::Canvas* canvas, console::ConsoleManager* console_manager = null)
@@ -199,6 +205,11 @@ fn bool migrated()
 	return g_migrated;
 }
 
+fn void reset_migrated()
+{
+	g_migrated = false;
+}
+
 fn bool load(project::Project* project, canvas::Canvas* canvas, console::ConsoleManager* console_manager = null)
 {
 	if (project.root.len == 0) return false;
@@ -231,21 +242,41 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 		) != 0 && state.version.compare_to("4") != 0 && state.version.compare_to(WORKSPACE_VERSION) != 0) return false;
 		g_migrated = state.version.compare_to(WORKSPACE_VERSION) != 0;
 
+		HashMap{String, int} card_index;
+		card_index.init(tmem, (sz)project.cards.len() + 1);
+		defer card_index.free();
+		for (sz i = 0; i < project.cards.len(); i++)
+		{
+			String card_path = (String)project.cards[i].path;
+			if (card_index.has_key(card_path)) continue;
+			card_index.set(card_path, (int)i);
+		}
+
+		bool changed = false;
 		for (usz i = 0; i < state.cards.len; i++)
 		{
-			Path? abs = absolute_path(tmem, (String)project.root, state.cards[i].path);
+			CardState saved = state.cards[i];
+			if (!math::is_finite(
+				saved.x
+			) || !math::is_finite(
+				saved.y
+			) || !math::is_finite(saved.w) || !math::is_finite(saved.h) || saved.w <= 0.0f || saved.h <= 0.0f) continue;
+			Path? abs = absolute_path(tmem, (String)project.root, saved.path);
 			if (catch err = abs) continue;
-			int index = project.find_card((String)abs);
+			int*? found =  card_index.get_ref((String)abs);
+			int index   = -1;
+			if (try ptr = found) index = *ptr;
 			if (index < 0) continue;
 			project.cards[index].rect = {
-				.x = state.cards[i].x,
-				.y = state.cards[i].y,
-				.width = state.cards[i].w,
-				.height = state.cards[i].h,
+				.x = saved.x,
+				.y = saved.y,
+				.width = saved.w,
+				.height = saved.h,
 			};
-			project.cards[index].open = state.cards[i].open;
-			project.cards[index].preview = state.cards[i].preview;
+			project.cards[index].open = saved.open;
+			project.cards[index].preview = saved.preview;
 			project.cards[index].restored = true;
+			changed = true;
 		}
 
 		bool body_version = state.version.compare_to(WORKSPACE_VERSION) == 0;
@@ -256,23 +287,35 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 			int index = project.folder_by_path((String)abs);
 			if (index >= 0)
 			{
-				project.folders[index].collapsed = state.folders[i].collapsed;
+				FolderState saved = state.folders[i];
+				bool valid_x      = math::is_finite(saved.x);
+				bool valid_y      = math::is_finite(saved.y);
+				bool valid_w      = body_version && math::is_finite(saved.w) && saved.w > 0.0f;
+				bool valid_h      = body_version && math::is_finite(saved.h) && saved.h > 0.0f;
+				project.folders[index].collapsed = saved.collapsed;
 				project.folders[index].body = {
-					.x = state.folders[i].x,
-					.y = state.folders[i].y,
-					.width = body_version && state.folders[i].w > 0.0f ? state.folders[i].w
-						: ui::pxf(project::CLUSTER_COLLAPSED_WIDTH),
-					.height = body_version && state.folders[i].h > 0.0f ? state.folders[i].h
-						: ui::pxf(project::CLUSTER_COLLAPSED_BODY),
+					.x = valid_x ? saved.x : 0.0f,
+					.y = valid_y ? saved.y : 0.0f,
+					.width = valid_w ? saved.w : ui::pxf(project::CLUSTER_COLLAPSED_WIDTH),
+					.height = valid_h ? saved.h : ui::pxf(project::CLUSTER_COLLAPSED_BODY),
 				};
-				project.folders[index].bounds_valid = false;
+				changed = true;
 			}
 		}
+		if (changed) project.invalidate_bounds();
 
-		canvas.camera.target = { state.camera.target_x, state.camera.target_y };
-		canvas.camera.zoom = state.camera.zoom;
+		float camera_x                         = math::is_finite(state.camera.target_x) ? state.camera.target_x : 0.0f;
+		float camera_y                         = math::is_finite(state.camera.target_y) ? state.camera.target_y : 0.0f;
+		float camera_zoom                      = math::is_finite(
+			state.camera.zoom
+		) && state.camera.zoom > 0.0f ? state.camera.zoom
+			: 1.0f;
+		canvas::CanvasSettings canvas_settings = canvas::settings();
+		camera_zoom = math::clamp(camera_zoom, canvas_settings.min_zoom, canvas_settings.max_zoom);
+		canvas.camera.target = { camera_x, camera_y };
+		canvas.camera.zoom = camera_zoom;
 		canvas.target.target = canvas.camera.target;
-		canvas.target.zoom = canvas.camera.zoom;
+		canvas.target.zoom = camera_zoom;
 
 		if (console_manager && state.version.compare_to(WORKSPACE_VERSION) == 0)
 		{

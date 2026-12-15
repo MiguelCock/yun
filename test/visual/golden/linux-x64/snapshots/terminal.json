@@ -1,0 +1,34 @@
+{
+  "name": "terminal",
+  "index": 15,
+  "ui_mode": "console",
+  "topbar_position": "top",
+  "theme": "yun_dark",
+  "cards": 9,
+  "folders": 1,
+  "selected": 0,
+  "focused": 5,
+  "selected_name": "README.md",
+  "focused_name": "demo.c3",
+  "zoom": 0.605,
+  "overlays": {
+    "settings": false,
+    "connections": false,
+    "source_control": false,
+    "console": true,
+    "problems": false,
+    "search": false,
+    "symbols": false,
+    "palette": false,
+    "browser": false,
+    "image_picker": false,
+    "vim_command": false,
+    "notifications": 0
+  },
+  "skin": {
+    "image_scope": "selected",
+    "app_image": false,
+    "card_image": false,
+    "card_opacity": 1.000
+  }
+}

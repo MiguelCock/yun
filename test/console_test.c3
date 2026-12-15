@@ -1,13 +1,17 @@
 module yun::console @test;
 
+import libc;
 import raylib6::rl;
+import std::core::dstring;
 import std::io::file;
 import std::io::path;
 import std::math::geometry;
 import std::os::env;
+import std::os::posix;
 import std::thread;
 import yun::ui;
 import yun::console_test_helpers;
+import yun::test_support;
 
 fn void test_buffer_partial_lines()
 {
@@ -150,10 +154,10 @@ fn void test_buffer_clear()
 
 fn void test_shell_quoting()
 {
-	assert(shell_quote_posix(tmem, "/tmp/proj").compare_to("'/tmp/proj'") == 0);
+	assert(shell_quote_posix(tmem, "/work/proj").compare_to("'/work/proj'") == 0);
 	assert(shell_quote_posix(tmem, "a b").compare_to("'a b'") == 0);
 	assert(shell_quote_posix(tmem, "it's").compare_to("'it'\\''s'") == 0);
-	assert(console_posix_command(tmem, "/tmp/proj", "echo hi").compare_to("cd '/tmp/proj' && echo hi") == 0);
+	assert(console_posix_command(tmem, "/work/proj", "echo hi").compare_to("cd '/work/proj' && echo hi") == 0);
 	assert(console_windows_command(tmem, "C:\\proj", "echo hi")
 		.compare_to("chcp 65001 >nul & cd /D \"C:\\proj\" && echo hi") == 0);
 }
@@ -457,22 +461,18 @@ fn void test_panel_apply_settings()
 fn void test_runner_kills_process_tree()
 {
 	$if env::WIN32:
+		test_support::skip("process-tree kill test requires POSIX process groups");
 		return;
 	$endif
 	$if env::DARWIN:
+		test_support::skip("process-tree kill test requires POSIX process groups");
 		return;
 	$endif
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_console_tree");
-		if (catch err = dir) return;
-		Path root = dir;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-		Path? leaked = root.append(tmem, "leaked.txt");
-		if (catch err = leaked) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "console-tree");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path leaked = dir.child(tmem, "leaked.txt");
 
 		ConsoleBuffer buffer;
 		buffer.init(mem);
@@ -483,15 +483,13 @@ fn void test_runner_kills_process_tree()
 		defer runner.destroy(&buffer);
 
 		String command = string::format(tmem, "sh -c 'sleep 1; echo leaked > %s' & wait", (String)leaked);
-		assert(runner.start(&buffer, (String)root, command));
+		assert(runner.start(&buffer, (String)dir.path, command));
 		(void)thread::sleep_ms(100);
 		assert(runner.kill());
 		assert(console_test_helpers::wait_runner(&runner, &buffer, 500));
 		assert(runner.status == ConsoleStatus.KILLED);
 		(void)thread::sleep_ms(1500);
 		assert(!file::exists(leaked));
-
-		(void)path::rmtree(root);
 	};
 }
 fn void test_panel_horizontal_clamp()
@@ -725,22 +723,80 @@ fn void test_console_manager_sessions()
 	manager.flush_pending();
 }
 
-fn void test_console_manager_root()
+fn void test_console_manager_pump_flushes_pending()
 {
 	ConsoleManager manager;
 	manager.init(mem);
 	defer manager.destroy();
 
-	manager.set_root("/tmp/project");
-	assert(manager.root.compare_to("/tmp/project") == 0);
-	assert(manager.active_console().root.compare_to("/tmp/project") == 0);
 	(void)manager.add_session();
-	assert(manager.active_console().root.compare_to("/tmp/project") == 0);
-
-	manager.reset("/tmp/other");
+	assert(manager.sessions.len() == 2);
+	assert(manager.close_session(0));
 	assert(manager.sessions.len() == 1);
-	assert(manager.root.compare_to("/tmp/other") == 0);
-	assert(manager.active_console().root.compare_to("/tmp/other") == 0);
+	assert(manager.pending_free.len() == 1);
+	manager.pump();
+	assert(manager.pending_free.len() == 0);
+}
+
+fn void test_console_manager_close_reaps_process()
+{
+	$if env::WIN32:
+		test_support::skip("console close process test uses POSIX process teardown");
+		return;
+	$else
+		@pool()
+		{
+			test_support::TempDir dir = test_support::temp_dir(tmem, "console-close");
+			defer test_support::temp_dir_cleanup(&dir);
+			Path marker = dir.child(tmem, "leaked.txt");
+
+			ConsoleManager manager;
+			manager.init(mem);
+			defer manager.destroy();
+			manager.set_root((String)dir.path);
+			(void)manager.add_session();
+			manager.select(0);
+			Console* running = manager.active_console();
+			assert(running != null);
+			String quoted = shell_quote_posix(tmem, (String)marker);
+			assert(running.run(string::format(tmem, "sleep 1; echo leaked > %s", quoted)));
+			assert(running.running());
+			assert(manager.close_session(0));
+			assert(manager.pending_free.len() == 1);
+			manager.pump();
+			assert(manager.pending_free.len() == 0);
+			(void)thread::sleep_ms(1500);
+			assert(!file::exists(marker));
+		};
+	$endif
+}
+
+fn void test_console_manager_root()
+{
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "console-root");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path project_path   = dir.child(tmem, "project");
+		Path other_path     = dir.child(tmem, "other");
+		String project_root = (String)project_path;
+		String other_root   = (String)other_path;
+
+		ConsoleManager manager;
+		manager.init(mem);
+		defer manager.destroy();
+
+		manager.set_root(project_root);
+		assert(manager.root.compare_to(project_root) == 0);
+		assert(manager.active_console().root.compare_to(project_root) == 0);
+		(void)manager.add_session();
+		assert(manager.active_console().root.compare_to(project_root) == 0);
+
+		manager.reset(other_root);
+		assert(manager.sessions.len() == 1);
+		assert(manager.root.compare_to(other_root) == 0);
+		assert(manager.active_console().root.compare_to(other_root) == 0);
+	};
 }
 fn void test_console_profile_command()
 {
@@ -867,15 +923,15 @@ fn void test_panel_console_settings()
 
 fn void test_console_kill_on_close()
 {
+	test_support::reset_console();
+	defer test_support::reset_console();
 	ConsoleManager manager;
 	manager.init(mem);
 	defer manager.destroy();
 
-	ConsoleSettings saved    = console::settings();
-	ConsoleSettings settings = saved;
+	ConsoleSettings settings = console::settings();
 	settings.kill_on_close = true;
 	console::set_settings(settings);
-	defer console::set_settings(saved);
 
 	manager.set_root(".");
 	manager.open();
@@ -964,6 +1020,64 @@ fn void test_terminal_alt_screen()
 	term.destroy();
 }
 
+fn void test_terminal_alt_resize_exit_safety()
+{
+	ConsoleTerminal grown;
+	grown.init(mem);
+	grown.resize(6, 2);
+	grown.feed("\x1b[1;1Hmain");
+	grown.feed("\x1b[2;1Hx");
+	grown.feed("\x1b[2;5H");
+	grown.feed("\x1b[?1049h");
+	grown.feed("\x1b[1;1HALT");
+	grown.resize(10, 4);
+	grown.feed("\x1b[4;10HZ");
+	grown.feed("\x1b[?1049l");
+	assert(!grown.alt_screen);
+	assert(grown.cols == 10 && grown.rows == 4);
+	assert(grown.cells.len() == 10 * 4);
+	assert(grown.main_cells.len() == 0);
+	assert(grown.cursor_x == 4 && grown.cursor_y == 1);
+	assert(grown.scroll_top >= 0 && grown.scroll_top <= grown.rows - 1);
+	assert(grown.scroll_bottom >= grown.scroll_top && grown.scroll_bottom <= grown.rows - 1);
+	assert(grown.cell_at(0, 0) != null && grown.cell_at(0, 0).text[0] == 'm');
+	assert(grown.cell_at(3, 0) != null && grown.cell_at(3, 0).text[0] == 'n');
+	assert(grown.cell_at(0, 1) != null && grown.cell_at(0, 1).text[0] == 'x');
+	for (int y = 0; y < grown.rows; y++)
+	{
+		for (int x = 0; x < grown.cols; x++) assert(grown.cell_at(x, y) != null);
+	}
+	grown.destroy();
+
+	ConsoleTerminal shrunk;
+	shrunk.init(mem);
+	shrunk.resize(10, 4);
+	shrunk.feed("\x1b[1;1Hmain");
+	shrunk.feed("\x1b[2;1Hx");
+	shrunk.feed("\x1b[2;4r");
+	shrunk.feed("\x1b[4;10H");
+	shrunk.feed("\x1b[?1049h");
+	shrunk.feed("\x1b[1;1HALT");
+	shrunk.resize(6, 2);
+	shrunk.feed("\x1b[2;6HZ");
+	shrunk.feed("\x1b[?1049l");
+	assert(!shrunk.alt_screen);
+	assert(shrunk.cols == 6 && shrunk.rows == 2);
+	assert(shrunk.cells.len() == 6 * 2);
+	assert(shrunk.main_cells.len() == 0);
+	assert(shrunk.cursor_x == 5 && shrunk.cursor_y == 1);
+	assert(shrunk.scroll_top >= 0 && shrunk.scroll_top <= shrunk.rows - 1);
+	assert(shrunk.scroll_bottom >= shrunk.scroll_top && shrunk.scroll_bottom <= shrunk.rows - 1);
+	assert(shrunk.cell_at(0, 0) != null && shrunk.cell_at(0, 0).text[0] == 'm');
+	assert(shrunk.cell_at(3, 0) != null && shrunk.cell_at(3, 0).text[0] == 'n');
+	assert(shrunk.cell_at(0, 1) != null && shrunk.cell_at(0, 1).text[0] == 'x');
+	for (int y = 0; y < shrunk.rows; y++)
+	{
+		for (int x = 0; x < shrunk.cols; x++) assert(shrunk.cell_at(x, y) != null);
+	}
+	shrunk.destroy();
+}
+
 fn void test_terminal_scroll_region()
 {
 	ConsoleTerminal term;
@@ -982,6 +1096,7 @@ fn void test_terminal_scroll_region()
 fn void test_pty_lifecycle()
 {
 	$if env::WIN32:
+		test_support::skip("PTY lifecycle test is POSIX-only");
 		return;
 	$else
 		@pool()
@@ -1009,6 +1124,104 @@ fn void test_pty_lifecycle()
 		};
 	$endif
 }
+fn void test_pty_write_retries_eagain()
+{
+	$if env::WIN32:
+		test_support::skip("PTY EAGAIN write test uses a POSIX nonblocking pipe");
+		return;
+	$else
+		@pool()
+		{
+			CInt[2] fds;
+			assert(posix::pipe(&fds) == 0);
+			int read_flags = test_support::fcntl_fd(fds[0], 3, 0);
+			assert(read_flags >= 0);
+			assert(test_support::fcntl_fd(fds[0], 4, read_flags | PTY_O_NONBLOCK) >= 0);
+			int write_flags = test_support::fcntl_fd(fds[1], 3, 0);
+			assert(write_flags >= 0);
+			assert(test_support::fcntl_fd(fds[1], 4, write_flags | PTY_O_NONBLOCK) >= 0);
+
+			char[4096] filler;
+			for (int i = 0; i < (int)filler.len; i++) filler[i] = 'f';
+			usz filled = 0;
+			while (true)
+			{
+				sz count = libc::write(fds[1], &filler[0], filler.len);
+				if (count > 0)
+				{
+					filled += (usz)count;
+					continue;
+				}
+				assert(count < 0);
+				assert(libc::errno() == libc::Errno.EAGAIN);
+				break;
+			}
+			assert(filled > 0);
+
+			ConsolePty pty;
+			pty.init(mem);
+			pty.running = true;
+			pty.master = fds[1];
+
+			usz payload_len = filled + 128;
+			DString payload;
+			payload.init(tmem, (sz)payload_len);
+			for (usz i = 0; i < payload_len; i++)
+			{
+				payload.append_char((char)('a' + (int)(i % 26)));
+			}
+			String payload_text = payload.str_view();
+			DString expected;
+			expected.init(tmem, (sz)payload_len + 7);
+			expected.append_string(payload_text);
+			expected.append_string("tail");
+			expected.append_string("mid");
+
+			pty.write(payload_text);
+			pty.write("tail");
+
+			usz drained = 0;
+			char[4096] buffer;
+			while (drained < filled)
+			{
+				usz want = filled - drained;
+				if (want > buffer.len) want = buffer.len;
+				sz count = libc::read(fds[0], &buffer[0], want);
+				assert(count > 0);
+				drained += (usz)count;
+			}
+
+			DString received;
+			received.init(tmem, 4096);
+			pty.write("");
+			pty.write("mid");
+			for (int step = 0; step < 100 && received.len() < expected.len(); step++)
+			{
+				if (step > 0) pty.write("");
+				while (true)
+				{
+					sz count = libc::read(fds[0], &buffer[0], buffer.len);
+					if (count > 0)
+					{
+						received.append_bytes(buffer[0:(usz)count]);
+						continue;
+					}
+					assert(count < 0);
+					assert(libc::errno() == libc::Errno.EAGAIN);
+					break;
+				}
+			}
+			assert(received.str_view().compare_to(expected.str_view()) == 0);
+
+			pty.running = false;
+			pty.master = -1;
+			pty.destroy();
+			assert(libc::close(fds[0]) == 0);
+			assert(libc::close(fds[1]) == 0);
+		};
+	$endif
+}
+
 fn void test_terminal_copy_and_resize()
 {
 	ConsoleTerminal term;

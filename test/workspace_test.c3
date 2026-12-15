@@ -1,11 +1,11 @@
 module yun::workspace @test;
 
-import raylib6::rl;
-import std::io::file;
 import std::io::path;
+import std::math::geometry;
 import yun::canvas;
 import yun::console;
 import yun::project;
+import yun::test_support;
 import yun::ui;
 
 fn void test_relative_path_roundtrip()
@@ -20,10 +20,44 @@ fn void test_relative_path_roundtrip()
 		Path? back = absolute_path(tmem, root, rel);
 		if (catch err = back)
 		{
-			assert(false);
+			test_support::fail("absolute_path failed for workspace relative path");
 			return;
 		}
 		assert(((String)back).compare_to(abs) == 0);
+	};
+}
+
+fn void test_relative_path_with_trailing_root_separator()
+{
+	@pool()
+	{
+		String root = "/root/proj/";
+		String abs  = "/root/proj/src/a.c3";
+		String rel  = relative_path(tmem, root, abs);
+		assert(rel.compare_to("src/a.c3") == 0);
+		assert(relative_path(tmem, root, "/root/proj").len == 0);
+		assert(relative_path(tmem, root, "/root/proj/").len == 0);
+
+		Path? back = absolute_path(tmem, root, rel);
+		if (catch err = back)
+		{
+			test_support::fail("absolute_path failed with trailing root separator");
+			return;
+		}
+		assert(((String)back).compare_to(abs) == 0);
+
+		Path? root_only = absolute_path(tmem, root, "");
+		if (catch err = root_only)
+		{
+			test_support::fail("absolute_path failed for empty relative path");
+			return;
+		}
+		assert(((String)root_only).compare_to("/root/proj") == 0);
+
+		String win_root = "C:\\proj\\";
+		String win_rel  = relative_path(tmem, win_root, "C:\\proj\\src\\a.c3");
+		assert(win_rel.compare_to("src\\a.c3") == 0);
+		assert(relative_path(tmem, win_root, "C:\\proj\\").len == 0);
 	};
 }
 
@@ -31,25 +65,18 @@ fn void test_workspace_save_load_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ws_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-
-		char[] content = { 'x' };
-		Path? f        = dir.append(tmem, "a.c3");
-		if (catch err = f) return;
-		if (catch err = file::save(f, content)) return;
-		Path? sub = dir.append(tmem, "sub");
-		if (catch err = sub) return;
-		if (catch err = path::mkdir(sub)) return;
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-roundtrip");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		Path f   = tmp.write_text(tmem, "a.c3", "x");
+		Path sub = tmp.make_dir(tmem, "sub");
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
+		test_support::init_project(&p, tmem, dir);
 		int card = p.append_card((String)f, { 0.0f, 0.0f });
 		p.cards[card].rect = { .x = 10.0f, .y = 20.0f, .width = 240.0f, .height = 160.0f };
 		p.cards[card].open = true;
@@ -60,7 +87,7 @@ fn void test_workspace_save_load_roundtrip()
 		p.folders[folder].bounds = { .x = 100.0f, .y = 200.0f, .width = 300.0f, .height = 150.0f };
 		p.folders[folder].bounds_valid = true;
 
-		canvas::Canvas canvas;
+		canvas::Canvas canvas = { };
 		canvas.camera.target = { 5.0f, -3.0f };
 		canvas.camera.zoom = 2.0f;
 		canvas.target = canvas.camera;
@@ -87,8 +114,42 @@ fn void test_workspace_save_load_roundtrip()
 		assert(p.folders[folder].body.width == 300.0f && p.folders[folder].body.height == 150.0f);
 		assert(canvas.camera.zoom == 2.0f);
 		assert(canvas.camera.target[0] == 5.0f && canvas.camera.target[1] == -3.0f);
+	};
+}
 
-		(void)path::rmtree(dir);
+fn void test_workspace_save_load_roundtrip_with_trailing_root_separator()
+{
+	@pool()
+	{
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-roundtrip-trailing-root");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir             = tmp.path;
+		Path f               = tmp.write_text(tmem, "a.c3", "x");
+		Path sub             = tmp.make_dir(tmem, "sub");
+		String root_trailing = string::format(tmem, "%s/", (String)dir);
+
+		Project p;
+		test_support::init_project(&p, tmem, (Path)root_trailing);
+		int card = p.append_card((String)f, { 0.0f, 0.0f });
+		p.cards[card].rect = { .x = 10.0f, .y = 20.0f, .width = 240.0f, .height = 160.0f };
+		int folder = p.add_folder((String)sub, project::ROOT_FOLDER);
+		p.folders[folder].body = { .x = 100.0f, .y = 200.0f, .width = 300.0f, .height = 150.0f };
+		p.folders[folder].bounds = { .x = 100.0f, .y = 200.0f, .width = 300.0f, .height = 150.0f };
+		p.folders[folder].bounds_valid = true;
+
+		canvas::Canvas canvas = { };
+		assert(save(&p, &canvas));
+		p.cards[card].rect = { .x = 0.0f, .y = 0.0f, .width = 1.0f, .height = 1.0f };
+		p.folders[folder].body = { .x = 0.0f, .y = 0.0f, .width = 1.0f, .height = 1.0f };
+		assert(load(&p, &canvas));
+		assert(p.cards[card].rect.x == 10.0f && p.cards[card].rect.y == 20.0f);
+		assert(p.cards[card].rect.width == 240.0f && p.cards[card].rect.height == 160.0f);
+		assert(p.folders[folder].body.x == 100.0f && p.folders[folder].body.y == 200.0f);
+		assert(p.folders[folder].body.width == 300.0f && p.folders[folder].body.height == 150.0f);
 	};
 }
 
@@ -96,28 +157,20 @@ fn void test_workspace_version_mismatch()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ws_version_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? yun = dir.append(tmem, ".yun");
-		if (catch err = yun) return;
-		if (catch err = path::mkdir(yun)) return;
-		Path? wf = yun.append(tmem, "workspace.json");
-		if (catch err = wf) return;
-		char[] json = "{\"version\":\"999\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":1.0},\"cards\":[],\"folders\":[]}";
-		if (catch err = file::save(wf, json)) return;
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-version");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		String json = "{\"version\":\"999\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":1.0},\"cards\":[],\"folders\":[]}";
+		(void)tmp.write_text(tmem, ".yun/workspace.json", json);
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
-		canvas::Canvas canvas;
+		test_support::init_project(&p, tmem, dir);
+		canvas::Canvas canvas = { };
 		assert(!load(&p, &canvas));
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -125,52 +178,46 @@ fn void test_workspace_drops_unknown_cards()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ws_drop_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-
-		char[] content = { 'x' };
-		Path? f        = dir.append(tmem, "a.c3");
-		if (catch err = f) return;
-		if (catch err = file::save(f, content)) return;
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-drop");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		Path f   = tmp.write_text(tmem, "a.c3", "x");
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
+		test_support::init_project(&p, tmem, dir);
 		p.append_card((String)f, { 0.0f, 0.0f });
 
-		canvas::Canvas canvas;
+		canvas::Canvas canvas = { };
 		assert(save(&p, &canvas));
 
 		// drop all cards, then load: the saved entry has no match and is skipped
 		p.reset();
 		assert(load(&p, &canvas));
 		assert(p.cards.len() == 0);
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_workspace_console_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ws_console_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::reset_console();
+		defer test_support::reset_console();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-console");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
+		test_support::init_project(&p, tmem, dir);
 
-		canvas::Canvas canvas;
+		canvas::Canvas canvas = { };
 
 		console::ConsoleManager manager;
 		manager.init(mem);
@@ -197,29 +244,25 @@ fn void test_workspace_console_roundtrip()
 		assert(manager.sessions[0].console.history.entries[0].compare_to("c3c build") == 0);
 		assert(manager.sessions[1].console.history.entries.len() == 1);
 		assert(manager.sessions[1].console.history.entries[0].compare_to("c3c test") == 0);
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_console_persistence_toggles()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ws_console_toggles");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::reset_console();
+		defer test_support::reset_console();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-console-toggles");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
-		canvas::Canvas canvas;
-
-		console::ConsoleSettings saved = console::settings();
-		defer console::set_settings(saved);
+		test_support::init_project(&p, tmem, dir);
+		canvas::Canvas canvas = { };
 
 		console::ConsoleManager manager;
 		manager.init(mem);
@@ -230,7 +273,7 @@ fn void test_console_persistence_toggles()
 		manager.add_session_named("Build");
 		manager.active_console().history.add("c3c test");
 
-		console::ConsoleSettings settings = saved;
+		console::ConsoleSettings settings = console::settings();
 		settings.restore_sessions = false;
 		console::set_settings(settings);
 		assert(save(&p, &canvas, &manager));
@@ -253,37 +296,28 @@ fn void test_console_persistence_toggles()
 		assert(manager.sessions[1].title.compare_to("Build") == 0);
 		assert(manager.sessions[0].console.history.entries.len() == 0);
 		assert(manager.sessions[1].console.history.entries.len() == 0);
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_workspace_v4_folder_body_migration()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ws_v4_body");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? yun = dir.append(tmem, ".yun");
-		if (catch err = yun) return;
-		if (catch err = path::mkdir(yun)) return;
-		Path? wf = yun.append(tmem, "workspace.json");
-		if (catch err = wf) return;
-		char[] json = "{\"version\":\"4\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":1.0},\"cards\":[],\"folders\":[{\"path\":\"sub\",\"collapsed\":true,\"x\":100.0,\"y\":200.0,\"w\":300.0,\"h\":150.0}]}";
-		if (catch err = file::save(wf, json)) return;
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-v4");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		String json = "{\"version\":\"4\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":1.0},\"cards\":[],\"folders\":[{\"path\":\"sub\",\"collapsed\":true,\"x\":100.0,\"y\":200.0,\"w\":300.0,\"h\":150.0}]}";
+		(void)tmp.write_text(tmem, ".yun/workspace.json", json);
+		Path sub = tmp.child(tmem, "sub");
 
-		Path? sub = dir.append(tmem, "sub");
-		if (catch err = sub) return;
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
+		test_support::init_project(&p, tmem, dir);
 		int folder = p.add_folder((String)sub, project::ROOT_FOLDER);
 		(void)folder;
-		canvas::Canvas canvas;
+		canvas::Canvas canvas = { };
 		canvas.init();
 		assert(load(&p, &canvas));
 		assert(migrated());
@@ -293,6 +327,132 @@ fn void test_workspace_v4_folder_body_migration()
 		assert(p.folders[index].body.x == 100.0f && p.folders[index].body.y == 200.0f);
 		assert(p.folders[index].body.width == ui::pxf(project::CLUSTER_COLLAPSED_WIDTH));
 		assert(p.folders[index].body.height == ui::pxf(project::CLUSTER_COLLAPSED_BODY));
-		(void)path::rmtree(dir);
+	};
+}
+fn void test_workspace_rejects_invalid_camera_and_card_geometry()
+{
+	@pool()
+	{
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-invalid-geometry");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir       = tmp.path;
+		Path card_path = tmp.write_text(tmem, "a.c3", "x");
+		String json    = "{\"version\":\"5\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":-1.0},\"cards\":[{\"path\":\"a.c3\",\"x\":0.0,\"y\":0.0,\"w\":-10.0,\"h\":100.0}],\"folders\":[]}";
+		(void)tmp.write_text(tmem, ".yun/workspace.json", json);
+
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int card = p.add_card((String)card_path, { 0.0f, 0.0f });
+		assert(card >= 0);
+		canvas::Canvas canvas = { };
+		canvas.init();
+		assert(load(&p, &canvas));
+		assert(canvas.camera.zoom == 1.0f);
+		assert(canvas.target.zoom == 1.0f);
+		assert(!p.cards[card].restored);
+	};
+}
+fn void test_workspace_restore_duplicate_path_first_and_grid_invalidation()
+{
+	@pool()
+	{
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-dup-grid");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path sub    = tmp.make_dir(tmem, "src");
+		Path file   = tmp.write_text(tmem, "src/a.c3", "x");
+		String json = "{\"version\":\"5\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":1.0},\"cards\":[{\"path\":\"src/a.c3\",\"x\":300.0,\"y\":200.0,\"w\":120.0,\"h\":80.0,\"open\":true,\"preview\":false},{\"path\":\"src/missing.c3\",\"x\":1.0,\"y\":2.0,\"w\":10.0,\"h\":10.0}],\"folders\":[{\"path\":\"src\",\"collapsed\":false,\"x\":10.0,\"y\":20.0,\"w\":200.0,\"h\":150.0}]}";
+		(void)tmp.write_text(tmem, ".yun/workspace.json", json);
+
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int folder = p.add_folder((String)sub, project::ROOT_FOLDER);
+		int first  = p.append_card((String)file, { 0.0f, 0.0f });
+		int second = p.append_card((String)file, { 0.0f, 0.0f });
+		p.cards[first].rect = { .x = 0.0f, .y = 0.0f, .width = 120.0f, .height = 80.0f };
+		p.cards[second].rect = { .x = 500.0f, .y = 0.0f, .width = 120.0f, .height = 80.0f };
+		assert(p.hit_test({ 10.0f, 10.0f }) == first);
+		assert(p.hit_test({ 510.0f, 10.0f }) == second);
+		p.folders[folder].bounds = { .x = 0.0f, .y = 0.0f, .width = 10.0f, .height = 10.0f };
+		p.folders[folder].bounds_valid = true;
+
+		canvas::Canvas canvas = { };
+		assert(load(&p, &canvas));
+		assert(!migrated());
+		assert(p.cards[first].rect.x == 300.0f && p.cards[first].rect.y == 200.0f);
+		assert(p.cards[first].rect.width == 120.0f && p.cards[first].rect.height == 80.0f);
+		assert(p.cards[first].open);
+		assert(p.cards[first].restored);
+		assert(p.cards[second].rect.x == 500.0f && p.cards[second].rect.y == 0.0f);
+		assert(!p.cards[second].restored);
+		assert(!p.folders[folder].collapsed);
+		assert(p.folders[folder].body.x == 10.0f && p.folders[folder].body.y == 20.0f);
+		assert(p.folders[folder].body.width == 200.0f && p.folders[folder].body.height == 150.0f);
+		assert(!p.folders[folder].bounds_valid);
+		assert(p.hit_test({ 310.0f, 210.0f }) == first);
+		assert(p.hit_test({ 10.0f, 10.0f }) == -1);
+		assert(p.hit_test({ 510.0f, 10.0f }) == second);
+		Rect bounds = p.cluster_bounds(folder);
+		assert(bounds.x <= 300.0f && bounds.y <= 200.0f);
+		assert(bounds.x + bounds.width >= 420.0f && bounds.y + bounds.height >= 280.0f);
+	};
+}
+
+fn void test_workspace_restore_many_cards_roundtrip()
+{
+	@pool()
+	{
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-many");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int count = 300;
+		for (int i = 0; i < count; i++)
+		{
+			String name = string::format(tmem, "f%d.c3", i);
+			Path full   = tmp.child(tmem, name);
+			p.cards.push(
+				{
+					.path = (Path)((String)full).copy(tmem),
+					.name = name.copy(tmem),
+					.rect = {
+						.x = (float)i * 3.0f,
+						.y = (float)(i % 17) * 7.0f,
+						.width = 120.0f,
+						.height = 80.0f,
+					},
+					.folder = project::ROOT_FOLDER,
+				}
+			);
+		}
+		canvas::Canvas canvas = { };
+		assert(save(&p, &canvas));
+		for (int i = 0; i < count; i++)
+		{
+			p.cards[i].rect = { .x = -1.0f, .y = -1.0f, .width = 1.0f, .height = 1.0f };
+			p.cards[i].open = false;
+		}
+		assert(load(&p, &canvas));
+		for (int i = 0; i < count; i++)
+		{
+			assert(p.cards[i].restored);
+			assert(p.cards[i].rect.x == (float)i * 3.0f);
+			assert(p.cards[i].rect.y == (float)(i % 17) * 7.0f);
+			assert(p.cards[i].rect.width == 120.0f && p.cards[i].rect.height == 80.0f);
+		}
 	};
 }

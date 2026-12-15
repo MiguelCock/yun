@@ -2,13 +2,13 @@ module yun::imports @test;
 
 import std::collections::list;
 import std::collections::map;
-import std::io;
 import std::io::path;
 import std::math;
 import raylib6::rl;
 import tree_sitter;
 import yun::language;
 import yun::project;
+import yun::test_support;
 
 fn void test_extract_c3_module_and_imports()
 {
@@ -48,24 +48,14 @@ fn void test_import_cache_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_import_cache");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? a = dir.append(tmem, "a.c3");
-		if (catch err = a) return;
-		Path? b = dir.append(tmem, "b.c3");
-		if (catch err = b) return;
-		if (catch err = file::save(a, "module a;\nimport b;\n")) return;
-		if (catch err = file::save(b, "module b;\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "import-cache");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path a = tmp.write_text(tmem, "a.c3", "module a;\nimport b;\n");
+		Path b = tmp.write_text(tmem, "b.c3", "module b;\n");
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
 		(void)p.append_card((String)a, { 0.0f, 0.0f });
 		(void)p.append_card((String)b, { 0.0f, 0.0f });
 
@@ -98,8 +88,6 @@ fn void test_import_cache_roundtrip()
 		assert(second.files[0].imports.len() == 1);
 		assert(second.files[0].imports[0].specifier.compare_to("b") == 0);
 		second.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -367,8 +355,8 @@ fn void test_point_segment_distance()
 
 fn void test_edit_debounce_elapsed()
 {
-	ImportSettings saved = settings();
-	ImportSettings s     = saved;
+	defer test_support::reset_imports();
+	ImportSettings s = settings();
 	s.rescan_debounce = 0.25f;
 	set_settings(s);
 	assert(!edit_debounce_elapsed(10.0, 10.0));
@@ -379,13 +367,12 @@ fn void test_edit_debounce_elapsed()
 	s.rescan_debounce = 0.0f;
 	set_settings(s);
 	assert(edit_debounce_elapsed(10.0, 10.0));
-	set_settings(saved);
 }
 
 fn void test_settings_clamps()
 {
-	ImportSettings saved = settings();
-	ImportSettings s     = saved;
+	defer test_support::reset_imports();
+	ImportSettings s = settings();
 	s.line_thickness = -1.0f;
 	s.hover_thickness = -2.0f;
 	s.arrowhead_size = -3.0f;
@@ -402,13 +389,12 @@ fn void test_settings_clamps()
 	assert(got.rescan_debounce >= 0.0f);
 	assert(got.min_zoom >= 0.001f);
 	assert(got.scan_workers <= MAX_SCAN_WORKERS);
-	set_settings(saved);
 }
 
 fn void test_resolve_scan_workers()
 {
-	ImportSettings saved = settings();
-	ImportSettings s     = saved;
+	defer test_support::reset_imports();
+	ImportSettings s = settings();
 	s.scan_workers = 0;
 	set_settings(s);
 	assert(resolve_scan_workers() >= 1);
@@ -417,19 +403,17 @@ fn void test_resolve_scan_workers()
 	s.scan_workers = 3;
 	set_settings(s);
 	assert(resolve_scan_workers() == 3);
-	set_settings(saved);
 }
 
 fn void test_hit_test_disabled_gate()
 {
-	ImportSettings saved = settings();
-	ImportSettings s     = saved;
+	defer test_support::reset_imports();
+	ImportSettings s = settings();
 	s.enabled = false;
 	set_settings(s);
 	ImportIndex index;
 	RLCamera2D camera = { };
 	assert(!index.hit_test(null, camera, { 0.0f, 0.0f }));
-	set_settings(saved);
 }
 
 fn void test_parse_arrow_style()
@@ -443,26 +427,130 @@ fn void test_parse_arrow_style()
 	assert(parse_arrow_style("") == ArrowStyle.SOLID);
 }
 
+struct ImportFixtureFile
+{
+	String relative;
+	String content;
+}
+
+// Embedded import fixtures are materialized under a unique TempDir so tests never
+// depend on cwd-relative fixtures/ (ignored in .gitignore despite being tracked).
+const ImportFixtureFile[] IMPORT_FIXTURE_FILES = {
+	{ "c3/app/util.c3", "module app::util;\n\nfn void hi()\n{\n}" },
+	{ "c3/main.c3", "module main;\n\nimport app::util;" },
+	{ "cpp/include/util.h", "#pragma once\n" },
+	{ "cpp/main.cpp", "#include \"util.h\"\n" },
+	{ "csharp/App.cs", "using Demo.Util;\n" },
+	{ "csharp/Demo/Util.cs", "namespace Demo.Util { }\n" },
+	{ "css/base.css", "body {}\n" },
+	{ "css/style.css", "@import \"base.css\";\n" },
+	{ "dart/lib/main.dart", "import 'src/util.dart';\nimport 'package:demo/src/util.dart';\n" },
+	{ "dart/lib/src/util.dart", "int x = 1;\n" },
+	{ "dart/pubspec.yaml", "name: demo\n" },
+	{ "elixir/lib/app.ex", "defmodule Demo.App do\n  alias Demo.Util\nend\n" },
+	{ "elixir/lib/demo/util.ex", "defmodule Demo.Util do\nend\n" },
+	{ "elixir/mix.exs", "defmodule Demo.MixProject do\n  def project, do: [app: :demo]\nend\n" },
+	{ "erlang/include/app.hrl", "-define(X, 1).\n" },
+	{ "erlang/src/app.erl", "-module(app).\n-include(\"app.hrl\").\n" },
+	{ "gleam/gleam.toml", "name = \"demo\"\nversion = \"1.0.0\"\n" },
+	{ "gleam/src/app.gleam", "import my/mod\n" },
+	{ "gleam/src/my/mod.gleam", "pub fn x() { 1 }\n" },
+	{ "go/go.mod", "module example.com/demo\n\ngo 1.21\n" },
+	{ "go/main.go", "package main\n\nimport \"example.com/demo/pkg/util\"\n\nfunc main() { util.Hi() }\n" },
+	{ "go/pkg/util/util.go", "package util\n\nfunc Hi() {}\n" },
+	{ "haskell/demo.cabal", "name: demo\nversion: 0.1.0\nlibrary\n  hs-source-dirs: src\n" },
+	{ "haskell/src/Foo/Bar.hs", "module Foo.Bar where\n" },
+	{ "haskell/src/Main.hs", "module Main where\n\nimport Foo.Bar\n" },
+	{ "html/app.js", "let x = 1;\n" },
+	{ "html/index.html", "<script src=\"app.js\"></script>\n<link href=\"style.css\">\n" },
+	{ "html/style.css", "body {}\n" },
+	{
+		"java/src/main/java/com/example/App.java",
+		"package com.example;\n\nimport com.example.util.Util;\n\nclass App {}\n"
+	},
+	{ "java/src/main/java/com/example/util/Util.java", "package com.example.util;\n" },
+	{ "julia/main.jl", "include(\"util.jl\")\n" },
+	{ "julia/util.jl", "foo() = 1\n" },
+	{ "kotlin/src/main/kotlin/com/example/App.kt", "package com.example\n\nimport com.example.util.Util\n" },
+	{ "kotlin/src/main/kotlin/com/example/util/Util.kt", "package com.example.util\n" },
+	{ "lua/main.lua", "local util = require(\"util\")\n" },
+	{ "lua/util.lua", "return {}\n" },
+	{ "nim/main.nim", "import util\n" },
+	{ "nim/util.nim", "proc foo() = discard\n" },
+	{ "odin/main.odin", "package main\n\nimport \"util\"\n" },
+	{ "odin/util/util.odin", "package util\n" },
+	{ "php/composer.json", "{\n  \"autoload\": {\n    \"psr-4\": { \"App\\\\\": \"src/\" }\n  }\n}\n" },
+	{ "php/src/App.php", "<?php\nnamespace App;\n\nuse App\\Util\\Helper;\n" },
+	{ "php/src/Util/Helper.php", "<?php\nnamespace App\\Util;\nclass Helper {}\n" },
+	{ "r/main.R", "source(\"util.R\")\n" },
+	{ "r/util.R", "foo <- function() {}\n" },
+	{ "ruby/app.rb", "require_relative \"lib/util\"\n" },
+	{ "ruby/lib/util.rb", "module Util; end\n" },
+	{ "rust/Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n" },
+	{ "rust/src/bar.rs", "pub struct Baz;\n" },
+	{ "rust/src/foo.rs", "pub fn foo() {}\n" },
+	{ "rust/src/main.rs", "mod foo;\nuse crate::bar::Baz;\n\nfn main() { let _ = Baz; }\n" },
+	{ "scala/src/main/scala/com/example/App.scala", "package com.example\n\nimport com.example.util.Util\n" },
+	{ "scala/src/main/scala/com/example/util/Util.scala", "package com.example.util\nobject Util\n" },
+	{ "sol/sol.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nroot = \"src/app.sol\"\n" },
+	{
+		"sol/src/app.sol",
+		"module app\n\nimport std::io\nimport geo::shape\n\nmain :: (init: Init) -> ()! {\n    $io :: init.io\n    $io |> println(\"{}\", Shape::Circle{ center = Point{ x = 0.0, y = 0.0 }, r = 2.0 })!\n    return\n}\n"
+	},
+	{ "sol/src/geo/point.sol", "module geo::point\n\npub Point :: struct {\n    pub x: f64,\n    pub y: f64,\n}\n" },
+	{
+		"sol/src/geo/shape.sol",
+		"module geo::shape\n\nimport geo::point\n\npub Shape :: enum {\n    Circle { center: Point, r: f64 },\n    Rect { min: Point, max: Point },\n}\n"
+	},
+	{ "typescript/src/b.ts", "export const b = 2;\n" },
+	{ "typescript/src/index.ts", "import { a } from \"@lib/a\";\nimport { b } from \"./b\";\n" },
+	{ "typescript/src/lib/a.ts", "export const a = 1;\n" },
+	{
+		"typescript/tsconfig.json",
+		"{\n  \"compilerOptions\": {\n    \"baseUrl\": \".\",\n    \"paths\": { \"@lib/*\": [\"src/lib/*\"] }\n  }\n}\n"
+	},
+	{ "v/main.v", "module main\n\nimport my.util\n" },
+	{ "v/my/util/util.v", "module util\n" },
+	{ "zig/foo.zig", "pub const x = 1;\n" },
+	{ "zig/main.zig", "const foo = @import(\"foo.zig\");\n" },
+};
+
+macro void materialize_import_fixtures(dir)
+{
+	foreach (ImportFixtureFile file : IMPORT_FIXTURE_FILES)
+	{
+		(void)(*dir).write_text(tmem, file.relative, file.content);
+	}
+}
+
 fn void test_find_module_root()
 {
 	@pool()
 	{
-		String root = "fixtures/imports";
-		assert(find_module_root(tmem, root, "fixtures/imports/go/main.go", language::Language.GO)
-			.compare_to("fixtures/imports/go") == 0);
-		assert(find_module_root(tmem, root, "fixtures/imports/rust/src/main.rs", language::Language.RUST)
-			.compare_to("fixtures/imports/rust") == 0);
-		assert(find_module_root(tmem, root, "fixtures/imports/typescript/src/index.ts", language::Language.TYPESCRIPT)
-			.compare_to("fixtures/imports/typescript") == 0);
+		test_support::TempDir dir = test_support::temp_dir(tmem, "imports-module-root");
+		defer test_support::temp_dir_cleanup(&dir);
+		materialize_import_fixtures(&dir);
+		String root = (String)dir.path;
+		assert(find_module_root(tmem, root, string::format(tmem, "%s/go/main.go", root), language::Language.GO)
+			.compare_to(string::format(tmem, "%s/go", root)) == 0);
+		assert(find_module_root(tmem, root, string::format(tmem, "%s/rust/src/main.rs", root), language::Language.RUST)
+			.compare_to(string::format(tmem, "%s/rust", root)) == 0);
 		assert(find_module_root(
 			tmem,
 			root,
-			"fixtures/imports/java/src/main/java/com/example/App.java",
+			string::format(tmem, "%s/typescript/src/index.ts", root),
+			language::Language.TYPESCRIPT
+		)
+			.compare_to(string::format(tmem, "%s/typescript", root)) == 0);
+		assert(find_module_root(
+			tmem,
+			root,
+			string::format(tmem, "%s/java/src/main/java/com/example/App.java", root),
 			language::Language.JAVA
 		)
-			.compare_to("fixtures/imports/java") == 0);
+			.compare_to(string::format(tmem, "%s/java", root)) == 0);
 		// no manifest for C3 -> project root
-		assert(find_module_root(tmem, root, "fixtures/imports/c3/main.c3", language::Language.C3)
+		assert(find_module_root(tmem, root, string::format(tmem, "%s/c3/main.c3", root), language::Language.C3)
 			.compare_to(root) == 0);
 	};
 }
@@ -473,15 +561,16 @@ fn void test_roots_for_ancestors()
 	{
 		List{String} roots;
 		roots.init(tmem);
-		roots_for(tmem, "fixtures/imports", "fixtures/imports/java/src/main/java/com/example/App.java", &roots);
+		String root = "/project";
+		roots_for(tmem, root, "/project/java/src/main/java/com/example/App.java", &roots);
 		bool has_file_dir = false;
 		bool has_root     = false;
 		bool has_java     = false;
 		for (sz i = 0; i < roots.len(); i++)
 		{
-			if (roots[i].compare_to("fixtures/imports/java") == 0) has_file_dir = true;
-			if (roots[i].compare_to("fixtures/imports") == 0) has_root = true;
-			if (roots[i].compare_to("fixtures/imports/java/src/main/java") == 0) has_java = true;
+			if (roots[i].compare_to("/project/java") == 0) has_file_dir = true;
+			if (roots[i].compare_to(root) == 0) has_root = true;
+			if (roots[i].compare_to("/project/java/src/main/java") == 0) has_java = true;
 		}
 		assert(has_file_dir);
 		assert(has_root);
@@ -726,7 +815,10 @@ fn void test_fixture_resolution()
 		FixtureCase c = cases[i];
 		@pool()
 		{
-			String project_root = "fixtures/imports";
+			test_support::TempDir dir = test_support::temp_dir(tmem, "imports-fixtures");
+			defer test_support::temp_dir_cleanup(&dir);
+			materialize_import_fixtures(&dir);
+			String project_root = (String)dir.path;
 			String source       = string::format(tmem, "%s/%s/%s", project_root, c.dir, c.source);
 			String module_root  = find_module_root(tmem, project_root, source, c.lang);
 			ImportContext ctx;
@@ -742,25 +834,19 @@ fn void test_fixture_resolution()
 			{
 				paths.set(fl.paths[f].str_view().copy(tmem), (int)f);
 			}
+			rl::unload_directory_files(fl);
 
-			char[]? data = file::load(tmem, source);
-			if (catch err = data) continue;
-			String text = (String)data;
+			String text           = (String)test_support::read_file(tmem, (Path)source);
+			TSParser* parser      = import_parser_for(c.lang);
+			TSQuery* import_query = import_query_for(c.lang);
+			assert(parser != null, "missing parser for fixture %s", c.dir);
+			assert(import_query != null, "missing import query for fixture %s", c.dir);
 
 			List{ImportRef} refs;
 			refs.init(tmem);
 			String module_name = "";
 			bool is_test       = false;
-			extract_imports(
-				tmem,
-				import_parser_for(c.lang),
-				import_query_for(c.lang),
-				module_query_for(c.lang),
-				text,
-				&refs,
-				&module_name,
-				&is_test
-			);
+			extract_imports(tmem, parser, import_query, module_query_for(c.lang), text, &refs, &module_name, &is_test);
 
 			bool matched = false;
 			for (sz r = 0; r < refs.len(); r++)
@@ -787,24 +873,13 @@ fn void test_fixture_resolution()
 				{
 					if (targets[t].compare_to(want) == 0) found = true;
 				}
-				if (!ok || !found)
-				{
-					io::eprintfn(
-						"fixture %s: %s -> %s failed (ok=%b found=%b targets=%d)",
-						c.dir,
-						c.specifier,
-						c.target,
-						ok,
-						found,
-						targets.len()
-					);
-				}
-				assert(ok && found);
+				assert(ok
+					&& found, "fixture %s: %s -> %s failed (ok=%b found=%b targets=%d)", c
+						.dir, c.specifier, c.target, ok, found, targets.len());
 				matched = true;
 				break;
 			}
-			if (!matched) io::eprintfn("fixture %s: specifier not extracted: %s", c.dir, c.specifier);
-			assert(matched);
+			assert(matched, "fixture %s: specifier not extracted: %s", c.dir, c.specifier);
 		};
 	}
 }
@@ -1123,6 +1198,7 @@ fn void test_orthogonal_routes_make_right_angles()
 }
 fn void test_draw_on_top_toggle()
 {
+	defer test_support::reset_imports();
 	set_draw_on_top(true);
 	assert(draw_on_top());
 	set_draw_on_top(false);
@@ -1130,8 +1206,8 @@ fn void test_draw_on_top_toggle()
 }
 fn void test_arrow_mode_cycles_off_related_all()
 {
-	ImportSettings saved = settings();
-	ImportSettings s     = saved;
+	defer test_support::reset_imports();
+	ImportSettings s = settings();
 	s.enabled = false;
 	s.related_only = true;
 	set_settings(s);
@@ -1142,5 +1218,248 @@ fn void test_arrow_mode_cycles_off_related_all()
 	assert(mode() == ArrowMode.ALL);
 	cycle_mode();
 	assert(mode() == ArrowMode.OFF);
-	set_settings(saved);
+}
+fn void test_import_route_cache_hits_and_tracks_moves()
+{
+	defer test_support::reset_imports();
+	project::Project p;
+	p.init(mem);
+	defer p.destroy();
+	if (p.root.len) p.root.free(mem);
+	p.root = (Path)"/root".copy(mem);
+	int a = p.append_card("/root/a.ts", { 0.0f, 0.0f });
+	int b = p.append_card("/root/b.ts", { 0.0f, 0.0f });
+	p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+	p.cards[b].rect = { .x = 300.0f, .y = 100.0f, .width = 100.0f, .height = 80.0f };
+
+	ImportIndex index;
+	index.init(mem);
+	defer index.destroy();
+	index.refresh_card_paths(&p);
+	List{ImportRef} refs;
+	refs.init(mem);
+	refs.push(
+		{
+			.specifier = "./b".copy(mem),
+			.target_path = "/root/b.ts".copy(mem),
+			.kind = "import".copy(mem),
+			.resolved = true,
+			.line = 0,
+		}
+	);
+	index.store("/root/a.ts", &refs, "", false);
+	index.ensure_edges(&p);
+	assert(index.edges.len() == 1);
+	assert(index.route_cache.len() == 1);
+
+	usz builds = index.route_cache_builds;
+	EdgeRoute* route;
+	float length;
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+	assert(route.count >= 2);
+	assert(length > 0.0f);
+	RLVector2 first_end = route.points[(usz)route.count - 1];
+	EdgeRoute fresh;
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+
+	p.cards[b].rect = { .x = 500.0f, .y = -40.0f, .width = 100.0f, .height = 80.0f };
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 2);
+	assert(route.count >= 2);
+	RLVector2 moved_end = route.points[(usz)route.count - 1];
+	assert(moved_end[0] != first_end[0] || moved_end[1] != first_end[1]);
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	ImportSettings s = settings();
+	s.arrowhead_size = 48.0f;
+	set_settings(s);
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 3);
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	p.remove_card(b);
+	index.ensure_edges(&p);
+	assert(index.edges.len() == 0);
+	assert(index.route_cache.len() == 0);
+}
+
+fn void test_import_route_cache_tracks_folder_moves_and_collapse()
+{
+	project::Project p;
+	p.init(mem);
+	defer p.destroy();
+	if (p.root.len) p.root.free(mem);
+	p.root = (Path)"/root".copy(mem);
+	int folder = p.add_folder("/root/src", project::ROOT_FOLDER);
+	int a      = p.append_card("/root/src/a.ts", { 0.0f, 0.0f });
+	int b      = p.append_card("/root/src/b.ts", { 0.0f, 0.0f });
+	p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+	p.cards[b].rect = { .x = 300.0f, .y = 100.0f, .width = 100.0f, .height = 80.0f };
+
+	ImportIndex index;
+	index.init(mem);
+	defer index.destroy();
+	index.refresh_card_paths(&p);
+	List{ImportRef} refs;
+	refs.init(mem);
+	refs.push(
+		{
+			.specifier = "./b".copy(mem),
+			.target_path = "/root/src/b.ts".copy(mem),
+			.kind = "import".copy(mem),
+			.resolved = true,
+			.line = 0,
+		}
+	);
+	index.store("/root/src/a.ts", &refs, "", false);
+	index.ensure_edges(&p);
+	assert(index.edges.len() == 1);
+	EdgeRoute* route;
+	float length;
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	usz builds       = index.route_cache_builds;
+	RLVector2 before = route.points[(usz)route.count - 1];
+
+	p.move_cluster(folder, { 120.0f, 60.0f });
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+	RLVector2 after = route.points[(usz)route.count - 1];
+	assert(math::abs(after[0] - before[0]) > 0.01f || math::abs(after[1] - before[1]) > 0.01f);
+	EdgeRoute fresh;
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	Rect visible = { .x = -1000.0f, .y = -1000.0f, .width = 3000.0f, .height = 3000.0f };
+	assert(edge_visible(&p, &index.edges[0], visible));
+	p.folders[folder].collapsed = true;
+	assert(!edge_visible(&p, &index.edges[0], visible));
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+	p.folders[folder].collapsed = false;
+	assert(edge_visible(&p, &index.edges[0], visible));
+}
+
+fn void test_import_module_index_resolution_and_invalidation()
+{
+	@pool()
+	{
+		project::Project p;
+		p.init(mem);
+		defer p.destroy();
+		if (p.root.len) p.root.free(mem);
+		p.root = (Path)"/root".copy(mem);
+		(void)p.append_card("/root/a.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/b.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/c.c3", { 0.0f, 0.0f });
+
+		ImportIndex index;
+		index.init(mem);
+		defer index.destroy();
+		index.refresh_card_paths(&p);
+
+		List{ImportRef} refs_a;
+		refs_a.init(mem);
+		refs_a.push({ .specifier = "app::util".copy(mem), .kind = "import".copy(mem), .line = 1 });
+		index.store("/root/a.c3", &refs_a, "app::app".copy(mem), false);
+
+		List{ImportRef} refs_b;
+		refs_b.init(mem);
+		index.store("/root/b.c3", &refs_b, "app::util".copy(mem), false);
+
+		List{ImportRef} refs_c;
+		refs_c.init(mem);
+		index.store("/root/c.c3", &refs_c, "app::util".copy(mem), true);
+
+		CardImports[] all_files = index.files.entries[0:index.files.len()];
+		index.resolve_file(&p, all_files, &index.files[0]);
+		assert(index.files[0].imports.len() == 1);
+		assert(index.files[0].imports[0].target_path.compare_to("/root/b.c3") == 0);
+
+		List{ImportRef} refs_b_new;
+		refs_b_new.init(mem);
+		index.store("/root/b.c3", &refs_b_new, "app::new".copy(mem), false);
+		index.resolve_file(&p, all_files, &index.files[0]);
+		assert(index.files[0].imports.len() == 1);
+		assert(!index.files[0].imports[0].resolved);
+		assert(index.files[0].imports[0].target_path.len == 0);
+
+		List{ImportRef} refs_a_new;
+		refs_a_new.init(mem);
+		refs_a_new.push({ .specifier = "app::new".copy(mem), .kind = "import".copy(mem), .line = 2 });
+		index.store("/root/a.c3", &refs_a_new, "app::app".copy(mem), false);
+		index.resolve_file(&p, all_files, &index.files[0]);
+		assert(index.files[0].imports.len() == 1);
+		assert(index.files[0].imports[0].target_path.compare_to("/root/b.c3") == 0);
+	};
+}
+
+fn void test_import_worker_extract_cache_reuses_parser_and_queries()
+{
+	defer shutdown_queries();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "import-worker-cache");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(tmem, "sample.c3", "module sample::demo;\nimport sample::other;\n");
+
+		List{ImportRef} first;
+		first.init(mem);
+		String module_name = "";
+		bool is_test       = false;
+		import_extract_file(mem, (String)source_path, language::Language.C3, &first, &module_name, &is_test);
+		assert(first.len() == 1);
+		assert(first[0].specifier.compare_to("sample::other") == 0);
+		assert(module_name.compare_to("sample::demo") == 0);
+		assert(!is_test);
+		ImportExtractCache* cache = t_import_extract_cache;
+		assert(cache != null);
+		TSParser* parser = cache.parsers[(int)language::Language.C3];
+		TSQuery* query   = cache.import_queries[(int)language::Language.C3];
+		assert(parser != null);
+		assert(query != null);
+		free_refs(mem, &first);
+		first.free();
+		if (module_name.len) module_name.free(mem);
+
+		List{ImportRef} second;
+		second.init(mem);
+		String module_second = "";
+		bool is_test_second  = false;
+		import_extract_file(mem, (String)source_path, language::Language.C3, &second, &module_second, &is_test_second);
+		assert(second.len() == 1);
+		assert(module_second.compare_to("sample::demo") == 0);
+		assert(t_import_extract_cache == cache);
+		assert(cache.parsers[(int)language::Language.C3] == parser);
+		assert(cache.import_queries[(int)language::Language.C3] == query);
+		free_refs(mem, &second);
+		second.free();
+		if (module_second.len) module_second.free(mem);
+	};
 }

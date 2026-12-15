@@ -8,8 +8,18 @@ Grammar libraries are built separately from the executable. In a source build:
 scripts/build-tree-sitter.sh linux-x64
 ```
 
-Release archives include a `grammars/` directory; keep it next to the executable.
-`YUN_GRAMMAR_DIR` can point at a custom grammar directory.
+The core release archive includes the syntax queries but not the optional
+tree-sitter grammar shared libraries. Download the matching `-grammars` archive
+for your platform and extract its `grammars/` directory next to the executable:
+
+```sh
+tar -xzf yun-<version>-linux-x64-grammars.tar.gz -C yun-<version>-linux-x64
+```
+
+On Windows, extract `yun-<version>-windows-x64-grammars.zip` into the extracted
+core folder so `grammars/` sits next to `yun.exe`. `YUN_GRAMMAR_DIR` can point at
+a custom grammar directory instead. Without grammars, editors fall back to
+plain text.
 
 ## Language features are missing
 
