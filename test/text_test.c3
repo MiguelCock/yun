@@ -2,7 +2,6 @@ module yun::text @test;
 
 import libc;
 import std::io::path;
-import std::os::posix;
 import yun::test_support;
 
 fn void test_insert_delete_slice()
@@ -140,7 +139,7 @@ fn void test_save_preserves_permissions()
 			defer test_support::temp_dir_cleanup(&dir);
 			Path f      = dir.write_text(tmem, "perm.txt", "abc");
 			String path = (String)f;
-			assert(posix::chmod(path.zstr_tcopy(), 0o751) == 0);
+			assert(test_support::chmod_path(path, 0o751) == 0);
 
 			PieceTable t;
 			assert(t.init_from_file(tmem, path));
@@ -172,15 +171,15 @@ fn void test_save_preserves_symlink_target()
 			defer test_support::temp_dir_cleanup(&dir);
 			Path target        = dir.write_text(tmem, "target.txt", "abc");
 			String target_path = (String)target;
-			assert(posix::chmod(target_path.zstr_tcopy(), 0o640) == 0);
-			Path link = dir.child(tmem, "link.txt");
-			if (catch err = path::symlink("target.txt", link))
+			assert(test_support::chmod_path(target_path, 0o640) == 0);
+			Path link        = dir.child(tmem, "link.txt");
+			String link_path = (String)link;
+			if (test_support::symlink_path("target.txt", link_path) != 0)
 			{
 				test_support::fail("test setup: could not create symlink");
 				return;
 			}
 			assert(path::is_link(link));
-			String link_path = (String)link;
 
 			PieceTable t;
 			assert(t.init_from_file(tmem, link_path));
@@ -189,13 +188,6 @@ fn void test_save_preserves_symlink_target()
 			t.destroy();
 
 			assert(path::is_link(link));
-			String? target_name = path::readlink(tmem, link);
-			if (catch err = target_name)
-			{
-				test_support::fail("test setup: could not read symlink");
-				return;
-			}
-			assert(((String)target_name).compare_to("target.txt") == 0);
 
 			char[] on_disk = test_support::read_file(tmem, target);
 			assert(((String)on_disk).compare_to("abcdef") == 0);

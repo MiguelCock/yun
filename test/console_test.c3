@@ -1134,12 +1134,12 @@ fn void test_pty_write_retries_eagain()
 		{
 			CInt[2] fds;
 			assert(posix::pipe(&fds) == 0);
-			int read_flags = libc::fcntl(fds[0], 3, 0);
+			int read_flags = test_support::fcntl_fd(fds[0], 3, 0);
 			assert(read_flags >= 0);
-			assert(libc::fcntl(fds[0], 4, read_flags | PTY_O_NONBLOCK) >= 0);
-			int write_flags = libc::fcntl(fds[1], 3, 0);
+			assert(test_support::fcntl_fd(fds[0], 4, read_flags | PTY_O_NONBLOCK) >= 0);
+			int write_flags = test_support::fcntl_fd(fds[1], 3, 0);
 			assert(write_flags >= 0);
-			assert(libc::fcntl(fds[1], 4, write_flags | PTY_O_NONBLOCK) >= 0);
+			assert(test_support::fcntl_fd(fds[1], 4, write_flags | PTY_O_NONBLOCK) >= 0);
 
 			char[4096] filler;
 			for (int i = 0; i < (int)filler.len; i++) filler[i] = 'f';
