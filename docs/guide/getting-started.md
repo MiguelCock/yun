@@ -4,17 +4,22 @@
 
 Prebuilt archives are published on the [releases page](https://github.com/MiguelCock/yun/releases/latest):
 
-| Platform | Archive |
-| --- | --- |
-| Linux x64 | `yun-<version>-linux-x64.tar.gz` |
-| macOS arm64 | `yun-<version>-macos-aarch64.tar.gz` |
-| Windows x64 | `yun-<version>-windows-x64.zip` |
+| Platform | Core archive | Optional grammar pack |
+| --- | --- | --- |
+| Linux x64 | `yun-<version>-linux-x64.tar.gz` | `yun-<version>-linux-x64-grammars.tar.gz` |
+| macOS arm64 | `yun-<version>-macos-aarch64.tar.gz` | `yun-<version>-macos-aarch64-grammars.tar.gz` |
+| Windows x64 | `yun-<version>-windows-x64.zip` | `yun-<version>-windows-x64-grammars.zip` |
 
-Extract the archive and run `yun` (`yun.exe` on Windows). The release archive
-includes the executable, fonts, icons, grammar libraries, and license files.
+Extract the core archive and run `yun` (`yun.exe` on Windows). The core archive
+includes the executable, fonts, icons, syntax queries, license, and README.
+Tree-sitter grammar shared libraries are in the separate optional `-grammars`
+pack: extract its `grammars/` directory next to the executable to enable syntax
+highlighting, or set `YUN_GRAMMAR_DIR` to a grammar directory. Without the pack,
+editors open with plain-text highlighting.
 
-There is currently no Linux arm64 or macOS x64 release build. Build from source
-for those targets.
+The core archive targets ≤35 MiB uncompressed (≤10 MiB compressed); the grammar
+pack is separate and optional. There is currently no Linux arm64 or macOS x64
+release build. Build from source for those targets.
 
 ## Build from source
 
