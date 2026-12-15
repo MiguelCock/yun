@@ -211,20 +211,13 @@ fn void draw_console_line(RLFont font, EditorMetrics metrics, ConsoleLine* line,
 
 fn void draw_button(RLFont font, Rect r, String label, bool enabled)
 {
+	ui::ButtonStyle style  = ui::button_style();
 	ui::ControlState state = ui::control_state(r, enabled, false);
-	ui::row(r, ui::control_fill(state, theme::current()
-		.panel_field, theme::current().topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt));
-	float size     = (float)ui::tpx(13);
-	RLVector2 text = rl::measure_text_ex(font, (ZString)label.ptr, size, 0.0f);
-	RLColor color  = ui::control_text(state, theme::current().panel_text, theme::current().panel_disabled);
-	rl::draw_text_ex(
-		font,
-		(ZString)label.ptr,
-		{ r.x + (r.width - text[0]) / 2.0f, r.y + (r.height - text[1]) / 2.0f },
-		size,
-		0.0f,
-		color
-	);
+	ui::button_draw(font, r, label, (float)ui::tpx(13), state, style);
+	if (enabled && ui::pointer_in(r, rl::get_mouse_position()))
+	{
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	}
 }
 
 fn String button_label(ConsoleButton button)
@@ -257,15 +250,17 @@ fn void ConsolePanel.draw(
 	Rect panel      = self.rect();
 	Rect header     = self.header_rect();
 	RLVector2 mouse = rl::get_mouse_position();
+	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	Rect output     = self.output_rect();
 	Rect input      = self.input_rect();
 
-	float radius       = ui::corner_radius();
-	RLColor panel_base = theme::current().panel_bg;
+	ui::PanelStyle panel_style = ui::panel_style();
+	float radius               = panel_style.radius;
+	RLColor panel_base         = panel_style.fill;
 	if (skin::has_image(skin::SurfaceId.CONSOLE)) panel_base.a = 255;
 	ui::rounded_top(panel, radius, panel_base);
 	skin::draw_screen(skin::SurfaceId.CONSOLE, panel, radius);
-	RLColor border = self.focused ? theme::current().card_focus : theme::current().panel_border;
+	RLColor border = self.focused ? theme::current().focus_ring : panel_style.border;
 	rl::draw_rectangle_rec(
 		{ .x = panel.x + radius, .y = panel.y, .width = panel.width - radius * 2.0f, .height = 1.0f },
 		border
@@ -298,31 +293,37 @@ fn void ConsolePanel.draw(
 			{ header.x, header.y + (header.height - title_size) / 2.0f },
 			title_size,
 			0.0f,
-			theme::current()
-			.panel_header);
+			panel_style.header_text
+		);
 	}
 	else
 	{
-		float tab_size = (float)ui::tpx(12);
+		float tab_size            = (float)ui::tpx(12);
+		ui::ButtonStyle tab_style = ui::button_style();
 		for (int i = 0; i < (int)manager.sessions.len(); i++)
 		{
 			Rect tab = console_tab_rect(header, i);
 			if (tab.x + tab.width > header.x + header.width - ui::pxf(130.0f)) break;
 			bool active            = i == manager.active;
-			ui::ControlState state = ui::control_state(tab, true, active);
-			ui::row(tab, ui::control_fill(state, active ? theme::current()
-				.panel_selected : theme::current()
-					.panel_field, theme::current()
-						.topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt));
+			ui::ControlState state = ui::control_state_full(tab, mouse, mouse_down, true, false, active, false);
+			RLColor fill           = ui::button_fill(state, tab_style);
+			if (fill[3] != 0) ui::row(tab, fill);
 			String title = manager.sessions[i].title;
-			rl::draw_text_ex(
-				font,
-				title.zstr_tcopy(),
-				{ tab.x + ui::pxf(8.0f), tab.y + (tab.height - tab_size) / 2.0f },
-				tab_size,
-				0.0f,
-				active ? theme::current()
-				.panel_text : theme::current().panel_dim);
+			@pool()
+			{
+				String shown = ui::elide_text(font, title, tab_size, tab.width - ui::pxf(8.0f) - ui::pxf(18.0f));
+				if (shown.len > 0)
+				{
+					rl::draw_text_ex(
+						font,
+						shown.zstr_tcopy(),
+						{ tab.x + ui::pxf(8.0f), tab.y + (tab.height - tab_size) / 2.0f },
+						tab_size,
+						0.0f,
+						active ? theme::current()
+						.control_text : theme::current().panel_dim);
+				}
+			};
 			rl::draw_text_ex(
 				font,
 				"x",
@@ -333,6 +334,7 @@ fn void ConsolePanel.draw(
 				.panel_dim);
 			if (ui::pointer_in(tab, mouse))
 			{
+				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				if (console_tab_close_at(manager, header, mouse))
 				{
 					ui::tooltip_shortcut(
@@ -349,20 +351,13 @@ fn void ConsolePanel.draw(
 		Rect new_tab = console_new_tab_rect(manager, header);
 		if (new_tab.x + new_tab.width <= header.x + header.width - ui::pxf(130.0f))
 		{
-			ui::ControlState state = ui::control_state(new_tab, true, false);
-			ui::row(new_tab, ui::control_fill(state, theme::current()
-				.panel_field, theme::current()
-					.topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt));
-			rl::draw_text_ex(
-				font,
-				"+",
-				{ new_tab.x + ui::pxf(8.0f), new_tab.y + (new_tab.height - tab_size) / 2.0f },
-				tab_size,
-				0.0f,
-				theme::current()
-				.panel_header);
+			ui::ControlState state    = ui::control_state_full(new_tab, mouse, mouse_down, true, false, false, false);
+			ui::ButtonStyle new_style = ui::button_style();
+			new_style.text = theme::current().header_text;
+			ui::button_draw(font, new_tab, "+", tab_size, state, new_style);
 			if (ui::pointer_in(new_tab, mouse))
 			{
+				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					"New Console Session",
 					commands::command_def(commands::CommandId.CONSOLE_NEW_SESSION)
@@ -393,11 +388,11 @@ fn void ConsolePanel.draw(
 		{
 			status = string::format(tmem, "%s  (truncated)", status);
 		}
-		RLVector2 status_measure = rl::measure_text_ex(font, (ZString)status.ptr, status_size, 0.0f);
+		float status_width = ui::measure_text(font, status, status_size);
 		rl::draw_text_ex(
 			font,
 			(ZString)status.ptr,
-			{ header.x + header.width - status_measure[0], header.y + (header.height - status_size) / 2.0f },
+			{ header.x + header.width - status_width, header.y + (header.height - status_size) / 2.0f },
 			status_size,
 			0.0f,
 			status_color
@@ -416,10 +411,16 @@ fn void ConsolePanel.draw(
 			.width = find_w,
 			.height = header.height - ui::pxf(6.0f),
 		};
-		ui::row(field, theme::current().panel_field);
+		ui::TextFieldStyle field_style = ui::text_field_style();
+		field_style.padding_x = ui::pxf(6.0f);
+		ui::rounded_rect(field, field_style.radius, field_style.bg);
+		if (ui::pointer_in(field, mouse))
+		{
+			ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+		}
 		String query    = self.find_query_view();
 		float text_size = (float)ui::tpx(13);
-		float pad       = ui::pxf(6.0f);
+		float pad       = field_style.padding_x;
 		String result   = "0/0";
 		@pool()
 		{
@@ -429,13 +430,12 @@ fn void ConsolePanel.draw(
 				(long)(self.find_index + 1),
 				(long)self.find_count
 			);
-			float result_w = rl::measure_text_ex(font, result.zstr_tcopy(), text_size, 0.0f)[0];
+			float result_w = ui::measure_text(font, result, text_size);
 			float inner    = field.width - pad * 2.0f - result_w - ui::pxf(8.0f);
 			String display = query.len > 0 ? query : "Find output";
-			RLColor color  = query.len > 0 ? theme::current().panel_text : theme::current().panel_dim;
-			float text_w   = rl::measure_text_ex(font, display.zstr_tcopy(), text_size, 0.0f)[0];
-			float x        = field.x + pad;
-			if (text_w > inner) x -= text_w - inner;
+			RLColor color  = query.len > 0 ? field_style.text : field_style.placeholder;
+			float text_w   = ui::measure_text(font, display, text_size);
+			float x        = field.x + pad - ui::text_scroll_to_caret(text_w, inner, 0.0f);
 			rl::begin_scissor_mode((int)(field.x + pad), (int)field.y, (int)(inner + pad), (int)field.height);
 			rl::draw_text_ex(
 				font,
@@ -454,8 +454,8 @@ fn void ConsolePanel.draw(
 						.width = 1.0f,
 						.height = field.height - ui::pxf(8.0f)
 					},
-					theme::current()
-					.panel_caret);
+					field_style.caret
+				);
 			}
 			rl::end_scissor_mode();
 			rl::draw_text_ex(
@@ -464,8 +464,8 @@ fn void ConsolePanel.draw(
 				{ field.x + field.width - pad - result_w, field.y + (field.height - text_size) / 2.0f },
 				text_size,
 				0.0f,
-				theme::current()
-				.panel_dim);
+				field_style.placeholder
+			);
 		};
 	}
 
@@ -578,7 +578,8 @@ fn void ConsolePanel.draw(
 			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
 	}
 
-	ui::row(input, theme::current().panel_field);
+	ui::TextFieldStyle input_style = ui::text_field_style();
+	ui::row(input, input_style.bg);
 	float prompt_size = (float)ui::tpx(14);
 	rl::draw_text_ex(
 		font,
@@ -586,8 +587,8 @@ fn void ConsolePanel.draw(
 		{ input.x + ui::pxf(PADDING), input.y + (input.height - prompt_size) / 2.0f },
 		prompt_size,
 		0.0f,
-		theme::current()
-		.panel_header);
+		panel_style.header_text
+	);
 
 	float button_space = (float)BUTTON_COUNT * ui::pxf(BUTTON_WIDTH) + (float)(BUTTON_COUNT - 1) * ui::pxf(BUTTON_GAP);
 	Rect text_rect = {
@@ -597,24 +598,16 @@ fn void ConsolePanel.draw(
 		.height = input.height,
 	};
 	if (text_rect.width < ui::pxf(40.0f)) text_rect.width = ui::pxf(40.0f);
+	if (ui::pointer_in(text_rect, mouse))
+	{
+		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+	}
 
 	self.refresh_completion(console);
 	String view      = console.input.text_view();
-	float cursor_x   = 0.0f;
-	float text_width = 0.0f;
-	@pool()
-	{
-		String prefix    = view[0:(usz)console.input.cursor];
-		ZString prefix_z = prefix.zstr_tcopy();
-		ZString view_z   = view.zstr_tcopy();
-		cursor_x = rl::measure_text_ex(editor_font, prefix_z, metrics.font_size, 0.0f)[0];
-		text_width = rl::measure_text_ex(editor_font, view_z, metrics.font_size, 0.0f)[0];
-	};
-	if (cursor_x - self.input_scroll > text_rect.width - ui::pxf(2.0f))
-	{
-		self.input_scroll = cursor_x - text_rect.width + ui::pxf(2.0f);
-	}
-	if (cursor_x - self.input_scroll < 0.0f) self.input_scroll = cursor_x;
+	float cursor_x   = ui::text_caret_x(editor_font, view, metrics.font_size, (usz)console.input.cursor);
+	float text_width = ui::measure_text(editor_font, view, metrics.font_size);
+	self.input_scroll = ui::text_scroll_to_caret(cursor_x, text_rect.width - ui::pxf(2.0f), self.input_scroll);
 	if (text_width <= text_rect.width) self.input_scroll = 0.0f;
 
 	rl::begin_scissor_mode((int)text_rect.x, (int)text_rect.y, (int)text_rect.width, (int)text_rect.height);
@@ -625,8 +618,8 @@ fn void ConsolePanel.draw(
 		{ text_rect.x - self.input_scroll, text_y },
 		metrics.font_size,
 		0.0f,
-		theme::current()
-		.panel_text);
+		input_style.text
+	);
 	float caret_x = text_rect.x - self.input_scroll + cursor_x;
 	if (self.completion_active)
 	{
@@ -648,8 +641,8 @@ fn void ConsolePanel.draw(
 	}
 	rl::draw_rectangle_rec(
 		{ .x = caret_x, .y = input.y + ui::pxf(6.0f), .width = 1.0f, .height = input.height - ui::pxf(12.0f) },
-		theme::current()
-		.panel_caret);
+		input_style.caret
+	);
 	rl::end_scissor_mode();
 
 	for (int i = 0; i < BUTTON_COUNT; i++)
