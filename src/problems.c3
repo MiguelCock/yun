@@ -154,13 +154,14 @@ fn int Problems.selected_entry(&self)
 
 fn void Problems.clamp_scroll(&self)
 {
-	int rows = (int)self.rows.len();
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	if (self.selected >= self.scroll + MAX_VISIBLE_ROWS) self.scroll = self.selected - MAX_VISIBLE_ROWS + 1;
-	int max_scroll = rows - MAX_VISIBLE_ROWS;
-	if (max_scroll < 0) max_scroll = 0;
-	if (self.scroll > max_scroll) self.scroll = max_scroll;
-	if (self.scroll < 0) self.scroll = 0;
+	ui::ScrollList list = {
+		.bounds = { .height = (float)MAX_VISIBLE_ROWS },
+		.row_height = 1.0f,
+		.row_count = (int)self.rows.len(),
+		.scroll = self.scroll,
+	};
+	list.ensure_visible(self.selected);
+	self.scroll = list.scroll;
 }
 
 fn void Problems.move_selection(&self, int delta)
@@ -344,14 +345,14 @@ fn void Problems.draw(&self, RLFont font)
 	float ts   = ui::text_scale();
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion.offset(ui::pxf(8.0f));
-	ui::floating_panel(panel, theme::current().panel_bg, theme::current().panel_border);
+	ui::panel_draw(panel, ui::modal_style());
 
 	float icon_px = icons::icon_size(18);
 	icons::draw(
 		icons::IconKind.PROBLEMS,
 		{ .x = panel.x + (float)PADDING * s, .y = panel.y + (float)PADDING * s, .width = icon_px, .height = icon_px },
 		theme::current()
-		.panel_header);
+		.header_text);
 	@pool()
 	{
 		String title = string::format(tmem, "Problems (%d)", (long)self.entries.len());
@@ -389,47 +390,57 @@ fn void Problems.draw(&self, RLFont font)
 	int shown = (int)self.rows.len() - self.scroll;
 	if (shown > max_rows) shown = max_rows;
 	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)panel.width - 4, (int)((float)shown * row_h));
-	RLVector2 mouse = rl::get_mouse_position();
-	int hover_row   = self.row_at(mouse);
-	bool pressed    = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse        = rl::get_mouse_position();
+	int hover_row          = self.row_at(mouse);
+	bool pressed           = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	ui::ListRowStyle style = ui::list_row_style();
+	ui::ScrollList list = {
+		.bounds = {
+			.x = panel.x + 2.0f,
+			.y = list_y,
+			.width = panel.width - 4.0f,
+			.height = (float)max_rows * row_h,
+		},
+		.row_height = row_h,
+		.row_count = (int)self.rows.len(),
+		.scroll = self.scroll,
+	};
 	for (int slot = 0; slot < max_rows; slot++)
 	{
 		int index = self.scroll + slot;
 		if (index >= (int)self.rows.len()) break;
 		ProblemRow row = self.rows[index];
-		float row_y    = list_y + (float)slot * row_h;
+		Rect row_rect  = list.row_rect(index);
 
 		if (row.header)
 		{
-			draw_text(font, row.label, panel.x + (float)PADDING * s, row_y + 3.0f * s, 15.0f * ts, theme::current()
-				.panel_header);
+			ui::section_draw(
+				font,
+				{
+					.x = panel.x,
+					.y = row_rect.y,
+					.width = panel.width,
+					.height = row_h,
+				},
+				row.label,
+				-1,
+				15.0f * ts
+			);
 			continue;
 		}
 
-		if (index == self.selected)
-		{
-			ui::row(
+		ui::ControlState state = index == self.selected ? ui::ControlState.SELECTED
+			: ui::control_state_from(
 				{
-					.x = panel.x + 2.0f,
-					.y = row_y,
-					.width = panel.width - 4.0f,
-					.height = row_h,
-				},
-				theme::current()
-				.panel_selected);
-		}
-		else if (index == hover_row)
+					.hovered = index == hover_row,
+					.pressed = index == hover_row && pressed,
+				}
+			);
+		if (index == hover_row && ui::pointer_in(panel, mouse))
 		{
-			ui::row(
-				{
-					.x = panel.x + 2.0f,
-					.y = row_y,
-					.width = panel.width - 4.0f,
-					.height = row_h,
-				},
-				pressed ? theme::current()
-				.panel_selected : theme::current().panel_bg_alt);
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 		}
+		ui::list_row_draw(font, row_rect, "", "", 16.0f * ts, state, style);
 		ProblemEntry* entry = self.entry_at(row.entry);
 		if (!entry) continue;
 		@pool()
@@ -446,35 +457,25 @@ fn void Problems.draw(&self, RLFont font)
 				font,
 				label,
 				panel.x + (float)PADDING * s + 16.0f * s,
-				row_y + 3.0f * s,
+				row_rect.y + 3.0f * s,
 				16.0f * ts,
-				theme::current()
-				.panel_text);
+				ui::list_row_text_color(state, style)
+			);
 		};
 	}
 	rl::end_scissor_mode();
-	if ((int)self.rows.len() > max_rows)
-	{
-		Rect track = {
-			.x = panel.x + panel.width - (float)ui::px(5),
-			.y = list_y,
-			.width = (float)ui::px(3),
-			.height = (float)max_rows * row_h,
-		};
-		ui::draw_scrollbar(track, (float)self.rows.len(), (float)max_rows, (float)self.scroll, false, theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
-	}
+	Rect track = {
+		.x = panel.x + panel.width - (float)ui::px(5),
+		.y = list_y,
+		.width = (float)ui::px(3),
+		.height = (float)max_rows * row_h,
+	};
+	list.draw_scrollbar(track);
 }
 
 fn float text_width(RLFont font, String text)
 {
-	if (text.len == 0) return 0.0f;
-	float width = 0.0f;
-	@pool()
-	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), 14.0f * ui::text_scale(), 0.0f)[0];
-	};
-	return width;
+	return ui::measure_text(font, text, 14.0f * ui::text_scale());
 }
 
 fn void wrap_text(Allocator allocator, RLFont font, float max_width, String text, List{String}* out)
@@ -560,7 +561,10 @@ fn void draw_tooltip(String message, RLVector2 screen_pos, RLFont font)
 		if (panel.x < 4.0f) panel.x = 4.0f;
 		if (panel.y < 4.0f) panel.y = 4.0f;
 
-		ui::panel(panel, theme::current().panel_bg_alt, theme::current().panel_border);
+		ui::PanelStyle style = ui::panel_style();
+		style.fill = theme::current().tooltip_bg;
+		style.border = theme::current().tooltip_border;
+		ui::panel_draw(panel, style);
 		for (int i = 0; i < count; i++)
 		{
 			draw_text(
@@ -570,7 +574,7 @@ fn void draw_tooltip(String message, RLVector2 screen_pos, RLFont font)
 				panel.y + 6.0f * s + (float)i * line_h,
 				14.0f * ts,
 				theme::current()
-				.panel_text);
+				.tooltip_text);
 		}
 	};
 }
