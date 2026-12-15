@@ -316,13 +316,19 @@ fn void Project.reset(&self)
 	self.clear_jump();
 }
 
-fn float jump_fade(double now, double until, double duration)
+fn float jump_fade_for(double now, double until, double duration, bool reduced_motion)
 {
 	if (duration <= 0.0) return 0.0f;
 	float t = (float)((until - now) / duration);
 	if (t < 0.0f) t = 0.0f;
 	if (t > 1.0f) t = 1.0f;
+	if (reduced_motion) return t > 0.0f ? 1.0f : 0.0f;
 	return t;
+}
+
+fn float jump_fade(double now, double until, double duration)
+{
+	return jump_fade_for(now, until, duration, false);
 }
 
 fn void Project.mark_jump(&self, String path, usz line, double now)

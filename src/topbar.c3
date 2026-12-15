@@ -135,6 +135,11 @@ fn float ease_expand(float t)
 	return t * t * (3.0f - 2.0f * t);
 }
 
+fn float expand_step(float dt, bool reduced_motion)
+{
+	return reduced_motion ? 1.0f : dt / EXPAND_SECONDS;
+}
+
 fn float TopBar.button_width(&self, usz index)
 {
 	CommandDef def = commands::bar_command(index);
@@ -208,7 +213,7 @@ fn float TopBar.status_start(&self)
 
 fn void TopBar.update_expansion(&self, RLVector2 mouse, bool focused)
 {
-	float step = ui::animations() ? rl::get_frame_time() / EXPAND_SECONDS : 1.0f;
+	float step = expand_step(rl::get_frame_time(), ui::reduced_motion());
 	usz count  = commands::bar_command_count();
 	for (usz i = 0; i < count && i < MAX_BAR_SLOTS; i++)
 	{

@@ -1826,14 +1826,7 @@ fn int Panel.page_at(&self, RLVector2 mouse)
 {
 	for (int i = 0; i < (int)settings::SettingPage.COUNT; i++)
 	{
-		if (mouse[0] >= self.page_rect(i)
-			.x && mouse[0] <= self.page_rect(i)
-				.x + self.page_rect(i)
-					.width && mouse[1] >= self.page_rect(i)
-						.y && mouse[1] <= self.page_rect(i).y + self.page_rect(i).height)
-		{
-			return i;
-		}
+		if (ui::pointer_in(self.page_rect(i), mouse)) return i;
 	}
 	return -1;
 }
@@ -2277,34 +2270,38 @@ fn void Panel.update(
 	Rect panel      = self.panel_rect();
 	Rect outer      = self.outer_rect();
 	RLVector2 mouse = rl::get_mouse_position();
-	bool inside     = mouse[0] >= outer.x && mouse[0] <= outer.x + outer.width && mouse[1] >= outer.y
-		&& mouse[1] <= outer.y + outer.height;
-	if (!inside)
+	if (!ui::pointer_in(outer, mouse))
 	{
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
 		return;
 	}
 
+	Rect global_scope  = self.scope_rect(false);
+	Rect project_scope = self.scope_rect(true);
+	int hover_page     = self.page_at(mouse);
+	if (hover_page >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	if (ui::pointer_in(global_scope, mouse)) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	if (project_open && ui::pointer_in(project_scope, mouse))
+	{
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	}
+	if (keys_page && self.filter_at(mouse) >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	if (ui::pointer_in(self.field_rect(), mouse)) ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+
 	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
-		int page = self.page_at(mouse);
-		if (page >= 0)
+		if (hover_page >= 0)
 		{
 			self.consumed = true;
-			self.set_page((settings::SettingPage)page);
+			self.set_page((settings::SettingPage)hover_page);
 			return;
 		}
-		Rect global_scope  = self.scope_rect(false);
-		Rect project_scope = self.scope_rect(true);
-		if (mouse[0] >= global_scope.x && mouse[0] <= global_scope.x + global_scope.width && mouse[1] >= global_scope.y
-			&& mouse[1] <= global_scope.y + global_scope.height)
+		if (ui::pointer_in(global_scope, mouse))
 		{
 			self.scope = settings::SettingLayer.GLOBAL;
 			return;
 		}
-		if (project_open && mouse[0] >= project_scope.x && mouse[0] <= project_scope.x + project_scope.width
-			&& mouse[1] >= project_scope.y
-			&& mouse[1] <= project_scope.y + project_scope.height)
+		if (project_open && ui::pointer_in(project_scope, mouse))
 		{
 			self.scope = settings::SettingLayer.PROJECT;
 			return;
@@ -2344,6 +2341,7 @@ fn void Panel.update(
 	int row = self.row_at(mouse);
 	if (row >= 0 && self.rows[row].kind != RowKind.HEADER)
 	{
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 		if (row != self.selected)
 		{
 			self.selected = row;

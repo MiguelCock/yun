@@ -151,12 +151,14 @@ fn void Completion.refilter(&self, PieceTable* table, usz cursor)
 
 fn void Completion.clamp_scroll(&self)
 {
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	if (self.selected >= self.scroll + VISIBLE_ROWS) self.scroll = self.selected - VISIBLE_ROWS + 1;
-	int max_scroll = (int)self.order.len() - VISIBLE_ROWS;
-	if (max_scroll < 0) max_scroll = 0;
-	if (self.scroll > max_scroll) self.scroll = max_scroll;
-	if (self.scroll < 0) self.scroll = 0;
+	ui::ScrollList list = {
+		.bounds = { .height = (float)VISIBLE_ROWS },
+		.row_height = 1.0f,
+		.row_count = (int)self.order.len(),
+		.scroll = self.scroll,
+	};
+	list.ensure_visible(self.selected);
+	self.scroll = list.scroll;
 }
 
 fn void Completion.move(&self, int delta)
@@ -334,43 +336,46 @@ fn void Completion.draw(
 	if (panel.x < (float)ui::px(4)) panel.x = (float)ui::px(4);
 	if (panel.y < (float)ui::px(4)) panel.y = (float)ui::px(4);
 
-	ui::panel(panel, theme::current().panel_bg, theme::current().panel_border);
+	ui::popover_draw(panel);
 
+	float row_h                = (float)ui::px(ROW_HEIGHT);
+	ui::ListRowStyle row_style = ui::list_row_style();
+	ui::ScrollList list = {
+		.bounds = {
+			.x = panel.x + 2.0f,
+			.y = panel.y + (float)ui::px(3),
+			.width = panel.width - 4.0f,
+			.height = (float)rows * row_h,
+		},
+		.row_height = row_h,
+		.row_count = (int)self.order.len(),
+		.scroll = self.scroll,
+	};
 	rl::begin_scissor_mode((int)panel.x + 2, (int)panel.y + 2, (int)panel.width - 4, (int)panel.height - 4);
 	for (int slot = 0; slot < VISIBLE_ROWS; slot++)
 	{
 		int index = self.scroll + slot;
 		if (index >= (int)self.order.len()) break;
 		lsp::CompletionItem item = self.items[self.order[index]];
-		float row_y              = panel.y + (float)ui::px(3) + (float)slot * (float)ui::px(ROW_HEIGHT);
-		if (index == self.selected)
-		{
-			ui::row(
-				{
-					.x = panel.x + 2.0f,
-					.y = row_y,
-					.width = panel.width - 4.0f,
-					.height = (float)ui::px(ROW_HEIGHT),
-				},
-				theme::current()
-				.panel_selected);
-		}
+		Rect row_rect            = list.row_rect(index);
+		ui::ControlState state   = index == self.selected ? ui::ControlState.SELECTED : ui::ControlState.NORMAL;
+		ui::list_row_draw(font, row_rect, "", "", (float)ui::tpx(15), state, row_style);
 		draw_text(
 			font,
 			kind_label(item.kind),
 			panel.x + (float)ui::px(6),
-			row_y + (float)ui::px(2),
+			row_rect.y + (float)ui::px(2),
 			(float)ui::tpx(13),
 			theme::current()
-			.panel_header);
+			.header_text);
 		draw_text(
 			font,
 			item.label,
 			panel.x + (float)ui::px(KIND_WIDTH),
-			row_y + (float)ui::px(1),
+			row_rect.y + (float)ui::px(1),
 			(float)ui::tpx(15),
-			theme::current()
-			.panel_text);
+			ui::list_row_text_color(state, row_style)
+		);
 		if (item.detail.len > 0)
 		{
 			@pool()
@@ -380,10 +385,10 @@ fn void Completion.draw(
 					font,
 					detail,
 					panel.x + (float)ui::px(KIND_WIDTH) + (float)ui::px(120),
-					row_y + (float)ui::px(3),
+					row_rect.y + (float)ui::px(3),
 					(float)ui::tpx(13),
-					theme::current()
-					.panel_dim);
+					row_style.meta
+				);
 			};
 		}
 	}

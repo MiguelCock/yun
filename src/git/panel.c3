@@ -171,7 +171,7 @@ fn Rect Panel.rect(&self, Canvas* canvas)
 
 fn bool Panel.contains_screen(&self, Canvas* canvas, RLVector2 point)
 {
-	return self.visible && rect_contains(self.rect(canvas), point);
+	return self.visible && ui::pointer_in(self.rect(canvas), point);
 }
 
 fn Rect Panel.branch_rect(&self, Canvas* canvas)
@@ -336,23 +336,22 @@ fn void Panel.page_selection(&self, int direction, int visible)
 	for (int i = 0; i < visible; i++) self.move_selection(direction);
 }
 
+fn ui::ScrollList Panel.list_scroll(&self, Canvas* canvas)
+{
+	return git_scroll_list(self.list_rect(canvas), (int)self.rows.len(), self.scroll);
+}
+
 fn int Panel.visible_rows(&self, Canvas* canvas)
 {
-	Rect list = self.list_rect(canvas);
-	int rows  = (int)(list.height / ui::pxf(ROW_H));
-	return rows < 1 ? 1 : rows;
+	return self.list_scroll(canvas).visible_rows();
 }
 
 fn void Panel.ensure_visible(&self, Canvas* canvas)
 {
 	if (self.selected < 0) return;
-	int visible = self.visible_rows(canvas);
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	if (self.selected >= self.scroll + visible) self.scroll = self.selected - visible + 1;
-	int max = (int)self.rows.len() - visible;
-	if (max < 0) max = 0;
-	if (self.scroll > max) self.scroll = max;
-	if (self.scroll < 0) self.scroll = 0;
+	ui::ScrollList list = self.list_scroll(canvas);
+	list.ensure_visible(self.selected);
+	self.scroll = list.scroll;
 }
 
 fn PanelRow* Panel.selected_row(&self)
@@ -369,8 +368,19 @@ fn GitEntry* Panel.entry_for(&self, State* git, int index)
 
 fn bool rect_contains(Rect rect, RLVector2 point)
 {
-	return point[0] >= rect.x && point[0] <= rect.x + rect.width && point[1] >= rect.y
-		&& point[1] <= rect.y + rect.height;
+	return ui::pointer_in(rect, point);
+}
+
+fn ui::ScrollList git_scroll_list(Rect bounds, int row_count, int scroll)
+{
+	float row_height = ui::pxf(ROW_H);
+	if (bounds.height < row_height) bounds.height = row_height;
+	return {
+		.bounds = bounds,
+		.row_height = row_height,
+		.row_count = row_count,
+		.scroll = scroll,
+	};
 }
 
 fn bool ctrl_down()
@@ -715,23 +725,30 @@ fn Rect Panel.branch_modal_rect(&self, Canvas* canvas)
 	};
 }
 
-fn int Panel.branch_visible_rows(&self, Canvas* canvas)
+fn Rect Panel.branch_list_rect(&self, Canvas* canvas)
 {
 	Rect modal   = self.branch_modal_rect(canvas);
+	float list_y = modal.y + ui::pxf(38.0f);
 	float list_h = modal.height - ui::pxf(92.0f);
-	int rows     = (int)(list_h / ui::pxf(ROW_H));
-	return rows < 1 ? 1 : rows;
+	return { .x = modal.x, .y = list_y, .width = modal.width, .height = list_h };
 }
 
-fn void Panel.ensure_branch_visible(&self, Canvas* canvas)
+fn ui::ScrollList Panel.branch_scroll_list(&self, State* git, Canvas* canvas)
+{
+	return git_scroll_list(self.branch_list_rect(canvas), (int)git.branches.len(), self.branch_scroll);
+}
+
+fn int Panel.branch_visible_rows(&self, Canvas* canvas)
+{
+	return git_scroll_list(self.branch_list_rect(canvas), 0, 0).visible_rows();
+}
+
+fn void Panel.ensure_branch_visible(&self, State* git, Canvas* canvas)
 {
 	if (self.branch_selected < 0) return;
-	int visible = self.branch_visible_rows(canvas);
-	if (self.branch_selected < self.branch_scroll) self.branch_scroll = self.branch_selected;
-	if (self.branch_selected >= self.branch_scroll + visible)
-	{
-		self.branch_scroll = self.branch_selected - visible + 1;
-	}
+	ui::ScrollList list = self.branch_scroll_list(git, canvas);
+	list.ensure_visible(self.branch_selected);
+	self.branch_scroll = list.scroll;
 }
 
 fn void Panel.open_branch_picker(&self, State* git)
@@ -895,7 +912,7 @@ fn void Panel.handle_branch_key(&self, State* git, Canvas* canvas, double now)
 	{
 		self.switch_selected_branch(git);
 	}
-	self.ensure_branch_visible(canvas);
+	self.ensure_branch_visible(git, canvas);
 }
 
 fn bool Panel.can_remote(&self, State* git)
@@ -1090,10 +1107,9 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 			self.branch_selected = (int)git.branches.len() - 1;
 		}
 		if (self.branch_selected < 0 && git.branches.len() > 0) self.branch_selected = 0;
-		int max_scroll = (int)git.branches.len() - self.branch_visible_rows(canvas);
-		if (max_scroll < 0) max_scroll = 0;
-		if (self.branch_scroll > max_scroll) self.branch_scroll = max_scroll;
-		if (self.branch_scroll < 0) self.branch_scroll = 0;
+		ui::ScrollList list_scroll = self.branch_scroll_list(git, canvas);
+		list_scroll.clamp();
+		self.branch_scroll = list_scroll.scroll;
 		Rect modal = self.branch_modal_rect(canvas);
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
@@ -1125,13 +1141,11 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 				}
 				return true;
 			}
-			float list_y = modal.y + ui::pxf(38.0f);
-			float list_h = modal.height - ui::pxf(92.0f);
-			Rect list    = { .x = modal.x, .y = list_y, .width = modal.width, .height = list_h };
+			Rect list = self.branch_list_rect(canvas);
 			if (rect_contains(list, mouse))
 			{
-				int row = self.branch_scroll + (int)((mouse[1] - list.y) / ui::pxf(ROW_H));
-				if (row >= 0 && row < (int)git.branches.len()) self.branch_selected = row;
+				int row = list_scroll.row_at(mouse);
+				if (row >= 0) self.branch_selected = row;
 				return true;
 			}
 			Rect switch_button = {
@@ -1350,8 +1364,8 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		}
 		if (rect_contains(list, mouse))
 		{
-			int row = self.scroll + (int)((mouse[1] - list.y) / ui::pxf(ROW_H));
-			if (row >= 0 && row < (int)self.rows.len() && row_is_file(self.rows[row].kind))
+			int row = self.list_scroll(canvas).row_at(mouse);
+			if (row >= 0 && row_is_file(self.rows[row].kind))
 			{
 				self.selected = row;
 				self.commit_focus = false;
@@ -1361,16 +1375,15 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		return true;
 	}
 
-	if (inside && rl::get_mouse_wheel_move() != 0.0f)
+	float wheel = rl::get_mouse_wheel_move();
+	if (inside && wheel != 0.0f)
 	{
 		Rect list = self.list_rect(canvas);
 		if (rect_contains(list, mouse))
 		{
-			self.scroll -= (int)rl::get_mouse_wheel_move() * SCROLL_LINES;
-			int max = (int)self.rows.len() - self.visible_rows(canvas);
-			if (max < 0) max = 0;
-			if (self.scroll < 0) self.scroll = 0;
-			if (self.scroll > max) self.scroll = max;
+			ui::ScrollList list_scroll = self.list_scroll(canvas);
+			(void)list_scroll.handle_wheel(mouse, wheel, SCROLL_LINES);
+			self.scroll = list_scroll.scroll;
 			return true;
 		}
 	}

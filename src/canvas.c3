@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::skin;
 import yun::theme;
+import yun::ui;
 
 const float BASE_CELL                  = 64.0f;
 const float MIN_GRID_PX                = 16.0f;
@@ -316,6 +317,11 @@ fn RLVector2 screen_to_world_camera(RLCamera2D camera, RLVector2 screen)
 
 fn void Canvas.apply_inertia(&self, float dt)
 {
+	if (ui::reduced_motion())
+	{
+		self.velocity = { 0.0f, 0.0f };
+		return;
+	}
 	float speed_sq = self.velocity[0] * self.velocity[0] + self.velocity[1] * self.velocity[1];
 	if (speed_sq <= g_canvas_settings.inertia_min_speed * g_canvas_settings.inertia_min_speed)
 	{
@@ -459,7 +465,9 @@ fn void Canvas.ensure_item_visible(&self, Rect item, float margin_ratio)
 
 fn void Canvas.ease_camera(&self, float dt)
 {
-	if (!g_canvas_settings.smoothing)
+	bool reduced = ui::reduced_motion();
+	if (reduced) self.velocity = { 0.0f, 0.0f };
+	if (!g_canvas_settings.smoothing || reduced)
 	{
 		self.camera = self.target;
 		self.following = false;

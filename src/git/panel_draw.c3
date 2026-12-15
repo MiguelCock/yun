@@ -6,47 +6,15 @@ import yun::canvas;
 import yun::theme;
 import yun::ui;
 
-fn void draw_section(Rect row, String label, int count, float text_size)
-{
-	rl::draw_text_ex(
-		ui::font(),
-		label.zstr_tcopy(),
-		{ row.x + ui::pxf(PAD), row.y + (row.height - text_size) * 0.5f },
-		text_size,
-		0.0f,
-		theme::current()
-		.panel_header);
-	@pool()
-	{
-		String count_text = string::format(tmem, "%d", (long)count);
-		float width       = rl::measure_text_ex(ui::font(), count_text.zstr_tcopy(), text_size, 0.0f)[0];
-		rl::draw_text_ex(
-			ui::font(),
-			count_text.zstr_tcopy(),
-			{ row.x + row.width - ui::pxf(PAD) - width, row.y + (row.height - text_size) * 0.5f },
-			text_size,
-			0.0f,
-			theme::current()
-			.panel_dim);
-	};
-}
-
 fn void draw_button(Rect rect, String label, bool enabled, float text_size)
 {
+	ui::ButtonStyle style  = ui::button_style();
 	ui::ControlState state = ui::control_state(rect, enabled, false);
-	RLColor fill = ui::control_fill(state, theme::current()
-		.panel_field, theme::current().topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt);
-	RLColor text = ui::control_text(state, theme::current().panel_text, theme::current().panel_disabled);
-	ui::rounded_rect(rect, ui::row_radius(), fill);
-	float width = rl::measure_text_ex(ui::font(), label.zstr_tcopy(), text_size, 0.0f)[0];
-	rl::draw_text_ex(
-		ui::font(),
-		label.zstr_tcopy(),
-		{ rect.x + (rect.width - width) * 0.5f, rect.y + (rect.height - text_size) * 0.5f },
-		text_size,
-		0.0f,
-		text
-	);
+	ui::button_draw(ui::font(), rect, label, text_size, state, style);
+	if (enabled && ui::pointer_in(rect, rl::get_mouse_position()))
+	{
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	}
 }
 
 fn void Panel.draw_branch(&self, State* git, Rect header, float text_size)
@@ -57,6 +25,29 @@ fn void Panel.draw_branch(&self, State* git, Rect header, float text_size)
 		.width = header.width,
 		.height = ui::pxf(BRANCH_H),
 	};
+	RLVector2 mouse            = rl::get_mouse_position();
+	ui::ListRowStyle row_style = ui::list_row_style();
+	ui::ControlState state = ui::control_state_full(
+		row,
+		mouse,
+		rl::is_mouse_button_down(rl::RLMouseButton.LEFT),
+		true,
+		false,
+		false,
+		false
+	);
+	RLColor fill = ui::list_row_fill(state, row_style);
+	if (fill[3] != 0)
+	{
+		ui::row(
+			{ .x = row.x + ui::pxf(4.0f), .y = row.y, .width = row.width - ui::pxf(8.0f), .height = row.height },
+			fill
+		);
+	}
+	if (ui::pointer_in(row, mouse) && (state == ui::ControlState.HOVER || state == ui::ControlState.PRESSED))
+	{
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	}
 	@pool()
 	{
 		String label;
@@ -106,8 +97,8 @@ fn void Panel.draw_branch(&self, State* git, Rect header, float text_size)
 			{ row.x + ui::pxf(PAD), row.y + (row.height - text_size) * 0.5f },
 			text_size,
 			0.0f,
-			theme::current()
-			.panel_dim);
+			row_style.meta
+		);
 	};
 }
 
@@ -120,9 +111,14 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 		.width = commit.width - ui::pxf(PAD * 2.0f),
 		.height = ui::pxf(46.0f),
 	};
-	ui::rounded_rect(message, ui::row_radius(), theme::current().panel_field);
-	RLColor border = self.commit_focus ? theme::current().card_focus : theme::current().panel_border;
-	ui::rounded_rect_lines(message, ui::row_radius(), 1.0f, border);
+	ui::TextFieldStyle field_style = ui::text_field_style();
+	ui::rounded_rect(message, field_style.radius, field_style.bg);
+	RLColor border = self.commit_focus ? field_style.focus_border : field_style.border;
+	ui::rounded_rect_lines(message, field_style.radius, 1.0f, border);
+	if (ui::pointer_in(message, rl::get_mouse_position()))
+	{
+		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+	}
 
 	if (self.message_len == 0)
 	{
@@ -132,8 +128,8 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 			{ message.x + ui::pxf(6.0f), message.y + ui::pxf(6.0f) },
 			text_size,
 			0.0f,
-			theme::current()
-			.panel_disabled);
+			field_style.placeholder
+		);
 	}
 	else
 	{
@@ -164,8 +160,8 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 						{ message.x + ui::pxf(6.0f), (float)y },
 						text_size,
 						0.0f,
-						theme::current()
-						.panel_text);
+						field_style.text
+					);
 				};
 				if (self.message_cursor >= line_start && self.message_cursor <= i)
 				{
@@ -173,7 +169,7 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 					@pool()
 					{
 						String prefix = text[0:column];
-						float width   = rl::measure_text_ex(ui::font(), prefix.zstr_tcopy(), text_size, 0.0f)[0];
+						float width   = ui::measure_text(ui::font(), prefix, text_size);
 						rl::draw_rectangle_rec(
 							{
 								.x = message.x + ui::pxf(6.0f) + width,
@@ -181,8 +177,8 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 								.width = 1.0f,
 								.height = text_size,
 							},
-							theme::current()
-							.panel_caret);
+							field_style.caret
+						);
 					};
 				}
 			}
@@ -238,9 +234,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 	if (!self.branch_open) return;
 	Rect panel = self.rect(canvas);
 	Rect modal = self.branch_modal_rect(canvas);
-	rl::draw_rectangle_rec(panel, { 0, 0, 0, 120 });
-	ui::rounded_rect(modal, ui::corner_radius(), theme::current().panel_bg_alt);
-	ui::rounded_rect_lines(modal, ui::corner_radius(), 1.0f, theme::current().panel_border);
+	ui::modal_scrim(panel);
+	ui::modal_panel(modal);
 	rl::draw_text_ex(
 		ui::font(),
 		self.branch_create ? "New branch" : "Switch branch",
@@ -282,43 +277,20 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			.width = modal.width - ui::pxf(28.0f),
 			.height = ui::pxf(28.0f),
 		};
-		ui::rounded_rect(field, ui::row_radius(), theme::current().panel_field);
-		ui::rounded_rect_lines(field, ui::row_radius(), 1.0f, theme::current().card_focus);
-		String input = self.branch_input_view();
-		if (input.len == 0)
+		ui::TextFieldStyle field_style = ui::text_field_style();
+		field_style.padding_x = ui::pxf(6.0f);
+		field_style.padding_y = ui::pxf(5.0f);
+		ui::TextFieldView field_view = {
+			.text = self.branch_input_view(),
+			.placeholder = "branch-name",
+			.caret = (usz)self.branch_input_len,
+			.scroll = 0.0f,
+			.active = true,
+		};
+		ui::text_field_draw(ui::font(), field, field_view, text_size, ui::ControlState.FOCUSED, field_style);
+		if (ui::pointer_in(field, rl::get_mouse_position()))
 		{
-			rl::draw_text_ex(
-				ui::font(),
-				"branch-name",
-				{ field.x + ui::pxf(6.0f), field.y + ui::pxf(5.0f) },
-				text_size,
-				0.0f,
-				theme::current()
-				.panel_disabled);
-		}
-		else
-		{
-			@pool()
-			{
-				rl::draw_text_ex(
-					ui::font(),
-					input.zstr_tcopy(),
-					{ field.x + ui::pxf(6.0f), field.y + ui::pxf(5.0f) },
-					text_size,
-					0.0f,
-					theme::current()
-					.panel_text);
-				float width = rl::measure_text_ex(ui::font(), input.zstr_tcopy(), text_size, 0.0f)[0];
-				rl::draw_rectangle_rec(
-					{
-						.x = field.x + ui::pxf(7.0f) + width,
-						.y = field.y + ui::pxf(5.0f),
-						.width = 1.0f,
-						.height = text_size
-					},
-					theme::current()
-					.panel_caret);
-			};
+			ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 		}
 		Rect create = {
 			.x = modal.x + ui::pxf(14.0f),
@@ -337,9 +309,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 		return;
 	}
 
-	float list_y = modal.y + ui::pxf(38.0f);
-	float list_h = modal.height - ui::pxf(92.0f);
-	Rect list    = { .x = modal.x, .y = list_y, .width = modal.width, .height = list_h };
+	Rect list                  = self.branch_list_rect(canvas);
+	ui::ScrollList branch_list = self.branch_scroll_list(git, canvas);
 	rl::begin_scissor_mode((int)list.x, (int)list.y, (int)list.width, (int)list.height);
 	if (git.branches.len() == 0)
 	{
@@ -352,31 +323,37 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			ui::loading_state(ui::font(), list, "Loading branches...");
 		}
 	}
-	int last = math::min(self.branch_scroll + self.branch_visible_rows(canvas), (int)git.branches.len());
+	int last                   = math::min(self.branch_scroll + branch_list.visible_rows(), (int)git.branches.len());
+	RLVector2 mouse            = rl::get_mouse_position();
+	bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	ui::ListRowStyle row_style = ui::list_row_style();
 	for (int i = self.branch_scroll; i < last; i++)
 	{
-		GitBranch* branch = &git.branches[i];
-		Rect row = {
-			.x = list.x,
-			.y = list.y + (float)(i - self.branch_scroll) * ui::pxf(ROW_H),
-			.width = list.width,
-			.height = ui::pxf(ROW_H),
-		};
-		if (i == self.branch_selected)
+		GitBranch* branch      = &git.branches[i];
+		Rect row               = branch_list.row_rect(i);
+		bool selected          = i == self.branch_selected;
+		ui::ControlState state = ui::control_state_full(row, mouse, mouse_down, true, false, selected, false);
+		RLColor fill           = ui::list_row_fill(state, row_style);
+		if (fill[3] != 0)
 		{
 			ui::row(
 				{ .x = row.x + ui::pxf(4.0f), .y = row.y, .width = row.width - ui::pxf(8.0f), .height = row.height },
-				theme::current()
-				.panel_selected);
+				fill
+			);
 		}
+		if (ui::pointer_in(row, mouse))
+		{
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+		}
+		RLColor name_color = ui::list_row_text_color(state, row_style);
 		rl::draw_text_ex(
 			ui::font(),
 			branch.current ? "*" : " ",
 			{ row.x + ui::pxf(10.0f), row.y + ui::pxf(2.0f) },
 			(float)ui::tpx(13),
 			0.0f,
-			theme::current()
-			.panel_dim);
+			row_style.meta
+		);
 		@pool()
 		{
 			rl::draw_text_ex(
@@ -385,27 +362,22 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 				{ row.x + ui::pxf(24.0f), row.y + ui::pxf(2.0f) },
 				(float)ui::tpx(13),
 				0.0f,
-				theme::current()
-				.panel_text);
+				name_color
+			);
 		};
 		if (branch.upstream.len > 0)
 		{
 			@pool()
 			{
-				float width = rl::measure_text_ex(
-					ui::font(),
-					branch.upstream.zstr_tcopy(),
-					(float)ui::tpx(11),
-					0.0f
-				)[0];
+				float width = ui::measure_text(ui::font(), branch.upstream, (float)ui::tpx(11));
 				rl::draw_text_ex(
 					ui::font(),
 					branch.upstream.zstr_tcopy(),
 					{ row.x + row.width - width - ui::pxf(10.0f), row.y + ui::pxf(4.0f) },
 					(float)ui::tpx(11),
 					0.0f,
-					theme::current()
-					.panel_dim);
+					row_style.meta
+				);
 			};
 		}
 	}
@@ -433,40 +405,22 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 {
 	if (!self.visible) return;
-	Rect panel     = self.rect(canvas);
-	Rect header    = self.header_rect(canvas);
-	Rect list      = self.list_rect(canvas);
-	RLColor border = self.focused ? theme::current().card_focus : theme::current().panel_border;
-	rl::draw_rectangle_rec(panel, theme::current().panel_bg);
-	rl::draw_rectangle_rec(
-		{ .x = panel.x + panel.width - 1.0f, .y = panel.y, .width = 1.0f, .height = panel.height },
-		border
-	);
-	rl::draw_rectangle_rec(
-		{ .x = panel.x, .y = panel.y, .width = panel.width, .height = header.height },
-		theme::current()
-		.panel_bg_alt);
-	ui::separator_h({ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f });
-	rl::draw_text_ex(
-		ui::font(),
-		"SOURCE CONTROL",
-		{ header.x + ui::pxf(PAD), header.y + (header.height - (float)ui::tpx(14)) * 0.5f },
-		(float)ui::tpx(14),
-		0.0f,
-		theme::current()
-		.panel_header);
+	Rect panel           = self.rect(canvas);
+	Rect header          = self.header_rect(canvas);
+	Rect list            = self.list_rect(canvas);
+	ui::PanelStyle style = ui::panel_style();
+	style.radius = 0.0f;
+	if (self.focused) style.border = theme::current().focus_ring;
+	ui::panel_draw(panel, style);
+	ui::panel_header_draw(ui::font(), header, "SOURCE CONTROL", (float)ui::tpx(14), style);
 
-
-
-	{
-		Rect refresh = {
-			.x = header.x + header.width - ui::pxf(64.0f),
-			.y = header.y + ui::pxf(5.0f),
-			.width = ui::pxf(56.0f),
-			.height = ui::pxf(20.0f),
-		};
-		draw_button(refresh, "Refresh", true, (float)ui::tpx(12));
-	}
+	Rect refresh = {
+		.x = header.x + header.width - ui::pxf(64.0f),
+		.y = header.y + ui::pxf(5.0f),
+		.width = ui::pxf(56.0f),
+		.height = ui::pxf(20.0f),
+	};
+	draw_button(refresh, "Refresh", true, (float)ui::tpx(12));
 
 	self.draw_branch(git, header, (float)ui::tpx(13));
 
@@ -508,15 +462,14 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 	}
 	else
 	{
-		int last = math::min(self.scroll + self.visible_rows(canvas), (int)self.rows.len());
+		ui::ScrollList list_scroll = self.list_scroll(canvas);
+		int last                   = math::min(self.scroll + list_scroll.visible_rows(), (int)self.rows.len());
+		RLVector2 mouse            = rl::get_mouse_position();
+		bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+		ui::ListRowStyle row_style = ui::list_row_style();
 		for (int i = self.scroll; i < last; i++)
 		{
-			Rect row = {
-				.x = list.x,
-				.y = list.y + (float)(i - self.scroll) * ui::pxf(ROW_H),
-				.width = list.width,
-				.height = ui::pxf(ROW_H),
-			};
+			Rect row         = list_scroll.row_rect(i);
 			PanelRow current = self.rows[i];
 			if (!row_is_file(current.kind))
 			{
@@ -524,13 +477,13 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				switch (current.kind)
 				{
 					case PanelRowKind.CONFLICT_HEADER:
-						draw_section(section, "Merge Changes", self.conflicts, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Merge Changes", self.conflicts, (float)ui::tpx(12));
 					case PanelRowKind.STAGED_HEADER:
-						draw_section(section, "Staged Changes", self.staged, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Staged Changes", self.staged, (float)ui::tpx(12));
 					case PanelRowKind.CHANGES_HEADER:
-						draw_section(section, "Changes", self.changes, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Changes", self.changes, (float)ui::tpx(12));
 					case PanelRowKind.UNTRACKED_HEADER:
-						draw_section(section, "Untracked", self.untracked, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Untracked", self.untracked, (float)ui::tpx(12));
 					case PanelRowKind.FILE_CONFLICT:
 					case PanelRowKind.FILE_STAGED:
 					case PanelRowKind.FILE_UNSTAGED:
@@ -539,7 +492,10 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				}
 				continue;
 			}
-			if (i == self.selected)
+			bool selected          = i == self.selected;
+			ui::ControlState state = ui::control_state_full(row, mouse, mouse_down, true, false, selected, false);
+			RLColor fill           = ui::list_row_fill(state, row_style);
+			if (fill[3] != 0)
 			{
 				ui::row(
 					{
@@ -548,8 +504,12 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 						.width = row.width - ui::pxf(8.0f),
 						.height = row.height
 					},
-					theme::current()
-					.panel_selected);
+					fill
+				);
+			}
+			if (ui::pointer_in(row, mouse))
+			{
+				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 			}
 			GitEntry* entry = self.entry_for(git, current.entry);
 			if (!entry) continue;
@@ -571,8 +531,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 					{ row.x + ui::pxf(26.0f), row.y + ui::pxf(3.0f) },
 					(float)ui::tpx(13),
 					0.0f,
-					theme::current()
-					.panel_text);
+					ui::list_row_text_color(state, row_style)
+				);
 			};
 		}
 	}
@@ -612,15 +572,14 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 
 	if (self.confirm_open)
 	{
-		rl::draw_rectangle_rec(panel, { 0, 0, 0, 120 });
+		ui::modal_scrim(panel);
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(150.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(50.0f),
 			.width = ui::pxf(300.0f),
 			.height = ui::pxf(100.0f),
 		};
-		ui::rounded_rect(modal, ui::corner_radius(), theme::current().panel_bg_alt);
-		ui::rounded_rect_lines(modal, ui::corner_radius(), 1.0f, theme::current().panel_border);
+		ui::modal_panel(modal);
 		rl::draw_text_ex(
 			ui::font(),
 			"Discard changes?",
@@ -655,15 +614,14 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 
 	if (self.error_open)
 	{
-		rl::draw_rectangle_rec(panel, { 0, 0, 0, 140 });
+		ui::modal_scrim(panel);
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(90.0f),
 			.width = ui::pxf(340.0f),
 			.height = ui::pxf(180.0f),
 		};
-		ui::rounded_rect(modal, ui::corner_radius(), theme::current().panel_bg_alt);
-		ui::rounded_rect_lines(modal, ui::corner_radius(), 1.0f, theme::current().panel_border);
+		ui::modal_panel(modal);
 		rl::draw_text_ex(
 			ui::font(),
 			git.error.message.zstr_tcopy(),

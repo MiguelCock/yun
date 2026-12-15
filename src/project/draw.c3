@@ -233,15 +233,8 @@ fn void Project.draw_cards(
 	git::GitStatus* git_status
 )
 {
-	double elapsed = rl::get_time() - self.last_input_time;
-	int blink_ms   = editor::settings().caret_blink_ms;
-	bool caret_on  = true;
-	if (blink_ms > 0)
-	{
-		float period = (float)blink_ms / 1000.0f;
-		float phase  = (float)elapsed - math::floor((float)elapsed / period) * period;
-		caret_on = phase < period * 0.5f;
-	}
+	double elapsed        = rl::get_time() - self.last_input_time;
+	bool caret_on         = ui::caret_visible(elapsed, editor::settings().caret_blink_ms);
 	Rect visible          = expand_rect(visible_world_rect(camera), DRAW_CULL_MARGIN);
 	RLVector2 mouse_world = canvas::screen_to_world_camera(camera, rl::get_mouse_position());
 
@@ -413,8 +406,8 @@ fn void Project.draw_cards(
 				double now = rl::get_time();
 				if (now < self.jump_until)
 				{
-					float fade    = jump_fade(now, self.jump_until, self.jump_highlight_seconds);
-					RLColor base  = theme::current().card_focus;
+					float fade = jump_fade_for(now, self.jump_until, self.jump_highlight_seconds, ui::reduced_motion());
+					RLColor base = theme::current().card_focus;
 					RLColor color = { base[0], base[1], base[2], (char)(fade * (float)JUMP_HIGHLIGHT_ALPHA) };
 					Rect line_rect = {
 						.x = text.x,

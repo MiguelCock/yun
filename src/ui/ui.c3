@@ -25,7 +25,10 @@ int g_cursor_priority      = -1;
 bool g_animations          =  true;
 
 const double TOOLTIP_DELAY_SECONDS = 0.35;
-const float MOTION_SECONDS         = 0.14f;
+const float DURATION_FAST          = 0.10f;
+const float DURATION_BASE          = 0.14f;
+const float DURATION_SLOW          = 0.24f;
+const float MOTION_SECONDS         = DURATION_BASE;
 
 fn void set_font(RLFont font, int size)
 {
@@ -63,30 +66,96 @@ fn bool animations()
 	return g_animations;
 }
 
+fn bool reduced_motion()
+{
+	return !g_animations;
+}
+
+enum Easing : int
+{
+	LINEAR,
+	OUT_CUBIC,
+	SMOOTHSTEP,
+}
+
+fn float ease_out_cubic(float t)
+{
+	t = math::clamp(t, 0.0f, 1.0f);
+	float u = 1.0f - t;
+	return 1.0f - u * u * u;
+}
+
+fn float ease_smoothstep(float t)
+{
+	t = math::clamp(t, 0.0f, 1.0f);
+	return t * t * (3.0f - 2.0f * t);
+}
+
+fn float ease_apply(Easing easing, float t)
+{
+	switch (easing)
+	{
+		case Easing.LINEAR:
+			return math::clamp(t, 0.0f, 1.0f);
+		case Easing.OUT_CUBIC:
+			return ease_out_cubic(t);
+		case Easing.SMOOTHSTEP:
+			return ease_smoothstep(t);
+	}
+}
+
 struct Motion
 {
 	float value;
+	float start;
+	float target;
+	float progress;
+	float duration;
+	Easing easing;
 }
 
-fn void Motion.update(&self, bool visible)
+fn void Motion.configure(&self, float duration, Easing easing = Easing.LINEAR)
 {
-	float target = visible ? 1.0f : 0.0f;
+	self.duration = duration > 0.0f ? duration : DURATION_BASE;
+	self.easing = easing;
+}
+
+fn void Motion.update_target(&self, float target, float dt = -1.0f)
+{
+	target = math::clamp(target, 0.0f, 1.0f);
+	if (target != self.target)
+	{
+		self.start = self.value;
+		self.target = target;
+		self.progress = 0.0f;
+	}
 	if (!g_animations)
 	{
-		self.value = target;
+		self.value = self.target;
+		self.start = self.target;
+		self.progress = 1.0f;
 		return;
 	}
-	float step = rl::get_frame_time() / MOTION_SECONDS;
-	if (self.value < target)
-	{
-		self.value += step;
-		if (self.value > target) self.value = target;
-	}
-	else if (self.value > target)
-	{
-		self.value -= step;
-		if (self.value < target) self.value = target;
-	}
+	float delta = dt;
+	if (delta < 0.0f) delta = rl::get_frame_time();
+	if (delta < 0.0f) delta = 0.0f;
+	float span     = math::abs(self.target - self.start);
+	float duration = self.duration > 0.0f ? self.duration : DURATION_BASE;
+	if (span > 0.0f) duration *= span;
+	self.progress += delta / duration;
+	if (self.progress > 1.0f) self.progress = 1.0f;
+	float eased = ease_apply(self.easing, self.progress);
+	self.value = self.start + (self.target - self.start) * eased;
+}
+
+fn void Motion.update(&self, bool visible, float dt = -1.0f)
+{
+	self.update_target(visible ? 1.0f : 0.0f, dt);
+}
+
+fn float Motion.alpha(&self, float scale = 1.0f)
+{
+	return math::clamp(self.value, 0.0f, 1.0f) * scale;
 }
 
 fn float Motion.offset(&self, float distance)
@@ -94,6 +163,21 @@ fn float Motion.offset(&self, float distance)
 	return (1.0f - self.value) * distance;
 }
 
+fn bool caret_blink_visible(double elapsed, int blink_ms)
+{
+	if (blink_ms <= 0) return true;
+	float period = (float)blink_ms / 1000.0f;
+	if (period <= 0.0f) return true;
+	float time  = (float)elapsed;
+	float phase = time - math::floor(time / period) * period;
+	return phase < period * 0.5f;
+}
+
+fn bool caret_visible(double elapsed, int blink_ms)
+{
+	if (reduced_motion()) return true;
+	return caret_blink_visible(elapsed, blink_ms);
+}
 
 fn float measure_text(RLFont font, String text, float size)
 {
@@ -274,6 +358,8 @@ enum ControlState : int
 	HOVER,
 	PRESSED,
 	FOCUSED,
+	SELECTED,
+	TOGGLED,
 	DISABLED,
 }
 
@@ -284,12 +370,7 @@ fn bool pointer_in(Rect r, RLVector2 point)
 
 fn ControlState control_state_at(Rect r, RLVector2 mouse, bool mouse_down, bool enabled, bool focused)
 {
-	if (!enabled) return ControlState.DISABLED;
-	bool hovered = pointer_in(r, mouse);
-	if (hovered && mouse_down) return ControlState.PRESSED;
-	if (hovered) return ControlState.HOVER;
-	if (focused) return ControlState.FOCUSED;
-	return ControlState.NORMAL;
+	return control_state_full(r, mouse, mouse_down, enabled, focused, false, false);
 }
 
 fn ControlState control_state(Rect r, bool enabled, bool focused)
@@ -305,12 +386,29 @@ fn ControlState control_state(Rect r, bool enabled, bool focused)
 
 fn RLColor control_fill(ControlState state, RLColor normal, RLColor hover, RLColor pressed, RLColor disabled)
 {
+	return control_fill_full(state, normal, hover, pressed, pressed, pressed, disabled);
+}
+
+fn RLColor control_fill_full(
+	ControlState state,
+	RLColor normal,
+	RLColor hover,
+	RLColor pressed,
+	RLColor selected,
+	RLColor toggled,
+	RLColor disabled
+)
+{
 	switch (state)
 	{
 		case ControlState.HOVER:
 			return hover;
 		case ControlState.PRESSED:
 			return pressed;
+		case ControlState.SELECTED:
+			return selected;
+		case ControlState.TOGGLED:
+			return toggled;
 		case ControlState.DISABLED:
 			return disabled;
 		case ControlState.NORMAL:
@@ -326,7 +424,7 @@ fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 
 fn void focus_ring(Rect r)
 {
-	rounded_rect_lines(r, row_radius(), 2.0f, theme::current().card_focus);
+	rounded_rect_lines(r, row_radius(), 2.0f, theme::current().focus_ring);
 }
 
 fn void reset_cursor()
@@ -374,6 +472,7 @@ fn void tooltip(String text)
 
 fn bool tooltip_ready(double since, double now)
 {
+	if (reduced_motion()) return true;
 	return now - since >= TOOLTIP_DELAY_SECONDS;
 }
 
@@ -413,9 +512,9 @@ fn void draw_tooltip(RLFont font)
 		.height = height,
 	};
 	tip = clamp_tooltip(tip, g_tooltip_anchor, (float)rl::get_screen_width(), (float)rl::get_screen_height());
-	panel(tip, theme::current().panel_bg_alt, theme::current().panel_border);
+	panel(tip, theme::current().tooltip_bg, theme::current().tooltip_border);
 	rl::draw_text_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, theme::current()
-		.panel_text);
+		.tooltip_text);
 	if (chip_width > 0.0f)
 	{
 		Rect chip = {
@@ -424,7 +523,7 @@ fn void draw_tooltip(RLFont font)
 			.width = chip_width,
 			.height = height - pxf(8.0f),
 		};
-		rounded_rect(chip, row_radius(), theme::current().panel_selected);
+		rounded_rect(chip, row_radius(), theme::current().tooltip_shortcut_bg);
 		rl::draw_text_ex(
 			font,
 			(ZString)g_tooltip_shortcut.ptr,
@@ -432,7 +531,7 @@ fn void draw_tooltip(RLFont font)
 			chip_size,
 			0.0f,
 			theme::current()
-			.panel_text);
+			.tooltip_shortcut_text);
 	}
 }
 
@@ -542,32 +641,17 @@ fn void loading_state(RLFont font, Rect area, String label)
 
 fn void separator_h(Rect r)
 {
-	rounded_rect(r, 0.0f, theme::current().panel_border);
+	rounded_rect(r, 0.0f, theme::current().separator);
 }
 
 fn void separator_v(Rect r)
 {
-	rounded_rect(r, 0.0f, theme::current().panel_border);
+	rounded_rect(r, 0.0f, theme::current().separator);
 }
 
 fn void panel_shadow(Rect r)
 {
-	for (int i = 3; i >= 1; i--)
-	{
-		float offset  = pxf((float)i);
-		RLColor color = theme::current().panel_border;
-		color[3] = (char)(10 * i);
-		rounded_rect(
-			{
-				.x = r.x - offset,
-				.y = r.y - offset,
-				.width = r.width + offset * 2.0f,
-				.height = r.height + offset * 2.0f
-			},
-			corner_radius(),
-			color
-		);
-	}
+	panel_shadow_styled(r, corner_radius(), theme::current().shadow);
 }
 
 fn void floating_panel(Rect r, RLColor fill, RLColor border)

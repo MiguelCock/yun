@@ -881,6 +881,19 @@ fn void Search.chip_rects(&self, Rect* case_rect, Rect* word_rect)
 	*word_rect = { .x = panel.x + pad + w + 6.0f * s, .y = y, .width = w, .height = h };
 }
 
+fn Rect Search.query_rect(&self)
+{
+	float s    = ui::scale();
+	Rect panel = self.panel_rect();
+	float pad  = 10.0f * s;
+	return {
+		.x = panel.x + pad,
+		.y = panel.y + pad,
+		.width = panel.width - pad * 2.0f,
+		.height = 30.0f * s,
+	};
+}
+
 fn Rect Search.replace_rect(&self)
 {
 	float s    = ui::scale();
@@ -1026,26 +1039,22 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	}
 
 	// Mouse: fields and chips.
-	RLVector2 mouse = rl::get_mouse_position();
-	float s_mouse   = ui::scale();
-	Rect query_rect = {
-		.x = self.panel_rect()
-		.x + 10.0f * s_mouse, .y = self.panel_rect()
-			.y + 10.0f * s_mouse, .width = self.panel_rect().width - 20.0f * s_mouse, .height = 30.0f * s_mouse, };
+	RLVector2 mouse   = rl::get_mouse_position();
+	Rect query_rect   = self.query_rect();
 	Rect replace_rect = self.replace_rect();
 	Rect case_rect;
 	Rect word_rect;
 	self.chip_rects(&case_rect, &word_rect);
-	bool case_over = rect_contains(case_rect, mouse);
-	bool word_over = rect_contains(word_rect, mouse);
+	bool case_over = ui::pointer_in(case_rect, mouse);
+	bool word_over = ui::pointer_in(word_rect, mouse);
 	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
-		if (rect_contains(query_rect, mouse))
+		if (ui::pointer_in(query_rect, mouse))
 		{
 			self.field = 0;
 			return target;
 		}
-		if (self.replace_open && rect_contains(replace_rect, mouse))
+		if (self.replace_open && ui::pointer_in(replace_rect, mouse))
 		{
 			self.field = 1;
 			return target;
@@ -1073,22 +1082,6 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	return target;
 }
 
-fn bool rect_contains(Rect r, RLVector2 point)
-{
-	return point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height;
-}
-
-fn float text_width(RLFont font, String text, float size)
-{
-	if (text.len == 0) return 0.0f;
-	float width = 0.0f;
-	@pool()
-	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
-	};
-	return width;
-}
-
 fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
 {
 	if (text.len == 0) return;
@@ -1105,70 +1098,80 @@ fn void Search.draw(&self, RLFont font)
 	float s    = ui::scale();
 	float ts   = ui::text_scale();
 	Rect panel = self.panel_rect();
-	ui::floating_panel(panel, theme::current().panel_bg, theme::current().panel_border);
+	ui::popover_draw(panel);
 
-	float pad     = 10.0f * s;
-	float field_h = 30.0f * s;
-	Rect field    = { .x = panel.x + pad, .y = panel.y + pad, .width = panel.width - pad * 2.0f, .height = field_h };
-	ui::rounded_rect(field, ui::row_radius(), theme::current().panel_field);
-	ui::rounded_rect_lines(field, ui::row_radius(), self.field == 0 ? 2.0f : 1.0f, self.field == 0 ? theme::current()
-		.topbar_hover : theme::current().panel_border);
+	float pad                      = 10.0f * s;
+	Rect field                     = self.query_rect();
+	ui::TextFieldStyle field_style = ui::text_field_style();
+	field_style.padding_x = 6.0f * s;
+	field_style.padding_y = 7.0f * s;
+	String query       = self.query_view();
+	bool query_focused = self.field == 0;
+	ui::TextFieldView query_view = {
+		.text = query,
+		.placeholder = "Search in project...",
+		.caret = query.len,
+		.scroll = 0.0f,
+		.active = query_focused && query.len > 0,
+	};
+	ui::text_field_draw(
+		font,
+		field,
+		query_view,
+		15.0f * ts,
+		query_focused ? ui::ControlState.FOCUSED : ui::ControlState.NORMAL,
+		field_style
+	);
 
-	String query  = self.query_view();
-	float query_w = text_width(font, query, 15.0f * ts);
-	draw_text(font, query, field.x + 6.0f * s, field.y + 7.0f * s, 15.0f * ts, theme::current().panel_text);
-	if (query.len == 0)
-	{
-		draw_text(font, "Search in project...", field.x + 6.0f * s, field.y + 7.0f * s, 15.0f * ts, theme::current()
-			.panel_dim);
-	}
-	else if (self.field == 0)
-	{
-		rl::draw_rectangle(
-			(int)(field.x + 6.0f * s + query_w + 1.0f),
-			(int)(field.y + 6.0f * s),
-			2,
-			(int)(16.0f * s),
-			theme::current()
-			.panel_caret);
-	}
-
+	Rect replace_rect = self.replace_rect();
 	if (self.replace_open)
 	{
-		Rect replace = self.replace_rect();
-		ui::rounded_rect(replace, ui::row_radius(), theme::current().panel_field);
-		ui::rounded_rect_lines(
-			replace,
-			ui::row_radius(),
-			self.field == 1 ? 2.0f : 1.0f,
-			self.field == 1 ? theme::current()
-			.topbar_hover : theme::current().panel_border);
-		String replacement    = self.replacement_view();
-		RLColor replace_color = self.field == 1 ? theme::current().panel_text : theme::current().panel_dim;
-		draw_text(font, replacement, replace.x + 6.0f * s, replace.y + 7.0f * s, 15.0f * ts, replace_color);
-		if (replacement.len == 0)
-		{
-			draw_text(font, "Replace with...", replace.x + 6.0f * s, replace.y + 7.0f * s, 15.0f * ts, theme::current()
-				.panel_dim);
-		}
-		if (self.field == 1)
-		{
-			float rw = text_width(font, replacement, 15.0f * ts);
-			rl::draw_rectangle(
-				(int)(replace.x + 6.0f * s + rw + 1.0f),
-				(int)(replace.y + 6.0f * s),
-				2,
-				(int)(16.0f * s),
-				theme::current()
-				.panel_caret);
-		}
+		ui::TextFieldStyle replace_style = field_style;
+		replace_style.text = self.field == 1 ? theme::current().panel_text : theme::current().panel_dim;
+		String replacement   = self.replacement_view();
+		bool replace_focused = self.field == 1;
+		ui::TextFieldView replace_view = {
+			.text = replacement,
+			.placeholder = "Replace with...",
+			.caret = replacement.len,
+			.scroll = 0.0f,
+			.active = replace_focused,
+		};
+		ui::text_field_draw(
+			font,
+			replace_rect,
+			replace_view,
+			15.0f * ts,
+			replace_focused ? ui::ControlState.FOCUSED : ui::ControlState.NORMAL,
+			replace_style
+		);
 	}
 
+	RLVector2 mouse = rl::get_mouse_position();
+	bool pressed    = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	Rect case_rect;
 	Rect word_rect;
 	self.chip_rects(&case_rect, &word_rect);
-	draw_chip(font, case_rect, "Case", self.case_sensitive, s);
-	draw_chip(font, word_rect, "Word", self.whole_word, s);
+	ui::ChipStyle chip_style = ui::chip_style();
+	chip_style.border_enabled = true;
+	bool case_over = ui::pointer_in(case_rect, mouse);
+	ui::ControlState case_state = ui::control_state_from(
+		{
+			.hovered = case_over,
+			.pressed = case_over && pressed,
+			.toggled = self.case_sensitive,
+		}
+	);
+	ui::chip_draw(font, case_rect, "Case", 14.0f * ts, case_state, chip_style);
+	bool word_over = ui::pointer_in(word_rect, mouse);
+	ui::ControlState word_state = ui::control_state_from(
+		{
+			.hovered = word_over,
+			.pressed = word_over && pressed,
+			.toggled = self.whole_word,
+		}
+	);
+	ui::chip_draw(font, word_rect, "Word", 14.0f * ts, word_state, chip_style);
 
 	float status_y = case_rect.y + case_rect.height + 6.0f * s;
 	@pool()
@@ -1198,11 +1201,18 @@ fn void Search.draw(&self, RLFont font)
 	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
 	float list_h = panel.y + panel.height - list_y - pad;
 	if (list_h < 0.0f) list_h = 0.0f;
-	float row_h     = 20.0f * s;
-	float header_h  = 22.0f * s;
-	RLVector2 mouse = rl::get_mouse_position();
-	int hover_row   = self.row_at_mouse(mouse);
-	bool pressed    = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	float row_h    = 20.0f * s;
+	float header_h = 22.0f * s;
+	int hover_row  = self.row_at_mouse(mouse);
+	if (ui::pointer_in(field, mouse) || (self.replace_open && ui::pointer_in(replace_rect, mouse)))
+	{
+		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+	}
+	else if (case_over || word_over || hover_row >= 0)
+	{
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	}
+	ui::ListRowStyle row_style = ui::list_row_style();
 
 	int ordinal = 0;
 	int flat    = 0;
@@ -1213,14 +1223,11 @@ fn void Search.draw(&self, RLFont font)
 	{
 		if (ordinal >= self.scroll)
 		{
-			draw_text(
-				font,
-				self.relative(self.groups[g].path),
-				panel.x + pad,
-				y + 3.0f * s,
-				14.0f * ts,
-				theme::current()
-				.panel_header);
+			Rect header_rect = ui::section_rect(
+				{ .x = panel.x, .y = y, .width = panel.width, .height = header_h },
+				header_h
+			);
+			ui::section_draw(font, header_rect, self.relative(self.groups[g].path), -1, 14.0f * ts);
 			y += header_h;
 			if (y > panel.y + panel.height) break;
 		}
@@ -1230,30 +1237,21 @@ fn void Search.draw(&self, RLFont font)
 			SearchMatch* match = &self.groups[g].matches[m];
 			if (ordinal >= self.scroll)
 			{
-				if (flat == self.selected)
-				{
-					ui::row(
-						{
-							.x = panel.x + 2.0f,
-							.y = y,
-							.width = panel.width - 4.0f,
-							.height = row_h,
-						},
-						theme::current()
-						.panel_selected);
-				}
-				else if (flat == hover_row)
-				{
-					ui::row(
-						{
-							.x = panel.x + 2.0f,
-							.y = y,
-							.width = panel.width - 4.0f,
-							.height = row_h,
-						},
-						pressed ? theme::current()
-						.panel_selected : theme::current().panel_bg_alt);
-				}
+				ui::ControlState row_state = ui::control_state_from(
+					{
+						.hovered = flat == hover_row && flat != self.selected,
+						.pressed = flat == hover_row && flat != self.selected && pressed,
+						.selected = flat == self.selected,
+					}
+				);
+				Rect row_rect = {
+					.x = panel.x + 2.0f,
+					.y = y,
+					.width = panel.width - 4.0f,
+					.height = row_h,
+				};
+				RLColor row_fill = ui::list_row_fill(row_state, row_style);
+				if (row_fill[3] != 0) ui::row(row_rect, row_fill);
 				@pool()
 				{
 					String label = string::format(
@@ -1264,7 +1262,7 @@ fn void Search.draw(&self, RLFont font)
 						match.preview
 					);
 					draw_text(font, label, panel.x + pad + 12.0f * s, y + 2.0f * s, 14.0f * ts, theme::current()
-						.panel_text);
+						.list_text);
 				};
 				y += row_h;
 				if (y > panel.y + panel.height)
@@ -1305,16 +1303,4 @@ fn void Search.draw(&self, RLFont font)
 			theme::current()
 			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
 	}
-}
-
-fn void draw_chip(RLFont font, Rect r, String label, bool on, float s)
-{
-	float ts = ui::text_scale();
-	ui::rounded_rect(r, ui::row_radius(), on ? theme::current().panel_selected : theme::current().findbar_chip);
-	ui::rounded_rect_lines(r, ui::row_radius(), 1.0f, theme::current().panel_border);
-	@pool()
-	{
-		float w = text_width(font, label, 14.0f * ts);
-		draw_text(font, label, r.x + (r.width - w) / 2.0f, r.y + 4.0f * s, 14.0f * ts, theme::current().panel_text);
-	};
 }

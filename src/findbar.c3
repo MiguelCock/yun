@@ -342,56 +342,30 @@ fn int FindBar.update(
 
 fn void draw_field(RLFont font, Rect field, String text, bool active)
 {
-	ui::rounded_rect(field, ui::row_radius(), theme::current().panel_field);
-	ui::rounded_rect_lines(field, ui::row_radius(), 1.0f, active ? theme::current()
-		.panel_border : theme::current().findbar_chip);
-	if (text.len > 0)
-	{
-		@pool()
+	ui::TextFieldStyle style = ui::text_field_style();
+	style.padding_x = (float)ui::px(4);
+	style.padding_y = (float)ui::px(3);
+	ui::text_field_draw(
+		font,
+		field,
 		{
-			rl::draw_text_ex(
-				font,
-				text.zstr_tcopy(),
-				{ field.x + (float)ui::px(4), field.y + (float)ui::px(3) },
-				(float)ui::tpx(15),
-				0.0f,
-				theme::current()
-				.panel_text);
-		};
-	}
-	if (active)
-	{
-		@pool()
-		{
-			float width = text.len > 0 ? rl::measure_text_ex(font, text.zstr_tcopy(), (float)ui::tpx(15), 0.0f)[0]
-				: 0.0f;
-			rl::draw_rectangle(
-				(int)(field.x + (float)ui::px(5) + width),
-				(int)(field.y + (float)ui::px(3)),
-				2,
-				ui::px(16),
-				theme::current()
-				.panel_caret);
-		};
-	}
+			.text = text,
+			.placeholder = "",
+			.caret = text.len,
+			.scroll = 0.0f,
+			.active = active,
+		},
+		(float)ui::tpx(15),
+		ui::control_state_from({ .focused = active }),
+		style
+	);
 }
 
 fn void draw_chip(RLFont font, Rect chip, String label, bool toggled)
 {
-	ui::rounded_rect(chip, ui::row_radius(), toggled ? theme::current().panel_selected : theme::current().findbar_chip);
-	@pool()
-	{
-		ZString z      = label.zstr_tcopy();
-		RLVector2 size = rl::measure_text_ex(font, z, (float)ui::tpx(13), 0.0f);
-		rl::draw_text_ex(
-			font,
-			z,
-			{ chip.x + (chip.width - size[0]) / 2.0f, chip.y + (chip.height - size[1]) / 2.0f },
-			(float)ui::tpx(13),
-			0.0f,
-			theme::current()
-			.panel_text);
-	};
+	ui::ChipStyle style = ui::chip_style();
+	style.padding_x = 0.0f;
+	ui::chip_draw(font, chip, label, (float)ui::tpx(13), ui::control_state_from({ .toggled = toggled }), style);
 }
 
 fn void FindBar.draw_matches(
@@ -424,10 +398,10 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 {
 	if (!self.open) return;
 
-	Rect bar = self.bar_rect(card_rect, metrics);
-	rl::draw_rectangle_rec(bar, theme::current().panel_bg_alt);
-	rl::draw_line_ex({ bar.x, bar.y + bar.height }, { bar.x + bar.width, bar.y + bar.height }, 1.0f, theme::current()
-		.panel_border);
+	Rect bar                 = self.bar_rect(card_rect, metrics);
+	ui::PanelStyle bar_style = ui::panel_style();
+	bar_style.radius = 0.0f;
+	ui::panel_header_draw(font, bar, "", (float)ui::tpx(13), bar_style);
 
 	float x      = bar.x + (float)ui::px(PADDING);
 	float y      = bar.y + (float)ui::px(PADDING) - (float)ui::px(2);

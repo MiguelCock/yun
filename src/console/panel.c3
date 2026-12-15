@@ -186,18 +186,26 @@ fn Rect console_panel_rect(
 	};
 }
 
+fn ui::ScrollList console_scroll_state(int lines, int visible, int scroll)
+{
+	return {
+		.bounds = { .x = 0.0f, .y = 0.0f, .width = 1.0f, .height = (float)visible },
+		.row_height = 1.0f,
+		.row_count = lines,
+		.scroll = scroll,
+	};
+}
+
 fn int console_max_scroll(int lines, int visible)
 {
-	int max = lines - visible;
-	return max > 0 ? max : 0;
+	return console_scroll_state(lines, visible, 0).max_scroll();
 }
 
 fn int console_clamp_scroll(int scroll, int lines, int visible)
 {
-	int max = console_max_scroll(lines, visible);
-	if (scroll < 0) return 0;
-	if (scroll > max) return max;
-	return scroll;
+	ui::ScrollList list = console_scroll_state(lines, visible, scroll);
+	list.clamp();
+	return list.scroll;
 }
 
 fn float console_clamp_hscroll(float offset, float content_width, float view_width)
@@ -323,16 +331,11 @@ fn Rect console_new_tab_rect(ConsoleManager* manager, Rect header)
 	};
 }
 
-fn bool rect_contains(Rect r, RLVector2 point)
-{
-	return point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height;
-}
-
 fn int console_tab_at(ConsoleManager* manager, Rect header, RLVector2 mouse)
 {
 	for (int i = 0; i < (int)manager.sessions.len(); i++)
 	{
-		if (rect_contains(console_tab_rect(header, i), mouse)) return i;
+		if (ui::pointer_in(console_tab_rect(header, i), mouse)) return i;
 	}
 	return -1;
 }
@@ -599,20 +602,26 @@ fn int ConsolePanel.max_scroll(&self, Console* console, EditorMetrics metrics)
 
 fn int ConsolePanel.scroll_for(&self, Console* console, EditorMetrics metrics)
 {
-	int lines   = (int)console.buffer.line_count();
-	int visible = self.visible_rows(metrics);
-	if (self.pinned) return console_max_scroll(lines, visible);
-	return console_clamp_scroll(self.scroll, lines, visible);
+	int lines           = (int)console.buffer.line_count();
+	int visible         = self.visible_rows(metrics);
+	ui::ScrollList list = console_scroll_state(lines, visible, self.scroll);
+	if (self.pinned) return list.max_scroll();
+	list.clamp();
+	return list.scroll;
 }
 
 fn void ConsolePanel.scroll_by(&self, Console* console, EditorMetrics metrics, int delta)
 {
 	int lines   = (int)console.buffer.line_count();
 	int visible = self.visible_rows(metrics);
-	int max     = console_max_scroll(lines, visible);
-	if (self.pinned) self.scroll = max;
-	self.scroll = console_clamp_scroll(self.scroll + delta, lines, visible);
-	self.pinned = self.scroll >= max;
+	ui::ScrollList list = console_scroll_state(
+		lines,
+		visible,
+		self.pinned ? console_max_scroll(lines, visible) : self.scroll
+	);
+	list.scroll_by(delta);
+	self.scroll = list.scroll;
+	self.pinned = self.scroll >= list.max_scroll();
 }
 
 fn void ConsolePanel.copy_output(&self, Console* console)
@@ -1298,7 +1307,7 @@ fn void ConsolePanel.update_mouse(
 			}
 			return;
 		}
-		if (rect_contains(console_new_tab_rect(manager, header), mouse))
+		if (ui::pointer_in(console_new_tab_rect(manager, header), mouse))
 		{
 			(void)manager.add_session();
 			ConsolePanel* active = manager.active_panel();
