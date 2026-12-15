@@ -1,7 +1,6 @@
 module yun::notify @test;
 
 import std::math;
-import yun::test_support;
 
 fn void test_init_sets_valid_defaults()
 {
