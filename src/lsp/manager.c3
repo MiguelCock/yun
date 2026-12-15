@@ -18,13 +18,14 @@ struct LspDoc
 	String language;
 	String text;
 	long version;
+	long id;
 	bool opened;
 	bool symbols_requested;
 	List{InlayHint} hints;
 	long hints_version;
 	long hints_request_version;
 	double hints_send_at;
-	int hints_request_id;
+	LspRequestRef hints_request;
 }
 
 struct FileDiagnostics
@@ -47,52 +48,55 @@ struct Lsp
 	bool has_root;
 	List{LspClient*} clients;
 	List{LspDoc} docs;
+	long next_doc_id;
 	List{FileDiagnostics} diag_files;
 	HashMap{String, int} diag_index;
 	bool hover_over;
 	String hover_path;
 	usz hover_offset;
 	double hover_send_at;
-	int hover_request_id;
+	LspRequestRef hover_request;
 	String hover_text;
 	bool hover_valid;
-	int definition_request_id;
+	LspRequestRef definition_request;
 	List{DefinitionTarget} definition_results;
 	bool definition_ready;
-	int completion_request_id;
+	LspRequestRef completion_request;
 	List{CompletionItem} completion_items;
 	bool completion_ready;
 	bool completion_incomplete;
-	int formatting_request_id;
+	LspRequestRef formatting_request;
 	String formatting_path;
+	long formatting_request_version;
+	long formatting_request_doc_id;
 	List{FormattingEdit} formatting_edits;
 	bool formatting_ready;
-	int references_request_id;
+	LspRequestRef references_request;
 	List{DefinitionTarget} reference_results;
 	bool references_ready;
-	int prepare_rename_request_id;
+	LspRequestRef prepare_rename_request;
 	bool prepare_rename_ready;
 	String rename_placeholder;
-	int rename_request_id;
+	LspRequestRef rename_request;
 	WorkspaceEdit rename_edit;
 	bool rename_ready;
-	int code_action_request_id;
+	LspRequestRef code_action_request;
 	List{CodeActionItem} code_actions;
 	bool code_actions_ready;
-	int signature_request_id;
+	LspRequestRef signature_request;
 	String signature_text;
 	String signature_path;
 	usz signature_offset;
 	double signature_send_at;
 	bool signature_ready;
-	int document_symbol_request_id;
+	LspRequestRef document_symbol_request;
 	String document_symbol_path;
 	List{LspSymbol} document_symbol_list;
 	bool document_symbols_ready;
-	int workspace_symbol_request_id;
+	LspRequestRef workspace_symbol_request;
 	List{LspSymbol} workspace_symbol_list;
 	bool workspace_symbols_ready;
-	int semantic_request_id;
+	LspRequestRef semantic_request;
 	String semantic_path;
 	long semantic_request_version;
 	long semantic_requested_version;
@@ -107,6 +111,30 @@ Lsp* active_lsp;
 const LspDiagnostic[] NO_DIAGNOSTICS = { };
 const InlayHint[] NO_INLAY_HINTS     = { };
 const String[] NO_TRIGGERS           = { };
+const double LSP_RESTART_BACKOFF_MIN = 1.0;
+const double LSP_RESTART_BACKOFF_MAX = 8.0;
+const int LSP_MAX_INIT_FAILURES      = 5;
+
+fn double lsp_next_restart_backoff(double backoff)
+{
+	if (backoff <= 0.0) return LSP_RESTART_BACKOFF_MIN;
+	return math::min(backoff * 2.0, LSP_RESTART_BACKOFF_MAX);
+}
+
+fn bool lsp_response_failed(LspResponse* response)
+{
+	return response.is_error || response.message.has_key("error");
+}
+
+fn bool lsp_response_matches(LspClient* client, LspResponse* response, LspRequestRef request, String method)
+{
+	if (!lsp_request_active(request)) return false;
+	if (request.owner != client.owner_id) return false;
+	if (request.generation != client.generation) return false;
+	if (response.generation != request.generation) return false;
+	if (response.id != request.id) return false;
+	return response.method.compare_to(method) == 0;
+}
 
 fn void Lsp.init(&self, Allocator allocator, config::Config* config)
 {
@@ -116,52 +144,55 @@ fn void Lsp.init(&self, Allocator allocator, config::Config* config)
 	self.has_root = false;
 	self.clients.init(allocator);
 	self.docs.init(allocator);
+	self.next_doc_id = 1;
 	self.diag_files.init(allocator);
 	self.diag_index.init(allocator);
 	self.hover_over = false;
 	self.hover_path = "";
 	self.hover_offset = 0;
 	self.hover_send_at = 0.0;
-	self.hover_request_id = -1;
+	self.hover_request = lsp_request_none();
 	self.hover_text = "";
 	self.hover_valid = false;
-	self.definition_request_id = -1;
+	self.definition_request = lsp_request_none();
 	self.definition_results.init(allocator);
 	self.definition_ready = false;
-	self.completion_request_id = -1;
+	self.completion_request = lsp_request_none();
 	self.completion_items.init(allocator);
 	self.completion_ready = false;
 	self.completion_incomplete = false;
-	self.formatting_request_id = -1;
+	self.formatting_request = lsp_request_none();
 	self.formatting_path = "";
+	self.formatting_request_version = -1;
+	self.formatting_request_doc_id = -1;
 	self.formatting_edits.init(allocator);
 	self.formatting_ready = false;
-	self.references_request_id = -1;
+	self.references_request = lsp_request_none();
 	self.reference_results.init(allocator);
 	self.references_ready = false;
-	self.prepare_rename_request_id = -1;
+	self.prepare_rename_request = lsp_request_none();
 	self.prepare_rename_ready = false;
 	self.rename_placeholder = "";
-	self.rename_request_id = -1;
+	self.rename_request = lsp_request_none();
 	lsp_workspace_edit_init(&self.rename_edit, allocator);
 	self.rename_ready = false;
-	self.code_action_request_id = -1;
+	self.code_action_request = lsp_request_none();
 	self.code_actions.init(allocator);
 	self.code_actions_ready = false;
-	self.signature_request_id = -1;
+	self.signature_request = lsp_request_none();
 	self.signature_text = "";
 	self.signature_path = "";
 	self.signature_offset = 0;
 	self.signature_send_at = 0.0;
 	self.signature_ready = false;
-	self.document_symbol_request_id = -1;
+	self.document_symbol_request = lsp_request_none();
 	self.document_symbol_path = "";
 	self.document_symbol_list.init(allocator);
 	self.document_symbols_ready = false;
-	self.workspace_symbol_request_id = -1;
+	self.workspace_symbol_request = lsp_request_none();
 	self.workspace_symbol_list.init(allocator);
 	self.workspace_symbols_ready = false;
-	self.semantic_request_id = -1;
+	self.semantic_request = lsp_request_none();
 	self.semantic_path = "";
 	self.semantic_request_version = -1;
 	self.semantic_requested_version = -1;
@@ -350,7 +381,7 @@ fn void Lsp.clear_hover(&self)
 	self.hover_text = "";
 	self.hover_over = false;
 	self.hover_offset = 0;
-	self.hover_request_id = -1;
+	self.hover_request = lsp_request_none();
 	self.hover_valid = false;
 }
 
@@ -367,7 +398,7 @@ fn void Lsp.clear_definition_results(&self)
 fn bool Lsp.request_definition(&self, String path, PieceTable* table, usz offset)
 {
 	self.clear_definition_results();
-	self.definition_request_id = -1;
+	self.definition_request = lsp_request_none();
 
 	String language   = lsp_language_for_path(path);
 	LspClient* client = self.client_for(language);
@@ -380,7 +411,7 @@ fn bool Lsp.request_definition(&self, String path, PieceTable* table, usz offset
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_document_position_params(tmem, uri, line, character);
-		self.definition_request_id = client.send_request("textDocument/definition", params);
+		self.definition_request = client.send_request("textDocument/definition", params);
 	};
 	return true;
 }
@@ -389,7 +420,7 @@ fn bool Lsp.take_definition(&self, List{DefinitionTarget}* out)
 {
 	if (!self.definition_ready) return false;
 	self.definition_ready = false;
-	self.definition_request_id = -1;
+	self.definition_request = lsp_request_none();
 	*out = self.definition_results;
 	self.definition_results.init(self.allocator);
 	return true;
@@ -414,7 +445,7 @@ fn void Lsp.clear_completion(&self)
 fn bool Lsp.request_completion(&self, String path, PieceTable* table, usz offset, int trigger_kind, String trigger_char)
 {
 	self.clear_completion();
-	self.completion_request_id = -1;
+	self.completion_request = lsp_request_none();
 
 	String language   = lsp_language_for_path(path);
 	LspClient* client = self.client_for(language);
@@ -427,7 +458,7 @@ fn bool Lsp.request_completion(&self, String path, PieceTable* table, usz offset
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_completion_params(tmem, uri, line, character, trigger_kind, trigger_char);
-		self.completion_request_id = client.send_request("textDocument/completion", params);
+		self.completion_request = client.send_request("textDocument/completion", params);
 	};
 	return true;
 }
@@ -436,7 +467,7 @@ fn bool Lsp.take_completion(&self, List{CompletionItem}* out, bool* incomplete)
 {
 	if (!self.completion_ready) return false;
 	self.completion_ready = false;
-	self.completion_request_id = -1;
+	self.completion_request = lsp_request_none();
 	*out = self.completion_items;
 	self.completion_items.init(self.allocator);
 	*incomplete = self.completion_incomplete;
@@ -458,8 +489,10 @@ fn void Lsp.clear_formatting(&self)
 	self.clear_formatting_edits();
 	if (self.formatting_path.len) self.formatting_path.free(self.allocator);
 	self.formatting_path = "";
+	self.formatting_request_version = -1;
+	self.formatting_request_doc_id = -1;
 	self.formatting_ready = false;
-	self.formatting_request_id = -1;
+	self.formatting_request = lsp_request_none();
 }
 
 fn bool Lsp.request_formatting(&self, String path)
@@ -469,22 +502,36 @@ fn bool Lsp.request_formatting(&self, String path)
 	String language   = lsp_language_for_path(path);
 	LspClient* client = self.client_for(language);
 	if (!client || client.status != LspStatus.READY || !client.caps.formatting) return false;
+	sz doc_index     = self.doc_index(path);
+	long doc_version = doc_index >= 0 ? self.docs[doc_index].version : -1;
+	long doc_id      = doc_index >= 0 ? self.docs[doc_index].id : -1;
 
 	@pool()
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_formatting_params(tmem, uri);
-		self.formatting_request_id = client.send_request("textDocument/formatting", params);
+		self.formatting_request = client.send_request("textDocument/formatting", params);
 	};
 	self.formatting_path = path.copy(self.allocator);
+	self.formatting_request_version = doc_version;
+	self.formatting_request_doc_id = doc_id;
 	return true;
 }
 
 fn bool Lsp.take_formatting(&self, List{FormattingEdit}* out, String* path)
 {
 	if (!self.formatting_ready) return false;
+	sz doc_index = self.doc_index(self.formatting_path);
+	if (doc_index < 0 || self.docs[doc_index].version != self.formatting_request_version
+		|| self.docs[doc_index].id != self.formatting_request_doc_id)
+	{
+		self.clear_formatting();
+		return false;
+	}
 	self.formatting_ready = false;
-	self.formatting_request_id = -1;
+	self.formatting_request = lsp_request_none();
+	self.formatting_request_version = -1;
+	self.formatting_request_doc_id = -1;
 	*out = self.formatting_edits;
 	self.formatting_edits.init(self.allocator);
 	*path = self.formatting_path;
@@ -503,7 +550,7 @@ fn void Lsp.clear_references(&self)
 	}
 	self.reference_results.clear();
 	self.references_ready = false;
-	self.references_request_id = -1;
+	self.references_request = lsp_request_none();
 }
 
 fn bool Lsp.request_references(&self, String path, PieceTable* table, usz offset)
@@ -521,7 +568,7 @@ fn bool Lsp.request_references(&self, String path, PieceTable* table, usz offset
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_reference_params(tmem, uri, line, character, true);
-		self.references_request_id = client.send_request("textDocument/references", params);
+		self.references_request = client.send_request("textDocument/references", params);
 	};
 	return true;
 }
@@ -530,7 +577,7 @@ fn bool Lsp.take_references(&self, List{DefinitionTarget}* out)
 {
 	if (!self.references_ready) return false;
 	self.references_ready = false;
-	self.references_request_id = -1;
+	self.references_request = lsp_request_none();
 	*out = self.reference_results;
 	self.reference_results.init(self.allocator);
 	return true;
@@ -541,7 +588,7 @@ fn void Lsp.clear_prepare_rename(&self)
 	if (self.rename_placeholder.len) self.rename_placeholder.free(self.allocator);
 	self.rename_placeholder = "";
 	self.prepare_rename_ready = false;
-	self.prepare_rename_request_id = -1;
+	self.prepare_rename_request = lsp_request_none();
 }
 
 fn bool Lsp.request_prepare_rename(&self, String path, PieceTable* table, usz offset)
@@ -564,7 +611,7 @@ fn bool Lsp.request_prepare_rename(&self, String path, PieceTable* table, usz of
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_document_position_params(tmem, uri, line, character);
-		self.prepare_rename_request_id = client.send_request("textDocument/prepareRename", params);
+		self.prepare_rename_request = client.send_request("textDocument/prepareRename", params);
 	};
 	return true;
 }
@@ -573,7 +620,7 @@ fn bool Lsp.take_prepare_rename(&self, String* placeholder)
 {
 	if (!self.prepare_rename_ready) return false;
 	self.prepare_rename_ready = false;
-	self.prepare_rename_request_id = -1;
+	self.prepare_rename_request = lsp_request_none();
 	*placeholder = self.rename_placeholder;
 	self.rename_placeholder = "";
 	return true;
@@ -584,7 +631,7 @@ fn void Lsp.clear_rename(&self)
 	lsp_workspace_edit_free(&self.rename_edit, self.allocator);
 	lsp_workspace_edit_init(&self.rename_edit, self.allocator);
 	self.rename_ready = false;
-	self.rename_request_id = -1;
+	self.rename_request = lsp_request_none();
 }
 
 fn bool Lsp.request_rename(&self, String path, PieceTable* table, usz offset, String new_name)
@@ -602,7 +649,7 @@ fn bool Lsp.request_rename(&self, String path, PieceTable* table, usz offset, St
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_rename_params(tmem, uri, line, character, new_name);
-		self.rename_request_id = client.send_request("textDocument/rename", params);
+		self.rename_request = client.send_request("textDocument/rename", params);
 	};
 	return true;
 }
@@ -611,7 +658,7 @@ fn bool Lsp.take_rename(&self, WorkspaceEdit* edit)
 {
 	if (!self.rename_ready) return false;
 	self.rename_ready = false;
-	self.rename_request_id = -1;
+	self.rename_request = lsp_request_none();
 	*edit = self.rename_edit;
 	lsp_workspace_edit_init(&self.rename_edit, self.allocator);
 	return true;
@@ -625,7 +672,7 @@ fn void Lsp.clear_code_actions(&self)
 	}
 	self.code_actions.clear();
 	self.code_actions_ready = false;
-	self.code_action_request_id = -1;
+	self.code_action_request = lsp_request_none();
 }
 
 fn bool Lsp.request_code_actions(&self, String path, PieceTable* table, usz offset)
@@ -644,7 +691,7 @@ fn bool Lsp.request_code_actions(&self, String path, PieceTable* table, usz offs
 		String uri = path_to_uri(tmem, path);
 		LspDiagnostic[] file_diagnostics = self.diagnostics_for(path);
 		Object* params = lsp_code_action_params(tmem, uri, line, character, line, character, file_diagnostics);
-		self.code_action_request_id = client.send_request("textDocument/codeAction", params);
+		self.code_action_request = client.send_request("textDocument/codeAction", params);
 	};
 	return true;
 }
@@ -653,7 +700,7 @@ fn bool Lsp.take_code_actions(&self, List{CodeActionItem}* out)
 {
 	if (!self.code_actions_ready) return false;
 	self.code_actions_ready = false;
-	self.code_action_request_id = -1;
+	self.code_action_request = lsp_request_none();
 	*out = self.code_actions;
 	self.code_actions.init(self.allocator);
 	return true;
@@ -668,7 +715,7 @@ fn void Lsp.clear_signature(&self)
 	self.signature_offset = 0;
 	self.signature_send_at = 0.0;
 	self.signature_ready = false;
-	self.signature_request_id = -1;
+	self.signature_request = lsp_request_none();
 }
 
 fn bool lsp_inside_call(PieceTable* table, usz offset, usz* open_offset)
@@ -712,7 +759,7 @@ fn void Lsp.update_signature(&self, double now, String path, PieceTable* table, 
 	}
 	if (self.signature_path.compare_to(path) == 0 && self.signature_offset == offset)
 	{
-		if (self.signature_ready || self.signature_request_id >= 0) return;
+		if (self.signature_ready || lsp_request_active(self.signature_request)) return;
 		if (now < self.signature_send_at) return;
 	}
 	else
@@ -724,7 +771,7 @@ fn void Lsp.update_signature(&self, double now, String path, PieceTable* table, 
 		self.signature_offset = offset;
 		self.signature_send_at = now + 0.12;
 		self.signature_ready = false;
-		self.signature_request_id = -1;
+		self.signature_request = lsp_request_none();
 		return;
 	}
 
@@ -742,7 +789,7 @@ fn void Lsp.update_signature(&self, double now, String path, PieceTable* table, 
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_document_position_params(tmem, uri, line, character);
-		self.signature_request_id = client.send_request("textDocument/signatureHelp", params);
+		self.signature_request = client.send_request("textDocument/signatureHelp", params);
 	};
 }
 
@@ -753,7 +800,7 @@ fn void Lsp.clear_document_symbols(&self)
 	lsp_symbols_free(&self.document_symbol_list, self.allocator);
 	self.document_symbol_list.init(self.allocator);
 	self.document_symbols_ready = false;
-	self.document_symbol_request_id = -1;
+	self.document_symbol_request = lsp_request_none();
 }
 
 fn void Lsp.update_document_symbols(&self, String path)
@@ -774,7 +821,7 @@ fn void Lsp.update_document_symbols(&self, String path)
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_document_symbol_params(tmem, uri);
-		self.document_symbol_request_id = client.send_request("textDocument/documentSymbol", params);
+		self.document_symbol_request = client.send_request("textDocument/documentSymbol", params);
 	};
 }
 
@@ -782,7 +829,7 @@ fn bool Lsp.take_document_symbols(&self, String* path, List{LspSymbol}* out)
 {
 	if (!self.document_symbols_ready) return false;
 	self.document_symbols_ready = false;
-	self.document_symbol_request_id = -1;
+	self.document_symbol_request = lsp_request_none();
 	*out = self.document_symbol_list;
 	self.document_symbol_list.init(self.allocator);
 	*path = self.document_symbol_path;
@@ -795,7 +842,7 @@ fn void Lsp.clear_workspace_symbols(&self)
 	lsp_symbols_free(&self.workspace_symbol_list, self.allocator);
 	self.workspace_symbol_list.init(self.allocator);
 	self.workspace_symbols_ready = false;
-	self.workspace_symbol_request_id = -1;
+	self.workspace_symbol_request = lsp_request_none();
 }
 
 fn bool Lsp.request_workspace_symbols(&self, String query)
@@ -816,7 +863,7 @@ fn bool Lsp.request_workspace_symbols(&self, String query)
 	@pool()
 	{
 		Object* params = lsp_workspace_symbol_params(tmem, query);
-		self.workspace_symbol_request_id = client.send_request("workspace/symbol", params);
+		self.workspace_symbol_request = client.send_request("workspace/symbol", params);
 	};
 	return true;
 }
@@ -825,7 +872,7 @@ fn bool Lsp.take_workspace_symbols(&self, List{LspSymbol}* out)
 {
 	if (!self.workspace_symbols_ready) return false;
 	self.workspace_symbols_ready = false;
-	self.workspace_symbol_request_id = -1;
+	self.workspace_symbol_request = lsp_request_none();
 	*out = self.workspace_symbol_list;
 	self.workspace_symbol_list.init(self.allocator);
 	return true;
@@ -837,7 +884,7 @@ fn void Lsp.clear_semantic_tokens(&self)
 	self.semantic_path = "";
 	self.semantic_tokens.clear();
 	self.semantic_ready = false;
-	self.semantic_request_id = -1;
+	self.semantic_request = lsp_request_none();
 	self.semantic_request_version = -1;
 	self.semantic_requested_version = -1;
 	self.semantic_change_version = -1;
@@ -881,7 +928,7 @@ fn void Lsp.update_semantic_tokens(&self, double now, String path)
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_document_symbol_params(tmem, uri);
-		self.semantic_request_id = client.send_request("textDocument/semanticTokens/full", params);
+		self.semantic_request = client.send_request("textDocument/semanticTokens/full", params);
 	};
 }
 
@@ -893,7 +940,7 @@ fn bool Lsp.take_semantic_tokens(&self, String* path, List{SemanticToken}* out)
 	self.semantic_path = "";
 	*out = self.semantic_tokens;
 	self.semantic_tokens.init(self.allocator);
-	self.semantic_request_id = -1;
+	self.semantic_request = lsp_request_none();
 	return true;
 }
 
@@ -940,12 +987,12 @@ fn void Lsp.update_hover(&self, double now, bool over, String path, PieceTable* 
 		self.hover_text = "";
 		self.hover_offset = offset;
 		self.hover_over = true;
-		self.hover_request_id = -1;
+		self.hover_request = lsp_request_none();
 		self.hover_send_at = now + 0.3;
 		self.hover_valid = false;
 		return;
 	}
-	if (self.hover_valid || self.hover_request_id >= 0) return;
+	if (self.hover_valid || lsp_request_active(self.hover_request)) return;
 	if (now < self.hover_send_at) return;
 
 	String language   = lsp_language_for_path(path);
@@ -959,7 +1006,7 @@ fn void Lsp.update_hover(&self, double now, bool over, String path, PieceTable* 
 	{
 		String uri     = path_to_uri(tmem, path);
 		Object* params = lsp_document_position_params(tmem, uri, line, character);
-		self.hover_request_id = client.send_request("textDocument/hover", params);
+		self.hover_request = client.send_request("textDocument/hover", params);
 	};
 	self.hover_send_at = now + 100000.0;
 }
@@ -1085,18 +1132,33 @@ fn LspClient* Lsp.ensure_client(&self, String language)
 		lsp_split_command(tmem, command, &argv);
 		if (argv.len() > 0) spawned = client.spawn(argv.entries[0:argv.len()]);
 	};
-	if (!spawned || !client.start_threads())
+	if (!spawned)
 	{
-		client.destroy();
-		alloc::free(self.allocator, client);
+		client.status = LspStatus.ERROR;
+		client.init_failures = 1;
+		self.clients.push(client);
+		return null;
+	}
+	if (!client.start_threads())
+	{
+		client.stop();
+		client.status = LspStatus.ERROR;
+		client.init_failures = 1;
+		self.clients.push(client);
 		return null;
 	}
 
 	@pool()
 	{
 		Object* params = lsp_initialize_params(tmem, self.root_uri);
-		client.send_request("initialize", params);
+		(void)client.send_request("initialize", params);
 	};
+	if (client.status == LspStatus.ERROR)
+	{
+		client.init_failures = 1;
+		self.clients.push(client);
+		return null;
+	}
 	client.status = LspStatus.STARTING;
 	self.clients.push(client);
 	return client;
@@ -1128,13 +1190,15 @@ fn void Lsp.handle_open(&self, String path, PieceTable* table)
 	doc.language = language.copy(self.allocator);
 	doc.text = table.slice(0, table.length(), self.allocator);
 	doc.version = 1;
+	doc.id = self.next_doc_id;
+	self.next_doc_id++;
 	doc.opened = false;
 	doc.symbols_requested = false;
 	doc.hints.init(self.allocator);
 	doc.hints_version = -1;
 	doc.hints_request_version = -1;
 	doc.hints_send_at = 0.0;
-	doc.hints_request_id = -1;
+	doc.hints_request = lsp_request_none();
 	self.docs.push(doc);
 	(void)self.ensure_client(language);
 }
@@ -1147,7 +1211,7 @@ fn void Lsp.handle_change(&self, String path, PieceTable* table)
 	doc.version++;
 	lsp_free_inlay_hints(&doc.hints, self.allocator);
 	doc.hints_send_at = 0.0;
-	doc.hints_request_id = -1;
+	doc.hints_request = lsp_request_none();
 	if (doc.text.len) doc.text.free(self.allocator);
 	doc.text = table.slice(0, table.length(), self.allocator);
 	if (!doc.opened) return;
@@ -1200,7 +1264,7 @@ fn void Lsp.mark_language_reopen(&self, String language)
 			self.docs[i].symbols_requested = false;
 			lsp_free_inlay_hints(&self.docs[i].hints, self.allocator);
 			self.docs[i].hints_version = -1;
-			self.docs[i].hints_request_id = -1;
+			self.docs[i].hints_request = lsp_request_none();
 			self.docs[i].hints_send_at = 0.0;
 		}
 	}
@@ -1226,7 +1290,7 @@ fn void Lsp.update_inlay_hints(&self, double now)
 		{
 			String uri     = path_to_uri(tmem, doc.path);
 			Object* params = lsp_inlay_hint_params(tmem, uri, 1000000, 0);
-			doc.hints_request_id = client.send_request("textDocument/inlayHint", params);
+			doc.hints_request = client.send_request("textDocument/inlayHint", params);
 		};
 		doc.hints_request_version = doc.version;
 		doc.hints_version = doc.version;
@@ -1240,6 +1304,126 @@ fn InlayHint[] Lsp.inlay_hints_for(&self, String path)
 	if (index < 0) return NO_INLAY_HINTS;
 	List{InlayHint}* hints = &self.docs[index].hints;
 	return hints.entries[0:hints.len()];
+}
+
+fn bool lsp_request_should_cancel(LspRequestRef request, LspClient* client)
+{
+	if (!lsp_request_active(request)) return false;
+	if (request.owner != client.owner_id) return false;
+	if (request.generation != client.generation) return true;
+	return client.status == LspStatus.ERROR || client.status == LspStatus.STOPPED;
+}
+
+fn void Lsp.fail_requests_for_client(&self, LspClient* client)
+{
+	if (lsp_request_should_cancel(self.hover_request, client))
+	{
+		self.hover_request = lsp_request_none();
+		self.hover_valid = false;
+	}
+	if (lsp_request_should_cancel(self.definition_request, client))
+	{
+		self.clear_definition_results();
+		self.definition_ready = true;
+		self.definition_request = lsp_request_none();
+	}
+	if (lsp_request_should_cancel(self.completion_request, client))
+	{
+		self.clear_completion();
+		self.completion_ready = true;
+		self.completion_request = lsp_request_none();
+	}
+	if (lsp_request_should_cancel(self.formatting_request, client))
+	{
+		self.clear_formatting();
+	}
+	if (lsp_request_should_cancel(self.references_request, client))
+	{
+		self.clear_references();
+		self.references_ready = true;
+	}
+	if (lsp_request_should_cancel(self.prepare_rename_request, client))
+	{
+		self.clear_prepare_rename();
+		self.prepare_rename_ready = true;
+	}
+	if (lsp_request_should_cancel(self.rename_request, client))
+	{
+		self.clear_rename();
+		self.rename_ready = true;
+	}
+	if (lsp_request_should_cancel(self.code_action_request, client))
+	{
+		self.clear_code_actions();
+		self.code_actions_ready = true;
+	}
+	if (lsp_request_should_cancel(self.signature_request, client))
+	{
+		if (self.signature_text.len) self.signature_text.free(self.allocator);
+		self.signature_text = "";
+		self.signature_ready = false;
+		self.signature_request = lsp_request_none();
+	}
+	if (lsp_request_should_cancel(self.document_symbol_request, client))
+	{
+		String path = self.document_symbol_path;
+		self.document_symbol_path = "";
+		lsp_symbols_free(&self.document_symbol_list, self.allocator);
+		self.document_symbol_list.init(self.allocator);
+		self.document_symbol_path = path;
+		self.document_symbols_ready = true;
+		self.document_symbol_request = lsp_request_none();
+	}
+	if (lsp_request_should_cancel(self.workspace_symbol_request, client))
+	{
+		self.clear_workspace_symbols();
+		self.workspace_symbols_ready = true;
+	}
+	if (lsp_request_should_cancel(self.semantic_request, client))
+	{
+		self.semantic_tokens.clear();
+		self.semantic_ready = true;
+		self.semantic_request = lsp_request_none();
+	}
+	for (sz d = 0; d < self.docs.len(); d++)
+	{
+		LspDoc* doc = &self.docs[d];
+		if (!lsp_request_should_cancel(doc.hints_request, client)) continue;
+		if (doc.version == doc.hints_request_version)
+		{
+			lsp_free_inlay_hints(&doc.hints, self.allocator);
+		}
+		doc.hints_request = lsp_request_none();
+	}
+}
+
+fn void Lsp.schedule_client_restart(&self, LspClient* client, double now)
+{
+	if (client.init_failures >= LSP_MAX_INIT_FAILURES)
+	{
+		if (client.last_error.len > 0)
+		{
+			io::eprintfn(
+				"LSP: %s stopping after %d initialize failures (%s)",
+				client.language,
+				(long)client.init_failures,
+				client.last_error
+			);
+		}
+		else
+		{
+			io::eprintfn("LSP: %s stopping after %d initialize failures", client.language, (long)client.init_failures);
+		}
+		client.stop();
+		client.status = LspStatus.STOPPED;
+		client.restart_scheduled = false;
+		client.restart_at = 0.0;
+		return;
+	}
+	client.backoff = lsp_next_restart_backoff(client.backoff);
+	client.restart_at = now + client.backoff;
+	client.restart_scheduled = true;
+	client.status = LspStatus.ERROR;
 }
 
 fn void Lsp.update(&self, double now)
@@ -1261,185 +1445,227 @@ fn void Lsp.update(&self, double now)
 		for (sz r = 0; r < client.responses.len(); r++)
 		{
 			LspResponse response = client.responses[r];
-			if (self.hover_request_id >= 0 && response.id == self.hover_request_id && response.method.compare_to(
-				"textDocument/hover"
-			) == 0)
+			bool failed          = lsp_response_failed(&response);
+			bool matched         = false;
+			if (lsp_response_matches(client, &response, self.hover_request, "textDocument/hover"))
 			{
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
+				matched = true;
+				if (failed)
 				{
-					String? text = lsp_normalize_hover(self.allocator, result);
-					if (catch err = text)
+					self.hover_valid = false;
+				}
+				else
+				{
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
 					{
-						(void)err;
+						String? text = lsp_normalize_hover(self.allocator, result);
+						if (catch err = text)
+						{
+							(void)err;
+						}
+						else
+						{
+							if (self.hover_text.len) self.hover_text.free(self.allocator);
+							self.hover_text = text;
+							self.hover_valid = true;
+						}
+					}
+				}
+				self.hover_request = lsp_request_none();
+			}
+			else if (lsp_response_matches(client, &response, self.definition_request, "textDocument/definition"))
+			{
+				matched = true;
+				self.clear_definition_results();
+				if (!failed)
+				{
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						lsp_normalize_definition(self.allocator, result, &self.definition_results);
+					}
+				}
+				self.definition_ready = true;
+				self.definition_request = lsp_request_none();
+			}
+			else if (lsp_response_matches(client, &response, self.completion_request, "textDocument/completion"))
+			{
+				matched = true;
+				self.clear_completion();
+				if (!failed)
+				{
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						lsp_normalize_completion(
+							self.allocator,
+							result,
+							&self.completion_items,
+							&self.completion_incomplete
+						);
+					}
+					if (self.completion_items.len() == 0)
+					{
+						io::eprintfn("LSP: %s completion returned no items", client.language);
+					}
+				}
+				self.completion_ready = true;
+				self.completion_request = lsp_request_none();
+			}
+			else if (lsp_response_matches(client, &response, self.formatting_request, "textDocument/formatting"))
+			{
+				matched = true;
+				if (failed)
+				{
+					self.clear_formatting();
+				}
+				else
+				{
+					self.clear_formatting_edits();
+					sz doc_index = self.doc_index(self.formatting_path);
+					bool current = doc_index >= 0 && self.docs[doc_index].version == self.formatting_request_version
+						&& self.docs[doc_index].id == self.formatting_request_doc_id;
+					if (current)
+					{
+						Object*? result_opt = response.message.get("result");
+						if (try result = result_opt)
+						{
+							lsp_parse_formatting(self.allocator, result, &self.formatting_edits);
+						}
+						self.formatting_ready = true;
 					}
 					else
 					{
-						if (self.hover_text.len) self.hover_text.free(self.allocator);
-						self.hover_text = text;
-						self.hover_valid = true;
+						io::eprintfn("LSP: %s discarding stale formatting result", client.language);
+						if (self.formatting_path.len) self.formatting_path.free(self.allocator);
+						self.formatting_path = "";
+						self.formatting_request_version = -1;
+						self.formatting_request_doc_id = -1;
+						self.formatting_ready = false;
+					}
+					self.formatting_request = lsp_request_none();
+				}
+			}
+			else if (lsp_response_matches(client, &response, self.references_request, "textDocument/references"))
+			{
+				matched = true;
+				self.clear_references();
+				if (!failed)
+				{
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						lsp_normalize_definition(self.allocator, result, &self.reference_results);
 					}
 				}
-				self.hover_request_id = -1;
-			}
-			else if (self.definition_request_id >= 0 && response.id == self.definition_request_id
-				&& response.method.compare_to(
-				"textDocument/definition"
-			) == 0)
-			{
-				self.clear_definition_results();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
-				{
-					lsp_normalize_definition(self.allocator, result, &self.definition_results);
-				}
-				self.definition_ready = true;
-				self.definition_request_id = -1;
-			}
-			else if (self.completion_request_id >= 0 && response.id == self.completion_request_id
-				&& response.method.compare_to(
-				"textDocument/completion"
-			) == 0)
-			{
-				self.clear_completion();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
-				{
-					lsp_normalize_completion(
-						self.allocator,
-						result,
-						&self.completion_items,
-						&self.completion_incomplete
-					);
-				}
-				if (self.completion_items.len() == 0)
-				{
-					io::eprintfn("LSP: %s completion returned no items", client.language);
-				}
-				self.completion_ready = true;
-				self.completion_request_id = -1;
-			}
-			else if (self.formatting_request_id >= 0 && response.id == self.formatting_request_id
-				&& response.method.compare_to(
-				"textDocument/formatting"
-			) == 0)
-			{
-				self.clear_formatting_edits();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
-				{
-					lsp_parse_formatting(self.allocator, result, &self.formatting_edits);
-				}
-				self.formatting_ready = true;
-				self.formatting_request_id = -1;
-			}
-			else if (self.references_request_id >= 0 && response.id == self.references_request_id
-				&& response.method.compare_to(
-				"textDocument/references"
-			) == 0)
-			{
-				self.clear_references();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
-				{
-					lsp_normalize_definition(self.allocator, result, &self.reference_results);
-				}
 				self.references_ready = true;
-				self.references_request_id = -1;
+				self.references_request = lsp_request_none();
 			}
-			else if (self.prepare_rename_request_id >= 0 && response.id == self.prepare_rename_request_id
-				&& response.method.compare_to(
-				"textDocument/prepareRename"
-			) == 0)
+			else if (lsp_response_matches(client, &response, self.prepare_rename_request, "textDocument/prepareRename"))
 			{
+				matched = true;
 				self.clear_prepare_rename();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
+				if (!failed)
 				{
-					(void)lsp_parse_prepare_rename(self.allocator, result, &self.rename_placeholder);
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						(void)lsp_parse_prepare_rename(self.allocator, result, &self.rename_placeholder);
+					}
 				}
 				self.prepare_rename_ready = true;
-				self.prepare_rename_request_id = -1;
+				self.prepare_rename_request = lsp_request_none();
 			}
-			else if (self.rename_request_id >= 0 && response.id == self.rename_request_id && response.method.compare_to(
-				"textDocument/rename"
-			) == 0)
+			else if (lsp_response_matches(client, &response, self.rename_request, "textDocument/rename"))
 			{
+				matched = true;
 				self.clear_rename();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
+				if (!failed)
 				{
-					(void)lsp_parse_workspace_edit(self.allocator, result, &self.rename_edit);
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						(void)lsp_parse_workspace_edit(self.allocator, result, &self.rename_edit);
+					}
 				}
 				self.rename_ready = true;
-				self.rename_request_id = -1;
+				self.rename_request = lsp_request_none();
 			}
-			else if (self.code_action_request_id >= 0 && response.id == self.code_action_request_id
-				&& response.method.compare_to(
-				"textDocument/codeAction"
-			) == 0)
+			else if (lsp_response_matches(client, &response, self.code_action_request, "textDocument/codeAction"))
 			{
+				matched = true;
 				self.clear_code_actions();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
+				if (!failed)
 				{
-					lsp_parse_code_actions(self.allocator, result, &self.code_actions);
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						lsp_parse_code_actions(self.allocator, result, &self.code_actions);
+					}
 				}
 				self.code_actions_ready = true;
-				self.code_action_request_id = -1;
+				self.code_action_request = lsp_request_none();
 			}
-			else if (self.signature_request_id >= 0 && response.id == self.signature_request_id
-				&& response.method.compare_to(
-				"textDocument/signatureHelp"
-			) == 0)
+			else if (lsp_response_matches(client, &response, self.signature_request, "textDocument/signatureHelp"))
 			{
+				matched = true;
 				if (self.signature_text.len) self.signature_text.free(self.allocator);
 				self.signature_text = "";
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
+				if (!failed)
 				{
-					lsp_parse_signature_help(self.allocator, result, &self.signature_text);
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						lsp_parse_signature_help(self.allocator, result, &self.signature_text);
+					}
 				}
 				self.signature_ready = self.signature_text.len > 0;
-				self.signature_request_id = -1;
+				self.signature_request = lsp_request_none();
+				self.signature_send_at = now + 0.12;
 			}
-			else if (self.document_symbol_request_id >= 0 && response.id == self.document_symbol_request_id
-				&& response.method.compare_to(
+			else if (lsp_response_matches(
+				client,
+				&response,
+				self.document_symbol_request,
 				"textDocument/documentSymbol"
-			) == 0)
+			))
 			{
+				matched = true;
 				String path = self.document_symbol_path;
 				self.document_symbol_path = "";
 				lsp_symbols_free(&self.document_symbol_list, self.allocator);
 				self.document_symbol_list.init(self.allocator);
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
+				if (!failed)
 				{
-					lsp_parse_document_symbols(self.allocator, result, path, &self.document_symbol_list);
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						lsp_parse_document_symbols(self.allocator, result, path, &self.document_symbol_list);
+					}
 				}
 				self.document_symbol_path = path;
 				self.document_symbols_ready = true;
-				self.document_symbol_request_id = -1;
+				self.document_symbol_request = lsp_request_none();
 			}
-			else if (self.workspace_symbol_request_id >= 0 && response.id == self.workspace_symbol_request_id
-				&& response.method.compare_to(
-				"workspace/symbol"
-			) == 0)
+			else if (lsp_response_matches(client, &response, self.workspace_symbol_request, "workspace/symbol"))
 			{
+				matched = true;
 				self.clear_workspace_symbols();
-				Object*? result_opt = response.message.get("result");
-				if (try result = result_opt)
+				if (!failed)
 				{
-					lsp_parse_workspace_symbols(self.allocator, result, &self.workspace_symbol_list);
+					Object*? result_opt = response.message.get("result");
+					if (try result = result_opt)
+					{
+						lsp_parse_workspace_symbols(self.allocator, result, &self.workspace_symbol_list);
+					}
 				}
 				self.workspace_symbols_ready = true;
-				self.workspace_symbol_request_id = -1;
+				self.workspace_symbol_request = lsp_request_none();
 			}
-			else if (self.semantic_request_id >= 0 && response.id == self.semantic_request_id
-				&& response.method.compare_to(
-				"textDocument/semanticTokens/full"
-			) == 0)
+			else if (lsp_response_matches(client, &response, self.semantic_request, "textDocument/semanticTokens/full"))
 			{
+				matched = true;
 				bool current = false;
 				sz doc_index = self.doc_index(self.semantic_path);
 				if (doc_index >= 0 && self.docs[doc_index].version == self.semantic_request_version)
@@ -1449,33 +1675,44 @@ fn void Lsp.update(&self, double now)
 				self.semantic_tokens.clear();
 				if (current)
 				{
-					Object*? result_opt = response.message.get("result");
-					if (try result = result_opt)
+					if (!failed)
 					{
-						lsp_parse_semantic_tokens(self.allocator, result, &self.semantic_tokens);
+						Object*? result_opt = response.message.get("result");
+						if (try result = result_opt)
+						{
+							lsp_parse_semantic_tokens(self.allocator, result, &self.semantic_tokens);
+						}
 					}
 					self.semantic_ready = true;
 				}
-				self.semantic_request_id = -1;
+				self.semantic_request = lsp_request_none();
 			}
-			else if (response.method.compare_to("textDocument/inlayHint") == 0)
+			else
 			{
 				for (sz d = 0; d < self.docs.len(); d++)
 				{
 					LspDoc* doc = &self.docs[d];
-					if (doc.hints_request_id != response.id) continue;
+					if (!lsp_response_matches(client, &response, doc.hints_request, "textDocument/inlayHint")) continue;
+					matched = true;
 					if (doc.version == doc.hints_request_version)
 					{
 						lsp_free_inlay_hints(&doc.hints, self.allocator);
-						Object*? result_opt = response.message.get("result");
-						if (try result = result_opt)
+						if (!failed)
 						{
-							lsp_parse_inlay_hints(self.allocator, result, &doc.hints);
+							Object*? result_opt = response.message.get("result");
+							if (try result = result_opt)
+							{
+								lsp_parse_inlay_hints(self.allocator, result, &doc.hints);
+							}
 						}
 					}
-					doc.hints_request_id = -1;
+					doc.hints_request = lsp_request_none();
 					break;
 				}
+			}
+			if (!matched)
+			{
+				io::eprintfn("LSP: %s ignoring unsolicited response #%d", client.language, response.id);
 			}
 			response.method.free(client.allocator);
 			response.message.free();
@@ -1488,6 +1725,8 @@ fn void Lsp.update(&self, double now)
 			client.initialized_sent = true;
 			client.status = LspStatus.READY;
 			client.backoff = 0.0;
+			client.init_failures = 0;
+			client.restart_scheduled = false;
 		}
 
 		if (client.process && client.status != LspStatus.STOPPED && !client.transport.is_alive(client.transport.ctx))
@@ -1502,12 +1741,15 @@ fn void Lsp.update(&self, double now)
 				{
 					io::eprintfn("LSP: %s server exited; restarting", client.language);
 				}
-				client.backoff = client.backoff == 0.0 ? 1.0 : math::min(client.backoff * 2.0, 8.0);
-				client.restart_at = now + client.backoff;
+				if (client.status == LspStatus.STARTING) client.init_failures++;
 				client.status = LspStatus.ERROR;
 			}
 		}
-		if (client.status == LspStatus.ERROR && now >= client.restart_at)
+		if (client.status == LspStatus.ERROR && !client.restart_scheduled)
+		{
+			self.schedule_client_restart(client, now);
+		}
+		if (client.status == LspStatus.ERROR && client.restart_scheduled && now >= client.restart_at)
 		{
 			if (client.restart())
 			{
@@ -1515,10 +1757,11 @@ fn void Lsp.update(&self, double now)
 			}
 			else
 			{
-				client.backoff = math::min(client.backoff * 2.0, 8.0);
-				client.restart_at = now + client.backoff;
+				client.init_failures++;
+				self.schedule_client_restart(client, now);
 			}
 		}
+		self.fail_requests_for_client(client);
 	}
 
 	for (sz i = 0; i < self.docs.len(); i++)
