@@ -670,6 +670,7 @@ fn String Lsp.hover_message(&self)
 fn void Lsp.handle_notification(&self, String method, Object* params)
 {
 	if (method.compare_to("textDocument/publishDiagnostics") != 0) return;
+	if (!params.is_map()) return;
 
 	String? uri = params.get_string("uri");
 	if (catch err = uri) return;

@@ -97,10 +97,8 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: 1
         run: xvfb-run -a ./build/yun --selftest
 
-  # Non-gating: prints micro + render benchmark timings without failing the build.
-  benchmark:
+  visual:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -123,12 +121,52 @@ jobs:
       - name: Build Lua runtime
         run: scripts/build-lua.sh linux-x64
 
-      - name: Micro benchmarks
-        run: c3c benchmark
-
-      - name: Render benchmark (headless, 200 cards)
+      - name: Deterministic visual capture and golden compare
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
+        run: xvfb-run -a scripts/visual-check.sh .yun/visual-out
+
+  # O2 benchmark execution: prints micro + software-GL render timings and
+  # uploads logs as artifacts. Numeric timings are not thresholds on shared
+  # runners; build/runtime/missing-result failures fail the job.
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install native dependencies
         run: |
-          c3c build
-          xvfb-run -a ./build/yun --benchmark=200 --benchmark-frames=240
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxi-dev libxcursor-dev libgl1-mesa-dev libgl1-mesa-dri xvfb
+
+      - name: Install c3c (pinned)
+        run: |
+          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          tar -xzf c3.tar.gz
+          echo "$PWD/c3" >> "$GITHUB_PATH"
+
+      - name: Build tree-sitter grammars
+        run: scripts/build-tree-sitter.sh linux-x64
+
+      - name: Build Lua runtime
+        run: scripts/build-lua.sh linux-x64
+
+      - name: Micro benchmarks (O2, 3 runs)
+        run: scripts/benchmark.sh micro --repeat 3
+
+      - name: Render benchmark (headless O2, software GL, 200 cards)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a scripts/benchmark.sh render --cards 200 --frames 240
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: build/benchmark-results
+          if-no-files-found: error
+          retention-days: 14

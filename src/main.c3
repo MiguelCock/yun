@@ -80,6 +80,7 @@ struct App
 	menu::Menu* definition_menu;
 	search::Search* search;
 	symbols::Symbols* symbols;
+	imports::ImportIndex* import_index;
 	console::ConsoleManager* console_manager;
 	console::Console* console;
 	console::ConsolePanel* console_panel;
@@ -124,11 +125,40 @@ const float GRAB_MOVE_FINE_SPEED = 250.0f;
 
 fn int main(String[] args)
 {
-	rl::set_config_flags(
-		(RLConfigFlag)(rl::RLConfigFlag.WINDOW_RESIZABLE | rl::RLConfigFlag.VSYNC_HINT
-			| rl::RLConfigFlag.WINDOW_HIGHDPI)
-	);
-	rl::init_window(1280, 720, "Yun");
+	bool visual_window       = false;
+	bool visual_mode_arg     = false;
+	bool input_script_mode   = false;
+	String input_script_path = "";
+	String input_script_out  = "";
+	for (usz i = 1; i < args.len; i++)
+	{
+		if (args[i].starts_with("--visual-suite="))
+		{
+			visual_window = true;
+			visual_mode_arg = true;
+		}
+		if (args[i].starts_with("--input-script="))
+		{
+			visual_window = true;
+			input_script_mode = true;
+			input_script_path = args[i][15..];
+		}
+		else if (args[i].starts_with("--input-script-out="))
+		{
+			input_script_out = args[i][19..];
+		}
+	}
+	if (input_script_mode && visual_mode_arg)
+	{
+		io::printn("input script: error: cannot combine --input-script with --visual-suite");
+		return 1;
+	}
+	if (input_script_mode && !input_script_preload(input_script_path, input_script_out)) return 1;
+	RLConfigFlag window_flags = (RLConfigFlag)(rl::RLConfigFlag.WINDOW_RESIZABLE | rl::RLConfigFlag.VSYNC_HINT
+		| rl::RLConfigFlag.WINDOW_HIGHDPI);
+	if (visual_window) window_flags = (RLConfigFlag)rl::RLConfigFlag.VSYNC_HINT;
+	rl::set_config_flags(window_flags);
+	rl::init_window(VISUAL_WINDOW_WIDTH, VISUAL_WINDOW_HEIGHT, "Yun");
 	defer rl::close_window();
 	rl::set_target_fps(60);
 	rl::set_exit_key(rl::RLKeyboardKey.NONE);
@@ -334,6 +364,7 @@ fn int main(String[] args)
 	int edit_grace_frames       = 0;
 	bool selftest               = false;
 	String visual_dir           = "";
+	bool deterministic_mode     = false;
 	bool benchmark_on           = false;
 	bool benchmark_synthetic    = false;
 	int benchmark_cards         = 0;
@@ -366,6 +397,7 @@ fn int main(String[] args)
 		}
 	}
 	if (benchmark_frames < 1) benchmark_frames = 1;
+	deterministic_mode = visual_dir.len > 0 || input_script_mode;
 	bool open_path = !selftest && args.len > 1 && !args[1].starts_with("--");
 	if (open_path)
 	{
@@ -380,7 +412,14 @@ fn int main(String[] args)
 		}
 		else
 		{
-			config.load((String)resolved);
+			if (deterministic_mode)
+			{
+				visual_suite_prepare_config(&config, (String)resolved);
+			}
+			else
+			{
+				config.load((String)resolved);
+			}
 			apply_settings(
 				&config,
 				&fonts,
@@ -401,7 +440,14 @@ fn int main(String[] args)
 	}
 	else
 	{
-		config.load("");
+		if (deterministic_mode)
+		{
+			visual_suite_prepare_config(&config, "");
+		}
+		else
+		{
+			config.load("");
+		}
 		apply_settings(
 			&config,
 			&fonts,
@@ -472,6 +518,7 @@ fn int main(String[] args)
 		.definition_menu = &definition_menu,
 		.search = &search,
 		.symbols = &symbols,
+		.import_index = &import_index,
 		.console_manager = &console_manager,
 		.console = console,
 		.console_panel = console_panel,
@@ -484,7 +531,7 @@ fn int main(String[] args)
 		.project_open = &project_open,
 		.content_changed = &content_changed,
 		.quit_requested = &quit_requested,
-		.suppress_workspace_save = false,
+		.suppress_workspace_save = input_script_mode,
 		.ui_mode = &ui_mode,
 		.focus_saved_mode = &focus_saved_mode,
 		.console_saved_mode = &console_saved_mode,
@@ -509,6 +556,11 @@ fn int main(String[] args)
 		.mods = &mods,
 	};
 	palette.mods = &mods;
+	if (input_script_mode && !open_path) input_script_begin(&app, &project);
+	if (input_script_mode && open_path && !opening)
+	{
+		input_script_fail(&app, "could not open project for input script");
+	}
 
 	RLVector2 last_arrow_mouse     =  { -1.0f, -1.0f };
 	RLVector2 last_arrow_target    =  { 0.0f, 0.0f };
@@ -579,27 +631,53 @@ fn int main(String[] args)
 		double update_ms   = 0.0;
 		double draw_ms     = 0.0;
 		float dt           = math::min(rl::get_frame_time(), canvas::MAX_FRAME_DT);
-		update_dpi(
-			&fonts,
-			&config,
-			&canvas,
-			&font,
-			&editor_font,
-			ui_size,
-			font_size,
-			&metrics,
-			&dpi_ready,
-			&dpi_font_scale,
-			&dpi_layout_scale
-		);
+		if (visual_dir.len > 0)
+		{
+			dt = VISUAL_FRAME_DT;
+		}
+		else if (input_script_mode)
+		{
+			dt = INPUT_SCRIPT_FRAME_DT;
+		}
+		double frame_now;
+		if (visual_dir.len > 0)
+		{
+			frame_now = visual_suite_frame_now(true, dt);
+		}
+		else if (input_script_mode)
+		{
+			frame_now = input_script_frame_now(dt);
+		}
+		else
+		{
+			frame_now = rl::get_time();
+		}
+		if (!deterministic_mode)
+		{
+			update_dpi(
+				&fonts,
+				&config,
+				&canvas,
+				&font,
+				&editor_font,
+				ui_size,
+				font_size,
+				&metrics,
+				&dpi_ready,
+				&dpi_font_scale,
+				&dpi_layout_scale
+			);
+		}
+		input_script_prepare_frame(&app, &project, dt);
+		if (input_script_mode && quit_requested) break;
 		HoverInfo hover    = { };
 		bool arrow_hovered = arrow_hovered_cache;
 		double scan_t0     = rl::get_time();
-		search.pump(&project, rl::get_time());
-		symbols.pump(&project, rl::get_time());
+		search.pump(&project, frame_now);
+		symbols.pump(&project, frame_now);
 		if (project_open)
 		{
-			git_state.update((String)project.root, project.cards_revision, rl::get_time(), rl::is_window_focused());
+			git_state.update((String)project.root, project.cards_revision, frame_now, input::window_focused());
 		}
 		if (diff_view.sync(&git_state))
 		{
@@ -672,9 +750,9 @@ fn int main(String[] args)
 			diagnostics_logged = true;
 			log_ui_diagnostics(&project);
 		}
-		if (project_open && rl::get_time() - last_recovery_journal >= 2.0)
+		if (project_open && !input_script_mode && frame_now - last_recovery_journal >= 2.0)
 		{
-			last_recovery_journal = rl::get_time();
+			last_recovery_journal = frame_now;
 			bool dirty = false;
 			for (sz i = 0; i < project.cards.len(); i++)
 			{
@@ -689,7 +767,7 @@ fn int main(String[] args)
 
 		if (opening)
 		{
-			if (open_job.phase == project::OpenPhase.SCAN && rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+			if (open_job.phase == project::OpenPhase.SCAN && input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 			{
 				open_job.cancel();
 			}
@@ -701,7 +779,7 @@ fn int main(String[] args)
 				if (open_job.phase == project::OpenPhase.DONE)
 				{
 					project_open = true;
-					app.suppress_workspace_save = false;
+					app.suppress_workspace_save = input_script_mode;
 					console_manager.reset((String)project.root);
 					finish_open(&project, &canvas, &config, &keymap, &notifier, &console_manager);
 					mods.ensure_loaded(&project, true);
@@ -736,22 +814,30 @@ fn int main(String[] args)
 					}
 					completion::completion_close();
 					import_index.start_scan(&project);
-					if (recovery::available(&project))
+					if (!input_script_mode)
 					{
-						recovery_menu.open_at(
-							{ (float)rl::get_screen_width() / 2.0f, (float)rl::get_screen_height() / 2.0f },
-							{ "Restore unsaved work", "Discard" }
-						);
-					}
-					else
-					{
-						(void)recovery::begin(&project);
+						if (recovery::available(&project))
+						{
+							recovery_menu.open_at(
+								{ (float)rl::get_screen_width() / 2.0f, (float)rl::get_screen_height() / 2.0f },
+								{ "Restore unsaved work", "Discard" }
+							);
+						}
+						else
+						{
+							(void)recovery::begin(&project);
+						}
 					}
 					if (visual_dir.len > 0) visual_suite_begin(&app, &project, visual_dir);
+					if (input_script_mode) input_script_begin(&app, &project);
 				}
-				else if (!open_job.cancelled)
+				else
 				{
-					notifier.push("Could not open the folder");
+					if (!open_job.cancelled) notifier.push("Could not open the folder");
+					if (input_script_mode)
+					{
+						input_script_fail(&app, "could not open project for input script");
+					}
 				}
 				project::open_job_destroy(open_job);
 				open_job = null;
@@ -816,7 +902,7 @@ fn int main(String[] args)
 					if (chosen < (int)pending_actions.len())
 					{
 						lsp::CodeActionItem* action = &pending_actions[(sz)chosen];
-						if (project.apply_workspace_edit(&action.edit, rl::get_time()))
+						if (project.apply_workspace_edit(&action.edit, frame_now))
 						{
 							notifier.push("Applied code action");
 						}
@@ -1284,7 +1370,7 @@ fn int main(String[] args)
 		}
 		else if (search.open)
 		{
-			double search_now           = rl::get_time();
+			double search_now           = frame_now;
 			search::SearchTarget target = search.update(&keymap, &project, search_now);
 			if (target.valid)
 			{
@@ -1345,7 +1431,7 @@ fn int main(String[] args)
 		}
 		else if (symbols.open)
 		{
-			symbols::SymbolTarget target = symbols.update(&keymap, &project, rl::get_time());
+			symbols::SymbolTarget target = symbols.update(&keymap, &project, frame_now);
 			if (target.valid)
 			{
 				symbols.close();
@@ -1404,17 +1490,17 @@ fn int main(String[] args)
 		{
 			if (ui_mode == UiMode.EDIT && edit_grace_frames > 0)
 			{
-				while (rl::get_char_pressed() != 0)
+				while (input::char_pressed() != 0)
 				{
 				}
 				edit_grace_frames--;
 			}
-			RLVector2 mouse       = rl::get_mouse_position();
+			RLVector2 mouse       = input::mouse_position();
 			RLVector2 world       = canvas.screen_to_world(mouse);
 			bool over_connections = connections.contains_screen(mouse);
 			if (diff_view.open)
 			{
-				diff_view.update(&git_state, &canvas, rl::get_time());
+				diff_view.update(&git_state, &canvas, frame_now);
 				if (diff_view.close_requested)
 				{
 					diff_view.close_requested = false;
@@ -1423,7 +1509,7 @@ fn int main(String[] args)
 			}
 			if (conflict_view.open)
 			{
-				conflict_view.update(&git_state, &canvas, rl::get_time());
+				conflict_view.update(&git_state, &canvas, frame_now);
 				if (conflict_view.close_requested)
 				{
 					conflict_view.close_requested = false;
@@ -1432,7 +1518,7 @@ fn int main(String[] args)
 			}
 			if (history_view.open && !diff_view.open && !conflict_view.open)
 			{
-				history_view.update(&git_state, &canvas, rl::get_time());
+				history_view.update(&git_state, &canvas, frame_now);
 				if (history_view.close_requested)
 				{
 					history_view.close_requested = false;
@@ -1466,7 +1552,7 @@ fn int main(String[] args)
 			}
 			if (!diff_view.open && !conflict_view.open && !history_view.open)
 			{
-				git_panel.update(&git_state, &canvas, rl::get_time(), ui_mode == UiMode.SCM, editors_dirty);
+				git_panel.update(&git_state, &canvas, frame_now, ui_mode == UiMode.SCM, editors_dirty);
 			}
 			if (git_panel.focus_requested)
 			{
@@ -1480,7 +1566,7 @@ fn int main(String[] args)
 				ui_mode = scm_saved_mode;
 				git_panel.focused = false;
 			}
-			if (ui_mode == UiMode.SCM && rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_git)
+			if (ui_mode == UiMode.SCM && input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_git)
 			{
 				ui_mode = scm_saved_mode;
 				git_panel.focused = false;
@@ -1516,7 +1602,7 @@ fn int main(String[] args)
 			) || over_connections || over_console || over_git;
 			bool has_buffer = has_focused_buffer(&project);
 
-			if (ui_mode == UiMode.CONSOLE && rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_console)
+			if (ui_mode == UiMode.CONSOLE && input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_console)
 			{
 				ui_mode = console_saved_mode;
 				console_panel.focused = false;
@@ -1532,7 +1618,7 @@ fn int main(String[] args)
 			bool font_wheel = false;
 			if (!over_top && project::ctrl_down())
 			{
-				float wheel = rl::get_mouse_wheel_move();
+				float wheel = input::mouse_wheel_move();
 				if (wheel != 0.0f)
 				{
 					int step = wheel > 0.0f ? 1 : -1;
@@ -1545,7 +1631,7 @@ fn int main(String[] args)
 							settings::SettingLayer.GLOBAL
 						);
 						config.save_global();
-						font_indicator_until = rl::get_time() + 1.2;
+						font_indicator_until = frame_now + 1.2;
 					}
 					font_wheel = true;
 				}
@@ -1588,40 +1674,40 @@ fn int main(String[] args)
 			else if (ui_mode == UiMode.TOP_BAR)
 			{
 				int bar_key_cmd = keymap.poll_exact(commands::CTX_TOP_BAR);
-				if (bar_key_cmd < 0 && rl::is_key_pressed(rl::RLKeyboardKey.SPACE))
+				if (bar_key_cmd < 0 && input::key_pressed(rl::RLKeyboardKey.SPACE))
 				{
 					bar_key_cmd = (int)commands::CommandId.TOPBAR_ACTIVATE;
 				}
-				if (bar_key_cmd < 0 && rl::is_key_pressed(rl::RLKeyboardKey.TAB))
+				if (bar_key_cmd < 0 && input::key_pressed(rl::RLKeyboardKey.TAB))
 				{
 					bar_key_cmd = (int)commands::CommandId.FOCUS_CANVAS;
 				}
 				if (bar_key_cmd >= 0) run_command((commands::CommandId)bar_key_cmd, &app);
-				while (rl::get_char_pressed() != 0)
+				while (input::char_pressed() != 0)
 				{
 				}
 			}
 			else if (ui_mode == UiMode.DIFF)
 			{
-				while (rl::get_char_pressed() != 0)
+				while (input::char_pressed() != 0)
 				{
 				}
 			}
 			else if (ui_mode == UiMode.CONFLICT)
 			{
-				while (rl::get_char_pressed() != 0)
+				while (input::char_pressed() != 0)
 				{
 				}
 			}
 			else if (ui_mode == UiMode.HISTORY)
 			{
-				while (rl::get_char_pressed() != 0)
+				while (input::char_pressed() != 0)
 				{
 				}
 			}
 			else if (ui_mode == UiMode.SCM)
 			{
-				while (rl::get_char_pressed() != 0)
+				while (input::char_pressed() != 0)
 				{
 				}
 			}
@@ -1635,9 +1721,9 @@ fn int main(String[] args)
 					{
 						run_command(commands::CommandId.CYCLE_FOCUS, &app);
 					}
-					else if (rl::is_key_pressed(
+					else if (input::key_pressed(
 						rl::RLKeyboardKey.ESCAPE
-					) || rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+					) || input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 					{
 						if (project.grab_moved) project.snap_selected_to_grid(canvas.camera.zoom);
 						project.grabbing = false;
@@ -1653,34 +1739,34 @@ fn int main(String[] args)
 						if (grid > 0.0f)
 						{
 							RLVector2 direction = { 0.0f, 0.0f };
-							if (rl::is_key_pressed(
+							if (input::key_pressed(
 								rl::RLKeyboardKey.LEFT
-							) || rl::is_key_pressed_repeat(
+							) || input::key_pressed_repeat(
 								rl::RLKeyboardKey.LEFT
-							) || rl::is_key_pressed(
+							) || input::key_pressed(
 								rl::RLKeyboardKey.H
-							) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.H)) direction[0] -= 1.0f;
-							if (rl::is_key_pressed(
+							) || input::key_pressed_repeat(rl::RLKeyboardKey.H)) direction[0] -= 1.0f;
+							if (input::key_pressed(
 								rl::RLKeyboardKey.RIGHT
-							) || rl::is_key_pressed_repeat(
+							) || input::key_pressed_repeat(
 								rl::RLKeyboardKey.RIGHT
-							) || rl::is_key_pressed(
+							) || input::key_pressed(
 								rl::RLKeyboardKey.L
-							) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.L)) direction[0] += 1.0f;
-							if (rl::is_key_pressed(
+							) || input::key_pressed_repeat(rl::RLKeyboardKey.L)) direction[0] += 1.0f;
+							if (input::key_pressed(
 								rl::RLKeyboardKey.UP
-							) || rl::is_key_pressed_repeat(
+							) || input::key_pressed_repeat(
 								rl::RLKeyboardKey.UP
-							) || rl::is_key_pressed(
+							) || input::key_pressed(
 								rl::RLKeyboardKey.K
-							) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.K)) direction[1] -= 1.0f;
-							if (rl::is_key_pressed(
+							) || input::key_pressed_repeat(rl::RLKeyboardKey.K)) direction[1] -= 1.0f;
+							if (input::key_pressed(
 								rl::RLKeyboardKey.DOWN
-							) || rl::is_key_pressed_repeat(
+							) || input::key_pressed_repeat(
 								rl::RLKeyboardKey.DOWN
-							) || rl::is_key_pressed(
+							) || input::key_pressed(
 								rl::RLKeyboardKey.J
-							) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.J)) direction[1] += 1.0f;
+							) || input::key_pressed_repeat(rl::RLKeyboardKey.J)) direction[1] += 1.0f;
 							if (direction[0] != 0.0f || direction[1] != 0.0f)
 							{
 								project.apply_grab_delta({ direction[0] * grid, direction[1] * grid }, grid);
@@ -1692,18 +1778,18 @@ fn int main(String[] args)
 							float speed     = project::shift_down() ? GRAB_MOVE_FINE_SPEED : GRAB_MOVE_SPEED;
 							float step      = speed * dt / zoom;
 							RLVector2 delta = { 0.0f, 0.0f };
-							if (rl::is_key_down(
+							if (input::key_down(
 								rl::RLKeyboardKey.LEFT
-							) || rl::is_key_down(rl::RLKeyboardKey.H)) delta[0] -= step;
-							if (rl::is_key_down(
+							) || input::key_down(rl::RLKeyboardKey.H)) delta[0] -= step;
+							if (input::key_down(
 								rl::RLKeyboardKey.RIGHT
-							) || rl::is_key_down(rl::RLKeyboardKey.L)) delta[0] += step;
-							if (rl::is_key_down(
+							) || input::key_down(rl::RLKeyboardKey.L)) delta[0] += step;
+							if (input::key_down(
 								rl::RLKeyboardKey.UP
-							) || rl::is_key_down(rl::RLKeyboardKey.K)) delta[1] -= step;
-							if (rl::is_key_down(
+							) || input::key_down(rl::RLKeyboardKey.K)) delta[1] -= step;
+							if (input::key_down(
 								rl::RLKeyboardKey.DOWN
-							) || rl::is_key_down(rl::RLKeyboardKey.J)) delta[1] += step;
+							) || input::key_down(rl::RLKeyboardKey.J)) delta[1] += step;
 							if (delta[0] != 0.0f || delta[1] != 0.0f) project.apply_grab_delta(delta, 0.0f);
 						}
 
@@ -1755,7 +1841,7 @@ fn int main(String[] args)
 							}
 						}
 					}
-					while (rl::get_char_pressed() != 0)
+					while (input::char_pressed() != 0)
 					{
 					}
 				}
@@ -1765,32 +1851,32 @@ fn int main(String[] args)
 					int before_cluster = project.selected_cluster;
 
 					int move_cmd = keymap.poll_exact(commands::CTX_MOVE);
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.LEFT
 					)) move_cmd = (int)commands::CommandId.SELECT_LEFT;
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.RIGHT
 					)) move_cmd = (int)commands::CommandId.SELECT_RIGHT;
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.UP
 					)) move_cmd = (int)commands::CommandId.SELECT_UP;
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.DOWN
 					)) move_cmd = (int)commands::CommandId.SELECT_DOWN;
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.I
 					)) move_cmd = (int)commands::CommandId.FOCUS_EDITOR;
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.ESCAPE
 					)) move_cmd = (int)commands::CommandId.LEAVE_FOLDER;
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.KP_ADD
 					)) move_cmd = (int)commands::CommandId.ZOOM_IN;
-					if (move_cmd < 0 && rl::is_key_pressed(
+					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.KP_SUBTRACT
 					)) move_cmd = (int)commands::CommandId.ZOOM_OUT;
 					int held_dir    = held_move_dir(&keymap);
-					double move_now = rl::get_time();
+					double move_now = frame_now;
 					if (move_cmd >= 0)
 					{
 						run_command((commands::CommandId)move_cmd, &app);
@@ -1830,7 +1916,7 @@ fn int main(String[] args)
 						}
 					}
 
-					while (rl::get_char_pressed() != 0)
+					while (input::char_pressed() != 0)
 					{
 					}
 				}
@@ -1888,7 +1974,7 @@ fn int main(String[] args)
 				minimap::update(&project, &canvas);
 			}
 
-			if (!over_top && rl::is_mouse_button_pressed(
+			if (!over_top && input::mouse_button_pressed(
 				rl::RLMouseButton.RIGHT
 			) && !minimap::contains_screen(&project, &canvas, mouse))
 			{
@@ -2022,16 +2108,16 @@ fn int main(String[] args)
 				case vim::Request.SEARCH_PREV:
 					vim_repeat_search(&app, true);
 			}
-			if (project.autosave_enabled && rl::get_time() - project.last_autosave >= project.autosave_interval)
+			if (project.autosave_enabled && frame_now - project.last_autosave >= project.autosave_interval)
 			{
-				project.last_autosave = rl::get_time();
+				project.last_autosave = frame_now;
 				for (sz i = 0; i < project.cards.len(); i++)
 				{
 					if (project.cards[i].dirty && project.cards[i].buffer)
 					{
 						if (editor::save_buffer(&project.cards[i], project.allocator))
 						{
-							git_state.mark_dirty(rl::get_time());
+							git_state.mark_dirty(frame_now);
 							mods.dispatch_file_save((int)i);
 						}
 					}
@@ -2078,15 +2164,20 @@ fn int main(String[] args)
 				find_bar.mark_dirty();
 				if (project.focused >= 0 && project.focused < (int)project.cards.len())
 				{
-					import_index.note_edit((String)project.cards[project.focused].path, rl::get_time());
-					symbols.note_edit((String)project.cards[project.focused].path, rl::get_time());
+					import_index.note_edit((String)project.cards[project.focused].path, frame_now);
+					symbols.note_edit((String)project.cards[project.focused].path, frame_now);
 				}
 			}
-			import_index.flush_edits(&project, rl::get_time());
+			import_index.flush_edits(&project, frame_now);
 			import_index.sync(&project);
 			import_index.refresh_card_paths(&project);
 			double imports_t0 = rl::get_time();
 			imports::ImportIndex.pump(&import_index, &project);
+			if (deterministic_mode)
+			{
+				import_index.cache_dirty = false;
+				symbols.cache_dirty = false;
+			}
 			scan_ms += (rl::get_time() - imports_t0) * 1000.0;
 			if (over_top || font_wheel) canvas.block_zoom = true;
 			canvas.block_pan = project.focus_card >= 0;
@@ -2094,7 +2185,7 @@ fn int main(String[] args)
 			canvas.update();
 			hover = compute_hover(&project, &canvas, metrics);
 
-			if (arrow_hovered && rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+			if (arrow_hovered && input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 			{
 				imports::ImportHit hit = import_index.hover;
 				if (hit.valid && hit.source >= 0 && hit.source < (int)project.cards.len())
@@ -2138,13 +2229,13 @@ fn int main(String[] args)
 			}
 		}
 
-		lsp.update(rl::get_time());
+		lsp.update(frame_now);
 
 		List{lsp::FormattingEdit} formatting_edits = { };
 		String formatting_path                     = "";
 		if (lsp::lsp_take_formatting(&formatting_edits, &formatting_path))
 		{
-			if (project.apply_formatting(formatting_path, &formatting_edits, rl::get_time()))
+			if (project.apply_formatting(formatting_path, &formatting_edits, frame_now))
 			{
 				notifier.push("Formatted");
 			}
@@ -2166,7 +2257,7 @@ fn int main(String[] args)
 			completion::completion_poll(completion_card.buffer, completion_card.cursor);
 		}
 
-		lsp.update_hover(rl::get_time(), hover.over && !arrow_hovered, hover.path, hover.table, hover.offset);
+		lsp.update_hover(frame_now, hover.over && !arrow_hovered, hover.path, hover.table, hover.offset);
 
 		List{lsp::DefinitionTarget} definitions = { };
 		if (lsp::lsp_take_definition(&definitions))
@@ -2207,7 +2298,7 @@ fn int main(String[] args)
 						);
 						enabled[i] = true;
 					}
-					definition_menu.open_with(rl::get_mouse_position(), labels[0:shown], enabled[0:shown]);
+					definition_menu.open_with(input::mouse_position(), labels[0:shown], enabled[0:shown]);
 				};
 			}
 		}
@@ -2251,7 +2342,7 @@ fn int main(String[] args)
 						);
 						enabled[i] = true;
 					}
-					definition_menu.open_with(rl::get_mouse_position(), labels[0:shown], enabled[0:shown]);
+					definition_menu.open_with(input::mouse_position(), labels[0:shown], enabled[0:shown]);
 				};
 			}
 		}
@@ -2277,7 +2368,7 @@ fn int main(String[] args)
 		lsp::WorkspaceEdit rename_edit = { };
 		if (lsp::lsp_take_rename(&rename_edit))
 		{
-			if (project.apply_workspace_edit(&rename_edit, rl::get_time()))
+			if (project.apply_workspace_edit(&rename_edit, frame_now))
 			{
 				notifier.push("Renamed");
 			}
@@ -2312,7 +2403,7 @@ fn int main(String[] args)
 						labels[i] = pending_actions[(sz)i].title;
 						enabled[i] = true;
 					}
-					definition_menu.open_with(rl::get_mouse_position(), labels[0:shown], enabled[0:shown]);
+					definition_menu.open_with(input::mouse_position(), labels[0:shown], enabled[0:shown]);
 				};
 			}
 		}
@@ -2373,8 +2464,8 @@ fn int main(String[] args)
 		if (lsp_card && lsp_card.buffer)
 		{
 			lsp::lsp_update_document_symbols((String)lsp_card.path);
-			lsp::lsp_update_semantic_tokens(rl::get_time(), (String)lsp_card.path);
-			lsp::lsp_update_signature(rl::get_time(), (String)lsp_card.path, lsp_card.buffer, lsp_card.cursor);
+			lsp::lsp_update_semantic_tokens(frame_now, (String)lsp_card.path);
+			lsp::lsp_update_signature(frame_now, (String)lsp_card.path, lsp_card.buffer, lsp_card.cursor);
 		}
 
 		notifier.update(dt);
@@ -2445,7 +2536,7 @@ fn int main(String[] args)
 			}
 			mods.draw(mods::ModOverlay.BELOW);
 			draw_ms += (rl::get_time() - draw_t0) * 1000.0;
-			if (rl::get_time() < font_indicator_until)
+			if (frame_now < font_indicator_until)
 			{
 				@pool()
 				{
@@ -2642,7 +2733,7 @@ fn int main(String[] args)
 			notifier.draw();
 			mods.draw(mods::ModOverlay.ABOVE);
 			if (opening) draw_loading(open_job, font);
-			if (rl::is_key_down(rl::RLKeyboardKey.F3))
+			if (input::key_down(rl::RLKeyboardKey.F3))
 			{
 				Rect content = topbar::content_rect();
 				rl::draw_fps((int)content.x + 10, (int)content.y + 10);
@@ -2702,6 +2793,7 @@ fn int main(String[] args)
 			visual_suite_tick(&app, &project);
 		};
 		ui::apply_cursor();
+		input_script_frame_end();
 		prof_update += (update_ms - prof_update) * 0.1;
 		prof_draw += (draw_ms - prof_draw) * 0.1;
 		prof_scan += (scan_ms - prof_scan) * 0.1;
@@ -2743,8 +2835,8 @@ fn int main(String[] args)
 	if (project_open && !app.suppress_workspace_save)
 	{
 		(void)recovery::checkpoint(&project, &canvas, &console_manager);
-		if (import_index.cache_dirty) import_index.save_cache(&project);
-		if (symbols.cache_dirty) symbols.save_cache(&project);
+		if (visual_dir.len == 0 && !input_script_mode && import_index.cache_dirty) import_index.save_cache(&project);
+		if (visual_dir.len == 0 && !input_script_mode && symbols.cache_dirty) symbols.save_cache(&project);
 	}
-	return 0;
+	return visual_suite_exit_code() != 0 || input_script_failed() ? 1 : 0;
 }

@@ -618,6 +618,7 @@ fn void lsp_parse_capabilities(Allocator allocator, Object* result, LspCapabilit
 	Object*? caps_opt = result.get("capabilities");
 	if (catch err = caps_opt) return;
 	Object* caps = caps_opt;
+	if (!caps.is_map()) return;
 	for (sz i = 0; i < out.trigger_characters.len(); i++) out.trigger_characters[i].free(allocator);
 	out.trigger_characters.clear();
 	for (sz i = 0; i < out.semantic_token_types.len(); i++) out.semantic_token_types[i].free(allocator);
@@ -652,15 +653,18 @@ fn void lsp_parse_capabilities(Allocator allocator, Object* result, LspCapabilit
 	Object*? provider_opt = caps.get("completionProvider");
 	if (try provider = provider_opt)
 	{
-		Object*? triggers_opt = provider.get("triggerCharacters");
-		if (try triggers = triggers_opt)
+		if (provider.is_map())
 		{
-			if (triggers.is_array())
+			Object*? triggers_opt = provider.get("triggerCharacters");
+			if (try triggers = triggers_opt)
 			{
-				for (sz i = 0; i < triggers.get_len(); i++)
+				if (triggers.is_array())
 				{
-					Object* entry = triggers.get_at(i);
-					if (entry.is_string()) out.trigger_characters.push(entry.s.copy(allocator));
+					for (sz i = 0; i < triggers.get_len(); i++)
+					{
+						Object* entry = triggers.get_at(i);
+						if (entry.is_string()) out.trigger_characters.push(entry.s.copy(allocator));
+					}
 				}
 			}
 		}
@@ -669,20 +673,26 @@ fn void lsp_parse_capabilities(Allocator allocator, Object* result, LspCapabilit
 	Object*? semantic_opt = caps.get("semanticTokensProvider");
 	if (try semantic = semantic_opt)
 	{
-		Object*? legend_opt = semantic.get("legend");
-		if (try legend = legend_opt)
+		if (semantic.is_map())
 		{
-			Object*? types_opt = legend.get("tokenTypes");
-			if (try types = types_opt)
+			Object*? legend_opt = semantic.get("legend");
+			if (try legend = legend_opt)
 			{
-				if (types.is_array())
+				if (legend.is_map())
 				{
-					for (sz i = 0; i < types.get_len(); i++)
+					Object*? types_opt = legend.get("tokenTypes");
+					if (try types = types_opt)
 					{
-						Object* entry = types.get_at(i);
-						if (entry.is_string())
+						if (types.is_array())
 						{
-							out.semantic_token_types.push(entry.s.copy(allocator));
+							for (sz i = 0; i < types.get_len(); i++)
+							{
+								Object* entry = types.get_at(i);
+								if (entry.is_string())
+								{
+									out.semantic_token_types.push(entry.s.copy(allocator));
+								}
+							}
 						}
 					}
 				}
@@ -762,6 +772,7 @@ fn void lsp_parse_inlay_hints(Allocator allocator, Object* result, List{InlayHin
 
 fn void lsp_parse_diagnostics(Allocator allocator, Object* params, List{LspDiagnostic}* out)
 {
+	if (!params.is_map()) return;
 	Object*? list_opt = params.get("diagnostics");
 	if (catch err = list_opt) return;
 	if (!list_opt.is_array()) return;
@@ -776,17 +787,26 @@ fn void lsp_parse_diagnostics(Allocator allocator, Object* params, List{LspDiagn
 		Object*? range_opt = entry.get("range");
 		if (try range = range_opt)
 		{
-			Object*? start_opt = range.get("start");
-			if (try start = start_opt)
+			if (range.is_map())
 			{
-				diag.start_line = lsp_object_uint(start, "line");
-				diag.start_character = lsp_object_uint(start, "character");
-			}
-			Object*? end_opt = range.get("end");
-			if (try end = end_opt)
-			{
-				diag.end_line = lsp_object_uint(end, "line");
-				diag.end_character = lsp_object_uint(end, "character");
+				Object*? start_opt = range.get("start");
+				if (try start = start_opt)
+				{
+					if (start.is_map())
+					{
+						diag.start_line = lsp_object_uint(start, "line");
+						diag.start_character = lsp_object_uint(start, "character");
+					}
+				}
+				Object*? end_opt = range.get("end");
+				if (try end = end_opt)
+				{
+					if (end.is_map())
+					{
+						diag.end_line = lsp_object_uint(end, "line");
+						diag.end_character = lsp_object_uint(end, "character");
+					}
+				}
 			}
 		}
 

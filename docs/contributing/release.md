@@ -4,17 +4,23 @@
 
 1. Bump the version in `project.json` and `yun::version.APP_VERSION`; the
    version-sync test must pass.
-2. Add `docs/releases/vX.Y.Z.md` with the release highlights, downloads table,
-   and known limitations.
+2. Add `docs/releases/vX.Y.Z.md` with the release highlights, downloads table
+   (core archive plus optional `-grammars` pack per platform), install notes
+   (including `grammars/` extraction), verification summary, and known
+   limitations/deferrals.
 3. Add the release link to `docs/releases/README.md` (for example
    `- [vX.Y.Z](vX.Y.Z.md)`).
-4. Run the local checks:
+4. Run the local checks and applicable [verification matrix](../../CONTRIBUTING.md#verification-matrix)
+   rows for release confidence:
    ```sh
-   scripts/check-docs.sh
+   scripts/check-docs.sh --release vX.Y.Z
    c3c build
    c3c test
    c3fmt --check $(git ls-files '*.c3')
    ```
+   Also confirm sanitizer (`c3c test --sanitize=address`), selftest, Linux visual
+   goldens (`scripts/visual-check.sh`), and non-gating O2 benchmarks
+   (`scripts/benchmark.sh`) are green for the release commit where applicable.
 5. Tag the verified commit and push the tag:
    ```sh
    git tag vX.Y.Z
@@ -26,8 +32,11 @@
 `.github/workflows/release.yml` runs `build`, `verify (linux-x64)`, and
 `publish` on `v*` tags:
 
-- `verify (linux-x64)` runs the documentation check, tree-sitter grammar/ABI
-  checks, `c3c build`, `c3c test`, and `c3fmt --check` on Linux.
+- `verify (linux-x64)` runs the documentation check (`scripts/check-docs.sh`),
+  tree-sitter grammar/ABI checks, `c3c build`, `c3c test`, and `c3fmt --check`
+  on Linux. It does not run sanitize, selftest, visual, or benchmark; those are
+  CI PR jobs (`sanitize`, `visual`, `benchmark`) and should be green for the
+  release commit.
 - `build` produces stripped core archives and separate optional grammar packs
   for Linux x64, macOS arm64, and Windows x64, with a SHA-256 checksum per
   archive, using a `fail-fast: false` matrix. Each core archive contains the
@@ -57,9 +66,10 @@
   under `lib/tree_sitter_<name>.c3l/queries/`, which `yun::highlight` resolves
   relative to the executable directory, so they are found when the grammar pack
   is placed in `<exe dir>/grammars/`.
-- A local Linux x64 packaging simulation of the 0.5.0 tree (issue #445) measured
-  a 3.75 MiB raw core install / 1.56 MiB compressed core archive and a 68.39 MiB
-  raw / 6.37 MiB compressed optional grammar pack.
+- A local Linux x64 packaging simulation (issue #445, not a published artifact)
+  measured a 3.75 MiB raw core install / 1.56 MiB compressed core archive and a
+  68.39 MiB raw / 6.37 MiB compressed optional grammar pack. Published archive
+  sizes and hashes are produced by `release.yml` and listed in `checksums.txt`.
 
 Linux is the gating verification platform. macOS and Windows are build/package
 targets only (no tests or format checks), run with `fail-fast: false`, and are
@@ -76,13 +86,26 @@ runs.
 ## Documentation check
 
 `scripts/check-docs.sh` is a gating job in `.github/workflows/ci.yml` and also
-runs in the release verification job. It checks:
+runs in the release verification and publish jobs. It checks:
 
 - local Markdown links and heading anchors resolve;
 - every guide/reference page under `docs/` is listed in `docs/README.md`;
 - every `docs/releases/*.md` note is listed in `docs/releases/README.md`;
 - `--release <tag>` additionally requires `docs/releases/<tag>.md` and its
   index link for tag publishing.
+
+## CI jobs beyond release verification
+
+PR CI (`.github/workflows/ci.yml`) also runs the `sanitize` job
+(`c3c test --sanitize=address`, `c3c build --sanitize=address`, and headless
+`--selftest` smoke), the `visual` job (Xvfb + Mesa software GL, c3c 0.8.4,
+`scripts/visual-check.sh .yun/visual-out` comparing 23 deterministic states
+against `test/visual/golden/linux-x64/`), and the `benchmark` job (O2 micro and
+software-GL render via `scripts/benchmark.sh`, uploading `benchmark-results`
+retained 14 days; build/runtime/missing-result errors fail, numeric timings are
+non-gating). Keep these green for the release commit; see
+[benchmarking and CI trends](benchmarking.md) and the
+[visual review skill](../../.opencode/skills/yun-visual-review/SKILL.md).
 
 ## Wiki sync
 
