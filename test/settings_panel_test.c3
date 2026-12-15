@@ -1,5 +1,6 @@
 module yun::settings_panel @test;
 
+import raylib6::rl;
 import std::io::path;
 import std::math;
 import yun::commands;
@@ -691,5 +692,240 @@ fn void test_value_column_uses_scaled_width()
 		ui::set_ui_scale(2.0f);
 		assert(panel.value_x(frame) == 810.0f - (float)ui::px(240));
 		ui::set_ui_scale(1.0f);
+	};
+}
+
+fn void test_page_and_filter_hit_testing()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.KEYS);
+
+		for (int i = 0; i < (int)settings::SettingPage.COUNT; i++)
+		{
+			Rect page    = p.page_rect(i);
+			RLVector2 at = { page.x + page.width / 2.0f, page.y + page.height / 2.0f };
+			assert(p.page_at(at) == i);
+		}
+		assert(p.page_at({ -100.0f, -100.0f }) == -1);
+		assert(p.page_at({ 5000.0f, 5000.0f }) == -1);
+
+		for (int i = 0; i < (int)KeyFilter.COUNT; i++)
+		{
+			Rect filter  = p.filter_rect(i);
+			RLVector2 at = { filter.x + filter.width / 2.0f, filter.y + filter.height / 2.0f };
+			assert(p.filter_at(at) == i);
+		}
+		Rect last = p.filter_rect((int)KeyFilter.COUNT - 1);
+		assert(p.filter_at({ last.x + last.width + 100.0f, last.y + 1.0f }) == -1);
+		assert(key_filter_label(KeyFilter.ALL).compare_to("All") == 0);
+		assert(key_filter_label(KeyFilter.CONFLICTS).compare_to("Conflicts") == 0);
+		assert(key_filter_label(KeyFilter.MODIFIED).compare_to("Modified") == 0);
+		assert(key_filter_label(KeyFilter.UNBOUND).compare_to("Unbound") == 0);
+		assert(key_filter_label(KeyFilter.COUNT).compare_to("All") == 0);
+	};
+}
+
+fn void test_update_closed_keeps_state()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.close();
+		p.consumed = true;
+		p.update(&km, &cfg, true, "", null);
+		assert(!p.open);
+		assert(p.consumed);
+		assert(p.keymap == null);
+		assert(p.config == null);
+	};
+}
+
+fn void test_update_binds_sources_and_clamps_scope()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.scope = settings::SettingLayer.PROJECT;
+		p.consumed = true;
+		p.update(&km, &cfg, false, "", null);
+		assert(p.open);
+		assert(!p.consumed);
+		assert(p.scope == settings::SettingLayer.GLOBAL);
+		assert(p.keymap == &km);
+		assert(p.config == &cfg);
+	};
+}
+
+fn void test_update_dispatches_open_image_picker()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-panel-update-picker");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.write_text(tmem, "photo.png", "x");
+
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		assert(p.image_picker.open_at((String)root));
+		p.update(&km, &cfg, true, (String)root, null);
+		assert(p.consumed);
+		assert(p.image_picker.open);
+		assert(p.open);
+
+		p.close();
+		assert(!p.image_picker.open);
+	};
+}
+
+fn void test_update_capture_consumes_input()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.KEYS);
+		p.start_capture(commands::CommandId.SAVE);
+		p.update(&km, &cfg, true, "", null);
+		assert(p.capturing);
+		assert(p.consumed);
+		assert(p.open);
+		p.close();
+		assert(!p.capturing);
+	};
+}
+
+fn void test_page_switch_resets_focus_and_filters()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.KEYS);
+		p.append_query('s');
+		p.rebuild();
+		p.set_key_filter(KeyFilter.CONFLICTS);
+		p.selected = 5;
+		p.key_scroll = 40;
+		p.scroll = 3;
+
+		p.set_page(settings::SettingPage.EDITOR);
+		assert(p.query_len == 0);
+		assert(p.query_view().len == 0);
+		assert(p.key_filter == KeyFilter.ALL);
+		assert(p.key_scroll == 0);
+		assert(p.scroll <= p.selected_row());
+		assert(p.selected_row() >= 0);
+		int row = p.selected_row();
+		assert(p.rows[row].kind != RowKind.HEADER);
+
+		p.set_page(settings::SettingPage.APPEARANCE);
+		for (int i = 0; i < 40; i++)
+		{
+			p.move_selection(1);
+			int current = p.selected_row();
+			assert(current >= 0);
+			assert(p.rows[current].kind != RowKind.HEADER);
+		}
+		p.move_selection(-1000);
+		int first = p.selected_row();
+		assert(first >= 0);
+		assert(p.rows[first].kind != RowKind.HEADER);
+		p.selected = (int)p.rows.len() - 1;
+		p.clamp_selection();
+		int last = p.selected_row();
+		assert(last >= 0);
+		assert(p.rows[last].kind != RowKind.HEADER);
+	};
+}
+
+fn void test_scope_toggle_requires_project()
+{
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		assert(p.scope_label().compare_to("Global") == 0);
+		p.toggle_scope(false);
+		assert(p.scope == settings::SettingLayer.GLOBAL);
+		p.toggle_scope(true);
+		assert(p.scope == settings::SettingLayer.PROJECT);
+		assert(p.scope_label().compare_to("Project") == 0);
+		p.toggle_scope(true);
+		assert(p.scope == settings::SettingLayer.GLOBAL);
 	};
 }

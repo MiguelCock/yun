@@ -189,3 +189,139 @@ fn void test_zoom_control_rects()
 	assert(out.y == pct.y && pct.y == in.y);
 	assert(out.width == ZOOM_BUTTON_WIDTH && in.width == ZOOM_BUTTON_WIDTH);
 }
+
+fn void test_ease_expand_clamps_and_is_symmetric()
+{
+	assert(ease_expand(-1.0f) == 0.0f);
+	assert(ease_expand(0.0f) == 0.0f);
+	assert(ease_expand(0.5f) == 0.5f);
+	assert(ease_expand(1.0f) == 1.0f);
+	assert(ease_expand(2.0f) == 1.0f);
+	assert(math::is_approx(ease_expand(0.25f), 0.15625f, 0.0001f));
+	assert(math::is_approx(ease_expand(0.75f), 0.84375f, 0.0001f));
+}
+
+fn void test_update_expansion_hover_and_focus_reduced_motion()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	ui::set_animations(false);
+	set_position(TopBarPosition.TOP);
+
+	TopBar bar;
+	bar.init();
+	bar.update_expansion({ 10.0f, 10.0f }, false);
+	assert(bar.expand[0] == 1.0f);
+	for (usz i = 1; i < commands::bar_command_count(); i++) assert(bar.expand[i] == 0.0f);
+
+	bar.update_expansion({ 500.0f, 500.0f }, false);
+	assert(bar.expand[0] == 0.0f);
+
+	bar.selected = 2;
+	bar.update_expansion({ 500.0f, 500.0f }, true);
+	assert(bar.expand[2] == 1.0f);
+	assert(bar.expand[0] == 0.0f);
+
+	bar.selected = 0;
+	bar.update_expansion({ 500.0f, 500.0f }, true);
+	assert(bar.expand[0] == 1.0f);
+	assert(bar.expand[2] == 0.0f);
+}
+
+fn void test_update_expansion_vertical_ignores_hover()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	ui::set_animations(false);
+	set_position(TopBarPosition.LEFT);
+
+	TopBar bar;
+	bar.init();
+	bar.expand[0] = 1.0f;
+	bar.expand[1] = 0.0f;
+	bar.update_expansion({ 10.0f, 10.0f }, false);
+	assert(bar.expand[0] == 0.0f);
+	assert(bar.expand[1] == 0.0f);
+
+	bar.selected = 1;
+	bar.update_expansion({ 10.0f, 10.0f }, true);
+	assert(bar.expand[0] == 0.0f);
+	assert(bar.expand[1] == 1.0f);
+	set_position(TopBarPosition.TOP);
+}
+
+fn void test_update_outside_bar_clears_active()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	ui::set_ui_scale(1.0f);
+	ui::set_dpi(1.0f, 1.0f);
+	set_position(TopBarPosition.TOP);
+
+	TopBar bar;
+	bar.init();
+	bar.active = 4;
+	assert(bar.update({ 500.0f, 500.0f }, true, true) == -1);
+	assert(bar.active == -1);
+
+	bar.active = 3;
+	assert(bar.update({ 10.0f, 10.0f }, true, true) == -1);
+}
+
+fn void test_hit_button_skips_disabled_commands()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	ui::set_ui_scale(1.0f);
+	ui::set_dpi(1.0f, 1.0f);
+	set_position(TopBarPosition.TOP);
+
+	TopBar bar;
+	bar.init();
+	Rect new_file = bar.button_rect_for(TopBarPosition.TOP, 0, 1000.0f, 800.0f);
+	Rect open     = bar.button_rect_for(TopBarPosition.TOP, 1, 1000.0f, 800.0f);
+	Rect save     = bar.button_rect_for(TopBarPosition.TOP, 2, 1000.0f, 800.0f);
+	Rect search   = bar.button_rect_for(TopBarPosition.TOP, 3, 1000.0f, 800.0f);
+
+	assert(bar.hit_button({ new_file.x + 1.0f, new_file.y + 1.0f }, false, false) == -1);
+	assert(bar.hit_button({ new_file.x + 1.0f, new_file.y + 1.0f }, true, false) == (int)commands::CommandId.NEW_FILE);
+	assert(bar.hit_button({ open.x + 1.0f, open.y + 1.0f }, false, false) == (int)commands::CommandId.OPEN);
+	assert(bar.hit_button({ save.x + 1.0f, save.y + 1.0f }, true, false) == -1);
+	assert(bar.hit_button({ save.x + 1.0f, save.y + 1.0f }, true, true) == (int)commands::CommandId.SAVE);
+	assert(bar.hit_button({ search.x + 1.0f, search.y + 1.0f }, false, true) == -1);
+	assert(bar.hit_button(
+		{ search.x + 1.0f, search.y + 1.0f },
+		true,
+		true
+	) == (int)commands::CommandId.SEARCH_REPLACE_PROJECT);
+}
+
+fn void test_icon_only_button_ignores_expansion()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	ui::set_ui_scale(1.0f);
+	ui::set_dpi(1.0f, 1.0f);
+	set_position(TopBarPosition.TOP);
+
+	TopBar bar;
+	bar.init();
+	usz settings_index = commands::bar_command_count() - 1;
+	assert(commands::bar_command(settings_index).id == commands::CommandId.TOGGLE_SETTINGS);
+	bar.expand[settings_index] = 1.0f;
+	assert(bar.button_rect_for(TopBarPosition.TOP, settings_index, 1000.0f, 800.0f).width == ICON_BUTTON_WIDTH);
+
+	set_position(TopBarPosition.LEFT);
+	assert(bar.button_rect_for(TopBarPosition.LEFT, 1, 1000.0f, 800.0f).width == VERTICAL_WIDTH - PADDING_X * 2.0f);
+	set_position(TopBarPosition.TOP);
+}

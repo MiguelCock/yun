@@ -167,3 +167,121 @@ fn void test_image_picker_preview_state()
 		assert(picker.preview.kind == PreviewKind.PARENT);
 	};
 }
+
+fn void test_update_closed_is_noop()
+{
+	@pool()
+	{
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		picker.consumed = true;
+		assert(picker.update() == PickerAction.NONE);
+		assert(picker.consumed);
+		assert(!picker.open);
+	};
+}
+
+fn void test_update_open_without_input_keeps_picker_and_preview()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-update");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		(void)tmp.make_dir(tmem, "sub");
+		(void)tmp.write_text(tmem, "photo.png", "x");
+
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		assert(picker.open_at((String)root));
+		assert(picker.selected == 1);
+		picker.update();
+		assert(picker.open);
+		assert(!picker.consumed);
+		assert(picker.preview.kind == PreviewKind.FOLDER);
+		assert(file_name(picker.preview.path).compare_to("sub") == 0);
+
+		picker.selected = 2;
+		picker.update();
+		assert(picker.open);
+		assert(picker.preview.kind == PreviewKind.LOADING);
+		assert(file_name(picker.preview.path).compare_to("photo.png") == 0);
+	};
+}
+
+fn void test_update_preview_marks_failed_without_gpu_load()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-missing-preview");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path missing = tmp.child(tmem, "missing-thumbnail.png");
+
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		picker.preview.path = ((String)missing).copy(tmem);
+		picker.preview.kind = PreviewKind.LOADING;
+		picker.preview.due = 0.0;
+		picker.update_preview(1.0);
+		assert(picker.preview.kind == PreviewKind.FAILED);
+		assert(!picker.preview.texture.is_valid());
+	};
+}
+
+fn void test_move_selection_scrolls_long_lists()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-scroll");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		for (int i = 0; i < 20; i++) (void)tmp.write_text(tmem, string::format(tmem, "img_%02d.png", i), "x");
+
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		assert(picker.open_at((String)root));
+		assert(picker.entries.len() == 21);
+		assert(picker.selected == 1);
+		assert(picker.scroll == 0);
+
+		picker.move_selection(VISIBLE_ROWS + 10);
+		assert(picker.selected == 20);
+		assert(picker.scroll == 5);
+		picker.move_selection(-100);
+		assert(picker.selected == 0);
+		assert(picker.scroll == 0);
+
+		Path last = tmp.child(tmem, "img_19.png");
+		picker.select_path((String)last);
+		assert(picker.selected == 20);
+		assert(picker.scroll == 5);
+		picker.select_path((String)tmp.child(tmem, "missing.png"));
+		assert(picker.selected == 20);
+	};
+}
+
+fn void test_empty_entries_selection_guards()
+{
+	@pool()
+	{
+		ImagePicker picker;
+		picker.init(tmem);
+		defer picker.destroy();
+		picker.open = true;
+		picker.entries.clear();
+		picker.selected = 0;
+		assert(picker.selected_path().len == 0);
+		assert(!picker.selected_parent());
+		assert(picker.activate_selected() == PickerAction.NONE);
+		picker.move_selection(5);
+		assert(picker.selected == 0);
+		assert(picker.scroll == 0);
+		picker.move_selection(-5);
+		assert(picker.selected == 0);
+		assert(picker.scroll == 0);
+	};
+}
