@@ -3,6 +3,8 @@ module yun::text;
 import libc;
 import std::collections::list;
 import std::core::dstring;
+import std::core::mem;
+import std::core::mem::alloc;
 import std::io::file;
 import std::io::file::mmap;
 import std::io::path;
@@ -30,6 +32,21 @@ struct Edit
 	usz new_end_byte;
 }
 
+struct TextEditInfo
+{
+	usz start_byte;
+	usz old_end_byte;
+	usz new_end_byte;
+	uint start_row;
+	uint start_column;
+	uint old_end_row;
+	uint old_end_column;
+	uint new_end_row;
+	uint new_end_column;
+}
+
+usz g_next_table_identity = 1;
+
 struct PieceTable
 {
 	FileMmap mmap;
@@ -42,6 +59,11 @@ struct PieceTable
 	List{usz} line_starts;
 	Allocator allocator;
 	usz total;
+	usz identity;
+	usz edit_count;
+	TextEditInfo last_edit;
+	sz cached_piece;
+	usz cached_piece_start;
 }
 
 fn void PieceTable.init_empty(&self, Allocator allocator)
@@ -56,6 +78,11 @@ fn void PieceTable.init_empty(&self, Allocator allocator)
 	self.line_starts.init(allocator);
 	self.line_starts.push(0);
 	self.total = 0;
+	self.identity = g_next_table_identity++;
+	self.edit_count = 0;
+	self.last_edit = { };
+	self.cached_piece = -1;
+	self.cached_piece_start = 0;
 }
 
 fn void PieceTable.init_from_buffer(&self, Allocator allocator, String text)
@@ -128,9 +155,21 @@ fn sz PieceTable.find_piece(&self, usz offset, usz* within)
 fn char PieceTable.byte_at(&self, usz offset)
 {
 	if (offset >= self.total) return 0;
+	if (self.cached_piece >= 0 && self.cached_piece < self.pieces.len())
+	{
+		Piece cached = self.pieces[self.cached_piece];
+		if (offset >= self.cached_piece_start && offset < self.cached_piece_start + cached.length)
+		{
+			usz within = offset - self.cached_piece_start;
+			if (cached.source == PieceSource.ORIGINAL) return self.original[cached.start + within];
+			return self.add.str_view().ptr[cached.start + within];
+		}
+	}
 	usz within = 0;
 	sz index   = self.find_piece(offset, &within);
 	if (index < 0) return 0;
+	self.cached_piece = index;
+	self.cached_piece_start = offset - within;
 	Piece piece = self.pieces[index];
 	if (piece.source == PieceSource.ORIGINAL) return self.original[piece.start + within];
 	return self.add.str_view().ptr[piece.start + within];
@@ -184,6 +223,33 @@ fn Edit PieceTable.insert(&self, usz offset, String text)
 	Edit edit = { .start_byte = offset, .old_end_byte = offset, .new_end_byte = offset + text.len };
 	if (text.len == 0) return edit;
 
+	uint start_row    = 0;
+	uint start_column = 0;
+	self.point_at(offset, &start_row, &start_column);
+	uint new_end_row    = start_row;
+	uint new_end_column = start_column + (uint)text.len;
+	for (usz k = 0; k < text.len; k++)
+	{
+		if (text[k] == '\n')
+		{
+			new_end_row++;
+			new_end_column = (uint)(text.len - k - 1);
+		}
+	}
+	self.last_edit = {
+		.start_byte = offset,
+		.old_end_byte = offset,
+		.new_end_byte = offset + text.len,
+		.start_row = start_row,
+		.start_column = start_column,
+		.old_end_row = start_row,
+		.old_end_column = start_column,
+		.new_end_row = new_end_row,
+		.new_end_column = new_end_column,
+	};
+	self.edit_count++;
+	self.cached_piece = -1;
+
 	usz add_start = (usz)self.add.len();
 	self.add.append_bytes(text.ptr[0:text.len]);
 
@@ -230,6 +296,26 @@ fn Edit PieceTable.delete(&self, usz offset, usz del_len)
 	Edit edit = { .start_byte = offset, .old_end_byte = offset + del_len, .new_end_byte = offset };
 	if (del_len == 0) return edit;
 
+	uint start_row      = 0;
+	uint start_column   = 0;
+	uint old_end_row    = 0;
+	uint old_end_column = 0;
+	self.point_at(offset, &start_row, &start_column);
+	self.point_at(offset + del_len, &old_end_row, &old_end_column);
+	self.last_edit = {
+		.start_byte = offset,
+		.old_end_byte = offset + del_len,
+		.new_end_byte = offset,
+		.start_row = start_row,
+		.start_column = start_column,
+		.old_end_row = old_end_row,
+		.old_end_column = old_end_column,
+		.new_end_row = start_row,
+		.new_end_column = start_column,
+	};
+	self.edit_count++;
+	self.cached_piece = -1;
+
 	usz end = offset + del_len;
 	self.split_at(end);
 	self.split_at(offset);
@@ -262,30 +348,42 @@ fn Edit PieceTable.delete(&self, usz offset, usz del_len)
 	return edit;
 }
 
-fn String PieceTable.slice(&self, usz offset, usz len, Allocator allocator)
+fn void PieceTable.copy_into(&self, usz offset, usz len, char* dst)
 {
-	DString out;
-	out.init(allocator, (sz)(len + 1));
-
 	usz remaining = len;
 	usz pos       = offset;
-	while (remaining > 0)
+	usz written   = 0;
+	usz within    = 0;
+	sz index      = self.find_piece(pos, &within);
+	while (remaining > 0 && index >= 0 && index < self.pieces.len())
 	{
-		usz within = 0;
-		sz index   = self.find_piece(pos, &within);
-		if (index < 0) break;
 		Piece piece = self.pieces[index];
 		usz take    = math::min(piece.length - within, remaining);
-		if (take == 0) break;
+		if (take == 0)
+		{
+			index++;
+			within = 0;
+			continue;
+		}
 		char[] bytes = self.piece_bytes(piece);
-		out.append_bytes(bytes[within:take]);
+		mem::copy(dst + written, bytes.ptr + within, (sz)take);
+		written += take;
 		pos += take;
 		remaining -= take;
+		within = 0;
+		index++;
 	}
+}
 
-	String result = out.str_view().copy(allocator);
-	out.free();
-	return result;
+fn String PieceTable.slice(&self, usz offset, usz len, Allocator allocator)
+{
+	if (len == 0 || offset >= self.total) return "";
+	usz available = self.total - offset;
+	usz copy_len  = math::min(len, available);
+	char* buffer  = (char*)alloc::malloc(allocator, (sz)(copy_len + 1));
+	self.copy_into(offset, copy_len, buffer);
+	buffer[copy_len] = 0;
+	return (String)buffer[:copy_len];
 }
 
 fn bool read_link_target(String link, String* out, Allocator allocator)
@@ -450,34 +548,51 @@ fn sz PieceTable.line_start_insert_pos(&self, usz pos)
 
 fn void PieceTable.index_insert(&self, usz offset, String text)
 {
-	for (sz i = 0; i < self.line_starts.len(); i++)
+	sz first = self.line_start_insert_pos(offset);
+	for (sz i = first; i < self.line_starts.len(); i++)
 	{
-		usz value = self.line_starts[i];
-		if (value > offset) *self.line_starts.get_ref(i) = value + text.len;
+		*self.line_starts.get_ref(i) += text.len;
 	}
+	sz insert_at = first;
 	for (usz r = 0; r < text.len; r++)
 	{
 		if (text[r] == '\n')
 		{
 			usz pos = offset + r + 1;
-			self.line_starts.insert_at(self.line_start_insert_pos(pos), pos);
+			self.line_starts.insert_at(insert_at, pos);
+			insert_at++;
 		}
 	}
 }
 
 fn void PieceTable.index_delete(&self, usz offset, usz del_len)
 {
-	usz end = offset + del_len;
-	for (sz i = self.line_starts.len(); i > 0; i--)
+	usz end     = offset + del_len;
+	sz first    = self.line_start_insert_pos(offset);
+	sz after    = self.line_start_insert_pos(end);
+	sz old_len  = self.line_starts.len();
+	sz remove_n = after - first;
+	if (remove_n > 0)
 	{
-		usz value = self.line_starts[i - 1];
-		if (value > offset && value <= end) self.line_starts.remove_at(i - 1);
+		sz suffix_len = old_len - after;
+		if (suffix_len > 0)
+		{
+			self.line_starts.entries[first:suffix_len] = self.line_starts.entries[after:suffix_len];
+		}
+		for (sz k = 0; k < remove_n; k++) (void)self.line_starts.pop();
 	}
-	for (sz i = 0; i < self.line_starts.len(); i++)
+	sz new_len = old_len - remove_n;
+	for (sz i = first; i < new_len; i++)
 	{
-		usz value = self.line_starts[i];
-		if (value > end) *self.line_starts.get_ref(i) = value - del_len;
+		*self.line_starts.get_ref(i) -= del_len;
 	}
+}
+
+fn void PieceTable.point_at(&self, usz offset, uint* row, uint* column)
+{
+	usz line = self.line_of(offset);
+	*row = (uint)line;
+	*column = (uint)(offset - self.line_starts[(sz)line]);
 }
 
 fn usz PieceTable.line_count(&self)

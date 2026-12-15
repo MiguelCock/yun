@@ -5,7 +5,9 @@ import std::io::file;
 import std::io::path;
 import std::math;
 import yun::card;
+import yun::highlight;
 import yun::lsp;
+import yun::markdown;
 import yun::test_support;
 import yun::text;
 
@@ -956,4 +958,32 @@ fn void test_highlight_size_limit()
 	unlimited.total = 64u * 1024u * 1024u;
 	assert(highlight_allowed(&unlimited));
 	unlimited.destroy();
+}
+fn void test_reload_buffer_invalidates_caches()
+{
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-reload-cache");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "doc.md", "# One\n");
+
+		FileCard card = { .path = (Path)((String)f).copy(tmem) };
+		ensure_buffer(&card, tmem);
+		assert(card.highlight != null && card.view != null);
+		markdown::view_ensure(card.view, card.buffer, 80.0f, 8.0f, 10.0f, 10.0f);
+		assert(card.view.doc.blocks.len() == 1);
+		assert(card.view.doc.blocks[0].text.compare_to("One") == 0);
+		card.highlight.ensure_parsed();
+		assert(card.highlight.source.compare_to("# One\n") == 0);
+
+		(void)dir.write_text(tmem, "doc.md", "# Two\n");
+		assert(reload_buffer(&card, tmem));
+		markdown::view_ensure(card.view, card.buffer, 80.0f, 8.0f, 10.0f, 10.0f);
+		assert(card.view.doc.blocks.len() == 1);
+		assert(card.view.doc.blocks[0].text.compare_to("Two") == 0);
+		card.highlight.ensure_parsed();
+		assert(card.highlight.source.compare_to("# Two\n") == 0);
+
+		destroy_buffer(&card, tmem);
+	};
 }

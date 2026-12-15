@@ -281,15 +281,6 @@ fn String kind_label(int kind)
 	}
 }
 
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-	};
-}
-
 fn void Completion.draw(
 	&self,
 	RLFont font,
@@ -360,7 +351,7 @@ fn void Completion.draw(
 		Rect row_rect            = list.row_rect(index);
 		ui::ControlState state   = index == self.selected ? ui::ControlState.SELECTED : ui::ControlState.NORMAL;
 		ui::list_row_draw(font, row_rect, "", "", (float)ui::tpx(15), state, row_style);
-		draw_text(
+		ui::text_draw(
 			font,
 			kind_label(item.kind),
 			panel.x + (float)ui::px(6),
@@ -368,7 +359,7 @@ fn void Completion.draw(
 			(float)ui::tpx(13),
 			theme::current()
 			.header_text);
-		draw_text(
+		ui::text_draw(
 			font,
 			item.label,
 			panel.x + (float)ui::px(KIND_WIDTH),
@@ -381,7 +372,7 @@ fn void Completion.draw(
 			@pool()
 			{
 				String detail = string::format(tmem, "  %s", item.detail);
-				draw_text(
+				ui::text_draw(
 					font,
 					detail,
 					panel.x + (float)ui::px(KIND_WIDTH) + (float)ui::px(120),

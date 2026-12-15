@@ -96,6 +96,9 @@ fn void draw_text_highlighted(
 	}
 
 	highlighter.ensure_parsed();
+	String source   = "";
+	bool use_source = highlighter.source_matches(table);
+	if (use_source) source = highlighter.source;
 	apply_scissor(area, camera);
 	@pool()
 	{
@@ -103,13 +106,14 @@ fn void draw_text_highlighted(
 		List{highlight::Span} runs;
 		runs.init(tmem);
 		highlighter.begin_runs();
+		bool has_hints = hints.len > 0;
 		for (usz line = range.first; line < range.last; line++)
 		{
 			usz line_start = table.line_start(line);
 			usz len        = line_length_bytes(table, line);
 			if (len == 0) continue;
 
-			String text  = table.slice(line_start, len, tmem);
+			String text  = use_source ? source[line_start:len] : table.slice(line_start, len, tmem);
 			char* raw    = text.ptr;
 			bool has_tab = false;
 			for (usz k = 0; k < len; k++)
@@ -132,25 +136,19 @@ fn void draw_text_highlighted(
 				usz end   = run.end - line_start;
 				col = advance_columns(text, pos, start, tabs, col);
 				pos = start;
-				usz visual_col = visual_column_for_offset(table, line, line_start + start, hints);
-				float x        = area.x + (float)visual_col * metrics.char_width - scroll_x;
-				RLColor color  = highlight::role_color(run.role);
-				sz hidden      = hint_hidden_in_range(table, hints, line, line_start + start, line_start + end);
-				if (hidden >= 0)
+				if (!has_hints)
 				{
-					usz hs = (usz)hidden - line_start;
-					draw_span_text(font, raw, text, start, hs, x, y, font_size, color, has_tab, tabs, tmem);
-					usz second_col = visual_column_for_offset(table, line, (usz)hidden + 1, hints);
+					float x = area.x + (float)col * metrics.char_width - scroll_x;
 					draw_span_text(
 						font,
 						raw,
 						text,
-						hs + 1,
+						start,
 						end,
-						area.x + (float)second_col * metrics.char_width - scroll_x,
+						x,
 						y,
 						font_size,
-						color,
+						highlight::role_color(run.role),
 						has_tab,
 						tabs,
 						tmem
@@ -158,23 +156,58 @@ fn void draw_text_highlighted(
 				}
 				else
 				{
-					draw_span_text(font, raw, text, start, end, x, y, font_size, color, has_tab, tabs, tmem);
+					usz visual_col = visual_column_for_offset(table, line, line_start + start, hints);
+					float x        = area.x + (float)visual_col * metrics.char_width - scroll_x;
+					RLColor color  = highlight::role_color(run.role);
+					sz hidden      = hint_hidden_in_range(table, hints, line, line_start + start, line_start + end);
+					if (hidden >= 0)
+					{
+						usz hs = (usz)hidden - line_start;
+						draw_span_text(font, raw, text, start, hs, x, y, font_size, color, has_tab, tabs, tmem);
+						usz second_col = visual_column_for_offset(table, line, (usz)hidden + 1, hints);
+						draw_span_text(
+							font,
+							raw,
+							text,
+							hs + 1,
+							end,
+							area.x + (float)second_col * metrics.char_width - scroll_x,
+							y,
+							font_size,
+							color,
+							has_tab,
+							tabs,
+							tmem
+						);
+					}
+					else
+					{
+						draw_span_text(font, raw, text, start, end, x, y, font_size, color, has_tab, tabs, tmem);
+					}
 				}
 				col = advance_columns(text, pos, end, tabs, col);
 				pos = end;
 			}
-			for (usz h = 0; h < hints.len; h++)
+			if (has_hints)
 			{
-				lsp::InlayHint hint = hints[h];
-				if ((usz)hint.line != line) continue;
-				usz at = inlay_offset(table, hint);
-				if (at < line_start || at > line_start + len) continue;
-				usz hint_col = column_for_offset(table, line, at) + hint_columns_before(table, hints, line, at, false);
-				RLVector2 hint_at = {
-					area.x + (float)hint_col * metrics.char_width - scroll_x,
-					y,
-				};
-				rl::draw_text_ex(font, hint.label.zstr_tcopy(), hint_at, font_size, 0.0f, theme::current().syn_comment);
+				for (usz h = 0; h < hints.len; h++)
+				{
+					lsp::InlayHint hint = hints[h];
+					if ((usz)hint.line != line) continue;
+					usz at = inlay_offset(table, hint);
+					if (at < line_start || at > line_start + len) continue;
+					usz hint_col = column_for_offset(
+						table,
+						line,
+						at
+					) + hint_columns_before(table, hints, line, at, false);
+					RLVector2 hint_at = {
+						area.x + (float)hint_col * metrics.char_width - scroll_x,
+						y,
+					};
+					rl::draw_text_ex(font, hint.label.zstr_tcopy(), hint_at, font_size, 0.0f, theme::current()
+						.syn_comment);
+				}
 			}
 		}
 		runs.free();
@@ -255,9 +288,10 @@ fn void draw_selection(
 	usz first_line     = table.line_of(start);
 	usz last_line      = table.line_of(end);
 	VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
-	for (usz line = first_line; line <= last_line; line++)
+	usz from           = first_line > range.first ? first_line : range.first;
+	usz to             = last_line < range.last ? last_line + 1 : range.last;
+	for (usz line = from; line < to; line++)
 	{
-		if (line < range.first || line >= range.last) continue;
 		usz line_start = table.line_start(line);
 		usz line_end   = line_start + line_length_bytes(table, line);
 		usz s          = start > line_start ? start : line_start;
@@ -323,11 +357,22 @@ fn void draw_diagnostics(
 	int segments       = 0;
 	int segment_limit  = g_editor_settings.diagnostic_segments > 0 ? g_editor_settings.diagnostic_segments
 		: MAX_DIAGNOSTIC_SEGMENTS;
+	usz line_count     = table.line_count();
 	for (usz i = 0; i < diags.len && segments < segment_limit; i++)
 	{
+		lsp::LspDiagnostic diag = diags[i];
+		usz diag_first          = (usz)diag.start_line;
+		usz diag_last           = (usz)diag.end_line;
+		if (line_count > 0)
+		{
+			if (diag_first >= line_count) diag_first = line_count - 1;
+			if (diag_last >= line_count) diag_last = line_count - 1;
+		}
+		if (diag_last < diag_first) diag_last = diag_first;
+		if (diag_last < range.first || diag_first >= range.last) continue;
 		usz start = 0;
 		usz end   = 0;
-		diagnostic_offsets(table, diags[i], &start, &end);
+		diagnostic_offsets(table, diag, &start, &end);
 		usz first_line = table.line_of(start);
 		usz last_line  = table.line_of(end);
 		for (usz line = first_line; line <= last_line && segments < segment_limit; line++)
@@ -346,7 +391,7 @@ fn void draw_diagnostics(
 			if (x0 < area.x) x0 = area.x;
 			if (x1 > area.x + area.width) x1 = area.x + area.width;
 			float y = area.y + (float)line * metrics.line_height - scroll_y + metrics.line_height - 2.0f;
-			draw_squiggle(x0, x1, y, camera.zoom, diagnostic_color(diags[i].severity));
+			draw_squiggle(x0, x1, y, camera.zoom, diagnostic_color(diag.severity));
 			segments++;
 		}
 	}

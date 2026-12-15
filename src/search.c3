@@ -1082,15 +1082,6 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	return target;
 }
 
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-	};
-}
-
 fn void Search.draw(&self, RLFont font)
 {
 	if (!self.open) return;
@@ -1194,7 +1185,7 @@ fn void Search.draw(&self, RLFont font)
 		{
 			status = string::format(tmem, "%d matches in %d files", (long)self.total_matches, (long)self.groups.len());
 		}
-		draw_text(font, status, panel.x + pad, status_y, 14.0f * ts, theme::current().panel_dim);
+		ui::text_draw(font, status, panel.x + pad, status_y, 14.0f * ts, theme::current().panel_dim);
 	};
 
 	float list_y = self.list_y();
@@ -1261,7 +1252,7 @@ fn void Search.draw(&self, RLFont font)
 						(long)(match.column + 1),
 						match.preview
 					);
-					draw_text(font, label, panel.x + pad + 12.0f * s, y + 2.0f * s, 14.0f * ts, theme::current()
+					ui::text_draw(font, label, panel.x + pad + 12.0f * s, y + 2.0f * s, 14.0f * ts, theme::current()
 						.list_text);
 				};
 				y += row_h;

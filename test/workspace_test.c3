@@ -1,6 +1,7 @@
 module yun::workspace @test;
 
 import std::io::path;
+import std::math::geometry;
 import yun::canvas;
 import yun::console;
 import yun::project;
@@ -353,5 +354,105 @@ fn void test_workspace_rejects_invalid_camera_and_card_geometry()
 		assert(canvas.camera.zoom == 1.0f);
 		assert(canvas.target.zoom == 1.0f);
 		assert(!p.cards[card].restored);
+	};
+}
+fn void test_workspace_restore_duplicate_path_first_and_grid_invalidation()
+{
+	@pool()
+	{
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-dup-grid");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path sub    = tmp.make_dir(tmem, "src");
+		Path file   = tmp.write_text(tmem, "src/a.c3", "x");
+		String json = "{\"version\":\"5\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":1.0},\"cards\":[{\"path\":\"src/a.c3\",\"x\":300.0,\"y\":200.0,\"w\":120.0,\"h\":80.0,\"open\":true,\"preview\":false},{\"path\":\"src/missing.c3\",\"x\":1.0,\"y\":2.0,\"w\":10.0,\"h\":10.0}],\"folders\":[{\"path\":\"src\",\"collapsed\":false,\"x\":10.0,\"y\":20.0,\"w\":200.0,\"h\":150.0}]}";
+		(void)tmp.write_text(tmem, ".yun/workspace.json", json);
+
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int folder = p.add_folder((String)sub, project::ROOT_FOLDER);
+		int first  = p.append_card((String)file, { 0.0f, 0.0f });
+		int second = p.append_card((String)file, { 0.0f, 0.0f });
+		p.cards[first].rect = { .x = 0.0f, .y = 0.0f, .width = 120.0f, .height = 80.0f };
+		p.cards[second].rect = { .x = 500.0f, .y = 0.0f, .width = 120.0f, .height = 80.0f };
+		assert(p.hit_test({ 10.0f, 10.0f }) == first);
+		assert(p.hit_test({ 510.0f, 10.0f }) == second);
+		p.folders[folder].bounds = { .x = 0.0f, .y = 0.0f, .width = 10.0f, .height = 10.0f };
+		p.folders[folder].bounds_valid = true;
+
+		canvas::Canvas canvas = { };
+		assert(load(&p, &canvas));
+		assert(!migrated());
+		assert(p.cards[first].rect.x == 300.0f && p.cards[first].rect.y == 200.0f);
+		assert(p.cards[first].rect.width == 120.0f && p.cards[first].rect.height == 80.0f);
+		assert(p.cards[first].open);
+		assert(p.cards[first].restored);
+		assert(p.cards[second].rect.x == 500.0f && p.cards[second].rect.y == 0.0f);
+		assert(!p.cards[second].restored);
+		assert(!p.folders[folder].collapsed);
+		assert(p.folders[folder].body.x == 10.0f && p.folders[folder].body.y == 20.0f);
+		assert(p.folders[folder].body.width == 200.0f && p.folders[folder].body.height == 150.0f);
+		assert(!p.folders[folder].bounds_valid);
+		assert(p.hit_test({ 310.0f, 210.0f }) == first);
+		assert(p.hit_test({ 10.0f, 10.0f }) == -1);
+		assert(p.hit_test({ 510.0f, 10.0f }) == second);
+		Rect bounds = p.cluster_bounds(folder);
+		assert(bounds.x <= 300.0f && bounds.y <= 200.0f);
+		assert(bounds.x + bounds.width >= 420.0f && bounds.y + bounds.height >= 280.0f);
+	};
+}
+
+fn void test_workspace_restore_many_cards_roundtrip()
+{
+	@pool()
+	{
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "workspace-many");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int count = 300;
+		for (int i = 0; i < count; i++)
+		{
+			String name = string::format(tmem, "f%d.c3", i);
+			Path full   = tmp.child(tmem, name);
+			p.cards.push(
+				{
+					.path = (Path)((String)full).copy(tmem),
+					.name = name.copy(tmem),
+					.rect = {
+						.x = (float)i * 3.0f,
+						.y = (float)(i % 17) * 7.0f,
+						.width = 120.0f,
+						.height = 80.0f,
+					},
+					.folder = project::ROOT_FOLDER,
+				}
+			);
+		}
+		canvas::Canvas canvas = { };
+		assert(save(&p, &canvas));
+		for (int i = 0; i < count; i++)
+		{
+			p.cards[i].rect = { .x = -1.0f, .y = -1.0f, .width = 1.0f, .height = 1.0f };
+			p.cards[i].open = false;
+		}
+		assert(load(&p, &canvas));
+		for (int i = 0; i < count; i++)
+		{
+			assert(p.cards[i].restored);
+			assert(p.cards[i].rect.x == (float)i * 3.0f);
+			assert(p.cards[i].rect.y == (float)(i % 17) * 7.0f);
+			assert(p.cards[i].rect.width == 120.0f && p.cards[i].rect.height == 80.0f);
+		}
 	};
 }

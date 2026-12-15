@@ -481,7 +481,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 {
 	int width  = rl::get_screen_width();
 	int height = rl::get_screen_height();
-	rl::draw_rectangle(0, 0, width, height, theme::current().loading_scrim);
+	ui::modal_scrim({ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = (float)height });
 
 	Rect panel = {
 		.x = (float)width / 2.0f - 180.0f,

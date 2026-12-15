@@ -1,6 +1,7 @@
 module yun::ui;
 
 import raylib6::rl;
+import std::math::geometry;
 
 fn usz prev_utf8(String text, usz i)
 {
@@ -83,4 +84,31 @@ fn float text_scroll_to_caret(float caret_x, float view_width, float scroll)
 	if (caret_x > scroll + view_width) scroll = caret_x - view_width;
 	if (scroll < 0.0f) scroll = 0.0f;
 	return scroll;
+}
+
+fn void text_draw(RLFont font, String text, float x, float y, float size, RLColor color)
+{
+	if (text.len == 0) return;
+	@pool()
+	{
+		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
+	};
+}
+
+fn void text_draw_elided(RLFont font, String text, float x, float y, float size, float max_width, RLColor color)
+{
+	if (text.len == 0 || max_width <= 0.0f) return;
+	@pool()
+	{
+		String shown = elide_text(font, text, size, max_width);
+		if (shown.len > 0) text_draw(font, shown, x, y, size, color);
+	};
+}
+
+fn void text_draw_in_rect(RLFont font, String text, Rect clip, float x, float y, float size, RLColor color)
+{
+	if (text.len == 0 || clip.width <= 0.0f || clip.height <= 0.0f) return;
+	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
+	text_draw(font, text, x, y, size, color);
+	rl::end_scissor_mode();
 }

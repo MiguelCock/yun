@@ -338,13 +338,38 @@ fn float row_radius()
 	return math::min(corner_radius(), pxf(4.0f));
 }
 
+fn RLColor surface_base_color(RLColor fill, bool has_image)
+{
+	if (has_image) fill.a = 255;
+	return fill;
+}
+
+fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
+{
+	return surface_base_color(fill, skin::has_image(surface));
+}
+
+fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
+{
+	rounded_rect(r, radius, surface_base(fill, surface));
+	skin::draw_screen(surface, r, radius);
+}
+
+fn void surface_draw_top(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
+{
+	rounded_top(r, radius, surface_base(fill, surface));
+	skin::draw_screen(surface, r, radius);
+}
+
+fn void panel_surface(Rect r, RLColor fill, RLColor border, skin::SurfaceId surface)
+{
+	surface_draw(r, fill, corner_radius(), surface);
+	rounded_rect_lines(r, corner_radius(), 1.0f, border);
+}
+
 fn void panel(Rect r, RLColor fill, RLColor border)
 {
-	RLColor base = fill;
-	if (skin::has_image(skin::SurfaceId.PANEL)) base.a = 255;
-	rounded_rect(r, corner_radius(), base);
-	skin::draw_screen(skin::SurfaceId.PANEL, r, corner_radius());
-	rounded_rect_lines(r, corner_radius(), 1.0f, border);
+	panel_surface(r, fill, border, skin::SurfaceId.PANEL);
 }
 
 fn void row(Rect r, RLColor color)

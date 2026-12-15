@@ -239,6 +239,17 @@ fn bool button(
 	return clicked;
 }
 
+fn void button_draw_enabled(RLFont font, Rect r, String label, float text_size, bool enabled)
+{
+	ButtonStyle style  = button_style();
+	ControlState state = control_state(r, enabled, false);
+	button_draw(font, r, label, text_size, state, style);
+	if (enabled && pointer_in(r, rl::get_mouse_position()))
+	{
+		request_cursor(RLMouseCursor.POINTING_HAND, 5);
+	}
+}
+
 struct TextFieldStyle
 {
 	RLColor bg;
@@ -328,41 +339,33 @@ fn void text_field_draw(
 	rounded_rect_lines(r, style.radius, 1.0f, border);
 	Rect inner         = text_field_inner_rect(r, style);
 	RLColor text_color = state == ControlState.DISABLED ? style.placeholder : style.text;
-	@pool()
+	bool editing       = view.active && state != ControlState.DISABLED;
+	float scroll       = view.scroll;
+	if (editing)
 	{
-		if (view.text.len == 0)
+		scroll = text_field_scroll(r, style, font, view.text, text_size, view.caret, scroll);
+	}
+	if (view.text.len == 0)
+	{
+		if (view.placeholder.len > 0)
 		{
-			if (view.placeholder.len > 0)
-			{
-				String shown = elide_text(font, view.placeholder, text_size, inner.width);
-				if (shown.len > 0)
-				{
-					rl::draw_text_ex(
-						font,
-						shown.zstr_tcopy(),
-						{ inner.x, inner.y },
-						text_size,
-						0.0f,
-						style.placeholder
-					);
-				}
-			}
+			text_draw_elided(font, view.placeholder, inner.x, inner.y, text_size, inner.width, style.placeholder);
 		}
-		else
-		{
-			String shown = elide_text(font, view.text, text_size, inner.width);
-			if (shown.len > 0)
-			{
-				rl::draw_text_ex(font, shown.zstr_tcopy(), { inner.x, inner.y }, text_size, 0.0f, text_color);
-			}
-		}
-		if (view.active && state != ControlState.DISABLED)
-		{
-			float caret_x = text_field_caret_x(r, style, font, view.text, text_size, view.caret, view.scroll);
-			float caret_h = inner.height > 0.0f ? inner.height : text_size;
-			rl::draw_rectangle_rec({ .x = caret_x, .y = inner.y, .width = 2.0f, .height = caret_h }, style.caret);
-		}
-	};
+	}
+	else if (editing)
+	{
+		text_draw_in_rect(font, view.text, inner, inner.x - scroll, inner.y, text_size, text_color);
+	}
+	else
+	{
+		text_draw_elided(font, view.text, inner.x, inner.y, text_size, inner.width, text_color);
+	}
+	if (editing)
+	{
+		float caret_x = text_field_caret_x(r, style, font, view.text, text_size, view.caret, scroll);
+		float caret_h = inner.height > 0.0f ? inner.height : text_size;
+		rl::draw_rectangle_rec({ .x = caret_x, .y = inner.y, .width = 2.0f, .height = caret_h }, style.caret);
+	}
 }
 
 fn bool text_field(
@@ -440,6 +443,40 @@ fn RLColor list_row_text_color(ControlState state, ListRowStyle style)
 	if (state == ControlState.DISABLED) return style.text_disabled;
 	if (state == ControlState.SELECTED || state == ControlState.TOGGLED) return style.text_selected;
 	return style.text;
+}
+
+struct ListRowLeadingLayout
+{
+	Rect leading;
+	Rect label;
+}
+
+fn ListRowLeadingLayout list_row_leading_layout(
+	Rect row,
+	float leading_x,
+	float leading_y,
+	float leading_size,
+	float label_x,
+	float gap,
+	bool has_leading
+)
+{
+	float leading_left = row.x + leading_x;
+	Rect leading = {
+		.x = leading_left,
+		.y = row.y + leading_y,
+		.width = has_leading ? leading_size : 0.0f,
+		.height = leading_size,
+	};
+	float label_left = row.x + label_x;
+	if (has_leading) label_left += leading_size + gap;
+	Rect label = {
+		.x = label_left,
+		.y = row.y + leading_y,
+		.width = math::max(0.0f, row.x + row.width - label_left),
+		.height = leading_size,
+	};
+	return { .leading = leading, .label = label };
 }
 
 fn void list_row_draw(

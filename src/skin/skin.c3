@@ -165,6 +165,8 @@ fn void init(Allocator allocator)
 {
 	g_allocator = allocator;
 	g_assets.init(allocator);
+	g_asset_texture_bytes = 0;
+	g_asset_tick = 0;
 	g_state_ready = true;
 	g_graphics_ready = false;
 	for (int i = 0; i < 2; i++) g_layers[i] = { };
@@ -217,6 +219,8 @@ fn void init_headless(Allocator allocator)
 {
 	g_allocator = allocator;
 	g_assets.init(allocator);
+	g_asset_texture_bytes = 0;
+	g_asset_tick = 0;
 	g_state_ready = true;
 	g_graphics_ready = false;
 	for (int i = 0; i < 2; i++) g_layers[i] = { };
@@ -351,6 +355,7 @@ fn void rebuild()
 	apply_layer_to_skin(&next, &g_layers[1]);
 	free_skin(&g_skin);
 	g_skin = next;
+	sync_assets();
 }
 
 fn void reset()
@@ -358,7 +363,7 @@ fn void reset()
 	if (!g_state_ready) return;
 	for (int i = 0; i < 2; i++) free_layer(&g_layers[i]);
 	rebuild();
-	clear_assets();
+	forget_failed_assets();
 }
 
 fn void shutdown()
@@ -372,6 +377,8 @@ fn void shutdown()
 	g_clip_valid = false;
 	g_graphics_ready = false;
 	g_state_ready = false;
+	g_asset_texture_bytes = 0;
+	g_asset_tick = 0;
 	for (int i = 0; i < 2; i++) g_layers[i] = { };
 	g_skin = { };
 }
@@ -510,7 +517,6 @@ fn void set_surface_image(SurfaceId id, String image, settings::SettingLayer lay
 		over.image_set = true;
 	}
 	rebuild();
-	clear_assets();
 }
 
 fn void set_surface_fit(SurfaceId id, SurfaceFit fit, settings::SettingLayer layer)
@@ -594,7 +600,6 @@ fn void clear_surface_field(SurfaceId id, SurfaceField field, settings::SettingL
 			return;
 	}
 	rebuild();
-	if (field == SurfaceField.IMAGE) clear_assets();
 }
 
 fn void clear_surface(SurfaceId id, settings::SettingLayer layer)
@@ -605,7 +610,6 @@ fn void clear_surface(SurfaceId id, settings::SettingLayer layer)
 	if (over.image.len) over.image.free(g_allocator);
 	*over = { };
 	rebuild();
-	clear_assets();
 }
 
 fn void clear_layer(settings::SettingLayer layer)
@@ -621,7 +625,6 @@ fn void clear_layer(settings::SettingLayer layer)
 		free_layer(target);
 	}
 	rebuild();
-	clear_assets();
 }
 
 fn SurfaceConfig surface(SurfaceId id)

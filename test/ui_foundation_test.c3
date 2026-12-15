@@ -2,6 +2,7 @@ module yun::ui @test;
 
 import raylib6::rl;
 import std::math;
+import yun::skin;
 import yun::test_support;
 import yun::theme;
 
@@ -207,6 +208,15 @@ fn void test_theme_semantic_tokens_default_to_existing()
 		assert(same_rgba(t.chip_bg, t.findbar_chip));
 		RLColor expected_shadow = theme::with_alpha(t.panel_border, 30);
 		assert(same_rgba(t.shadow, expected_shadow));
+		RLColor paper_body  = { 84, 68, 50, 255 };
+		RLColor paper_title = { 105, 82, 56, 255 };
+		assert(same_rgba(t.card_paper_body, theme::mix(t.card_body, paper_body, 0.45f)));
+		assert(same_rgba(t.card_paper_title, theme::mix(t.card_title, paper_title, 0.55f)));
+		assert(same_rgba(t.card_glass_body, theme::with_alpha(t.card_body, 210)));
+		assert(same_rgba(t.card_glass_title, theme::with_alpha(t.card_title, 220)));
+		RLColor icon_tint = { 255, 255, 255, 255 };
+		assert(same_rgba(t.icon_tint, icon_tint));
+		assert(same_rgba(t.overlay_scrim, theme::with_alpha(t.loading_scrim, 170)));
 	}
 }
 
@@ -457,13 +467,65 @@ fn void test_primitive_styles_use_semantic_tokens()
 	assert(same_rgba(panel_theme.header_text, t.header_text));
 	assert(same_rgba(panel_theme.separator, t.separator));
 	assert(same_rgba(panel_theme.shadow, t.shadow));
+	assert(panel_theme.surface == skin::SurfaceId.PANEL);
 	assert(!panel_theme.shadow_enabled);
+	assert(!panel_theme.docked_bottom);
 	PanelStyle modal_theme = modal_style();
 	assert(modal_theme.shadow_enabled);
+	PanelStyle menu_theme = panel_style_for(skin::SurfaceId.MENU);
+	assert(menu_theme.surface == skin::SurfaceId.MENU);
+	assert(same_rgba(menu_theme.fill, t.panel_bg));
 
 	assert(same_rgba(control_fill_themed(ControlState.HOVER), t.control_hover));
 	assert(same_rgba(control_fill_themed(ControlState.SELECTED), t.control_selected));
 	assert(same_rgba(control_text_themed(ControlState.DISABLED), t.control_text_disabled));
+}
+
+fn void test_surface_base_color()
+{
+	RLColor fill  = { 10, 20, 30, 90 };
+	RLColor clear = surface_base_color(fill, false);
+	assert(same_rgba(clear, fill));
+	RLColor opaque = surface_base_color(fill, true);
+	assert(opaque[0] == 10 && opaque[1] == 20 && opaque[2] == 30 && opaque[3] == 255);
+}
+
+fn void test_language_color_fallback_uses_theme_token()
+{
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	assert(same_rgba(skin::language_color("a.unknown"), theme::current().panel_dim));
+}
+
+fn void test_header_icon_layout_geometry()
+{
+	Rect header             = { .x = 10.0f, .y = 20.0f, .width = 300.0f, .height = 34.0f };
+	HeaderIconLayout layout = header_icon_layout(header, 12.0f, 9.0f, 18.0f, 6.0f);
+	assert(layout.icon.x == 22.0f && layout.icon.y == 29.0f);
+	assert(layout.icon.width == 18.0f && layout.icon.height == 18.0f);
+	assert(layout.title.x == 46.0f && layout.title.y == 29.0f);
+	assert(layout.title.width == 252.0f);
+	HeaderIconLayout tight = header_icon_layout(header, 10.0f, 0.0f, 20.0f, 4.0f);
+	assert(tight.icon.x == 20.0f && tight.icon.y == 20.0f);
+	assert(tight.title.x == 44.0f);
+}
+
+fn void test_list_row_leading_layout_geometry()
+{
+	Rect row                   = { .x = 100.0f, .y = 50.0f, .width = 200.0f, .height = 23.0f };
+	ListRowLeadingLayout badge = list_row_leading_layout(row, 8.0f, 3.0f, 18.0f, 8.0f, 0.0f, true);
+	assert(badge.leading.x == 108.0f && badge.leading.y == 53.0f);
+	assert(badge.leading.width == 18.0f && badge.leading.height == 18.0f);
+	assert(badge.label.x == 126.0f && badge.label.y == 53.0f);
+	assert(badge.label.width == 174.0f);
+
+	ListRowLeadingLayout with_icon = list_row_leading_layout(row, 6.0f, 2.0f, 16.0f, 8.0f, 4.0f, true);
+	assert(with_icon.leading.x == 106.0f && with_icon.leading.y == 52.0f);
+	assert(with_icon.label.x == 128.0f);
+
+	ListRowLeadingLayout no_icon = list_row_leading_layout(row, 6.0f, 2.0f, 16.0f, 8.0f, 4.0f, false);
+	assert(no_icon.leading.width == 0.0f);
+	assert(no_icon.label.x == 108.0f);
 }
 
 fn void test_text_field_layout_helpers()

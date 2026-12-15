@@ -118,6 +118,10 @@ struct MdLayout
 	List{MdRect} rects;
 	List{MdAnchor} anchors;
 	float height;
+	float max_rect_height;
+	float max_run_size;
+	bool runs_sorted;
+	bool rects_sorted;
 }
 
 struct View
@@ -125,6 +129,11 @@ struct View
 	Allocator allocator;
 	MdDocument* doc;
 	MdLayout* layout;
+	List{highlight::Span} code_spans;
+	char* source_data;
+	usz source_capacity;
+	usz doc_table_id;
+	usz doc_edit_count;
 	float layout_width;
 	float layout_char_width;
 	float layout_font_size;
@@ -1042,6 +1051,10 @@ fn MdLayout* layout(
 	out.runs.init(allocator);
 	out.rects.init(allocator);
 	out.anchors.init(allocator);
+	out.max_rect_height = 0.0f;
+	out.max_run_size = 0.0f;
+	out.runs_sorted = true;
+	out.rects_sorted = true;
 
 	float y = 0.0f;
 	foreach (MdBlock block : doc.blocks)
@@ -1192,6 +1205,18 @@ fn MdLayout* layout(
 	}
 
 	out.height = y;
+	for (sz i = 0; i < out.runs.len(); i++)
+	{
+		MdRun run = out.runs[i];
+		if (run.size > out.max_run_size) out.max_run_size = run.size;
+		if (i > 0 && run.y < out.runs[i - 1].y) out.runs_sorted = false;
+	}
+	for (sz i = 0; i < out.rects.len(); i++)
+	{
+		MdRect rect = out.rects[i];
+		if (rect.rect.height > out.max_rect_height) out.max_rect_height = rect.rect.height;
+		if (i > 0 && rect.rect.y < out.rects[i - 1].rect.y) out.rects_sorted = false;
+	}
 	return out;
 }
 
@@ -1210,6 +1235,11 @@ fn View* view_create(Allocator allocator)
 	view.allocator = allocator;
 	view.doc = null;
 	view.layout = null;
+	view.code_spans.init(allocator);
+	view.source_data = null;
+	view.source_capacity = 0;
+	view.doc_table_id = 0;
+	view.doc_edit_count = 0;
 	view.layout_width = -1.0f;
 	view.layout_char_width = 0.0f;
 	view.layout_font_size = 0.0f;
@@ -1228,34 +1258,76 @@ fn void view_destroy(View* view, Allocator allocator)
 	if (!view) return;
 	if (view.doc) free_document(view.doc, allocator);
 	if (view.layout) free_layout(view.layout, allocator);
+	view.code_spans.free();
+	if (view.source_data) alloc::free(allocator, view.source_data);
 	alloc::free(allocator, view);
+}
+
+fn void view_ensure_source_capacity(View* view, usz len)
+{
+	usz required = len + 1;
+	if (required <= view.source_capacity) return;
+	usz capacity = view.source_capacity > 0 ? view.source_capacity : 256;
+	while (capacity < required) capacity *= 2;
+	char* data = (char*)alloc::realloc(view.allocator, view.source_data, (sz)capacity);
+	view.source_data = data;
+	view.source_capacity = capacity;
 }
 
 fn void view_ensure(View* view, PieceTable* table, float width, float char_width, float font_size, float line_height)
 {
 	if (!view) return;
-	if (!view.dirty && view.layout && view.layout_width == width && view.layout_char_width == char_width
+	bool same_params = view.layout != null && view.layout_width == width && view.layout_char_width == char_width
 		&& view.layout_font_size == font_size
-		&& view.layout_line_height == line_height) return;
+		&& view.layout_line_height == line_height;
+	bool same_source = table != null && view.doc != null && view.doc_table_id == table.identity
+		&& view.doc_edit_count == table.edit_count;
+	if (!view.dirty && same_params && same_source) return;
 
-	if (view.doc) free_document(view.doc, view.allocator);
-	if (view.layout) free_layout(view.layout, view.allocator);
-	view.doc = null;
-	view.layout = null;
 	if (!table)
 	{
+		if (view.doc) free_document(view.doc, view.allocator);
+		if (view.layout) free_layout(view.layout, view.allocator);
+		view.doc = null;
+		view.layout = null;
+		view.doc_table_id = 0;
+		view.doc_edit_count = 0;
 		view.dirty = false;
 		return;
 	}
 
-	String src = table.slice(0, table.length(), view.allocator);
-	view.doc = parse(view.allocator, src);
-	src.free(view.allocator);
-	view.layout = layout(view.allocator, view.doc, width, char_width, font_size, line_height);
-	view.layout_width = width;
-	view.layout_char_width = char_width;
-	view.layout_font_size = font_size;
-	view.layout_line_height = line_height;
+	bool rebuilt_doc = false;
+	if (!same_source)
+	{
+		if (view.doc) free_document(view.doc, view.allocator);
+		view.doc = null;
+		usz len = table.length();
+		view_ensure_source_capacity(view, len);
+		if (len > 0)
+		{
+			table.copy_into(0, len, view.source_data);
+			view.source_data[len] = 0;
+		}
+		else
+		{
+			view.source_data[0] = 0;
+		}
+		String src = len > 0 ? (String)view.source_data[:len] : "";
+		view.doc = parse(view.allocator, src);
+		view.doc_table_id = table.identity;
+		view.doc_edit_count = table.edit_count;
+		rebuilt_doc = true;
+	}
+
+	if (rebuilt_doc || !same_params || view.layout == null)
+	{
+		if (view.layout) free_layout(view.layout, view.allocator);
+		view.layout = layout(view.allocator, view.doc, width, char_width, font_size, line_height);
+		view.layout_width = width;
+		view.layout_char_width = char_width;
+		view.layout_font_size = font_size;
+		view.layout_line_height = line_height;
+	}
 	view.dirty = false;
 }
 
@@ -1276,19 +1348,23 @@ fn float view_content_height(
 fn usz view_block_offset_at(View* view, float y)
 {
 	if (!view.layout) return 0;
-	usz result = 0;
-	foreach (MdAnchor a : view.layout.anchors)
+	List{MdAnchor}* anchors = &view.layout.anchors;
+	sz lo                   = 0;
+	sz hi                   = anchors.len();
+	while (lo < hi)
 	{
-		if (a.y <= y)
+		sz mid = (lo + hi) / 2;
+		if ((*anchors)[mid].y <= y)
 		{
-			result = a.offset;
+			lo = mid + 1;
 		}
 		else
 		{
-			break;
+			hi = mid;
 		}
 	}
-	return result;
+	if (lo <= 0) return 0;
+	return (*anchors)[lo - 1].offset;
 }
 
 fn RLColor style_color(MdStyle style)
@@ -1350,31 +1426,33 @@ fn void draw_run(RLFont font, MdRun run, float x, float y, RLColor color)
 	};
 }
 
-fn void draw_code_run(highlight::Highlighter* hl, MdRun run, float x, float y, float char_width, RLFont font)
+fn void draw_code_run(
+	highlight::Highlighter* hl,
+	MdRun run,
+	float x,
+	float y,
+	float char_width,
+	RLFont font,
+	List{highlight::Span}* spans
+)
 {
 	draw_run(font, run, x, y, style_color(MdStyle.CODE));
 	if (!hl || run.src_end <= run.src_start) return;
-	@pool()
+	hl.runs_for_line(run.src_start, run.src_end, spans);
+	foreach (highlight::Span span : *spans)
 	{
-		List{highlight::Span} spans;
-		spans.init(tmem);
-		hl.runs_for_line(run.src_start, run.src_end, &spans);
-		foreach (highlight::Span span : spans)
-		{
-			usz s = span.start > run.src_start ? (usz)(span.start - run.src_start) : 0;
-			usz e = span.end < run.src_end ? (usz)(span.end - run.src_start) : run.text.len;
-			if (e > run.text.len) e = run.text.len;
-			if (s >= e) continue;
-			draw_run(
-				font,
-				{ .text = run.text[s:e - s], .size = run.size, .bold = false },
-				x + (float)s * char_width,
-				y,
-				highlight::role_color(span.role)
-			);
-		}
-		spans.free();
-	};
+		usz s = span.start > run.src_start ? (usz)(span.start - run.src_start) : 0;
+		usz e = span.end < run.src_end ? (usz)(span.end - run.src_start) : run.text.len;
+		if (e > run.text.len) e = run.text.len;
+		if (s >= e) continue;
+		draw_run(
+			font,
+			{ .text = run.text[s:e - s], .size = run.size, .bold = false },
+			x + (float)s * char_width,
+			y,
+			highlight::role_color(span.role)
+		);
+	}
 }
 
 fn float view_draw(
@@ -1397,8 +1475,29 @@ fn float view_draw(
 
 	apply_scissor(area, camera);
 
-	foreach (MdRect r : l.rects)
+	sz rect_first = 0;
+	if (l.rects_sorted)
 	{
+		float min_y = scroll - l.max_rect_height;
+		sz lo       = 0;
+		sz hi       = l.rects.len();
+		while (lo < hi)
+		{
+			sz mid = (lo + hi) / 2;
+			if (l.rects[mid].rect.y < min_y)
+			{
+				lo = mid + 1;
+			}
+			else
+			{
+				hi = mid;
+			}
+		}
+		rect_first = lo;
+	}
+	for (sz ri = rect_first; ri < l.rects.len(); ri++)
+	{
+		MdRect r = l.rects[ri];
 		float ry = area.y + r.rect.y - scroll;
 		if (ry + r.rect.height < area.y || ry > area.y + area.height) continue;
 		Rect rr = { .x = area.x + r.rect.x, .y = ry, .width = r.rect.width, .height = r.rect.height };
@@ -1412,15 +1511,36 @@ fn float view_draw(
 		}
 	}
 
-	foreach (MdRun run : l.runs)
+	sz run_first = 0;
+	if (l.runs_sorted)
 	{
-		float ry = area.y + run.y - scroll;
+		float min_y = scroll - l.max_run_size;
+		sz lo       = 0;
+		sz hi       = l.runs.len();
+		while (lo < hi)
+		{
+			sz mid = (lo + hi) / 2;
+			if (l.runs[mid].y < min_y)
+			{
+				lo = mid + 1;
+			}
+			else
+			{
+				hi = mid;
+			}
+		}
+		run_first = lo;
+	}
+	for (sz ri = run_first; ri < l.runs.len(); ri++)
+	{
+		MdRun run = l.runs[ri];
+		float ry  = area.y + run.y - scroll;
 		if (ry + run.size < area.y) continue;
 		if (ry > area.y + area.height) break;
 		float rx = area.x + run.x;
 		if (run.style == MdStyle.CODE && hl && run.src_end > run.src_start)
 		{
-			draw_code_run(hl, run, rx, ry, char_width, font);
+			draw_code_run(hl, run, rx, ry, char_width, font, &view.code_spans);
 			continue;
 		}
 		RLColor color = style_color(run.style);

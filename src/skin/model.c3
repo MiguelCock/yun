@@ -207,7 +207,6 @@ fn void set_base(String base, settings::SettingLayer layer)
 	if (target == null) return;
 	set_layer_base(target, base);
 	rebuild();
-	clear_assets();
 }
 
 fn void apply_surface_override(SurfaceOverride* over, Object* value)
@@ -263,7 +262,6 @@ fn void apply_object(Object* obj, String base, settings::SettingLayer layer)
 	SkinLayer* target = layer_for(layer);
 	if (target == null) return;
 	set_layer_base(target, base);
-	bool image_changed = false;
 	if (try preset = obj.get_string("preset"))
 	{
 		if (target.preset.len) target.preset.free(g_allocator);
@@ -288,7 +286,6 @@ fn void apply_object(Object* obj, String base, settings::SettingLayer layer)
 					if (id >= 0)
 					{
 						apply_surface_override(&target.surfaces[id], value);
-						if (value.is_map() && value.has_key("image")) image_changed = true;
 					}
 				};
 			}
@@ -327,7 +324,6 @@ fn void apply_object(Object* obj, String base, settings::SettingLayer layer)
 		}
 	}
 	rebuild();
-	if (image_changed) clear_assets();
 }
 
 fn String preset()
@@ -638,7 +634,7 @@ fn RLColor adjust_language_color(RLColor c)
 
 fn RLColor language_color(String path)
 {
-	RLColor c = { 138, 143, 152, 255 };
+	RLColor c = theme::current().panel_dim;
 	switch (language::language_for_path(path))
 	{
 		case language::Language.C3:

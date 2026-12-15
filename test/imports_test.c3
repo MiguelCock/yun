@@ -1219,3 +1219,247 @@ fn void test_arrow_mode_cycles_off_related_all()
 	cycle_mode();
 	assert(mode() == ArrowMode.OFF);
 }
+fn void test_import_route_cache_hits_and_tracks_moves()
+{
+	defer test_support::reset_imports();
+	project::Project p;
+	p.init(mem);
+	defer p.destroy();
+	if (p.root.len) p.root.free(mem);
+	p.root = (Path)"/root".copy(mem);
+	int a = p.append_card("/root/a.ts", { 0.0f, 0.0f });
+	int b = p.append_card("/root/b.ts", { 0.0f, 0.0f });
+	p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+	p.cards[b].rect = { .x = 300.0f, .y = 100.0f, .width = 100.0f, .height = 80.0f };
+
+	ImportIndex index;
+	index.init(mem);
+	defer index.destroy();
+	index.refresh_card_paths(&p);
+	List{ImportRef} refs;
+	refs.init(mem);
+	refs.push(
+		{
+			.specifier = "./b".copy(mem),
+			.target_path = "/root/b.ts".copy(mem),
+			.kind = "import".copy(mem),
+			.resolved = true,
+			.line = 0,
+		}
+	);
+	index.store("/root/a.ts", &refs, "", false);
+	index.ensure_edges(&p);
+	assert(index.edges.len() == 1);
+	assert(index.route_cache.len() == 1);
+
+	usz builds = index.route_cache_builds;
+	EdgeRoute* route;
+	float length;
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+	assert(route.count >= 2);
+	assert(length > 0.0f);
+	RLVector2 first_end = route.points[(usz)route.count - 1];
+	EdgeRoute fresh;
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+
+	p.cards[b].rect = { .x = 500.0f, .y = -40.0f, .width = 100.0f, .height = 80.0f };
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 2);
+	assert(route.count >= 2);
+	RLVector2 moved_end = route.points[(usz)route.count - 1];
+	assert(moved_end[0] != first_end[0] || moved_end[1] != first_end[1]);
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	ImportSettings s = settings();
+	s.arrowhead_size = 48.0f;
+	set_settings(s);
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 3);
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	p.remove_card(b);
+	index.ensure_edges(&p);
+	assert(index.edges.len() == 0);
+	assert(index.route_cache.len() == 0);
+}
+
+fn void test_import_route_cache_tracks_folder_moves_and_collapse()
+{
+	project::Project p;
+	p.init(mem);
+	defer p.destroy();
+	if (p.root.len) p.root.free(mem);
+	p.root = (Path)"/root".copy(mem);
+	int folder = p.add_folder("/root/src", project::ROOT_FOLDER);
+	int a      = p.append_card("/root/src/a.ts", { 0.0f, 0.0f });
+	int b      = p.append_card("/root/src/b.ts", { 0.0f, 0.0f });
+	p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+	p.cards[b].rect = { .x = 300.0f, .y = 100.0f, .width = 100.0f, .height = 80.0f };
+
+	ImportIndex index;
+	index.init(mem);
+	defer index.destroy();
+	index.refresh_card_paths(&p);
+	List{ImportRef} refs;
+	refs.init(mem);
+	refs.push(
+		{
+			.specifier = "./b".copy(mem),
+			.target_path = "/root/src/b.ts".copy(mem),
+			.kind = "import".copy(mem),
+			.resolved = true,
+			.line = 0,
+		}
+	);
+	index.store("/root/src/a.ts", &refs, "", false);
+	index.ensure_edges(&p);
+	assert(index.edges.len() == 1);
+	EdgeRoute* route;
+	float length;
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	usz builds       = index.route_cache_builds;
+	RLVector2 before = route.points[(usz)route.count - 1];
+
+	p.move_cluster(folder, { 120.0f, 60.0f });
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+	RLVector2 after = route.points[(usz)route.count - 1];
+	assert(math::abs(after[0] - before[0]) > 0.01f || math::abs(after[1] - before[1]) > 0.01f);
+	EdgeRoute fresh;
+	assert(edge_route(&p, &index.edges[0], 1.0f, &fresh));
+	assert(fresh.count == route.count);
+	for (int i = 0; i < fresh.count; i++)
+	{
+		assert(fresh.points[(usz)i][0] == route.points[(usz)i][0]);
+		assert(fresh.points[(usz)i][1] == route.points[(usz)i][1]);
+	}
+
+	Rect visible = { .x = -1000.0f, .y = -1000.0f, .width = 3000.0f, .height = 3000.0f };
+	assert(edge_visible(&p, &index.edges[0], visible));
+	p.folders[folder].collapsed = true;
+	assert(!edge_visible(&p, &index.edges[0], visible));
+	assert(index.edge_route_cached(&p, &index.edges[0], 0, 1.0f, &route, &length));
+	assert(index.route_cache_builds == builds + 1);
+	p.folders[folder].collapsed = false;
+	assert(edge_visible(&p, &index.edges[0], visible));
+}
+
+fn void test_import_module_index_resolution_and_invalidation()
+{
+	@pool()
+	{
+		project::Project p;
+		p.init(mem);
+		defer p.destroy();
+		if (p.root.len) p.root.free(mem);
+		p.root = (Path)"/root".copy(mem);
+		(void)p.append_card("/root/a.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/b.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/c.c3", { 0.0f, 0.0f });
+
+		ImportIndex index;
+		index.init(mem);
+		defer index.destroy();
+		index.refresh_card_paths(&p);
+
+		List{ImportRef} refs_a;
+		refs_a.init(mem);
+		refs_a.push({ .specifier = "app::util".copy(mem), .kind = "import".copy(mem), .line = 1 });
+		index.store("/root/a.c3", &refs_a, "app::app".copy(mem), false);
+
+		List{ImportRef} refs_b;
+		refs_b.init(mem);
+		index.store("/root/b.c3", &refs_b, "app::util".copy(mem), false);
+
+		List{ImportRef} refs_c;
+		refs_c.init(mem);
+		index.store("/root/c.c3", &refs_c, "app::util".copy(mem), true);
+
+		CardImports[] all_files = index.files.entries[0:index.files.len()];
+		index.resolve_file(&p, all_files, &index.files[0]);
+		assert(index.files[0].imports.len() == 1);
+		assert(index.files[0].imports[0].target_path.compare_to("/root/b.c3") == 0);
+
+		List{ImportRef} refs_b_new;
+		refs_b_new.init(mem);
+		index.store("/root/b.c3", &refs_b_new, "app::new".copy(mem), false);
+		index.resolve_file(&p, all_files, &index.files[0]);
+		assert(index.files[0].imports.len() == 1);
+		assert(!index.files[0].imports[0].resolved);
+		assert(index.files[0].imports[0].target_path.len == 0);
+
+		List{ImportRef} refs_a_new;
+		refs_a_new.init(mem);
+		refs_a_new.push({ .specifier = "app::new".copy(mem), .kind = "import".copy(mem), .line = 2 });
+		index.store("/root/a.c3", &refs_a_new, "app::app".copy(mem), false);
+		index.resolve_file(&p, all_files, &index.files[0]);
+		assert(index.files[0].imports.len() == 1);
+		assert(index.files[0].imports[0].target_path.compare_to("/root/b.c3") == 0);
+	};
+}
+
+fn void test_import_worker_extract_cache_reuses_parser_and_queries()
+{
+	defer shutdown_queries();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "import-worker-cache");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(tmem, "sample.c3", "module sample::demo;\nimport sample::other;\n");
+
+		List{ImportRef} first;
+		first.init(mem);
+		String module_name = "";
+		bool is_test       = false;
+		import_extract_file(mem, (String)source_path, language::Language.C3, &first, &module_name, &is_test);
+		assert(first.len() == 1);
+		assert(first[0].specifier.compare_to("sample::other") == 0);
+		assert(module_name.compare_to("sample::demo") == 0);
+		assert(!is_test);
+		ImportExtractCache* cache = t_import_extract_cache;
+		assert(cache != null);
+		TSParser* parser = cache.parsers[(int)language::Language.C3];
+		TSQuery* query   = cache.import_queries[(int)language::Language.C3];
+		assert(parser != null);
+		assert(query != null);
+		free_refs(mem, &first);
+		first.free();
+		if (module_name.len) module_name.free(mem);
+
+		List{ImportRef} second;
+		second.init(mem);
+		String module_second = "";
+		bool is_test_second  = false;
+		import_extract_file(mem, (String)source_path, language::Language.C3, &second, &module_second, &is_test_second);
+		assert(second.len() == 1);
+		assert(module_second.compare_to("sample::demo") == 0);
+		assert(t_import_extract_cache == cache);
+		assert(cache.parsers[(int)language::Language.C3] == parser);
+		assert(cache.import_queries[(int)language::Language.C3] == query);
+		free_refs(mem, &second);
+		second.free();
+		if (module_second.len) module_second.free(mem);
+	};
+}

@@ -201,31 +201,31 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 		ui::ControlState row_state = ui::control_state_from({ .selected = i == self.selected });
 		RLColor row_fill           = ui::list_row_fill(row_state, row_style);
 		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
-		String label    = self.row_label(i);
-		float icon_size = (float)ui::px(16);
-		bool has_icon = icons::draw_folder(
-			false,
-			{
-				.x = (float)(x + ui::px(10)),
-				.y = (float)row_y,
-				.width = icon_size,
-				.height = icon_size,
-			},
-			rl::WHITE
+		String label = self.row_label(i);
+		ui::ListRowLeadingLayout leading = ui::list_row_leading_layout(
+			row_rect,
+			(float)ui::px(6),
+			(float)ui::px(2),
+			(float)ui::px(16),
+			(float)ui::px(8),
+			(float)ui::px(4),
+			true
 		);
-		float label_x = (float)(x + ui::px(12));
-		if (has_icon) label_x += icon_size + (float)ui::px(4);
-		@pool()
+		bool has_icon = icons::draw_folder(false, leading.leading, theme::current().icon_tint);
+		if (!has_icon)
 		{
-			rl::draw_text_ex(
-				ui::font(),
-				label.zstr_tcopy(),
-				{ label_x, (float)row_y },
-				(float)ui::tpx(16),
-				0.0f,
-				theme::current()
-				.panel_text);
-		};
+			leading = ui::list_row_leading_layout(
+				row_rect,
+				(float)ui::px(6),
+				(float)ui::px(2),
+				(float)ui::px(16),
+				(float)ui::px(8),
+				(float)ui::px(4),
+				false
+			);
+		}
+		ui::text_draw(ui::font(), label, leading.label.x, leading.label.y, (float)ui::tpx(16), theme::current()
+			.panel_text);
 		if (i >= 2)
 		{
 			git::GitEntry* entry = git::status_entry(git_status, (String)self.entries[(sz)(i - 2)]);

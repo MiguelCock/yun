@@ -14,14 +14,27 @@ Built with [C3](https://c3-lang.org/) and raylib 6.
 
 ## Download
 
-Prebuilt binaries are on the [latest release](https://github.com/MiguelCock/yun/releases/latest):
+Prebuilt builds are on the [latest release](https://github.com/MiguelCock/yun/releases/latest).
+Each platform has a core archive and an optional grammar pack:
 
-- **Linux x64** — `yun-*-linux-x64.tar.gz`
-- **macOS arm64** — `yun-*-macos-aarch64.tar.gz`
-- **Windows x64** — `yun-*-windows-x64.zip`
+| Platform | Core archive | Optional grammar pack |
+| --- | --- | --- |
+| Linux x64 | `yun-*-linux-x64.tar.gz` | `yun-*-linux-x64-grammars.tar.gz` |
+| macOS arm64 | `yun-*-macos-aarch64.tar.gz` | `yun-*-macos-aarch64-grammars.tar.gz` |
+| Windows x64 | `yun-*-windows-x64.zip` | `yun-*-windows-x64-grammars.zip` |
 
-Extract the archive and run `yun` (`yun.exe` on Windows). There is currently no
-Linux arm64 or macOS x64 build; use [Build from source](#build-from-source).
+Extract the core archive and run `yun` (`yun.exe` on Windows). The core archive
+contains the executable, `assets/`, syntax queries, `LICENSE`, `README.md`, and
+the Lua runtime DLL on Windows. Tree-sitter grammar libraries are optional:
+extract the matching `-grammars` archive's `grammars/` directory next to the
+executable to enable lazy syntax highlighting, or set `YUN_GRAMMAR_DIR` to a
+custom grammar directory. Without the pack, Yun runs with plain-text
+highlighting.
+
+Release packaging targets a core raw install of at most 35 MiB and a compressed
+core archive of at most 10 MiB; grammar packs are separate and optional. There is
+currently no Linux arm64 or macOS x64 build; use
+[Build from source](#build-from-source).
 
 ## Why a canvas?
 
@@ -110,8 +123,10 @@ More clips — editing, search, console, and top-bar chrome — are in the
 
 ### Prebuilt
 
-Download the archive for your platform, extract it, and run the executable. Keep
-`assets/` and `grammars/` beside it.
+Download the core archive for your platform, extract it, and run the executable.
+Keep `assets/` and `lib/` (syntax queries) beside it. For syntax highlighting,
+extract the optional `-grammars` archive's `grammars/` directory next to the
+executable, or point `YUN_GRAMMAR_DIR` at a grammar directory.
 
 ### Build from source
 
@@ -222,8 +237,10 @@ git tag v0.5.0
 git push origin v0.5.0
 ```
 
-Tagging builds Linux x64, macOS arm64, and Windows x64 archives with SHA-256
-checksums and publishes a GitHub Release. Merging a normal PR never publishes.
+Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives
+plus optional `-grammars` packs with SHA-256 checksums and publishes a GitHub
+Release. Core raw installs target ≤35 MiB and compressed core archives target
+≤10 MiB, with grammars packaged separately. Merging a normal PR never publishes.
 
 Release notes are kept in [`docs/releases/`](docs/releases/). See
 [`docs/contributing/release.md`](docs/contributing/release.md) for release

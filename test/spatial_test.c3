@@ -67,3 +67,51 @@ fn void test_clear_reuses_buckets()
 	assert(out.len() == 1 && out[0] == 2);
 	g.destroy();
 }
+fn void test_update_rect_moves_between_cells()
+{
+	Grid g;
+	g.init(tmem, 64.0f);
+	Rect start = { .x = 0.0f, .y = 0.0f, .width = 50.0f, .height = 50.0f };
+	g.insert(start, 1);
+
+	List{int} out;
+	out.init(tmem);
+	Rect nearby = { .x = 10.0f, .y = 10.0f, .width = 50.0f, .height = 50.0f };
+	g.update_rect(start, nearby, 1);
+	g.query_point({ 20.0f, 20.0f }, &out);
+	assert(out.len() == 1 && out[0] == 1);
+
+	out.clear();
+	Rect moved = { .x = 200.0f, .y = 0.0f, .width = 50.0f, .height = 50.0f };
+	g.update_rect(nearby, moved, 1);
+	g.query_point({ 20.0f, 20.0f }, &out);
+	assert(out.len() == 0);
+	out.clear();
+	g.query_point({ 210.0f, 10.0f }, &out);
+	assert(out.len() == 1 && out[0] == 1);
+
+	Rect wide = { .x = 0.0f, .y = 100.0f, .width = 100.0f, .height = 100.0f };
+	g.insert(wide, 3);
+	Rect overlap = { .x = 50.0f, .y = 100.0f, .width = 100.0f, .height = 100.0f };
+	g.update_rect(wide, overlap, 3);
+	out.clear();
+	g.query_point({ 10.0f, 110.0f }, &out);
+	assert(out.len() == 1 && out[0] == 3);
+	out.clear();
+	g.query_point({ 140.0f, 110.0f }, &out);
+	assert(out.len() == 1 && out[0] == 3);
+
+	Rect empty = { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
+	g.update_rect(overlap, empty, 3);
+	out.clear();
+	g.query_point({ 140.0f, 110.0f }, &out);
+	assert(out.len() == 0);
+	out.clear();
+	g.query_rect({ .x = -100.0f, .y = -100.0f, .width = 500.0f, .height = 500.0f }, &out);
+	for (sz i = 0; i < out.len(); i++)
+	{
+		for (sz j = i + 1; j < out.len(); j++) assert(out[i] != out[j]);
+	}
+	assert(out.len() == 1 && out[0] == 1);
+	g.destroy();
+}

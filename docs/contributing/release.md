@@ -28,12 +28,38 @@
 
 - `verify (linux-x64)` runs the documentation check, tree-sitter grammar/ABI
   checks, `c3c build`, `c3c test`, and `c3fmt --check` on Linux.
-- `build` produces the Linux x64, macOS arm64, and Windows x64 archives with
-  SHA-256 checksums using a `fail-fast: false` matrix.
+- `build` produces stripped core archives and separate optional grammar packs
+  for Linux x64, macOS arm64, and Windows x64, with a SHA-256 checksum per
+  archive, using a `fail-fast: false` matrix. Each core archive contains the
+  executable, `assets/`, `lib/tree_sitter_*.c3l/queries/`, `LICENSE`,
+  `README.md`, and the Lua runtime DLL on Windows. The matching
+  `yun-<version>-<target>-grammars` archive contains the grammar shared
+  libraries in a top-level `grammars/` directory.
 - `publish` depends on both `build` and `verify`. It fails if the tag does not
   match `project.json`, if `docs/releases/<tag>.md` is missing, or if
-  `docs/releases/README.md` does not link the release notes. The release body is
-  always copied from the versioned note; no generic fallback is generated.
+  `docs/releases/README.md` does not link the release notes. It combines the
+  core and grammar checksum files into `checksums.txt` and attaches both archive
+  sets plus `checksums.txt` to the release. The release body is always copied
+  from the versioned note; no generic fallback is generated.
+
+## Packaging and weight targets
+
+- Release executables are stripped during staging: `strip --strip-unneeded` on
+  Linux, `strip -x -S` on macOS, and a best-effort `strip --strip-debug` on
+  Windows when `strip` is available. Grammar shared libraries in the optional
+  pack are stripped with the same tooling where supported.
+- Keep the core raw install at most 35 MiB and the compressed core archive at
+  most 10 MiB. Tree-sitter grammar shared libraries are excluded from the core
+  archive and shipped as separate optional
+  `yun-<version>-<target>-grammars.tar.gz` / `.zip` packs.
+- Extract the grammar pack's `grammars/` directory next to the executable, or
+  set `YUN_GRAMMAR_DIR` to point at it. Syntax queries remain in the core archive
+  under `lib/tree_sitter_<name>.c3l/queries/`, which `yun::highlight` resolves
+  relative to the executable directory, so they are found when the grammar pack
+  is placed in `<exe dir>/grammars/`.
+- A local Linux x64 packaging simulation of the 0.5.0 tree (issue #445) measured
+  a 3.75 MiB raw core install / 1.56 MiB compressed core archive and a 68.39 MiB
+  raw / 6.37 MiB compressed optional grammar pack.
 
 Linux is the gating verification platform. macOS and Windows are build/package
 targets only (no tests or format checks), run with `fail-fast: false`, and are

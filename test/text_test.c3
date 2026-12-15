@@ -206,3 +206,58 @@ fn void test_save_preserves_symlink_target()
 		return;
 	$endif
 }
+fn void test_line_index_matches_rebuild_after_edits()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "one\ntwo\nthree\nfour");
+		(void)t.insert(3, "\nA\nB");
+		(void)t.delete(1, 5);
+		(void)t.insert(t.length(), "\nend");
+		(void)t.delete(t.line_start(1), 4);
+		(void)t.insert(0, "start\n");
+		(void)t.delete(2, 8);
+
+		String full = t.slice(0, t.length(), tmem);
+		PieceTable ref;
+		ref.init_from_buffer(tmem, full);
+		assert(t.line_count() == ref.line_count());
+		for (usz line = 0; line < ref.line_count(); line++)
+		{
+			assert(t.line_start(line) == ref.line_start(line));
+		}
+		for (usz offset = 0; offset <= t.length(); offset++)
+		{
+			assert(t.line_of(offset) == ref.line_of(offset));
+			if (offset < t.length())
+			{
+				assert(t.byte_at(offset) == full[offset]);
+			}
+		}
+		String copied = t.slice(0, t.length(), tmem);
+		assert(copied.compare_to(full) == 0);
+		ref.destroy();
+		t.destroy();
+	};
+}
+
+fn void test_byte_at_cache_invalidated_on_edits()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "hello");
+		assert(t.byte_at(0) == 'h');
+		assert(t.byte_at(4) == 'o');
+		(void)t.insert(0, "XY");
+		assert(t.byte_at(0) == 'X');
+		assert(t.byte_at(2) == 'h');
+		assert(t.byte_at(6) == 'o');
+		(void)t.delete(1, 3);
+		assert(t.byte_at(0) == 'X');
+		assert(t.byte_at(1) == 'l');
+		assert(t.byte_at(3) == 'o');
+		t.destroy();
+	};
+}

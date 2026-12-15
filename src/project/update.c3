@@ -118,6 +118,7 @@ fn void Project.update(
 {
 	RLVector2 mouse = rl::get_mouse_position();
 	RLVector2 world = canvas.screen_to_world(mouse);
+	if (!self.content_bounds_valid) self.ensure_folder_bounds();
 	canvas.block_zoom = false;
 	self.hover_card = pointer_blocked ? -1 : self.hit_test(world);
 
@@ -349,7 +350,8 @@ fn void Project.update(
 		}
 		else
 		{
-			float step = self.grid_snap_step(canvas);
+			Rect old_rect = self.cards[self.drag_index].rect;
+			float step    = self.grid_snap_step(canvas);
 			if (step > 0.0f)
 			{
 				RLVector2 total = { world[0] - self.drag_origin_world[0], world[1] - self.drag_origin_world[1] };
@@ -361,7 +363,7 @@ fn void Project.update(
 				RLVector2 delta = { world[0] - self.drag_world[0], world[1] - self.drag_world[1] };
 				self.cards[self.drag_index].move_by(delta);
 			}
-			self.invalidate_bounds_for_card(self.drag_index);
+			self.invalidate_bounds_after_geometry(self.drag_index, old_rect);
 			self.drag_world = world;
 		}
 	}
@@ -414,9 +416,10 @@ fn void Project.update(
 		}
 		else
 		{
-			float min_w = editor::min_card_width(metrics);
-			float min_h = editor::min_card_height(metrics);
-			float step  = self.grid_snap_step(canvas);
+			Rect old_rect = self.cards[self.resize_card].rect;
+			float min_w   = editor::min_card_width(metrics);
+			float min_h   = editor::min_card_height(metrics);
+			float step    = self.grid_snap_step(canvas);
 			if (step > 0.0f)
 			{
 				RLVector2 total = {
@@ -438,7 +441,7 @@ fn void Project.update(
 				RLVector2 delta = { world[0] - self.drag_world[0], world[1] - self.drag_world[1] };
 				self.cards[self.resize_card].resize_from(self.resize_handle, delta, min_w, min_h);
 			}
-			self.invalidate_bounds_for_card(self.resize_card);
+			self.invalidate_bounds_after_geometry(self.resize_card, old_rect);
 			self.drag_world = world;
 		}
 	}
@@ -484,6 +487,7 @@ fn void Project.update(
 	self.refresh_sleep(expand_rect(visible_world_rect(canvas.camera), DRAW_CULL_MARGIN), canvas.camera.zoom);
 	self.poll_external(rl::get_time());
 	self.handle_keyboard(keymap, suppress_input, metrics, out_changed);
+	if (!self.content_bounds_valid) self.ensure_folder_bounds();
 }
 
 fn RLMouseCursor cursor_for_handle(int handle)
