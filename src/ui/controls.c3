@@ -194,6 +194,20 @@ fn ButtonStyle button_style()
 			style.border_enabled = true;
 			style.normal = theme::mix(style.normal, t.card_focus, 0.06f);
 			break;
+		case skin::StyleProfile.CLAY:
+			style.border_enabled = true;
+			style.border = theme::with_alpha(t.card_text, 55);
+			style.normal = theme::mix(style.normal, t.card_title, 0.35f);
+			style.hover = theme::mix(style.hover, t.card_title, 0.35f);
+			break;
+		case skin::StyleProfile.TERMINAL:
+			style.border_enabled = true;
+			style.border = { 64, 170, 98, 200 };
+			style.normal = theme::mix(style.normal, t.window_bg, 0.55f);
+			style.hover = theme::mix(style.hover, t.window_bg, 0.40f);
+			style.text = { 132, 236, 164, 255 };
+			style.text_disabled = { 52, 110, 72, 255 };
+			break;
 		case skin::StyleProfile.MINIMAL:
 			break;
 	}
@@ -304,6 +318,19 @@ fn TextFieldStyle text_field_style()
 			style.bg = theme::with_alpha(style.bg, 165);
 		case skin::StyleProfile.BLUEPRINT:
 			style.border = theme::mix(style.border, t.card_focus, 0.25f);
+		case skin::StyleProfile.CLAY:
+			style.bg = theme::mix(t.card_body, t.card_title, 0.30f);
+			style.border = theme::with_alpha(t.card_text, 60);
+			style.focus_border = t.card_focus;
+			break;
+		case skin::StyleProfile.TERMINAL:
+			style.bg = { 8, 22, 13, 255 };
+			style.border = { 64, 170, 98, 200 };
+			style.focus_border = { 132, 248, 164, 255 };
+			style.text = { 132, 248, 164, 255 };
+			style.placeholder = { 54, 124, 76, 255 };
+			style.caret = { 180, 255, 198, 255 };
+			break;
 		case skin::StyleProfile.MINIMAL:
 			break;
 	}
@@ -609,7 +636,10 @@ fn ChipStyle chip_style()
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
 	};
-	if (skin::style_profile() == skin::StyleProfile.PAPER || skin::style_profile() == skin::StyleProfile.BLUEPRINT)
+	skin::StyleProfile profile = skin::style_profile();
+	if (profile == skin::StyleProfile.PAPER || profile == skin::StyleProfile.BLUEPRINT
+		|| profile == skin::StyleProfile.CLAY
+		|| profile == skin::StyleProfile.TERMINAL)
 	{
 		style.border_enabled = true;
 	}

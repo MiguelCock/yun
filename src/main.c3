@@ -178,6 +178,7 @@ fn int main(String[] args)
 
 	canvas::Canvas canvas;
 	canvas.init();
+	defer canvas::shutdown_graphics();
 	apply_chrome_insets(&canvas, null, false, 0.0f);
 
 	project::Project project;
@@ -2528,6 +2529,7 @@ fn int main(String[] args)
 						ui_mode == UiMode.EDIT,
 						git_status
 					);
+					project.draw_folder_fronts(canvas.camera);
 					if (imports::draw_on_top()) import_index.draw(&project, canvas.camera, font);
 				}
 			};

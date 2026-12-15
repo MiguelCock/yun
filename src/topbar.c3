@@ -727,6 +727,20 @@ fn void TopBar.draw(
 	RLColor topbar_fill   = ui::style_chrome_fill(theme::current().topbar_bg);
 	RLColor topbar_border = ui::style_chrome_border(theme::current().topbar_border);
 	ui::surface_draw(bar, topbar_fill, 0.0f, skin::SurfaceId.TOPBAR);
+	if (skin::style_profile() == skin::StyleProfile.CLAY)
+	{
+		rl::draw_rectangle_rec(
+			{ .x = 0.0f, .y = bar.y + 2.0f, .width = screen_w, .height = 2.0f },
+			{ 255, 255, 255, 36 }
+		);
+	}
+	else if (skin::style_profile() == skin::StyleProfile.GLASS)
+	{
+		rl::draw_rectangle_rec(
+			{ .x = 0.0f, .y = bar.y + 1.0f, .width = screen_w, .height = 1.0f },
+			{ 240, 249, 255, 110 }
+		);
+	}
 	if (g_position == TopBarPosition.TOP)
 	{
 		rl::draw_line(0, (int)(bar.y + bar.height), (int)screen_w, (int)(bar.y + bar.height), topbar_border);

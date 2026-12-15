@@ -211,7 +211,7 @@ fn void draw_text_highlighted(
 						hint_at,
 						font_size,
 						0.0f,
-						theme::current().syn_comment
+						highlight::role_color(highlight::SyntaxRole.COMMENT)
 					);
 				}
 			}

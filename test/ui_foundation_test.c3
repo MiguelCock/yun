@@ -2,6 +2,7 @@ module yun::ui @test;
 
 import raylib6::rl;
 import std::math;
+import yun::settings;
 import yun::skin;
 import yun::test_support;
 import yun::theme;
@@ -535,4 +536,41 @@ fn void test_text_field_layout_helpers()
 	Rect inner           = text_field_inner_rect(field, style);
 	assert(inner.x == 18.0f && inner.y == 23.0f);
 	assert(inner.width == 84.0f && inner.height == 24.0f);
+}
+fn void test_style_profiles_editor_ink_and_radius()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		assert(style_card_radius() == 2.0f);
+		assert(row_radius() == 2.0f);
+		style_apply_ink();
+		assert(theme::ink_mode() == theme::InkMode.NORMAL);
+
+		skin::set_preset("paper", settings::SettingLayer.PROJECT);
+		assert(style_editor_text()[0] < 80);
+		assert(style_editor_gutter_bg()[0] > 200);
+		style_apply_ink();
+		assert(theme::ink_mode() == theme::InkMode.LIGHT);
+
+		skin::set_preset("terminal", settings::SettingLayer.PROJECT);
+		assert(style_editor_text()[1] > style_editor_text()[0]);
+		style_apply_ink();
+		assert(theme::ink_mode() == theme::InkMode.PHOSPHOR);
+
+		skin::set_preset("blueprint", settings::SettingLayer.PROJECT);
+		assert(style_card_radius() == 0.0f);
+		assert(row_radius() == 0.0f);
+		style_apply_ink();
+		assert(theme::ink_mode() == theme::InkMode.BLUEPRINT);
+
+		skin::set_preset("glass", settings::SettingLayer.PROJECT);
+		assert(style_card_radius() > 10.0f);
+		skin::set_preset("clay", settings::SettingLayer.PROJECT);
+		assert(style_card_radius() > 18.0f);
+		assert(row_radius() >= 10.0f);
+		theme::set_ink_mode(theme::InkMode.NORMAL);
+	};
 }

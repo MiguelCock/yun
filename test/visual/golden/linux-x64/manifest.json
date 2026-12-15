@@ -36,6 +36,10 @@
     { "name": "style-blueprint", "index": 28, "image": "style-blueprint.png", "snapshot": "snapshots/style-blueprint.json" },
     { "name": "panel-paper", "index": 29, "image": "panel-paper.png", "snapshot": "snapshots/panel-paper.json" },
     { "name": "panel-glass", "index": 30, "image": "panel-glass.png", "snapshot": "snapshots/panel-glass.json" },
-    { "name": "panel-blueprint", "index": 31, "image": "panel-blueprint.png", "snapshot": "snapshots/panel-blueprint.json" }
+    { "name": "panel-blueprint", "index": 31, "image": "panel-blueprint.png", "snapshot": "snapshots/panel-blueprint.json" },
+    { "name": "style-clay", "index": 32, "image": "style-clay.png", "snapshot": "snapshots/style-clay.json" },
+    { "name": "style-terminal", "index": 33, "image": "style-terminal.png", "snapshot": "snapshots/style-terminal.json" },
+    { "name": "panel-clay", "index": 34, "image": "panel-clay.png", "snapshot": "snapshots/panel-clay.json" },
+    { "name": "panel-terminal", "index": 35, "image": "panel-terminal.png", "snapshot": "snapshots/panel-terminal.json" }
   ]
 }

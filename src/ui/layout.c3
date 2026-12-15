@@ -203,7 +203,9 @@ fn void panel_draw(Rect r, PanelStyle style)
 	bool paper                 = profile == skin::StyleProfile.PAPER;
 	bool glass                 = profile == skin::StyleProfile.GLASS;
 	bool blueprint             = profile == skin::StyleProfile.BLUEPRINT;
-	if (style.shadow_enabled || (!style.docked_bottom && (paper || glass)))
+	bool clay                  = profile == skin::StyleProfile.CLAY;
+	bool terminal              = profile == skin::StyleProfile.TERMINAL;
+	if (style.shadow_enabled || (!style.docked_bottom && (paper || glass || clay || terminal)))
 	{
 		RLColor shadow = style.shadow;
 		int alpha      = ((int)shadow[3] & 0xFF) + (paper ? 35 : 20);
@@ -247,6 +249,43 @@ fn void panel_draw(Rect r, PanelStyle style)
 	{
 		Rect inset = rect_inset(r, 5.0f, 5.0f);
 		rounded_rect_lines(inset, math::max(0.0f, style.radius - 2.0f), 1.0f, theme::with_alpha(style.border, 90));
+		rl::draw_rectangle_rec(
+			{
+				.x = r.x + style.radius + 2.0f,
+				.y = r.y + 5.0f,
+				.width = r.width - style.radius * 2.0f - 4.0f,
+				.height = 1.0f
+			},
+			{ 232, 220, 196, 38 }
+		);
+	}
+	if (clay)
+	{
+		rl::draw_rectangle_rec(
+			{
+				.x = r.x + style.radius + 4.0f,
+				.y = r.y + 3.0f,
+				.width = r.width - style.radius * 2.0f - 8.0f,
+				.height = 2.0f
+			},
+			{ 255, 255, 255, 45 }
+		);
+		Rect inset = rect_inset(r, 4.0f, 4.0f);
+		rounded_rect_lines(inset, math::max(0.0f, style.radius - 3.0f), 1.0f, { 255, 255, 255, 42 });
+	}
+	if (terminal)
+	{
+		RLColor line = { 74, 214, 118, 120 };
+		Rect inset   = rect_inset(r, 4.0f, 4.0f);
+		rounded_rect_lines(inset, 0.0f, 1.0f, line);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + 8.0f, .y = r.y + 8.0f, .width = 10.0f, .height = 2.0f },
+			{ 132, 248, 164, 255 }
+		);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + 8.0f, .y = r.y + 8.0f, .width = 2.0f, .height = 10.0f },
+			{ 132, 248, 164, 255 }
+		);
 	}
 	if (blueprint)
 	{

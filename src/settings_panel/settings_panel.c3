@@ -621,11 +621,11 @@ fn String skin_item_description(SkinItem item)
 	switch (item)
 	{
 		case SkinItem.PRESET:
-			return "Style profile: classic minimal, paper desk, frosted glass, or blueprint. Overrides below take precedence.";
+			return "Style profile: Swiss classic, light paper desk, frosted glass, blueprint, soft clay, or phosphor terminal.";
 		case SkinItem.CARD_STYLE:
-			return "Card treatment: minimal flat, paper, glass, or blueprint. Folder and card cues follow file roles.";
+			return "Card shell: Swiss flat, light paper, glass, blueprint, clay, or terminal. File roles change icons and covers.";
 		case SkinItem.FOLDER_STYLE:
-			return "Folder treatment: classic, explorer box, tray, or blueprint box.";
+			return "Folder silhouette: classic, explorer file folder, desk letter tray, or archive box. Shell material follows the style.";
 		case SkinItem.CLOSED_HEIGHT:
 			return "Height of closed file cards in pixels (40-240).";
 		case SkinItem.LANGUAGE_COLORS:

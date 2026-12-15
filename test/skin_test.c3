@@ -390,5 +390,16 @@ fn void test_blueprint_preset_and_profile()
 		assert(card_style() == CardStyle.BLUEPRINT);
 		assert(folder_style() == FolderStyle.BOX);
 		assert(style_profile() == StyleProfile.BLUEPRINT);
+		set_preset("clay", settings::SettingLayer.PROJECT);
+		assert(card_style() == CardStyle.CLAY);
+		assert(style_profile() == StyleProfile.CLAY);
+		set_preset("terminal", settings::SettingLayer.PROJECT);
+		assert(card_style() == CardStyle.TERMINAL);
+		assert(folder_style() == FolderStyle.BOX);
+		assert(style_profile() == StyleProfile.TERMINAL);
+		assert(card_style_for_name("clay") == CardStyle.CLAY);
+		assert(card_style_for_name("terminal") == CardStyle.TERMINAL);
+		assert(style_profile_for_name("clay") == StyleProfile.CLAY);
+		assert(style_profile_for_name("terminal") == StyleProfile.TERMINAL);
 	};
 }

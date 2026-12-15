@@ -107,20 +107,31 @@ menus, controls, and the top bar before per-key overrides:
   shadows, and warmer paper panels.
 - `glass` — frosted translucent cards, folder boxes, panels, and top bar with
   bright edge highlights over the canvas.
-- `blueprint` — drafting-table style: sharp corners, double-rule panels, corner
-  registration ticks, accent rules, and boxed folders.
+- `blueprint` — drafting-table style: blueprint-blue sheets, sharp corners,
+  margin ticks, double-rule panels, corner registration marks, and flat-file
+  boxes.
+- `clay` — soft-clay / neumorphic style: light extruded cards and folders with
+  paired light/dark shadows, pressed editor wells, and pill title bars.
+- `terminal` — phosphor CRT style: dark CRT cards with scanlines, green
+  phosphor ink, beveled frames, LEDs, and terminal-panel folders.
 
+Paper and clay cards use genuinely light surfaces with a dark ink editor
+palette on the dark canvas desk. Glass cards sit over a blurred aurora backdrop
+rendered to a screen texture, giving real frosted depth and rim highlights.
 Images are not bundled; choose your own files. Surface wallpapers still render
 inside the active profile's chrome.
 
 ## Card and folder styles
 
-`cards.style` accepts `flat`, `paper`, `glass`, or `blueprint`. `folders.style`
-accepts `classic`, `explorer`, `tray`, or `box`. Folder clusters draw an
-actual folder silhouette with a tab and body; expanded folders keep a visible
-box/tray behind their cards, and collapsed folders show a compact body with a
-file count and preview lines. Closed cards draw a taller cover page
-(`cards.closed_height`) whose treatment follows the active style.
+`cards.style` accepts `flat`, `paper`, `glass`, `blueprint`, `clay`, or
+`terminal`. `folders.style` accepts `classic`, `explorer`, `tray`, or `box`.
+The folder silhouettes are distinct objects: `explorer` is a manila file folder
+with a labelled tab, interior well, slanted front pocket, and paper edges;
+`tray` is a desk letter tray with raised backplate, side rails, and front lip;
+`box` is an archive/flat-file box with lid band, label plate, and drawer front.
+Folder content insets reserve visible shell space, and a front pass draws the
+pocket/lip over the card layer. Closed cards draw a taller, style-specific
+cover (`cards.closed_height`).
 
 File cards are visually expressive by role: folders, code, documents, images,
 configs, and sensitive/secret-looking files (`.env*`, `*.pem`, `*.key`, keys,

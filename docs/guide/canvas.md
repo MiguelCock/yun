@@ -75,8 +75,11 @@ grid step.
 
 ## Folder clusters
 
-Folders render as a folder box with a tab and body rather than a plain panel;
-the active style profile changes the material, shadow, and ornamentation.
+Folders render as distinct objects rather than plain panels: `explorer` is a
+tabbed file folder with a front pocket, `tray` is a desk letter tray with a
+raised backplate, side rails, and front lip, and `box` is an archive/flat-file
+box. Folder layout reserves visible shell space around cards, and the active
+style profile changes the material, shadow, and ornamentation.
 Collapsed folders keep a compact folder body with a name, file count, and a
 preview, so they stay visible and grouped before the cards. A freshly opened
 project starts with every folder collapsed. Entering a folder (`Enter` or a

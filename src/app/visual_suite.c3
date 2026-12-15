@@ -49,6 +49,10 @@ const String[] VISUAL_STATE_NAMES = {
 	"panel-paper",
 	"panel-glass",
 	"panel-blueprint",
+	"style-clay",
+	"style-terminal",
+	"panel-clay",
+	"panel-terminal",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -452,21 +456,39 @@ fn void visual_suite_show_grid(App* app, project::Project* project, String style
 fn void visual_suite_show_style(App* app, project::Project* project, String style)
 {
 	skin::set_preset(style, settings::SettingLayer.PROJECT);
-	for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = i == 0;
-	if (project.cards.len() > 0)
+	int chosen = -1;
+	if (project.folders.len() > 0)
 	{
-		int index = project.focus(0);
+		project.enter_folder(0);
+		for (sz i = 0; i < project.cards.len(); i++)
+		{
+			if (project.cards[i].folder == 0)
+			{
+				chosen = (int)i;
+				break;
+			}
+		}
+	}
+	if (chosen < 0) chosen = project.cards.len() > 0 ? 0 : -1;
+	for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = (int)i == chosen;
+	if (chosen >= 0)
+	{
+		int index = project.focus(chosen);
 		project.selected = index;
 		editor::ensure_buffer(&project.cards[index], project.allocator);
 	}
 	Rect bounds;
-	if (project.content_bounds(&bounds))
+	if (project.folders.len() > 0)
 	{
-		app.canvas.camera.target = { bounds.x + bounds.width / 2.0f, bounds.y + bounds.height / 2.0f };
-		app.canvas.target.target = app.canvas.camera.target;
+		bounds = project.cluster_visual_bounds(0);
 	}
-	app.canvas.camera.zoom = 0.5f;
-	app.canvas.target.zoom = 0.5f;
+	else if (project.content_bounds(&bounds))
+	{
+	}
+	app.canvas.camera.target = { bounds.x + bounds.width / 2.0f, bounds.y + bounds.height / 2.0f };
+	app.canvas.target.target = app.canvas.camera.target;
+	app.canvas.camera.zoom = 0.65f;
+	app.canvas.target.zoom = 0.65f;
 }
 
 fn void visual_suite_show_style_panel(App* app, project::Project* project, String style)
@@ -676,6 +698,14 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			visual_suite_show_style_panel(app, project, "glass");
 		case 31:
 			visual_suite_show_style_panel(app, project, "blueprint");
+		case 32:
+			visual_suite_show_style(app, project, "clay");
+		case 33:
+			visual_suite_show_style(app, project, "terminal");
+		case 34:
+			visual_suite_show_style_panel(app, project, "clay");
+		case 35:
+			visual_suite_show_style_panel(app, project, "terminal");
 	}
 	return true;
 }
