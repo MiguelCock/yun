@@ -241,9 +241,17 @@ jobs:
 
       - name: Install c3c (pinned)
         run: |
-          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
-          tar -xzf c3.tar.gz
-          echo "$PWD/c3" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/c3c"
+          curl -fsSL -o "$RUNNER_TEMP/c3.tar.gz" https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          tar -xzf "$RUNNER_TEMP/c3.tar.gz" -C "$RUNNER_TEMP/c3c"
+          bin="$(find "$RUNNER_TEMP/c3c" -maxdepth 4 -type f -name c3c | head -n1)"
+          if [ -z "$bin" ]; then
+            echo "c3c binary not found after extraction"
+            find "$RUNNER_TEMP/c3c" -maxdepth 3
+            exit 1
+          fi
+          chmod +x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
 
       - name: Build tree-sitter grammars
         run: scripts/build-tree-sitter.sh linux-x64
