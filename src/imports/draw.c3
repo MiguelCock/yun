@@ -194,10 +194,9 @@ fn float route_length(EdgeRoute* route)
 	return total;
 }
 
-fn RLVector2 route_midpoint(EdgeRoute* route)
+fn RLVector2 route_midpoint_len(EdgeRoute* route, float total)
 {
 	if (route.count == 0) return { 0.0f, 0.0f };
-	float total = route_length(route);
 	if (total <= 0.0001f) return route.points[0];
 	float wanted = total * 0.5f;
 	float walked = 0.0f;
@@ -216,6 +215,11 @@ fn RLVector2 route_midpoint(EdgeRoute* route)
 		walked += len;
 	}
 	return route.points[(usz)route.count - 1];
+}
+
+fn RLVector2 route_midpoint(EdgeRoute* route)
+{
+	return route_midpoint_len(route, route_length(route));
 }
 
 fn float point_segment_distance(RLVector2 p, RLVector2 a, RLVector2 b)
@@ -270,12 +274,85 @@ fn bool edge_visible(project::Project* project, ImportEdge* edge, Rect visible)
 	return project::rect_intersects(source, visible) && project::rect_intersects(target, visible);
 }
 
-fn void draw_edge(project::Project* project, ImportEdge* edge, RLCamera2D camera, RLFont font, int active, bool hovered)
+fn bool route_rect_equal(Rect a, Rect b)
+{
+	return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
+
+fn bool ImportIndex.edge_route_cached(
+	&self,
+	project::Project* project,
+	ImportEdge* edge,
+	sz edge_index,
+	float zoom,
+	EdgeRoute** out_route,
+	float* out_length
+)
+{
+	if (edge_index >= self.route_cache.len()) return false;
+	EdgeRouteCache* entry = self.route_cache.get_ref(edge_index);
+	bool source_ok        = edge.source_card >= 0 && edge.source_card < (int)project.cards.len();
+	bool target_ok        = edge.target_card >= 0 && edge.target_card < (int)project.cards.len();
+	float stub            = ui::pxf(ORTHO_STUB_PX);
+	float arrowhead       = g_import_settings.arrowhead_size;
+	bool matches          = entry.valid && entry.source_card == edge.source_card
+		&& entry.target_card == edge.target_card
+		&& entry.card_count == (int)project.cards.len()
+		&& entry.cards_revision == project.cards_revision
+		&& entry.order_revision == project.order_revision
+		&& entry.zoom == zoom
+		&& entry.arrowhead_size == arrowhead
+		&& entry.stub == stub;
+	if (matches && source_ok && target_ok)
+	{
+		Rect source = project.cards[edge.source_card].rect;
+		Rect target = project.cards[edge.target_card].rect;
+		matches = route_rect_equal(entry.source_rect, source) && route_rect_equal(entry.target_rect, target);
+	}
+	if (!matches)
+	{
+		entry.valid = true;
+		entry.source_card = edge.source_card;
+		entry.target_card = edge.target_card;
+		entry.card_count = (int)project.cards.len();
+		entry.cards_revision = project.cards_revision;
+		entry.order_revision = project.order_revision;
+		entry.zoom = zoom;
+		entry.arrowhead_size = arrowhead;
+		entry.stub = stub;
+		if (source_ok) entry.source_rect = project.cards[edge.source_card].rect;
+		if (target_ok) entry.target_rect = project.cards[edge.target_card].rect;
+		(void)edge_route(project, edge, zoom, &entry.route);
+		entry.length = route_length(&entry.route);
+		self.route_cache_builds++;
+	}
+	if (entry.route.count < 2)
+	{
+		*out_route = null;
+		*out_length = 0.0f;
+		return false;
+	}
+	*out_route = &entry.route;
+	*out_length = entry.length;
+	return true;
+}
+
+fn void draw_edge(
+	project::Project* project,
+	ImportIndex* index,
+	ImportEdge* edge,
+	sz edge_index,
+	RLCamera2D camera,
+	RLFont font,
+	int active,
+	bool hovered
+)
 {
 	float zoom = camera.zoom > 0.0f ? camera.zoom : 1.0f;
-	EdgeRoute route;
-	if (!edge_route(project, edge, zoom, &route)) return;
-	if (!hovered && route_length(&route) * zoom < ARROW_MIN_DRAW_PX) return;
+	EdgeRoute* route;
+	float length;
+	if (!index.edge_route_cached(project, edge, edge_index, zoom, &route, &length)) return;
+	if (!hovered && length * zoom < ARROW_MIN_DRAW_PX) return;
 
 	bool related  = edge_related(edge, active) || hovered;
 	float thick   = (hovered ? g_import_settings.hover_thickness : g_import_settings.line_thickness) / zoom;
@@ -299,7 +376,7 @@ fn void draw_edge(project::Project* project, ImportEdge* edge, RLCamera2D camera
 	{
 		@pool()
 		{
-			RLVector2 mid = route_midpoint(&route);
+			RLVector2 mid = route_midpoint_len(route, length);
 			String label  = edge.count > 1 ? string::format(tmem, "%s  x%d", edge.label, (long)edge.count) : edge.label;
 			draw_label(
 				font,
@@ -335,9 +412,10 @@ fn bool ImportIndex.hit_test(&self, project::Project* project, RLCamera2D camera
 		ImportEdge* edge = self.edges.get_ref(i);
 		if (g_import_settings.related_only && !edge_related(edge, active)) continue;
 		if (!edge_visible(project, edge, visible)) continue;
-		EdgeRoute route;
-		if (!edge_route(project, edge, zoom, &route)) continue;
-		float d = route_distance(&route, world);
+		EdgeRoute* route;
+		float length;
+		if (!self.edge_route_cached(project, edge, i, zoom, &route, &length)) continue;
+		float d = route_distance(route, world);
 		if (d > best) continue;
 		best = d;
 		self.hover.valid = true;
@@ -368,7 +446,7 @@ fn void ImportIndex.draw(&self, project::Project* project, RLCamera2D camera, RL
 		if (!edge_visible(project, edge, visible)) continue;
 		bool hovered = self.hover.valid && self.hover.source == edge.source_card
 			&& self.hover.ref_index == edge.source_ref;
-		draw_edge(project, edge, camera, font, active, hovered);
+		draw_edge(project, self, edge, i, camera, font, active, hovered);
 		drawn++;
 	}
 }

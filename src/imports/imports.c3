@@ -7,6 +7,7 @@ import std::core::dstring;
 import std::core::mem::alloc;
 import std::io::file;
 import std::io::path;
+import std::math;
 import std::os;
 import std::thread;
 import std::thread::channel;
@@ -196,6 +197,33 @@ struct EdgeRoute
 	int count;
 }
 
+struct EdgeRouteCache
+{
+	EdgeRoute route;
+	float length;
+	float zoom;
+	float arrowhead_size;
+	float stub;
+	Rect source_rect;
+	Rect target_rect;
+	int source_card;
+	int target_card;
+	int card_count;
+	int cards_revision;
+	int order_revision;
+	bool valid;
+}
+
+struct ImportExtractCache
+{
+	Allocator allocator;
+	TSParser*[language::LANGUAGE_COUNT] parsers;
+	TSQuery*[language::LANGUAGE_COUNT] import_queries;
+	TSQuery*[language::LANGUAGE_COUNT] module_queries;
+	bool[language::LANGUAGE_COUNT] import_loaded;
+	bool[language::LANGUAGE_COUNT] module_loaded;
+}
+
 struct ImporterRef
 {
 	int file;
@@ -253,6 +281,12 @@ struct ImportIndex
 	HashMap{String, int} context_index;
 	List{ImportEdge} edges;
 	bool edges_dirty;
+	List{EdgeRouteCache} route_cache;
+	usz route_cache_builds;
+	HashMap{String, int} module_heads;
+	HashMap{String, int} module_tails;
+	List{int} module_next;
+	bool module_index_valid;
 	bool cache_dirty;
 	double cache_dirty_at;
 }
@@ -263,8 +297,81 @@ TSParser*[language::LANGUAGE_COUNT] import_parser_cache;
 TSQuery*[language::LANGUAGE_COUNT] module_query_cache;
 bool[language::LANGUAGE_COUNT] module_query_loaded;
 
+const int MAX_IMPORT_EXTRACT_CACHES = 256;
+
+tlocal ImportExtractCache* t_import_extract_cache;
+tlocal ulong t_import_extract_cache_epoch;
+ulong g_import_extract_cache_epoch = 1;
+OnceFlag import_extract_cache_once;
+Mutex import_extract_cache_mutex;
+ImportExtractCache*[MAX_IMPORT_EXTRACT_CACHES] import_extract_caches;
+int import_extract_cache_count;
+
+fn void import_extract_cache_registry_init()
+{
+	(void)import_extract_cache_mutex.init();
+}
+
+fn void free_import_extract_cache(ImportExtractCache* cache)
+{
+	for (int i = 0; i < language::LANGUAGE_COUNT; i++)
+	{
+		if (cache.parsers[i])
+		{
+			tree_sitter::ts_parser_delete(cache.parsers[i]);
+			cache.parsers[i] = null;
+		}
+		if (cache.import_queries[i])
+		{
+			tree_sitter::ts_query_delete(cache.import_queries[i]);
+			cache.import_queries[i] = null;
+		}
+		if (cache.module_queries[i])
+		{
+			tree_sitter::ts_query_delete(cache.module_queries[i]);
+			cache.module_queries[i] = null;
+		}
+	}
+	alloc::free(cache.allocator, cache);
+}
+
+fn ImportExtractCache* import_extract_cache_for_thread()
+{
+	if (t_import_extract_cache && t_import_extract_cache_epoch == g_import_extract_cache_epoch)
+	{
+		return t_import_extract_cache;
+	}
+	import_extract_cache_once.call(&import_extract_cache_registry_init);
+	Allocator allocator       = mem;
+	ImportExtractCache* cache = alloc::new(allocator, ImportExtractCache);
+	cache.allocator = allocator;
+	import_extract_cache_mutex.@in_lock()
+	{
+		if (import_extract_cache_count < MAX_IMPORT_EXTRACT_CACHES)
+		{
+			import_extract_caches[import_extract_cache_count++] = cache;
+		}
+	};
+	t_import_extract_cache = cache;
+	t_import_extract_cache_epoch = g_import_extract_cache_epoch;
+	return cache;
+}
+
 fn void shutdown_queries()
 {
+	g_import_extract_cache_epoch++;
+	if (import_extract_cache_count > 0)
+	{
+		import_extract_cache_mutex.@in_lock()
+		{
+			for (int i = 0; i < import_extract_cache_count; i++)
+			{
+				free_import_extract_cache(import_extract_caches[i]);
+				import_extract_caches[i] = null;
+			}
+			import_extract_cache_count = 0;
+		};
+	}
 	for (int i = 0; i < language::LANGUAGE_COUNT; i++)
 	{
 		if (import_query_cache[i])
@@ -295,6 +402,10 @@ fn void ImportIndex.init(&self, Allocator allocator)
 	self.files.init(allocator);
 	self.file_index.init(allocator);
 	self.card_paths.init(allocator);
+	self.module_heads.init(allocator);
+	self.module_tails.init(allocator);
+	self.module_next.init(allocator);
+	self.module_index_valid = false;
 	self.scanning = false;
 	self.scan_cursor = 0;
 	self.known_cards = 0;
@@ -313,6 +424,8 @@ fn void ImportIndex.init(&self, Allocator allocator)
 	self.context_index.init(allocator);
 	self.edges.init(allocator);
 	self.edges_dirty = true;
+	self.route_cache.init(allocator);
+	self.route_cache_builds = 0;
 	self.cache_dirty = false;
 	self.cache_dirty_at = 0.0;
 	self.init_pool();
@@ -419,6 +532,10 @@ fn void ImportIndex.destroy(&self)
 	self.contexts.free();
 	self.context_index.free();
 	self.edges.free();
+	self.route_cache.free();
+	self.module_heads.free();
+	self.module_tails.free();
+	self.module_next.free();
 }
 
 fn TSQuery* make_query(language::Language language, String text)
@@ -1318,11 +1435,46 @@ fn void roots_for(Allocator allocator, String ctx_root, String source_path, List
 	};
 }
 
-fn bool resolve_import(
+fn bool resolve_module_targets(
+	ImportIndex* index,
+	CardImports[] files,
+	Allocator allocator,
+	String specifier,
+	List{String}* out_targets
+)
+{
+	if (index && index.module_index_valid)
+	{
+		int*? head = index.module_heads.get_ref(specifier);
+		if (catch err = head) return out_targets.len() > 0;
+		int current = *head;
+		while (current >= 0 && (usz)current < (usz)index.module_next.len() && (usz)current < (usz)files.len)
+		{
+			CardImports* file = &files[current];
+			if (!file.is_test && file.module_name.len > 0 && file.module_name.compare_to(specifier) == 0)
+			{
+				out_targets.push(((String)file.path).copy(allocator));
+			}
+			current = index.module_next[(usz)current];
+		}
+		return out_targets.len() > 0;
+	}
+	for (sz i = 0; i < files.len; i++)
+	{
+		if (files[i].is_test) continue;
+		if (files[i].module_name.len == 0) continue;
+		if (files[i].module_name.compare_to(specifier) != 0) continue;
+		out_targets.push(((String)files[i].path).copy(allocator));
+	}
+	return out_targets.len() > 0;
+}
+
+fn bool resolve_import_with_index(
 	ImportContext* ctx,
 	String[] roots,
 	HashMap{String, int}* paths,
 	CardImports[] files,
+	ImportIndex* index,
 	Allocator allocator,
 	String source_path,
 	String specifier,
@@ -1425,14 +1577,7 @@ fn bool resolve_import(
 		case language::Language.C3:
 
 			{
-				for (sz i = 0; i < files.len; i++)
-				{
-					if (files[i].is_test) continue;
-					if (files[i].module_name.len == 0) continue;
-					if (files[i].module_name.compare_to(specifier) != 0) continue;
-					out_targets.push(((String)files[i].path).copy(allocator));
-				}
-				if (out_targets.len() > 0) return true;
+				if (resolve_module_targets(index, files, allocator, specifier, out_targets)) return true;
 				String rel = module_rel(allocator, specifier);
 				if (try_roots(paths, allocator, roots, rel, { ".c3", ".c3i" }, "", out_targets)) return true;
 				return false;
@@ -1441,14 +1586,7 @@ fn bool resolve_import(
 
 			{
 				if (specifier.starts_with("std::")) return false;
-				for (sz i = 0; i < files.len; i++)
-				{
-					if (files[i].is_test) continue;
-					if (files[i].module_name.len == 0) continue;
-					if (files[i].module_name.compare_to(specifier) != 0) continue;
-					out_targets.push(((String)files[i].path).copy(allocator));
-				}
-				if (out_targets.len() > 0) return true;
+				if (resolve_module_targets(index, files, allocator, specifier, out_targets)) return true;
 				String rel = module_rel(allocator, specifier);
 				return try_roots(paths, allocator, roots, rel, { ".sol" }, "", out_targets);
 			}
@@ -1785,6 +1923,34 @@ fn bool resolve_import(
 	}
 }
 
+fn bool resolve_import(
+	ImportContext* ctx,
+	String[] roots,
+	HashMap{String, int}* paths,
+	CardImports[] files,
+	Allocator allocator,
+	String source_path,
+	String specifier,
+	String kind,
+	bool angled,
+	List{String}* out_targets
+)
+{
+	return resolve_import_with_index(
+		ctx,
+		roots,
+		paths,
+		files,
+		null,
+		allocator,
+		source_path,
+		specifier,
+		kind,
+		angled,
+		out_targets
+	);
+}
+
 fn void free_refs(Allocator allocator, List{ImportRef}* refs)
 {
 	for (sz i = 0; i < refs.len(); i++)
@@ -1817,6 +1983,11 @@ fn void ImportIndex.free_files(&self)
 	self.file_index.clear();
 	self.edges.clear();
 	self.edges_dirty = true;
+	self.route_cache.clear();
+	self.module_heads.clear();
+	self.module_tails.clear();
+	self.module_next.clear();
+	self.module_index_valid = false;
 	self.hover.valid = false;
 }
 
@@ -1833,10 +2004,37 @@ fn void ImportIndex.refresh_card_paths(&self, project::Project* project)
 	self.edges_dirty = true;
 }
 
+fn void ImportIndex.ensure_module_index(&self)
+{
+	if (self.module_index_valid) return;
+	self.module_heads.clear();
+	self.module_tails.clear();
+	self.module_next.clear();
+	for (sz i = 0; i < self.files.len(); i++) self.module_next.push(-1);
+	for (int i = 0; i < (int)self.files.len(); i++)
+	{
+		CardImports* file = &self.files[i];
+		if (file.is_test || file.module_name.len == 0) continue;
+		int*? tail = self.module_tails.get_ref(file.module_name);
+		if (try prev = tail)
+		{
+			self.module_next[(usz)*prev] = i;
+			self.module_tails.set(file.module_name, i);
+		}
+		else
+		{
+			self.module_heads.set(file.module_name, i);
+			self.module_tails.set(file.module_name, i);
+		}
+	}
+	self.module_index_valid = true;
+}
+
 fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[] all_files, CardImports* file)
 {
 	language::Language language = language::language_for_path((String)file.path);
 	if (language == language::Language.NONE) return;
+	self.ensure_module_index();
 	ImportContext* ctx = self.context_for((String)file.path, language, (String)project.root);
 	List{String} roots;
 	roots.init(tmem);
@@ -1850,11 +2048,12 @@ fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[]
 		ImportRef* ref = &file.imports[r];
 		List{String} targets;
 		targets.init(tmem);
-		bool ok = resolve_import(
+		bool ok = resolve_import_with_index(
 			ctx,
 			root_view,
 			&self.card_paths,
 			all_files,
+			self,
 			tmem,
 			(String)file.path,
 			ref.specifier,
@@ -1995,6 +2194,7 @@ fn void ImportIndex.store(&self, String path, List{ImportRef}* refs, String modu
 		file.imports = *refs;
 		self.files.push(file);
 		self.file_index.set(file.path, (int)(self.files.len() - 1));
+		self.module_index_valid = false;
 		self.cache_dirty = true;
 		self.cache_dirty_at = rl::get_time();
 		self.edges_dirty = true;
@@ -2002,6 +2202,7 @@ fn void ImportIndex.store(&self, String path, List{ImportRef}* refs, String modu
 		return;
 	}
 	CardImports* file = &self.files[*existing];
+	self.module_index_valid = false;
 	free_refs(self.allocator, &file.imports);
 	file.imports.free();
 	if (file.module_name.len) file.module_name.free(self.allocator);
@@ -2221,6 +2422,67 @@ fn void ImportIndex.flush_edits(&self, project::Project* project, double now)
 	path.free(self.allocator);
 }
 
+fn TSParser* import_parser_for_cache(ImportExtractCache* cache, language::Language language)
+{
+	int index = (int)language;
+	if (index <= 0 || index >= language::LANGUAGE_COUNT) return null;
+	if (cache.parsers[index]) return cache.parsers[index];
+	TSParser* parser = tree_sitter::ts_parser_new();
+	if (!parser) return null;
+	if (!tree_sitter::ts_parser_set_language(parser, language::grammar_language(language)))
+	{
+		tree_sitter::ts_parser_delete(parser);
+		return null;
+	}
+	cache.parsers[index] = parser;
+	return parser;
+}
+
+fn TSQuery* import_query_for_cache(ImportExtractCache* cache, language::Language language)
+{
+	int index = (int)language;
+	if (index <= 0 || index >= language::LANGUAGE_COUNT) return null;
+	if (cache.import_loaded[index]) return cache.import_queries[index];
+	cache.import_loaded[index] = true;
+	cache.import_queries[index] = make_query(language, language::import_query_text(language));
+	return cache.import_queries[index];
+}
+
+fn TSQuery* module_query_for_cache(ImportExtractCache* cache, language::Language language)
+{
+	int index = (int)language;
+	if (index <= 0 || index >= language::LANGUAGE_COUNT) return null;
+	if (cache.module_loaded[index]) return cache.module_queries[index];
+	cache.module_loaded[index] = true;
+	cache.module_queries[index] = make_query(language, language::module_query_text(language));
+	return cache.module_queries[index];
+}
+
+fn void import_extract_source(
+	Allocator allocator,
+	language::Language language,
+	String text,
+	List{ImportRef}* out,
+	String* out_module,
+	bool* out_is_test
+)
+{
+	*out_module = "";
+	*out_is_test = false;
+	if (language == language::Language.NONE) return;
+	ImportExtractCache* cache = import_extract_cache_for_thread();
+	extract_imports(
+		allocator,
+		import_parser_for_cache(cache, language),
+		import_query_for_cache(cache, language),
+		module_query_for_cache(cache, language),
+		text,
+		out,
+		out_module,
+		out_is_test
+	);
+}
+
 fn void import_extract_file(
 	Allocator allocator,
 	String path,
@@ -2237,20 +2499,7 @@ fn void import_extract_file(
 		char[]? data = file::load(tmem, path);
 		if (catch err = data) return;
 		String text = (String)data;
-
-		TSParser* parser = tree_sitter::ts_parser_new();
-		if (!parser) return;
-		if (!tree_sitter::ts_parser_set_language(parser, language::grammar_language(language)))
-		{
-			tree_sitter::ts_parser_delete(parser);
-			return;
-		}
-		TSQuery* import_query = make_query(language, language::import_query_text(language));
-		TSQuery* module_query = make_query(language, language::module_query_text(language));
-		extract_imports(allocator, parser, import_query, module_query, text, out, out_module, out_is_test);
-		if (import_query) tree_sitter::ts_query_delete(import_query);
-		if (module_query) tree_sitter::ts_query_delete(module_query);
-		tree_sitter::ts_parser_delete(parser);
+		import_extract_source(allocator, language, text, out, out_module, out_is_test);
 	};
 }
 
@@ -2332,6 +2581,12 @@ fn void ImportIndex.ensure_edges(&self, project::Project* project)
 		self.build_edges(project, &self.edges);
 	};
 	self.edges_dirty = false;
+	self.route_cache.clear();
+	for (sz i = 0; i < self.edges.len(); i++)
+	{
+		EdgeRouteCache entry;
+		self.route_cache.push(entry);
+	}
 	self.hover.valid = false;
 }
 

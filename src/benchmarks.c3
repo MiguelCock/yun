@@ -2,18 +2,36 @@ module yun::benchmarks @feat(BENCHMARKING);
 
 import raylib6::rl;
 import std::collections::list;
+import std::collections::map;
 import std::core::dstring;
+import std::io::path;
 import std::math::geometry;
+import tree_sitter;
 import yun::highlight;
+import yun::imports;
+import yun::language;
 import yun::project;
 import yun::text;
 import yun::ui;
 
-const int BENCH_CARDS = 200;
+const int BENCH_CARDS              = 200;
+const int BENCH_IMPORT_EDGES       = 64;
+const int BENCH_IMPORT_MODULES     = 200;
+const int BENCH_IMPORT_LAST_MODULE = BENCH_IMPORT_MODULES - 1;
+const String BENCH_IMPORT_SOURCE   = "module bench::import;\nimport bench::other;\n";
 
 project::Project g_bench_project;
 bool g_bench_project_ready = false;
 int g_bench_counter        = 0;
+
+imports::ImportIndex g_bench_import_routes;
+bool g_bench_import_routes_ready = false;
+
+imports::ImportIndex g_bench_import_resolve;
+bool g_bench_import_resolve_ready = false;
+imports::ImportContext g_bench_import_ctx;
+List{String} g_bench_import_roots;
+HashMap{String, int} g_bench_import_paths;
 
 text::PieceTable g_bench_table;
 highlight::Highlighter* g_bench_highlighter;
@@ -65,6 +83,83 @@ macro void ensure_bench_highlight()
 	}
 }
 
+fn void setup_import_benchmarks() @init
+{
+	set_benchmark_func_iterations("yun::benchmarks::bench_import_extract_uncached", 100);
+}
+
+fn void ensure_bench_import_routes()
+{
+	if (g_bench_import_routes_ready) return;
+	ensure_bench_project();
+	g_bench_import_routes.init(mem);
+	g_bench_import_routes.refresh_card_paths(&g_bench_project);
+	for (int i = 0; i < BENCH_IMPORT_EDGES; i++)
+	{
+		int target = i + 1;
+		List{imports::ImportRef} refs;
+		refs.init(mem);
+		refs.push(
+			{
+				.specifier = string::format(mem, "./bench_%d.c3", target),
+				.target_path = ((String)g_bench_project.cards[target].path).copy(mem),
+				.kind = "import".copy(mem),
+				.resolved = true,
+				.line = 1,
+			}
+		);
+		g_bench_import_routes.store((String)g_bench_project.cards[i].path, &refs, "", false);
+	}
+	g_bench_import_routes.ensure_edges(&g_bench_project);
+	for (sz i = 0; i < g_bench_import_routes.edges.len(); i++)
+	{
+		EdgeRoute* route;
+		float length;
+		(void)g_bench_import_routes.edge_route_cached(
+			&g_bench_project,
+			&g_bench_import_routes.edges[i],
+			i,
+			1.0f,
+			&route,
+			&length
+		);
+	}
+	g_bench_import_routes_ready = true;
+}
+
+fn void ensure_bench_import_resolve()
+{
+	if (g_bench_import_resolve_ready) return;
+	g_bench_import_resolve.allocator = mem;
+	g_bench_import_resolve.files.init(mem);
+	g_bench_import_resolve.file_index.init(mem);
+	g_bench_import_resolve.module_heads.init(mem);
+	g_bench_import_resolve.module_tails.init(mem);
+	g_bench_import_resolve.module_next.init(mem);
+	g_bench_import_resolve.module_index_valid = false;
+	for (int i = 0; i < BENCH_IMPORT_MODULES; i++)
+	{
+		List{imports::ImportRef} refs;
+		refs.init(mem);
+		g_bench_import_resolve.store(
+			string::format(mem, "/bench/project/src/mod_%d.c3", i),
+			&refs,
+			string::format(mem, "bench::mod_%d", i),
+			false
+		);
+	}
+	g_bench_import_resolve.ensure_module_index();
+
+	g_bench_import_ctx.root = (Path)"/bench/project".copy(mem);
+	g_bench_import_ctx.ts_paths.init(mem);
+	g_bench_import_ctx.psr4.init(mem);
+	g_bench_import_ctx.hs_sources.init(mem);
+	g_bench_import_paths.init(mem);
+	g_bench_import_roots.init(mem);
+	imports::roots_for(mem, (String)g_bench_import_ctx.root, "/bench/project/src/main.c3", &g_bench_import_roots);
+	g_bench_import_resolve_ready = true;
+}
+
 fn void bench_hit_test() @benchmark
 {
 	ensure_bench_project();
@@ -102,4 +197,139 @@ fn void bench_runs_for_line() @benchmark
 		usz end   = g_bench_table.line_start(line + 1);
 		g_bench_highlighter.runs_for_line(start, end, &g_bench_runs);
 	}
+}
+
+fn void bench_import_edge_routes_uncached() @benchmark
+{
+	ensure_bench_import_routes();
+	EdgeRoute route;
+	int total = 0;
+	for (sz i = 0; i < g_bench_import_routes.edges.len(); i++)
+	{
+		if (imports::edge_route(&g_bench_project, &g_bench_import_routes.edges[i], 1.0f, &route))
+		{
+			total += route.count + (int)imports::route_length(&route);
+		}
+	}
+	g_bench_counter += total;
+}
+
+fn void bench_import_edge_routes_cached() @benchmark
+{
+	ensure_bench_import_routes();
+	int total = 0;
+	for (sz i = 0; i < g_bench_import_routes.edges.len(); i++)
+	{
+		EdgeRoute* route;
+		float length;
+		if (g_bench_import_routes.edge_route_cached(
+			&g_bench_project,
+			&g_bench_import_routes.edges[i],
+			i,
+			1.0f,
+			&route,
+			&length
+		))
+		{
+			total += route.count + (int)length;
+		}
+	}
+	g_bench_counter += total;
+}
+
+fn void bench_import_extract_uncached() @benchmark
+{
+	@pool()
+	{
+		List{imports::ImportRef} refs;
+		refs.init(tmem);
+		String module_name = "";
+		bool is_test       = false;
+		TSParser* parser   = tree_sitter::ts_parser_new();
+		if (parser && tree_sitter::ts_parser_set_language(parser, language::grammar_language(language::Language.C3)))
+		{
+			TSQuery* import_query = imports::make_query(
+				language::Language.C3,
+				language::import_query_text(language::Language.C3)
+			);
+			TSQuery* module_query = imports::make_query(
+				language::Language.C3,
+				language::module_query_text(language::Language.C3)
+			);
+			imports::extract_imports(
+				tmem,
+				parser,
+				import_query,
+				module_query,
+				BENCH_IMPORT_SOURCE,
+				&refs,
+				&module_name,
+				&is_test
+			);
+			if (import_query) tree_sitter::ts_query_delete(import_query);
+			if (module_query) tree_sitter::ts_query_delete(module_query);
+		}
+		if (parser) tree_sitter::ts_parser_delete(parser);
+		g_bench_counter += (int)refs.len() + (is_test ? 1 : 0);
+	};
+}
+
+fn void bench_import_extract_cached() @benchmark
+{
+	@pool()
+	{
+		List{imports::ImportRef} refs;
+		refs.init(tmem);
+		String module_name = "";
+		bool is_test       = false;
+		imports::import_extract_source(tmem, language::Language.C3, BENCH_IMPORT_SOURCE, &refs, &module_name, &is_test);
+		g_bench_counter += (int)refs.len() + (is_test ? 1 : 0);
+	};
+}
+
+fn void bench_import_resolve_linear() @benchmark
+{
+	ensure_bench_import_resolve();
+	@pool()
+	{
+		List{String} targets;
+		targets.init(tmem);
+		bool ok = imports::resolve_import(
+			&g_bench_import_ctx,
+			g_bench_import_roots.entries[0:g_bench_import_roots.len()],
+			&g_bench_import_paths,
+			g_bench_import_resolve.files.entries[0:g_bench_import_resolve.files.len()],
+			tmem,
+			"/bench/project/src/main.c3",
+			string::format(tmem, "bench::mod_%d", BENCH_IMPORT_LAST_MODULE),
+			"import",
+			false,
+			&targets
+		);
+		if (ok) g_bench_counter += (int)targets.len();
+	};
+}
+
+fn void bench_import_resolve_indexed() @benchmark
+{
+	ensure_bench_import_resolve();
+	@pool()
+	{
+		List{String} targets;
+		targets.init(tmem);
+		bool ok = imports::resolve_import_with_index(
+			&g_bench_import_ctx,
+			g_bench_import_roots.entries[0:g_bench_import_roots.len()],
+			&g_bench_import_paths,
+			g_bench_import_resolve.files.entries[0:g_bench_import_resolve.files.len()],
+			&g_bench_import_resolve,
+			tmem,
+			"/bench/project/src/main.c3",
+			string::format(tmem, "bench::mod_%d", BENCH_IMPORT_LAST_MODULE),
+			"import",
+			false,
+			&targets
+		);
+		if (ok) g_bench_counter += (int)targets.len();
+	};
 }
