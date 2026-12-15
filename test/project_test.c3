@@ -3,12 +3,12 @@ module yun::project @test;
 import raylib6::rl;
 import std::collections::list;
 import std::core::mem::alloc;
-import std::io::file;
 import std::io::path;
 import std::math;
 import yun::canvas;
 import yun::card;
 import yun::editor;
+import yun::test_support;
 import yun::text;
 
 fn void test_path_is_inside()
@@ -37,11 +37,11 @@ fn void test_find_card_dedup()
 	{
 		Project p;
 		p.init(tmem);
-		p.cards.push({ .path = (Path)"/tmp/a.c3".copy(tmem), .name = "a.c3".copy(tmem), .folder = ROOT_FOLDER });
-		p.cards.push({ .path = (Path)"/tmp/b.c3".copy(tmem), .name = "b.c3".copy(tmem), .folder = ROOT_FOLDER });
-		assert(p.find_card("/tmp/a.c3") == 0);
-		assert(p.find_card("/tmp/b.c3") == 1);
-		assert(p.find_card("/tmp/c.c3") == -1);
+		p.cards.push({ .path = (Path)"/root/a.c3".copy(tmem), .name = "a.c3".copy(tmem), .folder = ROOT_FOLDER });
+		p.cards.push({ .path = (Path)"/root/b.c3".copy(tmem), .name = "b.c3".copy(tmem), .folder = ROOT_FOLDER });
+		assert(p.find_card("/root/a.c3") == 0);
+		assert(p.find_card("/root/b.c3") == 1);
+		assert(p.find_card("/root/c.c3") == -1);
 	};
 }
 
@@ -53,7 +53,7 @@ fn void test_hit_test_topmost()
 		p.init(tmem);
 		p.cards.push(
 			{
-				.path = (Path)"/tmp/a".copy(tmem),
+				.path = (Path)"/root/a".copy(tmem),
 				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
 				.folder = ROOT_FOLDER,
 				.open = true,
@@ -61,7 +61,7 @@ fn void test_hit_test_topmost()
 		);
 		p.cards.push(
 			{
-				.path = (Path)"/tmp/b".copy(tmem),
+				.path = (Path)"/root/b".copy(tmem),
 				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
 				.folder = ROOT_FOLDER,
 				.open = true,
@@ -249,34 +249,15 @@ fn void test_open_job_completes_and_cancels()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_open_job");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-
-		char[] content = { 'x' };
-		Path? sub      = dir.append(tmem, "src");
-		if (catch err = sub) return;
-		if (catch err = path::mkdir(sub)) return;
-		Path? root_file = dir.append(tmem, "README.md");
-		if (catch err = root_file) return;
-		if (catch err = file::save(root_file, content)) return;
-		Path? nested = sub.append(tmem, "main.c3");
-		if (catch err = nested) return;
-		if (catch err = file::save(nested, content)) return;
-
-		Path? env = dir.append(tmem, "env");
-		if (catch err = env) return;
-		if (catch err = path::mkdir(env)) return;
-		Path? env_file = env.append(tmem, "site.py");
-		if (catch err = env_file) return;
-		if (catch err = file::save(env_file, content)) return;
-		Path? gitignore = dir.append(tmem, ".gitignore");
-		if (catch err = gitignore) return;
-		if (catch err = file::save(gitignore, "env/\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-open-job");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		(void)tmp.make_dir(tmem, "src");
+		(void)tmp.write_text(tmem, "README.md", "x");
+		(void)tmp.write_text(tmem, "src/main.c3", "x");
+		(void)tmp.make_dir(tmem, "env");
+		(void)tmp.write_text(tmem, "env/site.py", "x");
+		(void)tmp.write_text(tmem, ".gitignore", "env/\n");
 
 		Project p;
 		p.init(tmem);
@@ -302,8 +283,6 @@ fn void test_open_job_completes_and_cancels()
 		assert(cancel_job.phase == OpenPhase.FAILED);
 		assert(cancel_job.step(1));
 		open_job_destroy(cancel_job);
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -311,12 +290,14 @@ fn void test_resolve_path_absolute()
 {
 	@pool()
 	{
-		String? r = resolve_path(tmem, "/tmp/foo");
-		if (catch err = r)
+		String? resolved_opt = resolve_path(tmem, "/root/foo");
+		if (catch err = resolved_opt)
 		{
-			assert(false);
+			test_support::fail("resolve_path failed for absolute path");
+			return;
 		}
-		assert(r.compare_to("/tmp/foo") == 0);
+		String resolved = resolved_opt;
+		assert(resolved.compare_to("/root/foo") == 0);
 	};
 }
 
@@ -324,14 +305,21 @@ fn void test_resolve_path_relative()
 {
 	@pool()
 	{
-		Path? cwd = path::cwd(tmem);
-		if (catch err = cwd) return;
-		String? r = resolve_path(tmem, "sub/dir");
-		if (catch err = r)
+		Path? cwd_opt = path::cwd(tmem);
+		if (catch err = cwd_opt)
 		{
-			assert(false);
+			test_support::fail("could not read working directory");
+			return;
 		}
-		assert(path_is_inside((String)cwd, r));
+		Path cwd             = cwd_opt;
+		String? resolved_opt = resolve_path(tmem, "sub/dir");
+		if (catch err = resolved_opt)
+		{
+			test_support::fail("resolve_path failed for relative path");
+			return;
+		}
+		String resolved = resolved_opt;
+		assert(path_is_inside((String)cwd, resolved));
 	};
 }
 
@@ -339,33 +327,14 @@ fn void test_open_scans_directory()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_open_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? s = dir.append(tmem, "src");
-		if (catch err = s) return;
-		Path src = s;
-		if (catch err = path::mkdir(src)) return;
-		Path? sub = src.append(tmem, "sub");
-		if (catch err = sub) return;
-		Path subdir = sub;
-		if (catch err = path::mkdir(subdir)) return;
-
-		char[] content = { 'x' };
-		Path? readme   = dir.append(tmem, "README.md");
-		if (catch err = readme) return;
-		if (catch err = file::save(readme, content)) return;
-		Path? fa = src.append(tmem, "a.c3");
-		if (catch err = fa) return;
-		if (catch err = file::save(fa, content)) return;
-		Path? fb = subdir.append(tmem, "b.c3");
-		if (catch err = fb) return;
-		if (catch err = file::save(fb, content)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-open-scan");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path src    = tmp.make_dir(tmem, "src");
+		Path subdir = tmp.make_dir(tmem, "src/sub");
+		(void)tmp.write_text(tmem, "README.md", "x");
+		(void)tmp.write_text(tmem, "src/a.c3", "x");
+		(void)tmp.write_text(tmem, "src/sub/b.c3", "x");
 
 		Project p;
 		p.init(tmem);
@@ -384,8 +353,6 @@ fn void test_open_scans_directory()
 		{
 			assert(p.cards[i].folder == p.folder_for((String)p.cards[i].path));
 		}
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -435,17 +402,12 @@ fn void test_create_file_and_folder()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_create_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-create");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
+		test_support::init_project(&p, tmem, dir);
 
 		int first = p.create_file(ROOT_FOLDER, "hello.txt", { 0.0f, 0.0f });
 		assert(first == 0);
@@ -466,8 +428,6 @@ fn void test_create_file_and_folder()
 		assert(p.folders.len() == 1);
 		assert(path::exists(p.folders[0].path));
 		assert(p.create_folder_on_disk(ROOT_FOLDER, "sub", { 0.0f, 0.0f }) == -1);
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -530,21 +490,16 @@ fn void test_card_file_operations()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_card_ops");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-card-ops");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
+		test_support::init_project(&p, tmem, dir);
 
 		assert(p.create_file(ROOT_FOLDER, "a.txt", { 0.0f, 0.0f }) == 0);
 		Path old = p.cards[0].path.copy(tmem);
-		if (catch err = file::save(p.cards[0].path, "hello")) return;
+		(void)tmp.write_text(tmem, "a.txt", "hello");
 
 		assert(p.rename_card(0, "b.txt"));
 		assert(p.cards[0].name.compare_to("b.txt") == 0);
@@ -567,8 +522,6 @@ fn void test_card_file_operations()
 		p.remove_card(0);
 		assert(p.cards.len() == 0);
 		assert(p.focused == -1);
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -623,28 +576,17 @@ fn void test_open_prunes_ignored_dirs()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_prune_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-prune");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
 
-		char[] content        = { 'x' };
 		String[] ignored_dirs = { "node_modules", "build", "out", ".git", "src" };
 		foreach (String name : ignored_dirs)
 		{
-			Path? child = dir.append(tmem, name);
-			if (catch err = child) return;
-			if (catch err = path::mkdir(child)) return;
-			Path? f = child.append(tmem, "file.txt");
-			if (catch err = f) return;
-			if (catch err = file::save(f, content)) return;
+			String file = string::format(tmem, "%s/file.txt", name);
+			(void)tmp.write_text(tmem, file, "x");
 		}
-		Path? root_file = dir.append(tmem, "root.txt");
-		if (catch err = root_file) return;
-		if (catch err = file::save(root_file, content)) return;
+		(void)tmp.write_text(tmem, "root.txt", "x");
 
 		Project p;
 		p.init(tmem);
@@ -652,22 +594,18 @@ fn void test_open_prunes_ignored_dirs()
 		assert(p.cards.len() == 2);
 		assert(p.folders.len() == 1);
 
-		Path? src = dir.append(tmem, "src");
-		if (catch err = src) return;
+		Path src = tmp.child(tmem, "src");
 		assert(p.folder_by_path((String)src) >= 0);
 
-		Path? ignored = dir.append(tmem, "node_modules");
-		if (catch err = ignored) return;
+		Path ignored = tmp.child(tmem, "node_modules");
 		assert(p.folder_by_path((String)ignored) == ROOT_FOLDER);
 
 		for (sz i = 0; i < p.cards.len(); i++)
 		{
 			String path = (String)p.cards[i].path;
-			assert(path.contains("node_modules") == false);
+			assert(!path.contains("node_modules"));
 			assert(p.cards[i].folder == p.folder_for(path));
 		}
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_double_click_detection()
@@ -686,20 +624,13 @@ fn void test_discard_ephemeral()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_ephemeral");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "tmp.c");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "x")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-ephemeral");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		Path f   = tmp.write_text(tmem, "tmp.c", "x");
 
 		Project p;
-		p.init(tmem);
-		p.root = dir.copy(tmem);
+		test_support::init_project(&p, tmem, dir);
 		int index = p.add_card((String)f, { 0.0f, 0.0f });
 		assert(index >= 0);
 		assert(p.focused == index);
@@ -712,8 +643,6 @@ fn void test_discard_ephemeral()
 		p.discard_ephemeral(-1);
 		assert(p.cards.len() == 0);
 		assert(!path::exists(f));
-
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -1284,42 +1213,20 @@ fn void test_open_skips_submodules()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_submodule_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-submodules");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		(void)tmp.write_text(tmem, "real.c3", "x");
 
-		char[] content = { 'x' };
-		Path? real     = dir.append(tmem, "real.c3");
-		if (catch err = real) return;
-		if (catch err = file::save(real, content)) return;
+		(void)tmp.make_dir(tmem, "nested");
+		(void)tmp.write_text(tmem, "nested/.git", "x");
+		(void)tmp.write_text(tmem, "nested/inner.c3", "x");
 
-		Path? nested = dir.append(tmem, "nested");
-		if (catch err = nested) return;
-		Path nested_dir = nested;
-		if (catch err = path::mkdir(nested_dir)) return;
-		Path? nested_git = nested_dir.append(tmem, ".git");
-		if (catch err = nested_git) return;
-		if (catch err = file::save(nested_git, content)) return;
-		Path? inner = nested_dir.append(tmem, "inner.c3");
-		if (catch err = inner) return;
-		if (catch err = file::save(inner, content)) return;
+		(void)tmp.make_dir(tmem, "vendorsub");
+		(void)tmp.write_text(tmem, "vendorsub/lib.c3", "x");
 
-		Path? vendor = dir.append(tmem, "vendorsub");
-		if (catch err = vendor) return;
-		Path vendor_dir = vendor;
-		if (catch err = path::mkdir(vendor_dir)) return;
-		Path? vlib = vendor_dir.append(tmem, "lib.c3");
-		if (catch err = vlib) return;
-		if (catch err = file::save(vlib, content)) return;
-
-		Path? mods = dir.append(tmem, ".gitmodules");
-		if (catch err = mods) return;
 		String modules_text = "[submodule \"vendorsub\"]\n\tpath = vendorsub\n\turl = x\n";
-		if (catch err = file::save(mods, modules_text.ptr[0:modules_text.len])) return;
+		(void)tmp.write_text(tmem, ".gitmodules", modules_text);
 
 		Project p;
 		p.init(tmem);
@@ -1332,28 +1239,17 @@ fn void test_open_skips_submodules()
 		p2.skip_nested_repos = false;
 		assert(p2.open((String)dir));
 		assert(p2.cards.len() == 3);
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_focus_mode_restores_rect_and_camera()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_focus_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		char[] content = "fn int main() { return 0; }\n";
-		Path? f        = dir.append(tmem, "a.c3");
-		if (catch err = f) return;
-		if (catch err = file::save(f, content)) return;
-		Path? f2 = dir.append(tmem, "b.c3");
-		if (catch err = f2) return;
-		if (catch err = file::save(f2, content)) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-focus");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		(void)tmp.write_text(tmem, "a.c3", "fn int main() { return 0; }\n");
+		(void)tmp.write_text(tmem, "b.c3", "fn int main() { return 0; }\n");
 
 		Project p;
 		p.init(tmem);
@@ -1398,8 +1294,6 @@ fn void test_focus_mode_restores_rect_and_camera()
 		assert(p.focused == 1);
 		assert(p.selected == 1);
 		assert(p.cards[1].rect.x == saved2.x && p.cards[1].rect.y == saved2.y);
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_focus_syncs_selection()
@@ -1461,12 +1355,12 @@ fn void test_snap_selected_to_grid()
 {
 	@pool()
 	{
-		canvas::CanvasSettings saved   = canvas::settings();
-		canvas::CanvasSettings enabled = saved;
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		canvas::CanvasSettings enabled = canvas::settings();
 		enabled.snap_to_grid = true;
 		enabled.snap_step = 64.0f;
 		canvas::set_settings(enabled);
-		defer canvas::set_settings(saved);
 
 		Project p;
 		p.init(tmem);
@@ -1496,7 +1390,7 @@ fn void test_shift_line_selection()
 		history.init(tmem);
 		p.cards.push(
 			{
-				.path = (Path)"/tmp/shift_select.c3".copy(tmem),
+				.path = (Path)"/root/shift_select.c3".copy(tmem),
 				.name = "shift_select.c3".copy(tmem),
 				.folder = ROOT_FOLDER,
 				.open = true,
@@ -2015,7 +1909,7 @@ fn void test_remove_card_invalidates_spatial_grid()
 		p.init(tmem);
 		p.cards.push(
 			{
-				.path = (Path)"/tmp/first.c3".copy(tmem),
+				.path = (Path)"/root/first.c3".copy(tmem),
 				.name = "first.c3".copy(tmem),
 				.folder = ROOT_FOLDER,
 				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
@@ -2023,7 +1917,7 @@ fn void test_remove_card_invalidates_spatial_grid()
 		);
 		p.cards.push(
 			{
-				.path = (Path)"/tmp/second.c3".copy(tmem),
+				.path = (Path)"/root/second.c3".copy(tmem),
 				.name = "second.c3".copy(tmem),
 				.folder = ROOT_FOLDER,
 				.rect = { .x = 200.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },

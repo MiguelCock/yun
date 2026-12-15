@@ -3,6 +3,7 @@ module yun::index_cache @test;
 import std::core::dstring;
 import std::io::file;
 import std::io::path;
+import yun::test_support;
 
 fn void test_varint_roundtrip()
 {
@@ -57,14 +58,9 @@ fn void test_cache_file_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_index_cache");
-		if (catch err = dir) return;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? file_path = dir.append(tmem, "index.bin");
-		if (catch err = file_path) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "index-cache");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.child(tmem, "index.bin");
 
 		DString body;
 		body.init(mem, 64);
@@ -88,7 +84,6 @@ fn void test_cache_file_roundtrip()
 		path_value.free(mem);
 		cache.destroy(mem);
 		body.free();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -96,14 +91,9 @@ fn void test_cache_rejects_wrong_header()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_index_cache_bad");
-		if (catch err = dir) return;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? file_path = dir.append(tmem, "index.bin");
-		if (catch err = file_path) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "index-cache-bad");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.child(tmem, "index.bin");
 
 		DString body;
 		body.init(mem, 16);
@@ -118,12 +108,12 @@ fn void test_cache_rejects_wrong_header()
 
 		CacheFile cache;
 		assert(load_file(mem, (String)file_path, "YUNIMPT1", query_stamp(), &cache));
+		assert(cache.data.len > 32);
 		cache.data[32] ^= 1;
 		(void)file::save(file_path, cache.data[0:cache.data.len]);
 		cache.destroy(mem);
 		CacheFile corrupt;
 		assert(!load_file(mem, (String)file_path, "YUNIMPT1", query_stamp(), &corrupt));
 		body.free();
-		(void)path::rmtree(dir);
 	};
 }

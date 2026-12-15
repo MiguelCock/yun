@@ -1,13 +1,14 @@
 module yun::search @test;
 
 import std::collections::list;
-import std::io::file;
 import std::io::path;
 import yun::editor;
 import yun::project;
+import yun::test_support;
 
 fn void test_find_in_line_case_insensitive()
 {
+	defer test_support::reset_search();
 	usz[8] cols;
 	String line = "Foo foo FOO";
 	usz n       = find_in_line(line, "foo", false, false, cols[0:8], 8);
@@ -17,6 +18,7 @@ fn void test_find_in_line_case_insensitive()
 
 fn void test_find_in_line_case_sensitive()
 {
+	defer test_support::reset_search();
 	usz[8] cols;
 	String line = "Foo foo FOO";
 	usz n       = find_in_line(line, "foo", true, false, cols[0:8], 8);
@@ -26,6 +28,7 @@ fn void test_find_in_line_case_sensitive()
 
 fn void test_find_in_line_whole_word()
 {
+	defer test_support::reset_search();
 	usz[8] cols;
 	String line = "foo foobar foo";
 	usz n       = find_in_line(line, "foo", true, true, cols[0:8], 8);
@@ -35,12 +38,14 @@ fn void test_find_in_line_whole_word()
 
 fn void test_find_in_line_empty_query()
 {
+	defer test_support::reset_search();
 	usz[4] cols;
 	assert(find_in_line("abc", "", false, false, cols[0:4], 4) == 0);
 }
 
 fn void test_find_in_line_cap()
 {
+	defer test_support::reset_search();
 	usz[2] cols;
 	String line = "a a a a";
 	assert(find_in_line(line, "a", false, false, cols[0:2], 2) == 2);
@@ -48,18 +53,12 @@ fn void test_find_in_line_cap()
 
 fn void test_scan_file_path()
 {
+	defer test_support::reset_search();
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_search_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "hello world\nsecond hello\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "search-scan");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path f = tmp.write_text(tmem, "a.txt", "hello world\nsecond hello\n");
 
 		List{SearchMatch} out;
 		out.init(mem);
@@ -70,11 +69,11 @@ fn void test_scan_file_path()
 
 		for (sz i = 0; i < out.len(); i++) out[i].preview.free(mem);
 		out.free();
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_hold_repeats_after_delay()
 {
+	defer test_support::reset_search();
 	Search s = { };
 	s.total_matches = 3;
 	s.selected = 0;
@@ -94,6 +93,7 @@ fn void test_hold_repeats_after_delay()
 
 fn void test_hold_stops_on_release()
 {
+	defer test_support::reset_search();
 	Search s = { };
 	s.total_matches = 3;
 	s.selected = 2;
@@ -109,23 +109,16 @@ fn void test_hold_stops_on_release()
 }
 fn void test_replace_closed_file_on_disk()
 {
+	defer test_support::reset_search();
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_search_replace");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "foo bar\nfoo baz\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "search-replace");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path f = tmp.write_text(tmem, "a.txt", "foo bar\nfoo baz\n");
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
 		int card = p.append_card((String)f, { 0.0f, 0.0f });
 		assert(card == 0);
 		assert(p.cards[0].buffer == null);
@@ -160,33 +153,24 @@ fn void test_replace_closed_file_on_disk()
 		assert(error.len == 0);
 		assert(p.cards[0].buffer == null);
 
-		char[]? data = file::load(tmem, (String)f);
-		if (catch err = data) return;
+		char[] data = test_support::read_file(tmem, f);
 		assert(((String)data).compare_to("bar bar\nbar baz\n") == 0);
 		s.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_replace_keeps_open_file_dirty()
 {
+	defer test_support::reset_search();
+	defer test_support::reset_editor();
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_search_replace_open");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "foo\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "search-replace-open");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path f = tmp.write_text(tmem, "a.txt", "foo\n");
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
 		int card = p.append_card((String)f, { 0.0f, 0.0f });
 		editor::ensure_buffer(&p.cards[card], p.allocator);
 		assert(p.cards[card].buffer != null);
@@ -221,12 +205,9 @@ fn void test_replace_keeps_open_file_dirty()
 		assert(p.cards[card].buffer != null);
 		assert(p.cards[card].buffer.slice(0, p.cards[card].buffer.length(), tmem).compare_to("bar\n") == 0);
 
-		char[]? data = file::load(tmem, (String)f);
-		if (catch err = data) return;
+		char[] data = test_support::read_file(tmem, f);
 		assert(((String)data).compare_to("foo\n") == 0);
 
 		s.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }

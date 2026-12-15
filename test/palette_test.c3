@@ -1,13 +1,16 @@
 module yun::palette @test;
 
 import yun::commands;
+import yun::test_support;
 
 fn void test_filter_empty_lists_all()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		Palette p;
 		p.init(tmem);
+		defer p.destroy();
 		p.show();
 		p.filter();
 		assert(p.results.len() == (sz)commands::command_count());
@@ -19,8 +22,10 @@ fn void test_filter_matches()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		Palette p;
 		p.init(tmem);
+		defer p.destroy();
 		p.show();
 		p.append_codepoint('s');
 		p.append_codepoint('a');
@@ -36,8 +41,10 @@ fn void test_filter_no_match()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		Palette p;
 		p.init(tmem);
+		defer p.destroy();
 		p.show();
 		p.append_codepoint('z');
 		p.append_codepoint('z');
@@ -51,8 +58,10 @@ fn void test_recent_ordering()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		Palette p;
 		p.init(tmem);
+		defer p.destroy();
 		p.show();
 		p.record(commands::CommandId.SAVE);
 		p.filter();
@@ -69,8 +78,10 @@ fn void test_selection_clamped()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		Palette p;
 		p.init(tmem);
+		defer p.destroy();
 		p.show();
 		p.filter();
 		p.move_selection(10000);
@@ -84,8 +95,10 @@ fn void test_backspace_editing()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		Palette p;
 		p.init(tmem);
+		defer p.destroy();
 		p.show();
 		assert(p.append_codepoint('o'));
 		assert(p.append_codepoint('p'));

@@ -1,7 +1,5 @@
 module yun::git_test_helpers;
 
-import std::io::file;
-import std::os::process;
 import std::thread;
 import std::time::clock;
 import yun::git;
@@ -90,39 +88,6 @@ fn bool wait_branch(State* state, String root, String name, int timeout_ms)
 	return false;
 }
 
-int g_temp_counter = 0;
-
-fn String temp_dir(String name)
-{
-	g_temp_counter++;
-	return string::format(mem, "/tmp/%s_%d_%d", name, g_temp_counter, now_ms());
-}
-fn bool save_file(String path, String content)
-{
-	if (catch err = std::io::file::save(path, content)) return false;
-	return true;
-}
-fn bool run_git(String[] argv)
-{
-	int? code = std::os::process::run(
-		argv,
-		{ },
-		{ },
-		std::os::process::CAPTURE,
-		std::os::process::CAPTURE,
-		std::os::process::CAPTURE
-	);
-	int value = -1;
-	if (try result = code) value = result;
-	return value == 0;
-}
-fn String capture_git(String[] argv)
-{
-	char[65536] buffer;
-	String? output = std::os::process::run_capture_stdout(&buffer, argv, std::os::process::SpawnOptions.INHERIT_ENV);
-	if (catch err = output) return "".copy(mem);
-	return ((String)output).copy(mem);
-}
 fn bool wait_history(State* state, String root, ulong revision, int timeout_ms)
 {
 	long start = now_ms();

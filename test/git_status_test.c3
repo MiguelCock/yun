@@ -1,10 +1,8 @@
 module yun::git @test;
 
-import std::io::file;
 import std::io::path;
-import std::os::process;
-import std::thread;
 import yun::git_test_helpers;
+import yun::test_support;
 
 fn void test_status_clean()
 {
@@ -127,50 +125,29 @@ fn void test_status_args()
 
 fn void test_status_integration()
 {
-	String[] probe = { "git", "--version" };
-	if (catch err = process::run(probe, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
+	test_support::require_tool("git");
+	test_support::TempDir repo = test_support::temp_dir(tmem, "git-status");
+	defer test_support::temp_dir_cleanup(&repo);
+	String root = (String)repo.path;
+	Path file   = repo.write_text(tmem, "file.c3", "module test;\n");
+	test_support::git_init_repo(repo.path);
+	test_support::git_commit_all(repo.path, "init");
+	(void)repo.write_text(tmem, "file.c3", "module test;\n// changed\n");
 
-	String dir = git_test_helpers::temp_dir("yun_git_status_test");
-	defer dir.free(mem);
-	(void)path::delete((PathCommon)dir);
-	if (catch err = path::mkdir(dir, recursive: true)) return;
-	defer (void)path::delete((PathCommon)dir);
-
-	String file = string::format(tmem, "%s/file.c3", dir);
-	if (catch err = file::save(file, "module test;\n")) return;
-
-	String[] init = { "git", "init", "-q", dir };
-	if (catch err = process::run(init, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
-	String[] name  = { "git", "-C", dir, "config", "user.name", "Yun Test" };
-	String[] email = { "git", "-C", dir, "config", "user.email", "yun@example.com" };
-	(void)process::run(name, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	(void)process::run(email, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	String[] add = { "git", "-C", dir, "add", "-A" };
-	(void)process::run(add, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	String[] commit = { "git", "-C", dir, "commit", "-q", "-m", "init" };
-	(void)process::run(commit, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	if (catch err = file::save(file, "module test;\n// changed\n")) return;
-
-	GitSettings previous = settings();
-	GitSettings fast     = previous;
+	test_support::reset_git();
+	defer test_support::reset_git();
+	GitSettings fast = settings();
 	fast.debounce_ms = 0;
 	set_settings(fast);
-	defer set_settings(previous);
 
 	State state;
 	state.init(mem);
 	defer state.destroy();
-	state.set_project(dir);
-	assert(git_find_marker(dir));
-	assert(git_test_helpers::wait_for_status(&state, dir, 5000));
+	state.set_project(root);
+	assert(git_find_marker(root));
+	assert(git_test_helpers::wait_for_status(&state, root, 5000));
 	assert(state.status.branch.len > 0);
-	GitEntry* entry = state.status.find_abs(file);
+	GitEntry* entry = state.status.find_abs((String)file);
 	assert(entry != null);
 	assert(entry.worktree == GitFileState.MODIFIED);
 	assert(!entry.untracked);
@@ -178,82 +155,61 @@ fn void test_status_integration()
 
 fn void test_actions_integration()
 {
-	String[] probe = { "git", "--version" };
-	if (catch err = process::run(probe, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
+	test_support::require_tool("git");
+	test_support::TempDir repo = test_support::temp_dir(tmem, "git-actions");
+	defer test_support::temp_dir_cleanup(&repo);
+	String root = (String)repo.path;
+	Path file   = repo.write_text(tmem, "file.c3", "module test;\n");
+	test_support::git_init_repo(repo.path);
+	test_support::git_commit_all(repo.path, "init");
+	(void)repo.write_text(tmem, "file.c3", "module test;\n// changed\n");
 
-	String dir = git_test_helpers::temp_dir("yun_git_actions_test");
-	defer dir.free(mem);
-	(void)path::delete((PathCommon)dir);
-	if (catch err = path::mkdir(dir, recursive: true)) return;
-	defer (void)path::delete((PathCommon)dir);
-
-	String file = string::format(tmem, "%s/file.c3", dir);
-	if (catch err = file::save(file, "module test;\n")) return;
-	String[] init = { "git", "init", "-q", dir };
-	if (catch err = process::run(init, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
-	String[] name  = { "git", "-C", dir, "config", "user.name", "Yun Test" };
-	String[] email = { "git", "-C", dir, "config", "user.email", "yun@example.com" };
-	(void)process::run(name, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	(void)process::run(email, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	String[] add = { "git", "-C", dir, "add", "-A" };
-	(void)process::run(add, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	String[] commit = { "git", "-C", dir, "commit", "-q", "-m", "init" };
-	(void)process::run(commit, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE);
-	if (catch err = file::save(file, "module test;\n// changed\n")) return;
-
-	GitSettings previous = settings();
-	GitSettings fast     = previous;
+	test_support::reset_git();
+	defer test_support::reset_git();
+	GitSettings fast = settings();
 	fast.debounce_ms = 0;
 	set_settings(fast);
-	defer set_settings(previous);
 
 	State state;
 	state.init(mem);
 	defer state.destroy();
-	state.set_project(dir);
-	assert(git_test_helpers::wait_for_status(&state, dir, 5000));
+	state.set_project(root);
+	assert(git_test_helpers::wait_for_status(&state, root, 5000));
 
 	String[] paths        = { "file.c3" };
 	ulong revision        = state.action_revision;
 	ulong status_revision = state.status_revision;
 	assert(state.stage(paths));
-	assert(git_test_helpers::wait_action(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_action(&state, root, revision, 5000));
 	assert(state.action.success);
-	assert(git_test_helpers::wait_status_revision(&state, dir, status_revision, 5000));
-	GitEntry* staged = state.status.find_abs(file);
+	assert(git_test_helpers::wait_status_revision(&state, root, status_revision, 5000));
+	GitEntry* staged = state.status.find_abs((String)file);
 	assert(staged != null);
 	assert(staged.index == GitFileState.MODIFIED);
 
 	revision = state.action_revision;
 	status_revision = state.status_revision;
 	assert(state.commit("change", false));
-	assert(git_test_helpers::wait_action(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_action(&state, root, revision, 5000));
 	assert(state.action.success);
-	assert(git_test_helpers::wait_status_revision(&state, dir, status_revision, 5000));
+	assert(git_test_helpers::wait_status_revision(&state, root, status_revision, 5000));
 	assert(state.status.entries.len() == 0);
 
-	if (catch err = file::save(file, "module test;\n// changed again\n")) return;
+	(void)repo.write_text(tmem, "file.c3", "module test;\n// changed again\n");
 	state.refresh_now(git_test_helpers::now_seconds());
-	assert(git_test_helpers::wait_for_status(&state, dir, 5000));
-	assert(git_test_helpers::wait_idle(&state, dir, 5000));
+	assert(git_test_helpers::wait_for_status(&state, root, 5000));
+	assert(git_test_helpers::wait_idle(&state, root, 5000));
 	revision = state.diff_revision;
 	assert(state.request_diff("file.c3", "", false, false));
-	assert(git_test_helpers::wait_diff(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_diff(&state, root, revision, 5000));
 	assert(state.diff.output.contains("+// changed again"));
 
-	String untracked = string::format(tmem, "%s/new.c3", dir);
-	if (catch err = file::save(untracked, "module new;\n")) return;
+	(void)repo.write_text(tmem, "new.c3", "module new;\n");
 	state.refresh_now(git_test_helpers::now_seconds());
-	assert(git_test_helpers::wait_for_status(&state, dir, 5000));
-	assert(git_test_helpers::wait_idle(&state, dir, 5000));
+	assert(git_test_helpers::wait_for_status(&state, root, 5000));
+	assert(git_test_helpers::wait_idle(&state, root, 5000));
 	revision = state.diff_revision;
 	assert(state.request_diff("new.c3", "", false, true));
-	assert(git_test_helpers::wait_diff(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_diff(&state, root, revision, 5000));
 	assert(state.diff.output.contains("+module new;"));
 }
