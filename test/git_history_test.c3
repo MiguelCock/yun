@@ -1,10 +1,8 @@
 module yun::git @test;
 
 import std::collections::list;
-import std::io::file;
-import std::io::path;
-import std::os::process;
 import yun::git_test_helpers;
+import yun::test_support;
 
 fn void test_history_parsers()
 {
@@ -59,59 +57,44 @@ fn void test_history_commands()
 
 fn void test_history_integration()
 {
-	String[] probe = { "git", "--version" };
-	if (catch err = process::run(probe, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
-	String dir = git_test_helpers::temp_dir("yun_git_history_test");
-	defer dir.free(mem);
-	if (catch err = path::mkdir(dir, recursive: true)) return;
-	String file = string::format(tmem, "%s/file.c3", dir);
-	assert(git_test_helpers::save_file(file, "module test;\nint value = 1;\n"));
-	String[] init = { "git", "init", "-q", dir };
-	assert(git_test_helpers::run_git(init));
-	String[] name  = { "git", "-C", dir, "config", "user.name", "Yun Test" };
-	String[] email = { "git", "-C", dir, "config", "user.email", "yun@example.com" };
-	assert(git_test_helpers::run_git(name));
-	assert(git_test_helpers::run_git(email));
-	String[] add = { "git", "-C", dir, "add", "-A" };
-	assert(git_test_helpers::run_git(add));
-	String[] commit1 = { "git", "-C", dir, "commit", "-q", "-m", "first" };
-	assert(git_test_helpers::run_git(commit1));
-	assert(git_test_helpers::save_file(file, "module test;\nint value = 2;\n"));
-	assert(git_test_helpers::run_git(add));
-	String[] commit2 = { "git", "-C", dir, "commit", "-q", "-m", "second" };
-	assert(git_test_helpers::run_git(commit2));
+	test_support::require_tool("git");
+	test_support::TempDir repo = test_support::temp_dir(tmem, "git-history");
+	defer test_support::temp_dir_cleanup(&repo);
+	String root = (String)repo.path;
+	(void)repo.write_text(tmem, "file.c3", "module test;\nint value = 1;\n");
+	test_support::git_init_repo(repo.path);
+	test_support::git_commit_all(repo.path, "first");
+	(void)repo.write_text(tmem, "file.c3", "module test;\nint value = 2;\n");
+	test_support::git_commit_all(repo.path, "second");
 
-	GitSettings previous = settings();
-	GitSettings fast     = previous;
+	test_support::reset_git();
+	defer test_support::reset_git();
+	GitSettings fast = settings();
 	fast.debounce_ms = 0;
 	set_settings(fast);
-	defer set_settings(previous);
 
 	State state;
 	state.init(mem);
 	defer state.destroy();
-	state.set_project(dir);
-	assert(git_test_helpers::wait_for_status(&state, dir, 5000));
+	state.set_project(root);
+	assert(git_test_helpers::wait_for_status(&state, root, 5000));
 	ulong revision = state.commits_revision;
 	state.request_history("");
-	assert(git_test_helpers::wait_history(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_history(&state, root, revision, 5000));
 	assert(state.commits.len() >= 2);
 	assert(state.commits[0].subject.contains("second"));
 	String hash = state.commits[0].hash.copy(tmem);
 
 	revision = state.commit_files_revision;
 	state.request_commit_files(hash);
-	assert(git_test_helpers::wait_commit_files(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_commit_files(&state, root, revision, 5000));
 	assert(state.commit_files.len() == 1);
 	assert(state.commit_files[0].path.compare_to("file.c3") == 0);
 
-	assert(git_test_helpers::wait_idle(&state, dir, 5000));
+	assert(git_test_helpers::wait_idle(&state, root, 5000));
 	revision = state.diff_revision;
 	assert(state.request_commit_diff(hash, "file.c3", ""));
-	assert(git_test_helpers::wait_diff(&state, dir, revision, 5000));
+	assert(git_test_helpers::wait_diff(&state, root, revision, 5000));
 	assert(state.diff.output.contains("int value = 2;"));
 	assert(state.diff.rev.compare_to(hash) == 0);
 }

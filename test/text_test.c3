@@ -1,7 +1,7 @@
 module yun::text @test;
 
-import std::io::file;
 import std::io::path;
+import yun::test_support;
 
 fn void test_insert_delete_slice()
 {
@@ -94,16 +94,9 @@ fn void test_mmap_file()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_text_test");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "text.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "line1\nline2")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "text-mmap");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "text.txt", "line1\nline2");
 
 		PieceTable t;
 		assert(t.init_from_file(tmem, (String)f));
@@ -112,24 +105,15 @@ fn void test_mmap_file()
 		t.insert(5, "!");
 		assert(t.slice(0, t.length(), tmem).compare_to("line1!\nline2") == 0);
 		t.destroy();
-
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_save_to_file()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_text_save");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "save.txt");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "abc")) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "text-save");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "save.txt", "abc");
 
 		PieceTable t;
 		assert(t.init_from_file(tmem, (String)f));
@@ -142,7 +126,5 @@ fn void test_save_to_file()
 		assert(check.init_from_file(tmem, (String)f));
 		assert(check.slice(0, check.length(), tmem).compare_to("abcdef") == 0);
 		check.destroy();
-
-		(void)path::rmtree(dir);
 	};
 }
