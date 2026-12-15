@@ -1063,7 +1063,6 @@ fn MdLayout* layout(
 		switch (block.kind)
 		{
 			case MdBlockKind.HEADING:
-
 				{
 					float size = font_size * HEADING_SCALE[(block.level - 1) % 6];
 					float cw   = char_width * size / font_size;
@@ -1076,7 +1075,6 @@ fn MdLayout* layout(
 					y += line_height * 0.25f;
 				}
 			case MdBlockKind.PARAGRAPH:
-
 				{
 					List{MdInline} inlines;
 					parse_inlines(allocator, block.text, &inlines);
@@ -1096,7 +1094,6 @@ fn MdLayout* layout(
 					y += line_height * BLOCK_GAP;
 				}
 			case MdBlockKind.LIST_ITEM:
-
 				{
 					float indent = LIST_INDENT * (float)block.level;
 					if (block.ordered)
@@ -1147,14 +1144,12 @@ fn MdLayout* layout(
 					y += line_height * 0.2f;
 				}
 			case MdBlockKind.CODE:
-
 				{
 					y += line_height * 0.3f;
 					layout_code_block(out, &block, 0.0f, &y, char_width, line_height, font_size, width);
 					y += line_height * BLOCK_GAP;
 				}
 			case MdBlockKind.QUOTE:
-
 				{
 					float top = y;
 					out.rects.push(
@@ -1182,7 +1177,6 @@ fn MdLayout* layout(
 					y += line_height * BLOCK_GAP;
 				}
 			case MdBlockKind.RULE:
-
 				{
 					y += line_height * 0.5f;
 					out.rects.push(
@@ -1194,7 +1188,6 @@ fn MdLayout* layout(
 					y += line_height * 0.5f;
 				}
 			case MdBlockKind.TABLE:
-
 				{
 					y += line_height * 0.3f;
 					layout_table(out, &block, 0.0f, &y, char_width, line_height, font_size, width);

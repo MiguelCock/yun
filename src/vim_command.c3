@@ -201,8 +201,8 @@ fn void CommandLine.draw(&self, RLFont font, String prefix)
 			{ rect.x + pad, rect.y + (rect.height - (float)ui::tpx(16)) * 0.5f },
 			(float)ui::tpx(16),
 			0.0f,
-			theme::current()
-			.panel_text);
+			theme::current().panel_text
+		);
 	};
 	float caret_x = rect.x + pad + rl::measure_text_ex(font, self.text_view()
 		.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
@@ -213,8 +213,8 @@ fn void CommandLine.draw(&self, RLFont font, String prefix)
 			(int)(rect.y + (rect.height - (float)ui::tpx(16)) * 0.5f),
 			2,
 			(int)ui::tpx(16),
-			theme::current()
-			.panel_caret);
+			theme::current().panel_caret
+		);
 	}
 }
 

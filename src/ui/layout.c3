@@ -120,8 +120,10 @@ fn void ScrollList.draw_scrollbar(&self, Rect track)
 		self.bounds.height,
 		(float)self.scroll * self.row_height,
 		false,
-		theme::current()
-		.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+		theme::current().editor_scrollbar,
+		theme::current().panel_dim,
+		theme::current().panel_text
+	);
 }
 
 struct PanelStyle
@@ -369,8 +371,8 @@ fn void footer_draw(RLFont font, Rect footer, String hint, float text_size)
 				{ footer.x + pad, footer.y + (footer.height - measured[1]) * 0.5f },
 				text_size,
 				0.0f,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		}
 	};
 }
@@ -413,8 +415,8 @@ fn void section_draw(RLFont font, Rect r, String label, int count, float text_si
 				{ r.x + r.width - pad - count_w, count_y },
 				text_size,
 				0.0f,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		}
 	};
 }

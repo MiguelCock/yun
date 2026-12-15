@@ -1252,8 +1252,14 @@ fn void Search.draw(&self, RLFont font)
 						(long)(match.column + 1),
 						match.preview
 					);
-					ui::text_draw(font, label, panel.x + pad + 12.0f * s, y + 2.0f * s, 14.0f * ts, theme::current()
-						.list_text);
+					ui::text_draw(
+						font,
+						label,
+						panel.x + pad + 12.0f * s,
+						y + 2.0f * s,
+						14.0f * ts,
+						theme::current().list_text
+					);
 				};
 				y += row_h;
 				if (y > panel.y + panel.height)
@@ -1291,7 +1297,9 @@ fn void Search.draw(&self, RLFont font)
 			(float)visible_rows,
 			(float)self.scroll,
 			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 }

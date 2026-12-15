@@ -674,8 +674,10 @@ fn void Canvas.draw(&self)
 {
 	ui::surface_draw(
 		{ .x = 0.0f, .y = 0.0f, .width = (float)rl::get_screen_width(), .height = (float)rl::get_screen_height() },
-		theme::current()
-		.window_bg, 0.0f, skin::SurfaceId.APP);
+		theme::current().window_bg,
+		0.0f,
+		skin::SurfaceId.APP
+	);
 	rl::@mode2d(self.camera)
 	{
 		self.draw_grid();

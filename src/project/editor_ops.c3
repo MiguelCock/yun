@@ -394,7 +394,6 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 			vertical = true;
 			break;
 		case EditorMove.PAGE_UP:
-
 			{
 				Rect page_text = editor::text_rect(card.rect, metrics, table.line_count());
 				sz rows        = (sz)(page_text.height / metrics.line_height);
@@ -410,7 +409,6 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 				break;
 			}
 		case EditorMove.PAGE_DOWN:
-
 			{
 				Rect page_text = editor::text_rect(card.rect, metrics, table.line_count());
 				sz rows        = (sz)(page_text.height / metrics.line_height);

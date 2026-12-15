@@ -236,8 +236,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 		{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(10.0f) },
 		(float)ui::tpx(15),
 		0.0f,
-		theme::current()
-		.panel_text);
+		theme::current().panel_text
+	);
 	if (self.branch_warning.len > 0)
 	{
 		rl::draw_text_ex(
@@ -246,8 +246,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(30.0f) },
 			(float)ui::tpx(11),
 			0.0f,
-			theme::current()
-			.git_conflict);
+			theme::current().git_conflict
+		);
 	}
 
 	if (self.branch_create)
@@ -262,8 +262,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 				{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(34.0f) },
 				(float)ui::tpx(12),
 				0.0f,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		};
 		Rect field = {
 			.x = modal.x + ui::pxf(14.0f),
@@ -551,8 +551,10 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			(float)visible_rows,
 			(float)self.scroll,
 			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 
 	if (git.error.kind != GitErrorKind.NONE && git.is_repo)
@@ -563,8 +565,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ panel.x + ui::pxf(PAD), list.y + list.height - ui::pxf(18.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current()
-			.git_conflict);
+			theme::current().git_conflict
+		);
 	}
 
 	self.draw_commit(git, canvas, (float)ui::tpx(13));
@@ -585,16 +587,16 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(16.0f) },
 			(float)ui::tpx(15),
 			0.0f,
-			theme::current()
-			.panel_text);
+			theme::current().panel_text
+		);
 		rl::draw_text_ex(
 			ui::font(),
 			"This cannot be undone.",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(38.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 		Rect discard = {
 			.x = modal.x + ui::pxf(16.0f),
 			.y = modal.y + modal.height - ui::pxf(36.0f),
@@ -627,8 +629,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(12.0f) },
 			(float)ui::tpx(14),
 			0.0f,
-			theme::current()
-			.panel_text);
+			theme::current().panel_text
+		);
 		String detail = git.error.detail.len > 0 ? git.error.detail : "No additional details.";
 		int line      = 0;
 		usz start     = 0;
@@ -646,8 +648,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 						{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(38.0f + (float)line * 17.0f) },
 						(float)ui::tpx(12),
 						0.0f,
-						theme::current()
-						.panel_dim);
+						theme::current().panel_dim
+					);
 				};
 			}
 			line++;
@@ -659,8 +661,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ modal.x + modal.width - ui::pxf(70.0f), modal.y + modal.height - ui::pxf(24.0f) },
 			(float)ui::tpx(11),
 			0.0f,
-			theme::current()
-			.panel_disabled);
+			theme::current().panel_disabled
+		);
 	}
 
 	self.draw_branch_picker(git, canvas, text_size);

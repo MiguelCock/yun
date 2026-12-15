@@ -169,10 +169,15 @@ fn void Panel.draw_key_card(
 		source_size,
 		source.compare_to("default") == 0 ? t.panel_dim : t.header_text
 	);
-	ui::text_draw_elided(font, commands::command_def(id)
-		.label, card.x + pad, card.y + (float)ui::px(
-			5
-		), (float)ui::tpx(19), card.width - pad * 2.0f - source_width - (float)ui::px(8), t.control_text);
+	ui::text_draw_elided(
+		font,
+		commands::command_def(id).label,
+		card.x + pad,
+		card.y + (float)ui::px(5),
+		(float)ui::tpx(19),
+		card.width - pad * 2.0f - source_width - (float)ui::px(8),
+		t.control_text
+	);
 	ui::text_draw_elided(
 		font,
 		commands::command_description(id),
@@ -370,7 +375,8 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				panel.x + panel.width - (float)ui::px(PADDING) - width,
 				y + (float)ui::px(6),
 				value_size,
-				self.skin_editing && self.skin_edit_item == item ? t.panel_match
+				self.skin_editing && self.skin_edit_item == item
+					? t.panel_match
 					: (selected ? t.control_text : t.panel_dim)
 			);
 		}
@@ -810,10 +816,14 @@ fn void Panel.draw_command_row(
 {
 	commands::CommandId id = row.command;
 	Theme* t               = theme::current();
-	ui::text_draw(font, commands::command_def(id)
-		.label, panel.x + (float)ui::px(
-			PADDING
-		) + (float)ui::px(4), y + (float)ui::px(9), (float)ui::tpx(20), t.control_text);
+	ui::text_draw(
+		font,
+		commands::command_def(id).label,
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+		y + (float)ui::px(9),
+		(float)ui::tpx(20),
+		t.control_text
+	);
 
 	bool capturing = self.capturing && (int)id == (int)self.capture_id;
 	bool conflict  = keymap.conflicts((int)id);

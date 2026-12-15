@@ -231,8 +231,8 @@ fn void Menu.draw(&self)
 					.width = panel.width - 4.0f,
 					.height = (float)ui::px(MENU_ROW_HEIGHT),
 				},
-				theme::current()
-				.panel_selected);
+				theme::current().panel_selected
+			);
 		}
 		rl::draw_text_ex(
 			ui::font(),
@@ -240,7 +240,7 @@ fn void Menu.draw(&self)
 			{ panel.x + (float)ui::px(MENU_PADDING_X), row_y + (float)ui::px(4) },
 			(float)ui::tpx(16),
 			0.0f,
-			self.enabled[(sz)i] ? theme::current()
-			.panel_text : theme::current().panel_disabled);
+			self.enabled[(sz)i] ? theme::current().panel_text : theme::current().panel_disabled
+		);
 	}
 }

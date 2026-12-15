@@ -181,15 +181,16 @@ fn void draw_hover(String markdown, RLVector2 anchor, RLFont font)
 			{
 				rl::draw_rectangle_rec(
 					{ .x = panel.x + 4.0f * s, .y = row_y - 1.0f, .width = panel.width - 8.0f * s, .height = line_h },
-					theme::current()
-					.hover_code_bg);
+					theme::current().hover_code_bg
+				);
 			}
 			float size = (line.heading ? 16.0f : 14.0f) * ts;
 			float x    = panel.x + 8.0f * s;
 			for (sz r = 0; r < line.runs.len(); r++)
 			{
-				RLColor color = line.runs[r].code ? theme::current()
-					.hover_code : (line.heading ? theme::current().hover_heading : theme::current().panel_text);
+				RLColor color = line.runs[r].code
+					? theme::current().hover_code
+					: (line.heading ? theme::current().hover_heading : theme::current().panel_text);
 				draw_run(font, line.runs[r].text, x, row_y, size, color);
 				x += text_width(font, line.runs[r].text, size);
 			}
@@ -202,8 +203,8 @@ fn void draw_hover(String markdown, RLVector2 anchor, RLFont font)
 				panel.x + 8.0f * s,
 				panel.y + 6.0f * s + (float)count * line_h,
 				14.0f * ts,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		}
 		rl::end_scissor_mode();
 	};

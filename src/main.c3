@@ -771,7 +771,8 @@ fn int main(String[] args)
 			{
 				open_job.cancel();
 			}
-			usz budget = open_job.phase == project::OpenPhase.SCAN ? project::OPEN_SCAN_BUDGET
+			usz budget = open_job.phase == project::OpenPhase.SCAN
+				? project::OPEN_SCAN_BUDGET
 				: project::OPEN_BUILD_BUDGET;
 			if (open_job.step(budget))
 			{
@@ -985,7 +986,8 @@ fn int main(String[] args)
 				}
 				else
 				{
-					int result = pending_kind == 0 ? project.create_file(pending_parent, name, pending_world)
+					int result = pending_kind == 0
+						? project.create_file(pending_parent, name, pending_world)
 						: project.create_folder_on_disk(pending_parent, name, pending_world);
 					if (result < 0)
 					{
@@ -1169,7 +1171,6 @@ fn int main(String[] args)
 				{
 					case context::ContextAction.NEW_FILE:
 					case context::ContextAction.NEW_FOLDER:
-
 						{
 							pending_kind = action == context::ContextAction.NEW_FILE ? 0 : 1;
 							pending_parent = app.context_parent;
@@ -1181,7 +1182,6 @@ fn int main(String[] args)
 						run_command(commands::CommandId.OPEN, &app);
 						break;
 					case context::ContextAction.TOGGLE_CARD:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
 							{
@@ -1198,7 +1198,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.RENAME_CARD:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
 							{
@@ -1209,7 +1208,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.DUPLICATE_CARD:
-
 						{
 							int duplicate = project.duplicate_card(app.context_card, app.context_world);
 							if (duplicate < 0)
@@ -1224,7 +1222,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.COPY_PATH:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
 							{
@@ -1237,7 +1234,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.DELETE_CARD:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
 							{
@@ -1251,7 +1247,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.MINIMIZE_CARD:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
 							{
@@ -1263,7 +1258,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.GO_TO_DEFINITION:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len()
 								&& app.context_offset >= 0)
@@ -1285,7 +1279,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.REFERENCES:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len()
 								&& app.context_offset >= 0)
@@ -1307,7 +1300,6 @@ fn int main(String[] args)
 							break;
 						}
 					case context::ContextAction.CODE_ACTIONS:
-
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len()
 								&& app.context_offset >= 0)
@@ -1359,7 +1351,6 @@ fn int main(String[] args)
 						run_command(commands::CommandId.TOGGLE_FOCUS_MODE, &app);
 						break;
 					case context::ContextAction.MOD_ITEM:
-
 						{
 							(void)app.mods.run_menu_item(app.context_items[chosen].index);
 							break;
@@ -1534,10 +1525,10 @@ fn int main(String[] args)
 			console_panel = console_manager.active_panel();
 			app.console = console;
 			app.console_panel = console_panel;
-			git_panel.bottom_inset = (console_manager.visible ? ui::pxf(console_panel.height)
-				: 0.0f) + (topbar::position() == topbar::TopBarPosition.BOTTOM ? topbar::thickness_for(
-					topbar::TopBarPosition.BOTTOM
-				)
+			git_panel.bottom_inset = (console_manager.visible
+				? ui::pxf(console_panel.height)
+				: 0.0f) + (topbar::position() == topbar::TopBarPosition.BOTTOM
+					? topbar::thickness_for(topbar::TopBarPosition.BOTTOM)
 					: 0.0f);
 			bool over_console  = console_panel.contains_screen(mouse);
 			bool over_git      = git_panel.contains_screen(&canvas, mouse);
@@ -1923,7 +1914,8 @@ fn int main(String[] args)
 			}
 
 			bool focus_active = project.focus_card >= 0;
-			bool over_minimap = focus_active ? minimap::file_contains_screen(&project, mouse)
+			bool over_minimap = focus_active
+				? minimap::file_contains_screen(&project, mouse)
 				: minimap::contains_screen(&project, &canvas, mouse);
 			if (focus_active || over_top || over_minimap || project.hit_test(world) >= 0)
 			{
@@ -2074,11 +2066,9 @@ fn int main(String[] args)
 			double update_t0         = rl::get_time();
 			project.editing = ui_mode == UiMode.EDIT;
 			project.update(&canvas, &keymap, suppress_edit_input, metrics, over_top || font_wheel, &content_changed);
-			if (canvas::settings()
-				.follow_selection && ui_mode
-					== UiMode.MOVE && project.focus_card < 0 && !project.grabbing && (project.selected
-						!= last_follow_selection
-						|| project.selected_cluster != last_follow_cluster))
+			if (canvas::settings().follow_selection && ui_mode == UiMode.MOVE && project.focus_card < 0
+				&& !project.grabbing
+				&& (project.selected != last_follow_selection || project.selected_cluster != last_follow_cluster))
 			{
 				Rect item = project.selected_item_rect();
 				if (item.width > 0.0f && item.height > 0.0f)
@@ -2483,9 +2473,8 @@ fn int main(String[] args)
 					.width = (float)rl::get_screen_width(),
 					.height = (float)rl::get_screen_height(),
 				};
-				skin::SurfaceId backdrop = skin::has_image(
-					skin::SurfaceId.FOCUS_BACKDROP
-				) ? skin::SurfaceId.FOCUS_BACKDROP
+				skin::SurfaceId backdrop = skin::has_image(skin::SurfaceId.FOCUS_BACKDROP)
+					? skin::SurfaceId.FOCUS_BACKDROP
 					: skin::SurfaceId.APP;
 				ui::surface_draw(screen, theme::current().window_bg, 0.0f, backdrop);
 			}
@@ -2556,8 +2545,8 @@ fn int main(String[] args)
 						{ panel.x + (float)ui::px(12), panel.y + (float)ui::px(7) },
 						(float)ui::tpx(16),
 						0.0f,
-						theme::current()
-						.panel_text);
+						theme::current().panel_text
+					);
 				};
 			}
 			if (!problems.open && !palette.open && !opening && !settings_panel.open)
@@ -2753,8 +2742,8 @@ fn int main(String[] args)
 							{ content.x + (float)ui::px(10), content.y + (float)ui::px(54) },
 							(float)ui::tpx(14),
 							0.0f,
-							theme::current()
-							.panel_dim);
+							theme::current().panel_dim
+						);
 						String cards_stat = string::format(
 							tmem,
 							"cards: %d in view / %d hidden by folder / %d culled",
@@ -2768,8 +2757,8 @@ fn int main(String[] args)
 							{ content.x + (float)ui::px(10), content.y + (float)ui::px(94) },
 							(float)ui::tpx(14),
 							0.0f,
-							theme::current()
-							.panel_dim);
+							theme::current().panel_dim
+						);
 						String perf = string::format(
 							tmem,
 							"frame %.2fms  update %.2f  draw %.2f  scan %.2f",
@@ -2784,8 +2773,8 @@ fn int main(String[] args)
 							{ content.x + (float)ui::px(10), content.y + (float)ui::px(74) },
 							(float)ui::tpx(14),
 							0.0f,
-							theme::current()
-							.panel_dim);
+							theme::current().panel_dim
+						);
 					};
 				}
 			}

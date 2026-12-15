@@ -354,8 +354,14 @@ fn void Problems.draw(&self, RLFont font)
 	@pool()
 	{
 		String title = string::format(tmem, "Problems (%d)", (long)self.entries.len());
-		ui::text_draw(font, title, header_layout.title.x, header_layout.title.y, 18.0f * ts, theme::current()
-			.panel_text);
+		ui::text_draw(
+			font,
+			title,
+			header_layout.title.x,
+			header_layout.title.y,
+			18.0f * ts,
+			theme::current().panel_text
+		);
 	};
 	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
 	if (self.rows.len() == 0)
@@ -419,7 +425,8 @@ fn void Problems.draw(&self, RLFont font)
 			continue;
 		}
 
-		ui::ControlState state = index == self.selected ? ui::ControlState.SELECTED
+		ui::ControlState state = index == self.selected
+			? ui::ControlState.SELECTED
 			: ui::control_state_from(
 				{
 					.hovered = index == hover_row,
@@ -563,8 +570,8 @@ fn void draw_tooltip(String message, RLVector2 screen_pos, RLFont font)
 				panel.x + 8.0f * s,
 				panel.y + 6.0f * s + (float)i * line_h,
 				14.0f * ts,
-				theme::current()
-				.tooltip_text);
+				theme::current().tooltip_text
+			);
 		}
 	};
 }

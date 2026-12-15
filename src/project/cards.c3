@@ -540,7 +540,8 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 	if (card_index < 0 || card_index >= (int)self.cards.len()) return false;
 	if (folder_index != ROOT_FOLDER && (folder_index < 0 || folder_index >= (int)self.folders.len())) return false;
 	String from = (String)self.cards[card_index].path;
-	String dir  = folder_index < 0 ? path_trim_trailing_separators((String)self.root)
+	String dir  = folder_index < 0
+		? path_trim_trailing_separators((String)self.root)
 		: (String)self.folders[folder_index].path;
 
 	String name    = collision_name(self.allocator, file_stem(from), file_ext(from), 0);

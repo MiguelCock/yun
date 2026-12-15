@@ -199,8 +199,8 @@ fn void Prompt.draw(&self, RLFont font)
 				{ panel.x + pad, panel.y + (float)ui::px(8) },
 				text_size,
 				0.0f,
-				theme::current()
-				.header_text);
+				theme::current().header_text
+			);
 		}
 	};
 	Rect footer = ui::footer_rect(panel, (float)ui::px(28));

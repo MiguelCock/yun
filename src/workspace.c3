@@ -306,9 +306,8 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 
 		float camera_x                         = math::is_finite(state.camera.target_x) ? state.camera.target_x : 0.0f;
 		float camera_y                         = math::is_finite(state.camera.target_y) ? state.camera.target_y : 0.0f;
-		float camera_zoom                      = math::is_finite(
-			state.camera.zoom
-		) && state.camera.zoom > 0.0f ? state.camera.zoom
+		float camera_zoom                      = math::is_finite(state.camera.zoom) && state.camera.zoom > 0.0f
+			? state.camera.zoom
 			: 1.0f;
 		canvas::CanvasSettings canvas_settings = canvas::settings();
 		camera_zoom = math::clamp(camera_zoom, canvas_settings.min_zoom, canvas_settings.max_zoom);

@@ -214,7 +214,6 @@ fn void Settings.apply_key(&self, SettingId id, SettingSpec s, Object* obj, Sett
 	switch (s.kind)
 	{
 		case SettingKind.INT:
-
 			{
 				int? value = obj.get_int(s.key);
 				if (catch err = value)
@@ -231,7 +230,6 @@ fn void Settings.apply_key(&self, SettingId id, SettingSpec s, Object* obj, Sett
 				break;
 			}
 		case SettingKind.FLOAT:
-
 			{
 				double? value = obj.get_float(s.key);
 				if (catch err = value)
@@ -248,7 +246,6 @@ fn void Settings.apply_key(&self, SettingId id, SettingSpec s, Object* obj, Sett
 				break;
 			}
 		case SettingKind.BOOL:
-
 			{
 				bool? value = obj.get_bool(s.key);
 				if (catch err = value)
@@ -266,7 +263,6 @@ fn void Settings.apply_key(&self, SettingId id, SettingSpec s, Object* obj, Sett
 			}
 		case SettingKind.STRING:
 		case SettingKind.ENUM:
-
 			{
 				String? value = obj.get_string(s.key);
 				if (catch err = value)
