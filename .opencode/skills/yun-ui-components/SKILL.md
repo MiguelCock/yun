@@ -26,7 +26,7 @@ description: Use when adding, changing, or reviewing shared UI components, panel
 ## Required checks
 Run the rows in the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) that apply; do not substitute a shorter list.
 - Always for C3 changes: build, test, format.
-- App/draw/UI changes: selftest and visual (`scripts/visual-check.sh` with manifest/semantic/Linux golden comparison; on headless Linux use `xvfb-run -a` and `LIBGL_ALWAYS_SOFTWARE=1`), then inspect the captured screenshots manually. CI's `visual` job runs under Xvfb/Mesa with c3c 0.8.4.
+- App/draw/UI changes: selftest and visual (`scripts/visual-check.sh` with manifest/semantic/Linux golden comparison; on headless Linux use `xvfb-run -a` and `LIBGL_ALWAYS_SOFTWARE=1`), then inspect the captured screenshots manually. CI's `visual` job runs under Xvfb/Mesa with c3c 0.8.7.
 - Sanitizer when ownership, lifetimes, cleanup, or threading are touched.
 - Benchmark (`scripts/benchmark.sh` O2 micro/render) when frame/draw/UI hot paths change; CI uploads non-gating `benchmark-results`.
 - Docs checks (`scripts/check-docs.sh`, `--release <tag>` for release notes) when docs, shortcuts, settings, skins, or navigation change; run `git diff --check` before committing.

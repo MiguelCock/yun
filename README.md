@@ -130,7 +130,7 @@ executable, or point `YUN_GRAMMAR_DIR` at a grammar directory.
 
 ### Build from source
 
-Requires the external `c3c` compiler (tested with **0.8.4**). On Linux install
+Requires the external `c3c` compiler (tested with **0.8.7**). On Linux install
 `libx11-dev libxrandr-dev libxinerama-dev libxi-dev libxcursor-dev libgl1-mesa-dev`.
 
 ```sh
