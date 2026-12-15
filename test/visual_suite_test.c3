@@ -9,13 +9,19 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 26);
-		assert(VISUAL_STATE_NAMES.len == 26);
+		assert(VISUAL_STATE_COUNT == 32);
+		assert(VISUAL_STATE_NAMES.len == 32);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
 		assert(VISUAL_STATE_NAMES[24].compare_to("grid-crosses") == 0);
 		assert(VISUAL_STATE_NAMES[25].compare_to("grid-diamonds") == 0);
+		assert(VISUAL_STATE_NAMES[26].compare_to("style-paper") == 0);
+		assert(VISUAL_STATE_NAMES[27].compare_to("style-glass") == 0);
+		assert(VISUAL_STATE_NAMES[28].compare_to("style-blueprint") == 0);
+		assert(VISUAL_STATE_NAMES[29].compare_to("panel-paper") == 0);
+		assert(VISUAL_STATE_NAMES[30].compare_to("panel-glass") == 0);
+		assert(VISUAL_STATE_NAMES[31].compare_to("panel-blueprint") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);

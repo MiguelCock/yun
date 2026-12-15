@@ -64,10 +64,17 @@ fn void test_name_round_trips()
 		}
 		assert(card_style_name(CardStyle.PAPER).compare_to("paper") == 0);
 		assert(card_style_for_name("glass") == CardStyle.GLASS);
+		assert(card_style_for_name("blueprint") == CardStyle.BLUEPRINT);
 		assert(card_style_for_name("nope") == CardStyle.FLAT);
 		assert(folder_style_name(FolderStyle.EXPLORER).compare_to("explorer") == 0);
 		assert(folder_style_for_name("tray") == FolderStyle.TRAY);
+		assert(folder_style_for_name("box") == FolderStyle.BOX);
 		assert(folder_style_for_name("nope") == FolderStyle.CLASSIC);
+		assert(style_profile_for_name("classic") == StyleProfile.MINIMAL);
+		assert(style_profile_for_name("paper") == StyleProfile.PAPER);
+		assert(style_profile_for_name("glass") == StyleProfile.GLASS);
+		assert(style_profile_for_name("blueprint") == StyleProfile.BLUEPRINT);
+		assert(style_profile_for_name("nope") == StyleProfile.MINIMAL);
 		String color = format_color(tmem, { 0x11, 0x22, 0x33, 255 });
 		assert(color.compare_to("#112233") == 0);
 		String alpha = format_color(tmem, { 0x11, 0x22, 0x33, 0x44 });
@@ -370,4 +377,18 @@ fn void test_frame_view_uses_full_frame_height()
 	assert(second.width == 3);
 	assert(second.height == 5);
 	assert((char*)second.data == (char*)&data + 60);
+}
+fn void test_blueprint_preset_and_profile()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		assert(style_profile() == StyleProfile.MINIMAL);
+		set_preset("blueprint", settings::SettingLayer.PROJECT);
+		assert(preset().compare_to("blueprint") == 0);
+		assert(card_style() == CardStyle.BLUEPRINT);
+		assert(folder_style() == FolderStyle.BOX);
+		assert(style_profile() == StyleProfile.BLUEPRINT);
+	};
 }

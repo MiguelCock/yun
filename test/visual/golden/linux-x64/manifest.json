@@ -30,6 +30,12 @@
     { "name": "wallpaper", "index": 22, "image": "wallpaper.png", "snapshot": "snapshots/wallpaper.json" },
     { "name": "grid-dots", "index": 23, "image": "grid-dots.png", "snapshot": "snapshots/grid-dots.json" },
     { "name": "grid-crosses", "index": 24, "image": "grid-crosses.png", "snapshot": "snapshots/grid-crosses.json" },
-    { "name": "grid-diamonds", "index": 25, "image": "grid-diamonds.png", "snapshot": "snapshots/grid-diamonds.json" }
+    { "name": "grid-diamonds", "index": 25, "image": "grid-diamonds.png", "snapshot": "snapshots/grid-diamonds.json" },
+    { "name": "style-paper", "index": 26, "image": "style-paper.png", "snapshot": "snapshots/style-paper.json" },
+    { "name": "style-glass", "index": 27, "image": "style-glass.png", "snapshot": "snapshots/style-glass.json" },
+    { "name": "style-blueprint", "index": 28, "image": "style-blueprint.png", "snapshot": "snapshots/style-blueprint.json" },
+    { "name": "panel-paper", "index": 29, "image": "panel-paper.png", "snapshot": "snapshots/panel-paper.json" },
+    { "name": "panel-glass", "index": 30, "image": "panel-glass.png", "snapshot": "snapshots/panel-glass.json" },
+    { "name": "panel-blueprint", "index": 31, "image": "panel-blueprint.png", "snapshot": "snapshots/panel-blueprint.json" }
   ]
 }

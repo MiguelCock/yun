@@ -6,6 +6,8 @@ import std::math;
 import yun::canvas;
 import yun::git;
 import yun::highlight;
+import yun::image;
+import yun::language;
 import yun::icons;
 import yun::markdown;
 import yun::skin;
@@ -45,11 +47,249 @@ struct FileCard
 	markdown::View* view;
 }
 
+enum FileRole : int
+{
+	CODE,
+	DOCUMENT,
+	IMAGE,
+	CONFIG,
+	SECRET,
+	GENERIC,
+}
+
+fn String path_basename(String path)
+{
+	usz start = 0;
+	for (usz i = 0; i < path.len; i++)
+	{
+		if (path[i] == '/' || path[i] == '\\') start = i + 1;
+	}
+	return path[start:path.len - start];
+}
+
+fn bool ends_with_ci(String text, String suffix)
+{
+	if (suffix.len == 0 || suffix.len > text.len) return false;
+	return text[text.len - suffix.len:suffix.len].compare_to_ignore_case(suffix) == 0;
+}
+
+fn bool contains_ci(String text, String needle)
+{
+	if (needle.len == 0 || needle.len > text.len) return false;
+	for (usz i = 0; i + needle.len <= text.len; i++)
+	{
+		if (text[i:needle.len].compare_to_ignore_case(needle) == 0) return true;
+	}
+	return false;
+}
+
+fn bool secret_basename(String base)
+{
+	if (ends_with_ci(
+		base,
+		".example"
+	) || ends_with_ci(base, ".sample") || ends_with_ci(base, ".template")) return false;
+	if (base.compare_to_ignore_case(".env") == 0) return true;
+	if (base.len > 5 && base[0:4].compare_to_ignore_case(".env") == 0 && base[4] == '.') return true;
+	if (base.compare_to_ignore_case(
+		".npmrc"
+	) == 0 || base.compare_to_ignore_case(
+		".netrc"
+	) == 0 || base.compare_to_ignore_case(
+		".git-credentials"
+	) == 0 || base.compare_to_ignore_case("id_rsa") == 0 || base.compare_to_ignore_case("id_ed25519") == 0) return true;
+	if (contains_ci(base, "secret") || contains_ci(base, "credential") || contains_ci(base, "private_key")) return true;
+	String[] suffixes = { ".pem", ".key", ".p12", ".pfx", ".keystore", ".kdbx", ".jks", ".asc" };
+	for (usz i = 0; i < suffixes.len; i++)
+	{
+		if (ends_with_ci(base, suffixes[i])) return true;
+	}
+	return false;
+}
+
+fn FileRole file_role(String path)
+{
+	String base = path_basename(path);
+	if (secret_basename(base)) return FileRole.SECRET;
+	if (base.len >= 4 && base[0:4].compare_to_ignore_case(".env") == 0) return FileRole.CONFIG;
+	if (image::supported(path)) return FileRole.IMAGE;
+	language::Language lang = language::language_for_path(path);
+	if (lang == language::Language.MARKDOWN || lang == language::Language.MARKDOWN_INLINE) return FileRole.DOCUMENT;
+	if (lang == language::Language.JSON || lang == language::Language.YAML || lang == language::Language.TOML
+		|| lang == language::Language.INI
+		|| lang == language::Language.HCL
+		|| lang == language::Language.XML)
+	{
+		return FileRole.CONFIG;
+	}
+	if (lang != language::Language.NONE) return FileRole.CODE;
+	if (ends_with_ci(
+		base,
+		".txt"
+	) || ends_with_ci(
+		base,
+		".rst"
+	) || ends_with_ci(
+		base,
+		".pdf"
+	) || ends_with_ci(base, ".doc") || ends_with_ci(base, ".docx") || ends_with_ci(base, ".odt"))
+	{
+		return FileRole.DOCUMENT;
+	}
+	if (ends_with_ci(
+		base,
+		".cfg"
+	) || ends_with_ci(
+		base,
+		".conf"
+	) || ends_with_ci(base, ".ini") || ends_with_ci(base, ".lock")) return FileRole.CONFIG;
+	return FileRole.GENERIC;
+}
+
+fn RLColor role_color(FileRole role, RLColor accent)
+{
+	Theme* t = theme::current();
+	if (role == FileRole.SECRET) return t.diag_warning;
+	if (role == FileRole.IMAGE) return t.diag_info;
+	if (role == FileRole.DOCUMENT) return t.syn_type;
+	if (role == FileRole.CONFIG) return t.diag_warning;
+	if (role == FileRole.CODE) return accent;
+	return t.panel_dim;
+}
+
+fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
+{
+	float stroke = math::max(1.0f, b.width * 0.075f);
+	RLColor fill = color;
+	fill.a = 75;
+	if (role == FileRole.SECRET)
+	{
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.32f, b.y + b.height * 0.46f },
+			{ b.x + b.width * 0.32f, b.y + b.height * 0.34f },
+			stroke,
+			color
+		);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.68f, b.y + b.height * 0.46f },
+			{ b.x + b.width * 0.68f, b.y + b.height * 0.34f },
+			stroke,
+			color
+		);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.32f, b.y + b.height * 0.34f },
+			{ b.x + b.width * 0.5f, b.y + b.height * 0.22f },
+			stroke,
+			color
+		);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.5f, b.y + b.height * 0.22f },
+			{ b.x + b.width * 0.68f, b.y + b.height * 0.34f },
+			stroke,
+			color
+		);
+		rl::draw_rectangle_rec(
+			{ b.x + b.width * 0.22f, b.y + b.height * 0.44f, b.width * 0.56f, b.height * 0.40f },
+			fill
+		);
+		rl::draw_rectangle_lines_ex(
+			{ b.x + b.width * 0.22f, b.y + b.height * 0.44f, b.width * 0.56f, b.height * 0.40f },
+			stroke,
+			color
+		);
+		rl::draw_circle_v({ b.x + b.width * 0.5f, b.y + b.height * 0.64f }, stroke * 0.75f, color);
+		return;
+	}
+	if (role == FileRole.DOCUMENT)
+	{
+		icons::draw_builtin_file_icon(b, color);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.34f, b.y + b.height * 0.55f },
+			{ b.x + b.width * 0.66f, b.y + b.height * 0.55f },
+			stroke * 0.75f,
+			color
+		);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.34f, b.y + b.height * 0.68f },
+			{ b.x + b.width * 0.60f, b.y + b.height * 0.68f },
+			stroke * 0.75f,
+			color
+		);
+		return;
+	}
+	if (role == FileRole.IMAGE)
+	{
+		rl::draw_rectangle_rec(
+			{ b.x + b.width * 0.12f, b.y + b.height * 0.18f, b.width * 0.76f, b.height * 0.64f },
+			fill
+		);
+		rl::draw_rectangle_lines_ex(
+			{ b.x + b.width * 0.12f, b.y + b.height * 0.18f, b.width * 0.76f, b.height * 0.64f },
+			stroke,
+			color
+		);
+		rl::draw_triangle(
+			{ b.x + b.width * 0.22f, b.y + b.height * 0.72f },
+			{ b.x + b.width * 0.42f, b.y + b.height * 0.44f },
+			{ b.x + b.width * 0.62f, b.y + b.height * 0.72f },
+			color
+		);
+		rl::draw_circle_v({ b.x + b.width * 0.68f, b.y + b.height * 0.36f }, stroke * 1.1f, color);
+		return;
+	}
+	if (role == FileRole.CONFIG)
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			float y = b.y + b.height * (0.26f + (float)i * 0.24f);
+			rl::draw_line_ex({ b.x + b.width * 0.18f, y }, { b.x + b.width * 0.82f, y }, stroke * 0.85f, color);
+			float kx = b.x + b.width * (i == 1 ? 0.68f : 0.36f);
+			rl::draw_rectangle_rec({ kx - stroke, y - stroke, stroke * 2.0f, stroke * 2.0f }, color);
+		}
+		return;
+	}
+	if (role == FileRole.CODE)
+	{
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.40f, b.y + b.height * 0.28f },
+			{ b.x + b.width * 0.18f, b.y + b.height * 0.5f },
+			stroke,
+			color
+		);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.18f, b.y + b.height * 0.5f },
+			{ b.x + b.width * 0.40f, b.y + b.height * 0.72f },
+			stroke,
+			color
+		);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.60f, b.y + b.height * 0.28f },
+			{ b.x + b.width * 0.82f, b.y + b.height * 0.5f },
+			stroke,
+			color
+		);
+		rl::draw_line_ex(
+			{ b.x + b.width * 0.82f, b.y + b.height * 0.5f },
+			{ b.x + b.width * 0.60f, b.y + b.height * 0.72f },
+			stroke,
+			color
+		);
+		return;
+	}
+	icons::draw_builtin_file_icon(b, color);
+}
+
 fn RLColor card_body_fill()
 {
 	Theme* t = theme::current();
 	if (skin::card_style() == skin::CardStyle.PAPER) return t.card_paper_body;
-	if (skin::card_style() == skin::CardStyle.GLASS) return t.card_glass_body;
+	if (skin::card_style() == skin::CardStyle.GLASS)
+	{
+		RLColor c = t.card_glass_body;
+		c.a = 120;
+		return c;
+	}
+	if (skin::card_style() == skin::CardStyle.BLUEPRINT) return theme::mix(t.card_body, t.card_focus, 0.06f);
 	return t.card_body;
 }
 
@@ -57,7 +297,13 @@ fn RLColor card_title_fill()
 {
 	Theme* t = theme::current();
 	if (skin::card_style() == skin::CardStyle.PAPER) return t.card_paper_title;
-	if (skin::card_style() == skin::CardStyle.GLASS) return t.card_glass_title;
+	if (skin::card_style() == skin::CardStyle.GLASS)
+	{
+		RLColor c = t.card_glass_title;
+		c.a = 140;
+		return c;
+	}
+	if (skin::card_style() == skin::CardStyle.BLUEPRINT) return theme::mix(t.card_title, t.card_focus, 0.16f);
 	return t.card_title;
 }
 
@@ -167,16 +413,29 @@ fn void FileCard.draw(
 	git::GitStatus* git_status
 )
 {
-	float zoom   = camera.zoom;
-	Rect r       = self.effective_rect();
-	float radius = zoom > 0.0f ? ui::corner_radius() / zoom : ui::corner_radius();
-	bool images  = skin::show_image(
+	float zoom                 = camera.zoom;
+	Rect r                     = self.effective_rect();
+	skin::StyleProfile profile = skin::style_profile();
+	skin::CardStyle card_style = skin::card_style();
+	float base_radius          = ui::style_card_radius();
+	float radius               = zoom > 0.0f ? base_radius / zoom : base_radius;
+	bool paper                 = profile == skin::StyleProfile.PAPER || card_style == skin::CardStyle.PAPER;
+	bool glass                 = profile == skin::StyleProfile.GLASS || card_style == skin::CardStyle.GLASS;
+	bool blueprint             = profile == skin::StyleProfile.BLUEPRINT || card_style == skin::CardStyle.BLUEPRINT;
+	Theme* t                   = theme::current();
+	bool images                = skin::show_image(
 		selected
 	) && (skin::has_image(
 		skin::SurfaceId.CARD
 	) || skin::has_image(
 		skin::SurfaceId.CARD_TITLE
 	) || skin::has_image(skin::SurfaceId.CARD_EDITOR) || skin::has_image(skin::SurfaceId.CLOSED_CARD));
+	if (paper || glass)
+	{
+		RLColor shadow = { 0, 0, 0, (char)(paper ? 70 : 45) };
+		float off      = zoom > 0.0f ? (float)ui::px(4) / zoom : (float)ui::px(4);
+		ui::rounded_rect({ .x = r.x + off, .y = r.y + off, .width = r.width, .height = r.height }, radius, shadow);
+	}
 	RLColor body = card_body_fill();
 	if (images) body.a = 255;
 	ui::rounded_rect(r, radius, body);
@@ -197,19 +456,96 @@ fn void FileCard.draw(
 	{
 		skin::draw_world(skin::SurfaceId.CARD_TITLE, title, zoom, ui::corner_radius());
 	}
+	if (paper)
+	{
+		RLColor rule = t.card_border;
+		rule.a = 150;
+		rl::draw_rectangle_rec(
+			{
+				.x = r.x + radius,
+				.y = title.y + title.height - 1.0f,
+				.width = r.width - radius * 2.0f,
+				.height = 1.0f
+			},
+			rule
+		);
+	}
+	if (glass)
+	{
+		RLColor hi = theme::with_alpha(t.editor_text, 85);
+		rl::draw_rectangle_rec(
+			{
+				.x = r.x + radius + 1.0f,
+				.y = r.y + 1.0f,
+				.width = r.width - radius * 2.0f - 2.0f,
+				.height = 1.0f,
+			},
+			hi
+		);
+	}
+	if (blueprint)
+	{
+		RLColor tick = t.card_focus;
+		float len    = zoom > 0.0f ? (float)ui::px(10) / zoom : (float)ui::px(10);
+		float thick  = screen_thickness(2.0f, zoom);
+		float off    = math::max(radius, screen_thickness(6.0f, zoom));
+		rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = len, .height = thick }, tick);
+		rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = thick, .height = len }, tick);
+		rl::draw_rectangle_rec({ .x = r.x + r.width - off - len, .y = r.y + off, .width = len, .height = thick }, tick);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + r.width - off - thick, .y = r.y + off, .width = thick, .height = len },
+			tick
+		);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + off, .y = r.y + r.height - off - thick, .width = len, .height = thick },
+			tick
+		);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + off, .y = r.y + r.height - off - len, .width = thick, .height = len },
+			tick
+		);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + r.width - off - len, .y = r.y + r.height - off - thick, .width = len, .height = thick },
+			tick
+		);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + r.width - off - thick, .y = r.y + r.height - off - len, .width = thick, .height = len },
+			tick
+		);
+	}
 	if (focused)
 	{
-		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), theme::current().card_focus);
+		ui::rounded_rect_lines(r, radius, screen_thickness(1.5f, zoom), t.card_focus);
+	}
+	else if (glass)
+	{
+		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), ui::style_chrome_border(t.card_border));
 	}
 	else
 	{
-		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), theme::current().card_border);
+		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), blueprint ? t.card_focus : t.card_border);
 	}
+	if (blueprint)
+	{
+		float inset = screen_thickness(4.0f, zoom);
+		ui::rounded_rect_lines(
+			{ .x = r.x + inset, .y = r.y + inset, .width = r.width - inset * 2.0f, .height = r.height - inset * 2.0f },
+			0.0f,
+			screen_thickness(1.0f, zoom),
+			theme::with_alpha(t.card_border, 150)
+		);
+	}
+	FileRole role           = file_role((String)self.path);
 	float file_icon_size    = (float)ui::px(18);
-	RLColor language_accent = skin::language_colors()
-		? skin::language_color((String)self.path)
-		: theme::current().icon_tint;
-	if (skin::language_colors())
+	RLColor language_accent = skin::language_colors() ? skin::language_color((String)self.path) : t.icon_tint;
+	RLColor accent          = role_color(role, language_accent);
+	Rect icon_rect = {
+		.x = r.x + (float)ui::px(8),
+		.y = r.y + (ui::pxf(CARD_TITLE_HEIGHT) - file_icon_size) * 0.5f,
+		.width = file_icon_size,
+		.height = file_icon_size,
+	};
+	if (skin::language_colors() || profile != skin::StyleProfile.MINIMAL)
 	{
 		rl::draw_rectangle_rec(
 			{
@@ -218,31 +554,40 @@ fn void FileCard.draw(
 				.width = screen_thickness(3.0f, zoom),
 				.height = title.height - radius,
 			},
-			language_accent
+			accent
 		);
 	}
-	bool has_file_icon = icons::draw_file(
-		(String)self.path,
-		{
-			.x = r.x + (float)ui::px(8),
-			.y = r.y + (ui::pxf(CARD_TITLE_HEIGHT) - file_icon_size) * 0.5f,
-			.width = file_icon_size,
-			.height = file_icon_size,
-		},
-		language_accent
-	);
+	bool has_file_icon = false;
+	if (role == FileRole.CODE)
+	{
+		has_file_icon = icons::draw_file((String)self.path, icon_rect, language_accent);
+	}
+	else
+	{
+		draw_role_glyph(role, icon_rect, accent);
+		has_file_icon = true;
+	}
 	float name_x = r.x + (float)ui::px(10);
 	if (has_file_icon) name_x += file_icon_size + (float)ui::px(4);
+	float title_right = r.x + r.width - (float)ui::px(
+		4
+	) - 3.0f * ui::pxf(CARD_TITLE_BUTTON) - 2.0f * ui::pxf(CARD_TITLE_BUTTON_GAP);
+	float name_max    = math::max(0.0f, title_right - name_x);
 	@pool()
 	{
-		rl::draw_text_ex(
-			ui::font(),
-			self.name.zstr_tcopy(),
-			{ name_x, r.y + (float)ui::px(9) },
-			(float)ui::tpx(18),
-			0.0f,
-			theme::current().card_text
-		);
+		float text_size = (float)ui::tpx(18);
+		String shown    = ui::elide_text(ui::font(), self.name, text_size, name_max);
+		if (shown.len > 0)
+		{
+			rl::draw_text_ex(
+				ui::font(),
+				shown.zstr_tcopy(),
+				{ name_x, r.y + (float)ui::px(9) },
+				text_size,
+				0.0f,
+				t.card_text
+			);
+		}
 	};
 	if (!self.open)
 	{
@@ -260,31 +605,144 @@ fn void FileCard.draw(
 				0.0f
 			);
 		}
-		float top    = r.y + ui::pxf(CARD_TITLE_HEIGHT) + (float)ui::px(8);
-		float bottom = r.y + r.height - (float)ui::px(8);
-		float gap    = math::max((float)ui::px(10), (float)ui::tpx(16));
-		float margin = r.x + (float)ui::px(22);
-		RLColor rule = theme::current().card_border;
-		rule.a = 90;
-		RLColor margin_rule = theme::current().diag_error;
-		margin_rule.a = 70;
-		for (float y = top; y < bottom; y += gap)
+		float body_y = r.y + ui::pxf(CARD_TITLE_HEIGHT);
+		float body_h = r.height - ui::pxf(CARD_TITLE_HEIGHT);
+		if (paper)
 		{
+			float top    = body_y + (float)ui::px(8);
+			float bottom = r.y + r.height - (float)ui::px(8);
+			float gap    = math::max((float)ui::px(10), (float)ui::tpx(16));
+			float margin = r.x + (float)ui::px(22);
+			RLColor rule = t.card_border;
+			rule.a = 90;
+			RLColor margin_rule = t.diag_error;
+			margin_rule.a = 70;
+			for (float y = top; y < bottom; y += gap)
+			{
+				rl::draw_line_ex(
+					{ r.x + (float)ui::px(10), y },
+					{ r.x + r.width - (float)ui::px(10), y },
+					1.0f / (zoom > 0.0f ? zoom : 1.0f),
+					rule
+				);
+			}
+			rl::draw_line_ex({ margin, top }, { margin, bottom }, 1.0f / (zoom > 0.0f ? zoom : 1.0f), margin_rule);
+			float ear = (float)ui::px(18);
+			rl::draw_triangle(
+				{ r.x + r.width - ear, r.y + r.height },
+				{ r.x + r.width, r.y + r.height - ear },
+				{ r.x + r.width, r.y + r.height },
+				card_title_fill()
+			);
+		}
+		else if (glass)
+		{
+			RLColor hi = theme::with_alpha(t.editor_text, 55);
+			rl::draw_rectangle_rec(
+				{
+					.x = r.x + radius + (float)ui::px(8),
+					.y = body_y + (float)ui::px(8),
+					.width = r.width - radius * 2.0f - (float)ui::px(16),
+					.height = 1.0f,
+				},
+				hi
+			);
+			rl::draw_rectangle_rec(
+				{
+					.x = r.x + radius + (float)ui::px(8),
+					.y = r.y + r.height - (float)ui::px(8),
+					.width = r.width - radius * 2.0f - (float)ui::px(16),
+					.height = 1.0f,
+				},
+				theme::with_alpha(accent, 150)
+			);
+		}
+		else if (blueprint)
+		{
+			float inset  = screen_thickness(14.0f, zoom);
+			RLColor rule = theme::with_alpha(t.card_focus, 110);
+			rl::draw_rectangle_lines_ex(
+				{
+					.x = r.x + inset,
+					.y = body_y + inset * 0.5f,
+					.width = r.width - inset * 2.0f,
+					.height = body_h - inset,
+				},
+				screen_thickness(1.0f, zoom),
+				rule
+			);
+			float mid_y = body_y + body_h * 0.5f;
 			rl::draw_line_ex(
-				{ r.x + (float)ui::px(10), y },
-				{ r.x + r.width - (float)ui::px(10), y },
-				1.0f / (zoom > 0.0f ? zoom : 1.0f),
+				{ r.x + inset, mid_y },
+				{ r.x + r.width - inset, mid_y },
+				screen_thickness(1.0f, zoom),
+				theme::with_alpha(t.card_focus, 70)
+			);
+		}
+		else
+		{
+			RLColor rule = theme::with_alpha(t.card_border, 120);
+			rl::draw_rectangle_rec(
+				{
+					.x = r.x + (float)ui::px(12),
+					.y = body_y + (float)ui::px(14),
+					.width = r.width - (float)ui::px(24),
+					.height = 1.0f,
+				},
 				rule
 			);
 		}
-		rl::draw_line_ex({ margin, top }, { margin, bottom }, 1.0f / (zoom > 0.0f ? zoom : 1.0f), margin_rule);
-		float ear = (float)ui::px(18);
-		rl::draw_triangle(
-			{ r.x + r.width - ear, r.y + r.height },
-			{ r.x + r.width, r.y + r.height - ear },
-			{ r.x + r.width, r.y + r.height },
-			card_title_fill()
-		);
+		if (role == FileRole.SECRET)
+		{
+			RLColor seal = theme::with_alpha(t.diag_warning, 170);
+			ui::rounded_rect_lines(
+				{
+					.x = r.x + screen_thickness(6.0f, zoom),
+					.y = body_y + screen_thickness(5.0f, zoom),
+					.width = r.width - screen_thickness(12.0f, zoom),
+					.height = body_h - screen_thickness(11.0f, zoom),
+				},
+				math::max(0.0f, radius - screen_thickness(3.0f, zoom)),
+				screen_thickness(1.2f, zoom),
+				seal
+			);
+			float glyph = (float)ui::px(28);
+			draw_role_glyph(
+				FileRole.SECRET,
+				{
+					.x = r.x + r.width - glyph - (float)ui::px(14),
+					.y = r.y + r.height - glyph - (float)ui::px(14),
+					.width = glyph,
+					.height = glyph,
+				},
+				t.diag_warning
+			);
+		}
+		else if (role == FileRole.IMAGE)
+		{
+			RLColor frame = theme::with_alpha(role_color(role, accent), 150);
+			rl::draw_rectangle_lines_ex(
+				{
+					.x = r.x + (float)ui::px(10),
+					.y = body_y + (float)ui::px(8),
+					.width = r.width - (float)ui::px(20),
+					.height = body_h - (float)ui::px(16),
+				},
+				screen_thickness(1.0f, zoom),
+				frame
+			);
+		}
+		else if (role == FileRole.CONFIG)
+		{
+			RLColor tab = role_color(role, accent);
+			float size  = (float)ui::px(14);
+			rl::draw_triangle(
+				{ r.x + r.width - size * 2.0f, body_y },
+				{ r.x + r.width, body_y },
+				{ r.x + r.width, body_y + size * 2.0f },
+				theme::with_alpha(tab, 170)
+			);
+		}
 	}
 	bool pressed         = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	Rect preview_button  = self.title_button_rect(0);
@@ -300,7 +758,7 @@ fn void FileCard.draw(
 		(int)(preview_button.x - (float)ui::px(8)),
 		(int)(r.y + ui::pxf(CARD_TITLE_HEIGHT) * 0.5f),
 		(float)ui::px(3),
-		theme::current().card_dirty
+		t.card_dirty
 	);
 
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
@@ -357,15 +815,20 @@ fn void FileCard.draw(
 fn void FileCard.draw_lod(&self, float zoom)
 {
 	Rect r       = self.effective_rect();
-	float radius = zoom > 0.0f ? ui::corner_radius() / zoom : ui::corner_radius();
+	float radius = zoom > 0.0f ? ui::style_card_radius() / zoom : ui::style_card_radius();
 	ui::rounded_rect(r, radius, card_body_fill());
-	ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), theme::current().card_border);
+	RLColor border = theme::current().card_border;
+	if (skin::style_profile() == skin::StyleProfile.BLUEPRINT || skin::card_style() == skin::CardStyle.BLUEPRINT)
+	{
+		border = theme::current().card_focus;
+	}
+	ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), border);
 }
 
 fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected)
 {
 	Rect r       = self.effective_rect();
-	float radius = zoom > 0.0f ? ui::corner_radius() / zoom : ui::corner_radius();
+	float radius = zoom > 0.0f ? ui::style_card_radius() / zoom : ui::style_card_radius();
 	bool images  = skin::show_image(
 		selected
 	) && (skin::has_image(skin::SurfaceId.CARD) || skin::has_image(skin::SurfaceId.CARD_TITLE));
@@ -389,8 +852,18 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected)
 	{
 		skin::draw_world(skin::SurfaceId.CARD_TITLE, title, zoom, ui::corner_radius());
 	}
-	ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), theme::current().card_border);
-	if (skin::language_colors())
+	RLColor border = theme::current().card_border;
+	if (skin::style_profile() == skin::StyleProfile.BLUEPRINT || skin::card_style() == skin::CardStyle.BLUEPRINT)
+	{
+		border = theme::current().card_focus;
+	}
+	ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), border);
+	FileRole role           = file_role((String)self.path);
+	RLColor language_accent = skin::language_colors()
+		? skin::language_color((String)self.path)
+		: theme::current().icon_tint;
+	RLColor accent          = role_color(role, language_accent);
+	if (skin::language_colors() || skin::style_profile() != skin::StyleProfile.MINIMAL)
 	{
 		rl::draw_rectangle_rec(
 			{
@@ -399,16 +872,20 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected)
 				.width = screen_thickness(3.0f, zoom),
 				.height = ui::pxf(CARD_TITLE_HEIGHT) - radius,
 			},
-			skin::language_color((String)self.path)
+			accent
 		);
 	}
 	@pool()
 	{
-		rl::draw_text_ex(
+		float text_size = (float)ui::tpx(18);
+		float name_x    = r.x + (float)ui::px(10);
+		float max_w     = math::max(0.0f, r.width - (float)ui::px(16));
+		String shown    = ui::elide_text(font, self.name, text_size, max_w);
+		if (shown.len > 0) rl::draw_text_ex(
 			font,
-			self.name.zstr_tcopy(),
-			{ r.x + (float)ui::px(10), r.y + (float)ui::px(9) },
-			(float)ui::tpx(18),
+			shown.zstr_tcopy(),
+			{ name_x, r.y + (float)ui::px(9) },
+			text_size,
 			0.0f,
 			theme::current().card_text
 		);

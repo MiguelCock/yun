@@ -335,7 +335,138 @@ fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 
 fn float row_radius()
 {
-	return math::min(corner_radius(), pxf(4.0f));
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.MINIMAL:
+			return math::min(corner_radius(), pxf(4.0f));
+		case skin::StyleProfile.PAPER:
+			return math::min(corner_radius(), pxf(3.0f));
+		case skin::StyleProfile.GLASS:
+			return math::min(corner_radius(), pxf(6.0f));
+		case skin::StyleProfile.BLUEPRINT:
+			return 0.0f;
+	}
+}
+
+fn float style_panel_radius()
+{
+	if (skin::style_profile() == skin::StyleProfile.BLUEPRINT) return 0.0f;
+	return corner_radius();
+}
+
+fn float style_card_radius()
+{
+	if (skin::style_profile() == skin::StyleProfile.BLUEPRINT) return 0.0f;
+	if (skin::style_profile() == skin::StyleProfile.MINIMAL) return math::min(corner_radius(), pxf(5.0f));
+	return corner_radius();
+}
+
+fn RLColor style_panel_fill(RLColor base)
+{
+	Theme* t = theme::current();
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			return theme::mix(base, t.card_paper_body, 0.52f);
+		case skin::StyleProfile.GLASS:
+			{
+				RLColor c = base;
+				c.a = 215;
+				return c;
+			}
+		case skin::StyleProfile.BLUEPRINT:
+			return theme::mix(base, t.card_focus, 0.07f);
+		case skin::StyleProfile.MINIMAL:
+			return base;
+	}
+}
+
+fn RLColor style_panel_header_fill(RLColor base)
+{
+	Theme* t = theme::current();
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			return theme::mix(base, t.card_paper_title, 0.50f);
+		case skin::StyleProfile.GLASS:
+			{
+				RLColor c = base;
+				c.a = 200;
+				return c;
+			}
+		case skin::StyleProfile.BLUEPRINT:
+			return theme::mix(base, t.card_focus, 0.14f);
+		case skin::StyleProfile.MINIMAL:
+			return base;
+	}
+}
+
+fn RLColor style_chrome_fill(RLColor base)
+{
+	Theme* t = theme::current();
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			return theme::mix(base, t.card_paper_title, 0.48f);
+		case skin::StyleProfile.GLASS:
+			{
+				RLColor c = base;
+				c.a = 190;
+				return c;
+			}
+		case skin::StyleProfile.BLUEPRINT:
+			return theme::mix(base, t.card_focus, 0.10f);
+		case skin::StyleProfile.MINIMAL:
+			return base;
+	}
+}
+
+fn RLColor style_chrome_border(RLColor base)
+{
+	Theme* t = theme::current();
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			return theme::mix(base, t.card_paper_title, 0.50f);
+		case skin::StyleProfile.GLASS:
+			return theme::with_alpha(theme::mix(base, t.card_focus, 0.45f), 190);
+		case skin::StyleProfile.BLUEPRINT:
+			return theme::with_alpha(theme::mix(base, t.card_focus, 0.55f), 235);
+		case skin::StyleProfile.MINIMAL:
+			return base;
+	}
+}
+
+fn RLColor style_card_body_fill(RLColor base)
+{
+	Theme* t = theme::current();
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			return theme::mix(base, t.card_paper_body, 0.45f);
+		case skin::StyleProfile.GLASS:
+			return theme::with_alpha(t.card_glass_body, 150);
+		case skin::StyleProfile.BLUEPRINT:
+			return theme::mix(base, t.card_focus, 0.06f);
+		case skin::StyleProfile.MINIMAL:
+			return base;
+	}
+}
+
+fn RLColor style_card_title_fill(RLColor base)
+{
+	Theme* t = theme::current();
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			return theme::mix(base, t.card_paper_title, 0.50f);
+		case skin::StyleProfile.GLASS:
+			return theme::with_alpha(t.card_glass_title, 170);
+		case skin::StyleProfile.BLUEPRINT:
+			return theme::mix(base, t.card_focus, 0.16f);
+		case skin::StyleProfile.MINIMAL:
+			return base;
+	}
 }
 
 fn RLColor surface_base_color(RLColor fill, bool has_image)

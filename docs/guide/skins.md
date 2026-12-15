@@ -30,8 +30,10 @@ expose cards or the grid behind the surface.
 ## Picking an image
 
 Type or paste a path into `Image`, drag a file onto the field, or choose
-**Browse for image…**. The picker starts at the current image folder, lists
-folders first, and filters to supported image extensions. Use the arrow keys or
+**Browse for image…**. The picker starts in the images folder when present
+(`<project>/images` for project scope, `<config dir>/yun/images` globally),
+falls back to the current image folder or config folder, lists folders first,
+and filters to supported image extensions. Use the arrow keys or
 the mouse wheel to move, `Enter` or double-click to choose, `Backspace` or the
 `..` row to go up, and `Esc` to cancel.
 
@@ -59,9 +61,21 @@ values override global values field-by-field. See the
 [skins technical reference](../skin.md) for the full schema, presets, and
 style options.
 
-## More customization
+## Style profiles
 
-Card styles (`flat`, `paper`, `glass`), folder styles (`classic`, `explorer`,
-`tray`), closed card height, language colours, and card layout (`grid`, `deck`,
-`fan`) are also on the Skin page. Use **Relayout Canvas** (`Ctrl+Alt+L`) after
-changing the card layout.
+Presets choose a full visual language for the app chrome and canvas objects:
+
+- `classic` — minimal flat cards, folders, and chrome.
+- `paper` — tactile paper desk: manila folder boxes, paper panels, shadows, and
+  role-specific closed covers.
+- `glass` — frosted translucent cards, folders, panels, and top bar.
+- `blueprint` — sharp-cornered drafting style with double rules, corner ticks,
+  and accent frames.
+
+Card styles (`flat`, `paper`, `glass`, `blueprint`), folder styles (`classic`,
+`explorer`, `tray`, `box`), closed card height, language colours, and card
+layout (`grid`, `deck`, `fan`) are also on the Skin page. Folder clusters use a
+tabbed folder/box silhouette, and file cards distinguish folders, code,
+documents, images, configs, and secret-looking files with distinct glyphs and
+covers. Secret styling is only a visual cue. Use **Relayout Canvas**
+(`Ctrl+Alt+L`) after changing the card layout.

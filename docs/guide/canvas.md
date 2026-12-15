@@ -75,9 +75,11 @@ grid step.
 
 ## Folder clusters
 
-A freshly opened project starts with every folder collapsed. A collapsed folder
-keeps a compact folder body with its name, file count, and a preview, so it stays
-visible and grouped before the cards. Entering a folder (`Enter` or a
+Folders render as a folder box with a tab and body rather than a plain panel;
+the active style profile changes the material, shadow, and ornamentation.
+Collapsed folders keep a compact folder body with a name, file count, and a
+preview, so they stay visible and grouped before the cards. A freshly opened
+project starts with every folder collapsed. Entering a folder (`Enter` or a
 double-click) reveals its files and child folders while preserving each child
 folder's open or collapsed state, and re-flows the canvas when the expanded
 content would overlap its neighbours. The `+` tab expands or collapses a folder

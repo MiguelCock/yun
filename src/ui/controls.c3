@@ -2,6 +2,7 @@ module yun::ui;
 
 import raylib6::rl;
 import std::math;
+import yun::skin;
 import yun::theme;
 
 struct ControlFlags
@@ -165,7 +166,7 @@ struct ButtonStyle
 fn ButtonStyle button_style()
 {
 	Theme* t = theme::current();
-	return {
+	ButtonStyle style = {
 		.normal = t.control_bg,
 		.hover = t.control_hover,
 		.pressed = t.control_pressed,
@@ -179,6 +180,24 @@ fn ButtonStyle button_style()
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
 	};
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			style.border_enabled = true;
+			style.normal = theme::mix(style.normal, t.card_paper_title, 0.18f);
+		case skin::StyleProfile.GLASS:
+			style.border_enabled = true;
+			style.normal = theme::with_alpha(style.normal, 175);
+			style.hover = theme::with_alpha(style.hover, 205);
+			break;
+		case skin::StyleProfile.BLUEPRINT:
+			style.border_enabled = true;
+			style.normal = theme::mix(style.normal, t.card_focus, 0.06f);
+			break;
+		case skin::StyleProfile.MINIMAL:
+			break;
+	}
+	return style;
 }
 
 fn RLColor button_fill(ControlState state, ButtonStyle style)
@@ -266,7 +285,7 @@ struct TextFieldStyle
 fn TextFieldStyle text_field_style()
 {
 	Theme* t = theme::current();
-	return {
+	TextFieldStyle style = {
 		.bg = t.control_bg,
 		.border = t.control_border,
 		.focus_border = t.focus_ring,
@@ -277,6 +296,18 @@ fn TextFieldStyle text_field_style()
 		.padding_x = pxf(8.0f),
 		.padding_y = pxf(4.0f),
 	};
+	switch (skin::style_profile())
+	{
+		case skin::StyleProfile.PAPER:
+			style.bg = theme::mix(style.bg, t.card_paper_body, 0.22f);
+		case skin::StyleProfile.GLASS:
+			style.bg = theme::with_alpha(style.bg, 165);
+		case skin::StyleProfile.BLUEPRINT:
+			style.border = theme::mix(style.border, t.card_focus, 0.25f);
+		case skin::StyleProfile.MINIMAL:
+			break;
+	}
+	return style;
 }
 
 struct TextFieldView
@@ -565,7 +596,7 @@ struct ChipStyle
 fn ChipStyle chip_style()
 {
 	Theme* t = theme::current();
-	return {
+	ChipStyle style = {
 		.bg = t.chip_bg,
 		.hover = t.control_hover,
 		.pressed = t.control_pressed,
@@ -578,6 +609,11 @@ fn ChipStyle chip_style()
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
 	};
+	if (skin::style_profile() == skin::StyleProfile.PAPER || skin::style_profile() == skin::StyleProfile.BLUEPRINT)
+	{
+		style.border_enabled = true;
+	}
+	return style;
 }
 
 fn RLColor chip_fill(ControlState state, ChipStyle style)
