@@ -154,7 +154,7 @@ fn void test_ensure_defaults_creates_valid_file()
 		Config c;
 		c.init(tmem);
 		c.reset();
-		c.ensure_defaults(dir, f);
+		assert(c.ensure_defaults(dir, f));
 		assert(path::exists(f));
 		assert(c.load_path(f, "", settings::SettingLayer.GLOBAL));
 		assert(c.settings.get_string(settings::SettingId.APP_THEME).compare_to("dark") == 0);
@@ -177,7 +177,7 @@ fn void test_save_load_roundtrip()
 		c.settings.set_int(settings::SettingId.EDITOR_FONT_SIZE, 20, settings::SettingLayer.GLOBAL);
 		c.set_key_binding("find", "Ctrl+Shift+F", settings::SettingLayer.GLOBAL);
 		c.set_lsp_command("c3", "c3-lsp");
-		c.save_path(file, settings::SettingLayer.GLOBAL);
+		assert(c.save_path(file, settings::SettingLayer.GLOBAL));
 
 		Config loaded;
 		loaded.init(tmem);
@@ -423,7 +423,7 @@ fn void test_run_profiles_survive_save_and_control_characters()
 			settings::SettingLayer.GLOBAL
 		));
 		assert(c.run_profiles.len() == 1);
-		c.save_path(file, settings::SettingLayer.GLOBAL);
+		assert(c.save_path(file, settings::SettingLayer.GLOBAL));
 
 		Config loaded;
 		loaded.init(tmem);
@@ -438,5 +438,113 @@ fn void test_run_profiles_survive_save_and_control_characters()
 
 		c.destroy();
 		loaded.destroy();
+	};
+}
+
+fn void test_save_path_failure_reports_error()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-save-failure");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path target = tmp.make_dir(tmem, "config.json");
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		c.settings.set_string(settings::SettingId.APP_THEME, "dracula", settings::SettingLayer.GLOBAL);
+		assert(!c.save_path(target, settings::SettingLayer.GLOBAL));
+		assert(c.warnings.len() == 1);
+		assert(c.warnings[0].contains("Could not save config"));
+		assert(c.warnings[0].contains("config.json"));
+		assert(path::is_dir(target));
+		c.destroy();
+	};
+}
+
+fn void test_save_project_writes_config()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-project-save");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		Path file = tmp.child(tmem, ".yun/config.json");
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		c.settings.set_string(settings::SettingId.APP_THEME, "dracula", settings::SettingLayer.PROJECT);
+		assert(c.save_project((String)root));
+		assert(path::exists(file));
+		assert(c.warnings.len() == 0);
+
+		Config loaded;
+		loaded.init(tmem);
+		assert(loaded.load_path(file, "", settings::SettingLayer.PROJECT));
+		assert(loaded.settings.get_string(settings::SettingId.APP_THEME).compare_to("dracula") == 0);
+		c.destroy();
+		loaded.destroy();
+	};
+}
+
+fn void test_save_project_failure_reports_error()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-project-save-failure");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root   = tmp.path;
+		Path target = tmp.make_dir(tmem, ".yun/config.json");
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		assert(!c.save_project((String)root));
+		assert(c.warnings.len() == 1);
+		assert(c.warnings[0].contains("Could not save config"));
+		assert(c.warnings[0].contains("config.json"));
+		assert(path::is_dir(target));
+		c.destroy();
+	};
+}
+
+fn void test_ensure_defaults_failure_reports_error()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-defaults-failure");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path blocker = tmp.write_text(tmem, "not-a-dir", "x");
+		Path file    = tmp.child(tmem, "not-a-dir/config.json");
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		assert(!c.ensure_defaults(blocker, file));
+		assert(c.warnings.len() == 1);
+		assert(c.warnings[0].contains("Could not create config directory"));
+		assert(!path::exists(file));
+		c.destroy();
+	};
+}
+
+fn void test_ensure_defaults_save_failure_reports_error()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-defaults-save-failure");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir  = tmp.path;
+		Path file = tmp.child(tmem, "missing/config.json");
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		assert(!c.ensure_defaults(dir, file));
+		assert(c.warnings.len() == 1);
+		assert(c.warnings[0].contains("Could not save config"));
+		assert(!path::exists(file));
+		c.destroy();
 	};
 }

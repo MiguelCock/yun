@@ -5,6 +5,7 @@ import std::collections::object;
 import std::core::dstring;
 import std::core::mem::alloc;
 import std::encoding::json;
+import std::io;
 import std::io::file;
 import std::io::path;
 import std::os::env;
@@ -557,11 +558,26 @@ fn void Config.reload_skin(&self, String project_root)
 	};
 }
 
-fn void Config.ensure_defaults(&self, Path dir, Path file)
+fn bool Config.ensure_defaults(&self, Path dir, Path file)
 {
-	if (path::exists(file)) return;
-	if (catch err = path::mkdir(dir, recursive: true)) return;
-	(void)file::save(file, DEFAULT_CONFIG);
+	if (path::exists(file)) return true;
+	if (catch err = path::mkdir(dir, recursive: true))
+	{
+		@pool()
+		{
+			self.add_warning(string::format(tmem, "Could not create config directory: %s", (String)dir));
+		};
+		return false;
+	}
+	if (!write_config_file(file, DEFAULT_CONFIG))
+	{
+		@pool()
+		{
+			self.add_warning(string::format(tmem, "Could not save config: %s", (String)file));
+		};
+		return false;
+	}
+	return true;
 }
 
 fn void Config.load_global(&self)
@@ -670,8 +686,24 @@ fn void append_json_string(DString* out, String s)
 	out.append_char('"');
 }
 
-fn void Config.save_path(&self, Path path, settings::SettingLayer scope)
+fn bool write_config_file(Path path, String content)
 {
+	File? opened = file::open(path, "wb");
+	if (catch err = opened) return false;
+	File handle = opened;
+	sz? written = io::write_all(&handle, content.ptr[0:content.len]);
+	if (catch err = written)
+	{
+		(void)handle.close();
+		return false;
+	}
+	if (catch err = handle.close()) return false;
+	return true;
+}
+
+fn bool Config.save_path(&self, Path path, settings::SettingLayer scope)
+{
+	bool ok = false;
 	@pool()
 	{
 		DString out;
@@ -726,36 +758,73 @@ fn void Config.save_path(&self, Path path, settings::SettingLayer scope)
 			skin::write_json(&out, scope);
 		}
 		out.append_string("\n}\n");
-		(void)file::save(path, out.str_view());
+		ok = write_config_file(path, out.str_view());
 		out.free();
+		if (!ok)
+		{
+			self.add_warning(string::format(tmem, "Could not save config: %s", (String)path));
+		}
 	};
+	return ok;
 }
 
-fn void Config.save_global(&self)
+fn bool Config.save_global(&self)
 {
+	bool ok = false;
 	@pool()
 	{
 		Path? config_dir = env::get_config_dir(tmem);
-		if (catch err = config_dir) return;
+		if (catch err = config_dir)
+		{
+			self.add_warning("Could not resolve config directory");
+			return false;
+		}
 		Path? dir = config_dir.append(tmem, CONFIG_DIR);
-		if (catch err = dir) return;
-		if (catch err = path::mkdir(dir, recursive: true)) return;
+		if (catch err = dir)
+		{
+			self.add_warning("Could not resolve config directory");
+			return false;
+		}
+		if (catch err = path::mkdir(dir, recursive: true))
+		{
+			self.add_warning(string::format(tmem, "Could not create config directory: %s", (String)dir));
+			return false;
+		}
 		Path? file = dir.append(tmem, CONFIG_FILE);
-		if (catch err = file) return;
-		self.save_path(file, settings::SettingLayer.GLOBAL);
+		if (catch err = file)
+		{
+			self.add_warning("Could not resolve config path");
+			return false;
+		}
+		ok = self.save_path(file, settings::SettingLayer.GLOBAL);
 	};
+	return ok;
 }
 
-fn void Config.save_project(&self, String project_root)
+fn bool Config.save_project(&self, String project_root)
 {
-	if (project_root.len == 0) return;
+	if (project_root.len == 0) return false;
+	bool ok = false;
 	@pool()
 	{
 		Path? dir = ((Path)project_root).append(tmem, PROJECT_DIR);
-		if (catch err = dir) return;
+		if (catch err = dir)
+		{
+			self.add_warning("Could not resolve project config directory");
+			return false;
+		}
 		Path? file = dir.append(tmem, CONFIG_FILE);
-		if (catch err = file) return;
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		self.save_path(file, settings::SettingLayer.PROJECT);
+		if (catch err = file)
+		{
+			self.add_warning("Could not resolve project config path");
+			return false;
+		}
+		if (catch err = path::mkdir(dir, recursive: true))
+		{
+			self.add_warning(string::format(tmem, "Could not create config directory: %s", (String)dir));
+			return false;
+		}
+		ok = self.save_path(file, settings::SettingLayer.PROJECT);
 	};
+	return ok;
 }
