@@ -90,8 +90,10 @@ Images are drawn over an opaque surface colour, so lowering `opacity` does not e
 `folder_title`, `topbar`, `panel`, `panel_header`, `minimap`,
 `focus_backdrop`, `menu`, `console`.
 
-Panels and menus share the `panel` surface. The minimap also has its own
-surface. `card_editor` is drawn inside an open card, under the text.
+Standard panels use the `panel` surface, menus use `menu`, the console uses
+`console`, and panel headers use `panel_header`. The minimap has its own
+surface. The canvas and focus mode use `app` and `focus_backdrop`.
+`card_editor` is drawn inside an open card, under the text.
 
 ## Presets
 

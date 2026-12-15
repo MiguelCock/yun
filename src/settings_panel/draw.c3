@@ -12,25 +12,6 @@ import yun::icons;
 import yun::theme;
 import yun::ui;
 
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-	};
-}
-
-fn void draw_text_clipped(RLFont font, String text, float x, float y, float size, float max_width, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		String shown = ui::elide_text(font, text, size, max_width);
-		if (shown.len > 0) draw_text(font, shown, x, y, size, color);
-	};
-}
-
 fn ui::ControlState row_control_state(bool selected, bool hovered, bool mouse_down)
 {
 	if (selected) return ui::ControlState.SELECTED;
@@ -180,7 +161,7 @@ fn void Panel.draw_key_card(
 	float source_size  = (float)ui::tpx(13);
 	float source_width = ui::measure_text(font, source, source_size);
 	float pad          = (float)ui::px(10);
-	draw_text(
+	ui::text_draw(
 		font,
 		source,
 		card.x + card.width - pad - source_width,
@@ -188,11 +169,11 @@ fn void Panel.draw_key_card(
 		source_size,
 		source.compare_to("default") == 0 ? t.panel_dim : t.header_text
 	);
-	draw_text_clipped(font, commands::command_def(id)
+	ui::text_draw_elided(font, commands::command_def(id)
 		.label, card.x + pad, card.y + (float)ui::px(
 			5
 		), (float)ui::tpx(19), card.width - pad * 2.0f - source_width - (float)ui::px(8), t.control_text);
-	draw_text_clipped(
+	ui::text_draw_elided(
 		font,
 		commands::command_description(id),
 		card.x + pad,
@@ -207,7 +188,7 @@ fn void Panel.draw_key_card(
 	bool unbound      = !capturing && keymap != null && keymap.shortcut(id).len == 0;
 	RLColor chip_text = capturing ? t.panel_match : (unbound ? t.panel_dim : t.control_text);
 	ui::row(chip, t.chip_bg);
-	draw_text(
+	ui::text_draw(
 		font,
 		self.key_chip_text(id, keymap),
 		chip.x + (float)ui::px(8),
@@ -221,7 +202,7 @@ fn void Panel.draw_key_card(
 		String marker     = "conflict";
 		float marker_size = (float)ui::tpx(12);
 		float marker_w    = ui::measure_text(font, marker, marker_size);
-		draw_text(
+		ui::text_draw(
 			font,
 			marker,
 			card.x + card.width - pad - marker_w,
@@ -274,7 +255,7 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 		Row row = self.rows[i];
 		if (row.kind == RowKind.HEADER)
 		{
-			draw_text(
+			ui::text_draw(
 				font,
 				row.section,
 				r.x + (float)ui::px(4),
@@ -298,7 +279,7 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 		{
 			ui::ControlState state = row_control_state(selected, hovered, mouse_down);
 			ui::rounded_rect(r, ui::row_radius(), key_card_fill(state));
-			draw_text(
+			ui::text_draw(
 				font,
 				"Reset all keybindings in this scope",
 				r.x + (float)ui::px(10),
@@ -318,7 +299,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 	SkinItem item = row.skin;
 	String label  = skin_item_label(item);
 	Theme* t      = theme::current();
-	draw_text_clipped(
+	ui::text_draw_elided(
 		font,
 		label,
 		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
@@ -327,7 +308,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		panel.width - (float)ui::px(320),
 		t.list_text
 	);
-	draw_text_clipped(
+	ui::text_draw_elided(
 		font,
 		skin_item_description(item),
 		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
@@ -344,7 +325,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		String source_text            = skin::source_label(source);
 		float source_size             = (float)ui::tpx(15);
 		float source_width            = ui::measure_text(font, source_text, source_size);
-		draw_text(
+		ui::text_draw(
 			font,
 			source_text,
 			panel.x + panel.width - (float)ui::px(260) - source_width - (float)ui::px(8),
@@ -370,7 +351,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		float value_size = (float)ui::tpx(20);
 		if (ui::measure_text(font, value_text.str_view(), value_size) > (float)ui::px(240))
 		{
-			draw_text_clipped(
+			ui::text_draw_elided(
 				font,
 				value_text.str_view(),
 				panel.x + panel.width - (float)ui::px(PADDING) - (float)ui::px(240),
@@ -383,7 +364,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		else
 		{
 			float width = ui::measure_text(font, value_text.str_view(), value_size);
-			draw_text(
+			ui::text_draw(
 				font,
 				value_text.str_view(),
 				panel.x + panel.width - (float)ui::px(PADDING) - width,
@@ -436,25 +417,16 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 		Row row = self.rows[index];
 		if (row.kind == RowKind.HEADER)
 		{
-			float header_icon = icons::icon_size(16);
-			icons::draw(
-				page_icon(row.page),
-				{
-					.x = panel.x + (float)ui::px(PADDING),
-					.y = y + (float)ui::px(7),
-					.width = header_icon,
-					.height = header_icon,
-				},
-				t.header_text
+			Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = (float)ui::px(HEADER_HEIGHT) };
+			ui::HeaderIconLayout layout = ui::header_icon_layout(
+				header,
+				(float)ui::px(PADDING),
+				(float)ui::px(7),
+				icons::icon_size(16),
+				(float)ui::px(6)
 			);
-			draw_text(
-				font,
-				row.section,
-				panel.x + (float)ui::px(PADDING) + header_icon + (float)ui::px(6),
-				y + (float)ui::px(7),
-				(float)ui::tpx(18),
-				t.header_text
-			);
+			icons::draw(page_icon(row.page), layout.icon, t.header_text);
+			ui::text_draw(font, row.section, layout.title.x, layout.title.y, (float)ui::tpx(18), t.header_text);
 			y += (float)ui::px(HEADER_HEIGHT);
 			continue;
 		}
@@ -492,25 +464,15 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		}
 	);
 
-	float title_icon = icons::icon_size(20);
-	icons::draw(
-		icons::IconKind.SETTINGS,
-		{
-			.x = sidebar.x + (float)ui::px(PADDING),
-			.y = sidebar.y + (float)ui::px(12),
-			.width = title_icon,
-			.height = title_icon
-		},
-		t.header_text
+	ui::HeaderIconLayout title_layout = ui::header_icon_layout(
+		sidebar,
+		(float)ui::px(PADDING),
+		(float)ui::px(12),
+		icons::icon_size(20),
+		(float)ui::px(8)
 	);
-	draw_text(
-		font,
-		"Settings",
-		sidebar.x + (float)ui::px(PADDING) + title_icon + (float)ui::px(8),
-		sidebar.y + (float)ui::px(12),
-		(float)ui::tpx(22),
-		t.header_text
-	);
+	icons::draw(icons::IconKind.SETTINGS, title_layout.icon, t.header_text);
+	ui::text_draw(font, "Settings", title_layout.title.x, title_layout.title.y, (float)ui::tpx(22), t.header_text);
 
 	for (int i = 0; i < (int)settings::SettingPage.COUNT; i++)
 	{
@@ -532,7 +494,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 			},
 			text_color
 		);
-		draw_text(
+		ui::text_draw(
 			font,
 			settings::page_label((settings::SettingPage)i),
 			pr.x + (float)ui::px(6) + icon_size + (float)ui::px(6),
@@ -568,7 +530,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	);
 	ui::rounded_rect(global_scope, scope_style.radius, ui::button_fill(global_state, scope_style));
 	ui::rounded_rect(project_scope, scope_style.radius, ui::button_fill(project_state, scope_style));
-	draw_text(
+	ui::text_draw(
 		font,
 		"Global",
 		global_scope.x + (float)ui::px(12),
@@ -576,7 +538,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		(float)ui::tpx(16),
 		ui::button_text_color(global_state, scope_style)
 	);
-	draw_text(
+	ui::text_draw(
 		font,
 		"Project",
 		project_scope.x + (float)ui::px(12),
@@ -618,22 +580,20 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 			Row row = self.rows[index];
 			if (row.kind == RowKind.HEADER)
 			{
-				float header_icon = icons::icon_size(16);
-				icons::draw(
-					page_icon(row.page),
-					{
-						.x = panel.x + (float)ui::px(PADDING),
-						.y = y + (float)ui::px(7),
-						.width = header_icon,
-						.height = header_icon,
-					},
-					t.header_text
+				Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = (float)ui::px(HEADER_HEIGHT) };
+				ui::HeaderIconLayout header_layout = ui::header_icon_layout(
+					header,
+					(float)ui::px(PADDING),
+					(float)ui::px(7),
+					icons::icon_size(16),
+					(float)ui::px(6)
 				);
-				draw_text(
+				icons::draw(page_icon(row.page), header_layout.icon, t.header_text);
+				ui::text_draw(
 					font,
 					row.section,
-					panel.x + (float)ui::px(PADDING) + header_icon + (float)ui::px(6),
-					y + (float)ui::px(7),
+					header_layout.title.x,
+					header_layout.title.y,
 					(float)ui::tpx(18),
 					t.header_text
 				);
@@ -658,7 +618,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 			}
 			else if (row.kind == RowKind.ACTION)
 			{
-				draw_text(
+				ui::text_draw(
 					font,
 					"Reset all keybindings (scope)",
 					panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
@@ -672,7 +632,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				@pool()
 				{
 					String label = string::format(tmem, "Reset %s to defaults", row.section);
-					draw_text(
+					ui::text_draw(
 						font,
 						label,
 						panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
@@ -701,7 +661,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		Row row = self.rows[index];
 		if (row.kind == RowKind.SETTING)
 		{
-			draw_text(
+			ui::text_draw(
 				font,
 				"Enter: edit/toggle   Del: reset   Tab: scope",
 				panel.x + (float)ui::px(PADDING),
@@ -712,7 +672,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		}
 		else if (row.kind == RowKind.COMMAND)
 		{
-			draw_text(
+			ui::text_draw(
 				font,
 				"Arrows: navigate   Enter: capture   Del: unbind   Backspace: reset",
 				panel.x + (float)ui::px(PADDING),
@@ -723,7 +683,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		}
 		else if (row.kind == RowKind.ACTION)
 		{
-			draw_text(
+			ui::text_draw(
 				font,
 				"Enter: reset all keybindings in this scope",
 				panel.x + (float)ui::px(PADDING),
@@ -734,7 +694,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		}
 		else if (row.kind == RowKind.SKIN)
 		{
-			draw_text(
+			ui::text_draw(
 				font,
 				"Enter: edit/cycle   Del: clear   Tab: scope   Arrows: navigate",
 				panel.x + (float)ui::px(PADDING),
@@ -745,7 +705,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		}
 		else
 		{
-			draw_text(
+			ui::text_draw(
 				font,
 				"Enter: reset this page to defaults",
 				panel.x + (float)ui::px(PADDING),
@@ -755,7 +715,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 			);
 		}
 	}
-	draw_text(
+	ui::text_draw(
 		font,
 		self.capturing ? "Press a chord   Esc: cancel" : "Enter: activate   Tab: scope   Esc: close",
 		panel.x + (float)ui::px(PADDING),
@@ -770,7 +730,7 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 {
 	settings::SettingSpec spec = settings::spec(row.setting);
 	Theme* t                   = theme::current();
-	draw_text(
+	ui::text_draw(
 		font,
 		spec.label,
 		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
@@ -778,7 +738,7 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 		(float)ui::tpx(19),
 		t.list_text
 	);
-	draw_text(
+	ui::text_draw(
 		font,
 		spec.description,
 		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
@@ -795,7 +755,7 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 		if (src == settings::SettingLayer.PROJECT) source = "project";
 		float source_size = (float)ui::tpx(15);
 		float source_w    = ui::measure_text(font, source, source_size);
-		draw_text(
+		ui::text_draw(
 			font,
 			source,
 			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
@@ -817,7 +777,7 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 		}
 		float value_size = (float)ui::tpx(20);
 		float value_w    = ui::measure_text(font, value_text.str_view(), value_size);
-		draw_text(
+		ui::text_draw(
 			font,
 			value_text.str_view(),
 			panel.x + panel.width - (float)ui::px(PADDING) - value_w,
@@ -842,7 +802,7 @@ fn void Panel.draw_command_row(
 {
 	commands::CommandId id = row.command;
 	Theme* t               = theme::current();
-	draw_text(font, commands::command_def(id)
+	ui::text_draw(font, commands::command_def(id)
 		.label, panel.x + (float)ui::px(
 			PADDING
 		) + (float)ui::px(4), y + (float)ui::px(9), (float)ui::tpx(20), t.control_text);
@@ -860,7 +820,7 @@ fn void Panel.draw_command_row(
 		}
 		float source_size = (float)ui::tpx(15);
 		float source_w    = ui::measure_text(font, source, source_size);
-		draw_text(
+		ui::text_draw(
 			font,
 			source,
 			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
@@ -875,7 +835,7 @@ fn void Panel.draw_command_row(
 		float value_w    = ui::measure_text(font, text, value_size);
 		RLColor color    = selected ? t.control_text : t.panel_dim;
 		if (conflict || capturing) color = t.panel_match;
-		draw_text(
+		ui::text_draw(
 			font,
 			text,
 			panel.x + panel.width - (float)ui::px(PADDING) - value_w,

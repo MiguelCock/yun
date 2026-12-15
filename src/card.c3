@@ -47,18 +47,18 @@ struct FileCard
 
 fn RLColor card_body_fill()
 {
-	RLColor base = theme::current().card_body;
-	if (skin::card_style() == skin::CardStyle.PAPER) return theme::mix(base, { 84, 68, 50, 255 }, 0.45f);
-	if (skin::card_style() == skin::CardStyle.GLASS) return theme::with_alpha(base, 210);
-	return base;
+	Theme* t = theme::current();
+	if (skin::card_style() == skin::CardStyle.PAPER) return t.card_paper_body;
+	if (skin::card_style() == skin::CardStyle.GLASS) return t.card_glass_body;
+	return t.card_body;
 }
 
 fn RLColor card_title_fill()
 {
-	RLColor base = theme::current().card_title;
-	if (skin::card_style() == skin::CardStyle.PAPER) return theme::mix(base, { 105, 82, 56, 255 }, 0.55f);
-	if (skin::card_style() == skin::CardStyle.GLASS) return theme::with_alpha(base, 220);
-	return base;
+	Theme* t = theme::current();
+	if (skin::card_style() == skin::CardStyle.PAPER) return t.card_paper_title;
+	if (skin::card_style() == skin::CardStyle.GLASS) return t.card_glass_title;
+	return t.card_title;
 }
 
 fn Rect FileCard.effective_rect(&self)
@@ -200,7 +200,8 @@ fn void FileCard.draw(
 		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), theme::current().card_border);
 	}
 	float file_icon_size    = (float)ui::px(18);
-	RLColor language_accent = skin::language_colors() ? skin::language_color((String)self.path) : rl::WHITE;
+	RLColor language_accent = skin::language_colors() ? skin::language_color((String)self.path) : theme::current()
+		.icon_tint;
 	if (skin::language_colors())
 	{
 		rl::draw_rectangle_rec(

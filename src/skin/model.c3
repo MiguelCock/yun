@@ -638,7 +638,7 @@ fn RLColor adjust_language_color(RLColor c)
 
 fn RLColor language_color(String path)
 {
-	RLColor c = { 138, 143, 152, 255 };
+	RLColor c = theme::current().panel_dim;
 	switch (language::language_for_path(path))
 	{
 		case language::Language.C3:

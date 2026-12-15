@@ -2386,17 +2386,17 @@ fn int main(String[] args)
 			git::GitStatus* git_status = git_state.has_status ? &git_state.status : null;
 			if (focus_active)
 			{
-				rl::clear_background(theme::current().window_bg);
 				Rect screen = {
 					.x = 0.0f,
 					.y = 0.0f,
 					.width = (float)rl::get_screen_width(),
 					.height = (float)rl::get_screen_height(),
 				};
-				if (!skin::draw_screen(skin::SurfaceId.FOCUS_BACKDROP, screen, 0.0f))
-				{
-					skin::draw_screen(skin::SurfaceId.APP, screen, 0.0f);
-				}
+				skin::SurfaceId backdrop = skin::has_image(
+					skin::SurfaceId.FOCUS_BACKDROP
+				) ? skin::SurfaceId.FOCUS_BACKDROP
+					: skin::SurfaceId.APP;
+				ui::surface_draw(screen, theme::current().window_bg, 0.0f, backdrop);
 			}
 			else
 			{

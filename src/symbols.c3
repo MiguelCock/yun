@@ -1069,15 +1069,6 @@ fn int Symbols.row_at_mouse(&self, RLVector2 mouse)
 	return list.row_at(mouse);
 }
 
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-	};
-}
-
 fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* project, double now)
 {
 	SymbolTarget target = { .valid = false, .path = "", .line = 0, .column = 0 };
@@ -1191,7 +1182,8 @@ fn void Symbols.draw(&self, RLFont font)
 	@pool()
 	{
 		String status = string::format(tmem, "%d symbols", (long)self.matches.len());
-		draw_text(font, status, panel.x + pad, field.y + field_h + 6.0f * s, 13.0f * ts, theme::current().panel_dim);
+		ui::text_draw(font, status, panel.x + pad, field.y + field_h + 6.0f * s, 13.0f * ts, theme::current()
+			.panel_dim);
 	};
 
 	ui::ScrollList list = scroll_list_for(panel, (int)self.matches.len(), self.scroll);
@@ -1232,7 +1224,7 @@ fn void Symbols.draw(&self, RLFont font)
 		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
 
 		float x = panel.x + pad;
-		draw_text(font, symbol.name, x, y + 3.0f * s, 15.0f * ts, theme::current().panel_text);
+		ui::text_draw(font, symbol.name, x, y + 3.0f * s, 15.0f * ts, theme::current().panel_text);
 
 		if (query.len > 0)
 		{
@@ -1245,7 +1237,7 @@ fn void Symbols.draw(&self, RLFont font)
 					usz pos = positions[p];
 					if (pos >= symbol.name.len) break;
 					float mx = x + ui::measure_text(font, symbol.name[0:pos], 15.0f * ts);
-					draw_text(font, symbol.name[pos:1], mx, y + 3.0f * s, 15.0f * ts, theme::current().panel_match);
+					ui::text_draw(font, symbol.name[pos:1], mx, y + 3.0f * s, 15.0f * ts, theme::current().panel_match);
 				}
 			}
 		}
@@ -1254,7 +1246,7 @@ fn void Symbols.draw(&self, RLFont font)
 		{
 			String right  = string::format(tmem, "%s  %s", kind_label(symbol.kind), self.relative(file.path));
 			float right_w = ui::measure_text(font, right, 13.0f * ts);
-			draw_text(font, right, panel.x + panel.width - pad - right_w, y + 4.0f * s, 13.0f * ts, theme::current()
+			ui::text_draw(font, right, panel.x + panel.width - pad - right_w, y + 4.0f * s, 13.0f * ts, theme::current()
 				.panel_dim);
 		};
 	}

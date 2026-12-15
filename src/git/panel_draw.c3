@@ -8,13 +8,7 @@ import yun::ui;
 
 fn void draw_button(Rect rect, String label, bool enabled, float text_size)
 {
-	ui::ButtonStyle style  = ui::button_style();
-	ui::ControlState state = ui::control_state(rect, enabled, false);
-	ui::button_draw(ui::font(), rect, label, text_size, state, style);
-	if (enabled && ui::pointer_in(rect, rl::get_mouse_position()))
-	{
-		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-	}
+	ui::button_draw_enabled(ui::font(), rect, label, text_size, enabled);
 }
 
 fn void Panel.draw_branch(&self, State* git, Rect header, float text_size)
@@ -346,25 +340,24 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 		}
 		RLColor name_color = ui::list_row_text_color(state, row_style);
-		rl::draw_text_ex(
+		ui::ListRowLeadingLayout leading = ui::list_row_leading_layout(
+			row,
+			ui::pxf(10.0f),
+			ui::pxf(2.0f),
+			ui::pxf(14.0f),
+			ui::pxf(10.0f),
+			0.0f,
+			true
+		);
+		ui::text_draw(
 			ui::font(),
 			branch.current ? "*" : " ",
-			{ row.x + ui::pxf(10.0f), row.y + ui::pxf(2.0f) },
+			leading.leading.x,
+			leading.leading.y,
 			(float)ui::tpx(13),
-			0.0f,
 			row_style.meta
 		);
-		@pool()
-		{
-			rl::draw_text_ex(
-				ui::font(),
-				branch.name.zstr_tcopy(),
-				{ row.x + ui::pxf(24.0f), row.y + ui::pxf(2.0f) },
-				(float)ui::tpx(13),
-				0.0f,
-				name_color
-			);
-		};
+		ui::text_draw(ui::font(), branch.name, leading.label.x, leading.label.y, (float)ui::tpx(13), name_color);
 		if (branch.upstream.len > 0)
 		{
 			@pool()
@@ -515,25 +508,31 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			if (!entry) continue;
 			char badge     = entry_badge(entry);
 			char[2] letter = { badge, 0 };
+			ui::ListRowLeadingLayout leading = ui::list_row_leading_layout(
+				row,
+				ui::pxf(8.0f),
+				ui::pxf(3.0f),
+				ui::pxf(18.0f),
+				ui::pxf(8.0f),
+				0.0f,
+				true
+			);
 			rl::draw_text_ex(
 				ui::font(),
 				(ZString)&letter[0],
-				{ row.x + ui::pxf(8.0f), row.y + ui::pxf(3.0f) },
+				{ leading.leading.x, leading.leading.y },
 				(float)ui::tpx(13),
 				0.0f,
 				entry_color(entry)
 			);
-			@pool()
-			{
-				rl::draw_text_ex(
-					ui::font(),
-					entry.path.zstr_tcopy(),
-					{ row.x + ui::pxf(26.0f), row.y + ui::pxf(3.0f) },
-					(float)ui::tpx(13),
-					0.0f,
-					ui::list_row_text_color(state, row_style)
-				);
-			};
+			ui::text_draw(
+				ui::font(),
+				entry.path,
+				leading.label.x,
+				leading.label.y,
+				(float)ui::tpx(13),
+				ui::list_row_text_color(state, row_style)
+			);
 		}
 	}
 	rl::end_scissor_mode();

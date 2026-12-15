@@ -133,7 +133,9 @@ struct PanelStyle
 	RLColor separator;
 	RLColor shadow;
 	float radius;
+	skin::SurfaceId surface;
 	bool shadow_enabled;
+	bool docked_bottom;
 }
 
 fn PanelStyle panel_style()
@@ -147,8 +149,17 @@ fn PanelStyle panel_style()
 		.separator = t.separator,
 		.shadow = t.shadow,
 		.radius = corner_radius(),
+		.surface = skin::SurfaceId.PANEL,
 		.shadow_enabled = false,
+		.docked_bottom = false,
 	};
+}
+
+fn PanelStyle panel_style_for(skin::SurfaceId surface)
+{
+	PanelStyle style = panel_style();
+	style.surface = surface;
+	return style;
 }
 
 fn PanelStyle modal_style()
@@ -182,10 +193,24 @@ fn void panel_shadow_styled(Rect r, float radius, RLColor shadow)
 fn void panel_draw(Rect r, PanelStyle style)
 {
 	if (style.shadow_enabled) panel_shadow_styled(r, style.radius, style.shadow);
-	RLColor base = style.fill;
-	if (skin::has_image(skin::SurfaceId.PANEL)) base.a = 255;
-	rounded_rect(r, style.radius, base);
-	skin::draw_screen(skin::SurfaceId.PANEL, r, style.radius);
+	if (style.docked_bottom)
+	{
+		surface_draw_top(r, style.fill, style.radius, style.surface);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + style.radius, .y = r.y, .width = r.width - style.radius * 2.0f, .height = 1.0f },
+			style.border
+		);
+		rl::draw_rectangle_rec(
+			{ .x = r.x, .y = r.y + style.radius, .width = 1.0f, .height = r.height - style.radius },
+			style.border
+		);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + r.width - 1.0f, .y = r.y + style.radius, .width = 1.0f, .height = r.height - style.radius },
+			style.border
+		);
+		return;
+	}
+	surface_draw(r, style.fill, style.radius, style.surface);
 	rounded_rect_lines(r, style.radius, 1.0f, style.border);
 }
 
@@ -208,10 +233,40 @@ fn Rect panel_body_rect(Rect panel, float header_height)
 	};
 }
 
+fn void panel_header_surface(Rect header, PanelStyle style)
+{
+	if (header.height <= 0.0f || header.width <= 0.0f) return;
+	surface_draw_top(header, style.header_bg, style.radius, skin::SurfaceId.PANEL_HEADER);
+}
+
+struct HeaderIconLayout
+{
+	Rect icon;
+	Rect title;
+}
+
+fn HeaderIconLayout header_icon_layout(Rect header, float pad_x, float pad_y, float icon_size, float gap)
+{
+	Rect icon = {
+		.x = header.x + pad_x,
+		.y = header.y + pad_y,
+		.width = icon_size,
+		.height = icon_size,
+	};
+	float title_x = icon.x + icon_size + gap;
+	Rect title = {
+		.x = title_x,
+		.y = header.y + pad_y,
+		.width = math::max(0.0f, header.x + header.width - title_x - pad_x),
+		.height = math::max(0.0f, header.height - pad_y * 2.0f),
+	};
+	return { .icon = icon, .title = title };
+}
+
 fn void panel_header_draw(RLFont font, Rect header, String title, float text_size, PanelStyle style)
 {
 	if (header.height <= 0.0f || header.width <= 0.0f) return;
-	rounded_top(header, style.radius, style.header_bg);
+	panel_header_surface(header, style);
 	RLColor separator = style.separator;
 	rl::draw_rectangle_rec(
 		{ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f },

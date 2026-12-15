@@ -432,12 +432,6 @@ fn ConnectionTarget Connections.update_input(
 	return target;
 }
 
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-}
-
 fn void Connections.draw(
 	&self,
 	RLFont font,
@@ -459,32 +453,30 @@ fn void Connections.draw(
 	float text  = ui::text_scale();
 	Rect panel  = self.panel_rect();
 	panel.x += self.motion.offset(ui::pxf(12.0f));
-	ui::panel_draw(panel, ui::modal_style());
+	ui::PanelStyle style = ui::modal_style();
+	ui::panel_draw(panel, style);
 	self.hits.clear();
 
-	float list_w  = LIST_WIDTH * scale;
-	float icon_px = icons::icon_size(18);
-	icons::draw(
-		icons::IconKind.CONNECTIONS,
-		{ .x = panel.x + (float)ui::px(12), .y = panel.y + (float)ui::px(9), .width = icon_px, .height = icon_px },
-		theme::current()
-		.panel_header);
-	@pool()
-	{
-		String title = string::format(tmem, "Connections (%d)", (long)self.rows.len());
-		draw_text(
-			font,
-			title,
-			panel.x + (float)ui::px(12) + icon_px + (float)ui::px(6),
-			panel.y + (float)ui::px(9),
-			18.0f * text,
-			theme::current()
-			.panel_text);
-	};
-
+	float list_w     = LIST_WIDTH * scale;
+	float icon_px    = icons::icon_size(18);
 	Rect header_rect = ui::panel_header_rect(panel, HEADER_HEIGHT * scale);
 	Rect body        = ui::panel_body_rect(panel, HEADER_HEIGHT * scale);
 	float list_y     = body.y;
+	ui::panel_header_surface(header_rect, style);
+	ui::HeaderIconLayout header_layout = ui::header_icon_layout(
+		header_rect,
+		(float)ui::px(12),
+		(float)ui::px(9),
+		icon_px,
+		(float)ui::px(6)
+	);
+	icons::draw(icons::IconKind.CONNECTIONS, header_layout.icon, theme::current().panel_header);
+	@pool()
+	{
+		String title = string::format(tmem, "Connections (%d)", (long)self.rows.len());
+		ui::text_draw(font, title, header_layout.title.x, header_layout.title.y, 18.0f * text, theme::current()
+			.panel_text);
+	};
 	ui::separator_h(
 		{
 			.x = header_rect.x + 2.0f,
@@ -543,7 +535,7 @@ fn void Connections.draw(
 				file_name_view(row.other)
 			)
 				: string::format(tmem, "%s %s", arrow, file_name_view(row.path));
-			draw_text(
+			ui::text_draw(
 				font,
 				ui::elide_text(font, first, 16.0f * text, max_x - x),
 				x,
@@ -560,7 +552,7 @@ fn void Connections.draw(
 				(long)(row.column + 1),
 				row.resolved ? "" : "  external"
 			);
-			draw_text(
+			ui::text_draw(
 				font,
 				ui::elide_text(font, meta, 14.0f * text, max_x - x),
 				x,
@@ -590,7 +582,7 @@ fn void Connections.draw(
 	{
 		String specifier = row.specifier.len > 0 ? row.specifier : "(module)";
 		String header    = string::format(tmem, "%s  %s:%d", specifier, file_name_view(row.path), (long)(row.line + 1));
-		draw_text(
+		ui::text_draw(
 			font,
 			ui::elide_text(font, header, 15.0f * text, detail_w),
 			detail_x,
@@ -600,7 +592,7 @@ fn void Connections.draw(
 			.panel_text);
 		String path_line = row.resolved ? string::format(tmem, "-> %s", file_name_view(row.other))
 			: "external / unresolved";
-		draw_text(
+		ui::text_draw(
 			font,
 			ui::elide_text(font, path_line, 13.0f * text, detail_w),
 			detail_x,
@@ -624,7 +616,7 @@ fn void Connections.draw(
 			(long)self.details.total_usages,
 			usages_word
 		);
-		draw_text(
+		ui::text_draw(
 			font,
 			ui::elide_text(font, summary, 12.0f * text, detail_w),
 			detail_x,
@@ -721,7 +713,7 @@ fn void Connections.draw(
 					uses
 				)
 					: string::format(tmem, "%s  %s  (%d %s)", symbol.kind, name, (long)symbol.usages.len(), uses);
-				draw_text(
+				ui::text_draw(
 					font,
 					ui::elide_text(font, label, 13.0f * text, detail_w - (float)ui::px(8)),
 					detail_x,
@@ -754,7 +746,7 @@ fn void Connections.draw(
 							(long)(usage.column + 1),
 							usage.preview
 						);
-						draw_text(
+						ui::text_draw(
 							font,
 							ui::elide_text(font, label, 12.0f * text, detail_w - (float)ui::px(20)),
 							detail_x + (float)ui::px(14),

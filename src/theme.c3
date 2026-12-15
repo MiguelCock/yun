@@ -11,6 +11,11 @@ struct Theme
 	// cards
 	RLColor card_body;
 	RLColor card_title;
+	RLColor card_paper_body;
+	RLColor card_paper_title;
+	RLColor card_glass_body;
+	RLColor card_glass_title;
+	RLColor icon_tint;
 	RLColor card_border;
 	RLColor card_focus;
 	RLColor card_text;
@@ -106,6 +111,7 @@ struct Theme
 	RLColor control_border;
 	RLColor focus_ring;
 	RLColor scrim;
+	RLColor overlay_scrim;
 	RLColor separator;
 	RLColor tooltip_bg;
 	RLColor tooltip_border;
@@ -540,6 +546,11 @@ fn Theme theme_build(ThemeSpec spec)
 
 	t.card_body = spec.surface;
 	t.card_title = spec.surface_alt;
+	t.card_paper_body = mix(spec.surface, { 84, 68, 50, 255 }, 0.45f);
+	t.card_paper_title = mix(spec.surface_alt, { 105, 82, 56, 255 }, 0.55f);
+	t.card_glass_body = with_alpha(spec.surface, 210);
+	t.card_glass_title = with_alpha(spec.surface_alt, 220);
+	t.icon_tint = { 255, 255, 255, 255 };
 	t.card_border = spec.border;
 	t.card_focus = spec.accent;
 	t.card_text = spec.fg;
@@ -635,6 +646,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.control_border = t.panel_border;
 	t.focus_ring = t.card_focus;
 	t.scrim = t.loading_scrim;
+	t.overlay_scrim = with_alpha(t.loading_scrim, 170);
 	t.separator = t.panel_border;
 	t.tooltip_bg = t.panel_bg_alt;
 	t.tooltip_border = t.panel_border;

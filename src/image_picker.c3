@@ -533,15 +533,6 @@ fn PickerAction ImagePicker.update(&self)
 	return PickerAction.NONE;
 }
 
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-	};
-}
-
 fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 {
 	Rect area                    = preview_area(panel);
@@ -558,10 +549,16 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 	switch (self.preview.kind)
 	{
 		case PreviewKind.EMPTY:
-			draw_text(font, "Select a file", inner.x, inner.y, (float)ui::tpx(15), theme::current().panel_dim);
+			ui::text_draw(font, "Select a file", inner.x, inner.y, (float)ui::tpx(15), theme::current().panel_dim);
 		case PreviewKind.PARENT:
-			draw_text(font, "..", inner.x, inner.y, (float)ui::tpx(24), theme::current().panel_text);
-			draw_text(font, "Parent folder", inner.x, inner.y + (float)ui::px(34), (float)ui::tpx(14), theme::current()
+			ui::text_draw(font, "..", inner.x, inner.y, (float)ui::tpx(24), theme::current().panel_text);
+			ui::text_draw(
+				font,
+				"Parent folder",
+				inner.x,
+				inner.y + (float)ui::px(34),
+				(float)ui::tpx(14),
+				theme::current()
 				.panel_dim);
 		case PreviewKind.FOLDER:
 			icons::draw_folder(
@@ -572,9 +569,9 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 					.width = (float)ui::px(42),
 					.height = (float)ui::px(42),
 				},
-				rl::WHITE
-			);
-			draw_text(
+				theme::current()
+				.icon_tint);
+			ui::text_draw(
 				font,
 				file_name(self.preview.path),
 				inner.x,
@@ -582,13 +579,13 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 				(float)ui::tpx(16),
 				theme::current()
 				.panel_text);
-			draw_text(font, "Folder", inner.x, inner.y + (float)ui::px(74), (float)ui::tpx(14), theme::current()
+			ui::text_draw(font, "Folder", inner.x, inner.y + (float)ui::px(74), (float)ui::tpx(14), theme::current()
 				.panel_dim);
 		case PreviewKind.LOADING:
-			draw_text(font, "Loading preview…", inner.x, inner.y, (float)ui::tpx(15), theme::current().panel_dim);
+			ui::text_draw(font, "Loading preview…", inner.x, inner.y, (float)ui::tpx(15), theme::current().panel_dim);
 		case PreviewKind.FAILED:
-			draw_text(font, "No preview", inner.x, inner.y, (float)ui::tpx(16), theme::current().panel_text);
-			draw_text(
+			ui::text_draw(font, "No preview", inner.x, inner.y, (float)ui::tpx(16), theme::current().panel_text);
+			ui::text_draw(
 				font,
 				"Unsupported or unreadable image",
 				inner.x,
@@ -626,12 +623,12 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 				rl::WHITE
 			);
 			float info_y = inner.y + inner.height - (float)ui::px(44);
-			draw_text(font, file_name(self.preview.path), inner.x, info_y, (float)ui::tpx(14), theme::current()
+			ui::text_draw(font, file_name(self.preview.path), inner.x, info_y, (float)ui::tpx(14), theme::current()
 				.panel_text);
 			@pool()
 			{
 				String size = string::format(tmem, "%dx%d", self.preview.width, self.preview.height);
-				draw_text(font, size, inner.x, info_y + (float)ui::px(18), (float)ui::tpx(13), theme::current()
+				ui::text_draw(font, size, inner.x, info_y + (float)ui::px(18), (float)ui::tpx(13), theme::current()
 					.panel_dim);
 			};
 	}
@@ -658,7 +655,7 @@ fn void ImagePicker.draw(&self)
 	float rows_w = list_width(panel);
 	if (self.entries.len() == 0)
 	{
-		draw_text(
+		ui::text_draw(
 			font,
 			"No images or folders here",
 			panel.x + (float)ui::px(12),
@@ -704,42 +701,36 @@ fn void ImagePicker.draw(&self)
 		);
 		RLColor row_fill = ui::list_row_fill(row_state, row_style);
 		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
-		Entry entry   = self.entries[i];
-		float icon    = (float)ui::px(16);
-		float label_x = panel.x + (float)ui::px(12);
-		bool has_icon = false;
-		if (entry.dir)
+		Entry entry = self.entries[i];
+		ui::ListRowLeadingLayout leading = ui::list_row_leading_layout(
+			row_rect,
+			(float)ui::px(6),
+			(float)ui::px(2),
+			(float)ui::px(16),
+			(float)ui::px(8),
+			(float)ui::px(4),
+			true
+		);
+		RLColor icon_tint = theme::current().icon_tint;
+		bool has_icon     = entry.dir ? icons::draw_folder(false, leading.leading, icon_tint)
+			: icons::draw_file(entry.path, leading.leading, icon_tint);
+		if (!has_icon)
 		{
-			has_icon = icons::draw_folder(
-				false,
-				{
-					.x = panel.x + (float)ui::px(10),
-					.y = (float)row_y,
-					.width = icon,
-					.height = icon,
-				},
-				rl::WHITE
+			leading = ui::list_row_leading_layout(
+				row_rect,
+				(float)ui::px(6),
+				(float)ui::px(2),
+				(float)ui::px(16),
+				(float)ui::px(8),
+				(float)ui::px(4),
+				false
 			);
 		}
-		else
-		{
-			has_icon = icons::draw_file(
-				entry.path,
-				{
-					.x = panel.x + (float)ui::px(10),
-					.y = (float)row_y,
-					.width = icon,
-					.height = icon,
-				},
-				rl::WHITE
-			);
-		}
-		if (has_icon) label_x += icon + (float)ui::px(4);
-		draw_text(
+		ui::text_draw(
 			font,
 			entry.parent ? ".." : file_name(entry.path),
-			label_x,
-			(float)row_y,
+			leading.label.x,
+			leading.label.y,
 			(float)ui::tpx(16),
 			theme::current()
 			.panel_text);

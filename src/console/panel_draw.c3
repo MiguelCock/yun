@@ -209,17 +209,6 @@ fn void draw_console_line(RLFont font, EditorMetrics metrics, ConsoleLine* line,
 	}
 }
 
-fn void draw_button(RLFont font, Rect r, String label, bool enabled)
-{
-	ui::ButtonStyle style  = ui::button_style();
-	ui::ControlState state = ui::control_state(r, enabled, false);
-	ui::button_draw(font, r, label, (float)ui::tpx(13), state, style);
-	if (enabled && ui::pointer_in(r, rl::get_mouse_position()))
-	{
-		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-	}
-}
-
 fn String button_label(ConsoleButton button)
 {
 	switch (button)
@@ -254,25 +243,10 @@ fn void ConsolePanel.draw(
 	Rect output     = self.output_rect();
 	Rect input      = self.input_rect();
 
-	ui::PanelStyle panel_style = ui::panel_style();
-	float radius               = panel_style.radius;
-	RLColor panel_base         = panel_style.fill;
-	if (skin::has_image(skin::SurfaceId.CONSOLE)) panel_base.a = 255;
-	ui::rounded_top(panel, radius, panel_base);
-	skin::draw_screen(skin::SurfaceId.CONSOLE, panel, radius);
-	RLColor border = self.focused ? theme::current().focus_ring : panel_style.border;
-	rl::draw_rectangle_rec(
-		{ .x = panel.x + radius, .y = panel.y, .width = panel.width - radius * 2.0f, .height = 1.0f },
-		border
-	);
-	rl::draw_rectangle_rec(
-		{ .x = panel.x, .y = panel.y + radius, .width = 1.0f, .height = panel.height - radius },
-		border
-	);
-	rl::draw_rectangle_rec(
-		{ .x = panel.x + panel.width - 1.0f, .y = panel.y + radius, .width = 1.0f, .height = panel.height - radius },
-		border
-	);
+	ui::PanelStyle panel_style = ui::panel_style_for(skin::SurfaceId.CONSOLE);
+	panel_style.docked_bottom = true;
+	panel_style.border = self.focused ? theme::current().focus_ring : panel_style.border;
+	ui::panel_draw(panel, panel_style);
 	rl::draw_rectangle_rec(
 		{
 			.x = panel.x + panel.width / 2.0f - ui::pxf(18.0f),
@@ -436,13 +410,19 @@ fn void ConsolePanel.draw(
 			RLColor color  = query.len > 0 ? field_style.text : field_style.placeholder;
 			float text_w   = ui::measure_text(font, display, text_size);
 			float x        = field.x + pad - ui::text_scroll_to_caret(text_w, inner, 0.0f);
-			rl::begin_scissor_mode((int)(field.x + pad), (int)field.y, (int)(inner + pad), (int)field.height);
-			rl::draw_text_ex(
+			Rect clip = {
+				.x = field.x + pad,
+				.y = field.y,
+				.width = inner + pad,
+				.height = field.height,
+			};
+			ui::text_draw_in_rect(
 				font,
-				display.zstr_tcopy(),
-				{ x, field.y + (field.height - text_size) / 2.0f },
+				display,
+				clip,
+				x,
+				field.y + (field.height - text_size) / 2.0f,
 				text_size,
-				0.0f,
 				color
 			);
 			if (query.len > 0)
@@ -457,7 +437,6 @@ fn void ConsolePanel.draw(
 					field_style.caret
 				);
 			}
-			rl::end_scissor_mode();
 			rl::draw_text_ex(
 				font,
 				result.zstr_tcopy(),
@@ -610,45 +589,42 @@ fn void ConsolePanel.draw(
 	self.input_scroll = ui::text_scroll_to_caret(cursor_x, text_rect.width - ui::pxf(2.0f), self.input_scroll);
 	if (text_width <= text_rect.width) self.input_scroll = 0.0f;
 
-	rl::begin_scissor_mode((int)text_rect.x, (int)text_rect.y, (int)text_rect.width, (int)text_rect.height);
 	float text_y = input.y + (input.height - metrics.font_size) / 2.0f;
-	rl::draw_text_ex(
+	ui::text_draw_in_rect(
 		editor_font,
-		console.input.zstr_view(),
-		{ text_rect.x - self.input_scroll, text_y },
+		console.input.text_view(),
+		text_rect,
+		text_rect.x - self.input_scroll,
+		text_y,
 		metrics.font_size,
-		0.0f,
 		input_style.text
 	);
 	float caret_x = text_rect.x - self.input_scroll + cursor_x;
+	if (caret_x > text_rect.x + text_rect.width - 1.0f) caret_x = text_rect.x + text_rect.width - 1.0f;
 	if (self.completion_active)
 	{
 		String ghost = self.completion_suffix(console);
 		if (ghost.len > 0)
 		{
-			@pool()
-			{
-				rl::draw_text_ex(
-					editor_font,
-					ghost.zstr_tcopy(),
-					{ caret_x, text_y },
-					metrics.font_size,
-					0.0f,
-					theme::current()
-					.panel_disabled);
-			};
+			ui::text_draw_in_rect(editor_font, ghost, text_rect, caret_x, text_y, metrics.font_size, theme::current()
+				.panel_disabled);
 		}
 	}
 	rl::draw_rectangle_rec(
 		{ .x = caret_x, .y = input.y + ui::pxf(6.0f), .width = 1.0f, .height = input.height - ui::pxf(12.0f) },
 		input_style.caret
 	);
-	rl::end_scissor_mode();
 
 	for (int i = 0; i < BUTTON_COUNT; i++)
 	{
 		ConsoleButton button = (ConsoleButton)i;
 		Rect r               = self.button_rect(button);
-		draw_button(font, r, button_label(button), self.button_enabled(button, console));
+		ui::button_draw_enabled(
+			font,
+			r,
+			button_label(button),
+			(float)ui::tpx(13),
+			self.button_enabled(button, console)
+		);
 	}
 }

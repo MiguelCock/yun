@@ -323,15 +323,6 @@ fn String severity_letter(int severity)
 	}
 }
 
-fn void draw_text(RLFont font, String text, float x, float y, float size, RLColor color)
-{
-	if (text.len == 0) return;
-	@pool()
-	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
-	};
-}
-
 fn void Problems.draw(&self, RLFont font)
 {
 	if (!self.open)
@@ -345,28 +336,27 @@ fn void Problems.draw(&self, RLFont font)
 	float ts   = ui::text_scale();
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion.offset(ui::pxf(8.0f));
-	ui::panel_draw(panel, ui::modal_style());
+	ui::PanelStyle panel_style = ui::modal_style();
+	ui::panel_draw(panel, panel_style);
 
-	float icon_px = icons::icon_size(18);
-	icons::draw(
-		icons::IconKind.PROBLEMS,
-		{ .x = panel.x + (float)PADDING * s, .y = panel.y + (float)PADDING * s, .width = icon_px, .height = icon_px },
-		theme::current()
-		.header_text);
+	float icon_px    = icons::icon_size(18);
+	float list_y     = panel.y + (float)PADDING * s + TITLE_HEIGHT * s;
+	Rect header_rect = ui::panel_header_rect(panel, list_y - panel.y);
+	ui::panel_header_surface(header_rect, panel_style);
+	ui::HeaderIconLayout header_layout = ui::header_icon_layout(
+		header_rect,
+		(float)PADDING * s,
+		(float)PADDING * s,
+		icon_px,
+		(float)ui::px(6)
+	);
+	icons::draw(icons::IconKind.PROBLEMS, header_layout.icon, theme::current().header_text);
 	@pool()
 	{
 		String title = string::format(tmem, "Problems (%d)", (long)self.entries.len());
-		draw_text(
-			font,
-			title,
-			panel.x + (float)PADDING * s + icon_px + (float)ui::px(6),
-			panel.y + (float)PADDING * s,
-			18.0f * ts,
-			theme::current()
+		ui::text_draw(font, title, header_layout.title.x, header_layout.title.y, 18.0f * ts, theme::current()
 			.panel_text);
 	};
-
-	float list_y = panel.y + (float)PADDING * s + TITLE_HEIGHT * s;
 	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
 	if (self.rows.len() == 0)
 	{
@@ -453,7 +443,7 @@ fn void Problems.draw(&self, RLFont font)
 				(long)(entry.character + 1),
 				entry.message
 			);
-			draw_text(
+			ui::text_draw(
 				font,
 				label,
 				panel.x + (float)PADDING * s + 16.0f * s,
@@ -567,7 +557,7 @@ fn void draw_tooltip(String message, RLVector2 screen_pos, RLFont font)
 		ui::panel_draw(panel, style);
 		for (int i = 0; i < count; i++)
 		{
-			draw_text(
+			ui::text_draw(
 				font,
 				lines[(sz)i],
 				panel.x + 8.0f * s,
