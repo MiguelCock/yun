@@ -437,6 +437,26 @@ fn void draw_current_line(
 	rl::end_scissor_mode();
 }
 
+fn void draw_line_highlight(
+	Rect area,
+	usz line,
+	float scroll_y,
+	EditorMetrics metrics,
+	RLCamera2D camera,
+	RLColor color
+)
+{
+	apply_scissor(area, camera);
+	Rect r = {
+		.x = area.x,
+		.y = area.y + line_top_y(line, scroll_y, metrics),
+		.width = area.width,
+		.height = metrics.line_height,
+	};
+	rl::draw_rectangle_rec(r, color);
+	rl::end_scissor_mode();
+}
+
 fn void draw_gutter(
 	PieceTable* table,
 	Rect area,

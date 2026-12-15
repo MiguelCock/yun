@@ -80,6 +80,11 @@ fn VisibleRange visible_lines(usz line_count, float scroll_y, float viewport_hei
 	return range;
 }
 
+fn float line_top_y(usz line, float scroll_y, EditorMetrics metrics)
+{
+	return (float)line * metrics.line_height - scroll_y;
+}
+
 fn float line_y(usz line, float scroll_y, EditorMetrics metrics)
 {
 	return metrics.padding_y + (float)line * metrics.line_height - scroll_y;
@@ -724,7 +729,7 @@ fn Rect text_rect(Rect card_rect, EditorMetrics metrics, usz line_count)
 fn Rect current_line_rect(PieceTable* table, Rect area, float scroll_y, EditorMetrics metrics, usz cursor)
 {
 	usz line = table.line_of(cursor);
-	float y  = area.y + (float)line * metrics.line_height - scroll_y;
+	float y  = area.y + line_top_y(line, scroll_y, metrics);
 	return { .x = area.x, .y = y, .width = area.width, .height = metrics.line_height };
 }
 

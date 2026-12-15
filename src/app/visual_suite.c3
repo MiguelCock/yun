@@ -40,6 +40,9 @@ const String[] VISUAL_STATE_NAMES = {
 	"skin",
 	"image-picker",
 	"wallpaper",
+	"grid-dots",
+	"grid-crosses",
+	"grid-diamonds",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -394,6 +397,7 @@ fn void visual_suite_close(App* app)
 	app.settings_panel.skin_surface = skin::SurfaceId.APP;
 	app.config.settings.clear(settings::SettingId.CONSOLE_PTY, settings::SettingLayer.GLOBAL);
 	app.config.settings.clear(settings::SettingId.EDITOR_VIM_MODE, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_string(settings::SettingId.CANVAS_GRID_STYLE, "lines", settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
@@ -418,6 +422,25 @@ fn void visual_suite_park_pointer()
 {
 	void* window = visual_glfw_window();
 	if (window != null) visual_glfw_cursor(window, -4096.0, -4096.0);
+}
+
+fn void visual_suite_show_grid(App* app, project::Project* project, String style)
+{
+	app.config.settings.set_string(settings::SettingId.CANVAS_GRID_STYLE, style, settings::SettingLayer.GLOBAL);
+	if (project.cards.len() > 0)
+	{
+		int index = project.focus(0);
+		project.selected = index;
+		editor::ensure_buffer(&project.cards[index], project.allocator);
+	}
+	Rect bounds;
+	if (project.content_bounds(&bounds))
+	{
+		app.canvas.camera.target = { bounds.x + bounds.width / 2.0f, bounds.y + bounds.height / 2.0f };
+		app.canvas.target.target = app.canvas.camera.target;
+	}
+	app.canvas.camera.zoom = 0.5f;
+	app.canvas.target.zoom = 0.5f;
 }
 
 fn bool visual_suite_setup(App* app, project::Project* project, int state)
@@ -603,6 +626,12 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					app.canvas.target.zoom = 1.0f;
 				}
 			};
+		case 23:
+			visual_suite_show_grid(app, project, "dots");
+		case 24:
+			visual_suite_show_grid(app, project, "crosses");
+		case 25:
+			visual_suite_show_grid(app, project, "diamonds");
 	}
 	return true;
 }

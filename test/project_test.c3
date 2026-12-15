@@ -1195,6 +1195,83 @@ fn void test_enter_and_leave_folder()
 	};
 }
 
+fn void test_reveal_card_expands_ancestors_and_opens_card()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int a = p.add_folder("/root/a", ROOT_FOLDER);
+		int b = p.add_folder("/root/a/b", a);
+		p.cards.push(
+			{
+				.path = (Path)"/root/.gitignore".copy(tmem),
+				.name = ".gitignore".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .width = 100.0f, .height = 50.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/a/b/target.c3".copy(tmem),
+				.name = "target.c3".copy(tmem),
+				.folder = b,
+				.open = false,
+				.rect = { .width = 100.0f, .height = 50.0f },
+			}
+		);
+		p.folders[a].collapsed = true;
+		p.folders[b].collapsed = true;
+		p.layout();
+		p.current_folder = ROOT_FOLDER;
+		p.select_card(0);
+		p.reveal_card(1);
+		p.focus(1);
+		p.ensure_selection();
+		assert(!p.folders[a].collapsed);
+		assert(!p.folders[b].collapsed);
+		assert(p.card_visible(1));
+		assert(p.cards[1].open);
+		assert(p.current_folder == b);
+		assert(p.focused == 1 && p.selected == 1);
+		p.destroy();
+	};
+}
+
+fn void test_reveal_card_relayouts_expanded_overlap()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int a = p.add_folder("/root/a", ROOT_FOLDER);
+		for (int k = 0; k < 8; k++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/a/f%d.c3", k)
+				.copy(tmem), .folder = a, .rect = { .width = 1.0f, .height = 1.0f }, });
+		}
+		int root_card = (int)p.cards.len();
+		p.cards.push(
+			{
+				.path = (Path)"/root/root.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.rect = { .width = 1.0f, .height = 1.0f },
+			}
+		);
+		p.folders[a].collapsed = true;
+		p.layout();
+		p.reveal_card(0);
+		assert(!p.folders[a].collapsed);
+		assert(!rect_intersects(p.cluster_bounds(a), p.cards[root_card].rect));
+		p.destroy();
+	};
+}
+
 fn void test_grab_discrete_grid_steps()
 {
 	@pool()

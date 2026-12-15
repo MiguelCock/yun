@@ -83,6 +83,7 @@ enum SettingId : int
 	CANVAS_GRID_CELL,
 	CANVAS_GRID_MIN_PX,
 	CANVAS_GRID_MAX_PX,
+	CANVAS_GRID_STYLE,
 	CANVAS_SNAP_TO_GRID,
 	CANVAS_SNAP_STEP,
 	CANVAS_JUMP_ZOOM_MIN,
@@ -688,6 +689,15 @@ const SettingSpec[] SETTINGS = {
 		.min = 16.0,
 		.max = 512.0,
 		.step = 8.0,
+	},
+	{
+		.section = "canvas",
+		.key = "grid_style",
+		.label = "Grid style",
+		.description = "Background pattern: lines, dots, crosses, or diamonds.",
+		.kind = SettingKind.ENUM,
+		.fallback = { .s = "lines" },
+		.options = { "lines", "dots", "crosses", "diamonds" },
 	},
 	{
 		.section = "canvas",

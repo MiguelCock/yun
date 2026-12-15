@@ -285,6 +285,19 @@ fn void test_settings_clamp_jump_zoom()
 	assert(got.jump_zoom_min <= got.jump_zoom_target);
 }
 
+fn void test_grid_style_defaults_and_names()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	assert(settings().grid_style == GridStyle.LINES);
+	assert(grid_style_for_name("lines") == GridStyle.LINES);
+	assert(grid_style_for_name("dots") == GridStyle.DOTS);
+	assert(grid_style_for_name("crosses") == GridStyle.CROSSES);
+	assert(grid_style_for_name("diamonds") == GridStyle.DIAMONDS);
+	assert(grid_style_for_name("unknown") == GridStyle.LINES);
+	assert(grid_major_index(0) && !grid_major_index(1) && grid_major_index(-8) && !grid_major_index(-7));
+}
+
 fn void test_grid_step_uses_cell()
 {
 	test_support::reset_canvas();
