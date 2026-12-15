@@ -234,6 +234,91 @@ fn int mod_traceback(LuaState* l)
 	return 1;
 }
 
+fn ZString metadata_string(LuaState* l, int index, usz* len)
+{
+	if (!lua::isstring(l, index)) return null;
+	ZString text = lua::tolstring(l, index, len);
+	if (!text || *len == 0 || *len > 256) return null;
+	return text;
+}
+
+fn int mod_extract_metadata(LuaState* l)
+{
+	int result       = lua::absindex(l, 1);
+	bool has_table   = lua::type(l, result) == lua::TTABLE;
+	int version_slot = lua::gettop(l) + 1;
+	lua::pushnil(l);
+	int name_slot = lua::gettop(l) + 1;
+	lua::pushnil(l);
+	bool have_version = false;
+	if (has_table)
+	{
+		lua::getfield(l, result, "version");
+		usz len;
+		ZString text = metadata_string(l, -1, &len);
+		if (text && ((String)text[0:len]).compare_to("unknown") != 0)
+		{
+			lua::replace(l, version_slot);
+			have_version = true;
+		}
+		else
+		{
+			lua::pop(l, 1);
+		}
+	}
+	if (!have_version)
+	{
+		lua::getglobal(l, "MOD_VERSION");
+		usz len;
+		ZString text = metadata_string(l, -1, &len);
+		if (text)
+		{
+			lua::replace(l, version_slot);
+		}
+		else
+		{
+			lua::pop(l, 1);
+		}
+	}
+	if (has_table)
+	{
+		lua::getfield(l, result, "name");
+		usz len;
+		ZString text = metadata_string(l, -1, &len);
+		if (text)
+		{
+			lua::replace(l, name_slot);
+		}
+		else
+		{
+			lua::pop(l, 1);
+		}
+	}
+	lua::getglobal(l, "MOD_NAME");
+	usz len;
+	ZString text = metadata_string(l, -1, &len);
+	if (text)
+	{
+		lua::replace(l, name_slot);
+	}
+	else
+	{
+		lua::pop(l, 1);
+	}
+	lua::remove(l, 1);
+	return 2;
+}
+
+fn void apply_metadata_string(Mods* host, LuaState* l, int index, String* target)
+{
+	if (!lua::isstring(l, index)) return;
+	usz len;
+	ZString text = lua::tolstring(l, index, &len);
+	if (!text || len == 0 || len > 256) return;
+	if (target.len) target.free(host.allocator);
+	*target = ((String)text[0:len]).copy(host.allocator);
+}
+
 fn ModRuntime* current_runtime(LuaState* l)
 {
 	void* ud;
@@ -1636,61 +1721,30 @@ fn bool Mods.load_mod(&self, String path, String name, ModSource source)
 			mod.destroy(self);
 			return false;
 		}
-		if (lua::type(mod.state, -1) == lua::TTABLE)
-		{
-			int result = lua::absindex(mod.state, -1);
-			lua::getfield(mod.state, result, "version");
-			if (lua::isstring(mod.state, -1))
-			{
-				usz len;
-				ZString text = lua::tolstring(mod.state, -1, &len);
-				if (text && len > 0 && len <= 256)
-				{
-					if (mod.version.len) mod.version.free(self.allocator);
-					mod.version = ((String)text[0:len]).copy(self.allocator);
-				}
-			}
-			lua::pop(mod.state, 1);
-			lua::getfield(mod.state, result, "name");
-			if (lua::isstring(mod.state, -1))
-			{
-				usz len;
-				ZString text = lua::tolstring(mod.state, -1, &len);
-				if (text && len > 0 && len <= 256)
-				{
-					if (mod.name.len) mod.name.free(self.allocator);
-					mod.name = ((String)text[0:len]).copy(self.allocator);
-				}
-			}
-			lua::pop(mod.state, 1);
-		}
-		if (mod.version.compare_to("unknown") == 0)
-		{
-			lua::getglobal(mod.state, "MOD_VERSION");
-			if (lua::isstring(mod.state, -1))
-			{
-				usz len;
-				ZString text = lua::tolstring(mod.state, -1, &len);
-				if (text && len > 0 && len <= 256)
-				{
-					if (mod.version.len) mod.version.free(self.allocator);
-					mod.version = ((String)text[0:len]).copy(self.allocator);
-				}
-			}
-			lua::pop(mod.state, 1);
-		}
-		lua::getglobal(mod.state, "MOD_NAME");
-		if (lua::isstring(mod.state, -1))
+		int result = lua::absindex(mod.state, -1);
+		lua::pushcfunction(mod.state, &mod_extract_metadata);
+		lua::pushvalue(mod.state, result);
+		status = lua::pcall(mod.state, 1, 2, msgh);
+		if (status != lua::OK)
 		{
 			usz len;
-			ZString text = lua::tolstring(mod.state, -1, &len);
-			if (text && len > 0 && len <= 256)
+			ZString error  = lua::tolstring(mod.state, -1, &len);
+			String message = error ? (String)error[0:len] : (String)"unknown error";
+			io::printfn("mods: skipped %s: %s", path.zstr_tcopy(), message.zstr_tcopy());
+			self.add_skipped(string::format(self.allocator, "%s: %s", path, message));
+			if (self.host.notifier)
 			{
-				if (mod.name.len) mod.name.free(self.allocator);
-				mod.name = ((String)text[0:len]).copy(self.allocator);
+				self.host.notifier.push(string::format(tmem, "Mod skipped: %s", name));
 			}
+			lua::settop(mod.state, base);
+			self.drop_mod_entries((int)self.mods.len() - 1);
+			self.mods.remove_at(self.mods.len() - 1);
+			mod.destroy(self);
+			return false;
 		}
-		lua::pop(mod.state, 1);
+		int top = lua::gettop(mod.state);
+		apply_metadata_string(self, mod.state, top - 1, &mod.version);
+		apply_metadata_string(self, mod.state, top, &mod.name);
 		lua::settop(mod.state, base);
 
 		io::printfn("mods: loaded %s v%s (%s)", mod.name.zstr_tcopy(), mod.version.zstr_tcopy(), path.zstr_tcopy());
