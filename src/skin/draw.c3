@@ -34,12 +34,10 @@ fn bool draw_surface(SurfaceId id, Rect dest, float radius)
 {
 	SurfaceConfig cfg = g_skin.surfaces[(int)id];
 	if (cfg.path.len == 0 || dest.width <= 0.0f || dest.height <= 0.0f) return false;
-	Asset*? loaded = asset_for(cfg.path);
-	if (catch err = loaded)
-	{
-		return false;
-	}
-	return draw_asset(cfg, loaded, dest, radius);
+	Asset* entry = find_asset(cfg.path);
+	if (!entry) return false;
+	touch_asset(entry);
+	return draw_asset(cfg, entry, dest, radius);
 }
 
 fn int animated_frame(double now, int frame_count, float fps, float speed, bool reduced_motion)

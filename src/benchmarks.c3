@@ -11,6 +11,7 @@ import yun::highlight;
 import yun::imports;
 import yun::language;
 import yun::project;
+import yun::skin;
 import yun::text;
 import yun::ui;
 
@@ -332,4 +333,16 @@ fn void bench_import_resolve_indexed() @benchmark
 		);
 		if (ok) g_bench_counter += (int)targets.len();
 	};
+}
+
+fn void bench_skin_budget_plan() @benchmark
+{
+	int total = 0;
+	for (int i = 0; i < 16; i++)
+	{
+		int active = 1 + i % 14;
+		total += skin::frame_limit_for_asset(1024, 1024, 120, active);
+		total += (int)skin::frames_memory_bytes(512, 512, active);
+	}
+	g_bench_counter += total;
 }

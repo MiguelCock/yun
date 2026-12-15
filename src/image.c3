@@ -22,11 +22,45 @@ struct DecodedImage
 	bool fallback;
 }
 
+struct DecodedAnimation
+{
+	RLImage image;
+	int frames;
+	bool fallback;
+}
+
 struct Thumbnail
 {
 	RLTexture2D texture;
 	int width;
 	int height;
+}
+
+fn usz texture_memory_bytes(int width, int height)
+{
+	if (width <= 0 || height <= 0) return 0;
+	return (usz)width * (usz)height * 4;
+}
+
+fn void scaled_dimensions(int width, int height, int max_dim, int* out_width, int* out_height)
+{
+	if (width <= 0 || height <= 0)
+	{
+		*out_width = 0;
+		*out_height = 0;
+		return;
+	}
+	if (max_dim <= 0 || (width <= max_dim && height <= max_dim))
+	{
+		*out_width = width;
+		*out_height = height;
+		return;
+	}
+	float scale       = math::min((float)max_dim / (float)width, (float)max_dim / (float)height);
+	int scaled_width  = (int)((float)width * scale);
+	int scaled_height = (int)((float)height * scale);
+	*out_width = scaled_width > 0 ? scaled_width : 1;
+	*out_height = scaled_height > 0 ? scaled_height : 1;
 }
 
 fn String extension(String path)
@@ -111,6 +145,37 @@ fn void free_stbi_data(RLImage image)
 }
 
 fn void DecodedImage.free(&self)
+{
+	if (self.fallback)
+	{
+		if (self.image.data != null) yun_stbi_image_free(self.image.data);
+		return;
+	}
+	if (self.image.data != null) rl::unload_image(self.image);
+}
+
+fn DecodedAnimation? load_animation(String path)
+{
+	if (is_jpeg(path))
+	{
+		DecodedImage? decoded = load_jpeg(path);
+		if (catch err = decoded) return IMAGE_FAILED~;
+		DecodedImage still = decoded;
+		return { .image = still.image, .frames = 1, .fallback = still.fallback };
+	}
+	int frames    = 0;
+	RLImage image = rl::load_image_anim(path.zstr_tcopy(), &frames);
+	if (!image.is_valid())
+	{
+		image = rl::load_image(path.zstr_tcopy());
+		frames = 1;
+	}
+	if (!image.is_valid()) return IMAGE_FAILED~;
+	if (frames < 1) frames = 1;
+	return { .image = image, .frames = frames, .fallback = false };
+}
+
+fn void DecodedAnimation.free(&self)
 {
 	if (self.fallback)
 	{
