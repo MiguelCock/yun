@@ -1,44 +1,40 @@
 module yun::recovery @test;
 
-import std::io::file;
 import std::io::path;
 import yun::canvas;
 import yun::editor;
 import yun::project;
+import yun::test_support;
 
 fn void test_recovery_roundtrip()
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_recovery");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? f = dir.append(tmem, "a.c3");
-		if (catch err = f) return;
-		if (catch err = file::save(f, "fn int main() { return 0; }\n")) return;
+		test_support::reset_workspace();
+		defer test_support::reset_workspace();
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "recovery");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		Path f   = tmp.write_text(tmem, "a.c3", "fn int main() { return 0; }\n");
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, dir);
+		defer p.destroy();
 		(void)p.append_card((String)f, { 0.0f, 0.0f });
 		editor::restore_buffer(&p.cards[0], "recovered text\n", mem);
 
 		canvas::Canvas canvas;
 		canvas.init();
-		assert(available(&p) == false);
+		assert(!available(&p));
 		assert(begin(&p));
 		assert(journal(&p, &canvas, null));
 		assert(available(&p));
 
 		project::Project restored;
-		restored.init(mem);
-		if (restored.root.len) restored.root.free(mem);
-		restored.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&restored, mem, dir);
+		defer restored.destroy();
 		(void)restored.append_card((String)f, { 0.0f, 0.0f });
 
 		RecoveryResult result;
@@ -49,10 +45,6 @@ fn void test_recovery_roundtrip()
 		assert(restored.cards[0].buffer.length() == 15);
 		assert(restored.cards[0].dirty);
 		clear(&restored);
-		assert(available(&restored) == false);
-
-		restored.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
+		assert(!available(&restored));
 	};
 }

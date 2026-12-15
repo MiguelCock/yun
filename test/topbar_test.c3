@@ -3,10 +3,17 @@ module yun::topbar @test;
 import raylib6::rl;
 import std::math;
 import yun::commands;
+import yun::test_support;
 import yun::ui;
 
 fn void test_bar_rects()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
 	ui::set_ui_scale(1.0f);
 	ui::set_dpi(1.0f, 1.0f);
 	set_position(TopBarPosition.TOP);
@@ -29,6 +36,12 @@ fn void test_bar_rects()
 
 fn void test_button_rects()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
 	ui::set_ui_scale(1.0f);
 	ui::set_dpi(1.0f, 1.0f);
 	set_position(TopBarPosition.TOP);
@@ -51,6 +64,12 @@ fn void test_button_rects()
 
 fn void test_vertical_button_rects()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
 	ui::set_ui_scale(1.0f);
 	ui::set_dpi(1.0f, 1.0f);
 	TopBar bar;
@@ -68,6 +87,12 @@ fn void test_vertical_button_rects()
 
 fn void test_hit_button()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
 	ui::set_ui_scale(1.0f);
 	ui::set_dpi(1.0f, 1.0f);
 	set_position(TopBarPosition.TOP);
@@ -122,6 +147,12 @@ fn void test_next_utf8()
 }
 fn void test_animated_button_width()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
 	ui::set_ui_scale(1.0f);
 	ui::set_dpi(1.0f, 1.0f);
 	set_position(TopBarPosition.TOP);
@@ -139,6 +170,12 @@ fn void test_animated_button_width()
 
 fn void test_zoom_control_rects()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
 	ui::set_ui_scale(1.0f);
 	ui::set_dpi(1.0f, 1.0f);
 	set_position(TopBarPosition.TOP);

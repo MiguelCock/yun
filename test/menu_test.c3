@@ -8,6 +8,7 @@ fn void test_menu_selection()
 	{
 		Menu m;
 		m.init(tmem);
+		defer m.destroy();
 		String[2] items = { "New file", "New folder" };
 		m.open_at({ 0.0f, 0.0f }, items[..]);
 		assert(m.open);
@@ -29,6 +30,7 @@ fn void test_menu_disabled_items()
 	{
 		Menu m;
 		m.init(tmem);
+		defer m.destroy();
 		String[3] items = { "A", "B", "C" };
 		bool[3] enabled = { true, false, true };
 		m.open_with({ 0.0f, 0.0f }, items[..], enabled[..]);

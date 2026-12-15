@@ -63,10 +63,12 @@ fn void test_defaults()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		assert(k.shortcut(commands::CommandId.SAVE).compare_to("Ctrl+S") == 0);
@@ -83,11 +85,13 @@ fn void test_override()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 		assert(c.apply_json("{\"keymap\":{\"save\":\"Ctrl+Alt+S\"}}", "", settings::SettingLayer.GLOBAL));
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		assert(k.shortcut(commands::CommandId.SAVE).compare_to("Ctrl+Alt+S") == 0);
@@ -101,11 +105,13 @@ fn void test_unknown_command_warns()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 		assert(c.apply_json("{\"keymap\":{\"nope\":\"Ctrl+K\"}}", "", settings::SettingLayer.GLOBAL));
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		assert(k.warnings.len() == 1);
@@ -119,11 +125,13 @@ fn void test_invalid_chord_warns()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 		assert(c.apply_json("{\"keymap\":{\"save\":\"Ctrl+\"}}", "", settings::SettingLayer.GLOBAL));
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		assert(k.warnings.len() == 1);
@@ -138,11 +146,13 @@ fn void test_conflict_warns()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 		assert(c.apply_json("{\"keymap\":{\"save\":\"Ctrl+N\"}}", "", settings::SettingLayer.GLOBAL));
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		assert(k.warnings.len() == 1);
@@ -220,10 +230,12 @@ fn void test_eligible_exact()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		int save = (int)commands::CommandId.SAVE;
@@ -234,7 +246,6 @@ fn void test_eligible_exact()
 		assert(k.eligible(save, commands::CTX_MOVE, false));
 		assert(k.eligible(pan, commands::CTX_MOVE, true));
 		assert(!k.eligible(pan, commands::CTX_TOP_BAR, true));
-		k.destroy();
 	};
 }
 
@@ -244,10 +255,12 @@ fn void test_active_by_context()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		int save = (int)commands::CommandId.SAVE;
@@ -256,7 +269,6 @@ fn void test_active_by_context()
 		k.unbind(save);
 		assert(!k.active(save, commands::CTX_MOVE));
 		assert(k.shortcut(commands::CommandId.SAVE).len == 0);
-		k.destroy();
 	};
 }
 
@@ -266,17 +278,18 @@ fn void test_unbind_via_config()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 		assert(c.apply_json("{\"keymap\":{\"save\":\"\"}}", "", settings::SettingLayer.GLOBAL));
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 
 		assert(k.shortcut(commands::CommandId.SAVE).len == 0);
 		assert(k.shortcut(commands::CommandId.OPEN).compare_to("Ctrl+O") == 0);
 		assert(k.warnings.len() == 0);
-		k.destroy();
 	};
 }
 
@@ -286,15 +299,15 @@ fn void test_build_project_override()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.set_key_binding("save", "", settings::SettingLayer.GLOBAL);
 		c.set_key_binding("save", "Ctrl+J", settings::SettingLayer.PROJECT);
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 		assert(k.shortcut(commands::CommandId.SAVE).compare_to("Ctrl+J") == 0);
-		k.destroy();
-		c.destroy();
 	};
 }
 
@@ -304,10 +317,12 @@ fn void test_conflicts()
 	{
 		config::Config c;
 		c.init(tmem);
+		defer c.destroy();
 		c.reset();
 
 		Keymap k;
 		k.init(tmem);
+		defer k.destroy();
 		k.build(&c);
 		assert(!k.conflicts((int)commands::CommandId.SAVE));
 
@@ -315,7 +330,5 @@ fn void test_conflicts()
 		k.build(&c);
 		assert(k.conflicts((int)commands::CommandId.SAVE));
 		assert(k.conflicts((int)commands::CommandId.OPEN));
-		k.destroy();
-		c.destroy();
 	};
 }

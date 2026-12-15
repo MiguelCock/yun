@@ -2,10 +2,15 @@ module yun::icons @test;
 
 import raylib6::rl;
 import std::math::geometry;
+import yun::test_support;
 import yun::ui;
 
 fn void test_icon_size_and_box()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
 	ui::set_ui_scale(1.0f);
 	ui::set_dpi(1.0f, 1.0f);
 	assert(icon_size(16) == 16.0f);
