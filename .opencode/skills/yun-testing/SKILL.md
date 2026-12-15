@@ -25,7 +25,7 @@ Run the rows in the canonical [verification matrix](../../../CONTRIBUTING.md#ver
 - Build, test, and format for all C3 test/production changes.
 - Selftest for app shell, startup/teardown, frame, input, overlay, or draw changes.
 - Sanitizer (address-sanitizer test/build/smoke) for memory ownership, lifetime, cleanup, threading, PTY, mods, or LSP lifecycle changes; CI runs the `sanitize` job with leak suppressions from `scripts/asan-suppressions.txt`.
-- Visual (`scripts/visual-check.sh` + manual screenshot review) for UI/app/draw changes and new visual states; the current script checks expected PNG existence/format/dimensions, not pixel goldens.
+- Visual (`scripts/visual-check.sh` with manifest/semantic/golden comparison + manual screenshot review) for UI/app/draw changes and new visual states; update Linux baselines with `scripts/visual-check.sh --update-golden` after intentional changes.
 - Benchmark (`c3c benchmark` and render benchmark) for performance-sensitive changes.
 - Docs checks when docs/commands/links change; answer `git diff --check` cleanly before committing.
 - If a gate could not run, say so explicitly in the PR instead of implying it passed.

@@ -19,7 +19,7 @@ description: Use when adding, changing, or reviewing shared UI components, panel
 - Respect reduced-motion settings and avoid per-frame layout/allocation churn in HUD and overlay paths.
 - Settings and commands: use layered config from `yun::config` and apply through `apply_settings` at startup, each frame, and after project open. Keep serialization/defaults/validation in sync, bind shortcuts through `yun::keymap`/`yun::commands` rather than hardcoded chords, and update command metadata/tooltips when shortcuts change.
 - For new overlays, follow the overlay wiring checklist in [yun-app-shell](../yun-app-shell/SKILL.md): stable `App` owner field, init/defer destroy, close in `close_overlays`, exclusive input chain with `poll_global` when not consumed, draw in the single drawing block, command/palette/context entries, tests, and a visual state.
-- Add or update a state in `VISUAL_STATE_NAMES` (`src/main.c3`) and the expected list in `scripts/visual-check.sh` for new panels/overlays/modes. The current script checks PNG existence/format/dimensions, not visual correctness; review screenshots manually per [yun-visual-review](../yun-visual-review/SKILL.md).
+- Add or update a state in `VISUAL_STATE_NAMES` (`src/app/visual_suite.c3`) and the expected list in `scripts/visual-check.sh` for new panels/overlays/modes; update Linux goldens with `scripts/visual-check.sh --update-golden` after intentional changes and review screenshots manually per [yun-visual-review](../yun-visual-review/SKILL.md).
 - Update `test/**` coverage for layout, hit-testing, settings, and state transitions, and update the relevant user guide/reference when behavior, keys, or settings change.
 
 ## Required checks

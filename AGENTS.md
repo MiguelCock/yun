@@ -11,7 +11,7 @@
 - **Imports and Connections** (`src/imports.c3`, `src/connections.c3`, `docs/imports.md`): language-aware resolution, orthogonal arrows between cards, and external imports listed in Connections.
 - **Console/PTY** (`src/console/`, `docs/guide/console.md`): command runner, ANSI output, history/completion, sessions, run profiles, and an optional persistent PTY.
 - **Mods** (`src/mods.c3`, `docs/mods.md`): sandboxed Lua 5.4 with lifecycle events, palette/context commands, notifications, and optional render/input overlays.
-- **Focus mode and visual suite**: `Ctrl+Shift+Enter` focuses a card; `--visual-suite=<dir>` writes screenshots and `scripts/visual-check.sh` checks expected PNG existence/format/dimensions (no pixel/golden comparison yet; #441).
+- **Focus mode and visual suite**: `Ctrl+Shift+Enter` focuses a card; `--visual-suite=<dir>` writes deterministic screenshots with a manifest and semantic snapshots, and `scripts/visual-check.sh` validates them and compares against Linux goldens under `test/visual/golden/linux-x64/` (see `yun-visual-review`).
 
 ## Build / verify
 - Language is C3 (not C/C++). Uses the external `c3c` (built/tested with 0.8.4); CI pins 0.8.4, but the repo build config does not pin a compiler. `project.json`'s `langrev` is unrelated to the compiler version.

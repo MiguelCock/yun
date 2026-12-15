@@ -39,7 +39,7 @@ description: Use when writing, reviewing, or refactoring C3 code in Yun, or when
 - Console/PTY: `yun::console` (`manager`, `console`, `panel`, `buffer`, `input`, `pty`, `runner`, `terminal`).
 - Mods: `yun::mods` (sandboxed Lua host). Git: `yun::git` (`model`, `state`, `status`, `diff`, `diff_view`, `history`, `history_view`, `conflict`, `conflict_view`, `branch`, `patch`, `repo`, `executor`, `decorate`, `panel`), `yun::gitignore`.
 - UI/commands: `yun::commands`, `yun::keymap`, `yun::context`, `yun::palette`, `yun::menu`, `yun::prompt`, `yun::notify`, `yun::topbar`, `yun::minimap`, `yun::browser`, `yun::settings`, `yun::settings_panel`, `yun::theme`, `yun::skin`, `yun::icons`, `yun::fonts`, `yun::ui`, `yun::vim`, `yun::vim_command`, `yun::version`.
-- Implemented, not planned: LSP, Lua mods, and import arrows all ship; see `docs/lsp.md`, `docs/mods.md`, `docs/imports.md`. Focus mode fills the screen with the selected card (`Ctrl+Shift+Enter`); `--visual-suite=<dir>` writes screenshots and `scripts/visual-check.sh` checks expected PNG existence/format/dimensions (no pixel/golden comparison yet; #441), so manual screenshot review remains required (see [yun-visual-review](../yun-visual-review/SKILL.md)).
+- Implemented, not planned: LSP, Lua mods, and import arrows all ship; see `docs/lsp.md`, `docs/mods.md`, `docs/imports.md`. Focus mode fills the screen with the selected card (`Ctrl+Shift+Enter`); `--visual-suite=<dir>` writes deterministic screenshots with manifest/semantic snapshots and `scripts/visual-check.sh` validates and compares against Linux goldens under `test/visual/golden/linux-x64/`; manual screenshot review remains required (see [yun-visual-review](../yun-visual-review/SKILL.md)).
 - Layering: rendering/UI (raylib) -> commands/app -> domain (canvas, project, cards) -> text/io (piece table, filesystem). Dependencies point inward; no cycles.
 - Rendering: raylib snake_case API, draw inside `rl::@drawing() { ... }`; world content via `rl::@mode2d(canvas.camera) { ... }`; screen-space UI after `end_mode2d`; clip editors with `begin_scissor_mode`/`end_scissor_mode`. Binding types: `RLVector2 = float[<2>]`, `RLColor = char[<4>]`, `Rect` comes from `std::math`.
 - State ownership: `init`/`destroy` naming, explicit allocators, one owner per resource, avoid global mutable state.
@@ -67,7 +67,7 @@ description: Use when writing, reviewing, or refactoring C3 code in Yun, or when
 - `test/**` holds `@test` coverage (e.g. `test/canvas_test.c3`); grammar libraries must be built before `c3c test`.
 - `src/main.c3` and `src/project/project.c3` are large (with `paths.c3` and `clusters.c3` already split out). Do not split them ad hoc or create planned files (`src/app/`, planned `src/project/` split files) speculatively; follow `yun-safe-refactor` and keep behavior-preserving moves separate from features.
 - `c3fmt` uses defaults (no repo config).
-- `scripts/visual-check.sh` does not clear stale output or compare pixels/goldens yet; use a fresh output dir and review screenshots manually.
+- `scripts/visual-check.sh` clears stale output, writes manifest/semantic snapshots, and compares Linux captures against `test/visual/golden/linux-x64/`; update baselines with `--update-golden` and review screenshots manually.
 
 ## C3 gotchas (observed in this repo)
 - Functions from other modules must be prefixed (`tree_sitter::ts_query_new`), even when imported. Types and enum members may be used unqualified after `import` (e.g. `TSParser`, `TS_QUERY_ERROR_NONE`), though qualifying them is also fine.

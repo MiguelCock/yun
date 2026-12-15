@@ -97,6 +97,35 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: 1
         run: xvfb-run -a ./build/yun --selftest
 
+  visual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxi-dev libxcursor-dev libgl1-mesa-dev libgl1-mesa-dri xvfb
+
+      - name: Install c3c (pinned)
+        run: |
+          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          tar -xzf c3.tar.gz
+          echo "$PWD/c3" >> "$GITHUB_PATH"
+
+      - name: Build tree-sitter grammars
+        run: scripts/build-tree-sitter.sh linux-x64
+
+      - name: Build Lua runtime
+        run: scripts/build-lua.sh linux-x64
+
+      - name: Deterministic visual capture and golden compare
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: xvfb-run -a scripts/visual-check.sh .yun/visual-out
+
   # Non-gating: prints micro + render benchmark timings without failing the build.
   benchmark:
     runs-on: ubuntu-latest

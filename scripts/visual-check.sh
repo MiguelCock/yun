@@ -2,11 +2,43 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-out="${1:-$root/.yun/visual-out}"
-project="$(mktemp -d)"
-trap 'rm -rf "$project"' EXIT
+out=""
+update_golden=0
+for arg in "$@"; do
+	case "$arg" in
+		--update-golden)
+			update_golden=1
+			;;
+		-h|--help)
+			echo "usage: scripts/visual-check.sh [out-dir] [--update-golden]" >&2
+			exit 0
+			;;
+		--*)
+			echo "unknown option: $arg" >&2
+			exit 2
+			;;
+		*)
+			if [[ -n "$out" ]]; then
+				echo "unexpected argument: $arg" >&2
+				exit 2
+			fi
+			out="$arg"
+			;;
+	esac
+done
+if [[ -z "$out" ]]; then
+	out="$root/.yun/visual-out"
+elif [[ "$out" != /* ]]; then
+	out="$root/$out"
+fi
+golden="$root/test/visual/golden/linux-x64"
 
-mkdir -p "$project/src"
+base="$(mktemp -d)"
+project="$base/visual-fixture"
+log="$base/visual-suite.log"
+trap 'rm -rf "$base"' EXIT
+
+mkdir -p "$project/src" "$base/home" "$base/config"
 cat > "$project/src/util.c3" <<'C3'
 module util;
 
@@ -63,11 +95,26 @@ MD
 printf '{\n  "name": "visual-fixture"\n}\n' > "$project/package.json"
 cp "$root/docs/screenshots/canvas.png" "$project/preview.png"
 python3 -c 'import struct,sys; w=h=64; row=bytes((0,120,255))*w; pad=(4-(w*3)%4)%4; pixels=(row+bytes(pad))*h; open(sys.argv[1],"wb").write(struct.pack("<2sIHHI",b"BM",54+len(pixels),0,0,54)+struct.pack("<IiiHHIIiiII",40,w,h,1,24,0,len(pixels),2835,2835,0,0)+pixels)' "$project/wallpaper.bmp"
-git -C "$project" init -q
+GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null LC_ALL=C git -C "$project" init -q
+GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null LC_ALL=C git -C "$project" symbolic-ref HEAD refs/heads/main
 
 (cd "$root" && c3c build)
 
-"$root/build/yun" "$project" --visual-suite="$out" >/tmp/yun-visual-suite.log 2>&1
+if ! (cd "$root" && env \
+	HOME="$base/home" \
+	XDG_CONFIG_HOME="$base/config" \
+	ENV=/dev/null \
+	PS1='$ ' \
+	LANG=C \
+	LC_ALL=C \
+	TZ=UTC \
+	GIT_CONFIG_NOSYSTEM=1 \
+	GIT_CONFIG_GLOBAL=/dev/null \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	"$root/build/yun" "$project" --visual-suite="$out" >"$log" 2>&1); then
+	cat "$log" >&2
+	exit 1
+fi
 
 expected=(
 	canvas
@@ -97,33 +144,69 @@ expected=(
 
 for name in "${expected[@]}"; do
 	if [[ ! -s "$out/$name.png" ]]; then
+		cat "$log" >&2
 		echo "missing visual state: $name.png" >&2
 		exit 1
 	fi
 done
 
 python3 - "$out" "${expected[@]}" <<'PY'
+import json
 import struct
 import sys
 from pathlib import Path
 
 out = Path(sys.argv[1])
+expected = sys.argv[2:]
 failed = False
-for name in sys.argv[2:]:
+manifest_path = out / "manifest.json"
+try:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+except (OSError, json.JSONDecodeError) as exc:
+    print(f"invalid visual manifest: {exc}", file=sys.stderr)
+    raise SystemExit(1)
+states = manifest.get("states", [])
+names = [state.get("name") for state in states if isinstance(state, dict)]
+if names != expected:
+    print(f"manifest states mismatch: expected {expected}, got {names}", file=sys.stderr)
+    failed = True
+window = manifest.get("window", {})
+width = window.get("width")
+height = window.get("height")
+if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
+    print(f"invalid manifest window: {window!r}", file=sys.stderr)
+    failed = True
+for name in expected:
     path = out / f"{name}.png"
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 24:
         print(f"not a PNG: {path}", file=sys.stderr)
         failed = True
         continue
-    width, height = struct.unpack(">II", data[16:24])
-    if width <= 0 or height <= 0:
-        print(f"invalid dimensions: {path} {width}x{height}", file=sys.stderr)
+    png_width, png_height = struct.unpack(">II", data[16:24])
+    if png_width <= 0 or png_height <= 0:
+        print(f"invalid dimensions: {path} {png_width}x{png_height}", file=sys.stderr)
+        failed = True
+    elif (png_width, png_height) != (width, height):
+        print(
+            f"dimension mismatch: {path} {png_width}x{png_height} != manifest {width}x{height}",
+            file=sys.stderr,
+        )
         failed = True
     else:
-        print(f"{name}: {width}x{height}")
+        print(f"{name}: {png_width}x{png_height}")
 if failed:
     raise SystemExit(1)
 PY
+
+if [[ "$update_golden" -eq 1 ]]; then
+	python3 "$root/scripts/visual-compare.py" update --golden "$golden" --actual "$out"
+	echo "visual goldens updated: $golden"
+elif [[ ! -d "$golden" ]]; then
+	echo "missing visual golden directory: $golden (run scripts/visual-check.sh --update-golden)" >&2
+	exit 1
+else
+	python3 "$root/scripts/visual-compare.py" compare --golden "$golden" --actual "$out"
+fi
 
 echo "visual suite passed: $out"

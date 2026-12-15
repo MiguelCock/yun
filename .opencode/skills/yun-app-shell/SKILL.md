@@ -40,10 +40,10 @@ Current loop order (do not reorder casually):
   - Draw it in the drawing block (screen space unless it belongs in the world).
   - Add its command, palette, and context-menu entries.
   - Add or update tests under `test/**` and a visual state.
-- New visual states go in `VISUAL_STATE_NAMES` (`src/main.c3`) and the expected list in `scripts/visual-check.sh`. Review screenshots manually per [yun-visual-review](../yun-visual-review/SKILL.md).
+- New visual states go in `VISUAL_STATE_NAMES` (`src/app/visual_suite.c3`) and the expected list in `scripts/visual-check.sh`; update goldens with `scripts/visual-check.sh --update-golden`. Review screenshots manually per [yun-visual-review](../yun-visual-review/SKILL.md).
 
 ## Entry points and suites
 - Keep `--selftest` (exits after a few frames), `--visual-suite=<dir>` (writes screenshots), `--benchmark`, `--benchmark=N`, and `--benchmark-frames=N` working.
-- `scripts/visual-check.sh` builds, creates a fixture project, runs the suite, and asserts every expected PNG exists as a non-empty valid image with positive dimensions. It does not compare pixels/goldens or clear stale output yet (#441); use a fresh output dir and review screenshots manually. On headless Linux use `xvfb-run -a` with `LIBGL_ALWAYS_SOFTWARE=1`.
+- `scripts/visual-check.sh` builds, creates a deterministic fixture project, runs the suite (which clears stale output and writes manifest/semantic snapshots), validates expected PNGs, and compares them against Linux goldens under `test/visual/golden/linux-x64/` (or updates them with `--update-golden`). Review screenshots manually; on headless Linux use `xvfb-run -a` with `LIBGL_ALWAYS_SOFTWARE=1`.
 - Required checks: run the applicable rows in the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) — build, test, format for C3 changes; selftest and visual (`scripts/visual-check.sh` + manual review) for app/draw/UI changes; sanitizer for ownership/lifetime/threading changes; benchmark for frame/perf changes; docs checks for docs/links.
 - For large-file moves follow [yun-safe-refactor](../yun-safe-refactor/SKILL.md) and the [move-only refactor rules](../../../CONTRIBUTING.md#move-only-refactors); for new files/folders follow [yun-module-organization](../yun-module-organization/SKILL.md); for shared UI work follow [yun-ui-components](../yun-ui-components/SKILL.md).

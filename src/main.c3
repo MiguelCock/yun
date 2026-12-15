@@ -80,6 +80,7 @@ struct App
 	menu::Menu* definition_menu;
 	search::Search* search;
 	symbols::Symbols* symbols;
+	imports::ImportIndex* import_index;
 	console::ConsoleManager* console_manager;
 	console::Console* console;
 	console::ConsolePanel* console_panel;
@@ -124,11 +125,16 @@ const float GRAB_MOVE_FINE_SPEED = 250.0f;
 
 fn int main(String[] args)
 {
-	rl::set_config_flags(
-		(RLConfigFlag)(rl::RLConfigFlag.WINDOW_RESIZABLE | rl::RLConfigFlag.VSYNC_HINT
-			| rl::RLConfigFlag.WINDOW_HIGHDPI)
-	);
-	rl::init_window(1280, 720, "Yun");
+	bool visual_window = false;
+	for (usz i = 1; i < args.len; i++)
+	{
+		if (args[i].starts_with("--visual-suite=")) visual_window = true;
+	}
+	RLConfigFlag window_flags = (RLConfigFlag)(rl::RLConfigFlag.WINDOW_RESIZABLE | rl::RLConfigFlag.VSYNC_HINT
+		| rl::RLConfigFlag.WINDOW_HIGHDPI);
+	if (visual_window) window_flags = (RLConfigFlag)rl::RLConfigFlag.VSYNC_HINT;
+	rl::set_config_flags(window_flags);
+	rl::init_window(VISUAL_WINDOW_WIDTH, VISUAL_WINDOW_HEIGHT, "Yun");
 	defer rl::close_window();
 	rl::set_target_fps(60);
 	rl::set_exit_key(rl::RLKeyboardKey.NONE);
@@ -380,7 +386,14 @@ fn int main(String[] args)
 		}
 		else
 		{
-			config.load((String)resolved);
+			if (visual_dir.len > 0)
+			{
+				visual_suite_prepare_config(&config, (String)resolved);
+			}
+			else
+			{
+				config.load((String)resolved);
+			}
 			apply_settings(
 				&config,
 				&fonts,
@@ -401,7 +414,14 @@ fn int main(String[] args)
 	}
 	else
 	{
-		config.load("");
+		if (visual_dir.len > 0)
+		{
+			visual_suite_prepare_config(&config, "");
+		}
+		else
+		{
+			config.load("");
+		}
 		apply_settings(
 			&config,
 			&fonts,
@@ -472,6 +492,7 @@ fn int main(String[] args)
 		.definition_menu = &definition_menu,
 		.search = &search,
 		.symbols = &symbols,
+		.import_index = &import_index,
 		.console_manager = &console_manager,
 		.console = console,
 		.console_panel = console_panel,
@@ -579,27 +600,32 @@ fn int main(String[] args)
 		double update_ms   = 0.0;
 		double draw_ms     = 0.0;
 		float dt           = math::min(rl::get_frame_time(), canvas::MAX_FRAME_DT);
-		update_dpi(
-			&fonts,
-			&config,
-			&canvas,
-			&font,
-			&editor_font,
-			ui_size,
-			font_size,
-			&metrics,
-			&dpi_ready,
-			&dpi_font_scale,
-			&dpi_layout_scale
-		);
+		if (visual_dir.len > 0) dt = VISUAL_FRAME_DT;
+		double frame_now = visual_suite_frame_now(visual_dir.len > 0, dt);
+		if (visual_dir.len == 0)
+		{
+			update_dpi(
+				&fonts,
+				&config,
+				&canvas,
+				&font,
+				&editor_font,
+				ui_size,
+				font_size,
+				&metrics,
+				&dpi_ready,
+				&dpi_font_scale,
+				&dpi_layout_scale
+			);
+		}
 		HoverInfo hover    = { };
 		bool arrow_hovered = arrow_hovered_cache;
 		double scan_t0     = rl::get_time();
-		search.pump(&project, rl::get_time());
-		symbols.pump(&project, rl::get_time());
+		search.pump(&project, frame_now);
+		symbols.pump(&project, frame_now);
 		if (project_open)
 		{
-			git_state.update((String)project.root, project.cards_revision, rl::get_time(), rl::is_window_focused());
+			git_state.update((String)project.root, project.cards_revision, frame_now, rl::is_window_focused());
 		}
 		if (diff_view.sync(&git_state))
 		{
@@ -672,9 +698,9 @@ fn int main(String[] args)
 			diagnostics_logged = true;
 			log_ui_diagnostics(&project);
 		}
-		if (project_open && rl::get_time() - last_recovery_journal >= 2.0)
+		if (project_open && frame_now - last_recovery_journal >= 2.0)
 		{
-			last_recovery_journal = rl::get_time();
+			last_recovery_journal = frame_now;
 			bool dirty = false;
 			for (sz i = 0; i < project.cards.len(); i++)
 			{
@@ -816,7 +842,7 @@ fn int main(String[] args)
 					if (chosen < (int)pending_actions.len())
 					{
 						lsp::CodeActionItem* action = &pending_actions[(sz)chosen];
-						if (project.apply_workspace_edit(&action.edit, rl::get_time()))
+						if (project.apply_workspace_edit(&action.edit, frame_now))
 						{
 							notifier.push("Applied code action");
 						}
@@ -1284,7 +1310,7 @@ fn int main(String[] args)
 		}
 		else if (search.open)
 		{
-			double search_now           = rl::get_time();
+			double search_now           = frame_now;
 			search::SearchTarget target = search.update(&keymap, &project, search_now);
 			if (target.valid)
 			{
@@ -1345,7 +1371,7 @@ fn int main(String[] args)
 		}
 		else if (symbols.open)
 		{
-			symbols::SymbolTarget target = symbols.update(&keymap, &project, rl::get_time());
+			symbols::SymbolTarget target = symbols.update(&keymap, &project, frame_now);
 			if (target.valid)
 			{
 				symbols.close();
@@ -1414,7 +1440,7 @@ fn int main(String[] args)
 			bool over_connections = connections.contains_screen(mouse);
 			if (diff_view.open)
 			{
-				diff_view.update(&git_state, &canvas, rl::get_time());
+				diff_view.update(&git_state, &canvas, frame_now);
 				if (diff_view.close_requested)
 				{
 					diff_view.close_requested = false;
@@ -1423,7 +1449,7 @@ fn int main(String[] args)
 			}
 			if (conflict_view.open)
 			{
-				conflict_view.update(&git_state, &canvas, rl::get_time());
+				conflict_view.update(&git_state, &canvas, frame_now);
 				if (conflict_view.close_requested)
 				{
 					conflict_view.close_requested = false;
@@ -1432,7 +1458,7 @@ fn int main(String[] args)
 			}
 			if (history_view.open && !diff_view.open && !conflict_view.open)
 			{
-				history_view.update(&git_state, &canvas, rl::get_time());
+				history_view.update(&git_state, &canvas, frame_now);
 				if (history_view.close_requested)
 				{
 					history_view.close_requested = false;
@@ -1466,7 +1492,7 @@ fn int main(String[] args)
 			}
 			if (!diff_view.open && !conflict_view.open && !history_view.open)
 			{
-				git_panel.update(&git_state, &canvas, rl::get_time(), ui_mode == UiMode.SCM, editors_dirty);
+				git_panel.update(&git_state, &canvas, frame_now, ui_mode == UiMode.SCM, editors_dirty);
 			}
 			if (git_panel.focus_requested)
 			{
@@ -1545,7 +1571,7 @@ fn int main(String[] args)
 							settings::SettingLayer.GLOBAL
 						);
 						config.save_global();
-						font_indicator_until = rl::get_time() + 1.2;
+						font_indicator_until = frame_now + 1.2;
 					}
 					font_wheel = true;
 				}
@@ -1790,7 +1816,7 @@ fn int main(String[] args)
 						rl::RLKeyboardKey.KP_SUBTRACT
 					)) move_cmd = (int)commands::CommandId.ZOOM_OUT;
 					int held_dir    = held_move_dir(&keymap);
-					double move_now = rl::get_time();
+					double move_now = frame_now;
 					if (move_cmd >= 0)
 					{
 						run_command((commands::CommandId)move_cmd, &app);
@@ -2022,16 +2048,16 @@ fn int main(String[] args)
 				case vim::Request.SEARCH_PREV:
 					vim_repeat_search(&app, true);
 			}
-			if (project.autosave_enabled && rl::get_time() - project.last_autosave >= project.autosave_interval)
+			if (project.autosave_enabled && frame_now - project.last_autosave >= project.autosave_interval)
 			{
-				project.last_autosave = rl::get_time();
+				project.last_autosave = frame_now;
 				for (sz i = 0; i < project.cards.len(); i++)
 				{
 					if (project.cards[i].dirty && project.cards[i].buffer)
 					{
 						if (editor::save_buffer(&project.cards[i], project.allocator))
 						{
-							git_state.mark_dirty(rl::get_time());
+							git_state.mark_dirty(frame_now);
 							mods.dispatch_file_save((int)i);
 						}
 					}
@@ -2078,15 +2104,20 @@ fn int main(String[] args)
 				find_bar.mark_dirty();
 				if (project.focused >= 0 && project.focused < (int)project.cards.len())
 				{
-					import_index.note_edit((String)project.cards[project.focused].path, rl::get_time());
-					symbols.note_edit((String)project.cards[project.focused].path, rl::get_time());
+					import_index.note_edit((String)project.cards[project.focused].path, frame_now);
+					symbols.note_edit((String)project.cards[project.focused].path, frame_now);
 				}
 			}
-			import_index.flush_edits(&project, rl::get_time());
+			import_index.flush_edits(&project, frame_now);
 			import_index.sync(&project);
 			import_index.refresh_card_paths(&project);
 			double imports_t0 = rl::get_time();
 			imports::ImportIndex.pump(&import_index, &project);
+			if (visual_dir.len > 0)
+			{
+				import_index.cache_dirty = false;
+				symbols.cache_dirty = false;
+			}
 			scan_ms += (rl::get_time() - imports_t0) * 1000.0;
 			if (over_top || font_wheel) canvas.block_zoom = true;
 			canvas.block_pan = project.focus_card >= 0;
@@ -2138,13 +2169,13 @@ fn int main(String[] args)
 			}
 		}
 
-		lsp.update(rl::get_time());
+		lsp.update(frame_now);
 
 		List{lsp::FormattingEdit} formatting_edits = { };
 		String formatting_path                     = "";
 		if (lsp::lsp_take_formatting(&formatting_edits, &formatting_path))
 		{
-			if (project.apply_formatting(formatting_path, &formatting_edits, rl::get_time()))
+			if (project.apply_formatting(formatting_path, &formatting_edits, frame_now))
 			{
 				notifier.push("Formatted");
 			}
@@ -2166,7 +2197,7 @@ fn int main(String[] args)
 			completion::completion_poll(completion_card.buffer, completion_card.cursor);
 		}
 
-		lsp.update_hover(rl::get_time(), hover.over && !arrow_hovered, hover.path, hover.table, hover.offset);
+		lsp.update_hover(frame_now, hover.over && !arrow_hovered, hover.path, hover.table, hover.offset);
 
 		List{lsp::DefinitionTarget} definitions = { };
 		if (lsp::lsp_take_definition(&definitions))
@@ -2277,7 +2308,7 @@ fn int main(String[] args)
 		lsp::WorkspaceEdit rename_edit = { };
 		if (lsp::lsp_take_rename(&rename_edit))
 		{
-			if (project.apply_workspace_edit(&rename_edit, rl::get_time()))
+			if (project.apply_workspace_edit(&rename_edit, frame_now))
 			{
 				notifier.push("Renamed");
 			}
@@ -2373,8 +2404,8 @@ fn int main(String[] args)
 		if (lsp_card && lsp_card.buffer)
 		{
 			lsp::lsp_update_document_symbols((String)lsp_card.path);
-			lsp::lsp_update_semantic_tokens(rl::get_time(), (String)lsp_card.path);
-			lsp::lsp_update_signature(rl::get_time(), (String)lsp_card.path, lsp_card.buffer, lsp_card.cursor);
+			lsp::lsp_update_semantic_tokens(frame_now, (String)lsp_card.path);
+			lsp::lsp_update_signature(frame_now, (String)lsp_card.path, lsp_card.buffer, lsp_card.cursor);
 		}
 
 		notifier.update(dt);
@@ -2445,7 +2476,7 @@ fn int main(String[] args)
 			}
 			mods.draw(mods::ModOverlay.BELOW);
 			draw_ms += (rl::get_time() - draw_t0) * 1000.0;
-			if (rl::get_time() < font_indicator_until)
+			if (frame_now < font_indicator_until)
 			{
 				@pool()
 				{
@@ -2743,8 +2774,8 @@ fn int main(String[] args)
 	if (project_open && !app.suppress_workspace_save)
 	{
 		(void)recovery::checkpoint(&project, &canvas, &console_manager);
-		if (import_index.cache_dirty) import_index.save_cache(&project);
-		if (symbols.cache_dirty) symbols.save_cache(&project);
+		if (visual_dir.len == 0 && import_index.cache_dirty) import_index.save_cache(&project);
+		if (visual_dir.len == 0 && symbols.cache_dirty) symbols.save_cache(&project);
 	}
-	return 0;
+	return visual_suite_exit_code();
 }
