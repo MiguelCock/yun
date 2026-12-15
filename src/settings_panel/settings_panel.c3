@@ -1326,6 +1326,23 @@ fn void Panel.reveal_selected(&self)
 	}
 }
 
+fn float Panel.rows_view_height(&self)
+{
+	Rect panel   = self.panel_rect();
+	float height = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT) - self.list_y();
+	return height > 0.0f ? height : 0.0f;
+}
+
+fn float row_view_height(RowKind kind)
+{
+	return (float)ui::px(kind == RowKind.HEADER ? HEADER_HEIGHT : ROW_HEIGHT);
+}
+
+fn bool row_fits_viewport(float y, float row_height, float limit)
+{
+	return y < limit && y + row_height <= limit + 0.5f;
+}
+
 fn void Panel.clamp_scroll(&self)
 {
 	if (self.page == settings::SettingPage.KEYS)
@@ -1335,13 +1352,24 @@ fn void Panel.clamp_scroll(&self)
 		return;
 	}
 	int rows = (int)self.rows.len();
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	int visible = self.visible_rows();
-	if (self.selected >= self.scroll + visible) self.scroll = self.selected - visible + 1;
-	int max_scroll = rows - visible;
-	if (max_scroll < 0) max_scroll = 0;
-	if (self.scroll > max_scroll) self.scroll = max_scroll;
+	if (rows == 0)
+	{
+		self.scroll = 0;
+		return;
+	}
+	if (self.selected < 0) self.selected = 0;
+	if (self.selected >= rows) self.selected = rows - 1;
 	if (self.scroll < 0) self.scroll = 0;
+	if (self.scroll >= rows) self.scroll = rows - 1;
+	if (self.selected < self.scroll) self.scroll = self.selected;
+	float view = self.rows_view_height();
+	while (self.scroll < self.selected)
+	{
+		float used = 0.0f;
+		for (int i = self.scroll; i <= self.selected; i++) used += row_view_height(self.rows[i].kind);
+		if (used <= view + 0.5f) break;
+		self.scroll++;
+	}
 }
 
 fn void Panel.move_selection(&self, int delta)
@@ -1691,10 +1719,18 @@ fn float Panel.list_y(&self)
 
 fn int Panel.visible_rows(&self)
 {
-	Rect panel   = self.panel_rect();
-	float footer = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
-	int rows     = (int)((footer - self.list_y()) / (float)ui::px(ROW_HEIGHT));
-	return rows > 0 ? rows : 1;
+	float view = self.rows_view_height();
+	if (view <= 0.0f) return 1;
+	float used = 0.0f;
+	int count  = 0;
+	for (int i = self.scroll; i < (int)self.rows.len(); i++)
+	{
+		float height = row_view_height(self.rows[i].kind);
+		if (used + height > view + 0.5f) break;
+		used += height;
+		count++;
+	}
+	return count > 0 ? count : 1;
 }
 
 fn float Panel.keys_list_top(&self)
@@ -1868,8 +1904,8 @@ fn int Panel.row_at(&self, RLVector2 mouse)
 	int index   = self.scroll;
 	while (index < (int)self.rows.len())
 	{
-		float h = self.rows[index].kind == RowKind.HEADER ? (float)ui::px(HEADER_HEIGHT) : (float)ui::px(ROW_HEIGHT);
-		if (mouse[1] >= y && mouse[1] < y + h) return index;
+		float h = row_view_height(self.rows[index].kind);
+		if (mouse[1] >= y && mouse[1] < y + h && mouse[1] < limit) return index;
 		y += h;
 		if (y > limit) break;
 		index++;

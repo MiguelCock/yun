@@ -520,7 +520,6 @@ fn void Project.toggle_collapse(&self, int index)
 	}
 	bool expanding = self.folders[index].collapsed;
 	self.folders[index].collapsed = !self.folders[index].collapsed;
-	if (expanding) self.collapse_descendants(index);
 	if (self.bounds_batch_depth > 0)
 	{
 		self.bounds_batch_pending = true;

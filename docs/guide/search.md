@@ -31,7 +31,7 @@ server is running.
 
 ## Connections
 
-`Ctrl+Shift+I` opens the **Connections** panel for the focused card. It lists:
+`Ctrl+Shift+I` or the top-bar Connections action opens the **Connections** panel for the focused card. It lists:
 
 - outgoing imports and the files they resolve to;
 - incoming importers;

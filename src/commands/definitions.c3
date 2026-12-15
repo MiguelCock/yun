@@ -1203,8 +1203,9 @@ const CommandDef[] COMMAND_DEFS = {
 		.id = CommandId.TOGGLE_CONNECTIONS,
 		.description = "Open or close the connections panel.",
 		.label = "Connections",
+		.bar_label = "Connections",
 		.shortcut = "Ctrl+Shift+I",
-		.in_top_bar = false,
+		.in_top_bar = true,
 		.contexts = CTX_GLOBAL,
 	},
 	{
@@ -1251,6 +1252,7 @@ const CommandId[] TOP_BAR_COMMANDS = {
 	CommandId.SEARCH_REPLACE_PROJECT,
 	CommandId.TOGGLE_SCM,
 	CommandId.TOGGLE_CONSOLE,
+	CommandId.TOGGLE_CONNECTIONS,
 	CommandId.TOGGLE_ARROWS_OVERLAY,
 	CommandId.TOGGLE_SETTINGS,
 };

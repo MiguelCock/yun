@@ -898,10 +898,10 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.TOGGLE_CONSOLE:
 
 			{
-				if (app.console_manager.visible && *app.ui_mode == UiMode.CONSOLE)
+				if (app.console_manager.visible)
 				{
 					app.console_manager.close();
-					*app.ui_mode = *app.console_saved_mode;
+					if (*app.ui_mode == UiMode.CONSOLE) *app.ui_mode = *app.console_saved_mode;
 				}
 				else
 				{
@@ -912,10 +912,10 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.TOGGLE_SCM:
 
 			{
-				if (app.git_panel.visible && *app.ui_mode == UiMode.SCM)
+				if (app.git_panel.visible)
 				{
 					app.git_panel.close();
-					*app.ui_mode = *app.scm_saved_mode;
+					if (*app.ui_mode == UiMode.SCM) *app.ui_mode = *app.scm_saved_mode;
 				}
 				else
 				{

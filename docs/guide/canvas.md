@@ -61,11 +61,12 @@ session. The layout is saved with the workspace.
 A freshly opened project starts with every folder collapsed. A collapsed folder
 keeps a compact folder body with its name, file count, and a preview, so it stays
 visible and grouped before the cards. Entering a folder (`Enter` or a
-double-click) reveals its files and child folders, collapses every descendant
-folder, and re-flows the canvas when the expanded content would overlap its
-neighbours. The `+` tab expands or collapses a folder in place unless it needs
-space. The expanded content uses the folder's content bounds. Folder bodies are saved in the workspace, and older
-workspaces are re-laid out once when upgraded.
+double-click) reveals its files and child folders while preserving each child
+folder's open or collapsed state, and re-flows the canvas when the expanded
+content would overlap its neighbours. The `+` tab expands or collapses a folder
+in place unless it needs space. The expanded content uses the folder's content
+bounds. Folder bodies are saved in the workspace, and older workspaces are
+re-laid out once when upgraded.
 
 The camera fits visible content on first open, with a floor controlled by
 `canvas.fit_min_zoom`.

@@ -2014,38 +2014,81 @@ fn void test_collapsed_bodies_group_with_cards()
 		p.destroy();
 	};
 }
-fn void test_opening_folder_collapses_descendants()
+fn void test_opening_folder_keeps_open_subfolder_visible()
 {
 	@pool()
 	{
 		Project p;
 		p.init(tmem);
 		p.root = (Path)"/root".copy(tmem);
-		int a = p.add_folder("/root/a", ROOT_FOLDER);
-		int b = p.add_folder("/root/a/b", a);
+		int a      = p.add_folder("/root/a", ROOT_FOLDER);
+		int b      = p.add_folder("/root/a/b", a);
+		int c      = p.add_folder("/root/a/c", a);
+		int card_b = (int)p.cards.len();
+		p.cards.push(
+			{
+				.path = (Path)"/root/a/b/b.c3".copy(tmem),
+				.name = "b.c3".copy(tmem),
+				.folder = b,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/a/c/c.c3".copy(tmem),
+				.name = "c.c3".copy(tmem),
+				.folder = c,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f },
+			}
+		);
 		p.folders[a].collapsed = true;
 		p.folders[b].collapsed = false;
+		p.folders[c].collapsed = true;
+		p.layout();
 		p.enter_folder(a);
 		assert(!p.folders[a].collapsed);
-		assert(p.folders[b].collapsed);
+		assert(!p.folders[b].collapsed);
+		assert(p.folders[c].collapsed);
+		assert(p.cluster_visible(b));
+		assert(p.cluster_visible(c));
+		assert(p.card_visible(card_b));
+		assert(!p.card_visible(card_b + 1));
+		Rect rb = p.cluster_visual_bounds(b);
+		Rect rc = p.cluster_visual_bounds(c);
+		assert(rb.width > 0.0f && rb.height > 0.0f);
+		assert(rc.width > 0.0f && rc.height > 0.0f);
 		p.destroy();
 	};
 }
 
-fn void test_title_expansion_collapses_descendants()
+fn void test_title_expansion_keeps_subfolders_visible()
 {
 	@pool()
 	{
 		Project p;
 		p.init(tmem);
 		p.root = (Path)"/root".copy(tmem);
-		int a = p.add_folder("/root/a", ROOT_FOLDER);
-		int b = p.add_folder("/root/a/b", a);
+		int a      = p.add_folder("/root/a", ROOT_FOLDER);
+		int b      = p.add_folder("/root/a/b", a);
+		int card_b = (int)p.cards.len();
+		p.cards.push(
+			{
+				.path = (Path)"/root/a/b/b.c3".copy(tmem),
+				.name = "b.c3".copy(tmem),
+				.folder = b,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f },
+			}
+		);
 		p.folders[a].collapsed = true;
 		p.folders[b].collapsed = false;
+		p.layout();
 		p.toggle_collapse(a);
 		assert(!p.folders[a].collapsed);
-		assert(p.folders[b].collapsed);
+		assert(!p.folders[b].collapsed);
+		assert(p.cluster_visible(b));
+		assert(p.card_visible(card_b));
+		Rect rb = p.cluster_visual_bounds(b);
+		assert(rb.width > 0.0f && rb.height > 0.0f);
 		p.destroy();
 	};
 }

@@ -375,6 +375,8 @@ fn icons::IconKind icon_for_command(commands::CommandId id)
 			return icons::IconKind.GIT;
 		case commands::CommandId.TOGGLE_CONSOLE:
 			return icons::IconKind.CONSOLE;
+		case commands::CommandId.TOGGLE_CONNECTIONS:
+			return icons::IconKind.CONNECTIONS;
 		case commands::CommandId.SEARCH_PROJECT:
 		case commands::CommandId.SEARCH_REPLACE_PROJECT:
 			return icons::IconKind.SEARCH;
