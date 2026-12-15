@@ -3659,8 +3659,14 @@ fn int main(String[] args)
 				{
 					if (chosen == 0)
 					{
-						editor::reload_buffer(&project.cards[index], project.allocator);
-						import_index.rescan(&project, index);
+						if (editor::reload_buffer(&project.cards[index], project.allocator))
+						{
+							import_index.rescan(&project, index);
+						}
+						else
+						{
+							notifier.push("Could not reload file");
+						}
 					}
 					else
 					{
