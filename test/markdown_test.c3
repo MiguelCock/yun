@@ -405,3 +405,97 @@ fn void test_table_alignment_runs()
 		l.runs.free();
 	};
 }
+fn void test_view_reuses_document_on_relayout()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "# A\n\nhello **world**\n");
+		View* view = view_create(tmem);
+		view_ensure(view, &t, 80.0f, 8.0f, 10.0f, 10.0f);
+		MdDocument* first_doc  = view.doc;
+		MdLayout* first_layout = view.layout;
+		assert(first_doc != null && first_layout != null);
+		assert(first_doc.blocks.len() == 2);
+
+		view_ensure(view, &t, 60.0f, 8.0f, 10.0f, 10.0f);
+		assert(view.doc == first_doc);
+		assert(view.layout != first_layout);
+		assert(view.layout != null);
+
+		MdDocument* doc_after  = view.doc;
+		MdLayout* layout_after = view.layout;
+		view_mark_dirty(view);
+		view_ensure(view, &t, 60.0f, 8.0f, 10.0f, 10.0f);
+		assert(view.doc == doc_after);
+		assert(view.layout == layout_after);
+		assert(!view.dirty);
+
+		(void)t.insert(0, "# B\n\n");
+		view_mark_dirty(view);
+		view_ensure(view, &t, 60.0f, 8.0f, 10.0f, 10.0f);
+		assert(view.doc != doc_after);
+		assert(view.layout != layout_after);
+		assert(view.doc.blocks.len() == 3);
+		assert(view.doc.blocks[0].text.compare_to("B") == 0);
+
+		view_destroy(view, tmem);
+		t.destroy();
+	};
+}
+
+fn void test_view_invalidates_replaced_table()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "# Original\n");
+		View* view = view_create(tmem);
+		view_ensure(view, &t, 80.0f, 8.0f, 10.0f, 10.0f);
+		assert(view.doc.blocks[0].text.compare_to("Original") == 0);
+
+		PieceTable replacement;
+		replacement.init_from_buffer(tmem, "# Replaced\n");
+		t.destroy();
+		t = replacement;
+		view_mark_dirty(view);
+		view_ensure(view, &t, 80.0f, 8.0f, 10.0f, 10.0f);
+		assert(view.doc.blocks.len() == 1);
+		assert(view.doc.blocks[0].text.compare_to("Replaced") == 0);
+		assert(view.layout != null);
+
+		view_destroy(view, tmem);
+		t.destroy();
+	};
+}
+
+fn void test_view_block_offset_matches_linear()
+{
+	@pool()
+	{
+		MdDocument* doc = parse(
+			tmem,
+			"# A\n\npara\n\n- one\n- two\n\n> quote\n\n```\ncode\n```\n\n| x | y |\n| --- | --- |\n| 1 | 2 |\n"
+		);
+		MdLayout* l = layout(tmem, doc, 80.0f, 8.0f, 10.0f, 10.0f);
+		View view   = { .layout = l };
+		for (float y = -4.0f; y < l.height + 20.0f; y += 3.5f)
+		{
+			usz expected = 0;
+			foreach (MdAnchor a : l.anchors)
+			{
+				if (a.y <= y)
+				{
+					expected = a.offset;
+				}
+				else
+				{
+					break;
+				}
+			}
+			assert(view_block_offset_at(&view, y) == expected);
+		}
+		free_layout(l, tmem);
+		free_document(doc, tmem);
+	};
+}

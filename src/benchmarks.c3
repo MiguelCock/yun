@@ -10,6 +10,7 @@ import tree_sitter;
 import yun::highlight;
 import yun::imports;
 import yun::language;
+import yun::markdown;
 import yun::project;
 import yun::skin;
 import yun::text;
@@ -38,6 +39,17 @@ text::PieceTable g_bench_table;
 highlight::Highlighter* g_bench_highlighter;
 List{highlight::Span} g_bench_runs;
 bool g_bench_highlight_ready = false;
+
+text::PieceTable g_bench_parse_table;
+highlight::Highlighter* g_bench_parse_highlighter;
+usz g_bench_parse_offset = 0;
+int g_bench_parse_toggle = 0;
+bool g_bench_parse_ready = false;
+
+text::PieceTable g_bench_markdown_table;
+markdown::View* g_bench_markdown_view;
+bool g_bench_markdown_ready  = false;
+float g_bench_markdown_width = 420.0f;
 
 macro void ensure_bench_project()
 {
@@ -345,4 +357,84 @@ fn void bench_skin_budget_plan() @benchmark
 		total += (int)skin::frames_memory_bytes(512, 512, active);
 	}
 	g_bench_counter += total;
+}
+
+macro void ensure_bench_parse()
+{
+	if (!g_bench_parse_ready)
+	{
+		DString src;
+		src.init(mem, 4096);
+		for (int i = 0; i < 10; i++)
+		{
+			(void)src.appendf("fn int p%d(int a, int b) { return a + b; } // note\n", i);
+		}
+		String source = src.str_view().copy(mem);
+		src.free();
+		g_bench_parse_table.init_from_buffer(mem, source);
+		g_bench_parse_offset = g_bench_parse_table.line_start(0) + 8;
+		g_bench_parse_highlighter = highlight::create(mem, &g_bench_parse_table, "parse.c3");
+		g_bench_parse_highlighter.ensure_parsed();
+		g_bench_parse_ready = true;
+	}
+}
+
+fn void bench_highlight_parse() @benchmark
+{
+	ensure_bench_parse();
+	if (g_bench_parse_toggle == 0)
+	{
+		(void)g_bench_parse_table.insert(g_bench_parse_offset, "x");
+	}
+	else
+	{
+		(void)g_bench_parse_table.delete(g_bench_parse_offset, 1);
+	}
+	g_bench_parse_toggle ^= 1;
+	g_bench_parse_highlighter.mark_dirty();
+	g_bench_parse_highlighter.ensure_parsed();
+}
+
+macro void ensure_bench_markdown()
+{
+	if (!g_bench_markdown_ready)
+	{
+		DString src;
+		src.init(mem, 8192);
+		(void)src.append_string("# Benchmark document\n\n");
+		for (int i = 0; i < 16; i++)
+		{
+			(void)src.appendf(
+				"Paragraph %d with **strong**, *emphasis*, `code`, and [a link](https://example.com/%d).\n\n",
+				i,
+				i
+			);
+			(void)src.appendf("- item %d\n- second item with `inline code`\n\n", i);
+			if (i % 4 == 0)
+			{
+				(void)src.append_string("```c\nint value = 42; // code\nreturn value + 1;\n```\n\n");
+			}
+		}
+		(void)src.append_string("| Name | Type |\n| --- | --- |\n| x | i32 |\n\n> quoted text\n");
+		String source = src.str_view().copy(mem);
+		src.free();
+		g_bench_markdown_table.init_from_buffer(mem, source);
+		g_bench_markdown_view = markdown::view_create(mem);
+		markdown::view_ensure(
+			g_bench_markdown_view,
+			&g_bench_markdown_table,
+			g_bench_markdown_width,
+			8.0f,
+			16.0f,
+			20.0f
+		);
+		g_bench_markdown_ready = true;
+	}
+}
+
+fn void bench_markdown_relayout() @benchmark
+{
+	ensure_bench_markdown();
+	g_bench_markdown_width = g_bench_markdown_width == 420.0f ? 424.0f : 420.0f;
+	markdown::view_ensure(g_bench_markdown_view, &g_bench_markdown_table, g_bench_markdown_width, 8.0f, 16.0f, 20.0f);
 }
