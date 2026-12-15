@@ -1,6 +1,7 @@
 module yun::theme @test;
 
 import raylib6::rl;
+import yun::test_support;
 
 fn void test_registry_non_empty()
 {
@@ -11,6 +12,7 @@ fn void test_registry_non_empty()
 
 fn void test_set_by_name_and_aliases()
 {
+	defer test_support::reset_theme();
 	assert(set_by_name("yun_dark"));
 	assert(current_name().compare_to("yun_dark") == 0);
 
@@ -29,6 +31,7 @@ fn void test_set_by_name_and_aliases()
 
 fn void test_set_index_updates_current()
 {
+	defer test_support::reset_theme();
 	set_index(index_of("nord"));
 	assert(current_name().compare_to("nord") == 0);
 	Theme* t = current();
@@ -37,6 +40,7 @@ fn void test_set_index_updates_current()
 
 fn void test_palettes_differ()
 {
+	defer test_support::reset_theme();
 	set_by_name("yun_dark");
 	RLColor dark_bg = current().window_bg;
 	set_by_name("yun_light");
@@ -46,6 +50,7 @@ fn void test_palettes_differ()
 
 fn void test_next_cycles()
 {
+	defer test_support::reset_theme();
 	set_index(0);
 	next();
 	assert(index() == 1);
@@ -59,6 +64,7 @@ macro bool same_color(a, b)
 
 fn void test_derived_syntax_colors()
 {
+	defer test_support::reset_theme();
 	for (int i = 0; i < count(); i++)
 	{
 		set_index(i);
