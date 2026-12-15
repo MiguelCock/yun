@@ -4,6 +4,10 @@ Captured: 2026-12-14 (worktree `/tmp/opencode/wt-445-perf-baseline`, branch `445
 Commit under test: `e01ddbbcc57536581024780cab103eb038b1fe5a` (`#448 keep LSP documents registered across root and server restarts (#449)`)
 Scope: measurement/report only. No application code, tests, or repo docs were changed. The main checkout's `.yun` was only read (its `workspace.json` mtime is unchanged).
 
+For the current reproducible O2 workflow and CI trend artifacts, see
+[benchmarking and CI trends](benchmarking.md). This page records the original
+one-off capture and its findings.
+
 ---
 
 ## 1. Environment and caveats
