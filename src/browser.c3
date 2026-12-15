@@ -171,41 +171,36 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 {
 	if (!self.open) return;
 
-	int width  = ui::px(BROWSER_WIDTH);
-	int height = ui::px(BROWSER_HEIGHT);
-	int row_h  = ui::px(ROW_HEIGHT);
-	int x      = (rl::get_screen_width() - width) / 2;
-	int y      = (rl::get_screen_height() - height) / 2;
-	Rect panel = { .x = (float)x, .y = (float)y, .width = (float)width, .height = (float)height };
-	ui::rounded_rect(panel, ui::corner_radius(), theme::current().panel_bg);
-	ui::rounded_top(
-		{ .x = (float)x, .y = (float)y, .width = (float)width, .height = (float)ui::px(28) },
-		ui::corner_radius(),
-		theme::current()
-		.panel_bg_alt);
-	ui::rounded_rect_lines(panel, ui::corner_radius(), 1.0f, theme::current().panel_border);
-	rl::draw_text_ex(
+	int width            = ui::px(BROWSER_WIDTH);
+	int height           = ui::px(BROWSER_HEIGHT);
+	int row_h            = ui::px(ROW_HEIGHT);
+	int x                = (rl::get_screen_width() - width) / 2;
+	int y                = (rl::get_screen_height() - height) / 2;
+	Rect panel           = { .x = (float)x, .y = (float)y, .width = (float)width, .height = (float)height };
+	ui::PanelStyle style = ui::panel_style();
+	ui::panel_draw(panel, style);
+	ui::panel_header_draw(
 		ui::font(),
-		(ZString)self.dir.ptr,
-		{ (float)(x + ui::px(10)), (float)(y + ui::px(6)) },
+		ui::panel_header_rect(panel, (float)ui::px(28)),
+		(String)self.dir,
 		(float)ui::tpx(16),
-		0.0f,
-		theme::current()
-		.panel_text);
+		style
+	);
 
-	int last = math::min(self.scroll + VISIBLE_ROWS, self.rows());
+	ui::ListRowStyle row_style = ui::list_row_style();
+	int last                   = math::min(self.scroll + VISIBLE_ROWS, self.rows());
 	for (int i = self.scroll; i < last; i++)
 	{
 		int row_y = y + ui::px(36) + (i - self.scroll) * row_h;
-		if (i == self.selected) ui::row(
-			{
-				.x = (float)(x + ui::px(4)),
-				.y = (float)(row_y - ui::px(2)),
-				.width = (float)(width - ui::px(8)),
-				.height = (float)row_h,
-			},
-			theme::current()
-			.panel_selected);
+		Rect row_rect = {
+			.x = (float)(x + ui::px(4)),
+			.y = (float)(row_y - ui::px(2)),
+			.width = (float)(width - ui::px(8)),
+			.height = (float)row_h,
+		};
+		ui::ControlState row_state = ui::control_state_from({ .selected = i == self.selected });
+		RLColor row_fill           = ui::list_row_fill(row_state, row_style);
+		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
 		String label    = self.row_label(i);
 		float icon_size = (float)ui::px(16);
 		bool has_icon = icons::draw_folder(
@@ -253,12 +248,10 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 		}
 	}
 
-	rl::draw_text_ex(
+	ui::footer_draw(
 		ui::font(),
+		ui::footer_rect(panel, (float)ui::px(28)),
 		"Enter: open/select    Backspace: up    Esc: cancel",
-		{ (float)(x + ui::px(10)), (float)(y + height - ui::px(24)) },
-		(float)ui::tpx(14),
-		0.0f,
-		theme::current()
-		.panel_text);
+		(float)ui::tpx(14)
+	);
 }

@@ -544,10 +544,11 @@ fn void draw_text(RLFont font, String text, float x, float y, float size, RLColo
 
 fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 {
-	Rect area = preview_area(panel);
-	float pad = (float)ui::px(10);
-	ui::rounded_rect(area, ui::corner_radius(), theme::current().panel_bg_alt);
-	ui::rounded_rect_lines(area, ui::corner_radius(), 1.0f, theme::current().panel_border);
+	Rect area                    = preview_area(panel);
+	float pad                    = (float)ui::px(10);
+	ui::PanelStyle preview_style = ui::panel_style();
+	preview_style.fill = theme::current().panel_bg_alt;
+	ui::panel_draw(area, preview_style);
 	Rect inner = {
 		.x = area.x + pad,
 		.y = area.y + pad,
@@ -639,39 +640,22 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 fn void ImagePicker.draw(&self)
 {
 	if (!self.open) return;
-	Rect panel  = self.panel_rect();
-	RLFont font = ui::font();
-	ui::rounded_rect(panel, ui::corner_radius(), theme::current().panel_bg);
-	ui::rounded_top(
-		{
-			.x = panel.x,
-			.y = panel.y,
-			.width = panel.width,
-			.height = (float)ui::px(HEADER_HEIGHT),
-		},
-		ui::corner_radius(),
-		theme::current()
-		.panel_bg_alt);
-	ui::rounded_rect_lines(panel, ui::corner_radius(), 1.0f, theme::current().panel_border);
+	Rect panel           = self.panel_rect();
+	RLFont font          = ui::font();
+	ui::PanelStyle style = ui::panel_style();
+	ui::panel_draw(panel, style);
+	Rect header = ui::panel_header_rect(panel, (float)ui::px(HEADER_HEIGHT));
+	@pool()
+	{
+		String title = self.dir.len > 0 ? self.dir : "Select an image";
+		String shown = ui::elide_text(font, title, (float)ui::tpx(16), list_width(panel) - (float)ui::px(20));
+		ui::panel_header_draw(font, header, shown, (float)ui::tpx(16), style);
+	};
 
-	rl::begin_scissor_mode(
-		(int)panel.x + ui::px(10),
-		(int)panel.y,
-		(int)list_width(panel) - ui::px(20),
-		ui::px(HEADER_HEIGHT)
-	);
-	draw_text(
-		font,
-		self.dir.len > 0 ? self.dir : "Select an image",
-		panel.x + (float)ui::px(10),
-		panel.y + (float)ui::px(6),
-		(float)ui::tpx(16),
-		theme::current()
-		.panel_text);
-	rl::end_scissor_mode();
-
-	int top  = (int)panel.y + ui::px(HEADER_HEIGHT) + ui::px(8);
-	int last = math::min(self.scroll + VISIBLE_ROWS, (int)self.entries.len());
+	int top      = (int)panel.y + ui::px(HEADER_HEIGHT) + ui::px(8);
+	int last     = math::min(self.scroll + VISIBLE_ROWS, (int)self.entries.len());
+	int row_h    = ui::px(ROW_HEIGHT);
+	float rows_w = list_width(panel);
 	if (self.entries.len() == 0)
 	{
 		draw_text(
@@ -683,24 +667,43 @@ fn void ImagePicker.draw(&self)
 			theme::current()
 			.panel_dim);
 	}
+	RLVector2 mouse =  rl::get_mouse_position();
+	bool mouse_down =  rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	bool mouse_in   =  mouse[0] >= panel.x && mouse[0] < panel.x + rows_w + (float)ui::px(
+		10
+	) && mouse[1] >= (float)top && mouse[1] < (float)((int)(panel.y + panel.height) - ui::px(FOOTER_HEIGHT));
+	int hover_row   = -1;
+	if (mouse_in)
+	{
+		int candidate = self.scroll + (int)((mouse[1] - (float)top) / (float)row_h);
+		if (candidate >= 0 && candidate < (int)self.entries.len()) hover_row = candidate;
+	}
+	if (hover_row >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	ui::ListRowStyle row_style = ui::list_row_style();
 	rl::begin_scissor_mode(
 		(int)panel.x + ui::px(4),
 		top,
-		(int)list_width(panel) - ui::px(4),
+		(int)rows_w - ui::px(4),
 		(int)panel.height - ui::px(HEADER_HEIGHT) - ui::px(FOOTER_HEIGHT) - ui::px(8)
 	);
 	for (int i = self.scroll; i < last; i++)
 	{
-		int row_y = top + (i - self.scroll) * ui::px(ROW_HEIGHT);
-		if (i == self.selected) ui::row(
+		int row_y = top + (i - self.scroll) * row_h;
+		Rect row_rect = {
+			.x = panel.x + (float)ui::px(4),
+			.y = (float)(row_y - ui::px(2)),
+			.width = rows_w - (float)ui::px(8),
+			.height = (float)row_h,
+		};
+		ui::ControlState row_state = ui::control_state_from(
 			{
-				.x = panel.x + (float)ui::px(4),
-				.y = (float)(row_y - ui::px(2)),
-				.width = list_width(panel) - (float)ui::px(8),
-				.height = (float)ui::px(ROW_HEIGHT),
-			},
-			theme::current()
-			.panel_selected);
+				.hovered = i == hover_row && i != self.selected,
+				.pressed = i == hover_row && i != self.selected && mouse_down,
+				.selected = i == self.selected,
+			}
+		);
+		RLColor row_fill = ui::list_row_fill(row_state, row_style);
+		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
 		Entry entry   = self.entries[i];
 		float icon    = (float)ui::px(16);
 		float label_x = panel.x + (float)ui::px(12);
@@ -744,12 +747,10 @@ fn void ImagePicker.draw(&self)
 	rl::end_scissor_mode();
 
 	if (preview_visible(panel)) self.draw_preview(panel, font);
-	draw_text(
+	ui::footer_draw(
 		font,
+		ui::footer_rect(panel, (float)ui::px(FOOTER_HEIGHT)),
 		"Enter/double-click: select    Backspace/..: up    Esc: cancel",
-		panel.x + (float)ui::px(10),
-		panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT) + (float)ui::px(4),
-		(float)ui::tpx(14),
-		theme::current()
-		.panel_dim);
+		(float)ui::tpx(14)
+	);
 }
