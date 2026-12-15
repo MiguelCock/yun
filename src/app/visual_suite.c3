@@ -50,7 +50,10 @@ const int VISUAL_SETTLE_FRAMES    = 30;
 const int VISUAL_MAX_FRAMES       = 600;
 const String VISUAL_DISPLAY_ROOT  = "/yun/visual-fixture";
 const String VISUAL_MANIFEST_FILE = "manifest.json";
-const String VISUAL_SNAPSHOT_DIR  = "snapshots";
+
+extern fn void* visual_glfw_window() @cname("glfwGetCurrentContext");
+extern fn void visual_glfw_cursor(void* window, double x, double y) @cname("_glfwInputCursorPos");
+const String VISUAL_SNAPSHOT_DIR = "snapshots";
 
 struct VisualSnapshot
 {
@@ -411,8 +414,15 @@ fn void visual_suite_set_picker_display_root(App* app)
 	app.settings_panel.image_picker.dir = VISUAL_DISPLAY_ROOT.copy(app.settings_panel.image_picker.allocator);
 }
 
+fn void visual_suite_park_pointer()
+{
+	void* window = visual_glfw_window();
+	if (window != null) visual_glfw_cursor(window, -4096.0, -4096.0);
+}
+
 fn bool visual_suite_setup(App* app, project::Project* project, int state)
 {
+	visual_suite_park_pointer();
 	visual_suite_close(app);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	topbar::set_position(topbar::TopBarPosition.TOP);
@@ -803,6 +813,7 @@ fn bool visual_suite_capture(App* app, project::Project* project)
 fn void visual_suite_tick(App* app, project::Project* project)
 {
 	if (!g_visual.active) return;
+	visual_suite_park_pointer();
 	g_visual.frame++;
 	if (g_visual.state == 15 && !g_visual.terminal_sent)
 	{
