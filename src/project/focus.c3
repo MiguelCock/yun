@@ -389,6 +389,37 @@ fn bool Project.cycle_nav_item(&self, int dir, NavItem* out)
 	return found;
 }
 
+fn void Project.reveal_card(&self, int index)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return;
+	int folder = self.cards[index].folder;
+	if (folder >= 0 && folder < (int)self.folders.len())
+	{
+		@pool()
+		{
+			List{int} ancestors;
+			ancestors.init(tmem);
+			int current = folder;
+			while (current >= 0 && current < (int)self.folders.len() && current != ROOT_FOLDER)
+			{
+				ancestors.push(current);
+				current = self.folders[current].parent;
+			}
+			for (sz i = ancestors.len(); i > 0; i--)
+			{
+				int ancestor = ancestors[(usz)(i - 1)];
+				if (self.folders[ancestor].collapsed) self.toggle_collapse(ancestor);
+			}
+		};
+		self.current_folder = folder;
+	}
+	else
+	{
+		self.current_folder = ROOT_FOLDER;
+	}
+	self.cards[index].open = true;
+}
+
 fn void Project.enter_folder(&self, int index)
 {
 	if (index < 0 || index >= (int)self.folders.len()) return;

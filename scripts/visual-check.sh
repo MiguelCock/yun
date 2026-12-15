@@ -140,6 +140,9 @@ expected=(
 	skin
 	image-picker
 	wallpaper
+	grid-dots
+	grid-crosses
+	grid-diamonds
 )
 
 for name in "${expected[@]}"; do

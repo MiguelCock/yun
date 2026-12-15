@@ -29,7 +29,8 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
   scroll margins, wheel lines, line numbers, Vim mode, autosave, undo budget,
   large-file highlighting limit.
 - `canvas` — zoom limits/step, pan/zoom smoothing, inertia, drag threshold,
-  grid, snapping, fit-on-open, follow-selection.
+  grid pattern (`lines`, `dots`, `crosses`, `diamonds`), snapping, fit-on-open,
+  follow-selection.
 - `arrows` — enabled, related-only, minimum zoom, labels, line/hover thickness,
   arrowhead size, hover tolerance, rescan debounce, workers, line style.
 - `search` — file-size/match/result limits, workers, debounce, preview length.

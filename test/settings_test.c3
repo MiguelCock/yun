@@ -324,6 +324,8 @@ fn void test_canvas_defaults()
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID_CELL].fallback.i == 64);
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID_MIN_PX].fallback.f == 16.0);
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID_MAX_PX].fallback.f == 64.0);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_STYLE].fallback.s.compare_to("lines") == 0);
+	assert(setting_options(SettingId.CANVAS_GRID_STYLE).len == 4);
 	assert(SETTINGS[(int)SettingId.CANVAS_JUMP_ZOOM_MIN].fallback.f == 0.6);
 	assert(SETTINGS[(int)SettingId.CANVAS_JUMP_ZOOM_TARGET].fallback.f == 1.0);
 	assert(SETTINGS[(int)SettingId.MINIMAP_ENABLED].fallback.b);

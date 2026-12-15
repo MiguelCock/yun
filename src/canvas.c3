@@ -11,6 +11,12 @@ const float MIN_GRID_PX                = 16.0f;
 const float MAX_GRID_PX                = 64.0f;
 const int MAJOR_EVERY                  = 8;
 const int MAX_GRID_LINES               = 4096;
+const int MAX_GRID_POINTS              = 12000;
+const float GRID_DOT_PX                = 2.0f;
+const float GRID_DOT_MAJOR_PX          = 4.0f;
+const float GRID_CROSS_PX              = 2.5f;
+const float GRID_CROSS_MAJOR_PX        = 5.0f;
+const float GRID_CROSS_THICK_PX        = 1.25f;
 const float DRAG_THRESHOLD_PX          = 4.0f;
 const float MAX_PAN_DELTA_PX           = 200.0f;
 const float MIN_ZOOM                   = 0.1f;
@@ -31,6 +37,14 @@ const float MAX_FRAME_DT               = 0.05f;
 const float CAMERA_SNAP_EPSILON        = 0.001f;
 const bool SMOOTHING_ENABLED           = true;
 
+enum GridStyle
+{
+	LINES,
+	DOTS,
+	CROSSES,
+	DIAMONDS,
+}
+
 struct CanvasSettings
 {
 	float min_zoom;
@@ -48,6 +62,7 @@ struct CanvasSettings
 	float grid_cell;
 	float grid_min_px;
 	float grid_max_px;
+	GridStyle grid_style;
 	bool snap_to_grid;
 	float snap_step;
 	float jump_zoom_min;
@@ -71,6 +86,7 @@ const CanvasSettings DEFAULT_SETTINGS = {
 	.grid_cell = BASE_CELL,
 	.grid_min_px = MIN_GRID_PX,
 	.grid_max_px = MAX_GRID_PX,
+	.grid_style = GridStyle.LINES,
 	.snap_to_grid = true,
 	.snap_step = 0.0f,
 	.jump_zoom_min = 0.6f,
@@ -635,6 +651,101 @@ fn float grid_step(float zoom)
 	return step;
 }
 
+fn GridStyle grid_style_for_name(String name)
+{
+	if (name.compare_to("dots") == 0) return GridStyle.DOTS;
+	if (name.compare_to("crosses") == 0) return GridStyle.CROSSES;
+	if (name.compare_to("diamonds") == 0) return GridStyle.DIAMONDS;
+	return GridStyle.LINES;
+}
+
+fn bool grid_major_index(sz index)
+{
+	sz rem = index % MAJOR_EVERY;
+	if (rem < 0) rem += MAJOR_EVERY;
+	return rem == 0;
+}
+
+fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool crosses, bool major_only)
+{
+	float spacing       = major_only ? step * (float)MAJOR_EVERY : step;
+	sz ix0              = (sz)math::floor(world.x / spacing);
+	sz ix1              = (sz)math::floor((world.x + world.width) / spacing);
+	sz iy0              = (sz)math::floor(world.y / spacing);
+	sz iy1              = (sz)math::floor((world.y + world.height) / spacing);
+	float px            = 1.0f / zoom;
+	float dot_minor     = GRID_DOT_PX * px;
+	float dot_major     = GRID_DOT_MAJOR_PX * px;
+	float cross_minor   = GRID_CROSS_PX * px;
+	float cross_major   = GRID_CROSS_MAJOR_PX * px;
+	float thick_minor   = px;
+	float thick_major   = GRID_CROSS_THICK_PX * px;
+	RLColor minor_color = theme::current().grid_minor;
+	RLColor major_color = theme::current().grid_major;
+
+	for (sz iy = iy0; iy <= iy1; iy++)
+	{
+		float y = (float)iy * spacing;
+		bool my = major_only || grid_major_index(iy);
+		for (sz ix = ix0; ix <= ix1; ix++)
+		{
+			bool mx    = major_only || grid_major_index(ix);
+			bool major = my && mx;
+			float x    = (float)ix * spacing;
+			if (crosses)
+			{
+				float arm     = major ? cross_major : cross_minor;
+				float thick   = major ? thick_major : thick_minor;
+				RLColor color = major ? major_color : minor_color;
+				rl::draw_line_ex({ x - arm, y }, { x + arm, y }, thick, color);
+				rl::draw_line_ex({ x, y - arm }, { x, y + arm }, thick, color);
+			}
+			else
+			{
+				float size    = major ? dot_major : dot_minor;
+				RLColor color = major ? major_color : minor_color;
+				rl::draw_rectangle_rec(
+					{ .x = x - size * 0.5f, .y = y - size * 0.5f, .width = size, .height = size },
+					color
+				);
+			}
+		}
+	}
+}
+
+fn void Canvas.draw_grid_diamonds(&self, Rect world, float step, float zoom)
+{
+	float x0            = world.x;
+	float x1            = world.x + world.width;
+	float y0            = world.y;
+	float y1            = world.y + world.height;
+	float thick         = 1.0f / zoom;
+	RLColor minor_color = theme::current().grid_minor;
+	RLColor major_color = theme::current().grid_major;
+
+	sz sum0 = (sz)math::floor((x0 + y0) / step);
+	sz sum1 = (sz)math::ceil((x1 + y1) / step);
+	for (sz k = sum0; k <= sum1; k++)
+	{
+		float c  = (float)k * step;
+		float sx = math::max(x0, c - y1);
+		float ex = math::min(x1, c - y0);
+		if (sx >= ex) continue;
+		rl::draw_line_ex({ sx, c - sx }, { ex, c - ex }, thick, grid_major_index(k) ? major_color : minor_color);
+	}
+
+	sz diff0 = (sz)math::floor((x0 - y1) / step);
+	sz diff1 = (sz)math::ceil((x1 - y0) / step);
+	for (sz k = diff0; k <= diff1; k++)
+	{
+		float c  = (float)k * step;
+		float sx = math::max(x0, y0 + c);
+		float ex = math::min(x1, y1 + c);
+		if (sx >= ex) continue;
+		rl::draw_line_ex({ sx, sx - c }, { ex, ex - c }, thick, grid_major_index(k) ? major_color : minor_color);
+	}
+}
+
 fn void Canvas.draw_grid(&self)
 {
 	if (!g_canvas_settings.grid) return;
@@ -642,10 +753,32 @@ fn void Canvas.draw_grid(&self)
 	if (world.width <= 0.0f || world.height <= 0.0f) return;
 
 	float step       = grid_step(self.camera.zoom);
-	float major      = step * MAJOR_EVERY;
+	float major      = step * (float)MAJOR_EVERY;
 	float thick      = 1.0f / self.camera.zoom;
 	float line_count = world.width / step + world.height / step;
 	if (line_count > MAX_GRID_LINES) return;
+
+	if (g_canvas_settings.grid_style == GridStyle.DOTS || g_canvas_settings.grid_style == GridStyle.CROSSES)
+	{
+		sz ix0   = (sz)math::floor(world.x / step);
+		sz ix1   = (sz)math::floor((world.x + world.width) / step);
+		sz iy0   = (sz)math::floor(world.y / step);
+		sz iy1   = (sz)math::floor((world.y + world.height) / step);
+		sz count = (ix1 - ix0 + 1) * (iy1 - iy0 + 1);
+		self.draw_grid_markers(
+			world,
+			step,
+			self.camera.zoom,
+			g_canvas_settings.grid_style == GridStyle.CROSSES,
+			count > MAX_GRID_POINTS
+		);
+		return;
+	}
+	if (g_canvas_settings.grid_style == GridStyle.DIAMONDS)
+	{
+		self.draw_grid_diamonds(world, step, self.camera.zoom);
+		return;
+	}
 
 	float x0 = math::floor(world.x / step) * step;
 	for (float x = x0; x <= world.x + world.width; x += step)

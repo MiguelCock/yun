@@ -27,6 +27,9 @@
     { "name": "imports-far", "index": 19, "image": "imports-far.png", "snapshot": "snapshots/imports-far.json" },
     { "name": "skin", "index": 20, "image": "skin.png", "snapshot": "snapshots/skin.json" },
     { "name": "image-picker", "index": 21, "image": "image-picker.png", "snapshot": "snapshots/image-picker.json" },
-    { "name": "wallpaper", "index": 22, "image": "wallpaper.png", "snapshot": "snapshots/wallpaper.json" }
+    { "name": "wallpaper", "index": 22, "image": "wallpaper.png", "snapshot": "snapshots/wallpaper.json" },
+    { "name": "grid-dots", "index": 23, "image": "grid-dots.png", "snapshot": "snapshots/grid-dots.json" },
+    { "name": "grid-crosses", "index": 24, "image": "grid-crosses.png", "snapshot": "snapshots/grid-crosses.json" },
+    { "name": "grid-diamonds", "index": 25, "image": "grid-diamonds.png", "snapshot": "snapshots/grid-diamonds.json" }
   ]
 }

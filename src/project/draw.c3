@@ -252,22 +252,35 @@ fn void Project.draw_cards(
 		}
 		List{int} ordered;
 		ordered.init(tmem);
-		sz draw_count = draw_list.len();
+		sz draw_count =  draw_list.len();
+		int jump_card = -1;
+		if (self.jump_path.len > 0)
+		{
+			if (rl::get_time() < self.jump_until)
+			{
+				jump_card = self.find_card(self.jump_path);
+			}
+			else
+			{
+				self.clear_jump();
+			}
+		}
 		if (only_card < 0)
 		{
 			bool stack      = self.card_layout != CardLayout.GRID;
 			bool focus_live = editing || self.focus_card >= 0;
-			int[4] raised = {
+			int[5] raised = {
 				stack ? (self.grabbing ? self.selected : -1) : self.selected,
 				focus_live ? self.focused : -1,
 				self.drag_card ? self.drag_index : -1,
 				self.resizing ? self.resize_card : -1,
+				jump_card,
 			};
 			for (sz c = 0; c < draw_list.len(); c++)
 			{
 				int index = draw_list[c];
 				bool skip = false;
-				for (int r = 0; r < 4; r++)
+				for (int r = 0; r < 5; r++)
 				{
 					if (raised[r] == index)
 					{
@@ -277,7 +290,7 @@ fn void Project.draw_cards(
 				}
 				if (!skip) ordered.push(index);
 			}
-			for (int r = 0; r < 4; r++)
+			for (int r = 0; r < 5; r++)
 			{
 				int index = raised[r];
 				if (index < 0) continue;
@@ -406,28 +419,6 @@ fn void Project.draw_cards(
 			Rect gutter = editor::gutter_rect(card.rect, metrics, line_count);
 			Rect text   = editor::text_rect(card.rect, metrics, line_count);
 
-			if (self.jump_path.len > 0 && self.jump_path.compare_to((String)card.path) == 0)
-			{
-				double now = rl::get_time();
-				if (now < self.jump_until)
-				{
-					float fade = jump_fade_for(now, self.jump_until, self.jump_highlight_seconds, ui::reduced_motion());
-					RLColor base = theme::current().card_focus;
-					RLColor color = { base[0], base[1], base[2], (char)(fade * (float)JUMP_HIGHLIGHT_ALPHA) };
-					Rect line_rect = {
-						.x = text.x,
-						.y = text.y + editor::line_y(self.jump_line, card.scroll, metrics),
-						.width = text.width,
-						.height = metrics.line_height,
-					};
-					rl::draw_rectangle_rec(line_rect, color);
-				}
-				else
-				{
-					self.clear_jump();
-				}
-			}
-
 			if (is_editing) editor::draw_current_line(
 				card.buffer,
 				text,
@@ -476,6 +467,17 @@ fn void Project.draw_cards(
 				theme::current().editor_gutter_text,
 				theme::current().editor_gutter_bg
 			);
+			if (self.jump_path.len > 0 && self.jump_path.compare_to((String)card.path) == 0)
+			{
+				double now = rl::get_time();
+				if (now < self.jump_until)
+				{
+					float fade = jump_fade_for(now, self.jump_until, self.jump_highlight_seconds, ui::reduced_motion());
+					RLColor base = theme::current().card_focus;
+					RLColor color = { base[0], base[1], base[2], (char)(fade * (float)JUMP_HIGHLIGHT_ALPHA) };
+					editor::draw_line_highlight(text, self.jump_line, card.scroll, metrics, camera, color);
+				}
+			}
 			editor::draw_text_highlighted(
 				card.highlight,
 				card.buffer,

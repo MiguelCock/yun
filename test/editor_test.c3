@@ -81,6 +81,24 @@ fn void test_columns_and_points()
 	};
 }
 
+fn void test_line_top_y_matches_current_line_rect()
+{
+	@pool()
+	{
+		EditorMetrics metrics = { .char_width = 8.0f, .line_height = 16.0f, .padding_x = 8.0f, .padding_y = 6.0f };
+		Rect card             = { .x = 10.0f, .y = 20.0f, .width = 240.0f, .height = 160.0f };
+		Rect text             = text_rect(card, metrics, 3);
+		PieceTable t;
+		t.init_from_buffer(tmem, "one\ntwo\nthree");
+		usz cursor   = t.line_start(1);
+		Rect current = current_line_rect(&t, text, 12.0f, metrics, cursor);
+		assert(line_top_y(1, 12.0f, metrics) == metrics.line_height - 12.0f);
+		assert(current.y == text.y + metrics.line_height - 12.0f);
+		assert(text.y + line_top_y(1, 12.0f, metrics) == current.y);
+		t.destroy();
+	};
+}
+
 fn void test_inner_rect()
 {
 	EditorMetrics metrics = { .char_width = 8.0f, .line_height = 16.0f, .padding_x = 8.0f, .padding_y = 6.0f };

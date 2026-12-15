@@ -28,10 +28,6 @@ The top bar shows the current mode:
 | Action | Keys |
 | --- | --- |
 | Select left/down/up/right | `h` `j` `k` `l` or arrow keys |
-
-In `deck` and `fan` layouts, left/right skip whole diagonal card stacks and keep
-the vertical slot where possible; up/down continue through individual cards in
-the current stack. Grid layout keeps card-by-card movement.
 | Previous/next item | `[` / `]` |
 | Open card or folder | `Enter` or `i` |
 | Leave folder | `Backspace` or `Esc` |
@@ -42,6 +38,10 @@ the current stack. Grid layout keeps card-by-card movement.
 | Grab selected item | `Tab` |
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
 | Drop grabbed item | `Enter` or `Esc` |
+
+In `deck` and `fan` layouts, left/right skip whole diagonal card stacks and keep
+the vertical slot where possible; up/down continue through individual cards in
+the current stack. Grid layout keeps card-by-card movement.
 
 Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. Grid
 snapping applies after intentional movement; selecting or cancelling a grab
@@ -59,6 +59,19 @@ Cards keep stable slots when the selection moves. The focused or editing card,
 and any card being dragged or resized, is raised above its stack. Use
 **Relayout Canvas** (`Ctrl+Alt+L`) after changing the setting in a running
 session. The layout is saved with the workspace.
+
+## Grid styles
+
+`canvas.grid` toggles the background grid and `canvas.grid_style` selects its
+pattern:
+
+- `lines` — the default minor/major line grid.
+- `dots` — dots at grid corners, with larger major dots every eight cells.
+- `crosses` — small plus ticks at grid corners, with larger major ticks.
+- `diamonds` — a 45° diagonal lattice.
+
+Grid spacing adapts with zoom, and snapping continues to use the same square
+grid step.
 
 ## Folder clusters
 
