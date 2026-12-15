@@ -1,6 +1,7 @@
 module yun::editor @test;
 
 import raylib6::rl;
+import std::io::file;
 import std::io::path;
 import std::math;
 import yun::card;
@@ -353,12 +354,57 @@ fn void test_reload_buffer()
 		card.dirty = true;
 		card.cursor = 4;
 
-		reload_buffer(&card, tmem);
+		assert(reload_buffer(&card, tmem));
 		assert(card.buffer.length() == 3);
 		assert(line_text(card.buffer, 0, tmem).compare_to("abc") == 0);
 		assert(card.history.commands.len() == 0);
 		assert(!card.dirty);
 		assert(card.cursor == 0);
+	};
+}
+
+fn void test_reload_buffer_failure_preserves_state()
+{
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "editor-reload-fail");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path f = dir.write_text(tmem, "r.txt", "abc");
+
+		FileCard card = { .path = (Path)((String)f).copy(tmem) };
+		ensure_buffer(&card, tmem);
+		usz cursor = card.history.insert(card.buffer, 3, "X", 1.0);
+		assert(cursor == 4);
+		card.dirty = true;
+		card.cursor = 4;
+		card.selection_anchor = 1;
+		card.scroll = 12.0f;
+		usz history_memory = card.history.memory;
+
+		if (catch err = file::delete((String)f))
+		{
+			test_support::fail("test setup: could not remove file before reload failure");
+			return;
+		}
+		assert(!reload_buffer(&card, tmem));
+		assert(card.buffer.length() == 4);
+		assert(line_text(card.buffer, 0, tmem).compare_to("abcX") == 0);
+		assert(card.history.commands.len() == 1);
+		assert(card.history.memory == history_memory);
+		assert(card.dirty);
+		assert(card.cursor == 4);
+		assert(card.selection_anchor == 1);
+		assert(card.scroll == 12.0f);
+
+		(void)dir.write_text(tmem, "r.txt", "new\ntext");
+		assert(reload_buffer(&card, tmem));
+		assert(card.buffer.length() == 8);
+		assert(line_text(card.buffer, 0, tmem).compare_to("new") == 0);
+		assert(card.history.commands.len() == 0);
+		assert(!card.dirty);
+		assert(card.cursor == 0);
+		assert(card.selection_anchor == 0);
+		assert(card.scroll == 0.0f);
 	};
 }
 fn void test_min_card_size()

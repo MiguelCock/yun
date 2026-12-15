@@ -236,6 +236,47 @@ fn void test_new_edit_truncates_redo()
 	};
 }
 
+fn void test_redo_truncation_releases_inserted_accounting()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "abcdef");
+		History h;
+		h.init(tmem);
+
+		usz cursor = h.replace(&t, 1, 2, "XY", 1.0);
+		assert(cursor == 3);
+		assert(t.slice(0, t.length(), tmem).compare_to("aXYdef") == 0);
+		assert(h.memory == 4);
+
+		usz after = 0;
+		assert(h.undo(&t, &after));
+		assert(t.slice(0, t.length(), tmem).compare_to("abcdef") == 0);
+		assert(h.memory == 4);
+		assert(h.redo(&t, &after));
+		assert(t.slice(0, t.length(), tmem).compare_to("aXYdef") == 0);
+		assert(h.memory == 4);
+		assert(h.undo(&t, &after));
+		assert(h.memory == 4);
+
+		h.break_coalescing();
+		cursor = h.insert(&t, 1, "Z", 2.0);
+		assert(cursor == 2);
+		assert(t.slice(0, t.length(), tmem).compare_to("aZbcdef") == 0);
+		assert(!h.can_redo());
+		assert(h.commands.len() == 1);
+		assert(h.memory == 1);
+		assert(h.undo(&t, &after));
+		assert(h.memory == 1);
+		assert(h.redo(&t, &after));
+		assert(h.memory == 1);
+
+		t.destroy();
+		h.free();
+	};
+}
+
 fn void test_redo_backspace()
 {
 	@pool()
