@@ -518,6 +518,13 @@ fn void LspClient.pump(&self)
 	}
 }
 
+fn long? lsp_message_id(Object* id_obj)
+{
+	if (!id_obj.is_int()) return TYPE_MISMATCH~;
+	if (id_obj.i > long::max || id_obj.i < long::min) return TYPE_MISMATCH~;
+	return id_obj.to_value(long);
+}
+
 fn void LspClient.resolve_pending(&self, int id, Object* message)
 {
 	sz pending_index = -1;
@@ -548,16 +555,19 @@ fn void LspClient.resolve_pending(&self, int id, Object* message)
 		Object*? err_opt = message.get("error");
 		if (try err = err_opt)
 		{
-			Object*? code_opt = err.get("code");
-			if (try code_obj = code_opt)
+			if (err.is_map())
 			{
-				int? parsed = code_obj.to_value(int);
-				if (try value = parsed) code = value;
-			}
-			Object*? m_opt = err.get("message");
-			if (try m = m_opt)
-			{
-				if (m.is_string()) msg = m.s;
+				Object*? code_opt = err.get("code");
+				if (try code_obj = code_opt)
+				{
+					int? parsed = code_obj.to_value(int);
+					if (try value = parsed) code = value;
+				}
+				Object*? m_opt = err.get("message");
+				if (try m = m_opt)
+				{
+					if (m.is_string()) msg = m.s;
+				}
 			}
 		}
 		io::eprintfn("LSP: %s %s error (%d): %s", self.language, method, code, msg);
@@ -630,10 +640,13 @@ fn void LspClient.handle_server_request(&self, long id, String method, Object* m
 			Object*? params_opt = message.get("params");
 			if (try params = params_opt)
 			{
-				Object*? items_opt = params.get("items");
-				if (try items = items_opt)
+				if (params.is_map())
 				{
-					if (items.is_array()) count = (int)items.get_len();
+					Object*? items_opt = params.get("items");
+					if (try items = items_opt)
+					{
+						if (items.is_array()) count = (int)items.get_len();
+					}
 				}
 			}
 			DString out;
@@ -665,21 +678,29 @@ fn void LspClient.handle_message(&self, String json)
 	Object*? parsed = json::parse(self.allocator, json);
 	if (catch err = parsed) return;
 	Object* message = parsed;
+	if (!message.is_map())
+	{
+		message.free();
+		return;
+	}
 
 	if (lsp_debug())
 	{
 		Object*? method_opt = message.get("method");
 		if (try method = method_opt)
 		{
-			io::eprintfn("LSP[%s] <- %s", self.language, method.s);
+			if (method.is_string()) io::eprintfn("LSP[%s] <- %s", self.language, method.s);
 		}
 		else
 		{
 			Object*? id_opt = message.get("id");
 			if (try id_obj = id_opt)
 			{
-				int? id = id_obj.to_value(int);
-				if (try value = id) io::eprintfn("LSP[%s] <- response #%d", self.language, value);
+				long? id = lsp_message_id(id_obj);
+				if (try value = id)
+				{
+					io::eprintfn("LSP[%s] <- response #%d", self.language, value);
+				}
 			}
 		}
 	}
@@ -687,13 +708,18 @@ fn void LspClient.handle_message(&self, String json)
 	Object*? method_opt = message.get("method");
 	if (try method = method_opt)
 	{
+		if (!method.is_string())
+		{
+			message.free();
+			return;
+		}
 		Object*? id_opt = message.get("id");
 		if (try id_obj = id_opt)
 		{
-			int? id = id_obj.to_value(int);
+			long? id = lsp_message_id(id_obj);
 			if (try value = id)
 			{
-				self.handle_server_request((long)value, method.s, message);
+				self.handle_server_request(value, method.s, message);
 				return;
 			}
 		}
@@ -704,13 +730,23 @@ fn void LspClient.handle_message(&self, String json)
 	Object*? id_opt = message.get("id");
 	if (try id_obj = id_opt)
 	{
-		int? id = id_obj.to_value(int);
+		long? id = lsp_message_id(id_obj);
 		if (try value = id)
 		{
-			self.resolve_pending(value, message);
-			return;
+			if (value < int::min || value > int::max)
+			{
+				io::eprintfn("LSP: %s ignoring response with out-of-range id", self.language);
+			}
+			else
+			{
+				self.resolve_pending((int)value, message);
+				return;
+			}
 		}
-		io::eprintfn("LSP: %s ignoring response with non-numeric id", self.language);
+		else
+		{
+			io::eprintfn("LSP: %s ignoring response with non-numeric id", self.language);
+		}
 	}
 	message.free();
 }
