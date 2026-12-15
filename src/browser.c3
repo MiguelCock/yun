@@ -93,6 +93,12 @@ fn void Browser.open_at(&self, String dir)
 	self.open = true;
 }
 
+fn void Browser.close(&self)
+{
+	self.open = false;
+	self.consumed = false;
+}
+
 fn int Browser.rows(&self)
 {
 	return (int)self.entries.len() + 2;

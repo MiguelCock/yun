@@ -5,6 +5,7 @@ import std::collections::list;
 import std::io::path;
 import std::math::geometry;
 import yun::canvas;
+import yun::browser;
 import yun::card;
 import yun::commands;
 import yun::completion;
@@ -14,12 +15,14 @@ import yun::context;
 import yun::editor;
 import yun::find;
 import yun::imports;
+import yun::input;
 import yun::keymap;
 import yun::lsp;
 import yun::notify;
 import yun::project;
 import yun::settings;
 import yun::theme;
+import yun::topbar;
 import yun::vim_command;
 
 fn void notify_console_finishes(console::ConsoleManager* manager, notify::Notifier* notifier, bool console_focused)
@@ -177,6 +180,7 @@ fn void vim_repeat_search(App* app, bool opposite)
 
 fn void close_overlays(App* app)
 {
+	app.browser.close();
 	app.palette.close();
 	app.settings_panel.close();
 	app.problems.close();
@@ -193,6 +197,25 @@ fn void close_overlays(App* app)
 	app.search.close();
 	app.symbols.close();
 	app.find_bar.close();
+}
+
+fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer)
+{
+	if (!app.bar) return false;
+	RLVector2 mouse   = input::mouse_position();
+	int active_before = app.bar.active;
+	bool engaging     = (input::mouse_button_pressed(
+		rl::RLMouseButton.LEFT
+	) || input::mouse_button_released(
+		rl::RLMouseButton.LEFT
+	)) && (topbar::contains_screen(mouse) || active_before >= 0);
+	int cmd           = app.bar.update(mouse, project_open, has_buffer);
+	if (cmd >= 0)
+	{
+		run_command((commands::CommandId)cmd, app);
+		return true;
+	}
+	return engaging;
 }
 
 fn void poll_global(keymap::Keymap* keymap, App* app)
@@ -356,6 +379,11 @@ fn void run_command(commands::CommandId id, App* app)
 	{
 		case commands::CommandId.NEW_FILE:
 			{
+				if (app.name_prompt.open && *app.pending_kind == 0)
+				{
+					app.name_prompt.close();
+					return;
+				}
 				if (!*app.project_open)
 				{
 					app.notifier.push("No project open");
@@ -366,6 +394,7 @@ fn void run_command(commands::CommandId id, App* app)
 					(float)rl::get_screen_height() / 2.0f,
 				};
 				RLVector2 world = app.canvas.screen_to_world(center);
+				close_overlays(app);
 				*app.pending_kind = 0;
 				*app.pending_parent = project.folder_at(world);
 				*app.pending_world = world;
@@ -374,6 +403,11 @@ fn void run_command(commands::CommandId id, App* app)
 			}
 		case commands::CommandId.NEW_FOLDER:
 			{
+				if (app.name_prompt.open && *app.pending_kind == 1)
+				{
+					app.name_prompt.close();
+					return;
+				}
 				if (!*app.project_open)
 				{
 					app.notifier.push("No project open");
@@ -384,6 +418,7 @@ fn void run_command(commands::CommandId id, App* app)
 					(float)rl::get_screen_height() / 2.0f,
 				};
 				RLVector2 world = app.canvas.screen_to_world(center);
+				close_overlays(app);
 				*app.pending_kind = 1;
 				*app.pending_parent = project.folder_at(world);
 				*app.pending_world = world;
@@ -392,6 +427,11 @@ fn void run_command(commands::CommandId id, App* app)
 			}
 		case commands::CommandId.OPEN:
 			{
+				if (app.browser.open)
+				{
+					app.browser.close();
+					return;
+				}
 				close_overlays(app);
 				app.browser.open_at((String)project.root);
 				return;
@@ -584,6 +624,11 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.SEARCH_PROJECT:
 		case commands::CommandId.SEARCH_REPLACE_PROJECT:
 			{
+				if (app.search.open)
+				{
+					app.search.close();
+					return;
+				}
 				if (!*app.project_open)
 				{
 					app.notifier.push("No project open");

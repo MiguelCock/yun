@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::object;
 import std::encoding::json;
 import std::io::path;
+import yun::browser;
 import yun::commands;
 import yun::config;
 import yun::connections;
@@ -12,6 +13,8 @@ import yun::git;
 import yun::input;
 import yun::keymap;
 import yun::palette;
+import yun::prompt;
+import yun::search;
 import yun::settings;
 import yun::test_support;
 
@@ -486,5 +489,37 @@ fn void test_panel_toggle_commands_close_visible_panels()
 		assert(connections.open);
 		run_command(commands::CommandId.TOGGLE_CONNECTIONS, &app);
 		assert(!connections.open);
+	};
+}
+fn void test_topbar_overlay_toggle_commands()
+{
+	@pool()
+	{
+		App app = { };
+		Prompt prompt;
+		prompt.init();
+		Browser browser;
+		browser.init(tmem);
+		defer browser.destroy();
+		Search search     = { };
+		bool project_open = true;
+		int pending_kind  = 0;
+		app.name_prompt = &prompt;
+		app.browser = &browser;
+		app.search = &search;
+		app.project_open = &project_open;
+		app.pending_kind = &pending_kind;
+
+		prompt.open_with("New file", "");
+		run_command(commands::CommandId.NEW_FILE, &app);
+		assert(!prompt.open);
+
+		browser.open = true;
+		run_command(commands::CommandId.OPEN, &app);
+		assert(!browser.open);
+
+		search.open = true;
+		run_command(commands::CommandId.SEARCH_REPLACE_PROJECT, &app);
+		assert(!search.open);
 	};
 }
