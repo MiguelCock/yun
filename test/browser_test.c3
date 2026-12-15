@@ -7,6 +7,7 @@ fn void test_browser_lists_directories_only()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "browser");
 		defer test_support::temp_dir_cleanup(&tmp);
 		Path dir = tmp.path;
@@ -16,6 +17,7 @@ fn void test_browser_lists_directories_only()
 
 		Browser b;
 		b.init(tmem);
+		defer b.destroy();
 		b.open_at((String)dir);
 		assert(b.open);
 		assert(b.entries.len() == 2);

@@ -1,38 +1,33 @@
 module yun::connection_details;
 
 import std::collections::list;
-import std::io::file;
 import std::io::path;
 import yun::project;
 import yun::symbols;
+import yun::test_support;
 
 fn void test_named_import_alias_and_usage() @test
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_connection_details");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? source_path = dir.append(tmem, "source.ts");
-		if (catch err = source_path) return;
-		Path? target_path = dir.append(tmem, "target.ts");
-		if (catch err = target_path) return;
-		if (catch err = file::save(source_path, "import { foo as bar } from \"target\";\nbar();\nfoo();\n")) return;
-		if (catch err = file::save(target_path, "export function foo() {}\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(
+			tmem,
+			"source.ts",
+			"import { foo as bar } from \"target\";\nbar();\nfoo();\n"
+		);
+		Path target_path = tmp.write_text(tmem, "target.ts", "export function foo() {}\n");
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
 		(void)p.append_card((String)source_path, { 0.0f, 0.0f });
 		(void)p.append_card((String)target_path, { 0.0f, 0.0f });
 
 		symbols::Symbols index;
 		index.init(mem);
+		defer index.destroy();
 		List{symbols::Symbol} target_symbols;
 		target_symbols.init(mem);
 		target_symbols.push({ .name = "foo".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 0, .column = 16 });
@@ -40,6 +35,7 @@ fn void test_named_import_alias_and_usage() @test
 
 		Details details;
 		details.init(mem);
+		defer details.destroy(mem);
 		details.build(mem, &p, &index, (String)source_path, (String)target_path, 0);
 		assert(details.symbols.len() == 1);
 		assert(details.symbols[0].name.compare_to("foo") == 0);
@@ -47,39 +43,32 @@ fn void test_named_import_alias_and_usage() @test
 		assert(details.symbols[0].usages.len() == 1);
 		assert(details.symbols[0].usages[0].line == 1);
 		assert(details.total_usages == 1);
-
-		details.destroy(mem);
-		index.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 fn void test_external_named_clause() @test
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_connection_details_external");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? source_path = dir.append(tmem, "source.ts");
-		if (catch err = source_path) return;
-		if (catch err = file::save(source_path, "import { foo, bar as baz } from \"pkg\";\nfoo();\nbaz();\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-external");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(
+			tmem,
+			"source.ts",
+			"import { foo, bar as baz } from \"pkg\";\nfoo();\nbaz();\n"
+		);
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
 		(void)p.append_card((String)source_path, { 0.0f, 0.0f });
 
 		symbols::Symbols index;
 		index.init(mem);
+		defer index.destroy();
 
 		Details details;
 		details.init(mem);
+		defer details.destroy(mem);
 		details.build(mem, &p, &index, (String)source_path, "", 0);
 		assert(details.external);
 		assert(details.named);
@@ -91,11 +80,6 @@ fn void test_external_named_clause() @test
 		assert(details.symbols[1].alias_name.compare_to("baz") == 0);
 		assert(details.symbols[1].usages.len() == 1);
 		assert(details.total_usages == 2);
-
-		details.destroy(mem);
-		index.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -103,35 +87,28 @@ fn void test_module_only_fallback() @test
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_connection_details_module");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? source_path = dir.append(tmem, "source.c3");
-		if (catch err = source_path) return;
-		Path? target_path = dir.append(tmem, "util.c3");
-		if (catch err = target_path) return;
-		if (catch err = file::save(
-			source_path,
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-module");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(
+			tmem,
+			"source.c3",
 			"module app;\nimport util;\nfn void hello()\n{\n\tutil::add(1, 2);\n}\n"
-		)) return;
-		if (catch err = file::save(
-			target_path,
+		);
+		Path target_path = tmp.write_text(
+			tmem,
+			"util.c3",
 			"module util;\n\nfn int add(int a, int b)\n{\n\treturn a + b;\n}\n"
-		)) return;
+		);
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
 		(void)p.append_card((String)source_path, { 0.0f, 0.0f });
 		(void)p.append_card((String)target_path, { 0.0f, 0.0f });
 
 		symbols::Symbols index;
 		index.init(mem);
+		defer index.destroy();
 		List{symbols::Symbol} target_symbols;
 		target_symbols.init(mem);
 		target_symbols.push({ .name = "add".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 2, .column = 5 });
@@ -140,6 +117,7 @@ fn void test_module_only_fallback() @test
 
 		Details details;
 		details.init(mem);
+		defer details.destroy(mem);
 		details.build(mem, &p, &index, (String)source_path, (String)target_path, 1);
 		assert(!details.named);
 		assert(details.indexed);
@@ -151,11 +129,6 @@ fn void test_module_only_fallback() @test
 		assert(details.symbols[0].usages.len() == 1);
 		assert(details.symbols[0].usages[0].line == 4);
 		assert(details.total_usages == 1);
-
-		details.destroy(mem);
-		index.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 
@@ -163,28 +136,22 @@ fn void test_python_from_clause() @test
 {
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? d = tmp.append(tmem, "yun_connection_details_python");
-		if (catch err = d) return;
-		Path dir = d;
-		(void)path::rmtree(dir);
-		if (catch err = path::mkdir(dir, recursive: true)) return;
-		Path? source_path = dir.append(tmem, "source.py");
-		if (catch err = source_path) return;
-		if (catch err = file::save(source_path, "from pkg import foo as f\nf()\n")) return;
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-python");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(tmem, "source.py", "from pkg import foo as f\nf()\n");
 
 		project::Project p;
-		p.init(mem);
-		if (p.root.len) p.root.free(mem);
-		p.root = (Path)((String)dir).copy(mem);
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
 		(void)p.append_card((String)source_path, { 0.0f, 0.0f });
 
 		symbols::Symbols index;
 		index.init(mem);
+		defer index.destroy();
 
 		Details details;
 		details.init(mem);
+		defer details.destroy(mem);
 		details.build(mem, &p, &index, (String)source_path, "", 0);
 		assert(details.external);
 		assert(details.named);
@@ -192,11 +159,6 @@ fn void test_python_from_clause() @test
 		assert(details.symbols[0].name.compare_to("foo") == 0);
 		assert(details.symbols[0].alias_name.compare_to("f") == 0);
 		assert(details.symbols[0].usages.len() == 1);
-
-		details.destroy(mem);
-		index.destroy();
-		p.destroy();
-		(void)path::rmtree(dir);
 	};
 }
 fn void clear_clauses(Allocator allocator, List{ClauseName}* clauses)

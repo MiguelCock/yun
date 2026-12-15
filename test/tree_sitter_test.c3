@@ -1,8 +1,9 @@
 module tree_sitter_smoke @test;
 
-import std::io::file;
+import std::io::path;
 import tree_sitter;
 import yun::language;
+import yun::test_support;
 
 macro bool parses_ok(parser, lang, source)
 {
@@ -266,8 +267,7 @@ fn void test_highlights_query_loads()
 	};
 	for (int i = 0; i < 4; i++)
 	{
-		char[]? data = file::load(tmem, query_paths[i]);
-		if (catch err = data) assert(false);
+		char[] data = test_support::read_file(tmem, (Path)query_paths[i]);
 
 		uint offset        = 0;
 		TSQueryError error = TS_QUERY_ERROR_NONE;

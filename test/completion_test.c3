@@ -1,12 +1,15 @@
 module yun::completion @test;
 
 import yun::lsp;
+import yun::test_support;
 import yun::text;
 
 fn void test_prefix_start()
 {
 	@pool()
 	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
 		PieceTable t;
 		t.init_from_buffer(tmem, "foo bar");
 		assert(prefix_start(&t, 7) == 4);
@@ -19,6 +22,8 @@ fn void test_refilter_and_accept()
 {
 	@pool()
 	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
 		PieceTable t;
 		t.init_from_buffer(tmem, "int x = pri");
 		History h;
@@ -44,7 +49,7 @@ fn void test_refilter_and_accept()
 
 		c.start = 8;
 		c.refilter(&t, 11);
-		assert(c.order.len() >= 2);
+		assert(c.order.len() == 2);
 
 		// Deterministic accept: pick the first item directly.
 		c.open = true;
