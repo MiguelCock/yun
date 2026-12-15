@@ -2,6 +2,7 @@ module yun::workspace;
 
 import libc;
 import std::collections::list;
+import std::collections::map;
 import std::encoding::json;
 import std::io::file;
 import std::io::path;
@@ -241,6 +242,17 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 		) != 0 && state.version.compare_to("4") != 0 && state.version.compare_to(WORKSPACE_VERSION) != 0) return false;
 		g_migrated = state.version.compare_to(WORKSPACE_VERSION) != 0;
 
+		HashMap{String, int} card_index;
+		card_index.init(tmem, (sz)project.cards.len() + 1);
+		defer card_index.free();
+		for (sz i = 0; i < project.cards.len(); i++)
+		{
+			String card_path = (String)project.cards[i].path;
+			if (card_index.has_key(card_path)) continue;
+			card_index.set(card_path, (int)i);
+		}
+
+		bool changed = false;
 		for (usz i = 0; i < state.cards.len; i++)
 		{
 			CardState saved = state.cards[i];
@@ -251,7 +263,9 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 			) || !math::is_finite(saved.w) || !math::is_finite(saved.h) || saved.w <= 0.0f || saved.h <= 0.0f) continue;
 			Path? abs = absolute_path(tmem, (String)project.root, saved.path);
 			if (catch err = abs) continue;
-			int index = project.find_card((String)abs);
+			int*? found =  card_index.get_ref((String)abs);
+			int index   = -1;
+			if (try ptr = found) index = *ptr;
 			if (index < 0) continue;
 			project.cards[index].rect = {
 				.x = saved.x,
@@ -262,6 +276,7 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 			project.cards[index].open = saved.open;
 			project.cards[index].preview = saved.preview;
 			project.cards[index].restored = true;
+			changed = true;
 		}
 
 		bool body_version = state.version.compare_to(WORKSPACE_VERSION) == 0;
@@ -284,9 +299,10 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 					.width = valid_w ? saved.w : ui::pxf(project::CLUSTER_COLLAPSED_WIDTH),
 					.height = valid_h ? saved.h : ui::pxf(project::CLUSTER_COLLAPSED_BODY),
 				};
-				project.folders[index].bounds_valid = false;
+				changed = true;
 			}
 		}
+		if (changed) project.invalidate_bounds();
 
 		float camera_x                         = math::is_finite(state.camera.target_x) ? state.camera.target_x : 0.0f;
 		float camera_y                         = math::is_finite(state.camera.target_y) ? state.camera.target_y : 0.0f;

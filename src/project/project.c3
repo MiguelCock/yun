@@ -169,6 +169,8 @@ struct Project
 	bool grid_dirty;
 	bool content_bounds_valid;
 	Rect content_bounds_cache;
+	int bounds_batch_depth;
+	bool bounds_batch_pending;
 	int hover_cluster;
 	EditorMetrics card_metrics;
 	vim::State vim_state;
@@ -226,6 +228,8 @@ fn void Project.init(&self, Allocator allocator)
 	self.grid.init(allocator, spatial::CELL_SIZE);
 	self.grid_dirty = true;
 	self.content_bounds_valid = false;
+	self.bounds_batch_depth = 0;
+	self.bounds_batch_pending = false;
 	self.hover_card = -1;
 	self.hover_cluster = -1;
 	self.drag_index = -1;
@@ -313,7 +317,34 @@ fn void Project.reset(&self)
 	self.vim_state.reset();
 	self.grid_dirty = true;
 	self.content_bounds_valid = false;
+	if (self.bounds_batch_depth == 0) self.bounds_batch_pending = false;
 	self.clear_jump();
+}
+
+fn void Project.begin_bounds_batch(&self)
+{
+	self.bounds_batch_depth++;
+}
+
+fn void Project.end_bounds_batch(&self)
+{
+	if (self.bounds_batch_depth <= 0) return;
+	self.bounds_batch_depth--;
+	if (self.bounds_batch_depth != 0 || !self.bounds_batch_pending) return;
+	self.bounds_batch_pending = false;
+	self.invalidate_bounds();
+}
+
+fn void Project.request_bounds_invalidation(&self)
+{
+	if (self.bounds_batch_depth > 0)
+	{
+		self.bounds_batch_pending = true;
+		self.grid_dirty = true;
+		self.content_bounds_valid = false;
+		return;
+	}
+	self.invalidate_bounds();
 }
 
 fn float jump_fade_for(double now, double until, double duration, bool reduced_motion)
@@ -351,11 +382,13 @@ fn void Project.clear_jump(&self)
 fn bool Project.open(&self, String new_root)
 {
 	OpenJob* job = open_job_create(self.allocator, self, new_root);
+	self.begin_bounds_batch();
 	while (!job.step(OPEN_BUILD_BUDGET))
 	{
 	}
 	bool ok = job.phase == OpenPhase.DONE;
 	open_job_destroy(job);
+	self.end_bounds_batch();
 	if (ok)
 	{
 		self.layout();

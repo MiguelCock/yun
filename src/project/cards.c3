@@ -53,7 +53,7 @@ fn void Project.discard_ephemeral(&self, int keep)
 	{
 		self.cards_revision++;
 		self.order_revision++;
-		self.invalidate_bounds();
+		self.request_bounds_invalidation();
 	}
 }
 
@@ -64,6 +64,25 @@ fn int Project.find_card(&self, String abs)
 		if (((String)self.cards[i].path).compare_to(abs) == 0) return (int)i;
 	}
 	return -1;
+}
+
+fn void Project.invalidate_folder_bounds(&self, int folder)
+{
+	if (self.bounds_batch_depth > 0)
+	{
+		self.bounds_batch_pending = true;
+		self.grid_dirty = true;
+		self.content_bounds_valid = false;
+		return;
+	}
+	int current = folder;
+	while (current >= 0 && current < (int)self.folders.len())
+	{
+		self.folders[current].bounds_valid = false;
+		current = self.folders[current].parent;
+	}
+	self.grid_dirty = true;
+	self.content_bounds_valid = false;
 }
 
 fn int Project.add_folder(&self, String folder_path, int parent)
@@ -106,6 +125,19 @@ fn void Project.visible_cards(&self, Rect visible, List{int}* out)
 	self.ensure_grid();
 	self.grid.query_rect(visible, out);
 	if (out.len() > 1) libc::qsort(out.entries, (usz)out.size, (usz)int::size, &int_compare);
+}
+
+fn void Project.invalidate_bounds_after_geometry(&self, int card_index, Rect old_rect)
+{
+	if (card_index < 0 || card_index >= (int)self.cards.len()) return;
+	bool grid_clean = !self.grid_dirty;
+	self.invalidate_folder_bounds(self.cards[card_index].folder);
+	if (!grid_clean) return;
+	if (self.card_visible(card_index))
+	{
+		self.grid.update_rect(old_rect, self.cards[card_index].rect, card_index);
+	}
+	self.grid_dirty = false;
 }
 
 fn String? Project.copy_into_root(&self, String abs)
@@ -199,7 +231,7 @@ fn int Project.append_card(&self, String abs, RLVector2 world_pos)
 	int index = (int)(self.cards.len() - 1);
 	self.adjust_folder_card_count(card.folder, 1);
 	self.cards_revision++;
-	self.invalidate_bounds();
+	self.invalidate_folder_bounds(card.folder);
 	return index;
 }
 
@@ -246,10 +278,15 @@ fn int Project.add_folder_from_disk(&self, String dir, RLVector2 world_pos)
 		.width = ui::pxf(CLUSTER_COLLAPSED_WIDTH),
 		.height = ui::pxf(CLUSTER_COLLAPSED_BODY),
 	};
-	self.invalidate_bounds();
+	self.begin_bounds_batch();
+	self.request_bounds_invalidation();
 
 	PathList? entries = path::ls(self.allocator, (Path)dir_view, no_dirs: true, recursive: false, relative: false);
-	if (catch err = entries) return index;
+	if (catch err = entries)
+	{
+		self.end_bounds_batch();
+		return index;
+	}
 
 	float x             = world_pos[0] + ui::pxf(CLUSTER_PADDING);
 	float y             = world_pos[1] + ui::pxf(CLUSTER_TITLE_HEIGHT) + ui::pxf(CLUSTER_PADDING);
@@ -267,6 +304,7 @@ fn int Project.add_folder_from_disk(&self, String dir, RLVector2 world_pos)
 			y += card_size[1] + ui::pxf((float)CARD_GAP);
 		}
 	}
+	self.end_bounds_batch();
 	return index;
 }
 
@@ -325,6 +363,7 @@ fn int Project.create_folder_on_disk(&self, int parent_index, String name, RLVec
 		.height = ui::pxf(CLUSTER_COLLAPSED_BODY),
 	};
 	self.folders[index].body = self.folders[index].bounds;
+	self.invalidate_folder_bounds(parent_index);
 	return index;
 }
 
@@ -332,7 +371,8 @@ fn void Project.remove_card(&self, int index)
 {
 	if (index < 0 || index >= (int)self.cards.len()) return;
 	FileCard* card = &self.cards[index];
-	self.adjust_folder_card_count(card.folder, -1);
+	int folder     = card.folder;
+	self.adjust_folder_card_count(folder, -1);
 	editor::destroy_buffer(card, self.allocator);
 	((String)card.path).free(self.allocator);
 	card.name.free(self.allocator);
@@ -354,7 +394,7 @@ fn void Project.remove_card(&self, int index)
 	{
 		self.selected--;
 	}
-	self.invalidate_bounds();
+	self.invalidate_folder_bounds(folder);
 }
 
 fn void Project.refresh_card_path_state(&self, FileCard* card, String old_path)
@@ -424,7 +464,8 @@ fn bool Project.rename_card(&self, int index, String new_name)
 	}
 	card.folder = new_folder;
 	self.cards_revision++;
-	self.invalidate_bounds();
+	self.invalidate_folder_bounds(old_folder);
+	if (new_folder != old_folder) self.invalidate_folder_bounds(new_folder);
 	self.refresh_card_path_state(card, old_path);
 	old_path.free(self.allocator);
 	old_name.free(self.allocator);
@@ -557,7 +598,8 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 	self.cards[card_index].name = rl::get_file_name((ZString)dest_str.ptr).str_view().copy(self.allocator);
 	self.cards[card_index].folder = new_folder;
 	self.cards_revision++;
-	self.invalidate_bounds();
+	self.invalidate_folder_bounds(old_folder);
+	if (new_folder != old_folder) self.invalidate_folder_bounds(new_folder);
 	self.refresh_card_path_state(&self.cards[card_index], old_path);
 	old_path.free(self.allocator);
 	old_name.free(self.allocator);
