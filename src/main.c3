@@ -3332,6 +3332,7 @@ fn int main(String[] args)
 				if (open_job.phase == project::OpenPhase.DONE)
 				{
 					project_open = true;
+					app.suppress_workspace_save = false;
 					console_manager.reset((String)project.root);
 					finish_open(&project, &canvas, &config, &keymap, &notifier, &console_manager);
 					mods.ensure_loaded(&project, true);
@@ -3391,6 +3392,10 @@ fn int main(String[] args)
 		{
 			if (browser.update(&keymap))
 			{
+				if (project_open)
+				{
+					(void)recovery::checkpoint(&project, &canvas, &console_manager, !app.suppress_workspace_save);
+				}
 				search.close();
 				symbols.close();
 				ui_mode = UiMode.MOVE;
@@ -5362,10 +5367,9 @@ fn int main(String[] args)
 	if (project.focus_card >= 0) project.end_focus(&canvas);
 	if (project_open && !app.suppress_workspace_save)
 	{
-		recovery::clear(&project);
+		(void)recovery::checkpoint(&project, &canvas, &console_manager);
 		if (import_index.cache_dirty) import_index.save_cache(&project);
 		if (symbols.cache_dirty) symbols.save_cache(&project);
-		workspace::save(&project, &canvas, &console_manager);
 	}
 	return 0;
 }

@@ -95,6 +95,12 @@ fn bool journal(project::Project* project, canvas::Canvas* canvas, console::Cons
 		Path? dir = recovery_dir(tmem, (String)project.root);
 		if (catch err = dir) return false;
 		if (catch err = path::mkdir(dir, recursive: true)) return false;
+		Path? marker = dir.append(tmem, MARKER_FILE);
+		if (catch err = marker) return false;
+		if (!path::exists(marker))
+		{
+			if (catch err = file::save(marker, "1")) return false;
+		}
 
 		List{RecoveryBuffer} buffers;
 		buffers.init(tmem);
@@ -130,6 +136,38 @@ fn bool journal(project::Project* project, canvas::Canvas* canvas, console::Cons
 		(void)workspace::save_at(project, canvas, console_manager, dir);
 	};
 	return true;
+}
+
+fn bool has_dirty_buffers(project::Project* project)
+{
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		FileCard* card = &project.cards[i];
+		if (card.buffer && card.dirty) return true;
+	}
+	return false;
+}
+
+fn bool checkpoint(
+	project::Project* project,
+	canvas::Canvas* canvas,
+	console::ConsoleManager* console_manager,
+	bool save_workspace = true
+)
+{
+	if (project.root.len == 0) return false;
+	bool recovery_saved = true;
+	if (has_dirty_buffers(project))
+	{
+		recovery_saved = journal(project, canvas, console_manager);
+	}
+	else
+	{
+		clear(project);
+	}
+	if (!save_workspace) return recovery_saved;
+	bool workspace_saved = workspace::save(project, canvas, console_manager);
+	return recovery_saved && workspace_saved;
 }
 
 fn bool restore(
