@@ -1,9 +1,8 @@
 module yun::git @test;
 
-import std::io::file;
 import std::io::path;
-import std::os::process;
 import yun::git_test_helpers;
+import yun::test_support;
 
 fn void test_remote_commands()
 {
@@ -38,42 +37,30 @@ fn void test_remote_commands()
 
 fn void test_remote_integration()
 {
-	String[] probe = { "git", "--version" };
-	if (catch err = process::run(probe, { }, { }, process::CAPTURE, process::CAPTURE, process::CAPTURE))
-	{
-		return;
-	}
-	String base = git_test_helpers::temp_dir("yun_git_remote_test");
-	defer base.free(mem);
-	String bare   = string::format(tmem, "%s/remote.git", base);
-	String work   = string::format(tmem, "%s/work", base);
-	String second = string::format(tmem, "%s/second", base);
-	(void)path::mkdir(base, recursive: true);
+	test_support::require_tool("git");
+	test_support::TempDir repo = test_support::temp_dir(tmem, "git-remote");
+	defer test_support::temp_dir_cleanup(&repo);
+	Path bare_path   = repo.child(tmem, "remote.git");
+	Path work_path   = repo.child(tmem, "work");
+	Path second_path = repo.child(tmem, "second");
+	String bare      = (String)bare_path;
+	String work      = (String)work_path;
+	String second    = (String)second_path;
 
 	String[] init_bare = { "git", "init", "-q", "--bare", bare };
-	assert(git_test_helpers::run_git(init_bare));
-	String[] init_work = { "git", "init", "-q", work };
-	assert(git_test_helpers::run_git(init_work));
-	String[] name  = { "git", "-C", work, "config", "user.name", "Yun Test" };
-	String[] email = { "git", "-C", work, "config", "user.email", "yun@example.com" };
-	assert(git_test_helpers::run_git(name));
-	assert(git_test_helpers::run_git(email));
-	String file = string::format(tmem, "%s/file.c3", work);
-	assert(git_test_helpers::save_file(file, "module test;\n"));
-	String[] add = { "git", "-C", work, "add", "-A" };
-	assert(git_test_helpers::run_git(add));
-	String[] commit = { "git", "-C", work, "commit", "-q", "-m", "init" };
-	assert(git_test_helpers::run_git(commit));
-	String[] remote = { "git", "-C", work, "remote", "add", "origin", bare };
-	assert(git_test_helpers::run_git(remote));
-	String[] push_upstream = { "git", "-C", work, "push", "-q", "-u", "origin", "HEAD" };
-	assert(git_test_helpers::run_git(push_upstream));
+	test_support::require_command(init_bare, "git init --bare");
+	test_support::git_run(bare_path, { "symbolic-ref", "HEAD", "refs/heads/main" });
+	test_support::git_init_repo(work_path);
+	Path file = repo.write_text(tmem, "work/file.c3", "module test;\n");
+	test_support::git_commit_all(work_path, "init");
+	test_support::git_run(work_path, { "remote", "add", "origin", bare });
+	test_support::git_run(work_path, { "push", "-q", "-u", "origin", "HEAD" });
 
-	GitSettings previous = settings();
-	GitSettings fast     = previous;
+	test_support::reset_git();
+	defer test_support::reset_git();
+	GitSettings fast = settings();
 	fast.debounce_ms = 0;
 	set_settings(fast);
-	defer set_settings(previous);
 
 	State state;
 	state.init(mem);
@@ -90,43 +77,31 @@ fn void test_remote_integration()
 
 	// A second clone creates a commit that the first worktree can pull.
 	String[] clone = { "git", "clone", "-q", bare, second };
-	assert(git_test_helpers::run_git(clone));
-	String[] name2  = { "git", "-C", second, "config", "user.name", "Yun Test" };
-	String[] email2 = { "git", "-C", second, "config", "user.email", "yun@example.com" };
-	assert(git_test_helpers::run_git(name2));
-	assert(git_test_helpers::run_git(email2));
-	String second_file = string::format(tmem, "%s/file.c3", second);
-	assert(git_test_helpers::save_file(second_file, "module test;\n// remote change\n"));
-	String[] add2 = { "git", "-C", second, "add", "-A" };
-	assert(git_test_helpers::run_git(add2));
-	String[] commit2 = { "git", "-C", second, "commit", "-q", "-m", "remote change" };
-	assert(git_test_helpers::run_git(commit2));
-	String[] push2 = { "git", "-C", second, "push", "-q" };
-	assert(git_test_helpers::run_git(push2));
+	test_support::require_command(clone, "git clone");
+	test_support::git_run(second_path, { "config", "user.name", "Yun Test" });
+	test_support::git_run(second_path, { "config", "user.email", "yun@example.com" });
+	(void)repo.write_text(tmem, "second/file.c3", "module test;\n// remote change\n");
+	test_support::git_commit_all(second_path, "remote change");
+	test_support::git_run(second_path, { "push", "-q" });
 
 	assert(git_test_helpers::wait_idle(&state, work, 5000));
 	revision = state.action_revision;
 	assert(state.pull());
 	assert(git_test_helpers::wait_action(&state, work, revision, 15000));
 	assert(state.action.success);
-	char[]? loaded = file::load(tmem, file);
-	String pulled  = "";
-	if (try data = loaded) pulled = (String)data;
+	char[] loaded = test_support::read_file(tmem, file);
+	String pulled = (String)loaded;
 	assert(pulled.contains("remote change"));
 
 	assert(git_test_helpers::wait_idle(&state, work, 5000));
 	assert(state.create_branch("topic"));
 	assert(git_test_helpers::wait_branch(&state, work, "topic", 5000));
-	assert(git_test_helpers::save_file(file, "module test;\n// topic\n"));
-	String[] add3 = { "git", "-C", work, "add", "-A" };
-	assert(git_test_helpers::run_git(add3));
-	String[] commit3 = { "git", "-C", work, "commit", "-q", "-m", "topic" };
-	assert(git_test_helpers::run_git(commit3));
+	(void)repo.write_text(tmem, "work/file.c3", "module test;\n// topic\n");
+	test_support::git_commit_all(work_path, "topic");
 	assert(git_test_helpers::wait_idle(&state, work, 5000));
 	revision = state.action_revision;
 	assert(state.push(true));
 	assert(git_test_helpers::wait_action(&state, work, revision, 15000));
 	assert(state.action.success);
-	String[] verify = { "git", "-C", bare, "rev-parse", "--verify", "topic" };
-	assert(git_test_helpers::run_git(verify));
+	test_support::git_run(bare_path, { "rev-parse", "--verify", "topic" });
 }

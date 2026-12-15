@@ -4,6 +4,7 @@ import std::collections::list;
 import std::collections::object;
 import std::encoding::json;
 import yun::lsp::fake;
+import yun::test_support;
 import yun::text;
 
 fn void test_jsonrpc_roundtrip()
@@ -312,6 +313,8 @@ fn void test_client_handles_request_error()
 
 fn void test_diagnostics_store()
 {
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
 	@pool()
 	{
 		Lsp lsp;
@@ -345,7 +348,7 @@ fn void test_diagnostics_store()
 		lsp.counts(&errors, &warnings, &infos, &hints);
 		assert(errors == 0);
 
-		lsp.shutdown_all();
+		lsp.destroy();
 	};
 }
 fn void test_normalize_hover()
@@ -891,6 +894,8 @@ fn void test_semantic_tokens_parse()
 }
 fn void test_response_state_updates()
 {
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
 	@pool()
 	{
 		Lsp lsp;
@@ -1044,7 +1049,6 @@ fn void test_response_state_updates()
 		assert(hints[0].label.compare_to(": Io") == 0);
 
 		client.status = LspStatus.STOPPED;
-		lsp.shutdown_all();
 		lsp.destroy();
 	};
 }
@@ -1076,6 +1080,8 @@ fn void test_inlay_hints_parse()
 }
 fn void test_document_text_retained_before_client_is_ready()
 {
+	test_support::reset_lsp();
+	defer test_support::reset_lsp();
 	@pool()
 	{
 		Lsp lsp;
@@ -1096,7 +1102,7 @@ fn void test_document_text_retained_before_client_is_ready()
 		assert(!lsp.docs[0].opened);
 		assert(lsp.docs[0].text.compare_to("fn void second() {}") == 0);
 
-		lsp.shutdown_all();
+		lsp.destroy();
 		table.destroy();
 		changed.destroy();
 	};

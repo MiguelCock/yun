@@ -10,20 +10,23 @@ import yun::notify;
 import yun::palette;
 import yun::project;
 import yun::settings;
+import yun::test_support;
 
 fn void test_loader_orders_and_skips_failures()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(root, "b.lua", "return { version = \"2.0\" }"));
-		assert(mods_test_helpers::write_file(root, "a.lua", "return { version = \"1.0\" }"));
-		assert(mods_test_helpers::write_file(root, "bad.lua", "this is not valid lua"));
-		assert(mods_test_helpers::write_file(root, "notes.txt", "ignored"));
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-loader");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(&dir, "b.lua", "return { version = \"2.0\" }");
+		test_support::write_mod(&dir, "a.lua", "return { version = \"1.0\" }");
+		test_support::write_mod(&dir, "bad.lua", "this is not valid lua");
+		test_support::write_mod(&dir, "notes.txt", "ignored");
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -32,7 +35,7 @@ fn void test_loader_orders_and_skips_failures()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.load_project((String)project.root);
@@ -45,27 +48,28 @@ fn void test_loader_orders_and_skips_failures()
 
 		registry.unload_all();
 		assert(registry.memory_used() == 0);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_allocator_cap_disables_mod()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-allocator");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
 			"bomb.lua",
 			"local t = {}\n"
 				"yun.on_startup(function()\n"
 				"  while true do t[#t + 1] = string.rep('x', 4096) end\n"
 				"end)\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -74,7 +78,7 @@ fn void test_allocator_cap_disables_mod()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.memory_cap = 512 * 1024;
@@ -85,20 +89,21 @@ fn void test_allocator_cap_disables_mod()
 		assert(registry.mods[0].disabled);
 		assert(registry.mods[0].runtime.alloc_failed);
 		assert(registry.mods[0].error_count >= 1);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_instruction_budget_stops_infinite_loop()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(root, "spin.lua", "yun.on_startup(function() while true do end end)\n"));
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-budget");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(&dir, "spin.lua", "yun.on_startup(function() while true do end end)\n");
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -107,7 +112,7 @@ fn void test_instruction_budget_stops_infinite_loop()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.instruction_budget = 50000;
@@ -116,26 +121,23 @@ fn void test_instruction_budget_stops_infinite_loop()
 		registry.dispatch_startup();
 		assert(registry.mods[0].disabled);
 		assert(registry.mods[0].error_count >= 1);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_error_isolation_and_repeat_disable()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(root, "a_error.lua", "yun.on_startup(function() error('boom') end)\n"));
-		assert(mods_test_helpers::write_file(root, "b_ok.lua", "yun.on_startup(function() yun.notify('b ran') end)\n"));
-		assert(mods_test_helpers::write_file(
-			root,
-			"c_selection.lua",
-			"yun.on_selection(function() error('bad selection') end)\n"
-		));
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-errors");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(&dir, "a_error.lua", "yun.on_startup(function() error('boom') end)\n");
+		test_support::write_mod(&dir, "b_ok.lua", "yun.on_startup(function() yun.notify('b ran') end)\n");
+		test_support::write_mod(&dir, "c_selection.lua", "yun.on_selection(function() error('bad selection') end)\n");
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -144,7 +146,7 @@ fn void test_error_isolation_and_repeat_disable()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.load_project((String)project.root);
@@ -162,18 +164,19 @@ fn void test_error_isolation_and_repeat_disable()
 		assert(registry.mods[2].name.compare_to("c_selection") == 0);
 		assert(registry.mods[2].disabled);
 		assert(registry.mods[2].error_count >= 3);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_api_version_read_only_and_unknown_members()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-api");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
 			"api.lua",
 			"assert(yun.api_version == 1)\n"
 				"assert(yun.host_version ~= nil)\n"
@@ -185,10 +188,10 @@ fn void test_api_version_read_only_and_unknown_members()
 				"assert(yun.has_capability('read'))\n"
 				"assert(yun.has_capability('notify'))\n"
 				"assert(type(yun.cards()) == 'table')\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -197,25 +200,26 @@ fn void test_api_version_read_only_and_unknown_members()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.load_project((String)project.root);
 		assert(registry.mods.len() == 1);
 		assert(registry.mods[0].error_count == 0);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_event_marshalling_and_buffer_cap()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(root, "demo.c3", "hello world\n"));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-events");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(&dir, "demo.c3", "hello world\n");
+		test_support::write_mod(
+			&dir,
 			"marsh.lua",
 			"yun.on_file_open(function(c)\n"
 				"  assert(c.valid == true)\n"
@@ -239,17 +243,15 @@ fn void test_event_marshalling_and_buffer_cap()
 				"yun.on_file_save(function(c) yun.notify('save ' .. c.id) end)\n"
 				"yun.on_file_close(function(c) yun.notify('close ' .. c.id) end)\n"
 				"yun.on_command(function(c) yun.notify('command ' .. c.name) end)\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		@pool()
 		{
-			Path? demo_opt = ((Path)root).append(tmem, ".yun/mods/demo.c3");
-			if (catch err = demo_opt) assert(false);
-			Path demo = demo_opt;
+			Path demo = dir.child(tmem, ".yun/mods/demo.c3");
 			int index = project.append_card((String)demo, { 0.0f, 0.0f });
 			assert(index == 0);
 		};
@@ -266,7 +268,7 @@ fn void test_event_marshalling_and_buffer_cap()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.load_project((String)project.root);
@@ -280,18 +282,19 @@ fn void test_event_marshalling_and_buffer_cap()
 		assert(mods_test_helpers::notifier_has(&notifier, "command save"));
 		assert(registry.mods[0].error_count == 0);
 		assert(!registry.mods[0].disabled);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_capability_gating()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-capabilities");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
 			"gated.lua",
 			"yun.on_update(function(dt)\n"
 				"  assert(yun.has_capability('render') == false)\n"
@@ -301,10 +304,10 @@ fn void test_capability_gating()
 				"  assert(yun.mouse() == nil)\n"
 				"  yun.notify('update ran')\n"
 				"end)\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -313,7 +316,7 @@ fn void test_capability_gating()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.load_project((String)project.root);
@@ -321,25 +324,26 @@ fn void test_capability_gating()
 		registry.dispatch_update(0.016f);
 		assert(registry.mods[0].error_count == 0);
 		assert(mods_test_helpers::notifier_has(&notifier, "update ran"));
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_command_and_menu_registration()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-commands");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
 			"ui.lua",
 			"yun.register_command('demo.hello', 'Hello from mod', function() yun.notify('command ran') end)\n"
 				"yun.add_menu_item('Mod menu item', function() yun.notify('menu ran') end)\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -348,7 +352,7 @@ fn void test_command_and_menu_registration()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.load_project((String)project.root);
@@ -361,27 +365,28 @@ fn void test_command_and_menu_registration()
 		assert(mods_test_helpers::notifier_has(&notifier, "command ran"));
 		assert(registry.run_menu_item(0));
 		assert(mods_test_helpers::notifier_has(&notifier, "menu ran"));
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 
 fn void test_frame_hooks_and_overlay_dispatch()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-frame");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
 			"frame.lua",
 			"yun.set_overlay('below')\n"
 				"yun.on_startup(function() yun.notify('startup ran') end)\n"
 				"yun.on_update(function(dt) yun.notify('update ran') end)\n"
 				"yun.on_draw(function() yun.notify('draw ran') end)\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -390,7 +395,7 @@ fn void test_frame_hooks_and_overlay_dispatch()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 		registry.load_project((String)project.root);
 		registry.dispatch_startup();
@@ -411,11 +416,12 @@ fn void test_frame_hooks_and_overlay_dispatch()
 		registry.draw(mods::ModOverlay.BELOW);
 		assert(mods_test_helpers::notifier_has(&notifier, "draw ran"));
 		assert(registry.mods[0].error_count == 0);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 fn void test_mod_settings_defaults()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
 		config::Config cfg;
@@ -429,21 +435,23 @@ fn void test_mod_settings_defaults()
 }
 fn void test_handler_added_during_dispatch_is_not_reentered()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-reentry");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
 			"grow.lua",
 			"yun.on_startup(function()\n"
 				"  yun.on_startup(function() error('late handler must not run') end)\n"
 				"  yun.notify('first handler')\n"
 				"end)\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -452,7 +460,7 @@ fn void test_handler_added_during_dispatch_is_not_reentered()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 		registry.load_project((String)project.root);
 		assert(registry.mods[0].handlers.len() == 1);
@@ -461,18 +469,19 @@ fn void test_handler_added_during_dispatch_is_not_reentered()
 		assert(registry.mods[0].error_count == 0);
 		assert(!registry.mods[0].disabled);
 		assert(mods_test_helpers::notifier_has(&notifier, "first handler"));
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 fn void test_project_without_mods_folder_is_stable()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-empty");
+		defer test_support::temp_dir_cleanup(&dir);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -481,32 +490,33 @@ fn void test_project_without_mods_folder_is_stable()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 
 		registry.ensure_loaded(&project, true);
 		assert(registry.loaded_project);
-		assert(registry.project_root.compare_to(root) == 0);
+		assert(registry.project_root.compare_to((String)dir.path) == 0);
 		registry.ensure_loaded(&project, true);
 		assert(registry.loaded_project);
 		assert(registry.mods.len() == 0);
-		mods_test_helpers::cleanup_root(root);
 	};
 }
 fn void test_palette_exposes_mod_commands()
 {
+	test_support::reset_mods();
+	defer test_support::reset_mods();
 	@pool()
 	{
-		String root = mods_test_helpers::temp_root(tmem);
-		assert(mods_test_helpers::prepare_root(tmem, root));
-		assert(mods_test_helpers::write_file(
-			root,
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-palette");
+		defer test_support::temp_dir_cleanup(&dir);
+		test_support::write_mod(
+			&dir,
 			"palette.lua",
 			"yun.register_command('demo.palette', 'Palette demo command', function() end)\n"
-		));
+		);
 
 		project::Project project;
-		mods_test_helpers::init_project(&project, root);
+		test_support::init_project(&project, mem, dir.path);
 		defer project.destroy();
 
 		notify::Notifier notifier;
@@ -515,7 +525,7 @@ fn void test_palette_exposes_mod_commands()
 
 		bool project_open = true;
 		mods::Mods registry;
-		mods_test_helpers::init_mods(&registry, &project, &notifier, &project_open);
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
 		defer registry.destroy();
 		registry.load_project((String)project.root);
 
@@ -530,6 +540,5 @@ fn void test_palette_exposes_mod_commands()
 		assert((int)panel.results[panel.results.len() - 1] == encoded);
 		assert(panel.label_of(encoded).compare_to("Palette demo command") == 0);
 		assert(panel.enabled_of(encoded, true, true));
-		mods_test_helpers::cleanup_root(root);
 	};
 }

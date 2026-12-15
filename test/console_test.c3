@@ -8,6 +8,7 @@ import std::os::env;
 import std::thread;
 import yun::ui;
 import yun::console_test_helpers;
+import yun::test_support;
 
 fn void test_buffer_partial_lines()
 {
@@ -150,10 +151,10 @@ fn void test_buffer_clear()
 
 fn void test_shell_quoting()
 {
-	assert(shell_quote_posix(tmem, "/tmp/proj").compare_to("'/tmp/proj'") == 0);
+	assert(shell_quote_posix(tmem, "/work/proj").compare_to("'/work/proj'") == 0);
 	assert(shell_quote_posix(tmem, "a b").compare_to("'a b'") == 0);
 	assert(shell_quote_posix(tmem, "it's").compare_to("'it'\\''s'") == 0);
-	assert(console_posix_command(tmem, "/tmp/proj", "echo hi").compare_to("cd '/tmp/proj' && echo hi") == 0);
+	assert(console_posix_command(tmem, "/work/proj", "echo hi").compare_to("cd '/work/proj' && echo hi") == 0);
 	assert(console_windows_command(tmem, "C:\\proj", "echo hi")
 		.compare_to("chcp 65001 >nul & cd /D \"C:\\proj\" && echo hi") == 0);
 }
@@ -457,22 +458,18 @@ fn void test_panel_apply_settings()
 fn void test_runner_kills_process_tree()
 {
 	$if env::WIN32:
+		test_support::skip("process-tree kill test requires POSIX process groups");
 		return;
 	$endif
 	$if env::DARWIN:
+		test_support::skip("process-tree kill test requires POSIX process groups");
 		return;
 	$endif
 	@pool()
 	{
-		Path? tmp = path::temp_directory(tmem);
-		if (catch err = tmp) return;
-		Path? dir = tmp.append(tmem, "yun_console_tree");
-		if (catch err = dir) return;
-		Path root = dir;
-		(void)path::rmtree(root);
-		if (catch err = path::mkdir(root, recursive: true)) return;
-		Path? leaked = root.append(tmem, "leaked.txt");
-		if (catch err = leaked) return;
+		test_support::TempDir dir = test_support::temp_dir(tmem, "console-tree");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path leaked = dir.child(tmem, "leaked.txt");
 
 		ConsoleBuffer buffer;
 		buffer.init(mem);
@@ -483,15 +480,13 @@ fn void test_runner_kills_process_tree()
 		defer runner.destroy(&buffer);
 
 		String command = string::format(tmem, "sh -c 'sleep 1; echo leaked > %s' & wait", (String)leaked);
-		assert(runner.start(&buffer, (String)root, command));
+		assert(runner.start(&buffer, (String)dir.path, command));
 		(void)thread::sleep_ms(100);
 		assert(runner.kill());
 		assert(console_test_helpers::wait_runner(&runner, &buffer, 500));
 		assert(runner.status == ConsoleStatus.KILLED);
 		(void)thread::sleep_ms(1500);
 		assert(!file::exists(leaked));
-
-		(void)path::rmtree(root);
 	};
 }
 fn void test_panel_horizontal_clamp()
@@ -727,20 +722,30 @@ fn void test_console_manager_sessions()
 
 fn void test_console_manager_root()
 {
-	ConsoleManager manager;
-	manager.init(mem);
-	defer manager.destroy();
+	@pool()
+	{
+		test_support::TempDir dir = test_support::temp_dir(tmem, "console-root");
+		defer test_support::temp_dir_cleanup(&dir);
+		Path project_path   = dir.child(tmem, "project");
+		Path other_path     = dir.child(tmem, "other");
+		String project_root = (String)project_path;
+		String other_root   = (String)other_path;
 
-	manager.set_root("/tmp/project");
-	assert(manager.root.compare_to("/tmp/project") == 0);
-	assert(manager.active_console().root.compare_to("/tmp/project") == 0);
-	(void)manager.add_session();
-	assert(manager.active_console().root.compare_to("/tmp/project") == 0);
+		ConsoleManager manager;
+		manager.init(mem);
+		defer manager.destroy();
 
-	manager.reset("/tmp/other");
-	assert(manager.sessions.len() == 1);
-	assert(manager.root.compare_to("/tmp/other") == 0);
-	assert(manager.active_console().root.compare_to("/tmp/other") == 0);
+		manager.set_root(project_root);
+		assert(manager.root.compare_to(project_root) == 0);
+		assert(manager.active_console().root.compare_to(project_root) == 0);
+		(void)manager.add_session();
+		assert(manager.active_console().root.compare_to(project_root) == 0);
+
+		manager.reset(other_root);
+		assert(manager.sessions.len() == 1);
+		assert(manager.root.compare_to(other_root) == 0);
+		assert(manager.active_console().root.compare_to(other_root) == 0);
+	};
 }
 fn void test_console_profile_command()
 {
@@ -867,15 +872,15 @@ fn void test_panel_console_settings()
 
 fn void test_console_kill_on_close()
 {
+	test_support::reset_console();
+	defer test_support::reset_console();
 	ConsoleManager manager;
 	manager.init(mem);
 	defer manager.destroy();
 
-	ConsoleSettings saved    = console::settings();
-	ConsoleSettings settings = saved;
+	ConsoleSettings settings = console::settings();
 	settings.kill_on_close = true;
 	console::set_settings(settings);
-	defer console::set_settings(saved);
 
 	manager.set_root(".");
 	manager.open();
@@ -982,6 +987,7 @@ fn void test_terminal_scroll_region()
 fn void test_pty_lifecycle()
 {
 	$if env::WIN32:
+		test_support::skip("PTY lifecycle test is POSIX-only");
 		return;
 	$else
 		@pool()
