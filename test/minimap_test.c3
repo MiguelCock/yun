@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::canvas;
 import yun::project;
+import yun::test_support;
 
 fn void test_minimap_scale_roundtrip()
 {
@@ -29,8 +30,9 @@ fn void test_minimap_centers_content()
 
 fn void test_panel_size_scales()
 {
-	MinimapSettings saved = settings();
-	MinimapSettings ms    = saved;
+	test_support::reset_minimap();
+	defer test_support::reset_minimap();
+	MinimapSettings ms = settings();
 	ms.size = 1.0f;
 	set_settings(ms);
 	Rect full = minimap_panel(1280, 720);
@@ -40,26 +42,26 @@ fn void test_panel_size_scales()
 	set_settings(ms);
 	Rect half = minimap_panel(1280, 720);
 	assert(half.width == 110.0f && half.height == 80.0f);
-	set_settings(saved);
 }
 
 fn void test_set_settings_clamps()
 {
-	MinimapSettings saved = settings();
-	MinimapSettings ms    = saved;
+	test_support::reset_minimap();
+	defer test_support::reset_minimap();
+	MinimapSettings ms = settings();
 	ms.size = 10.0f;
 	ms.zoom_threshold = -1.0f;
 	set_settings(ms);
 	MinimapSettings got = settings();
-	assert(got.size <= 4.0f);
-	assert(got.zoom_threshold >= 0.0f);
-	set_settings(saved);
+	assert(got.size == 4.0f);
+	assert(got.zoom_threshold == 0.0f);
 }
 
 fn void test_visible_gates()
 {
-	MinimapSettings saved = settings();
-	MinimapSettings ms    = saved;
+	test_support::reset_minimap();
+	defer test_support::reset_minimap();
+	MinimapSettings ms = settings();
 	canvas::Canvas c;
 	c.camera.zoom = 0.1f;
 
@@ -72,8 +74,6 @@ fn void test_visible_gates()
 	set_settings(ms);
 	c.camera.zoom = 1.0f;
 	assert(!visible(null, &c));
-
-	set_settings(saved);
 }
 fn void test_file_minimap_line_mapping()
 {
