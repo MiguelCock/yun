@@ -1,6 +1,7 @@
 module yun::project;
 
 import raylib6::rl;
+import std::collections::list;
 import std::collections::map;
 import std::math;
 import yun::canvas;
@@ -119,6 +120,15 @@ fn bool Project.card_visible(&self, int card_index)
 fn bool Project.cluster_visible(&self, int index)
 {
 	return !self.folder_collapsed(self.folders[index].parent);
+}
+
+fn void Project.visible_folders_in_draw_order(&self, List{int}* out)
+{
+	for (sz i = 0; i < self.folders.len(); i++)
+	{
+		if (!self.cluster_visible((int)i)) continue;
+		out.push((int)i);
+	}
 }
 
 fn void Project.invalidate_bounds(&self)

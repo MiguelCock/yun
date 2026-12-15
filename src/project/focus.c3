@@ -162,6 +162,126 @@ fn void Project.ensure_selection(&self)
 	};
 }
 
+fn int Project.card_stack_group(&self, int card_index)
+{
+	int folder  = self.cards[card_index].folder;
+	int ordinal = 0;
+	int total   = 0;
+	for (sz i = 0; i < self.cards.len(); i++)
+	{
+		if (self.cards[i].folder != folder) continue;
+		if ((int)i < card_index) ordinal++;
+		total++;
+	}
+	int per = math::min(total, STACK_CARDS);
+	if (per < 1) return 0;
+	return ordinal / per;
+}
+
+fn bool Project.group_item_in_direction(&self, List{NavItem}* items, Dir dir, RLVector2 origin, NavItem* out)
+{
+	bool best        =  false;
+	float best_score =  0.0f;
+	int best_start   = -1;
+	int best_count   =  0;
+	bool best_folder =  false;
+	sz i             =  0;
+	while (i < items.len())
+	{
+		NavItem first = (*items)[i];
+		sz end        = i + 1;
+		if (first.folder)
+		{
+			if (self.is_selected_item(first))
+			{
+				i++;
+				continue;
+			}
+		}
+		else
+		{
+			int group = self.card_stack_group(first.index);
+			while (end < items.len() && !(*items)[end].folder && self.card_stack_group(
+				(*items)[end].index
+			) == group) end++;
+			bool current_group = false;
+			for (sz j = i; j < end; j++)
+			{
+				if (self.is_selected_item((*items)[j])) current_group = true;
+			}
+			if (current_group)
+			{
+				i = end;
+				continue;
+			}
+		}
+		RLVector2 center = { 0.0f, 0.0f };
+		for (sz j = i; j < end; j++)
+		{
+			RLVector2 c = self.nav_item_center((*items)[j]);
+			center[0] += c[0];
+			center[1] += c[1];
+		}
+		float inv = 1.0f / (float)(end - i);
+		center[0] *= inv;
+		center[1] *= inv;
+		float dx = center[0] - origin[0];
+		float dy = center[1] - origin[1];
+		float primary;
+		float secondary;
+		if (dir == Dir.LEFT)
+		{
+			if (dx >= -0.5f)
+			{
+				i = end;
+				continue;
+			}
+			primary = -dx;
+			secondary = math::abs(dy);
+		}
+		else
+		{
+			if (dx <= 0.5f)
+			{
+				i = end;
+				continue;
+			}
+			primary = dx;
+			secondary = math::abs(dy);
+		}
+		float score = primary + secondary * 2.0f;
+		if (!best || score < best_score)
+		{
+			best = true;
+			best_score = score;
+			best_start = (int)i;
+			best_count = (int)(end - i);
+			best_folder = first.folder;
+		}
+		i = end;
+	}
+	if (!best) return false;
+	if (best_folder)
+	{
+		*out = (*items)[(usz)best_start];
+		return true;
+	}
+	int best_member = best_start;
+	float best_dy   = 0.0f;
+	for (int j = best_start; j < best_start + best_count; j++)
+	{
+		RLVector2 c = self.nav_item_center((*items)[(usz)j]);
+		float dy    = math::abs(c[1] - origin[1]);
+		if (j == best_start || dy < best_dy)
+		{
+			best_dy = dy;
+			best_member = j;
+		}
+	}
+	*out = (*items)[(usz)best_member];
+	return true;
+}
+
 fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 {
 	RLVector2 origin;
@@ -186,6 +306,10 @@ fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 		List{NavItem} items;
 		items.init(tmem);
 		self.nav_items(&items);
+		if (self.card_layout != CardLayout.GRID && (dir == Dir.LEFT || dir == Dir.RIGHT))
+		{
+			return self.group_item_in_direction(&items, dir, origin, out);
+		}
 		for (sz i = 0; i < items.len(); i++)
 		{
 			NavItem item = items[i];

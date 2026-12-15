@@ -1053,6 +1053,7 @@ fn void test_item_in_direction()
 	{
 		Project p;
 		p.init(tmem);
+		p.card_layout = CardLayout.GRID;
 		p.cards.push(
 			{
 				.path = (Path)"/root/a.c3".copy(tmem),
@@ -2385,6 +2386,111 @@ fn void test_incremental_geometry_keeps_grid_hit_test_equality()
 		assert(!p.grid_dirty);
 		assert(p.hit_test({ 910.0f, 910.0f }) == 5);
 		assert(p.hit_test({ old_rect.x + 1.0f, old_rect.y + 1.0f }) != 5);
+		p.destroy();
+	};
+}
+fn void test_selected_expanded_parent_keeps_children_in_draw_order()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int a = p.add_folder("/root/a", ROOT_FOLDER);
+		int b = p.add_folder("/root/a/b", a);
+		int c = p.add_folder("/root/a/c", a);
+		p.folders[a].collapsed = false;
+		p.folders[b].collapsed = false;
+		p.folders[c].collapsed = true;
+		List{int} order;
+		order.init(tmem);
+		p.visible_folders_in_draw_order(&order);
+		int ia = -1;
+		int ib = -1;
+		int ic = -1;
+		for (sz i = 0; i < order.len(); i++)
+		{
+			if (order[i] == a) ia = (int)i;
+			if (order[i] == b) ib = (int)i;
+			if (order[i] == c) ic = (int)i;
+		}
+		assert(ia >= 0 && ib >= 0 && ic >= 0);
+		assert(ia < ib);
+		assert(ia < ic);
+		p.select_folder(a);
+		order.clear();
+		p.visible_folders_in_draw_order(&order);
+		ia = -1;
+		ib = -1;
+		for (sz i = 0; i < order.len(); i++)
+		{
+			if (order[i] == a) ia = (int)i;
+			if (order[i] == b) ib = (int)i;
+		}
+		assert(ia >= 0 && ib > ia);
+		order.free();
+		p.destroy();
+	};
+}
+fn void test_stacked_horizontal_nav_moves_between_stacks()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.card_layout = CardLayout.DECK;
+		for (int i = 0; i < 25; i++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/%d.c3", i),
+					.name = string::format(tmem, "%d.c3", i),
+					.folder = ROOT_FOLDER,
+					.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 50.0f },
+				}
+			);
+		}
+		p.layout();
+		NavItem item;
+		p.select_card(2);
+		assert(p.item_in_direction(Dir.RIGHT, &item) && !item.folder && item.index == 12);
+		p.select_nav_item(item);
+		assert(p.item_in_direction(Dir.RIGHT, &item) && !item.folder && item.index == 22);
+		p.select_nav_item(item);
+		assert(!p.item_in_direction(Dir.RIGHT, &item));
+		assert(p.item_in_direction(Dir.LEFT, &item) && !item.folder && item.index == 12);
+		p.select_nav_item(item);
+		assert(p.item_in_direction(Dir.LEFT, &item) && !item.folder && item.index == 2);
+		p.select_nav_item(item);
+		assert(!p.item_in_direction(Dir.LEFT, &item));
+		p.destroy();
+	};
+}
+
+fn void test_stacked_horizontal_nav_clamps_short_stack()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.card_layout = CardLayout.FAN;
+		for (int i = 0; i < 12; i++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/%d.c3", i),
+					.name = string::format(tmem, "%d.c3", i),
+					.folder = ROOT_FOLDER,
+					.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 50.0f },
+				}
+			);
+		}
+		p.layout();
+		p.select_card(2);
+		NavItem item;
+		assert(p.item_in_direction(Dir.RIGHT, &item) && !item.folder && item.index == 11);
+		p.select_nav_item(item);
+		assert(!p.item_in_direction(Dir.RIGHT, &item));
 		p.destroy();
 	};
 }

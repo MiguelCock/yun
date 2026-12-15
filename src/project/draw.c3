@@ -172,18 +172,18 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 fn void Project.draw_folders(&self, RLCamera2D camera)
 {
 	Rect visible = expand_rect(visible_world_rect(camera), DRAW_CULL_MARGIN);
-	for (sz i = 0; i < self.folders.len(); i++)
+	@pool()
 	{
-		if ((int)i == self.selected_cluster) continue;
-		if (!self.cluster_visible((int)i)) continue;
-		if (!rect_intersects(self.cluster_visual_bounds((int)i), visible)) continue;
-		self.draw_cluster((int)i, camera.zoom);
-	}
-	int selected = self.selected_cluster;
-	if (selected < 0 || selected >= (int)self.folders.len()) return;
-	if (!self.cluster_visible(selected)) return;
-	if (!rect_intersects(self.cluster_visual_bounds(selected), visible)) return;
-	self.draw_cluster(selected, camera.zoom);
+		List{int} order;
+		order.init(tmem);
+		self.visible_folders_in_draw_order(&order);
+		for (sz i = 0; i < order.len(); i++)
+		{
+			int folder = order[i];
+			if (!rect_intersects(self.cluster_visual_bounds(folder), visible)) continue;
+			self.draw_cluster(folder, camera.zoom);
+		}
+	};
 }
 
 fn void Project.draw_snap_guides(&self, RLCamera2D camera)

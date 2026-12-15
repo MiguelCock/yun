@@ -846,20 +846,23 @@ fn int main(String[] args)
 		}
 		else if (browser.open)
 		{
-			if (browser.update(&keymap))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
 			{
-				if (project_open)
+				if (browser.update(&keymap))
 				{
-					(void)recovery::checkpoint(&project, &canvas, &console_manager, !app.suppress_workspace_save);
+					if (project_open)
+					{
+						(void)recovery::checkpoint(&project, &canvas, &console_manager, !app.suppress_workspace_save);
+					}
+					search.close();
+					symbols.close();
+					ui_mode = UiMode.MOVE;
+					project.selected = -1;
+					open_job = project::open_job_create(project.allocator, &project, (String)browser.dir);
+					opening = true;
 				}
-				search.close();
-				symbols.close();
-				ui_mode = UiMode.MOVE;
-				project.selected = -1;
-				open_job = project::open_job_create(project.allocator, &project, (String)browser.dir);
-				opening = true;
+				if (!browser.consumed) poll_global(&keymap, &app);
 			}
-			if (!browser.consumed) poll_global(&keymap, &app);
 		}
 		else if (palette.open)
 		{
@@ -938,76 +941,79 @@ fn int main(String[] args)
 		}
 		else if (name_prompt.open)
 		{
-			if (name_prompt.update(&keymap))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
 			{
-				String name = name_prompt.text_view();
-				if (!project::is_valid_name(name))
+				if (name_prompt.update(&keymap))
 				{
-					notifier.push("Invalid name");
-				}
-				else if (pending_kind == 3)
-				{
-					if (app.pending_rename_card < 0 || app.pending_rename_card >= (int)project.cards.len())
+					String name = name_prompt.text_view();
+					if (!project::is_valid_name(name))
 					{
-						notifier.push("No file to rename");
+						notifier.push("Invalid name");
 					}
-					else
+					else if (pending_kind == 3)
 					{
-						FileCard* rename_card = &project.cards[app.pending_rename_card];
-						if (!rename_card.buffer)
+						if (app.pending_rename_card < 0 || app.pending_rename_card >= (int)project.cards.len())
 						{
 							notifier.push("No file to rename");
 						}
-						else if (!lsp::lsp_request_rename(
-							(String)rename_card.path,
-							rename_card.buffer,
-							*app.pending_rename_offset,
-							name
-						))
+						else
 						{
-							notifier.push("No rename provider");
+							FileCard* rename_card = &project.cards[app.pending_rename_card];
+							if (!rename_card.buffer)
+							{
+								notifier.push("No file to rename");
+							}
+							else if (!lsp::lsp_request_rename(
+								(String)rename_card.path,
+								rename_card.buffer,
+								*app.pending_rename_offset,
+								name
+							))
+							{
+								notifier.push("No rename provider");
+							}
+							else
+							{
+								name_prompt.close();
+							}
+						}
+					}
+					else if (pending_kind == 2)
+					{
+						if (project.rename_card(app.pending_rename_card, name))
+						{
+							name_prompt.close();
 						}
 						else
 						{
+							notifier.push("Could not rename");
+						}
+					}
+					else
+					{
+						int result = pending_kind == 0
+							? project.create_file(pending_parent, name, pending_world)
+							: project.create_folder_on_disk(pending_parent, name, pending_world);
+						if (result < 0)
+						{
+							notifier.push("Could not create");
+						}
+						else
+						{
+							if (pending_kind == 0)
+							{
+								project.snap_card_to_grid(result, canvas.camera.zoom);
+							}
+							else
+							{
+								project.snap_cluster_to_grid(result, canvas.camera.zoom);
+							}
 							name_prompt.close();
 						}
 					}
 				}
-				else if (pending_kind == 2)
-				{
-					if (project.rename_card(app.pending_rename_card, name))
-					{
-						name_prompt.close();
-					}
-					else
-					{
-						notifier.push("Could not rename");
-					}
-				}
-				else
-				{
-					int result = pending_kind == 0
-						? project.create_file(pending_parent, name, pending_world)
-						: project.create_folder_on_disk(pending_parent, name, pending_world);
-					if (result < 0)
-					{
-						notifier.push("Could not create");
-					}
-					else
-					{
-						if (pending_kind == 0)
-						{
-							project.snap_card_to_grid(result, canvas.camera.zoom);
-						}
-						else
-						{
-							project.snap_cluster_to_grid(result, canvas.camera.zoom);
-						}
-						name_prompt.close();
-					}
-				}
+				if (!name_prompt.consumed) poll_global(&keymap, &app);
 			}
-			if (!name_prompt.consumed) poll_global(&keymap, &app);
 		}
 		else if (close_menu.open)
 		{
@@ -1361,64 +1367,74 @@ fn int main(String[] args)
 		}
 		else if (search.open)
 		{
-			double search_now           = frame_now;
-			search::SearchTarget target = search.update(&keymap, &project, search_now);
-			if (target.valid)
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
 			{
-				search.close();
-				navigate_to_location(&project, &canvas, metrics, target.path, (uint)target.line, (uint)target.column);
-			}
-			if (search.pending_replace || search.pending_replace_all)
-			{
-				bool replace_all = search.pending_replace_all;
-				search.pending_replace = false;
-				search.pending_replace_all = false;
-				String error = "";
-				int replaced = 0;
-				if (replace_all)
+				double search_now           = frame_now;
+				search::SearchTarget target = search.update(&keymap, &project, search_now);
+				if (target.valid)
 				{
-					int files = 0;
-					replaced = search.replace_all_matches(&project, search_now, &error, &files);
+					search.close();
+					navigate_to_location(
+						&project,
+						&canvas,
+						metrics,
+						target.path,
+						(uint)target.line,
+						(uint)target.column
+					);
+				}
+				if (search.pending_replace || search.pending_replace_all)
+				{
+					bool replace_all = search.pending_replace_all;
+					search.pending_replace = false;
+					search.pending_replace_all = false;
+					String error = "";
+					int replaced = 0;
+					if (replace_all)
+					{
+						int files = 0;
+						replaced = search.replace_all_matches(&project, search_now, &error, &files);
+						if (replaced > 0)
+						{
+							@pool()
+							{
+								String message = string::format(
+									tmem,
+									"Replaced %d occurrence%s in %d file%s",
+									(long)replaced,
+									replaced == 1 ? "" : "s",
+									(long)files,
+									files == 1 ? "" : "s"
+								);
+								notifier.push(message);
+							};
+						}
+						else if (error.len == 0)
+						{
+							notifier.push("No matches replaced");
+						}
+					}
+					else
+					{
+						if (search.replace_current(&project, search_now, &error))
+						{
+							notifier.push("Replaced match");
+							replaced = 1;
+						}
+						else if (error.len == 0)
+						{
+							notifier.push("No match replaced");
+						}
+					}
+					if (error.len > 0) notifier.push(error);
 					if (replaced > 0)
 					{
-						@pool()
-						{
-							String message = string::format(
-								tmem,
-								"Replaced %d occurrence%s in %d file%s",
-								(long)replaced,
-								replaced == 1 ? "" : "s",
-								(long)files,
-								files == 1 ? "" : "s"
-							);
-							notifier.push(message);
-						};
-					}
-					else if (error.len == 0)
-					{
-						notifier.push("No matches replaced");
+						import_index.start_scan(&project);
+						symbols.start_scan(&project);
 					}
 				}
-				else
-				{
-					if (search.replace_current(&project, search_now, &error))
-					{
-						notifier.push("Replaced match");
-						replaced = 1;
-					}
-					else if (error.len == 0)
-					{
-						notifier.push("No match replaced");
-					}
-				}
-				if (error.len > 0) notifier.push(error);
-				if (replaced > 0)
-				{
-					import_index.start_scan(&project);
-					symbols.start_scan(&project);
-				}
+				if (!search.consumed) poll_global(&keymap, &app);
 			}
-			if (!search.consumed) poll_global(&keymap, &app);
 		}
 		else if (symbols.open)
 		{

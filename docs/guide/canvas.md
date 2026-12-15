@@ -28,6 +28,10 @@ The top bar shows the current mode:
 | Action | Keys |
 | --- | --- |
 | Select left/down/up/right | `h` `j` `k` `l` or arrow keys |
+
+In `deck` and `fan` layouts, left/right skip whole diagonal card stacks and keep
+the vertical slot where possible; up/down continue through individual cards in
+the current stack. Grid layout keeps card-by-card movement.
 | Previous/next item | `[` / `]` |
 | Open card or folder | `Enter` or `i` |
 | Leave folder | `Backspace` or `Esc` |

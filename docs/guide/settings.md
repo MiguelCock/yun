@@ -89,6 +89,7 @@ render, monitor, DPI, theme, asset, and working-directory diagnostics to stderr.
 ## Top bar
 
 `app.topbar_position` can be `top`, `bottom`, `left`, or `right`. The top bar is
-icon-first: labels expand on hover or keyboard selection. It includes Git,
-Console, Connections, Arrows, and Settings buttons; the panel buttons toggle
-their panels open and closed.
+icon-first: labels expand on hover or keyboard selection. It includes New, Open,
+Save, Search, Git, Console, Connections, Arrows, and Settings actions. New File,
+Open, Search, Git, Console, and Connections toggle their prompt, browser, search,
+or panel closed when clicked again.
