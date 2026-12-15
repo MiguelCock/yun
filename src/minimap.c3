@@ -146,8 +146,10 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 	for (sz i = 0; i < project.folders.len(); i++)
 	{
 		if (!project.cluster_visible((int)i)) continue;
-		rl::draw_rectangle_rec(to_minimap_rect(project.cluster_visual_bounds((int)i), content, panel), theme::current()
-			.minimap_cluster);
+		rl::draw_rectangle_rec(
+			to_minimap_rect(project.cluster_visual_bounds((int)i), content, panel),
+			theme::current().minimap_cluster
+		);
 	}
 
 	for (sz i = 0; i < project.cards.len(); i++)
@@ -163,8 +165,8 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 		to_minimap_rect(canvas.visible_world_rect(), content, panel),
 		ui::row_radius(),
 		1.0f,
-		theme::current()
-		.minimap_viewport);
+		theme::current().minimap_viewport
+	);
 }
 
 const int FILE_MINIMAP_REF_COLS = 120;

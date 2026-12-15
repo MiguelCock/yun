@@ -164,7 +164,8 @@ fn Rect Panel.rect(&self, Canvas* canvas)
 	float width  = self.width(canvas);
 	float height = (float)rl::get_screen_height() - canvas.top_inset - self.bottom_inset;
 	if (height < 0.0f) height = 0.0f;
-	float x = topbar::position() == topbar::TopBarPosition.LEFT ? topbar::thickness_for(topbar::TopBarPosition.LEFT)
+	float x = topbar::position() == topbar::TopBarPosition.LEFT
+		? topbar::thickness_for(topbar::TopBarPosition.LEFT)
 		: 0.0f;
 	return { .x = x, .y = canvas.top_inset, .width = width, .height = height };
 }

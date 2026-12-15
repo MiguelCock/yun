@@ -35,7 +35,7 @@ Useful options and environment variables:
 | `--cards N` | Synthetic cards for the render benchmark (default 200). |
 | `--frames N` | Measured frames after 30 warmup frames (default 240). |
 | `--no-build` | Reuse existing `build/benchmarkrun` and `build/yun`. |
-| `C3C=/path/to/c3c` | Use a specific compiler. CI pins 0.8.4. |
+| `C3C=/path/to/c3c` | Use a specific compiler. CI pins 0.8.7. |
 
 The script requires `python3` to filter the benchmark runner's progress output.
 Render mode uses the current `DISPLAY`; when none is set it wraps itself in

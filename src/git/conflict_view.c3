@@ -287,16 +287,20 @@ fn void draw_conflict_pane(
 )
 {
 	ui::rounded_rect(rect, ui::corner_radius(), theme::current().panel_bg);
-	ui::rounded_rect_lines(rect, ui::corner_radius(), chosen ? 2.0f : 1.0f, chosen ? accent : theme::current()
-		.panel_border);
+	ui::rounded_rect_lines(
+		rect,
+		ui::corner_radius(),
+		chosen ? 2.0f : 1.0f,
+		chosen ? accent : theme::current().panel_border
+	);
 	rl::draw_text_ex(
 		ui::font(),
 		label.zstr_tcopy(),
 		{ rect.x + ui::pxf(10.0f), rect.y + ui::pxf(8.0f) },
 		(float)ui::tpx(12),
 		0.0f,
-		theme::current()
-		.panel_header);
+		theme::current().panel_header
+	);
 	text::PieceTable table;
 	table.init_from_buffer(tmem, text);
 	highlight::Highlighter* highlighter = highlight::create(tmem, &table, path);
@@ -341,8 +345,8 @@ fn void draw_conflict_pane(
 				{ rect.x + ui::pxf(10.0f) + gutter - ui::pxf(12.0f) - width, y },
 				text_size,
 				0.0f,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		};
 		if (highlighter)
 		{
@@ -368,8 +372,8 @@ fn void draw_conflict_pane(
 					{ rect.x + gutter + ui::pxf(4.0f), y },
 					text_size,
 					0.0f,
-					theme::current()
-					.panel_text);
+					theme::current().panel_text
+				);
 			};
 		}
 		y += line_h;
@@ -410,13 +414,13 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ header.x + ui::pxf(14.0f), header.y + ui::pxf(11.0f) },
 			(float)ui::tpx(15),
 			0.0f,
-			theme::current()
-			.panel_text);
+			theme::current().panel_text
+		);
 	};
 	rl::draw_rectangle_rec(
 		{ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f },
-		theme::current()
-		.panel_border);
+		theme::current().panel_border
+	);
 
 	if (self.error.len > 0)
 	{
@@ -426,8 +430,8 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ panel.x + ui::pxf(16.0f), header.y + header.height + ui::pxf(12.0f) },
 			(float)ui::tpx(13),
 			0.0f,
-			theme::current()
-			.git_conflict);
+			theme::current().git_conflict
+		);
 	}
 	if (self.blocks.len() == 0)
 	{
@@ -437,8 +441,8 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 		return;
 	}
 
@@ -457,17 +461,31 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		block.ours_label,
 		block.ours,
 		choice == ConflictChoice.CURRENT || choice == ConflictChoice.BOTH,
-		theme::current()
-		.git_added, (float)ui::tpx(12), self.path_rel, block.ours_line);
-	draw_conflict_pane(base, "Base", block.base, false, theme::current()
-		.panel_border, (float)ui::tpx(12), self.path_rel, block.ours_line);
+		theme::current().git_added,
+		(float)ui::tpx(12),
+		self.path_rel,
+		block.ours_line
+	);
+	draw_conflict_pane(
+		base,
+		"Base",
+		block.base,
+		false,
+		theme::current().panel_border,
+		(float)ui::tpx(12),
+		self.path_rel,
+		block.ours_line
+	);
 	draw_conflict_pane(
 		incoming,
 		block.theirs_label,
 		block.theirs,
 		choice == ConflictChoice.INCOMING || choice == ConflictChoice.BOTH,
-		theme::current()
-		.git_deleted, (float)ui::tpx(12), self.path_rel, block.theirs_line);
+		theme::current().git_deleted,
+		(float)ui::tpx(12),
+		self.path_rel,
+		block.theirs_line
+	);
 
 	float button_y = panel.y + panel.height - ui::pxf(64.0f);
 	float button_w = (panel.width - ui::pxf(48.0f)) / 3.0f;
@@ -502,8 +520,8 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	};
 
 	if (self.confirm_abort)
@@ -523,15 +541,15 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(18.0f) },
 			(float)ui::tpx(15),
 			0.0f,
-			theme::current()
-			.panel_text);
+			theme::current().panel_text
+		);
 		rl::draw_text_ex(
 			ui::font(),
 			"Y: abort merge    Esc: cancel",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(48.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	}
 }

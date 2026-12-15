@@ -597,7 +597,6 @@ fn bool State.handle(&self, PieceTable* table, History* history, usz* cursor, us
 			case 'c':
 				return visual_delete(self, table, history, cursor, anchor, true, now);
 			case 'y':
-
 				{
 					usz start;
 					usz end;
@@ -640,7 +639,6 @@ fn bool State.handle(&self, PieceTable* table, History* history, usz* cursor, us
 			self.enter_insert(cursor, anchor);
 			return false;
 		case 'a':
-
 			{
 				usz line = table.line_of(*cursor);
 				usz end  = line_break(table, line);
@@ -657,7 +655,6 @@ fn bool State.handle(&self, PieceTable* table, History* history, usz* cursor, us
 			self.enter_insert(cursor, anchor);
 			return false;
 		case 'o':
-
 			{
 				usz line = table.line_of(*cursor);
 				usz end  = line_break(table, line);
@@ -667,7 +664,6 @@ fn bool State.handle(&self, PieceTable* table, History* history, usz* cursor, us
 				return true;
 			}
 		case 'O':
-
 			{
 				usz line  = table.line_of(*cursor);
 				usz start = table.line_start(line);
@@ -701,7 +697,6 @@ fn bool State.handle(&self, PieceTable* table, History* history, usz* cursor, us
 		case 'P':
 			return paste_register(self, table, history, cursor, anchor, self.take_count(), true, now);
 		case 'u':
-
 			{
 				int count    = self.take_count();
 				bool changed = false;
@@ -714,7 +709,6 @@ fn bool State.handle(&self, PieceTable* table, History* history, usz* cursor, us
 				return changed;
 			}
 		case 18:
-
 			{
 				int count    = self.take_count();
 				bool changed = false;

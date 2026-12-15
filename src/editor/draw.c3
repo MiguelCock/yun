@@ -205,8 +205,14 @@ fn void draw_text_highlighted(
 						area.x + (float)hint_col * metrics.char_width - scroll_x,
 						y,
 					};
-					rl::draw_text_ex(font, hint.label.zstr_tcopy(), hint_at, font_size, 0.0f, theme::current()
-						.syn_comment);
+					rl::draw_text_ex(
+						font,
+						hint.label.zstr_tcopy(),
+						hint_at,
+						font_size,
+						0.0f,
+						theme::current().syn_comment
+					);
 				}
 			}
 		}
@@ -355,7 +361,8 @@ fn void draw_diagnostics(
 	apply_scissor(area, camera);
 	VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
 	int segments       = 0;
-	int segment_limit  = g_editor_settings.diagnostic_segments > 0 ? g_editor_settings.diagnostic_segments
+	int segment_limit  = g_editor_settings.diagnostic_segments > 0
+		? g_editor_settings.diagnostic_segments
 		: MAX_DIAGNOSTIC_SEGMENTS;
 	usz line_count     = table.line_count();
 	for (usz i = 0; i < diags.len && segments < segment_limit; i++)

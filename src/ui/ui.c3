@@ -521,12 +521,8 @@ fn void draw_tooltip(RLFont font)
 	float chip_size  = (float)tpx(11);
 	float chip_pad   = pxf(5.0f);
 	float text_width = rl::measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
-	float chip_width = g_tooltip_shortcut.len > 0 ? rl::measure_text_ex(
-		font,
-		(ZString)g_tooltip_shortcut.ptr,
-		chip_size,
-		0.0f
-	)[0] + chip_pad * 2.0f
+	float chip_width = g_tooltip_shortcut.len > 0
+		? rl::measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
 		: 0.0f;
 	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
 	float height     = size + pxf(8.0f);
@@ -538,8 +534,14 @@ fn void draw_tooltip(RLFont font)
 	};
 	tip = clamp_tooltip(tip, g_tooltip_anchor, (float)rl::get_screen_width(), (float)rl::get_screen_height());
 	panel(tip, theme::current().tooltip_bg, theme::current().tooltip_border);
-	rl::draw_text_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, theme::current()
-		.tooltip_text);
+	rl::draw_text_ex(
+		font,
+		(ZString)g_tooltip.ptr,
+		{ tip.x + pad, tip.y + pxf(4.0f) },
+		size,
+		0.0f,
+		theme::current().tooltip_text
+	);
 	if (chip_width > 0.0f)
 	{
 		Rect chip = {
@@ -555,8 +557,8 @@ fn void draw_tooltip(RLFont font)
 			{ chip.x + chip_pad, chip.y + (chip.height - chip_size) / 2.0f },
 			chip_size,
 			0.0f,
-			theme::current()
-			.tooltip_shortcut_text);
+			theme::current().tooltip_shortcut_text
+		);
 	}
 }
 
@@ -641,8 +643,8 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 			{ area.x + (area.width - title_w) * 0.5f, y },
 			title_size,
 			0.0f,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 		if (hint.len > 0)
 		{
 			ZString hint_z = hint.zstr_tcopy();
@@ -653,8 +655,8 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 				{ area.x + (area.width - hint_w) * 0.5f, y + title_size + gap },
 				hint_size,
 				0.0f,
-				theme::current()
-				.panel_disabled);
+				theme::current().panel_disabled
+			);
 		}
 	};
 }

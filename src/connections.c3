@@ -474,8 +474,14 @@ fn void Connections.draw(
 	@pool()
 	{
 		String title = string::format(tmem, "Connections (%d)", (long)self.rows.len());
-		ui::text_draw(font, title, header_layout.title.x, header_layout.title.y, 18.0f * text, theme::current()
-			.panel_text);
+		ui::text_draw(
+			font,
+			title,
+			header_layout.title.x,
+			header_layout.title.y,
+			18.0f * text,
+			theme::current().panel_text
+		);
 	};
 	ui::separator_h(
 		{
@@ -527,13 +533,8 @@ fn void Connections.draw(
 		@pool()
 		{
 			String arrow = row.incoming ? "<" : ">";
-			String first = row.other.len > 0 ? string::format(
-				tmem,
-				"%s %s -> %s",
-				arrow,
-				file_name_view(row.path),
-				file_name_view(row.other)
-			)
+			String first = row.other.len > 0
+				? string::format(tmem, "%s %s -> %s", arrow, file_name_view(row.path), file_name_view(row.other))
 				: string::format(tmem, "%s %s", arrow, file_name_view(row.path));
 			ui::text_draw(
 				font,
@@ -541,8 +542,8 @@ fn void Connections.draw(
 				x,
 				y + (float)ui::px(5),
 				16.0f * text,
-				theme::current()
-				.panel_text);
+				theme::current().panel_text
+			);
 			String kind = row.kind.len > 0 ? row.kind : "import";
 			String meta = string::format(
 				tmem,
@@ -558,8 +559,8 @@ fn void Connections.draw(
 				x,
 				y + (float)ui::px(23),
 				14.0f * text,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		};
 	}
 	rl::end_scissor_mode();
@@ -588,9 +589,10 @@ fn void Connections.draw(
 			detail_x,
 			detail_y,
 			15.0f * text,
-			theme::current()
-			.panel_text);
-		String path_line = row.resolved ? string::format(tmem, "-> %s", file_name_view(row.other))
+			theme::current().panel_text
+		);
+		String path_line = row.resolved
+			? string::format(tmem, "-> %s", file_name_view(row.other))
 			: "external / unresolved";
 		ui::text_draw(
 			font,
@@ -598,8 +600,8 @@ fn void Connections.draw(
 			detail_x,
 			detail_y + (float)ui::px(20),
 			13.0f * text,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	};
 
 	@pool()
@@ -622,8 +624,8 @@ fn void Connections.draw(
 			detail_x,
 			detail_y + (float)ui::px(38),
 			12.0f * text,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	};
 
 	float symbols_y   = detail_y + (float)ui::px(58);
@@ -694,24 +696,21 @@ fn void Connections.draw(
 		{
 			@pool()
 			{
-				String name  = symbol.alias_name.len > 0 ? string::format(
-					tmem,
-					"%s as %s",
-					symbol.name,
-					symbol.alias_name
-				)
+				String name  = symbol.alias_name.len > 0
+					? string::format(tmem, "%s as %s", symbol.name, symbol.alias_name)
 					: symbol.name;
 				String uses  = symbol.usages.len() == 1 ? "use" : "uses";
-				String label = symbol.has_target ? string::format(
-					tmem,
-					"%s  %s  %d:%d  (%d %s)",
-					symbol.kind,
-					name,
-					(long)(symbol.line + 1),
-					(long)(symbol.column + 1),
-					(long)symbol.usages.len(),
-					uses
-				)
+				String label = symbol.has_target
+					? string::format(
+						tmem,
+						"%s  %s  %d:%d  (%d %s)",
+						symbol.kind,
+						name,
+						(long)(symbol.line + 1),
+						(long)(symbol.column + 1),
+						(long)symbol.usages.len(),
+						uses
+					)
 					: string::format(tmem, "%s  %s  (%d %s)", symbol.kind, name, (long)symbol.usages.len(), uses);
 				ui::text_draw(
 					font,
@@ -719,8 +718,8 @@ fn void Connections.draw(
 					detail_x,
 					y + 3.0f,
 					13.0f * text,
-					theme::current()
-					.panel_text);
+					theme::current().panel_text
+				);
 			};
 			if (symbol.has_target && row.other.len > 0)
 			{
@@ -752,8 +751,8 @@ fn void Connections.draw(
 							detail_x + (float)ui::px(14),
 							y + 2.0f,
 							12.0f * text,
-							theme::current()
-							.panel_dim);
+							theme::current().panel_dim
+						);
 					};
 					self.hits.push(
 						{ .rect = usage_rect, .path = row.path, .line = usage.line, .column = usage.column }
@@ -783,7 +782,9 @@ fn void Connections.draw(
 			available_h / (USAGE_ROW * scale),
 			(float)self.detail_scroll,
 			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 }

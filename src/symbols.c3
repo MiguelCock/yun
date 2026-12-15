@@ -1182,8 +1182,14 @@ fn void Symbols.draw(&self, RLFont font)
 	@pool()
 	{
 		String status = string::format(tmem, "%d symbols", (long)self.matches.len());
-		ui::text_draw(font, status, panel.x + pad, field.y + field_h + 6.0f * s, 13.0f * ts, theme::current()
-			.panel_dim);
+		ui::text_draw(
+			font,
+			status,
+			panel.x + pad,
+			field.y + field_h + 6.0f * s,
+			13.0f * ts,
+			theme::current().panel_dim
+		);
 	};
 
 	ui::ScrollList list = scroll_list_for(panel, (int)self.matches.len(), self.scroll);
@@ -1246,8 +1252,14 @@ fn void Symbols.draw(&self, RLFont font)
 		{
 			String right  = string::format(tmem, "%s  %s", kind_label(symbol.kind), self.relative(file.path));
 			float right_w = ui::measure_text(font, right, 13.0f * ts);
-			ui::text_draw(font, right, panel.x + panel.width - pad - right_w, y + 4.0f * s, 13.0f * ts, theme::current()
-				.panel_dim);
+			ui::text_draw(
+				font,
+				right,
+				panel.x + panel.width - pad - right_w,
+				y + 4.0f * s,
+				13.0f * ts,
+				theme::current().panel_dim
+			);
 		};
 	}
 	rl::end_scissor_mode();

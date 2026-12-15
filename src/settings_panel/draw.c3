@@ -169,10 +169,15 @@ fn void Panel.draw_key_card(
 		source_size,
 		source.compare_to("default") == 0 ? t.panel_dim : t.header_text
 	);
-	ui::text_draw_elided(font, commands::command_def(id)
-		.label, card.x + pad, card.y + (float)ui::px(
-			5
-		), (float)ui::tpx(19), card.width - pad * 2.0f - source_width - (float)ui::px(8), t.control_text);
+	ui::text_draw_elided(
+		font,
+		commands::command_def(id).label,
+		card.x + pad,
+		card.y + (float)ui::px(5),
+		(float)ui::tpx(19),
+		card.width - pad * 2.0f - source_width - (float)ui::px(8),
+		t.control_text
+	);
 	ui::text_draw_elided(
 		font,
 		commands::command_description(id),
@@ -370,7 +375,8 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				panel.x + panel.width - (float)ui::px(PADDING) - width,
 				y + (float)ui::px(6),
 				value_size,
-				self.skin_editing && self.skin_edit_item == item ? t.panel_match
+				self.skin_editing && self.skin_edit_item == item
+					? t.panel_match
 					: (selected ? t.control_text : t.panel_dim)
 			);
 		}
@@ -411,10 +417,13 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 	int hover_row   = self.row_at(mouse);
 	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	Theme* t        = theme::current();
+	bool clipped    = limit > y;
+	if (clipped) rl::begin_scissor_mode((int)panel.x, (int)y, (int)panel.width, (int)(limit - y));
 	for (int index = self.scroll; index < (int)self.rows.len(); index++)
 	{
-		if (y >= limit) break;
-		Row row = self.rows[index];
+		Row row          = self.rows[index];
+		float row_height = row_view_height(row.kind);
+		if (!row_fits_viewport(y, row_height, limit)) break;
 		if (row.kind == RowKind.HEADER)
 		{
 			Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = (float)ui::px(HEADER_HEIGHT) };
@@ -427,7 +436,7 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 			);
 			icons::draw(page_icon(row.page), layout.icon, t.header_text);
 			ui::text_draw(font, row.section, layout.title.x, layout.title.y, (float)ui::tpx(18), t.header_text);
-			y += (float)ui::px(HEADER_HEIGHT);
+			y += row_height;
 			continue;
 		}
 		bool selected = index == self.selected;
@@ -435,12 +444,13 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 			.x = panel.x + 2.0f,
 			.y = y,
 			.width = panel.width - 4.0f,
-			.height = (float)ui::px(ROW_HEIGHT),
+			.height = row_height,
 		};
 		draw_row_fill(row_rect, row_control_state(selected, index == hover_row, mouse_down));
 		if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, y, config);
-		y += (float)ui::px(ROW_HEIGHT);
+		y += row_height;
 	}
+	if (clipped) rl::end_scissor_mode();
 }
 
 fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap, config::Config* config)
@@ -574,13 +584,16 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		float y       = self.list_y();
 		float limit   = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
 		int hover_row = self.row_at(mouse);
+		bool clipped  = limit > y;
+		if (clipped) rl::begin_scissor_mode((int)panel.x, (int)y, (int)panel.width, (int)(limit - y));
 		for (int index = self.scroll; index < (int)self.rows.len(); index++)
 		{
-			if (y >= limit) break;
-			Row row = self.rows[index];
+			Row row          = self.rows[index];
+			float row_height = row_view_height(row.kind);
+			if (!row_fits_viewport(y, row_height, limit)) break;
 			if (row.kind == RowKind.HEADER)
 			{
-				Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = (float)ui::px(HEADER_HEIGHT) };
+				Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = row_height };
 				ui::HeaderIconLayout header_layout = ui::header_icon_layout(
 					header,
 					(float)ui::px(PADDING),
@@ -597,7 +610,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 					(float)ui::tpx(18),
 					t.header_text
 				);
-				y += (float)ui::px(HEADER_HEIGHT);
+				y += row_height;
 				continue;
 			}
 			bool selected = index == self.selected;
@@ -605,7 +618,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				.x = panel.x + 2.0f,
 				.y = y,
 				.width = panel.width - 4.0f,
-				.height = (float)ui::px(ROW_HEIGHT),
+				.height = row_height,
 			};
 			draw_row_fill(row_rect, row_control_state(selected, index == hover_row, mouse_down));
 			if (row.kind == RowKind.SETTING)
@@ -642,8 +655,9 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 					);
 				};
 			}
-			y += (float)ui::px(ROW_HEIGHT);
+			y += row_height;
 		}
+		if (clipped) rl::end_scissor_mode();
 	}
 
 	Rect footer = ui::footer_rect(panel, (float)ui::px(FOOTER_HEIGHT));
@@ -802,10 +816,14 @@ fn void Panel.draw_command_row(
 {
 	commands::CommandId id = row.command;
 	Theme* t               = theme::current();
-	ui::text_draw(font, commands::command_def(id)
-		.label, panel.x + (float)ui::px(
-			PADDING
-		) + (float)ui::px(4), y + (float)ui::px(9), (float)ui::tpx(20), t.control_text);
+	ui::text_draw(
+		font,
+		commands::command_def(id).label,
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+		y + (float)ui::px(9),
+		(float)ui::tpx(20),
+		t.control_text
+	);
 
 	bool capturing = self.capturing && (int)id == (int)self.capture_id;
 	bool conflict  = keymap.conflicts((int)id);

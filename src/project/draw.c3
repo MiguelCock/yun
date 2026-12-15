@@ -46,8 +46,8 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 				.height = ui::pxf(CLUSTER_TITLE_HEIGHT)
 			},
 			radius,
-			theme::current()
-			.cluster_title);
+			theme::current().cluster_title
+		);
 	}
 	if (explorer)
 	{
@@ -128,8 +128,8 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 					{ bounds.x + (float)ui::px(12), bounds.y + bounds.height - (float)ui::px(22) },
 					(float)ui::tpx(13),
 					0.0f,
-					theme::current()
-					.cluster_text);
+					theme::current().cluster_text
+				);
 			};
 		}
 	}
@@ -156,8 +156,8 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 			{ name_x, bounds.y + (float)ui::px(6) },
 			(float)ui::tpx(18),
 			0.0f,
-			theme::current()
-			.cluster_text);
+			theme::current().cluster_text
+		);
 	};
 	rl::draw_text_ex(
 		ui::font(),
@@ -165,8 +165,8 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		{ bounds.x + bounds.width - (float)ui::px(22), bounds.y + (float)ui::px(6) },
 		(float)ui::tpx(18),
 		0.0f,
-		theme::current()
-		.cluster_text);
+		theme::current().cluster_text
+	);
 }
 
 fn void Project.draw_folders(&self, RLCamera2D camera)
@@ -330,8 +330,8 @@ fn void Project.draw_cards(
 					card.effective_rect(),
 					camera.zoom > 0.0f ? ui::corner_radius() / camera.zoom : ui::corner_radius(),
 					card::screen_thickness(2.0f, camera.zoom),
-					theme::current()
-					.card_focus);
+					theme::current().card_focus
+				);
 			}
 			else if (!is_focused && self.selected != (int)i && (int)i == self.hover_card)
 			{
@@ -370,8 +370,13 @@ fn void Project.draw_cards(
 						card.highlight
 					);
 					if (card.preview_scroll > max) card.preview_scroll = max;
-					editor::draw_scrollbar(area, area.height + max, card.preview_scroll, camera, theme::current()
-						.editor_scrollbar);
+					editor::draw_scrollbar(
+						area,
+						area.height + max,
+						card.preview_scroll,
+						camera,
+						theme::current().editor_scrollbar
+					);
 				}
 				if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 				continue;
@@ -430,8 +435,8 @@ fn void Project.draw_cards(
 				metrics,
 				camera,
 				card.cursor,
-				theme::current()
-				.editor_current_line);
+				theme::current().editor_current_line
+			);
 			lsp::InlayHint[] inlay_hints = lsp::lsp_inlay_hints_for((String)card.path);
 			if (is_editing && editor::has_selection(card.selection_anchor, card.cursor))
 			{
@@ -448,8 +453,8 @@ fn void Project.draw_cards(
 					sel_start,
 					sel_end,
 					inlay_hints,
-					theme::current()
-					.editor_selection);
+					theme::current().editor_selection
+				);
 			}
 			if (is_editing && find_bar) find_bar.draw_matches(
 				card.rect,
@@ -468,8 +473,9 @@ fn void Project.draw_cards(
 				camera,
 				editor_font,
 				metrics.font_size,
-				theme::current()
-				.editor_gutter_text, theme::current().editor_gutter_bg);
+				theme::current().editor_gutter_text,
+				theme::current().editor_gutter_bg
+			);
 			editor::draw_text_highlighted(
 				card.highlight,
 				card.buffer,
@@ -481,8 +487,8 @@ fn void Project.draw_cards(
 				editor_font,
 				metrics.font_size,
 				inlay_hints,
-				theme::current()
-				.editor_text);
+				theme::current().editor_text
+			);
 			if (is_focused)
 			{
 				lsp::LspDiagnostic[] diags = lsp::lsp_diagnostics_for((String)card.path);
@@ -511,8 +517,8 @@ fn void Project.draw_cards(
 					camera,
 					card.cursor,
 					inlay_hints,
-					theme::current()
-					.editor_caret);
+					theme::current().editor_caret
+				);
 			}
 			float content_height = (float)line_count * metrics.line_height + metrics.padding_y * 2.0f;
 			editor::draw_scrollbar(text, content_height, card.scroll, camera, theme::current().editor_scrollbar);

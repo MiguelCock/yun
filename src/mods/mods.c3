@@ -564,8 +564,11 @@ fn void Mods.load_scan_entries(&self, List{ModScanEntry}* entries)
 			};
 			continue;
 		}
-		(void)self.load_mod(entries.get(i)
-			.path, name, entries.get(i).priority == 1 ? ModSource.PROJECT : ModSource.GLOBAL);
+		(void)self.load_mod(
+			entries.get(i).path,
+			name,
+			entries.get(i).priority == 1 ? ModSource.PROJECT : ModSource.GLOBAL
+		);
 	}
 }
 

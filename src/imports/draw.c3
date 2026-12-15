@@ -356,8 +356,9 @@ fn void draw_edge(
 
 	bool related  = edge_related(edge, active) || hovered;
 	float thick   = (hovered ? g_import_settings.hover_thickness : g_import_settings.line_thickness) / zoom;
-	RLColor color = hovered ? theme::current()
-		.import_solid_hover : (related ? theme::current().import_solid : theme::current().import_solid_dim);
+	RLColor color = hovered
+		? theme::current().import_solid_hover
+		: (related ? theme::current().import_solid : theme::current().import_solid_dim);
 
 	for (int i = 1; i < route.count; i++)
 	{
@@ -384,8 +385,8 @@ fn void draw_edge(
 				mid[0] + 8.0f * ui::scale() / zoom,
 				mid[1] - 16.0f * ui::scale() / zoom,
 				13.0f * ui::text_scale(),
-				related ? theme::current()
-				.import_label : theme::current().import_label_dim);
+				related ? theme::current().import_label : theme::current().import_label_dim
+			);
 		};
 	}
 }
@@ -464,13 +465,11 @@ fn void ImportIndex.draw_tooltip(&self, project::Project* project, RLFont font)
 	@pool()
 	{
 		String source_name = rl::get_file_name((ZString)card.path.ptr).str_view();
-		String keyword     = language::language_for_path((String)card.path) == language::Language.C ? "#include"
+		String keyword     = language::language_for_path((String)card.path) == language::Language.C
+			? "#include"
 			: "import";
-		String group       = self.hover.grouped ? string::format(
-			tmem,
-			"\n%d imports grouped",
-			(long)self.hover.group_count
-		)
+		String group       = self.hover.grouped
+			? string::format(tmem, "\n%d imports grouped", (long)self.hover.group_count)
 			: "";
 		String markdown;
 		if (ref.resolved)

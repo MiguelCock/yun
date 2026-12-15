@@ -1492,7 +1492,6 @@ fn bool resolve_import_with_index(
 	{
 		case language::Language.C:
 		case language::Language.CPP:
-
 			{
 				if (angled) return false;
 				if (push_if(
@@ -1515,7 +1514,6 @@ fn bool resolve_import_with_index(
 		case language::Language.JAVASCRIPT:
 		case language::Language.TYPESCRIPT:
 		case language::Language.TSX:
-
 			{
 				if (kind.len > 0 && kind.compare_to("require") != 0 && kind.compare_to("import") != 0) return false;
 				if (specifier[0] == '.')
@@ -1551,7 +1549,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.PYTHON:
-
 			{
 				if (specifier[0] == '.')
 				{
@@ -1575,7 +1572,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.C3:
-
 			{
 				if (resolve_module_targets(index, files, allocator, specifier, out_targets)) return true;
 				String rel = module_rel(allocator, specifier);
@@ -1583,7 +1579,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.SOL:
-
 			{
 				if (specifier.starts_with("std::")) return false;
 				if (resolve_module_targets(index, files, allocator, specifier, out_targets)) return true;
@@ -1591,7 +1586,6 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".sol" }, "", out_targets);
 			}
 		case language::Language.GO:
-
 			{
 				String rel = specifier;
 				if (ctx.go_module.len > 0 && specifier.len >= ctx.go_module.len
@@ -1618,7 +1612,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.RUST:
-
 			{
 				if (specifier.contains("::"))
 				{
@@ -1643,7 +1636,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.ZIG:
-
 			{
 				if (kind.len > 0 && kind.compare_to("@import") != 0 && kind.compare_to("import") != 0) return false;
 				if (push_if(
@@ -1664,7 +1656,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.ODIN:
-
 			{
 				if (specifier.contains(":")) return false;
 				return try_root(
@@ -1692,7 +1683,6 @@ fn bool resolve_import_with_index(
 				);
 			}
 		case language::Language.V:
-
 			{
 				if (!specifier.contains(".") && !specifier.contains("/")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
@@ -1707,7 +1697,6 @@ fn bool resolve_import_with_index(
 				) || any_file_under(paths, allocator, string::format(allocator, "%s/%s", dir, rel), ".v", out_targets);
 			}
 		case language::Language.NIM:
-
 			{
 				if (line_starts(specifier, "std/")) return false;
 				String rel = replace_seps(allocator, specifier, '/', '.', '/');
@@ -1715,21 +1704,18 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".nim" }, "", out_targets);
 			}
 		case language::Language.JAVA:
-
 			{
 				if (specifier.starts_with("java.") || specifier.starts_with("javax.")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				return try_module_drop(paths, allocator, roots, rel, { ".java" }, "", out_targets);
 			}
 		case language::Language.KOTLIN:
-
 			{
 				if (specifier.starts_with("kotlin.")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				return try_module_drop(paths, allocator, roots, rel, { ".kt", ".kts" }, "", out_targets);
 			}
 		case language::Language.SCALA:
-
 			{
 				String spec = trim_spaces(specifier);
 				if (line_starts(spec, "import ")) spec = trim_spaces(spec[7:spec.len - 7]);
@@ -1738,14 +1724,12 @@ fn bool resolve_import_with_index(
 				return try_module_drop(paths, allocator, roots, rel, { ".scala", ".sc" }, "", out_targets);
 			}
 		case language::Language.C_SHARP:
-
 			{
 				if (specifier.starts_with("System")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				return try_module_drop(paths, allocator, roots, rel, { ".cs" }, "", out_targets);
 			}
 		case language::Language.CSS:
-
 			{
 				return try_root(
 					paths,
@@ -1758,14 +1742,12 @@ fn bool resolve_import_with_index(
 				) || try_roots(paths, allocator, roots, specifier, { "", ".css" }, "", out_targets);
 			}
 		case language::Language.HTML:
-
 			{
 				if (kind.len > 0 && kind.compare_to("src") != 0 && kind.compare_to("href") != 0) return false;
 				if (specifier.starts_with("http") || specifier.starts_with("//")) return false;
 				return try_root(paths, allocator, dir, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.LUA:
-
 			{
 				if (kind.len > 0 && kind.compare_to("require") != 0) return false;
 				String rel = module_rel(allocator, specifier);
@@ -1784,7 +1766,6 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".lua" }, "init.lua", out_targets);
 			}
 		case language::Language.PHP:
-
 			{
 				if (specifier.contains("\\"))
 				{
@@ -1810,7 +1791,6 @@ fn bool resolve_import_with_index(
 				return try_root(paths, allocator, dir, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.RUBY:
-
 			{
 				String rel = specifier;
 				if (kind.compare_to("require_relative") == 0)
@@ -1821,13 +1801,11 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".rb" }, "", out_targets);
 			}
 		case language::Language.R:
-
 			{
 				if (kind.len > 0 && kind.compare_to("source") != 0 && kind.compare_to("sys.source") != 0) return false;
 				return try_root(paths, allocator, dir, specifier, { ".R", ".r", "" }, "", out_targets);
 			}
 		case language::Language.JULIA:
-
 			{
 				if (kind.len > 0)
 				{
@@ -1847,7 +1825,6 @@ fn bool resolve_import_with_index(
 				);
 			}
 		case language::Language.HASKELL:
-
 			{
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				List{String} hs;
@@ -1857,14 +1834,12 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, hs.entries[0:hs.len()], rel, { ".hs", ".lhs" }, "", out_targets);
 			}
 		case language::Language.GLEAM:
-
 			{
 				if (specifier.starts_with("gleam/")) return false;
 				String rel = module_rel(allocator, specifier);
 				return try_roots(paths, allocator, roots, rel, { ".gleam" }, "", out_targets);
 			}
 		case language::Language.ERLANG:
-
 			{
 				if (kind.compare_to("include_lib") == 0) return false;
 				return try_root(
@@ -1878,7 +1853,6 @@ fn bool resolve_import_with_index(
 				) || try_roots(paths, allocator, roots, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.ELIXIR:
-
 			{
 				if (kind.len > 0 && kind.compare_to(
 					"alias"
@@ -1890,7 +1864,6 @@ fn bool resolve_import_with_index(
 				return try_module_drop(paths, allocator, roots, rel, { ".ex", ".exs" }, "", out_targets);
 			}
 		case language::Language.DART:
-
 			{
 				if (specifier.starts_with("dart:")) return false;
 				if (specifier.starts_with("package:"))

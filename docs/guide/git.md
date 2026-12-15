@@ -5,7 +5,7 @@
 Yun runs the system Git executable directly. It never constructs a shell command
 and never stores credentials.
 
-Open the **Source Control** panel with `Ctrl+Shift+G` or the top-bar Git action.
+Open the **Source Control** panel with `Ctrl+Shift+G` or the top-bar Git action; the top-bar button closes it when visible.
 
 ## Status and staging
 

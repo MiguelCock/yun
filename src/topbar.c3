@@ -375,6 +375,8 @@ fn icons::IconKind icon_for_command(commands::CommandId id)
 			return icons::IconKind.GIT;
 		case commands::CommandId.TOGGLE_CONSOLE:
 			return icons::IconKind.CONSOLE;
+		case commands::CommandId.TOGGLE_CONNECTIONS:
+			return icons::IconKind.CONNECTIONS;
 		case commands::CommandId.SEARCH_PROJECT:
 		case commands::CommandId.SEARCH_REPLACE_PROJECT:
 			return icons::IconKind.SEARCH;
@@ -440,15 +442,39 @@ fn void TopBar.draw_horizontal_status(
 		ui::ControlState out_state = ui::control_state(zoom_out_rect, true, false);
 		ui::ControlState in_state  = ui::control_state(zoom_in_rect, true, false);
 		ui::ControlState pct_state = ui::control_state(zoom_pct_rect, true, false);
-		ui::rounded_rect(zoom_out_rect, ui::row_radius(), ui::control_fill(out_state, theme::current()
-			.topbar_button, theme::current()
-				.topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt));
-		ui::rounded_rect(zoom_in_rect, ui::row_radius(), ui::control_fill(in_state, theme::current()
-			.topbar_button, theme::current()
-				.topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt));
-		ui::rounded_rect(zoom_pct_rect, ui::row_radius(), ui::control_fill(pct_state, theme::current()
-			.topbar_button, theme::current()
-				.topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt));
+		ui::rounded_rect(
+			zoom_out_rect,
+			ui::row_radius(),
+			ui::control_fill(
+				out_state,
+				theme::current().topbar_button,
+				theme::current().topbar_hover,
+				theme::current().panel_selected,
+				theme::current().panel_bg_alt
+			)
+		);
+		ui::rounded_rect(
+			zoom_in_rect,
+			ui::row_radius(),
+			ui::control_fill(
+				in_state,
+				theme::current().topbar_button,
+				theme::current().topbar_hover,
+				theme::current().panel_selected,
+				theme::current().panel_bg_alt
+			)
+		);
+		ui::rounded_rect(
+			zoom_pct_rect,
+			ui::row_radius(),
+			ui::control_fill(
+				pct_state,
+				theme::current().topbar_button,
+				theme::current().topbar_hover,
+				theme::current().panel_selected,
+				theme::current().panel_bg_alt
+			)
+		);
 		String zoom_label = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
 		float minus_w     = rl::measure_text_ex(font, "-", text_size, 0.0f)[0];
 		float plus_w      = rl::measure_text_ex(font, "+", text_size, 0.0f)[0];
@@ -459,24 +485,24 @@ fn void TopBar.draw_horizontal_status(
 			{ zoom_out_rect.x + (zoom_out_rect.width - minus_w) * 0.5f, bar_text_y(bar, text_size) },
 			text_size,
 			0.0f,
-			theme::current()
-			.topbar_text);
+			theme::current().topbar_text
+		);
 		rl::draw_text_ex(
 			font,
 			"+",
 			{ zoom_in_rect.x + (zoom_in_rect.width - plus_w) * 0.5f, bar_text_y(bar, text_size) },
 			text_size,
 			0.0f,
-			theme::current()
-			.topbar_text);
+			theme::current().topbar_text
+		);
 		rl::draw_text_ex(
 			font,
 			(ZString)zoom_label.ptr,
 			{ zoom_pct_rect.x + (zoom_pct_rect.width - zoom_width) * 0.5f, bar_text_y(bar, text_size) },
 			text_size,
 			0.0f,
-			theme::current()
-			.topbar_name);
+			theme::current().topbar_name
+		);
 		float right_start = zoom_out_rect.x;
 
 		float lsp_width = 0.0f;
@@ -510,8 +536,8 @@ fn void TopBar.draw_horizontal_status(
 					{ name_x, bar_text_y(bar, text_size) },
 					text_size,
 					0.0f,
-					theme::current()
-					.topbar_name);
+					theme::current().topbar_name
+				);
 				if (mode.len > 0)
 				{
 					float status_x   = name_x + name_width + (float)ui::px(16);
@@ -527,8 +553,8 @@ fn void TopBar.draw_horizontal_status(
 								{ status_x, bar_text_y(bar, text_size) },
 								text_size,
 								0.0f,
-								theme::current()
-								.topbar_name);
+								theme::current().topbar_name
+							);
 							float mode_width = rl::measure_text_ex(font, (ZString)shown_mode.ptr, text_size, 0.0f)[0];
 							float folder_x   = status_x + mode_width + (float)ui::px(12);
 							float folder_max = right_start - folder_x - (float)ui::px(12);
@@ -543,8 +569,8 @@ fn void TopBar.draw_horizontal_status(
 										{ folder_x, bar_text_y(bar, text_size) },
 										text_size,
 										0.0f,
-										theme::current()
-										.topbar_disabled);
+										theme::current().topbar_disabled
+									);
 								}
 							}
 						}
@@ -564,8 +590,8 @@ fn void TopBar.draw_horizontal_status(
 				{ cursor_x, bar_text_y(bar, text_size) },
 				text_size,
 				0.0f,
-				theme::current()
-				.topbar_disabled);
+				theme::current().topbar_disabled
+			);
 		}
 		if (counts.len > 0)
 		{
@@ -576,8 +602,8 @@ fn void TopBar.draw_horizontal_status(
 				{ cursor_x, bar_text_y(bar, text_size) },
 				text_size,
 				0.0f,
-				errors > 0 ? theme::current()
-				.topbar_error : theme::current().topbar_warning);
+				errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
+			);
 			self.counter_hit = {
 				.x = cursor_x,
 				.y = bar_text_y(bar, text_size),
@@ -622,23 +648,56 @@ fn void TopBar.draw_vertical_status(
 			row_height,
 			bottom,
 			text_size,
-			theme::current()
-			.topbar_name);
+			theme::current().topbar_name
+		);
 		draw_elided_row(font, mode, x, &y, max_width, row_height, bottom, text_size, theme::current().topbar_name);
-		draw_elided_row(font, folder, x, &y, max_width, row_height, bottom, text_size, theme::current()
-			.topbar_disabled);
+		draw_elided_row(
+			font,
+			folder,
+			x,
+			&y,
+			max_width,
+			row_height,
+			bottom,
+			text_size,
+			theme::current().topbar_disabled
+		);
 		String zoom_label = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
-		draw_elided_row(font, zoom_label, x, &y, max_width, row_height, bottom, text_size, theme::current()
-			.topbar_name);
-		draw_elided_row(font, lsp_status, x, &y, max_width, row_height, bottom, text_size, theme::current()
-			.topbar_disabled);
+		draw_elided_row(
+			font,
+			zoom_label,
+			x,
+			&y,
+			max_width,
+			row_height,
+			bottom,
+			text_size,
+			theme::current().topbar_name
+		);
+		draw_elided_row(
+			font,
+			lsp_status,
+			x,
+			&y,
+			max_width,
+			row_height,
+			bottom,
+			text_size,
+			theme::current().topbar_disabled
+		);
 		if (errors > 0 || warnings > 0)
 		{
 			String counts = string::format(tmem, "E%d W%d", errors, warnings);
 			if (y + row_height <= bottom)
 			{
-				rl::draw_text_ex(font, (ZString)counts.ptr, { x, y }, text_size, 0.0f, errors > 0 ? theme::current()
-					.topbar_error : theme::current().topbar_warning);
+				rl::draw_text_ex(
+					font,
+					(ZString)counts.ptr,
+					{ x, y },
+					text_size,
+					0.0f,
+					errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
+				);
 				self.counter_hit = { .x = x, .y = y, .width = max_width, .height = row_height };
 				y += row_height;
 			}
@@ -668,8 +727,13 @@ fn void TopBar.draw(
 	ui::surface_draw(bar, theme::current().topbar_bg, 0.0f, skin::SurfaceId.TOPBAR);
 	if (g_position == TopBarPosition.TOP)
 	{
-		rl::draw_line(0, (int)(bar.y + bar.height), (int)screen_w, (int)(bar.y + bar.height), theme::current()
-			.topbar_border);
+		rl::draw_line(
+			0,
+			(int)(bar.y + bar.height),
+			(int)screen_w,
+			(int)(bar.y + bar.height),
+			theme::current().topbar_border
+		);
 	}
 	else if (g_position == TopBarPosition.BOTTOM)
 	{
@@ -677,8 +741,13 @@ fn void TopBar.draw(
 	}
 	else if (g_position == TopBarPosition.LEFT)
 	{
-		rl::draw_line((int)(bar.x + bar.width), 0, (int)(bar.x + bar.width), (int)screen_h, theme::current()
-			.topbar_border);
+		rl::draw_line(
+			(int)(bar.x + bar.width),
+			0,
+			(int)(bar.x + bar.width),
+			(int)screen_h,
+			theme::current().topbar_border
+		);
 	}
 	else
 	{
@@ -703,11 +772,16 @@ fn void TopBar.draw(
 			enabled,
 			toggled
 		);
-		RLColor fill = ui::control_fill(state, theme::current()
-			.topbar_button, theme::current()
-				.topbar_hover, theme::current().panel_selected, theme::current().panel_bg_alt);
-		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL ? theme::current()
-			.topbar_warning : theme::current().card_focus;
+		RLColor fill = ui::control_fill(
+			state,
+			theme::current().topbar_button,
+			theme::current().topbar_hover,
+			theme::current().panel_selected,
+			theme::current().panel_bg_alt
+		);
+		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL
+			? theme::current().topbar_warning
+			: theme::current().card_focus;
 		if (arrow_button && arrow_mode != imports::ArrowMode.OFF
 			&& (state == ui::ControlState.NORMAL || state == ui::ControlState.FOCUSED)) fill = theme::with_alpha(
 			arrow_color,

@@ -92,16 +92,16 @@ fn void Notifier.draw(&self)
 			ui::rounded_rect(
 				{ .x = x, .y = y, .width = width, .height = (float)height },
 				ui::corner_radius(),
-				theme::current()
-				.notice_bg);
+				theme::current().notice_bg
+			);
 			rl::draw_text_ex(
 				ui::font(),
 				notice.text.zstr_tcopy(),
 				{ x + (float)ui::px(8), (float)(y + ui::px(4)) },
 				size,
 				0.0f,
-				theme::current()
-				.notice_text);
+				theme::current().notice_text
+			);
 		};
 		y += bottom ? -(float)(height + ui::px(4)) : (float)(height + ui::px(4));
 	}

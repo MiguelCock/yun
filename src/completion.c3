@@ -357,8 +357,8 @@ fn void Completion.draw(
 			panel.x + (float)ui::px(6),
 			row_rect.y + (float)ui::px(2),
 			(float)ui::tpx(13),
-			theme::current()
-			.header_text);
+			theme::current().header_text
+		);
 		ui::text_draw(
 			font,
 			item.label,

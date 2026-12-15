@@ -59,7 +59,8 @@ fn int ConsoleManager.add_session_named(&self, String title)
 	session.console.init(self.allocator);
 	session.panel.init();
 	session.panel.height = self.height;
-	session.title = title.len > 0 ? title.copy(self.allocator)
+	session.title = title.len > 0
+		? title.copy(self.allocator)
 		: string::format(self.allocator, "Console %d", (long)self.next_title);
 	self.next_title++;
 	if (self.root.len > 0) session.console.set_root(self.root);

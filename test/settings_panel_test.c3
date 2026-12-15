@@ -929,3 +929,21 @@ fn void test_scope_toggle_requires_project()
 		assert(p.scope == settings::SettingLayer.GLOBAL);
 	};
 }
+fn void test_row_viewport_metrics()
+{
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		ui::set_ui_scale(1.0f);
+		defer test_support::reset_ui();
+		assert(row_view_height(RowKind.HEADER) == (float)ui::px(HEADER_HEIGHT));
+		assert(row_view_height(RowKind.SETTING) == (float)ui::px(ROW_HEIGHT));
+		assert(row_view_height(RowKind.SKIN) == (float)ui::px(ROW_HEIGHT));
+		assert(row_fits_viewport(74.0f, 46.0f, 120.0f));
+		assert(!row_fits_viewport(75.0f, 46.0f, 120.0f));
+		assert(!row_fits_viewport(120.0f, 46.0f, 120.0f));
+		assert(row_fits_viewport(80.0f, 32.0f, 120.0f));
+	};
+}

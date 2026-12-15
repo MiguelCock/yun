@@ -143,8 +143,8 @@ fn void Project.update(
 				);
 				float max = height - area.height;
 				if (max < 0.0f) max = 0.0f;
-				float value = self.cards[index].preview_scroll - wheel * metrics.line_height * (float)editor::settings()
-					.wheel_scroll_lines;
+				float value = self.cards[index].preview_scroll
+					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
 				if (value < 0.0f) value = 0.0f;
 				if (value > max) value = max;
 				self.cards[index].preview_scroll = value;
@@ -154,8 +154,8 @@ fn void Project.update(
 				usz line_count = self.cards[index].buffer.line_count();
 				Rect text      = editor::text_rect(self.cards[index].rect, metrics, line_count);
 				float max      = editor::max_scroll(line_count, metrics, text.height);
-				float value    = self.cards[index].scroll - wheel * metrics.line_height * (float)editor::settings()
-					.wheel_scroll_lines;
+				float value    = self.cards[index].scroll
+					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
 				if (value < 0.0f) value = 0.0f;
 				if (value > max) value = max;
 				self.cards[index].scroll = value;
@@ -462,24 +462,24 @@ fn void Project.update(
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					self.focus_card >= 0 ? "Exit focus mode" : "Focus card",
-					commands::command_def(commands::CommandId.TOGGLE_FOCUS_MODE)
-					.shortcut);
+					commands::command_def(commands::CommandId.TOGGLE_FOCUS_MODE).shortcut
+				);
 			}
 			else if (card.preview_marker_hit(world) && markdown::is_markdown_path((String)card.path))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					"Toggle Markdown preview",
-					commands::command_def(commands::CommandId.TOGGLE_PREVIEW)
-					.shortcut);
+					commands::command_def(commands::CommandId.TOGGLE_PREVIEW).shortcut
+				);
 			}
 			else if (self.focus_card < 0 && card.minimize_marker_hit(world))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					card.open ? "Collapse card" : "Expand card",
-					commands::command_def(commands::CommandId.MINIMIZE_CARD)
-					.shortcut);
+					commands::command_def(commands::CommandId.MINIMIZE_CARD).shortcut
+				);
 			}
 		}
 	}

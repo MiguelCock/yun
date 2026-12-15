@@ -130,13 +130,19 @@ fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool h
 {
 	if (pressed)
 	{
-		ui::rounded_rect(button, zoom > 0.0f ? ui::row_radius() / zoom : ui::row_radius(), theme::current()
-			.panel_selected);
+		ui::rounded_rect(
+			button,
+			zoom > 0.0f ? ui::row_radius() / zoom : ui::row_radius(),
+			theme::current().panel_selected
+		);
 	}
 	else if (hovered || active)
 	{
-		ui::rounded_rect(button, zoom > 0.0f ? ui::row_radius() / zoom : ui::row_radius(), theme::current()
-			.panel_bg_alt);
+		ui::rounded_rect(
+			button,
+			zoom > 0.0f ? ui::row_radius() / zoom : ui::row_radius(),
+			theme::current().panel_bg_alt
+		);
 	}
 	float size = ui::pxf(16.0f);
 	icons::draw(
@@ -147,8 +153,8 @@ fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool h
 			.width = size,
 			.height = size,
 		},
-		active ? theme::current()
-		.card_focus : theme::current().card_text);
+		active ? theme::current().card_focus : theme::current().card_text
+	);
 }
 
 fn void FileCard.draw(
@@ -200,8 +206,9 @@ fn void FileCard.draw(
 		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), theme::current().card_border);
 	}
 	float file_icon_size    = (float)ui::px(18);
-	RLColor language_accent = skin::language_colors() ? skin::language_color((String)self.path) : theme::current()
-		.icon_tint;
+	RLColor language_accent = skin::language_colors()
+		? skin::language_color((String)self.path)
+		: theme::current().icon_tint;
 	if (skin::language_colors())
 	{
 		rl::draw_rectangle_rec(
@@ -234,8 +241,8 @@ fn void FileCard.draw(
 			{ name_x, r.y + (float)ui::px(9) },
 			(float)ui::tpx(18),
 			0.0f,
-			theme::current()
-			.card_text);
+			theme::current().card_text
+		);
 	};
 	if (!self.open)
 	{
@@ -293,8 +300,8 @@ fn void FileCard.draw(
 		(int)(preview_button.x - (float)ui::px(8)),
 		(int)(r.y + ui::pxf(CARD_TITLE_HEIGHT) * 0.5f),
 		(float)ui::px(3),
-		theme::current()
-		.card_dirty);
+		theme::current().card_dirty
+	);
 
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	if (git_entry)
@@ -403,8 +410,8 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected)
 			{ r.x + (float)ui::px(10), r.y + (float)ui::px(9) },
 			(float)ui::tpx(18),
 			0.0f,
-			theme::current()
-			.card_text);
+			theme::current().card_text
+		);
 	};
 }
 

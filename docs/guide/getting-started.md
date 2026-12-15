@@ -23,7 +23,7 @@ release build. Build from source for those targets.
 
 ## Build from source
 
-Yun needs the external C3 compiler. CI builds with **c3c 0.8.4**.
+Yun needs the external C3 compiler. CI builds with **c3c 0.8.7**.
 
 ```sh
 git clone --recurse-submodules https://github.com/MiguelCock/yun.git

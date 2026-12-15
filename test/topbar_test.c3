@@ -3,8 +3,17 @@ module yun::topbar @test;
 import raylib6::rl;
 import std::math;
 import yun::commands;
+import yun::icons;
 import yun::test_support;
 import yun::ui;
+
+fn void test_command_icons()
+{
+	assert(icon_for_command(commands::CommandId.TOGGLE_SCM) == icons::IconKind.GIT);
+	assert(icon_for_command(commands::CommandId.TOGGLE_CONSOLE) == icons::IconKind.CONSOLE);
+	assert(icon_for_command(commands::CommandId.TOGGLE_CONNECTIONS) == icons::IconKind.CONNECTIONS);
+	assert(icon_for_command(commands::CommandId.TOGGLE_SETTINGS) == icons::IconKind.SETTINGS);
+}
 
 fn void test_bar_rects()
 {

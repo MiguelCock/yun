@@ -544,8 +544,10 @@ fn bool Keymap.conflicts(&self, int id)
 		if ((int)j == id) continue;
 		if (!self.bound[j]) continue;
 		if (!chord_equals(self.chords[id], self.chords[j])) continue;
-		if (contexts_overlap(commands::command_def((commands::CommandId)id)
-			.contexts, commands::command_def((commands::CommandId)j).contexts)) return true;
+		if (contexts_overlap(
+			commands::command_def((commands::CommandId)id).contexts,
+			commands::command_def((commands::CommandId)j).contexts
+		)) return true;
 	}
 	return false;
 }
@@ -632,15 +634,19 @@ fn void Keymap.detect_conflicts(&self)
 		{
 			if (!self.bound[j]) continue;
 			if (!chord_equals(self.chords[i], self.chords[j])) continue;
-			if (!contexts_overlap(commands::command_def((commands::CommandId)i)
-				.contexts, commands::command_def((commands::CommandId)j).contexts)) continue;
+			if (!contexts_overlap(
+				commands::command_def((commands::CommandId)i).contexts,
+				commands::command_def((commands::CommandId)j).contexts
+			)) continue;
 			self.push_warning(
 				string::format(
 					self.allocator,
 					"Shortcut %s is bound to both %s and %s",
 					self.display[i],
-					commands::command_def((commands::CommandId)i)
-				.label, commands::command_def((commands::CommandId)j).label));
+					commands::command_def((commands::CommandId)i).label,
+					commands::command_def((commands::CommandId)j).label
+				)
+			);
 		}
 	}
 }
@@ -778,8 +784,9 @@ fn int Keymap.poll_commands(&self, ulong context, bool exact)
 	{
 		if (!self.eligible((int)i, context, exact)) continue;
 		Chord chord  = self.chords[i];
-		bool pressed = commands::command_def((commands::CommandId)i)
-			.repeat ? chord_pressed_repeat(chord) : chord_pressed(chord);
+		bool pressed = commands::command_def((commands::CommandId)i).repeat
+			? chord_pressed_repeat(chord)
+			: chord_pressed(chord);
 		if (pressed) return (int)i;
 	}
 	return -1;

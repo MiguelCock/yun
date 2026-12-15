@@ -874,8 +874,7 @@ fn void test_fixture_resolution()
 					if (targets[t].compare_to(want) == 0) found = true;
 				}
 				assert(ok
-					&& found, "fixture %s: %s -> %s failed (ok=%b found=%b targets=%d)", c
-						.dir, c.specifier, c.target, ok, found, targets.len());
+					&& found, "fixture %s: %s -> %s failed (ok=%b found=%b targets=%d)", c.dir, c.specifier, c.target, ok, found, targets.len());
 				matched = true;
 				break;
 			}

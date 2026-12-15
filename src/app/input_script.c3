@@ -924,7 +924,8 @@ fn InputScriptParseResult input_script_parse(Allocator allocator, String source)
 							"assert card takes one argument"
 						);
 					}
-					InputScriptCommandKind kind = input_script_equals_ci(kind_token, "selected") ? ASSERT_SELECTED
+					InputScriptCommandKind kind = input_script_equals_ci(kind_token, "selected")
+						? ASSERT_SELECTED
 						: ASSERT_FOCUSED;
 					InputScriptCommand assert_cmd = {
 						.kind = kind,
@@ -1641,7 +1642,6 @@ fn bool input_script_execute_command(App* app, project::Project* project, InputS
 			}
 			return true;
 		case TYPE:
-
 			{
 				int count = 0;
 				if (!input::input_text_validate(cmd.text, &count))

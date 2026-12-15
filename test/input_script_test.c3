@@ -6,6 +6,9 @@ import std::encoding::json;
 import std::io::path;
 import yun::commands;
 import yun::config;
+import yun::connections;
+import yun::console;
+import yun::git;
 import yun::input;
 import yun::keymap;
 import yun::palette;
@@ -414,5 +417,74 @@ fn void test_input_script_asset_parses()
 			if (kind == InputScriptCommandKind.QUIT) saw_quit = true;
 		}
 		assert(saw_wait && saw_snapshot && saw_overlay && saw_quit);
+	};
+}
+fn void test_panel_toggle_commands_close_visible_panels()
+{
+	@pool()
+	{
+		App app              = { };
+		UiMode mode          = UiMode.MOVE;
+		UiMode console_saved = UiMode.MOVE;
+		UiMode scm_saved     = UiMode.MOVE;
+		bool project_open    = true;
+		console::ConsoleManager manager;
+		manager.init(tmem);
+		defer manager.destroy();
+		git::Panel git_panel;
+		git_panel.init(tmem);
+		defer git_panel.destroy();
+		connections::Connections connections;
+		connections.init(tmem);
+		defer connections.destroy();
+		app.console_manager = &manager;
+		app.console_panel = manager.active_panel();
+		app.git_panel = &git_panel;
+		app.connections = &connections;
+		app.ui_mode = &mode;
+		app.console_saved_mode = &console_saved;
+		app.scm_saved_mode = &scm_saved;
+		app.project_open = &project_open;
+
+		// Console opens/focuses, then closes even if focus moved away from the console mode.
+		run_command(commands::CommandId.TOGGLE_CONSOLE, &app);
+		assert(manager.visible);
+		assert(mode == UiMode.CONSOLE);
+		assert(console_saved == UiMode.MOVE);
+		mode = UiMode.MOVE;
+		run_command(commands::CommandId.TOGGLE_CONSOLE, &app);
+		assert(!manager.visible);
+		assert(mode == UiMode.MOVE);
+
+		console_saved = UiMode.EDIT;
+		manager.open();
+		mode = UiMode.CONSOLE;
+		run_command(commands::CommandId.TOGGLE_CONSOLE, &app);
+		assert(!manager.visible);
+		assert(mode == UiMode.EDIT);
+
+		// Git opens/focuses, then closes even if focus moved away from SCM mode.
+		mode = UiMode.MOVE;
+		run_command(commands::CommandId.TOGGLE_SCM, &app);
+		assert(git_panel.visible);
+		assert(mode == UiMode.SCM);
+		assert(scm_saved == UiMode.MOVE);
+		mode = UiMode.MOVE;
+		run_command(commands::CommandId.TOGGLE_SCM, &app);
+		assert(!git_panel.visible);
+		assert(mode == UiMode.MOVE);
+
+		scm_saved = UiMode.EDIT;
+		git_panel.open();
+		mode = UiMode.SCM;
+		run_command(commands::CommandId.TOGGLE_SCM, &app);
+		assert(!git_panel.visible);
+		assert(mode == UiMode.EDIT);
+
+		// Connections button toggles the panel as a project-scoped overlay.
+		run_command(commands::CommandId.TOGGLE_CONNECTIONS, &app);
+		assert(connections.open);
+		run_command(commands::CommandId.TOGGLE_CONNECTIONS, &app);
+		assert(!connections.open);
 	};
 }

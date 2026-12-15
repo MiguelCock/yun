@@ -140,7 +140,8 @@ fn void apply_chrome_insets(canvas::Canvas* canvas, git::Panel* git_panel, bool 
 	canvas.left_inset = bar_left + (git_visible ? git_panel.width(canvas) : 0.0f);
 	if (git_panel != null)
 	{
-		git_panel.bottom_inset = (console_visible ? ui::pxf(console_height)
+		git_panel.bottom_inset = (console_visible
+			? ui::pxf(console_height)
 			: 0.0f) + (bar_position == topbar::TopBarPosition.BOTTOM ? thickness : 0.0f);
 	}
 }
@@ -508,16 +509,16 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(20) },
 			(float)ui::tpx(18),
 			0.0f,
-			theme::current()
-			.loading_title);
+			theme::current().loading_title
+		);
 		rl::draw_text_ex(
 			font,
 			status.zstr_tcopy(),
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(48) },
 			(float)ui::tpx(14),
 			0.0f,
-			theme::current()
-			.loading_status);
+			theme::current().loading_status
+		);
 		if (job.phase == project::OpenPhase.SCAN)
 		{
 			rl::draw_text_ex(
@@ -526,8 +527,8 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 				{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(70) },
 				(float)ui::tpx(14),
 				0.0f,
-				theme::current()
-				.loading_hint);
+				theme::current().loading_hint
+			);
 		}
 	};
 }
