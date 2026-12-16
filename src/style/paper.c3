@@ -6,31 +6,32 @@ import std::math::geometry;
 import yun::skin;
 import yun::theme;
 
-const RLColor PAPER_BODY   = { 244, 235, 214, 255 };
-const RLColor PAPER_TITLE  = { 231, 218, 188, 255 };
-const RLColor PAPER_INK    = { 46, 37, 29, 255 };
-const RLColor PAPER_RED    = { 164, 62, 44, 255 };
-const RLColor PAPER_BORDER = { 148, 124, 90, 255 };
-const RLColor PAPER_RULE   = { 150, 168, 178, 255 };
-const RLColor PAPER_DIRTY  = { 178, 66, 44, 255 };
-
 fn void paper_profile_theme(Theme* base, Theme* out)
 {
-	bool dark = style_is_dark(base);
-	RLColor eff = style_effective(base.panel_bg, base);
-	RLColor warm_accent = dark ? (RLColor) { 214, 130, 96, 255 } : PAPER_RED;
-	RLColor accent = theme::ensure_contrast(theme::mix(base.card_focus, warm_accent, dark ? 0.72f : 0.78f), eff, 3.0f);
-	RLColor tint = dark ? (RLColor) { 64, 50, 38, 255 } : (RLColor) { 240, 226, 198, 255 };
+	bool dark           = style_is_dark(base);
+	RLColor tint_role   = dark ? base.palette_orange : base.palette_yellow;
+	RLColor tint        = style_polar_surface(base, base.panel_bg, tint_role, dark ? 0.18f : 0.16f);
+	RLColor warm_border = theme::mix(base.palette_orange, base.palette_brown, 0.45f);
+	RLColor eff         = style_effective(base.panel_bg, base);
+	RLColor accent = theme::ensure_contrast(
+		theme::mix(theme::mix(base.palette_red, base.diag_error, 0.25f), base.card_focus, 0.20f),
+		eff,
+		3.0f
+	);
 	float surface_mix = dark ? 0.42f : 0.52f;
-	float header_mix = dark ? 0.28f : 0.62f;
-	float border_mix = 0.30f;
+	float header_mix  = dark ? 0.28f : 0.62f;
+	float border_mix  = 0.30f;
 	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, border_mix, 250, 240);
 
-	RLColor eff_panel   = style_effective(out.panel_bg, base);
-	RLColor eff_header  = style_effective(out.header_bg, base);
-	RLColor eff_topbar  = style_effective(out.topbar_bg, base);
-	RLColor warm_border = dark ? (RLColor) { 122, 96, 70, 255 } : (RLColor) { 166, 138, 100, 255 };
-	RLColor border      = theme::ensure_contrast(theme::mix(base.panel_border, warm_border, 0.56f), eff_panel, 1.5f);
+	out.panel_bg = theme::with_alpha(style_polar_surface(base, base.panel_bg, tint, surface_mix), 250);
+	out.header_bg = theme::with_alpha(style_polar_surface(base, base.header_bg, tint, header_mix), 240);
+	out.topbar_bg = theme::with_alpha(style_polar_surface(base, base.topbar_bg, tint, header_mix), 240);
+	out.panel_bg_alt = style_polar_surface(base, base.panel_bg_alt, tint, surface_mix * 0.55f);
+
+	RLColor eff_panel  = style_effective(out.panel_bg, base);
+	RLColor eff_header = style_effective(out.header_bg, base);
+	RLColor eff_topbar = style_effective(out.topbar_bg, base);
+	RLColor border     = theme::ensure_contrast(theme::mix(base.panel_border, warm_border, 0.40f), eff_panel, 1.5f);
 	out.panel_border = border;
 	out.header_border = border;
 	out.topbar_border = border;
@@ -39,26 +40,26 @@ fn void paper_profile_theme(Theme* base, Theme* out)
 	out.loading_border = border;
 	out.minimap_border = border;
 	out.control_border = theme::ensure_contrast(
-		theme::mix(base.control_border, warm_border, 0.56f),
+		theme::mix(base.control_border, warm_border, 0.40f),
 		out.control_bg,
 		1.4f
 	);
 	out.chip_bg = theme::mix(base.chip_bg, tint, surface_mix * 0.18f);
 	out.findbar_chip = out.chip_bg;
 
-	RLColor ink_tint = dark ? (RLColor) { 246, 234, 214, 255 } : (RLColor) { 62, 48, 34, 255 };
+	RLColor ink_warm = dark ? base.palette_peach : base.palette_brown;
 	RLColor panel_ink = theme::ensure_contrast(
-		theme::mix(out.panel_text, ink_tint, dark ? 0.22f : 0.30f),
+		theme::mix(out.panel_text, ink_warm, dark ? 0.12f : 0.10f),
 		eff_panel,
 		4.5f
 	);
 	RLColor panel_dim = theme::ensure_contrast(
-		theme::mix(out.panel_dim, ink_tint, dark ? 0.16f : 0.22f),
+		theme::mix(out.panel_dim, ink_warm, dark ? 0.10f : 0.08f),
 		eff_panel,
 		3.2f
 	);
 	RLColor disabled = theme::ensure_contrast(
-		theme::mix(out.panel_disabled, ink_tint, dark ? 0.14f : 0.18f),
+		theme::mix(out.panel_disabled, ink_warm, dark ? 0.08f : 0.06f),
 		eff_panel,
 		2.2f
 	);
@@ -75,11 +76,15 @@ fn void paper_profile_theme(Theme* base, Theme* out)
 	out.selection_text = theme::ensure_contrast(panel_ink, out.panel_selected, 4.5f);
 	out.header_text = theme::ensure_contrast(theme::mix(panel_ink, accent, 0.25f), eff_header, 4.5f);
 	out.topbar_text = theme::ensure_contrast(
-		theme::mix(out.topbar_text, ink_tint, dark ? 0.22f : 0.26f),
+		theme::mix(out.topbar_text, ink_warm, dark ? 0.12f : 0.10f),
 		eff_topbar,
 		4.5f
 	);
-	out.topbar_disabled = theme::ensure_contrast(theme::mix(out.topbar_disabled, ink_tint, 0.14f), eff_topbar, 3.0f);
+	out.topbar_disabled = theme::ensure_contrast(
+		theme::mix(out.topbar_disabled, ink_warm, dark ? 0.08f : 0.06f),
+		eff_topbar,
+		3.0f
+	);
 	out.topbar_name = theme::ensure_contrast(theme::mix(out.topbar_text, accent, 0.34f), eff_topbar, 4.5f);
 	out.icon_tint = panel_ink;
 	out.notice_text = panel_ink;
@@ -93,12 +98,12 @@ fn void paper_profile_theme(Theme* base, Theme* out)
 	out.import_label_dim = theme::with_alpha(panel_dim, 80);
 	out.import_external_hover = theme::ensure_contrast(theme::mix(panel_dim, panel_ink, 0.4f), eff_panel, 3.0f);
 	out.tooltip_text = theme::ensure_contrast(
-		theme::mix(out.tooltip_text, ink_tint, dark ? 0.20f : 0.24f),
+		theme::mix(out.tooltip_text, ink_warm, dark ? 0.10f : 0.08f),
 		out.tooltip_bg,
 		4.5f
 	);
 	out.tooltip_shortcut_text = theme::ensure_contrast(panel_ink, out.tooltip_shortcut_bg, 4.5f);
-	out.shadow = dark ? (RLColor) { 0, 0, 0, 92 } : (RLColor) { 76, 58, 38, 42 };
+	out.shadow = theme::with_alpha(base.shadow, dark ? 150 : 85);
 }
 
 fn StyleGeometry paper_geometry()
@@ -117,38 +122,87 @@ fn StyleGeometry paper_geometry()
 
 fn void paper_card_theme(Theme* base, Theme* out)
 {
-	RLColor accent = theme::ensure_contrast(PAPER_RED, PAPER_BODY, 3.0f);
-	style_prepare_content_theme(base, out, PAPER_BODY, PAPER_TITLE, PAPER_BORDER, PAPER_INK, accent);
+	bool dark        = style_is_dark(base);
+	RLColor body     = style_polar_surface(base, base.card_body, base.palette_orange, dark ? 0.18f : 0.12f);
+	RLColor title    = style_polar_surface(base, base.card_title, base.palette_orange, dark ? 0.24f : 0.16f);
+	RLColor eff_body = style_effective(body, base);
+	RLColor border = theme::ensure_contrast(
+		theme::mix(base.card_border, theme::mix(base.palette_orange, base.palette_brown, 0.4f), dark ? 0.32f : 0.28f),
+		eff_body,
+		1.6f
+	);
+	RLColor accent = theme::ensure_contrast(
+		theme::mix(theme::mix(base.palette_red, base.diag_error, 0.25f), base.card_focus, dark ? 0.18f : 0.16f),
+		eff_body,
+		3.0f
+	);
+	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
 	out.icon_tint = out.card_text;
-	out.card_dirty = theme::ensure_contrast(PAPER_DIRTY, style_effective(PAPER_TITLE, base), 3.0f);
+	out.card_dirty = theme::ensure_contrast(
+		theme::mix(base.card_dirty, base.palette_red, 0.25f),
+		style_effective(title, base),
+		3.0f
+	);
+	out.panel_text = theme::ensure_contrast(out.panel_text, style_effective(out.panel_bg_alt, base), 4.5f);
+	out.list_text = out.panel_text;
 }
 
 fn CardLook paper_card_look(Theme* base)
 {
-	RLColor accent   = theme::ensure_contrast(PAPER_RED, PAPER_BODY, 3.0f);
-	RLColor title_bg = style_effective(PAPER_TITLE, base);
-	RLColor ink      = theme::ensure_contrast(PAPER_INK, PAPER_BODY, 4.5f);
+	bool dark         = style_is_dark(base);
+	RLColor body      = style_polar_surface(base, base.card_body, base.palette_orange, dark ? 0.18f : 0.12f);
+	RLColor title     = style_polar_surface(base, base.card_title, base.palette_orange, dark ? 0.24f : 0.16f);
+	RLColor eff_body  = style_effective(body, base);
+	RLColor eff_title = style_effective(title, base);
+	RLColor border = theme::ensure_contrast(
+		theme::mix(base.card_border, theme::mix(base.palette_orange, base.palette_brown, 0.4f), dark ? 0.32f : 0.28f),
+		eff_body,
+		1.6f
+	);
+	RLColor accent = theme::ensure_contrast(
+		theme::mix(theme::mix(base.palette_red, base.diag_error, 0.25f), base.card_focus, dark ? 0.18f : 0.16f),
+		eff_body,
+		3.0f
+	);
+	RLColor ink = theme::ensure_contrast(base.card_text, eff_body, 4.5f);
+	RLColor rule = theme::ensure_contrast(
+		theme::mix(base.palette_teal, base.card_border, dark ? 0.35f : 0.45f),
+		eff_body,
+		1.5f
+	);
 	return {
-		.body = PAPER_BODY,
-		.title = PAPER_TITLE,
-		.border = PAPER_BORDER,
+		.body = body,
+		.title = title,
+		.border = border,
 		.focus = accent,
 		.text = ink,
-		.text_dim = theme::ensure_contrast({ 108, 96, 78, 255 }, PAPER_BODY, 3.2f),
-		.ui_text = theme::ensure_contrast(accent, title_bg, 3.2f),
-		.ui_hover = { 214, 197, 162, 255 },
-		.ui_pressed = { 196, 174, 134, 255 },
+		.text_dim = theme::ensure_contrast(theme::mix(ink, body, 0.42f), eff_body, 3.2f),
+		.ui_text = theme::ensure_contrast(accent, eff_title, 3.2f),
+		.ui_hover = theme::mix(title, base.palette_orange, dark ? 0.24f : 0.18f),
+		.ui_pressed = theme::mix(title, base.palette_orange, dark ? 0.36f : 0.28f),
 		.accent = accent,
-		.dirty = theme::ensure_contrast(PAPER_DIRTY, title_bg, 3.0f),
-		.shadow = { 48, 36, 22, 82 },
-		.role_secret = theme::ensure_contrast({ 150, 42, 38, 255 }, PAPER_BODY, 3.0f),
-		.role_image = theme::ensure_contrast({ 28, 100, 114, 255 }, PAPER_BODY, 3.0f),
-		.role_document = theme::ensure_contrast({ 102, 76, 22, 255 }, PAPER_BODY, 3.0f),
-		.role_config = theme::ensure_contrast({ 146, 94, 18, 255 }, PAPER_BODY, 3.0f),
-		.role_default = theme::ensure_contrast({ 88, 78, 68, 255 }, PAPER_BODY, 3.0f),
+		.dirty = theme::ensure_contrast(theme::mix(base.card_dirty, base.palette_red, 0.25f), eff_title, 3.0f),
+		.shadow = theme::with_alpha(theme::mix(base.shadow, base.overlay, 0.25f), dark ? 150 : 80),
+		.role_secret = theme::ensure_contrast(theme::mix(base.palette_red, base.palette_rose, 0.25f), eff_body, 3.0f),
+		.role_image = theme::ensure_contrast(theme::mix(base.palette_teal, base.palette_blue, 0.35f), eff_body, 3.0f),
+		.role_document = theme::ensure_contrast(
+			theme::mix(base.palette_yellow, base.palette_orange, 0.35f),
+			eff_body,
+			3.0f
+		),
+		.role_config = theme::ensure_contrast(
+			theme::mix(base.palette_orange, base.palette_red, 0.25f),
+			eff_body,
+			3.0f
+		),
+		.role_default = theme::ensure_contrast(
+			theme::mix(base.card_text, base.palette_brown, dark ? 0.25f : 0.30f),
+			eff_body,
+			3.0f
+		),
 		.ornament = accent,
-		.ornament_soft = theme::with_alpha(PAPER_RULE, 175),
-		.cover_bg = PAPER_BODY,
+		.ornament_soft = theme::with_alpha(rule, 175),
+		.cover_bg = body,
 		.cover_ink = ink,
 		.radius = 3.0f,
 		.shadow_offset = 4.5f,
@@ -160,6 +214,8 @@ fn CardLook paper_card_look(Theme* base)
 
 fn void paper_card_frame(CardFrame* f)
 {
+	Theme* base   = theme::base();
+	bool dark     = style_is_dark(base);
 	CardLook look = card_look();
 	if (!f.has_images && look.has_shadow)
 	{
@@ -193,7 +249,8 @@ fn void paper_card_frame(CardFrame* f)
 		.width = tape_w,
 		.height = tape_h,
 	};
-	s_rounded_rect(tape, 1.0f * f.px, { 218, 199, 153, 190 });
+	RLColor tape_fill = theme::with_alpha(theme::mix(look.title, base.palette_yellow, dark ? 0.30f : 0.35f), 190);
+	s_rounded_rect(tape, 1.0f * f.px, tape_fill);
 	rl::draw_rectangle_rec(
 		{
 			.x = tape.x + 2.0f * f.px,
@@ -201,7 +258,7 @@ fn void paper_card_frame(CardFrame* f)
 			.width = tape.width - 4.0f * f.px,
 			.height = 1.0f * f.px,
 		},
-		{ 176, 148, 98, 105 }
+		theme::with_alpha(theme::mix(look.border, base.palette_orange, 0.40f), 105)
 	);
 }
 
@@ -229,6 +286,7 @@ fn void paper_cover_rules(CardFrame* f, CardLook look, float top, float bottom, 
 
 fn void paper_cover_secret(CardFrame* f, CardLook look)
 {
+	Theme* base  = theme::base();
 	float px     = f.px;
 	float body_y = f.rect.y + f.title.height;
 	float body_h = f.rect.height - f.title.height;
@@ -240,18 +298,27 @@ fn void paper_cover_secret(CardFrame* f, CardLook look)
 	float left   = f.rect.x + tuck;
 	float right  = f.rect.x + f.rect.width - tuck;
 	float flap_y = body_y + body_h * 0.24f;
-	RLColor fold = theme::with_alpha({ 138, 78, 62, 255 }, 130);
+	RLColor fold = theme::with_alpha(theme::mix(look.role_secret, look.body, 0.35f), 130);
 	rl::draw_line_ex({ left, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
 	rl::draw_line_ex({ right, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
-	rl::draw_circle_v({ cx + 1.2f * px, cy + 1.6f * px }, radius, { 60, 34, 24, 70 });
+	rl::draw_circle_v(
+		{ cx + 1.2f * px, cy + 1.6f * px },
+		radius,
+		theme::with_alpha(theme::mix(base.shadow, look.role_secret, 0.25f), 90)
+	);
 	rl::draw_circle_v({ cx, cy }, radius, look.role_secret);
-	RLColor inner = { 246, 226, 194, 230 };
+	RLColor inner = theme::with_alpha(
+		theme::ensure_contrast(theme::mix(base.palette_yellow, base.card_body, 0.35f), look.role_secret, 3.0f),
+		230
+	);
 	rl::draw_circle_lines_v({ cx, cy }, radius * 0.68f, inner);
 	rl::draw_circle_v({ cx, cy }, radius * 0.18f, inner);
 }
 
 fn void paper_cover_image(CardFrame* f)
 {
+	Theme* base  = theme::base();
+	bool dark    = style_is_dark(base);
 	float px     = f.px;
 	float body_y = f.rect.y + f.title.height;
 	float body_h = f.rect.height - f.title.height;
@@ -264,12 +331,14 @@ fn void paper_cover_image(CardFrame* f)
 		.width = f.rect.width - inset * 2.0f,
 		.height = body_h - top * 2.0f,
 	};
+	RLColor photo_bg   = style_polar_surface(base, base.card_body, base.palette_sky, dark ? 0.35f : 0.45f);
+	RLColor frame_fill = style_polar_surface(base, base.card_body, base.palette_peach, dark ? 0.24f : 0.08f);
 	s_rounded_rect(
 		{ .x = frame.x + 1.0f * px, .y = frame.y + 1.5f * px, .width = frame.width, .height = frame.height },
 		1.5f * px,
-		{ 56, 42, 26, 55 }
+		theme::with_alpha(theme::mix(base.shadow, base.overlay, 0.20f), dark ? 110 : 70)
 	);
-	s_rounded_rect(frame, 1.5f * px, { 250, 246, 235, 255 });
+	s_rounded_rect(frame, 1.5f * px, frame_fill);
 	float pad = math::min(5.0f * px, math::min(frame.width, frame.height) * 0.12f);
 	Rect photo = {
 		.x = frame.x + pad,
@@ -278,24 +347,24 @@ fn void paper_cover_image(CardFrame* f)
 		.height = frame.height - pad * 2.0f,
 	};
 	if (photo.width <= 4.0f * px || photo.height <= 4.0f * px) return;
-	rl::draw_rectangle_rec(photo, { 170, 192, 196, 255 });
+	rl::draw_rectangle_rec(photo, photo_bg);
 	float base_y = photo.y + photo.height;
 	rl::draw_triangle(
 		{ photo.x, base_y },
 		{ photo.x + photo.width * 0.36f, base_y - photo.height * 0.42f },
 		{ photo.x + photo.width * 0.68f, base_y },
-		{ 104, 136, 140, 255 }
+		style_polar_surface(base, photo_bg, base.palette_teal, dark ? 0.45f : 0.35f)
 	);
 	rl::draw_triangle(
 		{ photo.x + photo.width * 0.42f, base_y },
 		{ photo.x + photo.width * 0.76f, base_y - photo.height * 0.25f },
 		{ photo.x + photo.width, base_y },
-		{ 72, 104, 102, 255 }
+		style_polar_surface(base, photo_bg, base.palette_blue, dark ? 0.55f : 0.50f)
 	);
 	rl::draw_circle_v(
 		{ photo.x + photo.width * 0.76f, photo.y + photo.height * 0.30f },
 		math::min(photo.width, photo.height) * 0.10f,
-		{ 224, 186, 120, 255 }
+		theme::mix(base.palette_yellow, base.palette_peach, 0.35f)
 	);
 }
 
@@ -367,23 +436,64 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 
 fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
 {
+	bool dark         = style_is_dark(base);
+	RLColor warm      = theme::mix(base.palette_orange, base.palette_peach, 0.35f);
+	RLColor warm_soft = theme::mix(base.palette_yellow, base.palette_peach, 0.45f);
+	RLColor warm_deep = theme::mix(base.palette_orange, base.palette_brown, 0.40f);
+	RLColor body      = style_polar_surface(base, base.card_body, warm, dark ? 0.22f : 0.26f);
+	RLColor panel     = style_polar_surface(base, base.card_title, warm_deep, dark ? 0.26f : 0.28f);
+	RLColor front     = style_polar_surface(base, base.card_title, warm_soft, dark ? 0.30f : 0.30f);
+	float radius      = 3.0f;
+	if (shape == skin::FolderStyle.TRAY)
+	{
+		body = style_polar_surface(base, base.surface_deep, warm_deep, dark ? 0.32f : 0.48f);
+		panel = style_polar_surface(base, base.surface_deep, warm_deep, dark ? 0.42f : 0.58f);
+		front = style_polar_surface(base, base.surface_deep, warm, dark ? 0.26f : 0.36f);
+		radius = 2.0f;
+	}
+	else if (shape == skin::FolderStyle.BOX)
+	{
+		body = style_polar_surface(base, base.card_title, warm_deep, dark ? 0.28f : 0.34f);
+		panel = style_polar_surface(base, base.card_body, warm_deep, dark ? 0.36f : 0.42f);
+		front = style_polar_surface(base, base.card_title, warm_soft, dark ? 0.22f : 0.28f);
+		radius = 2.0f;
+	}
+	RLColor inset           = style_polar_surface(base, base.surface_deep, warm_deep, dark ? 0.22f : 0.20f);
+	RLColor label           = style_polar_surface(base, base.card_body, base.palette_yellow, dark ? 0.18f : 0.16f);
+	RLColor sheet           = style_polar_surface(base, base.card_body, warm_soft, dark ? 0.12f : 0.14f);
+	RLColor highlight_color = style_polar_surface(base, base.card_body, base.palette_yellow, dark ? 0.35f : 0.35f);
+	RLColor eff_body        = style_effective(body, base);
+	RLColor eff_panel       = style_effective(panel, base);
+	RLColor eff_label       = style_effective(label, base);
+	RLColor border = theme::ensure_contrast(
+		theme::mix(base.card_border, warm_deep, dark ? 0.38f : 0.42f),
+		eff_body,
+		1.5f
+	);
+	RLColor text       = theme::ensure_contrast(base.card_text, eff_panel, 4.5f);
+	RLColor label_text = theme::ensure_contrast(base.card_text, eff_label, 4.5f);
+	RLColor accent = theme::ensure_contrast(
+		theme::mix(base.palette_red, base.palette_rose, dark ? 0.20f : 0.25f),
+		eff_body,
+		3.0f
+	);
 	FolderLook look = {
 		.profile = StyleId.PAPER,
 		.style = shape,
-		.body = { 204, 175, 122, 255 },
-		.panel = { 184, 150, 94, 255 },
-		.inset = { 164, 132, 86, 255 },
-		.front = { 221, 194, 144, 255 },
-		.border = { 112, 84, 46, 255 },
-		.text = { 48, 36, 22, 255 },
-		.label = { 246, 239, 221, 255 },
-		.label_text = { 48, 36, 22, 255 },
-		.accent = PAPER_RED,
-		.shadow = { 0, 0, 0, 78 },
-		.sheet = { 244, 235, 214, 255 },
-		.highlight = { 244, 228, 196, 85 },
-		.led = PAPER_RED,
-		.radius = 3.0f,
+		.body = body,
+		.panel = panel,
+		.inset = inset,
+		.front = front,
+		.border = border,
+		.text = text,
+		.label = label,
+		.label_text = label_text,
+		.accent = accent,
+		.shadow = theme::with_alpha(theme::mix(base.shadow, base.overlay, 0.20f), dark ? 140 : 78),
+		.sheet = sheet,
+		.highlight = theme::with_alpha(highlight_color, dark ? 90 : 85),
+		.led = accent,
+		.radius = radius,
 		.wall = 10.0f,
 		.tab = true,
 		.rails = false,
@@ -398,39 +508,6 @@ fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
 		.border_enabled = false,
 	};
 	apply_folder_shape(&look, shape);
-	if (shape == skin::FolderStyle.TRAY)
-	{
-		look.body = { 68, 48, 31, 255 };
-		look.panel = { 108, 76, 46, 255 };
-		look.inset = { 48, 34, 23, 255 };
-		look.front = { 132, 94, 58, 255 };
-		look.border = { 42, 29, 18, 255 };
-		look.text = { 244, 230, 204, 255 };
-		look.label = { 236, 220, 188, 255 };
-		look.label_text = { 48, 34, 22, 255 };
-		look.accent = { 206, 112, 82, 255 };
-		look.shadow = { 0, 0, 0, 100 };
-		look.sheet = { 240, 231, 208, 255 };
-		look.highlight = { 238, 204, 150, 70 };
-		look.radius = 2.0f;
-	}
-	else if (shape == skin::FolderStyle.BOX)
-	{
-		look.body = { 190, 152, 104, 255 };
-		look.panel = { 170, 130, 82, 255 };
-		look.inset = { 120, 89, 54, 255 };
-		look.front = { 202, 164, 116, 255 };
-		look.border = { 86, 61, 36, 255 };
-		look.text = { 46, 33, 20, 255 };
-		look.label = { 244, 235, 214, 255 };
-		look.label_text = { 46, 33, 20, 255 };
-		look.shadow = { 0, 0, 0, 82 };
-		look.sheet = { 242, 233, 212, 255 };
-		look.highlight = { 248, 230, 196, 90 };
-		look.radius = 2.0f;
-	}
-	look.accent = theme::ensure_contrast(look.accent, style_effective(look.body, base), 3.0f);
-	look.led = look.accent;
 	return look;
 }
 
