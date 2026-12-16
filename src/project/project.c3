@@ -13,8 +13,8 @@ import yun::vim;
 
 const int ROOT_FOLDER               = -1;
 const double POLL_SECONDS           =  1.0;
-const float CLUSTER_PADDING         =  24.0f;
-const float CLUSTER_TITLE_HEIGHT    =  30.0f;
+const float CLUSTER_PADDING         =  34.0f;
+const float CLUSTER_TITLE_HEIGHT    =  38.0f;
 const float CLUSTER_COLLAPSED_WIDTH =  240.0f;
 const float CLUSTER_COLLAPSED_BODY  =  140.0f;
 const float CLUSTER_GAP             =  16.0f;

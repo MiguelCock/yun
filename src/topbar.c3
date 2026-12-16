@@ -720,38 +720,70 @@ fn void TopBar.draw(
 	bool focused
 )
 {
-	Rect bar        = bar_rect();
-	float screen_w  = (float)rl::get_screen_width();
-	float screen_h  = (float)rl::get_screen_height();
-	bool horizontal = horizontal_position(g_position);
-	ui::surface_draw(bar, theme::current().topbar_bg, 0.0f, skin::SurfaceId.TOPBAR);
+	Rect bar              = bar_rect();
+	float screen_w        = (float)rl::get_screen_width();
+	float screen_h        = (float)rl::get_screen_height();
+	bool horizontal       = horizontal_position(g_position);
+	RLColor topbar_fill   = ui::style_chrome_fill(theme::current().topbar_bg);
+	RLColor topbar_border = ui::style_chrome_border(theme::current().topbar_border);
+	ui::surface_draw(bar, topbar_fill, 0.0f, skin::SurfaceId.TOPBAR);
+	if (skin::style_profile() == skin::StyleProfile.CLAY)
+	{
+		rl::draw_rectangle_rec(
+			{ .x = 0.0f, .y = bar.y + 2.0f, .width = screen_w, .height = 2.0f },
+			{ 255, 255, 255, 36 }
+		);
+	}
+	else if (skin::style_profile() == skin::StyleProfile.GLASS)
+	{
+		rl::draw_rectangle_rec(
+			{ .x = 0.0f, .y = bar.y + 1.0f, .width = screen_w, .height = 1.0f },
+			{ 240, 249, 255, 110 }
+		);
+	}
 	if (g_position == TopBarPosition.TOP)
 	{
-		rl::draw_line(
-			0,
-			(int)(bar.y + bar.height),
-			(int)screen_w,
-			(int)(bar.y + bar.height),
-			theme::current().topbar_border
-		);
+		rl::draw_line(0, (int)(bar.y + bar.height), (int)screen_w, (int)(bar.y + bar.height), topbar_border);
+		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
+		{
+			rl::draw_rectangle_rec(
+				{ .x = 0.0f, .y = bar.height - (float)ui::px(4), .width = screen_w, .height = 1.0f },
+				theme::current().card_focus
+			);
+		}
 	}
 	else if (g_position == TopBarPosition.BOTTOM)
 	{
-		rl::draw_line(0, (int)bar.y, (int)screen_w, (int)bar.y, theme::current().topbar_border);
+		rl::draw_line(0, (int)bar.y, (int)screen_w, (int)bar.y, topbar_border);
+		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
+		{
+			rl::draw_rectangle_rec(
+				{ .x = 0.0f, .y = bar.y + (float)ui::px(3), .width = screen_w, .height = 1.0f },
+				theme::current().card_focus
+			);
+		}
 	}
 	else if (g_position == TopBarPosition.LEFT)
 	{
-		rl::draw_line(
-			(int)(bar.x + bar.width),
-			0,
-			(int)(bar.x + bar.width),
-			(int)screen_h,
-			theme::current().topbar_border
-		);
+		rl::draw_line((int)(bar.x + bar.width), 0, (int)(bar.x + bar.width), (int)screen_h, topbar_border);
+		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
+		{
+			rl::draw_rectangle_rec(
+				{ .x = bar.width - (float)ui::px(4), .y = 0.0f, .width = 1.0f, .height = screen_h },
+				theme::current().card_focus
+			);
+		}
 	}
 	else
 	{
-		rl::draw_line((int)bar.x, 0, (int)bar.x, (int)screen_h, theme::current().topbar_border);
+		rl::draw_line((int)bar.x, 0, (int)bar.x, (int)screen_h, topbar_border);
+		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
+		{
+			rl::draw_rectangle_rec(
+				{ .x = bar.x + (float)ui::px(3), .y = 0.0f, .width = 1.0f, .height = screen_h },
+				theme::current().card_focus
+			);
+		}
 	}
 
 	RLVector2 mouse = rl::get_mouse_position();

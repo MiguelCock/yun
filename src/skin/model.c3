@@ -57,6 +57,12 @@ fn String card_style_name(CardStyle style)
 			return "paper";
 		case CardStyle.GLASS:
 			return "glass";
+		case CardStyle.BLUEPRINT:
+			return "blueprint";
+		case CardStyle.CLAY:
+			return "clay";
+		case CardStyle.TERMINAL:
+			return "terminal";
 	}
 }
 
@@ -64,6 +70,9 @@ fn CardStyle card_style_for_name(String value)
 {
 	if (value.compare_to("paper") == 0) return CardStyle.PAPER;
 	if (value.compare_to("glass") == 0) return CardStyle.GLASS;
+	if (value.compare_to("blueprint") == 0) return CardStyle.BLUEPRINT;
+	if (value.compare_to("clay") == 0) return CardStyle.CLAY;
+	if (value.compare_to("terminal") == 0) return CardStyle.TERMINAL;
 	return CardStyle.FLAT;
 }
 
@@ -77,6 +86,8 @@ fn String folder_style_name(FolderStyle style)
 			return "explorer";
 		case FolderStyle.TRAY:
 			return "tray";
+		case FolderStyle.BOX:
+			return "box";
 	}
 }
 
@@ -84,7 +95,23 @@ fn FolderStyle folder_style_for_name(String value)
 {
 	if (value.compare_to("explorer") == 0) return FolderStyle.EXPLORER;
 	if (value.compare_to("tray") == 0) return FolderStyle.TRAY;
+	if (value.compare_to("box") == 0) return FolderStyle.BOX;
 	return FolderStyle.CLASSIC;
+}
+
+fn StyleProfile style_profile_for_name(String value)
+{
+	if (value.compare_to("paper") == 0) return StyleProfile.PAPER;
+	if (value.compare_to("glass") == 0) return StyleProfile.GLASS;
+	if (value.compare_to("blueprint") == 0) return StyleProfile.BLUEPRINT;
+	if (value.compare_to("clay") == 0) return StyleProfile.CLAY;
+	if (value.compare_to("terminal") == 0) return StyleProfile.TERMINAL;
+	return StyleProfile.MINIMAL;
+}
+
+fn StyleProfile style_profile()
+{
+	return style_profile_for_name(preset());
 }
 
 const String[] IMAGE_SCOPE_NAMES = {

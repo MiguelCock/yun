@@ -26,3 +26,19 @@ fn void test_snap_resize_rect()
 	Rect clamped = snap_resize_rect(small, 4, 16.0f, 20.0f, 20.0f);
 	assert(clamped.width >= 20.0f && clamped.height >= 20.0f);
 }
+fn void test_file_roles()
+{
+	assert(file_role("src/main.c3") == FileRole.CODE);
+	assert(file_role("README.md") == FileRole.DOCUMENT);
+	assert(file_role("notes.txt") == FileRole.DOCUMENT);
+	assert(file_role("photo.png") == FileRole.IMAGE);
+	assert(file_role("package.json") == FileRole.CONFIG);
+	assert(file_role("config.toml") == FileRole.CONFIG);
+	assert(file_role(".env") == FileRole.SECRET);
+	assert(file_role(".env.production") == FileRole.SECRET);
+	assert(file_role(".env.example") == FileRole.CONFIG);
+	assert(file_role("certs/server.pem") == FileRole.SECRET);
+	assert(file_role("id_rsa") == FileRole.SECRET);
+	assert(file_role("my_secret_notes.txt") == FileRole.SECRET);
+	assert(file_role("archive.bin") == FileRole.GENERIC);
+}

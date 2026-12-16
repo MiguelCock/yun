@@ -143,6 +143,16 @@ expected=(
 	grid-dots
 	grid-crosses
 	grid-diamonds
+	style-paper
+	style-glass
+	style-blueprint
+	panel-paper
+	panel-glass
+	panel-blueprint
+	style-clay
+	style-terminal
+	panel-clay
+	panel-terminal
 )
 
 for name in "${expected[@]}"; do

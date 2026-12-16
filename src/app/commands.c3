@@ -1137,7 +1137,13 @@ fn void run_command(commands::CommandId id, App* app)
 			}
 		case commands::CommandId.CLOSE_CARD:
 			{
-				int index = target_card_index(project);
+				int index = project.focus_card >= 0 ? project.focus_card : target_card_index(project);
+				if (project.focus_card >= 0)
+				{
+					project.end_focus(app.canvas);
+					*app.ui_mode = *app.focus_saved_mode;
+					project.editor_exit();
+				}
 				if (index < 0) return;
 				FileCard* card = &project.cards[index];
 				if (card.ephemeral)

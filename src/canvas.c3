@@ -96,6 +96,14 @@ const CanvasSettings DEFAULT_SETTINGS = {
 
 CanvasSettings g_canvas_settings = DEFAULT_SETTINGS;
 
+RLRenderTexture2D g_glass_rt =  { };
+RLShader g_glass_blur        =  { };
+bool g_glass_shader_valid    =  false;
+bool g_glass_init_tried      =  false;
+int g_glass_texel_loc        = -1;
+int g_glass_rt_w             =  0;
+int g_glass_rt_h             =  0;
+
 fn void reset_settings()
 {
 	g_canvas_settings = DEFAULT_SETTINGS;
@@ -803,8 +811,141 @@ fn void Canvas.draw_grid(&self)
 	}
 }
 
+fn void canvas_glass_ensure(int width, int height)
+{
+	if (!g_glass_init_tried)
+	{
+		g_glass_init_tried = true;
+		ZString vs = "#version 330\n"
+			"in vec3 vertexPosition;\n"
+			"in vec2 vertexTexCoord;\n"
+			"in vec4 vertexColor;\n"
+			"uniform mat4 mvp;\n"
+			"out vec2 fragTexCoord;\n"
+			"out vec4 fragColor;\n"
+			"void main() {\n"
+			"  fragTexCoord = vertexTexCoord;\n"
+			"  fragColor = vertexColor;\n"
+			"  gl_Position = mvp * vec4(vertexPosition, 1.0);\n"
+			"}\n";
+		ZString fs = "#version 330\n"
+			"in vec2 fragTexCoord;\n"
+			"in vec4 fragColor;\n"
+			"uniform sampler2D texture0;\n"
+			"uniform vec4 colDiffuse;\n"
+			"uniform vec2 u_texel;\n"
+			"out vec4 finalColor;\n"
+			"void main() {\n"
+			"  vec4 c = texture(texture0, fragTexCoord) * 0.20;\n"
+			"  c += texture(texture0, fragTexCoord + vec2(u_texel.x, 0.0)) * 0.12;\n"
+			"  c += texture(texture0, fragTexCoord - vec2(u_texel.x, 0.0)) * 0.12;\n"
+			"  c += texture(texture0, fragTexCoord + vec2(0.0, u_texel.y)) * 0.12;\n"
+			"  c += texture(texture0, fragTexCoord - vec2(0.0, u_texel.y)) * 0.12;\n"
+			"  vec2 d = u_texel * 0.70;\n"
+			"  c += texture(texture0, fragTexCoord + d) * 0.08;\n"
+			"  c += texture(texture0, fragTexCoord - d) * 0.08;\n"
+			"  c += texture(texture0, fragTexCoord + vec2(d.x, -d.y)) * 0.08;\n"
+			"  c += texture(texture0, fragTexCoord + vec2(-d.x, d.y)) * 0.08;\n"
+			"  finalColor = c * fragColor * colDiffuse;\n"
+			"}\n";
+		g_glass_blur = rl::load_shader_from_memory(vs, fs);
+		g_glass_shader_valid = g_glass_blur.is_valid();
+		if (g_glass_shader_valid) g_glass_texel_loc = g_glass_blur.get_location("u_texel");
+	}
+	if (width < 1) width = 1;
+	if (height < 1) height = 1;
+	if (g_glass_rt.is_valid() && (g_glass_rt_w != width || g_glass_rt_h != height))
+	{
+		rl::unload_render_texture(g_glass_rt);
+		g_glass_rt = { };
+	}
+	if (!g_glass_rt.is_valid())
+	{
+		g_glass_rt = rl::load_render_texture(width, height);
+		g_glass_rt_w = width;
+		g_glass_rt_h = height;
+	}
+}
+
+fn void Canvas.draw_glass_backdrop(&self)
+{
+	int width  = rl::get_screen_width();
+	int height = rl::get_screen_height();
+	if (width < 1 || height < 1) return;
+	canvas_glass_ensure(width, height);
+	if (!g_glass_rt.is_valid())
+	{
+		ui::surface_draw(
+			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = (float)height },
+			theme::current().window_bg,
+			0.0f,
+			skin::SurfaceId.APP
+		);
+		rl::@mode2d(self.camera)
+		{
+			self.draw_grid();
+		};
+		return;
+	}
+	rl::begin_texture_mode(g_glass_rt);
+	rl::clear_background((RLColor) { 8, 12, 26, 255 });
+	Rect screen = { .x = 0.0f, .y = 0.0f, .width = (float)width, .height = (float)height };
+	ui::surface_draw(screen, (RLColor) { 8, 12, 26, 255 }, 0.0f, skin::SurfaceId.APP);
+	float w           = (float)width;
+	float h           = (float)height;
+	RLVector2 tcenter = { w * 0.22f, h * 0.30f };
+	RLVector2 vcenter = { w * 0.78f, h * 0.24f };
+	RLVector2 rcenter = { w * 0.56f, h * 0.86f };
+	for (int ring = 0; ring < 16; ring++)
+	{
+		float scale    = 1.0f - (float)ring * 0.052f;
+		RLColor teal   = { 36, 214, 190, 8 };
+		RLColor violet = { 112, 88, 255, 8 };
+		RLColor rose   = { 250, 96, 170, 6 };
+		rl::draw_circle_v(tcenter, w * 0.42f * scale, teal);
+		rl::draw_circle_v(vcenter, w * 0.38f * scale, violet);
+		rl::draw_circle_v(rcenter, w * 0.44f * scale, rose);
+	}
+	rl::@mode2d(self.camera)
+	{
+		self.draw_grid();
+	};
+	rl::end_texture_mode();
+	if (g_glass_shader_valid)
+	{
+		rl::begin_shader_mode(g_glass_blur);
+		float[2] texel = { 1.5f / (float)width, 1.5f / (float)height };
+		g_glass_blur.set_value(g_glass_texel_loc, &texel, rl::RLShaderUniformDataType.VEC2);
+		rl::draw_texture_pro(
+			g_glass_rt.texture,
+			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height },
+			{ .x = 0.0f, .y = 0.0f, .width = w, .height = h },
+			{ 0.0f, 0.0f },
+			0.0f,
+			rl::WHITE
+		);
+		rl::end_shader_mode();
+	}
+	else
+	{
+		rl::draw_texture_pro(
+			g_glass_rt.texture,
+			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height },
+			{ .x = 0.0f, .y = 0.0f, .width = w, .height = h },
+			{ 0.0f, 0.0f },
+			0.0f,
+			rl::WHITE
+		);
+	}
+}
+
 fn void Canvas.draw(&self)
 {
+	if (skin::style_profile() == skin::StyleProfile.GLASS)
+	{
+		self.draw_glass_backdrop();
+		return;
+	}
 	ui::surface_draw(
 		{ .x = 0.0f, .y = 0.0f, .width = (float)rl::get_screen_width(), .height = (float)rl::get_screen_height() },
 		theme::current().window_bg,
@@ -815,4 +956,13 @@ fn void Canvas.draw(&self)
 	{
 		self.draw_grid();
 	};
+}
+
+fn void shutdown_graphics()
+{
+	if (g_glass_rt.is_valid()) rl::unload_render_texture(g_glass_rt);
+	g_glass_rt = { };
+	if (g_glass_shader_valid) rl::unload_shader(g_glass_blur);
+	g_glass_shader_valid = false;
+	g_glass_init_tried = false;
 }

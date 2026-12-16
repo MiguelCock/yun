@@ -43,6 +43,16 @@ const String[] VISUAL_STATE_NAMES = {
 	"grid-dots",
 	"grid-crosses",
 	"grid-diamonds",
+	"style-paper",
+	"style-glass",
+	"style-blueprint",
+	"panel-paper",
+	"panel-glass",
+	"panel-blueprint",
+	"style-clay",
+	"style-terminal",
+	"panel-clay",
+	"panel-terminal",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -443,6 +453,50 @@ fn void visual_suite_show_grid(App* app, project::Project* project, String style
 	app.canvas.target.zoom = 0.5f;
 }
 
+fn void visual_suite_show_style(App* app, project::Project* project, String style)
+{
+	skin::set_preset(style, settings::SettingLayer.PROJECT);
+	int chosen = -1;
+	if (project.folders.len() > 0)
+	{
+		project.enter_folder(0);
+		for (sz i = 0; i < project.cards.len(); i++)
+		{
+			if (project.cards[i].folder == 0)
+			{
+				chosen = (int)i;
+				break;
+			}
+		}
+	}
+	if (chosen < 0) chosen = project.cards.len() > 0 ? 0 : -1;
+	for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = (int)i == chosen;
+	if (chosen >= 0)
+	{
+		int index = project.focus(chosen);
+		project.selected = index;
+		editor::ensure_buffer(&project.cards[index], project.allocator);
+	}
+	Rect bounds;
+	if (project.folders.len() > 0)
+	{
+		bounds = project.cluster_visual_bounds(0);
+	}
+	else if (project.content_bounds(&bounds))
+	{
+	}
+	app.canvas.camera.target = { bounds.x + bounds.width / 2.0f, bounds.y + bounds.height / 2.0f };
+	app.canvas.target.target = app.canvas.camera.target;
+	app.canvas.camera.zoom = 0.65f;
+	app.canvas.target.zoom = 0.65f;
+}
+
+fn void visual_suite_show_style_panel(App* app, project::Project* project, String style)
+{
+	visual_suite_show_style(app, project, style);
+	app.settings_panel.show();
+}
+
 fn bool visual_suite_setup(App* app, project::Project* project, int state)
 {
 	visual_suite_park_pointer();
@@ -600,7 +654,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.settings_panel.scope = settings::SettingLayer.PROJECT;
 				app.settings_panel.skin_surface = skin::SurfaceId.APP;
 				app.settings_panel.show_page(settings::SettingPage.SKIN);
-				app.settings_panel.open_image_picker(true);
+				app.settings_panel.open_image_picker(true, (String)project.root);
 				app.settings_panel.image_picker.select_path(image_path);
 			};
 			app.settings_panel.image_picker.sync_preview(1.0e9);
@@ -632,6 +686,26 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			visual_suite_show_grid(app, project, "crosses");
 		case 25:
 			visual_suite_show_grid(app, project, "diamonds");
+		case 26:
+			visual_suite_show_style(app, project, "paper");
+		case 27:
+			visual_suite_show_style(app, project, "glass");
+		case 28:
+			visual_suite_show_style(app, project, "blueprint");
+		case 29:
+			visual_suite_show_style_panel(app, project, "paper");
+		case 30:
+			visual_suite_show_style_panel(app, project, "glass");
+		case 31:
+			visual_suite_show_style_panel(app, project, "blueprint");
+		case 32:
+			visual_suite_show_style(app, project, "clay");
+		case 33:
+			visual_suite_show_style(app, project, "terminal");
+		case 34:
+			visual_suite_show_style_panel(app, project, "clay");
+		case 35:
+			visual_suite_show_style_panel(app, project, "terminal");
 	}
 	return true;
 }

@@ -56,9 +56,11 @@ need them preserved verbatim.
 Relative image paths are resolved from the directory containing the config file.
 Absolute paths are also accepted. PNG, JPG, JPEG, JFIF, GIF, and BMP files are supported.
 On the Skin page, type or paste a path (`Ctrl+V` or `Shift+Insert`), drag a file
-onto the field, or use **Browse for image…** to pick one. The browser starts at the
-current image's folder (or the config folder), lists folders first, and filters
-to supported extensions. `Up`/`Down` move, `Enter` or a double-click selects,
+onto the field, or use **Browse for image…** to pick one. The browser starts in the
+images folder when present (`<project>/images` for project scope,
+`<config dir>/yun/images` for global scope), then falls back to the current image's
+folder or the config folder. It lists folders first and filters to supported
+extensions. `Up`/`Down` move, `Enter` or a double-click selects,
 `Backspace` or the `..` row goes up, and `Esc` cancels. The preview pane shows
 the selected image after a short delay, with its filename and dimensions. GIF
 previews show the first frame. GIFs are decoded into individual frames,
@@ -95,23 +97,46 @@ Standard panels use the `panel` surface, menus use `menu`, the console uses
 surface. The canvas and focus mode use `app` and `focus_backdrop`.
 `card_editor` is drawn inside an open card, under the text.
 
-## Presets
+## Style profiles / presets
 
-Built-in presets set card/folder styles before per-key overrides:
+Built-in presets set a coherent style profile across cards, folders, panels,
+menus, controls, and the top bar before per-key overrides:
 
-- `classic` — flat cards and folders.
-- `paper` — paper card style and explorer folders.
-- `glass` — translucent card style and explorer folders.
+- `classic` — minimal, crisp flat style with thin borders and compact controls.
+- `paper` — tactile desk style: paper cards, manila folder boxes with tabs and
+  shadows, and warmer paper panels.
+- `glass` — frosted translucent cards, folder boxes, panels, and top bar with
+  bright edge highlights over the canvas.
+- `blueprint` — drafting-table style: blueprint-blue sheets, sharp corners,
+  margin ticks, double-rule panels, corner registration marks, and flat-file
+  boxes.
+- `clay` — soft-clay / neumorphic style: light extruded cards and folders with
+  paired light/dark shadows, pressed editor wells, and pill title bars.
+- `terminal` — phosphor CRT style: dark CRT cards with scanlines, green
+  phosphor ink, beveled frames, LEDs, and terminal-panel folders.
 
-Images are not bundled; choose your own files.
+Paper and clay cards use genuinely light surfaces with a dark ink editor
+palette on the dark canvas desk. Glass cards sit over a blurred aurora backdrop
+rendered to a screen texture, giving real frosted depth and rim highlights.
+Images are not bundled; choose your own files. Surface wallpapers still render
+inside the active profile's chrome.
 
 ## Card and folder styles
 
-`cards.style` accepts `flat`, `paper`, or `glass`. `folders.style` accepts
-`classic`, `explorer`, or `tray`. Explorer folders draw a folder tab and a
-body; closed folders keep a compact body with a file count and preview lines.
-Closed cards draw a taller ruled page (`cards.closed_height`).
+`cards.style` accepts `flat`, `paper`, `glass`, `blueprint`, `clay`, or
+`terminal`. `folders.style` accepts `classic`, `explorer`, `tray`, or `box`.
+The folder silhouettes are distinct objects: `explorer` is a manila file folder
+with a labelled tab, interior well, slanted front pocket, and paper edges;
+`tray` is a desk letter tray with raised backplate, side rails, and front lip;
+`box` is an archive/flat-file box with lid band, label plate, and drawer front.
+Folder content insets reserve visible shell space, and a front pass draws the
+pocket/lip over the card layer. Closed cards draw a taller, style-specific
+cover (`cards.closed_height`).
 
+File cards are visually expressive by role: folders, code, documents, images,
+configs, and sensitive/secret-looking files (`.env*`, `*.pem`, `*.key`, keys,
+and credential names) get distinct glyphs, spines, and closed covers. Secret
+markers are visual cues only; they do not restrict access or hide file text.
 `cards.language_colors` controls the language accent on title bars, file icons,
 and closed-page spines.
 

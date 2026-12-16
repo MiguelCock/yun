@@ -48,6 +48,9 @@ enum CardStyle : int
 	FLAT,
 	PAPER,
 	GLASS,
+	BLUEPRINT,
+	CLAY,
+	TERMINAL,
 }
 
 enum FolderStyle : int
@@ -55,6 +58,17 @@ enum FolderStyle : int
 	CLASSIC,
 	EXPLORER,
 	TRAY,
+	BOX,
+}
+
+enum StyleProfile : int
+{
+	MINIMAL,
+	PAPER,
+	GLASS,
+	BLUEPRINT,
+	CLAY,
+	TERMINAL,
 }
 
 enum ImageScope : int
@@ -87,10 +101,10 @@ const String[] SURFACE_NAMES = {
 	"console",
 };
 
-const String[] PRESET_NAMES       = { "classic", "paper", "glass" };
+const String[] PRESET_NAMES       = { "classic", "paper", "glass", "blueprint", "clay", "terminal" };
 const String[] FIT_NAMES          = { "cover", "contain", "stretch", "tile" };
-const String[] CARD_STYLE_NAMES   = { "flat", "paper", "glass" };
-const String[] FOLDER_STYLE_NAMES = { "classic", "explorer", "tray" };
+const String[] CARD_STYLE_NAMES   = { "flat", "paper", "glass", "blueprint", "clay", "terminal" };
+const String[] FOLDER_STYLE_NAMES = { "classic", "explorer", "tray", "box" };
 
 struct SurfaceConfig
 {
@@ -317,7 +331,22 @@ fn void apply_preset_to(Skin* skin, String name)
 	else if (name.compare_to("glass") == 0)
 	{
 		skin.card_style = CardStyle.GLASS;
+		skin.folder_style = FolderStyle.TRAY;
+	}
+	else if (name.compare_to("blueprint") == 0)
+	{
+		skin.card_style = CardStyle.BLUEPRINT;
+		skin.folder_style = FolderStyle.BOX;
+	}
+	else if (name.compare_to("clay") == 0)
+	{
+		skin.card_style = CardStyle.CLAY;
 		skin.folder_style = FolderStyle.EXPLORER;
+	}
+	else if (name.compare_to("terminal") == 0)
+	{
+		skin.card_style = CardStyle.TERMINAL;
+		skin.folder_style = FolderStyle.BOX;
 	}
 }
 

@@ -516,7 +516,27 @@ const ThemeSpec[] THEME_SPECS = {
 };
 
 Theme active;
-int active_index  = 0;
+int active_index = 0;
+enum InkMode : int
+{
+	NORMAL,
+	LIGHT,
+	PHOSPHOR,
+	BLUEPRINT,
+}
+
+InkMode g_ink_mode = InkMode.NORMAL;
+
+fn InkMode ink_mode()
+{
+	return g_ink_mode;
+}
+
+fn void set_ink_mode(InkMode mode)
+{
+	g_ink_mode = mode;
+}
+
 bool active_ready = false;
 
 fn char lerp8(char a, char b, float t)
@@ -745,6 +765,7 @@ fn void set_index(int index)
 
 fn void reset()
 {
+	g_ink_mode = InkMode.NORMAL;
 	set_index(0);
 }
 

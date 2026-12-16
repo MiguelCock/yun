@@ -621,11 +621,11 @@ fn String skin_item_description(SkinItem item)
 	switch (item)
 	{
 		case SkinItem.PRESET:
-			return "Classic, paper, or glass preset. Explicit fields below override the preset.";
+			return "Style profile: Swiss classic, light paper desk, frosted glass, blueprint, soft clay, or phosphor terminal.";
 		case SkinItem.CARD_STYLE:
-			return "Flat, paper, and glass card fills are rendered.";
+			return "Card shell: Swiss flat, light paper, glass, blueprint, clay, or terminal. File roles change icons and covers.";
 		case SkinItem.FOLDER_STYLE:
-			return "Classic, explorer, and stacked tray folder styles are rendered.";
+			return "Folder silhouette: classic, explorer file folder, desk letter tray, or archive box. Shell material follows the style.";
 		case SkinItem.CLOSED_HEIGHT:
 			return "Height of closed file cards in pixels (40-240).";
 		case SkinItem.LANGUAGE_COLORS:
@@ -1106,7 +1106,7 @@ fn void Panel.change_skin(
 			self.start_skin_edit(config);
 			return;
 		case SkinItem.BROWSE:
-			self.open_image_picker(project_open);
+			self.open_image_picker(project_open, project_root);
 			return;
 		case SkinItem.FIT:
 			{
@@ -1182,25 +1182,61 @@ fn void Panel.activate_skin(
 	self.change_skin(config, 1, project_open, project_root, notifier);
 }
 
-fn void Panel.open_image_picker(&self, bool project_open)
+fn void Panel.open_image_picker(&self, bool project_open, String project_root)
 {
 	settings::SettingLayer layer = self.scope;
 	if (!project_open) layer = settings::SettingLayer.GLOBAL;
-	String start = skin::layer_base(layer);
-	if (start.len == 0) start = ".";
-	String current = skin::surface(self.skin_surface).path;
-	if (current.len > 0)
+	@pool()
 	{
-		if (path::is_dir((Path)current))
+		String start = skin::layer_base(layer);
+		if (start.len == 0) start = ".";
+		bool found_images = false;
+		if (project_open && layer == settings::SettingLayer.PROJECT && project_root.len > 0)
 		{
-			start = current;
+			Path? candidate = ((Path)project_root).append(tmem, "images");
+			if (try dir = candidate)
+			{
+				if (path::is_dir(dir))
+				{
+					start = (String)dir;
+					found_images = true;
+				}
+			}
 		}
-		else if (try parent = ((Path)current).parent())
+		if (!found_images)
 		{
-			if (path::is_dir(parent)) start = (String)parent;
+			String base = skin::layer_base(settings::SettingLayer.GLOBAL);
+			if (base.len == 0) base = skin::layer_base(layer);
+			if (base.len > 0)
+			{
+				Path? candidate = ((Path)base).append(tmem, "images");
+				if (try dir = candidate)
+				{
+					if (path::is_dir(dir))
+					{
+						start = (String)dir;
+						found_images = true;
+					}
+				}
+			}
 		}
-	}
-	(void)self.image_picker.open_at(start);
+		if (!found_images)
+		{
+			String current = skin::surface(self.skin_surface).path;
+			if (current.len > 0)
+			{
+				if (path::is_dir((Path)current))
+				{
+					start = current;
+				}
+				else if (try parent = ((Path)current).parent())
+				{
+					if (path::is_dir(parent)) start = (String)parent;
+				}
+			}
+		}
+		(void)self.image_picker.open_at(start);
+	};
 }
 
 fn void Panel.accept_image_picker(

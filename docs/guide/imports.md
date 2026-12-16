@@ -17,9 +17,17 @@ and imported cards.
 
 ## Related arrows
 
-By default, only arrows touching the selected, focused, or hovered card are
-shown. This keeps a large canvas readable. Disable `arrows.related_only` to draw
-every visible file-to-file arrow.
+The top-bar arrows button (or `Ctrl+Shift+A`) cycles connection display
+through three states:
+
+- **Off** — no arrows.
+- **Related** — arrows touching the selected, focused, or hovered card only
+  (default).
+- **All** — every resolved file-to-file arrow.
+
+The button uses a muted, accent, or warning tint for each state. The same
+states map onto the existing `arrows.enabled` and `arrows.related_only`
+settings, so they persist across restarts.
 
 ## Zoom and density
 

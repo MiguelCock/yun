@@ -615,7 +615,7 @@ fn void test_skin_browse_row_opens_picker()
 		p.selected = p.skin_row(SkinItem.BROWSE);
 		assert(p.selected >= 0);
 
-		p.open_image_picker(true);
+		p.open_image_picker(true, (String)root);
 		assert(p.image_picker.open);
 		assert(p.image_picker.dir.compare_to((String)root) == 0);
 		int image_index = -1;
@@ -630,10 +630,50 @@ fn void test_skin_browse_row_opens_picker()
 		assert(skin::surface(skin::SurfaceId.APP).image.compare_to((String)image) == 0);
 
 		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
-		p.open_image_picker(true);
+		p.open_image_picker(true, (String)root);
 		assert(p.image_picker.open);
 		assert(p.image_picker.dir.compare_to((String)yun) == 0);
 		p.image_picker.cancel();
+	};
+}
+
+fn void test_image_picker_prefers_images_folder()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-images-folder");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+		Path yun  = tmp.make_dir(tmem, ".yun");
+		(void)tmp.make_dir(tmem, "images");
+		Path image = tmp.write_text(tmem, "card.png", "x");
+
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_base(string::format(tmem, "%s/.yun", (String)root), settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)image, settings::SettingLayer.PROJECT);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.SKIN);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)root);
+		Path images = tmp.child(tmem, "images");
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)images) == 0);
+		p.image_picker.cancel();
+
+		Path global_base   = tmp.child(tmem, "global");
+		Path global_images = tmp.make_dir(tmem, "global/images");
+		skin::set_base((String)global_base, settings::SettingLayer.GLOBAL);
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_images) == 0);
+		p.image_picker.cancel();
+		(void)yun;
 	};
 }
 

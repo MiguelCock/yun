@@ -667,9 +667,98 @@ fn SyntaxRole role_for_capture(TSQuery* query, uint index)
 	return role_for_name(name);
 }
 
+fn RLColor light_ink_color(SyntaxRole role)
+{
+	RLColor keyword   = { 143, 40, 108, 255 };
+	RLColor string    = { 38, 110, 62, 255 };
+	RLColor comment   = { 128, 118, 102, 255 };
+	RLColor number    = { 157, 84, 24, 255 };
+	RLColor type      = { 92, 70, 16, 255 };
+	RLColor function  = { 28, 82, 150, 255 };
+	RLColor constant  = { 142, 74, 22, 255 };
+	RLColor operator  = { 28, 105, 116, 255 };
+	RLColor punct     = { 62, 56, 48, 255 };
+	RLColor attribute = { 118, 90, 22, 255 };
+	RLColor mod_col   = { 118, 76, 22, 255 };
+	switch (role)
+	{
+		case SyntaxRole.KEYWORD:
+		case SyntaxRole.TYPE_KEYWORD:
+			return keyword;
+		case SyntaxRole.STRING:
+		case SyntaxRole.CHARACTER:
+			return string;
+		case SyntaxRole.COMMENT:
+		case SyntaxRole.DOC_COMMENT:
+			return comment;
+		case SyntaxRole.NUMBER:
+		case SyntaxRole.BOOLEAN:
+			return number;
+		case SyntaxRole.TYPE:
+			return type;
+		case SyntaxRole.FUNCTION:
+		case SyntaxRole.LABEL:
+			return function;
+		case SyntaxRole.CONSTANT:
+			return constant;
+		case SyntaxRole.OPERATOR:
+		case SyntaxRole.BUILTIN:
+			return operator;
+		case SyntaxRole.PUNCTUATION:
+			return punct;
+		case SyntaxRole.ATTRIBUTE:
+		case SyntaxRole.PARAMETER:
+			return attribute;
+		case SyntaxRole.MODULE:
+		case SyntaxRole.IMPORT:
+			return mod_col;
+		case SyntaxRole.ESCAPE:
+			return { 170, 66, 18, 255 };
+		case SyntaxRole.PROPERTY:
+			return keyword;
+		case SyntaxRole.MACRO:
+			return { 132, 52, 128, 255 };
+		default:
+			return punct;
+	}
+}
+
+fn RLColor phosphor_ink_color(SyntaxRole role)
+{
+	RLColor bright  = { 130, 248, 164, 255 };
+	RLColor base    = { 86, 222, 124, 255 };
+	RLColor dim     = { 52, 164, 88, 255 };
+	RLColor keyword = { 176, 255, 196, 255 };
+	RLColor string  = { 110, 238, 176, 255 };
+	RLColor number  = { 205, 255, 132, 255 };
+	if (role == SyntaxRole.COMMENT || role == SyntaxRole.DOC_COMMENT) return dim;
+	if (role == SyntaxRole.KEYWORD || role == SyntaxRole.TYPE_KEYWORD) return keyword;
+	if (role == SyntaxRole.STRING || role == SyntaxRole.CHARACTER) return string;
+	if (role == SyntaxRole.NUMBER || role == SyntaxRole.BOOLEAN || role == SyntaxRole.CONSTANT) return number;
+	if (role == SyntaxRole.TYPE || role == SyntaxRole.FUNCTION) return bright;
+	return base;
+}
+
+fn RLColor blueprint_ink_color(SyntaxRole role)
+{
+	RLColor white = { 232, 242, 255, 255 };
+	RLColor cyan  = { 164, 214, 255, 255 };
+	RLColor mid   = { 126, 184, 244, 255 };
+	RLColor dim   = { 96, 138, 190, 255 };
+	if (role == SyntaxRole.COMMENT || role == SyntaxRole.DOC_COMMENT) return dim;
+	if (role == SyntaxRole.KEYWORD || role == SyntaxRole.TYPE_KEYWORD) return white;
+	if (role == SyntaxRole.STRING || role == SyntaxRole.CHARACTER) return cyan;
+	if (role == SyntaxRole.TYPE || role == SyntaxRole.FUNCTION || role == SyntaxRole.CONSTANT) return white;
+	return mid;
+}
+
 fn RLColor role_color(SyntaxRole role)
 {
-	Theme* t = theme::current();
+	Theme* t           = theme::current();
+	theme::InkMode ink = theme::ink_mode();
+	if (ink == theme::InkMode.LIGHT) return light_ink_color(role);
+	if (ink == theme::InkMode.PHOSPHOR) return phosphor_ink_color(role);
+	if (ink == theme::InkMode.BLUEPRINT) return blueprint_ink_color(role);
 	switch (role)
 	{
 		case SyntaxRole.KEYWORD:
