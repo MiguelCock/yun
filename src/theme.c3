@@ -5,6 +5,7 @@ import std::math;
 
 struct Theme
 {
+	bool light;
 	// canvas
 	RLColor window_bg;
 	RLColor grid_minor;
@@ -544,6 +545,7 @@ fn RLColor with_alpha(RLColor c, char alpha)
 fn Theme theme_build(ThemeSpec spec)
 {
 	Theme t;
+	t.light = spec.light;
 	t.window_bg = spec.bg;
 	t.grid_minor = mix(spec.bg, spec.fg, 0.08f);
 	t.grid_major = mix(spec.bg, spec.fg, 0.16f);

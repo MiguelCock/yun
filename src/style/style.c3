@@ -75,7 +75,7 @@ fn void s_rounded_top(Rect r, float radius, RLColor color)
 
 fn bool style_is_dark(Theme* base)
 {
-	return theme::luminance(base.window_bg) < 0.35f;
+	return !base.light;
 }
 
 fn RLColor style_effective(RLColor fill, Theme* base)
