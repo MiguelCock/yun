@@ -30,13 +30,13 @@ need them preserved verbatim.
         "scrim": "#00000055"
       },
       "card_title": { "image": "paper/leather.png", "tint": "#c9a77a" },
-      "card_editor": { "image": "paper/ruled.png", "opacity": 0.2 },
+      "card_editor": { "image": "paper/ruled.png" },
       "closed_card": { "image": "paper/ruled.png" },
       "folder": { "image": "paper/manila.png", "fit": "cover" },
       "folder_title": { "image": "paper/tab.png", "tint": "#d8b27a" },
-      "topbar": { "image": "glass/noise.png", "opacity": 0.25 },
-      "panel": { "image": "glass/noise.png", "opacity": 0.18 },
-      "minimap": { "image": "glass/noise.png", "opacity": 0.2 },
+      "topbar": { "image": "glass/noise.png" },
+      "panel": { "image": "glass/noise.png" },
+      "minimap": { "image": "glass/noise.png" },
       "focus_backdrop": { "image": "wallpapers/space.gif", "fit": "cover" }
     },
     "cards": {
@@ -80,7 +80,7 @@ so each frame fills the surface at its full size and animates using `speed`
 - `selected` (default) — app, top-bar, panel, menu, console, and minimap images always render; card and folder images render only for the selected, focused, or current item.
 - `all` — every surface renders its wallpaper.
 
-Surface images always render at **25% opacity**, and animated images always play at **24 FPS**. Images are drawn over an opaque surface colour, so opacity does not expose cards or the canvas grid underneath; `scrim` remains an optional overlay.
+Surface images always render at **25% opacity**, and animated images always play at **24 FPS**. Images are composited over the surface fill; translucent fills (such as glass or image-backed overlays) can blend with the canvas behind them, and `scrim` remains an optional overlay.
 
 ## Surfaces
 

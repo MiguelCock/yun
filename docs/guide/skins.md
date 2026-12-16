@@ -23,8 +23,8 @@ For the selected surface you can edit:
 | `Speed` | number | GIF playback speed multiplier |
 
 Surface images always use **25% opacity**, and animated images play at **24
-FPS**. Images are drawn over an opaque surface colour, so opacity does not
-expose cards or the grid behind the surface.
+FPS**. Images are composited over the surface fill; translucent fills such as
+glass or image-backed overlays can blend with the canvas behind them.
 
 ## Picking an image
 

@@ -315,7 +315,9 @@ fn void style_prepare_content_theme(
 	out.hover_heading = out.syn_type;
 	out.panel_bg_alt = theme::mix(bg, title_bg, 0.5f);
 	out.panel_border = theme::ensure_contrast(border, bg, 1.5f);
-	out.panel_text = ink;
+	RLColor alt_bg = theme::blend(out.panel_bg_alt, base.window_bg);
+	out.panel_text = theme::ensure_contrast(ink, alt_bg, 4.5f);
+	out.list_text = out.panel_text;
 	out.panel_dim = dim;
 	out.panel_disabled = dim;
 	out.panel_header = theme::ensure_contrast(accent_safe, bg, 3.5f);
@@ -324,8 +326,7 @@ fn void style_prepare_content_theme(
 	out.panel_match = theme::ensure_contrast(base.panel_match, bg, 3.0f);
 	out.panel_selected = theme::mix(bg, accent_safe, 0.25f);
 	out.list_selected = out.panel_selected;
-	out.list_text = ink;
-	out.selection_text = theme::ensure_contrast(ink, out.panel_selected, 4.5f);
+	out.selection_text = theme::ensure_contrast(out.panel_text, out.panel_selected, 4.5f);
 }
 
 fn CardLook fallback_card_look(Theme* base)
