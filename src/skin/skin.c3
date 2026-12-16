@@ -79,6 +79,10 @@ enum ImageScope : int
 
 const int MAX_GIF_FRAMES          = 120;
 const int MAX_GIF_DIM             = 1024;
+const float SURFACE_OPACITY_MIN   = 0.0f;
+const float SURFACE_OPACITY_MAX   = 1.0f;
+const float SURFACE_FPS_MIN       = 1.0f;
+const float SURFACE_FPS_MAX       = 120.0f;
 const float SURFACE_IMAGE_OPACITY = 0.25f;
 const float SURFACE_IMAGE_FPS     = 24.0f;
 const float DEFAULT_CLOSED_HEIGHT = 96.0f;
@@ -125,12 +129,16 @@ struct SurfaceOverride
 	String image;
 	bool fit_set;
 	SurfaceFit fit;
+	bool opacity_set;
+	float opacity;
 	bool tint_set;
 	RLColor tint;
 	bool scrim_set;
 	RLColor scrim;
 	bool speed_set;
 	float speed;
+	bool fps_set;
+	float fps;
 }
 
 struct SkinLayer
@@ -172,6 +180,22 @@ bool g_graphics_ready;
 int g_clip_rect;
 int g_clip_radius;
 int g_clip_top_only;
+
+fn float clamp_surface_opacity(float opacity)
+{
+	if (math::is_nan(opacity)) return SURFACE_IMAGE_OPACITY;
+	if (opacity < SURFACE_OPACITY_MIN) return SURFACE_OPACITY_MIN;
+	if (opacity > SURFACE_OPACITY_MAX) return SURFACE_OPACITY_MAX;
+	return opacity;
+}
+
+fn float clamp_surface_fps(float fps)
+{
+	if (math::is_nan(fps)) return SURFACE_IMAGE_FPS;
+	if (fps < SURFACE_FPS_MIN) return SURFACE_FPS_MIN;
+	if (fps > SURFACE_FPS_MAX) return SURFACE_FPS_MAX;
+	return fps;
+}
 
 fn void init(Allocator allocator)
 {
@@ -377,11 +401,11 @@ fn void apply_layer_to_skin(Skin* skin, SkinLayer* layer)
 		SurfaceConfig* cfg   = &skin.surfaces[i];
 		if (over.image_set) set_image(cfg, over.image, layer.base);
 		if (over.fit_set) cfg.fit = over.fit;
+		if (over.opacity_set) cfg.opacity = clamp_surface_opacity(over.opacity);
 		if (over.tint_set) cfg.tint = over.tint;
 		if (over.scrim_set) cfg.scrim = over.scrim;
 		if (over.speed_set) cfg.speed = math::max(0.0f, over.speed);
-		cfg.opacity = SURFACE_IMAGE_OPACITY;
-		cfg.fps = SURFACE_IMAGE_FPS;
+		if (over.fps_set) cfg.fps = clamp_surface_fps(over.fps);
 	}
 }
 
@@ -582,10 +606,10 @@ fn void set_surface_fit(SurfaceId id, SurfaceFit fit, settings::SettingLayer lay
 
 fn void set_surface_opacity(SurfaceId id, float opacity, settings::SettingLayer layer)
 {
-	(void)opacity;
-	(void)id;
 	SkinLayer* target = layer_for(layer);
 	if (target == null) return;
+	target.surfaces[(int)id].opacity = clamp_surface_opacity(opacity);
+	target.surfaces[(int)id].opacity_set = true;
 	rebuild();
 }
 
@@ -618,10 +642,10 @@ fn void set_surface_speed(SurfaceId id, float speed, settings::SettingLayer laye
 
 fn void set_surface_fps(SurfaceId id, float fps, settings::SettingLayer layer)
 {
-	(void)fps;
-	(void)id;
 	SkinLayer* target = layer_for(layer);
 	if (target == null) return;
+	target.surfaces[(int)id].fps = clamp_surface_fps(fps);
+	target.surfaces[(int)id].fps_set = true;
 	rebuild();
 }
 
@@ -645,7 +669,9 @@ fn void clear_surface_field(SurfaceId id, SurfaceField field, settings::SettingL
 		case SurfaceField.SPEED:
 			over.speed_set = false;
 		case SurfaceField.OPACITY:
+			over.opacity_set = false;
 		case SurfaceField.FPS:
+			over.fps_set = false;
 		case SurfaceField.COUNT:
 			break;
 	}
@@ -679,10 +705,7 @@ fn void clear_layer(settings::SettingLayer layer)
 
 fn SurfaceConfig surface(SurfaceId id)
 {
-	SurfaceConfig cfg = g_skin.surfaces[(int)id];
-	cfg.opacity = SURFACE_IMAGE_OPACITY;
-	cfg.fps = SURFACE_IMAGE_FPS;
-	return cfg;
+	return g_skin.surfaces[(int)id];
 }
 
 fn CardStyle card_style()

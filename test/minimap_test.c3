@@ -4,8 +4,10 @@ import raylib6::rl;
 import std::io::path;
 import std::math;
 import yun::canvas;
+import yun::card;
 import yun::editor;
 import yun::project;
+import yun::skin;
 import yun::test_support;
 import yun::topbar;
 import yun::ui;
@@ -66,6 +68,7 @@ fn void test_visible_gates()
 	test_support::reset_minimap();
 	defer test_support::reset_minimap();
 	MinimapSettings ms = settings();
+	assert(ms.zoom_threshold == 0.0f);
 	canvas::Canvas c;
 	c.camera.zoom = 0.1f;
 
@@ -78,6 +81,48 @@ fn void test_visible_gates()
 	set_settings(ms);
 	c.camera.zoom = 1.0f;
 	assert(!visible(null, &c));
+}
+
+fn void test_minimap_visible_at_all_zoom_levels_by_default()
+{
+	test_support::reset_minimap();
+	defer test_support::reset_minimap();
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		int index = p.append_card("/root/a.c3", { 0.0f, 0.0f });
+		p.cards[index].rect = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 160.0f };
+		p.invalidate_bounds();
+		canvas::Canvas c;
+		float[] zooms = { 0.1f, 1.0f, 4.0f, 8.0f };
+		for (usz i = 0; i < zooms.len; i++)
+		{
+			c.camera.zoom = zooms[i];
+			assert(visible(&p, &c));
+		}
+
+		MinimapSettings ms = settings();
+		ms.zoom_threshold = 4.0f;
+		set_settings(ms);
+		c.camera.zoom = 3.99f;
+		assert(visible(&p, &c));
+		c.camera.zoom = 4.0f;
+		assert(!visible(&p, &c));
+		c.camera.zoom = 8.0f;
+		assert(!visible(&p, &c));
+
+		ms.zoom_threshold = -1.0f;
+		set_settings(ms);
+		c.camera.zoom = 8.0f;
+		assert(visible(&p, &c));
+
+		ms.zoom_threshold = 0.0f;
+		ms.enabled = false;
+		set_settings(ms);
+		assert(!visible(&p, &c));
+		p.destroy();
+	};
 }
 fn void test_file_minimap_line_mapping()
 {
@@ -218,9 +263,18 @@ fn void test_over_screen_routes_focus_minimap_independent_of_canvas_zoom()
 		p.focus_card = -1;
 		p.focused = -1;
 		canvas.camera.zoom = 1.0f;
-		assert(!over_screen_for(&p, &canvas, center, 1280, 720));
+		assert(over_screen_for(&p, &canvas, center, 1280, 720));
+		canvas.camera.zoom = 8.0f;
+		assert(over_screen_for(&p, &canvas, center, 1280, 720));
 		canvas.camera.zoom = 0.1f;
 		assert(over_screen_for(&p, &canvas, center, 1280, 720));
+		MinimapSettings ms = settings();
+		ms.zoom_threshold = 2.0f;
+		set_settings(ms);
+		canvas.camera.zoom = 1.0f;
+		assert(over_screen_for(&p, &canvas, center, 1280, 720));
+		canvas.camera.zoom = 4.0f;
+		assert(!over_screen_for(&p, &canvas, center, 1280, 720));
 		p.destroy();
 	};
 }
@@ -296,7 +350,11 @@ fn void test_visible_allows_large_projects()
 		assert(visible(&p, &c));
 
 		c.camera.zoom = 1.0f;
-		assert(!visible(&p, &c));
+		assert(visible(&p, &c));
+		c.camera.zoom = 4.0f;
+		assert(visible(&p, &c));
+		c.camera.zoom = 8.0f;
+		assert(visible(&p, &c));
 
 		c.camera.zoom = 0.1f;
 		MinimapSettings ms = settings();
@@ -319,4 +377,103 @@ fn void test_clip_rect_to_panel()
 
 	Rect outside = clip_rect_to_panel({ .x = 200.0f, .y = 200.0f, .width = 10.0f, .height = 10.0f }, panel);
 	assert(outside.width == 0.0f && outside.height == 0.0f);
+}
+
+fn void test_minimap_viewport_marker_minimum_and_clamp()
+{
+	Rect panel  = { .x = 10.0f, .y = 20.0f, .width = 120.0f, .height = 80.0f };
+	Rect tiny   = { .x = 70.0f, .y = 60.0f, .width = 0.2f, .height = 0.1f };
+	Rect marker = minimap_viewport_marker(tiny, panel);
+	assert(marker.width >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(marker.height >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(marker.x >= panel.x - 0.001f && marker.y >= panel.y - 0.001f);
+	assert(marker.x + marker.width <= panel.x + panel.width + 0.001f);
+	assert(marker.y + marker.height <= panel.y + panel.height + 0.001f);
+	assert(math::is_approx(marker.x + marker.width * 0.5f, tiny.x + tiny.width * 0.5f, 0.001f));
+	assert(math::is_approx(marker.y + marker.height * 0.5f, tiny.y + tiny.height * 0.5f, 0.001f));
+
+	Rect corner = {
+		.x = panel.x + panel.width - 0.1f,
+		.y = panel.y + panel.height - 0.1f,
+		.width = 0.1f,
+		.height = 0.1f,
+	};
+	Rect clamped = minimap_viewport_marker(corner, panel);
+	assert(clamped.width >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(clamped.height >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(clamped.x >= panel.x - 0.001f && clamped.y >= panel.y - 0.001f);
+	assert(math::is_approx(clamped.x + clamped.width, panel.x + panel.width, 0.001f));
+	assert(math::is_approx(clamped.y + clamped.height, panel.y + panel.height, 0.001f));
+
+	Rect huge = {
+		.x = panel.x - 100.0f,
+		.y = panel.y - 100.0f,
+		.width = 2000.0f,
+		.height = 2000.0f,
+	};
+	Rect full = minimap_viewport_marker(huge, panel);
+	assert(math::is_approx(full.x, panel.x, 0.001f));
+	assert(math::is_approx(full.y, panel.y, 0.001f));
+	assert(math::is_approx(full.width, panel.width, 0.001f));
+	assert(math::is_approx(full.height, panel.height, 0.001f));
+
+	Rect outside = {
+		.x = panel.x + panel.width + 5.0f,
+		.y = panel.y + 10.0f,
+		.width = 4.0f,
+		.height = 4.0f,
+	};
+	Rect edge_marker = minimap_viewport_marker(outside, panel);
+	assert(edge_marker.width >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(edge_marker.height >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(edge_marker.x >= panel.x - 0.001f && edge_marker.y >= panel.y - 0.001f);
+	assert(edge_marker.x + edge_marker.width <= panel.x + panel.width + 0.001f);
+	assert(edge_marker.y + edge_marker.height <= panel.y + panel.height + 0.001f);
+	assert(math::is_approx(edge_marker.x + edge_marker.width, panel.x + panel.width, 0.001f));
+	assert(math::is_approx(edge_marker.y + edge_marker.height * 0.5f, 32.0f, 0.001f));
+
+	Rect tiny_panel   = { .x = 5.0f, .y = 5.0f, .width = 3.0f, .height = 2.0f };
+	Rect small        = { .x = 6.0f, .y = 5.5f, .width = 0.1f, .height = 0.1f };
+	Rect small_marker = minimap_viewport_marker(small, tiny_panel);
+	assert(small_marker.width <= tiny_panel.width + 0.001f);
+	assert(small_marker.height <= tiny_panel.height + 0.001f);
+	assert(small_marker.x >= tiny_panel.x - 0.001f && small_marker.y >= tiny_panel.y - 0.001f);
+	assert(small_marker.x + small_marker.width <= tiny_panel.x + tiny_panel.width + 0.001f);
+	assert(small_marker.y + small_marker.height <= tiny_panel.y + tiny_panel.height + 0.001f);
+}
+
+fn void test_minimap_card_block_uses_effective_rect_for_closed_cards()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		Project p;
+		p.init(tmem);
+		int index = p.append_card("/root/a.c3", { 0.0f, 0.0f });
+		p.cards[index].rect = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 180.0f };
+		p.cards[index].open = true;
+		Rect content    = { .x = 0.0f, .y = 0.0f, .width = 480.0f, .height = 360.0f };
+		Rect panel      = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 180.0f };
+		Rect open_block = minimap_card_block(&p.cards[index], content, panel);
+		assert(math::is_approx(open_block.height, 90.0f, 0.001f));
+
+		p.cards[index].open = false;
+		Rect closed_effective = p.cards[index].effective_rect();
+		assert(closed_effective.height < p.cards[index].rect.height);
+		Rect closed_block = minimap_card_block(&p.cards[index], content, panel);
+		Rect expected     = to_minimap_rect(closed_effective, content, panel);
+		assert(closed_block.height < open_block.height);
+		assert(math::is_approx(closed_block.x, expected.x, 0.001f));
+		assert(math::is_approx(closed_block.y, expected.y, 0.001f));
+		assert(math::is_approx(closed_block.width, math::max(expected.width, 1.0f), 0.001f));
+		assert(math::is_approx(closed_block.height, math::max(expected.height, 1.0f), 0.001f));
+
+		p.cards[index].rect = { .x = 0.0f, .y = 0.0f, .width = 2.0f, .height = 2.0f };
+		Rect tiny = minimap_card_block(&p.cards[index], content, panel);
+		assert(tiny.width >= 1.0f && tiny.height >= 1.0f);
+		p.destroy();
+	};
 }

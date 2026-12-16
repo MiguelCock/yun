@@ -411,15 +411,23 @@ fn void test_skin_page_registered()
 		assert(p.skin_row(SkinItem.IMAGE) >= 0);
 		assert(p.skin_row(SkinItem.BROWSE) >= 0);
 		assert(p.skin_row(SkinItem.FIT) >= 0);
-		assert(p.skin_row(SkinItem.OPACITY) < 0);
+		assert(p.skin_row(SkinItem.OPACITY) >= 0);
 		assert(p.skin_row(SkinItem.TINT) >= 0);
 		assert(p.skin_row(SkinItem.SCRIM) >= 0);
 		assert(p.skin_row(SkinItem.SPEED) >= 0);
-		assert(p.skin_row(SkinItem.FPS) < 0);
+		assert(p.skin_row(SkinItem.FPS) >= 0);
 		assert(p.skin_row(SkinItem.RELOAD) >= 0);
 		assert(p.skin_row(SkinItem.RESET) >= 0);
 		assert(skin_item_label(SkinItem.FIT).compare_to("Fit") == 0);
 		assert(skin_item_key(SkinItem.FIT).compare_to("skin_surface_fit") == 0);
+		assert(skin_item_label(SkinItem.OPACITY).compare_to("Opacity") == 0);
+		assert(skin_item_label(SkinItem.FPS).compare_to("FPS") == 0);
+		assert(skin_item_key(SkinItem.OPACITY).compare_to("skin_surface_opacity") == 0);
+		assert(skin_item_key(SkinItem.FPS).compare_to("skin_surface_fps") == 0);
+		assert(!skin_item_description(SkinItem.OPACITY).contains("fixed"));
+		assert(!skin_item_description(SkinItem.FPS).contains("fixed"));
+		assert(p.rows[p.skin_row(SkinItem.OPACITY)].section.compare_to("Surface") == 0);
+		assert(p.rows[p.skin_row(SkinItem.FPS)].section.compare_to("Surface") == 0);
 		bool found_style   = false;
 		bool found_surface = false;
 		bool found_actions = false;
@@ -469,10 +477,28 @@ fn void test_skin_page_steps_and_persists()
 		assert(raw.contains("\"skin\""));
 		assert(raw.contains("\"preset\":\"paper\""));
 
+		p.selected = p.skin_row(SkinItem.OPACITY);
+		float opacity_before = skin::surface(skin::SurfaceId.APP).opacity;
+		assert(math::abs(opacity_before - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).opacity - (opacity_before + 0.05f)) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+
+		p.selected = p.skin_row(SkinItem.FPS);
+		float fps_before = skin::surface(skin::SurfaceId.APP).fps;
+		assert(math::abs(fps_before - skin::SURFACE_IMAGE_FPS) < 0.0001f);
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).fps - (fps_before + 1.0f)) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.FPS) == settings::SettingLayer.PROJECT);
+
 		p.selected = p.skin_row(SkinItem.SPEED);
 		float before = skin::surface(skin::SurfaceId.APP).speed;
 		p.change_skin(&cfg, 1, true, (String)root, null);
 		assert(skin::surface(skin::SurfaceId.APP).speed > before);
+
+		raw = (String)test_support::read_file(tmem, cfg_path);
+		assert(raw.contains("\"opacity\":0.300"));
+		assert(raw.contains("\"fps\":25.000"));
 
 		p.selected = p.skin_row(SkinItem.FIT);
 		p.change_skin(&cfg, 1, true, (String)root, null);
@@ -489,6 +515,106 @@ fn void test_skin_page_steps_and_persists()
 		p.selected = p.skin_row(SkinItem.IMAGE_SCOPE);
 		p.change_skin(&cfg, 1, true, (String)root, null);
 		assert(skin::image_scope() == skin::ImageScope.ALL);
+	};
+}
+
+fn void test_skin_page_opacity_fps_rows_edit_reset_persist()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-skin-rows");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		skin::set_base(string::format(tmem, "%s/.yun", (String)root), settings::SettingLayer.PROJECT);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.SKIN);
+		p.scope = settings::SettingLayer.PROJECT;
+
+		int opacity_row = p.skin_row(SkinItem.OPACITY);
+		int fps_row     = p.skin_row(SkinItem.FPS);
+		assert(opacity_row >= 0);
+		assert(fps_row >= 0);
+		assert(p.rows[opacity_row].section.compare_to("Surface") == 0);
+		assert(p.rows[fps_row].section.compare_to("Surface") == 0);
+		assert(p.skin_source(SkinItem.OPACITY, &cfg) == settings::SettingLayer.DEFAULT);
+		assert(p.skin_source(SkinItem.FPS, &cfg) == settings::SettingLayer.DEFAULT);
+
+		DString text;
+		text.init(tmem, 32);
+		p.skin_value_text(&text, SkinItem.OPACITY, &cfg);
+		assert(text.str_view().compare_to("0.25") == 0);
+		text.clear();
+		p.skin_value_text(&text, SkinItem.FPS, &cfg);
+		assert(text.str_view().compare_to("24") == 0);
+
+		p.selected = opacity_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).opacity - 0.30f) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+		text.clear();
+		p.skin_value_text(&text, SkinItem.OPACITY, &cfg);
+		assert(text.str_view().compare_to("0.30") == 0);
+		assert(p.skin_source(SkinItem.OPACITY, &cfg) == settings::SettingLayer.PROJECT);
+		Path cfg_path = tmp.child(tmem, ".yun/config.json");
+		String raw    = (String)test_support::read_file(tmem, cfg_path);
+		assert(raw.contains("\"opacity\":0.300"));
+
+		p.selected = fps_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).fps - 25.0f) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.FPS) == settings::SettingLayer.PROJECT);
+		text.clear();
+		p.skin_value_text(&text, SkinItem.FPS, &cfg);
+		assert(text.str_view().compare_to("25") == 0);
+		assert(p.skin_source(SkinItem.FPS, &cfg) == settings::SettingLayer.PROJECT);
+		raw = (String)test_support::read_file(tmem, cfg_path);
+		assert(raw.contains("\"fps\":25.000"));
+
+		skin::set_surface_opacity(skin::SurfaceId.APP, 1.0f, settings::SettingLayer.PROJECT);
+		p.selected = opacity_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).opacity == skin::SURFACE_OPACITY_MAX);
+		skin::set_surface_opacity(skin::SurfaceId.APP, 0.0f, settings::SettingLayer.PROJECT);
+		p.change_skin(&cfg, -1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).opacity == skin::SURFACE_OPACITY_MIN);
+
+		skin::set_surface_fps(skin::SurfaceId.APP, skin::SURFACE_FPS_MAX, settings::SettingLayer.PROJECT);
+		p.selected = fps_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).fps == skin::SURFACE_FPS_MAX);
+		skin::set_surface_fps(skin::SurfaceId.APP, skin::SURFACE_FPS_MIN, settings::SettingLayer.PROJECT);
+		p.change_skin(&cfg, -1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).fps == skin::SURFACE_FPS_MIN);
+
+		p.selected = opacity_row;
+		p.reset_skin_selected(&cfg, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).opacity - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
+		p.selected = fps_row;
+		p.reset_skin_selected(&cfg, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).fps - skin::SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
+		assert(p.skin_source(SkinItem.OPACITY, &cfg) == settings::SettingLayer.DEFAULT);
+		assert(p.skin_source(SkinItem.FPS, &cfg) == settings::SettingLayer.DEFAULT);
+		assert(!skin::has_output(settings::SettingLayer.PROJECT));
+		if (path::exists(cfg_path))
+		{
+			String saved = (String)test_support::read_file(tmem, cfg_path);
+			assert(!saved.contains("\"opacity\""));
+			assert(!saved.contains("\"fps\""));
+		}
+		text.free();
 	};
 }
 
@@ -790,7 +916,7 @@ fn void test_skin_page_reload_and_reset_actions()
 		(void)tmp.write_text(
 			tmem,
 			".yun/config.json",
-			"{\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"reload-card.png\"}}}}"
+			"{\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"reload-card.png\",\"opacity\":0.6,\"fps\":18}}}}"
 		);
 
 		test_support::reset_skin(tmem);
@@ -813,11 +939,25 @@ fn void test_skin_page_reload_and_reset_actions()
 		assert(skin::preset().compare_to("glass") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("reload-card.png") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).fps - 18.0f) < 0.0001f);
+		assert(skin::surface_source(
+			skin::SurfaceId.CARD,
+			skin::SurfaceField.OPACITY
+		) == settings::SettingLayer.PROJECT);
+		assert(skin::surface_source(skin::SurfaceId.CARD, skin::SurfaceField.FPS) == settings::SettingLayer.PROJECT);
 
 		p.selected = p.skin_row(SkinItem.RESET);
 		p.change_skin(&cfg, 1, true, (String)root, null);
 		assert(skin::preset_source() != settings::SettingLayer.PROJECT);
 		assert(skin::surface_source(skin::SurfaceId.CARD, skin::SurfaceField.IMAGE) != settings::SettingLayer.PROJECT);
+		assert(skin::surface_source(
+			skin::SurfaceId.CARD,
+			skin::SurfaceField.OPACITY
+		) != settings::SettingLayer.PROJECT);
+		assert(skin::surface_source(skin::SurfaceId.CARD, skin::SurfaceField.FPS) != settings::SettingLayer.PROJECT);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).fps - skin::SURFACE_IMAGE_FPS) < 0.0001f);
 		assert(!skin::has_output(settings::SettingLayer.PROJECT));
 	};
 }

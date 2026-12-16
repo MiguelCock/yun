@@ -39,6 +39,7 @@ struct ImportSettings
 {
 	bool enabled;
 	bool related_only;
+	bool draw_on_top;
 	float min_zoom;
 	bool labels;
 	float line_thickness;
@@ -66,11 +67,13 @@ enum ArrowMode : int
 	OFF,
 	RELATED,
 	ALL,
+	ALL_ON_TOP,
 }
 
 const ImportSettings DEFAULT_SETTINGS = {
 	.enabled = true,
 	.related_only = true,
+	.draw_on_top = false,
 	.min_zoom = 0.05f,
 	.labels = true,
 	.line_thickness = 2.0f,
@@ -94,6 +97,7 @@ fn ImportSettings settings()
 fn ArrowMode mode()
 {
 	if (!g_import_settings.enabled) return ArrowMode.OFF;
+	if (g_import_settings.draw_on_top) return ArrowMode.ALL_ON_TOP;
 	return g_import_settings.related_only ? ArrowMode.RELATED : ArrowMode.ALL;
 }
 
@@ -107,6 +111,8 @@ fn String mode_name()
 			return "related";
 		case ArrowMode.ALL:
 			return "all";
+		case ArrowMode.ALL_ON_TOP:
+			return "all on top";
 	}
 }
 
@@ -117,35 +123,49 @@ fn void cycle_mode()
 		case ArrowMode.OFF:
 			g_import_settings.enabled = true;
 			g_import_settings.related_only = true;
+			g_import_settings.draw_on_top = false;
 		case ArrowMode.RELATED:
 			g_import_settings.enabled = true;
 			g_import_settings.related_only = false;
+			g_import_settings.draw_on_top = false;
 		case ArrowMode.ALL:
+			g_import_settings.enabled = true;
+			g_import_settings.related_only = false;
+			g_import_settings.draw_on_top = true;
+		case ArrowMode.ALL_ON_TOP:
 			g_import_settings.enabled = false;
 			g_import_settings.related_only = true;
+			g_import_settings.draw_on_top = false;
 	}
 }
 
-bool g_draw_on_top = false;
-
 fn bool draw_on_top()
 {
-	return g_draw_on_top;
+	return mode() == ArrowMode.ALL_ON_TOP;
 }
 
 fn void set_draw_on_top(bool enabled)
 {
-	g_draw_on_top = enabled;
+	g_import_settings.draw_on_top = enabled;
+	if (enabled)
+	{
+		g_import_settings.enabled = true;
+		g_import_settings.related_only = false;
+	}
 }
 
 fn void reset_settings()
 {
 	g_import_settings = DEFAULT_SETTINGS;
-	g_draw_on_top = false;
 }
 
 fn void set_settings(ImportSettings value)
 {
+	if (value.draw_on_top)
+	{
+		value.enabled = true;
+		value.related_only = false;
+	}
 	if (value.line_thickness < 0.0f) value.line_thickness = 0.0f;
 	if (value.hover_thickness < 0.0f) value.hover_thickness = 0.0f;
 	if (value.arrowhead_size < 0.0f) value.arrowhead_size = 0.0f;

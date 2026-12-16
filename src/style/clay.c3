@@ -214,7 +214,39 @@ fn CardLook clay_card_look(Theme* base)
 fn void clay_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	if (!f.has_images) s_rounded_rect(f.rect, f.radius, f.body);
+	if (fold.active)
+	{
+		float px     = f.px > 0.0f ? f.px : 1.0f;
+		float bottom = f.rect.y + f.rect.height;
+		float left   = f.rect.x + f.radius * 0.5f;
+		float right  = f.rect.x + f.rect.width - f.radius * 0.5f;
+		if (right > left + 12.0f * px)
+		{
+			float groove_h = math::max(1.0f, 1.5f * px);
+			s_rounded_rect(
+				{
+					.x = left,
+					.y = bottom - 5.0f * px,
+					.width = right - left,
+					.height = groove_h,
+				},
+				groove_h * 0.5f,
+				theme::with_alpha(look.ornament_soft, 60)
+			);
+			s_rounded_rect(
+				{
+					.x = left + 4.0f * px,
+					.y = bottom - 3.5f * px,
+					.width = math::max(0.0f, right - left - 4.0f * px),
+					.height = groove_h,
+				},
+				groove_h * 0.5f,
+				theme::with_alpha(look.ornament, 70)
+			);
+		}
+	}
 	float pad_x = 8.0f * f.px;
 	float pad_y = 5.0f * f.px;
 	Rect pill = {
@@ -253,6 +285,28 @@ fn void clay_card_frame(CardFrame* f)
 	);
 }
 
+fn void clay_card_fold(CardFrame* f)
+{
+	CardFold fold = card_fold_style(f);
+	if (!fold.active) return;
+	CardLook look = card_look();
+	float px      = f.px > 0.0f ? f.px : 1.0f;
+	RLColor flap  = theme::mix(look.cover_bg, look.title, 0.30f);
+	card_fold_triangle(fold.ear, card_fold_fill(f, flap, 245, 140));
+	RLVector2 a      = { fold.ear.x, fold.ear.y + fold.ear.height };
+	RLVector2 b      = { fold.ear.x + fold.ear.width, fold.ear.y };
+	float shadow_off = 1.5f * px;
+	RLVector2 sa     = { a[0] - shadow_off, a[1] - shadow_off };
+	RLVector2 sb     = { b[0] - shadow_off, b[1] - shadow_off };
+	RLColor shadow   = theme::with_alpha(look.shadow, f.has_body_image ? 60 : 110);
+	card_fold_round_line(sa, sb, math::max(2.0f * px, 3.0f * px), shadow);
+	RLColor crease = theme::with_alpha(theme::mix(look.border, look.ornament, 0.35f), 180);
+	card_fold_round_line(a, b, math::max(1.5f * px, 2.2f * px), crease);
+	RLVector2 ha = { a[0] - 1.0f * px, a[1] - 1.0f * px };
+	RLVector2 hb = { b[0] - 1.0f * px, b[1] - 1.0f * px };
+	card_fold_round_line(ha, hb, math::max(1.0f * px, 1.2f * px), theme::with_alpha(look.ornament, 150));
+}
+
 fn RLColor clay_role_color(CardLook look, int role, RLColor bg)
 {
 	RLColor c = look.role_default;
@@ -282,6 +336,7 @@ fn RLColor clay_role_color(CardLook look, int role, RLColor bg)
 fn void clay_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	*glyph = { };
 	*draw_glyph = false;
 	float inset_x    = 9.0f * f.px;
@@ -334,9 +389,10 @@ fn void clay_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 		};
 		*draw_glyph = true;
 	}
-	float art_x     = well.x + 14.0f * f.px + glyph_size + 12.0f * f.px;
-	float art_right = well.x + well.width - 14.0f * f.px;
-	float art_w     = art_right - art_x;
+	float fold_reserve = fold.active ? fold.size * 0.55f : 0.0f;
+	float art_x        = well.x + 14.0f * f.px + glyph_size + 12.0f * f.px;
+	float art_right    = well.x + well.width - 14.0f * f.px - fold_reserve;
+	float art_w        = art_right - art_x;
 	if (art_w < 18.0f * f.px || well.height < 18.0f * f.px) return;
 	float row_h     = math::max(1.5f * f.px, math::min(4.0f * f.px, well.height * 0.12f));
 	float row_gap   = row_h * 1.7f;

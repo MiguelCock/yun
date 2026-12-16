@@ -1457,7 +1457,7 @@ fn void TopBar.draw(
 		draw_topbar_button_chrome(r, state, style);
 		if (hovered && enabled) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 
-		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL
+		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL || arrow_mode == imports::ArrowMode.ALL_ON_TOP
 			? theme::current().topbar_warning
 			: theme::current().card_focus;
 		if (arrow_mode != imports::ArrowMode.OFF)

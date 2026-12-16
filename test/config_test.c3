@@ -302,7 +302,7 @@ fn void test_save_serializes_skin_overrides()
 	{
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-save");
 		defer test_support::temp_dir_cleanup(&tmp);
-		String skin_json = "{\n  \"app\": {\"theme\": \"dark\"},\n  \"skin\": {\"surfaces\": {\"card\": {\"image\": \"paper.png\"}}, \"legacy\": true},\n  \"keymap\": {}\n}";
+		String skin_json = "{\n  \"app\": {\"theme\": \"dark\"},\n  \"skin\": {\"surfaces\": {\"card\": {\"image\": \"paper.png\", \"opacity\": 0.6, \"fps\": 18}}, \"legacy\": true},\n  \"keymap\": {}\n}";
 		Path input       = tmp.write_text(tmem, "config.json", skin_json);
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
@@ -310,12 +310,16 @@ fn void test_save_serializes_skin_overrides()
 		c.init(tmem);
 		assert(c.load_path(input, (String)tmp.path, settings::SettingLayer.GLOBAL));
 		assert(c.warnings.len() == 0);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).fps - 18.0f) < 0.0001f);
 		skin::set_surface_fit(skin::SurfaceId.CARD, skin::SurfaceFit.TILE, settings::SettingLayer.GLOBAL);
 		c.save_path(input, settings::SettingLayer.GLOBAL);
 		String raw = (String)test_support::read_file(tmem, input);
 		assert(raw.contains("\"skin\""));
 		assert(raw.contains("\"image\":\"paper.png\""));
 		assert(raw.contains("\"fit\":\"tile\""));
+		assert(raw.contains("\"opacity\":0.600"));
+		assert(raw.contains("\"fps\":18.000"));
 		assert(!raw.contains("legacy"));
 		c.destroy();
 	};
@@ -353,18 +357,26 @@ fn void test_project_save_contains_only_project_skin()
 		Config c;
 		c.init(tmem);
 		skin::set_preset("paper", settings::SettingLayer.GLOBAL);
+		skin::set_surface_opacity(skin::SurfaceId.APP, 0.4f, settings::SettingLayer.GLOBAL);
+		skin::set_surface_fps(skin::SurfaceId.APP, 20.0f, settings::SettingLayer.GLOBAL);
 		skin::set_card_style(skin::CardStyle.FLAT, settings::SettingLayer.PROJECT);
+		skin::set_surface_opacity(skin::SurfaceId.CARD, 0.7f, settings::SettingLayer.PROJECT);
+		skin::set_surface_fps(skin::SurfaceId.CARD, 30.0f, settings::SettingLayer.PROJECT);
 		c.save_path(gf, settings::SettingLayer.GLOBAL);
 		c.save_path(pf, settings::SettingLayer.PROJECT);
 
 		String global_raw = (String)test_support::read_file(tmem, gf);
 		assert(global_raw.contains("\"skin\""));
 		assert(global_raw.contains("\"preset\":\"paper\""));
+		assert(global_raw.contains("\"opacity\":0.400"));
+		assert(global_raw.contains("\"fps\":20.000"));
 		assert(!global_raw.contains("\"cards\""));
 
 		String project_raw = (String)test_support::read_file(tmem, pf);
 		assert(project_raw.contains("\"skin\""));
 		assert(project_raw.contains("\"cards\":{\"style\":\"flat\"}"));
+		assert(project_raw.contains("\"opacity\":0.700"));
+		assert(project_raw.contains("\"fps\":30.000"));
 		assert(!project_raw.contains("\"preset\""));
 
 		c.destroy();
@@ -382,7 +394,7 @@ fn void test_reload_skin()
 		(void)tmp.write_text(
 			tmem,
 			".yun/config.json",
-			"{\"app\":{\"theme\":\"light\"},\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"card.png\",\"opacity\":0.6}}}}"
+			"{\"app\":{\"theme\":\"light\"},\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"card.png\",\"opacity\":0.6,\"fps\":18}}}}"
 		);
 
 		test_support::reset_skin(tmem);
@@ -398,7 +410,8 @@ fn void test_reload_skin()
 		assert(skin::preset().compare_to("glass") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("card.png") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
-		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).fps - 18.0f) < 0.0001f);
 		assert(c.settings.get_string(settings::SettingId.APP_THEME).compare_to("dracula") == 0);
 		assert(c.key_binding(commands::CommandId.SAVE).compare_to("Ctrl+Alt+S") == 0);
 		assert(c.lsp_command("c3").compare_to("c3-lsp") == 0);

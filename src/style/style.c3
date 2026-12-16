@@ -73,32 +73,212 @@ fn void s_rounded_top(Rect r, float radius, RLColor color)
 	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
 }
 
+fn CardFold card_fold_for(CardFrame* f, float preferred_px)
+{
+	CardFold fold = { };
+	if (!f || f.open) return fold;
+	Rect r = f.rect;
+	if (r.width <= 0.0f || r.height <= 0.0f) return fold;
+	float px           = f.px > 0.0f ? f.px : 1.0f;
+	float title_bottom = f.title.y + f.title.height;
+	float body_h       = r.y + r.height - title_bottom;
+	if (body_h <= 0.0f) return fold;
+	float radius = f.radius > 0.0f ? f.radius : 0.0f;
+	float inset  = radius * 0.30f;
+	float size   = math::max(preferred_px * px, radius * 1.35f + 2.0f * px);
+	if (size > r.width * 0.26f) size = r.width * 0.26f;
+	if (size > body_h * 0.60f) size = body_h * 0.60f;
+	if (size < 1.5f * px) return fold;
+	fold.active = true;
+	fold.size = size;
+	fold.bounds = r;
+	fold.ear = {
+		.x = r.x + r.width - inset - size,
+		.y = r.y + r.height - inset - size,
+		.width = size,
+		.height = size,
+	};
+	return fold;
+}
+
+fn CardFold card_fold(CardFrame* f)
+{
+	return card_fold_for(f, 16.0f);
+}
+
+fn float card_fold_size_hint(StyleId id)
+{
+	switch (id)
+	{
+		case StyleId.CLASSIC:
+			return 15.0f;
+		case StyleId.PAPER:
+			return 18.0f;
+		case StyleId.GLASS:
+			return 16.0f;
+		case StyleId.BLUEPRINT:
+			return 18.0f;
+		case StyleId.CLAY:
+			return 14.0f;
+		case StyleId.TERMINAL:
+			return 17.0f;
+	}
+}
+
+fn CardFold card_fold_style(CardFrame* f)
+{
+	return card_fold_for(f, card_fold_size_hint(style_card_id(skin::card_style())));
+}
+
+fn RLColor card_fold_fill(CardFrame* f, RLColor color, int solid_alpha, int image_alpha)
+{
+	int alpha = f.has_body_image ? image_alpha : solid_alpha;
+	if (alpha < 0) alpha = 0;
+	if (alpha > 255) alpha = 255;
+	return theme::with_alpha(color, (char)alpha);
+}
+
+fn void card_fold_triangle(Rect ear, RLColor color)
+{
+	if (ear.width <= 0.0f || ear.height <= 0.0f) return;
+	rl::draw_triangle(
+		{ ear.x, ear.y + ear.height },
+		{ ear.x + ear.width, ear.y },
+		{ ear.x + ear.width, ear.y + ear.height },
+		color
+	);
+}
+
+fn void card_fold_crease_offset(Rect ear, float offset, float thickness, RLColor color)
+{
+	if (ear.width <= 0.0f || ear.height <= 0.0f || thickness <= 0.0f) return;
+	float x0 = ear.x - offset;
+	float y0 = ear.y + ear.height - offset;
+	float x1 = ear.x + ear.width - offset;
+	float y1 = ear.y - offset;
+	rl::draw_line_ex({ x0, y0 }, { x1, y1 }, thickness, color);
+}
+
+fn void card_fold_crease(Rect ear, float thickness, RLColor color)
+{
+	card_fold_crease_offset(ear, 0.0f, thickness, color);
+}
+
+fn void card_fold_round_line(RLVector2 a, RLVector2 b, float thickness, RLColor color)
+{
+	if (thickness <= 0.0f) return;
+	rl::draw_line_ex(a, b, thickness, color);
+	rl::draw_circle_v(a, thickness * 0.5f, color);
+	rl::draw_circle_v(b, thickness * 0.5f, color);
+}
+
+fn void card_closed_back(CardFrame* f)
+{
+	if (!f || f.open) return;
+	CardFold fold = card_fold_style(f);
+	if (!fold.active) return;
+	CardLook look = card_look();
+	StyleId id    = style_card_id(skin::card_style());
+	float px      = f.px > 0.0f ? f.px : 1.0f;
+	if (id == StyleId.PAPER)
+	{
+		Rect edge = {
+			.x = f.rect.x + 1.0f * px,
+			.y = f.rect.y + 1.5f * px,
+			.width = f.rect.width,
+			.height = f.rect.height,
+		};
+		s_rounded_rect(edge, f.radius, theme::with_alpha(theme::mix(look.title, look.border, 0.25f), 215));
+		Rect back = {
+			.x = f.rect.x + 2.0f * px,
+			.y = f.rect.y + 2.8f * px,
+			.width = f.rect.width,
+			.height = f.rect.height,
+		};
+		RLColor sheet = theme::mix(look.body, look.title, 0.34f);
+		s_rounded_rect(back, f.radius, card_fold_fill(f, sheet, 232, 160));
+	}
+	else if (id == StyleId.CLASSIC)
+	{
+		Rect edge = {
+			.x = f.rect.x + 1.5f * px,
+			.y = f.rect.y + 1.5f * px,
+			.width = f.rect.width,
+			.height = f.rect.height,
+		};
+		s_rounded_rect(edge, f.radius, theme::with_alpha(theme::mix(look.body, look.border, 0.35f), 150));
+	}
+	else if (id == StyleId.GLASS)
+	{
+		Rect back = {
+			.x = f.rect.x + 1.5f * px,
+			.y = f.rect.y + 2.5f * px,
+			.width = f.rect.width,
+			.height = f.rect.height,
+		};
+		s_rounded_rect(back, f.radius, theme::with_alpha(theme::mix(look.body, look.ornament, 0.20f), 55));
+	}
+	else if (id == StyleId.BLUEPRINT)
+	{
+		Rect back = {
+			.x = f.rect.x + 1.5f * px,
+			.y = f.rect.y + 2.0f * px,
+			.width = f.rect.width,
+			.height = f.rect.height,
+		};
+		s_rounded_rect(back, f.radius, theme::with_alpha(theme::mix(look.cover_bg, look.border, 0.35f), 190));
+	}
+	else if (id == StyleId.CLAY)
+	{
+		Rect under = {
+			.x = f.rect.x + 1.0f * px,
+			.y = f.rect.y + look.shadow_offset * f.px * 1.15f,
+			.width = f.rect.width,
+			.height = f.rect.height,
+		};
+		s_rounded_rect(under, f.radius, theme::with_alpha(look.shadow, 48));
+	}
+	else if (id == StyleId.TERMINAL)
+	{
+		Rect back = {
+			.x = f.rect.x + 1.0f * px,
+			.y = f.rect.y + 2.0f * px,
+			.width = f.rect.width,
+			.height = f.rect.height,
+		};
+		s_rounded_rect(back, f.radius, theme::with_alpha(theme::mix(look.cover_bg, look.border, 0.4f), 200));
+	}
+}
+
 fn void card_shadow(CardFrame* f)
 {
 	CardLook look = card_look();
-	if (!look.has_shadow || look.shadow.a == 0) return;
-	StyleId id  = style_card_id(skin::card_style());
-	float off   = look.shadow_offset * f.px;
-	float x_mul = id == StyleId.PAPER ? 0.45f : 0.55f;
-	s_rounded_rect(
-		{ .x = f.rect.x + off * x_mul, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
-		f.radius,
-		look.shadow
-	);
-	if (id == StyleId.CLAY)
+	if (look.has_shadow && look.shadow.a != 0)
 	{
-		float glint_off = off * 0.45f;
+		StyleId id  = style_card_id(skin::card_style());
+		float off   = look.shadow_offset * f.px;
+		float x_mul = id == StyleId.PAPER ? 0.45f : 0.55f;
 		s_rounded_rect(
-			{
-				.x = f.rect.x - glint_off * 0.55f,
-				.y = f.rect.y - glint_off,
-				.width = f.rect.width,
-				.height = f.rect.height,
-			},
+			{ .x = f.rect.x + off * x_mul, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
 			f.radius,
-			theme::with_alpha(look.ornament, 104)
+			look.shadow
 		);
+		if (id == StyleId.CLAY)
+		{
+			float glint_off = off * 0.45f;
+			s_rounded_rect(
+				{
+					.x = f.rect.x - glint_off * 0.55f,
+					.y = f.rect.y - glint_off,
+					.width = f.rect.width,
+					.height = f.rect.height,
+				},
+				f.radius,
+				theme::with_alpha(look.ornament, 104)
+			);
+		}
 	}
+	card_closed_back(f);
 }
 
 fn bool style_is_dark(Theme* base)
@@ -914,6 +1094,26 @@ fn void card_cover(CardFrame* frame, Rect* glyph, bool* draw_glyph)
 			clay_card_cover(frame, glyph, draw_glyph);
 		case StyleId.TERMINAL:
 			terminal_card_cover(frame, glyph, draw_glyph);
+	}
+}
+
+fn void card_fold_overlay(CardFrame* frame)
+{
+	if (!frame || frame.open) return;
+	switch (style_card_id(skin::card_style()))
+	{
+		case StyleId.CLASSIC:
+			classic_card_fold(frame);
+		case StyleId.PAPER:
+			paper_card_fold(frame);
+		case StyleId.GLASS:
+			glass_card_fold(frame);
+		case StyleId.BLUEPRINT:
+			blueprint_card_fold(frame);
+		case StyleId.CLAY:
+			clay_card_fold(frame);
+		case StyleId.TERMINAL:
+			terminal_card_fold(frame);
 	}
 }
 

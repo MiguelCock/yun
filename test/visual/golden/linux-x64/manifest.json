@@ -51,6 +51,11 @@
     { "name": "focus-backdrop", "index": 43, "image": "focus-backdrop.png", "snapshot": "snapshots/focus-backdrop.json" },
     { "name": "menu-image", "index": 44, "image": "menu-image.png", "snapshot": "snapshots/menu-image.json" },
     { "name": "palette-image", "index": 45, "image": "palette-image.png", "snapshot": "snapshots/palette-image.json" },
-    { "name": "card-surfaces", "index": 46, "image": "card-surfaces.png", "snapshot": "snapshots/card-surfaces.json" }
+    { "name": "card-surfaces", "index": 46, "image": "card-surfaces.png", "snapshot": "snapshots/card-surfaces.json" },
+    { "name": "minimap-zoom", "index": 47, "image": "minimap-zoom.png", "snapshot": "snapshots/minimap-zoom.json" },
+    { "name": "arrows-closed", "index": 48, "image": "arrows-closed.png", "snapshot": "snapshots/arrows-closed.json" },
+    { "name": "closed-cards", "index": 49, "image": "closed-cards.png", "snapshot": "snapshots/closed-cards.json" },
+    { "name": "grid-custom", "index": 50, "image": "grid-custom.png", "snapshot": "snapshots/grid-custom.json" },
+    { "name": "grid-custom-dots", "index": 51, "image": "grid-custom-dots.png", "snapshot": "snapshots/grid-custom-dots.json" }
   ]
 }

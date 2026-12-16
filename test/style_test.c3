@@ -2,6 +2,8 @@ module yun::style;
 
 import raylib6::rl;
 import std::io::file;
+import std::math;
+import std::math::geometry;
 import yun::card;
 import yun::settings;
 import yun::skin;
@@ -799,6 +801,77 @@ const String[] STYLE_RGB_AUDIT_FILES = {
 	"src/style/clay.c3",
 	"src/style/terminal.c3",
 };
+
+fn void test_card_fold_geometry_and_bounds() @test
+{
+	Rect r               = { .x = 10.0f, .y = 20.0f, .width = 260.0f, .height = 200.0f };
+	Rect title           = { .x = 10.0f, .y = 20.0f, .width = 260.0f, .height = 34.0f };
+	CardFrame open_frame = { .rect = r, .title = title, .px = 1.0f, .zoom = 1.0f, .open = true };
+	assert(!card_fold_for(&open_frame, 18.0f).active);
+	assert(!card_fold(&open_frame).active);
+
+	CardFrame closed = { .rect = r, .title = title, .px = 1.0f, .zoom = 1.0f, .open = false };
+	CardFold fold    = card_fold_for(&closed, 18.0f);
+	assert(fold.active);
+	assert(math::is_approx(fold.size, 18.0f, 0.001f));
+	assert(fold.ear.x >= r.x - 0.001f);
+	assert(fold.ear.y >= title.y + title.height - 0.001f);
+	assert(fold.ear.x + fold.ear.width <= r.x + r.width + 0.001f);
+	assert(fold.ear.y + fold.ear.height <= r.y + r.height + 0.001f);
+	assert(math::is_approx(fold.ear.width, fold.size, 0.001f));
+	assert(math::is_approx(fold.ear.height, fold.size, 0.001f));
+
+	CardFrame lod_like = {
+		.rect = r,
+		.title = title,
+		.px = 1.0f,
+		.zoom = 4.0f,
+		.open = false,
+		.focused = true,
+		.selected = true,
+		.hovered = true,
+	};
+	CardFold base_fold = card_fold(&closed);
+	CardFold lod_fold  = card_fold(&lod_like);
+	assert(base_fold.active && lod_fold.active);
+	assert(math::is_approx(lod_fold.size, base_fold.size, 0.001f));
+	assert(math::is_approx(lod_fold.ear.x, base_fold.ear.x, 0.001f));
+	assert(math::is_approx(lod_fold.ear.y, base_fold.ear.y, 0.001f));
+
+	CardFrame short_card = {
+		.rect = { .x = 0.0f, .y = 0.0f, .width = 40.0f, .height = 35.0f },
+		.title = { .x = 0.0f, .y = 0.0f, .width = 40.0f, .height = 34.0f },
+		.px = 1.0f,
+		.zoom = 1.0f,
+		.open = false,
+	};
+	assert(!card_fold(&short_card).active);
+
+	float[] widths  = { 4.0f, 40.0f, 100.0f, 400.0f };
+	float[] heights = { 36.0f, 40.0f, 96.0f, 300.0f };
+	float[] px_vals = { 1.0f, 2.0f };
+	for (usz wi = 0; wi < widths.len; wi++)
+	{
+		for (usz hi = 0; hi < heights.len; hi++)
+		{
+			for (usz pi = 0; pi < px_vals.len; pi++)
+			{
+				float p         = px_vals[pi];
+				float th        = math::min(heights[hi], 34.0f * p);
+				Rect rr         = { .x = 5.0f, .y = 7.0f, .width = widths[wi], .height = heights[hi] * p };
+				Rect tt         = { .x = rr.x, .y = rr.y, .width = rr.width, .height = th };
+				CardFrame frame = { .rect = rr, .title = tt, .px = p, .zoom = 1.0f, .open = false };
+				CardFold f      = card_fold_for(&frame, 18.0f);
+				if (!f.active) continue;
+				assert(f.size > 0.0f);
+				assert(f.ear.x >= rr.x - 0.001f);
+				assert(f.ear.y >= tt.y + tt.height - 0.001f);
+				assert(f.ear.x + f.ear.width <= rr.x + rr.width + 0.001f);
+				assert(f.ear.y + f.ear.height <= rr.y + rr.height + 0.001f);
+			}
+		}
+	}
+}
 
 fn void test_style_files_have_no_hardcoded_rgb_literals() @test
 {

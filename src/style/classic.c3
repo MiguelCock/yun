@@ -173,6 +173,7 @@ fn CardLook classic_card_look(Theme* base)
 fn void classic_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	if (!f.has_images)
 	{
 		s_rounded_rect(f.rect, f.radius, f.body);
@@ -202,10 +203,47 @@ fn void classic_card_frame(CardFrame* f)
 			look.ornament
 		);
 	}
+	if (fold.active)
+	{
+		float px     = f.px > 0.0f ? f.px : 1.0f;
+		float bottom = f.rect.y + f.rect.height;
+		float left   = f.rect.x + 10.0f * px;
+		float right  = f.rect.x + f.rect.width - fold.size;
+		if (right > left + 8.0f * px)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = left,
+					.y = bottom - 3.0f * px,
+					.width = right - left,
+					.height = 1.0f * px,
+				},
+				theme::with_alpha(look.ornament_soft, 110)
+			);
+		}
+	}
 	if (look.has_border)
 	{
 		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
 	}
+}
+
+fn void classic_card_fold(CardFrame* f)
+{
+	CardFold fold = card_fold_style(f);
+	if (!fold.active) return;
+	CardLook look = card_look();
+	float px      = f.px > 0.0f ? f.px : 1.0f;
+	RLColor flap  = theme::mix(look.title, look.body, 0.35f);
+	card_fold_triangle(fold.ear, card_fold_fill(f, flap, 245, 135));
+	float thick = math::max(1.0f * px, 1.2f * px);
+	card_fold_crease_offset(
+		fold.ear,
+		1.1f * px,
+		math::max(1.0f * px, thick * 0.6f),
+		theme::with_alpha(look.ornament, 145)
+	);
+	card_fold_crease(fold.ear, thick, look.border);
 }
 
 fn void classic_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)

@@ -99,7 +99,7 @@ runs in the release verification and publish jobs. It checks:
 PR CI (`.github/workflows/ci.yml`) also runs the `sanitize` job
 (`c3c test --sanitize=address`, `c3c build --sanitize=address`, and headless
 `--selftest` smoke), the `visual` job (Xvfb + Mesa software GL, c3c 0.8.7,
-`scripts/visual-check.sh .yun/visual-out` comparing 47 deterministic states
+`scripts/visual-check.sh .yun/visual-out` comparing 52 deterministic states
 against `test/visual/golden/linux-x64/`), and the `benchmark` job (O2 micro and
 software-GL render via `scripts/benchmark.sh`, uploading `benchmark-results`
 retained 14 days; build/runtime/missing-result errors fail, numeric timings are

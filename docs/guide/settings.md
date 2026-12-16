@@ -29,16 +29,19 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
   scroll margins, wheel lines, line numbers, Vim mode, autosave, undo budget,
   large-file highlighting limit.
 - `canvas` — zoom limits/step, pan/zoom smoothing, inertia, drag threshold,
-  grid pattern (`lines`, `dots`, `crosses`, `diamonds`), snapping, fit-on-open,
-  follow-selection.
-- `arrows` — enabled, related-only, minimum zoom, labels, line/hover thickness,
+  grid spacing (`grid_cell`, default `64`, range `16`–`512`) and element sizes
+  in screen pixels (`grid_line_width` default `1.0`, range `0.25`–`8.0`;
+  `grid_dot_radius` default `1.0`, range `0.25`–`8.0`; `grid_cross_size`
+  default `2.5`, range `0.5`–`16.0`), grid pattern (`lines`, `dots`, `crosses`,
+  `diamonds`), snapping, fit-on-open, follow-selection.
+- `arrows` — enabled, related-only, draw-on-top, minimum zoom, labels, line/hover thickness,
   arrowhead size, hover tolerance, rescan debounce, workers, line style.
 - `search` — file-size/match/result limits, workers, debounce, preview length.
 - `console` — output/history limits, panel height, auto-scroll, ANSI colors,
   headers, clear-on-run, kill-on-close, notifications, persistence, PTY.
 - `git` — binary, auto-refresh and debounce, discard confirmation, remote.
 - `lsp` — language-id to server command mapping.
-- `minimap` — enabled, size, and zoom threshold.
+- `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).
 - `skin` — preset, card/folder styles, closed height, language colours,
   per-surface images, image scope, and GIF playback. Use the **Skin** page
   (`Ctrl+9` from Settings) to edit and preview them.

@@ -1210,7 +1210,7 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.TOGGLE_ARROWS_OVERLAY,
-		.description = "Cycle import connections: off, related only, or all.",
+		.description = "Cycle import connections: off, related only, all, or all on top of cards.",
 		.label = "Cycle Connections",
 		.bar_label = "Arrows",
 		.shortcut = "Ctrl+Shift+A",

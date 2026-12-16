@@ -322,6 +322,28 @@ fn void test_canvas_defaults()
 	assert(SETTINGS[(int)SettingId.CANVAS_MAX_PAN_DELTA].fallback.f == 200.0);
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID].fallback.b);
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID_CELL].fallback.i == 64);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_LINE_WIDTH].kind == SettingKind.FLOAT);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_LINE_WIDTH].fallback.f == 1.0);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_LINE_WIDTH].min == 0.25);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_LINE_WIDTH].max == 8.0);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_LINE_WIDTH].step == 0.25);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_DOT_RADIUS].kind == SettingKind.FLOAT);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_DOT_RADIUS].fallback.f == 1.0);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_DOT_RADIUS].min == 0.25);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_DOT_RADIUS].min > 0.0);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_DOT_RADIUS].max == 8.0);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_DOT_RADIUS].step == 0.25);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_CROSS_SIZE].kind == SettingKind.FLOAT);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_CROSS_SIZE].fallback.f == 2.5);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_CROSS_SIZE].min == 0.5);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_CROSS_SIZE].max == 16.0);
+	assert(SETTINGS[(int)SettingId.CANVAS_GRID_CROSS_SIZE].step == 0.25);
+	assert(page_for(SettingId.CANVAS_GRID_LINE_WIDTH) == SettingPage.CANVAS);
+	assert(page_for(SettingId.CANVAS_GRID_DOT_RADIUS) == SettingPage.CANVAS);
+	assert(page_for(SettingId.CANVAS_GRID_CROSS_SIZE) == SettingPage.CANVAS);
+	assert(group_for(SettingId.CANVAS_GRID_LINE_WIDTH).compare_to("Grid") == 0);
+	assert(group_for(SettingId.CANVAS_GRID_DOT_RADIUS).compare_to("Grid") == 0);
+	assert(group_for(SettingId.CANVAS_GRID_CROSS_SIZE).compare_to("Grid") == 0);
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID_MIN_PX].fallback.f == 16.0);
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID_MAX_PX].fallback.f == 64.0);
 	assert(SETTINGS[(int)SettingId.CANVAS_GRID_STYLE].fallback.s.compare_to("lines") == 0);
@@ -330,7 +352,10 @@ fn void test_canvas_defaults()
 	assert(SETTINGS[(int)SettingId.CANVAS_JUMP_ZOOM_TARGET].fallback.f == 1.0);
 	assert(SETTINGS[(int)SettingId.MINIMAP_ENABLED].fallback.b);
 	assert(SETTINGS[(int)SettingId.MINIMAP_SIZE].fallback.f == 1.0);
-	assert(SETTINGS[(int)SettingId.MINIMAP_ZOOM_THRESHOLD].fallback.f == 0.4);
+	assert(SETTINGS[(int)SettingId.MINIMAP_ZOOM_THRESHOLD].fallback.f == 0.0);
+	assert(SETTINGS[(int)SettingId.MINIMAP_ZOOM_THRESHOLD].description.compare_to(
+		"Hide the minimap at or above this zoom; 0 keeps it always visible."
+	) == 0);
 }
 
 fn void test_canvas_clamp()
@@ -341,12 +366,18 @@ fn void test_canvas_clamp()
 		s.init(tmem);
 		List{String} warnings;
 		warnings.init(tmem);
-		Object* root = parse_json_fixture("{\"canvas\":{\"grid_cell\":9999,\"zoom_min\":0.0001,\"grid_min_px\":500}}");
+		Object* root = parse_json_fixture(
+			"{\"canvas\":{\"grid_cell\":9999,\"zoom_min\":0.0001,\"grid_min_px\":500,"
+				"\"grid_line_width\":0.0,\"grid_dot_radius\":0.0,\"grid_cross_size\":999.0}}"
+		);
 		Object* part = json_section(root, "canvas");
 		s.apply_section("canvas", part, SettingLayer.GLOBAL, &warnings);
 		assert(s.get_int(SettingId.CANVAS_GRID_CELL) == 512);
 		assert(s.get_float(SettingId.CANVAS_ZOOM_MIN) == 0.01);
 		assert(s.get_float(SettingId.CANVAS_GRID_MIN_PX) == 128.0);
+		assert(s.get_float(SettingId.CANVAS_GRID_LINE_WIDTH) == 0.25);
+		assert(s.get_float(SettingId.CANVAS_GRID_DOT_RADIUS) == 0.25);
+		assert(s.get_float(SettingId.CANVAS_GRID_CROSS_SIZE) == 16.0);
 		s.destroy();
 		warnings.free();
 	};
@@ -356,6 +387,7 @@ fn void test_arrows_defaults()
 {
 	assert(SETTINGS[(int)SettingId.ARROWS_ENABLED].fallback.b);
 	assert(SETTINGS[(int)SettingId.ARROWS_RELATED_ONLY].fallback.b);
+	assert(!SETTINGS[(int)SettingId.ARROWS_DRAW_ON_TOP].fallback.b);
 	assert(SETTINGS[(int)SettingId.ARROWS_MIN_ZOOM].fallback.f == 0.05);
 	assert(SETTINGS[(int)SettingId.ARROWS_LABELS].fallback.b);
 	assert(SETTINGS[(int)SettingId.ARROWS_LINE_THICKNESS].fallback.f == 2.0);

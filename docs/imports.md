@@ -7,7 +7,9 @@ third-party packages) are listed in the Connections panel instead of being
 drawn to empty space.
 
 By default, only arrows related to the selected, focused, or hovered card are
-shown. Disable `arrows.related_only` to show every visible file-to-file arrow.
+shown. Disable `arrows.related_only` to show every visible file-to-file arrow;
+enable `arrows.draw_on_top` (the cycle's all-on-top mode) to draw all arrows
+above cards. Arrow endpoints use closed-card effective bounds.
 
 ## How it works
 
@@ -120,7 +122,7 @@ not clutter the Yun repo's own canvas) but committed with `git add -f`.
 ## Configuration
 
 The `arrows` section of the settings/config controls rendering and scanning:
-`enabled`, `related_only`, `min_zoom`, `labels`, `line_thickness`,
+`enabled`, `related_only`, `draw_on_top`, `min_zoom`, `labels`, `line_thickness`,
 `hover_thickness`, `arrowhead_size`, `hit_tolerance`, `rescan_debounce`, and
 `scan_workers`.
 

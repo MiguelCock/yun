@@ -66,12 +66,27 @@ session. The layout is saved with the workspace.
 pattern:
 
 - `lines` — the default minor/major line grid.
-- `dots` — dots at grid corners, with larger major dots every eight cells.
-- `crosses` — small plus ticks at grid corners, with larger major ticks.
+- `dots` — circular dots at grid corners, with larger major dots every eight
+  cells.
+- `crosses` — plus ticks at grid corners, with larger major ticks.
 - `diamonds` — a 45° diagonal lattice.
 
-Grid spacing adapts with zoom, and snapping continues to use the same square
-grid step.
+`canvas.grid_cell` remains the base cell spacing in world units (default `64`,
+range `16`–`512`); it does not change the size of grid elements.
+`canvas.grid_min_px` and `canvas.grid_max_px` control how spacing adapts with
+zoom, and snapping continues to use the same square grid step.
+
+Grid element sizes are in screen pixels and stay constant while zooming:
+
+- `canvas.grid_line_width` — line, diamond, and cross stroke width (default
+  `1.0`, range `0.25`–`8.0`). Major crosses use `1.25×` this width; major lines
+  and diamonds use the same width as minor ones.
+- `canvas.grid_dot_radius` — dot radius (default `1.0`, range `0.25`–`8.0`);
+  major dots use `2×` the radius.
+- `canvas.grid_cross_size` — cross arm half-length (default `2.5`, range
+  `0.5`–`16.0`); major crosses use `2×` the size.
+
+Values outside these ranges are clamped when applied.
 
 ## Folder clusters
 
@@ -92,6 +107,14 @@ re-laid out once when upgraded.
 
 The camera fits visible content on first open, with a floor controlled by
 `canvas.fit_min_zoom`.
+
+## Minimap
+
+The canvas minimap stays visible when enabled, including while zoomed in, and
+outlines the current viewport with a clamped marker (minimum 4 screen pixels)
+so you can always see where you are on the canvas. Closed cards use their
+compact folded bounds in the map. Set `minimap.zoom_threshold` above `0` only
+if you want to hide the minimap at or above that zoom.
 
 ## Focus mode
 

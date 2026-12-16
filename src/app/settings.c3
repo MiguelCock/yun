@@ -163,6 +163,36 @@ fn void apply_card_layout(project::Project* project, config::Config* config)
 	}
 }
 
+fn void apply_canvas_settings(config::Config* config)
+{
+	canvas::CanvasSettings cs = canvas::settings();
+	cs.min_zoom = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_MIN);
+	cs.max_zoom = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_MAX);
+	cs.zoom_step = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_STEP);
+	cs.key_pan_step = (float)config.settings.get_float(settings::SettingId.CANVAS_KEY_PAN_STEP);
+	cs.pan_responsiveness = (float)config.settings.get_float(settings::SettingId.CANVAS_PAN_SMOOTHING);
+	cs.zoom_responsiveness = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_SMOOTHING);
+	cs.smoothing = config.settings.get_bool(settings::SettingId.CANVAS_SMOOTHING);
+	cs.follow_selection = config.settings.get_bool(settings::SettingId.CANVAS_FOLLOW_SELECTION);
+	cs.inertia_friction = (float)config.settings.get_float(settings::SettingId.CANVAS_INERTIA_FRICTION);
+	cs.inertia_min_speed = (float)config.settings.get_float(settings::SettingId.CANVAS_INERTIA_MIN_SPEED);
+	cs.drag_threshold = (float)config.settings.get_float(settings::SettingId.CANVAS_DRAG_THRESHOLD);
+	cs.max_pan_delta = (float)config.settings.get_float(settings::SettingId.CANVAS_MAX_PAN_DELTA);
+	cs.grid = config.settings.get_bool(settings::SettingId.CANVAS_GRID);
+	cs.grid_cell = (float)config.settings.get_int(settings::SettingId.CANVAS_GRID_CELL);
+	cs.grid_line_width = (float)config.settings.get_float(settings::SettingId.CANVAS_GRID_LINE_WIDTH);
+	cs.grid_dot_radius = (float)config.settings.get_float(settings::SettingId.CANVAS_GRID_DOT_RADIUS);
+	cs.grid_cross_size = (float)config.settings.get_float(settings::SettingId.CANVAS_GRID_CROSS_SIZE);
+	cs.grid_min_px = (float)config.settings.get_float(settings::SettingId.CANVAS_GRID_MIN_PX);
+	cs.grid_max_px = (float)config.settings.get_float(settings::SettingId.CANVAS_GRID_MAX_PX);
+	cs.grid_style = canvas::grid_style_for_name(config.settings.get_string(settings::SettingId.CANVAS_GRID_STYLE));
+	cs.snap_to_grid = config.settings.get_bool(settings::SettingId.CANVAS_SNAP_TO_GRID);
+	cs.snap_step = (float)config.settings.get_int(settings::SettingId.CANVAS_SNAP_STEP);
+	cs.jump_zoom_min = (float)config.settings.get_float(settings::SettingId.CANVAS_JUMP_ZOOM_MIN);
+	cs.jump_zoom_target = (float)config.settings.get_float(settings::SettingId.CANVAS_JUMP_ZOOM_TARGET);
+	canvas::set_settings(cs);
+}
+
 fn void apply_settings(
 	config::Config* config,
 	fonts::Fonts* fonts,
@@ -306,29 +336,7 @@ fn void apply_settings(
 	es.diagnostic_segments = (int)config.settings.get_int(settings::SettingId.EDITOR_DIAGNOSTIC_SEGMENTS);
 	es.highlight_max_mb = (int)config.settings.get_int(settings::SettingId.EDITOR_HIGHLIGHT_MAX_MB);
 
-	canvas::CanvasSettings cs = canvas::settings();
-	cs.min_zoom = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_MIN);
-	cs.max_zoom = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_MAX);
-	cs.zoom_step = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_STEP);
-	cs.key_pan_step = (float)config.settings.get_float(settings::SettingId.CANVAS_KEY_PAN_STEP);
-	cs.pan_responsiveness = (float)config.settings.get_float(settings::SettingId.CANVAS_PAN_SMOOTHING);
-	cs.zoom_responsiveness = (float)config.settings.get_float(settings::SettingId.CANVAS_ZOOM_SMOOTHING);
-	cs.smoothing = config.settings.get_bool(settings::SettingId.CANVAS_SMOOTHING);
-	cs.follow_selection = config.settings.get_bool(settings::SettingId.CANVAS_FOLLOW_SELECTION);
-	cs.inertia_friction = (float)config.settings.get_float(settings::SettingId.CANVAS_INERTIA_FRICTION);
-	cs.inertia_min_speed = (float)config.settings.get_float(settings::SettingId.CANVAS_INERTIA_MIN_SPEED);
-	cs.drag_threshold = (float)config.settings.get_float(settings::SettingId.CANVAS_DRAG_THRESHOLD);
-	cs.max_pan_delta = (float)config.settings.get_float(settings::SettingId.CANVAS_MAX_PAN_DELTA);
-	cs.grid = config.settings.get_bool(settings::SettingId.CANVAS_GRID);
-	cs.grid_cell = (float)config.settings.get_int(settings::SettingId.CANVAS_GRID_CELL);
-	cs.grid_min_px = (float)config.settings.get_float(settings::SettingId.CANVAS_GRID_MIN_PX);
-	cs.grid_max_px = (float)config.settings.get_float(settings::SettingId.CANVAS_GRID_MAX_PX);
-	cs.grid_style = canvas::grid_style_for_name(config.settings.get_string(settings::SettingId.CANVAS_GRID_STYLE));
-	cs.snap_to_grid = config.settings.get_bool(settings::SettingId.CANVAS_SNAP_TO_GRID);
-	cs.snap_step = (float)config.settings.get_int(settings::SettingId.CANVAS_SNAP_STEP);
-	cs.jump_zoom_min = (float)config.settings.get_float(settings::SettingId.CANVAS_JUMP_ZOOM_MIN);
-	cs.jump_zoom_target = (float)config.settings.get_float(settings::SettingId.CANVAS_JUMP_ZOOM_TARGET);
-	canvas::set_settings(cs);
+	apply_canvas_settings(config);
 
 	minimap::MinimapSettings ms = minimap::settings();
 	ms.enabled = config.settings.get_bool(settings::SettingId.MINIMAP_ENABLED);
@@ -339,6 +347,7 @@ fn void apply_settings(
 	imports::ImportSettings is = imports::settings();
 	is.enabled = config.settings.get_bool(settings::SettingId.ARROWS_ENABLED);
 	is.related_only = config.settings.get_bool(settings::SettingId.ARROWS_RELATED_ONLY);
+	is.draw_on_top = config.settings.get_bool(settings::SettingId.ARROWS_DRAW_ON_TOP);
 	is.min_zoom = (float)config.settings.get_float(settings::SettingId.ARROWS_MIN_ZOOM);
 	is.labels = config.settings.get_bool(settings::SettingId.ARROWS_LABELS);
 	is.line_thickness = (float)config.settings.get_float(settings::SettingId.ARROWS_LINE_THICKNESS);

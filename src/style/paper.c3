@@ -212,10 +212,54 @@ fn void paper_card_frame(CardFrame* f)
 	Theme* base   = theme::base();
 	bool dark     = style_is_dark(base);
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	if (!f.has_images)
 	{
 		s_rounded_rect(f.rect, f.radius, f.body);
 		s_rounded_top(f.title, f.radius, f.title_fill);
+	}
+	if (fold.active)
+	{
+		float px     = f.px > 0.0f ? f.px : 1.0f;
+		float bottom = f.rect.y + f.rect.height;
+		float left   = f.rect.x + 8.0f * px;
+		float right  = f.rect.x + f.rect.width - fold.size;
+		if (right > left + 12.0f * px)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = left,
+					.y = bottom - 4.0f * px,
+					.width = right - left,
+					.height = 1.0f * px,
+				},
+				theme::with_alpha(look.ornament_soft, 130)
+			);
+			rl::draw_rectangle_rec(
+				{
+					.x = left + 4.0f * px,
+					.y = bottom - 2.0f * px,
+					.width = math::max(0.0f, right - left - 4.0f * px),
+					.height = 1.0f * px,
+				},
+				theme::with_alpha(look.shadow, 80)
+			);
+		}
+		float edge_x = f.rect.x + f.rect.width - 4.0f * px;
+		float top    = f.title.y + f.title.height + 4.0f * px;
+		float lower  = bottom - fold.size;
+		if (lower > top + 8.0f * px)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = edge_x,
+					.y = top,
+					.width = 1.0f * px,
+					.height = lower - top,
+				},
+				theme::with_alpha(look.ornament_soft, 120)
+			);
+		}
 	}
 	rl::draw_rectangle_rec(
 		{
@@ -249,6 +293,32 @@ fn void paper_card_frame(CardFrame* f)
 		},
 		theme::with_alpha(theme::mix(look.border, base.palette_orange, 0.40f), 105)
 	);
+}
+
+fn void paper_card_fold(CardFrame* f)
+{
+	CardFold fold = card_fold_style(f);
+	if (!fold.active) return;
+	CardLook look    = card_look();
+	float px         = f.px > 0.0f ? f.px : 1.0f;
+	float shadow_off = 1.5f * px;
+	Rect under = {
+		.x = fold.ear.x - shadow_off,
+		.y = fold.ear.y - shadow_off,
+		.width = fold.ear.width,
+		.height = fold.ear.height,
+	};
+	card_fold_triangle(under, theme::with_alpha(look.shadow, f.has_body_image ? 55 : 95));
+	RLColor flap = theme::mix(look.title, look.body, 0.45f);
+	card_fold_triangle(fold.ear, card_fold_fill(f, flap, 248, 140));
+	card_fold_crease_offset(
+		fold.ear,
+		2.2f * px,
+		1.0f * px,
+		theme::with_alpha(look.shadow, f.has_body_image ? 70 : 125)
+	);
+	card_fold_crease_offset(fold.ear, 1.0f * px, 1.0f * px, theme::with_alpha(look.ornament, 150));
+	card_fold_crease(fold.ear, math::max(1.0f * px, 1.25f * px), theme::with_alpha(look.border, 220));
 }
 
 fn void paper_cover_rules(CardFrame* f, CardLook look, float top, float bottom, float rule_right)
@@ -357,23 +427,10 @@ fn void paper_cover_image(CardFrame* f)
 	);
 }
 
-fn void paper_cover_ear(CardFrame* f, CardLook look)
-{
-	float px     = f.px;
-	float body_h = f.rect.height - f.title.height;
-	float ear    = math::min(16.0f * px, body_h * 0.24f);
-	if (ear < 2.0f * px) return;
-	rl::draw_triangle(
-		{ f.rect.x + f.rect.width - ear, f.rect.y + f.rect.height },
-		{ f.rect.x + f.rect.width, f.rect.y + f.rect.height - ear },
-		{ f.rect.x + f.rect.width, f.rect.y + f.rect.height },
-		theme::mix(look.body, look.border, 0.28f)
-	);
-}
-
 fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	*glyph = { };
 	*draw_glyph = false;
 	float px     = f.px;
@@ -382,9 +439,9 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	if (body_h <= 6.0f * px || f.rect.width <= 12.0f * px) return;
 	if (f.open) return;
 
-	float top    = body_y + 12.0f * px;
-	float bottom = f.rect.y + f.rect.height - 10.0f * px;
-	float ear    = math::min(16.0f * px, body_h * 0.24f);
+	float fold_reserve = fold.active ? fold.size : 0.0f;
+	float top          = body_y + 12.0f * px;
+	float bottom       = f.rect.y + f.rect.height - 10.0f * px - fold_reserve * 0.35f;
 	if (f.role == 4)
 	{
 		paper_cover_secret(f, look);
@@ -396,21 +453,17 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 		{
 			paper_cover_image(f);
 		}
-		else
-		{
-			paper_cover_ear(f, look);
-		}
 		return;
 	}
 	bool glyph_role = f.role == 0 || f.role == 1 || f.role == 3 || f.role == 5;
 	if (glyph_role)
 	{
-		float glyph_size = math::min(28.0f * px, math::max(0.0f, body_h - 12.0f * px - ear * 0.5f));
+		float glyph_size = math::min(28.0f * px, math::max(0.0f, body_h - 12.0f * px - fold_reserve * 0.5f));
 		glyph_size = math::min(glyph_size, math::max(0.0f, f.rect.width * 0.22f));
 		if (glyph_size >= 6.0f * px)
 		{
 			*glyph = {
-				.x = f.rect.x + f.rect.width - glyph_size - 14.0f * px,
+				.x = f.rect.x + f.rect.width - glyph_size - 14.0f * px - fold_reserve * 0.45f,
 				.y = body_y + (body_h - glyph_size) * 0.5f - 1.0f * px,
 				.width = glyph_size,
 				.height = glyph_size,
@@ -418,22 +471,21 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 			*draw_glyph = true;
 		}
 	}
-	float rule_right = *draw_glyph ? glyph.x - 10.0f * px : f.rect.x + f.rect.width - 14.0f * px;
+	float rule_right = *draw_glyph ? glyph.x - 10.0f * px : f.rect.x + f.rect.width - 14.0f * px - fold_reserve * 0.45f;
 	paper_cover_rules(f, look, top, bottom, rule_right);
 	if (f.role == 3)
 	{
-		float fold = math::min(14.0f * px, body_h * 0.22f);
-		if (fold >= 2.0f * px)
+		float config_fold = math::min(14.0f * px, body_h * 0.22f);
+		if (config_fold >= 2.0f * px)
 		{
 			rl::draw_triangle(
-				{ f.rect.x + f.rect.width - fold, body_y },
+				{ f.rect.x + f.rect.width - config_fold, body_y },
 				{ f.rect.x + f.rect.width, body_y },
-				{ f.rect.x + f.rect.width, body_y + fold },
+				{ f.rect.x + f.rect.width, body_y + config_fold },
 				theme::with_alpha(look.role_config, 215)
 			);
 		}
 	}
-	paper_cover_ear(f, look);
 }
 
 fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)

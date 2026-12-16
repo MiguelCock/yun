@@ -12,11 +12,11 @@ import yun::theme;
 import yun::topbar;
 import yun::ui;
 
-const int MINIMAP_WIDTH            = 220;
-const int MINIMAP_HEIGHT           = 160;
-const int MINIMAP_MARGIN           = 16;
-const int MINIMAP_MAX_CARDS        = 600;
-const float MINIMAP_ZOOM_THRESHOLD = 0.4f;
+const int MINIMAP_WIDTH               = 220;
+const int MINIMAP_HEIGHT              = 160;
+const int MINIMAP_MARGIN              = 16;
+const int MINIMAP_MAX_CARDS           = 600;
+const float MINIMAP_VIEWPORT_MIN_SIZE = 4.0f;
 
 struct MinimapSettings
 {
@@ -28,7 +28,7 @@ struct MinimapSettings
 const MinimapSettings DEFAULT_SETTINGS = {
 	.enabled = true,
 	.size = 1.0f,
-	.zoom_threshold = MINIMAP_ZOOM_THRESHOLD,
+	.zoom_threshold = 0.0f,
 };
 
 MinimapSettings g_minimap_settings = DEFAULT_SETTINGS;
@@ -125,7 +125,8 @@ fn bool visible(project::Project* project, canvas::Canvas* canvas)
 {
 	if (!g_minimap_settings.enabled) return false;
 	if (!project || !canvas) return false;
-	if (canvas.camera.zoom >= g_minimap_settings.zoom_threshold) return false;
+	if (g_minimap_settings.zoom_threshold > 0.0f
+		&& canvas.camera.zoom >= g_minimap_settings.zoom_threshold) return false;
 	Rect bounds;
 	return project.content_bounds(&bounds);
 }
@@ -184,6 +185,43 @@ fn Rect clip_rect_to_panel(Rect r, Rect panel)
 	return { .x = left, .y = top, .width = right - left, .height = bottom - top };
 }
 
+fn Rect minimap_viewport_marker(Rect viewport, Rect panel)
+{
+	if (panel.width <= 0.0f || panel.height <= 0.0f)
+	{
+		return { .x = panel.x, .y = panel.y, .width = 0.0f, .height = 0.0f };
+	}
+	Rect clipped = clip_rect_to_panel(viewport, panel);
+	float min_w  = math::min(MINIMAP_VIEWPORT_MIN_SIZE, panel.width);
+	float min_h  = math::min(MINIMAP_VIEWPORT_MIN_SIZE, panel.height);
+	bool empty   = clipped.width <= 0.0f || clipped.height <= 0.0f;
+	float width  = empty ? min_w : math::max(clipped.width, min_w);
+	float height = empty ? min_h : math::max(clipped.height, min_h);
+	if (width > panel.width) width = panel.width;
+	if (height > panel.height) height = panel.height;
+	float cx = empty ? viewport.x + viewport.width * 0.5f : clipped.x + clipped.width * 0.5f;
+	float cy = empty ? viewport.y + viewport.height * 0.5f : clipped.y + clipped.height * 0.5f;
+	if (cx < panel.x) cx = panel.x;
+	if (cx > panel.x + panel.width) cx = panel.x + panel.width;
+	if (cy < panel.y) cy = panel.y;
+	if (cy > panel.y + panel.height) cy = panel.y + panel.height;
+	float x = cx - width * 0.5f;
+	float y = cy - height * 0.5f;
+	if (x < panel.x) x = panel.x;
+	if (y < panel.y) y = panel.y;
+	if (x + width > panel.x + panel.width) x = panel.x + panel.width - width;
+	if (y + height > panel.y + panel.height) y = panel.y + panel.height - height;
+	return { .x = x, .y = y, .width = width, .height = height };
+}
+
+fn Rect minimap_card_block(card::FileCard* c, Rect content, Rect panel)
+{
+	Rect block = to_minimap_rect(c.effective_rect(), content, panel);
+	block.width = math::max(block.width, 1.0f);
+	block.height = math::max(block.height, 1.0f);
+	return block;
+}
+
 fn void draw(project::Project* project, canvas::Canvas* canvas)
 {
 	if (!visible(project, canvas)) return;
@@ -206,19 +244,16 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 	for (sz i = 0; i < project.cards.len(); i++)
 	{
 		if (!project.card_visible((int)i)) continue;
-		Rect block = to_minimap_rect(project.cards[i].rect, content, panel);
-		block.width = math::max(block.width, 1.0f);
-		block.height = math::max(block.height, 1.0f);
-		rl::draw_rectangle_rec(block, theme::current().minimap_card);
+		rl::draw_rectangle_rec(minimap_card_block(&project.cards[i], content, panel), theme::current().minimap_card);
 	}
 
 	Rect viewport = to_minimap_rect(canvas.visible_world_rect(), content, panel);
-	Rect clipped  = clip_rect_to_panel(viewport, panel);
-	if (clipped.width > 0.0f && clipped.height > 0.0f)
+	Rect marker   = minimap_viewport_marker(viewport, panel);
+	if (marker.width > 0.0f && marker.height > 0.0f)
 	{
 		ui::rounded_rect_lines(
-			clipped,
-			math::min(ui::row_radius(), math::min(clipped.width, clipped.height) * 0.5f),
+			marker,
+			math::min(ui::row_radius(), math::min(marker.width, marker.height) * 0.5f),
 			1.0f,
 			theme::current().minimap_viewport
 		);

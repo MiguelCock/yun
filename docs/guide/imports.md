@@ -18,16 +18,20 @@ and imported cards.
 ## Related arrows
 
 The top-bar arrows button (or `Ctrl+Shift+A`) cycles connection display
-through three states:
+through four states:
 
 - **Off** — no arrows.
 - **Related** — arrows touching the selected, focused, or hovered card only
   (default).
-- **All** — every resolved file-to-file arrow.
+- **All** — every resolved file-to-file arrow, drawn beneath cards.
+- **All on top** — every resolved file-to-file arrow, drawn above cards and
+  folders.
 
-The button uses a muted, accent, or warning tint for each state. The same
-states map onto the existing `arrows.enabled` and `arrows.related_only`
-settings, so they persist across restarts.
+The button uses a muted, accent, or warning tint (All and All on top share the
+warning tint). The same
+states map onto the `arrows.enabled`, `arrows.related_only`, and
+`arrows.draw_on_top` settings, so they persist across restarts. Closed cards
+use their effective closed bounds for arrow endpoints.
 
 ## Zoom and density
 
