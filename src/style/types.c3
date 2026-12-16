@@ -101,6 +101,8 @@ struct CardFrame
 	bool selected;
 	bool hovered;
 	bool has_images;
+	bool has_body_image;
+	bool has_title_image;
 	int role;
 	RLColor body;
 	RLColor title_fill;

@@ -73,6 +73,34 @@ fn void s_rounded_top(Rect r, float radius, RLColor color)
 	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
 }
 
+fn void card_shadow(CardFrame* f)
+{
+	CardLook look = card_look();
+	if (!look.has_shadow || look.shadow.a == 0) return;
+	StyleId id  = style_card_id(skin::card_style());
+	float off   = look.shadow_offset * f.px;
+	float x_mul = id == StyleId.PAPER ? 0.45f : 0.55f;
+	s_rounded_rect(
+		{ .x = f.rect.x + off * x_mul, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
+		f.radius,
+		look.shadow
+	);
+	if (id == StyleId.CLAY)
+	{
+		float glint_off = off * 0.45f;
+		s_rounded_rect(
+			{
+				.x = f.rect.x - glint_off * 0.55f,
+				.y = f.rect.y - glint_off,
+				.width = f.rect.width,
+				.height = f.rect.height,
+			},
+			f.radius,
+			theme::with_alpha(look.ornament, 104)
+		);
+	}
+}
+
 fn bool style_is_dark(Theme* base)
 {
 	return !base.light;
@@ -586,6 +614,11 @@ fn void card_frame(CardFrame* frame)
 		case StyleId.TERMINAL:
 			terminal_card_frame(frame);
 	}
+}
+
+fn bool card_cover_body_fill_allowed(CardFrame* frame)
+{
+	return !frame.has_body_image;
 }
 
 fn void card_cover(CardFrame* frame, Rect* glyph, bool* draw_glyph)

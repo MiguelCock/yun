@@ -173,9 +173,11 @@ fn CardLook classic_card_look(Theme* base)
 fn void classic_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
-	s_rounded_rect(f.rect, f.radius, f.body);
-	if (f.has_images) return;
-	s_rounded_top(f.title, f.radius, f.title_fill);
+	if (!f.has_images)
+	{
+		s_rounded_rect(f.rect, f.radius, f.body);
+		s_rounded_top(f.title, f.radius, f.title_fill);
+	}
 	float body_h = f.rect.height - f.title.height;
 	if (body_h > 12.0f * f.px && f.rect.width * f.zoom >= 160.0f)
 	{
@@ -200,7 +202,10 @@ fn void classic_card_frame(CardFrame* f)
 			look.ornament
 		);
 	}
-	s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
+	if (look.has_border)
+	{
+		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
+	}
 }
 
 fn void classic_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)

@@ -30,14 +30,22 @@ fn void draw_texture(RLTexture2D tex, Rect dest, Rect source, RLColor tint)
 	rl::draw_texture_pro(tex, source, dest, { 0.0f, 0.0f }, 0.0f, tint);
 }
 
-fn bool draw_surface(SurfaceId id, Rect dest, float radius)
+fn float surface_clip_radius(Rect dest, float screen_radius, float zoom)
+{
+	float z     = zoom > 0.0f ? zoom : 1.0f;
+	float limit = math::min(dest.width, dest.height) * 0.5f * z;
+	if (limit <= 0.0f) return 0.0f;
+	return math::min(math::max(screen_radius, 0.0f), limit);
+}
+
+fn bool draw_surface(SurfaceId id, Rect dest, float radius, bool top_only)
 {
 	SurfaceConfig cfg = g_skin.surfaces[(int)id];
 	if (cfg.path.len == 0 || dest.width <= 0.0f || dest.height <= 0.0f) return false;
 	Asset* entry = find_asset(cfg.path);
 	if (!entry) return false;
 	touch_asset(entry);
-	return draw_asset(cfg, entry, dest, radius);
+	return draw_asset(cfg, entry, dest, radius, top_only);
 }
 
 fn int animated_frame(double now, int frame_count, float fps, float speed, bool reduced_motion)
@@ -59,7 +67,7 @@ fn RLColor surface_image_tint(SurfaceConfig cfg)
 	return tint;
 }
 
-fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
+fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, bool top_only)
 {
 	if (!entry.ok || entry.frames.len() == 0) return false;
 	int frame = animated_frame(rl::get_time(), (int)entry.frames.len(), cfg.fps, cfg.speed, ui::reduced_motion());
@@ -92,6 +100,8 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
 		g_clip.set_value(g_clip_rect, &rect, rl::RLShaderUniformDataType.VEC4);
 		float rad = radius;
 		g_clip.set_value(g_clip_radius, &rad, rl::RLShaderUniformDataType.FLOAT);
+		float top = top_only ? 1.0f : 0.0f;
+		g_clip.set_value(g_clip_top_only, &top, rl::RLShaderUniformDataType.FLOAT);
 	}
 	if (cfg.fit == SurfaceFit.TILE)
 	{
@@ -124,22 +134,39 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
 	if (g_clip_valid) rl::end_shader_mode();
 	if (cfg.scrim.a > 0)
 	{
-		rl::draw_rectangle_rounded(
-			dest,
-			radius > 0.0f ? math::min(1.0f, radius / math::min(dest.width, dest.height) * 2.0f) : 0.0f,
-			16,
-			cfg.scrim
-		);
+		if (top_only)
+		{
+			ui::rounded_top(dest, radius, cfg.scrim);
+		}
+		else
+		{
+			rl::draw_rectangle_rounded(
+				dest,
+				radius > 0.0f ? math::min(1.0f, radius / math::min(dest.width, dest.height) * 2.0f) : 0.0f,
+				16,
+				cfg.scrim
+			);
+		}
 	}
 	return true;
 }
 
 fn bool draw_screen(SurfaceId id, Rect dest, float radius)
 {
-	return draw_surface(id, dest, radius);
+	return draw_surface(id, dest, radius, false);
+}
+
+fn bool draw_screen_top(SurfaceId id, Rect dest, float radius)
+{
+	return draw_surface(id, dest, radius, true);
 }
 
 fn bool draw_world(SurfaceId id, Rect dest, float zoom, float radius)
 {
-	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f));
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), false);
+}
+
+fn bool draw_world_top(SurfaceId id, Rect dest, float zoom, float radius)
+{
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), true);
 }

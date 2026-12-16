@@ -214,27 +214,7 @@ fn CardLook clay_card_look(Theme* base)
 fn void clay_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
-	if (!f.has_images && look.has_shadow)
-	{
-		float off = look.shadow_offset * f.px;
-		s_rounded_rect(
-			{ .x = f.rect.x + off * 0.55f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
-			f.radius,
-			look.shadow
-		);
-		float glint_off = off * 0.45f;
-		s_rounded_rect(
-			{
-				.x = f.rect.x - glint_off * 0.55f,
-				.y = f.rect.y - glint_off,
-				.width = f.rect.width,
-				.height = f.rect.height
-			},
-			f.radius,
-			theme::with_alpha(look.ornament, 104)
-		);
-	}
-	s_rounded_rect(f.rect, f.radius, f.body);
+	if (!f.has_images) s_rounded_rect(f.rect, f.radius, f.body);
 	float pad_x = 8.0f * f.px;
 	float pad_y = 5.0f * f.px;
 	Rect pill = {
@@ -251,9 +231,12 @@ fn void clay_card_frame(CardFrame* f)
 		pill_radius,
 		theme::with_alpha(look.ornament_soft, 52)
 	);
-	RLColor pill_fill = f.title_fill;
-	if (f.focused) pill_fill = theme::mix(pill_fill, look.focus, 0.07f);
-	s_rounded_rect(pill, pill_radius, pill_fill);
+	if (!f.has_title_image)
+	{
+		RLColor pill_fill = f.title_fill;
+		if (f.focused) pill_fill = theme::mix(pill_fill, look.focus, 0.07f);
+		s_rounded_rect(pill, pill_radius, pill_fill);
+	}
 	float glint_h = math::max(1.0f, 1.5f * f.px);
 	RLColor glint = f.focused
 		? theme::with_alpha(theme::mix(look.ornament, look.focus, 0.40f), 115)
@@ -315,7 +298,7 @@ fn void clay_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	float well_radius = math::max(0.0f, f.radius - 8.0f * f.px);
 	RLColor role_ink  = clay_role_color(look, f.role, look.cover_bg);
 	RLColor fill      = f.open ? look.cover_bg : theme::mix(look.cover_bg, role_ink, 0.06f);
-	s_rounded_rect(well, well_radius, fill);
+	if (card_cover_body_fill_allowed(f)) s_rounded_rect(well, well_radius, fill);
 	float edge_inset = well_radius * 0.55f;
 	float bar_h      = math::max(1.0f, 2.0f * f.px);
 	s_rounded_rect(

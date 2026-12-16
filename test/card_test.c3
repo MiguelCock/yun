@@ -209,7 +209,7 @@ fn void test_card_title_layout_across_styles_and_zooms()
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
 		skin::set_preset("classic", settings::SettingLayer.PROJECT);
-		float[] zooms  = { 0.05f, 0.34f, 0.45f, 0.65f, 1.0f };
+		float[] zooms  = { 0.1f, 0.2f, 0.34f, 0.45f, 0.65f, 1.0f };
 		float[] widths = { 80.0f, 120.0f, 240.0f, 520.0f };
 		for (usz si = 0; si < CARD_TEST_STYLES.len; si++)
 		{
@@ -239,6 +239,18 @@ fn void test_card_title_layout_across_styles_and_zooms()
 					assert(l.content.x + l.content.width <= title.x + title.width + 0.001f);
 					assert(l.content.y + l.content.height <= title.y + title.height + 0.001f);
 					card_assert_layout_inside(l);
+					assert(l.content.height > 0.0f);
+					if (widths[wi] >= 520.0f)
+					{
+						assert(l.icon_visible && l.label_visible);
+						assert(l.maximize_visible && l.minimize_visible);
+						if (card.path.compare_to((String)"note.md") == 0) assert(l.preview_visible);
+					}
+					if (skin::card_style() == skin::CardStyle.CLAY && widths[wi] >= 240.0f)
+					{
+						assert(l.icon_visible && l.label_visible);
+						assert(l.maximize_visible && l.minimize_visible);
+					}
 					FileCard plain = card;
 					plain.path = (Path)"main.c3";
 					CardTitleLayout p = plain.title_layout((RLFont) { }, null, false, zoom);
@@ -305,44 +317,96 @@ fn void test_card_title_marker_hits_respect_visibility()
 			.open = true,
 			.path = (Path)"note.md",
 		};
-		Rect preview  = card.title_button_rect(0);
-		Rect maximize = card.title_button_rect(1);
-		Rect minimize = card.title_button_rect(2);
-		assert(card.preview_marker_hit({ preview.x + preview.width * 0.5f, preview.y + preview.height * 0.5f }));
-		assert(card.maximize_marker_hit({ maximize.x + maximize.width * 0.5f, maximize.y + maximize.height * 0.5f }));
-		assert(card.minimize_marker_hit({ minimize.x + minimize.width * 0.5f, minimize.y + minimize.height * 0.5f }));
-		card.path = (Path)"main.c3";
-		assert(!card.preview_marker_hit({ preview.x + preview.width * 0.5f, preview.y + preview.height * 0.5f }));
-		card.rect.width = 80.0f;
-		assert(!card.preview_marker_hit({ 0.0f, 10.0f }));
-		Rect narrow_min = card.title_button_rect(2);
-		Rect narrow_max = card.title_button_rect(1);
-		assert(card.minimize_marker_hit(
-			{ narrow_min.x + narrow_min.width * 0.5f, narrow_min.y + narrow_min.height * 0.5f }
+		Rect preview  = card.title_button_rect(0, 1.0f);
+		Rect maximize = card.title_button_rect(1, 1.0f);
+		Rect minimize = card.title_button_rect(2, 1.0f);
+		assert(card.preview_marker_hit(
+			{ preview.x + preview.width * 0.5f, preview.y + preview.height * 0.5f },
+			1.0f,
+			true
 		));
 		assert(card.maximize_marker_hit(
-			{ narrow_max.x + narrow_max.width * 0.5f, narrow_max.y + narrow_max.height * 0.5f }
+			{ maximize.x + maximize.width * 0.5f, maximize.y + maximize.height * 0.5f },
+			1.0f,
+			true
+		));
+		assert(card.minimize_marker_hit(
+			{ minimize.x + minimize.width * 0.5f, minimize.y + minimize.height * 0.5f },
+			1.0f,
+			true
+		));
+		assert(!card.preview_marker_hit(
+			{ preview.x + preview.width * 0.5f, preview.y + preview.height * 0.5f },
+			1.0f,
+			false
+		));
+		assert(!card.maximize_marker_hit(
+			{ maximize.x + maximize.width * 0.5f, maximize.y + maximize.height * 0.5f },
+			1.0f,
+			false
+		));
+		assert(!card.minimize_marker_hit(
+			{ minimize.x + minimize.width * 0.5f, minimize.y + minimize.height * 0.5f },
+			1.0f,
+			false
+		));
+		card.path = (Path)"main.c3";
+		assert(!card.preview_marker_hit(
+			{ preview.x + preview.width * 0.5f, preview.y + preview.height * 0.5f },
+			1.0f,
+			true
+		));
+		card.rect.width = 80.0f;
+		assert(!card.preview_marker_hit({ 0.0f, 10.0f }, 1.0f, true));
+		Rect narrow_min = card.title_button_rect(2, 1.0f);
+		Rect narrow_max = card.title_button_rect(1, 1.0f);
+		assert(card.minimize_marker_hit(
+			{ narrow_min.x + narrow_min.width * 0.5f, narrow_min.y + narrow_min.height * 0.5f },
+			1.0f,
+			true
+		));
+		assert(card.maximize_marker_hit(
+			{ narrow_max.x + narrow_max.width * 0.5f, narrow_max.y + narrow_max.height * 0.5f },
+			1.0f,
+			true
 		));
 		card.rect.width = 20.0f;
-		assert(!card.maximize_marker_hit({ 5.0f, 10.0f }));
-		assert(!card.minimize_marker_hit({ 5.0f, 10.0f }));
+		assert(!card.maximize_marker_hit({ 5.0f, 10.0f }, 1.0f, true));
+		assert(!card.minimize_marker_hit({ 5.0f, 10.0f }, 1.0f, true));
 		card.rect.width = 240.0f;
 		card.path = (Path)"note.md";
 		skin::set_card_style(skin::CardStyle.CLAY, settings::SettingLayer.PROJECT);
-		card.layout_zoom = 0.34f;
-		Rect clay_max  = card.title_button_rect(1);
-		Rect clay_min  = card.title_button_rect(2);
-		Rect clay_prev = card.title_button_rect(0);
-		assert(!card.preview_marker_hit(
-			{ clay_prev.x + clay_prev.width * 0.5f, clay_prev.y + clay_prev.height * 0.5f }
+		float clay_zoom = 0.34f;
+		Rect clay_max   = card.title_button_rect(1, clay_zoom);
+		Rect clay_min   = card.title_button_rect(2, clay_zoom);
+		Rect clay_prev  = card.title_button_rect(0, clay_zoom);
+		assert(card.preview_marker_hit(
+			{ clay_prev.x + clay_prev.width * 0.5f, clay_prev.y + clay_prev.height * 0.5f },
+			clay_zoom,
+			true
 		));
-		assert(!card.maximize_marker_hit({ clay_max.x + clay_max.width * 0.5f, clay_max.y + clay_max.height * 0.5f }));
-		assert(!card.minimize_marker_hit({ clay_min.x + clay_min.width * 0.5f, clay_min.y + clay_min.height * 0.5f }));
-		card.layout_zoom = 1.0f;
-		clay_max = card.title_button_rect(1);
-		clay_min = card.title_button_rect(2);
-		assert(card.maximize_marker_hit({ clay_max.x + clay_max.width * 0.5f, clay_max.y + clay_max.height * 0.5f }));
-		assert(card.minimize_marker_hit({ clay_min.x + clay_min.width * 0.5f, clay_min.y + clay_min.height * 0.5f }));
+		assert(card.maximize_marker_hit(
+			{ clay_max.x + clay_max.width * 0.5f, clay_max.y + clay_max.height * 0.5f },
+			clay_zoom,
+			true
+		));
+		assert(card.minimize_marker_hit(
+			{ clay_min.x + clay_min.width * 0.5f, clay_min.y + clay_min.height * 0.5f },
+			clay_zoom,
+			true
+		));
+		Rect clay_far_max = card.title_button_rect(1, 0.1f);
+		Rect clay_far_min = card.title_button_rect(2, 0.1f);
+		assert(card.maximize_marker_hit(
+			{ clay_far_max.x + clay_far_max.width * 0.5f, clay_far_max.y + clay_far_max.height * 0.5f },
+			0.1f,
+			true
+		));
+		assert(card.minimize_marker_hit(
+			{ clay_far_min.x + clay_far_min.width * 0.5f, clay_far_min.y + clay_far_min.height * 0.5f },
+			0.1f,
+			true
+		));
 	};
 }
 
@@ -490,4 +554,50 @@ fn void test_card_surface_regions_and_radius()
 	assert(math::is_approx(card_surface_clip_radius(region, 22.0f, 2.0f), 22.0f, 0.001f));
 	assert(math::is_approx(card_surface_clip_radius(region, 22.0f, 0.0f), 20.0f, 0.001f));
 	assert(card_surface_clip_radius(region, 0.0f, 1.0f) == 0.0f);
+
+	Rect far_dest = { .x = 0.0f, .y = 0.0f, .width = 400.0f, .height = 260.0f };
+	float far     = 0.1f;
+	float clipped = card_surface_clip_radius(far_dest, 22.0f, far);
+	assert(math::is_approx(clipped, 13.0f, 0.001f));
+	assert(math::is_approx(clipped / far, 130.0f, 0.001f));
+}
+
+fn void test_card_surface_body_and_title_image_flags()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+
+		skin::set_surface_image(skin::SurfaceId.CARD, "card.png", settings::SettingLayer.PROJECT);
+		CardSurfacePlan card_plan = card_surface_plan(true, true);
+		assert(card_surface_body_image(card_plan, true) && card_surface_body_image(card_plan, false));
+		assert(card_surface_title_image(card_plan));
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, "title.png", settings::SettingLayer.PROJECT);
+		CardSurfacePlan title_plan = card_surface_plan(false, true);
+		assert(!card_surface_body_image(title_plan, false));
+		assert(card_surface_title_image(title_plan));
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, "closed.png", settings::SettingLayer.PROJECT);
+		CardSurfacePlan closed_plan = card_surface_plan(false, true);
+		assert(card_surface_body_image(closed_plan, false));
+		assert(!card_surface_body_image(card_surface_plan(true, true), true));
+		assert(!card_surface_title_image(closed_plan));
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, "editor.png", settings::SettingLayer.PROJECT);
+		CardSurfacePlan editor_plan = card_surface_plan(true, true);
+		assert(card_surface_body_image(editor_plan, true));
+		assert(!card_surface_body_image(card_surface_plan(false, true), false));
+		assert(!card_surface_title_image(editor_plan));
+		assert(editor_surface_active(true, true));
+		assert(!editor_surface_active(false, true));
+	};
 }

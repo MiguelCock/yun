@@ -211,17 +211,11 @@ fn CardLook terminal_card_look(Theme* base)
 fn void terminal_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
-	if (!f.has_images && look.has_shadow)
+	if (!f.has_images)
 	{
-		float off = look.shadow_offset * f.px;
-		s_rounded_rect(
-			{ .x = f.rect.x + off * 0.55f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
-			f.radius,
-			look.shadow
-		);
+		s_rounded_rect(f.rect, f.radius, f.body);
+		s_rounded_top(f.title, f.radius, f.title_fill);
 	}
-	s_rounded_rect(f.rect, f.radius, f.body);
-	s_rounded_top(f.title, f.radius, f.title_fill);
 	float body_y = f.title.y + f.title.height;
 	float body_h = f.rect.y + f.rect.height - body_y;
 	if (body_h > 0.0f && f.rect.width > 0.0f)
@@ -236,19 +230,19 @@ fn void terminal_card_frame(CardFrame* f)
 			theme::with_alpha(look.border, 170)
 		);
 	}
-	if (!f.has_images)
+	float inset = 3.0f * f.px;
+	Rect bezel = {
+		.x = f.rect.x + inset,
+		.y = body_y + inset,
+		.width = f.rect.width - inset * 2.0f,
+		.height = body_h - inset * 2.0f,
+	};
+	if (bezel.width > 2.0f * f.px && bezel.height > 2.0f * f.px)
 	{
-		float inset = 3.0f * f.px;
-		Rect bezel = {
-			.x = f.rect.x + inset,
-			.y = body_y + inset,
-			.width = f.rect.width - inset * 2.0f,
-			.height = body_h - inset * 2.0f,
-		};
-		if (bezel.width > 2.0f * f.px && bezel.height > 2.0f * f.px)
-		{
-			s_rounded_rect_lines(bezel, 0.0f, 1.0f * f.px, theme::with_alpha(look.ornament_soft, 110));
-		}
+		s_rounded_rect_lines(bezel, 0.0f, 1.0f * f.px, theme::with_alpha(look.ornament_soft, 110));
+	}
+	if (look.has_border)
+	{
 		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
 	}
 }
@@ -270,12 +264,13 @@ fn void terminal_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 		.height = math::max(0.0f, body_h - inset_y * 2.0f),
 	};
 	if (screen.width <= 2.0f || screen.height <= 2.0f) return;
+	bool fill_allowed = card_cover_body_fill_allowed(f);
 	if (f.open)
 	{
-		s_rounded_rect(screen, 0.0f, look.cover_bg);
+		if (fill_allowed) s_rounded_rect(screen, 0.0f, look.cover_bg);
 		return;
 	}
-	s_rounded_rect(screen, 0.0f, look.cover_bg);
+	if (fill_allowed) s_rounded_rect(screen, 0.0f, look.cover_bg);
 	s_rounded_rect_lines(screen, 0.0f, 1.0f * f.px, theme::with_alpha(look.ornament_soft, 150));
 	int scan = 0;
 	for (float sy = screen.y + 5.0f * f.px; sy < screen.y + screen.height - 1.0f * f.px && scan < 24; sy += 6.0f * f.px)

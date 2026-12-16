@@ -173,17 +173,11 @@ fn CardLook glass_card_look(Theme* base)
 fn void glass_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
-	if (!f.has_images && look.has_shadow)
+	if (!f.has_images)
 	{
-		float off = look.shadow_offset * f.px;
-		s_rounded_rect(
-			{ .x = f.rect.x + off * 0.55f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
-			f.radius,
-			look.shadow
-		);
+		s_rounded_rect(f.rect, f.radius, f.body);
+		s_rounded_top(f.title, f.radius, f.title_fill);
 	}
-	s_rounded_rect(f.rect, f.radius, f.body);
-	s_rounded_top(f.title, f.radius, f.title_fill);
 	rl::draw_rectangle_rec(
 		{
 			.x = f.rect.x + f.radius + 2.0f * f.px,
@@ -209,7 +203,7 @@ fn void glass_card_frame(CardFrame* f)
 		{ f.rect.x + f.rect.width * 0.18f, f.rect.y + f.rect.height * 0.55f },
 		theme::with_alpha(look.ornament, 20)
 	);
-	if (!f.has_images)
+	if (look.has_border)
 	{
 		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
 	}

@@ -420,13 +420,13 @@ fn Rect inner_rect(Rect card_rect, EditorMetrics metrics)
 	};
 }
 
-fn CardRegion region_at(FileCard* card, RLVector2 world, EditorMetrics metrics, RLCamera2D camera)
+fn CardRegion region_at(FileCard* card, RLVector2 world, EditorMetrics metrics, RLCamera2D camera, bool title_buttons)
 {
 	if (!card.contains(world)) return CardRegion.NONE;
 	if (card.resize_handle_at(world, camera) >= 0) return CardRegion.HANDLE;
-	if (card.preview_marker_hit(world)) return CardRegion.PREVIEW;
-	if (card.maximize_marker_hit(world)) return CardRegion.MAXIMIZE;
-	if (card.minimize_marker_hit(world)) return CardRegion.MINIMIZE;
+	if (card.preview_marker_hit(world, camera.zoom, title_buttons)) return CardRegion.PREVIEW;
+	if (card.maximize_marker_hit(world, camera.zoom, title_buttons)) return CardRegion.MAXIMIZE;
+	if (card.minimize_marker_hit(world, camera.zoom, title_buttons)) return CardRegion.MINIMIZE;
 	if (card.open && world[1] >= card.rect.y + ui::pxf(card::CARD_TITLE_HEIGHT)) return CardRegion.BODY;
 	return CardRegion.TITLE;
 }

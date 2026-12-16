@@ -217,17 +217,11 @@ fn void paper_card_frame(CardFrame* f)
 	Theme* base   = theme::base();
 	bool dark     = style_is_dark(base);
 	CardLook look = card_look();
-	if (!f.has_images && look.has_shadow)
+	if (!f.has_images)
 	{
-		float off = look.shadow_offset * f.px;
-		s_rounded_rect(
-			{ .x = f.rect.x + off * 0.45f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
-			f.radius,
-			look.shadow
-		);
+		s_rounded_rect(f.rect, f.radius, f.body);
+		s_rounded_top(f.title, f.radius, f.title_fill);
 	}
-	s_rounded_rect(f.rect, f.radius, f.body);
-	s_rounded_top(f.title, f.radius, f.title_fill);
 	rl::draw_rectangle_rec(
 		{
 			.x = f.rect.x,
@@ -237,7 +231,7 @@ fn void paper_card_frame(CardFrame* f)
 		},
 		theme::with_alpha(look.ornament, 215)
 	);
-	if (!f.has_images)
+	if (look.has_border)
 	{
 		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
 	}
@@ -368,6 +362,20 @@ fn void paper_cover_image(CardFrame* f)
 	);
 }
 
+fn void paper_cover_ear(CardFrame* f, CardLook look)
+{
+	float px     = f.px;
+	float body_h = f.rect.height - f.title.height;
+	float ear    = math::min(16.0f * px, body_h * 0.24f);
+	if (ear < 2.0f * px) return;
+	rl::draw_triangle(
+		{ f.rect.x + f.rect.width - ear, f.rect.y + f.rect.height },
+		{ f.rect.x + f.rect.width, f.rect.y + f.rect.height - ear },
+		{ f.rect.x + f.rect.width, f.rect.y + f.rect.height },
+		theme::mix(look.body, look.border, 0.28f)
+	);
+}
+
 fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
@@ -389,7 +397,14 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	}
 	if (f.role == 2)
 	{
-		paper_cover_image(f);
+		if (card_cover_body_fill_allowed(f))
+		{
+			paper_cover_image(f);
+		}
+		else
+		{
+			paper_cover_ear(f, look);
+		}
 		return;
 	}
 	bool glyph_role = f.role == 0 || f.role == 1 || f.role == 3 || f.role == 5;
@@ -423,15 +438,7 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 			);
 		}
 	}
-	if (ear >= 2.0f * px)
-	{
-		rl::draw_triangle(
-			{ f.rect.x + f.rect.width - ear, f.rect.y + f.rect.height },
-			{ f.rect.x + f.rect.width, f.rect.y + f.rect.height - ear },
-			{ f.rect.x + f.rect.width, f.rect.y + f.rect.height },
-			theme::mix(look.body, look.border, 0.28f)
-		);
-	}
+	paper_cover_ear(f, look);
 }
 
 fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)

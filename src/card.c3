@@ -46,7 +46,6 @@ struct FileCard
 	bool preview;
 	float preview_scroll;
 	markdown::View* view;
-	float layout_zoom;
 }
 
 enum FileRole : int
@@ -283,16 +282,6 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 	icons::draw_builtin_file_icon(b, color);
 }
 
-fn RLColor card_body_fill()
-{
-	return style::card_look().body;
-}
-
-fn RLColor card_title_fill()
-{
-	return style::card_look().title;
-}
-
 struct CardSurfacePlan
 {
 	bool active;
@@ -320,6 +309,17 @@ fn CardSurfacePlan card_surface_plan(bool open, bool selected)
 	return plan;
 }
 
+fn bool card_surface_body_image(CardSurfacePlan plan, bool open)
+{
+	if (!plan.active) return false;
+	return plan.card_base || (open ? plan.editor_body : plan.closed_body);
+}
+
+fn bool card_surface_title_image(CardSurfacePlan plan)
+{
+	return plan.active && (plan.card_base || plan.card_title);
+}
+
 fn Rect card_title_rect(Rect r)
 {
 	return {
@@ -343,10 +343,7 @@ fn Rect card_closed_body_rect(Rect r, Rect title)
 
 fn float card_surface_clip_radius(Rect dest, float screen_radius, float zoom)
 {
-	float z     = zoom > 0.0f ? zoom : 1.0f;
-	float limit = math::min(dest.width, dest.height) * 0.5f * z;
-	if (limit <= 0.0f) return 0.0f;
-	return math::min(math::max(screen_radius, 0.0f), limit);
+	return skin::surface_clip_radius(dest, screen_radius, zoom);
 }
 
 fn void draw_card_surface_base(
@@ -379,9 +376,15 @@ fn void draw_card_surface_base(
 		ui::rounded_top(title, radius, title_fill);
 		if (plan.card_title)
 		{
-			skin::draw_world(skin::SurfaceId.CARD_TITLE, title, z, card_surface_clip_radius(title, base_radius, z));
+			skin::draw_world_top(skin::SurfaceId.CARD_TITLE, title, z, card_surface_clip_radius(title, base_radius, z));
 		}
 	}
+}
+
+fn bool editor_surface_active(bool open, bool selected)
+{
+	CardSurfacePlan plan = card_surface_plan(open, selected);
+	return plan.editor_body;
 }
 
 fn void draw_editor_surface(Rect area, float zoom, bool open, bool selected)
@@ -430,12 +433,13 @@ fn Rect card_title_content_rect(Rect r, bool pill, float radius_token, float zoo
 	if (r.width <= 0.0f || title_h <= 0.0f) return { .x = r.x, .y = r.y, .width = 0.0f, .height = 0.0f };
 	if (pill)
 	{
-		float inset_x = 8.0f * px;
-		float inset_y = 6.0f * px;
+		float inset_x = math::min(8.0f * px, math::min(r.width * 0.2f, title_h * 0.3f));
+		float inset_y = math::min(6.0f * px, title_h * 0.2f);
+		float inset_b = math::min(4.0f * px, title_h * 0.15f);
 		float x0      = math::clamp(r.x + inset_x, r.x, r.x + r.width);
 		float x1      = math::clamp(r.x + r.width - inset_x, x0, r.x + r.width);
 		float y0      = math::clamp(r.y + inset_y, r.y, r.y + title_h);
-		float y1      = math::clamp(r.y + title_h - 4.0f * px, y0, r.y + title_h);
+		float y1      = math::clamp(r.y + title_h - inset_b, y0, r.y + title_h);
 		return { .x = x0, .y = y0, .width = math::max(0.0f, x1 - x0), .height = math::max(0.0f, y1 - y0) };
 	}
 	float inset_x = 0.0f;
@@ -609,11 +613,6 @@ fn CardTitleLayout card_title_layout_in_rect(
 	return layout;
 }
 
-fn float FileCard.title_zoom(&self)
-{
-	return self.layout_zoom > 0.0f ? self.layout_zoom : 1.0f;
-}
-
 fn Rect FileCard.title_content_rect(&self, float zoom)
 {
 	Rect r               = self.effective_rect();
@@ -621,15 +620,16 @@ fn Rect FileCard.title_content_rect(&self, float zoom)
 	return card_title_content_rect(r, skin::card_style() == skin::CardStyle.CLAY, look.radius, zoom);
 }
 
-fn Rect FileCard.title_button_rect(&self, int slot)
+fn CardTitleButtons FileCard.title_buttons_at(&self, float zoom)
+{
+	float z = zoom > 0.0f ? zoom : 1.0f;
+	return card_title_buttons(self.title_content_rect(z), markdown::is_markdown_path((String)self.path), z);
+}
+
+fn Rect FileCard.title_button_rect(&self, int slot, float zoom)
 {
 	if (slot < 0 || slot > 2) return { 0, 0, 0, 0 };
-	Rect content = self.title_content_rect(self.title_zoom());
-	CardTitleButtons buttons = card_title_buttons(
-		content,
-		markdown::is_markdown_path((String)self.path),
-		self.title_zoom()
-	);
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
 	if (slot == 0) return buttons.preview;
 	if (slot == 1) return buttons.maximize;
 	return buttons.minimize;
@@ -638,7 +638,6 @@ fn Rect FileCard.title_button_rect(&self, int slot)
 fn CardTitleLayout FileCard.title_layout(&self, RLFont font, git::GitEntry* git_entry, bool focus_mode, float zoom)
 {
 	if (zoom <= 0.0f) zoom = 1.0f;
-	self.layout_zoom = zoom;
 	Rect content     = self.title_content_rect(zoom);
 	char badge_char  = ' ';
 	float badge_size = 0.0f;
@@ -669,22 +668,24 @@ fn CardTitleLayout FileCard.title_layout(&self, RLFont font, git::GitEntry* git_
 	);
 }
 
-fn bool FileCard.preview_marker_hit(&self, RLVector2 world)
+fn bool FileCard.preview_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
 {
-	if (!markdown::is_markdown_path((String)self.path)) return false;
-	CardTitleButtons buttons = card_title_buttons(self.title_content_rect(self.title_zoom()), true, self.title_zoom());
+	if (!title_buttons || !markdown::is_markdown_path((String)self.path)) return false;
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
 	return buttons.preview_visible && rect_has_point(buttons.preview, world);
 }
 
-fn bool FileCard.maximize_marker_hit(&self, RLVector2 world)
+fn bool FileCard.maximize_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
 {
-	CardTitleButtons buttons = card_title_buttons(self.title_content_rect(self.title_zoom()), false, self.title_zoom());
+	if (!title_buttons) return false;
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
 	return buttons.maximize_visible && rect_has_point(buttons.maximize, world);
 }
 
-fn bool FileCard.minimize_marker_hit(&self, RLVector2 world)
+fn bool FileCard.minimize_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
 {
-	CardTitleButtons buttons = card_title_buttons(self.title_content_rect(self.title_zoom()), false, self.title_zoom());
+	if (!title_buttons) return false;
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
 	return buttons.minimize_visible && rect_has_point(buttons.minimize, world);
 }
 
@@ -727,22 +728,6 @@ fn RLColor card_ui_hover()
 fn RLColor card_ui_pressed()
 {
 	return style::card_look().ui_pressed;
-}
-
-fn RLColor card_focus_color()
-{
-	return style::card_look().focus;
-}
-
-fn RLColor card_border_color(bool focused)
-{
-	style::CardLook look = style::card_look();
-	return focused ? look.focus : look.border;
-}
-
-fn RLColor card_title_text_color()
-{
-	return style::card_look().text;
 }
 
 fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool hovered, bool pressed, float zoom)
@@ -832,6 +817,60 @@ fn CardLeftBars card_left_bars(
 	return bars;
 }
 
+fn style::CardFrame card_frame_make(
+	Rect r,
+	Rect title,
+	float zoom,
+	bool open,
+	bool focused,
+	bool selected,
+	bool hovered,
+	int role,
+	style::CardLook look,
+	CardSurfacePlan plan
+)
+{
+	float z      = zoom > 0.0f ? zoom : 1.0f;
+	float radius = ui::style_card_radius() / z;
+	return {
+		.rect = r,
+		.title = title,
+		.radius = radius,
+		.px = ui::pxf(1.0f),
+		.zoom = z,
+		.open = open,
+		.focused = focused,
+		.selected = selected,
+		.hovered = hovered,
+		.has_images = plan.active,
+		.has_body_image = card_surface_body_image(plan, open),
+		.has_title_image = card_surface_title_image(plan),
+		.role = role,
+		.body = look.body,
+		.title_fill = look.title,
+		.border = focused ? look.focus : look.border,
+		.accent = look.accent,
+	};
+}
+
+fn void draw_card_frame_plan(style::CardFrame* frame, style::CardLook look, CardSurfacePlan plan)
+{
+	style::card_shadow(frame);
+	if (plan.active)
+	{
+		draw_card_surface_base(
+			frame.rect,
+			frame.title,
+			frame.zoom,
+			ui::style_card_radius(),
+			look.body,
+			look.title,
+			plan
+		);
+	}
+	style::card_frame(frame);
+}
+
 fn void FileCard.draw(
 	&self,
 	bool focused,
@@ -845,66 +884,36 @@ fn void FileCard.draw(
 	float zoom               = camera.zoom > 0.0f ? camera.zoom : 1.0f;
 	Rect r                   = self.effective_rect();
 	style::CardLook look     = style::card_look();
-	float base_radius        = ui::style_card_radius();
-	float radius             = base_radius / zoom;
-	float px                 = 1.0f / zoom;
 	CardSurfacePlan plan     = card_surface_plan(self.open, selected);
 	Rect title               = card_title_rect(r);
 	FileRole role            = file_role((String)self.path);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(ui::font(), git_entry, focus_mode, zoom);
-	style::CardFrame frame = {
-		.rect = r,
-		.title = title,
-		.radius = radius,
-		.px = ui::pxf(1.0f),
-		.zoom = zoom,
-		.open = self.open,
-		.focused = focused,
-		.selected = selected,
-		.hovered = rect_has_point(r, mouse_world),
-		.has_images = plan.active,
-		.role = (int)role,
-		.body = look.body,
-		.title_fill = look.title,
-		.border = focused ? look.focus : look.border,
-		.accent = look.accent,
-	};
-	if (plan.active)
-	{
-		RLColor body       = look.body;
-		RLColor title_fill = look.title;
-		body.a = 255;
-		title_fill.a = 255;
-		draw_card_surface_base(r, title, zoom, base_radius, body, title_fill, plan);
-		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), frame.border);
-	}
-	else
-	{
-		style::card_frame(&frame);
-	}
+	style::CardFrame frame = card_frame_make(
+		r,
+		title,
+		zoom,
+		self.open,
+		focused,
+		selected,
+		rect_has_point(r, mouse_world),
+		(int)role,
+		look,
+		plan
+	);
+	draw_card_frame_plan(&frame, look, plan);
 	RLColor language_accent = skin::language_colors()
 		? skin::language_color((String)self.path)
 		: theme::current().icon_tint;
 	RLColor accent          = role_color(role, language_accent);
 	Rect glyph_rect         = { 0, 0, 0, 0 };
 	bool draw_glyph         = false;
-	if (!self.open)
-	{
-		if (!plan.closed_body)
-		{
-			style::card_cover(&frame, &glyph_rect, &draw_glyph);
-			if (draw_glyph) draw_role_glyph(role, glyph_rect, accent);
-		}
-	}
-	else
-	{
-		style::card_cover(&frame, &glyph_rect, &draw_glyph);
-	}
+	style::card_cover(&frame, &glyph_rect, &draw_glyph);
+	if (draw_glyph) draw_role_glyph(role, glyph_rect, accent);
 	bool has_git      = git_entry != null;
 	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
 	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
-	CardLeftBars bars = card_left_bars(r, title.height, radius, bar_x, bar_size, look.has_spine, has_git);
+	CardLeftBars bars = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
 	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, accent);
 	RLColor git_body_color = accent;
 	if (git_entry)
@@ -1016,64 +1025,25 @@ fn void FileCard.draw(
 fn void FileCard.draw_lod(&self, float zoom, bool selected)
 {
 	if (zoom <= 0.0f) zoom = 1.0f;
-	Rect r               = self.effective_rect();
-	style::CardLook look = style::card_look();
-	float base_radius    = ui::style_card_radius();
-	float radius         = base_radius / zoom;
-	CardSurfacePlan plan = card_surface_plan(self.open, selected);
-	if (look.has_shadow)
-	{
-		float off = look.shadow_offset / zoom;
-		ui::rounded_rect({ r.x + off * 0.55f, r.y + off, r.width, r.height }, radius, look.shadow);
-	}
-	RLColor body       = look.body;
-	RLColor title_fill = look.title;
-	if (plan.active)
-	{
-		body.a = 255;
-		title_fill.a = 255;
-	}
-	Rect title = card_title_rect(r);
-	draw_card_surface_base(r, title, zoom, base_radius, body, title_fill, plan);
-	if (look.has_border)
-	{
-		float thickness = screen_thickness(1.0f, zoom);
-		float max_t     = math::min(r.width, r.height) * 0.08f;
-		if (thickness > max_t) thickness = max_t;
-		if (thickness > 0.0f) ui::rounded_rect_lines(r, radius, thickness, look.border);
-	}
+	Rect r                 = self.effective_rect();
+	style::CardLook look   = style::card_look();
+	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
+	Rect title             = card_title_rect(r);
+	int role               = (int)file_role((String)self.path);
+	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, role, look, plan);
+	draw_card_frame_plan(&frame, look, plan);
 }
 
 fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, git::GitStatus* git_status)
 {
 	if (zoom <= 0.0f) zoom = 1.0f;
-	Rect r               = self.effective_rect();
-	style::CardLook look = style::card_look();
-	float base_radius    = ui::style_card_radius();
-	float radius         = base_radius / zoom;
-	CardSurfacePlan plan = card_surface_plan(self.open, selected);
-	if (look.has_shadow)
-	{
-		float off = look.shadow_offset / zoom;
-		ui::rounded_rect({ r.x + off * 0.55f, r.y + off, r.width, r.height }, radius, look.shadow);
-	}
-	RLColor body       = look.body;
-	RLColor title_fill = look.title;
-	if (plan.active)
-	{
-		body.a = 255;
-		title_fill.a = 255;
-	}
-	Rect title = card_title_rect(r);
-	draw_card_surface_base(r, title, zoom, base_radius, body, title_fill, plan);
-	if (look.has_border)
-	{
-		float thickness = screen_thickness(1.0f, zoom);
-		float max_t     = math::min(r.width, r.height) * 0.08f;
-		if (thickness > max_t) thickness = max_t;
-		if (thickness > 0.0f) ui::rounded_rect_lines(r, radius, thickness, look.border);
-	}
-	FileRole role            = file_role((String)self.path);
+	Rect r                 = self.effective_rect();
+	style::CardLook look   = style::card_look();
+	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
+	Rect title             = card_title_rect(r);
+	FileRole role          = file_role((String)self.path);
+	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, (int)role, look, plan);
+	draw_card_frame_plan(&frame, look, plan);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
 	RLColor language_accent  = skin::language_colors()
@@ -1083,7 +1053,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	bool has_git             = git_entry != null;
 	float bar_x              = layout.content.width > 0.0f ? layout.content.x : r.x;
 	float bar_size           = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
-	CardLeftBars bars        = card_left_bars(r, title.height, radius, bar_x, bar_size, look.has_spine, has_git);
+	CardLeftBars bars        = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
 	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, accent);
 	if (bars.git_visible)
 	{

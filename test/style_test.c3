@@ -218,3 +218,10 @@ fn void test_profiles_have_distinct_geometry()
 		assert(blueprint_radius == 0.0f);
 	};
 }
+fn void test_card_cover_body_fill_guard()
+{
+	CardFrame frame = { .has_body_image = true };
+	assert(!card_cover_body_fill_allowed(&frame));
+	frame.has_body_image = false;
+	assert(card_cover_body_fill_allowed(&frame));
+}

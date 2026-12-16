@@ -347,6 +347,11 @@ fn FolderGeometry folder_geometry(Rect bounds, style::FolderLook look, float zoo
 	return g;
 }
 
+fn float folder_surface_clip_radius(Rect dest, style::FolderLook look, float zoom)
+{
+	return skin::surface_clip_radius(dest, look.radius, zoom);
+}
+
 fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 {
 	FolderCluster cluster  = self.folders[index];
@@ -385,8 +390,13 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		}
 		if (show_images)
 		{
-			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, radius);
-			skin::draw_world(skin::SurfaceId.FOLDER_TITLE, g.header, zoom, radius);
+			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, folder_surface_clip_radius(bounds, look, zoom));
+			skin::draw_world_top(
+				skin::SurfaceId.FOLDER_TITLE,
+				g.header,
+				zoom,
+				folder_surface_clip_radius(g.header, look, zoom)
+			);
 		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
@@ -444,8 +454,13 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		draw_folder_tab(g.header, radius, look.panel);
 		if (show_images)
 		{
-			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, radius);
-			skin::draw_world(skin::SurfaceId.FOLDER_TITLE, g.header, zoom, radius);
+			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, folder_surface_clip_radius(bounds, look, zoom));
+			skin::draw_world_top(
+				skin::SurfaceId.FOLDER_TITLE,
+				g.header,
+				zoom,
+				folder_surface_clip_radius(g.header, look, zoom)
+			);
 		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
@@ -661,6 +676,18 @@ fn CardLodMode card_lod_mode(bool focused, bool selected, bool hovered, float on
 	if (!focused && on_screen_width < CARD_LOD_MIN_PX) return CardLodMode.SIMPLE;
 	if (!focused && on_screen_width < CARD_DETAIL_MIN_PX && !selected && !hovered) return CardLodMode.TITLE;
 	return CardLodMode.DETAIL;
+}
+
+fn CardLodMode Project.card_lod_at(&self, int index, float zoom)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return CardLodMode.DETAIL;
+	bool stack        = self.card_layout != CardLayout.GRID;
+	bool focus_live   = self.editing || self.focus_card >= 0;
+	bool is_focused   = index == self.focused && (!stack || focus_live);
+	bool is_selected  = index == self.selected;
+	bool is_hovered   = index == self.hover_card;
+	float on_screen_w = self.cards[index].rect.width * zoom;
+	return card_lod_mode(is_focused, is_selected, is_hovered, on_screen_w);
 }
 
 fn void Project.draw_cards(
@@ -898,6 +925,7 @@ fn void Project.draw_cards(
 				camera,
 				inlay_hints
 			);
+			bool editor_surface = card::editor_surface_active(card.open, image_selected);
 			editor::draw_gutter(
 				card.buffer,
 				gutter,
@@ -907,7 +935,7 @@ fn void Project.draw_cards(
 				editor_font,
 				metrics.font_size,
 				ui::style_editor_gutter_text(),
-				ui::style_editor_gutter_bg()
+				editor::gutter_fill_color(ui::style_editor_gutter_bg(), editor_surface)
 			);
 			if (self.jump_path.len > 0 && self.jump_path.compare_to((String)card.path) == 0)
 			{

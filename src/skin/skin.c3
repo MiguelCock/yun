@@ -171,6 +171,7 @@ bool g_state_ready;
 bool g_graphics_ready;
 int g_clip_rect;
 int g_clip_radius;
+int g_clip_top_only;
 
 fn void init(Allocator allocator)
 {
@@ -205,14 +206,23 @@ fn void init(Allocator allocator)
 		"uniform vec4 colDiffuse;\n"
 		"uniform vec4 u_rect;\n"
 		"uniform float u_radius;\n"
+		"uniform float u_top_only;\n"
 		"out vec4 finalColor;\n"
 		"void main() {\n"
 		"  if (u_radius > 0.0) {\n"
 		"    vec2 halfSize = u_rect.zw * 0.5;\n"
 		"    vec2 p = fragPos - u_rect.xy - halfSize;\n"
-		"    vec2 q = abs(p) - (halfSize - vec2(u_radius));\n"
-		"    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - u_radius;\n"
-		"    if (d > 0.0) discard;\n"
+		"    if (u_top_only > 0.5) {\n"
+		"      if (abs(p.x) > halfSize.x || abs(p.y) > halfSize.y) discard;\n"
+		"      float r = min(u_radius, min(halfSize.x, halfSize.y));\n"
+		"      vec2 corner = vec2(halfSize.x - r, -(halfSize.y - r));\n"
+		"      vec2 tp = vec2(abs(p.x), p.y);\n"
+		"      if (r > 0.0 && tp.x > corner.x && tp.y < corner.y && distance(tp, corner) > r) discard;\n"
+		"    } else {\n"
+		"      vec2 q = abs(p) - (halfSize - vec2(u_radius));\n"
+		"      float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - u_radius;\n"
+		"      if (d > 0.0) discard;\n"
+		"    }\n"
 		"  }\n"
 		"  finalColor = texture(texture0, fragTexCoord) * fragColor * colDiffuse;\n"
 		"}\n";
@@ -222,6 +232,7 @@ fn void init(Allocator allocator)
 	{
 		g_clip_rect = g_clip.get_location("u_rect");
 		g_clip_radius = g_clip.get_location("u_radius");
+		g_clip_top_only = g_clip.get_location("u_top_only");
 	}
 	g_graphics_ready = true;
 }

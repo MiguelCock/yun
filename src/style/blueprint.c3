@@ -187,17 +187,11 @@ fn void blueprint_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
 	float px      = f.px;
-	if (!f.has_images && look.has_shadow)
+	if (!f.has_images)
 	{
-		float off = look.shadow_offset * px;
-		s_rounded_rect(
-			{ .x = f.rect.x + off * 0.55f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
-			f.radius,
-			look.shadow
-		);
+		s_rounded_rect(f.rect, f.radius, f.body);
+		rl::draw_rectangle_rec(f.title, f.title_fill);
 	}
-	s_rounded_rect(f.rect, f.radius, f.body);
-	rl::draw_rectangle_rec(f.title, f.title_fill);
 	float rule_inset = 6.0f * px;
 	rl::draw_rectangle_rec(
 		{
@@ -209,7 +203,7 @@ fn void blueprint_card_frame(CardFrame* f)
 		look.ornament_soft
 	);
 	blueprint_corner_ticks(f.rect, 6.0f * px, 7.0f * px, 1.5f * px, theme::with_alpha(look.ornament, 170));
-	if (!f.has_images)
+	if (look.has_border)
 	{
 		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.5f) * px, f.border);
 	}
@@ -235,7 +229,7 @@ fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 		return;
 	}
 	Rect cover = { .x = f.rect.x, .y = body_y, .width = f.rect.width, .height = body_h };
-	rl::draw_rectangle_rec(cover, look.cover_bg);
+	if (card_cover_body_fill_allowed(f)) rl::draw_rectangle_rec(cover, look.cover_bg);
 	float inset = 7.0f * px;
 	if (cover.width <= inset * 2.0f || cover.height <= inset * 2.0f) return;
 	float block_h = math::min(22.0f * px, cover.height * 0.34f);
