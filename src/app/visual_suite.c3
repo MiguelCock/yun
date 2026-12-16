@@ -65,6 +65,10 @@ const String[] VISUAL_STATE_NAMES = {
 	"menu-image",
 	"palette-image",
 	"card-surfaces",
+	"minimap-zoom",
+	"arrows-closed",
+	"closed-cards",
+	"grid-custom",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -459,6 +463,15 @@ fn void visual_suite_close(App* app)
 	app.config.settings.clear(settings::SettingId.CONSOLE_PTY, settings::SettingLayer.GLOBAL);
 	app.config.settings.clear(settings::SettingId.EDITOR_VIM_MODE, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.CANVAS_GRID_STYLE, "lines", settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_LINE_WIDTH, settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_DOT_RADIUS, settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_CROSS_SIZE, settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_CELL, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.MINIMAP_ENABLED, true, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_float(settings::SettingId.MINIMAP_ZOOM_THRESHOLD, 0.0, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.ARROWS_ENABLED, true, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, true, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, false, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
@@ -917,6 +930,94 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
 			};
+		case 47:
+			app.config.settings.set_bool(settings::SettingId.MINIMAP_ENABLED, true, settings::SettingLayer.GLOBAL);
+			app.config.settings.set_float(
+				settings::SettingId.MINIMAP_ZOOM_THRESHOLD,
+				0.0,
+				settings::SettingLayer.GLOBAL
+			);
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				if (project.cards[i].name.compare_to("demo.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					Rect card = project.cards[index].rect;
+					app.canvas.camera.target = { card.x + card.width * 0.5f, card.y + card.height * 0.5f };
+					app.canvas.target.target = app.canvas.camera.target;
+					app.canvas.camera.zoom = 1.5f;
+					app.canvas.target.zoom = 1.5f;
+					break;
+				}
+			}
+		case 48:
+			app.config.settings.set_bool(settings::SettingId.ARROWS_ENABLED, true, settings::SettingLayer.GLOBAL);
+			app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, false, settings::SettingLayer.GLOBAL);
+			app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, true, settings::SettingLayer.GLOBAL);
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				project.cards[i].open = false;
+				if (project.cards[i].name.compare_to("arrow_main.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+				}
+			}
+			Rect arrow_bounds;
+			if (project.content_bounds(&arrow_bounds))
+			{
+				app.canvas.camera.target = {
+					arrow_bounds.x + arrow_bounds.width * 0.5f,
+					arrow_bounds.y + arrow_bounds.height * 0.5f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+				app.canvas.camera.zoom = 0.65f;
+				app.canvas.target.zoom = 0.65f;
+			}
+		case 49:
+			visual_suite_show_style(app, project, "paper");
+			for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = false;
+		case 50:
+			app.config.settings.set_string(
+				settings::SettingId.CANVAS_GRID_STYLE,
+				"crosses",
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_LINE_WIDTH,
+				2.5,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_CROSS_SIZE,
+				6.0,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_DOT_RADIUS,
+				3.0,
+				settings::SettingLayer.GLOBAL
+			);
+			if (project.cards.len() > 0)
+			{
+				int index = project.focus(0);
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+			}
+			Rect grid_bounds;
+			if (project.content_bounds(&grid_bounds))
+			{
+				app.canvas.camera.target = {
+					grid_bounds.x + grid_bounds.width * 0.5f,
+					grid_bounds.y + grid_bounds.height * 0.5f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+			}
+			app.canvas.camera.zoom = 0.5f;
+			app.canvas.target.zoom = 0.5f;
 	}
 	return true;
 }

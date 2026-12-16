@@ -164,6 +164,10 @@ expected=(
 	menu-image
 	palette-image
 	card-surfaces
+	minimap-zoom
+	arrows-closed
+	closed-cards
+	grid-custom
 )
 
 for name in "${expected[@]}"; do
