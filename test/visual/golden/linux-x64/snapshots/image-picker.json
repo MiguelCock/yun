@@ -6,11 +6,16 @@
   "theme": "yun_dark",
   "cards": 9,
   "folders": 1,
-  "selected": 1,
-  "focused": 1,
-  "selected_name": "arrow_main.c3",
-  "focused_name": "arrow_main.c3",
-  "zoom": 0.050,
+  "selected": 0,
+  "focused": 0,
+  "selected_name": "README.md",
+  "focused_name": "README.md",
+  "zoom": 0.358,
+  "focus": {
+    "active": false,
+    "card": -1,
+    "card_name": ""
+  },
   "overlays": {
     "settings": true,
     "connections": false,
@@ -23,12 +28,29 @@
     "browser": false,
     "image_picker": true,
     "vim_command": false,
+    "context_menu": false,
     "notifications": 0
   },
   "skin": {
     "image_scope": "selected",
     "app_image": true,
     "card_image": false,
-    "card_opacity": 0.250
+    "card_opacity": 0.250,
+    "surface_images": {
+      "app": true,
+      "card": false,
+      "card_title": false,
+      "card_editor": false,
+      "closed_card": false,
+      "folder": false,
+      "folder_title": false,
+      "topbar": false,
+      "panel": false,
+      "panel_header": false,
+      "minimap": false,
+      "focus_backdrop": false,
+      "menu": false,
+      "console": false
+    }
   }
 }
