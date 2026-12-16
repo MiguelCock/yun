@@ -165,8 +165,13 @@ raised backplate, side rails, and front lip; `box` is an archive/flat-file box
 with lid band, label plate, and drawer front. Folder materials come from the
 active preset while the silhouette comes from `folders.style`. Folder content
 insets reserve visible shell space, and a front pass draws the pocket/lip over
-the card layer. Closed cards draw a taller, style-specific cover
-(`cards.closed_height`).
+the card layer. Closed cards draw a compact folded-sheet silhouette
+(`cards.closed_height`) with a dog-ear/crease and style-specific material:
+crisp card stock for `classic`, layered stationery with rules for `paper`,
+frosted bevels for `glass`, drafting grids/ticks for `blueprint`, soft rounded
+creases for `clay`, and bezel/scanline folds for `terminal`. Folded bounds are
+used consistently by arrows, selection outlines, minimap blocks, and hit
+regions.
 
 Selection outlines stay screen-constant at every zoom level (including far
 zoom and collapsed folders). Surface borders are optional and style-driven:

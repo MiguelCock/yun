@@ -473,6 +473,7 @@ fn void visual_suite_close(App* app)
 	app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, true, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, false, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
+	app.project.card_layout = project::CardLayout.DECK;
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
 }
@@ -953,6 +954,8 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				}
 			}
 		case 48:
+			project.set_card_layout(project::CardLayout.GRID);
+			project.layout();
 			app.config.settings.set_bool(settings::SettingId.ARROWS_ENABLED, true, settings::SettingLayer.GLOBAL);
 			app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, false, settings::SettingLayer.GLOBAL);
 			app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, true, settings::SettingLayer.GLOBAL);
@@ -978,8 +981,10 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.target.zoom = 0.65f;
 			}
 		case 49:
+			project.set_card_layout(project::CardLayout.GRID);
 			visual_suite_show_style(app, project, "paper");
 			for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = false;
+			project.layout();
 		case 50:
 			app.config.settings.set_string(
 				settings::SettingId.CANVAS_GRID_STYLE,

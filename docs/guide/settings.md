@@ -41,7 +41,7 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
   headers, clear-on-run, kill-on-close, notifications, persistence, PTY.
 - `git` — binary, auto-refresh and debounce, discard confirmation, remote.
 - `lsp` — language-id to server command mapping.
-- `minimap` — enabled, size, and zoom threshold.
+- `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).
 - `skin` — preset, card/folder styles, closed height, language colours,
   per-surface images, image scope, and GIF playback. Use the **Skin** page
   (`Ctrl+9` from Settings) to edit and preview them.

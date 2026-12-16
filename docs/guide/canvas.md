@@ -108,6 +108,14 @@ re-laid out once when upgraded.
 The camera fits visible content on first open, with a floor controlled by
 `canvas.fit_min_zoom`.
 
+## Minimap
+
+The canvas minimap stays visible when enabled, including while zoomed in, and
+outlines the current viewport with a clamped marker (minimum 4 screen pixels)
+so you can always see where you are on the canvas. Closed cards use their
+compact folded bounds in the map. Set `minimap.zoom_threshold` above `0` only
+if you want to hide the minimap at or above that zoom.
+
 ## Focus mode
 
 Press `Ctrl+Shift+Enter` to focus the selected card, leaving a backdrop margin

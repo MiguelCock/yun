@@ -97,7 +97,8 @@ selection, and language accents. Glass uses a blurred backdrop and frosted
 panes outside focus mode, which uses the configured focus backdrop/app surface.
 Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`),
 folder silhouettes (`classic`, `explorer` file folder, `tray` desk tray, `box`
-archive box), closed card height, language colours for mapped code/document/config
+archive box), closed card height, folded closed-card treatments (dog-ear/crease
+with a distinct material per card style), language colours for mapped code/document/config
 cards, and card layout (`grid`,
 `deck`, `fan`) are also on the Skin page. Card style overrides are independent
 of the chrome preset, and folder material follows the preset while folders use
