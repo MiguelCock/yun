@@ -6,33 +6,52 @@ import std::math::geometry;
 import yun::skin;
 import yun::theme;
 
-const RLColor BLUEPRINT_BODY   = { 14, 48, 98, 255 };
-const RLColor BLUEPRINT_TITLE  = { 22, 68, 130, 255 };
-const RLColor BLUEPRINT_DEEP   = { 10, 38, 80, 255 };
-const RLColor BLUEPRINT_INSET  = { 12, 44, 92, 255 };
-const RLColor BLUEPRINT_FRONT  = { 26, 80, 150, 255 };
-const RLColor BLUEPRINT_INK    = { 238, 246, 255, 255 };
-const RLColor BLUEPRINT_DIM    = { 172, 202, 234, 255 };
-const RLColor BLUEPRINT_LINE   = { 142, 206, 255, 235 };
-const RLColor BLUEPRINT_ACCENT = { 168, 220, 255, 255 };
+fn RLColor blueprint_surface_role(Theme* base)
+{
+	return theme::mix(base.palette_blue, base.palette_cyan, 0.35f);
+}
 
-const RLColor BLUEPRINT_CHROME_DARK  = { 20, 62, 124, 255 };
-const RLColor BLUEPRINT_CHROME_LIGHT = { 200, 224, 250, 255 };
-const RLColor BLUEPRINT_ACCENT_DARK  = { 118, 202, 255, 255 };
-const RLColor BLUEPRINT_ACCENT_LIGHT = { 16, 102, 174, 255 };
+fn RLColor blueprint_draft_accent(Theme* base)
+{
+	RLColor cool = theme::mix(base.palette_sky, base.palette_cyan, 0.35f);
+	return theme::mix(cool, base.card_focus, 0.30f);
+}
+
+fn RLColor blueprint_line_role(Theme* base)
+{
+	return theme::mix(base.palette_blue, base.palette_sky, 0.40f);
+}
+
+fn RLColor blueprint_sheet_tint(Theme* base)
+{
+	RLColor role = blueprint_surface_role(base);
+	if (style_is_dark(base)) return theme::mix(role, base.surface_deep, 0.65f);
+	return role;
+}
+
+fn RLColor blueprint_sheet_title_tint(Theme* base)
+{
+	RLColor role = theme::mix(blueprint_surface_role(base), base.palette_sky, 0.25f);
+	if (style_is_dark(base)) return theme::mix(role, base.surface_deep, 0.65f);
+	return role;
+}
 
 fn void blueprint_profile_theme(Theme* base, Theme* out)
 {
-	bool dark         = style_is_dark(base);
-	RLColor tint      = dark ? BLUEPRINT_CHROME_DARK : BLUEPRINT_CHROME_LIGHT;
-	RLColor accent    = dark ? BLUEPRINT_ACCENT_DARK : BLUEPRINT_ACCENT_LIGHT;
-	float surface_mix = dark ? 0.22f : 0.30f;
-	float header_mix  = dark ? 0.26f : 0.34f;
-	RLColor eff       = style_effective(theme::mix(base.panel_bg, tint, surface_mix), base);
-	accent = theme::ensure_contrast(accent, eff, 3.0f);
+	bool dark = style_is_dark(base);
+	RLColor tint_role = theme::mix(blueprint_surface_role(base), base.diag_info, 0.25f);
+	RLColor tint = style_polar_surface(base, base.panel_bg, tint_role, dark ? 0.34f : 0.20f);
+	float surface_mix = dark ? 0.24f : 0.20f;
+	float header_mix = dark ? 0.28f : 0.24f;
+	RLColor accent = theme::ensure_contrast(blueprint_draft_accent(base), style_effective(base.panel_bg, base), 3.0f);
 	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, 0.42f, 255, 255);
-	RLColor eff_panel = style_effective(out.panel_bg, base);
+	RLColor eff_panel  = style_effective(out.panel_bg, base);
+	RLColor eff_header = style_effective(out.header_bg, base);
+	RLColor eff_topbar = style_effective(out.topbar_bg, base);
 	out.panel_border = theme::ensure_contrast(theme::mix(out.panel_border, accent, 0.18f), eff_panel, 1.5f);
+	out.header_border = theme::ensure_contrast(out.header_border, eff_header, 1.4f);
+	out.topbar_border = theme::ensure_contrast(out.topbar_border, eff_topbar, 1.4f);
+	out.separator = theme::ensure_contrast(out.separator, eff_panel, 1.35f);
 	out.control_border = theme::ensure_contrast(theme::mix(out.control_border, accent, 0.18f), out.control_bg, 1.6f);
 	out.panel_caret = theme::ensure_contrast(accent, out.panel_field, 3.0f);
 }
@@ -53,43 +72,68 @@ fn StyleGeometry blueprint_geometry()
 
 fn void blueprint_card_theme(Theme* base, Theme* out)
 {
-	style_prepare_content_theme(
-		base,
-		out,
-		BLUEPRINT_BODY,
-		BLUEPRINT_TITLE,
-		BLUEPRINT_LINE,
-		BLUEPRINT_INK,
-		BLUEPRINT_ACCENT
+	bool dark = style_is_dark(base);
+	RLColor body = style_polar_surface(base, base.card_body, blueprint_sheet_tint(base), dark ? 0.24f : 0.14f);
+	RLColor title = style_polar_surface(base, base.card_title, blueprint_sheet_title_tint(base), dark ? 0.30f : 0.18f);
+	RLColor body_eff = style_effective(body, base);
+	RLColor border = theme::ensure_contrast(
+		theme::mix(base.card_border, blueprint_line_role(base), 0.45f),
+		body_eff,
+		1.6f
 	);
+	RLColor accent = theme::ensure_contrast(blueprint_draft_accent(base), body_eff, 3.0f);
+	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
 }
 
 fn CardLook blueprint_card_look(Theme* base)
 {
-	(void)base;
-	RLColor accent = theme::ensure_contrast(BLUEPRINT_ACCENT, BLUEPRINT_BODY, 3.0f);
+	bool dark = style_is_dark(base);
+	RLColor role = blueprint_surface_role(base);
+	RLColor accent_role = blueprint_draft_accent(base);
+	RLColor body = style_polar_surface(base, base.card_body, blueprint_sheet_tint(base), dark ? 0.24f : 0.14f);
+	RLColor title = style_polar_surface(base, base.card_title, blueprint_sheet_title_tint(base), dark ? 0.30f : 0.18f);
+	RLColor cover = style_polar_surface(base, base.surface_deep, role, dark ? 0.28f : 0.10f);
+	RLColor body_eff = style_effective(body, base);
+	RLColor title_eff = style_effective(title, base);
+	RLColor cover_eff = style_effective(cover, base);
+	RLColor border = theme::ensure_contrast(
+		theme::mix(base.card_border, blueprint_line_role(base), 0.45f),
+		body_eff,
+		1.8f
+	);
+	RLColor accent = theme::ensure_contrast(accent_role, body_eff, 3.0f);
+	RLColor ink    = theme::ensure_contrast(base.card_text, body_eff, 4.5f);
+	RLColor ui_accent = theme::ensure_contrast(
+		theme::mix(blueprint_line_role(base), accent_role, 0.35f),
+		title_eff,
+		3.5f
+	);
+	RLColor ornament_soft = theme::with_alpha(
+		theme::ensure_contrast(theme::mix(accent_role, base.palette_sky, 0.35f), body_eff, 1.8f),
+		120
+	);
 	return {
-		.body = BLUEPRINT_BODY,
-		.title = BLUEPRINT_TITLE,
-		.border = BLUEPRINT_LINE,
+		.body = body,
+		.title = title,
+		.border = border,
 		.focus = accent,
-		.text = theme::ensure_contrast(BLUEPRINT_INK, BLUEPRINT_BODY, 4.5f),
-		.text_dim = theme::ensure_contrast(BLUEPRINT_DIM, BLUEPRINT_BODY, 3.2f),
-		.ui_text = theme::ensure_contrast(BLUEPRINT_ACCENT, BLUEPRINT_TITLE, 3.5f),
-		.ui_hover = { 36, 96, 170, 255 },
-		.ui_pressed = { 50, 118, 196, 255 },
+		.text = ink,
+		.text_dim = theme::ensure_contrast(theme::mix(base.card_text, base.palette_blue, 0.35f), body_eff, 3.2f),
+		.ui_text = ui_accent,
+		.ui_hover = theme::mix(title, accent, 0.16f),
+		.ui_pressed = theme::mix(title, accent, 0.30f),
 		.accent = accent,
-		.dirty = { 255, 216, 150, 255 },
-		.shadow = { 0, 0, 0, 70 },
-		.role_secret = theme::ensure_contrast({ 255, 206, 150, 255 }, BLUEPRINT_BODY, 3.0f),
-		.role_image = theme::ensure_contrast({ 150, 216, 255, 255 }, BLUEPRINT_BODY, 3.0f),
-		.role_document = theme::ensure_contrast({ 196, 232, 255, 255 }, BLUEPRINT_BODY, 3.0f),
-		.role_config = theme::ensure_contrast({ 255, 224, 168, 255 }, BLUEPRINT_BODY, 3.0f),
-		.role_default = theme::ensure_contrast({ 170, 205, 240, 255 }, BLUEPRINT_BODY, 3.0f),
-		.ornament = BLUEPRINT_ACCENT,
-		.ornament_soft = { 140, 202, 255, 120 },
-		.cover_bg = BLUEPRINT_DEEP,
-		.cover_ink = BLUEPRINT_INK,
+		.dirty = theme::ensure_contrast(base.card_dirty, title_eff, 3.0f),
+		.shadow = base.shadow,
+		.role_secret = theme::ensure_contrast(base.palette_peach, body_eff, 3.0f),
+		.role_image = theme::ensure_contrast(base.palette_cyan, body_eff, 3.0f),
+		.role_document = theme::ensure_contrast(base.palette_sky, body_eff, 3.0f),
+		.role_config = theme::ensure_contrast(base.palette_yellow, body_eff, 3.0f),
+		.role_default = theme::ensure_contrast(theme::mix(base.palette_blue, base.fg_subtle, 0.45f), body_eff, 3.0f),
+		.ornament = accent,
+		.ornament_soft = ornament_soft,
+		.cover_bg = cover,
+		.cover_ink = theme::ensure_contrast(base.card_text, cover_eff, 4.5f),
 		.radius = 0.0f,
 		.shadow_offset = 5.0f,
 		.has_shadow = true,
@@ -231,40 +275,56 @@ fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 
 fn FolderLook blueprint_folder_look(Theme* base, skin::FolderStyle shape)
 {
-	RLColor body      = BLUEPRINT_BODY;
-	RLColor panel     = BLUEPRINT_TITLE;
-	RLColor inset     = BLUEPRINT_INSET;
-	RLColor front     = BLUEPRINT_FRONT;
-	RLColor label     = panel;
-	RLColor label_ink = BLUEPRINT_INK;
+	bool dark           = style_is_dark(base);
+	RLColor role        = blueprint_surface_role(base);
+	RLColor accent_role = blueprint_draft_accent(base);
+	float body_mix      = dark ? 0.24f : 0.12f;
+	float panel_mix     = dark ? 0.30f : 0.16f;
+	float inset_mix     = dark ? 0.18f : 0.08f;
+	float front_mix     = dark ? 0.36f : 0.20f;
+	float label_mix     = dark ? 0.16f : 0.12f;
 	if (shape == skin::FolderStyle.EXPLORER)
 	{
-		body = { 14, 49, 100, 255 };
-		panel = { 24, 74, 140, 255 };
-		inset = { 13, 45, 95, 255 };
-		front = { 30, 88, 160, 255 };
+		body_mix += 0.04f;
+		panel_mix += 0.03f;
+		inset_mix += 0.03f;
+		front_mix += 0.04f;
 	}
 	else if (shape == skin::FolderStyle.TRAY)
 	{
-		body = { 11, 40, 86, 255 };
-		panel = { 26, 78, 146, 255 };
-		inset = { 11, 40, 86, 255 };
-		front = { 32, 94, 168, 255 };
+		body_mix -= 0.03f;
+		panel_mix += 0.04f;
+		inset_mix -= 0.02f;
+		front_mix += 0.06f;
 	}
 	else if (shape == skin::FolderStyle.BOX)
 	{
-		body = { 15, 50, 102, 255 };
-		panel = { 23, 70, 134, 255 };
-		inset = { 13, 45, 94, 255 };
-		front = { 20, 62, 122, 255 };
-		label = { 216, 234, 255, 255 };
-		label_ink = { 12, 40, 84, 255 };
+		body_mix += 0.02f;
+		panel_mix -= 0.03f;
+		inset_mix += 0.02f;
+		front_mix -= 0.04f;
+		label_mix += 0.10f;
 	}
+	RLColor body  = style_polar_surface(base, base.card_body, role, body_mix);
+	RLColor panel = style_polar_surface(base, base.card_title, theme::mix(role, base.palette_sky, 0.25f), panel_mix);
+	RLColor inset = style_polar_surface(base, base.surface_deep, role, inset_mix);
+	RLColor front = style_polar_surface(base, base.card_title, accent_role, front_mix);
+	RLColor label = style_polar_surface(
+		base,
+		shape == skin::FolderStyle.BOX ? base.card_body : base.card_title,
+		shape == skin::FolderStyle.BOX ? base.palette_blue : base.palette_sky,
+		label_mix
+	);
 	RLColor body_eff  = style_effective(body, base);
 	RLColor panel_eff = style_effective(panel, base);
 	RLColor label_eff = style_effective(label, base);
-	RLColor accent    = theme::ensure_contrast(BLUEPRINT_ACCENT, body_eff, 3.0f);
-	RLColor border    = theme::with_alpha(theme::ensure_contrast(BLUEPRINT_LINE, body_eff, 1.8f), 235);
+	RLColor accent    = theme::ensure_contrast(accent_role, body_eff, 3.0f);
+	RLColor border = theme::with_alpha(
+		theme::ensure_contrast(theme::mix(base.cluster_border, blueprint_line_role(base), 0.45f), body_eff, 1.8f),
+		235
+	);
+	RLColor text      = theme::ensure_contrast(base.cluster_text, panel_eff, 4.5f);
+	RLColor label_ink = theme::ensure_contrast(base.card_text, label_eff, 4.5f);
 	FolderLook look = {
 		.profile = StyleId.BLUEPRINT,
 		.style = shape,
@@ -273,13 +333,16 @@ fn FolderLook blueprint_folder_look(Theme* base, skin::FolderStyle shape)
 		.inset = inset,
 		.front = front,
 		.border = border,
-		.text = theme::ensure_contrast(BLUEPRINT_INK, panel_eff, 4.5f),
+		.text = text,
 		.label = label,
-		.label_text = theme::ensure_contrast(label_ink, label_eff, 4.5f),
+		.label_text = label_ink,
 		.accent = accent,
-		.shadow = { 0, 0, 0, 70 },
-		.sheet = theme::with_alpha(BLUEPRINT_TITLE, 235),
-		.highlight = { 180, 226, 255, 140 },
+		.shadow = base.shadow,
+		.sheet = theme::with_alpha(panel, 235),
+		.highlight = theme::with_alpha(
+			theme::ensure_contrast(theme::mix(base.palette_sky, base.palette_cyan, 0.40f), body_eff, 2.0f),
+			120
+		),
 		.led = accent,
 		.radius = 0.0f,
 		.wall = 12.0f,
@@ -311,10 +374,14 @@ fn void blueprint_folder_motif(FolderMotif* m)
 	float thick = math::min(1.5f * px, len * 0.4f);
 	if (thick <= 0.0f || len <= thick || inset <= 0.0f) return;
 	if (b.width <= inset * 2.0f + len || b.height <= inset * 2.0f + len) return;
-	float x0     = b.x + inset;
-	float x1     = b.x + b.width - inset;
-	float y1     = b.y + b.height - inset;
-	RLColor tick = theme::with_alpha(m.look.accent, 210);
+	float x0    = b.x + inset;
+	float x1    = b.x + b.width - inset;
+	float y1    = b.y + b.height - inset;
+	Theme* base = theme::base();
+	RLColor tick = theme::with_alpha(
+		theme::ensure_contrast(m.look.accent, style_effective(m.look.body, base), 3.0f),
+		210
+	);
 	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
 	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
 	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
@@ -325,11 +392,15 @@ fn void blueprint_panel_ornament(Rect r, float radius, bool modal)
 {
 	(void)radius;
 	(void)modal;
-	Theme* t     = theme::current();
-	RLColor tick = theme::with_alpha(t.card_focus, 210);
-	float len    = 7.0f;
-	float thick  = 1.5f;
-	float off    = 4.0f;
+	Theme* t    = theme::current();
+	Theme* base = theme::base();
+	RLColor tick = theme::with_alpha(
+		theme::ensure_contrast(t.card_focus, style_effective(t.panel_bg, base), 3.0f),
+		210
+	);
+	float len   = 7.0f;
+	float thick = 1.5f;
+	float off   = 4.0f;
 	if (r.width <= off * 2.0f + len || r.height <= off * 2.0f + len) return;
 	float x0 = r.x + off;
 	float y0 = r.y + off;
