@@ -101,8 +101,12 @@ fn void test_layer_precedence()
 		assert(surface(SurfaceId.CARD).image.compare_to("global.png") == 0);
 		assert(surface(SurfaceId.CARD).path.compare_to("/global/global.png") == 0);
 		assert(surface(SurfaceId.CARD).fit == SurfaceFit.CONTAIN);
-		assert(math::abs(surface(SurfaceId.CARD).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
-		assert(math::abs(surface(SurfaceId.CARD).fps - SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).opacity - 0.5f) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).fps - 60.0f) < 0.0001f);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.OPACITY) == settings::SettingLayer.GLOBAL);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.FPS) == settings::SettingLayer.GLOBAL);
+		assert(math::abs(surface(SurfaceId.APP).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_IMAGE_FPS) < 0.0001f);
 
 		apply_text(
 			"{\"cards\":{\"style\":\"glass\"},\"surfaces\":{\"card\":{\"opacity\":0.8,\"fps\":12,\"fit\":\"tile\"}}}",
@@ -112,11 +116,11 @@ fn void test_layer_precedence()
 		assert(card_style() == CardStyle.GLASS);
 		assert(surface(SurfaceId.CARD).path.compare_to("/global/global.png") == 0);
 		assert(surface(SurfaceId.CARD).fit == SurfaceFit.TILE);
-		assert(math::abs(surface(SurfaceId.CARD).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
-		assert(math::abs(surface(SurfaceId.CARD).fps - SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).opacity - 0.8f) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).fps - 12.0f) < 0.0001f);
 		assert(surface_source(SurfaceId.CARD, SurfaceField.IMAGE) == settings::SettingLayer.GLOBAL);
-		assert(surface_source(SurfaceId.CARD, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
-		assert(surface_source(SurfaceId.CARD, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.FPS) == settings::SettingLayer.PROJECT);
 		assert(surface_source(SurfaceId.CARD, SurfaceField.TINT) == settings::SettingLayer.DEFAULT);
 		assert(surface_source_any(SurfaceId.CARD) == settings::SettingLayer.PROJECT);
 		assert(preset_source() == settings::SettingLayer.GLOBAL);
@@ -224,22 +228,90 @@ fn void test_clamping_and_clear_inherits()
 		assert(closed_height() >= 40.0f);
 		assert(closed_height() <= 240.0f);
 		assert(surface(SurfaceId.APP).speed == 0.0f);
-		assert(math::abs(surface(SurfaceId.APP).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
-		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.APP).opacity - 0.4f) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_FPS_MIN) < 0.0001f);
+		assert(surface_source(SurfaceId.APP, SurfaceField.OPACITY) == settings::SettingLayer.GLOBAL);
+		assert(surface_source(SurfaceId.APP, SurfaceField.FPS) == settings::SettingLayer.GLOBAL);
 		apply_text(
-			"{\"cards\":{\"closed_height\":999},\"surfaces\":{\"app\":{\"opacity\":2.0,\"fps\":120}}}",
+			"{\"cards\":{\"closed_height\":999},\"surfaces\":{\"app\":{\"opacity\":2.0,\"fps\":999}}}",
 			"/project",
 			settings::SettingLayer.PROJECT
 		);
 		assert(closed_height() == 240.0f);
-		assert(math::abs(surface(SurfaceId.APP).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
-		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(surface(SurfaceId.APP).opacity == SURFACE_OPACITY_MAX);
+		assert(surface(SurfaceId.APP).fps == SURFACE_FPS_MAX);
+		assert(surface_source(SurfaceId.APP, SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+		assert(surface_source(SurfaceId.APP, SurfaceField.FPS) == settings::SettingLayer.PROJECT);
 		clear_surface_field(SurfaceId.APP, SurfaceField.OPACITY, settings::SettingLayer.PROJECT);
 		clear_surface_field(SurfaceId.APP, SurfaceField.FPS, settings::SettingLayer.PROJECT);
+		assert(math::abs(surface(SurfaceId.APP).opacity - 0.4f) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_FPS_MIN) < 0.0001f);
+		assert(surface_source(SurfaceId.APP, SurfaceField.OPACITY) == settings::SettingLayer.GLOBAL);
+		assert(surface_source(SurfaceId.APP, SurfaceField.FPS) == settings::SettingLayer.GLOBAL);
+		clear_surface_field(SurfaceId.APP, SurfaceField.OPACITY, settings::SettingLayer.GLOBAL);
+		clear_surface_field(SurfaceId.APP, SurfaceField.FPS, settings::SettingLayer.GLOBAL);
 		assert(math::abs(surface(SurfaceId.APP).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
 		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_IMAGE_FPS) < 0.0001f);
 		assert(surface_source(SurfaceId.APP, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
 		assert(surface_source(SurfaceId.APP, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
+	};
+}
+
+fn void test_surface_opacity_fps_clamp_invalid()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		float nan = bitcast((uint)0x7fc00000, float);
+		float inf = bitcast((uint)0x7f800000, float);
+		set_surface_opacity(SurfaceId.APP, -0.5f, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).opacity == SURFACE_OPACITY_MIN);
+		set_surface_opacity(SurfaceId.APP, 1.5f, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).opacity == SURFACE_OPACITY_MAX);
+		set_surface_opacity(SurfaceId.APP, inf, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).opacity == SURFACE_OPACITY_MAX);
+		set_surface_opacity(SurfaceId.APP, -inf, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).opacity == SURFACE_OPACITY_MIN);
+		set_surface_opacity(SurfaceId.APP, nan, settings::SettingLayer.PROJECT);
+		assert(!math::is_nan(surface(SurfaceId.APP).opacity));
+		assert(math::abs(surface(SurfaceId.APP).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(surface(SurfaceId.APP).opacity >= SURFACE_OPACITY_MIN);
+		assert(surface(SurfaceId.APP).opacity <= SURFACE_OPACITY_MAX);
+
+		set_surface_fps(SurfaceId.APP, 0.0f, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).fps == SURFACE_FPS_MIN);
+		set_surface_fps(SurfaceId.APP, -5.0f, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).fps == SURFACE_FPS_MIN);
+		set_surface_fps(SurfaceId.APP, 500.0f, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).fps == SURFACE_FPS_MAX);
+		set_surface_fps(SurfaceId.APP, inf, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).fps == SURFACE_FPS_MAX);
+		set_surface_fps(SurfaceId.APP, -inf, settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).fps == SURFACE_FPS_MIN);
+		set_surface_fps(SurfaceId.APP, nan, settings::SettingLayer.PROJECT);
+		assert(!math::is_nan(surface(SurfaceId.APP).fps));
+		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(surface(SurfaceId.APP).fps >= SURFACE_FPS_MIN);
+		assert(surface(SurfaceId.APP).fps <= SURFACE_FPS_MAX);
+	};
+}
+
+fn void test_surface_tint_and_animation_use_configured_values()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		set_surface_opacity(SurfaceId.APP, 0.5f, settings::SettingLayer.GLOBAL);
+		set_surface_fps(SurfaceId.APP, 12.0f, settings::SettingLayer.GLOBAL);
+		SurfaceConfig cfg = surface(SurfaceId.APP);
+		RLColor tint      = surface_image_tint(cfg);
+		assert(((int)tint[3] & 0xFF) == (int)(255.0f * cfg.opacity));
+		assert(animated_frame(1.0, 120, cfg.fps, cfg.speed, false) == 12);
+		set_surface_fps(SurfaceId.APP, 60.0f, settings::SettingLayer.GLOBAL);
+		cfg = surface(SurfaceId.APP);
+		assert(animated_frame(1.0, 120, cfg.fps, cfg.speed, false) == 60);
 	};
 }
 
@@ -269,18 +341,22 @@ fn void test_setters_and_clear_layer()
 		set_surface_speed(SurfaceId.CARD, 3.0f, settings::SettingLayer.PROJECT);
 		set_surface_fps(SurfaceId.CARD, 30.0f, settings::SettingLayer.PROJECT);
 		assert(surface(SurfaceId.CARD).fit == SurfaceFit.STRETCH);
-		assert(math::abs(surface(SurfaceId.CARD).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).opacity - 0.9f) < 0.0001f);
 		assert(surface(SurfaceId.CARD).tint[1] == 2);
 		assert(surface(SurfaceId.CARD).scrim[3] == (char)128);
 		assert(surface(SurfaceId.CARD).speed == 3.0f);
-		assert(math::abs(surface(SurfaceId.CARD).fps - SURFACE_IMAGE_FPS) < 0.0001f);
-		assert(surface_source(SurfaceId.CARD, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
-		assert(surface_source(SurfaceId.CARD, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
+		assert(math::abs(surface(SurfaceId.CARD).fps - 30.0f) < 0.0001f);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.FPS) == settings::SettingLayer.PROJECT);
 		clear_surface(SurfaceId.CARD, settings::SettingLayer.PROJECT);
 		assert(surface(SurfaceId.CARD).path.compare_to("card.png") == 0);
 		assert(surface(SurfaceId.CARD).fit == SurfaceFit.COVER);
+		assert(math::abs(surface(SurfaceId.CARD).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).fps - SURFACE_IMAGE_FPS) < 0.0001f);
 		assert(surface_source(SurfaceId.CARD, SurfaceField.IMAGE) == settings::SettingLayer.GLOBAL);
 		assert(surface_source(SurfaceId.CARD, SurfaceField.FIT) == settings::SettingLayer.DEFAULT);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
+		assert(surface_source(SurfaceId.CARD, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
 		clear_layer(settings::SettingLayer.GLOBAL);
 		assert(surface(SurfaceId.CARD).path.len == 0);
 		assert(!has_image(SurfaceId.CARD));
@@ -430,11 +506,11 @@ fn void test_write_json_round_trip()
 		assert(text.contains("\"language_colors\":false"));
 		assert(text.contains("\"folders\":{\"style\":\"explorer\"}"));
 		assert(text.contains("\"image\":\"pics/card.png\""));
-		assert(!text.contains("\"opacity\""));
+		assert(text.contains("\"opacity\":0.500"));
 		assert(text.contains("\"tint\":\"#11223344\""));
 		assert(text.contains("\"scrim\":\"#00000080\""));
 		assert(text.contains("\"speed\":2.000"));
-		assert(!text.contains("\"fps\""));
+		assert(text.contains("\"fps\":60.000"));
 
 		DString project;
 		project.init(tmem, 64);
@@ -451,18 +527,23 @@ fn void test_write_json_round_trip()
 		assert(surface(SurfaceId.CARD).image.compare_to("pics/card.png") == 0);
 		assert(surface(SurfaceId.CARD).path.compare_to("/reload/pics/card.png") == 0);
 		assert(surface(SurfaceId.CARD).fit == SurfaceFit.TILE);
-		assert(math::abs(surface(SurfaceId.CARD).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).opacity - 0.5f) < 0.0001f);
 		assert(surface(SurfaceId.CARD).tint[0] == 0x11);
 		assert(surface(SurfaceId.CARD).tint[3] == 0x44);
 		assert(surface(SurfaceId.CARD).scrim[3] == (char)0x80);
 		assert(surface(SurfaceId.CARD).speed == 2.0f);
-		assert(math::abs(surface(SurfaceId.CARD).fps - SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.CARD).fps - 60.0f) < 0.0001f);
+		skin::reset();
+		assert(math::abs(surface(SurfaceId.APP).opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(surface(SurfaceId.APP).fps - SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(surface_source(SurfaceId.APP, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
+		assert(surface_source(SurfaceId.APP, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
 		out.free();
 		project.free();
 	};
 }
 
-fn void test_surface_image_limits_apply_to_all_surfaces()
+fn void test_surface_opacity_fps_apply_to_all_surfaces()
 {
 	@pool()
 	{
@@ -475,6 +556,8 @@ fn void test_surface_image_limits_apply_to_all_surfaces()
 			SurfaceConfig cfg = surface((SurfaceId)i);
 			assert(math::abs(cfg.opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
 			assert(math::abs(cfg.fps - SURFACE_IMAGE_FPS) < 0.0001f);
+			assert(surface_source((SurfaceId)i, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
+			assert(surface_source((SurfaceId)i, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
 		}
 		DString json_text;
 		json_text.init(tmem, 512);
@@ -485,15 +568,15 @@ fn void test_surface_image_limits_apply_to_all_surfaces()
 			(void)json_text.appendf("\"%s\":{\"opacity\":0.9,\"fps\":90,\"fit\":\"tile\"}", surface_name((SurfaceId)i));
 		}
 		json_text.append_string("}}");
-		apply_text(json_text.str_view(), "/fixed", settings::SettingLayer.GLOBAL);
+		apply_text(json_text.str_view(), "/custom", settings::SettingLayer.GLOBAL);
 		for (int i = 0; i < (int)SurfaceId.COUNT; i++)
 		{
 			SurfaceConfig cfg = surface((SurfaceId)i);
-			assert(math::abs(cfg.opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
-			assert(math::abs(cfg.fps - SURFACE_IMAGE_FPS) < 0.0001f);
+			assert(math::abs(cfg.opacity - 0.9f) < 0.0001f);
+			assert(math::abs(cfg.fps - 90.0f) < 0.0001f);
 			assert(cfg.fit == SurfaceFit.TILE);
-			assert(surface_source((SurfaceId)i, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
-			assert(surface_source((SurfaceId)i, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
+			assert(surface_source((SurfaceId)i, SurfaceField.OPACITY) == settings::SettingLayer.GLOBAL);
+			assert(surface_source((SurfaceId)i, SurfaceField.FPS) == settings::SettingLayer.GLOBAL);
 			assert(surface_source((SurfaceId)i, SurfaceField.FIT) == settings::SettingLayer.GLOBAL);
 		}
 		json_text.free();
@@ -501,11 +584,25 @@ fn void test_surface_image_limits_apply_to_all_surfaces()
 		{
 			set_surface_opacity((SurfaceId)i, 0.75f, settings::SettingLayer.PROJECT);
 			set_surface_fps((SurfaceId)i, 60.0f, settings::SettingLayer.PROJECT);
+			SurfaceConfig cfg = surface((SurfaceId)i);
+			assert(math::abs(cfg.opacity - 0.75f) < 0.0001f);
+			assert(math::abs(cfg.fps - 60.0f) < 0.0001f);
+			assert(surface_source((SurfaceId)i, SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+			assert(surface_source((SurfaceId)i, SurfaceField.FPS) == settings::SettingLayer.PROJECT);
 			clear_surface_field((SurfaceId)i, SurfaceField.OPACITY, settings::SettingLayer.PROJECT);
 			clear_surface_field((SurfaceId)i, SurfaceField.FPS, settings::SettingLayer.PROJECT);
-			SurfaceConfig cfg = surface((SurfaceId)i);
+			cfg = surface((SurfaceId)i);
+			assert(math::abs(cfg.opacity - 0.9f) < 0.0001f);
+			assert(math::abs(cfg.fps - 90.0f) < 0.0001f);
+			assert(surface_source((SurfaceId)i, SurfaceField.OPACITY) == settings::SettingLayer.GLOBAL);
+			assert(surface_source((SurfaceId)i, SurfaceField.FPS) == settings::SettingLayer.GLOBAL);
+			clear_surface_field((SurfaceId)i, SurfaceField.OPACITY, settings::SettingLayer.GLOBAL);
+			clear_surface_field((SurfaceId)i, SurfaceField.FPS, settings::SettingLayer.GLOBAL);
+			cfg = surface((SurfaceId)i);
 			assert(math::abs(cfg.opacity - SURFACE_IMAGE_OPACITY) < 0.0001f);
 			assert(math::abs(cfg.fps - SURFACE_IMAGE_FPS) < 0.0001f);
+			assert(surface_source((SurfaceId)i, SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
+			assert(surface_source((SurfaceId)i, SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
 		}
 	};
 }

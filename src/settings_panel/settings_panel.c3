@@ -15,25 +15,27 @@ import yun::skin;
 import yun::topbar;
 import yun::ui;
 
-const int PANEL_WIDTH        = 1000;
-const int ROW_HEIGHT         = 46;
-const int HEADER_HEIGHT      = 32;
-const int PADDING            = 12;
-const int FIELD_HEIGHT       = 36;
-const int FOOTER_HEIGHT      = 64;
-const int QUERY_MAX          = 64;
-const int EDIT_MAX           = 128;
-const int SIDEBAR_WIDTH      = 190;
-const int CARD_HEIGHT        = 76;
-const int CARD_GAP           = 8;
-const int CARD_MIN_WIDTH     = 280;
-const int KEY_FILTER_HEIGHT  = 30;
-const int KEY_FILTER_GAP     = 6;
-const int KEY_ACTION_HEIGHT  = 38;
-const int KEY_CHIP_HEIGHT    = 22;
-const int SKIN_EDIT_MAX      = 512;
-const float SKIN_CLOSED_STEP = 4.0f;
-const float SKIN_SPEED_STEP  = 0.1f;
+const int PANEL_WIDTH         = 1000;
+const int ROW_HEIGHT          = 46;
+const int HEADER_HEIGHT       = 32;
+const int PADDING             = 12;
+const int FIELD_HEIGHT        = 36;
+const int FOOTER_HEIGHT       = 64;
+const int QUERY_MAX           = 64;
+const int EDIT_MAX            = 128;
+const int SIDEBAR_WIDTH       = 190;
+const int CARD_HEIGHT         = 76;
+const int CARD_GAP            = 8;
+const int CARD_MIN_WIDTH      = 280;
+const int KEY_FILTER_HEIGHT   = 30;
+const int KEY_FILTER_GAP      = 6;
+const int KEY_ACTION_HEIGHT   = 38;
+const int KEY_CHIP_HEIGHT     = 22;
+const int SKIN_EDIT_MAX       = 512;
+const float SKIN_CLOSED_STEP  = 4.0f;
+const float SKIN_OPACITY_STEP = 0.05f;
+const float SKIN_SPEED_STEP   = 0.1f;
+const float SKIN_FPS_STEP     = 1.0f;
 
 enum RowKind : int
 {
@@ -83,9 +85,11 @@ const SkinItem[] SKIN_SURFACE_ITEMS = {
 	SkinItem.IMAGE,
 	SkinItem.BROWSE,
 	SkinItem.FIT,
+	SkinItem.OPACITY,
 	SkinItem.TINT,
 	SkinItem.SCRIM,
 	SkinItem.SPEED,
+	SkinItem.FPS,
 };
 
 const SkinItem[] SKIN_ACTION_ITEMS = {
@@ -631,15 +635,15 @@ fn String skin_item_description(SkinItem item)
 		case SkinItem.CARD_LAYOUT:
 			return "Arrange cards as a grid, a cascading deck, or a fanned deck.";
 		case SkinItem.SURFACE:
-			return "Choose which UI surface the fields below edit. Surface images render at fixed 25% opacity and 24 FPS.";
+			return "Choose which UI surface the fields below edit.";
 		case SkinItem.IMAGE:
-			return "Relative paths resolve from the config folder. Surface images render at fixed 25% opacity and 24 FPS. Drop a PNG, JPG, JPEG, GIF, or BMP here.";
+			return "Relative paths resolve from the config folder. Drop a PNG, JPG, JPEG, GIF, or BMP here.";
 		case SkinItem.BROWSE:
 			return "Pick a PNG, JPG, JPEG, GIF, or BMP image, starting from the project or config images folder when present.";
 		case SkinItem.FIT:
 			return "How the image fills the surface: cover, contain, stretch, or tile.";
 		case SkinItem.OPACITY:
-			return "Fixed at 25% opacity for every surface image.";
+			return "Surface image opacity (0-1).";
 		case SkinItem.TINT:
 			return "Tint colour as #rrggbb or #rrggbbaa.";
 		case SkinItem.SCRIM:
@@ -647,7 +651,7 @@ fn String skin_item_description(SkinItem item)
 		case SkinItem.SPEED:
 			return "Animation speed multiplier (0 stops animated images).";
 		case SkinItem.FPS:
-			return "Fixed at 24 FPS for every surface image.";
+			return "Frame rate for animated images.";
 		case SkinItem.RELOAD:
 			return "Re-read the global and project skin sections from disk.";
 		case SkinItem.RESET:
@@ -928,7 +932,7 @@ fn void Panel.skin_value_text(&self, DString* out, SkinItem item, config::Config
 		case SkinItem.FIT:
 			out.append_string(skin::fit_name(surface.fit));
 		case SkinItem.OPACITY:
-			(void)out.appendf("%.2f", (double)skin::SURFACE_IMAGE_OPACITY);
+			(void)out.appendf("%.2f", (double)surface.opacity);
 		case SkinItem.TINT:
 			skin::append_color(out, surface.tint);
 		case SkinItem.SCRIM:
@@ -936,7 +940,7 @@ fn void Panel.skin_value_text(&self, DString* out, SkinItem item, config::Config
 		case SkinItem.SPEED:
 			(void)out.appendf("%.2f", (double)surface.speed);
 		case SkinItem.FPS:
-			(void)out.appendf("%.0f", (double)skin::SURFACE_IMAGE_FPS);
+			(void)out.appendf("%.0f", (double)surface.fps);
 		case SkinItem.RELOAD:
 			out.append_string("Enter");
 		case SkinItem.RESET:
@@ -1115,14 +1119,39 @@ fn void Panel.change_skin(
 				break;
 			}
 		case SkinItem.OPACITY:
-		case SkinItem.FPS:
-			return;
+			{
+				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
+				skin::set_surface_opacity(
+					self.skin_surface,
+					math::clamp(
+						surface.opacity + (float)dir * SKIN_OPACITY_STEP,
+						skin::SURFACE_OPACITY_MIN,
+						skin::SURFACE_OPACITY_MAX
+					),
+					layer
+				);
+				break;
+			}
 		case SkinItem.SPEED:
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_speed(
 					self.skin_surface,
 					math::clamp(surface.speed + (float)dir * SKIN_SPEED_STEP, 0.0f, 10.0f),
+					layer
+				);
+				break;
+			}
+		case SkinItem.FPS:
+			{
+				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
+				skin::set_surface_fps(
+					self.skin_surface,
+					math::clamp(
+						surface.fps + (float)dir * SKIN_FPS_STEP,
+						skin::SURFACE_FPS_MIN,
+						skin::SURFACE_FPS_MAX
+					),
 					layer
 				);
 				break;

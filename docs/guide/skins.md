@@ -8,7 +8,8 @@ titles, top bar, panels, minimap, focus backdrop, menus, and console.
 
 Open **Settings > Skin** with `Ctrl+,` and then `Ctrl+9`, or use the command
 palette. The Skin page edits presets, card/folder styles, closed height,
-language colours, card layout, and every surface image.
+language colours, card layout, and every surface image, including opacity and
+FPS.
 
 ## Image surfaces
 
@@ -18,13 +19,18 @@ For the selected surface you can edit:
 | --- | --- | --- |
 | `Image` | path | Image or GIF to draw |
 | `Fit` | `cover`, `contain`, `stretch`, `tile` | How the image fills the surface |
+| `Opacity` | `0.0`–`1.0` | Image opacity (default `0.25`) |
 | `Tint` | `#rrggbb` / `#rrggbbaa` | Multiplies the image colour |
 | `Scrim` | `#rrggbbaa` | Readability overlay drawn above the image |
 | `Speed` | number | GIF playback speed multiplier |
+| `FPS` | `1`–`120` | GIF playback frame rate (default `24`) |
 
-Surface images always use **25% opacity**, and animated images play at **24
-FPS**. Images are composited over the surface fill; translucent fills such as
-glass or image-backed overlays can blend with the canvas behind them.
+Surface images default to **25% opacity**, and animated images default to **24
+FPS**. Both are configurable per surface on the Skin page or with `opacity` and
+`fps` in `config.json`, clamped to `0.0`–`1.0` and `1`–`120`; project values
+override global values. Images are composited over the surface fill; translucent
+fills such as glass or image-backed overlays can blend with the canvas behind
+them.
 
 ## Picking an image
 
@@ -38,8 +44,8 @@ the mouse wheel to move, `Enter` or double-click to choose, `Backspace` or the
 `..` row to go up, and `Esc` to cancel.
 
 The preview pane shows the selected image, its filename, and dimensions. GIF
-previews show the first frame; the surface itself animates using `Speed` at 24
-FPS.
+previews show the first frame; the surface itself animates using `Speed` and
+`FPS` (default 24 FPS).
 
 ## Performance and scope
 
@@ -57,7 +63,8 @@ want the full theme everywhere.
 
 Skins are stored under `"skin"` in the global config
 (`<config dir>/yun/config.json`) or a project `.yun/config.json`. Project
-values override global values field-by-field. See the
+values override global values field-by-field, and unset surface values use the
+defaults of 0.25 opacity and 24 FPS. See the
 [skins technical reference](../skin.md) for the full schema, presets, and
 style options.
 

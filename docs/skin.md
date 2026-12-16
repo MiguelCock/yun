@@ -4,9 +4,9 @@ Yun reads an optional `skin` section from `config.json`. The global file lives a
 `~/.config/yun/config.json`; a project can override it with `.yun/config.json`.
 
 Use the **Skin** page in Settings (`Ctrl+,`, then `Ctrl+9`) to edit presets,
-card/folder styles, and each surface without editing JSON. Image
-paths support typing and drag-and-drop; relative paths resolve from the global
-config folder or `<project>/.yun`.
+card/folder styles, and each surface's image, fit, opacity, tint, scrim, speed,
+and FPS without editing JSON. Image paths support typing and drag-and-drop;
+relative paths resolve from the global config folder or `<project>/.yun`.
 
 Saving settings now writes the explicit skin overrides for the selected scope.
 Unknown skin keys and comments are normalized away; keep a separate copy if you
@@ -22,21 +22,24 @@ need them preserved verbatim.
       "app": {
         "image": "wallpapers/space.gif",
         "fit": "cover",
-        "speed": 1.0
+        "opacity": 0.5,
+        "speed": 1.0,
+        "fps": 18
       },
       "card": {
         "image": "paper/plain.png",
         "fit": "tile",
+        "opacity": 0.35,
         "scrim": "#00000055"
       },
       "card_title": { "image": "paper/leather.png", "tint": "#c9a77a" },
-      "card_editor": { "image": "paper/ruled.png" },
+      "card_editor": { "image": "paper/ruled.png", "opacity": 0.2 },
       "closed_card": { "image": "paper/ruled.png" },
       "folder": { "image": "paper/manila.png", "fit": "cover" },
       "folder_title": { "image": "paper/tab.png", "tint": "#d8b27a" },
-      "topbar": { "image": "glass/noise.png" },
-      "panel": { "image": "glass/noise.png" },
-      "minimap": { "image": "glass/noise.png" },
+      "topbar": { "image": "glass/noise.png", "opacity": 0.25 },
+      "panel": { "image": "glass/noise.png", "opacity": 0.18 },
+      "minimap": { "image": "glass/noise.png", "opacity": 0.2 },
       "focus_backdrop": { "image": "wallpapers/space.gif", "fit": "cover" }
     },
     "cards": {
@@ -63,7 +66,7 @@ extensions. `Up`/`Down` move, `Enter` or a double-click selects,
 the selected image after a short delay, with its filename and dimensions. GIF
 previews show the first frame. GIFs are decoded into individual frames,
 so each frame fills the surface at its full size and animates using `speed`
-(fixed at 24 FPS).
+and `fps` (default 24 FPS).
 
 ## Surface fields
 
@@ -71,24 +74,29 @@ so each frame fills the surface at its full size and animates using `speed`
 | --- | --- | --- |
 | `image` | path | Image or GIF to draw |
 | `fit` | `cover`, `contain`, `stretch`, `tile` | How the image fills the surface |
+| `opacity` | `0.0`–`1.0` | Image opacity (default `0.25`) |
 | `tint` | `#rrggbb` / `#rrggbbaa` | Multiplies the image colour |
 | `scrim` | `#rrggbbaa` | Readability overlay drawn over the image |
 | `speed` | number | GIF playback speed multiplier |
+| `fps` | `1`–`120` | GIF playback frame rate (default `24`) |
 
 `image_scope` controls card and folder wallpapers:
 
 - `selected` (default) — app, top-bar, panel, menu, console, and minimap images always render; card and folder images render only for the selected, focused, or current item.
 - `all` — every surface renders its wallpaper.
 
-Surface images always render at **25% opacity**, and animated images always play at
-**24 FPS**. Images are composited over the surface fill; translucent fills (such as
-glass or image-backed overlays) can blend with the canvas behind them, and `scrim`
-remains an optional overlay.
+Surface images default to **25% opacity**, and animated images default to
+**24 FPS**. Both are configurable per surface on the Skin page (`Opacity` and
+`FPS`) or with `opacity` and `fps` in JSON, clamped to `0.0`–`1.0` and `1`–`120`.
+Project overrides take precedence over global overrides, and clearing an override
+falls back to the inherited layer or the default. Images are composited over the
+surface fill; translucent fills (such as glass or image-backed overlays) can blend
+with the canvas behind them, and `scrim` remains an optional overlay.
 
 Menus and the command palette choose text, selection, disabled, empty-state, and
 query-match contrast against the worst-case composited backdrop: underlying app and
-surface fills, the 25% image layer (dark and bright image extremes plus uncovered
-fill), `tint`, and `scrim`. If the theme ink cannot satisfy the target contrast on
+surface fills, the configured image layer (default 25% opacity; dark and bright
+image extremes plus uncovered fill), `tint`, and `scrim`. If the theme ink cannot satisfy the target contrast on
 both image extremes, the highest-contrast extreme ink is selected. Default
 no-image visuals keep their derived theme colors except where the selected row or
 query-match accent needs the same contrast correction. Tests cover dark and light
