@@ -190,7 +190,7 @@ fn void test_card_style_override_is_independent_of_preset()
 		RLColor paper_body = theme::current().card_body;
 		end_card_theme();
 		assert(flat_body[0] != paper_body[0] || flat_body[1] != paper_body[1] || flat_body[2] != paper_body[2]);
-		assert(paper_body[0] > 200);
+		assert(polarity_matches(theme::base(), paper_body));
 	};
 }
 

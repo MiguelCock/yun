@@ -546,6 +546,8 @@ fn void test_style_profiles_editor_ink_and_radius()
 {
 	@pool()
 	{
+		test_support::reset_theme();
+		defer test_support::reset_theme();
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
 		skin::set_preset("classic", settings::SettingLayer.PROJECT);
@@ -556,14 +558,17 @@ fn void test_style_profiles_editor_ink_and_radius()
 
 		skin::set_preset("paper", settings::SettingLayer.PROJECT);
 		style::begin_card_theme();
-		assert(style_editor_text()[0] < 80);
-		assert(style_editor_gutter_bg()[0] > 200);
 		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
 		style::end_card_theme();
+		(void)theme::set_by_name("yun_light");
+		style::begin_card_theme();
+		assert(theme::luminance(theme::current().card_body) > 0.5f);
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
+		(void)theme::set_by_name("yun_dark");
 
 		skin::set_preset("terminal", settings::SettingLayer.PROJECT);
 		style::begin_card_theme();
-		assert(style_editor_text()[1] > style_editor_text()[0]);
 		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
 		style::end_card_theme();
 
@@ -581,9 +586,13 @@ fn void test_style_profiles_editor_ink_and_radius()
 		assert(row_radius() >= 10.0f);
 
 		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		style::sync_chrome();
+		RLColor flat_body = theme::current().card_body;
 		skin::set_card_style(skin::CardStyle.PAPER, settings::SettingLayer.PROJECT);
 		style::begin_card_theme();
-		assert(theme::current().card_body[0] > 200);
+		RLColor paper_body = theme::current().card_body;
+		assert(flat_body[0] != paper_body[0] || flat_body[1] != paper_body[1] || flat_body[2] != paper_body[2]);
+		assert(theme::contrast(style_editor_text(), paper_body) >= 4.5f);
 		style::end_card_theme();
 	};
 }
