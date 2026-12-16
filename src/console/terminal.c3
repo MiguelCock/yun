@@ -21,6 +21,8 @@ struct TermCell
 	char len;
 	RLColor fg;
 	RLColor bg;
+	AnsiColor fg_token;
+	AnsiColor bg_token;
 	uint attrs;
 }
 
@@ -44,6 +46,9 @@ struct ConsoleTerminal
 	RLColor default_bg;
 	RLColor fg;
 	RLColor bg;
+	AnsiColor fg_token;
+	AnsiColor bg_token;
+	AnsiPalette ansi_palette;
 	uint attrs;
 	int parser;
 	char[TERM_SEQ_MAX] seq;
@@ -81,6 +86,9 @@ fn void ConsoleTerminal.init(&self, Allocator allocator)
 	self.default_bg = theme::current().panel_bg;
 	self.fg = self.default_fg;
 	self.bg = self.default_bg;
+	self.fg_token = { };
+	self.bg_token = { };
+	self.ansi_palette = ansi_palette_current();
 	self.attrs = 0;
 	self.parser = 0;
 	self.seq_len = 0;
@@ -126,9 +134,34 @@ fn void ConsoleTerminal.destroy(&self)
 	self.main_cells.free();
 }
 
+fn void ConsoleTerminal.refresh_cells(&self, List{TermCell}* cells)
+{
+	for (sz i = 0; i < cells.len(); i++)
+	{
+		TermCell* cell = cells.get_ref(i);
+		if (!cell) continue;
+		cell.fg = cell.fg_token.kind != AnsiColorKind.NONE ? ansi_color_rgb(cell.fg_token) : self.default_fg;
+		cell.bg = cell.bg_token.kind != AnsiColorKind.NONE ? ansi_color_rgb(cell.bg_token) : self.default_bg;
+	}
+}
+
+fn void ConsoleTerminal.sync_theme(&self)
+{
+	AnsiPalette pal = ansi_palette_current();
+	if (ansi_palette_same(self.ansi_palette, pal)) return;
+	self.ansi_palette = pal;
+	self.default_fg = pal.panel_text;
+	self.default_bg = pal.panel_bg;
+	self.fg = self.fg_token.kind != AnsiColorKind.NONE ? ansi_color_rgb(self.fg_token) : self.default_fg;
+	self.bg = self.bg_token.kind != AnsiColorKind.NONE ? ansi_color_rgb(self.bg_token) : self.default_bg;
+	self.refresh_cells(&self.cells);
+	self.refresh_cells(&self.main_cells);
+}
+
 fn TermCell* ConsoleTerminal.cell_at(&self, int x, int y)
 {
 	if (x < 0 || y < 0 || x >= self.cols || y >= self.rows) return null;
+	self.sync_theme();
 	return self.cells.get_ref((sz)y * self.cols + x);
 }
 
@@ -138,6 +171,8 @@ fn void ConsoleTerminal.reset_cell(&self, TermCell* cell)
 	cell.len = 0;
 	cell.fg = self.fg;
 	cell.bg = self.bg;
+	cell.fg_token = self.fg_token;
+	cell.bg_token = self.bg_token;
 	cell.attrs = self.attrs;
 }
 
@@ -150,6 +185,8 @@ fn void ConsoleTerminal.clear_all(&self)
 		cell.len = 0;
 		cell.fg = self.default_fg;
 		cell.bg = self.default_bg;
+		cell.fg_token = { };
+		cell.bg_token = { };
 		cell.attrs = 0;
 	}
 }
@@ -367,6 +404,8 @@ fn void ConsoleTerminal.put(&self, int codepoint)
 		cell.len = (char)count;
 		cell.fg = self.fg;
 		cell.bg = self.bg;
+		cell.fg_token = self.fg_token;
+		cell.bg_token = self.bg_token;
 		cell.attrs = self.attrs;
 	}
 	self.wrap_pending = false;
@@ -402,6 +441,8 @@ fn void ConsoleTerminal.erase_in_line(&self, int mode)
 			cell.len = 0;
 			cell.fg = self.default_fg;
 			cell.bg = self.bg;
+			cell.fg_token = { };
+			cell.bg_token = self.bg_token;
 			cell.attrs = 0;
 		}
 	}
@@ -423,6 +464,8 @@ fn void ConsoleTerminal.erase_display(&self, int mode)
 					cell.len = 0;
 					cell.fg = self.default_fg;
 					cell.bg = self.bg;
+					cell.fg_token = { };
+					cell.bg_token = self.bg_token;
 					cell.attrs = 0;
 				}
 			}
@@ -442,6 +485,8 @@ fn void ConsoleTerminal.erase_display(&self, int mode)
 					cell.len = 0;
 					cell.fg = self.default_fg;
 					cell.bg = self.bg;
+					cell.fg_token = { };
+					cell.bg_token = self.bg_token;
 					cell.attrs = 0;
 				}
 			}
@@ -465,6 +510,8 @@ fn void ConsoleTerminal.reset(&self)
 	self.wrap_pending = false;
 	self.wrap_enabled = true;
 	self.cursor_visible = true;
+	self.fg_token = { };
+	self.bg_token = { };
 	self.fg = self.default_fg;
 	self.bg = self.default_bg;
 	self.attrs = 0;
@@ -511,6 +558,8 @@ fn void ConsoleTerminal.sgr(&self, int[] params, int count)
 {
 	if (count == 0)
 	{
+		self.fg_token = { };
+		self.bg_token = { };
 		self.fg = self.default_fg;
 		self.bg = self.default_bg;
 		self.attrs = 0;
@@ -522,6 +571,8 @@ fn void ConsoleTerminal.sgr(&self, int[] params, int count)
 		int code = params[i];
 		if (code == 0)
 		{
+			self.fg_token = { };
+			self.bg_token = { };
 			self.fg = self.default_fg;
 			self.bg = self.default_bg;
 			self.attrs = 0;
@@ -556,43 +607,52 @@ fn void ConsoleTerminal.sgr(&self, int[] params, int count)
 		}
 		else if (code >= 30 && code <= 37)
 		{
-			self.fg = ansi_basic(code - 30, false);
+			self.fg_token = ansi_basic_token(code - 30, false);
+			self.fg = ansi_color_rgb(self.fg_token);
 		}
 		else if (code == 39)
 		{
+			self.fg_token = { };
 			self.fg = self.default_fg;
 		}
 		else if (code >= 40 && code <= 47)
 		{
-			self.bg = ansi_basic(code - 40, false);
+			self.bg_token = ansi_basic_token(code - 40, false);
+			self.bg = ansi_color_rgb(self.bg_token);
 		}
 		else if (code == 49)
 		{
+			self.bg_token = { };
 			self.bg = self.default_bg;
 		}
 		else if (code >= 90 && code <= 97)
 		{
-			self.fg = ansi_basic(code - 90, true);
+			self.fg_token = ansi_basic_token(code - 90, true);
+			self.fg = ansi_color_rgb(self.fg_token);
 		}
 		else if (code >= 100 && code <= 107)
 		{
-			self.bg = ansi_basic(code - 100, true);
+			self.bg_token = ansi_basic_token(code - 100, true);
+			self.bg = ansi_color_rgb(self.bg_token);
 		}
 		else if ((code == 38 || code == 48) && i + 1 < count)
 		{
 			bool foreground = code == 38;
 			int mode        = params[i + 1];
+			AnsiColor token = { };
 			RLColor color   = { };
 			bool have       = false;
 			if (mode == 5 && i + 2 < count)
 			{
-				color = ansi_256(params[i + 2]);
+				token = ansi_indexed_token(params[i + 2]);
+				color = ansi_color_rgb(token);
 				have = true;
 				i += 2;
 			}
 			else if (mode == 2 && i + 4 < count)
 			{
-				color = ansi_truecolor(params[i + 2], params[i + 3], params[i + 4]);
+				token = ansi_rgb_token(params[i + 2], params[i + 3], params[i + 4]);
+				color = ansi_color_rgb(token);
 				have = true;
 				i += 4;
 			}
@@ -600,10 +660,12 @@ fn void ConsoleTerminal.sgr(&self, int[] params, int count)
 			{
 				if (foreground)
 				{
+					self.fg_token = token;
 					self.fg = color;
 				}
 				else
 				{
+					self.bg_token = token;
 					self.bg = color;
 				}
 			}
@@ -710,6 +772,8 @@ fn void ConsoleTerminal.handle_csi(&self, char final, String seq)
 					cell.len = 0;
 					cell.fg = self.default_fg;
 					cell.bg = self.bg;
+					cell.fg_token = { };
+					cell.bg_token = self.bg_token;
 					cell.attrs = 0;
 				}
 			}

@@ -35,28 +35,7 @@ fn bool same_color(RLColor a, RLColor b)
 fn void ConsolePanel.draw_terminal(&self, Console* console, RLFont font, RLFont editor_font, EditorMetrics metrics)
 {
 	(void)font;
-	Theme* t       = theme::current();
-	RLColor old_fg = console.terminal.default_fg;
-	RLColor old_bg = console.terminal.default_bg;
-	RLColor new_fg = t.panel_text;
-	RLColor new_bg = t.panel_bg;
-	if (!same_color(old_fg, new_fg) || !same_color(old_bg, new_bg))
-	{
-		for (int y = 0; y < console.terminal.rows; y++)
-		{
-			for (int x = 0; x < console.terminal.cols; x++)
-			{
-				TermCell* cell = console.terminal.cell_at(x, y);
-				if (!cell) continue;
-				if (same_color(cell.fg, old_fg)) cell.fg = new_fg;
-				if (same_color(cell.bg, old_bg)) cell.bg = new_bg;
-			}
-		}
-		console.terminal.default_fg = new_fg;
-		console.terminal.default_bg = new_bg;
-		if (same_color(console.terminal.fg, old_fg)) console.terminal.fg = new_fg;
-		if (same_color(console.terminal.bg, old_bg)) console.terminal.bg = new_bg;
-	}
+	console.terminal.sync_theme();
 	Rect area = self.terminal_rect();
 	int cols  = terminal_cols(area, metrics);
 	int rows  = terminal_rows(area, metrics);
@@ -208,8 +187,9 @@ fn void draw_console_line(RLFont font, EditorMetrics metrics, ConsoleLine* line,
 				0
 			);
 		}
-		RLColor fg = span.fg;
-		if (!span.fg[3]) fg = default_color;
+		RLColor fg = console_span_fg_color(&span);
+		if (!fg[3]) fg = default_color;
+		RLColor bg = console_span_bg_color(&span);
 		px += draw_console_segment(
 			font,
 			metrics,
@@ -217,8 +197,8 @@ fn void draw_console_line(RLFont font, EditorMetrics metrics, ConsoleLine* line,
 			px,
 			y,
 			fg,
-			span.bg,
-			span.bg[3] != 0,
+			bg,
+			bg[3] != 0,
 			span.attrs
 		);
 		cursor = span.start + span.len;
@@ -493,6 +473,7 @@ fn void ConsolePanel.draw(
 		self.draw_terminal(console, font, editor_font, metrics);
 		return;
 	}
+	console.buffer.sync_theme();
 	if (self.find_open) self.find_refresh(console);
 	int scroll        = self.scroll_for(console, metrics);
 	int visible       = self.visible_rows(metrics);

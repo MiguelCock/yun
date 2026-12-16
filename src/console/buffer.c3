@@ -16,12 +16,47 @@ const uint SPAN_BOLD        = 1;
 const uint SPAN_DIM         = 2;
 const uint SPAN_UNDERLINE   = 4;
 
+enum AnsiColorKind : int
+{
+	NONE,
+	BASIC,
+	INDEXED,
+	RGB,
+}
+
+struct AnsiColor
+{
+	AnsiColorKind kind;
+	int index;
+	char r;
+	char g;
+	char b;
+}
+
+struct AnsiPalette
+{
+	bool light;
+	RLColor panel_bg;
+	RLColor panel_text;
+	RLColor panel_dim;
+	RLColor overlay;
+	RLColor fg_subtle;
+	RLColor palette_red;
+	RLColor palette_green;
+	RLColor palette_yellow;
+	RLColor palette_blue;
+	RLColor palette_purple;
+	RLColor palette_cyan;
+}
+
 struct ConsoleSpan
 {
 	usz start;
 	usz len;
 	RLColor fg;
 	RLColor bg;
+	AnsiColor fg_token;
+	AnsiColor bg_token;
 	uint attrs;
 }
 
@@ -29,6 +64,8 @@ struct ConsoleStyle
 {
 	RLColor fg;
 	RLColor bg;
+	AnsiColor fg_token;
+	AnsiColor bg_token;
 	bool fg_set;
 	bool bg_set;
 	uint attrs;
@@ -83,6 +120,7 @@ struct ConsoleBuffer
 	bool render_ansi;
 	bool show_headers;
 	ConsoleStreamState[2] streams;
+	AnsiPalette ansi_palette;
 }
 
 fn void ConsoleBuffer.init(
@@ -102,6 +140,7 @@ fn void ConsoleBuffer.init(
 	self.truncated = false;
 	self.render_ansi = true;
 	self.show_headers = true;
+	self.ansi_palette = ansi_palette_current();
 	for (int i = 0; i < 2; i++)
 	{
 		self.streams[i].pending.init(allocator);
@@ -150,8 +189,45 @@ fn sz ConsoleBuffer.line_count(&self)
 
 fn ConsoleLine* ConsoleBuffer.line_at(&self, sz index)
 {
+	self.sync_theme();
 	if (index < 0 || index >= self.line_count()) return null;
 	return &self.lines[self.first + index];
+}
+
+fn void ConsoleBuffer.sync_theme(&self)
+{
+	AnsiPalette pal = ansi_palette_current();
+	if (ansi_palette_same(self.ansi_palette, pal)) return;
+	self.ansi_palette = pal;
+	for (sz li = self.first; li < self.lines.len(); li++)
+	{
+		ConsoleLine* line = &self.lines[li];
+		if (!line.spans) continue;
+		for (int i = 0; i < line.span_count; i++)
+		{
+			ConsoleSpan* span = &line.spans[i];
+			if (span.fg_token.kind != AnsiColorKind.NONE) span.fg = ansi_color_rgb(span.fg_token);
+			if (span.bg_token.kind != AnsiColorKind.NONE) span.bg = ansi_color_rgb(span.bg_token);
+		}
+	}
+	for (int s = 0; s < 2; s++)
+	{
+		ConsoleStreamState* state = &self.streams[s];
+		for (sz i = 0; i < state.spans.len(); i++)
+		{
+			ConsoleSpan* span = &state.spans[i];
+			if (span.fg_token.kind != AnsiColorKind.NONE) span.fg = ansi_color_rgb(span.fg_token);
+			if (span.bg_token.kind != AnsiColorKind.NONE) span.bg = ansi_color_rgb(span.bg_token);
+		}
+		if (state.style.fg_set && state.style.fg_token.kind != AnsiColorKind.NONE)
+		{
+			state.style.fg = ansi_color_rgb(state.style.fg_token);
+		}
+		if (state.style.bg_set && state.style.bg_token.kind != AnsiColorKind.NONE)
+		{
+			state.style.bg = ansi_color_rgb(state.style.bg_token);
+		}
+	}
 }
 
 fn int stream_index(ConsoleStream stream)
@@ -316,6 +392,8 @@ fn void ConsoleBuffer.emit_pending(&self, int index, bool force)
 		for (sz i = 0; i < state.spans.len(); i++)
 		{
 			ConsoleSpan span = state.spans[i];
+			if (span.fg_token.kind != AnsiColorKind.NONE) span.fg = ansi_color_rgb(span.fg_token);
+			if (span.bg_token.kind != AnsiColorKind.NONE) span.bg = ansi_color_rgb(span.bg_token);
 			if (span.start > raw)
 			{
 				String plain = sanitize_utf8(self.allocator, state.pending.str_view()[raw:span.start - raw]);
@@ -333,6 +411,8 @@ fn void ConsoleBuffer.emit_pending(&self, int index, bool force)
 					.len = (usz)clean.len() - start,
 					.fg = span.fg,
 					.bg = span.bg,
+					.fg_token = span.fg_token,
+					.bg_token = span.bg_token,
 					.attrs = span.attrs,
 				};
 				clean_count++;
@@ -443,6 +523,114 @@ fn RLColor ansi_truecolor(int r, int g, int b)
 	return (RLColor) { (char)r, (char)g, (char)b, 255 };
 }
 
+fn AnsiColor ansi_basic_token(int index, bool bright)
+{
+	if (index < 0) index = 0;
+	index &= 7;
+	return { .kind = AnsiColorKind.BASIC, .index = index + (bright ? 8 : 0) };
+}
+
+fn AnsiColor ansi_indexed_token(int index)
+{
+	if (index < 0) index = 0;
+	if (index > 255) index = 255;
+	return { .kind = AnsiColorKind.INDEXED, .index = index };
+}
+
+fn AnsiColor ansi_rgb_token(int r, int g, int b)
+{
+	if (r < 0) r = 0;
+	if (g < 0) g = 0;
+	if (b < 0) b = 0;
+	if (r > 255) r = 255;
+	if (g > 255) g = 255;
+	if (b > 255) b = 255;
+	return { .kind = AnsiColorKind.RGB, .r = (char)r, .g = (char)g, .b = (char)b };
+}
+
+fn RLColor ansi_color_rgb(AnsiColor color)
+{
+	switch (color.kind)
+	{
+		case AnsiColorKind.BASIC:
+			return ansi_basic(color.index & 7, color.index >= 8);
+		case AnsiColorKind.INDEXED:
+			return ansi_256(color.index);
+		case AnsiColorKind.RGB:
+			return ansi_truecolor((int)color.r & 0xFF, (int)color.g & 0xFF, (int)color.b & 0xFF);
+		case AnsiColorKind.NONE:
+			return { };
+	}
+}
+
+fn bool ansi_same_color(RLColor a, RLColor b)
+{
+	return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+}
+
+fn AnsiPalette ansi_palette_current()
+{
+	Theme* t = theme::current();
+	return {
+		.light = t.light,
+		.panel_bg = t.panel_bg,
+		.panel_text = t.panel_text,
+		.panel_dim = t.panel_dim,
+		.overlay = t.overlay,
+		.fg_subtle = t.fg_subtle,
+		.palette_red = t.palette_red,
+		.palette_green = t.palette_green,
+		.palette_yellow = t.palette_yellow,
+		.palette_blue = t.palette_blue,
+		.palette_purple = t.palette_purple,
+		.palette_cyan = t.palette_cyan,
+	};
+}
+
+fn bool ansi_palette_same(AnsiPalette a, AnsiPalette b)
+{
+	return a.light == b.light && ansi_same_color(
+		a.panel_bg,
+		b.panel_bg
+	) && ansi_same_color(
+		a.panel_text,
+		b.panel_text
+	) && ansi_same_color(
+		a.panel_dim,
+		b.panel_dim
+	) && ansi_same_color(
+		a.overlay,
+		b.overlay
+	) && ansi_same_color(
+		a.fg_subtle,
+		b.fg_subtle
+	) && ansi_same_color(
+		a.palette_red,
+		b.palette_red
+	) && ansi_same_color(
+		a.palette_green,
+		b.palette_green
+	) && ansi_same_color(
+		a.palette_yellow,
+		b.palette_yellow
+	) && ansi_same_color(
+		a.palette_blue,
+		b.palette_blue
+	) && ansi_same_color(a.palette_purple, b.palette_purple) && ansi_same_color(a.palette_cyan, b.palette_cyan);
+}
+
+fn RLColor console_span_fg_color(ConsoleSpan* span)
+{
+	if (span.fg_token.kind != AnsiColorKind.NONE) return ansi_color_rgb(span.fg_token);
+	return span.fg;
+}
+
+fn RLColor console_span_bg_color(ConsoleSpan* span)
+{
+	if (span.bg_token.kind != AnsiColorKind.NONE) return ansi_color_rgb(span.bg_token);
+	return span.bg;
+}
+
 const float ANSI_MIN_CONTRAST = 4.5f;
 
 fn RLColor ansi_readable_color(RLColor color, RLColor background, float min_ratio = ANSI_MIN_CONTRAST)
@@ -483,6 +671,8 @@ fn void ConsoleBuffer.close_span(&self, int index)
 			.len = (usz)state.pending.len() - state.span_start,
 			.fg = state.style.fg,
 			.bg = state.style.bg,
+			.fg_token = state.style.fg_token,
+			.bg_token = state.style.bg_token,
 			.attrs = state.style.attrs,
 		}
 	);
@@ -552,45 +742,56 @@ fn void ConsoleBuffer.apply_sgr(&self, int index, String params)
 		}
 		else if (value >= 30 && value <= 37)
 		{
-			state.style.fg = ansi_basic(value - 30, false);
+			state.style.fg_token = ansi_basic_token(value - 30, false);
+			state.style.fg = ansi_color_rgb(state.style.fg_token);
 			state.style.fg_set = true;
 		}
 		else if (value == 39)
 		{
+			state.style.fg = { };
+			state.style.fg_token = { };
 			state.style.fg_set = false;
 		}
 		else if (value >= 40 && value <= 47)
 		{
-			state.style.bg = ansi_basic(value - 40, false);
+			state.style.bg_token = ansi_basic_token(value - 40, false);
+			state.style.bg = ansi_color_rgb(state.style.bg_token);
 			state.style.bg_set = true;
 		}
 		else if (value == 49)
 		{
+			state.style.bg = { };
+			state.style.bg_token = { };
 			state.style.bg_set = false;
 		}
 		else if (value >= 90 && value <= 97)
 		{
-			state.style.fg = ansi_basic(value - 90, true);
+			state.style.fg_token = ansi_basic_token(value - 90, true);
+			state.style.fg = ansi_color_rgb(state.style.fg_token);
 			state.style.fg_set = true;
 		}
 		else if (value >= 100 && value <= 107)
 		{
-			state.style.bg = ansi_basic(value - 100, true);
+			state.style.bg_token = ansi_basic_token(value - 100, true);
+			state.style.bg = ansi_color_rgb(state.style.bg_token);
 			state.style.bg_set = true;
 		}
 		else if ((value == 38 || value == 48) && i + 1 < count)
 		{
+			AnsiColor token = { };
 			RLColor color   = { };
 			bool have_color = false;
 			if (values[i + 1] == 5 && i + 2 < count)
 			{
-				color = ansi_256(values[i + 2]);
+				token = ansi_indexed_token(values[i + 2]);
+				color = ansi_color_rgb(token);
 				i += 2;
 				have_color = true;
 			}
 			else if (values[i + 1] == 2 && i + 4 < count)
 			{
-				color = ansi_truecolor(values[i + 2], values[i + 3], values[i + 4]);
+				token = ansi_rgb_token(values[i + 2], values[i + 3], values[i + 4]);
+				color = ansi_color_rgb(token);
 				i += 4;
 				have_color = true;
 			}
@@ -599,11 +800,13 @@ fn void ConsoleBuffer.apply_sgr(&self, int index, String params)
 				if (value == 38)
 				{
 					state.style.fg = color;
+					state.style.fg_token = token;
 					state.style.fg_set = true;
 				}
 				else
 				{
 					state.style.bg = color;
+					state.style.bg_token = token;
 					state.style.bg_set = true;
 				}
 			}

@@ -161,7 +161,7 @@ struct Theme
 	RLColor syn_import;
 	RLColor syn_keyword_type;
 	RLColor syn_doc_comment;
-	// full official palette roles
+	// official palette roles; nearest official color when the theme lacks a hue
 	RLColor palette_red;
 	RLColor palette_orange;
 	RLColor palette_yellow;
@@ -223,6 +223,7 @@ struct ThemeSpec
 	RLColor syn_macro;
 	RLColor syn_keyword_type;
 	RLColor syn_doc_comment;
+	// official palette roles; nearest official color when the theme lacks a hue
 	RLColor palette_red;
 	RLColor palette_orange;
 	RLColor palette_yellow;
@@ -410,12 +411,12 @@ const ThemeSpec DRACULA = {
 	.palette_teal = { 139, 233, 253, 255 },
 	.palette_cyan = { 139, 233, 253, 255 },
 	.palette_sky = { 139, 233, 253, 255 },
-	.palette_blue = { 98, 114, 164, 255 },
+	.palette_blue = { 189, 147, 249, 255 },
 	.palette_purple = { 189, 147, 249, 255 },
 	.palette_pink = { 255, 121, 198, 255 },
 	.palette_rose = { 255, 121, 198, 255 },
 	.palette_peach = { 255, 184, 108, 255 },
-	.palette_brown = { 163, 149, 20, 255 },
+	.palette_brown = { 255, 184, 108, 255 },
 };
 
 const ThemeSpec ONE_DARK = {
@@ -475,7 +476,7 @@ const ThemeSpec ONE_DARK = {
 	.palette_pink = { 198, 120, 221, 255 },
 	.palette_rose = { 224, 108, 117, 255 },
 	.palette_peach = { 209, 154, 102, 255 },
-	.palette_brown = { 130, 137, 151, 255 },
+	.palette_brown = { 209, 154, 102, 255 },
 };
 
 const ThemeSpec GRUVBOX_DARK = {
@@ -598,6 +599,7 @@ const ThemeSpec GRUVBOX_LIGHT = {
 	.palette_brown = { 124, 111, 100, 255 },
 };
 
+// Nord has no official darker base; surface_deep/shadow/overlay are derived darker than nord0.
 const ThemeSpec NORD = {
 	.name = "nord",
 	.label = "Nord",
@@ -606,7 +608,7 @@ const ThemeSpec NORD = {
 	.fg = { 216, 222, 233, 255 },
 	.surface = { 59, 66, 82, 255 },
 	.surface_alt = { 67, 76, 94, 255 },
-	.surface_deep = { 46, 52, 64, 255 },
+	.surface_deep = { 36, 41, 51, 255 },
 	.border = { 76, 86, 106, 255 },
 	.accent = { 136, 192, 208, 255 },
 	.muted = { 76, 86, 106, 255 },
@@ -616,8 +618,8 @@ const ThemeSpec NORD = {
 	.hint = { 129, 161, 193, 255 },
 	.success = { 163, 190, 140, 255 },
 	.selection = { 67, 76, 94, 255 },
-	.shadow = { 46, 52, 64, 255 },
-	.overlay = { 46, 52, 64, 255 },
+	.shadow = { 20, 23, 29, 255 },
+	.overlay = { 20, 23, 29, 255 },
 	.cursor = { 236, 239, 244, 255 },
 	.link = { 136, 192, 208, 255 },
 	.fg_subtle = { 129, 161, 193, 255 },
@@ -655,7 +657,7 @@ const ThemeSpec NORD = {
 	.palette_pink = { 180, 142, 173, 255 },
 	.palette_rose = { 191, 97, 106, 255 },
 	.palette_peach = { 208, 135, 112, 255 },
-	.palette_brown = { 129, 161, 193, 255 },
+	.palette_brown = { 208, 135, 112, 255 },
 };
 
 const ThemeSpec CATPPUCCIN_MOCHA = {
@@ -852,7 +854,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.card_focus = spec.accent;
 	t.card_text = spec.fg;
 	t.card_dirty = spec.warning;
-	t.git_added = spec.syn_string;
+	t.git_added = spec.success;
 	t.git_modified = spec.warning;
 	t.git_deleted = spec.error;
 	t.git_renamed = spec.info;

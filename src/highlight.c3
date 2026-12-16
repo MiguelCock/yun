@@ -725,7 +725,7 @@ fn RLColor role_color(SyntaxRole role)
 		case SyntaxRole.LITERAL:
 			return t.syn_string;
 		case SyntaxRole.URI:
-			return t.syn_module;
+			return theme::ensure_contrast(t.link, theme::blend(t.card_body, t.window_bg), 4.5f);
 		case SyntaxRole.REFERENCE:
 			return t.syn_function;
 		case SyntaxRole.VARIABLE:

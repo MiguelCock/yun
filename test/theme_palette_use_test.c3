@@ -4,7 +4,11 @@ import raylib6::rl;
 import std::core::mem::alloc;
 import std::io::file;
 import yun::console;
+import yun::highlight;
+import yun::markdown;
+import yun::settings;
 import yun::skin;
+import yun::style;
 import yun::test_support;
 import yun::theme;
 import yun::topbar;
@@ -12,6 +16,10 @@ import yun::topbar;
 const String[] OWNED_PALETTE_FILES = {
 	"src/skin/model.c3",
 	"src/console/buffer.c3",
+	"src/console/terminal.c3",
+	"src/console/panel_draw.c3",
+	"src/markdown.c3",
+	"src/highlight.c3",
 	"src/topbar.c3",
 	"src/ui/ui.c3",
 	"src/skin/skin.c3",
@@ -180,7 +188,7 @@ fn void test_language_accents_resolve_from_theme_palette() @test
 					unique_count++;
 				}
 			}
-			assert(unique_count >= 8);
+			assert(unique_count >= 7);
 			RLColor fallback = skin::language_color("a.unknown");
 			assert(palette_audit_same(fallback, t.panel_dim));
 		}
@@ -317,5 +325,111 @@ fn void test_no_hardcoded_rgb_palette_literals_in_owned_files() @test
 				line_no++;
 			}
 		}
+	};
+}
+fn void test_link_roles_follow_theme_link_across_themes_and_presets() @test
+{
+	defer test_support::reset_theme();
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		String[] presets    = { "classic", "paper", "glass", "blueprint", "clay", "terminal" };
+		RLColor first_link;
+		bool have_first     = false;
+		bool found_distinct = false;
+		for (int ti = 0; ti < theme::count(); ti++)
+		{
+			theme::set_index(ti);
+			for (usz pi = 0; pi < presets.len; pi++)
+			{
+				skin::set_preset(presets[pi], settings::SettingLayer.PROJECT);
+				style::begin_card_theme();
+				Theme* t              = theme::current();
+				RLColor card_bg       = theme::blend(t.card_body, t.window_bg);
+				RLColor expected_link = theme::ensure_contrast(t.link, card_bg, 4.5f);
+				RLColor md_link       = markdown::style_color(markdown::MdStyle.LINK);
+				RLColor uri_link      = highlight::role_color(highlight::SyntaxRole.URI);
+				assert(palette_audit_same(md_link, expected_link));
+				assert(palette_audit_same(uri_link, expected_link));
+				assert(theme::contrast(md_link, card_bg) >= 4.5f);
+				assert(theme::contrast(uri_link, card_bg) >= 4.5f);
+				if (!have_first)
+				{
+					first_link = md_link;
+					have_first = true;
+				}
+				else if (!palette_audit_same(md_link, first_link))
+				{
+					found_distinct = true;
+				}
+				style::end_card_theme();
+			}
+		}
+		assert(found_distinct);
+	};
+}
+
+fn void test_ansi_colors_follow_style_presets() @test
+{
+	defer test_support::reset_theme();
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		assert(theme::set_by_name("catppuccin_mocha"));
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		style::sync_chrome();
+
+		console::ConsoleBuffer buffer;
+		buffer.init(tmem);
+		defer buffer.destroy();
+		buffer.append_stdout("\x1b[97mW\x1b[0m \x1b[90mK\x1b[0m \x1b[31mR\x1b[0m\n");
+		console::ConsoleTerminal term;
+		term.init(tmem);
+		defer term.destroy();
+		term.resize(6, 2);
+		term.feed("\x1b[97mW\x1b[90mK\x1b[31mR");
+
+		Theme* classic             = theme::current();
+		RLColor classic_text       = classic.panel_text;
+		RLColor classic_dim        = classic.panel_dim;
+		RLColor classic_bg         = classic.panel_bg;
+		console::ConsoleLine* line = buffer.line_at(0);
+		assert(line && line.span_count == 3);
+		assert(palette_audit_same(line.spans[0].fg, classic_text));
+		assert(palette_audit_same(line.spans[1].fg, classic_dim));
+		assert(palette_audit_same(line.spans[2].fg, classic.palette_red));
+		console::TermCell* cell_w = term.cell_at(0, 0);
+		console::TermCell* cell_k = term.cell_at(1, 0);
+		console::TermCell* cell_r = term.cell_at(2, 0);
+		assert(cell_w && palette_audit_same(cell_w.fg, classic_text));
+		assert(cell_k && palette_audit_same(cell_k.fg, classic_dim));
+		assert(cell_r && palette_audit_same(cell_r.fg, classic.palette_red));
+
+		skin::set_preset("terminal", settings::SettingLayer.PROJECT);
+		style::sync_chrome();
+		Theme* terminal  = theme::current();
+		RLColor new_text = terminal.panel_text;
+		RLColor new_dim  = terminal.panel_dim;
+		RLColor new_bg   = terminal.panel_bg;
+		assert(!palette_audit_same(
+			classic_text,
+			new_text
+		) || !palette_audit_same(classic_dim, new_dim) || !palette_audit_same(classic_bg, new_bg));
+		line = buffer.line_at(0);
+		assert(line && line.span_count == 3);
+		assert(palette_audit_same(line.spans[0].fg, new_text));
+		assert(palette_audit_same(line.spans[1].fg, new_dim));
+		assert(palette_audit_same(line.spans[2].fg, terminal.palette_red));
+		assert(theme::contrast(console::ansi_readable_color(line.spans[0].fg, new_bg), new_bg) >= 4.5f);
+		assert(theme::contrast(console::ansi_readable_color(line.spans[1].fg, new_bg), new_bg) >= 4.5f);
+		cell_w = term.cell_at(0, 0);
+		cell_k = term.cell_at(1, 0);
+		cell_r = term.cell_at(2, 0);
+		assert(cell_w && palette_audit_same(cell_w.fg, new_text));
+		assert(cell_k && palette_audit_same(cell_k.fg, new_dim));
+		assert(cell_r && palette_audit_same(cell_r.fg, terminal.palette_red));
+		assert(theme::contrast(console::ansi_readable_color(cell_w.fg, new_bg), new_bg) >= 4.5f);
 	};
 }
