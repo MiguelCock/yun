@@ -984,8 +984,8 @@ fn void FileCard.draw(
 	Rect glyph_rect         = { 0, 0, 0, 0 };
 	bool draw_glyph         = false;
 	style::card_cover(&frame, &glyph_rect, &draw_glyph);
-	style::card_fold_overlay(&frame);
 	if (draw_glyph) draw_role_glyph(role, glyph_rect, cover_accent);
+	style::card_fold_overlay(&frame);
 	bool has_git      = git_entry != null;
 	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
 	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
@@ -1113,7 +1113,6 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	FileRole role          = file_role((String)self.path);
 	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, (int)role, look, plan);
 	draw_card_frame_plan(&frame, look, plan);
-	style::card_fold_overlay(&frame);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
 	Theme* base              = theme::base();
@@ -1190,6 +1189,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 			);
 		}
 	}
+	if (!self.open) style::card_fold_overlay(&frame);
 }
 
 fn void FileCard.handle_points(&self, RLVector2[8]* points)

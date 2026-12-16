@@ -1192,7 +1192,8 @@ fn void test_orthogonal_routes_make_right_angles()
 		assert(route.points[(usz)route.count - 1][1] == 0.0f);
 
 		p.cards[b].rect = { .x = 20.0f, .y = 20.0f, .width = 100.0f, .height = 80.0f };
-		assert(!edge_route(&p, &edge, 1.0f, &route));
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert_orthogonal(&route);
 		p.destroy();
 	};
 }
@@ -1469,6 +1470,46 @@ fn void test_import_worker_extract_cache_reuses_parser_and_queries()
 		free_refs(mem, &second);
 		second.free();
 		if (module_second.len) module_second.free(mem);
+	};
+}
+
+fn void test_draw_on_top_overrides_related_only_and_prioritizes_all_on_top()
+{
+	defer test_support::reset_imports();
+	ImportSettings s = settings();
+	s.enabled = true;
+	s.related_only = true;
+	s.draw_on_top = true;
+	set_settings(s);
+	assert(!settings().related_only);
+	assert(mode() == ArrowMode.ALL_ON_TOP);
+	assert(draw_on_top());
+	assert(!settings().related_only);
+}
+
+fn void test_overlapping_cards_route_uses_title_lane()
+{
+	@pool()
+	{
+		project::Project p;
+		p.init(mem);
+		if (p.root.len) p.root.free(mem);
+		p.root = (Path)"/root".copy(mem);
+		int a = p.append_card("/root/a.ts", { 0.0f, 0.0f });
+		int b = p.append_card("/root/b.ts", { 0.0f, 0.0f });
+		p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+		p.cards[b].rect = { .x = 22.0f, .y = 40.0f, .width = 100.0f, .height = 80.0f };
+		assert(project::rect_intersects(p.cards[a].rect, p.cards[b].rect));
+		ImportEdge edge = { .source_card = a, .target_card = b, .count = 1 };
+		EdgeRoute route;
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert_orthogonal(&route);
+		float lane_y = math::min(p.cards[a].rect.y, p.cards[b].rect.y) - 10.0f;
+		assert(route.points[0][1] == p.cards[a].rect.y);
+		assert(route.points[1][1] <= p.cards[a].rect.y);
+		assert(route.points[(usz)route.count - 1][1] == p.cards[b].rect.y);
+		assert(route.points[1][1] < 0.0f && route.points[1][1] <= lane_y + 0.01f);
+		p.destroy();
 	};
 }
 

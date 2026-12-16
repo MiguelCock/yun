@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 51);
-		assert(VISUAL_STATE_NAMES.len == 51);
+		assert(VISUAL_STATE_COUNT == 52);
+		assert(VISUAL_STATE_NAMES.len == 52);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -42,6 +42,7 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[48].compare_to("arrows-closed") == 0);
 		assert(VISUAL_STATE_NAMES[49].compare_to("closed-cards") == 0);
 		assert(VISUAL_STATE_NAMES[50].compare_to("grid-custom") == 0);
+		assert(VISUAL_STATE_NAMES[51].compare_to("grid-custom-dots") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
@@ -148,6 +149,18 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.selected_name = "src/a.c3",
 			.focused_name = "src/b.c3",
 			.zoom = 1.25f,
+			.card_layout = "deck",
+			.cards_open = 7,
+			.cards_closed = 2,
+			.card_style = "paper",
+			.closed_height = 112.0f,
+			.arrows_mode = "all on top",
+			.grid_style = "dots",
+			.grid_line_width = 2.5f,
+			.grid_dot_radius = 3.0f,
+			.grid_cross_size = 4.0f,
+			.minimap_zoom_threshold = 0.0f,
+			.minimap_visible = true,
 			.focus_active = true,
 			.focus_card = 1,
 			.focus_card_name = "src/b.c3",
@@ -168,6 +181,9 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.skin_app_image = true,
 			.skin_card_image = false,
 			.skin_card_opacity = skin::SURFACE_IMAGE_OPACITY,
+			.skin_card_fps = skin::SURFACE_IMAGE_FPS,
+			.skin_app_opacity = 0.5f,
+			.skin_app_fps = 30.0f,
 		};
 		snap.surface_images[(int)skin::SurfaceId.APP] = true;
 		snap.surface_images[(int)skin::SurfaceId.CARD_EDITOR] = true;
@@ -358,6 +374,77 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(scope.compare_to("all") == 0 && app_image && !card_image && card_opacity == 0.25);
+		Object*? layout_opt = parsed.get("layout");
+		if (catch err = layout_opt)
+		{
+			test_support::fail("visual snapshot missing layout");
+			return;
+		}
+		Object* layout      = layout_opt;
+		String? card_layout = layout.get_string("card_layout");
+		int? layout_open    = layout.get_int("cards_open");
+		int? layout_closed  = layout.get_int("cards_closed");
+		if (catch err = card_layout)
+		{
+			test_support::fail("visual snapshot missing card_layout");
+			return;
+		}
+		if (catch err = layout_open)
+		{
+			test_support::fail("visual snapshot missing cards_open");
+			return;
+		}
+		if (catch err = layout_closed)
+		{
+			test_support::fail("visual snapshot missing cards_closed");
+			return;
+		}
+		assert(card_layout.compare_to("deck") == 0 && layout_open == 7 && layout_closed == 2);
+		Object*? arrows_opt = parsed.get("arrows");
+		if (catch err = arrows_opt)
+		{
+			test_support::fail("visual snapshot missing arrows");
+			return;
+		}
+		String? arrows_mode = arrows_opt.get_string("mode");
+		if (catch err = arrows_mode)
+		{
+			test_support::fail("visual snapshot missing arrows mode");
+			return;
+		}
+		assert(arrows_mode.compare_to("all on top") == 0);
+		Object*? grid_opt = parsed.get("grid");
+		if (catch err = grid_opt)
+		{
+			test_support::fail("visual snapshot missing grid");
+			return;
+		}
+		String? grid_style = grid_opt.get_string("style");
+		double? grid_dot   = grid_opt.get_float("dot_radius");
+		if (catch err = grid_style)
+		{
+			test_support::fail("visual snapshot missing grid style");
+			return;
+		}
+		if (catch err = grid_dot)
+		{
+			test_support::fail("visual snapshot missing grid dot radius");
+			return;
+		}
+		assert(grid_style.compare_to("dots") == 0 && grid_dot == 3.0);
+		Object*? minimap_opt = parsed.get("minimap");
+		if (catch err = minimap_opt)
+		{
+			test_support::fail("visual snapshot missing minimap");
+			return;
+		}
+		bool? minimap_visible = minimap_opt.get_bool("visible");
+		if (catch err = minimap_visible)
+		{
+			test_support::fail("visual snapshot missing minimap visibility");
+			return;
+		}
+		assert(minimap_visible);
 		Object*? surface_images_opt = skin.get("surface_images");
 		if (catch err = surface_images_opt)
 		{

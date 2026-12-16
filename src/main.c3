@@ -575,10 +575,6 @@ fn int main(String[] args)
 		input_script_fail(&app, "could not open project for input script");
 	}
 
-	RLVector2 last_arrow_mouse     =  { -1.0f, -1.0f };
-	RLVector2 last_arrow_target    =  { 0.0f, 0.0f };
-	float last_arrow_zoom          = -1.0f;
-	int last_arrow_active          = -2;
 	bool arrow_hovered_cache       =  false;
 	bool diagnostics_logged        =  false;
 	input::RepeatState move_repeat =  { };
@@ -1955,33 +1951,20 @@ fn int main(String[] args)
 				}
 			}
 
-			bool focus_active = project.focus_card >= 0;
-			bool over_minimap = minimap::over_screen(&project, &canvas, mouse);
-			if (focus_active || over_top || over_minimap || project.hit_test(world) >= 0)
+			bool focus_active  = project.focus_card >= 0;
+			bool over_minimap  = minimap::over_screen(&project, &canvas, mouse);
+			bool arrows_on_top = imports::draw_on_top();
+			bool arrow_blocked = focus_active || over_top || over_minimap || (!arrows_on_top && project.hit_test(
+				world
+			) >= 0);
+			if (arrow_blocked)
 			{
 				import_index.clear_hover();
 				arrow_hovered = false;
 			}
 			else
 			{
-				bool moved          = mouse[0] != last_arrow_mouse[0] || mouse[1] != last_arrow_mouse[1];
-				bool camera_changed = canvas.camera.zoom != last_arrow_zoom
-					|| canvas.camera.target[0] != last_arrow_target[0]
-					|| canvas.camera.target[1] != last_arrow_target[1];
-				int arrow_active    = imports::edge_active_card(&project);
-				bool active_changed = arrow_active != last_arrow_active;
-				if (moved || camera_changed || active_changed)
-				{
-					arrow_hovered = import_index.hit_test(&project, canvas.camera, world);
-					last_arrow_mouse = mouse;
-					last_arrow_zoom = canvas.camera.zoom;
-					last_arrow_target = canvas.camera.target;
-					last_arrow_active = arrow_active;
-				}
-				else
-				{
-					arrow_hovered = import_index.hover.valid;
-				}
+				arrow_hovered = import_index.hit_test(&project, canvas.camera, world);
 			}
 			arrow_hovered_cache = arrow_hovered;
 			connections::ConnectionTarget connection = connections.update_input(&project, &import_index, &symbols);
@@ -2124,7 +2107,7 @@ fn int main(String[] args)
 				&keymap,
 				suppress_edit_input,
 				metrics,
-				over_top || over_minimap || font_wheel,
+				over_top || over_minimap || arrow_hovered || font_wheel,
 				&content_changed
 			);
 			if (canvas::settings().follow_selection && ui_mode == UiMode.MOVE && project.focus_card < 0
@@ -2230,7 +2213,7 @@ fn int main(String[] args)
 				symbols.cache_dirty = false;
 			}
 			scan_ms += (rl::get_time() - imports_t0) * 1000.0;
-			if (over_top || font_wheel) canvas.block_zoom = true;
+			if (over_top || over_minimap || font_wheel) canvas.block_zoom = true;
 			canvas.block_pan = project.focus_card >= 0;
 			if (project.focus_card >= 0) canvas.block_zoom = true;
 			canvas.update();

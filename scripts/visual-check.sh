@@ -168,6 +168,7 @@ expected=(
 	arrows-closed
 	closed-cards
 	grid-custom
+	grid-custom-dots
 )
 
 for name in "${expected[@]}"; do

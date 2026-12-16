@@ -1138,21 +1138,34 @@ fn void run_command(commands::CommandId id, App* app)
 			{
 				imports::cycle_mode();
 				imports::ImportSettings is = imports::settings();
-				app.config.settings.set_bool(
+				bool wrote_global          = false;
+				bool wrote_project         = false;
+				settings::SettingId[3] ids = {
 					settings::SettingId.ARROWS_ENABLED,
-					is.enabled,
-					settings::SettingLayer.GLOBAL
-				);
-				app.config.settings.set_bool(
 					settings::SettingId.ARROWS_RELATED_ONLY,
-					is.related_only,
-					settings::SettingLayer.GLOBAL
-				);
-				app.config.settings.set_bool(
 					settings::SettingId.ARROWS_DRAW_ON_TOP,
-					is.draw_on_top,
-					settings::SettingLayer.GLOBAL
-				);
+				};
+				bool[3] values = { is.enabled, is.related_only, is.draw_on_top };
+				for (usz i = 0; i < ids.len; i++)
+				{
+					settings::SettingLayer layer = app.config.settings.source(ids[i]) == settings::SettingLayer.PROJECT
+						? settings::SettingLayer.PROJECT
+						: settings::SettingLayer.GLOBAL;
+					app.config.settings.set_bool(ids[i], values[i], layer);
+					if (layer == settings::SettingLayer.PROJECT)
+					{
+						wrote_project = true;
+					}
+					else
+					{
+						wrote_global = true;
+					}
+				}
+				if (wrote_global) (void)app.config.save_global();
+				if (wrote_project && *app.project_open)
+				{
+					(void)app.config.save_project((String)app.project.root);
+				}
 				return;
 			}
 		case commands::CommandId.QUIT:

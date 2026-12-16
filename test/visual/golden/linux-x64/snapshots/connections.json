@@ -16,6 +16,26 @@
     "card": -1,
     "card_name": ""
   },
+  "layout": {
+    "card_layout": "deck",
+    "cards_open": 9,
+    "cards_closed": 0,
+    "card_style": "flat",
+    "closed_height": 96.000
+  },
+  "arrows": {
+    "mode": "related"
+  },
+  "grid": {
+    "style": "lines",
+    "line_width": 1.000,
+    "dot_radius": 1.000,
+    "cross_size": 2.500
+  },
+  "minimap": {
+    "zoom_threshold": 0.000,
+    "visible": true
+  },
   "overlays": {
     "settings": false,
     "connections": true,
@@ -36,6 +56,9 @@
     "app_image": false,
     "card_image": false,
     "card_opacity": 0.250,
+    "card_fps": 24.000,
+    "app_opacity": 0.250,
+    "app_fps": 24.000,
     "surface_images": {
       "app": false,
       "card": false,

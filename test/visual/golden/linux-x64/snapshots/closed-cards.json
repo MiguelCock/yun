@@ -10,11 +10,31 @@
   "focused": 5,
   "selected_name": "demo.c3",
   "focused_name": "demo.c3",
-  "zoom": 0.650,
+  "zoom": 0.401,
   "focus": {
     "active": false,
     "card": -1,
     "card_name": ""
+  },
+  "layout": {
+    "card_layout": "grid",
+    "cards_open": 0,
+    "cards_closed": 9,
+    "card_style": "paper",
+    "closed_height": 112.000
+  },
+  "arrows": {
+    "mode": "related"
+  },
+  "grid": {
+    "style": "lines",
+    "line_width": 1.000,
+    "dot_radius": 1.000,
+    "cross_size": 2.500
+  },
+  "minimap": {
+    "zoom_threshold": 0.000,
+    "visible": true
   },
   "overlays": {
     "settings": false,
@@ -36,6 +56,9 @@
     "app_image": false,
     "card_image": false,
     "card_opacity": 0.250,
+    "card_fps": 24.000,
+    "app_opacity": 0.250,
+    "app_fps": 24.000,
     "surface_images": {
       "app": false,
       "card": false,

@@ -27,7 +27,8 @@ through four states:
 - **All on top** — every resolved file-to-file arrow, drawn above cards and
   folders.
 
-The button uses a muted, accent, or warning tint for each state. The same
+The button uses a muted, accent, or warning tint (All and All on top share the
+warning tint). The same
 states map onto the `arrows.enabled`, `arrows.related_only`, and
 `arrows.draw_on_top` settings, so they persist across restarts. Closed cards
 use their effective closed bounds for arrow endpoints.

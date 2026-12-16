@@ -192,17 +192,21 @@ fn Rect minimap_viewport_marker(Rect viewport, Rect panel)
 		return { .x = panel.x, .y = panel.y, .width = 0.0f, .height = 0.0f };
 	}
 	Rect clipped = clip_rect_to_panel(viewport, panel);
-	if (clipped.width <= 0.0f || clipped.height <= 0.0f) return clipped;
 	float min_w  = math::min(MINIMAP_VIEWPORT_MIN_SIZE, panel.width);
 	float min_h  = math::min(MINIMAP_VIEWPORT_MIN_SIZE, panel.height);
-	float width  = math::max(clipped.width, min_w);
-	float height = math::max(clipped.height, min_h);
+	bool empty   = clipped.width <= 0.0f || clipped.height <= 0.0f;
+	float width  = empty ? min_w : math::max(clipped.width, min_w);
+	float height = empty ? min_h : math::max(clipped.height, min_h);
 	if (width > panel.width) width = panel.width;
 	if (height > panel.height) height = panel.height;
-	float cx = clipped.x + clipped.width * 0.5f;
-	float cy = clipped.y + clipped.height * 0.5f;
-	float x  = cx - width * 0.5f;
-	float y  = cy - height * 0.5f;
+	float cx = empty ? viewport.x + viewport.width * 0.5f : clipped.x + clipped.width * 0.5f;
+	float cy = empty ? viewport.y + viewport.height * 0.5f : clipped.y + clipped.height * 0.5f;
+	if (cx < panel.x) cx = panel.x;
+	if (cx > panel.x + panel.width) cx = panel.x + panel.width;
+	if (cy < panel.y) cy = panel.y;
+	if (cy > panel.y + panel.height) cy = panel.y + panel.height;
+	float x = cx - width * 0.5f;
+	float y = cy - height * 0.5f;
 	if (x < panel.x) x = panel.x;
 	if (y < panel.y) y = panel.y;
 	if (x + width > panel.x + panel.width) x = panel.x + panel.width - width;

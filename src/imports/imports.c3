@@ -97,8 +97,8 @@ fn ImportSettings settings()
 fn ArrowMode mode()
 {
 	if (!g_import_settings.enabled) return ArrowMode.OFF;
-	if (g_import_settings.related_only) return ArrowMode.RELATED;
-	return g_import_settings.draw_on_top ? ArrowMode.ALL_ON_TOP : ArrowMode.ALL;
+	if (g_import_settings.draw_on_top) return ArrowMode.ALL_ON_TOP;
+	return g_import_settings.related_only ? ArrowMode.RELATED : ArrowMode.ALL;
 }
 
 fn String mode_name()
@@ -161,6 +161,11 @@ fn void reset_settings()
 
 fn void set_settings(ImportSettings value)
 {
+	if (value.draw_on_top)
+	{
+		value.enabled = true;
+		value.related_only = false;
+	}
 	if (value.line_thickness < 0.0f) value.line_thickness = 0.0f;
 	if (value.hover_thickness < 0.0f) value.hover_thickness = 0.0f;
 	if (value.arrowhead_size < 0.0f) value.arrowhead_size = 0.0f;

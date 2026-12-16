@@ -117,7 +117,19 @@ fn bool edge_route(project::Project* project, ImportEdge* edge, float zoom, Edge
 	Rect target = project.cards[edge.target_card].effective_rect();
 	if (source.width <= 0.0f || source.height <= 0.0f) return false;
 	if (target.width <= 0.0f || target.height <= 0.0f) return false;
-	if (project::rect_intersects(source, target)) return false;
+	float stub = ui::pxf(ORTHO_STUB_PX);
+	float head = g_import_settings.arrowhead_size / zoom;
+	if (project::rect_intersects(source, target))
+	{
+		float lane_y = math::min(source.y, target.y) - math::max(stub * 1.5f, head + 6.0f / zoom);
+		float sx     = source.x + source.width * 0.72f;
+		float tx     = target.x + target.width * 0.28f;
+		route_point(out, sx, source.y);
+		route_point(out, sx, lane_y);
+		route_point(out, tx, lane_y);
+		route_point(out, tx, target.y);
+		return out.count >= 2;
+	}
 
 	float source_x  = source.x + source.width * 0.5f;
 	float source_y  = source.y + source.height * 0.5f;
@@ -128,9 +140,6 @@ fn bool edge_route(project::Project* project, ImportEdge* edge, float zoom, Edge
 	bool horizontal = gap_x >= gap_y;
 	if (horizontal && gap_x <= 0.0f && gap_y > 0.0f) horizontal = false;
 	if (!horizontal && gap_y <= 0.0f && gap_x > 0.0f) horizontal = true;
-	float stub = ui::pxf(ORTHO_STUB_PX);
-
-	float head = g_import_settings.arrowhead_size / zoom;
 	if (horizontal && gap_x < stub * 2.0f + head)
 	{
 		float lane_y = math::min(source.y, target.y) - math::max(stub, head + 4.0f / zoom);

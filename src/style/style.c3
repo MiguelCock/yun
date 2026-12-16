@@ -83,16 +83,18 @@ fn CardFold card_fold_for(CardFrame* f, float preferred_px)
 	float title_bottom = f.title.y + f.title.height;
 	float body_h       = r.y + r.height - title_bottom;
 	if (body_h <= 0.0f) return fold;
-	float size = preferred_px * px;
-	if (size > r.width * 0.22f) size = r.width * 0.22f;
-	if (size > body_h * 0.55f) size = body_h * 0.55f;
+	float radius = f.radius > 0.0f ? f.radius : 0.0f;
+	float inset  = radius * 0.30f;
+	float size   = math::max(preferred_px * px, radius * 1.35f + 2.0f * px);
+	if (size > r.width * 0.26f) size = r.width * 0.26f;
+	if (size > body_h * 0.60f) size = body_h * 0.60f;
 	if (size < 1.5f * px) return fold;
 	fold.active = true;
 	fold.size = size;
 	fold.bounds = r;
 	fold.ear = {
-		.x = r.x + r.width - size,
-		.y = r.y + r.height - size,
+		.x = r.x + r.width - inset - size,
+		.y = r.y + r.height - inset - size,
 		.width = size,
 		.height = size,
 	};

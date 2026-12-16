@@ -423,8 +423,14 @@ fn void test_minimap_viewport_marker_minimum_and_clamp()
 		.width = 4.0f,
 		.height = 4.0f,
 	};
-	Rect none = minimap_viewport_marker(outside, panel);
-	assert(none.width == 0.0f && none.height == 0.0f);
+	Rect edge_marker = minimap_viewport_marker(outside, panel);
+	assert(edge_marker.width >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(edge_marker.height >= MINIMAP_VIEWPORT_MIN_SIZE - 0.001f);
+	assert(edge_marker.x >= panel.x - 0.001f && edge_marker.y >= panel.y - 0.001f);
+	assert(edge_marker.x + edge_marker.width <= panel.x + panel.width + 0.001f);
+	assert(edge_marker.y + edge_marker.height <= panel.y + panel.height + 0.001f);
+	assert(math::is_approx(edge_marker.x + edge_marker.width, panel.x + panel.width, 0.001f));
+	assert(math::is_approx(edge_marker.y + edge_marker.height * 0.5f, 32.0f, 0.001f));
 
 	Rect tiny_panel   = { .x = 5.0f, .y = 5.0f, .width = 3.0f, .height = 2.0f };
 	Rect small        = { .x = 6.0f, .y = 5.5f, .width = 0.1f, .height = 0.1f };

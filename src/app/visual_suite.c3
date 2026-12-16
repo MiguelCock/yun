@@ -7,8 +7,11 @@ import std::io;
 import std::io::file;
 import std::io::path;
 import std::math::geometry;
+import yun::canvas;
 import yun::commands;
 import yun::console;
+import yun::imports;
+import yun::minimap;
 import yun::editor;
 import yun::project;
 import yun::settings;
@@ -69,6 +72,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"arrows-closed",
 	"closed-cards",
 	"grid-custom",
+	"grid-custom-dots",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -98,6 +102,18 @@ struct VisualSnapshot
 	String selected_name;
 	String focused_name;
 	float zoom;
+	String card_layout;
+	int cards_open;
+	int cards_closed;
+	String card_style;
+	float closed_height;
+	String arrows_mode;
+	String grid_style;
+	float grid_line_width;
+	float grid_dot_radius;
+	float grid_cross_size;
+	float minimap_zoom_threshold;
+	bool minimap_visible;
 	bool focus_active;
 	int focus_card;
 	String focus_card_name;
@@ -118,6 +134,9 @@ struct VisualSnapshot
 	bool skin_app_image;
 	bool skin_card_image;
 	float skin_card_opacity;
+	float skin_card_fps;
+	float skin_app_opacity;
+	float skin_app_fps;
 	bool[skin::SurfaceId.COUNT] surface_images;
 }
 
@@ -241,6 +260,23 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	out.append_string("    \"card_name\": ");
 	visual_json_string(&out, snap.focus_card_name);
 	out.append_string("\n  }");
+	out.append_string(",\n  \"layout\": {\n");
+	out.append_string("    \"card_layout\": ");
+	visual_json_string(&out, snap.card_layout);
+	(void)out.appendf(",\n    \"cards_open\": %d", snap.cards_open);
+	(void)out.appendf(",\n    \"cards_closed\": %d", snap.cards_closed);
+	out.append_string(",\n    \"card_style\": ");
+	visual_json_string(&out, snap.card_style);
+	(void)out.appendf(",\n    \"closed_height\": %.3f\n  }", (double)snap.closed_height);
+	out.append_string(",\n  \"arrows\": {\n    \"mode\": ");
+	visual_json_string(&out, snap.arrows_mode);
+	out.append_string("\n  },\n  \"grid\": {\n    \"style\": ");
+	visual_json_string(&out, snap.grid_style);
+	(void)out.appendf(",\n    \"line_width\": %.3f", (double)snap.grid_line_width);
+	(void)out.appendf(",\n    \"dot_radius\": %.3f", (double)snap.grid_dot_radius);
+	(void)out.appendf(",\n    \"cross_size\": %.3f\n  }", (double)snap.grid_cross_size);
+	(void)out.appendf(",\n  \"minimap\": {\n    \"zoom_threshold\": %.3f", (double)snap.minimap_zoom_threshold);
+	(void)out.appendf(",\n    \"visible\": %s\n  }", snap.minimap_visible ? "true" : "false");
 	out.append_string(",\n  \"overlays\": {\n");
 	(void)out.appendf("    \"settings\": %s,\n", snap.settings_open ? "true" : "false");
 	(void)out.appendf("    \"connections\": %s,\n", snap.connections_open ? "true" : "false");
@@ -261,6 +297,9 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf(",\n    \"app_image\": %s", snap.skin_app_image ? "true" : "false");
 	(void)out.appendf(",\n    \"card_image\": %s", snap.skin_card_image ? "true" : "false");
 	(void)out.appendf(",\n    \"card_opacity\": %.3f", (double)snap.skin_card_opacity);
+	(void)out.appendf(",\n    \"card_fps\": %.3f", (double)snap.skin_card_fps);
+	(void)out.appendf(",\n    \"app_opacity\": %.3f", (double)snap.skin_app_opacity);
+	(void)out.appendf(",\n    \"app_fps\": %.3f", (double)snap.skin_app_fps);
 	out.append_string(",\n    \"surface_images\": {\n");
 	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
 	{
@@ -317,6 +356,34 @@ fn String visual_topbar_position_name(topbar::TopBarPosition position)
 	}
 }
 
+fn String visual_card_layout_name(project::CardLayout layout)
+{
+	switch (layout)
+	{
+		case project::CardLayout.GRID:
+			return "grid";
+		case project::CardLayout.FAN:
+			return "fan";
+		case project::CardLayout.DECK:
+			return "deck";
+	}
+}
+
+fn String visual_grid_style_name(canvas::GridStyle style)
+{
+	switch (style)
+	{
+		case canvas::GridStyle.LINES:
+			return "lines";
+		case canvas::GridStyle.DOTS:
+			return "dots";
+		case canvas::GridStyle.CROSSES:
+			return "crosses";
+		case canvas::GridStyle.DIAMONDS:
+			return "diamonds";
+	}
+}
+
 fn String visual_skin_scope_name()
 {
 	switch (skin::image_scope())
@@ -351,6 +418,24 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 		snap.focused_name = project.cards[(sz)project.focused].name;
 	}
 	snap.zoom = app.canvas.camera.zoom;
+	snap.card_layout = visual_card_layout_name(project.card_layout);
+	int cards_open = 0;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		if (project.cards[i].open) cards_open++;
+	}
+	snap.cards_open = cards_open;
+	snap.cards_closed = (int)project.cards.len() - cards_open;
+	snap.card_style = skin::card_style_name(skin::card_style());
+	snap.closed_height = skin::closed_height();
+	snap.arrows_mode = imports::mode_name();
+	canvas::CanvasSettings cs = canvas::settings();
+	snap.grid_style = visual_grid_style_name(cs.grid_style);
+	snap.grid_line_width = cs.grid_line_width;
+	snap.grid_dot_radius = cs.grid_dot_radius;
+	snap.grid_cross_size = cs.grid_cross_size;
+	snap.minimap_zoom_threshold = minimap::settings().zoom_threshold;
+	snap.minimap_visible = minimap::visible(project, app.canvas);
 	snap.focus_active = project.focus_card >= 0;
 	snap.focus_card = project.focus_card;
 	snap.focus_card_name = "";
@@ -375,6 +460,9 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
 	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);
 	snap.skin_card_opacity = skin::surface(skin::SurfaceId.CARD).opacity;
+	snap.skin_card_fps = skin::surface(skin::SurfaceId.CARD).fps;
+	snap.skin_app_opacity = skin::surface(skin::SurfaceId.APP).opacity;
+	snap.skin_app_fps = skin::surface(skin::SurfaceId.APP).fps;
 	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
 	{
 		snap.surface_images[i] = skin::surface_ready((skin::SurfaceId)i);
@@ -473,6 +561,7 @@ fn void visual_suite_close(App* app)
 	app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, true, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, false, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
+	app.config.settings.set_string(settings::SettingId.CANVAS_CARD_LAYOUT, "deck", settings::SettingLayer.GLOBAL);
 	app.project.card_layout = project::CardLayout.DECK;
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
@@ -567,6 +656,43 @@ fn void visual_suite_park_pointer()
 {
 	void* window = visual_glfw_window();
 	if (window != null) visual_glfw_cursor(window, -4096.0, -4096.0);
+}
+
+fn void visual_suite_fit_effective_cards(App* app, project::Project* project, float padding_px)
+{
+	if (project.cards.len() == 0) return;
+	Rect bounds = { };
+	bool has    = false;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		Rect r = project.cards[i].effective_rect();
+		if (r.width <= 0.0f || r.height <= 0.0f) continue;
+		if (!has)
+		{
+			bounds = r;
+			has = true;
+		}
+		else
+		{
+			float x0 = math::min(bounds.x, r.x);
+			float y0 = math::min(bounds.y, r.y);
+			float x1 = math::max(bounds.x + bounds.width, r.x + r.width);
+			float y1 = math::max(bounds.y + bounds.height, r.y + r.height);
+			bounds = { .x = x0, .y = y0, .width = x1 - x0, .height = y1 - y0 };
+		}
+	}
+	if (!has || bounds.width <= 0.0f || bounds.height <= 0.0f) return;
+	Rect usable   = app.canvas.usable_rect();
+	float pad     = padding_px;
+	float avail_w = math::max(1.0f, usable.width - pad * 2.0f);
+	float avail_h = math::max(1.0f, usable.height - pad * 2.0f);
+	float zoom    = math::min(avail_w / bounds.width, avail_h / bounds.height);
+	if (zoom <= 0.0f) zoom = 0.45f;
+	app.canvas.camera.zoom = zoom;
+	app.canvas.target.zoom = zoom;
+	app.canvas.camera.target[0] = bounds.x + bounds.width * 0.5f;
+	app.canvas.camera.target[1] = bounds.y + bounds.height * 0.5f;
+	app.canvas.target.target = app.canvas.camera.target;
 }
 
 fn void visual_suite_show_grid(App* app, project::Project* project, String style)
@@ -954,8 +1080,6 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				}
 			}
 		case 48:
-			project.set_card_layout(project::CardLayout.GRID);
-			project.layout();
 			app.config.settings.set_bool(settings::SettingId.ARROWS_ENABLED, true, settings::SettingLayer.GLOBAL);
 			app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, false, settings::SettingLayer.GLOBAL);
 			app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, true, settings::SettingLayer.GLOBAL);
@@ -969,22 +1093,20 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					editor::ensure_buffer(&project.cards[index], project.allocator);
 				}
 			}
-			Rect arrow_bounds;
-			if (project.content_bounds(&arrow_bounds))
-			{
-				app.canvas.camera.target = {
-					arrow_bounds.x + arrow_bounds.width * 0.5f,
-					arrow_bounds.y + arrow_bounds.height * 0.5f,
-				};
-				app.canvas.target.target = app.canvas.camera.target;
-				app.canvas.camera.zoom = 0.65f;
-				app.canvas.target.zoom = 0.65f;
-			}
+			if (project.folders.len() > 0) project.enter_folder(0);
+			project.layout();
+			visual_suite_fit_effective_cards(app, project, 84.0f);
 		case 49:
+			app.config.settings.set_string(
+				settings::SettingId.CANVAS_CARD_LAYOUT,
+				"grid",
+				settings::SettingLayer.GLOBAL
+			);
 			project.set_card_layout(project::CardLayout.GRID);
 			visual_suite_show_style(app, project, "paper");
 			for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = false;
 			project.layout();
+			visual_suite_fit_effective_cards(app, project, 48.0f);
 		case 50:
 			app.config.settings.set_string(
 				settings::SettingId.CANVAS_GRID_STYLE,
@@ -1018,6 +1140,44 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.camera.target = {
 					grid_bounds.x + grid_bounds.width * 0.5f,
 					grid_bounds.y + grid_bounds.height * 0.5f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+			}
+			app.canvas.camera.zoom = 0.5f;
+			app.canvas.target.zoom = 0.5f;
+		case 51:
+			app.config.settings.set_string(
+				settings::SettingId.CANVAS_GRID_STYLE,
+				"dots",
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_DOT_RADIUS,
+				3.0,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_LINE_WIDTH,
+				2.5,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_CROSS_SIZE,
+				6.0,
+				settings::SettingLayer.GLOBAL
+			);
+			if (project.cards.len() > 0)
+			{
+				int index = project.focus(0);
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+			}
+			Rect dot_bounds;
+			if (project.content_bounds(&dot_bounds))
+			{
+				app.canvas.camera.target = {
+					dot_bounds.x + dot_bounds.width * 0.5f,
+					dot_bounds.y + dot_bounds.height * 0.5f,
 				};
 				app.canvas.target.target = app.canvas.camera.target;
 			}
