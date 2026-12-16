@@ -6,17 +6,99 @@ import std::math::geometry;
 import yun::skin;
 import yun::theme;
 
-const RLColor PAPER_BODY   = { 243, 234, 212, 255 };
-const RLColor PAPER_TITLE  = { 231, 219, 191, 255 };
-const RLColor PAPER_INK    = { 48, 39, 31, 255 };
-const RLColor PAPER_RED    = { 164, 66, 46, 255 };
-const RLColor PAPER_BORDER = { 148, 126, 96, 255 };
+const RLColor PAPER_BODY   = { 244, 235, 214, 255 };
+const RLColor PAPER_TITLE  = { 231, 218, 188, 255 };
+const RLColor PAPER_INK    = { 46, 37, 29, 255 };
+const RLColor PAPER_RED    = { 164, 62, 44, 255 };
+const RLColor PAPER_BORDER = { 148, 124, 90, 255 };
+const RLColor PAPER_RULE   = { 150, 168, 178, 255 };
+const RLColor PAPER_DIRTY  = { 178, 66, 44, 255 };
 
 fn void paper_profile_theme(Theme* base, Theme* out)
 {
-	RLColor eff    = style_effective(base.panel_bg, base);
-	RLColor accent = theme::ensure_contrast(theme::mix(base.card_focus, PAPER_RED, 0.55f), eff, 3.0f);
-	style_prepare_chrome(base, out, accent, (RLColor) { 232, 220, 196, 255 }, 0.05f, 0.07f, 0.16f, 255, 255);
+	bool dark           = style_is_dark(base);
+	RLColor eff         = style_effective(base.panel_bg, base);
+	RLColor warm_accent = dark ? (RLColor) { 214, 130, 96, 255 } : PAPER_RED;
+	RLColor accent = theme::ensure_contrast(theme::mix(base.card_focus, warm_accent, dark ? 0.72f : 0.78f), eff, 3.0f);
+	RLColor tint      = dark ? (RLColor) { 64, 50, 38, 255 } : (RLColor) { 240, 226, 198, 255 };
+	float surface_mix = dark ? 0.42f : 0.52f;
+	float header_mix  = dark ? 0.28f : 0.62f;
+	float border_mix  = 0.30f;
+	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, border_mix, 250, 240);
+
+	RLColor eff_panel   = style_effective(out.panel_bg, base);
+	RLColor eff_header  = style_effective(out.header_bg, base);
+	RLColor eff_topbar  = style_effective(out.topbar_bg, base);
+	RLColor warm_border = dark ? (RLColor) { 122, 96, 70, 255 } : (RLColor) { 166, 138, 100, 255 };
+	RLColor border      = theme::ensure_contrast(theme::mix(base.panel_border, warm_border, 0.56f), eff_panel, 1.5f);
+	out.panel_border = border;
+	out.header_border = border;
+	out.topbar_border = border;
+	out.separator = theme::mix(border, eff_panel, 0.22f);
+	out.tooltip_border = border;
+	out.loading_border = border;
+	out.minimap_border = border;
+	out.control_border = theme::ensure_contrast(
+		theme::mix(base.control_border, warm_border, 0.56f),
+		out.control_bg,
+		1.4f
+	);
+	out.chip_bg = theme::mix(base.chip_bg, tint, surface_mix * 0.18f);
+	out.findbar_chip = out.chip_bg;
+
+	RLColor ink_tint = dark ? (RLColor) { 246, 234, 214, 255 } : (RLColor) { 62, 48, 34, 255 };
+	RLColor panel_ink = theme::ensure_contrast(
+		theme::mix(out.panel_text, ink_tint, dark ? 0.22f : 0.30f),
+		eff_panel,
+		4.5f
+	);
+	RLColor panel_dim = theme::ensure_contrast(
+		theme::mix(out.panel_dim, ink_tint, dark ? 0.16f : 0.22f),
+		eff_panel,
+		3.2f
+	);
+	RLColor disabled = theme::ensure_contrast(
+		theme::mix(out.panel_disabled, ink_tint, dark ? 0.14f : 0.18f),
+		eff_panel,
+		2.2f
+	);
+	out.panel_text = panel_ink;
+	out.panel_dim = panel_dim;
+	out.panel_disabled = disabled;
+	out.panel_header = theme::ensure_contrast(theme::mix(panel_ink, accent, 0.28f), eff_panel, 4.5f);
+	out.panel_caret = panel_ink;
+	out.list_text = panel_ink;
+	out.list_text_disabled = disabled;
+	out.list_hover = theme::mix(eff_panel, panel_ink, 0.08f);
+	out.control_text = theme::ensure_contrast(panel_ink, out.control_bg, 4.5f);
+	out.control_text_disabled = theme::ensure_contrast(disabled, out.control_bg, 2.5f);
+	out.selection_text = theme::ensure_contrast(panel_ink, out.panel_selected, 4.5f);
+	out.header_text = theme::ensure_contrast(theme::mix(panel_ink, accent, 0.25f), eff_header, 4.5f);
+	out.topbar_text = theme::ensure_contrast(
+		theme::mix(out.topbar_text, ink_tint, dark ? 0.22f : 0.26f),
+		eff_topbar,
+		4.5f
+	);
+	out.topbar_disabled = theme::ensure_contrast(theme::mix(out.topbar_disabled, ink_tint, 0.14f), eff_topbar, 3.0f);
+	out.topbar_name = theme::ensure_contrast(theme::mix(out.topbar_text, accent, 0.34f), eff_topbar, 4.5f);
+	out.icon_tint = panel_ink;
+	out.notice_text = panel_ink;
+	out.minimap_viewport = panel_ink;
+	out.loading_title = out.header_text;
+	out.loading_status = panel_dim;
+	out.loading_hint = panel_dim;
+	out.import_external = theme::with_alpha(panel_dim, 200);
+	out.import_label = panel_dim;
+	out.import_external_dim = theme::with_alpha(panel_dim, 40);
+	out.import_label_dim = theme::with_alpha(panel_dim, 80);
+	out.import_external_hover = theme::ensure_contrast(theme::mix(panel_dim, panel_ink, 0.4f), eff_panel, 3.0f);
+	out.tooltip_text = theme::ensure_contrast(
+		theme::mix(out.tooltip_text, ink_tint, dark ? 0.20f : 0.24f),
+		out.tooltip_bg,
+		4.5f
+	);
+	out.tooltip_shortcut_text = theme::ensure_contrast(panel_ink, out.tooltip_shortcut_bg, 4.5f);
+	out.shadow = dark ? (RLColor) { 0, 0, 0, 92 } : (RLColor) { 76, 58, 38, 42 };
 }
 
 fn StyleGeometry paper_geometry()
@@ -35,37 +117,41 @@ fn StyleGeometry paper_geometry()
 
 fn void paper_card_theme(Theme* base, Theme* out)
 {
-	style_prepare_content_theme(base, out, PAPER_BODY, PAPER_TITLE, PAPER_BORDER, PAPER_INK, PAPER_RED);
+	RLColor accent = theme::ensure_contrast(PAPER_RED, PAPER_BODY, 3.0f);
+	style_prepare_content_theme(base, out, PAPER_BODY, PAPER_TITLE, PAPER_BORDER, PAPER_INK, accent);
+	out.icon_tint = out.card_text;
+	out.card_dirty = theme::ensure_contrast(PAPER_DIRTY, style_effective(PAPER_TITLE, base), 3.0f);
 }
 
 fn CardLook paper_card_look(Theme* base)
 {
-	RLColor accent = theme::ensure_contrast(PAPER_RED, PAPER_BODY, 3.0f);
-	(void)base;
+	RLColor accent   = theme::ensure_contrast(PAPER_RED, PAPER_BODY, 3.0f);
+	RLColor title_bg = style_effective(PAPER_TITLE, base);
+	RLColor ink      = theme::ensure_contrast(PAPER_INK, PAPER_BODY, 4.5f);
 	return {
 		.body = PAPER_BODY,
 		.title = PAPER_TITLE,
 		.border = PAPER_BORDER,
 		.focus = accent,
-		.text = PAPER_INK,
-		.text_dim = { 112, 100, 82, 255 },
-		.ui_text = accent,
-		.ui_hover = { 214, 198, 166, 255 },
-		.ui_pressed = { 196, 174, 136, 255 },
+		.text = ink,
+		.text_dim = theme::ensure_contrast({ 108, 96, 78, 255 }, PAPER_BODY, 3.2f),
+		.ui_text = theme::ensure_contrast(accent, title_bg, 3.2f),
+		.ui_hover = { 214, 197, 162, 255 },
+		.ui_pressed = { 196, 174, 134, 255 },
 		.accent = accent,
-		.dirty = { 174, 74, 48, 255 },
-		.shadow = { 0, 0, 0, 90 },
-		.role_secret = { 154, 48, 38, 255 },
-		.role_image = { 36, 106, 120, 255 },
-		.role_document = { 100, 76, 24, 255 },
-		.role_config = { 148, 98, 20, 255 },
-		.role_default = { 92, 84, 76, 255 },
+		.dirty = theme::ensure_contrast(PAPER_DIRTY, title_bg, 3.0f),
+		.shadow = { 48, 36, 22, 82 },
+		.role_secret = theme::ensure_contrast({ 150, 42, 38, 255 }, PAPER_BODY, 3.0f),
+		.role_image = theme::ensure_contrast({ 28, 100, 114, 255 }, PAPER_BODY, 3.0f),
+		.role_document = theme::ensure_contrast({ 102, 76, 22, 255 }, PAPER_BODY, 3.0f),
+		.role_config = theme::ensure_contrast({ 146, 94, 18, 255 }, PAPER_BODY, 3.0f),
+		.role_default = theme::ensure_contrast({ 88, 78, 68, 255 }, PAPER_BODY, 3.0f),
 		.ornament = accent,
-		.ornament_soft = { 158, 176, 188, 170 },
+		.ornament_soft = theme::with_alpha(PAPER_RULE, 175),
 		.cover_bg = PAPER_BODY,
-		.cover_ink = PAPER_INK,
+		.cover_ink = ink,
 		.radius = 3.0f,
-		.shadow_offset = 5.0f,
+		.shadow_offset = 4.5f,
 		.has_shadow = true,
 		.has_border = true,
 		.has_spine = true,
@@ -79,7 +165,7 @@ fn void paper_card_frame(CardFrame* f)
 	{
 		float off = look.shadow_offset * f.px;
 		s_rounded_rect(
-			{ .x = f.rect.x + off * 0.55f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
+			{ .x = f.rect.x + off * 0.45f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
 			f.radius,
 			look.shadow
 		);
@@ -87,17 +173,130 @@ fn void paper_card_frame(CardFrame* f)
 	s_rounded_rect(f.rect, f.radius, f.body);
 	s_rounded_top(f.title, f.radius, f.title_fill);
 	rl::draw_rectangle_rec(
-		{ .x = f.rect.x, .y = f.title.y + f.title.height - 2.0f * f.px, .width = f.rect.width, .height = 2.0f * f.px },
-		theme::with_alpha(look.ornament, 210)
+		{
+			.x = f.rect.x,
+			.y = f.title.y + f.title.height - 2.0f * f.px,
+			.width = f.rect.width,
+			.height = 2.0f * f.px,
+		},
+		theme::with_alpha(look.ornament, 215)
 	);
+	if (!f.has_images)
+	{
+		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
+	}
+	float tape_w = 56.0f * f.px;
+	float tape_h = 12.0f * f.px;
 	Rect tape = {
-		.x = f.rect.x + f.rect.width * 0.5f - (float)(29.0f * f.px),
-		.y = f.rect.y - (float)(5.0f * f.px),
-		.width = (float)(58.0f * f.px),
-		.height = (float)(14.0f * f.px),
+		.x = f.rect.x + f.rect.width * 0.5f - tape_w * 0.5f,
+		.y = f.rect.y - 5.0f * f.px,
+		.width = tape_w,
+		.height = tape_h,
 	};
-	s_rounded_rect(tape, 1.0f * f.px, { 214, 194, 150, 170 });
-	s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
+	s_rounded_rect(tape, 1.0f * f.px, { 218, 199, 153, 190 });
+	rl::draw_rectangle_rec(
+		{
+			.x = tape.x + 2.0f * f.px,
+			.y = tape.y + tape.height - 1.5f * f.px,
+			.width = tape.width - 4.0f * f.px,
+			.height = 1.0f * f.px,
+		},
+		{ 176, 148, 98, 105 }
+	);
+}
+
+fn void paper_cover_rules(CardFrame* f, CardLook look, float top, float bottom, float rule_right)
+{
+	float px   = f.px;
+	float left = f.rect.x + 14.0f * px;
+	if (rule_right <= left + 10.0f * px) return;
+	float gap = 14.0f * px;
+	for (float y = top; y < bottom; y += gap)
+	{
+		rl::draw_line_ex({ left, y }, { rule_right, y }, 1.0f * px, look.ornament_soft);
+	}
+	float margin_x = f.rect.x + 26.0f * px;
+	if (margin_x < rule_right - 6.0f * px)
+	{
+		rl::draw_line_ex(
+			{ margin_x, top - 4.0f * px },
+			{ margin_x, bottom },
+			1.0f * px,
+			theme::with_alpha(look.ornament, 160)
+		);
+	}
+}
+
+fn void paper_cover_secret(CardFrame* f, CardLook look)
+{
+	float px     = f.px;
+	float body_y = f.rect.y + f.title.height;
+	float body_h = f.rect.height - f.title.height;
+	float cx     = f.rect.x + f.rect.width * 0.5f;
+	float cy     = body_y + body_h * 0.56f;
+	float radius = math::min(15.0f * px, body_h * 0.22f);
+	if (radius < 2.0f * px) return;
+	float tuck   = math::min(14.0f * px, f.rect.width * 0.06f);
+	float left   = f.rect.x + tuck;
+	float right  = f.rect.x + f.rect.width - tuck;
+	float flap_y = body_y + body_h * 0.24f;
+	RLColor fold = theme::with_alpha({ 138, 78, 62, 255 }, 130);
+	rl::draw_line_ex({ left, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
+	rl::draw_line_ex({ right, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
+	rl::draw_circle_v({ cx + 1.2f * px, cy + 1.6f * px }, radius, { 60, 34, 24, 70 });
+	rl::draw_circle_v({ cx, cy }, radius, look.role_secret);
+	RLColor inner = { 246, 226, 194, 230 };
+	rl::draw_circle_lines_v({ cx, cy }, radius * 0.68f, inner);
+	rl::draw_circle_v({ cx, cy }, radius * 0.18f, inner);
+}
+
+fn void paper_cover_image(CardFrame* f)
+{
+	float px     = f.px;
+	float body_y = f.rect.y + f.title.height;
+	float body_h = f.rect.height - f.title.height;
+	float inset  = 10.0f * px;
+	float top    = 6.0f * px;
+	if (f.rect.width <= inset * 2.0f + 8.0f * px || body_h <= top * 2.0f + 8.0f * px) return;
+	Rect frame = {
+		.x = f.rect.x + inset,
+		.y = body_y + top,
+		.width = f.rect.width - inset * 2.0f,
+		.height = body_h - top * 2.0f,
+	};
+	s_rounded_rect(
+		{ .x = frame.x + 1.0f * px, .y = frame.y + 1.5f * px, .width = frame.width, .height = frame.height },
+		1.5f * px,
+		{ 56, 42, 26, 55 }
+	);
+	s_rounded_rect(frame, 1.5f * px, { 250, 246, 235, 255 });
+	float pad = math::min(5.0f * px, math::min(frame.width, frame.height) * 0.12f);
+	Rect photo = {
+		.x = frame.x + pad,
+		.y = frame.y + pad,
+		.width = frame.width - pad * 2.0f,
+		.height = frame.height - pad * 2.0f,
+	};
+	if (photo.width <= 4.0f * px || photo.height <= 4.0f * px) return;
+	rl::draw_rectangle_rec(photo, { 170, 192, 196, 255 });
+	float base_y = photo.y + photo.height;
+	rl::draw_triangle(
+		{ photo.x, base_y },
+		{ photo.x + photo.width * 0.36f, base_y - photo.height * 0.42f },
+		{ photo.x + photo.width * 0.68f, base_y },
+		{ 104, 136, 140, 255 }
+	);
+	rl::draw_triangle(
+		{ photo.x + photo.width * 0.42f, base_y },
+		{ photo.x + photo.width * 0.76f, base_y - photo.height * 0.25f },
+		{ photo.x + photo.width, base_y },
+		{ 72, 104, 102, 255 }
+	);
+	rl::draw_circle_v(
+		{ photo.x + photo.width * 0.76f, photo.y + photo.height * 0.30f },
+		math::min(photo.width, photo.height) * 0.10f,
+		{ 224, 186, 120, 255 }
+	);
 }
 
 fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
@@ -105,91 +304,65 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	CardLook look = card_look();
 	*glyph = { 0, 0, 0, 0 };
 	*draw_glyph = false;
-	if (f.open) return;
+	float px     = f.px;
 	float body_y = f.rect.y + f.title.height;
 	float body_h = f.rect.height - f.title.height;
-	float top    = body_y + (float)(12.0f * f.px);
-	float bottom = f.rect.y + f.rect.height - (float)(10.0f * f.px);
-	float gap    = math::max((float)(10.0f * f.px), (float)(16.0f * f.px));
-	for (float y = top; y < bottom; y += gap)
-	{
-		rl::draw_line_ex(
-			{ f.rect.x + (float)(14.0f * f.px), y },
-			{ f.rect.x + f.rect.width - (float)(14.0f * f.px), y },
-			1.0f * f.px,
-			theme::with_alpha(look.ornament_soft, 170)
-		);
-	}
-	rl::draw_line_ex(
-		{ f.rect.x + (float)(26.0f * f.px), top },
-		{ f.rect.x + (float)(26.0f * f.px), bottom },
-		1.0f * f.px,
-		theme::with_alpha(look.ornament, 170)
-	);
-	float ear = (float)(20.0f * f.px);
-	rl::draw_triangle(
-		{ f.rect.x + f.rect.width - ear, f.rect.y + f.rect.height },
-		{ f.rect.x + f.rect.width, f.rect.y + f.rect.height - ear },
-		{ f.rect.x + f.rect.width, f.rect.y + f.rect.height },
-		{ 222, 208, 178, 255 }
-	);
+	if (body_h <= 6.0f * px || f.rect.width <= 12.0f * px) return;
+	if (f.open) return;
+
+	float top    = body_y + 12.0f * px;
+	float bottom = f.rect.y + f.rect.height - 10.0f * px;
+	float ear    = math::min(16.0f * px, body_h * 0.24f);
 	if (f.role == 4)
 	{
-		RLColor seal = look.role_secret;
-		float cx     = f.rect.x + f.rect.width * 0.5f;
-		float cy     = body_y + body_h * 0.58f;
-		rl::draw_circle_v({ cx, cy }, (float)(15.0f * f.px), seal);
-		rl::draw_circle_lines_v({ cx, cy }, (float)(11.0f * f.px), { 236, 206, 172, 255 });
-		rl::draw_line_ex(
-			{ f.rect.x + (float)(12.0f * f.px), body_y + body_h * 0.24f },
-			{ cx, cy - (float)(8.0f * f.px) },
-			1.0f * f.px,
-			{ 138, 78, 62, 170 }
-		);
-		rl::draw_line_ex(
-			{ f.rect.x + f.rect.width - (float)(12.0f * f.px), body_y + body_h * 0.24f },
-			{ cx, cy - (float)(8.0f * f.px) },
-			1.0f * f.px,
-			{ 138, 78, 62, 170 }
-		);
+		paper_cover_secret(f, look);
 		return;
 	}
 	if (f.role == 2)
 	{
-		Rect frame = {
-			.x = f.rect.x + (float)(12.0f * f.px),
-			.y = body_y + (float)(8.0f * f.px),
-			.width = f.rect.width - (float)(24.0f * f.px),
-			.height = body_h - (float)(18.0f * f.px),
-		};
-		rl::draw_rectangle_lines_ex(frame, 2.0f * f.px, { 232, 224, 206, 255 });
-		rl::draw_triangle(
-			{ frame.x + frame.width * 0.14f, frame.y + frame.height * 0.78f },
-			{ frame.x + frame.width * 0.42f, frame.y + frame.height * 0.34f },
-			{ frame.x + frame.width * 0.70f, frame.y + frame.height * 0.78f },
-			{ 118, 144, 156, 180 }
-		);
+		paper_cover_image(f);
 		return;
 	}
+	bool glyph_role = f.role == 0 || f.role == 1 || f.role == 3 || f.role == 5;
+	if (glyph_role)
+	{
+		float glyph_size = math::min(28.0f * px, math::max(0.0f, body_h - 12.0f * px - ear * 0.5f));
+		glyph_size = math::min(glyph_size, math::max(0.0f, f.rect.width * 0.22f));
+		if (glyph_size >= 6.0f * px)
+		{
+			*glyph = {
+				.x = f.rect.x + f.rect.width - glyph_size - 14.0f * px,
+				.y = body_y + (body_h - glyph_size) * 0.5f - 1.0f * px,
+				.width = glyph_size,
+				.height = glyph_size,
+			};
+			*draw_glyph = true;
+		}
+	}
+	float rule_right = *draw_glyph ? glyph.x - 10.0f * px : f.rect.x + f.rect.width - 14.0f * px;
+	paper_cover_rules(f, look, top, bottom, rule_right);
 	if (f.role == 3)
 	{
-		float size = (float)(16.0f * f.px);
-		rl::draw_triangle(
-			{ f.rect.x + f.rect.width - size * 2.0f, body_y },
-			{ f.rect.x + f.rect.width, body_y },
-			{ f.rect.x + f.rect.width, body_y + size * 2.0f },
-			{ 164, 112, 42, 220 }
-		);
-		return;
+		float fold = math::min(14.0f * px, body_h * 0.22f);
+		if (fold >= 2.0f * px)
+		{
+			rl::draw_triangle(
+				{ f.rect.x + f.rect.width - fold, body_y },
+				{ f.rect.x + f.rect.width, body_y },
+				{ f.rect.x + f.rect.width, body_y + fold },
+				theme::with_alpha(look.role_config, 215)
+			);
+		}
 	}
-	float glyph_size = math::min((float)(28.0f * f.px), body_h - (float)(14.0f * f.px));
-	*glyph = {
-		.x = f.rect.x + f.rect.width - glyph_size - (float)(14.0f * f.px),
-		.y = body_y + (body_h - glyph_size) * 0.5f,
-		.width = glyph_size,
-		.height = glyph_size,
-	};
-	*draw_glyph = true;
+	if (ear >= 2.0f * px)
+	{
+		rl::draw_triangle(
+			{ f.rect.x + f.rect.width - ear, f.rect.y + f.rect.height },
+			{ f.rect.x + f.rect.width, f.rect.y + f.rect.height - ear },
+			{ f.rect.x + f.rect.width, f.rect.y + f.rect.height },
+			theme::mix(look.body, look.border, 0.28f)
+		);
+	}
 }
 
 fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
@@ -197,18 +370,18 @@ fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
 	FolderLook look = {
 		.profile = StyleId.PAPER,
 		.style = shape,
-		.body = { 203, 174, 122, 255 },
-		.panel = { 186, 153, 100, 255 },
+		.body = { 204, 175, 122, 255 },
+		.panel = { 184, 150, 94, 255 },
 		.inset = { 164, 132, 86, 255 },
-		.front = { 218, 190, 140, 255 },
-		.border = { 112, 83, 44, 255 },
-		.text = { 48, 36, 24, 255 },
-		.label = { 245, 238, 219, 255 },
-		.label_text = { 48, 36, 24, 255 },
+		.front = { 221, 194, 144, 255 },
+		.border = { 112, 84, 46, 255 },
+		.text = { 48, 36, 22, 255 },
+		.label = { 246, 239, 221, 255 },
+		.label_text = { 48, 36, 22, 255 },
 		.accent = PAPER_RED,
-		.shadow = { 0, 0, 0, 90 },
-		.sheet = { 236, 226, 204, 220 },
-		.highlight = { 238, 222, 190, 80 },
+		.shadow = { 0, 0, 0, 78 },
+		.sheet = { 244, 235, 214, 255 },
+		.highlight = { 244, 228, 196, 85 },
 		.led = PAPER_RED,
 		.radius = 3.0f,
 		.wall = 10.0f,
@@ -222,78 +395,184 @@ fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
 		.blueprint = false,
 		.terminal = false,
 		.minimal = false,
-		.border_enabled = true,
+		.border_enabled = false,
 	};
 	apply_folder_shape(&look, shape);
 	if (shape == skin::FolderStyle.TRAY)
 	{
-		look.body = { 92, 68, 46, 255 };
-		look.panel = { 118, 88, 56, 255 };
-		look.inset = { 67, 49, 33, 255 };
-		look.front = { 138, 103, 64, 255 };
-		look.border = { 48, 34, 22, 255 };
-		look.text = { 238, 222, 190, 255 };
-		look.label = { 224, 204, 164, 255 };
-		look.label_text = { 44, 30, 18, 255 };
+		look.body = { 68, 48, 31, 255 };
+		look.panel = { 108, 76, 46, 255 };
+		look.inset = { 48, 34, 23, 255 };
+		look.front = { 132, 94, 58, 255 };
+		look.border = { 42, 29, 18, 255 };
+		look.text = { 244, 230, 204, 255 };
+		look.label = { 236, 220, 188, 255 };
+		look.label_text = { 48, 34, 22, 255 };
+		look.accent = { 206, 112, 82, 255 };
+		look.shadow = { 0, 0, 0, 100 };
+		look.sheet = { 240, 231, 208, 255 };
+		look.highlight = { 238, 204, 150, 70 };
+		look.radius = 2.0f;
 	}
 	else if (shape == skin::FolderStyle.BOX)
 	{
-		look.body = { 172, 132, 86, 255 };
-		look.panel = { 154, 115, 71, 255 };
-		look.inset = { 112, 83, 52, 255 };
-		look.front = { 184, 143, 94, 255 };
+		look.body = { 190, 152, 104, 255 };
+		look.panel = { 170, 130, 82, 255 };
+		look.inset = { 120, 89, 54, 255 };
+		look.front = { 202, 164, 116, 255 };
 		look.border = { 86, 61, 36, 255 };
-		look.text = { 48, 35, 23, 255 };
-		look.label = { 241, 231, 208, 255 };
-		look.label_text = { 48, 35, 23, 255 };
+		look.text = { 46, 33, 20, 255 };
+		look.label = { 244, 235, 214, 255 };
+		look.label_text = { 46, 33, 20, 255 };
+		look.shadow = { 0, 0, 0, 82 };
+		look.sheet = { 242, 233, 212, 255 };
+		look.highlight = { 248, 230, 196, 90 };
+		look.radius = 2.0f;
 	}
-	look.accent = theme::ensure_contrast(PAPER_RED, style_effective(look.body, base), 3.0f);
+	look.accent = theme::ensure_contrast(look.accent, style_effective(look.body, base), 3.0f);
+	look.led = look.accent;
 	return look;
+}
+
+fn void paper_sheets_stack(FolderMotif* m)
+{
+	FolderLook* look = &m.look;
+	float px         = m.px;
+	float sheet_w    = 36.0f * px;
+	float sheet_h    = 29.0f * px;
+	int count        = m.collapsed ? 2 : 3;
+	float bottom;
+	if (m.collapsed)
+	{
+		bottom = m.bounds.y + m.bounds.height - 10.0f * px;
+	}
+	else if (look.rails)
+	{
+		bottom = m.bounds.y + m.bounds.height - 22.0f;
+	}
+	else if (look.lid)
+	{
+		bottom = m.bounds.y + m.bounds.height - 24.0f;
+	}
+	else
+	{
+		bottom = m.bounds.y + m.bounds.height - 26.0f;
+	}
+	float right = m.bounds.x + m.bounds.width - 24.0f * px;
+	if (right - sheet_w - (float)(count - 1) * 8.0f * px < m.bounds.x + 8.0f * px) return;
+	float step = 8.0f * px;
+	float rise = 4.0f * px;
+	for (int j = count - 1; j >= 0; j--)
+	{
+		float x      = right - sheet_w - (float)j * step;
+		float y      = bottom - sheet_h - (float)j * rise;
+		Rect page    = { .x = x, .y = y, .width = sheet_w, .height = sheet_h };
+		RLColor fill = theme::mix(look.sheet, look.body, 0.06f + 0.06f * (float)j);
+		fill.a = 255;
+		s_rounded_rect(
+			{ .x = x + 1.0f * px, .y = y + 1.5f * px, .width = sheet_w, .height = sheet_h },
+			1.0f * px,
+			theme::with_alpha(look.shadow, 42)
+		);
+		s_rounded_rect(page, 1.0f * px, fill);
+		if (j == 0)
+		{
+			rl::draw_line_ex(
+				{ x + 6.0f * px, y + 6.0f * px },
+				{ x + sheet_w - 6.0f * px, y + 6.0f * px },
+				1.0f * px,
+				theme::with_alpha(look.border, 65)
+			);
+		}
+	}
+}
+
+fn void paper_folder_front_motif(FolderMotif* m)
+{
+	FolderLook* look = &m.look;
+	float px         = m.px;
+	if (look.rails)
+	{
+		float top = m.bounds.y + m.bounds.height - 28.0f;
+		rl::draw_line_ex(
+			{ m.bounds.x + 10.0f, top + 3.0f },
+			{ m.bounds.x + m.bounds.width - 10.0f, top + 3.0f },
+			1.0f * px,
+			theme::with_alpha(look.highlight, 110)
+		);
+		rl::draw_line_ex(
+			{ m.bounds.x + 14.0f, top + 18.0f },
+			{ m.bounds.x + m.bounds.width - 14.0f, top + 18.0f },
+			1.0f * px,
+			theme::with_alpha(look.border, 70)
+		);
+		return;
+	}
+	if (look.lid)
+	{
+		float top = m.bounds.y + m.bounds.height - 30.0f;
+		rl::draw_line_ex(
+			{ m.bounds.x + 10.0f, top + 2.0f },
+			{ m.bounds.x + m.bounds.width - 10.0f, top + 2.0f },
+			1.0f * px,
+			theme::with_alpha(look.highlight, 110)
+		);
+		return;
+	}
+	float left  = m.bounds.x + 16.0f * px;
+	float right = m.bounds.x + m.bounds.width - 16.0f * px;
+	if (right <= left) return;
+	float y = m.bounds.y + m.bounds.height - 19.0f;
+	rl::draw_line_ex({ left, y }, { right, y }, 1.0f * px, theme::with_alpha(look.border, 90));
 }
 
 fn void paper_folder_motif(FolderMotif* m)
 {
 	FolderLook* look = &m.look;
-	RLColor line     = theme::with_alpha(look.border, 80);
 	if (m.front)
 	{
-		rl::draw_line_ex(
-			{ m.bounds.x + (float)(16.0f * m.px), m.bounds.y + m.bounds.height - (float)(19.0f * m.px) },
-			{
-				m.bounds.x + m.bounds.width - (float)(16.0f * m.px),
-				m.bounds.y + m.bounds.height - (float)(19.0f * m.px),
-			},
-			1.0f * m.px,
-			line
-		);
+		paper_folder_front_motif(m);
 		return;
 	}
-	float sheet_w = (float)(34.0f * m.px);
-	int count     = m.collapsed ? 2 : 3;
-	for (int s = 0; s < count; s++)
+	float px = m.px;
+	if (look.rails)
 	{
-		Rect page = {
-			.x = m.bounds.x + m.bounds.width - (float)(22.0f * m.px) - (float)(s + 1) * sheet_w,
-			.y = m.bounds.y + m.bounds.height - (float)(44.0f * m.px) - (float)s * (float)(5.0f * m.px),
-			.width = sheet_w,
-			.height = (float)(28.0f * m.px),
-		};
-		if (m.collapsed && s == 0) page.y -= (float)(18.0f * m.px);
-		s_rounded_rect(page, math::min(m.radius, (float)(2.0f * m.px)), look.sheet);
+		Rect area = m.well;
+		if (area.width <= 0.0f || area.height <= 0.0f) area = m.body;
+		if (area.width > 20.0f * px && area.height > 14.0f * px)
+		{
+			RLColor grain = theme::with_alpha(look.highlight, 55);
+			float inset   = 10.0f * px;
+			float y1      = area.y + area.height * 0.34f;
+			float y2      = area.y + area.height * 0.66f;
+			rl::draw_line_ex({ area.x + inset, y1 }, { area.x + area.width - inset, y1 }, 1.0f * px, grain);
+			rl::draw_line_ex(
+				{ area.x + inset * 1.6f, y2 },
+				{ area.x + area.width - inset * 1.6f, y2 },
+				1.0f * px,
+				grain
+			);
+		}
 	}
+	else if (look.lid && !m.collapsed && m.well.width > 20.0f * px && m.well.height > 12.0f * px)
+	{
+		float y = m.well.y + m.well.height * 0.20f;
+		rl::draw_line_ex(
+			{ m.well.x + 8.0f * px, y },
+			{ m.well.x + m.well.width - 8.0f * px, y },
+			1.0f * px,
+			theme::with_alpha(look.border, 45)
+		);
+	}
+	paper_sheets_stack(m);
 }
 
 fn void paper_panel_ornament(Rect r, float radius, bool modal)
 {
-	(void)modal;
-	Theme* t = theme::current();
-	rl::draw_rectangle_rec(
-		{
-			.x = r.x + radius + 4.0f,
-			.y = r.y + 3.0f,
-			.width = math::max(0.0f, r.width - radius * 2.0f - 8.0f),
-			.height = 1.0f,
-		},
-		theme::with_alpha(t.panel_border, 70)
-	);
+	Theme* t    = theme::current();
+	float left  = r.x + radius + 10.0f;
+	float right = r.x + r.width - radius - 10.0f;
+	if (right <= left || r.height <= 8.0f) return;
+	RLColor rule = theme::with_alpha(theme::mix(t.panel_border, t.card_focus, 0.35f), modal ? 100 : 80);
+	rl::draw_rectangle_rec({ .x = left, .y = r.y + 5.0f, .width = right - left, .height = 1.0f }, rule);
 }
