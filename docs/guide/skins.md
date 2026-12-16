@@ -63,26 +63,32 @@ style options.
 
 ## Style profiles
 
-Presets choose a full visual language for the app chrome and canvas objects:
+Presets choose a complete visual language for the app chrome, Settings,
+overlays, top bar, panels, controls, cards, and folders. Presets resolve their
+colours from the active theme (light or dark) with readable text and selection
+tokens instead of replacing the theme with fixed colours:
 
-- `classic` — minimal flat cards, folders, and chrome.
-- `paper` — tactile paper desk: manila folder boxes, paper panels, shadows, and
-  role-specific closed covers.
-- `glass` — frosted translucent cards, folders, panels, and top bar.
-- `blueprint` — blueprint-blue drafting sheets with margin ticks, double
-  frames, title blocks, and flat-file boxes.
-- `clay` — light soft-clay cards and folders with extruded/pressed shadows and
-  pill title bars.
-- `terminal` — dark CRT cards with phosphor-green ink, scanlines, LEDs, and
-  drive-bay panels.
+- `classic` — clean minimal flat cards and chrome using theme-native colours.
+- `paper` — warm stationery chrome, manila folder boxes, paper cards, shadows,
+  and role-specific closed covers.
+- `glass` — theme-tinted translucent cards, folders, panels, and top bar over a
+  blurred theme-derived backdrop.
+- `blueprint` — blueprint-blue drafting sheets with sharp corners, margin
+  ticks, title blocks, and flat-file boxes.
+- `clay` — light soft-clay cards and folders with extruded/pressed shadows,
+  pill title bars, and borderless rounded chrome.
+- `terminal` — dark CRT cards with paired phosphor-green ink, subtle bezel
+  motifs, and green-accented boxy chrome that follows light/dark theme polarity.
 
-Paper and clay cards are genuinely light objects with a dark ink editor palette
-on the dark desk canvas; glass uses a blurred aurora backdrop and frosted panes.
-Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`), folder
-styles (`classic`, `explorer` file folder, `tray` desk tray, `box` archive box),
-closed card height, language colours, and card layout (`grid`, `deck`, `fan`)
-are also on the Skin page. Folder shells reserve visible interior space, and
-file cards distinguish folders, code, documents, images, configs, and
-secret-looking files with distinct glyphs and covers. Secret styling is only a
-visual cue. Use **Relayout Canvas** (`Ctrl+Alt+L`) after changing the card
-layout.
+Paper and clay cards are genuinely light objects with paired dark ink; glass
+uses a blurred backdrop and frosted panes; blueprint and terminal cards use
+paired dark palettes. Card styles (`flat`, `paper`, `glass`, `blueprint`,
+`clay`, `terminal`), folder silhouettes (`classic`, `explorer` file folder,
+`tray` desk tray, `box` archive box), closed card height, language colours, and
+card layout (`grid`, `deck`, `fan`) are also on the Skin page. Card style
+overrides are independent of the chrome preset, and folder material follows the
+preset while folders use the selected silhouette. Folder shells reserve visible
+interior space, selected items stay outlined at every zoom level, and file cards
+distinguish folders, code, documents, images, configs, and secret-looking files
+with distinct glyphs and covers. Secret styling is only a visual cue. Use
+**Relayout Canvas** (`Ctrl+Alt+L`) after changing the card layout.

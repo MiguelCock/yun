@@ -99,39 +99,56 @@ surface. The canvas and focus mode use `app` and `focus_backdrop`.
 
 ## Style profiles / presets
 
-Built-in presets set a coherent style profile across cards, folders, panels,
-menus, controls, and the top bar before per-key overrides:
+Built-in presets set one complete visual language across cards, folders,
+panels, menus, controls, overlays, Settings, and the top bar before per-key
+overrides. Each preset resolves its palette from the active theme (light or
+dark) and enforces text/selection contrast, rather than replacing the theme
+with fixed colors:
 
-- `classic` — minimal, crisp flat style with thin borders and compact controls.
-- `paper` — tactile desk style: paper cards, manila folder boxes with tabs and
-  shadows, and warmer paper panels.
-- `glass` — frosted translucent cards, folder boxes, panels, and top bar with
-  bright edge highlights over the canvas.
+- `classic` — minimal, crisp flat style with thin borders, compact square
+  controls, and theme-native colours.
+- `paper` — tactile stationery: warm tinted chrome and panels, paper cards,
+  manila folder boxes with tabs and shadows, and role-specific closed covers.
+- `glass` — liquid glass: theme-tinted translucent panels, cards, folders, and
+  top bar with single rim highlights over a blurred, theme-derived backdrop.
 - `blueprint` — drafting-table style: blueprint-blue sheets, sharp corners,
-  margin ticks, double-rule panels, corner registration marks, and flat-file
-  boxes.
+  margin ticks, corner registration marks, title blocks, and flat-file boxes.
 - `clay` — soft-clay / neumorphic style: light extruded cards and folders with
-  paired light/dark shadows, pressed editor wells, and pill title bars.
-- `terminal` — phosphor CRT style: dark CRT cards with scanlines, green
-  phosphor ink, beveled frames, LEDs, and terminal-panel folders.
+  paired light/dark shadows, pressed editor wells, pill title bars, and soft
+  borderless chrome.
+- `terminal` — phosphor CRT style: dark CRT cards with green phosphor ink,
+  subtle bezel/scanline motifs, green-accented boxy chrome, and terminal-panel
+  folders that follow the active theme polarity.
 
-Paper and clay cards use genuinely light surfaces with a dark ink editor
-palette on the dark canvas desk. Glass cards sit over a blurred aurora backdrop
-rendered to a screen texture, giving real frosted depth and rim highlights.
-Images are not bundled; choose your own files. Surface wallpapers still render
-inside the active profile's chrome.
+Paper and clay cards use genuinely light surfaces with a dark paired ink
+palette; blueprint and terminal cards use dark paired palettes. The same
+pairing applies to syntax highlighting, diagnostics, Markdown preview, editor
+gutters, selection, and language colours, so every theme remains readable.
+Glass cards and folders sit over a blurred backdrop rendered to a screen
+texture from the active theme, giving real frosted depth across light and dark
+themes. Images are not bundled; choose your own files. Surface wallpapers still
+render inside the active profile's chrome.
 
 ## Card and folder styles
 
-`cards.style` accepts `flat`, `paper`, `glass`, `blueprint`, `clay`, or
-`terminal`. `folders.style` accepts `classic`, `explorer`, `tray`, or `box`.
-The folder silhouettes are distinct objects: `explorer` is a manila file folder
-with a labelled tab, interior well, slanted front pocket, and paper edges;
-`tray` is a desk letter tray with raised backplate, side rails, and front lip;
-`box` is an archive/flat-file box with lid band, label plate, and drawer front.
-Folder content insets reserve visible shell space, and a front pass draws the
-pocket/lip over the card layer. Closed cards draw a taller, style-specific
-cover (`cards.closed_height`).
+Presets choose defaults for the independent `cards.style` and `folders.style`
+overrides. `cards.style` accepts `flat`, `paper`, `glass`, `blueprint`, `clay`,
+or `terminal`; it controls card material, content palette, closed covers, and
+card geometry without changing the panel/chrome preset. `folders.style`
+accepts `classic`, `explorer`, `tray`, or `box` and controls the folder
+silhouette: `explorer` is a manila file folder with a labelled tab, interior
+well, slanted front pocket, and paper edges; `tray` is a desk letter tray with
+raised backplate, side rails, and front lip; `box` is an archive/flat-file box
+with lid band, label plate, and drawer front. Folder materials come from the
+active preset while the silhouette comes from `folders.style`. Folder content
+insets reserve visible shell space, and a front pass draws the pocket/lip over
+the card layer. Closed cards draw a taller, style-specific cover
+(`cards.closed_height`).
+
+Selection outlines stay screen-constant at every zoom level (including far
+zoom and collapsed folders). Surface borders are optional and style-driven:
+material, shape, shadow, and spacing identify cards and folders instead of
+nested outlines, while focus/selection rings remain high-contrast.
 
 File cards are visually expressive by role: folders, code, documents, images,
 configs, and sensitive/secret-looking files (`.env*`, `*.pem`, `*.key`, keys,
