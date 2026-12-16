@@ -130,7 +130,17 @@ fn void test_focus_enter_and_refocus_clear_motion_and_block_canvas()
 		canvas.dragging = true;
 		canvas.block_pan = false;
 		canvas.block_zoom = false;
+		p.grabbing = true;
+		p.drag_card = true;
+		p.drag_index = 0;
+		p.drag_cluster = true;
+		p.drag_cluster_index = 0;
+		p.resizing = true;
+		p.resize_card = 0;
+		p.selecting = true;
 		assert(p.begin_focus(0, &canvas));
+		assert(!p.grabbing && !p.drag_card && p.drag_index == -1 && !p.drag_cluster && p.drag_cluster_index == -1);
+		assert(!p.resizing && p.resize_card == -1 && !p.selecting);
 		RLVector2 center = p.cards[0].center();
 		assert(canvas.velocity[0] == 0.0f && canvas.velocity[1] == 0.0f);
 		assert(!canvas.drag_pending && !canvas.dragging);
@@ -261,4 +271,31 @@ fn void test_delete_focused_card_cancels_focus_without_corrupting_other_cards()
 		assert(p.cards.len() == 0);
 		p.destroy();
 	};
+}
+fn void test_focus_rect_reserves_right_minimap_gutter_without_intersecting_panel()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	Rect usable      = { .x = 0.0f, .y = 48.0f, .width = 1280.0f, .height = 672.0f };
+	float minimap_w  = 220.0f;
+	float margin     = focus_margin_for(usable);
+	float needed     = minimap_w + 16.0f + ui::pxf(8.0f);
+	float reserve    = 2.0f * math::max(0.0f, needed - margin);
+	RLVector2 center = { 640.0f, 384.0f };
+	Rect rect        = focus_rect_for_reserved(usable, center, reserve);
+	Rect minimap = {
+		.x = usable.x + usable.width - 16.0f - minimap_w,
+		.y = usable.y + usable.height - 16.0f - 160.0f,
+		.width = minimap_w,
+		.height = 160.0f
+	};
+	assert(rect.x + rect.width <= minimap.x - ui::pxf(8.0f) + 0.001f);
+	assert(math::is_approx(usable.width - rect.width, margin * 2.0f + reserve, 0.001f));
+	assert(math::is_approx(usable.height - rect.height, margin * 2.0f, 0.001f));
+	assert(rect.width > 0.0f && rect.height > 0.0f);
+
+	Rect tiny           = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+	RLVector2 tiny_size = focus_card_size_for_reserved(tiny, 500.0f);
+	assert(tiny_size[0] >= 1.0f && tiny_size[1] >= 1.0f);
+	assert(tiny_size[0] <= tiny.width && tiny_size[1] <= tiny.height);
 }

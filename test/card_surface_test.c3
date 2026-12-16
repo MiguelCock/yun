@@ -50,6 +50,12 @@ fn void test_folder_surface_clip_radius_far_zoom()
 		float header_radius = folder_surface_clip_radius(header, look, far);
 		assert(math::is_approx(header_radius, 1.5f, 0.001f));
 		assert(header_radius > 0.0f);
+		ui::set_corner_radius(0.0f);
+		assert(folder_surface_clip_radius(bounds, look, far) == 0.0f);
+		ui::set_corner_radius(16.0f);
+		assert(math::is_approx(folder_surface_clip_radius(bounds, look, 1.0f), 26.0f, 0.001f));
+		assert(math::is_approx(folder_surface_clip_radius(bounds, look, far), 13.0f, 0.001f));
+		ui::set_corner_radius(6.0f);
 	};
 }
 

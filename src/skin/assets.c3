@@ -86,6 +86,23 @@ fn void clear_assets()
 	g_asset_texture_bytes = 0;
 }
 
+fn void retry_failed_assets()
+{
+	if (!g_state_ready) return;
+	for (sz i = 0; i < g_assets.len(); i++)
+	{
+		Asset* entry = &g_assets[i];
+		if (entry.ok) continue;
+		unload_asset_frames(entry);
+		entry.attempted = false;
+		entry.source_frames = 0;
+		entry.loaded_limit = 0;
+		entry.frame_width = 0;
+		entry.frame_height = 0;
+		entry.ok = false;
+	}
+}
+
 fn void forget_failed_assets()
 {
 	if (!g_state_ready) return;

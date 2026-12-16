@@ -222,7 +222,7 @@ const SettingSpec[] SETTINGS = {
 		.section = "app",
 		.key = "corner_radius",
 		.label = "Corner radius",
-		.description = "Rounded corner radius for cards, panels, and controls. 0 keeps sharp corners.",
+		.description = "Corner radius adjustment relative to the active style profile: 6 keeps profile radii, 0 uses sharp corners, and higher/lower values round or sharpen cards, panels, controls, and folders.",
 		.kind = SettingKind.INT,
 		.fallback = { .i = 6 },
 		.min = 0.0,

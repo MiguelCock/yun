@@ -572,19 +572,27 @@ fn float focus_margin_for(Rect usable)
 	return math::min(margin, math::min(max_x, max_y));
 }
 
-fn RLVector2 focus_card_size_for(Rect usable)
+fn RLVector2 focus_card_size_for_reserved(Rect usable, float right_reserve)
 {
-	float margin = focus_margin_for(usable);
-	float width  = usable.width - margin * 2.0f;
-	float height = usable.height - margin * 2.0f;
+	float margin      = focus_margin_for(usable);
+	float minimum     = 1.0f;
+	float max_reserve = math::max(0.0f, usable.width - margin * 2.0f - minimum);
+	float reserve     = math::clamp(right_reserve, 0.0f, max_reserve);
+	float width       = usable.width - margin * 2.0f - reserve;
+	float height      = usable.height - margin * 2.0f;
 	if (width < 1.0f) width = 1.0f;
 	if (height < 1.0f) height = 1.0f;
 	return { width, height };
 }
 
-fn Rect focus_rect_for(Rect usable, RLVector2 center)
+fn RLVector2 focus_card_size_for(Rect usable)
 {
-	RLVector2 size = focus_card_size_for(usable);
+	return focus_card_size_for_reserved(usable, 0.0f);
+}
+
+fn Rect focus_rect_for_reserved(Rect usable, RLVector2 center, float right_reserve)
+{
+	RLVector2 size = focus_card_size_for_reserved(usable, right_reserve);
 	return {
 		.x = center[0] - size[0] / 2.0f,
 		.y = center[1] - size[1] / 2.0f,
@@ -593,11 +601,16 @@ fn Rect focus_rect_for(Rect usable, RLVector2 center)
 	};
 }
 
+fn Rect focus_rect_for(Rect usable, RLVector2 center)
+{
+	return focus_rect_for_reserved(usable, center, 0.0f);
+}
+
 fn void Project.apply_focus_rect(&self, Canvas* canvas)
 {
 	int index = self.focus_card;
 	if (index < 0 || index >= (int)self.cards.len()) return;
-	Rect rect = focus_rect_for(canvas.usable_rect(), canvas.target.target);
+	Rect rect = focus_rect_for_reserved(canvas.usable_rect(), canvas.target.target, self.focus_right_reserve);
 	self.cards[index].rect = rect;
 	self.focus_screen_w = rect.width;
 	self.focus_screen_h = rect.height;
@@ -615,13 +628,31 @@ fn void Project.center_focus_canvas(&self, Canvas* canvas, RLVector2 center)
 	canvas.camera.zoom = 1.0f;
 }
 
+fn void Project.cancel_interaction(&self)
+{
+	self.grabbing = false;
+	self.grab_accum_valid = false;
+	self.grab_moved = false;
+	self.drag_card = false;
+	self.drag_index = -1;
+	self.drag_cluster = false;
+	self.drag_cluster_index = -1;
+	self.drag_cluster_title = false;
+	self.cluster_moved = false;
+	self.resizing = false;
+	self.resize_card = -1;
+	self.resize_handle = -1;
+	self.selecting = false;
+}
+
 fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 {
 	if (index < 0 || index >= (int)self.cards.len()) return false;
 	int previous_focused          = self.focused;
 	int previous_selected         = self.selected;
 	int previous_selected_cluster = self.selected_cluster;
-	int at                        = self.focus(index);
+	self.cancel_interaction();
+	int at = self.focus(index);
 	if (at < 0 || at >= (int)self.cards.len()) return false;
 	self.cards[at].open = true;
 	editor::ensure_buffer(&self.cards[at], self.allocator);
@@ -659,6 +690,7 @@ fn bool Project.refocus(&self, int index, Canvas* canvas)
 	card.open = true;
 	editor::ensure_buffer(card, self.allocator);
 	if (!card.buffer) return false;
+	self.cancel_interaction();
 
 	RLVector2 center = self.cards[self.focus_card].center();
 	if (self.focus_card >= 0 && self.focus_card < (int)self.cards.len())
@@ -714,9 +746,14 @@ fn void Project.update_focus_rect(&self, Canvas* canvas)
 		canvas.cancel_motion();
 		changed = true;
 	}
+	if (self.grabbing || self.drag_card || self.drag_cluster || self.resizing || self.selecting)
+	{
+		self.cancel_interaction();
+		changed = true;
+	}
 	canvas.block_pan = true;
 	canvas.block_zoom = true;
-	Rect desired = focus_rect_for(canvas.usable_rect(), center);
+	Rect desired = focus_rect_for_reserved(canvas.usable_rect(), center, self.focus_right_reserve);
 	if (self.focus_screen_w != desired.width || self.focus_screen_h != desired.height || card.rect.x != desired.x
 		|| card.rect.y != desired.y
 		|| card.rect.width != desired.width
@@ -751,5 +788,6 @@ fn void Project.end_focus(&self, Canvas* canvas)
 	canvas.target = self.focus_saved_target;
 	canvas.block_pan = false;
 	canvas.block_zoom = false;
+	self.focus_right_reserve = 0.0f;
 	self.invalidate_bounds();
 }

@@ -906,6 +906,19 @@ fn void Canvas.draw_glass_backdrop(&self)
 	RLColor glow_b   = theme::with_alpha(theme.card_focus, 16);
 	RLColor glow_c   = theme::with_alpha(theme::mix(theme.syn_keyword, theme.diag_info, 0.4f), 12);
 	rl::begin_texture_mode(g_glass_rt);
+	const int GL_SRC_ALPHA_PARAM           = 0x0302;
+	const int GL_ONE_MINUS_SRC_ALPHA_PARAM = 0x0303;
+	const int GL_ONE_PARAM                 = 1;
+	const int GL_FUNC_ADD_PARAM            = 0x8006;
+	rl::begin_blend_mode(rl::RLBlendMode.CUSTOM_SEPARATE);
+	rl::gl_set_blend_factors_separate(
+		GL_SRC_ALPHA_PARAM,
+		GL_ONE_MINUS_SRC_ALPHA_PARAM,
+		GL_ONE_PARAM,
+		GL_ONE_MINUS_SRC_ALPHA_PARAM,
+		GL_FUNC_ADD_PARAM,
+		GL_FUNC_ADD_PARAM
+	);
 	rl::clear_background(backdrop);
 	Rect screen = { .x = 0.0f, .y = 0.0f, .width = (float)width, .height = (float)height };
 	ui::surface_draw(screen, backdrop, 0.0f, skin::SurfaceId.APP);
@@ -925,33 +938,25 @@ fn void Canvas.draw_glass_backdrop(&self)
 	{
 		self.draw_grid();
 	};
+	rl::end_blend_mode();
 	rl::end_texture_mode();
+	Rect source = { .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height };
+	Rect dest   = { .x = 0.0f, .y = 0.0f, .width = w, .height = h };
+	rl::begin_blend_mode(rl::RLBlendMode.CUSTOM_SEPARATE);
+	rl::gl_set_blend_factors_separate(1, 0, 1, 0, 0x8006, 0x8006);
 	if (g_glass_shader_valid)
 	{
 		rl::begin_shader_mode(g_glass_blur);
 		float[2] texel = { 1.5f / (float)width, 1.5f / (float)height };
 		g_glass_blur.set_value(g_glass_texel_loc, &texel, rl::RLShaderUniformDataType.VEC2);
-		rl::draw_texture_pro(
-			g_glass_rt.texture,
-			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height },
-			{ .x = 0.0f, .y = 0.0f, .width = w, .height = h },
-			{ 0.0f, 0.0f },
-			0.0f,
-			rl::WHITE
-		);
+		rl::draw_texture_pro(g_glass_rt.texture, source, dest, { 0.0f, 0.0f }, 0.0f, rl::WHITE);
 		rl::end_shader_mode();
 	}
 	else
 	{
-		rl::draw_texture_pro(
-			g_glass_rt.texture,
-			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height },
-			{ .x = 0.0f, .y = 0.0f, .width = w, .height = h },
-			{ 0.0f, 0.0f },
-			0.0f,
-			rl::WHITE
-		);
+		rl::draw_texture_pro(g_glass_rt.texture, source, dest, { 0.0f, 0.0f }, 0.0f, rl::WHITE);
 	}
+	rl::end_blend_mode();
 }
 
 fn bool uses_glass_backdrop()

@@ -482,6 +482,32 @@ fn void visual_suite_reset_baseline(App* app)
 	}
 	project.focused = -1;
 	project.clear_selection();
+	project.grab_accum_valid = false;
+	project.grab_moved = false;
+	project.focus_toggle_requested = false;
+	project.drag_card = false;
+	project.drag_index = -1;
+	project.drag_cluster = false;
+	project.drag_cluster_index = -1;
+	project.drag_cluster_title = false;
+	project.cluster_moved = false;
+	project.resizing = false;
+	project.resize_card = -1;
+	project.resize_handle = -1;
+	project.selecting = false;
+	project.hover_card = -1;
+	project.hover_cluster = -1;
+	project.clear_jump();
+	project.vim_state.reset();
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		project.cards[i].scroll = 0.0f;
+		project.cards[i].scroll_x = 0.0f;
+		project.cards[i].preview_scroll = 0.0f;
+		project.cards[i].cursor = 0;
+		project.cards[i].selection_anchor = 0;
+		project.cards[i].preferred_column = 0;
+	}
 	if (project.cards.len() > 0)
 	{
 		int index = project.focus(0);
@@ -1092,8 +1118,8 @@ fn bool visual_suite_capture(App* app, project::Project* project)
 				String snapshot_path = string::format(tmem, "%s/%s/%s.json", g_visual.dir, VISUAL_SNAPSHOT_DIR, name);
 				if (catch snap_err = file::save((Path)snapshot_path, json.ptr[0:json.len])) ok = false;
 			}
-			(void)file::delete(temp_abs);
 		}
+		(void)file::delete(temp_abs);
 	};
 	return ok;
 }

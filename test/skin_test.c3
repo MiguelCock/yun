@@ -578,3 +578,20 @@ fn void test_blueprint_preset_and_profile()
 		assert(style_profile_for_name("terminal") == StyleProfile.TERMINAL);
 	};
 }
+
+fn void test_reassigning_surface_image_reprobes_fixed_file()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-fixed-asset");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String path = (String)tmp.write_text(tmem, "fixed.png", "not an image");
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_surface_image(skin::SurfaceId.APP, path, settings::SettingLayer.PROJECT);
+		assert(!skin::surface_ready(skin::SurfaceId.APP));
+		(void)tmp.write_small_png(tmem, "fixed.png");
+		skin::set_surface_image(skin::SurfaceId.APP, path, settings::SettingLayer.PROJECT);
+		assert(skin::surface_ready(skin::SurfaceId.APP));
+	};
+}

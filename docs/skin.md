@@ -56,8 +56,8 @@ Absolute paths are also accepted. PNG, JPG, JPEG, JFIF, GIF, and BMP files are s
 On the Skin page, type or paste a path (`Ctrl+V` or `Shift+Insert`), drag a file
 onto the field, or use **Browse for image…** to pick one. The browser starts in the
 images folder when present (`<project>/images` for project scope,
-`<config dir>/yun/images` for global scope), then falls back to the current image's
-folder or the config folder. It lists folders first and filters to supported
+`<config dir>/yun/images` for global scope), then falls back to that same scope's
+configured image folder, its base folder, or the project root/config folder. It lists folders first and filters to supported
 extensions. `Up`/`Down` move, `Enter` or a double-click selects,
 `Backspace` or the `..` row goes up, and `Esc` cancels. The preview pane shows
 the selected image after a short delay, with its filename and dimensions. GIF
@@ -130,15 +130,18 @@ with fixed colors:
 - `terminal` — CRT terminal style: green-tinted boxy surfaces with subtle
   bezel/scanline motifs, terminal-panel folders, and theme-derived code syntax.
 
-Every preset follows the active theme's **complete official palette** and
-light/dark polarity for both UI chrome and code content: light themes use light
+Every preset follows the active theme's **complete official palette** (nearest
+official colors where a theme lacks a hue; presets may mix, tint, and
+contrast-adjust palette roles for their material) and light/dark polarity for
+both UI chrome and code content: light themes use light
 surfaces with dark paired ink across panels, cards, editors, syntax,
 diagnostics, Markdown preview, gutters, selection, and language accents; dark
 themes use dark surfaces with light paired ink. Presets change material,
 geometry, elevation, and ornamentation, not the theme polarity. Glass cards and
 folders sit over a blurred backdrop rendered to a screen texture from the
-active theme, giving real frosted depth across light and dark themes. Images are
-not bundled; choose your own files. Surface wallpapers still render inside the
+active theme, giving real frosted depth across light and dark themes; focus
+mode uses the configured `focus_backdrop`/`app` surface instead. Images are not
+bundled; choose your own files. Surface wallpapers still render inside the
 active profile's chrome.
 
 ## Card and folder styles
@@ -177,7 +180,8 @@ and closed-page spines of mapped code, document, and config cards.
 - `deck` — diagonal stacks of up to 10 cards, with every title exposed.
 - `fan` — like `deck`, with a wider sideways fan.
 
-Selected cards keep their stable slot; the focused/editing, dragged, and grabbed
-card is raised so it stays visible without reshuffling the stack. Use
+Selected cards keep their stable slot; in deck/fan layouts the editing or
+focus-mode card, dragged cards, and grabbed cards are raised so they stay
+visible without reshuffling the stack. Use
 **Relayout Canvas** (`Ctrl+Alt+L`) after changing the setting in a running
 session. Old workspace versions are relaid out once when upgraded.

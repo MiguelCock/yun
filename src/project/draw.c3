@@ -350,7 +350,7 @@ fn FolderGeometry folder_geometry(Rect bounds, style::FolderLook look, float zoo
 
 fn float folder_surface_clip_radius(Rect dest, style::FolderLook look, float zoom)
 {
-	return skin::surface_clip_radius(dest, look.radius, zoom);
+	return skin::surface_clip_radius(dest, ui::style_radius(look.radius), zoom);
 }
 
 fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
@@ -380,10 +380,6 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 	if (look.tab)
 	{
 		ui::rounded_rect(g.body, radius, look.body);
-		if (look.border_enabled && g.body.width > 0.0f && g.body.height > 0.0f)
-		{
-			ui::rounded_rect_lines(g.body, radius, border_w, look.border);
-		}
 		draw_folder_tab(g.header, radius, look.panel);
 		if (g.well_visible)
 		{
@@ -413,6 +409,10 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 			.look = look,
 		};
 		style::folder_motif(&motif);
+		if (look.border_enabled && g.body.width > 0.0f && g.body.height > 0.0f)
+		{
+			ui::rounded_rect_lines(g.body, radius, border_w, look.border);
+		}
 	}
 	else
 	{
@@ -601,7 +601,8 @@ fn void Project.draw_folder_fronts(&self, RLCamera2D camera)
 	Rect visible           = expand_rect(visible_world_rect(camera), DRAW_CULL_MARGIN);
 	style::FolderLook look = style::folder_look();
 	float px               = camera.zoom > 0.0f ? 1.0f / camera.zoom : 1.0f;
-	float radius           = camera.zoom > 0.0f ? look.radius / camera.zoom : look.radius;
+	float display_radius   = ui::style_radius(look.radius);
+	float radius           = camera.zoom > 0.0f ? display_radius / camera.zoom : display_radius;
 	@pool()
 	{
 		List{int} order;

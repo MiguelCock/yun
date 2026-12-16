@@ -31,8 +31,9 @@ glass or image-backed overlays can blend with the canvas behind them.
 Type or paste a path into `Image`, drag a file onto the field, or choose
 **Browse for image…**. The picker starts in the images folder when present
 (`<project>/images` for project scope, `<config dir>/yun/images` globally),
-falls back to the current image folder or config folder, lists folders first,
-and filters to supported image extensions. Use the arrow keys or
+falls back to that scope's configured image folder, its base folder, or the
+project root/config folder, lists folders first, and filters to supported image
+extensions. Use the arrow keys or
 the mouse wheel to move, `Enter` or double-click to choose, `Backspace` or the
 `..` row to go up, and `Esc` to cancel.
 
@@ -79,12 +80,15 @@ tokens instead of replacing the theme with fixed colours:
 - `terminal` — green-tinted CRT boxes with subtle bezel motifs, terminal-panel
   folders, and theme-derived syntax.
 
-Every preset follows the active theme's complete palette and light/dark
-polarity for both UI chrome and code content: light themes use light surfaces
+Every preset follows the active theme's complete palette (nearest official
+colors where a theme lacks a hue; presets may mix, tint, and contrast-adjust
+palette roles for their material) and light/dark polarity for both UI chrome
+and code content: light themes use light surfaces
 with dark paired ink and dark themes use dark surfaces with light paired ink
 throughout panels, cards, editors, syntax, diagnostics, Markdown, gutters,
 selection, and language accents. Glass uses a blurred backdrop and frosted
-panes. Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`),
+panes outside focus mode, which uses the configured focus backdrop/app surface.
+Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`),
 folder silhouettes (`classic`, `explorer` file folder, `tray` desk tray, `box`
 archive box), closed card height, language colours for mapped code/document/config
 cards, and card layout (`grid`,

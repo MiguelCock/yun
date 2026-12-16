@@ -249,12 +249,17 @@ fn Rect Palette.panel_rect(&self)
 	return { .x = (float)x, .y = (float)y, .width = (float)ui::px(PANEL_WIDTH), .height = (float)height };
 }
 
+fn float Palette.motion_offset(&self)
+{
+	return self.motion.offset(ui::pxf(6.0f));
+}
+
 fn Rect Palette.field_rect(&self)
 {
 	Rect panel = self.panel_rect();
 	return {
 		.x = panel.x + (float)ui::px(PADDING),
-		.y = panel.y + (float)ui::px(PADDING),
+		.y = panel.y + (float)ui::px(PADDING) - self.motion_offset(),
 		.width = panel.width - (float)(ui::px(PADDING) * 2),
 		.height = (float)ui::px(ROW_HEIGHT),
 	};
@@ -267,7 +272,7 @@ fn float Palette.list_y(&self)
 
 fn int Palette.row_at(&self, RLVector2 mouse)
 {
-	float list_y = self.list_y();
+	float list_y = self.list_y() - self.motion_offset();
 	if (mouse[1] < list_y) return -1;
 	int row = (int)((mouse[1] - list_y) / (float)ui::px(ROW_HEIGHT)) + self.scroll;
 	if (row < 0 || row >= (int)self.results.len()) return -1;
@@ -276,6 +281,7 @@ fn int Palette.row_at(&self, RLVector2 mouse)
 
 fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_buffer)
 {
+	self.motion.update(self.open);
 	if (!self.open) return -1;
 
 	self.consumed = false;
@@ -326,7 +332,8 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		}
 	}
 
-	Rect panel      = self.panel_rect();
+	Rect panel = self.panel_rect();
+	panel.y -= self.motion_offset();
 	RLVector2 mouse = rl::get_mouse_position();
 	bool inside     = mouse[0] >= panel.x && mouse[0] <= panel.x + panel.width && mouse[1] >= panel.y
 		&& mouse[1] <= panel.y + panel.height;
@@ -536,14 +543,12 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		self.motion.update(false);
 		return;
 	}
-	self.motion.update(true);
 
 	Rect panel = self.panel_rect();
-	panel.y -= self.motion.offset(ui::pxf(6.0f));
+	panel.y -= self.motion_offset();
 	ui::panel_draw(panel, palette_panel_style());
 
-	Rect field = self.field_rect();
-	field.y -= self.motion.offset(ui::pxf(6.0f));
+	Rect field                     = self.field_rect();
 	ui::TextFieldStyle field_style = palette_field_style();
 	ui::text_field_draw(
 		font,

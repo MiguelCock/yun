@@ -90,14 +90,14 @@ fn float surface_clip_radius(Rect dest, float screen_radius, float zoom)
 	return math::min(math::max(screen_radius, 0.0f), limit);
 }
 
-fn bool draw_surface(SurfaceId id, Rect dest, float radius, bool top_only)
+fn bool draw_surface(SurfaceId id, Rect dest, float radius, int clip_mode)
 {
 	SurfaceConfig cfg = g_skin.surfaces[(int)id];
 	if (cfg.path.len == 0 || dest.width <= 0.0f || dest.height <= 0.0f) return false;
 	Asset* entry = find_asset(cfg.path);
 	if (!entry || !entry.ok || entry.frames.len() == 0) return false;
 	touch_asset(entry);
-	return draw_asset(cfg, entry, dest, radius, top_only);
+	return draw_asset(cfg, entry, dest, radius, clip_mode);
 }
 
 fn int animated_frame(double now, int frame_count, float fps, float speed, bool reduced_motion)
@@ -119,7 +119,7 @@ fn RLColor surface_image_tint(SurfaceConfig cfg)
 	return tint;
 }
 
-fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, bool top_only)
+fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, int clip_mode)
 {
 	if (!entry.ok || entry.frames.len() == 0) return false;
 	int frame = animated_frame(rl::get_time(), (int)entry.frames.len(), cfg.fps, cfg.speed, ui::reduced_motion());
@@ -152,8 +152,8 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, boo
 		g_clip.set_value(g_clip_rect, &rect, rl::RLShaderUniformDataType.VEC4);
 		float rad = radius;
 		g_clip.set_value(g_clip_radius, &rad, rl::RLShaderUniformDataType.FLOAT);
-		float top = top_only ? 1.0f : 0.0f;
-		g_clip.set_value(g_clip_top_only, &top, rl::RLShaderUniformDataType.FLOAT);
+		float mode = (float)clip_mode;
+		g_clip.set_value(g_clip_top_only, &mode, rl::RLShaderUniformDataType.FLOAT);
 	}
 	if (cfg.fit == SurfaceFit.TILE)
 	{
@@ -186,9 +186,13 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, boo
 	if (g_clip_valid) rl::end_shader_mode();
 	if (cfg.scrim.a > 0)
 	{
-		if (top_only)
+		if (clip_mode == 1)
 		{
 			ui::rounded_top(dest, radius, cfg.scrim);
+		}
+		else if (clip_mode == 2)
+		{
+			ui::rounded_bottom(dest, radius, cfg.scrim);
 		}
 		else
 		{
@@ -205,20 +209,30 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, boo
 
 fn bool draw_screen(SurfaceId id, Rect dest, float radius)
 {
-	return draw_surface(id, dest, radius, false);
+	return draw_surface(id, dest, radius, 0);
 }
 
 fn bool draw_screen_top(SurfaceId id, Rect dest, float radius)
 {
-	return draw_surface(id, dest, radius, true);
+	return draw_surface(id, dest, radius, 1);
+}
+
+fn bool draw_screen_bottom(SurfaceId id, Rect dest, float radius)
+{
+	return draw_surface(id, dest, radius, 2);
 }
 
 fn bool draw_world(SurfaceId id, Rect dest, float zoom, float radius)
 {
-	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), false);
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), 0);
 }
 
 fn bool draw_world_top(SurfaceId id, Rect dest, float zoom, float radius)
 {
-	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), true);
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), 1);
+}
+
+fn bool draw_world_bottom(SurfaceId id, Rect dest, float zoom, float radius)
+{
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), 2);
 }

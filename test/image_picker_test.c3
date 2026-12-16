@@ -121,9 +121,12 @@ fn void test_image_picker_selection_and_cancel()
 		assert(picker.open_at((String)root));
 		picker.move_selection(1);
 		assert(file_name(picker.selected_path()).compare_to("photo.png") == 0);
+		picker.sync_preview(1.0);
+		assert(picker.preview.path.len > 0);
 		picker.cancel();
 		assert(!picker.open);
 		assert(picker.result.len == 0);
+		assert(picker.preview.path.len == 0 && picker.preview.kind == PreviewKind.EMPTY);
 	};
 }
 

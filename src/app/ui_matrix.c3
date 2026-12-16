@@ -207,7 +207,14 @@ fn void matrix_setup_showcase(project::Project* project)
 		project.selected = index;
 		editor::ensure_buffer(&project.cards[index], project.allocator);
 	}
-	if (project.folders.len() > 0) project.selected_cluster = folder_index;
+	project.selected_cluster = -1;
+	bool far = matrix_zoom_name().compare_to("far") == 0;
+	if (far && project.folders.len() > 0)
+	{
+		project.selected = -1;
+		project.focused = -1;
+		project.selected_cluster = folder_index;
+	}
 }
 
 fn void matrix_camera(App* app, project::Project* project)
@@ -260,6 +267,7 @@ fn void matrix_apply_combo(App* app, project::Project* project)
 		skin::set_folder_style(skin::folder_style_for_name(matrix_folder_name()), settings::SettingLayer.PROJECT);
 	}
 	*app.ui_mode = UiMode.MOVE;
+	bool matrix_far = matrix_zoom_name().compare_to("far") == 0;
 	if (g_matrix.surface.compare_to("settings") == 0)
 	{
 		app.settings_panel.show_page(settings::SettingPage.SKIN);
@@ -271,6 +279,7 @@ fn void matrix_apply_combo(App* app, project::Project* project)
 	else
 	{
 		matrix_setup_showcase(project);
+		if (!matrix_far) *app.ui_mode = UiMode.EDIT;
 	}
 	matrix_camera(app, project);
 }
@@ -338,8 +347,8 @@ fn bool matrix_capture(App* app, project::Project* project)
 		else
 		{
 			if (catch save_err = file::save((Path)target, shot)) ok = false;
-			(void)file::delete(temp_abs);
 		}
+		(void)file::delete(temp_abs);
 		matrix_append_manifest(name);
 	};
 	return ok;

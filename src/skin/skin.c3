@@ -216,7 +216,8 @@ fn void init(Allocator allocator)
 		"      if (abs(p.x) > halfSize.x || abs(p.y) > halfSize.y) discard;\n"
 		"      float r = min(u_radius, min(halfSize.x, halfSize.y));\n"
 		"      vec2 corner = vec2(halfSize.x - r, -(halfSize.y - r));\n"
-		"      vec2 tp = vec2(abs(p.x), p.y);\n"
+		"      float edge_y = u_top_only < 1.5 ? p.y : -p.y;\n"
+		"      vec2 tp = vec2(abs(p.x), edge_y);\n"
 		"      if (r > 0.0 && tp.x > corner.x && tp.y < corner.y && distance(tp, corner) > r) discard;\n"
 		"    } else {\n"
 		"      vec2 q = abs(p) - (halfSize - vec2(u_radius));\n"
@@ -565,6 +566,8 @@ fn void set_surface_image(SurfaceId id, String image, settings::SettingLayer lay
 		over.image = image.copy(g_allocator);
 		over.image_set = true;
 	}
+	retry_failed_assets();
+	forget_failed_assets();
 	rebuild();
 }
 

@@ -449,7 +449,8 @@ fn RLColor surface_readable_color(RLColor fg, skin::SurfaceBackdrop backdrop, fl
 
 fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
 {
-	return surface_base_color(fill, skin::surface_ready(surface));
+	(void)surface;
+	return surface_base_color(fill, false);
 }
 
 fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
@@ -461,7 +462,7 @@ fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface
 fn void surface_draw_top(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
 {
 	rounded_top(r, radius, surface_base(fill, surface));
-	skin::draw_screen(surface, r, radius);
+	skin::draw_screen_top(surface, r, radius);
 }
 
 fn void panel_surface(Rect r, RLColor fill, RLColor border, skin::SurfaceId surface)
@@ -558,10 +559,10 @@ fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 fn void focus_ring(Rect r)
 {
 	Theme* t = theme::current();
-	rect_contrast_ring(r, row_radius(), 1.0f, 2.0f, t.focus_ring, t);
+	rect_contrast_ring(r, row_radius(), 1.0f, 2.0f, t.focus_ring);
 }
 
-fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color, Theme* t)
+fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color)
 {
 	RLColor halo = theme::with_alpha(theme::best_ink(color), 220);
 	if (outer > inner)
@@ -569,7 +570,6 @@ fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLCol
 		rounded_rect_lines(r, radius, outer, halo);
 	}
 	rounded_rect_lines(r, radius, inner, color);
-	(void)t;
 }
 
 fn void selection_ring(Rect r, float radius, float zoom)
@@ -577,7 +577,7 @@ fn void selection_ring(Rect r, float radius, float zoom)
 	float scale = zoom > 0.0f ? zoom : 1.0f;
 	float inv   = 1.0f / scale;
 	Theme* t    = theme::current();
-	rect_contrast_ring(r, radius, math::max(2.5f, 2.5f) * inv, math::max(5.0f, 5.0f) * inv, t.focus_ring, t);
+	rect_contrast_ring(r, radius, 2.5f * inv, 5.0f * inv, t.focus_ring);
 }
 
 fn void reset_cursor()
@@ -709,6 +709,21 @@ fn void rounded_top(Rect r, float radius, RLColor color)
 	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
 	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
 	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
+}
+
+fn void rounded_bottom(Rect r, float radius, RLColor color)
+{
+	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
+	if (rad <= 0.5f)
+	{
+		rl::draw_rectangle_rec(r, color);
+		return;
+	}
+	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
+	rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = rad, .height = r.height - rad }, color);
+	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y, .width = rad, .height = r.height - rad }, color);
+	rl::draw_circle_sector({ r.x + rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
+	rl::draw_circle_sector({ r.x + r.width - rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
 }
 const float SCROLLBAR_MIN_THUMB = 24.0f;
 

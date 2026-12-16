@@ -1997,13 +1997,16 @@ fn int main(String[] args)
 				);
 			}
 			canvas.pointer_over_ui = over_top || project.pointer_over_ui(world) || over_minimap || arrow_hovered;
-			if (focus_active)
+			if (!over_top)
 			{
-				minimap::update_file(&project, metrics);
-			}
-			else
-			{
-				minimap::update(&project, &canvas);
+				if (focus_active)
+				{
+					minimap::update_file(&project, metrics);
+				}
+				else
+				{
+					minimap::update(&project, &canvas);
+				}
 			}
 
 			if (!over_top && !over_minimap && input::mouse_button_pressed(rl::RLMouseButton.RIGHT))
@@ -2096,6 +2099,19 @@ fn int main(String[] args)
 				rl::unload_dropped_files(files);
 			}
 
+			float focus_right_reserve = 0.0f;
+			if (project.focus_card >= 0 && minimap::file_visible(&project))
+			{
+				Rect focus_minimap = minimap::minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+				if (focus_minimap.width > 0.0f)
+				{
+					float focus_margin = project::focus_margin_for(canvas.usable_rect());
+					float needed       = focus_minimap.width + 16.0f + ui::pxf(8.0f);
+					float reserve      = 2.0f * math::max(0.0f, needed - focus_margin);
+					focus_right_reserve = reserve;
+				}
+			}
+			project.focus_right_reserve = focus_right_reserve;
 			if (project.focus_card >= 0) project.update_focus_rect(&canvas);
 
 			content_changed = false;

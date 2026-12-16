@@ -217,6 +217,10 @@ fn void test_corner_radius_composes_with_style_profiles()
 			assert(row_radius() == 0.0f);
 			assert(style_card_radius() == 0.0f);
 		}
+		set_corner_radius(16.0f);
+		assert(style_panel_radius() == pxf(10.0f));
+		assert(row_radius() == pxf(10.0f));
+		assert(style_card_radius() == pxf(10.0f));
 		set_corner_radius(6.0f);
 	};
 }

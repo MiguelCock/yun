@@ -325,6 +325,7 @@ fn bool ImagePicker.navigate(&self, String dir)
 	}
 	if (self.dir.len) self.dir.free(self.allocator);
 	self.dir = (String)absolute;
+	self.preview_clear();
 	self.scan();
 	self.selected = self.initial_selection();
 	self.scroll = 0;
@@ -414,12 +415,14 @@ fn PickerAction ImagePicker.activate_selected(&self)
 	}
 	self.clear_result();
 	self.result = entry.path.copy(self.allocator);
+	self.preview_clear();
 	self.open = false;
 	return PickerAction.SELECTED;
 }
 
 fn void ImagePicker.cancel(&self)
 {
+	self.preview_clear();
 	self.open = false;
 	self.clear_result();
 }

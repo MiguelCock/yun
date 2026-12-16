@@ -395,15 +395,54 @@ fn void draw_card_surface_base(
 		Rect body = card_closed_body_rect(r, title);
 		if (body.width > 0.0f && body.height > 0.0f)
 		{
-			skin::draw_world(skin::SurfaceId.CLOSED_CARD, body, z, card_surface_clip_radius(body, base_radius, z));
+			skin::draw_world_bottom(
+				skin::SurfaceId.CLOSED_CARD,
+				body,
+				z,
+				card_surface_clip_radius(body, base_radius, z)
+			);
 		}
 	}
 	if (title.height > 0.0f)
 	{
-		ui::rounded_top(title, radius, title_fill);
-		if (plan.card_title)
+		if (skin::card_style() == skin::CardStyle.CLAY)
 		{
-			skin::draw_world_top(skin::SurfaceId.CARD_TITLE, title, z, card_surface_clip_radius(title, base_radius, z));
+			float px    = ui::pxf(1.0f);
+			float pad_x = 8.0f * px;
+			float pad_y = 5.0f * px;
+			Rect pill = {
+				.x = title.x + pad_x,
+				.y = title.y + pad_y,
+				.width = math::max(0.0f, title.width - pad_x * 2.0f),
+				.height = math::max(0.0f, title.height - pad_y * 2.0f),
+			};
+			float pill_radius = math::min(pill.height * 0.5f, base_radius * 0.8f);
+			if (pill.width > 0.0f && pill.height > 0.0f)
+			{
+				ui::rounded_rect(pill, pill_radius / z, title_fill);
+				if (plan.card_title)
+				{
+					skin::draw_world(
+						skin::SurfaceId.CARD_TITLE,
+						pill,
+						z,
+						card_surface_clip_radius(pill, pill_radius, z)
+					);
+				}
+			}
+		}
+		else
+		{
+			ui::rounded_top(title, radius, title_fill);
+			if (plan.card_title)
+			{
+				skin::draw_world_top(
+					skin::SurfaceId.CARD_TITLE,
+					title,
+					z,
+					card_surface_clip_radius(title, base_radius, z)
+				);
+			}
 		}
 	}
 }
@@ -419,7 +458,12 @@ fn void draw_editor_surface(Rect area, float zoom, bool open, bool selected)
 	CardSurfacePlan plan = card_surface_plan(open, selected);
 	if (!plan.editor_body) return;
 	if (area.width <= 0.0f || area.height <= 0.0f) return;
-	skin::draw_world(skin::SurfaceId.CARD_EDITOR, area, zoom, 0.0f);
+	skin::draw_world_bottom(
+		skin::SurfaceId.CARD_EDITOR,
+		area,
+		zoom,
+		card_surface_clip_radius(area, ui::style_card_radius(), zoom)
+	);
 }
 
 fn Rect FileCard.effective_rect(&self)
@@ -644,7 +688,7 @@ fn Rect FileCard.title_content_rect(&self, float zoom)
 {
 	Rect r               = self.effective_rect();
 	style::CardLook look = style::card_look();
-	return card_title_content_rect(r, skin::card_style() == skin::CardStyle.CLAY, look.radius, zoom);
+	return card_title_content_rect(r, skin::card_style() == skin::CardStyle.CLAY, ui::style_radius(look.radius), zoom);
 }
 
 fn CardTitleButtons FileCard.title_buttons_at(&self, float zoom)
