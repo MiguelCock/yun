@@ -147,17 +147,44 @@ fn FileRole file_role(String path)
 	return FileRole.GENERIC;
 }
 
+fn bool role_accepts_language_accent(FileRole role)
+{
+	return role == FileRole.CODE || role == FileRole.DOCUMENT || role == FileRole.CONFIG;
+}
+
+fn RLColor role_base_color(FileRole role, String path, RLColor language_accent, bool language_colors_enabled)
+{
+	style::CardLook look = style::card_look();
+	if (role == FileRole.SECRET) return look.role_secret;
+	if (role == FileRole.IMAGE) return look.role_image;
+	if (role == FileRole.GENERIC) return look.role_default;
+	if (language_colors_enabled && role_accepts_language_accent(
+		role
+	) && language::language_for_path(path) != language::Language.NONE)
+	{
+		return language_accent;
+	}
+	if (role == FileRole.CODE) return language_accent;
+	if (role == FileRole.DOCUMENT) return look.role_document;
+	if (role == FileRole.CONFIG) return look.role_config;
+	return look.role_default;
+}
+
+fn RLColor role_color_on(FileRole role, String path, RLColor language_accent, bool language_colors_enabled, RLColor bg)
+{
+	RLColor color = role_base_color(role, path, language_accent, language_colors_enabled);
+	return theme::ensure_contrast(color, bg, 3.0f);
+}
+
 fn RLColor role_color(FileRole role, RLColor accent)
 {
 	style::CardLook look = style::card_look();
-	Theme* t             = theme::current();
-	RLColor bg           = theme::blend(t.card_body, t.window_bg);
-	if (role == FileRole.SECRET) return theme::ensure_contrast(look.role_secret, bg, 3.0f);
-	if (role == FileRole.IMAGE) return theme::ensure_contrast(look.role_image, bg, 3.0f);
-	if (role == FileRole.DOCUMENT) return theme::ensure_contrast(look.role_document, bg, 3.0f);
-	if (role == FileRole.CONFIG) return theme::ensure_contrast(look.role_config, bg, 3.0f);
-	if (role == FileRole.CODE) return theme::ensure_contrast(accent, bg, 3.0f);
-	return theme::ensure_contrast(look.role_default, bg, 3.0f);
+	Theme* base          = theme::base();
+	RLColor body_bg      = theme::blend(look.body, base.window_bg);
+	RLColor title_bg     = theme::blend(look.title, body_bg);
+	RLColor cover_bg     = theme::blend(look.cover_bg, body_bg);
+	RLColor color        = role_base_color(role, "", accent, false);
+	return style::style_contrast3(color, body_bg, title_bg, cover_bg, 3.0f);
 }
 
 fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
@@ -902,38 +929,38 @@ fn void FileCard.draw(
 		plan
 	);
 	draw_card_frame_plan(&frame, look, plan);
-	RLColor language_accent = skin::language_colors()
-		? skin::language_color((String)self.path)
-		: theme::current().icon_tint;
-	RLColor accent          = role_color(role, language_accent);
+	Theme* base             = theme::base();
+	RLColor body_bg         = theme::blend(look.body, base.window_bg);
+	RLColor title_bg        = theme::blend(look.title, body_bg);
+	RLColor cover_bg        = theme::blend(look.cover_bg, body_bg);
+	bool language_enabled   = skin::language_colors();
+	RLColor language_accent = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
+	RLColor title_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
+	RLColor cover_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, cover_bg);
 	Rect glyph_rect         = { 0, 0, 0, 0 };
 	bool draw_glyph         = false;
 	style::card_cover(&frame, &glyph_rect, &draw_glyph);
-	if (draw_glyph) draw_role_glyph(role, glyph_rect, accent);
+	if (draw_glyph) draw_role_glyph(role, glyph_rect, cover_accent);
 	bool has_git      = git_entry != null;
 	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
 	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
 	CardLeftBars bars = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
-	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, accent);
-	RLColor git_body_color = accent;
+	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
+	RLColor git_body_color = title_accent;
 	if (git_entry)
 	{
-		git_body_color = theme::ensure_contrast(
-			git::entry_color(git_entry),
-			theme::blend(look.body, theme::base().window_bg),
-			3.0f
-		);
+		git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
 	}
 	if (bars.git_visible) rl::draw_rectangle_rec(bars.git, git_body_color);
 	if (layout.icon_visible)
 	{
 		if (role == FileRole.CODE)
 		{
-			(void)icons::draw_file((String)self.path, layout.icon, accent);
+			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
 		}
 		else
 		{
-			draw_role_glyph(role, layout.icon, accent);
+			draw_role_glyph(role, layout.icon, title_accent);
 		}
 	}
 	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
@@ -973,11 +1000,7 @@ fn void FileCard.draw(
 	}
 	if (git_entry && layout.badge_visible)
 	{
-		RLColor badge_color = theme::ensure_contrast(
-			git::entry_color(git_entry),
-			theme::blend(look.title, theme::base().window_bg),
-			4.5f
-		);
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), title_bg, 4.5f);
 		char[2] badge_label = { layout.badge_char, 0 };
 		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
 		if (badge_size > 0.0f)
@@ -1046,25 +1069,23 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	draw_card_frame_plan(&frame, look, plan);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
-	RLColor language_accent  = skin::language_colors()
-		? skin::language_color((String)self.path)
-		: theme::current().icon_tint;
-	RLColor accent           = role_color(role, language_accent);
+	Theme* base              = theme::base();
+	RLColor body_bg          = theme::blend(look.body, base.window_bg);
+	RLColor title_bg         = theme::blend(look.title, body_bg);
+	bool language_enabled    = skin::language_colors();
+	RLColor language_accent  = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
+	RLColor title_accent     = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
 	bool has_git             = git_entry != null;
 	float bar_x              = layout.content.width > 0.0f ? layout.content.x : r.x;
 	float bar_size           = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
 	CardLeftBars bars        = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
-	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, accent);
+	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
 	if (bars.git_visible)
 	{
-		RLColor git_body_color = accent;
+		RLColor git_body_color = title_accent;
 		if (git_entry)
 		{
-			git_body_color = theme::ensure_contrast(
-				git::entry_color(git_entry),
-				theme::blend(look.body, theme::base().window_bg),
-				3.0f
-			);
+			git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
 		}
 		rl::draw_rectangle_rec(bars.git, git_body_color);
 	}
@@ -1072,11 +1093,11 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	{
 		if (role == FileRole.CODE)
 		{
-			(void)icons::draw_file((String)self.path, layout.icon, accent);
+			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
 		}
 		else
 		{
-			draw_role_glyph(role, layout.icon, accent);
+			draw_role_glyph(role, layout.icon, title_accent);
 		}
 	}
 	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
@@ -1103,11 +1124,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	}
 	if (git_entry && layout.badge_visible)
 	{
-		RLColor badge_color = theme::ensure_contrast(
-			git::entry_color(git_entry),
-			theme::blend(look.title, theme::base().window_bg),
-			4.5f
-		);
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), title_bg, 4.5f);
 		char[2] badge_label = { layout.badge_char, 0 };
 		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
 		if (badge_size > 0.0f)

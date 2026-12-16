@@ -179,6 +179,9 @@ fn void test_theme_semantic_tokens_default_to_existing()
 {
 	test_support::reset_theme();
 	defer test_support::reset_theme();
+	test_support::reset_skin(tmem);
+	defer skin::shutdown();
+	skin::set_preset("classic", settings::SettingLayer.PROJECT);
 	for (int i = 0; i < theme::count(); i++)
 	{
 		theme::set_index(i);
@@ -209,10 +212,23 @@ fn void test_theme_semantic_tokens_default_to_existing()
 		assert(same_rgba(t.list_text_disabled, t.panel_disabled));
 		assert(same_rgba(t.chip_bg, t.findbar_chip));
 		assert(t.shadow[3] != (char)0);
-		assert(same_rgba(t.card_paper_body, theme::mix(t.card_body, t.palette_orange, t.light ? 0.14f : 0.24f)));
-		assert(same_rgba(t.card_paper_title, theme::mix(t.card_title, t.palette_orange, t.light ? 0.18f : 0.30f)));
-		assert(same_rgba(t.card_glass_body, theme::with_alpha(t.card_body, 210)));
-		assert(same_rgba(t.card_glass_title, theme::with_alpha(t.card_title, 220)));
+		skin::set_card_style(skin::CardStyle.PAPER, settings::SettingLayer.PROJECT);
+		style::CardLook paper  = style::card_look();
+		RLColor paper_body_bg  = theme::blend(paper.body, t.window_bg);
+		RLColor paper_title_bg = theme::blend(paper.title, paper_body_bg);
+		assert(theme::contrast(paper.text, paper_body_bg) >= 4.5f);
+		assert(theme::contrast(paper.text, paper_title_bg) >= 4.5f);
+		assert(paper.has_shadow);
+		skin::set_card_style(skin::CardStyle.GLASS, settings::SettingLayer.PROJECT);
+		style::CardLook glass = style::card_look();
+		int glass_body_alpha  = (int)glass.body[3] & 0xFF;
+		int glass_title_alpha = (int)glass.title[3] & 0xFF;
+		assert(glass_body_alpha < 255 && glass_title_alpha < 255);
+		RLColor glass_body_bg  = theme::blend(glass.body, t.window_bg);
+		RLColor glass_title_bg = theme::blend(glass.title, glass_body_bg);
+		assert(theme::contrast(glass.text, glass_body_bg) >= 4.5f);
+		assert(theme::contrast(glass.text, glass_title_bg) >= 4.5f);
+		assert(theme::contrast(glass.dirty, glass_title_bg) >= 3.0f);
 		assert(same_rgba(t.icon_tint, t.panel_text));
 		assert(same_rgba(t.loading_scrim, theme::with_alpha(t.overlay, t.light ? 140 : 160)));
 		assert(same_rgba(t.overlay_scrim, theme::with_alpha(t.overlay, t.light ? 180 : 200)));

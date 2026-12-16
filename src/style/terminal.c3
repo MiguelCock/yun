@@ -18,6 +18,12 @@ fn RLColor terminal_accent(Theme* base, RLColor surface)
 	return theme::ensure_contrast(seed, surface, 3.0f);
 }
 
+fn RLColor terminal_card_cover_fill(Theme* base)
+{
+	RLColor green = terminal_green(base);
+	return style_polar_surface(base, base.surface_deep, green, style_is_dark(base) ? 0.16f : 0.12f);
+}
+
 fn void terminal_profile_theme(Theme* base, Theme* out)
 {
 	bool dark          = style_is_dark(base);
@@ -129,22 +135,29 @@ fn StyleGeometry terminal_geometry()
 
 fn void terminal_card_theme(Theme* base, Theme* out)
 {
-	bool dark         = style_is_dark(base);
-	RLColor green     = terminal_green(base);
-	float body_mix    = dark ? 0.12f : 0.08f;
-	float title_mix   = dark ? 0.10f : 0.06f;
-	RLColor body      = style_polar_surface(base, base.card_body, green, body_mix);
-	RLColor title     = style_polar_surface(base, base.card_title, green, title_mix);
-	RLColor eff_body  = style_effective(body, base);
-	RLColor eff_title = style_effective(title, base);
-	RLColor accent    = terminal_accent(base, eff_body);
-	RLColor border    = theme::ensure_contrast(theme::mix(base.card_border, accent, 0.45f), eff_body, 1.8f);
-	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
-	out.icon_tint = out.card_text;
-	out.card_dirty = theme::ensure_contrast(theme::mix(base.card_dirty, base.palette_yellow, 0.25f), eff_title, 4.5f);
-	out.panel_text = theme::ensure_contrast(out.panel_text, style_effective(out.panel_bg_alt, base), 4.5f);
-	out.list_text = out.panel_text;
-	out.selection_text = theme::ensure_contrast(out.panel_text, out.panel_selected, 4.5f);
+	bool dark        = style_is_dark(base);
+	RLColor green    = terminal_green(base);
+	float body_mix   = dark ? 0.12f : 0.08f;
+	float title_mix  = dark ? 0.10f : 0.06f;
+	RLColor body     = style_polar_surface(base, base.card_body, green, body_mix);
+	RLColor title    = style_polar_surface(base, base.card_title, green, title_mix);
+	RLColor eff_body = style_effective(body, base);
+	RLColor accent   = terminal_accent(base, eff_body);
+	RLColor border   = theme::ensure_contrast(theme::mix(base.card_border, accent, 0.45f), eff_body, 1.8f);
+	style_prepare_content_theme(
+		base,
+		out,
+		body,
+		title,
+		border,
+		base.card_text,
+		accent,
+		terminal_card_cover_fill(base),
+		true
+	);
+	RLColor body_bg  = style_card_body_bg(base, body);
+	RLColor title_bg = style_card_title_bg(base, body, title);
+	out.card_dirty = style_contrast2(theme::mix(base.card_dirty, base.palette_yellow, 0.25f), title_bg, body_bg, 4.5f);
 }
 
 fn CardLook terminal_card_look(Theme* base)
@@ -164,7 +177,7 @@ fn CardLook terminal_card_look(Theme* base)
 	ui_text = theme::ensure_contrast(ui_text, ui_hover, 4.5f);
 	ui_text = theme::ensure_contrast(ui_text, ui_pressed, 4.5f);
 	ui_text = theme::ensure_contrast(ui_text, title_eff, 4.5f);
-	RLColor cover     = style_polar_surface(base, base.surface_deep, green, dark ? 0.16f : 0.12f);
+	RLColor cover     = terminal_card_cover_fill(base);
 	RLColor cover_eff = style_effective(cover, base);
 	return {
 		.body = body,
@@ -250,7 +263,7 @@ fn void terminal_card_frame(CardFrame* f)
 fn void terminal_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
-	*glyph = { 0, 0, 0, 0 };
+	*glyph = { };
 	*draw_glyph = false;
 	float body_y = f.rect.y + f.title.height;
 	float body_h = f.rect.height - f.title.height;
@@ -335,7 +348,6 @@ fn FolderLook terminal_folder_look(Theme* base, skin::FolderStyle shape)
 	RLColor label_text = theme::ensure_contrast(theme::mix(base.cluster_text, green, 0.25f), eff_label, 4.5f);
 	RLColor accent     = terminal_accent(base, eff_body);
 	FolderLook look = {
-		.profile = StyleId.TERMINAL,
 		.style = shape,
 		.body = body,
 		.panel = panel,
@@ -351,17 +363,12 @@ fn FolderLook terminal_folder_look(Theme* base, skin::FolderStyle shape)
 		.highlight = theme::with_alpha(accent, 60),
 		.led = theme::ensure_contrast(accent, eff_body, 3.0f),
 		.radius = 0.0f,
-		.wall = 12.0f,
 		.tab = true,
 		.rails = false,
 		.lip = false,
 		.lid = false,
-		.paper = false,
-		.glass = false,
-		.clay = false,
 		.blueprint = false,
 		.terminal = true,
-		.minimal = false,
 		.border_enabled = true,
 	};
 	apply_folder_shape(&look, shape);

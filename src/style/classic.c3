@@ -127,7 +127,7 @@ fn void classic_card_theme(Theme* base, Theme* out)
 	RLColor title  = classic_card_title(base);
 	RLColor border = theme::ensure_contrast(base.card_border, body, 1.6f);
 	RLColor accent = theme::ensure_contrast(base.card_focus, body, 3.0f);
-	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
+	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent, body, false);
 }
 
 fn CardLook classic_card_look(Theme* base)
@@ -211,7 +211,7 @@ fn void classic_card_frame(CardFrame* f)
 fn void classic_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
-	*glyph = { 0, 0, 0, 0 };
+	*glyph = { };
 	*draw_glyph = false;
 	if (f.open) return;
 	float body_y = f.rect.y + f.title.height;
@@ -274,7 +274,6 @@ fn FolderLook classic_folder_look(Theme* base, skin::FolderStyle shape)
 	RLColor border       = theme::ensure_contrast(theme::mix(base.cluster_border, accent, 0.10f), eff_body, 1.6f);
 	RLColor led          = theme::ensure_contrast(base.success, eff_body, 3.0f);
 	FolderLook look = {
-		.profile = StyleId.CLASSIC,
 		.style = shape,
 		.body = body,
 		.panel = panel,
@@ -290,17 +289,12 @@ fn FolderLook classic_folder_look(Theme* base, skin::FolderStyle shape)
 		.highlight = theme::with_alpha(text, 70),
 		.led = led,
 		.radius = 3.0f,
-		.wall = 10.0f,
 		.tab = true,
 		.rails = false,
 		.lip = false,
 		.lid = false,
-		.paper = false,
-		.glass = false,
-		.clay = false,
 		.blueprint = false,
 		.terminal = false,
-		.minimal = true,
 		.border_enabled = true,
 	};
 	apply_folder_shape(&look, shape);

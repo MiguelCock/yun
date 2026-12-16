@@ -136,15 +136,10 @@ fn void paper_card_theme(Theme* base, Theme* out)
 		eff_body,
 		3.0f
 	);
-	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
-	out.icon_tint = out.card_text;
-	out.card_dirty = theme::ensure_contrast(
-		theme::mix(base.card_dirty, base.palette_red, 0.25f),
-		style_effective(title, base),
-		3.0f
-	);
-	out.panel_text = theme::ensure_contrast(out.panel_text, style_effective(out.panel_bg_alt, base), 4.5f);
-	out.list_text = out.panel_text;
+	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent, body, false);
+	RLColor body_bg  = style_card_body_bg(base, body);
+	RLColor title_bg = style_card_title_bg(base, body, title);
+	out.card_dirty = style_contrast2(theme::mix(base.card_dirty, base.palette_red, 0.25f), title_bg, body_bg, 3.0f);
 }
 
 fn CardLook paper_card_look(Theme* base)
@@ -379,7 +374,7 @@ fn void paper_cover_ear(CardFrame* f, CardLook look)
 fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
-	*glyph = { 0, 0, 0, 0 };
+	*glyph = { };
 	*draw_glyph = false;
 	float px     = f.px;
 	float body_y = f.rect.y + f.title.height;
@@ -485,7 +480,6 @@ fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
 		3.0f
 	);
 	FolderLook look = {
-		.profile = StyleId.PAPER,
 		.style = shape,
 		.body = body,
 		.panel = panel,
@@ -501,17 +495,12 @@ fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
 		.highlight = theme::with_alpha(highlight_color, dark ? 90 : 85),
 		.led = accent,
 		.radius = radius,
-		.wall = 10.0f,
 		.tab = true,
 		.rails = false,
 		.lip = false,
 		.lid = false,
-		.paper = true,
-		.glass = false,
-		.clay = false,
 		.blueprint = false,
 		.terminal = false,
-		.minimal = false,
 		.border_enabled = false,
 	};
 	apply_folder_shape(&look, shape);

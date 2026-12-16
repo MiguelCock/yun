@@ -36,6 +36,12 @@ fn RLColor blueprint_sheet_title_tint(Theme* base)
 	return role;
 }
 
+fn RLColor blueprint_card_cover_fill(Theme* base)
+{
+	RLColor role = blueprint_surface_role(base);
+	return style_polar_surface(base, base.surface_deep, role, style_is_dark(base) ? 0.28f : 0.10f);
+}
+
 fn void blueprint_profile_theme(Theme* base, Theme* out)
 {
 	bool dark = style_is_dark(base);
@@ -82,7 +88,17 @@ fn void blueprint_card_theme(Theme* base, Theme* out)
 		1.6f
 	);
 	RLColor accent = theme::ensure_contrast(blueprint_draft_accent(base), body_eff, 3.0f);
-	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
+	style_prepare_content_theme(
+		base,
+		out,
+		body,
+		title,
+		border,
+		base.card_text,
+		accent,
+		blueprint_card_cover_fill(base),
+		false
+	);
 }
 
 fn CardLook blueprint_card_look(Theme* base)
@@ -92,7 +108,7 @@ fn CardLook blueprint_card_look(Theme* base)
 	RLColor accent_role = blueprint_draft_accent(base);
 	RLColor body = style_polar_surface(base, base.card_body, blueprint_sheet_tint(base), dark ? 0.24f : 0.14f);
 	RLColor title = style_polar_surface(base, base.card_title, blueprint_sheet_title_tint(base), dark ? 0.30f : 0.18f);
-	RLColor cover = style_polar_surface(base, base.surface_deep, role, dark ? 0.28f : 0.10f);
+	RLColor cover = blueprint_card_cover_fill(base);
 	RLColor body_eff = style_effective(body, base);
 	RLColor title_eff = style_effective(title, base);
 	RLColor cover_eff = style_effective(cover, base);
@@ -212,7 +228,7 @@ fn void blueprint_card_frame(CardFrame* f)
 fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
-	*glyph = { 0, 0, 0, 0 };
+	*glyph = { };
 	*draw_glyph = false;
 	float px     = f.px;
 	float body_y = f.rect.y + f.title.height;
@@ -320,7 +336,6 @@ fn FolderLook blueprint_folder_look(Theme* base, skin::FolderStyle shape)
 	RLColor text      = theme::ensure_contrast(base.cluster_text, panel_eff, 4.5f);
 	RLColor label_ink = theme::ensure_contrast(base.card_text, label_eff, 4.5f);
 	FolderLook look = {
-		.profile = StyleId.BLUEPRINT,
 		.style = shape,
 		.body = body,
 		.panel = panel,
@@ -339,17 +354,12 @@ fn FolderLook blueprint_folder_look(Theme* base, skin::FolderStyle shape)
 		),
 		.led = accent,
 		.radius = 0.0f,
-		.wall = 12.0f,
 		.tab = true,
 		.rails = false,
 		.lip = false,
 		.lid = false,
-		.paper = false,
-		.glass = false,
-		.clay = false,
 		.blueprint = true,
 		.terminal = false,
-		.minimal = false,
 		.border_enabled = true,
 	};
 	apply_folder_shape(&look, shape);

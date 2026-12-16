@@ -136,6 +136,148 @@ fn RLColor style_polar_surface(Theme* base, RLColor anchor, RLColor tint, float 
 	return out;
 }
 
+fn RLColor style_contrast_colors(RLColor fg, RLColor[] bgs, float min_ratio)
+{
+	if (bgs.len == 0) return fg;
+	Theme* base     = theme::base();
+	RLColor anchor  = theme::best_ink(base.window_bg);
+	bool light_base = theme::luminance(anchor) > 0.45f;
+	RLColor light   = light_base ? anchor : theme::best_ink(anchor);
+	RLColor dark    = light_base ? theme::best_ink(anchor) : anchor;
+	float dark_min  = 1000.0f;
+	float light_min = 1000.0f;
+	foreach (RLColor bg : bgs)
+	{
+		float dc = theme::contrast(dark, bg);
+		if (dc < dark_min) dark_min = dc;
+		float lc = theme::contrast(light, bg);
+		if (lc < light_min) light_min = lc;
+	}
+	RLColor target = dark_min >= light_min ? dark : light;
+	for (int i = 0; i <= 32; i++)
+	{
+		RLColor candidate = i == 0 ? fg : theme::mix(fg, target, (float)i / 32.0f);
+		candidate[3] = 255;
+		bool ok = true;
+		foreach (RLColor bg : bgs)
+		{
+			if (theme::contrast(candidate, bg) < min_ratio)
+			{
+				ok = false;
+				break;
+			}
+		}
+		if (ok) return candidate;
+	}
+	return target;
+}
+
+fn RLColor style_contrast2(RLColor fg, RLColor a, RLColor b, float min_ratio)
+{
+	RLColor[2] bgs = { a, b };
+	return style_contrast_colors(fg, bgs[0:2], min_ratio);
+}
+
+fn RLColor style_contrast3(RLColor fg, RLColor a, RLColor b, RLColor c, float min_ratio)
+{
+	RLColor[3] bgs = { a, b, c };
+	return style_contrast_colors(fg, bgs[0:3], min_ratio);
+}
+
+fn RLColor style_contrast4(RLColor fg, RLColor a, RLColor b, RLColor c, RLColor d, float min_ratio)
+{
+	RLColor[4] bgs = { a, b, c, d };
+	return style_contrast_colors(fg, bgs[0:4], min_ratio);
+}
+
+fn RLColor style_polar_ink(Theme* base)
+{
+	return theme::best_ink(base.window_bg);
+}
+
+fn bool style_polar_over_ok(RLColor ink, RLColor fill, RLColor[] backdrops, float min_ratio)
+{
+	if (theme::contrast(ink, fill) < min_ratio) return false;
+	foreach (RLColor bg : backdrops)
+	{
+		if (theme::contrast(ink, theme::blend(fill, bg)) < min_ratio) return false;
+	}
+	return true;
+}
+
+fn RLColor style_polarize_fill(Theme* base, RLColor fill, float min_ratio)
+{
+	RLColor ink = style_polar_ink(base);
+	fill[3] = 255;
+	if (theme::contrast(ink, fill) >= min_ratio) return fill;
+	RLColor target = base.window_bg;
+	target[3] = 255;
+	for (int i = 1; i <= 32; i++)
+	{
+		RLColor mixed = theme::mix(fill, target, (float)i / 32.0f);
+		mixed[3] = 255;
+		if (theme::contrast(ink, mixed) >= min_ratio) return mixed;
+	}
+	return target;
+}
+
+fn RLColor style_polarize_over(Theme* base, RLColor fill, RLColor[] backdrops, float min_ratio)
+{
+	RLColor ink = style_polar_ink(base);
+	if (style_polar_over_ok(ink, fill, backdrops, min_ratio)) return fill;
+	char alpha     = fill[3];
+	RLColor target = base.window_bg;
+	for (int i = 1; i <= 32; i++)
+	{
+		RLColor mixed = theme::mix(fill, target, (float)i / 32.0f);
+		mixed[3] = alpha;
+		if (style_polar_over_ok(ink, mixed, backdrops, min_ratio)) return mixed;
+	}
+	for (int ai = 1; ai <= 8; ai++)
+	{
+		RLColor mixed = theme::mix(fill, target, 1.0f);
+		mixed[3] = (char)((int)alpha + ((int)(255 - (int)alpha) * ai) / 8);
+		if (style_polar_over_ok(ink, mixed, backdrops, min_ratio)) return mixed;
+	}
+	target[3] = 255;
+	return target;
+}
+
+fn RLColor style_selection_visible(RLColor selection, RLColor bg, float min_ratio)
+{
+	if (theme::contrast(theme::blend(selection, bg), bg) >= min_ratio) return selection;
+	char alpha     = selection[3];
+	RLColor target = theme::best_ink(bg);
+	for (int i = 1; i <= 32; i++)
+	{
+		RLColor candidate = theme::mix(selection, target, (float)i / 32.0f);
+		candidate[3] = alpha;
+		if (theme::contrast(theme::blend(candidate, bg), bg) >= min_ratio) return candidate;
+	}
+	target[3] = alpha;
+	return target;
+}
+
+fn RLColor style_card_body_bg(Theme* base, RLColor body)
+{
+	return style_effective(body, base);
+}
+
+fn RLColor style_card_title_bg(Theme* base, RLColor body, RLColor title)
+{
+	return theme::blend(title, style_card_body_bg(base, body));
+}
+
+fn RLColor style_card_cover_bg(Theme* base, RLColor body, RLColor cover)
+{
+	return theme::blend(cover, style_card_body_bg(base, body));
+}
+
+fn RLColor style_card_accent_safe(RLColor seed, RLColor body_bg, RLColor title_bg, RLColor editor_bg, RLColor alt_bg)
+{
+	return style_contrast4(seed, body_bg, title_bg, editor_bg, alt_bg, 3.0f);
+}
+
 fn void style_prepare_chrome(
 	Theme* base,
 	Theme* out,
@@ -223,6 +365,7 @@ fn void style_prepare_chrome(
 	out.hover_code_bg = theme::mix(out.panel_bg_alt, tint, 0.15f);
 	out.hover_heading = theme::ensure_contrast(base.hover_heading, eff_alt, 3.5f);
 	out.icon_tint = out.panel_text;
+	out.link = style_contrast3(base.link, eff_panel, eff_header, eff_topbar, 4.5f);
 	out.git_added = theme::ensure_contrast(base.git_added, eff_panel, 3.2f);
 	out.git_modified = theme::ensure_contrast(base.git_modified, eff_panel, 3.2f);
 	out.git_deleted = theme::ensure_contrast(base.git_deleted, eff_panel, 3.2f);
@@ -279,148 +422,276 @@ fn void style_prepare_content_theme(
 	RLColor title,
 	RLColor border,
 	RLColor text,
-	RLColor accent
+	RLColor accent,
+	RLColor cover_fill,
+	bool editor_on_cover
 )
 {
 	*out = *base;
 	out.card_body = body;
 	out.card_title = title;
 	out.card_border = border;
-	RLColor bg          = style_effective(body, base);
-	RLColor title_bg    = style_effective(title, base);
-	RLColor accent_safe = theme::ensure_contrast(accent, bg, 3.0f);
-	RLColor ink         = theme::ensure_contrast(text, bg, 4.5f);
-	RLColor dim         = theme::ensure_contrast(theme::mix(ink, bg, 0.42f), bg, 3.2f);
+
+	RLColor body_bg   = style_card_body_bg(base, body);
+	RLColor title_bg  = style_card_title_bg(base, body, title);
+	RLColor cover_bg  = style_card_cover_bg(base, body, cover_fill);
+	RLColor editor_bg = editor_on_cover ? cover_bg : body_bg;
+	RLColor alt_bg    = theme::mix(editor_bg, title_bg, 0.5f);
+
+	RLColor accent_safe = style_card_accent_safe(accent, body_bg, title_bg, editor_bg, alt_bg);
 	out.card_focus = accent_safe;
 	out.focus_ring = accent_safe;
+	out.accent_text = theme::best_ink(accent_safe);
+	out.link = style_contrast4(base.link, body_bg, editor_bg, alt_bg, title_bg, 4.5f);
+
+	RLColor[1] caret_bgs = { editor_bg };
+	out.editor_caret = style_contrast_colors(base.editor_caret, caret_bgs[0:1], 3.0f);
+	out.editor_selection = style_selection_visible(base.editor_selection, editor_bg, 1.2f);
+	RLColor selection_bg = theme::blend(out.editor_selection, editor_bg);
+
+	RLColor[4] content_bgs = { body_bg, editor_bg, alt_bg, selection_bg };
+	RLColor ink            = style_contrast_colors(text, content_bgs[0:4], 4.5f);
+	RLColor dim            = style_contrast_colors(theme::mix(ink, editor_bg, 0.42f), content_bgs[0:4], 3.2f);
 	out.card_text = ink;
-	out.card_dirty = theme::ensure_contrast(base.card_dirty, title_bg, 3.0f);
+	out.card_dirty = style_contrast2(base.card_dirty, title_bg, body_bg, 3.0f);
 	out.editor_text = ink;
 	out.editor_placeholder = dim;
-	out.editor_caret = accent_safe;
-	out.editor_gutter_bg = theme::mix(bg, title_bg, 0.45f);
-	out.editor_gutter_text = theme::ensure_contrast(theme::mix(ink, bg, 0.42f), out.editor_gutter_bg, 3.2f);
+
+	out.editor_gutter_bg = theme::mix(editor_bg, title_bg, 0.45f);
+	RLColor gutter_bg     = out.editor_gutter_bg;
+	RLColor[3] gutter_bgs = { gutter_bg, editor_bg, alt_bg };
+	out.editor_gutter_text = style_contrast_colors(theme::mix(ink, editor_bg, 0.42f), gutter_bgs[0:3], 3.2f);
 	out.editor_current_line = theme::with_alpha(ink, 20);
-	out.editor_scrollbar = theme::with_alpha(theme::ensure_contrast(theme::mix(ink, bg, 0.4f), bg, 3.0f), 190);
+	RLColor[2] scroll_bgs = { editor_bg, alt_bg };
+	out.editor_scrollbar = theme::with_alpha(
+		style_contrast_colors(theme::mix(ink, editor_bg, 0.40f), scroll_bgs[0:2], 3.0f),
+		190
+	);
 	out.editor_handle = theme::with_alpha(accent_safe, 220);
-	out.editor_match = theme::with_alpha(theme::ensure_contrast(base.panel_match, bg, 3.0f), 120);
-	out.editor_match_current = theme::with_alpha(theme::ensure_contrast(base.panel_match, bg, 3.0f), 180);
-	out.editor_selection = theme::with_alpha(accent_safe, 86);
-	out.diag_error = theme::ensure_contrast(base.diag_error, bg, 4.0f);
-	out.diag_warning = theme::ensure_contrast(base.diag_warning, bg, 4.0f);
-	out.diag_info = theme::ensure_contrast(base.diag_info, bg, 4.0f);
-	out.diag_hint = theme::ensure_contrast(base.diag_hint, bg, 4.0f);
-	out.git_added = theme::ensure_contrast(base.git_added, bg, 3.2f);
-	out.git_modified = theme::ensure_contrast(base.git_modified, bg, 3.2f);
-	out.git_deleted = theme::ensure_contrast(base.git_deleted, bg, 3.2f);
-	out.git_renamed = theme::ensure_contrast(base.git_renamed, bg, 3.2f);
-	out.git_conflict = theme::ensure_contrast(base.git_conflict, bg, 3.2f);
-	out.git_untracked = theme::ensure_contrast(base.git_untracked, bg, 3.2f);
-	out.syn_keyword = theme::ensure_contrast(base.syn_keyword, bg, 4.0f);
-	out.syn_string = theme::ensure_contrast(base.syn_string, bg, 4.0f);
-	out.syn_comment = theme::ensure_contrast(base.syn_comment, bg, 4.0f);
-	out.syn_number = theme::ensure_contrast(base.syn_number, bg, 4.0f);
-	out.syn_type = theme::ensure_contrast(base.syn_type, bg, 4.0f);
-	out.syn_function = theme::ensure_contrast(base.syn_function, bg, 4.0f);
-	out.syn_constant = theme::ensure_contrast(base.syn_constant, bg, 4.0f);
-	out.syn_operator = theme::ensure_contrast(base.syn_operator, bg, 4.0f);
-	out.syn_punctuation = theme::ensure_contrast(base.syn_punctuation, bg, 4.0f);
-	out.syn_attribute = theme::ensure_contrast(base.syn_attribute, bg, 4.0f);
-	out.syn_module = theme::ensure_contrast(base.syn_module, bg, 4.0f);
-	out.syn_label = theme::ensure_contrast(base.syn_label, bg, 4.0f);
-	out.syn_boolean = theme::ensure_contrast(base.syn_boolean, bg, 4.0f);
-	out.syn_character = theme::ensure_contrast(base.syn_character, bg, 4.0f);
-	out.syn_escape = theme::ensure_contrast(base.syn_escape, bg, 4.0f);
-	out.syn_parameter = theme::ensure_contrast(base.syn_parameter, bg, 4.0f);
-	out.syn_property = theme::ensure_contrast(base.syn_property, bg, 4.0f);
-	out.syn_builtin = theme::ensure_contrast(base.syn_builtin, bg, 4.0f);
-	out.syn_macro = theme::ensure_contrast(base.syn_macro, bg, 4.0f);
-	out.syn_import = theme::ensure_contrast(base.syn_import, bg, 4.0f);
-	out.syn_keyword_type = theme::ensure_contrast(base.syn_keyword_type, bg, 4.0f);
-	out.syn_doc_comment = theme::ensure_contrast(base.syn_doc_comment, bg, 4.0f);
-	out.hover_code = out.syn_string;
-	out.hover_code_bg = theme::mix(bg, title_bg, 0.5f);
-	out.hover_heading = out.syn_type;
-	out.panel_bg_alt = theme::mix(bg, title_bg, 0.5f);
-	out.panel_border = theme::ensure_contrast(border, bg, 1.5f);
-	RLColor alt_bg = theme::blend(out.panel_bg_alt, base.window_bg);
-	out.panel_text = theme::ensure_contrast(ink, alt_bg, 4.5f);
-	out.list_text = out.panel_text;
-	out.panel_dim = dim;
-	out.panel_disabled = dim;
-	out.panel_header = theme::ensure_contrast(accent_safe, bg, 3.5f);
-	out.panel_field = out.panel_bg_alt;
-	out.panel_caret = accent_safe;
-	out.panel_match = theme::ensure_contrast(base.panel_match, bg, 3.0f);
-	out.panel_selected = theme::mix(bg, accent_safe, 0.25f);
+	RLColor[3] match_bgs = { editor_bg, alt_bg, body_bg };
+	RLColor match        = style_contrast_colors(base.panel_match, match_bgs[0:3], 3.0f);
+	out.editor_match = theme::with_alpha(match, 120);
+	out.editor_match_current = theme::with_alpha(match, 180);
+
+	out.diag_error = style_contrast_colors(base.diag_error, content_bgs[0:4], 4.0f);
+	out.diag_warning = style_contrast_colors(base.diag_warning, content_bgs[0:4], 4.0f);
+	out.diag_info = style_contrast_colors(base.diag_info, content_bgs[0:4], 4.0f);
+	out.diag_hint = style_contrast_colors(base.diag_hint, content_bgs[0:4], 4.0f);
+
+	RLColor[4] git_bgs = { body_bg, editor_bg, alt_bg, title_bg };
+	out.git_added = style_contrast_colors(base.git_added, git_bgs[0:4], 3.2f);
+	out.git_modified = style_contrast_colors(base.git_modified, git_bgs[0:4], 3.2f);
+	out.git_deleted = style_contrast_colors(base.git_deleted, git_bgs[0:4], 3.2f);
+	out.git_renamed = style_contrast_colors(base.git_renamed, git_bgs[0:4], 3.2f);
+	out.git_conflict = style_contrast_colors(base.git_conflict, git_bgs[0:4], 3.2f);
+	out.git_untracked = style_contrast_colors(base.git_untracked, git_bgs[0:4], 3.2f);
+
+	out.syn_keyword = style_contrast_colors(base.syn_keyword, content_bgs[0:4], 4.0f);
+	out.syn_string = style_contrast_colors(base.syn_string, content_bgs[0:4], 4.0f);
+	out.syn_comment = style_contrast_colors(base.syn_comment, content_bgs[0:4], 4.0f);
+	out.syn_number = style_contrast_colors(base.syn_number, content_bgs[0:4], 4.0f);
+	out.syn_type = style_contrast_colors(base.syn_type, content_bgs[0:4], 4.0f);
+	out.syn_function = style_contrast_colors(base.syn_function, content_bgs[0:4], 4.0f);
+	out.syn_constant = style_contrast_colors(base.syn_constant, content_bgs[0:4], 4.0f);
+	out.syn_operator = style_contrast_colors(base.syn_operator, content_bgs[0:4], 4.0f);
+	out.syn_punctuation = style_contrast_colors(base.syn_punctuation, content_bgs[0:4], 4.0f);
+	out.syn_attribute = style_contrast_colors(base.syn_attribute, content_bgs[0:4], 4.0f);
+	out.syn_module = style_contrast_colors(base.syn_module, content_bgs[0:4], 4.0f);
+	out.syn_label = style_contrast_colors(base.syn_label, content_bgs[0:4], 4.0f);
+	out.syn_boolean = style_contrast_colors(base.syn_boolean, content_bgs[0:4], 4.0f);
+	out.syn_character = style_contrast_colors(base.syn_character, content_bgs[0:4], 4.0f);
+	out.syn_escape = style_contrast_colors(base.syn_escape, content_bgs[0:4], 4.0f);
+	out.syn_parameter = style_contrast_colors(base.syn_parameter, content_bgs[0:4], 4.0f);
+	out.syn_property = style_contrast_colors(base.syn_property, content_bgs[0:4], 4.0f);
+	out.syn_builtin = style_contrast_colors(base.syn_builtin, content_bgs[0:4], 4.0f);
+	out.syn_macro = style_contrast_colors(base.syn_macro, content_bgs[0:4], 4.0f);
+	out.syn_import = style_contrast_colors(base.syn_import, content_bgs[0:4], 4.0f);
+	out.syn_keyword_type = style_contrast_colors(base.syn_keyword_type, content_bgs[0:4], 4.0f);
+	out.syn_doc_comment = style_contrast_colors(base.syn_doc_comment, content_bgs[0:4], 4.0f);
+
+	out.panel_bg = body_bg;
+	out.panel_bg_alt = alt_bg;
+	out.header_bg = title_bg;
+
+	out.panel_field = style_polarize_fill(base, theme::mix(body_bg, alt_bg, 0.55f), 4.5f);
+	out.control_bg = out.panel_field;
+	out.control_hover = style_polarize_fill(base, theme::mix(out.control_bg, accent_safe, 0.12f), 4.5f);
+	out.control_pressed = style_polarize_fill(base, theme::mix(out.control_bg, accent_safe, 0.30f), 4.5f);
+	out.control_selected = style_polarize_fill(base, theme::mix(out.control_bg, accent_safe, 0.24f), 4.5f);
+	out.control_toggled = style_polarize_fill(base, theme::mix(out.control_bg, accent_safe, 0.18f), 4.5f);
+	out.control_disabled = style_polarize_fill(base, theme::mix(alt_bg, body_bg, 0.50f), 3.0f);
+	out.chip_bg = style_polarize_fill(base, theme::mix(alt_bg, title_bg, 0.20f), 4.5f);
+	out.findbar_chip = out.chip_bg;
+	out.panel_selected = style_polarize_fill(base, theme::mix(out.control_bg, accent_safe, 0.25f), 4.5f);
 	out.list_selected = out.panel_selected;
-	out.selection_text = theme::ensure_contrast(out.panel_text, out.panel_selected, 4.5f);
+	out.list_hover = style_polarize_fill(base, theme::mix(body_bg, ink, 0.08f), 4.5f);
+
+	RLColor[4] panel_text_bgs = { body_bg, alt_bg, title_bg, out.panel_field };
+	out.panel_text = style_contrast_colors(ink, panel_text_bgs[0:4], 4.5f);
+	RLColor[10] dim_bgs = {
+		body_bg,
+		alt_bg,
+		title_bg,
+		editor_bg,
+		selection_bg,
+		out.panel_field,
+		out.control_disabled,
+		out.chip_bg,
+		out.list_hover,
+		out.list_selected,
+	};
+	out.panel_dim = style_contrast_colors(dim, dim_bgs[0:10], 3.2f);
+	RLColor[4] disabled_bgs = { body_bg, alt_bg, title_bg, out.control_disabled };
+	out.panel_disabled = style_contrast_colors(theme::mix(out.panel_dim, body_bg, 0.25f), disabled_bgs[0:4], 3.0f);
+
+	out.panel_border = style_contrast_colors(border, panel_text_bgs[0:4], 1.5f);
+	RLColor[3] header_border_bgs = { title_bg, body_bg, alt_bg };
+	out.header_border = style_contrast_colors(border, header_border_bgs[0:3], 1.5f);
+	RLColor[3] separator_bgs = { title_bg, body_bg, alt_bg };
+	out.separator = style_contrast_colors(theme::mix(border, title_bg, 0.25f), separator_bgs[0:3], 1.35f);
+
+	RLColor[3] header_text_bgs = { title_bg, body_bg, alt_bg };
+	out.header_text = style_contrast_colors(theme::mix(out.panel_text, accent_safe, 0.25f), header_text_bgs[0:3], 4.5f);
+	RLColor[3] panel_header_bgs = { title_bg, body_bg, alt_bg };
+	out.panel_header = style_contrast_colors(
+		theme::mix(out.panel_text, accent_safe, 0.30f),
+		panel_header_bgs[0:3],
+		4.5f
+	);
+
+	RLColor[8] control_text_bgs = {
+		out.control_bg,
+		out.control_hover,
+		out.control_pressed,
+		out.control_selected,
+		out.control_toggled,
+		out.chip_bg,
+		body_bg,
+		alt_bg,
+	};
+	out.control_text = style_contrast_colors(ink, control_text_bgs[0:8], 4.5f);
+	RLColor[4] control_disabled_bgs = { out.control_disabled, out.control_bg, body_bg, alt_bg };
+	out.control_text_disabled = style_contrast_colors(
+		theme::mix(out.panel_disabled, out.control_bg, 0.30f),
+		control_disabled_bgs[0:4],
+		3.0f
+	);
+	RLColor[6] control_border_bgs = {
+		out.control_bg,
+		out.control_hover,
+		out.control_pressed,
+		out.control_selected,
+		out.control_toggled,
+		out.control_disabled,
+	};
+	out.control_border = style_contrast_colors(border, control_border_bgs[0:6], 1.6f);
+
+	RLColor[6] selection_bgs = {
+		out.control_selected,
+		out.control_toggled,
+		out.panel_selected,
+		out.list_selected,
+		out.chip_bg,
+		out.control_hover,
+	};
+	out.selection_text = style_contrast_colors(base.selection_text, selection_bgs[0:6], 4.5f);
+	RLColor[4] list_text_bgs = { body_bg, alt_bg, out.list_hover, out.list_selected };
+	out.list_text = style_contrast_colors(out.panel_text, list_text_bgs[0:4], 4.5f);
+	RLColor[5] list_disabled_bgs = {
+		out.control_disabled,
+		body_bg,
+		alt_bg,
+		out.list_hover,
+		out.list_selected,
+	};
+	out.list_text_disabled = style_contrast_colors(out.panel_disabled, list_disabled_bgs[0:5], 3.0f);
+
+	RLColor[3] panel_caret_bgs = { out.control_bg, body_bg, alt_bg };
+	out.panel_caret = style_contrast_colors(accent_safe, panel_caret_bgs[0:3], 4.5f);
+	out.panel_match = style_contrast_colors(base.panel_match, content_bgs[0:4], 3.0f);
+	out.hover_code = out.syn_string;
+	out.hover_code_bg = alt_bg;
+	out.hover_heading = out.syn_type;
+
+	out.tooltip_bg = theme::mix(body_bg, alt_bg, 0.50f);
+	out.tooltip_border = out.panel_border;
+	RLColor[3] tooltip_bgs = { out.tooltip_bg, body_bg, alt_bg };
+	out.tooltip_text = style_contrast_colors(ink, tooltip_bgs[0:3], 4.5f);
+	out.tooltip_shortcut_bg = out.panel_selected;
+	out.tooltip_shortcut_text = style_contrast_colors(out.selection_text, selection_bgs[0:6], 4.5f);
+
+	out.icon_tint = style_contrast2(ink, body_bg, title_bg, 4.5f);
+	out.notice_bg = theme::with_alpha(body_bg, 235);
+	out.notice_text = out.panel_text;
+	out.loading_panel = out.panel_bg;
+	out.loading_border = out.panel_border;
+	out.loading_title = out.header_text;
+	out.loading_status = out.panel_dim;
+	out.loading_hint = out.panel_dim;
+	out.minimap_bg = theme::with_alpha(editor_bg, 230);
+	out.minimap_border = out.panel_border;
+	out.minimap_cluster = theme::with_alpha(accent_safe, 160);
+	out.minimap_card = theme::mix(out.panel_text, accent_safe, 0.4f);
+	out.minimap_viewport = out.panel_text;
 }
 
-fn CardLook fallback_card_look(Theme* base)
+fn void style_finalize_card_look(CardLook* look, Theme* base, StyleId id)
 {
-	return {
-		.body = base.card_body,
-		.title = base.card_title,
-		.border = base.card_border,
-		.focus = base.card_focus,
-		.text = base.card_text,
-		.text_dim = base.panel_dim,
-		.ui_text = base.card_focus,
-		.ui_hover = base.panel_bg_alt,
-		.ui_pressed = base.panel_selected,
-		.accent = base.card_focus,
-		.dirty = base.card_dirty,
-		.shadow = { 0, 0, 0, 0 },
-		.role_secret = base.diag_warning,
-		.role_image = base.diag_info,
-		.role_document = base.syn_type,
-		.role_config = base.diag_warning,
-		.role_default = base.panel_dim,
-		.ornament = base.card_focus,
-		.ornament_soft = base.card_border,
-		.cover_bg = base.card_body,
-		.cover_ink = base.card_text,
-		.radius = 2.0f,
-		.shadow_offset = 0.0f,
-		.has_shadow = false,
-		.has_border = true,
-		.has_spine = true,
+	RLColor body_bg   = style_card_body_bg(base, look.body);
+	RLColor title_bg  = style_card_title_bg(base, look.body, look.title);
+	RLColor cover_bg  = style_card_cover_bg(base, look.body, look.cover_bg);
+	RLColor editor_bg = (id == StyleId.CLAY || id == StyleId.TERMINAL) ? cover_bg : body_bg;
+	RLColor alt_bg    = theme::mix(editor_bg, title_bg, 0.5f);
+	RLColor focus     = style_card_accent_safe(look.focus, body_bg, title_bg, editor_bg, alt_bg);
+	look.focus = focus;
+	look.accent = focus;
+	RLColor[1] title_bgs = { title_bg };
+	look.ui_hover = style_polarize_over(base, look.ui_hover, title_bgs[0:1], 4.5f);
+	look.ui_pressed = style_polarize_over(base, look.ui_pressed, title_bgs[0:1], 4.5f);
+	RLColor hover_bg = theme::blend(look.ui_hover, title_bg);
+	RLColor press_bg = theme::blend(look.ui_pressed, title_bg);
+	RLColor[6] text_bgs = {
+		body_bg,
+		title_bg,
+		hover_bg,
+		press_bg,
+		look.ui_hover,
+		look.ui_pressed,
 	};
+	look.text = style_contrast_colors(look.text, text_bgs[0:6], 4.5f);
+	RLColor[5] ui_bgs = { title_bg, hover_bg, press_bg, look.ui_hover, look.ui_pressed };
+	look.ui_text = style_contrast_colors(look.ui_text, ui_bgs[0:5], 4.5f);
+	look.text_dim = style_contrast3(look.text_dim, body_bg, title_bg, alt_bg, 3.2f);
+	look.dirty = style_contrast2(look.dirty, title_bg, body_bg, 3.0f);
+	look.cover_ink = style_contrast2(look.cover_ink, cover_bg, body_bg, 4.5f);
+	look.role_secret = style_contrast3(look.role_secret, body_bg, title_bg, cover_bg, 3.0f);
+	look.role_image = style_contrast3(look.role_image, body_bg, title_bg, cover_bg, 3.0f);
+	look.role_document = style_contrast3(look.role_document, body_bg, title_bg, cover_bg, 3.0f);
+	look.role_config = style_contrast3(look.role_config, body_bg, title_bg, cover_bg, 3.0f);
+	look.role_default = style_contrast3(look.role_default, body_bg, title_bg, cover_bg, 3.0f);
 }
 
-fn FolderLook fallback_folder_look(Theme* base, skin::FolderStyle shape)
+fn void style_finalize_folder_look(FolderLook* look, Theme* base)
 {
-	return {
-		.profile = StyleId.CLASSIC,
-		.style = shape,
-		.body = base.cluster_body,
-		.panel = base.cluster_title,
-		.inset = theme::mix(base.cluster_body, base.window_bg, 0.35f),
-		.front = base.cluster_title,
-		.border = base.cluster_border,
-		.text = base.cluster_text,
-		.label = base.cluster_title,
-		.label_text = base.cluster_text,
-		.accent = base.card_focus,
-		.shadow = base.shadow,
-		.sheet = base.panel_bg_alt,
-		.highlight = theme::with_alpha(base.card_text, 90),
-		.led = base.card_focus,
-		.radius = 4.0f,
-		.wall = 10.0f,
-		.tab = true,
-		.rails = false,
-		.lip = false,
-		.lid = false,
-		.paper = false,
-		.glass = false,
-		.clay = false,
-		.blueprint = false,
-		.terminal = false,
-		.minimal = true,
-		.border_enabled = true,
-	};
+	RLColor body_bg            = style_card_body_bg(base, look.body);
+	RLColor[2] panel_backdrops = { base.window_bg, body_bg };
+	look.panel = style_polarize_over(base, look.panel, panel_backdrops[0:2], 4.5f);
+	RLColor panel_window = style_effective(look.panel, base);
+	RLColor panel_body   = theme::blend(look.panel, body_bg);
+	RLColor front_body   = theme::blend(look.front, body_bg);
+	RLColor[4] text_bgs  = { panel_window, panel_body, body_bg, look.panel };
+	look.text = style_contrast_colors(look.text, text_bgs[0:4], 4.5f);
+
+	RLColor[3] label_backdrops = { base.window_bg, body_bg, front_body };
+	look.label = style_polarize_over(base, look.label, label_backdrops[0:3], 4.5f);
+	RLColor label_window = style_effective(look.label, base);
+	RLColor label_body   = theme::blend(look.label, body_bg);
+	RLColor label_front  = theme::blend(look.label, front_body);
+	RLColor[4] label_bgs = { label_window, label_body, label_front, look.label };
+	look.label_text = style_contrast_colors(look.label_text, label_bgs[0:4], 4.5f);
+
+	RLColor[3] accent_bgs = { body_bg, panel_body, front_body };
+	look.accent = style_contrast_colors(look.accent, accent_bgs[0:3], 3.0f);
 }
 
 fn void apply_folder_shape(FolderLook* look, skin::FolderStyle shape)
@@ -474,6 +745,13 @@ fn void sync_chrome()
 			case StyleId.TERMINAL:
 				terminal_profile_theme(base, &out);
 		}
+		out.link = style_contrast3(
+			base.link,
+			style_effective(out.panel_bg, base),
+			style_effective(out.header_bg, base),
+			style_effective(out.topbar_bg, base),
+			4.5f
+		);
 		g_chrome = out;
 		g_chrome_theme_index = theme_index;
 		g_chrome_profile = profile;
@@ -517,6 +795,7 @@ fn CardLook card_look()
 			case StyleId.TERMINAL:
 				g_card_look = terminal_card_look(base);
 		}
+		style_finalize_card_look(&g_card_look, base, style_card_id(style));
 		g_card_look_theme_index = theme_index;
 		g_card_look_style = style;
 		g_card_look_valid = true;
@@ -549,9 +828,7 @@ fn FolderLook folder_look()
 			case StyleId.TERMINAL:
 				look = terminal_folder_look(base, shape);
 		}
-		look.text = theme::ensure_contrast(look.text, style_effective(look.panel, base), 4.5f);
-		look.label_text = theme::ensure_contrast(look.label_text, style_effective(look.label, base), 4.5f);
-		look.accent = theme::ensure_contrast(look.accent, style_effective(look.body, base), 3.0f);
+		style_finalize_folder_look(&look, base);
 		g_folder_look = look;
 		g_folder_look_theme_index = theme_index;
 		g_folder_profile = profile;
@@ -677,9 +954,4 @@ fn void folder_motif(FolderMotif* motif)
 		case StyleId.TERMINAL:
 			terminal_folder_motif(motif);
 	}
-}
-
-fn bool profile_is_classic()
-{
-	return style_profile_id(skin::style_profile()) == StyleId.CLASSIC;
 }

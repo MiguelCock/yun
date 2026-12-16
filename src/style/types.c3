@@ -59,7 +59,6 @@ struct CardLook
 
 struct FolderLook
 {
-	StyleId profile;
 	skin::FolderStyle style;
 	RLColor body;
 	RLColor panel;
@@ -75,17 +74,12 @@ struct FolderLook
 	RLColor highlight;
 	RLColor led;
 	float radius;
-	float wall;
 	bool tab;
 	bool rails;
 	bool lip;
 	bool lid;
-	bool paper;
-	bool glass;
-	bool clay;
 	bool blueprint;
 	bool terminal;
-	bool minimal;
 	bool border_enabled;
 }
 

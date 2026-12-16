@@ -163,7 +163,7 @@ fn void clay_card_theme(Theme* base, Theme* out)
 	RLColor well   = clay_card_well(base);
 	RLColor border = theme::mix(well, base.card_border, 0.35f);
 	RLColor accent = clay_accent(base, style_effective(body, base));
-	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
+	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent, well, true);
 }
 
 fn CardLook clay_card_look(Theme* base)
@@ -282,7 +282,7 @@ fn RLColor clay_role_color(CardLook look, int role, RLColor bg)
 fn void clay_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
-	*glyph = { 0, 0, 0, 0 };
+	*glyph = { };
 	*draw_glyph = false;
 	float inset_x    = 9.0f * f.px;
 	float top_y      = f.title.y + f.title.height + 4.0f * f.px;
@@ -431,7 +431,6 @@ fn FolderLook clay_folder_look(Theme* base, skin::FolderStyle shape)
 	RLColor glint    = clay_glint(base);
 	RLColor border   = theme::mix(base.cluster_border, base.card_border, 0.40f);
 	FolderLook look = {
-		.profile = StyleId.CLAY,
 		.style = shape,
 		.body = body,
 		.panel = panel,
@@ -447,17 +446,12 @@ fn FolderLook clay_folder_look(Theme* base, skin::FolderStyle shape)
 		.highlight = theme::with_alpha(glint, (char)(dark ? 140 : 170)),
 		.led = accent,
 		.radius = 22.0f,
-		.wall = 14.0f,
 		.tab = true,
 		.rails = false,
 		.lip = false,
 		.lid = false,
-		.paper = false,
-		.glass = false,
-		.clay = true,
 		.blueprint = false,
 		.terminal = false,
-		.minimal = false,
 		.border_enabled = false,
 	};
 	apply_folder_shape(&look, shape);
