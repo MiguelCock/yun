@@ -106,21 +106,21 @@ fn Rect content_rect_for(TopBarPosition position, float screen_w, float screen_h
 		.x = 0.0f,
 		.y = bar.height,
 		.width = screen_w,
-		.height = screen_h - bar.height
+		.height = math::max(0.0f, screen_h - bar.height)
 	};
 	if (position == TopBarPosition.BOTTOM) return {
 		.x = 0.0f,
 		.y = 0.0f,
 		.width = screen_w,
-		.height = screen_h - bar.height
+		.height = math::max(0.0f, screen_h - bar.height)
 	};
 	if (position == TopBarPosition.LEFT) return {
 		.x = bar.width,
 		.y = 0.0f,
-		.width = screen_w - bar.width,
+		.width = math::max(0.0f, screen_w - bar.width),
 		.height = screen_h
 	};
-	return { .x = 0.0f, .y = 0.0f, .width = screen_w - bar.width, .height = screen_h };
+	return { .x = 0.0f, .y = 0.0f, .width = math::max(0.0f, screen_w - bar.width), .height = screen_h };
 }
 
 fn Rect content_rect()
@@ -940,6 +940,25 @@ fn void draw_topbar_button_chrome(Rect r, ui::ControlState state, ui::ButtonStyl
 	if (state == ui::ControlState.FOCUSED) ui::focus_ring(r);
 }
 
+fn Rect zoom_pct_inner_rect(Rect pct)
+{
+	float padding = ui::pxf(ZOOM_PCT_PADDING);
+	return {
+		.x = pct.x + padding,
+		.y = pct.y,
+		.width = math::max(0.0f, pct.width - padding * 2.0f),
+		.height = pct.height,
+	};
+}
+
+fn RLVector2 centered_text_position(Rect r, RLVector2 measured)
+{
+	return {
+		r.x + (r.width - measured[0]) * 0.5f,
+		r.y + (r.height - measured[1]) * 0.5f,
+	};
+}
+
 fn void draw_text_centered(RLFont font, String text, Rect r, float text_size, RLColor color)
 {
 	if (text.len == 0 || r.width <= 0.0f || r.height <= 0.0f) return;
@@ -948,7 +967,8 @@ fn void draw_text_centered(RLFont font, String text, Rect r, float text_size, RL
 		String shown = ui::elide_text(font, text, text_size, r.width);
 		if (shown.len == 0) return;
 		RLVector2 measured = ui::measure_text_size(font, shown, text_size);
-		ui::text_draw(font, shown, r.x, r.y + (r.height - measured[1]) * 0.5f, text_size, color);
+		RLVector2 position = centered_text_position(r, measured);
+		ui::text_draw(font, shown, position[0], position[1], text_size, color);
 	};
 }
 
@@ -1028,13 +1048,7 @@ fn void TopBar.draw_horizontal_status(
 		if (layout.zoom_pct.width > 0.0f)
 		{
 			draw_topbar_button_chrome(layout.zoom_pct, pct_state, style);
-			float padding = ui::pxf(ZOOM_PCT_PADDING);
-			Rect inner = {
-				.x = layout.zoom_pct.x + padding,
-				.y = layout.zoom_pct.y,
-				.width = math::max(0.0f, layout.zoom_pct.width - padding * 2.0f),
-				.height = layout.zoom_pct.height,
-			};
+			Rect inner = zoom_pct_inner_rect(layout.zoom_pct);
 			draw_text_centered(font, zoom_text, inner, text_size, ui::button_text_color(pct_state, style));
 			if (ui::pointer_in(layout.zoom_pct, mouse))
 			{

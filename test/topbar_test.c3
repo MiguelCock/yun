@@ -808,3 +808,131 @@ fn void test_topbar_button_style_uses_resolved_tokens()
 		assert(ui::button_text_color(ui::ControlState.TOGGLED, style)[0] == style.selected_text[0]);
 	}
 }
+fn void test_centered_text_position_matches_rect_center()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	TopBarPosition[4] positions = {
+		TopBarPosition.TOP,
+		TopBarPosition.BOTTOM,
+		TopBarPosition.LEFT,
+		TopBarPosition.RIGHT,
+	};
+	float[3] scales = { 0.75f, 1.0f, 2.0f };
+	for (usz s = 0; s < scales.len; s++)
+	{
+		ui::set_ui_scale(scales[s]);
+		ui::set_dpi(1.0f, 1.0f);
+		for (usz p = 0; p < positions.len; p++)
+		{
+			TopBarPosition pos = positions[p];
+			Rect bar           = bar_rect_for(pos, 1280.0f, 720.0f);
+			ZoomLayout zoom    = layout_zoom_controls(bar, 72.0f * scales[s]);
+			Rect[3] rects      = { zoom.out, zoom.pct, zoom.in };
+			for (usz r = 0; r < rects.len; r++)
+			{
+				Rect rect = rects[r];
+				if (r == 1 && zoom.pct.width > 0.0f) rect = zoom_pct_inner_rect(zoom.pct);
+				if (rect.width <= 0.0f || rect.height <= 0.0f) continue;
+				float[4] widths = { 0.0f, 4.0f * scales[s], 30.0f * scales[s], 95.0f * scales[s] };
+				for (usz w = 0; w < widths.len; w++)
+				{
+					RLVector2 measured = { widths[w], 12.0f * scales[s] };
+					RLVector2 placed   = centered_text_position(rect, measured);
+					assert(math::is_approx(placed[0] + measured[0] * 0.5f, rect.x + rect.width * 0.5f, 0.01f));
+					assert(math::is_approx(placed[1] + measured[1] * 0.5f, rect.y + rect.height * 0.5f, 0.01f));
+				}
+			}
+		}
+	}
+}
+
+fn void test_zoom_pct_padding_and_large_labels()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	TopBarPosition[4] positions = {
+		TopBarPosition.TOP,
+		TopBarPosition.BOTTOM,
+		TopBarPosition.LEFT,
+		TopBarPosition.RIGHT,
+	};
+	float[2] scales = { 1.0f, 1.5f };
+	for (usz s = 0; s < scales.len; s++)
+	{
+		ui::set_ui_scale(scales[s]);
+		ui::set_dpi(1.0f, 1.0f);
+		float label_width = 68.0f * scales[s];
+		for (usz p = 0; p < positions.len; p++)
+		{
+			Rect bar        = bar_rect_for(positions[p], 1280.0f, 720.0f);
+			ZoomLayout zoom = layout_zoom_controls(bar, label_width);
+			assert(rect_visible(zoom.pct));
+			float padding = ui::pxf(ZOOM_PCT_PADDING);
+			assert(zoom.pct.width >= label_width + padding * 2.0f - 0.001f);
+			Rect inner = zoom_pct_inner_rect(zoom.pct);
+			assert(math::is_approx(inner.x, zoom.pct.x + padding, 0.001f));
+			assert(math::is_approx(inner.width, zoom.pct.width - padding * 2.0f, 0.001f));
+			assert(inner.width >= label_width - 0.001f);
+			assert(math::is_approx(inner.x + inner.width * 0.5f, zoom.pct.x + zoom.pct.width * 0.5f, 0.001f));
+			RLVector2 measured = { label_width, 14.0f * scales[s] };
+			RLVector2 placed   = centered_text_position(inner, measured);
+			assert(placed[0] >= inner.x - 0.001f);
+			assert(placed[0] + measured[0] <= inner.x + inner.width + 0.001f);
+			assert(math::is_approx(placed[0] + measured[0] * 0.5f, zoom.pct.x + zoom.pct.width * 0.5f, 0.01f));
+		}
+	}
+}
+
+fn void test_vertical_status_center_position()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	for (int side = 0; side < 2; side++)
+	{
+		Rect bar = bar_rect_for(side == 0 ? TopBarPosition.LEFT : TopBarPosition.RIGHT, 1280.0f, 720.0f);
+		VerticalStatusInput input = {
+			.bar = bar,
+			.top_y = bar.y + 200.0f,
+			.row_height = 22.0f,
+			.project_width = 180.0f,
+			.mode_width = 120.0f,
+			.folder_width = 160.0f,
+			.selection_width = 140.0f,
+			.zoom_width = 84.0f,
+			.lsp_width = 120.0f,
+			.counts_width = 70.0f,
+			.has_project = true,
+			.has_counts = true,
+		};
+		VerticalStatusLayout layout = layout_vertical_status(input);
+		Rect[7] rects = {
+			layout.project,
+			layout.mode,
+			layout.folder,
+			layout.selection,
+			layout.zoom,
+			layout.lsp,
+			layout.counts,
+		};
+		for (usz i = 0; i < rects.len; i++)
+		{
+			if (rects[i].width <= 0.0f) continue;
+			RLVector2 measured = { math::min(input.zoom_width, rects[i].width), 14.0f };
+			RLVector2 placed   = centered_text_position(rects[i], measured);
+			assert(math::is_approx(placed[0] + measured[0] * 0.5f, rects[i].x + rects[i].width * 0.5f, 0.01f));
+		}
+	}
+}

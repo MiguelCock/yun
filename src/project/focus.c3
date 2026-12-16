@@ -6,6 +6,9 @@ import std::math;
 import yun::canvas;
 import yun::card;
 import yun::editor;
+import yun::ui;
+
+const float FOCUS_SCREEN_MARGIN = 24.0f;
 
 fn int Project.focus(&self, int index)
 {
@@ -560,21 +563,44 @@ fn bool Project.focused_editor(&self)
 	return self.focus_card >= 0;
 }
 
+fn float focus_margin_for(Rect usable)
+{
+	if (usable.width <= 0.0f || usable.height <= 0.0f) return 0.0f;
+	float margin = ui::pxf(FOCUS_SCREEN_MARGIN);
+	float max_x  = math::max(0.0f, (usable.width - 1.0f) * 0.5f);
+	float max_y  = math::max(0.0f, (usable.height - 1.0f) * 0.5f);
+	return math::min(margin, math::min(max_x, max_y));
+}
+
+fn RLVector2 focus_card_size_for(Rect usable)
+{
+	float margin = focus_margin_for(usable);
+	float width  = usable.width - margin * 2.0f;
+	float height = usable.height - margin * 2.0f;
+	if (width < 1.0f) width = 1.0f;
+	if (height < 1.0f) height = 1.0f;
+	return { width, height };
+}
+
+fn Rect focus_rect_for(Rect usable, RLVector2 center)
+{
+	RLVector2 size = focus_card_size_for(usable);
+	return {
+		.x = center[0] - size[0] / 2.0f,
+		.y = center[1] - size[1] / 2.0f,
+		.width = size[0],
+		.height = size[1],
+	};
+}
+
 fn void Project.apply_focus_rect(&self, Canvas* canvas)
 {
 	int index = self.focus_card;
 	if (index < 0 || index >= (int)self.cards.len()) return;
-	float width  = canvas.usable_width();
-	float height = canvas.usable_height();
-	if (width < 1.0f) width = 1.0f;
-	if (height < 1.0f) height = 1.0f;
-	RLVector2 center = canvas.target.target;
-	self.cards[index].rect = {
-		.x = center[0] - width / 2.0f,
-		.y = center[1] - height / 2.0f,
-		.width = width,
-		.height = height,
-	};
+	Rect rect = focus_rect_for(canvas.usable_rect(), canvas.target.target);
+	self.cards[index].rect = rect;
+	self.focus_screen_w = rect.width;
+	self.focus_screen_h = rect.height;
 }
 
 fn bool Project.begin_focus(&self, int index, Canvas* canvas)
@@ -599,8 +625,6 @@ fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 	self.focus_saved_rect = self.cards[at].rect;
 	self.focus_saved_camera = canvas.camera;
 	self.focus_saved_target = canvas.target;
-	self.focus_screen_w = canvas.usable_width();
-	self.focus_screen_h = canvas.usable_height();
 	self.focus_card = at;
 
 	RLVector2 center = self.cards[at].center();
@@ -645,11 +669,8 @@ fn bool Project.refocus(&self, int index, Canvas* canvas)
 fn void Project.update_focus_rect(&self, Canvas* canvas)
 {
 	if (self.focus_card < 0) return;
-	float width  = canvas.usable_width();
-	float height = canvas.usable_height();
-	if (width == self.focus_screen_w && height == self.focus_screen_h) return;
-	self.focus_screen_w = width;
-	self.focus_screen_h = height;
+	RLVector2 size = focus_card_size_for(canvas.usable_rect());
+	if (size[0] == self.focus_screen_w && size[1] == self.focus_screen_h) return;
 	self.apply_focus_rect(canvas);
 	self.invalidate_bounds();
 }

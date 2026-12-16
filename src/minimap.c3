@@ -53,15 +53,23 @@ fn void set_settings(MinimapSettings value)
 
 fn Rect minimap_panel(int screen_w, int screen_h)
 {
-	int width    = (int)math::round((float)MINIMAP_WIDTH * g_minimap_settings.size);
-	int height   = (int)math::round((float)MINIMAP_HEIGHT * g_minimap_settings.size);
-	Rect content = topbar::content_rect();
-	return {
-		.x = content.x + content.width - width - MINIMAP_MARGIN,
-		.y = content.y + content.height - height - MINIMAP_MARGIN,
-		.width = (float)width,
-		.height = (float)height,
-	};
+	float desired_w = math::round((float)MINIMAP_WIDTH * g_minimap_settings.size);
+	float desired_h = math::round((float)MINIMAP_HEIGHT * g_minimap_settings.size);
+	Rect content    = topbar::content_rect_for(topbar::position(), (float)screen_w, (float)screen_h);
+	if (content.width <= 0.0f || content.height <= 0.0f)
+	{
+		return { .x = content.x, .y = content.y, .width = 0.0f, .height = 0.0f };
+	}
+	float margin      = (float)MINIMAP_MARGIN;
+	float available_w = math::max(0.0f, content.width - margin * 2.0f);
+	float available_h = math::max(0.0f, content.height - margin * 2.0f);
+	float width       = math::min(desired_w, available_w);
+	float height      = math::min(desired_h, available_h);
+	float x           = content.x + content.width - width - margin;
+	float y           = content.y + content.height - height - margin;
+	if (x < content.x) x = content.x;
+	if (y < content.y) y = content.y;
+	return { .x = x, .y = y, .width = width, .height = height };
 }
 
 fn float minimap_scale(Rect content, Rect panel)
@@ -109,8 +117,8 @@ fn RLVector2 minimap_to_world(RLVector2 point, Rect content, Rect panel)
 fn bool visible(project::Project* project, canvas::Canvas* canvas)
 {
 	if (!g_minimap_settings.enabled) return false;
+	if (!project || !canvas) return false;
 	if (canvas.camera.zoom >= g_minimap_settings.zoom_threshold) return false;
-	if (project.cards.len() > (sz)MINIMAP_MAX_CARDS) return false;
 	Rect bounds;
 	return project.content_bounds(&bounds);
 }
@@ -119,6 +127,7 @@ fn bool contains_screen(project::Project* project, canvas::Canvas* canvas, RLVec
 {
 	if (!visible(project, canvas)) return false;
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+	if (panel.width <= 0.0f || panel.height <= 0.0f) return false;
 	return screen[0] >= panel.x && screen[0] <= panel.x + panel.width && screen[1] >= panel.y
 		&& screen[1] <= panel.y + panel.height;
 }
@@ -143,6 +152,16 @@ fn Rect to_minimap_rect(Rect world, Rect content, Rect panel)
 	return { .x = tl[0], .y = tl[1], .width = br[0] - tl[0], .height = br[1] - tl[1] };
 }
 
+fn Rect clip_rect_to_panel(Rect r, Rect panel)
+{
+	float left   = math::max(r.x, panel.x);
+	float top    = math::max(r.y, panel.y);
+	float right  = math::min(r.x + r.width, panel.x + panel.width);
+	float bottom = math::min(r.y + r.height, panel.y + panel.height);
+	if (right <= left || bottom <= top) return { .x = left, .y = top, .width = 0.0f, .height = 0.0f };
+	return { .x = left, .y = top, .width = right - left, .height = bottom - top };
+}
+
 fn void draw(project::Project* project, canvas::Canvas* canvas)
 {
 	if (!visible(project, canvas)) return;
@@ -150,6 +169,7 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 	if (!project.content_bounds(&content)) return;
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
 	ui::panel_draw(panel, minimap_panel_style());
 
 	for (sz i = 0; i < project.folders.len(); i++)
@@ -171,12 +191,7 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 	}
 
 	Rect viewport = to_minimap_rect(canvas.visible_world_rect(), content, panel);
-	Rect clipped = {
-		.x = math::max(viewport.x, panel.x),
-		.y = math::max(viewport.y, panel.y),
-		.width = math::min(viewport.x + viewport.width, panel.x + panel.width) - math::max(viewport.x, panel.x),
-		.height = math::min(viewport.y + viewport.height, panel.y + panel.height) - math::max(viewport.y, panel.y),
-	};
+	Rect clipped  = clip_rect_to_panel(viewport, panel);
 	if (clipped.width > 0.0f && clipped.height > 0.0f)
 	{
 		ui::rounded_rect_lines(
@@ -236,6 +251,7 @@ fn bool file_contains_screen(project::Project* project, RLVector2 screen)
 {
 	if (!file_visible(project)) return false;
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+	if (panel.width <= 0.0f || panel.height <= 0.0f) return false;
 	return screen[0] >= panel.x && screen[0] <= panel.x + panel.width && screen[1] >= panel.y
 		&& screen[1] <= panel.y + panel.height;
 }
@@ -254,6 +270,7 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 	usz line_count       = card.buffer.line_count();
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
 	ui::panel_draw(panel, minimap_panel_style());
 	if (line_count == 0 || metrics.line_height <= 0.0f) return;
 
@@ -293,7 +310,8 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 fn void update_file(project::Project* project, editor::EditorMetrics metrics)
 {
 	if (!file_visible(project)) return;
-	Rect panel      = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
 	RLVector2 mouse = rl::get_mouse_position();
 	if (!(mouse[0] >= panel.x && mouse[0] <= panel.x + panel.width && mouse[1] >= panel.y
 		&& mouse[1] <= panel.y + panel.height)) return;
