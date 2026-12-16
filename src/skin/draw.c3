@@ -2,7 +2,59 @@ module yun::skin;
 
 import raylib6::rl;
 import std::math;
+import yun::theme;
 import yun::ui;
+
+struct SurfaceBackdrop
+{
+	RLColor dark;
+	RLColor bright;
+}
+
+fn SurfaceBackdrop surface_backdrop_solid(RLColor color)
+{
+	RLColor opaque = { color[0], color[1], color[2], 255 };
+	return { .dark = opaque, .bright = opaque };
+}
+
+fn SurfaceBackdrop surface_backdrop_fill(SurfaceBackdrop under, RLColor fill)
+{
+	return {
+		.dark = theme::blend(fill, under.dark),
+		.bright = theme::blend(fill, under.bright),
+	};
+}
+
+fn char surface_max_byte(char a, char b)
+{
+	int av = (int)a & 0xFF;
+	int bv = (int)b & 0xFF;
+	return (char)(av >= bv ? av : bv);
+}
+
+fn SurfaceBackdrop surface_backdrop_apply(SurfaceBackdrop under, RLColor fill, SurfaceId id)
+{
+	SurfaceBackdrop result = surface_backdrop_fill(under, fill);
+	if (!has_image(id)) return result;
+	SurfaceConfig cfg  = surface(id);
+	RLColor image_tint = surface_image_tint(cfg);
+	RLColor dark_px    = { 0, 0, 0, image_tint[3] };
+	RLColor bright_px  = { image_tint[0], image_tint[1], image_tint[2], image_tint[3] };
+	result.dark = theme::blend(dark_px, result.dark);
+	RLColor bright_blend = theme::blend(bright_px, result.bright);
+	result.bright = {
+		surface_max_byte(result.bright[0], bright_blend[0]),
+		surface_max_byte(result.bright[1], bright_blend[1]),
+		surface_max_byte(result.bright[2], bright_blend[2]),
+		255,
+	};
+	if (((int)cfg.scrim[3] & 0xFF) > 0)
+	{
+		result.dark = theme::blend(cfg.scrim, result.dark);
+		result.bright = theme::blend(cfg.scrim, result.bright);
+	}
+	return result;
+}
 
 fn Rect cover_source(int width, int height, Rect dest)
 {

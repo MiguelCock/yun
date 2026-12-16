@@ -9,6 +9,7 @@ import yun::style;
 import yun::test_support;
 import yun::theme;
 import yun::ui;
+import yun::ui_surface_helpers;
 
 const String[] SURFACE_TEST_PRESETS = {
 	"classic",
@@ -154,10 +155,12 @@ fn void test_menu_surface_routing_and_selected_row_contrast()
 				assert(surface_alpha(style.fill) == 255);
 				RLColor selected_fill = menu::menu_selected_fill();
 				assert(surface_alpha(selected_fill) == ui::SURFACE_SELECTED_ALPHA);
-				RLColor backdrop      = theme::blend(selected_fill, t.panel_bg_alt);
-				RLColor selected_text = menu::menu_selected_text_color();
-				assert(theme::contrast(selected_text, backdrop) >= 4.5f);
-				assert(theme::contrast(t.panel_text, style.fill) >= 4.5f);
+				skin::SurfaceBackdrop panel    = menu::menu_panel_backdrop();
+				skin::SurfaceBackdrop selected = skin::surface_backdrop_fill(panel, selected_fill);
+				ui_surface_helpers::surface_assert_contrast_pair(menu::menu_selected_text_color(), selected, 4.5f);
+				ui_surface_helpers::surface_assert_contrast_pair(menu::menu_text_color(), panel, 4.5f);
+				ui_surface_helpers::surface_assert_contrast_pair(menu::menu_disabled_text_color(), panel, 2.2f);
+				assert(theme::contrast(menu::menu_selected_text_color(), t.panel_bg_alt) >= 4.5f);
 			}
 		}
 	};
@@ -216,25 +219,593 @@ fn void test_palette_surface_compositing_translucency_and_contrast()
 				assert(panel_style.surface == skin::SurfaceId.PANEL);
 				assert(surface_alpha(panel_style.fill) == ui::SURFACE_PANEL_ALPHA);
 
-				ui::TextFieldStyle field = palette::palette_field_style();
+				skin::SurfaceBackdrop panel = palette::palette_panel_backdrop();
+				ui::TextFieldStyle field    = palette::palette_field_style();
 				assert(surface_alpha(field.bg) == ui::SURFACE_CONTROL_ALPHA);
-				RLColor field_preview = theme::blend(field.bg, t.panel_bg);
-				assert(theme::contrast(field.text, field_preview) >= 4.5f);
-				assert(theme::contrast(field.caret, field_preview) >= 4.5f);
-				assert(theme::contrast(field.placeholder, field_preview) >= 3.2f);
+				skin::SurfaceBackdrop field_bg = skin::surface_backdrop_fill(panel, field.bg);
+				ui_surface_helpers::surface_assert_contrast_pair(field.text, field_bg, 4.5f);
+				ui_surface_helpers::surface_assert_contrast_pair(field.caret, field_bg, 4.5f);
+				ui_surface_helpers::surface_assert_contrast_pair(field.placeholder, field_bg, 3.2f);
 
 				ui::ListRowStyle row = palette::palette_row_style();
 				assert(surface_alpha(row.hover) == ui::SURFACE_ROW_ALPHA);
 				assert(surface_alpha(row.pressed) == ui::SURFACE_ROW_ALPHA);
 				assert(surface_alpha(row.selected) == ui::SURFACE_SELECTED_ALPHA);
 				assert(surface_alpha(row.disabled) == ui::SURFACE_ROW_ALPHA);
-				RLColor hover_preview    = theme::blend(row.hover, t.panel_bg);
-				RLColor selected_preview = theme::blend(row.selected, t.panel_bg);
-				assert(theme::contrast(row.text, hover_preview) >= 4.5f);
-				assert(theme::contrast(row.text_selected, selected_preview) >= 4.5f);
-				assert(theme::contrast(row.meta, t.panel_bg) >= 3.2f);
+				skin::SurfaceBackdrop hover_bd    = palette::palette_row_backdrop(ui::ControlState.HOVER, row);
+				skin::SurfaceBackdrop selected_bd = palette::palette_row_backdrop(ui::ControlState.SELECTED, row);
+				skin::SurfaceBackdrop normal_bd   = palette::palette_row_backdrop(ui::ControlState.NORMAL, row);
+				assert(theme::contrast(row.text, hover_bd.dark) >= 4.5f);
+				assert(theme::contrast(row.text_selected, selected_bd.dark) >= 4.5f);
+				ui_surface_helpers::surface_assert_contrast_pair(row.meta, normal_bd, 3.2f);
+				RLColor match_color = palette::palette_match_color(selected_bd);
+				ui_surface_helpers::surface_assert_contrast_pair(match_color, selected_bd, 4.5f);
 			}
 		}
+	};
+}
+
+fn void test_surface_backdrop_tracks_25_percent_image_tint_and_scrim()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+
+		RLColor base                = { 40, 50, 60, 255 };
+		skin::SurfaceBackdrop solid = skin::surface_backdrop_solid(base);
+		assert(surface_same_rgba(solid.dark, base));
+		assert(surface_same_rgba(solid.bright, base));
+
+		skin::set_surface_image(skin::SurfaceId.MENU, "menu.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_tint(skin::SurfaceId.MENU, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
+		skin::set_surface_scrim(skin::SurfaceId.MENU, { 0, 0, 0, 0 }, settings::SettingLayer.PROJECT);
+		skin::SurfaceConfig cfg = skin::surface(skin::SurfaceId.MENU);
+		int alpha               = ui_surface_helpers::surface_test_image_alpha(cfg);
+		assert(alpha == (int)(255.0f * skin::SURFACE_IMAGE_OPACITY));
+		RLColor dark_px                  = { 0, 0, 0, (char)alpha };
+		RLColor bright_px                = { 255, 255, 255, (char)alpha };
+		skin::SurfaceBackdrop image_only = skin::surface_backdrop_apply(solid, base, skin::SurfaceId.MENU);
+		assert(surface_same_rgba(image_only.dark, theme::blend(dark_px, base)));
+		assert(surface_same_rgba(image_only.bright, theme::blend(bright_px, base)));
+
+		skin::set_surface_tint(skin::SurfaceId.MENU, { 200, 120, 80, 255 }, settings::SettingLayer.PROJECT);
+		skin::set_surface_scrim(skin::SurfaceId.MENU, { 20, 30, 40, 128 }, settings::SettingLayer.PROJECT);
+		cfg = skin::surface(skin::SurfaceId.MENU);
+		alpha = ui_surface_helpers::surface_test_image_alpha(cfg);
+		dark_px = { 0, 0, 0, (char)alpha };
+		RLColor tinted_px            = { 200, 120, 80, (char)alpha };
+		RLColor scrim                = { 20, 30, 40, 128 };
+		RLColor expected_dark        = theme::blend(scrim, theme::blend(dark_px, base));
+		RLColor expected_bright      = theme::blend(scrim, theme::blend(tinted_px, base));
+		skin::SurfaceBackdrop tinted = skin::surface_backdrop_apply(solid, base, skin::SurfaceId.MENU);
+		assert(surface_same_rgba(tinted.dark, expected_dark));
+		assert(surface_same_rgba(tinted.bright, expected_bright));
+
+		skin::set_surface_scrim(skin::SurfaceId.MENU, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
+		skin::SurfaceBackdrop opaque = skin::surface_backdrop_apply(solid, base, skin::SurfaceId.MENU);
+		RLColor white                = { 255, 255, 255, 255 };
+		assert(surface_same_rgba(opaque.dark, white));
+		assert(surface_same_rgba(opaque.bright, white));
+	};
+}
+
+fn void test_menu_surface_tint_scrim_contrast_matrix()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer test_support::reset_ui();
+		defer test_support::reset_theme();
+		defer skin::shutdown();
+
+		ui_surface_helpers::SurfaceContrastScenario[6] scenarios = {
+			{
+				.name = "white-scrim",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 255, 255, 255, 255 },
+			},
+			{
+				.name = "black-scrim",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 0, 0, 0, 255 },
+			},
+			{
+				.name = "bright-tint",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 0, 0, 0, 0 },
+			},
+			{
+				.name = "dark-tint",
+				.tint = { 0, 0, 0, 255 },
+				.scrim = { 0, 0, 0, 0 },
+			},
+			{
+				.name = "bright-partial-scrim",
+				.tint = { 255, 220, 180, 255 },
+				.scrim = { 255, 255, 255, 128 },
+			},
+			{
+				.name = "dark-partial-scrim",
+				.tint = { 40, 60, 90, 255 },
+				.scrim = { 0, 0, 0, 160 },
+			},
+		};
+		RLColor clear = { 0, 0, 0, 0 };
+		skin::set_surface_image(skin::SurfaceId.MENU, "menu.png", settings::SettingLayer.PROJECT);
+		int[2] theme_indices = {
+			theme::index_by_name("yun_dark"),
+			theme::index_by_name("yun_light"),
+		};
+		for (usz ti = 0; ti < theme_indices.len; ti++)
+		{
+			theme::set_index(theme_indices[ti]);
+			for (usz pi = 0; pi < SURFACE_TEST_PRESETS.len; pi++)
+			{
+				skin::set_preset(SURFACE_TEST_PRESETS[pi], settings::SettingLayer.PROJECT);
+				for (usz si = 0; si < scenarios.len; si++)
+				{
+					ui_surface_helpers::SurfaceContrastScenario scenario = scenarios[si];
+					skin::set_surface_tint(skin::SurfaceId.MENU, scenario.tint, settings::SettingLayer.PROJECT);
+					skin::set_surface_scrim(skin::SurfaceId.MENU, scenario.scrim, settings::SettingLayer.PROJECT);
+					style::sync_chrome();
+					Theme* t                    = theme::current();
+					ui::PanelStyle style        = menu::menu_panel_style();
+					RLColor base                = theme::blend(style.fill, t.window_bg);
+					skin::SurfaceConfig cfg     = skin::surface(skin::SurfaceId.MENU);
+					skin::SurfaceBackdrop panel = menu::menu_panel_backdrop();
+					ui_surface_helpers::surface_assert_contrast_pair(menu::menu_text_color(), panel, 4.5f);
+					ui_surface_helpers::surface_assert_contrast_pair(menu::menu_disabled_text_color(), panel, 2.2f);
+					RLColor selected_fill          = menu::menu_selected_fill();
+					skin::SurfaceBackdrop selected = skin::surface_backdrop_fill(panel, selected_fill);
+					ui_surface_helpers::surface_assert_contrast_pair(menu::menu_selected_text_color(), selected, 4.5f);
+					ui_surface_helpers::surface_assert_overlay_contrast(
+						cfg,
+						base,
+						clear,
+						menu::menu_text_color(),
+						4.5f
+					);
+					ui_surface_helpers::surface_assert_overlay_contrast(
+						cfg,
+						base,
+						clear,
+						menu::menu_disabled_text_color(),
+						2.2f
+					);
+					ui_surface_helpers::surface_assert_overlay_contrast(
+						cfg,
+						base,
+						selected_fill,
+						menu::menu_selected_text_color(),
+						4.5f
+					);
+					if (((int)scenario.scrim[3] & 0xFF) == 255)
+					{
+						assert(surface_same_rgba(panel.dark, scenario.scrim));
+						assert(surface_same_rgba(panel.bright, scenario.scrim));
+					}
+				}
+			}
+		}
+	};
+}
+
+fn void test_palette_surface_tint_scrim_contrast_matrix()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer test_support::reset_ui();
+		defer test_support::reset_theme();
+		defer skin::shutdown();
+
+		ui_surface_helpers::SurfaceContrastScenario[6] scenarios = {
+			{
+				.name = "white-scrim",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 255, 255, 255, 255 },
+			},
+			{
+				.name = "black-scrim",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 0, 0, 0, 255 },
+			},
+			{
+				.name = "bright-tint",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 0, 0, 0, 0 },
+			},
+			{
+				.name = "dark-tint",
+				.tint = { 0, 0, 0, 255 },
+				.scrim = { 0, 0, 0, 0 },
+			},
+			{
+				.name = "bright-partial-scrim",
+				.tint = { 255, 220, 180, 255 },
+				.scrim = { 255, 255, 255, 128 },
+			},
+			{
+				.name = "dark-partial-scrim",
+				.tint = { 40, 60, 90, 255 },
+				.scrim = { 0, 0, 0, 160 },
+			},
+		};
+		RLColor clear = { 0, 0, 0, 0 };
+		skin::set_surface_image(skin::SurfaceId.PANEL, "panel.png", settings::SettingLayer.PROJECT);
+		int[2] theme_indices = {
+			theme::index_by_name("yun_dark"),
+			theme::index_by_name("yun_light"),
+		};
+		for (usz ti = 0; ti < theme_indices.len; ti++)
+		{
+			theme::set_index(theme_indices[ti]);
+			for (usz pi = 0; pi < SURFACE_TEST_PRESETS.len; pi++)
+			{
+				skin::set_preset(SURFACE_TEST_PRESETS[pi], settings::SettingLayer.PROJECT);
+				for (usz si = 0; si < scenarios.len; si++)
+				{
+					ui_surface_helpers::SurfaceContrastScenario scenario = scenarios[si];
+					skin::set_surface_tint(skin::SurfaceId.PANEL, scenario.tint, settings::SettingLayer.PROJECT);
+					skin::set_surface_scrim(skin::SurfaceId.PANEL, scenario.scrim, settings::SettingLayer.PROJECT);
+					style::sync_chrome();
+					Theme* t                    = theme::current();
+					ui::PanelStyle panel_style  = palette::palette_panel_style();
+					RLColor base                = theme::blend(panel_style.fill, t.window_bg);
+					skin::SurfaceConfig cfg     = skin::surface(skin::SurfaceId.PANEL);
+					skin::SurfaceBackdrop panel = palette::palette_panel_backdrop();
+					if (((int)scenario.scrim[3] & 0xFF) == 255)
+					{
+						assert(surface_same_rgba(panel.dark, scenario.scrim));
+						assert(surface_same_rgba(panel.bright, scenario.scrim));
+					}
+					ui::TextFieldStyle field = palette::palette_field_style();
+					ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, field.bg, field.text, 4.5f);
+					ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, field.bg, field.placeholder, 3.2f);
+					ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, field.bg, field.caret, 4.5f);
+
+					ui::ListRowStyle row            = palette::palette_row_style();
+					skin::SurfaceBackdrop normal_bd = palette::palette_row_backdrop(ui::ControlState.NORMAL, row);
+					ui_surface_helpers::surface_assert_contrast_pair(row.meta, normal_bd, 3.2f);
+					ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, clear, row.meta, 3.2f);
+					skin::SurfaceBackdrop hover_bd = palette::palette_row_backdrop(ui::ControlState.HOVER, row);
+					ui_surface_helpers::surface_assert_contrast_pair(row.text, hover_bd, 4.5f);
+					ui_surface_helpers::surface_assert_overlay_contrast(
+						cfg,
+						base,
+						ui::list_row_fill(ui::ControlState.SELECTED, row),
+						row.text_selected,
+						4.5f
+					);
+					ui_surface_helpers::surface_assert_overlay_contrast(
+						cfg,
+						base,
+						ui::list_row_fill(ui::ControlState.DISABLED, row),
+						row.text_disabled,
+						2.2f
+					);
+
+					ui::ControlState[6] states = {
+						ui::ControlState.NORMAL,
+						ui::ControlState.HOVER,
+						ui::ControlState.PRESSED,
+						ui::ControlState.SELECTED,
+						ui::ControlState.TOGGLED,
+						ui::ControlState.DISABLED,
+					};
+					for (usz st = 0; st < states.len; st++)
+					{
+						ui::ControlState state       = states[st];
+						skin::SurfaceBackdrop row_bd = palette::palette_row_backdrop(state, row);
+						RLColor fill                 = ui::list_row_fill(state, row);
+						RLColor match_color          = palette::palette_match_color(row_bd);
+						ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, fill, match_color, 4.5f);
+						ui_surface_helpers::surface_assert_contrast_pair(match_color, row_bd, 4.5f);
+						bool enabled        = state != ui::ControlState.DISABLED;
+						RLColor label_color = palette::palette_label_color(enabled, state, row, row_bd);
+						float label_ratio   = enabled ? 4.5f : 2.2f;
+						ui_surface_helpers::surface_assert_contrast_pair(label_color, row_bd, label_ratio);
+						ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, fill, label_color, label_ratio);
+						RLColor shortcut_color = palette::palette_shortcut_color(state, enabled, row, row_bd);
+						bool selected_state    = state == ui::ControlState.SELECTED
+							|| state == ui::ControlState.TOGGLED;
+						float shortcut_ratio   = selected_state && enabled ? 4.5f : (enabled ? 3.2f : 2.2f);
+						ui_surface_helpers::surface_assert_contrast_pair(shortcut_color, row_bd, shortcut_ratio);
+						ui_surface_helpers::surface_assert_overlay_contrast(
+							cfg,
+							base,
+							fill,
+							shortcut_color,
+							shortcut_ratio
+						);
+					}
+
+					palette::PaletteEmptyColors empty = palette::palette_empty_state_colors();
+					ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, clear, empty.title, 3.2f);
+					ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, clear, empty.hint, 2.2f);
+					ui_surface_helpers::surface_assert_contrast_pair(empty.title, panel, 3.2f);
+					ui_surface_helpers::surface_assert_contrast_pair(empty.hint, panel, 2.2f);
+				}
+			}
+		}
+	};
+}
+
+fn void test_palette_app_surface_tint_scrim_contrast()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer test_support::reset_ui();
+		defer test_support::reset_theme();
+		defer skin::shutdown();
+
+		ui_surface_helpers::SurfaceContrastScenario[4] scenarios = {
+			{
+				.name = "white-scrim",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 255, 255, 255, 255 },
+			},
+			{
+				.name = "black-scrim",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 0, 0, 0, 255 },
+			},
+			{
+				.name = "bright-tint",
+				.tint = { 255, 255, 255, 255 },
+				.scrim = { 0, 0, 0, 0 },
+			},
+			{
+				.name = "dark-tint",
+				.tint = { 0, 0, 0, 255 },
+				.scrim = { 0, 0, 0, 0 },
+			},
+		};
+		RLColor clear = { 0, 0, 0, 0 };
+		skin::set_surface_image(skin::SurfaceId.APP, "app.png", settings::SettingLayer.PROJECT);
+		int[2] theme_indices = {
+			theme::index_by_name("yun_dark"),
+			theme::index_by_name("yun_light"),
+		};
+		for (usz ti = 0; ti < theme_indices.len; ti++)
+		{
+			theme::set_index(theme_indices[ti]);
+			for (usz pi = 0; pi < SURFACE_TEST_PRESETS.len; pi++)
+			{
+				skin::set_preset(SURFACE_TEST_PRESETS[pi], settings::SettingLayer.PROJECT);
+				for (usz si = 0; si < scenarios.len; si++)
+				{
+					ui_surface_helpers::SurfaceContrastScenario scenario = scenarios[si];
+					skin::set_surface_tint(skin::SurfaceId.APP, scenario.tint, settings::SettingLayer.PROJECT);
+					skin::set_surface_scrim(skin::SurfaceId.APP, scenario.scrim, settings::SettingLayer.PROJECT);
+					style::sync_chrome();
+					Theme* t                    = theme::current();
+					ui::PanelStyle panel_style  = palette::palette_panel_style();
+					skin::SurfaceConfig app_cfg = skin::surface(skin::SurfaceId.APP);
+					skin::SurfaceBackdrop panel = palette::palette_panel_backdrop();
+					if (((int)scenario.scrim[3] & 0xFF) == 255)
+					{
+						RLColor expected = theme::blend(panel_style.fill, scenario.scrim);
+						assert(surface_same_rgba(panel.dark, expected));
+						assert(surface_same_rgba(panel.bright, expected));
+					}
+					ui::TextFieldStyle field = palette::palette_field_style();
+					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(
+						app_cfg,
+						t.window_bg,
+						panel_style.fill,
+						field.bg,
+						field.text,
+						4.5f
+					);
+					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(
+						app_cfg,
+						t.window_bg,
+						panel_style.fill,
+						field.bg,
+						field.placeholder,
+						3.2f
+					);
+					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(
+						app_cfg,
+						t.window_bg,
+						panel_style.fill,
+						field.bg,
+						field.caret,
+						4.5f
+					);
+					ui::ListRowStyle row              = palette::palette_row_style();
+					skin::SurfaceBackdrop selected_bd = palette::palette_row_backdrop(ui::ControlState.SELECTED, row);
+					ui_surface_helpers::surface_assert_contrast_pair(row.text_selected, selected_bd, 4.5f);
+					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(
+						app_cfg,
+						t.window_bg,
+						panel_style.fill,
+						ui::list_row_fill(ui::ControlState.SELECTED, row),
+						row.text_selected,
+						4.5f
+					);
+					RLColor match_color = palette::palette_match_color(selected_bd);
+					ui_surface_helpers::surface_assert_contrast_pair(match_color, selected_bd, 4.5f);
+					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(
+						app_cfg,
+						t.window_bg,
+						panel_style.fill,
+						ui::list_row_fill(ui::ControlState.SELECTED, row),
+						match_color,
+						4.5f
+					);
+					palette::PaletteEmptyColors empty = palette::palette_empty_state_colors();
+					ui_surface_helpers::surface_assert_contrast_pair(empty.title, panel, 3.2f);
+					ui_surface_helpers::surface_assert_contrast_pair(empty.hint, panel, 2.2f);
+					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(
+						app_cfg,
+						t.window_bg,
+						panel_style.fill,
+						clear,
+						empty.title,
+						3.2f
+					);
+					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(
+						app_cfg,
+						t.window_bg,
+						panel_style.fill,
+						clear,
+						empty.hint,
+						2.2f
+					);
+				}
+			}
+		}
+	};
+}
+
+fn void test_palette_shortcut_contrast_without_and_with_image()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer test_support::reset_ui();
+		defer test_support::reset_theme();
+		defer skin::shutdown();
+
+		ui::ControlState[6] states = {
+			ui::ControlState.NORMAL,
+			ui::ControlState.HOVER,
+			ui::ControlState.PRESSED,
+			ui::ControlState.SELECTED,
+			ui::ControlState.TOGGLED,
+			ui::ControlState.DISABLED,
+		};
+		int[2] theme_indices = {
+			theme::index_by_name("yun_dark"),
+			theme::index_by_name("yun_light"),
+		};
+		for (usz ti = 0; ti < theme_indices.len; ti++)
+		{
+			theme::set_index(theme_indices[ti]);
+			for (usz pi = 0; pi < SURFACE_TEST_PRESETS.len; pi++)
+			{
+				skin::set_preset(SURFACE_TEST_PRESETS[pi], settings::SettingLayer.PROJECT);
+				style::sync_chrome();
+				ui::ListRowStyle plain = palette::palette_row_style();
+				for (usz si = 0; si < states.len; si++)
+				{
+					ui::ControlState state         = states[si];
+					bool enabled                   = state != ui::ControlState.DISABLED;
+					skin::SurfaceBackdrop backdrop = palette::palette_row_backdrop(state, plain);
+					RLColor shortcut               = palette::palette_shortcut_color(state, enabled, plain, backdrop);
+					bool selected_state            = state == ui::ControlState.SELECTED
+						|| state == ui::ControlState.TOGGLED;
+					float ratio                    = selected_state ? 4.5f : (enabled ? 3.2f : 2.2f);
+					ui_surface_helpers::surface_assert_contrast_pair(shortcut, backdrop, ratio);
+				}
+				skin::SurfaceBackdrop selected_bd = palette::palette_row_backdrop(ui::ControlState.SELECTED, plain);
+				RLColor disabled_selected = palette::palette_shortcut_color(
+					ui::ControlState.SELECTED,
+					false,
+					plain,
+					selected_bd
+				);
+				ui_surface_helpers::surface_assert_contrast_pair(disabled_selected, selected_bd, 2.2f);
+			}
+		}
+
+		skin::set_surface_image(skin::SurfaceId.PANEL, "panel.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_scrim(skin::SurfaceId.PANEL, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
+		for (usz ti = 0; ti < theme_indices.len; ti++)
+		{
+			theme::set_index(theme_indices[ti]);
+			for (usz pi = 0; pi < SURFACE_TEST_PRESETS.len; pi++)
+			{
+				skin::set_preset(SURFACE_TEST_PRESETS[pi], settings::SettingLayer.PROJECT);
+				style::sync_chrome();
+				Theme* t                   = theme::current();
+				ui::PanelStyle panel_style = palette::palette_panel_style();
+				RLColor base               = theme::blend(panel_style.fill, t.window_bg);
+				skin::SurfaceConfig cfg    = skin::surface(skin::SurfaceId.PANEL);
+				ui::ListRowStyle row       = palette::palette_row_style();
+				for (usz si = 0; si < states.len; si++)
+				{
+					ui::ControlState state         = states[si];
+					bool enabled                   = state != ui::ControlState.DISABLED;
+					skin::SurfaceBackdrop backdrop = palette::palette_row_backdrop(state, row);
+					RLColor shortcut               = palette::palette_shortcut_color(state, enabled, row, backdrop);
+					bool selected_state            = state == ui::ControlState.SELECTED
+						|| state == ui::ControlState.TOGGLED;
+					float ratio                    = selected_state ? 4.5f : (enabled ? 3.2f : 2.2f);
+					ui_surface_helpers::surface_assert_contrast_pair(shortcut, backdrop, ratio);
+					ui_surface_helpers::surface_assert_overlay_contrast(
+						cfg,
+						base,
+						ui::list_row_fill(state, row),
+						shortcut,
+						ratio
+					);
+				}
+				skin::SurfaceBackdrop selected_bd = palette::palette_row_backdrop(ui::ControlState.SELECTED, row);
+				RLColor disabled_selected = palette::palette_shortcut_color(
+					ui::ControlState.SELECTED,
+					false,
+					row,
+					selected_bd
+				);
+				ui_surface_helpers::surface_assert_contrast_pair(disabled_selected, selected_bd, 2.2f);
+				ui_surface_helpers::surface_assert_overlay_contrast(
+					cfg,
+					base,
+					ui::list_row_fill(ui::ControlState.SELECTED, row),
+					disabled_selected,
+					2.2f
+				);
+			}
+		}
+	};
+}
+
+fn void test_palette_query_match_highlight_readability()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer test_support::reset_ui();
+		defer test_support::reset_theme();
+		defer skin::shutdown();
+
+		theme::set_by_name("yun_dark");
+		skin::set_surface_image(skin::SurfaceId.PANEL, "panel.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_scrim(skin::SurfaceId.PANEL, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
+		style::sync_chrome();
+		ui::ListRowStyle row           = palette::palette_row_style();
+		skin::SurfaceBackdrop selected = palette::palette_row_backdrop(ui::ControlState.SELECTED, row);
+		RLColor adjusted               = palette::palette_match_color(selected);
+		RLColor raw                    = theme::current().panel_match;
+		assert(theme::contrast(raw, selected.dark) < 4.5f);
+		assert(theme::contrast(adjusted, selected.dark) >= 4.5f);
+		assert(theme::contrast(adjusted, selected.bright) >= 4.5f);
+
+		skin::set_surface_scrim(skin::SurfaceId.PANEL, { 0, 0, 0, 255 }, settings::SettingLayer.PROJECT);
+		theme::set_by_name("yun_light");
+		style::sync_chrome();
+		row = palette::palette_row_style();
+		selected = palette::palette_row_backdrop(ui::ControlState.SELECTED, row);
+		adjusted = palette::palette_match_color(selected);
+		raw = theme::current().panel_match;
+		assert(theme::contrast(raw, selected.dark) < 4.5f);
+		assert(theme::contrast(adjusted, selected.dark) >= 4.5f);
+		assert(theme::contrast(adjusted, selected.bright) >= 4.5f);
 	};
 }
 

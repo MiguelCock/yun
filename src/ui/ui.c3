@@ -425,6 +425,19 @@ fn RLColor surface_overlay_fill(RLColor fill, int alpha, skin::SurfaceId surface
 	return surface_with_alpha(fill, alpha);
 }
 
+fn skin::SurfaceBackdrop surface_app_backdrop()
+{
+	Theme* t                   = theme::current();
+	skin::SurfaceBackdrop base = skin::surface_backdrop_solid(t.window_bg);
+	return skin::surface_backdrop_apply(base, t.window_bg, skin::SurfaceId.APP);
+}
+
+fn RLColor surface_readable_color(RLColor fg, skin::SurfaceBackdrop backdrop, float min_ratio)
+{
+	RLColor[2] backgrounds = { backdrop.dark, backdrop.bright };
+	return theme::ensure_contrast_many(fg, backgrounds[..], min_ratio);
+}
+
 fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
 {
 	return surface_base_color(fill, skin::surface_ready(surface));
@@ -738,7 +751,7 @@ fn void draw_scrollbar(
 	bool hovered = pointer_in(track, rl::get_mouse_position());
 	rounded_rect(thumb, radius, hovered ? hover_color : thumb_color);
 }
-fn void empty_state(RLFont font, Rect area, String title, String hint)
+fn void empty_state_styled(RLFont font, Rect area, String title, String hint, RLColor title_color, RLColor hint_color)
 {
 	float title_size = (float)tpx(16);
 	float hint_size  = (float)tpx(13);
@@ -749,14 +762,7 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 	{
 		ZString title_z = title.zstr_tcopy();
 		float title_w   = rl::measure_text_ex(font, title_z, title_size, 0.0f)[0];
-		rl::draw_text_ex(
-			font,
-			title_z,
-			{ area.x + (area.width - title_w) * 0.5f, y },
-			title_size,
-			0.0f,
-			theme::current().panel_dim
-		);
+		rl::draw_text_ex(font, title_z, { area.x + (area.width - title_w) * 0.5f, y }, title_size, 0.0f, title_color);
 		if (hint.len > 0)
 		{
 			ZString hint_z = hint.zstr_tcopy();
@@ -767,10 +773,16 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 				{ area.x + (area.width - hint_w) * 0.5f, y + title_size + gap },
 				hint_size,
 				0.0f,
-				theme::current().panel_disabled
+				hint_color
 			);
 		}
 	};
+}
+
+fn void empty_state(RLFont font, Rect area, String title, String hint)
+{
+	Theme* t = theme::current();
+	empty_state_styled(font, area, title, hint, t.panel_dim, t.panel_disabled);
 }
 
 fn void loading_state(RLFont font, Rect area, String label)

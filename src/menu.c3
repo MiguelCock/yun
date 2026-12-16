@@ -228,13 +228,39 @@ fn RLColor menu_selected_fill()
 	return ui::surface_overlay_fill(t.panel_selected, ui::SURFACE_SELECTED_ALPHA, skin::SurfaceId.MENU);
 }
 
+fn skin::SurfaceBackdrop menu_panel_backdrop()
+{
+	ui::PanelStyle style = menu_panel_style();
+	return skin::surface_backdrop_apply(ui::surface_app_backdrop(), style.fill, style.surface);
+}
+
+fn RLColor menu_text_color()
+{
+	Theme* t = theme::current();
+	if (!skin::has_image(skin::SurfaceId.MENU)) return t.panel_text;
+	return ui::surface_readable_color(t.panel_text, menu_panel_backdrop(), 4.5f);
+}
+
+fn RLColor menu_disabled_text_color()
+{
+	Theme* t = theme::current();
+	if (!skin::has_image(skin::SurfaceId.MENU)) return t.panel_disabled;
+	return ui::surface_readable_color(t.panel_disabled, menu_panel_backdrop(), 2.2f);
+}
+
 fn RLColor menu_selected_text_color()
 {
 	Theme* t     = theme::current();
 	RLColor fill = menu_selected_fill();
-	if (((int)fill[3] & 0xFF) == 255) return t.selection_text;
-	RLColor backdrop = theme::blend(fill, t.panel_bg_alt);
-	return theme::ensure_contrast(t.selection_text, backdrop, 4.5f);
+	if (!skin::has_image(skin::SurfaceId.MENU))
+	{
+		if (((int)fill[3] & 0xFF) == 255) return t.selection_text;
+		RLColor backdrop = theme::blend(fill, t.panel_bg_alt);
+		return theme::ensure_contrast(t.selection_text, backdrop, 4.5f);
+	}
+	skin::SurfaceBackdrop panel    = menu_panel_backdrop();
+	skin::SurfaceBackdrop selected = skin::surface_backdrop_fill(panel, fill);
+	return ui::surface_readable_color(t.selection_text, selected, 4.5f);
 }
 
 fn void Menu.draw(&self)
@@ -242,10 +268,11 @@ fn void Menu.draw(&self)
 	if (!self.open) return;
 
 	Rect panel            = self.panel_rect();
-	Theme* t              = theme::current();
 	ui::PanelStyle style  = menu_panel_style();
 	RLColor selected_fill = menu_selected_fill();
 	RLColor selected_text = menu_selected_text_color();
+	RLColor normal_text   = menu_text_color();
+	RLColor disabled_text = menu_disabled_text_color();
 	ui::panel_draw(panel, style);
 	for (int i = 0; i < self.rows(); i++)
 	{
@@ -262,9 +289,7 @@ fn void Menu.draw(&self)
 				selected_fill
 			);
 		}
-		RLColor text_color = self.enabled[(sz)i]
-			? (i == self.selected ? selected_text : t.panel_text)
-			: t.panel_disabled;
+		RLColor text_color = self.enabled[(sz)i] ? (i == self.selected ? selected_text : normal_text) : disabled_text;
 		rl::draw_text_ex(
 			ui::font(),
 			(ZString)self.items[(sz)i].ptr,

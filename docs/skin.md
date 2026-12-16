@@ -80,7 +80,20 @@ so each frame fills the surface at its full size and animates using `speed`
 - `selected` (default) — app, top-bar, panel, menu, console, and minimap images always render; card and folder images render only for the selected, focused, or current item.
 - `all` — every surface renders its wallpaper.
 
-Surface images always render at **25% opacity**, and animated images always play at **24 FPS**. Images are composited over the surface fill; translucent fills (such as glass or image-backed overlays) can blend with the canvas behind them, and `scrim` remains an optional overlay.
+Surface images always render at **25% opacity**, and animated images always play at
+**24 FPS**. Images are composited over the surface fill; translucent fills (such as
+glass or image-backed overlays) can blend with the canvas behind them, and `scrim`
+remains an optional overlay.
+
+Menus and the command palette choose text, selection, disabled, empty-state, and
+query-match contrast against the worst-case composited backdrop: underlying app and
+surface fills, the 25% image layer (dark and bright image extremes plus uncovered
+fill), `tint`, and `scrim`. If the theme ink cannot satisfy the target contrast on
+both image extremes, the highest-contrast extreme ink is selected. Default
+no-image visuals keep their derived theme colors except where the selected row or
+query-match accent needs the same contrast correction. Tests cover dark and light
+themes, all six presets, bright and dark tints and scrims, and palette shortcuts
+with and without backdrop images.
 
 ## Surfaces
 

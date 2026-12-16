@@ -1051,6 +1051,74 @@ fn RLColor ensure_contrast(RLColor fg, RLColor bg, float min_ratio)
 	return target;
 }
 
+fn RLColor ensure_contrast_many(RLColor fg, RLColor[] backgrounds, float min_ratio)
+{
+	if (backgrounds.len == 0) return { fg[0], fg[1], fg[2], 255 };
+	bool ok = true;
+	for (usz i = 0; i < backgrounds.len; i++)
+	{
+		if (contrast(fg, backgrounds[i]) < min_ratio)
+		{
+			ok = false;
+			break;
+		}
+	}
+	if (ok) return { fg[0], fg[1], fg[2], 255 };
+	RLColor dark    = { 12, 14, 18, 255 };
+	RLColor light   = { 250, 252, 255, 255 };
+	float dark_min  = contrast(dark, backgrounds[0]);
+	float light_min = contrast(light, backgrounds[0]);
+	for (usz i = 1; i < backgrounds.len; i++)
+	{
+		float dr = contrast(dark, backgrounds[i]);
+		if (dr < dark_min) dark_min = dr;
+		float lr = contrast(light, backgrounds[i]);
+		if (lr < light_min) light_min = lr;
+	}
+	RLColor target = dark_min >= light_min ? dark : light;
+	float best_min = dark_min >= light_min ? dark_min : light_min;
+	if (best_min < min_ratio)
+	{
+		RLColor black   = { 0, 0, 0, 255 };
+		RLColor white   = { 255, 255, 255, 255 };
+		float black_min = contrast(black, backgrounds[0]);
+		float white_min = contrast(white, backgrounds[0]);
+		for (usz i = 1; i < backgrounds.len; i++)
+		{
+			float br = contrast(black, backgrounds[i]);
+			if (br < black_min) black_min = br;
+			float wr = contrast(white, backgrounds[i]);
+			if (wr < white_min) white_min = wr;
+		}
+		if (black_min > best_min)
+		{
+			best_min = black_min;
+			target = black;
+		}
+		if (white_min > best_min)
+		{
+			best_min = white_min;
+			target = white;
+		}
+	}
+	for (int i = 1; i <= 16; i++)
+	{
+		RLColor mixed = mix(fg, target, (float)i / 16.0f);
+		mixed[3] = 255;
+		bool pass = true;
+		for (usz j = 0; j < backgrounds.len; j++)
+		{
+			if (contrast(mixed, backgrounds[j]) < min_ratio)
+			{
+				pass = false;
+				break;
+			}
+		}
+		if (pass) return mixed;
+	}
+	return target;
+}
+
 fn void init()
 {
 	if (active_ready) return;
