@@ -262,7 +262,8 @@ fn void Menu.draw(&self)
 				selected_fill
 			);
 		}
-		RLColor text_color = self.enabled[(sz)i] ? (i == self.selected ? selected_text : t.panel_text)
+		RLColor text_color = self.enabled[(sz)i]
+			? (i == self.selected ? selected_text : t.panel_text)
 			: t.panel_disabled;
 		rl::draw_text_ex(
 			ui::font(),

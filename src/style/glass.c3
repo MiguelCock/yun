@@ -65,8 +65,10 @@ fn void glass_profile_theme(Theme* base, Theme* out)
 	for (int i = 0; i < 4; i++)
 	{
 		style_prepare_chrome(base, out, accent, tint, 0.12f, 0.24f, 0.42f, 200, 170);
-		if (style_polarity_ok(base, out.panel_bg) && style_polarity_ok(base, out.header_bg)
-			&& style_polarity_ok(base, out.topbar_bg)) break;
+		if (style_polarity_ok(
+			base,
+			out.panel_bg
+		) && style_polarity_ok(base, out.header_bg) && style_polarity_ok(base, out.topbar_bg)) break;
 		tint = style_polar_surface(base, base.panel_bg, tint, 0.5f);
 	}
 	out.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 80 : 42));
@@ -118,16 +120,26 @@ fn CardLook glass_card_look(Theme* base)
 	RLColor eff_pressed = theme::blend(ui_pressed, eff_title);
 	RLColor ui_bg       = glass_worst_bg(accent, eff_title, eff_hover);
 	ui_bg = glass_worst_bg(accent, ui_bg, eff_pressed);
-	RLColor ui_text       = theme::ensure_contrast(accent, ui_bg, 3.5f);
-	RLColor dirty         = glass_readable(theme::mix(base.card_dirty, base.palette_yellow, 0.2f), eff_title, eff_body, 3.0f);
-	RLColor role_secret   = glass_readable(base.palette_red, eff_body, eff_title, 3.0f);
-	RLColor role_image    = glass_readable(base.palette_sky, eff_body, eff_title, 3.0f);
-	RLColor role_document = glass_readable(theme::mix(base.palette_yellow, base.palette_orange, 0.3f), eff_body, eff_title, 3.0f);
-	RLColor role_config   = glass_readable(base.palette_orange, eff_body, eff_title, 3.0f);
-	RLColor role_default  = glass_readable(theme::mix(base.fg_subtle, base.palette_sky, 0.08f), eff_body, eff_title, 3.0f);
-	RLColor cover_fill    = style_polar_surface(base, base.card_body, accent, 0.06f);
-	RLColor cover_bg      = theme::with_alpha(cover_fill, 150);
-	RLColor cover_ink     = theme::ensure_contrast(base.card_text, style_effective(cover_bg, base), 4.5f);
+	RLColor ui_text = theme::ensure_contrast(accent, ui_bg, 3.5f);
+	RLColor dirty = glass_readable(theme::mix(base.card_dirty, base.palette_yellow, 0.2f), eff_title, eff_body, 3.0f);
+	RLColor role_secret = glass_readable(base.palette_red, eff_body, eff_title, 3.0f);
+	RLColor role_image = glass_readable(base.palette_sky, eff_body, eff_title, 3.0f);
+	RLColor role_document = glass_readable(
+		theme::mix(base.palette_yellow, base.palette_orange, 0.3f),
+		eff_body,
+		eff_title,
+		3.0f
+	);
+	RLColor role_config = glass_readable(base.palette_orange, eff_body, eff_title, 3.0f);
+	RLColor role_default = glass_readable(
+		theme::mix(base.fg_subtle, base.palette_sky, 0.08f),
+		eff_body,
+		eff_title,
+		3.0f
+	);
+	RLColor cover_fill = style_polar_surface(base, base.card_body, accent, 0.06f);
+	RLColor cover_bg   = theme::with_alpha(cover_fill, 150);
+	RLColor cover_ink  = theme::ensure_contrast(base.card_text, style_effective(cover_bg, base), 4.5f);
 	return {
 		.body = body,
 		.title = title,

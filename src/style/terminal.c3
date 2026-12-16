@@ -138,7 +138,7 @@ fn void terminal_card_theme(Theme* base, Theme* out)
 	RLColor eff_body  = style_effective(body, base);
 	RLColor eff_title = style_effective(title, base);
 	RLColor accent    = terminal_accent(base, eff_body);
-	RLColor border = theme::ensure_contrast(theme::mix(base.card_border, accent, 0.45f), eff_body, 1.8f);
+	RLColor border    = theme::ensure_contrast(theme::mix(base.card_border, accent, 0.45f), eff_body, 1.8f);
 	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
 	out.icon_tint = out.card_text;
 	out.card_dirty = theme::ensure_contrast(theme::mix(base.card_dirty, base.palette_yellow, 0.25f), eff_title, 4.5f);
@@ -149,14 +149,14 @@ fn void terminal_card_theme(Theme* base, Theme* out)
 
 fn CardLook terminal_card_look(Theme* base)
 {
-	bool dark         = style_is_dark(base);
-	RLColor green     = terminal_green(base);
-	RLColor body      = style_polar_surface(base, base.card_body, green, dark ? 0.12f : 0.08f);
-	RLColor title     = style_polar_surface(base, base.card_title, green, dark ? 0.10f : 0.06f);
-	RLColor body_eff  = style_effective(body, base);
-	RLColor title_eff = style_effective(title, base);
-	RLColor accent    = terminal_accent(base, body_eff);
-	RLColor border = theme::ensure_contrast(theme::mix(base.card_border, accent, 0.50f), body_eff, 1.8f);
+	bool dark          = style_is_dark(base);
+	RLColor green      = terminal_green(base);
+	RLColor body       = style_polar_surface(base, base.card_body, green, dark ? 0.12f : 0.08f);
+	RLColor title      = style_polar_surface(base, base.card_title, green, dark ? 0.10f : 0.06f);
+	RLColor body_eff   = style_effective(body, base);
+	RLColor title_eff  = style_effective(title, base);
+	RLColor accent     = terminal_accent(base, body_eff);
+	RLColor border     = theme::ensure_contrast(theme::mix(base.card_border, accent, 0.50f), body_eff, 1.8f);
 	RLColor ink        = theme::ensure_contrast(base.card_text, body_eff, 4.5f);
 	RLColor ui_hover   = theme::mix(title, accent, 0.16f);
 	RLColor ui_pressed = theme::mix(title, accent, 0.28f);
@@ -332,13 +332,13 @@ fn FolderLook terminal_folder_look(Theme* base, skin::FolderStyle shape)
 		front = style_polar_surface(base, front, base.card_title, 0.20f);
 		label = style_polar_surface(base, label, base.card_title, 0.16f);
 	}
-	RLColor eff_body  = style_effective(body, base);
-	RLColor eff_panel = style_effective(panel, base);
-	RLColor eff_label = style_effective(label, base);
-	RLColor border = theme::ensure_contrast(theme::mix(base.cluster_border, green, 0.55f), eff_body, 1.8f);
-	RLColor text = theme::ensure_contrast(theme::mix(base.cluster_text, green, 0.20f), eff_panel, 4.5f);
+	RLColor eff_body   = style_effective(body, base);
+	RLColor eff_panel  = style_effective(panel, base);
+	RLColor eff_label  = style_effective(label, base);
+	RLColor border     = theme::ensure_contrast(theme::mix(base.cluster_border, green, 0.55f), eff_body, 1.8f);
+	RLColor text       = theme::ensure_contrast(theme::mix(base.cluster_text, green, 0.20f), eff_panel, 4.5f);
 	RLColor label_text = theme::ensure_contrast(theme::mix(base.cluster_text, green, 0.25f), eff_label, 4.5f);
-	RLColor accent = terminal_accent(base, eff_body);
+	RLColor accent     = terminal_accent(base, eff_body);
 	FolderLook look = {
 		.profile = StyleId.TERMINAL,
 		.style = shape,

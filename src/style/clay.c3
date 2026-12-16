@@ -67,9 +67,11 @@ fn void clay_profile_theme(Theme* base, Theme* out)
 	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, 0.12f, 255, 255);
 
 	RLColor panel = out.panel_bg;
-	RLColor shade = dark ? theme::mix(base.window_bg, base.shadow, 0.40f)
+	RLColor shade = dark
+		? theme::mix(base.window_bg, base.shadow, 0.40f)
 		: theme::mix(base.fg_subtle, base.card_title, 0.55f);
-	RLColor light = dark ? theme::mix(base.card_text, base.fg_subtle, 0.30f)
+	RLColor light = dark
+		? theme::mix(base.card_text, base.fg_subtle, 0.30f)
 		: theme::mix(base.card_body, base.card_title, 0.30f);
 
 	RLColor alt      = theme::mix(panel, shade, dark ? 0.35f : 0.22f);
@@ -96,7 +98,8 @@ fn void clay_profile_theme(Theme* base, Theme* out)
 	out.header_border = out.panel_border;
 	out.control_border = dark ? theme::mix(field, light, 0.18f) : theme::mix(field, shade, 0.25f);
 	out.separator = theme::mix(panel, shade, dark ? 0.30f : 0.16f);
-	out.topbar_border = dark ? theme::mix(out.topbar_bg, base.window_bg, 0.55f)
+	out.topbar_border = dark
+		? theme::mix(out.topbar_bg, base.window_bg, 0.55f)
 		: theme::mix(out.topbar_bg, shade, 0.24f);
 	out.tooltip_border = out.panel_border;
 	out.tooltip_bg = theme::mix(out.panel_bg, alt, 0.45f);
@@ -252,7 +255,8 @@ fn void clay_card_frame(CardFrame* f)
 	if (f.focused) pill_fill = theme::mix(pill_fill, look.focus, 0.07f);
 	s_rounded_rect(pill, pill_radius, pill_fill);
 	float glint_h = math::max(1.0f, 1.5f * f.px);
-	RLColor glint = f.focused ? theme::with_alpha(theme::mix(look.ornament, look.focus, 0.40f), 115)
+	RLColor glint = f.focused
+		? theme::with_alpha(theme::mix(look.ornament, look.focus, 0.40f), 115)
 		: theme::with_alpha(look.ornament, 82);
 	s_rounded_rect(
 		{

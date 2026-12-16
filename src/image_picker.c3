@@ -735,8 +735,8 @@ fn void ImagePicker.draw(&self)
 			panel.x + (float)ui::px(12),
 			(float)top,
 			(float)ui::tpx(16),
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	}
 	RLVector2 mouse =  rl::get_mouse_position();
 	bool mouse_down =  rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
@@ -787,7 +787,8 @@ fn void ImagePicker.draw(&self)
 		);
 		bool selected     = i == self.selected;
 		RLColor icon_tint = selected ? row_style.text_selected : theme::current().icon_tint;
-		bool has_icon     = entry.dir ? icons::draw_folder(false, leading.leading, icon_tint)
+		bool has_icon     = entry.dir
+			? icons::draw_folder(false, leading.leading, icon_tint)
 			: icons::draw_file(entry.path, leading.leading, icon_tint);
 		if (!has_icon)
 		{

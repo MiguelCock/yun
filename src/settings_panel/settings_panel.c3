@@ -881,7 +881,6 @@ fn settings::SettingLayer Panel.skin_source(&self, SkinItem item, config::Config
 		case SkinItem.SCRIM:
 		case SkinItem.SPEED:
 		case SkinItem.FPS:
-
 			{
 				int field = skin_field_for(item);
 				if (field < 0) return settings::SettingLayer.DEFAULT;
@@ -1091,7 +1090,6 @@ fn void Panel.change_skin(
 				layer
 			);
 		case SkinItem.SURFACE:
-
 			{
 				int count = (int)skin::SurfaceId.COUNT;
 				int next  = ((int)self.skin_surface + dir + count) % count;
@@ -1107,7 +1105,6 @@ fn void Panel.change_skin(
 			self.open_image_picker(project_open, project_root);
 			return;
 		case SkinItem.FIT:
-
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_fit(
@@ -1121,7 +1118,6 @@ fn void Panel.change_skin(
 		case SkinItem.FPS:
 			return;
 		case SkinItem.SPEED:
-
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_speed(
@@ -1317,7 +1313,6 @@ fn void Panel.reset_skin_selected(
 		case SkinItem.SCRIM:
 		case SkinItem.SPEED:
 		case SkinItem.FPS:
-
 			{
 				int field = skin_field_for(item);
 				if (field < 0) return;
@@ -1611,7 +1606,8 @@ fn void Panel.activate_setting(&self, config::Config* config, bool project_open,
 fn void Panel.toggle_scope(&self, bool project_open)
 {
 	if (!project_open) return;
-	self.scope = self.scope == settings::SettingLayer.PROJECT ? settings::SettingLayer.GLOBAL
+	self.scope = self.scope == settings::SettingLayer.PROJECT
+		? settings::SettingLayer.GLOBAL
 		: settings::SettingLayer.PROJECT;
 }
 

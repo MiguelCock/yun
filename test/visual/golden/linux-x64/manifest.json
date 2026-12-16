@@ -47,6 +47,10 @@
     { "name": "style-clay-light", "index": 39, "image": "style-clay-light.png", "snapshot": "snapshots/style-clay-light.json" },
     { "name": "style-terminal-light", "index": 40, "image": "style-terminal-light.png", "snapshot": "snapshots/style-terminal-light.json" },
     { "name": "panel-paper-light", "index": 41, "image": "panel-paper-light.png", "snapshot": "snapshots/panel-paper-light.json" },
-    { "name": "folder-far", "index": 42, "image": "folder-far.png", "snapshot": "snapshots/folder-far.json" }
+    { "name": "folder-far", "index": 42, "image": "folder-far.png", "snapshot": "snapshots/folder-far.json" },
+    { "name": "focus-backdrop", "index": 43, "image": "focus-backdrop.png", "snapshot": "snapshots/focus-backdrop.json" },
+    { "name": "menu-image", "index": 44, "image": "menu-image.png", "snapshot": "snapshots/menu-image.json" },
+    { "name": "palette-image", "index": 45, "image": "palette-image.png", "snapshot": "snapshots/palette-image.json" },
+    { "name": "card-surfaces", "index": 46, "image": "card-surfaces.png", "snapshot": "snapshots/card-surfaces.json" }
   ]
 }

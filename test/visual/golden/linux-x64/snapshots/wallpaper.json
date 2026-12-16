@@ -29,6 +29,6 @@
     "image_scope": "all",
     "app_image": false,
     "card_image": true,
-    "card_opacity": 0.350
+    "card_opacity": 0.250
   }
 }
