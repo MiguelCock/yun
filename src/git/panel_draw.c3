@@ -107,8 +107,15 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 	};
 	ui::TextFieldStyle field_style = ui::text_field_style();
 	ui::rounded_rect(message, field_style.radius, field_style.bg);
-	RLColor border = self.commit_focus ? field_style.focus_border : field_style.border;
-	ui::rounded_rect_lines(message, field_style.radius, 1.0f, border);
+	if (field_style.border_enabled)
+	{
+		RLColor border = self.commit_focus ? field_style.focus_border : field_style.border;
+		ui::rounded_rect_lines(message, field_style.radius, 1.0f, border);
+	}
+	else if (self.commit_focus)
+	{
+		ui::focus_ring(message);
+	}
 	if (ui::pointer_in(message, rl::get_mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
@@ -226,9 +233,8 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_size)
 {
 	if (!self.branch_open) return;
-	Rect panel = self.rect(canvas);
 	Rect modal = self.branch_modal_rect(canvas);
-	ui::modal_scrim(panel);
+	ui::modal_scrim_full();
 	ui::modal_panel(modal);
 	rl::draw_text_ex(
 		ui::font(),
@@ -573,7 +579,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 
 	if (self.confirm_open)
 	{
-		ui::modal_scrim(panel);
+		ui::modal_scrim_full();
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(150.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(50.0f),
@@ -615,7 +621,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 
 	if (self.error_open)
 	{
-		ui::modal_scrim(panel);
+		ui::modal_scrim_full();
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(90.0f),

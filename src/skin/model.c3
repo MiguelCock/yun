@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::object;
 import std::io::path;
 import std::math;
+import std::os::env;
 import yun::language;
 import yun::settings;
 import yun::theme;
@@ -190,6 +191,40 @@ fn String format_color(Allocator allocator, RLColor color)
 	);
 }
 
+fn bool image_path_letter(char c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+fn bool image_path_absolute(String image, bool windows_style)
+{
+	if (image.len == 0) return false;
+	if (!windows_style) return image[0] == '/';
+	if (image[0] == '/' || image[0] == '\\') return true;
+	return image.len >= 3 && image_path_letter(image[0]) && image[1] == ':' && (image[2] == '/' || image[2] == '\\');
+}
+
+fn bool image_path_windows_style()
+{
+	$if env::WIN32:
+		return true;
+	$else
+		return false;
+	$endif
+}
+
+fn String resolve_image_path(Allocator allocator, String image, String base, bool windows_style)
+{
+	if (image.len == 0) return "";
+	if (image_path_absolute(image, windows_style)) return image.copy(allocator);
+	@pool()
+	{
+		Path? resolved = ((Path)base).append(tmem, image);
+		if (catch err = resolved) return image.copy(allocator);
+		return ((String)resolved).copy(allocator);
+	};
+}
+
 fn void set_image(SurfaceConfig* cfg, String image, String base)
 {
 	if (cfg.image.len) cfg.image.free(g_allocator);
@@ -198,21 +233,16 @@ fn void set_image(SurfaceConfig* cfg, String image, String base)
 	cfg.path = "";
 	if (image.len == 0) return;
 	cfg.image = image.copy(g_allocator);
-	if (image[0] == '/' || (image.len > 1 && image[1] == ':'))
-	{
-		cfg.path = image.copy(g_allocator);
-		return;
-	}
-	@pool()
-	{
-		Path? resolved = ((Path)base).append(tmem, image);
-		if (catch err = resolved)
-		{
-			cfg.path = image.copy(g_allocator);
-			return;
-		}
-		cfg.path = ((String)resolved).copy(g_allocator);
-	};
+	cfg.path = resolve_image_path(g_allocator, image, base, image_path_windows_style());
+}
+
+fn String surface_layer_path(Allocator allocator, SurfaceId id, settings::SettingLayer layer)
+{
+	SkinLayer* target = layer_for(layer);
+	if (target == null) return "";
+	SurfaceOverride* over = &target.surfaces[(int)id];
+	if (!over.image_set || over.image.len == 0) return "";
+	return resolve_image_path(allocator, over.image, target.base, image_path_windows_style());
 }
 
 fn void set_layer_base(SkinLayer* layer, String base)
@@ -250,11 +280,6 @@ fn void apply_surface_override(SurfaceOverride* over, Object* value)
 		over.fit = fit_for_name(fit);
 		over.fit_set = true;
 	}
-	if (try opacity = value.get_float("opacity"))
-	{
-		over.opacity = math::clamp((float)opacity, 0.0f, 1.0f);
-		over.opacity_set = true;
-	}
 	if (try tint = value.get_string("tint"))
 	{
 		if (color_valid(tint))
@@ -275,11 +300,6 @@ fn void apply_surface_override(SurfaceOverride* over, Object* value)
 	{
 		over.speed = math::max(0.0f, (float)speed);
 		over.speed_set = true;
-	}
-	if (try fps = value.get_float("fps"))
-	{
-		over.fps = math::max(1.0f, (float)fps);
-		over.fps_set = true;
 	}
 }
 
@@ -381,7 +401,7 @@ fn bool surface_field_set(SkinLayer* layer, SurfaceId id, SurfaceField field)
 		case SurfaceField.FIT:
 			return over.fit_set;
 		case SurfaceField.OPACITY:
-			return over.opacity_set;
+			return false;
 		case SurfaceField.TINT:
 			return over.tint_set;
 		case SurfaceField.SCRIM:
@@ -389,7 +409,7 @@ fn bool surface_field_set(SkinLayer* layer, SurfaceId id, SurfaceField field)
 		case SurfaceField.SPEED:
 			return over.speed_set;
 		case SurfaceField.FPS:
-			return over.fps_set;
+			return false;
 		case SurfaceField.COUNT:
 			return false;
 	}
@@ -404,8 +424,7 @@ fn settings::SettingLayer surface_source(SurfaceId id, SurfaceField field)
 
 fn bool surface_override_any(SurfaceOverride* over)
 {
-	return over.image_set || over.fit_set || over.opacity_set || over.tint_set || over.scrim_set || over.speed_set
-		|| over.fps_set;
+	return over.image_set || over.fit_set || over.tint_set || over.scrim_set || over.speed_set;
 }
 
 fn settings::SettingLayer surface_source_any(SurfaceId id)
@@ -598,13 +617,6 @@ fn void write_json(DString* out, settings::SettingLayer layer)
 				out.append_char(':');
 				append_json_string(out, fit_name(over.fit));
 			}
-			if (over.opacity_set)
-			{
-				if (!field_first) out.append_char(',');
-				field_first = false;
-				append_json_string(out, "opacity");
-				(void)out.appendf(":%.3f", (double)over.opacity);
-			}
 			if (over.tint_set)
 			{
 				if (!field_first) out.append_char(',');
@@ -632,12 +644,6 @@ fn void write_json(DString* out, settings::SettingLayer layer)
 				append_json_string(out, "speed");
 				(void)out.appendf(":%.3f", (double)over.speed);
 			}
-			if (over.fps_set)
-			{
-				if (!field_first) out.append_char(',');
-				append_json_string(out, "fps");
-				(void)out.appendf(":%.3f", (double)over.fps);
-			}
 			out.append_char('}');
 		}
 		out.append_char('}');
@@ -646,111 +652,99 @@ fn void write_json(DString* out, settings::SettingLayer layer)
 }
 
 
-fn RLColor adjust_language_color(RLColor c)
-{
-	RLColor bg = theme::current().window_bg;
-	float lum  = (0.2126f * (float)(int)bg[0] + 0.7152f * (float)(int)bg[1] + 0.0722f * (float)(int)bg[2]) / 255.0f;
-	if (lum > 0.5f)
-	{
-		c[0] = (char)((int)c[0] * 55 / 100);
-		c[1] = (char)((int)c[1] * 55 / 100);
-		c[2] = (char)((int)c[2] * 55 / 100);
-	}
-	return c;
-}
-
 fn RLColor language_color(String path)
 {
-	RLColor c = theme::current().panel_dim;
+	Theme* t  = theme::current();
+	RLColor c = t.panel_dim;
 	switch (language::language_for_path(path))
 	{
 		case language::Language.C3:
-			c = { 108, 182, 255, 255 };
+			c = t.palette_blue;
 		case language::Language.C:
 		case language::Language.CPP:
-			c = { 122, 162, 247, 255 };
+			c = t.palette_sky;
 		case language::Language.PYTHON:
-			c = { 247, 201, 72, 255 };
+			c = t.palette_yellow;
 		case language::Language.JAVASCRIPT:
-			c = { 247, 223, 30, 255 };
+			c = t.palette_yellow;
 		case language::Language.TYPESCRIPT:
 		case language::Language.TSX:
-			c = { 74, 163, 255, 255 };
+			c = t.palette_blue;
 		case language::Language.GO:
-			c = { 0, 173, 216, 255 };
+			c = t.palette_cyan;
 		case language::Language.RUST:
-			c = { 222, 165, 132, 255 };
+			c = t.palette_peach;
 		case language::Language.ZIG:
-			c = { 247, 164, 29, 255 };
+			c = t.palette_orange;
 		case language::Language.ODIN:
-			c = { 199, 125, 255, 255 };
+			c = t.palette_purple;
 		case language::Language.V:
-			c = { 93, 156, 236, 255 };
+			c = t.palette_purple;
 		case language::Language.NIM:
-			c = { 255, 230, 102, 255 };
+			c = t.palette_yellow;
 		case language::Language.JAVA:
-			c = { 231, 111, 0, 255 };
+			c = t.palette_orange;
 		case language::Language.KOTLIN:
-			c = { 169, 123, 255, 255 };
+			c = t.palette_purple;
 		case language::Language.SCALA:
-			c = { 194, 45, 64, 255 };
+			c = t.palette_red;
 		case language::Language.C_SHARP:
-			c = { 81, 43, 212, 255 };
+			c = t.palette_purple;
 		case language::Language.CSS:
 		case language::Language.SCSS:
 		case language::Language.SASS:
 		case language::Language.LESS:
-			c = { 86, 61, 124, 255 };
+			c = t.palette_orange;
 		case language::Language.HTML:
 		case language::Language.XML:
 		case language::Language.VUE:
-			c = { 227, 76, 38, 255 };
+			c = t.palette_red;
 		case language::Language.LUA:
-			c = { 81, 160, 255, 255 };
+			c = t.palette_blue;
 		case language::Language.PHP:
-			c = { 119, 123, 180, 255 };
+			c = t.palette_purple;
 		case language::Language.RUBY:
-			c = { 204, 52, 45, 255 };
+			c = t.palette_red;
 		case language::Language.R:
-			c = { 39, 109, 195, 255 };
+			c = t.palette_blue;
 		case language::Language.JULIA:
-			c = { 149, 88, 178, 255 };
+			c = t.palette_purple;
 		case language::Language.HASKELL:
-			c = { 93, 79, 133, 255 };
+			c = t.palette_purple;
 		case language::Language.GLEAM:
-			c = { 255, 175, 189, 255 };
+			c = t.palette_pink;
 		case language::Language.ERLANG:
-			c = { 169, 5, 51, 255 };
+			c = t.palette_rose;
 		case language::Language.ELIXIR:
-			c = { 110, 74, 126, 255 };
+			c = t.palette_purple;
 		case language::Language.DART:
-			c = { 0, 180, 171, 255 };
+			c = t.palette_teal;
 		case language::Language.MARKDOWN:
 		case language::Language.MARKDOWN_INLINE:
-			c = { 138, 180, 248, 255 };
+			c = t.palette_cyan;
 		case language::Language.SOL:
-			c = { 240, 160, 80, 255 };
+			c = t.palette_yellow;
 		case language::Language.JSON:
-			c = { 203, 203, 65, 255 };
+			c = t.palette_yellow;
 		case language::Language.YAML:
-			c = { 203, 23, 30, 255 };
+			c = t.palette_red;
 		case language::Language.TOML:
-			c = { 156, 66, 33, 255 };
+			c = t.palette_brown;
 		case language::Language.SQL:
-			c = { 227, 140, 0, 255 };
+			c = t.palette_orange;
 		case language::Language.BASH:
 		case language::Language.DOCKERFILE:
-			c = { 137, 224, 81, 255 };
+			c = t.palette_green;
 		case language::Language.NIX:
-			c = { 126, 211, 247, 255 };
+			c = t.palette_cyan;
 		case language::Language.GRAPHQL:
-			c = { 225, 0, 152, 255 };
+			c = t.palette_pink;
 		case language::Language.LATEX:
-			c = { 0, 128, 0, 255 };
+			c = t.palette_green;
 		case language::Language.DIFF:
-			c = { 100, 200, 140, 255 };
+			c = t.palette_green;
 		default:
 			break;
 	}
-	return adjust_language_color(c);
+	return c;
 }

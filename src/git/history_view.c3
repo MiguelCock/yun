@@ -189,13 +189,13 @@ fn int HistoryView.visible_files(&self, Canvas* canvas)
 fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 {
 	if (!self.open) return;
-	Rect screen = { .x = 0, .y = 0, .width = (float)rl::get_screen_width(), .height = (float)rl::get_screen_height() };
-	rl::draw_rectangle_rec(screen, theme::current().overlay_scrim);
-	Rect panel = self.rect(canvas);
-	ui::rounded_rect(panel, ui::corner_radius(), theme::current().panel_bg);
-	ui::rounded_rect_lines(panel, ui::corner_radius(), 1.0f, theme::current().panel_border);
-	Rect header = { .x = panel.x, .y = panel.y, .width = panel.width, .height = ui::pxf(42.0f) };
-	ui::rounded_top(header, ui::corner_radius(), theme::current().panel_bg_alt);
+	Theme* t = theme::current();
+	ui::modal_scrim(ui::screen_rect());
+	Rect panel           = self.rect(canvas);
+	ui::PanelStyle style = ui::modal_style();
+	ui::panel_draw(panel, style);
+	Rect header = ui::panel_header_rect(panel, ui::pxf(42.0f));
+	ui::panel_header_surface(header, style);
 	@pool()
 	{
 		String title = self.path.len > 0 ? string::format(tmem, "History  %s", self.path) : "History";
@@ -205,12 +205,12 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			{ header.x + ui::pxf(14.0f), header.y + ui::pxf(11.0f) },
 			(float)ui::tpx(15),
 			0.0f,
-			theme::current().panel_text
+			style.header_text
 		);
 	};
 	rl::draw_rectangle_rec(
 		{ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f },
-		theme::current().panel_border
+		style.separator
 	);
 
 	float list_w = panel.width * 0.46f;
@@ -220,12 +220,12 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 	Rect details = { .x = list.x + list_w, .y = body_y, .width = panel.width - list_w, .height = body_h };
 	rl::draw_rectangle_rec(
 		{ .x = details.x, .y = details.y, .width = 1.0f, .height = details.height },
-		theme::current().panel_border
+		style.separator
 	);
 
 	if (git.commits.len() == 0)
 	{
-		draw_branch_text(list, "Loading history...", theme::current().panel_dim);
+		draw_branch_text(list, "Loading history...", t.panel_dim);
 	}
 	else
 	{
@@ -236,7 +236,8 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 		{
 			GitCommit* commit = git.commits.get_ref((sz)i);
 			float y           = list.y + (float)(i - self.scroll) * ui::pxf(34.0f);
-			if (i == self.selected && !self.file_focus)
+			bool selected_row = i == self.selected && !self.file_focus;
+			if (selected_row)
 			{
 				ui::row(
 					{
@@ -245,7 +246,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 						.width = list.width - ui::pxf(8.0f),
 						.height = ui::pxf(32.0f)
 					},
-					theme::current().panel_selected
+					t.panel_selected
 				);
 			}
 			@pool()
@@ -257,7 +258,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 					{ list.x + ui::pxf(10.0f), y + ui::pxf(2.0f) },
 					(float)ui::tpx(11),
 					0.0f,
-					theme::current().git_renamed
+					selected_row ? t.selection_text : t.git_renamed
 				);
 				String meta = string::format(tmem, "%s  %s", commit.date, commit.subject);
 				rl::draw_text_ex(
@@ -266,7 +267,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 					{ list.x + ui::pxf(68.0f), y + ui::pxf(2.0f) },
 					(float)ui::tpx(11),
 					0.0f,
-					theme::current().panel_text
+					selected_row ? t.selection_text : t.panel_text
 				);
 			};
 		}
@@ -285,7 +286,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				{ details.x + ui::pxf(12.0f), details.y + ui::pxf(8.0f) },
 				(float)ui::tpx(12),
 				0.0f,
-				theme::current().panel_dim
+				t.panel_dim
 			);
 			rl::draw_text_ex(
 				ui::font(),
@@ -293,7 +294,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				{ details.x + ui::pxf(12.0f), details.y + ui::pxf(28.0f) },
 				(float)ui::tpx(13),
 				0.0f,
-				theme::current().panel_text
+				t.panel_text
 			);
 		};
 		float files_y = details.y + ui::pxf(54.0f);
@@ -303,7 +304,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			{ details.x + ui::pxf(12.0f), files_y },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current().panel_header
+			t.panel_header
 		);
 		files_y += ui::pxf(20.0f);
 		rl::begin_scissor_mode(
@@ -316,7 +317,8 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 		{
 			GitCommitFile* file = git.commit_files.get_ref(i);
 			float y             = files_y + (float)i * ui::pxf(21.0f);
-			if (i == (sz)self.file_selected && self.file_focus)
+			bool selected_file  = i == (sz)self.file_selected && self.file_focus;
+			if (selected_file)
 			{
 				ui::row(
 					{
@@ -325,7 +327,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 						.width = details.width - ui::pxf(8.0f),
 						.height = ui::pxf(20.0f)
 					},
-					theme::current().panel_selected
+					t.panel_selected
 				);
 			}
 			char[2] badge = { state_char(file.state), 0 };
@@ -335,7 +337,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				{ details.x + ui::pxf(12.0f), y + ui::pxf(2.0f) },
 				(float)ui::tpx(12),
 				0.0f,
-				theme::current().git_modified
+				selected_file ? t.selection_text : t.git_modified
 			);
 			@pool()
 			{
@@ -345,25 +347,20 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 					{ details.x + ui::pxf(28.0f), y + ui::pxf(2.0f) },
 					(float)ui::tpx(12),
 					0.0f,
-					theme::current().panel_text
+					selected_file ? t.selection_text : t.panel_text
 				);
 			};
 		}
 		rl::end_scissor_mode();
 	}
 
-	@pool()
-	{
-		String hint = "Up/Down: commit    Tab: files    Enter: open diff    R: refresh    Esc: close";
-		rl::draw_text_ex(
-			ui::font(),
-			hint.zstr_tcopy(),
-			{ panel.x + ui::pxf(14.0f), panel.y + panel.height - ui::pxf(24.0f) },
-			(float)ui::tpx(12),
-			0.0f,
-			theme::current().panel_dim
-		);
-	};
+	Rect footer = ui::footer_rect(panel, ui::pxf(34.0f));
+	ui::footer_draw(
+		ui::font(),
+		footer,
+		"Up/Down: commit    Tab: files    Enter: open diff    R: refresh    Esc: close",
+		(float)ui::tpx(12)
+	);
 }
 
 fn void draw_branch_text(Rect area, String text, RLColor color)

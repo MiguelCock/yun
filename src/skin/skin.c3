@@ -79,7 +79,8 @@ enum ImageScope : int
 
 const int MAX_GIF_FRAMES          = 120;
 const int MAX_GIF_DIM             = 1024;
-const float DEFAULT_FPS           = 12.0f;
+const float SURFACE_IMAGE_OPACITY = 0.25f;
+const float SURFACE_IMAGE_FPS     = 24.0f;
 const float DEFAULT_CLOSED_HEIGHT = 96.0f;
 const float MIN_CLOSED_HEIGHT     = 40.0f;
 const float MAX_CLOSED_HEIGHT     = 240.0f;
@@ -124,16 +125,12 @@ struct SurfaceOverride
 	String image;
 	bool fit_set;
 	SurfaceFit fit;
-	bool opacity_set;
-	float opacity;
 	bool tint_set;
 	RLColor tint;
 	bool scrim_set;
 	RLColor scrim;
 	bool speed_set;
 	float speed;
-	bool fps_set;
-	float fps;
 }
 
 struct SkinLayer
@@ -174,6 +171,7 @@ bool g_state_ready;
 bool g_graphics_ready;
 int g_clip_rect;
 int g_clip_radius;
+int g_clip_top_only;
 
 fn void init(Allocator allocator)
 {
@@ -208,14 +206,24 @@ fn void init(Allocator allocator)
 		"uniform vec4 colDiffuse;\n"
 		"uniform vec4 u_rect;\n"
 		"uniform float u_radius;\n"
+		"uniform float u_top_only;\n"
 		"out vec4 finalColor;\n"
 		"void main() {\n"
 		"  if (u_radius > 0.0) {\n"
 		"    vec2 halfSize = u_rect.zw * 0.5;\n"
 		"    vec2 p = fragPos - u_rect.xy - halfSize;\n"
-		"    vec2 q = abs(p) - (halfSize - vec2(u_radius));\n"
-		"    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - u_radius;\n"
-		"    if (d > 0.0) discard;\n"
+		"    if (u_top_only > 0.5) {\n"
+		"      if (abs(p.x) > halfSize.x || abs(p.y) > halfSize.y) discard;\n"
+		"      float r = min(u_radius, min(halfSize.x, halfSize.y));\n"
+		"      vec2 corner = vec2(halfSize.x - r, -(halfSize.y - r));\n"
+		"      float edge_y = u_top_only < 1.5 ? p.y : -p.y;\n"
+		"      vec2 tp = vec2(abs(p.x), edge_y);\n"
+		"      if (r > 0.0 && tp.x > corner.x && tp.y < corner.y && distance(tp, corner) > r) discard;\n"
+		"    } else {\n"
+		"      vec2 q = abs(p) - (halfSize - vec2(u_radius));\n"
+		"      float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - u_radius;\n"
+		"      if (d > 0.0) discard;\n"
+		"    }\n"
 		"  }\n"
 		"  finalColor = texture(texture0, fragTexCoord) * fragColor * colDiffuse;\n"
 		"}\n";
@@ -225,6 +233,7 @@ fn void init(Allocator allocator)
 	{
 		g_clip_rect = g_clip.get_location("u_rect");
 		g_clip_radius = g_clip.get_location("u_radius");
+		g_clip_top_only = g_clip.get_location("u_top_only");
 	}
 	g_graphics_ready = true;
 }
@@ -294,11 +303,11 @@ fn SurfaceConfig default_surface()
 		.image = "",
 		.path = "",
 		.fit = SurfaceFit.COVER,
-		.opacity = 1.0f,
+		.opacity = SURFACE_IMAGE_OPACITY, // Identity tint and transparent scrim are color-neutral image defaults.
 		.tint = { 255, 255, 255, 255 },
 		.scrim = { 0, 0, 0, 0 },
 		.speed = 1.0f,
-		.fps = DEFAULT_FPS,
+		.fps = SURFACE_IMAGE_FPS,
 	};
 }
 
@@ -368,11 +377,11 @@ fn void apply_layer_to_skin(Skin* skin, SkinLayer* layer)
 		SurfaceConfig* cfg   = &skin.surfaces[i];
 		if (over.image_set) set_image(cfg, over.image, layer.base);
 		if (over.fit_set) cfg.fit = over.fit;
-		if (over.opacity_set) cfg.opacity = math::clamp(over.opacity, 0.0f, 1.0f);
 		if (over.tint_set) cfg.tint = over.tint;
 		if (over.scrim_set) cfg.scrim = over.scrim;
 		if (over.speed_set) cfg.speed = math::max(0.0f, over.speed);
-		if (over.fps_set) cfg.fps = math::max(1.0f, over.fps);
+		cfg.opacity = SURFACE_IMAGE_OPACITY;
+		cfg.fps = SURFACE_IMAGE_FPS;
 	}
 }
 
@@ -425,6 +434,18 @@ fn bool show_image(bool selected)
 fn bool has_image(SurfaceId id)
 {
 	return g_skin.surfaces[(int)id].path.len > 0;
+}
+
+fn bool surface_ready(SurfaceId id)
+{
+	String path = g_skin.surfaces[(int)id].path;
+	if (path.len == 0) return false;
+	return asset_ready(find_asset(path));
+}
+
+fn SurfaceId focus_backdrop_surface()
+{
+	return surface_ready(SurfaceId.FOCUS_BACKDROP) ? SurfaceId.FOCUS_BACKDROP : SurfaceId.APP;
 }
 
 fn void set_preset(String name, settings::SettingLayer layer)
@@ -545,6 +566,8 @@ fn void set_surface_image(SurfaceId id, String image, settings::SettingLayer lay
 		over.image = image.copy(g_allocator);
 		over.image_set = true;
 	}
+	retry_failed_assets();
+	forget_failed_assets();
 	rebuild();
 }
 
@@ -559,10 +582,10 @@ fn void set_surface_fit(SurfaceId id, SurfaceFit fit, settings::SettingLayer lay
 
 fn void set_surface_opacity(SurfaceId id, float opacity, settings::SettingLayer layer)
 {
+	(void)opacity;
+	(void)id;
 	SkinLayer* target = layer_for(layer);
 	if (target == null) return;
-	target.surfaces[(int)id].opacity = math::clamp(opacity, 0.0f, 1.0f);
-	target.surfaces[(int)id].opacity_set = true;
 	rebuild();
 }
 
@@ -595,10 +618,10 @@ fn void set_surface_speed(SurfaceId id, float speed, settings::SettingLayer laye
 
 fn void set_surface_fps(SurfaceId id, float fps, settings::SettingLayer layer)
 {
+	(void)fps;
+	(void)id;
 	SkinLayer* target = layer_for(layer);
 	if (target == null) return;
-	target.surfaces[(int)id].fps = math::max(1.0f, fps);
-	target.surfaces[(int)id].fps_set = true;
 	rebuild();
 }
 
@@ -615,18 +638,16 @@ fn void clear_surface_field(SurfaceId id, SurfaceField field, settings::SettingL
 			over.image_set = false;
 		case SurfaceField.FIT:
 			over.fit_set = false;
-		case SurfaceField.OPACITY:
-			over.opacity_set = false;
 		case SurfaceField.TINT:
 			over.tint_set = false;
 		case SurfaceField.SCRIM:
 			over.scrim_set = false;
 		case SurfaceField.SPEED:
 			over.speed_set = false;
+		case SurfaceField.OPACITY:
 		case SurfaceField.FPS:
-			over.fps_set = false;
 		case SurfaceField.COUNT:
-			return;
+			break;
 	}
 	rebuild();
 }
@@ -658,7 +679,10 @@ fn void clear_layer(settings::SettingLayer layer)
 
 fn SurfaceConfig surface(SurfaceId id)
 {
-	return g_skin.surfaces[(int)id];
+	SurfaceConfig cfg = g_skin.surfaces[(int)id];
+	cfg.opacity = SURFACE_IMAGE_OPACITY;
+	cfg.fps = SURFACE_IMAGE_FPS;
+	return cfg;
 }
 
 fn CardStyle card_style()

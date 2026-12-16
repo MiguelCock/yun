@@ -1376,7 +1376,7 @@ fn RLColor style_color(MdStyle style)
 		case MdStyle.CODE:
 			return t.editor_text;
 		case MdStyle.LINK:
-			return t.syn_module;
+			return theme::ensure_contrast(t.link, theme::blend(t.card_body, t.window_bg), 4.5f);
 		case MdStyle.QUOTE:
 			return t.panel_dim;
 	}

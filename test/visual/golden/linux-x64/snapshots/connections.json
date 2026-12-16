@@ -6,11 +6,16 @@
   "theme": "yun_dark",
   "cards": 9,
   "folders": 1,
-  "selected": 0,
+  "selected": 7,
   "focused": 7,
-  "selected_name": "README.md",
+  "selected_name": "web.ts",
   "focused_name": "web.ts",
-  "zoom": 0.605,
+  "zoom": 0.358,
+  "focus": {
+    "active": false,
+    "card": -1,
+    "card_name": ""
+  },
   "overlays": {
     "settings": false,
     "connections": true,
@@ -23,12 +28,29 @@
     "browser": false,
     "image_picker": false,
     "vim_command": false,
+    "context_menu": false,
     "notifications": 0
   },
   "skin": {
     "image_scope": "selected",
     "app_image": false,
     "card_image": false,
-    "card_opacity": 1.000
+    "card_opacity": 0.250,
+    "surface_images": {
+      "app": false,
+      "card": false,
+      "card_title": false,
+      "card_editor": false,
+      "closed_card": false,
+      "folder": false,
+      "folder_title": false,
+      "topbar": false,
+      "panel": false,
+      "panel_header": false,
+      "minimap": false,
+      "focus_backdrop": false,
+      "menu": false,
+      "console": false
+    }
   }
 }

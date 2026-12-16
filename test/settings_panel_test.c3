@@ -411,13 +411,15 @@ fn void test_skin_page_registered()
 		assert(p.skin_row(SkinItem.IMAGE) >= 0);
 		assert(p.skin_row(SkinItem.BROWSE) >= 0);
 		assert(p.skin_row(SkinItem.FIT) >= 0);
-		assert(p.skin_row(SkinItem.OPACITY) >= 0);
+		assert(p.skin_row(SkinItem.OPACITY) < 0);
 		assert(p.skin_row(SkinItem.TINT) >= 0);
 		assert(p.skin_row(SkinItem.SCRIM) >= 0);
 		assert(p.skin_row(SkinItem.SPEED) >= 0);
-		assert(p.skin_row(SkinItem.FPS) >= 0);
+		assert(p.skin_row(SkinItem.FPS) < 0);
 		assert(p.skin_row(SkinItem.RELOAD) >= 0);
 		assert(p.skin_row(SkinItem.RESET) >= 0);
+		assert(skin_item_label(SkinItem.FIT).compare_to("Fit") == 0);
+		assert(skin_item_key(SkinItem.FIT).compare_to("skin_surface_fit") == 0);
 		bool found_style   = false;
 		bool found_surface = false;
 		bool found_actions = false;
@@ -467,10 +469,10 @@ fn void test_skin_page_steps_and_persists()
 		assert(raw.contains("\"skin\""));
 		assert(raw.contains("\"preset\":\"paper\""));
 
-		p.selected = p.skin_row(SkinItem.OPACITY);
-		float before = skin::surface(skin::SurfaceId.APP).opacity;
-		p.change_skin(&cfg, -1, true, (String)root, null);
-		assert(skin::surface(skin::SurfaceId.APP).opacity < before);
+		p.selected = p.skin_row(SkinItem.SPEED);
+		float before = skin::surface(skin::SurfaceId.APP).speed;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).speed > before);
 
 		p.selected = p.skin_row(SkinItem.FIT);
 		p.change_skin(&cfg, 1, true, (String)root, null);
@@ -643,10 +645,10 @@ fn void test_image_picker_prefers_images_folder()
 	{
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-images-folder");
 		defer test_support::temp_dir_cleanup(&tmp);
-		Path root = tmp.path;
-		Path yun  = tmp.make_dir(tmem, ".yun");
-		(void)tmp.make_dir(tmem, "images");
-		Path image = tmp.write_text(tmem, "card.png", "x");
+		Path root   = tmp.path;
+		Path yun    = tmp.make_dir(tmem, ".yun");
+		Path images = tmp.make_dir(tmem, "images");
+		Path image  = tmp.write_text(tmem, "card.png", "x");
 
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
@@ -660,9 +662,15 @@ fn void test_image_picker_prefers_images_folder()
 		p.set_page(settings::SettingPage.SKIN);
 		p.scope = settings::SettingLayer.PROJECT;
 		p.open_image_picker(true, (String)root);
-		Path images = tmp.child(tmem, "images");
+		Path images_path = tmp.child(tmem, "images");
 		assert(p.image_picker.open);
-		assert(p.image_picker.dir.compare_to((String)images) == 0);
+		assert(p.image_picker.dir.compare_to((String)images_path) == 0);
+		p.image_picker.cancel();
+
+		String trailing_root = string::format(tmem, "%s/", (String)root);
+		p.open_image_picker(true, trailing_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)images_path) == 0);
 		p.image_picker.cancel();
 
 		Path global_base   = tmp.child(tmem, "global");
@@ -673,7 +681,101 @@ fn void test_image_picker_prefers_images_folder()
 		assert(p.image_picker.open);
 		assert(p.image_picker.dir.compare_to((String)global_images) == 0);
 		p.image_picker.cancel();
+
+		Path no_images_root = tmp.make_dir(tmem, "no-images");
+		Path no_images_yun  = tmp.make_dir(tmem, "no-images/.yun");
+		skin::set_base(string::format(tmem, "%s/.yun", (String)no_images_root), settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)no_images_yun) == 0);
+		p.image_picker.cancel();
+
+		Path project_image = tmp.write_text(tmem, "no-images/photo.png", "x");
+		skin::set_surface_image(skin::SurfaceId.APP, (String)project_image, settings::SettingLayer.PROJECT);
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)no_images_root) == 0);
+		p.image_picker.cancel();
+
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_images) == 0);
+		p.image_picker.cancel();
+
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.GLOBAL);
+		Path global_no_images = tmp.make_dir(tmem, "global-no-images");
+		skin::set_base((String)global_no_images, settings::SettingLayer.GLOBAL);
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_no_images) == 0);
+		p.image_picker.cancel();
+
+		skin::set_surface_image(skin::SurfaceId.APP, (String)image, settings::SettingLayer.GLOBAL);
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)root) == 0);
+		p.image_picker.cancel();
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.GLOBAL);
+
+		Path empty_project_images = tmp.make_dir(tmem, "empty-images-project/images");
+		Path empty_project_root   = tmp.child(tmem, "empty-images-project");
+		skin::set_base(string::format(tmem, "%s/.yun", (String)empty_project_root), settings::SettingLayer.PROJECT);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)empty_project_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)empty_project_images) == 0);
+		p.image_picker.cancel();
+
+		skin::set_base(string::format(tmem, "%s/.yun", (String)root), settings::SettingLayer.PROJECT);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, "");
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)images_path) == 0);
+		p.image_picker.cancel();
 		(void)yun;
+	};
+}
+
+fn void test_image_picker_fallback_is_scope_scoped()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-picker-scope");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path project_dir = tmp.make_dir(tmem, "project");
+		Path project_yun = tmp.make_dir(tmem, "project/.yun");
+		Path project_img = tmp.write_text(tmem, "project-override/app.png", "x");
+		Path global_base = tmp.make_dir(tmem, "global");
+		Path global_img  = tmp.write_text(tmem, "global-current/app.png", "x");
+
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_base((String)project_yun, settings::SettingLayer.PROJECT);
+		skin::set_base((String)global_base, settings::SettingLayer.GLOBAL);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)project_img, settings::SettingLayer.PROJECT);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)project_dir);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_base) == 0);
+		p.image_picker.cancel();
+
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)global_img, settings::SettingLayer.GLOBAL);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)project_dir);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)project_yun) == 0);
+		p.image_picker.cancel();
 	};
 }
 

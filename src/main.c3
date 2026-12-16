@@ -127,6 +127,7 @@ fn int main(String[] args)
 {
 	bool visual_window       = false;
 	bool visual_mode_arg     = false;
+	bool matrix_mode_arg     = false;
 	bool input_script_mode   = false;
 	String input_script_path = "";
 	String input_script_out  = "";
@@ -136,6 +137,12 @@ fn int main(String[] args)
 		{
 			visual_window = true;
 			visual_mode_arg = true;
+		}
+		if (args[i].starts_with("--ui-matrix="))
+		{
+			visual_window = true;
+			visual_mode_arg = true;
+			matrix_mode_arg = true;
 		}
 		if (args[i].starts_with("--input-script="))
 		{
@@ -150,7 +157,7 @@ fn int main(String[] args)
 	}
 	if (input_script_mode && visual_mode_arg)
 	{
-		io::printn("input script: error: cannot combine --input-script with --visual-suite");
+		io::printn("input script: error: cannot combine --input-script with --visual-suite or --ui-matrix");
 		return 1;
 	}
 	if (input_script_mode && !input_script_preload(input_script_path, input_script_out)) return 1;
@@ -365,6 +372,7 @@ fn int main(String[] args)
 	int edit_grace_frames       = 0;
 	bool selftest               = false;
 	String visual_dir           = "";
+	String matrix_dir           = "";
 	bool deterministic_mode     = false;
 	bool benchmark_on           = false;
 	bool benchmark_synthetic    = false;
@@ -380,6 +388,10 @@ fn int main(String[] args)
 		else if (arg.starts_with("--visual-suite="))
 		{
 			visual_dir = arg[15..].copy(mem);
+		}
+		else if (arg.starts_with("--ui-matrix="))
+		{
+			matrix_dir = arg[12..].copy(mem);
 		}
 		else if (arg.starts_with("--benchmark-frames="))
 		{
@@ -398,7 +410,7 @@ fn int main(String[] args)
 		}
 	}
 	if (benchmark_frames < 1) benchmark_frames = 1;
-	deterministic_mode = visual_dir.len > 0 || input_script_mode;
+	deterministic_mode = visual_dir.len > 0 || matrix_dir.len > 0 || input_script_mode;
 	bool open_path = !selftest && args.len > 1 && !args[1].starts_with("--");
 	if (open_path)
 	{
@@ -632,7 +644,7 @@ fn int main(String[] args)
 		double update_ms   = 0.0;
 		double draw_ms     = 0.0;
 		float dt           = math::min(rl::get_frame_time(), canvas::MAX_FRAME_DT);
-		if (visual_dir.len > 0)
+		if (visual_dir.len > 0 || matrix_dir.len > 0)
 		{
 			dt = VISUAL_FRAME_DT;
 		}
@@ -641,7 +653,7 @@ fn int main(String[] args)
 			dt = INPUT_SCRIPT_FRAME_DT;
 		}
 		double frame_now;
-		if (visual_dir.len > 0)
+		if (visual_dir.len > 0 || matrix_dir.len > 0)
 		{
 			frame_now = visual_suite_frame_now(true, dt);
 		}
@@ -830,7 +842,14 @@ fn int main(String[] args)
 							(void)recovery::begin(&project);
 						}
 					}
-					if (visual_dir.len > 0) visual_suite_begin(&app, &project, visual_dir);
+					if (matrix_dir.len > 0)
+					{
+						ui_matrix_begin(&app, &project, matrix_dir, args);
+					}
+					else if (visual_dir.len > 0)
+					{
+						visual_suite_begin(&app, &project, visual_dir);
+					}
 					if (input_script_mode) input_script_begin(&app, &project);
 				}
 				else
@@ -1099,6 +1118,12 @@ fn int main(String[] args)
 				else if (chosen == 0 && app.pending_delete_card >= 0
 					&& app.pending_delete_card < (int)project.cards.len())
 				{
+					if (project.focus_card == app.pending_delete_card)
+					{
+						project.end_focus(&canvas);
+						ui_mode = focus_saved_mode;
+						project.editor_exit();
+					}
 					mods.dispatch_file_close(app.pending_delete_card);
 					if (project.delete_card_file(app.pending_delete_card))
 					{
@@ -1931,9 +1956,7 @@ fn int main(String[] args)
 			}
 
 			bool focus_active = project.focus_card >= 0;
-			bool over_minimap = focus_active
-				? minimap::file_contains_screen(&project, mouse)
-				: minimap::contains_screen(&project, &canvas, mouse);
+			bool over_minimap = minimap::over_screen(&project, &canvas, mouse);
 			if (focus_active || over_top || over_minimap || project.hit_test(world) >= 0)
 			{
 				import_index.clear_hover();
@@ -1974,18 +1997,19 @@ fn int main(String[] args)
 				);
 			}
 			canvas.pointer_over_ui = over_top || project.pointer_over_ui(world) || over_minimap || arrow_hovered;
-			if (focus_active)
+			if (!over_top)
 			{
-				minimap::update_file(&project, metrics);
-			}
-			else
-			{
-				minimap::update(&project, &canvas);
+				if (focus_active)
+				{
+					minimap::update_file(&project, metrics);
+				}
+				else
+				{
+					minimap::update(&project, &canvas);
+				}
 			}
 
-			if (!over_top && input::mouse_button_pressed(
-				rl::RLMouseButton.RIGHT
-			) && !minimap::contains_screen(&project, &canvas, mouse))
+			if (!over_top && !over_minimap && input::mouse_button_pressed(rl::RLMouseButton.RIGHT))
 			{
 				int card   = project.hit_test(world);
 				int folder = project.cluster_hit(world);
@@ -2043,7 +2067,7 @@ fn int main(String[] args)
 				open_context_menu(&app, target, card, folder, world, offset);
 			}
 
-			if (!over_top && rl::is_file_dropped())
+			if (!over_top && !over_minimap && rl::is_file_dropped())
 			{
 				RLFilePathList files = rl::load_dropped_files();
 				for (uint i = 0; i < files.count; i++)
@@ -2075,6 +2099,19 @@ fn int main(String[] args)
 				rl::unload_dropped_files(files);
 			}
 
+			float focus_right_reserve = 0.0f;
+			if (project.focus_card >= 0 && minimap::file_visible(&project))
+			{
+				Rect focus_minimap = minimap::minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+				if (focus_minimap.width > 0.0f)
+				{
+					float focus_margin = project::focus_margin_for(canvas.usable_rect());
+					float needed       = focus_minimap.width + 16.0f + ui::pxf(8.0f);
+					float reserve      = 2.0f * math::max(0.0f, needed - focus_margin);
+					focus_right_reserve = reserve;
+				}
+			}
+			project.focus_right_reserve = focus_right_reserve;
 			if (project.focus_card >= 0) project.update_focus_rect(&canvas);
 
 			content_changed = false;
@@ -2082,7 +2119,14 @@ fn int main(String[] args)
 				|| vim_cmd.open;
 			double update_t0         = rl::get_time();
 			project.editing = ui_mode == UiMode.EDIT;
-			project.update(&canvas, &keymap, suppress_edit_input, metrics, over_top || font_wheel, &content_changed);
+			project.update(
+				&canvas,
+				&keymap,
+				suppress_edit_input,
+				metrics,
+				over_top || over_minimap || font_wheel,
+				&content_changed
+			);
 			if (canvas::settings().follow_selection && ui_mode == UiMode.MOVE && project.focus_card < 0
 				&& !project.grabbing
 				&& (project.selected != last_follow_selection || project.selected_cluster != last_follow_cluster))
@@ -2490,9 +2534,7 @@ fn int main(String[] args)
 					.width = (float)rl::get_screen_width(),
 					.height = (float)rl::get_screen_height(),
 				};
-				skin::SurfaceId backdrop = skin::has_image(skin::SurfaceId.FOCUS_BACKDROP)
-					? skin::SurfaceId.FOCUS_BACKDROP
-					: skin::SurfaceId.APP;
+				skin::SurfaceId backdrop = skin::focus_backdrop_surface();
 				ui::surface_draw(screen, theme::current().window_bg, 0.0f, backdrop);
 			}
 			else
@@ -2604,8 +2646,9 @@ fn int main(String[] args)
 			}
 			String project_name = "";
 			if (project_open) project_name = rl::get_file_name((ZString)project.root.ptr).str_view();
-			String mode_label   = "";
-			String folder_label = "";
+			String mode_label      = "";
+			String folder_label    = "";
+			String selection_label = "";
 			if (project_open)
 			{
 				mode_label = "-- MOVE --";
@@ -2659,37 +2702,35 @@ fn int main(String[] args)
 				if (project.current_folder != project::ROOT_FOLDER
 					&& project.current_folder < (int)project.folders.len())
 				{
-					String fp = (String)project.folders[project.current_folder].path;
-					folder_label = fp.len > project.root.len + 1 ? fp[project.root.len + 1..] : fp;
-				}
-				String selection_name = "";
-				if (project.selected_cluster >= 0 && project.selected_cluster < (int)project.folders.len())
-				{
-					String fp = (String)project.folders[project.selected_cluster].path;
-					selection_name = rl::get_file_name((ZString)fp.ptr).str_view();
-				}
-				else if (project.selected >= 0 && project.selected < (int)project.cards.len())
-				{
-					selection_name = project.cards[project.selected].name;
-				}
-				else if (project.focused >= 0 && project.focused < (int)project.cards.len())
-				{
-					selection_name = project.cards[project.focused].name;
-				}
-				if (selection_name.len > 0 && canvas.camera.zoom < 0.6f)
-				{
-					if (folder_label.len == 0 || folder_label.compare_to(selection_name) == 0)
+					String fp        = (String)project.folders[project.current_folder].path;
+					String root_path = (String)project.root;
+					if (fp.len > root_path.len + 1 && fp[0:root_path.len].compare_to(
+						root_path
+					) == 0 && (fp[root_path.len] == '/' || fp[root_path.len] == '\\'))
 					{
-						folder_label = selection_name;
-					}
-					else if (folder_label.len + selection_name.len + 3 < 160)
-					{
-						folder_label = string::format(tmem, "%s / %s", folder_label, selection_name);
+						folder_label = fp[root_path.len + 1..];
 					}
 					else
 					{
-						folder_label = selection_name;
+						folder_label = fp;
 					}
+				}
+				if (project.selected_cluster >= 0 && project.selected_cluster < (int)project.folders.len())
+				{
+					String fp = (String)project.folders[project.selected_cluster].path;
+					selection_label = rl::get_file_name((ZString)fp.ptr).str_view();
+				}
+				else if (project.selected >= 0 && project.selected < (int)project.cards.len())
+				{
+					selection_label = project.cards[project.selected].name;
+				}
+				else if (project.focused >= 0 && project.focused < (int)project.cards.len())
+				{
+					selection_label = project.cards[project.focused].name;
+				}
+				if (selection_label.len > 0 && folder_label.len > 0 && folder_label.compare_to(selection_label) == 0)
+				{
+					selection_label = "";
 				}
 			}
 			int lsp_errors   = 0;
@@ -2703,6 +2744,7 @@ fn int main(String[] args)
 				project_name,
 				mode_label,
 				folder_label,
+				selection_label,
 				canvas.camera.zoom,
 				lsp.status_text(),
 				lsp_errors,
@@ -2797,7 +2839,14 @@ fn int main(String[] args)
 				}
 			}
 			ui::draw_tooltip(font);
-			visual_suite_tick(&app, &project);
+			if (matrix_dir.len > 0)
+			{
+				ui_matrix_tick(&app, &project);
+			}
+			else
+			{
+				visual_suite_tick(&app, &project);
+			}
 		};
 		ui::apply_cursor();
 		input_script_frame_end();
@@ -2842,8 +2891,13 @@ fn int main(String[] args)
 	if (project_open && !app.suppress_workspace_save)
 	{
 		(void)recovery::checkpoint(&project, &canvas, &console_manager);
-		if (visual_dir.len == 0 && !input_script_mode && import_index.cache_dirty) import_index.save_cache(&project);
-		if (visual_dir.len == 0 && !input_script_mode && symbols.cache_dirty) symbols.save_cache(&project);
+		if (visual_dir.len == 0 && matrix_dir.len == 0 && !input_script_mode
+			&& import_index.cache_dirty) import_index.save_cache(
+			&project
+		);
+		if (visual_dir.len == 0 && matrix_dir.len == 0 && !input_script_mode && symbols.cache_dirty) symbols.save_cache(
+			&project
+		);
 	}
-	return visual_suite_exit_code() != 0 || input_script_failed() ? 1 : 0;
+	return visual_suite_exit_code() != 0 || ui_matrix_exit_code() != 0 || input_script_failed() ? 1 : 0;
 }

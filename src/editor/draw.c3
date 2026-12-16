@@ -457,6 +457,14 @@ fn void draw_line_highlight(
 	rl::end_scissor_mode();
 }
 
+const int SURFACE_GUTTER_ALPHA = 172;
+
+fn RLColor gutter_fill_color(RLColor bg, bool has_surface_image)
+{
+	if (!has_surface_image) return bg;
+	return theme::with_alpha(bg, (char)SURFACE_GUTTER_ALPHA);
+}
+
 fn void draw_gutter(
 	PieceTable* table,
 	Rect area,

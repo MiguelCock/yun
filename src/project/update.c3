@@ -170,8 +170,15 @@ fn void Project.update(
 		int card_hit = self.hit_test(world);
 		if (card_hit >= 0)
 		{
-			bool double_click         = self.register_click(rl::get_time(), world);
-			editor::CardRegion region = editor::region_at(&self.cards[card_hit], world, metrics, canvas.camera);
+			bool double_click  = self.register_click(rl::get_time(), world);
+			bool title_buttons = self.card_lod_at(card_hit, canvas.camera.zoom) == CardLodMode.DETAIL;
+			editor::CardRegion region = editor::region_at(
+				&self.cards[card_hit],
+				world,
+				metrics,
+				canvas.camera,
+				title_buttons
+			);
 			if (self.focus_card >= 0 && region != editor::CardRegion.BODY && region != editor::CardRegion.MAXIMIZE
 				&& region != editor::CardRegion.PREVIEW)
 			{
@@ -456,8 +463,9 @@ fn void Project.update(
 		}
 		else if (hover >= 0)
 		{
-			FileCard* card = &self.cards[hover];
-			if (card.maximize_marker_hit(world))
+			FileCard* card     = &self.cards[hover];
+			bool title_buttons = self.card_lod_at(hover, canvas.camera.zoom) == CardLodMode.DETAIL;
+			if (card.maximize_marker_hit(world, canvas.camera.zoom, title_buttons))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
@@ -465,7 +473,11 @@ fn void Project.update(
 					commands::command_def(commands::CommandId.TOGGLE_FOCUS_MODE).shortcut
 				);
 			}
-			else if (card.preview_marker_hit(world) && markdown::is_markdown_path((String)card.path))
+			else if (card.preview_marker_hit(
+				world,
+				canvas.camera.zoom,
+				title_buttons
+			) && markdown::is_markdown_path((String)card.path))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
@@ -473,7 +485,7 @@ fn void Project.update(
 					commands::command_def(commands::CommandId.TOGGLE_PREVIEW).shortcut
 				);
 			}
-			else if (self.focus_card < 0 && card.minimize_marker_hit(world))
+			else if (self.focus_card < 0 && card.minimize_marker_hit(world, canvas.camera.zoom, title_buttons))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(

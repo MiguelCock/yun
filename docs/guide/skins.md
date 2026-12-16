@@ -18,28 +18,28 @@ For the selected surface you can edit:
 | --- | --- | --- |
 | `Image` | path | Image or GIF to draw |
 | `Fit` | `cover`, `contain`, `stretch`, `tile` | How the image fills the surface |
-| `Opacity` | `0.0`–`1.0` | Blend against the surface base colour |
 | `Tint` | `#rrggbb` / `#rrggbbaa` | Multiplies the image colour |
 | `Scrim` | `#rrggbbaa` | Readability overlay drawn above the image |
 | `Speed` | number | GIF playback speed multiplier |
-| `FPS` | number | GIF playback frame rate |
 
-Images are drawn over an opaque surface colour, so reducing opacity does not
-expose cards or the grid behind the surface.
+Surface images always use **25% opacity**, and animated images play at **24
+FPS**. Images are composited over the surface fill; translucent fills such as
+glass or image-backed overlays can blend with the canvas behind them.
 
 ## Picking an image
 
 Type or paste a path into `Image`, drag a file onto the field, or choose
 **Browse for image…**. The picker starts in the images folder when present
 (`<project>/images` for project scope, `<config dir>/yun/images` globally),
-falls back to the current image folder or config folder, lists folders first,
-and filters to supported image extensions. Use the arrow keys or
+falls back to that scope's configured image folder, its base folder, or the
+project root/config folder, lists folders first, and filters to supported image
+extensions. Use the arrow keys or
 the mouse wheel to move, `Enter` or double-click to choose, `Backspace` or the
 `..` row to go up, and `Esc` to cancel.
 
 The preview pane shows the selected image, its filename, and dimensions. GIF
-previews show the first frame; the surface itself animates using `Speed` and
-`FPS`.
+previews show the first frame; the surface itself animates using `Speed` at 24
+FPS.
 
 ## Performance and scope
 
@@ -63,26 +63,39 @@ style options.
 
 ## Style profiles
 
-Presets choose a full visual language for the app chrome and canvas objects:
+Presets choose a complete visual language for the app chrome, Settings,
+overlays, top bar, panels, controls, cards, and folders. Presets resolve their
+colours from the active theme (light or dark) with readable text and selection
+tokens instead of replacing the theme with fixed colours:
 
-- `classic` — minimal flat cards, folders, and chrome.
-- `paper` — tactile paper desk: manila folder boxes, paper panels, shadows, and
-  role-specific closed covers.
-- `glass` — frosted translucent cards, folders, panels, and top bar.
-- `blueprint` — blueprint-blue drafting sheets with margin ticks, double
-  frames, title blocks, and flat-file boxes.
-- `clay` — light soft-clay cards and folders with extruded/pressed shadows and
-  pill title bars.
-- `terminal` — dark CRT cards with phosphor-green ink, scanlines, LEDs, and
-  drive-bay panels.
+- `classic` — clean minimal flat cards and chrome using theme-native colours.
+- `paper` — warm stationery chrome, manila folder boxes, paper cards, shadows,
+  and role-specific closed covers derived from the theme palette.
+- `glass` — theme-tinted translucent cards, folders, panels, and top bar over a
+  blurred theme-derived backdrop.
+- `blueprint` — blueprint-tinted drafting sheets and flat-file boxes with sharp
+  corners, margin ticks, and title blocks.
+- `clay` — soft neutral clay cards and folders with paired shadows, pill title
+  bars, and borderless rounded chrome.
+- `terminal` — green-tinted CRT boxes with subtle bezel motifs, terminal-panel
+  folders, and theme-derived syntax.
 
-Paper and clay cards are genuinely light objects with a dark ink editor palette
-on the dark desk canvas; glass uses a blurred aurora backdrop and frosted panes.
-Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`), folder
-styles (`classic`, `explorer` file folder, `tray` desk tray, `box` archive box),
-closed card height, language colours, and card layout (`grid`, `deck`, `fan`)
-are also on the Skin page. Folder shells reserve visible interior space, and
-file cards distinguish folders, code, documents, images, configs, and
-secret-looking files with distinct glyphs and covers. Secret styling is only a
-visual cue. Use **Relayout Canvas** (`Ctrl+Alt+L`) after changing the card
-layout.
+Every preset follows the active theme's complete palette (nearest official
+colors where a theme lacks a hue; presets may mix, tint, and contrast-adjust
+palette roles for their material) and light/dark polarity for both UI chrome
+and code content: light themes use light surfaces
+with dark paired ink and dark themes use dark surfaces with light paired ink
+throughout panels, cards, editors, syntax, diagnostics, Markdown, gutters,
+selection, and language accents. Glass uses a blurred backdrop and frosted
+panes outside focus mode, which uses the configured focus backdrop/app surface.
+Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`),
+folder silhouettes (`classic`, `explorer` file folder, `tray` desk tray, `box`
+archive box), closed card height, language colours for mapped code/document/config
+cards, and card layout (`grid`,
+`deck`, `fan`) are also on the Skin page. Card style overrides are independent
+of the chrome preset, and folder material follows the preset while folders use
+the selected silhouette. Folder shells reserve visible interior space, selected
+items stay outlined at every zoom level, and file cards distinguish folders,
+code, documents, images, configs, and secret-looking files with distinct glyphs
+and covers. Secret styling is only a visual cue. Use **Relayout Canvas**
+(`Ctrl+Alt+L`) after changing the card layout.

@@ -1,0 +1,56 @@
+{
+  "name": "palette-image",
+  "index": 45,
+  "ui_mode": "move",
+  "topbar_position": "top",
+  "theme": "yun_dark",
+  "cards": 9,
+  "folders": 1,
+  "selected": 0,
+  "focused": 0,
+  "selected_name": "README.md",
+  "focused_name": "README.md",
+  "zoom": 0.358,
+  "focus": {
+    "active": false,
+    "card": -1,
+    "card_name": ""
+  },
+  "overlays": {
+    "settings": false,
+    "connections": false,
+    "source_control": false,
+    "console": false,
+    "problems": false,
+    "search": false,
+    "symbols": false,
+    "palette": true,
+    "browser": false,
+    "image_picker": false,
+    "vim_command": false,
+    "context_menu": false,
+    "notifications": 0
+  },
+  "skin": {
+    "image_scope": "selected",
+    "app_image": true,
+    "card_image": false,
+    "card_opacity": 0.250,
+    "surface_images": {
+      "app": true,
+      "card": false,
+      "card_title": false,
+      "card_editor": false,
+      "closed_card": false,
+      "folder": false,
+      "folder_title": false,
+      "topbar": false,
+      "panel": true,
+      "panel_header": false,
+      "minimap": false,
+      "focus_backdrop": false,
+      "menu": false,
+      "console": false
+    }
+  }
+}

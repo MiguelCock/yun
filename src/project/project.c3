@@ -165,6 +165,7 @@ struct Project
 	RLCamera2D focus_saved_target;
 	float focus_screen_w;
 	float focus_screen_h;
+	float focus_right_reserve;
 	spatial::Grid grid;
 	bool grid_dirty;
 	bool content_bounds_valid;
@@ -225,6 +226,7 @@ fn void Project.init(&self, Allocator allocator)
 	self.focus_saved_focused = -1;
 	self.focus_screen_w = 0.0f;
 	self.focus_screen_h = 0.0f;
+	self.focus_right_reserve = 0.0f;
 	self.grid.init(allocator, spatial::CELL_SIZE);
 	self.grid_dirty = true;
 	self.content_bounds_valid = false;

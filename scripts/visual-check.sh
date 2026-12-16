@@ -153,6 +153,17 @@ expected=(
 	style-terminal
 	panel-clay
 	panel-terminal
+	style-paper-light
+	style-glass-light
+	style-blueprint-light
+	style-clay-light
+	style-terminal-light
+	panel-paper-light
+	folder-far
+	focus-backdrop
+	menu-image
+	palette-image
+	card-surfaces
 )
 
 for name in "${expected[@]}"; do

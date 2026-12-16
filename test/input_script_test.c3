@@ -5,6 +5,7 @@ import std::collections::object;
 import std::encoding::json;
 import std::io::path;
 import yun::browser;
+import yun::canvas;
 import yun::commands;
 import yun::config;
 import yun::connections;
@@ -13,6 +14,7 @@ import yun::git;
 import yun::input;
 import yun::keymap;
 import yun::palette;
+import yun::project;
 import yun::prompt;
 import yun::search;
 import yun::settings;
@@ -491,6 +493,66 @@ fn void test_panel_toggle_commands_close_visible_panels()
 		assert(!connections.open);
 	};
 }
+fn void test_focus_blocks_canvas_navigation_commands()
+{
+	@pool()
+	{
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		Project project;
+		project.init(tmem);
+		int index = project.append_card("/root/a.c3", { 0.0f, 0.0f });
+		assert(index == 0);
+		Canvas canvas;
+		canvas.init();
+		canvas.target = {
+			.offset = { 400.0f, 300.0f },
+			.target = { 10.0f, 20.0f },
+			.rotation = 0.0f,
+			.zoom = 1.0f,
+		};
+		canvas.camera = canvas.target;
+		App app = { .project = &project, .canvas = &canvas };
+
+		project.focus_card = 0;
+		project.focused = 0;
+		canvas.target.zoom = 2.0f;
+		canvas.camera.zoom = 2.0f;
+		canvas.target.target = { 10.0f, 20.0f };
+		float zoom       = canvas.target.zoom;
+		RLVector2 target = canvas.target.target;
+		run_command(commands::CommandId.PAN_LEFT, &app);
+		run_command(commands::CommandId.PAN_RIGHT, &app);
+		run_command(commands::CommandId.PAN_UP, &app);
+		run_command(commands::CommandId.PAN_DOWN, &app);
+		run_command(commands::CommandId.ZOOM_IN, &app);
+		run_command(commands::CommandId.ZOOM_OUT, &app);
+		run_command(commands::CommandId.ZOOM_RESET, &app);
+		run_command(commands::CommandId.ZOOM_FIT, &app);
+		run_command(commands::CommandId.MINIMAP_FOCUS, &app);
+		assert(canvas.target.zoom == zoom);
+		assert(canvas.target.target[0] == target[0] && canvas.target.target[1] == target[1]);
+
+		project.focus_card = -1;
+		project.focused = -1;
+		canvas.target.zoom = 1.0f;
+		canvas.target.target = { 0.0f, 0.0f };
+		float step = canvas::settings().key_pan_step;
+		run_command(commands::CommandId.PAN_LEFT, &app);
+		assert(canvas.target.target[0] == -step && canvas.target.target[1] == 0.0f);
+		run_command(commands::CommandId.PAN_DOWN, &app);
+		assert(canvas.target.target[1] == step);
+		run_command(commands::CommandId.ZOOM_IN, &app);
+		assert(canvas.target.zoom > 1.0f);
+		run_command(commands::CommandId.ZOOM_RESET, &app);
+		assert(canvas.target.zoom == 1.0f);
+		canvas.target.target = { 999.0f, 999.0f };
+		run_command(commands::CommandId.MINIMAP_FOCUS, &app);
+		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		project.destroy();
+	};
+}
+
 fn void test_topbar_overlay_toggle_commands()
 {
 	@pool()

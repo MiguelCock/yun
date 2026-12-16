@@ -185,25 +185,47 @@ fn void DecodedAnimation.free(&self)
 	if (self.image.data != null) rl::unload_image(self.image);
 }
 
+struct ThumbnailSize
+{
+	int source_width;
+	int source_height;
+	int texture_width;
+	int texture_height;
+}
+
+fn ThumbnailSize thumbnail_size(int width, int height, int max_dim)
+{
+	int texture_width  = width;
+	int texture_height = height;
+	if (max_dim > 0 && width > 0 && height > 0 && (width > max_dim || height > max_dim))
+	{
+		float scale = math::min((float)max_dim / (float)width, (float)max_dim / (float)height);
+		texture_width = math::max(1, (int)((float)width * scale));
+		texture_height = math::max(1, (int)((float)height * scale));
+	}
+	return {
+		.source_width = width,
+		.source_height = height,
+		.texture_width = texture_width,
+		.texture_height = texture_height,
+	};
+}
+
 fn Thumbnail? load_thumbnail(String path, int max_dim)
 {
 	DecodedImage? decoded = load_still(path);
 	if (catch err = decoded) return IMAGE_FAILED~;
 	DecodedImage image = decoded;
-	if (max_dim > 0 && (image.image.width > max_dim || image.image.height > max_dim))
+	ThumbnailSize size = thumbnail_size(image.image.width, image.image.height, max_dim);
+	if (size.texture_width != image.image.width || size.texture_height != image.image.height)
 	{
-		float scale = math::min((float)max_dim / (float)image.image.width, (float)max_dim / (float)image.image.height);
-		rl::image_resize(
-			&image.image,
-			math::max(1, (int)((float)image.image.width * scale)),
-			math::max(1, (int)((float)image.image.height * scale))
-		);
+		rl::image_resize(&image.image, size.texture_width, size.texture_height);
 	}
 	RLTexture2D texture = rl::load_texture_from_image(image.image);
 	Thumbnail result = {
 		.texture = texture,
-		.width = image.image.width,
-		.height = image.image.height,
+		.width = size.source_width,
+		.height = size.source_height,
 	};
 	image.free();
 	if (!texture.is_valid()) return IMAGE_FAILED~;

@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::settings;
 import yun::skin;
+import yun::style;
 import yun::test_support;
 import yun::theme;
 
@@ -178,27 +179,30 @@ fn void test_theme_semantic_tokens_default_to_existing()
 {
 	test_support::reset_theme();
 	defer test_support::reset_theme();
+	test_support::reset_skin(tmem);
+	defer skin::shutdown();
+	skin::set_preset("classic", settings::SettingLayer.PROJECT);
 	for (int i = 0; i < theme::count(); i++)
 	{
 		theme::set_index(i);
 		Theme* t = theme::current();
 		assert(same_rgba(t.control_bg, t.panel_field));
 		assert(same_rgba(t.control_hover, t.topbar_hover));
-		assert(same_rgba(t.control_pressed, t.panel_selected));
+		assert(same_rgba(t.control_pressed, theme::mix(t.panel_bg, t.card_focus, 0.38f)));
 		assert(same_rgba(t.control_selected, t.panel_selected));
-		assert(same_rgba(t.control_toggled, t.panel_selected));
+		assert(same_rgba(t.control_toggled, theme::mix(t.panel_bg, t.card_focus, 0.22f)));
 		assert(same_rgba(t.control_disabled, t.panel_bg_alt));
 		assert(same_rgba(t.control_text, t.panel_text));
 		assert(same_rgba(t.control_text_disabled, t.panel_disabled));
 		assert(same_rgba(t.control_border, t.panel_border));
-		assert(same_rgba(t.focus_ring, t.card_focus));
+		assert(same_rgba(t.focus_ring, t.card_focus) || theme::contrast(t.focus_ring, t.panel_bg) >= 3.0f);
 		assert(same_rgba(t.scrim, t.loading_scrim));
 		assert(same_rgba(t.separator, t.panel_border));
 		assert(same_rgba(t.tooltip_bg, t.panel_bg_alt));
 		assert(same_rgba(t.tooltip_border, t.panel_border));
 		assert(same_rgba(t.tooltip_text, t.panel_text));
 		assert(same_rgba(t.tooltip_shortcut_bg, t.panel_selected));
-		assert(same_rgba(t.tooltip_shortcut_text, t.panel_text));
+		assert(same_rgba(t.tooltip_shortcut_text, t.selection_text));
 		assert(same_rgba(t.header_bg, t.panel_bg_alt));
 		assert(same_rgba(t.header_text, t.panel_header));
 		assert(same_rgba(t.header_border, t.panel_border));
@@ -207,17 +211,30 @@ fn void test_theme_semantic_tokens_default_to_existing()
 		assert(same_rgba(t.list_text, t.panel_text));
 		assert(same_rgba(t.list_text_disabled, t.panel_disabled));
 		assert(same_rgba(t.chip_bg, t.findbar_chip));
-		RLColor expected_shadow = theme::with_alpha(t.panel_border, 30);
-		assert(same_rgba(t.shadow, expected_shadow));
-		RLColor paper_body  = { 84, 68, 50, 255 };
-		RLColor paper_title = { 105, 82, 56, 255 };
-		assert(same_rgba(t.card_paper_body, theme::mix(t.card_body, paper_body, 0.45f)));
-		assert(same_rgba(t.card_paper_title, theme::mix(t.card_title, paper_title, 0.55f)));
-		assert(same_rgba(t.card_glass_body, theme::with_alpha(t.card_body, 210)));
-		assert(same_rgba(t.card_glass_title, theme::with_alpha(t.card_title, 220)));
-		RLColor icon_tint = { 255, 255, 255, 255 };
-		assert(same_rgba(t.icon_tint, icon_tint));
-		assert(same_rgba(t.overlay_scrim, theme::with_alpha(t.loading_scrim, 170)));
+		assert(t.shadow[3] != (char)0);
+		skin::set_card_style(skin::CardStyle.PAPER, settings::SettingLayer.PROJECT);
+		style::CardLook paper  = style::card_look();
+		RLColor paper_body_bg  = theme::blend(paper.body, t.window_bg);
+		RLColor paper_title_bg = theme::blend(paper.title, paper_body_bg);
+		assert(theme::contrast(paper.text, paper_body_bg) >= 4.5f);
+		assert(theme::contrast(paper.text, paper_title_bg) >= 4.5f);
+		assert(paper.has_shadow);
+		skin::set_card_style(skin::CardStyle.GLASS, settings::SettingLayer.PROJECT);
+		style::CardLook glass = style::card_look();
+		int glass_body_alpha  = (int)glass.body[3] & 0xFF;
+		int glass_title_alpha = (int)glass.title[3] & 0xFF;
+		assert(glass_body_alpha < 255 && glass_title_alpha < 255);
+		RLColor glass_body_bg  = theme::blend(glass.body, t.window_bg);
+		RLColor glass_title_bg = theme::blend(glass.title, glass_body_bg);
+		assert(theme::contrast(glass.text, glass_body_bg) >= 4.5f);
+		assert(theme::contrast(glass.text, glass_title_bg) >= 4.5f);
+		assert(theme::contrast(glass.dirty, glass_title_bg) >= 3.0f);
+		assert(same_rgba(t.icon_tint, t.panel_text));
+		assert(same_rgba(t.loading_scrim, theme::with_alpha(t.overlay, t.light ? 140 : 160)));
+		assert(same_rgba(t.overlay_scrim, theme::with_alpha(t.overlay, t.light ? 180 : 200)));
+		assert(theme::contrast(t.panel_text, t.panel_bg) >= 4.5f);
+		assert(theme::contrast(t.selection_text, t.panel_selected) >= 4.5f);
+		assert(theme::contrast(t.icon_tint, t.panel_bg) >= 4.5f);
 	}
 }
 
@@ -487,8 +504,12 @@ fn void test_surface_base_color()
 	RLColor fill  = { 10, 20, 30, 90 };
 	RLColor clear = surface_base_color(fill, false);
 	assert(same_rgba(clear, fill));
-	RLColor opaque = surface_base_color(fill, true);
-	assert(opaque[0] == 10 && opaque[1] == 20 && opaque[2] == 30 && opaque[3] == 255);
+	RLColor with_image = surface_base_color(fill, true);
+	assert(same_rgba(with_image, fill));
+	assert(surface_with_alpha(fill, -4)[3] == 0);
+	assert(surface_with_alpha(fill, 999)[3] == (char)255);
+	RLColor alpha = surface_with_alpha(fill, 172);
+	assert(alpha[0] == 10 && alpha[1] == 20 && alpha[2] == 30 && alpha[3] == (char)172);
 }
 
 fn void test_language_color_fallback_uses_theme_token()
@@ -541,36 +562,53 @@ fn void test_style_profiles_editor_ink_and_radius()
 {
 	@pool()
 	{
+		test_support::reset_theme();
+		defer test_support::reset_theme();
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
 		skin::set_preset("classic", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() == 2.0f);
 		assert(row_radius() == 2.0f);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.NORMAL);
+		style::sync_chrome();
+		assert(theme::contrast(theme::current().panel_text, theme::current().panel_bg) >= 4.5f);
 
 		skin::set_preset("paper", settings::SettingLayer.PROJECT);
-		assert(style_editor_text()[0] < 80);
-		assert(style_editor_gutter_bg()[0] > 200);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.LIGHT);
+		style::begin_card_theme();
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
+		(void)theme::set_by_name("yun_light");
+		style::begin_card_theme();
+		assert(theme::luminance(theme::current().card_body) > 0.5f);
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
+		(void)theme::set_by_name("yun_dark");
 
 		skin::set_preset("terminal", settings::SettingLayer.PROJECT);
-		assert(style_editor_text()[1] > style_editor_text()[0]);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.PHOSPHOR);
+		style::begin_card_theme();
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
 
 		skin::set_preset("blueprint", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() == 0.0f);
 		assert(row_radius() == 0.0f);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.BLUEPRINT);
+		style::begin_card_theme();
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
 
 		skin::set_preset("glass", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() > 10.0f);
 		skin::set_preset("clay", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() > 18.0f);
 		assert(row_radius() >= 10.0f);
-		theme::set_ink_mode(theme::InkMode.NORMAL);
+
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		style::sync_chrome();
+		RLColor flat_body = theme::current().card_body;
+		skin::set_card_style(skin::CardStyle.PAPER, settings::SettingLayer.PROJECT);
+		style::begin_card_theme();
+		RLColor paper_body = theme::current().card_body;
+		assert(flat_body[0] != paper_body[0] || flat_body[1] != paper_body[1] || flat_body[2] != paper_body[2]);
+		assert(theme::contrast(style_editor_text(), paper_body) >= 4.5f);
+		style::end_card_theme();
 	};
 }

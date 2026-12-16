@@ -11,6 +11,7 @@ import yun::language;
 import yun::icons;
 import yun::markdown;
 import yun::skin;
+import yun::style;
 import yun::text;
 import yun::theme;
 import yun::ui;
@@ -146,51 +147,44 @@ fn FileRole file_role(String path)
 	return FileRole.GENERIC;
 }
 
+fn bool role_accepts_language_accent(FileRole role)
+{
+	return role == FileRole.CODE || role == FileRole.DOCUMENT || role == FileRole.CONFIG;
+}
+
+fn RLColor role_base_color(FileRole role, String path, RLColor language_accent, bool language_colors_enabled)
+{
+	style::CardLook look = style::card_look();
+	if (role == FileRole.SECRET) return look.role_secret;
+	if (role == FileRole.IMAGE) return look.role_image;
+	if (role == FileRole.GENERIC) return look.role_default;
+	if (language_colors_enabled && role_accepts_language_accent(
+		role
+	) && language::language_for_path(path) != language::Language.NONE)
+	{
+		return language_accent;
+	}
+	if (role == FileRole.CODE) return language_accent;
+	if (role == FileRole.DOCUMENT) return look.role_document;
+	if (role == FileRole.CONFIG) return look.role_config;
+	return look.role_default;
+}
+
+fn RLColor role_color_on(FileRole role, String path, RLColor language_accent, bool language_colors_enabled, RLColor bg)
+{
+	RLColor color = role_base_color(role, path, language_accent, language_colors_enabled);
+	return theme::ensure_contrast(color, bg, 3.0f);
+}
+
 fn RLColor role_color(FileRole role, RLColor accent)
 {
-	Theme* t                   = theme::current();
-	skin::StyleProfile profile = skin::style_profile();
-	if (profile == skin::StyleProfile.PAPER || profile == skin::StyleProfile.CLAY)
-	{
-		if (role == FileRole.SECRET) return { 164, 54, 42, 255 };
-		if (role == FileRole.IMAGE) return { 36, 106, 120, 255 };
-		if (role == FileRole.DOCUMENT) return { 100, 76, 24, 255 };
-		if (role == FileRole.CONFIG) return { 148, 98, 20, 255 };
-		if (role == FileRole.CODE)
-		{
-			return {
-				(char)((int)accent[0] * 65 / 100),
-				(char)((int)accent[1] * 65 / 100),
-				(char)((int)accent[2] * 65 / 100),
-				255,
-			};
-		}
-		return { 92, 84, 76, 255 };
-	}
-	if (profile == skin::StyleProfile.TERMINAL)
-	{
-		if (role == FileRole.SECRET) return { 255, 196, 120, 255 };
-		if (role == FileRole.IMAGE) return { 120, 226, 246, 255 };
-		return { 124, 242, 160, 255 };
-	}
-	if (profile == skin::StyleProfile.BLUEPRINT)
-	{
-		if (role == FileRole.SECRET) return { 255, 214, 146, 255 };
-		if (role == FileRole.IMAGE) return { 164, 220, 255, 255 };
-		return { 226, 242, 255, 255 };
-	}
-	if (profile == skin::StyleProfile.GLASS)
-	{
-		if (role == FileRole.SECRET) return { 255, 196, 150, 255 };
-		if (role == FileRole.IMAGE) return { 140, 230, 255, 255 };
-		return { 224, 240, 255, 255 };
-	}
-	if (role == FileRole.SECRET) return t.diag_warning;
-	if (role == FileRole.IMAGE) return t.diag_info;
-	if (role == FileRole.DOCUMENT) return t.syn_type;
-	if (role == FileRole.CONFIG) return t.diag_warning;
-	if (role == FileRole.CODE) return accent;
-	return t.panel_dim;
+	style::CardLook look = style::card_look();
+	Theme* base          = theme::base();
+	RLColor body_bg      = theme::blend(look.body, base.window_bg);
+	RLColor title_bg     = theme::blend(look.title, body_bg);
+	RLColor cover_bg     = theme::blend(look.cover_bg, body_bg);
+	RLColor color        = role_base_color(role, "", accent, false);
+	return style::style_contrast3(color, body_bg, title_bg, cover_bg, 3.0f);
 }
 
 fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
@@ -315,52 +309,161 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 	icons::draw_builtin_file_icon(b, color);
 }
 
-fn RLColor card_body_fill()
+struct CardSurfacePlan
 {
-	Theme* t = theme::current();
-	switch (skin::style_profile())
+	bool active;
+	bool card_base;
+	bool card_title;
+	bool closed_body;
+	bool editor_body;
+}
+
+fn CardSurfacePlan card_surface_plan(bool open, bool selected)
+{
+	CardSurfacePlan plan = { };
+	if (!skin::show_image(selected)) return plan;
+	plan.card_base = skin::surface_ready(skin::SurfaceId.CARD);
+	plan.card_title = skin::surface_ready(skin::SurfaceId.CARD_TITLE);
+	if (open)
 	{
-		case skin::StyleProfile.PAPER:
-			return { 243, 234, 212, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 218, 220, 230, 255 };
-		case skin::StyleProfile.GLASS:
+		plan.editor_body = skin::surface_ready(skin::SurfaceId.CARD_EDITOR);
+	}
+	else
+	{
+		plan.closed_body = skin::surface_ready(skin::SurfaceId.CLOSED_CARD);
+	}
+	plan.active = plan.card_base || plan.card_title || plan.closed_body || plan.editor_body;
+	return plan;
+}
+
+fn bool card_surface_body_image(CardSurfacePlan plan, bool open)
+{
+	if (!plan.active) return false;
+	return plan.card_base || (open ? plan.editor_body : plan.closed_body);
+}
+
+fn bool card_surface_title_image(CardSurfacePlan plan)
+{
+	return plan.active && (plan.card_base || plan.card_title);
+}
+
+fn Rect card_title_rect(Rect r)
+{
+	return {
+		.x = r.x,
+		.y = r.y,
+		.width = r.width,
+		.height = math::min(r.height, ui::pxf(CARD_TITLE_HEIGHT)),
+	};
+}
+
+fn Rect card_closed_body_rect(Rect r, Rect title)
+{
+	float top = math::min(r.y + r.height, title.y + title.height);
+	return {
+		.x = r.x,
+		.y = top,
+		.width = r.width,
+		.height = math::max(0.0f, r.y + r.height - top),
+	};
+}
+
+fn float card_surface_clip_radius(Rect dest, float screen_radius, float zoom)
+{
+	return skin::surface_clip_radius(dest, screen_radius, zoom);
+}
+
+fn void draw_card_surface_base(
+	Rect r,
+	Rect title,
+	float zoom,
+	float base_radius,
+	RLColor body_fill,
+	RLColor title_fill,
+	CardSurfacePlan plan
+)
+{
+	float z      = zoom > 0.0f ? zoom : 1.0f;
+	float radius = base_radius / z;
+	ui::rounded_rect(r, radius, body_fill);
+	if (plan.card_base)
+	{
+		skin::draw_world(skin::SurfaceId.CARD, r, z, card_surface_clip_radius(r, base_radius, z));
+	}
+	if (plan.closed_body)
+	{
+		Rect body = card_closed_body_rect(r, title);
+		if (body.width > 0.0f && body.height > 0.0f)
+		{
+			skin::draw_world_bottom(
+				skin::SurfaceId.CLOSED_CARD,
+				body,
+				z,
+				card_surface_clip_radius(body, base_radius, z)
+			);
+		}
+	}
+	if (title.height > 0.0f)
+	{
+		if (skin::card_style() == skin::CardStyle.CLAY)
+		{
+			float px    = ui::pxf(1.0f);
+			float pad_x = 8.0f * px;
+			float pad_y = 5.0f * px;
+			Rect pill = {
+				.x = title.x + pad_x,
+				.y = title.y + pad_y,
+				.width = math::max(0.0f, title.width - pad_x * 2.0f),
+				.height = math::max(0.0f, title.height - pad_y * 2.0f),
+			};
+			float pill_radius = math::min(pill.height * 0.5f, base_radius * 0.8f);
+			if (pill.width > 0.0f && pill.height > 0.0f)
 			{
-				RLColor c = t.card_glass_body;
-				c.a = 92;
-				return c;
+				ui::rounded_rect(pill, pill_radius / z, title_fill);
+				if (plan.card_title)
+				{
+					skin::draw_world(
+						skin::SurfaceId.CARD_TITLE,
+						pill,
+						z,
+						card_surface_clip_radius(pill, pill_radius, z)
+					);
+				}
 			}
-		case skin::StyleProfile.BLUEPRINT:
-			return { 14, 48, 98, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 8, 22, 13, 255 };
-		case skin::StyleProfile.MINIMAL:
-			return t.card_body;
+		}
+		else
+		{
+			ui::rounded_top(title, radius, title_fill);
+			if (plan.card_title)
+			{
+				skin::draw_world_top(
+					skin::SurfaceId.CARD_TITLE,
+					title,
+					z,
+					card_surface_clip_radius(title, base_radius, z)
+				);
+			}
+		}
 	}
 }
 
-fn RLColor card_title_fill()
+fn bool editor_surface_active(bool open, bool selected)
 {
-	Theme* t = theme::current();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 231, 219, 191, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 228, 230, 240, 255 };
-		case skin::StyleProfile.GLASS:
-			{
-				RLColor c = t.card_glass_title;
-				c.a = 128;
-				return c;
-			}
-		case skin::StyleProfile.BLUEPRINT:
-			return { 22, 68, 130, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 18, 42, 26, 255 };
-		case skin::StyleProfile.MINIMAL:
-			return t.card_title;
-	}
+	CardSurfacePlan plan = card_surface_plan(open, selected);
+	return plan.editor_body;
+}
+
+fn void draw_editor_surface(Rect area, float zoom, bool open, bool selected)
+{
+	CardSurfacePlan plan = card_surface_plan(open, selected);
+	if (!plan.editor_body) return;
+	if (area.width <= 0.0f || area.height <= 0.0f) return;
+	skin::draw_world_bottom(
+		skin::SurfaceId.CARD_EDITOR,
+		area,
+		zoom,
+		card_surface_clip_radius(area, ui::style_card_radius(), zoom)
+	);
 }
 
 fn Rect FileCard.effective_rect(&self)
@@ -370,17 +473,23 @@ fn Rect FileCard.effective_rect(&self)
 	return r;
 }
 
-fn Rect FileCard.title_button_rect(&self, int slot)
+const float CARD_TITLE_BUTTON_MIN  = 10.0f;
+const float CARD_TITLE_ICON_SIZE   = 18.0f;
+const float CARD_TITLE_PAD         = 10.0f;
+const float CARD_TITLE_GAP         = 5.0f;
+const float CARD_TITLE_DOT_SIZE    = 8.0f;
+const float CARD_TITLE_BADGE_SIZE  = 12.0f;
+const float CARD_TITLE_CONTROL_GAP = 5.0f;
+
+struct CardTitleButtons
 {
-	Rect r    = self.effective_rect();
-	float w   = ui::pxf(CARD_TITLE_BUTTON);
-	float gap = ui::pxf(CARD_TITLE_BUTTON_GAP);
-	return {
-		.x = r.x + r.width - (float)(3 - slot) * w - (float)(2 - slot) * gap,
-		.y = r.y + (ui::pxf(CARD_TITLE_HEIGHT) - w) * 0.5f,
-		.width = w,
-		.height = w,
-	};
+	Rect preview;
+	Rect maximize;
+	Rect minimize;
+	bool preview_visible;
+	bool maximize_visible;
+	bool minimize_visible;
+	float controls_left;
 }
 
 fn bool rect_has_point(Rect r, RLVector2 p)
@@ -388,19 +497,267 @@ fn bool rect_has_point(Rect r, RLVector2 p)
 	return p[0] >= r.x && p[0] <= r.x + r.width && p[1] >= r.y && p[1] <= r.y + r.height;
 }
 
-fn bool FileCard.preview_marker_hit(&self, RLVector2 world)
+fn Rect card_title_content_rect(Rect r, bool pill, float radius_token, float zoom)
 {
-	return rect_has_point(self.title_button_rect(0), world);
+	float px      = zoom > 0.0f ? 1.0f / zoom : 1.0f;
+	float title_h = ui::pxf(CARD_TITLE_HEIGHT);
+	if (r.width <= 0.0f || title_h <= 0.0f) return { .x = r.x, .y = r.y, .width = 0.0f, .height = 0.0f };
+	if (pill)
+	{
+		float inset_x = math::min(8.0f * px, math::min(r.width * 0.2f, title_h * 0.3f));
+		float inset_y = math::min(6.0f * px, title_h * 0.2f);
+		float inset_b = math::min(4.0f * px, title_h * 0.15f);
+		float x0      = math::clamp(r.x + inset_x, r.x, r.x + r.width);
+		float x1      = math::clamp(r.x + r.width - inset_x, x0, r.x + r.width);
+		float y0      = math::clamp(r.y + inset_y, r.y, r.y + title_h);
+		float y1      = math::clamp(r.y + title_h - inset_b, y0, r.y + title_h);
+		return { .x = x0, .y = y0, .width = math::max(0.0f, x1 - x0), .height = math::max(0.0f, y1 - y0) };
+	}
+	float inset_x = 0.0f;
+	if (radius_token > 8.0f)
+	{
+		inset_x = math::min(radius_token * 0.5f, 8.0f) * px;
+		if (inset_x * 2.0f > r.width) inset_x = r.width * 0.25f;
+	}
+	float width = math::max(0.0f, r.width - inset_x * 2.0f);
+	return { .x = r.x + inset_x, .y = r.y, .width = width, .height = title_h };
 }
 
-fn bool FileCard.maximize_marker_hit(&self, RLVector2 world)
+fn CardTitleButtons card_title_buttons(Rect content, bool preview_allowed, float zoom)
 {
-	return rect_has_point(self.title_button_rect(1), world);
+	CardTitleButtons buttons = { };
+	buttons.controls_left = content.x + content.width;
+	(void)zoom;
+	if (content.width <= 0.0f || content.height <= 0.0f) return buttons;
+	float gap  = ui::pxf(CARD_TITLE_BUTTON_GAP);
+	float size = math::min(ui::pxf(CARD_TITLE_BUTTON), content.height);
+	if (size < ui::pxf(CARD_TITLE_BUTTON_MIN) || size > content.width) return buttons;
+	float y = content.y + (content.height - size) * 0.5f;
+	buttons.minimize = { .x = content.x + content.width - size, .y = y, .width = size, .height = size };
+	buttons.maximize = { .x = content.x + content.width - size * 2.0f - gap, .y = y, .width = size, .height = size };
+	buttons.preview = {
+		.x = content.x + content.width - size * 3.0f - gap * 2.0f,
+		.y = y,
+		.width = size,
+		.height = size,
+	};
+	buttons.minimize_visible = buttons.minimize.x >= content.x;
+	buttons.maximize_visible = buttons.maximize.x >= content.x;
+	buttons.preview_visible = preview_allowed && buttons.preview.x >= content.x;
+	if (buttons.preview_visible)
+	{
+		buttons.controls_left = buttons.preview.x;
+	}
+	else if (buttons.maximize_visible)
+	{
+		buttons.controls_left = buttons.maximize.x;
+	}
+	else if (buttons.minimize_visible)
+	{
+		buttons.controls_left = buttons.minimize.x;
+	}
+	return buttons;
 }
 
-fn bool FileCard.minimize_marker_hit(&self, RLVector2 world)
+struct CardTitleLayout
 {
-	return rect_has_point(self.title_button_rect(2), world);
+	Rect content;
+	Rect preview;
+	Rect maximize;
+	Rect minimize;
+	Rect dirty;
+	Rect badge;
+	Rect icon;
+	Rect label;
+	bool preview_visible;
+	bool maximize_visible;
+	bool minimize_visible;
+	bool dirty_visible;
+	bool badge_visible;
+	bool icon_visible;
+	bool label_visible;
+	char badge_char;
+}
+
+fn CardTitleLayout card_title_layout_in_rect(
+	Rect content,
+	bool dirty,
+	bool markdown,
+	bool focus_mode,
+	char badge_char,
+	float badge_width,
+	float badge_size,
+	float zoom
+)
+{
+	CardTitleLayout layout = { };
+	layout.content = content;
+	layout.badge_char = badge_char;
+	if (content.width <= 0.0f || content.height <= 0.0f) return layout;
+	CardTitleButtons buttons = card_title_buttons(content, markdown, zoom);
+	layout.preview = buttons.preview;
+	layout.maximize = buttons.maximize;
+	layout.minimize = buttons.minimize;
+	layout.preview_visible = buttons.preview_visible;
+	layout.maximize_visible = buttons.maximize_visible;
+	layout.minimize_visible = buttons.minimize_visible && !focus_mode;
+	float controls_left = content.x + content.width;
+	if (layout.preview_visible) controls_left = math::min(controls_left, layout.preview.x);
+	if (layout.maximize_visible) controls_left = math::min(controls_left, layout.maximize.x);
+	if (layout.minimize_visible) controls_left = math::min(controls_left, layout.minimize.x);
+	bool has_controls = layout.preview_visible || layout.maximize_visible || layout.minimize_visible;
+
+	float pad         = ui::pxf(CARD_TITLE_PAD);
+	float gap         = ui::pxf(CARD_TITLE_GAP);
+	float min_slot    = ui::pxf(CARD_TITLE_BUTTON_MIN);
+	float icon_size   = math::min(ui::pxf(CARD_TITLE_ICON_SIZE), content.height);
+	float icon_x      = content.x + pad;
+	float icon_right  = icon_x + icon_size;
+	bool icon_visible = icon_size > 0.0f && content.height >= min_slot && icon_right <= content.x + content.width;
+	float label_x     = icon_visible ? icon_right + gap : content.x + pad;
+	if (icon_visible && has_controls && icon_right + gap > controls_left) icon_visible = false;
+	if (!icon_visible) label_x = content.x + pad;
+	label_x = math::min(label_x, content.x + content.width);
+	if (icon_visible)
+	{
+		layout.icon = {
+			.x = icon_x,
+			.y = content.y + (content.height - icon_size) * 0.5f,
+			.width = icon_size,
+			.height = icon_size,
+		};
+		layout.icon_visible = true;
+	}
+
+	float control_gap = ui::pxf(CARD_TITLE_CONTROL_GAP);
+	float cursor      = has_controls ? controls_left - control_gap : content.x + content.width;
+	if (cursor < content.x) cursor = content.x;
+	float item_gap = ui::pxf(4.0f);
+	if (dirty)
+	{
+		float size = math::min(ui::pxf(CARD_TITLE_DOT_SIZE), content.height);
+		if (size > 0.0f && size >= min_slot * 0.5f)
+		{
+			float x = cursor - size;
+			if (x >= label_x)
+			{
+				layout.dirty = {
+					.x = x,
+					.y = content.y + (content.height - size) * 0.5f,
+					.width = size,
+					.height = size,
+				};
+				layout.dirty_visible = true;
+				cursor = x - item_gap;
+			}
+		}
+	}
+	if (badge_char != ' ')
+	{
+		float height = math::min(badge_size > 0.0f ? badge_size : ui::pxf(CARD_TITLE_BADGE_SIZE), content.height);
+		float width  = math::max(badge_width, ui::pxf(CARD_TITLE_DOT_SIZE));
+		width = math::min(width, content.width);
+		if (height > 0.0f && width > 0.0f && height >= min_slot * 0.5f)
+		{
+			float x = cursor - width;
+			if (x >= label_x)
+			{
+				layout.badge = {
+					.x = x,
+					.y = content.y + (content.height - height) * 0.5f,
+					.width = width,
+					.height = height,
+				};
+				layout.badge_visible = true;
+				cursor = x - item_gap;
+			}
+		}
+	}
+	if (cursor < label_x) cursor = label_x;
+	layout.label = {
+		.x = label_x,
+		.y = content.y,
+		.width = math::max(0.0f, cursor - label_x),
+		.height = content.height,
+	};
+	layout.label_visible = layout.label.width > 0.0f;
+	return layout;
+}
+
+fn Rect FileCard.title_content_rect(&self, float zoom)
+{
+	Rect r               = self.effective_rect();
+	style::CardLook look = style::card_look();
+	return card_title_content_rect(r, skin::card_style() == skin::CardStyle.CLAY, ui::style_radius(look.radius), zoom);
+}
+
+fn CardTitleButtons FileCard.title_buttons_at(&self, float zoom)
+{
+	float z = zoom > 0.0f ? zoom : 1.0f;
+	return card_title_buttons(self.title_content_rect(z), markdown::is_markdown_path((String)self.path), z);
+}
+
+fn Rect FileCard.title_button_rect(&self, int slot, float zoom)
+{
+	if (slot < 0 || slot > 2) return { 0, 0, 0, 0 };
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
+	if (slot == 0) return buttons.preview;
+	if (slot == 1) return buttons.maximize;
+	return buttons.minimize;
+}
+
+fn CardTitleLayout FileCard.title_layout(&self, RLFont font, git::GitEntry* git_entry, bool focus_mode, float zoom)
+{
+	if (zoom <= 0.0f) zoom = 1.0f;
+	Rect content     = self.title_content_rect(zoom);
+	char badge_char  = ' ';
+	float badge_size = 0.0f;
+	float badge_w    = 0.0f;
+	if (git_entry)
+	{
+		char badge = git::entry_badge(git_entry);
+		if (badge != ' ')
+		{
+			badge_char = badge;
+			badge_size = math::min((float)ui::tpx(12), content.height);
+			if (badge_size > 0.0f)
+			{
+				char[2] label = { badge, 0 };
+				badge_w = ui::measure_text(font, ((ZString)&label[0]).str_view(), badge_size);
+			}
+		}
+	}
+	return card_title_layout_in_rect(
+		content,
+		self.dirty,
+		markdown::is_markdown_path((String)self.path),
+		focus_mode,
+		badge_char,
+		badge_w,
+		badge_size,
+		zoom
+	);
+}
+
+fn bool FileCard.preview_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
+{
+	if (!title_buttons || !markdown::is_markdown_path((String)self.path)) return false;
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
+	return buttons.preview_visible && rect_has_point(buttons.preview, world);
+}
+
+fn bool FileCard.maximize_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
+{
+	if (!title_buttons) return false;
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
+	return buttons.maximize_visible && rect_has_point(buttons.maximize, world);
+}
+
+fn bool FileCard.minimize_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
+{
+	if (!title_buttons) return false;
+	CardTitleButtons buttons = self.title_buttons_at(zoom);
+	return buttons.minimize_visible && rect_has_point(buttons.minimize, world);
 }
 
 fn RLVector2 FileCard.center(&self)
@@ -430,104 +787,18 @@ fn float screen_thickness(float px, float zoom)
 
 fn RLColor card_ui_text(bool active)
 {
-	Theme* t                   = theme::current();
-	skin::StyleProfile profile = skin::style_profile();
-	if (profile == skin::StyleProfile.PAPER) return active
-		? (RLColor) { 156, 56, 38, 255 }
-		: (RLColor) { 76, 62, 46, 255 };
-	if (profile == skin::StyleProfile.CLAY) return active
-		? (RLColor) { 62, 94, 210, 255 }
-		: (RLColor) { 64, 68, 84, 255 };
-	if (profile == skin::StyleProfile.TERMINAL) return active
-		? (RLColor) { 196, 255, 212, 255 }
-		: (RLColor) { 110, 220, 142, 255 };
-	if (profile == skin::StyleProfile.BLUEPRINT) return active
-		? (RLColor) { 180, 232, 255, 255 }
-		: (RLColor) { 216, 236, 255, 255 };
-	if (profile == skin::StyleProfile.GLASS) return active
-		? (RLColor) { 170, 230, 255, 255 }
-		: (RLColor) { 238, 246, 255, 255 };
-	return active ? t.card_focus : t.card_text;
+	style::CardLook look = style::card_look();
+	return active ? look.ui_text : look.text;
 }
 
 fn RLColor card_ui_hover()
 {
-	Theme* t                   = theme::current();
-	skin::StyleProfile profile = skin::style_profile();
-	if (profile == skin::StyleProfile.PAPER) return { 214, 198, 166, 255 };
-	if (profile == skin::StyleProfile.CLAY) return { 205, 209, 224, 255 };
-	if (profile == skin::StyleProfile.TERMINAL) return { 24, 58, 36, 255 };
-	if (profile == skin::StyleProfile.BLUEPRINT) return { 36, 96, 170, 255 };
-	if (profile == skin::StyleProfile.GLASS) return { 180, 215, 255, 70 };
-	return t.panel_bg_alt;
+	return style::card_look().ui_hover;
 }
 
 fn RLColor card_ui_pressed()
 {
-	skin::StyleProfile profile = skin::style_profile();
-	if (profile == skin::StyleProfile.PAPER) return { 196, 174, 136, 255 };
-	if (profile == skin::StyleProfile.CLAY) return { 184, 190, 210, 255 };
-	if (profile == skin::StyleProfile.TERMINAL) return { 34, 86, 50, 255 };
-	if (profile == skin::StyleProfile.BLUEPRINT) return { 50, 118, 196, 255 };
-	if (profile == skin::StyleProfile.GLASS) return { 140, 190, 255, 90 };
-	return theme::current().panel_selected;
-}
-
-fn RLColor card_focus_color()
-{
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 164, 62, 42, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 72, 104, 224, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 132, 248, 164, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 168, 220, 255, 255 };
-		case skin::StyleProfile.GLASS:
-			return { 190, 232, 255, 255 };
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().card_focus;
-	}
-}
-
-fn RLColor card_border_color(bool focused)
-{
-	if (focused) return card_focus_color();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 138, 118, 88, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 255, 255, 255, 110 };
-		case skin::StyleProfile.TERMINAL:
-			return { 64, 168, 96, 200 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 144, 204, 255, 230 };
-		case skin::StyleProfile.GLASS:
-			return { 208, 232, 255, 180 };
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().card_border;
-	}
-}
-
-fn RLColor card_title_text_color()
-{
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-		case skin::StyleProfile.CLAY:
-			return { 54, 46, 42, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 146, 250, 176, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 228, 241, 255, 255 };
-		case skin::StyleProfile.GLASS:
-			return { 240, 247, 255, 255 };
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().card_text;
-	}
+	return style::card_look().ui_pressed;
 }
 
 fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool hovered, bool pressed, float zoom)
@@ -540,7 +811,8 @@ fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool h
 	{
 		ui::rounded_rect(button, zoom > 0.0f ? ui::row_radius() / zoom : ui::row_radius(), card_ui_hover());
 	}
-	float size = ui::pxf(16.0f);
+	float size = math::min(ui::pxf(16.0f), math::min(button.width, button.height) * 0.7f);
+	if (size <= 0.0f) return;
 	icons::draw(
 		icon,
 		{
@@ -553,6 +825,123 @@ fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool h
 	);
 }
 
+struct CardLeftBars
+{
+	Rect spine;
+	Rect git;
+	bool spine_visible;
+	bool git_visible;
+}
+
+fn CardLeftBars card_left_bars(
+	Rect r,
+	float title_height,
+	float radius,
+	float bar_x,
+	float thickness,
+	bool has_spine,
+	bool has_git
+)
+{
+	CardLeftBars bars = { };
+	if (r.width <= 0.0f || r.height <= 0.0f || thickness <= 0.0f) return bars;
+	bar_x = math::clamp(bar_x, r.x, r.x + r.width);
+	thickness = math::min(thickness, r.x + r.width - bar_x);
+	if (thickness <= 0.0f) return bars;
+	float top_inset    = math::clamp(radius * 0.25f, 0.0f, math::max(0.0f, title_height * 0.3f));
+	float top          = math::clamp(r.y + top_inset, r.y, r.y + r.height);
+	float card_bottom  = r.y + r.height;
+	float bottom_inset = math::min(math::max(0.0f, radius), r.height * 0.2f);
+	float bottom       = math::max(top, card_bottom - bottom_inset);
+	float title_end    = math::min(r.y + title_height, card_bottom);
+	if (has_spine && has_git)
+	{
+		float split = math::max(top, math::min(title_end, bottom));
+		if (split > top)
+		{
+			bars.spine = { .x = bar_x, .y = top, .width = thickness, .height = split - top };
+			bars.spine_visible = true;
+		}
+		if (bottom > split)
+		{
+			bars.git = { .x = bar_x, .y = split, .width = thickness, .height = bottom - split };
+			bars.git_visible = true;
+		}
+	}
+	else if (has_spine)
+	{
+		float spine_bottom = math::max(top, math::min(card_bottom, r.y + title_height - top_inset));
+		if (spine_bottom > top)
+		{
+			bars.spine = { .x = bar_x, .y = top, .width = thickness, .height = spine_bottom - top };
+			bars.spine_visible = true;
+		}
+	}
+	else if (has_git)
+	{
+		if (bottom > top)
+		{
+			bars.git = { .x = bar_x, .y = top, .width = thickness, .height = bottom - top };
+			bars.git_visible = true;
+		}
+	}
+	return bars;
+}
+
+fn style::CardFrame card_frame_make(
+	Rect r,
+	Rect title,
+	float zoom,
+	bool open,
+	bool focused,
+	bool selected,
+	bool hovered,
+	int role,
+	style::CardLook look,
+	CardSurfacePlan plan
+)
+{
+	float z      = zoom > 0.0f ? zoom : 1.0f;
+	float radius = ui::style_card_radius() / z;
+	return {
+		.rect = r,
+		.title = title,
+		.radius = radius,
+		.px = ui::pxf(1.0f),
+		.zoom = z,
+		.open = open,
+		.focused = focused,
+		.selected = selected,
+		.hovered = hovered,
+		.has_images = plan.active,
+		.has_body_image = card_surface_body_image(plan, open),
+		.has_title_image = card_surface_title_image(plan),
+		.role = role,
+		.body = look.body,
+		.title_fill = look.title,
+		.border = focused ? look.focus : look.border,
+		.accent = look.accent,
+	};
+}
+
+fn void draw_card_frame_plan(style::CardFrame* frame, style::CardLook look, CardSurfacePlan plan)
+{
+	style::card_shadow(frame);
+	if (plan.active)
+	{
+		draw_card_surface_base(
+			frame.rect,
+			frame.title,
+			frame.zoom,
+			ui::style_card_radius(),
+			look.body,
+			look.title,
+			plan
+		);
+	}
+	style::card_frame(frame);
+}
+
 fn void FileCard.draw(
 	&self,
 	bool focused,
@@ -563,701 +952,241 @@ fn void FileCard.draw(
 	git::GitStatus* git_status
 )
 {
-	float zoom                 = camera.zoom;
-	Rect r                     = self.effective_rect();
-	skin::StyleProfile profile = skin::style_profile();
-	Theme* t                   = theme::current();
-	float base_radius          = ui::style_card_radius();
-	float radius               = zoom > 0.0f ? base_radius / zoom : base_radius;
-	bool images                = skin::show_image(
-		selected
-	) && (skin::has_image(
-		skin::SurfaceId.CARD
-	) || skin::has_image(
-		skin::SurfaceId.CARD_TITLE
-	) || skin::has_image(skin::SurfaceId.CARD_EDITOR) || skin::has_image(skin::SurfaceId.CLOSED_CARD));
-	float px                   = zoom > 0.0f ? 1.0f / zoom : 1.0f;
-	if (profile == skin::StyleProfile.PAPER || profile == skin::StyleProfile.CLAY
-		|| profile == skin::StyleProfile.GLASS
-		|| profile == skin::StyleProfile.TERMINAL)
-	{
-		RLColor shadow = {
-			0,
-			0,
-			0,
-			(char)(profile == skin::StyleProfile.PAPER ? 95 : (profile == skin::StyleProfile.CLAY ? 95 : 55))
-		};
-		float off = (profile == skin::StyleProfile.PAPER
-			? 5.0f
-			: (profile == skin::StyleProfile.CLAY ? 8.0f : 6.0f)) * px;
-		ui::rounded_rect(
-			{ .x = r.x + off * 0.55f, .y = r.y + off, .width = r.width, .height = r.height },
-			radius,
-			shadow
-		);
-		if (profile == skin::StyleProfile.CLAY)
-		{
-			RLColor glint = { 255, 255, 255, 60 };
-			ui::rounded_rect(
-				{ .x = r.x - off * 0.35f, .y = r.y - off * 0.35f, .width = r.width, .height = r.height },
-				radius,
-				glint
-			);
-		}
-	}
-	RLColor body = card_body_fill();
-	if (images) body.a = 255;
-	ui::rounded_rect(r, radius, body);
-	if (skin::show_image(selected)) skin::draw_world(skin::SurfaceId.CARD, r, zoom, ui::corner_radius());
-	Rect title         = { .x = r.x, .y = r.y, .width = r.width, .height = ui::pxf(CARD_TITLE_HEIGHT) };
-	RLColor title_fill = card_title_fill();
-	if (images) title_fill.a = 255;
-	if (profile == skin::StyleProfile.MINIMAL)
-	{
-		rl::draw_rectangle_rec(title, title_fill);
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + (float)ui::px(10),
-				.y = title.y + title.height - 1.0f,
-				.width = r.width - (float)ui::px(20),
-				.height = 1.0f
-			},
-			card_focus_color()
-		);
-		for (int grid = 1; grid < 4; grid++)
-		{
-			float gx = r.x + r.width * (float)grid * 0.25f;
-			rl::draw_line_ex(
-				{ gx, title.y + title.height },
-				{ gx, r.y + r.height },
-				px,
-				theme::with_alpha(t.card_border, 34)
-			);
-		}
-	}
-	else if (profile == skin::StyleProfile.PAPER)
-	{
-		ui::rounded_top(title, radius, title_fill);
-		rl::draw_rectangle_rec(
-			{ .x = r.x, .y = title.y + title.height - 2.0f, .width = r.width, .height = 2.0f },
-			{ 178, 70, 52, 210 }
-		);
-		float clip_x = r.x + (float)ui::px(16);
-		rl::draw_line_ex(
-			{ clip_x, title.y + (float)ui::px(4) },
-			{ clip_x, title.y + title.height - (float)ui::px(5) },
-			2.0f * px,
-			{ 184, 78, 58, 190 }
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x, .y = title.y + title.height, .width = r.width, .height = 1.0f },
-			{ 160, 142, 112, 180 }
-		);
-		Rect tape = {
-			.x = r.x + r.width * 0.42f,
-			.y = r.y - (float)ui::px(5),
-			.width = (float)ui::px(58),
-			.height = (float)ui::px(14),
-		};
-		ui::rounded_rect(tape, 1.0f * px, { 214, 194, 150, 170 });
-	}
-	else if (profile == skin::StyleProfile.CLAY)
-	{
-		Rect pill = {
-			.x = r.x + (float)ui::px(8),
-			.y = r.y + (float)ui::px(6),
-			.width = r.width - (float)ui::px(16),
-			.height = ui::pxf(CARD_TITLE_HEIGHT) - (float)ui::px(10),
-		};
-		RLColor pill_fill = title_fill;
-		ui::rounded_rect(pill, math::min(radius * 0.75f, ui::pxf(14.0f)), pill_fill);
-		RLColor hi = { 255, 255, 255, 120 };
-		ui::rounded_rect_lines(
-			{ pill.x + 1.0f, pill.y + 1.0f, pill.width - 2.0f, pill.height - 2.0f },
-			math::min(radius * 0.7f, ui::pxf(13.0f)),
-			1.0f,
-			hi
-		);
-		Rect well = {
-			.x = r.x + (float)ui::px(9),
-			.y = title.y + (float)ui::px(4),
-			.width = r.width - (float)ui::px(18),
-			.height = r.height - ui::pxf(CARD_TITLE_HEIGHT) - (float)ui::px(11),
-		};
-		if (well.height > 0.0f)
-		{
-			ui::rounded_rect(well, math::max(0.0f, radius - (float)ui::px(8)), { 202, 205, 218, 255 });
-			rl::draw_rectangle_rec(
-				{
-					.x = well.x + radius * 0.4f,
-					.y = well.y + 1.0f,
-					.width = well.width - radius * 0.8f,
-					.height = 2.0f
-				},
-				{ 84, 90, 112, 65 }
-			);
-		}
-	}
-	else if (profile == skin::StyleProfile.GLASS)
-	{
-		ui::rounded_top(title, radius, title_fill);
-		RLColor hi = { 244, 250, 255, 150 };
-		rl::draw_rectangle_rec(
-			{ .x = r.x + radius + 2.0f, .y = r.y + 1.0f, .width = r.width - radius * 2.0f - 4.0f, .height = 1.0f },
-			hi
-		);
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + (float)ui::px(10),
-				.y = title.y + title.height - 1.0f,
-				.width = r.width - (float)ui::px(20),
-				.height = 1.0f
-			},
-			{ 210, 236, 255, 80 }
-		);
-		float sheen = math::min(r.width * 0.22f, (float)ui::px(70));
-		rl::draw_triangle(
-			{ r.x + r.width * 0.18f, title.y + title.height },
-			{ r.x + r.width * 0.18f + sheen, title.y + title.height },
-			{ r.x + r.width * 0.18f, r.y + r.height * 0.62f },
-			{ 235, 246, 255, 16 }
-		);
-	}
-	else if (profile == skin::StyleProfile.BLUEPRINT)
-	{
-		rl::draw_rectangle_rec(title, title_fill);
-		RLColor line = { 148, 210, 255, 210 };
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + (float)ui::px(6),
-				.y = title.y + title.height - 1.0f,
-				.width = r.width - (float)ui::px(12),
-				.height = 1.0f
-			},
-			line
-		);
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + (float)ui::px(6),
-				.y = title.y + title.height - 4.0f,
-				.width = r.width - (float)ui::px(12),
-				.height = 1.0f
-			},
-			theme::with_alpha(line, 110)
-		);
-		float inset = (float)ui::px(4);
-		ui::rounded_rect_lines(
-			{ r.x + inset, r.y + inset, r.width - inset * 2.0f, r.height - inset * 2.0f },
-			0.0f,
-			1.0f,
-			theme::with_alpha(line, 150)
-		);
-		RLColor tick = { 168, 220, 255, 255 };
-		for (int tx = 0; tx < 3; tx++)
-		{
-			float x = r.x + (float)ui::px(12) + (float)tx * (float)ui::px(8);
-			rl::draw_rectangle_rec(
-				{ .x = x, .y = r.y + r.height - (float)ui::px(8), .width = 1.0f, .height = (float)ui::px(4) },
-				tick
-			);
-		}
-	}
-	else
-	{
-		rl::draw_rectangle_rec(title, title_fill);
-		RLColor green = { 86, 224, 124, 200 };
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + (float)ui::px(6),
-				.y = title.y + title.height - 1.0f,
-				.width = r.width - (float)ui::px(12),
-				.height = 1.0f
-			},
-			green
-		);
-		rl::draw_circle_v(
-			{ title.x + (float)ui::px(10), title.y + title.height * 0.5f },
-			ui::pxf(2.5f),
-			{ 132, 248, 164, 255 }
-		);
-		for (float sy = title.y + title.height; sy < r.y + r.height; sy += 4.0f * px)
-		{
-			rl::draw_rectangle_rec(
-				{ .x = r.x + 5.0f * px, .y = sy, .width = r.width - 10.0f * px, .height = 1.0f },
-				{ 104, 232, 142, 12 }
-			);
-		}
-	}
-	ui::rounded_rect_lines(r, radius, screen_thickness(focused ? 2.0f : 1.0f, zoom), card_border_color(focused));
-	if (profile == skin::StyleProfile.CLAY)
-	{
-		ui::rounded_rect_lines(
-			{ r.x + 2.0f * px, r.y + 2.0f * px, r.width - 4.0f * px, r.height - 4.0f * px },
-			radius,
-			screen_thickness(1.0f, zoom),
-			{ 255, 255, 255, 100 }
-		);
-	}
-	else if (profile == skin::StyleProfile.GLASS)
-	{
-		ui::rounded_rect_lines(
-			{ r.x + 4.0f * px, r.y + 4.0f * px, r.width - 8.0f * px, r.height - 8.0f * px },
-			math::max(0.0f, radius - 3.0f * px),
-			screen_thickness(1.0f, zoom),
-			{ 220, 240, 255, 60 }
-		);
-	}
-	FileRole role           = file_role((String)self.path);
-	float file_icon_size    = (float)ui::px(18);
-	RLColor language_accent = skin::language_colors() ? skin::language_color((String)self.path) : t.icon_tint;
-	RLColor accent          = role_color(role, language_accent);
-	Rect icon_rect = {
-		.x = r.x + (float)ui::px(10),
-		.y = r.y + (ui::pxf(CARD_TITLE_HEIGHT) - file_icon_size) * 0.5f,
-		.width = file_icon_size,
-		.height = file_icon_size,
-	};
-	if (profile == skin::StyleProfile.GLASS)
-	{
-		icon_rect.x = title.x + (float)ui::px(12);
-		icon_rect.y = title.y + (title.height - file_icon_size) * 0.5f;
-	}
-	if (profile != skin::StyleProfile.MINIMAL || skin::language_colors())
-	{
-		RLColor spine = accent;
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x,
-				.y = title.y + (profile == skin::StyleProfile.CLAY ? radius * 0.4f : radius),
-				.width = screen_thickness(profile == skin::StyleProfile.CLAY ? 5.0f : 3.0f, zoom),
-				.height = title.height - (profile == skin::StyleProfile.CLAY ? radius * 0.4f : radius),
-			},
-			spine
-		);
-	}
-	bool has_icon = false;
-	if (role == FileRole.CODE)
-	{
-		has_icon = icons::draw_file((String)self.path, icon_rect, accent);
-	}
-	else
-	{
-		draw_role_glyph(role, icon_rect, accent);
-		has_icon = true;
-	}
-	float name_x      = icon_rect.x + (has_icon ? file_icon_size + (float)ui::px(5) : (float)ui::px(2));
-	float name_y      = r.y + (float)ui::px(profile == skin::StyleProfile.CLAY ? 11 : 9);
-	float title_right = r.x + r.width - (float)ui::px(
-		4
-	) - 3.0f * ui::pxf(CARD_TITLE_BUTTON) - 2.0f * ui::pxf(CARD_TITLE_BUTTON_GAP);
-	float name_max    = math::max(0.0f, title_right - name_x);
-	@pool()
-	{
-		float text_size = (float)ui::tpx(18);
-		String shown    = ui::elide_text(ui::font(), self.name, text_size, name_max);
-		if (shown.len > 0)
-		{
-			rl::draw_text_ex(
-				ui::font(),
-				shown.zstr_tcopy(),
-				{ name_x, name_y },
-				text_size,
-				0.0f,
-				card_title_text_color()
-			);
-		}
-	};
-	if (!self.open)
-	{
-		if (skin::show_image(selected))
-		{
-			skin::draw_world(
-				skin::SurfaceId.CLOSED_CARD,
-				{
-					.x = r.x,
-					.y = r.y + ui::pxf(CARD_TITLE_HEIGHT),
-					.width = r.width,
-					.height = r.height - ui::pxf(CARD_TITLE_HEIGHT)
-				},
-				zoom,
-				0.0f
-			);
-		}
-		float body_y      = r.y + ui::pxf(CARD_TITLE_HEIGHT);
-		float body_h      = r.height - ui::pxf(CARD_TITLE_HEIGHT);
-		RLColor close_ink = card_title_text_color();
-		if (profile == skin::StyleProfile.PAPER)
-		{
-			float top    = body_y + (float)ui::px(12);
-			float bottom = r.y + r.height - (float)ui::px(10);
-			float gap    = math::max((float)ui::px(10), (float)ui::tpx(16));
-			RLColor rule = { 158, 176, 188, 170 };
-			for (float y = top; y < bottom; y += gap)
-			{
-				rl::draw_line_ex({ r.x + (float)ui::px(14), y }, { r.x + r.width - (float)ui::px(14), y }, px, rule);
-			}
-			rl::draw_line_ex(
-				{ r.x + (float)ui::px(26), top },
-				{ r.x + (float)ui::px(26), bottom },
-				px,
-				{ 194, 92, 72, 170 }
-			);
-			float ear = (float)ui::px(20);
-			rl::draw_triangle(
-				{ r.x + r.width - ear, r.y + r.height },
-				{ r.x + r.width, r.y + r.height - ear },
-				{ r.x + r.width, r.y + r.height },
-				{ 222, 208, 178, 255 }
-			);
-			if (role == FileRole.SECRET)
-			{
-				RLColor seal = { 154, 48, 38, 255 };
-				float cx     = r.x + r.width * 0.5f;
-				float cy     = body_y + body_h * 0.58f;
-				rl::draw_circle_v({ cx, cy }, (float)ui::px(15), seal);
-				rl::draw_circle_lines_v({ cx, cy }, ui::pxf(11.0f), { 236, 206, 172, 255 });
-				rl::draw_line_ex(
-					{ r.x + (float)ui::px(12), body_y + body_h * 0.24f },
-					{ cx, cy - (float)ui::px(8) },
-					px,
-					{ 138, 78, 62, 170 }
-				);
-				rl::draw_line_ex(
-					{ r.x + r.width - (float)ui::px(12), body_y + body_h * 0.24f },
-					{ cx, cy - (float)ui::px(8) },
-					px,
-					{ 138, 78, 62, 170 }
-				);
-			}
-			else if (role == FileRole.IMAGE)
-			{
-				Rect frame = {
-					.x = r.x + (float)ui::px(12),
-					.y = body_y + (float)ui::px(8),
-					.width = r.width - (float)ui::px(24),
-					.height = body_h - (float)ui::px(18)
-				};
-				rl::draw_rectangle_lines_ex(frame, 2.0f * px, { 232, 224, 206, 255 });
-				rl::draw_triangle(
-					{ frame.x + frame.width * 0.14f, frame.y + frame.height * 0.78f },
-					{ frame.x + frame.width * 0.42f, frame.y + frame.height * 0.34f },
-					{ frame.x + frame.width * 0.70f, frame.y + frame.height * 0.78f },
-					{ 118, 144, 156, 180 }
-				);
-			}
-			else if (role == FileRole.CONFIG)
-			{
-				float size = (float)ui::px(16);
-				rl::draw_triangle(
-					{ r.x + r.width - size * 2.0f, body_y },
-					{ r.x + r.width, body_y },
-					{ r.x + r.width, body_y + size * 2.0f },
-					{ 164, 112, 42, 220 }
-				);
-			}
-		}
-		else if (profile == skin::StyleProfile.CLAY)
-		{
-			Rect inset = {
-				.x = r.x + (float)ui::px(16),
-				.y = body_y + (float)ui::px(8),
-				.width = r.width - (float)ui::px(32),
-				.height = body_h - (float)ui::px(20),
-			};
-			ui::rounded_rect(inset, math::max(0.0f, radius - (float)ui::px(10)), { 202, 205, 218, 255 });
-			ui::rounded_rect_lines(inset, math::max(0.0f, radius - (float)ui::px(10)), 1.0f, { 255, 255, 255, 90 });
-			float glyph = math::min((float)ui::px(34), inset.height * 0.7f);
-			draw_role_glyph(
-				role,
-				{ inset.x + (float)ui::px(14), inset.y + (inset.height - glyph) * 0.5f, glyph, glyph },
-				accent
-			);
-			if (role == FileRole.SECRET)
-			{
-				draw_role_glyph(
-					FileRole.SECRET,
-					{
-						inset.x + inset.width - glyph - (float)ui::px(12),
-						inset.y + (inset.height - glyph) * 0.5f,
-						glyph,
-						glyph
-					},
-					accent
-				);
-			}
-		}
-		else if (profile == skin::StyleProfile.GLASS)
-		{
-			RLColor hi = { 235, 248, 255, 90 };
-			rl::draw_rectangle_rec(
-				{ .x = r.x + 18.0f, .y = body_y + (float)ui::px(8), .width = r.width - 36.0f, .height = 1.0f },
-				hi
-			);
-			float glyph = math::min((float)ui::px(34), body_h - (float)ui::px(16));
-			draw_role_glyph(role, { r.x + (float)ui::px(18), body_y + (body_h - glyph) * 0.5f, glyph, glyph }, accent);
-			if (role == FileRole.SECRET)
-			{
-				draw_role_glyph(
-					FileRole.SECRET,
-					{ r.x + r.width - glyph - (float)ui::px(18), body_y + (body_h - glyph) * 0.5f, glyph, glyph },
-					accent
-				);
-			}
-		}
-		else if (profile == skin::StyleProfile.BLUEPRINT)
-		{
-			float inset = (float)ui::px(8);
-			Rect sheet = {
-				.x = r.x + inset,
-				.y = body_y + inset,
-				.width = r.width - inset * 2.0f,
-				.height = body_h - inset * 2.0f
-			};
-			ui::rounded_rect_lines(sheet, 0.0f, 1.0f, { 140, 202, 255, 180 });
-			float block_h = math::min((float)ui::px(24), sheet.height * 0.4f);
-			Rect block = {
-				.x = sheet.x,
-				.y = sheet.y + sheet.height - block_h,
-				.width = sheet.width,
-				.height = block_h
-			};
-			rl::draw_rectangle_lines_ex(block, 1.0f, { 140, 202, 255, 170 });
-			rl::draw_line_ex(
-				{ block.x + block.width * 0.55f, block.y },
-				{ block.x + block.width * 0.55f, block.y + block.height },
-				1.0f,
-				{ 140, 202, 255, 170 }
-			);
-			float glyph = math::min((float)ui::px(28), sheet.height - block_h - (float)ui::px(8));
-			draw_role_glyph(role, { sheet.x + (float)ui::px(10), sheet.y + (float)ui::px(8), glyph, glyph }, accent);
-		}
-		else if (profile == skin::StyleProfile.TERMINAL)
-		{
-			Rect screen = {
-				.x = r.x + (float)ui::px(8),
-				.y = body_y + (float)ui::px(6),
-				.width = r.width - (float)ui::px(16),
-				.height = body_h - (float)ui::px(12)
-			};
-			ui::rounded_rect(screen, 1.0f, { 4, 14, 8, 255 });
-			ui::rounded_rect_lines(screen, 1.0f, 1.0f, { 60, 154, 90, 180 });
-			for (float sy = screen.y + 4.0f; sy < screen.y + screen.height; sy += 4.0f * px)
-			{
-				rl::draw_rectangle_rec(
-					{ .x = screen.x + 2.0f, .y = sy, .width = screen.width - 4.0f, .height = 1.0f },
-					{ 96, 244, 136, 14 }
-				);
-			}
-			float glyph = math::min((float)ui::px(30), screen.height - (float)ui::px(12));
-			draw_role_glyph(
-				role,
-				{ screen.x + (float)ui::px(10), screen.y + (screen.height - glyph) * 0.5f, glyph, glyph },
-				accent
-			);
-			if (role == FileRole.SECRET)
-			{
-				draw_role_glyph(
-					FileRole.SECRET,
-					{
-						screen.x + screen.width - glyph - (float)ui::px(10),
-						screen.y + (screen.height - glyph) * 0.5f,
-						glyph,
-						glyph
-					},
-					accent
-				);
-			}
-		}
-		else
-		{
-			RLColor rule = theme::with_alpha(t.card_border, 120);
-			rl::draw_rectangle_rec(
-				{
-					.x = r.x + (float)ui::px(12),
-					.y = body_y + (float)ui::px(14),
-					.width = r.width - (float)ui::px(24),
-					.height = 1.0f
-				},
-				rule
-			);
-			float glyph = math::min((float)ui::px(28), body_h - (float)ui::px(14));
-			draw_role_glyph(
-				role,
-				{ r.x + r.width - glyph - (float)ui::px(14), body_y + (body_h - glyph) * 0.5f, glyph, glyph },
-				accent
-			);
-			if (role == FileRole.SECRET)
-			{
-				rl::draw_circle_v(
-					{ r.x + (float)ui::px(18), body_y + (float)ui::px(20) },
-					(float)ui::px(6),
-					{ 190, 68, 54, 230 }
-				);
-			}
-		}
-		(void)close_ink;
-	}
-	bool pressed         = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	Rect preview_button  = self.title_button_rect(0);
-	Rect maximize_button = self.title_button_rect(1);
-	Rect minimize_button = self.title_button_rect(2);
-	if (markdown::is_markdown_path((String)self.path))
-	{
-		bool hovered = rect_has_point(preview_button, mouse_world);
-		draw_title_button(preview_button, icons::IconKind.PREVIEW, self.preview, hovered, hovered && pressed, zoom);
-	}
-	if (self.dirty)
-	{
-		RLColor dirty = profile == skin::StyleProfile.PAPER || profile == skin::StyleProfile.CLAY
-			? (RLColor) { 174, 74, 48, 255 }
-			: (profile == skin::StyleProfile.GLASS ? (RLColor) { 255, 190, 130, 255 } : t.card_dirty);
-		if (profile == skin::StyleProfile.CLAY)
-		{
-			ui::rounded_rect(
-				{ preview_button.x - (float)ui::px(8), r.y + (float)ui::px(12), (float)ui::px(8), (float)ui::px(8) },
-				4.0f,
-				dirty
-			);
-		}
-		else
-		{
-			rl::draw_circle(
-				(int)(preview_button.x - (float)ui::px(8)),
-				(int)(r.y + ui::pxf(CARD_TITLE_HEIGHT) * 0.5f),
-				(float)ui::px(3),
-				dirty
-			);
-		}
-	}
+	float zoom               = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+	Rect r                   = self.effective_rect();
+	style::CardLook look     = style::card_look();
+	CardSurfacePlan plan     = card_surface_plan(self.open, selected);
+	Rect title               = card_title_rect(r);
+	FileRole role            = file_role((String)self.path);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
+	CardTitleLayout layout   = self.title_layout(ui::font(), git_entry, focus_mode, zoom);
+	style::CardFrame frame = card_frame_make(
+		r,
+		title,
+		zoom,
+		self.open,
+		focused,
+		selected,
+		rect_has_point(r, mouse_world),
+		(int)role,
+		look,
+		plan
+	);
+	draw_card_frame_plan(&frame, look, plan);
+	Theme* base             = theme::base();
+	RLColor body_bg         = theme::blend(look.body, base.window_bg);
+	RLColor title_bg        = theme::blend(look.title, body_bg);
+	RLColor cover_bg        = theme::blend(look.cover_bg, body_bg);
+	bool language_enabled   = skin::language_colors();
+	RLColor language_accent = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
+	RLColor title_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
+	RLColor cover_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, cover_bg);
+	Rect glyph_rect         = { 0, 0, 0, 0 };
+	bool draw_glyph         = false;
+	style::card_cover(&frame, &glyph_rect, &draw_glyph);
+	if (draw_glyph) draw_role_glyph(role, glyph_rect, cover_accent);
+	bool has_git      = git_entry != null;
+	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
+	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
+	CardLeftBars bars = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
+	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
+	RLColor git_body_color = title_accent;
 	if (git_entry)
 	{
-		RLColor git_color = git::entry_color(git_entry);
-		rl::draw_rectangle_rec(
-			{ .x = r.x, .y = r.y + radius, .width = screen_thickness(3.0f, zoom), .height = r.height - radius * 2.0f },
-			git_color
-		);
-		char badge = git::entry_badge(git_entry);
-		if (badge != ' ')
+		git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
+	}
+	if (bars.git_visible) rl::draw_rectangle_rec(bars.git, git_body_color);
+	if (layout.icon_visible)
+	{
+		if (role == FileRole.CODE)
 		{
-			char[2] label    = { badge, 0 };
-			float badge_size = (float)ui::tpx(12);
-			float badge_x    = preview_button.x - (self.dirty ? (float)ui::px(20) : (float)ui::px(10));
+			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
+		}
+		else
+		{
+			draw_role_glyph(role, layout.icon, title_accent);
+		}
+	}
+	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
+	{
+		float text_size = math::min((float)ui::tpx(18), layout.label.height);
+		@pool()
+		{
+			if (text_size > 0.0f)
+			{
+				String shown = ui::elide_text(ui::font(), self.name, text_size, layout.label.width);
+				if (shown.len > 0)
+				{
+					float name_y = layout.label.y + (layout.label.height - text_size) * 0.5f;
+					rl::draw_text_ex(
+						ui::font(),
+						shown.zstr_tcopy(),
+						{ layout.label.x, name_y },
+						text_size,
+						0.0f,
+						look.text
+					);
+				}
+			}
+		};
+	}
+	bool pressed = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	if (layout.preview_visible)
+	{
+		bool hovered = rect_has_point(layout.preview, mouse_world);
+		draw_title_button(layout.preview, icons::IconKind.PREVIEW, self.preview, hovered, hovered && pressed, zoom);
+	}
+	if (layout.dirty_visible)
+	{
+		float cx = layout.dirty.x + layout.dirty.width * 0.5f;
+		float cy = layout.dirty.y + layout.dirty.height * 0.5f;
+		rl::draw_circle_v({ cx, cy }, math::min(layout.dirty.width, layout.dirty.height) * 0.38f, look.dirty);
+	}
+	if (git_entry && layout.badge_visible)
+	{
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), title_bg, 4.5f);
+		char[2] badge_label = { layout.badge_char, 0 };
+		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
+		if (badge_size > 0.0f)
+		{
+			float badge_w = ui::measure_text(ui::font(), ((ZString)&badge_label[0]).str_view(), badge_size);
 			rl::draw_text_ex(
 				ui::font(),
-				(ZString)&label[0],
-				{ badge_x, r.y + (ui::pxf(CARD_TITLE_HEIGHT) - badge_size) * 0.5f },
+				(ZString)&badge_label[0],
+				{
+					.x = layout.badge.x + math::max(0.0f, (layout.badge.width - badge_w) * 0.5f),
+					.y = layout.badge.y + (layout.badge.height - badge_size) * 0.5f,
+				},
 				badge_size,
 				0.0f,
-				git_color
+				badge_color
 			);
 		}
 	}
-	bool maximize_hovered = rect_has_point(maximize_button, mouse_world);
-	draw_title_button(
-		maximize_button,
-		focus_mode ? icons::IconKind.RESTORE : icons::IconKind.MAXIMIZE,
-		focus_mode,
-		maximize_hovered,
-		maximize_hovered && pressed,
-		zoom
-	);
-	bool minimize_hovered = !focus_mode && rect_has_point(minimize_button, mouse_world);
-	draw_title_button(
-		minimize_button,
-		self.open ? icons::IconKind.CHEVRON_DOWN : icons::IconKind.CHEVRON_RIGHT,
-		false,
-		minimize_hovered,
-		minimize_hovered && pressed,
-		zoom
-	);
-}
-
-fn void FileCard.draw_lod(&self, float zoom)
-{
-	Rect r                     = self.effective_rect();
-	float radius               = zoom > 0.0f ? ui::style_card_radius() / zoom : ui::style_card_radius();
-	skin::StyleProfile profile = skin::style_profile();
-	if (profile == skin::StyleProfile.PAPER || profile == skin::StyleProfile.CLAY
-		|| profile == skin::StyleProfile.GLASS)
+	if (layout.maximize_visible)
 	{
-		float off = zoom > 0.0f ? (float)ui::px(5) / zoom : (float)ui::px(5);
-		ui::rounded_rect({ r.x + off, r.y + off, r.width, r.height }, radius, { 0, 0, 0, 70 });
-	}
-	ui::rounded_rect(r, radius, card_body_fill());
-	RLColor border = card_border_color(false);
-	ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), border);
-}
-
-fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected)
-{
-	Rect r                     = self.effective_rect();
-	float radius               = zoom > 0.0f ? ui::style_card_radius() / zoom : ui::style_card_radius();
-	skin::StyleProfile profile = skin::style_profile();
-	bool images                = skin::show_image(
-		selected
-	) && (skin::has_image(skin::SurfaceId.CARD) || skin::has_image(skin::SurfaceId.CARD_TITLE));
-	RLColor body               = card_body_fill();
-	if (images) body.a = 255;
-	ui::rounded_rect(r, radius, body);
-	if (skin::show_image(selected)) skin::draw_world(skin::SurfaceId.CARD, r, zoom, ui::corner_radius());
-	Rect title         = { .x = r.x, .y = r.y, .width = r.width, .height = ui::pxf(CARD_TITLE_HEIGHT) };
-	RLColor title_fill = card_title_fill();
-	if (images) title_fill.a = 255;
-	if (profile == skin::StyleProfile.CLAY)
-	{
-		ui::rounded_rect(
-			{
-				r.x + (float)ui::px(10),
-				r.y + (float)ui::px(8),
-				r.width - (float)ui::px(20),
-				ui::pxf(CARD_TITLE_HEIGHT) - (float)ui::px(14)
-			},
-			math::max(1.0f, radius * 0.7f),
-			title_fill
+		bool maximize_hovered = rect_has_point(layout.maximize, mouse_world);
+		draw_title_button(
+			layout.maximize,
+			focus_mode ? icons::IconKind.RESTORE : icons::IconKind.MAXIMIZE,
+			focus_mode,
+			maximize_hovered,
+			maximize_hovered && pressed,
+			zoom
 		);
 	}
-	else
+	if (layout.minimize_visible)
 	{
-		ui::rounded_top(title, radius, title_fill);
-	}
-	if (skin::show_image(selected)) skin::draw_world(skin::SurfaceId.CARD_TITLE, title, zoom, ui::corner_radius());
-	ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), card_border_color(false));
-	FileRole role           = file_role((String)self.path);
-	RLColor language_accent = skin::language_colors()
-		? skin::language_color((String)self.path)
-		: theme::current().icon_tint;
-	RLColor accent          = role_color(role, language_accent);
-	if (profile != skin::StyleProfile.MINIMAL || skin::language_colors())
-	{
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x,
-				.y = r.y + radius,
-				.width = screen_thickness(3.0f, zoom),
-				.height = ui::pxf(CARD_TITLE_HEIGHT) - radius
-			},
-			accent
+		bool minimize_hovered = rect_has_point(layout.minimize, mouse_world);
+		draw_title_button(
+			layout.minimize,
+			self.open ? icons::IconKind.CHEVRON_DOWN : icons::IconKind.CHEVRON_RIGHT,
+			false,
+			minimize_hovered,
+			minimize_hovered && pressed,
+			zoom
 		);
 	}
-	@pool()
+}
+
+fn void FileCard.draw_lod(&self, float zoom, bool selected)
+{
+	if (zoom <= 0.0f) zoom = 1.0f;
+	Rect r                 = self.effective_rect();
+	style::CardLook look   = style::card_look();
+	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
+	Rect title             = card_title_rect(r);
+	int role               = (int)file_role((String)self.path);
+	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, role, look, plan);
+	draw_card_frame_plan(&frame, look, plan);
+}
+
+fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, git::GitStatus* git_status)
+{
+	if (zoom <= 0.0f) zoom = 1.0f;
+	Rect r                 = self.effective_rect();
+	style::CardLook look   = style::card_look();
+	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
+	Rect title             = card_title_rect(r);
+	FileRole role          = file_role((String)self.path);
+	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, (int)role, look, plan);
+	draw_card_frame_plan(&frame, look, plan);
+	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
+	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
+	Theme* base              = theme::base();
+	RLColor body_bg          = theme::blend(look.body, base.window_bg);
+	RLColor title_bg         = theme::blend(look.title, body_bg);
+	bool language_enabled    = skin::language_colors();
+	RLColor language_accent  = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
+	RLColor title_accent     = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
+	bool has_git             = git_entry != null;
+	float bar_x              = layout.content.width > 0.0f ? layout.content.x : r.x;
+	float bar_size           = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
+	CardLeftBars bars        = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
+	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
+	if (bars.git_visible)
 	{
-		float text_size = (float)ui::tpx(18);
-		float name_x    = r.x + (float)ui::px(12);
-		float max_w     = math::max(0.0f, r.width - (float)ui::px(18));
-		String shown    = ui::elide_text(font, self.name, text_size, max_w);
-		if (shown.len > 0)
+		RLColor git_body_color = title_accent;
+		if (git_entry)
 		{
+			git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
+		}
+		rl::draw_rectangle_rec(bars.git, git_body_color);
+	}
+	if (layout.icon_visible)
+	{
+		if (role == FileRole.CODE)
+		{
+			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
+		}
+		else
+		{
+			draw_role_glyph(role, layout.icon, title_accent);
+		}
+	}
+	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
+	{
+		@pool()
+		{
+			float text_size = math::min((float)ui::tpx(18), layout.label.height);
+			if (text_size > 0.0f)
+			{
+				String shown = ui::elide_text(font, self.name, text_size, layout.label.width);
+				if (shown.len > 0)
+				{
+					float name_y = layout.label.y + (layout.label.height - text_size) * 0.5f;
+					rl::draw_text_ex(font, shown.zstr_tcopy(), { layout.label.x, name_y }, text_size, 0.0f, look.text);
+				}
+			}
+		};
+	}
+	if (layout.dirty_visible)
+	{
+		float cx = layout.dirty.x + layout.dirty.width * 0.5f;
+		float cy = layout.dirty.y + layout.dirty.height * 0.5f;
+		rl::draw_circle_v({ cx, cy }, math::min(layout.dirty.width, layout.dirty.height) * 0.38f, look.dirty);
+	}
+	if (git_entry && layout.badge_visible)
+	{
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), title_bg, 4.5f);
+		char[2] badge_label = { layout.badge_char, 0 };
+		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
+		if (badge_size > 0.0f)
+		{
+			float badge_w = ui::measure_text(font, ((ZString)&badge_label[0]).str_view(), badge_size);
 			rl::draw_text_ex(
 				font,
-				shown.zstr_tcopy(),
-				{ name_x, r.y + (float)ui::px(profile == skin::StyleProfile.CLAY ? 12 : 9) },
-				text_size,
+				(ZString)&badge_label[0],
+				{
+					.x = layout.badge.x + math::max(0.0f, (layout.badge.width - badge_w) * 0.5f),
+					.y = layout.badge.y + (layout.badge.height - badge_size) * 0.5f,
+				},
+				badge_size,
 				0.0f,
-				card_title_text_color()
+				badge_color
 			);
 		}
-	};
+	}
 }
 
 fn void FileCard.handle_points(&self, RLVector2[8]* points)

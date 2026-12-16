@@ -3,6 +3,7 @@ module yun::canvas;
 import raylib6::rl;
 import std::math;
 import yun::skin;
+import yun::style;
 import yun::theme;
 import yun::ui;
 
@@ -194,6 +195,13 @@ fn void Canvas.unfollow(&self)
 	self.following = false;
 }
 
+fn void Canvas.cancel_motion(&self)
+{
+	self.velocity = { 0.0f, 0.0f };
+	self.drag_pending = false;
+	self.dragging = false;
+}
+
 fn void Canvas.update(&self)
 {
 	self.camera.offset = { self.usable_offset_x(), self.usable_offset_y() };
@@ -201,6 +209,8 @@ fn void Canvas.update(&self)
 
 	float dt        = math::min(rl::get_frame_time(), MAX_FRAME_DT);
 	RLVector2 mouse = rl::get_mouse_position();
+
+	if (self.block_pan) self.cancel_motion();
 
 	float wheel = rl::get_mouse_wheel_move();
 	if (wheel != 0.0f && !self.block_zoom)
@@ -221,7 +231,7 @@ fn void Canvas.update(&self)
 		}
 	}
 
-	if (self.drag_pending || self.dragging)
+	if (!self.block_pan && (self.drag_pending || self.dragging))
 	{
 		if (!rl::is_mouse_button_down(self.drag_button))
 		{
@@ -300,16 +310,14 @@ fn float Canvas.usable_offset_x(&self)
 	return usable.x + usable.width / 2.0f;
 }
 
+fn Rect Canvas.usable_rect_for_screen(&self, float screen_w, float screen_h)
+{
+	return usable_rect_for(screen_w, screen_h, self.top_inset, self.bottom_inset, self.left_inset, self.right_inset);
+}
+
 fn Rect Canvas.usable_rect(&self)
 {
-	return usable_rect_for(
-		(float)rl::get_screen_width(),
-		(float)rl::get_screen_height(),
-		self.top_inset,
-		self.bottom_inset,
-		self.left_inset,
-		self.right_inset
-	);
+	return self.usable_rect_for_screen((float)rl::get_screen_width(), (float)rl::get_screen_height());
 }
 
 fn Rect Canvas.usable_world_rect(&self)
@@ -341,7 +349,7 @@ fn RLVector2 screen_to_world_camera(RLCamera2D camera, RLVector2 screen)
 
 fn void Canvas.apply_inertia(&self, float dt)
 {
-	if (ui::reduced_motion())
+	if (self.block_pan || ui::reduced_motion())
 	{
 		self.velocity = { 0.0f, 0.0f };
 		return;
@@ -462,7 +470,7 @@ fn RLVector2 keep_item_in_view_delta(Rect item, Rect safe, float zoom)
 
 fn void Canvas.ensure_item_visible(&self, Rect item, float margin_ratio)
 {
-	if (item.width <= 0.0f || item.height <= 0.0f) return;
+	if (self.block_pan || item.width <= 0.0f || item.height <= 0.0f) return;
 	float zoom  = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	RLVector2 a = rl::get_world_to_screen2d({ item.x, item.y }, self.target);
 	RLVector2 b = rl::get_world_to_screen2d({ item.x + item.width, item.y + item.height }, self.target);
@@ -533,7 +541,7 @@ fn void Canvas.ease_camera(&self, float dt)
 
 fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 {
-	if (wheel == 0.0f || self.target.zoom <= 0.0f) return;
+	if (self.block_zoom || wheel == 0.0f || self.target.zoom <= 0.0f) return;
 	self.following = false;
 	RLVector2 world_under_cursor = screen_to_world_camera(self.target, screen_anchor);
 	float new_zoom = math::clamp(
@@ -548,7 +556,7 @@ fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 
 fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 {
-	if (self.target.zoom <= 0.0f) return;
+	if (self.block_pan || self.target.zoom <= 0.0f) return;
 	self.following = false;
 	self.target.target[0] -= screen_delta[0] / self.target.zoom;
 	self.target.target[1] -= screen_delta[1] / self.target.zoom;
@@ -556,6 +564,7 @@ fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 {
+	if (self.block_pan) return;
 	self.following = false;
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.target[0] += screen_delta[0] / zoom;
@@ -565,6 +574,7 @@ fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_zoom(&self, float direction)
 {
+	if (self.block_zoom) return;
 	self.following = false;
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.zoom = math::clamp(
@@ -576,13 +586,14 @@ fn void Canvas.key_zoom(&self, float direction)
 
 fn void Canvas.reset_zoom(&self)
 {
+	if (self.block_zoom) return;
 	self.following = false;
 	self.target.zoom = 1.0f;
 }
 
 fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 {
-	if (content.width <= 0.0f || content.height <= 0.0f) return;
+	if (self.block_zoom || content.width <= 0.0f || content.height <= 0.0f) return;
 	float margin = 40.0f;
 	float width  = (float)screen_w - self.left_inset - self.right_inset;
 	float height = (float)screen_h - self.top_inset - self.bottom_inset;
@@ -600,6 +611,7 @@ fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 
 fn void Canvas.fit_zoom_floor(&self, Rect content, int screen_w, int screen_h, float floor)
 {
+	if (self.block_zoom) return;
 	self.fit_zoom(content, screen_w, screen_h);
 	if (floor <= 0.0f || self.target.zoom >= floor) return;
 	self.target.zoom = floor;
@@ -887,10 +899,29 @@ fn void Canvas.draw_glass_backdrop(&self)
 		};
 		return;
 	}
+	style::sync_chrome();
+	Theme* theme     = theme::current();
+	RLColor backdrop = theme.window_bg;
+	RLColor glow_a   = theme::with_alpha(theme::mix(theme.diag_info, theme.card_focus, 0.35f), 18);
+	RLColor glow_b   = theme::with_alpha(theme.card_focus, 16);
+	RLColor glow_c   = theme::with_alpha(theme::mix(theme.syn_keyword, theme.diag_info, 0.4f), 12);
 	rl::begin_texture_mode(g_glass_rt);
-	rl::clear_background((RLColor) { 8, 12, 26, 255 });
+	const int GL_SRC_ALPHA_PARAM           = 0x0302;
+	const int GL_ONE_MINUS_SRC_ALPHA_PARAM = 0x0303;
+	const int GL_ONE_PARAM                 = 1;
+	const int GL_FUNC_ADD_PARAM            = 0x8006;
+	rl::begin_blend_mode(rl::RLBlendMode.CUSTOM_SEPARATE);
+	rl::gl_set_blend_factors_separate(
+		GL_SRC_ALPHA_PARAM,
+		GL_ONE_MINUS_SRC_ALPHA_PARAM,
+		GL_ONE_PARAM,
+		GL_ONE_MINUS_SRC_ALPHA_PARAM,
+		GL_FUNC_ADD_PARAM,
+		GL_FUNC_ADD_PARAM
+	);
+	rl::clear_background(backdrop);
 	Rect screen = { .x = 0.0f, .y = 0.0f, .width = (float)width, .height = (float)height };
-	ui::surface_draw(screen, (RLColor) { 8, 12, 26, 255 }, 0.0f, skin::SurfaceId.APP);
+	ui::surface_draw(screen, backdrop, 0.0f, skin::SurfaceId.APP);
 	float w           = (float)width;
 	float h           = (float)height;
 	RLVector2 tcenter = { w * 0.22f, h * 0.30f };
@@ -898,50 +929,45 @@ fn void Canvas.draw_glass_backdrop(&self)
 	RLVector2 rcenter = { w * 0.56f, h * 0.86f };
 	for (int ring = 0; ring < 16; ring++)
 	{
-		float scale    = 1.0f - (float)ring * 0.052f;
-		RLColor teal   = { 36, 214, 190, 8 };
-		RLColor violet = { 112, 88, 255, 8 };
-		RLColor rose   = { 250, 96, 170, 6 };
-		rl::draw_circle_v(tcenter, w * 0.42f * scale, teal);
-		rl::draw_circle_v(vcenter, w * 0.38f * scale, violet);
-		rl::draw_circle_v(rcenter, w * 0.44f * scale, rose);
+		float scale = 1.0f - (float)ring * 0.052f;
+		rl::draw_circle_v(tcenter, w * 0.42f * scale, glow_a);
+		rl::draw_circle_v(vcenter, w * 0.38f * scale, glow_b);
+		rl::draw_circle_v(rcenter, w * 0.44f * scale, glow_c);
 	}
 	rl::@mode2d(self.camera)
 	{
 		self.draw_grid();
 	};
+	rl::end_blend_mode();
 	rl::end_texture_mode();
+	Rect source = { .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height };
+	Rect dest   = { .x = 0.0f, .y = 0.0f, .width = w, .height = h };
+	rl::begin_blend_mode(rl::RLBlendMode.CUSTOM_SEPARATE);
+	rl::gl_set_blend_factors_separate(1, 0, 1, 0, 0x8006, 0x8006);
 	if (g_glass_shader_valid)
 	{
 		rl::begin_shader_mode(g_glass_blur);
 		float[2] texel = { 1.5f / (float)width, 1.5f / (float)height };
 		g_glass_blur.set_value(g_glass_texel_loc, &texel, rl::RLShaderUniformDataType.VEC2);
-		rl::draw_texture_pro(
-			g_glass_rt.texture,
-			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height },
-			{ .x = 0.0f, .y = 0.0f, .width = w, .height = h },
-			{ 0.0f, 0.0f },
-			0.0f,
-			rl::WHITE
-		);
+		rl::draw_texture_pro(g_glass_rt.texture, source, dest, { 0.0f, 0.0f }, 0.0f, rl::WHITE);
 		rl::end_shader_mode();
 	}
 	else
 	{
-		rl::draw_texture_pro(
-			g_glass_rt.texture,
-			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = -(float)height },
-			{ .x = 0.0f, .y = 0.0f, .width = w, .height = h },
-			{ 0.0f, 0.0f },
-			0.0f,
-			rl::WHITE
-		);
+		rl::draw_texture_pro(g_glass_rt.texture, source, dest, { 0.0f, 0.0f }, 0.0f, rl::WHITE);
 	}
+	rl::end_blend_mode();
+}
+
+fn bool uses_glass_backdrop()
+{
+	return skin::style_profile() == skin::StyleProfile.GLASS || skin::card_style() == skin::CardStyle.GLASS;
 }
 
 fn void Canvas.draw(&self)
 {
-	if (skin::style_profile() == skin::StyleProfile.GLASS)
+	style::sync_chrome();
+	if (uses_glass_backdrop())
 	{
 		self.draw_glass_backdrop();
 		return;

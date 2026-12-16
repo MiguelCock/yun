@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::io::path;
 import std::math;
+import std::os::env;
 import yun::icons;
 import yun::image;
 import yun::theme;
@@ -125,14 +126,130 @@ fn void ImagePicker.clear_result(&self)
 	self.result = "";
 }
 
-fn String file_name(String path)
+fn String file_name_style(String path, bool windows_style)
 {
 	usz start = 0;
 	for (usz i = 0; i < path.len; i++)
 	{
-		if (path[i] == '/' || path[i] == '\\') start = i + 1;
+		if (path_is_separator(path[i], windows_style)) start = i + 1;
 	}
 	return path[start:path.len - start];
+}
+
+fn String file_name(String path)
+{
+	return file_name_style(path, path_is_windows_style(path));
+}
+
+fn bool path_is_separator(char c, bool windows_style)
+{
+	if (c == '/') return true;
+	return windows_style && c == '\\';
+}
+
+fn bool path_is_windows_style(String path)
+{
+	(void)path;
+	$if env::WIN32:
+		return true;
+	$else
+		return false;
+	$endif
+}
+
+fn bool path_is_drive_letter(char c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+fn usz path_unc_root_len(String path, usz start)
+{
+	usz i = start;
+	while (i < path.len && path_is_separator(path[i], true)) i++;
+	while (i < path.len && !path_is_separator(path[i], true)) i++;
+	if (i >= path.len) return path.len;
+	while (i < path.len && path_is_separator(path[i], true)) i++;
+	if (i >= path.len) return path.len;
+	while (i < path.len && !path_is_separator(path[i], true)) i++;
+	return i;
+}
+
+fn bool path_is_device_prefix(String path)
+{
+	return path.len >= 4 && path[0] == '\\' && path[1] == '\\' && (path[2] == '?' || path[2] == '.') && path[3] == '\\';
+}
+
+fn bool path_is_unc_device_prefix(String path)
+{
+	if (path.len < 8) return false;
+	if (path[4] != 'U' && path[4] != 'u') return false;
+	if (path[5] != 'N' && path[5] != 'n') return false;
+	if (path[6] != 'C' && path[6] != 'c') return false;
+	return path_is_separator(path[7], true);
+}
+
+fn usz path_root_len(String path, bool windows_style)
+{
+	if (path.len == 0) return 0;
+	if (!windows_style) return path[0] == '/' ? 1 : 0;
+	if (path_is_device_prefix(path))
+	{
+		if (path_is_unc_device_prefix(path)) return path_unc_root_len(path, 8);
+		if (path.len >= 7 && path_is_drive_letter(path[4]) && path[5] == ':' && path_is_separator(path[6], true))
+		{
+			return 7;
+		}
+		if (path.len >= 6 && path_is_drive_letter(path[4]) && path[5] == ':') return 6;
+		usz i = 4;
+		while (i < path.len && !path_is_separator(path[i], true)) i++;
+		return i;
+	}
+	if (path.len >= 2 && path_is_drive_letter(path[0]) && path[1] == ':')
+	{
+		if (path.len >= 3 && path_is_separator(path[2], true)) return 3;
+		return 2;
+	}
+	if (path_is_separator(path[0], true))
+	{
+		if (path.len >= 2 && path_is_separator(path[1], true))
+		{
+			return path_unc_root_len(path, 2);
+		}
+		return 1;
+	}
+	return 0;
+}
+
+fn bool path_parent_style(String path, String* out, bool windows_style)
+{
+	if (path.len == 0) return false;
+	usz root = path_root_len(path, windows_style);
+	usz end  = path.len;
+	while (end > root && path_is_separator(path[end - 1], windows_style)) end--;
+	if (end <= root) return false;
+	usz sep = end;
+	while (sep > root && !path_is_separator(path[sep - 1], windows_style)) sep--;
+	if (sep > root)
+	{
+		*out = path[0:sep - 1];
+		return true;
+	}
+	if (root == 1 && path_is_separator(path[0], windows_style))
+	{
+		*out = path[0:1];
+		return true;
+	}
+	if (root >= 3 && path_is_separator(path[root - 1], windows_style))
+	{
+		*out = path[0:root];
+		return true;
+	}
+	return false;
+}
+
+fn bool path_parent(String path, String* out)
+{
+	return path_parent_style(path, out, path_is_windows_style(path));
 }
 
 fn bool image_path_supported(String path)
@@ -154,23 +271,32 @@ fn bool entry_before(Entry a, Entry b)
 fn void ImagePicker.scan(&self)
 {
 	self.free_entries();
-	Path? parent = ((Path)self.dir).parent();
-	if (try p = parent)
+	String parent;
+	if (path_parent(self.dir, &parent))
 	{
-		if (p.len > 0 && p.compare_to(self.dir) != 0)
+		if (parent.len > 0 && parent.compare_to(self.dir) != 0)
 		{
-			self.entries.push({ .path = ((String)p).copy(self.allocator), .dir = true, .parent = true });
+			self.entries.push({ .path = parent.copy(self.allocator), .dir = true, .parent = true });
 		}
 	}
-	PathList? listed = path::ls(self.allocator, (Path)self.dir, no_dirs: false, recursive: false, relative: false);
-	if (catch err = listed) return;
-	foreach (Path item : listed)
+	@pool()
 	{
-		bool dir = path::is_dir(item);
-		if (!dir && !image_path_supported((String)item)) continue;
-		self.entries.push({ .path = (String)item, .dir = dir, .parent = false });
-	}
-	listed.free();
+		PathList? listed = path::ls(tmem, (Path)self.dir, no_dirs: false, recursive: false, relative: false);
+		if (catch err = listed) return;
+		foreach (Path item : listed)
+		{
+			bool dir = path::is_dir(item);
+			if (!dir && !image_path_supported((String)item)) continue;
+			self.entries.push(
+				{
+					.path = ((String)item).copy(self.allocator),
+					.dir = dir,
+					.parent = false,
+				}
+			);
+		}
+		listed.free();
+	};
 	for (sz i = 1; i < self.entries.len(); i++)
 	{
 		sz j = i;
@@ -189,6 +315,7 @@ fn int ImagePicker.initial_selection(&self)
 
 fn bool ImagePicker.navigate(&self, String dir)
 {
+	if (dir.len == 0) return false;
 	Path? absolute = dir.to_absolute_path(self.allocator);
 	if (catch err = absolute) return false;
 	if (!path::is_dir(absolute))
@@ -198,6 +325,7 @@ fn bool ImagePicker.navigate(&self, String dir)
 	}
 	if (self.dir.len) self.dir.free(self.allocator);
 	self.dir = (String)absolute;
+	self.preview_clear();
 	self.scan();
 	self.selected = self.initial_selection();
 	self.scroll = 0;
@@ -232,10 +360,8 @@ fn void ImagePicker.select_path(&self, String path)
 fn bool ImagePicker.navigate_parent(&self)
 {
 	if (self.dir.len == 0) return false;
-	Path? parent = ((Path)self.dir).parent();
-	if (catch err = parent) return false;
-	String next = (String)parent;
-	if (next.len == 0 && (self.dir[0] == '/' || self.dir[0] == '\\')) next = self.dir[0:1];
+	String next;
+	if (!path_parent(self.dir, &next)) return false;
 	if (next.len == 0 || next.compare_to(self.dir) == 0) return false;
 	String previous = self.dir.copy(self.allocator);
 	bool ok         = self.navigate(next);
@@ -289,12 +415,14 @@ fn PickerAction ImagePicker.activate_selected(&self)
 	}
 	self.clear_result();
 	self.result = entry.path.copy(self.allocator);
+	self.preview_clear();
 	self.open = false;
 	return PickerAction.SELECTED;
 }
 
 fn void ImagePicker.cancel(&self)
 {
+	self.preview_clear();
 	self.open = false;
 	self.clear_result();
 }
@@ -535,11 +663,10 @@ fn PickerAction ImagePicker.update(&self)
 
 fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 {
-	Rect area                    = preview_area(panel);
-	float pad                    = (float)ui::px(10);
-	ui::PanelStyle preview_style = ui::panel_style();
-	preview_style.fill = theme::current().panel_bg_alt;
-	ui::panel_draw(area, preview_style);
+	Rect area = preview_area(panel);
+	float pad = (float)ui::px(10);
+	Theme* t  = theme::current();
+	ui::rounded_rect(area, ui::row_radius(), t.panel_bg_alt);
 	Rect inner = {
 		.x = area.x + pad,
 		.y = area.y + pad,
@@ -549,17 +676,10 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 	switch (self.preview.kind)
 	{
 		case PreviewKind.EMPTY:
-			ui::text_draw(font, "Select a file", inner.x, inner.y, (float)ui::tpx(15), theme::current().panel_dim);
+			ui::text_draw(font, "Select a file", inner.x, inner.y, (float)ui::tpx(15), t.panel_dim);
 		case PreviewKind.PARENT:
-			ui::text_draw(font, "..", inner.x, inner.y, (float)ui::tpx(24), theme::current().panel_text);
-			ui::text_draw(
-				font,
-				"Parent folder",
-				inner.x,
-				inner.y + (float)ui::px(34),
-				(float)ui::tpx(14),
-				theme::current().panel_dim
-			);
+			ui::text_draw(font, "..", inner.x, inner.y, (float)ui::tpx(24), t.panel_text);
+			ui::text_draw(font, "Parent folder", inner.x, inner.y + (float)ui::px(34), (float)ui::tpx(14), t.panel_dim);
 		case PreviewKind.FOLDER:
 			icons::draw_folder(
 				false,
@@ -569,7 +689,7 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 					.width = (float)ui::px(42),
 					.height = (float)ui::px(42),
 				},
-				theme::current().icon_tint
+				t.icon_tint
 			);
 			ui::text_draw(
 				font,
@@ -577,34 +697,27 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 				inner.x,
 				inner.y + (float)ui::px(50),
 				(float)ui::tpx(16),
-				theme::current().panel_text
+				t.panel_text
 			);
-			ui::text_draw(
-				font,
-				"Folder",
-				inner.x,
-				inner.y + (float)ui::px(74),
-				(float)ui::tpx(14),
-				theme::current().panel_dim
-			);
+			ui::text_draw(font, "Folder", inner.x, inner.y + (float)ui::px(74), (float)ui::tpx(14), t.panel_dim);
 		case PreviewKind.LOADING:
-			ui::text_draw(font, "Loading preview…", inner.x, inner.y, (float)ui::tpx(15), theme::current().panel_dim);
+			ui::text_draw(font, "Loading preview…", inner.x, inner.y, (float)ui::tpx(15), t.panel_dim);
 		case PreviewKind.FAILED:
-			ui::text_draw(font, "No preview", inner.x, inner.y, (float)ui::tpx(16), theme::current().panel_text);
+			ui::text_draw(font, "No preview", inner.x, inner.y, (float)ui::tpx(16), t.panel_text);
 			ui::text_draw(
 				font,
 				"Unsupported or unreadable image",
 				inner.x,
 				inner.y + (float)ui::px(24),
 				(float)ui::tpx(14),
-				theme::current().panel_dim
+				t.panel_dim
 			);
 		case PreviewKind.IMAGE:
 			Rect image_area = inner;
 			image_area.height -= (float)ui::px(54);
 			float square = (float)ui::px(16);
-			RLColor dark = theme::current().panel_bg;
-			RLColor light = theme::current().panel_bg_alt;
+			RLColor dark = t.panel_bg;
+			RLColor light = t.panel_bg_alt;
 			for (float y = image_area.y; y < image_area.y + image_area.height; y += square)
 			{
 				for (float x = image_area.x; x < image_area.x + image_area.width; x += square)
@@ -620,34 +733,26 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 				}
 			}
 			Rect dest = contain_rect(self.preview.width, self.preview.height, image_area);
+			float source_width = self.preview.texture.width > 0
+				? (float)self.preview.texture.width
+				: (float)self.preview.width;
+			float source_height = self.preview.texture.height > 0
+				? (float)self.preview.texture.height
+				: (float)self.preview.height;
 			rl::draw_texture_pro(
 				self.preview.texture,
-				{ 0.0f, 0.0f, (float)self.preview.width, (float)self.preview.height },
+				{ 0.0f, 0.0f, source_width, source_height },
 				dest,
 				{ 0.0f, 0.0f },
 				0.0f,
 				rl::WHITE
 			);
 			float info_y = inner.y + inner.height - (float)ui::px(44);
-			ui::text_draw(
-				font,
-				file_name(self.preview.path),
-				inner.x,
-				info_y,
-				(float)ui::tpx(14),
-				theme::current().panel_text
-			);
+			ui::text_draw(font, file_name(self.preview.path), inner.x, info_y, (float)ui::tpx(14), t.panel_text);
 			@pool()
 			{
 				String size = string::format(tmem, "%dx%d", self.preview.width, self.preview.height);
-				ui::text_draw(
-					font,
-					size,
-					inner.x,
-					info_y + (float)ui::px(18),
-					(float)ui::tpx(13),
-					theme::current().panel_dim
-				);
+				ui::text_draw(font, size, inner.x, info_y + (float)ui::px(18), (float)ui::tpx(13), t.panel_dim);
 			};
 	}
 }
@@ -657,7 +762,7 @@ fn void ImagePicker.draw(&self)
 	if (!self.open) return;
 	Rect panel           = self.panel_rect();
 	RLFont font          = ui::font();
-	ui::PanelStyle style = ui::panel_style();
+	ui::PanelStyle style = ui::modal_style();
 	ui::panel_draw(panel, style);
 	Rect header = ui::panel_header_rect(panel, (float)ui::px(HEADER_HEIGHT));
 	@pool()
@@ -729,7 +834,8 @@ fn void ImagePicker.draw(&self)
 			(float)ui::px(4),
 			true
 		);
-		RLColor icon_tint = theme::current().icon_tint;
+		bool selected     = i == self.selected;
+		RLColor icon_tint = selected ? row_style.text_selected : theme::current().icon_tint;
 		bool has_icon     = entry.dir
 			? icons::draw_folder(false, leading.leading, icon_tint)
 			: icons::draw_file(entry.path, leading.leading, icon_tint);
@@ -751,7 +857,7 @@ fn void ImagePicker.draw(&self)
 			leading.label.x,
 			leading.label.y,
 			(float)ui::tpx(16),
-			theme::current().panel_text
+			ui::list_row_text_color(row_state, row_style)
 		);
 	}
 	rl::end_scissor_mode();

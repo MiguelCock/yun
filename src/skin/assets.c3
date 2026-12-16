@@ -86,6 +86,23 @@ fn void clear_assets()
 	g_asset_texture_bytes = 0;
 }
 
+fn void retry_failed_assets()
+{
+	if (!g_state_ready) return;
+	for (sz i = 0; i < g_assets.len(); i++)
+	{
+		Asset* entry = &g_assets[i];
+		if (entry.ok) continue;
+		unload_asset_frames(entry);
+		entry.attempted = false;
+		entry.source_frames = 0;
+		entry.loaded_limit = 0;
+		entry.frame_width = 0;
+		entry.frame_height = 0;
+		entry.ok = false;
+	}
+}
+
 fn void forget_failed_assets()
 {
 	if (!g_state_ready) return;
@@ -407,6 +424,43 @@ fn void prepare_referenced_assets(int active_assets)
 		ensure_asset_loaded(path, budget);
 	}
 	(void)evict_unreferenced_to_fit(0);
+}
+
+fn void probe_asset_entry(Asset* entry)
+{
+	if (!entry || entry.attempted) return;
+	image::DecodedAnimation? decoded = image::load_animation(entry.path);
+	if (catch err = decoded)
+	{
+		entry.attempted = true;
+		entry.ok = false;
+		entry.source_frames = 0;
+		entry.frame_width = 0;
+		entry.frame_height = 0;
+		entry.loaded_limit = 0;
+		return;
+	}
+	image::DecodedAnimation animation = decoded;
+	int source_frames                 = animation.frames;
+	if (source_frames > MAX_GIF_FRAMES) source_frames = MAX_GIF_FRAMES;
+	int frame_width  = 0;
+	int frame_height = 0;
+	image::scaled_dimensions(animation.image.width, animation.image.height, MAX_GIF_DIM, &frame_width, &frame_height);
+	entry.attempted = true;
+	entry.source_frames = source_frames;
+	entry.frame_width = frame_width;
+	entry.frame_height = frame_height;
+	entry.loaded_limit = 0;
+	entry.ok = frame_width > 0 && frame_height > 0 && source_frames > 0;
+	animation.free();
+}
+
+fn bool asset_ready(Asset* entry)
+{
+	if (!entry) return false;
+	if (g_graphics_ready) return entry.ok && entry.frames.len() > 0;
+	if (!entry.attempted) probe_asset_entry(entry);
+	return entry.ok;
 }
 
 fn void sync_assets()

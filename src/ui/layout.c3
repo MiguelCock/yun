@@ -3,6 +3,7 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import yun::skin;
+import yun::style;
 import yun::theme;
 
 fn Rect rect_inset(Rect r, float horizontal, float vertical)
@@ -142,19 +143,26 @@ struct PanelStyle
 
 fn PanelStyle panel_style()
 {
-	Theme* t = theme::current();
+	Theme* t                      = theme::current();
+	style::StyleGeometry geometry = style::geometry();
 	return {
-		.fill = style_panel_fill(t.panel_bg),
-		.border = style_chrome_border(t.panel_border),
-		.header_bg = style_panel_header_fill(t.header_bg),
+		.fill = t.panel_bg,
+		.border = t.panel_border,
+		.header_bg = t.header_bg,
 		.header_text = t.header_text,
-		.separator = style_chrome_border(t.separator),
+		.separator = t.separator,
 		.shadow = t.shadow,
 		.radius = style_panel_radius(),
 		.surface = skin::SurfaceId.PANEL,
 		.shadow_enabled = false,
 		.docked_bottom = false,
 	};
+}
+
+fn float panel_border_inset()
+{
+	style::StyleGeometry geometry = style::geometry();
+	return geometry.panel_border ? geometry.panel_border_width : 0.0f;
 }
 
 fn PanelStyle panel_style_for(skin::SurfaceId surface)
@@ -168,12 +176,30 @@ fn PanelStyle modal_style()
 {
 	PanelStyle style = panel_style();
 	style.shadow_enabled = true;
-	if (skin::style_profile() == skin::StyleProfile.GLASS)
-	{
-		style.fill = theme::with_alpha(style.fill, 238);
-		style.header_bg = theme::with_alpha(style.header_bg, 228);
-	}
 	return style;
+}
+
+fn PanelStyle tooltip_style()
+{
+	Theme* t         = theme::current();
+	PanelStyle style = panel_style();
+	style.fill = t.tooltip_bg;
+	style.border = t.tooltip_border;
+	style.header_bg = t.tooltip_bg;
+	style.header_text = t.tooltip_text;
+	style.separator = t.tooltip_border;
+	style.shadow_enabled = false;
+	return style;
+}
+
+fn Rect screen_rect()
+{
+	return {
+		.x = 0.0f,
+		.y = 0.0f,
+		.width = (float)rl::get_screen_width(),
+		.height = (float)rl::get_screen_height(),
+	};
 }
 
 fn void panel_shadow_styled(Rect r, float radius, RLColor shadow)
@@ -197,128 +223,156 @@ fn void panel_shadow_styled(Rect r, float radius, RLColor shadow)
 	}
 }
 
-fn void panel_draw(Rect r, PanelStyle style)
+fn void docked_arc_border(
+	RLVector2 center,
+	float radius,
+	float start_deg,
+	float end_deg,
+	float thickness,
+	RLColor color
+)
 {
-	skin::StyleProfile profile = skin::style_profile();
-	bool paper                 = profile == skin::StyleProfile.PAPER;
-	bool glass                 = profile == skin::StyleProfile.GLASS;
-	bool blueprint             = profile == skin::StyleProfile.BLUEPRINT;
-	bool clay                  = profile == skin::StyleProfile.CLAY;
-	bool terminal              = profile == skin::StyleProfile.TERMINAL;
-	if (style.shadow_enabled || (!style.docked_bottom && (paper || glass || clay || terminal)))
+	const int STEPS = 8;
+	float prev_x    = center[0] + math::cos(start_deg * 0.017453292f) * radius;
+	float prev_y    = center[1] + math::sin(start_deg * 0.017453292f) * radius;
+	for (int i = 1; i <= STEPS; i++)
 	{
-		RLColor shadow = style.shadow;
-		int alpha      = ((int)shadow[3] & 0xFF) + (paper ? 35 : 20);
-		if (alpha > 140) alpha = 140;
-		shadow[3] = (char)alpha;
-		panel_shadow_styled(r, style.radius, shadow);
+		float t     = (float)i / (float)STEPS;
+		float angle = (start_deg + (end_deg - start_deg) * t) * 0.017453292f;
+		float x     = center[0] + math::cos(angle) * radius;
+		float y     = center[1] + math::sin(angle) * radius;
+		rl::draw_line_ex({ prev_x, prev_y }, { x, y }, thickness, color);
+		prev_x = x;
+		prev_y = y;
 	}
-	if (style.docked_bottom)
+}
+
+fn void panel_docked_border(Rect r, float radius, float thickness, RLColor color)
+{
+	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
+	if (rad <= 0.5f)
 	{
-		surface_draw_top(r, style.fill, style.radius, style.surface);
+		rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = r.width, .height = thickness }, color);
+		rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = thickness, .height = r.height }, color);
 		rl::draw_rectangle_rec(
-			{ .x = r.x + style.radius, .y = r.y, .width = r.width - style.radius * 2.0f, .height = 1.0f },
-			style.border
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x, .y = r.y + style.radius, .width = 1.0f, .height = r.height - style.radius },
-			style.border
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + r.width - 1.0f, .y = r.y + style.radius, .width = 1.0f, .height = r.height - style.radius },
-			style.border
+			{ .x = r.x + r.width - thickness, .y = r.y, .width = thickness, .height = r.height },
+			color
 		);
 		return;
 	}
+	rl::draw_rectangle_rec(
+		{
+			.x = r.x + rad,
+			.y = r.y,
+			.width = math::max(0.0f, r.width - rad * 2.0f),
+			.height = thickness,
+		},
+		color
+	);
+	rl::draw_rectangle_rec(
+		{
+			.x = r.x,
+			.y = r.y + rad,
+			.width = thickness,
+			.height = math::max(0.0f, r.height - rad),
+		},
+		color
+	);
+	rl::draw_rectangle_rec(
+		{
+			.x = r.x + r.width - thickness,
+			.y = r.y + rad,
+			.width = thickness,
+			.height = math::max(0.0f, r.height - rad),
+		},
+		color
+	);
+	docked_arc_border({ r.x + rad, r.y + rad }, rad - thickness * 0.5f, 180.0f, 270.0f, thickness, color);
+	docked_arc_border({ r.x + r.width - rad, r.y + rad }, rad - thickness * 0.5f, 270.0f, 360.0f, thickness, color);
+}
+
+enum PanelDrawLayer : int
+{
+	SURFACE,
+	SIDEBAR,
+	ORNAMENT,
+	BORDER,
+}
+
+const PanelDrawLayer[] PANEL_WITH_SIDEBAR_LAYERS = {
+	PanelDrawLayer.SURFACE,
+	PanelDrawLayer.SIDEBAR,
+	PanelDrawLayer.ORNAMENT,
+	PanelDrawLayer.BORDER,
+};
+
+fn void panel_sidebar_surface(Rect sidebar, Rect panel, PanelStyle style)
+{
+	if (sidebar.width <= 0.0f || sidebar.height <= 0.0f) return;
+	rl::begin_scissor_mode((int)sidebar.x, (int)sidebar.y, (int)sidebar.width, (int)sidebar.height);
+	surface_draw(panel, style.header_bg, style.radius, skin::SurfaceId.PANEL_HEADER);
+	rl::end_scissor_mode();
+}
+
+fn void panel_shadow_draw(Rect r, PanelStyle style)
+{
+	if (!style.shadow_enabled) return;
+	RLColor shadow = style.shadow;
+	int alpha      = ((int)shadow[3] & 0xFF);
+	if (alpha < 50) alpha = 50;
+	shadow[3] = (char)alpha;
+	panel_shadow_styled(r, style.radius, shadow);
+}
+
+fn void panel_border_draw(Rect r, PanelStyle style)
+{
+	style::StyleGeometry geometry = style::geometry();
+	if (geometry.panel_border)
+	{
+		rounded_rect_lines(r, style.radius, geometry.panel_border_width, style.border);
+	}
+}
+
+fn void panel_draw(Rect r, PanelStyle style)
+{
+	if (style.docked_bottom)
+	{
+		style::StyleGeometry geometry = style::geometry();
+		surface_draw_top(r, style.fill, style.radius, style.surface);
+		if (geometry.panel_border)
+		{
+			panel_docked_border(r, style.radius, geometry.panel_border_width, style.border);
+		}
+		style::panel_ornament(r, style.radius, false);
+		return;
+	}
+	panel_shadow_draw(r, style);
 	surface_draw(r, style.fill, style.radius, style.surface);
-	if (glass)
+	style::panel_ornament(r, style.radius, style.shadow_enabled);
+	panel_border_draw(r, style);
+}
+
+fn void panel_draw_with_sidebar(Rect r, Rect sidebar, PanelStyle style)
+{
+	if (style.docked_bottom)
 	{
-		RLColor hi = theme::with_alpha(theme::current().editor_text, 70);
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + style.radius + 1.0f,
-				.y = r.y + 1.0f,
-				.width = r.width - style.radius * 2.0f - 2.0f,
-				.height = 1.0f,
-			},
-			hi
-		);
+		panel_draw(r, style);
+		return;
 	}
-	rounded_rect_lines(r, style.radius, blueprint ? 1.5f : 1.0f, style.border);
-	if (paper)
+	panel_shadow_draw(r, style);
+	for (usz i = 0; i < PANEL_WITH_SIDEBAR_LAYERS.len; i++)
 	{
-		Rect inset = rect_inset(r, 5.0f, 5.0f);
-		rounded_rect_lines(inset, math::max(0.0f, style.radius - 2.0f), 1.0f, theme::with_alpha(style.border, 90));
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + style.radius + 2.0f,
-				.y = r.y + 5.0f,
-				.width = r.width - style.radius * 2.0f - 4.0f,
-				.height = 1.0f
-			},
-			{ 232, 220, 196, 38 }
-		);
-	}
-	if (clay)
-	{
-		rl::draw_rectangle_rec(
-			{
-				.x = r.x + style.radius + 4.0f,
-				.y = r.y + 3.0f,
-				.width = r.width - style.radius * 2.0f - 8.0f,
-				.height = 2.0f
-			},
-			{ 255, 255, 255, 45 }
-		);
-		Rect inset = rect_inset(r, 4.0f, 4.0f);
-		rounded_rect_lines(inset, math::max(0.0f, style.radius - 3.0f), 1.0f, { 255, 255, 255, 42 });
-	}
-	if (terminal)
-	{
-		RLColor line = { 74, 214, 118, 120 };
-		Rect inset   = rect_inset(r, 4.0f, 4.0f);
-		rounded_rect_lines(inset, 0.0f, 1.0f, line);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + 8.0f, .y = r.y + 8.0f, .width = 10.0f, .height = 2.0f },
-			{ 132, 248, 164, 255 }
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + 8.0f, .y = r.y + 8.0f, .width = 2.0f, .height = 10.0f },
-			{ 132, 248, 164, 255 }
-		);
-	}
-	if (blueprint)
-	{
-		RLColor inner = theme::with_alpha(style.border, 120);
-		Rect inset    = rect_inset(r, 3.0f, 3.0f);
-		rounded_rect_lines(inset, 0.0f, 1.0f, inner);
-		RLColor tick = theme::current().card_focus;
-		float len    = pxf(10.0f);
-		float off    = 7.0f;
-		float thick  = 2.0f;
-		rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = len, .height = thick }, tick);
-		rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = thick, .height = len }, tick);
-		rl::draw_rectangle_rec({ .x = r.x + r.width - off - len, .y = r.y + off, .width = len, .height = thick }, tick);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + r.width - off - thick, .y = r.y + off, .width = thick, .height = len },
-			tick
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + off, .y = r.y + r.height - off - thick, .width = len, .height = thick },
-			tick
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + off, .y = r.y + r.height - off - len, .width = thick, .height = len },
-			tick
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + r.width - off - len, .y = r.y + r.height - off - thick, .width = len, .height = thick },
-			tick
-		);
-		rl::draw_rectangle_rec(
-			{ .x = r.x + r.width - off - thick, .y = r.y + r.height - off - len, .width = thick, .height = len },
-			tick
-		);
+		switch (PANEL_WITH_SIDEBAR_LAYERS[i])
+		{
+			case PanelDrawLayer.SURFACE:
+				surface_draw(r, style.fill, style.radius, style.surface);
+			case PanelDrawLayer.SIDEBAR:
+				panel_sidebar_surface(sidebar, r, style);
+			case PanelDrawLayer.ORNAMENT:
+				style::panel_ornament(r, style.radius, style.shadow_enabled);
+			case PanelDrawLayer.BORDER:
+				panel_border_draw(r, style);
+		}
 	}
 }
 
@@ -376,7 +430,7 @@ fn void panel_header_draw(RLFont font, Rect header, String title, float text_siz
 	if (header.height <= 0.0f || header.width <= 0.0f) return;
 	panel_header_surface(header, style);
 	RLColor separator = style.separator;
-	float sep_h       = skin::style_profile() == skin::StyleProfile.PAPER ? 2.0f : 1.0f;
+	float sep_h       = 1.0f;
 	rl::draw_rectangle_rec(
 		{ .x = header.x, .y = header.y + header.height - sep_h, .width = header.width, .height = sep_h },
 		separator
@@ -402,7 +456,12 @@ fn void panel_header_draw(RLFont font, Rect header, String title, float text_siz
 
 fn void modal_scrim(Rect screen)
 {
-	rl::draw_rectangle_rec(screen, theme::current().scrim);
+	rl::draw_rectangle_rec(screen, theme::current().overlay_scrim);
+}
+
+fn void modal_scrim_full()
+{
+	modal_scrim(screen_rect());
 }
 
 fn void modal_panel(Rect r)

@@ -2,6 +2,8 @@ module yun::canvas @test;
 
 import raylib6::rl;
 import std::math;
+import yun::settings;
+import yun::skin;
 import yun::test_support;
 
 fn void test_reset_zoom_returns_to_one()
@@ -654,4 +656,92 @@ fn void test_zero_zoom_guards_and_grid_step_fallback()
 
 	assert(grid_step(0.0f) == settings().grid_cell);
 	assert(grid_step(-1.0f) == settings().grid_cell);
+}
+
+fn void test_block_flags_guard_navigation_and_inertia()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	Canvas c;
+	c.camera.offset = { 400.0f, 300.0f };
+	c.target = c.camera;
+	c.target.target = { 10.0f, 20.0f };
+	c.target.zoom = 2.0f;
+
+	c.block_pan = true;
+	c.velocity = { 600.0f, -200.0f };
+	c.apply_inertia(1.0f / 60.0f);
+	assert(c.velocity[0] == 0.0f && c.velocity[1] == 0.0f);
+	assert(c.target.target[0] == 10.0f && c.target.target[1] == 20.0f);
+
+	c.key_pan({ 48.0f, 0.0f });
+	c.pan_by({ 10.0f, 0.0f });
+	c.ensure_item_visible({ .x = 100.0f, .y = 100.0f, .width = 50.0f, .height = 50.0f }, 0.1f);
+	assert(c.target.target[0] == 10.0f && c.target.target[1] == 20.0f);
+
+	c.block_zoom = true;
+	c.zoom_at(2.0f, { 100.0f, 100.0f });
+	c.key_zoom(1.0f);
+	c.target.zoom = 2.0f;
+	c.reset_zoom();
+	assert(c.target.zoom == 2.0f);
+	c.fit_zoom({ .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f }, 1000, 800);
+	assert(c.target.zoom == 2.0f);
+	c.fit_zoom_floor({ .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f }, 1000, 800, 1.5f);
+	assert(c.target.zoom == 2.0f);
+
+	c.block_pan = false;
+	c.block_zoom = false;
+	c.velocity = { 600.0f, 0.0f };
+	c.apply_inertia(1.0f / 60.0f);
+	assert(c.target.target[0] < 10.0f);
+	assert(c.velocity[0] != 0.0f);
+	float before_pan = c.target.target[0];
+	c.key_pan({ 48.0f, 0.0f });
+	assert(c.target.target[0] == before_pan + 24.0f);
+	c.key_zoom(1.0f);
+	assert(c.target.zoom > 2.0f);
+	c.reset_zoom();
+	assert(c.target.zoom == 1.0f);
+}
+
+fn void test_cancel_motion_clears_inertia_and_drag_state()
+{
+	Canvas c;
+	c.velocity = { 120.0f, -30.0f };
+	c.drag_pending = true;
+	c.dragging = true;
+	c.drag_start = { 15.0f, 25.0f };
+	c.cancel_motion();
+	assert(c.velocity[0] == 0.0f && c.velocity[1] == 0.0f);
+	assert(!c.drag_pending && !c.dragging);
+}
+
+fn void test_usable_rect_for_screen_uses_bar_insets()
+{
+	Canvas c = { };
+	c.top_inset = 34.0f;
+	Rect top = c.usable_rect_for_screen(1000.0f, 800.0f);
+	assert(top.x == 0.0f && top.y == 34.0f && top.width == 1000.0f && top.height == 766.0f);
+	c.top_inset = 0.0f;
+	c.left_inset = 140.0f;
+	Rect left = c.usable_rect_for_screen(1000.0f, 800.0f);
+	assert(left.x == 140.0f && left.y == 0.0f && left.width == 860.0f && left.height == 800.0f);
+}
+
+fn void test_glass_backdrop_active_for_glass_preset_or_card_style()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		assert(!uses_glass_backdrop());
+		skin::set_preset("glass", settings::SettingLayer.PROJECT);
+		assert(uses_glass_backdrop());
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		assert(!uses_glass_backdrop());
+		skin::set_card_style(skin::CardStyle.GLASS, settings::SettingLayer.PROJECT);
+		assert(uses_glass_backdrop());
+	};
 }

@@ -586,29 +586,19 @@ fn RLColor diff_text_color(DiffLineKind kind)
 fn void DiffView.draw(&self, Canvas* canvas)
 {
 	if (!self.open) return;
-	Rect screen = {
-		.x = 0.0f,
-		.y = 0.0f,
-		.width = (float)rl::get_screen_width(),
-		.height = (float)rl::get_screen_height(),
-	};
-	rl::draw_rectangle_rec(screen, theme::current().overlay_scrim);
-	Rect panel = self.rect(canvas);
-	ui::rounded_rect(panel, ui::corner_radius(), theme::current().panel_bg);
-	ui::rounded_rect_lines(panel, ui::corner_radius(), 1.0f, theme::current().panel_border);
+	Theme* t = theme::current();
+	ui::modal_scrim(ui::screen_rect());
+	Rect panel           = self.rect(canvas);
+	ui::PanelStyle style = ui::modal_style();
+	ui::panel_draw(panel, style);
 
 	float text_size = (float)ui::tpx(14);
 	float char_w    = rl::measure_text_ex(ui::font(), "M", text_size, 0.0f)[0];
 	float line_h    = self.line_height();
 	float header_h  = ui::pxf(38.0f);
 	float footer_h  = ui::pxf(38.0f);
-	Rect header = {
-		.x = panel.x,
-		.y = panel.y,
-		.width = panel.width,
-		.height = header_h,
-	};
-	ui::rounded_top(header, ui::corner_radius(), theme::current().panel_bg_alt);
+	Rect header     = ui::panel_header_rect(panel, header_h);
+	ui::panel_header_surface(header, style);
 	@pool()
 	{
 		String title;
@@ -627,7 +617,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			{ header.x + ui::pxf(12.0f), header.y + ui::pxf(9.0f) },
 			(float)ui::tpx(16),
 			0.0f,
-			theme::current().panel_text
+			style.header_text
 		);
 		String stats  = string::format(tmem, "+%d  -%d", (long)self.diff.additions, (long)self.diff.deletions);
 		float stats_w = rl::measure_text_ex(ui::font(), stats.zstr_tcopy(), (float)ui::tpx(13), 0.0f)[0];
@@ -637,12 +627,12 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			{ header.x + header.width - stats_w - ui::pxf(14.0f), header.y + ui::pxf(12.0f) },
 			(float)ui::tpx(13),
 			0.0f,
-			theme::current().panel_dim
+			t.panel_dim
 		);
 	};
 	rl::draw_rectangle_rec(
 		{ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f },
-		theme::current().panel_border
+		style.separator
 	);
 
 	Rect body = {
@@ -710,20 +700,20 @@ fn void DiffView.draw(&self, Canvas* canvas)
 				bool hunk_selected = row.hunk_index == self.selected_hunk;
 				rl::draw_rectangle_rec(
 					{ .x = body.x, .y = y, .width = body.width, .height = line_h },
-					hunk_selected ? theme::current().panel_selected : theme::current().panel_bg_alt
+					hunk_selected ? t.panel_selected : t.panel_bg_alt
 				);
 				draw_row_text(
 					body.x + ui::pxf(10.0f),
 					y + ui::pxf(2.0f),
 					row.header_text,
 					(float)ui::tpx(13),
-					theme::current().panel_header
+					hunk_selected ? t.selection_text : t.panel_header
 				);
 				if (hunk_selected && !self.untracked && self.rev.len == 0 && self.error.len == 0)
 				{
 					RLColor hint_color = self.patch_pending
-						? theme::current().panel_disabled
-						: theme::current().git_modified;
+						? theme::ensure_contrast(t.panel_disabled, t.panel_selected, 3.2f)
+						: t.selection_text;
 					String hint        = self.staged ? "U: unstage hunk" : "S: stage hunk";
 					@pool()
 					{
@@ -817,7 +807,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 		{
 			rl::draw_rectangle_rec(
 				{ .x = body.x + half, .y = body.y, .width = 1.0f, .height = body.height },
-				theme::current().panel_border
+				style.separator
 			);
 			if (self.left_highlighter)
 			{
@@ -929,16 +919,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 		}
 	}
 
-	Rect footer = {
-		.x = panel.x,
-		.y = panel.y + panel.height - footer_h,
-		.width = panel.width,
-		.height = footer_h,
-	};
-	rl::draw_rectangle_rec(
-		{ .x = footer.x, .y = footer.y, .width = footer.width, .height = 1.0f },
-		theme::current().panel_border
-	);
+	Rect footer = ui::footer_rect(panel, footer_h);
+	rl::draw_rectangle_rec({ .x = footer.x, .y = footer.y, .width = footer.width, .height = 1.0f }, style.separator);
 	String mode_label = self.mode == DiffMode.INLINE ? "Inline" : "Side by side";
 	@pool()
 	{
@@ -949,7 +931,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			{ footer.x + ui::pxf(12.0f), footer.y + ui::pxf(12.0f) },
 			(float)ui::tpx(13),
 			0.0f,
-			theme::current().panel_dim
+			t.panel_dim
 		);
 		if (self.diff.truncated)
 		{
@@ -961,7 +943,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 				{ footer.x + footer.width - w - ui::pxf(12.0f), footer.y + ui::pxf(12.0f) },
 				(float)ui::tpx(13),
 				0.0f,
-				theme::current().panel_disabled
+				t.panel_disabled
 			);
 		}
 	};

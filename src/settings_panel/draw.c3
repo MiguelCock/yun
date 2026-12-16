@@ -37,9 +37,98 @@ fn RLColor key_card_fill(ui::ControlState state)
 	);
 }
 
+fn bool key_card_state_selected(ui::ControlState state)
+{
+	return state == ui::ControlState.SELECTED || state == ui::ControlState.TOGGLED;
+}
+
+fn RLColor key_card_backdrop(RLColor fill, Theme* t)
+{
+	if (((int)fill[3] & 0xFF) == 255) return fill;
+	return theme::blend(fill, t.panel_bg);
+}
+
+fn RLColor key_card_text_color(ui::ControlState state, RLColor fill, Theme* t)
+{
+	RLColor base = key_card_state_selected(state) ? t.selection_text : t.control_text;
+	return theme::ensure_contrast(base, key_card_backdrop(fill, t), 4.5f);
+}
+
+fn RLColor key_card_secondary_color(ui::ControlState state, RLColor fill, Theme* t)
+{
+	RLColor base = key_card_state_selected(state) ? t.selection_text : t.panel_dim;
+	return theme::ensure_contrast(base, key_card_backdrop(fill, t), 4.5f);
+}
+
+fn RLColor key_card_source_color(ui::ControlState state, RLColor fill, String source, Theme* t)
+{
+	RLColor base = key_card_state_selected(state)
+		? t.selection_text
+		: (source.compare_to("default") == 0 ? t.panel_dim : t.header_text);
+	return theme::ensure_contrast(base, key_card_backdrop(fill, t), 4.5f);
+}
+
+fn RLColor key_card_accent_color(RLColor fill, Theme* t)
+{
+	return theme::ensure_contrast(t.panel_match, key_card_backdrop(fill, t), 4.5f);
+}
+
+fn RLColor skin_row_fill(ui::ControlState state)
+{
+	return ui::list_row_fill(state, ui::list_row_style());
+}
+
+fn RLColor settings_row_backdrop(ui::ControlState state)
+{
+	Theme* t     = theme::current();
+	RLColor fill = skin_row_fill(state);
+	if (((int)fill[3] & 0xFF) == 0) return t.panel_bg;
+	return theme::blend(fill, t.panel_bg);
+}
+
+fn RLColor settings_row_color(ui::ControlState state, RLColor base, float min_ratio)
+{
+	return theme::ensure_contrast(base, settings_row_backdrop(state), min_ratio);
+}
+
+fn RLColor skin_edit_value_color(ui::ControlState state)
+{
+	Theme* t = theme::current();
+	return settings_row_color(state, t.panel_match, 4.5f);
+}
+
+fn ui::ButtonStyle nav_button_style(bool active)
+{
+	ui::ButtonStyle button = ui::button_style();
+	if (!active)
+	{
+		Theme* t     = theme::current();
+		RLColor text = theme::ensure_contrast(t.panel_dim, button.normal, 4.5f);
+		text = theme::ensure_contrast(text, button.hover, 4.5f);
+		text = theme::ensure_contrast(text, button.pressed, 4.5f);
+		button.text = text;
+	}
+	return button;
+}
+
+fn ui::ChipStyle key_filter_chip_style(bool active)
+{
+	ui::ChipStyle style = ui::chip_style();
+	style.padding_x = (float)ui::px(20) * 0.5f;
+	if (!active)
+	{
+		Theme* t     = theme::current();
+		RLColor text = theme::ensure_contrast(t.panel_dim, style.bg, 4.5f);
+		text = theme::ensure_contrast(text, style.hover, 4.5f);
+		text = theme::ensure_contrast(text, style.pressed, 4.5f);
+		style.text = text;
+	}
+	return style;
+}
+
 fn void draw_row_fill(Rect r, ui::ControlState state)
 {
-	RLColor fill = ui::list_row_fill(state, ui::list_row_style());
+	RLColor fill = skin_row_fill(state);
 	if (fill[3] != 0) ui::row(r, fill);
 }
 
@@ -118,15 +207,12 @@ fn void Panel.draw_key_filters(&self, RLFont font)
 {
 	RLVector2 mouse = rl::get_mouse_position();
 	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	Theme* t        = theme::current();
 	for (int i = 0; i < (int)KEY_FILTER_LABELS.len; i++)
 	{
 		Rect r                 = self.filter_rect(i);
 		bool active            = (int)self.key_filter == i;
 		ui::ControlState state = ui::control_state_full(r, mouse, mouse_down, true, false, active, false);
-		ui::ChipStyle style    = ui::chip_style();
-		style.padding_x = (float)ui::px(20) * 0.5f;
-		style.text = active ? t.control_text : t.panel_dim;
+		ui::ChipStyle style    = key_filter_chip_style(active);
 		ui::chip_draw(font, r, key_filter_label((KeyFilter)i), (float)ui::tpx(14), state, style);
 	}
 }
@@ -147,27 +233,32 @@ fn void Panel.draw_key_card(
 	commands::CommandId id = row.command;
 	Theme* t               = theme::current();
 	ui::ControlState state = row_control_state(selected, hovered, mouse_down);
-	ui::rounded_rect(card, ui::row_radius(), key_card_fill(state));
+	RLColor card_fill      = key_card_fill(state);
+	ui::ButtonStyle button = ui::button_style();
+	ui::rounded_rect(card, ui::row_radius(), card_fill);
 	if (selected)
 	{
 		ui::focus_ring(card);
 	}
-	else
+	else if (button.border_enabled)
 	{
-		ui::rounded_rect_lines(card, ui::row_radius(), 1.0f, t.control_border);
+		ui::rounded_rect_lines(card, ui::row_radius(), 1.0f, button.border);
 	}
+	RLColor primary   = key_card_text_color(state, card_fill, t);
+	RLColor secondary = key_card_secondary_color(state, card_fill, t);
 
-	String source      = self.binding_source(id, config);
-	float source_size  = (float)ui::tpx(13);
-	float source_width = ui::measure_text(font, source, source_size);
-	float pad          = (float)ui::px(10);
+	String source        = self.binding_source(id, config);
+	float source_size    = (float)ui::tpx(13);
+	float source_width   = ui::measure_text(font, source, source_size);
+	float pad            = (float)ui::px(10);
+	RLColor source_color = key_card_source_color(state, card_fill, source, t);
 	ui::text_draw(
 		font,
 		source,
 		card.x + card.width - pad - source_width,
 		card.y + (float)ui::px(8),
 		source_size,
-		source.compare_to("default") == 0 ? t.panel_dim : t.header_text
+		source_color
 	);
 	ui::text_draw_elided(
 		font,
@@ -176,7 +267,7 @@ fn void Panel.draw_key_card(
 		card.y + (float)ui::px(5),
 		(float)ui::tpx(19),
 		card.width - pad * 2.0f - source_width - (float)ui::px(8),
-		t.control_text
+		primary
 	);
 	ui::text_draw_elided(
 		font,
@@ -185,14 +276,21 @@ fn void Panel.draw_key_card(
 		card.y + (float)ui::px(26),
 		(float)ui::tpx(14),
 		card.width - pad * 2.0f,
-		t.panel_dim
+		secondary
 	);
 
-	Rect chip         = self.key_chip_rect(index, keymap);
-	bool capturing    = self.capturing && (int)id == (int)self.capture_id;
-	bool unbound      = !capturing && keymap != null && keymap.shortcut(id).len == 0;
-	RLColor chip_text = capturing ? t.panel_match : (unbound ? t.panel_dim : t.control_text);
-	ui::row(chip, t.chip_bg);
+	Rect chip                = self.key_chip_rect(index, keymap);
+	bool capturing           = self.capturing && (int)id == (int)self.capture_id;
+	bool unbound             = !capturing && keymap != null && keymap.shortcut(id).len == 0;
+	ui::ChipStyle chip_style = ui::chip_style();
+	ui::rounded_rect(chip, chip_style.radius, chip_style.bg);
+	if (chip_style.border_enabled)
+	{
+		ui::rounded_rect_lines(chip, chip_style.radius, 1.0f, chip_style.border);
+	}
+	RLColor chip_text = capturing
+		? theme::ensure_contrast(t.panel_match, chip_style.bg, 4.5f)
+		: (unbound ? theme::ensure_contrast(t.panel_dim, chip_style.bg, 4.5f) : chip_style.text);
 	ui::text_draw(
 		font,
 		self.key_chip_text(id, keymap),
@@ -213,7 +311,7 @@ fn void Panel.draw_key_card(
 			card.x + card.width - pad - marker_w,
 			card.y + (float)ui::px(50),
 			marker_size,
-			t.panel_match
+			key_card_accent_color(card_fill, t)
 		);
 	}
 }
@@ -283,14 +381,24 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 		if (row.kind == RowKind.ACTION)
 		{
 			ui::ControlState state = row_control_state(selected, hovered, mouse_down);
-			ui::rounded_rect(r, ui::row_radius(), key_card_fill(state));
+			RLColor fill           = key_card_fill(state);
+			ui::ButtonStyle button = ui::button_style();
+			ui::rounded_rect(r, ui::row_radius(), fill);
+			if (selected)
+			{
+				ui::focus_ring(r);
+			}
+			else if (button.border_enabled)
+			{
+				ui::rounded_rect_lines(r, ui::row_radius(), 1.0f, button.border);
+			}
 			ui::text_draw(
 				font,
 				"Reset all keybindings in this scope",
 				r.x + (float)ui::px(10),
 				r.y + (float)ui::px(9),
 				(float)ui::tpx(17),
-				t.control_text
+				key_card_text_color(state, fill, t)
 			);
 			continue;
 		}
@@ -299,11 +407,26 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 	rl::end_scissor_mode();
 }
 
-fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool selected, float y, config::Config* config)
+fn void Panel.draw_skin_row(
+	&self,
+	RLFont font,
+	Rect panel,
+	Row row,
+	bool selected,
+	ui::ControlState row_state,
+	float y,
+	config::Config* config
+)
 {
-	SkinItem item = row.skin;
-	String label  = skin_item_label(item);
-	Theme* t      = theme::current();
+	SkinItem item       = row.skin;
+	String label        = skin_item_label(item);
+	Theme* t            = theme::current();
+	RLColor label_color = settings_row_color(row_state, selected ? t.selection_text : t.list_text, 4.5f);
+	RLColor description_color = settings_row_color(
+		row_state,
+		selected ? t.selection_text : t.panel_dim,
+		selected ? 4.5f : 3.2f
+	);
 	ui::text_draw_elided(
 		font,
 		label,
@@ -311,7 +434,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		y + (float)ui::px(5),
 		(float)ui::tpx(19),
 		panel.width - (float)ui::px(320),
-		t.list_text
+		label_color
 	);
 	ui::text_draw_elided(
 		font,
@@ -320,7 +443,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		y + (float)ui::px(25),
 		(float)ui::tpx(14),
 		panel.width - (float)ui::px(320),
-		t.panel_dim
+		description_color
 	);
 
 	bool action = item == SkinItem.RELOAD || item == SkinItem.RESET || item == SkinItem.BROWSE;
@@ -330,13 +453,17 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		String source_text            = skin::source_label(source);
 		float source_size             = (float)ui::tpx(15);
 		float source_width            = ui::measure_text(font, source_text, source_size);
+		RLColor source_base           = selected
+			? t.selection_text
+			: (source == settings::SettingLayer.DEFAULT ? t.panel_dim : t.header_text);
+		RLColor source_color          = settings_row_color(row_state, source_base, 4.5f);
 		ui::text_draw(
 			font,
 			source_text,
 			panel.x + panel.width - (float)ui::px(260) - source_width - (float)ui::px(8),
 			y + (float)ui::px(11),
 			source_size,
-			source == settings::SettingLayer.DEFAULT ? t.panel_dim : t.header_text
+			source_color
 		);
 	}
 
@@ -354,6 +481,15 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 			self.skin_value_text(&value_text, item, config);
 		}
 		float value_size = (float)ui::tpx(20);
+		RLColor value_color = settings_row_color(
+			row_state,
+			selected ? t.selection_text : t.panel_dim,
+			selected ? 4.5f : 3.2f
+		);
+		if (self.skin_editing && self.skin_edit_item == item)
+		{
+			value_color = skin_edit_value_color(row_state);
+		}
 		if (ui::measure_text(font, value_text.str_view(), value_size) > (float)ui::px(240))
 		{
 			ui::text_draw_elided(
@@ -363,7 +499,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				y + (float)ui::px(6),
 				value_size,
 				(float)ui::px(240),
-				selected ? t.control_text : t.panel_dim
+				value_color
 			);
 		}
 		else
@@ -375,9 +511,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				panel.x + panel.width - (float)ui::px(PADDING) - width,
 				y + (float)ui::px(6),
 				value_size,
-				self.skin_editing && self.skin_edit_item == item
-					? t.panel_match
-					: (selected ? t.control_text : t.panel_dim)
+				value_color
 			);
 		}
 		value_text.free();
@@ -439,15 +573,16 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 			y += row_height;
 			continue;
 		}
-		bool selected = index == self.selected;
+		bool selected              = index == self.selected;
+		ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
 		Rect row_rect = {
 			.x = panel.x + 2.0f,
 			.y = y,
 			.width = panel.width - 4.0f,
 			.height = row_height,
 		};
-		draw_row_fill(row_rect, row_control_state(selected, index == hover_row, mouse_down));
-		if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, y, config);
+		draw_row_fill(row_rect, row_state);
+		if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, row_state, y, config);
 		y += row_height;
 	}
 	if (clipped) rl::end_scissor_mode();
@@ -457,20 +592,21 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 {
 	if (!self.open) return;
 
-	Rect outer      = self.outer_rect();
-	Rect panel      = self.panel_rect();
-	Rect sidebar    = self.sidebar_rect();
-	Theme* t        = theme::current();
-	RLVector2 mouse = rl::get_mouse_position();
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	ui::modal_panel(outer);
-	ui::rounded_rect(sidebar, ui::corner_radius(), t.header_bg);
+	Rect outer                 = self.outer_rect();
+	Rect panel                 = self.panel_rect();
+	Rect sidebar               = self.sidebar_rect();
+	Theme* t                   = theme::current();
+	RLVector2 mouse            = rl::get_mouse_position();
+	bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	ui::PanelStyle modal_style = ui::modal_style();
+	ui::panel_draw_with_sidebar(outer, sidebar, modal_style);
+	float border_inset = ui::panel_border_inset();
 	ui::separator_v(
 		{
 			.x = sidebar.x + sidebar.width,
-			.y = sidebar.y,
+			.y = sidebar.y + border_inset,
 			.width = 1.0f,
-			.height = sidebar.height,
+			.height = math::max(0.0f, sidebar.height - border_inset * 2.0f),
 		}
 	);
 
@@ -489,10 +625,9 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		Rect pr                = self.page_rect(i);
 		bool active            = i == (int)self.page;
 		ui::ControlState state = ui::control_state_full(pr, mouse, mouse_down, true, false, active, false);
-		ui::ButtonStyle style  = ui::button_style();
-		style.text = active ? t.control_text : t.panel_dim;
-		RLColor text_color = ui::button_text_color(state, style);
-		ui::row(pr, ui::button_fill(state, style));
+		ui::ButtonStyle button = nav_button_style(active);
+		RLColor text_color     = ui::button_text_color(state, button);
+		ui::button_surface(pr, state, button);
 		float icon_size = icons::icon_size(16);
 		icons::draw(
 			page_icon((settings::SettingPage)i),
@@ -538,8 +673,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		project_active,
 		false
 	);
-	ui::rounded_rect(global_scope, scope_style.radius, ui::button_fill(global_state, scope_style));
-	ui::rounded_rect(project_scope, scope_style.radius, ui::button_fill(project_state, scope_style));
+	ui::button_surface(global_scope, global_state, scope_style);
+	ui::button_surface(project_scope, project_state, scope_style);
 	ui::text_draw(
 		font,
 		"Global",
@@ -601,14 +736,15 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 					icons::icon_size(16),
 					(float)ui::px(6)
 				);
-				icons::draw(page_icon(row.page), header_layout.icon, t.header_text);
+				RLColor header_color = theme::ensure_contrast(t.header_text, t.panel_bg, 4.5f);
+				icons::draw(page_icon(row.page), header_layout.icon, header_color);
 				ui::text_draw(
 					font,
 					row.section,
 					header_layout.title.x,
 					header_layout.title.y,
 					(float)ui::tpx(18),
-					t.header_text
+					header_color
 				);
 				y += row_height;
 				continue;
@@ -620,24 +756,30 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				.width = panel.width - 4.0f,
 				.height = row_height,
 			};
-			draw_row_fill(row_rect, row_control_state(selected, index == hover_row, mouse_down));
+			ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
+			draw_row_fill(row_rect, row_state);
 			if (row.kind == RowKind.SETTING)
 			{
-				self.draw_setting_row(font, panel, row, selected, y, config);
+				self.draw_setting_row(font, panel, row, selected, row_state, y, config);
 			}
 			else if (row.kind == RowKind.COMMAND)
 			{
-				self.draw_command_row(font, panel, row, selected, y, keymap, config);
+				self.draw_command_row(font, panel, row, selected, row_state, y, keymap, config);
 			}
 			else if (row.kind == RowKind.ACTION)
 			{
+				RLColor action_color = settings_row_color(
+					row_state,
+					selected ? t.selection_text : t.control_text,
+					4.5f
+				);
 				ui::text_draw(
 					font,
 					"Reset all keybindings (scope)",
 					panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
 					y + (float)ui::px(9),
 					(float)ui::tpx(20),
-					t.control_text
+					action_color
 				);
 			}
 			else
@@ -645,13 +787,18 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				@pool()
 				{
 					String label = string::format(tmem, "Reset %s to defaults", row.section);
+					RLColor action_color = settings_row_color(
+						row_state,
+						selected ? t.selection_text : t.control_text,
+						4.5f
+					);
 					ui::text_draw(
 						font,
 						label,
 						panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
 						y + (float)ui::px(9),
 						(float)ui::tpx(20),
-						t.control_text
+						action_color
 					);
 				};
 			}
@@ -740,17 +887,32 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	self.image_picker.draw();
 }
 
-fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool selected, float y, config::Config* config)
+fn void Panel.draw_setting_row(
+	&self,
+	RLFont font,
+	Rect panel,
+	Row row,
+	bool selected,
+	ui::ControlState row_state,
+	float y,
+	config::Config* config
+)
 {
 	settings::SettingSpec spec = settings::spec(row.setting);
 	Theme* t                   = theme::current();
+	RLColor label_color        = settings_row_color(row_state, selected ? t.selection_text : t.list_text, 4.5f);
+	RLColor description_color = settings_row_color(
+		row_state,
+		selected ? t.selection_text : t.panel_dim,
+		selected ? 4.5f : 3.2f
+	);
 	ui::text_draw(
 		font,
 		spec.label,
 		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
 		y + (float)ui::px(5),
 		(float)ui::tpx(19),
-		t.list_text
+		label_color
 	);
 	ui::text_draw(
 		font,
@@ -758,7 +920,7 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
 		y + (float)ui::px(25),
 		(float)ui::tpx(14),
-		t.panel_dim
+		description_color
 	);
 
 	@pool()
@@ -769,13 +931,18 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 		if (src == settings::SettingLayer.PROJECT) source = "project";
 		float source_size = (float)ui::tpx(15);
 		float source_w    = ui::measure_text(font, source, source_size);
+		RLColor source_color = settings_row_color(
+			row_state,
+			selected ? t.selection_text : t.panel_dim,
+			selected ? 4.5f : 3.2f
+		);
 		ui::text_draw(
 			font,
 			source,
 			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
 			y + (float)ui::px(11),
 			source_size,
-			t.panel_dim
+			source_color
 		);
 
 		DString value_text;
@@ -791,13 +958,18 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 		}
 		float value_size = (float)ui::tpx(20);
 		float value_w    = ui::measure_text(font, value_text.str_view(), value_size);
+		RLColor value_color = settings_row_color(
+			row_state,
+			selected ? t.selection_text : t.panel_dim,
+			selected ? 4.5f : 3.2f
+		);
 		ui::text_draw(
 			font,
 			value_text.str_view(),
 			panel.x + panel.width - (float)ui::px(PADDING) - value_w,
 			y + (float)ui::px(6),
 			value_size,
-			selected ? t.control_text : t.panel_dim
+			value_color
 		);
 		value_text.free();
 	};
@@ -809,6 +981,7 @@ fn void Panel.draw_command_row(
 	Rect panel,
 	Row row,
 	bool selected,
+	ui::ControlState row_state,
 	float y,
 	keymap::Keymap* keymap,
 	config::Config* config
@@ -816,13 +989,14 @@ fn void Panel.draw_command_row(
 {
 	commands::CommandId id = row.command;
 	Theme* t               = theme::current();
+	RLColor label_color    = settings_row_color(row_state, selected ? t.selection_text : t.control_text, 4.5f);
 	ui::text_draw(
 		font,
 		commands::command_def(id).label,
 		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
 		y + (float)ui::px(9),
 		(float)ui::tpx(20),
-		t.control_text
+		label_color
 	);
 
 	bool capturing = self.capturing && (int)id == (int)self.capture_id;
@@ -838,21 +1012,30 @@ fn void Panel.draw_command_row(
 		}
 		float source_size = (float)ui::tpx(15);
 		float source_w    = ui::measure_text(font, source, source_size);
+		RLColor source_color = settings_row_color(
+			row_state,
+			selected ? t.selection_text : t.panel_dim,
+			selected ? 4.5f : 3.2f
+		);
 		ui::text_draw(
 			font,
 			source,
 			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
 			y + (float)ui::px(11),
 			source_size,
-			t.panel_dim
+			source_color
 		);
 
 		String text = capturing ? "Press a chord..." : keymap.shortcut(id);
 		if (text.len == 0) text = "(unbound)";
 		float value_size = (float)ui::tpx(20);
 		float value_w    = ui::measure_text(font, text, value_size);
-		RLColor color    = selected ? t.control_text : t.panel_dim;
-		if (conflict || capturing) color = t.panel_match;
+		RLColor color = settings_row_color(
+			row_state,
+			selected ? t.selection_text : t.panel_dim,
+			selected ? 4.5f : 3.2f
+		);
+		if (conflict || capturing) color = settings_row_color(row_state, t.panel_match, 4.5f);
 		ui::text_draw(
 			font,
 			text,

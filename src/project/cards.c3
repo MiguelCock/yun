@@ -13,6 +13,28 @@ import yun::lsp;
 import yun::markdown;
 import yun::ui;
 
+fn void Project.adjust_focus_after_remove(&self, int index)
+{
+	if (self.focus_card == index)
+	{
+		self.focus_card = -1;
+		self.focus_saved_focused = -1;
+		self.focus_saved_rect = { };
+	}
+	else if (self.focus_card > index)
+	{
+		self.focus_card--;
+	}
+	if (self.focus_saved_focused == index)
+	{
+		self.focus_saved_focused = -1;
+	}
+	else if (self.focus_saved_focused > index)
+	{
+		self.focus_saved_focused--;
+	}
+}
+
 fn void Project.discard_ephemeral(&self, int keep)
 {
 	bool removed = false;
@@ -28,6 +50,7 @@ fn void Project.discard_ephemeral(&self, int keep)
 			(void)libc::remove(((String)card.path).zstr_tcopy());
 		};
 		self.cards.remove_at(index);
+		self.adjust_focus_after_remove((int)index);
 		removed = true;
 		if (((String)card.path).len) ((String)card.path).free(self.allocator);
 		if (card.name.len) card.name.free(self.allocator);
@@ -377,6 +400,7 @@ fn void Project.remove_card(&self, int index)
 	((String)card.path).free(self.allocator);
 	card.name.free(self.allocator);
 	self.cards.remove_at(index);
+	self.adjust_focus_after_remove(index);
 	self.cards_revision++;
 	if (self.focused == index)
 	{

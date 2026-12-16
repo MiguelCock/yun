@@ -1,0 +1,56 @@
+{
+  "name": "focus-backdrop",
+  "index": 43,
+  "ui_mode": "edit",
+  "topbar_position": "top",
+  "theme": "yun_dark",
+  "cards": 9,
+  "folders": 1,
+  "selected": 5,
+  "focused": 5,
+  "selected_name": "demo.c3",
+  "focused_name": "demo.c3",
+  "zoom": 1.000,
+  "focus": {
+    "active": true,
+    "card": 5,
+    "card_name": "demo.c3"
+  },
+  "overlays": {
+    "settings": false,
+    "connections": false,
+    "source_control": false,
+    "console": false,
+    "problems": false,
+    "search": false,
+    "symbols": false,
+    "palette": false,
+    "browser": false,
+    "image_picker": false,
+    "vim_command": false,
+    "context_menu": false,
+    "notifications": 0
+  },
+  "skin": {
+    "image_scope": "selected",
+    "app_image": false,
+    "card_image": false,
+    "card_opacity": 0.250,
+    "surface_images": {
+      "app": false,
+      "card": false,
+      "card_title": false,
+      "card_editor": false,
+      "closed_card": false,
+      "folder": false,
+      "folder_title": false,
+      "topbar": false,
+      "panel": false,
+      "panel_header": false,
+      "minimap": false,
+      "focus_backdrop": true,
+      "menu": false,
+      "console": false
+    }
+  }
+}
