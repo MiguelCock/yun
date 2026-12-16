@@ -239,7 +239,7 @@ fn void style_prepare_chrome(
 		eff_panel,
 		3.0f
 	);
-	out.shadow = { 0, 0, 0, 80 };
+	out.shadow = base.shadow;
 	out.scrim = base.scrim;
 	out.overlay_scrim = base.overlay_scrim;
 }
@@ -374,7 +374,7 @@ fn FolderLook fallback_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = base.cluster_title,
 		.label_text = base.cluster_text,
 		.accent = base.card_focus,
-		.shadow = { 0, 0, 0, 60 },
+		.shadow = base.shadow,
 		.sheet = base.panel_bg_alt,
 		.highlight = theme::with_alpha(base.card_text, 90),
 		.led = base.card_focus,
