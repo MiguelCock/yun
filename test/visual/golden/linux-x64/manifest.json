@@ -40,6 +40,13 @@
     { "name": "style-clay", "index": 32, "image": "style-clay.png", "snapshot": "snapshots/style-clay.json" },
     { "name": "style-terminal", "index": 33, "image": "style-terminal.png", "snapshot": "snapshots/style-terminal.json" },
     { "name": "panel-clay", "index": 34, "image": "panel-clay.png", "snapshot": "snapshots/panel-clay.json" },
-    { "name": "panel-terminal", "index": 35, "image": "panel-terminal.png", "snapshot": "snapshots/panel-terminal.json" }
+    { "name": "panel-terminal", "index": 35, "image": "panel-terminal.png", "snapshot": "snapshots/panel-terminal.json" },
+    { "name": "style-paper-light", "index": 36, "image": "style-paper-light.png", "snapshot": "snapshots/style-paper-light.json" },
+    { "name": "style-glass-light", "index": 37, "image": "style-glass-light.png", "snapshot": "snapshots/style-glass-light.json" },
+    { "name": "style-blueprint-light", "index": 38, "image": "style-blueprint-light.png", "snapshot": "snapshots/style-blueprint-light.json" },
+    { "name": "style-clay-light", "index": 39, "image": "style-clay-light.png", "snapshot": "snapshots/style-clay-light.json" },
+    { "name": "style-terminal-light", "index": 40, "image": "style-terminal-light.png", "snapshot": "snapshots/style-terminal-light.json" },
+    { "name": "panel-paper-light", "index": 41, "image": "panel-paper-light.png", "snapshot": "snapshots/panel-paper-light.json" },
+    { "name": "folder-far", "index": 42, "image": "folder-far.png", "snapshot": "snapshots/folder-far.json" }
   ]
 }

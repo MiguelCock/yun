@@ -344,8 +344,8 @@ fn void draw_conflict_pane(
 				{ rect.x + ui::pxf(10.0f) + gutter - ui::pxf(12.0f) - width, y },
 				text_size,
 				0.0f,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		};
 		if (highlighter)
 		{
@@ -371,8 +371,8 @@ fn void draw_conflict_pane(
 					{ rect.x + gutter + ui::pxf(4.0f), y },
 					text_size,
 					0.0f,
-					theme::current()
-					.panel_text);
+					theme::current().panel_text
+				);
 			};
 		}
 		y += line_h;

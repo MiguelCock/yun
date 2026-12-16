@@ -31,7 +31,7 @@ fn void terminal_profile_theme(Theme* base, Theme* out)
 	RLColor eff_alt    = style_effective(out.panel_bg_alt, base);
 	RLColor eff_header = style_effective(out.header_bg, base);
 	RLColor eff_topbar = style_effective(out.topbar_bg, base);
-	RLColor ink = theme::ensure_contrast(theme::mix(base.panel_text, ink_tint, 0.42f), eff_panel, 4.5f);
+	RLColor ink        = theme::ensure_contrast(theme::mix(base.panel_text, ink_tint, 0.42f), eff_panel, 4.5f);
 	ink = theme::ensure_contrast(ink, eff_alt, 4.5f);
 	RLColor dim_seed = theme::mix(
 		base.panel_dim,

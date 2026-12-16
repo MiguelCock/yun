@@ -205,7 +205,8 @@ fn int utf8_sequence_length(String text, usz i)
 	{
 		return i + 3 < len && is_continuation(
 			text[i + 1]
-		) && is_continuation(text[i + 2]) && is_continuation(text[i + 3]) ? 4
+		) && is_continuation(text[i + 2]) && is_continuation(text[i + 3])
+			? 4
 			: 0;
 	}
 	if (b == 0xF4)

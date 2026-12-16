@@ -93,7 +93,8 @@ fn void Notifier.draw(&self)
 				size,
 				0.0f
 			)[0] + (float)ui::px(16);
-			float x              = right ? content.x + content.width - width - (float)margin
+			float x              = right
+				? content.x + content.width - width - (float)margin
 				: content.x + (float)margin;
 			Theme* t             = theme::current();
 			ui::PanelStyle style = ui::panel_style();

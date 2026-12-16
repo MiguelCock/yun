@@ -769,7 +769,7 @@ fn void FileCard.draw(
 		.rect = r,
 		.title = title,
 		.radius = radius,
-		.px = px,
+		.px = ui::pxf(1.0f),
 		.zoom = zoom,
 		.open = self.open,
 		.focused = focused,
@@ -792,8 +792,9 @@ fn void FileCard.draw(
 	{
 		style::card_frame(&frame);
 	}
-	RLColor language_accent = skin::language_colors() ? skin::language_color((String)self.path) : theme::current()
-		.icon_tint;
+	RLColor language_accent = skin::language_colors()
+		? skin::language_color((String)self.path)
+		: theme::current().icon_tint;
 	RLColor accent          = role_color(role, language_accent);
 	Rect glyph_rect         = { 0, 0, 0, 0 };
 	bool draw_glyph         = false;
@@ -826,8 +827,11 @@ fn void FileCard.draw(
 	RLColor git_body_color = accent;
 	if (git_entry)
 	{
-		git_body_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.body, theme::base()
-			.window_bg), 3.0f);
+		git_body_color = theme::ensure_contrast(
+			git::entry_color(git_entry),
+			theme::blend(look.body, theme::base().window_bg),
+			3.0f
+		);
 	}
 	if (bars.git_visible) rl::draw_rectangle_rec(bars.git, git_body_color);
 	if (layout.icon_visible)
@@ -878,8 +882,11 @@ fn void FileCard.draw(
 	}
 	if (git_entry && layout.badge_visible)
 	{
-		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.title, theme::base()
-			.window_bg), 4.5f);
+		RLColor badge_color = theme::ensure_contrast(
+			git::entry_color(git_entry),
+			theme::blend(look.title, theme::base().window_bg),
+			4.5f
+		);
 		char[2] badge_label = { layout.badge_char, 0 };
 		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
 		if (badge_size > 0.0f)
@@ -1013,8 +1020,9 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	FileRole role            = file_role((String)self.path);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
-	RLColor language_accent  = skin::language_colors() ? skin::language_color((String)self.path) : theme::current()
-		.icon_tint;
+	RLColor language_accent  = skin::language_colors()
+		? skin::language_color((String)self.path)
+		: theme::current().icon_tint;
 	RLColor accent           = role_color(role, language_accent);
 	bool has_git             = git_entry != null;
 	float bar_x              = layout.content.width > 0.0f ? layout.content.x : r.x;
@@ -1026,8 +1034,11 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 		RLColor git_body_color = accent;
 		if (git_entry)
 		{
-			git_body_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.body, theme::base()
-				.window_bg), 3.0f);
+			git_body_color = theme::ensure_contrast(
+				git::entry_color(git_entry),
+				theme::blend(look.body, theme::base().window_bg),
+				3.0f
+			);
 		}
 		rl::draw_rectangle_rec(bars.git, git_body_color);
 	}
@@ -1066,8 +1077,11 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	}
 	if (git_entry && layout.badge_visible)
 	{
-		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.title, theme::base()
-			.window_bg), 4.5f);
+		RLColor badge_color = theme::ensure_contrast(
+			git::entry_color(git_entry),
+			theme::blend(look.title, theme::base().window_bg),
+			4.5f
+		);
 		char[2] badge_label = { layout.badge_char, 0 };
 		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
 		if (badge_size > 0.0f)

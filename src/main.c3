@@ -2681,8 +2681,9 @@ fn int main(String[] args)
 				{
 					String fp        = (String)project.folders[project.current_folder].path;
 					String root_path = (String)project.root;
-					if (fp.len > root_path.len + 1 && fp[0:root_path.len].compare_to(root_path) == 0
-						&& (fp[root_path.len] == '/' || fp[root_path.len] == '\\'))
+					if (fp.len > root_path.len + 1 && fp[0:root_path.len].compare_to(
+						root_path
+					) == 0 && (fp[root_path.len] == '/' || fp[root_path.len] == '\\'))
 					{
 						folder_label = fp[root_path.len + 1..];
 					}
@@ -2704,8 +2705,7 @@ fn int main(String[] args)
 				{
 					selection_label = project.cards[project.focused].name;
 				}
-				if (selection_label.len > 0 && folder_label.len > 0
-					&& folder_label.compare_to(selection_label) == 0)
+				if (selection_label.len > 0 && folder_label.len > 0 && folder_label.compare_to(selection_label) == 0)
 				{
 					selection_label = "";
 				}

@@ -135,10 +135,7 @@ fn void HistoryView.update(&self, State* git, Canvas* canvas, double now)
 			rl::RLKeyboardKey.ENTER
 		) || rl::is_key_pressed(
 			rl::RLKeyboardKey.KP_ENTER
-		)) && self
-			.selected >= 0 && self
-				.selected < (int)git.commits
-					.len() && self.file_selected >= 0 && self.file_selected < (int)git.commit_files.len())
+		)) && self.selected >= 0 && self.selected < (int)git.commits.len() && self.file_selected >= 0 && self.file_selected < (int)git.commit_files.len())
 		{
 			GitCommit* commit   = git.commits.get_ref(self.selected);
 			GitCommitFile* file = git.commit_files.get_ref((sz)self.file_selected);

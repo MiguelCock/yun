@@ -394,7 +394,7 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 			.title = title,
 			.well = g.well,
 			.radius = radius,
-			.px = px,
+			.px = ui::pxf(1.0f),
 			.zoom = zoom,
 			.collapsed = cluster.collapsed,
 			.front = false,
@@ -453,7 +453,7 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 			.title = title,
 			.well = g.well,
 			.radius = radius,
-			.px = px,
+			.px = ui::pxf(1.0f),
 			.zoom = zoom,
 			.collapsed = cluster.collapsed,
 			.front = false,
@@ -514,7 +514,7 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 		.title = title,
 		.well = g.well,
 		.radius = radius,
-		.px = px,
+		.px = ui::pxf(1.0f),
 		.zoom = zoom,
 		.collapsed = cluster.collapsed,
 		.front = true,
@@ -811,8 +811,13 @@ fn void Project.draw_cards(
 						card.highlight
 					);
 					if (card.preview_scroll > max) card.preview_scroll = max;
-					editor::draw_scrollbar(area, area.height + max, card.preview_scroll, camera, theme::current()
-						.editor_scrollbar);
+					editor::draw_scrollbar(
+						area,
+						area.height + max,
+						card.preview_scroll,
+						camera,
+						theme::current().editor_scrollbar
+					);
 				}
 				if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 				continue;

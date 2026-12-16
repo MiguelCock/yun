@@ -284,8 +284,8 @@ fn void ConsolePanel.draw(
 			.width = ui::pxf(36.0f),
 			.height = 2.0f
 		},
-		theme::current()
-		.panel_dim);
+		theme::current().panel_dim
+	);
 	ui::separator_h({ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f });
 
 	float title_size = (float)ui::tpx(14);
@@ -311,9 +311,9 @@ fn void ConsolePanel.draw(
 			bool active            = i == manager.active;
 			ui::ControlState state = ui::control_state_full(tab, mouse, mouse_down, true, false, active, false);
 			ui::button_surface(tab, state, tab_style);
-			RLColor tab_text = active ? ui::button_text_color(state, tab_style)
-				: theme::ensure_contrast(theme::current()
-				.panel_dim, ui::button_fill(state, tab_style), 4.5f);
+			RLColor tab_text = active
+				? ui::button_text_color(state, tab_style)
+				: theme::ensure_contrast(theme::current().panel_dim, ui::button_fill(state, tab_style), 4.5f);
 			String title     = manager.sessions[i].title;
 			@pool()
 			{
@@ -345,8 +345,8 @@ fn void ConsolePanel.draw(
 				{
 					ui::tooltip_shortcut(
 						"Close Console Session",
-						commands::command_def(commands::CommandId.CONSOLE_CLOSE_SESSION)
-						.shortcut);
+						commands::command_def(commands::CommandId.CONSOLE_CLOSE_SESSION).shortcut
+					);
 				}
 				else
 				{
@@ -366,8 +366,8 @@ fn void ConsolePanel.draw(
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					"New Console Session",
-					commands::command_def(commands::CommandId.CONSOLE_NEW_SESSION)
-					.shortcut);
+					commands::command_def(commands::CommandId.CONSOLE_NEW_SESSION).shortcut
+				);
 			}
 		}
 	}
@@ -523,8 +523,9 @@ fn void ConsolePanel.draw(
 					match.start + match.len
 				) * metrics.char_width;
 				float y       = output.y + (float)i * metrics.line_height;
-				RLColor color = m == self.find_index ? theme::current()
-					.editor_match_current : theme::current().editor_match;
+				RLColor color = m == self.find_index
+					? theme::current().editor_match_current
+					: theme::current().editor_match;
 				rl::draw_rectangle_rec({ .x = x1, .y = y, .width = x2 - x1, .height = metrics.line_height }, color);
 			}
 		}
@@ -551,8 +552,8 @@ fn void ConsolePanel.draw(
 			float y  = output.y + (float)i * metrics.line_height;
 			rl::draw_rectangle_rec(
 				{ .x = x1, .y = y, .width = x2 - x1, .height = metrics.line_height },
-				theme::current()
-				.editor_selection);
+				theme::current().editor_selection
+			);
 		}
 	}
 
@@ -574,8 +575,16 @@ fn void ConsolePanel.draw(
 			.width = output_view,
 			.height = ui::pxf(2.0f),
 		};
-		ui::draw_scrollbar(track, content, output_view, self.output_scroll_x, true, theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+		ui::draw_scrollbar(
+			track,
+			content,
+			output_view,
+			self.output_scroll_x,
+			true,
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 
 	int max_scroll = console_max_scroll((int)console.buffer.line_count(), visible);
@@ -593,8 +602,10 @@ fn void ConsolePanel.draw(
 			(float)visible,
 			(float)scroll,
 			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 
 	ui::TextFieldStyle input_style = ui::text_field_style();
@@ -659,8 +670,15 @@ fn void ConsolePanel.draw(
 		String ghost = self.completion_suffix(console);
 		if (ghost.len > 0)
 		{
-			ui::text_draw_in_rect(editor_font, ghost, text_rect, caret_x, text_y, metrics.font_size, theme::current()
-				.panel_disabled);
+			ui::text_draw_in_rect(
+				editor_font,
+				ghost,
+				text_rect,
+				caret_x,
+				text_y,
+				metrics.font_size,
+				theme::current().panel_disabled
+			);
 		}
 	}
 	rl::draw_rectangle_rec(

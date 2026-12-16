@@ -344,7 +344,8 @@ fn bool DiffView.sync(&self, State* git)
 		self.diff.destroy();
 		self.diff.init(self.allocator);
 		if (self.error.len > 0) self.error.free(self.allocator);
-		self.error = git.diff.error.len > 0 ? git.diff.error.copy(self.allocator)
+		self.error = git.diff.error.len > 0
+			? git.diff.error.copy(self.allocator)
 			: "Could not load diff.".copy(self.allocator);
 		self.rows.clear();
 		self.open = true;
@@ -461,7 +462,8 @@ fn void DiffView.sync_patch(&self, State* git)
 	if (!git.action.success)
 	{
 		if (self.error.len > 0) self.error.free(self.allocator);
-		self.error = git.action.error.len > 0 ? git.action.error.copy(self.allocator)
+		self.error = git.action.error.len > 0
+			? git.action.error.copy(self.allocator)
 			: "Could not apply the hunk.".copy(self.allocator);
 		return;
 	}
@@ -643,8 +645,13 @@ fn void DiffView.draw(&self, Canvas* canvas)
 
 	if (self.error.len > 0)
 	{
-		draw_row_text(body.x + ui::pxf(16.0f), body.y + ui::pxf(16.0f), self.error, (float)ui::tpx(13), theme::current()
-			.git_conflict);
+		draw_row_text(
+			body.x + ui::pxf(16.0f),
+			body.y + ui::pxf(16.0f),
+			self.error,
+			(float)ui::tpx(13),
+			theme::current().git_conflict
+		);
 	}
 	else if (self.diff.binary)
 	{
@@ -653,8 +660,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			body.y + ui::pxf(16.0f),
 			"Binary file",
 			(float)ui::tpx(13),
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	}
 	else if (self.rows.len() == 0)
 	{
@@ -663,8 +670,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			body.y + ui::pxf(16.0f),
 			"No changes",
 			(float)ui::tpx(13),
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	}
 	else
 	{
@@ -704,11 +711,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 				);
 				if (hunk_selected && !self.untracked && self.rev.len == 0 && self.error.len == 0)
 				{
-					RLColor hint_color = self.patch_pending ? theme::ensure_contrast(
-						t.panel_disabled,
-						t.panel_selected,
-						3.2f
-					)
+					RLColor hint_color = self.patch_pending
+						? theme::ensure_contrast(t.panel_disabled, t.panel_selected, 3.2f)
 						: t.selection_text;
 					String hint        = self.staged ? "U: unstage hunk" : "S: stage hunk";
 					@pool()
@@ -732,18 +736,24 @@ fn void DiffView.draw(&self, Canvas* canvas)
 				{
 					rl::draw_rectangle_rec(
 						{ .x = body.x, .y = y, .width = body.width, .height = line_h },
-						theme::with_alpha(theme::current()
-						.git_added, 28));
+						theme::with_alpha(theme::current().git_added, 28)
+					);
 				}
 				else if (row.left_kind == DiffLineKind.DELETE)
 				{
 					rl::draw_rectangle_rec(
 						{ .x = body.x, .y = y, .width = body.width, .height = line_h },
-						theme::with_alpha(theme::current()
-						.git_deleted, 28));
+						theme::with_alpha(theme::current().git_deleted, 28)
+					);
 				}
-				draw_line_number(body.x, gutter, y + ui::pxf(1.0f), row.left_no, (float)ui::tpx(13), theme::current()
-					.panel_dim);
+				draw_line_number(
+					body.x,
+					gutter,
+					y + ui::pxf(1.0f),
+					row.left_no,
+					(float)ui::tpx(13),
+					theme::current().panel_dim
+				);
 				if (row.left_kind == DiffLineKind.ADD)
 				{
 					draw_row_text(body.x + gutter, y + ui::pxf(1.0f), "+", text_size, theme::current().git_added);
@@ -758,15 +768,15 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			{
 				rl::draw_rectangle_rec(
 					{ .x = left_rect.x, .y = y, .width = left_rect.width, .height = line_h },
-					theme::with_alpha(theme::current()
-					.git_deleted, 28));
+					theme::with_alpha(theme::current().git_deleted, 28)
+				);
 			}
 			if (row.has_right && row.right_kind == DiffLineKind.ADD)
 			{
 				rl::draw_rectangle_rec(
 					{ .x = right_rect.x, .y = y, .width = right_rect.width, .height = line_h },
-					theme::with_alpha(theme::current()
-					.git_added, 28));
+					theme::with_alpha(theme::current().git_added, 28)
+				);
 			}
 			if (row.has_left)
 			{
@@ -776,8 +786,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					y + ui::pxf(1.0f),
 					row.left_no,
 					(float)ui::tpx(13),
-					theme::current()
-					.panel_dim);
+					theme::current().panel_dim
+				);
 			}
 			if (row.has_right)
 			{
@@ -787,8 +797,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					y + ui::pxf(1.0f),
 					row.right_no,
 					(float)ui::tpx(13),
-					theme::current()
-					.panel_dim);
+					theme::current().panel_dim
+				);
 			}
 		}
 		rl::end_scissor_mode();

@@ -1006,35 +1006,14 @@ fn void TopBar.draw_horizontal_status(
 		ui::ButtonStyle style      = topbar_button_style();
 		RLVector2 mouse            = rl::get_mouse_position();
 		bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-		ui::ControlState out_state = layout.zoom_out.width > 0.0f ? ui::control_state_full(
-			layout.zoom_out,
-			mouse,
-			mouse_down,
-			true,
-			false,
-			false,
-			false
-		)
+		ui::ControlState out_state = layout.zoom_out.width > 0.0f
+			? ui::control_state_full(layout.zoom_out, mouse, mouse_down, true, false, false, false)
 			: ui::ControlState.NORMAL;
-		ui::ControlState pct_state = layout.zoom_pct.width > 0.0f ? ui::control_state_full(
-			layout.zoom_pct,
-			mouse,
-			mouse_down,
-			true,
-			false,
-			false,
-			false
-		)
+		ui::ControlState pct_state = layout.zoom_pct.width > 0.0f
+			? ui::control_state_full(layout.zoom_pct, mouse, mouse_down, true, false, false, false)
 			: ui::ControlState.NORMAL;
-		ui::ControlState in_state  = layout.zoom_in.width > 0.0f ? ui::control_state_full(
-			layout.zoom_in,
-			mouse,
-			mouse_down,
-			true,
-			false,
-			false,
-			false
-		)
+		ui::ControlState in_state  = layout.zoom_in.width > 0.0f
+			? ui::control_state_full(layout.zoom_in, mouse, mouse_down, true, false, false, false)
 			: ui::ControlState.NORMAL;
 		if (layout.zoom_out.width > 0.0f)
 		{
@@ -1081,8 +1060,13 @@ fn void TopBar.draw_horizontal_status(
 		draw_text_centered(font, lsp_status, layout.lsp, text_size, theme::current().topbar_disabled);
 		if (counts.len > 0)
 		{
-			draw_text_centered(font, counts, layout.counts, text_size, errors > 0 ? theme::current()
-				.topbar_error : theme::current().topbar_warning);
+			draw_text_centered(
+				font,
+				counts,
+				layout.counts,
+				text_size,
+				errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
+			);
 		}
 	};
 }
@@ -1139,8 +1123,13 @@ fn void TopBar.draw_vertical_status(
 		draw_text_centered(font, lsp_status, layout.lsp, text_size, theme::current().topbar_disabled);
 		if (counts.len > 0)
 		{
-			draw_text_centered(font, counts, layout.counts, text_size, errors > 0 ? theme::current()
-				.topbar_error : theme::current().topbar_warning);
+			draw_text_centered(
+				font,
+				counts,
+				layout.counts,
+				text_size,
+				errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
+			);
 		}
 	};
 }
@@ -1209,8 +1198,9 @@ fn void TopBar.draw(
 		draw_topbar_button_chrome(r, state, style);
 		if (hovered && enabled) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 
-		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL ? theme::current()
-			.topbar_warning : theme::current().card_focus;
+		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL
+			? theme::current().topbar_warning
+			: theme::current().card_focus;
 		if (arrow_mode != imports::ArrowMode.OFF)
 		{
 			arrow_color = theme::ensure_contrast(arrow_color, fill, 3.0f);

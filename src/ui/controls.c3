@@ -532,8 +532,8 @@ fn void list_row_draw(
 			{
 				RLVector2 measured_meta = rl::measure_text_ex(font, shown_meta.zstr_tcopy(), text_size, 0.0f);
 				meta_w = measured_meta[0];
-				RLColor meta_color = state == ControlState.SELECTED
-					|| state == ControlState.TOGGLED ? style.text_selected
+				RLColor meta_color = state == ControlState.SELECTED || state == ControlState.TOGGLED
+					? style.text_selected
 					: (state == ControlState.DISABLED ? style.text_disabled : style.meta);
 				rl::draw_text_ex(
 					font,

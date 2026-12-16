@@ -38,7 +38,7 @@ const String[] MATRIX_ZOOMS    = {
 	"far",
 	"close",
 };
-const int MATRIX_SETTLE_FRAMES = 4;
+const int MATRIX_SETTLE_FRAMES = 2;
 const int MATRIX_COMBO_FRAMES  = 900;
 const float MATRIX_FAR_ZOOM    = 0.34f;
 const float MATRIX_CLOSE_ZOOM  = 1.0f;

@@ -16,14 +16,14 @@ const RLColor PAPER_DIRTY  = { 178, 66, 44, 255 };
 
 fn void paper_profile_theme(Theme* base, Theme* out)
 {
-	bool dark           = style_is_dark(base);
-	RLColor eff         = style_effective(base.panel_bg, base);
+	bool dark = style_is_dark(base);
+	RLColor eff = style_effective(base.panel_bg, base);
 	RLColor warm_accent = dark ? (RLColor) { 214, 130, 96, 255 } : PAPER_RED;
 	RLColor accent = theme::ensure_contrast(theme::mix(base.card_focus, warm_accent, dark ? 0.72f : 0.78f), eff, 3.0f);
-	RLColor tint      = dark ? (RLColor) { 64, 50, 38, 255 } : (RLColor) { 240, 226, 198, 255 };
+	RLColor tint = dark ? (RLColor) { 64, 50, 38, 255 } : (RLColor) { 240, 226, 198, 255 };
 	float surface_mix = dark ? 0.42f : 0.52f;
-	float header_mix  = dark ? 0.28f : 0.62f;
-	float border_mix  = 0.30f;
+	float header_mix = dark ? 0.28f : 0.62f;
+	float border_mix = 0.30f;
 	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, border_mix, 250, 240);
 
 	RLColor eff_panel   = style_effective(out.panel_bg, base);
