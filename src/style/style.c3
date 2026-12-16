@@ -83,6 +83,31 @@ fn RLColor style_effective(RLColor fill, Theme* base)
 	return theme::blend(fill, base.window_bg);
 }
 
+fn bool style_polarity_ok(Theme* base, RLColor fill)
+{
+	float eff = theme::luminance(style_effective(fill, base));
+	float bg  = theme::luminance(base.window_bg);
+	float fg  = theme::luminance(base.fg_subtle);
+	float mid = (bg + fg) * 0.5f;
+	return base.light ? eff >= mid : eff <= mid;
+}
+
+fn RLColor style_polar_surface(Theme* base, RLColor anchor, RLColor tint, float mix_amount)
+{
+	mix_amount = math::clamp(mix_amount, 0.0f, 1.0f);
+	RLColor out = theme::mix(anchor, tint, mix_amount);
+	if (style_polarity_ok(base, out)) return out;
+	for (int i = 1; i <= 8; i++)
+	{
+		RLColor mixed = theme::mix(out, anchor, (float)i / 8.0f);
+		mixed.a = 255;
+		if (style_polarity_ok(base, mixed)) return mixed;
+	}
+	out = anchor;
+	out.a = 255;
+	return out;
+}
+
 fn void style_prepare_chrome(
 	Theme* base,
 	Theme* out,

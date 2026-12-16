@@ -31,6 +31,15 @@ const skin::FolderStyle[] TEST_FOLDER_STYLES = {
 	skin::FolderStyle.BOX,
 };
 
+macro bool polarity_matches(base, fill)
+{
+	float eff = theme::luminance(theme::blend((fill), (base).window_bg));
+	float bg  = theme::luminance((base).window_bg);
+	float fg  = theme::luminance((base).fg_subtle);
+	float mid = (bg + fg) * 0.5f;
+	return (base).light ? eff >= mid : eff <= mid;
+}
+
 fn void test_chrome_tokens_readable_for_every_theme_and_profile()
 {
 	@pool()
@@ -63,6 +72,9 @@ fn void test_chrome_tokens_readable_for_every_theme_and_profile()
 				assert(theme::contrast(chrome.icon_tint, panel_bg) >= 4.5f);
 				assert(theme::contrast(chrome.tooltip_text, chrome.tooltip_bg) >= 4.5f);
 				assert(theme::contrast(chrome.tooltip_shortcut_text, chrome.tooltip_shortcut_bg) >= 4.5f);
+				assert(polarity_matches(base, chrome.panel_bg));
+				assert(polarity_matches(base, chrome.header_bg));
+				assert(polarity_matches(base, chrome.topbar_bg));
 			}
 		}
 	};
@@ -104,9 +116,14 @@ fn void test_card_content_tokens_readable_for_every_theme_and_card_style()
 				assert(theme::contrast(t.syn_function, bg) >= 4.0f);
 				assert(theme::contrast(t.syn_operator, bg) >= 4.0f);
 				assert(theme::contrast(t.panel_text, theme::blend(t.panel_bg_alt, base.window_bg)) >= 4.5f);
+				assert(polarity_matches(base, t.card_body));
+				assert(polarity_matches(base, t.card_title));
+				assert(polarity_matches(base, t.editor_gutter_bg));
 				CardLook look    = card_look();
 				RLColor look_bg  = theme::blend(look.body, base.window_bg);
 				RLColor title_bg = theme::blend(look.title, base.window_bg);
+				assert(polarity_matches(base, look.body));
+				assert(polarity_matches(base, look.title));
 				assert(theme::contrast(look.text, look_bg) >= 4.5f);
 				assert(theme::contrast(look.focus, look_bg) >= 3.0f);
 				assert(theme::contrast(look.ui_text, title_bg) >= 3.0f);
@@ -146,6 +163,9 @@ fn void test_folder_tokens_readable_for_every_theme_and_profile()
 					RLColor body_bg  = theme::blend(look.body, base.window_bg);
 					assert(theme::contrast(look.text, panel_bg) >= 4.5f);
 					assert(theme::contrast(look.accent, body_bg) >= 3.0f);
+					assert(polarity_matches(base, look.body));
+					assert(polarity_matches(base, look.panel));
+					assert(polarity_matches(base, look.front));
 				}
 			}
 		}

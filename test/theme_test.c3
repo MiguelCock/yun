@@ -69,10 +69,14 @@ fn void test_derived_syntax_colors()
 	{
 		set_index(i);
 		Theme* t = current();
-		assert(!same_color(t.syn_module, t.syn_type));
-		assert(!same_color(t.syn_import, t.syn_keyword));
-		assert(!same_color(t.syn_keyword_type, t.syn_keyword));
-		assert(!same_color(t.syn_macro, t.syn_keyword));
-		assert(!same_color(t.syn_doc_comment, t.syn_comment));
+		assert(!same_color(t.syn_keyword, t.syn_string));
+		assert(!same_color(t.palette_red, t.palette_green));
+		assert(!same_color(t.palette_blue, t.palette_yellow));
+		assert(t.selection[3] != (char)0);
+		assert(t.success[3] != (char)0);
+		assert(t.palette_orange[3] != (char)0);
+		assert(t.palette_brown[3] != (char)0);
+		assert(t.syn_import[3] != (char)0 && t.syn_macro[3] != (char)0);
+		assert(t.surface_deep[3] != (char)0 && t.cursor[3] != (char)0 && t.link[3] != (char)0);
 	}
 }

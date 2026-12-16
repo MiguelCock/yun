@@ -6,6 +6,13 @@ import std::math;
 struct Theme
 {
 	bool light;
+	RLColor surface_deep;
+	RLColor success;
+	RLColor selection;
+	RLColor overlay;
+	RLColor cursor;
+	RLColor link;
+	RLColor fg_subtle;
 	// canvas
 	RLColor window_bg;
 	RLColor grid_minor;
@@ -154,6 +161,20 @@ struct Theme
 	RLColor syn_import;
 	RLColor syn_keyword_type;
 	RLColor syn_doc_comment;
+	// full official palette roles
+	RLColor palette_red;
+	RLColor palette_orange;
+	RLColor palette_yellow;
+	RLColor palette_green;
+	RLColor palette_teal;
+	RLColor palette_cyan;
+	RLColor palette_sky;
+	RLColor palette_blue;
+	RLColor palette_purple;
+	RLColor palette_pink;
+	RLColor palette_rose;
+	RLColor palette_peach;
+	RLColor palette_brown;
 }
 
 struct ThemeSpec
@@ -165,6 +186,7 @@ struct ThemeSpec
 	RLColor fg;
 	RLColor surface;
 	RLColor surface_alt;
+	RLColor surface_deep;
 	RLColor border;
 	RLColor accent;
 	RLColor muted;
@@ -172,6 +194,13 @@ struct ThemeSpec
 	RLColor warning;
 	RLColor info;
 	RLColor hint;
+	RLColor success;
+	RLColor selection;
+	RLColor shadow;
+	RLColor overlay;
+	RLColor cursor;
+	RLColor link;
+	RLColor fg_subtle;
 	RLColor syn_keyword;
 	RLColor syn_string;
 	RLColor syn_comment;
@@ -190,6 +219,23 @@ struct ThemeSpec
 	RLColor syn_parameter;
 	RLColor syn_property;
 	RLColor syn_builtin;
+	RLColor syn_import;
+	RLColor syn_macro;
+	RLColor syn_keyword_type;
+	RLColor syn_doc_comment;
+	RLColor palette_red;
+	RLColor palette_orange;
+	RLColor palette_yellow;
+	RLColor palette_green;
+	RLColor palette_teal;
+	RLColor palette_cyan;
+	RLColor palette_sky;
+	RLColor palette_blue;
+	RLColor palette_purple;
+	RLColor palette_pink;
+	RLColor palette_rose;
+	RLColor palette_peach;
+	RLColor palette_brown;
 }
 
 const ThemeSpec YUN_DARK = {
@@ -200,6 +246,7 @@ const ThemeSpec YUN_DARK = {
 	.fg = { 210, 214, 222, 255 },
 	.surface = { 32, 32, 38, 255 },
 	.surface_alt = { 44, 44, 54, 255 },
+	.surface_deep = { 18, 18, 22, 255 },
 	.border = { 70, 70, 84, 255 },
 	.accent = { 110, 170, 240, 255 },
 	.muted = { 140, 150, 170, 255 },
@@ -207,6 +254,13 @@ const ThemeSpec YUN_DARK = {
 	.warning = { 230, 190, 80, 255 },
 	.info = { 90, 160, 230, 255 },
 	.hint = { 140, 150, 170, 255 },
+	.success = { 120, 210, 150, 255 },
+	.selection = { 68, 72, 92, 120 },
+	.shadow = { 12, 12, 16, 255 },
+	.overlay = { 12, 12, 16, 255 },
+	.cursor = { 230, 234, 242, 255 },
+	.link = { 110, 180, 250, 255 },
+	.fg_subtle = { 160, 170, 190, 255 },
 	.syn_keyword = { 197, 134, 192, 255 },
 	.syn_string = { 152, 195, 121, 255 },
 	.syn_comment = { 108, 112, 134, 255 },
@@ -225,6 +279,23 @@ const ThemeSpec YUN_DARK = {
 	.syn_parameter = { 220, 190, 160, 255 },
 	.syn_property = { 224, 108, 117, 255 },
 	.syn_builtin = { 86, 182, 194, 255 },
+	.syn_import = { 211, 160, 161, 255 },
+	.syn_macro = { 204, 145, 142, 255 },
+	.syn_keyword_type = { 211, 160, 161, 255 },
+	.syn_doc_comment = { 115, 127, 132, 255 },
+	.palette_red = { 240, 90, 90, 255 },
+	.palette_orange = { 230, 160, 80, 255 },
+	.palette_yellow = { 230, 200, 100, 255 },
+	.palette_green = { 120, 210, 150, 255 },
+	.palette_teal = { 86, 182, 194, 255 },
+	.palette_cyan = { 100, 200, 220, 255 },
+	.palette_sky = { 110, 170, 240, 255 },
+	.palette_blue = { 110, 170, 240, 255 },
+	.palette_purple = { 197, 134, 192, 255 },
+	.palette_pink = { 224, 108, 160, 255 },
+	.palette_rose = { 230, 150, 170, 255 },
+	.palette_peach = { 240, 170, 130, 255 },
+	.palette_brown = { 160, 120, 90, 255 },
 };
 
 const ThemeSpec YUN_LIGHT = {
@@ -235,6 +306,7 @@ const ThemeSpec YUN_LIGHT = {
 	.fg = { 40, 42, 52, 255 },
 	.surface = { 255, 255, 255, 255 },
 	.surface_alt = { 236, 237, 242, 255 },
+	.surface_deep = { 230, 232, 240, 255 },
 	.border = { 205, 207, 215, 255 },
 	.accent = { 60, 120, 220, 255 },
 	.muted = { 120, 125, 140, 255 },
@@ -242,6 +314,13 @@ const ThemeSpec YUN_LIGHT = {
 	.warning = { 170, 120, 20, 255 },
 	.info = { 30, 110, 190, 255 },
 	.hint = { 120, 125, 140, 255 },
+	.success = { 30, 130, 70, 255 },
+	.selection = { 120, 140, 190, 90 },
+	.shadow = { 150, 155, 170, 255 },
+	.overlay = { 30, 35, 50, 255 },
+	.cursor = { 20, 24, 34, 255 },
+	.link = { 30, 90, 190, 255 },
+	.fg_subtle = { 100, 105, 120, 255 },
 	.syn_keyword = { 170, 40, 140, 255 },
 	.syn_string = { 30, 120, 60, 255 },
 	.syn_comment = { 140, 145, 155, 255 },
@@ -260,6 +339,23 @@ const ThemeSpec YUN_LIGHT = {
 	.syn_parameter = { 140, 90, 60, 255 },
 	.syn_property = { 190, 60, 70, 255 },
 	.syn_builtin = { 20, 120, 140, 255 },
+	.syn_import = { 156, 67, 86, 255 },
+	.syn_macro = { 164, 67, 74, 255 },
+	.syn_keyword_type = { 156, 67, 86, 255 },
+	.syn_doc_comment = { 120, 140, 138, 255 },
+	.palette_red = { 200, 50, 50, 255 },
+	.palette_orange = { 200, 110, 30, 255 },
+	.palette_yellow = { 180, 140, 30, 255 },
+	.palette_green = { 30, 130, 70, 255 },
+	.palette_teal = { 20, 120, 140, 255 },
+	.palette_cyan = { 20, 130, 160, 255 },
+	.palette_sky = { 40, 130, 220, 255 },
+	.palette_blue = { 60, 120, 220, 255 },
+	.palette_purple = { 150, 60, 170, 255 },
+	.palette_pink = { 190, 60, 120, 255 },
+	.palette_rose = { 190, 80, 110, 255 },
+	.palette_peach = { 200, 120, 60, 255 },
+	.palette_brown = { 140, 90, 50, 255 },
 };
 
 const ThemeSpec DRACULA = {
@@ -270,31 +366,56 @@ const ThemeSpec DRACULA = {
 	.fg = { 248, 248, 242, 255 },
 	.surface = { 52, 55, 70, 255 },
 	.surface_alt = { 68, 71, 90, 255 },
+	.surface_deep = { 25, 26, 33, 255 },
 	.border = { 98, 114, 164, 255 },
 	.accent = { 189, 147, 249, 255 },
 	.muted = { 98, 114, 164, 255 },
 	.error = { 255, 85, 85, 255 },
-	.warning = { 241, 250, 140, 255 },
+	.warning = { 255, 184, 108, 255 },
 	.info = { 139, 233, 253, 255 },
 	.hint = { 98, 114, 164, 255 },
+	.success = { 80, 250, 123, 255 },
+	.selection = { 68, 71, 90, 255 },
+	.shadow = { 25, 26, 33, 255 },
+	.overlay = { 25, 26, 33, 255 },
+	.cursor = { 248, 248, 242, 255 },
+	.link = { 139, 233, 253, 255 },
+	.fg_subtle = { 98, 114, 164, 255 },
 	.syn_keyword = { 255, 121, 198, 255 },
 	.syn_string = { 241, 250, 140, 255 },
 	.syn_comment = { 98, 114, 164, 255 },
-	.syn_number = { 189, 147, 249, 255 },
+	.syn_number = { 255, 184, 108, 255 },
 	.syn_type = { 139, 233, 253, 255 },
 	.syn_function = { 80, 250, 123, 255 },
-	.syn_constant = { 189, 147, 249, 255 },
+	.syn_constant = { 255, 184, 108, 255 },
 	.syn_operator = { 255, 121, 198, 255 },
 	.syn_punctuation = { 248, 248, 242, 255 },
-	.syn_attribute = { 80, 250, 123, 255 },
+	.syn_attribute = { 139, 233, 253, 255 },
 	.syn_module = { 139, 233, 253, 255 },
-	.syn_label = { 80, 250, 123, 255 },
-	.syn_boolean = { 189, 147, 249, 255 },
+	.syn_label = { 255, 121, 198, 255 },
+	.syn_boolean = { 255, 184, 108, 255 },
 	.syn_character = { 241, 250, 140, 255 },
-	.syn_escape = { 255, 121, 198, 255 },
-	.syn_parameter = { 255, 184, 108, 255 },
-	.syn_property = { 139, 233, 253, 255 },
+	.syn_escape = { 241, 250, 140, 255 },
+	.syn_parameter = { 248, 248, 242, 255 },
+	.syn_property = { 248, 248, 242, 255 },
 	.syn_builtin = { 139, 233, 253, 255 },
+	.syn_import = { 255, 121, 198, 255 },
+	.syn_macro = { 80, 250, 123, 255 },
+	.syn_keyword_type = { 255, 121, 198, 255 },
+	.syn_doc_comment = { 98, 114, 164, 255 },
+	.palette_red = { 255, 85, 85, 255 },
+	.palette_orange = { 255, 184, 108, 255 },
+	.palette_yellow = { 241, 250, 140, 255 },
+	.palette_green = { 80, 250, 123, 255 },
+	.palette_teal = { 139, 233, 253, 255 },
+	.palette_cyan = { 139, 233, 253, 255 },
+	.palette_sky = { 139, 233, 253, 255 },
+	.palette_blue = { 98, 114, 164, 255 },
+	.palette_purple = { 189, 147, 249, 255 },
+	.palette_pink = { 255, 121, 198, 255 },
+	.palette_rose = { 255, 121, 198, 255 },
+	.palette_peach = { 255, 184, 108, 255 },
+	.palette_brown = { 163, 149, 20, 255 },
 };
 
 const ThemeSpec ONE_DARK = {
@@ -303,15 +424,23 @@ const ThemeSpec ONE_DARK = {
 	.light = false,
 	.bg = { 40, 44, 52, 255 },
 	.fg = { 171, 178, 191, 255 },
-	.surface = { 50, 54, 62, 255 },
-	.surface_alt = { 60, 65, 74, 255 },
-	.border = { 62, 68, 81, 255 },
+	.surface = { 49, 54, 64, 255 },
+	.surface_alt = { 62, 68, 81, 255 },
+	.surface_deep = { 33, 37, 43, 255 },
+	.border = { 24, 26, 31, 255 },
 	.accent = { 97, 175, 239, 255 },
 	.muted = { 92, 99, 112, 255 },
 	.error = { 224, 108, 117, 255 },
 	.warning = { 229, 192, 123, 255 },
 	.info = { 86, 182, 194, 255 },
 	.hint = { 92, 99, 112, 255 },
+	.success = { 152, 195, 121, 255 },
+	.selection = { 62, 68, 81, 255 },
+	.shadow = { 24, 26, 31, 255 },
+	.overlay = { 8, 9, 10, 255 },
+	.cursor = { 82, 139, 255, 255 },
+	.link = { 97, 175, 239, 255 },
+	.fg_subtle = { 130, 137, 151, 255 },
 	.syn_keyword = { 198, 120, 221, 255 },
 	.syn_string = { 152, 195, 121, 255 },
 	.syn_comment = { 92, 99, 112, 255 },
@@ -321,15 +450,32 @@ const ThemeSpec ONE_DARK = {
 	.syn_constant = { 209, 154, 102, 255 },
 	.syn_operator = { 86, 182, 194, 255 },
 	.syn_punctuation = { 171, 178, 191, 255 },
-	.syn_attribute = { 229, 192, 123, 255 },
+	.syn_attribute = { 209, 154, 102, 255 },
 	.syn_module = { 229, 192, 123, 255 },
 	.syn_label = { 97, 175, 239, 255 },
 	.syn_boolean = { 209, 154, 102, 255 },
 	.syn_character = { 152, 195, 121, 255 },
 	.syn_escape = { 86, 182, 194, 255 },
-	.syn_parameter = { 220, 190, 160, 255 },
-	.syn_property = { 224, 108, 117, 255 },
+	.syn_parameter = { 171, 178, 191, 255 },
+	.syn_property = { 171, 178, 191, 255 },
 	.syn_builtin = { 86, 182, 194, 255 },
+	.syn_import = { 198, 120, 221, 255 },
+	.syn_macro = { 152, 195, 121, 255 },
+	.syn_keyword_type = { 198, 120, 221, 255 },
+	.syn_doc_comment = { 92, 99, 112, 255 },
+	.palette_red = { 224, 108, 117, 255 },
+	.palette_orange = { 209, 154, 102, 255 },
+	.palette_yellow = { 229, 192, 123, 255 },
+	.palette_green = { 152, 195, 121, 255 },
+	.palette_teal = { 86, 182, 194, 255 },
+	.palette_cyan = { 86, 182, 194, 255 },
+	.palette_sky = { 97, 175, 239, 255 },
+	.palette_blue = { 97, 175, 239, 255 },
+	.palette_purple = { 198, 120, 221, 255 },
+	.palette_pink = { 198, 120, 221, 255 },
+	.palette_rose = { 224, 108, 117, 255 },
+	.palette_peach = { 209, 154, 102, 255 },
+	.palette_brown = { 130, 137, 151, 255 },
 };
 
 const ThemeSpec GRUVBOX_DARK = {
@@ -340,6 +486,7 @@ const ThemeSpec GRUVBOX_DARK = {
 	.fg = { 235, 219, 178, 255 },
 	.surface = { 60, 56, 54, 255 },
 	.surface_alt = { 80, 73, 69, 255 },
+	.surface_deep = { 29, 32, 33, 255 },
 	.border = { 102, 92, 84, 255 },
 	.accent = { 131, 165, 152, 255 },
 	.muted = { 146, 131, 116, 255 },
@@ -347,6 +494,13 @@ const ThemeSpec GRUVBOX_DARK = {
 	.warning = { 250, 189, 47, 255 },
 	.info = { 131, 165, 152, 255 },
 	.hint = { 146, 131, 116, 255 },
+	.success = { 184, 187, 38, 255 },
+	.selection = { 102, 92, 84, 255 },
+	.shadow = { 29, 32, 33, 255 },
+	.overlay = { 29, 32, 33, 255 },
+	.cursor = { 254, 128, 25, 255 },
+	.link = { 131, 165, 152, 255 },
+	.fg_subtle = { 168, 153, 132, 255 },
 	.syn_keyword = { 251, 73, 52, 255 },
 	.syn_string = { 184, 187, 38, 255 },
 	.syn_comment = { 146, 131, 116, 255 },
@@ -354,17 +508,34 @@ const ThemeSpec GRUVBOX_DARK = {
 	.syn_type = { 250, 189, 47, 255 },
 	.syn_function = { 184, 187, 38, 255 },
 	.syn_constant = { 211, 134, 155, 255 },
-	.syn_operator = { 142, 192, 124, 255 },
+	.syn_operator = { 235, 219, 178, 255 },
 	.syn_punctuation = { 235, 219, 178, 255 },
 	.syn_attribute = { 142, 192, 124, 255 },
 	.syn_module = { 250, 189, 47, 255 },
-	.syn_label = { 184, 187, 38, 255 },
+	.syn_label = { 251, 73, 52, 255 },
 	.syn_boolean = { 211, 134, 155, 255 },
-	.syn_character = { 184, 187, 38, 255 },
+	.syn_character = { 211, 134, 155, 255 },
 	.syn_escape = { 254, 128, 25, 255 },
 	.syn_parameter = { 235, 219, 178, 255 },
 	.syn_property = { 131, 165, 152, 255 },
-	.syn_builtin = { 142, 192, 124, 255 },
+	.syn_builtin = { 254, 128, 25, 255 },
+	.syn_import = { 142, 192, 124, 255 },
+	.syn_macro = { 142, 192, 124, 255 },
+	.syn_keyword_type = { 254, 128, 25, 255 },
+	.syn_doc_comment = { 146, 131, 116, 255 },
+	.palette_red = { 251, 73, 52, 255 },
+	.palette_orange = { 254, 128, 25, 255 },
+	.palette_yellow = { 250, 189, 47, 255 },
+	.palette_green = { 184, 187, 38, 255 },
+	.palette_teal = { 142, 192, 124, 255 },
+	.palette_cyan = { 142, 192, 124, 255 },
+	.palette_sky = { 131, 165, 152, 255 },
+	.palette_blue = { 131, 165, 152, 255 },
+	.palette_purple = { 211, 134, 155, 255 },
+	.palette_pink = { 211, 134, 155, 255 },
+	.palette_rose = { 211, 134, 155, 255 },
+	.palette_peach = { 254, 128, 25, 255 },
+	.palette_brown = { 146, 131, 116, 255 },
 };
 
 const ThemeSpec GRUVBOX_LIGHT = {
@@ -373,15 +544,23 @@ const ThemeSpec GRUVBOX_LIGHT = {
 	.light = true,
 	.bg = { 251, 241, 199, 255 },
 	.fg = { 60, 56, 54, 255 },
-	.surface = { 242, 229, 188, 255 },
-	.surface_alt = { 235, 219, 178, 255 },
-	.border = { 213, 196, 161, 255 },
+	.surface = { 235, 219, 178, 255 },
+	.surface_alt = { 213, 196, 161, 255 },
+	.surface_deep = { 242, 229, 188, 255 },
+	.border = { 189, 174, 147, 255 },
 	.accent = { 7, 102, 120, 255 },
 	.muted = { 146, 131, 116, 255 },
 	.error = { 157, 0, 6, 255 },
 	.warning = { 181, 118, 20, 255 },
 	.info = { 7, 102, 120, 255 },
 	.hint = { 146, 131, 116, 255 },
+	.success = { 121, 116, 14, 255 },
+	.selection = { 189, 174, 147, 255 },
+	.shadow = { 40, 40, 40, 255 },
+	.overlay = { 40, 40, 40, 255 },
+	.cursor = { 175, 58, 3, 255 },
+	.link = { 7, 102, 120, 255 },
+	.fg_subtle = { 124, 111, 100, 255 },
 	.syn_keyword = { 157, 0, 6, 255 },
 	.syn_string = { 121, 116, 14, 255 },
 	.syn_comment = { 146, 131, 116, 255 },
@@ -389,17 +568,34 @@ const ThemeSpec GRUVBOX_LIGHT = {
 	.syn_type = { 181, 118, 20, 255 },
 	.syn_function = { 121, 116, 14, 255 },
 	.syn_constant = { 143, 63, 113, 255 },
-	.syn_operator = { 66, 123, 88, 255 },
+	.syn_operator = { 60, 56, 54, 255 },
 	.syn_punctuation = { 60, 56, 54, 255 },
 	.syn_attribute = { 66, 123, 88, 255 },
 	.syn_module = { 181, 118, 20, 255 },
-	.syn_label = { 121, 116, 14, 255 },
+	.syn_label = { 157, 0, 6, 255 },
 	.syn_boolean = { 143, 63, 113, 255 },
-	.syn_character = { 121, 116, 14, 255 },
+	.syn_character = { 143, 63, 113, 255 },
 	.syn_escape = { 175, 58, 3, 255 },
 	.syn_parameter = { 60, 56, 54, 255 },
 	.syn_property = { 7, 102, 120, 255 },
-	.syn_builtin = { 66, 123, 88, 255 },
+	.syn_builtin = { 175, 58, 3, 255 },
+	.syn_import = { 66, 123, 88, 255 },
+	.syn_macro = { 66, 123, 88, 255 },
+	.syn_keyword_type = { 175, 58, 3, 255 },
+	.syn_doc_comment = { 146, 131, 116, 255 },
+	.palette_red = { 157, 0, 6, 255 },
+	.palette_orange = { 175, 58, 3, 255 },
+	.palette_yellow = { 181, 118, 20, 255 },
+	.palette_green = { 121, 116, 14, 255 },
+	.palette_teal = { 66, 123, 88, 255 },
+	.palette_cyan = { 66, 123, 88, 255 },
+	.palette_sky = { 7, 102, 120, 255 },
+	.palette_blue = { 7, 102, 120, 255 },
+	.palette_purple = { 143, 63, 113, 255 },
+	.palette_pink = { 143, 63, 113, 255 },
+	.palette_rose = { 143, 63, 113, 255 },
+	.palette_peach = { 175, 58, 3, 255 },
+	.palette_brown = { 124, 111, 100, 255 },
 };
 
 const ThemeSpec NORD = {
@@ -410,31 +606,56 @@ const ThemeSpec NORD = {
 	.fg = { 216, 222, 233, 255 },
 	.surface = { 59, 66, 82, 255 },
 	.surface_alt = { 67, 76, 94, 255 },
+	.surface_deep = { 46, 52, 64, 255 },
 	.border = { 76, 86, 106, 255 },
 	.accent = { 136, 192, 208, 255 },
-	.muted = { 129, 161, 193, 255 },
+	.muted = { 76, 86, 106, 255 },
 	.error = { 191, 97, 106, 255 },
 	.warning = { 235, 203, 139, 255 },
 	.info = { 136, 192, 208, 255 },
 	.hint = { 129, 161, 193, 255 },
-	.syn_keyword = { 180, 142, 173, 255 },
+	.success = { 163, 190, 140, 255 },
+	.selection = { 67, 76, 94, 255 },
+	.shadow = { 46, 52, 64, 255 },
+	.overlay = { 46, 52, 64, 255 },
+	.cursor = { 236, 239, 244, 255 },
+	.link = { 136, 192, 208, 255 },
+	.fg_subtle = { 129, 161, 193, 255 },
+	.syn_keyword = { 129, 161, 193, 255 },
 	.syn_string = { 163, 190, 140, 255 },
-	.syn_comment = { 97, 110, 136, 255 },
-	.syn_number = { 208, 135, 112, 255 },
+	.syn_comment = { 76, 86, 106, 255 },
+	.syn_number = { 180, 142, 173, 255 },
 	.syn_type = { 143, 188, 187, 255 },
 	.syn_function = { 136, 192, 208, 255 },
-	.syn_constant = { 208, 135, 112, 255 },
+	.syn_constant = { 216, 222, 233, 255 },
 	.syn_operator = { 129, 161, 193, 255 },
-	.syn_punctuation = { 216, 222, 233, 255 },
+	.syn_punctuation = { 236, 239, 244, 255 },
 	.syn_attribute = { 143, 188, 187, 255 },
 	.syn_module = { 143, 188, 187, 255 },
 	.syn_label = { 136, 192, 208, 255 },
-	.syn_boolean = { 208, 135, 112, 255 },
+	.syn_boolean = { 129, 161, 193, 255 },
 	.syn_character = { 163, 190, 140, 255 },
-	.syn_escape = { 136, 192, 208, 255 },
+	.syn_escape = { 235, 203, 139, 255 },
 	.syn_parameter = { 216, 222, 233, 255 },
-	.syn_property = { 191, 97, 106, 255 },
+	.syn_property = { 216, 222, 233, 255 },
 	.syn_builtin = { 136, 192, 208, 255 },
+	.syn_import = { 94, 129, 172, 255 },
+	.syn_macro = { 76, 86, 106, 255 },
+	.syn_keyword_type = { 129, 161, 193, 255 },
+	.syn_doc_comment = { 76, 86, 106, 255 },
+	.palette_red = { 191, 97, 106, 255 },
+	.palette_orange = { 208, 135, 112, 255 },
+	.palette_yellow = { 235, 203, 139, 255 },
+	.palette_green = { 163, 190, 140, 255 },
+	.palette_teal = { 143, 188, 187, 255 },
+	.palette_cyan = { 136, 192, 208, 255 },
+	.palette_sky = { 136, 192, 208, 255 },
+	.palette_blue = { 94, 129, 172, 255 },
+	.palette_purple = { 180, 142, 173, 255 },
+	.palette_pink = { 180, 142, 173, 255 },
+	.palette_rose = { 191, 97, 106, 255 },
+	.palette_peach = { 208, 135, 112, 255 },
+	.palette_brown = { 129, 161, 193, 255 },
 };
 
 const ThemeSpec CATPPUCCIN_MOCHA = {
@@ -445,31 +666,56 @@ const ThemeSpec CATPPUCCIN_MOCHA = {
 	.fg = { 205, 214, 244, 255 },
 	.surface = { 49, 50, 68, 255 },
 	.surface_alt = { 69, 71, 90, 255 },
+	.surface_deep = { 24, 24, 37, 255 },
 	.border = { 88, 91, 112, 255 },
 	.accent = { 203, 166, 247, 255 },
 	.muted = { 108, 112, 134, 255 },
 	.error = { 243, 139, 168, 255 },
 	.warning = { 249, 226, 175, 255 },
-	.info = { 137, 180, 250, 255 },
-	.hint = { 108, 112, 134, 255 },
+	.info = { 148, 226, 213, 255 },
+	.hint = { 127, 132, 156, 255 },
+	.success = { 166, 227, 161, 255 },
+	.selection = { 147, 153, 178, 70 },
+	.shadow = { 17, 17, 27, 255 },
+	.overlay = { 17, 17, 27, 255 },
+	.cursor = { 245, 224, 220, 255 },
+	.link = { 137, 180, 250, 255 },
+	.fg_subtle = { 186, 194, 222, 255 },
 	.syn_keyword = { 203, 166, 247, 255 },
 	.syn_string = { 166, 227, 161, 255 },
-	.syn_comment = { 108, 112, 134, 255 },
+	.syn_comment = { 147, 153, 178, 255 },
 	.syn_number = { 250, 179, 135, 255 },
 	.syn_type = { 249, 226, 175, 255 },
 	.syn_function = { 137, 180, 250, 255 },
 	.syn_constant = { 250, 179, 135, 255 },
-	.syn_operator = { 148, 226, 213, 255 },
-	.syn_punctuation = { 205, 214, 244, 255 },
+	.syn_operator = { 137, 220, 235, 255 },
+	.syn_punctuation = { 147, 153, 178, 255 },
 	.syn_attribute = { 249, 226, 175, 255 },
 	.syn_module = { 249, 226, 175, 255 },
 	.syn_label = { 137, 180, 250, 255 },
 	.syn_boolean = { 250, 179, 135, 255 },
 	.syn_character = { 166, 227, 161, 255 },
-	.syn_escape = { 148, 226, 213, 255 },
-	.syn_parameter = { 242, 205, 205, 255 },
-	.syn_property = { 245, 194, 231, 255 },
-	.syn_builtin = { 148, 226, 213, 255 },
+	.syn_escape = { 245, 194, 231, 255 },
+	.syn_parameter = { 235, 160, 172, 255 },
+	.syn_property = { 137, 180, 250, 255 },
+	.syn_builtin = { 243, 139, 168, 255 },
+	.syn_import = { 137, 180, 250, 255 },
+	.syn_macro = { 245, 224, 220, 255 },
+	.syn_keyword_type = { 203, 166, 247, 255 },
+	.syn_doc_comment = { 147, 153, 178, 255 },
+	.palette_red = { 243, 139, 168, 255 },
+	.palette_orange = { 250, 179, 135, 255 },
+	.palette_yellow = { 249, 226, 175, 255 },
+	.palette_green = { 166, 227, 161, 255 },
+	.palette_teal = { 148, 226, 213, 255 },
+	.palette_cyan = { 116, 199, 236, 255 },
+	.palette_sky = { 137, 220, 235, 255 },
+	.palette_blue = { 137, 180, 250, 255 },
+	.palette_purple = { 203, 166, 247, 255 },
+	.palette_pink = { 245, 194, 231, 255 },
+	.palette_rose = { 245, 224, 220, 255 },
+	.palette_peach = { 250, 179, 135, 255 },
+	.palette_brown = { 235, 160, 172, 255 },
 };
 
 const ThemeSpec CATPPUCCIN_LATTE = {
@@ -478,33 +724,58 @@ const ThemeSpec CATPPUCCIN_LATTE = {
 	.light = true,
 	.bg = { 239, 241, 245, 255 },
 	.fg = { 76, 79, 105, 255 },
-	.surface = { 255, 255, 255, 255 },
-	.surface_alt = { 230, 233, 239, 255 },
+	.surface = { 230, 233, 239, 255 },
+	.surface_alt = { 204, 208, 218, 255 },
+	.surface_deep = { 220, 224, 232, 255 },
 	.border = { 188, 192, 204, 255 },
 	.accent = { 136, 57, 239, 255 },
 	.muted = { 140, 143, 161, 255 },
 	.error = { 210, 15, 57, 255 },
 	.warning = { 223, 142, 29, 255 },
-	.info = { 30, 102, 245, 255 },
+	.info = { 23, 146, 153, 255 },
 	.hint = { 140, 143, 161, 255 },
+	.success = { 64, 160, 43, 255 },
+	.selection = { 124, 127, 147, 70 },
+	.shadow = { 108, 111, 133, 255 },
+	.overlay = { 76, 79, 105, 255 },
+	.cursor = { 220, 138, 120, 255 },
+	.link = { 30, 102, 245, 255 },
+	.fg_subtle = { 92, 95, 119, 255 },
 	.syn_keyword = { 136, 57, 239, 255 },
 	.syn_string = { 64, 160, 43, 255 },
-	.syn_comment = { 140, 143, 161, 255 },
+	.syn_comment = { 124, 127, 147, 255 },
 	.syn_number = { 254, 100, 11, 255 },
 	.syn_type = { 223, 142, 29, 255 },
 	.syn_function = { 30, 102, 245, 255 },
 	.syn_constant = { 254, 100, 11, 255 },
 	.syn_operator = { 4, 165, 229, 255 },
-	.syn_punctuation = { 76, 79, 105, 255 },
+	.syn_punctuation = { 124, 127, 147, 255 },
 	.syn_attribute = { 223, 142, 29, 255 },
 	.syn_module = { 223, 142, 29, 255 },
 	.syn_label = { 30, 102, 245, 255 },
 	.syn_boolean = { 254, 100, 11, 255 },
 	.syn_character = { 64, 160, 43, 255 },
-	.syn_escape = { 4, 165, 229, 255 },
-	.syn_parameter = { 92, 64, 55, 255 },
-	.syn_property = { 234, 118, 203, 255 },
-	.syn_builtin = { 4, 165, 229, 255 },
+	.syn_escape = { 234, 118, 203, 255 },
+	.syn_parameter = { 230, 69, 83, 255 },
+	.syn_property = { 30, 102, 245, 255 },
+	.syn_builtin = { 210, 15, 57, 255 },
+	.syn_import = { 30, 102, 245, 255 },
+	.syn_macro = { 220, 138, 120, 255 },
+	.syn_keyword_type = { 136, 57, 239, 255 },
+	.syn_doc_comment = { 124, 127, 147, 255 },
+	.palette_red = { 210, 15, 57, 255 },
+	.palette_orange = { 254, 100, 11, 255 },
+	.palette_yellow = { 223, 142, 29, 255 },
+	.palette_green = { 64, 160, 43, 255 },
+	.palette_teal = { 23, 146, 153, 255 },
+	.palette_cyan = { 32, 159, 181, 255 },
+	.palette_sky = { 4, 165, 229, 255 },
+	.palette_blue = { 30, 102, 245, 255 },
+	.palette_purple = { 136, 57, 239, 255 },
+	.palette_pink = { 234, 118, 203, 255 },
+	.palette_rose = { 220, 138, 120, 255 },
+	.palette_peach = { 254, 100, 11, 255 },
+	.palette_brown = { 230, 69, 83, 255 },
 };
 
 const ThemeSpec[] THEME_SPECS = {
@@ -546,14 +817,34 @@ fn Theme theme_build(ThemeSpec spec)
 {
 	Theme t;
 	t.light = spec.light;
+	t.surface_deep = spec.surface_deep;
+	t.success = spec.success;
+	t.selection = spec.selection;
+	t.overlay = spec.overlay;
+	t.cursor = spec.cursor;
+	t.link = spec.link;
+	t.fg_subtle = spec.fg_subtle;
+	t.palette_red = spec.palette_red;
+	t.palette_orange = spec.palette_orange;
+	t.palette_yellow = spec.palette_yellow;
+	t.palette_green = spec.palette_green;
+	t.palette_teal = spec.palette_teal;
+	t.palette_cyan = spec.palette_cyan;
+	t.palette_sky = spec.palette_sky;
+	t.palette_blue = spec.palette_blue;
+	t.palette_purple = spec.palette_purple;
+	t.palette_pink = spec.palette_pink;
+	t.palette_rose = spec.palette_rose;
+	t.palette_peach = spec.palette_peach;
+	t.palette_brown = spec.palette_brown;
 	t.window_bg = spec.bg;
 	t.grid_minor = mix(spec.bg, spec.fg, 0.08f);
 	t.grid_major = mix(spec.bg, spec.fg, 0.16f);
 
 	t.card_body = spec.surface;
 	t.card_title = spec.surface_alt;
-	t.card_paper_body = mix(spec.surface, { 84, 68, 50, 255 }, 0.45f);
-	t.card_paper_title = mix(spec.surface_alt, { 105, 82, 56, 255 }, 0.55f);
+	t.card_paper_body = mix(spec.surface, spec.palette_orange, spec.light ? 0.14f : 0.24f);
+	t.card_paper_title = mix(spec.surface_alt, spec.palette_orange, spec.light ? 0.18f : 0.30f);
 	t.card_glass_body = with_alpha(spec.surface, 210);
 	t.card_glass_title = with_alpha(spec.surface_alt, 220);
 	t.icon_tint = spec.fg;
@@ -575,7 +866,7 @@ fn Theme theme_build(ThemeSpec spec)
 
 	t.editor_text = spec.fg;
 	t.editor_placeholder = mix(spec.bg, spec.fg, 0.30f);
-	t.editor_caret = spec.fg;
+	t.editor_caret = ensure_contrast(spec.cursor, spec.surface, 3.0f);
 	t.editor_gutter_bg = mix(spec.bg, spec.surface, 0.5f);
 	t.editor_gutter_text = mix(spec.bg, spec.fg, 0.45f);
 	t.editor_current_line = with_alpha(spec.fg, 18);
@@ -583,7 +874,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.editor_handle = with_alpha(spec.accent, 220);
 	t.editor_match = with_alpha(mix(spec.surface, spec.accent, 0.5f), 200);
 	t.editor_match_current = with_alpha(spec.warning, 220);
-	t.editor_selection = with_alpha(spec.accent, 90);
+	t.editor_selection = spec.selection;
 
 	t.diag_error = spec.error;
 	t.diag_warning = spec.warning;
@@ -618,7 +909,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.notice_bg = with_alpha(spec.bg, 200);
 	t.notice_text = spec.fg;
 
-	t.loading_scrim = { 0, 0, 0, 120 };
+	t.loading_scrim = with_alpha(spec.overlay, spec.light ? 140 : 160);
 	t.loading_panel = spec.surface;
 	t.loading_border = spec.border;
 	t.loading_title = mix(spec.fg, spec.accent, 0.2f);
@@ -654,7 +945,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.control_border = t.panel_border;
 	t.focus_ring = ensure_contrast(t.card_focus, t.panel_bg, 3.0f);
 	t.scrim = t.loading_scrim;
-	t.overlay_scrim = with_alpha(t.loading_scrim, 170);
+	t.overlay_scrim = with_alpha(spec.overlay, spec.light ? 180 : 200);
 	t.separator = t.panel_border;
 	t.tooltip_bg = t.panel_bg_alt;
 	t.tooltip_border = t.panel_border;
@@ -669,7 +960,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.list_text = t.panel_text;
 	t.list_text_disabled = t.panel_disabled;
 	t.chip_bg = t.findbar_chip;
-	t.shadow = with_alpha(spec.border, 30);
+	t.shadow = with_alpha(spec.shadow, spec.light ? 45 : 80);
 
 	t.syn_keyword = spec.syn_keyword;
 	t.syn_string = spec.syn_string;
@@ -681,11 +972,11 @@ fn Theme theme_build(ThemeSpec spec)
 	t.syn_operator = spec.syn_operator;
 	t.syn_punctuation = spec.syn_punctuation;
 	t.syn_attribute = spec.syn_attribute;
-	t.syn_module = mix(spec.syn_module, spec.syn_function, 0.6f);
-	t.syn_import = mix(spec.syn_keyword, t.syn_module, 0.45f);
-	t.syn_keyword_type = mix(spec.syn_keyword, spec.syn_type, 0.45f);
-	t.syn_macro = mix(spec.syn_constant, spec.syn_keyword, 0.45f);
-	t.syn_doc_comment = mix(spec.syn_comment, spec.syn_string, 0.18f);
+	t.syn_module = spec.syn_module;
+	t.syn_import = spec.syn_import;
+	t.syn_keyword_type = spec.syn_keyword_type;
+	t.syn_macro = spec.syn_macro;
+	t.syn_doc_comment = spec.syn_doc_comment;
 	t.syn_label = spec.syn_label;
 	t.syn_boolean = spec.syn_boolean;
 	t.syn_character = spec.syn_character;
