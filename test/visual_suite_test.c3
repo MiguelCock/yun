@@ -144,6 +144,9 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.selected_name = "src/a.c3",
 			.focused_name = "src/b.c3",
 			.zoom = 1.25f,
+			.focus_active = true,
+			.focus_card = 1,
+			.focus_card_name = "src/b.c3",
 			.settings_open = true,
 			.connections_open = false,
 			.source_control_open = false,
@@ -155,13 +158,20 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.browser_open = false,
 			.image_picker_open = false,
 			.vim_command_open = false,
+			.context_menu_open = true,
 			.notifications = 2,
 			.skin_image_scope = "all",
 			.skin_app_image = true,
 			.skin_card_image = false,
 			.skin_card_opacity = skin::SURFACE_IMAGE_OPACITY,
 		};
-		String json     = visual_snapshot_json(tmem, &snap);
+		snap.surface_images[(int)skin::SurfaceId.APP] = true;
+		snap.surface_images[(int)skin::SurfaceId.CARD_EDITOR] = true;
+		snap.surface_images[(int)skin::SurfaceId.CLOSED_CARD] = true;
+		snap.surface_images[(int)skin::SurfaceId.FOCUS_BACKDROP] = true;
+		String json       = visual_snapshot_json(tmem, &snap);
+		String json_again = visual_snapshot_json(tmem, &snap);
+		assert(json.compare_to(json_again) == 0);
 		Object*? parsed = json::parse(tmem, json);
 		if (catch err = parsed)
 		{
@@ -175,6 +185,27 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(name.compare_to("state \"quoted\" \\ line\n") == 0);
+		String? ui_mode = parsed.get_string("ui_mode");
+		if (catch err = ui_mode)
+		{
+			test_support::fail("visual snapshot missing ui_mode");
+			return;
+		}
+		assert(ui_mode.compare_to("move") == 0);
+		String? topbar_position = parsed.get_string("topbar_position");
+		if (catch err = topbar_position)
+		{
+			test_support::fail("visual snapshot missing topbar_position");
+			return;
+		}
+		assert(topbar_position.compare_to("left") == 0);
+		String? theme = parsed.get_string("theme");
+		if (catch err = theme)
+		{
+			test_support::fail("visual snapshot missing theme");
+			return;
+		}
+		assert(theme.compare_to("yun_dark") == 0);
 		int? index    = parsed.get_int("index");
 		int? cards    = parsed.get_int("cards");
 		int? folders  = parsed.get_int("folders");
@@ -206,6 +237,53 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(index == 4 && cards == 9 && folders == 1 && selected == 2 && focused == 1);
+		String? selected_name = parsed.get_string("selected_name");
+		if (catch err = selected_name)
+		{
+			test_support::fail("visual snapshot missing selected_name");
+			return;
+		}
+		assert(selected_name.compare_to("src/a.c3") == 0);
+		String? focused_name = parsed.get_string("focused_name");
+		if (catch err = focused_name)
+		{
+			test_support::fail("visual snapshot missing focused_name");
+			return;
+		}
+		assert(focused_name.compare_to("src/b.c3") == 0);
+		double? zoom = parsed.get_float("zoom");
+		if (catch err = zoom)
+		{
+			test_support::fail("visual snapshot missing zoom");
+			return;
+		}
+		assert(zoom == 1.25);
+		Object*? focus_opt = parsed.get("focus");
+		if (catch err = focus_opt)
+		{
+			test_support::fail("visual snapshot missing focus");
+			return;
+		}
+		Object* focus           = focus_opt;
+		bool? focus_active      = focus.get_bool("active");
+		int? focus_card         = focus.get_int("card");
+		String? focus_card_name = focus.get_string("card_name");
+		if (catch err = focus_active)
+		{
+			test_support::fail("visual snapshot missing focus active flag");
+			return;
+		}
+		if (catch err = focus_card)
+		{
+			test_support::fail("visual snapshot missing focus card");
+			return;
+		}
+		if (catch err = focus_card_name)
+		{
+			test_support::fail("visual snapshot missing focus card name");
+			return;
+		}
+		assert(focus_active && focus_card == 1 && focus_card_name.compare_to("src/b.c3") == 0);
 		Object*? overlays_opt = parsed.get("overlays");
 		if (catch err = overlays_opt)
 		{
@@ -215,6 +293,8 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 		Object* overlays   = overlays_opt;
 		bool? settings     = overlays.get_bool("settings");
 		bool? connections  = overlays.get_bool("connections");
+		bool? palette      = overlays.get_bool("palette");
+		bool? context_menu = overlays.get_bool("context_menu");
 		int? notifications = overlays.get_int("notifications");
 		if (catch err = settings)
 		{
@@ -226,21 +306,33 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			test_support::fail("visual snapshot missing connections overlay");
 			return;
 		}
+		if (catch err = palette)
+		{
+			test_support::fail("visual snapshot missing palette overlay");
+			return;
+		}
+		if (catch err = context_menu)
+		{
+			test_support::fail("visual snapshot missing context menu overlay");
+			return;
+		}
 		if (catch err = notifications)
 		{
 			test_support::fail("visual snapshot missing notifications count");
 			return;
 		}
-		assert(settings && !connections && notifications == 2);
+		assert(settings && !connections && !palette && context_menu && notifications == 2);
 		Object*? skin_opt = parsed.get("skin");
 		if (catch err = skin_opt)
 		{
 			test_support::fail("visual snapshot missing skin");
 			return;
 		}
-		Object* skin    = skin_opt;
-		String? scope   = skin.get_string("image_scope");
-		bool? app_image = skin.get_bool("app_image");
+		Object* skin         = skin_opt;
+		String? scope        = skin.get_string("image_scope");
+		bool? app_image      = skin.get_bool("app_image");
+		bool? card_image     = skin.get_bool("card_image");
+		double? card_opacity = skin.get_float("card_opacity");
 		if (catch err = scope)
 		{
 			test_support::fail("visual snapshot missing skin scope");
@@ -251,7 +343,39 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			test_support::fail("visual snapshot missing app image flag");
 			return;
 		}
-		assert(scope.compare_to("all") == 0 && app_image);
+		if (catch err = card_image)
+		{
+			test_support::fail("visual snapshot missing card image flag");
+			return;
+		}
+		if (catch err = card_opacity)
+		{
+			test_support::fail("visual snapshot missing card opacity");
+			return;
+		}
+		assert(scope.compare_to("all") == 0 && app_image && !card_image && card_opacity == 0.25);
+		Object*? surface_images_opt = skin.get("surface_images");
+		if (catch err = surface_images_opt)
+		{
+			test_support::fail("visual snapshot missing surface image flags");
+			return;
+		}
+		Object* surface_images = surface_images_opt;
+		assert(surface_images.is_map());
+		for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
+		{
+			String surface   = skin::surface_name((skin::SurfaceId)i);
+			bool? configured = surface_images.get_bool(surface);
+			if (catch err = configured)
+			{
+				test_support::fail("visual snapshot missing surface image flag");
+				return;
+			}
+			bool expected = i == (int)skin::SurfaceId.APP || i == (int)skin::SurfaceId.CARD_EDITOR
+				|| i == (int)skin::SurfaceId.CLOSED_CARD
+				|| i == (int)skin::SurfaceId.FOCUS_BACKDROP;
+			assert(configured == expected);
+		}
 	};
 }
 

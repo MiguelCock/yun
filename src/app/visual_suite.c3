@@ -7,6 +7,7 @@ import std::io;
 import std::io::file;
 import std::io::path;
 import std::math::geometry;
+import yun::commands;
 import yun::console;
 import yun::editor;
 import yun::project;
@@ -93,6 +94,9 @@ struct VisualSnapshot
 	String selected_name;
 	String focused_name;
 	float zoom;
+	bool focus_active;
+	int focus_card;
+	String focus_card_name;
 	bool settings_open;
 	bool connections_open;
 	bool source_control_open;
@@ -104,11 +108,13 @@ struct VisualSnapshot
 	bool browser_open;
 	bool image_picker_open;
 	bool vim_command_open;
+	bool context_menu_open;
 	int notifications;
 	String skin_image_scope;
 	bool skin_app_image;
 	bool skin_card_image;
 	float skin_card_opacity;
+	bool[skin::SurfaceId.COUNT] surface_images;
 }
 
 struct VisualSuite
@@ -225,6 +231,12 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	out.append_string(",\n  \"focused_name\": ");
 	visual_json_string(&out, snap.focused_name);
 	(void)out.appendf(",\n  \"zoom\": %.3f", (double)snap.zoom);
+	out.append_string(",\n  \"focus\": {\n");
+	(void)out.appendf("    \"active\": %s,\n", snap.focus_active ? "true" : "false");
+	(void)out.appendf("    \"card\": %d,\n", snap.focus_card);
+	out.append_string("    \"card_name\": ");
+	visual_json_string(&out, snap.focus_card_name);
+	out.append_string("\n  }");
 	out.append_string(",\n  \"overlays\": {\n");
 	(void)out.appendf("    \"settings\": %s,\n", snap.settings_open ? "true" : "false");
 	(void)out.appendf("    \"connections\": %s,\n", snap.connections_open ? "true" : "false");
@@ -237,13 +249,26 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf("    \"browser\": %s,\n", snap.browser_open ? "true" : "false");
 	(void)out.appendf("    \"image_picker\": %s,\n", snap.image_picker_open ? "true" : "false");
 	(void)out.appendf("    \"vim_command\": %s,\n", snap.vim_command_open ? "true" : "false");
+	(void)out.appendf("    \"context_menu\": %s,\n", snap.context_menu_open ? "true" : "false");
 	(void)out.appendf("    \"notifications\": %d\n", snap.notifications);
 	out.append_string("  },\n  \"skin\": {\n");
 	out.append_string("    \"image_scope\": ");
 	visual_json_string(&out, snap.skin_image_scope);
 	(void)out.appendf(",\n    \"app_image\": %s", snap.skin_app_image ? "true" : "false");
 	(void)out.appendf(",\n    \"card_image\": %s", snap.skin_card_image ? "true" : "false");
-	(void)out.appendf(",\n    \"card_opacity\": %.3f\n", (double)snap.skin_card_opacity);
+	(void)out.appendf(",\n    \"card_opacity\": %.3f", (double)snap.skin_card_opacity);
+	out.append_string(",\n    \"surface_images\": {\n");
+	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
+	{
+		out.append_string("      ");
+		visual_json_string(&out, skin::surface_name((skin::SurfaceId)i));
+		(void)out.appendf(
+			": %s%s\n",
+			snap.surface_images[i] ? "true" : "false",
+			i + 1 < (int)skin::SurfaceId.COUNT ? "," : ""
+		);
+	}
+	out.append_string("    }\n");
 	out.append_string("  }\n}\n");
 	String result = out.str_view().copy(allocator);
 	out.free();
@@ -322,6 +347,13 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 		snap.focused_name = project.cards[(sz)project.focused].name;
 	}
 	snap.zoom = app.canvas.camera.zoom;
+	snap.focus_active = project.focus_card >= 0;
+	snap.focus_card = project.focus_card;
+	snap.focus_card_name = "";
+	if (project.focus_card >= 0 && project.focus_card < (int)project.cards.len())
+	{
+		snap.focus_card_name = project.cards[(sz)project.focus_card].name;
+	}
 	snap.settings_open = app.settings_panel.open;
 	snap.connections_open = app.connections.open;
 	snap.source_control_open = app.git_panel.visible;
@@ -333,11 +365,16 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.browser_open = app.browser.open;
 	snap.image_picker_open = app.settings_panel.image_picker.open;
 	snap.vim_command_open = app.vim_command.open;
+	snap.context_menu_open = app.context_menu.open;
 	snap.notifications = (int)app.notifier.items.len();
 	snap.skin_image_scope = visual_skin_scope_name();
 	snap.skin_app_image = skin::has_image(skin::SurfaceId.APP);
 	snap.skin_card_image = skin::has_image(skin::SurfaceId.CARD);
 	snap.skin_card_opacity = skin::surface(skin::SurfaceId.CARD).opacity;
+	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
+	{
+		snap.surface_images[i] = skin::has_image((skin::SurfaceId)i);
+	}
 	return snap;
 }
 
@@ -425,6 +462,50 @@ fn void visual_suite_close(App* app)
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
+}
+
+fn void visual_suite_reset_baseline(App* app)
+{
+	project::Project* project = app.project;
+	if (project.focus_card >= 0) project.end_focus(app.canvas);
+	*app.ui_mode = UiMode.MOVE;
+	*app.focus_saved_mode = UiMode.MOVE;
+	*app.edit_grace_frames = 0;
+	project.grabbing = false;
+	project.selected_cluster = -1;
+	project.current_folder = project::ROOT_FOLDER;
+	for (sz i = 0; i < project.folders.len(); i++) project.folders[i].collapsed = false;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		project.cards[i].open = true;
+		project.cards[i].preview = false;
+	}
+	project.focused = -1;
+	project.clear_selection();
+	if (project.cards.len() > 0)
+	{
+		int index = project.focus(0);
+		project.selected = index;
+		editor::ensure_buffer(&project.cards[index], project.allocator);
+	}
+	project.layout();
+	app.canvas.velocity = { 0.0f, 0.0f };
+	app.canvas.unfollow();
+	apply_chrome_insets(app.canvas, app.git_panel, false, 0.0f);
+	app.canvas.camera.offset = { app.canvas.usable_offset_x(), app.canvas.usable_offset_y() };
+	app.canvas.target.offset = app.canvas.camera.offset;
+	Rect bounds;
+	if (project.content_bounds(&bounds))
+	{
+		app.canvas.fit_zoom(bounds, rl::get_screen_width(), rl::get_screen_height());
+		app.canvas.camera = app.canvas.target;
+	}
+	else
+	{
+		app.canvas.camera.target = { 0.0f, 0.0f };
+		app.canvas.camera.zoom = 1.0f;
+		app.canvas.target = app.canvas.camera;
+	}
 }
 
 fn void visual_suite_set_browser_display_root(App* app)
@@ -536,6 +617,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 	visual_suite_close(app);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	topbar::set_position(topbar::TopBarPosition.TOP);
+	visual_suite_reset_baseline(app);
 	switch (state)
 	{
 		case 0:
@@ -756,6 +838,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				project.folders[0].collapsed = true;
 				project.current_folder = project::ROOT_FOLDER;
 				project.select_folder(0);
+				project.invalidate_bounds();
 				Rect bounds = project.cluster_visual_bounds(0);
 				app.canvas.camera.target = {
 					bounds.x + bounds.width / 2.0f,
@@ -774,9 +857,9 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				{
 					if (project.cards[i].name.compare_to("demo.c3") == 0)
 					{
-						project.focus((int)i);
+						(void)project.focus((int)i);
 						editor::ensure_buffer(&project.cards[i], project.allocator);
-						(void)project.begin_focus((int)i, app.canvas);
+						run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
 						break;
 					}
 				}
