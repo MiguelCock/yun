@@ -80,3 +80,40 @@ fn void test_derived_syntax_colors()
 		assert(t.surface_deep[3] != (char)0 && t.cursor[3] != (char)0 && t.link[3] != (char)0);
 	}
 }
+
+fn void test_theme_full_palette_complete()
+{
+	defer test_support::reset_theme();
+	for (int i = 0; i < count(); i++)
+	{
+		set_index(i);
+		Theme* t = current();
+		assert(t.surface_deep[3] != (char)0);
+		assert(t.success[3] != (char)0);
+		assert(t.selection[3] != (char)0);
+		assert(t.overlay[3] != (char)0);
+		assert(t.cursor[3] != (char)0);
+		assert(t.link[3] != (char)0);
+		assert(t.fg_subtle[3] != (char)0);
+		assert(t.syn_import[3] != (char)0);
+		assert(t.syn_macro[3] != (char)0);
+		assert(t.syn_keyword_type[3] != (char)0);
+		assert(t.syn_doc_comment[3] != (char)0);
+		assert(t.palette_red[3] != (char)0);
+		assert(t.palette_orange[3] != (char)0);
+		assert(t.palette_yellow[3] != (char)0);
+		assert(t.palette_green[3] != (char)0);
+		assert(t.palette_teal[3] != (char)0);
+		assert(t.palette_cyan[3] != (char)0);
+		assert(t.palette_sky[3] != (char)0);
+		assert(t.palette_blue[3] != (char)0);
+		assert(t.palette_purple[3] != (char)0);
+		assert(t.palette_pink[3] != (char)0);
+		assert(t.palette_rose[3] != (char)0);
+		assert(t.palette_peach[3] != (char)0);
+		assert(t.palette_brown[3] != (char)0);
+		float bg_l = luminance(t.window_bg);
+		float fg_l = luminance(t.card_text);
+		assert(t.light ? bg_l > fg_l : bg_l < fg_l);
+	}
+}
