@@ -6,18 +6,26 @@ import std::math::geometry;
 import yun::skin;
 import yun::theme;
 
+fn RLColor glass_tint(Theme* base)
+{
+	RLColor tint = theme::mix(base.palette_sky, base.palette_cyan, 0.35f);
+	return theme::mix(tint, base.card_focus, 0.25f);
+}
+
 fn RLColor glass_accent(Theme* base, RLColor bg)
 {
-	return theme::ensure_contrast(theme::mix(base.card_focus, base.diag_info, 0.18f), bg, 3.0f);
+	RLColor seed = theme::mix(base.card_focus, base.palette_sky, 0.20f);
+	seed = theme::mix(seed, base.palette_cyan, 0.12f);
+	return theme::ensure_contrast(seed, bg, 3.0f);
 }
 
 fn RLColor glass_specular(Theme* base)
 {
 	if (style_is_dark(base))
 	{
-		return theme::mix(base.card_text, base.card_focus, 0.22f);
+		return theme::mix(base.card_text, base.palette_sky, 0.22f);
 	}
-	return theme::mix((RLColor) { 255, 255, 255, 255 }, base.card_focus, 0.06f);
+	return theme::mix(base.card_body, base.palette_cyan, 0.06f);
 }
 
 fn RLColor glass_worst_bg(RLColor fg, RLColor a, RLColor b)
@@ -32,12 +40,14 @@ fn RLColor glass_readable(RLColor fg, RLColor a, RLColor b, float min_ratio)
 
 fn RLColor glass_card_body(Theme* base)
 {
-	return theme::with_alpha(theme::mix(base.card_body, base.card_focus, 0.07f), 198);
+	RLColor fill = style_polar_surface(base, base.card_body, glass_tint(base), 0.10f);
+	return theme::with_alpha(fill, 198);
 }
 
 fn RLColor glass_card_title(Theme* base)
 {
-	return theme::with_alpha(theme::mix(base.card_title, base.card_focus, 0.11f), 140);
+	RLColor fill = style_polar_surface(base, base.card_title, glass_tint(base), 0.14f);
+	return theme::with_alpha(fill, 140);
 }
 
 fn RLColor glass_card_rim(Theme* base, RLColor accent, RLColor eff)
@@ -49,11 +59,19 @@ fn RLColor glass_card_rim(Theme* base, RLColor accent, RLColor eff)
 
 fn void glass_profile_theme(Theme* base, Theme* out)
 {
-	RLColor accent = glass_accent(base, style_effective(base.panel_bg, base));
-	RLColor tint   = theme::mix(base.window_bg, accent, 0.28f);
-	style_prepare_chrome(base, out, accent, tint, 0.12f, 0.24f, 0.42f, 200, 170);
-	RLColor eff_panel = style_effective(out.panel_bg, base);
-	out.panel_dim = theme::ensure_contrast(theme::mix(out.panel_dim, out.panel_text, 0.12f), eff_panel, 3.2f);
+	RLColor eff_panel = style_effective(base.panel_bg, base);
+	RLColor accent    = glass_accent(base, eff_panel);
+	RLColor tint      = style_polar_surface(base, base.panel_bg, glass_tint(base), 0.30f);
+	for (int i = 0; i < 4; i++)
+	{
+		style_prepare_chrome(base, out, accent, tint, 0.12f, 0.24f, 0.42f, 200, 170);
+		if (style_polarity_ok(base, out.panel_bg) && style_polarity_ok(base, out.header_bg)
+			&& style_polarity_ok(base, out.topbar_bg)) break;
+		tint = style_polar_surface(base, base.panel_bg, tint, 0.5f);
+	}
+	out.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 80 : 42));
+	RLColor eff_out_panel = style_effective(out.panel_bg, base);
+	out.panel_dim = theme::ensure_contrast(theme::mix(out.panel_dim, out.panel_text, 0.12f), eff_out_panel, 3.2f);
 }
 
 fn StyleGeometry glass_geometry()
@@ -76,7 +94,7 @@ fn void glass_card_theme(Theme* base, Theme* out)
 	RLColor title       = glass_card_title(base);
 	RLColor eff_body    = theme::blend(body, base.window_bg);
 	RLColor eff_title   = theme::blend(title, eff_body);
-	RLColor accent_seed = theme::mix(base.card_focus, base.diag_info, 0.18f);
+	RLColor accent_seed = theme::mix(base.card_focus, base.palette_sky, 0.18f);
 	RLColor accent      = glass_readable(accent_seed, eff_body, eff_title, 3.0f);
 	RLColor border      = glass_card_rim(base, accent, eff_body);
 	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
@@ -88,11 +106,12 @@ fn CardLook glass_card_look(Theme* base)
 	RLColor title       = glass_card_title(base);
 	RLColor eff_body    = theme::blend(body, base.window_bg);
 	RLColor eff_title   = theme::blend(title, eff_body);
-	RLColor accent_seed = theme::mix(base.card_focus, base.diag_info, 0.18f);
+	RLColor accent_seed = theme::mix(base.card_focus, base.palette_sky, 0.18f);
+	accent_seed = theme::mix(accent_seed, base.palette_cyan, 0.08f);
 	RLColor accent      = glass_readable(accent_seed, eff_body, eff_title, 3.0f);
 	RLColor rim         = glass_card_rim(base, accent, eff_body);
 	RLColor text        = glass_readable(base.card_text, eff_body, eff_title, 4.5f);
-	RLColor text_dim    = glass_readable(base.panel_dim, eff_body, eff_title, 3.2f);
+	RLColor text_dim    = glass_readable(theme::mix(base.panel_dim, base.fg_subtle, 0.3f), eff_body, eff_title, 3.2f);
 	RLColor ui_hover    = theme::with_alpha(theme::mix(title, accent, 0.18f), 160);
 	RLColor ui_pressed  = theme::with_alpha(theme::mix(title, accent, 0.30f), 200);
 	RLColor eff_hover   = theme::blend(ui_hover, eff_title);
@@ -100,12 +119,15 @@ fn CardLook glass_card_look(Theme* base)
 	RLColor ui_bg       = glass_worst_bg(accent, eff_title, eff_hover);
 	ui_bg = glass_worst_bg(accent, ui_bg, eff_pressed);
 	RLColor ui_text       = theme::ensure_contrast(accent, ui_bg, 3.5f);
-	RLColor dirty         = glass_readable(base.card_dirty, eff_title, eff_body, 3.0f);
-	RLColor role_secret   = glass_readable(base.diag_error, eff_body, eff_title, 3.0f);
-	RLColor role_image    = glass_readable(base.diag_info, eff_body, eff_title, 3.0f);
-	RLColor role_document = glass_readable(base.syn_type, eff_body, eff_title, 3.0f);
-	RLColor role_config   = glass_readable(base.diag_warning, eff_body, eff_title, 3.0f);
-	RLColor role_default  = glass_readable(base.panel_dim, eff_body, eff_title, 3.0f);
+	RLColor dirty         = glass_readable(theme::mix(base.card_dirty, base.palette_yellow, 0.2f), eff_title, eff_body, 3.0f);
+	RLColor role_secret   = glass_readable(base.palette_red, eff_body, eff_title, 3.0f);
+	RLColor role_image    = glass_readable(base.palette_sky, eff_body, eff_title, 3.0f);
+	RLColor role_document = glass_readable(theme::mix(base.palette_yellow, base.palette_orange, 0.3f), eff_body, eff_title, 3.0f);
+	RLColor role_config   = glass_readable(base.palette_orange, eff_body, eff_title, 3.0f);
+	RLColor role_default  = glass_readable(theme::mix(base.fg_subtle, base.palette_sky, 0.08f), eff_body, eff_title, 3.0f);
+	RLColor cover_fill    = style_polar_surface(base, base.card_body, accent, 0.06f);
+	RLColor cover_bg      = theme::with_alpha(cover_fill, 150);
+	RLColor cover_ink     = theme::ensure_contrast(base.card_text, style_effective(cover_bg, base), 4.5f);
 	return {
 		.body = body,
 		.title = title,
@@ -118,7 +140,7 @@ fn CardLook glass_card_look(Theme* base)
 		.ui_pressed = ui_pressed,
 		.accent = accent,
 		.dirty = dirty,
-		.shadow = style_is_dark(base) ? (RLColor) { 0, 0, 0, 70 } : (RLColor) { 0, 0, 0, 36 },
+		.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 70 : 36)),
 		.role_secret = role_secret,
 		.role_image = role_image,
 		.role_document = role_document,
@@ -126,8 +148,8 @@ fn CardLook glass_card_look(Theme* base)
 		.role_default = role_default,
 		.ornament = glass_specular(base),
 		.ornament_soft = theme::with_alpha(theme::mix(base.card_border, accent, 0.30f), 80),
-		.cover_bg = theme::with_alpha(theme::mix(base.card_body, accent, 0.04f), 150),
-		.cover_ink = text,
+		.cover_bg = cover_bg,
+		.cover_ink = cover_ink,
 		.radius = 16.0f,
 		.shadow_offset = 6.0f,
 		.has_shadow = true,
@@ -212,10 +234,10 @@ fn void glass_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 fn FolderLook glass_folder_look(Theme* base, skin::FolderStyle shape)
 {
 	RLColor accent    = glass_accent(base, base.window_bg);
-	RLColor body      = theme::with_alpha(theme::mix(base.panel_bg, accent, 0.12f), 118);
-	RLColor panel     = theme::with_alpha(theme::mix(base.panel_bg_alt, accent, 0.20f), 150);
-	RLColor inset     = theme::with_alpha(theme::mix(base.window_bg, accent, 0.08f), 100);
-	RLColor front     = theme::with_alpha(theme::mix(base.panel_bg, accent, 0.18f), 170);
+	RLColor body      = theme::with_alpha(style_polar_surface(base, base.panel_bg, accent, 0.12f), 118);
+	RLColor panel     = theme::with_alpha(style_polar_surface(base, base.panel_bg_alt, accent, 0.20f), 150);
+	RLColor inset     = theme::with_alpha(style_polar_surface(base, base.window_bg, accent, 0.08f), 100);
+	RLColor front     = theme::with_alpha(style_polar_surface(base, base.panel_bg, accent, 0.18f), 170);
 	RLColor eff_body  = style_effective(body, base);
 	RLColor eff_panel = style_effective(panel, base);
 	RLColor rim       = theme::mix(base.panel_border, accent, 0.42f);
@@ -225,9 +247,9 @@ fn FolderLook glass_folder_look(Theme* base, skin::FolderStyle shape)
 		178
 	);
 	RLColor text        = theme::ensure_contrast(theme::mix(base.card_text, accent, 0.10f), eff_panel, 4.5f);
-	RLColor label       = theme::with_alpha(theme::mix(base.panel_bg, accent, 0.20f), 190);
+	RLColor label       = theme::with_alpha(style_polar_surface(base, base.panel_bg, accent, 0.20f), 190);
 	RLColor label_text  = theme::ensure_contrast(base.card_text, style_effective(label, base), 4.5f);
-	RLColor accent_safe = theme::ensure_contrast(accent, eff_body, 3.0f);
+	RLColor accent_safe = glass_readable(accent, eff_body, eff_panel, 3.0f);
 	FolderLook look = {
 		.profile = StyleId.GLASS,
 		.style = shape,
@@ -240,8 +262,8 @@ fn FolderLook glass_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = label,
 		.label_text = label_text,
 		.accent = accent_safe,
-		.shadow = style_is_dark(base) ? (RLColor) { 0, 0, 0, 65 } : (RLColor) { 0, 0, 0, 34 },
-		.sheet = theme::with_alpha(theme::mix(base.panel_bg_alt, accent, 0.22f), 100),
+		.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 65 : 34)),
+		.sheet = theme::with_alpha(style_polar_surface(base, base.panel_bg_alt, accent, 0.22f), 100),
 		.highlight = theme::with_alpha(glass_specular(base), (char)(style_is_dark(base) ? 105 : 140)),
 		.led = accent_safe,
 		.radius = 16.0f,
