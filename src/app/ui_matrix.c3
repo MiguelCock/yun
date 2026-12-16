@@ -177,12 +177,7 @@ fn void matrix_setup_showcase(project::Project* project)
 	for (sz i = 0; i < project.folders.len(); i++)
 	{
 		String path = (String)project.folders[i].path;
-		if (path.len >= 4 && path[path.len - 4:4].compare_to("/src") == 0)
-		{
-			folder_index = (int)i;
-			break;
-		}
-		if (path.compare_to("src") == 0)
+		if (path.contains("src"))
 		{
 			folder_index = (int)i;
 			break;

@@ -41,8 +41,8 @@ project="$base/matrix-fixture"
 log="$base/ui-matrix.log"
 trap 'rm -rf "$base"' EXIT
 
-mkdir -p "$project/src" "$project/assets" "$base/home" "$base/config"
-cat > "$project/src/main.c3" <<'C3'
+mkdir -p "$project/src_with_a_long_folder_name" "$project/assets" "$base/home" "$base/config"
+cat > "$project/src_with_a_long_folder_name/main.c3" <<'C3'
 module main;
 
 import util;
@@ -53,7 +53,7 @@ fn void main()
 	print(sum);
 }
 C3
-cat > "$project/src/util.c3" <<'C3'
+cat > "$project/src_with_a_long_folder_name/util.c3" <<'C3'
 module util;
 
 fn int add(int a, int b)
@@ -61,7 +61,7 @@ fn int add(int a, int b)
 	return a + b;
 }
 C3
-cat > "$project/src/component_with_a_very_long_name_that_should_elide.ts" <<'TS'
+cat > "$project/src_with_a_long_folder_name/component_with_a_very_long_name_that_should_elide.ts" <<'TS'
 import { state as use_state } from "framework";
 
 export function VeryLongComponentName()
@@ -70,19 +70,29 @@ export function VeryLongComponentName()
 	return value;
 }
 TS
-cat > "$project/src/README.md" <<'MD'
+cat > "$project/src_with_a_long_folder_name/README.md" <<'MD'
 # Matrix fixture
 
 Documentation card used to exercise document role styling.
 MD
-cat > "$project/src/settings.toml" <<'TOML'
+cat > "$project/src_with_a_long_folder_name/settings.toml" <<'TOML'
 [ui]
 theme = "nord"
 style = "paper"
 TOML
-cat > "$project/src/.env.local" <<'ENV'
+cat > "$project/src_with_a_long_folder_name/.env.local" <<'ENV'
 API_TOKEN=not-a-real-token
 ENV
+for n in 01 02 03 04 05 06 07 08 09; do
+cat > "$project/src_with_a_long_folder_name/module_${n}_with_a_deliberately_verbose_filename.c3" <<C3
+module module_${n};
+
+fn int value_${n}()
+{
+	return ${n};
+}
+C3
+done
 cat > "$project/root_note.md" <<'MD'
 Root level note.
 MD

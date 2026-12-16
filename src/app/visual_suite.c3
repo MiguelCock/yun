@@ -53,6 +53,13 @@ const String[] VISUAL_STATE_NAMES = {
 	"style-terminal",
 	"panel-clay",
 	"panel-terminal",
+	"style-paper-light",
+	"style-glass-light",
+	"style-blueprint-light",
+	"style-clay-light",
+	"style-terminal-light",
+	"panel-paper-light",
+	"folder-far",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -394,6 +401,8 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 fn void visual_suite_close(App* app)
 {
 	close_overlays(app);
+	theme::set_by_name("yun_dark");
+	app.config.settings.set_string(settings::SettingId.APP_THEME, "yun_dark", settings::SettingLayer.GLOBAL);
 	app.connections.close();
 	app.git_panel.close();
 	app.console_manager.close();
@@ -493,6 +502,25 @@ fn void visual_suite_show_style(App* app, project::Project* project, String styl
 
 fn void visual_suite_show_style_panel(App* app, project::Project* project, String style)
 {
+	visual_suite_show_style(app, project, style);
+	app.settings_panel.show();
+}
+
+fn void visual_suite_set_theme(App* app, String theme_name)
+{
+	(void)theme::set_by_name(theme_name);
+	app.config.settings.set_string(settings::SettingId.APP_THEME, theme_name, settings::SettingLayer.GLOBAL);
+}
+
+fn void visual_suite_show_style_theme(App* app, project::Project* project, String style, String theme_name)
+{
+	visual_suite_set_theme(app, theme_name);
+	visual_suite_show_style(app, project, style);
+}
+
+fn void visual_suite_show_style_panel_theme(App* app, project::Project* project, String style, String theme_name)
+{
+	visual_suite_set_theme(app, theme_name);
 	visual_suite_show_style(app, project, style);
 	app.settings_panel.show();
 }
@@ -706,6 +734,33 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			visual_suite_show_style_panel(app, project, "clay");
 		case 35:
 			visual_suite_show_style_panel(app, project, "terminal");
+		case 36:
+			visual_suite_show_style_theme(app, project, "paper", "yun_light");
+		case 37:
+			visual_suite_show_style_theme(app, project, "glass", "yun_light");
+		case 38:
+			visual_suite_show_style_theme(app, project, "blueprint", "yun_light");
+		case 39:
+			visual_suite_show_style_theme(app, project, "clay", "yun_light");
+		case 40:
+			visual_suite_show_style_theme(app, project, "terminal", "yun_light");
+		case 41:
+			visual_suite_show_style_panel_theme(app, project, "paper", "yun_light");
+		case 42:
+			if (project.folders.len() > 0)
+			{
+				project.folders[0].collapsed = true;
+				project.current_folder = project::ROOT_FOLDER;
+				project.select_folder(0);
+				Rect bounds = project.cluster_visual_bounds(0);
+				app.canvas.camera.target = {
+					bounds.x + bounds.width / 2.0f,
+					bounds.y + bounds.height / 2.0f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+				app.canvas.camera.zoom = 0.10f;
+				app.canvas.target.zoom = 0.10f;
+			}
 	}
 	return true;
 }
