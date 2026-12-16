@@ -603,6 +603,9 @@ fn void test_card_surface_body_and_title_image_flags()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "card-surface-flags");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String image = (String)tmp.write_small_png(tmem);
 		test_support::reset_ui();
 		defer test_support::reset_ui();
 		test_support::reset_theme();
@@ -610,26 +613,26 @@ fn void test_card_surface_body_and_title_image_flags()
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
 
-		skin::set_surface_image(skin::SurfaceId.CARD, "card.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD, image, settings::SettingLayer.PROJECT);
 		CardSurfacePlan card_plan = card_surface_plan(true, true);
 		assert(card_surface_body_image(card_plan, true) && card_surface_body_image(card_plan, false));
 		assert(card_surface_title_image(card_plan));
 		skin::reset();
 
-		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, "title.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, image, settings::SettingLayer.PROJECT);
 		CardSurfacePlan title_plan = card_surface_plan(false, true);
 		assert(!card_surface_body_image(title_plan, false));
 		assert(card_surface_title_image(title_plan));
 		skin::reset();
 
-		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, "closed.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, image, settings::SettingLayer.PROJECT);
 		CardSurfacePlan closed_plan = card_surface_plan(false, true);
 		assert(card_surface_body_image(closed_plan, false));
 		assert(!card_surface_body_image(card_surface_plan(true, true), true));
 		assert(!card_surface_title_image(closed_plan));
 		skin::reset();
 
-		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, "editor.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, image, settings::SettingLayer.PROJECT);
 		CardSurfacePlan editor_plan = card_surface_plan(true, true);
 		assert(card_surface_body_image(editor_plan, true));
 		assert(!card_surface_body_image(card_surface_plan(false, true), false));
