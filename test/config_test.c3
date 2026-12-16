@@ -398,7 +398,7 @@ fn void test_reload_skin()
 		assert(skin::preset().compare_to("glass") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("card.png") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
-		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
 		assert(c.settings.get_string(settings::SettingId.APP_THEME).compare_to("dracula") == 0);
 		assert(c.key_binding(commands::CommandId.SAVE).compare_to("Ctrl+Alt+S") == 0);
 		assert(c.lsp_command("c3").compare_to("c3-lsp") == 0);

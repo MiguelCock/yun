@@ -22,13 +22,11 @@ need them preserved verbatim.
       "app": {
         "image": "wallpapers/space.gif",
         "fit": "cover",
-        "opacity": 0.9,
         "speed": 1.0
       },
       "card": {
         "image": "paper/plain.png",
         "fit": "tile",
-        "opacity": 0.35,
         "scrim": "#00000055"
       },
       "card_title": { "image": "paper/leather.png", "tint": "#c9a77a" },
@@ -64,8 +62,8 @@ extensions. `Up`/`Down` move, `Enter` or a double-click selects,
 `Backspace` or the `..` row goes up, and `Esc` cancels. The preview pane shows
 the selected image after a short delay, with its filename and dimensions. GIF
 previews show the first frame. GIFs are decoded into individual frames,
-so each frame fills the surface at its full size and animates using `speed` and
-`fps`.
+so each frame fills the surface at its full size and animates using `speed`
+(fixed at 24 FPS).
 
 ## Surface fields
 
@@ -73,18 +71,16 @@ so each frame fills the surface at its full size and animates using `speed` and
 | --- | --- | --- |
 | `image` | path | Image or GIF to draw |
 | `fit` | `cover`, `contain`, `stretch`, `tile` | How the image fills the surface |
-| `opacity` | `0.0`–`1.0` | Overall image opacity |
 | `tint` | `#rrggbb` / `#rrggbbaa` | Multiplies the image colour |
 | `scrim` | `#rrggbbaa` | Readability overlay drawn over the image |
 | `speed` | number | GIF playback speed multiplier |
-| `fps` | number | GIF playback frame rate |
 
 `image_scope` controls card and folder wallpapers:
 
 - `selected` (default) — app, top-bar, panel, menu, console, and minimap images always render; card and folder images render only for the selected, focused, or current item.
 - `all` — every surface renders its wallpaper.
 
-Images are drawn over an opaque surface colour, so lowering `opacity` does not expose cards or the canvas grid underneath. The image blends with its own surface instead, and `scrim` remains an optional overlay.
+Surface images always render at **25% opacity**, and animated images always play at **24 FPS**. Images are drawn over an opaque surface colour, so opacity does not expose cards or the canvas grid underneath; `scrim` remains an optional overlay.
 
 ## Surfaces
 

@@ -694,7 +694,6 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			{
 				String image_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
 				skin::set_surface_image(skin::SurfaceId.CARD, image_path, settings::SettingLayer.PROJECT);
-				skin::set_surface_opacity(skin::SurfaceId.CARD, 0.35f, settings::SettingLayer.PROJECT);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
 				if (project.cards.len() > 0)
 				{

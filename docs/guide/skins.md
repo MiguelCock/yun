@@ -18,13 +18,12 @@ For the selected surface you can edit:
 | --- | --- | --- |
 | `Image` | path | Image or GIF to draw |
 | `Fit` | `cover`, `contain`, `stretch`, `tile` | How the image fills the surface |
-| `Opacity` | `0.0`–`1.0` | Blend against the surface base colour |
 | `Tint` | `#rrggbb` / `#rrggbbaa` | Multiplies the image colour |
 | `Scrim` | `#rrggbbaa` | Readability overlay drawn above the image |
 | `Speed` | number | GIF playback speed multiplier |
-| `FPS` | number | GIF playback frame rate |
 
-Images are drawn over an opaque surface colour, so reducing opacity does not
+Surface images always use **25% opacity**, and animated images play at **24
+FPS**. Images are drawn over an opaque surface colour, so opacity does not
 expose cards or the grid behind the surface.
 
 ## Picking an image
@@ -38,8 +37,8 @@ the mouse wheel to move, `Enter` or double-click to choose, `Backspace` or the
 `..` row to go up, and `Esc` to cancel.
 
 The preview pane shows the selected image, its filename, and dimensions. GIF
-previews show the first frame; the surface itself animates using `Speed` and
-`FPS`.
+previews show the first frame; the surface itself animates using `Speed` at 24
+FPS.
 
 ## Performance and scope
 

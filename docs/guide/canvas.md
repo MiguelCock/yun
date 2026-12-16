@@ -95,8 +95,9 @@ The camera fits visible content on first open, with a floor controlled by
 
 ## Focus mode
 
-Press `Ctrl+Shift+Enter` to fill the screen with the selected card. The top bar
-and a file minimap remain visible. The same shortcut leaves focus mode.
+Press `Ctrl+Shift+Enter` to focus the selected card, leaving a backdrop margin
+around it so the focus backdrop surface remains visible. The top bar and a file
+minimap remain visible. The same shortcut leaves focus mode.
 
 ## Level of detail
 

@@ -3,6 +3,7 @@ module yun @test;
 import std::collections::object;
 import std::encoding::json;
 import std::io::path;
+import yun::skin;
 import yun::test_support;
 
 fn void test_visual_manifest_metadata()
@@ -154,7 +155,7 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.skin_image_scope = "all",
 			.skin_app_image = true,
 			.skin_card_image = false,
-			.skin_card_opacity = 0.35f,
+			.skin_card_opacity = skin::SURFACE_IMAGE_OPACITY,
 		};
 		String json     = visual_snapshot_json(tmem, &snap);
 		Object*? parsed = json::parse(tmem, json);
