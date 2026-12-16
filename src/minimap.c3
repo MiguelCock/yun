@@ -155,8 +155,10 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 	for (sz i = 0; i < project.folders.len(); i++)
 	{
 		if (!project.cluster_visible((int)i)) continue;
-		rl::draw_rectangle_rec(to_minimap_rect(project.cluster_visual_bounds((int)i), content, panel), theme::current()
-			.minimap_cluster);
+		rl::draw_rectangle_rec(
+			to_minimap_rect(project.cluster_visual_bounds((int)i), content, panel),
+			theme::current().minimap_cluster
+		);
 	}
 
 	for (sz i = 0; i < project.cards.len(); i++)
@@ -168,12 +170,22 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 		rl::draw_rectangle_rec(block, theme::current().minimap_card);
 	}
 
-	ui::rounded_rect_lines(
-		to_minimap_rect(canvas.visible_world_rect(), content, panel),
-		ui::row_radius(),
-		1.0f,
-		theme::current()
-		.minimap_viewport);
+	Rect viewport = to_minimap_rect(canvas.visible_world_rect(), content, panel);
+	Rect clipped = {
+		.x = math::max(viewport.x, panel.x),
+		.y = math::max(viewport.y, panel.y),
+		.width = math::min(viewport.x + viewport.width, panel.x + panel.width) - math::max(viewport.x, panel.x),
+		.height = math::min(viewport.y + viewport.height, panel.y + panel.height) - math::max(viewport.y, panel.y),
+	};
+	if (clipped.width > 0.0f && clipped.height > 0.0f)
+	{
+		ui::rounded_rect_lines(
+			clipped,
+			math::min(ui::row_radius(), math::min(clipped.width, clipped.height) * 0.5f),
+			1.0f,
+			theme::current().minimap_viewport
+		);
+	}
 }
 
 const int FILE_MINIMAP_REF_COLS = 120;
