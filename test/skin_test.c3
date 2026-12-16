@@ -4,6 +4,7 @@ import std::collections::object;
 import std::core::dstring;
 import std::encoding::json;
 import std::math;
+import std::os::env;
 import yun::settings;
 import yun::test_support;
 
@@ -287,6 +288,121 @@ fn void test_setters_and_clear_layer()
 		assert(preset().compare_to("classic") == 0);
 		assert(card_style() == CardStyle.FLAT);
 		assert(language_colors());
+	};
+}
+
+fn void test_image_path_classification_and_resolution()
+{
+	assert(image_path_absolute("C:\\pics\\a.png", true));
+	assert(image_path_absolute("C:/pics/a.png", true));
+	assert(image_path_absolute("\\\\server\\share\\pic.png", true));
+	assert(image_path_absolute("\\pics\\pic.png", true));
+	assert(image_path_absolute("\\\\?\\C:\\pics\\pic.png", true));
+	assert(image_path_absolute("\\\\?\\UNC\\server\\share\\pic.png", true));
+	assert(!image_path_absolute("C:photo.png", true));
+	assert(!image_path_absolute("a:b.png", true));
+	assert(image_path_absolute("/tmp/a.png", true));
+	assert(image_path_absolute("/tmp/a.png", false));
+	assert(!image_path_absolute("a:b.png", false));
+	assert(!image_path_absolute("\\pics\\pic.png", false));
+
+	String unc      = "\\\\server\\share\\pic.png";
+	String resolved = resolve_image_path(tmem, unc, "C:\\base", true);
+	assert(resolved.compare_to(unc) == 0);
+	String device = "\\\\?\\C:\\pics\\pic.png";
+	resolved = resolve_image_path(tmem, device, "C:\\base", true);
+	assert(resolved.compare_to(device) == 0);
+	String root_relative = "\\pics\\pic.png";
+	resolved = resolve_image_path(tmem, root_relative, "C:\\base", true);
+	assert(resolved.compare_to(root_relative) == 0);
+	String colon = resolve_image_path(tmem, "a:b.png", "/base", false);
+	assert(colon.compare_to("/base/a:b.png") == 0);
+	String backslash = resolve_image_path(tmem, "pic\\one.png", "/base", false);
+	assert(backslash.compare_to("/base/pic\\one.png") == 0);
+}
+
+fn void test_surface_readiness_and_focus_fallback()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-surface-ready");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String valid   = (String)tmp.write_small_png(tmem, "valid.png");
+		String corrupt = (String)tmp.write_text(tmem, "corrupt.png", "not an image");
+		String missing = (String)tmp.child(tmem, "missing.png");
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+
+		assert(!surface_ready(SurfaceId.APP));
+		assert(!surface_ready(SurfaceId.FOCUS_BACKDROP));
+		assert(focus_backdrop_surface() == SurfaceId.APP);
+
+		set_surface_image(SurfaceId.FOCUS_BACKDROP, corrupt, settings::SettingLayer.PROJECT);
+		assert(has_image(SurfaceId.FOCUS_BACKDROP));
+		assert(!surface_ready(SurfaceId.FOCUS_BACKDROP));
+		assert(focus_backdrop_surface() == SurfaceId.APP);
+
+		set_surface_image(SurfaceId.APP, valid, settings::SettingLayer.PROJECT);
+		assert(surface_ready(SurfaceId.APP));
+		assert(!surface_ready(SurfaceId.FOCUS_BACKDROP));
+		assert(focus_backdrop_surface() == SurfaceId.APP);
+
+		set_surface_image(SurfaceId.FOCUS_BACKDROP, valid, settings::SettingLayer.PROJECT);
+		assert(surface_ready(SurfaceId.FOCUS_BACKDROP));
+		assert(focus_backdrop_surface() == SurfaceId.FOCUS_BACKDROP);
+
+		set_surface_image(SurfaceId.FOCUS_BACKDROP, missing, settings::SettingLayer.PROJECT);
+		assert(!surface_ready(SurfaceId.FOCUS_BACKDROP));
+		assert(focus_backdrop_surface() == SurfaceId.APP);
+
+		set_surface_image(SurfaceId.APP, corrupt, settings::SettingLayer.PROJECT);
+		assert(!surface_ready(SurfaceId.APP));
+		assert(focus_backdrop_surface() == SurfaceId.APP);
+	};
+}
+
+fn void test_surface_layer_path_scopes()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		apply_text("{\"surfaces\":{\"app\":{\"image\":\"global.png\"}}}", "/global", settings::SettingLayer.GLOBAL);
+		assert(surface_layer_path(tmem, SurfaceId.APP, settings::SettingLayer.GLOBAL)
+			.compare_to("/global/global.png") == 0);
+		assert(surface_layer_path(tmem, SurfaceId.APP, settings::SettingLayer.PROJECT).len == 0);
+
+		apply_text("{\"surfaces\":{\"app\":{\"image\":\"project.png\"}}}", "/project", settings::SettingLayer.PROJECT);
+		assert(surface(SurfaceId.APP).path.compare_to("/project/project.png") == 0);
+		assert(surface_layer_path(tmem, SurfaceId.APP, settings::SettingLayer.GLOBAL)
+			.compare_to("/global/global.png") == 0);
+		assert(surface_layer_path(tmem, SurfaceId.APP, settings::SettingLayer.PROJECT)
+			.compare_to("/project/project.png") == 0);
+
+		clear_surface(SurfaceId.APP, settings::SettingLayer.PROJECT);
+		assert(surface_layer_path(tmem, SurfaceId.APP, settings::SettingLayer.PROJECT).len == 0);
+		assert(surface_layer_path(tmem, SurfaceId.APP, settings::SettingLayer.GLOBAL)
+			.compare_to("/global/global.png") == 0);
+		assert(surface_layer_path(tmem, SurfaceId.APP, settings::SettingLayer.DEFAULT).len == 0);
+	};
+}
+
+fn void test_set_image_native_path_handling()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		if (!image_path_windows_style())
+		{
+			SurfaceConfig cfg = default_surface();
+			set_image(&cfg, "a:b.png", "/base");
+			assert(cfg.path.compare_to("/base/a:b.png") == 0);
+			set_image(&cfg, "pic\\one.png", "/base");
+			assert(cfg.path.compare_to("/base/pic\\one.png") == 0);
+			set_image(&cfg, "/abs/a.png", "/base");
+			assert(cfg.path.compare_to("/abs/a.png") == 0);
+		}
 	};
 }
 

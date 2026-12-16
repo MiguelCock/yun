@@ -126,14 +126,19 @@ fn void ImagePicker.clear_result(&self)
 	self.result = "";
 }
 
-fn String file_name(String path)
+fn String file_name_style(String path, bool windows_style)
 {
 	usz start = 0;
 	for (usz i = 0; i < path.len; i++)
 	{
-		if (path[i] == '/' || path[i] == '\\') start = i + 1;
+		if (path_is_separator(path[i], windows_style)) start = i + 1;
 	}
 	return path[start:path.len - start];
+}
+
+fn String file_name(String path)
+{
+	return file_name_style(path, path_is_windows_style(path));
 }
 
 fn bool path_is_separator(char c, bool windows_style)
@@ -144,61 +149,82 @@ fn bool path_is_separator(char c, bool windows_style)
 
 fn bool path_is_windows_style(String path)
 {
+	(void)path;
 	$if env::WIN32:
 		return true;
 	$else
-		if (path.len >= 2 && path[1] == ':')
-		{
-			char c = path[0];
-			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return true;
-		}
-		for (usz i = 0; i < path.len; i++)
-		{
-			if (path[i] == '\\') return true;
-		}
 		return false;
 	$endif
+}
+
+fn bool path_is_drive_letter(char c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+fn usz path_unc_root_len(String path, usz start)
+{
+	usz i = start;
+	while (i < path.len && path_is_separator(path[i], true)) i++;
+	while (i < path.len && !path_is_separator(path[i], true)) i++;
+	if (i >= path.len) return path.len;
+	while (i < path.len && path_is_separator(path[i], true)) i++;
+	if (i >= path.len) return path.len;
+	while (i < path.len && !path_is_separator(path[i], true)) i++;
+	return i;
+}
+
+fn bool path_is_device_prefix(String path)
+{
+	return path.len >= 4 && path[0] == '\\' && path[1] == '\\' && (path[2] == '?' || path[2] == '.') && path[3] == '\\';
+}
+
+fn bool path_is_unc_device_prefix(String path)
+{
+	if (path.len < 8) return false;
+	if (path[4] != 'U' && path[4] != 'u') return false;
+	if (path[5] != 'N' && path[5] != 'n') return false;
+	if (path[6] != 'C' && path[6] != 'c') return false;
+	return path_is_separator(path[7], true);
 }
 
 fn usz path_root_len(String path, bool windows_style)
 {
 	if (path.len == 0) return 0;
-	if (windows_style)
+	if (!windows_style) return path[0] == '/' ? 1 : 0;
+	if (path_is_device_prefix(path))
 	{
-		if (path.len >= 2 && path[1] == ':')
+		if (path_is_unc_device_prefix(path)) return path_unc_root_len(path, 8);
+		if (path.len >= 7 && path_is_drive_letter(path[4]) && path[5] == ':' && path_is_separator(path[6], true))
 		{
-			char c = path[0];
-			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
-			{
-				if (path.len >= 3 && path_is_separator(path[2], true)) return 3;
-				return 2;
-			}
+			return 7;
 		}
-		if (path_is_separator(path[0], true))
-		{
-			if (path.len >= 2 && path_is_separator(path[1], true))
-			{
-				usz i = 2;
-				while (i < path.len && !path_is_separator(path[i], true)) i++;
-				if (i >= path.len) return path.len;
-				while (i < path.len && path_is_separator(path[i], true)) i++;
-				if (i >= path.len) return path.len;
-				while (i < path.len && !path_is_separator(path[i], true)) i++;
-				return i;
-			}
-			return 1;
-		}
-		return 0;
+		if (path.len >= 6 && path_is_drive_letter(path[4]) && path[5] == ':') return 6;
+		usz i = 4;
+		while (i < path.len && !path_is_separator(path[i], true)) i++;
+		return i;
 	}
-	return path[0] == '/' ? 1 : 0;
+	if (path.len >= 2 && path_is_drive_letter(path[0]) && path[1] == ':')
+	{
+		if (path.len >= 3 && path_is_separator(path[2], true)) return 3;
+		return 2;
+	}
+	if (path_is_separator(path[0], true))
+	{
+		if (path.len >= 2 && path_is_separator(path[1], true))
+		{
+			return path_unc_root_len(path, 2);
+		}
+		return 1;
+	}
+	return 0;
 }
 
-fn bool path_parent(String path, String* out)
+fn bool path_parent_style(String path, String* out, bool windows_style)
 {
 	if (path.len == 0) return false;
-	bool windows_style = path_is_windows_style(path);
-	usz root           = path_root_len(path, windows_style);
-	usz end            = path.len;
+	usz root = path_root_len(path, windows_style);
+	usz end  = path.len;
 	while (end > root && path_is_separator(path[end - 1], windows_style)) end--;
 	if (end <= root) return false;
 	usz sep = end;
@@ -219,6 +245,11 @@ fn bool path_parent(String path, String* out)
 		return true;
 	}
 	return false;
+}
+
+fn bool path_parent(String path, String* out)
+{
+	return path_parent_style(path, out, path_is_windows_style(path));
 }
 
 fn bool image_path_supported(String path)
@@ -248,15 +279,24 @@ fn void ImagePicker.scan(&self)
 			self.entries.push({ .path = parent.copy(self.allocator), .dir = true, .parent = true });
 		}
 	}
-	PathList? listed = path::ls(self.allocator, (Path)self.dir, no_dirs: false, recursive: false, relative: false);
-	if (catch err = listed) return;
-	foreach (Path item : listed)
+	@pool()
 	{
-		bool dir = path::is_dir(item);
-		if (!dir && !image_path_supported((String)item)) continue;
-		self.entries.push({ .path = (String)item, .dir = dir, .parent = false });
-	}
-	listed.free();
+		PathList? listed = path::ls(tmem, (Path)self.dir, no_dirs: false, recursive: false, relative: false);
+		if (catch err = listed) return;
+		foreach (Path item : listed)
+		{
+			bool dir = path::is_dir(item);
+			if (!dir && !image_path_supported((String)item)) continue;
+			self.entries.push(
+				{
+					.path = ((String)item).copy(self.allocator),
+					.dir = dir,
+					.parent = false,
+				}
+			);
+		}
+		listed.free();
+	};
 	for (sz i = 1; i < self.entries.len(); i++)
 	{
 		sz j = i;
@@ -690,9 +730,15 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 				}
 			}
 			Rect dest = contain_rect(self.preview.width, self.preview.height, image_area);
+			float source_width = self.preview.texture.width > 0
+				? (float)self.preview.texture.width
+				: (float)self.preview.width;
+			float source_height = self.preview.texture.height > 0
+				? (float)self.preview.texture.height
+				: (float)self.preview.height;
 			rl::draw_texture_pro(
 				self.preview.texture,
-				{ 0.0f, 0.0f, (float)self.preview.width, (float)self.preview.height },
+				{ 0.0f, 0.0f, source_width, source_height },
 				dest,
 				{ 0.0f, 0.0f },
 				0.0f,

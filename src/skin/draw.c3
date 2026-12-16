@@ -43,7 +43,7 @@ fn bool draw_surface(SurfaceId id, Rect dest, float radius, bool top_only)
 	SurfaceConfig cfg = g_skin.surfaces[(int)id];
 	if (cfg.path.len == 0 || dest.width <= 0.0f || dest.height <= 0.0f) return false;
 	Asset* entry = find_asset(cfg.path);
-	if (!entry) return false;
+	if (!entry || !entry.ok || entry.frames.len() == 0) return false;
 	touch_asset(entry);
 	return draw_asset(cfg, entry, dest, radius, top_only);
 }

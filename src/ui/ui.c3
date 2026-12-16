@@ -421,13 +421,13 @@ fn RLColor surface_base_color(RLColor fill, bool has_image)
 
 fn RLColor surface_overlay_fill(RLColor fill, int alpha, skin::SurfaceId surface)
 {
-	if (!skin::has_image(surface)) return fill;
+	if (!skin::surface_ready(surface)) return fill;
 	return surface_with_alpha(fill, alpha);
 }
 
 fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
 {
-	return surface_base_color(fill, skin::has_image(surface));
+	return surface_base_color(fill, skin::surface_ready(surface));
 }
 
 fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface)

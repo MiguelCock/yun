@@ -435,6 +435,18 @@ fn bool has_image(SurfaceId id)
 	return g_skin.surfaces[(int)id].path.len > 0;
 }
 
+fn bool surface_ready(SurfaceId id)
+{
+	String path = g_skin.surfaces[(int)id].path;
+	if (path.len == 0) return false;
+	return asset_ready(find_asset(path));
+}
+
+fn SurfaceId focus_backdrop_surface()
+{
+	return surface_ready(SurfaceId.FOCUS_BACKDROP) ? SurfaceId.FOCUS_BACKDROP : SurfaceId.APP;
+}
+
 fn void set_preset(String name, settings::SettingLayer layer)
 {
 	SkinLayer* target = layer_for(layer);

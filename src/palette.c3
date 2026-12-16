@@ -408,7 +408,7 @@ fn float draw_label(RLFont font, String label, String query, float x, float y, R
 
 fn bool palette_has_backdrop_image()
 {
-	return skin::has_image(skin::SurfaceId.APP) || skin::has_image(skin::SurfaceId.PANEL);
+	return skin::surface_ready(skin::SurfaceId.APP) || skin::surface_ready(skin::SurfaceId.PANEL);
 }
 
 fn ui::PanelStyle palette_panel_style()

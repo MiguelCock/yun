@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::object;
 import std::io::path;
 import std::math;
+import std::os::env;
 import yun::language;
 import yun::settings;
 import yun::theme;
@@ -190,6 +191,40 @@ fn String format_color(Allocator allocator, RLColor color)
 	);
 }
 
+fn bool image_path_letter(char c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+fn bool image_path_absolute(String image, bool windows_style)
+{
+	if (image.len == 0) return false;
+	if (!windows_style) return image[0] == '/';
+	if (image[0] == '/' || image[0] == '\\') return true;
+	return image.len >= 3 && image_path_letter(image[0]) && image[1] == ':' && (image[2] == '/' || image[2] == '\\');
+}
+
+fn bool image_path_windows_style()
+{
+	$if env::WIN32:
+		return true;
+	$else
+		return false;
+	$endif
+}
+
+fn String resolve_image_path(Allocator allocator, String image, String base, bool windows_style)
+{
+	if (image.len == 0) return "";
+	if (image_path_absolute(image, windows_style)) return image.copy(allocator);
+	@pool()
+	{
+		Path? resolved = ((Path)base).append(tmem, image);
+		if (catch err = resolved) return image.copy(allocator);
+		return ((String)resolved).copy(allocator);
+	};
+}
+
 fn void set_image(SurfaceConfig* cfg, String image, String base)
 {
 	if (cfg.image.len) cfg.image.free(g_allocator);
@@ -198,21 +233,16 @@ fn void set_image(SurfaceConfig* cfg, String image, String base)
 	cfg.path = "";
 	if (image.len == 0) return;
 	cfg.image = image.copy(g_allocator);
-	if (image[0] == '/' || (image.len > 1 && image[1] == ':'))
-	{
-		cfg.path = image.copy(g_allocator);
-		return;
-	}
-	@pool()
-	{
-		Path? resolved = ((Path)base).append(tmem, image);
-		if (catch err = resolved)
-		{
-			cfg.path = image.copy(g_allocator);
-			return;
-		}
-		cfg.path = ((String)resolved).copy(g_allocator);
-	};
+	cfg.path = resolve_image_path(g_allocator, image, base, image_path_windows_style());
+}
+
+fn String surface_layer_path(Allocator allocator, SurfaceId id, settings::SettingLayer layer)
+{
+	SkinLayer* target = layer_for(layer);
+	if (target == null) return "";
+	SurfaceOverride* over = &target.surfaces[(int)id];
+	if (!over.image_set || over.image.len == 0) return "";
+	return resolve_image_path(allocator, over.image, target.base, image_path_windows_style());
 }
 
 fn void set_layer_base(SkinLayer* layer, String base)

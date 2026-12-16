@@ -1205,7 +1205,10 @@ fn void Panel.open_image_picker(&self, bool project_open, String project_root)
 		}
 		if (!found)
 		{
-			String current = skin::surface(self.skin_surface).path;
+			settings::SettingLayer current_layer = project_scope
+				? settings::SettingLayer.PROJECT
+				: settings::SettingLayer.GLOBAL;
+			String current                       = skin::surface_layer_path(tmem, self.skin_surface, current_layer);
 			if (current.len > 0)
 			{
 				if (picker_dir_exists(current))

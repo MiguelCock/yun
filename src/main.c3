@@ -2509,9 +2509,7 @@ fn int main(String[] args)
 					.width = (float)rl::get_screen_width(),
 					.height = (float)rl::get_screen_height(),
 				};
-				skin::SurfaceId backdrop = skin::has_image(skin::SurfaceId.FOCUS_BACKDROP)
-					? skin::SurfaceId.FOCUS_BACKDROP
-					: skin::SurfaceId.APP;
+				skin::SurfaceId backdrop = skin::focus_backdrop_surface();
 				ui::surface_draw(screen, theme::current().window_bg, 0.0f, backdrop);
 			}
 			else

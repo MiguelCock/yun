@@ -295,15 +295,15 @@ fn CardSurfacePlan card_surface_plan(bool open, bool selected)
 {
 	CardSurfacePlan plan = { };
 	if (!skin::show_image(selected)) return plan;
-	plan.card_base = skin::has_image(skin::SurfaceId.CARD);
-	plan.card_title = skin::has_image(skin::SurfaceId.CARD_TITLE);
+	plan.card_base = skin::surface_ready(skin::SurfaceId.CARD);
+	plan.card_title = skin::surface_ready(skin::SurfaceId.CARD_TITLE);
 	if (open)
 	{
-		plan.editor_body = skin::has_image(skin::SurfaceId.CARD_EDITOR);
+		plan.editor_body = skin::surface_ready(skin::SurfaceId.CARD_EDITOR);
 	}
 	else
 	{
-		plan.closed_body = skin::has_image(skin::SurfaceId.CLOSED_CARD);
+		plan.closed_body = skin::surface_ready(skin::SurfaceId.CLOSED_CARD);
 	}
 	plan.active = plan.card_base || plan.card_title || plan.closed_body || plan.editor_body;
 	return plan;

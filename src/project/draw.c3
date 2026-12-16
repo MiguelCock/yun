@@ -364,7 +364,7 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 	bool image_selected    = (int)index == self.selected_cluster || (int)index == self.current_folder;
 	bool images            = skin::show_image(
 		image_selected
-	) && (skin::has_image(skin::SurfaceId.FOLDER) || skin::has_image(skin::SurfaceId.FOLDER_TITLE));
+	) && (skin::surface_ready(skin::SurfaceId.FOLDER) || skin::surface_ready(skin::SurfaceId.FOLDER_TITLE));
 	bool show_images       = images && skin::show_image(image_selected);
 	if (look.shadow.a != 0)
 	{

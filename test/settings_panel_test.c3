@@ -741,6 +741,44 @@ fn void test_image_picker_prefers_images_folder()
 	};
 }
 
+fn void test_image_picker_fallback_is_scope_scoped()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-picker-scope");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path project_dir = tmp.make_dir(tmem, "project");
+		Path project_yun = tmp.make_dir(tmem, "project/.yun");
+		Path project_img = tmp.write_text(tmem, "project-override/app.png", "x");
+		Path global_base = tmp.make_dir(tmem, "global");
+		Path global_img  = tmp.write_text(tmem, "global-current/app.png", "x");
+
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_base((String)project_yun, settings::SettingLayer.PROJECT);
+		skin::set_base((String)global_base, settings::SettingLayer.GLOBAL);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)project_img, settings::SettingLayer.PROJECT);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)project_dir);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_base) == 0);
+		p.image_picker.cancel();
+
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)global_img, settings::SettingLayer.GLOBAL);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)project_dir);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)project_yun) == 0);
+		p.image_picker.cancel();
+	};
+}
+
 fn void test_skin_page_reload_and_reset_actions()
 {
 	@pool()

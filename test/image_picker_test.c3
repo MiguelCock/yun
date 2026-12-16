@@ -1,6 +1,7 @@
 module yun::image_picker @test;
 
 import raylib6::rl;
+import std::core::mem;
 import std::io::path;
 import std::math;
 import std::os::env;
@@ -232,6 +233,39 @@ fn void test_update_preview_marks_failed_without_gpu_load()
 	};
 }
 
+fn void test_image_picker_scan_does_not_leak_rejected_entries()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-leak");
+		defer test_support::temp_dir_cleanup(&tmp);
+		for (int i = 0; i < 48; i++)
+		{
+			(void)tmp.write_text(tmem, string::format(tmem, "skip_%02d.txt", i), "x");
+		}
+		Path kept = tmp.write_text(tmem, "keep.png", "x");
+
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator alloc = &tracker;
+		ImagePicker picker;
+		picker.init(alloc);
+		assert(picker.open_at((String)tmp.path));
+		assert(picker.navigate((String)tmp.path));
+		assert(picker.navigate((String)tmp.path));
+		assert(picker.entries.len() == 2);
+		bool found_kept = false;
+		for (sz i = 0; i < picker.entries.len(); i++)
+		{
+			if (picker.entries[i].path.compare_to((String)kept) == 0) found_kept = true;
+		}
+		assert(found_kept);
+		picker.destroy();
+		assert(tracker.allocation_count() == 0);
+	};
+}
+
 fn void test_move_selection_scrolls_long_lists()
 {
 	@pool()
@@ -290,45 +324,87 @@ fn void test_empty_entries_selection_guards()
 fn void test_path_parent_roots_and_separators()
 {
 	String out;
-	assert(!path_parent("", &out));
-	assert(!path_parent("/", &out));
-	assert(path_parent("/images", &out));
+	assert(!path_parent_style("", &out, false));
+	assert(!path_parent_style("/", &out, false));
+	assert(path_parent_style("/images", &out, false));
 	assert(out.compare_to("/") == 0);
-	assert(path_parent("/tmp/images", &out));
+	assert(path_parent_style("/tmp/images", &out, false));
 	assert(out.compare_to("/tmp") == 0);
-	assert(path_parent("/tmp/images/", &out));
+	assert(path_parent_style("/tmp/images/", &out, false));
 	assert(out.compare_to("/tmp") == 0);
-	assert(path_parent("images", &out) == false);
-	assert(path_parent("images/photo.png", &out));
+	assert(!path_parent_style("images", &out, false));
+	assert(path_parent_style("images/photo.png", &out, false));
 	assert(out.compare_to("images") == 0);
-	assert(path_parent("images\\photo.png", &out));
+	assert(!path_parent_style("images\\photo.png", &out, false));
+	assert(path_parent_style("/tmp/a\\b.png", &out, false));
+	assert(out.compare_to("/tmp") == 0);
+	assert(path_parent_style("images\\photo.png", &out, true));
 	assert(out.compare_to("images") == 0);
 
-	assert(!path_parent("C:\\", &out));
-	assert(!path_parent("C:/", &out));
-	assert(!path_parent("C:", &out));
-	assert(!path_parent("C:photo.png", &out));
-	assert(path_parent("C:\\photo.png", &out));
+	assert(!path_parent_style("C:\\", &out, true));
+	assert(!path_parent_style("C:/", &out, true));
+	assert(!path_parent_style("C:", &out, true));
+	assert(!path_parent_style("C:photo.png", &out, true));
+	assert(path_parent_style("C:\\photo.png", &out, true));
 	assert(out.compare_to("C:\\") == 0);
-	assert(path_parent("C:/photo.png", &out));
+	assert(path_parent_style("C:/photo.png", &out, true));
 	assert(out.compare_to("C:/") == 0);
-	assert(path_parent("C:\\Users\\me\\project", &out));
+	assert(path_parent_style("C:\\Users\\me\\project", &out, true));
 	assert(out.compare_to("C:\\Users\\me") == 0);
-	assert(path_parent("C:\\Users\\me\\project\\", &out));
+	assert(path_parent_style("C:\\Users\\me\\project\\", &out, true));
 	assert(out.compare_to("C:\\Users\\me") == 0);
-	assert(path_parent("C:/Users/me/project", &out));
+	assert(path_parent_style("C:/Users/me/project", &out, true));
 	assert(out.compare_to("C:/Users/me") == 0);
-	assert(path_parent("C:/Users/me/project/", &out));
+	assert(path_parent_style("C:/Users/me/project/", &out, true));
 	assert(out.compare_to("C:/Users/me") == 0);
-	assert(path_parent("C:/Users", &out));
+	assert(path_parent_style("C:/Users", &out, true));
 	assert(out.compare_to("C:/") == 0);
 
-	assert(!path_parent("\\\\server\\share", &out));
-	assert(!path_parent("\\\\server\\share\\", &out));
-	assert(path_parent("\\\\server\\share\\photo.png", &out));
+	assert(!path_parent_style("\\", &out, true));
+	assert(path_parent_style("\\photo.png", &out, true));
+	assert(out.compare_to("\\") == 0);
+	assert(path_parent_style("\\pics\\photo.png", &out, true));
+	assert(out.compare_to("\\pics") == 0);
+	assert(path_parent_style("\\pics", &out, true));
+	assert(out.compare_to("\\") == 0);
+
+	assert(!path_parent_style("\\\\server\\share", &out, true));
+	assert(!path_parent_style("\\\\server\\share\\", &out, true));
+	assert(path_parent_style("\\\\server\\share\\photo.png", &out, true));
 	assert(out.compare_to("\\\\server\\share") == 0);
-	assert(path_parent("\\\\server\\share\\pics\\photo.png", &out));
+	assert(path_parent_style("\\\\server\\share\\pics\\photo.png", &out, true));
 	assert(out.compare_to("\\\\server\\share\\pics") == 0);
+	assert(path_parent_style("\\\\server\\share\\pics", &out, true));
+	assert(out.compare_to("\\\\server\\share") == 0);
+
+	assert(!path_parent_style("\\\\?\\C:\\", &out, true));
+	assert(!path_parent_style("\\\\?\\C:", &out, true));
+	assert(path_parent_style("\\\\?\\C:\\photo.png", &out, true));
+	assert(out.compare_to("\\\\?\\C:\\") == 0);
+	assert(path_parent_style("\\\\?\\C:\\Users\\me", &out, true));
+	assert(out.compare_to("\\\\?\\C:\\Users") == 0);
+	assert(path_parent_style("\\\\?\\C:\\Users", &out, true));
+	assert(out.compare_to("\\\\?\\C:\\") == 0);
+	assert(!path_parent_style("\\\\?\\UNC\\server\\share", &out, true));
+	assert(!path_parent_style("\\\\?\\UNC\\server\\share\\", &out, true));
+	assert(path_parent_style("\\\\?\\UNC\\server\\share\\photo.png", &out, true));
+	assert(out.compare_to("\\\\?\\UNC\\server\\share") == 0);
+	assert(path_parent_style("\\\\?\\UNC\\server\\share\\pics\\photo.png", &out, true));
+	assert(out.compare_to("\\\\?\\UNC\\server\\share\\pics") == 0);
+	assert(path_parent_style("\\\\?\\UNC\\server\\share\\pics", &out, true));
+	assert(out.compare_to("\\\\?\\UNC\\server\\share") == 0);
+}
+
+fn void test_file_name_platform_separators()
+{
+	assert(file_name_style("/tmp/a\\b.png", false).compare_to("a\\b.png") == 0);
+	assert(file_name_style("C:\\dir\\photo.png", true).compare_to("photo.png") == 0);
+	assert(file_name_style("C:/dir/photo.png", true).compare_to("photo.png") == 0);
+	assert(file_name_style("\\\\?\\C:\\dir\\photo.png", true).compare_to("photo.png") == 0);
+	assert(file_name_style("\\\\?\\UNC\\server\\share\\dir\\photo.png", true).compare_to("photo.png") == 0);
+	$if !env::WIN32:
+		assert(file_name("/tmp/a\\b.png").compare_to("a\\b.png") == 0);
+	$endif
 }
 
 fn void test_path_join_windows_and_posix()

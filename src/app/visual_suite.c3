@@ -368,8 +368,8 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.context_menu_open = app.context_menu.open;
 	snap.notifications = (int)app.notifier.items.len();
 	snap.skin_image_scope = visual_skin_scope_name();
-	snap.skin_app_image = skin::has_image(skin::SurfaceId.APP);
-	snap.skin_card_image = skin::has_image(skin::SurfaceId.CARD);
+	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
+	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);
 	snap.skin_card_opacity = skin::surface(skin::SurfaceId.CARD).opacity;
 	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
 	{

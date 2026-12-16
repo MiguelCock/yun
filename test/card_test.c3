@@ -460,6 +460,9 @@ fn void test_card_surface_plan_by_state()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "card-surface-plan");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String image = (String)tmp.write_small_png(tmem);
 		test_support::reset_ui();
 		defer test_support::reset_ui();
 		test_support::reset_theme();
@@ -473,7 +476,7 @@ fn void test_card_surface_plan_by_state()
 		assert(!closed.card_base && !closed.card_title && !closed.closed_body && !closed.editor_body);
 		assert(!open.card_base && !open.card_title && !open.closed_body && !open.editor_body);
 
-		skin::set_surface_image(skin::SurfaceId.CARD, "card.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD, image, settings::SettingLayer.PROJECT);
 		closed = card_surface_plan(false, true);
 		open = card_surface_plan(true, true);
 		assert(closed.active && open.active);
@@ -488,7 +491,7 @@ fn void test_card_surface_plan_by_state()
 		assert(hidden.active && hidden.card_base);
 		skin::reset();
 
-		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, "editor.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, image, settings::SettingLayer.PROJECT);
 		closed = card_surface_plan(false, true);
 		assert(!closed.active && !closed.card_base && !closed.card_title && !closed.closed_body && !closed.editor_body);
 		open = card_surface_plan(true, true);
@@ -500,7 +503,7 @@ fn void test_card_surface_plan_by_state()
 		assert(card_surface_plan(true, false).active && card_surface_plan(true, false).editor_body);
 		skin::reset();
 
-		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, "closed.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, image, settings::SettingLayer.PROJECT);
 		closed = card_surface_plan(false, true);
 		assert(closed.active && closed.closed_body);
 		assert(!closed.card_base && !closed.card_title && !closed.editor_body);
@@ -510,7 +513,7 @@ fn void test_card_surface_plan_by_state()
 		assert(!card_surface_plan(true, false).active);
 		skin::reset();
 
-		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, "title.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, image, settings::SettingLayer.PROJECT);
 		closed = card_surface_plan(false, true);
 		open = card_surface_plan(true, true);
 		assert(closed.active && open.active);
@@ -519,14 +522,48 @@ fn void test_card_surface_plan_by_state()
 		assert(!closed.closed_body && !open.closed_body && !closed.editor_body && !open.editor_body);
 		skin::reset();
 
-		skin::set_surface_image(skin::SurfaceId.CARD, "card.png", settings::SettingLayer.PROJECT);
-		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, "title.png", settings::SettingLayer.PROJECT);
-		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, "editor.png", settings::SettingLayer.PROJECT);
-		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, "closed.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD, image, settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, image, settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, image, settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, image, settings::SettingLayer.PROJECT);
 		closed = card_surface_plan(false, true);
 		open = card_surface_plan(true, true);
 		assert(closed.active && closed.card_base && closed.card_title && closed.closed_body && !closed.editor_body);
 		assert(open.active && open.card_base && open.card_title && open.editor_body && !open.closed_body);
+	};
+}
+
+fn void test_card_surface_plan_ignores_unready_images()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "card-surface-unready");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String missing = (String)tmp.child(tmem, "missing.png");
+		String corrupt = (String)tmp.write_text(tmem, "corrupt.png", "not an image");
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
+
+		skin::set_surface_image(skin::SurfaceId.CARD, missing, settings::SettingLayer.PROJECT);
+		assert(skin::has_image(skin::SurfaceId.CARD));
+		assert(!skin::surface_ready(skin::SurfaceId.CARD));
+		assert(!card_surface_plan(false, true).active);
+		assert(!card_surface_plan(true, true).active);
+
+		skin::set_surface_image(skin::SurfaceId.CARD, corrupt, settings::SettingLayer.PROJECT);
+		assert(skin::has_image(skin::SurfaceId.CARD));
+		assert(!skin::surface_ready(skin::SurfaceId.CARD));
+		assert(!card_surface_plan(false, true).active);
+
+		skin::set_surface_image(skin::SurfaceId.CARD, "", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, missing, settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, corrupt, settings::SettingLayer.PROJECT);
+		assert(!card_surface_plan(true, true).active);
 	};
 }
 
