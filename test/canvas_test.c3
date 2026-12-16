@@ -2,6 +2,8 @@ module yun::canvas @test;
 
 import raylib6::rl;
 import std::math;
+import yun::settings;
+import yun::skin;
 import yun::test_support;
 
 fn void test_reset_zoom_returns_to_one()
@@ -726,4 +728,20 @@ fn void test_usable_rect_for_screen_uses_bar_insets()
 	c.left_inset = 140.0f;
 	Rect left = c.usable_rect_for_screen(1000.0f, 800.0f);
 	assert(left.x == 140.0f && left.y == 0.0f && left.width == 860.0f && left.height == 800.0f);
+}
+
+fn void test_glass_backdrop_active_for_glass_preset_or_card_style()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		assert(!uses_glass_backdrop());
+		skin::set_preset("glass", settings::SettingLayer.PROJECT);
+		assert(uses_glass_backdrop());
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		assert(!uses_glass_backdrop());
+		skin::set_card_style(skin::CardStyle.GLASS, settings::SettingLayer.PROJECT);
+		assert(uses_glass_backdrop());
+	};
 }

@@ -954,10 +954,15 @@ fn void Canvas.draw_glass_backdrop(&self)
 	}
 }
 
+fn bool uses_glass_backdrop()
+{
+	return skin::style_profile() == skin::StyleProfile.GLASS || skin::card_style() == skin::CardStyle.GLASS;
+}
+
 fn void Canvas.draw(&self)
 {
 	style::sync_chrome();
-	if (skin::style_profile() == skin::StyleProfile.GLASS)
+	if (uses_glass_backdrop())
 	{
 		self.draw_glass_backdrop();
 		return;
