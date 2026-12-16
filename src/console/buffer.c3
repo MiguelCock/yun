@@ -205,8 +205,7 @@ fn int utf8_sequence_length(String text, usz i)
 	{
 		return i + 3 < len && is_continuation(
 			text[i + 1]
-		) && is_continuation(text[i + 2]) && is_continuation(text[i + 3])
-			? 4
+		) && is_continuation(text[i + 2]) && is_continuation(text[i + 3]) ? 4
 			: 0;
 	}
 	if (b == 0xF4)
@@ -384,25 +383,31 @@ fn void ConsoleBuffer.flush(&self)
 
 fn RLColor ansi_basic(int index, bool bright)
 {
+	Theme* t = theme::current();
+	RLColor color;
 	switch (index)
 	{
 		case 0:
-			return bright ? (RLColor) { 102, 102, 102, 255 } : (RLColor) { 0, 0, 0, 255 };
+			color = t.overlay;
 		case 1:
-			return bright ? (RLColor) { 241, 76, 76, 255 } : (RLColor) { 205, 49, 49, 255 };
+			color = t.palette_red;
 		case 2:
-			return bright ? (RLColor) { 35, 209, 139, 255 } : (RLColor) { 13, 188, 121, 255 };
+			color = t.palette_green;
 		case 3:
-			return bright ? (RLColor) { 245, 245, 67, 255 } : (RLColor) { 229, 229, 16, 255 };
+			color = t.palette_yellow;
 		case 4:
-			return bright ? (RLColor) { 59, 142, 234, 255 } : (RLColor) { 36, 114, 200, 255 };
+			color = t.palette_blue;
 		case 5:
-			return bright ? (RLColor) { 214, 112, 214, 255 } : (RLColor) { 188, 63, 188, 255 };
+			color = t.palette_purple;
 		case 6:
-			return bright ? (RLColor) { 41, 184, 219, 255 } : (RLColor) { 17, 168, 205, 255 };
+			color = t.palette_cyan;
 		default:
-			return bright ? (RLColor) { 255, 255, 255, 255 } : (RLColor) { 229, 229, 229, 255 };
+			color = t.fg_subtle;
 	}
+	if (!bright) return color;
+	if (index == 0) return t.panel_dim;
+	if (index == 7) return t.panel_text;
+	return theme::mix(color, t.panel_text, t.light ? 0.18f : 0.32f);
 }
 
 fn RLColor ansi_256(int index)

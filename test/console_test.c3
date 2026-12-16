@@ -589,7 +589,10 @@ fn void test_buffer_ansi_spans()
 	ConsoleLine* line = buffer.line_at(0);
 	assert(line.span_count == 1);
 	assert(line.spans[0].start == 0 && line.spans[0].len == 3);
-	assert(((int)line.spans[0].fg[0] & 0xFF) == 205);
+	RLColor expect_red = ansi_basic(1, false);
+	assert(((int)line.spans[0].fg[0] & 0xFF) == ((int)expect_red[0] & 0xFF));
+	assert(((int)line.spans[0].fg[1] & 0xFF) == ((int)expect_red[1] & 0xFF));
+	assert(((int)line.spans[0].fg[2] & 0xFF) == ((int)expect_red[2] & 0xFF));
 
 	buffer.append_stdout("\x1b[1;4mbold\nstill\x1b[0m\n");
 	ConsoleLine* first = buffer.line_at(1);

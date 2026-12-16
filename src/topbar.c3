@@ -888,8 +888,11 @@ fn RLColor readable_text(
 	float min_ratio
 )
 {
-	RLColor dark  = { 12, 14, 18, 255 };
-	RLColor light = { 250, 252, 255, 255 };
+	Theme* t          = theme::current();
+	RLColor theme_ink = theme::best_ink(t.window_bg);
+	bool ink_is_light = theme::luminance(theme_ink) > 0.45f;
+	RLColor light     = ink_is_light ? theme_ink : theme::best_ink(theme_ink);
+	RLColor dark      = ink_is_light ? theme::best_ink(theme_ink) : theme_ink;
 	float dark_min = math::min(
 		theme::contrast(dark, background_a),
 		math::min(theme::contrast(dark, background_b), theme::contrast(dark, background_c))

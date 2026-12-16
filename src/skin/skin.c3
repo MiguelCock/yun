@@ -291,7 +291,7 @@ fn SurfaceConfig default_surface()
 		.image = "",
 		.path = "",
 		.fit = SurfaceFit.COVER,
-		.opacity = SURFACE_IMAGE_OPACITY,
+		.opacity = SURFACE_IMAGE_OPACITY, // Identity tint and transparent scrim are color-neutral image defaults.
 		.tint = { 255, 255, 255, 255 },
 		.scrim = { 0, 0, 0, 0 },
 		.speed = 1.0f,

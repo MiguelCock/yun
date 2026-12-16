@@ -541,7 +541,7 @@ fn void focus_ring(Rect r)
 
 fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color, Theme* t)
 {
-	RLColor halo = theme::luminance(color) > 0.45f ? (RLColor) { 8, 10, 14, 220 } : (RLColor) { 250, 252, 255, 220 };
+	RLColor halo = theme::with_alpha(theme::best_ink(color), 220);
 	if (outer > inner)
 	{
 		rounded_rect_lines(r, radius, outer, halo);
