@@ -6,39 +6,71 @@ import std::math::geometry;
 import yun::skin;
 import yun::theme;
 
-const RLColor CLAY_BODY   = { 219, 221, 231, 255 };
-const RLColor CLAY_TITLE  = { 229, 231, 240, 255 };
-const RLColor CLAY_INK    = { 46, 50, 64, 255 };
-const RLColor CLAY_WELL   = { 203, 206, 219, 255 };
-const RLColor CLAY_ACCENT = { 70, 102, 220, 255 };
-const RLColor CLAY_FRONT  = { 224, 226, 237, 255 };
-const RLColor CLAY_LABEL  = { 237, 239, 247, 255 };
-const RLColor CLAY_SHADOW = { 20, 24, 40, 62 };
-const RLColor CLAY_GLINT  = { 238, 241, 249, 150 };
-const RLColor CLAY_GROOVE = { 82, 88, 110, 62 };
+fn RLColor clay_glint(Theme* base)
+{
+	bool dark = style_is_dark(base);
+	if (dark) return theme::mix(base.card_text, base.fg_subtle, 0.30f);
+	return theme::mix(base.card_body, base.fg_subtle, 0.08f);
+}
+
+fn RLColor clay_accent(Theme* base, RLColor bg)
+{
+	bool dark    = style_is_dark(base);
+	RLColor seed = theme::mix(base.card_focus, base.palette_purple, dark ? 0.24f : 0.20f);
+	return theme::ensure_contrast(seed, bg, 3.0f);
+}
+
+fn RLColor clay_chrome_tint(Theme* base)
+{
+	bool dark       = style_is_dark(base);
+	RLColor surface = theme::mix(base.card_body, base.card_title, 0.45f);
+	RLColor neutral = theme::mix(surface, base.surface_deep, dark ? 0.35f : 0.40f);
+	RLColor role    = theme::mix(base.card_focus, base.palette_purple, dark ? 0.40f : 0.32f);
+	return style_polar_surface(base, neutral, role, dark ? 0.24f : 0.18f);
+}
+
+fn RLColor clay_card_body(Theme* base)
+{
+	bool dark       = style_is_dark(base);
+	RLColor neutral = theme::mix(base.card_title, base.surface_deep, dark ? 0.30f : 0.45f);
+	RLColor role    = theme::mix(neutral, base.palette_sky, 0.22f);
+	return style_polar_surface(base, base.card_body, role, dark ? 0.22f : 0.28f);
+}
+
+fn RLColor clay_card_title(Theme* base)
+{
+	bool dark       = style_is_dark(base);
+	RLColor neutral = theme::mix(base.card_body, base.surface_deep, dark ? 0.28f : 0.35f);
+	RLColor role    = theme::mix(neutral, base.palette_purple, 0.18f);
+	return style_polar_surface(base, base.card_title, role, dark ? 0.24f : 0.22f);
+}
+
+fn RLColor clay_card_well(Theme* base)
+{
+	bool dark     = style_is_dark(base);
+	RLColor body  = clay_card_body(base);
+	RLColor title = clay_card_title(base);
+	RLColor seed  = theme::mix(body, title, dark ? 0.30f : 0.25f);
+	seed = theme::mix(seed, base.surface_deep, dark ? 0.30f : 0.22f);
+	RLColor tint = theme::mix(base.surface_deep, base.palette_purple, dark ? 0.14f : 0.12f);
+	return style_polar_surface(base, seed, tint, dark ? 0.18f : 0.20f);
+}
 
 fn void clay_profile_theme(Theme* base, Theme* out)
 {
 	bool dark          = style_is_dark(base);
-	RLColor clay_tint  = dark ? (RLColor) { 58, 64, 84, 255 } : (RLColor) { 218, 222, 238, 255 };
-	RLColor tint       = theme::mix(base.panel_bg_alt, clay_tint, dark ? 0.55f : 0.50f);
+	RLColor tint       = clay_chrome_tint(base);
 	float surface_mix  = dark ? 0.34f : 0.32f;
 	float header_mix   = dark ? 0.40f : 0.26f;
-	RLColor panel_fill = theme::mix(base.panel_bg, tint, surface_mix);
-	RLColor accent = theme::ensure_contrast(
-		theme::mix(base.card_focus, dark ? (RLColor) { 150, 186, 255, 255 } : CLAY_ACCENT, 0.35f),
-		style_effective(panel_fill, base),
-		3.0f
-	);
+	RLColor panel_seed = theme::mix(base.panel_bg, tint, surface_mix);
+	RLColor accent     = clay_accent(base, style_effective(panel_seed, base));
 	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, 0.12f, 255, 255);
 
 	RLColor panel = out.panel_bg;
-	RLColor shade = dark
-		? theme::mix(base.window_bg, (RLColor) { 0, 0, 0, 255 }, 0.30f)
-		: theme::mix(base.panel_dim, base.panel_bg, 0.55f);
-	RLColor light = dark
-		? theme::mix(base.panel_text, (RLColor) { 255, 255, 255, 255 }, 0.20f)
-		: theme::mix(base.panel_bg, (RLColor) { 255, 255, 255, 255 }, 0.80f);
+	RLColor shade = dark ? theme::mix(base.window_bg, base.shadow, 0.40f)
+		: theme::mix(base.fg_subtle, base.card_title, 0.55f);
+	RLColor light = dark ? theme::mix(base.card_text, base.fg_subtle, 0.30f)
+		: theme::mix(base.card_body, base.card_title, 0.30f);
 
 	RLColor alt      = theme::mix(panel, shade, dark ? 0.35f : 0.22f);
 	RLColor field    = theme::mix(panel, alt, dark ? 0.65f : 0.55f);
@@ -60,23 +92,17 @@ fn void clay_profile_theme(Theme* base, Theme* out)
 	out.findbar_chip = chip;
 	out.panel_selected = selected;
 	out.list_selected = selected;
-	out.list_hover = theme::mix(panel, out.panel_text, dark ? 0.07f : 0.05f);
 	out.panel_border = dark ? theme::mix(panel, light, 0.16f) : theme::mix(panel, shade, 0.28f);
 	out.header_border = out.panel_border;
 	out.control_border = dark ? theme::mix(field, light, 0.18f) : theme::mix(field, shade, 0.25f);
 	out.separator = theme::mix(panel, shade, dark ? 0.30f : 0.16f);
-	out.topbar_border = dark
-		? theme::mix(out.topbar_bg, base.window_bg, 0.55f)
+	out.topbar_border = dark ? theme::mix(out.topbar_bg, base.window_bg, 0.55f)
 		: theme::mix(out.topbar_bg, shade, 0.24f);
 	out.tooltip_border = out.panel_border;
-
 	out.tooltip_bg = theme::mix(out.panel_bg, alt, 0.45f);
-	out.tooltip_text = theme::ensure_contrast(base.tooltip_text, out.tooltip_bg, 4.5f);
 	out.tooltip_shortcut_bg = selected;
-	out.tooltip_shortcut_text = theme::ensure_contrast(out.panel_text, out.tooltip_shortcut_bg, 4.5f);
-	out.shadow = theme::with_alpha(dark ? (RLColor) { 0, 0, 0, 255 } : (RLColor) { 64, 72, 96, 255 }, dark ? 125 : 85);
+	out.shadow = base.shadow;
 	out.notice_bg = theme::with_alpha(panel, 238);
-	out.notice_text = out.panel_text;
 	out.loading_panel = panel;
 	out.loading_border = out.panel_border;
 	out.minimap_bg = theme::with_alpha(panel, 232);
@@ -96,6 +122,7 @@ fn void clay_profile_theme(Theme* base, Theme* out)
 	out.icon_tint = out.panel_text;
 	out.list_text = out.panel_text;
 	out.list_text_disabled = out.panel_disabled;
+	out.list_hover = theme::mix(eff_panel, out.panel_text, dark ? 0.07f : 0.05f);
 	out.control_text = theme::ensure_contrast(out.panel_text, out.control_bg, 4.5f);
 	out.control_text_disabled = theme::ensure_contrast(out.panel_disabled, out.control_bg, 2.5f);
 	out.selection_text = theme::ensure_contrast(out.panel_text, out.panel_selected, 4.5f);
@@ -107,6 +134,9 @@ fn void clay_profile_theme(Theme* base, Theme* out)
 	out.topbar_warning = theme::ensure_contrast(base.topbar_warning, eff_topbar, 3.5f);
 	out.topbar_button = theme::mix(eff_topbar, out.topbar_text, 0.08f);
 	out.topbar_hover = theme::mix(out.topbar_button, out.focus_ring, 0.22f);
+	out.tooltip_text = theme::ensure_contrast(base.tooltip_text, out.tooltip_bg, 4.5f);
+	out.tooltip_shortcut_text = theme::ensure_contrast(out.panel_text, out.tooltip_shortcut_bg, 4.5f);
+	out.notice_text = out.panel_text;
 }
 
 fn StyleGeometry clay_geometry()
@@ -125,38 +155,51 @@ fn StyleGeometry clay_geometry()
 
 fn void clay_card_theme(Theme* base, Theme* out)
 {
-	RLColor accent = theme::ensure_contrast(CLAY_ACCENT, CLAY_BODY, 3.0f);
-	style_prepare_content_theme(base, out, CLAY_BODY, CLAY_TITLE, CLAY_WELL, CLAY_INK, accent);
+	RLColor body   = clay_card_body(base);
+	RLColor title  = clay_card_title(base);
+	RLColor well   = clay_card_well(base);
+	RLColor border = theme::mix(well, base.card_border, 0.35f);
+	RLColor accent = clay_accent(base, style_effective(body, base));
+	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
 }
 
 fn CardLook clay_card_look(Theme* base)
 {
-	(void)base;
-	RLColor accent = theme::ensure_contrast(CLAY_ACCENT, CLAY_BODY, 3.0f);
-	RLColor hover  = theme::mix(CLAY_TITLE, CLAY_WELL, 0.50f);
-	RLColor press  = theme::mix(CLAY_TITLE, CLAY_WELL, 0.85f);
+	bool dark        = style_is_dark(base);
+	RLColor body     = clay_card_body(base);
+	RLColor title    = clay_card_title(base);
+	RLColor well     = clay_card_well(base);
+	RLColor body_bg  = style_effective(body, base);
+	RLColor title_bg = style_effective(title, base);
+	RLColor well_bg  = style_effective(well, base);
+	RLColor ink      = base.card_text;
+	RLColor accent   = clay_accent(base, body_bg);
+	RLColor hover    = theme::mix(title, well, 0.50f);
+	RLColor press    = theme::mix(title, well, 0.85f);
+	RLColor glint    = clay_glint(base);
+	RLColor groove   = dark ? base.shadow : base.fg_subtle;
 	return {
-		.body = CLAY_BODY,
-		.title = CLAY_TITLE,
-		.border = CLAY_WELL,
+		.body = body,
+		.title = title,
+		.border = theme::mix(well, base.card_border, 0.35f),
 		.focus = accent,
-		.text = theme::ensure_contrast(CLAY_INK, CLAY_BODY, 4.5f),
-		.text_dim = theme::ensure_contrast(theme::mix(CLAY_INK, CLAY_BODY, 0.40f), CLAY_BODY, 3.2f),
-		.ui_text = theme::ensure_contrast(accent, press, 3.0f),
+		.text = theme::ensure_contrast(ink, body_bg, 4.5f),
+		.text_dim = theme::ensure_contrast(theme::mix(ink, body, 0.40f), body_bg, 3.2f),
+		.ui_text = theme::ensure_contrast(accent, title_bg, 3.0f),
 		.ui_hover = hover,
 		.ui_pressed = press,
 		.accent = accent,
-		.dirty = theme::ensure_contrast({ 170, 62, 70, 255 }, CLAY_TITLE, 3.0f),
-		.shadow = CLAY_SHADOW,
-		.role_secret = theme::ensure_contrast({ 154, 58, 80, 255 }, CLAY_WELL, 3.0f),
-		.role_image = theme::ensure_contrast({ 30, 104, 126, 255 }, CLAY_WELL, 3.0f),
-		.role_document = theme::ensure_contrast({ 104, 78, 32, 255 }, CLAY_WELL, 3.0f),
-		.role_config = theme::ensure_contrast({ 142, 92, 24, 255 }, CLAY_WELL, 3.0f),
-		.role_default = theme::ensure_contrast({ 84, 82, 94, 255 }, CLAY_WELL, 3.0f),
-		.ornament = CLAY_GLINT,
-		.ornament_soft = CLAY_GROOVE,
-		.cover_bg = CLAY_WELL,
-		.cover_ink = theme::ensure_contrast(CLAY_INK, CLAY_WELL, 4.5f),
+		.dirty = theme::ensure_contrast(base.card_dirty, title_bg, 3.0f),
+		.shadow = base.shadow,
+		.role_secret = theme::ensure_contrast(base.palette_rose, body_bg, 3.0f),
+		.role_image = theme::ensure_contrast(base.palette_teal, body_bg, 3.0f),
+		.role_document = theme::ensure_contrast(base.palette_yellow, body_bg, 3.0f),
+		.role_config = theme::ensure_contrast(base.palette_orange, body_bg, 3.0f),
+		.role_default = theme::ensure_contrast(theme::mix(base.panel_dim, base.fg_subtle, 0.30f), body_bg, 3.0f),
+		.ornament = theme::with_alpha(glint, (char)(dark ? 140 : 170)),
+		.ornament_soft = theme::with_alpha(groove, (char)(dark ? 105 : 58)),
+		.cover_bg = well,
+		.cover_ink = theme::ensure_contrast(ink, well_bg, 4.5f),
 		.radius = 22.0f,
 		.shadow_offset = 6.0f,
 		.has_shadow = true,
@@ -209,8 +252,7 @@ fn void clay_card_frame(CardFrame* f)
 	if (f.focused) pill_fill = theme::mix(pill_fill, look.focus, 0.07f);
 	s_rounded_rect(pill, pill_radius, pill_fill);
 	float glint_h = math::max(1.0f, 1.5f * f.px);
-	RLColor glint = f.focused
-		? theme::with_alpha(theme::mix(look.ornament, look.focus, 0.40f), 115)
+	RLColor glint = f.focused ? theme::with_alpha(theme::mix(look.ornament, look.focus, 0.40f), 115)
 		: theme::with_alpha(look.ornament, 82);
 	s_rounded_rect(
 		{
@@ -336,24 +378,86 @@ fn void clay_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	}
 }
 
+fn RLColor clay_folder_body(Theme* base)
+{
+	bool dark       = style_is_dark(base);
+	RLColor cluster = theme::blend(base.cluster_body, base.window_bg);
+	RLColor card    = theme::mix(cluster, base.card_body, 0.40f);
+	RLColor neutral = theme::mix(card, base.card_title, dark ? 0.18f : 0.12f);
+	RLColor tint    = theme::mix(base.surface_deep, base.palette_sky, dark ? 0.18f : 0.16f);
+	return style_polar_surface(base, neutral, tint, dark ? 0.20f : 0.22f);
+}
+
+fn RLColor clay_folder_panel(Theme* base)
+{
+	bool dark      = style_is_dark(base);
+	RLColor body   = clay_folder_body(base);
+	RLColor anchor = theme::mix(base.cluster_title, base.card_title, 0.40f);
+	anchor = theme::mix(anchor, body, 0.20f);
+	RLColor tint = theme::mix(base.surface_deep, base.palette_purple, dark ? 0.18f : 0.14f);
+	return style_polar_surface(base, anchor, tint, dark ? 0.22f : 0.20f);
+}
+
+fn RLColor clay_folder_inset(Theme* base)
+{
+	bool dark     = style_is_dark(base);
+	RLColor body  = clay_folder_body(base);
+	RLColor panel = clay_folder_panel(base);
+	RLColor seed  = theme::mix(body, panel, 0.35f);
+	seed = theme::mix(seed, base.surface_deep, dark ? 0.30f : 0.25f);
+	RLColor tint = theme::mix(base.surface_deep, base.palette_purple, dark ? 0.14f : 0.12f);
+	return style_polar_surface(base, seed, tint, dark ? 0.28f : 0.30f);
+}
+
+fn RLColor clay_folder_front(Theme* base)
+{
+	bool dark      = style_is_dark(base);
+	RLColor body   = clay_folder_body(base);
+	RLColor panel  = clay_folder_panel(base);
+	RLColor anchor = theme::mix(panel, body, dark ? 0.35f : 0.45f);
+	RLColor tint   = theme::mix(base.surface_deep, base.palette_sky, dark ? 0.20f : 0.16f);
+	return style_polar_surface(base, anchor, tint, dark ? 0.22f : 0.20f);
+}
+
+fn RLColor clay_folder_label(Theme* base)
+{
+	bool dark      = style_is_dark(base);
+	RLColor panel  = clay_folder_panel(base);
+	RLColor anchor = theme::mix(base.card_body, base.card_title, 0.45f);
+	anchor = theme::mix(anchor, panel, 0.20f);
+	RLColor tint = theme::mix(base.surface_deep, base.palette_sky, dark ? 0.16f : 0.12f);
+	return style_polar_surface(base, anchor, tint, dark ? 0.20f : 0.16f);
+}
+
 fn FolderLook clay_folder_look(Theme* base, skin::FolderStyle shape)
 {
-	RLColor accent = theme::ensure_contrast(CLAY_ACCENT, style_effective(CLAY_BODY, base), 3.0f);
+	bool dark        = style_is_dark(base);
+	RLColor body     = clay_folder_body(base);
+	RLColor panel    = clay_folder_panel(base);
+	RLColor inset    = clay_folder_inset(base);
+	RLColor front    = clay_folder_front(base);
+	RLColor label    = clay_folder_label(base);
+	RLColor body_bg  = style_effective(body, base);
+	RLColor panel_bg = style_effective(panel, base);
+	RLColor label_bg = style_effective(label, base);
+	RLColor accent   = clay_accent(base, body_bg);
+	RLColor glint    = clay_glint(base);
+	RLColor border   = theme::mix(base.cluster_border, base.card_border, 0.40f);
 	FolderLook look = {
 		.profile = StyleId.CLAY,
 		.style = shape,
-		.body = CLAY_BODY,
-		.panel = CLAY_TITLE,
-		.inset = CLAY_WELL,
-		.front = CLAY_FRONT,
-		.border = { 110, 116, 140, 90 },
-		.text = theme::ensure_contrast(CLAY_INK, style_effective(CLAY_TITLE, base), 4.5f),
-		.label = CLAY_LABEL,
-		.label_text = theme::ensure_contrast(CLAY_INK, style_effective(CLAY_LABEL, base), 4.5f),
+		.body = body,
+		.panel = panel,
+		.inset = inset,
+		.front = front,
+		.border = theme::with_alpha(border, (char)(dark ? 90 : 75)),
+		.text = theme::ensure_contrast(base.cluster_text, panel_bg, 4.5f),
+		.label = label,
+		.label_text = theme::ensure_contrast(base.card_text, label_bg, 4.5f),
 		.accent = accent,
-		.shadow = CLAY_SHADOW,
-		.sheet = CLAY_WELL,
-		.highlight = CLAY_GLINT,
+		.shadow = base.shadow,
+		.sheet = inset,
+		.highlight = theme::with_alpha(glint, (char)(dark ? 140 : 170)),
 		.led = accent,
 		.radius = 22.0f,
 		.wall = 14.0f,
@@ -391,19 +495,28 @@ fn void clay_folder_motif(FolderMotif* m)
 		h * 0.5f,
 		theme::with_alpha(m.look.highlight, 95)
 	);
+	float shadow_h = math::max(1.0f, 1.5f * m.px);
+	float shadow_y = body.y + body.height - shadow_h - 3.0f * m.px;
+	if (shadow_y > y + h && m.look.shadow.a != 0)
+	{
+		s_rounded_rect(
+			{ .x = body.x + pad_x, .y = shadow_y, .width = width, .height = shadow_h },
+			shadow_h * 0.5f,
+			theme::with_alpha(m.look.shadow, 54)
+		);
+	}
 }
 
 fn void clay_panel_ornament(Rect r, float radius, bool modal)
 {
 	(void)modal;
-	Theme* t    = theme::current();
-	bool dark   = theme::luminance(t.window_bg) < 0.35f;
+	Theme* t    = theme::base();
+	bool dark   = style_is_dark(t);
 	float inset = radius + 4.0f;
 	float h     = math::max(1.0f, 2.0f);
 	float width = r.width - inset * 2.0f;
 	if (width <= 0.0f) return;
-	RLColor hi = dark
-		? theme::with_alpha(theme::mix(t.panel_text, (RLColor) { 255, 255, 255, 255 }, 0.25f), 34)
-		: theme::with_alpha((RLColor) { 255, 255, 255, 255 }, 150);
+	RLColor seed = dark ? theme::mix(t.card_text, t.fg_subtle, 0.25f) : theme::mix(t.card_title, t.card_body, 0.65f);
+	RLColor hi   = theme::with_alpha(seed, (char)(dark ? 34 : 150));
 	s_rounded_rect({ .x = r.x + inset, .y = r.y + 2.5f, .width = width, .height = h }, h * 0.5f, hi);
 }
