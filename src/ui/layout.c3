@@ -291,25 +291,53 @@ fn void panel_docked_border(Rect r, float radius, float thickness, RLColor color
 	docked_arc_border({ r.x + r.width - rad, r.y + rad }, rad - thickness * 0.5f, 270.0f, 360.0f, thickness, color);
 }
 
+enum PanelDrawLayer : int
+{
+	SURFACE,
+	SIDEBAR,
+	ORNAMENT,
+	BORDER,
+}
+
+const PanelDrawLayer[] PANEL_WITH_SIDEBAR_LAYERS = {
+	PanelDrawLayer.SURFACE,
+	PanelDrawLayer.SIDEBAR,
+	PanelDrawLayer.ORNAMENT,
+	PanelDrawLayer.BORDER,
+};
+
 fn void panel_sidebar_surface(Rect sidebar, Rect panel, PanelStyle style)
 {
 	if (sidebar.width <= 0.0f || sidebar.height <= 0.0f) return;
-	style::StyleGeometry geometry = style::geometry();
 	rl::begin_scissor_mode((int)sidebar.x, (int)sidebar.y, (int)sidebar.width, (int)sidebar.height);
 	surface_draw(panel, style.header_bg, style.radius, skin::SurfaceId.PANEL_HEADER);
-	style::panel_ornament(panel, style.radius, style.shadow_enabled);
 	rl::end_scissor_mode();
+}
+
+fn void panel_shadow_draw(Rect r, PanelStyle style)
+{
+	if (!style.shadow_enabled) return;
+	RLColor shadow = style.shadow;
+	int alpha      = ((int)shadow[3] & 0xFF);
+	if (alpha < 50) alpha = 50;
+	shadow[3] = (char)alpha;
+	panel_shadow_styled(r, style.radius, shadow);
+}
+
+fn void panel_border_draw(Rect r, PanelStyle style)
+{
+	style::StyleGeometry geometry = style::geometry();
 	if (geometry.panel_border)
 	{
-		rounded_rect_lines(panel, style.radius, geometry.panel_border_width, style.border);
+		rounded_rect_lines(r, style.radius, geometry.panel_border_width, style.border);
 	}
 }
 
 fn void panel_draw(Rect r, PanelStyle style)
 {
-	style::StyleGeometry geometry = style::geometry();
 	if (style.docked_bottom)
 	{
+		style::StyleGeometry geometry = style::geometry();
 		surface_draw_top(r, style.fill, style.radius, style.surface);
 		if (geometry.panel_border)
 		{
@@ -318,19 +346,33 @@ fn void panel_draw(Rect r, PanelStyle style)
 		style::panel_ornament(r, style.radius, false);
 		return;
 	}
-	if (style.shadow_enabled)
-	{
-		RLColor shadow = style.shadow;
-		int alpha      = ((int)shadow[3] & 0xFF);
-		if (alpha < 50) alpha = 50;
-		shadow[3] = (char)alpha;
-		panel_shadow_styled(r, style.radius, shadow);
-	}
+	panel_shadow_draw(r, style);
 	surface_draw(r, style.fill, style.radius, style.surface);
 	style::panel_ornament(r, style.radius, style.shadow_enabled);
-	if (geometry.panel_border)
+	panel_border_draw(r, style);
+}
+
+fn void panel_draw_with_sidebar(Rect r, Rect sidebar, PanelStyle style)
+{
+	if (style.docked_bottom)
 	{
-		rounded_rect_lines(r, style.radius, geometry.panel_border_width, style.border);
+		panel_draw(r, style);
+		return;
+	}
+	panel_shadow_draw(r, style);
+	for (usz i = 0; i < PANEL_WITH_SIDEBAR_LAYERS.len; i++)
+	{
+		switch (PANEL_WITH_SIDEBAR_LAYERS[i])
+		{
+			case PanelDrawLayer.SURFACE:
+				surface_draw(r, style.fill, style.radius, style.surface);
+			case PanelDrawLayer.SIDEBAR:
+				panel_sidebar_surface(sidebar, r, style);
+			case PanelDrawLayer.ORNAMENT:
+				style::panel_ornament(r, style.radius, style.shadow_enabled);
+			case PanelDrawLayer.BORDER:
+				panel_border_draw(r, style);
+		}
 	}
 }
 

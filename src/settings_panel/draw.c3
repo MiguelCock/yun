@@ -37,9 +37,79 @@ fn RLColor key_card_fill(ui::ControlState state)
 	);
 }
 
+fn bool key_card_state_selected(ui::ControlState state)
+{
+	return state == ui::ControlState.SELECTED || state == ui::ControlState.TOGGLED;
+}
+
+fn RLColor key_card_text_color(ui::ControlState state, RLColor fill, Theme* t)
+{
+	RLColor base = key_card_state_selected(state) ? t.selection_text : t.control_text;
+	return theme::ensure_contrast(base, fill, 4.5f);
+}
+
+fn RLColor key_card_secondary_color(ui::ControlState state, RLColor fill, Theme* t)
+{
+	RLColor base = key_card_state_selected(state) ? t.selection_text : t.panel_dim;
+	return theme::ensure_contrast(base, fill, 4.5f);
+}
+
+fn RLColor key_card_source_color(ui::ControlState state, RLColor fill, String source, Theme* t)
+{
+	RLColor base = key_card_state_selected(state)
+		? t.selection_text
+		: (source.compare_to("default") == 0 ? t.panel_dim : t.header_text);
+	return theme::ensure_contrast(base, fill, 4.5f);
+}
+
+fn RLColor key_card_accent_color(RLColor fill, Theme* t)
+{
+	return theme::ensure_contrast(t.panel_match, fill, 4.5f);
+}
+
+fn RLColor skin_row_fill(ui::ControlState state)
+{
+	return ui::list_row_fill(state, ui::list_row_style());
+}
+
+fn RLColor skin_edit_value_color(ui::ControlState state)
+{
+	Theme* t = theme::current();
+	return theme::ensure_contrast(t.panel_match, skin_row_fill(state), 4.5f);
+}
+
+fn ui::ButtonStyle nav_button_style(bool active)
+{
+	ui::ButtonStyle button = ui::button_style();
+	if (!active)
+	{
+		Theme* t     = theme::current();
+		RLColor text = theme::ensure_contrast(t.panel_dim, button.normal, 4.5f);
+		text = theme::ensure_contrast(text, button.hover, 4.5f);
+		text = theme::ensure_contrast(text, button.pressed, 4.5f);
+		button.text = text;
+	}
+	return button;
+}
+
+fn ui::ChipStyle key_filter_chip_style(bool active)
+{
+	ui::ChipStyle style = ui::chip_style();
+	style.padding_x = (float)ui::px(20) * 0.5f;
+	if (!active)
+	{
+		Theme* t     = theme::current();
+		RLColor text = theme::ensure_contrast(t.panel_dim, style.bg, 4.5f);
+		text = theme::ensure_contrast(text, style.hover, 4.5f);
+		text = theme::ensure_contrast(text, style.pressed, 4.5f);
+		style.text = text;
+	}
+	return style;
+}
+
 fn void draw_row_fill(Rect r, ui::ControlState state)
 {
-	RLColor fill = ui::list_row_fill(state, ui::list_row_style());
+	RLColor fill = skin_row_fill(state);
 	if (fill[3] != 0) ui::row(r, fill);
 }
 
@@ -118,15 +188,12 @@ fn void Panel.draw_key_filters(&self, RLFont font)
 {
 	RLVector2 mouse = rl::get_mouse_position();
 	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	Theme* t        = theme::current();
 	for (int i = 0; i < (int)KEY_FILTER_LABELS.len; i++)
 	{
 		Rect r                 = self.filter_rect(i);
 		bool active            = (int)self.key_filter == i;
 		ui::ControlState state = ui::control_state_full(r, mouse, mouse_down, true, false, active, false);
-		ui::ChipStyle style    = ui::chip_style();
-		style.padding_x = (float)ui::px(20) * 0.5f;
-		if (!active) style.text = theme::ensure_contrast(t.panel_dim, style.bg, 4.5f);
+		ui::ChipStyle style    = key_filter_chip_style(active);
 		ui::chip_draw(font, r, key_filter_label((KeyFilter)i), (float)ui::tpx(14), state, style);
 	}
 }
@@ -158,16 +225,14 @@ fn void Panel.draw_key_card(
 	{
 		ui::rounded_rect_lines(card, ui::row_radius(), 1.0f, button.border);
 	}
-	RLColor primary   = selected ? t.selection_text : t.control_text;
-	RLColor secondary = selected ? t.selection_text : t.panel_dim;
+	RLColor primary   = key_card_text_color(state, card_fill, t);
+	RLColor secondary = key_card_secondary_color(state, card_fill, t);
 
 	String source        = self.binding_source(id, config);
 	float source_size    = (float)ui::tpx(13);
 	float source_width   = ui::measure_text(font, source, source_size);
 	float pad            = (float)ui::px(10);
-	RLColor source_color = selected
-		? t.selection_text
-		: (source.compare_to("default") == 0 ? t.panel_dim : t.header_text);
+	RLColor source_color = key_card_source_color(state, card_fill, source, t);
 	ui::text_draw(
 		font,
 		source,
@@ -227,7 +292,7 @@ fn void Panel.draw_key_card(
 			card.x + card.width - pad - marker_w,
 			card.y + (float)ui::px(50),
 			marker_size,
-			theme::ensure_contrast(t.panel_match, card_fill, 4.5f)
+			key_card_accent_color(card_fill, t)
 		);
 	}
 }
@@ -314,7 +379,7 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 				r.x + (float)ui::px(10),
 				r.y + (float)ui::px(9),
 				(float)ui::tpx(17),
-				selected ? t.selection_text : t.control_text
+				key_card_text_color(state, fill, t)
 			);
 			continue;
 		}
@@ -323,7 +388,16 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 	rl::end_scissor_mode();
 }
 
-fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool selected, float y, config::Config* config)
+fn void Panel.draw_skin_row(
+	&self,
+	RLFont font,
+	Rect panel,
+	Row row,
+	bool selected,
+	ui::ControlState row_state,
+	float y,
+	config::Config* config
+)
 {
 	SkinItem item = row.skin;
 	String label  = skin_item_label(item);
@@ -380,7 +454,12 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		{
 			self.skin_value_text(&value_text, item, config);
 		}
-		float value_size = (float)ui::tpx(20);
+		float value_size    = (float)ui::tpx(20);
+		RLColor value_color = selected ? t.selection_text : t.panel_dim;
+		if (self.skin_editing && self.skin_edit_item == item)
+		{
+			value_color = skin_edit_value_color(row_state);
+		}
 		if (ui::measure_text(font, value_text.str_view(), value_size) > (float)ui::px(240))
 		{
 			ui::text_draw_elided(
@@ -390,7 +469,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				y + (float)ui::px(6),
 				value_size,
 				(float)ui::px(240),
-				selected ? t.selection_text : t.panel_dim
+				value_color
 			);
 		}
 		else
@@ -402,9 +481,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				panel.x + panel.width - (float)ui::px(PADDING) - width,
 				y + (float)ui::px(6),
 				value_size,
-				self.skin_editing && self.skin_edit_item == item
-					? t.panel_match
-					: (selected ? t.selection_text : t.panel_dim)
+				value_color
 			);
 		}
 		value_text.free();
@@ -466,15 +543,16 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 			y += row_height;
 			continue;
 		}
-		bool selected = index == self.selected;
+		bool selected              = index == self.selected;
+		ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
 		Rect row_rect = {
 			.x = panel.x + 2.0f,
 			.y = y,
 			.width = panel.width - 4.0f,
 			.height = row_height,
 		};
-		draw_row_fill(row_rect, row_control_state(selected, index == hover_row, mouse_down));
-		if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, y, config);
+		draw_row_fill(row_rect, row_state);
+		if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, row_state, y, config);
 		y += row_height;
 	}
 	if (clipped) rl::end_scissor_mode();
@@ -491,8 +569,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	RLVector2 mouse            = rl::get_mouse_position();
 	bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::PanelStyle modal_style = ui::modal_style();
-	ui::panel_draw(outer, modal_style);
-	ui::panel_sidebar_surface(sidebar, outer, modal_style);
+	ui::panel_draw_with_sidebar(outer, sidebar, modal_style);
 	float border_inset = ui::panel_border_inset();
 	ui::separator_v(
 		{
@@ -518,9 +595,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		Rect pr                = self.page_rect(i);
 		bool active            = i == (int)self.page;
 		ui::ControlState state = ui::control_state_full(pr, mouse, mouse_down, true, false, active, false);
-		ui::ButtonStyle button = ui::button_style();
-		if (!active) button.text = theme::ensure_contrast(t.panel_dim, button.normal, 4.5f);
-		RLColor text_color = ui::button_text_color(state, button);
+		ui::ButtonStyle button = nav_button_style(active);
+		RLColor text_color     = ui::button_text_color(state, button);
 		ui::button_surface(pr, state, button);
 		float icon_size = icons::icon_size(16);
 		icons::draw(
