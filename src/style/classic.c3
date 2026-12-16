@@ -6,19 +6,105 @@ import std::math::geometry;
 import yun::skin;
 import yun::theme;
 
+fn RLColor classic_card_body(Theme* base)
+{
+	return style_polar_surface(base, base.card_body, base.surface_deep, 0.08f);
+}
+
+fn RLColor classic_card_title(Theme* base)
+{
+	return style_polar_surface(base, base.card_title, base.card_body, 0.16f);
+}
+
 fn void classic_profile_theme(Theme* base, Theme* out)
 {
+	bool dark              = style_is_dark(base);
 	RLColor eff_panel_base = style_effective(base.panel_bg, base);
 	RLColor accent         = theme::ensure_contrast(base.card_focus, eff_panel_base, 3.0f);
-	style_prepare_chrome(base, out, accent, base.panel_bg, 0.0f, 0.0f, 0.12f, 255, 255);
+	RLColor tint           = base.surface_deep;
+	float surface_mix      = dark ? 0.16f : 0.10f;
+	float header_mix       = dark ? 0.12f : 0.08f;
+	float border_mix       = 0.10f;
+	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, border_mix, 255, 255);
+
+	RLColor panel     = style_polar_surface(base, base.panel_bg, tint, surface_mix);
+	RLColor panel_alt = style_polar_surface(base, base.panel_bg_alt, tint, surface_mix * 0.55f);
+	RLColor header    = style_polar_surface(base, base.header_bg, tint, header_mix);
+	RLColor topbar    = style_polar_surface(base, base.topbar_bg, tint, header_mix);
+	out.panel_bg = theme::with_alpha(panel, 255);
+	out.panel_bg_alt = panel_alt;
+	out.header_bg = theme::with_alpha(header, 255);
+	out.topbar_bg = theme::with_alpha(topbar, 255);
+
 	RLColor eff_panel  = style_effective(out.panel_bg, base);
+	RLColor eff_alt    = style_effective(out.panel_bg_alt, base);
 	RLColor eff_header = style_effective(out.header_bg, base);
 	RLColor eff_topbar = style_effective(out.topbar_bg, base);
+
 	out.panel_border = theme::ensure_contrast(out.panel_border, eff_panel, 1.5f);
 	out.header_border = theme::ensure_contrast(out.header_border, eff_header, 1.4f);
 	out.topbar_border = theme::ensure_contrast(out.topbar_border, eff_topbar, 1.4f);
 	out.separator = theme::ensure_contrast(out.separator, eff_panel, 1.35f);
+	out.focus_ring = theme::ensure_contrast(accent, eff_panel, 3.0f);
+	out.card_focus = out.focus_ring;
+	out.accent_text = theme::best_ink(out.focus_ring);
+	out.panel_text = theme::ensure_contrast(base.panel_text, eff_panel, 4.5f);
+	out.panel_dim = theme::ensure_contrast(base.panel_dim, eff_panel, 3.2f);
+	out.panel_disabled = theme::ensure_contrast(base.panel_disabled, eff_panel, 2.2f);
+	out.panel_header = theme::ensure_contrast(theme::mix(out.panel_text, accent, 0.30f), eff_panel, 4.5f);
+	out.panel_caret = out.panel_text;
+	out.panel_match = theme::ensure_contrast(base.panel_match, eff_panel, 3.0f);
+
+	RLColor field = style_polar_surface(base, base.panel_field, tint, surface_mix * 0.35f);
+	out.panel_field = theme::blend(field, eff_panel);
+	out.control_bg = out.panel_field;
+	out.control_hover = theme::mix(out.control_bg, accent, 0.12f);
+	out.control_pressed = theme::mix(out.control_bg, accent, 0.30f);
+	out.control_selected = theme::mix(out.control_bg, accent, 0.24f);
+	out.control_toggled = theme::mix(out.control_bg, accent, 0.18f);
+	out.control_disabled = theme::blend(out.panel_bg_alt, eff_panel);
+	out.control_text = theme::ensure_contrast(out.panel_text, out.control_bg, 4.5f);
+	out.control_text_disabled = theme::ensure_contrast(out.panel_disabled, out.control_bg, 2.5f);
 	out.control_border = theme::ensure_contrast(out.control_border, out.control_bg, 1.6f);
+	out.chip_bg = style_polar_surface(base, out.panel_bg_alt, tint, 0.12f);
+	out.findbar_chip = out.chip_bg;
+	out.panel_selected = theme::mix(out.control_bg, accent, 0.24f);
+	out.list_selected = out.panel_selected;
+	out.list_hover = theme::mix(eff_panel, out.panel_text, 0.08f);
+	out.list_text = out.panel_text;
+	out.list_text_disabled = out.panel_disabled;
+	out.selection_text = theme::ensure_contrast(out.panel_text, out.panel_selected, 4.5f);
+	out.header_text = theme::ensure_contrast(theme::mix(out.panel_text, accent, 0.25f), eff_header, 4.5f);
+	out.topbar_text = theme::ensure_contrast(base.topbar_text, eff_topbar, 4.5f);
+	out.topbar_disabled = theme::ensure_contrast(base.topbar_disabled, eff_topbar, 3.0f);
+	out.topbar_name = theme::ensure_contrast(theme::mix(out.topbar_text, accent, 0.35f), eff_topbar, 4.5f);
+	out.topbar_error = theme::ensure_contrast(base.topbar_error, eff_topbar, 3.5f);
+	out.topbar_warning = theme::ensure_contrast(base.topbar_warning, eff_topbar, 3.5f);
+	out.topbar_button = theme::mix(eff_topbar, out.topbar_text, 0.08f);
+	out.topbar_hover = theme::mix(out.topbar_button, accent, 0.22f);
+	RLColor tooltip_fill = style_polar_surface(base, base.tooltip_bg, tint, surface_mix * 0.5f);
+	out.tooltip_bg = theme::blend(tooltip_fill, eff_panel);
+	out.tooltip_border = out.panel_border;
+	out.tooltip_text = theme::ensure_contrast(base.tooltip_text, out.tooltip_bg, 4.5f);
+	out.tooltip_shortcut_bg = out.panel_selected;
+	out.tooltip_shortcut_text = theme::ensure_contrast(out.panel_text, out.tooltip_shortcut_bg, 4.5f);
+	out.notice_bg = theme::with_alpha(eff_panel, 235);
+	out.notice_text = out.panel_text;
+	out.loading_panel = out.panel_bg;
+	out.loading_border = out.panel_border;
+	out.loading_title = out.header_text;
+	out.loading_status = out.panel_dim;
+	out.loading_hint = out.panel_dim;
+	out.minimap_bg = theme::with_alpha(eff_panel, 230);
+	out.minimap_border = out.panel_border;
+	out.minimap_cluster = theme::with_alpha(out.focus_ring, 160);
+	out.minimap_card = theme::mix(out.panel_text, out.focus_ring, 0.4f);
+	out.minimap_viewport = out.panel_text;
+	out.hover_code = theme::ensure_contrast(base.hover_code, eff_alt, 3.5f);
+	out.hover_code_bg = style_polar_surface(base, out.panel_bg_alt, tint, 0.15f);
+	out.hover_heading = theme::ensure_contrast(base.hover_heading, eff_alt, 3.5f);
+	out.icon_tint = out.panel_text;
+	out.shadow = base.shadow;
 }
 
 fn StyleGeometry classic_geometry()
@@ -37,39 +123,41 @@ fn StyleGeometry classic_geometry()
 
 fn void classic_card_theme(Theme* base, Theme* out)
 {
-	RLColor body   = base.card_body;
+	RLColor body   = classic_card_body(base);
+	RLColor title  = classic_card_title(base);
 	RLColor border = theme::ensure_contrast(base.card_border, body, 1.6f);
 	RLColor accent = theme::ensure_contrast(base.card_focus, body, 3.0f);
-	style_prepare_content_theme(base, out, body, base.card_title, border, base.card_text, accent);
+	style_prepare_content_theme(base, out, body, title, border, base.card_text, accent);
 }
 
 fn CardLook classic_card_look(Theme* base)
 {
-	RLColor body     = base.card_body;
-	RLColor title    = base.card_title;
+	RLColor body     = classic_card_body(base);
+	RLColor title    = classic_card_title(base);
+	RLColor title_bg = style_effective(title, base);
 	RLColor border   = theme::ensure_contrast(base.card_border, body, 1.6f);
 	RLColor accent   = theme::ensure_contrast(base.card_focus, body, 3.0f);
 	RLColor ink      = theme::ensure_contrast(base.card_text, body, 4.5f);
-	RLColor ui_text  = theme::ensure_contrast(base.card_focus, title, 3.0f);
-	RLColor document = theme::ensure_contrast(theme::mix(base.syn_constant, base.syn_function, 0.5f), body, 3.0f);
+	RLColor ui_text  = theme::ensure_contrast(theme::mix(base.card_text, accent, 0.35f), title_bg, 3.0f);
+	RLColor dirty    = theme::ensure_contrast(theme::mix(base.card_dirty, base.palette_yellow, 0.35f), title_bg, 3.0f);
 	return {
 		.body = body,
 		.title = title,
 		.border = border,
 		.focus = accent,
 		.text = ink,
-		.text_dim = theme::ensure_contrast(base.panel_dim, body, 3.2f),
+		.text_dim = theme::ensure_contrast(theme::mix(base.card_text, body, 0.42f), body, 3.2f),
 		.ui_text = ui_text,
 		.ui_hover = theme::mix(title, accent, 0.16f),
 		.ui_pressed = theme::mix(title, accent, 0.30f),
 		.accent = accent,
-		.dirty = theme::ensure_contrast(base.card_dirty, title, 3.0f),
-		.shadow = { 0, 0, 0, 0 },
-		.role_secret = theme::ensure_contrast(base.diag_error, body, 3.0f),
-		.role_image = theme::ensure_contrast(base.diag_info, body, 3.0f),
-		.role_document = document,
-		.role_config = theme::ensure_contrast(base.diag_warning, body, 3.0f),
-		.role_default = theme::ensure_contrast(base.panel_dim, body, 3.0f),
+		.dirty = dirty,
+		.shadow = theme::with_alpha(base.shadow, 0),
+		.role_secret = theme::ensure_contrast(base.palette_red, body, 3.0f),
+		.role_image = theme::ensure_contrast(base.palette_blue, body, 3.0f),
+		.role_document = theme::ensure_contrast(base.palette_purple, body, 3.0f),
+		.role_config = theme::ensure_contrast(base.palette_orange, body, 3.0f),
+		.role_default = theme::ensure_contrast(base.palette_green, body, 3.0f),
 		.ornament = ui_text,
 		.ornament_soft = theme::with_alpha(border, 120),
 		.cover_bg = body,
@@ -168,15 +256,18 @@ fn void classic_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 
 fn FolderLook classic_folder_look(Theme* base, skin::FolderStyle shape)
 {
-	RLColor window    = base.window_bg;
-	RLColor body      = theme::blend(base.cluster_body, window);
-	RLColor panel     = theme::mix(base.cluster_title, window, 0.25f);
-	RLColor inset     = theme::mix(body, window, 0.45f);
-	RLColor front     = theme::mix(base.cluster_title, body, 0.30f);
-	RLColor eff_body  = style_effective(body, base);
-	RLColor eff_panel = style_effective(panel, base);
-	RLColor accent    = theme::ensure_contrast(base.card_focus, eff_body, 3.0f);
-	RLColor text      = theme::ensure_contrast(base.cluster_text, eff_panel, 4.5f);
+	RLColor cluster_body = theme::blend(base.cluster_body, base.window_bg);
+	RLColor body         = style_polar_surface(base, cluster_body, base.surface_deep, 0.12f);
+	RLColor panel        = style_polar_surface(base, base.cluster_title, base.card_body, 0.20f);
+	RLColor inset        = style_polar_surface(base, body, base.surface_deep, 0.32f);
+	RLColor front        = style_polar_surface(base, base.cluster_title, base.palette_blue, 0.14f);
+	RLColor sheet        = style_polar_surface(base, base.panel_bg_alt, base.surface_deep, 0.12f);
+	RLColor eff_body     = style_effective(body, base);
+	RLColor eff_panel    = style_effective(panel, base);
+	RLColor accent       = theme::ensure_contrast(base.card_focus, eff_body, 3.0f);
+	RLColor text         = theme::ensure_contrast(base.cluster_text, eff_panel, 4.5f);
+	RLColor border       = theme::ensure_contrast(theme::mix(base.cluster_border, accent, 0.10f), eff_body, 1.6f);
+	RLColor led          = theme::ensure_contrast(base.success, eff_body, 3.0f);
 	FolderLook look = {
 		.profile = StyleId.CLASSIC,
 		.style = shape,
@@ -184,15 +275,15 @@ fn FolderLook classic_folder_look(Theme* base, skin::FolderStyle shape)
 		.panel = panel,
 		.inset = inset,
 		.front = front,
-		.border = theme::ensure_contrast(base.cluster_border, eff_body, 1.6f),
+		.border = border,
 		.text = text,
 		.label = accent,
 		.label_text = theme::best_ink(accent),
 		.accent = accent,
-		.shadow = { 0, 0, 0, 0 },
-		.sheet = base.panel_bg_alt,
+		.shadow = theme::with_alpha(base.shadow, 0),
+		.sheet = sheet,
 		.highlight = theme::with_alpha(text, 70),
-		.led = accent,
+		.led = led,
 		.radius = 3.0f,
 		.wall = 10.0f,
 		.tab = true,
