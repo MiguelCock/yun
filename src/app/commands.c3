@@ -1148,6 +1148,11 @@ fn void run_command(commands::CommandId id, App* app)
 					is.related_only,
 					settings::SettingLayer.GLOBAL
 				);
+				app.config.settings.set_bool(
+					settings::SettingId.ARROWS_DRAW_ON_TOP,
+					is.draw_on_top,
+					settings::SettingLayer.GLOBAL
+				);
 				return;
 			}
 		case commands::CommandId.QUIT:

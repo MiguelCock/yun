@@ -8,6 +8,7 @@ import raylib6::rl;
 import tree_sitter;
 import yun::language;
 import yun::project;
+import yun::skin;
 import yun::test_support;
 
 fn void test_extract_c3_module_and_imports()
@@ -1203,20 +1204,28 @@ fn void test_draw_on_top_toggle()
 	set_draw_on_top(false);
 	assert(!draw_on_top());
 }
-fn void test_arrow_mode_cycles_off_related_all()
+fn void test_arrow_mode_cycles_off_related_all_and_on_top()
 {
 	defer test_support::reset_imports();
 	ImportSettings s = settings();
 	s.enabled = false;
 	s.related_only = true;
+	s.draw_on_top = false;
 	set_settings(s);
 	assert(mode() == ArrowMode.OFF);
 	cycle_mode();
 	assert(mode() == ArrowMode.RELATED);
+	assert(!draw_on_top());
 	cycle_mode();
 	assert(mode() == ArrowMode.ALL);
+	assert(!draw_on_top());
+	cycle_mode();
+	assert(mode() == ArrowMode.ALL_ON_TOP);
+	assert(draw_on_top());
+	assert(mode_name().compare_to("all on top") == 0);
 	cycle_mode();
 	assert(mode() == ArrowMode.OFF);
+	assert(!draw_on_top());
 }
 fn void test_import_route_cache_hits_and_tracks_moves()
 {
@@ -1460,5 +1469,42 @@ fn void test_import_worker_extract_cache_reuses_parser_and_queries()
 		free_refs(mem, &second);
 		second.free();
 		if (module_second.len) module_second.free(mem);
+	};
+}
+
+fn void test_closed_card_arrow_route_uses_effective_rect_and_cache_invalidates()
+{
+	@pool()
+	{
+		test_support::reset_skin(mem);
+		defer skin::shutdown();
+		project::Project p;
+		p.init(mem);
+		if (p.root.len) p.root.free(mem);
+		p.root = (Path)"/root".copy(mem);
+		int a = p.append_card("/root/a.ts", { 0.0f, 0.0f });
+		int b = p.append_card("/root/b.ts", { 0.0f, 0.0f });
+		p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 240.0f };
+		p.cards[b].rect = { .x = 300.0f, .y = 0.0f, .width = 100.0f, .height = 240.0f };
+		p.cards[a].open = false;
+		p.cards[b].open = false;
+		Rect source = p.cards[a].effective_rect();
+		Rect target = p.cards[b].effective_rect();
+		assert(source.height > 0.0f && target.height > 0.0f);
+		ImportEdge edge = { .source_card = a, .target_card = b, .count = 1 };
+		EdgeRoute route;
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert_orthogonal(&route);
+		assert(route.points[0][0] == source.x + source.width);
+		assert(route.points[0][1] == source.y + source.height * 0.5f);
+		assert(route.points[(usz)route.count - 1][0] == target.x);
+		assert(route.points[(usz)route.count - 1][1] == target.y + target.height * 0.5f);
+
+		p.cards[a].open = true;
+		p.cards[b].open = true;
+		Rect open_source = p.cards[a].effective_rect();
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert(route.points[0][1] == open_source.y + open_source.height * 0.5f);
+		p.destroy();
 	};
 }

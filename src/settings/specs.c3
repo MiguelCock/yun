@@ -96,6 +96,7 @@ enum SettingId : int
 	MINIMAP_ZOOM_THRESHOLD,
 	ARROWS_ENABLED,
 	ARROWS_RELATED_ONLY,
+	ARROWS_DRAW_ON_TOP,
 	ARROWS_MIN_ZOOM,
 	ARROWS_LABELS,
 	ARROWS_LINE_THICKNESS,
@@ -813,6 +814,14 @@ const SettingSpec[] SETTINGS = {
 		.description = "Draw arrows only for the selected, focused, or hovered card.",
 		.kind = SettingKind.BOOL,
 		.fallback = { .b = true },
+	},
+	{
+		.section = "arrows",
+		.key = "draw_on_top",
+		.label = "Draw arrows on top",
+		.description = "In all-connections mode, draw arrows above cards.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
 	},
 	{
 		.section = "arrows",

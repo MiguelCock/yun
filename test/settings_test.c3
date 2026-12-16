@@ -356,6 +356,7 @@ fn void test_arrows_defaults()
 {
 	assert(SETTINGS[(int)SettingId.ARROWS_ENABLED].fallback.b);
 	assert(SETTINGS[(int)SettingId.ARROWS_RELATED_ONLY].fallback.b);
+	assert(!SETTINGS[(int)SettingId.ARROWS_DRAW_ON_TOP].fallback.b);
 	assert(SETTINGS[(int)SettingId.ARROWS_MIN_ZOOM].fallback.f == 0.05);
 	assert(SETTINGS[(int)SettingId.ARROWS_LABELS].fallback.b);
 	assert(SETTINGS[(int)SettingId.ARROWS_LINE_THICKNESS].fallback.f == 2.0);

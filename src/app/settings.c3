@@ -339,6 +339,7 @@ fn void apply_settings(
 	imports::ImportSettings is = imports::settings();
 	is.enabled = config.settings.get_bool(settings::SettingId.ARROWS_ENABLED);
 	is.related_only = config.settings.get_bool(settings::SettingId.ARROWS_RELATED_ONLY);
+	is.draw_on_top = config.settings.get_bool(settings::SettingId.ARROWS_DRAW_ON_TOP);
 	is.min_zoom = (float)config.settings.get_float(settings::SettingId.ARROWS_MIN_ZOOM);
 	is.labels = config.settings.get_bool(settings::SettingId.ARROWS_LABELS);
 	is.line_thickness = (float)config.settings.get_float(settings::SettingId.ARROWS_LINE_THICKNESS);

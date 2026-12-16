@@ -113,8 +113,8 @@ fn bool edge_route(project::Project* project, ImportEdge* edge, float zoom, Edge
 	out.count = 0;
 	if (edge.source_card < 0 || edge.source_card >= (int)project.cards.len()) return false;
 	if (edge.target_card < 0 || edge.target_card >= (int)project.cards.len()) return false;
-	Rect source = project.cards[edge.source_card].rect;
-	Rect target = project.cards[edge.target_card].rect;
+	Rect source = project.cards[edge.source_card].effective_rect();
+	Rect target = project.cards[edge.target_card].effective_rect();
 	if (source.width <= 0.0f || source.height <= 0.0f) return false;
 	if (target.width <= 0.0f || target.height <= 0.0f) return false;
 	if (project::rect_intersects(source, target)) return false;
@@ -269,8 +269,8 @@ fn bool edge_visible(project::Project* project, ImportEdge* edge, Rect visible)
 	if (edge.source_card < 0 || edge.source_card >= (int)project.cards.len()) return false;
 	if (edge.target_card < 0 || edge.target_card >= (int)project.cards.len()) return false;
 	if (!project.card_visible(edge.source_card) || !project.card_visible(edge.target_card)) return false;
-	Rect source = project.cards[edge.source_card].rect;
-	Rect target = project.cards[edge.target_card].rect;
+	Rect source = project.cards[edge.source_card].effective_rect();
+	Rect target = project.cards[edge.target_card].effective_rect();
 	return project::rect_intersects(source, visible) && project::rect_intersects(target, visible);
 }
 
@@ -305,8 +305,8 @@ fn bool ImportIndex.edge_route_cached(
 		&& entry.stub == stub;
 	if (matches && source_ok && target_ok)
 	{
-		Rect source = project.cards[edge.source_card].rect;
-		Rect target = project.cards[edge.target_card].rect;
+		Rect source = project.cards[edge.source_card].effective_rect();
+		Rect target = project.cards[edge.target_card].effective_rect();
 		matches = route_rect_equal(entry.source_rect, source) && route_rect_equal(entry.target_rect, target);
 	}
 	if (!matches)
@@ -320,8 +320,8 @@ fn bool ImportIndex.edge_route_cached(
 		entry.zoom = zoom;
 		entry.arrowhead_size = arrowhead;
 		entry.stub = stub;
-		if (source_ok) entry.source_rect = project.cards[edge.source_card].rect;
-		if (target_ok) entry.target_rect = project.cards[edge.target_card].rect;
+		if (source_ok) entry.source_rect = project.cards[edge.source_card].effective_rect();
+		if (target_ok) entry.target_rect = project.cards[edge.target_card].effective_rect();
 		(void)edge_route(project, edge, zoom, &entry.route);
 		entry.length = route_length(&entry.route);
 		self.route_cache_builds++;
