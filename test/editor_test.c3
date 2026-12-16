@@ -687,6 +687,23 @@ fn void test_region_at()
 	assert(region_at(&card, { 100.0f, 120.0f }, metrics, camera) == CardRegion.NONE);
 	assert(region_at(&card, { 100.0f, 10.0f }, metrics, camera) == CardRegion.TITLE);
 }
+fn void test_region_at_hides_unfit_title_buttons()
+{
+	EditorMetrics metrics = { .char_width = 8.0f, .line_height = 16.0f, .padding_x = 8.0f, .padding_y = 6.0f };
+	RLCamera2D camera     = { .offset = { 0.0f, 0.0f }, .target = { 0.0f, 0.0f }, .rotation = 0.0f, .zoom = 1.0f };
+	FileCard card = {
+		.rect = { .x = 0.0f, .y = 0.0f, .width = 80.0f, .height = 160.0f },
+		.open = true,
+		.path = (Path)"note.md",
+	};
+	assert(region_at(&card, { 9.0f, 10.0f }, metrics, camera) == CardRegion.TITLE);
+	assert(region_at(&card, { 38.0f, 10.0f }, metrics, camera) == CardRegion.MAXIMIZE);
+	assert(region_at(&card, { 67.0f, 10.0f }, metrics, camera) == CardRegion.MINIMIZE);
+	card.path = (Path)"main.c3";
+	assert(region_at(&card, { 38.0f, 10.0f }, metrics, camera) == CardRegion.MAXIMIZE);
+	assert(region_at(&card, { 9.0f, 10.0f }, metrics, camera) == CardRegion.TITLE);
+}
+
 fn void test_diagnostic_offsets()
 {
 	@pool()

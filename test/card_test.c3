@@ -1,6 +1,15 @@
 module yun::card @test;
 
+import raylib6::rl;
+import std::io::path;
+import std::math;
 import std::math::geometry;
+import yun::settings;
+import yun::skin;
+import yun::style;
+import yun::test_support;
+import yun::theme;
+import yun::ui;
 
 fn void test_screen_thickness_constant()
 {
@@ -41,4 +50,344 @@ fn void test_file_roles()
 	assert(file_role("id_rsa") == FileRole.SECRET);
 	assert(file_role("my_secret_notes.txt") == FileRole.SECRET);
 	assert(file_role("archive.bin") == FileRole.GENERIC);
+}
+
+const skin::CardStyle[] CARD_TEST_STYLES = {
+	skin::CardStyle.FLAT,
+	skin::CardStyle.PAPER,
+	skin::CardStyle.GLASS,
+	skin::CardStyle.BLUEPRINT,
+	skin::CardStyle.CLAY,
+	skin::CardStyle.TERMINAL,
+};
+
+macro bool card_rects_overlap(a, b)
+{
+	float eps = 0.001f;
+	return a.x + a.width > b.x + eps && b.x + b.width > a.x + eps && a.y + a.height > b.y + eps
+		&& b.y + b.height > a.y + eps;
+}
+
+macro void card_assert_layout_inside(l)
+{
+	Rect[7] rects = { l.preview, l.maximize, l.minimize, l.dirty, l.badge, l.icon, l.label };
+	bool[7] shown = {
+		l.preview_visible,
+		l.maximize_visible,
+		l.minimize_visible,
+		l.dirty_visible,
+		l.badge_visible,
+		l.icon_visible,
+		l.label_visible,
+	};
+	float eps = 0.002f;
+	for (int a = 0; a < 7; a++)
+	{
+		if (!shown[a]) continue;
+		Rect ra = rects[a];
+		assert(ra.width >= 0.0f && ra.height >= 0.0f);
+		assert(ra.x >= l.content.x - eps && ra.y >= l.content.y - eps);
+		assert(ra.x + ra.width <= l.content.x + l.content.width + eps);
+		assert(ra.y + ra.height <= l.content.y + l.content.height + eps);
+		for (int b = a + 1; b < 7; b++)
+		{
+			if (shown[b]) assert(!card_rects_overlap(ra, rects[b]));
+		}
+	}
+}
+
+fn void test_card_title_content_rect_clamps()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	Rect r        = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 160.0f };
+	float title_h = ui::pxf(CARD_TITLE_HEIGHT);
+	Rect classic  = card_title_content_rect(r, false, 2.0f, 1.0f);
+	assert(math::is_approx(classic.x, 0.0f, 0.001f));
+	assert(math::is_approx(classic.y, 0.0f, 0.001f));
+	assert(math::is_approx(classic.width, 240.0f, 0.001f));
+	assert(math::is_approx(classic.height, title_h, 0.001f));
+	Rect glass = card_title_content_rect(r, false, 16.0f, 1.0f);
+	assert(math::is_approx(glass.x, 8.0f, 0.001f));
+	assert(math::is_approx(glass.width, 224.0f, 0.001f));
+	Rect clay = card_title_content_rect(r, true, 22.0f, 1.0f);
+	assert(math::is_approx(clay.x, 8.0f, 0.001f));
+	assert(math::is_approx(clay.y, 6.0f, 0.001f));
+	assert(math::is_approx(clay.width, 224.0f, 0.001f));
+	assert(math::is_approx(clay.height, 24.0f, 0.001f));
+
+	float[] zooms  = { 0.05f, 0.34f, 0.45f, 0.65f, 1.0f, 2.0f };
+	float[] widths = { 0.0f, 12.0f, 60.0f, 100.0f, 240.0f, 800.0f };
+	float[] radii  = { 0.0f, 2.0f, 3.0f, 16.0f, 22.0f };
+	for (usz zi = 0; zi < zooms.len; zi++)
+	{
+		for (usz wi = 0; wi < widths.len; wi++)
+		{
+			for (usz ri = 0; ri < radii.len; ri++)
+			{
+				for (int pill = 0; pill < 2; pill++)
+				{
+					Rect rc = { .x = 5.0f, .y = 7.0f, .width = widths[wi], .height = 160.0f };
+					Rect c  = card_title_content_rect(rc, pill == 1, radii[ri], zooms[zi]);
+					assert(c.width >= 0.0f && c.height >= 0.0f);
+					assert(c.x >= rc.x - 0.001f && c.y >= rc.y - 0.001f);
+					assert(c.x + c.width <= rc.x + rc.width + 0.001f);
+					assert(c.y + c.height <= rc.y + title_h + 0.001f);
+				}
+			}
+		}
+	}
+}
+
+fn void test_card_title_layout_slots_disjoint()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	float[] widths  = { 0.0f, 24.0f, 60.0f, 84.0f, 100.0f, 140.0f, 180.0f, 240.0f, 420.0f };
+	float[] heights = { 0.0f, 8.0f, 18.0f, 24.0f, 34.0f };
+	float[] zooms   = { 0.05f, 0.34f, 0.45f, 0.65f, 1.0f };
+	for (usz wi = 0; wi < widths.len; wi++)
+	{
+		for (usz hi = 0; hi < heights.len; hi++)
+		{
+			for (usz zi = 0; zi < zooms.len; zi++)
+			{
+				for (int flags = 0; flags < 16; flags++)
+				{
+					Rect content    = { .x = 10.0f, .y = 20.0f, .width = widths[wi], .height = heights[hi] };
+					bool dirty      = (flags & 1) != 0;
+					bool markdown   = (flags & 2) != 0;
+					bool focus      = (flags & 4) != 0;
+					bool badge      = (flags & 8) != 0;
+					char badge_char = badge ? 'M' : ' ';
+					CardTitleLayout l = card_title_layout_in_rect(
+						content,
+						dirty,
+						markdown,
+						focus,
+						badge_char,
+						badge ? 14.0f : 0.0f,
+						badge ? 12.0f : 0.0f,
+						zooms[zi]
+					);
+					card_assert_layout_inside(l);
+					if (!markdown) assert(!l.preview_visible);
+					if (focus) assert(!l.minimize_visible);
+					if (!dirty) assert(!l.dirty_visible);
+					if (!badge) assert(!l.badge_visible);
+					if (l.preview_visible) assert(l.preview.x < l.maximize.x && l.maximize_visible);
+					if (l.maximize_visible && l.minimize_visible) assert(l.maximize.x < l.minimize.x);
+					if (l.dirty_visible && l.badge_visible) assert(l.badge.x + l.badge.width <= l.dirty.x + 0.001f);
+					if (l.label_visible && l.dirty_visible) assert(l.label.x + l.label.width <= l.dirty.x + 0.001f);
+					if (l.label_visible && l.badge_visible)
+					{
+						assert(l.label.x + l.label.width <= l.badge.x + 0.001f);
+					}
+					if (widths[wi] >= 84.0f && heights[hi] >= 24.0f)
+					{
+						assert(l.maximize_visible && l.minimize_visible == !focus);
+						if (markdown) assert(l.preview_visible);
+					}
+					if (widths[wi] >= 240.0f && heights[hi] >= 34.0f && markdown && dirty && badge)
+					{
+						assert(l.label_visible && l.dirty_visible && l.badge_visible);
+					}
+				}
+			}
+		}
+	}
+}
+
+fn void test_card_title_layout_across_styles_and_zooms()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		float[] zooms  = { 0.05f, 0.34f, 0.45f, 0.65f, 1.0f };
+		float[] widths = { 80.0f, 120.0f, 240.0f, 520.0f };
+		for (usz si = 0; si < CARD_TEST_STYLES.len; si++)
+		{
+			skin::set_card_style(CARD_TEST_STYLES[si], settings::SettingLayer.PROJECT);
+			style::CardLook look = style::card_look();
+			for (usz zi = 0; zi < zooms.len; zi++)
+			{
+				float zoom = zooms[zi];
+				for (usz wi = 0; wi < widths.len; wi++)
+				{
+					FileCard card = {
+						.rect = { .x = 5.0f, .y = 7.0f, .width = widths[wi], .height = 160.0f },
+						.name = "an_extremely_long_unbroken_filename_without_spaces.c3",
+						.open = true,
+						.dirty = true,
+						.path = (Path)"note.md",
+					};
+					CardTitleLayout l = card.title_layout((RLFont) { }, null, false, zoom);
+					Rect r            = card.effective_rect();
+					Rect title = {
+						.x = r.x,
+						.y = r.y,
+						.width = r.width,
+						.height = math::min(r.height, ui::pxf(CARD_TITLE_HEIGHT))
+					};
+					assert(l.content.x >= title.x - 0.001f && l.content.y >= title.y - 0.001f);
+					assert(l.content.x + l.content.width <= title.x + title.width + 0.001f);
+					assert(l.content.y + l.content.height <= title.y + title.height + 0.001f);
+					card_assert_layout_inside(l);
+					FileCard plain = card;
+					plain.path = (Path)"main.c3";
+					CardTitleLayout p = plain.title_layout((RLFont) { }, null, false, zoom);
+					assert(!p.preview_visible);
+					Rect rect       = card.effective_rect();
+					float radius    = ui::style_card_radius() / zoom;
+					float bar_x     = l.content.width > 0.0f ? l.content.x : rect.x;
+					float thickness = math::min(ui::pxf(3.0f), math::max(0.0f, rect.width * 0.1f));
+					CardLeftBars bars = card_left_bars(
+						rect,
+						ui::pxf(CARD_TITLE_HEIGHT),
+						radius,
+						bar_x,
+						thickness,
+						look.has_spine,
+						true
+					);
+					assert(bars.spine_visible || bars.git_visible);
+					if (bars.spine_visible)
+					{
+						assert(bars.spine.width > 0.0f && bars.spine.height > 0.0f);
+						assert(bars.spine.x >= rect.x - 0.001f);
+						assert(bars.spine.y >= rect.y - 0.001f);
+						assert(bars.spine.y + bars.spine.height <= rect.y + rect.height + 0.001f);
+					}
+					if (bars.git_visible)
+					{
+						assert(bars.git.width > 0.0f && bars.git.height > 0.0f);
+						assert(bars.git.y + bars.git.height <= rect.y + rect.height + 0.001f);
+					}
+					if (bars.spine_visible && bars.git_visible)
+					{
+						assert(math::is_approx(bars.spine.x, bars.git.x, 0.001f));
+						assert(math::is_approx(bars.spine.width, bars.git.width, 0.001f));
+						assert(math::is_approx(bars.spine.y + bars.spine.height, bars.git.y, 0.001f));
+					}
+					if (l.icon_visible && bars.spine_visible)
+					{
+						assert(bars.spine.x + bars.spine.width <= l.icon.x + 0.001f);
+					}
+					if (l.label_visible && bars.spine_visible)
+					{
+						assert(l.label.x >= bars.spine.x + bars.spine.width);
+					}
+				}
+			}
+		}
+	};
+}
+
+fn void test_card_title_marker_hits_respect_visibility()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		FileCard card = {
+			.rect = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 160.0f },
+			.open = true,
+			.path = (Path)"note.md",
+		};
+		Rect preview  = card.title_button_rect(0);
+		Rect maximize = card.title_button_rect(1);
+		Rect minimize = card.title_button_rect(2);
+		assert(card.preview_marker_hit({ preview.x + preview.width * 0.5f, preview.y + preview.height * 0.5f }));
+		assert(card.maximize_marker_hit({ maximize.x + maximize.width * 0.5f, maximize.y + maximize.height * 0.5f }));
+		assert(card.minimize_marker_hit({ minimize.x + minimize.width * 0.5f, minimize.y + minimize.height * 0.5f }));
+		card.path = (Path)"main.c3";
+		assert(!card.preview_marker_hit({ preview.x + preview.width * 0.5f, preview.y + preview.height * 0.5f }));
+		card.rect.width = 80.0f;
+		assert(!card.preview_marker_hit({ 0.0f, 10.0f }));
+		Rect narrow_min = card.title_button_rect(2);
+		Rect narrow_max = card.title_button_rect(1);
+		assert(card.minimize_marker_hit(
+			{ narrow_min.x + narrow_min.width * 0.5f, narrow_min.y + narrow_min.height * 0.5f }
+		));
+		assert(card.maximize_marker_hit(
+			{ narrow_max.x + narrow_max.width * 0.5f, narrow_max.y + narrow_max.height * 0.5f }
+		));
+		card.rect.width = 20.0f;
+		assert(!card.maximize_marker_hit({ 5.0f, 10.0f }));
+		assert(!card.minimize_marker_hit({ 5.0f, 10.0f }));
+		card.rect.width = 240.0f;
+		card.path = (Path)"note.md";
+		skin::set_card_style(skin::CardStyle.CLAY, settings::SettingLayer.PROJECT);
+		card.layout_zoom = 0.34f;
+		Rect clay_max  = card.title_button_rect(1);
+		Rect clay_min  = card.title_button_rect(2);
+		Rect clay_prev = card.title_button_rect(0);
+		assert(!card.preview_marker_hit(
+			{ clay_prev.x + clay_prev.width * 0.5f, clay_prev.y + clay_prev.height * 0.5f }
+		));
+		assert(!card.maximize_marker_hit({ clay_max.x + clay_max.width * 0.5f, clay_max.y + clay_max.height * 0.5f }));
+		assert(!card.minimize_marker_hit({ clay_min.x + clay_min.width * 0.5f, clay_min.y + clay_min.height * 0.5f }));
+		card.layout_zoom = 1.0f;
+		clay_max = card.title_button_rect(1);
+		clay_min = card.title_button_rect(2);
+		assert(card.maximize_marker_hit({ clay_max.x + clay_max.width * 0.5f, clay_max.y + clay_max.height * 0.5f }));
+		assert(card.minimize_marker_hit({ clay_min.x + clay_min.width * 0.5f, clay_min.y + clay_min.height * 0.5f }));
+	};
+}
+
+fn void test_card_left_bars_geometry()
+{
+	float[] heights     = { 40.0f, 60.0f, 96.0f, 160.0f, 300.0f };
+	float[] radii       = { 0.0f, 2.0f, 16.0f, 22.0f, 320.0f };
+	float[] thicknesses = { 0.0f, 0.5f, 3.0f, 20.0f };
+	for (usz hi = 0; hi < heights.len; hi++)
+	{
+		for (usz ri = 0; ri < radii.len; ri++)
+		{
+			for (usz ti = 0; ti < thicknesses.len; ti++)
+			{
+				for (int combo = 0; combo < 4; combo++)
+				{
+					bool has_spine    = (combo & 1) != 0;
+					bool has_git      = (combo & 2) != 0;
+					Rect r            = { .x = 10.0f, .y = 20.0f, .width = 300.0f, .height = heights[hi] };
+					CardLeftBars bars = card_left_bars(r, 34.0f, radii[ri], 12.0f, thicknesses[ti], has_spine, has_git);
+					if (!has_spine) assert(!bars.spine_visible);
+					if (!has_git) assert(!bars.git_visible);
+					if (bars.spine_visible)
+					{
+						assert(bars.spine.width > 0.0f && bars.spine.height > 0.0f);
+						assert(bars.spine.x >= r.x - 0.001f
+							&& bars.spine.x + bars.spine.width <= r.x + r.width + 0.001f);
+						assert(bars.spine.y >= r.y - 0.001f
+							&& bars.spine.y + bars.spine.height <= r.y + r.height + 0.001f);
+					}
+					if (bars.git_visible)
+					{
+						assert(bars.git.width > 0.0f && bars.git.height > 0.0f);
+						assert(bars.git.x >= r.x - 0.001f && bars.git.x + bars.git.width <= r.x + r.width + 0.001f);
+						assert(bars.git.y >= r.y - 0.001f && bars.git.y + bars.git.height <= r.y + r.height + 0.001f);
+					}
+					if (bars.spine_visible && bars.git_visible)
+					{
+						assert(math::is_approx(bars.spine.x, bars.git.x, 0.001f));
+						assert(math::is_approx(bars.spine.width, bars.git.width, 0.001f));
+						assert(math::is_approx(bars.spine.y + bars.spine.height, bars.git.y, 0.001f));
+						assert(!card_rects_overlap(bars.spine, bars.git));
+					}
+				}
+			}
+		}
+	}
 }
