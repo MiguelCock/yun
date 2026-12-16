@@ -8,15 +8,33 @@ import yun::theme;
 
 const RLColor BLUEPRINT_BODY   = { 14, 48, 98, 255 };
 const RLColor BLUEPRINT_TITLE  = { 22, 68, 130, 255 };
-const RLColor BLUEPRINT_INK    = { 236, 246, 255, 255 };
+const RLColor BLUEPRINT_DEEP   = { 10, 38, 80, 255 };
+const RLColor BLUEPRINT_INSET  = { 12, 44, 92, 255 };
+const RLColor BLUEPRINT_FRONT  = { 26, 80, 150, 255 };
+const RLColor BLUEPRINT_INK    = { 238, 246, 255, 255 };
+const RLColor BLUEPRINT_DIM    = { 172, 202, 234, 255 };
 const RLColor BLUEPRINT_LINE   = { 142, 206, 255, 235 };
 const RLColor BLUEPRINT_ACCENT = { 168, 220, 255, 255 };
 
+const RLColor BLUEPRINT_CHROME_DARK  = { 20, 62, 124, 255 };
+const RLColor BLUEPRINT_CHROME_LIGHT = { 200, 224, 250, 255 };
+const RLColor BLUEPRINT_ACCENT_DARK  = { 118, 202, 255, 255 };
+const RLColor BLUEPRINT_ACCENT_LIGHT = { 16, 102, 174, 255 };
+
 fn void blueprint_profile_theme(Theme* base, Theme* out)
 {
-	RLColor eff    = style_effective(base.panel_bg, base);
-	RLColor accent = theme::ensure_contrast(theme::mix(base.card_focus, BLUEPRINT_ACCENT, 0.55f), eff, 3.0f);
-	style_prepare_chrome(base, out, accent, (RLColor) { 28, 78, 148, 255 }, 0.12f, 0.14f, 0.34f, 255, 255);
+	bool dark         = style_is_dark(base);
+	RLColor tint      = dark ? BLUEPRINT_CHROME_DARK : BLUEPRINT_CHROME_LIGHT;
+	RLColor accent    = dark ? BLUEPRINT_ACCENT_DARK : BLUEPRINT_ACCENT_LIGHT;
+	float surface_mix = dark ? 0.22f : 0.30f;
+	float header_mix  = dark ? 0.26f : 0.34f;
+	RLColor eff       = style_effective(theme::mix(base.panel_bg, tint, surface_mix), base);
+	accent = theme::ensure_contrast(accent, eff, 3.0f);
+	style_prepare_chrome(base, out, accent, tint, surface_mix, header_mix, 0.42f, 255, 255);
+	RLColor eff_panel = style_effective(out.panel_bg, base);
+	out.panel_border = theme::ensure_contrast(theme::mix(out.panel_border, accent, 0.18f), eff_panel, 1.5f);
+	out.control_border = theme::ensure_contrast(theme::mix(out.control_border, accent, 0.18f), out.control_bg, 1.6f);
+	out.panel_caret = theme::ensure_contrast(accent, out.panel_field, 3.0f);
 }
 
 fn StyleGeometry blueprint_geometry()
@@ -29,7 +47,7 @@ fn StyleGeometry blueprint_geometry()
 		.panel_border = true,
 		.control_border = true,
 		.field_border = true,
-		.chip_border = false,
+		.chip_border = true,
 	};
 }
 
@@ -49,27 +67,28 @@ fn void blueprint_card_theme(Theme* base, Theme* out)
 fn CardLook blueprint_card_look(Theme* base)
 {
 	(void)base;
+	RLColor accent = theme::ensure_contrast(BLUEPRINT_ACCENT, BLUEPRINT_BODY, 3.0f);
 	return {
 		.body = BLUEPRINT_BODY,
 		.title = BLUEPRINT_TITLE,
 		.border = BLUEPRINT_LINE,
-		.focus = BLUEPRINT_ACCENT,
-		.text = BLUEPRINT_INK,
-		.text_dim = { 166, 196, 230, 255 },
-		.ui_text = BLUEPRINT_ACCENT,
+		.focus = accent,
+		.text = theme::ensure_contrast(BLUEPRINT_INK, BLUEPRINT_BODY, 4.5f),
+		.text_dim = theme::ensure_contrast(BLUEPRINT_DIM, BLUEPRINT_BODY, 3.2f),
+		.ui_text = theme::ensure_contrast(BLUEPRINT_ACCENT, BLUEPRINT_TITLE, 3.5f),
 		.ui_hover = { 36, 96, 170, 255 },
 		.ui_pressed = { 50, 118, 196, 255 },
-		.accent = BLUEPRINT_ACCENT,
+		.accent = accent,
 		.dirty = { 255, 216, 150, 255 },
-		.shadow = { 0, 0, 0, 65 },
-		.role_secret = { 255, 214, 146, 255 },
-		.role_image = { 164, 220, 255, 255 },
-		.role_document = { 198, 232, 255, 255 },
-		.role_config = { 255, 214, 146, 255 },
-		.role_default = { 170, 205, 240, 255 },
+		.shadow = { 0, 0, 0, 70 },
+		.role_secret = theme::ensure_contrast({ 255, 206, 150, 255 }, BLUEPRINT_BODY, 3.0f),
+		.role_image = theme::ensure_contrast({ 150, 216, 255, 255 }, BLUEPRINT_BODY, 3.0f),
+		.role_document = theme::ensure_contrast({ 196, 232, 255, 255 }, BLUEPRINT_BODY, 3.0f),
+		.role_config = theme::ensure_contrast({ 255, 224, 168, 255 }, BLUEPRINT_BODY, 3.0f),
+		.role_default = theme::ensure_contrast({ 170, 205, 240, 255 }, BLUEPRINT_BODY, 3.0f),
 		.ornament = BLUEPRINT_ACCENT,
 		.ornament_soft = { 140, 202, 255, 120 },
-		.cover_bg = BLUEPRINT_BODY,
+		.cover_bg = BLUEPRINT_DEEP,
 		.cover_ink = BLUEPRINT_INK,
 		.radius = 0.0f,
 		.shadow_offset = 5.0f,
@@ -79,12 +98,54 @@ fn CardLook blueprint_card_look(Theme* base)
 	};
 }
 
+fn void blueprint_corner_ticks(Rect r, float inset, float length, float thickness, RLColor color)
+{
+	if (r.width <= 0.0f || r.height <= 0.0f) return;
+	float len = math::min(length, math::min(r.width, r.height) * 0.22f);
+	if (thickness <= 0.0f || len <= thickness) return;
+	if (r.width <= inset * 2.0f + thickness || r.height <= inset * 2.0f + thickness) return;
+	float x0 = r.x + inset;
+	float y0 = r.y + inset;
+	float x1 = r.x + r.width - inset;
+	float y1 = r.y + r.height - inset;
+	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = len, .height = thickness }, color);
+	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = thickness, .height = len }, color);
+	rl::draw_rectangle_rec({ .x = x1 - len, .y = y0, .width = len, .height = thickness }, color);
+	rl::draw_rectangle_rec({ .x = x1 - thickness, .y = y0, .width = thickness, .height = len }, color);
+	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thickness, .width = len, .height = thickness }, color);
+	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thickness, .height = len }, color);
+	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thickness, .width = len, .height = thickness }, color);
+	rl::draw_rectangle_rec({ .x = x1 - thickness, .y = y1 - len, .width = thickness, .height = len }, color);
+}
+
+fn void blueprint_draft_grid(Rect area, float px, float step, RLColor color)
+{
+	if (area.width <= 0.0f || area.height <= 0.0f) return;
+	float spacing = step * px;
+	if (spacing <= 0.0f) return;
+	float inset = 6.0f * px;
+	float x0    = area.x + inset;
+	float y0    = area.y + inset;
+	float x1    = area.x + area.width - inset;
+	float y1    = area.y + area.height - inset;
+	if (x1 <= x0 || y1 <= y0) return;
+	for (float x = x0 + spacing; x < x1 - 0.5f * px; x += spacing)
+	{
+		rl::draw_rectangle_rec({ .x = x, .y = y0, .width = 1.0f * px, .height = y1 - y0 }, color);
+	}
+	for (float y = y0 + spacing; y < y1 - 0.5f * px; y += spacing)
+	{
+		rl::draw_rectangle_rec({ .x = x0, .y = y, .width = x1 - x0, .height = 1.0f * px }, color);
+	}
+}
+
 fn void blueprint_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
+	float px      = f.px;
 	if (!f.has_images && look.has_shadow)
 	{
-		float off = look.shadow_offset * f.px;
+		float off = look.shadow_offset * px;
 		s_rounded_rect(
 			{ .x = f.rect.x + off * 0.55f, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
 			f.radius,
@@ -93,65 +154,75 @@ fn void blueprint_card_frame(CardFrame* f)
 	}
 	s_rounded_rect(f.rect, f.radius, f.body);
 	rl::draw_rectangle_rec(f.title, f.title_fill);
+	float rule_inset = 6.0f * px;
 	rl::draw_rectangle_rec(
 		{
-			.x = f.rect.x + (float)(6.0f * f.px),
-			.y = f.title.y + f.title.height - 1.0f * f.px,
-			.width = f.rect.width - (float)(12.0f * f.px),
-			.height = 1.0f * f.px
+			.x = f.rect.x + rule_inset,
+			.y = f.title.y + f.title.height - 1.0f * px,
+			.width = math::max(0.0f, f.rect.width - rule_inset * 2.0f),
+			.height = 1.0f * px,
 		},
 		look.ornament_soft
 	);
-	RLColor tick = look.ornament;
-	for (int tx = 0; tx < 3; tx++)
-	{
-		float x = f.rect.x + (float)(12.0f * f.px) + (float)tx * (float)(8.0f * f.px);
-		rl::draw_rectangle_rec(
-			{
-				.x = x,
-				.y = f.rect.y + f.rect.height - (float)(8.0f * f.px),
-				.width = 1.0f * f.px,
-				.height = (float)(4.0f * f.px)
-			},
-			tick
-		);
-	}
+	blueprint_corner_ticks(f.rect, 6.0f * px, 7.0f * px, 1.5f * px, theme::with_alpha(look.ornament, 170));
 	if (!f.has_images)
 	{
-		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.5f) * f.px, f.border);
+		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.5f) * px, f.border);
 	}
 }
 
 fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
+	*glyph = { 0, 0, 0, 0 };
+	*draw_glyph = false;
+	float px     = f.px;
+	float body_y = f.rect.y + f.title.height;
+	float body_h = f.rect.height - f.title.height;
+	if (body_h <= 0.0f || f.rect.width <= 0.0f) return;
 	if (f.open)
 	{
-		*glyph = { 0, 0, 0, 0 };
-		*draw_glyph = false;
+		blueprint_draft_grid(
+			{ .x = f.rect.x, .y = body_y, .width = f.rect.width, .height = body_h },
+			px,
+			26.0f,
+			theme::with_alpha(look.ornament, 14)
+		);
 		return;
 	}
-	float body_y  = f.rect.y + f.title.height;
-	float body_h  = f.rect.height - f.title.height;
-	float inset   = (float)(8.0f * f.px);
-	float block_h = math::min((float)(24.0f * f.px), body_h * 0.4f);
+	Rect cover = { .x = f.rect.x, .y = body_y, .width = f.rect.width, .height = body_h };
+	rl::draw_rectangle_rec(cover, look.cover_bg);
+	float inset = 7.0f * px;
+	if (cover.width <= inset * 2.0f || cover.height <= inset * 2.0f) return;
+	float block_h = math::min(22.0f * px, cover.height * 0.34f);
 	Rect block = {
-		.x = f.rect.x + inset,
-		.y = body_y + body_h - inset - block_h,
-		.width = f.rect.width - inset * 2.0f,
-		.height = block_h,
+		.x = cover.x + inset,
+		.y = cover.y + cover.height - inset - block_h,
+		.width = math::max(0.0f, cover.width - inset * 2.0f),
+		.height = math::max(0.0f, block_h),
 	};
-	rl::draw_rectangle_lines_ex(block, 1.0f * f.px, theme::with_alpha(look.ornament_soft, 170));
-	rl::draw_line_ex(
-		{ block.x + block.width * 0.55f, block.y },
-		{ block.x + block.width * 0.55f, block.y + block.height },
-		1.0f * f.px,
-		theme::with_alpha(look.ornament_soft, 170)
-	);
-	float glyph_size = math::min((float)(28.0f * f.px), body_h - block_h - inset * 2.0f);
+	RLColor rule = theme::with_alpha(look.ornament_soft, 190);
+	if (block.width > 0.0f && block.height > 0.0f)
+	{
+		rl::draw_rectangle_rec(block, theme::with_alpha(look.title, 140));
+		rl::draw_rectangle_lines_ex(block, 1.0f * px, rule);
+		float split_x = block.x + block.width * 0.56f;
+		rl::draw_line_ex({ split_x, block.y }, { split_x, block.y + block.height }, 1.0f * px, rule);
+		if (block.height > 10.0f * px)
+		{
+			RLColor soft = theme::with_alpha(look.ornament_soft, 140);
+			float mid_y  = block.y + block.height * 0.5f;
+			rl::draw_line_ex({ block.x, mid_y }, { split_x, mid_y }, 1.0f * px, soft);
+			rl::draw_line_ex({ split_x, mid_y }, { block.x + block.width, mid_y }, 1.0f * px, soft);
+		}
+	}
+	float top        = cover.y + inset;
+	float avail_h    = math::max(0.0f, block.y - top - 4.0f * px);
+	float glyph_size = math::min(30.0f * px, avail_h);
+	if (glyph_size <= 2.0f * px) return;
 	*glyph = {
-		.x = f.rect.x + inset + (float)(10.0f * f.px),
-		.y = body_y + (float)(8.0f * f.px),
+		.x = cover.x + inset + 4.0f * px,
+		.y = top + (avail_h - glyph_size) * 0.5f,
 		.width = glyph_size,
 		.height = glyph_size,
 	};
@@ -160,23 +231,56 @@ fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 
 fn FolderLook blueprint_folder_look(Theme* base, skin::FolderStyle shape)
 {
-	(void)base;
+	RLColor body      = BLUEPRINT_BODY;
+	RLColor panel     = BLUEPRINT_TITLE;
+	RLColor inset     = BLUEPRINT_INSET;
+	RLColor front     = BLUEPRINT_FRONT;
+	RLColor label     = panel;
+	RLColor label_ink = BLUEPRINT_INK;
+	if (shape == skin::FolderStyle.EXPLORER)
+	{
+		body = { 14, 49, 100, 255 };
+		panel = { 24, 74, 140, 255 };
+		inset = { 13, 45, 95, 255 };
+		front = { 30, 88, 160, 255 };
+	}
+	else if (shape == skin::FolderStyle.TRAY)
+	{
+		body = { 11, 40, 86, 255 };
+		panel = { 26, 78, 146, 255 };
+		inset = { 11, 40, 86, 255 };
+		front = { 32, 94, 168, 255 };
+	}
+	else if (shape == skin::FolderStyle.BOX)
+	{
+		body = { 15, 50, 102, 255 };
+		panel = { 23, 70, 134, 255 };
+		inset = { 13, 45, 94, 255 };
+		front = { 20, 62, 122, 255 };
+		label = { 216, 234, 255, 255 };
+		label_ink = { 12, 40, 84, 255 };
+	}
+	RLColor body_eff  = style_effective(body, base);
+	RLColor panel_eff = style_effective(panel, base);
+	RLColor label_eff = style_effective(label, base);
+	RLColor accent    = theme::ensure_contrast(BLUEPRINT_ACCENT, body_eff, 3.0f);
+	RLColor border    = theme::with_alpha(theme::ensure_contrast(BLUEPRINT_LINE, body_eff, 1.8f), 235);
 	FolderLook look = {
 		.profile = StyleId.BLUEPRINT,
 		.style = shape,
-		.body = BLUEPRINT_BODY,
-		.panel = BLUEPRINT_TITLE,
-		.inset = { 10, 38, 80, 255 },
-		.front = { 23, 74, 138, 255 },
-		.border = BLUEPRINT_LINE,
-		.text = BLUEPRINT_INK,
-		.label = BLUEPRINT_TITLE,
-		.label_text = BLUEPRINT_INK,
-		.accent = BLUEPRINT_ACCENT,
-		.shadow = { 0, 0, 0, 65 },
-		.sheet = { 20, 68, 130, 255 },
+		.body = body,
+		.panel = panel,
+		.inset = inset,
+		.front = front,
+		.border = border,
+		.text = theme::ensure_contrast(BLUEPRINT_INK, panel_eff, 4.5f),
+		.label = label,
+		.label_text = theme::ensure_contrast(label_ink, label_eff, 4.5f),
+		.accent = accent,
+		.shadow = { 0, 0, 0, 70 },
+		.sheet = theme::with_alpha(BLUEPRINT_TITLE, 235),
 		.highlight = { 180, 226, 255, 140 },
-		.led = BLUEPRINT_ACCENT,
+		.led = accent,
 		.radius = 0.0f,
 		.wall = 12.0f,
 		.tab = true,
@@ -197,13 +301,20 @@ fn FolderLook blueprint_folder_look(Theme* base, skin::FolderStyle shape)
 
 fn void blueprint_folder_motif(FolderMotif* m)
 {
-	if (m.collapsed) return;
-	float len    = (float)(10.0f * m.px);
-	float thick  = 2.0f * m.px;
-	RLColor tick = m.look.accent;
-	float x0     = m.bounds.x + (float)(8.0f * m.px);
-	float y1     = m.bounds.y + m.bounds.height - (float)(8.0f * m.px);
-	float x1     = m.bounds.x + m.bounds.width - (float)(8.0f * m.px);
+	Rect b = m.bounds;
+	if (b.width <= 0.0f || b.height <= 0.0f) return;
+	float px      = m.px;
+	float min_dim = math::min(b.width, b.height);
+	float inset   = math::min(8.0f * px, min_dim * 0.14f);
+	float len     = math::min(9.0f * px, min_dim * 0.18f);
+	if (m.collapsed) len = math::min(len, 6.0f * px);
+	float thick = math::min(1.5f * px, len * 0.4f);
+	if (thick <= 0.0f || len <= thick || inset <= 0.0f) return;
+	if (b.width <= inset * 2.0f + len || b.height <= inset * 2.0f + len) return;
+	float x0     = b.x + inset;
+	float x1     = b.x + b.width - inset;
+	float y1     = b.y + b.height - inset;
+	RLColor tick = theme::with_alpha(m.look.accent, 210);
 	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
 	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
 	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
@@ -212,21 +323,24 @@ fn void blueprint_folder_motif(FolderMotif* m)
 
 fn void blueprint_panel_ornament(Rect r, float radius, bool modal)
 {
+	(void)radius;
 	(void)modal;
 	Theme* t     = theme::current();
-	RLColor tick = t.card_focus;
-	float len    = 8.0f;
-	float thick  = 2.0f;
-	float off    = 5.0f;
-	rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec(
-		{ .x = r.x + r.width - off - len, .y = r.y + r.height - off - thick, .width = len, .height = thick },
-		tick
-	);
-	rl::draw_rectangle_rec(
-		{ .x = r.x + r.width - off - thick, .y = r.y + r.height - off - len, .width = thick, .height = len },
-		tick
-	);
-	(void)radius;
+	RLColor tick = theme::with_alpha(t.card_focus, 210);
+	float len    = 7.0f;
+	float thick  = 1.5f;
+	float off    = 4.0f;
+	if (r.width <= off * 2.0f + len || r.height <= off * 2.0f + len) return;
+	float x0 = r.x + off;
+	float y0 = r.y + off;
+	float x1 = r.x + r.width - off;
+	float y1 = r.y + r.height - off;
+	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = len, .height = thick }, tick);
+	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = thick, .height = len }, tick);
+	rl::draw_rectangle_rec({ .x = x1 - len, .y = y0, .width = len, .height = thick }, tick);
+	rl::draw_rectangle_rec({ .x = x1 - thick, .y = y0, .width = thick, .height = len }, tick);
+	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
+	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
+	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
+	rl::draw_rectangle_rec({ .x = x1 - thick, .y = y1 - len, .width = thick, .height = len }, tick);
 }
