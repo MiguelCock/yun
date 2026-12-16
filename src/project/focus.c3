@@ -603,6 +603,18 @@ fn void Project.apply_focus_rect(&self, Canvas* canvas)
 	self.focus_screen_h = rect.height;
 }
 
+fn void Project.center_focus_canvas(&self, Canvas* canvas, RLVector2 center)
+{
+	canvas.unfollow();
+	canvas.cancel_motion();
+	canvas.block_pan = true;
+	canvas.block_zoom = true;
+	canvas.target.target = center;
+	canvas.target.zoom = 1.0f;
+	canvas.camera.target = center;
+	canvas.camera.zoom = 1.0f;
+}
+
 fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 {
 	if (index < 0 || index >= (int)self.cards.len()) return false;
@@ -628,11 +640,7 @@ fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 	self.focus_card = at;
 
 	RLVector2 center = self.cards[at].center();
-	canvas.unfollow();
-	canvas.target.target = center;
-	canvas.target.zoom = 1.0f;
-	canvas.camera.target = center;
-	canvas.camera.zoom = 1.0f;
+	self.center_focus_canvas(canvas, center);
 	self.apply_focus_rect(canvas);
 	self.invalidate_bounds();
 	return true;
@@ -640,10 +648,11 @@ fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 
 fn bool Project.refocus(&self, int index, Canvas* canvas)
 {
-	if (self.focus_card < 0 || index < 0 || index >= (int)self.cards.len()) return false;
+	if (self.focus_card < 0 || self.focus_card >= (int)self.cards.len() || index < 0
+		|| index >= (int)self.cards.len()) return false;
 	if (index == self.focus_card)
 	{
-		self.apply_focus_rect(canvas);
+		self.update_focus_rect(canvas);
 		return true;
 	}
 	FileCard* card = &self.cards[index];
@@ -651,6 +660,7 @@ fn bool Project.refocus(&self, int index, Canvas* canvas)
 	editor::ensure_buffer(card, self.allocator);
 	if (!card.buffer) return false;
 
+	RLVector2 center = self.cards[self.focus_card].center();
 	if (self.focus_card >= 0 && self.focus_card < (int)self.cards.len())
 	{
 		self.cards[self.focus_card].rect = self.focus_saved_rect;
@@ -661,6 +671,7 @@ fn bool Project.refocus(&self, int index, Canvas* canvas)
 	self.focused = index;
 	self.selected = index;
 	self.selected_cluster = -1;
+	self.center_focus_canvas(canvas, center);
 	self.apply_focus_rect(canvas);
 	self.invalidate_bounds();
 	return true;
@@ -669,25 +680,76 @@ fn bool Project.refocus(&self, int index, Canvas* canvas)
 fn void Project.update_focus_rect(&self, Canvas* canvas)
 {
 	if (self.focus_card < 0) return;
-	RLVector2 size = focus_card_size_for(canvas.usable_rect());
-	if (size[0] == self.focus_screen_w && size[1] == self.focus_screen_h) return;
-	self.apply_focus_rect(canvas);
-	self.invalidate_bounds();
+	if (self.focus_card >= (int)self.cards.len()) return;
+	FileCard* card   = &self.cards[self.focus_card];
+	RLVector2 center = card.center();
+	bool changed     = false;
+	if (canvas.following)
+	{
+		canvas.unfollow();
+		changed = true;
+	}
+	if (canvas.target.target[0] != center[0] || canvas.target.target[1] != center[1])
+	{
+		canvas.target.target = center;
+		changed = true;
+	}
+	if (canvas.target.zoom != 1.0f)
+	{
+		canvas.target.zoom = 1.0f;
+		changed = true;
+	}
+	if (canvas.camera.target[0] != center[0] || canvas.camera.target[1] != center[1])
+	{
+		canvas.camera.target = center;
+		changed = true;
+	}
+	if (canvas.camera.zoom != 1.0f)
+	{
+		canvas.camera.zoom = 1.0f;
+		changed = true;
+	}
+	if (canvas.velocity[0] != 0.0f || canvas.velocity[1] != 0.0f || canvas.drag_pending || canvas.dragging)
+	{
+		canvas.cancel_motion();
+		changed = true;
+	}
+	canvas.block_pan = true;
+	canvas.block_zoom = true;
+	Rect desired = focus_rect_for(canvas.usable_rect(), center);
+	if (self.focus_screen_w != desired.width || self.focus_screen_h != desired.height || card.rect.x != desired.x
+		|| card.rect.y != desired.y
+		|| card.rect.width != desired.width
+		|| card.rect.height != desired.height)
+	{
+		card.rect = desired;
+		self.focus_screen_w = desired.width;
+		self.focus_screen_h = desired.height;
+		changed = true;
+	}
+	if (changed) self.invalidate_bounds();
 }
 
 fn void Project.end_focus(&self, Canvas* canvas)
 {
 	if (self.focus_card < 0) return;
-	if (self.focus_card >= 0 && self.focus_card < (int)self.cards.len())
+	if (self.focus_card < (int)self.cards.len())
 	{
-		self.cards[self.focus_card].rect = self.focus_saved_rect;
+		FileCard* card = &self.cards[self.focus_card];
+		if (card.rect.width == self.focus_screen_w && card.rect.height == self.focus_screen_h)
+		{
+			card.rect = self.focus_saved_rect;
+		}
 	}
 	int restore = self.focus_saved_focused;
 	if (restore < 0 || restore >= (int)self.cards.len()) restore = -1;
 	self.focused = restore;
 	self.focus_card = -1;
 	self.focus_saved_focused = -1;
+	self.focus_saved_rect = { };
 	canvas.camera = self.focus_saved_camera;
 	canvas.target = self.focus_saved_target;
+	canvas.block_pan = false;
+	canvas.block_zoom = false;
 	self.invalidate_bounds();
 }

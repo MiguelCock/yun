@@ -114,6 +114,13 @@ fn RLVector2 minimap_to_world(RLVector2 point, Rect content, Rect panel)
 	return { (point[0] - off_x) / scale, (point[1] - off_y) / scale };
 }
 
+fn bool panel_contains(Rect panel, RLVector2 screen)
+{
+	if (panel.width <= 0.0f || panel.height <= 0.0f) return false;
+	return screen[0] >= panel.x && screen[0] <= panel.x + panel.width && screen[1] >= panel.y
+		&& screen[1] <= panel.y + panel.height;
+}
+
 fn bool visible(project::Project* project, canvas::Canvas* canvas)
 {
 	if (!g_minimap_settings.enabled) return false;
@@ -127,9 +134,24 @@ fn bool contains_screen(project::Project* project, canvas::Canvas* canvas, RLVec
 {
 	if (!visible(project, canvas)) return false;
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
-	if (panel.width <= 0.0f || panel.height <= 0.0f) return false;
-	return screen[0] >= panel.x && screen[0] <= panel.x + panel.width && screen[1] >= panel.y
-		&& screen[1] <= panel.y + panel.height;
+	return panel_contains(panel, screen);
+}
+
+fn bool over_screen_for(project::Project* project, canvas::Canvas* canvas, RLVector2 screen, int screen_w, int screen_h)
+{
+	if (!project) return false;
+	if (project.focus_card >= 0)
+	{
+		if (!file_visible(project)) return false;
+		return panel_contains(minimap_panel(screen_w, screen_h), screen);
+	}
+	if (!visible(project, canvas)) return false;
+	return panel_contains(minimap_panel(screen_w, screen_h), screen);
+}
+
+fn bool over_screen(project::Project* project, canvas::Canvas* canvas, RLVector2 screen)
+{
+	return over_screen_for(project, canvas, screen, rl::get_screen_width(), rl::get_screen_height());
 }
 
 fn void update(project::Project* project, canvas::Canvas* canvas)
@@ -238,12 +260,40 @@ fn Rect file_minimap_band(Rect panel, usz line, usz line_count)
 
 fn Rect file_minimap_viewport(Rect panel, usz first_line, usz visible_lines, usz line_count)
 {
-	if (line_count == 0) return { .x = panel.x, .y = panel.y, .width = panel.width, .height = 1.0f };
-	float top    = panel.y + (float)first_line / (float)line_count * panel.height;
-	float bottom = panel.y + (float)(first_line + visible_lines) / (float)line_count * panel.height;
-	float height = bottom - top;
-	if (height < 2.0f) height = 2.0f;
+	if (panel.height <= 0.0f) return { .x = panel.x, .y = panel.y, .width = panel.width, .height = 0.0f };
+	if (line_count == 0)
+	{
+		return { .x = panel.x, .y = panel.y, .width = panel.width, .height = math::min(1.0f, panel.height) };
+	}
+	float panel_bottom = panel.y + panel.height;
+	float top;
+	if (first_line >= line_count)
+	{
+		top = panel_bottom;
+	}
+	else
+	{
+		top = panel.y + (float)first_line / (float)line_count * panel.height;
+	}
+	float bottom;
+	if (first_line >= line_count || visible_lines >= line_count - first_line)
+	{
+		bottom = panel_bottom;
+	}
+	else
+	{
+		bottom = panel.y + (float)(first_line + visible_lines) / (float)line_count * panel.height;
+	}
+	if (top < panel.y) top = panel.y;
+	if (top > panel_bottom) top = panel_bottom;
+	if (bottom < top) bottom = top;
+	if (bottom > panel_bottom) bottom = panel_bottom;
+	float min_height = math::min(2.0f, panel.height);
+	float height     = bottom - top;
+	if (height < min_height) height = min_height;
 	if (height > panel.height) height = panel.height;
+	if (top + height > panel_bottom) top = panel_bottom - height;
+	if (top < panel.y) top = panel.y;
 	return { .x = panel.x, .y = top, .width = panel.width, .height = height };
 }
 
@@ -251,9 +301,7 @@ fn bool file_contains_screen(project::Project* project, RLVector2 screen)
 {
 	if (!file_visible(project)) return false;
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
-	if (panel.width <= 0.0f || panel.height <= 0.0f) return false;
-	return screen[0] >= panel.x && screen[0] <= panel.x + panel.width && screen[1] >= panel.y
-		&& screen[1] <= panel.y + panel.height;
+	return panel_contains(panel, screen);
 }
 
 fn usz file_line_length(PieceTable* table, usz line, usz line_count)
@@ -313,8 +361,7 @@ fn void update_file(project::Project* project, editor::EditorMetrics metrics)
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
 	RLVector2 mouse = rl::get_mouse_position();
-	if (!(mouse[0] >= panel.x && mouse[0] <= panel.x + panel.width && mouse[1] >= panel.y
-		&& mouse[1] <= panel.y + panel.height)) return;
+	if (!panel_contains(panel, mouse)) return;
 	if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT)) return;
 
 	card::FileCard* card = &project.cards[project.focus_card];

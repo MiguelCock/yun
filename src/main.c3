@@ -1118,6 +1118,12 @@ fn int main(String[] args)
 				else if (chosen == 0 && app.pending_delete_card >= 0
 					&& app.pending_delete_card < (int)project.cards.len())
 				{
+					if (project.focus_card == app.pending_delete_card)
+					{
+						project.end_focus(&canvas);
+						ui_mode = focus_saved_mode;
+						project.editor_exit();
+					}
 					mods.dispatch_file_close(app.pending_delete_card);
 					if (project.delete_card_file(app.pending_delete_card))
 					{
@@ -1950,9 +1956,7 @@ fn int main(String[] args)
 			}
 
 			bool focus_active = project.focus_card >= 0;
-			bool over_minimap = focus_active
-				? minimap::file_contains_screen(&project, mouse)
-				: minimap::contains_screen(&project, &canvas, mouse);
+			bool over_minimap = minimap::over_screen(&project, &canvas, mouse);
 			if (focus_active || over_top || over_minimap || project.hit_test(world) >= 0)
 			{
 				import_index.clear_hover();
@@ -2002,9 +2006,7 @@ fn int main(String[] args)
 				minimap::update(&project, &canvas);
 			}
 
-			if (!over_top && input::mouse_button_pressed(
-				rl::RLMouseButton.RIGHT
-			) && !minimap::contains_screen(&project, &canvas, mouse))
+			if (!over_top && !over_minimap && input::mouse_button_pressed(rl::RLMouseButton.RIGHT))
 			{
 				int card   = project.hit_test(world);
 				int folder = project.cluster_hit(world);
@@ -2062,7 +2064,7 @@ fn int main(String[] args)
 				open_context_menu(&app, target, card, folder, world, offset);
 			}
 
-			if (!over_top && rl::is_file_dropped())
+			if (!over_top && !over_minimap && rl::is_file_dropped())
 			{
 				RLFilePathList files = rl::load_dropped_files();
 				for (uint i = 0; i < files.count; i++)
@@ -2101,7 +2103,14 @@ fn int main(String[] args)
 				|| vim_cmd.open;
 			double update_t0         = rl::get_time();
 			project.editing = ui_mode == UiMode.EDIT;
-			project.update(&canvas, &keymap, suppress_edit_input, metrics, over_top || font_wheel, &content_changed);
+			project.update(
+				&canvas,
+				&keymap,
+				suppress_edit_input,
+				metrics,
+				over_top || over_minimap || font_wheel,
+				&content_changed
+			);
 			if (canvas::settings().follow_selection && ui_mode == UiMode.MOVE && project.focus_card < 0
 				&& !project.grabbing
 				&& (project.selected != last_follow_selection || project.selected_cluster != last_follow_cluster))

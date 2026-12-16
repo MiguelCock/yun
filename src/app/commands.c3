@@ -363,6 +363,25 @@ fn void reset_project_data(App* app)
 	app.notifier.push("Project data reset");
 }
 
+fn bool focus_locks_canvas_command(commands::CommandId id)
+{
+	switch (id)
+	{
+		case commands::CommandId.PAN_LEFT:
+		case commands::CommandId.PAN_RIGHT:
+		case commands::CommandId.PAN_UP:
+		case commands::CommandId.PAN_DOWN:
+		case commands::CommandId.ZOOM_IN:
+		case commands::CommandId.ZOOM_OUT:
+		case commands::CommandId.ZOOM_RESET:
+		case commands::CommandId.ZOOM_FIT:
+		case commands::CommandId.MINIMAP_FOCUS:
+			return true;
+		default:
+			return false;
+	}
+}
+
 fn void run_command(commands::CommandId id, App* app)
 {
 	project::Project* project = app.project;
@@ -375,6 +394,7 @@ fn void run_command(commands::CommandId id, App* app)
 			project.focused
 		);
 	}
+	if (project && project.focus_card >= 0 && focus_locks_canvas_command(id)) return;
 	switch (id)
 	{
 		case commands::CommandId.NEW_FILE:

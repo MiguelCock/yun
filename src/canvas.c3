@@ -195,6 +195,13 @@ fn void Canvas.unfollow(&self)
 	self.following = false;
 }
 
+fn void Canvas.cancel_motion(&self)
+{
+	self.velocity = { 0.0f, 0.0f };
+	self.drag_pending = false;
+	self.dragging = false;
+}
+
 fn void Canvas.update(&self)
 {
 	self.camera.offset = { self.usable_offset_x(), self.usable_offset_y() };
@@ -202,6 +209,8 @@ fn void Canvas.update(&self)
 
 	float dt        = math::min(rl::get_frame_time(), MAX_FRAME_DT);
 	RLVector2 mouse = rl::get_mouse_position();
+
+	if (self.block_pan) self.cancel_motion();
 
 	float wheel = rl::get_mouse_wheel_move();
 	if (wheel != 0.0f && !self.block_zoom)
@@ -222,7 +231,7 @@ fn void Canvas.update(&self)
 		}
 	}
 
-	if (self.drag_pending || self.dragging)
+	if (!self.block_pan && (self.drag_pending || self.dragging))
 	{
 		if (!rl::is_mouse_button_down(self.drag_button))
 		{
@@ -301,16 +310,14 @@ fn float Canvas.usable_offset_x(&self)
 	return usable.x + usable.width / 2.0f;
 }
 
+fn Rect Canvas.usable_rect_for_screen(&self, float screen_w, float screen_h)
+{
+	return usable_rect_for(screen_w, screen_h, self.top_inset, self.bottom_inset, self.left_inset, self.right_inset);
+}
+
 fn Rect Canvas.usable_rect(&self)
 {
-	return usable_rect_for(
-		(float)rl::get_screen_width(),
-		(float)rl::get_screen_height(),
-		self.top_inset,
-		self.bottom_inset,
-		self.left_inset,
-		self.right_inset
-	);
+	return self.usable_rect_for_screen((float)rl::get_screen_width(), (float)rl::get_screen_height());
 }
 
 fn Rect Canvas.usable_world_rect(&self)
@@ -342,7 +349,7 @@ fn RLVector2 screen_to_world_camera(RLCamera2D camera, RLVector2 screen)
 
 fn void Canvas.apply_inertia(&self, float dt)
 {
-	if (ui::reduced_motion())
+	if (self.block_pan || ui::reduced_motion())
 	{
 		self.velocity = { 0.0f, 0.0f };
 		return;
@@ -463,7 +470,7 @@ fn RLVector2 keep_item_in_view_delta(Rect item, Rect safe, float zoom)
 
 fn void Canvas.ensure_item_visible(&self, Rect item, float margin_ratio)
 {
-	if (item.width <= 0.0f || item.height <= 0.0f) return;
+	if (self.block_pan || item.width <= 0.0f || item.height <= 0.0f) return;
 	float zoom  = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	RLVector2 a = rl::get_world_to_screen2d({ item.x, item.y }, self.target);
 	RLVector2 b = rl::get_world_to_screen2d({ item.x + item.width, item.y + item.height }, self.target);
@@ -534,7 +541,7 @@ fn void Canvas.ease_camera(&self, float dt)
 
 fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 {
-	if (wheel == 0.0f || self.target.zoom <= 0.0f) return;
+	if (self.block_zoom || wheel == 0.0f || self.target.zoom <= 0.0f) return;
 	self.following = false;
 	RLVector2 world_under_cursor = screen_to_world_camera(self.target, screen_anchor);
 	float new_zoom = math::clamp(
@@ -549,7 +556,7 @@ fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 
 fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 {
-	if (self.target.zoom <= 0.0f) return;
+	if (self.block_pan || self.target.zoom <= 0.0f) return;
 	self.following = false;
 	self.target.target[0] -= screen_delta[0] / self.target.zoom;
 	self.target.target[1] -= screen_delta[1] / self.target.zoom;
@@ -557,6 +564,7 @@ fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 {
+	if (self.block_pan) return;
 	self.following = false;
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.target[0] += screen_delta[0] / zoom;
@@ -566,6 +574,7 @@ fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_zoom(&self, float direction)
 {
+	if (self.block_zoom) return;
 	self.following = false;
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.zoom = math::clamp(
@@ -577,13 +586,14 @@ fn void Canvas.key_zoom(&self, float direction)
 
 fn void Canvas.reset_zoom(&self)
 {
+	if (self.block_zoom) return;
 	self.following = false;
 	self.target.zoom = 1.0f;
 }
 
 fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 {
-	if (content.width <= 0.0f || content.height <= 0.0f) return;
+	if (self.block_zoom || content.width <= 0.0f || content.height <= 0.0f) return;
 	float margin = 40.0f;
 	float width  = (float)screen_w - self.left_inset - self.right_inset;
 	float height = (float)screen_h - self.top_inset - self.bottom_inset;
@@ -601,6 +611,7 @@ fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 
 fn void Canvas.fit_zoom_floor(&self, Rect content, int screen_w, int screen_h, float floor)
 {
+	if (self.block_zoom) return;
 	self.fit_zoom(content, screen_w, screen_h);
 	if (floor <= 0.0f || self.target.zoom >= floor) return;
 	self.target.zoom = floor;

@@ -390,12 +390,14 @@ macro void assert_vertical_layout_valid(layout, bar)
 {
 	VerticalStatusLayout _layout = layout;
 	Rect _bar                    = bar;
-	Rect[7] _rects = {
+	Rect[9] _rects = {
 		_layout.project,
 		_layout.mode,
 		_layout.folder,
 		_layout.selection,
-		_layout.zoom,
+		_layout.zoom_out,
+		_layout.zoom_pct,
+		_layout.zoom_in,
 		_layout.lsp,
 		_layout.counts,
 	};
@@ -412,6 +414,9 @@ macro void assert_vertical_layout_valid(layout, bar)
 			assert(!rects_intersect(_rects[_i], _rects[_j]));
 		}
 	}
+	assert(!rect_visible(_layout.zoom_out) || rect_inside(_layout.zoom_out, _layout.zoom));
+	assert(!rect_visible(_layout.zoom_pct) || rect_inside(_layout.zoom_pct, _layout.zoom));
+	assert(!rect_visible(_layout.zoom_in) || rect_inside(_layout.zoom_in, _layout.zoom));
 }
 
 macro HorizontalStatusInput base_horizontal_input(bar)
@@ -430,6 +435,34 @@ macro HorizontalStatusInput base_horizontal_input(bar)
 		.has_project = true,
 		.has_counts = true,
 	};
+}
+
+macro ZoomLayout vertical_zoom_layout_for(bar, label_width, row_height)
+{
+	Rect _bar    = bar;
+	float _label = label_width;
+	float _row_h = row_height;
+	VerticalStatusInput _input = {
+		.bar = _bar,
+		.top_y = _bar.y + ui::pxf(120.0f),
+		.row_height = _row_h,
+		.project_width = 180.0f,
+		.mode_width = 120.0f,
+		.folder_width = 160.0f,
+		.selection_width = 140.0f,
+		.zoom_width = _label,
+		.lsp_width = 120.0f,
+		.counts_width = 70.0f,
+		.has_project = true,
+		.has_counts = true,
+	};
+	VerticalStatusLayout _layout = layout_vertical_status(_input);
+	ZoomLayout _zoom = {
+		.out = _layout.zoom_out,
+		.pct = _layout.zoom_pct,
+		.in = _layout.zoom_in,
+	};
+	return _zoom;
 }
 
 fn void test_horizontal_status_hides_when_no_space()
@@ -831,7 +864,9 @@ fn void test_centered_text_position_matches_rect_center()
 		{
 			TopBarPosition pos = positions[p];
 			Rect bar           = bar_rect_for(pos, 1280.0f, 720.0f);
-			ZoomLayout zoom    = layout_zoom_controls(bar, 72.0f * scales[s]);
+			ZoomLayout zoom    = horizontal_position(pos)
+				? layout_zoom_controls(bar, 72.0f * scales[s])
+				: vertical_zoom_layout_for(bar, 72.0f * scales[s], 22.0f * scales[s]);
 			Rect[3] rects      = { zoom.out, zoom.pct, zoom.in };
 			for (usz r = 0; r < rects.len; r++)
 			{
@@ -874,7 +909,9 @@ fn void test_zoom_pct_padding_and_large_labels()
 		for (usz p = 0; p < positions.len; p++)
 		{
 			Rect bar        = bar_rect_for(positions[p], 1280.0f, 720.0f);
-			ZoomLayout zoom = layout_zoom_controls(bar, label_width);
+			ZoomLayout zoom = horizontal_position(positions[p])
+				? layout_zoom_controls(bar, label_width)
+				: vertical_zoom_layout_for(bar, label_width, 22.0f * scales[s]);
 			assert(rect_visible(zoom.pct));
 			float padding = ui::pxf(ZOOM_PCT_PADDING);
 			assert(zoom.pct.width >= label_width + padding * 2.0f - 0.001f);
@@ -911,19 +948,19 @@ fn void test_vertical_status_center_position()
 			.mode_width = 120.0f,
 			.folder_width = 160.0f,
 			.selection_width = 140.0f,
-			.zoom_width = 84.0f,
+			.zoom_width = 30.0f,
 			.lsp_width = 120.0f,
 			.counts_width = 70.0f,
 			.has_project = true,
 			.has_counts = true,
 		};
 		VerticalStatusLayout layout = layout_vertical_status(input);
-		Rect[7] rects = {
+		assert(rect_visible(layout.zoom_out) && rect_visible(layout.zoom_pct) && rect_visible(layout.zoom_in));
+		Rect[6] rects = {
 			layout.project,
 			layout.mode,
 			layout.folder,
 			layout.selection,
-			layout.zoom,
 			layout.lsp,
 			layout.counts,
 		};
@@ -934,5 +971,242 @@ fn void test_vertical_status_center_position()
 			RLVector2 placed   = centered_text_position(rects[i], measured);
 			assert(math::is_approx(placed[0] + measured[0] * 0.5f, rects[i].x + rects[i].width * 0.5f, 0.01f));
 		}
+		float group_left  = layout.zoom_out.x;
+		float group_right = layout.zoom_in.x + layout.zoom_in.width;
+		assert(math::is_approx((group_left + group_right) * 0.5f, bar.x + bar.width * 0.5f, 0.01f));
+		Rect inner         = zoom_pct_inner_rect(layout.zoom_pct);
+		Rect[3] zoom_rects = { layout.zoom_out, inner, layout.zoom_in };
+		for (usz i = 0; i < zoom_rects.len; i++)
+		{
+			RLVector2 measured = { math::min(input.zoom_width, zoom_rects[i].width), 14.0f };
+			RLVector2 placed   = centered_text_position(zoom_rects[i], measured);
+			assert(math::is_approx(
+				placed[0] + measured[0] * 0.5f,
+				zoom_rects[i].x + zoom_rects[i].width * 0.5f,
+				0.01f
+			));
+			assert(math::is_approx(
+				placed[1] + measured[1] * 0.5f,
+				zoom_rects[i].y + zoom_rects[i].height * 0.5f,
+				0.01f
+			));
+		}
 	}
+}
+
+fn void test_vertical_zoom_controls_and_adaptive_layout_scale2()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	uint[2] scales              = { 100, 200 };
+	float[3] heights            = { 720.0f, 600.0f, 480.0f };
+	TopBarPosition[2] positions = { TopBarPosition.LEFT, TopBarPosition.RIGHT };
+	for (usz s = 0; s < scales.len; s++)
+	{
+		ui::set_ui_scale((float)scales[s] / 100.0f);
+		ui::set_dpi(1.0f, 1.0f);
+		for (usz h = 0; h < heights.len; h++)
+		{
+			for (usz p = 0; p < positions.len; p++)
+			{
+				TopBarPosition pos = positions[p];
+				set_position(pos);
+				Rect bar              = bar_rect_for(pos, 1280.0f, heights[h]);
+				VerticalGeometry geom = vertical_geometry_for(bar);
+				assert(geom.button_height > 0.0f && geom.row_height > 0.0f);
+				assert(geom.pad_x > 0.0f && geom.pad_y > 0.0f);
+				float scale       = (float)scales[s] / 100.0f;
+				float label_width = 32.0f * scale;
+				VerticalStatusInput input = {
+					.bar = bar,
+					.padding_y = geom.pad_y,
+					.top_y = geom.status_top,
+					.row_height = geom.row_height,
+					.project_width = 180.0f * scale,
+					.mode_width = 90.0f * scale,
+					.folder_width = 140.0f * scale,
+					.selection_width = 110.0f * scale,
+					.zoom_width = label_width,
+					.lsp_width = 120.0f * scale,
+					.counts_width = 70.0f * scale,
+					.has_project = true,
+					.has_counts = true,
+				};
+				VerticalStatusLayout layout = layout_vertical_status(input);
+				assert_vertical_layout_valid(layout, bar);
+				assert(rect_visible(layout.project));
+				assert(rect_visible(layout.mode));
+				assert(rect_visible(layout.folder));
+				assert(rect_visible(layout.selection));
+				assert(rect_visible(layout.zoom_out));
+				assert(rect_visible(layout.zoom_pct));
+				assert(rect_visible(layout.zoom_in));
+				assert(rect_visible(layout.lsp));
+				assert(rect_visible(layout.counts));
+				assert(layout.zoom_out.x < layout.zoom_pct.x && layout.zoom_pct.x < layout.zoom_in.x);
+				assert(layout.zoom_out.y == layout.zoom_pct.y && layout.zoom_pct.y == layout.zoom_in.y);
+				assert(math::is_approx(layout.zoom_out.width, ZOOM_BUTTON_WIDTH * scale, 0.001f));
+				assert(math::is_approx(layout.zoom_in.width, ZOOM_BUTTON_WIDTH * scale, 0.001f));
+				float group_center = (layout.zoom_out.x + layout.zoom_in.x + layout.zoom_in.width) * 0.5f;
+				assert(math::is_approx(group_center, bar.x + bar.width * 0.5f, 0.01f));
+				Rect inner = zoom_pct_inner_rect(layout.zoom_pct);
+				assert(inner.width >= label_width - 0.001f);
+				RLVector2 measured = { label_width, 14.0f * scale };
+				RLVector2 placed   = centered_text_position(inner, measured);
+				assert(math::is_approx(
+					placed[0] + measured[0] * 0.5f,
+					layout.zoom_pct.x + layout.zoom_pct.width * 0.5f,
+					0.01f
+				));
+
+				TopBar topbar;
+				topbar.init();
+				topbar.zoom_out_hit = layout.zoom_out;
+				topbar.zoom_pct_hit = layout.zoom_pct;
+				topbar.zoom_in_hit = layout.zoom_in;
+				assert(topbar.zoom_command_at(
+					{
+						layout.zoom_out.x + layout.zoom_out.width * 0.5f,
+						layout.zoom_out.y + layout.zoom_out.height * 0.5f
+					}
+				) == (int)commands::CommandId.ZOOM_OUT);
+				assert(topbar.zoom_command_at(
+					{
+						layout.zoom_pct.x + layout.zoom_pct.width * 0.5f,
+						layout.zoom_pct.y + layout.zoom_pct.height * 0.5f
+					}
+				) == (int)commands::CommandId.ZOOM_RESET);
+				assert(topbar.zoom_command_at(
+					{ layout.zoom_in.x + layout.zoom_in.width * 0.5f, layout.zoom_in.y + layout.zoom_in.height * 0.5f }
+				) == (int)commands::CommandId.ZOOM_IN);
+				assert(topbar.zoom_command_at({ bar.x + 1.0f, bar.y + 1.0f }) == -1);
+
+				Rect previous = { };
+				for (usz i = 0; i < commands::bar_command_count(); i++)
+				{
+					Rect r = topbar.button_rect_for(pos, i, 1280.0f, heights[h]);
+					assert(rect_visible(r));
+					assert(rect_inside(r, bar));
+					assert(r.y + r.height <= geom.status_top + 0.001f);
+					assert(r.x == bar.x + geom.pad_x);
+					assert(r.width == bar.width - geom.pad_x * 2.0f);
+					if (i > 0) assert(r.y >= previous.y + previous.height - 0.001f);
+					previous = r;
+				}
+			}
+		}
+	}
+	set_position(TopBarPosition.TOP);
+}
+
+fn void test_topbar_content_rect_all_positions_at_scale()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	float[2] scales  = { 1.0f, 2.0f };
+	float[2] heights = { 720.0f, 600.0f };
+	TopBarPosition[4] positions = {
+		TopBarPosition.TOP,
+		TopBarPosition.BOTTOM,
+		TopBarPosition.LEFT,
+		TopBarPosition.RIGHT,
+	};
+	for (usz s = 0; s < scales.len; s++)
+	{
+		ui::set_ui_scale(scales[s]);
+		ui::set_dpi(1.0f, 1.0f);
+		for (usz h = 0; h < heights.len; h++)
+		{
+			for (usz p = 0; p < positions.len; p++)
+			{
+				TopBarPosition pos = positions[p];
+				Rect bar           = bar_rect_for(pos, 1280.0f, heights[h]);
+				Rect content       = content_rect_for(pos, 1280.0f, heights[h]);
+				if (pos == TopBarPosition.TOP)
+				{
+					assert(bar.y == 0.0f && bar.height == TOP_BAR_HEIGHT * scales[s]);
+					assert(content.y == bar.height && content.width == 1280.0f);
+					assert(content.height == heights[h] - bar.height);
+				}
+				else if (pos == TopBarPosition.BOTTOM)
+				{
+					assert(bar.y == heights[h] - TOP_BAR_HEIGHT * scales[s]);
+					assert(content.y == 0.0f && content.width == 1280.0f);
+					assert(content.height == heights[h] - bar.height);
+				}
+				else if (pos == TopBarPosition.LEFT)
+				{
+					assert(bar.x == 0.0f && bar.width == VERTICAL_WIDTH * scales[s]);
+					assert(content.x == bar.width && content.height == heights[h]);
+					assert(content.width == 1280.0f - bar.width);
+				}
+				else
+				{
+					assert(bar.x == 1280.0f - VERTICAL_WIDTH * scales[s]);
+					assert(content.x == 0.0f && content.height == heights[h]);
+					assert(content.width == 1280.0f - bar.width);
+				}
+				assert(content.width > 0.0f && content.height > 0.0f);
+				Rect inner = {
+					.x = content.x + content.width / 2.0f - 1.0f,
+					.y = content.y + content.height / 2.0f - 1.0f,
+					.width = 2.0f,
+					.height = 2.0f
+				};
+				assert(rect_inside(inner, content));
+			}
+		}
+	}
+	set_position(TopBarPosition.TOP);
+}
+
+fn void test_keyboard_selection_skips_hidden_buttons_narrow()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	ui::set_ui_scale(1.0f);
+	ui::set_dpi(1.0f, 1.0f);
+	set_position(TopBarPosition.TOP);
+	TopBar topbar;
+	topbar.init();
+	float screen_w                = 300.0f;
+	float screen_h                = 800.0f;
+	HorizontalButtonLayout layout = topbar.horizontal_button_layout(TopBarPosition.TOP, screen_w, screen_h);
+	usz total                     = commands::bar_command_count();
+	assert(layout.count > 0 && layout.count < total);
+	usz hidden = layout.count;
+	assert(!topbar.button_visible_for(TopBarPosition.TOP, hidden, screen_w, screen_h));
+	topbar.selected = (int)hidden;
+	topbar.clamp_selection_for(true, true, screen_w, screen_h);
+	assert(topbar.selected >= 0 && topbar.selected < (int)layout.count);
+	assert(topbar.button_visible_for(TopBarPosition.TOP, (usz)topbar.selected, screen_w, screen_h));
+	for (int i = 0; i < (int)total * 2; i++)
+	{
+		topbar.move_selection_for(1, true, true, screen_w, screen_h);
+		assert(topbar.selected >= 0 && topbar.selected < (int)layout.count);
+		assert(topbar.button_visible_for(TopBarPosition.TOP, (usz)topbar.selected, screen_w, screen_h));
+	}
+	topbar.selected = (int)hidden;
+	assert(topbar.activate_for(true, true, screen_w, screen_h) == -1);
+	topbar.selected = 0;
+	assert(topbar.activate_for(true, true, screen_w, screen_h) == (int)commands::CommandId.NEW_FILE);
+
+	set_position(TopBarPosition.LEFT);
+	topbar.selected = (int)total - 1;
+	assert(!topbar.button_visible_for(TopBarPosition.LEFT, total - 1, 1000.0f, 60.0f));
+	topbar.clamp_selection_for(true, true, 1000.0f, 60.0f);
+	assert(topbar.button_visible_for(TopBarPosition.LEFT, (usz)topbar.selected, 1000.0f, 60.0f));
+	topbar.selected = (int)total - 1;
+	assert(topbar.activate_for(true, true, 1000.0f, 60.0f) == -1);
+	set_position(TopBarPosition.TOP);
 }

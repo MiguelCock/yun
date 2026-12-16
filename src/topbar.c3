@@ -9,23 +9,29 @@ import yun::skin;
 import yun::theme;
 import yun::ui;
 
-const float TOP_BAR_HEIGHT    = 34.0f;
-const float VERTICAL_WIDTH    = 140.0f;
-const float BUTTON_WIDTH      = 104.0f;
-const float ICON_BUTTON_WIDTH = 34.0f;
-const float BUTTON_HEIGHT     = 24.0f;
-const float BUTTON_GAP        = 8.0f;
-const float PADDING_X         = 8.0f;
-const float PADDING_Y         = 5.0f;
-const int MAX_BAR_SLOTS       = 16;
-const float EXPAND_SECONDS    = 0.15f;
-const float ZOOM_BUTTON_WIDTH = 22.0f;
-const float ZOOM_PCT_WIDTH    = 44.0f;
-const float ZOOM_CONTROL_GAP  = 2.0f;
-const float ZOOM_RIGHT_MARGIN = 12.0f;
-const float ZOOM_PCT_PADDING  = 4.0f;
-const float STATUS_GAP        = 12.0f;
-const float BAR_MIN_INSET     = 4.0f;
+const float TOP_BAR_HEIGHT             = 34.0f;
+const float VERTICAL_WIDTH             = 140.0f;
+const float BUTTON_WIDTH               = 104.0f;
+const float ICON_BUTTON_WIDTH          = 34.0f;
+const float BUTTON_HEIGHT              = 24.0f;
+const float BUTTON_GAP                 = 8.0f;
+const float PADDING_X                  = 8.0f;
+const float PADDING_Y                  = 5.0f;
+const int MAX_BAR_SLOTS                = 16;
+const float EXPAND_SECONDS             = 0.15f;
+const float ZOOM_BUTTON_WIDTH          = 22.0f;
+const float ZOOM_PCT_WIDTH             = 44.0f;
+const float ZOOM_CONTROL_GAP           = 2.0f;
+const float ZOOM_RIGHT_MARGIN          = 12.0f;
+const float ZOOM_PCT_PADDING           = 4.0f;
+const float STATUS_GAP                 = 12.0f;
+const float BAR_MIN_INSET              = 4.0f;
+const int VERTICAL_STATUS_ROWS         = 7;
+const float VERTICAL_MIN_PAD_Y         = 1.0f;
+const float VERTICAL_MIN_BUTTON_HEIGHT = 12.0f;
+const float VERTICAL_MIN_BUTTON_GAP    = 1.0f;
+const float VERTICAL_STATUS_GAP        = 4.0f;
+const float VERTICAL_MIN_STATUS_GAP    = 1.0f;
 
 enum TopBarPosition : int
 {
@@ -75,6 +81,11 @@ struct TopBar
 fn bool horizontal_position(TopBarPosition position)
 {
 	return position == TopBarPosition.TOP || position == TopBarPosition.BOTTOM;
+}
+
+fn float status_text_size(TopBarPosition position)
+{
+	return (float)ui::tpx(horizontal_position(position) ? 16 : 14);
 }
 
 fn float thickness_for(TopBarPosition position)
@@ -195,6 +206,96 @@ fn ZoomLayout layout_zoom_controls(Rect bar, float zoom_label_width)
 	layout.pct = { .x = layout.out.x + icon_w + gap, .y = y, .width = pct_w, .height = height };
 	layout.in = { .x = layout.pct.x + pct_w + gap, .y = y, .width = icon_w, .height = height };
 	return layout;
+}
+
+fn ZoomLayout layout_zoom_controls_centered(Rect row, float zoom_label_width)
+{
+	ZoomLayout layout = { };
+	if (row.width <= 0.0f || row.height <= 0.0f) return layout;
+	float icon_w = ui::pxf(ZOOM_BUTTON_WIDTH);
+	float pct_w  = zoom_pct_width_for(zoom_label_width);
+	float gap    = ui::pxf(ZOOM_CONTROL_GAP);
+	float group  = icon_w * 2.0f + pct_w + gap * 2.0f;
+	if (group <= row.width + 0.001f)
+	{
+		float left = row.x + (row.width - group) * 0.5f;
+		layout.out = { .x = left, .y = row.y, .width = icon_w, .height = row.height };
+		layout.pct = { .x = left + icon_w + gap, .y = row.y, .width = pct_w, .height = row.height };
+		layout.in = { .x = layout.pct.x + pct_w + gap, .y = row.y, .width = icon_w, .height = row.height };
+		return layout;
+	}
+	float pair = icon_w * 2.0f + gap;
+	if (pair <= row.width + 0.001f)
+	{
+		float left = row.x + (row.width - pair) * 0.5f;
+		layout.out = { .x = left, .y = row.y, .width = icon_w, .height = row.height };
+		layout.in = { .x = left + icon_w + gap, .y = row.y, .width = icon_w, .height = row.height };
+		return layout;
+	}
+	if (icon_w <= row.width + 0.001f)
+	{
+		float left = row.x + (row.width - icon_w) * 0.5f;
+		layout.in = { .x = left, .y = row.y, .width = icon_w, .height = row.height };
+	}
+	return layout;
+}
+
+struct VerticalGeometry
+{
+	float pad_x;
+	float pad_y;
+	float button_height;
+	float button_gap;
+	float status_top;
+	float row_height;
+	float text_size;
+}
+
+fn VerticalGeometry vertical_geometry_for(Rect bar)
+{
+	VerticalGeometry geometry = { };
+	if (bar.width <= 0.0f) return geometry;
+	usz count = commands::bar_command_count();
+	if (count > MAX_BAR_SLOTS) count = MAX_BAR_SLOTS;
+	float n                  = (float)count;
+	float text_size          = (float)ui::tpx(14);
+	float pad_y_desired      = ui::pxf(PADDING_Y);
+	float pad_y_min          = ui::pxf(VERTICAL_MIN_PAD_Y);
+	float button_h_desired   = ui::pxf(BUTTON_HEIGHT);
+	float button_h_min       = ui::pxf(VERTICAL_MIN_BUTTON_HEIGHT);
+	float gap_desired        = ui::pxf(BUTTON_GAP);
+	float gap_min            = ui::pxf(VERTICAL_MIN_BUTTON_GAP);
+	float status_gap_desired = ui::pxf(VERTICAL_STATUS_GAP);
+	float status_gap_min     = ui::pxf(VERTICAL_MIN_STATUS_GAP);
+	float row_desired        = text_size + ui::pxf(6.0f);
+	float row_min            = text_size;
+	float desired            = pad_y_desired * 2.0f + n * (button_h_desired + gap_desired) + status_gap_desired
+		+ (float)VERTICAL_STATUS_ROWS * row_desired;
+	float minimum            = pad_y_min * 2.0f + n * (button_h_min + gap_min) + status_gap_min
+		+ (float)VERTICAL_STATUS_ROWS * row_min;
+	float t                  = 1.0f;
+	if (bar.height > 0.0f && desired > bar.height)
+	{
+		if (bar.height <= minimum || desired <= minimum)
+		{
+			t = 0.0f;
+		}
+		else
+		{
+			t = (bar.height - minimum) / (desired - minimum);
+		}
+	}
+	if (t < 0.0f) t = 0.0f;
+	if (t > 1.0f) t = 1.0f;
+	geometry.pad_x = ui::pxf(PADDING_X);
+	geometry.pad_y = pad_y_min + (pad_y_desired - pad_y_min) * t;
+	geometry.button_height = button_h_min + (button_h_desired - button_h_min) * t;
+	geometry.button_gap = gap_min + (gap_desired - gap_min) * t;
+	float status_gap = status_gap_min + (status_gap_desired - status_gap_min) * t;
+	geometry.row_height = row_min + (row_desired - row_min) * t;
+	geometry.text_size = text_size;
+	geometry.status_top = bar.y + geometry.pad_y + n * (geometry.button_height + geometry.button_gap) + status_gap;
+	return geometry;
 }
 
 struct HorizontalStatusInput
@@ -438,6 +539,7 @@ fn HorizontalStatusLayout layout_horizontal_status(HorizontalStatusInput input)
 struct VerticalStatusInput
 {
 	Rect bar;
+	float padding_y;
 	float top_y;
 	float row_height;
 	float project_width;
@@ -458,6 +560,9 @@ struct VerticalStatusLayout
 	Rect folder;
 	Rect selection;
 	Rect zoom;
+	Rect zoom_out;
+	Rect zoom_pct;
+	Rect zoom_in;
 	Rect lsp;
 	Rect counts;
 }
@@ -467,7 +572,7 @@ fn VerticalStatusLayout layout_vertical_status(VerticalStatusInput input)
 	VerticalStatusLayout layout = { };
 	if (input.bar.width <= 0.0f || input.bar.height <= 0.0f || input.row_height <= 0.0f) return layout;
 	float pad_x = ui::pxf(PADDING_X);
-	float pad_y = ui::pxf(PADDING_Y);
+	float pad_y = input.padding_y > 0.0f ? input.padding_y : ui::pxf(PADDING_Y);
 	float x     = input.bar.x + pad_x;
 	float width = input.bar.width - pad_x * 2.0f;
 	if (width <= 0.0f) return layout;
@@ -477,39 +582,57 @@ fn VerticalStatusLayout layout_vertical_status(VerticalStatusInput input)
 	float row_height = input.row_height;
 
 	bool has_project = input.has_project && input.project_width > 0.0f;
-	if (has_project && y + row_height <= bottom)
+	if (has_project && y + row_height <= bottom + 0.001f)
 	{
-		layout.project = { .x = x, .y = y, .width = width, .height = row_height };
-		y += row_height;
+		float height = math::min(row_height, bottom - y);
+		if (height < 0.0f) height = 0.0f;
+		layout.project = { .x = x, .y = y, .width = width, .height = height };
+		y += height;
 	}
-	if (input.mode_width > 0.0f && y + row_height <= bottom)
+	if (input.mode_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		layout.mode = { .x = x, .y = y, .width = width, .height = row_height };
-		y += row_height;
+		float height = math::min(row_height, bottom - y);
+		if (height < 0.0f) height = 0.0f;
+		layout.mode = { .x = x, .y = y, .width = width, .height = height };
+		y += height;
 	}
-	if (input.folder_width > 0.0f && y + row_height <= bottom)
+	if (input.folder_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		layout.folder = { .x = x, .y = y, .width = width, .height = row_height };
-		y += row_height;
+		float height = math::min(row_height, bottom - y);
+		if (height < 0.0f) height = 0.0f;
+		layout.folder = { .x = x, .y = y, .width = width, .height = height };
+		y += height;
 	}
-	if (input.selection_width > 0.0f && y + row_height <= bottom)
+	if (input.selection_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		layout.selection = { .x = x, .y = y, .width = width, .height = row_height };
-		y += row_height;
+		float height = math::min(row_height, bottom - y);
+		if (height < 0.0f) height = 0.0f;
+		layout.selection = { .x = x, .y = y, .width = width, .height = height };
+		y += height;
 	}
-	if (input.zoom_width > 0.0f && y + row_height <= bottom)
+	if (input.zoom_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		layout.zoom = { .x = x, .y = y, .width = width, .height = row_height };
-		y += row_height;
+		float height = math::min(row_height, bottom - y);
+		if (height < 0.0f) height = 0.0f;
+		layout.zoom = { .x = x, .y = y, .width = width, .height = height };
+		ZoomLayout zoom = layout_zoom_controls_centered(layout.zoom, input.zoom_width);
+		layout.zoom_out = zoom.out;
+		layout.zoom_pct = zoom.pct;
+		layout.zoom_in = zoom.in;
+		y += height;
 	}
-	if (input.lsp_width > 0.0f && y + row_height <= bottom)
+	if (input.lsp_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		layout.lsp = { .x = x, .y = y, .width = width, .height = row_height };
-		y += row_height;
+		float height = math::min(row_height, bottom - y);
+		if (height < 0.0f) height = 0.0f;
+		layout.lsp = { .x = x, .y = y, .width = width, .height = height };
+		y += height;
 	}
-	if (input.has_counts && input.counts_width > 0.0f && y + row_height <= bottom)
+	if (input.has_counts && input.counts_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		layout.counts = { .x = x, .y = y, .width = width, .height = row_height };
+		float height = math::min(row_height, bottom - y);
+		if (height < 0.0f) height = 0.0f;
+		layout.counts = { .x = x, .y = y, .width = width, .height = height };
 	}
 	return layout;
 }
@@ -653,11 +776,16 @@ fn Rect TopBar.button_rect_for(&self, TopBarPosition position, usz index, float 
 	Rect bar = bar_rect_for(position, screen_w, screen_h);
 	if (!horizontal_position(position))
 	{
+		if (index >= commands::bar_command_count() || index >= MAX_BAR_SLOTS) return { };
+		VerticalGeometry geometry = vertical_geometry_for(bar);
+		if (geometry.button_height <= 0.0f || bar.width <= geometry.pad_x * 2.0f) return { };
+		float y = bar.y + geometry.pad_y + (float)index * (geometry.button_height + geometry.button_gap);
+		if (bar.height > 0.0f && y + geometry.button_height > bar.y + bar.height + 0.001f) return { };
 		return {
-			.x = bar.x + ui::pxf(PADDING_X),
-			.y = bar.y + ui::pxf(PADDING_Y) + (float)index * (ui::pxf(BUTTON_HEIGHT) + ui::pxf(BUTTON_GAP)),
-			.width = bar.width - ui::pxf(PADDING_X) * 2.0f,
-			.height = ui::pxf(BUTTON_HEIGHT),
+			.x = bar.x + geometry.pad_x,
+			.y = y,
+			.width = bar.width - geometry.pad_x * 2.0f,
+			.height = geometry.button_height,
 		};
 	}
 	HorizontalButtonLayout layout = self.horizontal_button_layout(position, screen_w, screen_h);
@@ -751,7 +879,31 @@ fn bool button_enabled(usz index, bool has_project, bool has_buffer)
 	return commands::command_enabled(def.id, has_project, has_buffer);
 }
 
-fn void TopBar.clamp_selection(&self, bool has_project, bool has_buffer)
+fn bool TopBar.button_visible_for(&self, TopBarPosition position, usz index, float screen_w, float screen_h)
+{
+	if (index >= commands::bar_command_count() || index >= MAX_BAR_SLOTS) return false;
+	Rect rect = self.button_rect_for(position, index, screen_w, screen_h);
+	return rect.width > 0.0f && rect.height > 0.0f;
+}
+
+fn bool TopBar.button_selectable_for(
+	&self,
+	TopBarPosition position,
+	usz index,
+	bool has_project,
+	bool has_buffer,
+	float screen_w,
+	float screen_h
+)
+{
+	return button_enabled(
+		index,
+		has_project,
+		has_buffer
+	) && self.button_visible_for(position, index, screen_w, screen_h);
+}
+
+fn void TopBar.clamp_selection_for(&self, bool has_project, bool has_buffer, float screen_w, float screen_h)
 {
 	usz count = commands::bar_command_count();
 	if (count == 0)
@@ -761,10 +913,13 @@ fn void TopBar.clamp_selection(&self, bool has_project, bool has_buffer)
 	}
 	if (self.selected < 0) self.selected = 0;
 	if (self.selected >= (int)count) self.selected = (int)count - 1;
-	if (button_enabled((usz)self.selected, has_project, has_buffer)) return;
+	if (self.button_selectable_for(g_position, (usz)self.selected, has_project, has_buffer, screen_w, screen_h))
+	{
+		return;
+	}
 	for (usz i = 0; i < count; i++)
 	{
-		if (button_enabled(i, has_project, has_buffer))
+		if (self.button_selectable_for(g_position, i, has_project, has_buffer, screen_w, screen_h))
 		{
 			self.selected = (int)i;
 			return;
@@ -772,7 +927,12 @@ fn void TopBar.clamp_selection(&self, bool has_project, bool has_buffer)
 	}
 }
 
-fn void TopBar.move_selection(&self, int delta, bool has_project, bool has_buffer)
+fn void TopBar.clamp_selection(&self, bool has_project, bool has_buffer)
+{
+	self.clamp_selection_for(has_project, has_buffer, (float)rl::get_screen_width(), (float)rl::get_screen_height());
+}
+
+fn void TopBar.move_selection_for(&self, int delta, bool has_project, bool has_buffer, float screen_w, float screen_h)
 {
 	usz count = commands::bar_command_count();
 	if (count == 0) return;
@@ -781,27 +941,67 @@ fn void TopBar.move_selection(&self, int delta, bool has_project, bool has_buffe
 	int current   = self.selected;
 	for (int i = 0; i < remaining; i++)
 	{
-		int next = current;
+		int next   = current;
+		bool found = false;
 		for (usz j = 0; j < count; j++)
 		{
 			next += step;
 			if (next < 0) next = (int)count - 1;
 			if (next >= (int)count) next = 0;
-			if (button_enabled((usz)next, has_project, has_buffer)) break;
+			if (self.button_selectable_for(g_position, (usz)next, has_project, has_buffer, screen_w, screen_h))
+			{
+				found = true;
+				break;
+			}
 		}
+		if (!found) break;
 		current = next;
 	}
 	self.selected = current;
 }
 
-fn int TopBar.activate(&self, bool has_project, bool has_buffer)
+fn void TopBar.move_selection(&self, int delta, bool has_project, bool has_buffer)
+{
+	self.move_selection_for(
+		delta,
+		has_project,
+		has_buffer,
+		(float)rl::get_screen_width(),
+		(float)rl::get_screen_height()
+	);
+}
+
+fn int TopBar.activate_for(&self, bool has_project, bool has_buffer, float screen_w, float screen_h)
 {
 	usz count = commands::bar_command_count();
 	if (count == 0) return -1;
 	if (self.selected < 0 || self.selected >= (int)count) return -1;
 	CommandDef def = commands::bar_command((usz)self.selected);
 	if (!commands::command_enabled(def.id, has_project, has_buffer)) return -1;
+	if (!self.button_visible_for(g_position, (usz)self.selected, screen_w, screen_h)) return -1;
 	return (int)def.id;
+}
+
+fn int TopBar.activate(&self, bool has_project, bool has_buffer)
+{
+	return self.activate_for(has_project, has_buffer, (float)rl::get_screen_width(), (float)rl::get_screen_height());
+}
+
+fn int TopBar.zoom_command_at(&self, RLVector2 screen)
+{
+	if (self.zoom_out_hit.width > 0.0f && self.zoom_out_hit.height > 0.0f && ui::pointer_in(
+		self.zoom_out_hit,
+		screen
+	)) return (int)commands::CommandId.ZOOM_OUT;
+	if (self.zoom_in_hit.width > 0.0f && self.zoom_in_hit.height > 0.0f && ui::pointer_in(
+		self.zoom_in_hit,
+		screen
+	)) return (int)commands::CommandId.ZOOM_IN;
+	if (self.zoom_pct_hit.width > 0.0f && self.zoom_pct_hit.height > 0.0f && ui::pointer_in(
+		self.zoom_pct_hit,
+		screen
+	)) return (int)commands::CommandId.ZOOM_RESET;
+	return -1;
 }
 
 fn int TopBar.update(&self, RLVector2 screen, bool has_project, bool has_buffer)
@@ -812,22 +1012,10 @@ fn int TopBar.update(&self, RLVector2 screen, bool has_project, bool has_buffer)
 		return -1;
 	}
 
-	if (horizontal_position(g_position) && rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
-		Rect bar        = bar_rect();
-		ZoomLayout zoom = layout_zoom_controls(bar, self.zoom_label_width);
-		if (zoom.out.width > 0.0f && ui::pointer_in(zoom.out, screen))
-		{
-			return (int)commands::CommandId.ZOOM_OUT;
-		}
-		if (zoom.in.width > 0.0f && ui::pointer_in(zoom.in, screen))
-		{
-			return (int)commands::CommandId.ZOOM_IN;
-		}
-		if (zoom.pct.width > 0.0f && ui::pointer_in(zoom.pct, screen))
-		{
-			return (int)commands::CommandId.ZOOM_RESET;
-		}
+		int zoom_cmd = self.zoom_command_at(screen);
+		if (zoom_cmd >= 0) return zoom_cmd;
 	}
 	if (self.counter_hit.width > 0.0f && rl::is_mouse_button_pressed(
 		rl::RLMouseButton.LEFT
@@ -982,6 +1170,77 @@ fn void topbar_zoom_tooltip(Rect r, RLVector2 mouse, commands::CommandId id)
 	ui::tooltip_shortcut(def.label, def.shortcut);
 }
 
+fn Rect topbar_icon_box(Rect button, TopBarPosition position)
+{
+	Rect box = icons::icon_box(button, 16);
+	if (!horizontal_position(position) && button.height > 0.0f)
+	{
+		float max_size = math::max(1.0f, button.height - ui::pxf(2.0f));
+		if (box.width > max_size)
+		{
+			box.width = max_size;
+			box.height = max_size;
+			box.x = button.x + (button.width - max_size) * 0.5f;
+			box.y = button.y + (button.height - max_size) * 0.5f;
+		}
+	}
+	return box;
+}
+
+fn void draw_zoom_controls(
+	Rect out_rect,
+	Rect pct_rect,
+	Rect in_rect,
+	String zoom_text,
+	RLFont font,
+	float text_size,
+	RLVector2 mouse,
+	bool mouse_down,
+	ui::ButtonStyle style
+)
+{
+	ui::ControlState out_state = out_rect.width > 0.0f && out_rect.height > 0.0f
+		? ui::control_state_full(out_rect, mouse, mouse_down, true, false, false, false)
+		: ui::ControlState.NORMAL;
+	ui::ControlState pct_state = pct_rect.width > 0.0f && pct_rect.height > 0.0f
+		? ui::control_state_full(pct_rect, mouse, mouse_down, true, false, false, false)
+		: ui::ControlState.NORMAL;
+	ui::ControlState in_state  = in_rect.width > 0.0f && in_rect.height > 0.0f
+		? ui::control_state_full(in_rect, mouse, mouse_down, true, false, false, false)
+		: ui::ControlState.NORMAL;
+	if (out_rect.width > 0.0f && out_rect.height > 0.0f)
+	{
+		draw_topbar_button_chrome(out_rect, out_state, style);
+		draw_text_centered(font, "-", out_rect, text_size, ui::button_text_color(out_state, style));
+		if (ui::pointer_in(out_rect, mouse))
+		{
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+			topbar_zoom_tooltip(out_rect, mouse, commands::CommandId.ZOOM_OUT);
+		}
+	}
+	if (pct_rect.width > 0.0f && pct_rect.height > 0.0f)
+	{
+		draw_topbar_button_chrome(pct_rect, pct_state, style);
+		Rect inner = zoom_pct_inner_rect(pct_rect);
+		draw_text_centered(font, zoom_text, inner, text_size, ui::button_text_color(pct_state, style));
+		if (ui::pointer_in(pct_rect, mouse))
+		{
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+			topbar_zoom_tooltip(pct_rect, mouse, commands::CommandId.ZOOM_RESET);
+		}
+	}
+	if (in_rect.width > 0.0f && in_rect.height > 0.0f)
+	{
+		draw_topbar_button_chrome(in_rect, in_state, style);
+		draw_text_centered(font, "+", in_rect, text_size, ui::button_text_color(in_state, style));
+		if (ui::pointer_in(in_rect, mouse))
+		{
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+			topbar_zoom_tooltip(in_rect, mouse, commands::CommandId.ZOOM_IN);
+		}
+	}
+}
+
 fn void TopBar.draw_horizontal_status(
 	&self,
 	bool has_project,
@@ -1026,49 +1285,20 @@ fn void TopBar.draw_horizontal_status(
 		self.zoom_in_hit = layout.zoom_in;
 		self.counter_hit = layout.counts;
 
-		ui::ButtonStyle style      = topbar_button_style();
-		RLVector2 mouse            = rl::get_mouse_position();
-		bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-		ui::ControlState out_state = layout.zoom_out.width > 0.0f
-			? ui::control_state_full(layout.zoom_out, mouse, mouse_down, true, false, false, false)
-			: ui::ControlState.NORMAL;
-		ui::ControlState pct_state = layout.zoom_pct.width > 0.0f
-			? ui::control_state_full(layout.zoom_pct, mouse, mouse_down, true, false, false, false)
-			: ui::ControlState.NORMAL;
-		ui::ControlState in_state  = layout.zoom_in.width > 0.0f
-			? ui::control_state_full(layout.zoom_in, mouse, mouse_down, true, false, false, false)
-			: ui::ControlState.NORMAL;
-		if (layout.zoom_out.width > 0.0f)
-		{
-			draw_topbar_button_chrome(layout.zoom_out, out_state, style);
-			draw_text_centered(font, "-", layout.zoom_out, text_size, ui::button_text_color(out_state, style));
-			if (ui::pointer_in(layout.zoom_out, mouse))
-			{
-				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-				topbar_zoom_tooltip(layout.zoom_out, mouse, commands::CommandId.ZOOM_OUT);
-			}
-		}
-		if (layout.zoom_pct.width > 0.0f)
-		{
-			draw_topbar_button_chrome(layout.zoom_pct, pct_state, style);
-			Rect inner = zoom_pct_inner_rect(layout.zoom_pct);
-			draw_text_centered(font, zoom_text, inner, text_size, ui::button_text_color(pct_state, style));
-			if (ui::pointer_in(layout.zoom_pct, mouse))
-			{
-				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-				topbar_zoom_tooltip(layout.zoom_pct, mouse, commands::CommandId.ZOOM_RESET);
-			}
-		}
-		if (layout.zoom_in.width > 0.0f)
-		{
-			draw_topbar_button_chrome(layout.zoom_in, in_state, style);
-			draw_text_centered(font, "+", layout.zoom_in, text_size, ui::button_text_color(in_state, style));
-			if (ui::pointer_in(layout.zoom_in, mouse))
-			{
-				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-				topbar_zoom_tooltip(layout.zoom_in, mouse, commands::CommandId.ZOOM_IN);
-			}
-		}
+		ui::ButtonStyle style = topbar_button_style();
+		RLVector2 mouse       = rl::get_mouse_position();
+		bool mouse_down       = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+		draw_zoom_controls(
+			layout.zoom_out,
+			layout.zoom_pct,
+			layout.zoom_in,
+			zoom_text,
+			font,
+			text_size,
+			mouse,
+			mouse_down,
+			style
+		);
 
 		draw_text_centered(font, project_name, layout.project, text_size, theme::current().topbar_name);
 		draw_text_centered(font, mode, layout.mode, text_size, theme::current().topbar_name);
@@ -1103,28 +1333,27 @@ fn void TopBar.draw_vertical_status(
 	Rect bar
 )
 {
-	float text_size  = (float)ui::tpx(14);
-	float row_height = text_size + ui::pxf(6.0f);
-	float top_y      = bar.y + ui::pxf(
-		PADDING_Y
-	) + (float)commands::bar_command_count() * (ui::pxf(BUTTON_HEIGHT) + ui::pxf(BUTTON_GAP)) + ui::pxf(4.0f);
-	self.counter_hit = { };
-	self.zoom_out_hit = { };
-	self.zoom_pct_hit = { };
-	self.zoom_in_hit = { };
+	VerticalGeometry geometry = vertical_geometry_for(bar);
+	float text_size           = geometry.text_size;
+	RLVector2 mouse           = rl::get_mouse_position();
+	bool mouse_down           = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	ui::ButtonStyle style     = topbar_button_style();
 	@pool()
 	{
 		String zoom_text = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
 		String counts    = errors > 0 || warnings > 0 ? string::format(tmem, "E%d W%d", errors, warnings) : "";
+		float zoom_width = ui::measure_text(font, zoom_text, text_size);
+		self.zoom_label_width = zoom_width;
 		VerticalStatusInput input = {
 			.bar = bar,
-			.top_y = top_y,
-			.row_height = row_height,
+			.padding_y = geometry.pad_y,
+			.top_y = geometry.status_top,
+			.row_height = geometry.row_height,
 			.project_width = has_project ? ui::measure_text(font, project_name, text_size) : 0.0f,
 			.mode_width = ui::measure_text(font, mode, text_size),
 			.folder_width = ui::measure_text(font, folder, text_size),
 			.selection_width = ui::measure_text(font, selection, text_size),
-			.zoom_width = ui::measure_text(font, zoom_text, text_size),
+			.zoom_width = zoom_width,
 			.lsp_width = ui::measure_text(font, lsp_status, text_size),
 			.counts_width = counts.len > 0 ? ui::measure_text(font, counts, text_size) : 0.0f,
 			.has_project = has_project,
@@ -1132,11 +1361,24 @@ fn void TopBar.draw_vertical_status(
 		};
 		VerticalStatusLayout layout = layout_vertical_status(input);
 		self.counter_hit = layout.counts;
+		self.zoom_out_hit = layout.zoom_out;
+		self.zoom_pct_hit = layout.zoom_pct;
+		self.zoom_in_hit = layout.zoom_in;
 		draw_text_centered(font, project_name, layout.project, text_size, theme::current().topbar_name);
 		draw_text_centered(font, mode, layout.mode, text_size, theme::current().topbar_name);
 		draw_text_centered(font, folder, layout.folder, text_size, theme::current().topbar_disabled);
 		draw_text_centered(font, selection, layout.selection, text_size, theme::current().topbar_disabled);
-		draw_text_centered(font, zoom_text, layout.zoom, text_size, theme::current().topbar_name);
+		draw_zoom_controls(
+			layout.zoom_out,
+			layout.zoom_pct,
+			layout.zoom_in,
+			zoom_text,
+			font,
+			text_size,
+			mouse,
+			mouse_down,
+			style
+		);
 		draw_text_centered(font, lsp_status, layout.lsp, text_size, theme::current().topbar_disabled);
 		if (counts.len > 0)
 		{
@@ -1193,7 +1435,7 @@ fn void TopBar.draw(
 
 	@pool()
 	{
-		float zoom_size = (float)ui::tpx(16);
+		float zoom_size = status_text_size(g_position);
 		self.zoom_label_width = ui::measure_text(font, string::format(tmem, "%d%%", (int)(zoom * 100.0f)), zoom_size);
 	};
 	RLVector2 mouse       = rl::get_mouse_position();
@@ -1243,7 +1485,7 @@ fn void TopBar.draw(
 		float expand = i < MAX_BAR_SLOTS ? ease_expand(self.expand[i]) : 0.0f;
 		if (def.icon_only || !horizontal_position(g_position))
 		{
-			icons::draw(icon_for_command(def.id), icons::icon_box(r, 16), color);
+			icons::draw(icon_for_command(def.id), topbar_icon_box(r, g_position), color);
 			if (hovered) ui::tooltip_shortcut(
 				arrow_button ? string::format(tmem, "Connections: %s", imports::mode_name()) : def.label,
 				def.shortcut
