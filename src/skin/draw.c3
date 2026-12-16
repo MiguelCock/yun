@@ -35,7 +35,7 @@ fn char surface_max_byte(char a, char b)
 fn SurfaceBackdrop surface_backdrop_apply(SurfaceBackdrop under, RLColor fill, SurfaceId id)
 {
 	SurfaceBackdrop result = surface_backdrop_fill(under, fill);
-	if (!has_image(id)) return result;
+	if (!surface_ready(id)) return result;
 	SurfaceConfig cfg  = surface(id);
 	RLColor image_tint = surface_image_tint(cfg);
 	RLColor dark_px    = { 0, 0, 0, image_tint[3] };

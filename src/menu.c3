@@ -237,14 +237,14 @@ fn skin::SurfaceBackdrop menu_panel_backdrop()
 fn RLColor menu_text_color()
 {
 	Theme* t = theme::current();
-	if (!skin::has_image(skin::SurfaceId.MENU)) return t.panel_text;
+	if (!skin::surface_ready(skin::SurfaceId.MENU)) return t.panel_text;
 	return ui::surface_readable_color(t.panel_text, menu_panel_backdrop(), 4.5f);
 }
 
 fn RLColor menu_disabled_text_color()
 {
 	Theme* t = theme::current();
-	if (!skin::has_image(skin::SurfaceId.MENU)) return t.panel_disabled;
+	if (!skin::surface_ready(skin::SurfaceId.MENU)) return t.panel_disabled;
 	return ui::surface_readable_color(t.panel_disabled, menu_panel_backdrop(), 2.2f);
 }
 
@@ -252,7 +252,7 @@ fn RLColor menu_selected_text_color()
 {
 	Theme* t     = theme::current();
 	RLColor fill = menu_selected_fill();
-	if (!skin::has_image(skin::SurfaceId.MENU))
+	if (!skin::surface_ready(skin::SurfaceId.MENU))
 	{
 		if (((int)fill[3] & 0xFF) == 255) return t.selection_text;
 		RLColor backdrop = theme::blend(fill, t.panel_bg_alt);

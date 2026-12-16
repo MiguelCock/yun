@@ -249,6 +249,9 @@ fn void test_surface_backdrop_tracks_25_percent_image_tint_and_scrim()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "surface-backdrop");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String menu_image = (String)tmp.write_small_png(tmem, "menu.png");
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
 
@@ -257,7 +260,7 @@ fn void test_surface_backdrop_tracks_25_percent_image_tint_and_scrim()
 		assert(surface_same_rgba(solid.dark, base));
 		assert(surface_same_rgba(solid.bright, base));
 
-		skin::set_surface_image(skin::SurfaceId.MENU, "menu.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.MENU, menu_image, settings::SettingLayer.PROJECT);
 		skin::set_surface_tint(skin::SurfaceId.MENU, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
 		skin::set_surface_scrim(skin::SurfaceId.MENU, { 0, 0, 0, 0 }, settings::SettingLayer.PROJECT);
 		skin::SurfaceConfig cfg = skin::surface(skin::SurfaceId.MENU);
@@ -294,6 +297,9 @@ fn void test_menu_surface_tint_scrim_contrast_matrix()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "menu-surface-matrix");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String menu_image = (String)tmp.write_small_png(tmem, "menu.png");
 		test_support::reset_ui();
 		test_support::reset_theme();
 		test_support::reset_skin(tmem);
@@ -334,7 +340,7 @@ fn void test_menu_surface_tint_scrim_contrast_matrix()
 			},
 		};
 		RLColor clear = { 0, 0, 0, 0 };
-		skin::set_surface_image(skin::SurfaceId.MENU, "menu.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.MENU, menu_image, settings::SettingLayer.PROJECT);
 		int[2] theme_indices = {
 			theme::index_by_name("yun_dark"),
 			theme::index_by_name("yun_light"),
@@ -397,6 +403,9 @@ fn void test_palette_surface_tint_scrim_contrast_matrix()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "palette-surface-matrix");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String panel_image = (String)tmp.write_small_png(tmem, "panel.png");
 		test_support::reset_ui();
 		test_support::reset_theme();
 		test_support::reset_skin(tmem);
@@ -437,7 +446,7 @@ fn void test_palette_surface_tint_scrim_contrast_matrix()
 			},
 		};
 		RLColor clear = { 0, 0, 0, 0 };
-		skin::set_surface_image(skin::SurfaceId.PANEL, "panel.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.PANEL, panel_image, settings::SettingLayer.PROJECT);
 		int[2] theme_indices = {
 			theme::index_by_name("yun_dark"),
 			theme::index_by_name("yun_light"),
@@ -540,6 +549,9 @@ fn void test_palette_app_surface_tint_scrim_contrast()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "palette-app-matrix");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String app_image = (String)tmp.write_small_png(tmem, "app.png");
 		test_support::reset_ui();
 		test_support::reset_theme();
 		test_support::reset_skin(tmem);
@@ -570,7 +582,7 @@ fn void test_palette_app_surface_tint_scrim_contrast()
 			},
 		};
 		RLColor clear = { 0, 0, 0, 0 };
-		skin::set_surface_image(skin::SurfaceId.APP, "app.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, app_image, settings::SettingLayer.PROJECT);
 		int[2] theme_indices = {
 			theme::index_by_name("yun_dark"),
 			theme::index_by_name("yun_light"),
@@ -672,6 +684,9 @@ fn void test_palette_shortcut_contrast_without_and_with_image()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "palette-shortcut-contrast");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String panel_image = (String)tmp.write_small_png(tmem, "panel.png");
 		test_support::reset_ui();
 		test_support::reset_theme();
 		test_support::reset_skin(tmem);
@@ -721,7 +736,7 @@ fn void test_palette_shortcut_contrast_without_and_with_image()
 			}
 		}
 
-		skin::set_surface_image(skin::SurfaceId.PANEL, "panel.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.PANEL, panel_image, settings::SettingLayer.PROJECT);
 		skin::set_surface_scrim(skin::SurfaceId.PANEL, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
 		for (usz ti = 0; ti < theme_indices.len; ti++)
 		{
@@ -777,6 +792,9 @@ fn void test_palette_query_match_highlight_readability()
 {
 	@pool()
 	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "palette-match-contrast");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String panel_image = (String)tmp.write_small_png(tmem, "panel.png");
 		test_support::reset_ui();
 		test_support::reset_theme();
 		test_support::reset_skin(tmem);
@@ -785,7 +803,7 @@ fn void test_palette_query_match_highlight_readability()
 		defer skin::shutdown();
 
 		theme::set_by_name("yun_dark");
-		skin::set_surface_image(skin::SurfaceId.PANEL, "panel.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.PANEL, panel_image, settings::SettingLayer.PROJECT);
 		skin::set_surface_scrim(skin::SurfaceId.PANEL, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
 		style::sync_chrome();
 		ui::ListRowStyle row           = palette::palette_row_style();

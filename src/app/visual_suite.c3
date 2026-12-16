@@ -373,7 +373,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.skin_card_opacity = skin::surface(skin::SurfaceId.CARD).opacity;
 	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
 	{
-		snap.surface_images[i] = skin::has_image((skin::SurfaceId)i);
+		snap.surface_images[i] = skin::surface_ready((skin::SurfaceId)i);
 	}
 	return snap;
 }
