@@ -4,7 +4,7 @@ Yun reads an optional `skin` section from `config.json`. The global file lives a
 `~/.config/yun/config.json`; a project can override it with `.yun/config.json`.
 
 Use the **Skin** page in Settings (`Ctrl+,`, then `Ctrl+9`) to edit presets,
-card/folder styles, title sizes, and each surface without editing JSON. Image
+card/folder styles, and each surface without editing JSON. Image
 paths support typing and drag-and-drop; relative paths resolve from the global
 config folder or `<project>/.yun`.
 
