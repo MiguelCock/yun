@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::io::path;
 import std::math;
+import std::os::env;
 import yun::icons;
 import yun::image;
 import yun::theme;
@@ -135,6 +136,91 @@ fn String file_name(String path)
 	return path[start:path.len - start];
 }
 
+fn bool path_is_separator(char c, bool windows_style)
+{
+	if (c == '/') return true;
+	return windows_style && c == '\\';
+}
+
+fn bool path_is_windows_style(String path)
+{
+	$if env::WIN32:
+		return true;
+	$else
+		if (path.len >= 2 && path[1] == ':')
+		{
+			char c = path[0];
+			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return true;
+		}
+		for (usz i = 0; i < path.len; i++)
+		{
+			if (path[i] == '\\') return true;
+		}
+		return false;
+	$endif
+}
+
+fn usz path_root_len(String path, bool windows_style)
+{
+	if (path.len == 0) return 0;
+	if (windows_style)
+	{
+		if (path.len >= 2 && path[1] == ':')
+		{
+			char c = path[0];
+			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
+			{
+				if (path.len >= 3 && path_is_separator(path[2], true)) return 3;
+				return 2;
+			}
+		}
+		if (path_is_separator(path[0], true))
+		{
+			if (path.len >= 2 && path_is_separator(path[1], true))
+			{
+				usz i = 2;
+				while (i < path.len && !path_is_separator(path[i], true)) i++;
+				if (i >= path.len) return path.len;
+				while (i < path.len && path_is_separator(path[i], true)) i++;
+				if (i >= path.len) return path.len;
+				while (i < path.len && !path_is_separator(path[i], true)) i++;
+				return i;
+			}
+			return 1;
+		}
+		return 0;
+	}
+	return path[0] == '/' ? 1 : 0;
+}
+
+fn bool path_parent(String path, String* out)
+{
+	if (path.len == 0) return false;
+	bool windows_style = path_is_windows_style(path);
+	usz root           = path_root_len(path, windows_style);
+	usz end            = path.len;
+	while (end > root && path_is_separator(path[end - 1], windows_style)) end--;
+	if (end <= root) return false;
+	usz sep = end;
+	while (sep > root && !path_is_separator(path[sep - 1], windows_style)) sep--;
+	if (sep > root)
+	{
+		*out = path[0:sep - 1];
+		return true;
+	}
+	if (root == 1 && path_is_separator(path[0], windows_style))
+	{
+		*out = path[0:1];
+		return true;
+	}
+	if (root >= 3 && path_is_separator(path[root - 1], windows_style))
+	{
+		*out = path[0:root];
+		return true;
+	}
+	return false;
+}
+
 fn bool image_path_supported(String path)
 {
 	return image::supported(path);
@@ -154,12 +240,12 @@ fn bool entry_before(Entry a, Entry b)
 fn void ImagePicker.scan(&self)
 {
 	self.free_entries();
-	Path? parent = ((Path)self.dir).parent();
-	if (try p = parent)
+	String parent;
+	if (path_parent(self.dir, &parent))
 	{
-		if (p.len > 0 && p.compare_to(self.dir) != 0)
+		if (parent.len > 0 && parent.compare_to(self.dir) != 0)
 		{
-			self.entries.push({ .path = ((String)p).copy(self.allocator), .dir = true, .parent = true });
+			self.entries.push({ .path = parent.copy(self.allocator), .dir = true, .parent = true });
 		}
 	}
 	PathList? listed = path::ls(self.allocator, (Path)self.dir, no_dirs: false, recursive: false, relative: false);
@@ -189,6 +275,7 @@ fn int ImagePicker.initial_selection(&self)
 
 fn bool ImagePicker.navigate(&self, String dir)
 {
+	if (dir.len == 0) return false;
 	Path? absolute = dir.to_absolute_path(self.allocator);
 	if (catch err = absolute) return false;
 	if (!path::is_dir(absolute))
@@ -232,10 +319,8 @@ fn void ImagePicker.select_path(&self, String path)
 fn bool ImagePicker.navigate_parent(&self)
 {
 	if (self.dir.len == 0) return false;
-	Path? parent = ((Path)self.dir).parent();
-	if (catch err = parent) return false;
-	String next = (String)parent;
-	if (next.len == 0 && (self.dir[0] == '/' || self.dir[0] == '\\')) next = self.dir[0:1];
+	String next;
+	if (!path_parent(self.dir, &next)) return false;
 	if (next.len == 0 || next.compare_to(self.dir) == 0) return false;
 	String previous = self.dir.copy(self.allocator);
 	bool ok         = self.navigate(next);
@@ -650,8 +735,8 @@ fn void ImagePicker.draw(&self)
 			panel.x + (float)ui::px(12),
 			(float)top,
 			(float)ui::tpx(16),
-			theme::current().panel_dim
-		);
+			theme::current()
+			.panel_dim);
 	}
 	RLVector2 mouse =  rl::get_mouse_position();
 	bool mouse_down =  rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
@@ -702,8 +787,7 @@ fn void ImagePicker.draw(&self)
 		);
 		bool selected     = i == self.selected;
 		RLColor icon_tint = selected ? row_style.text_selected : theme::current().icon_tint;
-		bool has_icon     = entry.dir
-			? icons::draw_folder(false, leading.leading, icon_tint)
+		bool has_icon     = entry.dir ? icons::draw_folder(false, leading.leading, icon_tint)
 			: icons::draw_file(entry.path, leading.leading, icon_tint);
 		if (!has_icon)
 		{

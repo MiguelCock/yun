@@ -15,27 +15,25 @@ import yun::skin;
 import yun::topbar;
 import yun::ui;
 
-const int PANEL_WIDTH         = 1000;
-const int ROW_HEIGHT          = 46;
-const int HEADER_HEIGHT       = 32;
-const int PADDING             = 12;
-const int FIELD_HEIGHT        = 36;
-const int FOOTER_HEIGHT       = 64;
-const int QUERY_MAX           = 64;
-const int EDIT_MAX            = 128;
-const int SIDEBAR_WIDTH       = 190;
-const int CARD_HEIGHT         = 76;
-const int CARD_GAP            = 8;
-const int CARD_MIN_WIDTH      = 280;
-const int KEY_FILTER_HEIGHT   = 30;
-const int KEY_FILTER_GAP      = 6;
-const int KEY_ACTION_HEIGHT   = 38;
-const int KEY_CHIP_HEIGHT     = 22;
-const int SKIN_EDIT_MAX       = 512;
-const float SKIN_CLOSED_STEP  = 4.0f;
-const float SKIN_OPACITY_STEP = 0.05f;
-const float SKIN_SPEED_STEP   = 0.1f;
-const float SKIN_FPS_STEP     = 1.0f;
+const int PANEL_WIDTH        = 1000;
+const int ROW_HEIGHT         = 46;
+const int HEADER_HEIGHT      = 32;
+const int PADDING            = 12;
+const int FIELD_HEIGHT       = 36;
+const int FOOTER_HEIGHT      = 64;
+const int QUERY_MAX          = 64;
+const int EDIT_MAX           = 128;
+const int SIDEBAR_WIDTH      = 190;
+const int CARD_HEIGHT        = 76;
+const int CARD_GAP           = 8;
+const int CARD_MIN_WIDTH     = 280;
+const int KEY_FILTER_HEIGHT  = 30;
+const int KEY_FILTER_GAP     = 6;
+const int KEY_ACTION_HEIGHT  = 38;
+const int KEY_CHIP_HEIGHT    = 22;
+const int SKIN_EDIT_MAX      = 512;
+const float SKIN_CLOSED_STEP = 4.0f;
+const float SKIN_SPEED_STEP  = 0.1f;
 
 enum RowKind : int
 {
@@ -85,11 +83,9 @@ const SkinItem[] SKIN_SURFACE_ITEMS = {
 	SkinItem.IMAGE,
 	SkinItem.BROWSE,
 	SkinItem.FIT,
-	SkinItem.OPACITY,
 	SkinItem.TINT,
 	SkinItem.SCRIM,
 	SkinItem.SPEED,
-	SkinItem.FPS,
 };
 
 const SkinItem[] SKIN_ACTION_ITEMS = {
@@ -635,15 +631,15 @@ fn String skin_item_description(SkinItem item)
 		case SkinItem.CARD_LAYOUT:
 			return "Arrange cards as a grid, a cascading deck, or a fanned deck.";
 		case SkinItem.SURFACE:
-			return "Choose which UI surface the fields below edit.";
+			return "Choose which UI surface the fields below edit. Surface images render at fixed 25% opacity and 24 FPS.";
 		case SkinItem.IMAGE:
-			return "Relative paths resolve from the config folder. Drop a PNG, JPG, JPEG, GIF, or BMP here.";
+			return "Relative paths resolve from the config folder. Surface images render at fixed 25% opacity and 24 FPS. Drop a PNG, JPG, JPEG, GIF, or BMP here.";
 		case SkinItem.BROWSE:
-			return "Pick a PNG, JPG, JPEG, GIF, or BMP image from disk.";
+			return "Pick a PNG, JPG, JPEG, GIF, or BMP image, starting from the project or config images folder when present.";
 		case SkinItem.FIT:
 			return "How the image fills the surface: cover, contain, stretch, or tile.";
 		case SkinItem.OPACITY:
-			return "Surface image opacity (0-1).";
+			return "Fixed at 25% opacity for every surface image.";
 		case SkinItem.TINT:
 			return "Tint colour as #rrggbb or #rrggbbaa.";
 		case SkinItem.SCRIM:
@@ -651,7 +647,7 @@ fn String skin_item_description(SkinItem item)
 		case SkinItem.SPEED:
 			return "Animation speed multiplier (0 stops animated images).";
 		case SkinItem.FPS:
-			return "Frame rate for animated images.";
+			return "Fixed at 24 FPS for every surface image.";
 		case SkinItem.RELOAD:
 			return "Re-read the global and project skin sections from disk.";
 		case SkinItem.RESET:
@@ -885,6 +881,7 @@ fn settings::SettingLayer Panel.skin_source(&self, SkinItem item, config::Config
 		case SkinItem.SCRIM:
 		case SkinItem.SPEED:
 		case SkinItem.FPS:
+
 			{
 				int field = skin_field_for(item);
 				if (field < 0) return settings::SettingLayer.DEFAULT;
@@ -932,7 +929,7 @@ fn void Panel.skin_value_text(&self, DString* out, SkinItem item, config::Config
 		case SkinItem.FIT:
 			out.append_string(skin::fit_name(surface.fit));
 		case SkinItem.OPACITY:
-			(void)out.appendf("%.2f", (double)surface.opacity);
+			(void)out.appendf("%.2f", (double)skin::SURFACE_IMAGE_OPACITY);
 		case SkinItem.TINT:
 			skin::append_color(out, surface.tint);
 		case SkinItem.SCRIM:
@@ -940,7 +937,7 @@ fn void Panel.skin_value_text(&self, DString* out, SkinItem item, config::Config
 		case SkinItem.SPEED:
 			(void)out.appendf("%.2f", (double)surface.speed);
 		case SkinItem.FPS:
-			(void)out.appendf("%.0f", (double)surface.fps);
+			(void)out.appendf("%.0f", (double)skin::SURFACE_IMAGE_FPS);
 		case SkinItem.RELOAD:
 			out.append_string("Enter");
 		case SkinItem.RESET:
@@ -1094,6 +1091,7 @@ fn void Panel.change_skin(
 				layer
 			);
 		case SkinItem.SURFACE:
+
 			{
 				int count = (int)skin::SurfaceId.COUNT;
 				int next  = ((int)self.skin_surface + dir + count) % count;
@@ -1109,6 +1107,7 @@ fn void Panel.change_skin(
 			self.open_image_picker(project_open, project_root);
 			return;
 		case SkinItem.FIT:
+
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_fit(
@@ -1119,31 +1118,15 @@ fn void Panel.change_skin(
 				break;
 			}
 		case SkinItem.OPACITY:
-			{
-				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
-				skin::set_surface_opacity(
-					self.skin_surface,
-					math::clamp(surface.opacity + (float)dir * SKIN_OPACITY_STEP, 0.0f, 1.0f),
-					layer
-				);
-				break;
-			}
+		case SkinItem.FPS:
+			return;
 		case SkinItem.SPEED:
+
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_speed(
 					self.skin_surface,
 					math::clamp(surface.speed + (float)dir * SKIN_SPEED_STEP, 0.0f, 10.0f),
-					layer
-				);
-				break;
-			}
-		case SkinItem.FPS:
-			{
-				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
-				skin::set_surface_fps(
-					self.skin_surface,
-					math::clamp(surface.fps + (float)dir * SKIN_FPS_STEP, 1.0f, 120.0f),
 					layer
 				);
 				break;
@@ -1182,59 +1165,95 @@ fn void Panel.activate_skin(
 	self.change_skin(config, 1, project_open, project_root, notifier);
 }
 
+fn bool picker_dir_exists(String path)
+{
+	return path.len > 0 && path::is_dir((Path)path);
+}
+
+fn bool picker_images_dir(String base, String* out)
+{
+	if (base.len == 0) return false;
+	Path? candidate = ((Path)base).append(tmem, "images");
+	if (try dir = candidate)
+	{
+		if (!picker_dir_exists((String)dir)) return false;
+		*out = (String)dir;
+		return true;
+	}
+	return false;
+}
+
 fn void Panel.open_image_picker(&self, bool project_open, String project_root)
 {
 	settings::SettingLayer layer = self.scope;
 	if (!project_open) layer = settings::SettingLayer.GLOBAL;
+	bool project_scope = project_open && layer == settings::SettingLayer.PROJECT;
 	@pool()
 	{
-		String start = skin::layer_base(layer);
-		if (start.len == 0) start = ".";
-		bool found_images = false;
-		if (project_open && layer == settings::SettingLayer.PROJECT && project_root.len > 0)
+		String start        = "";
+		bool found          = false;
+		String root         = project_root;
+		String project_base = skin::layer_base(settings::SettingLayer.PROJECT);
+		if (project_scope && root.len == 0 && project_base.len > 0)
 		{
-			Path? candidate = ((Path)project_root).append(tmem, "images");
-			if (try dir = candidate)
-			{
-				if (path::is_dir(dir))
-				{
-					start = (String)dir;
-					found_images = true;
-				}
-			}
+			String parent;
+			if (image_picker::path_parent(project_base, &parent) && parent.len > 0) root = parent;
 		}
-		if (!found_images)
+		if (project_scope)
 		{
-			String base = skin::layer_base(settings::SettingLayer.GLOBAL);
-			if (base.len == 0) base = skin::layer_base(layer);
-			if (base.len > 0)
-			{
-				Path? candidate = ((Path)base).append(tmem, "images");
-				if (try dir = candidate)
-				{
-					if (path::is_dir(dir))
-					{
-						start = (String)dir;
-						found_images = true;
-					}
-				}
-			}
+			found = picker_images_dir(root, &start);
 		}
-		if (!found_images)
+		else
+		{
+			found = picker_images_dir(skin::layer_base(settings::SettingLayer.GLOBAL), &start);
+		}
+		if (!found)
 		{
 			String current = skin::surface(self.skin_surface).path;
 			if (current.len > 0)
 			{
-				if (path::is_dir((Path)current))
+				if (picker_dir_exists(current))
 				{
 					start = current;
+					found = true;
 				}
-				else if (try parent = ((Path)current).parent())
+				else
 				{
-					if (path::is_dir(parent)) start = (String)parent;
+					String parent;
+					if (image_picker::path_parent(current, &parent) && picker_dir_exists(parent))
+					{
+						start = parent;
+						found = true;
+					}
 				}
 			}
 		}
+		if (!found)
+		{
+			if (project_scope)
+			{
+				if (picker_dir_exists(project_base))
+				{
+					start = project_base;
+					found = true;
+				}
+				else if (picker_dir_exists(root))
+				{
+					start = root;
+					found = true;
+				}
+			}
+			else
+			{
+				String global_base = skin::layer_base(settings::SettingLayer.GLOBAL);
+				if (picker_dir_exists(global_base))
+				{
+					start = global_base;
+					found = true;
+				}
+			}
+		}
+		if (!found || start.len == 0) start = ".";
 		(void)self.image_picker.open_at(start);
 	};
 }
@@ -1298,6 +1317,7 @@ fn void Panel.reset_skin_selected(
 		case SkinItem.SCRIM:
 		case SkinItem.SPEED:
 		case SkinItem.FPS:
+
 			{
 				int field = skin_field_for(item);
 				if (field < 0) return;
@@ -1591,8 +1611,7 @@ fn void Panel.activate_setting(&self, config::Config* config, bool project_open,
 fn void Panel.toggle_scope(&self, bool project_open)
 {
 	if (!project_open) return;
-	self.scope = self.scope == settings::SettingLayer.PROJECT
-		? settings::SettingLayer.GLOBAL
+	self.scope = self.scope == settings::SettingLayer.PROJECT ? settings::SettingLayer.GLOBAL
 		: settings::SettingLayer.PROJECT;
 }
 

@@ -250,11 +250,6 @@ fn void apply_surface_override(SurfaceOverride* over, Object* value)
 		over.fit = fit_for_name(fit);
 		over.fit_set = true;
 	}
-	if (try opacity = value.get_float("opacity"))
-	{
-		over.opacity = math::clamp((float)opacity, 0.0f, 1.0f);
-		over.opacity_set = true;
-	}
 	if (try tint = value.get_string("tint"))
 	{
 		if (color_valid(tint))
@@ -275,11 +270,6 @@ fn void apply_surface_override(SurfaceOverride* over, Object* value)
 	{
 		over.speed = math::max(0.0f, (float)speed);
 		over.speed_set = true;
-	}
-	if (try fps = value.get_float("fps"))
-	{
-		over.fps = math::max(1.0f, (float)fps);
-		over.fps_set = true;
 	}
 }
 
@@ -381,7 +371,7 @@ fn bool surface_field_set(SkinLayer* layer, SurfaceId id, SurfaceField field)
 		case SurfaceField.FIT:
 			return over.fit_set;
 		case SurfaceField.OPACITY:
-			return over.opacity_set;
+			return false;
 		case SurfaceField.TINT:
 			return over.tint_set;
 		case SurfaceField.SCRIM:
@@ -389,7 +379,7 @@ fn bool surface_field_set(SkinLayer* layer, SurfaceId id, SurfaceField field)
 		case SurfaceField.SPEED:
 			return over.speed_set;
 		case SurfaceField.FPS:
-			return over.fps_set;
+			return false;
 		case SurfaceField.COUNT:
 			return false;
 	}
@@ -404,8 +394,7 @@ fn settings::SettingLayer surface_source(SurfaceId id, SurfaceField field)
 
 fn bool surface_override_any(SurfaceOverride* over)
 {
-	return over.image_set || over.fit_set || over.opacity_set || over.tint_set || over.scrim_set || over.speed_set
-		|| over.fps_set;
+	return over.image_set || over.fit_set || over.tint_set || over.scrim_set || over.speed_set;
 }
 
 fn settings::SettingLayer surface_source_any(SurfaceId id)
@@ -598,13 +587,6 @@ fn void write_json(DString* out, settings::SettingLayer layer)
 				out.append_char(':');
 				append_json_string(out, fit_name(over.fit));
 			}
-			if (over.opacity_set)
-			{
-				if (!field_first) out.append_char(',');
-				field_first = false;
-				append_json_string(out, "opacity");
-				(void)out.appendf(":%.3f", (double)over.opacity);
-			}
 			if (over.tint_set)
 			{
 				if (!field_first) out.append_char(',');
@@ -631,12 +613,6 @@ fn void write_json(DString* out, settings::SettingLayer layer)
 				field_first = false;
 				append_json_string(out, "speed");
 				(void)out.appendf(":%.3f", (double)over.speed);
-			}
-			if (over.fps_set)
-			{
-				if (!field_first) out.append_char(',');
-				append_json_string(out, "fps");
-				(void)out.appendf(":%.3f", (double)over.fps);
 			}
 			out.append_char('}');
 		}
