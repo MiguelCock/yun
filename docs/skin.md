@@ -103,27 +103,30 @@ with fixed colors:
 
 - `classic` — minimal, crisp flat style with thin borders, compact square
   controls, and theme-native colours.
-- `paper` — tactile stationery: warm tinted chrome and panels, paper cards,
-  manila folder boxes with tabs and shadows, and role-specific closed covers.
+- `paper` — tactile stationery: warm-tinted chrome and paper cards derived from
+  the theme palette, manila folder shapes with tabs and shadows, and
+  role-specific closed covers.
 - `glass` — liquid glass: theme-tinted translucent panels, cards, folders, and
   top bar with single rim highlights over a blurred, theme-derived backdrop.
-- `blueprint` — drafting-table style: blueprint-blue sheets, sharp corners,
-  margin ticks, corner registration marks, title blocks, and flat-file boxes.
-- `clay` — soft-clay / neumorphic style: light extruded cards and folders with
-  paired light/dark shadows, pressed editor wells, pill title bars, and soft
-  borderless chrome.
-- `terminal` — phosphor CRT style: dark CRT cards with green phosphor ink,
-  subtle bezel/scanline motifs, green-accented boxy chrome, and terminal-panel
-  folders that follow the active theme polarity.
+- `blueprint` — drafting-table style: blueprint-tinted sheets with sharp
+  corners, margin ticks, corner registration marks, title blocks, and
+  flat-file boxes.
+- `clay` — soft-clay / neumorphic style: soft neutral cards and folders with
+  paired shadows, pressed editor wells, pill title bars, and borderless
+  rounded chrome.
+- `terminal` — CRT terminal style: green-tinted boxy surfaces with subtle
+  bezel/scanline motifs, terminal-panel folders, and theme-derived code syntax.
 
-Paper and clay cards use genuinely light surfaces with a dark paired ink
-palette; blueprint and terminal cards use dark paired palettes. The same
-pairing applies to syntax highlighting, diagnostics, Markdown preview, editor
-gutters, selection, and language colours, so every theme remains readable.
-Glass cards and folders sit over a blurred backdrop rendered to a screen
-texture from the active theme, giving real frosted depth across light and dark
-themes. Images are not bundled; choose your own files. Surface wallpapers still
-render inside the active profile's chrome.
+Every preset follows the active theme's **complete official palette** and
+light/dark polarity for both UI chrome and code content: light themes use light
+surfaces with dark paired ink across panels, cards, editors, syntax,
+diagnostics, Markdown preview, gutters, selection, and language accents; dark
+themes use dark surfaces with light paired ink. Presets change material,
+geometry, elevation, and ornamentation, not the theme polarity. Glass cards and
+folders sit over a blurred backdrop rendered to a screen texture from the
+active theme, giving real frosted depth across light and dark themes. Images are
+not bundled; choose your own files. Surface wallpapers still render inside the
+active profile's chrome.
 
 ## Card and folder styles
 
