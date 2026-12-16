@@ -293,6 +293,105 @@ fn RLColor card_title_fill()
 	return style::card_look().title;
 }
 
+struct CardSurfacePlan
+{
+	bool active;
+	bool card_base;
+	bool card_title;
+	bool closed_body;
+	bool editor_body;
+}
+
+fn CardSurfacePlan card_surface_plan(bool open, bool selected)
+{
+	CardSurfacePlan plan = { };
+	if (!skin::show_image(selected)) return plan;
+	plan.card_base = skin::has_image(skin::SurfaceId.CARD);
+	plan.card_title = skin::has_image(skin::SurfaceId.CARD_TITLE);
+	if (open)
+	{
+		plan.editor_body = skin::has_image(skin::SurfaceId.CARD_EDITOR);
+	}
+	else
+	{
+		plan.closed_body = skin::has_image(skin::SurfaceId.CLOSED_CARD);
+	}
+	plan.active = plan.card_base || plan.card_title || plan.closed_body || plan.editor_body;
+	return plan;
+}
+
+fn Rect card_title_rect(Rect r)
+{
+	return {
+		.x = r.x,
+		.y = r.y,
+		.width = r.width,
+		.height = math::min(r.height, ui::pxf(CARD_TITLE_HEIGHT)),
+	};
+}
+
+fn Rect card_closed_body_rect(Rect r, Rect title)
+{
+	float top = math::min(r.y + r.height, title.y + title.height);
+	return {
+		.x = r.x,
+		.y = top,
+		.width = r.width,
+		.height = math::max(0.0f, r.y + r.height - top),
+	};
+}
+
+fn float card_surface_clip_radius(Rect dest, float screen_radius, float zoom)
+{
+	float z     = zoom > 0.0f ? zoom : 1.0f;
+	float limit = math::min(dest.width, dest.height) * 0.5f * z;
+	if (limit <= 0.0f) return 0.0f;
+	return math::min(math::max(screen_radius, 0.0f), limit);
+}
+
+fn void draw_card_surface_base(
+	Rect r,
+	Rect title,
+	float zoom,
+	float base_radius,
+	RLColor body_fill,
+	RLColor title_fill,
+	CardSurfacePlan plan
+)
+{
+	float z      = zoom > 0.0f ? zoom : 1.0f;
+	float radius = base_radius / z;
+	ui::rounded_rect(r, radius, body_fill);
+	if (plan.card_base)
+	{
+		skin::draw_world(skin::SurfaceId.CARD, r, z, card_surface_clip_radius(r, base_radius, z));
+	}
+	if (plan.closed_body)
+	{
+		Rect body = card_closed_body_rect(r, title);
+		if (body.width > 0.0f && body.height > 0.0f)
+		{
+			skin::draw_world(skin::SurfaceId.CLOSED_CARD, body, z, card_surface_clip_radius(body, base_radius, z));
+		}
+	}
+	if (title.height > 0.0f)
+	{
+		ui::rounded_top(title, radius, title_fill);
+		if (plan.card_title)
+		{
+			skin::draw_world(skin::SurfaceId.CARD_TITLE, title, z, card_surface_clip_radius(title, base_radius, z));
+		}
+	}
+}
+
+fn void draw_editor_surface(Rect area, float zoom, bool open, bool selected)
+{
+	CardSurfacePlan plan = card_surface_plan(open, selected);
+	if (!plan.editor_body) return;
+	if (area.width <= 0.0f || area.height <= 0.0f) return;
+	skin::draw_world(skin::SurfaceId.CARD_EDITOR, area, zoom, 0.0f);
+}
+
 fn Rect FileCard.effective_rect(&self)
 {
 	Rect r = self.rect;
@@ -743,25 +842,14 @@ fn void FileCard.draw(
 	git::GitStatus* git_status
 )
 {
-	float zoom           = camera.zoom > 0.0f ? camera.zoom : 1.0f;
-	Rect r               = self.effective_rect();
-	style::CardLook look = style::card_look();
-	float base_radius    = ui::style_card_radius();
-	float radius         = base_radius / zoom;
-	float px             = 1.0f / zoom;
-	bool images          = skin::show_image(
-		selected
-	) && (skin::has_image(
-		skin::SurfaceId.CARD
-	) || skin::has_image(
-		skin::SurfaceId.CARD_TITLE
-	) || skin::has_image(skin::SurfaceId.CARD_EDITOR) || skin::has_image(skin::SurfaceId.CLOSED_CARD));
-	Rect title = {
-		.x = r.x,
-		.y = r.y,
-		.width = r.width,
-		.height = math::min(r.height, ui::pxf(CARD_TITLE_HEIGHT)),
-	};
+	float zoom               = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+	Rect r                   = self.effective_rect();
+	style::CardLook look     = style::card_look();
+	float base_radius        = ui::style_card_radius();
+	float radius             = base_radius / zoom;
+	float px                 = 1.0f / zoom;
+	CardSurfacePlan plan     = card_surface_plan(self.open, selected);
+	Rect title               = card_title_rect(r);
 	FileRole role            = file_role((String)self.path);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(ui::font(), git_entry, focus_mode, zoom);
@@ -775,41 +863,34 @@ fn void FileCard.draw(
 		.focused = focused,
 		.selected = selected,
 		.hovered = rect_has_point(r, mouse_world),
-		.has_images = images,
+		.has_images = plan.active,
 		.role = (int)role,
 		.body = look.body,
 		.title_fill = look.title,
 		.border = focused ? look.focus : look.border,
 		.accent = look.accent,
 	};
-	if (images)
+	if (plan.active)
 	{
-		RLColor body = look.body;
+		RLColor body       = look.body;
+		RLColor title_fill = look.title;
 		body.a = 255;
-		s_render_card_image_base(r, title, radius, body, look.title, look.border, zoom);
+		title_fill.a = 255;
+		draw_card_surface_base(r, title, zoom, base_radius, body, title_fill, plan);
+		ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), frame.border);
 	}
 	else
 	{
 		style::card_frame(&frame);
 	}
-	RLColor language_accent = skin::language_colors()
-		? skin::language_color((String)self.path)
-		: theme::current().icon_tint;
+	RLColor language_accent = skin::language_colors() ? skin::language_color((String)self.path) : theme::current()
+		.icon_tint;
 	RLColor accent          = role_color(role, language_accent);
 	Rect glyph_rect         = { 0, 0, 0, 0 };
 	bool draw_glyph         = false;
 	if (!self.open)
 	{
-		if (images && skin::show_image(selected))
-		{
-			skin::draw_world(
-				skin::SurfaceId.CLOSED_CARD,
-				{ .x = r.x, .y = r.y + title.height, .width = r.width, .height = r.height - title.height },
-				zoom,
-				0.0f
-			);
-		}
-		else
+		if (!plan.closed_body)
 		{
 			style::card_cover(&frame, &glyph_rect, &draw_glyph);
 			if (draw_glyph) draw_role_glyph(role, glyph_rect, accent);
@@ -827,11 +908,8 @@ fn void FileCard.draw(
 	RLColor git_body_color = accent;
 	if (git_entry)
 	{
-		git_body_color = theme::ensure_contrast(
-			git::entry_color(git_entry),
-			theme::blend(look.body, theme::base().window_bg),
-			3.0f
-		);
+		git_body_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.body, theme::base()
+			.window_bg), 3.0f);
 	}
 	if (bars.git_visible) rl::draw_rectangle_rec(bars.git, git_body_color);
 	if (layout.icon_visible)
@@ -882,11 +960,8 @@ fn void FileCard.draw(
 	}
 	if (git_entry && layout.badge_visible)
 	{
-		RLColor badge_color = theme::ensure_contrast(
-			git::entry_color(git_entry),
-			theme::blend(look.title, theme::base().window_bg),
-			4.5f
-		);
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.title, theme::base()
+			.window_bg), 4.5f);
 		char[2] badge_label = { layout.badge_char, 0 };
 		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
 		if (badge_size > 0.0f)
@@ -931,48 +1006,28 @@ fn void FileCard.draw(
 	}
 }
 
-fn void s_render_card_image_base(
-	Rect r,
-	Rect title,
-	float radius,
-	RLColor body,
-	RLColor title_fill,
-	RLColor border,
-	float zoom
-)
+fn void FileCard.draw_lod(&self, float zoom, bool selected)
 {
-	ui::rounded_rect(r, radius, body);
-	if (skin::show_image(true))
-	{
-		skin::draw_world(skin::SurfaceId.CARD, r, zoom, radius);
-		ui::rounded_top(title, radius, title_fill);
-		skin::draw_world(skin::SurfaceId.CARD_TITLE, title, zoom, radius);
-	}
-	else
-	{
-		ui::rounded_top(title, radius, title_fill);
-	}
-	ui::rounded_rect_lines(r, radius, screen_thickness(1.0f, zoom), border);
-}
-
-fn void FileCard.draw_lod(&self, float zoom)
-{
+	if (zoom <= 0.0f) zoom = 1.0f;
 	Rect r               = self.effective_rect();
 	style::CardLook look = style::card_look();
-	float radius         = zoom > 0.0f ? ui::style_card_radius() / zoom : ui::style_card_radius();
+	float base_radius    = ui::style_card_radius();
+	float radius         = base_radius / zoom;
+	CardSurfacePlan plan = card_surface_plan(self.open, selected);
 	if (look.has_shadow)
 	{
-		float off = zoom > 0.0f ? look.shadow_offset / zoom : look.shadow_offset;
+		float off = look.shadow_offset / zoom;
 		ui::rounded_rect({ r.x + off * 0.55f, r.y + off, r.width, r.height }, radius, look.shadow);
 	}
-	ui::rounded_rect(r, radius, look.body);
-	Rect title = {
-		.x = r.x,
-		.y = r.y,
-		.width = r.width,
-		.height = math::min(r.height, ui::pxf(CARD_TITLE_HEIGHT)),
-	};
-	if (title.height > 0.0f) ui::rounded_top(title, radius, look.title);
+	RLColor body       = look.body;
+	RLColor title_fill = look.title;
+	if (plan.active)
+	{
+		body.a = 255;
+		title_fill.a = 255;
+	}
+	Rect title = card_title_rect(r);
+	draw_card_surface_base(r, title, zoom, base_radius, body, title_fill, plan);
 	if (look.has_border)
 	{
 		float thickness = screen_thickness(1.0f, zoom);
@@ -987,29 +1042,23 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	if (zoom <= 0.0f) zoom = 1.0f;
 	Rect r               = self.effective_rect();
 	style::CardLook look = style::card_look();
-	float radius         = ui::style_card_radius() / zoom;
-	bool images          = skin::show_image(
-		selected
-	) && (skin::has_image(skin::SurfaceId.CARD) || skin::has_image(skin::SurfaceId.CARD_TITLE));
+	float base_radius    = ui::style_card_radius();
+	float radius         = base_radius / zoom;
+	CardSurfacePlan plan = card_surface_plan(self.open, selected);
 	if (look.has_shadow)
 	{
 		float off = look.shadow_offset / zoom;
 		ui::rounded_rect({ r.x + off * 0.55f, r.y + off, r.width, r.height }, radius, look.shadow);
 	}
-	RLColor body = look.body;
-	if (images) body.a = 255;
-	ui::rounded_rect(r, radius, body);
-	if (skin::show_image(selected)) skin::draw_world(skin::SurfaceId.CARD, r, zoom, radius);
-	Rect title = {
-		.x = r.x,
-		.y = r.y,
-		.width = r.width,
-		.height = math::min(r.height, ui::pxf(CARD_TITLE_HEIGHT)),
-	};
+	RLColor body       = look.body;
 	RLColor title_fill = look.title;
-	if (images) title_fill.a = 255;
-	ui::rounded_top(title, radius, title_fill);
-	if (images && skin::show_image(selected)) skin::draw_world(skin::SurfaceId.CARD_TITLE, title, zoom, radius);
+	if (plan.active)
+	{
+		body.a = 255;
+		title_fill.a = 255;
+	}
+	Rect title = card_title_rect(r);
+	draw_card_surface_base(r, title, zoom, base_radius, body, title_fill, plan);
 	if (look.has_border)
 	{
 		float thickness = screen_thickness(1.0f, zoom);
@@ -1020,9 +1069,8 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	FileRole role            = file_role((String)self.path);
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
-	RLColor language_accent  = skin::language_colors()
-		? skin::language_color((String)self.path)
-		: theme::current().icon_tint;
+	RLColor language_accent  = skin::language_colors() ? skin::language_color((String)self.path) : theme::current()
+		.icon_tint;
 	RLColor accent           = role_color(role, language_accent);
 	bool has_git             = git_entry != null;
 	float bar_x              = layout.content.width > 0.0f ? layout.content.x : r.x;
@@ -1034,11 +1082,8 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 		RLColor git_body_color = accent;
 		if (git_entry)
 		{
-			git_body_color = theme::ensure_contrast(
-				git::entry_color(git_entry),
-				theme::blend(look.body, theme::base().window_bg),
-				3.0f
-			);
+			git_body_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.body, theme::base()
+				.window_bg), 3.0f);
 		}
 		rl::draw_rectangle_rec(bars.git, git_body_color);
 	}
@@ -1077,11 +1122,8 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	}
 	if (git_entry && layout.badge_visible)
 	{
-		RLColor badge_color = theme::ensure_contrast(
-			git::entry_color(git_entry),
-			theme::blend(look.title, theme::base().window_bg),
-			4.5f
-		);
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), theme::blend(look.title, theme::base()
+			.window_bg), 4.5f);
 		char[2] badge_label = { layout.badge_char, 0 };
 		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
 		if (badge_size > 0.0f)

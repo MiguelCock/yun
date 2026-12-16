@@ -649,6 +649,20 @@ fn void Project.draw_snap_guides(&self, RLCamera2D camera)
 	rl::draw_line_ex({ view.x, r.y + r.height }, { view.x + view.width, r.y + r.height }, thickness, guide);
 }
 
+enum CardLodMode : int
+{
+	DETAIL,
+	TITLE,
+	SIMPLE,
+}
+
+fn CardLodMode card_lod_mode(bool focused, bool selected, bool hovered, float on_screen_width)
+{
+	if (!focused && on_screen_width < CARD_LOD_MIN_PX) return CardLodMode.SIMPLE;
+	if (!focused && on_screen_width < CARD_DETAIL_MIN_PX && !selected && !hovered) return CardLodMode.TITLE;
+	return CardLodMode.DETAIL;
+}
+
 fn void Project.draw_cards(
 	&self,
 	RLCamera2D camera,
@@ -763,19 +777,20 @@ fn void Project.draw_cards(
 			bool focus_live     = editing || self.focus_card >= 0;
 			bool is_focused     = (int)i == self.focused && (!stack || focus_live);
 			bool is_editing     = is_focused && editing;
-			bool image_selected = is_focused || (int)i == self.selected || only_card >= 0;
-			bool preserve       = is_focused || (int)i == self.selected || (int)i == self.hover_card || only_card >= 0;
+			bool is_selected    = (int)i == self.selected;
+			bool is_hovered     = (int)i == self.hover_card;
+			bool image_selected = is_focused || is_selected || only_card >= 0;
+			bool preserve       = is_focused || is_selected || is_hovered || only_card >= 0;
 			if (is_focused) editor::ensure_buffer(card, self.allocator);
 			if (!preserve && !rect_intersects(card.rect, visible)) continue;
 			float on_screen_w = card.rect.width * camera.zoom;
-			if (!is_focused && (int)i != self.selected && (int)i != self.hover_card
-				&& on_screen_w < CARD_MIN_DRAW_PX) continue;
-			bool simple_lod = !is_focused && on_screen_w < CARD_LOD_MIN_PX;
-			bool title_lod  = !is_focused && !simple_lod && on_screen_w < CARD_DETAIL_MIN_PX && (int)i != self.selected
-				&& (int)i != self.hover_card;
+			if (!is_focused && !is_selected && !is_hovered && on_screen_w < CARD_MIN_DRAW_PX) continue;
+			CardLodMode lod = card_lod_mode(is_focused, is_selected, is_hovered, on_screen_w);
+			bool simple_lod = lod == CardLodMode.SIMPLE;
+			bool title_lod  = lod == CardLodMode.TITLE;
 			if (simple_lod)
 			{
-				card.draw_lod(camera.zoom);
+				card.draw_lod(camera.zoom, image_selected);
 			}
 			else if (title_lod)
 			{
@@ -785,16 +800,26 @@ fn void Project.draw_cards(
 			{
 				card.draw(is_focused, image_selected, camera, mouse_world, self.focus_card >= 0, git_status);
 			}
-			if (!card.open || simple_lod || title_lod) continue;
+			if (simple_lod || title_lod)
+			{
+				if (card.open)
+				{
+					card::draw_editor_surface(
+						editor::inner_rect(card.rect, metrics),
+						camera.zoom,
+						card.open,
+						image_selected
+					);
+				}
+				continue;
+			}
+			if (!card.open) continue;
 
 			if (card.preview && markdown::is_markdown_path((String)card.path))
 			{
 				editor::ensure_buffer(card, self.allocator);
 				Rect area = editor::inner_rect(card.rect, metrics);
-				if (skin::show_image(image_selected))
-				{
-					skin::draw_world(skin::SurfaceId.CARD_EDITOR, area, camera.zoom, 0.0f);
-				}
+				card::draw_editor_surface(area, camera.zoom, card.open, image_selected);
 				float max = 0.0f;
 				if (card.buffer && card.view)
 				{
@@ -811,13 +836,8 @@ fn void Project.draw_cards(
 						card.highlight
 					);
 					if (card.preview_scroll > max) card.preview_scroll = max;
-					editor::draw_scrollbar(
-						area,
-						area.height + max,
-						card.preview_scroll,
-						camera,
-						theme::current().editor_scrollbar
-					);
+					editor::draw_scrollbar(area, area.height + max, card.preview_scroll, camera, theme::current()
+						.editor_scrollbar);
 				}
 				if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 				continue;
@@ -826,24 +846,13 @@ fn void Project.draw_cards(
 			if (!card.buffer)
 			{
 				Rect area = editor::inner_rect(card.rect, metrics);
-				if (skin::show_image(image_selected))
-				{
-					skin::draw_world(skin::SurfaceId.CARD_EDITOR, area, camera.zoom, 0.0f);
-				}
+				card::draw_editor_surface(area, camera.zoom, card.open, image_selected);
 				editor::draw_placeholder(area, metrics, camera, ui::style_editor_placeholder());
 				continue;
 			}
 
 			usz line_count = card.buffer.line_count();
-			if (skin::show_image(image_selected))
-			{
-				skin::draw_world(
-					skin::SurfaceId.CARD_EDITOR,
-					editor::inner_rect(card.rect, metrics),
-					camera.zoom,
-					0.0f
-				);
-			}
+			card::draw_editor_surface(editor::inner_rect(card.rect, metrics), camera.zoom, card.open, image_selected);
 			Rect gutter = editor::gutter_rect(card.rect, metrics, line_count);
 			Rect text   = editor::text_rect(card.rect, metrics, line_count);
 

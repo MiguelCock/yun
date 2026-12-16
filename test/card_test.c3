@@ -391,3 +391,103 @@ fn void test_card_left_bars_geometry()
 		}
 	}
 }
+
+fn void test_card_surface_plan_by_state()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+
+		CardSurfacePlan closed = card_surface_plan(false, true);
+		CardSurfacePlan open   = card_surface_plan(true, true);
+		assert(!closed.active && !open.active);
+		assert(!closed.card_base && !closed.card_title && !closed.closed_body && !closed.editor_body);
+		assert(!open.card_base && !open.card_title && !open.closed_body && !open.editor_body);
+
+		skin::set_surface_image(skin::SurfaceId.CARD, "card.png", settings::SettingLayer.PROJECT);
+		closed = card_surface_plan(false, true);
+		open = card_surface_plan(true, true);
+		assert(closed.active && open.active);
+		assert(closed.card_base && open.card_base);
+		assert(!closed.card_title && !open.card_title);
+		assert(!closed.closed_body && !open.closed_body);
+		assert(!closed.editor_body && !open.editor_body);
+		CardSurfacePlan hidden = card_surface_plan(false, false);
+		assert(!hidden.active && !hidden.card_base);
+		skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
+		hidden = card_surface_plan(false, false);
+		assert(hidden.active && hidden.card_base);
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, "editor.png", settings::SettingLayer.PROJECT);
+		closed = card_surface_plan(false, true);
+		assert(!closed.active && !closed.card_base && !closed.card_title && !closed.closed_body && !closed.editor_body);
+		open = card_surface_plan(true, true);
+		assert(open.active && open.editor_body);
+		assert(!open.card_base && !open.card_title && !open.closed_body);
+		assert(!card_surface_plan(true, false).active);
+		skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
+		assert(!card_surface_plan(false, false).active);
+		assert(card_surface_plan(true, false).active && card_surface_plan(true, false).editor_body);
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, "closed.png", settings::SettingLayer.PROJECT);
+		closed = card_surface_plan(false, true);
+		assert(closed.active && closed.closed_body);
+		assert(!closed.card_base && !closed.card_title && !closed.editor_body);
+		open = card_surface_plan(true, true);
+		assert(!open.active && !open.card_base && !open.card_title && !open.closed_body && !open.editor_body);
+		skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
+		assert(!card_surface_plan(true, false).active);
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, "title.png", settings::SettingLayer.PROJECT);
+		closed = card_surface_plan(false, true);
+		open = card_surface_plan(true, true);
+		assert(closed.active && open.active);
+		assert(closed.card_title && open.card_title);
+		assert(!closed.card_base && !open.card_base);
+		assert(!closed.closed_body && !open.closed_body && !closed.editor_body && !open.editor_body);
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CARD, "card.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_TITLE, "title.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, "editor.png", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, "closed.png", settings::SettingLayer.PROJECT);
+		closed = card_surface_plan(false, true);
+		open = card_surface_plan(true, true);
+		assert(closed.active && closed.card_base && closed.card_title && closed.closed_body && !closed.editor_body);
+		assert(open.active && open.card_base && open.card_title && open.editor_body && !open.closed_body);
+	};
+}
+
+fn void test_card_surface_regions_and_radius()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	Rect r     = { .x = 10.0f, .y = 20.0f, .width = 240.0f, .height = 160.0f };
+	Rect title = card_title_rect(r);
+	assert(title.x == r.x && title.y == r.y && title.width == r.width);
+	assert(math::is_approx(title.height, ui::pxf(CARD_TITLE_HEIGHT), 0.001f));
+	Rect body = card_closed_body_rect(r, title);
+	assert(body.x == r.x && body.width == r.width);
+	assert(math::is_approx(body.y, title.y + title.height, 0.001f));
+	assert(math::is_approx(body.y + body.height, r.y + r.height, 0.001f));
+	Rect short_rect  = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 12.0f };
+	Rect short_title = card_title_rect(short_rect);
+	assert(math::is_approx(short_title.height, 12.0f, 0.001f));
+	Rect short_body = card_closed_body_rect(short_rect, short_title);
+	assert(short_body.height >= 0.0f);
+	assert(short_body.y >= short_rect.y);
+
+	Rect region = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 40.0f };
+	assert(math::is_approx(card_surface_clip_radius(region, 22.0f, 1.0f), 20.0f, 0.001f));
+	assert(math::is_approx(card_surface_clip_radius(region, 22.0f, 2.0f), 22.0f, 0.001f));
+	assert(math::is_approx(card_surface_clip_radius(region, 22.0f, 0.0f), 20.0f, 0.001f));
+	assert(card_surface_clip_radius(region, 0.0f, 1.0f) == 0.0f);
+}
