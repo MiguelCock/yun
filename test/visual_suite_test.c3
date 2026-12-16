@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 43);
-		assert(VISUAL_STATE_NAMES.len == 43);
+		assert(VISUAL_STATE_COUNT == 47);
+		assert(VISUAL_STATE_NAMES.len == 47);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -34,6 +34,10 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[40].compare_to("style-terminal-light") == 0);
 		assert(VISUAL_STATE_NAMES[41].compare_to("panel-paper-light") == 0);
 		assert(VISUAL_STATE_NAMES[42].compare_to("folder-far") == 0);
+		assert(VISUAL_STATE_NAMES[43].compare_to("focus-backdrop") == 0);
+		assert(VISUAL_STATE_NAMES[44].compare_to("menu-image") == 0);
+		assert(VISUAL_STATE_NAMES[45].compare_to("palette-image") == 0);
+		assert(VISUAL_STATE_NAMES[46].compare_to("card-surfaces") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);

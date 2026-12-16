@@ -160,6 +160,10 @@ expected=(
 	style-terminal-light
 	panel-paper-light
 	folder-far
+	focus-backdrop
+	menu-image
+	palette-image
+	card-surfaces
 )
 
 for name in "${expected[@]}"; do

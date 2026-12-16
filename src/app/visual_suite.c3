@@ -60,6 +60,10 @@ const String[] VISUAL_STATE_NAMES = {
 	"style-terminal-light",
 	"panel-paper-light",
 	"folder-far",
+	"focus-backdrop",
+	"menu-image",
+	"palette-image",
+	"card-surfaces",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -400,6 +404,7 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 
 fn void visual_suite_close(App* app)
 {
+	if (app.project.focus_card >= 0) app.project.end_focus(app.canvas);
 	close_overlays(app);
 	theme::set_by_name("yun_dark");
 	app.config.settings.set_string(settings::SettingId.APP_THEME, "yun_dark", settings::SettingLayer.GLOBAL);
@@ -760,6 +765,49 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.camera.zoom = 0.10f;
 				app.canvas.target.zoom = 0.10f;
 			}
+		case 43:
+			@pool()
+			{
+				String image_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.FOCUS_BACKDROP, image_path, settings::SettingLayer.PROJECT);
+				for (sz i = 0; i < project.cards.len(); i++)
+				{
+					if (project.cards[i].name.compare_to("demo.c3") == 0)
+					{
+						project.focus((int)i);
+						editor::ensure_buffer(&project.cards[i], project.allocator);
+						(void)project.begin_focus((int)i, app.canvas);
+						break;
+					}
+				}
+			};
+		case 44:
+			@pool()
+			{
+				String image_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.MENU, image_path, settings::SettingLayer.PROJECT);
+				String[] items = { "Open File", "Rename", "Delete", "Cancel" };
+				app.context_menu.open_at({ 360.0f, 220.0f }, items);
+			};
+		case 45:
+			@pool()
+			{
+				String app_path   = string::format(tmem, "%s/preview.png", (String)project.root);
+				String panel_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.APP, app_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.PANEL, panel_path, settings::SettingLayer.PROJECT);
+				app.palette.show();
+			};
+		case 46:
+			@pool()
+			{
+				visual_suite_show_style(app, project, "paper");
+				String editor_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String closed_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, editor_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
+				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
+			};
 	}
 	return true;
 }
