@@ -167,7 +167,7 @@ configs, and sensitive/secret-looking files (`.env*`, `*.pem`, `*.key`, keys,
 and credential names) get distinct glyphs, spines, and closed covers. Secret
 markers are visual cues only; they do not restrict access or hide file text.
 `cards.language_colors` controls the language accent on title bars, file icons,
-and closed-page spines.
+and closed-page spines of mapped code, document, and config cards.
 
 ## Card layouts
 

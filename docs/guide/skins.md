@@ -86,7 +86,8 @@ throughout panels, cards, editors, syntax, diagnostics, Markdown, gutters,
 selection, and language accents. Glass uses a blurred backdrop and frosted
 panes. Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`),
 folder silhouettes (`classic`, `explorer` file folder, `tray` desk tray, `box`
-archive box), closed card height, language colours, and card layout (`grid`,
+archive box), closed card height, language colours for mapped code/document/config
+cards, and card layout (`grid`,
 `deck`, `fan`) are also on the Skin page. Card style overrides are independent
 of the chrome preset, and folder material follows the preset while folders use
 the selected silhouette. Folder shells reserve visible interior space, selected

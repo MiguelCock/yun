@@ -20,10 +20,6 @@ struct Theme
 	// cards
 	RLColor card_body;
 	RLColor card_title;
-	RLColor card_paper_body;
-	RLColor card_paper_title;
-	RLColor card_glass_body;
-	RLColor card_glass_title;
 	RLColor icon_tint;
 	RLColor card_border;
 	RLColor card_focus;
@@ -845,10 +841,6 @@ fn Theme theme_build(ThemeSpec spec)
 
 	t.card_body = spec.surface;
 	t.card_title = spec.surface_alt;
-	t.card_paper_body = mix(spec.surface, spec.palette_orange, spec.light ? 0.14f : 0.24f);
-	t.card_paper_title = mix(spec.surface_alt, spec.palette_orange, spec.light ? 0.18f : 0.30f);
-	t.card_glass_body = with_alpha(spec.surface, 210);
-	t.card_glass_title = with_alpha(spec.surface_alt, 220);
 	t.icon_tint = spec.fg;
 	t.card_border = spec.border;
 	t.card_focus = spec.accent;

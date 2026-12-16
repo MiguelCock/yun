@@ -14,6 +14,15 @@ import yun::theme;
 import yun::topbar;
 
 const String[] OWNED_PALETTE_FILES = {
+	"src/style/style.c3",
+	"src/style/classic.c3",
+	"src/style/paper.c3",
+	"src/style/glass.c3",
+	"src/style/blueprint.c3",
+	"src/style/clay.c3",
+	"src/style/terminal.c3",
+	"src/settings_panel/settings_panel.c3",
+	"src/settings_panel/draw.c3",
 	"src/skin/model.c3",
 	"src/console/buffer.c3",
 	"src/console/terminal.c3",
@@ -29,6 +38,8 @@ const String[] OWNED_PALETTE_FILES = {
 const String[] RGB_LITERAL_EXCEPTIONS = {
 	"parse_color(tint, { 255, 255, 255, 255 })",
 	"parse_color(scrim, { 0, 0, 0, 0 })",
+	"parse_color(value, { 255, 255, 255, 255 })",
+	"parse_color(value, { 0, 0, 0, 0 })",
 	".tint = { 255, 255, 255, 255 },",
 	".scrim = { 0, 0, 0, 0 },",
 };
