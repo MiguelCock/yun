@@ -475,10 +475,15 @@ fn void TopBar.draw_horizontal_status(
 				theme::current().panel_bg_alt
 			)
 		);
-		String zoom_label = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
-		float minus_w     = rl::measure_text_ex(font, "-", text_size, 0.0f)[0];
-		float plus_w      = rl::measure_text_ex(font, "+", text_size, 0.0f)[0];
-		float zoom_width  = rl::measure_text_ex(font, (ZString)zoom_label.ptr, text_size, 0.0f)[0];
+		String zoom_label = ui::elide_text(
+			font,
+			string::format(tmem, "%d%%", (int)(zoom * 100.0f)),
+			text_size,
+			zoom_pct_rect.width - (float)ui::px(4)
+		);
+		float minus_w    = rl::measure_text_ex(font, "-", text_size, 0.0f)[0];
+		float plus_w     = rl::measure_text_ex(font, "+", text_size, 0.0f)[0];
+		float zoom_width = rl::measure_text_ex(font, (ZString)zoom_label.ptr, text_size, 0.0f)[0];
 		rl::draw_text_ex(
 			font,
 			"-",
@@ -523,57 +528,66 @@ fn void TopBar.draw_horizontal_status(
 
 		if (has_project && project_name.len > 0)
 		{
-			String name      = project_name;
-			float name_width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
-			float name_max   = right_start - name_x - (float)ui::px(12);
-			if (name_max > 0.0f && name_width > name_max) name = ui::elide_text(font, name, text_size, name_max);
-			if (name.len > 0)
+			float gap          = (float)ui::px(12);
+			float right_limit  = right_start - gap;
+			float avail        = right_limit - name_x;
+			float mode_width   = mode.len > 0 ? rl::measure_text_ex(font, (ZString)mode.ptr, text_size, 0.0f)[0] : 0.0f;
+			float folder_width = folder.len > 0
+				? rl::measure_text_ex(font, (ZString)folder.ptr, text_size, 0.0f)[0]
+				: 0.0f;
+			if (avail > 0.0f)
 			{
-				name_width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
-				rl::draw_text_ex(
-					font,
-					(ZString)name.ptr,
-					{ name_x, bar_text_y(bar, text_size) },
-					text_size,
-					0.0f,
-					theme::current().topbar_name
-				);
-				if (mode.len > 0)
+				float name_budget = avail;
+				if (mode.len > 0) name_budget -= math::min(mode_width, avail * 0.25f) + gap;
+				if (folder.len > 0) name_budget -= math::min(folder_width, avail * 0.35f) + gap;
+				if (name_budget < 0.0f) name_budget = 0.0f;
+				String name  = ui::elide_text(font, project_name, text_size, name_budget);
+				float cursor = name_x;
+				if (name.len > 0)
 				{
-					float status_x   = name_x + name_width + (float)ui::px(16);
-					float status_max = right_start - status_x - (float)ui::px(12);
-					if (status_max > 0.0f)
+					float width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
+					rl::draw_text_ex(
+						font,
+						(ZString)name.ptr,
+						{ cursor, bar_text_y(bar, text_size) },
+						text_size,
+						0.0f,
+						theme::current().topbar_name
+					);
+					cursor += width + gap;
+				}
+				if (mode.len > 0 && cursor < right_limit)
+				{
+					float folder_reserve = folder.len > 0 ? math::min(folder_width, avail * 0.35f) + gap : 0.0f;
+					float mode_budget = math::min(mode_width, math::max(0.0f, right_limit - cursor - folder_reserve));
+					String shown_mode = ui::elide_text(font, mode, text_size, mode_budget);
+					if (shown_mode.len > 0)
 					{
-						String shown_mode = ui::elide_text(font, mode, text_size, status_max);
-						if (shown_mode.len > 0)
-						{
-							rl::draw_text_ex(
-								font,
-								(ZString)shown_mode.ptr,
-								{ status_x, bar_text_y(bar, text_size) },
-								text_size,
-								0.0f,
-								theme::current().topbar_name
-							);
-							float mode_width = rl::measure_text_ex(font, (ZString)shown_mode.ptr, text_size, 0.0f)[0];
-							float folder_x   = status_x + mode_width + (float)ui::px(12);
-							float folder_max = right_start - folder_x - (float)ui::px(12);
-							if (folder.len > 0 && folder_max > 0.0f)
-							{
-								String shown_folder = ui::elide_text(font, folder, text_size, folder_max);
-								if (shown_folder.len > 0)
-								{
-									rl::draw_text_ex(
-										font,
-										(ZString)shown_folder.ptr,
-										{ folder_x, bar_text_y(bar, text_size) },
-										text_size,
-										0.0f,
-										theme::current().topbar_disabled
-									);
-								}
-							}
-						}
+						float width = rl::measure_text_ex(font, (ZString)shown_mode.ptr, text_size, 0.0f)[0];
+						rl::draw_text_ex(
+							font,
+							(ZString)shown_mode.ptr,
+							{ cursor, bar_text_y(bar, text_size) },
+							text_size,
+							0.0f,
+							theme::current().topbar_name
+						);
+						cursor += width + gap;
+					}
+				}
+				if (folder.len > 0 && cursor < right_limit)
+				{
+					String shown_folder = ui::elide_text(font, folder, text_size, right_limit - cursor);
+					if (shown_folder.len > 0)
+					{
+						rl::draw_text_ex(
+							font,
+							(ZString)shown_folder.ptr,
+							{ cursor, bar_text_y(bar, text_size) },
+							text_size,
+							0.0f,
+							theme::current().topbar_disabled
+						);
 					}
 				}
 			}
@@ -724,66 +738,24 @@ fn void TopBar.draw(
 	float screen_w        = (float)rl::get_screen_width();
 	float screen_h        = (float)rl::get_screen_height();
 	bool horizontal       = horizontal_position(g_position);
-	RLColor topbar_fill   = ui::style_chrome_fill(theme::current().topbar_bg);
-	RLColor topbar_border = ui::style_chrome_border(theme::current().topbar_border);
+	RLColor topbar_fill   = theme::current().topbar_bg;
+	RLColor topbar_border = theme::current().topbar_border;
 	ui::surface_draw(bar, topbar_fill, 0.0f, skin::SurfaceId.TOPBAR);
-	if (skin::style_profile() == skin::StyleProfile.CLAY)
-	{
-		rl::draw_rectangle_rec(
-			{ .x = 0.0f, .y = bar.y + 2.0f, .width = screen_w, .height = 2.0f },
-			{ 255, 255, 255, 36 }
-		);
-	}
-	else if (skin::style_profile() == skin::StyleProfile.GLASS)
-	{
-		rl::draw_rectangle_rec(
-			{ .x = 0.0f, .y = bar.y + 1.0f, .width = screen_w, .height = 1.0f },
-			{ 240, 249, 255, 110 }
-		);
-	}
 	if (g_position == TopBarPosition.TOP)
 	{
 		rl::draw_line(0, (int)(bar.y + bar.height), (int)screen_w, (int)(bar.y + bar.height), topbar_border);
-		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
-		{
-			rl::draw_rectangle_rec(
-				{ .x = 0.0f, .y = bar.height - (float)ui::px(4), .width = screen_w, .height = 1.0f },
-				theme::current().card_focus
-			);
-		}
 	}
 	else if (g_position == TopBarPosition.BOTTOM)
 	{
 		rl::draw_line(0, (int)bar.y, (int)screen_w, (int)bar.y, topbar_border);
-		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
-		{
-			rl::draw_rectangle_rec(
-				{ .x = 0.0f, .y = bar.y + (float)ui::px(3), .width = screen_w, .height = 1.0f },
-				theme::current().card_focus
-			);
-		}
 	}
 	else if (g_position == TopBarPosition.LEFT)
 	{
 		rl::draw_line((int)(bar.x + bar.width), 0, (int)(bar.x + bar.width), (int)screen_h, topbar_border);
-		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
-		{
-			rl::draw_rectangle_rec(
-				{ .x = bar.width - (float)ui::px(4), .y = 0.0f, .width = 1.0f, .height = screen_h },
-				theme::current().card_focus
-			);
-		}
 	}
 	else
 	{
 		rl::draw_line((int)bar.x, 0, (int)bar.x, (int)screen_h, topbar_border);
-		if (skin::style_profile() == skin::StyleProfile.BLUEPRINT)
-		{
-			rl::draw_rectangle_rec(
-				{ .x = bar.x + (float)ui::px(3), .y = 0.0f, .width = 1.0f, .height = screen_h },
-				theme::current().card_focus
-			);
-		}
 	}
 
 	RLVector2 mouse = rl::get_mouse_position();

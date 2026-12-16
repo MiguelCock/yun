@@ -234,13 +234,16 @@ fn void Menu.draw(&self)
 				theme::current().panel_selected
 			);
 		}
+		RLColor text_color = self.enabled[(sz)i]
+			? (i == self.selected ? theme::current().selection_text : theme::current().panel_text)
+			: theme::current().panel_disabled;
 		rl::draw_text_ex(
 			ui::font(),
 			(ZString)self.items[(sz)i].ptr,
 			{ panel.x + (float)ui::px(MENU_PADDING_X), row_y + (float)ui::px(4) },
 			(float)ui::tpx(16),
 			0.0f,
-			self.enabled[(sz)i] ? theme::current().panel_text : theme::current().panel_disabled
+			text_color
 		);
 	}
 }

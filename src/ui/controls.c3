@@ -3,6 +3,7 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import yun::skin;
+import yun::style;
 import yun::theme;
 
 struct ControlFlags
@@ -156,6 +157,7 @@ struct ButtonStyle
 	RLColor toggled;
 	RLColor disabled;
 	RLColor text;
+	RLColor selected_text;
 	RLColor text_disabled;
 	RLColor border;
 	bool border_enabled;
@@ -165,53 +167,23 @@ struct ButtonStyle
 
 fn ButtonStyle button_style()
 {
-	Theme* t = theme::current();
-	ButtonStyle style = {
+	Theme* t                      = theme::current();
+	style::StyleGeometry geometry = style::geometry();
+	return {
 		.normal = t.control_bg,
 		.hover = t.control_hover,
 		.pressed = t.control_pressed,
 		.selected = t.control_selected,
 		.toggled = t.control_toggled,
 		.disabled = t.control_disabled,
-		.text = t.control_text,
+		.text = theme::ensure_contrast(t.control_text, t.control_selected, 4.5f),
+		.selected_text = theme::ensure_contrast(t.selection_text, t.control_selected, 4.5f),
 		.text_disabled = t.control_text_disabled,
 		.border = t.control_border,
-		.border_enabled = false,
+		.border_enabled = geometry.control_border,
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
 	};
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			style.border_enabled = true;
-			style.normal = theme::mix(style.normal, t.card_paper_title, 0.18f);
-		case skin::StyleProfile.GLASS:
-			style.border_enabled = true;
-			style.normal = theme::with_alpha(style.normal, 175);
-			style.hover = theme::with_alpha(style.hover, 205);
-			break;
-		case skin::StyleProfile.BLUEPRINT:
-			style.border_enabled = true;
-			style.normal = theme::mix(style.normal, t.card_focus, 0.06f);
-			break;
-		case skin::StyleProfile.CLAY:
-			style.border_enabled = true;
-			style.border = theme::with_alpha(t.card_text, 55);
-			style.normal = theme::mix(style.normal, t.card_title, 0.35f);
-			style.hover = theme::mix(style.hover, t.card_title, 0.35f);
-			break;
-		case skin::StyleProfile.TERMINAL:
-			style.border_enabled = true;
-			style.border = { 64, 170, 98, 200 };
-			style.normal = theme::mix(style.normal, t.window_bg, 0.55f);
-			style.hover = theme::mix(style.hover, t.window_bg, 0.40f);
-			style.text = { 132, 236, 164, 255 };
-			style.text_disabled = { 52, 110, 72, 255 };
-			break;
-		case skin::StyleProfile.MINIMAL:
-			break;
-	}
-	return style;
 }
 
 fn RLColor button_fill(ControlState state, ButtonStyle style)
@@ -229,6 +201,7 @@ fn RLColor button_fill(ControlState state, ButtonStyle style)
 
 fn RLColor button_text_color(ControlState state, ButtonStyle style)
 {
+	if (state == ControlState.SELECTED || state == ControlState.TOGGLED) return style.selected_text;
 	return control_text(state, style.text, style.text_disabled);
 }
 
@@ -291,6 +264,7 @@ struct TextFieldStyle
 	RLColor text;
 	RLColor placeholder;
 	RLColor caret;
+	bool border_enabled;
 	float radius;
 	float padding_x;
 	float padding_y;
@@ -298,43 +272,20 @@ struct TextFieldStyle
 
 fn TextFieldStyle text_field_style()
 {
-	Theme* t = theme::current();
-	TextFieldStyle style = {
+	Theme* t                      = theme::current();
+	style::StyleGeometry geometry = style::geometry();
+	return {
 		.bg = t.control_bg,
 		.border = t.control_border,
 		.focus_border = t.focus_ring,
 		.text = t.control_text,
 		.placeholder = t.panel_dim,
 		.caret = t.panel_caret,
+		.border_enabled = geometry.field_border,
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
 		.padding_y = pxf(4.0f),
 	};
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			style.bg = theme::mix(style.bg, t.card_paper_body, 0.22f);
-		case skin::StyleProfile.GLASS:
-			style.bg = theme::with_alpha(style.bg, 165);
-		case skin::StyleProfile.BLUEPRINT:
-			style.border = theme::mix(style.border, t.card_focus, 0.25f);
-		case skin::StyleProfile.CLAY:
-			style.bg = theme::mix(t.card_body, t.card_title, 0.30f);
-			style.border = theme::with_alpha(t.card_text, 60);
-			style.focus_border = t.card_focus;
-			break;
-		case skin::StyleProfile.TERMINAL:
-			style.bg = { 8, 22, 13, 255 };
-			style.border = { 64, 170, 98, 200 };
-			style.focus_border = { 132, 248, 164, 255 };
-			style.text = { 132, 248, 164, 255 };
-			style.placeholder = { 54, 124, 76, 255 };
-			style.caret = { 180, 255, 198, 255 };
-			break;
-		case skin::StyleProfile.MINIMAL:
-			break;
-	}
-	return style;
 }
 
 struct TextFieldView
@@ -391,10 +342,17 @@ fn void text_field_draw(
 {
 	RLColor bg = state == ControlState.DISABLED ? theme::current().control_disabled : style.bg;
 	rounded_rect(r, style.radius, bg);
-	RLColor border = style.border;
-	if (state == ControlState.FOCUSED || view.active) border = style.focus_border;
-	if (state == ControlState.DISABLED) border = style.border;
-	rounded_rect_lines(r, style.radius, 1.0f, border);
+	if (style.border_enabled)
+	{
+		RLColor border = style.border;
+		if (state == ControlState.FOCUSED || view.active) border = style.focus_border;
+		if (state == ControlState.DISABLED) border = style.border;
+		rounded_rect_lines(r, style.radius, 1.0f, border);
+	}
+	else if (state == ControlState.FOCUSED || view.active)
+	{
+		focus_ring(r);
+	}
 	Rect inner         = text_field_inner_rect(r, style);
 	RLColor text_color = state == ControlState.DISABLED ? style.placeholder : style.text;
 	bool editing       = view.active && state != ControlState.DISABLED;
@@ -468,7 +426,7 @@ fn ListRowStyle list_row_style()
 		.selected = t.list_selected,
 		.disabled = t.control_disabled,
 		.text = t.list_text,
-		.text_selected = t.control_text,
+		.text_selected = t.selection_text,
 		.text_disabled = t.list_text_disabled,
 		.meta = t.panel_dim,
 		.radius = row_radius(),
@@ -613,6 +571,7 @@ struct ChipStyle
 	RLColor selected;
 	RLColor disabled;
 	RLColor text;
+	RLColor selected_text;
 	RLColor text_disabled;
 	RLColor border;
 	bool border_enabled;
@@ -622,28 +581,22 @@ struct ChipStyle
 
 fn ChipStyle chip_style()
 {
-	Theme* t = theme::current();
-	ChipStyle style = {
+	Theme* t                      = theme::current();
+	style::StyleGeometry geometry = style::geometry();
+	return {
 		.bg = t.chip_bg,
 		.hover = t.control_hover,
 		.pressed = t.control_pressed,
 		.selected = t.control_selected,
 		.disabled = t.control_disabled,
-		.text = t.control_text,
+		.text = theme::ensure_contrast(t.control_text, t.chip_bg, 4.5f),
+		.selected_text = theme::ensure_contrast(t.selection_text, t.control_selected, 4.5f),
 		.text_disabled = t.control_text_disabled,
 		.border = t.control_border,
-		.border_enabled = false,
+		.border_enabled = geometry.chip_border,
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
 	};
-	skin::StyleProfile profile = skin::style_profile();
-	if (profile == skin::StyleProfile.PAPER || profile == skin::StyleProfile.BLUEPRINT
-		|| profile == skin::StyleProfile.CLAY
-		|| profile == skin::StyleProfile.TERMINAL)
-	{
-		style.border_enabled = true;
-	}
-	return style;
 }
 
 fn RLColor chip_fill(ControlState state, ChipStyle style)
@@ -676,7 +629,9 @@ fn void chip_draw(RLFont font, Rect r, String label, float text_size, ControlSta
 	if (fill[3] != 0) rounded_rect(r, style.radius, fill);
 	if (style.border_enabled) rounded_rect_lines(r, style.radius, 1.0f, style.border);
 	if (state == ControlState.FOCUSED) focus_ring(r);
-	RLColor color = control_text(state, style.text, style.text_disabled);
+	RLColor color = (state == ControlState.SELECTED || state == ControlState.TOGGLED)
+		? style.selected_text
+		: control_text(state, style.text, style.text_disabled);
 	@pool()
 	{
 		String shown = elide_text(font, label, text_size, r.width - style.padding_x * 2.0f);

@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::settings;
 import yun::skin;
+import yun::style;
 import yun::test_support;
 import yun::theme;
 
@@ -184,21 +185,21 @@ fn void test_theme_semantic_tokens_default_to_existing()
 		Theme* t = theme::current();
 		assert(same_rgba(t.control_bg, t.panel_field));
 		assert(same_rgba(t.control_hover, t.topbar_hover));
-		assert(same_rgba(t.control_pressed, t.panel_selected));
+		assert(same_rgba(t.control_pressed, theme::mix(t.panel_bg, t.card_focus, 0.38f)));
 		assert(same_rgba(t.control_selected, t.panel_selected));
-		assert(same_rgba(t.control_toggled, t.panel_selected));
+		assert(same_rgba(t.control_toggled, theme::mix(t.panel_bg, t.card_focus, 0.22f)));
 		assert(same_rgba(t.control_disabled, t.panel_bg_alt));
 		assert(same_rgba(t.control_text, t.panel_text));
 		assert(same_rgba(t.control_text_disabled, t.panel_disabled));
 		assert(same_rgba(t.control_border, t.panel_border));
-		assert(same_rgba(t.focus_ring, t.card_focus));
+		assert(same_rgba(t.focus_ring, t.card_focus) || theme::contrast(t.focus_ring, t.panel_bg) >= 3.0f);
 		assert(same_rgba(t.scrim, t.loading_scrim));
 		assert(same_rgba(t.separator, t.panel_border));
 		assert(same_rgba(t.tooltip_bg, t.panel_bg_alt));
 		assert(same_rgba(t.tooltip_border, t.panel_border));
 		assert(same_rgba(t.tooltip_text, t.panel_text));
 		assert(same_rgba(t.tooltip_shortcut_bg, t.panel_selected));
-		assert(same_rgba(t.tooltip_shortcut_text, t.panel_text));
+		assert(same_rgba(t.tooltip_shortcut_text, t.selection_text));
 		assert(same_rgba(t.header_bg, t.panel_bg_alt));
 		assert(same_rgba(t.header_text, t.panel_header));
 		assert(same_rgba(t.header_border, t.panel_border));
@@ -215,9 +216,11 @@ fn void test_theme_semantic_tokens_default_to_existing()
 		assert(same_rgba(t.card_paper_title, theme::mix(t.card_title, paper_title, 0.55f)));
 		assert(same_rgba(t.card_glass_body, theme::with_alpha(t.card_body, 210)));
 		assert(same_rgba(t.card_glass_title, theme::with_alpha(t.card_title, 220)));
-		RLColor icon_tint = { 255, 255, 255, 255 };
-		assert(same_rgba(t.icon_tint, icon_tint));
+		assert(same_rgba(t.icon_tint, t.panel_text));
 		assert(same_rgba(t.overlay_scrim, theme::with_alpha(t.loading_scrim, 170)));
+		assert(theme::contrast(t.panel_text, t.panel_bg) >= 4.5f);
+		assert(theme::contrast(t.selection_text, t.panel_selected) >= 4.5f);
+		assert(theme::contrast(t.icon_tint, t.panel_bg) >= 4.5f);
 	}
 }
 
@@ -546,31 +549,39 @@ fn void test_style_profiles_editor_ink_and_radius()
 		skin::set_preset("classic", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() == 2.0f);
 		assert(row_radius() == 2.0f);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.NORMAL);
+		style::sync_chrome();
+		assert(theme::contrast(theme::current().panel_text, theme::current().panel_bg) >= 4.5f);
 
 		skin::set_preset("paper", settings::SettingLayer.PROJECT);
+		style::begin_card_theme();
 		assert(style_editor_text()[0] < 80);
 		assert(style_editor_gutter_bg()[0] > 200);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.LIGHT);
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
 
 		skin::set_preset("terminal", settings::SettingLayer.PROJECT);
+		style::begin_card_theme();
 		assert(style_editor_text()[1] > style_editor_text()[0]);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.PHOSPHOR);
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
 
 		skin::set_preset("blueprint", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() == 0.0f);
 		assert(row_radius() == 0.0f);
-		style_apply_ink();
-		assert(theme::ink_mode() == theme::InkMode.BLUEPRINT);
+		style::begin_card_theme();
+		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
+		style::end_card_theme();
 
 		skin::set_preset("glass", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() > 10.0f);
 		skin::set_preset("clay", settings::SettingLayer.PROJECT);
 		assert(style_card_radius() > 18.0f);
 		assert(row_radius() >= 10.0f);
-		theme::set_ink_mode(theme::InkMode.NORMAL);
+
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		skin::set_card_style(skin::CardStyle.PAPER, settings::SettingLayer.PROJECT);
+		style::begin_card_theme();
+		assert(theme::current().card_body[0] > 200);
+		style::end_card_theme();
 	};
 }

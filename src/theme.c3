@@ -1,6 +1,7 @@
 module yun::theme;
 
 import raylib6::rl;
+import std::math;
 
 struct Theme
 {
@@ -92,6 +93,8 @@ struct Theme
 	RLColor panel_dim;
 	RLColor panel_disabled;
 	RLColor panel_selected;
+	RLColor selection_text;
+	RLColor accent_text;
 	RLColor panel_field;
 	RLColor panel_caret;
 	RLColor panel_match;
@@ -516,27 +519,8 @@ const ThemeSpec[] THEME_SPECS = {
 };
 
 Theme active;
-int active_index = 0;
-enum InkMode : int
-{
-	NORMAL,
-	LIGHT,
-	PHOSPHOR,
-	BLUEPRINT,
-}
-
-InkMode g_ink_mode = InkMode.NORMAL;
-
-fn InkMode ink_mode()
-{
-	return g_ink_mode;
-}
-
-fn void set_ink_mode(InkMode mode)
-{
-	g_ink_mode = mode;
-}
-
+Theme base_active;
+int active_index  = 0;
 bool active_ready = false;
 
 fn char lerp8(char a, char b, float t)
@@ -570,7 +554,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.card_paper_title = mix(spec.surface_alt, { 105, 82, 56, 255 }, 0.55f);
 	t.card_glass_body = with_alpha(spec.surface, 210);
 	t.card_glass_title = with_alpha(spec.surface_alt, 220);
-	t.icon_tint = { 255, 255, 255, 255 };
+	t.icon_tint = spec.fg;
 	t.card_border = spec.border;
 	t.card_focus = spec.accent;
 	t.card_text = spec.fg;
@@ -645,7 +629,9 @@ fn Theme theme_build(ThemeSpec spec)
 	t.panel_text = spec.fg;
 	t.panel_dim = spec.muted;
 	t.panel_disabled = mix(spec.bg, spec.fg, 0.5f);
-	t.panel_selected = with_alpha(spec.accent, 200);
+	t.panel_selected = mix(spec.surface, spec.accent, 0.28f);
+	t.selection_text = ensure_contrast(spec.fg, t.panel_selected, 4.5f);
+	t.accent_text = best_ink(spec.accent);
 	t.panel_field = mix(spec.bg, spec.surface, 0.3f);
 	t.panel_caret = spec.fg;
 	t.panel_match = spec.warning;
@@ -657,14 +643,14 @@ fn Theme theme_build(ThemeSpec spec)
 
 	t.control_bg = t.panel_field;
 	t.control_hover = t.topbar_hover;
-	t.control_pressed = t.panel_selected;
+	t.control_pressed = mix(spec.surface, spec.accent, 0.38f);
 	t.control_selected = t.panel_selected;
-	t.control_toggled = t.panel_selected;
+	t.control_toggled = mix(spec.surface, spec.accent, 0.22f);
 	t.control_disabled = t.panel_bg_alt;
 	t.control_text = t.panel_text;
 	t.control_text_disabled = t.panel_disabled;
 	t.control_border = t.panel_border;
-	t.focus_ring = t.card_focus;
+	t.focus_ring = ensure_contrast(t.card_focus, t.panel_bg, 3.0f);
 	t.scrim = t.loading_scrim;
 	t.overlay_scrim = with_alpha(t.loading_scrim, 170);
 	t.separator = t.panel_border;
@@ -672,7 +658,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.tooltip_border = t.panel_border;
 	t.tooltip_text = t.panel_text;
 	t.tooltip_shortcut_bg = t.panel_selected;
-	t.tooltip_shortcut_text = t.panel_text;
+	t.tooltip_shortcut_text = t.selection_text;
 	t.header_bg = t.panel_bg_alt;
 	t.header_text = t.panel_header;
 	t.header_border = t.panel_border;
@@ -708,10 +694,84 @@ fn Theme theme_build(ThemeSpec spec)
 	return t;
 }
 
+fn int color_byte(char v)
+{
+	return (int)v & 0xFF;
+}
+
+fn float channel_linear(char v)
+{
+	float c = (float)color_byte(v) / 255.0f;
+	if (c <= 0.04045f) return c / 12.92f;
+	return math::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+fn float luminance(RLColor c)
+{
+	return 0.2126f * channel_linear(c[0]) + 0.7152f * channel_linear(c[1]) + 0.0722f * channel_linear(c[2]);
+}
+
+fn float contrast(RLColor a, RLColor b)
+{
+	float la = luminance(a);
+	float lb = luminance(b);
+	float hi = la > lb ? la : lb;
+	float lo = la > lb ? lb : la;
+	return (hi + 0.05f) / (lo + 0.05f);
+}
+
+fn RLColor blend(RLColor top, RLColor bottom)
+{
+	int alpha = color_byte(top[3]);
+	if (alpha >= 255) return { top[0], top[1], top[2], 255 };
+	if (alpha <= 0) return { bottom[0], bottom[1], bottom[2], 255 };
+	int inv = 255 - alpha;
+	return {
+		(char)((color_byte(top[0]) * alpha + color_byte(bottom[0]) * inv) / 255),
+		(char)((color_byte(top[1]) * alpha + color_byte(bottom[1]) * inv) / 255),
+		(char)((color_byte(top[2]) * alpha + color_byte(bottom[2]) * inv) / 255),
+		255,
+	};
+}
+
+fn RLColor best_ink(RLColor bg)
+{
+	float dark  = contrast({ 18, 20, 26, 255 }, bg);
+	float light = contrast({ 248, 250, 255, 255 }, bg);
+	return dark >= light ? (RLColor) { 18, 20, 26, 255 } : (RLColor) { 248, 250, 255, 255 };
+}
+
+fn RLColor ensure_contrast(RLColor fg, RLColor bg, float min_ratio)
+{
+	if (contrast(fg, bg) >= min_ratio) return { fg[0], fg[1], fg[2], 255 };
+	RLColor dark   = { 12, 14, 18, 255 };
+	RLColor light  = { 250, 252, 255, 255 };
+	RLColor target = contrast(dark, bg) >= contrast(light, bg) ? dark : light;
+	for (int i = 1; i <= 16; i++)
+	{
+		RLColor mixed = mix(fg, target, (float)i / 16.0f);
+		mixed[3] = 255;
+		if (contrast(mixed, bg) >= min_ratio) return mixed;
+	}
+	return target;
+}
+
 fn void init()
 {
 	if (active_ready) return;
 	set_index(0);
+}
+
+fn Theme* base()
+{
+	if (!active_ready) init();
+	return &base_active;
+}
+
+fn void set_active(Theme t)
+{
+	active = t;
+	active_ready = true;
 }
 
 fn Theme* current()
@@ -758,14 +818,14 @@ fn String label(int index)
 fn void set_index(int index)
 {
 	if (index < 0 || index >= count()) index = 0;
-	active = theme_build(THEME_SPECS[(sz)index]);
+	base_active = theme_build(THEME_SPECS[(sz)index]);
+	active = base_active;
 	active_index = index;
 	active_ready = true;
 }
 
 fn void reset()
 {
-	g_ink_mode = InkMode.NORMAL;
 	set_index(0);
 }
 

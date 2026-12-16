@@ -3,6 +3,7 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import yun::skin;
+import yun::style;
 import yun::theme;
 
 const int BASE_SIZE = 16;
@@ -335,392 +336,67 @@ fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 
 fn float row_radius()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.MINIMAL:
-			return math::min(corner_radius(), pxf(2.0f));
-		case skin::StyleProfile.PAPER:
-			return math::min(corner_radius(), pxf(3.0f));
-		case skin::StyleProfile.GLASS:
-			return math::min(corner_radius(), pxf(10.0f));
-		case skin::StyleProfile.BLUEPRINT:
-			return 0.0f;
-		case skin::StyleProfile.CLAY:
-			return math::min(corner_radius() + pxf(8.0f), pxf(16.0f));
-		case skin::StyleProfile.TERMINAL:
-			return 0.0f;
-	}
+	return pxf(style::geometry().row_radius);
 }
 
 fn float style_panel_radius()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.MINIMAL:
-			return math::min(corner_radius(), pxf(3.0f));
-		case skin::StyleProfile.PAPER:
-			return math::min(corner_radius(), pxf(4.0f));
-		case skin::StyleProfile.GLASS:
-			return math::max(corner_radius(), pxf(14.0f));
-		case skin::StyleProfile.BLUEPRINT:
-			return 0.0f;
-		case skin::StyleProfile.CLAY:
-			return math::min(corner_radius() + pxf(10.0f), pxf(20.0f));
-		case skin::StyleProfile.TERMINAL:
-			return 0.0f;
-	}
+	return pxf(style::geometry().panel_radius);
 }
 
 fn float style_card_radius()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.MINIMAL:
-			return pxf(2.0f);
-		case skin::StyleProfile.PAPER:
-			return pxf(3.0f);
-		case skin::StyleProfile.GLASS:
-			return pxf(16.0f);
-		case skin::StyleProfile.BLUEPRINT:
-			return 0.0f;
-		case skin::StyleProfile.CLAY:
-			return pxf(22.0f);
-		case skin::StyleProfile.TERMINAL:
-			return pxf(3.0f);
-	}
-}
-
-fn RLColor style_panel_fill(RLColor base)
-{
-	Theme* t = theme::current();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return theme::mix(base, t.card_paper_title, 0.22f);
-		case skin::StyleProfile.GLASS:
-			{
-				RLColor c = base;
-				c.a = 205;
-				return c;
-			}
-		case skin::StyleProfile.BLUEPRINT:
-			return theme::mix(base, t.card_focus, 0.07f);
-		case skin::StyleProfile.CLAY:
-			return theme::mix(base, t.card_title, 0.40f);
-		case skin::StyleProfile.TERMINAL:
-			return theme::mix(base, t.window_bg, 0.55f);
-		case skin::StyleProfile.MINIMAL:
-			return base;
-	}
-}
-
-fn RLColor style_panel_header_fill(RLColor base)
-{
-	Theme* t = theme::current();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return theme::mix(base, t.card_paper_title, 0.35f);
-		case skin::StyleProfile.GLASS:
-			{
-				RLColor c = base;
-				c.a = 185;
-				return c;
-			}
-		case skin::StyleProfile.BLUEPRINT:
-			return theme::mix(base, t.card_focus, 0.14f);
-		case skin::StyleProfile.CLAY:
-			return theme::mix(base, t.card_title, 0.45f);
-		case skin::StyleProfile.TERMINAL:
-			return theme::mix(base, t.window_bg, 0.45f);
-		case skin::StyleProfile.MINIMAL:
-			return base;
-	}
-}
-
-fn RLColor style_chrome_fill(RLColor base)
-{
-	Theme* t = theme::current();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return theme::mix(base, t.card_paper_title, 0.40f);
-		case skin::StyleProfile.GLASS:
-			{
-				RLColor c = base;
-				c.a = 180;
-				return c;
-			}
-		case skin::StyleProfile.BLUEPRINT:
-			return theme::mix(base, t.card_focus, 0.10f);
-		case skin::StyleProfile.CLAY:
-			return theme::mix(base, t.card_title, 0.40f);
-		case skin::StyleProfile.TERMINAL:
-			return theme::mix(base, t.window_bg, 0.65f);
-		case skin::StyleProfile.MINIMAL:
-			return base;
-	}
-}
-
-fn RLColor style_chrome_border(RLColor base)
-{
-	Theme* t = theme::current();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return theme::mix(base, t.card_paper_title, 0.45f);
-		case skin::StyleProfile.GLASS:
-			return theme::with_alpha(theme::mix(base, t.card_focus, 0.45f), 190);
-		case skin::StyleProfile.BLUEPRINT:
-			return theme::with_alpha(theme::mix(base, t.card_focus, 0.55f), 235);
-		case skin::StyleProfile.CLAY:
-			{
-				RLColor c = theme::mix(base, t.card_text, 0.18f);
-				c.a = 160;
-				return c;
-			}
-		case skin::StyleProfile.TERMINAL:
-			return { 74, 214, 118, 255 };
-		case skin::StyleProfile.MINIMAL:
-			return base;
-	}
-}
-
-fn RLColor style_card_body_fill(RLColor base)
-{
-	Theme* t = theme::current();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 243, 234, 212, 255 };
-		case skin::StyleProfile.GLASS:
-			return theme::with_alpha(t.card_glass_body, 105);
-		case skin::StyleProfile.BLUEPRINT:
-			return { 14, 48, 98, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 218, 220, 230, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 8, 22, 13, 255 };
-		case skin::StyleProfile.MINIMAL:
-			return base;
-	}
-}
-
-fn RLColor style_card_title_fill(RLColor base)
-{
-	Theme* t = theme::current();
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 231, 219, 191, 255 };
-		case skin::StyleProfile.GLASS:
-			return theme::with_alpha(t.card_glass_title, 135);
-		case skin::StyleProfile.BLUEPRINT:
-			return { 22, 68, 130, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 228, 230, 240, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 18, 42, 26, 255 };
-		case skin::StyleProfile.MINIMAL:
-			return base;
-	}
+	return pxf(style::geometry().card_radius);
 }
 
 fn RLColor style_editor_text()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 50, 42, 34, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 48, 52, 64, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 130, 248, 164, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 228, 240, 255, 255 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_text;
-	}
+	return theme::current().editor_text;
 }
 
 fn RLColor style_editor_placeholder()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 148, 136, 116, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 130, 134, 148, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 48, 126, 74, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 104, 148, 206, 255 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_placeholder;
-	}
+	return theme::current().editor_placeholder;
 }
 
 fn RLColor style_editor_caret()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 38, 32, 26, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 40, 44, 56, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 180, 255, 198, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 235, 248, 255, 255 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_caret;
-	}
+	return theme::current().editor_caret;
 }
 
 fn RLColor style_editor_gutter_bg()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 231, 220, 196, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 203, 206, 218, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 10, 25, 15, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 10, 38, 80, 255 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_gutter_bg;
-	}
+	return theme::current().editor_gutter_bg;
 }
 
 fn RLColor style_editor_gutter_text()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 136, 122, 102, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 124, 128, 144, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 46, 132, 72, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 116, 158, 214, 255 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_gutter_text;
-	}
+	return theme::current().editor_gutter_text;
 }
 
 fn RLColor style_editor_current_line()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 64, 52, 38, 34 };
-		case skin::StyleProfile.CLAY:
-			return { 60, 68, 88, 34 };
-		case skin::StyleProfile.TERMINAL:
-			return { 96, 244, 136, 24 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 170, 220, 255, 30 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_current_line;
-	}
+	return theme::current().editor_current_line;
 }
 
 fn RLColor style_editor_selection()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 170, 96, 52, 76 };
-		case skin::StyleProfile.CLAY:
-			return { 72, 104, 190, 78 };
-		case skin::StyleProfile.TERMINAL:
-			return { 96, 244, 136, 62 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 126, 196, 255, 76 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_selection;
-	}
+	return theme::current().editor_selection;
 }
 
 fn RLColor style_editor_scrollbar()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 124, 106, 82, 190 };
-		case skin::StyleProfile.CLAY:
-			return { 110, 116, 138, 190 };
-		case skin::StyleProfile.TERMINAL:
-			return { 62, 162, 92, 190 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 124, 176, 234, 190 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().editor_scrollbar;
-	}
+	return theme::current().editor_scrollbar;
 }
 
 fn RLColor style_editor_diag_error()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 182, 58, 50, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 170, 56, 72, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 232, 108, 100, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 255, 150, 160, 255 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().diag_error;
-	}
+	return theme::current().diag_error;
 }
 
 fn RLColor style_editor_diag_warning()
 {
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-			return { 156, 106, 24, 255 };
-		case skin::StyleProfile.CLAY:
-			return { 150, 108, 32, 255 };
-		case skin::StyleProfile.TERMINAL:
-			return { 236, 206, 112, 255 };
-		case skin::StyleProfile.BLUEPRINT:
-			return { 255, 224, 150, 255 };
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			return theme::current().diag_warning;
-	}
-}
-
-fn void style_apply_ink()
-{
-	switch (skin::style_profile())
-	{
-		case skin::StyleProfile.PAPER:
-		case skin::StyleProfile.CLAY:
-			theme::set_ink_mode(theme::InkMode.LIGHT);
-		case skin::StyleProfile.TERMINAL:
-			theme::set_ink_mode(theme::InkMode.PHOSPHOR);
-		case skin::StyleProfile.BLUEPRINT:
-			theme::set_ink_mode(theme::InkMode.BLUEPRINT);
-		case skin::StyleProfile.GLASS:
-		case skin::StyleProfile.MINIMAL:
-			theme::set_ink_mode(theme::InkMode.NORMAL);
-	}
+	return theme::current().diag_warning;
 }
 
 fn RLColor surface_base_color(RLColor fill, bool has_image)
@@ -748,8 +424,13 @@ fn void surface_draw_top(Rect r, RLColor fill, float radius, skin::SurfaceId sur
 
 fn void panel_surface(Rect r, RLColor fill, RLColor border, skin::SurfaceId surface)
 {
-	surface_draw(r, fill, corner_radius(), surface);
-	rounded_rect_lines(r, corner_radius(), 1.0f, border);
+	float radius = style_panel_radius();
+	surface_draw(r, fill, radius, surface);
+	style::StyleGeometry geometry = style::geometry();
+	if (geometry.panel_border)
+	{
+		rounded_rect_lines(r, radius, geometry.panel_border_width, border);
+	}
 }
 
 fn void panel(Rect r, RLColor fill, RLColor border)
@@ -834,7 +515,27 @@ fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 
 fn void focus_ring(Rect r)
 {
-	rounded_rect_lines(r, row_radius(), 2.0f, theme::current().focus_ring);
+	Theme* t = theme::current();
+	rect_contrast_ring(r, row_radius(), 2.0f, 1.0f, t.focus_ring, t);
+}
+
+fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color, Theme* t)
+{
+	RLColor halo = theme::luminance(color) > 0.45f ? (RLColor) { 8, 10, 14, 220 } : (RLColor) { 250, 252, 255, 220 };
+	if (outer > inner)
+	{
+		rounded_rect_lines(r, radius, outer, halo);
+	}
+	rounded_rect_lines(r, radius, inner, color);
+	(void)t;
+}
+
+fn void selection_ring(Rect r, float radius, float zoom)
+{
+	float scale = zoom > 0.0f ? zoom : 1.0f;
+	float inv   = 1.0f / scale;
+	Theme* t    = theme::current();
+	rect_contrast_ring(r, radius, math::max(2.5f, 2.5f) * inv, math::max(5.0f, 5.0f) * inv, t.focus_ring, t);
 }
 
 fn void reset_cursor()

@@ -3,6 +3,7 @@ module yun::canvas;
 import raylib6::rl;
 import std::math;
 import yun::skin;
+import yun::style;
 import yun::theme;
 import yun::ui;
 
@@ -887,10 +888,16 @@ fn void Canvas.draw_glass_backdrop(&self)
 		};
 		return;
 	}
+	style::sync_chrome();
+	Theme* theme     = theme::current();
+	RLColor backdrop = theme.window_bg;
+	RLColor glow_a   = theme::with_alpha(theme::mix(theme.diag_info, theme.card_focus, 0.35f), 18);
+	RLColor glow_b   = theme::with_alpha(theme.card_focus, 16);
+	RLColor glow_c   = theme::with_alpha(theme::mix(theme.syn_keyword, theme.diag_info, 0.4f), 12);
 	rl::begin_texture_mode(g_glass_rt);
-	rl::clear_background((RLColor) { 8, 12, 26, 255 });
+	rl::clear_background(backdrop);
 	Rect screen = { .x = 0.0f, .y = 0.0f, .width = (float)width, .height = (float)height };
-	ui::surface_draw(screen, (RLColor) { 8, 12, 26, 255 }, 0.0f, skin::SurfaceId.APP);
+	ui::surface_draw(screen, backdrop, 0.0f, skin::SurfaceId.APP);
 	float w           = (float)width;
 	float h           = (float)height;
 	RLVector2 tcenter = { w * 0.22f, h * 0.30f };
@@ -898,13 +905,10 @@ fn void Canvas.draw_glass_backdrop(&self)
 	RLVector2 rcenter = { w * 0.56f, h * 0.86f };
 	for (int ring = 0; ring < 16; ring++)
 	{
-		float scale    = 1.0f - (float)ring * 0.052f;
-		RLColor teal   = { 36, 214, 190, 8 };
-		RLColor violet = { 112, 88, 255, 8 };
-		RLColor rose   = { 250, 96, 170, 6 };
-		rl::draw_circle_v(tcenter, w * 0.42f * scale, teal);
-		rl::draw_circle_v(vcenter, w * 0.38f * scale, violet);
-		rl::draw_circle_v(rcenter, w * 0.44f * scale, rose);
+		float scale = 1.0f - (float)ring * 0.052f;
+		rl::draw_circle_v(tcenter, w * 0.42f * scale, glow_a);
+		rl::draw_circle_v(vcenter, w * 0.38f * scale, glow_b);
+		rl::draw_circle_v(rcenter, w * 0.44f * scale, glow_c);
 	}
 	rl::@mode2d(self.camera)
 	{
@@ -941,6 +945,7 @@ fn void Canvas.draw_glass_backdrop(&self)
 
 fn void Canvas.draw(&self)
 {
+	style::sync_chrome();
 	if (skin::style_profile() == skin::StyleProfile.GLASS)
 	{
 		self.draw_glass_backdrop();

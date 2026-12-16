@@ -12,226 +12,9 @@ import yun::icons;
 import yun::lsp;
 import yun::markdown;
 import yun::skin;
+import yun::style;
 import yun::theme;
 import yun::ui;
-
-struct FolderLook
-{
-	skin::StyleProfile profile;
-	skin::FolderStyle style;
-	RLColor body;
-	RLColor panel;
-	RLColor inset;
-	RLColor front;
-	RLColor border;
-	RLColor text;
-	RLColor label;
-	RLColor label_text;
-	RLColor accent;
-	RLColor shadow;
-	float radius;
-	float wall;
-	bool tab;
-	bool rails;
-	bool lip;
-	bool lid;
-	bool paper;
-	bool glass;
-	bool clay;
-	bool blueprint;
-	bool terminal;
-	bool minimal;
-}
-
-fn FolderLook folder_look(skin::StyleProfile profile, skin::FolderStyle style, Theme* t)
-{
-	FolderLook look = {
-		.profile = profile,
-		.style = style,
-		.body = t.cluster_body,
-		.panel = t.cluster_title,
-		.inset = theme::mix(t.cluster_body, t.window_bg, 0.35f),
-		.front = t.cluster_title,
-		.border = t.cluster_border,
-		.text = t.cluster_text,
-		.label = t.cluster_title,
-		.label_text = t.cluster_text,
-		.accent = t.card_focus,
-		.shadow = { 0, 0, 0, 60 },
-		.radius = 6.0f,
-		.wall = 10.0f,
-		.tab = true,
-		.rails = false,
-		.lip = false,
-		.lid = false,
-		.paper = false,
-		.glass = false,
-		.clay = false,
-		.blueprint = false,
-		.terminal = false,
-		.minimal = false,
-	};
-	if (profile == skin::StyleProfile.PAPER)
-	{
-		look.paper = true;
-		look.radius = 3.0f;
-		look.shadow = { 0, 0, 0, 95 };
-		if (style == skin::FolderStyle.TRAY)
-		{
-			look.body = { 92, 68, 46, 255 };
-			look.panel = { 118, 88, 56, 255 };
-			look.inset = { 67, 49, 33, 255 };
-			look.front = { 138, 103, 64, 255 };
-			look.border = { 48, 34, 22, 255 };
-			look.text = { 238, 222, 190, 255 };
-			look.label = { 224, 204, 164, 255 };
-			look.label_text = { 62, 44, 28, 255 };
-			look.tab = false;
-			look.rails = true;
-			look.lip = true;
-		}
-		else if (style == skin::FolderStyle.BOX)
-		{
-			look.body = { 172, 132, 86, 255 };
-			look.panel = { 154, 115, 71, 255 };
-			look.inset = { 112, 83, 52, 255 };
-			look.front = { 184, 143, 94, 255 };
-			look.border = { 86, 61, 36, 255 };
-			look.text = { 55, 40, 26, 255 };
-			look.label = { 241, 231, 208, 255 };
-			look.label_text = { 62, 45, 28, 255 };
-			look.tab = false;
-			look.lid = true;
-			look.lip = true;
-		}
-		else
-		{
-			look.body = { 203, 174, 122, 255 };
-			look.panel = { 186, 153, 100, 255 };
-			look.inset = { 164, 132, 86, 255 };
-			look.front = { 218, 190, 140, 255 };
-			look.border = { 112, 83, 44, 255 };
-			look.text = { 56, 41, 26, 255 };
-			look.label = { 245, 238, 219, 255 };
-			look.label_text = { 56, 41, 26, 255 };
-			look.lip = true;
-		}
-		look.accent = { 174, 72, 48, 255 };
-	}
-	else if (profile == skin::StyleProfile.CLAY)
-	{
-		look.clay = true;
-		look.radius = 22.0f;
-		look.wall = 14.0f;
-		look.shadow = { 8, 10, 18, 110 };
-		look.body = { 214, 216, 228, 255 };
-		look.panel = { 229, 231, 241, 255 };
-		look.inset = { 188, 191, 207, 255 };
-		look.front = { 224, 226, 237, 255 };
-		look.border = { 255, 255, 255, 170 };
-		look.text = { 52, 56, 70, 255 };
-		look.label = { 238, 240, 248, 255 };
-		look.label_text = { 52, 56, 70, 255 };
-		look.accent = { 84, 114, 224, 255 };
-		if (style == skin::FolderStyle.TRAY || style == skin::FolderStyle.BOX)
-		{
-			look.tab = false;
-			look.rails = style == skin::FolderStyle.TRAY;
-			look.lip = true;
-			look.lid = style == skin::FolderStyle.BOX;
-		}
-	}
-	else if (profile == skin::StyleProfile.GLASS)
-	{
-		look.glass = true;
-		look.radius = 16.0f;
-		look.shadow = { 0, 0, 0, 55 };
-		look.body = { 110, 145, 220, 64 };
-		look.panel = { 170, 200, 255, 80 };
-		look.inset = { 100, 132, 210, 38 };
-		look.front = { 160, 195, 255, 74 };
-		look.border = { 214, 238, 255, 190 };
-		look.text = { 236, 246, 255, 255 };
-		look.label = { 190, 224, 255, 150 };
-		look.label_text = { 18, 32, 58, 255 };
-		look.accent = { 150, 214, 255, 255 };
-		if (style == skin::FolderStyle.TRAY || style == skin::FolderStyle.BOX)
-		{
-			look.tab = false;
-			look.rails = style == skin::FolderStyle.TRAY;
-			look.lip = true;
-			look.lid = style == skin::FolderStyle.BOX;
-		}
-	}
-	else if (profile == skin::StyleProfile.BLUEPRINT)
-	{
-		look.blueprint = true;
-		look.radius = 0.0f;
-		look.shadow = { 0, 0, 0, 65 };
-		look.body = { 14, 48, 98, 255 };
-		look.panel = { 20, 68, 130, 255 };
-		look.inset = { 10, 38, 80, 255 };
-		look.front = { 23, 74, 138, 255 };
-		look.border = { 142, 206, 255, 235 };
-		look.text = { 230, 242, 255, 255 };
-		look.label = { 20, 68, 130, 255 };
-		look.label_text = { 230, 242, 255, 255 };
-		look.accent = { 168, 220, 255, 255 };
-		if (style == skin::FolderStyle.TRAY || style == skin::FolderStyle.BOX)
-		{
-			look.tab = false;
-			look.rails = style == skin::FolderStyle.TRAY;
-			look.lip = true;
-			look.lid = style == skin::FolderStyle.BOX;
-		}
-	}
-	else if (profile == skin::StyleProfile.TERMINAL)
-	{
-		look.terminal = true;
-		look.radius = 0.0f;
-		look.wall = 12.0f;
-		look.shadow = { 0, 0, 0, 70 };
-		look.body = { 10, 24, 15, 255 };
-		look.panel = { 16, 38, 24, 255 };
-		look.inset = { 6, 16, 10, 255 };
-		look.front = { 18, 44, 28, 255 };
-		look.border = { 74, 214, 118, 215 };
-		look.text = { 132, 248, 164, 255 };
-		look.label = { 12, 30, 19, 255 };
-		look.label_text = { 132, 248, 164, 255 };
-		look.accent = { 96, 244, 136, 255 };
-		if (style == skin::FolderStyle.TRAY || style == skin::FolderStyle.BOX)
-		{
-			look.tab = false;
-			look.rails = true;
-			look.lip = true;
-			look.lid = style == skin::FolderStyle.BOX;
-		}
-	}
-	else
-	{
-		look.minimal = true;
-		look.radius = 2.0f;
-		look.shadow = { 0, 0, 0, 0 };
-		look.body = t.cluster_body;
-		look.panel = theme::mix(t.cluster_title, t.window_bg, 0.25f);
-		look.inset = theme::mix(t.cluster_body, t.window_bg, 0.5f);
-		look.front = t.cluster_title;
-		look.border = t.cluster_border;
-		look.text = t.card_text;
-		look.label = t.card_focus;
-		look.label_text = t.window_bg;
-		look.accent = t.card_focus;
-		if (style == skin::FolderStyle.TRAY || style == skin::FolderStyle.BOX)
-		{
-			look.tab = false;
-			look.rails = style == skin::FolderStyle.TRAY;
-			look.lip = true;
-			look.lid = style == skin::FolderStyle.BOX;
-		}
-	}
-	return look;
-}
 
 fn void draw_folder_kind_icon(skin::FolderStyle style, bool open, Rect box, RLColor color)
 {
@@ -286,507 +69,261 @@ fn void Project.draw_cluster(&self, int index, float zoom)
 	self.draw_cluster_at(index, self.cluster_visual_bounds(index), zoom);
 }
 
+fn void draw_folder_header(Rect band, String name, int card_count, bool collapsed, style::FolderLook look, float zoom)
+{
+	if (zoom < CLUSTER_TEXT_MIN_ZOOM || band.width <= 8.0f) return;
+	float text_size  = (float)ui::tpx(18);
+	float count_size = (float)ui::tpx(13);
+	float icon_size  = (float)ui::px(18);
+	float pad        = (float)ui::px(10);
+	float gap        = (float)ui::px(5);
+	float action_w = math::max(
+		(float)ui::px(18),
+		ui::measure_text(ui::font(), collapsed ? "+" : "-", text_size) + (float)ui::px(4)
+	);
+	float right     = band.x + band.width - pad;
+	Rect action     = { .x = right - action_w, .y = band.y, .width = action_w, .height = band.height };
+	float cursor    = action.x - gap;
+	Rect count_rect = { 0, 0, 0, 0 };
+	String count    = !collapsed ? string::format(tmem, "%d", (long)card_count) : "";
+	float count_w   = count.len > 0 ? ui::measure_text(ui::font(), count, count_size) : 0.0f;
+	if (count_w > 0.0f && cursor - count_w - gap > band.x + pad + icon_size + gap)
+	{
+		count_rect = { .x = cursor - count_w, .y = band.y, .width = count_w, .height = band.height };
+		cursor = count_rect.x - gap;
+	}
+	float icon_x  = band.x + pad;
+	float label_x = icon_x + icon_size + gap;
+	float label_w = math::max(0.0f, cursor - label_x);
+	float icon_y  = band.y + (band.height - icon_size) * 0.5f;
+	draw_folder_kind_icon(
+		look.style,
+		!collapsed,
+		{ .x = icon_x, .y = icon_y, .width = icon_size, .height = icon_size },
+		look.text
+	);
+	@pool()
+	{
+		String shown = ui::elide_text(ui::font(), name, text_size, label_w);
+		if (shown.len > 0)
+		{
+			float text_y = band.y + (band.height - text_size) * 0.5f - (float)ui::px(1);
+			rl::draw_text_ex(ui::font(), shown.zstr_tcopy(), { label_x, text_y }, text_size, 0.0f, look.text);
+		}
+		String toggle  = collapsed ? "+" : "-";
+		float toggle_w = ui::measure_text(ui::font(), toggle, text_size);
+		float toggle_y = band.y + (band.height - text_size) * 0.5f - (float)ui::px(1);
+		rl::draw_text_ex(
+			ui::font(),
+			toggle.zstr_tcopy(),
+			{ action.x + (action.width - toggle_w) * 0.5f, toggle_y },
+			text_size,
+			0.0f,
+			look.text
+		);
+		if (count_rect.width > 0.0f)
+		{
+			float count_y = band.y + (band.height - count_size) * 0.5f;
+			rl::draw_text_ex(ui::font(), count.zstr_tcopy(), { count_rect.x, count_y }, count_size, 0.0f, look.text);
+		}
+	};
+}
+
+fn Rect folder_header_band(Rect bounds, Rect title, style::FolderLook look, float zoom, bool collapsed)
+{
+	float px = zoom > 0.0f ? 1.0f / zoom : 1.0f;
+	if (look.tab)
+	{
+		float max_w = collapsed ? (float)ui::px(220) : math::min(bounds.width * 0.56f, (float)ui::px(280));
+		float tab_w = math::min(bounds.width - (float)ui::px(18), math::max(max_w, (float)ui::px(120)));
+		if (tab_w < (float)ui::px(
+			72
+		) || bounds.width < (float)ui::px(140)) tab_w = math::max(0.0f, bounds.width - 2.0f * px);
+		return { .x = bounds.x + 2.0f * px, .y = bounds.y, .width = tab_w, .height = title.height * 0.90f };
+	}
+	if (look.lid)
+	{
+		return { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title.height * 0.86f };
+	}
+	if (look.rails)
+	{
+		return { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title.height * 0.96f };
+	}
+	return { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title.height };
+}
+
 fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 {
-	FolderCluster cluster = self.folders[index];
-	Theme* t              = theme::current();
-	FolderLook look       = folder_look(skin::style_profile(), skin::folder_style(), t);
-	float title_h         = ui::pxf(CLUSTER_TITLE_HEIGHT);
-	Rect title            = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };
-	float radius          = zoom > 0.0f ? look.radius / zoom : look.radius;
-	bool image_selected   = (int)index == self.selected_cluster || (int)index == self.current_folder;
-	bool images           = skin::show_image(
+	FolderCluster cluster  = self.folders[index];
+	style::FolderLook look = style::folder_look();
+	float px               = zoom > 0.0f ? 1.0f / zoom : 1.0f;
+	float title_h          = ui::pxf(CLUSTER_TITLE_HEIGHT);
+	Rect title             = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };
+	float radius           = zoom > 0.0f ? look.radius / zoom : look.radius;
+	bool image_selected    = (int)index == self.selected_cluster || (int)index == self.current_folder;
+	bool images            = skin::show_image(
 		image_selected
 	) && (skin::has_image(skin::SurfaceId.FOLDER) || skin::has_image(skin::SurfaceId.FOLDER_TITLE));
 	if (look.shadow.a != 0)
 	{
-		float off = zoom > 0.0f ? (float)ui::px(5) / zoom : (float)ui::px(5);
+		float off = (float)ui::px(5) * px;
 		ui::rounded_rect(
 			{ .x = bounds.x + off, .y = bounds.y + off, .width = bounds.width, .height = bounds.height },
 			radius,
 			look.shadow
 		);
 	}
+	float border_w = look.blueprint ? 1.25f * px : 1.0f * px;
 	if (cluster.collapsed)
 	{
 		Rect body = bounds;
 		body.y = bounds.y + title.height * 0.42f;
 		body.height = bounds.height - title.height * 0.42f;
-		if (look.glass)
-		{
-			ui::rounded_rect(body, radius, look.inset);
-			ui::rounded_rect_lines(body, radius, card::screen_thickness(1.2f, zoom), look.border);
-		}
-		else if (look.clay)
-		{
-			RLColor hi = { 255, 255, 255, 90 };
-			ui::rounded_rect(body, radius, look.body);
-			ui::rounded_rect_lines(
-				{ body.x + 3.0f, body.y + 3.0f, body.width - 6.0f, body.height - 6.0f },
-				radius * 0.8f,
-				1.0f,
-				hi
-			);
-		}
-		else
-		{
-			ui::rounded_rect(body, radius, look.inset.a != 0 ? look.body : look.body);
-			ui::rounded_rect_lines(
-				body,
-				radius,
-				card::screen_thickness(look.blueprint ? 1.5f : 1.0f, zoom),
-				look.border
-			);
-			if (look.paper)
-			{
-				RLColor lip = theme::with_alpha(look.border, 120);
-				rl::draw_rectangle_rec(
-					{
-						.x = body.x + radius,
-						.y = body.y + body.height * 0.50f,
-						.width = body.width - radius * 2.0f,
-						.height = 2.0f
-					},
-					lip
-				);
-			}
-		}
+		ui::rounded_rect(body, radius, look.body);
+		Rect header = folder_header_band(bounds, title, look, zoom, true);
 		if (look.tab)
 		{
-			float tab_w = math::min(bounds.width - ui::pxf(18.0f), (float)ui::px(220));
-			Rect tab    = { .x = bounds.x + 2.0f, .y = bounds.y, .width = tab_w, .height = title.height * 0.9f };
-			ui::rounded_top(tab, radius, look.panel);
-			ui::rounded_rect_lines(tab, radius, card::screen_thickness(1.0f, zoom), look.border);
+			ui::rounded_top(header, radius, look.panel);
 		}
 		else if (look.lid)
 		{
 			Rect lid = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title.height * 0.78f };
 			ui::rounded_top(lid, radius, look.panel);
-			ui::rounded_rect_lines(lid, radius, card::screen_thickness(1.0f, zoom), look.border);
-			Rect tag = {
-				.x = bounds.x + bounds.width * 0.50f - (float)ui::px(52),
-				.y = bounds.y + (lid.height - ui::pxf(18.0f)) * 0.5f,
-				.width = (float)ui::px(104),
-				.height = ui::pxf(18.0f),
-			};
-			ui::rounded_rect(tag, math::min(radius, ui::pxf(3.0f)), look.label);
-			ui::rounded_rect_lines(tag, math::min(radius, ui::pxf(3.0f)), 1.0f, look.border);
+			header = lid;
 		}
 		else if (look.rails)
 		{
 			Rect back = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title.height * 0.95f };
 			ui::rounded_rect(back, radius, look.panel);
-			ui::rounded_rect_lines(back, radius, card::screen_thickness(1.0f, zoom), look.border);
-			Rect tag = {
-				.x = bounds.x + (float)ui::px(12),
-				.y = bounds.y + (back.height - ui::pxf(18.0f)) * 0.5f,
-				.width = math::min(bounds.width - (float)ui::px(24), (float)ui::px(150)),
-				.height = ui::pxf(18.0f),
-			};
-			ui::rounded_rect(tag, math::min(radius, ui::pxf(3.0f)), look.label);
-			ui::rounded_rect_lines(tag, math::min(radius, ui::pxf(3.0f)), 1.0f, look.border);
+			header = back;
 		}
-		if (look.paper)
+		if (images && skin::show_image(image_selected))
 		{
-			float sheet_w = (float)ui::px(34);
-			RLColor sheet = { 236, 226, 204, 210 };
-			for (int s = 0; s < 3; s++)
-			{
-				Rect page = {
-					.x = bounds.x + bounds.width - ui::pxf(22.0f) - (float)(s + 1) * sheet_w,
-					.y = bounds.y + bounds.height - (float)ui::px(44) - (float)s * (float)ui::px(5),
-					.width = sheet_w,
-					.height = (float)ui::px(28),
-				};
-				ui::rounded_rect(page, math::min(radius, ui::pxf(2.0f)), sheet);
-				ui::rounded_rect_lines(
-					page,
-					math::min(radius, ui::pxf(2.0f)),
-					1.0f / (zoom > 0.0f ? zoom : 1.0f),
-					look.border
-				);
-			}
+			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, radius);
 		}
-		if (look.glass)
-		{
-			RLColor hi = { 235, 248, 255, 110 };
-			rl::draw_rectangle_rec(
-				{
-					.x = body.x + radius + 2.0f,
-					.y = body.y + 2.0f,
-					.width = body.width - radius * 2.0f - 4.0f,
-					.height = 1.0f
-				},
-				hi
-			);
-		}
-		if (look.terminal)
-		{
-			RLColor led = { 112, 246, 146, 255 };
-			rl::draw_circle_v(
-				{ bounds.x + bounds.width - ui::pxf(18.0f), bounds.y + (float)ui::px(16) },
-				ui::pxf(3.5f) / (zoom > 0.0f ? zoom : 1.0f),
-				led
-			);
-			for (int scan = 0; scan < 4; scan++)
-			{
-				float y = body.y + (float)ui::px(18 + scan * 18);
-				if (y > bounds.y + bounds.height - (float)ui::px(26)) break;
-				rl::draw_rectangle_rec(
-					{
-						.x = body.x + (float)ui::px(8),
-						.y = y,
-						.width = body.width - (float)ui::px(16),
-						.height = 1.0f
-					},
-					theme::with_alpha(look.accent, 26)
-				);
-			}
-		}
-		if (look.blueprint)
-		{
-			Rect inset = {
-				bounds.x + (float)ui::px(5),
-				bounds.y + (float)ui::px(5),
-				bounds.width - (float)ui::px(10),
-				bounds.height - (float)ui::px(10)
-			};
-			ui::rounded_rect_lines(inset, 0.0f, 1.0f, theme::with_alpha(look.border, 130));
-		}
-		if (zoom >= CLUSTER_TEXT_MIN_ZOOM)
-		{
-			@pool()
-			{
-				String count = string::format(
-					tmem,
-					"%d %s",
-					cluster.card_count,
-					cluster.card_count == 1 ? "file" : "files"
-				);
-				rl::draw_text_ex(
-					ui::font(),
-					count.zstr_tcopy(),
-					{ bounds.x + (float)ui::px(12), bounds.y + bounds.height - (float)ui::px(24) },
-					(float)ui::tpx(13),
-					0.0f,
-					look.text
-				);
-			};
-		}
-		if (zoom < CLUSTER_TEXT_MIN_ZOOM) return;
-		float icon_size = ui::pxf(18.0f);
-		draw_folder_kind_icon(
-			look.style,
-			false,
-			{
-				.x = bounds.x + (float)ui::px(8),
-				.y = bounds.y + (float)ui::px(8),
-				.width = icon_size,
-				.height = icon_size,
-			},
-			look.text
-		);
-		String name    = rl::get_file_name((ZString)cluster.path.ptr).str_view();
-		float name_x   = bounds.x + (float)ui::px(10) + icon_size + (float)ui::px(4);
-		float name_max = math::max(0.0f, bounds.x + bounds.width - name_x - (float)ui::px(26));
-		if (look.tab && look.style != skin::FolderStyle.CLASSIC)
-		{
-			name_max = math::min(name_max, bounds.x + (float)ui::px(220) - name_x - (float)ui::px(8));
-		}
-		@pool()
-		{
-			String shown = ui::elide_text(ui::font(), name, (float)ui::tpx(18), name_max);
-			if (shown.len > 0)
-			{
-				rl::draw_text_ex(
-					ui::font(),
-					shown.zstr_tcopy(),
-					{ name_x, bounds.y + (float)ui::px(10) },
-					(float)ui::tpx(18),
-					0.0f,
-					look.text
-				);
-			}
+		style::FolderMotif motif = {
+			.bounds = bounds,
+			.body = body,
+			.title = title,
+			.well = body,
+			.radius = radius,
+			.px = px,
+			.zoom = zoom,
+			.collapsed = true,
+			.front = false,
+			.with_images = images,
+			.look = look,
 		};
-		rl::draw_text_ex(
-			ui::font(),
-			"+",
-			{ bounds.x + bounds.width - ui::pxf(22.0f), bounds.y + (float)ui::px(10) },
-			(float)ui::tpx(18),
-			0.0f,
-			look.text
-		);
-		if ((int)index == self.selected_cluster)
+		style::folder_motif(&motif);
+		if (look.border_enabled)
 		{
-			ui::rounded_rect_lines(bounds, radius, card::screen_thickness(2.0f, zoom), look.accent);
+			ui::rounded_rect_lines(body, radius, border_w, look.border);
 		}
+		String name = rl::get_file_name((ZString)cluster.path.ptr).str_view();
+		draw_folder_header(header, name, cluster.card_count, true, look, zoom);
 		return;
 	}
-	Rect body = bounds;
+	Rect header = folder_header_band(bounds, title, look, zoom, false);
+	Rect body;
 	if (look.tab)
 	{
-		float tab_w = math::min(bounds.width * 0.46f, (float)ui::px(230));
-		if (tab_w < (float)ui::px(90)) tab_w = bounds.width - (float)ui::px(16);
-		Rect tab = { .x = bounds.x + 2.0f, .y = bounds.y, .width = tab_w, .height = title.height * 0.86f };
-		body.y = bounds.y + title.height * 0.42f;
-		body.height = bounds.height - title.height * 0.42f;
-		if (!look.glass && !look.clay && !look.blueprint && !look.terminal)
-		{
-			ui::rounded_rect(body, radius, look.body);
-			if (look.paper)
-			{
-				ui::rounded_rect_lines(body, radius, card::screen_thickness(1.5f, zoom), look.border);
-			}
-		}
-		else if (look.clay)
-		{
-			ui::rounded_rect({ body.x, body.y, body.width, body.height }, radius, look.body);
-			ui::rounded_rect_lines(
-				{ body.x + 2.0f, body.y + 2.0f, body.width - 4.0f, body.height - 4.0f },
-				radius * 0.9f,
-				1.0f,
-				look.border
-			);
-		}
-		else if (look.glass)
-		{
-			ui::rounded_rect(body, radius, look.body);
-			ui::rounded_rect_lines(body, radius, card::screen_thickness(1.2f, zoom), look.border);
-		}
-		else
-		{
-			ui::rounded_rect(body, radius, look.body);
-			ui::rounded_rect_lines(body, radius, card::screen_thickness(1.5f, zoom), look.border);
-		}
-		if (skin::show_image(
-			image_selected
-		)) skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, ui::corner_radius());
-		Rect well = {
-			.x = bounds.x + ui::pxf(18.0f),
-			.y = bounds.y + title.height + (float)ui::px(4),
-			.width = bounds.width - (float)ui::px(36),
-			.height = bounds.height - title.height - (float)ui::px(38),
+		body = {
+			.x = bounds.x,
+			.y = bounds.y + title.height * 0.42f,
+			.width = bounds.width,
+			.height = bounds.height - title.height * 0.42f
 		};
-		if (well.width > 0.0f && well.height > 0.0f)
-		{
-			ui::rounded_rect(well, radius, look.inset);
-			ui::rounded_rect_lines(well, radius, 1.0f, theme::with_alpha(look.border, look.paper ? 110 : 80));
-		}
-		ui::rounded_top(tab, radius, look.panel);
-		ui::rounded_rect_lines(tab, radius, card::screen_thickness(1.4f, zoom), look.border);
-		if (skin::show_image(
-			image_selected
-		)) skin::draw_world(skin::SurfaceId.FOLDER_TITLE, tab, zoom, ui::corner_radius());
-		if (look.paper)
-		{
-			Rect sticker = {
-				.x = tab.x + (float)ui::px(34),
-				.y = tab.y + (float)ui::px(5),
-				.width = math::min(tab.width - (float)ui::px(44), (float)ui::px(160)),
-				.height = tab.height - (float)ui::px(10),
-			};
-			if (sticker.width > (float)ui::px(30))
-			{
-				ui::rounded_rect(sticker, math::min(radius, ui::pxf(2.0f)), look.label);
-				ui::rounded_rect_lines(sticker, math::min(radius, ui::pxf(2.0f)), 1.0f, look.border);
-			}
-		}
+		ui::rounded_rect(body, radius, look.body);
+		ui::rounded_top(header, radius, look.panel);
 	}
 	else
 	{
-		body.y = bounds.y + title.height * 0.25f;
-		body.height = bounds.height - title.height * 0.25f;
+		body = {
+			.x = bounds.x,
+			.y = bounds.y + title.height * 0.25f,
+			.width = bounds.width,
+			.height = bounds.height - title.height * 0.25f
+		};
 		if (look.rails)
 		{
-			Rect back = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title.height * 0.96f };
-			ui::rounded_rect(back, radius, look.panel);
-			ui::rounded_rect_lines(back, radius, card::screen_thickness(1.4f, zoom), look.border);
-			Rect tag = {
-				.x = bounds.x + (float)ui::px(12),
-				.y = bounds.y + (back.height - (float)ui::px(20)) * 0.5f,
-				.width = math::min(bounds.width - (float)ui::px(24), (float)ui::px(160)),
-				.height = (float)ui::px(20),
-			};
-			ui::rounded_rect(tag, math::min(radius, ui::pxf(3.0f)), look.label);
-			ui::rounded_rect_lines(tag, math::min(radius, ui::pxf(3.0f)), 1.0f, look.border);
 			ui::rounded_rect(body, radius, look.inset);
-			RLColor rail_fill = look.panel;
-			float rail_w      = (float)ui::px(12);
+			ui::rounded_rect(header, radius, look.panel);
+			float rail_w = (float)ui::px(10);
+			float rail_y = bounds.y + title.height * 0.55f;
+			float rail_h = math::max(0.0f, bounds.height - title.height * 0.55f - (float)ui::px(4));
 			ui::rounded_rect(
-				{
-					.x = bounds.x + (float)ui::px(4),
-					.y = bounds.y + title.height * 0.55f,
-					.width = rail_w,
-					.height = bounds.height - title.height * 0.55f - (float)ui::px(4)
-				},
-				math::min(radius, ui::pxf(3.0f)),
-				rail_fill
+				{ .x = bounds.x + (float)ui::px(4), .y = rail_y, .width = rail_w, .height = rail_h },
+				math::min(radius, (float)ui::pxf(3.0f)),
+				look.panel
 			);
 			ui::rounded_rect(
 				{
 					.x = bounds.x + bounds.width - (float)ui::px(4) - rail_w,
-					.y = bounds.y + title.height * 0.55f,
+					.y = rail_y,
 					.width = rail_w,
-					.height = bounds.height - title.height * 0.55f - (float)ui::px(4)
+					.height = rail_h
 				},
-				math::min(radius, ui::pxf(3.0f)),
-				rail_fill
+				math::min(radius, (float)ui::pxf(3.0f)),
+				look.panel
 			);
 		}
-		else if (look.lid)
+		else
 		{
-			Rect lid = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title.height * 0.86f };
 			ui::rounded_rect(body, radius, look.body);
-			ui::rounded_rect_lines(body, radius, card::screen_thickness(1.4f, zoom), look.border);
-			ui::rounded_top(lid, radius, look.panel);
-			ui::rounded_rect_lines(lid, radius, card::screen_thickness(1.4f, zoom), look.border);
-			Rect tag = {
-				.x = bounds.x + bounds.width * 0.50f - (float)ui::px(60),
-				.y = bounds.y + (lid.height - (float)ui::px(20)) * 0.5f,
-				.width = (float)ui::px(120),
-				.height = (float)ui::px(20),
-			};
-			ui::rounded_rect(tag, math::min(radius, ui::pxf(3.0f)), look.label);
-			ui::rounded_rect_lines(tag, math::min(radius, ui::pxf(3.0f)), 1.0f, look.border);
+			ui::rounded_top(header, radius, look.panel);
 		}
 	}
-	if (look.blueprint)
+	Rect well = {
+		.x = bounds.x + (float)ui::px(18),
+		.y = bounds.y + title.height + (float)ui::px(4),
+		.width = math::max(0.0f, bounds.width - (float)ui::px(36)),
+		.height = math::max(0.0f, bounds.height - title.height - (float)ui::px(38)),
+	};
+	if (well.width > 0.0f && well.height > 0.0f)
 	{
-		Rect inset = {
-			bounds.x + (float)ui::px(4),
-			bounds.y + (float)ui::px(4),
-			bounds.width - (float)ui::px(8),
-			bounds.height - (float)ui::px(8)
-		};
-		ui::rounded_rect_lines(inset, 0.0f, 1.0f, theme::with_alpha(look.border, 130));
-		RLColor tick = look.accent;
-		float len    = (float)ui::px(10);
-		float thick  = 2.0f / (zoom > 0.0f ? zoom : 1.0f);
-		rl::draw_rectangle_rec({ .x = bounds.x + 8.0f, .y = bounds.y + 8.0f, .width = len, .height = thick }, tick);
-		rl::draw_rectangle_rec({ .x = bounds.x + 8.0f, .y = bounds.y + 8.0f, .width = thick, .height = len }, tick);
-		rl::draw_rectangle_rec(
-			{ .x = bounds.x + bounds.width - 8.0f - len, .y = bounds.y + 8.0f, .width = len, .height = thick },
-			tick
-		);
-		rl::draw_rectangle_rec(
-			{ .x = bounds.x + bounds.width - 8.0f - thick, .y = bounds.y + 8.0f, .width = thick, .height = len },
-			tick
-		);
+		ui::rounded_rect(well, math::max(0.0f, radius * 0.75f), look.inset);
 	}
-	if (look.clay)
+	if (images && skin::show_image(image_selected))
 	{
-		RLColor hi  = { 255, 255, 255, 95 };
-		float inset = 3.0f / (zoom > 0.0f ? zoom : 1.0f);
-		ui::rounded_rect_lines(
-			{ bounds.x + inset, bounds.y + inset, bounds.width - inset * 2.0f, bounds.height - inset * 2.0f },
-			radius,
-			card::screen_thickness(1.2f, zoom),
-			hi
-		);
+		skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, radius);
+		skin::draw_world(skin::SurfaceId.FOLDER_TITLE, header, zoom, radius);
 	}
-	if (look.glass)
+	style::FolderMotif motif = {
+		.bounds = bounds,
+		.body = body,
+		.title = title,
+		.well = well,
+		.radius = radius,
+		.px = px,
+		.zoom = zoom,
+		.collapsed = false,
+		.front = false,
+		.with_images = images,
+		.look = look,
+	};
+	style::folder_motif(&motif);
+	if (look.border_enabled)
 	{
-		RLColor hi = { 235, 248, 255, 115 };
-		rl::draw_rectangle_rec(
-			{ .x = bounds.x + 16.0f, .y = bounds.y + 2.0f, .width = bounds.width - 32.0f, .height = 1.0f },
-			hi
-		);
+		ui::rounded_rect_lines(body, radius, border_w, look.border);
 	}
-	if (look.terminal)
-	{
-		RLColor led = look.accent;
-		rl::draw_circle_v(
-			{ bounds.x + bounds.width - ui::pxf(18.0f), bounds.y + ui::pxf(18.0f) },
-			ui::pxf(3.5f) / (zoom > 0.0f ? zoom : 1.0f),
-			led
-		);
-		for (int scan = 0; scan < 8; scan++)
-		{
-			float y = body.y + (float)ui::px(22 + scan * 26);
-			if (y > bounds.y + bounds.height - (float)ui::px(30)) break;
-			rl::draw_rectangle_rec(
-				{
-					.x = bounds.x + (float)ui::px(8),
-					.y = y,
-					.width = bounds.width - (float)ui::px(16),
-					.height = 1.0f
-				},
-				theme::with_alpha(look.accent, 18)
-			);
-		}
-	}
-	if (zoom >= CLUSTER_TEXT_MIN_ZOOM)
-	{
-		float icon_size = ui::pxf(18.0f);
-		float icon_y    = look.tab ? bounds.y + (float)ui::px(10) : bounds.y + (float)ui::px(10);
-		draw_folder_kind_icon(
-			look.style,
-			true,
-			{
-				.x = bounds.x + (float)ui::px(10),
-				.y = icon_y,
-				.width = icon_size,
-				.height = icon_size,
-			},
-			look.text
-		);
-		String name    = rl::get_file_name((ZString)cluster.path.ptr).str_view();
-		float name_x   = bounds.x + (float)ui::px(12) + icon_size + (float)ui::px(4);
-		float name_max = bounds.width - (name_x - bounds.x) - (float)ui::px(30);
-		@pool()
-		{
-			String shown = ui::elide_text(ui::font(), name, (float)ui::tpx(18), name_max);
-			if (shown.len > 0)
-			{
-				rl::draw_text_ex(
-					ui::font(),
-					shown.zstr_tcopy(),
-					{ name_x, bounds.y + (float)ui::px(10) },
-					(float)ui::tpx(18),
-					0.0f,
-					look.text
-				);
-			}
-		};
-		rl::draw_text_ex(
-			ui::font(),
-			"-",
-			{ bounds.x + bounds.width - ui::pxf(22.0f), bounds.y + (float)ui::px(10) },
-			(float)ui::tpx(18),
-			0.0f,
-			look.text
-		);
-		@pool()
-		{
-			String count = string::format(tmem, "%d", cluster.card_count);
-			rl::draw_text_ex(
-				ui::font(),
-				count.zstr_tcopy(),
-				{ bounds.x + bounds.width - (float)ui::px(46), bounds.y + (float)ui::px(12) },
-				(float)ui::tpx(13),
-				0.0f,
-				look.label_text
-			);
-		};
-	}
-	if ((int)index == self.current_folder)
-	{
-		ui::rounded_rect_lines(bounds, radius, card::screen_thickness(1.0f, zoom), look.accent);
-	}
-	if ((int)index == self.selected_cluster)
-	{
-		float thickness = card::screen_thickness(self.grabbing ? 3.0f : 2.0f, zoom);
-		ui::rounded_rect_lines(bounds, radius, thickness, look.accent);
-	}
+	String name = rl::get_file_name((ZString)cluster.path.ptr).str_view();
+	draw_folder_header(header, name, cluster.card_count, false, look, zoom);
 }
 
 fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 {
-	FolderCluster cluster = self.folders[index];
-	if (cluster.collapsed) return;
-	Theme* t        = theme::current();
-	FolderLook look = folder_look(skin::style_profile(), skin::folder_style(), t);
-	float radius    = zoom > 0.0f ? look.radius / zoom : look.radius;
+	FolderCluster cluster  = self.folders[index];
+	style::FolderLook look = style::folder_look();
+	float px               = zoom > 0.0f ? 1.0f / zoom : 1.0f;
+	float title_h          = ui::pxf(CLUSTER_TITLE_HEIGHT);
+	Rect title             = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };
+	float radius           = zoom > 0.0f ? look.radius / zoom : look.radius;
+	if (cluster.collapsed)
+	{
+		if ((int)index == self.selected_cluster) ui::selection_ring(bounds, radius, zoom);
+		return;
+	}
+	Rect header = folder_header_band(bounds, title, look, zoom, false);
 	if (look.style == skin::FolderStyle.EXPLORER || (look.tab && look.lip))
 	{
 		float lip_h   = (float)ui::px(24);
@@ -810,41 +347,17 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 			{ right - (right - left) * 0.12f, top },
 			front
 		);
-		RLColor edge = look.border;
-		float thick  = 1.0f / (zoom > 0.0f ? zoom : 1.0f);
-		rl::draw_line_ex({ left, top + (float)ui::px(4) }, { right, top + (float)ui::px(4) }, thick, edge);
-		rl::draw_line_ex(
-			{ left, top + (float)ui::px(4) + lip_h },
-			{ right, top + (float)ui::px(4) + lip_h },
-			thick,
-			edge
-		);
-		if (look.paper)
-		{
-			rl::draw_line_ex(
-				{ left + (float)ui::px(10), top + (float)ui::px(13) },
-				{ right - (float)ui::px(10), top + (float)ui::px(13) },
-				thick,
-				theme::with_alpha(look.border, 90)
-			);
-		}
 	}
 	else if (look.rails)
 	{
-		float lip_h = ui::pxf(22.0f);
+		float lip_h = (float)ui::px(22);
 		float top   = bounds.y + bounds.height - (float)ui::px(28);
 		float x0    = bounds.x + (float)ui::px(4);
 		float w     = bounds.width - (float)ui::px(8);
 		ui::rounded_rect(
 			{ .x = x0, .y = top, .width = w, .height = lip_h },
-			math::min(radius, ui::pxf(4.0f)),
+			math::min(radius, (float)ui::pxf(4.0f)),
 			look.front
-		);
-		ui::rounded_rect_lines(
-			{ .x = x0, .y = top, .width = w, .height = lip_h },
-			math::min(radius, ui::pxf(4.0f)),
-			card::screen_thickness(1.2f, zoom),
-			look.border
 		);
 		if (!look.terminal)
 		{
@@ -854,7 +367,7 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 				.width = (float)ui::px(60),
 				.height = (float)ui::px(6),
 			};
-			ui::rounded_rect(handle, 3.0f, theme::with_alpha(look.border, 140));
+			ui::rounded_rect(handle, 3.0f * px, theme::with_alpha(look.border, 120));
 		}
 	}
 	else if (look.lid)
@@ -865,14 +378,8 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 		float w     = bounds.width - (float)ui::px(8);
 		ui::rounded_rect(
 			{ .x = x0, .y = top, .width = w, .height = lip_h },
-			math::min(radius, ui::pxf(3.0f)),
+			math::min(radius, (float)ui::pxf(3.0f)),
 			look.front
-		);
-		ui::rounded_rect_lines(
-			{ .x = x0, .y = top, .width = w, .height = lip_h },
-			math::min(radius, ui::pxf(3.0f)),
-			card::screen_thickness(1.3f, zoom),
-			look.border
 		);
 		Rect plate = {
 			.x = bounds.x + bounds.width * 0.5f - (float)ui::px(42),
@@ -880,17 +387,29 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 			.width = (float)ui::px(84),
 			.height = (float)ui::px(14),
 		};
-		ui::rounded_rect(plate, math::min(radius, ui::pxf(2.0f)), look.label);
-		ui::rounded_rect_lines(plate, math::min(radius, ui::pxf(2.0f)), 1.0f, look.border);
+		ui::rounded_rect(plate, math::min(radius, (float)ui::pxf(2.0f)), look.label);
 	}
-	if ((int)index == self.current_folder)
-	{
-		ui::rounded_rect_lines(bounds, radius, card::screen_thickness(1.0f, zoom), look.accent);
-	}
+	style::FolderMotif motif = {
+		.bounds = bounds,
+		.body = bounds,
+		.title = title,
+		.well = { 0, 0, 0, 0 },
+		.radius = radius,
+		.px = px,
+		.zoom = zoom,
+		.collapsed = false,
+		.front = true,
+		.with_images = false,
+		.look = look,
+	};
+	style::folder_motif(&motif);
 	if ((int)index == self.selected_cluster)
 	{
-		float thickness = card::screen_thickness(self.grabbing ? 3.0f : 2.0f, zoom);
-		ui::rounded_rect_lines(bounds, radius, thickness, look.accent);
+		ui::selection_ring(bounds, radius, zoom);
+	}
+	else if ((int)index == self.current_folder)
+	{
+		ui::rounded_rect_lines(bounds, radius, 1.0f * px, theme::with_alpha(look.accent, 120));
 	}
 }
 
@@ -979,6 +498,8 @@ fn void Project.draw_cards(
 	bool caret_on         = ui::caret_visible(elapsed, editor::settings().caret_blink_ms);
 	Rect visible          = expand_rect(visible_world_rect(camera), DRAW_CULL_MARGIN);
 	RLVector2 mouse_world = canvas::screen_to_world_camera(camera, rl::get_mouse_position());
+	style::begin_card_theme();
+	defer style::end_card_theme();
 
 	@pool()
 	{
@@ -1063,7 +584,8 @@ fn void Project.draw_cards(
 			if (is_focused) editor::ensure_buffer(card, self.allocator);
 			if (!rect_intersects(card.rect, visible)) continue;
 			float on_screen_w = card.rect.width * camera.zoom;
-			if (!is_focused && on_screen_w < CARD_MIN_DRAW_PX) continue;
+			if (!is_focused && (int)i != self.selected && (int)i != self.hover_card
+				&& on_screen_w < CARD_MIN_DRAW_PX) continue;
 			bool simple_lod = !is_focused && on_screen_w < CARD_LOD_MIN_PX;
 			bool title_lod  = !is_focused && !simple_lod && on_screen_w < CARD_DETAIL_MIN_PX && (int)i != self.selected
 				&& (int)i != self.hover_card;
@@ -1081,12 +603,11 @@ fn void Project.draw_cards(
 			}
 			if (!is_focused && (int)i == self.selected)
 			{
-				ui::rounded_rect_lines(
-					card.effective_rect(),
-					camera.zoom > 0.0f ? ui::corner_radius() / camera.zoom : ui::corner_radius(),
-					card::screen_thickness(2.0f, camera.zoom),
-					theme::current().card_focus
-				);
+				Rect selected_rect = card.effective_rect();
+				float radius       = camera.zoom > 0.0f
+					? ui::style_card_radius() / camera.zoom
+					: ui::style_card_radius();
+				ui::selection_ring(selected_rect, radius, camera.zoom);
 			}
 			else if (!is_focused && self.selected != (int)i && (int)i == self.hover_card)
 			{
@@ -1112,7 +633,6 @@ fn void Project.draw_cards(
 				float max = 0.0f;
 				if (card.buffer && card.view)
 				{
-					ui::style_apply_ink();
 					max = markdown::view_draw(
 						card.view,
 						card.buffer,
@@ -1161,7 +681,6 @@ fn void Project.draw_cards(
 			}
 			Rect gutter = editor::gutter_rect(card.rect, metrics, line_count);
 			Rect text   = editor::text_rect(card.rect, metrics, line_count);
-			ui::style_apply_ink();
 
 			if (is_editing) editor::draw_current_line(
 				card.buffer,
@@ -1272,6 +791,5 @@ fn void Project.draw_cards(
 			if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 		}
 	};
-	theme::set_ink_mode(theme::InkMode.NORMAL);
 	self.draw_snap_guides(camera);
 }

@@ -35,6 +35,28 @@ fn bool same_color(RLColor a, RLColor b)
 fn void ConsolePanel.draw_terminal(&self, Console* console, RLFont font, RLFont editor_font, EditorMetrics metrics)
 {
 	(void)font;
+	Theme* t       = theme::current();
+	RLColor old_fg = console.terminal.default_fg;
+	RLColor old_bg = console.terminal.default_bg;
+	RLColor new_fg = t.panel_text;
+	RLColor new_bg = t.panel_bg;
+	if (!same_color(old_fg, new_fg) || !same_color(old_bg, new_bg))
+	{
+		for (int y = 0; y < console.terminal.rows; y++)
+		{
+			for (int x = 0; x < console.terminal.cols; x++)
+			{
+				TermCell* cell = console.terminal.cell_at(x, y);
+				if (!cell) continue;
+				if (same_color(cell.fg, old_fg)) cell.fg = new_fg;
+				if (same_color(cell.bg, old_bg)) cell.bg = new_bg;
+			}
+		}
+		console.terminal.default_fg = new_fg;
+		console.terminal.default_bg = new_bg;
+		if (same_color(console.terminal.fg, old_fg)) console.terminal.fg = new_fg;
+		if (same_color(console.terminal.bg, old_bg)) console.terminal.bg = new_bg;
+	}
 	Rect area = self.terminal_rect();
 	int cols  = terminal_cols(area, metrics);
 	int rows  = terminal_rows(area, metrics);
@@ -294,7 +316,7 @@ fn void ConsolePanel.draw(
 						{ tab.x + ui::pxf(8.0f), tab.y + (tab.height - tab_size) / 2.0f },
 						tab_size,
 						0.0f,
-						active ? theme::current().control_text : theme::current().panel_dim
+						active ? theme::current().selection_text : theme::current().panel_dim
 					);
 				}
 			};

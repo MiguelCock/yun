@@ -127,6 +127,7 @@ fn int main(String[] args)
 {
 	bool visual_window       = false;
 	bool visual_mode_arg     = false;
+	bool matrix_mode_arg     = false;
 	bool input_script_mode   = false;
 	String input_script_path = "";
 	String input_script_out  = "";
@@ -136,6 +137,12 @@ fn int main(String[] args)
 		{
 			visual_window = true;
 			visual_mode_arg = true;
+		}
+		if (args[i].starts_with("--ui-matrix="))
+		{
+			visual_window = true;
+			visual_mode_arg = true;
+			matrix_mode_arg = true;
 		}
 		if (args[i].starts_with("--input-script="))
 		{
@@ -150,7 +157,7 @@ fn int main(String[] args)
 	}
 	if (input_script_mode && visual_mode_arg)
 	{
-		io::printn("input script: error: cannot combine --input-script with --visual-suite");
+		io::printn("input script: error: cannot combine --input-script with --visual-suite or --ui-matrix");
 		return 1;
 	}
 	if (input_script_mode && !input_script_preload(input_script_path, input_script_out)) return 1;
@@ -365,6 +372,7 @@ fn int main(String[] args)
 	int edit_grace_frames       = 0;
 	bool selftest               = false;
 	String visual_dir           = "";
+	String matrix_dir           = "";
 	bool deterministic_mode     = false;
 	bool benchmark_on           = false;
 	bool benchmark_synthetic    = false;
@@ -380,6 +388,10 @@ fn int main(String[] args)
 		else if (arg.starts_with("--visual-suite="))
 		{
 			visual_dir = arg[15..].copy(mem);
+		}
+		else if (arg.starts_with("--ui-matrix="))
+		{
+			matrix_dir = arg[12..].copy(mem);
 		}
 		else if (arg.starts_with("--benchmark-frames="))
 		{
@@ -398,7 +410,7 @@ fn int main(String[] args)
 		}
 	}
 	if (benchmark_frames < 1) benchmark_frames = 1;
-	deterministic_mode = visual_dir.len > 0 || input_script_mode;
+	deterministic_mode = visual_dir.len > 0 || matrix_dir.len > 0 || input_script_mode;
 	bool open_path = !selftest && args.len > 1 && !args[1].starts_with("--");
 	if (open_path)
 	{
@@ -632,7 +644,7 @@ fn int main(String[] args)
 		double update_ms   = 0.0;
 		double draw_ms     = 0.0;
 		float dt           = math::min(rl::get_frame_time(), canvas::MAX_FRAME_DT);
-		if (visual_dir.len > 0)
+		if (visual_dir.len > 0 || matrix_dir.len > 0)
 		{
 			dt = VISUAL_FRAME_DT;
 		}
@@ -641,7 +653,7 @@ fn int main(String[] args)
 			dt = INPUT_SCRIPT_FRAME_DT;
 		}
 		double frame_now;
-		if (visual_dir.len > 0)
+		if (visual_dir.len > 0 || matrix_dir.len > 0)
 		{
 			frame_now = visual_suite_frame_now(true, dt);
 		}
@@ -830,7 +842,14 @@ fn int main(String[] args)
 							(void)recovery::begin(&project);
 						}
 					}
-					if (visual_dir.len > 0) visual_suite_begin(&app, &project, visual_dir);
+					if (matrix_dir.len > 0)
+					{
+						ui_matrix_begin(&app, &project, matrix_dir, args);
+					}
+					else if (visual_dir.len > 0)
+					{
+						visual_suite_begin(&app, &project, visual_dir);
+					}
 					if (input_script_mode) input_script_begin(&app, &project);
 				}
 				else
@@ -2797,7 +2816,14 @@ fn int main(String[] args)
 				}
 			}
 			ui::draw_tooltip(font);
-			visual_suite_tick(&app, &project);
+			if (matrix_dir.len > 0)
+			{
+				ui_matrix_tick(&app, &project);
+			}
+			else
+			{
+				visual_suite_tick(&app, &project);
+			}
 		};
 		ui::apply_cursor();
 		input_script_frame_end();
@@ -2842,8 +2868,13 @@ fn int main(String[] args)
 	if (project_open && !app.suppress_workspace_save)
 	{
 		(void)recovery::checkpoint(&project, &canvas, &console_manager);
-		if (visual_dir.len == 0 && !input_script_mode && import_index.cache_dirty) import_index.save_cache(&project);
-		if (visual_dir.len == 0 && !input_script_mode && symbols.cache_dirty) symbols.save_cache(&project);
+		if (visual_dir.len == 0 && matrix_dir.len == 0 && !input_script_mode
+			&& import_index.cache_dirty) import_index.save_cache(
+			&project
+		);
+		if (visual_dir.len == 0 && matrix_dir.len == 0 && !input_script_mode && symbols.cache_dirty) symbols.save_cache(
+			&project
+		);
 	}
-	return visual_suite_exit_code() != 0 || input_script_failed() ? 1 : 0;
+	return visual_suite_exit_code() != 0 || ui_matrix_exit_code() != 0 || input_script_failed() ? 1 : 0;
 }

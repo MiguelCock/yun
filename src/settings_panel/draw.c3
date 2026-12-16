@@ -152,7 +152,7 @@ fn void Panel.draw_key_card(
 	{
 		ui::focus_ring(card);
 	}
-	else
+	else if (ui::button_style().border_enabled)
 	{
 		ui::rounded_rect_lines(card, ui::row_radius(), 1.0f, t.control_border);
 	}
@@ -176,7 +176,7 @@ fn void Panel.draw_key_card(
 		card.y + (float)ui::px(5),
 		(float)ui::tpx(19),
 		card.width - pad * 2.0f - source_width - (float)ui::px(8),
-		t.control_text
+		selected ? t.selection_text : t.control_text
 	);
 	ui::text_draw_elided(
 		font,
@@ -311,7 +311,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 		y + (float)ui::px(5),
 		(float)ui::tpx(19),
 		panel.width - (float)ui::px(320),
-		t.list_text
+		selected ? t.selection_text : t.list_text
 	);
 	ui::text_draw_elided(
 		font,
@@ -363,7 +363,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				y + (float)ui::px(6),
 				value_size,
 				(float)ui::px(240),
-				selected ? t.control_text : t.panel_dim
+				selected ? t.selection_text : t.panel_dim
 			);
 		}
 		else
@@ -377,7 +377,7 @@ fn void Panel.draw_skin_row(&self, RLFont font, Rect panel, Row row, bool select
 				value_size,
 				self.skin_editing && self.skin_edit_item == item
 					? t.panel_match
-					: (selected ? t.control_text : t.panel_dim)
+					: (selected ? t.selection_text : t.panel_dim)
 			);
 		}
 		value_text.free();
@@ -797,7 +797,7 @@ fn void Panel.draw_setting_row(&self, RLFont font, Rect panel, Row row, bool sel
 			panel.x + panel.width - (float)ui::px(PADDING) - value_w,
 			y + (float)ui::px(6),
 			value_size,
-			selected ? t.control_text : t.panel_dim
+			selected ? t.selection_text : t.panel_dim
 		);
 		value_text.free();
 	};
@@ -851,7 +851,7 @@ fn void Panel.draw_command_row(
 		if (text.len == 0) text = "(unbound)";
 		float value_size = (float)ui::tpx(20);
 		float value_w    = ui::measure_text(font, text, value_size);
-		RLColor color    = selected ? t.control_text : t.panel_dim;
+		RLColor color    = selected ? t.selection_text : t.panel_dim;
 		if (conflict || capturing) color = t.panel_match;
 		ui::text_draw(
 			font,

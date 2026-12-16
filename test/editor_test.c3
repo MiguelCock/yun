@@ -472,6 +472,8 @@ fn void test_resize_from()
 fn void test_title_markers()
 {
 	FileCard card = { .rect = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 160.0f }, .open = true };
+	assert(!card.preview_marker_hit({ 175.0f, 10.0f }));
+	card.path = (Path)"note.md";
 	assert(card.preview_marker_hit({ 175.0f, 10.0f }));
 	assert(card.maximize_marker_hit({ 200.0f, 10.0f }));
 	assert(card.minimize_marker_hit({ 225.0f, 10.0f }));
@@ -670,6 +672,8 @@ fn void test_region_at()
 	EditorMetrics metrics = { .char_width = 8.0f, .line_height = 16.0f, .padding_x = 8.0f, .padding_y = 6.0f };
 	RLCamera2D camera     = { .offset = { 0.0f, 0.0f }, .target = { 0.0f, 0.0f }, .rotation = 0.0f, .zoom = 1.0f };
 	FileCard card         = { .rect = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 160.0f }, .open = true };
+	assert(region_at(&card, { 175.0f, 10.0f }, metrics, camera) == CardRegion.TITLE);
+	card.path = (Path)"note.md";
 
 	assert(region_at(&card, { 100.0f, 10.0f }, metrics, camera) == CardRegion.TITLE);
 	assert(region_at(&card, { 100.0f, 80.0f }, metrics, camera) == CardRegion.BODY);
