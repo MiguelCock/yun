@@ -286,20 +286,19 @@ fn void draw_conflict_pane(
 	int start_line
 )
 {
-	ui::rounded_rect(rect, ui::corner_radius(), theme::current().panel_bg);
-	ui::rounded_rect_lines(
-		rect,
-		ui::corner_radius(),
-		chosen ? 2.0f : 1.0f,
-		chosen ? accent : theme::current().panel_border
-	);
+	Theme* t = theme::current();
+	ui::row(rect, t.panel_bg_alt);
+	if (chosen)
+	{
+		rl::draw_rectangle_rec({ .x = rect.x, .y = rect.y, .width = rect.width, .height = 2.0f }, accent);
+	}
 	rl::draw_text_ex(
 		ui::font(),
 		label.zstr_tcopy(),
 		{ rect.x + ui::pxf(10.0f), rect.y + ui::pxf(8.0f) },
 		(float)ui::tpx(12),
 		0.0f,
-		theme::current().panel_header
+		t.panel_header
 	);
 	text::PieceTable table;
 	table.init_from_buffer(tmem, text);
@@ -345,8 +344,8 @@ fn void draw_conflict_pane(
 				{ rect.x + ui::pxf(10.0f) + gutter - ui::pxf(12.0f) - width, y },
 				text_size,
 				0.0f,
-				theme::current().panel_dim
-			);
+				theme::current()
+				.panel_dim);
 		};
 		if (highlighter)
 		{
@@ -372,8 +371,8 @@ fn void draw_conflict_pane(
 					{ rect.x + gutter + ui::pxf(4.0f), y },
 					text_size,
 					0.0f,
-					theme::current().panel_text
-				);
+					theme::current()
+					.panel_text);
 			};
 		}
 		y += line_h;
@@ -387,18 +386,13 @@ fn void draw_conflict_pane(
 fn void ConflictView.draw(&self, Canvas* canvas)
 {
 	if (!self.open) return;
-	Rect screen = {
-		.x = 0.0f,
-		.y = 0.0f,
-		.width = (float)rl::get_screen_width(),
-		.height = (float)rl::get_screen_height(),
-	};
-	rl::draw_rectangle_rec(screen, theme::current().overlay_scrim);
-	Rect panel = self.panel_rect(canvas);
-	ui::rounded_rect(panel, ui::corner_radius(), theme::current().panel_bg);
-	ui::rounded_rect_lines(panel, ui::corner_radius(), 1.0f, theme::current().panel_border);
-	Rect header = { .x = panel.x, .y = panel.y, .width = panel.width, .height = ui::pxf(42.0f) };
-	ui::rounded_top(header, ui::corner_radius(), theme::current().panel_bg_alt);
+	Theme* t = theme::current();
+	ui::modal_scrim(ui::screen_rect());
+	Rect panel           = self.panel_rect(canvas);
+	ui::PanelStyle style = ui::modal_style();
+	ui::panel_draw(panel, style);
+	Rect header = ui::panel_header_rect(panel, ui::pxf(42.0f));
+	ui::panel_header_surface(header, style);
 	@pool()
 	{
 		String title = string::format(
@@ -414,12 +408,12 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ header.x + ui::pxf(14.0f), header.y + ui::pxf(11.0f) },
 			(float)ui::tpx(15),
 			0.0f,
-			theme::current().panel_text
+			style.header_text
 		);
 	};
 	rl::draw_rectangle_rec(
 		{ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f },
-		theme::current().panel_border
+		style.separator
 	);
 
 	if (self.error.len > 0)
@@ -430,7 +424,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ panel.x + ui::pxf(16.0f), header.y + header.height + ui::pxf(12.0f) },
 			(float)ui::tpx(13),
 			0.0f,
-			theme::current().git_conflict
+			t.git_conflict
 		);
 	}
 	if (self.blocks.len() == 0)
@@ -441,7 +435,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current().panel_dim
+			t.panel_dim
 		);
 		return;
 	}
@@ -461,7 +455,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		block.ours_label,
 		block.ours,
 		choice == ConflictChoice.CURRENT || choice == ConflictChoice.BOTH,
-		theme::current().git_added,
+		t.git_added,
 		(float)ui::tpx(12),
 		self.path_rel,
 		block.ours_line
@@ -471,7 +465,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		"Base",
 		block.base,
 		false,
-		theme::current().panel_border,
+		t.separator,
 		(float)ui::tpx(12),
 		self.path_rel,
 		block.ours_line
@@ -481,7 +475,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		block.theirs_label,
 		block.theirs,
 		choice == ConflictChoice.INCOMING || choice == ConflictChoice.BOTH,
-		theme::current().git_deleted,
+		t.git_deleted,
 		(float)ui::tpx(12),
 		self.path_rel,
 		block.theirs_line
@@ -520,28 +514,27 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current().panel_dim
+			t.panel_dim
 		);
 	};
 
 	if (self.confirm_abort)
 	{
-		rl::draw_rectangle_rec(screen, theme::current().scrim);
+		ui::modal_scrim(ui::screen_rect());
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(55.0f),
 			.width = ui::pxf(340.0f),
 			.height = ui::pxf(110.0f),
 		};
-		ui::rounded_rect(modal, ui::corner_radius(), theme::current().panel_bg_alt);
-		ui::rounded_rect_lines(modal, ui::corner_radius(), 1.0f, theme::current().panel_border);
+		ui::modal_panel(modal);
 		rl::draw_text_ex(
 			ui::font(),
 			"Abort the merge?",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(18.0f) },
 			(float)ui::tpx(15),
 			0.0f,
-			theme::current().panel_text
+			t.panel_text
 		);
 		rl::draw_text_ex(
 			ui::font(),
@@ -549,7 +542,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(48.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current().panel_dim
+			t.panel_dim
 		);
 	}
 }

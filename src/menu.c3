@@ -217,8 +217,12 @@ fn void Menu.draw(&self)
 {
 	if (!self.open) return;
 
-	Rect panel = self.panel_rect();
-	ui::panel_surface(panel, theme::current().panel_bg_alt, theme::current().panel_border, skin::SurfaceId.MENU);
+	Rect panel           = self.panel_rect();
+	Theme* t             = theme::current();
+	ui::PanelStyle style = ui::panel_style_for(skin::SurfaceId.MENU);
+	style.fill = t.panel_bg_alt;
+	style.shadow_enabled = true;
+	ui::panel_draw(panel, style);
 	for (int i = 0; i < self.rows(); i++)
 	{
 		float row_y = panel.y + (float)ui::px(MENU_PADDING_Y) + (float)(i * ui::px(MENU_ROW_HEIGHT));
@@ -231,12 +235,11 @@ fn void Menu.draw(&self)
 					.width = panel.width - 4.0f,
 					.height = (float)ui::px(MENU_ROW_HEIGHT),
 				},
-				theme::current().panel_selected
+				t.panel_selected
 			);
 		}
-		RLColor text_color = self.enabled[(sz)i]
-			? (i == self.selected ? theme::current().selection_text : theme::current().panel_text)
-			: theme::current().panel_disabled;
+		RLColor text_color = self.enabled[(sz)i] ? (i == self.selected ? t.selection_text : t.panel_text)
+			: t.panel_disabled;
 		rl::draw_text_ex(
 			ui::font(),
 			(ZString)self.items[(sz)i].ptr,

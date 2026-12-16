@@ -121,10 +121,8 @@ fn void ScrollList.draw_scrollbar(&self, Rect track)
 		self.bounds.height,
 		(float)self.scroll * self.row_height,
 		false,
-		theme::current().editor_scrollbar,
-		theme::current().panel_dim,
-		theme::current().panel_text
-	);
+		theme::current()
+		.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
 }
 
 struct PanelStyle
@@ -159,6 +157,12 @@ fn PanelStyle panel_style()
 	};
 }
 
+fn float panel_border_inset()
+{
+	style::StyleGeometry geometry = style::geometry();
+	return geometry.panel_border ? geometry.panel_border_width : 0.0f;
+}
+
 fn PanelStyle panel_style_for(skin::SurfaceId surface)
 {
 	PanelStyle style = panel_style();
@@ -171,6 +175,29 @@ fn PanelStyle modal_style()
 	PanelStyle style = panel_style();
 	style.shadow_enabled = true;
 	return style;
+}
+
+fn PanelStyle tooltip_style()
+{
+	Theme* t         = theme::current();
+	PanelStyle style = panel_style();
+	style.fill = t.tooltip_bg;
+	style.border = t.tooltip_border;
+	style.header_bg = t.tooltip_bg;
+	style.header_text = t.tooltip_text;
+	style.separator = t.tooltip_border;
+	style.shadow_enabled = false;
+	return style;
+}
+
+fn Rect screen_rect()
+{
+	return {
+		.x = 0.0f,
+		.y = 0.0f,
+		.width = (float)rl::get_screen_width(),
+		.height = (float)rl::get_screen_height(),
+	};
 }
 
 fn void panel_shadow_styled(Rect r, float radius, RLColor shadow)
@@ -194,6 +221,88 @@ fn void panel_shadow_styled(Rect r, float radius, RLColor shadow)
 	}
 }
 
+fn void docked_arc_border(
+	RLVector2 center,
+	float radius,
+	float start_deg,
+	float end_deg,
+	float thickness,
+	RLColor color
+)
+{
+	const int STEPS = 8;
+	float prev_x    = center[0] + math::cos(start_deg * 0.017453292f) * radius;
+	float prev_y    = center[1] + math::sin(start_deg * 0.017453292f) * radius;
+	for (int i = 1; i <= STEPS; i++)
+	{
+		float t     = (float)i / (float)STEPS;
+		float angle = (start_deg + (end_deg - start_deg) * t) * 0.017453292f;
+		float x     = center[0] + math::cos(angle) * radius;
+		float y     = center[1] + math::sin(angle) * radius;
+		rl::draw_line_ex({ prev_x, prev_y }, { x, y }, thickness, color);
+		prev_x = x;
+		prev_y = y;
+	}
+}
+
+fn void panel_docked_border(Rect r, float radius, float thickness, RLColor color)
+{
+	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
+	if (rad <= 0.5f)
+	{
+		rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = r.width, .height = thickness }, color);
+		rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = thickness, .height = r.height }, color);
+		rl::draw_rectangle_rec(
+			{ .x = r.x + r.width - thickness, .y = r.y, .width = thickness, .height = r.height },
+			color
+		);
+		return;
+	}
+	rl::draw_rectangle_rec(
+		{
+			.x = r.x + rad,
+			.y = r.y,
+			.width = math::max(0.0f, r.width - rad * 2.0f),
+			.height = thickness,
+		},
+		color
+	);
+	rl::draw_rectangle_rec(
+		{
+			.x = r.x,
+			.y = r.y + rad,
+			.width = thickness,
+			.height = math::max(0.0f, r.height - rad),
+		},
+		color
+	);
+	rl::draw_rectangle_rec(
+		{
+			.x = r.x + r.width - thickness,
+			.y = r.y + rad,
+			.width = thickness,
+			.height = math::max(0.0f, r.height - rad),
+		},
+		color
+	);
+	docked_arc_border({ r.x + rad, r.y + rad }, rad - thickness * 0.5f, 180.0f, 270.0f, thickness, color);
+	docked_arc_border({ r.x + r.width - rad, r.y + rad }, rad - thickness * 0.5f, 270.0f, 360.0f, thickness, color);
+}
+
+fn void panel_sidebar_surface(Rect sidebar, Rect panel, PanelStyle style)
+{
+	if (sidebar.width <= 0.0f || sidebar.height <= 0.0f) return;
+	style::StyleGeometry geometry = style::geometry();
+	rl::begin_scissor_mode((int)sidebar.x, (int)sidebar.y, (int)sidebar.width, (int)sidebar.height);
+	surface_draw(panel, style.header_bg, style.radius, skin::SurfaceId.PANEL_HEADER);
+	style::panel_ornament(panel, style.radius, style.shadow_enabled);
+	rl::end_scissor_mode();
+	if (geometry.panel_border)
+	{
+		rounded_rect_lines(panel, style.radius, geometry.panel_border_width, style.border);
+	}
+}
+
 fn void panel_draw(Rect r, PanelStyle style)
 {
 	style::StyleGeometry geometry = style::geometry();
@@ -202,33 +311,7 @@ fn void panel_draw(Rect r, PanelStyle style)
 		surface_draw_top(r, style.fill, style.radius, style.surface);
 		if (geometry.panel_border)
 		{
-			rl::draw_rectangle_rec(
-				{
-					.x = r.x + style.radius,
-					.y = r.y,
-					.width = math::max(0.0f, r.width - style.radius * 2.0f),
-					.height = geometry.panel_border_width
-				},
-				style.border
-			);
-			rl::draw_rectangle_rec(
-				{
-					.x = r.x,
-					.y = r.y + style.radius,
-					.width = geometry.panel_border_width,
-					.height = math::max(0.0f, r.height - style.radius)
-				},
-				style.border
-			);
-			rl::draw_rectangle_rec(
-				{
-					.x = r.x + r.width - geometry.panel_border_width,
-					.y = r.y + style.radius,
-					.width = geometry.panel_border_width,
-					.height = math::max(0.0f, r.height - style.radius),
-				},
-				style.border
-			);
+			panel_docked_border(r, style.radius, geometry.panel_border_width, style.border);
 		}
 		style::panel_ornament(r, style.radius, false);
 		return;
@@ -329,7 +412,12 @@ fn void panel_header_draw(RLFont font, Rect header, String title, float text_siz
 
 fn void modal_scrim(Rect screen)
 {
-	rl::draw_rectangle_rec(screen, theme::current().scrim);
+	rl::draw_rectangle_rec(screen, theme::current().overlay_scrim);
+}
+
+fn void modal_scrim_full()
+{
+	modal_scrim(screen_rect());
 }
 
 fn void modal_panel(Rect r)
@@ -405,8 +493,8 @@ fn void footer_draw(RLFont font, Rect footer, String hint, float text_size)
 				{ footer.x + pad, footer.y + (footer.height - measured[1]) * 0.5f },
 				text_size,
 				0.0f,
-				theme::current().panel_dim
-			);
+				theme::current()
+				.panel_dim);
 		}
 	};
 }
@@ -449,8 +537,8 @@ fn void section_draw(RLFont font, Rect r, String label, int count, float text_si
 				{ r.x + r.width - pad - count_w, count_y },
 				text_size,
 				0.0f,
-				theme::current().panel_dim
-			);
+				theme::current()
+				.panel_dim);
 		}
 	};
 }

@@ -607,8 +607,12 @@ fn void draw_tooltip(RLFont font)
 	float chip_size  = (float)tpx(11);
 	float chip_pad   = pxf(5.0f);
 	float text_width = rl::measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
-	float chip_width = g_tooltip_shortcut.len > 0
-		? rl::measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
+	float chip_width = g_tooltip_shortcut.len > 0 ? rl::measure_text_ex(
+		font,
+		(ZString)g_tooltip_shortcut.ptr,
+		chip_size,
+		0.0f
+	)[0] + chip_pad * 2.0f
 		: 0.0f;
 	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
 	float height     = size + pxf(8.0f);
@@ -619,15 +623,10 @@ fn void draw_tooltip(RLFont font)
 		.height = height,
 	};
 	tip = clamp_tooltip(tip, g_tooltip_anchor, (float)rl::get_screen_width(), (float)rl::get_screen_height());
-	panel(tip, theme::current().tooltip_bg, theme::current().tooltip_border);
-	rl::draw_text_ex(
-		font,
-		(ZString)g_tooltip.ptr,
-		{ tip.x + pad, tip.y + pxf(4.0f) },
-		size,
-		0.0f,
-		theme::current().tooltip_text
-	);
+	Theme* t         = theme::current();
+	PanelStyle style = tooltip_style();
+	panel_draw(tip, style);
+	rl::draw_text_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, t.tooltip_text);
 	if (chip_width > 0.0f)
 	{
 		Rect chip = {
@@ -636,14 +635,14 @@ fn void draw_tooltip(RLFont font)
 			.width = chip_width,
 			.height = height - pxf(8.0f),
 		};
-		rounded_rect(chip, row_radius(), theme::current().tooltip_shortcut_bg);
+		rounded_rect(chip, row_radius(), t.tooltip_shortcut_bg);
 		rl::draw_text_ex(
 			font,
 			(ZString)g_tooltip_shortcut.ptr,
 			{ chip.x + chip_pad, chip.y + (chip.height - chip_size) / 2.0f },
 			chip_size,
 			0.0f,
-			theme::current().tooltip_shortcut_text
+			t.tooltip_shortcut_text
 		);
 	}
 }
@@ -729,8 +728,8 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 			{ area.x + (area.width - title_w) * 0.5f, y },
 			title_size,
 			0.0f,
-			theme::current().panel_dim
-		);
+			theme::current()
+			.panel_dim);
 		if (hint.len > 0)
 		{
 			ZString hint_z = hint.zstr_tcopy();
@@ -741,8 +740,8 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 				{ area.x + (area.width - hint_w) * 0.5f, y + title_size + gap },
 				hint_size,
 				0.0f,
-				theme::current().panel_disabled
-			);
+				theme::current()
+				.panel_disabled);
 		}
 	};
 }
@@ -764,11 +763,13 @@ fn void separator_v(Rect r)
 
 fn void panel_shadow(Rect r)
 {
-	panel_shadow_styled(r, corner_radius(), theme::current().shadow);
+	panel_shadow_styled(r, style_panel_radius(), theme::current().shadow);
 }
 
 fn void floating_panel(Rect r, RLColor fill, RLColor border)
 {
-	panel_shadow(r);
-	panel(r, fill, border);
+	PanelStyle style = modal_style();
+	style.fill = fill;
+	style.border = border;
+	panel_draw(r, style);
 }

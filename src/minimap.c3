@@ -80,6 +80,15 @@ fn float minimap_offset_y(Rect content, Rect panel, float scale)
 	return panel.y + (panel.height - content.height * scale) / 2.0f - content.y * scale;
 }
 
+fn ui::PanelStyle minimap_panel_style()
+{
+	Theme* t             = theme::current();
+	ui::PanelStyle style = ui::panel_style_for(skin::SurfaceId.MINIMAP);
+	style.fill = t.minimap_bg;
+	style.border = t.minimap_border;
+	return style;
+}
+
 fn RLVector2 world_to_minimap(RLVector2 world, Rect content, Rect panel)
 {
 	float scale = minimap_scale(content, panel);
@@ -141,15 +150,13 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 	if (!project.content_bounds(&content)) return;
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
-	ui::panel_surface(panel, theme::current().minimap_bg, theme::current().minimap_border, skin::SurfaceId.MINIMAP);
+	ui::panel_draw(panel, minimap_panel_style());
 
 	for (sz i = 0; i < project.folders.len(); i++)
 	{
 		if (!project.cluster_visible((int)i)) continue;
-		rl::draw_rectangle_rec(
-			to_minimap_rect(project.cluster_visual_bounds((int)i), content, panel),
-			theme::current().minimap_cluster
-		);
+		rl::draw_rectangle_rec(to_minimap_rect(project.cluster_visual_bounds((int)i), content, panel), theme::current()
+			.minimap_cluster);
 	}
 
 	for (sz i = 0; i < project.cards.len(); i++)
@@ -165,8 +172,8 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 		to_minimap_rect(canvas.visible_world_rect(), content, panel),
 		ui::row_radius(),
 		1.0f,
-		theme::current().minimap_viewport
-	);
+		theme::current()
+		.minimap_viewport);
 }
 
 const int FILE_MINIMAP_REF_COLS = 120;
@@ -235,7 +242,7 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 	usz line_count       = card.buffer.line_count();
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
-	ui::panel_surface(panel, theme::current().minimap_bg, theme::current().minimap_border, skin::SurfaceId.MINIMAP);
+	ui::panel_draw(panel, minimap_panel_style());
 	if (line_count == 0 || metrics.line_height <= 0.0f) return;
 
 	int rows = (int)panel.height;

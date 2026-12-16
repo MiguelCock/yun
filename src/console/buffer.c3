@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::core::dstring;
 import std::core::mem::alloc;
+import yun::theme;
 
 const int DEFAULT_MAX_LINES = 2000;
 const usz DEFAULT_MAX_BYTES = 1024 * 1024;
@@ -204,8 +205,7 @@ fn int utf8_sequence_length(String text, usz i)
 	{
 		return i + 3 < len && is_continuation(
 			text[i + 1]
-		) && is_continuation(text[i + 2]) && is_continuation(text[i + 3])
-			? 4
+		) && is_continuation(text[i + 2]) && is_continuation(text[i + 3]) ? 4
 			: 0;
 	}
 	if (b == 0xF4)
@@ -434,6 +434,30 @@ fn RLColor ansi_truecolor(int r, int g, int b)
 	if (g > 255) g = 255;
 	if (b > 255) b = 255;
 	return (RLColor) { (char)r, (char)g, (char)b, 255 };
+}
+
+const float ANSI_MIN_CONTRAST = 4.5f;
+
+fn RLColor ansi_readable_color(RLColor color, RLColor background, float min_ratio = ANSI_MIN_CONTRAST)
+{
+	if (((int)color[3] & 0xFF) == 0) return color;
+	RLColor opaque = { color[0], color[1], color[2], 255 };
+	return theme::ensure_contrast(opaque, background, min_ratio);
+}
+
+fn RLColor ansi_readable_background(RLColor color, RLColor panel_bg)
+{
+	if (((int)color[3] & 0xFF) == 0) return color;
+	RLColor opaque = { color[0], color[1], color[2], 255 };
+	if (theme::contrast(opaque, panel_bg) >= 1.2f) return opaque;
+	RLColor target = theme::best_ink(panel_bg);
+	for (int i = 1; i <= 8; i++)
+	{
+		RLColor mixed = theme::mix(opaque, target, (float)i / 12.0f);
+		mixed[3] = 255;
+		if (theme::contrast(mixed, panel_bg) >= 1.2f) return mixed;
+	}
+	return target;
 }
 
 fn void ConsoleBuffer.close_span(&self, int index)
