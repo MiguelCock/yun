@@ -13,11 +13,17 @@ const float MAX_GRID_PX                = 64.0f;
 const int MAJOR_EVERY                  = 8;
 const int MAX_GRID_LINES               = 4096;
 const int MAX_GRID_POINTS              = 12000;
-const float GRID_DOT_PX                = 2.0f;
-const float GRID_DOT_MAJOR_PX          = 4.0f;
-const float GRID_CROSS_PX              = 2.5f;
-const float GRID_CROSS_MAJOR_PX        = 5.0f;
-const float GRID_CROSS_THICK_PX        = 1.25f;
+const float DEFAULT_GRID_LINE_WIDTH    = 1.0f;
+const float MIN_GRID_LINE_WIDTH        = 0.25f;
+const float MAX_GRID_LINE_WIDTH        = 8.0f;
+const float DEFAULT_GRID_DOT_RADIUS    = 1.0f;
+const float MIN_GRID_DOT_RADIUS        = 0.25f;
+const float MAX_GRID_DOT_RADIUS        = 8.0f;
+const float DEFAULT_GRID_CROSS_SIZE    = 2.5f;
+const float MIN_GRID_CROSS_SIZE        = 0.5f;
+const float MAX_GRID_CROSS_SIZE        = 16.0f;
+const float GRID_MAJOR_MARKER_SCALE    = 2.0f;
+const float GRID_MAJOR_STROKE_SCALE    = 1.25f;
 const float DRAG_THRESHOLD_PX          = 4.0f;
 const float MAX_PAN_DELTA_PX           = 200.0f;
 const float MIN_ZOOM                   = 0.1f;
@@ -63,6 +69,9 @@ struct CanvasSettings
 	float grid_cell;
 	float grid_min_px;
 	float grid_max_px;
+	float grid_line_width;
+	float grid_dot_radius;
+	float grid_cross_size;
 	GridStyle grid_style;
 	bool snap_to_grid;
 	float snap_step;
@@ -87,6 +96,9 @@ const CanvasSettings DEFAULT_SETTINGS = {
 	.grid_cell = BASE_CELL,
 	.grid_min_px = MIN_GRID_PX,
 	.grid_max_px = MAX_GRID_PX,
+	.grid_line_width = DEFAULT_GRID_LINE_WIDTH,
+	.grid_dot_radius = DEFAULT_GRID_DOT_RADIUS,
+	.grid_cross_size = DEFAULT_GRID_CROSS_SIZE,
 	.grid_style = GridStyle.LINES,
 	.snap_to_grid = true,
 	.snap_step = 0.0f,
@@ -137,6 +149,12 @@ fn void set_settings(CanvasSettings value)
 	if (value.grid_max_px < 1.0f) value.grid_max_px = 1.0f;
 	if (value.grid_min_px < 0.5f) value.grid_min_px = 0.5f;
 	if (value.grid_min_px > value.grid_max_px - 0.5f) value.grid_min_px = value.grid_max_px - 0.5f;
+	if (value.grid_line_width < MIN_GRID_LINE_WIDTH) value.grid_line_width = MIN_GRID_LINE_WIDTH;
+	if (value.grid_line_width > MAX_GRID_LINE_WIDTH) value.grid_line_width = MAX_GRID_LINE_WIDTH;
+	if (value.grid_dot_radius < MIN_GRID_DOT_RADIUS) value.grid_dot_radius = MIN_GRID_DOT_RADIUS;
+	if (value.grid_dot_radius > MAX_GRID_DOT_RADIUS) value.grid_dot_radius = MAX_GRID_DOT_RADIUS;
+	if (value.grid_cross_size < MIN_GRID_CROSS_SIZE) value.grid_cross_size = MIN_GRID_CROSS_SIZE;
+	if (value.grid_cross_size > MAX_GRID_CROSS_SIZE) value.grid_cross_size = MAX_GRID_CROSS_SIZE;
 
 	if (value.jump_zoom_target < 0.01f) value.jump_zoom_target = 0.01f;
 	if (value.jump_zoom_min < 0.001f) value.jump_zoom_min = 0.001f;
@@ -686,6 +704,32 @@ fn bool grid_major_index(sz index)
 	return rem == 0;
 }
 
+fn float grid_line_width_world(float zoom)
+{
+	return g_canvas_settings.grid_line_width / zoom;
+}
+
+fn float grid_marker_width_world(float zoom, bool major)
+{
+	float width = g_canvas_settings.grid_line_width;
+	if (major) width *= GRID_MAJOR_STROKE_SCALE;
+	return width / zoom;
+}
+
+fn float grid_dot_radius_world(float zoom, bool major)
+{
+	float radius = g_canvas_settings.grid_dot_radius;
+	if (major) radius *= GRID_MAJOR_MARKER_SCALE;
+	return radius / zoom;
+}
+
+fn float grid_cross_arm_world(float zoom, bool major)
+{
+	float arm = g_canvas_settings.grid_cross_size;
+	if (major) arm *= GRID_MAJOR_MARKER_SCALE;
+	return arm / zoom;
+}
+
 fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool crosses, bool major_only)
 {
 	float spacing       = major_only ? step * (float)MAJOR_EVERY : step;
@@ -693,13 +737,12 @@ fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool
 	sz ix1              = (sz)math::floor((world.x + world.width) / spacing);
 	sz iy0              = (sz)math::floor(world.y / spacing);
 	sz iy1              = (sz)math::floor((world.y + world.height) / spacing);
-	float px            = 1.0f / zoom;
-	float dot_minor     = GRID_DOT_PX * px;
-	float dot_major     = GRID_DOT_MAJOR_PX * px;
-	float cross_minor   = GRID_CROSS_PX * px;
-	float cross_major   = GRID_CROSS_MAJOR_PX * px;
-	float thick_minor   = px;
-	float thick_major   = GRID_CROSS_THICK_PX * px;
+	float dot_minor     = grid_dot_radius_world(zoom, false);
+	float dot_major     = grid_dot_radius_world(zoom, true);
+	float cross_minor   = grid_cross_arm_world(zoom, false);
+	float cross_major   = grid_cross_arm_world(zoom, true);
+	float thick_minor   = grid_marker_width_world(zoom, false);
+	float thick_major   = grid_marker_width_world(zoom, true);
 	RLColor minor_color = theme::current().grid_minor;
 	RLColor major_color = theme::current().grid_major;
 
@@ -722,12 +765,9 @@ fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool
 			}
 			else
 			{
-				float size    = major ? dot_major : dot_minor;
+				float radius  = major ? dot_major : dot_minor;
 				RLColor color = major ? major_color : minor_color;
-				rl::draw_rectangle_rec(
-					{ .x = x - size * 0.5f, .y = y - size * 0.5f, .width = size, .height = size },
-					color
-				);
+				rl::draw_circle_v({ x, y }, radius, color);
 			}
 		}
 	}
@@ -739,7 +779,7 @@ fn void Canvas.draw_grid_diamonds(&self, Rect world, float step, float zoom)
 	float x1            = world.x + world.width;
 	float y0            = world.y;
 	float y1            = world.y + world.height;
-	float thick         = 1.0f / zoom;
+	float thick         = grid_line_width_world(zoom);
 	RLColor minor_color = theme::current().grid_minor;
 	RLColor major_color = theme::current().grid_major;
 
@@ -774,7 +814,7 @@ fn void Canvas.draw_grid(&self)
 
 	float step       = grid_step(self.camera.zoom);
 	float major      = step * (float)MAJOR_EVERY;
-	float thick      = 1.0f / self.camera.zoom;
+	float thick      = grid_line_width_world(self.camera.zoom);
 	float line_count = world.width / step + world.height / step;
 	if (line_count > MAX_GRID_LINES) return;
 
