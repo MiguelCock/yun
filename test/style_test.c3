@@ -104,10 +104,18 @@ fn void test_card_content_tokens_readable_for_every_theme_and_card_style()
 				assert(theme::contrast(t.syn_function, bg) >= 4.0f);
 				assert(theme::contrast(t.syn_operator, bg) >= 4.0f);
 				assert(theme::contrast(t.panel_text, theme::blend(t.panel_bg_alt, base.window_bg)) >= 4.5f);
-				CardLook look   = card_look();
-				RLColor look_bg = theme::blend(look.body, base.window_bg);
+				CardLook look    = card_look();
+				RLColor look_bg  = theme::blend(look.body, base.window_bg);
+				RLColor title_bg = theme::blend(look.title, base.window_bg);
 				assert(theme::contrast(look.text, look_bg) >= 4.5f);
 				assert(theme::contrast(look.focus, look_bg) >= 3.0f);
+				assert(theme::contrast(look.ui_text, title_bg) >= 3.0f);
+				assert(theme::contrast(look.dirty, title_bg) >= 3.0f);
+				assert(theme::contrast(look.role_secret, look_bg) >= 3.0f);
+				assert(theme::contrast(look.role_image, look_bg) >= 3.0f);
+				assert(theme::contrast(look.role_document, look_bg) >= 3.0f);
+				assert(theme::contrast(look.role_config, look_bg) >= 3.0f);
+				assert(theme::contrast(look.role_default, look_bg) >= 3.0f);
 				end_card_theme();
 			}
 		}

@@ -9,8 +9,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 36);
-		assert(VISUAL_STATE_NAMES.len == 36);
+		assert(VISUAL_STATE_COUNT == 43);
+		assert(VISUAL_STATE_NAMES.len == 43);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -26,6 +26,13 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[33].compare_to("style-terminal") == 0);
 		assert(VISUAL_STATE_NAMES[34].compare_to("panel-clay") == 0);
 		assert(VISUAL_STATE_NAMES[35].compare_to("panel-terminal") == 0);
+		assert(VISUAL_STATE_NAMES[36].compare_to("style-paper-light") == 0);
+		assert(VISUAL_STATE_NAMES[37].compare_to("style-glass-light") == 0);
+		assert(VISUAL_STATE_NAMES[38].compare_to("style-blueprint-light") == 0);
+		assert(VISUAL_STATE_NAMES[39].compare_to("style-clay-light") == 0);
+		assert(VISUAL_STATE_NAMES[40].compare_to("style-terminal-light") == 0);
+		assert(VISUAL_STATE_NAMES[41].compare_to("panel-paper-light") == 0);
+		assert(VISUAL_STATE_NAMES[42].compare_to("folder-far") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
