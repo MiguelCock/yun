@@ -104,6 +104,14 @@ struct CardFrame
 	RLColor accent;
 }
 
+struct CardFold
+{
+	bool active;
+	Rect bounds;
+	Rect ear;
+	float size;
+}
+
 struct FolderMotif
 {
 	Rect bounds;

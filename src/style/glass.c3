@@ -202,6 +202,7 @@ fn CardLook glass_card_look(Theme* base)
 fn void glass_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	if (!f.has_images)
 	{
 		s_rounded_rect(f.rect, f.radius, f.body);
@@ -232,10 +233,71 @@ fn void glass_card_frame(CardFrame* f)
 		{ f.rect.x + f.rect.width * 0.18f, f.rect.y + f.rect.height * 0.55f },
 		theme::with_alpha(look.ornament, 20)
 	);
+	if (fold.active)
+	{
+		float px     = f.px > 0.0f ? f.px : 1.0f;
+		float inset  = 3.0f * px;
+		float bottom = f.rect.y + f.rect.height - inset;
+		float left   = f.rect.x + f.radius * 0.4f + inset;
+		float right  = f.rect.x + f.rect.width - fold.size;
+		if (right > left + 8.0f * px)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = left,
+					.y = bottom,
+					.width = right - left,
+					.height = 1.0f * px,
+				},
+				theme::with_alpha(look.ornament, 70)
+			);
+		}
+		float top    = f.title.y + f.title.height + inset;
+		float lower  = bottom - fold.size;
+		float edge_x = f.rect.x + f.rect.width - inset;
+		if (lower > top + 8.0f * px && edge_x > f.rect.x + inset)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = edge_x,
+					.y = top,
+					.width = 1.0f * px,
+					.height = lower - top,
+				},
+				theme::with_alpha(look.ornament, 60)
+			);
+		}
+	}
 	if (look.has_border)
 	{
 		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
 	}
+}
+
+fn void glass_card_fold(CardFrame* f)
+{
+	CardFold fold = card_fold_style(f);
+	if (!fold.active) return;
+	CardLook look = card_look();
+	float px      = f.px > 0.0f ? f.px : 1.0f;
+	RLColor pane  = theme::mix(look.title, look.ornament, 0.25f);
+	card_fold_triangle(fold.ear, theme::with_alpha(pane, 95));
+	float thick = math::max(1.0f * px, 1.2f * px);
+	card_fold_crease_offset(fold.ear, 1.6f * px, thick, theme::with_alpha(look.border, 170));
+	card_fold_crease_offset(
+		fold.ear,
+		0.8f * px,
+		math::max(1.0f * px, thick * 0.6f),
+		theme::with_alpha(theme::mix(look.ornament, look.focus, 0.25f), 135)
+	);
+	card_fold_crease(fold.ear, thick, theme::with_alpha(look.ornament, 205));
+	Rect glint = {
+		.x = fold.ear.x + fold.ear.width * 0.35f,
+		.y = fold.ear.y + fold.ear.height * 0.35f,
+		.width = fold.ear.width * 0.65f,
+		.height = fold.ear.height * 0.65f,
+	};
+	card_fold_triangle(glint, theme::with_alpha(look.ornament, 26));
 }
 
 fn void glass_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)

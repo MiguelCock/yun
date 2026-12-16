@@ -225,9 +225,61 @@ fn void blueprint_card_frame(CardFrame* f)
 	}
 }
 
+fn void blueprint_card_fold(CardFrame* f)
+{
+	CardFold fold = card_fold_style(f);
+	if (!fold.active) return;
+	CardLook look = card_look();
+	float px      = f.px > 0.0f ? f.px : 1.0f;
+	Rect body = {
+		.x = f.rect.x,
+		.y = f.title.y + f.title.height,
+		.width = f.rect.width,
+		.height = math::max(0.0f, f.rect.height - f.title.height),
+	};
+	if (body.height > 18.0f * px)
+	{
+		float mid_y       = body.y + body.height * 0.5f;
+		float guide_left  = body.x + 6.0f * px;
+		float guide_right = body.x + body.width - fold.size;
+		if (guide_right > guide_left + 8.0f * px)
+		{
+			rl::draw_line_ex(
+				{ guide_left, mid_y },
+				{ guide_right, mid_y },
+				1.0f * px,
+				theme::with_alpha(look.ornament_soft, 120)
+			);
+		}
+	}
+	RLColor flap = theme::mix(look.title, look.cover_bg, 0.42f);
+	card_fold_triangle(fold.ear, card_fold_fill(f, flap, 245, 140));
+	float hatch = fold.size * 0.35f;
+	if (hatch > 1.5f * px)
+	{
+		RLColor grid = theme::with_alpha(look.ornament, 80);
+		rl::draw_line_ex(
+			{ fold.ear.x + hatch, fold.ear.y + fold.ear.height },
+			{ fold.ear.x + fold.ear.width, fold.ear.y + hatch },
+			1.0f * px,
+			grid
+		);
+		float hatch2 = fold.size * 0.68f;
+		rl::draw_line_ex(
+			{ fold.ear.x + hatch2, fold.ear.y + fold.ear.height },
+			{ fold.ear.x + fold.ear.width, fold.ear.y + hatch2 },
+			1.0f * px,
+			grid
+		);
+	}
+	card_fold_crease_offset(fold.ear, 1.2f * px, 1.0f * px, theme::with_alpha(look.border, 180));
+	card_fold_crease(fold.ear, math::max(1.0f * px, 1.4f * px), look.ornament);
+}
+
 fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 {
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	*glyph = { };
 	*draw_glyph = false;
 	float px     = f.px;
@@ -246,13 +298,16 @@ fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	}
 	Rect cover = { .x = f.rect.x, .y = body_y, .width = f.rect.width, .height = body_h };
 	if (card_cover_body_fill_allowed(f)) rl::draw_rectangle_rec(cover, look.cover_bg);
+	blueprint_draft_grid(cover, px, 22.0f, theme::with_alpha(look.ornament, 22));
+	blueprint_corner_ticks(cover, 6.0f * px, 7.0f * px, 1.5f * px, theme::with_alpha(look.ornament, 150));
 	float inset = 7.0f * px;
 	if (cover.width <= inset * 2.0f || cover.height <= inset * 2.0f) return;
-	float block_h = math::min(22.0f * px, cover.height * 0.34f);
+	float fold_reserve = fold.active ? fold.size : 0.0f;
+	float block_h      = math::min(22.0f * px, cover.height * 0.34f);
 	Rect block = {
 		.x = cover.x + inset,
 		.y = cover.y + cover.height - inset - block_h,
-		.width = math::max(0.0f, cover.width - inset * 2.0f),
+		.width = math::max(0.0f, cover.width - inset * 2.0f - fold_reserve),
 		.height = math::max(0.0f, block_h),
 	};
 	RLColor rule = theme::with_alpha(look.ornament_soft, 190);

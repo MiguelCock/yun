@@ -641,3 +641,97 @@ fn void test_card_surface_body_and_title_image_flags()
 		assert(!editor_surface_active(false, true));
 	};
 }
+
+fn void test_closed_card_fold_geometry_and_lod_consistency()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		for (usz si = 0; si < CARD_TEST_STYLES.len; si++)
+		{
+			skin::set_card_style(CARD_TEST_STYLES[si], settings::SettingLayer.PROJECT);
+			style::CardLook look = style::card_look();
+			FileCard card = {
+				.rect = { .x = 10.0f, .y = 20.0f, .width = 260.0f, .height = 220.0f },
+				.name = "a.c3",
+				.open = false,
+				.path = (Path)"a.c3",
+			};
+			Rect r     = card.effective_rect();
+			Rect title = card_title_rect(r);
+			assert(r.height < card.rect.height);
+			CardSurfacePlan plan = card_surface_plan(false, false);
+			style::CardFrame frame = card_frame_make(
+				r,
+				title,
+				1.0f,
+				false,
+				false,
+				false,
+				false,
+				(int)FileRole.CODE,
+				look,
+				plan
+			);
+			assert(!frame.open);
+			style::CardFold fold = style::card_fold(&frame);
+			assert(fold.active);
+			assert(fold.size > 0.0f);
+			assert(fold.ear.x >= r.x - 0.001f);
+			assert(fold.ear.y >= title.y + title.height - 0.001f);
+			assert(fold.ear.x + fold.ear.width <= r.x + r.width + 0.001f);
+			assert(fold.ear.y + fold.ear.height <= r.y + r.height + 0.001f);
+
+			style::CardFrame lod_frame = card_frame_make(
+				r,
+				title,
+				0.5f,
+				false,
+				false,
+				false,
+				false,
+				(int)FileRole.CODE,
+				look,
+				plan
+			);
+			style::CardFold lod_fold = style::card_fold(&lod_frame);
+			assert(lod_fold.active);
+			assert(math::is_approx(lod_fold.size, fold.size, 0.001f));
+			assert(math::is_approx(lod_fold.ear.x, fold.ear.x, 0.001f));
+			assert(math::is_approx(lod_fold.ear.y, fold.ear.y, 0.001f));
+
+			Rect open_rect = {
+				.x = card.rect.x,
+				.y = card.rect.y,
+				.width = card.rect.width,
+				.height = card.rect.height
+			};
+			style::CardFrame open_frame = card_frame_make(
+				open_rect,
+				card_title_rect(open_rect),
+				1.0f,
+				true,
+				false,
+				false,
+				false,
+				(int)FileRole.CODE,
+				look,
+				plan
+			);
+			assert(open_frame.open);
+			assert(!style::card_fold(&open_frame).active);
+
+			CardTitleLayout layout = card.title_layout((RLFont) { }, null, false, 1.0f);
+			assert(layout.content.x >= title.x - 0.001f);
+			assert(layout.content.y >= title.y - 0.001f);
+			assert(layout.content.x + layout.content.width <= title.x + title.width + 0.001f);
+			assert(layout.content.y + layout.content.height <= title.y + title.height + 0.001f);
+		}
+	};
+}

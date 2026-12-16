@@ -224,6 +224,7 @@ fn CardLook terminal_card_look(Theme* base)
 fn void terminal_card_frame(CardFrame* f)
 {
 	CardLook look = card_look();
+	CardFold fold = card_fold_style(f);
 	if (!f.has_images)
 	{
 		s_rounded_rect(f.rect, f.radius, f.body);
@@ -254,10 +255,82 @@ fn void terminal_card_frame(CardFrame* f)
 	{
 		s_rounded_rect_lines(bezel, 0.0f, 1.0f * f.px, theme::with_alpha(look.ornament_soft, 110));
 	}
+	if (fold.active)
+	{
+		float px     = f.px > 0.0f ? f.px : 1.0f;
+		float bottom = f.rect.y + f.rect.height - 2.0f * px;
+		float left   = f.rect.x + 6.0f * px;
+		float right  = f.rect.x + f.rect.width - fold.size;
+		if (right > left + 8.0f * px)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = left,
+					.y = bottom,
+					.width = right - left,
+					.height = 1.0f * px,
+				},
+				theme::with_alpha(look.ornament_soft, 110)
+			);
+		}
+		float top    = body_y + 6.0f * px;
+		float lower  = bottom - fold.size;
+		float edge_x = f.rect.x + f.rect.width - 2.0f * px;
+		if (lower > top + 8.0f * px)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = edge_x,
+					.y = top,
+					.width = 1.0f * px,
+					.height = lower - top,
+				},
+				theme::with_alpha(look.ornament_soft, 95)
+			);
+		}
+	}
 	if (look.has_border)
 	{
 		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
 	}
+}
+
+fn void terminal_card_fold(CardFrame* f)
+{
+	CardFold fold = card_fold_style(f);
+	if (!fold.active) return;
+	CardLook look = card_look();
+	float px      = f.px > 0.0f ? f.px : 1.0f;
+	RLColor panel = theme::mix(look.cover_bg, look.title, 0.35f);
+	card_fold_triangle(fold.ear, card_fold_fill(f, panel, 250, 150));
+	float bezel_inset = math::max(1.5f * px, fold.size * 0.16f);
+	card_fold_crease_offset(
+		fold.ear,
+		bezel_inset,
+		math::max(1.0f * px, 1.2f * px),
+		theme::with_alpha(look.border, 200)
+	);
+	RLColor scan = theme::with_alpha(look.accent, 34);
+	for (int i = 0; i < 3; i++)
+	{
+		float v  = fold.size * (0.55f + 0.14f * (float)i);
+		float y  = fold.ear.y + v;
+		float x0 = fold.ear.x + fold.size - v;
+		float x1 = fold.ear.x + fold.size;
+		if (x1 > x0 + 2.0f * px && y > fold.ear.y && y < fold.ear.y + fold.ear.height)
+		{
+			rl::draw_rectangle_rec(
+				{
+					.x = x0 + 1.0f * px,
+					.y = y,
+					.width = x1 - x0 - 2.0f * px,
+					.height = 1.0f * px,
+				},
+				scan
+			);
+		}
+	}
+	card_fold_crease(fold.ear, math::max(1.0f * px, 1.3f * px), look.ornament);
 }
 
 fn void terminal_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
