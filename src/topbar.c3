@@ -21,6 +21,11 @@ const int MAX_BAR_SLOTS       = 16;
 const float EXPAND_SECONDS    = 0.15f;
 const float ZOOM_BUTTON_WIDTH = 22.0f;
 const float ZOOM_PCT_WIDTH    = 44.0f;
+const float ZOOM_CONTROL_GAP  = 2.0f;
+const float ZOOM_RIGHT_MARGIN = 12.0f;
+const float ZOOM_PCT_PADDING  = 4.0f;
+const float STATUS_GAP        = 12.0f;
+const float BAR_MIN_INSET     = 4.0f;
 
 enum TopBarPosition : int
 {
@@ -63,6 +68,7 @@ struct TopBar
 	Rect zoom_out_hit;
 	Rect zoom_pct_hit;
 	Rect zoom_in_hit;
+	float zoom_label_width;
 	float[MAX_BAR_SLOTS] expand;
 }
 
@@ -122,6 +128,392 @@ fn Rect content_rect()
 	return content_rect_for(g_position, (float)rl::get_screen_width(), (float)rl::get_screen_height());
 }
 
+fn float zoom_pct_width_for(float label_width)
+{
+	float minimum = ui::pxf(ZOOM_PCT_WIDTH);
+	float needed  = label_width + ui::pxf(ZOOM_PCT_PADDING) * 2.0f;
+	return math::max(minimum, needed);
+}
+
+struct ZoomLayout
+{
+	Rect out;
+	Rect pct;
+	Rect in;
+}
+
+fn float row_height_for(Rect bar)
+{
+	float height = ui::pxf(BUTTON_HEIGHT);
+	float limit  = bar.height - ui::pxf(BAR_MIN_INSET) * 2.0f;
+	if (limit < 0.0f) limit = 0.0f;
+	return math::min(height, limit);
+}
+
+fn ZoomLayout layout_zoom_controls(Rect bar, float zoom_label_width)
+{
+	ZoomLayout layout = { };
+	if (bar.width <= 0.0f || bar.height <= 0.0f) return layout;
+	float height = row_height_for(bar);
+	if (height <= 0.0f) return layout;
+	float icon_w    = ui::pxf(ZOOM_BUTTON_WIDTH);
+	float pct_w     = zoom_pct_width_for(zoom_label_width);
+	float gap       = ui::pxf(ZOOM_CONTROL_GAP);
+	float inset     = ui::pxf(BAR_MIN_INSET);
+	float margin    = ui::pxf(ZOOM_RIGHT_MARGIN);
+	float bar_left  = bar.x;
+	float bar_right = bar.x + bar.width;
+	float y         = bar.y + (bar.height - height) * 0.5f;
+	float group     = icon_w * 2.0f + pct_w + gap * 2.0f;
+	float left      = bar_right - margin - group;
+	if (left < bar_left + inset || group > bar.width - inset * 2.0f)
+	{
+		float max_right = bar_right - inset;
+		if (group <= max_right - (bar_left + inset))
+		{
+			left = max_right - group;
+		}
+		else
+		{
+			float pair = icon_w * 2.0f + gap;
+			if (pair <= bar.width - inset * 2.0f)
+			{
+				float pair_left = bar_right - margin - pair;
+				if (pair_left < bar_left + inset) pair_left = bar_left + inset;
+				layout.out = { .x = pair_left, .y = y, .width = icon_w, .height = height };
+				layout.in = { .x = pair_left + icon_w + gap, .y = y, .width = icon_w, .height = height };
+				return layout;
+			}
+			if (icon_w <= bar.width - inset * 2.0f)
+			{
+				layout.in = { .x = bar_right - inset - icon_w, .y = y, .width = icon_w, .height = height };
+			}
+			return layout;
+		}
+	}
+	layout.out = { .x = left, .y = y, .width = icon_w, .height = height };
+	layout.pct = { .x = layout.out.x + icon_w + gap, .y = y, .width = pct_w, .height = height };
+	layout.in = { .x = layout.pct.x + pct_w + gap, .y = y, .width = icon_w, .height = height };
+	return layout;
+}
+
+struct HorizontalStatusInput
+{
+	Rect bar;
+	float left_x;
+	float project_width;
+	float mode_width;
+	float folder_width;
+	float selection_width;
+	float zoom_label_width;
+	float lsp_width;
+	float counts_width;
+	bool has_project;
+	bool has_counts;
+}
+
+struct HorizontalStatusLayout
+{
+	Rect zoom_out;
+	Rect zoom_pct;
+	Rect zoom_in;
+	Rect lsp;
+	Rect counts;
+	Rect project;
+	Rect mode;
+	Rect folder;
+	Rect selection;
+}
+
+fn HorizontalStatusLayout layout_horizontal_status(HorizontalStatusInput input)
+{
+	HorizontalStatusLayout layout = { };
+	if (input.bar.width <= 0.0f || input.bar.height <= 0.0f) return layout;
+	float height = row_height_for(input.bar);
+	if (height <= 0.0f) return layout;
+	float row_y     = input.bar.y + (input.bar.height - height) * 0.5f;
+	float gap       = ui::pxf(STATUS_GAP);
+	float inset     = ui::pxf(BAR_MIN_INSET);
+	float margin    = ui::pxf(ZOOM_RIGHT_MARGIN);
+	float bar_left  = input.bar.x;
+	float bar_right = input.bar.x + input.bar.width;
+
+	ZoomLayout zoom = layout_zoom_controls(input.bar, input.zoom_label_width);
+	layout.zoom_out = zoom.out;
+	layout.zoom_pct = zoom.pct;
+	layout.zoom_in = zoom.in;
+	bool has_zoom     = zoom.out.width > 0.0f || zoom.pct.width > 0.0f || zoom.in.width > 0.0f;
+	float right_limit = bar_right - margin;
+	if (has_zoom)
+	{
+		if (zoom.out.width > 0.0f)
+		{
+			right_limit = zoom.out.x;
+		}
+		else if (zoom.pct.width > 0.0f)
+		{
+			right_limit = zoom.pct.x;
+		}
+		else
+		{
+			right_limit = zoom.in.x;
+		}
+	}
+	if (right_limit > bar_right - inset) right_limit = bar_right - inset;
+	if (right_limit < bar_left + inset) right_limit = bar_left + inset;
+	float left_limit = input.left_x;
+	if (left_limit < bar_left + inset) left_limit = bar_left + inset;
+	if (left_limit > bar_right) left_limit = bar_right;
+	float content_right = has_zoom ? right_limit - gap : right_limit;
+	float status_width  = content_right - left_limit;
+	if (status_width <= 0.0f) return layout;
+
+	bool has_lsp       = input.lsp_width > 0.0f;
+	bool has_counts    = input.has_counts && input.counts_width > 0.0f;
+	bool has_project   = input.has_project && input.project_width > 0.0f;
+	bool has_mode      = input.mode_width > 0.0f;
+	bool has_folder    = input.folder_width > 0.0f;
+	bool has_selection = input.selection_width > 0.0f;
+	bool has_left      = has_project || has_mode || has_folder || has_selection;
+	float right_budget = has_left && (has_lsp || has_counts) ? status_width * 0.5f : status_width;
+	float counts_w     = 0.0f;
+	float lsp_w        = 0.0f;
+	if (has_counts) counts_w = math::min(input.counts_width, right_budget);
+	if (has_lsp)
+	{
+		if (counts_w > 0.0f)
+		{
+			float remaining = right_budget - counts_w;
+			if (remaining > gap) lsp_w = math::min(input.lsp_width, remaining - gap);
+		}
+		else
+		{
+			lsp_w = math::min(input.lsp_width, right_budget);
+		}
+	}
+	Rect lsp_rect    = { };
+	Rect counts_rect = { };
+	float cursor     = content_right;
+	if (lsp_w > 0.0f)
+	{
+		lsp_rect = { .x = cursor - lsp_w, .y = row_y, .width = lsp_w, .height = height };
+		cursor -= lsp_w;
+	}
+	if (counts_w > 0.0f)
+	{
+		float counts_x = lsp_w > 0.0f ? lsp_rect.x - gap - counts_w : cursor - counts_w;
+		counts_rect = { .x = counts_x, .y = row_y, .width = counts_w, .height = height };
+	}
+	if (lsp_rect.x < left_limit) lsp_rect = { };
+	if (counts_rect.x < left_limit) counts_rect = { };
+	layout.lsp = lsp_rect;
+	layout.counts = counts_rect;
+
+	float left_right = right_limit;
+	if (counts_rect.width > 0.0f)
+	{
+		left_right = counts_rect.x - gap;
+	}
+	else if (lsp_rect.width > 0.0f)
+	{
+		left_right = lsp_rect.x - gap;
+	}
+	float left_width = left_right - left_limit;
+	if (left_width <= 0.0f) return layout;
+
+	float[4] desired = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float[4] weights = { 0.0f, 0.0f, 0.0f, 0.0f };
+	bool[4] active   = { false, false, false, false };
+	float[4] budget  = { 0.0f, 0.0f, 0.0f, 0.0f };
+	int active_count = 0;
+	if (has_project)
+	{
+		desired[0] = input.project_width;
+		weights[0] = 4.0f;
+		active[0] = true;
+		active_count++;
+	}
+	if (has_mode)
+	{
+		desired[1] = input.mode_width;
+		weights[1] = 2.0f;
+		active[1] = true;
+		active_count++;
+	}
+	if (has_folder)
+	{
+		desired[2] = input.folder_width;
+		weights[2] = 3.0f;
+		active[2] = true;
+		active_count++;
+	}
+	if (has_selection)
+	{
+		desired[3] = input.selection_width;
+		weights[3] = 2.0f;
+		active[3] = true;
+		active_count++;
+	}
+	if (active_count == 0) return layout;
+	float space = left_width - gap * (float)(active_count - 1);
+	if (space <= 0.0f) return layout;
+
+	bool[4] unresolved = { false, false, false, false };
+	for (int i = 0; i < 4; i++) unresolved[i] = active[i];
+	float remaining = space;
+	for (int guard = 0; guard < 4; guard++)
+	{
+		float total_weight = 0.0f;
+		int pending        = 0;
+		for (int i = 0; i < 4; i++)
+		{
+			if (active[i] && unresolved[i])
+			{
+				total_weight += weights[i];
+				pending++;
+			}
+		}
+		if (pending == 0 || total_weight <= 0.0f || remaining <= 0.0f) break;
+		float[4] shares = { 0.0f, 0.0f, 0.0f, 0.0f };
+		for (int i = 0; i < 4; i++)
+		{
+			if (unresolved[i]) shares[i] = remaining * weights[i] / total_weight;
+		}
+		bool clamped = false;
+		for (int i = 0; i < 4; i++)
+		{
+			if (!unresolved[i]) continue;
+			if (desired[i] <= shares[i])
+			{
+				budget[i] = desired[i];
+				remaining -= desired[i];
+				if (remaining < 0.0f) remaining = 0.0f;
+				unresolved[i] = false;
+				clamped = true;
+			}
+		}
+		if (!clamped)
+		{
+			for (int i = 0; i < 4; i++)
+			{
+				if (unresolved[i]) budget[i] = remaining * weights[i] / total_weight;
+			}
+			remaining = 0.0f;
+			break;
+		}
+	}
+
+	float x     = left_limit;
+	bool placed = false;
+	for (int i = 0; i < 4; i++)
+	{
+		if (!active[i] || budget[i] <= 0.0f) continue;
+		if (placed) x += gap;
+		float width = budget[i];
+		if (x + width > left_right) width = math::max(0.0f, left_right - x);
+		if (width <= 0.0f) break;
+		Rect r = { .x = x, .y = row_y, .width = width, .height = height };
+		if (i == 0)
+		{
+			layout.project = r;
+		}
+		else if (i == 1)
+		{
+			layout.mode = r;
+		}
+		else if (i == 2)
+		{
+			layout.folder = r;
+		}
+		else
+		{
+			layout.selection = r;
+		}
+		x += width;
+		placed = true;
+	}
+	return layout;
+}
+
+struct VerticalStatusInput
+{
+	Rect bar;
+	float top_y;
+	float row_height;
+	float project_width;
+	float mode_width;
+	float folder_width;
+	float selection_width;
+	float zoom_width;
+	float lsp_width;
+	float counts_width;
+	bool has_project;
+	bool has_counts;
+}
+
+struct VerticalStatusLayout
+{
+	Rect project;
+	Rect mode;
+	Rect folder;
+	Rect selection;
+	Rect zoom;
+	Rect lsp;
+	Rect counts;
+}
+
+fn VerticalStatusLayout layout_vertical_status(VerticalStatusInput input)
+{
+	VerticalStatusLayout layout = { };
+	if (input.bar.width <= 0.0f || input.bar.height <= 0.0f || input.row_height <= 0.0f) return layout;
+	float pad_x = ui::pxf(PADDING_X);
+	float pad_y = ui::pxf(PADDING_Y);
+	float x     = input.bar.x + pad_x;
+	float width = input.bar.width - pad_x * 2.0f;
+	if (width <= 0.0f) return layout;
+	float y      = math::max(input.top_y, input.bar.y + pad_y);
+	float bottom = input.bar.y + input.bar.height - pad_y;
+	if (bottom <= y) return layout;
+	float row_height = input.row_height;
+
+	bool has_project = input.has_project && input.project_width > 0.0f;
+	if (has_project && y + row_height <= bottom)
+	{
+		layout.project = { .x = x, .y = y, .width = width, .height = row_height };
+		y += row_height;
+	}
+	if (input.mode_width > 0.0f && y + row_height <= bottom)
+	{
+		layout.mode = { .x = x, .y = y, .width = width, .height = row_height };
+		y += row_height;
+	}
+	if (input.folder_width > 0.0f && y + row_height <= bottom)
+	{
+		layout.folder = { .x = x, .y = y, .width = width, .height = row_height };
+		y += row_height;
+	}
+	if (input.selection_width > 0.0f && y + row_height <= bottom)
+	{
+		layout.selection = { .x = x, .y = y, .width = width, .height = row_height };
+		y += row_height;
+	}
+	if (input.zoom_width > 0.0f && y + row_height <= bottom)
+	{
+		layout.zoom = { .x = x, .y = y, .width = width, .height = row_height };
+		y += row_height;
+	}
+	if (input.lsp_width > 0.0f && y + row_height <= bottom)
+	{
+		layout.lsp = { .x = x, .y = y, .width = width, .height = row_height };
+		y += row_height;
+	}
+	if (input.has_counts && input.counts_width > 0.0f && y + row_height <= bottom)
+	{
+		layout.counts = { .x = x, .y = y, .width = width, .height = row_height };
+	}
+	return layout;
+}
+
 fn bool contains_screen(RLVector2 screen)
 {
 	Rect bar = bar_rect();
@@ -140,23 +532,120 @@ fn float expand_step(float dt, bool reduced_motion)
 	return reduced_motion ? 1.0f : dt / EXPAND_SECONDS;
 }
 
-fn float TopBar.button_width(&self, usz index)
+struct HorizontalButtonLayout
 {
-	CommandDef def = commands::bar_command(index);
-	if (def.icon_only || !horizontal_position(g_position) || index >= MAX_BAR_SLOTS) return ui::pxf(ICON_BUTTON_WIDTH);
+	Rect[MAX_BAR_SLOTS] rects;
+	usz count;
+}
+
+fn float TopBar.button_desired_width(&self, TopBarPosition position, usz index)
+{
+	CommandDef def  = commands::bar_command(index);
 	float collapsed = ui::pxf(ICON_BUTTON_WIDTH);
-	float expanded  = ui::pxf(BUTTON_WIDTH);
+	if (def.icon_only || !horizontal_position(position) || index >= MAX_BAR_SLOTS) return collapsed;
+	float expanded = ui::pxf(BUTTON_WIDTH);
 	return collapsed + (expanded - collapsed) * ease_expand(self.expand[index]);
 }
 
-fn float TopBar.button_x(&self, usz index)
+fn HorizontalButtonLayout TopBar.horizontal_button_layout(
+	&self,
+	TopBarPosition position,
+	float screen_w,
+	float screen_h
+)
 {
-	float x = ui::pxf(PADDING_X);
-	for (usz i = 0; i < index; i++)
+	HorizontalButtonLayout layout = { };
+	usz total                     = commands::bar_command_count();
+	if (total > MAX_BAR_SLOTS) total = MAX_BAR_SLOTS;
+	if (total == 0) return layout;
+	Rect bar        = bar_rect_for(position, screen_w, screen_h);
+	float left      = bar.x + ui::pxf(PADDING_X);
+	float top       = bar.y + ui::pxf(PADDING_Y);
+	float gap       = ui::pxf(BUTTON_GAP);
+	float height    = ui::pxf(BUTTON_HEIGHT);
+	float collapsed = ui::pxf(ICON_BUTTON_WIDTH);
+	float[16] desired = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+		0.0f };
+	for (usz i = 0; i < total; i++) desired[i] = self.button_desired_width(position, i);
+
+	float x = left;
+	if (screen_w <= 0.0f || bar.width <= 0.0f)
 	{
-		x += self.button_width(i) + ui::pxf(BUTTON_GAP);
+		layout.count = total;
+		for (usz i = 0; i < total; i++)
+		{
+			layout.rects[i] = { .x = x, .y = top, .width = desired[i], .height = height };
+			x += desired[i] + gap;
+		}
+		return layout;
 	}
-	return x;
+
+	ZoomLayout zoom = layout_zoom_controls(bar, self.zoom_label_width);
+	float limit     = bar.x + bar.width - ui::pxf(ZOOM_RIGHT_MARGIN);
+	if (zoom.out.width > 0.0f)
+	{
+		limit = zoom.out.x;
+	}
+	else if (zoom.pct.width > 0.0f)
+	{
+		limit = zoom.pct.x;
+	}
+	else if (zoom.in.width > 0.0f)
+	{
+		limit = zoom.in.x;
+	}
+	limit -= gap;
+	if (limit < left) limit = left;
+	float available = limit - left;
+	float total_min = collapsed * (float)total + gap * (float)(total - 1);
+	float[16] widths = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+		0.0f };
+	if (total_min <= available)
+	{
+		float total_extra = 0.0f;
+		for (usz i = 0; i < total; i++) total_extra += desired[i] - collapsed;
+		float scale = 1.0f;
+		if (total_extra > 0.0f && total_min + total_extra > available)
+		{
+			scale = math::max(0.0f, (available - total_min) / total_extra);
+		}
+		for (usz i = 0; i < total; i++) widths[i] = collapsed + (desired[i] - collapsed) * scale;
+	}
+	else
+	{
+		float compact       = ui::pxf(ZOOM_BUTTON_WIDTH);
+		float total_compact = compact * (float)total + gap * (float)(total - 1);
+		if (total_compact <= available)
+		{
+			for (usz i = 0; i < total; i++) widths[i] = compact;
+		}
+		else
+		{
+			usz visible = 0;
+			float probe = left;
+			for (usz i = 0; i < total; i++)
+			{
+				if (probe + compact > limit + 0.001f) break;
+				widths[i] = compact;
+				probe += compact + gap;
+				visible++;
+			}
+			layout.count = visible;
+			for (usz i = 0; i < visible; i++)
+			{
+				layout.rects[i] = { .x = x, .y = top, .width = widths[i], .height = height };
+				x += widths[i] + gap;
+			}
+			return layout;
+		}
+	}
+	layout.count = total;
+	for (usz i = 0; i < total; i++)
+	{
+		layout.rects[i] = { .x = x, .y = top, .width = widths[i], .height = height };
+		x += widths[i] + gap;
+	}
+	return layout;
 }
 
 fn Rect TopBar.button_rect_for(&self, TopBarPosition position, usz index, float screen_w, float screen_h)
@@ -171,12 +660,9 @@ fn Rect TopBar.button_rect_for(&self, TopBarPosition position, usz index, float 
 			.height = ui::pxf(BUTTON_HEIGHT),
 		};
 	}
-	return {
-		.x = self.button_x(index),
-		.y = bar.y + ui::pxf(PADDING_Y),
-		.width = self.button_width(index),
-		.height = ui::pxf(BUTTON_HEIGHT),
-	};
+	HorizontalButtonLayout layout = self.horizontal_button_layout(position, screen_w, screen_h);
+	if (index >= layout.count) return { };
+	return layout.rects[index];
 }
 
 fn Rect TopBar.button_rect(&self, usz index)
@@ -186,29 +672,24 @@ fn Rect TopBar.button_rect(&self, usz index)
 
 fn void TopBar.zoom_rects(&self, Rect bar, Rect* out, Rect* pct, Rect* in)
 {
-	float height = ui::pxf(BUTTON_HEIGHT);
-	float y      = bar.y + (bar.height - height) * 0.5f;
-	float right  = bar.x + bar.width - ui::pxf(12.0f);
-	*in = { .x = right - ui::pxf(ZOOM_BUTTON_WIDTH), .y = y, .width = ui::pxf(ZOOM_BUTTON_WIDTH), .height = height };
-	*pct = {
-		.x = in.x - ui::pxf(ZOOM_PCT_WIDTH) - ui::pxf(2.0f),
-		.y = y,
-		.width = ui::pxf(ZOOM_PCT_WIDTH),
-		.height = height
-	};
-	*out = {
-		.x = pct.x - ui::pxf(ZOOM_BUTTON_WIDTH) - ui::pxf(2.0f),
-		.y = y,
-		.width = ui::pxf(ZOOM_BUTTON_WIDTH),
-		.height = height
-	};
+	ZoomLayout zoom = layout_zoom_controls(bar, 0.0f);
+	*out = zoom.out;
+	*pct = zoom.pct;
+	*in = zoom.in;
+}
+
+fn float TopBar.status_start_for(&self, float screen_w, float screen_h)
+{
+	HorizontalButtonLayout layout = self.horizontal_button_layout(g_position, screen_w, screen_h);
+	Rect bar                      = bar_rect_for(g_position, screen_w, screen_h);
+	if (layout.count == 0) return bar.x + ui::pxf(PADDING_X);
+	Rect last = layout.rects[layout.count - 1];
+	return last.x + last.width + ui::pxf(BUTTON_GAP) * 2.0f;
 }
 
 fn float TopBar.status_start(&self)
 {
-	float x = self.button_x(commands::bar_command_count());
-	if (commands::bar_command_count() > 0) x += ui::pxf(BUTTON_GAP);
-	return x;
+	return self.status_start_for((float)rl::get_screen_width(), (float)rl::get_screen_height());
 }
 
 fn void TopBar.update_expansion(&self, RLVector2 mouse, bool focused)
@@ -218,9 +699,14 @@ fn void TopBar.update_expansion(&self, RLVector2 mouse, bool focused)
 	for (usz i = 0; i < count && i < MAX_BAR_SLOTS; i++)
 	{
 		Rect r = self.button_rect_for(g_position, i, (float)rl::get_screen_width(), (float)rl::get_screen_height());
-		bool hovered = horizontal_position(g_position) && ui::pointer_in(r, mouse);
+		if (r.width <= 0.0f)
+		{
+			self.expand[i] = 0.0f;
+			continue;
+		}
+		bool hovered  = horizontal_position(g_position) && ui::pointer_in(r, mouse);
 		bool selected = focused && (int)i == self.selected;
-		float target = (hovered || selected) ? 1.0f : 0.0f;
+		float target  = (hovered || selected) ? 1.0f : 0.0f;
 		if (self.expand[i] < target)
 		{
 			self.expand[i] += step;
@@ -241,7 +727,7 @@ fn int TopBar.hit_button(&self, RLVector2 screen, bool has_project, bool has_buf
 		CommandDef def = commands::bar_command(i);
 		if (!commands::command_enabled(def.id, has_project, has_buffer)) continue;
 		Rect r = self.button_rect_for(g_position, i, (float)rl::get_screen_width(), (float)rl::get_screen_height());
-		if (screen[0] >= r.x && screen[0] <= r.x + r.width && screen[1] >= r.y
+		if (r.width > 0.0f && screen[0] >= r.x && screen[0] <= r.x + r.width && screen[1] >= r.y
 			&& screen[1] <= r.y + r.height) return (int)def.id;
 	}
 	return -1;
@@ -255,6 +741,7 @@ fn void TopBar.init(&self)
 	self.zoom_out_hit = { };
 	self.zoom_pct_hit = { };
 	self.zoom_in_hit = { };
+	self.zoom_label_width = 0.0f;
 	for (usz i = 0; i < MAX_BAR_SLOTS; i++) self.expand[i] = 0.0f;
 }
 
@@ -325,16 +812,22 @@ fn int TopBar.update(&self, RLVector2 screen, bool has_project, bool has_buffer)
 		return -1;
 	}
 
-	Rect bar = bar_rect();
 	if (horizontal_position(g_position) && rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
-		Rect zoom_out_rect;
-		Rect zoom_pct_rect;
-		Rect zoom_in_rect;
-		self.zoom_rects(bar, &zoom_out_rect, &zoom_pct_rect, &zoom_in_rect);
-		if (ui::pointer_in(zoom_out_rect, screen)) return (int)commands::CommandId.ZOOM_OUT;
-		if (ui::pointer_in(zoom_in_rect, screen)) return (int)commands::CommandId.ZOOM_IN;
-		if (ui::pointer_in(zoom_pct_rect, screen)) return (int)commands::CommandId.ZOOM_RESET;
+		Rect bar        = bar_rect();
+		ZoomLayout zoom = layout_zoom_controls(bar, self.zoom_label_width);
+		if (zoom.out.width > 0.0f && ui::pointer_in(zoom.out, screen))
+		{
+			return (int)commands::CommandId.ZOOM_OUT;
+		}
+		if (zoom.in.width > 0.0f && ui::pointer_in(zoom.in, screen))
+		{
+			return (int)commands::CommandId.ZOOM_IN;
+		}
+		if (zoom.pct.width > 0.0f && ui::pointer_in(zoom.pct, screen))
+		{
+			return (int)commands::CommandId.ZOOM_RESET;
+		}
 	}
 	if (self.counter_hit.width > 0.0f && rl::is_mouse_button_pressed(
 		rl::RLMouseButton.LEFT
@@ -387,29 +880,83 @@ fn icons::IconKind icon_for_command(commands::CommandId id)
 	}
 }
 
-fn float bar_text_y(Rect bar, float text_height)
-{
-	return bar.y + (bar.height - text_height) / 2.0f;
-}
-
-fn void draw_elided_row(
-	RLFont font,
-	String text,
-	float x,
-	float* y,
-	float max_width,
-	float row_height,
-	float bottom,
-	float text_size,
-	RLColor color
+fn RLColor readable_text(
+	RLColor foreground,
+	RLColor background_a,
+	RLColor background_b,
+	RLColor background_c,
+	float min_ratio
 )
 {
-	if (text.len == 0) return;
-	if (*y + row_height > bottom) return;
-	String shown = ui::elide_text(font, text, text_size, max_width);
-	if (shown.len == 0) return;
-	rl::draw_text_ex(font, (ZString)shown.ptr, { x, *y }, text_size, 0.0f, color);
-	*y += row_height;
+	RLColor dark  = { 12, 14, 18, 255 };
+	RLColor light = { 250, 252, 255, 255 };
+	float dark_min = math::min(
+		theme::contrast(dark, background_a),
+		math::min(theme::contrast(dark, background_b), theme::contrast(dark, background_c))
+	);
+	float light_min = math::min(
+		theme::contrast(light, background_a),
+		math::min(theme::contrast(light, background_b), theme::contrast(light, background_c))
+	);
+	RLColor target = dark_min >= light_min ? dark : light;
+	for (int i = 0; i <= 32; i++)
+	{
+		RLColor candidate = i == 0 ? foreground : theme::mix(foreground, target, (float)i / 32.0f);
+		candidate[3] = 255;
+		if (theme::contrast(
+			candidate,
+			background_a
+		) >= min_ratio && theme::contrast(
+			candidate,
+			background_b
+		) >= min_ratio && theme::contrast(candidate, background_c) >= min_ratio) return candidate;
+	}
+	return target;
+}
+
+fn ui::ButtonStyle topbar_button_style()
+{
+	ui::ButtonStyle style = ui::button_style();
+	Theme* t              = theme::current();
+	style.normal = t.topbar_button;
+	style.hover = t.topbar_hover;
+	style.pressed = t.control_pressed;
+	style.selected = t.panel_selected;
+	style.toggled = t.control_toggled;
+	style.disabled = t.control_disabled;
+	style.text = readable_text(t.topbar_text, style.normal, style.hover, style.pressed, 4.5f);
+	style.selected_text = readable_text(t.selection_text, style.selected, style.toggled, style.toggled, 4.5f);
+	style.text_disabled = readable_text(t.topbar_disabled, style.disabled, style.normal, style.normal, 3.0f);
+	style.border = t.topbar_border;
+	return style;
+}
+
+fn void draw_topbar_button_chrome(Rect r, ui::ControlState state, ui::ButtonStyle style)
+{
+	if (r.width <= 0.0f || r.height <= 0.0f) return;
+	RLColor fill = ui::button_fill(state, style);
+	if (fill[3] != 0) ui::rounded_rect(r, style.radius, fill);
+	if (style.border_enabled) ui::rounded_rect_lines(r, style.radius, 1.0f, style.border);
+	if (state == ui::ControlState.FOCUSED) ui::focus_ring(r);
+}
+
+fn void draw_text_centered(RLFont font, String text, Rect r, float text_size, RLColor color)
+{
+	if (text.len == 0 || r.width <= 0.0f || r.height <= 0.0f) return;
+	@pool()
+	{
+		String shown = ui::elide_text(font, text, text_size, r.width);
+		if (shown.len == 0) return;
+		RLVector2 measured = ui::measure_text_size(font, shown, text_size);
+		ui::text_draw(font, shown, r.x, r.y + (r.height - measured[1]) * 0.5f, text_size, color);
+	};
+}
+
+fn void topbar_zoom_tooltip(Rect r, RLVector2 mouse, commands::CommandId id)
+{
+	if (r.width <= 0.0f || r.height <= 0.0f || !ui::pointer_in(r, mouse)) return;
+	CommandDef def = commands::command_def(id);
+	ui::tooltip_shortcut(def.label, def.shortcut);
 }
 
 fn void TopBar.draw_horizontal_status(
@@ -418,6 +965,7 @@ fn void TopBar.draw_horizontal_status(
 	String project_name,
 	String mode,
 	String folder,
+	String selection,
 	float zoom,
 	String lsp_status,
 	int errors,
@@ -427,203 +975,114 @@ fn void TopBar.draw_horizontal_status(
 )
 {
 	float text_size = (float)ui::tpx(16);
-	float name_x    = self.status_start();
-	name_x += (float)ui::px(12);
+	float left_x    = self.status_start_for(
+		(float)rl::get_screen_width(),
+		(float)rl::get_screen_height()
+	) + ui::pxf(12.0f);
 	@pool()
 	{
-		Rect zoom_out_rect;
-		Rect zoom_pct_rect;
-		Rect zoom_in_rect;
-		self.zoom_rects(bar, &zoom_out_rect, &zoom_pct_rect, &zoom_in_rect);
-		self.zoom_out_hit = zoom_out_rect;
-		self.zoom_pct_hit = zoom_pct_rect;
-		self.zoom_in_hit = zoom_in_rect;
+		String zoom_text = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
+		String counts    = errors > 0 || warnings > 0 ? string::format(tmem, "E%d W%d", errors, warnings) : "";
+		HorizontalStatusInput input = {
+			.bar = bar,
+			.left_x = left_x,
+			.project_width = has_project ? ui::measure_text(font, project_name, text_size) : 0.0f,
+			.mode_width = ui::measure_text(font, mode, text_size),
+			.folder_width = ui::measure_text(font, folder, text_size),
+			.selection_width = ui::measure_text(font, selection, text_size),
+			.zoom_label_width = ui::measure_text(font, zoom_text, text_size),
+			.lsp_width = ui::measure_text(font, lsp_status, text_size),
+			.counts_width = counts.len > 0 ? ui::measure_text(font, counts, text_size) : 0.0f,
+			.has_project = has_project,
+			.has_counts = counts.len > 0,
+		};
+		self.zoom_label_width = input.zoom_label_width;
+		HorizontalStatusLayout layout = layout_horizontal_status(input);
+		self.zoom_out_hit = layout.zoom_out;
+		self.zoom_pct_hit = layout.zoom_pct;
+		self.zoom_in_hit = layout.zoom_in;
+		self.counter_hit = layout.counts;
+
+		ui::ButtonStyle style      = topbar_button_style();
 		RLVector2 mouse            = rl::get_mouse_position();
-		ui::ControlState out_state = ui::control_state(zoom_out_rect, true, false);
-		ui::ControlState in_state  = ui::control_state(zoom_in_rect, true, false);
-		ui::ControlState pct_state = ui::control_state(zoom_pct_rect, true, false);
-		ui::rounded_rect(
-			zoom_out_rect,
-			ui::row_radius(),
-			ui::control_fill(
-				out_state,
-				theme::current().topbar_button,
-				theme::current().topbar_hover,
-				theme::current().panel_selected,
-				theme::current().panel_bg_alt
-			)
-		);
-		ui::rounded_rect(
-			zoom_in_rect,
-			ui::row_radius(),
-			ui::control_fill(
-				in_state,
-				theme::current().topbar_button,
-				theme::current().topbar_hover,
-				theme::current().panel_selected,
-				theme::current().panel_bg_alt
-			)
-		);
-		ui::rounded_rect(
-			zoom_pct_rect,
-			ui::row_radius(),
-			ui::control_fill(
-				pct_state,
-				theme::current().topbar_button,
-				theme::current().topbar_hover,
-				theme::current().panel_selected,
-				theme::current().panel_bg_alt
-			)
-		);
-		String zoom_label = ui::elide_text(
-			font,
-			string::format(tmem, "%d%%", (int)(zoom * 100.0f)),
-			text_size,
-			zoom_pct_rect.width - (float)ui::px(4)
-		);
-		float minus_w    = rl::measure_text_ex(font, "-", text_size, 0.0f)[0];
-		float plus_w     = rl::measure_text_ex(font, "+", text_size, 0.0f)[0];
-		float zoom_width = rl::measure_text_ex(font, (ZString)zoom_label.ptr, text_size, 0.0f)[0];
-		rl::draw_text_ex(
-			font,
-			"-",
-			{ zoom_out_rect.x + (zoom_out_rect.width - minus_w) * 0.5f, bar_text_y(bar, text_size) },
-			text_size,
-			0.0f,
-			theme::current().topbar_text
-		);
-		rl::draw_text_ex(
-			font,
-			"+",
-			{ zoom_in_rect.x + (zoom_in_rect.width - plus_w) * 0.5f, bar_text_y(bar, text_size) },
-			text_size,
-			0.0f,
-			theme::current().topbar_text
-		);
-		rl::draw_text_ex(
-			font,
-			(ZString)zoom_label.ptr,
-			{ zoom_pct_rect.x + (zoom_pct_rect.width - zoom_width) * 0.5f, bar_text_y(bar, text_size) },
-			text_size,
-			0.0f,
-			theme::current().topbar_name
-		);
-		float right_start = zoom_out_rect.x;
-
-		float lsp_width = 0.0f;
-		if (lsp_status.len > 0)
+		bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+		ui::ControlState out_state = layout.zoom_out.width > 0.0f ? ui::control_state_full(
+			layout.zoom_out,
+			mouse,
+			mouse_down,
+			true,
+			false,
+			false,
+			false
+		)
+			: ui::ControlState.NORMAL;
+		ui::ControlState pct_state = layout.zoom_pct.width > 0.0f ? ui::control_state_full(
+			layout.zoom_pct,
+			mouse,
+			mouse_down,
+			true,
+			false,
+			false,
+			false
+		)
+			: ui::ControlState.NORMAL;
+		ui::ControlState in_state  = layout.zoom_in.width > 0.0f ? ui::control_state_full(
+			layout.zoom_in,
+			mouse,
+			mouse_down,
+			true,
+			false,
+			false,
+			false
+		)
+			: ui::ControlState.NORMAL;
+		if (layout.zoom_out.width > 0.0f)
 		{
-			lsp_width = rl::measure_text_ex(font, (ZString)lsp_status.ptr, text_size, 0.0f)[0];
-			right_start -= (float)ui::px(24) + lsp_width;
-		}
-
-		String counts     = "";
-		float counts_size = 0.0f;
-		if (errors > 0 || warnings > 0)
-		{
-			counts = string::format(tmem, "E%d W%d", errors, warnings);
-			counts_size = rl::measure_text_ex(font, (ZString)counts.ptr, text_size, 0.0f)[0];
-			right_start -= (float)ui::px(24) + counts_size;
-		}
-
-		if (has_project && project_name.len > 0)
-		{
-			float gap          = (float)ui::px(12);
-			float right_limit  = right_start - gap;
-			float avail        = right_limit - name_x;
-			float mode_width   = mode.len > 0 ? rl::measure_text_ex(font, (ZString)mode.ptr, text_size, 0.0f)[0] : 0.0f;
-			float folder_width = folder.len > 0
-				? rl::measure_text_ex(font, (ZString)folder.ptr, text_size, 0.0f)[0]
-				: 0.0f;
-			if (avail > 0.0f)
+			draw_topbar_button_chrome(layout.zoom_out, out_state, style);
+			draw_text_centered(font, "-", layout.zoom_out, text_size, ui::button_text_color(out_state, style));
+			if (ui::pointer_in(layout.zoom_out, mouse))
 			{
-				float name_budget = avail;
-				if (mode.len > 0) name_budget -= math::min(mode_width, avail * 0.25f) + gap;
-				if (folder.len > 0) name_budget -= math::min(folder_width, avail * 0.35f) + gap;
-				if (name_budget < 0.0f) name_budget = 0.0f;
-				String name  = ui::elide_text(font, project_name, text_size, name_budget);
-				float cursor = name_x;
-				if (name.len > 0)
-				{
-					float width = rl::measure_text_ex(font, (ZString)name.ptr, text_size, 0.0f)[0];
-					rl::draw_text_ex(
-						font,
-						(ZString)name.ptr,
-						{ cursor, bar_text_y(bar, text_size) },
-						text_size,
-						0.0f,
-						theme::current().topbar_name
-					);
-					cursor += width + gap;
-				}
-				if (mode.len > 0 && cursor < right_limit)
-				{
-					float folder_reserve = folder.len > 0 ? math::min(folder_width, avail * 0.35f) + gap : 0.0f;
-					float mode_budget = math::min(mode_width, math::max(0.0f, right_limit - cursor - folder_reserve));
-					String shown_mode = ui::elide_text(font, mode, text_size, mode_budget);
-					if (shown_mode.len > 0)
-					{
-						float width = rl::measure_text_ex(font, (ZString)shown_mode.ptr, text_size, 0.0f)[0];
-						rl::draw_text_ex(
-							font,
-							(ZString)shown_mode.ptr,
-							{ cursor, bar_text_y(bar, text_size) },
-							text_size,
-							0.0f,
-							theme::current().topbar_name
-						);
-						cursor += width + gap;
-					}
-				}
-				if (folder.len > 0 && cursor < right_limit)
-				{
-					String shown_folder = ui::elide_text(font, folder, text_size, right_limit - cursor);
-					if (shown_folder.len > 0)
-					{
-						rl::draw_text_ex(
-							font,
-							(ZString)shown_folder.ptr,
-							{ cursor, bar_text_y(bar, text_size) },
-							text_size,
-							0.0f,
-							theme::current().topbar_disabled
-						);
-					}
-				}
+				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+				topbar_zoom_tooltip(layout.zoom_out, mouse, commands::CommandId.ZOOM_OUT);
+			}
+		}
+		if (layout.zoom_pct.width > 0.0f)
+		{
+			draw_topbar_button_chrome(layout.zoom_pct, pct_state, style);
+			float padding = ui::pxf(ZOOM_PCT_PADDING);
+			Rect inner = {
+				.x = layout.zoom_pct.x + padding,
+				.y = layout.zoom_pct.y,
+				.width = math::max(0.0f, layout.zoom_pct.width - padding * 2.0f),
+				.height = layout.zoom_pct.height,
+			};
+			draw_text_centered(font, zoom_text, inner, text_size, ui::button_text_color(pct_state, style));
+			if (ui::pointer_in(layout.zoom_pct, mouse))
+			{
+				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+				topbar_zoom_tooltip(layout.zoom_pct, mouse, commands::CommandId.ZOOM_RESET);
+			}
+		}
+		if (layout.zoom_in.width > 0.0f)
+		{
+			draw_topbar_button_chrome(layout.zoom_in, in_state, style);
+			draw_text_centered(font, "+", layout.zoom_in, text_size, ui::button_text_color(in_state, style));
+			if (ui::pointer_in(layout.zoom_in, mouse))
+			{
+				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+				topbar_zoom_tooltip(layout.zoom_in, mouse, commands::CommandId.ZOOM_IN);
 			}
 		}
 
-		float cursor_x = zoom_out_rect.x;
-		self.counter_hit = { };
-		if (lsp_status.len > 0)
-		{
-			cursor_x -= (float)ui::px(24) + lsp_width;
-			rl::draw_text_ex(
-				font,
-				(ZString)lsp_status.ptr,
-				{ cursor_x, bar_text_y(bar, text_size) },
-				text_size,
-				0.0f,
-				theme::current().topbar_disabled
-			);
-		}
+		draw_text_centered(font, project_name, layout.project, text_size, theme::current().topbar_name);
+		draw_text_centered(font, mode, layout.mode, text_size, theme::current().topbar_name);
+		draw_text_centered(font, folder, layout.folder, text_size, theme::current().topbar_disabled);
+		draw_text_centered(font, selection, layout.selection, text_size, theme::current().topbar_disabled);
+		draw_text_centered(font, lsp_status, layout.lsp, text_size, theme::current().topbar_disabled);
 		if (counts.len > 0)
 		{
-			cursor_x -= (float)ui::px(24) + counts_size;
-			rl::draw_text_ex(
-				font,
-				(ZString)counts.ptr,
-				{ cursor_x, bar_text_y(bar, text_size) },
-				text_size,
-				0.0f,
-				errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
-			);
-			self.counter_hit = {
-				.x = cursor_x,
-				.y = bar_text_y(bar, text_size),
-				.width = counts_size,
-				.height = text_size,
-			};
+			draw_text_centered(font, counts, layout.counts, text_size, errors > 0 ? theme::current()
+				.topbar_error : theme::current().topbar_warning);
 		}
 	};
 }
@@ -634,6 +1093,7 @@ fn void TopBar.draw_vertical_status(
 	String project_name,
 	String mode,
 	String folder,
+	String selection,
 	float zoom,
 	String lsp_status,
 	int errors,
@@ -643,78 +1103,44 @@ fn void TopBar.draw_vertical_status(
 )
 {
 	float text_size  = (float)ui::tpx(14);
-	float row_height = text_size + (float)ui::px(6);
-	float x          = bar.x + ui::pxf(PADDING_X);
-	float max_width  = bar.width - ui::pxf(PADDING_X) * 2.0f;
-	float bottom     = bar.y + bar.height - ui::pxf(PADDING_Y);
-	float y          = bar.y + ui::pxf(
+	float row_height = text_size + ui::pxf(6.0f);
+	float top_y      = bar.y + ui::pxf(
 		PADDING_Y
-	) + (float)commands::bar_command_count() * (ui::pxf(BUTTON_HEIGHT) + ui::pxf(BUTTON_GAP)) + (float)ui::px(4);
+	) + (float)commands::bar_command_count() * (ui::pxf(BUTTON_HEIGHT) + ui::pxf(BUTTON_GAP)) + ui::pxf(4.0f);
 	self.counter_hit = { };
+	self.zoom_out_hit = { };
+	self.zoom_pct_hit = { };
+	self.zoom_in_hit = { };
 	@pool()
 	{
-		if (has_project) draw_elided_row(
-			font,
-			project_name,
-			x,
-			&y,
-			max_width,
-			row_height,
-			bottom,
-			text_size,
-			theme::current().topbar_name
-		);
-		draw_elided_row(font, mode, x, &y, max_width, row_height, bottom, text_size, theme::current().topbar_name);
-		draw_elided_row(
-			font,
-			folder,
-			x,
-			&y,
-			max_width,
-			row_height,
-			bottom,
-			text_size,
-			theme::current().topbar_disabled
-		);
-		String zoom_label = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
-		draw_elided_row(
-			font,
-			zoom_label,
-			x,
-			&y,
-			max_width,
-			row_height,
-			bottom,
-			text_size,
-			theme::current().topbar_name
-		);
-		draw_elided_row(
-			font,
-			lsp_status,
-			x,
-			&y,
-			max_width,
-			row_height,
-			bottom,
-			text_size,
-			theme::current().topbar_disabled
-		);
-		if (errors > 0 || warnings > 0)
+		String zoom_text = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
+		String counts    = errors > 0 || warnings > 0 ? string::format(tmem, "E%d W%d", errors, warnings) : "";
+		VerticalStatusInput input = {
+			.bar = bar,
+			.top_y = top_y,
+			.row_height = row_height,
+			.project_width = has_project ? ui::measure_text(font, project_name, text_size) : 0.0f,
+			.mode_width = ui::measure_text(font, mode, text_size),
+			.folder_width = ui::measure_text(font, folder, text_size),
+			.selection_width = ui::measure_text(font, selection, text_size),
+			.zoom_width = ui::measure_text(font, zoom_text, text_size),
+			.lsp_width = ui::measure_text(font, lsp_status, text_size),
+			.counts_width = counts.len > 0 ? ui::measure_text(font, counts, text_size) : 0.0f,
+			.has_project = has_project,
+			.has_counts = counts.len > 0,
+		};
+		VerticalStatusLayout layout = layout_vertical_status(input);
+		self.counter_hit = layout.counts;
+		draw_text_centered(font, project_name, layout.project, text_size, theme::current().topbar_name);
+		draw_text_centered(font, mode, layout.mode, text_size, theme::current().topbar_name);
+		draw_text_centered(font, folder, layout.folder, text_size, theme::current().topbar_disabled);
+		draw_text_centered(font, selection, layout.selection, text_size, theme::current().topbar_disabled);
+		draw_text_centered(font, zoom_text, layout.zoom, text_size, theme::current().topbar_name);
+		draw_text_centered(font, lsp_status, layout.lsp, text_size, theme::current().topbar_disabled);
+		if (counts.len > 0)
 		{
-			String counts = string::format(tmem, "E%d W%d", errors, warnings);
-			if (y + row_height <= bottom)
-			{
-				rl::draw_text_ex(
-					font,
-					(ZString)counts.ptr,
-					{ x, y },
-					text_size,
-					0.0f,
-					errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
-				);
-				self.counter_hit = { .x = x, .y = y, .width = max_width, .height = row_height };
-				y += row_height;
-			}
+			draw_text_centered(font, counts, layout.counts, text_size, errors > 0 ? theme::current()
+				.topbar_error : theme::current().topbar_warning);
 		}
 	};
 }
@@ -726,6 +1152,7 @@ fn void TopBar.draw(
 	String project_name,
 	String mode,
 	String folder,
+	String selection,
 	float zoom,
 	String lsp_status,
 	int errors,
@@ -758,57 +1185,44 @@ fn void TopBar.draw(
 		rl::draw_line((int)bar.x, 0, (int)bar.x, (int)screen_h, topbar_border);
 	}
 
-	RLVector2 mouse = rl::get_mouse_position();
+	@pool()
+	{
+		float zoom_size = (float)ui::tpx(16);
+		self.zoom_label_width = ui::measure_text(font, string::format(tmem, "%d%%", (int)(zoom * 100.0f)), zoom_size);
+	};
+	RLVector2 mouse       = rl::get_mouse_position();
+	bool mouse_down       = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	ui::ButtonStyle style = topbar_button_style();
 	self.update_expansion(mouse, focused);
 	for (usz i = 0; i < commands::bar_command_count(); i++)
 	{
-		CommandDef def                = commands::bar_command(i);
-		bool enabled                  = commands::command_enabled(def.id, has_project, has_buffer);
-		Rect r                        = self.button_rect_for(g_position, i, screen_w, screen_h);
+		CommandDef def = commands::bar_command(i);
+		bool enabled   = commands::command_enabled(def.id, has_project, has_buffer);
+		Rect r         = self.button_rect_for(g_position, i, screen_w, screen_h);
+		if (r.width <= 0.0f) continue;
 		bool hovered                  = ui::pointer_in(r, mouse);
 		bool arrow_button             = def.id == commands::CommandId.TOGGLE_ARROWS_OVERLAY;
 		imports::ArrowMode arrow_mode = arrow_button ? imports::mode() : imports::ArrowMode.OFF;
 		bool toggled                  = arrow_button && arrow_mode != imports::ArrowMode.OFF;
-		ui::ControlState state = ui::control_state_at(
-			r,
-			mouse,
-			rl::is_mouse_button_down(rl::RLMouseButton.LEFT),
-			enabled,
-			toggled
-		);
-		RLColor fill = ui::control_fill(
-			state,
-			theme::current().topbar_button,
-			theme::current().topbar_hover,
-			theme::current().panel_selected,
-			theme::current().panel_bg_alt
-		);
-		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL
-			? theme::current().topbar_warning
-			: theme::current().card_focus;
-		if (arrow_button && arrow_mode != imports::ArrowMode.OFF
-			&& (state == ui::ControlState.NORMAL || state == ui::ControlState.FOCUSED)) fill = theme::with_alpha(
-			arrow_color,
-			38
-		);
-		ui::rounded_rect(r, ui::row_radius(), fill);
+		ui::ControlState state        = ui::control_state_full(r, mouse, mouse_down, enabled, false, false, toggled);
+		RLColor fill                  = ui::button_fill(state, style);
+		draw_topbar_button_chrome(r, state, style);
 		if (hovered && enabled) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 
-		String label = def.bar_label.len > 0 ? def.bar_label : def.label;
-		float button_text_size = (float)ui::tpx(15);
-		float icon_size = icons::icon_size(16);
-		float gap = (float)ui::px(6);
-		RLColor color = ui::control_text(state, theme::current().topbar_text, theme::current().topbar_disabled);
-		if (arrow_button)
+		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL ? theme::current()
+			.topbar_warning : theme::current().card_focus;
+		if (arrow_mode != imports::ArrowMode.OFF)
 		{
-			if (arrow_mode == imports::ArrowMode.OFF)
-			{
-				color = theme::current().topbar_disabled;
-			}
-			else
-			{
-				color = arrow_color;
-			}
+			arrow_color = theme::ensure_contrast(arrow_color, fill, 3.0f);
+		}
+		String label           = def.bar_label.len > 0 ? def.bar_label : def.label;
+		float button_text_size = (float)ui::tpx(15);
+		float icon_size        = icons::icon_size(16);
+		float gap              = (float)ui::px(6);
+		RLColor color          = ui::button_text_color(state, style);
+		if (arrow_button && arrow_mode == imports::ArrowMode.OFF)
+		{
+			color = style.text_disabled;
 		}
 		if (arrow_button && arrow_mode != imports::ArrowMode.OFF)
 		{
@@ -830,7 +1244,7 @@ fn void TopBar.draw(
 		}
 		else
 		{
-			RLVector2 size = rl::measure_text_ex(font, (ZString)label.ptr, button_text_size, 0.0f);
+			RLVector2 size = ui::measure_text_size(font, label, button_text_size);
 			float start    = r.x + (r.width - icon_size) * 0.5f;
 			if (expand > 0.0f)
 			{
@@ -851,14 +1265,7 @@ fn void TopBar.draw(
 					String shown  = ui::elide_text(font, label, button_text_size, max_w);
 					RLColor faded = color;
 					faded.a = (char)((float)((int)color.a & 0xFF) * expand);
-					rl::draw_text_ex(
-						font,
-						(ZString)shown.ptr,
-						{ label_x, r.y + (r.height - size[1]) * 0.5f },
-						button_text_size,
-						0.0f,
-						faded
-					);
+					ui::text_draw(font, shown, label_x, r.y + (r.height - size[1]) * 0.5f, button_text_size, faded);
 				}
 			}
 			if (hovered) ui::tooltip_shortcut(label, def.shortcut);
@@ -872,7 +1279,7 @@ fn void TopBar.draw(
 	))
 	{
 		Rect selected_rect = self.button_rect_for(g_position, (usz)self.selected, screen_w, screen_h);
-		ui::focus_ring(selected_rect);
+		if (selected_rect.width > 0.0f) ui::focus_ring(selected_rect);
 	}
 
 	if (horizontal)
@@ -882,6 +1289,7 @@ fn void TopBar.draw(
 			project_name,
 			mode,
 			folder,
+			selection,
 			zoom,
 			lsp_status,
 			errors,
@@ -897,6 +1305,7 @@ fn void TopBar.draw(
 			project_name,
 			mode,
 			folder,
+			selection,
 			zoom,
 			lsp_status,
 			errors,

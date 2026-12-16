@@ -2623,8 +2623,9 @@ fn int main(String[] args)
 			}
 			String project_name = "";
 			if (project_open) project_name = rl::get_file_name((ZString)project.root.ptr).str_view();
-			String mode_label   = "";
-			String folder_label = "";
+			String mode_label      = "";
+			String folder_label    = "";
+			String selection_label = "";
 			if (project_open)
 			{
 				mode_label = "-- MOVE --";
@@ -2678,37 +2679,35 @@ fn int main(String[] args)
 				if (project.current_folder != project::ROOT_FOLDER
 					&& project.current_folder < (int)project.folders.len())
 				{
-					String fp = (String)project.folders[project.current_folder].path;
-					folder_label = fp.len > project.root.len + 1 ? fp[project.root.len + 1..] : fp;
-				}
-				String selection_name = "";
-				if (project.selected_cluster >= 0 && project.selected_cluster < (int)project.folders.len())
-				{
-					String fp = (String)project.folders[project.selected_cluster].path;
-					selection_name = rl::get_file_name((ZString)fp.ptr).str_view();
-				}
-				else if (project.selected >= 0 && project.selected < (int)project.cards.len())
-				{
-					selection_name = project.cards[project.selected].name;
-				}
-				else if (project.focused >= 0 && project.focused < (int)project.cards.len())
-				{
-					selection_name = project.cards[project.focused].name;
-				}
-				if (selection_name.len > 0 && canvas.camera.zoom < 0.6f)
-				{
-					if (folder_label.len == 0 || folder_label.compare_to(selection_name) == 0)
+					String fp        = (String)project.folders[project.current_folder].path;
+					String root_path = (String)project.root;
+					if (fp.len > root_path.len + 1 && fp[0:root_path.len].compare_to(root_path) == 0
+						&& (fp[root_path.len] == '/' || fp[root_path.len] == '\\'))
 					{
-						folder_label = selection_name;
-					}
-					else if (folder_label.len + selection_name.len + 3 < 160)
-					{
-						folder_label = string::format(tmem, "%s / %s", folder_label, selection_name);
+						folder_label = fp[root_path.len + 1..];
 					}
 					else
 					{
-						folder_label = selection_name;
+						folder_label = fp;
 					}
+				}
+				if (project.selected_cluster >= 0 && project.selected_cluster < (int)project.folders.len())
+				{
+					String fp = (String)project.folders[project.selected_cluster].path;
+					selection_label = rl::get_file_name((ZString)fp.ptr).str_view();
+				}
+				else if (project.selected >= 0 && project.selected < (int)project.cards.len())
+				{
+					selection_label = project.cards[project.selected].name;
+				}
+				else if (project.focused >= 0 && project.focused < (int)project.cards.len())
+				{
+					selection_label = project.cards[project.focused].name;
+				}
+				if (selection_label.len > 0 && folder_label.len > 0
+					&& folder_label.compare_to(selection_label) == 0)
+				{
+					selection_label = "";
 				}
 			}
 			int lsp_errors   = 0;
@@ -2722,6 +2721,7 @@ fn int main(String[] args)
 				project_name,
 				mode_label,
 				folder_label,
+				selection_label,
 				canvas.camera.zoom,
 				lsp.status_text(),
 				lsp_errors,
