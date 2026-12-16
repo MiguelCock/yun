@@ -259,7 +259,8 @@ fn FolderGeometry folder_geometry(Rect bounds, style::FolderLook look, float zoo
 	float width      = math::max(0.0f, bounds.width);
 	float height     = math::max(0.0f, bounds.height);
 	Rect title       = { .x = bounds.x, .y = bounds.y, .width = width, .height = title_h };
-	g.radius = zoom > 0.0f ? look.radius / zoom : look.radius;
+	float radius     = ui::style_radius(look.radius);
+	g.radius = zoom > 0.0f ? radius / zoom : radius;
 	g.header = folder_header_band(bounds, title, look, zoom, collapsed);
 	float body_ratio = look.tab ? 0.42f : 0.25f;
 	float body_top   = bounds.y + title_h * body_ratio;

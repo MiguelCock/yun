@@ -334,19 +334,28 @@ fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 	rl::draw_rectangle_rounded_lines_ex(r, roundness_for(r, radius), 16, thickness, color);
 }
 
+fn float style_radius(float profile_radius)
+{
+	float user = math::clamp(g_corner_radius, 0.0f, 16.0f);
+	if (user <= 0.0f) return 0.0f;
+	float adjusted = profile_radius + (user - 6.0f);
+	if (adjusted < 0.0f) adjusted = 0.0f;
+	return pxf(adjusted);
+}
+
 fn float row_radius()
 {
-	return pxf(style::geometry().row_radius);
+	return style_radius(style::geometry().row_radius);
 }
 
 fn float style_panel_radius()
 {
-	return pxf(style::geometry().panel_radius);
+	return style_radius(style::geometry().panel_radius);
 }
 
 fn float style_card_radius()
 {
-	return pxf(style::geometry().card_radius);
+	return style_radius(style::geometry().card_radius);
 }
 
 fn RLColor style_editor_text()
@@ -549,7 +558,7 @@ fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 fn void focus_ring(Rect r)
 {
 	Theme* t = theme::current();
-	rect_contrast_ring(r, row_radius(), 2.0f, 1.0f, t.focus_ring, t);
+	rect_contrast_ring(r, row_radius(), 1.0f, 2.0f, t.focus_ring, t);
 }
 
 fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color, Theme* t)

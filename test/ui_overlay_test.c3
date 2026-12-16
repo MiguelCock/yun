@@ -184,3 +184,39 @@ fn void test_ansi_colors_adapt_to_panel_background()
 	RLColor fixed_bg = console::ansi_readable_color({ 30, 30, 30, 255 }, dark_bg);
 	assert(theme::contrast(fixed_bg, dark_bg) >= 4.5f);
 }
+fn void test_corner_radius_composes_with_style_profiles()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+
+		for (usz pi = 0; pi < OVERLAY_PRESETS.len; pi++)
+		{
+			skin::set_preset(OVERLAY_PRESETS[pi], settings::SettingLayer.PROJECT);
+			style::sync_chrome();
+			style::StyleGeometry geometry = style::geometry();
+			set_corner_radius(6.0f);
+			assert(panel_style().radius == pxf(geometry.panel_radius));
+			assert(style_panel_radius() == pxf(geometry.panel_radius));
+			assert(row_radius() == pxf(geometry.row_radius));
+			assert(style_card_radius() == pxf(geometry.card_radius));
+
+			set_corner_radius(10.0f);
+			assert(style_panel_radius() == pxf(geometry.panel_radius + 4.0f));
+			assert(row_radius() == pxf(geometry.row_radius + 4.0f));
+			assert(style_card_radius() == pxf(geometry.card_radius + 4.0f));
+
+			set_corner_radius(0.0f);
+			assert(panel_style().radius == 0.0f);
+			assert(style_panel_radius() == 0.0f);
+			assert(row_radius() == 0.0f);
+			assert(style_card_radius() == 0.0f);
+		}
+		set_corner_radius(6.0f);
+	};
+}

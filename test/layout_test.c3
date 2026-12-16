@@ -248,3 +248,25 @@ fn void test_folder_draw_visible_preserves_ring_owner()
 	assert(!folder_draw_visible(outside, visible, false));
 	assert(folder_draw_visible(outside, visible, true));
 }
+fn void test_folder_geometry_honors_corner_radius_setting()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_preset("clay", settings::SettingLayer.PROJECT);
+		style::FolderLook look = style::folder_look();
+		Rect bounds            = { .x = 0.0f, .y = 0.0f, .width = 400.0f, .height = 260.0f };
+		ui::set_corner_radius(6.0f);
+		assert(math::is_approx(folder_geometry(bounds, look, 1.0f, false).radius, look.radius, 0.001f));
+		ui::set_corner_radius(10.0f);
+		assert(math::is_approx(folder_geometry(bounds, look, 1.0f, false).radius, look.radius + 4.0f, 0.001f));
+		ui::set_corner_radius(0.0f);
+		assert(folder_geometry(bounds, look, 1.0f, false).radius == 0.0f);
+		ui::set_corner_radius(6.0f);
+	};
+}

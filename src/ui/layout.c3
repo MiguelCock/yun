@@ -152,7 +152,7 @@ fn PanelStyle panel_style()
 		.header_text = t.header_text,
 		.separator = t.separator,
 		.shadow = t.shadow,
-		.radius = pxf(geometry.panel_radius),
+		.radius = style_panel_radius(),
 		.surface = skin::SurfaceId.PANEL,
 		.shadow_enabled = false,
 		.docked_bottom = false,

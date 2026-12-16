@@ -103,6 +103,15 @@ fn void test_corner_radius()
 	set_corner_radius(-4.0f);
 	assert(corner_radius() == 0.0f);
 	set_corner_radius(6.0f);
+	assert(style_radius(0.0f) == 0.0f);
+	assert(style_radius(16.0f) == 16.0f);
+	set_corner_radius(10.0f);
+	assert(style_radius(0.0f) == 4.0f);
+	assert(style_radius(16.0f) == 20.0f);
+	set_corner_radius(0.0f);
+	assert(style_radius(16.0f) == 0.0f);
+	assert(style_radius(22.0f) == 0.0f);
+	set_corner_radius(6.0f);
 }
 fn void test_control_state()
 {
