@@ -6,6 +6,7 @@ import std::math;
 import yun::commands;
 import yun::keymap;
 import yun::mods;
+import yun::skin;
 import yun::theme;
 import yun::topbar;
 import yun::ui;
@@ -405,6 +406,57 @@ fn float draw_label(RLFont font, String label, String query, float x, float y, R
 	return cursor - x;
 }
 
+fn bool palette_has_backdrop_image()
+{
+	return skin::has_image(skin::SurfaceId.APP) || skin::has_image(skin::SurfaceId.PANEL);
+}
+
+fn ui::PanelStyle palette_panel_style()
+{
+	ui::PanelStyle style = ui::modal_style();
+	style.surface = skin::SurfaceId.PANEL;
+	if (palette_has_backdrop_image())
+	{
+		style.fill = ui::surface_with_alpha(style.fill, ui::SURFACE_PANEL_ALPHA);
+	}
+	return style;
+}
+
+fn ui::TextFieldStyle palette_field_style()
+{
+	ui::TextFieldStyle style = ui::text_field_style();
+	style.padding_x = (float)ui::px(8);
+	style.padding_y = (float)ui::px(5);
+	if (!palette_has_backdrop_image()) return style;
+	Theme* t = theme::current();
+	style.bg = ui::surface_with_alpha(style.bg, ui::SURFACE_CONTROL_ALPHA);
+	RLColor preview = theme::blend(style.bg, t.panel_bg);
+	style.text = theme::ensure_contrast(style.text, preview, 4.5f);
+	style.placeholder = theme::ensure_contrast(style.placeholder, preview, 3.2f);
+	style.caret = theme::ensure_contrast(style.caret, preview, 4.5f);
+	return style;
+}
+
+fn ui::ListRowStyle palette_row_style()
+{
+	ui::ListRowStyle style = ui::list_row_style();
+	if (!palette_has_backdrop_image()) return style;
+	Theme* t = theme::current();
+	style.hover = ui::surface_with_alpha(style.hover, ui::SURFACE_ROW_ALPHA);
+	style.pressed = ui::surface_with_alpha(style.pressed, ui::SURFACE_ROW_ALPHA);
+	style.selected = ui::surface_with_alpha(style.selected, ui::SURFACE_SELECTED_ALPHA);
+	style.disabled = ui::surface_with_alpha(style.disabled, ui::SURFACE_ROW_ALPHA);
+	RLColor hover_preview    = theme::blend(style.hover, t.panel_bg);
+	RLColor pressed_preview  = theme::blend(style.pressed, t.panel_bg);
+	RLColor selected_preview = theme::blend(style.selected, t.panel_bg);
+	style.text = theme::ensure_contrast(style.text, hover_preview, 4.5f);
+	style.text = theme::ensure_contrast(style.text, pressed_preview, 4.5f);
+	style.text = theme::ensure_contrast(style.text, t.panel_bg, 4.5f);
+	style.text_selected = theme::ensure_contrast(style.text_selected, selected_preview, 4.5f);
+	style.meta = theme::ensure_contrast(style.meta, t.panel_bg, 3.2f);
+	return style;
+}
+
 fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* keymap, RLFont font)
 {
 	if (!self.open)
@@ -416,13 +468,11 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion.offset(ui::pxf(6.0f));
-	ui::panel_draw(panel, ui::modal_style());
+	ui::panel_draw(panel, palette_panel_style());
 
 	Rect field = self.field_rect();
 	field.y -= self.motion.offset(ui::pxf(6.0f));
-	ui::TextFieldStyle field_style = ui::text_field_style();
-	field_style.padding_x = (float)ui::px(8);
-	field_style.padding_y = (float)ui::px(5);
+	ui::TextFieldStyle field_style = palette_field_style();
 	ui::text_field_draw(
 		font,
 		field,
@@ -460,7 +510,7 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 	}
 
 	String query               = self.query_view();
-	ui::ListRowStyle row_style = ui::list_row_style();
+	ui::ListRowStyle row_style = palette_row_style();
 	float row_h                = (float)ui::px(ROW_HEIGHT);
 	ui::ScrollList list = {
 		.bounds = {
@@ -513,6 +563,28 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		String shortcut = id >= 0 ? keymap.shortcut((commands::CommandId)id) : "";
 		if (shortcut.len > 0)
 		{
+			RLColor shortcut_color = row_style.meta;
+			if (palette_has_backdrop_image())
+			{
+				if (state == ui::ControlState.SELECTED || state == ui::ControlState.TOGGLED)
+				{
+					shortcut_color = row_style.text_selected;
+				}
+				else if (!enabled)
+				{
+					shortcut_color = row_style.text_disabled;
+				}
+				else if (state == ui::ControlState.HOVER || state == ui::ControlState.PRESSED)
+				{
+					RLColor fill    = ui::list_row_fill(state, row_style);
+					RLColor preview = theme::blend(fill, theme::current().panel_bg);
+					shortcut_color = theme::ensure_contrast(row_style.meta, preview, 3.2f);
+				}
+				else
+				{
+					shortcut_color = theme::ensure_contrast(row_style.meta, theme::current().panel_bg, 3.2f);
+				}
+			}
 			@pool()
 			{
 				ZString z      = shortcut.zstr_tcopy();
@@ -523,7 +595,7 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 					{ panel.x + panel.width - (float)ui::px(PADDING) - size[0], row_rect.y + (float)ui::px(6) },
 					(float)ui::tpx(14),
 					0.0f,
-					row_style.meta
+					shortcut_color
 				);
 			};
 		}

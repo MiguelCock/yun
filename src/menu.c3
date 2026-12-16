@@ -213,15 +213,39 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 	return -1;
 }
 
-fn void Menu.draw(&self)
+fn ui::PanelStyle menu_panel_style()
 {
-	if (!self.open) return;
-
-	Rect panel           = self.panel_rect();
 	Theme* t             = theme::current();
 	ui::PanelStyle style = ui::panel_style_for(skin::SurfaceId.MENU);
 	style.fill = t.panel_bg_alt;
 	style.shadow_enabled = true;
+	return style;
+}
+
+fn RLColor menu_selected_fill()
+{
+	Theme* t = theme::current();
+	return ui::surface_overlay_fill(t.panel_selected, ui::SURFACE_SELECTED_ALPHA, skin::SurfaceId.MENU);
+}
+
+fn RLColor menu_selected_text_color()
+{
+	Theme* t     = theme::current();
+	RLColor fill = menu_selected_fill();
+	if (((int)fill[3] & 0xFF) == 255) return t.selection_text;
+	RLColor backdrop = theme::blend(fill, t.panel_bg_alt);
+	return theme::ensure_contrast(t.selection_text, backdrop, 4.5f);
+}
+
+fn void Menu.draw(&self)
+{
+	if (!self.open) return;
+
+	Rect panel            = self.panel_rect();
+	Theme* t              = theme::current();
+	ui::PanelStyle style  = menu_panel_style();
+	RLColor selected_fill = menu_selected_fill();
+	RLColor selected_text = menu_selected_text_color();
 	ui::panel_draw(panel, style);
 	for (int i = 0; i < self.rows(); i++)
 	{
@@ -235,11 +259,10 @@ fn void Menu.draw(&self)
 					.width = panel.width - 4.0f,
 					.height = (float)ui::px(MENU_ROW_HEIGHT),
 				},
-				t.panel_selected
+				selected_fill
 			);
 		}
-		RLColor text_color = self.enabled[(sz)i]
-			? (i == self.selected ? t.selection_text : t.panel_text)
+		RLColor text_color = self.enabled[(sz)i] ? (i == self.selected ? selected_text : t.panel_text)
 			: t.panel_disabled;
 		rl::draw_text_ex(
 			ui::font(),

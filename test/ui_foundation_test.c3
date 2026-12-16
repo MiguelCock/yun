@@ -488,8 +488,12 @@ fn void test_surface_base_color()
 	RLColor fill  = { 10, 20, 30, 90 };
 	RLColor clear = surface_base_color(fill, false);
 	assert(same_rgba(clear, fill));
-	RLColor opaque = surface_base_color(fill, true);
-	assert(opaque[0] == 10 && opaque[1] == 20 && opaque[2] == 30 && opaque[3] == 255);
+	RLColor with_image = surface_base_color(fill, true);
+	assert(same_rgba(with_image, fill));
+	assert(surface_with_alpha(fill, -4)[3] == 0);
+	assert(surface_with_alpha(fill, 999)[3] == (char)255);
+	RLColor alpha = surface_with_alpha(fill, 172);
+	assert(alpha[0] == 10 && alpha[1] == 20 && alpha[2] == 30 && alpha[3] == (char)172);
 }
 
 fn void test_language_color_fallback_uses_theme_token()

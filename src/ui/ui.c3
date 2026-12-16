@@ -399,10 +399,30 @@ fn RLColor style_editor_diag_warning()
 	return theme::current().diag_warning;
 }
 
+const int SURFACE_PANEL_ALPHA        = 220;
+const int SURFACE_CONTROL_ALPHA      = 172;
+const int SURFACE_ROW_ALPHA          = 188;
+const int SURFACE_SELECTED_ALPHA     = 190;
+const int SURFACE_TOOLTIP_CHIP_ALPHA = 204;
+
+fn RLColor surface_with_alpha(RLColor fill, int alpha)
+{
+	if (alpha < 0) alpha = 0;
+	if (alpha > 255) alpha = 255;
+	fill[3] = (char)alpha;
+	return fill;
+}
+
 fn RLColor surface_base_color(RLColor fill, bool has_image)
 {
-	if (has_image) fill.a = 255;
+	(void)has_image;
 	return fill;
+}
+
+fn RLColor surface_overlay_fill(RLColor fill, int alpha, skin::SurfaceId surface)
+{
+	if (!skin::has_image(surface)) return fill;
+	return surface_with_alpha(fill, alpha);
 }
 
 fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
@@ -607,8 +627,12 @@ fn void draw_tooltip(RLFont font)
 	float chip_size  = (float)tpx(11);
 	float chip_pad   = pxf(5.0f);
 	float text_width = rl::measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
-	float chip_width = g_tooltip_shortcut.len > 0
-		? rl::measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
+	float chip_width = g_tooltip_shortcut.len > 0 ? rl::measure_text_ex(
+		font,
+		(ZString)g_tooltip_shortcut.ptr,
+		chip_size,
+		0.0f
+	)[0] + chip_pad * 2.0f
 		: 0.0f;
 	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
 	float height     = size + pxf(8.0f);
@@ -631,14 +655,25 @@ fn void draw_tooltip(RLFont font)
 			.width = chip_width,
 			.height = height - pxf(8.0f),
 		};
-		rounded_rect(chip, row_radius(), t.tooltip_shortcut_bg);
+		RLColor chip_fill = surface_overlay_fill(
+			t.tooltip_shortcut_bg,
+			SURFACE_TOOLTIP_CHIP_ALPHA,
+			skin::SurfaceId.PANEL
+		);
+		rounded_rect(chip, row_radius(), chip_fill);
+		RLColor chip_text = t.tooltip_shortcut_text;
+		if (((int)chip_fill[3] & 0xFF) != 255)
+		{
+			RLColor preview = theme::blend(chip_fill, t.tooltip_bg);
+			chip_text = theme::ensure_contrast(chip_text, preview, 4.5f);
+		}
 		rl::draw_text_ex(
 			font,
 			(ZString)g_tooltip_shortcut.ptr,
 			{ chip.x + chip_pad, chip.y + (chip.height - chip_size) / 2.0f },
 			chip_size,
 			0.0f,
-			t.tooltip_shortcut_text
+			chip_text
 		);
 	}
 }
@@ -724,8 +759,8 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 			{ area.x + (area.width - title_w) * 0.5f, y },
 			title_size,
 			0.0f,
-			theme::current().panel_dim
-		);
+			theme::current()
+			.panel_dim);
 		if (hint.len > 0)
 		{
 			ZString hint_z = hint.zstr_tcopy();
@@ -736,8 +771,8 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 				{ area.x + (area.width - hint_w) * 0.5f, y + title_size + gap },
 				hint_size,
 				0.0f,
-				theme::current().panel_disabled
-			);
+				theme::current()
+				.panel_disabled);
 		}
 	};
 }

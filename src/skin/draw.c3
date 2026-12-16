@@ -49,16 +49,25 @@ fn int animated_frame(double now, int frame_count, float fps, float speed, bool 
 	return frame;
 }
 
+fn RLColor surface_image_tint(SurfaceConfig cfg)
+{
+	RLColor tint = cfg.tint;
+	float alpha  = (float)((int)tint.a & 0xFF) * cfg.opacity;
+	if (alpha < 0.0f) alpha = 0.0f;
+	if (alpha > 255.0f) alpha = 255.0f;
+	tint.a = (char)((int)alpha);
+	return tint;
+}
+
 fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
 {
 	if (!entry.ok || entry.frames.len() == 0) return false;
 	int frame = animated_frame(rl::get_time(), (int)entry.frames.len(), cfg.fps, cfg.speed, ui::reduced_motion());
 	RLTexture2D tex = entry.frames[frame];
 	int frame_height = tex.height;
-	RLColor tint = cfg.tint;
-	tint.a = (char)((float)((int)tint.a & 0xFF) * cfg.opacity);
+	RLColor tint = surface_image_tint(cfg);
 	Rect source = { 0.0f, 0.0f, (float)tex.width, (float)frame_height };
-	Rect draw   = dest;
+	Rect draw = dest;
 	if (cfg.fit == SurfaceFit.COVER)
 	{
 		Rect crop = cover_source(tex.width, frame_height, dest);
