@@ -140,6 +140,31 @@ expected=(
 	skin
 	image-picker
 	wallpaper
+	grid-dots
+	grid-crosses
+	grid-diamonds
+	style-paper
+	style-blueprint
+	panel-paper
+	panel-blueprint
+	style-terminal
+	panel-terminal
+	style-paper-light
+	style-blueprint-light
+	style-terminal-light
+	panel-paper-light
+	folder-far
+	focus-backdrop
+	menu-image
+	palette-image
+	card-surfaces
+	minimap-zoom
+	arrows-closed
+	closed-cards
+	grid-custom
+	grid-custom-dots
+	focus-git-panel
+	focus-connections
 )
 
 for name in "${expected[@]}"; do

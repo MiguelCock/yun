@@ -8,7 +8,8 @@ titles, top bar, panels, minimap, focus backdrop, menus, and console.
 
 Open **Settings > Skin** with `Ctrl+,` and then `Ctrl+9`, or use the command
 palette. The Skin page edits presets, card/folder styles, closed height,
-language colours, card layout, and every surface image.
+language colours, card layout, and every surface image, including opacity and
+FPS.
 
 ## Image surfaces
 
@@ -18,26 +19,35 @@ For the selected surface you can edit:
 | --- | --- | --- |
 | `Image` | path | Image or GIF to draw |
 | `Fit` | `cover`, `contain`, `stretch`, `tile` | How the image fills the surface |
-| `Opacity` | `0.0`–`1.0` | Blend against the surface base colour |
+| `Opacity` | `0.0`–`1.0` | Image opacity (default `0.25`) |
 | `Tint` | `#rrggbb` / `#rrggbbaa` | Multiplies the image colour |
 | `Scrim` | `#rrggbbaa` | Readability overlay drawn above the image |
 | `Speed` | number | GIF playback speed multiplier |
-| `FPS` | number | GIF playback frame rate |
+| `FPS` | `1`–`120` | GIF playback frame rate (default `24`) |
 
-Images are drawn over an opaque surface colour, so reducing opacity does not
-expose cards or the grid behind the surface.
+Surface images default to **25% opacity**, and animated images default to **24
+FPS**. Both are configurable per surface on the Skin page or with `opacity` and
+`fps` in `config.json`, clamped to `0.0`–`1.0` and `1`–`120`; project values
+override global values. Images are composited over the surface fill; translucent
+fills such as image-backed overlays can blend with the canvas behind
+them. A `card_editor` image replaces the generic `card` image while a card is
+open, and `closed_card` replaces it while closed; `card_title` stays an
+independent title overlay.
 
 ## Picking an image
 
 Type or paste a path into `Image`, drag a file onto the field, or choose
-**Browse for image…**. The picker starts at the current image folder, lists
-folders first, and filters to supported image extensions. Use the arrow keys or
+**Browse for image…**. The picker starts in the images folder when present
+(`<project>/images` for project scope, `<config dir>/yun/images` globally),
+falls back to that scope's configured image folder, its base folder, or the
+project root/config folder, lists folders first, and filters to supported image
+extensions. Use the arrow keys or
 the mouse wheel to move, `Enter` or double-click to choose, `Backspace` or the
 `..` row to go up, and `Esc` to cancel.
 
 The preview pane shows the selected image, its filename, and dimensions. GIF
 previews show the first frame; the surface itself animates using `Speed` and
-`FPS`.
+`FPS` (default 24 FPS).
 
 ## Performance and scope
 
@@ -55,13 +65,42 @@ want the full theme everywhere.
 
 Skins are stored under `"skin"` in the global config
 (`<config dir>/yun/config.json`) or a project `.yun/config.json`. Project
-values override global values field-by-field. See the
+values override global values field-by-field, and unset surface values use the
+defaults of 0.25 opacity and 24 FPS. See the
 [skins technical reference](../skin.md) for the full schema, presets, and
 style options.
 
-## More customization
+## Style profiles
 
-Card styles (`flat`, `paper`, `glass`), folder styles (`classic`, `explorer`,
-`tray`), closed card height, language colours, and card layout (`grid`, `deck`,
-`fan`) are also on the Skin page. Use **Relayout Canvas** (`Ctrl+Alt+L`) after
-changing the card layout.
+Presets choose a complete visual language for the app chrome, Settings,
+overlays, top bar, panels, controls, cards, and folders. Presets resolve their
+colours from the active theme (light or dark) with readable text and selection
+tokens instead of replacing the theme with fixed colours:
+
+- `classic` — clean minimal flat cards and chrome using theme-native colours.
+- `paper` — warm stationery chrome, manila folder boxes, paper cards, shadows,
+  and role-specific closed covers derived from the theme palette.
+- `blueprint` — blueprint-tinted drafting sheets and flat-file boxes with sharp
+  corners, margin ticks, and title blocks.
+- `terminal` — green-tinted CRT boxes with subtle bezel motifs, terminal-panel
+  folders, and theme-derived syntax.
+
+Every preset follows the active theme's complete palette (nearest official
+colors where a theme lacks a hue; presets may mix, tint, and contrast-adjust
+palette roles for their material) and light/dark polarity for both UI chrome
+and code content: light themes use light surfaces
+with dark paired ink and dark themes use dark surfaces with light paired ink
+throughout panels, cards, editors, syntax, diagnostics, Markdown, gutters,
+selection, and language accents. Card styles (`flat`, `paper`, `blueprint`,
+`terminal`), folder silhouettes (`classic`, `explorer` file folder, `tray` desk
+tray, `box` archive box), closed card height, folded closed-card treatments
+(dog-ear/crease with a distinct material per card style), language colours for
+mapped code/document/config cards, and card layout (`grid`, `deck`, `fan`) are
+also on the Skin page. Saved configurations that reference the removed `glass`
+or `clay` styles load as `classic`/`flat`. Card style overrides are independent
+of the chrome preset, and folder material follows the preset while folders use
+the selected silhouette. Folder shells reserve visible interior space, selected
+items stay outlined at every zoom level, and file cards distinguish folders,
+code, documents, images, configs, and secret-looking files with distinct glyphs
+and covers. Secret styling is only a visual cue. Use **Relayout Canvas**
+(`Ctrl+Alt+L`) after changing the card layout.

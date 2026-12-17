@@ -4,11 +4,19 @@ import raylib6::rl;
 import std::collections::object;
 import std::encoding::json;
 import std::io::path;
+import yun::browser;
+import yun::canvas;
 import yun::commands;
 import yun::config;
+import yun::connections;
+import yun::console;
+import yun::git;
 import yun::input;
 import yun::keymap;
 import yun::palette;
+import yun::project;
+import yun::prompt;
+import yun::search;
 import yun::settings;
 import yun::test_support;
 
@@ -414,5 +422,166 @@ fn void test_input_script_asset_parses()
 			if (kind == InputScriptCommandKind.QUIT) saw_quit = true;
 		}
 		assert(saw_wait && saw_snapshot && saw_overlay && saw_quit);
+	};
+}
+fn void test_panel_toggle_commands_close_visible_panels()
+{
+	@pool()
+	{
+		App app              = { };
+		UiMode mode          = UiMode.MOVE;
+		UiMode console_saved = UiMode.MOVE;
+		UiMode scm_saved     = UiMode.MOVE;
+		bool project_open    = true;
+		console::ConsoleManager manager;
+		manager.init(tmem);
+		defer manager.destroy();
+		git::Panel git_panel;
+		git_panel.init(tmem);
+		defer git_panel.destroy();
+		connections::Connections connections;
+		connections.init(tmem);
+		defer connections.destroy();
+		app.console_manager = &manager;
+		app.console_panel = manager.active_panel();
+		app.git_panel = &git_panel;
+		app.connections = &connections;
+		app.ui_mode = &mode;
+		app.console_saved_mode = &console_saved;
+		app.scm_saved_mode = &scm_saved;
+		app.project_open = &project_open;
+
+		// Console opens/focuses, then closes even if focus moved away from the console mode.
+		run_command(commands::CommandId.TOGGLE_CONSOLE, &app);
+		assert(manager.visible);
+		assert(mode == UiMode.CONSOLE);
+		assert(console_saved == UiMode.MOVE);
+		mode = UiMode.MOVE;
+		run_command(commands::CommandId.TOGGLE_CONSOLE, &app);
+		assert(!manager.visible);
+		assert(mode == UiMode.MOVE);
+
+		console_saved = UiMode.EDIT;
+		manager.open();
+		mode = UiMode.CONSOLE;
+		run_command(commands::CommandId.TOGGLE_CONSOLE, &app);
+		assert(!manager.visible);
+		assert(mode == UiMode.EDIT);
+
+		// Git opens/focuses, then closes even if focus moved away from SCM mode.
+		mode = UiMode.MOVE;
+		run_command(commands::CommandId.TOGGLE_SCM, &app);
+		assert(git_panel.visible);
+		assert(mode == UiMode.SCM);
+		assert(scm_saved == UiMode.MOVE);
+		mode = UiMode.MOVE;
+		run_command(commands::CommandId.TOGGLE_SCM, &app);
+		assert(!git_panel.visible);
+		assert(mode == UiMode.MOVE);
+
+		scm_saved = UiMode.EDIT;
+		git_panel.open();
+		mode = UiMode.SCM;
+		run_command(commands::CommandId.TOGGLE_SCM, &app);
+		assert(!git_panel.visible);
+		assert(mode == UiMode.EDIT);
+
+		// Connections button toggles the panel as a project-scoped overlay.
+		run_command(commands::CommandId.TOGGLE_CONNECTIONS, &app);
+		assert(connections.open);
+		run_command(commands::CommandId.TOGGLE_CONNECTIONS, &app);
+		assert(!connections.open);
+	};
+}
+fn void test_focus_blocks_canvas_navigation_commands()
+{
+	@pool()
+	{
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		Project project;
+		project.init(tmem);
+		int index = project.append_card("/root/a.c3", { 0.0f, 0.0f });
+		assert(index == 0);
+		Canvas canvas;
+		canvas.init();
+		canvas.target = {
+			.offset = { 400.0f, 300.0f },
+			.target = { 10.0f, 20.0f },
+			.rotation = 0.0f,
+			.zoom = 1.0f,
+		};
+		canvas.camera = canvas.target;
+		App app = { .project = &project, .canvas = &canvas };
+
+		project.focus_card = 0;
+		project.focused = 0;
+		canvas.target.zoom = 2.0f;
+		canvas.camera.zoom = 2.0f;
+		canvas.target.target = { 10.0f, 20.0f };
+		float zoom       = canvas.target.zoom;
+		RLVector2 target = canvas.target.target;
+		run_command(commands::CommandId.PAN_LEFT, &app);
+		run_command(commands::CommandId.PAN_RIGHT, &app);
+		run_command(commands::CommandId.PAN_UP, &app);
+		run_command(commands::CommandId.PAN_DOWN, &app);
+		run_command(commands::CommandId.ZOOM_IN, &app);
+		run_command(commands::CommandId.ZOOM_OUT, &app);
+		run_command(commands::CommandId.ZOOM_RESET, &app);
+		run_command(commands::CommandId.ZOOM_FIT, &app);
+		run_command(commands::CommandId.MINIMAP_FOCUS, &app);
+		assert(canvas.target.zoom == zoom);
+		assert(canvas.target.target[0] == target[0] && canvas.target.target[1] == target[1]);
+
+		project.focus_card = -1;
+		project.focused = -1;
+		canvas.target.zoom = 1.0f;
+		canvas.target.target = { 0.0f, 0.0f };
+		float step = canvas::settings().key_pan_step;
+		run_command(commands::CommandId.PAN_LEFT, &app);
+		assert(canvas.target.target[0] == -step && canvas.target.target[1] == 0.0f);
+		run_command(commands::CommandId.PAN_DOWN, &app);
+		assert(canvas.target.target[1] == step);
+		run_command(commands::CommandId.ZOOM_IN, &app);
+		assert(canvas.target.zoom > 1.0f);
+		run_command(commands::CommandId.ZOOM_RESET, &app);
+		assert(canvas.target.zoom == 1.0f);
+		canvas.target.target = { 999.0f, 999.0f };
+		run_command(commands::CommandId.MINIMAP_FOCUS, &app);
+		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		project.destroy();
+	};
+}
+
+fn void test_topbar_overlay_toggle_commands()
+{
+	@pool()
+	{
+		App app = { };
+		Prompt prompt;
+		prompt.init();
+		Browser browser;
+		browser.init(tmem);
+		defer browser.destroy();
+		Search search     = { };
+		bool project_open = true;
+		int pending_kind  = 0;
+		app.name_prompt = &prompt;
+		app.browser = &browser;
+		app.search = &search;
+		app.project_open = &project_open;
+		app.pending_kind = &pending_kind;
+
+		prompt.open_with("New file", "");
+		run_command(commands::CommandId.NEW_FILE, &app);
+		assert(!prompt.open);
+
+		browser.open = true;
+		run_command(commands::CommandId.OPEN, &app);
+		assert(!browser.open);
+
+		search.open = true;
+		run_command(commands::CommandId.SEARCH_REPLACE_PROJECT, &app);
+		assert(!search.open);
 	};
 }

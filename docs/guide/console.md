@@ -7,7 +7,7 @@ scrollable sessions.
 
 ## Command runner
 
-Open with `Ctrl+J`, type a command, and press `Enter`. `Up`/`Down` walk history;
+Open with `Ctrl+J`, the top-bar Console button, type a command, and press `Enter`. The top-bar button closes the panel when it is visible. `Up`/`Down` walk history;
 a typed prefix shows matching history as ghost text, and `Right`/`End`/`Tab`
 accepts it.
 

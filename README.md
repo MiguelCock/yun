@@ -130,7 +130,7 @@ executable, or point `YUN_GRAMMAR_DIR` at a grammar directory.
 
 ### Build from source
 
-Requires the external `c3c` compiler (tested with **0.8.4**). On Linux install
+Requires the external `c3c` compiler (tested with **0.8.7**). On Linux install
 `libx11-dev libxrandr-dev libxinerama-dev libxi-dev libxcursor-dev libgl1-mesa-dev`.
 
 ```sh
@@ -233,8 +233,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.6.1
+git push origin v0.6.1
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives

@@ -13,8 +13,8 @@ import yun::vim;
 
 const int ROOT_FOLDER               = -1;
 const double POLL_SECONDS           =  1.0;
-const float CLUSTER_PADDING         =  24.0f;
-const float CLUSTER_TITLE_HEIGHT    =  30.0f;
+const float CLUSTER_PADDING         =  34.0f;
+const float CLUSTER_TITLE_HEIGHT    =  38.0f;
 const float CLUSTER_COLLAPSED_WIDTH =  240.0f;
 const float CLUSTER_COLLAPSED_BODY  =  140.0f;
 const float CLUSTER_GAP             =  16.0f;
@@ -165,6 +165,9 @@ struct Project
 	RLCamera2D focus_saved_target;
 	float focus_screen_w;
 	float focus_screen_h;
+	float focus_right_reserve;
+	float focus_left_panel_dock;
+	float focus_right_obstacle;
 	spatial::Grid grid;
 	bool grid_dirty;
 	bool content_bounds_valid;
@@ -225,6 +228,9 @@ fn void Project.init(&self, Allocator allocator)
 	self.focus_saved_focused = -1;
 	self.focus_screen_w = 0.0f;
 	self.focus_screen_h = 0.0f;
+	self.focus_right_reserve = 0.0f;
+	self.focus_left_panel_dock = 0.0f;
+	self.focus_right_obstacle = 0.0f;
 	self.grid.init(allocator, spatial::CELL_SIZE);
 	self.grid_dirty = true;
 	self.content_bounds_valid = false;

@@ -9,7 +9,7 @@ and imported cards.
 
 - An arrow starts at the importing file and ends at the resolved project file.
 - Arrow paths are orthogonal: horizontal and vertical segments with 90-degree
-  turns.
+  turns connected by rounded joins.
 - Hovering an arrow shows the import specifier, source file/line, and target.
 - Clicking an arrow jumps to its source or target.
 - Imports that resolve outside the project — standard library, third-party
@@ -17,9 +17,21 @@ and imported cards.
 
 ## Related arrows
 
-By default, only arrows touching the selected, focused, or hovered card are
-shown. This keeps a large canvas readable. Disable `arrows.related_only` to draw
-every visible file-to-file arrow.
+The top-bar arrows button (or `Ctrl+Shift+A`) cycles connection display
+through four states:
+
+- **Off** — no arrows.
+- **Related** — arrows touching the selected, focused, or hovered card only
+  (default).
+- **All** — every resolved file-to-file arrow, drawn beneath cards.
+- **All on top** — every resolved file-to-file arrow, drawn above cards and
+  folders.
+
+The button uses a muted, accent, or warning tint (All and All on top share the
+warning tint). The same
+states map onto the `arrows.enabled`, `arrows.related_only`, and
+`arrows.draw_on_top` settings, so they persist across restarts. Closed cards
+use their effective closed bounds for arrow endpoints.
 
 ## Zoom and density
 

@@ -39,6 +39,7 @@ struct ImportSettings
 {
 	bool enabled;
 	bool related_only;
+	bool draw_on_top;
 	float min_zoom;
 	bool labels;
 	float line_thickness;
@@ -66,11 +67,13 @@ enum ArrowMode : int
 	OFF,
 	RELATED,
 	ALL,
+	ALL_ON_TOP,
 }
 
 const ImportSettings DEFAULT_SETTINGS = {
 	.enabled = true,
 	.related_only = true,
+	.draw_on_top = false,
 	.min_zoom = 0.05f,
 	.labels = true,
 	.line_thickness = 2.0f,
@@ -94,6 +97,7 @@ fn ImportSettings settings()
 fn ArrowMode mode()
 {
 	if (!g_import_settings.enabled) return ArrowMode.OFF;
+	if (g_import_settings.draw_on_top) return ArrowMode.ALL_ON_TOP;
 	return g_import_settings.related_only ? ArrowMode.RELATED : ArrowMode.ALL;
 }
 
@@ -107,6 +111,8 @@ fn String mode_name()
 			return "related";
 		case ArrowMode.ALL:
 			return "all";
+		case ArrowMode.ALL_ON_TOP:
+			return "all on top";
 	}
 }
 
@@ -117,35 +123,49 @@ fn void cycle_mode()
 		case ArrowMode.OFF:
 			g_import_settings.enabled = true;
 			g_import_settings.related_only = true;
+			g_import_settings.draw_on_top = false;
 		case ArrowMode.RELATED:
 			g_import_settings.enabled = true;
 			g_import_settings.related_only = false;
+			g_import_settings.draw_on_top = false;
 		case ArrowMode.ALL:
+			g_import_settings.enabled = true;
+			g_import_settings.related_only = false;
+			g_import_settings.draw_on_top = true;
+		case ArrowMode.ALL_ON_TOP:
 			g_import_settings.enabled = false;
 			g_import_settings.related_only = true;
+			g_import_settings.draw_on_top = false;
 	}
 }
 
-bool g_draw_on_top = false;
-
 fn bool draw_on_top()
 {
-	return g_draw_on_top;
+	return mode() == ArrowMode.ALL_ON_TOP;
 }
 
 fn void set_draw_on_top(bool enabled)
 {
-	g_draw_on_top = enabled;
+	g_import_settings.draw_on_top = enabled;
+	if (enabled)
+	{
+		g_import_settings.enabled = true;
+		g_import_settings.related_only = false;
+	}
 }
 
 fn void reset_settings()
 {
 	g_import_settings = DEFAULT_SETTINGS;
-	g_draw_on_top = false;
 }
 
 fn void set_settings(ImportSettings value)
 {
+	if (value.draw_on_top)
+	{
+		value.enabled = true;
+		value.related_only = false;
+	}
 	if (value.line_thickness < 0.0f) value.line_thickness = 0.0f;
 	if (value.hover_thickness < 0.0f) value.hover_thickness = 0.0f;
 	if (value.arrowhead_size < 0.0f) value.arrowhead_size = 0.0f;
@@ -1492,7 +1512,6 @@ fn bool resolve_import_with_index(
 	{
 		case language::Language.C:
 		case language::Language.CPP:
-
 			{
 				if (angled) return false;
 				if (push_if(
@@ -1515,7 +1534,6 @@ fn bool resolve_import_with_index(
 		case language::Language.JAVASCRIPT:
 		case language::Language.TYPESCRIPT:
 		case language::Language.TSX:
-
 			{
 				if (kind.len > 0 && kind.compare_to("require") != 0 && kind.compare_to("import") != 0) return false;
 				if (specifier[0] == '.')
@@ -1551,7 +1569,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.PYTHON:
-
 			{
 				if (specifier[0] == '.')
 				{
@@ -1575,7 +1592,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.C3:
-
 			{
 				if (resolve_module_targets(index, files, allocator, specifier, out_targets)) return true;
 				String rel = module_rel(allocator, specifier);
@@ -1583,7 +1599,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.SOL:
-
 			{
 				if (specifier.starts_with("std::")) return false;
 				if (resolve_module_targets(index, files, allocator, specifier, out_targets)) return true;
@@ -1591,7 +1606,6 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".sol" }, "", out_targets);
 			}
 		case language::Language.GO:
-
 			{
 				String rel = specifier;
 				if (ctx.go_module.len > 0 && specifier.len >= ctx.go_module.len
@@ -1618,7 +1632,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.RUST:
-
 			{
 				if (specifier.contains("::"))
 				{
@@ -1643,7 +1656,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.ZIG:
-
 			{
 				if (kind.len > 0 && kind.compare_to("@import") != 0 && kind.compare_to("import") != 0) return false;
 				if (push_if(
@@ -1664,7 +1676,6 @@ fn bool resolve_import_with_index(
 				return false;
 			}
 		case language::Language.ODIN:
-
 			{
 				if (specifier.contains(":")) return false;
 				return try_root(
@@ -1692,7 +1703,6 @@ fn bool resolve_import_with_index(
 				);
 			}
 		case language::Language.V:
-
 			{
 				if (!specifier.contains(".") && !specifier.contains("/")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
@@ -1707,7 +1717,6 @@ fn bool resolve_import_with_index(
 				) || any_file_under(paths, allocator, string::format(allocator, "%s/%s", dir, rel), ".v", out_targets);
 			}
 		case language::Language.NIM:
-
 			{
 				if (line_starts(specifier, "std/")) return false;
 				String rel = replace_seps(allocator, specifier, '/', '.', '/');
@@ -1715,21 +1724,18 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".nim" }, "", out_targets);
 			}
 		case language::Language.JAVA:
-
 			{
 				if (specifier.starts_with("java.") || specifier.starts_with("javax.")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				return try_module_drop(paths, allocator, roots, rel, { ".java" }, "", out_targets);
 			}
 		case language::Language.KOTLIN:
-
 			{
 				if (specifier.starts_with("kotlin.")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				return try_module_drop(paths, allocator, roots, rel, { ".kt", ".kts" }, "", out_targets);
 			}
 		case language::Language.SCALA:
-
 			{
 				String spec = trim_spaces(specifier);
 				if (line_starts(spec, "import ")) spec = trim_spaces(spec[7:spec.len - 7]);
@@ -1738,14 +1744,12 @@ fn bool resolve_import_with_index(
 				return try_module_drop(paths, allocator, roots, rel, { ".scala", ".sc" }, "", out_targets);
 			}
 		case language::Language.C_SHARP:
-
 			{
 				if (specifier.starts_with("System")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				return try_module_drop(paths, allocator, roots, rel, { ".cs" }, "", out_targets);
 			}
 		case language::Language.CSS:
-
 			{
 				return try_root(
 					paths,
@@ -1758,14 +1762,12 @@ fn bool resolve_import_with_index(
 				) || try_roots(paths, allocator, roots, specifier, { "", ".css" }, "", out_targets);
 			}
 		case language::Language.HTML:
-
 			{
 				if (kind.len > 0 && kind.compare_to("src") != 0 && kind.compare_to("href") != 0) return false;
 				if (specifier.starts_with("http") || specifier.starts_with("//")) return false;
 				return try_root(paths, allocator, dir, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.LUA:
-
 			{
 				if (kind.len > 0 && kind.compare_to("require") != 0) return false;
 				String rel = module_rel(allocator, specifier);
@@ -1784,7 +1786,6 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".lua" }, "init.lua", out_targets);
 			}
 		case language::Language.PHP:
-
 			{
 				if (specifier.contains("\\"))
 				{
@@ -1810,7 +1811,6 @@ fn bool resolve_import_with_index(
 				return try_root(paths, allocator, dir, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.RUBY:
-
 			{
 				String rel = specifier;
 				if (kind.compare_to("require_relative") == 0)
@@ -1821,13 +1821,11 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, roots, rel, { ".rb" }, "", out_targets);
 			}
 		case language::Language.R:
-
 			{
 				if (kind.len > 0 && kind.compare_to("source") != 0 && kind.compare_to("sys.source") != 0) return false;
 				return try_root(paths, allocator, dir, specifier, { ".R", ".r", "" }, "", out_targets);
 			}
 		case language::Language.JULIA:
-
 			{
 				if (kind.len > 0)
 				{
@@ -1847,7 +1845,6 @@ fn bool resolve_import_with_index(
 				);
 			}
 		case language::Language.HASKELL:
-
 			{
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
 				List{String} hs;
@@ -1857,14 +1854,12 @@ fn bool resolve_import_with_index(
 				return try_roots(paths, allocator, hs.entries[0:hs.len()], rel, { ".hs", ".lhs" }, "", out_targets);
 			}
 		case language::Language.GLEAM:
-
 			{
 				if (specifier.starts_with("gleam/")) return false;
 				String rel = module_rel(allocator, specifier);
 				return try_roots(paths, allocator, roots, rel, { ".gleam" }, "", out_targets);
 			}
 		case language::Language.ERLANG:
-
 			{
 				if (kind.compare_to("include_lib") == 0) return false;
 				return try_root(
@@ -1878,7 +1873,6 @@ fn bool resolve_import_with_index(
 				) || try_roots(paths, allocator, roots, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.ELIXIR:
-
 			{
 				if (kind.len > 0 && kind.compare_to(
 					"alias"
@@ -1890,7 +1884,6 @@ fn bool resolve_import_with_index(
 				return try_module_drop(paths, allocator, roots, rel, { ".ex", ".exs" }, "", out_targets);
 			}
 		case language::Language.DART:
-
 			{
 				if (specifier.starts_with("dart:")) return false;
 				if (specifier.starts_with("package:"))
@@ -2030,6 +2023,13 @@ fn void ImportIndex.ensure_module_index(&self)
 	self.module_index_valid = true;
 }
 
+fn bool same_import_statement(ImportRef* a, ImportRef* b)
+{
+	return a.angled == b.angled && a.line == b.line && a.column == b.column && a.specifier.compare_to(
+		b.specifier
+	) == 0 && a.kind.compare_to(b.kind) == 0;
+}
+
 fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[] all_files, CardImports* file)
 {
 	language::Language language = language::language_for_path((String)file.path);
@@ -2041,11 +2041,28 @@ fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[]
 	roots_for(tmem, ctx.root, (String)file.path, &roots);
 	String[] root_view = roots.entries[0:roots.len()];
 
-	List{ImportRef} next;
-	next.init(self.allocator);
+	List{ImportRef} statements;
+	statements.init(self.allocator);
 	for (sz r = 0; r < file.imports.len(); r++)
 	{
 		ImportRef* ref = &file.imports[r];
+		bool seen      = false;
+		for (sz s = 0; s < statements.len(); s++)
+		{
+			if (same_import_statement(ref, statements.get_ref(s)))
+			{
+				seen = true;
+				break;
+			}
+		}
+		if (!seen) statements.push(*ref);
+	}
+
+	List{ImportRef} next;
+	next.init(self.allocator);
+	for (sz r = 0; r < statements.len(); r++)
+	{
+		ImportRef* ref = statements.get_ref(r);
 		List{String} targets;
 		targets.init(tmem);
 		bool ok = resolve_import_with_index(
@@ -2094,6 +2111,7 @@ fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[]
 		}
 		targets.free();
 	}
+	statements.free();
 	free_refs(self.allocator, &file.imports);
 	file.imports.free();
 	file.imports = next;
@@ -2103,14 +2121,14 @@ fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[]
 
 fn void ImportIndex.resolve_all(&self, project::Project* project)
 {
-	@pool()
+	CardImports[] all_files = self.files.entries[0:self.files.len()];
+	for (sz i = 0; i < self.files.len(); i++)
 	{
-		CardImports[] all_files = self.files.entries[0:self.files.len()];
-		for (sz i = 0; i < self.files.len(); i++)
+		@pool()
 		{
 			self.resolve_file(project, all_files, &self.files[i]);
-		}
-	};
+		};
+	}
 	self.edges_dirty = true;
 }
 

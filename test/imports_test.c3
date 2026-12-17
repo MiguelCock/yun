@@ -2,12 +2,15 @@ module yun::imports @test;
 
 import std::collections::list;
 import std::collections::map;
+import std::core::dstring;
 import std::io::path;
 import std::math;
 import raylib6::rl;
 import tree_sitter;
+import yun::index_cache;
 import yun::language;
 import yun::project;
+import yun::skin;
 import yun::test_support;
 
 fn void test_extract_c3_module_and_imports()
@@ -874,8 +877,7 @@ fn void test_fixture_resolution()
 					if (targets[t].compare_to(want) == 0) found = true;
 				}
 				assert(ok
-					&& found, "fixture %s: %s -> %s failed (ok=%b found=%b targets=%d)", c
-						.dir, c.specifier, c.target, ok, found, targets.len());
+					&& found, "fixture %s: %s -> %s failed (ok=%b found=%b targets=%d)", c.dir, c.specifier, c.target, ok, found, targets.len());
 				matched = true;
 				break;
 			}
@@ -1192,7 +1194,8 @@ fn void test_orthogonal_routes_make_right_angles()
 		assert(route.points[(usz)route.count - 1][1] == 0.0f);
 
 		p.cards[b].rect = { .x = 20.0f, .y = 20.0f, .width = 100.0f, .height = 80.0f };
-		assert(!edge_route(&p, &edge, 1.0f, &route));
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert_orthogonal(&route);
 		p.destroy();
 	};
 }
@@ -1204,20 +1207,28 @@ fn void test_draw_on_top_toggle()
 	set_draw_on_top(false);
 	assert(!draw_on_top());
 }
-fn void test_arrow_mode_cycles_off_related_all()
+fn void test_arrow_mode_cycles_off_related_all_and_on_top()
 {
 	defer test_support::reset_imports();
 	ImportSettings s = settings();
 	s.enabled = false;
 	s.related_only = true;
+	s.draw_on_top = false;
 	set_settings(s);
 	assert(mode() == ArrowMode.OFF);
 	cycle_mode();
 	assert(mode() == ArrowMode.RELATED);
+	assert(!draw_on_top());
 	cycle_mode();
 	assert(mode() == ArrowMode.ALL);
+	assert(!draw_on_top());
+	cycle_mode();
+	assert(mode() == ArrowMode.ALL_ON_TOP);
+	assert(draw_on_top());
+	assert(mode_name().compare_to("all on top") == 0);
 	cycle_mode();
 	assert(mode() == ArrowMode.OFF);
+	assert(!draw_on_top());
 }
 fn void test_import_route_cache_hits_and_tracks_moves()
 {
@@ -1420,6 +1431,182 @@ fn void test_import_module_index_resolution_and_invalidation()
 	};
 }
 
+fn void test_import_resolution_is_idempotent()
+{
+	@pool()
+	{
+		project::Project p;
+		p.init(mem);
+		defer p.destroy();
+		if (p.root.len) p.root.free(mem);
+		p.root = (Path)"/root".copy(mem);
+		(void)p.append_card("/root/a.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/b.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/c.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/d.c3", { 0.0f, 0.0f });
+		(void)p.append_card("/root/t.c3", { 0.0f, 0.0f });
+
+		ImportIndex index;
+		index.init(mem);
+		defer index.destroy();
+		index.refresh_card_paths(&p);
+
+		List{ImportRef} refs_a;
+		refs_a.init(mem);
+		refs_a.push(
+			{
+				.specifier = "app::util".copy(mem),
+				.kind = "import".copy(mem),
+				.line = 1,
+				.column = 0,
+			}
+		);
+		index.store("/root/a.c3", &refs_a, "app::app".copy(mem), false);
+
+		List{ImportRef} refs_b;
+		refs_b.init(mem);
+		index.store("/root/b.c3", &refs_b, "app::util".copy(mem), false);
+		List{ImportRef} refs_c;
+		refs_c.init(mem);
+		index.store("/root/c.c3", &refs_c, "app::util".copy(mem), false);
+		List{ImportRef} refs_d;
+		refs_d.init(mem);
+		index.store("/root/d.c3", &refs_d, "app::util".copy(mem), false);
+		List{ImportRef} refs_t;
+		refs_t.init(mem);
+		index.store("/root/t.c3", &refs_t, "app::util".copy(mem), true);
+
+		CardImports[] all_files = index.files.entries[0:index.files.len()];
+		for (int pass = 0; pass < 4; pass++)
+		{
+			index.resolve_file(&p, all_files, &index.files[0]);
+			assert(index.files[0].imports.len() == 3);
+			bool found_b = false;
+			bool found_c = false;
+			bool found_d = false;
+			for (sz r = 0; r < index.files[0].imports.len(); r++)
+			{
+				ImportRef ref = index.files[0].imports[r];
+				assert(ref.resolved);
+				if (ref.target_path.compare_to("/root/b.c3") == 0) found_b = true;
+				if (ref.target_path.compare_to("/root/c.c3") == 0) found_c = true;
+				if (ref.target_path.compare_to("/root/d.c3") == 0) found_d = true;
+			}
+			assert(found_b && found_c && found_d);
+		}
+	};
+}
+
+fn void test_import_cache_resolution_is_idempotent()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "import-cache-idempotent");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path a = tmp.write_text(tmem, "a.c3", "module app::app;\nimport app::util;\n");
+		Path b = tmp.write_text(tmem, "b.c3", "module app::util;\n");
+		Path c = tmp.write_text(tmem, "c.c3", "module app::util;\n");
+		Path d = tmp.write_text(tmem, "d.c3", "module app::util;\n");
+
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+		(void)p.append_card((String)a, { 0.0f, 0.0f });
+		(void)p.append_card((String)b, { 0.0f, 0.0f });
+		(void)p.append_card((String)c, { 0.0f, 0.0f });
+		(void)p.append_card((String)d, { 0.0f, 0.0f });
+
+		ImportIndex first;
+		first.init(mem);
+		first.refresh_card_paths(&p);
+		List{ImportRef} refs_a;
+		refs_a.init(mem);
+		refs_a.push(
+			{
+				.specifier = "app::util".copy(mem),
+				.kind = "import".copy(mem),
+				.line = 1,
+				.column = 0,
+			}
+		);
+		first.store((String)a, &refs_a, "app::app".copy(mem), false);
+		List{ImportRef} refs_b;
+		refs_b.init(mem);
+		first.store((String)b, &refs_b, "app::util".copy(mem), false);
+		List{ImportRef} refs_c;
+		refs_c.init(mem);
+		first.store((String)c, &refs_c, "app::util".copy(mem), false);
+		List{ImportRef} refs_d;
+		refs_d.init(mem);
+		first.store((String)d, &refs_d, "app::util".copy(mem), false);
+
+		CardImports[] all_files = first.files.entries[0:first.files.len()];
+		first.resolve_file(&p, all_files, &first.files[0]);
+		assert(first.files[0].imports.len() == 3);
+		first.save_cache(&p);
+		first.destroy();
+
+		ImportIndex second;
+		second.init(mem);
+		defer second.destroy();
+		second.refresh_card_paths(&p);
+		assert(second.load_cache(&p));
+		int source_index = -1;
+		for (sz i = 0; i < second.files.len(); i++)
+		{
+			if (second.files[i].path.compare_to((String)a) == 0) source_index = (int)i;
+		}
+		assert(source_index >= 0);
+		CardImports[] loaded_files = second.files.entries[0:second.files.len()];
+		for (int pass = 0; pass < 3; pass++)
+		{
+			second.resolve_file(&p, loaded_files, &second.files[source_index]);
+			assert(second.files[source_index].imports.len() == 3);
+		}
+	};
+}
+
+fn void test_import_cache_rejects_inflated_record()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "import-cache-inflated");
+		defer test_support::temp_dir_cleanup(&tmp);
+
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+
+		DString body;
+		body.init(mem, 64);
+		index_cache::write_string(&body, "a.c3");
+		index_cache::write_u64(&body, 0);
+		index_cache::write_u64(&body, 0);
+		index_cache::write_u8(&body, (char)language::Language.C3);
+		index_cache::write_u8(&body, 0);
+		index_cache::write_string(&body, "app::app");
+		index_cache::write_varint(&body, MAX_CACHED_REFS_PER_FILE + 1);
+		String view = body.str_view();
+		(void)tmp.make_dir(tmem, ".yun/cache");
+		Path cache_path = tmp.child(tmem, ".yun/cache/imports.bin");
+		assert(index_cache::save_file(
+			mem,
+			(String)cache_path,
+			IMPORT_CACHE_MAGIC,
+			index_cache::query_stamp(),
+			1,
+			view.ptr[0:view.len]
+		));
+		body.free();
+
+		ImportIndex index;
+		index.init(mem);
+		defer index.destroy();
+		index.refresh_card_paths(&p);
+		assert(!index.load_cache(&p));
+	};
+}
+
 fn void test_import_worker_extract_cache_reuses_parser_and_queries()
 {
 	defer shutdown_queries();
@@ -1461,5 +1648,82 @@ fn void test_import_worker_extract_cache_reuses_parser_and_queries()
 		free_refs(mem, &second);
 		second.free();
 		if (module_second.len) module_second.free(mem);
+	};
+}
+
+fn void test_draw_on_top_overrides_related_only_and_prioritizes_all_on_top()
+{
+	defer test_support::reset_imports();
+	ImportSettings s = settings();
+	s.enabled = true;
+	s.related_only = true;
+	s.draw_on_top = true;
+	set_settings(s);
+	assert(!settings().related_only);
+	assert(mode() == ArrowMode.ALL_ON_TOP);
+	assert(draw_on_top());
+	assert(!settings().related_only);
+}
+
+fn void test_overlapping_cards_route_uses_title_lane()
+{
+	@pool()
+	{
+		project::Project p;
+		p.init(mem);
+		if (p.root.len) p.root.free(mem);
+		p.root = (Path)"/root".copy(mem);
+		int a = p.append_card("/root/a.ts", { 0.0f, 0.0f });
+		int b = p.append_card("/root/b.ts", { 0.0f, 0.0f });
+		p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+		p.cards[b].rect = { .x = 22.0f, .y = 40.0f, .width = 100.0f, .height = 80.0f };
+		assert(project::rect_intersects(p.cards[a].rect, p.cards[b].rect));
+		ImportEdge edge = { .source_card = a, .target_card = b, .count = 1 };
+		EdgeRoute route;
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert_orthogonal(&route);
+		float lane_y = math::min(p.cards[a].rect.y, p.cards[b].rect.y) - 10.0f;
+		assert(route.points[0][1] == p.cards[a].rect.y);
+		assert(route.points[1][1] <= p.cards[a].rect.y);
+		assert(route.points[(usz)route.count - 1][1] == p.cards[b].rect.y);
+		assert(route.points[1][1] < 0.0f && route.points[1][1] <= lane_y + 0.01f);
+		p.destroy();
+	};
+}
+
+fn void test_closed_card_arrow_route_uses_effective_rect_and_cache_invalidates()
+{
+	@pool()
+	{
+		test_support::reset_skin(mem);
+		defer skin::shutdown();
+		project::Project p;
+		p.init(mem);
+		if (p.root.len) p.root.free(mem);
+		p.root = (Path)"/root".copy(mem);
+		int a = p.append_card("/root/a.ts", { 0.0f, 0.0f });
+		int b = p.append_card("/root/b.ts", { 0.0f, 0.0f });
+		p.cards[a].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 240.0f };
+		p.cards[b].rect = { .x = 300.0f, .y = 0.0f, .width = 100.0f, .height = 240.0f };
+		p.cards[a].open = false;
+		p.cards[b].open = false;
+		Rect source = p.cards[a].effective_rect();
+		Rect target = p.cards[b].effective_rect();
+		assert(source.height > 0.0f && target.height > 0.0f);
+		ImportEdge edge = { .source_card = a, .target_card = b, .count = 1 };
+		EdgeRoute route;
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert_orthogonal(&route);
+		assert(route.points[0][0] == source.x + source.width);
+		assert(route.points[0][1] == source.y + source.height * 0.5f);
+		assert(route.points[(usz)route.count - 1][0] == target.x);
+		assert(route.points[(usz)route.count - 1][1] == target.y + target.height * 0.5f);
+
+		p.cards[a].open = true;
+		p.cards[b].open = true;
+		Rect open_source = p.cards[a].effective_rect();
+		assert(edge_route(&p, &edge, 1.0f, &route));
+		assert(route.points[0][1] == open_source.y + open_source.height * 0.5f);
+		p.destroy();
 	};
 }

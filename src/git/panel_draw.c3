@@ -107,8 +107,15 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 	};
 	ui::TextFieldStyle field_style = ui::text_field_style();
 	ui::rounded_rect(message, field_style.radius, field_style.bg);
-	RLColor border = self.commit_focus ? field_style.focus_border : field_style.border;
-	ui::rounded_rect_lines(message, field_style.radius, 1.0f, border);
+	if (field_style.border_enabled)
+	{
+		RLColor border = self.commit_focus ? field_style.focus_border : field_style.border;
+		ui::rounded_rect_lines(message, field_style.radius, 1.0f, border);
+	}
+	else if (self.commit_focus)
+	{
+		ui::focus_ring(message);
+	}
 	if (ui::pointer_in(message, rl::get_mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
@@ -226,9 +233,8 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_size)
 {
 	if (!self.branch_open) return;
-	Rect panel = self.rect(canvas);
 	Rect modal = self.branch_modal_rect(canvas);
-	ui::modal_scrim(panel);
+	ui::modal_scrim_full();
 	ui::modal_panel(modal);
 	rl::draw_text_ex(
 		ui::font(),
@@ -236,8 +242,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 		{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(10.0f) },
 		(float)ui::tpx(15),
 		0.0f,
-		theme::current()
-		.panel_text);
+		theme::current().panel_text
+	);
 	if (self.branch_warning.len > 0)
 	{
 		rl::draw_text_ex(
@@ -246,8 +252,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(30.0f) },
 			(float)ui::tpx(11),
 			0.0f,
-			theme::current()
-			.git_conflict);
+			theme::current().git_conflict
+		);
 	}
 
 	if (self.branch_create)
@@ -262,8 +268,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 				{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(34.0f) },
 				(float)ui::tpx(12),
 				0.0f,
-				theme::current()
-				.panel_dim);
+				theme::current().panel_dim
+			);
 		};
 		Rect field = {
 			.x = modal.x + ui::pxf(14.0f),
@@ -551,8 +557,10 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			(float)visible_rows,
 			(float)self.scroll,
 			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 
 	if (git.error.kind != GitErrorKind.NONE && git.is_repo)
@@ -563,15 +571,15 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ panel.x + ui::pxf(PAD), list.y + list.height - ui::pxf(18.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current()
-			.git_conflict);
+			theme::current().git_conflict
+		);
 	}
 
 	self.draw_commit(git, canvas, (float)ui::tpx(13));
 
 	if (self.confirm_open)
 	{
-		ui::modal_scrim(panel);
+		ui::modal_scrim_full();
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(150.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(50.0f),
@@ -585,16 +593,16 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(16.0f) },
 			(float)ui::tpx(15),
 			0.0f,
-			theme::current()
-			.panel_text);
+			theme::current().panel_text
+		);
 		rl::draw_text_ex(
 			ui::font(),
 			"This cannot be undone.",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(38.0f) },
 			(float)ui::tpx(12),
 			0.0f,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 		Rect discard = {
 			.x = modal.x + ui::pxf(16.0f),
 			.y = modal.y + modal.height - ui::pxf(36.0f),
@@ -613,7 +621,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 
 	if (self.error_open)
 	{
-		ui::modal_scrim(panel);
+		ui::modal_scrim_full();
 		Rect modal = {
 			.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
 			.y = panel.y + panel.height / 2.0f - ui::pxf(90.0f),
@@ -627,8 +635,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(12.0f) },
 			(float)ui::tpx(14),
 			0.0f,
-			theme::current()
-			.panel_text);
+			theme::current().panel_text
+		);
 		String detail = git.error.detail.len > 0 ? git.error.detail : "No additional details.";
 		int line      = 0;
 		usz start     = 0;
@@ -646,8 +654,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 						{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(38.0f + (float)line * 17.0f) },
 						(float)ui::tpx(12),
 						0.0f,
-						theme::current()
-						.panel_dim);
+						theme::current().panel_dim
+					);
 				};
 			}
 			line++;
@@ -659,8 +667,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			{ modal.x + modal.width - ui::pxf(70.0f), modal.y + modal.height - ui::pxf(24.0f) },
 			(float)ui::tpx(11),
 			0.0f,
-			theme::current()
-			.panel_disabled);
+			theme::current().panel_disabled
+		);
 	}
 
 	self.draw_branch_picker(git, canvas, text_size);

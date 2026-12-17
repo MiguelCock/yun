@@ -128,7 +128,15 @@ fn void Project.update(
 		int wheel_hit = self.hit_test(world);
 		if (wheel_hit >= 0 && self.cards[wheel_hit].open)
 		{
-			int index = self.focus(wheel_hit);
+			int index = wheel_hit;
+			if (self.editing)
+			{
+				index = self.focus(wheel_hit);
+			}
+			else
+			{
+				self.select_card(wheel_hit);
+			}
 			editor::ensure_buffer(&self.cards[index], self.allocator);
 			if (self.cards[index].preview && markdown::is_markdown_path((String)self.cards[index].path))
 			{
@@ -143,8 +151,8 @@ fn void Project.update(
 				);
 				float max = height - area.height;
 				if (max < 0.0f) max = 0.0f;
-				float value = self.cards[index].preview_scroll - wheel * metrics.line_height * (float)editor::settings()
-					.wheel_scroll_lines;
+				float value = self.cards[index].preview_scroll
+					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
 				if (value < 0.0f) value = 0.0f;
 				if (value > max) value = max;
 				self.cards[index].preview_scroll = value;
@@ -154,8 +162,8 @@ fn void Project.update(
 				usz line_count = self.cards[index].buffer.line_count();
 				Rect text      = editor::text_rect(self.cards[index].rect, metrics, line_count);
 				float max      = editor::max_scroll(line_count, metrics, text.height);
-				float value    = self.cards[index].scroll - wheel * metrics.line_height * (float)editor::settings()
-					.wheel_scroll_lines;
+				float value    = self.cards[index].scroll
+					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
 				if (value < 0.0f) value = 0.0f;
 				if (value > max) value = max;
 				self.cards[index].scroll = value;
@@ -170,8 +178,15 @@ fn void Project.update(
 		int card_hit = self.hit_test(world);
 		if (card_hit >= 0)
 		{
-			bool double_click         = self.register_click(rl::get_time(), world);
-			editor::CardRegion region = editor::region_at(&self.cards[card_hit], world, metrics, canvas.camera);
+			bool double_click  = self.register_click(rl::get_time(), world);
+			bool title_buttons = self.card_lod_at(card_hit, canvas.camera.zoom) == CardLodMode.DETAIL;
+			editor::CardRegion region = editor::region_at(
+				&self.cards[card_hit],
+				world,
+				metrics,
+				canvas.camera,
+				title_buttons
+			);
 			if (self.focus_card >= 0 && region != editor::CardRegion.BODY && region != editor::CardRegion.MAXIMIZE
 				&& region != editor::CardRegion.PREVIEW)
 			{
@@ -182,7 +197,15 @@ fn void Project.update(
 				int handle = self.cards[card_hit].resize_handle_at(world, canvas.camera);
 				self.resizing = true;
 				canvas.unfollow();
-				self.resize_card = self.focus(card_hit);
+				if (self.editing)
+				{
+					self.resize_card = self.focus(card_hit);
+				}
+				else
+				{
+					self.select_card(card_hit);
+					self.resize_card = card_hit;
+				}
 				self.resize_handle = handle;
 				self.drag_world = world;
 				self.resize_origin_world = world;
@@ -195,11 +218,15 @@ fn void Project.update(
 			}
 			else if (region == editor::CardRegion.MINIMIZE)
 			{
-				self.cards[card_hit].open = !self.cards[card_hit].open;
+				self.set_card_open(card_hit, !self.cards[card_hit].open);
 			}
 			else if (region == editor::CardRegion.PREVIEW)
 			{
 				self.toggle_preview(card_hit);
+			}
+			else if (region == editor::CardRegion.BODY && !self.editing)
+			{
+				self.select_card(card_hit);
 			}
 			else if (region == editor::CardRegion.BODY)
 			{
@@ -286,9 +313,17 @@ fn void Project.update(
 			}
 			else if (region == editor::CardRegion.TITLE)
 			{
-				int index      = self.focus(card_hit);
+				int index = card_hit;
+				if (self.editing)
+				{
+					index = self.focus(card_hit);
+				}
+				else
+				{
+					self.select_card(card_hit);
+				}
 				FileCard* card = &self.cards[index];
-				if (double_click) card.open = !card.open;
+				if (double_click) self.set_card_open(index, !card.open);
 				self.drag_index = index;
 				self.drag_card = true;
 				canvas.unfollow();
@@ -316,7 +351,7 @@ fn void Project.update(
 
 	if (self.selecting)
 	{
-		if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!self.editing || !rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			self.selecting = false;
 		}
@@ -456,30 +491,35 @@ fn void Project.update(
 		}
 		else if (hover >= 0)
 		{
-			FileCard* card = &self.cards[hover];
-			if (card.maximize_marker_hit(world))
+			FileCard* card     = &self.cards[hover];
+			bool title_buttons = self.card_lod_at(hover, canvas.camera.zoom) == CardLodMode.DETAIL;
+			if (card.maximize_marker_hit(world, canvas.camera.zoom, title_buttons))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					self.focus_card >= 0 ? "Exit focus mode" : "Focus card",
-					commands::command_def(commands::CommandId.TOGGLE_FOCUS_MODE)
-					.shortcut);
+					commands::command_def(commands::CommandId.TOGGLE_FOCUS_MODE).shortcut
+				);
 			}
-			else if (card.preview_marker_hit(world) && markdown::is_markdown_path((String)card.path))
+			else if (card.preview_marker_hit(
+				world,
+				canvas.camera.zoom,
+				title_buttons
+			) && markdown::is_markdown_path((String)card.path))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					"Toggle Markdown preview",
-					commands::command_def(commands::CommandId.TOGGLE_PREVIEW)
-					.shortcut);
+					commands::command_def(commands::CommandId.TOGGLE_PREVIEW).shortcut
+				);
 			}
-			else if (self.focus_card < 0 && card.minimize_marker_hit(world))
+			else if (self.focus_card < 0 && card.minimize_marker_hit(world, canvas.camera.zoom, title_buttons))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					card.open ? "Collapse card" : "Expand card",
-					commands::command_def(commands::CommandId.MINIMIZE_CARD)
-					.shortcut);
+					commands::command_def(commands::CommandId.MINIMIZE_CARD).shortcut
+				);
 			}
 		}
 	}
@@ -538,10 +578,25 @@ fn void Project.refresh_sleep(&self, Rect visible, float zoom)
 		self.cards[i].sleeping = !wake;
 		if (wake)
 		{
+			if (self.cards[i].buffer_unloaded)
+			{
+				self.cards[i].buffer_unloaded = false;
+				if (self.cards[i].open && !self.cards[i].missing)
+				{
+					editor::ensure_buffer(&self.cards[i], self.allocator);
+				}
+			}
 			awake++;
 		}
 		else
 		{
+			if (self.cards[i].buffer && !self.cards[i].dirty && !is_focused)
+			{
+				if (editor::unload_buffer(&self.cards[i], self.allocator))
+				{
+					self.cards[i].buffer_unloaded = true;
+				}
+			}
 			asleep++;
 		}
 	}

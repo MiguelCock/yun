@@ -170,7 +170,10 @@ fn void draw_hover(String markdown, RLVector2 anchor, RLFont font)
 		if (panel.x < 4.0f) panel.x = 4.0f;
 		if (panel.y < 4.0f) panel.y = 4.0f;
 
-		ui::panel(panel, theme::current().panel_bg, theme::current().panel_border);
+		Theme* t                   = theme::current();
+		ui::PanelStyle panel_style = ui::panel_style();
+		panel_style.fill = t.panel_bg;
+		ui::panel_draw(panel, panel_style);
 
 		rl::begin_scissor_mode((int)panel.x + 2, (int)panel.y + 2, (int)panel.width - 4, (int)panel.height - 4);
 		for (int i = 0; i < count; i++)
@@ -181,15 +184,14 @@ fn void draw_hover(String markdown, RLVector2 anchor, RLFont font)
 			{
 				rl::draw_rectangle_rec(
 					{ .x = panel.x + 4.0f * s, .y = row_y - 1.0f, .width = panel.width - 8.0f * s, .height = line_h },
-					theme::current()
-					.hover_code_bg);
+					t.hover_code_bg
+				);
 			}
 			float size = (line.heading ? 16.0f : 14.0f) * ts;
 			float x    = panel.x + 8.0f * s;
 			for (sz r = 0; r < line.runs.len(); r++)
 			{
-				RLColor color = line.runs[r].code ? theme::current()
-					.hover_code : (line.heading ? theme::current().hover_heading : theme::current().panel_text);
+				RLColor color = line.runs[r].code ? t.hover_code : (line.heading ? t.hover_heading : t.panel_text);
 				draw_run(font, line.runs[r].text, x, row_y, size, color);
 				x += text_width(font, line.runs[r].text, size);
 			}
@@ -202,8 +204,8 @@ fn void draw_hover(String markdown, RLVector2 anchor, RLFont font)
 				panel.x + 8.0f * s,
 				panel.y + 6.0f * s + (float)count * line_h,
 				14.0f * ts,
-				theme::current()
-				.panel_dim);
+				t.panel_dim
+			);
 		}
 		rl::end_scissor_mode();
 	};

@@ -3,6 +3,7 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import yun::skin;
+import yun::style;
 import yun::theme;
 
 const int BASE_SIZE = 16;
@@ -333,20 +334,123 @@ fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 	rl::draw_rectangle_rounded_lines_ex(r, roundness_for(r, radius), 16, thickness, color);
 }
 
+fn float style_radius(float profile_radius)
+{
+	float user = math::clamp(g_corner_radius, 0.0f, 16.0f);
+	if (user <= 0.0f) return 0.0f;
+	float adjusted = profile_radius + (user - 6.0f);
+	if (adjusted < 0.0f) adjusted = 0.0f;
+	return pxf(adjusted);
+}
+
 fn float row_radius()
 {
-	return math::min(corner_radius(), pxf(4.0f));
+	return style_radius(style::geometry().row_radius);
+}
+
+fn float style_panel_radius()
+{
+	return style_radius(style::geometry().panel_radius);
+}
+
+fn float style_card_radius()
+{
+	return style_radius(style::geometry().card_radius);
+}
+
+fn RLColor style_editor_text()
+{
+	return theme::current().editor_text;
+}
+
+fn RLColor style_editor_placeholder()
+{
+	return theme::current().editor_placeholder;
+}
+
+fn RLColor style_editor_caret()
+{
+	return theme::current().editor_caret;
+}
+
+fn RLColor style_editor_gutter_bg()
+{
+	return theme::current().editor_gutter_bg;
+}
+
+fn RLColor style_editor_gutter_text()
+{
+	return theme::current().editor_gutter_text;
+}
+
+fn RLColor style_editor_current_line()
+{
+	return theme::current().editor_current_line;
+}
+
+fn RLColor style_editor_selection()
+{
+	return theme::current().editor_selection;
+}
+
+fn RLColor style_editor_scrollbar()
+{
+	return theme::current().editor_scrollbar;
+}
+
+fn RLColor style_editor_diag_error()
+{
+	return theme::current().diag_error;
+}
+
+fn RLColor style_editor_diag_warning()
+{
+	return theme::current().diag_warning;
+}
+
+const int SURFACE_PANEL_ALPHA        = 220;
+const int SURFACE_CONTROL_ALPHA      = 172;
+const int SURFACE_ROW_ALPHA          = 188;
+const int SURFACE_SELECTED_ALPHA     = 190;
+const int SURFACE_TOOLTIP_CHIP_ALPHA = 204;
+
+fn RLColor surface_with_alpha(RLColor fill, int alpha)
+{
+	if (alpha < 0) alpha = 0;
+	if (alpha > 255) alpha = 255;
+	fill[3] = (char)alpha;
+	return fill;
 }
 
 fn RLColor surface_base_color(RLColor fill, bool has_image)
 {
-	if (has_image) fill.a = 255;
+	(void)has_image;
 	return fill;
+}
+
+fn RLColor surface_overlay_fill(RLColor fill, int alpha, skin::SurfaceId surface)
+{
+	if (!skin::surface_ready(surface)) return fill;
+	return surface_with_alpha(fill, alpha);
+}
+
+fn skin::SurfaceBackdrop surface_app_backdrop()
+{
+	Theme* t                   = theme::current();
+	skin::SurfaceBackdrop base = skin::surface_backdrop_solid(t.window_bg);
+	return skin::surface_backdrop_apply(base, t.window_bg, skin::SurfaceId.APP);
+}
+
+fn RLColor surface_readable_color(RLColor fg, skin::SurfaceBackdrop backdrop, float min_ratio)
+{
+	RLColor[2] backgrounds = { backdrop.dark, backdrop.bright };
+	return theme::ensure_contrast_many(fg, backgrounds[..], min_ratio);
 }
 
 fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
 {
-	return surface_base_color(fill, skin::has_image(surface));
+	(void)surface;
+	return surface_base_color(fill, false);
 }
 
 fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
@@ -358,13 +462,18 @@ fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface
 fn void surface_draw_top(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
 {
 	rounded_top(r, radius, surface_base(fill, surface));
-	skin::draw_screen(surface, r, radius);
+	skin::draw_screen_top(surface, r, radius);
 }
 
 fn void panel_surface(Rect r, RLColor fill, RLColor border, skin::SurfaceId surface)
 {
-	surface_draw(r, fill, corner_radius(), surface);
-	rounded_rect_lines(r, corner_radius(), 1.0f, border);
+	float radius = style_panel_radius();
+	surface_draw(r, fill, radius, surface);
+	style::StyleGeometry geometry = style::geometry();
+	if (geometry.panel_border)
+	{
+		rounded_rect_lines(r, radius, geometry.panel_border_width, border);
+	}
 }
 
 fn void panel(Rect r, RLColor fill, RLColor border)
@@ -449,7 +558,26 @@ fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 
 fn void focus_ring(Rect r)
 {
-	rounded_rect_lines(r, row_radius(), 2.0f, theme::current().focus_ring);
+	Theme* t = theme::current();
+	rect_contrast_ring(r, row_radius(), 1.0f, 2.0f, t.focus_ring);
+}
+
+fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color)
+{
+	RLColor halo = theme::with_alpha(theme::best_ink(color), 220);
+	if (outer > inner)
+	{
+		rounded_rect_lines(r, radius, outer, halo);
+	}
+	rounded_rect_lines(r, radius, inner, color);
+}
+
+fn void selection_ring(Rect r, float radius, float zoom)
+{
+	float scale = zoom > 0.0f ? zoom : 1.0f;
+	float inv   = 1.0f / scale;
+	Theme* t    = theme::current();
+	rect_contrast_ring(r, radius, 2.5f * inv, 5.0f * inv, t.focus_ring);
 }
 
 fn void reset_cursor()
@@ -521,12 +649,8 @@ fn void draw_tooltip(RLFont font)
 	float chip_size  = (float)tpx(11);
 	float chip_pad   = pxf(5.0f);
 	float text_width = rl::measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
-	float chip_width = g_tooltip_shortcut.len > 0 ? rl::measure_text_ex(
-		font,
-		(ZString)g_tooltip_shortcut.ptr,
-		chip_size,
-		0.0f
-	)[0] + chip_pad * 2.0f
+	float chip_width = g_tooltip_shortcut.len > 0
+		? rl::measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
 		: 0.0f;
 	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
 	float height     = size + pxf(8.0f);
@@ -537,9 +661,10 @@ fn void draw_tooltip(RLFont font)
 		.height = height,
 	};
 	tip = clamp_tooltip(tip, g_tooltip_anchor, (float)rl::get_screen_width(), (float)rl::get_screen_height());
-	panel(tip, theme::current().tooltip_bg, theme::current().tooltip_border);
-	rl::draw_text_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, theme::current()
-		.tooltip_text);
+	Theme* t         = theme::current();
+	PanelStyle style = tooltip_style();
+	panel_draw(tip, style);
+	rl::draw_text_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, t.tooltip_text);
 	if (chip_width > 0.0f)
 	{
 		Rect chip = {
@@ -548,15 +673,26 @@ fn void draw_tooltip(RLFont font)
 			.width = chip_width,
 			.height = height - pxf(8.0f),
 		};
-		rounded_rect(chip, row_radius(), theme::current().tooltip_shortcut_bg);
+		RLColor chip_fill = surface_overlay_fill(
+			t.tooltip_shortcut_bg,
+			SURFACE_TOOLTIP_CHIP_ALPHA,
+			skin::SurfaceId.PANEL
+		);
+		rounded_rect(chip, row_radius(), chip_fill);
+		RLColor chip_text = t.tooltip_shortcut_text;
+		if (((int)chip_fill[3] & 0xFF) != 255)
+		{
+			RLColor preview = theme::blend(chip_fill, t.tooltip_bg);
+			chip_text = theme::ensure_contrast(chip_text, preview, 4.5f);
+		}
 		rl::draw_text_ex(
 			font,
 			(ZString)g_tooltip_shortcut.ptr,
 			{ chip.x + chip_pad, chip.y + (chip.height - chip_size) / 2.0f },
 			chip_size,
 			0.0f,
-			theme::current()
-			.tooltip_shortcut_text);
+			chip_text
+		);
 	}
 }
 
@@ -573,6 +709,21 @@ fn void rounded_top(Rect r, float radius, RLColor color)
 	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
 	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
 	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
+}
+
+fn void rounded_bottom(Rect r, float radius, RLColor color)
+{
+	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
+	if (rad <= 0.5f)
+	{
+		rl::draw_rectangle_rec(r, color);
+		return;
+	}
+	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
+	rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = rad, .height = r.height - rad }, color);
+	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y, .width = rad, .height = r.height - rad }, color);
+	rl::draw_circle_sector({ r.x + rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
+	rl::draw_circle_sector({ r.x + r.width - rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
 }
 const float SCROLLBAR_MIN_THUMB = 24.0f;
 
@@ -624,7 +775,7 @@ fn void draw_scrollbar(
 	bool hovered = pointer_in(track, rl::get_mouse_position());
 	rounded_rect(thumb, radius, hovered ? hover_color : thumb_color);
 }
-fn void empty_state(RLFont font, Rect area, String title, String hint)
+fn void empty_state_styled(RLFont font, Rect area, String title, String hint, RLColor title_color, RLColor hint_color)
 {
 	float title_size = (float)tpx(16);
 	float hint_size  = (float)tpx(13);
@@ -635,14 +786,7 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 	{
 		ZString title_z = title.zstr_tcopy();
 		float title_w   = rl::measure_text_ex(font, title_z, title_size, 0.0f)[0];
-		rl::draw_text_ex(
-			font,
-			title_z,
-			{ area.x + (area.width - title_w) * 0.5f, y },
-			title_size,
-			0.0f,
-			theme::current()
-			.panel_dim);
+		rl::draw_text_ex(font, title_z, { area.x + (area.width - title_w) * 0.5f, y }, title_size, 0.0f, title_color);
 		if (hint.len > 0)
 		{
 			ZString hint_z = hint.zstr_tcopy();
@@ -653,10 +797,16 @@ fn void empty_state(RLFont font, Rect area, String title, String hint)
 				{ area.x + (area.width - hint_w) * 0.5f, y + title_size + gap },
 				hint_size,
 				0.0f,
-				theme::current()
-				.panel_disabled);
+				hint_color
+			);
 		}
 	};
+}
+
+fn void empty_state(RLFont font, Rect area, String title, String hint)
+{
+	Theme* t = theme::current();
+	empty_state_styled(font, area, title, hint, t.panel_dim, t.panel_disabled);
 }
 
 fn void loading_state(RLFont font, Rect area, String label)
@@ -676,11 +826,13 @@ fn void separator_v(Rect r)
 
 fn void panel_shadow(Rect r)
 {
-	panel_shadow_styled(r, corner_radius(), theme::current().shadow);
+	panel_shadow_styled(r, style_panel_radius(), theme::current().shadow);
 }
 
 fn void floating_panel(Rect r, RLColor fill, RLColor border)
 {
-	panel_shadow(r);
-	panel(r, fill, border);
+	PanelStyle style = modal_style();
+	style.fill = fill;
+	style.border = border;
+	panel_draw(r, style);
 }

@@ -21,7 +21,7 @@ jobs:
 
       - name: Install c3c (pinned)
         run: |
-          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.7/c3-linux-static.tar.gz
           tar -xzf c3.tar.gz
           echo "$PWD/c3" >> "$GITHUB_PATH"
 
@@ -68,7 +68,7 @@ jobs:
 
       - name: Install c3c (pinned)
         run: |
-          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.7/c3-linux-static.tar.gz
           tar -xzf c3.tar.gz
           echo "$PWD/c3" >> "$GITHUB_PATH"
 
@@ -111,7 +111,7 @@ jobs:
 
       - name: Install c3c (pinned)
         run: |
-          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.7/c3-linux-static.tar.gz
           tar -xzf c3.tar.gz
           echo "$PWD/c3" >> "$GITHUB_PATH"
 
@@ -144,7 +144,7 @@ jobs:
 
       - name: Install c3c (pinned)
         run: |
-          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.4/c3-linux-static.tar.gz
+          curl -fsSL -o c3.tar.gz https://github.com/c3lang/c3c/releases/download/v0.8.7/c3-linux-static.tar.gz
           tar -xzf c3.tar.gz
           echo "$PWD/c3" >> "$GITHUB_PATH"
 

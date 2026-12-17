@@ -80,6 +80,11 @@ fn VisibleRange visible_lines(usz line_count, float scroll_y, float viewport_hei
 	return range;
 }
 
+fn float line_top_y(usz line, float scroll_y, EditorMetrics metrics)
+{
+	return (float)line * metrics.line_height - scroll_y;
+}
+
 fn float line_y(usz line, float scroll_y, EditorMetrics metrics)
 {
 	return metrics.padding_y + (float)line * metrics.line_height - scroll_y;
@@ -374,7 +379,7 @@ fn float gutter_width(usz line_count, EditorMetrics metrics)
 		n /= 10;
 		digits++;
 	}
-	return (float)digits * metrics.char_width + metrics.padding_x * 2.0f;
+	return (float)digits * metrics.char_width + metrics.padding_x * 0.5f;
 }
 
 fn usz max_line_columns(PieceTable* table, VisibleRange range)
@@ -415,13 +420,13 @@ fn Rect inner_rect(Rect card_rect, EditorMetrics metrics)
 	};
 }
 
-fn CardRegion region_at(FileCard* card, RLVector2 world, EditorMetrics metrics, RLCamera2D camera)
+fn CardRegion region_at(FileCard* card, RLVector2 world, EditorMetrics metrics, RLCamera2D camera, bool title_buttons)
 {
 	if (!card.contains(world)) return CardRegion.NONE;
 	if (card.resize_handle_at(world, camera) >= 0) return CardRegion.HANDLE;
-	if (card.preview_marker_hit(world)) return CardRegion.PREVIEW;
-	if (card.maximize_marker_hit(world)) return CardRegion.MAXIMIZE;
-	if (card.minimize_marker_hit(world)) return CardRegion.MINIMIZE;
+	if (card.preview_marker_hit(world, camera.zoom, title_buttons)) return CardRegion.PREVIEW;
+	if (card.maximize_marker_hit(world, camera.zoom, title_buttons)) return CardRegion.MAXIMIZE;
+	if (card.minimize_marker_hit(world, camera.zoom, title_buttons)) return CardRegion.MINIMIZE;
 	if (card.open && world[1] >= card.rect.y + ui::pxf(card::CARD_TITLE_HEIGHT)) return CardRegion.BODY;
 	return CardRegion.TITLE;
 }
@@ -724,7 +729,7 @@ fn Rect text_rect(Rect card_rect, EditorMetrics metrics, usz line_count)
 fn Rect current_line_rect(PieceTable* table, Rect area, float scroll_y, EditorMetrics metrics, usz cursor)
 {
 	usz line = table.line_of(cursor);
-	float y  = area.y + (float)line * metrics.line_height - scroll_y;
+	float y  = area.y + line_top_y(line, scroll_y, metrics);
 	return { .x = area.x, .y = y, .width = area.width, .height = metrics.line_height };
 }
 

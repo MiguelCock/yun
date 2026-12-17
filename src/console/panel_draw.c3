@@ -35,6 +35,7 @@ fn bool same_color(RLColor a, RLColor b)
 fn void ConsolePanel.draw_terminal(&self, Console* console, RLFont font, RLFont editor_font, EditorMetrics metrics)
 {
 	(void)font;
+	console.terminal.sync_theme();
 	Rect area = self.terminal_rect();
 	int cols  = terminal_cols(area, metrics);
 	int rows  = terminal_rows(area, metrics);
@@ -61,7 +62,12 @@ fn void ConsolePanel.draw_terminal(&self, Console* console, RLFont font, RLFont 
 				fg = bg;
 				bg = tmp;
 			}
-			if (!same_color(bg, console.terminal.default_bg))
+			RLColor panel_bg   = console.terminal.default_bg;
+			bool has_custom_bg = !same_color(bg, panel_bg);
+			if (has_custom_bg) bg = ansi_readable_background(bg, panel_bg);
+			RLColor surface = has_custom_bg ? bg : panel_bg;
+			fg = ansi_readable_color(fg, surface);
+			if (has_custom_bg)
 			{
 				rl::draw_rectangle_rec({ .x = px, .y = py, .width = char_w, .height = line_h }, bg);
 			}
@@ -135,6 +141,9 @@ fn float draw_console_segment(
 		RLColor color = fg;
 		if ((attrs & SPAN_BOLD) != 0) color = console_adjust_color(color, 40);
 		if ((attrs & SPAN_DIM) != 0) color = console_adjust_color(color, -50);
+		RLColor panel_bg = theme::current().panel_bg;
+		RLColor surface  = has_bg ? theme::blend(bg, panel_bg) : panel_bg;
+		color = ansi_readable_color(color, surface);
 		if (has_bg)
 		{
 			rl::draw_rectangle_rec({ .x = x, .y = y, .width = width, .height = metrics.line_height }, bg);
@@ -178,8 +187,9 @@ fn void draw_console_line(RLFont font, EditorMetrics metrics, ConsoleLine* line,
 				0
 			);
 		}
-		RLColor fg = span.fg;
-		if (!span.fg[3]) fg = default_color;
+		RLColor fg = console_span_fg_color(&span);
+		if (!fg[3]) fg = default_color;
+		RLColor bg = console_span_bg_color(&span);
 		px += draw_console_segment(
 			font,
 			metrics,
@@ -187,8 +197,8 @@ fn void draw_console_line(RLFont font, EditorMetrics metrics, ConsoleLine* line,
 			px,
 			y,
 			fg,
-			span.bg,
-			span.bg[3] != 0,
+			bg,
+			bg[3] != 0,
 			span.attrs
 		);
 		cursor = span.start + span.len;
@@ -254,8 +264,8 @@ fn void ConsolePanel.draw(
 			.width = ui::pxf(36.0f),
 			.height = 2.0f
 		},
-		theme::current()
-		.panel_dim);
+		theme::current().panel_dim
+	);
 	ui::separator_h({ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f });
 
 	float title_size = (float)ui::tpx(14);
@@ -280,9 +290,11 @@ fn void ConsolePanel.draw(
 			if (tab.x + tab.width > header.x + header.width - ui::pxf(130.0f)) break;
 			bool active            = i == manager.active;
 			ui::ControlState state = ui::control_state_full(tab, mouse, mouse_down, true, false, active, false);
-			RLColor fill           = ui::button_fill(state, tab_style);
-			if (fill[3] != 0) ui::row(tab, fill);
-			String title = manager.sessions[i].title;
+			ui::button_surface(tab, state, tab_style);
+			RLColor tab_text = active
+				? ui::button_text_color(state, tab_style)
+				: theme::ensure_contrast(theme::current().panel_dim, ui::button_fill(state, tab_style), 4.5f);
+			String title     = manager.sessions[i].title;
 			@pool()
 			{
 				String shown = ui::elide_text(font, title, tab_size, tab.width - ui::pxf(8.0f) - ui::pxf(18.0f));
@@ -294,8 +306,8 @@ fn void ConsolePanel.draw(
 						{ tab.x + ui::pxf(8.0f), tab.y + (tab.height - tab_size) / 2.0f },
 						tab_size,
 						0.0f,
-						active ? theme::current()
-						.control_text : theme::current().panel_dim);
+						tab_text
+					);
 				}
 			};
 			rl::draw_text_ex(
@@ -304,8 +316,8 @@ fn void ConsolePanel.draw(
 				{ tab.x + tab.width - ui::pxf(14.0f), tab.y + (tab.height - tab_size) / 2.0f },
 				tab_size,
 				0.0f,
-				theme::current()
-				.panel_dim);
+				tab_text
+			);
 			if (ui::pointer_in(tab, mouse))
 			{
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
@@ -313,8 +325,8 @@ fn void ConsolePanel.draw(
 				{
 					ui::tooltip_shortcut(
 						"Close Console Session",
-						commands::command_def(commands::CommandId.CONSOLE_CLOSE_SESSION)
-						.shortcut);
+						commands::command_def(commands::CommandId.CONSOLE_CLOSE_SESSION).shortcut
+					);
 				}
 				else
 				{
@@ -334,8 +346,8 @@ fn void ConsolePanel.draw(
 				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 				ui::tooltip_shortcut(
 					"New Console Session",
-					commands::command_def(commands::CommandId.CONSOLE_NEW_SESSION)
-					.shortcut);
+					commands::command_def(commands::CommandId.CONSOLE_NEW_SESSION).shortcut
+				);
 			}
 		}
 	}
@@ -388,6 +400,14 @@ fn void ConsolePanel.draw(
 		ui::TextFieldStyle field_style = ui::text_field_style();
 		field_style.padding_x = ui::pxf(6.0f);
 		ui::rounded_rect(field, field_style.radius, field_style.bg);
+		if (field_style.border_enabled)
+		{
+			ui::rounded_rect_lines(field, field_style.radius, 1.0f, field_style.focus_border);
+		}
+		else
+		{
+			ui::focus_ring(field);
+		}
 		if (ui::pointer_in(field, mouse))
 		{
 			ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
@@ -453,6 +473,7 @@ fn void ConsolePanel.draw(
 		self.draw_terminal(console, font, editor_font, metrics);
 		return;
 	}
+	console.buffer.sync_theme();
 	if (self.find_open) self.find_refresh(console);
 	int scroll        = self.scroll_for(console, metrics);
 	int visible       = self.visible_rows(metrics);
@@ -483,8 +504,9 @@ fn void ConsolePanel.draw(
 					match.start + match.len
 				) * metrics.char_width;
 				float y       = output.y + (float)i * metrics.line_height;
-				RLColor color = m == self.find_index ? theme::current()
-					.editor_match_current : theme::current().editor_match;
+				RLColor color = m == self.find_index
+					? theme::current().editor_match_current
+					: theme::current().editor_match;
 				rl::draw_rectangle_rec({ .x = x1, .y = y, .width = x2 - x1, .height = metrics.line_height }, color);
 			}
 		}
@@ -511,8 +533,8 @@ fn void ConsolePanel.draw(
 			float y  = output.y + (float)i * metrics.line_height;
 			rl::draw_rectangle_rec(
 				{ .x = x1, .y = y, .width = x2 - x1, .height = metrics.line_height },
-				theme::current()
-				.editor_selection);
+				theme::current().editor_selection
+			);
 		}
 	}
 
@@ -534,8 +556,16 @@ fn void ConsolePanel.draw(
 			.width = output_view,
 			.height = ui::pxf(2.0f),
 		};
-		ui::draw_scrollbar(track, content, output_view, self.output_scroll_x, true, theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+		ui::draw_scrollbar(
+			track,
+			content,
+			output_view,
+			self.output_scroll_x,
+			true,
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 
 	int max_scroll = console_max_scroll((int)console.buffer.line_count(), visible);
@@ -553,12 +583,27 @@ fn void ConsolePanel.draw(
 			(float)visible,
 			(float)scroll,
 			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 
 	ui::TextFieldStyle input_style = ui::text_field_style();
-	ui::row(input, input_style.bg);
+	ui::rounded_rect(input, input_style.radius, input_style.bg);
+	if (input_style.border_enabled)
+	{
+		ui::rounded_rect_lines(
+			input,
+			input_style.radius,
+			1.0f,
+			self.focused ? input_style.focus_border : input_style.border
+		);
+	}
+	else if (self.focused)
+	{
+		ui::focus_ring(input);
+	}
 	float prompt_size = (float)ui::tpx(14);
 	rl::draw_text_ex(
 		font,
@@ -606,8 +651,15 @@ fn void ConsolePanel.draw(
 		String ghost = self.completion_suffix(console);
 		if (ghost.len > 0)
 		{
-			ui::text_draw_in_rect(editor_font, ghost, text_rect, caret_x, text_y, metrics.font_size, theme::current()
-				.panel_disabled);
+			ui::text_draw_in_rect(
+				editor_font,
+				ghost,
+				text_rect,
+				caret_x,
+				text_y,
+				metrics.font_size,
+				theme::current().panel_disabled
+			);
 		}
 	}
 	rl::draw_rectangle_rec(

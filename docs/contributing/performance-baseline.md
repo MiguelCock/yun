@@ -17,7 +17,7 @@ one-off capture and its findings.
 | CPU | Intel Core i5-10300H @ 2.50 GHz, 8 logical CPUs, governor `powersave` (turbo observed ~4.0 GHz when active) |
 | RAM / OS | 15 GiB RAM (4.1 GiB available at start), Linux `cachyos-x8664` 7.3.6-1-cachyos x86_64 |
 | GPU / display | Intel UHD Graphics (CML GT2), Mesa 26.3.2, OpenGL 4.6, desktop `DISPLAY=:0` (XWayland/Mutter). No `Xvfb`/`xvfb-run` installed; software GL was forced with `LIBGL_ALWAYS_SOFTWARE=1` on the same display. |
-| Compiler | `c3c 0.8.7` (LLVM 23.1.7). Repo/CI pins **0.8.4**; note the version difference when comparing absolute numbers. |
+| Compiler | `c3c 0.8.7` (LLVM 23.1.7), matching repo/CI pins. Absolute numbers still depend on compiler flags/machine. |
 | Build config | `project.json`: `cpu: generic`, default `opt: O0`; built with `c3c build` (O0) and `c3c build -O2`. |
 | Runtime config | Isolated clean `HOME` / `XDG_*` under `/tmp/opencode/perf-baseline/home` (default dark config, bundled JetBrains Mono UI/editor fonts, no user skins). OS font scan still sees `/usr/share/fonts` (925 files). |
 | Grammar/runtime assets | `YUN_GRAMMAR_DIR=/tmp/opencode/perf-baseline/grammars` containing symlinks to the 55 prebuilt `lib/*/linked-libs/linux-x64/*.so` from the main checkout (read-only). Run binaries with CWD = worktree root so `assets/` resolves. |

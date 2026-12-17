@@ -11,6 +11,7 @@ import yun::keymap;
 import yun::settings;
 import yun::skin;
 import yun::test_support;
+import yun::theme;
 
 fn void test_command_descriptions()
 {
@@ -328,6 +329,7 @@ fn void test_page_mapping()
 	assert(settings::page_for(settings::SettingId.APP_THEME) == settings::SettingPage.APPEARANCE);
 	assert(settings::page_for(settings::SettingId.EDITOR_FONT_SIZE) == settings::SettingPage.EDITOR);
 	assert(settings::page_for(settings::SettingId.CANVAS_GRID_CELL) == settings::SettingPage.CANVAS);
+	assert(settings::page_for(settings::SettingId.CANVAS_GRID_STYLE) == settings::SettingPage.CANVAS);
 	assert(settings::page_for(settings::SettingId.SEARCH_MAX_RESULTS) == settings::SettingPage.ADVANCED);
 	assert(settings::page_for(settings::SettingId.CANVAS_SNAP_TO_GRID) == settings::SettingPage.CANVAS);
 	assert(settings::page_for(settings::SettingId.CANVAS_SNAP_STEP) == settings::SettingPage.CANVAS);
@@ -417,6 +419,16 @@ fn void test_skin_page_registered()
 		assert(p.skin_row(SkinItem.FPS) >= 0);
 		assert(p.skin_row(SkinItem.RELOAD) >= 0);
 		assert(p.skin_row(SkinItem.RESET) >= 0);
+		assert(skin_item_label(SkinItem.FIT).compare_to("Fit") == 0);
+		assert(skin_item_key(SkinItem.FIT).compare_to("skin_surface_fit") == 0);
+		assert(skin_item_label(SkinItem.OPACITY).compare_to("Opacity") == 0);
+		assert(skin_item_label(SkinItem.FPS).compare_to("FPS") == 0);
+		assert(skin_item_key(SkinItem.OPACITY).compare_to("skin_surface_opacity") == 0);
+		assert(skin_item_key(SkinItem.FPS).compare_to("skin_surface_fps") == 0);
+		assert(!skin_item_description(SkinItem.OPACITY).contains("fixed"));
+		assert(!skin_item_description(SkinItem.FPS).contains("fixed"));
+		assert(p.rows[p.skin_row(SkinItem.OPACITY)].section.compare_to("Surface") == 0);
+		assert(p.rows[p.skin_row(SkinItem.FPS)].section.compare_to("Surface") == 0);
 		bool found_style   = false;
 		bool found_surface = false;
 		bool found_actions = false;
@@ -467,9 +479,27 @@ fn void test_skin_page_steps_and_persists()
 		assert(raw.contains("\"preset\":\"paper\""));
 
 		p.selected = p.skin_row(SkinItem.OPACITY);
-		float before = skin::surface(skin::SurfaceId.APP).opacity;
-		p.change_skin(&cfg, -1, true, (String)root, null);
-		assert(skin::surface(skin::SurfaceId.APP).opacity < before);
+		float opacity_before = skin::surface(skin::SurfaceId.APP).opacity;
+		assert(math::abs(opacity_before - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).opacity - (opacity_before + 0.05f)) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+
+		p.selected = p.skin_row(SkinItem.FPS);
+		float fps_before = skin::surface(skin::SurfaceId.APP).fps;
+		assert(math::abs(fps_before - skin::SURFACE_IMAGE_FPS) < 0.0001f);
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).fps - (fps_before + 1.0f)) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.FPS) == settings::SettingLayer.PROJECT);
+
+		p.selected = p.skin_row(SkinItem.SPEED);
+		float before = skin::surface(skin::SurfaceId.APP).speed;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).speed > before);
+
+		raw = (String)test_support::read_file(tmem, cfg_path);
+		assert(raw.contains("\"opacity\":0.300"));
+		assert(raw.contains("\"fps\":25.000"));
 
 		p.selected = p.skin_row(SkinItem.FIT);
 		p.change_skin(&cfg, 1, true, (String)root, null);
@@ -486,6 +516,106 @@ fn void test_skin_page_steps_and_persists()
 		p.selected = p.skin_row(SkinItem.IMAGE_SCOPE);
 		p.change_skin(&cfg, 1, true, (String)root, null);
 		assert(skin::image_scope() == skin::ImageScope.ALL);
+	};
+}
+
+fn void test_skin_page_opacity_fps_rows_edit_reset_persist()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-skin-rows");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root = tmp.path;
+
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		skin::set_base(string::format(tmem, "%s/.yun", (String)root), settings::SettingLayer.PROJECT);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.SKIN);
+		p.scope = settings::SettingLayer.PROJECT;
+
+		int opacity_row = p.skin_row(SkinItem.OPACITY);
+		int fps_row     = p.skin_row(SkinItem.FPS);
+		assert(opacity_row >= 0);
+		assert(fps_row >= 0);
+		assert(p.rows[opacity_row].section.compare_to("Surface") == 0);
+		assert(p.rows[fps_row].section.compare_to("Surface") == 0);
+		assert(p.skin_source(SkinItem.OPACITY, &cfg) == settings::SettingLayer.DEFAULT);
+		assert(p.skin_source(SkinItem.FPS, &cfg) == settings::SettingLayer.DEFAULT);
+
+		DString text;
+		text.init(tmem, 32);
+		p.skin_value_text(&text, SkinItem.OPACITY, &cfg);
+		assert(text.str_view().compare_to("0.25") == 0);
+		text.clear();
+		p.skin_value_text(&text, SkinItem.FPS, &cfg);
+		assert(text.str_view().compare_to("24") == 0);
+
+		p.selected = opacity_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).opacity - 0.30f) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.OPACITY) == settings::SettingLayer.PROJECT);
+		text.clear();
+		p.skin_value_text(&text, SkinItem.OPACITY, &cfg);
+		assert(text.str_view().compare_to("0.30") == 0);
+		assert(p.skin_source(SkinItem.OPACITY, &cfg) == settings::SettingLayer.PROJECT);
+		Path cfg_path = tmp.child(tmem, ".yun/config.json");
+		String raw    = (String)test_support::read_file(tmem, cfg_path);
+		assert(raw.contains("\"opacity\":0.300"));
+
+		p.selected = fps_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).fps - 25.0f) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.FPS) == settings::SettingLayer.PROJECT);
+		text.clear();
+		p.skin_value_text(&text, SkinItem.FPS, &cfg);
+		assert(text.str_view().compare_to("25") == 0);
+		assert(p.skin_source(SkinItem.FPS, &cfg) == settings::SettingLayer.PROJECT);
+		raw = (String)test_support::read_file(tmem, cfg_path);
+		assert(raw.contains("\"fps\":25.000"));
+
+		skin::set_surface_opacity(skin::SurfaceId.APP, 1.0f, settings::SettingLayer.PROJECT);
+		p.selected = opacity_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).opacity == skin::SURFACE_OPACITY_MAX);
+		skin::set_surface_opacity(skin::SurfaceId.APP, 0.0f, settings::SettingLayer.PROJECT);
+		p.change_skin(&cfg, -1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).opacity == skin::SURFACE_OPACITY_MIN);
+
+		skin::set_surface_fps(skin::SurfaceId.APP, skin::SURFACE_FPS_MAX, settings::SettingLayer.PROJECT);
+		p.selected = fps_row;
+		p.change_skin(&cfg, 1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).fps == skin::SURFACE_FPS_MAX);
+		skin::set_surface_fps(skin::SurfaceId.APP, skin::SURFACE_FPS_MIN, settings::SettingLayer.PROJECT);
+		p.change_skin(&cfg, -1, true, (String)root, null);
+		assert(skin::surface(skin::SurfaceId.APP).fps == skin::SURFACE_FPS_MIN);
+
+		p.selected = opacity_row;
+		p.reset_skin_selected(&cfg, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).opacity - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.OPACITY) == settings::SettingLayer.DEFAULT);
+		p.selected = fps_row;
+		p.reset_skin_selected(&cfg, true, (String)root, null);
+		assert(math::abs(skin::surface(skin::SurfaceId.APP).fps - skin::SURFACE_IMAGE_FPS) < 0.0001f);
+		assert(skin::surface_source(skin::SurfaceId.APP, skin::SurfaceField.FPS) == settings::SettingLayer.DEFAULT);
+		assert(p.skin_source(SkinItem.OPACITY, &cfg) == settings::SettingLayer.DEFAULT);
+		assert(p.skin_source(SkinItem.FPS, &cfg) == settings::SettingLayer.DEFAULT);
+		assert(!skin::has_output(settings::SettingLayer.PROJECT));
+		if (path::exists(cfg_path))
+		{
+			String saved = (String)test_support::read_file(tmem, cfg_path);
+			assert(!saved.contains("\"opacity\""));
+			assert(!saved.contains("\"fps\""));
+		}
+		text.free();
 	};
 }
 
@@ -614,7 +744,7 @@ fn void test_skin_browse_row_opens_picker()
 		p.selected = p.skin_row(SkinItem.BROWSE);
 		assert(p.selected >= 0);
 
-		p.open_image_picker(true);
+		p.open_image_picker(true, (String)root);
 		assert(p.image_picker.open);
 		assert(p.image_picker.dir.compare_to((String)root) == 0);
 		int image_index = -1;
@@ -629,9 +759,149 @@ fn void test_skin_browse_row_opens_picker()
 		assert(skin::surface(skin::SurfaceId.APP).image.compare_to((String)image) == 0);
 
 		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
-		p.open_image_picker(true);
+		p.open_image_picker(true, (String)root);
 		assert(p.image_picker.open);
 		assert(p.image_picker.dir.compare_to((String)yun) == 0);
+		p.image_picker.cancel();
+	};
+}
+
+fn void test_image_picker_prefers_images_folder()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-images-folder");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root   = tmp.path;
+		Path yun    = tmp.make_dir(tmem, ".yun");
+		Path images = tmp.make_dir(tmem, "images");
+		Path image  = tmp.write_text(tmem, "card.png", "x");
+
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_base(string::format(tmem, "%s/.yun", (String)root), settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)image, settings::SettingLayer.PROJECT);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.SKIN);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)root);
+		Path images_path = tmp.child(tmem, "images");
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)images_path) == 0);
+		p.image_picker.cancel();
+
+		String trailing_root = string::format(tmem, "%s/", (String)root);
+		p.open_image_picker(true, trailing_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)images_path) == 0);
+		p.image_picker.cancel();
+
+		Path global_base   = tmp.child(tmem, "global");
+		Path global_images = tmp.make_dir(tmem, "global/images");
+		skin::set_base((String)global_base, settings::SettingLayer.GLOBAL);
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_images) == 0);
+		p.image_picker.cancel();
+
+		Path no_images_root = tmp.make_dir(tmem, "no-images");
+		Path no_images_yun  = tmp.make_dir(tmem, "no-images/.yun");
+		skin::set_base(string::format(tmem, "%s/.yun", (String)no_images_root), settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)no_images_yun) == 0);
+		p.image_picker.cancel();
+
+		Path project_image = tmp.write_text(tmem, "no-images/photo.png", "x");
+		skin::set_surface_image(skin::SurfaceId.APP, (String)project_image, settings::SettingLayer.PROJECT);
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)no_images_root) == 0);
+		p.image_picker.cancel();
+
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_images) == 0);
+		p.image_picker.cancel();
+
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.GLOBAL);
+		Path global_no_images = tmp.make_dir(tmem, "global-no-images");
+		skin::set_base((String)global_no_images, settings::SettingLayer.GLOBAL);
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_no_images) == 0);
+		p.image_picker.cancel();
+
+		skin::set_surface_image(skin::SurfaceId.APP, (String)image, settings::SettingLayer.GLOBAL);
+		p.open_image_picker(true, (String)no_images_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)root) == 0);
+		p.image_picker.cancel();
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.GLOBAL);
+
+		Path empty_project_images = tmp.make_dir(tmem, "empty-images-project/images");
+		Path empty_project_root   = tmp.child(tmem, "empty-images-project");
+		skin::set_base(string::format(tmem, "%s/.yun", (String)empty_project_root), settings::SettingLayer.PROJECT);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)empty_project_root);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)empty_project_images) == 0);
+		p.image_picker.cancel();
+
+		skin::set_base(string::format(tmem, "%s/.yun", (String)root), settings::SettingLayer.PROJECT);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, "");
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)images_path) == 0);
+		p.image_picker.cancel();
+		(void)yun;
+	};
+}
+
+fn void test_image_picker_fallback_is_scope_scoped()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-picker-scope");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path project_dir = tmp.make_dir(tmem, "project");
+		Path project_yun = tmp.make_dir(tmem, "project/.yun");
+		Path project_img = tmp.write_text(tmem, "project-override/app.png", "x");
+		Path global_base = tmp.make_dir(tmem, "global");
+		Path global_img  = tmp.write_text(tmem, "global-current/app.png", "x");
+
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_base((String)project_yun, settings::SettingLayer.PROJECT);
+		skin::set_base((String)global_base, settings::SettingLayer.GLOBAL);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)project_img, settings::SettingLayer.PROJECT);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.scope = settings::SettingLayer.GLOBAL;
+		p.open_image_picker(true, (String)project_dir);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)global_base) == 0);
+		p.image_picker.cancel();
+
+		skin::set_surface_image(skin::SurfaceId.APP, "", settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.APP, (String)global_img, settings::SettingLayer.GLOBAL);
+		p.scope = settings::SettingLayer.PROJECT;
+		p.open_image_picker(true, (String)project_dir);
+		assert(p.image_picker.open);
+		assert(p.image_picker.dir.compare_to((String)project_yun) == 0);
 		p.image_picker.cancel();
 	};
 }
@@ -647,7 +917,7 @@ fn void test_skin_page_reload_and_reset_actions()
 		(void)tmp.write_text(
 			tmem,
 			".yun/config.json",
-			"{\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"reload-card.png\"}}}}"
+			"{\"skin\":{\"preset\":\"glass\",\"surfaces\":{\"card\":{\"image\":\"reload-card.png\",\"opacity\":0.6,\"fps\":18}}}}"
 		);
 
 		test_support::reset_skin(tmem);
@@ -667,14 +937,28 @@ fn void test_skin_page_reload_and_reset_actions()
 		p.selected = p.skin_row(SkinItem.RELOAD);
 		assert(p.selected >= 0);
 		p.change_skin(&cfg, 1, true, (String)root, null);
-		assert(skin::preset().compare_to("glass") == 0);
+		assert(skin::preset().compare_to("classic") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("reload-card.png") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).fps - 18.0f) < 0.0001f);
+		assert(skin::surface_source(
+			skin::SurfaceId.CARD,
+			skin::SurfaceField.OPACITY
+		) == settings::SettingLayer.PROJECT);
+		assert(skin::surface_source(skin::SurfaceId.CARD, skin::SurfaceField.FPS) == settings::SettingLayer.PROJECT);
 
 		p.selected = p.skin_row(SkinItem.RESET);
 		p.change_skin(&cfg, 1, true, (String)root, null);
 		assert(skin::preset_source() != settings::SettingLayer.PROJECT);
 		assert(skin::surface_source(skin::SurfaceId.CARD, skin::SurfaceField.IMAGE) != settings::SettingLayer.PROJECT);
+		assert(skin::surface_source(
+			skin::SurfaceId.CARD,
+			skin::SurfaceField.OPACITY
+		) != settings::SettingLayer.PROJECT);
+		assert(skin::surface_source(skin::SurfaceId.CARD, skin::SurfaceField.FPS) != settings::SettingLayer.PROJECT);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - skin::SURFACE_IMAGE_OPACITY) < 0.0001f);
+		assert(math::abs(skin::surface(skin::SurfaceId.CARD).fps - skin::SURFACE_IMAGE_FPS) < 0.0001f);
 		assert(!skin::has_output(settings::SettingLayer.PROJECT));
 	};
 }
@@ -879,15 +1163,13 @@ fn void test_page_switch_resets_focus_and_filters()
 		p.rebuild();
 		p.set_key_filter(KeyFilter.CONFLICTS);
 		p.selected = 5;
-		p.key_scroll = 40;
-		p.scroll = 3;
+		p.scroll_px = 40.0f;
 
 		p.set_page(settings::SettingPage.EDITOR);
 		assert(p.query_len == 0);
 		assert(p.query_view().len == 0);
 		assert(p.key_filter == KeyFilter.ALL);
-		assert(p.key_scroll == 0);
-		assert(p.scroll <= p.selected_row());
+		assert(p.scroll_px == 0.0f);
 		assert(p.selected_row() >= 0);
 		int row = p.selected_row();
 		assert(p.rows[row].kind != RowKind.HEADER);
@@ -927,5 +1209,117 @@ fn void test_scope_toggle_requires_project()
 		assert(p.scope_label().compare_to("Project") == 0);
 		p.toggle_scope(true);
 		assert(p.scope == settings::SettingLayer.GLOBAL);
+	};
+}
+fn void test_row_viewport_metrics()
+{
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		ui::set_ui_scale(1.0f);
+		defer test_support::reset_ui();
+		assert(row_view_height(RowKind.HEADER) == (float)ui::px(HEADER_HEIGHT));
+		assert(row_view_height(RowKind.SETTING) == (float)ui::px(ROW_HEIGHT));
+		assert(row_view_height(RowKind.SKIN) == (float)ui::px(ROW_HEIGHT));
+		assert(row_fits_viewport(74.0f, 46.0f, 120.0f));
+		assert(!row_fits_viewport(75.0f, 46.0f, 120.0f));
+		assert(!row_fits_viewport(120.0f, 46.0f, 120.0f));
+		assert(row_fits_viewport(80.0f, 32.0f, 120.0f));
+	};
+}
+fn void test_unified_list_layout_and_section_dividers() @test
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_topbar();
+		defer test_support::reset_topbar();
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		settings::SettingPage[] pages = {
+			settings::SettingPage.GENERAL,
+			settings::SettingPage.APPEARANCE,
+			settings::SettingPage.EDITOR,
+			settings::SettingPage.CANVAS,
+			settings::SettingPage.INTEGRATIONS,
+			settings::SettingPage.KEYS,
+			settings::SettingPage.CONSOLE,
+			settings::SettingPage.ADVANCED,
+			settings::SettingPage.SKIN,
+		};
+		for (usz pi = 0; pi < pages.len; pi++)
+		{
+			p.set_page(pages[pi]);
+			assert(p.rows.len() > 0);
+			assert(p.content_height > 0.0f);
+			int dividers = 0;
+			for (sz i = 0; i < p.rows.len(); i++)
+			{
+				Row row = p.rows[i];
+				float h = row_view_height(row.kind);
+				assert(h > 0.0f);
+				if (row.kind == RowKind.HEADER) assert(h == (float)ui::px(HEADER_HEIGHT));
+				if (row.section_end)
+				{
+					dividers++;
+					float bottom = row.grid_y + h;
+					assert(row.divider_y > bottom);
+					assert(row.divider_y < bottom + (float)ui::px(SECTION_DIVIDER_HEIGHT));
+				}
+				if (i + 1 < p.rows.len())
+				{
+					Row next = p.rows[i + 1];
+					if (row.section_end)
+					{
+						assert(next.grid_y >= row.divider_y);
+						assert(next.grid_y > row.grid_y + h);
+					}
+					else if (pages[pi] != settings::SettingPage.KEYS)
+					{
+						assert(next.grid_y >= row.grid_y + h - 0.001f);
+					}
+				}
+			}
+			assert(dividers > 0);
+		}
+	};
+}
+
+fn void test_scroll_clamp_and_reveal_helpers() @test
+{
+	assert(clamp_list_scroll(50.0f, 1000.0f, 300.0f) == 50.0f);
+	assert(clamp_list_scroll(-10.0f, 1000.0f, 300.0f) == 0.0f);
+	assert(clamp_list_scroll(900.0f, 1000.0f, 300.0f) == 700.0f);
+	assert(clamp_list_scroll(10.0f, 100.0f, 300.0f) == 0.0f);
+	assert(clamp_list_scroll(10.0f, 100.0f, 0.0f) == 0.0f);
+	assert(reveal_list_scroll(0.0f, 100.0f, 146.0f, 300.0f) == 0.0f);
+	assert(reveal_list_scroll(100.0f, 50.0f, 96.0f, 300.0f) == 50.0f);
+	assert(reveal_list_scroll(0.0f, 250.0f, 296.0f, 200.0f) == 96.0f);
+	assert(reveal_list_scroll(20.0f, 10.0f, 40.0f, 200.0f) == 10.0f);
+	assert(reveal_list_scroll(20.0f, 10.0f, 40.0f, 0.0f) == 0.0f);
+	assert(scroll_list_by(100.0f, -1.0f, 50.0f, 500.0f, 200.0f) == 150.0f);
+	assert(scroll_list_by(100.0f, 1.0f, 50.0f, 500.0f, 200.0f) == 50.0f);
+	assert(scroll_list_by(100.0f, 1.0f, 500.0f, 500.0f, 200.0f) == 0.0f);
+	assert(scroll_list_by(250.0f, -4.0f, 50.0f, 500.0f, 200.0f) == 300.0f);
+}
+
+fn void test_section_header_color_contrast() @test
+{
+	@pool()
+	{
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		String[2] themes = { "yun_dark", "yun_light" };
+		for (usz i = 0; i < themes.len; i++)
+		{
+			assert(theme::set_by_name(themes[i]));
+			Theme* t = theme::current();
+			assert(theme::contrast(section_header_color(t), t.panel_bg) >= 4.5f);
+		}
 	};
 }

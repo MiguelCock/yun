@@ -1,6 +1,7 @@
 module yun::project;
 
 import raylib6::rl;
+import std::collections::list;
 import std::collections::map;
 import std::math;
 import yun::canvas;
@@ -121,6 +122,15 @@ fn bool Project.cluster_visible(&self, int index)
 	return !self.folder_collapsed(self.folders[index].parent);
 }
 
+fn void Project.visible_folders_in_draw_order(&self, List{int}* out)
+{
+	for (sz i = 0; i < self.folders.len(); i++)
+	{
+		if (!self.cluster_visible((int)i)) continue;
+		out.push((int)i);
+	}
+}
+
 fn void Project.invalidate_bounds(&self)
 {
 	for (sz i = 0; i < self.folders.len(); i++)
@@ -164,7 +174,7 @@ fn Rect Project.compute_cluster_bounds(&self, int index)
 	for (sz i = 0; i < self.cards.len(); i++)
 	{
 		if (self.cards[i].folder != index) continue;
-		Rect r = self.cards[i].rect;
+		Rect r = self.cards[i].effective_rect();
 		if (!found)
 		{
 			min_x = r.x;
@@ -261,7 +271,7 @@ fn bool Project.content_bounds(&self, Rect* out)
 	for (sz i = 0; i < self.cards.len(); i++)
 	{
 		if (!self.card_visible((int)i)) continue;
-		Rect r = self.cards[i].rect;
+		Rect r = self.cards[i].effective_rect();
 		if (!found)
 		{
 			min_x = r.x;
@@ -347,19 +357,4 @@ fn int Project.folder_at(&self, RLVector2 world)
 		}
 	}
 	return best;
-}
-fn void Project.collapse_descendants(&self, int index)
-{
-	if (index < 0 || index >= (int)self.folders.len()) return;
-	String root = (String)self.folders[index].path;
-	for (sz i = 0; i < self.folders.len(); i++)
-	{
-		if ((int)i == index) continue;
-		if (!path_is_inside(root, (String)self.folders[i].path)) continue;
-		if (self.folders[i].collapsed) continue;
-		Rect full = self.cluster_bounds((int)i);
-		self.folders[i].body.x = full.x;
-		self.folders[i].body.y = full.y;
-		self.folders[i].collapsed = true;
-	}
 }

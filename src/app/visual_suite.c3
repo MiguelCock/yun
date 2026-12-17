@@ -7,7 +7,11 @@ import std::io;
 import std::io::file;
 import std::io::path;
 import std::math::geometry;
+import yun::canvas;
+import yun::commands;
 import yun::console;
+import yun::imports;
+import yun::minimap;
 import yun::editor;
 import yun::project;
 import yun::settings;
@@ -40,6 +44,31 @@ const String[] VISUAL_STATE_NAMES = {
 	"skin",
 	"image-picker",
 	"wallpaper",
+	"grid-dots",
+	"grid-crosses",
+	"grid-diamonds",
+	"style-paper",
+	"style-blueprint",
+	"panel-paper",
+	"panel-blueprint",
+	"style-terminal",
+	"panel-terminal",
+	"style-paper-light",
+	"style-blueprint-light",
+	"style-terminal-light",
+	"panel-paper-light",
+	"folder-far",
+	"focus-backdrop",
+	"menu-image",
+	"palette-image",
+	"card-surfaces",
+	"minimap-zoom",
+	"arrows-closed",
+	"closed-cards",
+	"grid-custom",
+	"grid-custom-dots",
+	"focus-git-panel",
+	"focus-connections",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -69,6 +98,21 @@ struct VisualSnapshot
 	String selected_name;
 	String focused_name;
 	float zoom;
+	String card_layout;
+	int cards_open;
+	int cards_closed;
+	String card_style;
+	float closed_height;
+	String arrows_mode;
+	String grid_style;
+	float grid_line_width;
+	float grid_dot_radius;
+	float grid_cross_size;
+	float minimap_zoom_threshold;
+	bool minimap_visible;
+	bool focus_active;
+	int focus_card;
+	String focus_card_name;
 	bool settings_open;
 	bool connections_open;
 	bool source_control_open;
@@ -80,11 +124,16 @@ struct VisualSnapshot
 	bool browser_open;
 	bool image_picker_open;
 	bool vim_command_open;
+	bool context_menu_open;
 	int notifications;
 	String skin_image_scope;
 	bool skin_app_image;
 	bool skin_card_image;
 	float skin_card_opacity;
+	float skin_card_fps;
+	float skin_app_opacity;
+	float skin_app_fps;
+	bool[skin::SurfaceId.COUNT] surface_images;
 }
 
 struct VisualSuite
@@ -201,6 +250,29 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	out.append_string(",\n  \"focused_name\": ");
 	visual_json_string(&out, snap.focused_name);
 	(void)out.appendf(",\n  \"zoom\": %.3f", (double)snap.zoom);
+	out.append_string(",\n  \"focus\": {\n");
+	(void)out.appendf("    \"active\": %s,\n", snap.focus_active ? "true" : "false");
+	(void)out.appendf("    \"card\": %d,\n", snap.focus_card);
+	out.append_string("    \"card_name\": ");
+	visual_json_string(&out, snap.focus_card_name);
+	out.append_string("\n  }");
+	out.append_string(",\n  \"layout\": {\n");
+	out.append_string("    \"card_layout\": ");
+	visual_json_string(&out, snap.card_layout);
+	(void)out.appendf(",\n    \"cards_open\": %d", snap.cards_open);
+	(void)out.appendf(",\n    \"cards_closed\": %d", snap.cards_closed);
+	out.append_string(",\n    \"card_style\": ");
+	visual_json_string(&out, snap.card_style);
+	(void)out.appendf(",\n    \"closed_height\": %.3f\n  }", (double)snap.closed_height);
+	out.append_string(",\n  \"arrows\": {\n    \"mode\": ");
+	visual_json_string(&out, snap.arrows_mode);
+	out.append_string("\n  },\n  \"grid\": {\n    \"style\": ");
+	visual_json_string(&out, snap.grid_style);
+	(void)out.appendf(",\n    \"line_width\": %.3f", (double)snap.grid_line_width);
+	(void)out.appendf(",\n    \"dot_radius\": %.3f", (double)snap.grid_dot_radius);
+	(void)out.appendf(",\n    \"cross_size\": %.3f\n  }", (double)snap.grid_cross_size);
+	(void)out.appendf(",\n  \"minimap\": {\n    \"zoom_threshold\": %.3f", (double)snap.minimap_zoom_threshold);
+	(void)out.appendf(",\n    \"visible\": %s\n  }", snap.minimap_visible ? "true" : "false");
 	out.append_string(",\n  \"overlays\": {\n");
 	(void)out.appendf("    \"settings\": %s,\n", snap.settings_open ? "true" : "false");
 	(void)out.appendf("    \"connections\": %s,\n", snap.connections_open ? "true" : "false");
@@ -213,13 +285,29 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf("    \"browser\": %s,\n", snap.browser_open ? "true" : "false");
 	(void)out.appendf("    \"image_picker\": %s,\n", snap.image_picker_open ? "true" : "false");
 	(void)out.appendf("    \"vim_command\": %s,\n", snap.vim_command_open ? "true" : "false");
+	(void)out.appendf("    \"context_menu\": %s,\n", snap.context_menu_open ? "true" : "false");
 	(void)out.appendf("    \"notifications\": %d\n", snap.notifications);
 	out.append_string("  },\n  \"skin\": {\n");
 	out.append_string("    \"image_scope\": ");
 	visual_json_string(&out, snap.skin_image_scope);
 	(void)out.appendf(",\n    \"app_image\": %s", snap.skin_app_image ? "true" : "false");
 	(void)out.appendf(",\n    \"card_image\": %s", snap.skin_card_image ? "true" : "false");
-	(void)out.appendf(",\n    \"card_opacity\": %.3f\n", (double)snap.skin_card_opacity);
+	(void)out.appendf(",\n    \"card_opacity\": %.3f", (double)snap.skin_card_opacity);
+	(void)out.appendf(",\n    \"card_fps\": %.3f", (double)snap.skin_card_fps);
+	(void)out.appendf(",\n    \"app_opacity\": %.3f", (double)snap.skin_app_opacity);
+	(void)out.appendf(",\n    \"app_fps\": %.3f", (double)snap.skin_app_fps);
+	out.append_string(",\n    \"surface_images\": {\n");
+	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
+	{
+		out.append_string("      ");
+		visual_json_string(&out, skin::surface_name((skin::SurfaceId)i));
+		(void)out.appendf(
+			": %s%s\n",
+			snap.surface_images[i] ? "true" : "false",
+			i + 1 < (int)skin::SurfaceId.COUNT ? "," : ""
+		);
+	}
+	out.append_string("    }\n");
 	out.append_string("  }\n}\n");
 	String result = out.str_view().copy(allocator);
 	out.free();
@@ -264,6 +352,34 @@ fn String visual_topbar_position_name(topbar::TopBarPosition position)
 	}
 }
 
+fn String visual_card_layout_name(project::CardLayout layout)
+{
+	switch (layout)
+	{
+		case project::CardLayout.GRID:
+			return "grid";
+		case project::CardLayout.FAN:
+			return "fan";
+		case project::CardLayout.DECK:
+			return "deck";
+	}
+}
+
+fn String visual_grid_style_name(canvas::GridStyle style)
+{
+	switch (style)
+	{
+		case canvas::GridStyle.LINES:
+			return "lines";
+		case canvas::GridStyle.DOTS:
+			return "dots";
+		case canvas::GridStyle.CROSSES:
+			return "crosses";
+		case canvas::GridStyle.DIAMONDS:
+			return "diamonds";
+	}
+}
+
 fn String visual_skin_scope_name()
 {
 	switch (skin::image_scope())
@@ -298,6 +414,31 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 		snap.focused_name = project.cards[(sz)project.focused].name;
 	}
 	snap.zoom = app.canvas.camera.zoom;
+	snap.card_layout = visual_card_layout_name(project.card_layout);
+	int cards_open = 0;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		if (project.cards[i].open) cards_open++;
+	}
+	snap.cards_open = cards_open;
+	snap.cards_closed = (int)project.cards.len() - cards_open;
+	snap.card_style = skin::card_style_name(skin::card_style());
+	snap.closed_height = skin::closed_height();
+	snap.arrows_mode = imports::mode_name();
+	canvas::CanvasSettings cs = canvas::settings();
+	snap.grid_style = visual_grid_style_name(cs.grid_style);
+	snap.grid_line_width = cs.grid_line_width;
+	snap.grid_dot_radius = cs.grid_dot_radius;
+	snap.grid_cross_size = cs.grid_cross_size;
+	snap.minimap_zoom_threshold = minimap::settings().zoom_threshold;
+	snap.minimap_visible = minimap::visible(project, app.canvas);
+	snap.focus_active = project.focus_card >= 0;
+	snap.focus_card = project.focus_card;
+	snap.focus_card_name = "";
+	if (project.focus_card >= 0 && project.focus_card < (int)project.cards.len())
+	{
+		snap.focus_card_name = project.cards[(sz)project.focus_card].name;
+	}
 	snap.settings_open = app.settings_panel.open;
 	snap.connections_open = app.connections.open;
 	snap.source_control_open = app.git_panel.visible;
@@ -309,11 +450,19 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.browser_open = app.browser.open;
 	snap.image_picker_open = app.settings_panel.image_picker.open;
 	snap.vim_command_open = app.vim_command.open;
+	snap.context_menu_open = app.context_menu.open;
 	snap.notifications = (int)app.notifier.items.len();
 	snap.skin_image_scope = visual_skin_scope_name();
-	snap.skin_app_image = skin::has_image(skin::SurfaceId.APP);
-	snap.skin_card_image = skin::has_image(skin::SurfaceId.CARD);
+	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
+	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);
 	snap.skin_card_opacity = skin::surface(skin::SurfaceId.CARD).opacity;
+	snap.skin_card_fps = skin::surface(skin::SurfaceId.CARD).fps;
+	snap.skin_app_opacity = skin::surface(skin::SurfaceId.APP).opacity;
+	snap.skin_app_fps = skin::surface(skin::SurfaceId.APP).fps;
+	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
+	{
+		snap.surface_images[i] = skin::surface_ready((skin::SurfaceId)i);
+	}
 	return snap;
 }
 
@@ -380,7 +529,10 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 
 fn void visual_suite_close(App* app)
 {
+	if (app.project.focus_card >= 0) app.project.end_focus(app.canvas);
 	close_overlays(app);
+	theme::set_by_name("yun_dark");
+	app.config.settings.set_string(settings::SettingId.APP_THEME, "yun_dark", settings::SettingLayer.GLOBAL);
 	app.connections.close();
 	app.git_panel.close();
 	app.console_manager.close();
@@ -394,9 +546,91 @@ fn void visual_suite_close(App* app)
 	app.settings_panel.skin_surface = skin::SurfaceId.APP;
 	app.config.settings.clear(settings::SettingId.CONSOLE_PTY, settings::SettingLayer.GLOBAL);
 	app.config.settings.clear(settings::SettingId.EDITOR_VIM_MODE, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_string(settings::SettingId.CANVAS_GRID_STYLE, "lines", settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_LINE_WIDTH, settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_DOT_RADIUS, settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_CROSS_SIZE, settings::SettingLayer.GLOBAL);
+	app.config.settings.clear(settings::SettingId.CANVAS_GRID_CELL, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.MINIMAP_ENABLED, true, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_float(settings::SettingId.MINIMAP_ZOOM_THRESHOLD, 0.0, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.ARROWS_ENABLED, true, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, true, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, false, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
+	app.config.settings.set_string(settings::SettingId.CANVAS_CARD_LAYOUT, "deck", settings::SettingLayer.GLOBAL);
+	app.project.card_layout = project::CardLayout.DECK;
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
+}
+
+fn void visual_suite_reset_baseline(App* app)
+{
+	project::Project* project = app.project;
+	if (project.focus_card >= 0) project.end_focus(app.canvas);
+	*app.ui_mode = UiMode.MOVE;
+	*app.focus_saved_mode = UiMode.MOVE;
+	*app.edit_grace_frames = 0;
+	project.grabbing = false;
+	project.selected_cluster = -1;
+	project.current_folder = project::ROOT_FOLDER;
+	for (sz i = 0; i < project.folders.len(); i++) project.folders[i].collapsed = false;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		project.cards[i].open = true;
+		project.cards[i].preview = false;
+	}
+	project.focused = -1;
+	project.clear_selection();
+	project.grab_accum_valid = false;
+	project.grab_moved = false;
+	project.focus_toggle_requested = false;
+	project.drag_card = false;
+	project.drag_index = -1;
+	project.drag_cluster = false;
+	project.drag_cluster_index = -1;
+	project.drag_cluster_title = false;
+	project.cluster_moved = false;
+	project.resizing = false;
+	project.resize_card = -1;
+	project.resize_handle = -1;
+	project.selecting = false;
+	project.hover_card = -1;
+	project.hover_cluster = -1;
+	project.clear_jump();
+	project.vim_state.reset();
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		project.cards[i].scroll = 0.0f;
+		project.cards[i].scroll_x = 0.0f;
+		project.cards[i].preview_scroll = 0.0f;
+		project.cards[i].cursor = 0;
+		project.cards[i].selection_anchor = 0;
+		project.cards[i].preferred_column = 0;
+	}
+	if (project.cards.len() > 0)
+	{
+		int index = project.focus(0);
+		project.selected = index;
+		editor::ensure_buffer(&project.cards[index], project.allocator);
+	}
+	project.layout();
+	app.canvas.velocity = { 0.0f, 0.0f };
+	app.canvas.unfollow();
+	apply_chrome_insets(app.canvas, app.git_panel, false, 0.0f);
+	app.canvas.camera.offset = { app.canvas.usable_offset_x(), app.canvas.usable_offset_y() };
+	app.canvas.target.offset = app.canvas.camera.offset;
+	Rect bounds;
+	if (project.content_bounds(&bounds))
+	{
+		app.canvas.fit_zoom(bounds, rl::get_screen_width(), rl::get_screen_height());
+		app.canvas.camera = app.canvas.target;
+	}
+	else
+	{
+		app.canvas.camera.target = { 0.0f, 0.0f };
+		app.canvas.camera.zoom = 1.0f;
+		app.canvas.target = app.canvas.camera;
+	}
 }
 
 fn void visual_suite_set_browser_display_root(App* app)
@@ -420,12 +654,132 @@ fn void visual_suite_park_pointer()
 	if (window != null) visual_glfw_cursor(window, -4096.0, -4096.0);
 }
 
+fn void visual_suite_fit_effective_cards(App* app, project::Project* project, float padding_px)
+{
+	if (project.cards.len() == 0) return;
+	Rect bounds = { };
+	bool has    = false;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		Rect r = project.cards[i].effective_rect();
+		if (r.width <= 0.0f || r.height <= 0.0f) continue;
+		if (!has)
+		{
+			bounds = r;
+			has = true;
+		}
+		else
+		{
+			float x0 = math::min(bounds.x, r.x);
+			float y0 = math::min(bounds.y, r.y);
+			float x1 = math::max(bounds.x + bounds.width, r.x + r.width);
+			float y1 = math::max(bounds.y + bounds.height, r.y + r.height);
+			bounds = { .x = x0, .y = y0, .width = x1 - x0, .height = y1 - y0 };
+		}
+	}
+	if (!has || bounds.width <= 0.0f || bounds.height <= 0.0f) return;
+	Rect usable   = app.canvas.usable_rect();
+	float pad     = padding_px;
+	float avail_w = math::max(1.0f, usable.width - pad * 2.0f);
+	float avail_h = math::max(1.0f, usable.height - pad * 2.0f);
+	float zoom    = math::min(avail_w / bounds.width, avail_h / bounds.height);
+	if (zoom <= 0.0f) zoom = 0.45f;
+	app.canvas.camera.zoom = zoom;
+	app.canvas.target.zoom = zoom;
+	app.canvas.camera.target[0] = bounds.x + bounds.width * 0.5f;
+	app.canvas.camera.target[1] = bounds.y + bounds.height * 0.5f;
+	app.canvas.target.target = app.canvas.camera.target;
+}
+
+fn void visual_suite_show_grid(App* app, project::Project* project, String style)
+{
+	app.config.settings.set_string(settings::SettingId.CANVAS_GRID_STYLE, style, settings::SettingLayer.GLOBAL);
+	if (project.cards.len() > 0)
+	{
+		int index = project.focus(0);
+		project.selected = index;
+		editor::ensure_buffer(&project.cards[index], project.allocator);
+	}
+	Rect bounds;
+	if (project.content_bounds(&bounds))
+	{
+		app.canvas.camera.target = { bounds.x + bounds.width / 2.0f, bounds.y + bounds.height / 2.0f };
+		app.canvas.target.target = app.canvas.camera.target;
+	}
+	app.canvas.camera.zoom = 0.5f;
+	app.canvas.target.zoom = 0.5f;
+}
+
+fn void visual_suite_show_style(App* app, project::Project* project, String style)
+{
+	skin::set_preset(style, settings::SettingLayer.PROJECT);
+	int chosen = -1;
+	if (project.folders.len() > 0)
+	{
+		project.enter_folder(0);
+		for (sz i = 0; i < project.cards.len(); i++)
+		{
+			if (project.cards[i].folder == 0)
+			{
+				chosen = (int)i;
+				break;
+			}
+		}
+	}
+	if (chosen < 0) chosen = project.cards.len() > 0 ? 0 : -1;
+	for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = (int)i == chosen;
+	if (chosen >= 0)
+	{
+		int index = project.focus(chosen);
+		project.selected = index;
+		editor::ensure_buffer(&project.cards[index], project.allocator);
+	}
+	Rect bounds;
+	if (project.folders.len() > 0)
+	{
+		bounds = project.cluster_visual_bounds(0);
+	}
+	else if (project.content_bounds(&bounds))
+	{
+	}
+	app.canvas.camera.target = { bounds.x + bounds.width / 2.0f, bounds.y + bounds.height / 2.0f };
+	app.canvas.target.target = app.canvas.camera.target;
+	app.canvas.camera.zoom = 0.65f;
+	app.canvas.target.zoom = 0.65f;
+}
+
+fn void visual_suite_show_style_panel(App* app, project::Project* project, String style)
+{
+	visual_suite_show_style(app, project, style);
+	app.settings_panel.show();
+}
+
+fn void visual_suite_set_theme(App* app, String theme_name)
+{
+	(void)theme::set_by_name(theme_name);
+	app.config.settings.set_string(settings::SettingId.APP_THEME, theme_name, settings::SettingLayer.GLOBAL);
+}
+
+fn void visual_suite_show_style_theme(App* app, project::Project* project, String style, String theme_name)
+{
+	visual_suite_set_theme(app, theme_name);
+	visual_suite_show_style(app, project, style);
+}
+
+fn void visual_suite_show_style_panel_theme(App* app, project::Project* project, String style, String theme_name)
+{
+	visual_suite_set_theme(app, theme_name);
+	visual_suite_show_style(app, project, style);
+	app.settings_panel.show();
+}
+
 fn bool visual_suite_setup(App* app, project::Project* project, int state)
 {
 	visual_suite_park_pointer();
 	visual_suite_close(app);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	topbar::set_position(topbar::TopBarPosition.TOP);
+	visual_suite_reset_baseline(app);
 	switch (state)
 	{
 		case 0:
@@ -573,11 +927,11 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			@pool()
 			{
 				String image_path = string::format(tmem, "%s/preview.png", (String)project.root);
-				skin::set_surface_image(skin::SurfaceId.APP, image_path, settings::SettingLayer.PROJECT);
+				app.settings_panel.show_page(settings::SettingPage.SKIN);
 				app.settings_panel.scope = settings::SettingLayer.PROJECT;
 				app.settings_panel.skin_surface = skin::SurfaceId.APP;
-				app.settings_panel.show_page(settings::SettingPage.SKIN);
-				app.settings_panel.open_image_picker(true);
+				skin::set_surface_image(skin::SurfaceId.APP, image_path, settings::SettingLayer.PROJECT);
+				app.settings_panel.open_image_picker(true, (String)project.root);
 				app.settings_panel.image_picker.select_path(image_path);
 			};
 			app.settings_panel.image_picker.sync_preview(1.0e9);
@@ -589,7 +943,6 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			{
 				String image_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
 				skin::set_surface_image(skin::SurfaceId.CARD, image_path, settings::SettingLayer.PROJECT);
-				skin::set_surface_opacity(skin::SurfaceId.CARD, 0.35f, settings::SettingLayer.PROJECT);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
 				if (project.cards.len() > 0)
 				{
@@ -603,6 +956,245 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					app.canvas.target.zoom = 1.0f;
 				}
 			};
+		case 23:
+			visual_suite_show_grid(app, project, "dots");
+		case 24:
+			visual_suite_show_grid(app, project, "crosses");
+		case 25:
+			visual_suite_show_grid(app, project, "diamonds");
+		case 26:
+			visual_suite_show_style(app, project, "paper");
+		case 27:
+			visual_suite_show_style(app, project, "blueprint");
+		case 28:
+			visual_suite_show_style_panel(app, project, "paper");
+		case 29:
+			visual_suite_show_style_panel(app, project, "blueprint");
+		case 30:
+			visual_suite_show_style(app, project, "terminal");
+		case 31:
+			visual_suite_show_style_panel(app, project, "terminal");
+		case 32:
+			visual_suite_show_style_theme(app, project, "paper", "yun_light");
+		case 33:
+			visual_suite_show_style_theme(app, project, "blueprint", "yun_light");
+		case 34:
+			visual_suite_show_style_theme(app, project, "terminal", "yun_light");
+		case 35:
+			visual_suite_show_style_panel_theme(app, project, "paper", "yun_light");
+		case 36:
+			if (project.folders.len() > 0)
+			{
+				project.folders[0].collapsed = true;
+				project.current_folder = project::ROOT_FOLDER;
+				project.select_folder(0);
+				project.invalidate_bounds();
+				Rect bounds = project.cluster_visual_bounds(0);
+				app.canvas.camera.target = {
+					bounds.x + bounds.width / 2.0f,
+					bounds.y + bounds.height / 2.0f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+				app.canvas.camera.zoom = 0.10f;
+				app.canvas.target.zoom = 0.10f;
+			}
+		case 37:
+			@pool()
+			{
+				String image_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.FOCUS_BACKDROP, image_path, settings::SettingLayer.PROJECT);
+				for (sz i = 0; i < project.cards.len(); i++)
+				{
+					if (project.cards[i].name.compare_to("demo.c3") == 0)
+					{
+						(void)project.focus((int)i);
+						editor::ensure_buffer(&project.cards[i], project.allocator);
+						run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
+						break;
+					}
+				}
+			};
+		case 38:
+			@pool()
+			{
+				String image_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.MENU, image_path, settings::SettingLayer.PROJECT);
+				String[] items = { "Open File", "Rename", "Delete", "Cancel" };
+				app.context_menu.open_at({ 360.0f, 220.0f }, items);
+			};
+		case 39:
+			@pool()
+			{
+				String app_path   = string::format(tmem, "%s/preview.png", (String)project.root);
+				String panel_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.APP, app_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.PANEL, panel_path, settings::SettingLayer.PROJECT);
+				app.palette.show();
+			};
+		case 40:
+			@pool()
+			{
+				visual_suite_show_style(app, project, "paper");
+				String card_path   = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String editor_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String closed_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.CARD, card_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, editor_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
+				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
+			};
+		case 41:
+			app.config.settings.set_bool(settings::SettingId.MINIMAP_ENABLED, true, settings::SettingLayer.GLOBAL);
+			app.config.settings.set_float(
+				settings::SettingId.MINIMAP_ZOOM_THRESHOLD,
+				0.0,
+				settings::SettingLayer.GLOBAL
+			);
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				if (project.cards[i].name.compare_to("demo.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					Rect card = project.cards[index].rect;
+					app.canvas.camera.target = { card.x + card.width * 0.5f, card.y + card.height * 0.5f };
+					app.canvas.target.target = app.canvas.camera.target;
+					app.canvas.camera.zoom = 1.5f;
+					app.canvas.target.zoom = 1.5f;
+					break;
+				}
+			}
+		case 42:
+			app.config.settings.set_bool(settings::SettingId.ARROWS_ENABLED, true, settings::SettingLayer.GLOBAL);
+			app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, false, settings::SettingLayer.GLOBAL);
+			app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, true, settings::SettingLayer.GLOBAL);
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				project.cards[i].open = false;
+				if (project.cards[i].name.compare_to("arrow_main.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+				}
+			}
+			if (project.folders.len() > 0) project.enter_folder(0);
+			project.layout();
+			visual_suite_fit_effective_cards(app, project, 84.0f);
+		case 43:
+			app.config.settings.set_string(
+				settings::SettingId.CANVAS_CARD_LAYOUT,
+				"grid",
+				settings::SettingLayer.GLOBAL
+			);
+			project.set_card_layout(project::CardLayout.GRID);
+			visual_suite_show_style(app, project, "paper");
+			for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = false;
+			project.layout();
+			visual_suite_fit_effective_cards(app, project, 48.0f);
+		case 44:
+			app.config.settings.set_string(
+				settings::SettingId.CANVAS_GRID_STYLE,
+				"crosses",
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_LINE_WIDTH,
+				2.5,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_CROSS_SIZE,
+				6.0,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_DOT_RADIUS,
+				3.0,
+				settings::SettingLayer.GLOBAL
+			);
+			if (project.cards.len() > 0)
+			{
+				int index = project.focus(0);
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+			}
+			Rect grid_bounds;
+			if (project.content_bounds(&grid_bounds))
+			{
+				app.canvas.camera.target = {
+					grid_bounds.x + grid_bounds.width * 0.5f,
+					grid_bounds.y + grid_bounds.height * 0.5f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+			}
+			app.canvas.camera.zoom = 0.5f;
+			app.canvas.target.zoom = 0.5f;
+		case 45:
+			app.config.settings.set_string(
+				settings::SettingId.CANVAS_GRID_STYLE,
+				"dots",
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_DOT_RADIUS,
+				3.0,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_LINE_WIDTH,
+				2.5,
+				settings::SettingLayer.GLOBAL
+			);
+			app.config.settings.set_float(
+				settings::SettingId.CANVAS_GRID_CROSS_SIZE,
+				6.0,
+				settings::SettingLayer.GLOBAL
+			);
+			if (project.cards.len() > 0)
+			{
+				int index = project.focus(0);
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+			}
+			Rect dot_bounds;
+			if (project.content_bounds(&dot_bounds))
+			{
+				app.canvas.camera.target = {
+					dot_bounds.x + dot_bounds.width * 0.5f,
+					dot_bounds.y + dot_bounds.height * 0.5f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+			}
+			app.canvas.camera.zoom = 0.5f;
+			app.canvas.target.zoom = 0.5f;
+		case 46:
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				if (project.cards[i].name.compare_to("demo.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					break;
+				}
+			}
+			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
+			app.git_panel.open();
+		case 47:
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				if (project.cards[i].name.compare_to("demo.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					break;
+				}
+			}
+			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
+			app.connections.show();
 	}
 	return true;
 }
@@ -804,8 +1396,8 @@ fn bool visual_suite_capture(App* app, project::Project* project)
 				String snapshot_path = string::format(tmem, "%s/%s/%s.json", g_visual.dir, VISUAL_SNAPSHOT_DIR, name);
 				if (catch snap_err = file::save((Path)snapshot_path, json.ptr[0:json.len])) ok = false;
 			}
-			(void)file::delete(temp_abs);
 		}
+		(void)file::delete(temp_abs);
 	};
 	return ok;
 }

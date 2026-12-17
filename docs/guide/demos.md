@@ -19,7 +19,7 @@ Move files between folders; snap guides keep the grid tidy.
 
 ![Editing a C3 card](../screenshots/edit.gif)
 
-Tree-sitter highlighting, undo, find, and save inside the card.
+Edit a card with syntax highlighting and save without leaving the canvas.
 
 ## 04 · Search
 
@@ -37,13 +37,13 @@ Import arrows connect files; hover for source, line, and target.
 
 ![Staging and reviewing a diff](../screenshots/git.gif)
 
-Stage changes and inspect diffs without leaving the canvas.
+Review staged changes and switch between inline and side-by-side diffs.
 
 ## 07 · Console
 
 ![Running commands in the console](../screenshots/console.gif)
 
-Command history, ANSI output, and copy in the project console.
+Run project commands and review their output in the console.
 
 ## 08 · Customize
 

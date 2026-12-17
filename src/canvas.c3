@@ -3,6 +3,7 @@ module yun::canvas;
 import raylib6::rl;
 import std::math;
 import yun::skin;
+import yun::style;
 import yun::theme;
 import yun::ui;
 
@@ -11,6 +12,18 @@ const float MIN_GRID_PX                = 16.0f;
 const float MAX_GRID_PX                = 64.0f;
 const int MAJOR_EVERY                  = 8;
 const int MAX_GRID_LINES               = 4096;
+const int MAX_GRID_POINTS              = 12000;
+const float DEFAULT_GRID_LINE_WIDTH    = 1.0f;
+const float MIN_GRID_LINE_WIDTH        = 0.25f;
+const float MAX_GRID_LINE_WIDTH        = 8.0f;
+const float DEFAULT_GRID_DOT_RADIUS    = 1.0f;
+const float MIN_GRID_DOT_RADIUS        = 0.25f;
+const float MAX_GRID_DOT_RADIUS        = 8.0f;
+const float DEFAULT_GRID_CROSS_SIZE    = 2.5f;
+const float MIN_GRID_CROSS_SIZE        = 0.5f;
+const float MAX_GRID_CROSS_SIZE        = 16.0f;
+const float GRID_MAJOR_MARKER_SCALE    = 2.0f;
+const float GRID_MAJOR_STROKE_SCALE    = 1.25f;
 const float DRAG_THRESHOLD_PX          = 4.0f;
 const float MAX_PAN_DELTA_PX           = 200.0f;
 const float MIN_ZOOM                   = 0.1f;
@@ -31,6 +44,14 @@ const float MAX_FRAME_DT               = 0.05f;
 const float CAMERA_SNAP_EPSILON        = 0.001f;
 const bool SMOOTHING_ENABLED           = true;
 
+enum GridStyle
+{
+	LINES,
+	DOTS,
+	CROSSES,
+	DIAMONDS,
+}
+
 struct CanvasSettings
 {
 	float min_zoom;
@@ -48,6 +69,10 @@ struct CanvasSettings
 	float grid_cell;
 	float grid_min_px;
 	float grid_max_px;
+	float grid_line_width;
+	float grid_dot_radius;
+	float grid_cross_size;
+	GridStyle grid_style;
 	bool snap_to_grid;
 	float snap_step;
 	float jump_zoom_min;
@@ -71,6 +96,10 @@ const CanvasSettings DEFAULT_SETTINGS = {
 	.grid_cell = BASE_CELL,
 	.grid_min_px = MIN_GRID_PX,
 	.grid_max_px = MAX_GRID_PX,
+	.grid_line_width = DEFAULT_GRID_LINE_WIDTH,
+	.grid_dot_radius = DEFAULT_GRID_DOT_RADIUS,
+	.grid_cross_size = DEFAULT_GRID_CROSS_SIZE,
+	.grid_style = GridStyle.LINES,
 	.snap_to_grid = true,
 	.snap_step = 0.0f,
 	.jump_zoom_min = 0.6f,
@@ -112,6 +141,12 @@ fn void set_settings(CanvasSettings value)
 	if (value.grid_max_px < 1.0f) value.grid_max_px = 1.0f;
 	if (value.grid_min_px < 0.5f) value.grid_min_px = 0.5f;
 	if (value.grid_min_px > value.grid_max_px - 0.5f) value.grid_min_px = value.grid_max_px - 0.5f;
+	if (value.grid_line_width < MIN_GRID_LINE_WIDTH) value.grid_line_width = MIN_GRID_LINE_WIDTH;
+	if (value.grid_line_width > MAX_GRID_LINE_WIDTH) value.grid_line_width = MAX_GRID_LINE_WIDTH;
+	if (value.grid_dot_radius < MIN_GRID_DOT_RADIUS) value.grid_dot_radius = MIN_GRID_DOT_RADIUS;
+	if (value.grid_dot_radius > MAX_GRID_DOT_RADIUS) value.grid_dot_radius = MAX_GRID_DOT_RADIUS;
+	if (value.grid_cross_size < MIN_GRID_CROSS_SIZE) value.grid_cross_size = MIN_GRID_CROSS_SIZE;
+	if (value.grid_cross_size > MAX_GRID_CROSS_SIZE) value.grid_cross_size = MAX_GRID_CROSS_SIZE;
 
 	if (value.jump_zoom_target < 0.01f) value.jump_zoom_target = 0.01f;
 	if (value.jump_zoom_min < 0.001f) value.jump_zoom_min = 0.001f;
@@ -138,6 +173,9 @@ struct Canvas
 	RLVector2 drag_start;
 	bool following;
 	RLVector2 follow_center;
+	bool offset_override;
+	float override_offset_x;
+	float override_offset_y;
 }
 
 fn void Canvas.init(&self)
@@ -156,6 +194,23 @@ fn void Canvas.init(&self)
 	self.right_inset = 0.0f;
 	self.following = false;
 	self.follow_center = { 0.0f, 0.0f };
+	self.offset_override = false;
+	self.override_offset_x = 0.0f;
+	self.override_offset_y = 0.0f;
+}
+
+fn void Canvas.set_offset_override(&self, float x, float y)
+{
+	self.offset_override = true;
+	self.override_offset_x = x;
+	self.override_offset_y = y;
+	self.camera.offset = { x, y };
+	self.target.offset = self.camera.offset;
+}
+
+fn void Canvas.clear_offset_override(&self)
+{
+	self.offset_override = false;
 }
 
 fn void Canvas.follow(&self, RLVector2 center)
@@ -170,13 +225,30 @@ fn void Canvas.unfollow(&self)
 	self.following = false;
 }
 
+fn void Canvas.cancel_motion(&self)
+{
+	self.velocity = { 0.0f, 0.0f };
+	self.drag_pending = false;
+	self.dragging = false;
+}
+
 fn void Canvas.update(&self)
 {
-	self.camera.offset = { self.usable_offset_x(), self.usable_offset_y() };
-	self.target.offset = self.camera.offset;
+	if (self.offset_override)
+	{
+		self.camera.offset = { self.override_offset_x, self.override_offset_y };
+		self.target.offset = self.camera.offset;
+	}
+	else
+	{
+		self.camera.offset = { self.usable_offset_x(), self.usable_offset_y() };
+		self.target.offset = self.camera.offset;
+	}
 
 	float dt        = math::min(rl::get_frame_time(), MAX_FRAME_DT);
 	RLVector2 mouse = rl::get_mouse_position();
+
+	if (self.block_pan) self.cancel_motion();
 
 	float wheel = rl::get_mouse_wheel_move();
 	if (wheel != 0.0f && !self.block_zoom)
@@ -197,7 +269,7 @@ fn void Canvas.update(&self)
 		}
 	}
 
-	if (self.drag_pending || self.dragging)
+	if (!self.block_pan && (self.drag_pending || self.dragging))
 	{
 		if (!rl::is_mouse_button_down(self.drag_button))
 		{
@@ -276,16 +348,28 @@ fn float Canvas.usable_offset_x(&self)
 	return usable.x + usable.width / 2.0f;
 }
 
-fn Rect Canvas.usable_rect(&self)
+fn Rect Canvas.usable_rect_for_screen(&self, float screen_w, float screen_h)
 {
+	return usable_rect_for(screen_w, screen_h, self.top_inset, self.bottom_inset, self.left_inset, self.right_inset);
+}
+
+fn Rect Canvas.focus_base_rect(&self, float docked_left_panel_width)
+{
+	float left = self.left_inset;
+	if (docked_left_panel_width > 0.0f) left = math::max(0.0f, left - docked_left_panel_width);
 	return usable_rect_for(
 		(float)rl::get_screen_width(),
 		(float)rl::get_screen_height(),
 		self.top_inset,
 		self.bottom_inset,
-		self.left_inset,
+		left,
 		self.right_inset
 	);
+}
+
+fn Rect Canvas.usable_rect(&self)
+{
+	return self.usable_rect_for_screen((float)rl::get_screen_width(), (float)rl::get_screen_height());
 }
 
 fn Rect Canvas.usable_world_rect(&self)
@@ -317,7 +401,7 @@ fn RLVector2 screen_to_world_camera(RLCamera2D camera, RLVector2 screen)
 
 fn void Canvas.apply_inertia(&self, float dt)
 {
-	if (ui::reduced_motion())
+	if (self.block_pan || ui::reduced_motion())
 	{
 		self.velocity = { 0.0f, 0.0f };
 		return;
@@ -438,7 +522,7 @@ fn RLVector2 keep_item_in_view_delta(Rect item, Rect safe, float zoom)
 
 fn void Canvas.ensure_item_visible(&self, Rect item, float margin_ratio)
 {
-	if (item.width <= 0.0f || item.height <= 0.0f) return;
+	if (self.block_pan || item.width <= 0.0f || item.height <= 0.0f) return;
 	float zoom  = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	RLVector2 a = rl::get_world_to_screen2d({ item.x, item.y }, self.target);
 	RLVector2 b = rl::get_world_to_screen2d({ item.x + item.width, item.y + item.height }, self.target);
@@ -509,7 +593,7 @@ fn void Canvas.ease_camera(&self, float dt)
 
 fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 {
-	if (wheel == 0.0f || self.target.zoom <= 0.0f) return;
+	if (self.block_zoom || wheel == 0.0f || self.target.zoom <= 0.0f) return;
 	self.following = false;
 	RLVector2 world_under_cursor = screen_to_world_camera(self.target, screen_anchor);
 	float new_zoom = math::clamp(
@@ -524,7 +608,7 @@ fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 
 fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 {
-	if (self.target.zoom <= 0.0f) return;
+	if (self.block_pan || self.target.zoom <= 0.0f) return;
 	self.following = false;
 	self.target.target[0] -= screen_delta[0] / self.target.zoom;
 	self.target.target[1] -= screen_delta[1] / self.target.zoom;
@@ -532,6 +616,7 @@ fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 {
+	if (self.block_pan) return;
 	self.following = false;
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.target[0] += screen_delta[0] / zoom;
@@ -541,6 +626,7 @@ fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_zoom(&self, float direction)
 {
+	if (self.block_zoom) return;
 	self.following = false;
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.zoom = math::clamp(
@@ -552,13 +638,14 @@ fn void Canvas.key_zoom(&self, float direction)
 
 fn void Canvas.reset_zoom(&self)
 {
+	if (self.block_zoom) return;
 	self.following = false;
 	self.target.zoom = 1.0f;
 }
 
 fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 {
-	if (content.width <= 0.0f || content.height <= 0.0f) return;
+	if (self.block_zoom || content.width <= 0.0f || content.height <= 0.0f) return;
 	float margin = 40.0f;
 	float width  = (float)screen_w - self.left_inset - self.right_inset;
 	float height = (float)screen_h - self.top_inset - self.bottom_inset;
@@ -576,6 +663,7 @@ fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 
 fn void Canvas.fit_zoom_floor(&self, Rect content, int screen_w, int screen_h, float floor)
 {
+	if (self.block_zoom) return;
 	self.fit_zoom(content, screen_w, screen_h);
 	if (floor <= 0.0f || self.target.zoom >= floor) return;
 	self.target.zoom = floor;
@@ -635,6 +723,123 @@ fn float grid_step(float zoom)
 	return step;
 }
 
+fn GridStyle grid_style_for_name(String name)
+{
+	if (name.compare_to("dots") == 0) return GridStyle.DOTS;
+	if (name.compare_to("crosses") == 0) return GridStyle.CROSSES;
+	if (name.compare_to("diamonds") == 0) return GridStyle.DIAMONDS;
+	return GridStyle.LINES;
+}
+
+fn bool grid_major_index(sz index)
+{
+	sz rem = index % MAJOR_EVERY;
+	if (rem < 0) rem += MAJOR_EVERY;
+	return rem == 0;
+}
+
+fn float grid_line_width_world(float zoom)
+{
+	return g_canvas_settings.grid_line_width / zoom;
+}
+
+fn float grid_marker_width_world(float zoom, bool major)
+{
+	float width = g_canvas_settings.grid_line_width;
+	if (major) width *= GRID_MAJOR_STROKE_SCALE;
+	return width / zoom;
+}
+
+fn float grid_dot_radius_world(float zoom, bool major)
+{
+	float radius = g_canvas_settings.grid_dot_radius;
+	if (major) radius *= GRID_MAJOR_MARKER_SCALE;
+	return radius / zoom;
+}
+
+fn float grid_cross_arm_world(float zoom, bool major)
+{
+	float arm = g_canvas_settings.grid_cross_size;
+	if (major) arm *= GRID_MAJOR_MARKER_SCALE;
+	return arm / zoom;
+}
+
+fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool crosses, bool major_only)
+{
+	float spacing       = major_only ? step * (float)MAJOR_EVERY : step;
+	sz ix0              = (sz)math::floor(world.x / spacing);
+	sz ix1              = (sz)math::floor((world.x + world.width) / spacing);
+	sz iy0              = (sz)math::floor(world.y / spacing);
+	sz iy1              = (sz)math::floor((world.y + world.height) / spacing);
+	float dot_minor     = grid_dot_radius_world(zoom, false);
+	float dot_major     = grid_dot_radius_world(zoom, true);
+	float cross_minor   = grid_cross_arm_world(zoom, false);
+	float cross_major   = grid_cross_arm_world(zoom, true);
+	float thick_minor   = grid_marker_width_world(zoom, false);
+	float thick_major   = grid_marker_width_world(zoom, true);
+	RLColor minor_color = theme::current().grid_minor;
+	RLColor major_color = theme::current().grid_major;
+
+	for (sz iy = iy0; iy <= iy1; iy++)
+	{
+		float y = (float)iy * spacing;
+		bool my = major_only || grid_major_index(iy);
+		for (sz ix = ix0; ix <= ix1; ix++)
+		{
+			bool mx    = major_only || grid_major_index(ix);
+			bool major = my && mx;
+			float x    = (float)ix * spacing;
+			if (crosses)
+			{
+				float arm     = major ? cross_major : cross_minor;
+				float thick   = major ? thick_major : thick_minor;
+				RLColor color = major ? major_color : minor_color;
+				rl::draw_line_ex({ x - arm, y }, { x + arm, y }, thick, color);
+				rl::draw_line_ex({ x, y - arm }, { x, y + arm }, thick, color);
+			}
+			else
+			{
+				float radius  = major ? dot_major : dot_minor;
+				RLColor color = major ? major_color : minor_color;
+				rl::draw_circle_v({ x, y }, radius, color);
+			}
+		}
+	}
+}
+
+fn void Canvas.draw_grid_diamonds(&self, Rect world, float step, float zoom)
+{
+	float x0            = world.x;
+	float x1            = world.x + world.width;
+	float y0            = world.y;
+	float y1            = world.y + world.height;
+	float thick         = grid_line_width_world(zoom);
+	RLColor minor_color = theme::current().grid_minor;
+	RLColor major_color = theme::current().grid_major;
+
+	sz sum0 = (sz)math::floor((x0 + y0) / step);
+	sz sum1 = (sz)math::ceil((x1 + y1) / step);
+	for (sz k = sum0; k <= sum1; k++)
+	{
+		float c  = (float)k * step;
+		float sx = math::max(x0, c - y1);
+		float ex = math::min(x1, c - y0);
+		if (sx >= ex) continue;
+		rl::draw_line_ex({ sx, c - sx }, { ex, c - ex }, thick, grid_major_index(k) ? major_color : minor_color);
+	}
+
+	sz diff0 = (sz)math::floor((x0 - y1) / step);
+	sz diff1 = (sz)math::ceil((x1 - y0) / step);
+	for (sz k = diff0; k <= diff1; k++)
+	{
+		float c  = (float)k * step;
+		float sx = math::max(x0, y0 + c);
+		float ex = math::min(x1, y1 + c);
+		if (sx >= ex) continue;
+		rl::draw_line_ex({ sx, sx - c }, { ex, ex - c }, thick, grid_major_index(k) ? major_color : minor_color);
+	}
+}
+
 fn void Canvas.draw_grid(&self)
 {
 	if (!g_canvas_settings.grid) return;
@@ -642,10 +847,32 @@ fn void Canvas.draw_grid(&self)
 	if (world.width <= 0.0f || world.height <= 0.0f) return;
 
 	float step       = grid_step(self.camera.zoom);
-	float major      = step * MAJOR_EVERY;
-	float thick      = 1.0f / self.camera.zoom;
+	float major      = step * (float)MAJOR_EVERY;
+	float thick      = grid_line_width_world(self.camera.zoom);
 	float line_count = world.width / step + world.height / step;
 	if (line_count > MAX_GRID_LINES) return;
+
+	if (g_canvas_settings.grid_style == GridStyle.DOTS || g_canvas_settings.grid_style == GridStyle.CROSSES)
+	{
+		sz ix0   = (sz)math::floor(world.x / step);
+		sz ix1   = (sz)math::floor((world.x + world.width) / step);
+		sz iy0   = (sz)math::floor(world.y / step);
+		sz iy1   = (sz)math::floor((world.y + world.height) / step);
+		sz count = (ix1 - ix0 + 1) * (iy1 - iy0 + 1);
+		self.draw_grid_markers(
+			world,
+			step,
+			self.camera.zoom,
+			g_canvas_settings.grid_style == GridStyle.CROSSES,
+			count > MAX_GRID_POINTS
+		);
+		return;
+	}
+	if (g_canvas_settings.grid_style == GridStyle.DIAMONDS)
+	{
+		self.draw_grid_diamonds(world, step, self.camera.zoom);
+		return;
+	}
 
 	float x0 = math::floor(world.x / step) * step;
 	for (float x = x0; x <= world.x + world.width; x += step)
@@ -672,10 +899,13 @@ fn void Canvas.draw_grid(&self)
 
 fn void Canvas.draw(&self)
 {
+	style::sync_chrome();
 	ui::surface_draw(
 		{ .x = 0.0f, .y = 0.0f, .width = (float)rl::get_screen_width(), .height = (float)rl::get_screen_height() },
-		theme::current()
-		.window_bg, 0.0f, skin::SurfaceId.APP);
+		theme::current().window_bg,
+		0.0f,
+		skin::SurfaceId.APP
+	);
 	rl::@mode2d(self.camera)
 	{
 		self.draw_grid();

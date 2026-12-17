@@ -390,8 +390,12 @@ fn void FindBar.draw_matches(
 		camera,
 		self.starts.entries[0:self.starts.len()],
 		(usz)self.total,
-		self.query_view()
-		.len, (usz)self.current, hints, theme::current().editor_match, theme::current().editor_match_current);
+		self.query_view().len,
+		(usz)self.current,
+		hints,
+		theme::current().editor_match,
+		theme::current().editor_match_current
+	);
 }
 
 fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, keymap::Keymap* keymap)
@@ -425,13 +429,8 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 
 	@pool()
 	{
-		String count = self.total > 0 ? string::format(
-			tmem,
-			"%d/%d%s",
-			self.current + 1,
-			self.total,
-			self.capped ? "+" : ""
-		)
+		String count = self.total > 0
+			? string::format(tmem, "%d/%d%s", self.current + 1, self.total, self.capped ? "+" : "")
 			: "0/0";
 		rl::draw_text_ex(
 			font,
@@ -439,8 +438,8 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 			{ x, y + (float)ui::px(4) },
 			(float)ui::tpx(14),
 			0.0f,
-			theme::current()
-			.panel_dim);
+			theme::current().panel_dim
+		);
 	};
 
 	(void)keymap;

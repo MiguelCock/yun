@@ -31,15 +31,17 @@ server is running.
 
 ## Connections
 
-`Ctrl+Shift+I` opens the **Connections** panel for the focused card. It lists:
+`Ctrl+Shift+I` or the top-bar Connections action opens the **Connections** panel for the focused card. It lists:
 
 - outgoing imports and the files they resolve to;
 - incoming importers;
 - imported symbols, aliases, and usage sites when the language supports them;
 - external packages that do not resolve inside the project.
 
-Click a row to jump to the import or usage. Hovering an import arrow also fills
-the panel; clicking the arrow navigates to its source or target.
+Click a row to jump to the import or usage. Jumps expand collapsed folders,
+open closed target cards, and briefly highlight the destination line. Hovering
+an import arrow also fills the panel; clicking the arrow navigates to its source
+or target.
 
 External imports are not drawn as arrows. They are shown here because they have
 no project card to point at.

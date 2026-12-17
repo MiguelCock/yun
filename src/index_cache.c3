@@ -8,7 +8,7 @@ import std::io::file;
 import std::io::path;
 import yun::version;
 
-const uint CACHE_FORMAT_VERSION = 1;
+const uint CACHE_FORMAT_VERSION = 2;
 const uint CACHE_QUERY_VERSION  = 1;
 
 fn ulong query_stamp()

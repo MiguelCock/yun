@@ -3,16 +3,42 @@ module yun @test;
 import std::collections::object;
 import std::encoding::json;
 import std::io::path;
+import yun::skin;
 import yun::test_support;
 
 fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 23);
-		assert(VISUAL_STATE_NAMES.len == 23);
+		assert(VISUAL_STATE_COUNT == 48);
+		assert(VISUAL_STATE_NAMES.len == 48);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
+		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
+		assert(VISUAL_STATE_NAMES[24].compare_to("grid-crosses") == 0);
+		assert(VISUAL_STATE_NAMES[25].compare_to("grid-diamonds") == 0);
+		assert(VISUAL_STATE_NAMES[26].compare_to("style-paper") == 0);
+		assert(VISUAL_STATE_NAMES[27].compare_to("style-blueprint") == 0);
+		assert(VISUAL_STATE_NAMES[28].compare_to("panel-paper") == 0);
+		assert(VISUAL_STATE_NAMES[29].compare_to("panel-blueprint") == 0);
+		assert(VISUAL_STATE_NAMES[30].compare_to("style-terminal") == 0);
+		assert(VISUAL_STATE_NAMES[31].compare_to("panel-terminal") == 0);
+		assert(VISUAL_STATE_NAMES[32].compare_to("style-paper-light") == 0);
+		assert(VISUAL_STATE_NAMES[33].compare_to("style-blueprint-light") == 0);
+		assert(VISUAL_STATE_NAMES[34].compare_to("style-terminal-light") == 0);
+		assert(VISUAL_STATE_NAMES[35].compare_to("panel-paper-light") == 0);
+		assert(VISUAL_STATE_NAMES[36].compare_to("folder-far") == 0);
+		assert(VISUAL_STATE_NAMES[37].compare_to("focus-backdrop") == 0);
+		assert(VISUAL_STATE_NAMES[38].compare_to("menu-image") == 0);
+		assert(VISUAL_STATE_NAMES[39].compare_to("palette-image") == 0);
+		assert(VISUAL_STATE_NAMES[40].compare_to("card-surfaces") == 0);
+		assert(VISUAL_STATE_NAMES[41].compare_to("minimap-zoom") == 0);
+		assert(VISUAL_STATE_NAMES[42].compare_to("arrows-closed") == 0);
+		assert(VISUAL_STATE_NAMES[43].compare_to("closed-cards") == 0);
+		assert(VISUAL_STATE_NAMES[44].compare_to("grid-custom") == 0);
+		assert(VISUAL_STATE_NAMES[45].compare_to("grid-custom-dots") == 0);
+		assert(VISUAL_STATE_NAMES[46].compare_to("focus-git-panel") == 0);
+		assert(VISUAL_STATE_NAMES[47].compare_to("focus-connections") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
@@ -119,6 +145,21 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.selected_name = "src/a.c3",
 			.focused_name = "src/b.c3",
 			.zoom = 1.25f,
+			.card_layout = "deck",
+			.cards_open = 7,
+			.cards_closed = 2,
+			.card_style = "paper",
+			.closed_height = 112.0f,
+			.arrows_mode = "all on top",
+			.grid_style = "dots",
+			.grid_line_width = 2.5f,
+			.grid_dot_radius = 3.0f,
+			.grid_cross_size = 4.0f,
+			.minimap_zoom_threshold = 0.0f,
+			.minimap_visible = true,
+			.focus_active = true,
+			.focus_card = 1,
+			.focus_card_name = "src/b.c3",
 			.settings_open = true,
 			.connections_open = false,
 			.source_control_open = false,
@@ -130,13 +171,23 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.browser_open = false,
 			.image_picker_open = false,
 			.vim_command_open = false,
+			.context_menu_open = true,
 			.notifications = 2,
 			.skin_image_scope = "all",
 			.skin_app_image = true,
 			.skin_card_image = false,
-			.skin_card_opacity = 0.35f,
+			.skin_card_opacity = skin::SURFACE_IMAGE_OPACITY,
+			.skin_card_fps = skin::SURFACE_IMAGE_FPS,
+			.skin_app_opacity = 0.5f,
+			.skin_app_fps = 30.0f,
 		};
-		String json     = visual_snapshot_json(tmem, &snap);
+		snap.surface_images[(int)skin::SurfaceId.APP] = true;
+		snap.surface_images[(int)skin::SurfaceId.CARD_EDITOR] = true;
+		snap.surface_images[(int)skin::SurfaceId.CLOSED_CARD] = true;
+		snap.surface_images[(int)skin::SurfaceId.FOCUS_BACKDROP] = true;
+		String json       = visual_snapshot_json(tmem, &snap);
+		String json_again = visual_snapshot_json(tmem, &snap);
+		assert(json.compare_to(json_again) == 0);
 		Object*? parsed = json::parse(tmem, json);
 		if (catch err = parsed)
 		{
@@ -150,6 +201,27 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(name.compare_to("state \"quoted\" \\ line\n") == 0);
+		String? ui_mode = parsed.get_string("ui_mode");
+		if (catch err = ui_mode)
+		{
+			test_support::fail("visual snapshot missing ui_mode");
+			return;
+		}
+		assert(ui_mode.compare_to("move") == 0);
+		String? topbar_position = parsed.get_string("topbar_position");
+		if (catch err = topbar_position)
+		{
+			test_support::fail("visual snapshot missing topbar_position");
+			return;
+		}
+		assert(topbar_position.compare_to("left") == 0);
+		String? theme = parsed.get_string("theme");
+		if (catch err = theme)
+		{
+			test_support::fail("visual snapshot missing theme");
+			return;
+		}
+		assert(theme.compare_to("yun_dark") == 0);
 		int? index    = parsed.get_int("index");
 		int? cards    = parsed.get_int("cards");
 		int? folders  = parsed.get_int("folders");
@@ -181,6 +253,53 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(index == 4 && cards == 9 && folders == 1 && selected == 2 && focused == 1);
+		String? selected_name = parsed.get_string("selected_name");
+		if (catch err = selected_name)
+		{
+			test_support::fail("visual snapshot missing selected_name");
+			return;
+		}
+		assert(selected_name.compare_to("src/a.c3") == 0);
+		String? focused_name = parsed.get_string("focused_name");
+		if (catch err = focused_name)
+		{
+			test_support::fail("visual snapshot missing focused_name");
+			return;
+		}
+		assert(focused_name.compare_to("src/b.c3") == 0);
+		double? zoom = parsed.get_float("zoom");
+		if (catch err = zoom)
+		{
+			test_support::fail("visual snapshot missing zoom");
+			return;
+		}
+		assert(zoom == 1.25);
+		Object*? focus_opt = parsed.get("focus");
+		if (catch err = focus_opt)
+		{
+			test_support::fail("visual snapshot missing focus");
+			return;
+		}
+		Object* focus           = focus_opt;
+		bool? focus_active      = focus.get_bool("active");
+		int? focus_card         = focus.get_int("card");
+		String? focus_card_name = focus.get_string("card_name");
+		if (catch err = focus_active)
+		{
+			test_support::fail("visual snapshot missing focus active flag");
+			return;
+		}
+		if (catch err = focus_card)
+		{
+			test_support::fail("visual snapshot missing focus card");
+			return;
+		}
+		if (catch err = focus_card_name)
+		{
+			test_support::fail("visual snapshot missing focus card name");
+			return;
+		}
+		assert(focus_active && focus_card == 1 && focus_card_name.compare_to("src/b.c3") == 0);
 		Object*? overlays_opt = parsed.get("overlays");
 		if (catch err = overlays_opt)
 		{
@@ -190,6 +309,8 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 		Object* overlays   = overlays_opt;
 		bool? settings     = overlays.get_bool("settings");
 		bool? connections  = overlays.get_bool("connections");
+		bool? palette      = overlays.get_bool("palette");
+		bool? context_menu = overlays.get_bool("context_menu");
 		int? notifications = overlays.get_int("notifications");
 		if (catch err = settings)
 		{
@@ -201,21 +322,33 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			test_support::fail("visual snapshot missing connections overlay");
 			return;
 		}
+		if (catch err = palette)
+		{
+			test_support::fail("visual snapshot missing palette overlay");
+			return;
+		}
+		if (catch err = context_menu)
+		{
+			test_support::fail("visual snapshot missing context menu overlay");
+			return;
+		}
 		if (catch err = notifications)
 		{
 			test_support::fail("visual snapshot missing notifications count");
 			return;
 		}
-		assert(settings && !connections && notifications == 2);
+		assert(settings && !connections && !palette && context_menu && notifications == 2);
 		Object*? skin_opt = parsed.get("skin");
 		if (catch err = skin_opt)
 		{
 			test_support::fail("visual snapshot missing skin");
 			return;
 		}
-		Object* skin    = skin_opt;
-		String? scope   = skin.get_string("image_scope");
-		bool? app_image = skin.get_bool("app_image");
+		Object* skin         = skin_opt;
+		String? scope        = skin.get_string("image_scope");
+		bool? app_image      = skin.get_bool("app_image");
+		bool? card_image     = skin.get_bool("card_image");
+		double? card_opacity = skin.get_float("card_opacity");
 		if (catch err = scope)
 		{
 			test_support::fail("visual snapshot missing skin scope");
@@ -226,7 +359,110 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			test_support::fail("visual snapshot missing app image flag");
 			return;
 		}
-		assert(scope.compare_to("all") == 0 && app_image);
+		if (catch err = card_image)
+		{
+			test_support::fail("visual snapshot missing card image flag");
+			return;
+		}
+		if (catch err = card_opacity)
+		{
+			test_support::fail("visual snapshot missing card opacity");
+			return;
+		}
+		assert(scope.compare_to("all") == 0 && app_image && !card_image && card_opacity == 0.25);
+		Object*? layout_opt = parsed.get("layout");
+		if (catch err = layout_opt)
+		{
+			test_support::fail("visual snapshot missing layout");
+			return;
+		}
+		Object* layout      = layout_opt;
+		String? card_layout = layout.get_string("card_layout");
+		int? layout_open    = layout.get_int("cards_open");
+		int? layout_closed  = layout.get_int("cards_closed");
+		if (catch err = card_layout)
+		{
+			test_support::fail("visual snapshot missing card_layout");
+			return;
+		}
+		if (catch err = layout_open)
+		{
+			test_support::fail("visual snapshot missing cards_open");
+			return;
+		}
+		if (catch err = layout_closed)
+		{
+			test_support::fail("visual snapshot missing cards_closed");
+			return;
+		}
+		assert(card_layout.compare_to("deck") == 0 && layout_open == 7 && layout_closed == 2);
+		Object*? arrows_opt = parsed.get("arrows");
+		if (catch err = arrows_opt)
+		{
+			test_support::fail("visual snapshot missing arrows");
+			return;
+		}
+		String? arrows_mode = arrows_opt.get_string("mode");
+		if (catch err = arrows_mode)
+		{
+			test_support::fail("visual snapshot missing arrows mode");
+			return;
+		}
+		assert(arrows_mode.compare_to("all on top") == 0);
+		Object*? grid_opt = parsed.get("grid");
+		if (catch err = grid_opt)
+		{
+			test_support::fail("visual snapshot missing grid");
+			return;
+		}
+		String? grid_style = grid_opt.get_string("style");
+		double? grid_dot   = grid_opt.get_float("dot_radius");
+		if (catch err = grid_style)
+		{
+			test_support::fail("visual snapshot missing grid style");
+			return;
+		}
+		if (catch err = grid_dot)
+		{
+			test_support::fail("visual snapshot missing grid dot radius");
+			return;
+		}
+		assert(grid_style.compare_to("dots") == 0 && grid_dot == 3.0);
+		Object*? minimap_opt = parsed.get("minimap");
+		if (catch err = minimap_opt)
+		{
+			test_support::fail("visual snapshot missing minimap");
+			return;
+		}
+		bool? minimap_visible = minimap_opt.get_bool("visible");
+		if (catch err = minimap_visible)
+		{
+			test_support::fail("visual snapshot missing minimap visibility");
+			return;
+		}
+		assert(minimap_visible);
+		Object*? surface_images_opt = skin.get("surface_images");
+		if (catch err = surface_images_opt)
+		{
+			test_support::fail("visual snapshot missing surface image flags");
+			return;
+		}
+		Object* surface_images = surface_images_opt;
+		assert(surface_images.is_map());
+		for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
+		{
+			String surface   = skin::surface_name((skin::SurfaceId)i);
+			bool? configured = surface_images.get_bool(surface);
+			if (catch err = configured)
+			{
+				test_support::fail("visual snapshot missing surface image flag");
+				return;
+			}
+			bool expected = i == (int)skin::SurfaceId.APP || i == (int)skin::SurfaceId.CARD_EDITOR
+				|| i == (int)skin::SurfaceId.CLOSED_CARD
+				|| i == (int)skin::SurfaceId.FOCUS_BACKDROP;
+			assert(configured == expected);
+		}
 	};
 }
 

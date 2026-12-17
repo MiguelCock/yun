@@ -117,6 +117,7 @@ struct MdLayout
 	List{MdRun} runs;
 	List{MdRect} rects;
 	List{MdAnchor} anchors;
+	List{String} owned_text;
 	float height;
 	float max_rect_height;
 	float max_run_size;
@@ -130,8 +131,6 @@ struct View
 	MdDocument* doc;
 	MdLayout* layout;
 	List{highlight::Span} code_spans;
-	char* source_data;
-	usz source_capacity;
 	usz doc_table_id;
 	usz doc_edit_count;
 	float layout_width;
@@ -1051,6 +1050,7 @@ fn MdLayout* layout(
 	out.runs.init(allocator);
 	out.rects.init(allocator);
 	out.anchors.init(allocator);
+	out.owned_text.init(allocator);
 	out.max_rect_height = 0.0f;
 	out.max_run_size = 0.0f;
 	out.runs_sorted = true;
@@ -1063,7 +1063,6 @@ fn MdLayout* layout(
 		switch (block.kind)
 		{
 			case MdBlockKind.HEADING:
-
 				{
 					float size = font_size * HEADING_SCALE[(block.level - 1) % 6];
 					float cw   = char_width * size / font_size;
@@ -1076,7 +1075,6 @@ fn MdLayout* layout(
 					y += line_height * 0.25f;
 				}
 			case MdBlockKind.PARAGRAPH:
-
 				{
 					List{MdInline} inlines;
 					parse_inlines(allocator, block.text, &inlines);
@@ -1096,7 +1094,6 @@ fn MdLayout* layout(
 					y += line_height * BLOCK_GAP;
 				}
 			case MdBlockKind.LIST_ITEM:
-
 				{
 					float indent = LIST_INDENT * (float)block.level;
 					if (block.ordered)
@@ -1104,15 +1101,9 @@ fn MdLayout* layout(
 						@pool()
 						{
 							String marker = string::format(tmem, "%d.", block.index);
-							add_run(
-								out,
-								marker.copy(allocator),
-								indent - LIST_INDENT + 2.0f,
-								y,
-								font_size,
-								MdStyle.TEXT,
-								false
-							);
+							String owned  = marker.copy(allocator);
+							out.owned_text.push(owned);
+							add_run(out, owned, indent - LIST_INDENT + 2.0f, y, font_size, MdStyle.TEXT, false);
 						};
 					}
 					else
@@ -1147,14 +1138,12 @@ fn MdLayout* layout(
 					y += line_height * 0.2f;
 				}
 			case MdBlockKind.CODE:
-
 				{
 					y += line_height * 0.3f;
 					layout_code_block(out, &block, 0.0f, &y, char_width, line_height, font_size, width);
 					y += line_height * BLOCK_GAP;
 				}
 			case MdBlockKind.QUOTE:
-
 				{
 					float top = y;
 					out.rects.push(
@@ -1182,7 +1171,6 @@ fn MdLayout* layout(
 					y += line_height * BLOCK_GAP;
 				}
 			case MdBlockKind.RULE:
-
 				{
 					y += line_height * 0.5f;
 					out.rects.push(
@@ -1194,7 +1182,6 @@ fn MdLayout* layout(
 					y += line_height * 0.5f;
 				}
 			case MdBlockKind.TABLE:
-
 				{
 					y += line_height * 0.3f;
 					layout_table(out, &block, 0.0f, &y, char_width, line_height, font_size, width);
@@ -1223,6 +1210,11 @@ fn MdLayout* layout(
 fn void free_layout(MdLayout* out, Allocator allocator)
 {
 	if (!out) return;
+	for (sz i = 0; i < out.owned_text.len(); i++)
+	{
+		if (out.owned_text[i].len) out.owned_text[i].free(allocator);
+	}
+	out.owned_text.free();
 	out.runs.free();
 	out.rects.free();
 	out.anchors.free();
@@ -1236,8 +1228,6 @@ fn View* view_create(Allocator allocator)
 	view.doc = null;
 	view.layout = null;
 	view.code_spans.init(allocator);
-	view.source_data = null;
-	view.source_capacity = 0;
 	view.doc_table_id = 0;
 	view.doc_edit_count = 0;
 	view.layout_width = -1.0f;
@@ -1259,19 +1249,7 @@ fn void view_destroy(View* view, Allocator allocator)
 	if (view.doc) free_document(view.doc, allocator);
 	if (view.layout) free_layout(view.layout, allocator);
 	view.code_spans.free();
-	if (view.source_data) alloc::free(allocator, view.source_data);
 	alloc::free(allocator, view);
-}
-
-fn void view_ensure_source_capacity(View* view, usz len)
-{
-	usz required = len + 1;
-	if (required <= view.source_capacity) return;
-	usz capacity = view.source_capacity > 0 ? view.source_capacity : 256;
-	while (capacity < required) capacity *= 2;
-	char* data = (char*)alloc::realloc(view.allocator, view.source_data, (sz)capacity);
-	view.source_data = data;
-	view.source_capacity = capacity;
 }
 
 fn void view_ensure(View* view, PieceTable* table, float width, float char_width, float font_size, float line_height)
@@ -1302,18 +1280,11 @@ fn void view_ensure(View* view, PieceTable* table, float width, float char_width
 		if (view.doc) free_document(view.doc, view.allocator);
 		view.doc = null;
 		usz len = table.length();
-		view_ensure_source_capacity(view, len);
-		if (len > 0)
+		@pool()
 		{
-			table.copy_into(0, len, view.source_data);
-			view.source_data[len] = 0;
-		}
-		else
-		{
-			view.source_data[0] = 0;
-		}
-		String src = len > 0 ? (String)view.source_data[:len] : "";
-		view.doc = parse(view.allocator, src);
+			String src = len > 0 ? table.slice(0, len, tmem) : "";
+			view.doc = parse(view.allocator, src);
+		};
 		view.doc_table_id = table.identity;
 		view.doc_edit_count = table.edit_count;
 		rebuilt_doc = true;
@@ -1383,7 +1354,7 @@ fn RLColor style_color(MdStyle style)
 		case MdStyle.CODE:
 			return t.editor_text;
 		case MdStyle.LINK:
-			return t.syn_module;
+			return theme::ensure_contrast(t.link, theme::blend(t.card_body, t.window_bg), 4.5f);
 		case MdStyle.QUOTE:
 			return t.panel_dim;
 	}

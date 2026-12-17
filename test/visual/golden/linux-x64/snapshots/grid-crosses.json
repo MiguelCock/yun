@@ -1,0 +1,79 @@
+{
+  "name": "grid-crosses",
+  "index": 24,
+  "ui_mode": "move",
+  "topbar_position": "top",
+  "theme": "yun_dark",
+  "cards": 9,
+  "folders": 1,
+  "selected": 0,
+  "focused": 0,
+  "selected_name": "README.md",
+  "focused_name": "README.md",
+  "zoom": 0.500,
+  "focus": {
+    "active": false,
+    "card": -1,
+    "card_name": ""
+  },
+  "layout": {
+    "card_layout": "deck",
+    "cards_open": 9,
+    "cards_closed": 0,
+    "card_style": "flat",
+    "closed_height": 96.000
+  },
+  "arrows": {
+    "mode": "related"
+  },
+  "grid": {
+    "style": "crosses",
+    "line_width": 1.000,
+    "dot_radius": 1.000,
+    "cross_size": 2.500
+  },
+  "minimap": {
+    "zoom_threshold": 0.000,
+    "visible": true
+  },
+  "overlays": {
+    "settings": false,
+    "connections": false,
+    "source_control": false,
+    "console": false,
+    "problems": false,
+    "search": false,
+    "symbols": false,
+    "palette": false,
+    "browser": false,
+    "image_picker": false,
+    "vim_command": false,
+    "context_menu": false,
+    "notifications": 0
+  },
+  "skin": {
+    "image_scope": "selected",
+    "app_image": false,
+    "card_image": false,
+    "card_opacity": 0.250,
+    "card_fps": 24.000,
+    "app_opacity": 0.250,
+    "app_fps": 24.000,
+    "surface_images": {
+      "app": false,
+      "card": false,
+      "card_title": false,
+      "card_editor": false,
+      "closed_card": false,
+      "folder": false,
+      "folder_title": false,
+      "topbar": false,
+      "panel": false,
+      "panel_header": false,
+      "minimap": false,
+      "focus_backdrop": false,
+      "menu": false,
+      "console": false
+    }
+  }
+}

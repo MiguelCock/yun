@@ -39,7 +39,21 @@ The top bar shows the current mode:
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
 | Drop grabbed item | `Enter` or `Esc` |
 
-Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. Grid
+Directional movement first casts the selected item's full perpendicular span in
+that direction and chooses the nearest item or stack the band enters. If the
+band misses, it falls back to the nearest item or stack in that direction, so
+offset rows and folders remain reachable without weaving around the canvas.
+
+In `deck` and `fan` layouts, left/right group cards into stacks only when they
+overlap horizontally and are vertically overlapping or adjacent, and keep the
+vertical slot where possible; cards arranged side by side stay individually
+selectable, and folders above a row do not steal same-row movement. Up/down
+continue through individual cards in the current stack. Grid layout keeps
+card-by-card movement.
+
+Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. In
+`MOVE`, clicking or dragging changes selection and arrangement only; text
+cursor input is active only in `EDIT` (entered with `Enter` or `i`). Grid
 snapping applies after intentional movement; selecting or cancelling a grab
 does not move the card.
 
@@ -56,24 +70,73 @@ and any card being dragged or resized, is raised above its stack. Use
 **Relayout Canvas** (`Ctrl+Alt+L`) after changing the setting in a running
 session. The layout is saved with the workspace.
 
+## Grid styles
+
+`canvas.grid` toggles the background grid and `canvas.grid_style` selects its
+pattern:
+
+- `lines` — the default minor/major line grid.
+- `dots` — circular dots at grid corners, with larger major dots every eight
+  cells.
+- `crosses` — plus ticks at grid corners, with larger major ticks.
+- `diamonds` — a 45° diagonal lattice.
+
+`canvas.grid_cell` remains the base cell spacing in world units (default `64`,
+range `16`–`512`); it does not change the size of grid elements.
+`canvas.grid_min_px` and `canvas.grid_max_px` control how spacing adapts with
+zoom, and snapping continues to use the same square grid step.
+
+Grid element sizes are in screen pixels and stay constant while zooming:
+
+- `canvas.grid_line_width` — line, diamond, and cross stroke width (default
+  `1.0`, range `0.25`–`8.0`). Major crosses use `1.25×` this width; major lines
+  and diamonds use the same width as minor ones.
+- `canvas.grid_dot_radius` — dot radius (default `1.0`, range `0.25`–`8.0`);
+  major dots use `2×` the radius.
+- `canvas.grid_cross_size` — cross arm half-length (default `2.5`, range
+  `0.5`–`16.0`); major crosses use `2×` the size.
+
+Values outside these ranges are clamped when applied.
+
 ## Folder clusters
 
-A freshly opened project starts with every folder collapsed. A collapsed folder
-keeps a compact folder body with its name, file count, and a preview, so it stays
-visible and grouped before the cards. Entering a folder (`Enter` or a
-double-click) reveals its files and child folders, collapses every descendant
-folder, and re-flows the canvas when the expanded content would overlap its
-neighbours. The `+` tab expands or collapses a folder in place unless it needs
-space. The expanded content uses the folder's content bounds. Folder bodies are saved in the workspace, and older
-workspaces are re-laid out once when upgraded.
+Folders render as distinct objects rather than plain panels: `explorer` is a
+tabbed file folder with a front pocket, `tray` is a desk letter tray with a
+raised backplate, side rails, and front lip, and `box` is an archive/flat-file
+box. Folder layout reserves visible shell space around cards, and the active
+style profile changes the material, shadow, and ornamentation.
+Collapsed folders keep a compact folder body with a name, file count, and a
+preview, so they stay visible and grouped before the cards. A freshly opened
+project starts with every folder collapsed. Entering a folder (`Enter` or a
+double-click) reveals its files and child folders while preserving each child
+folder's open or collapsed state, and re-flows the canvas when the expanded
+content would overlap its neighbours. The `+` tab expands or collapses a folder
+in place unless it needs space. The expanded content uses the folder's content
+bounds. Folder bounds and automatic layout use each card's visible size: closed
+cards contribute their folded height, while open cards contribute their full
+height. Folding or unfolding a card reflows the layout and updates folder sizes;
+changing the skin's closed-card height does the same. Folder bodies are saved in
+the workspace, and older workspaces are re-laid out once when upgraded.
 
 The camera fits visible content on first open, with a floor controlled by
 `canvas.fit_min_zoom`.
 
+## Minimap
+
+The canvas minimap stays visible when enabled, including while zoomed in, and
+outlines the current viewport with a clamped marker (minimum 4 screen pixels)
+so you can always see where you are on the canvas. Closed cards use their
+compact folded bounds in the map. Set `minimap.zoom_threshold` above `0` only
+if you want to hide the minimap at or above that zoom.
+
 ## Focus mode
 
-Press `Ctrl+Shift+Enter` to fill the screen with the selected card. The top bar
-and a file minimap remain visible. The same shortcut leaves focus mode.
+Press `Ctrl+Shift+Enter` to focus the selected card, leaving a backdrop margin
+around it so the focus backdrop surface remains visible. The top bar and a file
+minimap remain visible. Opening the source-control or connections panel moves the
+focused card next to that panel; the card keeps its size until it reaches the
+opposite screen edge and is only then resized to fit. The same shortcut leaves
+focus mode.
 
 ## Level of detail
 

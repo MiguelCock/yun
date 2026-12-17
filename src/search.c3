@@ -587,7 +587,11 @@ fn bool search_apply_file(
 		card.cursor = card.history.replace(card.buffer, start, query.len, replacement, now);
 		changed++;
 	}
-	if (changed == 0) return true;
+	if (changed == 0)
+	{
+		if (!was_open) (void)editor::unload_buffer(card, project.allocator);
+		return true;
+	}
 	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
 	card.selection_anchor = card.cursor;
 	card.dirty = true;
@@ -1252,8 +1256,14 @@ fn void Search.draw(&self, RLFont font)
 						(long)(match.column + 1),
 						match.preview
 					);
-					ui::text_draw(font, label, panel.x + pad + 12.0f * s, y + 2.0f * s, 14.0f * ts, theme::current()
-						.list_text);
+					ui::text_draw(
+						font,
+						label,
+						panel.x + pad + 12.0f * s,
+						y + 2.0f * s,
+						14.0f * ts,
+						theme::current().list_text
+					);
 				};
 				y += row_h;
 				if (y > panel.y + panel.height)
@@ -1291,7 +1301,9 @@ fn void Search.draw(&self, RLFont font)
 			(float)visible_rows,
 			(float)self.scroll,
 			false,
-			theme::current()
-			.editor_scrollbar, theme::current().panel_dim, theme::current().panel_text);
+			theme::current().editor_scrollbar,
+			theme::current().panel_dim,
+			theme::current().panel_text
+		);
 	}
 }

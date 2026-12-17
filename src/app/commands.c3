@@ -5,6 +5,7 @@ import std::collections::list;
 import std::io::path;
 import std::math::geometry;
 import yun::canvas;
+import yun::browser;
 import yun::card;
 import yun::commands;
 import yun::completion;
@@ -14,12 +15,14 @@ import yun::context;
 import yun::editor;
 import yun::find;
 import yun::imports;
+import yun::input;
 import yun::keymap;
 import yun::lsp;
 import yun::notify;
 import yun::project;
 import yun::settings;
 import yun::theme;
+import yun::topbar;
 import yun::vim_command;
 
 fn void notify_console_finishes(console::ConsoleManager* manager, notify::Notifier* notifier, bool console_focused)
@@ -99,7 +102,6 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 			case vim_command::Kind.WRITE_QUIT:
 				if (vim_save_current(app)) run_command(commands::CommandId.CLOSE_CARD, app);
 			case vim_command::Kind.EDIT:
-
 				{
 					if (cmd.arg.len == 0)
 					{
@@ -122,7 +124,6 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 					return;
 				}
 			case vim_command::Kind.UNKNOWN:
-
 				{
 					String message = string::format(tmem, "Unknown command: %s", cmd.arg.len > 0 ? cmd.arg : submitted);
 					app.notifier.push(message);
@@ -179,6 +180,7 @@ fn void vim_repeat_search(App* app, bool opposite)
 
 fn void close_overlays(App* app)
 {
+	app.browser.close();
 	app.palette.close();
 	app.settings_panel.close();
 	app.problems.close();
@@ -195,6 +197,25 @@ fn void close_overlays(App* app)
 	app.search.close();
 	app.symbols.close();
 	app.find_bar.close();
+}
+
+fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer)
+{
+	if (!app.bar) return false;
+	RLVector2 mouse   = input::mouse_position();
+	int active_before = app.bar.active;
+	bool engaging     = (input::mouse_button_pressed(
+		rl::RLMouseButton.LEFT
+	) || input::mouse_button_released(
+		rl::RLMouseButton.LEFT
+	)) && (topbar::contains_screen(mouse) || active_before >= 0);
+	int cmd           = app.bar.update(mouse, project_open, has_buffer);
+	if (cmd >= 0)
+	{
+		run_command((commands::CommandId)cmd, app);
+		return true;
+	}
+	return engaging;
 }
 
 fn void poll_global(keymap::Keymap* keymap, App* app)
@@ -342,19 +363,47 @@ fn void reset_project_data(App* app)
 	app.notifier.push("Project data reset");
 }
 
+fn bool focus_locks_canvas_command(commands::CommandId id)
+{
+	switch (id)
+	{
+		case commands::CommandId.PAN_LEFT:
+		case commands::CommandId.PAN_RIGHT:
+		case commands::CommandId.PAN_UP:
+		case commands::CommandId.PAN_DOWN:
+		case commands::CommandId.ZOOM_IN:
+		case commands::CommandId.ZOOM_OUT:
+		case commands::CommandId.ZOOM_RESET:
+		case commands::CommandId.ZOOM_FIT:
+		case commands::CommandId.MINIMAP_FOCUS:
+			return true;
+		default:
+			return false;
+	}
+}
+
 fn void run_command(commands::CommandId id, App* app)
 {
 	project::Project* project = app.project;
 	if (app.mods)
 	{
-		app.mods.dispatch_command((int)id, commands::command_name(id), commands::command_def(id)
-			.label, project.focused);
+		app.mods.dispatch_command(
+			(int)id,
+			commands::command_name(id),
+			commands::command_def(id).label,
+			project.focused
+		);
 	}
+	if (project && project.focus_card >= 0 && focus_locks_canvas_command(id)) return;
 	switch (id)
 	{
 		case commands::CommandId.NEW_FILE:
-
 			{
+				if (app.name_prompt.open && *app.pending_kind == 0)
+				{
+					app.name_prompt.close();
+					return;
+				}
 				if (!*app.project_open)
 				{
 					app.notifier.push("No project open");
@@ -365,6 +414,7 @@ fn void run_command(commands::CommandId id, App* app)
 					(float)rl::get_screen_height() / 2.0f,
 				};
 				RLVector2 world = app.canvas.screen_to_world(center);
+				close_overlays(app);
 				*app.pending_kind = 0;
 				*app.pending_parent = project.folder_at(world);
 				*app.pending_world = world;
@@ -372,8 +422,12 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.NEW_FOLDER:
-
 			{
+				if (app.name_prompt.open && *app.pending_kind == 1)
+				{
+					app.name_prompt.close();
+					return;
+				}
 				if (!*app.project_open)
 				{
 					app.notifier.push("No project open");
@@ -384,6 +438,7 @@ fn void run_command(commands::CommandId id, App* app)
 					(float)rl::get_screen_height() / 2.0f,
 				};
 				RLVector2 world = app.canvas.screen_to_world(center);
+				close_overlays(app);
 				*app.pending_kind = 1;
 				*app.pending_parent = project.folder_at(world);
 				*app.pending_world = world;
@@ -391,14 +446,17 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.OPEN:
-
 			{
+				if (app.browser.open)
+				{
+					app.browser.close();
+					return;
+				}
 				close_overlays(app);
 				app.browser.open_at((String)project.root);
 				return;
 			}
 		case commands::CommandId.SAVE:
-
 			{
 				if (!*app.project_open)
 				{
@@ -424,7 +482,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.SHOW_PALETTE:
-
 			{
 				close_overlays(app);
 				app.palette.show();
@@ -435,7 +492,6 @@ fn void run_command(commands::CommandId id, App* app)
 			}
 		case commands::CommandId.FIND:
 		case commands::CommandId.REPLACE:
-
 			{
 				int index = project.focused;
 				if (!*app.project_open || index < 0 || index >= (int)project.cards.len()
@@ -444,7 +500,8 @@ fn void run_command(commands::CommandId id, App* app)
 					app.notifier.push("No file to search");
 					return;
 				}
-				find::FindField field = id == commands::CommandId.REPLACE ? find::FindField.REPLACE
+				find::FindField field = id == commands::CommandId.REPLACE
+					? find::FindField.REPLACE
 					: find::FindField.QUERY;
 				close_overlays(app);
 				app.find_bar.open_for(field);
@@ -454,7 +511,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.COPY:
-
 			{
 				if (project.copy_selection())
 				{
@@ -463,7 +519,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CUT:
-
 			{
 				if (project.cut_selection(rl::get_time()))
 				{
@@ -472,7 +527,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.PASTE:
-
 			{
 				if (project.paste_clipboard(rl::get_time()))
 				{
@@ -481,21 +535,18 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.SELECT_ALL:
-
 			{
 				project.select_all();
 				project.reveal_focused(app.metrics);
 				return;
 			}
 		case commands::CommandId.PROBLEMS:
-
 			{
 				close_overlays(app);
 				app.problems.show();
 				return;
 			}
 		case commands::CommandId.GO_TO_DEFINITION:
-
 			{
 				FileCard* card = project.focused_card();
 				if (!card || !card.buffer)
@@ -510,7 +561,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.COMPLETE:
-
 			{
 				FileCard* card = project.focused_card();
 				if (!card || !card.buffer) return;
@@ -518,7 +568,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.FORMAT_DOCUMENT:
-
 			{
 				FileCard* card = project.focused_card();
 				if (!card || !card.buffer)
@@ -533,7 +582,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.REFERENCES:
-
 			{
 				FileCard* card = project.focused_card();
 				if (!card || !card.buffer)
@@ -548,7 +596,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.RENAME_SYMBOL:
-
 			{
 				FileCard* card = project.focused_card();
 				if (!card || !card.buffer)
@@ -564,7 +611,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CODE_ACTIONS:
-
 			{
 				FileCard* card = project.focused_card();
 				if (!card || !card.buffer)
@@ -579,7 +625,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.SELECT_THEME:
-
 			{
 				RLVector2 center = {
 					(float)rl::get_screen_width() / 2.0f,
@@ -598,8 +643,12 @@ fn void run_command(commands::CommandId id, App* app)
 			}
 		case commands::CommandId.SEARCH_PROJECT:
 		case commands::CommandId.SEARCH_REPLACE_PROJECT:
-
 			{
+				if (app.search.open)
+				{
+					app.search.close();
+					return;
+				}
 				if (!*app.project_open)
 				{
 					app.notifier.push("No project open");
@@ -620,7 +669,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.SYMBOLS_PROJECT:
-
 			{
 				if (!*app.project_open)
 				{
@@ -636,7 +684,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.TOGGLE_SETTINGS:
-
 			{
 				bool was_open = app.settings_panel.open;
 				close_overlays(app);
@@ -647,7 +694,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.UNDO:
-
 			{
 				if (project.editor_undo())
 				{
@@ -657,7 +703,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.REDO:
-
 			{
 				if (project.editor_redo())
 				{
@@ -667,7 +712,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.NEWLINE:
-
 			{
 				if (project.editor_newline())
 				{
@@ -677,7 +721,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.INDENT:
-
 			{
 				if (project.editor_indent())
 				{
@@ -687,7 +730,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.OUTDENT:
-
 			{
 				if (project.editor_outdent())
 				{
@@ -697,7 +739,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.DELETE_BACK:
-
 			{
 				if (project.editor_delete(true))
 				{
@@ -707,7 +748,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.DELETE_FORWARD:
-
 			{
 				if (project.editor_delete(false))
 				{
@@ -759,7 +799,6 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.SELECT_RIGHT:
 		case commands::CommandId.SELECT_UP:
 		case commands::CommandId.SELECT_DOWN:
-
 			{
 				project.ensure_selection();
 				project::Dir dir = project::Dir.LEFT;
@@ -771,14 +810,12 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CYCLE_NEXT:
-
 			{
 				project::NavItem item;
 				if (project.cycle_nav_item(1, &item)) project.select_nav_item(item);
 				return;
 			}
 		case commands::CommandId.CYCLE_PREV:
-
 			{
 				project::NavItem item;
 				if (project.cycle_nav_item(-1, &item)) project.select_nav_item(item);
@@ -806,7 +843,6 @@ fn void run_command(commands::CommandId id, App* app)
 			app.bar.move_selection(1, *app.project_open, has_focused_buffer(project));
 			return;
 		case commands::CommandId.TOPBAR_ACTIVATE:
-
 			{
 				int cmd_id = app.bar.activate(*app.project_open, has_focused_buffer(project));
 				if (cmd_id >= 0) run_command((commands::CommandId)cmd_id, app);
@@ -816,7 +852,6 @@ fn void run_command(commands::CommandId id, App* app)
 			*app.ui_mode = UiMode.MOVE;
 			return;
 		case commands::CommandId.LEAVE_FOLDER:
-
 			{
 				if (project.leave_folder())
 				{
@@ -829,7 +864,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CYCLE_FOCUS:
-
 			{
 				if (*app.ui_mode == UiMode.TOP_BAR)
 				{
@@ -871,7 +905,6 @@ fn void run_command(commands::CommandId id, App* app)
 			project.minimize_selected(app.metrics);
 			return;
 		case commands::CommandId.TOGGLE_FOCUS_MODE:
-
 			{
 				if (project.focus_card >= 0)
 				{
@@ -896,12 +929,11 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.TOGGLE_CONSOLE:
-
 			{
-				if (app.console_manager.visible && *app.ui_mode == UiMode.CONSOLE)
+				if (app.console_manager.visible)
 				{
 					app.console_manager.close();
-					*app.ui_mode = *app.console_saved_mode;
+					if (*app.ui_mode == UiMode.CONSOLE) *app.ui_mode = *app.console_saved_mode;
 				}
 				else
 				{
@@ -910,12 +942,11 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.TOGGLE_SCM:
-
 			{
-				if (app.git_panel.visible && *app.ui_mode == UiMode.SCM)
+				if (app.git_panel.visible)
 				{
 					app.git_panel.close();
-					*app.ui_mode = *app.scm_saved_mode;
+					if (*app.ui_mode == UiMode.SCM) *app.ui_mode = *app.scm_saved_mode;
 				}
 				else
 				{
@@ -926,7 +957,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_RUN:
-
 			{
 				focus_console(app);
 				(void)app.console.submit();
@@ -934,7 +964,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_HISTORY_PREV:
-
 			{
 				focus_console(app);
 				(void)app.console.history.previous(&app.console.input);
@@ -942,7 +971,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_HISTORY_NEXT:
-
 			{
 				focus_console(app);
 				(void)app.console.history.next(&app.console.input);
@@ -950,7 +978,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_CLEAR:
-
 			{
 				focus_console(app);
 				app.console.clear();
@@ -962,20 +989,17 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_KILL:
-
 			{
 				focus_console(app);
 				app.console.kill();
 				return;
 			}
 		case commands::CommandId.CONSOLE_COPY:
-
 			{
 				app.console_panel.copy_selection_or_all(app.console);
 				return;
 			}
 		case commands::CommandId.CONSOLE_FIND:
-
 			{
 				focus_console(app);
 				app.console_panel.find_open_panel();
@@ -983,34 +1007,29 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_PASTE:
-
 			{
 				focus_console(app);
 				app.console_panel.paste(app.console);
 				return;
 			}
 		case commands::CommandId.CONSOLE_SCROLL_UP:
-
 			{
 				focus_console(app);
 				app.console_panel.scroll_by(app.console, app.metrics, -app.console_panel.visible_rows(app.metrics));
 				return;
 			}
 		case commands::CommandId.CONSOLE_SCROLL_DOWN:
-
 			{
 				focus_console(app);
 				app.console_panel.scroll_by(app.console, app.metrics, app.console_panel.visible_rows(app.metrics));
 				return;
 			}
 		case commands::CommandId.CONSOLE_LEAVE_FOCUS:
-
 			{
 				leave_console(app);
 				return;
 			}
 		case commands::CommandId.CONSOLE_NEW_SESSION:
-
 			{
 				(void)app.console_manager.add_session();
 				sync_app_console(app);
@@ -1018,7 +1037,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_CLOSE_SESSION:
-
 			{
 				(void)app.console_manager.close_session(app.console_manager.active);
 				sync_app_console(app);
@@ -1033,7 +1051,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_NEXT_SESSION:
-
 			{
 				int count = (int)app.console_manager.sessions.len();
 				if (count > 1)
@@ -1045,7 +1062,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_PREV_SESSION:
-
 			{
 				int count = (int)app.console_manager.sessions.len();
 				if (count > 1)
@@ -1059,7 +1075,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.CONSOLE_RUN_PROFILE:
-
 			{
 				if (!*app.project_open)
 				{
@@ -1093,7 +1108,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.TOGGLE_CONNECTIONS:
-
 			{
 				if (!*app.project_open)
 				{
@@ -1111,7 +1125,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.PROJECT_DATA:
-
 			{
 				app.pending_delete_card = -2;
 				RLVector2 center = {
@@ -1122,32 +1135,53 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.TOGGLE_ARROWS_OVERLAY:
-
 			{
 				imports::cycle_mode();
 				imports::ImportSettings is = imports::settings();
-				app.config.settings.set_bool(
+				bool wrote_global          = false;
+				bool wrote_project         = false;
+				settings::SettingId[3] ids = {
 					settings::SettingId.ARROWS_ENABLED,
-					is.enabled,
-					settings::SettingLayer.GLOBAL
-				);
-				app.config.settings.set_bool(
 					settings::SettingId.ARROWS_RELATED_ONLY,
-					is.related_only,
-					settings::SettingLayer.GLOBAL
-				);
+					settings::SettingId.ARROWS_DRAW_ON_TOP,
+				};
+				bool[3] values = { is.enabled, is.related_only, is.draw_on_top };
+				for (usz i = 0; i < ids.len; i++)
+				{
+					settings::SettingLayer layer = app.config.settings.source(ids[i]) == settings::SettingLayer.PROJECT
+						? settings::SettingLayer.PROJECT
+						: settings::SettingLayer.GLOBAL;
+					app.config.settings.set_bool(ids[i], values[i], layer);
+					if (layer == settings::SettingLayer.PROJECT)
+					{
+						wrote_project = true;
+					}
+					else
+					{
+						wrote_global = true;
+					}
+				}
+				if (wrote_global) (void)app.config.save_global();
+				if (wrote_project && *app.project_open)
+				{
+					(void)app.config.save_project((String)app.project.root);
+				}
 				return;
 			}
 		case commands::CommandId.QUIT:
-
 			{
 				*app.quit_requested = true;
 				return;
 			}
 		case commands::CommandId.CLOSE_CARD:
-
 			{
-				int index = target_card_index(project);
+				int index = project.focus_card >= 0 ? project.focus_card : target_card_index(project);
+				if (project.focus_card >= 0)
+				{
+					project.end_focus(app.canvas);
+					*app.ui_mode = *app.focus_saved_mode;
+					project.editor_exit();
+				}
 				if (index < 0) return;
 				FileCard* card = &project.cards[index];
 				if (card.ephemeral)
@@ -1171,11 +1205,10 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.TOGGLE_CARD:
-
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
-				project.cards[index].open = !project.cards[index].open;
+				project.set_card_open(index, !project.cards[index].open);
 				if (app.mods)
 				{
 					if (project.cards[index].open)
@@ -1190,7 +1223,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.TOGGLE_PREVIEW:
-
 			{
 				int index = project.focus_card >= 0 ? project.focus_card : target_card_index(project);
 				if (index < 0) return;
@@ -1198,7 +1230,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.RENAME_CARD:
-
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
@@ -1208,7 +1239,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.DUPLICATE_CARD:
-
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
@@ -1226,7 +1256,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.COPY_PATH:
-
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
@@ -1238,7 +1267,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.DELETE_CARD:
-
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
@@ -1251,7 +1279,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.OPEN_CONTEXT_MENU:
-
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
@@ -1260,7 +1287,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.MINIMAP_FOCUS:
-
 			{
 				Rect bounds;
 				if (project.content_bounds(&bounds))
@@ -1276,7 +1302,6 @@ fn void run_command(commands::CommandId id, App* app)
 			app.canvas.reset_zoom();
 			return;
 		case commands::CommandId.ZOOM_FIT:
-
 			{
 				Rect bounds;
 				if (project.content_bounds(&bounds))
@@ -1286,7 +1311,6 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.RELAYOUT:
-
 			{
 				if (!project.layout_idle())
 				{

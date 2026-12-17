@@ -113,11 +113,23 @@ fn bool edge_route(project::Project* project, ImportEdge* edge, float zoom, Edge
 	out.count = 0;
 	if (edge.source_card < 0 || edge.source_card >= (int)project.cards.len()) return false;
 	if (edge.target_card < 0 || edge.target_card >= (int)project.cards.len()) return false;
-	Rect source = project.cards[edge.source_card].rect;
-	Rect target = project.cards[edge.target_card].rect;
+	Rect source = project.cards[edge.source_card].effective_rect();
+	Rect target = project.cards[edge.target_card].effective_rect();
 	if (source.width <= 0.0f || source.height <= 0.0f) return false;
 	if (target.width <= 0.0f || target.height <= 0.0f) return false;
-	if (project::rect_intersects(source, target)) return false;
+	float stub = ui::pxf(ORTHO_STUB_PX);
+	float head = g_import_settings.arrowhead_size / zoom;
+	if (project::rect_intersects(source, target))
+	{
+		float lane_y = math::min(source.y, target.y) - math::max(stub * 1.5f, head + 6.0f / zoom);
+		float sx     = source.x + source.width * 0.72f;
+		float tx     = target.x + target.width * 0.28f;
+		route_point(out, sx, source.y);
+		route_point(out, sx, lane_y);
+		route_point(out, tx, lane_y);
+		route_point(out, tx, target.y);
+		return out.count >= 2;
+	}
 
 	float source_x  = source.x + source.width * 0.5f;
 	float source_y  = source.y + source.height * 0.5f;
@@ -128,9 +140,6 @@ fn bool edge_route(project::Project* project, ImportEdge* edge, float zoom, Edge
 	bool horizontal = gap_x >= gap_y;
 	if (horizontal && gap_x <= 0.0f && gap_y > 0.0f) horizontal = false;
 	if (!horizontal && gap_y <= 0.0f && gap_x > 0.0f) horizontal = true;
-	float stub = ui::pxf(ORTHO_STUB_PX);
-
-	float head = g_import_settings.arrowhead_size / zoom;
 	if (horizontal && gap_x < stub * 2.0f + head)
 	{
 		float lane_y = math::min(source.y, target.y) - math::max(stub, head + 4.0f / zoom);
@@ -269,8 +278,8 @@ fn bool edge_visible(project::Project* project, ImportEdge* edge, Rect visible)
 	if (edge.source_card < 0 || edge.source_card >= (int)project.cards.len()) return false;
 	if (edge.target_card < 0 || edge.target_card >= (int)project.cards.len()) return false;
 	if (!project.card_visible(edge.source_card) || !project.card_visible(edge.target_card)) return false;
-	Rect source = project.cards[edge.source_card].rect;
-	Rect target = project.cards[edge.target_card].rect;
+	Rect source = project.cards[edge.source_card].effective_rect();
+	Rect target = project.cards[edge.target_card].effective_rect();
 	return project::rect_intersects(source, visible) && project::rect_intersects(target, visible);
 }
 
@@ -305,8 +314,8 @@ fn bool ImportIndex.edge_route_cached(
 		&& entry.stub == stub;
 	if (matches && source_ok && target_ok)
 	{
-		Rect source = project.cards[edge.source_card].rect;
-		Rect target = project.cards[edge.target_card].rect;
+		Rect source = project.cards[edge.source_card].effective_rect();
+		Rect target = project.cards[edge.target_card].effective_rect();
 		matches = route_rect_equal(entry.source_rect, source) && route_rect_equal(entry.target_rect, target);
 	}
 	if (!matches)
@@ -320,8 +329,8 @@ fn bool ImportIndex.edge_route_cached(
 		entry.zoom = zoom;
 		entry.arrowhead_size = arrowhead;
 		entry.stub = stub;
-		if (source_ok) entry.source_rect = project.cards[edge.source_card].rect;
-		if (target_ok) entry.target_rect = project.cards[edge.target_card].rect;
+		if (source_ok) entry.source_rect = project.cards[edge.source_card].effective_rect();
+		if (target_ok) entry.target_rect = project.cards[edge.target_card].effective_rect();
 		(void)edge_route(project, edge, zoom, &entry.route);
 		entry.length = route_length(&entry.route);
 		self.route_cache_builds++;
@@ -356,8 +365,9 @@ fn void draw_edge(
 
 	bool related  = edge_related(edge, active) || hovered;
 	float thick   = (hovered ? g_import_settings.hover_thickness : g_import_settings.line_thickness) / zoom;
-	RLColor color = hovered ? theme::current()
-		.import_solid_hover : (related ? theme::current().import_solid : theme::current().import_solid_dim);
+	RLColor color = hovered
+		? theme::current().import_solid_hover
+		: (related ? theme::current().import_solid : theme::current().import_solid_dim);
 
 	for (int i = 1; i < route.count; i++)
 	{
@@ -369,6 +379,11 @@ fn void draw_edge(
 			g_import_settings.internal_style,
 			color
 		);
+	}
+	float joint_radius = thick * 0.5f;
+	for (int i = 1; i < route.count - 1; i++)
+	{
+		rl::draw_circle_v(route.points[(usz)i], joint_radius, color);
 	}
 	draw_arrowhead(route.points[(usz)route.count - 2], route.points[(usz)route.count - 1], thick, zoom, color);
 
@@ -384,8 +399,8 @@ fn void draw_edge(
 				mid[0] + 8.0f * ui::scale() / zoom,
 				mid[1] - 16.0f * ui::scale() / zoom,
 				13.0f * ui::text_scale(),
-				related ? theme::current()
-				.import_label : theme::current().import_label_dim);
+				related ? theme::current().import_label : theme::current().import_label_dim
+			);
 		};
 	}
 }
@@ -464,13 +479,11 @@ fn void ImportIndex.draw_tooltip(&self, project::Project* project, RLFont font)
 	@pool()
 	{
 		String source_name = rl::get_file_name((ZString)card.path.ptr).str_view();
-		String keyword     = language::language_for_path((String)card.path) == language::Language.C ? "#include"
+		String keyword     = language::language_for_path((String)card.path) == language::Language.C
+			? "#include"
 			: "import";
-		String group       = self.hover.grouped ? string::format(
-			tmem,
-			"\n%d imports grouped",
-			(long)self.hover.group_count
-		)
+		String group       = self.hover.grouped
+			? string::format(tmem, "\n%d imports grouped", (long)self.hover.group_count)
 			: "";
 		String markdown;
 		if (ref.resolved)

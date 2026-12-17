@@ -2,7 +2,59 @@ module yun::skin;
 
 import raylib6::rl;
 import std::math;
+import yun::theme;
 import yun::ui;
+
+struct SurfaceBackdrop
+{
+	RLColor dark;
+	RLColor bright;
+}
+
+fn SurfaceBackdrop surface_backdrop_solid(RLColor color)
+{
+	RLColor opaque = { color[0], color[1], color[2], 255 };
+	return { .dark = opaque, .bright = opaque };
+}
+
+fn SurfaceBackdrop surface_backdrop_fill(SurfaceBackdrop under, RLColor fill)
+{
+	return {
+		.dark = theme::blend(fill, under.dark),
+		.bright = theme::blend(fill, under.bright),
+	};
+}
+
+fn char surface_max_byte(char a, char b)
+{
+	int av = (int)a & 0xFF;
+	int bv = (int)b & 0xFF;
+	return (char)(av >= bv ? av : bv);
+}
+
+fn SurfaceBackdrop surface_backdrop_apply(SurfaceBackdrop under, RLColor fill, SurfaceId id)
+{
+	SurfaceBackdrop result = surface_backdrop_fill(under, fill);
+	if (!surface_ready(id)) return result;
+	SurfaceConfig cfg  = surface(id);
+	RLColor image_tint = surface_image_tint(cfg);
+	RLColor dark_px    = { 0, 0, 0, image_tint[3] };
+	RLColor bright_px  = { image_tint[0], image_tint[1], image_tint[2], image_tint[3] };
+	result.dark = theme::blend(dark_px, result.dark);
+	RLColor bright_blend = theme::blend(bright_px, result.bright);
+	result.bright = {
+		surface_max_byte(result.bright[0], bright_blend[0]),
+		surface_max_byte(result.bright[1], bright_blend[1]),
+		surface_max_byte(result.bright[2], bright_blend[2]),
+		255,
+	};
+	if (((int)cfg.scrim[3] & 0xFF) > 0)
+	{
+		result.dark = theme::blend(cfg.scrim, result.dark);
+		result.bright = theme::blend(cfg.scrim, result.bright);
+	}
+	return result;
+}
 
 fn Rect cover_source(int width, int height, Rect dest)
 {
@@ -30,14 +82,29 @@ fn void draw_texture(RLTexture2D tex, Rect dest, Rect source, RLColor tint)
 	rl::draw_texture_pro(tex, source, dest, { 0.0f, 0.0f }, 0.0f, tint);
 }
 
-fn bool draw_surface(SurfaceId id, Rect dest, float radius)
+fn float surface_clip_radius_for(Rect dest, float screen_radius, float zoom, int clip_mode)
+{
+	float z     = zoom > 0.0f ? zoom : 1.0f;
+	float limit = clip_mode == 0
+		? math::min(dest.width, dest.height) * 0.5f * z
+		: math::min(dest.width * 0.5f, dest.height) * z;
+	if (limit <= 0.0f) return 0.0f;
+	return math::min(math::max(screen_radius, 0.0f), limit);
+}
+
+fn float surface_clip_radius(Rect dest, float screen_radius, float zoom)
+{
+	return surface_clip_radius_for(dest, screen_radius, zoom, 0);
+}
+
+fn bool draw_surface(SurfaceId id, Rect dest, float radius, int clip_mode)
 {
 	SurfaceConfig cfg = g_skin.surfaces[(int)id];
 	if (cfg.path.len == 0 || dest.width <= 0.0f || dest.height <= 0.0f) return false;
 	Asset* entry = find_asset(cfg.path);
-	if (!entry) return false;
+	if (!entry || !entry.ok || entry.frames.len() == 0) return false;
 	touch_asset(entry);
-	return draw_asset(cfg, entry, dest, radius);
+	return draw_asset(cfg, entry, dest, radius, clip_mode);
 }
 
 fn int animated_frame(double now, int frame_count, float fps, float speed, bool reduced_motion)
@@ -49,16 +116,25 @@ fn int animated_frame(double now, int frame_count, float fps, float speed, bool 
 	return frame;
 }
 
-fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
+fn RLColor surface_image_tint(SurfaceConfig cfg)
+{
+	RLColor tint = cfg.tint;
+	float alpha  = (float)((int)tint.a & 0xFF) * cfg.opacity;
+	if (alpha < 0.0f) alpha = 0.0f;
+	if (alpha > 255.0f) alpha = 255.0f;
+	tint.a = (char)((int)alpha);
+	return tint;
+}
+
+fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, int clip_mode)
 {
 	if (!entry.ok || entry.frames.len() == 0) return false;
 	int frame = animated_frame(rl::get_time(), (int)entry.frames.len(), cfg.fps, cfg.speed, ui::reduced_motion());
 	RLTexture2D tex = entry.frames[frame];
 	int frame_height = tex.height;
-	RLColor tint = cfg.tint;
-	tint.a = (char)((float)((int)tint.a & 0xFF) * cfg.opacity);
+	RLColor tint = surface_image_tint(cfg);
 	Rect source = { 0.0f, 0.0f, (float)tex.width, (float)frame_height };
-	Rect draw   = dest;
+	Rect draw = dest;
 	if (cfg.fit == SurfaceFit.COVER)
 	{
 		Rect crop = cover_source(tex.width, frame_height, dest);
@@ -83,6 +159,8 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
 		g_clip.set_value(g_clip_rect, &rect, rl::RLShaderUniformDataType.VEC4);
 		float rad = radius;
 		g_clip.set_value(g_clip_radius, &rad, rl::RLShaderUniformDataType.FLOAT);
+		float mode = (float)clip_mode;
+		g_clip.set_value(g_clip_top_only, &mode, rl::RLShaderUniformDataType.FLOAT);
 	}
 	if (cfg.fit == SurfaceFit.TILE)
 	{
@@ -115,22 +193,53 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius)
 	if (g_clip_valid) rl::end_shader_mode();
 	if (cfg.scrim.a > 0)
 	{
-		rl::draw_rectangle_rounded(
-			dest,
-			radius > 0.0f ? math::min(1.0f, radius / math::min(dest.width, dest.height) * 2.0f) : 0.0f,
-			16,
-			cfg.scrim
-		);
+		if (clip_mode == 1)
+		{
+			ui::rounded_top(dest, radius, cfg.scrim);
+		}
+		else if (clip_mode == 2)
+		{
+			ui::rounded_bottom(dest, radius, cfg.scrim);
+		}
+		else
+		{
+			rl::draw_rectangle_rounded(
+				dest,
+				radius > 0.0f ? math::min(1.0f, radius / math::min(dest.width, dest.height) * 2.0f) : 0.0f,
+				16,
+				cfg.scrim
+			);
+		}
 	}
 	return true;
 }
 
 fn bool draw_screen(SurfaceId id, Rect dest, float radius)
 {
-	return draw_surface(id, dest, radius);
+	return draw_surface(id, dest, radius, 0);
+}
+
+fn bool draw_screen_top(SurfaceId id, Rect dest, float radius)
+{
+	return draw_surface(id, dest, radius, 1);
+}
+
+fn bool draw_screen_bottom(SurfaceId id, Rect dest, float radius)
+{
+	return draw_surface(id, dest, radius, 2);
 }
 
 fn bool draw_world(SurfaceId id, Rect dest, float zoom, float radius)
 {
-	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f));
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), 0);
+}
+
+fn bool draw_world_top(SurfaceId id, Rect dest, float zoom, float radius)
+{
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), 1);
+}
+
+fn bool draw_world_bottom(SurfaceId id, Rect dest, float zoom, float radius)
+{
+	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), 2);
 }

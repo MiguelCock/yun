@@ -278,9 +278,8 @@ fn Rect ConsolePanel.rect(&self)
 {
 	Rect content       = topbar::content_rect();
 	float screen_w     = (float)rl::get_screen_width();
-	float bottom_inset = topbar::position() == topbar::TopBarPosition.BOTTOM ? topbar::thickness_for(
-		topbar::TopBarPosition.BOTTOM
-	)
+	float bottom_inset = topbar::position() == topbar::TopBarPosition.BOTTOM
+		? topbar::thickness_for(topbar::TopBarPosition.BOTTOM)
 		: 0.0f;
 	return console_panel_rect(
 		self.height,
@@ -584,15 +583,16 @@ fn String ConsolePanel.selection_text(&self, Console* console, Allocator allocat
 
 fn void ConsolePanel.copy_selection_or_all(&self, Console* console)
 {
-	String selected = self.selection_text(console, tmem);
-	if (selected.len > 0)
+	@pool()
 	{
-		rl::set_clipboard_text(selected.zstr_tcopy());
-	}
-	else
-	{
-		self.copy_output(console);
-	}
+		String selected = self.selection_text(console, tmem);
+		if (selected.len > 0)
+		{
+			rl::set_clipboard_text(selected.zstr_tcopy());
+			return;
+		}
+	};
+	self.copy_output(console);
 }
 
 fn int ConsolePanel.max_scroll(&self, Console* console, EditorMetrics metrics)
@@ -1387,9 +1387,8 @@ fn void ConsolePanel.update_mouse(
 		if (rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			Rect content       = topbar::content_rect();
-			float bottom_inset = topbar::position() == topbar::TopBarPosition.BOTTOM ? topbar::thickness_for(
-				topbar::TopBarPosition.BOTTOM
-			)
+			float bottom_inset = topbar::position() == topbar::TopBarPosition.BOTTOM
+				? topbar::thickness_for(topbar::TopBarPosition.BOTTOM)
 				: 0.0f;
 			float height       = ((float)rl::get_screen_height() - bottom_inset - mouse[1]) / ui::scale();
 			float max          = content.height / ui::scale() - MIN_HEIGHT;

@@ -93,6 +93,12 @@ fn void Browser.open_at(&self, String dir)
 	self.open = true;
 }
 
+fn void Browser.close(&self)
+{
+	self.open = false;
+	self.consumed = false;
+}
+
 fn int Browser.rows(&self)
 {
 	return (int)self.entries.len() + 2;
@@ -224,8 +230,14 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 				false
 			);
 		}
-		ui::text_draw(ui::font(), label, leading.label.x, leading.label.y, (float)ui::tpx(16), theme::current()
-			.panel_text);
+		ui::text_draw(
+			ui::font(),
+			label,
+			leading.label.x,
+			leading.label.y,
+			(float)ui::tpx(16),
+			theme::current().panel_text
+		);
 		if (i >= 2)
 		{
 			git::GitEntry* entry = git::status_entry(git_status, (String)self.entries[(sz)(i - 2)]);

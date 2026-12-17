@@ -25,6 +25,7 @@ fn String line_text(PieceTable* table, usz line, Allocator allocator)
 
 fn void ensure_buffer(FileCard* card, Allocator allocator)
 {
+	card.buffer_unloaded = false;
 	bool created = false;
 	if (!card.buffer)
 	{
@@ -139,6 +140,7 @@ fn void destroy_buffer(FileCard* card, Allocator allocator)
 	card.scroll = 0.0f;
 	card.scroll_x = 0.0f;
 	card.dirty = false;
+	card.buffer_unloaded = false;
 }
 
 fn bool unload_buffer(FileCard* card, Allocator allocator)
@@ -147,6 +149,11 @@ fn bool unload_buffer(FileCard* card, Allocator allocator)
 	if (card.dirty) return false;
 	destroy_buffer(card, allocator);
 	return true;
+}
+
+fn void discard_buffer(FileCard* card, Allocator allocator)
+{
+	destroy_buffer(card, allocator);
 }
 
 fn bool save_buffer(FileCard* card, Allocator allocator)

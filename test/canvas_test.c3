@@ -2,6 +2,10 @@ module yun::canvas @test;
 
 import raylib6::rl;
 import std::math;
+import yun @norecurse;
+import yun::config;
+import yun::settings;
+import yun::skin;
 import yun::test_support;
 
 fn void test_reset_zoom_returns_to_one()
@@ -273,6 +277,98 @@ fn void test_settings_clamp_grid_and_step()
 	assert(got.zoom_step > 1.0f);
 }
 
+fn void test_grid_element_defaults()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	CanvasSettings cs = settings();
+	assert(cs.grid_line_width == DEFAULT_GRID_LINE_WIDTH);
+	assert(cs.grid_dot_radius == DEFAULT_GRID_DOT_RADIUS);
+	assert(cs.grid_cross_size == DEFAULT_GRID_CROSS_SIZE);
+	assert(cs.grid_line_width == 1.0f);
+	assert(cs.grid_dot_radius == 1.0f);
+	assert(cs.grid_cross_size == 2.5f);
+}
+
+fn void test_settings_clamp_grid_elements()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	CanvasSettings cs = settings();
+	cs.grid_line_width = 0.0f;
+	cs.grid_dot_radius = 0.0f;
+	cs.grid_cross_size = -1.0f;
+	set_settings(cs);
+	CanvasSettings low = settings();
+	assert(low.grid_line_width == MIN_GRID_LINE_WIDTH);
+	assert(low.grid_dot_radius == MIN_GRID_DOT_RADIUS);
+	assert(low.grid_dot_radius > 0.0f);
+	assert(low.grid_cross_size == MIN_GRID_CROSS_SIZE);
+
+	cs = settings();
+	cs.grid_line_width = 100.0f;
+	cs.grid_dot_radius = 100.0f;
+	cs.grid_cross_size = 100.0f;
+	set_settings(cs);
+	CanvasSettings high = settings();
+	assert(high.grid_line_width == MAX_GRID_LINE_WIDTH);
+	assert(high.grid_dot_radius == MAX_GRID_DOT_RADIUS);
+	assert(high.grid_cross_size == MAX_GRID_CROSS_SIZE);
+}
+
+fn void test_grid_element_helpers_are_screen_constant()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	CanvasSettings cs = settings();
+	cs.grid_line_width = 2.0f;
+	cs.grid_dot_radius = 1.5f;
+	cs.grid_cross_size = 4.0f;
+	set_settings(cs);
+	float step = grid_step(1.0f);
+
+	assert(math::is_approx(grid_line_width_world(0.5f) * 0.5f, 2.0f, 0.001f));
+	assert(math::is_approx(grid_marker_width_world(0.5f, false) * 0.5f, 2.0f, 0.001f));
+	assert(math::is_approx(grid_marker_width_world(0.5f, true) * 0.5f, 2.5f, 0.001f));
+	assert(math::is_approx(grid_dot_radius_world(2.0f, false) * 2.0f, 1.5f, 0.001f));
+	assert(math::is_approx(grid_dot_radius_world(2.0f, true) * 2.0f, 3.0f, 0.001f));
+	assert(math::is_approx(grid_cross_arm_world(0.25f, false) * 0.25f, 4.0f, 0.001f));
+	assert(math::is_approx(grid_cross_arm_world(0.25f, true) * 0.25f, 8.0f, 0.001f));
+	assert(grid_step(1.0f) == step);
+}
+
+fn void test_apply_canvas_settings_loads_and_clamps()
+{
+	@pool()
+	{
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		assert(cfg.apply_json(
+			"{\"canvas\":{\"grid_cell\":128,\"grid_line_width\":2.5,\"grid_dot_radius\":1.75,\"grid_cross_size\":4.5}}",
+			"",
+			settings::SettingLayer.GLOBAL
+		));
+		yun::apply_canvas_settings(&cfg);
+		CanvasSettings loaded = settings();
+		assert(loaded.grid_cell == 128.0f);
+		assert(loaded.grid_line_width == 2.5f);
+		assert(loaded.grid_dot_radius == 1.75f);
+		assert(loaded.grid_cross_size == 4.5f);
+
+		cfg.settings.set_float(settings::SettingId.CANVAS_GRID_LINE_WIDTH, 99.0, settings::SettingLayer.GLOBAL);
+		cfg.settings.set_float(settings::SettingId.CANVAS_GRID_DOT_RADIUS, 0.0, settings::SettingLayer.GLOBAL);
+		cfg.settings.set_float(settings::SettingId.CANVAS_GRID_CROSS_SIZE, -1.0, settings::SettingLayer.GLOBAL);
+		yun::apply_canvas_settings(&cfg);
+		CanvasSettings clamped = settings();
+		assert(clamped.grid_line_width == MAX_GRID_LINE_WIDTH);
+		assert(clamped.grid_dot_radius == MIN_GRID_DOT_RADIUS);
+		assert(clamped.grid_cross_size == MIN_GRID_CROSS_SIZE);
+	};
+}
+
 fn void test_settings_clamp_jump_zoom()
 {
 	test_support::reset_canvas();
@@ -283,6 +379,19 @@ fn void test_settings_clamp_jump_zoom()
 	set_settings(cs);
 	CanvasSettings got = settings();
 	assert(got.jump_zoom_min <= got.jump_zoom_target);
+}
+
+fn void test_grid_style_defaults_and_names()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+	assert(settings().grid_style == GridStyle.LINES);
+	assert(grid_style_for_name("lines") == GridStyle.LINES);
+	assert(grid_style_for_name("dots") == GridStyle.DOTS);
+	assert(grid_style_for_name("crosses") == GridStyle.CROSSES);
+	assert(grid_style_for_name("diamonds") == GridStyle.DIAMONDS);
+	assert(grid_style_for_name("unknown") == GridStyle.LINES);
+	assert(grid_major_index(0) && !grid_major_index(1) && grid_major_index(-8) && !grid_major_index(-7));
 }
 
 fn void test_grid_step_uses_cell()
@@ -558,6 +667,9 @@ fn void test_settings_clamp_all_fields()
 	cs.grid_cell = 0.0f;
 	cs.grid_min_px = 0.0f;
 	cs.grid_max_px = 0.0f;
+	cs.grid_line_width = 0.0f;
+	cs.grid_dot_radius = 0.0f;
+	cs.grid_cross_size = 0.0f;
 	cs.snap_step = 5000.0f;
 	cs.jump_zoom_min = 5.0f;
 	cs.jump_zoom_target = 0.1f;
@@ -576,6 +688,9 @@ fn void test_settings_clamp_all_fields()
 	assert(got.grid_cell >= 1.0f);
 	assert(got.grid_min_px >= 0.5f);
 	assert(got.grid_min_px < got.grid_max_px);
+	assert(got.grid_line_width >= MIN_GRID_LINE_WIDTH);
+	assert(got.grid_dot_radius >= MIN_GRID_DOT_RADIUS);
+	assert(got.grid_cross_size >= MIN_GRID_CROSS_SIZE);
 	assert(got.snap_step == 1024.0f);
 	assert(got.jump_zoom_min <= got.jump_zoom_target);
 	assert(got.min_zoom < got.max_zoom);
@@ -641,4 +756,76 @@ fn void test_zero_zoom_guards_and_grid_step_fallback()
 
 	assert(grid_step(0.0f) == settings().grid_cell);
 	assert(grid_step(-1.0f) == settings().grid_cell);
+}
+
+fn void test_block_flags_guard_navigation_and_inertia()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	Canvas c;
+	c.camera.offset = { 400.0f, 300.0f };
+	c.target = c.camera;
+	c.target.target = { 10.0f, 20.0f };
+	c.target.zoom = 2.0f;
+
+	c.block_pan = true;
+	c.velocity = { 600.0f, -200.0f };
+	c.apply_inertia(1.0f / 60.0f);
+	assert(c.velocity[0] == 0.0f && c.velocity[1] == 0.0f);
+	assert(c.target.target[0] == 10.0f && c.target.target[1] == 20.0f);
+
+	c.key_pan({ 48.0f, 0.0f });
+	c.pan_by({ 10.0f, 0.0f });
+	c.ensure_item_visible({ .x = 100.0f, .y = 100.0f, .width = 50.0f, .height = 50.0f }, 0.1f);
+	assert(c.target.target[0] == 10.0f && c.target.target[1] == 20.0f);
+
+	c.block_zoom = true;
+	c.zoom_at(2.0f, { 100.0f, 100.0f });
+	c.key_zoom(1.0f);
+	c.target.zoom = 2.0f;
+	c.reset_zoom();
+	assert(c.target.zoom == 2.0f);
+	c.fit_zoom({ .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f }, 1000, 800);
+	assert(c.target.zoom == 2.0f);
+	c.fit_zoom_floor({ .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f }, 1000, 800, 1.5f);
+	assert(c.target.zoom == 2.0f);
+
+	c.block_pan = false;
+	c.block_zoom = false;
+	c.velocity = { 600.0f, 0.0f };
+	c.apply_inertia(1.0f / 60.0f);
+	assert(c.target.target[0] < 10.0f);
+	assert(c.velocity[0] != 0.0f);
+	float before_pan = c.target.target[0];
+	c.key_pan({ 48.0f, 0.0f });
+	assert(c.target.target[0] == before_pan + 24.0f);
+	c.key_zoom(1.0f);
+	assert(c.target.zoom > 2.0f);
+	c.reset_zoom();
+	assert(c.target.zoom == 1.0f);
+}
+
+fn void test_cancel_motion_clears_inertia_and_drag_state()
+{
+	Canvas c;
+	c.velocity = { 120.0f, -30.0f };
+	c.drag_pending = true;
+	c.dragging = true;
+	c.drag_start = { 15.0f, 25.0f };
+	c.cancel_motion();
+	assert(c.velocity[0] == 0.0f && c.velocity[1] == 0.0f);
+	assert(!c.drag_pending && !c.dragging);
+}
+
+fn void test_usable_rect_for_screen_uses_bar_insets()
+{
+	Canvas c = { };
+	c.top_inset = 34.0f;
+	Rect top = c.usable_rect_for_screen(1000.0f, 800.0f);
+	assert(top.x == 0.0f && top.y == 34.0f && top.width == 1000.0f && top.height == 766.0f);
+	c.top_inset = 0.0f;
+	c.left_inset = 140.0f;
+	Rect left = c.usable_rect_for_screen(1000.0f, 800.0f);
+	assert(left.x == 140.0f && left.y == 0.0f && left.width == 860.0f && left.height == 800.0f);
 }

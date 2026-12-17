@@ -7,22 +7,39 @@ import std::core::mem::alloc;
 import std::math;
 import yun::card;
 import yun::editor;
+import yun::skin;
 import yun::ui;
+
+fn float Project.layout_card_height(&self, int index, float open_height)
+{
+	if (self.cards[index].open) return open_height;
+	return ui::pxf(skin::closed_height());
+}
 
 fn void Project.place_cards_grid(&self, List{int}* cards, float base_x, float base_y, float cw, float ch, float cg)
 {
 	int count = (int)cards.len();
 	int cols  = count < CLUSTER_COLUMNS ? (count < 1 ? 1 : count) : CLUSTER_COLUMNS;
-	for (int k = 0; k < count; k++)
+	float y   = base_y;
+	for (int start = 0; start < count; start += cols)
 	{
-		int col = k % cols;
-		int row = k / cols;
-		self.cards[(*cards)[k]].rect = {
-			.x = base_x + (float)col * (cw + cg),
-			.y = base_y + (float)row * (ch + cg),
-			.width = cw,
-			.height = ch,
-		};
+		int end     = math::min(start + cols, count);
+		float row_h = 0.0f;
+		for (int k = start; k < end; k++)
+		{
+			row_h = math::max(row_h, self.layout_card_height((*cards)[k], ch));
+		}
+		for (int k = start; k < end; k++)
+		{
+			int col = k - start;
+			self.cards[(*cards)[k]].rect = {
+				.x = base_x + (float)col * (cw + cg),
+				.y = y,
+				.width = cw,
+				.height = ch,
+			};
+		}
+		y += row_h + cg;
 	}
 }
 
@@ -62,14 +79,28 @@ fn void Project.set_card_layout(&self, CardLayout layout)
 	(void)self.layout_idle();
 }
 
-fn RLVector2 Project.card_block_size(&self, int count, float cw, float ch, float cg)
+fn RLVector2 Project.card_block_size(&self, List{int}* cards, float cw, float ch, float cg)
 {
+	int count = (int)cards.len();
 	if (count == 0) return { 0.0f, 0.0f };
 	if (self.card_layout == CardLayout.GRID)
 	{
 		int cols = count < CLUSTER_COLUMNS ? count : CLUSTER_COLUMNS;
-		int rows = (count + cols - 1) / cols;
-		return { (float)cols * (cw + cg) - cg, (float)rows * (ch + cg) - cg };
+		float y  = 0.0f;
+		int row  = 0;
+		for (int start = 0; start < count; start += cols)
+		{
+			int end     = math::min(start + cols, count);
+			float row_h = 0.0f;
+			for (int k = start; k < end; k++)
+			{
+				row_h = math::max(row_h, self.layout_card_height((*cards)[k], ch));
+			}
+			if (row > 0) y += cg;
+			y += row_h;
+			row++;
+		}
+		return { (float)cols * (cw + cg) - cg, y };
 	}
 	int per       = math::min(count, STACK_CARDS);
 	int stacks    = (count + per - 1) / per;
@@ -78,8 +109,20 @@ fn RLVector2 Project.card_block_size(&self, int count, float cw, float ch, float
 		: self.card_layout == CardLayout.DECK ? ui::pxf(STACK_DIAGONAL_X)
 		: 0.0f;
 	float stack_w = cw + (float)(per - 1) * step_x;
-	float stack_h = ch + (float)(per - 1) * step_y;
-	return { (float)stacks * (stack_w + cg) - cg, stack_h };
+	float block_h = 0.0f;
+	for (int stack = 0; stack < stacks; stack++)
+	{
+		int start     = stack * per;
+		int end       = math::min(start + per, count);
+		float stack_h = 0.0f;
+		for (int k = start; k < end; k++)
+		{
+			int pos = k - start;
+			stack_h = math::max(stack_h, (float)pos * step_y + self.layout_card_height((*cards)[k], ch));
+		}
+		block_h = math::max(block_h, stack_h);
+	}
+	return { (float)stacks * (stack_w + cg) - cg, block_h };
 }
 
 fn RLVector2 Project.flow_pack(&self, List{RLVector2}* items, float gap, float target_w, RLVector2[] positions)
@@ -145,7 +188,7 @@ fn RLVector2 Project.measure_level(
 	List{RLVector2} items;
 	items.init(tmem);
 	for (sz i = 0; i < folder_kids.len(); i++) items.push(self.visual_size(folder_kids[i], full_sizes));
-	if (folder_cards.len() > 0) items.push(self.card_block_size((int)folder_cards.len(), cw, ch, cg));
+	if (folder_cards.len() > 0) items.push(self.card_block_size(&folder_cards, cw, ch, cg));
 
 	RLVector2[] positions = alloc::new_array(tmem, RLVector2, items.len());
 	float area            = 0.0f;
@@ -196,7 +239,7 @@ fn void Project.place_level(
 	List{RLVector2} items;
 	items.init(tmem);
 	for (sz i = 0; i < folder_kids.len(); i++) items.push(self.visual_size(folder_kids[i], full_sizes));
-	if (folder_cards.len() > 0) items.push(self.card_block_size((int)folder_cards.len(), cw, ch, cg));
+	if (folder_cards.len() > 0) items.push(self.card_block_size(&folder_cards, cw, ch, cg));
 
 	RLVector2[] positions = alloc::new_array(tmem, RLVector2, (usz)(items.len() == 0 ? 1 : items.len()));
 	float area            = 0.0f;
@@ -276,7 +319,7 @@ fn void Project.layout(&self)
 		List{RLVector2} items;
 		items.init(tmem);
 		for (sz i = 0; i < tops.len(); i++) items.push(self.visual_size(tops[i], full_sizes));
-		if (root_cards.len() > 0) items.push(self.card_block_size((int)root_cards.len(), cw, ch, cg));
+		if (root_cards.len() > 0) items.push(self.card_block_size(&root_cards, cw, ch, cg));
 
 		if (items.len() > 0)
 		{
@@ -315,7 +358,7 @@ fn void Project.rebuild_all_folder_bounds(&self)
 		{
 			int folder = self.cards[i].folder;
 			if (folder < 0 || folder >= nf) continue;
-			Rect r   = self.cards[i].rect;
+			Rect r   = self.cards[i].effective_rect();
 			float x  = r.x;
 			float y  = r.y;
 			float x1 = r.x + r.width;
@@ -491,7 +534,7 @@ fn bool Project.layout_conflict(&self, int index)
 	{
 		if (!self.card_visible((int)i)) continue;
 		if (path_is_inside(root, (String)self.cards[i].path)) continue;
-		if (rect_intersects(area, self.cards[i].rect)) return true;
+		if (rect_intersects(area, self.cards[i].effective_rect())) return true;
 	}
 	for (sz i = 0; i < self.folders.len(); i++)
 	{
@@ -520,7 +563,6 @@ fn void Project.toggle_collapse(&self, int index)
 	}
 	bool expanding = self.folders[index].collapsed;
 	self.folders[index].collapsed = !self.folders[index].collapsed;
-	if (expanding) self.collapse_descendants(index);
 	if (self.bounds_batch_depth > 0)
 	{
 		self.bounds_batch_pending = true;

@@ -13,6 +13,28 @@ import yun::lsp;
 import yun::markdown;
 import yun::ui;
 
+fn void Project.adjust_focus_after_remove(&self, int index)
+{
+	if (self.focus_card == index)
+	{
+		self.focus_card = -1;
+		self.focus_saved_focused = -1;
+		self.focus_saved_rect = { };
+	}
+	else if (self.focus_card > index)
+	{
+		self.focus_card--;
+	}
+	if (self.focus_saved_focused == index)
+	{
+		self.focus_saved_focused = -1;
+	}
+	else if (self.focus_saved_focused > index)
+	{
+		self.focus_saved_focused--;
+	}
+}
+
 fn void Project.discard_ephemeral(&self, int keep)
 {
 	bool removed = false;
@@ -28,6 +50,7 @@ fn void Project.discard_ephemeral(&self, int keep)
 			(void)libc::remove(((String)card.path).zstr_tcopy());
 		};
 		self.cards.remove_at(index);
+		self.adjust_focus_after_remove((int)index);
 		removed = true;
 		if (((String)card.path).len) ((String)card.path).free(self.allocator);
 		if (card.name.len) card.name.free(self.allocator);
@@ -142,54 +165,86 @@ fn void Project.invalidate_bounds_after_geometry(&self, int card_index, Rect old
 
 fn String? Project.copy_into_root(&self, String abs)
 {
-	String name    = collision_name(self.allocator, file_stem(abs), file_ext(abs), 0);
-	Path? appended = self.root.append(self.allocator, name);
-	if (catch err = appended) return COPY_FAILED~;
-	Path dest = appended;
-
-	int index = 1;
-	while (path::exists(dest))
+	@pool()
 	{
-		String alt = collision_name(self.allocator, file_stem(abs), file_ext(abs), index);
-		Path? next = self.root.append(self.allocator, alt);
-		if (catch err = next) return COPY_FAILED~;
-		dest = next;
-		index++;
-	}
+		String name    = collision_name(tmem, file_stem(abs), file_ext(abs), 0);
+		Path? appended = self.root.append(self.allocator, name);
+		if (catch err = appended) return COPY_FAILED~;
+		Path dest = appended;
 
-	char[]? data = file::load(self.allocator, abs);
-	if (catch err = data) return COPY_FAILED~;
-	if (catch err = file::save(dest, data)) return COPY_FAILED~;
-	return (String)dest;
+		int index = 1;
+		while (path::exists(dest))
+		{
+			String alt = collision_name(tmem, file_stem(abs), file_ext(abs), index);
+			Path? next = self.root.append(self.allocator, alt);
+			if (catch err = next)
+			{
+				((String)dest).free(self.allocator);
+				return COPY_FAILED~;
+			}
+			((String)dest).free(self.allocator);
+			dest = next;
+			index++;
+		}
+
+		char[]? data = file::load(tmem, abs);
+		if (catch err = data)
+		{
+			((String)dest).free(self.allocator);
+			return COPY_FAILED~;
+		}
+		if (catch err = file::save(dest, data))
+		{
+			((String)dest).free(self.allocator);
+			return COPY_FAILED~;
+		}
+		return (String)dest;
+	};
 }
 
 fn String? Project.external_copy(&self, String abs)
 {
-	Path? base = self.root.append(self.allocator, ".yun");
-	if (catch err = base) return COPY_FAILED~;
-	Path? dir = base.append(self.allocator, "external");
-	if (catch err = dir) return COPY_FAILED~;
-	if (catch err = path::mkdir(dir, recursive: true)) return COPY_FAILED~;
-
-	String name    = rl::get_file_name((ZString)abs.ptr).str_view();
-	Path? appended = dir.append(self.allocator, name);
-	if (catch err = appended) return COPY_FAILED~;
-	Path dest = appended;
-
-	int index = 1;
-	while (path::exists(dest))
+	@pool()
 	{
-		String alt = string::format(self.allocator, "%d_%s", index, name);
-		Path? next = dir.append(self.allocator, alt);
-		if (catch err = next) return COPY_FAILED~;
-		dest = next;
-		index++;
-	}
+		Path? base = self.root.append(tmem, ".yun");
+		if (catch err = base) return COPY_FAILED~;
+		Path? dir = base.append(tmem, "external");
+		if (catch err = dir) return COPY_FAILED~;
+		if (catch err = path::mkdir(dir, recursive: true)) return COPY_FAILED~;
 
-	char[]? data = file::load(self.allocator, abs);
-	if (catch err = data) return COPY_FAILED~;
-	if (catch err = file::save((String)dest, data)) return COPY_FAILED~;
-	return (String)dest;
+		String name    = rl::get_file_name((ZString)abs.ptr).str_view();
+		Path? appended = dir.append(self.allocator, name);
+		if (catch err = appended) return COPY_FAILED~;
+		Path dest = appended;
+
+		int index = 1;
+		while (path::exists(dest))
+		{
+			String alt = string::format(tmem, "%d_%s", index, name);
+			Path? next = dir.append(self.allocator, alt);
+			if (catch err = next)
+			{
+				((String)dest).free(self.allocator);
+				return COPY_FAILED~;
+			}
+			((String)dest).free(self.allocator);
+			dest = next;
+			index++;
+		}
+
+		char[]? data = file::load(tmem, abs);
+		if (catch err = data)
+		{
+			((String)dest).free(self.allocator);
+			return COPY_FAILED~;
+		}
+		if (catch err = file::save((String)dest, data))
+		{
+			((String)dest).free(self.allocator);
+			return COPY_FAILED~;
+		}
+		return (String)dest;
+	};
 }
 
 fn void Project.set_editor_metrics(&self, EditorMetrics metrics)
@@ -200,6 +255,16 @@ fn void Project.set_editor_metrics(&self, EditorMetrics metrics)
 fn RLVector2 Project.default_card_size(&self)
 {
 	return editor::default_card_size(self.card_metrics);
+}
+
+fn void Project.set_card_open(&self, int index, bool open)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return;
+	if (self.cards[index].open == open) return;
+	self.cards[index].open = open;
+	int folder = self.cards[index].folder;
+	self.invalidate_folder_bounds(folder);
+	(void)self.layout_idle();
 }
 
 fn void Project.adjust_folder_card_count(&self, int folder, int delta)
@@ -247,14 +312,17 @@ fn int Project.add_card(&self, String abs, RLVector2 world_pos)
 	}
 
 	String final = abs;
+	bool copied  = false;
 	if (!path_is_inside((String)self.root, abs))
 	{
-		String? copied = self.copy_into_root(abs);
-		if (catch err = copied) return -1;
-		final = copied;
+		String? result = self.copy_into_root(abs);
+		if (catch err = result) return -1;
+		final = result;
+		copied = true;
 	}
 
 	self.focused = self.append_card(final, world_pos);
+	if (copied) final.free(self.allocator);
 	self.selected = self.focused;
 	self.selected_cluster = -1;
 	return self.focused;
@@ -281,29 +349,31 @@ fn int Project.add_folder_from_disk(&self, String dir, RLVector2 world_pos)
 	self.begin_bounds_batch();
 	self.request_bounds_invalidation();
 
-	PathList? entries = path::ls(self.allocator, (Path)dir_view, no_dirs: true, recursive: false, relative: false);
-	if (catch err = entries)
-	{
-		self.end_bounds_batch();
-		return index;
-	}
-
 	float x             = world_pos[0] + ui::pxf(CLUSTER_PADDING);
 	float y             = world_pos[1] + ui::pxf(CLUSTER_TITLE_HEIGHT) + ui::pxf(CLUSTER_PADDING);
 	RLVector2 card_size = editor::default_card_size(self.card_metrics);
 	int col             = 0;
-	foreach (Path entry : entries)
+	@pool()
 	{
-		self.add_card((String)entry, { x + card_size[0] / 2.0f, y + card_size[1] / 2.0f });
-		x += card_size[0] + ui::pxf((float)CARD_GAP);
-		col++;
-		if (col >= CLUSTER_COLUMNS)
+		PathList? entries = path::ls(tmem, (Path)dir_view, no_dirs: true, recursive: false, relative: false);
+		if (catch err = entries)
 		{
-			col = 0;
-			x = world_pos[0] + ui::pxf(CLUSTER_PADDING);
-			y += card_size[1] + ui::pxf((float)CARD_GAP);
+			self.end_bounds_batch();
+			return index;
 		}
-	}
+		foreach (Path entry : entries)
+		{
+			self.add_card((String)entry, { x + card_size[0] / 2.0f, y + card_size[1] / 2.0f });
+			x += card_size[0] + ui::pxf((float)CARD_GAP);
+			col++;
+			if (col >= CLUSTER_COLUMNS)
+			{
+				col = 0;
+				x = world_pos[0] + ui::pxf(CLUSTER_PADDING);
+				y += card_size[1] + ui::pxf((float)CARD_GAP);
+			}
+		}
+	};
 	self.end_bounds_batch();
 	return index;
 }
@@ -318,30 +388,42 @@ fn int Project.create_file(&self, int folder_index, String name, RLVector2 world
 {
 	if (!is_valid_name(name)) return -1;
 	String dir = self.folder_path(folder_index);
-
-	String candidate = collision_name(self.allocator, file_stem(name), file_ext(name), 0);
-	Path? appended   = ((Path)dir).append(self.allocator, candidate);
-	if (catch err = appended) return -1;
-	Path dest = appended;
-
-	int index = 1;
-	while (path::exists(dest))
+	@pool()
 	{
-		String alt = collision_name(self.allocator, file_stem(name), file_ext(name), index);
-		Path? next = ((Path)dir).append(self.allocator, alt);
-		if (catch err = next) return -1;
-		dest = next;
-		index++;
-	}
+		String candidate = collision_name(tmem, file_stem(name), file_ext(name), 0);
+		Path? appended   = ((Path)dir).append(self.allocator, candidate);
+		if (catch err = appended) return -1;
+		Path dest = appended;
 
-	File? created = file::open(dest, "w");
-	if (catch err = created) return -1;
-	(void)created.close();
+		int index = 1;
+		while (path::exists(dest))
+		{
+			String alt = collision_name(tmem, file_stem(name), file_ext(name), index);
+			Path? next = ((Path)dir).append(self.allocator, alt);
+			if (catch err = next)
+			{
+				((String)dest).free(self.allocator);
+				return -1;
+			}
+			((String)dest).free(self.allocator);
+			dest = next;
+			index++;
+		}
 
-	self.focused = self.append_card((String)dest, world_pos);
-	self.selected = self.focused;
-	self.selected_cluster = -1;
-	return self.focused;
+		File? created = file::open(dest, "w");
+		if (catch err = created)
+		{
+			((String)dest).free(self.allocator);
+			return -1;
+		}
+		(void)created.close();
+
+		self.focused = self.append_card((String)dest, world_pos);
+		((String)dest).free(self.allocator);
+		self.selected = self.focused;
+		self.selected_cluster = -1;
+		return self.focused;
+	};
 }
 
 fn int Project.create_folder_on_disk(&self, int parent_index, String name, RLVector2 world_pos)
@@ -352,10 +434,19 @@ fn int Project.create_folder_on_disk(&self, int parent_index, String name, RLVec
 	Path? appended = ((Path)dir).append(self.allocator, name);
 	if (catch err = appended) return -1;
 	Path dest = appended;
-	if (path::exists(dest)) return -1;
-	if (catch err = path::mkdir(dest, recursive: false)) return -1;
+	if (path::exists(dest))
+	{
+		((String)dest).free(self.allocator);
+		return -1;
+	}
+	if (catch err = path::mkdir(dest, recursive: false))
+	{
+		((String)dest).free(self.allocator);
+		return -1;
+	}
 
 	int index = self.add_folder((String)dest, parent_index);
+	((String)dest).free(self.allocator);
 	self.folders[index].bounds = {
 		.x = world_pos[0],
 		.y = world_pos[1],
@@ -377,6 +468,7 @@ fn void Project.remove_card(&self, int index)
 	((String)card.path).free(self.allocator);
 	card.name.free(self.allocator);
 	self.cards.remove_at(index);
+	self.adjust_focus_after_remove(index);
 	self.cards_revision++;
 	if (self.focused == index)
 	{
@@ -540,11 +632,13 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 	if (card_index < 0 || card_index >= (int)self.cards.len()) return false;
 	if (folder_index != ROOT_FOLDER && (folder_index < 0 || folder_index >= (int)self.folders.len())) return false;
 	String from = (String)self.cards[card_index].path;
-	String dir  = folder_index < 0 ? path_trim_trailing_separators((String)self.root)
+	String dir  = folder_index < 0
+		? path_trim_trailing_separators((String)self.root)
 		: (String)self.folders[folder_index].path;
 
 	String name    = collision_name(self.allocator, file_stem(from), file_ext(from), 0);
 	Path? appended = ((Path)dir).append(self.allocator, name);
+	name.free(self.allocator);
 	if (catch err = appended) return false;
 	Path dest       = appended;
 	String dest_str = (String)dest;
@@ -554,6 +648,7 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 	{
 		String alt = collision_name(self.allocator, file_stem(from), file_ext(from), index);
 		Path? next = ((Path)dir).append(self.allocator, alt);
+		alt.free(self.allocator);
 		if (catch err = next)
 		{
 			dest_str.free(self.allocator);
@@ -573,6 +668,7 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 			dest_str.free(self.allocator);
 			return false;
 		}
+		defer alloc::free(self.allocator, data.ptr);
 		if (catch err = file::save(dest_str, data))
 		{
 			dest_str.free(self.allocator);
@@ -618,5 +714,10 @@ fn void Project.toggle_preview(&self, int index)
 	{
 		editor::ensure_buffer(card, self.allocator);
 		card.preview_scroll = 0.0f;
+	}
+	else if (card.view)
+	{
+		markdown::view_destroy(card.view, self.allocator);
+		card.view = null;
 	}
 }

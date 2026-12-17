@@ -12,6 +12,7 @@ import std::thread;
 import yun::ui;
 import yun::console_test_helpers;
 import yun::test_support;
+import yun::theme;
 
 fn void test_buffer_partial_lines()
 {
@@ -589,7 +590,10 @@ fn void test_buffer_ansi_spans()
 	ConsoleLine* line = buffer.line_at(0);
 	assert(line.span_count == 1);
 	assert(line.spans[0].start == 0 && line.spans[0].len == 3);
-	assert(((int)line.spans[0].fg[0] & 0xFF) == 205);
+	RLColor expect_red = ansi_basic(1, false);
+	assert(((int)line.spans[0].fg[0] & 0xFF) == ((int)expect_red[0] & 0xFF));
+	assert(((int)line.spans[0].fg[1] & 0xFF) == ((int)expect_red[1] & 0xFF));
+	assert(((int)line.spans[0].fg[2] & 0xFF) == ((int)expect_red[2] & 0xFF));
 
 	buffer.append_stdout("\x1b[1;4mbold\nstill\x1b[0m\n");
 	ConsoleLine* first = buffer.line_at(1);
@@ -1240,4 +1244,111 @@ fn void test_terminal_copy_and_resize()
 	assert(a && a.text[0] == 'a');
 	assert(c && c.text[0] == 'c');
 	term.destroy();
+}
+macro bool console_test_same_rgb(a, b)
+{
+	return (((int)(a)[0] & 0xFF) == ((int)(b)[0] & 0xFF)) && (((int)(a)[1] & 0xFF) == ((int)(b)[1] & 0xFF))
+		&& (((int)(a)[2] & 0xFF) == ((int)(b)[2] & 0xFF));
+}
+
+macro bool console_test_is_rgb(color, r, g, b)
+{
+	return (((int)(color)[0] & 0xFF) == (r)) && (((int)(color)[1] & 0xFF) == (g)) && (((int)(color)[2] & 0xFF) == (b));
+}
+
+fn void test_ansi_256_cube_and_ramp_values()
+{
+	assert(console_test_is_rgb(ansi_256(21), 0, 0, 255));
+	assert(console_test_is_rgb(ansi_256(46), 0, 255, 0));
+	assert(console_test_is_rgb(ansi_256(196), 255, 0, 0));
+	assert(console_test_is_rgb(ansi_256(231), 255, 255, 255));
+	assert(console_test_is_rgb(ansi_256(232), 8, 8, 8));
+	assert(console_test_is_rgb(ansi_256(255), 238, 238, 238));
+	assert(console_test_is_rgb(ansi_truecolor(-5, 128, 300), 0, 128, 255));
+}
+
+fn void test_buffer_ansi_colors_follow_theme_changes()
+{
+	defer test_support::reset_theme();
+	assert(theme::set_by_name("yun_dark"));
+	ConsoleBuffer buffer;
+	buffer.init(mem);
+	defer buffer.destroy();
+	buffer.append_stdout(
+		"\x1b[31mred\x1b[0m \x1b[38;5;196mcube\x1b[0m \x1b[38;5;1mindex\x1b[0m \x1b[38;2;1;2;3mrgb\x1b[0m \x1b[48;5;21mbg\x1b[0m\n"
+	);
+	ConsoleLine* line = buffer.line_at(0);
+	assert(line != null && line.span_count == 5);
+	RLColor dark_red = theme::current().palette_red;
+	assert(console_test_same_rgb(line.spans[0].fg, dark_red));
+	assert(console_test_is_rgb(line.spans[1].fg, 255, 0, 0));
+	assert(console_test_same_rgb(line.spans[2].fg, dark_red));
+	assert(console_test_is_rgb(line.spans[3].fg, 1, 2, 3));
+	assert(console_test_is_rgb(line.spans[4].bg, 0, 0, 255));
+
+	assert(theme::set_by_name("yun_light"));
+	RLColor light_red = theme::current().palette_red;
+	assert(!console_test_same_rgb(dark_red, light_red));
+	line = buffer.line_at(0);
+	assert(console_test_same_rgb(line.spans[0].fg, light_red));
+	assert(console_test_is_rgb(line.spans[1].fg, 255, 0, 0));
+	assert(console_test_same_rgb(line.spans[2].fg, light_red));
+	assert(console_test_is_rgb(line.spans[3].fg, 1, 2, 3));
+	assert(console_test_is_rgb(line.spans[4].bg, 0, 0, 255));
+
+	assert(theme::set_by_name("dracula"));
+	RLColor dracula_red = theme::current().palette_red;
+	assert(console_test_same_rgb(buffer.line_at(0).spans[0].fg, dracula_red));
+	assert(console_test_same_rgb(buffer.line_at(0).spans[2].fg, dracula_red));
+}
+
+fn void test_terminal_ansi_colors_follow_theme_changes()
+{
+	defer test_support::reset_theme();
+	assert(theme::set_by_name("yun_dark"));
+	ConsoleTerminal term;
+	term.init(mem);
+	defer term.destroy();
+	term.resize(10, 2);
+	term.feed("\x1b[31mR\x1b[38;5;1mI\x1b[38;2;1;2;3mT\x1b[48;5;21mB\x1b[49;39mD");
+	RLColor dark_red  = theme::current().palette_red;
+	RLColor dark_text = theme::current().panel_text;
+	RLColor dark_bg   = theme::current().panel_bg;
+	TermCell* cell_r  = term.cell_at(0, 0);
+	TermCell* cell_i  = term.cell_at(1, 0);
+	TermCell* cell_t  = term.cell_at(2, 0);
+	TermCell* cell_b  = term.cell_at(3, 0);
+	TermCell* cell_d  = term.cell_at(4, 0);
+	assert(cell_r && console_test_same_rgb(cell_r.fg, dark_red));
+	assert(cell_i && console_test_same_rgb(cell_i.fg, dark_red));
+	assert(cell_t && console_test_is_rgb(cell_t.fg, 1, 2, 3));
+	assert(cell_b && console_test_is_rgb(cell_b.bg, 0, 0, 255));
+	assert(cell_d && console_test_same_rgb(cell_d.fg, dark_text));
+	assert(cell_d && console_test_same_rgb(cell_d.bg, dark_bg));
+
+	assert(theme::set_by_name("yun_light"));
+	RLColor light_red  = theme::current().palette_red;
+	RLColor light_text = theme::current().panel_text;
+	RLColor light_bg   = theme::current().panel_bg;
+	assert(!console_test_same_rgb(dark_red, light_red));
+	cell_r = term.cell_at(0, 0);
+	cell_i = term.cell_at(1, 0);
+	cell_t = term.cell_at(2, 0);
+	cell_b = term.cell_at(3, 0);
+	cell_d = term.cell_at(4, 0);
+	assert(cell_r && console_test_same_rgb(cell_r.fg, light_red));
+	assert(cell_i && console_test_same_rgb(cell_i.fg, light_red));
+	assert(cell_t && console_test_is_rgb(cell_t.fg, 1, 2, 3));
+	assert(cell_b && console_test_is_rgb(cell_b.bg, 0, 0, 255));
+	assert(cell_d && console_test_same_rgb(cell_d.fg, light_text));
+	assert(cell_d && console_test_same_rgb(cell_d.bg, light_bg));
+	assert(console_test_same_rgb(term.default_fg, light_text));
+	assert(console_test_same_rgb(term.default_bg, light_bg));
+
+	assert(theme::set_by_name("catppuccin_mocha"));
+	term.sync_theme();
+	RLColor mocha_red = theme::current().palette_red;
+	assert(console_test_same_rgb(term.cell_at(0, 0).fg, mocha_red));
+	assert(console_test_same_rgb(term.cell_at(1, 0).fg, mocha_red));
+	assert(console_test_is_rgb(term.cell_at(2, 0).fg, 1, 2, 3));
 }

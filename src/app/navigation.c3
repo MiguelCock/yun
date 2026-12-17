@@ -142,7 +142,7 @@ fn void focus_camera_on_line(
 		return;
 	}
 	Rect text        = editor::text_rect(card.rect, metrics, card.buffer.line_count());
-	float world_y    = text.y + editor::line_y(line, card.scroll, metrics) + metrics.line_height * 0.5f;
+	float world_y    = text.y + editor::line_top_y(line, card.scroll, metrics) + metrics.line_height * 0.5f;
 	RLVector2 center = card.center();
 	canvas.target.target = { center[0], world_y };
 	if (canvas.target.zoom < canvas::settings().jump_zoom_min) canvas.target.zoom = canvas::settings().jump_zoom_target;
@@ -179,6 +179,7 @@ fn void navigate_to_location(
 		};
 		RLVector2 world = canvas.screen_to_world(center);
 		index = project.add_card(target, world);
+		if (ephemeral && target.len) target.free(project.allocator);
 		if (index >= 0 && ephemeral && project.focused >= 0)
 		{
 			project.cards[project.focused].ephemeral = true;
@@ -186,6 +187,7 @@ fn void navigate_to_location(
 	}
 	if (index < 0) return;
 
+	project.reveal_card(index);
 	project.focus(index);
 	FileCard* card = project.focused_card();
 	if (!card) return;

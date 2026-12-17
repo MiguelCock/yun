@@ -189,8 +189,11 @@ fn Rect CommandLine.panel_rect(&self)
 fn void CommandLine.draw(&self, RLFont font, String prefix)
 {
 	if (!self.open) return;
-	Rect rect = self.panel_rect();
-	ui::panel(rect, theme::current().panel_bg, theme::current().panel_border);
+	Rect rect            = self.panel_rect();
+	Theme* t             = theme::current();
+	ui::PanelStyle style = ui::modal_style();
+	style.fill = t.panel_bg;
+	ui::panel_draw(rect, style);
 	float pad = (float)ui::px(10);
 	@pool()
 	{
@@ -201,8 +204,8 @@ fn void CommandLine.draw(&self, RLFont font, String prefix)
 			{ rect.x + pad, rect.y + (rect.height - (float)ui::tpx(16)) * 0.5f },
 			(float)ui::tpx(16),
 			0.0f,
-			theme::current()
-			.panel_text);
+			t.panel_text
+		);
 	};
 	float caret_x = rect.x + pad + rl::measure_text_ex(font, self.text_view()
 		.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
@@ -213,8 +216,8 @@ fn void CommandLine.draw(&self, RLFont font, String prefix)
 			(int)(rect.y + (rect.height - (float)ui::tpx(16)) * 0.5f),
 			2,
 			(int)ui::tpx(16),
-			theme::current()
-			.panel_caret);
+			t.panel_caret
+		);
 	}
 }
 

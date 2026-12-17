@@ -86,22 +86,30 @@ fn void Notifier.draw(&self)
 	{
 		@pool()
 		{
-			float size  = (float)ui::tpx(NOTICE_HEIGHT - 8);
-			float width = rl::measure_text_ex(ui::font(), notice.text.zstr_tcopy(), size, 0.0f)[0] + (float)ui::px(16);
-			float x     = right ? content.x + content.width - width - (float)margin : content.x + (float)margin;
-			ui::rounded_rect(
-				{ .x = x, .y = y, .width = width, .height = (float)height },
-				ui::corner_radius(),
-				theme::current()
-				.notice_bg);
+			float size           = (float)ui::tpx(NOTICE_HEIGHT - 8);
+			float width          = rl::measure_text_ex(
+				ui::font(),
+				notice.text.zstr_tcopy(),
+				size,
+				0.0f
+			)[0] + (float)ui::px(16);
+			float x              = right
+				? content.x + content.width - width - (float)margin
+				: content.x + (float)margin;
+			Theme* t             = theme::current();
+			ui::PanelStyle style = ui::panel_style();
+			style.fill = t.notice_bg;
+			style.border = t.panel_border;
+			style.shadow_enabled = false;
+			ui::panel_draw({ .x = x, .y = y, .width = width, .height = (float)height }, style);
 			rl::draw_text_ex(
 				ui::font(),
 				notice.text.zstr_tcopy(),
 				{ x + (float)ui::px(8), (float)(y + ui::px(4)) },
 				size,
 				0.0f,
-				theme::current()
-				.notice_text);
+				t.notice_text
+			);
 		};
 		y += bottom ? -(float)(height + ui::px(4)) : (float)(height + ui::px(4));
 	}

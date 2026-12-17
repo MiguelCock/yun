@@ -2,6 +2,7 @@ module yun::skin @test;
 
 import raylib6::rl;
 import std::collections::list;
+import std::math;
 import std::io::path;
 import yun::image;
 import yun::settings;
@@ -258,6 +259,7 @@ fn void test_asset_refcounts_and_reset_lifecycle()
 
 		set_surface_fit(SurfaceId.CARD, SurfaceFit.TILE, settings::SettingLayer.GLOBAL);
 		set_surface_opacity(SurfaceId.CARD, 0.5f, settings::SettingLayer.GLOBAL);
+		assert(math::abs(surface(SurfaceId.CARD).opacity - 0.5f) < 0.0001f);
 		assert(g_assets.len() == 1);
 		Asset* still_shared = find_asset("pics/a.png");
 		assert(still_shared != null && still_shared.refs == 2);

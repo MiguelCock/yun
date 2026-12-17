@@ -153,15 +153,19 @@ fn void test_command_from_name()
 
 fn void test_bar_commands()
 {
-	assert(bar_command_count() == 8);
+	assert(bar_command_count() == 9);
 	assert(bar_command(0).id == CommandId.NEW_FILE);
 	assert(bar_command(1).id == CommandId.OPEN);
 	assert(bar_command(2).id == CommandId.SAVE);
 	assert(bar_command(3).id == CommandId.SEARCH_REPLACE_PROJECT);
 	assert(bar_command(4).id == CommandId.TOGGLE_SCM);
 	assert(bar_command(5).id == CommandId.TOGGLE_CONSOLE);
-	assert(bar_command(6).id == CommandId.TOGGLE_ARROWS_OVERLAY);
-	assert(bar_command(7).id == CommandId.TOGGLE_SETTINGS);
+	assert(bar_command(6).id == CommandId.TOGGLE_CONNECTIONS);
+	assert(bar_command(7).id == CommandId.TOGGLE_ARROWS_OVERLAY);
+	assert(bar_command(8).id == CommandId.TOGGLE_SETTINGS);
+	assert(command_def(CommandId.TOGGLE_CONNECTIONS).in_top_bar);
+	assert(command_enabled(CommandId.TOGGLE_CONNECTIONS, true, false));
+	assert(!command_enabled(CommandId.TOGGLE_CONNECTIONS, false, false));
 }
 
 fn void test_command_enabled()
