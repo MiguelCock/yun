@@ -270,8 +270,11 @@ fn void test_folder_geometry_honors_corner_radius_setting()
 		assert(math::is_approx(folder_geometry(bounds, look, 1.0f, false).radius, look.radius + 10.0f, 0.001f));
 		ui::set_ui_scale(2.0f);
 		ui::set_dpi(1.0f, 1.0f);
-		assert(math::is_approx(folder_geometry(bounds, look, 1.0f, false)
-			.radius, (look.radius + 10.0f) * 2.0f, 0.001f));
+		assert(math::is_approx(
+			folder_geometry(bounds, look, 1.0f, false).radius,
+			(look.radius + 10.0f) * 2.0f,
+			0.001f
+		));
 		ui::set_ui_scale(1.0f);
 		ui::set_dpi(1.0f, 1.0f);
 		ui::set_corner_radius(0.0f);
