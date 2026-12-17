@@ -408,15 +408,7 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		if (shadow.has_tab)
 		{
 			float tab_radius = math::min(radius, math::min(shadow.tab.height, shadow.tab.width * 0.5f));
-			style::soft_shadow(
-				shadow.tab,
-				tab_radius,
-				tab_radius * zoom,
-				off * 0.45f,
-				off,
-				spread,
-				look.shadow
-			);
+			style::soft_shadow(shadow.tab, tab_radius, tab_radius * zoom, off * 0.45f, off, spread, look.shadow);
 		}
 	}
 	float border_w = (look.blueprint ? 1.25f : 1.0f) * px;
@@ -914,13 +906,8 @@ fn void Project.draw_cards(
 						card.highlight
 					);
 					if (card.preview_scroll > max) card.preview_scroll = max;
-					editor::draw_scrollbar(
-						area,
-						area.height + max,
-						card.preview_scroll,
-						camera,
-						theme::current().editor_scrollbar
-					);
+					editor::draw_scrollbar(area, area.height + max, card.preview_scroll, camera, theme::current()
+						.editor_scrollbar);
 				}
 				if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 				continue;

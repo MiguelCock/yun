@@ -15,29 +15,29 @@ import yun::skin;
 import yun::topbar;
 import yun::ui;
 
-const int PANEL_WIDTH         = 1000;
-const int ROW_HEIGHT          = 46;
-const int HEADER_HEIGHT       = 44;
+const int PANEL_WIDTH            = 1000;
+const int ROW_HEIGHT             = 46;
+const int HEADER_HEIGHT          = 44;
 const int SECTION_DIVIDER_HEIGHT = 14;
-const int SCROLL_WHEEL_ROWS   = 3;
-const int PADDING             = 12;
-const int FIELD_HEIGHT        = 36;
-const int FOOTER_HEIGHT       = 64;
-const int QUERY_MAX           = 64;
-const int EDIT_MAX            = 128;
-const int SIDEBAR_WIDTH       = 190;
-const int CARD_HEIGHT         = 76;
-const int CARD_GAP            = 8;
-const int CARD_MIN_WIDTH      = 280;
-const int KEY_FILTER_HEIGHT   = 30;
-const int KEY_FILTER_GAP      = 6;
-const int KEY_ACTION_HEIGHT   = 38;
-const int KEY_CHIP_HEIGHT     = 22;
-const int SKIN_EDIT_MAX       = 512;
-const float SKIN_CLOSED_STEP  = 4.0f;
-const float SKIN_OPACITY_STEP = 0.05f;
-const float SKIN_SPEED_STEP   = 0.1f;
-const float SKIN_FPS_STEP     = 1.0f;
+const int SCROLL_WHEEL_ROWS      = 3;
+const int PADDING                = 12;
+const int FIELD_HEIGHT           = 36;
+const int FOOTER_HEIGHT          = 64;
+const int QUERY_MAX              = 64;
+const int EDIT_MAX               = 128;
+const int SIDEBAR_WIDTH          = 190;
+const int CARD_HEIGHT            = 76;
+const int CARD_GAP               = 8;
+const int CARD_MIN_WIDTH         = 280;
+const int KEY_FILTER_HEIGHT      = 30;
+const int KEY_FILTER_GAP         = 6;
+const int KEY_ACTION_HEIGHT      = 38;
+const int KEY_CHIP_HEIGHT        = 22;
+const int SKIN_EDIT_MAX          = 512;
+const float SKIN_CLOSED_STEP     = 4.0f;
+const float SKIN_OPACITY_STEP    = 0.05f;
+const float SKIN_SPEED_STEP      = 0.1f;
+const float SKIN_FPS_STEP        = 1.0f;
 
 enum RowKind : int
 {
@@ -468,9 +468,9 @@ fn void Panel.layout_list(&self)
 	float divider = (float)ui::px(SECTION_DIVIDER_HEIGHT);
 	for (sz i = 0; i < self.rows.len(); i++)
 	{
-		Row* row        = self.rows.get_ref(i);
-		row.grid_y      = y;
-		row.divider_y   = 0.0f;
+		Row* row = self.rows.get_ref(i);
+		row.grid_y = y;
+		row.divider_y = 0.0f;
 		row.section_end = row_ends_section(&self.rows, i);
 		y += row_view_height(row.kind);
 		if (row.section_end)
@@ -492,9 +492,9 @@ fn void Panel.layout_keys(&self, int columns)
 	int col       = 0;
 	for (sz i = 0; i < self.rows.len(); i++)
 	{
-		Row* row        = self.rows.get_ref(i);
+		Row* row = self.rows.get_ref(i);
 		row.section_end = false;
-		row.divider_y   = 0.0f;
+		row.divider_y = 0.0f;
 		if (row.kind == RowKind.HEADER || row.kind == RowKind.ACTION)
 		{
 			if (col > 0)
@@ -506,8 +506,8 @@ fn void Panel.layout_keys(&self, int columns)
 			{
 				Row* prev         = self.rows.get_ref(i - 1);
 				float prev_bottom = prev.grid_y + row_view_height(prev.kind);
-				prev.section_end  = true;
-				prev.divider_y    = (prev_bottom + y + divider) * 0.5f;
+				prev.section_end = true;
+				prev.divider_y = (prev_bottom + y + divider) * 0.5f;
 				y += divider;
 			}
 			row.grid_col = 0;
@@ -930,6 +930,7 @@ fn settings::SettingLayer Panel.skin_source(&self, SkinItem item, config::Config
 		case SkinItem.SCRIM:
 		case SkinItem.SPEED:
 		case SkinItem.FPS:
+
 			{
 				int field = skin_field_for(item);
 				if (field < 0) return settings::SettingLayer.DEFAULT;
@@ -1139,6 +1140,7 @@ fn void Panel.change_skin(
 				layer
 			);
 		case SkinItem.SURFACE:
+
 			{
 				int count = (int)skin::SurfaceId.COUNT;
 				int next  = ((int)self.skin_surface + dir + count) % count;
@@ -1154,6 +1156,7 @@ fn void Panel.change_skin(
 			self.open_image_picker(project_open, project_root);
 			return;
 		case SkinItem.FIT:
+
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_fit(
@@ -1164,6 +1167,7 @@ fn void Panel.change_skin(
 				break;
 			}
 		case SkinItem.OPACITY:
+
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_opacity(
@@ -1178,6 +1182,7 @@ fn void Panel.change_skin(
 				break;
 			}
 		case SkinItem.SPEED:
+
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_speed(
@@ -1188,6 +1193,7 @@ fn void Panel.change_skin(
 				break;
 			}
 		case SkinItem.FPS:
+
 			{
 				skin::SurfaceConfig surface = skin::surface(self.skin_surface);
 				skin::set_surface_fps(
@@ -1279,8 +1285,7 @@ fn void Panel.open_image_picker(&self, bool project_open, String project_root)
 		}
 		if (!found)
 		{
-			settings::SettingLayer current_layer = project_scope
-				? settings::SettingLayer.PROJECT
+			settings::SettingLayer current_layer = project_scope ? settings::SettingLayer.PROJECT
 				: settings::SettingLayer.GLOBAL;
 			String current                       = skin::surface_layer_path(tmem, self.skin_surface, current_layer);
 			if (current.len > 0)
@@ -1390,6 +1395,7 @@ fn void Panel.reset_skin_selected(
 		case SkinItem.SCRIM:
 		case SkinItem.SPEED:
 		case SkinItem.FPS:
+
 			{
 				int field = skin_field_for(item);
 				if (field < 0) return;
@@ -1430,7 +1436,6 @@ fn float scroll_list_by(float scroll, float wheel_delta, float step, float conte
 }
 
 fn void Panel.clamp_selection(&self)
-
 {
 	int rows = (int)self.rows.len();
 	if (rows == 0)
@@ -1707,8 +1712,7 @@ fn void Panel.activate_setting(&self, config::Config* config, bool project_open,
 fn void Panel.toggle_scope(&self, bool project_open)
 {
 	if (!project_open) return;
-	self.scope = self.scope == settings::SettingLayer.PROJECT
-		? settings::SettingLayer.GLOBAL
+	self.scope = self.scope == settings::SettingLayer.PROJECT ? settings::SettingLayer.GLOBAL
 		: settings::SettingLayer.PROJECT;
 }
 

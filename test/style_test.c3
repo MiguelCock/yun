@@ -983,7 +983,7 @@ fn void test_shadow_world_px_stays_screen_constant_across_zoom() @test
 	float[] zooms = { 0.05f, 0.1f, 0.35f, 0.65f, 1.0f, 2.0f, 4.0f };
 	for (usz i = 0; i < zooms.len; i++)
 	{
-		float zoom = zooms[i];
+		float zoom     = zooms[i];
 		float world_px = shadow_world_px(1.0f, zoom);
 		assert(math::is_approx(world_px * zoom, 1.0f, 0.001f));
 		float scaled = shadow_world_px(2.5f, zoom);
@@ -1015,13 +1015,13 @@ fn void test_editor_placeholder_is_subtle_and_polar() @test
 				RLColor editor_bg = style_card_body_bg(base, t.card_body);
 				float ratio       = theme::contrast(t.editor_placeholder, editor_bg);
 				assert(ratio >= 1.35f && ratio <= 2.6f);
-				float bg_l       = theme::luminance(editor_bg);
-				float fg_l       = theme::luminance(t.editor_text);
+				float bg_l          = theme::luminance(editor_bg);
+				float fg_l          = theme::luminance(t.editor_text);
 				float placeholder_l = theme::luminance(t.editor_placeholder);
-				assert(theme::contrast(t.editor_placeholder, editor_bg) < theme::contrast(
+				assert(theme::contrast(
 					t.editor_placeholder,
-					t.editor_text
-				));
+					editor_bg
+				) < theme::contrast(t.editor_placeholder, t.editor_text));
 				if (light)
 				{
 					assert(placeholder_l < bg_l && placeholder_l > fg_l);

@@ -383,12 +383,18 @@ fn void test_card_title_marker_hits_respect_visibility()
 		Rect terminal_far_max = card.title_button_rect(1, 0.1f);
 		Rect terminal_far_min = card.title_button_rect(2, 0.1f);
 		assert(card.maximize_marker_hit(
-			{ terminal_far_max.x + terminal_far_max.width * 0.5f, terminal_far_max.y + terminal_far_max.height * 0.5f },
+			{
+				terminal_far_max.x + terminal_far_max.width * 0.5f,
+				terminal_far_max.y + terminal_far_max.height * 0.5f
+			},
 			0.1f,
 			true
 		));
 		assert(card.minimize_marker_hit(
-			{ terminal_far_min.x + terminal_far_min.width * 0.5f, terminal_far_min.y + terminal_far_min.height * 0.5f },
+			{
+				terminal_far_min.x + terminal_far_min.width * 0.5f,
+				terminal_far_min.y + terminal_far_min.height * 0.5f
+			},
 			0.1f,
 			true
 		));

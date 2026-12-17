@@ -717,10 +717,8 @@ fn Rect focus_layout_rect(
 	float right_obstacle
 )
 {
-	float raw_left  = left_obstacle > 0.0f ? math::max(base.x, left_obstacle) : base.x;
-	float raw_right = right_obstacle > 0.0f
-		? math::min(base.x + base.width, right_obstacle)
-		: base.x + base.width;
+	float raw_left   = left_obstacle > 0.0f ? math::max(base.x, left_obstacle) : base.x;
+	float raw_right  = right_obstacle > 0.0f ? math::min(base.x + base.width, right_obstacle) : base.x + base.width;
 	float free_width = math::max(0.0f, raw_right - raw_left);
 	float margin     = focus_margin_for(base);
 	float pad        = math::min(margin, math::max(0.0f, (free_width - 1.0f) * 0.5f));

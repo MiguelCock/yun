@@ -62,8 +62,7 @@ fn RLColor key_card_secondary_color(ui::ControlState state, RLColor fill, Theme*
 
 fn RLColor key_card_source_color(ui::ControlState state, RLColor fill, String source, Theme* t)
 {
-	RLColor base = key_card_state_selected(state)
-		? t.selection_text
+	RLColor base = key_card_state_selected(state) ? t.selection_text
 		: (source.compare_to("default") == 0 ? t.panel_dim : t.header_text);
 	return theme::ensure_contrast(base, key_card_backdrop(fill, t), 4.5f);
 }
@@ -142,11 +141,7 @@ fn void draw_section_header(RLFont font, Rect header, String label, icons::IconK
 	if (show_icon)
 	{
 		float icon_y = header.y + (header.height - icon_size) * 0.5f;
-		icons::draw(
-			icon,
-			{ .x = header.x + pad_x, .y = icon_y, .width = icon_size, .height = icon_size },
-			color
-		);
+		icons::draw(icon, { .x = header.x + pad_x, .y = icon_y, .width = icon_size, .height = icon_size }, color);
 		text_x += icon_size + (float)ui::px(8);
 	}
 	float text_y = header.y + (header.height - text_size) * 0.5f - ui::pxf(1.0f);
@@ -318,15 +313,10 @@ fn void Panel.draw_key_card(
 		source_size,
 		source_color
 	);
-	ui::text_draw_elided(
-		font,
-		commands::command_def(id).label,
-		card.x + pad,
-		card.y + (float)ui::px(5),
-		(float)ui::tpx(19),
-		card.width - pad * 2.0f - source_width - (float)ui::px(8),
-		primary
-	);
+	ui::text_draw_elided(font, commands::command_def(id)
+		.label, card.x + pad, card.y + (float)ui::px(
+			5
+		), (float)ui::tpx(19), card.width - pad * 2.0f - source_width - (float)ui::px(8), primary);
 	ui::text_draw_elided(
 		font,
 		commands::command_description(id),
@@ -346,8 +336,7 @@ fn void Panel.draw_key_card(
 	{
 		ui::rounded_rect_lines(chip, chip_style.radius, 1.0f, chip_style.border);
 	}
-	RLColor chip_text = capturing
-		? theme::ensure_contrast(t.panel_match, chip_style.bg, 4.5f)
+	RLColor chip_text = capturing ? theme::ensure_contrast(t.panel_match, chip_style.bg, 4.5f)
 		: (unbound ? theme::ensure_contrast(t.panel_dim, chip_style.bg, 4.5f) : chip_style.text);
 	ui::text_draw(
 		font,
@@ -411,7 +400,7 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 	rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
 	for (int i = 0; i < (int)self.rows.len(); i++)
 	{
-		Rect r = self.key_rect(i);
+		Rect r  = self.key_rect(i);
 		Row row = self.rows[i];
 		if (r.y + r.height >= top && r.y <= limit)
 		{
@@ -507,8 +496,7 @@ fn void Panel.draw_skin_row(
 		String source_text            = skin::source_label(source);
 		float source_size             = (float)ui::tpx(15);
 		float source_width            = ui::measure_text(font, source_text, source_size);
-		RLColor source_base           = selected
-			? t.selection_text
+		RLColor source_base           = selected ? t.selection_text
 			: (source == settings::SettingLayer.DEFAULT ? t.panel_dim : t.header_text);
 		RLColor source_color          = settings_row_color(row_state, source_base, 4.5f);
 		ui::text_draw(
@@ -1036,14 +1024,10 @@ fn void Panel.draw_command_row(
 	commands::CommandId id = row.command;
 	Theme* t               = theme::current();
 	RLColor label_color    = settings_row_color(row_state, selected ? t.selection_text : t.control_text, 4.5f);
-	ui::text_draw(
-		font,
-		commands::command_def(id).label,
-		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-		y + (float)ui::px(9),
-		(float)ui::tpx(20),
-		label_color
-	);
+	ui::text_draw(font, commands::command_def(id)
+		.label, panel.x + (float)ui::px(
+			PADDING
+		) + (float)ui::px(4), y + (float)ui::px(9), (float)ui::tpx(20), label_color);
 
 	bool capturing = self.capturing && (int)id == (int)self.capture_id;
 	bool conflict  = keymap.conflicts((int)id);

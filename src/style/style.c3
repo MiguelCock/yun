@@ -627,7 +627,7 @@ fn RLColor style_editor_placeholder_color(Theme* base, RLColor editor_bg, RLColo
 {
 	float mix_amount    = base.light ? 0.24f : 0.22f;
 	RLColor placeholder = theme::mix(editor_bg, ink, mix_amount);
-	placeholder[3]      = 255;
+	placeholder[3] = 255;
 	return theme::ensure_contrast(placeholder, editor_bg, 1.45f);
 }
 
