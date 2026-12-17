@@ -413,44 +413,15 @@ fn void draw_card_surface_base(
 	}
 	if (title.height > 0.0f)
 	{
-		if (skin::card_style() == skin::CardStyle.CLAY)
+		ui::rounded_top(title, radius, title_fill);
+		if (plan.card_title)
 		{
-			float px    = ui::pxf(1.0f);
-			float pad_x = 8.0f * px;
-			float pad_y = 5.0f * px;
-			Rect pill = {
-				.x = title.x + pad_x,
-				.y = title.y + pad_y,
-				.width = math::max(0.0f, title.width - pad_x * 2.0f),
-				.height = math::max(0.0f, title.height - pad_y * 2.0f),
-			};
-			float pill_radius = math::min(pill.height * 0.5f, base_radius * 0.8f);
-			if (pill.width > 0.0f && pill.height > 0.0f)
-			{
-				ui::rounded_rect(pill, pill_radius / z, title_fill);
-				if (plan.card_title)
-				{
-					skin::draw_world(
-						skin::SurfaceId.CARD_TITLE,
-						pill,
-						z,
-						card_surface_clip_radius(pill, pill_radius, z)
-					);
-				}
-			}
-		}
-		else
-		{
-			ui::rounded_top(title, radius, title_fill);
-			if (plan.card_title)
-			{
-				skin::draw_world_top(
-					skin::SurfaceId.CARD_TITLE,
-					title,
-					z,
-					card_surface_clip_radius_for(title, base_radius, z, 1)
-				);
-			}
+			skin::draw_world_top(
+				skin::SurfaceId.CARD_TITLE,
+				title,
+				z,
+				card_surface_clip_radius_for(title, base_radius, z, 1)
+			);
 		}
 	}
 }
@@ -505,22 +476,11 @@ fn bool rect_has_point(Rect r, RLVector2 p)
 	return p[0] >= r.x && p[0] <= r.x + r.width && p[1] >= r.y && p[1] <= r.y + r.height;
 }
 
-fn Rect card_title_content_rect(Rect r, bool pill, float radius_token, float zoom)
+fn Rect card_title_content_rect(Rect r, float radius_token, float zoom)
 {
 	float px      = zoom > 0.0f ? 1.0f / zoom : 1.0f;
 	float title_h = ui::pxf(CARD_TITLE_HEIGHT);
 	if (r.width <= 0.0f || title_h <= 0.0f) return { .x = r.x, .y = r.y, .width = 0.0f, .height = 0.0f };
-	if (pill)
-	{
-		float inset_x = math::min(8.0f * px, math::min(r.width * 0.2f, title_h * 0.3f));
-		float inset_y = math::min(6.0f * px, title_h * 0.2f);
-		float inset_b = math::min(4.0f * px, title_h * 0.15f);
-		float x0      = math::clamp(r.x + inset_x, r.x, r.x + r.width);
-		float x1      = math::clamp(r.x + r.width - inset_x, x0, r.x + r.width);
-		float y0      = math::clamp(r.y + inset_y, r.y, r.y + title_h);
-		float y1      = math::clamp(r.y + title_h - inset_b, y0, r.y + title_h);
-		return { .x = x0, .y = y0, .width = math::max(0.0f, x1 - x0), .height = math::max(0.0f, y1 - y0) };
-	}
 	float inset_x = 0.0f;
 	if (radius_token > 8.0f)
 	{
@@ -696,7 +656,7 @@ fn Rect FileCard.title_content_rect(&self, float zoom)
 {
 	Rect r               = self.effective_rect();
 	style::CardLook look = style::card_look();
-	return card_title_content_rect(r, skin::card_style() == skin::CardStyle.CLAY, ui::style_radius(look.radius), zoom);
+	return card_title_content_rect(r, ui::style_radius(look.radius), zoom);
 }
 
 fn CardTitleButtons FileCard.title_buttons_at(&self, float zoom)

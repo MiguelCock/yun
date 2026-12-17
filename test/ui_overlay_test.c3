@@ -11,9 +11,7 @@ import yun::theme;
 const String[] OVERLAY_PRESETS = {
 	"classic",
 	"paper",
-	"glass",
 	"blueprint",
-	"clay",
 	"terminal",
 };
 

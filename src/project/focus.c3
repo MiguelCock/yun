@@ -10,7 +10,6 @@ import yun::editor;
 import yun::ui;
 
 const float FOCUS_SCREEN_MARGIN = 24.0f;
-const float FOCUS_PANEL_GAP     = 8.0f;
 
 fn int Project.focus(&self, int index)
 {
@@ -715,36 +714,22 @@ fn Rect focus_layout_rect(
 	float natural_width,
 	float natural_height,
 	float left_obstacle,
-	float right_obstacle,
-	float right_guard
+	float right_obstacle
 )
 {
-	float width       = natural_width;
-	float height      = natural_height;
-	float x           = base.x + (base.width - width) * 0.5f;
-	float y           = base.y + (base.height - height) * 0.5f;
-	float gap         = ui::pxf(FOCUS_PANEL_GAP);
-	float left_limit  = base.x;
-	float right_limit = base.x + base.width;
-	bool has_left     = left_obstacle > 0.0f;
-	bool has_right    = right_obstacle > 0.0f;
-	if (has_left)
-	{
-		float max_right = math::min(right_limit - math::max(right_guard, 0.0f), right_limit);
-		if (has_right) max_right = math::min(max_right, right_obstacle - gap);
-		x = math::max(left_limit, left_obstacle + gap);
-		if (x + width > max_right) width = math::max(1.0f, max_right - x);
-	}
-	else if (has_right)
-	{
-		float right_edge = math::min(right_limit, right_obstacle - gap);
-		x = right_edge - width;
-		if (x < left_limit)
-		{
-			x = left_limit;
-			width = math::max(1.0f, right_edge - left_limit);
-		}
-	}
+	float raw_left   = left_obstacle > 0.0f ? math::max(base.x, left_obstacle) : base.x;
+	float raw_right  = right_obstacle > 0.0f ? math::min(base.x + base.width, right_obstacle) : base.x + base.width;
+	float free_width = math::max(0.0f, raw_right - raw_left);
+	float margin     = focus_margin_for(base);
+	float pad        = math::min(margin, math::max(0.0f, (free_width - 1.0f) * 0.5f));
+	float left       = raw_left + pad;
+	float right      = raw_right - pad;
+	float available  = math::max(0.0f, right - left);
+	float width      = math::min(natural_width, available);
+	float height     = math::max(1.0f, natural_height);
+	if (width < 1.0f) width = 1.0f;
+	float x = left + (available - width) * 0.5f;
+	float y = base.y + (base.height - height) * 0.5f;
 	return { .x = x, .y = y, .width = width, .height = height };
 }
 
@@ -753,12 +738,7 @@ fn Rect Project.focus_screen_rect(&self, Canvas* canvas)
 	Rect base           = canvas.focus_base_rect(self.focus_left_panel_dock);
 	RLVector2 size      = focus_card_size_for_reserved(base, self.focus_right_reserve);
 	float left_obstacle = self.focus_left_panel_dock > 0.0f ? canvas.left_inset : 0.0f;
-	float right_guard   = 0.0f;
-	if (self.focus_right_reserve > 0.0f)
-	{
-		right_guard = focus_margin_for(base) + self.focus_right_reserve * 0.5f;
-	}
-	return focus_layout_rect(base, size[0], size[1], left_obstacle, self.focus_right_obstacle, right_guard);
+	return focus_layout_rect(base, size[0], size[1], left_obstacle, self.focus_right_obstacle);
 }
 
 fn Rect focus_world_rect_for_screen(Rect screen_rect, RLVector2 center)

@@ -140,7 +140,7 @@ fn CardLook blueprint_card_look(Theme* base)
 		.ui_pressed = theme::mix(title, accent, 0.30f),
 		.accent = accent,
 		.dirty = theme::ensure_contrast(base.card_dirty, title_eff, 3.0f),
-		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 88 : 160)),
+		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 120 : 200)),
 		.role_secret = theme::ensure_contrast(base.palette_peach, body_eff, 3.0f),
 		.role_image = theme::ensure_contrast(base.palette_cyan, body_eff, 3.0f),
 		.role_document = theme::ensure_contrast(base.palette_sky, body_eff, 3.0f),
@@ -401,7 +401,7 @@ fn FolderLook blueprint_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = label,
 		.label_text = label_ink,
 		.accent = accent,
-		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 88 : 160)),
+		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 120 : 200)),
 		.sheet = theme::with_alpha(panel, 235),
 		.highlight = theme::with_alpha(
 			theme::ensure_contrast(theme::mix(base.palette_sky, base.palette_cyan, 0.40f), body_eff, 2.0f),

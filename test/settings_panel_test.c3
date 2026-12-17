@@ -11,6 +11,7 @@ import yun::keymap;
 import yun::settings;
 import yun::skin;
 import yun::test_support;
+import yun::theme;
 
 fn void test_command_descriptions()
 {
@@ -936,7 +937,7 @@ fn void test_skin_page_reload_and_reset_actions()
 		p.selected = p.skin_row(SkinItem.RELOAD);
 		assert(p.selected >= 0);
 		p.change_skin(&cfg, 1, true, (String)root, null);
-		assert(skin::preset().compare_to("glass") == 0);
+		assert(skin::preset().compare_to("classic") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("reload-card.png") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
 		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);
@@ -1162,15 +1163,13 @@ fn void test_page_switch_resets_focus_and_filters()
 		p.rebuild();
 		p.set_key_filter(KeyFilter.CONFLICTS);
 		p.selected = 5;
-		p.key_scroll = 40;
-		p.scroll = 3;
+		p.scroll_px = 40.0f;
 
 		p.set_page(settings::SettingPage.EDITOR);
 		assert(p.query_len == 0);
 		assert(p.query_view().len == 0);
 		assert(p.key_filter == KeyFilter.ALL);
-		assert(p.key_scroll == 0);
-		assert(p.scroll <= p.selected_row());
+		assert(p.scroll_px == 0.0f);
 		assert(p.selected_row() >= 0);
 		int row = p.selected_row();
 		assert(p.rows[row].kind != RowKind.HEADER);
@@ -1228,5 +1227,99 @@ fn void test_row_viewport_metrics()
 		assert(!row_fits_viewport(75.0f, 46.0f, 120.0f));
 		assert(!row_fits_viewport(120.0f, 46.0f, 120.0f));
 		assert(row_fits_viewport(80.0f, 32.0f, 120.0f));
+	};
+}
+fn void test_unified_list_layout_and_section_dividers() @test
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_topbar();
+		defer test_support::reset_topbar();
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		settings::SettingPage[] pages = {
+			settings::SettingPage.GENERAL,
+			settings::SettingPage.APPEARANCE,
+			settings::SettingPage.EDITOR,
+			settings::SettingPage.CANVAS,
+			settings::SettingPage.INTEGRATIONS,
+			settings::SettingPage.KEYS,
+			settings::SettingPage.CONSOLE,
+			settings::SettingPage.ADVANCED,
+			settings::SettingPage.SKIN,
+		};
+		for (usz pi = 0; pi < pages.len; pi++)
+		{
+			p.set_page(pages[pi]);
+			assert(p.rows.len() > 0);
+			assert(p.content_height > 0.0f);
+			int dividers = 0;
+			for (sz i = 0; i < p.rows.len(); i++)
+			{
+				Row row = p.rows[i];
+				float h = row_view_height(row.kind);
+				assert(h > 0.0f);
+				if (row.kind == RowKind.HEADER) assert(h == (float)ui::px(HEADER_HEIGHT));
+				if (row.section_end)
+				{
+					dividers++;
+					float bottom = row.grid_y + h;
+					assert(row.divider_y > bottom);
+					assert(row.divider_y < bottom + (float)ui::px(SECTION_DIVIDER_HEIGHT));
+				}
+				if (i + 1 < p.rows.len())
+				{
+					Row next = p.rows[i + 1];
+					if (row.section_end)
+					{
+						assert(next.grid_y >= row.divider_y);
+						assert(next.grid_y > row.grid_y + h);
+					}
+					else if (pages[pi] != settings::SettingPage.KEYS)
+					{
+						assert(next.grid_y >= row.grid_y + h - 0.001f);
+					}
+				}
+			}
+			assert(dividers > 0);
+		}
+	};
+}
+
+fn void test_scroll_clamp_and_reveal_helpers() @test
+{
+	assert(clamp_list_scroll(50.0f, 1000.0f, 300.0f) == 50.0f);
+	assert(clamp_list_scroll(-10.0f, 1000.0f, 300.0f) == 0.0f);
+	assert(clamp_list_scroll(900.0f, 1000.0f, 300.0f) == 700.0f);
+	assert(clamp_list_scroll(10.0f, 100.0f, 300.0f) == 0.0f);
+	assert(clamp_list_scroll(10.0f, 100.0f, 0.0f) == 0.0f);
+	assert(reveal_list_scroll(0.0f, 100.0f, 146.0f, 300.0f) == 0.0f);
+	assert(reveal_list_scroll(100.0f, 50.0f, 96.0f, 300.0f) == 50.0f);
+	assert(reveal_list_scroll(0.0f, 250.0f, 296.0f, 200.0f) == 96.0f);
+	assert(reveal_list_scroll(20.0f, 10.0f, 40.0f, 200.0f) == 10.0f);
+	assert(reveal_list_scroll(20.0f, 10.0f, 40.0f, 0.0f) == 0.0f);
+	assert(scroll_list_by(100.0f, -1.0f, 50.0f, 500.0f, 200.0f) == 150.0f);
+	assert(scroll_list_by(100.0f, 1.0f, 50.0f, 500.0f, 200.0f) == 50.0f);
+	assert(scroll_list_by(100.0f, 1.0f, 500.0f, 500.0f, 200.0f) == 0.0f);
+	assert(scroll_list_by(250.0f, -4.0f, 50.0f, 500.0f, 200.0f) == 300.0f);
+}
+
+fn void test_section_header_color_contrast() @test
+{
+	@pool()
+	{
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		String[2] themes = { "yun_dark", "yun_light" };
+		for (usz i = 0; i < themes.len; i++)
+		{
+			assert(theme::set_by_name(themes[i]));
+			Theme* t = theme::current();
+			assert(theme::contrast(section_header_color(t), t.panel_bg) >= 4.5f);
+		}
 	};
 }

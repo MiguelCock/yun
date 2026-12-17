@@ -55,9 +55,7 @@ fn void test_file_roles()
 const skin::CardStyle[] CARD_TEST_STYLES = {
 	skin::CardStyle.FLAT,
 	skin::CardStyle.PAPER,
-	skin::CardStyle.GLASS,
 	skin::CardStyle.BLUEPRINT,
-	skin::CardStyle.CLAY,
 	skin::CardStyle.TERMINAL,
 };
 
@@ -102,19 +100,14 @@ fn void test_card_title_content_rect_clamps()
 	defer test_support::reset_ui();
 	Rect r        = { .x = 0.0f, .y = 0.0f, .width = 240.0f, .height = 160.0f };
 	float title_h = ui::pxf(CARD_TITLE_HEIGHT);
-	Rect classic  = card_title_content_rect(r, false, 2.0f, 1.0f);
+	Rect classic  = card_title_content_rect(r, 2.0f, 1.0f);
 	assert(math::is_approx(classic.x, 0.0f, 0.001f));
 	assert(math::is_approx(classic.y, 0.0f, 0.001f));
 	assert(math::is_approx(classic.width, 240.0f, 0.001f));
 	assert(math::is_approx(classic.height, title_h, 0.001f));
-	Rect glass = card_title_content_rect(r, false, 16.0f, 1.0f);
-	assert(math::is_approx(glass.x, 8.0f, 0.001f));
-	assert(math::is_approx(glass.width, 224.0f, 0.001f));
-	Rect clay = card_title_content_rect(r, true, 22.0f, 1.0f);
-	assert(math::is_approx(clay.x, 8.0f, 0.001f));
-	assert(math::is_approx(clay.y, 6.0f, 0.001f));
-	assert(math::is_approx(clay.width, 224.0f, 0.001f));
-	assert(math::is_approx(clay.height, 24.0f, 0.001f));
+	Rect rounded = card_title_content_rect(r, 16.0f, 1.0f);
+	assert(math::is_approx(rounded.x, 8.0f, 0.001f));
+	assert(math::is_approx(rounded.width, 224.0f, 0.001f));
 
 	float[] zooms  = { 0.05f, 0.34f, 0.45f, 0.65f, 1.0f, 2.0f };
 	float[] widths = { 0.0f, 12.0f, 60.0f, 100.0f, 240.0f, 800.0f };
@@ -125,15 +118,12 @@ fn void test_card_title_content_rect_clamps()
 		{
 			for (usz ri = 0; ri < radii.len; ri++)
 			{
-				for (int pill = 0; pill < 2; pill++)
-				{
-					Rect rc = { .x = 5.0f, .y = 7.0f, .width = widths[wi], .height = 160.0f };
-					Rect c  = card_title_content_rect(rc, pill == 1, radii[ri], zooms[zi]);
-					assert(c.width >= 0.0f && c.height >= 0.0f);
-					assert(c.x >= rc.x - 0.001f && c.y >= rc.y - 0.001f);
-					assert(c.x + c.width <= rc.x + rc.width + 0.001f);
-					assert(c.y + c.height <= rc.y + title_h + 0.001f);
-				}
+				Rect rc = { .x = 5.0f, .y = 7.0f, .width = widths[wi], .height = 160.0f };
+				Rect c  = card_title_content_rect(rc, radii[ri], zooms[zi]);
+				assert(c.width >= 0.0f && c.height >= 0.0f);
+				assert(c.x >= rc.x - 0.001f && c.y >= rc.y - 0.001f);
+				assert(c.x + c.width <= rc.x + rc.width + 0.001f);
+				assert(c.y + c.height <= rc.y + title_h + 0.001f);
 			}
 		}
 	}
@@ -245,11 +235,6 @@ fn void test_card_title_layout_across_styles_and_zooms()
 						assert(l.icon_visible && l.label_visible);
 						assert(l.maximize_visible && l.minimize_visible);
 						if (card.path.compare_to((String)"note.md") == 0) assert(l.preview_visible);
-					}
-					if (skin::card_style() == skin::CardStyle.CLAY && widths[wi] >= 240.0f)
-					{
-						assert(l.icon_visible && l.label_visible);
-						assert(l.maximize_visible && l.minimize_visible);
 					}
 					FileCard plain = card;
 					plain.path = (Path)"main.c3";
@@ -375,35 +360,41 @@ fn void test_card_title_marker_hits_respect_visibility()
 		assert(!card.minimize_marker_hit({ 5.0f, 10.0f }, 1.0f, true));
 		card.rect.width = 240.0f;
 		card.path = (Path)"note.md";
-		skin::set_card_style(skin::CardStyle.CLAY, settings::SettingLayer.PROJECT);
-		float clay_zoom = 0.34f;
-		Rect clay_max   = card.title_button_rect(1, clay_zoom);
-		Rect clay_min   = card.title_button_rect(2, clay_zoom);
-		Rect clay_prev  = card.title_button_rect(0, clay_zoom);
+		skin::set_card_style(skin::CardStyle.TERMINAL, settings::SettingLayer.PROJECT);
+		float terminal_zoom = 0.34f;
+		Rect terminal_max   = card.title_button_rect(1, terminal_zoom);
+		Rect terminal_min   = card.title_button_rect(2, terminal_zoom);
+		Rect terminal_prev  = card.title_button_rect(0, terminal_zoom);
 		assert(card.preview_marker_hit(
-			{ clay_prev.x + clay_prev.width * 0.5f, clay_prev.y + clay_prev.height * 0.5f },
-			clay_zoom,
+			{ terminal_prev.x + terminal_prev.width * 0.5f, terminal_prev.y + terminal_prev.height * 0.5f },
+			terminal_zoom,
 			true
 		));
 		assert(card.maximize_marker_hit(
-			{ clay_max.x + clay_max.width * 0.5f, clay_max.y + clay_max.height * 0.5f },
-			clay_zoom,
+			{ terminal_max.x + terminal_max.width * 0.5f, terminal_max.y + terminal_max.height * 0.5f },
+			terminal_zoom,
 			true
 		));
 		assert(card.minimize_marker_hit(
-			{ clay_min.x + clay_min.width * 0.5f, clay_min.y + clay_min.height * 0.5f },
-			clay_zoom,
+			{ terminal_min.x + terminal_min.width * 0.5f, terminal_min.y + terminal_min.height * 0.5f },
+			terminal_zoom,
 			true
 		));
-		Rect clay_far_max = card.title_button_rect(1, 0.1f);
-		Rect clay_far_min = card.title_button_rect(2, 0.1f);
+		Rect terminal_far_max = card.title_button_rect(1, 0.1f);
+		Rect terminal_far_min = card.title_button_rect(2, 0.1f);
 		assert(card.maximize_marker_hit(
-			{ clay_far_max.x + clay_far_max.width * 0.5f, clay_far_max.y + clay_far_max.height * 0.5f },
+			{
+				terminal_far_max.x + terminal_far_max.width * 0.5f,
+				terminal_far_max.y + terminal_far_max.height * 0.5f
+			},
 			0.1f,
 			true
 		));
 		assert(card.minimize_marker_hit(
-			{ clay_far_min.x + clay_far_min.width * 0.5f, clay_far_min.y + clay_far_min.height * 0.5f },
+			{
+				terminal_far_min.x + terminal_far_min.width * 0.5f,
+				terminal_far_min.y + terminal_far_min.height * 0.5f
+			},
 			0.1f,
 			true
 		));

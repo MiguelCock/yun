@@ -126,6 +126,60 @@ fn ui::ChipStyle key_filter_chip_style(bool active)
 	return style;
 }
 
+fn RLColor section_header_color(Theme* t)
+{
+	return theme::ensure_contrast(t.card_focus, t.panel_bg, 4.5f);
+}
+
+fn void draw_section_header(RLFont font, Rect header, String label, icons::IconKind icon, bool show_icon)
+{
+	Theme* t        = theme::current();
+	RLColor color   = section_header_color(t);
+	float text_size = (float)ui::tpx(22);
+	float icon_size = icons::icon_size(18);
+	float pad_x     = (float)ui::px(show_icon ? 12 : 4);
+	float text_x    = header.x + pad_x;
+	if (show_icon)
+	{
+		float icon_y = header.y + (header.height - icon_size) * 0.5f;
+		icons::draw(icon, { .x = header.x + pad_x, .y = icon_y, .width = icon_size, .height = icon_size }, color);
+		text_x += icon_size + (float)ui::px(8);
+	}
+	float text_y = header.y + (header.height - text_size) * 0.5f - ui::pxf(1.0f);
+	ui::text_draw(font, label, text_x, text_y, text_size, color);
+}
+
+fn void draw_section_divider(Rect panel, float y)
+{
+	Rect line = {
+		.x = panel.x + (float)ui::px(PADDING),
+		.y = y,
+		.width = math::max(0.0f, panel.width - (float)ui::px(PADDING * 2)),
+		.height = 1.0f,
+	};
+	ui::separator_h(line);
+}
+
+fn void Panel.draw_list_scrollbar(&self, Rect panel)
+{
+	float top   = self.list_top();
+	float limit = self.list_limit();
+	float view  = limit - top;
+	if (view <= 0.0f || self.content_height <= view) return;
+	Rect track = self.scroll_track();
+	Theme* t   = theme::current();
+	ui::draw_scrollbar(
+		track,
+		self.content_height,
+		view,
+		self.scroll_px,
+		false,
+		t.editor_scrollbar,
+		t.panel_dim,
+		t.panel_text
+	);
+}
+
 fn void draw_row_fill(Rect r, ui::ControlState state)
 {
 	RLColor fill = skin_row_fill(state);
@@ -319,8 +373,8 @@ fn void Panel.draw_key_card(
 fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::Config* config)
 {
 	Rect panel   = self.panel_rect();
-	float top    = self.keys_list_top();
-	float limit  = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
+	float top    = self.list_top();
+	float limit  = self.list_limit();
 	bool has_any = false;
 	for (sz i = 0; i < self.rows.len(); i++)
 	{
@@ -353,56 +407,52 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 	rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
 	for (int i = 0; i < (int)self.rows.len(); i++)
 	{
-		Rect r = self.key_rect(i);
-		if (r.y + r.height < top || r.y > limit) continue;
+		Rect r  = self.key_rect(i);
 		Row row = self.rows[i];
-		if (row.kind == RowKind.HEADER)
+		if (r.y + r.height >= top && r.y <= limit)
 		{
-			ui::text_draw(
-				font,
-				row.section,
-				r.x + (float)ui::px(4),
-				r.y + (float)ui::px(5),
-				(float)ui::tpx(18),
-				t.header_text
-			);
-			ui::separator_h(
+			if (row.kind == RowKind.HEADER)
+			{
+				draw_section_header(font, r, row.section, icons::IconKind.KEYBOARD, false);
+			}
+			else
+			{
+				bool selected = i == self.selected;
+				bool hovered  = i == hover;
+				if (row.kind == RowKind.ACTION)
 				{
-					.x = r.x,
-					.y = r.y + r.height - (float)ui::px(2),
-					.width = r.width,
-					.height = 1.0f,
+					ui::ControlState state = row_control_state(selected, hovered, mouse_down);
+					RLColor fill           = key_card_fill(state);
+					ui::ButtonStyle button = ui::button_style();
+					ui::rounded_rect(r, ui::row_radius(), fill);
+					if (selected)
+					{
+						ui::focus_ring(r);
+					}
+					else if (button.border_enabled)
+					{
+						ui::rounded_rect_lines(r, ui::row_radius(), 1.0f, button.border);
+					}
+					ui::text_draw(
+						font,
+						"Reset all keybindings in this scope",
+						r.x + (float)ui::px(10),
+						r.y + (float)ui::px(9),
+						(float)ui::tpx(17),
+						key_card_text_color(state, fill, t)
+					);
 				}
-			);
-			continue;
+				else
+				{
+					self.draw_key_card(font, r, i, selected, hovered, mouse_down, keymap, config);
+				}
+			}
 		}
-		bool selected = i == self.selected;
-		bool hovered  = i == hover;
-		if (row.kind == RowKind.ACTION)
+		if (row.section_end)
 		{
-			ui::ControlState state = row_control_state(selected, hovered, mouse_down);
-			RLColor fill           = key_card_fill(state);
-			ui::ButtonStyle button = ui::button_style();
-			ui::rounded_rect(r, ui::row_radius(), fill);
-			if (selected)
-			{
-				ui::focus_ring(r);
-			}
-			else if (button.border_enabled)
-			{
-				ui::rounded_rect_lines(r, ui::row_radius(), 1.0f, button.border);
-			}
-			ui::text_draw(
-				font,
-				"Reset all keybindings in this scope",
-				r.x + (float)ui::px(10),
-				r.y + (float)ui::px(9),
-				(float)ui::tpx(17),
-				key_card_text_color(state, fill, t)
-			);
-			continue;
+			float line_y = top + row.divider_y - self.scroll_px;
+			if (line_y >= top && line_y <= limit) draw_section_divider(panel, line_y);
 		}
-		self.draw_key_card(font, r, i, selected, hovered, mouse_down, keymap, config);
 	}
 	rl::end_scissor_mode();
 }
@@ -521,8 +571,8 @@ fn void Panel.draw_skin_row(
 fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 {
 	Rect panel   = self.panel_rect();
-	float y      = self.list_y();
-	float limit  = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
+	float top    = self.list_top();
+	float limit  = self.list_limit();
 	bool has_any = false;
 	for (sz i = 0; i < self.rows.len(); i++)
 	{
@@ -538,9 +588,9 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 			font,
 			{
 				.x = panel.x + (float)ui::px(PADDING),
-				.y = y,
+				.y = top,
 				.width = panel.width - (float)ui::px(PADDING * 2),
-				.height = limit - y,
+				.height = limit - top,
 			},
 			"No matching skin settings",
 			"Try another search or clear the query."
@@ -550,40 +600,39 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 	RLVector2 mouse = rl::get_mouse_position();
 	int hover_row   = self.row_at(mouse);
 	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	Theme* t        = theme::current();
-	bool clipped    = limit > y;
-	if (clipped) rl::begin_scissor_mode((int)panel.x, (int)y, (int)panel.width, (int)(limit - y));
-	for (int index = self.scroll; index < (int)self.rows.len(); index++)
+	bool clipped    = limit > top;
+	if (clipped) rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
+	for (int index = 0; index < (int)self.rows.len(); index++)
 	{
 		Row row          = self.rows[index];
 		float row_height = row_view_height(row.kind);
-		if (!row_fits_viewport(y, row_height, limit)) break;
-		if (row.kind == RowKind.HEADER)
+		float y          = top + row.grid_y - self.scroll_px;
+		if (y + row_height >= top && y <= limit)
 		{
-			Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = (float)ui::px(HEADER_HEIGHT) };
-			ui::HeaderIconLayout layout = ui::header_icon_layout(
-				header,
-				(float)ui::px(PADDING),
-				(float)ui::px(7),
-				icons::icon_size(16),
-				(float)ui::px(6)
-			);
-			icons::draw(page_icon(row.page), layout.icon, t.header_text);
-			ui::text_draw(font, row.section, layout.title.x, layout.title.y, (float)ui::tpx(18), t.header_text);
-			y += row_height;
-			continue;
+			if (row.kind == RowKind.HEADER)
+			{
+				Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = row_height };
+				draw_section_header(font, header, row.section, page_icon(row.page), true);
+			}
+			else
+			{
+				bool selected              = index == self.selected;
+				ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
+				Rect row_rect = {
+					.x = panel.x + 2.0f,
+					.y = y,
+					.width = panel.width - 4.0f,
+					.height = row_height,
+				};
+				draw_row_fill(row_rect, row_state);
+				if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, row_state, y, config);
+			}
 		}
-		bool selected              = index == self.selected;
-		ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
-		Rect row_rect = {
-			.x = panel.x + 2.0f,
-			.y = y,
-			.width = panel.width - 4.0f,
-			.height = row_height,
-		};
-		draw_row_fill(row_rect, row_state);
-		if (row.kind == RowKind.SKIN) self.draw_skin_row(font, panel, row, selected, row_state, y, config);
-		y += row_height;
+		if (row.section_end)
+		{
+			float line_y = top + row.divider_y - self.scroll_px;
+			if (line_y >= top && line_y <= limit) draw_section_divider(panel, line_y);
+		}
 	}
 	if (clipped) rl::end_scissor_mode();
 }
@@ -716,96 +765,89 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	}
 	else
 	{
-		float y       = self.list_y();
-		float limit   = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
+		float top     = self.list_top();
+		float limit   = self.list_limit();
 		int hover_row = self.row_at(mouse);
-		bool clipped  = limit > y;
-		if (clipped) rl::begin_scissor_mode((int)panel.x, (int)y, (int)panel.width, (int)(limit - y));
-		for (int index = self.scroll; index < (int)self.rows.len(); index++)
+		bool clipped  = limit > top;
+		if (clipped) rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
+		for (int index = 0; index < (int)self.rows.len(); index++)
 		{
 			Row row          = self.rows[index];
 			float row_height = row_view_height(row.kind);
-			if (!row_fits_viewport(y, row_height, limit)) break;
-			if (row.kind == RowKind.HEADER)
+			float y          = top + row.grid_y - self.scroll_px;
+			if (y + row_height >= top && y <= limit)
 			{
-				Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = row_height };
-				ui::HeaderIconLayout header_layout = ui::header_icon_layout(
-					header,
-					(float)ui::px(PADDING),
-					(float)ui::px(7),
-					icons::icon_size(16),
-					(float)ui::px(6)
-				);
-				RLColor header_color = theme::ensure_contrast(t.header_text, t.panel_bg, 4.5f);
-				icons::draw(page_icon(row.page), header_layout.icon, header_color);
-				ui::text_draw(
-					font,
-					row.section,
-					header_layout.title.x,
-					header_layout.title.y,
-					(float)ui::tpx(18),
-					header_color
-				);
-				y += row_height;
-				continue;
-			}
-			bool selected = index == self.selected;
-			Rect row_rect = {
-				.x = panel.x + 2.0f,
-				.y = y,
-				.width = panel.width - 4.0f,
-				.height = row_height,
-			};
-			ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
-			draw_row_fill(row_rect, row_state);
-			if (row.kind == RowKind.SETTING)
-			{
-				self.draw_setting_row(font, panel, row, selected, row_state, y, config);
-			}
-			else if (row.kind == RowKind.COMMAND)
-			{
-				self.draw_command_row(font, panel, row, selected, row_state, y, keymap, config);
-			}
-			else if (row.kind == RowKind.ACTION)
-			{
-				RLColor action_color = settings_row_color(
-					row_state,
-					selected ? t.selection_text : t.control_text,
-					4.5f
-				);
-				ui::text_draw(
-					font,
-					"Reset all keybindings (scope)",
-					panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-					y + (float)ui::px(9),
-					(float)ui::tpx(20),
-					action_color
-				);
-			}
-			else
-			{
-				@pool()
+				if (row.kind == RowKind.HEADER)
 				{
-					String label = string::format(tmem, "Reset %s to defaults", row.section);
-					RLColor action_color = settings_row_color(
-						row_state,
-						selected ? t.selection_text : t.control_text,
-						4.5f
-					);
-					ui::text_draw(
-						font,
-						label,
-						panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-						y + (float)ui::px(9),
-						(float)ui::tpx(20),
-						action_color
-					);
-				};
+					Rect header = { .x = panel.x, .y = y, .width = panel.width, .height = row_height };
+					draw_section_header(font, header, row.section, page_icon(row.page), true);
+				}
+				else
+				{
+					bool selected = index == self.selected;
+					Rect row_rect = {
+						.x = panel.x + 2.0f,
+						.y = y,
+						.width = panel.width - 4.0f,
+						.height = row_height,
+					};
+					ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
+					draw_row_fill(row_rect, row_state);
+					if (row.kind == RowKind.SETTING)
+					{
+						self.draw_setting_row(font, panel, row, selected, row_state, y, config);
+					}
+					else if (row.kind == RowKind.COMMAND)
+					{
+						self.draw_command_row(font, panel, row, selected, row_state, y, keymap, config);
+					}
+					else if (row.kind == RowKind.ACTION)
+					{
+						RLColor action_color = settings_row_color(
+							row_state,
+							selected ? t.selection_text : t.control_text,
+							4.5f
+						);
+						ui::text_draw(
+							font,
+							"Reset all keybindings (scope)",
+							panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+							y + (float)ui::px(9),
+							(float)ui::tpx(20),
+							action_color
+						);
+					}
+					else
+					{
+						@pool()
+						{
+							String label = string::format(tmem, "Reset %s to defaults", row.section);
+							RLColor action_color = settings_row_color(
+								row_state,
+								selected ? t.selection_text : t.control_text,
+								4.5f
+							);
+							ui::text_draw(
+								font,
+								label,
+								panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
+								y + (float)ui::px(9),
+								(float)ui::tpx(20),
+								action_color
+							);
+						};
+					}
+				}
 			}
-			y += row_height;
+			if (row.section_end)
+			{
+				float line_y = top + row.divider_y - self.scroll_px;
+				if (line_y >= top && line_y <= limit) draw_section_divider(panel, line_y);
+			}
 		}
 		if (clipped) rl::end_scissor_mode();
 	}
+	self.draw_list_scrollbar(panel);
 
 	Rect footer = ui::footer_rect(panel, (float)ui::px(FOOTER_HEIGHT));
 	ui::separator_h(

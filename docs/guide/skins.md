@@ -29,7 +29,7 @@ Surface images default to **25% opacity**, and animated images default to **24
 FPS**. Both are configurable per surface on the Skin page or with `opacity` and
 `fps` in `config.json`, clamped to `0.0`–`1.0` and `1`–`120`; project values
 override global values. Images are composited over the surface fill; translucent
-fills such as glass or image-backed overlays can blend with the canvas behind
+fills such as image-backed overlays can blend with the canvas behind
 them. A `card_editor` image replaces the generic `card` image while a card is
 open, and `closed_card` replaces it while closed; `card_title` stays an
 independent title overlay.
@@ -80,12 +80,8 @@ tokens instead of replacing the theme with fixed colours:
 - `classic` — clean minimal flat cards and chrome using theme-native colours.
 - `paper` — warm stationery chrome, manila folder boxes, paper cards, shadows,
   and role-specific closed covers derived from the theme palette.
-- `glass` — theme-tinted translucent cards, folders, panels, and top bar over a
-  blurred theme-derived backdrop.
 - `blueprint` — blueprint-tinted drafting sheets and flat-file boxes with sharp
   corners, margin ticks, and title blocks.
-- `clay` — soft neutral clay cards and folders with paired shadows, pill title
-  bars, and borderless rounded chrome.
 - `terminal` — green-tinted CRT boxes with subtle bezel motifs, terminal-panel
   folders, and theme-derived syntax.
 
@@ -95,14 +91,13 @@ palette roles for their material) and light/dark polarity for both UI chrome
 and code content: light themes use light surfaces
 with dark paired ink and dark themes use dark surfaces with light paired ink
 throughout panels, cards, editors, syntax, diagnostics, Markdown, gutters,
-selection, and language accents. Glass uses a blurred backdrop and frosted
-panes outside focus mode, which uses the configured focus backdrop/app surface.
-Card styles (`flat`, `paper`, `glass`, `blueprint`, `clay`, `terminal`),
-folder silhouettes (`classic`, `explorer` file folder, `tray` desk tray, `box`
-archive box), closed card height, folded closed-card treatments (dog-ear/crease
-with a distinct material per card style), language colours for mapped code/document/config
-cards, and card layout (`grid`,
-`deck`, `fan`) are also on the Skin page. Card style overrides are independent
+selection, and language accents. Card styles (`flat`, `paper`, `blueprint`,
+`terminal`), folder silhouettes (`classic`, `explorer` file folder, `tray` desk
+tray, `box` archive box), closed card height, folded closed-card treatments
+(dog-ear/crease with a distinct material per card style), language colours for
+mapped code/document/config cards, and card layout (`grid`, `deck`, `fan`) are
+also on the Skin page. Saved configurations that reference the removed `glass`
+or `clay` styles load as `classic`/`flat`. Card style overrides are independent
 of the chrome preset, and folder material follows the preset while folders use
 the selected silhouette. Folder shells reserve visible interior space, selected
 items stay outlined at every zoom level, and file cards distinguish folders,

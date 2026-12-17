@@ -185,7 +185,6 @@ fn int main(String[] args)
 
 	canvas::Canvas canvas;
 	canvas.init();
-	defer canvas::shutdown_graphics();
 	apply_chrome_insets(&canvas, null, false, 0.0f);
 
 	project::Project project;

@@ -9,9 +9,7 @@ enum StyleId : int
 {
 	CLASSIC,
 	PAPER,
-	GLASS,
 	BLUEPRINT,
-	CLAY,
 	TERMINAL,
 }
 
@@ -147,12 +145,8 @@ fn StyleId style_profile_id(skin::StyleProfile profile)
 			return StyleId.CLASSIC;
 		case skin::StyleProfile.PAPER:
 			return StyleId.PAPER;
-		case skin::StyleProfile.GLASS:
-			return StyleId.GLASS;
 		case skin::StyleProfile.BLUEPRINT:
 			return StyleId.BLUEPRINT;
-		case skin::StyleProfile.CLAY:
-			return StyleId.CLAY;
 		case skin::StyleProfile.TERMINAL:
 			return StyleId.TERMINAL;
 	}
@@ -166,12 +160,8 @@ fn StyleId style_card_id(skin::CardStyle card)
 			return StyleId.CLASSIC;
 		case skin::CardStyle.PAPER:
 			return StyleId.PAPER;
-		case skin::CardStyle.GLASS:
-			return StyleId.GLASS;
 		case skin::CardStyle.BLUEPRINT:
 			return StyleId.BLUEPRINT;
-		case skin::CardStyle.CLAY:
-			return StyleId.CLAY;
 		case skin::CardStyle.TERMINAL:
 			return StyleId.TERMINAL;
 	}

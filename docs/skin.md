@@ -37,9 +37,9 @@ need them preserved verbatim.
       "closed_card": { "image": "paper/ruled.png" },
       "folder": { "image": "paper/manila.png", "fit": "cover" },
       "folder_title": { "image": "paper/tab.png", "tint": "#d8b27a" },
-      "topbar": { "image": "glass/noise.png", "opacity": 0.25 },
-      "panel": { "image": "glass/noise.png", "opacity": 0.18 },
-      "minimap": { "image": "glass/noise.png", "opacity": 0.2 },
+      "topbar": { "image": "wallpapers/noise.png", "opacity": 0.25 },
+      "panel": { "image": "wallpapers/noise.png", "opacity": 0.18 },
+      "minimap": { "image": "wallpapers/noise.png", "opacity": 0.2 },
       "focus_backdrop": { "image": "wallpapers/space.gif", "fit": "cover" }
     },
     "cards": {
@@ -90,7 +90,7 @@ Surface images default to **25% opacity**, and animated images default to
 `FPS`) or with `opacity` and `fps` in JSON, clamped to `0.0`–`1.0` and `1`–`120`.
 Project overrides take precedence over global overrides, and clearing an override
 falls back to the inherited layer or the default. Images are composited over the
-surface fill; translucent fills (such as glass or image-backed overlays) can blend
+surface fill; translucent fills (such as image-backed overlays) can blend
 with the canvas behind them, and `scrim` remains an optional overlay.
 
 Menus and the command palette choose text, selection, disabled, empty-state, and
@@ -129,14 +129,9 @@ with fixed colors:
 - `paper` — tactile stationery: warm-tinted chrome and paper cards derived from
   the theme palette, manila folder shapes with tabs and shadows, and
   role-specific closed covers.
-- `glass` — liquid glass: theme-tinted translucent panels, cards, folders, and
-  top bar with single rim highlights over a blurred, theme-derived backdrop.
 - `blueprint` — drafting-table style: blueprint-tinted sheets with sharp
   corners, margin ticks, corner registration marks, title blocks, and
   flat-file boxes.
-- `clay` — soft-clay / neumorphic style: soft neutral cards and folders with
-  paired shadows, pressed editor wells, pill title bars, and borderless
-  rounded chrome.
 - `terminal` — CRT terminal style: green-tinted boxy surfaces with subtle
   bezel/scanline motifs, terminal-panel folders, and theme-derived code syntax.
 
@@ -147,19 +142,17 @@ both UI chrome and code content: light themes use light
 surfaces with dark paired ink across panels, cards, editors, syntax,
 diagnostics, Markdown preview, gutters, selection, and language accents; dark
 themes use dark surfaces with light paired ink. Presets change material,
-geometry, elevation, and ornamentation, not the theme polarity. Glass cards and
-folders sit over a blurred backdrop rendered to a screen texture from the
-active theme, giving real frosted depth across light and dark themes; focus
-mode uses the configured `focus_backdrop`/`app` surface instead. Images are not
+geometry, elevation, and ornamentation, not the theme polarity. Images are not
 bundled; choose your own files. Surface wallpapers still render inside the
 active profile's chrome.
 
 ## Card and folder styles
 
 Presets choose defaults for the independent `cards.style` and `folders.style`
-overrides. `cards.style` accepts `flat`, `paper`, `glass`, `blueprint`, `clay`,
-or `terminal`; it controls card material, content palette, closed covers, and
-card geometry without changing the panel/chrome preset. `folders.style`
+overrides. `cards.style` accepts `flat`, `paper`, `blueprint`, or `terminal`;
+it controls card material, content palette, closed covers, and card geometry
+without changing the panel/chrome preset. Saved configurations that still name
+the removed `glass` or `clay` styles load as `classic`/`flat`. `folders.style`
 accepts `classic`, `explorer`, `tray`, or `box` and controls the folder
 silhouette: `explorer` is a manila file folder with a labelled tab, interior
 well, slanted front pocket, and paper edges; `tray` is a desk letter tray with
@@ -170,10 +163,9 @@ insets reserve visible shell space, and a front pass draws the pocket/lip over
 the card layer. Closed cards draw a compact folded-sheet silhouette
 (`cards.closed_height`) with a dog-ear/crease and style-specific material:
 crisp card stock for `classic`, layered stationery with rules for `paper`,
-frosted bevels for `glass`, drafting grids/ticks for `blueprint`, soft rounded
-creases for `clay`, and bezel/scanline folds for `terminal`. Folded bounds are
-used consistently by arrows, selection outlines, minimap blocks, and hit
-regions.
+drafting grids/ticks for `blueprint`, and bezel/scanline folds for `terminal`.
+Folded bounds are used consistently by arrows, selection outlines, minimap
+blocks, and hit regions.
 
 Selection outlines stay screen-constant at every zoom level (including far
 zoom and collapsed folders). Surface borders are optional and style-driven:

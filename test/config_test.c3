@@ -407,7 +407,7 @@ fn void test_reload_skin()
 		c.set_lsp_command("c3", "c3-lsp");
 		c.reload_skin((String)root);
 
-		assert(skin::preset().compare_to("glass") == 0);
+		assert(skin::preset().compare_to("classic") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("card.png") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
 		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);

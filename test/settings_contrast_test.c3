@@ -11,9 +11,7 @@ import yun::ui;
 const String[] SETTINGS_CONTRAST_PRESETS = {
 	"classic",
 	"paper",
-	"glass",
 	"blueprint",
-	"clay",
 	"terminal",
 };
 

@@ -47,9 +47,7 @@ enum CardStyle : int
 {
 	FLAT,
 	PAPER,
-	GLASS,
 	BLUEPRINT,
-	CLAY,
 	TERMINAL,
 }
 
@@ -65,9 +63,7 @@ enum StyleProfile : int
 {
 	MINIMAL,
 	PAPER,
-	GLASS,
 	BLUEPRINT,
-	CLAY,
 	TERMINAL,
 }
 
@@ -106,9 +102,9 @@ const String[] SURFACE_NAMES = {
 	"console",
 };
 
-const String[] PRESET_NAMES       = { "classic", "paper", "glass", "blueprint", "clay", "terminal" };
+const String[] PRESET_NAMES       = { "classic", "paper", "blueprint", "terminal" };
 const String[] FIT_NAMES          = { "cover", "contain", "stretch", "tile" };
-const String[] CARD_STYLE_NAMES   = { "flat", "paper", "glass", "blueprint", "clay", "terminal" };
+const String[] CARD_STYLE_NAMES   = { "flat", "paper", "blueprint", "terminal" };
 const String[] FOLDER_STYLE_NAMES = { "classic", "explorer", "tray", "box" };
 
 struct SurfaceConfig
@@ -348,35 +344,34 @@ fn Skin default_skin()
 	return skin;
 }
 
+fn String preset_name_for(String name)
+{
+	if (name.compare_to("paper") == 0) return "paper";
+	if (name.compare_to("blueprint") == 0) return "blueprint";
+	if (name.compare_to("terminal") == 0) return "terminal";
+	return "classic";
+}
+
 fn void apply_preset_to(Skin* skin, String name)
 {
+	String chosen = preset_name_for(name);
 	if (skin.preset.len) skin.preset.free(g_allocator);
-	skin.preset = name.copy(g_allocator);
+	skin.preset = chosen.copy(g_allocator);
 	skin.card_style = CardStyle.FLAT;
 	skin.folder_style = FolderStyle.CLASSIC;
 	skin.closed_height = DEFAULT_CLOSED_HEIGHT;
-	if (name.compare_to("paper") == 0)
+	if (chosen.compare_to("paper") == 0)
 	{
 		skin.card_style = CardStyle.PAPER;
 		skin.folder_style = FolderStyle.EXPLORER;
 		skin.closed_height = 112.0f;
 	}
-	else if (name.compare_to("glass") == 0)
-	{
-		skin.card_style = CardStyle.GLASS;
-		skin.folder_style = FolderStyle.TRAY;
-	}
-	else if (name.compare_to("blueprint") == 0)
+	else if (chosen.compare_to("blueprint") == 0)
 	{
 		skin.card_style = CardStyle.BLUEPRINT;
 		skin.folder_style = FolderStyle.BOX;
 	}
-	else if (name.compare_to("clay") == 0)
-	{
-		skin.card_style = CardStyle.CLAY;
-		skin.folder_style = FolderStyle.EXPLORER;
-	}
-	else if (name.compare_to("terminal") == 0)
+	else if (chosen.compare_to("terminal") == 0)
 	{
 		skin.card_style = CardStyle.TERMINAL;
 		skin.folder_style = FolderStyle.BOX;
@@ -476,9 +471,10 @@ fn void set_preset(String name, settings::SettingLayer layer)
 {
 	SkinLayer* target = layer_for(layer);
 	if (target == null) return;
+	String chosen = preset_name_for(name);
 	if (target.preset.len) target.preset.free(g_allocator);
-	target.preset = name.len > 0 ? name.copy(g_allocator) : "";
-	target.preset_set = name.len > 0;
+	target.preset = chosen.copy(g_allocator);
+	target.preset_set = true;
 	rebuild();
 }
 

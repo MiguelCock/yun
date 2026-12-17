@@ -56,12 +56,8 @@ fn String card_style_name(CardStyle style)
 			return "flat";
 		case CardStyle.PAPER:
 			return "paper";
-		case CardStyle.GLASS:
-			return "glass";
 		case CardStyle.BLUEPRINT:
 			return "blueprint";
-		case CardStyle.CLAY:
-			return "clay";
 		case CardStyle.TERMINAL:
 			return "terminal";
 	}
@@ -70,9 +66,7 @@ fn String card_style_name(CardStyle style)
 fn CardStyle card_style_for_name(String value)
 {
 	if (value.compare_to("paper") == 0) return CardStyle.PAPER;
-	if (value.compare_to("glass") == 0) return CardStyle.GLASS;
 	if (value.compare_to("blueprint") == 0) return CardStyle.BLUEPRINT;
-	if (value.compare_to("clay") == 0) return CardStyle.CLAY;
 	if (value.compare_to("terminal") == 0) return CardStyle.TERMINAL;
 	return CardStyle.FLAT;
 }
@@ -103,9 +97,7 @@ fn FolderStyle folder_style_for_name(String value)
 fn StyleProfile style_profile_for_name(String value)
 {
 	if (value.compare_to("paper") == 0) return StyleProfile.PAPER;
-	if (value.compare_to("glass") == 0) return StyleProfile.GLASS;
 	if (value.compare_to("blueprint") == 0) return StyleProfile.BLUEPRINT;
-	if (value.compare_to("clay") == 0) return StyleProfile.CLAY;
 	if (value.compare_to("terminal") == 0) return StyleProfile.TERMINAL;
 	return StyleProfile.MINIMAL;
 }
@@ -321,8 +313,9 @@ fn void apply_object(Object* obj, String base, settings::SettingLayer layer)
 	set_layer_base(target, base);
 	if (try preset = obj.get_string("preset"))
 	{
+		String chosen = preset_name_for(preset);
 		if (target.preset.len) target.preset.free(g_allocator);
-		target.preset = preset.copy(g_allocator);
+		target.preset = chosen.copy(g_allocator);
 		target.preset_set = true;
 	}
 	if (try scope = obj.get_string("image_scope"))

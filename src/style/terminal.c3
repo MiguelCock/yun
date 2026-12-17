@@ -191,7 +191,7 @@ fn CardLook terminal_card_look(Theme* base)
 		.ui_pressed = ui_pressed,
 		.accent = accent,
 		.dirty = theme::ensure_contrast(theme::mix(base.card_dirty, base.palette_yellow, 0.30f), title_eff, 4.5f),
-		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 88 : 155)),
+		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 120 : 195)),
 		.role_secret = theme::ensure_contrast(
 			theme::mix(base.palette_rose, base.palette_orange, 0.35f),
 			body_eff,
@@ -431,7 +431,7 @@ fn FolderLook terminal_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = label,
 		.label_text = label_text,
 		.accent = accent,
-		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 88 : 155)),
+		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 120 : 195)),
 		.sheet = inset,
 		.highlight = theme::with_alpha(accent, 60),
 		.led = theme::ensure_contrast(accent, eff_body, 3.0f),

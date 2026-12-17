@@ -219,16 +219,6 @@ fn void test_theme_semantic_tokens_default_to_existing()
 		assert(theme::contrast(paper.text, paper_body_bg) >= 4.5f);
 		assert(theme::contrast(paper.text, paper_title_bg) >= 4.5f);
 		assert(paper.has_shadow);
-		skin::set_card_style(skin::CardStyle.GLASS, settings::SettingLayer.PROJECT);
-		style::CardLook glass = style::card_look();
-		int glass_body_alpha  = (int)glass.body[3] & 0xFF;
-		int glass_title_alpha = (int)glass.title[3] & 0xFF;
-		assert(glass_body_alpha < 255 && glass_title_alpha < 255);
-		RLColor glass_body_bg  = theme::blend(glass.body, t.window_bg);
-		RLColor glass_title_bg = theme::blend(glass.title, glass_body_bg);
-		assert(theme::contrast(glass.text, glass_body_bg) >= 4.5f);
-		assert(theme::contrast(glass.text, glass_title_bg) >= 4.5f);
-		assert(theme::contrast(glass.dirty, glass_title_bg) >= 3.0f);
 		assert(same_rgba(t.icon_tint, t.panel_text));
 		assert(same_rgba(t.loading_scrim, theme::with_alpha(t.overlay, t.light ? 140 : 160)));
 		assert(same_rgba(t.overlay_scrim, theme::with_alpha(t.overlay, t.light ? 180 : 200)));
@@ -594,12 +584,6 @@ fn void test_style_profiles_editor_ink_and_radius()
 		style::begin_card_theme();
 		assert(theme::contrast(style_editor_text(), theme::current().card_body) >= 4.5f);
 		style::end_card_theme();
-
-		skin::set_preset("glass", settings::SettingLayer.PROJECT);
-		assert(style_card_radius() > 10.0f);
-		skin::set_preset("clay", settings::SettingLayer.PROJECT);
-		assert(style_card_radius() > 18.0f);
-		assert(row_radius() >= 10.0f);
 
 		skin::set_preset("classic", settings::SettingLayer.PROJECT);
 		style::sync_chrome();
