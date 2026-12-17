@@ -125,7 +125,7 @@ fn Rect Project.selected_item_rect(&self)
 		return self.cluster_visual_bounds(self.selected_cluster);
 	}
 	FileCard* card = self.selected_card();
-	if (card) return card.rect;
+	if (card) return card.effective_rect();
 	return { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
 }
 
@@ -175,12 +175,26 @@ fn void Project.ensure_selection(&self)
 
 struct NavBest
 {
-	bool has_corridor;
-	bool has_angled;
-	float corridor_score;
-	float angled_score;
-	NavItem corridor_item;
-	NavItem angled_item;
+	bool has_ray;
+	bool has_fallback;
+	float ray_primary;
+	float ray_perp;
+	float ray_center;
+	float fallback_score;
+	float fallback_primary;
+	float fallback_perp;
+	float fallback_perp_center;
+	float fallback_center;
+	NavItem ray_item;
+	NavItem fallback_item;
+}
+
+struct NavMetrics
+{
+	float primary_gap;
+	float perp_gap;
+	float center_primary;
+	float center_perp;
 }
 
 fn bool nav_columns_overlap(Rect a, Rect b)
@@ -190,6 +204,16 @@ fn bool nav_columns_overlap(Rect a, Rect b)
 	float overlap = right - left;
 	float width   = math::min(a.width, b.width);
 	return width > 0.0f && overlap >= width * 0.5f;
+}
+
+fn bool nav_stack_member(Rect a, Rect b)
+{
+	if (!nav_columns_overlap(a, b)) return false;
+	float top    = math::max(a.y, b.y);
+	float bottom = math::min(a.y + a.height, b.y + b.height);
+	if (bottom - top > 0.01f) return true;
+	float gap = math::max(a.y - (b.y + b.height), b.y - (a.y + a.height));
+	return gap <= 0.01f;
 }
 
 fn int nav_find(int[] parent, int index)
@@ -222,57 +246,106 @@ fn bool nav_band_overlap(Rect a, Rect b, Dir dir)
 	return right - left > 0.01f;
 }
 
-fn bool nav_best_consider(NavBest* best, NavItem item, Rect source, Rect target, Dir dir, bool allow_angled)
+fn bool nav_ahead(Rect source, Rect target, Dir dir)
 {
 	RLVector2 origin = rect_center(source);
 	RLVector2 center = rect_center(target);
-	float dx         = center[0] - origin[0];
-	float dy         = center[1] - origin[1];
-	float primary;
-	float secondary;
-	if (dir == Dir.LEFT)
+	if (dir == Dir.LEFT) return center[0] < origin[0] - 0.5f;
+	if (dir == Dir.RIGHT) return center[0] > origin[0] + 0.5f;
+	if (dir == Dir.UP) return center[1] < origin[1] - 0.5f;
+	return center[1] > origin[1] + 0.5f;
+}
+
+fn NavMetrics nav_metrics(Rect source, Rect target, Dir dir)
+{
+	NavMetrics metrics = { };
+	RLVector2 origin   = rect_center(source);
+	RLVector2 center   = rect_center(target);
+	if (dir == Dir.LEFT || dir == Dir.RIGHT)
 	{
-		if (dx >= -0.5f) return false;
-		primary = -dx;
-		secondary = math::abs(dy);
-	}
-	else if (dir == Dir.RIGHT)
-	{
-		if (dx <= 0.5f) return false;
-		primary = dx;
-		secondary = math::abs(dy);
-	}
-	else if (dir == Dir.UP)
-	{
-		if (dy >= -0.5f) return false;
-		primary = -dy;
-		secondary = math::abs(dx);
+		if (dir == Dir.RIGHT)
+		{
+			metrics.primary_gap = target.x - (source.x + source.width);
+		}
+		else
+		{
+			metrics.primary_gap = source.x - (target.x + target.width);
+		}
+		metrics.perp_gap = math::max(target.y - (source.y + source.height), source.y - (target.y + target.height));
+		metrics.center_primary = math::abs(center[0] - origin[0]);
+		metrics.center_perp = math::abs(center[1] - origin[1]);
 	}
 	else
 	{
-		if (dy <= 0.5f) return false;
-		primary = dy;
-		secondary = math::abs(dx);
+		if (dir == Dir.DOWN)
+		{
+			metrics.primary_gap = target.y - (source.y + source.height);
+		}
+		else
+		{
+			metrics.primary_gap = source.y - (target.y + target.height);
+		}
+		metrics.perp_gap = math::max(target.x - (source.x + source.width), source.x - (target.x + target.width));
+		metrics.center_primary = math::abs(center[1] - origin[1]);
+		metrics.center_perp = math::abs(center[0] - origin[0]);
 	}
-	float score = primary + secondary * 2.0f;
+	metrics.primary_gap = math::max(metrics.primary_gap, 0.0f);
+	metrics.perp_gap = math::max(metrics.perp_gap, 0.0f);
+	return metrics;
+}
+
+fn bool nav_ray_better(NavBest* best, float primary, float perp, float center)
+{
+	if (!best.has_ray) return true;
+	if (primary != best.ray_primary) return primary < best.ray_primary;
+	if (perp != best.ray_perp) return perp < best.ray_perp;
+	return center < best.ray_center;
+}
+
+fn bool nav_fallback_better(NavBest* best, float score, float primary, float perp, float perp_center, float center)
+{
+	if (!best.has_fallback) return true;
+	if (score != best.fallback_score) return score < best.fallback_score;
+	if (primary != best.fallback_primary) return primary < best.fallback_primary;
+	if (perp != best.fallback_perp) return perp < best.fallback_perp;
+	if (perp_center != best.fallback_perp_center) return perp_center < best.fallback_perp_center;
+	return center < best.fallback_center;
+}
+
+fn void nav_best_consider(NavBest* best, NavItem item, Rect source, Rect target, Dir dir)
+{
+	if (!nav_ahead(source, target, dir)) return;
+	NavMetrics metrics = nav_metrics(source, target, dir);
 	if (nav_band_overlap(source, target, dir))
 	{
-		if (!best.has_corridor || score < best.corridor_score)
+		if (nav_ray_better(best, metrics.primary_gap, metrics.center_perp, metrics.center_primary))
 		{
-			best.has_corridor = true;
-			best.corridor_score = score;
-			best.corridor_item = item;
+			best.has_ray = true;
+			best.ray_primary = metrics.primary_gap;
+			best.ray_perp = metrics.center_perp;
+			best.ray_center = metrics.center_primary;
+			best.ray_item = item;
 		}
-		return true;
+		return;
 	}
-	if (!allow_angled) return false;
-	if (!best.has_angled || score < best.angled_score)
+	float score = math::sqrt(metrics.primary_gap * metrics.primary_gap + metrics.perp_gap * metrics.perp_gap);
+	if (nav_fallback_better(
+		best,
+		score,
+		metrics.primary_gap,
+		metrics.perp_gap,
+		metrics.center_perp,
+		metrics.center_primary
+	))
 	{
-		best.has_angled = true;
-		best.angled_score = score;
-		best.angled_item = item;
+		best.has_fallback = true;
+		best.fallback_score = score;
+		best.fallback_primary = metrics.primary_gap;
+		best.fallback_perp = metrics.perp_gap;
+		best.fallback_perp_center = metrics.center_perp;
+		best.fallback_center = metrics.center_primary;
+		best.fallback_item = item;
 	}
-	return true;
 }
 
 fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
@@ -303,7 +376,6 @@ fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 		if (items.len() == 0) return false;
 		NavBest best              = { };
 		bool horizontal_stack_nav = self.card_layout != CardLayout.GRID && (dir == Dir.LEFT || dir == Dir.RIGHT);
-		bool allow_angled         = self.card_layout == CardLayout.GRID || dir == Dir.UP || dir == Dir.DOWN;
 		if (horizontal_stack_nav)
 		{
 			sz count     = items.len();
@@ -317,7 +389,7 @@ fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 				{
 					if (items[j].folder) continue;
 					Rect rj = self.cards[items[j].index].effective_rect();
-					if (nav_columns_overlap(ri, rj)) nav_union(parent, (int)i, (int)j);
+					if (nav_stack_member(ri, rj)) nav_union(parent, (int)i, (int)j);
 				}
 			}
 			int source_root = -1;
@@ -342,7 +414,7 @@ fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 				{
 					if (self.is_selected_item(items[i])) continue;
 					NavItem target = items[i];
-					(void)nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir, allow_angled);
+					nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir);
 					continue;
 				}
 				int root = nav_find(parent, (int)i);
@@ -364,7 +436,7 @@ fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 				}
 				if (best_member < 0) continue;
 				NavItem target = items[(usz)best_member];
-				(void)nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir, allow_angled);
+				nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir);
 			}
 		}
 		else
@@ -373,17 +445,17 @@ fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 			{
 				NavItem target = items[i];
 				if (self.is_selected_item(target)) continue;
-				(void)nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir, allow_angled);
+				nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir);
 			}
 		}
-		if (best.has_corridor)
+		if (best.has_ray)
 		{
-			*out = best.corridor_item;
+			*out = best.ray_item;
 			found = true;
 		}
-		else if (best.has_angled)
+		else if (best.has_fallback)
 		{
-			*out = best.angled_item;
+			*out = best.fallback_item;
 			found = true;
 		}
 	};
@@ -452,7 +524,7 @@ fn void Project.reveal_card(&self, int index)
 	{
 		self.current_folder = ROOT_FOLDER;
 	}
-	self.cards[index].open = true;
+	self.set_card_open(index, true);
 }
 
 fn void Project.enter_folder(&self, int index)
@@ -749,7 +821,7 @@ fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 	self.cancel_interaction();
 	int at = self.focus(index);
 	if (at < 0 || at >= (int)self.cards.len()) return false;
-	self.cards[at].open = true;
+	self.set_card_open(at, true);
 	editor::ensure_buffer(&self.cards[at], self.allocator);
 	if (!self.cards[at].buffer)
 	{
@@ -782,7 +854,7 @@ fn bool Project.refocus(&self, int index, Canvas* canvas)
 		return true;
 	}
 	FileCard* card = &self.cards[index];
-	card.open = true;
+	self.set_card_open(index, true);
 	editor::ensure_buffer(card, self.allocator);
 	if (!card.buffer) return false;
 	self.cancel_interaction();

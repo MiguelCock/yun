@@ -128,7 +128,15 @@ fn void Project.update(
 		int wheel_hit = self.hit_test(world);
 		if (wheel_hit >= 0 && self.cards[wheel_hit].open)
 		{
-			int index = self.focus(wheel_hit);
+			int index = wheel_hit;
+			if (self.editing)
+			{
+				index = self.focus(wheel_hit);
+			}
+			else
+			{
+				self.select_card(wheel_hit);
+			}
 			editor::ensure_buffer(&self.cards[index], self.allocator);
 			if (self.cards[index].preview && markdown::is_markdown_path((String)self.cards[index].path))
 			{
@@ -189,7 +197,15 @@ fn void Project.update(
 				int handle = self.cards[card_hit].resize_handle_at(world, canvas.camera);
 				self.resizing = true;
 				canvas.unfollow();
-				self.resize_card = self.focus(card_hit);
+				if (self.editing)
+				{
+					self.resize_card = self.focus(card_hit);
+				}
+				else
+				{
+					self.select_card(card_hit);
+					self.resize_card = card_hit;
+				}
 				self.resize_handle = handle;
 				self.drag_world = world;
 				self.resize_origin_world = world;
@@ -202,11 +218,15 @@ fn void Project.update(
 			}
 			else if (region == editor::CardRegion.MINIMIZE)
 			{
-				self.cards[card_hit].open = !self.cards[card_hit].open;
+				self.set_card_open(card_hit, !self.cards[card_hit].open);
 			}
 			else if (region == editor::CardRegion.PREVIEW)
 			{
 				self.toggle_preview(card_hit);
+			}
+			else if (region == editor::CardRegion.BODY && !self.editing)
+			{
+				self.select_card(card_hit);
 			}
 			else if (region == editor::CardRegion.BODY)
 			{
@@ -293,9 +313,17 @@ fn void Project.update(
 			}
 			else if (region == editor::CardRegion.TITLE)
 			{
-				int index      = self.focus(card_hit);
+				int index = card_hit;
+				if (self.editing)
+				{
+					index = self.focus(card_hit);
+				}
+				else
+				{
+					self.select_card(card_hit);
+				}
 				FileCard* card = &self.cards[index];
-				if (double_click) card.open = !card.open;
+				if (double_click) self.set_card_open(index, !card.open);
 				self.drag_index = index;
 				self.drag_card = true;
 				canvas.unfollow();
@@ -323,7 +351,7 @@ fn void Project.update(
 
 	if (self.selecting)
 	{
-		if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!self.editing || !rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			self.selecting = false;
 		}

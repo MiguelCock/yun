@@ -7,13 +7,18 @@ import std::io::path;
 import std::math;
 import yun::canvas;
 import yun::card;
+import yun::config;
 import yun::editor;
 import yun::highlight;
+import yun::input;
+import yun::keymap;
 import yun::language;
 import yun::lsp;
 import yun::markdown;
+import yun::skin;
 import yun::test_support;
 import yun::text;
+import yun::ui;
 
 fn void test_path_is_inside()
 {
@@ -729,6 +734,7 @@ fn void test_content_bounds()
 				.path = (Path)"/root/a.c3".copy(tmem),
 				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 50.0f },
 				.folder = ROOT_FOLDER,
+				.open = true,
 			}
 		);
 		assert(p.content_bounds(&out));
@@ -2658,6 +2664,263 @@ fn void test_stacked_horizontal_nav_clamps_short_stack()
 		assert(p.item_in_direction(Dir.RIGHT, &item) && !item.folder && item.index == 11);
 		p.select_nav_item(item);
 		assert(!p.item_in_direction(Dir.RIGHT, &item));
+		p.destroy();
+	};
+}
+
+fn void test_nav_ray_band_prefers_direct_hit_over_nearer_angled_item()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.card_layout = CardLayout.GRID;
+		p.cards.push(
+			{
+				.path = (Path)"/root/a.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/b.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 400.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/c.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 120.0f, .y = 180.0f, .width = 100.0f, .height = 100.0f },
+			}
+		);
+		NavItem item;
+		p.select_card(0);
+		assert(p.item_in_direction(Dir.RIGHT, &item));
+		assert(!item.folder && item.index == 1);
+		p.destroy();
+	};
+}
+
+fn void test_nav_fallback_reaches_offset_folder_above()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int src = p.add_folder("/root/src", ROOT_FOLDER);
+		p.folders[src].bounds = { .x = 300.0f, .y = -300.0f, .width = 200.0f, .height = 200.0f };
+		p.folders[src].bounds_valid = true;
+		p.cards.push(
+			{
+				.path = (Path)"/root/a.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
+			}
+		);
+		NavItem item;
+		p.select_card(0);
+		assert(p.item_in_direction(Dir.UP, &item));
+		assert(item.folder && item.index == src);
+		p.destroy();
+	};
+}
+
+fn void test_deck_nav_does_not_group_vertically_separate_rows()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.card_layout = CardLayout.DECK;
+		p.cards.push(
+			{
+				.path = (Path)"/root/a.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 50.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/b.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 0.0f, .y = 300.0f, .width = 100.0f, .height = 50.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/c.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 200.0f, .y = 300.0f, .width = 100.0f, .height = 50.0f },
+			}
+		);
+		p.select_card(0);
+		NavItem item;
+		assert(p.item_in_direction(Dir.RIGHT, &item));
+		assert(!item.folder && item.index == 2);
+		assert(p.item_in_direction(Dir.DOWN, &item));
+		assert(!item.folder && item.index == 1);
+		p.destroy();
+	};
+}
+
+fn void test_handle_keyboard_requires_editing_mode()
+{
+	defer input::virtual_activate(false);
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-edit-mode");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file = tmp.write_text(tmem, "a.c3", "one\ntwo\nthree\n");
+
+		Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.add_card((String)file, { 0.0f, 0.0f });
+		assert(index >= 0);
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		assert(p.cards[index].buffer != null);
+		EditorMetrics metrics = editor::default_metrics();
+		p.set_editor_metrics(metrics);
+
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		p.focus(index);
+		p.cards[index].cursor = 0;
+		p.editing = false;
+
+		input::InputState previous;
+		previous.reset();
+		input::InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.DOWN, true));
+		input::InputSnapshot move_snap = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(move_snap);
+		p.handle_keyboard(&km, false, metrics, null);
+		assert(p.cards[index].cursor == 0);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.DOWN, true));
+		input::InputSnapshot edit_snap = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(edit_snap);
+		p.editing = true;
+		p.handle_keyboard(&km, false, metrics, null);
+		assert(p.cards[index].cursor > 0);
+	};
+}
+
+fn void test_folder_bounds_use_closed_card_height()
+{
+	test_support::reset_skin(tmem);
+	defer skin::shutdown();
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int f = p.add_folder("/root/a", ROOT_FOLDER);
+		p.cards.push(
+			{
+				.path = (Path)"/root/a/x.c3".copy(tmem),
+				.folder = f,
+				.open = true,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f },
+			}
+		);
+		p.layout();
+		Rect open_bounds = p.cluster_bounds(f);
+		p.set_card_open(0, false);
+		Rect closed_bounds = p.cluster_bounds(f);
+		float closed_h     = ui::pxf(skin::closed_height());
+		float pad          = ui::pxf(CLUSTER_PADDING);
+		float title        = ui::pxf(CLUSTER_TITLE_HEIGHT);
+		assert(open_bounds.height > closed_bounds.height);
+		assert(math::is_approx(closed_bounds.height, closed_h + pad * 2.0f + title, 0.01f));
+		assert(math::is_approx(closed_bounds.width, open_bounds.width, 0.01f));
+		p.destroy();
+	};
+}
+
+fn void test_layout_uses_effective_card_heights()
+{
+	test_support::reset_skin(tmem);
+	defer skin::shutdown();
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		p.card_layout = CardLayout.GRID;
+		int f = p.add_folder("/root/a", ROOT_FOLDER);
+		for (int k = 0; k < 6; k++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/a/f%d.c3", k)
+				.copy(tmem), .folder = f, .open = false, .rect = { .width = 1.0f, .height = 1.0f }, });
+		}
+		p.layout();
+		float closed_h = ui::pxf(skin::closed_height());
+		float gap      = ui::pxf((float)CARD_GAP);
+		assert(math::is_approx(p.cards[3].rect.y - p.cards[0].rect.y, closed_h + gap, 0.01f));
+		p.set_card_open(0, true);
+		assert(!rect_intersects(p.cards[0].effective_rect(), p.cards[3].effective_rect()));
+		assert(p.cards[3].rect.y - p.cards[0].rect.y >= p.default_card_size()[1] + gap - 0.01f);
+		p.set_card_open(0, false);
+		assert(math::is_approx(p.cards[3].rect.y - p.cards[0].rect.y, closed_h + gap, 0.01f));
+		p.destroy();
+	};
+}
+
+fn void test_deck_folder_bounds_use_closed_card_height()
+{
+	test_support::reset_skin(tmem);
+	defer skin::shutdown();
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		p.card_layout = CardLayout.DECK;
+		int f = p.add_folder("/root/a", ROOT_FOLDER);
+		for (int k = 0; k < 4; k++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/a/f%d.c3", k)
+				.copy(tmem), .folder = f, .open = true, .rect = { .width = 1.0f, .height = 1.0f }, });
+		}
+		p.layout();
+		Rect open_bounds = p.cluster_bounds(f);
+		for (int k = 0; k < 4; k++) p.cards[k].open = false;
+		p.layout();
+		Rect closed_bounds = p.cluster_bounds(f);
+		float step_y       = ui::pxf(card::CARD_TITLE_HEIGHT) + ui::pxf(STACK_GAP);
+		float closed_h     = ui::pxf(skin::closed_height());
+		float pad          = ui::pxf(CLUSTER_PADDING);
+		float title        = ui::pxf(CLUSTER_TITLE_HEIGHT);
+		float expected     = 3.0f * step_y + closed_h + pad * 2.0f + title;
+		assert(open_bounds.height > closed_bounds.height);
+		assert(math::is_approx(closed_bounds.height, expected, 0.01f));
 		p.destroy();
 	};
 }

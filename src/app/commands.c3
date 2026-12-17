@@ -1208,7 +1208,7 @@ fn void run_command(commands::CommandId id, App* app)
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
-				project.cards[index].open = !project.cards[index].open;
+				project.set_card_open(index, !project.cards[index].open);
 				if (app.mods)
 				{
 					if (project.cards[index].open)

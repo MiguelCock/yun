@@ -586,6 +586,7 @@ fn int main(String[] args)
 	usz last_mod_cursor            =  0;
 	int last_follow_selection      = -2;
 	int last_follow_cluster        = -2;
+	float last_closed_height       = -1.0f;
 
 	int frame_count    = 0;
 	double prof_update = 0.0;
@@ -752,6 +753,13 @@ fn int main(String[] args)
 			&console_manager,
 			&mods
 		);
+		float closed_height = skin::closed_height();
+		if (project_open && last_closed_height > 0.0f && closed_height != last_closed_height)
+		{
+			project.invalidate_bounds();
+			(void)project.layout_idle();
+		}
+		last_closed_height = closed_height;
 		mods.ensure_loaded(&project, project_open);
 		mods.dispatch_startup();
 		if (!diagnostics_logged)
@@ -1213,7 +1221,7 @@ fn int main(String[] args)
 						{
 							if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
 							{
-								project.cards[app.context_card].open = !project.cards[app.context_card].open;
+								project.set_card_open(app.context_card, !project.cards[app.context_card].open);
 								if (project.cards[app.context_card].open)
 								{
 									mods.dispatch_file_open(app.context_card);
@@ -2253,7 +2261,7 @@ fn int main(String[] args)
 							(uint)ref.column
 						);
 						FileCard* focused = project.focused_card();
-						if (focused) focused.open = true;
+						if (focused) project.set_card_open(project.focused, true);
 					}
 				}
 			}

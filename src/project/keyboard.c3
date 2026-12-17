@@ -130,6 +130,7 @@ fn void Project.handle_keyboard(
 )
 {
 	if (suppress_input) return;
+	if (!self.editing) return;
 
 	FileCard* card = self.focused_editable_card();
 	if (!card) return;
