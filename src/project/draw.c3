@@ -357,6 +357,31 @@ fn float folder_surface_title_clip_radius(Rect dest, style::FolderLook look, flo
 	return skin::surface_clip_radius_for(dest, ui::style_radius(look.radius), zoom, 1);
 }
 
+struct FolderShadowShape
+{
+	Rect body;
+	Rect tab;
+	bool has_body;
+	bool has_tab;
+}
+
+fn FolderShadowShape folder_shadow_shape(Rect bounds, FolderGeometry g, style::FolderLook look)
+{
+	if (!look.tab)
+	{
+		return {
+			.body = bounds,
+			.has_body = bounds.width > 0.0f && bounds.height > 0.0f,
+		};
+	}
+	return {
+		.body = g.body,
+		.tab = g.header,
+		.has_body = g.body.width > 0.0f && g.body.height > 0.0f,
+		.has_tab = g.header.width > 0.0f && g.header.height > 0.0f,
+	};
+}
+
 fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 {
 	FolderCluster cluster  = self.folders[index];
@@ -373,9 +398,26 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 	bool show_images       = images && skin::show_image(image_selected);
 	if (look.shadow.a != 0)
 	{
-		float off    = ui::pxf(6.0f) * px;
-		float spread = ui::pxf(3.0f) * px;
-		style::soft_shadow(bounds, radius, radius * zoom, off * 0.45f, off, spread, look.shadow);
+		float off                = ui::pxf(6.0f) * px;
+		float spread             = ui::pxf(3.0f) * px;
+		FolderShadowShape shadow = folder_shadow_shape(bounds, g, look);
+		if (shadow.has_body)
+		{
+			style::soft_shadow(shadow.body, radius, radius * zoom, off * 0.45f, off, spread, look.shadow);
+		}
+		if (shadow.has_tab)
+		{
+			float tab_radius = math::min(radius, math::min(shadow.tab.height, shadow.tab.width * 0.5f));
+			style::soft_shadow(
+				shadow.tab,
+				tab_radius,
+				tab_radius * zoom,
+				off * 0.45f,
+				off,
+				spread,
+				look.shadow
+			);
+		}
 	}
 	float border_w = (look.blueprint ? 1.25f : 1.0f) * px;
 	if (look.tab)

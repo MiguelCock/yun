@@ -58,6 +58,13 @@ fn void s_rounded_rect_lines(Rect r, float radius, float thickness, RLColor colo
 	rl::draw_rectangle_rounded_lines_ex(r, s_roundness(r, radius), 16, thickness, color);
 }
 
+fn float shadow_world_px(float px, float zoom)
+{
+	float z = zoom > 0.0f ? zoom : 1.0f;
+	float s = px > 0.0f ? px : 1.0f;
+	return s / z;
+}
+
 fn Rect shadow_layer_rect(Rect r, float offset_x, float offset_y, float expand)
 {
 	return {
@@ -295,7 +302,7 @@ fn void card_shadow(CardFrame* f)
 	if (look.has_shadow && look.shadow.a != 0)
 	{
 		StyleId id  = style_card_id(skin::card_style());
-		float off   = look.shadow_offset * f.px;
+		float off   = look.shadow_offset * shadow_world_px(f.px, f.zoom);
 		float x_mul = id == StyleId.PAPER ? 0.45f : 0.55f;
 		soft_shadow(f.rect, f.radius, f.radius * f.zoom, off * x_mul, off, off * 0.55f, look.shadow);
 	}

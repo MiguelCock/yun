@@ -273,7 +273,7 @@ fn void test_delete_focused_card_cancels_focus_without_corrupting_other_cards()
 		p.destroy();
 	};
 }
-fn void test_focus_screen_rect_anchors_to_side_panels_and_resizes_at_screen_edge()
+fn void test_focus_screen_rect_centers_between_side_panels_and_shrinks_with_space()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
@@ -282,29 +282,41 @@ fn void test_focus_screen_rect_anchors_to_side_panels_and_resizes_at_screen_edge
 		Rect base       = { .x = 0.0f, .y = 0.0f, .width = 1000.0f, .height = 600.0f };
 		float natural_w = 952.0f;
 		float natural_h = 552.0f;
-		float gap       = ui::pxf(FOCUS_PANEL_GAP);
+		float margin    = focus_margin_for(base);
 
-		Rect left = focus_layout_rect(base, natural_w, natural_h, 286.0f, 0.0f, 0.0f);
-		assert(math::is_approx(left.x, 286.0f + gap, 0.001f));
+		Rect left = focus_layout_rect(base, natural_w, natural_h, 286.0f, 0.0f);
+		assert(math::is_approx(left.x, 286.0f + margin, 0.001f));
 		assert(math::is_approx(left.y, 24.0f, 0.001f));
-		assert(math::is_approx(left.width, base.width - left.x, 0.001f));
+		assert(math::is_approx(left.width, 1000.0f - 286.0f - margin * 2.0f, 0.001f));
 		assert(math::is_approx(left.height, natural_h, 0.001f));
+		assert(math::is_approx(left.x + left.width * 0.5f, (286.0f + 1000.0f) * 0.5f, 0.001f));
 
-		Rect right       = focus_layout_rect(base, natural_w, natural_h, 0.0f, 620.0f, 0.0f);
-		float right_edge = 620.0f - gap;
-		assert(math::is_approx(right.x, base.x, 0.001f));
-		assert(math::is_approx(right.width, right_edge - base.x, 0.001f));
+		Rect right = focus_layout_rect(base, natural_w, natural_h, 0.0f, 620.0f);
+		assert(math::is_approx(right.x, margin, 0.001f));
+		assert(math::is_approx(right.width, 620.0f - margin * 2.0f, 0.001f));
 		assert(math::is_approx(right.y, 24.0f, 0.001f));
 		assert(math::is_approx(right.height, natural_h, 0.001f));
+		assert(math::is_approx(right.x + right.width * 0.5f, 620.0f * 0.5f, 0.001f));
 
-		Rect guarded = focus_layout_rect(base, natural_w, natural_h, 286.0f, 0.0f, 200.0f);
-		assert(math::is_approx(guarded.x, 286.0f + gap, 0.001f));
-		assert(math::is_approx(guarded.x + guarded.width, base.width - 200.0f, 0.001f));
+		Rect both = focus_layout_rect(base, natural_w, natural_h, 286.0f, 900.0f);
+		assert(math::is_approx(both.x, 286.0f + margin, 0.001f));
+		assert(math::is_approx(both.width, 900.0f - 286.0f - margin * 2.0f, 0.001f));
+		assert(math::is_approx(both.x + both.width * 0.5f, (286.0f + 900.0f) * 0.5f, 0.001f));
 
-		Rect centered = focus_layout_rect(base, natural_w, natural_h, 0.0f, 0.0f, 0.0f);
+		Rect fitted = focus_layout_rect(base, 400.0f, natural_h, 286.0f, 0.0f);
+		assert(math::is_approx(fitted.width, 400.0f, 0.001f));
+		assert(math::is_approx(fitted.x + fitted.width * 0.5f, (286.0f + 1000.0f) * 0.5f, 0.001f));
+
+		Rect centered = focus_layout_rect(base, natural_w, natural_h, 0.0f, 0.0f);
 		assert(math::is_approx(centered.x, (base.width - natural_w) * 0.5f, 0.001f));
 		assert(math::is_approx(centered.y, (base.height - natural_h) * 0.5f, 0.001f));
 		assert(centered.width == natural_w && centered.height == natural_h);
+
+		Rect narrow_base = { .x = 0.0f, .y = 0.0f, .width = 360.0f, .height = 600.0f };
+		Rect narrowed    = focus_layout_rect(narrow_base, natural_w, natural_h, 286.0f, 0.0f);
+		assert(narrowed.width > 0.0f && narrowed.width < natural_w);
+		assert(math::is_approx(narrowed.width, 360.0f - 286.0f - margin * 2.0f, 0.001f));
+		assert(math::is_approx(narrowed.x + narrowed.width * 0.5f, (286.0f + 360.0f) * 0.5f, 0.001f));
 
 		Project p;
 		p.init(tmem);

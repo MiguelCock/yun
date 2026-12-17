@@ -978,3 +978,17 @@ fn void test_shadow_layers_only_extend_down_and_right() @test
 		}
 	}
 }
+fn void test_shadow_world_px_stays_screen_constant_across_zoom() @test
+{
+	float[] zooms = { 0.05f, 0.1f, 0.35f, 0.65f, 1.0f, 2.0f, 4.0f };
+	for (usz i = 0; i < zooms.len; i++)
+	{
+		float zoom = zooms[i];
+		float world_px = shadow_world_px(1.0f, zoom);
+		assert(math::is_approx(world_px * zoom, 1.0f, 0.001f));
+		float scaled = shadow_world_px(2.5f, zoom);
+		assert(math::is_approx(scaled * zoom, 2.5f, 0.001f));
+	}
+	assert(math::is_approx(shadow_world_px(0.0f, 1.0f), 1.0f, 0.001f));
+	assert(math::is_approx(shadow_world_px(2.0f, 0.0f), 2.0f, 0.001f));
+}
