@@ -82,12 +82,19 @@ fn void draw_texture(RLTexture2D tex, Rect dest, Rect source, RLColor tint)
 	rl::draw_texture_pro(tex, source, dest, { 0.0f, 0.0f }, 0.0f, tint);
 }
 
-fn float surface_clip_radius(Rect dest, float screen_radius, float zoom)
+fn float surface_clip_radius_for(Rect dest, float screen_radius, float zoom, int clip_mode)
 {
 	float z     = zoom > 0.0f ? zoom : 1.0f;
-	float limit = math::min(dest.width, dest.height) * 0.5f * z;
+	float limit = clip_mode == 0
+		? math::min(dest.width, dest.height) * 0.5f * z
+		: math::min(dest.width * 0.5f, dest.height) * z;
 	if (limit <= 0.0f) return 0.0f;
 	return math::min(math::max(screen_radius, 0.0f), limit);
+}
+
+fn float surface_clip_radius(Rect dest, float screen_radius, float zoom)
+{
+	return surface_clip_radius_for(dest, screen_radius, zoom, 0);
 }
 
 fn bool draw_surface(SurfaceId id, Rect dest, float radius, int clip_mode)

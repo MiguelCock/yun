@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::io::path;
 import std::math;
 import yun::canvas;
+import yun::card;
 import yun::test_support;
 import yun::topbar;
 import yun::ui;
@@ -272,6 +273,59 @@ fn void test_delete_focused_card_cancels_focus_without_corrupting_other_cards()
 		p.destroy();
 	};
 }
+fn void test_focus_screen_rect_anchors_to_side_panels_and_resizes_at_screen_edge()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	@pool()
+	{
+		Rect base       = { .x = 0.0f, .y = 0.0f, .width = 1000.0f, .height = 600.0f };
+		float natural_w = 952.0f;
+		float natural_h = 552.0f;
+		float gap       = ui::pxf(FOCUS_PANEL_GAP);
+
+		Rect left = focus_layout_rect(base, natural_w, natural_h, 286.0f, 0.0f, 0.0f);
+		assert(math::is_approx(left.x, 286.0f + gap, 0.001f));
+		assert(math::is_approx(left.y, 24.0f, 0.001f));
+		assert(math::is_approx(left.width, base.width - left.x, 0.001f));
+		assert(math::is_approx(left.height, natural_h, 0.001f));
+
+		Rect right       = focus_layout_rect(base, natural_w, natural_h, 0.0f, 620.0f, 0.0f);
+		float right_edge = 620.0f - gap;
+		assert(math::is_approx(right.x, base.x, 0.001f));
+		assert(math::is_approx(right.width, right_edge - base.x, 0.001f));
+		assert(math::is_approx(right.y, 24.0f, 0.001f));
+		assert(math::is_approx(right.height, natural_h, 0.001f));
+
+		Rect guarded = focus_layout_rect(base, natural_w, natural_h, 286.0f, 0.0f, 200.0f);
+		assert(math::is_approx(guarded.x, 286.0f + gap, 0.001f));
+		assert(math::is_approx(guarded.x + guarded.width, base.width - 200.0f, 0.001f));
+
+		Rect centered = focus_layout_rect(base, natural_w, natural_h, 0.0f, 0.0f, 0.0f);
+		assert(math::is_approx(centered.x, (base.width - natural_w) * 0.5f, 0.001f));
+		assert(math::is_approx(centered.y, (base.height - natural_h) * 0.5f, 0.001f));
+		assert(centered.width == natural_w && centered.height == natural_h);
+
+		Project p;
+		p.init(tmem);
+		defer p.destroy();
+		Canvas canvas;
+		canvas.init();
+		assert(p.append_card("/root/a.c3", { 0.0f, 0.0f }) == 0);
+		p.focus_card = 0;
+		canvas.target.target = { 40.0f, 50.0f };
+		p.apply_focus_rect(&canvas);
+		Rect expected = p.focus_screen_rect(&canvas);
+		assert(canvas.offset_override);
+		assert(math::is_approx(canvas.camera.offset[0], expected.x + expected.width * 0.5f, 0.001f));
+		assert(math::is_approx(canvas.camera.offset[1], expected.y + expected.height * 0.5f, 0.001f));
+		assert(math::is_approx(p.cards[0].center()[0], 40.0f, 0.001f));
+		assert(math::is_approx(p.cards[0].center()[1], 50.0f, 0.001f));
+		canvas.clear_offset_override();
+		assert(!canvas.offset_override);
+	};
+}
+
 fn void test_focus_rect_reserves_right_minimap_gutter_without_intersecting_panel()
 {
 	test_support::reset_ui();

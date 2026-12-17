@@ -380,6 +380,11 @@ fn void draw_edge(
 			color
 		);
 	}
+	float joint_radius = thick * 0.5f;
+	for (int i = 1; i < route.count - 1; i++)
+	{
+		rl::draw_circle_v(route.points[(usz)i], joint_radius, color);
+	}
 	draw_arrowhead(route.points[(usz)route.count - 2], route.points[(usz)route.count - 1], thick, zoom, color);
 
 	if (g_import_settings.labels && (hovered || related) && zoom >= ARROW_LABEL_MIN_ZOOM && edge.label.len > 0)

@@ -2082,20 +2082,35 @@ fn int main(String[] args)
 				rl::unload_dropped_files(files);
 			}
 
+			project.focus_left_panel_dock = project.focus_card >= 0 && git_panel.visible
+				? git_panel.width(&canvas)
+				: 0.0f;
+			project.focus_right_obstacle = project.focus_card >= 0 && connections.open
+				? connections.panel_rect().x
+				: 0.0f;
 			float focus_right_reserve = 0.0f;
 			if (project.focus_card >= 0 && minimap::file_visible(&project))
 			{
 				Rect focus_minimap = minimap::minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 				if (focus_minimap.width > 0.0f)
 				{
-					float focus_margin = project::focus_margin_for(canvas.usable_rect());
-					float needed       = focus_minimap.width + 16.0f + ui::pxf(8.0f);
-					float reserve      = 2.0f * math::max(0.0f, needed - focus_margin);
+					float focus_margin = project::focus_margin_for(
+						canvas.focus_base_rect(project.focus_left_panel_dock)
+					);
+					float needed  = focus_minimap.width + 16.0f + ui::pxf(8.0f);
+					float reserve = 2.0f * math::max(0.0f, needed - focus_margin);
 					focus_right_reserve = reserve;
 				}
 			}
 			project.focus_right_reserve = focus_right_reserve;
-			if (project.focus_card >= 0) project.update_focus_rect(&canvas);
+			if (project.focus_card >= 0)
+			{
+				project.update_focus_rect(&canvas);
+			}
+			else if (canvas.offset_override)
+			{
+				canvas.clear_offset_override();
+			}
 
 			content_changed = false;
 			bool suppress_edit_input = (ui_mode == UiMode.EDIT && edit_grace_frames > 0) || ui_mode == UiMode.CONSOLE

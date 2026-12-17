@@ -322,8 +322,7 @@ fn CardSurfacePlan card_surface_plan(bool open, bool selected)
 {
 	CardSurfacePlan plan = { };
 	if (!skin::show_image(selected)) return plan;
-	plan.card_base = skin::surface_ready(skin::SurfaceId.CARD);
-	plan.card_title = skin::surface_ready(skin::SurfaceId.CARD_TITLE);
+	bool card_ready = skin::surface_ready(skin::SurfaceId.CARD);
 	if (open)
 	{
 		plan.editor_body = skin::surface_ready(skin::SurfaceId.CARD_EDITOR);
@@ -332,6 +331,9 @@ fn CardSurfacePlan card_surface_plan(bool open, bool selected)
 	{
 		plan.closed_body = skin::surface_ready(skin::SurfaceId.CLOSED_CARD);
 	}
+	bool has_state_body = plan.editor_body || plan.closed_body;
+	plan.card_base = card_ready && !has_state_body;
+	plan.card_title = skin::surface_ready(skin::SurfaceId.CARD_TITLE);
 	plan.active = plan.card_base || plan.card_title || plan.closed_body || plan.editor_body;
 	return plan;
 }
@@ -373,6 +375,11 @@ fn float card_surface_clip_radius(Rect dest, float screen_radius, float zoom)
 	return skin::surface_clip_radius(dest, screen_radius, zoom);
 }
 
+fn float card_surface_clip_radius_for(Rect dest, float screen_radius, float zoom, int clip_mode)
+{
+	return skin::surface_clip_radius_for(dest, screen_radius, zoom, clip_mode);
+}
+
 fn void draw_card_surface_base(
 	Rect r,
 	Rect title,
@@ -399,7 +406,7 @@ fn void draw_card_surface_base(
 				skin::SurfaceId.CLOSED_CARD,
 				body,
 				z,
-				card_surface_clip_radius(body, base_radius, z)
+				card_surface_clip_radius_for(body, base_radius, z, 2)
 			);
 		}
 	}
@@ -440,7 +447,7 @@ fn void draw_card_surface_base(
 					skin::SurfaceId.CARD_TITLE,
 					title,
 					z,
-					card_surface_clip_radius(title, base_radius, z)
+					card_surface_clip_radius_for(title, base_radius, z, 1)
 				);
 			}
 		}
@@ -462,7 +469,7 @@ fn void draw_editor_surface(Rect area, float zoom, bool open, bool selected)
 		skin::SurfaceId.CARD_EDITOR,
 		area,
 		zoom,
-		card_surface_clip_radius(area, ui::style_card_radius(), zoom)
+		card_surface_clip_radius_for(area, ui::style_card_radius(), zoom, 2)
 	);
 }
 

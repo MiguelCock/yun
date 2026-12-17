@@ -9,7 +9,7 @@ and imported cards.
 
 - An arrow starts at the importing file and ends at the resolved project file.
 - Arrow paths are orthogonal: horizontal and vertical segments with 90-degree
-  turns.
+  turns connected by rounded joins.
 - Hovering an arrow shows the import specifier, source file/line, and target.
 - Clicking an arrow jumps to its source or target.
 - Imports that resolve outside the project — standard library, third-party

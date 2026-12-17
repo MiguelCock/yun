@@ -353,6 +353,11 @@ fn float folder_surface_clip_radius(Rect dest, style::FolderLook look, float zoo
 	return skin::surface_clip_radius(dest, ui::style_radius(look.radius), zoom);
 }
 
+fn float folder_surface_title_clip_radius(Rect dest, style::FolderLook look, float zoom)
+{
+	return skin::surface_clip_radius_for(dest, ui::style_radius(look.radius), zoom, 1);
+}
+
 fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 {
 	FolderCluster cluster  = self.folders[index];
@@ -392,13 +397,14 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 				skin::SurfaceId.FOLDER_TITLE,
 				g.header,
 				zoom,
-				folder_surface_clip_radius(g.header, look, zoom)
+				folder_surface_title_clip_radius(g.header, look, zoom)
 			);
 		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
 			.body = g.body,
 			.title = title,
+			.header = g.header,
 			.well = g.well,
 			.radius = radius,
 			.px = ui::pxf(1.0f),
@@ -460,13 +466,14 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 				skin::SurfaceId.FOLDER_TITLE,
 				g.header,
 				zoom,
-				folder_surface_clip_radius(g.header, look, zoom)
+				folder_surface_title_clip_radius(g.header, look, zoom)
 			);
 		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
 			.body = g.body,
 			.title = title,
+			.header = g.header,
 			.well = g.well,
 			.radius = radius,
 			.px = ui::pxf(1.0f),
@@ -528,6 +535,7 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 		.bounds = bounds,
 		.body = g.body,
 		.title = title,
+		.header = g.header,
 		.well = g.well,
 		.radius = radius,
 		.px = ui::pxf(1.0f),
@@ -927,7 +935,6 @@ fn void Project.draw_cards(
 				camera,
 				inlay_hints
 			);
-			bool editor_surface = card::editor_surface_active(card.open, image_selected);
 			editor::draw_gutter(
 				card.buffer,
 				gutter,
@@ -936,9 +943,9 @@ fn void Project.draw_cards(
 				camera,
 				editor_font,
 				metrics.font_size,
-				ui::style_editor_gutter_text(),
-				editor::gutter_fill_color(ui::style_editor_gutter_bg(), editor_surface)
+				ui::style_editor_gutter_text()
 			);
+			editor::draw_gutter_separator(gutter, camera, theme::with_alpha(ui::style_editor_gutter_text(), 80));
 			if (self.jump_path.len > 0 && self.jump_path.compare_to((String)card.path) == 0)
 			{
 				double now = rl::get_time();

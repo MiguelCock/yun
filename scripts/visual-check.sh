@@ -169,6 +169,9 @@ expected=(
 	closed-cards
 	grid-custom
 	grid-custom-dots
+	focus-git-panel
+	focus-connections
+	clay-far
 )
 
 for name in "${expected[@]}"; do

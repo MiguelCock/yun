@@ -181,6 +181,9 @@ struct Canvas
 	RLVector2 drag_start;
 	bool following;
 	RLVector2 follow_center;
+	bool offset_override;
+	float override_offset_x;
+	float override_offset_y;
 }
 
 fn void Canvas.init(&self)
@@ -199,6 +202,23 @@ fn void Canvas.init(&self)
 	self.right_inset = 0.0f;
 	self.following = false;
 	self.follow_center = { 0.0f, 0.0f };
+	self.offset_override = false;
+	self.override_offset_x = 0.0f;
+	self.override_offset_y = 0.0f;
+}
+
+fn void Canvas.set_offset_override(&self, float x, float y)
+{
+	self.offset_override = true;
+	self.override_offset_x = x;
+	self.override_offset_y = y;
+	self.camera.offset = { x, y };
+	self.target.offset = self.camera.offset;
+}
+
+fn void Canvas.clear_offset_override(&self)
+{
+	self.offset_override = false;
 }
 
 fn void Canvas.follow(&self, RLVector2 center)
@@ -222,8 +242,16 @@ fn void Canvas.cancel_motion(&self)
 
 fn void Canvas.update(&self)
 {
-	self.camera.offset = { self.usable_offset_x(), self.usable_offset_y() };
-	self.target.offset = self.camera.offset;
+	if (self.offset_override)
+	{
+		self.camera.offset = { self.override_offset_x, self.override_offset_y };
+		self.target.offset = self.camera.offset;
+	}
+	else
+	{
+		self.camera.offset = { self.usable_offset_x(), self.usable_offset_y() };
+		self.target.offset = self.camera.offset;
+	}
 
 	float dt        = math::min(rl::get_frame_time(), MAX_FRAME_DT);
 	RLVector2 mouse = rl::get_mouse_position();
@@ -331,6 +359,20 @@ fn float Canvas.usable_offset_x(&self)
 fn Rect Canvas.usable_rect_for_screen(&self, float screen_w, float screen_h)
 {
 	return usable_rect_for(screen_w, screen_h, self.top_inset, self.bottom_inset, self.left_inset, self.right_inset);
+}
+
+fn Rect Canvas.focus_base_rect(&self, float docked_left_panel_width)
+{
+	float left = self.left_inset;
+	if (docked_left_panel_width > 0.0f) left = math::max(0.0f, left - docked_left_panel_width);
+	return usable_rect_for(
+		(float)rl::get_screen_width(),
+		(float)rl::get_screen_height(),
+		self.top_inset,
+		self.bottom_inset,
+		left,
+		self.right_inset
+	);
 }
 
 fn Rect Canvas.usable_rect(&self)
@@ -898,7 +940,7 @@ fn void canvas_glass_ensure(int width, int height)
 			"  c += texture(texture0, fragTexCoord - d) * 0.08;\n"
 			"  c += texture(texture0, fragTexCoord + vec2(d.x, -d.y)) * 0.08;\n"
 			"  c += texture(texture0, fragTexCoord + vec2(-d.x, d.y)) * 0.08;\n"
-			"  finalColor = c * fragColor * colDiffuse;\n"
+			"  finalColor = vec4(c.rgb * fragColor.rgb * colDiffuse.rgb, 1.0);\n"
 			"}\n";
 		g_glass_blur = rl::load_shader_from_memory(vs, fs);
 		g_glass_shader_valid = g_glass_blur.is_valid();
@@ -927,9 +969,12 @@ fn void Canvas.draw_glass_backdrop(&self)
 	canvas_glass_ensure(width, height);
 	if (!g_glass_rt.is_valid())
 	{
+		RLColor plain = theme::current().window_bg;
+		plain.a = 255;
+		rl::clear_background(plain);
 		ui::surface_draw(
 			{ .x = 0.0f, .y = 0.0f, .width = (float)width, .height = (float)height },
-			theme::current().window_bg,
+			plain,
 			0.0f,
 			skin::SurfaceId.APP
 		);
@@ -942,9 +987,10 @@ fn void Canvas.draw_glass_backdrop(&self)
 	style::sync_chrome();
 	Theme* theme     = theme::current();
 	RLColor backdrop = theme.window_bg;
-	RLColor glow_a   = theme::with_alpha(theme::mix(theme.diag_info, theme.card_focus, 0.35f), 18);
-	RLColor glow_b   = theme::with_alpha(theme.card_focus, 16);
-	RLColor glow_c   = theme::with_alpha(theme::mix(theme.syn_keyword, theme.diag_info, 0.4f), 12);
+	backdrop.a = 255;
+	RLColor glow_a = theme::with_alpha(theme::mix(theme.diag_info, theme.card_focus, 0.35f), 18);
+	RLColor glow_b = theme::with_alpha(theme.card_focus, 16);
+	RLColor glow_c = theme::with_alpha(theme::mix(theme.syn_keyword, theme.diag_info, 0.4f), 12);
 	rl::begin_texture_mode(g_glass_rt);
 	const int GL_SRC_ALPHA_PARAM           = 0x0302;
 	const int GL_ONE_MINUS_SRC_ALPHA_PARAM = 0x0303;

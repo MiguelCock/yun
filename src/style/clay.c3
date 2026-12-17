@@ -216,19 +216,20 @@ fn void clay_card_frame(CardFrame* f)
 	CardLook look = card_look();
 	CardFold fold = card_fold_style(f);
 	if (!f.has_images) s_rounded_rect(f.rect, f.radius, f.body);
-	if (fold.active)
+	if (fold.active && f.rect.width * f.zoom >= 120.0f)
 	{
-		float px     = f.px > 0.0f ? f.px : 1.0f;
+		float spx    = f.zoom > 0.0f ? f.px / f.zoom : f.px;
+		float corner = math::min(f.radius, math::min(f.rect.width, f.rect.height) * 0.5f);
 		float bottom = f.rect.y + f.rect.height;
-		float left   = f.rect.x + f.radius * 0.5f;
-		float right  = f.rect.x + f.rect.width - f.radius * 0.5f;
-		if (right > left + 12.0f * px)
+		float left   = f.rect.x + corner + 3.0f * spx;
+		float right  = f.rect.x + f.rect.width - corner - 3.0f * spx;
+		if (right > left + 12.0f * spx)
 		{
-			float groove_h = math::max(1.0f, 1.5f * px);
+			float groove_h = math::max(1.0f * spx, 1.5f * spx);
 			s_rounded_rect(
 				{
 					.x = left,
-					.y = bottom - 5.0f * px,
+					.y = bottom - 5.0f * spx,
 					.width = right - left,
 					.height = groove_h,
 				},
@@ -237,9 +238,9 @@ fn void clay_card_frame(CardFrame* f)
 			);
 			s_rounded_rect(
 				{
-					.x = left + 4.0f * px,
-					.y = bottom - 3.5f * px,
-					.width = math::max(0.0f, right - left - 4.0f * px),
+					.x = left + 4.0f * spx,
+					.y = bottom - 3.5f * spx,
+					.width = math::max(0.0f, right - left - 4.0f * spx),
 					.height = groove_h,
 				},
 				groove_h * 0.5f,
@@ -519,21 +520,23 @@ fn void clay_folder_motif(FolderMotif* m)
 	if (m.front) return;
 	Rect body = m.body;
 	if (body.width <= 0.0f || body.height <= 0.0f) return;
+	if (m.bounds.width * m.zoom < 120.0f || m.bounds.height * m.zoom < 60.0f) return;
 	if (m.collapsed && body.height < m.radius) return;
-	float inset = 4.0f * m.px;
-	float pad_x = m.radius + inset;
-	float width = body.width - pad_x * 2.0f;
+	float spx    = m.zoom > 0.0f ? m.px / m.zoom : m.px;
+	float corner = math::min(m.radius, math::min(body.width, body.height) * 0.5f);
+	float pad_x  = corner + 4.0f * spx;
+	float width  = body.width - pad_x * 2.0f;
 	if (width <= 0.0f) return;
-	float h = math::max(1.0f, 2.0f * m.px);
-	float y = body.y + 3.0f * m.px;
+	float h = math::max(1.0f * spx, 2.0f * spx);
+	float y = body.y + 3.0f * spx;
 	if (y + h > body.y + body.height) return;
 	s_rounded_rect(
 		{ .x = body.x + pad_x, .y = y, .width = width, .height = h },
 		h * 0.5f,
 		theme::with_alpha(m.look.highlight, 95)
 	);
-	float shadow_h = math::max(1.0f, 1.5f * m.px);
-	float shadow_y = body.y + body.height - shadow_h - 3.0f * m.px;
+	float shadow_h = math::max(1.0f * spx, 1.5f * spx);
+	float shadow_y = body.y + body.height - shadow_h - 3.0f * spx;
 	if (shadow_y > y + h && m.look.shadow.a != 0)
 	{
 		s_rounded_rect(

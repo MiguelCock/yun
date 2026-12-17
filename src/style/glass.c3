@@ -378,12 +378,18 @@ fn FolderLook glass_folder_look(Theme* base, skin::FolderStyle shape)
 fn void glass_folder_motif(FolderMotif* m)
 {
 	if (m.front) return;
+	Rect top     = m.header.width > 0.0f && m.header.height > 0.0f ? m.header : m.bounds;
+	float spx    = m.zoom > 0.0f ? m.px / m.zoom : m.px;
+	float corner = math::min(m.radius, math::min(top.width * 0.5f, top.height));
+	float inset  = corner + 2.0f * spx;
+	float width  = top.width - inset * 2.0f;
+	if (width <= 0.0f) return;
 	rl::draw_rectangle_rec(
 		{
-			.x = m.bounds.x + m.radius + 2.0f * m.px,
-			.y = m.bounds.y + 1.0f * m.px,
-			.width = math::max(0.0f, m.bounds.width - m.radius * 2.0f - 4.0f * m.px),
-			.height = 1.0f * m.px,
+			.x = top.x + inset,
+			.y = top.y + 1.0f * spx,
+			.width = width,
+			.height = 1.0f * spx,
 		},
 		m.look.highlight
 	);
