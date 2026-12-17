@@ -100,7 +100,7 @@ image extremes plus uncovered fill), `tint`, and `scrim`. If the theme ink canno
 both image extremes, the highest-contrast extreme ink is selected. Default
 no-image visuals keep their derived theme colors except where the selected row or
 query-match accent needs the same contrast correction. Tests cover dark and light
-themes, all six presets, bright and dark tints and scrims, and palette shortcuts
+themes, all four presets, bright and dark tints and scrims, and palette shortcuts
 with and without backdrop images.
 
 ## Surfaces
