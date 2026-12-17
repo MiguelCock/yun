@@ -130,8 +130,9 @@ Arrows remain visible down to `min_zoom` (default `0.05`, or 5% zoom) and labels
 appear at 50% zoom or closer.
 
 Arrows are routed as Manhattan paths: they leave a card edge horizontally or
-vertically, turn at 90-degree corners, and enter the target card edge. Adjacent
-or overlapping cards do not draw an arrow through their content.
+vertically, turn at 90-degree corners with rounded joins, and enter the target
+card edge. Adjacent or overlapping cards do not draw an arrow through their
+content.
 
 Arrow **line style** is configurable via `internal_style` (`solid`, `dashed`,
 `dotted`, `long-dash`, `dash-dot`; default `solid`). `dash_length` and

@@ -73,6 +73,9 @@ const String[] VISUAL_STATE_NAMES = {
 	"closed-cards",
 	"grid-custom",
 	"grid-custom-dots",
+	"focus-git-panel",
+	"focus-connections",
+	"clay-far",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -1051,8 +1054,10 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			@pool()
 			{
 				visual_suite_show_style(app, project, "paper");
+				String card_path   = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
 				String editor_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
 				String closed_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				skin::set_surface_image(skin::SurfaceId.CARD, card_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, editor_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
@@ -1183,6 +1188,36 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 			app.canvas.camera.zoom = 0.5f;
 			app.canvas.target.zoom = 0.5f;
+		case 52:
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				if (project.cards[i].name.compare_to("demo.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					break;
+				}
+			}
+			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
+			app.git_panel.open();
+		case 53:
+			for (sz i = 0; i < project.cards.len(); i++)
+			{
+				if (project.cards[i].name.compare_to("demo.c3") == 0)
+				{
+					int index = project.focus((int)i);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					break;
+				}
+			}
+			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
+			app.connections.show();
+		case 54:
+			visual_suite_show_style(app, project, "clay");
+			app.canvas.camera.zoom = 0.12f;
+			app.canvas.target.zoom = 0.12f;
 	}
 	return true;
 }

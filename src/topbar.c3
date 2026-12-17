@@ -10,7 +10,7 @@ import yun::theme;
 import yun::ui;
 
 const float TOP_BAR_HEIGHT             = 34.0f;
-const float VERTICAL_WIDTH             = 140.0f;
+const float VERTICAL_WIDTH             = TOP_BAR_HEIGHT;
 const float BUTTON_WIDTH               = 104.0f;
 const float ICON_BUTTON_WIDTH          = 34.0f;
 const float BUTTON_HEIGHT              = 24.0f;
@@ -1547,7 +1547,7 @@ fn void TopBar.draw(
 			bar
 		);
 	}
-	else
+	else if (bar.width >= ui::pxf(120.0f))
 	{
 		self.draw_vertical_status(
 			has_project,
@@ -1562,5 +1562,12 @@ fn void TopBar.draw(
 			font,
 			bar
 		);
+	}
+	else
+	{
+		self.counter_hit = { };
+		self.zoom_out_hit = { };
+		self.zoom_pct_hit = { };
+		self.zoom_in_hit = { };
 	}
 }

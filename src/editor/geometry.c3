@@ -379,7 +379,7 @@ fn float gutter_width(usz line_count, EditorMetrics metrics)
 		n /= 10;
 		digits++;
 	}
-	return (float)digits * metrics.char_width + metrics.padding_x * 2.0f;
+	return (float)digits * metrics.char_width + metrics.padding_x * 0.5f;
 }
 
 fn usz max_line_columns(PieceTable* table, VisibleRange range)

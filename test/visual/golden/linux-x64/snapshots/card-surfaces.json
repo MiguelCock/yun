@@ -54,14 +54,14 @@
   "skin": {
     "image_scope": "all",
     "app_image": false,
-    "card_image": false,
+    "card_image": true,
     "card_opacity": 0.250,
     "card_fps": 24.000,
     "app_opacity": 0.250,
     "app_fps": 24.000,
     "surface_images": {
       "app": false,
-      "card": false,
+      "card": true,
       "card_title": false,
       "card_editor": true,
       "closed_card": true,

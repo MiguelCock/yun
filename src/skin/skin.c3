@@ -238,7 +238,7 @@ fn void init(Allocator allocator)
 		"    vec2 p = fragPos - u_rect.xy - halfSize;\n"
 		"    if (u_top_only > 0.5) {\n"
 		"      if (abs(p.x) > halfSize.x || abs(p.y) > halfSize.y) discard;\n"
-		"      float r = min(u_radius, min(halfSize.x, halfSize.y));\n"
+		"      float r = min(u_radius, min(halfSize.x, halfSize.y * 2.0));\n"
 		"      vec2 corner = vec2(halfSize.x - r, -(halfSize.y - r));\n"
 		"      float edge_y = u_top_only < 1.5 ? p.y : -p.y;\n"
 		"      vec2 tp = vec2(abs(p.x), edge_y);\n"

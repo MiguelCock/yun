@@ -93,7 +93,9 @@ render, monitor, DPI, theme, asset, and working-directory diagnostics to stderr.
 ## Top bar
 
 `app.topbar_position` can be `top`, `bottom`, `left`, or `right`. The top bar is
-icon-first: labels expand on hover or keyboard selection. It includes New, Open,
-Save, Search, Git, Console, Connections, Arrows, and Settings actions. New File,
-Open, Search, Git, Console, and Connections toggle their prompt, browser, search,
-or panel closed when clicked again.
+icon-first: labels expand on hover or keyboard selection. When docked to `left`
+or `right`, it uses the same compact thickness as the top/bottom bar height and
+shows an icon-only rail with tooltips. It includes New, Open, Save, Search, Git,
+Console, Connections, Arrows, and Settings actions. New File, Open, Search, Git,
+Console, and Connections toggle their prompt, browser, search, or panel closed
+when clicked again.

@@ -280,9 +280,9 @@ fn void test_effective_rect_and_marker()
 fn void test_gutter_and_content_width()
 {
 	EditorMetrics metrics = { .char_width = 8.0f, .line_height = 16.0f, .padding_x = 4.0f, .padding_y = 4.0f };
-	assert(gutter_width(9, metrics) == 16.0f);
-	assert(gutter_width(10, metrics) == 24.0f);
-	assert(gutter_width(100, metrics) == 32.0f);
+	assert(gutter_width(9, metrics) == 10.0f);
+	assert(gutter_width(10, metrics) == 18.0f);
+	assert(gutter_width(100, metrics) == 26.0f);
 
 	@pool()
 	{
@@ -301,10 +301,10 @@ fn void test_gutter_and_text_rects()
 	Rect gutter           = gutter_rect(card, metrics, 9);
 	Rect text             = text_rect(card, metrics, 9);
 	assert(gutter.x == 18.0f && gutter.y == 60.0f);
-	assert(gutter.width == 24.0f);
-	assert(text.x == 42.0f);
-	assert(text.width == 200.0f);
-	assert(gutter_rect(card, metrics, 100).width == 40.0f);
+	assert(gutter.width == 12.0f);
+	assert(text.x == 30.0f);
+	assert(text.width == 212.0f);
+	assert(gutter_rect(card, metrics, 100).width == 28.0f);
 }
 
 fn void test_current_line_rect()
@@ -1026,18 +1026,6 @@ fn void test_reload_buffer_invalidates_caches()
 		destroy_buffer(&card, tmem);
 	};
 }
-fn void test_gutter_fill_color_for_surface_image()
-{
-	RLColor bg     = { 100, 110, 120, (char)255 };
-	RLColor opaque = gutter_fill_color(bg, false);
-	assert(opaque[0] == bg[0] && opaque[1] == bg[1] && opaque[2] == bg[2]);
-	assert(opaque[3] == bg[3]);
-	RLColor translucent = gutter_fill_color(bg, true);
-	assert(translucent[0] == bg[0] && translucent[1] == bg[1] && translucent[2] == bg[2]);
-	assert(translucent[3] != opaque[3]);
-	assert(translucent[3] != (char)0);
-}
-
 fn void test_region_at_disables_hidden_title_buttons()
 {
 	EditorMetrics metrics = { .char_width = 8.0f, .line_height = 16.0f, .padding_x = 8.0f, .padding_y = 6.0f };

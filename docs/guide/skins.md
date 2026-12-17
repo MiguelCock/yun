@@ -30,7 +30,9 @@ FPS**. Both are configurable per surface on the Skin page or with `opacity` and
 `fps` in `config.json`, clamped to `0.0`–`1.0` and `1`–`120`; project values
 override global values. Images are composited over the surface fill; translucent
 fills such as glass or image-backed overlays can blend with the canvas behind
-them.
+them. A `card_editor` image replaces the generic `card` image while a card is
+open, and `closed_card` replaces it while closed; `card_title` stays an
+independent title overlay.
 
 ## Picking an image
 

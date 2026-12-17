@@ -112,7 +112,9 @@ with and without backdrop images.
 Standard panels use the `panel` surface, menus use `menu`, the console uses
 `console`, and panel headers use `panel_header`. The minimap has its own
 surface. The canvas and focus mode use `app` and `focus_backdrop`.
-`card_editor` is drawn inside an open card, under the text.
+`card_editor` is drawn inside an open card, under the text. When configured,
+`card_editor` replaces the generic `card` image in open cards and `closed_card`
+replaces it in closed cards; `card_title` remains an independent title overlay.
 
 ## Style profiles / presets
 

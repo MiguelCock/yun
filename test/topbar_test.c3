@@ -33,12 +33,13 @@ fn void test_bar_rects()
 	Rect bottom = bar_rect_for(TopBarPosition.BOTTOM, 1000.0f, 800.0f);
 	assert(bottom.y == 800.0f - TOP_BAR_HEIGHT);
 	assert(bottom.height == TOP_BAR_HEIGHT);
+	assert(VERTICAL_WIDTH == TOP_BAR_HEIGHT);
 	Rect left = bar_rect_for(TopBarPosition.LEFT, 1000.0f, 800.0f);
-	assert(left.x == 0.0f && left.width == VERTICAL_WIDTH);
+	assert(left.x == 0.0f && left.width == TOP_BAR_HEIGHT);
 	Rect right = bar_rect_for(TopBarPosition.RIGHT, 1000.0f, 800.0f);
-	assert(right.x == 1000.0f - VERTICAL_WIDTH);
+	assert(right.x == 1000.0f - TOP_BAR_HEIGHT);
 	Rect content = content_rect_for(TopBarPosition.LEFT, 1000.0f, 800.0f);
-	assert(content.x == VERTICAL_WIDTH && content.width == 1000.0f - VERTICAL_WIDTH);
+	assert(content.x == TOP_BAR_HEIGHT && content.width == 1000.0f - TOP_BAR_HEIGHT);
 	Rect bottom_content = content_rect_for(TopBarPosition.BOTTOM, 1000.0f, 800.0f);
 	assert(bottom_content.y == 0.0f && bottom_content.height == 800.0f - TOP_BAR_HEIGHT);
 	set_position(TopBarPosition.TOP);
@@ -908,7 +909,13 @@ fn void test_zoom_pct_padding_and_large_labels()
 		float label_width = 68.0f * scales[s];
 		for (usz p = 0; p < positions.len; p++)
 		{
-			Rect bar        = bar_rect_for(positions[p], 1280.0f, 720.0f);
+			Rect bar = bar_rect_for(positions[p], 1280.0f, 720.0f);
+			if (!horizontal_position(positions[p]))
+			{
+				float wide = ui::pxf(140.0f);
+				bar.width = wide;
+				bar.x = positions[p] == TopBarPosition.RIGHT ? 1280.0f - wide : 0.0f;
+			}
 			ZoomLayout zoom = horizontal_position(positions[p])
 				? layout_zoom_controls(bar, label_width)
 				: vertical_zoom_layout_for(bar, label_width, 22.0f * scales[s]);
@@ -939,7 +946,13 @@ fn void test_vertical_status_center_position()
 	defer test_support::reset_topbar();
 	for (int side = 0; side < 2; side++)
 	{
-		Rect bar = bar_rect_for(side == 0 ? TopBarPosition.LEFT : TopBarPosition.RIGHT, 1280.0f, 720.0f);
+		float wide = ui::pxf(140.0f);
+		Rect bar = {
+			.x = side == 0 ? 0.0f : 1280.0f - wide,
+			.y = 0.0f,
+			.width = wide,
+			.height = 720.0f,
+		};
 		VerticalStatusInput input = {
 			.bar = bar,
 			.top_y = bar.y + 200.0f,
@@ -1015,14 +1028,18 @@ fn void test_vertical_zoom_controls_and_adaptive_layout_scale2()
 			{
 				TopBarPosition pos = positions[p];
 				set_position(pos);
-				Rect bar              = bar_rect_for(pos, 1280.0f, heights[h]);
+				Rect bar        = bar_rect_for(pos, 1280.0f, heights[h]);
+				Rect layout_bar = bar;
+				float wide      = ui::pxf(140.0f);
+				layout_bar.width = wide;
+				layout_bar.x = pos == TopBarPosition.RIGHT ? 1280.0f - wide : 0.0f;
 				VerticalGeometry geom = vertical_geometry_for(bar);
 				assert(geom.button_height > 0.0f && geom.row_height > 0.0f);
 				assert(geom.pad_x > 0.0f && geom.pad_y > 0.0f);
 				float scale       = (float)scales[s] / 100.0f;
 				float label_width = 32.0f * scale;
 				VerticalStatusInput input = {
-					.bar = bar,
+					.bar = layout_bar,
 					.padding_y = geom.pad_y,
 					.top_y = geom.status_top,
 					.row_height = geom.row_height,
@@ -1037,7 +1054,7 @@ fn void test_vertical_zoom_controls_and_adaptive_layout_scale2()
 					.has_counts = true,
 				};
 				VerticalStatusLayout layout = layout_vertical_status(input);
-				assert_vertical_layout_valid(layout, bar);
+				assert_vertical_layout_valid(layout, layout_bar);
 				assert(rect_visible(layout.project));
 				assert(rect_visible(layout.mode));
 				assert(rect_visible(layout.folder));
@@ -1052,7 +1069,7 @@ fn void test_vertical_zoom_controls_and_adaptive_layout_scale2()
 				assert(math::is_approx(layout.zoom_out.width, ZOOM_BUTTON_WIDTH * scale, 0.001f));
 				assert(math::is_approx(layout.zoom_in.width, ZOOM_BUTTON_WIDTH * scale, 0.001f));
 				float group_center = (layout.zoom_out.x + layout.zoom_in.x + layout.zoom_in.width) * 0.5f;
-				assert(math::is_approx(group_center, bar.x + bar.width * 0.5f, 0.01f));
+				assert(math::is_approx(group_center, layout_bar.x + layout_bar.width * 0.5f, 0.01f));
 				Rect inner = zoom_pct_inner_rect(layout.zoom_pct);
 				assert(inner.width >= label_width - 0.001f);
 				RLVector2 measured = { label_width, 14.0f * scale };

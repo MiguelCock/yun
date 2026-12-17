@@ -9,6 +9,7 @@ import yun::editor;
 import yun::ui;
 
 const float FOCUS_SCREEN_MARGIN = 24.0f;
+const float FOCUS_PANEL_GAP     = 8.0f;
 
 fn int Project.focus(&self, int index)
 {
@@ -606,14 +607,77 @@ fn Rect focus_rect_for(Rect usable, RLVector2 center)
 	return focus_rect_for_reserved(usable, center, 0.0f);
 }
 
+fn Rect focus_layout_rect(
+	Rect base,
+	float natural_width,
+	float natural_height,
+	float left_obstacle,
+	float right_obstacle,
+	float right_guard
+)
+{
+	float width       = natural_width;
+	float height      = natural_height;
+	float x           = base.x + (base.width - width) * 0.5f;
+	float y           = base.y + (base.height - height) * 0.5f;
+	float gap         = ui::pxf(FOCUS_PANEL_GAP);
+	float left_limit  = base.x;
+	float right_limit = base.x + base.width;
+	bool has_left     = left_obstacle > 0.0f;
+	bool has_right    = right_obstacle > 0.0f;
+	if (has_left)
+	{
+		float max_right = math::min(right_limit - math::max(right_guard, 0.0f), right_limit);
+		if (has_right) max_right = math::min(max_right, right_obstacle - gap);
+		x = math::max(left_limit, left_obstacle + gap);
+		if (x + width > max_right) width = math::max(1.0f, max_right - x);
+	}
+	else if (has_right)
+	{
+		float right_edge = math::min(right_limit, right_obstacle - gap);
+		x = right_edge - width;
+		if (x < left_limit)
+		{
+			x = left_limit;
+			width = math::max(1.0f, right_edge - left_limit);
+		}
+	}
+	return { .x = x, .y = y, .width = width, .height = height };
+}
+
+fn Rect Project.focus_screen_rect(&self, Canvas* canvas)
+{
+	Rect base           = canvas.focus_base_rect(self.focus_left_panel_dock);
+	RLVector2 size      = focus_card_size_for_reserved(base, self.focus_right_reserve);
+	float left_obstacle = self.focus_left_panel_dock > 0.0f ? canvas.left_inset : 0.0f;
+	float right_guard   = 0.0f;
+	if (self.focus_right_reserve > 0.0f)
+	{
+		right_guard = focus_margin_for(base) + self.focus_right_reserve * 0.5f;
+	}
+	return focus_layout_rect(base, size[0], size[1], left_obstacle, self.focus_right_obstacle, right_guard);
+}
+
+fn Rect focus_world_rect_for_screen(Rect screen_rect, RLVector2 center)
+{
+	return {
+		.x = center[0] - screen_rect.width * 0.5f,
+		.y = center[1] - screen_rect.height * 0.5f,
+		.width = screen_rect.width,
+		.height = screen_rect.height,
+	};
+}
+
 fn void Project.apply_focus_rect(&self, Canvas* canvas)
 {
 	int index = self.focus_card;
 	if (index < 0 || index >= (int)self.cards.len()) return;
-	Rect rect = focus_rect_for_reserved(canvas.usable_rect(), canvas.target.target, self.focus_right_reserve);
+	Rect screen_rect = self.focus_screen_rect(canvas);
+	Rect rect        = focus_world_rect_for_screen(screen_rect, canvas.target.target);
 	self.cards[index].rect = rect;
 	self.focus_screen_w = rect.width;
 	self.focus_screen_h = rect.height;
+	canvas.set_offset_override(screen_rect.x + screen_rect.width * 0.5f, screen_rect.y + screen_rect.height * 0.5f);
 }
 
 fn void Project.center_focus_canvas(&self, Canvas* canvas, RLVector2 center)
@@ -753,7 +817,8 @@ fn void Project.update_focus_rect(&self, Canvas* canvas)
 	}
 	canvas.block_pan = true;
 	canvas.block_zoom = true;
-	Rect desired = focus_rect_for_reserved(canvas.usable_rect(), center, self.focus_right_reserve);
+	Rect screen_rect = self.focus_screen_rect(canvas);
+	Rect desired     = focus_world_rect_for_screen(screen_rect, center);
 	if (self.focus_screen_w != desired.width || self.focus_screen_h != desired.height || card.rect.x != desired.x
 		|| card.rect.y != desired.y
 		|| card.rect.width != desired.width
@@ -764,6 +829,7 @@ fn void Project.update_focus_rect(&self, Canvas* canvas)
 		self.focus_screen_h = desired.height;
 		changed = true;
 	}
+	canvas.set_offset_override(screen_rect.x + screen_rect.width * 0.5f, screen_rect.y + screen_rect.height * 0.5f);
 	if (changed) self.invalidate_bounds();
 }
 
@@ -789,5 +855,8 @@ fn void Project.end_focus(&self, Canvas* canvas)
 	canvas.block_pan = false;
 	canvas.block_zoom = false;
 	self.focus_right_reserve = 0.0f;
+	self.focus_left_panel_dock = 0.0f;
+	self.focus_right_obstacle = 0.0f;
+	canvas.clear_offset_override();
 	self.invalidate_bounds();
 }

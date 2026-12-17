@@ -528,8 +528,24 @@ fn void test_card_surface_plan_by_state()
 		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, image, settings::SettingLayer.PROJECT);
 		closed = card_surface_plan(false, true);
 		open = card_surface_plan(true, true);
-		assert(closed.active && closed.card_base && closed.card_title && closed.closed_body && !closed.editor_body);
-		assert(open.active && open.card_base && open.card_title && open.editor_body && !open.closed_body);
+		assert(closed.active && !closed.card_base && closed.card_title && closed.closed_body && !closed.editor_body);
+		assert(open.active && !open.card_base && open.card_title && open.editor_body && !open.closed_body);
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CARD, image, settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, image, settings::SettingLayer.PROJECT);
+		closed = card_surface_plan(false, true);
+		open = card_surface_plan(true, true);
+		assert(!closed.card_base && closed.closed_body);
+		assert(open.card_base && !open.closed_body);
+		skin::reset();
+
+		skin::set_surface_image(skin::SurfaceId.CARD, image, settings::SettingLayer.PROJECT);
+		skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, image, settings::SettingLayer.PROJECT);
+		closed = card_surface_plan(false, true);
+		open = card_surface_plan(true, true);
+		assert(closed.card_base && !closed.editor_body);
+		assert(!open.card_base && open.editor_body);
 	};
 }
 

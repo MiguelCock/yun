@@ -457,14 +457,6 @@ fn void draw_line_highlight(
 	rl::end_scissor_mode();
 }
 
-const int SURFACE_GUTTER_ALPHA = 172;
-
-fn RLColor gutter_fill_color(RLColor bg, bool has_surface_image)
-{
-	if (!has_surface_image) return bg;
-	return theme::with_alpha(bg, (char)SURFACE_GUTTER_ALPHA);
-}
-
 fn void draw_gutter(
 	PieceTable* table,
 	Rect area,
@@ -473,13 +465,11 @@ fn void draw_gutter(
 	RLCamera2D camera,
 	RLFont font,
 	float font_size,
-	RLColor text_color,
-	RLColor bg_color
+	RLColor text_color
 )
 {
 	if (!g_editor_settings.show_line_numbers) return;
 	apply_scissor(area, camera);
-	rl::draw_rectangle_rec(area, bg_color);
 	char[24] buffer;
 	VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
 	for (usz line = range.first; line < range.last; line++)
@@ -495,10 +485,26 @@ fn void draw_gutter(
 			buffer[k - 1] = (char)('0' + (char)(rest % 10));
 			rest /= 10;
 		}
-		float x = area.x + area.width - metrics.padding_x - (float)digits * metrics.char_width;
+		float x = area.x + area.width - metrics.padding_x * 0.5f - (float)digits * metrics.char_width;
 		float y = area.y + (float)line * metrics.line_height - scroll_y;
 		rl::draw_text_ex(font, (ZString)&buffer[0], { x, y }, font_size, 0.0f, text_color);
 	}
+	rl::end_scissor_mode();
+}
+
+fn void draw_gutter_separator(Rect area, RLCamera2D camera, RLColor color)
+{
+	if (!g_editor_settings.show_line_numbers) return;
+	float zoom  = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+	float width = 1.0f / zoom;
+	Rect line = {
+		.x = area.x + area.width - width,
+		.y = area.y,
+		.width = width,
+		.height = area.height,
+	};
+	apply_scissor(area, camera);
+	rl::draw_rectangle_rec(line, color);
 	rl::end_scissor_mode();
 }
 

@@ -117,6 +117,7 @@ struct FolderMotif
 	Rect bounds;
 	Rect body;
 	Rect title;
+	Rect header;
 	Rect well;
 	float radius;
 	float px;

@@ -120,7 +120,10 @@ if you want to hide the minimap at or above that zoom.
 
 Press `Ctrl+Shift+Enter` to focus the selected card, leaving a backdrop margin
 around it so the focus backdrop surface remains visible. The top bar and a file
-minimap remain visible. The same shortcut leaves focus mode.
+minimap remain visible. Opening the source-control or connections panel moves the
+focused card next to that panel; the card keeps its size until it reaches the
+opposite screen edge and is only then resized to fit. The same shortcut leaves
+focus mode.
 
 ## Level of detail
 

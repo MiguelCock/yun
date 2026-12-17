@@ -166,6 +166,8 @@ struct Project
 	float focus_screen_w;
 	float focus_screen_h;
 	float focus_right_reserve;
+	float focus_left_panel_dock;
+	float focus_right_obstacle;
 	spatial::Grid grid;
 	bool grid_dirty;
 	bool content_bounds_valid;
@@ -227,6 +229,8 @@ fn void Project.init(&self, Allocator allocator)
 	self.focus_screen_w = 0.0f;
 	self.focus_screen_h = 0.0f;
 	self.focus_right_reserve = 0.0f;
+	self.focus_left_panel_dock = 0.0f;
+	self.focus_right_obstacle = 0.0f;
 	self.grid.init(allocator, spatial::CELL_SIZE);
 	self.grid_dirty = true;
 	self.content_bounds_valid = false;
