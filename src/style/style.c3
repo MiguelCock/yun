@@ -58,6 +58,36 @@ fn void s_rounded_rect_lines(Rect r, float radius, float thickness, RLColor colo
 	rl::draw_rectangle_rounded_lines_ex(r, s_roundness(r, radius), 16, thickness, color);
 }
 
+fn Rect shadow_layer_rect(Rect r, float offset_x, float offset_y, float expand)
+{
+	return {
+		.x = r.x + offset_x,
+		.y = r.y + offset_y,
+		.width = r.width + expand,
+		.height = r.height + expand,
+	};
+}
+
+fn Rect shadow_right_strip(Rect r, float offset_x, float offset_y, float expand)
+{
+	return {
+		.x = r.x + r.width,
+		.y = r.y + offset_y,
+		.width = offset_x + expand,
+		.height = r.height + expand,
+	};
+}
+
+fn Rect shadow_bottom_strip(Rect r, float offset_x, float offset_y, float expand)
+{
+	return {
+		.x = r.x + offset_x,
+		.y = r.y + r.height,
+		.width = r.width + expand,
+		.height = offset_y + expand,
+	};
+}
+
 fn void soft_shadow(
 	Rect r,
 	float radius,
@@ -70,45 +100,24 @@ fn void soft_shadow(
 {
 	int base_alpha = (int)color[3] & 0xFF;
 	if (base_alpha <= 0) return;
-	if (radius <= 0.0f || screen_radius <= 2.5f)
-	{
-		(void)spread;
-		if (offset_x > 0.0f && offset_y > 0.0f)
-		{
-			rl::draw_rectangle_rec(
-				{ .x = r.x + r.width, .y = r.y + offset_y, .width = offset_x, .height = r.height },
-				color
-			);
-			rl::draw_rectangle_rec(
-				{ .x = r.x + offset_x, .y = r.y + r.height, .width = r.width, .height = offset_y },
-				color
-			);
-			return;
-		}
-		rl::draw_rectangle_rec(
-			{ .x = r.x + offset_x, .y = r.y + offset_y, .width = r.width, .height = r.height },
-			color
-		);
-		return;
-	}
+	bool flat = radius <= 0.0f || screen_radius <= 2.5f;
 	for (int layer = 3; layer >= 1; layer--)
 	{
 		float expand  = spread * (float)(layer - 1) * 0.5f;
-		float scale   = layer == 1 ? 0.50f : (layer == 2 ? 0.32f : 0.20f);
+		float scale   = layer == 1 ? 0.62f : (layer == 2 ? 0.38f : 0.24f);
 		RLColor shade = color;
 		int alpha     = (int)((float)base_alpha * scale);
 		if (alpha > 255) alpha = 255;
 		shade[3] = (char)alpha;
-		s_rounded_rect(
-			{
-				.x = r.x + offset_x - expand,
-				.y = r.y + offset_y - expand,
-				.width = r.width + expand * 2.0f,
-				.height = r.height + expand * 2.0f,
-			},
-			radius + expand,
-			shade
-		);
+		if (flat)
+		{
+			rl::draw_rectangle_rec(shadow_right_strip(r, offset_x, offset_y, expand), shade);
+			rl::draw_rectangle_rec(shadow_bottom_strip(r, offset_x, offset_y, expand), shade);
+		}
+		else
+		{
+			s_rounded_rect(shadow_layer_rect(r, offset_x, offset_y, expand), radius + expand, shade);
+		}
 	}
 }
 
@@ -168,12 +177,8 @@ fn float card_fold_size_hint(StyleId id)
 			return 15.0f;
 		case StyleId.PAPER:
 			return 18.0f;
-		case StyleId.GLASS:
-			return 16.0f;
 		case StyleId.BLUEPRINT:
 			return 18.0f;
-		case StyleId.CLAY:
-			return 14.0f;
 		case StyleId.TERMINAL:
 			return 17.0f;
 	}
@@ -262,16 +267,6 @@ fn void card_closed_back(CardFrame* f)
 		};
 		s_rounded_rect(edge, f.radius, theme::with_alpha(theme::mix(look.body, look.border, 0.35f), 150));
 	}
-	else if (id == StyleId.GLASS)
-	{
-		Rect back = {
-			.x = f.rect.x + 1.5f * px,
-			.y = f.rect.y + 2.5f * px,
-			.width = f.rect.width,
-			.height = f.rect.height,
-		};
-		s_rounded_rect(back, f.radius, theme::with_alpha(theme::mix(look.body, look.ornament, 0.20f), 55));
-	}
 	else if (id == StyleId.BLUEPRINT)
 	{
 		Rect back = {
@@ -281,16 +276,6 @@ fn void card_closed_back(CardFrame* f)
 			.height = f.rect.height,
 		};
 		s_rounded_rect(back, f.radius, theme::with_alpha(theme::mix(look.cover_bg, look.border, 0.35f), 190));
-	}
-	else if (id == StyleId.CLAY)
-	{
-		Rect under = {
-			.x = f.rect.x + 1.0f * px,
-			.y = f.rect.y + look.shadow_offset * f.px * 1.15f,
-			.width = f.rect.width,
-			.height = f.rect.height,
-		};
-		s_rounded_rect(under, f.radius, theme::with_alpha(look.shadow, 48));
 	}
 	else if (id == StyleId.TERMINAL)
 	{
@@ -313,20 +298,6 @@ fn void card_shadow(CardFrame* f)
 		float off   = look.shadow_offset * f.px;
 		float x_mul = id == StyleId.PAPER ? 0.45f : 0.55f;
 		soft_shadow(f.rect, f.radius, f.radius * f.zoom, off * x_mul, off, off * 0.55f, look.shadow);
-		if (id == StyleId.CLAY)
-		{
-			float glint_off = off * 0.45f;
-			s_rounded_rect(
-				{
-					.x = f.rect.x - glint_off * 0.55f,
-					.y = f.rect.y - glint_off,
-					.width = f.rect.width,
-					.height = f.rect.height,
-				},
-				f.radius,
-				theme::with_alpha(look.ornament, 104)
-			);
-		}
 	}
 	card_closed_back(f);
 }
@@ -640,7 +611,7 @@ fn void style_prepare_chrome(
 		eff_panel,
 		3.0f
 	);
-	out.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 78 : 150));
+	out.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 105 : 185));
 	out.scrim = base.scrim;
 	out.overlay_scrim = base.overlay_scrim;
 }
@@ -870,7 +841,7 @@ fn void style_finalize_card_look(CardLook* look, Theme* base, StyleId id)
 	RLColor body_bg   = style_card_body_bg(base, look.body);
 	RLColor title_bg  = style_card_title_bg(base, look.body, look.title);
 	RLColor cover_bg  = style_card_cover_bg(base, look.body, look.cover_bg);
-	RLColor editor_bg = (id == StyleId.CLAY || id == StyleId.TERMINAL) ? cover_bg : body_bg;
+	RLColor editor_bg = id == StyleId.TERMINAL ? cover_bg : body_bg;
 	RLColor alt_bg    = theme::mix(editor_bg, title_bg, 0.5f);
 	RLColor focus     = style_card_accent_safe(look.focus, body_bg, title_bg, editor_bg, alt_bg);
 	look.focus = focus;
@@ -941,12 +912,8 @@ fn StyleGeometry geometry_for_profile(StyleId id)
 			return classic_geometry();
 		case StyleId.PAPER:
 			return paper_geometry();
-		case StyleId.GLASS:
-			return glass_geometry();
 		case StyleId.BLUEPRINT:
 			return blueprint_geometry();
-		case StyleId.CLAY:
-			return clay_geometry();
 		case StyleId.TERMINAL:
 			return terminal_geometry();
 	}
@@ -966,12 +933,8 @@ fn void sync_chrome()
 				classic_profile_theme(base, &out);
 			case StyleId.PAPER:
 				paper_profile_theme(base, &out);
-			case StyleId.GLASS:
-				glass_profile_theme(base, &out);
 			case StyleId.BLUEPRINT:
 				blueprint_profile_theme(base, &out);
-			case StyleId.CLAY:
-				clay_profile_theme(base, &out);
 			case StyleId.TERMINAL:
 				terminal_profile_theme(base, &out);
 		}
@@ -1016,12 +979,8 @@ fn CardLook card_look()
 				g_card_look = classic_card_look(base);
 			case StyleId.PAPER:
 				g_card_look = paper_card_look(base);
-			case StyleId.GLASS:
-				g_card_look = glass_card_look(base);
 			case StyleId.BLUEPRINT:
 				g_card_look = blueprint_card_look(base);
-			case StyleId.CLAY:
-				g_card_look = clay_card_look(base);
 			case StyleId.TERMINAL:
 				g_card_look = terminal_card_look(base);
 		}
@@ -1049,12 +1008,8 @@ fn FolderLook folder_look()
 				look = classic_folder_look(base, shape);
 			case StyleId.PAPER:
 				look = paper_folder_look(base, shape);
-			case StyleId.GLASS:
-				look = glass_folder_look(base, shape);
 			case StyleId.BLUEPRINT:
 				look = blueprint_folder_look(base, shape);
-			case StyleId.CLAY:
-				look = clay_folder_look(base, shape);
 			case StyleId.TERMINAL:
 				look = terminal_folder_look(base, shape);
 		}
@@ -1082,12 +1037,8 @@ fn void begin_card_theme()
 				classic_card_theme(base, &out);
 			case StyleId.PAPER:
 				paper_card_theme(base, &out);
-			case StyleId.GLASS:
-				glass_card_theme(base, &out);
 			case StyleId.BLUEPRINT:
 				blueprint_card_theme(base, &out);
-			case StyleId.CLAY:
-				clay_card_theme(base, &out);
 			case StyleId.TERMINAL:
 				terminal_card_theme(base, &out);
 		}
@@ -1112,12 +1063,8 @@ fn void card_frame(CardFrame* frame)
 			classic_card_frame(frame);
 		case StyleId.PAPER:
 			paper_card_frame(frame);
-		case StyleId.GLASS:
-			glass_card_frame(frame);
 		case StyleId.BLUEPRINT:
 			blueprint_card_frame(frame);
-		case StyleId.CLAY:
-			clay_card_frame(frame);
 		case StyleId.TERMINAL:
 			terminal_card_frame(frame);
 	}
@@ -1136,12 +1083,8 @@ fn void card_cover(CardFrame* frame, Rect* glyph, bool* draw_glyph)
 			classic_card_cover(frame, glyph, draw_glyph);
 		case StyleId.PAPER:
 			paper_card_cover(frame, glyph, draw_glyph);
-		case StyleId.GLASS:
-			glass_card_cover(frame, glyph, draw_glyph);
 		case StyleId.BLUEPRINT:
 			blueprint_card_cover(frame, glyph, draw_glyph);
-		case StyleId.CLAY:
-			clay_card_cover(frame, glyph, draw_glyph);
 		case StyleId.TERMINAL:
 			terminal_card_cover(frame, glyph, draw_glyph);
 	}
@@ -1156,12 +1099,8 @@ fn void card_fold_overlay(CardFrame* frame)
 			classic_card_fold(frame);
 		case StyleId.PAPER:
 			paper_card_fold(frame);
-		case StyleId.GLASS:
-			glass_card_fold(frame);
 		case StyleId.BLUEPRINT:
 			blueprint_card_fold(frame);
-		case StyleId.CLAY:
-			clay_card_fold(frame);
 		case StyleId.TERMINAL:
 			terminal_card_fold(frame);
 	}
@@ -1176,12 +1115,8 @@ fn void panel_ornament(Rect r, float radius, bool modal)
 			classic_panel_ornament(r, radius, modal);
 		case StyleId.PAPER:
 			paper_panel_ornament(r, radius, modal);
-		case StyleId.GLASS:
-			glass_panel_ornament(r, radius, modal);
 		case StyleId.BLUEPRINT:
 			blueprint_panel_ornament(r, radius, modal);
-		case StyleId.CLAY:
-			clay_panel_ornament(r, radius, modal);
 		case StyleId.TERMINAL:
 			terminal_panel_ornament(r, radius, modal);
 	}
@@ -1195,12 +1130,8 @@ fn void folder_motif(FolderMotif* motif)
 			classic_folder_motif(motif);
 		case StyleId.PAPER:
 			paper_folder_motif(motif);
-		case StyleId.GLASS:
-			glass_folder_motif(motif);
 		case StyleId.BLUEPRINT:
 			blueprint_folder_motif(motif);
-		case StyleId.CLAY:
-			clay_folder_motif(motif);
 		case StyleId.TERMINAL:
 			terminal_folder_motif(motif);
 	}

@@ -64,7 +64,8 @@ fn void test_name_round_trips()
 			assert((int)fit_for_name(fit_name((SurfaceFit)i)) == i);
 		}
 		assert(card_style_name(CardStyle.PAPER).compare_to("paper") == 0);
-		assert(card_style_for_name("glass") == CardStyle.GLASS);
+		assert(card_style_for_name("glass") == CardStyle.FLAT);
+		assert(card_style_for_name("clay") == CardStyle.FLAT);
 		assert(card_style_for_name("blueprint") == CardStyle.BLUEPRINT);
 		assert(card_style_for_name("nope") == CardStyle.FLAT);
 		assert(folder_style_name(FolderStyle.EXPLORER).compare_to("explorer") == 0);
@@ -73,7 +74,8 @@ fn void test_name_round_trips()
 		assert(folder_style_for_name("nope") == FolderStyle.CLASSIC);
 		assert(style_profile_for_name("classic") == StyleProfile.MINIMAL);
 		assert(style_profile_for_name("paper") == StyleProfile.PAPER);
-		assert(style_profile_for_name("glass") == StyleProfile.GLASS);
+		assert(style_profile_for_name("glass") == StyleProfile.MINIMAL);
+		assert(style_profile_for_name("clay") == StyleProfile.MINIMAL);
 		assert(style_profile_for_name("blueprint") == StyleProfile.BLUEPRINT);
 		assert(style_profile_for_name("nope") == StyleProfile.MINIMAL);
 		String color = format_color(tmem, { 0x11, 0x22, 0x33, 255 });
@@ -113,7 +115,7 @@ fn void test_layer_precedence()
 			"/project",
 			settings::SettingLayer.PROJECT
 		);
-		assert(card_style() == CardStyle.GLASS);
+		assert(card_style() == CardStyle.FLAT);
 		assert(surface(SurfaceId.CARD).path.compare_to("/global/global.png") == 0);
 		assert(surface(SurfaceId.CARD).fit == SurfaceFit.TILE);
 		assert(math::abs(surface(SurfaceId.CARD).opacity - 0.8f) < 0.0001f);
@@ -171,8 +173,8 @@ fn void test_preset_override_order()
 			"/project",
 			settings::SettingLayer.PROJECT
 		);
-		assert(preset().compare_to("glass") == 0);
-		assert(card_style() == CardStyle.GLASS);
+		assert(preset().compare_to("classic") == 0);
+		assert(card_style() == CardStyle.FLAT);
 		assert(folder_style() == FolderStyle.CLASSIC);
 		assert(closed_height() == 130.0f);
 		clear_preset(settings::SettingLayer.PROJECT);
@@ -323,8 +325,8 @@ fn void test_setters_and_clear_layer()
 		defer skin::shutdown();
 		set_preset("paper", settings::SettingLayer.PROJECT);
 		assert(preset().compare_to("paper") == 0);
-		set_card_style(CardStyle.GLASS, settings::SettingLayer.PROJECT);
-		assert(card_style() == CardStyle.GLASS);
+		set_card_style(CardStyle.PAPER, settings::SettingLayer.PROJECT);
+		assert(card_style() == CardStyle.PAPER);
 		set_folder_style(FolderStyle.TRAY, settings::SettingLayer.PROJECT);
 		assert(folder_style() == FolderStyle.TRAY);
 		set_closed_height(500.0f, settings::SettingLayer.PROJECT);
@@ -663,15 +665,16 @@ fn void test_blueprint_preset_and_profile()
 		assert(folder_style() == FolderStyle.BOX);
 		assert(style_profile() == StyleProfile.BLUEPRINT);
 		set_preset("clay", settings::SettingLayer.PROJECT);
-		assert(card_style() == CardStyle.CLAY);
-		assert(style_profile() == StyleProfile.CLAY);
+		assert(preset().compare_to("classic") == 0);
+		assert(card_style() == CardStyle.FLAT);
+		assert(style_profile() == StyleProfile.MINIMAL);
 		set_preset("terminal", settings::SettingLayer.PROJECT);
 		assert(card_style() == CardStyle.TERMINAL);
 		assert(folder_style() == FolderStyle.BOX);
 		assert(style_profile() == StyleProfile.TERMINAL);
-		assert(card_style_for_name("clay") == CardStyle.CLAY);
+		assert(card_style_for_name("clay") == CardStyle.FLAT);
 		assert(card_style_for_name("terminal") == CardStyle.TERMINAL);
-		assert(style_profile_for_name("clay") == StyleProfile.CLAY);
+		assert(style_profile_for_name("clay") == StyleProfile.MINIMAL);
 		assert(style_profile_for_name("terminal") == StyleProfile.TERMINAL);
 	};
 }

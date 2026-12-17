@@ -204,7 +204,7 @@ fn void draw_folder_header(Rect band, String name, int card_count, bool collapse
 
 fn Rect folder_header_band(Rect bounds, Rect title, style::FolderLook look, float zoom, bool collapsed)
 {
-	float px = zoom > 0.0f ? 1.0f / zoom : 1.0f;
+	(void)zoom;
 	if (bounds.width <= 0.0f || title.height <= 0.0f) return {
 		.x = bounds.x,
 		.y = bounds.y,
@@ -213,14 +213,13 @@ fn Rect folder_header_band(Rect bounds, Rect title, style::FolderLook look, floa
 	};
 	if (look.tab)
 	{
-		float margin    = math::min(2.0f * px, bounds.width * 0.25f);
-		float available = math::max(0.0f, bounds.width - margin * 2.0f);
+		float available = bounds.width;
 		float max_w     = collapsed ? ui::pxf(220.0f) : math::min(bounds.width * 0.56f, ui::pxf(280.0f));
 		float tab_w     = math::min(bounds.width - ui::pxf(18.0f), math::max(max_w, ui::pxf(120.0f)));
 		if (tab_w < ui::pxf(72.0f) || bounds.width < ui::pxf(140.0f)) tab_w = available;
 		tab_w = math::clamp(tab_w, 0.0f, available);
 		return {
-			.x = bounds.x + margin,
+			.x = bounds.x,
 			.y = bounds.y,
 			.width = tab_w,
 			.height = title.height * 0.90f,
@@ -382,7 +381,6 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 	if (look.tab)
 	{
 		ui::rounded_rect(g.body, radius, look.body);
-		draw_folder_tab(g.header, radius, look.panel);
 		if (g.well_visible)
 		{
 			ui::rounded_rect(g.well, math::max(0.0f, radius * 0.75f), look.inset);
@@ -390,12 +388,10 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		if (show_images)
 		{
 			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, folder_surface_clip_radius(bounds, look, zoom));
-			skin::draw_world_top(
-				skin::SurfaceId.FOLDER_TITLE,
-				g.header,
-				zoom,
-				folder_surface_title_clip_radius(g.header, look, zoom)
-			);
+		}
+		if (look.border_enabled && g.body.width > 0.0f && g.body.height > 0.0f)
+		{
+			ui::rounded_rect_lines(g.body, radius, border_w, look.border);
 		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
@@ -412,9 +408,15 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 			.look = look,
 		};
 		style::folder_motif(&motif);
-		if (look.border_enabled && g.body.width > 0.0f && g.body.height > 0.0f)
+		draw_folder_tab(g.header, radius, look.panel);
+		if (show_images)
 		{
-			ui::rounded_rect_lines(g.body, radius, border_w, look.border);
+			skin::draw_world_top(
+				skin::SurfaceId.FOLDER_TITLE,
+				g.header,
+				zoom,
+				folder_surface_title_clip_radius(g.header, look, zoom)
+			);
 		}
 	}
 	else

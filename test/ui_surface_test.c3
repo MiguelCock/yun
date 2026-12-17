@@ -14,9 +14,7 @@ import yun::ui_surface_helpers;
 const String[] SURFACE_TEST_PRESETS = {
 	"classic",
 	"paper",
-	"glass",
 	"blueprint",
-	"clay",
 	"terminal",
 };
 

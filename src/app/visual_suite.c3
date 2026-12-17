@@ -48,19 +48,13 @@ const String[] VISUAL_STATE_NAMES = {
 	"grid-crosses",
 	"grid-diamonds",
 	"style-paper",
-	"style-glass",
 	"style-blueprint",
 	"panel-paper",
-	"panel-glass",
 	"panel-blueprint",
-	"style-clay",
 	"style-terminal",
-	"panel-clay",
 	"panel-terminal",
 	"style-paper-light",
-	"style-glass-light",
 	"style-blueprint-light",
-	"style-clay-light",
 	"style-terminal-light",
 	"panel-paper-light",
 	"folder-far",
@@ -75,7 +69,6 @@ const String[] VISUAL_STATE_NAMES = {
 	"grid-custom-dots",
 	"focus-git-panel",
 	"focus-connections",
-	"clay-far",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -972,36 +965,24 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 		case 26:
 			visual_suite_show_style(app, project, "paper");
 		case 27:
-			visual_suite_show_style(app, project, "glass");
-		case 28:
 			visual_suite_show_style(app, project, "blueprint");
-		case 29:
+		case 28:
 			visual_suite_show_style_panel(app, project, "paper");
-		case 30:
-			visual_suite_show_style_panel(app, project, "glass");
-		case 31:
+		case 29:
 			visual_suite_show_style_panel(app, project, "blueprint");
-		case 32:
-			visual_suite_show_style(app, project, "clay");
-		case 33:
+		case 30:
 			visual_suite_show_style(app, project, "terminal");
-		case 34:
-			visual_suite_show_style_panel(app, project, "clay");
-		case 35:
+		case 31:
 			visual_suite_show_style_panel(app, project, "terminal");
-		case 36:
+		case 32:
 			visual_suite_show_style_theme(app, project, "paper", "yun_light");
-		case 37:
-			visual_suite_show_style_theme(app, project, "glass", "yun_light");
-		case 38:
+		case 33:
 			visual_suite_show_style_theme(app, project, "blueprint", "yun_light");
-		case 39:
-			visual_suite_show_style_theme(app, project, "clay", "yun_light");
-		case 40:
+		case 34:
 			visual_suite_show_style_theme(app, project, "terminal", "yun_light");
-		case 41:
+		case 35:
 			visual_suite_show_style_panel_theme(app, project, "paper", "yun_light");
-		case 42:
+		case 36:
 			if (project.folders.len() > 0)
 			{
 				project.folders[0].collapsed = true;
@@ -1017,7 +998,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.camera.zoom = 0.10f;
 				app.canvas.target.zoom = 0.10f;
 			}
-		case 43:
+		case 37:
 			@pool()
 			{
 				String image_path = string::format(tmem, "%s/preview.png", (String)project.root);
@@ -1033,7 +1014,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					}
 				}
 			};
-		case 44:
+		case 38:
 			@pool()
 			{
 				String image_path = string::format(tmem, "%s/preview.png", (String)project.root);
@@ -1041,7 +1022,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				String[] items = { "Open File", "Rename", "Delete", "Cancel" };
 				app.context_menu.open_at({ 360.0f, 220.0f }, items);
 			};
-		case 45:
+		case 39:
 			@pool()
 			{
 				String app_path   = string::format(tmem, "%s/preview.png", (String)project.root);
@@ -1050,7 +1031,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				skin::set_surface_image(skin::SurfaceId.PANEL, panel_path, settings::SettingLayer.PROJECT);
 				app.palette.show();
 			};
-		case 46:
+		case 40:
 			@pool()
 			{
 				visual_suite_show_style(app, project, "paper");
@@ -1062,7 +1043,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
 			};
-		case 47:
+		case 41:
 			app.config.settings.set_bool(settings::SettingId.MINIMAP_ENABLED, true, settings::SettingLayer.GLOBAL);
 			app.config.settings.set_float(
 				settings::SettingId.MINIMAP_ZOOM_THRESHOLD,
@@ -1084,7 +1065,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					break;
 				}
 			}
-		case 48:
+		case 42:
 			app.config.settings.set_bool(settings::SettingId.ARROWS_ENABLED, true, settings::SettingLayer.GLOBAL);
 			app.config.settings.set_bool(settings::SettingId.ARROWS_RELATED_ONLY, false, settings::SettingLayer.GLOBAL);
 			app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, true, settings::SettingLayer.GLOBAL);
@@ -1101,7 +1082,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			if (project.folders.len() > 0) project.enter_folder(0);
 			project.layout();
 			visual_suite_fit_effective_cards(app, project, 84.0f);
-		case 49:
+		case 43:
 			app.config.settings.set_string(
 				settings::SettingId.CANVAS_CARD_LAYOUT,
 				"grid",
@@ -1112,7 +1093,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			for (sz i = 0; i < project.cards.len(); i++) project.cards[i].open = false;
 			project.layout();
 			visual_suite_fit_effective_cards(app, project, 48.0f);
-		case 50:
+		case 44:
 			app.config.settings.set_string(
 				settings::SettingId.CANVAS_GRID_STYLE,
 				"crosses",
@@ -1150,7 +1131,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 			app.canvas.camera.zoom = 0.5f;
 			app.canvas.target.zoom = 0.5f;
-		case 51:
+		case 45:
 			app.config.settings.set_string(
 				settings::SettingId.CANVAS_GRID_STYLE,
 				"dots",
@@ -1188,7 +1169,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 			app.canvas.camera.zoom = 0.5f;
 			app.canvas.target.zoom = 0.5f;
-		case 52:
+		case 46:
 			for (sz i = 0; i < project.cards.len(); i++)
 			{
 				if (project.cards[i].name.compare_to("demo.c3") == 0)
@@ -1201,7 +1182,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
 			app.git_panel.open();
-		case 53:
+		case 47:
 			for (sz i = 0; i < project.cards.len(); i++)
 			{
 				if (project.cards[i].name.compare_to("demo.c3") == 0)
@@ -1214,10 +1195,6 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
 			app.connections.show();
-		case 54:
-			visual_suite_show_style(app, project, "clay");
-			app.canvas.camera.zoom = 0.12f;
-			app.canvas.target.zoom = 0.12f;
 	}
 	return true;
 }

@@ -103,7 +103,7 @@ fn void paper_profile_theme(Theme* base, Theme* out)
 		4.5f
 	);
 	out.tooltip_shortcut_text = theme::ensure_contrast(panel_ink, out.tooltip_shortcut_bg, 4.5f);
-	out.shadow = theme::with_alpha(base.shadow, dark ? 195 : 108);
+	out.shadow = theme::with_alpha(base.shadow, dark ? 225 : 145);
 }
 
 fn StyleGeometry paper_geometry()
@@ -177,7 +177,7 @@ fn CardLook paper_card_look(Theme* base)
 		.ui_pressed = theme::mix(title, base.palette_orange, dark ? 0.36f : 0.28f),
 		.accent = accent,
 		.dirty = theme::ensure_contrast(theme::mix(base.card_dirty, base.palette_red, 0.25f), eff_title, 3.0f),
-		.shadow = theme::with_alpha(theme::mix(base.shadow, base.overlay, 0.25f), dark ? 205 : 112),
+		.shadow = theme::with_alpha(theme::mix(base.shadow, base.overlay, 0.25f), dark ? 230 : 150),
 		.role_secret = theme::ensure_contrast(theme::mix(base.palette_red, base.palette_rose, 0.25f), eff_body, 3.0f),
 		.role_image = theme::ensure_contrast(theme::mix(base.palette_teal, base.palette_blue, 0.35f), eff_body, 3.0f),
 		.role_document = theme::ensure_contrast(
@@ -542,7 +542,7 @@ fn FolderLook paper_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = label,
 		.label_text = label_text,
 		.accent = accent,
-		.shadow = theme::with_alpha(theme::mix(base.shadow, base.overlay, 0.20f), dark ? 190 : 104),
+		.shadow = theme::with_alpha(theme::mix(base.shadow, base.overlay, 0.20f), dark ? 225 : 145),
 		.sheet = sheet,
 		.highlight = theme::with_alpha(highlight_color, dark ? 90 : 85),
 		.led = accent,

@@ -621,9 +621,9 @@ fn String skin_item_description(SkinItem item)
 	switch (item)
 	{
 		case SkinItem.PRESET:
-			return "Style profile: Swiss classic, paper stationery, frosted glass, blueprint, soft clay, or CRT terminal. Follows the active theme palette and polarity.";
+			return "Style profile: Swiss classic, paper stationery, blueprint, or CRT terminal. Follows the active theme palette and polarity.";
 		case SkinItem.CARD_STYLE:
-			return "Card shell: Swiss flat, paper, glass, blueprint, clay, or terminal. Derived from the active theme palette and polarity.";
+			return "Card shell: Swiss flat, paper, blueprint, or terminal. Derived from the active theme palette and polarity.";
 		case SkinItem.FOLDER_STYLE:
 			return "Folder silhouette: classic, explorer file folder, desk letter tray, or archive box. Shell material follows the style.";
 		case SkinItem.CLOSED_HEIGHT:

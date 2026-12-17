@@ -144,19 +144,13 @@ expected=(
 	grid-crosses
 	grid-diamonds
 	style-paper
-	style-glass
 	style-blueprint
 	panel-paper
-	panel-glass
 	panel-blueprint
-	style-clay
 	style-terminal
-	panel-clay
 	panel-terminal
 	style-paper-light
-	style-glass-light
 	style-blueprint-light
-	style-clay-light
 	style-terminal-light
 	panel-paper-light
 	folder-far
@@ -171,7 +165,6 @@ expected=(
 	grid-custom-dots
 	focus-git-panel
 	focus-connections
-	clay-far
 )
 
 for name in "${expected[@]}"; do

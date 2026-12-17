@@ -936,7 +936,7 @@ fn void test_skin_page_reload_and_reset_actions()
 		p.selected = p.skin_row(SkinItem.RELOAD);
 		assert(p.selected >= 0);
 		p.change_skin(&cfg, 1, true, (String)root, null);
-		assert(skin::preset().compare_to("glass") == 0);
+		assert(skin::preset().compare_to("classic") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).image.compare_to("reload-card.png") == 0);
 		assert(skin::surface(skin::SurfaceId.CARD).path.compare_to((String)expected_image) == 0);
 		assert(math::abs(skin::surface(skin::SurfaceId.CARD).opacity - 0.6f) < 0.0001f);

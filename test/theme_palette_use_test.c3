@@ -17,9 +17,7 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/style/style.c3",
 	"src/style/classic.c3",
 	"src/style/paper.c3",
-	"src/style/glass.c3",
 	"src/style/blueprint.c3",
-	"src/style/clay.c3",
 	"src/style/terminal.c3",
 	"src/settings_panel/settings_panel.c3",
 	"src/settings_panel/draw.c3",
@@ -345,7 +343,7 @@ fn void test_link_roles_follow_theme_link_across_themes_and_presets() @test
 	{
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
-		String[] presets    = { "classic", "paper", "glass", "blueprint", "clay", "terminal" };
+		String[] presets    = { "classic", "paper", "blueprint", "terminal" };
 		RLColor first_link;
 		bool have_first     = false;
 		bool found_distinct = false;

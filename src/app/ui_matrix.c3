@@ -15,17 +15,13 @@ import yun::theme;
 const String[] MATRIX_PRESETS  = {
 	"classic",
 	"paper",
-	"glass",
 	"blueprint",
-	"clay",
 	"terminal",
 };
 const String[] MATRIX_CARDS    = {
 	"flat",
 	"paper",
-	"glass",
 	"blueprint",
-	"clay",
 	"terminal",
 };
 const String[] MATRIX_FOLDERS  = {

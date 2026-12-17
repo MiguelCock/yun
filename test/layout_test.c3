@@ -71,6 +71,7 @@ fn void test_folder_header_band_shapes()
 							fl_assert_inside(band, bounds);
 							if (look.tab)
 							{
+								assert(math::is_approx(band.x, bounds.x, 0.001f));
 								assert(band.width <= bounds.width + 0.001f);
 								assert(math::is_approx(band.height, title.height * 0.90f, 0.001f));
 							}
@@ -258,7 +259,7 @@ fn void test_folder_geometry_honors_corner_radius_setting()
 		defer test_support::reset_theme();
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
-		skin::set_preset("clay", settings::SettingLayer.PROJECT);
+		skin::set_preset("paper", settings::SettingLayer.PROJECT);
 		style::FolderLook look = style::folder_look();
 		Rect bounds            = { .x = 0.0f, .y = 0.0f, .width = 400.0f, .height = 260.0f };
 		ui::set_corner_radius(6.0f);

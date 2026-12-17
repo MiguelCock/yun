@@ -14,18 +14,14 @@ import yun::ui;
 const String[] TEST_PRESETS = {
 	"classic",
 	"paper",
-	"glass",
 	"blueprint",
-	"clay",
 	"terminal",
 };
 
 const skin::CardStyle[] TEST_CARD_STYLES = {
 	skin::CardStyle.FLAT,
 	skin::CardStyle.PAPER,
-	skin::CardStyle.GLASS,
 	skin::CardStyle.BLUEPRINT,
-	skin::CardStyle.CLAY,
 	skin::CardStyle.TERMINAL,
 };
 
@@ -231,20 +227,17 @@ fn void test_profiles_have_distinct_geometry() @test
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
 		float classic_radius;
-		float glass_radius;
-		float clay_radius;
+		float paper_radius;
 		float blueprint_radius;
 		for (usz i = 0; i < TEST_PRESETS.len; i++)
 		{
 			skin::set_preset(TEST_PRESETS[i], settings::SettingLayer.PROJECT);
 			StyleGeometry g = geometry();
 			if (TEST_PRESETS[i].compare_to("classic") == 0) classic_radius = g.card_radius;
-			if (TEST_PRESETS[i].compare_to("glass") == 0) glass_radius = g.card_radius;
-			if (TEST_PRESETS[i].compare_to("clay") == 0) clay_radius = g.card_radius;
+			if (TEST_PRESETS[i].compare_to("paper") == 0) paper_radius = g.card_radius;
 			if (TEST_PRESETS[i].compare_to("blueprint") == 0) blueprint_radius = g.card_radius;
 		}
-		assert(classic_radius < glass_radius);
-		assert(glass_radius < clay_radius);
+		assert(classic_radius < paper_radius);
 		assert(blueprint_radius == 0.0f);
 	};
 }
@@ -290,7 +283,7 @@ fn RLColor style_test_editor_bg(Theme* base, CardLook look, skin::CardStyle card
 	RLColor body_bg  = theme::blend(look.body, base.window_bg);
 	RLColor cover_bg = theme::blend(look.cover_bg, body_bg);
 	StyleId id       = style_card_id(card_style);
-	if (id == StyleId.CLAY || id == StyleId.TERMINAL) return cover_bg;
+	if (id == StyleId.TERMINAL) return cover_bg;
 	return body_bg;
 }
 
@@ -327,11 +320,6 @@ fn void test_card_title_ink_and_buttons_contrast_for_all_styles() @test
 				assert(theme::contrast(look.ui_text, look.ui_hover) >= 4.5f);
 				assert(theme::contrast(look.ui_text, look.ui_pressed) >= 4.5f);
 				assert(theme::contrast(look.dirty, title_bg) >= 3.0f);
-				if (style_card_id(TEST_CARD_STYLES[ci]) == StyleId.GLASS)
-				{
-					RLColor window_title = theme::blend(look.title, base.window_bg);
-					assert(!style_same_rgb(title_bg, window_title));
-				}
 			}
 		}
 	};
@@ -796,9 +784,7 @@ const String[] STYLE_RGB_AUDIT_FILES = {
 	"src/style/types.c3",
 	"src/style/classic.c3",
 	"src/style/paper.c3",
-	"src/style/glass.c3",
 	"src/style/blueprint.c3",
-	"src/style/clay.c3",
 	"src/style/terminal.c3",
 };
 
@@ -886,7 +872,7 @@ fn void test_all_styles_have_noticeable_shadows() @test
 		{
 			assert(theme::set_by_name(themes[t]));
 			bool light      = theme::base().light;
-			int chord_alpha = light ? 55 : 115;
+			int chord_alpha = light ? 100 : 180;
 			for (usz i = 0; i < TEST_CARD_STYLES.len; i++)
 			{
 				skin::set_card_style(TEST_CARD_STYLES[i], settings::SettingLayer.PROJECT);
@@ -942,4 +928,53 @@ fn void test_style_files_have_no_hardcoded_rgb_literals() @test
 			}
 		}
 	};
+}
+fn void test_shadow_layers_only_extend_down_and_right() @test
+{
+	Rect[] rects = {
+		{ .x = 10.0f, .y = 20.0f, .width = 120.0f, .height = 80.0f },
+		{ .x = -40.0f, .y = -30.0f, .width = 4.0f, .height = 4.0f },
+		{ .x = 0.0f, .y = 0.0f, .width = 640.0f, .height = 480.0f },
+	};
+	float[] offsets_true = { 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };
+	float[] spreads      = { 0.0f, 1.0f, 3.0f, 8.0f };
+	for (usz ri = 0; ri < rects.len; ri++)
+	{
+		Rect r = rects[ri];
+		for (usz oi = 0; oi < offsets_true.len; oi++)
+		{
+			float ox = offsets_true[oi];
+			float oy = offsets_true[oi];
+			for (usz si = 0; si < spreads.len; si++)
+			{
+				float spread = spreads[si] * 0.4f;
+				for (int layer = 1; layer <= 3; layer++)
+				{
+					float expand    = spread * (float)(layer - 1) * 0.5f;
+					Rect layer_rect = shadow_layer_rect(r, ox, oy, expand);
+					assert(layer_rect.x >= r.x + ox - 0.001f);
+					assert(layer_rect.y >= r.y + oy - 0.001f);
+					assert(layer_rect.x >= r.x - 0.001f);
+					assert(layer_rect.y >= r.y - 0.001f);
+					assert(math::is_approx(layer_rect.width, r.width + expand, 0.001f));
+					assert(math::is_approx(layer_rect.height, r.height + expand, 0.001f));
+					Rect right  = shadow_right_strip(r, ox, oy, expand);
+					Rect bottom = shadow_bottom_strip(r, ox, oy, expand);
+					assert(right.x >= r.x + r.width - 0.001f);
+					assert(right.y >= r.y + oy - 0.001f);
+					assert(bottom.x >= r.x + ox - 0.001f);
+					assert(bottom.y >= r.y + r.height - 0.001f);
+					float min_x = math::min(right.x, bottom.x);
+					float min_y = math::min(right.y, bottom.y);
+					float max_x = math::max(right.x + right.width, bottom.x + bottom.width);
+					float max_y = math::max(right.y + right.height, bottom.y + bottom.height);
+					assert(math::is_approx(min_x, r.x + math::min(r.width, ox), 0.001f));
+					assert(math::is_approx(min_y, r.y + math::min(r.height, oy), 0.001f));
+					assert(min_x >= r.x - 0.001f && min_y >= r.y - 0.001f);
+					assert(math::is_approx(max_x, layer_rect.x + layer_rect.width, 0.001f));
+					assert(math::is_approx(max_y, layer_rect.y + layer_rect.height, 0.001f));
+				}
+			}
+		}
+	}
 }
