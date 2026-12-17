@@ -94,7 +94,7 @@ fn void glass_profile_theme(Theme* base, Theme* out)
 		) && style_polarity_ok(base, out.header_bg) && style_polarity_ok(base, out.topbar_bg)) break;
 		tint = style_polar_surface(base, base.panel_bg, tint, 0.5f);
 	}
-	out.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 80 : 42));
+	out.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 130 : 66));
 	RLColor eff_out_panel = style_effective(out.panel_bg, base);
 	out.panel_dim = theme::ensure_contrast(theme::mix(out.panel_dim, out.panel_text, 0.12f), eff_out_panel, 3.2f);
 }
@@ -181,7 +181,7 @@ fn CardLook glass_card_look(Theme* base)
 		.ui_pressed = ui_pressed,
 		.accent = accent,
 		.dirty = dirty,
-		.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 70 : 36)),
+		.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 135 : 70)),
 		.role_secret = role_secret,
 		.role_image = role_image,
 		.role_document = role_document,
@@ -192,7 +192,7 @@ fn CardLook glass_card_look(Theme* base)
 		.cover_bg = cover_bg,
 		.cover_ink = cover_ink,
 		.radius = 16.0f,
-		.shadow_offset = 6.0f,
+		.shadow_offset = 7.0f,
 		.has_shadow = true,
 		.has_border = true,
 		.has_spine = true,
@@ -358,7 +358,7 @@ fn FolderLook glass_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = label,
 		.label_text = label_text,
 		.accent = accent_safe,
-		.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 65 : 34)),
+		.shadow = theme::with_alpha(base.shadow, (char)(style_is_dark(base) ? 130 : 66)),
 		.sheet = theme::with_alpha(style_polar_surface(base, base.panel_bg_alt, accent, 0.22f), 100),
 		.highlight = theme::with_alpha(glass_specular(base), (char)(style_is_dark(base) ? 105 : 140)),
 		.led = accent_safe,

@@ -225,6 +225,16 @@ fn RLVector2 Project.default_card_size(&self)
 	return editor::default_card_size(self.card_metrics);
 }
 
+fn void Project.set_card_open(&self, int index, bool open)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return;
+	if (self.cards[index].open == open) return;
+	self.cards[index].open = open;
+	int folder = self.cards[index].folder;
+	self.invalidate_folder_bounds(folder);
+	(void)self.layout_idle();
+}
+
 fn void Project.adjust_folder_card_count(&self, int folder, int delta)
 {
 	int current = folder;

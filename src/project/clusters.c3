@@ -174,7 +174,7 @@ fn Rect Project.compute_cluster_bounds(&self, int index)
 	for (sz i = 0; i < self.cards.len(); i++)
 	{
 		if (self.cards[i].folder != index) continue;
-		Rect r = self.cards[i].rect;
+		Rect r = self.cards[i].effective_rect();
 		if (!found)
 		{
 			min_x = r.x;
@@ -271,7 +271,7 @@ fn bool Project.content_bounds(&self, Rect* out)
 	for (sz i = 0; i < self.cards.len(); i++)
 	{
 		if (!self.card_visible((int)i)) continue;
-		Rect r = self.cards[i].rect;
+		Rect r = self.cards[i].effective_rect();
 		if (!found)
 		{
 			min_x = r.x;

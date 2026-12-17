@@ -39,11 +39,21 @@ The top bar shows the current mode:
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
 | Drop grabbed item | `Enter` or `Esc` |
 
-In `deck` and `fan` layouts, left/right skip whole diagonal card stacks and keep
-the vertical slot where possible; up/down continue through individual cards in
-the current stack. Grid layout keeps card-by-card movement.
+Directional movement first casts the selected item's full perpendicular span in
+that direction and chooses the nearest item or stack the band enters. If the
+band misses, it falls back to the nearest item or stack in that direction, so
+offset rows and folders remain reachable without weaving around the canvas.
 
-Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. Grid
+In `deck` and `fan` layouts, left/right group cards into stacks only when they
+overlap horizontally and are vertically overlapping or adjacent, and keep the
+vertical slot where possible; cards arranged side by side stay individually
+selectable, and folders above a row do not steal same-row movement. Up/down
+continue through individual cards in the current stack. Grid layout keeps
+card-by-card movement.
+
+Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. In
+`MOVE`, clicking or dragging changes selection and arrangement only; text
+cursor input is active only in `EDIT` (entered with `Enter` or `i`). Grid
 snapping applies after intentional movement; selecting or cancelling a grab
 does not move the card.
 
@@ -102,8 +112,11 @@ double-click) reveals its files and child folders while preserving each child
 folder's open or collapsed state, and re-flows the canvas when the expanded
 content would overlap its neighbours. The `+` tab expands or collapses a folder
 in place unless it needs space. The expanded content uses the folder's content
-bounds. Folder bodies are saved in the workspace, and older workspaces are
-re-laid out once when upgraded.
+bounds. Folder bounds and automatic layout use each card's visible size: closed
+cards contribute their folded height, while open cards contribute their full
+height. Folding or unfolding a card reflows the layout and updates folder sizes;
+changing the skin's closed-card height does the same. Folder bodies are saved in
+the workspace, and older workspaces are re-laid out once when upgraded.
 
 The camera fits visible content on first open, with a floor controlled by
 `canvas.fit_min_zoom`.

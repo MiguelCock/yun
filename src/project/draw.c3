@@ -374,12 +374,9 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 	bool show_images       = images && skin::show_image(image_selected);
 	if (look.shadow.a != 0)
 	{
-		float off = (float)ui::px(5) * px;
-		ui::rounded_rect(
-			{ .x = bounds.x + off, .y = bounds.y + off, .width = bounds.width, .height = bounds.height },
-			radius,
-			look.shadow
-		);
+		float off    = ui::pxf(6.0f) * px;
+		float spread = ui::pxf(3.0f) * px;
+		style::soft_shadow(bounds, radius, radius * zoom, off * 0.45f, off, spread, look.shadow);
 	}
 	float border_w = (look.blueprint ? 1.25f : 1.0f) * px;
 	if (look.tab)
