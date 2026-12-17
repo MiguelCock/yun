@@ -17,7 +17,9 @@ import yun::ui;
 
 const int PANEL_WIDTH         = 1000;
 const int ROW_HEIGHT          = 46;
-const int HEADER_HEIGHT       = 32;
+const int HEADER_HEIGHT       = 44;
+const int SECTION_DIVIDER_HEIGHT = 14;
+const int SCROLL_WHEEL_ROWS   = 3;
 const int PADDING             = 12;
 const int FIELD_HEIGHT        = 36;
 const int FOOTER_HEIGHT       = 64;
@@ -123,6 +125,8 @@ struct Row
 	settings::SettingPage page;
 	int grid_col;
 	float grid_y;
+	float divider_y;
+	bool section_end;
 }
 
 struct Panel
@@ -134,7 +138,8 @@ struct Panel
 	List{Row} rows;
 	Allocator allocator;
 	int selected;
-	int scroll;
+	float scroll_px;
+	float content_height;
 	bool editing;
 	char[EDIT_MAX + 1] edit_buf;
 	int edit_len;
@@ -144,9 +149,7 @@ struct Panel
 	bool consumed;
 	settings::SettingPage page;
 	KeyFilter key_filter;
-	int key_scroll;
 	int key_columns;
-	float key_content_height;
 	keymap::Keymap* keymap;
 	config::Config* config;
 	skin::SurfaceId skin_surface;
@@ -240,7 +243,8 @@ fn void Panel.init(&self, Allocator allocator)
 	self.query_len = 0;
 	self.query[0] = 0;
 	self.selected = 0;
-	self.scroll = 0;
+	self.scroll_px = 0.0f;
+	self.content_height = 0.0f;
 	self.editing = false;
 	self.edit_len = 0;
 	self.edit_buf[0] = 0;
@@ -250,9 +254,7 @@ fn void Panel.init(&self, Allocator allocator)
 	self.consumed = false;
 	self.page = settings::SettingPage.GENERAL;
 	self.key_filter = KeyFilter.ALL;
-	self.key_scroll = 0;
 	self.key_columns = 1;
-	self.key_content_height = 0.0f;
 	self.keymap = null;
 	self.config = null;
 	self.skin_surface = skin::SurfaceId.APP;
@@ -284,11 +286,11 @@ fn void Panel.show(&self)
 	self.query_len = 0;
 	self.query[0] = 0;
 	self.selected = 0;
-	self.scroll = 0;
+	self.scroll_px = 0.0f;
+	self.content_height = 0.0f;
 	self.editing = false;
 	self.capturing = false;
 	self.key_filter = KeyFilter.ALL;
-	self.key_scroll = 0;
 	self.key_columns = 1;
 	self.skin_editing = false;
 	self.skin_edit_len = 0;
@@ -438,27 +440,61 @@ fn void Panel.set_key_filter(&self, KeyFilter filter)
 	if (filter == self.key_filter) return;
 	self.key_filter = filter;
 	self.selected = 0;
-	self.key_scroll = 0;
+	self.scroll_px = 0.0f;
 	self.rebuild();
 }
 
-fn float row_grid_height(RowKind kind)
+fn float row_view_height(RowKind kind)
 {
 	if (kind == RowKind.HEADER) return (float)ui::px(HEADER_HEIGHT);
 	if (kind == RowKind.ACTION) return (float)ui::px(KEY_ACTION_HEIGHT);
-	return (float)ui::px(CARD_HEIGHT);
+	if (kind == RowKind.COMMAND) return (float)ui::px(CARD_HEIGHT);
+	return (float)ui::px(ROW_HEIGHT);
+}
+
+fn bool row_ends_section(List{Row}* rows, sz index)
+{
+	if (index >= rows.len()) return false;
+	RowKind kind = (*rows)[index].kind;
+	if (kind == RowKind.HEADER || kind == RowKind.ACTION) return false;
+	if (index + 1 >= rows.len()) return false;
+	RowKind next = (*rows)[index + 1].kind;
+	return next == RowKind.HEADER || next == RowKind.PAGE_RESET || next == RowKind.ACTION;
+}
+
+fn void Panel.layout_list(&self)
+{
+	float y       = 0.0f;
+	float divider = (float)ui::px(SECTION_DIVIDER_HEIGHT);
+	for (sz i = 0; i < self.rows.len(); i++)
+	{
+		Row* row        = self.rows.get_ref(i);
+		row.grid_y      = y;
+		row.divider_y   = 0.0f;
+		row.section_end = row_ends_section(&self.rows, i);
+		y += row_view_height(row.kind);
+		if (row.section_end)
+		{
+			row.divider_y = y + divider * 0.5f;
+			y += divider;
+		}
+	}
+	self.content_height = y;
 }
 
 fn void Panel.layout_keys(&self, int columns)
 {
 	if (columns < 1) columns = 1;
 	self.key_columns = columns;
-	float gap = (float)ui::px(CARD_GAP);
-	float y   = 0.0f;
-	int col   = 0;
+	float gap     = (float)ui::px(CARD_GAP);
+	float divider = (float)ui::px(SECTION_DIVIDER_HEIGHT);
+	float y       = 0.0f;
+	int col       = 0;
 	for (sz i = 0; i < self.rows.len(); i++)
 	{
-		Row* row = self.rows.get_ref(i);
+		Row* row        = self.rows.get_ref(i);
+		row.section_end = false;
+		row.divider_y   = 0.0f;
 		if (row.kind == RowKind.HEADER || row.kind == RowKind.ACTION)
 		{
 			if (col > 0)
@@ -466,9 +502,17 @@ fn void Panel.layout_keys(&self, int columns)
 				y += (float)ui::px(CARD_HEIGHT) + gap;
 				col = 0;
 			}
+			if (i > 0 && row_ends_section(&self.rows, i - 1))
+			{
+				Row* prev         = self.rows.get_ref(i - 1);
+				float prev_bottom = prev.grid_y + row_view_height(prev.kind);
+				prev.section_end  = true;
+				prev.divider_y    = (prev_bottom + y + divider) * 0.5f;
+				y += divider;
+			}
 			row.grid_col = 0;
 			row.grid_y = y;
-			y += row_grid_height(row.kind) + gap;
+			y += row_view_height(row.kind) + gap;
 			continue;
 		}
 		row.grid_col = col;
@@ -481,7 +525,7 @@ fn void Panel.layout_keys(&self, int columns)
 		}
 	}
 	if (col > 0) y += (float)ui::px(CARD_HEIGHT) + gap;
-	self.key_content_height = y > gap ? y - gap : 0.0f;
+	self.content_height = y > gap ? y - gap : 0.0f;
 }
 
 fn int Panel.grid_columns(&self)
@@ -809,6 +853,7 @@ fn void Panel.rebuild(&self)
 			}
 		}
 	}
+	if (self.page != settings::SettingPage.KEYS) self.layout_list();
 	self.clamp_selection();
 }
 
@@ -1361,13 +1406,37 @@ fn void Panel.reset_skin_selected(
 	if (notifier != null) notifier.push("Skin override cleared");
 }
 
+fn float clamp_list_scroll(float scroll, float content_height, float view)
+{
+	if (view <= 0.0f) return 0.0f;
+	float max_scroll = content_height - view;
+	if (max_scroll < 0.0f) max_scroll = 0.0f;
+	if (scroll < 0.0f) return 0.0f;
+	if (scroll > max_scroll) return max_scroll;
+	return scroll;
+}
+
+fn float reveal_list_scroll(float scroll, float top, float bottom, float view)
+{
+	if (view <= 0.0f) return 0.0f;
+	if (top < scroll) return top;
+	if (bottom > scroll + view) return bottom - view;
+	return scroll;
+}
+
+fn float scroll_list_by(float scroll, float wheel_delta, float step, float content_height, float view)
+{
+	return clamp_list_scroll(scroll - wheel_delta * step, content_height, view);
+}
+
 fn void Panel.clamp_selection(&self)
+
 {
 	int rows = (int)self.rows.len();
 	if (rows == 0)
 	{
 		self.selected = 0;
-		self.scroll = 0;
+		self.scroll_px = 0.0f;
 		return;
 	}
 	if (self.selected < 0) self.selected = 0;
@@ -1376,13 +1445,9 @@ fn void Panel.clamp_selection(&self)
 	self.clamp_scroll();
 }
 
-fn void Panel.clamp_key_scroll_bounds(&self)
+fn void Panel.clamp_scroll_bounds(&self)
 {
-	float view       = self.keys_view_height();
-	float max_scroll = self.key_content_height - view;
-	if (max_scroll < 0.0f) max_scroll = 0.0f;
-	if ((float)self.key_scroll > max_scroll) self.key_scroll = (int)max_scroll;
-	if (self.key_scroll < 0) self.key_scroll = 0;
+	self.scroll_px = clamp_list_scroll(self.scroll_px, self.content_height, self.view_height());
 }
 
 fn void Panel.reveal_selected(&self)
@@ -1390,16 +1455,8 @@ fn void Panel.reveal_selected(&self)
 	int index = self.selected_row();
 	if (index < 0) return;
 	float top    = self.rows[index].grid_y;
-	float bottom = top + row_grid_height(self.rows[index].kind);
-	float view   = self.keys_view_height();
-	if (top < (float)self.key_scroll)
-	{
-		self.key_scroll = (int)top;
-	}
-	else if (bottom > (float)self.key_scroll + view)
-	{
-		self.key_scroll = (int)(bottom - view);
-	}
+	float bottom = top + row_view_height(self.rows[index].kind);
+	self.scroll_px = reveal_list_scroll(self.scroll_px, top, bottom, self.view_height());
 }
 
 fn float Panel.rows_view_height(&self)
@@ -1409,11 +1466,6 @@ fn float Panel.rows_view_height(&self)
 	return height > 0.0f ? height : 0.0f;
 }
 
-fn float row_view_height(RowKind kind)
-{
-	return (float)ui::px(kind == RowKind.HEADER ? HEADER_HEIGHT : ROW_HEIGHT);
-}
-
 fn bool row_fits_viewport(float y, float row_height, float limit)
 {
 	return y < limit && y + row_height <= limit + 0.5f;
@@ -1421,31 +1473,9 @@ fn bool row_fits_viewport(float y, float row_height, float limit)
 
 fn void Panel.clamp_scroll(&self)
 {
-	if (self.page == settings::SettingPage.KEYS)
-	{
-		self.clamp_key_scroll_bounds();
-		self.reveal_selected();
-		return;
-	}
-	int rows = (int)self.rows.len();
-	if (rows == 0)
-	{
-		self.scroll = 0;
-		return;
-	}
-	if (self.selected < 0) self.selected = 0;
-	if (self.selected >= rows) self.selected = rows - 1;
-	if (self.scroll < 0) self.scroll = 0;
-	if (self.scroll >= rows) self.scroll = rows - 1;
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	float view = self.rows_view_height();
-	while (self.scroll < self.selected)
-	{
-		float used = 0.0f;
-		for (int i = self.scroll; i <= self.selected; i++) used += row_view_height(self.rows[i].kind);
-		if (used <= view + 0.5f) break;
-		self.scroll++;
-	}
+	self.clamp_scroll_bounds();
+	self.reveal_selected();
+	self.clamp_scroll_bounds();
 }
 
 fn void Panel.move_selection(&self, int delta)
@@ -1470,6 +1500,45 @@ fn void Panel.move_selection(&self, int delta)
 	}
 	self.selected = current;
 	self.clamp_scroll();
+}
+
+fn int Panel.visible_selection_rows(&self)
+{
+	float view = self.view_height();
+	if (view <= 0.0f) return 1;
+	int rows = (int)(view / (float)ui::px(ROW_HEIGHT));
+	return rows < 1 ? 1 : rows;
+}
+
+fn void Panel.move_selection_page(&self, int dir)
+{
+	self.move_selection(dir * self.visible_selection_rows());
+}
+
+fn void Panel.move_selection_edge(&self, bool end)
+{
+	int rows = (int)self.rows.len();
+	if (rows == 0) return;
+	if (end)
+	{
+		for (int i = rows - 1; i >= 0; i--)
+		{
+			if (self.rows[i].kind == RowKind.HEADER) continue;
+			self.selected = i;
+			self.clamp_scroll();
+			return;
+		}
+	}
+	else
+	{
+		for (int i = 0; i < rows; i++)
+		{
+			if (self.rows[i].kind == RowKind.HEADER) continue;
+			self.selected = i;
+			self.clamp_scroll();
+			return;
+		}
+	}
 }
 
 fn void Panel.move_keys_horizontal(&self, int dir)
@@ -1532,7 +1601,7 @@ fn void Panel.move_keys_vertical(&self, int dir)
 
 fn void Panel.move_keys_page(&self, int dir)
 {
-	float page = self.keys_view_height();
+	float page = self.view_height();
 	int steps  = (int)(page / ((float)ui::px(CARD_HEIGHT + CARD_GAP)));
 	if (steps < 1) steps = 1;
 	for (int i = 0; i < steps; i++) self.move_keys_vertical(dir);
@@ -1794,22 +1863,6 @@ fn float Panel.list_y(&self)
 	return field.y + field.height + (float)ui::px(6);
 }
 
-fn int Panel.visible_rows(&self)
-{
-	float view = self.rows_view_height();
-	if (view <= 0.0f) return 1;
-	float used = 0.0f;
-	int count  = 0;
-	for (int i = self.scroll; i < (int)self.rows.len(); i++)
-	{
-		float height = row_view_height(self.rows[i].kind);
-		if (used + height > view + 0.5f) break;
-		used += height;
-		count++;
-	}
-	return count > 0 ? count : 1;
-}
-
 fn float Panel.keys_list_top(&self)
 {
 	return self.list_y() + (float)ui::px(KEY_FILTER_HEIGHT + KEY_FILTER_GAP);
@@ -1821,6 +1874,35 @@ fn float Panel.keys_view_height(&self)
 	float footer = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
 	float height = footer - self.keys_list_top();
 	return height > 1.0f ? height : 1.0f;
+}
+
+fn float Panel.list_top(&self)
+{
+	return self.page == settings::SettingPage.KEYS ? self.keys_list_top() : self.list_y();
+}
+
+fn float Panel.view_height(&self)
+{
+	return self.page == settings::SettingPage.KEYS ? self.keys_view_height() : self.rows_view_height();
+}
+
+fn float Panel.list_limit(&self)
+{
+	Rect panel = self.panel_rect();
+	return panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
+}
+
+fn Rect Panel.scroll_track(&self)
+{
+	Rect panel  = self.panel_rect();
+	float top   = self.list_top();
+	float limit = self.list_limit();
+	return {
+		.x = panel.x + panel.width - (float)ui::px(6),
+		.y = top,
+		.width = (float)ui::px(3),
+		.height = math::max(0.0f, limit - top),
+	};
 }
 
 fn Rect Panel.filter_rect(&self, int filter)
@@ -1853,7 +1935,7 @@ fn Rect Panel.key_rect(&self, int index)
 	Rect panel = self.panel_rect();
 	if (index < 0 || index >= (int)self.rows.len()) return { .x = panel.x, .y = panel.y };
 	Row row     = self.rows[index];
-	float top   = self.keys_list_top() + row.grid_y - (float)self.key_scroll;
+	float top   = self.keys_list_top() + row.grid_y - self.scroll_px;
 	float width = panel.width - (float)ui::px(PADDING * 2);
 	if (row.kind == RowKind.HEADER)
 	{
@@ -1951,9 +2033,8 @@ fn void Panel.set_page(&self, settings::SettingPage page)
 	self.query_len = 0;
 	self.query[0] = 0;
 	self.selected = 0;
-	self.scroll = 0;
+	self.scroll_px = 0.0f;
 	self.key_filter = KeyFilter.ALL;
-	self.key_scroll = 0;
 	self.rebuild();
 }
 
@@ -1976,16 +2057,14 @@ fn int Panel.row_at(&self, RLVector2 mouse)
 	Rect panel = self.panel_rect();
 	if (mouse[0] < panel.x || mouse[0] > panel.x + panel.width) return -1;
 	if (self.page == settings::SettingPage.KEYS) return self.key_row_at(mouse);
-	float y     = self.list_y();
-	float limit = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
-	int index   = self.scroll;
-	while (index < (int)self.rows.len())
+	float top   = self.list_top();
+	float limit = self.list_limit();
+	if (mouse[1] < top || mouse[1] > limit) return -1;
+	for (int i = 0; i < (int)self.rows.len(); i++)
 	{
-		float h = row_view_height(self.rows[index].kind);
-		if (mouse[1] >= y && mouse[1] < y + h && mouse[1] < limit) return index;
-		y += h;
-		if (y > limit) break;
-		index++;
+		float y = top + self.rows[i].grid_y - self.scroll_px;
+		float h = row_view_height(self.rows[i].kind);
+		if (mouse[1] >= y && mouse[1] < y + h) return i;
 	}
 	return -1;
 }
@@ -1995,8 +2074,7 @@ fn void Panel.clear_query(&self)
 	self.query_len = 0;
 	self.query[0] = 0;
 	self.selected = 0;
-	self.scroll = 0;
-	self.key_scroll = 0;
+	self.scroll_px = 0.0f;
 	self.rebuild();
 }
 
@@ -2056,6 +2134,10 @@ fn void Panel.update(
 			self.layout_keys(columns);
 			self.clamp_scroll();
 		}
+	}
+	else
+	{
+		self.clamp_scroll_bounds();
 	}
 
 	if (!project_open && self.scope == settings::SettingLayer.PROJECT) self.scope = settings::SettingLayer.GLOBAL;
@@ -2307,6 +2389,26 @@ fn void Panel.update(
 			self.consumed = true;
 			self.move_selection(-1);
 		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_UP))
+		{
+			self.consumed = true;
+			self.move_selection_page(-1);
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_DOWN))
+		{
+			self.consumed = true;
+			self.move_selection_page(1);
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.HOME))
+		{
+			self.consumed = true;
+			self.move_selection_edge(false);
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.END))
+		{
+			self.consumed = true;
+			self.move_selection_edge(true);
+		}
 	}
 
 	if (keymap.pressed((int)commands::CommandId.SETTINGS_SCOPE_TOGGLE, commands::CTX_SETTINGS))
@@ -2437,18 +2539,16 @@ fn void Panel.update(
 	}
 
 	float wheel = rl::get_mouse_wheel_move();
-	if (keys_page)
+	if (wheel > 0.0f || wheel < 0.0f)
 	{
-		if (wheel > 0.0f || wheel < 0.0f)
-		{
-			self.key_scroll -= (int)(wheel * (float)ui::px(CARD_HEIGHT));
-			self.clamp_key_scroll_bounds();
-		}
-	}
-	else
-	{
-		if (wheel > 0.0f) self.move_selection(-1);
-		if (wheel < 0.0f) self.move_selection(1);
+		self.scroll_px = scroll_list_by(
+			self.scroll_px,
+			wheel,
+			(float)ui::px(ROW_HEIGHT * SCROLL_WHEEL_ROWS),
+			self.content_height,
+			self.view_height()
+		);
+		self.consumed = true;
 	}
 
 	int row = self.row_at(mouse);

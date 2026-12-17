@@ -623,6 +623,14 @@ fn void style_prepare_chrome(
 	out.overlay_scrim = base.overlay_scrim;
 }
 
+fn RLColor style_editor_placeholder_color(Theme* base, RLColor editor_bg, RLColor ink)
+{
+	float mix_amount    = base.light ? 0.24f : 0.22f;
+	RLColor placeholder = theme::mix(editor_bg, ink, mix_amount);
+	placeholder[3]      = 255;
+	return theme::ensure_contrast(placeholder, editor_bg, 1.45f);
+}
+
 fn void style_prepare_content_theme(
 	Theme* base,
 	Theme* out,
@@ -663,7 +671,7 @@ fn void style_prepare_content_theme(
 	out.card_text = ink;
 	out.card_dirty = style_contrast2(base.card_dirty, title_bg, body_bg, 3.0f);
 	out.editor_text = ink;
-	out.editor_placeholder = dim;
+	out.editor_placeholder = style_editor_placeholder_color(base, editor_bg, ink);
 
 	out.editor_gutter_bg = theme::mix(editor_bg, title_bg, 0.45f);
 	RLColor gutter_bg     = out.editor_gutter_bg;

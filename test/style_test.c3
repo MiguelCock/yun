@@ -992,3 +992,46 @@ fn void test_shadow_world_px_stays_screen_constant_across_zoom() @test
 	assert(math::is_approx(shadow_world_px(0.0f, 1.0f), 1.0f, 0.001f));
 	assert(math::is_approx(shadow_world_px(2.0f, 0.0f), 2.0f, 0.001f));
 }
+
+fn void test_editor_placeholder_is_subtle_and_polar() @test
+{
+	@pool()
+	{
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		String[2] themes = { "yun_dark", "yun_light" };
+		for (usz ti = 0; ti < themes.len; ti++)
+		{
+			assert(theme::set_by_name(themes[ti]));
+			bool light = theme::base().light;
+			for (usz si = 0; si < TEST_CARD_STYLES.len; si++)
+			{
+				skin::set_card_style(TEST_CARD_STYLES[si], settings::SettingLayer.PROJECT);
+				begin_card_theme();
+				Theme* t          = theme::current();
+				Theme* base       = theme::base();
+				RLColor editor_bg = style_card_body_bg(base, t.card_body);
+				float ratio       = theme::contrast(t.editor_placeholder, editor_bg);
+				assert(ratio >= 1.35f && ratio <= 2.6f);
+				float bg_l       = theme::luminance(editor_bg);
+				float fg_l       = theme::luminance(t.editor_text);
+				float placeholder_l = theme::luminance(t.editor_placeholder);
+				assert(theme::contrast(t.editor_placeholder, editor_bg) < theme::contrast(
+					t.editor_placeholder,
+					t.editor_text
+				));
+				if (light)
+				{
+					assert(placeholder_l < bg_l && placeholder_l > fg_l);
+				}
+				else
+				{
+					assert(placeholder_l > bg_l && placeholder_l < fg_l);
+				}
+				end_card_theme();
+			}
+		}
+	};
+}

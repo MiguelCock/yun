@@ -859,7 +859,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.cluster_text = mix(spec.fg, spec.accent, 0.45f);
 
 	t.editor_text = spec.fg;
-	t.editor_placeholder = mix(spec.bg, spec.fg, 0.30f);
+	t.editor_placeholder = ensure_contrast(mix(spec.bg, spec.fg, spec.light ? 0.24f : 0.22f), spec.bg, 1.45f);
 	t.editor_caret = ensure_contrast(spec.cursor, spec.surface, 3.0f);
 	t.editor_gutter_bg = mix(spec.bg, spec.surface, 0.5f);
 	t.editor_gutter_text = mix(spec.bg, spec.fg, 0.45f);

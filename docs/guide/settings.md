@@ -4,7 +4,10 @@
 
 Open Settings with `Ctrl+,`, the top-bar settings icon, or the command
 palette. Settings are grouped into General, Appearance, Editor, Canvas,
-Integrations, Keys, Console, Advanced, and Skin.
+Integrations, Keys, Console, Advanced, and Skin. Every page scrolls with the
+mouse wheel and shows a scrollbar when content overflows; section headings are
+accent-colored and divided from the next section. `Page Up`/`Page Down` and
+`Home`/`End` move through the selected list.
 
 ## Config layers
 
