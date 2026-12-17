@@ -2023,6 +2023,13 @@ fn void ImportIndex.ensure_module_index(&self)
 	self.module_index_valid = true;
 }
 
+fn bool same_import_statement(ImportRef* a, ImportRef* b)
+{
+	return a.angled == b.angled && a.line == b.line && a.column == b.column && a.specifier.compare_to(
+		b.specifier
+	) == 0 && a.kind.compare_to(b.kind) == 0;
+}
+
 fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[] all_files, CardImports* file)
 {
 	language::Language language = language::language_for_path((String)file.path);
@@ -2034,11 +2041,28 @@ fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[]
 	roots_for(tmem, ctx.root, (String)file.path, &roots);
 	String[] root_view = roots.entries[0:roots.len()];
 
-	List{ImportRef} next;
-	next.init(self.allocator);
+	List{ImportRef} statements;
+	statements.init(self.allocator);
 	for (sz r = 0; r < file.imports.len(); r++)
 	{
 		ImportRef* ref = &file.imports[r];
+		bool seen      = false;
+		for (sz s = 0; s < statements.len(); s++)
+		{
+			if (same_import_statement(ref, statements.get_ref(s)))
+			{
+				seen = true;
+				break;
+			}
+		}
+		if (!seen) statements.push(*ref);
+	}
+
+	List{ImportRef} next;
+	next.init(self.allocator);
+	for (sz r = 0; r < statements.len(); r++)
+	{
+		ImportRef* ref = statements.get_ref(r);
 		List{String} targets;
 		targets.init(tmem);
 		bool ok = resolve_import_with_index(
@@ -2087,6 +2111,7 @@ fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[]
 		}
 		targets.free();
 	}
+	statements.free();
 	free_refs(self.allocator, &file.imports);
 	file.imports.free();
 	file.imports = next;
