@@ -222,6 +222,12 @@ fn void State.cancel_in_flight(&self)
 	self.clear_patch_file();
 }
 
+fn void State.clear_diff(&self)
+{
+	self.diff.destroy();
+	self.diff.init(self.allocator);
+}
+
 fn void State.set_project(&self, String root)
 {
 	self.cancel_in_flight();
@@ -229,6 +235,7 @@ fn void State.set_project(&self, String root)
 	self.project_root = root.len > 0 ? root.copy(self.allocator) : "";
 	if (self.repo_root.len > 0) self.repo_root.free(self.allocator);
 	self.repo_root = "";
+	self.clear_diff();
 	self.clear_status();
 	self.clear_branches();
 	self.clear_history();

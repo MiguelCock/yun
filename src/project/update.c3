@@ -578,10 +578,25 @@ fn void Project.refresh_sleep(&self, Rect visible, float zoom)
 		self.cards[i].sleeping = !wake;
 		if (wake)
 		{
+			if (self.cards[i].buffer_unloaded)
+			{
+				self.cards[i].buffer_unloaded = false;
+				if (self.cards[i].open && !self.cards[i].missing)
+				{
+					editor::ensure_buffer(&self.cards[i], self.allocator);
+				}
+			}
 			awake++;
 		}
 		else
 		{
+			if (self.cards[i].buffer && !self.cards[i].dirty && !is_focused)
+			{
+				if (editor::unload_buffer(&self.cards[i], self.allocator))
+				{
+					self.cards[i].buffer_unloaded = true;
+				}
+			}
 			asleep++;
 		}
 	}

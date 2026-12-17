@@ -557,16 +557,19 @@ fn void Panel.stage_selected(&self, State* git, double now)
 	if (!row) return;
 	GitEntry* entry = self.entry_for(git, row.entry);
 	if (!entry) return;
-	String[] paths = alloc::new_array(tmem, String, 1);
-	paths[0] = entry.path;
-	if (row.kind == PanelRowKind.FILE_STAGED)
+	@pool()
 	{
-		(void)git.unstage(paths);
-	}
-	else if (row.kind == PanelRowKind.FILE_UNSTAGED || row.kind == PanelRowKind.FILE_UNTRACKED)
-	{
-		(void)git.stage(paths);
-	}
+		String[] paths = alloc::new_array(tmem, String, 1);
+		paths[0] = entry.path;
+		if (row.kind == PanelRowKind.FILE_STAGED)
+		{
+			(void)git.unstage(paths);
+		}
+		else if (row.kind == PanelRowKind.FILE_UNSTAGED || row.kind == PanelRowKind.FILE_UNTRACKED)
+		{
+			(void)git.stage(paths);
+		}
+	};
 	git.mark_dirty(now);
 }
 
@@ -616,16 +619,19 @@ fn void Panel.stage_all(&self, State* git, double now, bool staged)
 {
 	int count = count_paths(git, staged);
 	if (count == 0) return;
-	String[] paths = alloc::new_array(tmem, String, count);
-	fill_paths(git, staged, paths);
-	if (staged)
+	@pool()
 	{
-		(void)git.unstage(paths);
-	}
-	else
-	{
-		(void)git.stage(paths);
-	}
+		String[] paths = alloc::new_array(tmem, String, count);
+		fill_paths(git, staged, paths);
+		if (staged)
+		{
+			(void)git.unstage(paths);
+		}
+		else
+		{
+			(void)git.stage(paths);
+		}
+	};
 	git.mark_dirty(now);
 }
 
@@ -685,9 +691,12 @@ fn void Panel.confirm_discard(&self, State* git, double now)
 		}
 		else if (row.kind == PanelRowKind.FILE_UNSTAGED)
 		{
-			String[] paths = alloc::new_array(tmem, String, 1);
-			paths[0] = entry.path;
-			(void)git.discard(paths);
+			@pool()
+			{
+				String[] paths = alloc::new_array(tmem, String, 1);
+				paths[0] = entry.path;
+				(void)git.discard(paths);
+			};
 		}
 	}
 	self.confirm_open = false;

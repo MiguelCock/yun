@@ -349,7 +349,7 @@ fn int lsp_stderr_main(void* arg)
 			}
 			else if (chunk[i] != '\r')
 			{
-				line.append_char(chunk[i]);
+				if (line.len() < 4096) line.append_char(chunk[i]);
 			}
 		}
 	}
@@ -409,11 +409,23 @@ fn void LspClient.stop(&self)
 	}
 	if (self.incoming)
 	{
+		while (true)
+		{
+			String? queued = self.incoming.try_pop();
+			if (catch err = queued) break;
+			queued.free(mem);
+		}
 		self.incoming.destroy();
 		self.incoming = null;
 	}
 	if (self.errors)
 	{
+		while (true)
+		{
+			String? queued = self.errors.try_pop();
+			if (catch err = queued) break;
+			queued.free(mem);
+		}
 		self.errors.destroy();
 		self.errors = null;
 	}

@@ -2121,14 +2121,14 @@ fn void ImportIndex.resolve_file(&self, project::Project* project, CardImports[]
 
 fn void ImportIndex.resolve_all(&self, project::Project* project)
 {
-	@pool()
+	CardImports[] all_files = self.files.entries[0:self.files.len()];
+	for (sz i = 0; i < self.files.len(); i++)
 	{
-		CardImports[] all_files = self.files.entries[0:self.files.len()];
-		for (sz i = 0; i < self.files.len(); i++)
+		@pool()
 		{
 			self.resolve_file(project, all_files, &self.files[i]);
-		}
-	};
+		};
+	}
 	self.edges_dirty = true;
 }
 

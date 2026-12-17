@@ -583,15 +583,16 @@ fn String ConsolePanel.selection_text(&self, Console* console, Allocator allocat
 
 fn void ConsolePanel.copy_selection_or_all(&self, Console* console)
 {
-	String selected = self.selection_text(console, tmem);
-	if (selected.len > 0)
+	@pool()
 	{
-		rl::set_clipboard_text(selected.zstr_tcopy());
-	}
-	else
-	{
-		self.copy_output(console);
-	}
+		String selected = self.selection_text(console, tmem);
+		if (selected.len > 0)
+		{
+			rl::set_clipboard_text(selected.zstr_tcopy());
+			return;
+		}
+	};
+	self.copy_output(console);
 }
 
 fn int ConsolePanel.max_scroll(&self, Console* console, EditorMetrics metrics)
