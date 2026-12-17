@@ -58,6 +58,60 @@ fn void s_rounded_rect_lines(Rect r, float radius, float thickness, RLColor colo
 	rl::draw_rectangle_rounded_lines_ex(r, s_roundness(r, radius), 16, thickness, color);
 }
 
+fn void soft_shadow(
+	Rect r,
+	float radius,
+	float screen_radius,
+	float offset_x,
+	float offset_y,
+	float spread,
+	RLColor color
+)
+{
+	int base_alpha = (int)color[3] & 0xFF;
+	if (base_alpha <= 0) return;
+	if (radius <= 0.0f || screen_radius <= 2.5f)
+	{
+		(void)spread;
+		if (offset_x > 0.0f && offset_y > 0.0f)
+		{
+			rl::draw_rectangle_rec(
+				{ .x = r.x + r.width, .y = r.y + offset_y, .width = offset_x, .height = r.height },
+				color
+			);
+			rl::draw_rectangle_rec(
+				{ .x = r.x + offset_x, .y = r.y + r.height, .width = r.width, .height = offset_y },
+				color
+			);
+			return;
+		}
+		rl::draw_rectangle_rec(
+			{ .x = r.x + offset_x, .y = r.y + offset_y, .width = r.width, .height = r.height },
+			color
+		);
+		return;
+	}
+	for (int layer = 3; layer >= 1; layer--)
+	{
+		float expand  = spread * (float)(layer - 1) * 0.5f;
+		float scale   = layer == 1 ? 0.50f : (layer == 2 ? 0.32f : 0.20f);
+		RLColor shade = color;
+		int alpha     = (int)((float)base_alpha * scale);
+		if (alpha > 255) alpha = 255;
+		shade[3] = (char)alpha;
+		s_rounded_rect(
+			{
+				.x = r.x + offset_x - expand,
+				.y = r.y + offset_y - expand,
+				.width = r.width + expand * 2.0f,
+				.height = r.height + expand * 2.0f,
+			},
+			radius + expand,
+			shade
+		);
+	}
+}
+
 fn void s_rounded_top(Rect r, float radius, RLColor color)
 {
 	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
@@ -258,11 +312,7 @@ fn void card_shadow(CardFrame* f)
 		StyleId id  = style_card_id(skin::card_style());
 		float off   = look.shadow_offset * f.px;
 		float x_mul = id == StyleId.PAPER ? 0.45f : 0.55f;
-		s_rounded_rect(
-			{ .x = f.rect.x + off * x_mul, .y = f.rect.y + off, .width = f.rect.width, .height = f.rect.height },
-			f.radius,
-			look.shadow
-		);
+		soft_shadow(f.rect, f.radius, f.radius * f.zoom, off * x_mul, off, off * 0.55f, look.shadow);
 		if (id == StyleId.CLAY)
 		{
 			float glint_off = off * 0.45f;
@@ -590,7 +640,7 @@ fn void style_prepare_chrome(
 		eff_panel,
 		3.0f
 	);
-	out.shadow = base.shadow;
+	out.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 78 : 150));
 	out.scrim = base.scrim;
 	out.overlay_scrim = base.overlay_scrim;
 }

@@ -104,7 +104,7 @@ fn void clay_profile_theme(Theme* base, Theme* out)
 	out.tooltip_border = out.panel_border;
 	out.tooltip_bg = theme::mix(out.panel_bg, alt, 0.45f);
 	out.tooltip_shortcut_bg = selected;
-	out.shadow = base.shadow;
+	out.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 90 : 160));
 	out.notice_bg = theme::with_alpha(panel, 238);
 	out.loading_panel = panel;
 	out.loading_border = out.panel_border;
@@ -193,7 +193,7 @@ fn CardLook clay_card_look(Theme* base)
 		.ui_pressed = press,
 		.accent = accent,
 		.dirty = theme::ensure_contrast(base.card_dirty, title_bg, 3.0f),
-		.shadow = base.shadow,
+		.shadow = theme::with_alpha(base.shadow, (char)(dark ? 170 : 92)),
 		.role_secret = theme::ensure_contrast(base.palette_rose, body_bg, 3.0f),
 		.role_image = theme::ensure_contrast(base.palette_teal, body_bg, 3.0f),
 		.role_document = theme::ensure_contrast(base.palette_yellow, body_bg, 3.0f),
@@ -204,7 +204,7 @@ fn CardLook clay_card_look(Theme* base)
 		.cover_bg = well,
 		.cover_ink = theme::ensure_contrast(ink, well_bg, 4.5f),
 		.radius = 22.0f,
-		.shadow_offset = 6.0f,
+		.shadow_offset = 7.0f,
 		.has_shadow = true,
 		.has_border = false,
 		.has_spine = true,
@@ -498,7 +498,7 @@ fn FolderLook clay_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = label,
 		.label_text = theme::ensure_contrast(base.card_text, label_bg, 4.5f),
 		.accent = accent,
-		.shadow = base.shadow,
+		.shadow = theme::with_alpha(base.shadow, (char)(dark ? 170 : 92)),
 		.sheet = inset,
 		.highlight = theme::with_alpha(glint, (char)(dark ? 140 : 170)),
 		.led = accent,

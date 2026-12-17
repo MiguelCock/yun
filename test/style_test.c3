@@ -873,6 +873,42 @@ fn void test_card_fold_geometry_and_bounds() @test
 	}
 }
 
+fn void test_all_styles_have_noticeable_shadows() @test
+{
+	@pool()
+	{
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		String[2] themes = { "yun_dark", "yun_light" };
+		for (usz t = 0; t < themes.len; t++)
+		{
+			assert(theme::set_by_name(themes[t]));
+			bool light      = theme::base().light;
+			int chord_alpha = light ? 55 : 115;
+			for (usz i = 0; i < TEST_CARD_STYLES.len; i++)
+			{
+				skin::set_card_style(TEST_CARD_STYLES[i], settings::SettingLayer.PROJECT);
+				begin_card_theme();
+				CardLook look = card_look();
+				assert(look.has_shadow);
+				assert(look.shadow_offset >= 3.5f);
+				assert(((int)look.shadow.a & 0xFF) >= chord_alpha);
+				end_card_theme();
+			}
+			for (usz pi = 0; pi < TEST_PRESETS.len; pi++)
+			{
+				skin::set_preset(TEST_PRESETS[pi], settings::SettingLayer.PROJECT);
+				sync_chrome();
+				FolderLook look = folder_look();
+				assert(((int)look.shadow.a & 0xFF) >= chord_alpha);
+				assert(((int)theme::current().shadow.a & 0xFF) >= chord_alpha);
+			}
+		}
+	};
+}
+
 fn void test_style_files_have_no_hardcoded_rgb_literals() @test
 {
 	@pool()

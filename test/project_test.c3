@@ -2544,6 +2544,96 @@ fn void test_stacked_horizontal_nav_moves_between_stacks()
 	};
 }
 
+fn void test_side_by_side_cards_are_reachable_with_arrows_in_stacked_layouts()
+{
+	@pool()
+	{
+		CardLayout[2] layouts = { CardLayout.DECK, CardLayout.FAN };
+		for (usz l = 0; l < layouts.len; l++)
+		{
+			Project p;
+			p.init(tmem);
+			p.card_layout = layouts[l];
+			for (int i = 0; i < 4; i++)
+			{
+				p.cards.push(
+					{
+						.path = (Path)string::format(tmem, "/root/%d.c3", i),
+						.name = string::format(tmem, "%d.c3", i),
+						.folder = ROOT_FOLDER,
+						.open = true,
+						.rect = { .x = (float)i * 180.0f, .y = 0.0f, .width = 100.0f, .height = 120.0f },
+					}
+				);
+			}
+			NavItem item;
+			p.select_card(0);
+			for (int expected = 1; expected < 4; expected++)
+			{
+				assert(p.item_in_direction(Dir.RIGHT, &item));
+				assert(!item.folder && item.index == expected);
+				p.select_nav_item(item);
+			}
+			assert(!p.item_in_direction(Dir.RIGHT, &item));
+			for (int expected = 2; expected >= 0; expected--)
+			{
+				assert(p.item_in_direction(Dir.LEFT, &item));
+				assert(!item.folder && item.index == expected);
+				p.select_nav_item(item);
+			}
+			assert(!p.item_in_direction(Dir.LEFT, &item));
+			p.destroy();
+		}
+	};
+}
+
+fn void test_stack_navigation_prefers_adjacent_stack_over_folder_above()
+{
+	@pool()
+	{
+		CardLayout[2] layouts = { CardLayout.DECK, CardLayout.FAN };
+		for (usz l = 0; l < layouts.len; l++)
+		{
+			Project p;
+			p.init(tmem);
+			p.root = (Path)"/root".copy(tmem);
+			int src = p.add_folder("/root/src", ROOT_FOLDER);
+			int app = p.add_folder("/root/src/app", src);
+			int ui  = p.add_folder("/root/src/ui", src);
+			for (int i = 0; i < 22; i++)
+			{
+				p.cards.push(
+					{
+						.path = (Path)string::format(tmem, "/root/src/file%d.c3", i),
+						.name = string::format(tmem, "file%d.c3", i),
+						.folder = src,
+						.open = true,
+					}
+				);
+			}
+			p.folders[app].collapsed = true;
+			p.folders[ui].collapsed = true;
+			p.card_layout = layouts[l];
+			p.current_folder = src;
+			p.layout();
+			assert(p.cluster_visual_bounds(app).y + p.cluster_visual_bounds(app).height < p.cards[10].rect.y + 0.001f);
+			assert(p.cluster_visual_bounds(ui).y + p.cluster_visual_bounds(ui).height < p.cards[10].rect.y + 0.001f);
+			p.select_card(10);
+			NavItem item;
+			assert(p.item_in_direction(Dir.LEFT, &item));
+			assert(!item.folder && item.index == 0);
+			p.select_nav_item(item);
+			p.select_card(10);
+			assert(p.item_in_direction(Dir.RIGHT, &item));
+			assert(!item.folder && item.index == 20);
+			p.select_card(11);
+			assert(p.item_in_direction(Dir.UP, &item));
+			assert(!item.folder && item.index == 10);
+			p.destroy();
+		}
+	};
+}
+
 fn void test_stacked_horizontal_nav_clamps_short_stack()
 {
 	@pool()

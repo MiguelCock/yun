@@ -39,9 +39,11 @@ The top bar shows the current mode:
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
 | Drop grabbed item | `Enter` or `Esc` |
 
-In `deck` and `fan` layouts, left/right skip whole diagonal card stacks and keep
-the vertical slot where possible; up/down continue through individual cards in
-the current stack. Grid layout keeps card-by-card movement.
+In `deck` and `fan` layouts, left/right move between spatially overlapping card
+stacks and keep the vertical slot where possible; cards arranged side by side
+stay individually selectable, and folders above a row do not steal same-row
+movement. Up/down continue through individual cards in the current stack. Grid
+layout keeps card-by-card movement.
 
 Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. Grid
 snapping applies after intentional movement; selecting or cancelling a grab

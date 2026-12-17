@@ -2,6 +2,7 @@ module yun::project;
 
 import raylib6::rl;
 import std::collections::list;
+import std::core::mem::alloc;
 import std::math;
 import yun::canvas;
 import yun::card;
@@ -85,14 +86,20 @@ fn bool Project.is_selected_item(&self, NavItem item)
 	return self.selected_cluster < 0 && self.selected == item.index;
 }
 
+fn Rect Project.nav_item_rect(&self, NavItem item)
+{
+	if (item.folder) return self.cluster_visual_bounds(item.index);
+	return self.cards[item.index].effective_rect();
+}
+
+fn RLVector2 rect_center(Rect r)
+{
+	return { r.x + r.width * 0.5f, r.y + r.height * 0.5f };
+}
+
 fn RLVector2 Project.nav_item_center(&self, NavItem item)
 {
-	if (item.folder)
-	{
-		Rect r = self.cluster_visual_bounds(item.index);
-		return { r.x + r.width / 2.0f, r.y + r.height / 2.0f };
-	}
-	return self.cards[item.index].center();
+	return rect_center(self.nav_item_rect(item));
 }
 
 fn void Project.nav_items(&self, List{NavItem}* out)
@@ -166,197 +173,221 @@ fn void Project.ensure_selection(&self)
 	};
 }
 
-fn int Project.card_stack_group(&self, int card_index)
+struct NavBest
 {
-	int folder  = self.cards[card_index].folder;
-	int ordinal = 0;
-	int total   = 0;
-	for (sz i = 0; i < self.cards.len(); i++)
-	{
-		if (self.cards[i].folder != folder) continue;
-		if ((int)i < card_index) ordinal++;
-		total++;
-	}
-	int per = math::min(total, STACK_CARDS);
-	if (per < 1) return 0;
-	return ordinal / per;
+	bool has_corridor;
+	bool has_angled;
+	float corridor_score;
+	float angled_score;
+	NavItem corridor_item;
+	NavItem angled_item;
 }
 
-fn bool Project.group_item_in_direction(&self, List{NavItem}* items, Dir dir, RLVector2 origin, NavItem* out)
+fn bool nav_columns_overlap(Rect a, Rect b)
 {
-	bool best        =  false;
-	float best_score =  0.0f;
-	int best_start   = -1;
-	int best_count   =  0;
-	bool best_folder =  false;
-	sz i             =  0;
-	while (i < items.len())
+	float left    = math::max(a.x, b.x);
+	float right   = math::min(a.x + a.width, b.x + b.width);
+	float overlap = right - left;
+	float width   = math::min(a.width, b.width);
+	return width > 0.0f && overlap >= width * 0.5f;
+}
+
+fn int nav_find(int[] parent, int index)
+{
+	while (parent[index] != index)
 	{
-		NavItem first = (*items)[i];
-		sz end        = i + 1;
-		if (first.folder)
-		{
-			if (self.is_selected_item(first))
-			{
-				i++;
-				continue;
-			}
-		}
-		else
-		{
-			int group = self.card_stack_group(first.index);
-			while (end < items.len() && !(*items)[end].folder && self.card_stack_group(
-				(*items)[end].index
-			) == group) end++;
-			bool current_group = false;
-			for (sz j = i; j < end; j++)
-			{
-				if (self.is_selected_item((*items)[j])) current_group = true;
-			}
-			if (current_group)
-			{
-				i = end;
-				continue;
-			}
-		}
-		RLVector2 center = { 0.0f, 0.0f };
-		for (sz j = i; j < end; j++)
-		{
-			RLVector2 c = self.nav_item_center((*items)[j]);
-			center[0] += c[0];
-			center[1] += c[1];
-		}
-		float inv = 1.0f / (float)(end - i);
-		center[0] *= inv;
-		center[1] *= inv;
-		float dx = center[0] - origin[0];
-		float dy = center[1] - origin[1];
-		float primary;
-		float secondary;
-		if (dir == Dir.LEFT)
-		{
-			if (dx >= -0.5f)
-			{
-				i = end;
-				continue;
-			}
-			primary = -dx;
-			secondary = math::abs(dy);
-		}
-		else
-		{
-			if (dx <= 0.5f)
-			{
-				i = end;
-				continue;
-			}
-			primary = dx;
-			secondary = math::abs(dy);
-		}
-		float score = primary + secondary * 2.0f;
-		if (!best || score < best_score)
-		{
-			best = true;
-			best_score = score;
-			best_start = (int)i;
-			best_count = (int)(end - i);
-			best_folder = first.folder;
-		}
-		i = end;
+		parent[index] = parent[parent[index]];
+		index = parent[index];
 	}
-	if (!best) return false;
-	if (best_folder)
+	return index;
+}
+
+fn void nav_union(int[] parent, int a, int b)
+{
+	int root_a = nav_find(parent, a);
+	int root_b = nav_find(parent, b);
+	if (root_a != root_b) parent[root_b] = root_a;
+}
+
+fn bool nav_band_overlap(Rect a, Rect b, Dir dir)
+{
+	if (dir == Dir.LEFT || dir == Dir.RIGHT)
 	{
-		*out = (*items)[(usz)best_start];
+		float top    = math::max(a.y, b.y);
+		float bottom = math::min(a.y + a.height, b.y + b.height);
+		return bottom - top > 0.01f;
+	}
+	float left  = math::max(a.x, b.x);
+	float right = math::min(a.x + a.width, b.x + b.width);
+	return right - left > 0.01f;
+}
+
+fn bool nav_best_consider(NavBest* best, NavItem item, Rect source, Rect target, Dir dir, bool allow_angled)
+{
+	RLVector2 origin = rect_center(source);
+	RLVector2 center = rect_center(target);
+	float dx         = center[0] - origin[0];
+	float dy         = center[1] - origin[1];
+	float primary;
+	float secondary;
+	if (dir == Dir.LEFT)
+	{
+		if (dx >= -0.5f) return false;
+		primary = -dx;
+		secondary = math::abs(dy);
+	}
+	else if (dir == Dir.RIGHT)
+	{
+		if (dx <= 0.5f) return false;
+		primary = dx;
+		secondary = math::abs(dy);
+	}
+	else if (dir == Dir.UP)
+	{
+		if (dy >= -0.5f) return false;
+		primary = -dy;
+		secondary = math::abs(dx);
+	}
+	else
+	{
+		if (dy <= 0.5f) return false;
+		primary = dy;
+		secondary = math::abs(dx);
+	}
+	float score = primary + secondary * 2.0f;
+	if (nav_band_overlap(source, target, dir))
+	{
+		if (!best.has_corridor || score < best.corridor_score)
+		{
+			best.has_corridor = true;
+			best.corridor_score = score;
+			best.corridor_item = item;
+		}
 		return true;
 	}
-	int best_member = best_start;
-	float best_dy   = 0.0f;
-	for (int j = best_start; j < best_start + best_count; j++)
+	if (!allow_angled) return false;
+	if (!best.has_angled || score < best.angled_score)
 	{
-		RLVector2 c = self.nav_item_center((*items)[(usz)j]);
-		float dy    = math::abs(c[1] - origin[1]);
-		if (j == best_start || dy < best_dy)
-		{
-			best_dy = dy;
-			best_member = j;
-		}
+		best.has_angled = true;
+		best.angled_score = score;
+		best.angled_item = item;
 	}
-	*out = (*items)[(usz)best_member];
 	return true;
 }
 
 fn bool Project.item_in_direction(&self, Dir dir, NavItem* out)
 {
-	RLVector2 origin;
+	NavItem source   = { };
+	Rect source_rect;
 	bool have_origin = false;
 	if (self.selected_cluster >= 0 && self.selected_cluster < (int)self.folders.len())
 	{
-		Rect r = self.cluster_visual_bounds(self.selected_cluster);
-		origin = { r.x + r.width / 2.0f, r.y + r.height / 2.0f };
+		source = { .folder = true, .index = self.selected_cluster };
+		source_rect = self.cluster_visual_bounds(self.selected_cluster);
 		have_origin = true;
 	}
 	else if (self.selected >= 0 && self.selected < (int)self.cards.len())
 	{
-		origin = self.cards[self.selected].center();
+		source = { .folder = false, .index = self.selected };
+		source_rect = self.cards[self.selected].effective_rect();
 		have_origin = true;
 	}
 	if (!have_origin) return false;
 
-	bool best        = false;
-	float best_score = 0.0f;
+	bool found = false;
 	@pool()
 	{
 		List{NavItem} items;
 		items.init(tmem);
 		self.nav_items(&items);
-		if (self.card_layout != CardLayout.GRID && (dir == Dir.LEFT || dir == Dir.RIGHT))
+		if (items.len() == 0) return false;
+		NavBest best              = { };
+		bool horizontal_stack_nav = self.card_layout != CardLayout.GRID && (dir == Dir.LEFT || dir == Dir.RIGHT);
+		bool allow_angled         = self.card_layout == CardLayout.GRID || dir == Dir.UP || dir == Dir.DOWN;
+		if (horizontal_stack_nav)
 		{
-			return self.group_item_in_direction(&items, dir, origin, out);
+			sz count     = items.len();
+			int[] parent = alloc::new_array(tmem, int, count);
+			for (sz i = 0; i < count; i++) parent[i] = (int)i;
+			for (sz i = 0; i < count; i++)
+			{
+				if (items[i].folder) continue;
+				Rect ri = self.cards[items[i].index].effective_rect();
+				for (sz j = i + 1; j < count; j++)
+				{
+					if (items[j].folder) continue;
+					Rect rj = self.cards[items[j].index].effective_rect();
+					if (nav_columns_overlap(ri, rj)) nav_union(parent, (int)i, (int)j);
+				}
+			}
+			int source_root = -1;
+			if (!source.folder)
+			{
+				for (sz i = 0; i < count; i++)
+				{
+					if (items[i].folder) continue;
+					if (self.is_selected_item(items[i]))
+					{
+						source_root = nav_find(parent, (int)i);
+						break;
+					}
+				}
+			}
+			bool[] seen = alloc::new_array(tmem, bool, count);
+			for (sz i = 0; i < count; i++) seen[i] = false;
+			RLVector2 source_center = rect_center(source_rect);
+			for (sz i = 0; i < count; i++)
+			{
+				if (items[i].folder)
+				{
+					if (self.is_selected_item(items[i])) continue;
+					NavItem target = items[i];
+					(void)nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir, allow_angled);
+					continue;
+				}
+				int root = nav_find(parent, (int)i);
+				if (root == source_root || seen[(usz)root]) continue;
+				seen[(usz)root] = true;
+				int best_member = -1;
+				float best_dy   =  0.0f;
+				for (sz j = i; j < count; j++)
+				{
+					if (items[j].folder) continue;
+					if (nav_find(parent, (int)j) != root) continue;
+					RLVector2 c = rect_center(self.cards[items[j].index].effective_rect());
+					float dy    = math::abs(c[1] - source_center[1]);
+					if (best_member < 0 || dy < best_dy)
+					{
+						best_member = (int)j;
+						best_dy = dy;
+					}
+				}
+				if (best_member < 0) continue;
+				NavItem target = items[(usz)best_member];
+				(void)nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir, allow_angled);
+			}
 		}
-		for (sz i = 0; i < items.len(); i++)
+		else
 		{
-			NavItem item = items[i];
-			if (self.is_selected_item(item)) continue;
-			RLVector2 c = self.nav_item_center(item);
-			float dx    = c[0] - origin[0];
-			float dy    = c[1] - origin[1];
-			float primary;
-			float secondary;
-			if (dir == Dir.LEFT)
+			for (sz i = 0; i < items.len(); i++)
 			{
-				if (dx >= -0.5f) continue;
-				primary = -dx;
-				secondary = math::abs(dy);
+				NavItem target = items[i];
+				if (self.is_selected_item(target)) continue;
+				(void)nav_best_consider(&best, target, source_rect, self.nav_item_rect(target), dir, allow_angled);
 			}
-			else if (dir == Dir.RIGHT)
-			{
-				if (dx <= 0.5f) continue;
-				primary = dx;
-				secondary = math::abs(dy);
-			}
-			else if (dir == Dir.UP)
-			{
-				if (dy >= -0.5f) continue;
-				primary = -dy;
-				secondary = math::abs(dx);
-			}
-			else
-			{
-				if (dy <= 0.5f) continue;
-				primary = dy;
-				secondary = math::abs(dx);
-			}
-			float score = primary + secondary * 2.0f;
-			if (!best || score < best_score)
-			{
-				best = true;
-				best_score = score;
-				*out = item;
-			}
+		}
+		if (best.has_corridor)
+		{
+			*out = best.corridor_item;
+			found = true;
+		}
+		else if (best.has_angled)
+		{
+			*out = best.angled_item;
+			found = true;
 		}
 	};
-	return best;
+	return found;
 }
 
 fn bool Project.cycle_nav_item(&self, int dir, NavItem* out)

@@ -104,7 +104,7 @@ fn void classic_profile_theme(Theme* base, Theme* out)
 	out.hover_code_bg = style_polar_surface(base, out.panel_bg_alt, tint, 0.15f);
 	out.hover_heading = theme::ensure_contrast(base.hover_heading, eff_alt, 3.5f);
 	out.icon_tint = out.panel_text;
-	out.shadow = base.shadow;
+	out.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 78 : 150));
 }
 
 fn StyleGeometry classic_geometry()
@@ -140,6 +140,7 @@ fn CardLook classic_card_look(Theme* base)
 	RLColor ink      = theme::ensure_contrast(base.card_text, body, 4.5f);
 	RLColor ui_text  = theme::ensure_contrast(theme::mix(base.card_text, accent, 0.35f), title_bg, 3.0f);
 	RLColor dirty    = theme::ensure_contrast(theme::mix(base.card_dirty, base.palette_yellow, 0.35f), title_bg, 3.0f);
+	RLColor shadow   = theme::with_alpha(base.shadow, (char)(base.light ? 75 : 145));
 	return {
 		.body = body,
 		.title = title,
@@ -152,7 +153,7 @@ fn CardLook classic_card_look(Theme* base)
 		.ui_pressed = theme::mix(title, accent, 0.30f),
 		.accent = accent,
 		.dirty = dirty,
-		.shadow = theme::with_alpha(base.shadow, 0),
+		.shadow = shadow,
 		.role_secret = theme::ensure_contrast(base.palette_red, body, 3.0f),
 		.role_image = theme::ensure_contrast(base.palette_blue, body, 3.0f),
 		.role_document = theme::ensure_contrast(base.palette_purple, body, 3.0f),
@@ -163,8 +164,8 @@ fn CardLook classic_card_look(Theme* base)
 		.cover_bg = body,
 		.cover_ink = ink,
 		.radius = 2.0f,
-		.shadow_offset = 0.0f,
-		.has_shadow = false,
+		.shadow_offset = 4.0f,
+		.has_shadow = true,
 		.has_border = true,
 		.has_spine = true,
 	};
@@ -322,7 +323,7 @@ fn FolderLook classic_folder_look(Theme* base, skin::FolderStyle shape)
 		.label = accent,
 		.label_text = theme::best_ink(accent),
 		.accent = accent,
-		.shadow = theme::with_alpha(base.shadow, 0),
+		.shadow = theme::with_alpha(base.shadow, (char)(base.light ? 75 : 145)),
 		.sheet = sheet,
 		.highlight = theme::with_alpha(text, 70),
 		.led = led,
