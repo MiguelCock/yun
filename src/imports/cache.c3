@@ -10,7 +10,9 @@ import yun::index_cache;
 import yun::language;
 import yun::project;
 
-const String IMPORT_CACHE_MAGIC = "YUNIMPT1";
+const String IMPORT_CACHE_MAGIC      = "YUNIMPT1";
+const ulong MAX_IMPORT_CACHE_BYTES   = 33554432;
+const ulong MAX_CACHED_REFS_PER_FILE = 16384;
 
 fn String cache_abs_path(Allocator allocator, String root, String relative)
 {
@@ -33,6 +35,9 @@ fn bool ImportIndex.load_cache(&self, project::Project* project)
 	{
 		String dir  = string::format(tmem, "%s/.yun/cache", project.root);
 		String path = string::format(tmem, "%s/imports.bin", dir);
+		long? size  = file::get_size(path);
+		if (catch err = size) return false;
+		if ((ulong)size > MAX_IMPORT_CACHE_BYTES) return false;
 		if (!index_cache::load_file(
 			self.allocator,
 			path,
@@ -63,6 +68,13 @@ fn bool ImportIndex.load_cache(&self, project::Project* project)
 		) || !cache.reader.u8(
 			&flags
 		) || !cache.reader.string(self.allocator, &module_name) || !cache.reader.varint(&import_count))
+		{
+			if (relative.len) relative.free(self.allocator);
+			if (module_name.len) module_name.free(self.allocator);
+			cache.destroy(self.allocator);
+			return false;
+		}
+		if (import_count > MAX_CACHED_REFS_PER_FILE)
 		{
 			if (relative.len) relative.free(self.allocator);
 			if (module_name.len) module_name.free(self.allocator);
@@ -181,6 +193,7 @@ fn void ImportIndex.save_cache(&self, project::Project* project)
 		if (*card_index < 0 || *card_index >= (int)project.cards.len()) continue;
 		FileCard* card = &project.cards[*card_index];
 		if (card.dirty || card.missing) continue;
+		if ((ulong)file.imports.len() > MAX_CACHED_REFS_PER_FILE) continue;
 
 		String relative = cache_rel_path(self.allocator, (String)project.root, file.path);
 		if (relative.len == 0) continue;
