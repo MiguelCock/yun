@@ -91,12 +91,16 @@ fn String? resolve_path(Allocator allocator, String arg)
 		Path? home = path::home_directory(allocator);
 		if (catch err = home) return RESOLVE_FAILED~;
 		if (arg.len == 1) return (String)home;
-		return ((Path)home).append(allocator, arg[2..]);
+		Path? resolved = ((Path)home).append(allocator, arg[2..]);
+		((String)home).free(allocator);
+		return resolved;
 	}
 	if (arg[0] == '/' || (arg.len > 1 && arg[1] == ':')) return arg.copy(allocator);
 	Path? cwd = path::cwd(allocator);
 	if (catch err = cwd) return RESOLVE_FAILED~;
-	return cwd.append(allocator, arg);
+	Path? resolved = cwd.append(allocator, arg);
+	((String)cwd).free(allocator);
+	return resolved;
 }
 
 fn bool is_valid_name(String name)

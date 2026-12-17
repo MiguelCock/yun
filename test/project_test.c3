@@ -2,6 +2,7 @@ module yun::project @test;
 
 import raylib6::rl;
 import std::collections::list;
+import std::core::mem;
 import std::core::mem::alloc;
 import std::io::path;
 import std::math;
@@ -2922,5 +2923,99 @@ fn void test_deck_folder_bounds_use_closed_card_height()
 		assert(open_bounds.height > closed_bounds.height);
 		assert(math::is_approx(closed_bounds.height, expected, 0.01f));
 		p.destroy();
+	};
+}
+
+fn void test_refresh_sleep_unloads_clean_buffers_and_reloads()
+{
+	defer test_support::reset_editor();
+	defer test_support::reset_lsp();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-sleep-unload");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path a = tmp.write_text(tmem, "a.c3", "one\ntwo\n");
+		Path b = tmp.write_text(tmem, "b.c3", "three\nfour\n");
+		Path c = tmp.write_text(tmem, "c.c3", "five\n");
+
+		Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int ia = p.append_card((String)a, { 0.0f, 0.0f });
+		int ib = p.append_card((String)b, { 1000.0f, 0.0f });
+		int ic = p.append_card((String)c, { 2000.0f, 0.0f });
+		p.cards[ia].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f };
+		p.cards[ib].rect = { .x = 1000.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f };
+		p.cards[ic].rect = { .x = 2000.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f };
+		p.cards[ia].open = true;
+		p.cards[ib].open = true;
+		p.cards[ic].open = true;
+		editor::ensure_buffer(&p.cards[ia], p.allocator);
+		editor::ensure_buffer(&p.cards[ib], p.allocator);
+		editor::ensure_buffer(&p.cards[ic], p.allocator);
+		p.cards[ic].dirty = true;
+
+		Rect visible = { .x = 0.0f, .y = 0.0f, .width = 200.0f, .height = 200.0f };
+		p.refresh_sleep(visible, 1.0f);
+		assert(!p.cards[ia].sleeping && p.cards[ia].buffer != null);
+		assert(p.cards[ib].sleeping && p.cards[ib].buffer == null && p.cards[ib].buffer_unloaded);
+		assert(p.cards[ib].history == null && p.cards[ib].highlight == null);
+		assert(p.cards[ic].sleeping && p.cards[ic].buffer != null);
+
+		Rect all = { .x = -100.0f, .y = -100.0f, .width = 3000.0f, .height = 3000.0f };
+		p.refresh_sleep(all, 1.0f);
+		assert(!p.cards[ib].sleeping && p.cards[ib].buffer != null && !p.cards[ib].buffer_unloaded);
+		assert(editor::line_text(p.cards[ib].buffer, 0, tmem).compare_to("three") == 0);
+	};
+}
+
+fn void test_open_job_frees_scanned_entries()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-open-job-memory");
+		defer test_support::temp_dir_cleanup(&tmp);
+		(void)tmp.write_text(tmem, "root.c3", "module root;\n");
+		(void)tmp.write_text(tmem, ".gitignore", "ignored/\n");
+		(void)tmp.make_dir(tmem, "sub");
+		(void)tmp.write_text(tmem, "sub/child.c3", "module child;\n");
+		(void)tmp.write_text(tmem, "ignored/skip.c3", "module skip;\n");
+
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator alloc = &tracker;
+		Project p;
+		test_support::init_project(&p, alloc, tmp.path);
+		OpenJob* job = open_job_create(alloc, &p, (String)tmp.path);
+		while (!job.step(1))
+		{
+		}
+		assert(job.phase == OpenPhase.DONE);
+		open_job_destroy(job);
+		p.destroy();
+		assert(tracker.allocation_count() == 0);
+	};
+}
+
+fn void test_external_card_copy_frees_source_bytes()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-external-copy-memory");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source = tmp.write_text(tmem, "external.c3", "module external;\nfn void x() {}\n");
+		Path root   = tmp.make_dir(tmem, "project");
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator alloc = &tracker;
+		Project p;
+		test_support::init_project(&p, alloc, root);
+		int index = p.add_card((String)source, { 0.0f, 0.0f });
+		assert(index >= 0);
+		assert(p.find_card((String)source) == -1);
+		p.destroy();
+		assert(tracker.allocation_count() == 0);
 	};
 }

@@ -416,7 +416,9 @@ fn void Symbols.set_root(&self, String root)
 	self.root = root.copy(self.allocator);
 }
 
-const String SYMBOLS_CACHE_MAGIC = "YUNSYMT1";
+const String SYMBOLS_CACHE_MAGIC        = "YUNSYMT1";
+const ulong MAX_SYMBOLS_CACHE_BYTES     = 16777216;
+const ulong MAX_CACHED_SYMBOLS_PER_FILE = 4096;
 
 fn String cache_abs_path(Allocator allocator, String root, String relative)
 {
@@ -455,6 +457,17 @@ fn bool Symbols.load_cache(&self, project::Project* project)
 	{
 		String dir  = string::format(tmem, "%s/.yun/cache", project.root);
 		String path = string::format(tmem, "%s/symbols.bin", dir);
+		long? size  = file::get_size(path);
+		if (catch err = size)
+		{
+			card_paths.free();
+			return false;
+		}
+		if ((ulong)size > MAX_SYMBOLS_CACHE_BYTES)
+		{
+			card_paths.free();
+			return false;
+		}
 		if (!index_cache::load_file(self.allocator, path, SYMBOLS_CACHE_MAGIC, index_cache::query_stamp(), &cache))
 		{
 			card_paths.free();
@@ -477,6 +490,13 @@ fn bool Symbols.load_cache(&self, project::Project* project)
 		) || !cache.reader.read_u64(
 			&size_cached
 		) || !cache.reader.u8(&cached_language) || !cache.reader.varint(&symbol_count))
+		{
+			if (relative.len) relative.free(self.allocator);
+			cache.destroy(self.allocator);
+			card_paths.free();
+			return false;
+		}
+		if (symbol_count > MAX_CACHED_SYMBOLS_PER_FILE)
 		{
 			if (relative.len) relative.free(self.allocator);
 			cache.destroy(self.allocator);
@@ -596,6 +616,8 @@ fn void Symbols.save_cache(&self, project::Project* project)
 		if (*card_index < 0 || *card_index >= (int)project.cards.len()) continue;
 		FileCard* card = &project.cards[*card_index];
 		if (card.dirty || card.missing) continue;
+		if ((ulong)file.symbols.len() > MAX_CACHED_SYMBOLS_PER_FILE) continue;
+		if ((ulong)body.len() > MAX_SYMBOLS_CACHE_BYTES) break;
 
 		String relative = cache_rel_path(self.allocator, (String)project.root, file.path);
 		if (relative.len == 0) continue;
@@ -626,7 +648,7 @@ fn void Symbols.save_cache(&self, project::Project* project)
 		relative.free(self.allocator);
 		count++;
 	}
-	if (count == 0)
+	if (count == 0 || (ulong)body.len() > MAX_SYMBOLS_CACHE_BYTES)
 	{
 		body.free();
 		card_paths.free();
@@ -820,7 +842,11 @@ fn void Symbols.merge_lsp(&self, List{lsp::LspSymbol}* symbols)
 		for (sz g = 0; g < groups.len(); g++)
 		{
 			CardSymbols* group = &groups[g];
-			if (group.symbols.len() == 0) continue;
+			if (group.symbols.len() == 0)
+			{
+				group.path.free(self.allocator);
+				continue;
+			}
 			self.store(group.path, &group.symbols);
 			group.path.free(self.allocator);
 		}

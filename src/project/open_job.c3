@@ -140,6 +140,10 @@ fn void open_job_destroy(OpenJob* job)
 	{
 		if (((String)job.submodules[i]).len) ((String)job.submodules[i]).free(job.allocator);
 	}
+	for (sz i = 0; i < job.entries.len(); i++)
+	{
+		if (((String)job.entries[i]).len) ((String)job.entries[i]).free(job.allocator);
+	}
 	if (((String)job.root).len) ((String)job.root).free(job.allocator);
 	job.submodules.free();
 	job.entries.free();
@@ -162,23 +166,24 @@ fn bool OpenJob.scan_dir(&self, Path dir)
 		Path? gitignore_file = dir.append(tmem, ".gitignore");
 		if (catch err = gitignore_file) return true;
 		self.ignore.load_file(gitignore_file, (String)dir);
-	};
 
-	PathList? listing = path::ls(self.allocator, dir, no_dirs: false, recursive: false, relative: false);
-	if (catch err = listing) return true;
-	foreach (Path entry : listing)
-	{
-		bool is_dir = path::is_dir(entry);
-		if (basename_is_ignored((String)entry)) continue;
-		if (self.ignore.is_ignored((String)entry, is_dir)) continue;
-		if (is_dir && self.skip_nested)
+		PathList? listing = path::ls(tmem, dir, no_dirs: false, recursive: false, relative: false);
+		if (catch err = listing) return true;
+		foreach (Path entry : listing)
 		{
-			if (is_submodule_path(self, (String)entry)) continue;
-			if (is_nested_repo((String)entry)) continue;
+			bool is_dir = path::is_dir(entry);
+			if (basename_is_ignored((String)entry)) continue;
+			if (self.ignore.is_ignored((String)entry, is_dir)) continue;
+			if (is_dir && self.skip_nested)
+			{
+				if (is_submodule_path(self, (String)entry)) continue;
+				if (is_nested_repo((String)entry)) continue;
+			}
+			Path owned = (Path)((String)entry).copy(self.allocator);
+			self.entries.push(owned);
+			if (is_dir) self.pending.push(owned);
 		}
-		self.entries.push(entry);
-		if (is_dir) self.pending.push(entry);
-	}
+	};
 	return true;
 }
 

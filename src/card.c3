@@ -42,6 +42,7 @@ struct FileCard
 	bool missing;
 	bool ephemeral;
 	bool sleeping;
+	bool buffer_unloaded;
 	bool restored;
 	bool preview;
 	float preview_scroll;

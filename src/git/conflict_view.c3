@@ -176,10 +176,15 @@ fn void ConflictView.save(&self, State* git)
 		return;
 	}
 	resolved.free(self.allocator);
-	String[] paths = alloc::new_array(tmem, String, 1);
-	paths[0] = self.path_rel;
+	bool staged = false;
+	@pool()
+	{
+		String[] paths = alloc::new_array(tmem, String, 1);
+		paths[0] = self.path_rel;
+		staged = git.stage(paths);
+	};
 	self.action_seen = git.action_revision;
-	if (!git.stage(paths))
+	if (!staged)
 	{
 		if (self.error.len > 0) self.error.free(self.allocator);
 		self.error = "Resolved file saved, but staging failed. Retry from the panel.".copy(self.allocator);

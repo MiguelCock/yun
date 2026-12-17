@@ -422,6 +422,7 @@ fn int main(String[] args)
 		else if (!path::is_dir((Path)resolved))
 		{
 			notifier.push("Not a directory");
+			resolved.free(project.allocator);
 		}
 		else
 		{
@@ -448,6 +449,7 @@ fn int main(String[] args)
 				&mods
 			);
 			open_job = project::open_job_create(project.allocator, &project, resolved);
+			resolved.free(project.allocator);
 			opening = true;
 		}
 	}
@@ -1047,8 +1049,9 @@ fn int main(String[] args)
 				int index = project.pending_close;
 				if (chosen == 0 && index >= 0 && index < (int)project.cards.len())
 				{
-					if (editor::unload_buffer(&project.cards[index], project.allocator))
+					if (project.cards[index].buffer != null)
 					{
+						editor::discard_buffer(&project.cards[index], project.allocator);
 						mods.dispatch_file_close(index);
 					}
 				}
@@ -2067,6 +2070,7 @@ fn int main(String[] args)
 					if (!rl::is_path_file(files.paths[i]))
 					{
 						int folder_index = project.add_folder_from_disk(path, world);
+						path.free(mem);
 						if (folder_index < 0)
 						{
 							notifier.push("Drop folders from inside the project root");
@@ -2078,6 +2082,7 @@ fn int main(String[] args)
 						continue;
 					}
 					int card_index = project.add_card(path, world);
+					path.free(mem);
 					if (card_index < 0)
 					{
 						notifier.push("Could not add dropped file");
@@ -2744,28 +2749,37 @@ fn int main(String[] args)
 			int lsp_infos    = 0;
 			int lsp_hints    = 0;
 			lsp::lsp_diagnostic_counts(&lsp_errors, &lsp_warnings, &lsp_infos, &lsp_hints);
-			bar.draw(
-				project_open,
-				has_focused_buffer(&project),
-				project_name,
-				mode_label,
-				folder_label,
-				selection_label,
-				canvas.camera.zoom,
-				lsp.status_text(),
-				lsp_errors,
-				lsp_warnings,
-				font,
-				ui_mode == UiMode.TOP_BAR
-			);
+			@pool()
+			{
+				bar.draw(
+					project_open,
+					has_focused_buffer(&project),
+					project_name,
+					mode_label,
+					folder_label,
+					selection_label,
+					canvas.camera.zoom,
+					lsp.status_text(),
+					lsp_errors,
+					lsp_warnings,
+					font,
+					ui_mode == UiMode.TOP_BAR
+				);
+			};
 			connections.draw(font, &project, &import_index, &symbols);
 			console = console_manager.active_console();
 			console_panel = console_manager.active_panel();
 			app.console = console;
 			app.console_panel = console_panel;
 			console_panel.focused = ui_mode == UiMode.CONSOLE;
-			git_panel.draw(&git_state, &canvas, (float)ui::tpx(13));
-			console_panel.draw(&console_manager, console, font, editor_font, metrics);
+			@pool()
+			{
+				git_panel.draw(&git_state, &canvas, (float)ui::tpx(13));
+			};
+			@pool()
+			{
+				console_panel.draw(&console_manager, console, font, editor_font, metrics);
+			};
 			browser.draw(git_status);
 			close_menu.draw();
 			delete_menu.draw();
@@ -2782,9 +2796,18 @@ fn int main(String[] args)
 			search.draw(font);
 			symbols.draw(font);
 			definition_menu.draw();
-			history_view.draw(&git_state, &canvas);
-			diff_view.draw(&canvas);
-			conflict_view.draw(&canvas);
+			@pool()
+			{
+				history_view.draw(&git_state, &canvas);
+			};
+			@pool()
+			{
+				diff_view.draw(&canvas);
+			};
+			@pool()
+			{
+				conflict_view.draw(&canvas);
+			};
 			notifier.draw();
 			mods.draw(mods::ModOverlay.ABOVE);
 			if (opening) draw_loading(open_job, font);

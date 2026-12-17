@@ -587,7 +587,11 @@ fn bool search_apply_file(
 		card.cursor = card.history.replace(card.buffer, start, query.len, replacement, now);
 		changed++;
 	}
-	if (changed == 0) return true;
+	if (changed == 0)
+	{
+		if (!was_open) (void)editor::unload_buffer(card, project.allocator);
+		return true;
+	}
 	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
 	card.selection_anchor = card.cursor;
 	card.dirty = true;

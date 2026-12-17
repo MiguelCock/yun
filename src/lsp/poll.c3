@@ -27,7 +27,7 @@ fn void Lsp.handle_open(&self, String path, PieceTable* table)
 	doc.path = path.copy(self.allocator);
 	doc.uri = path_to_uri(self.allocator, path);
 	doc.language = language.copy(self.allocator);
-	doc.text = table.slice(0, table.length(), self.allocator);
+	doc.table = table;
 	doc.version = 1;
 	doc.id = self.next_doc_id;
 	self.next_doc_id++;
@@ -47,12 +47,11 @@ fn void Lsp.handle_change(&self, String path, PieceTable* table)
 	sz index = self.doc_index(path);
 	if (index < 0) return;
 	LspDoc* doc = &self.docs[index];
+	doc.table = table;
 	doc.version++;
 	lsp_free_inlay_hints(&doc.hints, self.allocator);
 	doc.hints_send_at = 0.0;
 	doc.hints_request = lsp_request_none();
-	if (doc.text.len) doc.text.free(self.allocator);
-	doc.text = table.slice(0, table.length(), self.allocator);
 	if (!doc.opened) return;
 	LspClient* client = self.client_for(doc.language);
 	if (!client || client.status != LspStatus.READY) return;
@@ -88,7 +87,6 @@ fn void Lsp.handle_close(&self, String path)
 	doc.path.free(self.allocator);
 	doc.uri.free(self.allocator);
 	doc.language.free(self.allocator);
-	if (doc.text.len) doc.text.free(self.allocator);
 	self.docs.remove_at(index);
 }
 
@@ -521,7 +519,8 @@ fn void Lsp.update(&self, double now)
 		if (!client || client.status != LspStatus.READY) continue;
 		@pool()
 		{
-			Object* params = lsp_did_open_params(tmem, doc.uri, doc.language, doc.version, doc.text);
+			String text    = doc.table ? doc.table.slice(0, doc.table.length(), tmem) : "";
+			Object* params = lsp_did_open_params(tmem, doc.uri, doc.language, doc.version, text);
 			client.send_notification("textDocument/didOpen", params);
 		};
 		doc.opened = true;

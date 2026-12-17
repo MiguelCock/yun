@@ -27,9 +27,12 @@ import yun::workspace;
 
 fn void set_project_title(project::Project* project)
 {
-	String name  = rl::get_file_name((ZString)project.root.ptr).str_view();
-	String title = string::format(project.allocator, "Yun - %s", name);
-	rl::set_window_title((ZString)title.ptr);
+	@pool()
+	{
+		String name  = rl::get_file_name((ZString)project.root.ptr).str_view();
+		String title = string::format(tmem, "Yun - %s", name);
+		rl::set_window_title(title.zstr_tcopy());
+	};
 }
 
 fn void set_git_settings(config::Config* config)

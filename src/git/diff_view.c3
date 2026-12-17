@@ -104,8 +104,31 @@ fn void DiffView.destroy(&self)
 	if (self.error.len > 0) self.error.free(self.allocator);
 }
 
+fn void DiffView.release_content(&self)
+{
+	self.rows.clear();
+	highlight::destroy(self.left_highlighter, self.allocator);
+	highlight::destroy(self.right_highlighter, self.allocator);
+	self.left_highlighter = null;
+	self.right_highlighter = null;
+	self.left_table.destroy();
+	self.right_table.destroy();
+	self.left_table.init_empty(self.allocator);
+	self.right_table.init_empty(self.allocator);
+	self.diff.destroy();
+	self.diff.init(self.allocator);
+	if (self.error.len > 0)
+	{
+		self.error.free(self.allocator);
+		self.error = "";
+	}
+	self.patch_pending = false;
+	self.selected_hunk = 0;
+}
+
 fn void DiffView.close(&self)
 {
+	self.release_content();
 	self.open = false;
 	self.close_requested = true;
 }
@@ -485,8 +508,8 @@ fn void DiffView.update(&self, State* git, Canvas* canvas, double now)
 	self.sync_patch(git);
 	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
-		self.open = false;
-		self.close_requested = true;
+		self.close();
+		git.clear_diff();
 		return;
 	}
 	if (rl::is_key_pressed(rl::RLKeyboardKey.TAB))

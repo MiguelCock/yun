@@ -179,6 +179,7 @@ fn void navigate_to_location(
 		};
 		RLVector2 world = canvas.screen_to_world(center);
 		index = project.add_card(target, world);
+		if (ephemeral && target.len) target.free(project.allocator);
 		if (index >= 0 && ephemeral && project.focused >= 0)
 		{
 			project.cards[project.focused].ephemeral = true;

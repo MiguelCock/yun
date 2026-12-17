@@ -1,6 +1,7 @@
 module yun::markdown @test;
 
 import std::collections::list;
+import std::core::mem;
 import yun::text;
 
 fn void test_parse_blocks()
@@ -497,5 +498,25 @@ fn void test_view_block_offset_matches_linear()
 		}
 		free_layout(l, tmem);
 		free_document(doc, tmem);
+	};
+}
+
+fn void test_ordered_list_markers_freed_with_layout()
+{
+	@pool()
+	{
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator alloc = &tracker;
+		PieceTable table;
+		table.init_from_buffer(alloc, "1. one\n2. two\n3. three\n");
+		View* view = view_create(alloc);
+		view_ensure(view, &table, 80.0f, 8.0f, 10.0f, 10.0f);
+		view_ensure(view, &table, 90.0f, 8.0f, 10.0f, 10.0f);
+		view_ensure(view, &table, 100.0f, 8.0f, 10.0f, 10.0f);
+		view_destroy(view, alloc);
+		table.destroy();
+		assert(tracker.allocation_count() == 0);
 	};
 }

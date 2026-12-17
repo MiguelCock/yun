@@ -11,7 +11,7 @@ struct LspDoc
 	String path;
 	String uri;
 	String language;
-	String text;
+	PieceTable* table;
 	long version;
 	long id;
 	bool opened;
@@ -222,7 +222,6 @@ fn void Lsp.shutdown_all(&self)
 		self.docs[i].path.free(self.allocator);
 		self.docs[i].uri.free(self.allocator);
 		self.docs[i].language.free(self.allocator);
-		if (self.docs[i].text.len) self.docs[i].text.free(self.allocator);
 		lsp_free_inlay_hints(&self.docs[i].hints, self.allocator);
 		self.docs[i].hints.free();
 	}

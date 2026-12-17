@@ -194,6 +194,7 @@ fn void ImportIndex.save_cache(&self, project::Project* project)
 		FileCard* card = &project.cards[*card_index];
 		if (card.dirty || card.missing) continue;
 		if ((ulong)file.imports.len() > MAX_CACHED_REFS_PER_FILE) continue;
+		if ((ulong)body.len() > MAX_IMPORT_CACHE_BYTES) break;
 
 		String relative = cache_rel_path(self.allocator, (String)project.root, file.path);
 		if (relative.len == 0) continue;
@@ -232,7 +233,7 @@ fn void ImportIndex.save_cache(&self, project::Project* project)
 		relative.free(self.allocator);
 		count++;
 	}
-	if (count == 0)
+	if (count == 0 || (ulong)body.len() > MAX_IMPORT_CACHE_BYTES)
 	{
 		body.free();
 		return;

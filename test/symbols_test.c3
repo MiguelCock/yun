@@ -1,8 +1,10 @@
 module yun::symbols @test;
 
 import std::collections::list;
+import std::core::dstring;
 import std::io::path;
 import tree_sitter;
+import yun::index_cache;
 import yun::language;
 import yun::project;
 import yun::test_support;
@@ -248,4 +250,42 @@ fn void test_lsp_kind_mapping()
 	assert(kind_from_lsp(13) == SymbolKind.VARIABLE);
 	assert(kind_from_lsp(14) == SymbolKind.CONST);
 	assert(kind_from_lsp(23) == SymbolKind.TYPE);
+}
+
+fn void test_symbol_cache_rejects_inflated_record()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "symbol-cache-inflated");
+		defer test_support::temp_dir_cleanup(&tmp);
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+
+		DString body;
+		body.init(mem, 64);
+		index_cache::write_string(&body, "a.c3");
+		index_cache::write_u64(&body, 0);
+		index_cache::write_u64(&body, 0);
+		index_cache::write_u8(&body, (char)language::Language.C3);
+		index_cache::write_varint(&body, MAX_CACHED_SYMBOLS_PER_FILE + 1);
+		String view = body.str_view();
+		(void)tmp.make_dir(tmem, ".yun/cache");
+		Path cache_path = tmp.child(tmem, ".yun/cache/symbols.bin");
+		assert(index_cache::save_file(
+			mem,
+			(String)cache_path,
+			SYMBOLS_CACHE_MAGIC,
+			index_cache::query_stamp(),
+			1,
+			view.ptr[0:view.len]
+		));
+		body.free();
+
+		Symbols index;
+		index.init(mem);
+		defer index.destroy();
+		assert(!index.load_cache(&p));
+		assert(index.files.len() == 0);
+	};
 }

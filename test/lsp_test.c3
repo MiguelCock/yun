@@ -1021,7 +1021,7 @@ fn void test_response_state_updates()
 		doc.path = "/a.sol".copy(tmem);
 		doc.uri = "file:///a.sol".copy(tmem);
 		doc.language = "c".copy(tmem);
-		doc.text = "";
+		doc.table = null;
 		doc.version = 1;
 		doc.opened = true;
 		doc.symbols_requested = true;
@@ -1100,7 +1100,7 @@ fn void test_document_text_retained_before_client_is_ready()
 		lsp.handle_open("/project/src/first.c3", &table);
 		assert(lsp.docs.len() == 1);
 		assert(!lsp.docs[0].opened);
-		assert(lsp.docs[0].text.compare_to("fn void first() {}") == 0);
+		assert(lsp.docs[0].table == &table);
 
 		PieceTable changed;
 		changed.init_from_buffer(tmem, "fn void second() {}");
@@ -1108,7 +1108,8 @@ fn void test_document_text_retained_before_client_is_ready()
 		assert(lsp.docs.len() == 1);
 		assert(lsp.docs[0].version == 2);
 		assert(!lsp.docs[0].opened);
-		assert(lsp.docs[0].text.compare_to("fn void second() {}") == 0);
+		assert(lsp.docs[0].table == &changed);
+		assert(changed.slice(0, changed.length(), tmem).compare_to("fn void second() {}") == 0);
 
 		lsp.destroy();
 		table.destroy();
@@ -1599,7 +1600,8 @@ fn void test_initialize_error_backoff_and_stop()
 		lsp.update(200.0);
 		assert(client.status == LspStatus.STOPPED);
 		assert(lsp.docs.len() == 1);
-		assert(lsp.docs[0].text.compare_to("int main() {}") == 0);
+		assert(lsp.docs[0].table == &table);
+		assert(table.slice(0, table.length(), tmem).compare_to("int main() {}") == 0);
 
 		table.destroy();
 		lsp.destroy();
