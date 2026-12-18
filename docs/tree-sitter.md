@@ -230,8 +230,10 @@ The scaffold copies the upstream license into the new C3L; add a row here.
 Upstream `tree-sitter-hlsl` and `tree-sitter-slang` ship no query files, so
 their vendored `queries/highlights.scm` files are minimal Yun-authored queries
 (HLSL inherits `cpp`; Slang inherits `c` and adds C++-style and Slang rules).
-Metal and WGSL use their upstream highlight queries; Metal also ships the
-upstream raw-string injection query.
+WGSL uses its upstream highlight query. Metal uses its upstream highlight query
+with appended Yun-authored patterns for MSL qualifiers, address spaces,
+built-in types, and attributes, and ships the upstream raw-string injection
+query.
 
 ### Inherited queries
 
