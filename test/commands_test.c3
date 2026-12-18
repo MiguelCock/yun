@@ -119,8 +119,11 @@ fn void test_repeat_flags()
 	assert(command_def(CommandId.TOPBAR_RIGHT).repeat);
 	assert(command_def(CommandId.LIST_UP).repeat);
 	assert(command_def(CommandId.SETTINGS_VALUE_INC).repeat);
+	assert(command_def(CommandId.ZOOM_IN).repeat);
+	assert(command_def(CommandId.ZOOM_OUT).repeat);
 	assert(!command_def(CommandId.SELECT_LEFT).repeat);
-	assert(!command_def(CommandId.ZOOM_IN).repeat);
+	assert(!command_def(CommandId.ZOOM_RESET).repeat);
+	assert(!command_def(CommandId.ZOOM_FIT).repeat);
 	assert(!command_def(CommandId.UNDO).repeat);
 	assert(!command_def(CommandId.FIND_NEXT).repeat);
 }

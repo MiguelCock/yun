@@ -45,7 +45,11 @@ c3c run -- /path/to/project
 
 ## First project
 
-1. Open a folder from the CLI or with **Open** in the top bar.
+1. Open a folder from the CLI or with **Open** in the top bar. In the Open
+   Project browser, `Up`/`Down` (hold to repeat), `PageUp`/`PageDown`,
+   `Home`/`End`, mouse clicks, and the mouse wheel navigate rows; `Enter` or
+   clicking `[Open this folder]` opens the folder, `..` or `Backspace` goes up,
+   and `Esc` cancels.
 2. The project opens as file cards and folder clusters.
 3. Select a card and press `Enter` or `i` to edit it.
 4. Press `Esc` to return to canvas navigation.

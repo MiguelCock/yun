@@ -46,6 +46,7 @@ struct Problems
 	int selected;
 	int scroll;
 	bool consumed;
+	ui::HoldRepeat hold;
 	ui::Motion motion;
 }
 
@@ -58,6 +59,7 @@ fn void Problems.init(&self, Allocator allocator)
 	self.selected = 0;
 	self.scroll = 0;
 	self.consumed = false;
+	self.hold = ui::hold_repeat();
 }
 
 fn void Problems.free_contents(&self)
@@ -115,6 +117,7 @@ fn void Problems.show(&self)
 	self.build_rows();
 	self.selected = self.first_selectable();
 	self.scroll = 0;
+	self.hold.stop();
 	self.open = true;
 }
 
@@ -128,6 +131,7 @@ fn void Problems.destroy(&self)
 fn void Problems.close(&self)
 {
 	self.open = false;
+	self.hold.stop();
 }
 
 fn int Problems.first_selectable(&self)
@@ -228,7 +232,7 @@ fn int Problems.row_at(&self, RLVector2 mouse)
 	return row;
 }
 
-fn int Problems.update(&self, keymap::Keymap* keymap)
+fn int Problems.update(&self, keymap::Keymap* keymap, double now)
 {
 	if (!self.open) return -1;
 	self.consumed = false;
@@ -237,17 +241,41 @@ fn int Problems.update(&self, keymap::Keymap* keymap)
 	{
 		self.consumed = true;
 		self.open = false;
+		self.hold.stop();
 		return -1;
 	}
-	if (keymap.pressed_repeat((int)commands::CommandId.LIST_DOWN, commands::CTX_PROBLEMS))
+	bool down_held = keymap.held((int)commands::CommandId.LIST_DOWN, commands::CTX_PROBLEMS);
+	bool up_held   = keymap.held((int)commands::CommandId.LIST_UP, commands::CTX_PROBLEMS);
+	if (keymap.pressed((int)commands::CommandId.LIST_DOWN, commands::CTX_PROBLEMS))
 	{
 		self.consumed = true;
 		self.move_selection(1);
+		self.hold.start(1, now);
 	}
-	if (keymap.pressed_repeat((int)commands::CommandId.LIST_UP, commands::CTX_PROBLEMS))
+	else if (keymap.pressed((int)commands::CommandId.LIST_UP, commands::CTX_PROBLEMS))
 	{
 		self.consumed = true;
 		self.move_selection(-1);
+		self.hold.start(-1, now);
+	}
+	else
+	{
+		int held = 0;
+		if (self.hold.direction > 0 && down_held)
+		{
+			held = 1;
+		}
+		else if (self.hold.direction < 0 && up_held)
+		{
+			held = -1;
+		}
+		int dir = self.hold.tick(held, now);
+		if (dir != 0)
+		{
+			self.move_selection(dir);
+			self.consumed = true;
+		}
+		if (self.hold.direction != 0) self.consumed = true;
 	}
 	if (keymap.pressed((int)commands::CommandId.LIST_PAGE_DOWN, commands::CTX_PROBLEMS))
 	{
@@ -262,6 +290,7 @@ fn int Problems.update(&self, keymap::Keymap* keymap)
 	if (keymap.pressed((int)commands::CommandId.LIST_ACCEPT, commands::CTX_PROBLEMS))
 	{
 		self.consumed = true;
+		self.hold.stop();
 		int entry = self.selected_entry();
 		if (entry >= 0)
 		{
@@ -276,7 +305,11 @@ fn int Problems.update(&self, keymap::Keymap* keymap)
 		&& mouse[1] <= panel.y + panel.height;
 	if (!inside)
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
+		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		{
+			self.open = false;
+			self.hold.stop();
+		}
 		return -1;
 	}
 	int row = self.row_at(mouse);
@@ -285,6 +318,7 @@ fn int Problems.update(&self, keymap::Keymap* keymap)
 		self.selected = row;
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
+			self.hold.stop();
 			int entry = self.rows[row].entry;
 			self.open = false;
 			return entry;

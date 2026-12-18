@@ -782,7 +782,9 @@ fn void test_block_flags_guard_navigation_and_inertia()
 
 	c.block_zoom = true;
 	c.zoom_at(2.0f, { 100.0f, 100.0f });
+	assert(c.target.zoom == 2.0f);
 	c.key_zoom(1.0f);
+	assert(c.target.zoom > 2.0f);
 	c.target.zoom = 2.0f;
 	c.reset_zoom();
 	assert(c.target.zoom == 2.0f);

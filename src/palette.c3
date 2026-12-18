@@ -29,6 +29,7 @@ struct Palette
 	int selected;
 	int scroll;
 	bool consumed;
+	ui::HoldRepeat hold;
 	ui::Motion motion;
 	mods::Mods* mods;
 }
@@ -44,6 +45,7 @@ fn void Palette.init(&self, Allocator allocator)
 	self.selected = 0;
 	self.scroll = 0;
 	self.consumed = false;
+	self.hold = ui::hold_repeat();
 	self.mods = null;
 }
 
@@ -60,11 +62,13 @@ fn void Palette.show(&self)
 	self.query[0] = 0;
 	self.selected = 0;
 	self.scroll = 0;
+	self.hold.stop();
 }
 
 fn void Palette.close(&self)
 {
 	self.open = false;
+	self.hold.stop();
 }
 
 fn String Palette.query_view(&self)
@@ -279,7 +283,7 @@ fn int Palette.row_at(&self, RLVector2 mouse)
 	return row;
 }
 
-fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_buffer)
+fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_buffer, double now)
 {
 	self.motion.update(self.open);
 	if (!self.open) return -1;
@@ -290,6 +294,7 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	{
 		self.consumed = true;
 		self.open = false;
+		self.hold.stop();
 		return -1;
 	}
 
@@ -305,20 +310,44 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	}
 	self.filter();
 
-	if (keymap.pressed_repeat((int)commands::CommandId.LIST_DOWN, commands::CTX_PALETTE))
+	bool down_held = keymap.held((int)commands::CommandId.LIST_DOWN, commands::CTX_PALETTE);
+	bool up_held   = keymap.held((int)commands::CommandId.LIST_UP, commands::CTX_PALETTE);
+	if (keymap.pressed((int)commands::CommandId.LIST_DOWN, commands::CTX_PALETTE))
 	{
 		self.consumed = true;
 		self.move_selection(1);
+		self.hold.start(1, now);
 	}
-	if (keymap.pressed_repeat((int)commands::CommandId.LIST_UP, commands::CTX_PALETTE))
+	else if (keymap.pressed((int)commands::CommandId.LIST_UP, commands::CTX_PALETTE))
 	{
 		self.consumed = true;
 		self.move_selection(-1);
+		self.hold.start(-1, now);
+	}
+	else
+	{
+		int held = 0;
+		if (self.hold.direction > 0 && down_held)
+		{
+			held = 1;
+		}
+		else if (self.hold.direction < 0 && up_held)
+		{
+			held = -1;
+		}
+		int dir = self.hold.tick(held, now);
+		if (dir != 0)
+		{
+			self.move_selection(dir);
+			self.consumed = true;
+		}
+		if (self.hold.direction != 0) self.consumed = true;
 	}
 
 	if (keymap.pressed((int)commands::CommandId.LIST_ACCEPT, commands::CTX_PALETTE))
 	{
 		self.consumed = true;
+		self.hold.stop();
 		int id = self.selected_command();
 		if (id >= 0 && self.enabled_of(id, has_project, has_buffer))
 		{
@@ -339,7 +368,11 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		&& mouse[1] <= panel.y + panel.height;
 	if (!inside)
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
+		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		{
+			self.open = false;
+			self.hold.stop();
+		}
 		return -1;
 	}
 
@@ -349,6 +382,7 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		self.selected = row;
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
+			self.hold.stop();
 			int id = self.selected_command();
 			if (self.enabled_of(id, has_project, has_buffer))
 			{
