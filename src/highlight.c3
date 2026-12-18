@@ -45,6 +45,7 @@ enum SyntaxRole : int
 	IMPORT,
 	TYPE_KEYWORD,
 	DOC_COMMENT,
+	ERROR,
 	NONE,
 }
 
@@ -88,6 +89,8 @@ fn int span_compare(void* a, void* b)
 	Span* sb = (Span*)b;
 	if (sa.start != sb.start) return sa.start < sb.start ? -1 : 1;
 	if (sa.end != sb.end) return sa.end > sb.end ? -1 : 1;
+	if (sa.role == SyntaxRole.VARIABLE && sb.role != SyntaxRole.VARIABLE) return -1;
+	if (sa.role != SyntaxRole.VARIABLE && sb.role == SyntaxRole.VARIABLE) return 1;
 	return 0;
 }
 
@@ -620,6 +623,9 @@ fn SyntaxRole role_for_name(String name)
 	if (name.starts_with("keyword.type")) return SyntaxRole.TYPE_KEYWORD;
 	if (name.starts_with("keyword.operator")) return SyntaxRole.OPERATOR;
 	if (name.starts_with("keyword")) return SyntaxRole.KEYWORD;
+	if (name.starts_with("conditional")) return SyntaxRole.KEYWORD;
+	if (name.starts_with("repeat")) return SyntaxRole.KEYWORD;
+	if (name.starts_with("storageclass")) return SyntaxRole.KEYWORD;
 	if (name.starts_with("comment.documentation")) return SyntaxRole.DOC_COMMENT;
 	if (name.starts_with("comment")) return SyntaxRole.COMMENT;
 	if (name.starts_with("string.escape")) return SyntaxRole.ESCAPE;
@@ -627,11 +633,13 @@ fn SyntaxRole role_for_name(String name)
 	if (name.starts_with("string")) return SyntaxRole.STRING;
 	if (name.starts_with("character")) return SyntaxRole.CHARACTER;
 	if (name.starts_with("number")) return SyntaxRole.NUMBER;
+	if (name.starts_with("float")) return SyntaxRole.NUMBER;
 	if (name.starts_with("boolean")) return SyntaxRole.BOOLEAN;
 	if (name.starts_with("constant.builtin")) return SyntaxRole.BUILTIN;
 	if (name.starts_with("constant")) return SyntaxRole.CONSTANT;
 	if (name.starts_with("type.builtin")) return SyntaxRole.BUILTIN;
 	if (name.starts_with("type")) return SyntaxRole.TYPE;
+	if (name.starts_with("structure")) return SyntaxRole.TYPE;
 	if (name.starts_with("constructor")) return SyntaxRole.TYPE;
 	if (name.starts_with("function.macro")) return SyntaxRole.MACRO;
 	if (name.starts_with("function")) return SyntaxRole.FUNCTION;
@@ -657,6 +665,7 @@ fn SyntaxRole role_for_name(String name)
 	if (name.starts_with("text.reference")) return SyntaxRole.REFERENCE;
 	if (name.starts_with("text.strong")) return SyntaxRole.STRONG;
 	if (name.starts_with("text.emphasis")) return SyntaxRole.EMPHASIS;
+	if (name.starts_with("error")) return SyntaxRole.ERROR;
 	return SyntaxRole.NONE;
 }
 
@@ -716,6 +725,8 @@ fn RLColor role_color(SyntaxRole role)
 			return t.syn_keyword_type;
 		case SyntaxRole.DOC_COMMENT:
 			return t.syn_doc_comment;
+		case SyntaxRole.ERROR:
+			return t.diag_error;
 		case SyntaxRole.TITLE:
 			return t.syn_keyword;
 		case SyntaxRole.EMPHASIS:

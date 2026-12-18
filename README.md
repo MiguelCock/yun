@@ -100,7 +100,7 @@ More clips — editing, search, console, and top-bar chrome — are in the
   embedded-language injections, including C3, C, C++, C#, Go, Rust, Zig, Odin,
   Python, JavaScript, TypeScript/TSX, JSON, YAML, TOML, SQL, Bash, HTML, Vue,
   HEEx, Lua, PHP, Ruby, R, Julia, Haskell, Gleam, SOL, Erlang, Elixir, Dart,
-  LaTeX, and Markdown.
+  LaTeX, GLSL, HLSL, WGSL, Slang, Metal, and Markdown.
 - **Search** — in-file find/replace, project-wide search/replace, fuzzy symbol
   palette, definitions, and the Connections panel.
 - **Imports** — language-aware resolution, orthogonal file-to-file arrows,

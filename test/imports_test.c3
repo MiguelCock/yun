@@ -157,6 +157,84 @@ fn void test_extract_sol_module_and_imports()
 	module_name.free(mem);
 }
 
+fn void test_extract_shader_imports()
+{
+	language::Language[] langs = {
+		language::Language.GLSL,
+		language::Language.HLSL,
+		language::Language.SLANG,
+		language::Language.METAL,
+	};
+	foreach (lang : langs)
+	{
+		TSParser* parser = tree_sitter::ts_parser_new();
+		defer tree_sitter::ts_parser_delete(parser);
+		assert(tree_sitter::ts_parser_set_language(parser, language::grammar_language(lang)));
+
+		TSQuery* import_query = make_query(lang, language::import_query_text(lang));
+		assert(import_query != null);
+		defer tree_sitter::ts_query_delete(import_query);
+
+		String source = "#include \"common.h\"\n";
+		List{ImportRef} refs;
+		refs.init(mem);
+		String module_name = "";
+		bool is_test       = false;
+		extract_imports(mem, parser, import_query, null, source, &refs, &module_name, &is_test);
+		assert(refs.len() == 1);
+		assert(refs[0].specifier.compare_to("common.h") == 0);
+		for (sz r = 0; r < refs.len(); r++) refs.get_ref(r).specifier.free(mem);
+		refs.free();
+	}
+
+	{
+		language::Language lang = language::Language.SLANG;
+		TSParser* parser        = tree_sitter::ts_parser_new();
+		defer tree_sitter::ts_parser_delete(parser);
+		assert(tree_sitter::ts_parser_set_language(parser, language::grammar_language(lang)));
+		TSQuery* import_query = make_query(lang, language::import_query_text(lang));
+		assert(import_query != null);
+		defer tree_sitter::ts_query_delete(import_query);
+
+		String source = "#include \"common.h\"\n"
+			"import util.math;\n"
+			"import \"foo/bar.slang\";\n"
+			"__exported import a.b.c;\n";
+		List{ImportRef} refs;
+		refs.init(mem);
+		String module_name = "";
+		bool is_test       = false;
+		extract_imports(mem, parser, import_query, null, source, &refs, &module_name, &is_test);
+		assert(refs.len() == 4);
+		assert(refs[0].specifier.compare_to("common.h") == 0);
+		assert(refs[0].kind.len == 0);
+		assert(refs[1].specifier.compare_to("util.math") == 0);
+		assert(refs[1].kind.compare_to("import") == 0);
+		assert(refs[2].specifier.compare_to("foo/bar.slang") == 0);
+		assert(refs[2].kind.compare_to("import") == 0);
+		assert(refs[3].specifier.compare_to("a.b.c") == 0);
+		assert(refs[3].kind.compare_to("import") == 0);
+		for (sz r = 0; r < refs.len(); r++)
+		{
+			refs.get_ref(r).specifier.free(mem);
+			if (refs.get_ref(r).kind.len > 0) refs.get_ref(r).kind.free(mem);
+		}
+		refs.free();
+	}
+}
+
+fn void test_import_tooltip_keyword()
+{
+	assert(import_tooltip_keyword(language::Language.C, "").compare_to("#include") == 0);
+	assert(import_tooltip_keyword(language::Language.CPP, "").compare_to("#include") == 0);
+	assert(import_tooltip_keyword(language::Language.GLSL, "").compare_to("#include") == 0);
+	assert(import_tooltip_keyword(language::Language.HLSL, "").compare_to("#include") == 0);
+	assert(import_tooltip_keyword(language::Language.METAL, "").compare_to("#include") == 0);
+	assert(import_tooltip_keyword(language::Language.SLANG, "").compare_to("#include") == 0);
+	assert(import_tooltip_keyword(language::Language.SLANG, "import").compare_to("import") == 0);
+	assert(import_tooltip_keyword(language::Language.PYTHON, "").compare_to("import") == 0);
+}
+
 fn void test_module_rel_converts_separators()
 {
 	@pool()
@@ -345,6 +423,67 @@ fn void test_resolve_c_include_external_is_angled()
 	};
 }
 
+fn void test_resolve_shader_include()
+{
+	@pool()
+	{
+		ImportContext ctx;
+		context_build(&ctx, tmem, "/proj");
+		HashMap{String, int} paths;
+		paths.init(tmem);
+		paths.set("/proj/shaders/common.glsl", 0);
+		CardImports[1] files;
+
+		String[] sources = {
+			"/proj/shaders/a.glsl",
+			"/proj/shaders/a.hlsl",
+			"/proj/shaders/a.slang",
+			"/proj/shaders/a.metal"
+		};
+		foreach (source : sources)
+		{
+			List{String} roots;
+			roots.init(tmem);
+			roots_for(tmem, ctx.root, source, &roots);
+
+			List{String} targets;
+			targets.init(tmem);
+			bool ok = resolve_import(
+				&ctx,
+				roots.entries[0:roots.len()],
+				&paths,
+				files[0:1],
+				tmem,
+				source,
+				"common.glsl",
+				"include",
+				false,
+				&targets
+			);
+			assert(ok);
+			assert(targets.len() == 1);
+			assert(targets[0].compare_to("/proj/shaders/common.glsl") == 0);
+
+			List{String} angled;
+			angled.init(tmem);
+			assert(!resolve_import(
+				&ctx,
+				roots.entries[0:roots.len()],
+				&paths,
+				files[0:1],
+				tmem,
+				source,
+				"common.glsl",
+				"include",
+				true,
+				&angled
+			));
+			assert(angled.len() == 0);
+		}
+		paths.free();
+	};
+}
+
 fn void test_point_segment_distance()
 {
 	RLVector2 a = { 0.0f, 0.0f };
@@ -495,6 +634,14 @@ const ImportFixtureFile[] IMPORT_FIXTURE_FILES = {
 	{ "rust/src/main.rs", "mod foo;\nuse crate::bar::Baz;\n\nfn main() { let _ = Baz; }\n" },
 	{ "scala/src/main/scala/com/example/App.scala", "package com.example\n\nimport com.example.util.Util\n" },
 	{ "scala/src/main/scala/com/example/util/Util.scala", "package com.example.util\nobject Util\n" },
+	{ "slang/a/b.slang", "module a.b;\n" },
+	{
+		"slang/shaders/main.slang",
+		"#include \"common.slang\"\nimport util.math;\nimport \"quoted/helper.slang\";\n__exported import a.b;\n"
+	},
+	{ "slang/shaders/common.slang", "// common\n" },
+	{ "slang/shaders/quoted/helper.slang", "// quoted\n" },
+	{ "slang/util/math.slang", "module util.math;\n" },
 	{ "sol/sol.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nroot = \"src/app.sol\"\n" },
 	{
 		"sol/src/app.sol",
@@ -775,6 +922,34 @@ fn void test_fixture_resolution()
 			.source = "src/app.gleam",
 			.specifier = "my/mod",
 			.target = "src/my/mod.gleam"
+		},
+		{
+			.lang = language::Language.SLANG,
+			.dir = "slang",
+			.source = "shaders/main.slang",
+			.specifier = "common.slang",
+			.target = "shaders/common.slang"
+		},
+		{
+			.lang = language::Language.SLANG,
+			.dir = "slang",
+			.source = "shaders/main.slang",
+			.specifier = "util.math",
+			.target = "util/math.slang"
+		},
+		{
+			.lang = language::Language.SLANG,
+			.dir = "slang",
+			.source = "shaders/main.slang",
+			.specifier = "quoted/helper.slang",
+			.target = "shaders/quoted/helper.slang"
+		},
+		{
+			.lang = language::Language.SLANG,
+			.dir = "slang",
+			.source = "shaders/main.slang",
+			.specifier = "a.b",
+			.target = "a/b.slang"
 		},
 		{
 			.lang = language::Language.SOL,

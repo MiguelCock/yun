@@ -466,6 +466,23 @@ fn void ImportIndex.draw(&self, project::Project* project, RLCamera2D camera, RL
 	}
 }
 
+fn String import_tooltip_keyword(language::Language lang, String kind)
+{
+	if (lang == language::Language.SLANG && kind.compare_to("import") == 0) return "import";
+	switch (lang)
+	{
+		case language::Language.C:
+		case language::Language.CPP:
+		case language::Language.GLSL:
+		case language::Language.HLSL:
+		case language::Language.SLANG:
+		case language::Language.METAL:
+			return "#include";
+		default:
+			return "import";
+	}
+}
+
 fn void ImportIndex.draw_tooltip(&self, project::Project* project, RLFont font)
 {
 	if (!g_import_settings.enabled) return;
@@ -479,9 +496,7 @@ fn void ImportIndex.draw_tooltip(&self, project::Project* project, RLFont font)
 	@pool()
 	{
 		String source_name = rl::get_file_name((ZString)card.path.ptr).str_view();
-		String keyword     = language::language_for_path((String)card.path) == language::Language.C
-			? "#include"
-			: "import";
+		String keyword     = import_tooltip_keyword(language::language_for_path((String)card.path), ref.kind);
 		String group       = self.hover.grouped
 			? string::format(tmem, "\n%d imports grouped", (long)self.hover.group_count)
 			: "";

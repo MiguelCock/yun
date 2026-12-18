@@ -49,6 +49,11 @@ The id is also the key used to override the command in config.
 | `elixir` | `.ex` `.exs` | `elixir-ls` |
 | `dart` | `.dart` | `dart language-server --protocol=lsp` |
 | `markdown` | `.md` `.markdown` | `marksman server` |
+| `glsl` | `.glsl` `.vert` `.frag` `.geom` `.tesc` `.tese` `.comp` | `glsl_analyzer` |
+| `hlsl` | `.hlsl` `.hlsli` `.fx` `.fxh` | `shader-language-server --hlsl --stdio` |
+| `wgsl` | `.wgsl` | `wgsl-analyzer` |
+| `slang` | `.slang` | `slangd` |
+| `metal` | `.metal` | `metal-analyzer` |
 
 The defaults are best-effort. A language with no entry (and no override) is
 ignored by the LSP.
@@ -57,7 +62,8 @@ ignored by the LSP.
 
 A server only provides features when its toolchain is present and set up. A
 server that starts but returns no completions is usually missing its toolchain,
-a project file, or a matching version.
+a project file, or a matching version. Servers are external and are not bundled
+with Yun.
 
 | language | needs |
 | --- | --- |
@@ -87,6 +93,11 @@ a project file, or a matching version.
 | Elixir | `elixir-ls` (or its `language_server.sh`) and a `mix.exs` project. |
 | Dart / Flutter | `dart language-server` from the Dart or Flutter SDK (Flutter users may need `flutter/bin/dart` via the `lsp` override) and a `pubspec.yaml` project. |
 | Markdown | `marksman` (or another server via config); a workspace folder for link/diagnostic resolution. |
+| GLSL | `glsl_analyzer` on `PATH` (prebuilt binaries or built with Zig). |
+| HLSL | `shader-language-server` from `antaalt/shader-sense` on `PATH`; started with `--hlsl --stdio`; diagnostics rely on its shader compiler backend (DirectX Shader Compiler for HLSL). |
+| WGSL | `wgsl-analyzer` on `PATH` (prebuilt release binary or built from source). |
+| Slang | `slangd` from the Slang compiler distribution on `PATH`. |
+| Metal | Best-effort external `metal-analyzer` (from `computer-graphics-tools/metal-analyzer`) on `PATH`; diagnostics require Xcode's `xcrun metal` on macOS or Metal Developer Tools on Windows, and formatting uses `clang-format`. |
 
 Command values are split on whitespace, honoring single/double quotes, so
 commands with arguments (R, Julia) work as written.
