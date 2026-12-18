@@ -157,6 +157,58 @@ fn void test_extract_sol_module_and_imports()
 	module_name.free(mem);
 }
 
+fn void test_extract_shader_imports()
+{
+	language::Language[] langs = {
+		language::Language.GLSL,
+		language::Language.HLSL,
+		language::Language.SLANG,
+		language::Language.METAL,
+	};
+	foreach (lang : langs)
+	{
+		TSParser* parser = tree_sitter::ts_parser_new();
+		defer tree_sitter::ts_parser_delete(parser);
+		assert(tree_sitter::ts_parser_set_language(parser, language::grammar_language(lang)));
+
+		TSQuery* import_query = make_query(lang, language::import_query_text(lang));
+		assert(import_query != null);
+		defer tree_sitter::ts_query_delete(import_query);
+
+		String source = "#include \"common.h\"\n";
+		List{ImportRef} refs;
+		refs.init(mem);
+		String module_name = "";
+		bool is_test       = false;
+		extract_imports(mem, parser, import_query, null, source, &refs, &module_name, &is_test);
+		assert(refs.len() == 1);
+		assert(refs[0].specifier.compare_to("common.h") == 0);
+		for (sz r = 0; r < refs.len(); r++) refs.get_ref(r).specifier.free(mem);
+		refs.free();
+	}
+
+	@pool()
+	{
+		language::Language lang = language::Language.SLANG;
+		TSParser* parser        = tree_sitter::ts_parser_new();
+		defer tree_sitter::ts_parser_delete(parser);
+		assert(tree_sitter::ts_parser_set_language(parser, language::grammar_language(lang)));
+		TSQuery* import_query = make_query(lang, language::import_query_text(lang));
+		assert(import_query != null);
+		defer tree_sitter::ts_query_delete(import_query);
+
+		List{ImportRef} refs;
+		refs.init(mem);
+		String module_name = "";
+		bool is_test       = false;
+		extract_imports(mem, parser, import_query, null, "import util.math;\n", &refs, &module_name, &is_test);
+		assert(refs.len() == 1);
+		assert(refs[0].specifier.compare_to("util") == 0);
+		for (sz r = 0; r < refs.len(); r++) refs.get_ref(r).specifier.free(mem);
+		refs.free();
+	};
+}
+
 fn void test_module_rel_converts_separators()
 {
 	@pool()
@@ -341,6 +393,67 @@ fn void test_resolve_c_include_external_is_angled()
 			&targets
 		));
 		assert(targets.len() == 0);
+		paths.free();
+	};
+}
+
+fn void test_resolve_shader_include()
+{
+	@pool()
+	{
+		ImportContext ctx;
+		context_build(&ctx, tmem, "/proj");
+		HashMap{String, int} paths;
+		paths.init(tmem);
+		paths.set("/proj/shaders/common.glsl", 0);
+		CardImports[1] files;
+
+		String[] sources = {
+			"/proj/shaders/a.glsl",
+			"/proj/shaders/a.hlsl",
+			"/proj/shaders/a.slang",
+			"/proj/shaders/a.metal"
+		};
+		foreach (source : sources)
+		{
+			List{String} roots;
+			roots.init(tmem);
+			roots_for(tmem, ctx.root, source, &roots);
+
+			List{String} targets;
+			targets.init(tmem);
+			bool ok = resolve_import(
+				&ctx,
+				roots.entries[0:roots.len()],
+				&paths,
+				files[0:1],
+				tmem,
+				source,
+				"common.glsl",
+				"include",
+				false,
+				&targets
+			);
+			assert(ok);
+			assert(targets.len() == 1);
+			assert(targets[0].compare_to("/proj/shaders/common.glsl") == 0);
+
+			List{String} angled;
+			angled.init(tmem);
+			assert(!resolve_import(
+				&ctx,
+				roots.entries[0:roots.len()],
+				&paths,
+				files[0:1],
+				tmem,
+				source,
+				"common.glsl",
+				"include",
+				true,
+				&angled
+			));
+			assert(angled.len() == 0);
+		}
 		paths.free();
 	};
 }

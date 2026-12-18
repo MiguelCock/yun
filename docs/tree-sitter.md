@@ -179,11 +179,13 @@ HCL, and INI grammars are Apache-2.0.
 | tree_sitter_elixir | elixir-lang/tree-sitter-elixir | `v0.3.5` | Apache-2.0 |
 | tree_sitter_erlang | WhatsApp/tree-sitter-erlang | `0.20` | Apache-2.0 |
 | tree_sitter_gleam | gleam-lang/tree-sitter-gleam | `v1.1.0` | Apache-2.0 |
+| tree_sitter_glsl | tree-sitter-grammars/tree-sitter-glsl | `v0.2.0` | MIT |
 | tree_sitter_go | tree-sitter/tree-sitter-go | `v0.25.0` | MIT |
 | tree_sitter_graphql | bkegley/tree-sitter-graphql | `5e66e961` | MIT |
 | tree_sitter_haskell | tree-sitter-grammars/tree-sitter-haskell | `98aedbd` | MIT |
 | tree_sitter_hcl | tree-sitter-grammars/tree-sitter-hcl | `v1.2.0` | Apache-2.0 |
 | tree_sitter_heex | phoenixframework/tree-sitter-heex | `v0.9.0` | MIT |
+| tree_sitter_hlsl | tree-sitter-grammars/tree-sitter-hlsl | `v0.2.0` | MIT |
 | tree_sitter_html | tree-sitter/tree-sitter-html | `v0.23.2` | MIT |
 | tree_sitter_ini | justinmk/tree-sitter-ini | `v1.4.0` | Apache-2.0 |
 | tree_sitter_java | tree-sitter/tree-sitter-java | `v0.23.5` | MIT |
@@ -197,6 +199,7 @@ HCL, and INI grammars are Apache-2.0.
 | tree_sitter_lua | tree-sitter-grammars/tree-sitter-lua | `v0.5.0` | MIT |
 | tree_sitter_markdown | tree-sitter-grammars/tree-sitter-markdown | `v0.5.3` | MIT |
 | tree_sitter_markdown_inline | tree-sitter-grammars/tree-sitter-markdown | `v0.5.3` | MIT |
+| tree_sitter_metal | Jack-Adam-Mwanzo/tree-sitter-metal | `53f57c1` | MIT |
 | tree_sitter_nim | alaviss/tree-sitter-nim | `0.6.2` | MPL-2.0 |
 | tree_sitter_nix | nix-community/tree-sitter-nix | `v0.3.0` | MIT |
 | tree_sitter_odin | tree-sitter-grammars/tree-sitter-odin | `v1.3.0` | MIT |
@@ -210,6 +213,7 @@ HCL, and INI grammars are Apache-2.0.
 | tree_sitter_sass | bajrangCoder/tree-sitter-sass | `fb280c41` | MIT |
 | tree_sitter_scala | tree-sitter/tree-sitter-scala | `v0.26.2` | MIT |
 | tree_sitter_scss | tree-sitter-grammars/tree-sitter-scss | `v1.0.0` | MIT |
+| tree_sitter_slang | tree-sitter-grammars/tree-sitter-slang | `v0.3.1` | MIT |
 | tree_sitter_sol | MiguelCock/sol (vendored) | `37feb74` | MIT |
 | tree_sitter_sql | DerekStride/tree-sitter-sql | `gh-pages@2d08852` | MIT |
 | tree_sitter_toml | tree-sitter-grammars/tree-sitter-toml | `v0.7.0` | MIT |
@@ -217,18 +221,25 @@ HCL, and INI grammars are Apache-2.0.
 | tree_sitter_typescript | tree-sitter/tree-sitter-typescript | `v0.23.2` | MIT |
 | tree_sitter_v | nedpals/tree-sitter-v | `fee18d64a5` | MIT |
 | tree_sitter_vue | tree-sitter-grammars/tree-sitter-vue | `ce8011a4` | MIT |
+| tree_sitter_wgsl | szebniok/tree-sitter-wgsl | `40259f3` | MIT |
 | tree_sitter_xml | tree-sitter-grammars/tree-sitter-xml | `v0.7.0` | MIT |
 | tree_sitter_yaml | tree-sitter-grammars/tree-sitter-yaml | `v0.7.2` | MIT |
 | tree_sitter_zig | tree-sitter-grammars/tree-sitter-zig | `v1.1.2` | MIT |
 
 The scaffold copies the upstream license into the new C3L; add a row here.
+Upstream `tree-sitter-hlsl` and `tree-sitter-slang` ship no query files, so
+their vendored `queries/highlights.scm` files are minimal Yun-authored queries
+(HLSL inherits `cpp`; Slang inherits `c` and adds C++-style and Slang rules).
+Metal and WGSL use their upstream highlight queries; Metal also ships the
+upstream raw-string injection query.
 
 ### Inherited queries
 
 A grammar's `queries/highlights.scm` may begin with `; inherits: <lang>[,<lang>]`
 (e.g. C++ inherits C). `yun::highlight` resolves each name via the registry and
-prepends the parent query before compiling, so inherited captures apply. The
-C++ vendored query carries this directive even though the upstream 0.23.4 tree
+prepends the parent query before compiling, so inherited captures apply. HLSL
+inherits `cpp` (which inherits `c`), Slang inherits `c`, and Metal inherits `c`.
+The C++ vendored query carries this directive even though the upstream 0.23.4 tree
 declares the inheritance in `tree-sitter.json` instead. Vue is a special case:
 upstream inherits the repo-local `html_tags` query, which is not a registry
 language, so the vendored Vue query concatenates `html_tags` and `vue` directly.

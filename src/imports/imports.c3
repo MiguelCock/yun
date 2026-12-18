@@ -1512,6 +1512,10 @@ fn bool resolve_import_with_index(
 	{
 		case language::Language.C:
 		case language::Language.CPP:
+		case language::Language.GLSL:
+		case language::Language.HLSL:
+		case language::Language.SLANG:
+		case language::Language.METAL:
 			{
 				if (angled) return false;
 				if (push_if(
