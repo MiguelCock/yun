@@ -615,6 +615,20 @@ fn void test_lsp_language_detection()
 	assert(lsp_language_for_path("main.dart").compare_to("dart") == 0);
 	assert(lsp_language_for_path("README.md").compare_to("markdown") == 0);
 	assert(lsp_language_for_path("doc.markdown").compare_to("markdown") == 0);
+	assert(lsp_language_for_path("shader.glsl").compare_to("glsl") == 0);
+	assert(lsp_language_for_path("vertex.vert").compare_to("glsl") == 0);
+	assert(lsp_language_for_path("fragment.frag").compare_to("glsl") == 0);
+	assert(lsp_language_for_path("geometry.geom").compare_to("glsl") == 0);
+	assert(lsp_language_for_path("control.tesc").compare_to("glsl") == 0);
+	assert(lsp_language_for_path("evaluation.tese").compare_to("glsl") == 0);
+	assert(lsp_language_for_path("compute.comp").compare_to("glsl") == 0);
+	assert(lsp_language_for_path("shader.hlsl").compare_to("hlsl") == 0);
+	assert(lsp_language_for_path("header.hlsli").compare_to("hlsl") == 0);
+	assert(lsp_language_for_path("effect.fx").compare_to("hlsl") == 0);
+	assert(lsp_language_for_path("effect.fxh").compare_to("hlsl") == 0);
+	assert(lsp_language_for_path("shader.wgsl").compare_to("wgsl") == 0);
+	assert(lsp_language_for_path("shader.slang").compare_to("slang") == 0);
+	assert(lsp_language_for_path("shader.metal").compare_to("metal") == 0);
 	assert(lsp_language_for_path("notes.txt").len == 0);
 	assert(lsp_language_for_path("Makefile").len == 0);
 	assert(lsp_language_for_path("dir.with.dots/file").len == 0);
@@ -654,6 +668,11 @@ fn void test_lsp_default_commands()
 	assert(lsp_default_command("elixir").compare_to("elixir-ls") == 0);
 	assert(lsp_default_command("dart").compare_to("dart language-server --protocol=lsp") == 0);
 	assert(lsp_default_command("markdown").compare_to("marksman server") == 0);
+	assert(lsp_default_command("glsl").compare_to("glsl_analyzer") == 0);
+	assert(lsp_default_command("hlsl").compare_to("shader-language-server --hlsl --stdio") == 0);
+	assert(lsp_default_command("wgsl").compare_to("wgsl-analyzer") == 0);
+	assert(lsp_default_command("slang").compare_to("slangd") == 0);
+	assert(lsp_default_command("metal").compare_to("metal-analyzer") == 0);
 	assert(lsp_default_command("unknown").len == 0);
 }
 
