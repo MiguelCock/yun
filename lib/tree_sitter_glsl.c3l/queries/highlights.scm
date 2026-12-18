@@ -79,7 +79,6 @@
 (identifier) @variable
 
 (comment) @comment
-; inherits: c
 [
   "in"
   "out"

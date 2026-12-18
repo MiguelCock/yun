@@ -11,6 +11,9 @@ Grammar for the [tree-sitter](https://github.com/tree-sitter/tree-sitter) runtim
 
 - `tree-sitter-glsl.c3i` — declares `tree_sitter_glsl()` returning the `TSLanguage*`.
 - `queries/highlights.scm` — bundled highlight query, consumed by the editor.
+  Upstream concatenates tree-sitter-c's base highlights before the GLSL-specific
+  rules; the base rules are inlined here, so the upstream `; inherits: c` marker
+  (which appeared after the inlined base rules) was removed.
 - `queries/injections.scm` — optional embedded-language query (when upstream ships one).
 - `linked-libs/<target>/` — built grammar library (shared by default; `.a` with `--static`).
 - `grammar.conf` — build options (src/queries/lib) read by the build scripts.

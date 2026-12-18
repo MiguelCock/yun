@@ -239,6 +239,8 @@ A grammar's `queries/highlights.scm` may begin with `; inherits: <lang>[,<lang>]
 (e.g. C++ inherits C). `yun::highlight` resolves each name via the registry and
 prepends the parent query before compiling, so inherited captures apply. HLSL
 inherits `cpp` (which inherits `c`), Slang inherits `c`, and Metal inherits `c`.
+The GLSL query inlines C's base highlight rules directly, so its vendored copy
+omits the stray `; inherits: c` line that upstream placed after those rules.
 The C++ vendored query carries this directive even though the upstream 0.23.4 tree
 declares the inheritance in `tree-sitter.json` instead. Vue is a special case:
 upstream inherits the repo-local `html_tags` query, which is not a registry

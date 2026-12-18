@@ -77,3 +77,19 @@
 ; Strings
 
 (raw_string_literal) @string
+
+; MSL qualifiers and address spaces
+
+(msl_function_qualifier) @keyword
+
+(msl_macro_function_qualifier) @keyword
+
+(msl_address_space) @storageclass
+
+(msl_macro_address_space) @storageclass
+
+(msl_builtin_type) @type
+
+(type_qualifier) @type.qualifier
+
+(msl_attribute) @attribute

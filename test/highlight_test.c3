@@ -127,12 +127,17 @@ fn void test_role_for_name()
 	assert(role_for_name("comment") == SyntaxRole.COMMENT);
 	assert(role_for_name("comment.documentation") == SyntaxRole.DOC_COMMENT);
 	assert(role_for_name("number") == SyntaxRole.NUMBER);
+	assert(role_for_name("float") == SyntaxRole.NUMBER);
 	assert(role_for_name("type.builtin") == SyntaxRole.BUILTIN);
 	assert(role_for_name("keyword.import") == SyntaxRole.IMPORT);
 	assert(role_for_name("keyword.type") == SyntaxRole.TYPE_KEYWORD);
 	assert(role_for_name("keyword.operator") == SyntaxRole.OPERATOR);
+	assert(role_for_name("conditional") == SyntaxRole.KEYWORD);
+	assert(role_for_name("repeat") == SyntaxRole.KEYWORD);
+	assert(role_for_name("storageclass") == SyntaxRole.KEYWORD);
 	assert(role_for_name("function.macro") == SyntaxRole.MACRO);
 	assert(role_for_name("type") == SyntaxRole.TYPE);
+	assert(role_for_name("structure") == SyntaxRole.TYPE);
 	assert(role_for_name("function.call") == SyntaxRole.FUNCTION);
 	assert(role_for_name("variable.parameter") == SyntaxRole.PARAMETER);
 	assert(role_for_name("variable.member") == SyntaxRole.PROPERTY);
@@ -140,6 +145,8 @@ fn void test_role_for_name()
 	assert(role_for_name("property") == SyntaxRole.PROPERTY);
 	assert(role_for_name("operator") == SyntaxRole.OPERATOR);
 	assert(role_for_name("punctuation.bracket") == SyntaxRole.PUNCTUATION);
+	assert(role_for_name("error") == SyntaxRole.ERROR);
+	assert(role_for_name("tag.error") == SyntaxRole.TYPE);
 	assert(role_for_name("spell") == SyntaxRole.NONE);
 	assert(role_for_name("local.definition") == SyntaxRole.NONE);
 }
@@ -1197,7 +1204,10 @@ fn void test_parse_highlights_wgsl()
 	@pool()
 	{
 		PieceTable table;
-		table.init_from_buffer(tmem, "// note\nfn main() -> f32 {\n  let x = 1;\n  return x;\n}\n");
+		table.init_from_buffer(
+			tmem,
+			"// note\nstruct Light {\n  color: vec3<f32>,\n};\nvar<\n  storage\n> data: f32;\nfn main() -> f32 {\n  var i = 0;\n  let y = 1.0;\n  while (i < 4) {\n    if (i > 0) {\n      return y;\n    }\n  }\n  return 0.0;\n}\n"
+		);
 
 		Highlighter* highlighter = create(tmem, &table, "shader.wgsl");
 		assert(highlighter != null);
@@ -1205,8 +1215,24 @@ fn void test_parse_highlights_wgsl()
 
 		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.COMMENT));
 		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.KEYWORD));
-		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.KEYWORD));
-		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.NUMBER));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 5, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 9, SyntaxRole.NUMBER));
+		assert(runs_have_role(highlighter, &table, 10, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 11, SyntaxRole.KEYWORD));
+
+		destroy(highlighter, tmem);
+	};
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(tmem, "fn broken( {\n");
+
+		Highlighter* highlighter = create(tmem, &table, "shader.wgsl");
+		assert(highlighter != null);
+		highlighter.ensure_parsed();
+
+		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.ERROR));
 
 		destroy(highlighter, tmem);
 	};
@@ -1238,10 +1264,7 @@ fn void test_parse_highlights_metal()
 	@pool()
 	{
 		PieceTable table;
-		table.init_from_buffer(
-			tmem,
-			"// note\nusing namespace metal;\nkernel void add(device float* a) { float x = 1.0; }\n"
-		);
+		table.init_from_buffer(tmem, "// note\nkernel float4 add(\n  device float* a\n) {\n  return float4(1.0);\n}\n");
 
 		Highlighter* highlighter = create(tmem, &table, "shader.metal");
 		assert(highlighter != null);
@@ -1249,8 +1272,10 @@ fn void test_parse_highlights_metal()
 
 		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.COMMENT));
 		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.KEYWORD));
 		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.TYPE));
-		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.NUMBER));
+		assert(runs_have_role(highlighter, &table, 4, SyntaxRole.NUMBER));
 
 		destroy(highlighter, tmem);
 	};

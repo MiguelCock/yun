@@ -643,6 +643,29 @@ fn bool contains(String haystack, String needle)
 	return false;
 }
 
+fn String import_statement_path(Allocator allocator, String text, TSNode node)
+{
+	DString out;
+	out.init(allocator, 32);
+	bool first = true;
+	uint count = tree_sitter::ts_node_named_child_count(node);
+	for (uint i = 0; i < count; i++)
+	{
+		TSNode child     = tree_sitter::ts_node_named_child(node, i);
+		char* child_type = tree_sitter::ts_node_type(child);
+		if (!child_type || cstr_to_string(child_type).compare_to("identifier") != 0) continue;
+		uint start = tree_sitter::ts_node_start_byte(child);
+		uint end   = tree_sitter::ts_node_end_byte(child);
+		if (end <= start || end > text.len) continue;
+		if (!first) out.append_char('.');
+		out.append_string(text[start:end - start]);
+		first = false;
+	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
+}
+
 fn void extract_imports(
 	Allocator allocator,
 	TSParser* parser,
@@ -703,17 +726,11 @@ fn void extract_imports(
 	{
 		tree_sitter::ts_query_cursor_exec(cursor, import_query, root);
 		TSQueryMatch match;
-		uint capture_index = 0;
-		uint last_match_id = 0xFFFFFFFF;
-		bool first_match   = true;
-		while (tree_sitter::ts_query_cursor_next_capture(cursor, &match, &capture_index))
+		while (tree_sitter::ts_query_cursor_next_match(cursor, &match))
 		{
-			if (!first_match && match.id == last_match_id) continue;
-			last_match_id = match.id;
-			first_match = false;
-
 			String fn_name   = "";
 			String path_text = "";
+			bool owned_path  = false;
 			bool has_path    = false;
 			bool angled      = false;
 			usz line         = 0;
@@ -739,24 +756,38 @@ fn void extract_imports(
 				else if (capture_name.compare_to("path") == 0)
 				{
 					has_path = true;
-					path_text = raw;
 					TSPoint point = tree_sitter::ts_node_start_point(capture.node);
 					line = point.row;
 					column = point.column;
 					char* node_type = tree_sitter::ts_node_type(capture.node);
-					if (node_type)
+					String nt       = node_type ? cstr_to_string(node_type) : "";
+					if (nt.compare_to("system_lib_string") == 0)
 					{
-						String nt = cstr_to_string(node_type);
-						if (nt.compare_to("system_lib_string") == 0)
-						{
-							angled = true;
-						}
+						angled = true;
+					}
+					if (owned_path)
+					{
+						path_text.free(allocator);
+						owned_path = false;
+					}
+					if (nt.compare_to("import_statement") == 0)
+					{
+						path_text = import_statement_path(allocator, text, capture.node);
+						owned_path = true;
+					}
+					else
+					{
+						path_text = raw;
 					}
 				}
 			}
-			if (!has_path) continue;
+			if (!has_path)
+			{
+				if (owned_path) path_text.free(allocator);
+				continue;
+			}
 
-			String specifier = strip_quotes(path_text).copy(allocator);
+			String specifier = owned_path ? path_text : strip_quotes(path_text).copy(allocator);
 			out.push(
 				{
 					.specifier = specifier,
@@ -1514,7 +1545,6 @@ fn bool resolve_import_with_index(
 		case language::Language.CPP:
 		case language::Language.GLSL:
 		case language::Language.HLSL:
-		case language::Language.SLANG:
 		case language::Language.METAL:
 			{
 				if (angled) return false;
@@ -1532,6 +1562,35 @@ fn bool resolve_import_with_index(
 						string::format(allocator, "%s/%s", roots[r], specifier),
 						out_targets
 					)) return true;
+				}
+				return false;
+			}
+		case language::Language.SLANG:
+			{
+				if (angled) return false;
+				if (push_if(
+					paths,
+					allocator,
+					string::format(allocator, "%s/%s", dir, specifier),
+					out_targets
+				)) return true;
+				for (usz r = 0; r < roots.len; r++)
+				{
+					if (push_if(
+						paths,
+						allocator,
+						string::format(allocator, "%s/%s", roots[r], specifier),
+						out_targets
+					)) return true;
+				}
+				if (kind.compare_to("import") == 0)
+				{
+					String rel = replace_seps(allocator, specifier, '.', '.', '/');
+					if (try_root(paths, allocator, dir, rel, { ".slang" }, "", out_targets)) return true;
+					for (usz r = 0; r < roots.len; r++)
+					{
+						if (try_root(paths, allocator, roots[r], rel, { ".slang" }, "", out_targets)) return true;
+					}
 				}
 				return false;
 			}

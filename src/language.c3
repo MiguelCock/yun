@@ -754,7 +754,10 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_slang",
 		.highlights_path = "lib/tree_sitter_slang.c3l/queries/highlights.scm",
 		.injections_path = "",
-		.import_query = "(preproc_include path: (_) @path)\n(import_statement . (identifier) @path)",
+		.import_query = "(preproc_include path: (_) @path)\n"
+			"(import_statement \"import\" @kind) @path\n"
+			"(import_declaration \"import\" @kind header: (string_literal) @path)\n"
+			"(import_declaration \"import\" @kind header: (system_lib_string) @path)",
 		.module_query = "",
 		.symbols_query = "(function_definition declarator: (function_declarator declarator: (identifier) @function))\n"
 			"(struct_specifier name: (type_identifier) @type)\n"
