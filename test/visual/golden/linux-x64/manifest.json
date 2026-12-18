@@ -53,6 +53,7 @@
     { "name": "grid-custom-dots", "index": 45, "image": "grid-custom-dots.png", "snapshot": "snapshots/grid-custom-dots.json" },
     { "name": "focus-git-panel", "index": 46, "image": "focus-git-panel.png", "snapshot": "snapshots/focus-git-panel.json" },
     { "name": "focus-connections", "index": 47, "image": "focus-connections.png", "snapshot": "snapshots/focus-connections.json" },
-    { "name": "camera-free", "index": 48, "image": "camera-free.png", "snapshot": "snapshots/camera-free.json" }
+    { "name": "camera-free", "index": 48, "image": "camera-free.png", "snapshot": "snapshots/camera-free.json" },
+    { "name": "multi-select", "index": 49, "image": "multi-select.png", "snapshot": "snapshots/multi-select.json" }
   ]
 }

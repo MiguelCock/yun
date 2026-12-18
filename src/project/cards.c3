@@ -63,14 +63,7 @@ fn void Project.discard_ephemeral(&self, int keep)
 			self.focused = -1;
 			self.hover_card = -1;
 		}
-		if (self.selected > (int)index)
-		{
-			self.selected--;
-		}
-		else if (self.selected == (int)index)
-		{
-			self.selected = -1;
-		}
+		self.selection_after_remove((int)index);
 	}
 	if (removed)
 	{
@@ -305,8 +298,7 @@ fn int Project.add_card(&self, String abs, RLVector2 world_pos)
 	if (existing >= 0)
 	{
 		self.focused = existing;
-		self.selected = existing;
-		self.selected_cluster = -1;
+		self.select_card(existing);
 		return existing;
 	}
 
@@ -322,8 +314,7 @@ fn int Project.add_card(&self, String abs, RLVector2 world_pos)
 
 	self.focused = self.append_card(final, world_pos);
 	if (copied) final.free(self.allocator);
-	self.selected = self.focused;
-	self.selected_cluster = -1;
+	self.select_card(self.focused);
 	return self.focused;
 }
 
@@ -419,8 +410,7 @@ fn int Project.create_file(&self, int folder_index, String name, RLVector2 world
 
 		self.focused = self.append_card((String)dest, world_pos);
 		((String)dest).free(self.allocator);
-		self.selected = self.focused;
-		self.selected_cluster = -1;
+		self.select_card(self.focused);
 		return self.focused;
 	};
 }
@@ -477,14 +467,7 @@ fn void Project.remove_card(&self, int index)
 	{
 		self.focused--;
 	}
-	if (self.selected == index)
-	{
-		self.selected = -1;
-	}
-	else if (self.selected > index)
-	{
-		self.selected--;
-	}
+	self.selection_after_remove(index);
 	self.invalidate_folder_bounds(folder);
 }
 
@@ -701,6 +684,39 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 	editor::stamp_file(&self.cards[card_index]);
 	dest_str.free(self.allocator);
 	return true;
+}
+
+fn bool Project.move_selection_to_folder(&self, int folder_index)
+{
+	if (folder_index != ROOT_FOLDER && (folder_index < 0 || folder_index >= (int)self.folders.len())) return false;
+	String dir = folder_index < 0
+		? path_trim_trailing_separators((String)self.root)
+		: (String)self.folders[folder_index].path;
+	if (!path::is_dir((Path)dir)) return false;
+	@pool()
+	{
+		List{int} indices;
+		indices.init(tmem);
+		for (sz i = 0; i < self.cards.len(); i++)
+		{
+			if (self.is_card_selected((int)i)) indices.push((int)i);
+		}
+		if (indices.len() == 0) return false;
+		for (sz i = 0; i < indices.len(); i++)
+		{
+			int index      = indices[i];
+			FileCard* card = &self.cards[index];
+			if (card.folder == folder_index) continue;
+			if (!path::exists(card.path)) return false;
+		}
+		for (sz i = 0; i < indices.len(); i++)
+		{
+			int index = indices[i];
+			if (self.cards[index].folder == folder_index) continue;
+			if (!self.move_card_to_folder(index, folder_index)) return false;
+		}
+		return true;
+	};
 }
 
 fn void Project.toggle_preview(&self, int index)

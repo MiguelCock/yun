@@ -99,6 +99,12 @@ struct FolderCluster
 	int card_count;
 }
 
+struct CardDragOrigin
+{
+	int index;
+	Rect rect;
+}
+
 struct Project
 {
 	Path root;
@@ -110,6 +116,13 @@ struct Project
 	int selected;
 	int selected_cluster;
 	int current_folder;
+	List{int} selection_group;
+	bool marquee_active;
+	bool marquee_dragging;
+	bool marquee_holding;
+	RLVector2 marquee_start_world;
+	RLVector2 marquee_end_world;
+	float marquee_threshold;
 	bool grabbing;
 	bool grab_accum_valid;
 	bool grab_moved;
@@ -118,6 +131,9 @@ struct Project
 	int hover_card;
 	bool drag_card;
 	int drag_index;
+	List{CardDragOrigin} drag_group;
+	bool drag_card_moved;
+	bool drag_collapse_on_release;
 	bool drag_cluster;
 	int drag_cluster_index;
 	bool drag_cluster_title;
@@ -185,16 +201,26 @@ fn void Project.init(&self, Allocator allocator)
 	self.cards.init(allocator);
 	self.folders.init(allocator);
 	self.folder_index.init(allocator);
+	self.selection_group.init(allocator);
 	self.focused = -1;
 	self.selected = -1;
 	self.selected_cluster = -1;
 	self.current_folder = ROOT_FOLDER;
+	self.marquee_active = false;
+	self.marquee_dragging = false;
+	self.marquee_holding = false;
+	self.marquee_start_world = { 0.0f, 0.0f };
+	self.marquee_end_world = { 0.0f, 0.0f };
+	self.marquee_threshold = 0.0f;
 	self.grabbing = false;
 	self.grab_accum_valid = false;
 	self.grab_moved = false;
 	self.grab_accum = { 0.0f, 0.0f };
 	self.focus_toggle_requested = false;
 	self.drag_card = false;
+	self.drag_group.init(allocator);
+	self.drag_card_moved = false;
+	self.drag_collapse_on_release = false;
 	self.drag_cluster = false;
 	self.drag_cluster_title = false;
 	self.last_poll = 0.0;
@@ -288,6 +314,8 @@ fn void Project.destroy(&self)
 	self.cards.free();
 	self.folders.free();
 	self.folder_index.free();
+	self.selection_group.free();
+	self.drag_group.free();
 	self.grid.destroy();
 	self.clear_jump();
 	if (((String)self.root).len) ((String)self.root).free(self.allocator);
@@ -304,6 +332,13 @@ fn void Project.reset(&self)
 	self.selected = -1;
 	self.selected_cluster = -1;
 	self.current_folder = ROOT_FOLDER;
+	self.selection_group.clear();
+	self.marquee_active = false;
+	self.marquee_dragging = false;
+	self.marquee_holding = false;
+	self.marquee_start_world = { 0.0f, 0.0f };
+	self.marquee_end_world = { 0.0f, 0.0f };
+	self.marquee_threshold = 0.0f;
 	self.focus_card = -1;
 	self.focus_saved_focused = -1;
 	self.grabbing = false;
@@ -312,6 +347,9 @@ fn void Project.reset(&self)
 	self.grab_accum = { 0.0f, 0.0f };
 	self.focus_toggle_requested = false;
 	self.drag_card = false;
+	self.drag_group.clear();
+	self.drag_card_moved = false;
+	self.drag_collapse_on_release = false;
 	self.drag_cluster = false;
 	self.drag_cluster_title = false;
 	self.cluster_moved = false;

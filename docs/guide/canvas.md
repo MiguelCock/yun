@@ -64,6 +64,11 @@ the camera as locked (`true`, default) or free (`false`).
 | Grab selected item | `Tab` |
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
 | Drop grabbed item | `Enter` or `Esc` |
+| Toggle card in multi-selection | `Shift`+click or `Ctrl`+click |
+| Marquee-select cards | Right-drag on the canvas |
+| Move selected group | Drag any selected card |
+| Drop selected group into folder | Drag over the folder and release |
+| Clear selection | Click empty canvas or press `Esc` |
 
 Directional movement first casts the selected item's full perpendicular span in
 that direction and chooses the nearest item or stack the band enters. If the
@@ -83,6 +88,27 @@ cursor input is active only in `EDIT` (entered with `Enter` or `i`). Grid
 snapping applies after intentional movement; selecting or cancelling a grab
 does not move the card. Manual panning or zooming switches locked mode to free
 mode for crosshair navigation.
+
+### Multi-selection
+
+In `MOVE`, `Shift`+click or `Ctrl`+click toggles a card in or out of the
+selection without resetting the rest of the group; clicking a non-selected card
+without a modifier selects only that card. Right-drag on the canvas draws a
+marquee from the press point and selects every visible card it intersects;
+right-click without dragging still opens the context menu. A right-drag with no
+matching cards, a click on empty canvas, or `Esc` clears the multi-selection
+(leaving a folder when inside one).
+
+Dragging any selected card moves the whole group with one snapped delta while
+preserving relative positions and raising the dragged group; a click without
+dragging collapses the selection to that card. Releasing a multi-selection over
+a folder moves every selected file into that folder with collision-safe names
+and keeps the group selected at its relative positions. The primary selected
+card remains the navigation and locked-camera target; entering or leaving a
+folder, focus mode, keyboard navigation, and project resets clear the extra
+group selection. Marquee selection and group dragging work under both locked
+and free camera transforms, and right-dragging does not pan the canvas or open
+the context menu.
 
 ## Card layouts
 

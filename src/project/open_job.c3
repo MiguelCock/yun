@@ -258,8 +258,7 @@ fn bool OpenJob.step(&self, usz budget)
 		case OpenPhase.LAYOUT:
 			self.project.rebuild_folder_index();
 			self.project.focused = -1;
-			self.project.selected = -1;
-			self.project.selected_cluster = -1;
+			self.project.clear_selection();
 			self.phase = OpenPhase.DONE;
 			return true;
 		case OpenPhase.DONE:

@@ -8,10 +8,13 @@ import yun::card;
 import yun::commands;
 import yun::completion;
 import yun::editor;
+import yun::input;
 import yun::keymap;
 import yun::lsp;
 import yun::markdown;
 import yun::ui;
+
+const float MARQUEE_DRAG_THRESHOLD_PX = 4.0f;
 
 fn bool is_double_click(double now, RLVector2 pos, double last_time, RLVector2 last_pos)
 {
@@ -54,7 +57,7 @@ fn int Project.hit_test(&self, RLVector2 world)
 			if (!self.card_visible(index)) continue;
 			if (!self.cards[index].contains(world)) continue;
 			int rank = 0;
-			if (!stack && index == self.selected) rank = 1;
+			if (!stack && self.is_card_selected(index)) rank = 1;
 			if (focus_live && index == self.focused) rank = 2;
 			if (stack && self.grabbing && index == self.selected) rank = 3;
 			if (self.drag_card && index == self.drag_index) rank = 4;
@@ -69,15 +72,172 @@ fn int Project.hit_test(&self, RLVector2 world)
 	return best;
 }
 
-fn void Project.end_card_drag(&self)
+fn void Project.begin_marquee(&self, RLVector2 world, float zoom)
+{
+	float z = zoom > 0.0f ? zoom : 1.0f;
+	self.marquee_active = true;
+	self.marquee_dragging = false;
+	self.marquee_holding = true;
+	self.marquee_start_world = world;
+	self.marquee_end_world = world;
+	self.marquee_threshold = MARQUEE_DRAG_THRESHOLD_PX / z;
+}
+
+fn void Project.update_marquee(&self, RLVector2 world)
+{
+	if (!self.marquee_active) return;
+	self.marquee_end_world = world;
+	if (self.marquee_dragging) return;
+	float dx = world[0] - self.marquee_start_world[0];
+	float dy = world[1] - self.marquee_start_world[1];
+	if (dx * dx + dy * dy >= self.marquee_threshold * self.marquee_threshold) self.marquee_dragging = true;
+}
+
+fn Rect Project.marquee_rect(&self)
+{
+	float x1 = math::min(self.marquee_start_world[0], self.marquee_end_world[0]);
+	float y1 = math::min(self.marquee_start_world[1], self.marquee_end_world[1]);
+	float x2 = math::max(self.marquee_start_world[0], self.marquee_end_world[0]);
+	float y2 = math::max(self.marquee_start_world[1], self.marquee_end_world[1]);
+	return { .x = x1, .y = y1, .width = x2 - x1, .height = y2 - y1 };
+}
+
+fn void Project.cancel_marquee(&self)
+{
+	self.marquee_active = false;
+	self.marquee_dragging = false;
+	self.marquee_holding = false;
+	self.marquee_start_world = { 0.0f, 0.0f };
+	self.marquee_end_world = { 0.0f, 0.0f };
+	self.marquee_threshold = 0.0f;
+}
+
+fn bool Project.finish_marquee(&self)
+{
+	if (!self.marquee_active) return false;
+	bool dragged = self.marquee_dragging;
+	Rect box     = self.marquee_rect();
+	self.cancel_marquee();
+	if (dragged) (void)self.select_cards_in_rect(box);
+	return dragged;
+}
+
+fn void Project.begin_card_drag(&self, int index, RLVector2 world)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return;
+	self.drag_index = index;
+	self.drag_card = true;
+	self.drag_world = world;
+	self.drag_origin_world = world;
+	self.drag_origin_rect = self.cards[index].rect;
+	self.drag_card_moved = false;
+	self.drag_group.clear();
+	if (self.selected >= 0 && self.selected < (int)self.cards.len())
+	{
+		self.drag_group.push({ .index = self.selected, .rect = self.cards[self.selected].rect });
+	}
+	for (sz i = 0; i < self.selection_group.len(); i++)
+	{
+		int other = self.selection_group[i];
+		if (other < 0 || other >= (int)self.cards.len() || other == self.selected) continue;
+		self.drag_group.push({ .index = other, .rect = self.cards[other].rect });
+	}
+	bool has_anchor = false;
+	for (sz i = 0; i < self.drag_group.len(); i++)
+	{
+		if (self.drag_group[i].index == index)
+		{
+			has_anchor = true;
+			break;
+		}
+	}
+	if (!has_anchor) self.drag_group.push({ .index = index, .rect = self.cards[index].rect });
+}
+
+fn void Project.update_card_drag(&self, RLVector2 world, float step)
+{
+	if (self.drag_index < 0 || self.drag_index >= (int)self.cards.len())
+	{
+		self.drag_card = false;
+		return;
+	}
+	if (self.drag_group.len() == 0)
+	{
+		self.drag_group.push({ .index = self.drag_index, .rect = self.drag_origin_rect });
+	}
+	if (step > 0.0f)
+	{
+		RLVector2 total = { world[0] - self.drag_origin_world[0], world[1] - self.drag_origin_world[1] };
+		float target_x  = canvas::snap_value(self.drag_origin_rect.x + total[0], step);
+		float target_y  = canvas::snap_value(self.drag_origin_rect.y + total[1], step);
+		float delta_x   = target_x - self.drag_origin_rect.x;
+		float delta_y   = target_y - self.drag_origin_rect.y;
+		for (sz i = 0; i < self.drag_group.len(); i++)
+		{
+			int index = self.drag_group[i].index;
+			if (index < 0 || index >= (int)self.cards.len()) continue;
+			Rect origin   = self.drag_group[i].rect;
+			Rect old_rect = self.cards[index].rect;
+			float next_x  = origin.x + delta_x;
+			float next_y  = origin.y + delta_y;
+			if (next_x == old_rect.x && next_y == old_rect.y) continue;
+			self.cards[index].rect.x = next_x;
+			self.cards[index].rect.y = next_y;
+			self.drag_card_moved = true;
+			self.invalidate_bounds_after_geometry(index, old_rect);
+		}
+	}
+	else
+	{
+		RLVector2 delta = { world[0] - self.drag_world[0], world[1] - self.drag_world[1] };
+		if (delta[0] != 0.0f || delta[1] != 0.0f)
+		{
+			for (sz i = 0; i < self.drag_group.len(); i++)
+			{
+				int index = self.drag_group[i].index;
+				if (index < 0 || index >= (int)self.cards.len()) continue;
+				Rect old_rect = self.cards[index].rect;
+				self.cards[index].move_by(delta);
+				self.drag_card_moved = true;
+				self.invalidate_bounds_after_geometry(index, old_rect);
+			}
+		}
+	}
+	self.drag_world = world;
+}
+
+fn bool Project.drop_active_selection(&self, int anchor)
+{
+	if (anchor < 0 || anchor >= (int)self.cards.len()) return false;
+	if (self.drag_group.len() > 1)
+	{
+		int target = self.folder_at(self.cards[anchor].center());
+		return self.move_selection_to_folder(target);
+	}
+	int current = self.folder_for((String)self.cards[anchor].path);
+	int target  = self.folder_at(self.cards[anchor].center());
+	if (target != current) return self.move_card_to_folder(anchor, target);
+	return true;
+}
+
+fn void Project.end_card_drag(&self, bool moved)
 {
 	self.drag_card = false;
-	int current = self.folder_for((String)self.cards[self.drag_index].path);
-	int target  = self.folder_at(self.cards[self.drag_index].center());
-	if (target != current)
-	{
-		self.move_card_to_folder(self.drag_index, target);
-	}
+	int anchor = self.drag_index;
+	if (moved) (void)self.drop_active_selection(anchor);
+	self.drag_group.clear();
+	self.drag_card_moved = false;
+	self.drag_collapse_on_release = false;
+}
+
+fn void Project.finish_card_drag(&self)
+{
+	if (!self.drag_card) return;
+	int anchor    = self.drag_index;
+	bool moved    = self.drag_card_moved;
+	bool collapse = self.drag_collapse_on_release;
+	self.end_card_drag(moved);
+	if (!moved && collapse && anchor >= 0 && anchor < (int)self.cards.len()) self.select_card(anchor);
 }
 
 fn void Project.edge_pan_during_drag(&self, Canvas* canvas)
@@ -85,7 +245,7 @@ fn void Project.edge_pan_during_drag(&self, Canvas* canvas)
 	if (!self.drag_card && !self.drag_cluster) return;
 	float dt = math::min(rl::get_frame_time(), canvas::MAX_FRAME_DT);
 	RLVector2 delta = canvas::edge_pan_delta(
-		rl::get_mouse_position(),
+		input::mouse_position(),
 		(float)rl::get_screen_width(),
 		(float)rl::get_screen_height(),
 		canvas.top_inset,
@@ -116,13 +276,13 @@ fn void Project.update(
 	bool* out_changed
 )
 {
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	RLVector2 world = canvas.screen_to_world(mouse);
 	if (!self.content_bounds_valid) self.ensure_folder_bounds();
 	canvas.block_zoom = false;
-	self.hover_card = pointer_blocked ? -1 : self.hit_test(world);
+	self.hover_card = pointer_blocked || self.marquee_active ? -1 : self.hit_test(world);
 
-	float wheel = rl::get_mouse_wheel_move();
+	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f && !pointer_blocked)
 	{
 		int wheel_hit = self.hit_test(world);
@@ -172,11 +332,16 @@ fn void Project.update(
 		}
 	}
 
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT) && canvas.pointer_over_ui && !pointer_blocked)
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !pointer_blocked)
 	{
 		completion::completion_close();
-		int card_hit = self.hit_test(world);
-		if (card_hit >= 0)
+		int card_hit        = self.hit_test(world);
+		bool modifier_click = !self.editing && (shift_down() || ctrl_down());
+		if (card_hit >= 0 && modifier_click)
+		{
+			self.selection_toggle(card_hit);
+		}
+		else if (card_hit >= 0)
 		{
 			bool double_click  = self.register_click(rl::get_time(), world);
 			bool title_buttons = self.card_lod_at(card_hit, canvas.camera.zoom) == CardLodMode.DETAIL;
@@ -313,23 +478,25 @@ fn void Project.update(
 			}
 			else if (region == editor::CardRegion.TITLE)
 			{
-				int index = card_hit;
+				int index                = card_hit;
+				bool collapse_on_release = false;
 				if (self.editing)
 				{
 					index = self.focus(card_hit);
 				}
-				else
+				else if (!self.is_card_selected(card_hit))
 				{
 					self.select_card(card_hit);
 				}
+				else if (self.selection_count() > 1)
+				{
+					collapse_on_release = true;
+				}
 				FileCard* card = &self.cards[index];
 				if (double_click) self.set_card_open(index, !card.open);
-				self.drag_index = index;
-				self.drag_card = true;
+				self.begin_card_drag(index, world);
+				self.drag_collapse_on_release = collapse_on_release;
 				canvas.unfollow();
-				self.drag_world = world;
-				self.drag_origin_world = world;
-				self.drag_origin_rect = card.rect;
 			}
 		}
 		else
@@ -346,12 +513,16 @@ fn void Project.update(
 				self.drag_origin_world = world;
 				self.drag_cluster_origin_bounds = self.cluster_visual_bounds(cluster_hit);
 			}
+			else if (!self.editing)
+			{
+				self.clear_selection();
+			}
 		}
 	}
 
 	if (self.selecting)
 	{
-		if (!self.editing || !rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!self.editing || !input::mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			self.selecting = false;
 		}
@@ -379,33 +550,20 @@ fn void Project.update(
 
 	if (self.drag_card)
 	{
-		if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!input::mouse_button_down(rl::RLMouseButton.LEFT))
 		{
-			self.end_card_drag();
+			self.finish_card_drag();
 		}
 		else
 		{
-			Rect old_rect = self.cards[self.drag_index].rect;
-			float step    = self.grid_snap_step(canvas);
-			if (step > 0.0f)
-			{
-				RLVector2 total = { world[0] - self.drag_origin_world[0], world[1] - self.drag_origin_world[1] };
-				self.cards[self.drag_index].rect.x = canvas::snap_value(self.drag_origin_rect.x + total[0], step);
-				self.cards[self.drag_index].rect.y = canvas::snap_value(self.drag_origin_rect.y + total[1], step);
-			}
-			else
-			{
-				RLVector2 delta = { world[0] - self.drag_world[0], world[1] - self.drag_world[1] };
-				self.cards[self.drag_index].move_by(delta);
-			}
-			self.invalidate_bounds_after_geometry(self.drag_index, old_rect);
-			self.drag_world = world;
+			float step = self.grid_snap_step(canvas);
+			self.update_card_drag(world, step);
 		}
 	}
 
 	if (self.drag_cluster)
 	{
-		if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!input::mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			if (!self.cluster_moved)
 			{
@@ -445,7 +603,7 @@ fn void Project.update(
 
 	if (self.resizing)
 	{
-		if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!input::mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			self.resizing = false;
 		}
@@ -481,7 +639,7 @@ fn void Project.update(
 		}
 	}
 
-	if (!pointer_blocked && !self.resizing && !rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+	if (!pointer_blocked && !self.resizing && !self.marquee_active && !input::mouse_button_down(rl::RLMouseButton.LEFT))
 	{
 		int hover  = self.hit_test(world);
 		int handle = self.focus_card < 0 && hover >= 0 ? self.cards[hover].resize_handle_at(world, canvas.camera) : -1;

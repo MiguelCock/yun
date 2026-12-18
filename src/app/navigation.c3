@@ -43,7 +43,7 @@ fn void enter_edit_mode(
 		int idx = project.focus(project.selected);
 		if (idx >= 0 && idx < (int)project.cards.len())
 		{
-			project.selected = idx;
+			project.select_card(idx);
 			editor::ensure_buffer(&project.cards[idx], project.allocator);
 			project.reveal_focused(metrics);
 			enter = true;
@@ -51,7 +51,7 @@ fn void enter_edit_mode(
 	}
 	else if (project.focused >= 0)
 	{
-		project.selected = project.focused;
+		project.select_card(project.focused);
 		enter = true;
 	}
 	if (enter && project.focused >= 0)

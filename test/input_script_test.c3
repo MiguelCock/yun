@@ -259,6 +259,7 @@ fn void test_input_script_assertions()
 			.cards = 3,
 			.folders = 1,
 			.selected = 1,
+			.selected_count = 3,
 			.focused = 2,
 			.selected_name = "src/a.c3",
 			.focused_name = "src/b.c3",
@@ -274,6 +275,7 @@ fn void test_input_script_assertions()
 			.browser_open = false,
 			.image_picker_open = false,
 			.vim_command_open = false,
+			.context_menu_open = true,
 			.notifications = 0,
 			.skin_image_scope = "selected",
 			.skin_app_image = false,
@@ -293,11 +295,13 @@ fn void test_input_script_assertions()
 			"assert state ui_mode move\n"
 			"assert state topbar_position left\n"
 			"assert state selected 1\n"
+			"assert state selected_count 3\n"
 			"assert state focused_name src/b.c3\n"
 			"assert state cards 3\n"
 			"assert state folders 1\n"
 			"assert state notifications 0\n"
-			"assert state zoom 1.25\n";
+			"assert state zoom 1.25\n"
+			"assert overlay context-menu on\n";
 		InputScriptParseResult good = input_script_parse(tmem, good_source);
 		defer good.script.destroy();
 		assert(good.ok);
@@ -318,8 +322,10 @@ fn void test_input_script_assertions()
 			"assert state camera_mode free\n"
 			"assert state cards 4\n"
 			"assert state selected_name nope\n"
+			"assert state selected_count 2\n"
 			"assert state zoom 2.0\n"
-			"assert state topbar_position top\n";
+			"assert state topbar_position top\n"
+			"assert overlay context-menu off\n";
 		InputScriptParseResult bad = input_script_parse(tmem, bad_source);
 		defer bad.script.destroy();
 		assert(bad.ok);
@@ -425,6 +431,40 @@ fn void test_input_script_asset_parses()
 			if (kind == InputScriptCommandKind.QUIT) saw_quit = true;
 		}
 		assert(saw_wait && saw_snapshot && saw_overlay && saw_quit);
+	};
+}
+
+fn void test_input_script_multi_select_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/multi_select.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_mouse_right    = false;
+		bool saw_shift          = false;
+		bool saw_ctrl           = false;
+		bool saw_snapshot       = false;
+		bool saw_selected_count = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.MOUSE_DOWN
+				&& cmd.button == rl::RLMouseButton.RIGHT) saw_mouse_right = true;
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN
+				&& cmd.key == rl::RLKeyboardKey.LEFT_SHIFT) saw_shift = true;
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN
+				&& cmd.key == rl::RLKeyboardKey.LEFT_CONTROL) saw_ctrl = true;
+			if (cmd.kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"selected_count"
+			) == 0) saw_selected_count = true;
+		}
+		assert(saw_mouse_right && saw_shift && saw_ctrl && saw_snapshot && saw_selected_count);
 	};
 }
 fn void test_panel_toggle_commands_close_visible_panels()

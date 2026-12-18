@@ -1,0 +1,133 @@
+# Multi-select, right-drag marquee, group drag/drop, and right-click scenario.
+# Uses a copy of test/input/multi_select_fixture so moved files do not mutate the repo:
+#   cp -R test/input/multi_select_fixture /tmp/yun-multi-fixture
+#   mkdir -p /tmp/yun-multi-fixture/.yun
+#   mv /tmp/yun-multi-fixture/workspace.json /tmp/yun-multi-fixture/config.json /tmp/yun-multi-fixture/.yun/
+#   env HOME=/tmp/yun-multi-home XDG_CONFIG_HOME=/tmp/yun-multi-config LIBGL_ALWAYS_SOFTWARE=1 \
+#     ./build/yun /tmp/yun-multi-fixture --input-script=test/input/multi_select.input --input-script-out=/tmp/yun-multi-out
+wait 5
+snapshot initial
+assert selected 0
+assert state selected_count 1
+mouse move 600 240
+key down ctrl
+mouse click left
+key up ctrl
+wait 1
+assert selected 0
+assert state selected_count 2
+mouse move 900 240
+key down shift
+mouse click left
+key up shift
+wait 1
+assert state selected_count 3
+mouse move 600 240
+key down ctrl
+mouse click left
+key up ctrl
+wait 1
+assert state selected_count 2
+mouse move 100 200
+mouse down right
+wait 1
+mouse move 760 430
+wait 1
+mouse up right
+wait 1
+snapshot marquee
+assert selected 0
+assert state selected_count 2
+assert overlay context-menu off
+mouse move 60 450
+mouse down right
+wait 1
+mouse move 300 560
+wait 1
+mouse up right
+wait 1
+snapshot marquee-empty
+assert selected -1
+assert state selected_count 0
+assert overlay context-menu off
+wait 1
+assert selected 0
+assert state selected_count 1
+mouse move 600 240
+key down ctrl
+mouse click left
+key up ctrl
+wait 1
+assert selected 0
+assert state selected_count 2
+mouse move 200 240
+mouse down left
+wait 1
+mouse move 260 290
+wait 2
+mouse up left
+wait 2
+snapshot after-group-drag
+assert selected 0
+assert state selected_count 2
+mouse move 900 300
+mouse click left
+wait 2
+snapshot after-collapse
+assert selected 1
+assert state selected_count 1
+mouse move 220 300
+mouse click left
+wait 2
+assert selected 0
+mouse move 900 300
+key down ctrl
+mouse click left
+key up ctrl
+wait 1
+assert selected 0
+assert state selected_count 2
+mouse move 600 300
+mouse down left
+wait 1
+mouse move 1000 600
+wait 2
+mouse up left
+wait 2
+snapshot after-group-drop
+assert selected 0
+assert state selected_count 2
+mouse move 640 300
+mouse click right
+wait 1
+snapshot context-menu
+assert overlay context-menu on
+assert selected 0
+assert state selected_count 2
+key press esc
+wait 1
+assert overlay context-menu off
+assert selected 0
+assert state selected_count 2
+mouse move 450 390
+mouse down right
+wait 1
+mouse move 1150 480
+wait 2
+mouse up right
+wait 2
+snapshot locked-marquee
+assert selected 0
+assert state selected_count 2
+assert overlay context-menu off
+key down esc
+wait 1
+key up esc
+snapshot esc-clear
+assert selected -1
+assert state selected_count 0
+wait 1
+snapshot esc-reselect
+assert selected 2
+assert state selected_count 1
+quit

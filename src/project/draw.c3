@@ -727,7 +727,7 @@ fn CardLodMode Project.card_lod_at(&self, int index, float zoom)
 	bool stack        = self.card_layout != CardLayout.GRID;
 	bool focus_live   = self.editing || self.focus_card >= 0;
 	bool is_focused   = index == self.focused && (!stack || focus_live);
-	bool is_selected  = index == self.selected;
+	bool is_selected  = self.is_card_selected(index);
 	bool is_hovered   = index == self.hover_card;
 	float on_screen_w = self.cards[index].rect.width * zoom;
 	return card_lod_mode(is_focused, is_selected, is_hovered, on_screen_w);
@@ -799,18 +799,35 @@ fn void Project.draw_cards(
 		{
 			bool stack      = self.card_layout != CardLayout.GRID;
 			bool focus_live = editing || self.focus_card >= 0;
-			int[5] raised = {
-				stack ? (self.grabbing ? self.selected : -1) : self.selected,
-				focus_live ? self.focused : -1,
-				self.drag_card ? self.drag_index : -1,
-				self.resizing ? self.resize_card : -1,
-				jump_card,
-			};
+			List{int} raised;
+			raised.init(tmem);
+			if (stack)
+			{
+				if (self.grabbing) raised.push(self.selected);
+			}
+			else
+			{
+				raised.push(self.selected);
+			}
+			if (focus_live) raised.push(self.focused);
+			if (self.drag_card)
+			{
+				if (self.drag_group.len() > 0)
+				{
+					for (sz d = 0; d < self.drag_group.len(); d++) raised.push(self.drag_group[d].index);
+				}
+				else
+				{
+					raised.push(self.drag_index);
+				}
+			}
+			if (self.resizing) raised.push(self.resize_card);
+			if (jump_card >= 0) raised.push(jump_card);
 			for (sz c = 0; c < draw_list.len(); c++)
 			{
 				int index = draw_list[c];
 				bool skip = false;
-				for (int r = 0; r < 5; r++)
+				for (sz r = 0; r < raised.len(); r++)
 				{
 					if (raised[r] == index)
 					{
@@ -820,12 +837,12 @@ fn void Project.draw_cards(
 				}
 				if (!skip) ordered.push(index);
 			}
-			for (int r = 0; r < 5; r++)
+			for (sz r = 0; r < raised.len(); r++)
 			{
 				int index = raised[r];
-				if (index < 0) continue;
+				if (index < 0 || index >= (int)self.cards.len()) continue;
 				bool duplicate = false;
-				for (int p = 0; p < r; p++)
+				for (sz p = 0; p < r; p++)
 				{
 					if (raised[p] == index)
 					{
@@ -847,7 +864,7 @@ fn void Project.draw_cards(
 			bool focus_live     = editing || self.focus_card >= 0;
 			bool is_focused     = (int)i == self.focused && (!stack || focus_live);
 			bool is_editing     = is_focused && editing;
-			bool is_selected    = (int)i == self.selected;
+			bool is_selected    = self.is_card_selected((int)i);
 			bool is_hovered     = (int)i == self.hover_card;
 			bool image_selected = is_focused || is_selected || only_card >= 0;
 			bool preserve       = is_focused || is_selected || is_hovered || only_card >= 0;
@@ -1047,7 +1064,7 @@ fn void Project.draw_cards(
 			bool stack       = self.card_layout != CardLayout.GRID;
 			bool focus_live  = editing || self.focus_card >= 0;
 			bool is_focused  = (int)i == self.focused && (!stack || focus_live);
-			bool is_selected = (int)i == self.selected;
+			bool is_selected = self.is_card_selected((int)i);
 			bool is_hovered  = (int)i == self.hover_card;
 			if (!is_focused && !is_selected && !is_hovered) continue;
 			Rect ring_rect = self.cards[i].effective_rect();
@@ -1065,4 +1082,17 @@ fn void Project.draw_cards(
 		}
 	};
 	self.draw_snap_guides(camera);
+}
+
+fn void Project.draw_marquee(&self, RLCamera2D camera)
+{
+	if (!self.marquee_active || !self.marquee_dragging) return;
+	Rect box = self.marquee_rect();
+	if (box.width <= 0.0f && box.height <= 0.0f) return;
+	float radius     = camera.zoom > 0.0f ? ui::style_card_radius() / camera.zoom : ui::style_card_radius();
+	float max_radius = math::min(box.width, box.height) * 0.5f;
+	if (radius > max_radius) radius = max_radius;
+	ui::rounded_rect(box, radius, theme::with_alpha(theme::current().selection, 90));
+	float thickness = card::screen_thickness(1.5f, camera.zoom);
+	ui::rounded_rect_lines(box, radius, thickness, theme::current().focus_ring);
 }

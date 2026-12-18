@@ -810,7 +810,7 @@ fn int main(String[] args)
 					symbols.close();
 					symbols.defer_project(&project);
 					ui_mode = UiMode.MOVE;
-					project.selected = -1;
+					project.clear_selection();
 					apply_settings(
 						&config,
 						&fonts,
@@ -882,7 +882,7 @@ fn int main(String[] args)
 					search.close();
 					symbols.close();
 					ui_mode = UiMode.MOVE;
-					project.selected = -1;
+					project.clear_selection();
 					open_job = project::open_job_create(project.allocator, &project, (String)browser.dir);
 					opening = true;
 				}
@@ -1765,7 +1765,7 @@ fn int main(String[] args)
 					) || input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 					{
 						if (project.grab_moved) project.snap_selected_to_grid(canvas.camera.zoom);
-						project.grabbing = false;
+						project.end_grab();
 					}
 					else
 					{
@@ -1979,62 +1979,44 @@ fn int main(String[] args)
 				}
 			}
 
-			if (!over_top && !over_minimap && input::mouse_button_pressed(rl::RLMouseButton.RIGHT))
+			if (project.marquee_active && project.marquee_holding)
 			{
-				int card   = project.hit_test(world);
-				int folder = project.cluster_hit(world);
-
-				context::ContextTarget target = context::ContextTarget.CANVAS;
-				if (card >= 0)
+				if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 				{
-					target = context::ContextTarget.CARD;
+					project.cancel_marquee();
 				}
-				else if (folder >= 0)
+				else
 				{
-					target = context::ContextTarget.CLUSTER;
-				}
-
-				int offset = -1;
-				if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
-				{
-					FileCard* cc = &project.cards[card];
-					Rect text    = editor::text_rect(cc.rect, metrics, cc.buffer.line_count());
-					if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
-						&& world[1] <= text.y + text.height)
+					project.update_marquee(world);
+					bool released = input::mouse_button_released(rl::RLMouseButton.RIGHT);
+					if (released || !input::mouse_button_down(rl::RLMouseButton.RIGHT))
 					{
-						offset = (int)editor::offset_for_point(
-							cc.buffer,
-							world[0] - text.x,
-							world[1] - text.y,
-							cc.scroll,
-							cc.scroll_x,
-							metrics,
-							lsp::lsp_inlay_hints_for((String)cc.path)
-						);
-					}
-				}
-				if (offset >= 0 && card >= 0)
-				{
-					int index    = project.focus(card);
-					FileCard* cc = &project.cards[index];
-					editor::ensure_buffer(cc, project.allocator);
-					if (cc.buffer)
-					{
-						usz sel_start = 0;
-						usz sel_end   = 0;
-						editor::selection_range(cc.selection_anchor, cc.cursor, &sel_start, &sel_end);
-						if (offset < (int)sel_start || offset > (int)sel_end)
+						bool dragged = project.marquee_dragging;
+						project.finish_marquee();
+						if (released && !dragged && !over_top && !over_minimap)
 						{
-							cc.cursor = (usz)offset;
-							cc.selection_anchor = cc.cursor;
+							handle_right_click(&app, &project, metrics, world);
 						}
-						usz line = cc.buffer.line_of(cc.cursor);
-						cc.preferred_column = editor::column_for_offset(cc.buffer, line, cc.cursor);
-						*app.ui_mode = UiMode.EDIT;
-						*app.edit_grace_frames = 2;
 					}
 				}
-				open_context_menu(&app, target, card, folder, world, offset);
+			}
+			else if (!project.marquee_active && !over_top && !over_minimap && input::mouse_button_pressed(
+				rl::RLMouseButton.RIGHT
+			))
+			{
+				bool can_marquee = ui_mode == UiMode.MOVE && project.focus_card < 0 && !project.grabbing
+					&& !project.drag_card
+					&& !project.drag_cluster
+					&& !project.resizing
+					&& !project.selecting;
+				if (can_marquee)
+				{
+					project.begin_marquee(world, canvas.camera.zoom);
+				}
+				else
+				{
+					handle_right_click(&app, &project, metrics, world);
+				}
 			}
 
 			if (!over_top && !over_minimap && rl::is_file_dropped())
@@ -2577,6 +2559,7 @@ fn int main(String[] args)
 					project.draw_folder_fronts(canvas.camera);
 					if (imports::draw_on_top()) import_index.draw(&project, canvas.camera, font);
 				}
+				project.draw_marquee(canvas.camera);
 			};
 			if (!focus_active && ui_mode == UiMode.MOVE && canvas.camera_mode == canvas::CameraMode.FREE
 				&& !palette.open
