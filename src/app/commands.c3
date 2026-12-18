@@ -199,17 +199,18 @@ fn void close_overlays(App* app)
 	app.find_bar.close();
 }
 
-fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer)
+fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer, double now)
 {
 	if (!app.bar) return false;
 	RLVector2 mouse   = input::mouse_position();
 	int active_before = app.bar.active;
-	bool engaging     = (input::mouse_button_pressed(
+	bool zoom_hold    = app.bar.zoom_repeat.direction != 0;
+	bool engaging     = zoom_hold || ((input::mouse_button_pressed(
 		rl::RLMouseButton.LEFT
 	) || input::mouse_button_released(
 		rl::RLMouseButton.LEFT
-	)) && (topbar::contains_screen(mouse) || active_before >= 0);
-	int cmd           = app.bar.update(mouse, project_open, has_buffer);
+	)) && (topbar::contains_screen(mouse) || active_before >= 0));
+	int cmd           = app.bar.update(mouse, project_open, has_buffer, now);
 	if (cmd >= 0)
 	{
 		run_command((commands::CommandId)cmd, app);

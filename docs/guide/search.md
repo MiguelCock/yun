@@ -14,17 +14,24 @@ previous one, and the replace controls stay in the same bar.
 
 - Case-sensitive and whole-word toggles are in the search panel.
 - Results are grouped by file and show line/column previews.
-- `Up`/`Down` select a result; `Enter` opens it at the matching line.
+- `Up`/`Down` select a result and repeat while held; `PageUp`/`PageDown` scroll
+  a page. Click a result to open it, or press `Enter` to open the selected match
+  at its line.
 - Replace writes closed matched files immediately. Open files become dirty and
   the change is undoable.
 - Limits for file size, matches per file, total results, workers, and debounce
   are configurable under `search`.
 
+Overlay lists share the same hold-to-repeat navigation model. Click rows to
+select or activate them where supported; the Open Project browser also supports
+wheel scrolling plus `PageUp`/`PageDown` and `Home`/`End`.
+
 ## Symbols
 
 `Ctrl+Shift+O` opens the project symbol palette. It indexes functions, types,
 constants, and other declarations from tree-sitter and, when available, LSP
-document symbols. Type a fuzzy query and press `Enter` to jump.
+document symbols. Type a fuzzy query, navigate with `Up`/`Down` (hold to
+repeat), and press `Enter` or click a symbol to jump.
 
 `F12` requests go-to-definition for the symbol under the caret when an LSP
 server is running.

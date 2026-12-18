@@ -733,7 +733,6 @@ fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_zoom(&self, float direction)
 {
-	if (self.block_zoom) return;
 	self.free_camera();
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.zoom = math::clamp(

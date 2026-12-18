@@ -44,8 +44,14 @@ The camera has two modes:
 `0` fits the camera tightly to the current target (in locked mode the tracked
 card/folder, in free mode the card/folder under the crosshair). `f` fits the
 entire project and enters free mode. Both work while the pointer rests over the
-top bar, minimap, side panels, or console. `canvas.follow_selection` initializes
-the camera as locked (`true`, default) or free (`false`).
+top bar, minimap, side panels, or console. The top-bar `+`/`-` buttons zoom
+immediately on press and repeat after a short hold while the pointer stays on
+the same button; releasing the button or moving off it stops. Holding `=`/`-`
+(or keypad `+`/`-`) repeats keyboard zoom, while the top-bar `%` control (and
+`0`) fits the current target without repeating. Explicit zoom controls keep
+working while the pointer is over the top bar, side panels, or minimap; mouse
+wheel zoom still applies only over the canvas. `canvas.follow_selection`
+initializes the camera as locked (`true`, default) or free (`false`).
 
 ## Move around
 
@@ -56,8 +62,8 @@ the camera as locked (`true`, default) or free (`false`).
 | Open card or folder | `Enter` or `i` |
 | Leave folder | `Backspace` or `Esc` |
 | Pan canvas | `Shift` + `h` `j` `k` `l` |
-| Zoom | `=` / `-` or the top-bar controls |
-| Fit current target | `0` |
+| Zoom | `=` / `-` or the top-bar `+`/`-` controls; hold to repeat |
+| Fit current target | `0` or the top-bar `%` control |
 | Fit entire project | `f` |
 | Free-camera pan | `h` `j` `k` `l` or arrows; hold `Shift` for fine movement |
 | Free-camera select | `Enter` or click the card/folder |

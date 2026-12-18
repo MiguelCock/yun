@@ -1,0 +1,20 @@
+# Browser mouse click and top-bar zoom hold over the top bar.
+wait 2
+assert mode move
+assert state camera_mode locked
+key press ctrl+o
+wait 1
+assert overlay browser on
+mouse move 1257 17
+mouse down left
+wait 24
+mouse up left
+wait 1
+assert overlay browser on
+assert state camera_mode free
+mouse move 640 176
+mouse click left
+wait 2
+assert overlay browser off
+snapshot after-browser-zoom
+quit

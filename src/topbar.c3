@@ -5,6 +5,7 @@ import std::math;
 import yun::commands;
 import yun::icons;
 import yun::imports;
+import yun::input;
 import yun::skin;
 import yun::theme;
 import yun::ui;
@@ -75,6 +76,7 @@ struct TopBar
 	Rect zoom_pct_hit;
 	Rect zoom_in_hit;
 	float zoom_label_width;
+	ui::HoldRepeat zoom_repeat;
 	float[MAX_BAR_SLOTS] expand;
 }
 
@@ -870,6 +872,7 @@ fn void TopBar.init(&self)
 	self.zoom_pct_hit = { };
 	self.zoom_in_hit = { };
 	self.zoom_label_width = 0.0f;
+	self.zoom_repeat = ui::hold_repeat();
 	for (usz i = 0; i < MAX_BAR_SLOTS; i++) self.expand[i] = 0.0f;
 }
 
@@ -1004,33 +1007,73 @@ fn int TopBar.zoom_command_at(&self, RLVector2 screen)
 	return -1;
 }
 
-fn int TopBar.update(&self, RLVector2 screen, bool has_project, bool has_buffer)
+fn int TopBar.zoom_update(&self, RLVector2 screen, bool mouse_pressed, bool mouse_down, double now)
+{
+	if (mouse_pressed)
+	{
+		int zoom_cmd = self.zoom_command_at(screen);
+		if (zoom_cmd >= 0)
+		{
+			self.zoom_repeat.stop();
+			if (zoom_cmd == (int)commands::CommandId.ZOOM_IN)
+			{
+				self.zoom_repeat.start(1, now);
+			}
+			else if (zoom_cmd == (int)commands::CommandId.ZOOM_OUT)
+			{
+				self.zoom_repeat.start(-1, now);
+			}
+			return zoom_cmd;
+		}
+		self.zoom_repeat.stop();
+		return -1;
+	}
+	if (self.zoom_repeat.direction == 0) return -1;
+	int held = 0;
+	if (mouse_down)
+	{
+		int hovered = self.zoom_command_at(screen);
+		if (hovered == (int)commands::CommandId.ZOOM_IN && self.zoom_repeat.direction > 0)
+		{
+			held = 1;
+		}
+		else if (hovered == (int)commands::CommandId.ZOOM_OUT && self.zoom_repeat.direction < 0)
+		{
+			held = -1;
+		}
+	}
+	int dir = self.zoom_repeat.tick(held, now);
+	if (dir > 0) return (int)commands::CommandId.ZOOM_IN;
+	if (dir < 0) return (int)commands::CommandId.ZOOM_OUT;
+	return -1;
+}
+
+fn int TopBar.update(&self, RLVector2 screen, bool has_project, bool has_buffer, double now)
 {
 	if (!contains_screen(screen))
 	{
 		self.active = -1;
+		self.zoom_repeat.stop();
 		return -1;
 	}
 
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
-	{
-		int zoom_cmd = self.zoom_command_at(screen);
-		if (zoom_cmd >= 0) return zoom_cmd;
-	}
-	if (self.counter_hit.width > 0.0f && rl::is_mouse_button_pressed(
-		rl::RLMouseButton.LEFT
-	) && screen[0] >= self.counter_hit.x && screen[0] <= self.counter_hit.x
-		+ self.counter_hit.width && screen[1] >= self.counter_hit.y && screen[1] <= self.counter_hit.y
-			+ self.counter_hit.height)
+	bool mouse_pressed = input::mouse_button_pressed(rl::RLMouseButton.LEFT);
+	bool mouse_down    = input::mouse_button_down(rl::RLMouseButton.LEFT);
+	int zoom_cmd       = self.zoom_update(screen, mouse_pressed, mouse_down, now);
+	if (zoom_cmd >= 0) return zoom_cmd;
+	if (mouse_pressed && self.counter_hit.width > 0.0f && screen[0] >= self.counter_hit.x
+		&& screen[0] <= self.counter_hit.x + self.counter_hit.width
+		&& screen[1] >= self.counter_hit.y
+		&& screen[1] <= self.counter_hit.y + self.counter_hit.height)
 	{
 		return (int)commands::CommandId.PROBLEMS;
 	}
 
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (mouse_pressed)
 	{
 		self.active = self.hit_button(screen, has_project, has_buffer);
 	}
-	if (rl::is_mouse_button_released(rl::RLMouseButton.LEFT))
+	if (input::mouse_button_released(rl::RLMouseButton.LEFT))
 	{
 		int index  = self.hit_button(screen, has_project, has_buffer);
 		int active = self.active;

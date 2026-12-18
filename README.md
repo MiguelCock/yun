@@ -179,8 +179,8 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Esc` / `Backspace` | Leave editor or folder |
 | `Tab` | Grab selected card/folder |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
-| `=` / `-` | Zoom in / out |
-| `0` / `f` | Fit current target / fit entire project |
+| `=` / `-` | Zoom in / out (hold to repeat; top-bar `+`/`-` also hold-repeat) |
+| `0` / `f` | Fit current target (or top-bar `%`) / fit entire project |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in file |
 | `Ctrl+Shift+F` / `Ctrl+Shift+H` | Search / replace in project |
 | `Ctrl+Shift+P` | Command palette |

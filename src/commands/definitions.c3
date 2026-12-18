@@ -22,7 +22,7 @@ const ulong CTX_OVERLAY_CLOSE  = CTX_PALETTE | CTX_FIND | CTX_SEARCH | CTX_SYMBO
 	| CTX_MENU;
 const ulong CTX_OVERLAY_LIST   = CTX_PALETTE | CTX_SEARCH | CTX_SYMBOLS | CTX_PROBLEMS | CTX_BROWSER | CTX_SETTINGS
 	| CTX_MENU;
-const ulong CTX_OVERLAY_PAGE   = CTX_SEARCH | CTX_SYMBOLS | CTX_PROBLEMS;
+const ulong CTX_OVERLAY_PAGE   = CTX_SEARCH | CTX_SYMBOLS | CTX_PROBLEMS | CTX_BROWSER;
 const ulong CTX_OVERLAY_ACCEPT = CTX_PALETTE | CTX_SEARCH | CTX_SYMBOLS | CTX_PROBLEMS | CTX_BROWSER | CTX_PROMPT
 	| CTX_SETTINGS
 	| CTX_MENU;
@@ -646,7 +646,8 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "Zoom In",
 		.shortcut = "=",
 		.in_top_bar = false,
-		.contexts = CTX_MOVE
+		.contexts = CTX_MOVE,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.ZOOM_OUT,
@@ -654,7 +655,8 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "Zoom Out",
 		.shortcut = "-",
 		.in_top_bar = false,
-		.contexts = CTX_MOVE
+		.contexts = CTX_MOVE,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.FOCUS_TOP_BAR,

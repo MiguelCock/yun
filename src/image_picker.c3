@@ -20,10 +20,8 @@ const int PREVIEW_WIDTH = 300;
 const int PREVIEW_MAX   = 320;
 const int PREVIEW_GAP   = 12;
 
-const double PREVIEW_DELAY   = 0.12;
-const double REPEAT_DELAY    = 0.28;
-const double REPEAT_INTERVAL = 0.055;
-const double DOUBLE_CLICK    = 0.35;
+const double PREVIEW_DELAY = 0.12;
+const double DOUBLE_CLICK  = 0.35;
 
 enum PickerAction : int
 {
@@ -70,8 +68,7 @@ struct ImagePicker
 	bool consumed;
 	String result;
 	PreviewState preview;
-	int repeat_key;
-	double repeat_at;
+	ui::HoldRepeat hold;
 	int last_click_row;
 	double last_click_at;
 }
@@ -87,8 +84,7 @@ fn void ImagePicker.init(&self, Allocator allocator)
 	self.consumed = false;
 	self.result = "";
 	self.preview = { };
-	self.repeat_key = 0;
-	self.repeat_at = 0.0;
+	self.hold = ui::hold_repeat();
 	self.last_click_row = -1;
 	self.last_click_at = 0.0;
 }
@@ -329,6 +325,7 @@ fn bool ImagePicker.navigate(&self, String dir)
 	self.scan();
 	self.selected = self.initial_selection();
 	self.scroll = 0;
+	self.hold.stop();
 	self.last_click_row = -1;
 	self.last_click_at = 0.0;
 	return true;
@@ -416,6 +413,7 @@ fn PickerAction ImagePicker.activate_selected(&self)
 	self.clear_result();
 	self.result = entry.path.copy(self.allocator);
 	self.preview_clear();
+	self.hold.stop();
 	self.open = false;
 	return PickerAction.SELECTED;
 }
@@ -424,6 +422,7 @@ fn void ImagePicker.cancel(&self)
 {
 	self.preview_clear();
 	self.open = false;
+	self.hold.stop();
 	self.clear_result();
 }
 
@@ -529,25 +528,6 @@ fn void ImagePicker.update_preview(&self, double now)
 	self.preview.kind = PreviewKind.IMAGE;
 }
 
-fn void ImagePicker.start_repeat(&self, int key, double now)
-{
-	self.repeat_key = key;
-	self.repeat_at = now + REPEAT_DELAY;
-}
-
-fn void ImagePicker.update_repeat(&self, double now)
-{
-	if (self.repeat_key == 0) return;
-	if (!rl::is_key_down((rl::RLKeyboardKey)self.repeat_key))
-	{
-		self.repeat_key = 0;
-		return;
-	}
-	if (now < self.repeat_at) return;
-	self.move_selection(self.repeat_key == (int)rl::RLKeyboardKey.UP ? -1 : 1);
-	self.repeat_at = now + REPEAT_INTERVAL;
-}
-
 fn PickerAction ImagePicker.update(&self)
 {
 	if (!self.open) return PickerAction.NONE;
@@ -613,17 +593,32 @@ fn PickerAction ImagePicker.update(&self)
 	{
 		self.consumed = true;
 		self.move_selection(-1);
-		self.start_repeat((int)rl::RLKeyboardKey.UP, now);
+		self.hold.start(-1, now);
 	}
 	else if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN))
 	{
 		self.consumed = true;
 		self.move_selection(1);
-		self.start_repeat((int)rl::RLKeyboardKey.DOWN, now);
+		self.hold.start(1, now);
 	}
 	else
 	{
-		self.update_repeat(now);
+		int held = 0;
+		if (self.hold.direction < 0 && rl::is_key_down(rl::RLKeyboardKey.UP))
+		{
+			held = -1;
+		}
+		else if (self.hold.direction > 0 && rl::is_key_down(rl::RLKeyboardKey.DOWN))
+		{
+			held = 1;
+		}
+		int dir = self.hold.tick(held, now);
+		if (dir != 0)
+		{
+			self.move_selection(dir);
+			self.consumed = true;
+		}
+		if (self.hold.direction != 0) self.consumed = true;
 	}
 	if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_UP))
 	{

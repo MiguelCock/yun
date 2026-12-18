@@ -1,8 +1,12 @@
 module yun::search @test;
 
+import raylib6::rl;
 import std::collections::list;
 import std::io::path;
+import yun::config;
 import yun::editor;
+import yun::input;
+import yun::keymap;
 import yun::project;
 import yun::test_support;
 
@@ -71,41 +75,55 @@ fn void test_scan_file_path()
 		out.free();
 	};
 }
-fn void test_hold_repeats_after_delay()
+fn void test_search_hold_navigation_uses_shared_timer()
 {
-	defer test_support::reset_search();
-	Search s = { };
-	s.total_matches = 3;
-	s.selected = 0;
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+		keymap::Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
 
-	s.begin_hold(1, 10.0);
-	s.hold_tick(true, false, 10.29);
-	assert(s.selected == 0);
-	s.hold_tick(true, false, 10.31);
-	assert(s.selected == 1);
-	s.hold_tick(true, false, 10.34);
-	assert(s.selected == 1);
-	s.hold_tick(true, false, 10.36);
-	assert(s.selected == 2);
-	s.hold_tick(true, false, 10.50);
-	assert(s.selected == 2);
-}
+		Search s;
+		s.init(mem);
+		defer s.destroy();
+		s.open = true;
+		s.total_matches = 3;
+		s.selected = 0;
 
-fn void test_hold_stops_on_release()
-{
-	defer test_support::reset_search();
-	Search s = { };
-	s.total_matches = 3;
-	s.selected = 2;
+		InputState previous;
+		previous.reset();
+		InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.DOWN, true));
+		InputSnapshot pressed = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(pressed);
+		s.update(&k, null, 10.0);
+		assert(s.selected == 1);
+		assert(s.consumed);
+		assert(s.hold.direction == 1);
 
-	s.begin_hold(-1, 0.0);
-	s.hold_tick(false, true, 0.31);
-	assert(s.selected == 1);
-	s.hold_tick(false, false, 0.32);
-	assert(s.hold_dir == 0);
-	s.hold_tick(false, true, 5.0);
-	assert(s.selected == 1);
-	assert(s.hold_dir == 0);
+		current.copy_held(&previous);
+		InputSnapshot held = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(held);
+		s.update(&k, null, 10.29);
+		assert(s.selected == 1);
+		s.update(&k, null, 10.31);
+		assert(s.selected == 2);
+		assert(s.consumed);
+
+		assert(current.set_key(rl::RLKeyboardKey.DOWN, false));
+		InputSnapshot released = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(released);
+		s.update(&k, null, 10.40);
+		assert(s.selected == 2);
+		assert(s.hold.direction == 0);
+	};
 }
 fn void test_replace_closed_file_on_disk()
 {
