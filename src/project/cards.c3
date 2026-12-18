@@ -35,6 +35,74 @@ fn void Project.adjust_focus_after_remove(&self, int index)
 	}
 }
 
+fn void Project.adjust_transient_after_remove(&self, int index)
+{
+	if (self.hover_card == index)
+	{
+		self.hover_card = -1;
+	}
+	else if (self.hover_card > index)
+	{
+		self.hover_card--;
+	}
+	if (self.pending_reload == index)
+	{
+		self.pending_reload = -1;
+	}
+	else if (self.pending_reload > index)
+	{
+		self.pending_reload--;
+	}
+	if (self.pending_close == index)
+	{
+		self.pending_close = -1;
+	}
+	else if (self.pending_close > index)
+	{
+		self.pending_close--;
+	}
+	if (self.resize_card == index)
+	{
+		self.resizing = false;
+		self.resize_card = -1;
+		self.resize_handle = -1;
+	}
+	else if (self.resize_card > index)
+	{
+		self.resize_card--;
+	}
+	for (sz i = 0; i < self.drag_group.len();)
+	{
+		int current = self.drag_group[i].index;
+		if (current == index)
+		{
+			self.drag_group.remove_at(i);
+			continue;
+		}
+		if (current > index) self.drag_group[i].index = current - 1;
+		i++;
+	}
+	if (self.drag_index == index)
+	{
+		self.drag_card = false;
+		self.drag_index = -1;
+		self.drag_group.clear();
+		self.drag_card_moved = false;
+		self.drag_collapse_on_release = false;
+	}
+	else if (self.drag_index > index)
+	{
+		self.drag_index--;
+	}
+	if (self.drag_card && self.drag_group.len() == 0)
+	{
+		self.drag_card = false;
+		self.drag_index = -1;
+		self.drag_card_moved = false;
+		self.drag_collapse_on_release = false;
+	}
+}
+
 fn void Project.discard_ephemeral(&self, int keep)
 {
 	bool removed = false;
@@ -51,6 +119,7 @@ fn void Project.discard_ephemeral(&self, int keep)
 		};
 		self.cards.remove_at(index);
 		self.adjust_focus_after_remove((int)index);
+		self.adjust_transient_after_remove((int)index);
 		removed = true;
 		if (((String)card.path).len) ((String)card.path).free(self.allocator);
 		if (card.name.len) card.name.free(self.allocator);
@@ -458,6 +527,7 @@ fn void Project.remove_card(&self, int index)
 	card.name.free(self.allocator);
 	self.cards.remove_at(index);
 	self.adjust_focus_after_remove(index);
+	self.adjust_transient_after_remove(index);
 	self.cards_revision++;
 	if (self.focused == index)
 	{
@@ -609,6 +679,55 @@ fn bool Project.delete_card_file(&self, int index)
 	return true;
 }
 
+fn bool Project.move_card_to_path(&self, int card_index, int folder_index, String dest_path)
+{
+	if (card_index < 0 || card_index >= (int)self.cards.len()) return false;
+	if (folder_index != ROOT_FOLDER && (folder_index < 0 || folder_index >= (int)self.folders.len())) return false;
+	if (path::exists((Path)dest_path)) return false;
+	String from = (String)self.cards[card_index].path;
+	if (libc::rename((ZString)from.ptr, (ZString)dest_path.ptr) != 0)
+	{
+		char[]? data = file::load(self.allocator, from);
+		if (catch err = data) return false;
+		defer alloc::free(self.allocator, data.ptr);
+		if (catch err = file::save(dest_path, data))
+		{
+			if (catch cleanup_err = path::delete((Path)dest_path))
+			{
+			}
+			return false;
+		}
+		if (catch err = file::delete(from))
+		{
+			if (catch cleanup_err = path::delete((Path)dest_path))
+			{
+			}
+			return false;
+		}
+	}
+
+	String old_path = (String)self.cards[card_index].path;
+	String old_name = self.cards[card_index].name;
+	int old_folder  = self.cards[card_index].folder;
+	int new_folder  = folder_index;
+	if (old_folder != new_folder)
+	{
+		self.adjust_folder_card_count(old_folder, -1);
+		self.adjust_folder_card_count(new_folder, 1);
+	}
+	self.cards[card_index].path = (Path)dest_path.copy(self.allocator);
+	self.cards[card_index].name = rl::get_file_name((ZString)dest_path.ptr).str_view().copy(self.allocator);
+	self.cards[card_index].folder = new_folder;
+	self.cards_revision++;
+	self.invalidate_folder_bounds(old_folder);
+	if (new_folder != old_folder) self.invalidate_folder_bounds(new_folder);
+	self.refresh_card_path_state(&self.cards[card_index], old_path);
+	old_path.free(self.allocator);
+	old_name.free(self.allocator);
+	editor::stamp_file(&self.cards[card_index]);
+	return true;
+}
+
 fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 {
 	if (card_index < 0 || card_index >= (int)self.cards.len()) return false;
@@ -642,48 +761,9 @@ fn bool Project.move_card_to_folder(&self, int card_index, int folder_index)
 		index++;
 	}
 
-	if (libc::rename((ZString)from.ptr, (ZString)dest_str.ptr) != 0)
-	{
-		char[]? data = file::load(self.allocator, from);
-		if (catch err = data)
-		{
-			dest_str.free(self.allocator);
-			return false;
-		}
-		defer alloc::free(self.allocator, data.ptr);
-		if (catch err = file::save(dest_str, data))
-		{
-			dest_str.free(self.allocator);
-			return false;
-		}
-		if (catch err = file::delete(from))
-		{
-			dest_str.free(self.allocator);
-			return false;
-		}
-	}
-
-	String old_path = (String)self.cards[card_index].path;
-	String old_name = self.cards[card_index].name;
-	int old_folder  = self.cards[card_index].folder;
-	int new_folder  = self.folder_for(dest_str);
-	if (old_folder != new_folder)
-	{
-		self.adjust_folder_card_count(old_folder, -1);
-		self.adjust_folder_card_count(new_folder, 1);
-	}
-	self.cards[card_index].path = (Path)dest_str.copy(self.allocator);
-	self.cards[card_index].name = rl::get_file_name((ZString)dest_str.ptr).str_view().copy(self.allocator);
-	self.cards[card_index].folder = new_folder;
-	self.cards_revision++;
-	self.invalidate_folder_bounds(old_folder);
-	if (new_folder != old_folder) self.invalidate_folder_bounds(new_folder);
-	self.refresh_card_path_state(&self.cards[card_index], old_path);
-	old_path.free(self.allocator);
-	old_name.free(self.allocator);
-	editor::stamp_file(&self.cards[card_index]);
+	bool moved = self.move_card_to_path(card_index, folder_index, dest_str);
 	dest_str.free(self.allocator);
-	return true;
+	return moved;
 }
 
 fn bool Project.move_selection_to_folder(&self, int folder_index)
@@ -693,30 +773,92 @@ fn bool Project.move_selection_to_folder(&self, int folder_index)
 		? path_trim_trailing_separators((String)self.root)
 		: (String)self.folders[folder_index].path;
 	if (!path::is_dir((Path)dir)) return false;
+	bool ok = false;
 	@pool()
 	{
-		List{int} indices;
-		indices.init(tmem);
+		List{int} selected;
+		selected.init(tmem);
 		for (sz i = 0; i < self.cards.len(); i++)
 		{
-			if (self.is_card_selected((int)i)) indices.push((int)i);
+			if (self.is_card_selected((int)i)) selected.push((int)i);
 		}
-		if (indices.len() == 0) return false;
-		for (sz i = 0; i < indices.len(); i++)
+		if (selected.len() == 0) return false;
+
+		List{int} move_indices;
+		List{int} old_folders;
+		List{String} old_paths;
+		List{String} planned;
+		List{String} destinations;
+		move_indices.init(tmem);
+		old_folders.init(tmem);
+		old_paths.init(tmem);
+		planned.init(tmem);
+		destinations.init(tmem);
+		for (sz i = 0; i < selected.len(); i++)
 		{
-			int index      = indices[i];
+			int index      = selected[i];
 			FileCard* card = &self.cards[index];
 			if (card.folder == folder_index) continue;
-			if (!path::exists(card.path)) return false;
+			if (!path::is_file(card.path)) return false;
+			String from   = (String)card.path;
+			String dest   = "";
+			int collision = 0;
+			bool found    = false;
+			while (collision < 1000000)
+			{
+				String candidate = collision_name(tmem, file_stem(from), file_ext(from), collision);
+				Path? appended   = ((Path)dir).append(tmem, candidate);
+				if (catch err = appended) return false;
+				String path   = (String)appended;
+				bool conflict = path::exists((Path)path);
+				if (!conflict)
+				{
+					for (sz p = 0; p < planned.len(); p++)
+					{
+						if (planned[p].compare_to(path) == 0)
+						{
+							conflict = true;
+							break;
+						}
+					}
+				}
+				if (!conflict)
+				{
+					dest = path;
+					found = true;
+					break;
+				}
+				collision++;
+			}
+			if (!found) return false;
+			planned.push(dest);
+			move_indices.push(index);
+			old_folders.push(card.folder);
+			old_paths.push(((String)card.path).copy(tmem));
+			destinations.push(dest);
 		}
-		for (sz i = 0; i < indices.len(); i++)
+		if (move_indices.len() > 0)
 		{
-			int index = indices[i];
-			if (self.cards[index].folder == folder_index) continue;
-			if (!self.move_card_to_folder(index, folder_index)) return false;
+			int moved = 0;
+			for (sz i = 0; i < move_indices.len(); i++)
+			{
+				if (!self.move_card_to_path(move_indices[i], folder_index, destinations[i])) break;
+				moved++;
+			}
+			if (moved < (int)move_indices.len())
+			{
+				for (int j = moved - 1; j >= 0; j--)
+				{
+					(void)self.move_card_to_path(move_indices[(sz)j], old_folders[(sz)j], old_paths[(sz)j]);
+				}
+				return false;
+			}
 		}
-		return true;
+		ok = true;
 	};
+	if (!ok) return false;
+	if (folder_index >= 0 && self.folders[folder_index].collapsed) self.toggle_collapse(folder_index);
+	return true;
 }
 
 fn void Project.toggle_preview(&self, int index)

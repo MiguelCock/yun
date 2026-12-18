@@ -18,6 +18,7 @@ fn int Project.focus(&self, int index)
 	self.selected = index;
 	self.selected_cluster = -1;
 	self.selection_group.clear();
+	self.selection_cleared = false;
 	self.cards[index].selection_anchor = self.cards[index].cursor;
 	return index;
 }
@@ -55,6 +56,7 @@ fn void Project.select_card(&self, int index)
 	self.selected = index;
 	self.selected_cluster = -1;
 	self.selection_group.clear();
+	self.selection_cleared = index < 0;
 }
 
 fn void Project.select_folder(&self, int index)
@@ -62,6 +64,7 @@ fn void Project.select_folder(&self, int index)
 	self.selected = -1;
 	self.selected_cluster = index;
 	self.selection_group.clear();
+	self.selection_cleared = false;
 }
 
 fn void Project.clear_selection(&self)
@@ -69,6 +72,15 @@ fn void Project.clear_selection(&self)
 	self.selected = -1;
 	self.selected_cluster = -1;
 	self.selection_group.clear();
+	self.selection_cleared = false;
+}
+
+fn void Project.clear_selection_explicit(&self)
+{
+	self.selected = -1;
+	self.selected_cluster = -1;
+	self.selection_group.clear();
+	self.selection_cleared = true;
 }
 
 fn void Project.selection_clear_group(&self)
@@ -116,6 +128,7 @@ fn void Project.selection_remove_value(&self, int index)
 fn void Project.selection_add(&self, int index)
 {
 	if (index < 0 || index >= (int)self.cards.len()) return;
+	self.selection_cleared = false;
 	if (self.selected < 0 || self.selected >= (int)self.cards.len() || self.selected_cluster >= 0)
 	{
 		self.selected = index;
@@ -134,6 +147,7 @@ fn void Project.selection_add(&self, int index)
 fn void Project.selection_toggle(&self, int index)
 {
 	if (index < 0 || index >= (int)self.cards.len()) return;
+	self.selection_cleared = false;
 	if (!self.is_card_selected(index))
 	{
 		if (self.selected < 0 || self.selected >= (int)self.cards.len() || self.selected_cluster >= 0)
@@ -158,6 +172,7 @@ fn void Project.selection_toggle(&self, int index)
 	else
 	{
 		self.selected = -1;
+		self.selection_cleared = true;
 	}
 }
 
@@ -190,6 +205,7 @@ fn void Project.selection_retain_valid(&self)
 
 fn void Project.selection_after_remove(&self, int index)
 {
+	if (self.selection_cleared && self.selected < 0 && self.selection_group.len() == 0) return;
 	for (sz i = 0; i < self.selection_group.len();)
 	{
 		int current = self.selection_group[i];
@@ -217,6 +233,7 @@ fn void Project.selection_after_remove(&self, int index)
 	{
 		self.selected--;
 	}
+	self.selection_cleared = false;
 }
 
 fn int Project.select_cards_in_rect(&self, Rect box)
@@ -240,6 +257,7 @@ fn int Project.select_cards_in_rect(&self, Rect box)
 		}
 		found++;
 	}
+	self.selection_cleared = found == 0;
 	return found;
 }
 
@@ -302,6 +320,35 @@ fn Rect Project.selected_item_rect(&self)
 	FileCard* card = self.selected_card();
 	if (card) return card.effective_rect();
 	return { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
+}
+
+fn Rect Project.selection_bounds(&self)
+{
+	if (self.selected_cluster >= 0 && self.selected_cluster < (int)self.folders.len())
+	{
+		return self.cluster_visual_bounds(self.selected_cluster);
+	}
+	bool found  = false;
+	Rect bounds = { };
+	for (sz i = 0; i < self.cards.len(); i++)
+	{
+		if (!self.is_card_selected((int)i)) continue;
+		Rect r = self.cards[i].effective_rect();
+		if (r.width <= 0.0f || r.height <= 0.0f) continue;
+		if (!found)
+		{
+			bounds = r;
+			found = true;
+			continue;
+		}
+		float x1 = math::max(bounds.x + bounds.width, r.x + r.width);
+		float y1 = math::max(bounds.y + bounds.height, r.y + r.height);
+		bounds.x = math::min(bounds.x, r.x);
+		bounds.y = math::min(bounds.y, r.y);
+		bounds.width = x1 - bounds.x;
+		bounds.height = y1 - bounds.y;
+	}
+	return bounds;
 }
 
 fn bool Project.camera_target_rect(&self, Rect* out)
@@ -379,6 +426,9 @@ fn void Project.ensure_selection(&self)
 			self.current_folder = ROOT_FOLDER;
 		}
 	}
+	if (self.selection_cleared && self.selected < 0 && self.selected_cluster < 0
+		&& self.selection_group.len() == 0) return;
+	self.selection_cleared = false;
 	if (self.selected_cluster >= 0 && self.selected_cluster < (int)self.folders.len() && self.cluster_visible(
 		self.selected_cluster
 	))
@@ -812,7 +862,7 @@ fn bool Project.leave_folder(&self)
 	if (self.current_folder == ROOT_FOLDER)
 	{
 		bool had = self.selected >= 0 || self.selected_cluster >= 0 || self.selection_group.len() > 0;
-		self.clear_selection();
+		self.clear_selection_explicit();
 		return had;
 	}
 	int child = self.current_folder;
@@ -1115,6 +1165,7 @@ fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 	int previous_focused          = self.focused;
 	int previous_selected         = self.selected;
 	int previous_selected_cluster = self.selected_cluster;
+	bool previous_cleared         = self.selection_cleared;
 	List{int} previous_group;
 	previous_group.init(self.allocator);
 	for (sz i = 0; i < self.selection_group.len(); i++) previous_group.push(self.selection_group[i]);
@@ -1129,6 +1180,7 @@ fn bool Project.begin_focus(&self, int index, Canvas* canvas)
 		self.focused = previous_focused;
 		self.selected = previous_selected;
 		self.selected_cluster = previous_selected_cluster;
+		self.selection_cleared = previous_cleared;
 		self.selection_group.clear();
 		for (sz i = 0; i < previous_group.len(); i++) self.selection_group.push(previous_group[i]);
 		return false;
@@ -1256,6 +1308,7 @@ fn void Project.end_focus(&self, Canvas* canvas)
 	self.focus_saved_focused = -1;
 	self.focus_saved_rect = { };
 	self.selection_group.clear();
+	self.selection_cleared = false;
 	canvas.camera = self.focus_saved_camera;
 	canvas.target = self.focus_saved_target;
 	canvas.block_pan = false;

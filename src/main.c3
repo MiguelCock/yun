@@ -2092,6 +2092,7 @@ fn int main(String[] args)
 			int cluster_before   = project.selected_cluster;
 			bool pointer_blocked = over_top || over_minimap || arrow_hovered || font_wheel;
 			project.update(&canvas, &keymap, suppress_edit_input, metrics, pointer_blocked, &content_changed);
+			if (project.take_drop_failure()) notifier.push("Could not move to folder");
 			if (canvas.camera_mode == canvas::CameraMode.FREE && ui_mode == UiMode.MOVE && project.focus_card < 0
 				&& !pointer_blocked
 				&& !project.grabbing)

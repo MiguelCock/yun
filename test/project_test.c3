@@ -3516,6 +3516,225 @@ fn void test_group_drop_collision_and_failure_are_safe()
 	};
 }
 
+fn void test_group_drop_into_collapsed_folder_expands_in_place()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-group-drop-collapsed");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		Path sub = tmp.make_dir(tmem, "sub");
+		Path fa  = tmp.write_text(tmem, "a.c3", "a");
+		Path fb  = tmp.write_text(tmem, "b.c3", "b");
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int folder = p.add_folder((String)sub, ROOT_FOLDER);
+		p.folders[folder].collapsed = true;
+		p.folders[folder].body = { .x = 500.0f, .y = 500.0f, .width = 200.0f, .height = 200.0f };
+		int ia = p.append_card((String)fa, { 0.0f, 0.0f });
+		int ib = p.append_card((String)fb, { 0.0f, 0.0f });
+		p.cards[ia].rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+		p.cards[ib].rect = { .x = 120.0f, .y = 40.0f, .width = 100.0f, .height = 80.0f };
+		p.select_card(ia);
+		p.selection_add(ib);
+		Rect before_a = p.cards[ia].rect;
+		Rect before_b = p.cards[ib].rect;
+		p.begin_card_drag(ia, { 0.0f, 0.0f });
+		p.update_card_drag({ 560.0f, 560.0f }, 0.0f);
+		p.finish_card_drag();
+		assert(!p.folders[folder].collapsed);
+		assert(p.cards[ia].folder == folder && p.cards[ib].folder == folder);
+		assert(p.card_visible(ia) && p.card_visible(ib));
+		assert(path::exists(p.cards[ia].path) && path::exists(p.cards[ib].path));
+		assert(p.cards[ia].rect.x - before_a.x == 560.0f);
+		assert(p.cards[ib].rect.x - before_b.x == 560.0f);
+		assert(p.cards[ib].rect.x - p.cards[ia].rect.x == before_b.x - before_a.x);
+		assert(p.cards[ib].rect.y - p.cards[ia].rect.y == before_b.y - before_a.y);
+		p.ensure_selection();
+		assert(p.selected == ia && p.selection_count() == 2 && p.is_card_selected(ib));
+		assert(p.selection_group.len() == 1 && p.selection_group[0] == ib);
+		assert(!p.take_drop_failure());
+		p.destroy();
+	};
+}
+
+fn void test_move_card_fallback_cleanup_and_group_rollback()
+{
+	$if env::WIN32:
+		test_support::skip("permission-based move failure test requires POSIX permissions");
+		return;
+	$endif
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-move-failure");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path dest   = tmp.make_dir(tmem, "dest");
+		Path locked = tmp.make_dir(tmem, "locked");
+		Path root_a = tmp.write_text(tmem, "a.c3", "a");
+		Path lock_b = tmp.write_text(tmem, "locked/b.c3", "b");
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int dest_folder   = p.add_folder((String)dest, ROOT_FOLDER);
+		int locked_folder = p.add_folder((String)locked, ROOT_FOLDER);
+		int ia            = p.append_card((String)root_a, { 0.0f, 0.0f });
+		int ib            = p.append_card((String)lock_b, { 0.0f, 0.0f });
+		assert(p.cards[ia].folder == ROOT_FOLDER);
+		assert(p.cards[ib].folder == locked_folder);
+		assert(test_support::chmod_path((String)locked, 0o555) == 0);
+		defer (void)test_support::chmod_path((String)locked, 0o755);
+
+		assert(!p.move_card_to_folder(ib, dest_folder));
+		assert(p.cards[ib].folder == locked_folder);
+		assert(((String)p.cards[ib].path).compare_to((String)lock_b) == 0);
+		assert(path::exists(lock_b));
+		assert(!path::exists((Path)tmp.child(tmem, "dest/b.c3")));
+
+		p.select_card(ia);
+		p.selection_add(ib);
+		assert(!p.move_selection_to_folder(dest_folder));
+		assert(p.cards[ia].folder == ROOT_FOLDER);
+		assert(p.cards[ib].folder == locked_folder);
+		assert(((String)p.cards[ia].path).compare_to((String)root_a) == 0);
+		assert(((String)p.cards[ib].path).compare_to((String)lock_b) == 0);
+		assert(p.cards[ia].name.compare_to("a.c3") == 0);
+		assert(p.cards[ib].name.compare_to("b.c3") == 0);
+		assert(path::exists(root_a) && path::exists(lock_b));
+		assert(!path::exists((Path)tmp.child(tmem, "dest/a.c3")));
+		assert(!path::exists((Path)tmp.child(tmem, "dest/b.c3")));
+		assert(p.selected == ia && p.selection_count() == 2 && p.is_card_selected(ib));
+		assert(p.folders[dest_folder].card_count == 0);
+		assert(p.folders[locked_folder].card_count == 1);
+		p.destroy();
+	};
+}
+
+fn void test_group_drop_failure_notification_flag()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-drop-failure-flag");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path sub = tmp.make_dir(tmem, "sub");
+		Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		int folder = p.add_folder((String)sub, ROOT_FOLDER);
+		p.folders[folder].collapsed = true;
+		p.folders[folder].body = { .x = 500.0f, .y = 500.0f, .width = 200.0f, .height = 200.0f };
+		p.cards.push(
+			{
+				.path = (Path)tmp.child(tmem, "missing.c3")
+			.copy(
+				tmem
+			), .name = "missing.c3".copy(
+				tmem
+			), .folder = ROOT_FOLDER, .open = true, .rect = {
+				.x = 0.0f,
+				.y = 0.0f,
+				.width = 100.0f,
+				.height = 80.0f
+			}, });
+		p.select_card(0);
+		p.begin_card_drag(0, { 0.0f, 0.0f });
+		p.update_card_drag({ 560.0f, 560.0f }, 0.0f);
+		p.finish_card_drag();
+		assert(p.take_drop_failure());
+		assert(!p.take_drop_failure());
+		p.destroy();
+	};
+}
+
+fn void test_card_removal_remaps_transient_indices()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		for (int i = 0; i < 5; i++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/f%d.c3", i)
+				.copy(tmem), .name = string::format(tmem, "f%d.c3", i)
+					.copy(
+						tmem
+					), .folder = ROOT_FOLDER, .open = true, .rect = {
+						.x = 0.0f,
+						.y = 0.0f,
+						.width = 80.0f,
+						.height = 60.0f,
+					}, });
+		}
+		p.select_card(0);
+		p.selection_add(2);
+		p.selection_add(4);
+		p.begin_card_drag(2, { 0.0f, 0.0f });
+		p.hover_card = 4;
+		p.resizing = true;
+		p.resize_card = 4;
+		p.resize_handle = 2;
+		p.pending_reload = 4;
+		p.pending_close = 2;
+		p.remove_card(1);
+		assert(p.cards.len() == 4);
+		assert(p.selected == 0 && p.selection_group.len() == 2);
+		assert(p.selection_group[0] == 1 && p.selection_group[1] == 3);
+		assert(p.drag_index == 1);
+		assert(p.drag_group.len() == 3);
+		assert(p.drag_group[0].index == 0 && p.drag_group[1].index == 1 && p.drag_group[2].index == 3);
+		assert(p.hover_card == 3);
+		assert(p.resizing && p.resize_card == 3 && p.resize_handle == 2);
+		assert(p.pending_reload == 3 && p.pending_close == 1);
+		for (sz i = 0; i < p.drag_group.len(); i++)
+		{
+			assert(p.drag_group[i].index >= 0 && p.drag_group[i].index < (int)p.cards.len());
+		}
+
+		p.resize_card = 1;
+		p.hover_card = 1;
+		p.pending_reload = 1;
+		p.pending_close = 1;
+		p.remove_card(1);
+		assert(p.cards.len() == 3);
+		assert(!p.drag_card && p.drag_index == -1 && p.drag_group.len() == 0);
+		assert(!p.drag_card_moved && !p.drag_collapse_on_release);
+		assert(!p.resizing && p.resize_card == -1 && p.resize_handle == -1);
+		assert(p.pending_reload == -1 && p.pending_close == -1);
+		assert(p.hover_card == -1);
+		p.destroy();
+	};
+	test_support::reset_skin(tmem);
+	defer skin::shutdown();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-transient-ephemeral");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir = tmp.path;
+		Path f0  = tmp.write_text(tmem, "e.c", "e");
+		Path f1  = tmp.write_text(tmem, "a.c3", "a");
+		Path f2  = tmp.write_text(tmem, "b.c3", "b");
+		Path f3  = tmp.write_text(tmem, "c.c3", "c");
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int c0 = p.append_card((String)f0, { 0.0f, 0.0f });
+		(void)p.append_card((String)f1, { 0.0f, 0.0f });
+		int c2 = p.append_card((String)f2, { 0.0f, 0.0f });
+		int c3 = p.append_card((String)f3, { 0.0f, 0.0f });
+		p.select_card(c2);
+		p.selection_add(c3);
+		p.begin_card_drag(c2, { 0.0f, 0.0f });
+		p.cards[c0].ephemeral = true;
+		p.discard_ephemeral(-1);
+		assert(p.cards.len() == 3);
+		assert(p.selected == 1 && p.selection_group.len() == 1 && p.selection_group[0] == 2);
+		assert(p.drag_index == 1 && p.drag_group.len() == 2);
+		assert(p.drag_group[0].index == 1 && p.drag_group[1].index == 2);
+		assert(p.cards[p.drag_group[1].index].path.compare_to((String)f3) == 0);
+		p.destroy();
+	};
+}
+
 fn void test_multi_selection_clears_on_folder_keyboard_focus_and_ensure()
 {
 	@pool()
@@ -3653,6 +3872,147 @@ fn void test_multi_selection_grab_move_and_snap()
 	};
 }
 
+fn void test_persistent_empty_selection_intent()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int sub = p.add_folder("/root/sub", ROOT_FOLDER);
+		p.cards.push(
+			{
+				.path = (Path)"/root/a.c3".copy(tmem),
+				.name = "a.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/b.c3".copy(tmem),
+				.name = "b.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 200.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f },
+			}
+		);
+		p.cards.push(
+			{
+				.path = (Path)"/root/sub/c.c3".copy(tmem),
+				.name = "c.c3".copy(tmem),
+				.folder = sub,
+				.open = true,
+				.rect = { .x = 0.0f, .y = 200.0f, .width = 100.0f, .height = 80.0f },
+			}
+		);
+		p.folders[sub].collapsed = false;
+		p.select_card(0);
+		assert(!p.selection_cleared);
+		p.selection_toggle(0);
+		assert(p.selected == -1 && p.selection_count() == 0 && p.selection_cleared);
+		p.ensure_selection();
+		assert(p.selected == -1 && p.selection_count() == 0 && p.selection_cleared);
+		p.select_card(0);
+		assert(p.selected == 0 && !p.selection_cleared);
+		p.ensure_selection();
+		assert(p.selected == 0);
+
+		p.clear_selection_explicit();
+		p.ensure_selection();
+		assert(p.selected == -1 && p.selected_cluster == -1 && p.selection_count() == 0);
+		assert(!p.has_selected_item());
+		Rect out;
+		assert(!p.camera_target_rect(&out));
+		p.select_nav_item({ .folder = false, .index = 1 });
+		assert(p.selected == 1 && !p.selection_cleared);
+
+		p.clear_selection_explicit();
+		NavItem item = { .folder = false, .index = 0 };
+		p.select_nav_item(item);
+		assert(p.selected == 0 && !p.selection_cleared);
+		p.clear_selection_explicit();
+		p.enter_folder(sub);
+		assert(p.selected == 2 && !p.selection_cleared);
+		p.clear_selection_explicit();
+		assert(p.leave_folder());
+		assert(p.selected_cluster == sub && !p.selection_cleared);
+		p.clear_selection_explicit();
+		assert(!p.leave_folder());
+		p.ensure_selection();
+		assert(p.selected == -1 && p.selected_cluster == -1 && p.selection_cleared);
+
+		p.clear_selection_explicit();
+		p.editor_exit();
+		assert(!p.selection_cleared);
+		p.ensure_selection();
+		assert(p.selected >= 0 && p.selection_count() == 1);
+
+		p.select_card(0);
+		p.selection_add(2);
+		p.focus(1);
+		assert(p.selected == 1 && p.selection_count() == 1 && !p.selection_cleared);
+
+		p.clear_selection_explicit();
+		assert(p.select_cards_in_rect({ .x = 9000.0f, .y = 9000.0f, .width = 10.0f, .height = 10.0f }) == 0);
+		assert(p.selected == -1 && p.selection_count() == 0 && p.selection_cleared);
+		p.ensure_selection();
+		assert(p.selected == -1 && p.selection_count() == 0 && p.selection_cleared);
+		assert(p.select_cards_in_rect({ .x = -10.0f, .y = -10.0f, .width = 150.0f, .height = 100.0f }) == 1);
+		assert(p.selected == 0 && p.selection_count() == 1 && !p.selection_cleared);
+		p.clear_selection_explicit();
+		p.selection_add(1);
+		assert(p.selected == 1 && p.selection_count() == 1 && !p.selection_cleared);
+		p.clear_selection_explicit();
+		p.selection_toggle(0);
+		assert(p.selected == 0 && p.selection_count() == 1 && !p.selection_cleared);
+
+		p.clear_selection_explicit();
+		p.reset();
+		assert(p.selected == -1 && !p.selection_cleared);
+		p.destroy();
+	};
+}
+
+fn void test_selection_bounds_union_for_group()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		for (int i = 0; i < 3; i++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/f%d.c3", i)
+				.copy(tmem), .name = string::format(tmem, "f%d.c3", i)
+					.copy(
+						tmem
+					), .folder = ROOT_FOLDER, .open = true, .rect = {
+						.x = 10.0f + (float)i * 200.0f,
+						.y = 20.0f + (float)i * 50.0f,
+						.width = 100.0f,
+						.height = 80.0f,
+					}, });
+		}
+		p.select_card(0);
+		p.selection_add(2);
+		Rect bounds = p.selection_bounds();
+		assert(bounds.x == 10.0f && bounds.y == 20.0f);
+		assert(bounds.width == 500.0f && bounds.height == 180.0f);
+		p.select_card(1);
+		bounds = p.selection_bounds();
+		assert(bounds.x == 210.0f && bounds.y == 70.0f);
+		assert(bounds.width == 100.0f && bounds.height == 80.0f);
+		p.clear_selection_explicit();
+		bounds = p.selection_bounds();
+		assert(bounds.width == 0.0f && bounds.height == 0.0f);
+		p.destroy();
+	};
+}
+
 fn void test_multi_selection_pointer_modifiers_and_empty_click()
 {
 	defer input::virtual_activate(false);
@@ -3724,10 +4084,21 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		state.reset();
 		assert(state.move_mouse(600.0f, 500.0f));
 		assert(state.set_mouse_button(rl::RLMouseButton.LEFT, true));
-		InputSnapshot empty_snap = input::input_snapshot_from_state(&state, &previous);
+		input::InputSnapshot empty_snap = input::input_snapshot_from_state(&state, &previous);
 		input::virtual_begin_frame(empty_snap);
 		p.update(&canvas, null, false, metrics, false, null);
-		assert(p.selected == -1 && p.selection_count() == 0);
+		assert(p.selected == -1 && p.selection_count() == 0 && p.selection_cleared);
+		p.ensure_selection();
+		assert(p.selected == -1 && p.selection_count() == 0 && p.selection_cleared);
+
+		previous.reset();
+		state.reset();
+		assert(state.move_mouse(50.0f, 10.0f));
+		assert(state.set_mouse_button(rl::RLMouseButton.LEFT, true));
+		InputSnapshot select_snap = input::input_snapshot_from_state(&state, &previous);
+		input::virtual_begin_frame(select_snap);
+		p.update(&canvas, null, false, metrics, false, null);
+		assert(p.selected == 0 && p.selection_count() == 1 && !p.selection_cleared);
 		p.destroy();
 	};
 }

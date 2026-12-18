@@ -902,6 +902,7 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.SELECT_UP:
 		case commands::CommandId.SELECT_DOWN:
 			{
+				project.selection_cleared = false;
 				project.ensure_selection();
 				project::Dir dir = project::Dir.LEFT;
 				if (id == commands::CommandId.SELECT_RIGHT) dir = project::Dir.RIGHT;

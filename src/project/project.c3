@@ -117,6 +117,7 @@ struct Project
 	int selected_cluster;
 	int current_folder;
 	List{int} selection_group;
+	bool selection_cleared;
 	bool marquee_active;
 	bool marquee_dragging;
 	bool marquee_holding;
@@ -134,6 +135,7 @@ struct Project
 	List{CardDragOrigin} drag_group;
 	bool drag_card_moved;
 	bool drag_collapse_on_release;
+	bool drop_failed;
 	bool drag_cluster;
 	int drag_cluster_index;
 	bool drag_cluster_title;
@@ -206,6 +208,7 @@ fn void Project.init(&self, Allocator allocator)
 	self.selected = -1;
 	self.selected_cluster = -1;
 	self.current_folder = ROOT_FOLDER;
+	self.selection_cleared = false;
 	self.marquee_active = false;
 	self.marquee_dragging = false;
 	self.marquee_holding = false;
@@ -221,6 +224,7 @@ fn void Project.init(&self, Allocator allocator)
 	self.drag_group.init(allocator);
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
+	self.drop_failed = false;
 	self.drag_cluster = false;
 	self.drag_cluster_title = false;
 	self.last_poll = 0.0;
@@ -333,6 +337,7 @@ fn void Project.reset(&self)
 	self.selected_cluster = -1;
 	self.current_folder = ROOT_FOLDER;
 	self.selection_group.clear();
+	self.selection_cleared = false;
 	self.marquee_active = false;
 	self.marquee_dragging = false;
 	self.marquee_holding = false;
@@ -350,6 +355,7 @@ fn void Project.reset(&self)
 	self.drag_group.clear();
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
+	self.drop_failed = false;
 	self.drag_cluster = false;
 	self.drag_cluster_title = false;
 	self.cluster_moved = false;

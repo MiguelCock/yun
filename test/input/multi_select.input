@@ -50,13 +50,33 @@ snapshot marquee-empty
 assert selected -1
 assert state selected_count 0
 assert overlay context-menu off
+wait 2
+assert selected -1
+assert state selected_count 0
+mouse move 100 200
+mouse down right
+wait 1
+mouse move 760 430
+wait 1
+mouse up right
 wait 1
 assert selected 0
-assert state selected_count 1
-mouse move 600 240
-key down ctrl
+assert state selected_count 2
+mouse move 100 650
 mouse click left
-key up ctrl
+wait 1
+snapshot empty-click
+assert selected -1
+assert state selected_count 0
+wait 2
+assert selected -1
+assert state selected_count 0
+mouse move 100 200
+mouse down right
+wait 1
+mouse move 760 430
+wait 1
+mouse up right
 wait 1
 assert selected 0
 assert state selected_count 2
@@ -126,8 +146,38 @@ key up esc
 snapshot esc-clear
 assert selected -1
 assert state selected_count 0
-wait 1
-snapshot esc-reselect
-assert selected 2
+wait 2
+snapshot esc-clear-persist
+assert selected -1
+assert state selected_count 0
+mouse move 600 440
+mouse click left
+wait 2
+snapshot sole-selected
+assert selected 0
 assert state selected_count 1
+mouse move 600 440
+key down shift
+mouse click left
+key up shift
+wait 2
+snapshot sole-toggle-off
+assert selected -1
+assert state selected_count 0
+wait 2
+snapshot sole-toggle-off-persist
+assert selected -1
+assert state selected_count 0
+mouse move 100 600
+mouse click right
+wait 1
+snapshot empty-context-menu
+assert overlay context-menu on
+assert selected -1
+assert state selected_count 0
+key press esc
+wait 1
+assert overlay context-menu off
+assert selected -1
+assert state selected_count 0
 quit

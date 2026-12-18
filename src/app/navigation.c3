@@ -112,13 +112,18 @@ fn int focus_mode_target(project::Project* project, UiMode mode)
 
 fn void fit_selected_for_grab(project::Project* project, canvas::Canvas* canvas)
 {
-	Rect item = project.selected_item_rect();
+	Rect item = project.selection_bounds();
 	if (item.width <= 0.0f || item.height <= 0.0f) return;
 	float fit = canvas.target_fit_zoom(item, canvas::FIT_MARGIN);
 	if (fit < canvas.target.zoom) canvas.target.zoom = fit;
 	if (canvas.camera_locked())
 	{
 		canvas.track_target_rect(item);
+		if (canvas.target.target[0] != item.x + item.width * 0.5f
+			|| canvas.target.target[1] != item.y + item.height * 0.5f)
+		{
+			canvas.target.target = { item.x + item.width * 0.5f, item.y + item.height * 0.5f };
+		}
 	}
 	else
 	{

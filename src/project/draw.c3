@@ -801,11 +801,14 @@ fn void Project.draw_cards(
 			bool focus_live = editing || self.focus_card >= 0;
 			List{int} raised;
 			raised.init(tmem);
-			if (stack)
+			if (self.grabbing)
 			{
-				if (self.grabbing) raised.push(self.selected);
+				for (sz g = 0; g < self.cards.len(); g++)
+				{
+					if (self.is_card_selected((int)g)) raised.push((int)g);
+				}
 			}
-			else
+			else if (!stack)
 			{
 				raised.push(self.selected);
 			}

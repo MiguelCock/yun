@@ -437,6 +437,7 @@ fn void Project.editor_exit(&self)
 {
 	self.focused = -1;
 	self.selection_clear_group();
+	self.selection_cleared = false;
 	self.vim_state.reset();
 }
 

@@ -96,19 +96,21 @@ selection without resetting the rest of the group; clicking a non-selected card
 without a modifier selects only that card. Right-drag on the canvas draws a
 marquee from the press point and selects every visible card it intersects;
 right-click without dragging still opens the context menu. A right-drag with no
-matching cards, a click on empty canvas, or `Esc` clears the multi-selection
-(leaving a folder when inside one).
+matching cards, a click on empty canvas, or `Esc` clears the selection (leaving
+a folder when inside one) and keeps it empty until another card or target is
+selected.
 
 Dragging any selected card moves the whole group with one snapped delta while
 preserving relative positions and raising the dragged group; a click without
 dragging collapses the selection to that card. Releasing a multi-selection over
-a folder moves every selected file into that folder with collision-safe names
-and keeps the group selected at its relative positions. The primary selected
-card remains the navigation and locked-camera target; entering or leaving a
-folder, focus mode, keyboard navigation, and project resets clear the extra
-group selection. Marquee selection and group dragging work under both locked
-and free camera transforms, and right-dragging does not pan the canvas or open
-the context menu.
+a folder moves every selected file into that folder with collision-safe names,
+expands a collapsed target folder in place, and keeps the group selected at its
+relative positions. Failed moves are rolled back where possible and reported
+instead of leaving a silent partial move. The primary selected card remains the
+navigation and locked-camera target; entering or leaving a folder, focus mode,
+keyboard navigation, and project resets clear the extra group selection.
+Marquee selection and group dragging work under both locked and free camera
+transforms, and right-dragging does not pan the canvas or open the context menu.
 
 ## Card layouts
 

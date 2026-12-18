@@ -208,16 +208,32 @@ fn void Project.update_card_drag(&self, RLVector2 world, float step)
 
 fn bool Project.drop_active_selection(&self, int anchor)
 {
-	if (anchor < 0 || anchor >= (int)self.cards.len()) return false;
+	if (anchor < 0 || anchor >= (int)self.cards.len())
+	{
+		self.drop_failed = true;
+		return false;
+	}
+	bool moved = true;
 	if (self.drag_group.len() > 1)
 	{
 		int target = self.folder_at(self.cards[anchor].center());
-		return self.move_selection_to_folder(target);
+		moved = self.move_selection_to_folder(target);
 	}
-	int current = self.folder_for((String)self.cards[anchor].path);
-	int target  = self.folder_at(self.cards[anchor].center());
-	if (target != current) return self.move_card_to_folder(anchor, target);
-	return true;
+	else
+	{
+		int current = self.folder_for((String)self.cards[anchor].path);
+		int target  = self.folder_at(self.cards[anchor].center());
+		if (target != current) moved = self.move_card_to_folder(anchor, target);
+	}
+	if (!moved) self.drop_failed = true;
+	return moved;
+}
+
+fn bool Project.take_drop_failure(&self)
+{
+	bool failed = self.drop_failed;
+	self.drop_failed = false;
+	return failed;
 }
 
 fn void Project.end_card_drag(&self, bool moved)
@@ -515,7 +531,7 @@ fn void Project.update(
 			}
 			else if (!self.editing)
 			{
-				self.clear_selection();
+				self.clear_selection_explicit();
 			}
 		}
 	}

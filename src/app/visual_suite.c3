@@ -619,6 +619,7 @@ fn void visual_suite_reset_baseline(App* app)
 	project.resize_card = -1;
 	project.resize_handle = -1;
 	project.selecting = false;
+	project.drop_failed = false;
 	project.hover_card = -1;
 	project.hover_cluster = -1;
 	project.clear_jump();
