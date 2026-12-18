@@ -2229,7 +2229,7 @@ fn void test_layout_expanded_child_does_not_overlap_sibling()
 		assert(!rect_intersects(p.cluster_bounds(open), p.cluster_visual_bounds(closed)));
 	};
 }
-fn void test_enter_folder_relayouts_expanded_content()
+fn void test_enter_folder_expands_in_place()
 {
 	@pool()
 	{
@@ -2254,12 +2254,18 @@ fn void test_enter_folder_relayouts_expanded_content()
 		);
 		p.folders[a].collapsed = true;
 		p.layout();
+		Rect root_before  = p.cards[root_card].rect;
+		Rect inner_before = p.cards[0].rect;
 		p.enter_folder(a);
 		assert(!p.folders[a].collapsed);
-		assert(!rect_intersects(p.cluster_bounds(a), p.cards[root_card].rect));
+		assert(p.cards[root_card].rect.x == root_before.x && p.cards[root_card].rect.y == root_before.y);
+		assert(p.cards[root_card].rect.width == root_before.width);
+		assert(p.cards[root_card].rect.height == root_before.height);
+		assert(p.cards[0].rect.x == inner_before.x && p.cards[0].rect.y == inner_before.y);
+		assert(rect_intersects(p.cluster_bounds(a), p.cards[root_card].rect));
 	};
 }
-fn void test_title_expansion_relayouts_when_content_overlaps()
+fn void test_title_expansion_expands_in_place_with_overlap()
 {
 	@pool()
 	{
@@ -2290,11 +2296,17 @@ fn void test_title_expansion_relayouts_when_content_overlaps()
 			.width = 100.0f,
 			.height = 100.0f,
 		};
+		Rect root_before  = p.cards[root_card].rect;
+		Rect inner_before = p.cards[0].rect;
 		p.toggle_collapse(a);
 		assert(p.folders[a].collapsed);
 		p.toggle_collapse(a);
 		assert(!p.folders[a].collapsed);
-		assert(!rect_intersects(p.cluster_bounds(a), p.cards[root_card].rect));
+		assert(p.cards[root_card].rect.x == root_before.x && p.cards[root_card].rect.y == root_before.y);
+		assert(p.cards[root_card].rect.width == root_before.width);
+		assert(p.cards[root_card].rect.height == root_before.height);
+		assert(p.cards[0].rect.x == inner_before.x && p.cards[0].rect.y == inner_before.y);
+		assert(rect_intersects(p.cluster_bounds(a), p.cards[root_card].rect));
 	};
 }
 fn void test_remove_card_invalidates_spatial_grid()

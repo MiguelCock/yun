@@ -526,27 +526,6 @@ fn bool Project.layout_idle(&self)
 	return true;
 }
 
-fn bool Project.layout_conflict(&self, int index)
-{
-	Rect area   = self.cluster_bounds(index);
-	String root = (String)self.folders[index].path;
-	for (sz i = 0; i < self.cards.len(); i++)
-	{
-		if (!self.card_visible((int)i)) continue;
-		if (path_is_inside(root, (String)self.cards[i].path)) continue;
-		if (rect_intersects(area, self.cards[i].effective_rect())) return true;
-	}
-	for (sz i = 0; i < self.folders.len(); i++)
-	{
-		if ((int)i == index) continue;
-		String path = (String)self.folders[i].path;
-		if (path_is_inside(root, path) || path_is_inside(path, root)) continue;
-		if (!self.cluster_visible((int)i)) continue;
-		if (rect_intersects(area, self.cluster_visual_bounds((int)i))) return true;
-	}
-	return false;
-}
-
 fn void Project.toggle_collapse(&self, int index)
 {
 	if (index < 0 || index >= (int)self.folders.len()) return;
@@ -590,7 +569,6 @@ fn void Project.toggle_collapse(&self, int index)
 	}
 	self.grid_dirty = true;
 	self.content_bounds_valid = false;
-	if (expanding && self.layout_conflict(index)) self.layout();
 }
 
 fn void Project.move_cluster(&self, int index, RLVector2 delta)

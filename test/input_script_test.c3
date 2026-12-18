@@ -556,6 +556,15 @@ fn void test_focus_blocks_canvas_navigation_commands()
 		canvas.target.target = { 999.0f, 999.0f };
 		run_command(commands::CommandId.MINIMAP_FOCUS, &app);
 		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		canvas.lock_camera();
+		canvas.target.zoom = 2.0f;
+		canvas.target.target = { 999.0f, 999.0f };
+		canvas.block_zoom = true;
+		run_command(commands::CommandId.ZOOM_FIT, &app);
+		assert(canvas.camera_mode == canvas::CameraMode.FREE);
+		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		assert(canvas.target.zoom <= 1.0f);
+		canvas.block_zoom = false;
 		project.destroy();
 	};
 }

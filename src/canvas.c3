@@ -750,9 +750,9 @@ fn void Canvas.reset_zoom(&self)
 	self.target.zoom = 1.0f;
 }
 
-fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
+fn void Canvas.fit_zoom_content(&self, Rect content, int screen_w, int screen_h)
 {
-	if (self.block_zoom || content.width <= 0.0f || content.height <= 0.0f) return;
+	if (content.width <= 0.0f || content.height <= 0.0f) return;
 	float margin = FIT_MARGIN;
 	float width  = (float)screen_w - self.left_inset - self.right_inset;
 	float height = (float)screen_h - self.top_inset - self.bottom_inset;
@@ -766,6 +766,17 @@ fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 		content.x + content.width / 2.0f,
 		content.y + content.height / 2.0f,
 	};
+}
+
+fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
+{
+	if (self.block_zoom) return;
+	self.fit_zoom_content(content, screen_w, screen_h);
+}
+
+fn void Canvas.fit_project(&self, Rect content, int screen_w, int screen_h)
+{
+	self.fit_zoom_content(content, screen_w, screen_h);
 }
 
 fn void Canvas.fit_zoom_floor(&self, Rect content, int screen_w, int screen_h, float floor)

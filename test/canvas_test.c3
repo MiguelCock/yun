@@ -829,6 +829,31 @@ fn void test_usable_rect_for_screen_uses_bar_insets()
 	Rect left = c.usable_rect_for_screen(1000.0f, 800.0f);
 	assert(left.x == 140.0f && left.y == 0.0f && left.width == 860.0f && left.height == 800.0f);
 }
+fn void test_fit_project_ignores_block_zoom_and_empty_content()
+{
+	test_support::reset_canvas();
+	defer test_support::reset_canvas();
+
+	Canvas c = { };
+	c.target.zoom = 2.0f;
+	c.target.target = { 10.0f, 20.0f };
+	Rect content = { .x = 100.0f, .y = 50.0f, .width = 2000.0f, .height = 1000.0f };
+	c.block_zoom = true;
+	c.fit_project(content, 1200, 800);
+	assert(c.target.zoom > MIN_ZOOM && c.target.zoom < FIT_MAX_ZOOM);
+	assert(c.target.target[0] == 1100.0f && c.target.target[1] == 550.0f);
+
+	c.target.zoom = 2.0f;
+	c.target.target = { 1.0f, 1.0f };
+	c.fit_project({ .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 10.0f }, 1200, 800);
+	assert(c.target.zoom == 2.0f);
+	assert(c.target.target[0] == 1.0f && c.target.target[1] == 1.0f);
+
+	c.fit_zoom(content, 1200, 800);
+	assert(c.target.zoom == 2.0f);
+	assert(c.target.target[0] == 1.0f && c.target.target[1] == 1.0f);
+}
+
 fn void test_camera_mode_transitions_and_target_fit_math()
 {
 	Canvas c;

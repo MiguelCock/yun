@@ -1348,7 +1348,7 @@ fn void run_command(commands::CommandId id, App* app)
 				{
 					app.canvas.free_camera();
 					app.canvas.cancel_motion();
-					app.canvas.fit_zoom(bounds, rl::get_screen_width(), rl::get_screen_height());
+					app.canvas.fit_project(bounds, rl::get_screen_width(), rl::get_screen_height());
 				}
 				return;
 			}

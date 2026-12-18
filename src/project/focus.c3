@@ -593,7 +593,6 @@ fn void Project.reveal_card(&self, int index)
 fn void Project.enter_folder(&self, int index)
 {
 	if (index < 0 || index >= (int)self.folders.len()) return;
-	bool was_collapsed = self.folders[index].collapsed;
 	self.folders[index].collapsed = false;
 	self.current_folder = index;
 	self.grabbing = false;
@@ -607,7 +606,6 @@ fn void Project.enter_folder(&self, int index)
 		if (items.len() > 0) self.select_nav_item(items[0]);
 	};
 	self.invalidate_bounds();
-	if (was_collapsed && self.layout_conflict(index)) self.layout();
 }
 
 fn bool Project.leave_folder(&self)

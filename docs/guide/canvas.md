@@ -43,8 +43,9 @@ The camera has two modes:
 
 `0` fits the camera tightly to the current target (in locked mode the tracked
 card/folder, in free mode the card/folder under the crosshair). `f` fits the
-entire project and enters free mode. `canvas.follow_selection` initializes the
-camera as locked (`true`, default) or free (`false`).
+entire project and enters free mode. Both work while the pointer rests over the
+top bar, minimap, side panels, or console. `canvas.follow_selection` initializes
+the camera as locked (`true`, default) or free (`false`).
 
 ## Move around
 
@@ -135,16 +136,14 @@ Collapsed folders keep a compact folder body with a name, file count, and a
 preview, so they stay visible and grouped before the cards. A freshly opened
 project starts with every folder collapsed. Entering a folder (`Enter` or a
 double-click) reveals its files and child folders while preserving each child
-folder's open or collapsed state, and re-flows the canvas when the expanded
-content would overlap its neighbours. The `+` tab expands or collapses a folder
-in place unless it needs space. The expanded content uses the folder's content
-bounds. Folder bounds and explicit relayout use each card's visible size:
-closed cards contribute their folded height, while open cards contribute their
-full height. Opening or closing a card changes only that card's visible height
-and keeps every other card in place; expanded cards may overlap neighbours
-until you run **Relayout Canvas**. Changing the skin's closed-card height
-reflows the layout once. Folder bodies are saved in the workspace, and older
-workspaces are re-laid out once when upgraded.
+folder's open or collapsed state. The `+` tab expands or collapses a folder in
+place. Expanding a folder or opening a card changes only visible extents and
+keeps every other card and folder where it is; expanded content may overlap
+neighbours until you run **Relayout Canvas** (`Ctrl+Alt+L`). Folder bounds and
+explicit relayout use each card's visible size: closed cards contribute their
+folded height, while open cards contribute their full height. Changing the
+skin's closed-card height reflows the layout once. Folder bodies are saved in
+the workspace, and older workspaces are re-laid out once when upgraded.
 
 The camera fits visible content on first open, with a floor controlled by
 `canvas.fit_min_zoom`; locked camera tracking then centers the selected target
