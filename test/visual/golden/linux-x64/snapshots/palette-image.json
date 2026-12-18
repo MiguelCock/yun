@@ -2,6 +2,7 @@
   "name": "palette-image",
   "index": 39,
   "ui_mode": "move",
+  "camera_mode": "free",
   "topbar_position": "top",
   "theme": "yun_dark",
   "cards": 9,

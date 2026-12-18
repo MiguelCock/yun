@@ -165,6 +165,7 @@ fn void update(project::Project* project, canvas::Canvas* canvas)
 	Rect content;
 	if (!project.content_bounds(&content)) return;
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+	canvas.free_camera();
 	canvas.target.target = minimap_to_world(mouse, content, panel);
 }
 

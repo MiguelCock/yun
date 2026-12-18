@@ -69,6 +69,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"grid-custom-dots",
 	"focus-git-panel",
 	"focus-connections",
+	"camera-free",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -89,6 +90,7 @@ struct VisualSnapshot
 	String name;
 	int index;
 	String ui_mode;
+	String camera_mode;
 	String topbar_position;
 	String theme;
 	int cards;
@@ -237,6 +239,8 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf(",\n  \"index\": %d", snap.index);
 	out.append_string(",\n  \"ui_mode\": ");
 	visual_json_string(&out, snap.ui_mode);
+	out.append_string(",\n  \"camera_mode\": ");
+	visual_json_string(&out, snap.camera_mode);
 	out.append_string(",\n  \"topbar_position\": ");
 	visual_json_string(&out, snap.topbar_position);
 	out.append_string(",\n  \"theme\": ");
@@ -337,6 +341,17 @@ fn String visual_ui_mode_name(UiMode mode)
 	}
 }
 
+fn String visual_camera_mode_name(canvas::CameraMode mode)
+{
+	switch (mode)
+	{
+		case canvas::CameraMode.LOCKED:
+			return "locked";
+		case canvas::CameraMode.FREE:
+			return "free";
+	}
+}
+
 fn String visual_topbar_position_name(topbar::TopBarPosition position)
 {
 	switch (position)
@@ -397,6 +412,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.name = name;
 	snap.index = index;
 	snap.ui_mode = visual_ui_mode_name(*app.ui_mode);
+	snap.camera_mode = visual_camera_mode_name(app.canvas.camera_mode);
 	snap.topbar_position = visual_topbar_position_name(topbar::position());
 	snap.theme = theme::current_name();
 	snap.cards = (int)project.cards.len();
@@ -616,6 +632,8 @@ fn void visual_suite_reset_baseline(App* app)
 	project.layout();
 	app.canvas.velocity = { 0.0f, 0.0f };
 	app.canvas.unfollow();
+	app.canvas.camera_manual = true;
+	app.canvas.free_camera();
 	apply_chrome_insets(app.canvas, app.git_panel, false, 0.0f);
 	app.canvas.camera.offset = { app.canvas.usable_offset_x(), app.canvas.usable_offset_y() };
 	app.canvas.target.offset = app.canvas.camera.offset;
@@ -1193,8 +1211,24 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					break;
 				}
 			}
+			app.canvas.free_camera();
 			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
 			app.connections.show();
+		case 48:
+			app.canvas.camera_manual = false;
+			app.canvas.free_camera();
+			if (project.cards.len() > 0)
+			{
+				int index = project.focused >= 0 && project.focused < (int)project.cards.len() ? project.focused : 0;
+				project.selected = index;
+				project.selected_cluster = -1;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+				Rect card = project.cards[index].effective_rect();
+				app.canvas.camera.target = { card.x + card.width * 0.5f, card.y + card.height * 0.5f };
+				app.canvas.target.target = app.canvas.camera.target;
+				app.canvas.camera.zoom = 0.55f;
+				app.canvas.target.zoom = 0.55f;
+			}
 	}
 	return true;
 }

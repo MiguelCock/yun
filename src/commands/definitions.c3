@@ -954,8 +954,8 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.ZOOM_RESET,
-		.description = "Reset canvas zoom to 100%.",
-		.label = "Reset Zoom",
+		.description = "Fit the camera tightly to the current target.",
+		.label = "Fit Target",
 		.shortcut = "0",
 		.in_top_bar = false,
 		.contexts = CTX_MOVE

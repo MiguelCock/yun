@@ -232,6 +232,12 @@ fn bool input_script_state_key_valid(String key)
 		"ui_mode"
 	) || input_script_equals_ci(
 		key,
+		"camera_mode"
+	) || input_script_equals_ci(
+		key,
+		"camera"
+	) || input_script_equals_ci(
+		key,
 		"theme"
 	) || input_script_equals_ci(
 		key,
@@ -1301,6 +1307,20 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 				if (!input_script_equals_ci(snap.ui_mode, cmd.value))
 				{
 					*error = string::format(allocator, "state mode expected '%s', got '%s'", cmd.value, snap.ui_mode);
+					return false;
+				}
+				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "camera_mode") || input_script_equals_ci(cmd.name, "camera"))
+			{
+				if (!input_script_equals_ci(snap.camera_mode, cmd.value))
+				{
+					*error = string::format(
+						allocator,
+						"state camera_mode expected '%s', got '%s'",
+						cmd.value,
+						snap.camera_mode
+					);
 					return false;
 				}
 				return true;

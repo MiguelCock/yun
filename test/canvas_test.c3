@@ -829,3 +829,41 @@ fn void test_usable_rect_for_screen_uses_bar_insets()
 	Rect left = c.usable_rect_for_screen(1000.0f, 800.0f);
 	assert(left.x == 140.0f && left.y == 0.0f && left.width == 860.0f && left.height == 800.0f);
 }
+fn void test_camera_mode_transitions_and_target_fit_math()
+{
+	Canvas c;
+	c.init();
+	assert(c.camera_mode == CameraMode.LOCKED && c.camera_locked());
+	c.pan_by({ 5.0f, 0.0f });
+	assert(c.camera_mode == CameraMode.FREE);
+	c.lock_camera();
+	assert(c.camera_locked());
+	c.key_pan({ 5.0f, 0.0f });
+	assert(c.camera_mode == CameraMode.FREE);
+	c.lock_camera();
+	c.key_zoom(1.0f);
+	assert(c.camera_mode == CameraMode.FREE);
+	c.lock_camera();
+	c.target.zoom = 1.0f;
+	c.zoom_at(1.0f, { 0.0f, 0.0f });
+	assert(c.camera_mode == CameraMode.FREE);
+	c.lock_camera();
+	c.reset_zoom();
+	assert(c.camera_mode == CameraMode.FREE);
+
+	Rect usable = { .x = 120.0f, .y = 34.0f, .width = 1120.0f, .height = 666.0f };
+	Rect wide   = { .x = 0.0f, .y = 0.0f, .width = 2240.0f, .height = 333.0f };
+	assert(math::is_approx(fit_zoom_in_usable(usable, wide, 0.0f, 0.1f, 8.0f), 0.5f, 0.001f));
+	Rect tall = { .x = 0.0f, .y = 0.0f, .width = 560.0f, .height = 1332.0f };
+	assert(math::is_approx(fit_zoom_in_usable(usable, tall, 0.0f, 0.1f, 8.0f), 0.5f, 0.001f));
+	Rect small = { .x = 0.0f, .y = 0.0f, .width = 200.0f, .height = 100.0f };
+	assert(math::is_approx(fit_zoom_in_usable(usable, small, 40.0f, 0.1f, 8.0f), 5.2f, 0.001f));
+	assert(fit_zoom_in_usable(usable, small, 40.0f, 0.1f, 1.0f) == 1.0f);
+	Rect huge = { .x = 0.0f, .y = 0.0f, .width = 100000.0f, .height = 100000.0f };
+	assert(fit_zoom_in_usable(usable, huge, 0.0f, 0.1f, 8.0f) == 0.1f);
+
+	Rect oversized = { .x = 0.0f, .y = 0.0f, .width = 2240.0f, .height = 333.0f };
+	assert(math::is_approx(track_target_zoom(2.0f, usable, oversized, 0.1f, 8.0f), 0.5f, 0.001f));
+	assert(track_target_zoom(0.4f, usable, oversized, 0.1f, 8.0f) == 0.4f);
+	assert(track_target_zoom(0.8f, usable, small, 0.1f, 8.0f) == 0.8f);
+}

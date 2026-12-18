@@ -604,8 +604,8 @@ const SettingSpec[] SETTINGS = {
 	{
 		.section = "canvas",
 		.key = "follow_selection",
-		.label = "Center selected card",
-		.description = "Keep the keyboard-selected card centered while navigating.",
+		.label = "Lock camera",
+		.description = "Start with the camera locked to the selected item; manual pan or zoom switches to the free crosshair camera.",
 		.kind = SettingKind.BOOL,
 		.fallback = { .b = true },
 	},

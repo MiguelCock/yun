@@ -1247,7 +1247,7 @@ fn void test_reveal_card_expands_ancestors_and_opens_card()
 	};
 }
 
-fn void test_reveal_card_relayouts_expanded_overlap()
+fn void test_reveal_card_opens_card_in_expanded_folder()
 {
 	@pool()
 	{
@@ -1262,7 +1262,6 @@ fn void test_reveal_card_relayouts_expanded_overlap()
 					.path = (Path)string::format(tmem, "/root/a/f%d.c3", k)
 				.copy(tmem), .folder = a, .rect = { .width = 1.0f, .height = 1.0f }, });
 		}
-		int root_card = (int)p.cards.len();
 		p.cards.push(
 			{
 				.path = (Path)"/root/root.c3".copy(tmem),
@@ -1274,7 +1273,7 @@ fn void test_reveal_card_relayouts_expanded_overlap()
 		p.layout();
 		p.reveal_card(0);
 		assert(!p.folders[a].collapsed);
-		assert(!rect_intersects(p.cluster_bounds(a), p.cards[root_card].rect));
+		assert(p.cards[0].open);
 		p.destroy();
 	};
 }
@@ -2883,11 +2882,13 @@ fn void test_layout_uses_effective_card_heights()
 		float closed_h = ui::pxf(skin::closed_height());
 		float gap      = ui::pxf((float)CARD_GAP);
 		assert(math::is_approx(p.cards[3].rect.y - p.cards[0].rect.y, closed_h + gap, 0.01f));
+		Rect neighbor = p.cards[3].rect;
 		p.set_card_open(0, true);
-		assert(!rect_intersects(p.cards[0].effective_rect(), p.cards[3].effective_rect()));
-		assert(p.cards[3].rect.y - p.cards[0].rect.y >= p.default_card_size()[1] + gap - 0.01f);
+		assert(p.cards[3].rect.x == neighbor.x && p.cards[3].rect.y == neighbor.y);
+		assert(p.cards[3].rect.width == neighbor.width && p.cards[3].rect.height == neighbor.height);
+		assert(rect_intersects(p.cards[0].effective_rect(), p.cards[3].effective_rect()));
 		p.set_card_open(0, false);
-		assert(math::is_approx(p.cards[3].rect.y - p.cards[0].rect.y, closed_h + gap, 0.01f));
+		assert(p.cards[3].rect.x == neighbor.x && p.cards[3].rect.y == neighbor.y);
 		p.destroy();
 	};
 }
@@ -3017,5 +3018,63 @@ fn void test_external_card_copy_frees_source_bytes()
 		assert(p.find_card((String)source) == -1);
 		p.destroy();
 		assert(tracker.allocation_count() == 0);
+	};
+}
+fn void test_camera_target_and_crosshair_resolution()
+{
+	test_support::reset_skin(tmem);
+	defer skin::shutdown();
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		defer p.destroy();
+		p.root = (Path)"/root".copy(tmem);
+		int a = p.append_card("/root/a.c3", { 100.0f, 100.0f });
+		int b = p.append_card("/root/b.c3", { 600.0f, 100.0f });
+		p.cards[a].rect = { .x = 100.0f, .y = 100.0f, .width = 200.0f, .height = 160.0f };
+		p.cards[b].rect = { .x = 600.0f, .y = 100.0f, .width = 200.0f, .height = 160.0f };
+		p.selected = a;
+		p.selected_cluster = -1;
+		Rect out;
+		assert(p.camera_target_rect(&out));
+		assert(out.x == 100.0f && out.y == 100.0f && out.height == 160.0f);
+
+		p.cards[a].open = false;
+		assert(p.camera_target_rect(&out));
+		assert(out.height == ui::pxf(skin::closed_height()));
+		p.cards[a].open = true;
+
+		p.editing = true;
+		p.focused = b;
+		assert(p.camera_target_rect(&out));
+		assert(out.x == 600.0f);
+		p.editing = false;
+
+		int folder = p.add_folder("/root/sub", ROOT_FOLDER);
+		p.folders[folder].collapsed = true;
+		p.folders[folder].body = { .x = 900.0f, .y = 300.0f, .width = 220.0f, .height = 140.0f };
+		p.selected_cluster = folder;
+		p.selected = -1;
+		assert(p.camera_target_rect(&out));
+		assert(out.x == 900.0f && out.y == 300.0f && out.width == 220.0f && out.height == 140.0f);
+
+		p.focus_card = a;
+		assert(!p.camera_target_rect(&out));
+		p.focus_card = -1;
+		p.selected_cluster = -1;
+		p.selected = -1;
+		p.focused = -1;
+
+		p.invalidate_bounds();
+		p.ensure_folder_bounds();
+		p.ensure_grid();
+		bool is_folder =  true;
+		int index      = -1;
+		assert(p.camera_crosshair_target({ 200.0f, 180.0f }, &is_folder, &index));
+		assert(!is_folder && index == a);
+		assert(p.camera_crosshair_target({ 1000.0f, 360.0f }, &is_folder, &index));
+		assert(is_folder && index == folder);
+		assert(!p.camera_crosshair_target({ 300.0f, 360.0f }, &is_folder, &index));
 	};
 }

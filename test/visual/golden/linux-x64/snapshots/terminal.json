@@ -2,6 +2,7 @@
   "name": "terminal",
   "index": 15,
   "ui_mode": "console",
+  "camera_mode": "free",
   "topbar_position": "top",
   "theme": "yun_dark",
   "cards": 9,

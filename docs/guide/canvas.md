@@ -23,6 +23,29 @@ The top bar shows the current mode:
 - `TOP BAR` — navigate the top bar with the keyboard.
 - `GRAB` — move the selected card or cluster.
 
+## Camera modes
+
+The camera has two modes:
+
+- **Locked** — the camera keeps the selected card or folder cluster centered in
+  the usable canvas area. While editing, it tracks the focused card. If a target
+  is larger than the usable area (excluding the top bar, side panels, and
+  console), the camera zooms out to fit it; otherwise the current zoom is kept.
+  Locked tracking adjusts automatically when side panels or the console open or
+  close.
+- **Free** — manual pan and zoom, with a crosshair fixed at the center of the
+  usable canvas. Manual panning or zooming from locked mode switches to free
+  mode automatically. `h` `j` `k` `l` or arrows pan the camera under the
+  crosshair, and holding `Shift` gives fine movement. Mouse panning, zooming,
+  and clicking continue to work. `Enter` selects the card or folder under the
+  crosshair (or mouse clicks a card/folder) and returns to locked mode; empty
+  crosshair/background leaves free mode active.
+
+`0` fits the camera tightly to the current target (in locked mode the tracked
+card/folder, in free mode the card/folder under the crosshair). `f` fits the
+entire project and enters free mode. `canvas.follow_selection` initializes the
+camera as locked (`true`, default) or free (`false`).
+
 ## Move around
 
 | Action | Keys |
@@ -33,8 +56,10 @@ The top bar shows the current mode:
 | Leave folder | `Backspace` or `Esc` |
 | Pan canvas | `Shift` + `h` `j` `k` `l` |
 | Zoom | `=` / `-` or the top-bar controls |
-| Fit all content | `f` |
-| Reset zoom to 100% | `0` |
+| Fit current target | `0` |
+| Fit entire project | `f` |
+| Free-camera pan | `h` `j` `k` `l` or arrows; hold `Shift` for fine movement |
+| Free-camera select | `Enter` or click the card/folder |
 | Grab selected item | `Tab` |
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
 | Drop grabbed item | `Enter` or `Esc` |
@@ -55,7 +80,8 @@ Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. In
 `MOVE`, clicking or dragging changes selection and arrangement only; text
 cursor input is active only in `EDIT` (entered with `Enter` or `i`). Grid
 snapping applies after intentional movement; selecting or cancelling a grab
-does not move the card.
+does not move the card. Manual panning or zooming switches locked mode to free
+mode for crosshair navigation.
 
 ## Card layouts
 
@@ -112,14 +138,17 @@ double-click) reveals its files and child folders while preserving each child
 folder's open or collapsed state, and re-flows the canvas when the expanded
 content would overlap its neighbours. The `+` tab expands or collapses a folder
 in place unless it needs space. The expanded content uses the folder's content
-bounds. Folder bounds and automatic layout use each card's visible size: closed
-cards contribute their folded height, while open cards contribute their full
-height. Folding or unfolding a card reflows the layout and updates folder sizes;
-changing the skin's closed-card height does the same. Folder bodies are saved in
-the workspace, and older workspaces are re-laid out once when upgraded.
+bounds. Folder bounds and explicit relayout use each card's visible size:
+closed cards contribute their folded height, while open cards contribute their
+full height. Opening or closing a card changes only that card's visible height
+and keeps every other card in place; expanded cards may overlap neighbours
+until you run **Relayout Canvas**. Changing the skin's closed-card height
+reflows the layout once. Folder bodies are saved in the workspace, and older
+workspaces are re-laid out once when upgraded.
 
 The camera fits visible content on first open, with a floor controlled by
-`canvas.fit_min_zoom`.
+`canvas.fit_min_zoom`; locked camera tracking then centers the selected target
+and zooms out only when that target exceeds the usable area.
 
 ## Minimap
 

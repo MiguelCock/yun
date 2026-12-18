@@ -114,17 +114,16 @@ fn void fit_selected_for_grab(project::Project* project, canvas::Canvas* canvas)
 {
 	Rect item = project.selected_item_rect();
 	if (item.width <= 0.0f || item.height <= 0.0f) return;
-	float usable_w = canvas.usable_width();
-	float usable_h = canvas.usable_height();
-	if (usable_w <= 1.0f || usable_h <= 1.0f) return;
-	float margin_x = math::max(40.0f, usable_w * 0.08f);
-	float margin_y = math::max(40.0f, usable_h * 0.08f);
-	float fit_x    = (usable_w - margin_x * 2.0f) / item.width;
-	float fit_y    = (usable_h - margin_y * 2.0f) / item.height;
-	float fit      = math::min(fit_x, fit_y);
-	if (fit < canvas::settings().min_zoom) fit = canvas::settings().min_zoom;
+	float fit = canvas.target_fit_zoom(item, canvas::FIT_MARGIN);
 	if (fit < canvas.target.zoom) canvas.target.zoom = fit;
-	canvas.ensure_item_visible(item, 0.08f);
+	if (canvas.camera_locked())
+	{
+		canvas.track_target_rect(item);
+	}
+	else
+	{
+		canvas.ensure_item_visible(item, 0.08f);
+	}
 }
 
 fn void focus_camera_on_line(

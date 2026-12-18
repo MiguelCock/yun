@@ -87,8 +87,10 @@ More clips — editing, search, console, and top-bar chrome — are in the
 ## Features
 
 - **Canvas** — infinite adaptive grid, pan/zoom, inertial navigation, minimap,
-  fit-to-content, focus mode, low-zoom card LOD, and grid/deck/fan card layouts.
-  Folders keep compact bodies with file counts; the deck cascades diagonally.
+  fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
+  free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
+  card leaves the rest of the project in place; folders keep compact bodies with
+  file counts; the deck cascades diagonally.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
   to move files; workspace layout and camera persist in `.yun/workspace.json`.
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
@@ -177,7 +179,8 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Esc` / `Backspace` | Leave editor or folder |
 | `Tab` | Grab selected card/folder |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
-| `=` / `-` / `0` / `f` | Zoom in / out / reset / fit |
+| `=` / `-` | Zoom in / out |
+| `0` / `f` | Fit current target / fit entire project |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in file |
 | `Ctrl+Shift+F` / `Ctrl+Shift+H` | Search / replace in project |
 | `Ctrl+Shift+P` | Command palette |
