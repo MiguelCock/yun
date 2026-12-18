@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 48);
-		assert(VISUAL_STATE_NAMES.len == 48);
+		assert(VISUAL_STATE_COUNT == 49);
+		assert(VISUAL_STATE_NAMES.len == 49);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -39,6 +39,7 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[45].compare_to("grid-custom-dots") == 0);
 		assert(VISUAL_STATE_NAMES[46].compare_to("focus-git-panel") == 0);
 		assert(VISUAL_STATE_NAMES[47].compare_to("focus-connections") == 0);
+		assert(VISUAL_STATE_NAMES[48].compare_to("camera-free") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
@@ -136,6 +137,7 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.name = "state \"quoted\" \\ line\n",
 			.index = 4,
 			.ui_mode = "move",
+			.camera_mode = "free",
 			.topbar_position = "left",
 			.theme = "yun_dark",
 			.cards = 9,
@@ -208,6 +210,13 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(ui_mode.compare_to("move") == 0);
+		String? camera_mode = parsed.get_string("camera_mode");
+		if (catch err = camera_mode)
+		{
+			test_support::fail("visual snapshot missing camera_mode");
+			return;
+		}
+		assert(camera_mode.compare_to("free") == 0);
 		String? topbar_position = parsed.get_string("topbar_position");
 		if (catch err = topbar_position)
 		{

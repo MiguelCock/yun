@@ -253,6 +253,7 @@ fn void test_input_script_assertions()
 			.name = "snapshot",
 			.index = 0,
 			.ui_mode = "move",
+			.camera_mode = "locked",
 			.topbar_position = "left",
 			.theme = "yun_dark",
 			.cards = 3,
@@ -284,6 +285,7 @@ fn void test_input_script_assertions()
 			"assert selected src/a.c3\n"
 			"assert focused src/b.c3\n"
 			"assert focused 2\n"
+			"assert state camera_mode locked\n"
 			"assert overlay settings on\n"
 			"assert overlay source-control off\n"
 			"assert overlay image_picker off\n"
@@ -313,6 +315,7 @@ fn void test_input_script_assertions()
 			"assert focused -1\n"
 			"assert overlay settings off\n"
 			"assert theme dracula\n"
+			"assert state camera_mode free\n"
 			"assert state cards 4\n"
 			"assert state selected_name nope\n"
 			"assert state zoom 2.0\n"
@@ -544,11 +547,24 @@ fn void test_focus_blocks_canvas_navigation_commands()
 		assert(canvas.target.target[1] == step);
 		run_command(commands::CommandId.ZOOM_IN, &app);
 		assert(canvas.target.zoom > 1.0f);
+		project.selected = 0;
+		canvas.free_camera();
 		run_command(commands::CommandId.ZOOM_RESET, &app);
-		assert(canvas.target.zoom == 1.0f);
+		assert(canvas.camera_mode == canvas::CameraMode.FREE);
+		project.selected = -1;
+		canvas.target.zoom = 1.0f;
 		canvas.target.target = { 999.0f, 999.0f };
 		run_command(commands::CommandId.MINIMAP_FOCUS, &app);
 		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		canvas.lock_camera();
+		canvas.target.zoom = 2.0f;
+		canvas.target.target = { 999.0f, 999.0f };
+		canvas.block_zoom = true;
+		run_command(commands::CommandId.ZOOM_FIT, &app);
+		assert(canvas.camera_mode == canvas::CameraMode.FREE);
+		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		assert(canvas.target.zoom <= 1.0f);
+		canvas.block_zoom = false;
 		project.destroy();
 	};
 }

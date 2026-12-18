@@ -2,6 +2,7 @@
   "name": "topbar-left",
   "index": 12,
   "ui_mode": "move",
+  "camera_mode": "free",
   "topbar_position": "left",
   "theme": "yun_dark",
   "cards": 9,

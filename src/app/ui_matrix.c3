@@ -263,6 +263,8 @@ fn void matrix_apply_combo(App* app, project::Project* project)
 		skin::set_folder_style(skin::folder_style_for_name(matrix_folder_name()), settings::SettingLayer.PROJECT);
 	}
 	*app.ui_mode = UiMode.MOVE;
+	app.canvas.camera_manual = true;
+	app.canvas.free_camera();
 	bool matrix_far = matrix_zoom_name().compare_to("far") == 0;
 	if (g_matrix.surface.compare_to("settings") == 0)
 	{

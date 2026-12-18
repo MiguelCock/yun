@@ -128,6 +128,70 @@ fn Rect Project.selected_item_rect(&self)
 	return { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
 }
 
+fn bool Project.camera_target_rect(&self, Rect* out)
+{
+	if (self.focus_card >= 0) return false;
+	if (self.editing && self.focused >= 0 && self.focused < (int)self.cards.len())
+	{
+		Rect r = self.cards[self.focused].effective_rect();
+		if (r.width > 0.0f && r.height > 0.0f)
+		{
+			*out = r;
+			return true;
+		}
+	}
+	if (self.selected_cluster >= 0 && self.selected_cluster < (int)self.folders.len() && self.cluster_visible(
+		self.selected_cluster
+	))
+	{
+		Rect r = self.cluster_visual_bounds(self.selected_cluster);
+		if (r.width > 0.0f && r.height > 0.0f)
+		{
+			*out = r;
+			return true;
+		}
+	}
+	if (self.selected >= 0 && self.selected < (int)self.cards.len() && self.card_visible(self.selected))
+	{
+		Rect r = self.cards[self.selected].effective_rect();
+		if (r.width > 0.0f && r.height > 0.0f)
+		{
+			*out = r;
+			return true;
+		}
+	}
+	if (self.focused >= 0 && self.focused < (int)self.cards.len() && self.card_visible(self.focused))
+	{
+		Rect r = self.cards[self.focused].effective_rect();
+		if (r.width > 0.0f && r.height > 0.0f)
+		{
+			*out = r;
+			return true;
+		}
+	}
+	return false;
+}
+
+fn bool Project.camera_crosshair_target(&self, RLVector2 world, bool* out_folder, int* out_index)
+{
+	if (self.focus_card >= 0) return false;
+	int card = self.hit_test(world);
+	if (card >= 0)
+	{
+		*out_folder = false;
+		*out_index = card;
+		return true;
+	}
+	int folder = self.cluster_hit(world);
+	if (folder >= 0 && folder < (int)self.folders.len() && self.cluster_visible(folder))
+	{
+		*out_folder = true;
+		*out_index = folder;
+		return true;
+	}
+	return false;
+}
+
 fn void Project.ensure_selection(&self)
 {
 	if (self.current_folder != ROOT_FOLDER)
@@ -529,7 +593,6 @@ fn void Project.reveal_card(&self, int index)
 fn void Project.enter_folder(&self, int index)
 {
 	if (index < 0 || index >= (int)self.folders.len()) return;
-	bool was_collapsed = self.folders[index].collapsed;
 	self.folders[index].collapsed = false;
 	self.current_folder = index;
 	self.grabbing = false;
@@ -543,7 +606,6 @@ fn void Project.enter_folder(&self, int index)
 		if (items.len() > 0) self.select_nav_item(items[0]);
 	};
 	self.invalidate_bounds();
-	if (was_collapsed && self.layout_conflict(index)) self.layout();
 }
 
 fn bool Project.leave_folder(&self)
