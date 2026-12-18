@@ -99,6 +99,20 @@ fn void test_language_for_path()
 	assert(language::language_for_path("page.heex") == language::Language.HEEX);
 	assert(language::language_for_path("App.vue") == language::Language.VUE);
 	assert(language::language_for_path("paper.tex") == language::Language.LATEX);
+	assert(language::language_for_path("shader.glsl") == language::Language.GLSL);
+	assert(language::language_for_path("vertex.vert") == language::Language.GLSL);
+	assert(language::language_for_path("fragment.frag") == language::Language.GLSL);
+	assert(language::language_for_path("geometry.geom") == language::Language.GLSL);
+	assert(language::language_for_path("control.tesc") == language::Language.GLSL);
+	assert(language::language_for_path("evaluation.tese") == language::Language.GLSL);
+	assert(language::language_for_path("compute.comp") == language::Language.GLSL);
+	assert(language::language_for_path("shader.hlsl") == language::Language.HLSL);
+	assert(language::language_for_path("header.hlsli") == language::Language.HLSL);
+	assert(language::language_for_path("effect.fx") == language::Language.HLSL);
+	assert(language::language_for_path("effect.fxh") == language::Language.HLSL);
+	assert(language::language_for_path("shader.wgsl") == language::Language.WGSL);
+	assert(language::language_for_path("shader.slang") == language::Language.SLANG);
+	assert(language::language_for_path("shader.metal") == language::Language.METAL);
 	assert(language::language_for_path("notes.txt") == language::Language.NONE);
 	assert(language::language_for_path("Makefile") == language::Language.NONE);
 	assert(language::language_for_path("dir.with.dots/file") == language::Language.NONE);
@@ -113,12 +127,17 @@ fn void test_role_for_name()
 	assert(role_for_name("comment") == SyntaxRole.COMMENT);
 	assert(role_for_name("comment.documentation") == SyntaxRole.DOC_COMMENT);
 	assert(role_for_name("number") == SyntaxRole.NUMBER);
+	assert(role_for_name("float") == SyntaxRole.NUMBER);
 	assert(role_for_name("type.builtin") == SyntaxRole.BUILTIN);
 	assert(role_for_name("keyword.import") == SyntaxRole.IMPORT);
 	assert(role_for_name("keyword.type") == SyntaxRole.TYPE_KEYWORD);
 	assert(role_for_name("keyword.operator") == SyntaxRole.OPERATOR);
+	assert(role_for_name("conditional") == SyntaxRole.KEYWORD);
+	assert(role_for_name("repeat") == SyntaxRole.KEYWORD);
+	assert(role_for_name("storageclass") == SyntaxRole.KEYWORD);
 	assert(role_for_name("function.macro") == SyntaxRole.MACRO);
 	assert(role_for_name("type") == SyntaxRole.TYPE);
+	assert(role_for_name("structure") == SyntaxRole.TYPE);
 	assert(role_for_name("function.call") == SyntaxRole.FUNCTION);
 	assert(role_for_name("variable.parameter") == SyntaxRole.PARAMETER);
 	assert(role_for_name("variable.member") == SyntaxRole.PROPERTY);
@@ -126,6 +145,8 @@ fn void test_role_for_name()
 	assert(role_for_name("property") == SyntaxRole.PROPERTY);
 	assert(role_for_name("operator") == SyntaxRole.OPERATOR);
 	assert(role_for_name("punctuation.bracket") == SyntaxRole.PUNCTUATION);
+	assert(role_for_name("error") == SyntaxRole.ERROR);
+	assert(role_for_name("tag.error") == SyntaxRole.TYPE);
 	assert(role_for_name("spell") == SyntaxRole.NONE);
 	assert(role_for_name("local.definition") == SyntaxRole.NONE);
 }
@@ -386,6 +407,13 @@ fn void test_language_for_name()
 	assert(language::language_for_name("vue") == language::Language.VUE);
 	assert(language::language_for_name("latex") == language::Language.LATEX);
 	assert(language::language_for_name("tex") == language::Language.LATEX);
+	assert(language::language_for_name("glsl") == language::Language.GLSL);
+	assert(language::language_for_name("GLSL") == language::Language.GLSL);
+	assert(language::language_for_name("hlsl") == language::Language.HLSL);
+	assert(language::language_for_name("wgsl") == language::Language.WGSL);
+	assert(language::language_for_name("slang") == language::Language.SLANG);
+	assert(language::language_for_name("metal") == language::Language.METAL);
+	assert(language::language_for_name("msl") == language::Language.METAL);
 	assert(language::language_for_name("haskell_persistent") == language::Language.NONE);
 	assert(language::language_for_name("glimmer") == language::Language.NONE);
 	assert(language::language_for_name("asm") == language::Language.NONE);
@@ -1126,6 +1154,130 @@ fn void test_incremental_parse_matches_full_parse()
 		destroy(fresh, tmem);
 		destroy(highlighter, tmem);
 		table.destroy();
+	};
+}
+
+fn void test_parse_highlights_glsl()
+{
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(tmem, "// note\nvoid main() {\n  int x = 1;\n  return;\n}\n");
+
+		Highlighter* highlighter = create(tmem, &table, "shader.glsl");
+		assert(highlighter != null);
+		highlighter.ensure_parsed();
+
+		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.COMMENT));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.NUMBER));
+		assert(runs_have_role(highlighter, &table, 3, SyntaxRole.KEYWORD));
+
+		destroy(highlighter, tmem);
+	};
+}
+
+fn void test_parse_highlights_hlsl()
+{
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(tmem, "// note\nstruct Foo { float x; };\nfloat4 main() : SV_Target { return 1.0; }\n");
+
+		Highlighter* highlighter = create(tmem, &table, "shader.hlsl");
+		assert(highlighter != null);
+		highlighter.ensure_parsed();
+
+		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.COMMENT));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.NUMBER));
+
+		destroy(highlighter, tmem);
+	};
+}
+
+fn void test_parse_highlights_wgsl()
+{
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(
+			tmem,
+			"// note\nstruct Light {\n  color: vec3<f32>,\n};\nvar<\n  storage\n> data: f32;\nfn main() -> f32 {\n  var i = 0;\n  let y = 1.0;\n  while (i < 4) {\n    if (i > 0) {\n      return y;\n    }\n  }\n  return 0.0;\n}\n"
+		);
+
+		Highlighter* highlighter = create(tmem, &table, "shader.wgsl");
+		assert(highlighter != null);
+		highlighter.ensure_parsed();
+
+		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.COMMENT));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 5, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 9, SyntaxRole.NUMBER));
+		assert(runs_have_role(highlighter, &table, 10, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 11, SyntaxRole.KEYWORD));
+
+		destroy(highlighter, tmem);
+	};
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(tmem, "fn broken( {\n");
+
+		Highlighter* highlighter = create(tmem, &table, "shader.wgsl");
+		assert(highlighter != null);
+		highlighter.ensure_parsed();
+
+		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.ERROR));
+
+		destroy(highlighter, tmem);
+	};
+}
+
+fn void test_parse_highlights_slang()
+{
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(tmem, "// note\nlet x = 1;\nfloat4 main() : SV_Target { return 0.0; }\n");
+
+		Highlighter* highlighter = create(tmem, &table, "shader.slang");
+		assert(highlighter != null);
+		highlighter.ensure_parsed();
+
+		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.COMMENT));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.NUMBER));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.NUMBER));
+
+		destroy(highlighter, tmem);
+	};
+}
+
+fn void test_parse_highlights_metal()
+{
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(tmem, "// note\nkernel float4 add(\n  device float* a\n) {\n  return float4(1.0);\n}\n");
+
+		Highlighter* highlighter = create(tmem, &table, "shader.metal");
+		assert(highlighter != null);
+		highlighter.ensure_parsed();
+
+		assert(runs_have_role(highlighter, &table, 0, SyntaxRole.COMMENT));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 1, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.KEYWORD));
+		assert(runs_have_role(highlighter, &table, 2, SyntaxRole.TYPE));
+		assert(runs_have_role(highlighter, &table, 4, SyntaxRole.NUMBER));
+
+		destroy(highlighter, tmem);
 	};
 }
 

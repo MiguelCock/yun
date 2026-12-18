@@ -871,9 +871,9 @@ fn int main(String[] args)
 		}
 		else if (browser.open)
 		{
-			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project), frame_now))
 			{
-				if (browser.update(&keymap))
+				if (browser.update(&keymap, frame_now))
 				{
 					if (project_open)
 					{
@@ -891,7 +891,7 @@ fn int main(String[] args)
 		}
 		else if (palette.open)
 		{
-			int chosen = palette.update(&keymap, project_open, has_focused_buffer(&project));
+			int chosen = palette.update(&keymap, project_open, has_focused_buffer(&project), frame_now);
 			if (chosen >= 0)
 			{
 				palette.record((commands::CommandId)chosen);
@@ -910,7 +910,7 @@ fn int main(String[] args)
 		}
 		else if (problems.open)
 		{
-			int chosen = problems.update(&keymap);
+			int chosen = problems.update(&keymap, frame_now);
 			if (chosen >= 0)
 			{
 				problems::ProblemEntry* entry = problems.entry_at(chosen);
@@ -966,7 +966,7 @@ fn int main(String[] args)
 		}
 		else if (name_prompt.open)
 		{
-			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project), frame_now))
 			{
 				if (name_prompt.update(&keymap))
 				{
@@ -1399,7 +1399,7 @@ fn int main(String[] args)
 		}
 		else if (search.open)
 		{
-			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project), frame_now))
 			{
 				double search_now           = frame_now;
 				search::SearchTarget target = search.update(&keymap, &project, search_now);
@@ -1698,7 +1698,8 @@ fn int main(String[] args)
 			if (!diff_view.open && !conflict_view.open && !history_view.open) bar_cmd = bar.update(
 				mouse,
 				project_open,
-				has_buffer
+				has_buffer,
+				frame_now
 			);
 			if (bar_cmd >= 0) run_command((commands::CommandId)bar_cmd, &app);
 
@@ -1862,12 +1863,7 @@ fn int main(String[] args)
 						if (pan_delta[0] != 0.0f || pan_delta[1] != 0.0f) canvas.key_pan(pan_delta);
 
 						int free_cmd = keymap.poll_exact(commands::CTX_MOVE);
-						if (free_cmd < 0 && input::key_pressed(
-							rl::RLKeyboardKey.KP_ADD
-						)) free_cmd = (int)commands::CommandId.ZOOM_IN;
-						if (free_cmd < 0 && input::key_pressed(
-							rl::RLKeyboardKey.KP_SUBTRACT
-						)) free_cmd = (int)commands::CommandId.ZOOM_OUT;
+						if (free_cmd < 0) free_cmd = keypad_zoom_command();
 						bool ignored = is_select_command(
 							free_cmd
 						) || free_cmd
@@ -1906,12 +1902,7 @@ fn int main(String[] args)
 					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.ESCAPE
 					)) move_cmd = (int)commands::CommandId.LEAVE_FOLDER;
-					if (move_cmd < 0 && input::key_pressed(
-						rl::RLKeyboardKey.KP_ADD
-					)) move_cmd = (int)commands::CommandId.ZOOM_IN;
-					if (move_cmd < 0 && input::key_pressed(
-						rl::RLKeyboardKey.KP_SUBTRACT
-					)) move_cmd = (int)commands::CommandId.ZOOM_OUT;
+					if (move_cmd < 0) move_cmd = keypad_zoom_command();
 					int held_dir    = held_move_dir(&keymap);
 					double move_now = frame_now;
 					if (move_cmd >= 0)

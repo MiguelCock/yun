@@ -209,6 +209,11 @@ const SymCase[] SYMBOL_FIXTURES = {
 	},
 	{ .lang = language::Language.DART, .path = "dart/lib/src/util.dart", .source = "int x = 1;\n" },
 	{ .lang = language::Language.TYPESCRIPT, .path = "typescript/src/lib/a.ts", .source = "export const a = 1;\n" },
+	{ .lang = language::Language.GLSL, .path = "glsl/shader.glsl", .source = "float shade() { return 1.0; }\n" },
+	{ .lang = language::Language.HLSL, .path = "hlsl/shader.hlsl", .source = "float4 shade() { return 1.0; }\n" },
+	{ .lang = language::Language.WGSL, .path = "wgsl/shader.wgsl", .source = "fn shade() -> f32 { return 1.0; }\n" },
+	{ .lang = language::Language.SLANG, .path = "slang/shader.slang", .source = "float4 shade() { return 1.0; }\n" },
+	{ .lang = language::Language.METAL, .path = "metal/shader.metal", .source = "float4 shade() { return 1.0; }\n" },
 };
 
 fn void test_fixture_symbols()

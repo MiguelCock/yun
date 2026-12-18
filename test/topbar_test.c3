@@ -179,6 +179,42 @@ fn void test_animated_button_width()
 	assert(expanded == BUTTON_WIDTH);
 }
 
+fn void test_zoom_button_hold_repeats_and_stops()
+{
+	TopBar bar;
+	bar.init();
+	bar.zoom_out_hit = { .x = 10.0f, .y = 5.0f, .width = 22.0f, .height = 24.0f };
+	bar.zoom_pct_hit = { .x = 34.0f, .y = 5.0f, .width = 44.0f, .height = 24.0f };
+	bar.zoom_in_hit = { .x = 80.0f, .y = 5.0f, .width = 22.0f, .height = 24.0f };
+	RLVector2 out_point = { 21.0f, 17.0f };
+	RLVector2 pct_point = { 56.0f, 17.0f };
+	RLVector2 in_point  = { 91.0f, 17.0f };
+	RLVector2 away      = { 400.0f, 17.0f };
+
+	assert(bar.zoom_update(in_point, true, true, 5.0) == (int)commands::CommandId.ZOOM_IN);
+	assert(bar.zoom_repeat.direction == 1);
+	assert(bar.zoom_update(in_point, false, true, 5.29) == -1);
+	assert(bar.zoom_update(in_point, false, true, 5.31) == (int)commands::CommandId.ZOOM_IN);
+	assert(bar.zoom_update(in_point, false, true, 5.34) == -1);
+	assert(bar.zoom_update(in_point, false, true, 5.36) == (int)commands::CommandId.ZOOM_IN);
+	assert(bar.zoom_update(in_point, false, false, 5.50) == -1);
+	assert(bar.zoom_repeat.direction == 0);
+	assert(bar.zoom_update(in_point, false, true, 6.0) == -1);
+
+	assert(bar.zoom_update(out_point, true, true, 7.0) == (int)commands::CommandId.ZOOM_OUT);
+	assert(bar.zoom_update(in_point, false, true, 7.31) == -1);
+	assert(bar.zoom_repeat.direction == 0);
+	assert(bar.zoom_update(in_point, false, true, 7.32) == -1);
+
+	assert(bar.zoom_update(pct_point, true, true, 8.0) == (int)commands::CommandId.ZOOM_RESET);
+	assert(bar.zoom_repeat.direction == 0);
+	assert(bar.zoom_update(pct_point, false, true, 8.31) == -1);
+
+	assert(bar.zoom_update(out_point, true, true, 9.0) == (int)commands::CommandId.ZOOM_OUT);
+	assert(bar.zoom_update(away, true, true, 9.1) == -1);
+	assert(bar.zoom_repeat.direction == 0);
+}
+
 fn void test_zoom_control_rects()
 {
 	test_support::reset_ui();
@@ -278,11 +314,11 @@ fn void test_update_outside_bar_clears_active()
 	TopBar bar;
 	bar.init();
 	bar.active = 4;
-	assert(bar.update({ 500.0f, 500.0f }, true, true) == -1);
+	assert(bar.update({ 500.0f, 500.0f }, true, true, 0.0) == -1);
 	assert(bar.active == -1);
 
 	bar.active = 3;
-	assert(bar.update({ 10.0f, 10.0f }, true, true) == -1);
+	assert(bar.update({ 10.0f, 10.0f }, true, true, 0.0) == -1);
 }
 
 fn void test_hit_button_skips_disabled_commands()

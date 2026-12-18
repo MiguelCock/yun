@@ -102,7 +102,7 @@ More clips — editing, search, console, and top-bar chrome — are in the
   embedded-language injections, including C3, C, C++, C#, Go, Rust, Zig, Odin,
   Python, JavaScript, TypeScript/TSX, JSON, YAML, TOML, SQL, Bash, HTML, Vue,
   HEEx, Lua, PHP, Ruby, R, Julia, Haskell, Gleam, SOL, Erlang, Elixir, Dart,
-  LaTeX, and Markdown.
+  LaTeX, GLSL, HLSL, WGSL, Slang, Metal, and Markdown.
 - **Search** — in-file find/replace, project-wide search/replace, fuzzy symbol
   palette, definitions, and the Connections panel.
 - **Imports** — language-aware resolution, orthogonal file-to-file arrows,
@@ -185,8 +185,8 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | Right-drag on canvas | Marquee-select visible cards |
 | Drag a selected card | Move all selected cards together |
 | Drop selected cards on a folder | Move every selected file into that folder |
-| `=` / `-` | Zoom in / out |
-| `0` / `f` | Fit current target / fit entire project |
+| `=` / `-` | Zoom in / out (hold to repeat; top-bar `+`/`-` also hold-repeat) |
+| `0` / `f` | Fit current target (or top-bar `%`) / fit entire project |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in file |
 | `Ctrl+Shift+F` / `Ctrl+Shift+H` | Search / replace in project |
 | `Ctrl+Shift+P` | Command palette |

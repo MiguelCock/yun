@@ -385,6 +385,36 @@ fn void test_scroll_list_state_and_geometry()
 	assert(empty.row_at({ 5.0f, 5.0f }) == -1);
 }
 
+fn void test_hold_repeat_timing_and_direction()
+{
+	HoldRepeat hold = hold_repeat();
+	assert(hold.delay == HOLD_REPEAT_DELAY);
+	assert(hold.interval == HOLD_REPEAT_INTERVAL);
+	hold.start(1, 10.0);
+	assert(hold.tick(1, 10.29) == 0);
+	assert(hold.tick(1, 10.31) == 1);
+	assert(hold.tick(1, 10.34) == 0);
+	assert(hold.tick(1, 10.36) == 1);
+	assert(hold.tick(0, 10.40) == 0);
+	assert(hold.direction == 0);
+	assert(hold.tick(1, 20.0) == 0);
+
+	hold.start(-1, 0.0);
+	assert(hold.tick(-1, 0.29) == 0);
+	assert(hold.tick(-1, 0.31) == -1);
+	assert(hold.tick(1, 0.40) == 0);
+	assert(hold.direction == 0);
+	hold.stop();
+	assert(hold.direction == 0 && hold.next == 0.0);
+
+	HoldRepeat custom = hold_repeat(0.10, 0.05);
+	custom.start(2, 1.0);
+	assert(custom.tick(2, 1.09) == 0);
+	assert(custom.tick(2, 1.11) == 2);
+	assert(custom.tick(2, 1.15) == 0);
+	assert(custom.tick(2, 1.17) == 2);
+}
+
 fn void test_popover_placement()
 {
 	Rect anchor = { .x = 100.0f, .y = 100.0f, .width = 80.0f, .height = 20.0f };

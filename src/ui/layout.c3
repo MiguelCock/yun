@@ -127,6 +127,50 @@ fn void ScrollList.draw_scrollbar(&self, Rect track)
 	);
 }
 
+const double HOLD_REPEAT_DELAY    = 0.30;
+const double HOLD_REPEAT_INTERVAL = 0.04;
+
+struct HoldRepeat
+{
+	int direction;
+	double delay;
+	double interval;
+	double next;
+}
+
+fn HoldRepeat hold_repeat(double delay = HOLD_REPEAT_DELAY, double interval = HOLD_REPEAT_INTERVAL)
+{
+	return {
+		.delay = delay >= 0.0 ? delay : HOLD_REPEAT_DELAY,
+		.interval = interval > 0.0 ? interval : HOLD_REPEAT_INTERVAL,
+	};
+}
+
+fn void HoldRepeat.start(&self, int direction, double now)
+{
+	self.direction = direction;
+	self.next = now + self.delay;
+}
+
+fn void HoldRepeat.stop(&self)
+{
+	self.direction = 0;
+	self.next = 0.0;
+}
+
+fn int HoldRepeat.tick(&self, int held, double now)
+{
+	if (self.direction == 0) return 0;
+	if (held != self.direction)
+	{
+		self.stop();
+		return 0;
+	}
+	if (now < self.next) return 0;
+	self.next = now + self.interval;
+	return self.direction;
+}
+
 struct PanelStyle
 {
 	RLColor fill;

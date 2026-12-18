@@ -115,6 +115,7 @@ struct Symbols
 	int selected;
 	int scroll;
 	bool consumed;
+	ui::HoldRepeat hold;
 	bool auto_scan;
 	bool cache_dirty;
 	double cache_dirty_at;
@@ -359,6 +360,7 @@ fn void Symbols.init(&self, Allocator allocator)
 	self.selected = 0;
 	self.scroll = 0;
 	self.consumed = false;
+	self.hold = ui::hold_repeat();
 	self.auto_scan = false;
 	self.cache_dirty = false;
 	self.cache_dirty_at = 0.0;
@@ -1010,6 +1012,7 @@ fn void Symbols.show(&self, project::Project* project)
 	self.selected = 0;
 	self.scroll = 0;
 	self.dirty = true;
+	self.hold.stop();
 	if (!self.auto_scan)
 	{
 		self.auto_scan = true;
@@ -1024,6 +1027,7 @@ fn void Symbols.show(&self, project::Project* project)
 fn void Symbols.close(&self)
 {
 	self.open = false;
+	self.hold.stop();
 }
 
 fn void Symbols.move_selection(&self, int delta)
@@ -1110,19 +1114,43 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 	if (keymap.pressed_repeat((int)commands::CommandId.LIST_ACCEPT, commands::CTX_SYMBOLS))
 	{
 		self.consumed = true;
+		self.hold.stop();
 		return self.activate();
 	}
 
-	int visible = self.visible_rows();
-	if (keymap.pressed_repeat((int)commands::CommandId.LIST_DOWN, commands::CTX_SYMBOLS))
+	int visible    = self.visible_rows();
+	bool down_held = keymap.held((int)commands::CommandId.LIST_DOWN, commands::CTX_SYMBOLS);
+	bool up_held   = keymap.held((int)commands::CommandId.LIST_UP, commands::CTX_SYMBOLS);
+	if (keymap.pressed((int)commands::CommandId.LIST_DOWN, commands::CTX_SYMBOLS))
 	{
 		self.consumed = true;
 		self.move_selection(1);
+		self.hold.start(1, now);
 	}
-	if (keymap.pressed_repeat((int)commands::CommandId.LIST_UP, commands::CTX_SYMBOLS))
+	else if (keymap.pressed((int)commands::CommandId.LIST_UP, commands::CTX_SYMBOLS))
 	{
 		self.consumed = true;
 		self.move_selection(-1);
+		self.hold.start(-1, now);
+	}
+	else
+	{
+		int held = 0;
+		if (self.hold.direction > 0 && down_held)
+		{
+			held = 1;
+		}
+		else if (self.hold.direction < 0 && up_held)
+		{
+			held = -1;
+		}
+		int dir = self.hold.tick(held, now);
+		if (dir != 0)
+		{
+			self.move_selection(dir);
+			self.consumed = true;
+		}
+		if (self.hold.direction != 0) self.consumed = true;
 	}
 	if (keymap.pressed((int)commands::CommandId.LIST_PAGE_DOWN, commands::CTX_SYMBOLS))
 	{

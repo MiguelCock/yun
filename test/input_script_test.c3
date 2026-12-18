@@ -400,11 +400,55 @@ fn void test_input_script_key_routing_and_overlay_transition()
 		assert(current.set_key(rl::RLKeyboardKey.ESCAPE, true));
 		InputSnapshot escape_snap = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(escape_snap);
-		int chosen = p.update(&k, false, false);
+		int chosen = p.update(&k, false, false, 0.0);
 		assert(chosen == -1);
 		assert(!p.open);
 		assert(p.consumed);
 	};
+}
+
+fn void test_keypad_zoom_repeat_mapping()
+{
+	defer input::virtual_activate(false);
+	InputState previous;
+	previous.reset();
+	InputState current;
+	current.reset();
+	assert(current.set_key(rl::RLKeyboardKey.KP_ADD, true));
+	InputSnapshot pressed = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(pressed);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_IN);
+
+	current.copy_held(&previous);
+	InputSnapshot held = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(held);
+	assert(keypad_zoom_command() == -1);
+	InputSnapshot repeated = held;
+	repeated.keys_repeat[(int)rl::RLKeyboardKey.KP_ADD] = true;
+	input::virtual_begin_frame(repeated);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_IN);
+
+	previous.reset();
+	current.reset();
+	assert(current.set_key(rl::RLKeyboardKey.KP_SUBTRACT, true));
+	InputSnapshot pressed_sub = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(pressed_sub);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_OUT);
+
+	current.copy_held(&previous);
+	InputSnapshot held_sub = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(held_sub);
+	assert(keypad_zoom_command() == -1);
+	InputSnapshot repeated_sub = held_sub;
+	repeated_sub.keys_repeat[(int)rl::RLKeyboardKey.KP_SUBTRACT] = true;
+	input::virtual_begin_frame(repeated_sub);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_OUT);
+
+	previous.reset();
+	current.reset();
+	InputSnapshot idle = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(idle);
+	assert(keypad_zoom_command() == -1);
 }
 
 fn void test_input_script_asset_parses()
@@ -431,6 +475,23 @@ fn void test_input_script_asset_parses()
 			if (kind == InputScriptCommandKind.QUIT) saw_quit = true;
 		}
 		assert(saw_wait && saw_snapshot && saw_overlay && saw_quit);
+
+		InputScriptParseResult browser_zoom = input_script_load(tmem, "test/input/browser_zoom.input");
+		if (!browser_zoom.ok)
+		{
+			test_support::fail(browser_zoom.error);
+			return;
+		}
+		defer browser_zoom.script.destroy();
+		bool saw_mouse_down = false;
+		bool saw_mouse_up   = false;
+		for (sz i = 0; i < browser_zoom.script.commands.len(); i++)
+		{
+			InputScriptCommandKind kind = browser_zoom.script.commands[i].kind;
+			if (kind == InputScriptCommandKind.MOUSE_DOWN) saw_mouse_down = true;
+			if (kind == InputScriptCommandKind.MOUSE_UP) saw_mouse_up = true;
+		}
+		assert(saw_mouse_down && saw_mouse_up);
 	};
 }
 
@@ -604,6 +665,12 @@ fn void test_focus_blocks_canvas_navigation_commands()
 		assert(canvas.camera_mode == canvas::CameraMode.FREE);
 		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
 		assert(canvas.target.zoom <= 1.0f);
+		float fit_zoom = canvas.target.zoom;
+		run_command(commands::CommandId.ZOOM_IN, &app);
+		assert(canvas.target.zoom > fit_zoom);
+		float zoomed = canvas.target.zoom;
+		run_command(commands::CommandId.ZOOM_OUT, &app);
+		assert(canvas.target.zoom < zoomed);
 		canvas.block_zoom = false;
 		project.destroy();
 	};
