@@ -401,6 +401,50 @@ fn void test_input_script_key_routing_and_overlay_transition()
 	};
 }
 
+fn void test_keypad_zoom_repeat_mapping()
+{
+	defer input::virtual_activate(false);
+	InputState previous;
+	previous.reset();
+	InputState current;
+	current.reset();
+	assert(current.set_key(rl::RLKeyboardKey.KP_ADD, true));
+	InputSnapshot pressed = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(pressed);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_IN);
+
+	current.copy_held(&previous);
+	InputSnapshot held = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(held);
+	assert(keypad_zoom_command() == -1);
+	InputSnapshot repeated = held;
+	repeated.keys_repeat[(int)rl::RLKeyboardKey.KP_ADD] = true;
+	input::virtual_begin_frame(repeated);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_IN);
+
+	previous.reset();
+	current.reset();
+	assert(current.set_key(rl::RLKeyboardKey.KP_SUBTRACT, true));
+	InputSnapshot pressed_sub = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(pressed_sub);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_OUT);
+
+	current.copy_held(&previous);
+	InputSnapshot held_sub = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(held_sub);
+	assert(keypad_zoom_command() == -1);
+	InputSnapshot repeated_sub = held_sub;
+	repeated_sub.keys_repeat[(int)rl::RLKeyboardKey.KP_SUBTRACT] = true;
+	input::virtual_begin_frame(repeated_sub);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_OUT);
+
+	previous.reset();
+	current.reset();
+	InputSnapshot idle = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(idle);
+	assert(keypad_zoom_command() == -1);
+}
+
 fn void test_input_script_asset_parses()
 {
 	@pool()

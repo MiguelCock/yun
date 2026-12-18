@@ -1863,12 +1863,7 @@ fn int main(String[] args)
 						if (pan_delta[0] != 0.0f || pan_delta[1] != 0.0f) canvas.key_pan(pan_delta);
 
 						int free_cmd = keymap.poll_exact(commands::CTX_MOVE);
-						if (free_cmd < 0 && input::key_pressed_repeat(
-							rl::RLKeyboardKey.KP_ADD
-						)) free_cmd = (int)commands::CommandId.ZOOM_IN;
-						if (free_cmd < 0 && input::key_pressed_repeat(
-							rl::RLKeyboardKey.KP_SUBTRACT
-						)) free_cmd = (int)commands::CommandId.ZOOM_OUT;
+						if (free_cmd < 0) free_cmd = keypad_zoom_command();
 						bool ignored = is_select_command(
 							free_cmd
 						) || free_cmd
@@ -1907,12 +1902,7 @@ fn int main(String[] args)
 					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.ESCAPE
 					)) move_cmd = (int)commands::CommandId.LEAVE_FOLDER;
-					if (move_cmd < 0 && input::key_pressed_repeat(
-						rl::RLKeyboardKey.KP_ADD
-					)) move_cmd = (int)commands::CommandId.ZOOM_IN;
-					if (move_cmd < 0 && input::key_pressed_repeat(
-						rl::RLKeyboardKey.KP_SUBTRACT
-					)) move_cmd = (int)commands::CommandId.ZOOM_OUT;
+					if (move_cmd < 0) move_cmd = keypad_zoom_command();
 					int held_dir    = held_move_dir(&keymap);
 					double move_now = frame_now;
 					if (move_cmd >= 0)

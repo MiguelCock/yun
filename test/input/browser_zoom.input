@@ -5,13 +5,19 @@ assert state camera_mode locked
 key press ctrl+o
 wait 1
 assert overlay browser on
-mouse move 1257 17
+mouse move 1187 17
 mouse down left
-wait 24
+wait 96
 mouse up left
 wait 1
 assert overlay browser on
 assert state camera_mode free
+key press esc
+wait 45
+assert state zoom 0.1
+key press ctrl+o
+wait 1
+assert overlay browser on
 mouse move 640 176
 mouse click left
 wait 2

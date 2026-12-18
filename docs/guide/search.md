@@ -22,9 +22,10 @@ previous one, and the replace controls stay in the same bar.
 - Limits for file size, matches per file, total results, workers, and debounce
   are configurable under `search`.
 
-Overlay lists share the same hold-to-repeat navigation model. Click rows to
-select or activate them where supported; the Open Project browser also supports
-wheel scrolling plus `PageUp`/`PageDown` and `Home`/`End`.
+The Open Project browser, project search, command palette, problems list,
+symbols palette, and image picker use the shared hold-to-repeat list navigation.
+Click rows to select or activate them where supported; the Open Project browser
+also supports wheel scrolling plus `PageUp`/`PageDown` and `Home`/`End`.
 
 ## Symbols
 

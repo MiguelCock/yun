@@ -225,6 +225,13 @@ fn void poll_global(keymap::Keymap* keymap, App* app)
 	if (cmd >= 0) run_command((commands::CommandId)cmd, app);
 }
 
+fn int keypad_zoom_command()
+{
+	if (input::key_pressed_repeat(rl::RLKeyboardKey.KP_ADD)) return (int)commands::CommandId.ZOOM_IN;
+	if (input::key_pressed_repeat(rl::RLKeyboardKey.KP_SUBTRACT)) return (int)commands::CommandId.ZOOM_OUT;
+	return -1;
+}
+
 fn void focus_console(App* app)
 {
 	if (!app.console_manager.visible) app.console_manager.open();
