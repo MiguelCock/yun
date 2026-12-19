@@ -295,7 +295,16 @@ fn bool input_script_state_key_valid(String key)
 	) || input_script_equals_ci(
 		key,
 		"find_replace_field"
-	) || input_script_equals_ci(key, "find_current") || input_script_equals_ci(key, "find_total");
+	) || input_script_equals_ci(
+		key,
+		"find_current"
+	) || input_script_equals_ci(
+		key,
+		"find_total"
+	) || input_script_equals_ci(
+		key,
+		"vim_mode"
+	) || input_script_equals_ci(key, "vim_cursor") || input_script_equals_ci(key, "vim_text");
 }
 
 fn bool input_script_state_key_is_int(String key)
@@ -318,6 +327,9 @@ fn bool input_script_state_key_is_int(String key)
 	) || input_script_equals_ci(
 		key,
 		"notifications"
+	) || input_script_equals_ci(
+		key,
+		"vim_cursor"
 	) || input_script_equals_ci(key, "find_current") || input_script_equals_ci(key, "find_total");
 }
 
@@ -1620,6 +1632,39 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 						"state focused_name expected '%s', got '%s'",
 						cmd.value,
 						snap.focused_name
+					);
+					return false;
+				}
+				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "vim_mode"))
+			{
+				if (!input_script_equals_ci(snap.vim_mode, cmd.value))
+				{
+					*error = string::format(
+						allocator,
+						"state vim_mode expected '%s', got '%s'",
+						cmd.value,
+						snap.vim_mode
+					);
+					return false;
+				}
+				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "vim_cursor"))
+			{
+				return input_script_assert_int_value(allocator, snap.vim_cursor, cmd.value, "state vim_cursor", error);
+			}
+			if (input_script_equals_ci(cmd.name, "vim_text"))
+			{
+				String actual_text = (String)snap.vim_text[0:snap.vim_text_len];
+				if (actual_text.compare_to(cmd.value) != 0)
+				{
+					*error = string::format(
+						allocator,
+						"state vim_text expected '%s', got '%s'",
+						cmd.value,
+						actual_text
 					);
 					return false;
 				}

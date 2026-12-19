@@ -40,7 +40,9 @@ reload it or keep your buffer.
 deletes adjacent pairs with `Backspace`, and expands an indented block when
 pressing `Enter` between bracket pairs. Quotes only auto-close in opening
 contexts, so apostrophes and escaped quotes stay literal. Toggle it in Settings
-or config when you prefer raw typing.
+or config when you prefer raw typing. These editor conveniences (including
+smart `Home`) apply to non-Vim editing; Vim Insert/Replace keep literal Vim
+semantics while still sharing LSP completion triggers and refiltering.
 
 Copying or cutting with no selection uses the current line. Pasting normalizes
 `CRLF`/`CR` line endings to `LF`.
@@ -68,10 +70,102 @@ emphasis.
 
 ## Vim mode
 
-Enable `editor.vim_mode` in settings or config. Vim mode adds normal/visual
-modes, operators, counts, registers for common operations, and a `:` command
-line integrated with search and save. The command palette still works from any
-mode.
+Enable `editor.vim_mode` in settings or config. Vim mode routes editing keys
+through a modal engine with Normal, Insert, Visual character (`v`), Visual
+line (`V`), and Replace (`R`) modes. Press `Esc` to cancel a pending command or
+return from Insert/Visual/Replace to Normal; Insert `Esc` moves the caret left
+one character within the line. The command palette and global shortcuts still
+work outside the editor.
+
+### Supported Vim matrix
+
+- **Counts and repeat**: counts on motions, operators, commands, and word text
+  objects (`2diw` and `d2iw` both act on two words); `.` repeats the last change
+  (a supplied count overrides the recorded count, including insert changes);
+  `2D`/`2C` span lines and consume their count; pure inserts `i/a/I/A` repeat
+  inserted text with a count, while `[count]o`/`[count]O` open counted lines;
+  undo `u` / redo `Ctrl+R` group each change, Insert session, or Ex `:s`
+  substitution into one step; macros `q{a-z}`, `@{a-z}`, and `@@`.
+- **Normal motions**: `h j k l`, `w W b B e E`, `ge`/`gE`, `0 ^ $`, `gg G`,
+  `f/F/t/T` followed by `;`/`,`, `%` matching brackets, `/ ?` search, `n N`
+  repeat the last search (find-bar query or `*`/`#` keyword pattern), and
+  `* #` keyword search under the cursor. Enter commits `/` forward to the next
+  match at/after the cursor and `?` backward to the previous match (wrapping);
+  Esc cancels without moving the cursor and restores the previous query and
+  Vim search state, so `n`/`N` repeats the prior search or is a no-op if none.
+  Adjacent `dt`/`dT` behaves like Vim's
+  zero-motion delete and removes the character under the cursor. Arrows,
+  `Home`/`End`, and `Backspace` act as motions, including with a pending
+  operator; pending `g` cancels cleanly. `H`, `M`, and `L` are not implemented
+  because the engine has no viewport geometry.
+- **Operators**: `d c y p P x X s S D C Y r R ~ J > <`, linewise `dd cc yy`,
+  `D/C/S/Y` line semantics, and case operators `g~`/`gu`/`gU` (motion or
+  doubled line form). Pasting distinguishes characterwise and linewise
+  registers, honors counts, and preserves blank lines in linewise registers
+  and clipboard text. Register selection (`"a`) works in Normal and Visual
+  modes and is cleared when a command does not consume a register.
+- **Text objects**: `iw aw`, `iW aW` (with counts), bracket pairs `i( a(`,
+  `i) a)`, `i[ a[`, `i] a]`, `i{ a{`, `i} a}`, `i< a<`, `iB aB`, quote objects
+  (`i"`, `a"`, `i'`, `a'`, and backtick variants), plus paragraphs `ip`/`ap`.
+- **Registers**: unnamed register, named `a-z` (uppercase appends), yank
+  register `"0`, black-hole `"_`, and system clipboard `"+`/`"*` via the
+  raylib clipboard (linewise clipboard text uses a trailing newline; a lone
+  newline is a valid blank linewise register). The unnamed register tracks the
+  latest yank/delete; counts apply to pastes (`2"aP` pastes twice); visual
+  register prefixes such as `vl"ad` delete into register `a`.
+- **Insert/Replace editing**: printable UTF-8 input, `Backspace`/`Delete`,
+  arrows, `Home`/`End`, `Enter`, `Tab`, `Ctrl+W` (delete word back),
+  `Ctrl+U` (delete to line start), `Ctrl+H` (backspace), and `Ctrl+R
+  {register}` (insert register text). Vim Insert keeps the editor's LSP
+  completion open and runs its trigger detection/refilter path. Standard
+  editor shortcuts also work in Vim mode: `Ctrl+C` copies the visual selection
+  or current line, `Ctrl+X` cuts it, `Ctrl+V` pastes clipboard text (encoded as
+  Insert/Replace events for dot-repeat, or through the unnamed register /
+  visual paste in Normal/Visual modes), and `Ctrl+A` selects the whole buffer
+  (in Insert/Replace for replacement; in Normal/Visual by entering/expanding
+  Visual selection and cancelling pending Vim input). The Normal/Visual
+  selection is recorded for `.` repeat, so `Ctrl+A d` then `.` repeats the
+  full-buffer delete without leaving pending input; `Ctrl+A` in Visual-Line
+  keeps linewise mode so repeated `>`/`<` and linewise delete/register
+  operations apply to all selected lines. `Ctrl+Z`/`Ctrl+Y`
+  (`Ctrl+Shift+Z`) undo/redo in Normal/Insert/Replace alongside Vim
+  `u`/`Ctrl+R`; `Ctrl+R` in Insert remains register insert. `Ctrl+H` stays a
+  Vim key in Vim mode (backspace/register restore in Insert/Replace, left
+  motion in Normal) and does not open the UI Replace bar; non-Vim `Ctrl+H`
+  still opens Replace. Replace mode `R` overwrites characters on the line
+  (extending at end of line); `Tab` overwrites the current cell with a tab.
+  `Backspace` restores the immediately preceding Replace overwrite at its
+  recorded position; Enter, Delete, arrow or other position-changing edits
+  clear that replace history so Backspace never restores text at a stale
+  offset. With no pending Replace edit, Backspace deletes a preceding line
+  break (joining lines) or moves back; with an active selection (for example
+  after `Ctrl+A`), Insert/Replace edits replace the selection.
+- **Visual modes**: character and line selection, motions extend the
+  selection, `o` swaps ends, `d`/`x`/`c`/`y` act on the selection, `p`/`P`
+  replaces it with register text, `>`/`<` indent/outdent, `~`/`u`/`U` change
+  case, `gv` reselects the last selection, and `Esc` exits.
+- **Ex commands**: `:w` saves the current file; `:w path` writes a copy to an
+  absolute path or a path relative to the project root; `:q` closes the card
+  and prompts on unsaved changes; `:q!` force-discards and closes without a
+  prompt; `:wq`/`:x`; `:e path`/`:edit path` (relative paths resolve from the
+  project root, like `:w path`; absolute paths are unaffected); literal substitutions
+  `:s/old/new/[g]` with ranges `%`, `.`, `$`, line numbers, and `a,b` or `.,$`
+  (for example `:%s/foo/bar/g`). Substitutions are single undo groups and
+  leave the cursor on a UTF-8 character boundary. The command line supports
+  Left/Right/Home/End/Delete/Backspace editing, Up/Down history, and Tab
+  completion for Ex commands and path arguments (relative paths complete
+  from the project root, matching `:w path`; absolute paths are unaffected).
+- **Insert Esc and failures**: empty buffers, failed motions, unmatched
+  patterns, missing registers, and invalid commands are no-ops that keep the
+  cursor within the buffer and on UTF-8 boundaries.
+
+`test/input/vim.input` and `test/input/vim_fixture` provide a deterministic
+input-script smoke scenario for Normal/Insert editing, undo/redo, `:s`, and
+`:w`.
+
+Out of scope: Vimscript, plugins, custom mappings, folding, windows/splits/
+tabs, marks, visual block mode, `H`/`M`/`L`, full Vim regular expressions and
+substitute flags, and the complete Ex command set.
 
 ## File handling
 
