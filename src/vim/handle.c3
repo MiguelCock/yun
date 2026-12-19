@@ -121,7 +121,15 @@ fn bool State.dispatch_event_step(
 	double now
 )
 {
-	bool changed = self.dispatch_event(table, history, cursor, anchor, event, now);
+	bool armed_before = self.register_armed;
+	bool changed      = self.dispatch_event(table, history, cursor, anchor, event, now);
+	if (armed_before && self.register_armed && self.awaiting == AwaitKind.NONE && self.pending == Pending.NONE
+		&& !self.pending_g
+		&& self.count == 0)
+	{
+		self.register_name = 0;
+		self.register_armed = false;
+	}
 	if (self.group_open && self.mode != Mode.INSERT && self.mode != Mode.REPLACE)
 	{
 		self.end_group(history);
@@ -199,16 +207,8 @@ fn bool State.handle_event(
 			if (!is_undo && !self.macro_recording) self.capture_start(event);
 		}
 	}
-	bool armed_before = self.register_armed;
 	self.skip_repeat = false;
 	bool changed = self.dispatch_event_step(table, history, cursor, anchor, event, now);
-	if (armed_before && self.register_armed && self.awaiting == AwaitKind.NONE && self.pending == Pending.NONE
-		&& !self.pending_g
-		&& self.count == 0)
-	{
-		self.register_name = 0;
-		self.register_armed = false;
-	}
 	if (self.replay_depth == 0 && self.capture_active)
 	{
 		if (changed && !self.skip_repeat) self.capture_changed = true;

@@ -1499,11 +1499,11 @@ fn int main(String[] args)
 					&replaced,
 					&jumped
 				);
-				if (find_bar.vim_search) vim_sync_search_state(&app);
 				if (result >= 0)
 				{
 					FileCard* card = &project.cards[focus];
-					Rect text      = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+					if (find_bar.vim_search) vim_sync_search_state(&app);
+					Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
 					if (result > 0)
 					{
 						card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, reveal, card.scroll);
@@ -1520,6 +1520,12 @@ fn int main(String[] args)
 					if (jumped)
 					{
 						usz line = card.buffer.line_of(reveal);
+						if (find_bar.vim_search)
+						{
+							card.cursor = reveal;
+							card.selection_anchor = reveal;
+							card.preferred_column = editor::column_for_offset(card.buffer, line, reveal);
+						}
 						focus_camera_on_line(&project, &canvas, metrics, card, line);
 					}
 				}
@@ -2127,7 +2133,11 @@ fn int main(String[] args)
 				case vim::Request.NONE:
 					break;
 				case vim::Request.COMMAND:
-					if (project.vim_state.mode != vim::Mode.INSERT) vim_cmd.show();
+					if (project.vim_state.mode != vim::Mode.INSERT)
+					{
+						vim_cmd.set_root((String)project.root);
+						vim_cmd.show();
+					}
 				case vim::Request.SEARCH_FORWARD:
 					vim_open_search(&app, false);
 				case vim::Request.SEARCH_BACKWARD:

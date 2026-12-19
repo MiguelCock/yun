@@ -67,9 +67,11 @@ work outside the editor.
   undo `u` / redo `Ctrl+R` group each change, Insert session, or Ex `:s`
   substitution into one step; macros `q{a-z}`, `@{a-z}`, and `@@`.
 - **Normal motions**: `h j k l`, `w W b B e E`, `ge`/`gE`, `0 ^ $`, `gg G`,
-  `f/F/t/T` followed by `;`/`,`, `%` matching brackets, `/ ?` search request,
-  `n N` repeat the last search (find-bar query or `*`/`#` keyword pattern), and
-  `* #` keyword search under the cursor. Adjacent `dt`/`dT` behaves like Vim's
+  `f/F/t/T` followed by `;`/`,`, `%` matching brackets, `/ ?` search, `n N`
+  repeat the last search (find-bar query or `*`/`#` keyword pattern), and
+  `* #` keyword search under the cursor. Enter commits `/` forward to the next
+  match at/after the cursor and `?` backward to the previous match (wrapping);
+  Esc cancels without moving the cursor. Adjacent `dt`/`dT` behaves like Vim's
   zero-motion delete and removes the character under the cursor. Arrows,
   `Home`/`End`, and `Backspace` act as motions, including with a pending
   operator; pending `g` cancels cleanly. `H`, `M`, and `L` are not implemented
@@ -95,8 +97,11 @@ work outside the editor.
   {register}` (insert register text). Vim Insert keeps the editor's LSP
   completion open and runs its trigger detection/refilter path. Replace mode
   `R` overwrites characters on the line (extending at end of line); `Tab`
-  overwrites the current cell with a tab, and `Backspace` restores the
-  overwritten characters and moves back.
+  overwrites the current cell with a tab. `Backspace` restores the immediately
+  preceding Replace overwrite at its recorded position; Enter, Delete, arrow
+  or other position-changing edits clear that replace history so Backspace
+  never restores text at a stale offset. With no pending Replace edit,
+  Backspace deletes a preceding line break (joining lines) or moves back.
 - **Visual modes**: character and line selection, motions extend the
   selection, `o` swaps ends, `d`/`x`/`c`/`y` act on the selection, `p`/`P`
   replaces it with register text, `>`/`<` indent/outdent, `~`/`u`/`U` change
@@ -109,7 +114,8 @@ work outside the editor.
   (for example `:%s/foo/bar/g`). Substitutions are single undo groups and
   leave the cursor on a UTF-8 character boundary. The command line supports
   Left/Right/Home/End/Delete/Backspace editing, Up/Down history, and Tab
-  completion for Ex commands and path arguments.
+  completion for Ex commands and path arguments (relative paths complete
+  from the project root, matching `:w path`; absolute paths are unaffected).
 - **Insert Esc and failures**: empty buffers, failed motions, unmatched
   patterns, missing registers, and invalid commands are no-ops that keep the
   cursor within the buffer and on UTF-8 boundaries.

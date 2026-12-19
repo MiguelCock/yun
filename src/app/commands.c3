@@ -300,6 +300,7 @@ fn void vim_open_search(App* app, bool backward)
 		return;
 	}
 	app.find_bar.open_for_direction(find::FindField.QUERY, backward);
+	app.find_bar.origin = app.project.cards[index].cursor;
 	while (rl::get_char_pressed() != 0)
 	{
 	}

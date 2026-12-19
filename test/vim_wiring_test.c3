@@ -300,3 +300,42 @@ fn void test_vim_command_substitution_undo_grouping()
 		assert(redone.compare_to("X\nd") == 0);
 	};
 }
+fn void test_vim_command_relative_completion_uses_project_root()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-root-complete");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source = tmp.write_text(tmem, "source.txt", "new content");
+		Path target = tmp.write_text(tmem, "alphabet.txt", "old content");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)source, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		UiMode mode       = UiMode.EDIT;
+		UiMode saved_mode = UiMode.MOVE;
+		App app = {
+			.project = &p,
+			.notifier = &notifier,
+			.ui_mode = &mode,
+			.focus_saved_mode = &saved_mode,
+		};
+		vim_command::CommandLine line;
+		line.init(mem);
+		defer line.destroy();
+		line.set_root((String)tmp.path);
+		line.show();
+		line.set_text("w al");
+		line.complete();
+		assert(line.text_view().compare_to("w alphabet.txt") == 0);
+		run_vim_command(&app, &line);
+		String saved = (String)test_support::read_file(tmem, target);
+		assert(saved.compare_to("new content") == 0);
+	};
+}

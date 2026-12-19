@@ -1990,3 +1990,95 @@ fn void test_search_repeat_word_mode_and_requests()
 		assert(h.cursor_valid());
 	};
 }
+fn void test_replace_enter_delete_backspace_positional()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.press('R');
+		(void)h.type_text("1");
+		(void)h.key(vim::KeyKind.ENTER);
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.state.mode == Mode.NORMAL);
+		assert(h.text(tmem).compare_to("1bc") == 0);
+		assert(h.cursor == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.press('R');
+		(void)h.type_text("1");
+		(void)h.key(vim::KeyKind.DELETE);
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.state.mode == Mode.NORMAL);
+		assert(h.text(tmem).compare_to("1c") == 0);
+		assert(h.cursor == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.press('R');
+		(void)h.type_text("1");
+		(void)h.key(vim::KeyKind.LEFT);
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.state.mode == Mode.NORMAL);
+		assert(h.text(tmem).compare_to("1bc") == 0);
+		assert(h.cursor == 0);
+		assert(h.cursor_valid());
+	};
+}
+
+fn void test_register_arming_cleared_in_dot_and_macro_replay()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "one\ntwo\nthree\nfour");
+		defer h.destroy();
+		(void)h.send("\"ayy");
+		(void)h.send("j");
+		assert(h.send("x"));
+		assert(h.state.register_text.compare_to("t") == 0);
+		(void)h.send("\"bJ");
+		assert(!h.state.register_armed);
+		assert(h.state.register_name == 0);
+		assert(h.send("."));
+		assert(!h.state.register_armed);
+		assert(h.state.register_name == 0);
+		usz before = h.table.length();
+		(void)h.send("p");
+		assert(h.table.length() > before);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "one\ntwo\nthree\nfour");
+		defer h.destroy();
+		(void)h.send("\"ayy");
+		(void)h.send("j");
+		assert(h.send("x"));
+		assert(h.state.register_text.compare_to("t") == 0);
+		(void)h.send("qa\"bJq");
+		assert(!h.state.register_armed);
+		assert(h.state.register_name == 0);
+		(void)h.send("@a");
+		assert(!h.state.register_armed);
+		assert(h.state.register_name == 0);
+		usz before = h.table.length();
+		(void)h.send("p");
+		assert(h.table.length() > before);
+		assert(h.cursor_valid());
+	};
+}

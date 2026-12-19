@@ -113,3 +113,35 @@ fn void test_backward_and_repeat()
 		t.destroy();
 	};
 }
+fn void test_vim_search_origin_selection()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
+		PieceTable t;
+		t.init_from_buffer(tmem, "old new new");
+		defer t.destroy();
+		FindBar b;
+		b.init(tmem);
+		defer b.destroy();
+		b.open_for_direction(find::FindField.QUERY, false);
+		(void)b.append_codepoint('n');
+		(void)b.append_codepoint('e');
+		(void)b.append_codepoint('w');
+		b.origin = 0;
+		b.research(&t);
+		assert(b.total == 2);
+		assert(b.current_start() == 4);
+		b.close();
+		b.open_for_direction(find::FindField.QUERY, true);
+		b.origin = 8;
+		b.research(&t);
+		assert(b.current_start() == 4);
+		b.close();
+		b.open_for_direction(find::FindField.QUERY, true);
+		b.origin = 0;
+		b.research(&t);
+		assert(b.current_start() == 8);
+	};
+}

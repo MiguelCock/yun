@@ -168,6 +168,7 @@ fn bool insert_handle(
 		if (event.kind == KeyKind.CHAR)
 		{
 			state.awaiting = AwaitKind.NONE;
+			if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 			return insert_insert_register(state, table, history, cursor, anchor, event.codepoint, now);
 		}
 		state.awaiting = AwaitKind.NONE;
@@ -211,6 +212,7 @@ fn bool insert_handle(
 	}
 	if (event.kind == KeyKind.ENTER)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		return insert_text(state, table, history, cursor, anchor, "\n", now);
 	}
 	if (event.kind == KeyKind.TAB)
@@ -233,15 +235,27 @@ fn bool insert_handle(
 			if (state.replace_edits.len() > 0)
 			{
 				ReplaceEdit edit = state.replace_edits[state.replace_edits.len() - 1];
-				(void)state.replace_edits.pop();
-				(void)history.replace(table, edit.offset, edit.inserted_len, edit.text, now);
-				*cursor = edit.offset > table.length() ? table.length() : edit.offset;
-				*anchor = *cursor;
-				if (edit.text.len) edit.text.free(state.allocator);
-				return true;
+				if (*cursor == edit.offset + edit.inserted_len)
+				{
+					(void)state.replace_edits.pop();
+					(void)history.replace(table, edit.offset, edit.inserted_len, edit.text, now);
+					*cursor = edit.offset > table.length() ? table.length() : edit.offset;
+					*anchor = *cursor;
+					if (edit.text.len) edit.text.free(state.allocator);
+					return true;
+				}
+				state.clear_replace_edits();
 			}
 			if (*cursor == 0) return false;
-			*cursor = table.prev_boundary(*cursor - 1);
+			usz prev = table.prev_boundary(*cursor - 1);
+			if (table.byte_at(prev) == '\n')
+			{
+				(void)history.replace(table, prev, 1, "", now);
+				*cursor = prev;
+				*anchor = *cursor;
+				return true;
+			}
+			*cursor = prev;
 			*anchor = *cursor;
 			return false;
 		}
@@ -254,6 +268,7 @@ fn bool insert_handle(
 	}
 	if (event.kind == KeyKind.DELETE)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		if (*cursor >= table.length()) return false;
 		usz next = table.next_boundary(*cursor);
 		(void)history.replace(table, *cursor, next - *cursor, "", now);
@@ -261,40 +276,47 @@ fn bool insert_handle(
 	}
 	if (event.kind == KeyKind.LEFT)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		if (*cursor > 0) *cursor = table.prev_boundary(*cursor - 1);
 		*anchor = *cursor;
 		return false;
 	}
 	if (event.kind == KeyKind.RIGHT)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		if (*cursor < table.length()) *cursor = table.next_boundary(*cursor);
 		*anchor = *cursor;
 		return false;
 	}
 	if (event.kind == KeyKind.UP || event.kind == KeyKind.DOWN)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		*cursor = insert_vertical(table, *cursor, 1, event.kind == KeyKind.DOWN);
 		*anchor = *cursor;
 		return false;
 	}
 	if (event.kind == KeyKind.HOME)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		*cursor = table.line_start(table.line_of(*cursor));
 		*anchor = *cursor;
 		return false;
 	}
 	if (event.kind == KeyKind.END)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		*cursor = line_break(table, table.line_of(*cursor));
 		*anchor = *cursor;
 		return false;
 	}
 	if (event.kind == KeyKind.CTRL_W)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		return insert_delete_word_back(state, table, history, cursor, anchor, now);
 	}
 	if (event.kind == KeyKind.CTRL_U)
 	{
+		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		return insert_delete_to_line_start(state, table, history, cursor, anchor, now);
 	}
 	return false;

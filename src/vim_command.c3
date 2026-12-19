@@ -46,6 +46,7 @@ struct CommandLine
 	int cursor;
 	List{String} history;
 	int history_index;
+	String root;
 }
 
 fn void CommandLine.init(&self, Allocator allocator)
@@ -57,12 +58,21 @@ fn void CommandLine.init(&self, Allocator allocator)
 	self.text[0] = 0;
 	self.history.init(allocator);
 	self.history_index = 0;
+	self.root = "";
 }
 
 fn void CommandLine.destroy(&self)
 {
 	for (sz i = 0; i < self.history.len(); i++) self.history[i].free(self.allocator);
 	self.history.free();
+	if (self.root.len) self.root.free(self.allocator);
+	self.root = "";
+}
+
+fn void CommandLine.set_root(&self, String root)
+{
+	if (self.root.len) self.root.free(self.allocator);
+	self.root = root.len > 0 ? root.copy(self.allocator) : "";
 }
 
 fn void CommandLine.show(&self)
@@ -255,31 +265,72 @@ fn void CommandLine.complete(&self)
 				}
 				String dir_part    = slash >= 0 ? token[0:slash + 1] : "";
 				String base_part   = slash >= 0 ? token[(usz)(slash + 1):token.len - (usz)(slash + 1)] : token;
+				bool absolute_path = token.len > 0
+					&& (token[0] == '/' || token[0] == '~' || (token.len > 1 && token[1] == ':'));
 				String dir_text    = dir_part.len > 0 ? dir_part : ".";
-				PathList? list_opt = path::ls(tmem, (Path)dir_text, no_dirs: false, recursive: false, relative: true);
-				if (catch err = list_opt)
+				Path list_dir      = (Path)dir_text;
+				bool list_ok       = true;
+				if (!absolute_path && self.root.len > 0)
+				{
+					if (dir_part.len == 0)
+					{
+						list_dir = (Path)self.root;
+					}
+					else
+					{
+						String rel_dir = dir_part;
+						if (rel_dir.len > 0 && (rel_dir[rel_dir.len - 1] == '/' || rel_dir[rel_dir.len - 1] == '\\'))
+						{
+							rel_dir = rel_dir[0:rel_dir.len - 1];
+						}
+						Path? joined = ((Path)self.root).append(tmem, rel_dir);
+						if (catch err = joined)
+						{
+							list_ok = false;
+						}
+						else
+						{
+							list_dir = joined;
+						}
+					}
+				}
+				if (!list_ok)
 				{
 					handled = true;
 				}
 				else
 				{
-					PathList entries = list_opt;
-					String best      = "";
-					for (sz i = 0; i < entries.len(); i++)
+					PathList? list_opt = path::ls(tmem, list_dir, no_dirs: false, recursive: false, relative: true);
+					if (catch err = list_opt)
 					{
-						String name = (String)entries[i];
-						if (!name.starts_with(base_part)) continue;
-						if (best.len == 0 || name.compare_to(best) < 0) best = name;
+						handled = true;
 					}
-					if (best.len > 0)
+					else
 					{
-						String full        = string::format(tmem, "%s%s", dir_part, best);
-						String replacement = path::is_dir((Path)full)
-							? string::format(tmem, "%s%s/", dir_part, best)
-							: full;
-						self.replace_span(token_start, end, replacement);
+						PathList entries = list_opt;
+						String best      = "";
+						for (sz i = 0; i < entries.len(); i++)
+						{
+							String name = (String)entries[i];
+							if (!name.starts_with(base_part)) continue;
+							if (best.len == 0 || name.compare_to(best) < 0) best = name;
+						}
+						if (best.len > 0)
+						{
+							String full      = string::format(tmem, "%s%s", dir_part, best);
+							String full_path = full;
+							if (!absolute_path && self.root.len > 0)
+							{
+								Path? joined = ((Path)self.root).append(tmem, full);
+								if (try joined_path = joined) full_path = (String)joined_path;
+							}
+							String replacement = path::is_dir((Path)full_path)
+								? string::format(tmem, "%s%s/", dir_part, best)
+								: full;
+							self.replace_span(token_start, end, replacement);
+						}
+						handled = true;
 					}
-					handled = true;
 				}
 			}
 		}

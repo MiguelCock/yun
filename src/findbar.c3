@@ -36,6 +36,7 @@ struct FindBar
 	List{usz} starts;
 	Allocator allocator;
 	bool consumed;
+	usz origin;
 }
 
 fn void FindBar.init(&self, Allocator allocator)
@@ -57,6 +58,7 @@ fn void FindBar.init(&self, Allocator allocator)
 	self.backward = false;
 	self.vim_search = false;
 	self.consumed = false;
+	self.origin = 0;
 }
 
 fn void FindBar.destroy(&self)
@@ -156,6 +158,31 @@ fn void FindBar.research(&self, PieceTable* table)
 	self.total = (int)count;
 	self.capped = count >= find::MATCH_COUNT_CAP;
 	self.current = self.backward && self.total > 0 ? self.total - 1 : 0;
+	if (self.vim_search && self.total > 0)
+	{
+		if (self.backward)
+		{
+			for (int i = self.total - 1; i >= 0; i--)
+			{
+				if (self.starts[(sz)i] < self.origin)
+				{
+					self.current = i;
+					break;
+				}
+			}
+		}
+		else
+		{
+			for (int i = 0; i < self.total; i++)
+			{
+				if (self.starts[(sz)i] >= self.origin)
+				{
+					self.current = i;
+					break;
+				}
+			}
+		}
+	}
 	self.needs_search = false;
 }
 
@@ -279,8 +306,14 @@ fn int FindBar.update(
 	) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER)))
 	{
 		self.consumed = true;
+		if (self.needs_search) self.research(table);
+		if (self.query_len > 0 && self.total > 0)
+		{
+			*out_reveal = self.current_start();
+			*out_jumped = true;
+		}
 		self.close();
-		return -1;
+		return 1;
 	}
 	if (keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
 	{

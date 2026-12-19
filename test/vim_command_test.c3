@@ -206,5 +206,17 @@ fn void test_command_line_completion()
 		line.set_text("s/old/new/g");
 		line.complete();
 		assert(line.text_view().compare_to("s/old/new/g") == 0);
+
+		line.set_root((String)dir.path);
+		line.set_text("w al");
+		line.complete();
+		assert(line.text_view().compare_to("w alpha.txt") == 0);
+		line.set_text("e al");
+		line.complete();
+		assert(line.text_view().compare_to("e alpha.txt") == 0);
+		(void)dir.write_text(tmem, "sub/item.txt", "d");
+		line.set_text("w sub/it");
+		line.complete();
+		assert(line.text_view().compare_to("w sub/item.txt") == 0);
 	};
 }

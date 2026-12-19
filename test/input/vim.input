@@ -60,4 +60,42 @@ key press enter
 wait 2
 assert overlay vim-command off
 snapshot after-save
+type "cc"
+wait 1
+assert state vim_mode insert
+type "old new new"
+wait 1
+key press esc
+wait 1
+assert state vim_mode normal
+type "0"
+wait 1
+assert state vim_cursor 0
+type "/"
+wait 1
+type "new"
+wait 1
+key press enter
+wait 2
+assert state vim_cursor 4
+snapshot after-search
+type "n"
+wait 1
+assert state vim_cursor 8
+type "?"
+wait 1
+key press enter
+wait 2
+assert state vim_cursor 4
+type "/"
+wait 1
+key press backspace
+key press backspace
+key press backspace
+wait 1
+type "new"
+wait 1
+key press esc
+wait 1
+assert state vim_cursor 4
 quit
