@@ -103,6 +103,7 @@ struct App
 	RLVector2* pending_world;
 	mods::Mods* mods;
 	ai::AiService* ai;
+	ai::AiPanel* ai_panel;
 }
 
 const String FONT_PATH                 = "assets/fonts/JetBrainsMono-Regular.ttf";
@@ -175,6 +176,7 @@ struct Shell
 	keymap::Keymap keymap;
 	fonts::Fonts fonts;
 	ai::AiService ai;
+	ai::AiPanel ai_panel;
 
 	int pending_kind;
 	int pending_parent;
@@ -301,6 +303,7 @@ fn void init_app(Shell* s)
 		.pending_world = &s.pending_world,
 		.mods = &s.mods,
 		.ai = &s.ai,
+		.ai_panel = &s.ai_panel,
 	};
 	s.palette.mods = &s.mods;
 }

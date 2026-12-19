@@ -8,6 +8,7 @@ import std::io::file;
 import std::io::path;
 import std::math::geometry;
 import std::os::env;
+import yun::ai;
 import yun::canvas;
 import yun::card;
 import yun::commands;
@@ -80,6 +81,9 @@ const String[] VISUAL_STATE_NAMES = {
 	"findbar-panned",
 	"findbar-replaced",
 	"console-shell",
+	"ai-chat-streaming",
+	"ai-permission",
+	"ai-diff-preview",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -138,6 +142,15 @@ struct VisualSnapshot
 	bool image_picker_open;
 	bool vim_command_open;
 	bool context_menu_open;
+	bool ai_panel_open;
+	bool ai_panel_focused;
+	int ai_sessions;
+	int ai_active_session;
+	int ai_entries;
+	bool ai_streaming;
+	int ai_permissions;
+	int ai_proposals;
+	bool ai_diff_open;
 	int notifications;
 	bool focused_dirty;
 	bool findbar_open;
@@ -316,7 +329,18 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf("    \"image_picker\": %s,\n", snap.image_picker_open ? "true" : "false");
 	(void)out.appendf("    \"vim_command\": %s,\n", snap.vim_command_open ? "true" : "false");
 	(void)out.appendf("    \"context_menu\": %s,\n", snap.context_menu_open ? "true" : "false");
+	(void)out.appendf("    \"ai_panel\": %s,\n", snap.ai_panel_open ? "true" : "false");
 	(void)out.appendf("    \"notifications\": %d\n", snap.notifications);
+	out.append_string("  },\n  \"ai_panel\": {\n");
+	(void)out.appendf("    \"open\": %s,\n", snap.ai_panel_open ? "true" : "false");
+	(void)out.appendf("    \"focused\": %s,\n", snap.ai_panel_focused ? "true" : "false");
+	(void)out.appendf("    \"sessions\": %d,\n", snap.ai_sessions);
+	(void)out.appendf("    \"active_session\": %d,\n", snap.ai_active_session);
+	(void)out.appendf("    \"entries\": %d,\n", snap.ai_entries);
+	(void)out.appendf("    \"streaming\": %s,\n", snap.ai_streaming ? "true" : "false");
+	(void)out.appendf("    \"permissions\": %d,\n", snap.ai_permissions);
+	(void)out.appendf("    \"proposals\": %d,\n", snap.ai_proposals);
+	(void)out.appendf("    \"diff_preview\": %s\n", snap.ai_diff_open ? "true" : "false");
 	out.append_string("  },\n  \"focused_dirty\": ");
 	out.append_string(snap.focused_dirty ? "true" : "false");
 	out.append_string(",\n  \"findbar\": {\n    \"open\": ");
@@ -508,6 +532,18 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.image_picker_open = app.settings_panel.image_picker.open;
 	snap.vim_command_open = app.vim_command.open;
 	snap.context_menu_open = app.context_menu.open;
+	snap.ai_panel_open = app.ai_panel != null && app.ai_panel.visible;
+	snap.ai_panel_focused = app.ai_panel != null && app.ai_panel.focused;
+	snap.ai_sessions = app.ai_panel != null ? (int)app.ai_panel.sessions.len() : 0;
+	snap.ai_active_session = app.ai_panel != null ? app.ai_panel.selected_session : -1;
+	AiPanelSession* ai_session = app.ai_panel != null ? app.ai_panel.active_session() : null;
+	snap.ai_entries = ai_session != null ? (int)ai_session.entries.len() : 0;
+	snap.ai_streaming = ai_session != null
+		&& (ai_session.streaming || ai_session.awaiting_session || ai_session.awaiting_acp_init
+			|| ai_session.has_pending_prompt);
+	snap.ai_permissions = app.ai_panel != null ? (int)app.ai_panel.permissions.len() : 0;
+	snap.ai_proposals = app.ai_panel != null ? (int)app.ai_panel.proposals.len() : 0;
+	snap.ai_diff_open = app.ai_panel != null && app.ai_panel.show_diff && app.ai_panel.active_proposal() != null;
 	snap.notifications = (int)app.notifier.items.len();
 	snap.vim_mode = vim::mode_name(project.vim_state.mode);
 	snap.vim_cursor = 0;
@@ -618,6 +654,7 @@ fn void visual_suite_close(App* app)
 {
 	if (app.project.focus_card >= 0) app.project.end_focus(app.canvas);
 	close_overlays(app);
+	ai_panel_reset_visual(app);
 	if (app.find_bar)
 	{
 		visual_findbar_clear(app.find_bar);
@@ -1485,6 +1522,12 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					return false;
 				}
 			}
+		case 53:
+			ai_panel_visual_setup(app, 0);
+		case 54:
+			ai_panel_visual_setup(app, 1);
+		case 55:
+			ai_panel_visual_setup(app, 2);
 	}
 	return true;
 }
@@ -1796,4 +1839,10 @@ fn void visual_suite_tick(App* app, project::Project* project)
 		};
 		return;
 	}
+}
+fn void input_script_prepare_config(config::Config* config)
+{
+	config.load_global();
+	config.settings.mark_all_changed();
+	config.lsp_enabled = false;
 }

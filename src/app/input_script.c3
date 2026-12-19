@@ -227,6 +227,12 @@ fn bool input_script_overlay_valid(String name)
 	) || input_script_equals_ci(
 		name,
 		"image_picker"
+	) || input_script_equals_ci(
+		name,
+		"ai-panel"
+	) || input_script_equals_ci(
+		name,
+		"ai_panel"
 	) || input_script_equals_ci(name, "vim-command") || input_script_equals_ci(name, "vim_command");
 }
 
@@ -304,7 +310,28 @@ fn bool input_script_state_key_valid(String key)
 	) || input_script_equals_ci(
 		key,
 		"vim_mode"
-	) || input_script_equals_ci(key, "vim_cursor") || input_script_equals_ci(key, "vim_text");
+	) || input_script_equals_ci(
+		key,
+		"vim_cursor"
+	) || input_script_equals_ci(
+		key,
+		"vim_text"
+	) || input_script_equals_ci(
+		key,
+		"ai_sessions"
+	) || input_script_equals_ci(
+		key,
+		"ai_active_session"
+	) || input_script_equals_ci(
+		key,
+		"ai_entries"
+	) || input_script_equals_ci(
+		key,
+		"ai_streaming"
+	) || input_script_equals_ci(
+		key,
+		"ai_permissions"
+	) || input_script_equals_ci(key, "ai_proposals") || input_script_equals_ci(key, "ai_diff");
 }
 
 fn bool input_script_state_key_is_int(String key)
@@ -330,7 +357,22 @@ fn bool input_script_state_key_is_int(String key)
 	) || input_script_equals_ci(
 		key,
 		"vim_cursor"
-	) || input_script_equals_ci(key, "find_current") || input_script_equals_ci(key, "find_total");
+	) || input_script_equals_ci(
+		key,
+		"find_current"
+	) || input_script_equals_ci(
+		key,
+		"find_total"
+	) || input_script_equals_ci(
+		key,
+		"ai_sessions"
+	) || input_script_equals_ci(
+		key,
+		"ai_active_session"
+	) || input_script_equals_ci(
+		key,
+		"ai_entries"
+	) || input_script_equals_ci(key, "ai_permissions") || input_script_equals_ci(key, "ai_proposals");
 }
 
 fn bool input_script_state_key_is_bool(String key)
@@ -338,7 +380,13 @@ fn bool input_script_state_key_is_bool(String key)
 	return input_script_equals_ci(
 		key,
 		"focused_dirty"
-	) || input_script_equals_ci(key, "findbar_open") || input_script_equals_ci(key, "find_replace_field");
+	) || input_script_equals_ci(
+		key,
+		"findbar_open"
+	) || input_script_equals_ci(
+		key,
+		"find_replace_field"
+	) || input_script_equals_ci(key, "ai_streaming") || input_script_equals_ci(key, "ai_diff");
 }
 
 fn bool input_script_snapshot_name_valid(String name)
@@ -1306,6 +1354,10 @@ fn bool input_script_snapshot_overlay(VisualSnapshot* snap, String name, bool* f
 	{
 		return snap.vim_command_open;
 	}
+	if (input_script_equals_ci(name, "ai-panel") || input_script_equals_ci(name, "ai_panel"))
+	{
+		return snap.ai_panel_open;
+	}
 	*found = false;
 	return false;
 }
@@ -1608,6 +1660,64 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 			if (input_script_equals_ci(cmd.name, "find_total"))
 			{
 				return input_script_assert_int_value(allocator, snap.find_total, cmd.value, "state find_total", error);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_sessions"))
+			{
+				return input_script_assert_int_value(
+					allocator,
+					snap.ai_sessions,
+					cmd.value,
+					"state ai_sessions",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_active_session"))
+			{
+				return input_script_assert_int_value(
+					allocator,
+					snap.ai_active_session,
+					cmd.value,
+					"state ai_active_session",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_entries"))
+			{
+				return input_script_assert_int_value(allocator, snap.ai_entries, cmd.value, "state ai_entries", error);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_streaming"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.ai_streaming,
+					cmd.value,
+					"state ai_streaming",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_permissions"))
+			{
+				return input_script_assert_int_value(
+					allocator,
+					snap.ai_permissions,
+					cmd.value,
+					"state ai_permissions",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_proposals"))
+			{
+				return input_script_assert_int_value(
+					allocator,
+					snap.ai_proposals,
+					cmd.value,
+					"state ai_proposals",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_diff"))
+			{
+				return input_script_assert_bool_value(allocator, snap.ai_diff_open, cmd.value, "state ai_diff", error);
 			}
 			if (input_script_equals_ci(cmd.name, "selected_name"))
 			{

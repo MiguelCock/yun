@@ -116,6 +116,13 @@ More clips — editing, search, console, and top-bar chrome — are in the
   runner fallback with ANSI output and history/completion.
 - **LSP** — hover, definition, completion, diagnostics, symbols, references,
   rename, code actions, signature help, semantic tokens, and inlay hints.
+- **AI assistant** — optional, disabled-by-default docked chat/agent panel with
+  streaming model HTTP providers or external ACP agents, in-memory sessions and
+  tabs, context chips (file/selection/diagnostics/open cards), explicit
+  permission cards (Allow once/Allow session/Deny), quick actions
+  (Explain/Fix/Refactor/Add tests/Document), sanitized Markdown-safe output, and
+  safe diff preview/apply/reject/undo through shared editor history. See
+  [docs/guide/ai.md](docs/guide/ai.md) and [docs/ai.md](docs/ai.md).
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
@@ -166,6 +173,7 @@ Already cloned without submodules? Run `git submodule update --init --recursive`
 | [Console](docs/guide/console.md) | Commands, PTY, sessions, run profiles |
 | [LSP](docs/guide/lsp.md) | Server setup and features |
 | [Mods](docs/guide/mods.md) | Lua mods and capabilities |
+| [AI assistant](docs/guide/ai.md) | Panel, sessions, permissions, quick actions, diff apply/undo |
 | [Settings and keybindings](docs/guide/settings.md) | Config, Keys page, themes, DPI |
 | [Skins](docs/guide/skins.md) | Wallpapers, folder/card styles, image picker |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Missing grammars, LSP, fonts, recovery |

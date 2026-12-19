@@ -123,6 +123,7 @@ fn void startup_prepare_project(Shell* s, String[] args)
 			if (s.deterministic_mode)
 			{
 				visual_suite_prepare_config(&s.config, (String)resolved);
+				if (s.input_script_mode) input_script_prepare_config(&s.config);
 			}
 			else
 			{
@@ -153,6 +154,7 @@ fn void startup_prepare_project(Shell* s, String[] args)
 		if (s.deterministic_mode)
 		{
 			visual_suite_prepare_config(&s.config, "");
+			if (s.input_script_mode) input_script_prepare_config(&s.config);
 		}
 		else
 		{

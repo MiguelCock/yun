@@ -281,6 +281,7 @@ macro void @draw_frame(s)
 	{
 		s.console_panel.draw(&s.console_manager, s.console, s.font, s.editor_font, s.metrics);
 	};
+	ai_panel_draw(&s.app, s.font);
 	s.browser.draw(git_status);
 	s.close_menu.draw();
 	s.delete_menu.draw();

@@ -170,6 +170,9 @@ expected=(
 	findbar-panned
 	findbar-replaced
 	console-shell
+	ai-chat-streaming
+	ai-permission
+	ai-diff-preview
 )
 
 for name in "${expected[@]}"; do

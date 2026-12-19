@@ -1091,3 +1091,48 @@ fn void test_input_script_vim_asset_parses()
 		assert(saw_vim_mode && saw_vim_text && saw_vim_cursor && saw_submit && saw_snapshot);
 	};
 }
+fn void test_input_script_ai_panel_fixture()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/ai_panel.input");
+		defer parsed.script.destroy();
+		assert(parsed.ok);
+		bool saw_overlay   = false;
+		bool saw_sessions  = false;
+		bool saw_proposals = false;
+		bool saw_diff      = false;
+		bool saw_content   = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands.get(i);
+			if (cmd.kind == InputScriptCommandKind.ASSERT_OVERLAY && cmd.name.compare_to("ai-panel") == 0)
+			{
+				saw_overlay = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE)
+			{
+				if (cmd.name.compare_to("ai_sessions") == 0) saw_sessions = true;
+				if (cmd.name.compare_to("ai_proposals") == 0) saw_proposals = true;
+				if (cmd.name.compare_to("ai_diff") == 0) saw_diff = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT) saw_content = true;
+		}
+		assert(saw_overlay && saw_sessions && saw_proposals && saw_diff && saw_content);
+
+		InputScriptParseResult bool_ok = input_script_parse(
+			tmem,
+			"wait 1\nassert overlay ai_panel on\nassert state ai_streaming on\nassert state ai_diff off\nassert state ai_entries 2\nquit\n"
+		);
+		defer bool_ok.script.destroy();
+		assert(bool_ok.ok);
+
+		InputScriptParseResult bool_bad = input_script_parse(tmem, "assert state ai_streaming maybe\n");
+		defer bool_bad.script.destroy();
+		assert(!bool_bad.ok && bool_bad.error.contains("on or off"));
+
+		InputScriptParseResult int_bad = input_script_parse(tmem, "assert state ai_proposals x\n");
+		defer int_bad.script.destroy();
+		assert(!int_bad.ok && int_bad.error.contains("integer"));
+	};
+}

@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 53);
-		assert(VISUAL_STATE_NAMES.len == 53);
+		assert(VISUAL_STATE_COUNT == 56);
+		assert(VISUAL_STATE_NAMES.len == 56);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -44,6 +44,9 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[50].compare_to("findbar-panned") == 0);
 		assert(VISUAL_STATE_NAMES[51].compare_to("findbar-replaced") == 0);
 		assert(VISUAL_STATE_NAMES[52].compare_to("console-shell") == 0);
+		assert(VISUAL_STATE_NAMES[53].compare_to("ai-chat-streaming") == 0);
+		assert(VISUAL_STATE_NAMES[54].compare_to("ai-permission") == 0);
+		assert(VISUAL_STATE_NAMES[55].compare_to("ai-diff-preview") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
