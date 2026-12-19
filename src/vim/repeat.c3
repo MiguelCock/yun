@@ -107,6 +107,30 @@ fn bool State.redo(&self, PieceTable* table, History* history, usz* cursor, usz*
 	return changed;
 }
 
+fn bool State.insert_undo_redo(&self, PieceTable* table, History* history, usz* cursor, usz* anchor, bool redo)
+{
+	Mode mode = self.mode;
+	if (mode != Mode.INSERT && mode != Mode.REPLACE) return false;
+	if (self.group_open) self.end_group(history);
+	self.capture_cancel();
+	self.clear_insert_session();
+	self.clear_replace_edits();
+	bool changed = redo ? self.redo(table, history, cursor, anchor, 1) : self.undo(table, history, cursor, anchor, 1);
+	if (changed)
+	{
+		self.begin_group(history);
+		if (mode == Mode.INSERT)
+		{
+			self.enter_insert(cursor, anchor);
+		}
+		else
+		{
+			self.enter_replace(cursor, anchor);
+		}
+	}
+	return changed;
+}
+
 fn void State.capture_start(&self, KeyEvent event)
 {
 	self.capture.clear();

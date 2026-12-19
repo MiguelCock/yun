@@ -220,3 +220,36 @@ fn void test_command_line_completion()
 		assert(line.text_view().compare_to("w sub/item.txt") == 0);
 	};
 }
+
+fn void test_command_line_utf8_cursor_and_paste()
+{
+	CommandLine line;
+	line.init(mem);
+	defer line.destroy();
+	line.show();
+	line.set_text("aé");
+	assert(line.len == 3);
+	line.home();
+	line.right();
+	assert(line.cursor == 1);
+	line.right();
+	assert(line.cursor == 3);
+	line.left();
+	assert(line.cursor == 1);
+	line.append('x');
+	assert(line.text_view().compare_to("axé") == 0);
+	assert(line.cursor == 2);
+	line.delete_forward();
+	assert(line.text_view().compare_to("ax") == 0);
+	assert(line.cursor == 2);
+	line.home();
+	line.paste_text("😀b");
+	assert(line.text_view().compare_to("😀bax") == 0);
+	assert(line.cursor == 5);
+	line.backspace();
+	assert(line.text_view().compare_to("😀ax") == 0);
+	assert(line.cursor == 4);
+	line.right();
+	line.right();
+	assert(line.cursor == line.len);
+}

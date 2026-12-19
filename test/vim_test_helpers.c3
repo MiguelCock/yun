@@ -1,6 +1,11 @@
 module yun::vim_test_helpers;
 
+import raylib6::rl;
 import std::core::mem::alloc;
+import yun::card;
+import yun::editor;
+import yun::input;
+import yun::project;
 import yun::text;
 import yun::vim;
 
@@ -118,4 +123,33 @@ fn void test_clipboard_enable(vim::State* state)
 fn String test_clipboard_view()
 {
 	return (String)g_test_clipboard[0:(usz)g_test_clipboard_len];
+}
+
+fn void vim_wiring_send_text(project::Project* p, FileCard* card, String text)
+{
+	input::InputState current;
+	current.reset();
+	assert(current.push_text_utf8(text));
+	input::InputState previous;
+	previous.reset();
+	input::InputSnapshot snap = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(snap);
+	defer input::virtual_activate(false);
+	bool changed = false;
+	p.handle_vim_keyboard(card, editor::default_metrics(), &changed);
+}
+
+fn void vim_wiring_send_key(project::Project* p, FileCard* card, rl::RLKeyboardKey key, bool ctrl = false)
+{
+	input::InputState current;
+	current.reset();
+	if (ctrl) assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+	assert(current.set_key(key, true));
+	input::InputState previous;
+	previous.reset();
+	input::InputSnapshot snap = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(snap);
+	defer input::virtual_activate(false);
+	bool changed = false;
+	p.handle_vim_keyboard(card, editor::default_metrics(), &changed);
 }

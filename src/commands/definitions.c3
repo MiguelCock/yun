@@ -71,6 +71,15 @@ enum CommandId
 	LINE_END,
 	PAGE_UP,
 	PAGE_DOWN,
+	DOCUMENT_START,
+	DOCUMENT_END,
+	MOVE_LINE_UP,
+	MOVE_LINE_DOWN,
+	DUPLICATE_LINE,
+	DELETE_LINE,
+	TOGGLE_COMMENT,
+	TOGGLE_BLOCK_COMMENT,
+	JOIN_LINES,
 	EXIT_EDITOR,
 	COMPLETION_NEXT,
 	COMPLETION_PREV,
@@ -154,6 +163,7 @@ enum CommandId
 	CONSOLE_WORD_RIGHT,
 	CONSOLE_DELETE_WORD_BACK,
 	CONSOLE_DELETE_WORD_FORWARD,
+	CONSOLE_FOCUS_PATH,
 	TOGGLE_CONNECTIONS,
 	TOGGLE_ARROWS_OVERLAY,
 	PROJECT_DATA,
@@ -166,6 +176,7 @@ struct CommandDef
 	String label;
 	String description;
 	String shortcut;
+	String alias_shortcut;
 	bool in_top_bar;
 	bool icon_only;
 	String bar_label;
@@ -260,7 +271,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "Select All",
 		.shortcut = "Ctrl+A",
 		.in_top_bar = false,
-		.contexts = CTX_GLOBAL
+		.contexts = CTX_EDIT
 	},
 	{
 		.id = CommandId.PROBLEMS,
@@ -373,6 +384,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.description = "Redo the last undone edit.",
 		.label = "Redo",
 		.shortcut = "Ctrl+Y",
+		.alias_shortcut = "Ctrl+Shift+Z",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT
 	},
@@ -382,7 +394,8 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "Indent",
 		.shortcut = "Tab",
 		.in_top_bar = false,
-		.contexts = CTX_EDIT
+		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.OUTDENT,
@@ -390,7 +403,8 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "Outdent",
 		.shortcut = "Shift+Tab",
 		.in_top_bar = false,
-		.contexts = CTX_EDIT
+		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.NEWLINE,
@@ -398,7 +412,8 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "New Line",
 		.shortcut = "Enter",
 		.in_top_bar = false,
-		.contexts = CTX_EDIT
+		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.DELETE_BACK,
@@ -407,6 +422,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.shortcut = "Backspace",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.DELETE_FORWARD,
@@ -415,6 +431,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.shortcut = "Delete",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.CURSOR_LEFT,
@@ -423,6 +440,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.shortcut = "Left",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.CURSOR_RIGHT,
@@ -431,6 +449,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.shortcut = "Right",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.CURSOR_UP,
@@ -438,7 +457,8 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "Cursor Up",
 		.shortcut = "Up",
 		.in_top_bar = false,
-		.contexts = CTX_EDIT
+		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.CURSOR_DOWN,
@@ -447,6 +467,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.shortcut = "Down",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.CURSOR_WORD_LEFT,
@@ -506,13 +527,89 @@ const CommandDef[] COMMAND_DEFS = {
 		.label = "Page Up",
 		.shortcut = "PageUp",
 		.in_top_bar = false,
-		.contexts = CTX_EDIT
+		.contexts = CTX_EDIT,
+		.repeat = true,
 	},
 	{
 		.id = CommandId.PAGE_DOWN,
 		.description = "Move the caret one page down.",
 		.label = "Page Down",
 		.shortcut = "PageDown",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+		.repeat = true,
+	},
+	{
+		.id = CommandId.DOCUMENT_START,
+		.description = "Move the caret to the start of the document.",
+		.label = "Document Start",
+		.shortcut = "Ctrl+Home",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.DOCUMENT_END,
+		.description = "Move the caret to the end of the document.",
+		.label = "Document End",
+		.shortcut = "Ctrl+End",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.MOVE_LINE_UP,
+		.description = "Move the selected lines up.",
+		.label = "Move Line Up",
+		.shortcut = "Alt+Up",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+		.repeat = true,
+	},
+	{
+		.id = CommandId.MOVE_LINE_DOWN,
+		.description = "Move the selected lines down.",
+		.label = "Move Line Down",
+		.shortcut = "Alt+Down",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+		.repeat = true,
+	},
+	{
+		.id = CommandId.DUPLICATE_LINE,
+		.description = "Duplicate the selected lines.",
+		.label = "Duplicate Line",
+		.shortcut = "Shift+Alt+Down",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.DELETE_LINE,
+		.description = "Delete the selected lines.",
+		.label = "Delete Line",
+		.shortcut = "Ctrl+Shift+K",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.TOGGLE_COMMENT,
+		.description = "Comment or uncomment the selected lines.",
+		.label = "Toggle Line Comment",
+		.shortcut = "Ctrl+/",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.TOGGLE_BLOCK_COMMENT,
+		.description = "Wrap or unwrap the selection in a block comment.",
+		.label = "Toggle Block Comment",
+		.shortcut = "Shift+Alt+A",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.JOIN_LINES,
+		.description = "Join the current line with the next line.",
+		.label = "Join Lines",
+		.shortcut = "Alt+J",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT,
 	},
@@ -1200,6 +1297,14 @@ const CommandDef[] COMMAND_DEFS = {
 		.in_top_bar = false,
 		.contexts = CTX_CONSOLE,
 		.repeat = true,
+	},
+	{
+		.id = CommandId.CONSOLE_FOCUS_PATH,
+		.description = "Edit the console working directory path.",
+		.label = "Focus Console Path",
+		.shortcut = "Ctrl+Shift+L",
+		.in_top_bar = false,
+		.contexts = CTX_CONSOLE,
 	},
 	{
 		.id = CommandId.TOGGLE_CONNECTIONS,

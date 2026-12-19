@@ -124,6 +124,42 @@ fn bool insert_delete_to_line_start(
 	return true;
 }
 
+fn bool insert_selection_range(PieceTable* table, usz* cursor, usz* anchor, usz* out_start, usz* out_end)
+{
+	usz a = *cursor;
+	usz b = *anchor;
+	if (a > table.length()) a = table.length();
+	if (b > table.length()) b = table.length();
+	if (a > b)
+	{
+		usz tmp = a;
+		a = b;
+		b = tmp;
+	}
+	*out_start = a;
+	*out_end = b;
+	return a < b;
+}
+
+fn bool insert_replace_selection(
+	History* history,
+	PieceTable* table,
+	usz* cursor,
+	usz* anchor,
+	String replacement,
+	double now
+)
+{
+	usz start = 0;
+	usz end   = 0;
+	if (!insert_selection_range(table, cursor, anchor, &start, &end)) return false;
+	(void)history.replace(table, start, end - start, replacement, now);
+	*cursor = start + replacement.len;
+	if (*cursor > table.length()) *cursor = table.length();
+	*anchor = *cursor;
+	return true;
+}
+
 fn bool insert_insert_register(
 	State* state,
 	PieceTable* table,
@@ -143,7 +179,14 @@ fn bool insert_insert_register(
 		if (valid && text.len > 0)
 		{
 			(void)linewise;
-			changed = insert_text(state, table, history, cursor, anchor, text, now);
+			if (insert_replace_selection(history, table, cursor, anchor, text, now))
+			{
+				changed = true;
+			}
+			else
+			{
+				changed = insert_text(state, table, history, cursor, anchor, text, now);
+			}
 		}
 	};
 	return changed;
@@ -206,21 +249,38 @@ fn bool insert_handle(
 		String text = (String)encoded[0:(usz)n];
 		if (state.mode == Mode.REPLACE)
 		{
+			usz sel_start = 0;
+			usz sel_end   = 0;
+			if (insert_selection_range(table, cursor, anchor, &sel_start, &sel_end))
+			{
+				state.clear_replace_edits();
+				return insert_replace_selection(history, table, cursor, anchor, text, now);
+			}
 			return replace_char_text(state, table, history, cursor, anchor, text, now);
 		}
+		if (insert_replace_selection(history, table, cursor, anchor, text, now)) return true;
 		return insert_text(state, table, history, cursor, anchor, text, now);
 	}
 	if (event.kind == KeyKind.ENTER)
 	{
 		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
+		if (insert_replace_selection(history, table, cursor, anchor, "\n", now)) return true;
 		return insert_text(state, table, history, cursor, anchor, "\n", now);
 	}
 	if (event.kind == KeyKind.TAB)
 	{
 		if (state.mode == Mode.REPLACE)
 		{
+			usz sel_start = 0;
+			usz sel_end   = 0;
+			if (insert_selection_range(table, cursor, anchor, &sel_start, &sel_end))
+			{
+				state.clear_replace_edits();
+				return insert_replace_selection(history, table, cursor, anchor, "\t", now);
+			}
 			return replace_char_text(state, table, history, cursor, anchor, "\t", now);
 		}
+		if (insert_replace_selection(history, table, cursor, anchor, "\t", now)) return true;
 		return insert_text(state, table, history, cursor, anchor, "\t", now);
 	}
 	if (event.kind == KeyKind.CTRL_R)
@@ -230,6 +290,11 @@ fn bool insert_handle(
 	}
 	if (event.kind == KeyKind.BACKSPACE || event.kind == KeyKind.CTRL_H)
 	{
+		if (insert_replace_selection(history, table, cursor, anchor, "", now))
+		{
+			if (state.mode == Mode.REPLACE) state.clear_replace_edits();
+			return true;
+		}
 		if (state.mode == Mode.REPLACE)
 		{
 			if (state.replace_edits.len() > 0)
@@ -268,6 +333,11 @@ fn bool insert_handle(
 	}
 	if (event.kind == KeyKind.DELETE)
 	{
+		if (insert_replace_selection(history, table, cursor, anchor, "", now))
+		{
+			if (state.mode == Mode.REPLACE) state.clear_replace_edits();
+			return true;
+		}
 		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
 		if (*cursor >= table.length()) return false;
 		usz next = table.next_boundary(*cursor);
@@ -312,11 +382,13 @@ fn bool insert_handle(
 	if (event.kind == KeyKind.CTRL_W)
 	{
 		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
+		if (insert_replace_selection(history, table, cursor, anchor, "", now)) return true;
 		return insert_delete_word_back(state, table, history, cursor, anchor, now);
 	}
 	if (event.kind == KeyKind.CTRL_U)
 	{
 		if (state.mode == Mode.REPLACE) state.clear_replace_edits();
+		if (insert_replace_selection(history, table, cursor, anchor, "", now)) return true;
 		return insert_delete_to_line_start(state, table, history, cursor, anchor, now);
 	}
 	return false;

@@ -28,9 +28,9 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
 
 - `app` — theme, UI font/scale, corner radius, icon themes, top-bar position,
   animations, external reload, sleep-editors, submodule scanning.
-- `editor` — font size/family, line height, padding, indentation, caret blink,
-  scroll margins, wheel lines, line numbers, Vim mode, autosave, undo budget,
-  large-file highlighting limit.
+- `editor` — font size/family, line height, padding, indentation, auto-indent,
+  auto-closing pairs, caret blink, scroll margins, wheel lines, line numbers,
+  Vim mode, autosave, undo budget, large-file highlighting limit.
 - `canvas` — zoom limits/step, pan/zoom smoothing, inertia, drag threshold,
   grid spacing (`grid_cell`, default `64`, range `16`–`512`) and element sizes
   in screen pixels (`grid_line_width` default `1.0`, range `0.25`–`8.0`;
@@ -42,7 +42,9 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
   arrowhead size, hover tolerance, rescan debounce, workers, line style.
 - `search` — file-size/match/result limits, workers, debounce, preview length.
 - `console` — output/history limits, panel height, auto-scroll, ANSI colors,
-  headers, clear-on-run, kill-on-close, notifications, persistence, PTY.
+  headers, clear-on-run, kill-on-close, notifications, persistence, interactive
+  terminal (`pty`, enabled by default on supported platforms), and shell
+  executable (`shell`, empty auto-detects `$SHELL` or a platform shell).
 - `git` — binary, auto-refresh and debounce, discard confirmation, remote.
 - `lsp` — language-id to server command mapping.
 - `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).

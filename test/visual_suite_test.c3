@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 50);
-		assert(VISUAL_STATE_NAMES.len == 50);
+		assert(VISUAL_STATE_COUNT == 53);
+		assert(VISUAL_STATE_NAMES.len == 53);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -41,6 +41,9 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[47].compare_to("focus-connections") == 0);
 		assert(VISUAL_STATE_NAMES[48].compare_to("camera-free") == 0);
 		assert(VISUAL_STATE_NAMES[49].compare_to("multi-select") == 0);
+		assert(VISUAL_STATE_NAMES[50].compare_to("findbar-panned") == 0);
+		assert(VISUAL_STATE_NAMES[51].compare_to("findbar-replaced") == 0);
+		assert(VISUAL_STATE_NAMES[52].compare_to("console-shell") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
@@ -177,6 +180,14 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.vim_command_open = false,
 			.context_menu_open = true,
 			.notifications = 2,
+			.focused_dirty = true,
+			.findbar_open = true,
+			.find_query = "find \"q\"",
+			.find_replace = "rep \\",
+			.find_replace_field = true,
+			.find_current = 2,
+			.find_total = 5,
+			.find_capped = true,
 			.skin_image_scope = "all",
 			.skin_app_image = true,
 			.skin_card_image = false,
@@ -355,6 +366,65 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(settings && !connections && !palette && context_menu && notifications == 2);
+		bool? focused_dirty = parsed.get_bool("focused_dirty");
+		if (catch err = focused_dirty)
+		{
+			test_support::fail("visual snapshot missing focused_dirty");
+			return;
+		}
+		assert(focused_dirty);
+		Object*? findbar_opt = parsed.get("findbar");
+		if (catch err = findbar_opt)
+		{
+			test_support::fail("visual snapshot missing findbar");
+			return;
+		}
+		Object* findbar          = findbar_opt;
+		bool? findbar_open       = findbar.get_bool("open");
+		String? find_query       = findbar.get_string("query");
+		String? find_replace     = findbar.get_string("replacement");
+		bool? find_replace_field = findbar.get_bool("replace_field");
+		int? find_current        = findbar.get_int("current");
+		int? find_total          = findbar.get_int("total");
+		bool? find_capped        = findbar.get_bool("capped");
+		if (catch err = findbar_open)
+		{
+			test_support::fail("findbar snapshot missing open");
+			return;
+		}
+		if (catch err = find_query)
+		{
+			test_support::fail("findbar snapshot missing query");
+			return;
+		}
+		if (catch err = find_replace)
+		{
+			test_support::fail("findbar snapshot missing replacement");
+			return;
+		}
+		if (catch err = find_replace_field)
+		{
+			test_support::fail("findbar snapshot missing replace_field");
+			return;
+		}
+		if (catch err = find_current)
+		{
+			test_support::fail("findbar snapshot missing current");
+			return;
+		}
+		if (catch err = find_total)
+		{
+			test_support::fail("findbar snapshot missing total");
+			return;
+		}
+		if (catch err = find_capped)
+		{
+			test_support::fail("findbar snapshot missing capped");
+			return;
+		}
+		assert(findbar_open && find_query.compare_to("find \"q\"") == 0);
+		assert(find_replace.compare_to("rep \\") == 0);
+		assert(find_replace_field && find_current == 2 && find_total == 5 && find_capped);
 		Object*? skin_opt = parsed.get("skin");
 		if (catch err = skin_opt)
 		{

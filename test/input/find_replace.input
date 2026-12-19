@@ -1,0 +1,48 @@
+# In-card find/replace: typed query/replacement, dirty state, content, and undo.
+# Uses a copy of test/input/find_replace_fixture (or the fixture directly; input
+# playback suppresses workspace writes and only edits the in-memory buffer):
+#   env HOME=/tmp/yun-find-home XDG_CONFIG_HOME=/tmp/yun-find-config LIBGL_ALWAYS_SOFTWARE=1 \
+#     ./build/yun test/input/find_replace_fixture --input-script=test/input/find_replace.input --input-script-out=/tmp/yun-find-out
+wait 5
+assert mode move
+assert selected 0
+key press enter
+wait 2
+assert mode edit
+key press ctrl+f
+wait 2
+assert state findbar_open on
+type "hello"
+wait 2
+assert state find_query hello
+assert state find_total 3
+assert state find_current 0
+key press tab
+wait 1
+assert state find_replace_field on
+type "hi"
+wait 2
+assert state find_replace hi
+key press ctrl+h
+wait 2
+assert state focused_dirty on
+assert state findbar_open on
+assert state find_total 2
+assert content "# hi\n\nhello again\n\nhello once more\n"
+snapshot replaced
+key press enter
+wait 1
+assert state find_current 1
+assert state find_total 2
+key press shift+enter
+wait 1
+assert state find_current 0
+assert state find_total 2
+key press esc
+wait 1
+assert state findbar_open off
+key press ctrl+z
+wait 2
+assert content "# hello\n\nhello again\n\nhello once more\n"
+snapshot undone
+quit

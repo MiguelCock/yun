@@ -18,14 +18,34 @@ reload it or keep your buffer.
 
 ## Editing keys
 
-- Caret: arrow keys, `Home`/`End`, `PageUp`/`PageDown`
+- Caret: arrow keys, smart `Home` (toggles between column 0 and the first
+  non-whitespace column; blank or whitespace-only lines go to column 0), `End`
+  (line end), `Ctrl+Home`/`Ctrl+End` (document bounds), `PageUp`/`PageDown`
 - Word movement: `Ctrl+Left` / `Ctrl+Right`
-- Selection: `Shift` + movement keys
+- Selection: `Shift` + movement keys, `Shift`+click in the editor, double-click
+  for a word, triple-click for a line; dragging near an edge auto-scrolls
 - Word deletion: `Ctrl+Backspace` / `Ctrl+Delete`
-- Indent/outdent: `Tab` / `Shift+Tab`
-- Undo/redo: `Ctrl+Z` / `Ctrl+Y`
+- Indent/outdent: `Tab` / `Shift+Tab` (single line or all selected lines)
+- Undo/redo: `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`)
 - Copy/cut/paste/select all: `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+A`
-- Find/replace in file: `Ctrl+F` / `Ctrl+H`
+- Line operations: `Alt+Up` / `Alt+Down` move, `Shift+Alt+Down` duplicate,
+  `Ctrl+Shift+K` delete, `Alt+J` join lines
+- Comments: `Ctrl+/` toggles line comments using the language's token
+  (`//`, `#`, `--`, `%`, or a block-comment fallback such as `<!-- -->`);
+  `Shift+Alt+A` toggles block comments when the language has them
+- Find/replace in file: `Ctrl+F` / `Ctrl+H` (replace current/all updates the card and is undoable)
+
+`editor.auto_closing_pairs` (on by default) inserts matching `()` `[]` `{}`
+`""` `''` and backticks, skips over an existing closer, wraps selections,
+deletes adjacent pairs with `Backspace`, and expands an indented block when
+pressing `Enter` between bracket pairs. Quotes only auto-close in opening
+contexts, so apostrophes and escaped quotes stay literal. Toggle it in Settings
+or config when you prefer raw typing. These editor conveniences (including
+smart `Home`) apply to non-Vim editing; Vim Insert/Replace keep literal Vim
+semantics while still sharing LSP completion triggers and refiltering.
+
+Copying or cutting with no selection uses the current line. Pasting normalizes
+`CRLF`/`CR` line endings to `LF`.
 
 ## Syntax highlighting
 
@@ -97,13 +117,22 @@ work outside the editor.
   arrows, `Home`/`End`, `Enter`, `Tab`, `Ctrl+W` (delete word back),
   `Ctrl+U` (delete to line start), `Ctrl+H` (backspace), and `Ctrl+R
   {register}` (insert register text). Vim Insert keeps the editor's LSP
-  completion open and runs its trigger detection/refilter path. Replace mode
-  `R` overwrites characters on the line (extending at end of line); `Tab`
-  overwrites the current cell with a tab. `Backspace` restores the immediately
-  preceding Replace overwrite at its recorded position; Enter, Delete, arrow
-  or other position-changing edits clear that replace history so Backspace
-  never restores text at a stale offset. With no pending Replace edit,
-  Backspace deletes a preceding line break (joining lines) or moves back.
+  completion open and runs its trigger detection/refilter path. Standard
+  editor shortcuts also work in Vim mode: `Ctrl+C` copies the visual selection
+  or current line, `Ctrl+X` cuts it, `Ctrl+V` pastes clipboard text (encoded as
+  Insert/Replace events for dot-repeat, or through the unnamed register /
+  visual paste in Normal/Visual modes), and `Ctrl+A` selects the whole buffer
+  (in Insert/Replace for replacement; in Normal/Visual by entering/expanding
+  Visual selection). `Ctrl+Z`/`Ctrl+Y` (`Ctrl+Shift+Z`) undo/redo in
+  Normal/Insert/Replace alongside Vim `u`/`Ctrl+R`; `Ctrl+R` in Insert remains
+  register insert. Replace mode `R` overwrites characters on the line
+  (extending at end of line); `Tab` overwrites the current cell with a tab.
+  `Backspace` restores the immediately preceding Replace overwrite at its
+  recorded position; Enter, Delete, arrow or other position-changing edits
+  clear that replace history so Backspace never restores text at a stale
+  offset. With no pending Replace edit, Backspace deletes a preceding line
+  break (joining lines) or moves back; with an active selection (for example
+  after `Ctrl+A`), Insert/Replace edits replace the selection.
 - **Visual modes**: character and line selection, motions extend the
   selection, `o` swaps ends, `d`/`x`/`c`/`y` act on the selection, `p`/`P`
   replaces it with register text, `>`/`<` indent/outdent, `~`/`u`/`U` change

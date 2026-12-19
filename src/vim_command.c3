@@ -3,6 +3,7 @@ module yun::vim_command;
 import raylib6::rl;
 import std::collections::list;
 import std::io::path;
+import std::math;
 import std::math::geometry;
 import std::core::mem::alloc;
 import yun::theme;
@@ -96,7 +97,7 @@ fn String CommandLine.text_view(&self)
 
 fn void CommandLine.set_text(&self, String text)
 {
-	usz count = text.len > FIELD_MAX ? FIELD_MAX : text.len;
+	usz count = ui::utf8_prefix_len(text, FIELD_MAX);
 	for (usz i = 0; i < count; i++) self.text[i] = text[i];
 	self.len = (int)count;
 	self.cursor = (int)count;
@@ -105,50 +106,75 @@ fn void CommandLine.set_text(&self, String text)
 
 fn void CommandLine.append(&self, int codepoint)
 {
-	if (codepoint < 32 || codepoint > 126 || self.len >= FIELD_MAX) return;
+	if (codepoint < 32 || codepoint == 127 || !ui::utf8_codepoint_valid(codepoint)) return;
+	char[4] encoded;
+	int count = ui::encode_utf8(codepoint, &encoded[0]);
+	if (count <= 0 || self.len + count > FIELD_MAX) return;
 	if (self.cursor < 0) self.cursor = 0;
 	if (self.cursor > self.len) self.cursor = self.len;
-	for (int i = self.len; i > self.cursor; i--)
+	for (int i = self.len - 1; i >= self.cursor; i--)
 	{
-		self.text[i] = self.text[i - 1];
+		self.text[i + count] = self.text[i];
 	}
-	self.text[self.cursor] = (char)codepoint;
-	self.len++;
-	self.cursor++;
+	for (int i = 0; i < count; i++) self.text[self.cursor + i] = encoded[i];
+	self.len += count;
+	self.cursor += count;
 	self.text[self.len] = 0;
 }
 
 fn void CommandLine.backspace(&self)
 {
 	if (self.cursor <= 0 || self.len == 0) return;
-	for (int i = self.cursor - 1; i < self.len - 1; i++)
+	if (self.cursor > self.len) self.cursor = self.len;
+	int start = self.cursor - 1;
+	while (start > 0 && (((int)self.text[start] & 0xC0) == 0x80)) start--;
+	int removed = self.cursor - start;
+	for (int i = self.cursor; i < self.len; i++)
 	{
-		self.text[i] = self.text[i + 1];
+		self.text[i - removed] = self.text[i];
 	}
-	self.len--;
-	self.cursor--;
+	self.len -= removed;
+	self.cursor = start;
 	self.text[self.len] = 0;
 }
 
 fn void CommandLine.delete_forward(&self)
 {
 	if (self.cursor < 0 || self.cursor >= self.len) return;
-	for (int i = self.cursor; i < self.len - 1; i++)
+	int end = self.cursor + 1;
+	while (end < self.len && (((int)self.text[end] & 0xC0) == 0x80)) end++;
+	int removed = end - self.cursor;
+	for (int i = end; i < self.len; i++)
 	{
-		self.text[i] = self.text[i + 1];
+		self.text[i - removed] = self.text[i];
 	}
-	self.len--;
+	self.len -= removed;
 	self.text[self.len] = 0;
 }
 
 fn void CommandLine.left(&self)
 {
-	if (self.cursor > 0) self.cursor--;
+	if (self.cursor <= 0) return;
+	self.cursor--;
+	while (self.cursor > 0 && (((int)self.text[self.cursor] & 0xC0) == 0x80)) self.cursor--;
 }
 
 fn void CommandLine.right(&self)
 {
-	if (self.cursor < self.len) self.cursor++;
+	if (self.cursor >= self.len) return;
+	self.cursor++;
+	while (self.cursor < self.len && (((int)self.text[self.cursor] & 0xC0) == 0x80)) self.cursor++;
+}
+
+fn void CommandLine.paste_text(&self, String text)
+{
+	usz index = 0;
+	while (index < text.len)
+	{
+		int codepoint = 0;
+		if (!ui::decode_utf8_next(text, &index, &codepoint)) break;
+		self.append(codepoint);
+	}
 }
 
 fn void CommandLine.home(&self)
@@ -438,11 +464,24 @@ fn bool CommandLine.update(&self, bool* submitted)
 		return true;
 	}
 
-	int codepoint = rl::get_char_pressed();
-	while (codepoint != 0)
+	bool ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
-		self.append(codepoint);
-		codepoint = rl::get_char_pressed();
+		ZString clip = rl::get_clipboard_text();
+		if (clip) self.paste_text(clip.str_view());
+		while (rl::get_char_pressed() != 0)
+		{
+		}
+		return true;
+	}
+	if (!ctrl)
+	{
+		int codepoint = rl::get_char_pressed();
+		while (codepoint != 0)
+		{
+			self.append(codepoint);
+			codepoint = rl::get_char_pressed();
+		}
 	}
 	return true;
 }
@@ -467,32 +506,30 @@ fn void CommandLine.draw(&self, RLFont font, String prefix)
 	ui::PanelStyle style = ui::modal_style();
 	style.fill = t.panel_bg;
 	ui::panel_draw(rect, style);
-	float pad          = (float)ui::px(10);
-	float caret_offset = 0.0f;
+	float pad    = (float)ui::px(10);
+	float size   = (float)ui::tpx(16);
+	float text_y = rect.y + (rect.height - size) * 0.5f;
+	Rect clip = {
+		.x = rect.x + pad,
+		.y = rect.y,
+		.width = math::max(0.0f, rect.width - pad * 2.0f),
+		.height = rect.height,
+	};
+	float prefix_w = ui::measure_text(font, prefix, size);
+	usz caret_at   = self.cursor < 0 ? 0 : (usz)self.cursor;
+	float caret_x  = prefix_w + ui::measure_text_prefix(font, self.text_view(), size, caret_at);
+	float scroll   = ui::text_scroll_to_caret(caret_x, clip.width - (float)ui::px(2), 0.0f);
 	@pool()
 	{
 		String line = string::format(tmem, "%s%s", prefix, self.text_view());
-		rl::draw_text_ex(
-			font,
-			line.zstr_tcopy(),
-			{ rect.x + pad, rect.y + (rect.height - (float)ui::tpx(16)) * 0.5f },
-			(float)ui::tpx(16),
-			0.0f,
-			t.panel_text
-		);
-		String before = string::format(tmem, "%s%s", prefix, (String)self.text[0:self.cursor]);
-		caret_offset = rl::measure_text_ex(font, before.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
+		ui::text_draw_in_rect(font, line, clip, clip.x - scroll, text_y, size, t.panel_text);
 	};
-	float caret_x = rect.x + pad + caret_offset;
+	caret_x = clip.x - scroll + caret_x;
+	if (caret_x > clip.x + clip.width - 2.0f) caret_x = clip.x + clip.width - 2.0f;
+	if (caret_x < clip.x) caret_x = clip.x;
 	if (ui::caret_visible(rl::get_time(), 1000))
 	{
-		rl::draw_rectangle(
-			(int)caret_x,
-			(int)(rect.y + (rect.height - (float)ui::tpx(16)) * 0.5f),
-			2,
-			(int)ui::tpx(16),
-			t.panel_caret
-		);
+		rl::draw_rectangle((int)caret_x, (int)text_y, 2, (int)size, t.panel_caret);
 	}
 }
 
