@@ -195,6 +195,8 @@ fn FileCard* Project.focused_editable_card(&self)
 fn void Project.commit_card_edit(&self, FileCard* card)
 {
 	if (!card) return;
+	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+	if (card.selection_anchor > card.buffer.length()) card.selection_anchor = card.buffer.length();
 	card.dirty = true;
 	if (card.highlight) card.highlight.mark_dirty();
 	if (card.view) markdown::view_mark_dirty(card.view);

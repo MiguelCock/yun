@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 138);
+	assert(command_count() == 139);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -307,7 +307,13 @@ fn void test_console_commands()
 	assert(find.shortcut.compare_to("Ctrl+F") == 0);
 	assert(command_name(CommandId.CONSOLE_FIND).compare_to("console_find") == 0);
 	assert(command_enabled(CommandId.CONSOLE_RUN, true, true));
+	CommandDef focus_path = command_def(CommandId.CONSOLE_FOCUS_PATH);
+	assert(focus_path.shortcut.compare_to("Ctrl+Shift+L") == 0);
+	assert(focus_path.contexts == CTX_CONSOLE);
+	assert(command_name(CommandId.CONSOLE_FOCUS_PATH).compare_to("console_focus_path") == 0);
+	assert(command_enabled(CommandId.CONSOLE_FOCUS_PATH, true, true));
 }
+
 fn void test_editor_parity_command_defs()
 {
 	assert(command_def(CommandId.SELECT_ALL).contexts == CTX_EDIT);

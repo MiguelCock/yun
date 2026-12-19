@@ -464,6 +464,13 @@ fn void test_console_settings_defaults()
 	assert(spec(SettingId.CONSOLE_NOTIFY).fallback.s.compare_to("failure") == 0);
 	assert(spec(SettingId.CONSOLE_PERSIST_HISTORY).fallback.b);
 	assert(spec(SettingId.CONSOLE_RESTORE_SESSIONS).fallback.b);
+	assert(spec(SettingId.CONSOLE_PTY).fallback.b);
+	assert(spec(SettingId.CONSOLE_PTY).description.contains("persistent PTY"));
+	assert(spec(SettingId.CONSOLE_SHELL).kind == SettingKind.STRING);
+	assert(spec(SettingId.CONSOLE_SHELL).fallback.s.len == 0);
+	assert(page_for(SettingId.CONSOLE_SHELL) == SettingPage.CONSOLE);
+	assert(group_for(SettingId.CONSOLE_PTY).compare_to("Terminal") == 0);
+	assert(group_for(SettingId.CONSOLE_SHELL).compare_to("Terminal") == 0);
 }
 fn void test_git_settings_defaults()
 {

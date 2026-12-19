@@ -42,7 +42,9 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
   arrowhead size, hover tolerance, rescan debounce, workers, line style.
 - `search` — file-size/match/result limits, workers, debounce, preview length.
 - `console` — output/history limits, panel height, auto-scroll, ANSI colors,
-  headers, clear-on-run, kill-on-close, notifications, persistence, PTY.
+  headers, clear-on-run, kill-on-close, notifications, persistence, interactive
+  terminal (`pty`, enabled by default on supported platforms), and shell
+  executable (`shell`, empty auto-detects `$SHELL` or a platform shell).
 - `git` — binary, auto-refresh and debounce, discard confirmation, remote.
 - `lsp` — language-id to server command mapping.
 - `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).

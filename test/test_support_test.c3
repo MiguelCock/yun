@@ -233,10 +233,10 @@ fn void test_reset_settings_and_subsystems()
 		assert(editor::text_scale() == 1.0f);
 
 		console::ConsoleSettings con = console::settings();
-		con.pty = true;
+		con.pty = !console::PTY_SUPPORTED;
 		console::set_settings(con);
 		test_support::reset_console();
-		assert(!console::settings().pty);
+		assert(console::settings().pty == console::PTY_SUPPORTED);
 
 		git::GitSettings gs = git::settings();
 		gs.debounce_ms = 0;

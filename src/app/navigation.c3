@@ -7,6 +7,7 @@ import yun::canvas;
 import yun::card;
 import yun::commands;
 import yun::editor;
+import yun::findbar;
 import yun::hover;
 import yun::keymap;
 import yun::lsp;
@@ -349,4 +350,10 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 	Rect screen = editor::world_rect_to_screen(caret, canvas.camera);
 	info.anchor = { screen.x, screen.y + screen.height };
 	return info;
+}
+
+fn void mark_buffer_changed(project::Project* project, findbar::FindBar* find_bar, editor::EditorMetrics metrics)
+{
+	project.finish_edit(metrics);
+	if (find_bar) find_bar.mark_dirty();
 }

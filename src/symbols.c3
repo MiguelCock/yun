@@ -108,7 +108,7 @@ struct Symbols
 	String root;
 	// overlay
 	bool open;
-	char[QUERY_MAX] query;
+	char[QUERY_MAX + 1] query;
 	usz query_len;
 	List{SymbolRef} matches;
 	bool dirty;
@@ -1166,25 +1166,37 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 
 	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
-		if (self.query_len > 0)
+		usz before = self.query_len;
+		ui::field_text_backspace_sz(&self.query[0], &self.query_len);
+		if (self.query_len != before) self.dirty = true;
+	}
+	bool ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+	{
+		self.consumed = true;
+		ZString clip = rl::get_clipboard_text();
+		if (clip)
 		{
-			self.query_len--;
-			self.query[self.query_len] = 0;
-			self.dirty = true;
+			if (ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view()) > 0)
+			{
+				self.dirty = true;
+			}
+		}
+		while (rl::get_char_pressed() != 0)
+		{
 		}
 	}
-
-	int codepoint = rl::get_char_pressed();
-	while (codepoint != 0)
+	if (!ctrl)
 	{
-		if (codepoint >= 32 && codepoint <= 126 && self.query_len < QUERY_MAX)
+		int codepoint = rl::get_char_pressed();
+		while (codepoint != 0)
 		{
-			self.query[self.query_len] = (char)codepoint;
-			self.query_len++;
-			self.query[self.query_len] = 0;
-			self.dirty = true;
+			if (ui::field_text_append_sz(&self.query[0], &self.query_len, QUERY_MAX, codepoint))
+			{
+				self.dirty = true;
+			}
+			codepoint = rl::get_char_pressed();
 		}
-		codepoint = rl::get_char_pressed();
 	}
 
 	if (self.dirty) self.refilter();

@@ -10,6 +10,7 @@ import std::math;
 import yun::input;
 import yun::keymap;
 import yun::project;
+import yun::text;
 
 extern fn void* glfw_get_current_context() @cname("glfwGetCurrentContext");
 extern fn void glfw_set_time(double time) @cname("glfwSetTime");
@@ -42,6 +43,7 @@ enum InputScriptCommandKind : int
 	ASSERT_FOCUSED,
 	ASSERT_OVERLAY,
 	ASSERT_THEME,
+	ASSERT_CONTENT,
 	QUIT,
 }
 
@@ -272,7 +274,28 @@ fn bool input_script_state_key_valid(String key)
 	) || input_script_equals_ci(
 		key,
 		"folders"
-	) || input_script_equals_ci(key, "notifications") || input_script_equals_ci(key, "zoom");
+	) || input_script_equals_ci(
+		key,
+		"notifications"
+	) || input_script_equals_ci(
+		key,
+		"zoom"
+	) || input_script_equals_ci(
+		key,
+		"focused_dirty"
+	) || input_script_equals_ci(
+		key,
+		"findbar_open"
+	) || input_script_equals_ci(
+		key,
+		"find_query"
+	) || input_script_equals_ci(
+		key,
+		"find_replace"
+	) || input_script_equals_ci(
+		key,
+		"find_replace_field"
+	) || input_script_equals_ci(key, "find_current") || input_script_equals_ci(key, "find_total");
 }
 
 fn bool input_script_state_key_is_int(String key)
@@ -289,7 +312,21 @@ fn bool input_script_state_key_is_int(String key)
 	) || input_script_equals_ci(
 		key,
 		"cards"
-	) || input_script_equals_ci(key, "folders") || input_script_equals_ci(key, "notifications");
+	) || input_script_equals_ci(
+		key,
+		"folders"
+	) || input_script_equals_ci(
+		key,
+		"notifications"
+	) || input_script_equals_ci(key, "find_current") || input_script_equals_ci(key, "find_total");
+}
+
+fn bool input_script_state_key_is_bool(String key)
+{
+	return input_script_equals_ci(
+		key,
+		"focused_dirty"
+	) || input_script_equals_ci(key, "findbar_open") || input_script_equals_ci(key, "find_replace_field");
 }
 
 fn bool input_script_snapshot_name_valid(String name)
@@ -1030,6 +1067,44 @@ fn InputScriptParseResult input_script_parse(Allocator allocator, String source)
 					};
 					input_script_command_push(&script, assert_cmd);
 				}
+				else if (input_script_equals_ci(kind_token, "content"))
+				{
+					usz rest_start = pos;
+					while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t')) rest_start++;
+					String raw  = input_script_trim(line[rest_start:line.len - rest_start]);
+					String text = "";
+					if (raw.len == 0)
+					{
+						return input_script_parse_fail(allocator, &script, line_number, "assert content requires text");
+					}
+					if (raw[0] == '"')
+					{
+						if (raw.len < 2 || raw[^1] != '"')
+						{
+							return input_script_parse_fail(
+								allocator,
+								&script,
+								line_number,
+								"unterminated quoted content"
+							);
+						}
+						String error = "";
+						if (!input_script_unescape(allocator, raw[1:raw.len - 2], &text, &error))
+						{
+							return input_script_parse_fail(allocator, &script, line_number, error);
+						}
+					}
+					else
+					{
+						text = raw.copy(allocator);
+					}
+					InputScriptCommand assert_cmd = {
+						.kind = ASSERT_CONTENT,
+						.line = line_number,
+						.text = text,
+					};
+					input_script_command_push(&script, assert_cmd);
+				}
 				else if (input_script_equals_ci(kind_token, "state"))
 				{
 					String key;
@@ -1057,7 +1132,20 @@ fn InputScriptParseResult input_script_parse(Allocator allocator, String source)
 					{
 						return input_script_parse_fail(allocator, &script, line_number, "unknown state key");
 					}
-					if (input_script_state_key_is_int(key))
+					if (input_script_state_key_is_bool(key))
+					{
+						bool parsed = false;
+						if (!input_script_parse_bool(value, &parsed))
+						{
+							return input_script_parse_fail(
+								allocator,
+								&script,
+								line_number,
+								"state value must be on or off"
+							);
+						}
+					}
+					else if (input_script_state_key_is_int(key))
 					{
 						int parsed = 0;
 						if (!input_script_parse_number_int(value, &parsed))
@@ -1260,6 +1348,28 @@ fn bool input_script_assert_card_value(
 	return true;
 }
 
+fn bool input_script_assert_bool_value(Allocator allocator, bool actual, String expected, String label, String* error)
+{
+	bool parsed = false;
+	if (!input_script_parse_bool(expected, &parsed))
+	{
+		*error = string::format(allocator, "%s expected on or off, got '%s'", label, expected);
+		return false;
+	}
+	if (parsed != actual)
+	{
+		*error = string::format(
+			allocator,
+			"%s expected %s, got %s",
+			label,
+			parsed ? "on" : "off",
+			actual ? "on" : "off"
+		);
+		return false;
+	}
+	return true;
+}
+
 fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, InputScriptCommand* cmd, String* error)
 {
 	*error = "";
@@ -1277,6 +1387,21 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 			{
 				*error = string::format(allocator, "theme expected '%s', got '%s'", cmd.value, snap.theme);
 				return false;
+			}
+			return true;
+		case ASSERT_CONTENT:
+			if (!snap.has_focused_buffer || !snap.focused_buffer)
+			{
+				*error = "content requires a focused buffer";
+				return false;
+			}
+			{
+				String actual = snap.focused_buffer.slice(0, snap.focused_buffer.length(), allocator);
+				if (actual.compare_to(cmd.text) != 0)
+				{
+					*error = string::format(allocator, "content expected '%s', got '%s'", cmd.text, actual);
+					return false;
+				}
 			}
 			return true;
 		case ASSERT_SELECTED:
@@ -1399,6 +1524,78 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 					"state notifications",
 					error
 				);
+			}
+			if (input_script_equals_ci(cmd.name, "focused_dirty"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.focused_dirty,
+					cmd.value,
+					"state focused_dirty",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "findbar_open"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.findbar_open,
+					cmd.value,
+					"state findbar_open",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "find_replace_field"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.find_replace_field,
+					cmd.value,
+					"state find_replace_field",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "find_query"))
+			{
+				if (snap.find_query.compare_to(cmd.value) != 0)
+				{
+					*error = string::format(
+						allocator,
+						"state find_query expected '%s', got '%s'",
+						cmd.value,
+						snap.find_query
+					);
+					return false;
+				}
+				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "find_replace"))
+			{
+				if (snap.find_replace.compare_to(cmd.value) != 0)
+				{
+					*error = string::format(
+						allocator,
+						"state find_replace expected '%s', got '%s'",
+						cmd.value,
+						snap.find_replace
+					);
+					return false;
+				}
+				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "find_current"))
+			{
+				return input_script_assert_int_value(
+					allocator,
+					snap.find_current,
+					cmd.value,
+					"state find_current",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "find_total"))
+			{
+				return input_script_assert_int_value(allocator, snap.find_total, cmd.value, "state find_total", error);
 			}
 			if (input_script_equals_ci(cmd.name, "selected_name"))
 			{
@@ -1717,6 +1914,7 @@ fn bool input_script_execute_command(App* app, project::Project* project, InputS
 		case ASSERT_FOCUSED:
 		case ASSERT_OVERLAY:
 		case ASSERT_THEME:
+		case ASSERT_CONTENT:
 			return input_script_run_assert(app, project, cmd);
 		case WAIT:
 			g_input_script.wait_remaining = cmd.count;

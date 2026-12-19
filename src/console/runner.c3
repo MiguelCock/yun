@@ -7,6 +7,8 @@ import std::os::env;
 import std::os::posix;
 import std::os::process;
 
+faultdef CONSOLE_SPAWN_FAILED;
+
 enum ConsoleStatus : int
 {
 	IDLE,
@@ -86,6 +88,7 @@ fn String console_posix_command(Allocator allocator, String root, String command
 
 fn String console_windows_command(Allocator allocator, String root, String command)
 {
+	if (!console_cmd_value_safe(root)) return "";
 	return string::format(allocator, "chcp 65001 >nul & cd /D \"%s\" && %s", root, command);
 }
 
@@ -100,6 +103,7 @@ fn Process? console_spawn(String root, String command, bool group)
 		String wrapped = "";
 		$if env::WIN32:
 			wrapped = console_windows_command(tmem, root, command);
+			if (wrapped.len == 0) return CONSOLE_SPAWN_FAILED~;
 			argv.push("cmd");
 			argv.push("/C");
 		$else
@@ -172,6 +176,16 @@ fn bool ConsoleRunner.start(&self, ConsoleBuffer* output, String root, String co
 	return self.start_display(output, root, command, command);
 }
 
+fn bool console_runner_root_supported(String root)
+{
+	$if env::WIN32:
+		return console_cmd_value_safe(root);
+	$else
+		(void)root;
+		return true;
+	$endif
+}
+
 fn bool ConsoleRunner.start_display(&self, ConsoleBuffer* output, String root, String command, String display)
 {
 	if (self.running()) return false;
@@ -183,6 +197,22 @@ fn bool ConsoleRunner.start_display(&self, ConsoleBuffer* output, String root, S
 	self.exit_code = 0;
 	self.kill_requested = false;
 	if (output) output.append_command(display);
+	if (!console_runner_root_supported(root))
+	{
+		self.status = ConsoleStatus.FAILED;
+		self.notify_pending = true;
+		self.notify_code = -1;
+		self.notify_status = ConsoleStatus.FAILED;
+		self.exit_code = -1;
+		self.error = "Working directory contains characters unsafe for cmd".copy(self.allocator);
+		if (output)
+		{
+			output.append_stderr(self.error);
+			output.append_stderr("\n");
+			output.flush();
+		}
+		return false;
+	}
 
 	bool grouped = false;
 	$if !env::WIN32:

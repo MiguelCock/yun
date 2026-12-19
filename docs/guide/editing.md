@@ -33,7 +33,7 @@ reload it or keep your buffer.
 - Comments: `Ctrl+/` toggles line comments using the language's token
   (`//`, `#`, `--`, `%`, or a block-comment fallback such as `<!-- -->`);
   `Shift+Alt+A` toggles block comments when the language has them
-- Find/replace in file: `Ctrl+F` / `Ctrl+H`
+- Find/replace in file: `Ctrl+F` / `Ctrl+H` (replace current/all updates the card and is undoable)
 
 `editor.auto_closing_pairs` (on by default) inserts matching `()` `[]` `{}`
 `""` `''` and backticks, skips over an existing closer, wraps selections,

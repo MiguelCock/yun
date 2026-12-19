@@ -104,6 +104,7 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.CONSOLE_WORD_RIGHT:
 		case CommandId.CONSOLE_DELETE_WORD_BACK:
 		case CommandId.CONSOLE_DELETE_WORD_FORWARD:
+		case CommandId.CONSOLE_FOCUS_PATH:
 		case CommandId.QUIT:
 			return true;
 		case CommandId.GO_TO_DEFINITION:

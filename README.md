@@ -110,8 +110,10 @@ More clips — editing, search, console, and top-bar chrome — are in the
   Connections. See [docs/imports.md](docs/imports.md).
 - **Git** — status, stage/unstage, commit/amend, inline and side-by-side diffs,
   hunk staging, branches, fetch/pull/push/sync, conflict resolution, and history.
-- **Console** — command runner, ANSI output, history/completion, sessions,
-  run profiles, and an optional persistent PTY terminal (ConPTY on Windows).
+- **Console** — persistent interactive PTY terminal (ConPTY on Windows) with
+  shell auto-detection, editable cwd path bar, OSC cwd/title tracking,
+  scrollback/find/selection, sessions, run profiles, and a one-shot command
+  runner fallback with ANSI output and history/completion.
 - **LSP** — hover, definition, completion, diagnostics, symbols, references,
   rename, code actions, signature help, semantic tokens, and inlay hints.
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
