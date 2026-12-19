@@ -1977,3 +1977,126 @@ fn void test_ai_acp_client_cancel_session_permissions_write_failure_safe()
 		assert(!tracker.has_leaks());
 	};
 }
+fn void test_ai_acp_client_timeout_two_prompts_write_failure_safe()
+{
+	@pool()
+	{
+		FakeTransport ft;
+		fake::fake_init(&ft, mem);
+		defer fake::fake_free(&ft);
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator tracked = &tracker;
+		{
+			AcpClient client;
+			client.init(tracked, "fake-agent", "/workspace");
+			assert(client.attach(fake::fake_transport(&ft)));
+			client.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}"
+			);
+			AiEvent event;
+			assert(client.take_event(&event));
+			assert(event.kind == AiEventKind.INITIALIZED);
+			event.destroy(client.allocator);
+			assert(client.create_session().active());
+			client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-A\"}}");
+			assert(client.take_event(&event));
+			event.destroy(client.allocator);
+			assert(client.create_session().active());
+			client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"sessionId\":\"sess-B\"}}");
+			assert(client.take_event(&event));
+			event.destroy(client.allocator);
+			AiLimits limits = ai_default_limits();
+			limits.request_timeout_ms = 100;
+			client.set_limits(limits);
+			assert(client.pump(0) == 0);
+			AiRequestRef prompt_a = client.prompt_for_session("sess-A", "a");
+			AiRequestRef prompt_b = client.prompt_for_session("sess-B", "b");
+			assert(prompt_a.active() && prompt_b.active());
+			assert(client.pending.len() == 2);
+			fake::fake_clear_written(&ft);
+			ft.fail_write = true;
+			(void)client.pump(150);
+			assert(client.pending.len() == 0);
+			assert(client.pending_permissions.len() == 0);
+			assert(client.tool_cache.len() == 0);
+			assert(client.status == AcpStatus.ERROR);
+			bool saw_timeout_b       = false;
+			bool saw_remaining_error = false;
+			int errors               = 0;
+			while (client.take_event(&event))
+			{
+				if (event.kind == AiEventKind.ERROR)
+				{
+					errors++;
+					if (event.error.kind == AiErrorKind.TIMEOUT && event.request_id == prompt_b.id)
+					{
+						saw_timeout_b = true;
+					}
+					if (event.request_id == prompt_a.id) saw_remaining_error = true;
+				}
+				event.destroy(client.allocator);
+			}
+			assert(errors >= 2);
+			assert(saw_timeout_b);
+			assert(saw_remaining_error);
+			client.destroy();
+		}
+		assert(!tracker.has_leaks());
+	};
+}
+
+fn void test_ai_acp_client_timeout_multiple_prompts_expire()
+{
+	@pool()
+	{
+		FakeTransport ft;
+		fake::fake_init(&ft, mem);
+		defer fake::fake_free(&ft);
+		AcpClient client;
+		client.init(mem, "fake-agent", "/workspace");
+		defer client.destroy();
+		assert(client.attach(fake::fake_transport(&ft)));
+		client.handle_line(
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}"
+		);
+		AiEvent event;
+		assert(client.take_event(&event));
+		event.destroy(client.allocator);
+		assert(client.create_session().active());
+		client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-A\"}}");
+		assert(client.take_event(&event));
+		event.destroy(client.allocator);
+		assert(client.create_session().active());
+		client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"sessionId\":\"sess-B\"}}");
+		assert(client.take_event(&event));
+		event.destroy(client.allocator);
+		AiLimits limits = ai_default_limits();
+		limits.request_timeout_ms = 100;
+		client.set_limits(limits);
+		assert(client.pump(0) == 0);
+		AiRequestRef prompt_a = client.prompt_for_session("sess-A", "a");
+		AiRequestRef prompt_b = client.prompt_for_session("sess-B", "b");
+		assert(prompt_a.active() && prompt_b.active());
+		fake::fake_clear_written(&ft);
+		(void)client.pump(150);
+		assert(client.pending.len() == 0);
+		assert(client.status == AcpStatus.READY);
+		assert(fake::fake_written_count(&ft, "\"method\":\"session/cancel\"") == 2);
+		assert(fake::fake_written_count(&ft, "sess-A") == 1);
+		assert(fake::fake_written_count(&ft, "sess-B") == 1);
+		bool saw_a = false;
+		bool saw_b = false;
+		while (client.take_event(&event))
+		{
+			if (event.kind == AiEventKind.ERROR && event.error.kind == AiErrorKind.TIMEOUT)
+			{
+				if (event.request_id == prompt_a.id) saw_a = true;
+				if (event.request_id == prompt_b.id) saw_b = true;
+			}
+			event.destroy(client.allocator);
+		}
+		assert(saw_a && saw_b);
+	};
+}

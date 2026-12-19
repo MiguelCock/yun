@@ -53,17 +53,29 @@ fn void AcpClient.schedule_restart(&self, long now_ms)
 fn void AcpClient.check_timeouts(&self, long now_ms)
 {
 	if (self.limits.request_timeout_ms <= 0) return;
-	for (sz i = self.pending.len(); i > 0; i--)
+	for (sz i = 0; i < self.pending.len(); i++)
 	{
-		sz index            = i - 1;
-		AcpPending* pending = &self.pending[index];
+		AcpPending* pending = &self.pending[i];
 		if (!pending.deadline_set)
 		{
 			pending.deadline_ms = now_ms + self.limits.request_timeout_ms;
 			pending.deadline_set = true;
-			continue;
 		}
-		if (now_ms < pending.deadline_ms) continue;
+	}
+	while (true)
+	{
+		sz index = -1;
+		for (sz i = self.pending.len(); i > 0; i--)
+		{
+			sz candidate            = i - 1;
+			AcpPending* candidate_p = &self.pending[candidate];
+			if (now_ms >= candidate_p.deadline_ms)
+			{
+				index = candidate;
+				break;
+			}
+		}
+		if (index < 0) break;
 		AcpPending entry = self.pending[index];
 		self.pending.remove_at(index);
 		if (entry.method.compare_to("initialize") == 0)

@@ -93,8 +93,8 @@ fn void acp_parse_tool_raw_metadata(Allocator allocator, Object* params, AcpTool
 				if (acp_obj_string(item, "path", &value) && value.len > 0)
 				{
 					out.path = acp_tool_raw_take(allocator, value, &remaining);
+					if (out.path.len > 0) break;
 				}
-				break;
 			}
 		}
 	}

@@ -1997,3 +1997,96 @@ fn void test_ai_panel_permission_cache_enrichment_raw_keys_prompt_again()
 		assert(fourth_req.rule_key.compare_to(panel.allowed_rules.get(1)) != 0);
 	};
 }
+fn void test_ai_panel_permission_cache_diff_path_enrichment()
+{
+	@pool()
+	{
+		FakeTransport transport;
+		fake::fake_init(&transport, mem);
+		defer fake::fake_free(&transport);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "fake-agent", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/workspace");
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		service.acp_client()
+			.handle_line("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}");
+		AiEvent ignored = { };
+		assert(service.take_acp_event(&ignored));
+		ignored.destroy(mem);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "A") == 0);
+		AiPanelSession* session = panel.session_at(0);
+		session.remote_session_id = "sess-1".copy(mem);
+		session.acp_generation = service.acp_client().generation;
+		session.service_epoch = service.runtime_epoch;
+		session.streaming = true;
+
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-diff-a\",\"title\":\"Diff sk-title1111111111\",\"kind\":\"edit\",\"content\":[{\"type\":\"diff\"},{\"type\":\"diff\",\"path\":\"/workspace/sk-diffpath1111111111\"}]}}}"
+			);
+		panel.pump_and_consume(&service, 1000);
+		assert(service.acp_client().tool_cache.len() == 1);
+		AcpToolCacheEntry* cached = service.acp_client().tool_cache_find("sess-1", "call-diff-a");
+		assert(cached != null);
+		assert(cached.raw_path.compare_to("/workspace/sk-diffpath1111111111") == 0);
+		assert(!cached.path.contains("sk-diffpath1111111111"));
+		assert(cached.path.contains("[REDACTED]"));
+		assert(session.entries.len() >= 1);
+		assert(session.entries.get(session.entries.len() - 1).path.compare_to(cached.path) == 0);
+
+		String options = "\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"},{\"optionId\":\"allow-session\",\"name\":\"Allow session\",\"kind\":\"allow_always\"},{\"optionId\":\"deny\",\"name\":\"Deny\",\"kind\":\"reject_once\"}]";
+		String first = string::format(
+			tmem,
+			"{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-diff-a\"},%s}}",
+			options
+		);
+		service.acp_client().handle_line(first);
+		panel.pump_and_consume(&service, 1001);
+		assert(panel.permissions.len() == 1);
+		AcpPermissionRequest* first_req = panel.permissions.get(0).request;
+		assert(first_req.classification == AcpPermissionKind.WRITE_FILE);
+		assert(!first_req.path.contains("sk-diffpath1111111111"));
+		assert(first_req.path.contains("[REDACTED]"));
+		assert(first_req.path.compare_to(cached.path) == 0);
+		fake::fake_clear_written(&transport);
+		assert(panel.respond_selected_permission(&service, AiPermissionChoice.ALLOW_SESSION, 1002));
+		assert(panel.allowed_rules.len() == 1);
+		assert(fake::fake_written_count(&transport, "\"optionId\":\"allow-session\"") == 1);
+
+		fake::fake_clear_written(&transport);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-diff-b\",\"title\":\"Diff sk-title2222222222\",\"kind\":\"edit\",\"content\":[{\"type\":\"diff\"},{\"type\":\"diff\",\"path\":\"/workspace/sk-diffpath2222222222\"}]}}}"
+			);
+		panel.pump_and_consume(&service, 1003);
+		AcpToolCacheEntry* cached_b = service.acp_client().tool_cache_find("sess-1", "call-diff-b");
+		assert(cached_b != null);
+		assert(cached_b.raw_path.compare_to("/workspace/sk-diffpath2222222222") == 0);
+		assert(session.entries.get(session.entries.len() - 1).path.compare_to(cached_b.path) == 0);
+		String second = string::format(
+			tmem,
+			"{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-diff-b\"},%s}}",
+			options
+		);
+		service.acp_client().handle_line(second);
+		panel.pump_and_consume(&service, 1004);
+		assert(panel.permissions.len() == 1);
+		assert(panel.allowed_rules.len() == 1);
+		assert(transport.written.len() == 0);
+		AcpPermissionRequest* second_req = panel.permissions.get(0).request;
+		assert(!second_req.path.contains("sk-diffpath2222222222"));
+		assert(second_req.path.compare_to(cached_b.path) == 0);
+		assert(second_req.rule_key.compare_to(panel.allowed_rules.get(0)) != 0);
+	};
+}
