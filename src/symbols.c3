@@ -108,7 +108,7 @@ struct Symbols
 	String root;
 	// overlay
 	bool open;
-	char[QUERY_MAX] query;
+	char[QUERY_MAX + 1] query;
 	usz query_len;
 	List{SymbolRef} matches;
 	bool dirty;

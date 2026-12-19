@@ -573,11 +573,12 @@ fn void test_input_script_find_replace_asset_parses()
 			return;
 		}
 		defer parsed.script.destroy();
-		bool saw_query            = false;
-		bool saw_replace          = false;
-		bool saw_replaced_content = false;
-		bool saw_undone_content   = false;
-		bool saw_dirty            = false;
+		bool saw_query              = false;
+		bool saw_replace            = false;
+		bool saw_replaced_content   = false;
+		bool saw_undone_content     = false;
+		bool saw_dirty              = false;
+		bool saw_next_after_replace = false;
 		for (sz i = 0; i < parsed.script.commands.len(); i++)
 		{
 			InputScriptCommand cmd = parsed.script.commands[i];
@@ -590,14 +591,18 @@ fn void test_input_script_find_replace_asset_parses()
 			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
 				"focused_dirty"
 			) == 0 && cmd.value.compare_to("on") == 0) saw_dirty = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"find_current"
+			) == 0 && cmd.value.compare_to("1") == 0) saw_next_after_replace = true;
 			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT && cmd.text.compare_to(
-				"# hi\n\nhello again\n"
+				"# hi\n\nhello again\n\nhello once more\n"
 			) == 0) saw_replaced_content = true;
 			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT && cmd.text.compare_to(
-				"# hello\n\nhello again\n"
+				"# hello\n\nhello again\n\nhello once more\n"
 			) == 0) saw_undone_content = true;
 		}
 		assert(saw_query && saw_replace && saw_replaced_content && saw_undone_content && saw_dirty);
+		assert(saw_next_after_replace);
 	};
 }
 fn void test_input_script_topbar_focus_asset_parses()

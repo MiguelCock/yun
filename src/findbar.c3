@@ -215,30 +215,71 @@ fn void FindBar.mark_dirty(&self)
 	self.needs_search = true;
 }
 
-fn bool FindBar.replace_current(&self, PieceTable* table, History* history, double now)
+fn void remap_find_position(usz* position, usz start, usz old_len, usz new_len)
+{
+	usz pos = *position;
+	if (pos <= start) return;
+	if (pos < start + old_len)
+	{
+		*position = start + new_len;
+		return;
+	}
+	*position = pos - old_len + new_len;
+}
+
+fn bool FindBar.replace_current(
+	&self,
+	PieceTable* table,
+	History* history,
+	double now,
+	usz* cursor = null,
+	usz* selection_anchor = null
+)
 {
 	if (self.total == 0 || self.needs_search) return false;
-	usz start = self.current_start();
-	find::replace_at(table, history, start, self.query_view().len, self.replace_view(), now);
+	usz start       = self.current_start();
+	usz query_len   = self.query_view().len;
+	usz replace_len = self.replace_view().len;
+	find::replace_at(table, history, start, query_len, self.replace_view(), now);
+	if (cursor) remap_find_position(cursor, start, query_len, replace_len);
+	if (selection_anchor) remap_find_position(selection_anchor, start, query_len, replace_len);
 	self.needs_search = true;
 	return true;
 }
 
-fn usz FindBar.replace_all(&self, PieceTable* table, History* history, double now)
+fn usz FindBar.replace_all(
+	&self,
+	PieceTable* table,
+	History* history,
+	double now,
+	usz* cursor = null,
+	usz* selection_anchor = null
+)
 {
 	if (self.query_len == 0) return 0;
-	usz replaced = find::replace_all(
+	List{usz} matches;
+	matches.init(self.allocator);
+	defer matches.free();
+	(void)find::collect_matches(
 		table,
-		history,
 		self.query_view(),
-		self.replace_view(),
 		self.case_sensitive,
 		self.whole_word,
 		find::MATCH_COUNT_CAP,
-		now
+		&matches
 	);
+	usz query_len   = self.query_view().len;
+	usz replace_len = self.replace_view().len;
+	history.break_coalescing();
+	for (sz i = matches.len(); i > 0; i--)
+	{
+		usz start = matches[i - 1];
+		(void)history.replace(table, start, query_len, self.replace_view(), now);
+		if (cursor) remap_find_position(cursor, start, query_len, replace_len);
+		if (selection_anchor) remap_find_position(selection_anchor, start, query_len, replace_len);
+	}
 	self.needs_search = true;
-	return replaced;
+	return (usz)matches.len();
 }
 
 fn Rect FindBar.bar_rect(&self, Rect card_rect, EditorMetrics metrics)
@@ -260,7 +301,9 @@ fn int FindBar.update(
 	bool content_changed,
 	usz* out_reveal,
 	bool* out_replaced,
-	bool* out_jumped
+	bool* out_jumped,
+	usz* cursor = null,
+	usz* selection_anchor = null
 )
 {
 	*out_reveal = 0;
@@ -296,7 +339,7 @@ fn int FindBar.update(
 	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_current(table, history, now))
+		if (self.replace_current(table, history, now, cursor, selection_anchor))
 		{
 			self.needs_search = true;
 			*out_replaced = true;
@@ -305,7 +348,7 @@ fn int FindBar.update(
 	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_all(table, history, now) > 0) *out_replaced = true;
+		if (self.replace_all(table, history, now, cursor, selection_anchor) > 0) *out_replaced = true;
 	}
 	if (keymap.pressed((int)commands::CommandId.FIND_PREV, commands::CTX_FIND))
 	{

@@ -693,6 +693,36 @@ fn void test_field_text_utf8_and_paste_helpers()
 	assert(field_text_paste(&small[0], &small_len, 3, "abé") == 2);
 	assert(small_len == 2 && small[2] == 0);
 
+	char[6] sentinel = { 'a', 'b', 'c', 'd', 'X', 'Y' };
+	int sentinel_len = 0;
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '1'));
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '2'));
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '3'));
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '4'));
+	assert(sentinel_len == 4);
+	assert(sentinel[4] == 0 && sentinel[5] == 'Y');
+	assert(!field_text_append(&sentinel[0], &sentinel_len, 4, '5'));
+	assert(sentinel_len == 4 && sentinel[4] == 0 && sentinel[5] == 'Y');
+
+	char[6] trunc = { 'a', 'b', 0, 0, 'P', 'Q' };
+	int trunc_len = 2;
+	assert(field_text_paste(&trunc[0], &trunc_len, 3, "😀a") == 0);
+	assert(trunc_len == 2 && trunc[0] == 'a' && trunc[1] == 'b' && trunc[2] == 0);
+	assert(trunc[3] == 0 && trunc[4] == 'P' && trunc[5] == 'Q');
+	assert(field_text_paste(&trunc[0], &trunc_len, 3, "é") == 0);
+	assert(trunc_len == 2);
+	assert(field_text_paste(&trunc[0], &trunc_len, 3, "c") == 1);
+	assert(trunc_len == 3 && trunc[2] == 'c' && trunc[3] == 0);
+	assert(trunc[4] == 'P' && trunc[5] == 'Q');
+
+	char[8] prefix_buf = { 0, 0, 0, 0, 0, 0, 0, 0 };
+	int prefix_len     = 0;
+	assert(field_text_paste(&prefix_buf[0], &prefix_len, 5, "aé😀z") == 2);
+	assert(prefix_len == 3);
+	assert(((String)prefix_buf[0:prefix_len]).compare_to("aé") == 0);
+	assert(prefix_buf[prefix_len] == 0);
+	assert(prefix_buf[4] == 0);
+
 	assert(utf8_prefix_len("", 4) == 0);
 	assert(utf8_prefix_len("abc", 2) == 2);
 	assert(utf8_prefix_len("é", 0) == 0);

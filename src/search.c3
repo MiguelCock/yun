@@ -110,9 +110,9 @@ struct Search
 {
 	Allocator allocator;
 	bool open;
-	char[QUERY_MAX] query;
+	char[QUERY_MAX + 1] query;
 	usz query_len;
-	char[QUERY_MAX] replacement;
+	char[QUERY_MAX + 1] replacement;
 	usz replace_len;
 	bool replace_open;
 	int field;

@@ -220,6 +220,10 @@ fn bool decode_utf8_next(String text, usz* index, int* codepoint)
 	return true;
 }
 
+<*
+ Append one printable UTF-8 codepoint to a NUL-terminated field buffer.
+ `capacity` is the maximum byte length excluding the trailing NUL; `buffer` must have at least `capacity + 1` bytes.
+*>
 fn bool field_text_append(char* buffer, int* len, int capacity, int codepoint)
 {
 	if (codepoint < 32 || codepoint == 127 || !utf8_codepoint_valid(codepoint)) return false;
@@ -253,7 +257,14 @@ fn int field_text_paste(char* buffer, int* len, int capacity, String text)
 			index = start + 1;
 			continue;
 		}
-		if (field_text_append(buffer, len, capacity, codepoint)) appended++;
+		if (codepoint < 32 || codepoint == 127) continue;
+		char[4] encoded;
+		int count = encode_utf8(codepoint, &encoded[0]);
+		if (count <= 0 || *len < 0 || *len + count > capacity) break;
+		for (int i = 0; i < count; i++) buffer[*len + i] = encoded[i];
+		*len += count;
+		buffer[*len] = 0;
+		appended++;
 	}
 	return appended;
 }

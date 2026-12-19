@@ -1409,10 +1409,15 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 					visual_findbar_type(app.find_bar, find::FindField.QUERY, "hello");
 					visual_findbar_type(app.find_bar, find::FindField.REPLACE, "hi");
 					app.find_bar.research(project.cards[index].buffer);
-					if (app.find_bar.replace_current(project.cards[index].buffer, project.cards[index].history, 0.0))
+					if (app.find_bar.replace_current(
+						project.cards[index].buffer,
+						project.cards[index].history,
+						0.0,
+						&project.cards[index].cursor,
+						&project.cards[index].selection_anchor
+					))
 					{
 						project.finish_edit(app.metrics);
-						app.find_bar.mark_dirty();
 						app.find_bar.research(project.cards[index].buffer);
 					}
 					app.find_bar.close();
