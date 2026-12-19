@@ -21,6 +21,18 @@ fn String command_group(CommandId id)
 		case CommandId.TOGGLE_CONSOLE:
 		case CommandId.CONSOLE_RUN_PROFILE:
 			return "Console";
+		case CommandId.AI_INLINE_TRIGGER:
+		case CommandId.AI_INLINE_ACCEPT:
+		case CommandId.AI_INLINE_REJECT:
+		case CommandId.AI_TOGGLE_PANEL:
+		case CommandId.AI_STOP:
+		case CommandId.AI_NEW_SESSION:
+		case CommandId.AI_QUICK_EXPLAIN:
+		case CommandId.AI_QUICK_FIX:
+		case CommandId.AI_QUICK_REFACTOR:
+		case CommandId.AI_QUICK_ADD_TESTS:
+		case CommandId.AI_QUICK_DOCUMENT:
+			return "AI";
 		default:
 			break;
 	}
@@ -221,5 +233,18 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 			return has_project;
 		case CommandId.TOGGLE_PREVIEW:
 			return has_buffer;
+		case CommandId.AI_INLINE_TRIGGER:
+		case CommandId.AI_INLINE_ACCEPT:
+		case CommandId.AI_INLINE_REJECT:
+		case CommandId.AI_QUICK_EXPLAIN:
+		case CommandId.AI_QUICK_FIX:
+		case CommandId.AI_QUICK_REFACTOR:
+		case CommandId.AI_QUICK_ADD_TESTS:
+		case CommandId.AI_QUICK_DOCUMENT:
+			return has_buffer;
+		case CommandId.AI_TOGGLE_PANEL:
+		case CommandId.AI_STOP:
+		case CommandId.AI_NEW_SESSION:
+			return true;
 	}
 }

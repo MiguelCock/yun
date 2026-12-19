@@ -140,7 +140,8 @@ fn void startup_prepare_project(Shell* s, String[] args)
 				&s.ui_size,
 				&s.font,
 				&s.console_manager,
-				&s.mods
+				&s.mods,
+				&s.ai
 			);
 			s.open_job = project::open_job_create(s.project.allocator, &s.project, resolved);
 			resolved.free(s.project.allocator);
@@ -169,7 +170,8 @@ fn void startup_prepare_project(Shell* s, String[] args)
 			&s.ui_size,
 			&s.font,
 			&s.console_manager,
-			&s.mods
+			&s.mods,
+			&s.ai
 		);
 		if (s.benchmark_cards > 0)
 		{

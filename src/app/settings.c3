@@ -5,6 +5,7 @@ import std::io;
 import std::io::file;
 import std::math;
 import std::os::env;
+import yun::ai;
 import yun::canvas;
 import yun::config;
 import yun::console;
@@ -209,10 +210,15 @@ fn void apply_settings(
 	int* ui_size,
 	RLFont* ui_font,
 	console::ConsoleManager* console_manager,
-	mods::Mods* mods
+	mods::Mods* mods,
+	ai::AiService* ai_service
 )
 {
 	apply_card_layout(project, config);
+	if (ai_service && (ai_service.enabled() || config.settings.has_section_change("ai")))
+	{
+		ai_service.apply_settings(&config.settings, (String)project.root);
+	}
 	if (mods)
 	{
 		mods.apply_settings(

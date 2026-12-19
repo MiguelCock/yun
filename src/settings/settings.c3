@@ -81,6 +81,49 @@ fn bool Settings.consume_change(&self, SettingId id)
 	return changed;
 }
 
+<* Returns true when any setting in a section has an unconsumed change flag. *>
+fn bool Settings.has_section_change(&self, String section)
+{
+	if (section.compare_to("ai") == 0)
+	{
+		for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS; i++)
+		{
+			if (self.changed[i]) return true;
+		}
+		return false;
+	}
+	for (usz i = 0; i < SETTINGS.len; i++)
+	{
+		if (SETTINGS[i].section.compare_to(section) != 0) continue;
+		if (self.changed[i]) return true;
+	}
+	return false;
+}
+
+<* Consumes change flags for every setting in a section and returns true if any changed. *>
+fn bool Settings.consume_section_change(&self, String section)
+{
+	bool changed = false;
+	if (section.compare_to("ai") == 0)
+	{
+		for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS; i++)
+		{
+			if (!self.changed[i]) continue;
+			changed = true;
+			self.changed[i] = false;
+		}
+		return changed;
+	}
+	for (usz i = 0; i < SETTINGS.len; i++)
+	{
+		if (SETTINGS[i].section.compare_to(section) != 0) continue;
+		if (!self.changed[i]) continue;
+		changed = true;
+		self.changed[i] = false;
+	}
+	return changed;
+}
+
 fn List{Override}* Settings.layer_list(&self, SettingLayer layer)
 {
 	switch (layer)
@@ -106,6 +149,7 @@ fn sz Settings.layer_index(&self, List{Override}* list, SettingId id)
 
 fn SettingValue Settings.value_in(&self, SettingId id, SettingLayer layer)
 {
+	if (layer == SettingLayer.PROJECT && setting_is_global_only(id)) return spec(id).fallback;
 	List{Override}* list = self.layer_list(layer);
 	sz index             = self.layer_index(list, id);
 	if (index >= 0) return list.get(index).value;
@@ -114,8 +158,11 @@ fn SettingValue Settings.value_in(&self, SettingId id, SettingLayer layer)
 
 fn SettingValue Settings.effective(&self, SettingId id)
 {
-	sz project = self.layer_index(&self.project, id);
-	if (project >= 0) return self.project.get(project).value;
+	if (!setting_is_global_only(id))
+	{
+		sz project = self.layer_index(&self.project, id);
+		if (project >= 0) return self.project.get(project).value;
+	}
 	sz global = self.layer_index(&self.global, id);
 	if (global >= 0) return self.global.get(global).value;
 	return spec(id).fallback;
@@ -123,7 +170,7 @@ fn SettingValue Settings.effective(&self, SettingId id)
 
 fn SettingLayer Settings.source(&self, SettingId id)
 {
-	if (self.layer_index(&self.project, id) >= 0) return SettingLayer.PROJECT;
+	if (!setting_is_global_only(id) && self.layer_index(&self.project, id) >= 0) return SettingLayer.PROJECT;
 	if (self.layer_index(&self.global, id) >= 0) return SettingLayer.GLOBAL;
 	return SettingLayer.DEFAULT;
 }
@@ -152,6 +199,7 @@ fn void Settings.set_value(&self, SettingId id, SettingValue value, SettingLayer
 {
 	List{Override}* list = self.layer_list(layer);
 	if (list == null) return;
+	if (layer == SettingLayer.PROJECT && setting_is_global_only(id)) return;
 
 	SettingKind kind    = spec(id).kind;
 	SettingValue stored = value;
@@ -177,6 +225,7 @@ fn void Settings.clear(&self, SettingId id, SettingLayer layer)
 {
 	List{Override}* list = self.layer_list(layer);
 	if (list == null) return;
+	if (layer == SettingLayer.PROJECT && setting_is_global_only(id)) return;
 	sz index = self.layer_index(list, id);
 	if (index < 0) return;
 	free_value(self.allocator, &list.get_ref(index).value);
@@ -272,6 +321,16 @@ fn void Settings.apply_key(&self, SettingId id, SettingSpec s, Object* obj, Sett
 						string::format(self.allocator, "Config \"%s.%s\" must be a string", s.section, s.key)
 					);
 				}
+				else if (id == SettingId.AI_SECRET_ENV && value.len > 0 && !env_var_name_valid(value))
+				{
+					self.push_warning(
+						warnings,
+						string::format(
+							self.allocator,
+							"Config \"ai.secret_env\" must be an environment variable name, not a secret value"
+						)
+					);
+				}
 				else
 				{
 					self.set_string(id, value, layer);
@@ -283,6 +342,14 @@ fn void Settings.apply_key(&self, SettingId id, SettingSpec s, Object* obj, Sett
 
 fn void Settings.apply_section(&self, String name, Object* obj, SettingLayer layer, List{String}* warnings)
 {
+	if (name.compare_to("ai") == 0 && layer == SettingLayer.PROJECT)
+	{
+		self.push_warning(
+			warnings,
+			string::format(self.allocator, "Config \"ai\" is global-only; project values were ignored")
+		);
+		return;
+	}
 	if (!obj.is_map())
 	{
 		self.push_warning(warnings, string::format(self.allocator, "Config \"%s\" must be an object", name));
@@ -291,16 +358,35 @@ fn void Settings.apply_section(&self, String name, Object* obj, SettingLayer lay
 
 	obj.@each_entry(; String key, Object* value)
 	{
-		bool legacy_arrow = name.compare_to(
-			"arrows"
+		bool ai_secret_key = name.compare_to(
+			"ai"
 		) == 0 && (key.compare_to(
-			"aggregation"
-		) == 0 || key.compare_to(
-			"show_internal"
-		) == 0 || key.compare_to("show_external") == 0 || key.compare_to("external_style") == 0);
-		if (!legacy_arrow && !section_has_key(name, key))
+			"api_key"
+		) == 0 || key.compare_to("key") == 0 || key.compare_to("token") == 0 || key.compare_to("secret") == 0);
+		if (ai_secret_key)
 		{
-			self.push_warning(warnings, string::format(self.allocator, "Unknown config key: %s.%s", name, key));
+			self.push_warning(
+				warnings,
+				string::format(
+					self.allocator,
+					"Config \"ai.%s\" is not supported; use ai.secret_env with an environment variable name",
+					key
+				)
+			);
+		}
+		else
+		{
+			bool legacy_arrow = name.compare_to(
+				"arrows"
+			) == 0 && (key.compare_to(
+				"aggregation"
+			) == 0 || key.compare_to(
+				"show_internal"
+			) == 0 || key.compare_to("show_external") == 0 || key.compare_to("external_style") == 0);
+			if (!legacy_arrow && !section_has_key(name, key))
+			{
+				self.push_warning(warnings, string::format(self.allocator, "Unknown config key: %s.%s", name, key));
+			}
 		}
 	};
 

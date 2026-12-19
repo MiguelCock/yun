@@ -8,6 +8,7 @@ import std::math;
 import yun::commands;
 import yun::config;
 import yun::image_picker;
+import yun::input;
 import yun::keymap;
 import yun::notify;
 import yun::settings;
@@ -327,12 +328,12 @@ fn String Panel.edit_view(&self)
 
 fn bool ctrl_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	return input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
 }
 
 fn bool shift_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_SHIFT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
+	return input::key_down(rl::RLKeyboardKey.LEFT_SHIFT) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
 }
 
 fn int skin_paste_text(char* buffer, int len, String text)
@@ -1614,9 +1615,21 @@ fn void Panel.move_keys_edge(&self, bool end)
 	}
 }
 
-fn void Panel.persist(&self, config::Config* config, bool project_open, String project_root)
+fn settings::SettingLayer Panel.setting_layer(&self, settings::SettingId id)
 {
-	if (self.scope == settings::SettingLayer.PROJECT && project_open)
+	if (settings::setting_is_global_only(id)) return settings::SettingLayer.GLOBAL;
+	return self.scope;
+}
+
+fn void Panel.persist_layer(
+	&self,
+	config::Config* config,
+	settings::SettingLayer layer,
+	bool project_open,
+	String project_root
+)
+{
+	if (layer == settings::SettingLayer.PROJECT && project_open)
 	{
 		config.save_project(project_root);
 	}
@@ -1626,30 +1639,36 @@ fn void Panel.persist(&self, config::Config* config, bool project_open, String p
 	}
 }
 
+fn void Panel.persist(&self, config::Config* config, bool project_open, String project_root)
+{
+	self.persist_layer(config, self.scope, project_open, project_root);
+}
+
 fn void Panel.change_selected(&self, config::Config* config, int dir, bool project_open, String project_root)
 {
 	int index = self.selected_setting();
 	if (index < 0) return;
-	settings::SettingId id     = (settings::SettingId)index;
-	settings::SettingSpec spec = settings::spec(id);
+	settings::SettingId id       = (settings::SettingId)index;
+	settings::SettingSpec spec   = settings::spec(id);
+	settings::SettingLayer layer = self.setting_layer(id);
 	switch (spec.kind)
 	{
 		case settings::SettingKind.INT:
-			config.settings.set_int(id, step_int(spec, config.settings.get_int(id), dir), self.scope);
-			self.persist(config, project_open, project_root);
+			config.settings.set_int(id, step_int(spec, config.settings.get_int(id), dir), layer);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.FLOAT:
-			config.settings.set_float(id, step_float(spec, config.settings.get_float(id), dir), self.scope);
-			self.persist(config, project_open, project_root);
+			config.settings.set_float(id, step_float(spec, config.settings.get_float(id), dir), layer);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.BOOL:
-			config.settings.set_bool(id, !config.settings.get_bool(id), self.scope);
-			self.persist(config, project_open, project_root);
+			config.settings.set_bool(id, !config.settings.get_bool(id), layer);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.ENUM:
 			config.settings.set_string(
 				id,
 				enum_next(settings::setting_options(id), config.settings.get_string(id), dir),
-				self.scope
+				layer
 			);
-			self.persist(config, project_open, project_root);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.STRING:
 			break;
 	}
@@ -1706,9 +1725,11 @@ fn void Panel.reset_setting(
 {
 	int index = self.selected_setting();
 	if (index < 0) return;
-	config.settings.clear((settings::SettingId)index, self.scope);
-	self.persist(config, project_open, project_root);
-	notifier.push("Reset to default");
+	settings::SettingId id       = (settings::SettingId)index;
+	settings::SettingLayer layer = self.setting_layer(id);
+	config.settings.clear(id, layer);
+	self.persist_layer(config, layer, project_open, project_root);
+	if (notifier != null) notifier.push("Reset to default");
 }
 
 fn void Panel.start_capture(&self, commands::CommandId id)
@@ -2082,11 +2103,28 @@ fn void Panel.reset_page(
 	}
 	else
 	{
+		bool save_global  = false;
+		bool save_project = false;
 		for (usz i = 0; i < settings::SETTINGS.len; i++)
 		{
 			settings::SettingId id = (settings::SettingId)i;
-			if (settings::page_for(id) == self.page) config.settings.clear(id, self.scope);
+			if (settings::page_for(id) != self.page) continue;
+			settings::SettingLayer layer = self.setting_layer(id);
+			config.settings.clear(id, layer);
+			if (layer == settings::SettingLayer.PROJECT && project_open)
+			{
+				save_project = true;
+			}
+			else
+			{
+				save_global = true;
+			}
 		}
+		if (save_project) config.save_project(project_root);
+		if (save_global) config.save_global();
+		self.rebuild();
+		notifier.push("Page reset to defaults");
+		return;
 	}
 	self.persist(config, project_open, project_root);
 	self.rebuild();
@@ -2209,37 +2247,46 @@ fn void Panel.update(
 	if (self.editing)
 	{
 		bool ctrl = ctrl_down();
-		if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+		if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 		{
 			self.editing = false;
 			return;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER))
+		if (input::key_pressed(rl::RLKeyboardKey.ENTER))
 		{
-			config.settings.set_string(self.edit_id, self.edit_view(), self.scope);
-			self.persist(config, project_open, project_root);
+			String value = self.edit_view();
+			if (self.edit_id == settings::SettingId.AI_SECRET_ENV && value.len > 0 && !settings::env_var_name_valid(
+				value
+			))
+			{
+				if (notifier != null) notifier.push("Use an environment variable name, not a secret value");
+				return;
+			}
+			settings::SettingLayer layer = self.setting_layer(self.edit_id);
+			config.settings.set_string(self.edit_id, value, layer);
+			self.persist_layer(config, layer, project_open, project_root);
 			self.editing = false;
 			return;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+		if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 		{
 			ui::field_text_backspace(&self.edit_buf[0], &self.edit_len);
 		}
-		if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+		if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 		{
 			ZString clip = rl::get_clipboard_text();
 			if (clip) (void)ui::field_text_paste(&self.edit_buf[0], &self.edit_len, EDIT_MAX, clip.str_view());
-			while (rl::get_char_pressed() != 0)
+			while (input::char_pressed() != 0)
 			{
 			}
 		}
 		if (!ctrl)
 		{
-			int codepoint = rl::get_char_pressed();
+			int codepoint = input::char_pressed();
 			while (codepoint != 0)
 			{
 				(void)ui::field_text_append(&self.edit_buf[0], &self.edit_len, EDIT_MAX, codepoint);
-				codepoint = rl::get_char_pressed();
+				codepoint = input::char_pressed();
 			}
 		}
 		return;

@@ -282,6 +282,28 @@ fn String command_name(CommandId id)
 			return "project_data";
 		case CommandId.QUIT:
 			return "quit";
+		case CommandId.AI_INLINE_TRIGGER:
+			return "ai_inline_trigger";
+		case CommandId.AI_INLINE_ACCEPT:
+			return "ai_inline_accept";
+		case CommandId.AI_INLINE_REJECT:
+			return "ai_inline_reject";
+		case CommandId.AI_TOGGLE_PANEL:
+			return "ai_toggle_panel";
+		case CommandId.AI_STOP:
+			return "ai_stop";
+		case CommandId.AI_NEW_SESSION:
+			return "ai_new_session";
+		case CommandId.AI_QUICK_EXPLAIN:
+			return "ai_quick_explain";
+		case CommandId.AI_QUICK_FIX:
+			return "ai_quick_fix";
+		case CommandId.AI_QUICK_REFACTOR:
+			return "ai_quick_refactor";
+		case CommandId.AI_QUICK_ADD_TESTS:
+			return "ai_quick_add_tests";
+		case CommandId.AI_QUICK_DOCUMENT:
+			return "ai_quick_document";
 	}
 }
 

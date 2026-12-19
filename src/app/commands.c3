@@ -682,6 +682,43 @@ fn bool select_camera_target(App* app, RLVector2 world)
 	return true;
 }
 
+fn void run_ai_command(commands::CommandId id, App* app)
+{
+	if (!app.notifier) return;
+	if (!app.ai || !app.ai.enabled())
+	{
+		app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+		return;
+	}
+	switch (id)
+	{
+		case commands::CommandId.AI_STOP:
+			app.ai.stop();
+			app.notifier.push("AI stopped");
+			return;
+		case commands::CommandId.AI_TOGGLE_PANEL:
+			app.notifier.push("AI panel is not available yet");
+			return;
+		case commands::CommandId.AI_NEW_SESSION:
+			app.notifier.push("AI sessions are not available yet");
+			return;
+		case commands::CommandId.AI_INLINE_TRIGGER:
+		case commands::CommandId.AI_INLINE_ACCEPT:
+		case commands::CommandId.AI_INLINE_REJECT:
+			app.notifier.push("AI inline completion is not available yet");
+			return;
+		case commands::CommandId.AI_QUICK_EXPLAIN:
+		case commands::CommandId.AI_QUICK_FIX:
+		case commands::CommandId.AI_QUICK_REFACTOR:
+		case commands::CommandId.AI_QUICK_ADD_TESTS:
+		case commands::CommandId.AI_QUICK_DOCUMENT:
+			app.notifier.push("AI quick actions are not available yet");
+			return;
+		default:
+			return;
+	}
+}
+
 fn void run_command(commands::CommandId id, App* app)
 {
 	project::Project* project = app.project;
@@ -711,6 +748,19 @@ fn void run_command(commands::CommandId id, App* app)
 	}
 	switch (id)
 	{
+		case commands::CommandId.AI_INLINE_TRIGGER:
+		case commands::CommandId.AI_INLINE_ACCEPT:
+		case commands::CommandId.AI_INLINE_REJECT:
+		case commands::CommandId.AI_TOGGLE_PANEL:
+		case commands::CommandId.AI_STOP:
+		case commands::CommandId.AI_NEW_SESSION:
+		case commands::CommandId.AI_QUICK_EXPLAIN:
+		case commands::CommandId.AI_QUICK_FIX:
+		case commands::CommandId.AI_QUICK_REFACTOR:
+		case commands::CommandId.AI_QUICK_ADD_TESTS:
+		case commands::CommandId.AI_QUICK_DOCUMENT:
+			run_ai_command(id, app);
+			return;
 		case commands::CommandId.NEW_FILE:
 			{
 				if (app.name_prompt.open && *app.pending_kind == 0)

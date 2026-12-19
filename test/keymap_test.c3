@@ -521,3 +521,40 @@ fn void test_alias_conflicts_and_display()
 		assert(k.warnings[0].compare_to("Shortcut Ctrl+Shift+Z is bound to both Save and Redo") == 0);
 	};
 }
+fn void test_ai_commands_have_no_default_shortcuts_or_conflicts()
+{
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.warnings.len() == 0);
+		commands::CommandId[] ids = {
+			commands::CommandId.AI_INLINE_TRIGGER,
+			commands::CommandId.AI_INLINE_ACCEPT,
+			commands::CommandId.AI_INLINE_REJECT,
+			commands::CommandId.AI_TOGGLE_PANEL,
+			commands::CommandId.AI_STOP,
+			commands::CommandId.AI_NEW_SESSION,
+			commands::CommandId.AI_QUICK_EXPLAIN,
+			commands::CommandId.AI_QUICK_FIX,
+			commands::CommandId.AI_QUICK_REFACTOR,
+			commands::CommandId.AI_QUICK_ADD_TESTS,
+			commands::CommandId.AI_QUICK_DOCUMENT,
+		};
+		foreach (commands::CommandId id : ids)
+		{
+			assert(k.shortcut(id).len == 0);
+			assert(!k.conflicts((int)id));
+		}
+		assert(c.apply_json("{\"keymap\":{\"ai_toggle_panel\":\"Ctrl+Alt+I\"}}", "", settings::SettingLayer.GLOBAL));
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.AI_TOGGLE_PANEL).compare_to("Ctrl+Alt+I") == 0);
+		assert(k.warnings.len() == 0);
+	};
+}

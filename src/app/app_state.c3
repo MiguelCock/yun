@@ -2,6 +2,7 @@ module yun;
 
 import raylib6::rl;
 import std::collections::list;
+import yun::ai;
 import yun::browser;
 import yun::canvas;
 import yun::config;
@@ -101,6 +102,7 @@ struct App
 	int* pending_parent;
 	RLVector2* pending_world;
 	mods::Mods* mods;
+	ai::AiService* ai;
 }
 
 const String FONT_PATH                 = "assets/fonts/JetBrainsMono-Regular.ttf";
@@ -172,6 +174,7 @@ struct Shell
 	console::ConsolePanel* console_panel;
 	keymap::Keymap keymap;
 	fonts::Fonts fonts;
+	ai::AiService ai;
 
 	int pending_kind;
 	int pending_parent;
@@ -297,6 +300,7 @@ fn void init_app(Shell* s)
 		.pending_parent = &s.pending_parent,
 		.pending_world = &s.pending_world,
 		.mods = &s.mods,
+		.ai = &s.ai,
 	};
 	s.palette.mods = &s.mods;
 }
