@@ -143,6 +143,23 @@ enum SettingId : int
 	MODS_ENABLED,
 	MODS_ALLOW_RENDER,
 	MODS_ALLOW_INPUT,
+	AI_ENABLED,
+	AI_PROVIDER,
+	AI_MODEL,
+	AI_ENDPOINT,
+	AI_SECRET_ENV,
+	AI_AGENT,
+	AI_AGENT_COMMAND,
+	AI_INLINE_COMPLETION,
+	AI_INLINE_DEBOUNCE_MS,
+	AI_INLINE_MAX_TOKENS,
+	AI_CHAT_MAX_TOKENS,
+	AI_CONTEXT_OPEN_FILES,
+	AI_CONTEXT_DIAGNOSTICS,
+	AI_CONTEXT_IMPORTS,
+	AI_AUTO_APPROVE_READS,
+	AI_AUTO_APPROVE_WRITES,
+	AI_AUTO_APPROVE_COMMANDS,
 	COUNT,
 }
 
@@ -1270,7 +1287,177 @@ const SettingSpec[] SETTINGS = {
 		.kind = SettingKind.BOOL,
 		.fallback = { .b = false },
 	},
+	{
+		.section = "ai",
+		.key = "enabled",
+		.label = "Enable AI",
+		.description = "Enable AI features. Off by default; no AI requests or agent processes run while disabled.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
+	{
+		.section = "ai",
+		.key = "provider",
+		.label = "AI provider",
+		.description = "Model provider for inline completion and chat.",
+		.kind = SettingKind.ENUM,
+		.fallback = { .s = "anthropic" },
+		.options = { "anthropic", "openai", "gemini", "openai-compatible" },
+	},
+	{
+		.section = "ai",
+		.key = "model",
+		.label = "AI model",
+		.description = "Provider model id. Empty uses the provider default when available.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
+	},
+	{
+		.section = "ai",
+		.key = "endpoint",
+		.label = "AI endpoint",
+		.description = "Override the provider endpoint URL. Global settings only; project config cannot set it.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
+	},
+	{
+		.section = "ai",
+		.key = "secret_env",
+		.label = "AI secret env",
+		.description = "Environment variable name holding the API key (not the key itself). Global settings only; project config cannot set it.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
+	},
+	{
+		.section = "ai",
+		.key = "agent",
+		.label = "AI agent",
+		.description = "External ACP coding agent.",
+		.kind = SettingKind.ENUM,
+		.fallback = { .s = "opencode" },
+		.options = { "opencode", "copilot", "claude", "codex", "gemini", "custom" },
+	},
+	{
+		.section = "ai",
+		.key = "agent_command",
+		.label = "AI agent command",
+		.description = "Override the ACP agent command line. Global settings only; project config cannot set it.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
+	},
+	{
+		.section = "ai",
+		.key = "inline_completion",
+		.label = "Inline completion",
+		.description = "Enable inline completion requests when AI is enabled.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
+	{
+		.section = "ai",
+		.key = "inline_debounce_ms",
+		.label = "Inline debounce",
+		.description = "Delay before requesting inline completion, in milliseconds.",
+		.kind = SettingKind.INT,
+		.fallback = { .i = 250 },
+		.min = 0.0,
+		.max = 5000.0,
+		.step = 50.0,
+	},
+	{
+		.section = "ai",
+		.key = "inline_max_tokens",
+		.label = "Inline max tokens",
+		.description = "Maximum tokens requested for inline completion.",
+		.kind = SettingKind.INT,
+		.fallback = { .i = 256 },
+		.min = 16.0,
+		.max = 8192.0,
+		.step = 16.0,
+	},
+	{
+		.section = "ai",
+		.key = "chat_max_tokens",
+		.label = "Chat max tokens",
+		.description = "Maximum tokens requested for chat and agent responses.",
+		.kind = SettingKind.INT,
+		.fallback = { .i = 4096 },
+		.min = 64.0,
+		.max = 32768.0,
+		.step = 64.0,
+	},
+	{
+		.section = "ai",
+		.key = "context_open_files",
+		.label = "Context: open files",
+		.description = "Include other open or attached file contents in AI context. Off by default.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
+	{
+		.section = "ai",
+		.key = "context_diagnostics",
+		.label = "Context: diagnostics",
+		.description = "Include language diagnostics in AI context. Off by default.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
+	{
+		.section = "ai",
+		.key = "context_imports",
+		.label = "Context: imports",
+		.description = "Include import relationships in AI context. Off by default.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
+	{
+		.section = "ai",
+		.key = "auto_approve_reads",
+		.label = "Auto-approve reads",
+		.description = "Let agents read files without asking. Global settings only; off by default.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
+	{
+		.section = "ai",
+		.key = "auto_approve_writes",
+		.label = "Auto-approve writes",
+		.description = "Let agents write files without asking. Global settings only; off by default.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
+	{
+		.section = "ai",
+		.key = "auto_approve_commands",
+		.label = "Auto-approve commands",
+		.description = "Let agents run commands without asking. Global settings only; off by default.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
+	},
 };
+
+<* Returns true when a setting is restricted to global config and cannot be overridden per project. *>
+fn bool setting_is_global_only(SettingId id)
+{
+	return (int)id >= (int)SettingId.AI_ENABLED && (int)id <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS;
+}
+
+<* Returns true when a name is a valid environment variable identifier, not a secret value. *>
+fn bool env_var_name_valid(String name)
+{
+	if (name.len == 0) return false;
+	char first = name[0];
+	if (!((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z') || first == '_')) return false;
+	for (usz i = 1; i < name.len; i++)
+	{
+		char c = name[i];
+		if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
+		{
+			return false;
+		}
+	}
+	return true;
+}
 
 fn SettingSpec spec(SettingId id)
 {
@@ -1315,6 +1502,7 @@ fn SettingPage page_for(SettingId id)
 	if (s.section.compare_to("console") == 0) return SettingPage.CONSOLE;
 	if (s.section.compare_to("git") == 0) return SettingPage.INTEGRATIONS;
 	if (s.section.compare_to("lsp") == 0) return SettingPage.INTEGRATIONS;
+	if (s.section.compare_to("ai") == 0) return SettingPage.INTEGRATIONS;
 	if (s.section.compare_to("mods") == 0) return SettingPage.ADVANCED;
 	if (s.section.compare_to("app") == 0)
 	{
@@ -1405,6 +1593,7 @@ fn String group_for(SettingId id)
 	}
 	if (s.section.compare_to("git") == 0) return "Git";
 	if (s.section.compare_to("lsp") == 0) return "Language servers";
+	if (s.section.compare_to("ai") == 0) return "AI";
 	if (s.section.compare_to("mods") == 0) return "Mods";
 	return "General";
 }

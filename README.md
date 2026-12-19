@@ -172,7 +172,7 @@ Already cloned without submodules? Run `git submodule update --init --recursive`
 
 The same guide is mirrored on the
 [GitHub wiki](https://github.com/MiguelCock/yun/wiki). Technical references live
-in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
+in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 
 ## Quick keys
 

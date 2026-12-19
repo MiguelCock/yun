@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 139);
+	assert(command_count() == 150);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -401,4 +401,51 @@ fn void test_editor_parity_command_defs()
 	assert(command_def(CommandId.CURSOR_DOWN).repeat);
 	assert(command_def(CommandId.PAGE_UP).repeat);
 	assert(command_def(CommandId.PAGE_DOWN).repeat);
+}
+fn void test_ai_commands()
+{
+	CommandId[] ids = {
+		CommandId.AI_INLINE_TRIGGER,
+		CommandId.AI_INLINE_ACCEPT,
+		CommandId.AI_INLINE_REJECT,
+		CommandId.AI_TOGGLE_PANEL,
+		CommandId.AI_STOP,
+		CommandId.AI_NEW_SESSION,
+		CommandId.AI_QUICK_EXPLAIN,
+		CommandId.AI_QUICK_FIX,
+		CommandId.AI_QUICK_REFACTOR,
+		CommandId.AI_QUICK_ADD_TESTS,
+		CommandId.AI_QUICK_DOCUMENT,
+	};
+	foreach (CommandId id : ids)
+	{
+		CommandDef def = command_def(id);
+		assert(def.label.len > 0);
+		assert(def.description.len > 0);
+		assert(def.shortcut.len == 0);
+		assert(def.alias_shortcut.len == 0);
+		assert(!def.in_top_bar);
+		assert(def.contexts != 0);
+		assert(command_group(id).compare_to("AI") == 0);
+		assert(command_name(id).starts_with("ai_"));
+		assert(command_from_name(command_name(id)) == (int)id);
+	}
+	assert(command_def(CommandId.AI_INLINE_TRIGGER).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_INLINE_ACCEPT).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_INLINE_REJECT).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_EXPLAIN).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_FIX).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_REFACTOR).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_ADD_TESTS).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_DOCUMENT).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_TOGGLE_PANEL).contexts == CTX_GLOBAL);
+	assert(command_def(CommandId.AI_STOP).contexts == CTX_GLOBAL);
+	assert(command_def(CommandId.AI_NEW_SESSION).contexts == CTX_GLOBAL);
+	assert(command_enabled(CommandId.AI_INLINE_TRIGGER, true, true));
+	assert(!command_enabled(CommandId.AI_INLINE_TRIGGER, true, false));
+	assert(command_enabled(CommandId.AI_QUICK_FIX, true, true));
+	assert(!command_enabled(CommandId.AI_QUICK_FIX, true, false));
+	assert(command_enabled(CommandId.AI_TOGGLE_PANEL, false, false));
+	assert(command_enabled(CommandId.AI_STOP, false, false));
+	assert(command_enabled(CommandId.AI_NEW_SESSION, false, false));
 }

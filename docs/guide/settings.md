@@ -9,6 +9,9 @@ mouse wheel and shows a scrollbar when content overflows; section headings are
 accent-colored and divided from the next section. `Page Up`/`Page Down` and
 `Home`/`End` move through the selected list.
 
+The Integrations page includes Git, Language servers, and an AI section (group
+heading `AI`).
+
 ## Config layers
 
 Settings are JSON with three layers:
@@ -23,6 +26,8 @@ built-in defaults < global config < project config
 
 Unknown keys warn and are ignored. Changes in the Settings panel apply live.
 `Tab` switches the global/project scope; `Del` resets the selected value.
+Sensitive sections marked global-only (currently the entire `ai` section) are
+never applied from project config and always save to the global layer.
 
 ## Common sections
 
@@ -47,6 +52,16 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
   executable (`shell`, empty auto-detects `$SHELL` or a platform shell).
 - `git` — binary, auto-refresh and debounce, discard confirmation, remote.
 - `lsp` — language-id to server command mapping.
+- `ai` — **global-only** and disabled by default (`ai.enabled = false`):
+  provider/model/endpoint/secret env name, external ACP agent and command
+  override, inline completion toggle/debounce/max tokens, chat max tokens,
+  context/privacy toggles (open files, diagnostics, imports — all off), and
+  auto-approve flags for reads/writes/commands (all off). `ai.secret_env` is
+  only an environment variable name, never a key value; API-key config keys are
+  rejected with a warning and nothing is stored. Project `.yun/config.json`
+  values under `ai` are ignored with a warning, project saves omit the section,
+  and the Settings panel always edits/saves AI rows globally even when Project
+  scope is selected. See [AI settings, trust, and commands](../ai.md#settings-config-and-project-trust-571).
 - `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).
 - `skin` — preset, card/folder styles, closed height, language colours,
   per-surface images, image scope, and GIF playback. Use the **Skin** page
@@ -63,8 +78,10 @@ follow-up under #443.
 ## Keybindings
 
 The **Keys** page is a searchable card grid grouped by General, Canvas, Editor,
-Console, Overlays, Settings, and Top bar. Each row shows the command, description,
-current chord, source badge, and conflict marker.
+Console, Overlays, Settings, Top bar, and AI. Each row shows the command,
+description, current chord, source badge, and conflict marker. AI commands
+start unbound to avoid conflicting with existing editor/Vim/chords and can be
+assigned here or through `keymap`.
 
 - `Enter` or click a shortcut chip to capture a new chord.
 - `Del` unbinds; `Backspace` resets the selected command.

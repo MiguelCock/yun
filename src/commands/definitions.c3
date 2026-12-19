@@ -168,6 +168,17 @@ enum CommandId
 	TOGGLE_ARROWS_OVERLAY,
 	PROJECT_DATA,
 	QUIT,
+	AI_INLINE_TRIGGER,
+	AI_INLINE_ACCEPT,
+	AI_INLINE_REJECT,
+	AI_TOGGLE_PANEL,
+	AI_STOP,
+	AI_NEW_SESSION,
+	AI_QUICK_EXPLAIN,
+	AI_QUICK_FIX,
+	AI_QUICK_REFACTOR,
+	AI_QUICK_ADD_TESTS,
+	AI_QUICK_DOCUMENT,
 }
 
 struct CommandDef
@@ -1340,6 +1351,94 @@ const CommandDef[] COMMAND_DEFS = {
 		.in_top_bar = false,
 		.contexts = CTX_GLOBAL
 	},
+	{
+		.id = CommandId.AI_INLINE_TRIGGER,
+		.description = "Request an inline AI completion at the cursor.",
+		.label = "Trigger AI Inline Completion",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.AI_INLINE_ACCEPT,
+		.description = "Accept the current AI inline completion suggestion.",
+		.label = "Accept AI Inline Completion",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.AI_INLINE_REJECT,
+		.description = "Reject the current AI inline completion suggestion.",
+		.label = "Reject AI Inline Completion",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.AI_TOGGLE_PANEL,
+		.description = "Open or close the AI chat and agent panel.",
+		.label = "Toggle AI Panel",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_GLOBAL,
+	},
+	{
+		.id = CommandId.AI_STOP,
+		.description = "Cancel active AI requests and stop running agents.",
+		.label = "Stop AI",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_GLOBAL,
+	},
+	{
+		.id = CommandId.AI_NEW_SESSION,
+		.description = "Start a new AI chat or agent session.",
+		.label = "New AI Session",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_GLOBAL,
+	},
+	{
+		.id = CommandId.AI_QUICK_EXPLAIN,
+		.description = "Explain the selected code with AI.",
+		.label = "AI Explain Selection",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.AI_QUICK_FIX,
+		.description = "Propose an AI fix for the selected code.",
+		.label = "AI Fix Selection",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.AI_QUICK_REFACTOR,
+		.description = "Propose an AI refactor for the selected code.",
+		.label = "AI Refactor Selection",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.AI_QUICK_ADD_TESTS,
+		.description = "Generate tests for the selected code with AI.",
+		.label = "AI Add Tests",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.AI_QUICK_DOCUMENT,
+		.description = "Generate documentation for the selected code with AI.",
+		.label = "AI Document Selection",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_EDIT,
+	},
 };
 
 const String[] COMMAND_GROUPS = {
@@ -1350,6 +1449,7 @@ const String[] COMMAND_GROUPS = {
 	"Overlays",
 	"Settings",
 	"Top bar",
+	"AI",
 };
 
 const CommandId[] TOP_BAR_COMMANDS = {

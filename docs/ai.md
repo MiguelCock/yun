@@ -1,4 +1,4 @@
-# AI core, model HTTP transport, and ACP agents
+# AI core, settings, runtime service, and ACP agents
 
 Yun's AI foundation lives in `src/ai/` (`module yun::ai`). It provides provider/model
 metadata, normalized message and streaming-event types, bounds, secret redaction,
@@ -8,9 +8,11 @@ Anthropic, OpenAI, OpenAI-compatible local endpoints, and Google Gemini. Real
 HTTPS/TLS is delegated to the system `curl` executable; the repository does not
 link an HTTP or TLS library.
 
-This slice is standalone: editor UI, settings/config wiring, inline completion,
-and the chat panel are follow-ups under #547 and #548. No UI, keybinding,
-settings, or `src/main.c3` changes are included here.
+The shared foundation also includes the global-only AI settings/config section
+(disabled by default), resolved runtime configuration, a lazy runtime service,
+and command IDs/handlers. Inline completion ghost text (#547) and the chat/agent
+panel UI (#548) remain follow-ups built on this foundation. No AI network request
+or agent process runs at startup or while AI is disabled.
 
 ## Architecture
 
@@ -28,6 +30,8 @@ settings, or `src/main.c3` changes are included here.
 | `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
 | `src/ai/http_curl.c3` | Curl process transport: shell-free spawn, bounded streamed stdout/stderr capture, cancellation/termination/reaping, restart/stop/destroy, and temp cleanup. |
 | `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
+| `src/ai/config.c3` | `AiRuntimeConfig`: resolves effective settings and registry metadata with owned strings, call-time secret env lookup, validation errors, context/privacy and permission flags, and curl/agent availability helpers. |
+| `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission APIs. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing. |
 | `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
@@ -57,7 +61,9 @@ stops/reaps and removes temp files.
   `find_*`, and `resolve_agent_command`.
 - Storage/config types: `AiSettings` (disabled by default, provider/model/agent
   ids, command/endpoint/secret-env/workspace settings), `AiStoredSession`
-  metadata. No config parser or file I/O is wired yet.
+  metadata, and `AiRuntimeConfig` (`src/ai/config.c3`) resolving settings and
+  registry metadata for #547/#548. Settings I/O goes through `yun::settings` and
+  `yun::config` (global-only `ai` section).
 - Messages/context: `AiMessage` (`AiRole`), `AiContextItem` (`AiContextKind`),
   with explicit copy/destroy helpers.
 - Normalized results: `AiUsage` (tokens, context use, optional cost
@@ -80,6 +86,11 @@ stops/reaps and removes temp files.
   secret for redaction/transport use), and `AiHttpClient` (`start_provider_request`,
   `pump`, `take_event`, `cancel`, `stop`/`shutdown`, `destroy`,
   `dropped_events`, `set_limits`, `set_transport`).
+- Service/runtime API: `AiService` (`src/ai/service.c3`) is the lazy shared
+  controller used by the app shell and available to #547/#548; see
+  [Settings, config, and project trust](#settings-config-and-project-trust-571),
+  [Runtime configuration API](#runtime-configuration-api-571), and
+  [Runtime service and app wiring](#runtime-service-and-app-wiring-571).
 - Retry policy/state: `AiHttpRetryPolicy` and `AiHttpRetryState`
   (`record_failure`, `record_success`, `retry_ready`) plus client fields
   `retry_policy`/`retry_state` and `reset_retry`/`retry_allowed`/`retry_at_ms`.
@@ -477,10 +488,172 @@ default endpoint, and `secret_env` environment variable name. Model entries are
 registered by callers via `AiRegistry.add_model`; the built-in list is empty to
 avoid pinning model names that change frequently.
 
+## Settings, config, and project trust (#571)
+
+AI settings live in the `ai` section of the global config
+(`<OS config dir>/yun/config.json`) and under **Settings → Integrations → AI**
+(the group heading is `AI`). They are disabled by default and remain
+backward-compatible with configs that have no `ai` section.
+
+| key | type | default | notes |
+| --- | --- | --- | --- |
+| `ai.enabled` | bool | `false` | Master switch; off by default. |
+| `ai.provider` | enum | `"anthropic"` | `anthropic`, `openai`, `gemini`, `openai-compatible`. |
+| `ai.model` | string | `""` | Provider model id; empty uses a registered provider default when available. |
+| `ai.endpoint` | string | `""` | Endpoint override; empty uses the provider default. Global-only; description says project config cannot set it. |
+| `ai.secret_env` | string | `""` | Environment variable **name** only, never the secret value; empty uses the provider default env name. Global-only. |
+| `ai.agent` | enum | `"opencode"` | `opencode`, `copilot`, `claude`, `codex`, `gemini`, `custom`. |
+| `ai.agent_command` | string | `""` | Command-line override for the ACP agent. Global-only. |
+| `ai.inline_completion` | bool | `false` | Inline completion requests allowed when AI is enabled. |
+| `ai.inline_debounce_ms` | int | `250` | 0–5000 ms debounce. |
+| `ai.inline_max_tokens` | int | `256` | 16–8192 inline token limit. |
+| `ai.chat_max_tokens` | int | `4096` | 64–32768 chat/agent token limit. |
+| `ai.context_open_files` | bool | `false` | Include other open/attached file contents. |
+| `ai.context_diagnostics` | bool | `false` | Include language diagnostics. |
+| `ai.context_imports` | bool | `false` | Include import relationships. |
+| `ai.auto_approve_reads` | bool | `false` | Global-only auto-approval; off by default. |
+| `ai.auto_approve_writes` | bool | `false` | Global-only auto-approval; off by default. |
+| `ai.auto_approve_commands` | bool | `false` | Global-only auto-approval; off by default. |
+
+Trust and save rules:
+
+- The **entire `ai` section is global-only**. Project config
+  (`.yun/config.json`) entries under `ai` are ignored and produce the warning
+  `Config "ai" is global-only; project values were ignored`. Project config
+  cannot enable AI, set an endpoint/agent command/secret env name, or
+  auto-approve reads/writes/commands.
+- The settings layer (`Settings.set_*`, `Settings.clear`, `effective`, `source`)
+  also refuses project-layer writes/reads for global-only settings, and project
+  config serialization omits the `ai` section. The Settings panel always writes
+  and resets AI rows in the global layer, even when the project scope button is
+  active.
+- **No API key values are stored or read from config.** There is no `api_key`
+  setting; `ai.api_key`/`ai.key`/`ai.token`/`ai.secret` produce a clear warning
+  that only `ai.secret_env` is allowed, without echoing the value. `secret_env`
+  must be a valid environment variable identifier (letters, digits,
+  underscores); a value such as `sk-...` is rejected with a warning and never
+  stored. The Settings panel applies the same validation when editing
+  `secret_env`.
+- Global config round-trips preserve all AI settings. The default config and
+  existing non-AI sections are unchanged.
+
+## Runtime configuration API (#571)
+
+`AiRuntimeConfig` (`src/ai/config.c3`) is the stable API for #547/#548:
+
+- `AiRuntimeConfig.init(&self, Allocator)` / `destroy()` — owned strings are
+  allocated with the explicit allocator and released cleanly.
+- `AiRuntimeConfig.load(&self, settings::Settings* settings, AiRegistry* registry, AiError* out_error)`
+  copies effective settings and resolves provider/model/agent metadata through
+  `AiRegistry`. Empty endpoint/secret env/model fall back to provider defaults
+  when present; agent command overrides use `resolve_agent_command`. It returns
+  false and fills `out_error` for unknown provider/agent, invalid endpoint, or
+  invalid `secret_env` shape; provider/model capability and missing-model checks
+  are reported by `validate_provider`.
+- Resolved fields include `enabled`, `provider_id`, `model_id`, `endpoint`,
+  `secret_env`, `agent_id`, `agent_command`, override flags, provider kind/
+  capabilities/requires-secret/display name/default model, model capabilities/
+  context window/max output, agent display name, `inline_completion`,
+  `inline_debounce_ms`, `inline_max_tokens`, `chat_max_tokens`,
+  `context_open_files`, `context_diagnostics`, `context_imports`,
+  `auto_approve_reads`, `auto_approve_writes`, and `auto_approve_commands`.
+- `validate_provider(capability, out_error)` checks enabled state, provider/
+  model/capability support, endpoint validity, and secret env name shape. It
+  never reads the secret value.
+- `validate_agent(require_available, out_error)` checks the agent id, resolved
+  command, and optionally PATH availability; `agent_available()` reports PATH
+  presence.
+- `resolve_secret(allocator, &out_secret, out_error)` performs call-time env
+  lookup of the effective `secret_env` name, returning an owned secret only on
+  success. Missing required credentials report the variable name (never a
+  value); optional OpenAI-compatible auth returns success with an empty secret.
+- `ai_secret_lookup(allocator, env_name, &out_secret)` is the shared call-time
+  env lookup helper (valid env names only), and `ai_curl_available()` reports
+  whether `curl` is on PATH for HTTP transport. `AiService.curl_available()` is
+  the service-level wrapper.
+- `out_error` must be initialized (`AiError error = { };` or `error.init()`);
+  config/host errors are allocated with the config or service allocator
+  respectively and released with the matching allocator. Errors never include
+  secret values.
+
+## Runtime service and app wiring (#571)
+
+`AiService` (`src/ai/service.c3`) is the single lazy runtime owner shared by
+#547/#548 and the app shell:
+
+- Lifecycle: `init(allocator)` seeds zero state without allocating; `destroy()`
+  is idempotent and releases config, registry, HTTP client/curl transport, ACP
+  client/process/threads, workspace string, and error state. `apply_settings(settings, workspace_root)`
+  consumes AI setting changes only while enabled: when disabled it releases
+  runtime resources and returns without allocating; when enabled it lazily
+  creates the registry (with defaults) and resolved config, and tears down
+  active clients/config when settings or the workspace root change. Clients are
+  never started at startup.
+- No-work guarantee: with AI disabled or idle, `apply_settings` does not
+  allocate, `needs_pump()` is false, `pump(now_ms)` returns 0 immediately, no
+  HTTP/ACP/curl client exists, and no threads/processes run. `pump` only calls
+  an active HTTP request and/or a non-stopped ACP client. The app shell calls
+  `s.ai.pump(...)` from `@workspace_update` only when `s.ai.needs_pump()` is
+  true (`frame_now * 1000` ms).
+- HTTP API: `set_http_transport(transport)` installs a caller-owned transport
+  (for deterministic fakes/custom transports; returns false when disabled);
+  otherwise the curl transport is initialized lazily on the first request.
+  `start_http_request(messages, context, capability, max_tokens, now_ms, out_error)`
+  validates the resolved provider and inline-completion toggle, fills provider/
+  model/endpoint/secret env from config, applies `inline_max_tokens` or
+  `chat_max_tokens` when `max_tokens == 0`, and starts the request. Validation
+  failures fill `out_error`; client build/transport failures arrive on the
+  event queue. `take_event`/`take_http_event`/`take_acp_event` drain events
+  (HTTP first, then ACP); the caller owns and destroys each `AiEvent`.
+  `cancel_http`/`cancel` cancel active requests; `stop` stops clients while
+  keeping configuration.
+- ACP API: `attach_acp(transport)` attaches a caller-owned fake/custom ACP
+  transport without spawning; `start_acp(out_error)` explicitly validates and
+  spawns the configured agent process; `restart_acp(out_error)` restarts it (or
+  starts when no client exists); `stop` stops the process/threads.
+  `acp_create_session`, `acp_load_session`, `acp_prompt`,
+  `acp_prompt_with_context`, and `respond_permission(rpc_id, option_id, cancelled)`
+  are thin wrappers. `runtime_config()`, `http_client()`, `acp_client()`, and
+  `last_error()` return nullable pointers for children; `enabled()` reports the
+  active switch. Counters (`http_requests_started`, `acp_start_attempts`,
+  `config_resolve_count`) are exposed for tests/inspection.
+- App shell wiring: `Shell.ai` owns `AiService`; `App.ai` is a stable pointer;
+  `main()` calls `s.ai.init(mem)` and `defer s.ai.destroy()` in the LIFO cleanup
+  chain; `apply_settings` passes `&s.ai` and the project root so settings
+  changes apply live; `@workspace_update` pumps only when needed. No AI UI is
+  drawn and no visual states changed.
+
+## AI commands (#571)
+
+AI commands are in command group `AI`. All default shortcuts are unbound to
+avoid conflicts with existing editor/Vim/canvas bindings; bind them from
+**Settings → Keys** or `keymap` using the command names below. They are
+available in the command palette (inline/quick commands require a focused
+buffer).
+
+| command id | command name | context | current handler (#571) |
+| --- | --- | --- | --- |
+| `AI_INLINE_TRIGGER` | `ai_inline_trigger` | Editor | Notify unavailable until #547; notify disabled when AI is off. |
+| `AI_INLINE_ACCEPT` | `ai_inline_accept` | Editor | Notify unavailable until #547; notify disabled when AI is off. |
+| `AI_INLINE_REJECT` | `ai_inline_reject` | Editor | Notify unavailable until #547; notify disabled when AI is off. |
+| `AI_TOGGLE_PANEL` | `ai_toggle_panel` | Global | Notify panel unavailable until #548; notify disabled when AI is off. |
+| `AI_STOP` | `ai_stop` | Global | Calls `AiService.stop()` and notifies “AI stopped”; disabled when AI is off. |
+| `AI_NEW_SESSION` | `ai_new_session` | Global | Notify sessions unavailable until #548; notify disabled when AI is off. |
+| `AI_QUICK_EXPLAIN` | `ai_quick_explain` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
+| `AI_QUICK_FIX` | `ai_quick_fix` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
+| `AI_QUICK_REFACTOR` | `ai_quick_refactor` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
+| `AI_QUICK_ADD_TESTS` | `ai_quick_add_tests` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
+| `AI_QUICK_DOCUMENT` | `ai_quick_document` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
+
+Disabled commands notify `AI is disabled; enable it in Settings > Integrations`
+without allocating service resources or starting agents/requests.
+
 ## Security, trust, and privacy
 
-- **AI is off by default** in `AiSettings`; explicit settings/config wiring in
-  #547/#548 must preserve that default and avoid startup cost when disabled.
+- **AI is off by default** via settings (`ai.enabled = false`) and
+  `AiSettings`/`AiService` disabled behavior; no startup request, process,
+  thread, or transport allocation occurs while off. #547/#548 must preserve
+  this default.
 - **Secrets**: only environment variable names are stored in registry/settings
   types (`secret_env`), never secret values. Model request building reads the
   env var at call time; OpenAI-compatible local endpoints omit auth when the
@@ -515,12 +688,13 @@ avoid pinning model names that change frequently.
   avoid automatic link/remote resource activation, reveal
   bidirectionally-hidden characters, and neutralize terminal control sequences
   before display. None of that content is executed by the client in this slice.
-- **Project trust (wiring requirement)**: when config/settings land, project
-  config must not override executable paths/commands, endpoints, secret
-  environment names, or auto-approval of writes/commands; those belong to global
-  user settings. Permission policy remains user-controlled and default-deny.
-  This rule is documented here and not yet enforced in config parsing because
-  config wiring is out of scope for #566.
+- **Project trust (enforced in #571)**: the entire `ai` config section is
+  global-only. Project `.yun/config.json` values for `ai` are ignored with a
+  clear warning, and project settings saves omit the section. Project config
+  cannot override executable paths/commands, endpoints, secret environment
+  names, or auto-approval of reads/writes/commands; those belong to global user
+  settings. Permission policy remains user-controlled and default-deny (all
+  auto-approve flags default to `false`).
 - **Workspace scope**: ACP `cwd` is validated as absolute and passed per session;
   additional workspace directories are not supported in this slice. Agents can
   still access anything their OS permissions allow—only the client's own
@@ -539,11 +713,23 @@ Implemented by #546/#566:
   parsing; cancellation generations; timeouts; explicit retry classification
   and backoff state; security/temp cleanup; docs and tests.
 
-Not implemented in #566 (wiring/UI or later slices):
+Implemented by #571:
 
-- Inline completion ghost text, chat/agent panel UI, model/agent selectors,
-  sessions/persistence, keybindings, commands, settings/config parsing, project
-  trust enforcement, and app-shell wiring (#547/#548).
+- Global-only `ai` settings specs under **Settings → Integrations → AI** (all
+  auto-approve/permission flags off by default), config trust enforcement with
+  project warnings, secret-env-name validation/no secret storage, and global
+  config roundtrip.
+- `AiRuntimeConfig` resolution/validation/env lookup helpers and `AiService`
+  lazy runtime controller with fake HTTP/ACP transport test hooks, app shell
+  lifecycle/settings/pump wiring, and 11 AI command IDs with safe disabled/
+  unavailable stubs and no default shortcut conflicts.
+
+Not implemented in #571 (editor/panel UI and later slices):
+
+- Inline completion ghost text/rendering, context builder and editor
+  integration (#547); chat/agent panel UI, sessions/persistence, context chips,
+  permission cards, quick-action diff preview/apply/undo (#548); model/agent
+  selectors and visual states/input scripts for those UIs.
 - Automatic retry scheduling/backoff loop (host uses `AiHttpRetryState` and
   decides retries; cancellation generations must be respected). HTTP
   transport uses the system curl binary; there is no in-process HTTP/1.1 stack
@@ -556,16 +742,14 @@ Not implemented in #566 (wiring/UI or later slices):
   elicitation, authentication flows, session list/delete, and session
   persistence I/O.
 - ACP protocol v2 (preview).
-- Visual states/input scripts (no UI changes yet).
 
-Next wiring expected from #547/#548: global settings keys and UI (disabled by
-default), project-scope trust validation, provider/model selection and endpoint
-configuration (global-only for endpoints/secrets), inline completion
-request/cancel generations using `AiHttpClient`, chat panel consuming
-`AcpClient` and `AiHttpClient` events and rendering permission cards, shared
-diff/edit/undo transaction, Markdown/terminal-sanitized rendering, retry UX
-using the exposed retryable/backoff state, and app frame updates that call
-`pump` only when AI is enabled.
+Next wiring expected from #547/#548: inline completion request/cancel
+generations using `AiService.start_http_request` and `AiHttpClient` events;
+chat panel consuming `AiService`/`AcpClient`/`AiHttpClient` events and rendering
+permission cards; shared diff/edit/undo transaction; Markdown/terminal-sanitized
+rendering; retry UX using the exposed retryable/backoff state; editor/panel
+change listeners that replace the #571 stub handlers while keeping the command
+IDs, settings keys, trust rules, and disabled-by-default behavior.
 
 ## Tests
 
@@ -609,3 +793,22 @@ using the exposed retryable/backoff state, and app frame updates that call
   exit-code errors; the test reports an explicit `[SKIP]` on Windows. All tests
   run without network or real credentials (only isolated test env vars and fake
   curl scripts are used).
+- `test/ai_config_test.c3` (#571): runtime config resolution overrides/defaults/
+  validation (provider/model/agent/capabilities/context/privacy/permissions),
+  env-var secret lookup and missing-secret reporting without value leakage,
+  disabled lazy service lifecycle (no allocations/clients/pump work), fake HTTP
+  request/pump/cancel/config-reload cleanup, fake ACP attach/session/prompt/
+  permission/cancel/stop cleanup, ACP validation and POSIX fake-agent process
+  start/stop cleanup (explicit Windows skip).
+- `test/ai_settings_test.c3` (#571): AI spec defaults/options/descriptions/page
+  mapping (`Integrations`/group `AI`), global-only layer enforcement and change
+  consumption, project `ai` config ignored with warning while non-AI project
+  values apply, secret value/env-name rejection and unsupported secret-key
+  warnings without echoing values, global config roundtrip, and project save
+  omitting `ai`.
+- `test/ai_foundation_test.c3` (#571): app command handlers for disabled AI and
+  enabled unavailable stubs, leaving service lazy/idle. Existing
+  `test/commands_test.c3`, `test/keymap_test.c3`, and
+  `test/settings_panel_test.c3` add AI command metadata/enabled/keymap-no-
+  conflict, AI page rows/global-only settings-panel save scope, and updated
+  command/group counts while preserving existing coverage.

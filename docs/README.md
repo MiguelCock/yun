@@ -22,7 +22,7 @@ in every file card.
 
 ## Technical reference
 
-- [AI core and ACP client](ai.md)
+- [AI core, settings, runtime service, and ACP agents](ai.md)
 - [Import resolution and the arrow model](imports.md)
 - [Git backend and security model](git.md)
 - [LSP integration](lsp.md)

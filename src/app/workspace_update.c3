@@ -289,6 +289,7 @@ macro void @workspace_update(s)
 	s.import_index.refresh_card_paths(&s.project);
 	double imports_t0 = rl::get_time();
 	imports::ImportIndex.pump(&s.import_index, &s.project);
+	if (s.ai.needs_pump()) (void)s.ai.pump((long)(s.frame_now * 1000.0));
 	if (s.deterministic_mode)
 	{
 		s.import_index.cache_dirty = false;

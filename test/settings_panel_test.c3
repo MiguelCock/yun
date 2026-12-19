@@ -2,6 +2,7 @@ module yun::settings_panel @test;
 
 import raylib6::rl;
 import std::io::path;
+import std::os::env;
 import std::math;
 import yun::commands;
 import yun::config;
@@ -25,8 +26,8 @@ fn void test_command_descriptions()
 
 fn void test_command_groups()
 {
-	assert(commands::COMMAND_GROUPS.len == 7);
-	bool[7] used;
+	assert(commands::COMMAND_GROUPS.len == 8);
+	bool[8] used;
 	for (usz i = 0; i < commands::command_count(); i++)
 	{
 		String group =  commands::command_group((commands::CommandId)i);
@@ -1372,5 +1373,105 @@ fn void test_keys_page_alias_display_and_conflict()
 		assert(p.key_chip_text(commands::CommandId.REDO, &km).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
 		assert(p.command_conflict(commands::CommandId.REDO));
 		assert(p.command_conflict(commands::CommandId.SAVE));
+	};
+}
+fn void test_ai_page_mapping_rows_and_global_only_scope()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "settings-ai-scope");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path project_root = tmp.path;
+		Path xdg_root     = tmp.make_dir(tmem, "config");
+		(void)env::clear_var("XDG_CONFIG_HOME");
+		defer (void)env::clear_var("XDG_CONFIG_HOME");
+		assert(env::set_var("XDG_CONFIG_HOME", (String)xdg_root));
+
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.set_sources(&km, &cfg);
+		p.show();
+		p.set_page(settings::SettingPage.INTEGRATIONS);
+		bool found_ai_header  = false;
+		bool found_enabled    = false;
+		bool found_endpoint   = false;
+		bool found_permission = false;
+		for (sz i = 0; i < p.rows.len(); i++)
+		{
+			if (p.rows[i].kind == RowKind.HEADER && p.rows[i].section.compare_to("AI") == 0)
+			{
+				found_ai_header = true;
+			}
+			if (p.rows[i].kind == RowKind.SETTING && p.rows[i].setting == settings::SettingId.AI_ENABLED)
+			{
+				found_enabled = true;
+				assert(p.rows[i].section.compare_to("AI") == 0);
+			}
+			if (p.rows[i].kind == RowKind.SETTING && p.rows[i].setting == settings::SettingId.AI_ENDPOINT)
+			{
+				found_endpoint = true;
+			}
+			if (p.rows[i].kind == RowKind.SETTING && p.rows[i].setting == settings::SettingId.AI_AUTO_APPROVE_WRITES)
+			{
+				found_permission = true;
+			}
+		}
+		assert(found_ai_header && found_enabled && found_endpoint && found_permission);
+		p.scope = settings::SettingLayer.PROJECT;
+		assert(p.setting_layer(settings::SettingId.AI_ENABLED) == settings::SettingLayer.GLOBAL);
+		assert(p.setting_layer(settings::SettingId.AI_ENDPOINT) == settings::SettingLayer.GLOBAL);
+		assert(p.setting_layer(settings::SettingId.GIT_BINARY) == settings::SettingLayer.PROJECT);
+
+		int enabled_row = -1;
+		for (sz i = 0; i < p.rows.len(); i++)
+		{
+			if (p.rows[i].kind == RowKind.SETTING && p.rows[i].setting == settings::SettingId.AI_ENABLED)
+			{
+				enabled_row = (int)i;
+				break;
+			}
+		}
+		assert(enabled_row >= 0);
+		p.selected = enabled_row;
+		p.change_selected(&cfg, 1, true, (String)project_root);
+		assert(cfg.settings.get_bool(settings::SettingId.AI_ENABLED));
+		assert(cfg.settings.source(settings::SettingId.AI_ENABLED) == settings::SettingLayer.GLOBAL);
+		Path project_cfg = test_support::join_path(tmem, project_root, ".yun/config.json");
+		assert(!path::exists(project_cfg));
+		Path global_cfg = test_support::join_path(tmem, xdg_root, "yun/config.json");
+		assert(path::exists(global_cfg));
+		String global_raw = (String)test_support::read_file(tmem, global_cfg);
+		assert(global_raw.contains("\"ai\""));
+		assert(global_raw.contains("\"enabled\": true"));
+
+		p.reset_setting(&cfg, true, (String)project_root, null);
+		assert(!cfg.settings.get_bool(settings::SettingId.AI_ENABLED));
+		assert(cfg.settings.source(settings::SettingId.AI_ENABLED) == settings::SettingLayer.DEFAULT);
+
+		p.scope = settings::SettingLayer.PROJECT;
+		int secret_row = -1;
+		for (sz i = 0; i < p.rows.len(); i++)
+		{
+			if (p.rows[i].kind == RowKind.SETTING && p.rows[i].setting == settings::SettingId.AI_SECRET_ENV)
+			{
+				secret_row = (int)i;
+				break;
+			}
+		}
+		assert(secret_row >= 0);
+		p.selected = secret_row;
+		p.start_edit(&cfg);
+		assert(p.editing);
+		p.editing = false;
 	};
 }
