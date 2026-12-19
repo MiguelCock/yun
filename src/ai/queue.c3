@@ -56,13 +56,12 @@ fn bool AiEventQueue.push(&self, AiEvent event)
 				break;
 			}
 		}
+		if (victim < 0 && self.items.len() > 0) victim = 0;
 		if (victim >= 0)
 		{
 			self.items[victim].destroy(self.allocator);
 			self.items.remove_at(victim);
 			self.dropped++;
-			self.items.push(event);
-			return true;
 		}
 		self.items.push(event);
 		return true;

@@ -21,7 +21,7 @@ request or agent process runs at startup or while AI is disabled.
 | `src/ai/types.c3` | Capability flags, provider/model/agent/storage types, messages/context, normalized events/usage/errors, cancellation generations, default limits. |
 | `src/ai/registry.c3` | Default providers, models, and ACP agent profiles; lookups; command splitting; PATH-based executable detection. |
 | `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted model/agent event fields. |
-| `src/ai/queue.c3` | Bounded event queue with terminal-event priority (DONE/ERROR retained), overflow/drop accounting, and targeted error-event removal. |
+| `src/ai/queue.c3` | Bounded event queue with terminal-event priority (newest DONE/ERROR retained within capacity), overflow/drop accounting, and targeted error-event removal. |
 | `src/ai/http.c3` | HTTP request/response/transport types, URL/header/request validation, header parsing, status/error/retryable classification, explicit retry policy/state, and secret-aware redaction helper. |
 | `src/ai/http_sse.c3` | Bounded SSE line/event parser with split UTF-8/CRLF support, multi-line data accumulation, comments, malformed/oversized accounting, and EOF flushing. |
 | `src/ai/http_request.c3` | Provider request builders for Anthropic, OpenAI/OpenAI-compatible, and Gemini: endpoint normalization, message/context serialization, capability checks, and call-time secret environment lookup. |
@@ -130,7 +130,7 @@ live snapshots).
 | --- | --- | --- |
 | `max_message_bytes` | 4 MiB | ACP line/frame; HTTP request body cap, SSE line and SSE event data cap, HTTP error-body cap, and upper bound on curl stderr tail (also capped at 8 KiB). |
 | `inbound_capacity` | 128 | ACP inbound messages; curl stdout chunk queue capacity (4 KiB chunks). |
-| `event_capacity` | 1024 | Queued normalized `AiEvent`s; non-terminal overflow drops new events and increments `dropped_events()`, terminal events are retained (HTTP surfaces overflow as a `LIMIT` error). |
+| `event_capacity` | 1024 | Queued normalized `AiEvent`s; non-terminal overflow drops new events and increments `dropped_events()`; terminal events evict the oldest non-terminal slot (or oldest terminal when all queued events are terminal) so the queue stays bounded (HTTP surfaces overflow as a `LIMIT` error). |
 | `max_pending_requests` | 128 | ACP pending outgoing requests. |
 | `max_pending_permissions` | 64 | ACP pending permission requests. |
 | `max_stderr_line_bytes` | 4096 | ACP stderr line cap; curl stderr line cap (longer lines are discarded, not buffered). |
@@ -148,9 +148,11 @@ Exceeding a message/SSE line/event/header/error-body size or a malformed line
 terminates the active HTTP request with a bounded `LIMIT`/`PROTOCOL` error
 event rather than buffering without bound. The event queue bounds queued
 non-terminal events and increments `dropped_events()` on overflow; terminal
-`PROMPT_DONE`/`ERROR` events are retained (evicting the oldest non-terminal
-slot when needed). HTTP queue overflow terminates the active HTTP request with
-a `LIMIT` error instead of silently truncating or dropping the terminal event.
+`PROMPT_DONE`/`ERROR` events are prioritized (evicting the oldest non-terminal
+slot, or the oldest queued terminal when all entries are terminal, so the queue
+never exceeds `event_capacity`). HTTP queue overflow terminates the active HTTP
+request with a `LIMIT` error instead of silently truncating or dropping the
+terminal event.
 The ACP tool-call cache is bounded to 128 entries. Pending permission overflow
 responds with `cancelled` immediately and emits a limit error event.
 
