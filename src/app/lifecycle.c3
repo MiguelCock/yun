@@ -123,6 +123,7 @@ fn void startup_prepare_project(Shell* s, String[] args)
 			if (s.deterministic_mode)
 			{
 				visual_suite_prepare_config(&s.config, (String)resolved);
+				if (s.input_script_mode) input_script_prepare_config(&s.config);
 			}
 			else
 			{
@@ -141,7 +142,9 @@ fn void startup_prepare_project(Shell* s, String[] args)
 				&s.font,
 				&s.console_manager,
 				&s.mods,
-				&s.ai
+				&s.ai,
+				&s.ai_panel,
+				(long)(s.frame_now * 1000.0)
 			);
 			s.open_job = project::open_job_create(s.project.allocator, &s.project, resolved);
 			resolved.free(s.project.allocator);
@@ -153,6 +156,7 @@ fn void startup_prepare_project(Shell* s, String[] args)
 		if (s.deterministic_mode)
 		{
 			visual_suite_prepare_config(&s.config, "");
+			if (s.input_script_mode) input_script_prepare_config(&s.config);
 		}
 		else
 		{
@@ -171,7 +175,9 @@ fn void startup_prepare_project(Shell* s, String[] args)
 			&s.font,
 			&s.console_manager,
 			&s.mods,
-			&s.ai
+			&s.ai,
+			&s.ai_panel,
+			(long)(s.frame_now * 1000.0)
 		);
 		if (s.benchmark_cards > 0)
 		{

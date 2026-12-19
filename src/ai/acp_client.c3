@@ -70,6 +70,10 @@ struct AcpToolCacheEntry
 	String kind;
 	String path;
 	String command;
+	String raw_title;
+	String raw_kind;
+	String raw_path;
+	String raw_command;
 	long generation;
 }
 
@@ -222,16 +226,25 @@ fn void AcpClient.clear_pending_permissions(&self)
 	self.pending_permissions.clear();
 }
 
+fn void acp_tool_cache_entry_clear(AcpToolCacheEntry* entry, Allocator allocator)
+{
+	ai_str_clear(&entry.session_id, allocator);
+	ai_str_clear(&entry.tool_call_id, allocator);
+	ai_str_clear(&entry.title, allocator);
+	ai_str_clear(&entry.kind, allocator);
+	ai_str_clear(&entry.path, allocator);
+	ai_str_clear(&entry.command, allocator);
+	ai_str_clear(&entry.raw_title, allocator);
+	ai_str_clear(&entry.raw_kind, allocator);
+	ai_str_clear(&entry.raw_path, allocator);
+	ai_str_clear(&entry.raw_command, allocator);
+}
+
 fn void AcpClient.clear_tool_cache(&self)
 {
 	for (sz i = 0; i < self.tool_cache.len(); i++)
 	{
-		ai_str_clear(&self.tool_cache[i].session_id, self.allocator);
-		ai_str_clear(&self.tool_cache[i].tool_call_id, self.allocator);
-		ai_str_clear(&self.tool_cache[i].title, self.allocator);
-		ai_str_clear(&self.tool_cache[i].kind, self.allocator);
-		ai_str_clear(&self.tool_cache[i].path, self.allocator);
-		ai_str_clear(&self.tool_cache[i].command, self.allocator);
+		acp_tool_cache_entry_clear(&self.tool_cache[i], self.allocator);
 	}
 	self.tool_cache.clear();
 }

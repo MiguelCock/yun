@@ -103,6 +103,7 @@ struct App
 	RLVector2* pending_world;
 	mods::Mods* mods;
 	ai::AiService* ai;
+	ai::AiPanel* ai_panel;
 	AiInlineState* ai_inline;
 }
 
@@ -176,6 +177,7 @@ struct Shell
 	keymap::Keymap keymap;
 	fonts::Fonts fonts;
 	ai::AiService ai;
+	ai::AiPanel ai_panel;
 	AiInlineState ai_inline;
 
 	int pending_kind;
@@ -303,6 +305,7 @@ fn void init_app(Shell* s)
 		.pending_world = &s.pending_world,
 		.mods = &s.mods,
 		.ai = &s.ai,
+		.ai_panel = &s.ai_panel,
 		.ai_inline = &s.ai_inline,
 	};
 	s.palette.mods = &s.mods;

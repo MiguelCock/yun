@@ -1,0 +1,55 @@
+# Deterministic AI panel scenario with a fake curl transport.
+# Run from the repo root with an isolated HOME/XDG_CONFIG_HOME and the fixture
+# on PATH (use a copy of test/input/ai_panel_fixture/project if needed):
+#   base=$(mktemp -d); cp -r test/input/ai_panel_fixture "$base/fixture"
+#   env HOME="$base/home" XDG_CONFIG_HOME="$base/fixture/config" \
+#     PATH="$base/fixture/bin:$PATH" \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun "$base/fixture/project" \
+#     --input-script=test/input/ai_panel.input --input-script-out="$base/out"
+wait 3
+assert mode move
+assert overlay ai-panel off
+key press ctrl+shift+p
+wait 1
+type "toggle ai panel"
+wait 1
+key press enter
+wait 2
+assert overlay ai-panel on
+assert state ai_sessions 1
+assert state ai_entries 0
+snapshot panel-open
+type "hello"
+wait 1
+key press enter
+wait 45
+assert state ai_streaming off
+assert state ai_entries 2
+snapshot chat-reply
+key press esc
+wait 1
+assert selected 0
+key press enter
+wait 2
+assert mode edit
+key press ctrl+a
+key press ctrl+shift+p
+wait 1
+type "ai fix"
+wait 1
+key press enter
+wait 45
+assert overlay ai-panel on
+assert state ai_proposals 1
+assert state ai_diff on
+snapshot quick-diff
+key press enter
+wait 2
+assert state focused_dirty on
+assert content "module demo;\nfn int answer() { return 42; }"
+snapshot applied
+key press u
+wait 2
+assert content "module demo;\n\nfn int answer()\n{\n\treturn 1;\n}"
+snapshot undone
+quit

@@ -1,0 +1,5 @@
+#!/bin/sh
+printf 'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n'
+printf 'data: {"choices":[{"delta":{"content":"Fake reply.\\n```c3 path=demo.c3\\nmodule demo;\\nfn int answer() { return 42; }\\n```\\n"}}]}\n\n'
+printf 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+printf 'data: [DONE]\n\n'

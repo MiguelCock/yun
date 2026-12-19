@@ -64,6 +64,7 @@ macro void @workspace_input(s)
 			: 0.0f);
 	bool over_console  = s.console_panel.contains_screen(s.mouse);
 	bool over_git      = s.git_panel.contains_screen(&s.canvas, s.mouse);
+	bool over_ai       = ai_panel_contains_screen(&s.app, s.mouse);
 	bool editors_dirty = false;
 	for (sz i = 0; i < s.project.cards.len(); i++)
 	{
@@ -120,7 +121,9 @@ macro void @workspace_input(s)
 		if (s.ui_mode != UiMode.HISTORY) s.history_saved_mode = s.ui_mode;
 		s.ui_mode = UiMode.HISTORY;
 	}
-	s.over_top = s.diff_view.open || topbar::contains_screen(s.mouse) || over_connections || over_console || over_git;
+	s.over_top = s.diff_view.open || topbar::contains_screen(
+		s.mouse
+	) || over_connections || over_console || over_git || over_ai;
 	bool has_buffer = has_focused_buffer(&s.project);
 
 	if (s.ui_mode == UiMode.CONSOLE && input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_console)

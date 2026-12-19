@@ -10,7 +10,8 @@ accent-colored and divided from the next section. `Page Up`/`Page Down` and
 `Home`/`End` move through the selected list.
 
 The Integrations page includes Git, Language servers, and an AI section (group
-heading `AI`).
+heading `AI`). See [AI assistant](ai.md) for enabling AI, inline completion,
+panel sessions, permissions, quick actions, and diff apply/undo.
 
 ## Config layers
 
@@ -62,7 +63,8 @@ never applied from project config and always save to the global layer.
   rejected with a warning and nothing is stored. Project `.yun/config.json`
   values under `ai` are ignored with a warning, project saves omit the section,
   and the Settings panel always edits/saves AI rows globally even when Project
-  scope is selected. See [AI settings, trust, and commands](../ai.md#settings-config-and-project-trust-571).
+  scope is selected. See [AI settings, trust, and commands](../ai.md#settings-config-and-project-trust-571)
+  and [AI assistant](ai.md).
 - `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).
 - `skin` — preset, card/folder styles, closed height, language colours,
   per-surface images, image scope, and GIF playback. Use the **Skin** page

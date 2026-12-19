@@ -327,6 +327,7 @@ fn void vim_repeat_search(App* app, bool opposite)
 
 fn void close_overlays(App* app)
 {
+	ai_panel_close(app);
 	app.browser.close();
 	app.palette.close();
 	app.settings_panel.close();
@@ -685,34 +686,48 @@ fn bool select_camera_target(App* app, RLVector2 world)
 fn void run_ai_command(commands::CommandId id, App* app)
 {
 	if (!app.notifier) return;
-	if (!app.ai || !app.ai.enabled())
-	{
-		app.notifier.push("AI is disabled; enable it in Settings > Integrations");
-		return;
-	}
+	double now = rl::get_time();
 	switch (id)
 	{
 		case commands::CommandId.AI_STOP:
-			ai_inline_clear(app);
-			app.ai.stop();
-			app.notifier.push("AI stopped");
+			ai_panel_command_stop(app, now);
 			return;
 		case commands::CommandId.AI_TOGGLE_PANEL:
-			app.notifier.push("AI panel is not available yet");
+			ai_panel_command_toggle(app, now);
 			return;
 		case commands::CommandId.AI_NEW_SESSION:
-			app.notifier.push("AI sessions are not available yet");
+			ai_panel_command_new_session(app, now);
 			return;
 		case commands::CommandId.AI_INLINE_TRIGGER:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
 			(void)ai_inline_command_trigger(app);
 			return;
 		case commands::CommandId.AI_INLINE_ACCEPT:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
 			ai_inline_command_accept(app, false);
 			return;
 		case commands::CommandId.AI_INLINE_ACCEPT_WORD:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
 			ai_inline_command_accept(app, true);
 			return;
 		case commands::CommandId.AI_INLINE_REJECT:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
 			ai_inline_command_reject(app);
 			return;
 		case commands::CommandId.AI_QUICK_EXPLAIN:
@@ -720,7 +735,7 @@ fn void run_ai_command(commands::CommandId id, App* app)
 		case commands::CommandId.AI_QUICK_REFACTOR:
 		case commands::CommandId.AI_QUICK_ADD_TESTS:
 		case commands::CommandId.AI_QUICK_DOCUMENT:
-			app.notifier.push("AI quick actions are not available yet");
+			ai_panel_command_quick(app, id, now);
 			return;
 		default:
 			return;

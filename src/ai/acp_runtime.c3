@@ -53,17 +53,29 @@ fn void AcpClient.schedule_restart(&self, long now_ms)
 fn void AcpClient.check_timeouts(&self, long now_ms)
 {
 	if (self.limits.request_timeout_ms <= 0) return;
-	for (sz i = self.pending.len(); i > 0; i--)
+	for (sz i = 0; i < self.pending.len(); i++)
 	{
-		sz index            = i - 1;
-		AcpPending* pending = &self.pending[index];
+		AcpPending* pending = &self.pending[i];
 		if (!pending.deadline_set)
 		{
 			pending.deadline_ms = now_ms + self.limits.request_timeout_ms;
 			pending.deadline_set = true;
-			continue;
 		}
-		if (now_ms < pending.deadline_ms) continue;
+	}
+	while (true)
+	{
+		sz index = -1;
+		for (sz i = self.pending.len(); i > 0; i--)
+		{
+			sz candidate            = i - 1;
+			AcpPending* candidate_p = &self.pending[candidate];
+			if (now_ms >= candidate_p.deadline_ms)
+			{
+				index = candidate;
+				break;
+			}
+		}
+		if (index < 0) break;
 		AcpPending entry = self.pending[index];
 		self.pending.remove_at(index);
 		if (entry.method.compare_to("initialize") == 0)
@@ -71,14 +83,14 @@ fn void AcpClient.check_timeouts(&self, long now_ms)
 			self.status = AcpStatus.ERROR;
 			self.init_failures++;
 		}
-		else if (entry.method.compare_to("session/prompt") == 0 && self.session_id.len > 0)
+		else if (entry.method.compare_to("session/prompt") == 0 && entry.session_id.len > 0)
 		{
 			@pool()
 			{
-				Object* params = acp_cancel_params(tmem, self.session_id);
+				Object* params = acp_cancel_params(tmem, entry.session_id);
 				(void)self.send_notification_raw("session/cancel", params);
 			};
-			self.cancel_all_pending_permissions();
+			self.cancel_pending_permissions_for_session(entry.session_id);
 		}
 		self.emit_error_event(entry.id, entry.method, AiErrorKind.TIMEOUT, 0, true, "ACP request timed out");
 		acp_pending_clear(&entry, self.allocator);

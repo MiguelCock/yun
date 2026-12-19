@@ -1410,7 +1410,7 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.AI_QUICK_EXPLAIN,
-		.description = "Explain the selected code with AI.",
+		.description = "Explain the focused file or selection with AI.",
 		.label = "AI Explain Selection",
 		.shortcut = "",
 		.in_top_bar = false,
@@ -1418,7 +1418,7 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.AI_QUICK_FIX,
-		.description = "Propose an AI fix for the selected code.",
+		.description = "Propose an AI fix for the focused file or selection.",
 		.label = "AI Fix Selection",
 		.shortcut = "",
 		.in_top_bar = false,
@@ -1426,7 +1426,7 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.AI_QUICK_REFACTOR,
-		.description = "Propose an AI refactor for the selected code.",
+		.description = "Propose an AI refactor for the focused file or selection.",
 		.label = "AI Refactor Selection",
 		.shortcut = "",
 		.in_top_bar = false,
@@ -1434,7 +1434,7 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.AI_QUICK_ADD_TESTS,
-		.description = "Generate tests for the selected code with AI.",
+		.description = "Generate tests for the focused file or selection with AI.",
 		.label = "AI Add Tests",
 		.shortcut = "",
 		.in_top_bar = false,
@@ -1442,7 +1442,7 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.AI_QUICK_DOCUMENT,
-		.description = "Generate documentation for the selected code with AI.",
+		.description = "Generate documentation for the focused file or selection with AI.",
 		.label = "AI Document Selection",
 		.shortcut = "",
 		.in_top_bar = false,

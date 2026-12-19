@@ -116,12 +116,14 @@ More clips — editing, search, console, and top-bar chrome — are in the
   runner fallback with ANSI output and history/completion.
 - **LSP** — hover, definition, completion, diagnostics, symbols, references,
   rename, code actions, signature help, semantic tokens, and inlay hints.
-- **AI inline completion** — ghost text at the caret using Anthropic, OpenAI,
-  Gemini, or OpenAI-compatible local endpoints (Ollama, LM Studio, vLLM),
-  disabled by default under **Settings → Integrations → AI**: explicit trigger
-  and optional post-edit debounce, Tab/Esc/Ctrl+Right plus rebindable commands,
-  privacy-filtered bounded context, shared history/undo/LSP updates, and Vim
-  Insert/Normal integration. See [docs/ai.md](docs/ai.md).
+- **AI assistant and inline completion** — optional, disabled-by-default AI features:
+  a docked chat/agent panel with streaming model HTTP providers or external ACP
+  agents, in-memory sessions/tabs, context chips, explicit permission cards,
+  quick actions, sanitized output, and safe diff preview/apply/reject/undo; plus
+  inline ghost text (explicit and debounced triggers, privacy-filtered bounded
+  context, accept full/word, reject, Vim Insert/Normal) with Tab/Esc/Ctrl+Right
+  and rebindable commands. See [docs/guide/ai.md](docs/guide/ai.md) and
+  [docs/ai.md](docs/ai.md).
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
@@ -172,6 +174,7 @@ Already cloned without submodules? Run `git submodule update --init --recursive`
 | [Console](docs/guide/console.md) | Commands, PTY, sessions, run profiles |
 | [LSP](docs/guide/lsp.md) | Server setup and features |
 | [Mods](docs/guide/mods.md) | Lua mods and capabilities |
+| [AI assistant](docs/guide/ai.md) | Panel, sessions, permissions, quick actions, diff apply/undo |
 | [Settings and keybindings](docs/guide/settings.md) | Config, Keys page, themes, DPI |
 | [Skins](docs/guide/skins.md) | Wallpapers, folder/card styles, image picker |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Missing grammars, LSP, fonts, recovery |

@@ -171,6 +171,9 @@ expected=(
 	findbar-replaced
 	console-shell
 	ai-ghost
+	ai-chat-streaming
+	ai-permission
+	ai-diff-preview
 )
 
 for name in "${expected[@]}"; do

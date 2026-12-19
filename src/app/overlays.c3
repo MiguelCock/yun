@@ -18,6 +18,7 @@ import yun::recovery;
 <* Dispatches the exclusive overlay branch chain and workspace input/update inline. *>
 macro void @overlay_dispatch(s)
 {
+	ai_panel_pump_events(&s.app, s.frame_now);
 	if (s.browser.open)
 	{
 		if (!poll_overlay_topbar(&s.app, s.project_open, has_focused_buffer(&s.project), s.frame_now))
@@ -528,9 +529,31 @@ macro void @overlay_dispatch(s)
 		}
 		if (!s.find_bar.consumed) poll_global(&s.keymap, &s.app);
 	}
+	else if (s.ai_panel.focused)
+	{
+		ai_panel_update_focused(&s.app, s.frame_now);
+		if (!s.ai_panel.focused && !s.ai_panel.consumed)
+		{
+			@workspace_input(s);
+			@workspace_update(s);
+		}
+		else if (!s.ai_panel.consumed)
+		{
+			poll_global(&s.keymap, &s.app);
+		}
+	}
 	else
 	{
-		@workspace_input(s);
-		@workspace_update(s);
+		ai_panel_update_dock(&s.app, s.frame_now);
+		if (s.ai_panel.focused)
+		{
+			ai_panel_update_focused_keyboard(&s.app, s.frame_now);
+			if (!s.ai_panel.consumed) poll_global(&s.keymap, &s.app);
+		}
+		else if (!s.ai_panel.consumed)
+		{
+			@workspace_input(s);
+			@workspace_update(s);
+		}
 	}
 }

@@ -1,7 +1,9 @@
-# AI core, settings, runtime service, and ACP agents
+# AI core, inline completion, panel, settings, runtime service, and ACP agents
 
-Yun's AI foundation lives in `src/ai/` (`module yun::ai`). It provides provider/model
-metadata, normalized message and streaming-event types, bounds, secret redaction,
+Yun's AI support lives in `src/ai/` (`module yun::ai`) plus app-side inline
+orchestration in `src/app/ai_inline*.c3` and the panel in
+`src/app/ai_panel*.c3` (`module yun`). It provides provider/model metadata,
+normalized message and streaming-event types, bounds, secret redaction,
 a bounded event queue, a stdio Agent Client Protocol (ACP) client for external
 coding agents, and an HTTP/SSE model-provider transport with adapters for
 Anthropic, OpenAI, OpenAI-compatible local endpoints, and Google Gemini. Real
@@ -10,9 +12,11 @@ link an HTTP or TLS library.
 
 The shared foundation also includes the global-only AI settings/config section
 (disabled by default), resolved runtime configuration, a lazy runtime service,
-command IDs/handlers, and inline completion ghost text (#547). The chat/agent
-panel UI (#548) remains a follow-up built on this foundation. No AI network
-request or agent process runs at startup or while AI is disabled.
+command IDs/handlers, inline completion ghost text (#547), and the docked
+agent/chat panel with sessions, streaming transcript, context chips, explicit
+ACP permission cards (#548), quick actions, and safe diff preview/apply/reject/
+undo (#548). No AI network request or agent process runs at startup or while AI
+is disabled.
 
 ## Architecture
 
@@ -32,6 +36,23 @@ request or agent process runs at startup or while AI is disabled.
 | `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
 | `src/ai/config.c3` | `AiRuntimeConfig`: resolves effective settings and registry metadata with owned strings, call-time secret env lookup, validation errors, context/privacy and permission flags, and curl/agent availability helpers. |
 | `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission APIs. |
+| `src/ai/ai_panel_model.c3` | Panel/session/entry/chip/proposal/permission models, initialization/destruction, session creation/switching, bounded transcript entry storage, usage state. |
+| `src/ai/ai_panel_session.c3` | Session history/raw response/delta streaming, tool/plan entries, usage formatting, chips/proposals storage, active-work queries. |
+| `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, insert/delete/newline/paste sanitization, history navigation. |
+| `src/ai/ai_panel_permissions.c3` | Permission option mapping, in-memory session rules, pending queue add/remove/clear, permission response/shortcuts, permission event queue/fail-closed handling. |
+| `src/ai/ai_panel_events.c3` | Panel event consumption/routing for HTTP/ACP events, ACP initialize/session creation/load/prompt lifecycle, tool/plan/usage updates, agent prompt/cancel/stop cleanup. |
+| `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
+| `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code/JSON/diff block parser and multi-file patch splitter. |
+| `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizer (ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, line caps) and control-only sanitizer for proposal parsing. |
+| `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), including DCS/APC/PM/SOS/OSC/CSI termination. |
+| `src/app/ai_panel.c3` | App orchestration: context building/privacy checks, event pump, close, panel toggle/new-session/stop/quick commands, visual reset. |
+| `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
+| `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
+| `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the three AI panel states. |
+| `src/app/ai_panel_input.c3` | Panel keyboard/mouse input, prompt caret/selection/history keys, diff/permission shortcuts, dock focus handling. |
+| `src/app/ai_panel_chips.c3` | Selector cycling and context chip add functions (file/selection/diagnostics/open). |
+| `src/app/ai_panel_draw.c3` | Panel layout, geometry/hit rectangles, shared draw helpers, header/selectors/tabs/chips, main draw, screen hit test. |
+| `src/app/ai_panel_view.c3` | Sanitized transcript lines/rendering, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing. |
 | `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
@@ -398,8 +419,13 @@ Client to agent:
   context).
 - `session/cancel` notification for the active session. `cancel()` also
   auto-responds `cancelled` to all pending permission requests and increments the
-  cancel generation. A prompt completion also cancels any lingering permission
-  requests.
+  cancel generation. Each `session/prompt` pending request records the prompt's
+  session id; `PROMPT_DONE` and prompt error/malformed/timeout handling use that
+  recorded id, and completion/error/timeout cancels pending permissions only for
+  that prompt's session. `prompt_for_session` /
+  `prompt_with_context_for_session` allow multiple ACP sessions to have
+  concurrently pending prompts routed by their recorded session id; legacy
+  `prompt`/`prompt_with_context` target the active `session_id`.
 
 Agent to client:
 
@@ -418,7 +444,10 @@ Agent to client:
   diff content, options, and a normalized classification (`read_file`,
   `write_file`, `delete_file`, `move_file`, `execute_command`, `search`, `fetch`,
   `think`, `other`). Missing tool-call metadata is enriched from a bounded
-  tool-call cache. Permission handling is either a synchronous
+  tool-call cache that keeps separate redacted display fields and bounded raw
+  pre-redaction metadata for permission rule-key computation; raw metadata is
+  never emitted in events/display/errors and is freed with the cache. Permission
+  handling is either a synchronous
   `AcpPermissionHandler` callback returning a selected option (validated against
   the advertised options; invalid selections fail closed to `cancelled`) or, when
   no handler is set, an event queued for the host, which must call
@@ -453,9 +482,9 @@ backoff from 1000 ms up to 8000 ms, up to 5 failed initialize/spawn attempts,
 then stop. Restart clears session state and re-runs `initialize` under a new
 generation; the host can then create or load a session. Request timeouts are
 checked in `pump(now_ms)` and emit a `TIMEOUT` error event; a timed-out prompt
-also sends `session/cancel` and cancels pending permissions. ACP defines no
-shutdown RPC method: stopping is terminate/close-stdin based, as in the protocol
-stdio guidance.
+also sends `session/cancel` for its recorded prompt session id and cancels
+pending permissions only for that session. ACP defines no shutdown RPC method:
+stopping is terminate/close-stdin based, as in the protocol stdio guidance.
 
 ### Default agent commands
 
@@ -629,7 +658,9 @@ Trust and save rules:
   starts when no client exists), and for an attached transport does not require
   a non-empty agent command (custom/fake transports may supply none).
   `stop` stops the process/threads. `acp_create_session`, `acp_load_session`,
-  `acp_prompt`, `acp_prompt_with_context`, `respond_permission(AcpRpcId rpc_id, option_id, cancelled)`
+  `acp_prompt`, `acp_prompt_with_context`, `acp_prompt_for_session`,
+  `acp_prompt_with_context_for_session`,
+  `respond_permission(AcpRpcId rpc_id, option_id, cancelled)`
   (integer or string JSON-RPC ids, matching `AcpClient`), and
   `respond_permission_number(rpc_id, option_id, cancelled)` (numeric
   convenience) are thin wrappers. Invalid or unoffered options fail closed to
@@ -645,9 +676,19 @@ Trust and save rules:
   chain; `apply_settings` passes `&s.ai` and the project root so settings
   changes apply live; `@frame_settings` runs the inline guard/pump tick and
   `@workspace_update` intercepts inline input before editor handling and pumps
-  HTTP only when `needs_pump()` is true. Disabled/idle inline completion does no
-  work or allocation; inline ghost text is drawn through the normal editor draw
-  path, and visual state `ai-ghost` is captured deterministically.
+  HTTP only when `needs_pump()` is true. For #548, `Shell.ai_panel`/`App.ai_panel`
+  own the panel (initialized in `main`; defers are registered as
+  `defer s.ai.destroy(); defer s.ai_panel.destroy(); defer s.ai_inline.destroy();`
+  so LIFO destroys inline and panel before `ai`, and `apply_settings` receives
+  `&s.ai_panel` to reconcile active sessions after service/client teardown);
+  `@overlay_dispatch` pumps/drains panel events before input routing and focuses
+  the panel while it is active, and `@draw_frame` draws inline ghost text
+  through the editor draw path and the docked panel above canvas content.
+  Settings/workspace teardown resets both inline and panel active request state
+  through `config_resolve_count`/`runtime_epoch` reconciliation; disabled/idle
+  paths remain lazy and allocation-free. When packing events into the shared
+  queue, terminal DONE/ERROR events are retained over non-terminal events and
+  overflow/dropped accounting is surfaced to both hosts.
 
 ## Inline completion (#547)
 
@@ -770,8 +811,10 @@ Ghost text uses the semantic `editor_ghost` theme/style token (derived from
 editor ink/background and contrast-checked across themes/styles), is clipped to
 the editor text rect with camera transform/scroll offsets, expands tabs, draws
 multi-line suggestions down from the caret, and never mutates the buffer,
-layout, scroll, or dirty state. `ai-ghost` is the 54th visual state (fake
-in-process transport in the visual suite; existing 53 states are unchanged).
+layout, scroll, or dirty state. `ai-ghost` is visual state index 53 (54th
+state; fake in-process transport in the visual suite; existing 53 baseline
+states are unchanged); the #548 panel states follow at indices 54-56 for 57
+states total.
 `test/ai_inline_test.c3` covers skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
 toggles, command rebinding, Tab/Esc/Ctrl+Right/word accept, selection replace,
@@ -781,29 +824,324 @@ zero-allocation checks. `test/input/ai_inline.input` with
 `test/input/ai_inline_fake_curl.sh` exercises trigger/ghost/reject/Tab/word
 accept/undo through isolated global config and PATH.
 
-## AI commands (#571, #547)
+## Agent/chat panel (#548)
+
+`src/ai/ai_panel_*.c3` own the domain state/logic and `src/app/ai_panel*.c3`
+own UI/wiring. The panel is a right-docked overlay (`Shell.ai_panel`,
+`App.ai_panel`) using the shared `yun::ui` panel/control primitives and theme
+tokens. State persists in memory for the app run; transcripts/sessions are not
+persisted to disk. When AI is disabled, or when the panel has no active work,
+`ai_panel_pump_events` returns without pumping/draining or allocating; a closed
+panel still does not draw. If a closed panel has active work, events continue
+to be pumped/consumed in the background so the session can complete (and
+proposals can be processed), while disabled reconcile clears active state and
+pending permissions. Toggling the panel while disabled shows a static setup
+hint and creates no session/service resources.
+
+### Sessions and selectors
+
+- Each session stores a local id, title, mode (`AGENT` or `MODEL`), resolved
+  agent/provider/model metadata, ACP remote session id, request refs, streaming/
+  awaiting flags, bounded entries (user/assistant/thought/tool/plan/error/
+  status), bounded prompt history, context chips, usage, duration/status/error,
+  bounded raw assistant response for proposal parsing, and an ACP stream
+  sanitizer. Limits: 16 sessions, 300 entries and 512 KiB transcript per
+  session (oldest entries dropped, `transcript_bytes` tracks every counted
+  field per entry and never underflows on eviction), 32 KiB per entry, 256 KiB
+  raw response, 16 KiB prompt, 100 history prompts, 16 chips, 8 proposals, 16
+  pending permissions, 64 in-memory allow-session rules. Tool entries cap and
+  sanitize all fields: call id 256 B, title 512 B, kind 128 B, status 256 B,
+  path 512 B, command 4 KiB, text 8 KiB, diff path 512 B, diff old/new 4 KiB
+  each, with the 32 KiB total entry budget enforced across all fields.
+- `AI_NEW_SESSION` creates a tab; clicking tabs switches the active session
+  (resetting scroll/history cursor/diff preview). Tab overflow is horizontally
+  scrolled to keep the selected session visible; `Ctrl+Tab` / `Ctrl+Shift+Tab`
+  cycle sessions when panel-focused (all 16 tabs are reachable), and mouse wheel
+  over the tab strip also cycles. New sessions inherit the active session mode;
+  when there is no active session they default to Model when the resolved
+  provider validates for `CHAT`, else Agent when an agent is resolved, else
+  Model. Header chips toggle Agent/Model and cycle Agent (built-in ACP agents) or
+  Provider/Model (registered providers/models) from `AiService.registry`;
+  cycling writes the corresponding **global** setting, saves global config,
+  reapplies `AiService`, reconciles active sessions, and updates displayed
+  session metadata. The built-in registry has no built-in models, so model
+  cycling notifies when no models are registered for the provider; set
+  `ai.model` in settings instead.
+- Model sessions build a bounded conversation (system message plus the last 20
+  user/assistant entries and the new prompt) and call
+  `AiService.start_http_request(..., AiCapability.CHAT, ...)` using resolved
+  provider/model/endpoint/secret env. One global HTTP request is active at a
+  time: overlapping MODEL prompts are rejected with a redacted error entry/status
+  for the affected session (and `AiService.start_http_request` rejects an
+  overlapping call with `AiErrorKind.LIMIT`) instead of silently aborting the
+  running request; settings/workspace changes tear down clients and reconcile
+  active panel sessions to a clean `Error`/`AI disabled` idle state. Streams
+  consume TEXT/THOUGHT/USAGE/PROMPT_DONE/ERROR events via `take_http_event`; HTTP
+  start failures are reported as a redacted error/status entry (using a
+  per-request filtered error event, never draining other sessions' events).
+  Agent sessions start or attach via `AiService` (`start_acp`/`restart_acp`),
+  create/load sessions when needed (`acp_create_session`, `acp_load_session` only
+  when `agentCapabilities.loadSession` is advertised), send prompts with
+  `acp_prompt_with_context_for_session(session.remote_session_id, ...)` or
+  `acp_prompt_for_session` (storing pending prompt/context while the session
+  initializes or loads and clearing both on send/done/error/cancel), and consume
+  `take_acp_event` events. Passing the local session's remote id explicitly keeps
+  concurrent Agent prompts correct even when multiple `session/new`/`session/load`
+  responses arrive in the same pump or complete out of order. Switching to an
+  Agent tab with an existing remote id reuses it if current, loads it when
+  supported, or creates a fresh ACP session when load is unsupported. Event
+  routing is strict: events match exact remote session id/request id and
+  request/ACP generation (no active/last-session or first-awaiting fallback);
+  unmatched/stale events are ignored, including `INITIALIZED` events whose
+  request id/generation do not match the awaiting session. Initialize failures,
+  create/load/send failures, limits, disconnects, errors, and cancellations clear
+  pending flags/prompt/context and set a terminal idle/error status. Cancelling a
+  session does not drain global queues or cancel another session's work/
+  permissions.
+- ACP events render `INITIALIZED` (session handshake progression), `SESSION_READY`
+  (remote id/pending prompt send), `TEXT_DELTA`, `THOUGHT_DELTA`, `USER_DELTA`
+  (replayed/load chunks), `TOOL_CALL`/`TOOL_CALL_UPDATE` (keyed by tool call id,
+  with title/kind/status/path/command and optional diff preview), `PLAN`,
+  `USAGE` (tokens/context/cost merged, currency sanitized/redacted),
+  `PERMISSION_REQUEST` (matched by exact remote session id and generation;
+  stale/unmatched requests are answered cancelled fail-closed),
+  `PROMPT_DONE` (stop reason, duration, permission cleanup, finalize stream,
+  proposal parsing for quick edit actions), and `ERROR` (redacted message,
+  status/stopped state, cleanup). Status/usage/footer displays durations and
+  bounded token/context/cost values.
+
+### Prompt input, history, and context chips
+
+The prompt is a bounded multiline UTF-8 editor with caret/selection (`prompt`
+helpers in `ai_panel_prompt.c3`), paste sanitization, mouse click/drag caret/
+selection, History Up/Down and Ctrl+Up/Down, and rendered caret/selection in
+`ai_panel_draw.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
+`Shift+Enter` newline; `Tab` tab; arrows/`Home`/`End` move; `Ctrl+Left/Right`
+word move; `Shift` selects; `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Shift+Insert`
+select/copy/cut/paste; `Ctrl+Tab`/`Ctrl+Shift+Tab` switch session tabs;
+`Ctrl+Shift+D` opens/cycles pending proposal previews; `Backspace`/`Delete`;
+`Esc` leaves focus or closes the diff preview. Paste strips full CSI/OSC/DCS/APC/PM/
+SOS/string terminal sequences with a proper state machine (not just `ESC[`) and
+filters control/bidi characters. Sending is disabled while a request is active
+(no queuing); the per-session Stop button cancels only that session. `Retry`
+resends `last_prompt` (rebuilding quick context when it was a quick action),
+blocked while busy.
+
+Context chips (`+ File`, `+ Selection`, `+ Diagnostics`, `+ Open`) snapshot
+bounded context items (64 KiB file, 16 KiB selection with line range, 16 KiB
+imports, 16 KiB diagnostics, 32 KiB per open card up to 8) on the active
+session; clicking a chip removes it; duplicates are ignored; max 16. Additions
+for diagnostics/open respect `ai.context_diagnostics`/`ai.context_open_files`
+and notify when disabled; prompt building re-checks the resolved privacy flags
+and omits disallowed chips. Quick actions automatically add the focused card
+context (file, selection, language in prompt, imports, diagnostics, open cards)
+respecting the same flags. Context items are sent only with explicit requests
+and are not persisted.
+
+### Quick actions and edit proposals
+
+`AI_QUICK_EXPLAIN`, `AI_QUICK_FIX`, `AI_QUICK_REFACTOR`, `AI_QUICK_ADD_TESTS`,
+and `AI_QUICK_DOCUMENT` require a focused buffer, open/focus the panel and send
+a tailored prompt in the active session (or a new session; Model preferred when
+valid, else Agent). Explain is plain chat; edit actions set `quick_expect_edit`
+so the finalized bounded response is parsed on `PROMPT_DONE`:
+
+1. Fenced block info containing `path=<relative>`/`file=<relative>` → complete
+   file content (one trailing line break before the closing fence removed).
+2. ```json block with `files` entries (`content` or `edits`), a root `edits`
+   array, or a single file object (`path` plus content/edits/patch). `edits`
+   entries accept `oldText`/`old`/`find` and `newText`/`new`/`replace`.
+3. ```diff/```patch unified diff blocks with `---`/`+++` headers and `@@` hunks;
+   multi-file patches supported.
+
+Paths must be relative inside the workspace and resolve to an existing project
+card by exact relative path or unique basename; absolute/`~`/drive/colon/control
+paths and `..` traversal are rejected (path ≤512 bytes, content/patch ≤512 KiB,
+no NUL). Edits require `oldText` to occur exactly once; patches verify context/
+removal lines and hunk counts; full content/new text must differ from the current
+base. Parsing, validation, or draft-application failures (malformed JSON/diff,
+missing file, context mismatch, no changes) add a redacted error/status entry and
+create no proposal.
+
+Proposals store per-file sanitized path, captured base text, new text, and
+computed line diff (`ai_diff_compute` uses LCS for bounded sizes with
+remove-then-add fallback for large inputs). The panel keeps up to 8 proposals
+and opens a diff preview (status, file tabs, +/-/context lines, scroll,
+Apply/Reject/Undo/Close). A header `Diff N` button and `Ctrl+Shift+D` open the
+latest pending proposal when the preview is hidden, cycle through pending
+proposals while the preview is open, and reopen the latest proposal when none
+remain pending; after applying or rejecting the latest proposal they select an
+older pending proposal instead of the resolved one. `Esc`/Close hides the
+preview but keeps proposals available. While a diff preview is open, other
+prompt-editing keys are consumed and cannot edit the hidden prompt. Diff keys:
+`Enter` apply
+pending, `R` reject pending, `U` undo applied, `Esc` close preview,
+`Left`/`Right`/`Tab` file switch, `Up`/`Down` scroll. Proposals are never
+applied automatically; multi-file preview switches files in place. When AI is
+disabled, diff/permission keyboard/mouse actions are gated off and hidden state
+cannot apply/undo; `AI_STOP`/disable reconciliation clears pending permissions
+and closes the preview while retaining proposals.
+
+Apply/Reject/Undo semantics:
+
+- **Apply** (pending only): validates all target cards/files first (card exists,
+  not missing, new text differs, current buffer equals captured base text);
+  rejects stale/modified or no-op proposals without edits. Applies each file as
+  a whole-buffer `History.replace` with coalescing broken and
+  `Project.begin_external_history_edit`/`end` for Vim undo-group sync when the
+  card is focused; calls `commit_card_edit` (dirty, highlight/Markdown dirty,
+  LSP didChange, preferred column), clamps cursor/selection to UTF-8 bounds,
+  reveals focused card, marks imports/symbols/find bar/Git dirty, and sets
+  content-changed. Sequential rollback restores already-applied files if a later
+  file write fails. Each file has one history undo/redo step.
+- **Reject**: marks pending proposal rejected, hides diff, no buffer edits.
+- **Undo** (applied only): refuses if any file content no longer matches the
+  applied text; otherwise undoes the apply history step per file (focused card
+  via `Project.editor_undo`, non-focused via `History.undo` with cursor clamp;
+  fallback inverse replacement only if history undo does not match), updates
+  caches/import/symbol/Git/findbar/content-changed, and marks proposal `UNDONE`.
+  Redo remains available after a history undo.
+- ACP agent edits are not applied locally through the panel; they require the
+  agent's own tool flow plus explicit permission. Tool/permission diffs are
+  shown read-only and sanitized.
+
+### Permissions (ACP)
+
+Permission requests are queued in `Panel.permissions` keyed by the parsed
+`AcpRpcId` (integer or string) and linked to the local session only by exact
+remote session id plus matching ACP generation; unmatched/stale requests (and
+overflow beyond 16 pending) are answered cancelled fail-closed via
+`respond_permission`. The card displays heading/pending count/key hints,
+sanitized/redacted title/tool/kind/path/command and bounded sanitized diff
+preview, offered sanitized option names, and explicit **Allow once** /
+**Allow session** / **Deny** buttons; keys `Ctrl+1`/`Ctrl+2`/`Ctrl+3` invoke
+them while panel-focused and AI is enabled. Selection mapping is fail-closed
+strict: Allow once → offered `allow_once`; Allow session → offered
+`allow_always` plus an in-memory-only rule keyed by a fixed-size SHA-256 digest
+computed over the full raw unsanitized/untruncated length-prefixed fields
+(session id, classification, tool name, title, kind, path, command, diff path,
+and location paths/lines, including raw cache values used when missing request
+metadata is enriched before key computation; display fields are separately
+sanitized/truncated and redacted, and the digest contains no raw secret) so
+identical future requests in
+this app run auto-receive the offered allow option without truncation or markup
+collisions (or fail closed cancelled); Deny → offered `reject_once`, falling back
+to `reject_always`. Any absent/unknown option responds `cancelled`
+through `AiService.respond_permission(rpc_id, "", true)`. No config/settings/
+default auto-approval is consulted (including `ai.auto_approve_*`); prompt
+done/cancel, ACP cancel/timeouts, transport errors, and Stop AI clear pending
+requests (client already responds cancelled; panel removes/marks them).
+Per-session cancel calls `AcpClient.cancel_session(remote_session_id)` (targeted
+`session/cancel` + only that session's pending ACP permissions) and clears only
+that local session's queue. Session allow rules are never written to disk.
+String and integer rpc ids round-trip through `AcpRpcId`; protocol identifiers
+(option ids, session/tool ids) are preserved for correlation, while all display
+fields are redacted/sanitized on ingest and again at render.
+
+### Safe rendering and sanitization
+
+Untrusted text (model deltas, agent text/thoughts/tool/plan/errors/usage cost,
+permission fields/diffs) is rendered through `ai_panel_sanitize.c3` as a safe
+plain-text fallback with theme colors (no HTML rendering, script execution,
+remote image/resource loading, or link auto-open). `ai_sanitize_display` strips
+ANSI/CSI/OSC/string escapes, C0/C1 controls (newlines preserved, CR/CRLF
+normalized, tabs expanded), raw HTML tags and script/style blocks, bidi/hidden
+controls (U+200B–200F, U+202A–202E, U+2060–206F, U+061C, U+FEFF, U+FFF9–FFFB),
+neutralizes dangerous link schemes (`javascript:`, `vbscript:`, `file:`, `jar:`,
+`blob:`, `data:`), rewrites Markdown images to `[image: alt]`, displays safe
+links as inert `label (url)` text and unsafe links as `[blocked link]`, drops
+invalid UTF-8, and caps lines at 2048 bytes (plus `...`). Streaming chunks use a
+stateful `AiSanitizer` across escape/tag and UTF-8 chunk boundaries (partial
+multi-byte sequences are buffered across feeds); finalized entries are
+re-sanitized and redacted with entry/transcript caps re-enforced (evicting or
+trimming when sanitization expands text). Transcript rendering allocates lines
+from the frame
+temporary allocator and frees all line strings/lists after drawing (diff and
+transcript lines capped at 4000 per frame; tool diffs bound rendered entries and
+text fields). Tool/entry fields, permission fields/options/locations,
+proposal/file paths/titles, status/error, and usage cost currency are sanitized
+and redacted on ingest (with bounded field caps/total entry accounting); tool-call
+entries keep a separate bounded correlation key for update lookup using disjoint
+tagged namespaces (`raw:<id>` for ids up to 4 KiB and `h:<sha256>` beyond) so
+protocol ids containing secret patterns, HTML/bidi text, more than 256 bytes, or
+crafted prefix values still correlate without namespace collisions while the
+displayed tool id stays sanitized/redacted/truncated.
+Raw response accumulation uses `ai_sanitize_controls` (strips escapes/controls/
+bidi while preserving markup/code characters for proposal parsing) and is bounded
+to 256 KiB. Secrets never appear in transcript/status/errors/usage; no wire/agent
+content is executed.
+
+### Stop, errors, and zero-work behavior
+
+- `AI_STOP`: when enabled, cancels active HTTP/ACP clients (ACP cancel sends
+  `session/cancel` and auto-responds cancelled to pending permissions), marks all
+  panel sessions stopped/finalizes streams/durations, clears the panel
+  permission queue and closes the diff preview, calls `AiService.stop()` (stops
+  HTTP/agents while keeping config), and notifies `AI stopped`. When disabled it
+  still clears pending permissions/preview state and then notifies the disabled
+  message (no service work). Per-session Stop cancels just that session and its
+  pending permissions: MODEL cancels HTTP only when that session owns the active
+  request; AGENT sends a targeted `session/cancel` only for that session's
+  remote id and clears only that session's pending permissions. Cancelling one
+  session never drains/discards another session's queued events.
+- `AI_TOGGLE_PANEL` while disabled opens the dock with a static disabled hint
+  and allocates no sessions/requests; while enabled opens and creates an initial
+  session if none exists. `AI_NEW_SESSION` disabled notifies without allocating;
+  enabled opens/focuses and creates a tab (session limit notifies). Inline
+  completion commands are implemented by #547 and coexist with the panel;
+  inline and panel share the lazy service/single HTTP request slot, settings
+  teardown reconciles both, and `AI_STOP` clears both inline ghost/requests and
+  panel sessions/permissions/preview.
+- Errors (missing curl, missing credential env name, missing ACP agent command,
+  protocol/transport/limit/timeout errors, invalid permission option, event
+  queue overflow/dropped events) are redacted and shown in transcript/status;
+  missing curl/agent errors are clear and do not leak secret values/env
+  contents. `AiHttpClient` retains terminal events under capacity pressure and
+  reports overflow as a terminal `LIMIT` error; panel model sessions also check
+  `dropped_events()` against the request baseline and stop with an error entry
+  instead of staying `Streaming`.
+- Coexistence with inline completion (#547): opening/focusing the dock does not
+  destroy inline ghost state; editor keys still route to inline accept/reject
+  only when the panel is unfocused and workspace editing handles input. Both
+  features share `AiService`, global-only settings, trust/redaction, and the
+  HTTP client's single active request slot: overlapping HTTP prompts (inline
+  vs panel model) are rejected with a clear non-retryable/limit error rather
+  than aborting the running request, while panel ACP agents and inline HTTP can
+  be active concurrently and each drains only its matching events/generation.
+- Closed/unfocused panel: disabled or idle closed panel pumps/consumes nothing
+  and draws nothing; closed panel with active work keeps pumping/consuming so
+  requests finish and proposals can apply/preview, without drawing. Unfocused
+  dock does not consume editor/canvas keys and blocks canvas/editor pointer
+  input only while the pointer is over the dock; clicking outside a focused
+  panel unfocuses it and passes that click through to the underlying
+  workspace/topbar/editor in the same frame. `close_overlays` closes/hides the
+  panel while retaining in-memory state; reopen restores it.
+
+## AI commands (#571, #547, #548)
 
 AI commands are in command group `AI`. All default shortcuts are unbound to
 avoid conflicts with existing editor/Vim/canvas bindings; bind them from
 **Settings → Keys** or `keymap` using the command names below. They are
 available in the command palette (inline/quick commands require a focused
 buffer). `Tab`, `Esc`, and `Ctrl+Right` are built-in ghost-text behavior only
-while a ghost is visible, not keymap bindings.
+while a ghost is visible, not keymap bindings (all AI commands are rebindable
+and unbound by default).
 
-| command id | command name | context | current handler (#547/#571) |
+| command id | command name | context | current handler (#547/#548) |
 | --- | --- | --- | --- |
 | `AI_INLINE_TRIGGER` | `ai_inline_trigger` | Editor | Explicit immediate inline request; disabled/secret/unconfigured paths notify safely. |
 | `AI_INLINE_ACCEPT` | `ai_inline_accept` | Editor | Accept full visible ghost via shared commit/history path; notify when none/disabled. |
 | `AI_INLINE_ACCEPT_WORD` | `ai_inline_accept_word` | Editor | Accept through first word, leaving any remainder ghost; notify when none/disabled. |
 | `AI_INLINE_REJECT` | `ai_inline_reject` | Editor | Cancel pending request/debounce and clear ghost; notify when nothing to reject. |
-| `AI_TOGGLE_PANEL` | `ai_toggle_panel` | Global | Notify panel unavailable until #548; notify disabled when AI is off. |
-| `AI_STOP` | `ai_stop` | Global | Clears inline state/cancels active request, calls `AiService.stop()`, and notifies “AI stopped”; disabled when AI is off. |
-| `AI_NEW_SESSION` | `ai_new_session` | Global | Notify sessions unavailable until #548; notify disabled when AI is off. |
-| `AI_QUICK_EXPLAIN` | `ai_quick_explain` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
-| `AI_QUICK_FIX` | `ai_quick_fix` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
-| `AI_QUICK_REFACTOR` | `ai_quick_refactor` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
-| `AI_QUICK_ADD_TESTS` | `ai_quick_add_tests` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
-| `AI_QUICK_DOCUMENT` | `ai_quick_document` | Editor | Notify quick actions unavailable until #548; disabled when AI is off. |
+| `AI_TOGGLE_PANEL` | `ai_toggle_panel` | Global | Toggle/focus right-docked assistant panel; disabled opens static setup hint. |
+| `AI_STOP` | `ai_stop` | Global | Clear both inline ghost/request and panel sessions/permissions/preview, cancel active clients, call `AiService.stop()`, notify `AI stopped`; disabled notifies while cleanup still clears pending UI/preview. |
+| `AI_NEW_SESSION` | `ai_new_session` | Global | Open/focus panel and create a new session tab; disabled notifies. |
+| `AI_QUICK_EXPLAIN` | `ai_quick_explain` | Editor | Explain focused file/selection via active mode/session; disabled notifies. |
+| `AI_QUICK_FIX` | `ai_quick_fix` | Editor | Propose fix as diff preview/apply/reject/undo; disabled notifies. |
+| `AI_QUICK_REFACTOR` | `ai_quick_refactor` | Editor | Propose refactor diff; disabled notifies. |
+| `AI_QUICK_ADD_TESTS` | `ai_quick_add_tests` | Editor | Propose test changes in existing project file(s); disabled notifies. |
+| `AI_QUICK_DOCUMENT` | `ai_quick_document` | Editor | Propose documentation diff; disabled notifies. |
+
 
 Disabled commands notify `AI is disabled; enable it in Settings > Integrations`
 without allocating service resources or starting agents/requests.
@@ -813,8 +1151,9 @@ without allocating service resources or starting agents/requests.
 - **AI is off by default** via settings (`ai.enabled = false`) and
   `AiSettings`/`AiService` disabled behavior; no startup request, process,
   thread, or transport allocation occurs while off. Inline completion (#547)
-  checks the enabled/inline/configured gates before any request or context
-  allocation; #548 must preserve this default too.
+  and the docked panel (#548) both check enabled/configured gates before any
+  request or context allocation and preserve the lazy disabled/idle zero-work
+  behavior.
 - **Secrets**: only environment variable names are stored in registry/settings
   types (`secret_env`), never secret values. Model request building reads the
   env var at call time; OpenAI-compatible local endpoints omit auth when the
@@ -843,19 +1182,21 @@ without allocating service resources or starting agents/requests.
   nor `terminal` capabilities, so agents cannot use the client to read/write
   files or execute commands through ACP methods; it answers those unsupported
   requests with `-32601`.
-- **Untrusted content**: messages, tool titles, paths, commands, plans,
-  notices, model deltas, and Markdown from remote providers/agents must be
-  treated as untrusted by UI code (#548): sanitize/disable raw HTML and scripts,
-  avoid automatic link/remote resource activation, reveal
-  bidirectionally-hidden characters, and neutralize terminal control sequences
-  before display. None of that content is executed by the client in this slice.
-- **Project trust (enforced in #571)**: the entire `ai` config section is
+- **Untrusted content (#548)**: panel rendering treats messages, tool titles,
+  paths, commands, plans, notices, model/agent deltas, Markdown, and permission
+  fields/diffs as untrusted display text. The sanitizer strips terminal escape/
+  control sequences, HTML/script/style blocks, dangerous links/schemes, and
+  bidi/hidden characters; Markdown images become inert text placeholders; no raw
+  HTML, remote resource/image loading, link auto-open, or agent content
+  execution occurs. See [Safe rendering and sanitization](#safe-rendering-and-sanitization).
+- **Project trust (enforced in #571/#548)**: the entire `ai` config section is
   global-only. Project `.yun/config.json` values for `ai` are ignored with a
   clear warning, and project settings saves omit the section. Project config
   cannot override executable paths/commands, endpoints, secret environment
   names, or auto-approval of reads/writes/commands; those belong to global user
-  settings. Permission policy remains user-controlled and default-deny (all
-  auto-approve flags default to `false`).
+  settings. Panel permission handling always requires an explicit user decision
+  and does not consult `ai.auto_approve_*` flags; Allow session is an in-memory
+  user-created rule only. Panel selector changes edit global settings only.
 - **Workspace scope**: ACP `cwd` is validated as absolute and passed per session;
   additional workspace directories are not supported in this slice. Agents can
   still access anything their OS permissions allow—only the client's own
@@ -882,8 +1223,8 @@ Implemented by #571:
   config roundtrip.
 - `AiRuntimeConfig` resolution/validation/env lookup helpers and `AiService`
   lazy runtime controller with fake HTTP/ACP transport test hooks, app shell
-  lifecycle/settings/pump wiring, and AI command IDs with safe disabled/
-  unavailable stubs and no default shortcut conflicts.
+  lifecycle/settings/pump wiring, and AI command IDs with disabled/unavailable
+  placeholders replaced by #547/#548 handlers, no default shortcut conflicts.
 
 Implemented by #547:
 
@@ -895,34 +1236,54 @@ Implemented by #547:
   word-accept remainder handling and Vim Insert/Normal integration;
   `src/editor/inline.c3` clipped ghost rendering with the `editor_ghost` theme
   token; wired `AI_INLINE_TRIGGER`/`ACCEPT`/`ACCEPT_WORD`/`REJECT`; deterministic
-  tests, input script with fake curl, and 54th visual state `ai-ghost`.
+  tests, input script with fake curl, and visual state index 53 `ai-ghost`.
 
-Not implemented yet (later slices):
+Implemented by #548:
 
-- Chat/agent panel UI, sessions/persistence, context chips, permission cards,
-  quick-action diff preview/apply/undo (#548); model/agent selectors and
-  panel visual states/input scripts.
-- Automatic retry scheduling/backoff loop (host uses `AiHttpRetryState` and
-  decides retries; cancellation generations must be respected). HTTP
-  transport uses the system curl binary; there is no in-process HTTP/1.1 stack
-  or bundled TLS.
+- Docked assistant panel (`src/ai/ai_panel_{model,events,diff,sanitize}.c3`,
+  `src/app/ai_panel{,_proposals,_submit,_visual,_input,_chips,_draw,_view}.c3`)
+  with in-memory sessions/tabs, Agent/Model modes, registry-backed selectors,
+  streaming Markdown-safe transcript, prompt
+  multiline editing/history/clipboard/selection/caret/scroll, context chips,
+  retry/stop/status/usage/duration, missing curl/agent/provider errors, and
+  disabled/idle zero-work behavior.
+- ACP session creation/load/replay/prompt/cancel/tool/plan/usage/permission
+  event handling and explicit permission card queue with Allow once/Allow
+  session/Deny mapping, in-memory session rules, string/integer rpc ids,
+  fail-closed absent options, and prompt/cancel cleanup.
+- Quick actions Explain/Fix/Refactor/Add tests/Document with focused context
+  building respecting privacy toggles, deterministic fenced code/JSON/diff
+  proposal parsing, validation, multi-file diff preview, safe apply/reject/undo
+  through shared history/edit transactions (Vim undo-group sync, cache/LSP/
+  imports/symbols/Git/findbar updates, stale/no-op guards, rollback), and
+  no-auto-apply security.
+- Untrusted-output sanitization/redaction, three #548 visual states (`ai-chat-streaming`,
+  `ai-permission`, `ai-diff-preview`; 57 total with #547 `ai-ghost` and the 53
+  baseline states), semantic
+  snapshot `ai_panel` fields and input-script state keys/overlay assertions,
+  fake-curl input-script fixture (`test/input/ai_panel.input` +
+  `test/input/ai_panel_fixture/`), unit/app tests, and docs/guide/ai.md.
+
+
+Not implemented yet (remaining follow-ups):
+
+- Disk persistence of chat sessions/transcripts/proposals/prompt history (panel
+  state is in-memory for the app run); `AiStoredSession` metadata remains a
+  future hook.
+- Automatic retry scheduling/backoff loop (the panel Retry button resends the
+  last prompt; inline retries on later explicit trigger/edit; `AiHttpRetryState`
+  backoff is exposed for hosts). HTTP transport uses the system curl binary;
+  there is no in-process HTTP/1.1 stack or bundled TLS.
 - Provider tool-call/function-calling streaming, image/multimodal inputs,
   structured output schemas, prompt caching controls, and provider-specific
   headers beyond the defaults above. Provider cost fields are parsed when
   present in payloads; standard APIs do not return cost.
 - ACP client `fs/*` and `terminal/*` methods, MCP server configuration,
-  elicitation, authentication flows, session list/delete, and session
-  persistence I/O.
-- ACP protocol v2 (preview).
-
-Next wiring expected from #548: chat panel consuming
-`AiService`/`AcpClient`/`AiHttpClient` events and rendering permission cards;
-shared diff/edit/undo transaction; Markdown/terminal-sanitized rendering; retry
-UX using the exposed retryable/backoff state; editor/panel change listeners that
-keep the command IDs, settings keys, trust rules, and disabled-by-default
-behavior. Inline completion (#547) already uses the shared HTTP client and
-should be coordinated with #548 because both share the single `AiService` HTTP
-request slot/event queue.
+  elicitation, authentication flows, session list/delete, ACP protocol v2
+  (preview).
+- Creating new files from AI proposals (proposals target existing project
+  cards), partial hunk application, and ACP agent sandboxing (agents run with
+  the user's OS permissions).
 
 ## Tests
 
@@ -934,9 +1295,11 @@ request slot/event queue.
   sessions, load/replay and load-result validation, prompt streaming, tool calls/
   cache/diff capture, permission callback and event modes (including option-id
   validation), cancel, malformed/oversized input, message/pending/event/
-  permission limits, timeouts, agent/event error redaction, write-failure cleanup,
-  transport close callbacks, EOF/transport loss, restart backoff, synchronized
-  limit updates, and threaded fake inbound framing. POSIX `sh` helper process
+  permission limits, timeouts, concurrent multi-session prompt routing/
+  out-of-order completion, per-session timeout/error/malformed permission
+  isolation, agent/event error redaction, write-failure cleanup, transport close
+  callbacks, EOF/transport loss, restart backoff, synchronized limit updates, and
+  threaded fake inbound framing. POSIX `sh` helper process
   tests exercise real spawn/stdio/stderr redaction, child reaping (waitpid
   ECHILD check), and are explicitly skipped on Windows with a reported reason.
 - `test/ai_http_test.c3`: deterministic provider request payload tests for
@@ -983,8 +1346,8 @@ request slot/event queue.
   ignored with warning while non-AI project values apply, secret value/env-name
   rejection and unsupported secret-key warnings without echoing values, global
   config roundtrip, and project save omitting `ai`.
-- `test/ai_foundation_test.c3` (#571): app command handlers for disabled AI and
-  enabled unavailable stubs, leaving service lazy/idle. Existing
+- `test/ai_foundation_test.c3` (#547/#548): app command handlers for disabled AI
+  and enabled inline/panel commands, leaving service lazy/idle. Existing
   `test/commands_test.c3`, `test/keymap_test.c3`, and
   `test/settings_panel_test.c3` add AI command metadata/enabled/keymap-no-
   conflict, AI page rows/global-only settings-panel save scope, real
@@ -1010,3 +1373,55 @@ request slot/event queue.
   (with `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
   `ai_inline_fake_curl.sh`) covers trigger/ghost/reject/Tab/word/undo
   deterministically using a fake curl executable and isolated config.
+- `test/ai_panel_test.c3` (#548): untrusted-output sanitizer/streaming split
+  escapes/HTML/script/links/bidi/line cap (including split UTF-8/terminal
+  sequences and prompt paste CSI/OSC/DCS/APC/PM/SOS stripping); proposal parsing
+  full file/JSON edits/unified patch/invalid path/malformed JSON/no proposal,
+  malformed path leak checks, sanitized proposal paths/usage, patch/edit apply
+  validation and line diff; panel state prompt/UTF-8/selection/history/
+  chips/transcript bounds/tool field caps/accounted bytes/eviction/underflow/
+  usage/redaction; permission key collision, full raw-field SHA-256 session rule
+  key over long fields/markup/secret redaction, sanitized permission fields,
+  deterministic fake ACP event flow (initialize/session/prompt/thought/text/
+  tool diff/plan/usage, string and integer permission ids, allow once/session/
+  deny/invalid fail-closed, remembered session rules, multiple pending queue,
+  prompt-done/cancel cleanup, session switch/load, same-pump multi-session
+  session/new and out-of-order prompts, long-request session rule prompting
+  again); tool-call raw correlation keys for secret/HTML/bidi/>256-byte ids;
+  finalized streaming transcript cap/eviction after expansion; strict event
+  routing/generation validation including stale `INITIALIZED`, pending prompt/
+  context clearing, idle no-work, ACP create/send/load/limit/disconnect failure
+  cleanup, scoped cancel and queued event isolation.
+- `test/ai_panel_app_test.c3` (#548): app fake-HTTP model streaming
+  sanitization/usage/retry; overlapping model request rejection; event-queue
+  dropped/overflow error handling; settings/workspace client reset reconciliation
+  and disabled cleanup; inline ghost + panel coexistence, AI_STOP clearing both,
+  settings teardown resetting both; quick action
+  context/flags/proposal diff preview/apply/undo via history + Vim undo group
+  sync/markdown/highlight/cursor bounds/dirty; multi-file patch apply/undo;
+  reject/stale/no-op/invalid diff/path/patch/unknown file; disabled hidden
+  diff/permission actions and disabled AI_STOP cleanup; diff modal prompt-key
+  blocking, Escape/reopen and pending-proposal cycle/older-pending selection
+  (`Diff` button/`Ctrl+Shift+D`); hover-over-focused-panel not consuming global
+  shortcuts while panel wheel/actions and handled keys do; tab overflow
+  visibility/cycling for 16 sessions; outside-click unfocus/pass-through;
+  transcript display-line allocator cleanup; agent quick action + ACP
+  permission fail-closed UI; missing curl/agent errors/redaction; chips add/
+  remove/privacy filtering.
+- `test/input_script_test.c3` (#548): parses `test/input/ai_panel.input` and
+  validates `ai-panel` overlay/state keys (`ai_sessions`, `ai_active_session`,
+  `ai_entries`, `ai_streaming`, `ai_permissions`, `ai_proposals`, `ai_diff`).
+- `test/ai_inline_test.c3` (#547): `test_ai_inline_input_script_asset_parses`
+  parses `test/input/ai_inline.input` and validates its ghost state keys; these
+  unit tests are parse/assertion coverage only. Full deterministic playback of
+  `test/input/ai_panel.input` and `test/input/ai_inline.input` is a
+  manual/CI-style command using isolated
+  `HOME`/`XDG_CONFIG_HOME` and fake curl fixtures (`test/input/ai_panel_fixture/`
+  with project `project/`; `test/input/ai_inline_config.json` +
+  `ai_inline_fixture/demo.txt` + `ai_inline_fake_curl.sh`), documented in
+  `docs/guide/ai.md` and the script headers.
+- `test/visual_suite_test.c3` (#547/#548): asserts 57 visual states including
+  `ai-ghost` (index 53), `ai-chat-streaming`, `ai-permission`, and
+  `ai-diff-preview`; snapshot JSON validates `overlays.ai_panel`, every
+  `ai_panel` object field, and conditional `ai_ghost` fields (`visible`,
+  `text`, `cursor`).

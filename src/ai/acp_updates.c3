@@ -10,6 +10,96 @@ enum AcpUpdateStatus : int
 	MALFORMED,
 }
 
+struct AcpToolRawMetadata
+{
+	String title;
+	String kind;
+	String path;
+	String command;
+}
+
+fn void acp_tool_raw_clear(AcpToolRawMetadata* raw, Allocator allocator)
+{
+	ai_str_clear(&raw.title, allocator);
+	ai_str_clear(&raw.kind, allocator);
+	ai_str_clear(&raw.path, allocator);
+	ai_str_clear(&raw.command, allocator);
+}
+
+fn String acp_tool_raw_take(Allocator allocator, String value, usz* remaining)
+{
+	if (value.len == 0 || *remaining == 0) return "";
+	usz keep = value.len;
+	if (keep > *remaining) keep = ai_utf8_prefix_len_safe(value, *remaining);
+	if (keep == 0) return "";
+	*remaining -= keep;
+	return ai_str_copy(allocator, value[0:keep]);
+}
+
+fn void acp_parse_tool_raw_metadata(Allocator allocator, Object* params, AcpToolRawMetadata* out)
+{
+	*out = (AcpToolRawMetadata) { };
+	if (!params || !params.is_map() || params.is_null()) return;
+	Object* update = acp_obj_map(params, "update");
+	if (!update) return;
+	String variant = "";
+	if (!acp_obj_string(update, "sessionUpdate", &variant)) return;
+	if (variant.compare_to("tool_call") != 0 && variant.compare_to("tool_call_update") != 0) return;
+	usz remaining = AI_TOOL_CACHE_RAW_BYTES;
+	String value  = "";
+	if (acp_obj_string(update, "title", &value) && value.len > 0)
+	{
+		out.title = acp_tool_raw_take(allocator, value, &remaining);
+	}
+	if (acp_obj_string(update, "kind", &value) && value.len > 0)
+	{
+		out.kind = acp_tool_raw_take(allocator, value, &remaining);
+	}
+	Object* locations = acp_obj_array(update, "locations");
+	if (locations && locations.get_len() > 0)
+	{
+		Object* location = locations.get_at(0);
+		if (location.is_map() && !location.is_null() && acp_obj_string(location, "path", &value) && value.len > 0)
+		{
+			out.path = acp_tool_raw_take(allocator, value, &remaining);
+		}
+	}
+	Object*? raw_opt = update.get("rawInput");
+	if (try raw = raw_opt)
+	{
+		if (out.path.len == 0)
+		{
+			String path = acp_raw_input_path(allocator, raw);
+			if (path.len > 0) out.path = acp_tool_raw_take(allocator, path, &remaining);
+			ai_str_clear(&path, allocator);
+		}
+		String command = acp_raw_input_command(allocator, raw);
+		if (command.len > 0) out.command = acp_tool_raw_take(allocator, command, &remaining);
+		ai_str_clear(&command, allocator);
+	}
+	if (out.path.len == 0)
+	{
+		Object* content = acp_obj_array(update, "content");
+		if (content)
+		{
+			sz count = content.get_len();
+			if (count > 64) count = 64;
+			for (sz i = 0; i < count; i++)
+			{
+				Object* item = content.get_at(i);
+				if (!item.is_map() || item.is_null()) continue;
+				String type = "";
+				if (!acp_obj_string(item, "type", &type) || type.compare_to("diff") != 0) continue;
+				if (acp_obj_string(item, "path", &value) && value.len > 0)
+				{
+					out.path = acp_tool_raw_take(allocator, value, &remaining);
+					if (out.path.len > 0) break;
+				}
+			}
+		}
+	}
+}
+
 fn AcpUpdateStatus acp_parse_text_chunk(Allocator allocator, Object* update, AiEvent* event)
 {
 	Object* content = acp_obj_map(update, "content");

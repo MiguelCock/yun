@@ -15,6 +15,7 @@ in every file card.
 - [Console](guide/console.md)
 - [Language servers](guide/lsp.md)
 - [Mods](guide/mods.md)
+- [AI assistant](guide/ai.md)
 - [Settings and keybindings](guide/settings.md)
 - [Skins](guide/skins.md)
 - [Troubleshooting](guide/troubleshooting.md)
@@ -22,7 +23,7 @@ in every file card.
 
 ## Technical reference
 
-- [AI core, inline completion, settings, runtime service, and ACP agents](ai.md)
+- [AI core, inline completion, panel, settings, runtime service, and ACP agents](ai.md)
 - [Import resolution and the arrow model](imports.md)
 - [Git backend and security model](git.md)
 - [LSP integration](lsp.md)

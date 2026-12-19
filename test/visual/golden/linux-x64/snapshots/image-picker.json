@@ -51,7 +51,19 @@
     "image_picker": true,
     "vim_command": false,
     "context_menu": false,
+    "ai_panel": false,
     "notifications": 0
+  },
+  "ai_panel": {
+    "open": false,
+    "focused": false,
+    "sessions": 0,
+    "active_session": -1,
+    "entries": 0,
+    "streaming": false,
+    "permissions": 0,
+    "proposals": 0,
+    "diff_preview": false
   },
   "focused_dirty": false,
   "findbar": {

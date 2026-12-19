@@ -211,7 +211,9 @@ fn void apply_settings(
 	RLFont* ui_font,
 	console::ConsoleManager* console_manager,
 	mods::Mods* mods,
-	ai::AiService* ai_service
+	ai::AiService* ai_service,
+	ai::AiPanel* ai_panel,
+	long now_ms
 )
 {
 	apply_card_layout(project, config);
@@ -219,6 +221,7 @@ fn void apply_settings(
 	{
 		ai_service.apply_settings(&config.settings, (String)project.root);
 	}
+	if (ai_service && ai_panel) ai_panel_after_service_update(ai_panel, ai_service, now_ms);
 	if (mods)
 	{
 		mods.apply_settings(
