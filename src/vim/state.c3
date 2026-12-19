@@ -60,6 +60,7 @@ enum KeyKind : int
 	CTRL_U,
 	CTRL_H,
 	TAB,
+	SELECT_ALL,
 }
 
 struct KeyEvent

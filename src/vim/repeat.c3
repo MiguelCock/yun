@@ -40,7 +40,6 @@ fn usz State.redo_group_total(&self)
 
 fn sz State.begin_external_history_edit(&self, History* history)
 {
-	if (self.group_open) self.end_group(history);
 	history.break_coalescing();
 	return history.index;
 }
@@ -48,10 +47,18 @@ fn sz State.begin_external_history_edit(&self, History* history)
 fn void State.record_external_history_edit(&self, History* history, sz start_index)
 {
 	if (history.index <= start_index) return;
+	if (self.group_open)
+	{
+		sz prior = start_index - self.group_start_index;
+		if (prior > 0) self.undo_groups.push((usz)prior);
+		self.group_open = false;
+		self.group_start_index = 0;
+	}
 	usz count = (usz)(history.index - start_index);
 	self.undo_groups.push(count);
 	self.redo_groups.clear();
 	self.history_redo_base = 0;
+	history.break_coalescing();
 	if (self.mode == Mode.INSERT || self.mode == Mode.REPLACE)
 	{
 		self.begin_group(history);
@@ -60,7 +67,6 @@ fn void State.record_external_history_edit(&self, History* history, sz start_ind
 
 fn void State.end_external_history_edit(&self, History* history, sz start_index)
 {
-	history.break_coalescing();
 	self.record_external_history_edit(history, start_index);
 }
 
@@ -172,8 +178,14 @@ fn bool State.redo(&self, PieceTable* table, History* history, usz* cursor, usz*
 fn bool State.external_undo(&self, PieceTable* table, History* history, usz* cursor, usz* anchor)
 {
 	Mode mode = self.mode;
-	if (self.group_open) self.end_group(history);
 	if (!history.can_undo()) return false;
+	if (self.group_open) self.end_group(history);
+	if (mode == Mode.INSERT || mode == Mode.REPLACE)
+	{
+		self.capture_cancel();
+		self.clear_insert_session();
+		self.clear_replace_edits();
+	}
 	sz expected = self.history_base + (sz)self.undo_group_total();
 	if (self.table_identity != 0 && history.index > expected)
 	{
@@ -203,6 +215,8 @@ fn bool State.external_undo(&self, PieceTable* table, History* history, usz* cur
 	if (mode == Mode.INSERT || mode == Mode.REPLACE)
 	{
 		self.begin_group(history);
+		KeyEvent entry = { .kind = KeyKind.CHAR, .codepoint = mode == Mode.INSERT ? 'i' : 'R' };
+		self.capture_start(entry);
 	}
 	return true;
 }
@@ -210,8 +224,14 @@ fn bool State.external_undo(&self, PieceTable* table, History* history, usz* cur
 fn bool State.external_redo(&self, PieceTable* table, History* history, usz* cursor, usz* anchor)
 {
 	Mode mode = self.mode;
-	if (self.group_open) self.end_group(history);
 	if (!history.can_redo()) return false;
+	if (self.group_open) self.end_group(history);
+	if (mode == Mode.INSERT || mode == Mode.REPLACE)
+	{
+		self.capture_cancel();
+		self.clear_insert_session();
+		self.clear_replace_edits();
+	}
 	sz pending  = history.commands.len() - history.index;
 	sz expected = self.history_redo_base + (sz)self.redo_group_total();
 	if (pending <= expected && self.redo_groups.len() > 0)
@@ -237,6 +257,8 @@ fn bool State.external_redo(&self, PieceTable* table, History* history, usz* cur
 	if (mode == Mode.INSERT || mode == Mode.REPLACE)
 	{
 		self.begin_group(history);
+		KeyEvent entry = { .kind = KeyKind.CHAR, .codepoint = mode == Mode.INSERT ? 'i' : 'R' };
+		self.capture_start(entry);
 	}
 	return true;
 }

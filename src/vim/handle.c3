@@ -186,7 +186,14 @@ fn bool State.handle_event(
 			self.macros[self.macro_record_index].events.push(event);
 		}
 	}
-	if (self.replay_depth == 0)
+	bool select_all_capture = self.replay_depth == 0 && event.kind == KeyKind.SELECT_ALL
+		&& (self.mode == Mode.NORMAL || self.mode == Mode.VISUAL || self.mode == Mode.VISUAL_LINE);
+	if (select_all_capture)
+	{
+		self.capture_cancel();
+		if (!self.macro_recording) self.capture_start(event);
+	}
+	if (self.replay_depth == 0 && !select_all_capture)
 	{
 		bool idle_start = (self.mode == Mode.NORMAL || self.mode == Mode.VISUAL || self.mode == Mode.VISUAL_LINE)
 			&& self.pending == Pending.NONE
@@ -1150,6 +1157,23 @@ fn bool State.dispatch_event(
 	double now
 )
 {
+	if (event.kind == KeyKind.SELECT_ALL)
+	{
+		if (self.mode == Mode.INSERT || self.mode == Mode.REPLACE)
+		{
+			self.cancel_pending_state(cursor, anchor);
+			return false;
+		}
+		self.cancel_pending_state(cursor, anchor);
+		if (self.mode == Mode.NORMAL)
+		{
+			self.enter_visual(Mode.VISUAL, cursor, anchor);
+		}
+		*anchor = 0;
+		usz length = table.length();
+		*cursor = length > 0 ? clamp_normal_cursor(table, length) : 0;
+		return false;
+	}
 	if (self.mode == Mode.INSERT || self.mode == Mode.REPLACE)
 	{
 		return insert_handle(self, table, history, cursor, anchor, event, now);

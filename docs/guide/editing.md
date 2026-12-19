@@ -123,7 +123,9 @@ work outside the editor.
   Insert/Replace events for dot-repeat, or through the unnamed register /
   visual paste in Normal/Visual modes), and `Ctrl+A` selects the whole buffer
   (in Insert/Replace for replacement; in Normal/Visual by entering/expanding
-  Visual selection and cancelling pending Vim input). `Ctrl+Z`/`Ctrl+Y`
+  Visual selection and cancelling pending Vim input). The Normal/Visual
+  selection is recorded for `.` repeat, so `Ctrl+A d` then `.` repeats the
+  full-buffer delete without leaving pending input. `Ctrl+Z`/`Ctrl+Y`
   (`Ctrl+Shift+Z`) undo/redo in Normal/Insert/Replace alongside Vim
   `u`/`Ctrl+R`; `Ctrl+R` in Insert remains register insert. `Ctrl+H` stays a
   Vim key in Vim mode (backspace/register restore in Insert/Replace, left

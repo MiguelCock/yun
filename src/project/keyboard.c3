@@ -154,28 +154,6 @@ fn bool Project.vim_cut_visual(&self, FileCard* card, double now)
 	return self.vim_send_key(card, event, now);
 }
 
-fn void Project.vim_select_all_buffer(&self, FileCard* card)
-{
-	if (self.vim_state.mode == vim::Mode.NORMAL)
-	{
-		self.vim_state.cancel_pending_state(&card.cursor, &card.selection_anchor);
-		self.vim_state.capture_cancel();
-		self.vim_state.enter_visual(vim::Mode.VISUAL, &card.cursor, &card.selection_anchor);
-	}
-	else
-	{
-		self.vim_state.cancel_pending_state(&card.cursor, &card.selection_anchor);
-	}
-	usz length = card.buffer.length();
-	card.selection_anchor = 0;
-	if (length == 0)
-	{
-		card.cursor = 0;
-		return;
-	}
-	card.cursor = vim::clamp_normal_cursor(card.buffer, length);
-}
-
 fn void Project.vim_insert_clipboard(
 	&self,
 	FileCard* card,
@@ -356,7 +334,8 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 			}
 			else
 			{
-				self.vim_select_all_buffer(card);
+				vim::KeyEvent select_all = { .kind = vim::KeyKind.SELECT_ALL, .codepoint = 0 };
+				(void)self.vim_send_key(card, select_all, now);
 			}
 		}
 		else if (input::key_pressed(rl::RLKeyboardKey.Z))
