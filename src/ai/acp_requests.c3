@@ -32,6 +32,12 @@ fn void AcpClient.mark_transport_failure(&self, String message)
 	self.set_last_error(message);
 	self.fail_pending_with_error(AiErrorKind.TRANSPORT, 0, true, message);
 	self.clear_pending_permissions();
+	self.clear_tool_cache();
+	self.clear_session_id();
+	self.clear_caps();
+	self.handshake_done = false;
+	self.initialized = false;
+	self.init_request_id = -1;
 	self.emit_error_event(-1, "", AiErrorKind.TRANSPORT, 0, true, message);
 }
 

@@ -384,6 +384,10 @@ struct AiEvent
 	String text;
 	String path;
 	String command;
+	String diff_path;
+	String diff_old_text;
+	String diff_new_text;
+	bool has_diff;
 	String tool_call_id;
 	String tool_title;
 	String tool_kind;
@@ -407,6 +411,10 @@ fn void AiEvent.destroy(&self, Allocator allocator)
 	ai_str_clear(&self.text, allocator);
 	ai_str_clear(&self.path, allocator);
 	ai_str_clear(&self.command, allocator);
+	ai_str_clear(&self.diff_path, allocator);
+	ai_str_clear(&self.diff_old_text, allocator);
+	ai_str_clear(&self.diff_new_text, allocator);
+	self.has_diff = false;
 	ai_str_clear(&self.tool_call_id, allocator);
 	ai_str_clear(&self.tool_title, allocator);
 	ai_str_clear(&self.tool_kind, allocator);

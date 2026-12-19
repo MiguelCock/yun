@@ -955,3 +955,152 @@ fn void test_ai_acp_session_update_parse()
 		}
 	};
 }
+fn void test_ai_redaction_hyphenated_keys()
+{
+	@pool()
+	{
+		String redacted = ai_redact_text(
+			tmem,
+			"X-Api-Key: secret-one\napi-key=secret-two\nX-Auth-Token: secret-three\nhttps://example.test/?api-key=secret-four&ok=1"
+		);
+		assert(!redacted.contains("secret-one"));
+		assert(!redacted.contains("secret-two"));
+		assert(!redacted.contains("secret-three"));
+		assert(!redacted.contains("secret-four"));
+		assert(redacted.contains("[REDACTED]"));
+		assert(redacted.contains("&ok=1"));
+
+		String json = ai_redact_text(tmem, "{\"X-Api-Key\":\"jsonsecret-one\",\"api-key\":\"jsonsecret-two\"}");
+		assert(!json.contains("jsonsecret-one"));
+		assert(!json.contains("jsonsecret-two"));
+		assert(json.contains("[REDACTED]"));
+
+		String normal = "content-type: text/plain";
+		assert(ai_redact_text(tmem, normal).compare_to(normal) == 0);
+	};
+}
+
+fn void test_ai_acp_update_redaction_and_diff_capture()
+{
+	@pool()
+	{
+		Object*? text_parsed = json::parse(
+			tmem,
+			"{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"token OPENAI_API_KEY=supersecret111\"}}}",
+			JsonFlavor.JSON
+		);
+		if (catch err = text_parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			AiEvent event = ai_event_make(AiEventKind.NONE);
+			assert(acp_parse_session_update(tmem, text_parsed, &event) == AcpUpdateStatus.OK);
+			assert(!event.text.contains("supersecret111"));
+			assert(event.text.contains("[REDACTED]"));
+			event.destroy(tmem);
+		}
+
+		Object*? tool_parsed = json::parse(
+			tmem,
+			"{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-1\",\"title\":\"Run sk-title111\",\"kind\":\"execute\",\"status\":\"completed\",\"rawInput\":{\"command\":\"echo sk-command222\"},\"locations\":[{\"path\":\"/workspace/sk-path333\"}],\"content\":[{\"type\":\"diff\",\"path\":\"/workspace/sk-diff444\",\"oldText\":\"OLD sk-old555\",\"newText\":\"NEW OPENAI_API_KEY=new666\"},{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"result sk-result777\"}}]}}",
+			JsonFlavor.JSON
+		);
+		if (catch err = tool_parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			AiEvent event = ai_event_make(AiEventKind.NONE);
+			assert(acp_parse_session_update(tmem, tool_parsed, &event) == AcpUpdateStatus.OK);
+			assert(event.kind == AiEventKind.TOOL_CALL_UPDATE);
+			assert(!event.tool_title.contains("sk-title111"));
+			assert(event.tool_title.contains("[REDACTED]"));
+			assert(!event.path.contains("sk-path333"));
+			assert(event.path.contains("[REDACTED]"));
+			assert(!event.command.contains("sk-command222"));
+			assert(event.command.contains("[REDACTED]"));
+			assert(!event.text.contains("sk-result777"));
+			assert(event.text.contains("[REDACTED]"));
+			assert(event.has_diff);
+			assert(!event.diff_path.contains("sk-diff444"));
+			assert(event.diff_path.contains("[REDACTED]"));
+			assert(!event.diff_old_text.contains("sk-old555"));
+			assert(event.diff_old_text.contains("[REDACTED]"));
+			assert(!event.diff_new_text.contains("new666"));
+			assert(event.diff_new_text.contains("[REDACTED]"));
+			event.destroy(tmem);
+		}
+
+		Object*? plan_parsed = json::parse(
+			tmem,
+			"{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"plan\",\"entries\":[{\"content\":\"Use sk-plan888\",\"priority\":\"high\",\"status\":\"pending\"}]}}",
+			JsonFlavor.JSON
+		);
+		if (try plan_obj = plan_parsed)
+		{
+			AiEvent event = ai_event_make(AiEventKind.NONE);
+			assert(acp_parse_session_update(tmem, plan_obj, &event) == AcpUpdateStatus.OK);
+			assert(event.kind == AiEventKind.PLAN);
+			assert(!event.text.contains("sk-plan888"));
+			assert(event.text.contains("[REDACTED]"));
+			event.destroy(tmem);
+		}
+		else
+		{
+			assert(false);
+		}
+	};
+}
+
+fn void test_ai_acp_permission_parse_redacts_display_fields()
+{
+	@pool()
+	{
+		Object*? parsed = json::parse(
+			tmem,
+			"{\"sessionId\":\"s1\",\"toolCall\":{\"toolCallId\":\"call-1\",\"title\":\"Run sk-ptitle111\",\"kind\":\"execute\",\"name\":\"tool sk-pname222\",\"rawInput\":{\"command\":\"echo sk-pcommand333\"},\"locations\":[{\"path\":\"/workspace/sk-ppath444\"}],\"content\":[{\"type\":\"diff\",\"path\":\"/workspace/sk-pdiff555\",\"oldText\":\"OLD sk-pold666\",\"newText\":\"NEW OPENAI_API_KEY=pnew777\"}]},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow sk-poption888\",\"kind\":\"allow_once\"}]}",
+			JsonFlavor.JSON
+		);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			AcpPermissionRequest*? permission_opt = acp_permission_parse(tmem, acp_rpc_id_number(7), parsed);
+			if (catch permission_err = permission_opt)
+			{
+				assert(false);
+			}
+			else
+			{
+				AcpPermissionRequest* request = permission_opt;
+				assert(request.classification == AcpPermissionKind.EXECUTE_COMMAND);
+				assert(!request.title.contains("sk-ptitle111"));
+				assert(request.title.contains("[REDACTED]"));
+				assert(!request.tool_name.contains("sk-pname222"));
+				assert(request.tool_name.contains("[REDACTED]"));
+				assert(!request.command.contains("sk-pcommand333"));
+				assert(request.command.contains("[REDACTED]"));
+				assert(!request.path.contains("sk-ppath444"));
+				assert(request.path.contains("[REDACTED]"));
+				assert(!request.diff_path.contains("sk-pdiff555"));
+				assert(request.diff_path.contains("[REDACTED]"));
+				assert(!request.diff_old_text.contains("sk-pold666"));
+				assert(request.diff_old_text.contains("[REDACTED]"));
+				assert(!request.diff_new_text.contains("pnew777"));
+				assert(request.diff_new_text.contains("[REDACTED]"));
+				assert(request.locations.len() == 1);
+				assert(!request.locations[0].path.contains("sk-ppath444"));
+				assert(request.options.len() == 1);
+				assert(request.options[0].option_id.compare_to("allow-once") == 0);
+				assert(!request.options[0].name.contains("sk-poption888"));
+				assert(request.options[0].name.contains("[REDACTED]"));
+				acp_permission_destroy(request);
+			}
+		}
+	};
+}

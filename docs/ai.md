@@ -16,7 +16,7 @@ the core types and provider registry are ready for them.
 | --- | --- |
 | `src/ai/types.c3` | Capability flags, provider/model/agent/storage types, messages/context, normalized events/usage/errors, cancellation generations, default limits. |
 | `src/ai/registry.c3` | Default providers, models, and ACP agent profiles; lookups; command splitting; PATH-based executable detection. |
-| `src/ai/redact.c3` | Secret redaction for logs, error messages, and stderr. |
+| `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted agent-authored event fields. |
 | `src/ai/queue.c3` | Bounded event queue with drop accounting. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing. |
@@ -48,19 +48,24 @@ cache; `AcpClient.destroy()` releases them and joins worker threads.
 - Normalized results: `AiUsage` (tokens, context use, cost amount/currency),
   `AiError` (`AiErrorKind`, JSON-RPC code, retryable flag, redacted message),
   `AiEvent` (`INITIALIZED`, `SESSION_READY`, text/thought/user deltas, tool call
-  and update, `PLAN`, `USAGE`, `PERMISSION_REQUEST`, `PROMPT_DONE`, `ERROR`).
+  and update with optional `has_diff`/`diff_path`/`diff_old_text`/`diff_new_text`,
+  `PLAN`, `USAGE`, `PERMISSION_REQUEST`, `PROMPT_DONE`, `ERROR`).
 - Cancellation and queues: `AiCancellation` generations, `AiRequestRef`,
   `AiLimits` bounds, and `AiEventQueue`.
 - Secret redaction: `ai_redact_text` and `ai_redact_with_secrets` mask common
   bearer/API-key patterns (`sk-`, `ghp_`, `github_pat_`, `xox*`, AWS/GCP key
   prefixes, `Bearer`/`Basic` tokens, sensitive `key=value`/header forms, and
-  explicit secret values) with `[REDACTED]`. `AiError.set` redacts messages, and
-  the ACP client redacts error events, `last_error`, and stderr lines.
+  explicit secret values) with `[REDACTED]`. `AiError.set` redacts messages;
+  emitted event text, plan text, tool titles/paths/commands/diff text, permission
+  display fields, `last_error`, and stderr lines also pass through redaction.
+  Opaque protocol identifiers (session/tool-call/option ids) are preserved so
+  responses can still be correlated.
 
 ### Limits
 
 Defaults in `ai_default_limits()`; all are configurable through
-`AcpClient.set_limits` before starting (event capacity can be adjusted later):
+`AcpClient.set_limits`. Worker threads read synchronized limit snapshots, so
+limits can be updated safely while a process/transport is running:
 
 | limit | default |
 | --- | --- |
@@ -118,10 +123,13 @@ Agent to client:
 - `session/update` notifications for text/thought/user chunks
   (`agent_message_chunk`, `agent_thought_chunk`, `user_message_chunk` with text
   content; non-text content blocks are ignored), `tool_call` and
-  `tool_call_update` (id, title, kind, status, path, command, text/diff content),
-  `plan` (entries normalized to `[status] content` lines), and `usage_update`
-  (`used`, `size`, optional `cost.amount`/`currency`). Unknown update variants
-  are ignored and counted.
+  `tool_call_update` (id, title, kind, status, path, command, content text, and
+  the first diff entry's path/oldText/newText captured into
+  `has_diff`/`diff_path`/`diff_old_text`/`diff_new_text`), `plan` (entries
+  normalized to `[status] content` lines), and `usage_update` (`used`, `size`,
+  optional `cost.amount`/`currency`). Agent-authored event strings (deltas,
+  plan text, tool titles/paths/commands/diff text, and permission display fields)
+  are redacted before queueing; unknown update variants are ignored and counted.
 - `session/request_permission`: parsed into `AcpPermissionRequest` with tool call
   id/title/kind/name, locations (bounded), raw input path/command extraction,
   diff content, options, and a normalized classification (`read_file`,
@@ -150,9 +158,10 @@ surfaced as `AUTH` errors without retry loops.
 an injected `AiTransport` (used by deterministic tests and custom transports).
 Callers drive progress with `pump(now_ms)` and consume events with
 `take_event(&event)`. Tests drive `handle_line` directly for deterministic
-protocol coverage. `stop()`/`shutdown()` terminate the child, close channels,
-join threads, clear pending state, and increment the generation; stale responses
-from older generations are ignored.
+protocol coverage. `stop()`/`shutdown()` terminate and reap the child, close
+channels, join threads, invoke the transport close callback (for both spawned
+and attached transports), clear pending state, and increment the generation;
+stale responses from older generations are ignored.
 
 On process exit/EOF or transport failure the client marks `ERROR`, fails pending
 requests with `TRANSPORT` error events, clears session/capability state, and
@@ -210,8 +219,11 @@ avoid pinning model names that change frequently.
 - **AI is off by default** in `AiSettings`; explicit settings/config wiring in
   #547/#548 must preserve that default and avoid startup cost when disabled.
 - **Secrets**: only environment variable names are stored in registry/settings
-  types (`secret_env`), never secret values. Errors, `last_error`, event
-  messages, and stderr lines pass through redaction before storage. The client
+  types (`secret_env`), never secret values. Errors, `last_error`, stderr lines,
+  and agent-authored emitted event fields (message/thought/user deltas, plan
+  text, tool titles/paths/commands/diff text, and permission titles/commands/
+  paths/diff text/option names) pass through redaction before storage or
+  queueing; opaque protocol IDs remain available for correlation. The client
   does not log protocol traffic or agent output by default.
 - **Trust model**: ACP agents are external processes running with the user's OS
   permissions; the client does not sandbox them. ACP permission requests are
@@ -268,9 +280,12 @@ call `pump` only when AI is enabled.
   frames, protocol builders/parsers, permission parsing/classification, and
   `session/update` normalization.
 - `test/ai_acp_test.c3`: deterministic fake-transport client tests for initialize,
-  sessions, load/replay, prompt streaming, tool calls/cache, permission callback
-  and event modes, cancel, malformed/oversized input, message/pending/event/
-  permission limits, timeouts, agent error redaction, EOF/transport loss,
-  restart backoff, and threaded fake inbound framing. A POSIX `sh` helper process
-  test exercises real spawn/stdio/stderr redaction and is explicitly skipped on
-  Windows with a reported reason. All tests run without network or real agents.
+  sessions, load/replay and load-result validation, prompt streaming, tool calls/
+  cache/diff capture, permission callback and event modes (including option-id
+  validation), cancel, malformed/oversized input, message/pending/event/
+  permission limits, timeouts, agent/event error redaction, write-failure cleanup,
+  transport close callbacks, EOF/transport loss, restart backoff, synchronized
+  limit updates, and threaded fake inbound framing. POSIX `sh` helper process
+  tests exercise real spawn/stdio/stderr redaction, child reaping (waitpid
+  ECHILD check), and are explicitly skipped on Windows with a reported reason.
+  All tests run without network or real agents.

@@ -19,7 +19,7 @@ fn AcpUpdateStatus acp_parse_text_chunk(Allocator allocator, Object* update, AiE
 	if (type.compare_to("text") != 0) return AcpUpdateStatus.IGNORED;
 	String text = "";
 	if (!acp_obj_string(content, "text", &text)) return AcpUpdateStatus.MALFORMED;
-	ai_str_set(&event.text, allocator, text);
+	ai_redact_set(&event.text, allocator, text);
 	return AcpUpdateStatus.OK;
 }
 
@@ -28,9 +28,9 @@ fn AcpUpdateStatus acp_parse_tool_call_update(Allocator allocator, Object* updat
 	String value = "";
 	if (!acp_obj_string(update, "toolCallId", &value) || value.len == 0) return AcpUpdateStatus.MALFORMED;
 	ai_str_set(&event.tool_call_id, allocator, value);
-	if (acp_obj_string(update, "title", &value)) ai_str_set(&event.tool_title, allocator, value);
-	if (acp_obj_string(update, "kind", &value)) ai_str_set(&event.tool_kind, allocator, value);
-	if (acp_obj_string(update, "status", &value)) ai_str_set(&event.tool_status, allocator, value);
+	if (acp_obj_string(update, "title", &value)) ai_redact_set(&event.tool_title, allocator, value);
+	if (acp_obj_string(update, "kind", &value)) ai_redact_set(&event.tool_kind, allocator, value);
+	if (acp_obj_string(update, "status", &value)) ai_redact_set(&event.tool_status, allocator, value);
 
 	Object* locations = acp_obj_array(update, "locations");
 	if (locations && locations.get_len() > 0)
@@ -40,7 +40,7 @@ fn AcpUpdateStatus acp_parse_tool_call_update(Allocator allocator, Object* updat
 		{
 			if (acp_obj_string(location, "path", &value) && value.len > 0)
 			{
-				ai_str_set(&event.path, allocator, value);
+				ai_redact_set(&event.path, allocator, value);
 			}
 		}
 	}
@@ -49,11 +49,19 @@ fn AcpUpdateStatus acp_parse_tool_call_update(Allocator allocator, Object* updat
 	if (try raw = raw_opt)
 	{
 		String command = acp_raw_input_command(allocator, raw);
-		if (command.len > 0) event.command = command;
+		if (command.len > 0)
+		{
+			ai_redact_set(&event.command, allocator, command);
+			command.free(allocator);
+		}
 		if (event.path.len == 0)
 		{
 			String path = acp_raw_input_path(allocator, raw);
-			if (path.len > 0) event.path = path;
+			if (path.len > 0)
+			{
+				ai_redact_set(&event.path, allocator, path);
+				path.free(allocator);
+			}
 		}
 	}
 
@@ -72,9 +80,15 @@ fn AcpUpdateStatus acp_parse_tool_call_update(Allocator allocator, Object* updat
 			if (!acp_obj_string(item, "type", &type)) continue;
 			if (type.compare_to("diff") == 0)
 			{
-				if (acp_obj_string(item, "path", &value) && value.len > 0 && event.path.len == 0)
+				String diff_path = "";
+				bool has_path    = acp_obj_string(item, "path", &diff_path) && diff_path.len > 0;
+				if (has_path && event.path.len == 0) ai_redact_set(&event.path, allocator, diff_path);
+				if (!event.has_diff)
 				{
-					ai_str_set(&event.path, allocator, value);
+					event.has_diff = true;
+					if (has_path) ai_redact_set(&event.diff_path, allocator, diff_path);
+					if (acp_obj_string(item, "oldText", &value)) ai_redact_set(&event.diff_old_text, allocator, value);
+					if (acp_obj_string(item, "newText", &value)) ai_redact_set(&event.diff_new_text, allocator, value);
 				}
 				continue;
 			}
@@ -90,7 +104,7 @@ fn AcpUpdateStatus acp_parse_tool_call_update(Allocator allocator, Object* updat
 		}
 		if (text_out.len() > 0)
 		{
-			event.text = text_out.str_view().copy(allocator);
+			ai_redact_set(&event.text, allocator, text_out.str_view());
 		}
 		text_out.free();
 	}
@@ -122,7 +136,7 @@ fn AcpUpdateStatus acp_parse_plan(Allocator allocator, Object* update, AiEvent* 
 	}
 	if (out.len() > 0)
 	{
-		event.text = out.str_view().copy(allocator);
+		ai_redact_set(&event.text, allocator, out.str_view());
 	}
 	out.free();
 	return AcpUpdateStatus.OK;

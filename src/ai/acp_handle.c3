@@ -249,7 +249,7 @@ fn void AcpClient.handle_agent_request(&self, AcpRpcId rpc_id, String method, Ob
 
 		if (self.pending_permissions.len() >= (sz)self.limits.max_pending_permissions || !self.add_pending_permission(
 			rpc_id,
-			request.session_id
+			request
 		))
 		{
 			(void)self.send_permission_outcome(rpc_id, true, "");
@@ -295,6 +295,7 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 	if (has_error == has_result)
 	{
 		self.pending.remove_at(index);
+		if (pending.method.compare_to("session/prompt") == 0) self.cancel_all_pending_permissions();
 		self.emit_error_event(
 			pending.id,
 			pending.method,
@@ -341,6 +342,10 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 			{
 				self.retry_allowed = false;
 			}
+		}
+		else if (pending.method.compare_to("session/prompt") == 0)
+		{
+			self.cancel_all_pending_permissions();
 		}
 		acp_pending_clear(&pending, self.allocator);
 		return;
@@ -429,18 +434,33 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 	}
 	else if (pending.method.compare_to("session/load") == 0)
 	{
-		ai_str_set(&self.session_id, self.allocator, pending.session_id);
-		AiEvent event = ai_event_make(AiEventKind.SESSION_READY);
-		event.request_id = pending.id;
-		event.generation = self.generation;
-		ai_str_set(&event.session_id, self.allocator, self.session_id);
-		self.push_event(event);
+		if (!result || !result.is_map() || result.is_null())
+		{
+			self.emit_error_event(
+				pending.id,
+				pending.method,
+				AiErrorKind.PROTOCOL,
+				0,
+				false,
+				"malformed ACP session/load result"
+			);
+		}
+		else
+		{
+			ai_str_set(&self.session_id, self.allocator, pending.session_id);
+			AiEvent event = ai_event_make(AiEventKind.SESSION_READY);
+			event.request_id = pending.id;
+			event.generation = self.generation;
+			ai_str_set(&event.session_id, self.allocator, self.session_id);
+			self.push_event(event);
+		}
 	}
 	else if (pending.method.compare_to("session/prompt") == 0)
 	{
 		String? reason_opt = acp_result_stop_reason(self.allocator, result);
 		if (catch err = reason_opt)
 		{
+			self.cancel_all_pending_permissions();
 			self.emit_error_event(
 				pending.id,
 				pending.method,

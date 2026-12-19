@@ -297,9 +297,9 @@ fn AcpPermissionRequest*? acp_permission_parse(Allocator allocator, AcpRpcId rpc
 	request.rpc_id.number = rpc_id.number;
 	request.rpc_id.text = rpc_id.is_string ? ai_str_copy(allocator, rpc_id.text) : "";
 
-	if (acp_obj_string(tool_call, "title", &value)) ai_str_set(&request.title, allocator, value);
-	if (acp_obj_string(tool_call, "kind", &value)) ai_str_set(&request.kind, allocator, value);
-	if (acp_obj_string(tool_call, "name", &value)) ai_str_set(&request.tool_name, allocator, value);
+	if (acp_obj_string(tool_call, "title", &value)) ai_redact_set(&request.title, allocator, value);
+	if (acp_obj_string(tool_call, "kind", &value)) ai_redact_set(&request.kind, allocator, value);
+	if (acp_obj_string(tool_call, "name", &value)) ai_redact_set(&request.tool_name, allocator, value);
 
 	Object* locations = acp_obj_array(tool_call, "locations");
 	if (locations)
@@ -311,11 +311,11 @@ fn AcpPermissionRequest*? acp_permission_parse(Allocator allocator, AcpRpcId rpc
 			Object* location = locations.get_at(i);
 			if (!location.is_map() || location.is_null()) continue;
 			if (!acp_obj_string(location, "path", &value) || value.len == 0) continue;
-			AcpPermissionLocation entry = { .path = ai_str_copy(allocator, value), .line = -1 };
+			AcpPermissionLocation entry = { .path = ai_redact_text(allocator, value), .line = -1 };
 			long line                   = 0;
 			if (acp_obj_long(location, "line", &line) && line >= 0) entry.line = line;
 			request.locations.push(entry);
-			if (request.path.len == 0) ai_str_set(&request.path, allocator, value);
+			if (request.path.len == 0) ai_str_set(&request.path, allocator, entry.path);
 		}
 	}
 
@@ -325,12 +325,17 @@ fn AcpPermissionRequest*? acp_permission_parse(Allocator allocator, AcpRpcId rpc
 		String command = acp_raw_input_command(allocator, raw);
 		if (command.len > 0)
 		{
-			request.command = command;
+			ai_redact_set(&request.command, allocator, command);
+			command.free(allocator);
 		}
 		if (request.path.len == 0)
 		{
 			String path = acp_raw_input_path(allocator, raw);
-			if (path.len > 0) request.path = path;
+			if (path.len > 0)
+			{
+				ai_redact_set(&request.path, allocator, path);
+				path.free(allocator);
+			}
 		}
 	}
 
@@ -349,11 +354,11 @@ fn AcpPermissionRequest*? acp_permission_parse(Allocator allocator, AcpRpcId rpc
 			request.has_diff = true;
 			if (acp_obj_string(item, "path", &value) && value.len > 0)
 			{
-				ai_str_set(&request.diff_path, allocator, value);
-				if (request.path.len == 0) ai_str_set(&request.path, allocator, value);
+				ai_redact_set(&request.diff_path, allocator, value);
+				if (request.path.len == 0) ai_redact_set(&request.path, allocator, value);
 			}
-			if (acp_obj_string(item, "oldText", &value)) ai_str_set(&request.diff_old_text, allocator, value);
-			if (acp_obj_string(item, "newText", &value)) ai_str_set(&request.diff_new_text, allocator, value);
+			if (acp_obj_string(item, "oldText", &value)) ai_redact_set(&request.diff_old_text, allocator, value);
+			if (acp_obj_string(item, "newText", &value)) ai_redact_set(&request.diff_new_text, allocator, value);
 			break;
 		}
 	}
@@ -372,7 +377,7 @@ fn AcpPermissionRequest*? acp_permission_parse(Allocator allocator, AcpRpcId rpc
 		acp_obj_string(item, "kind", &kind);
 		AcpPermissionOption option = {
 			.option_id = ai_str_copy(allocator, option_id),
-			.name = ai_str_copy(allocator, name),
+			.name = ai_redact_text(allocator, name),
 			.kind = acp_permission_option_kind(kind),
 		};
 		request.options.push(option);
@@ -418,20 +423,37 @@ fn void AcpClient.cancel_all_pending_permissions(&self)
 	}
 }
 
-fn bool AcpClient.add_pending_permission(&self, AcpRpcId rpc_id, String session_id)
+fn bool AcpClient.add_pending_permission(&self, AcpRpcId rpc_id, AcpPermissionRequest* request)
 {
 	if (self.pending_permissions.len() >= (sz)self.limits.max_pending_permissions) return false;
 	AcpPendingPermission entry = {
 		.rpc_id = { .is_string = rpc_id.is_string, .number = rpc_id.number, .text = "" },
-		.session_id = ai_str_copy(self.allocator, session_id),
+		.session_id = ai_str_copy(self.allocator, request.session_id),
 		.generation = self.generation,
+		.option_count = 0,
 	};
 	if (rpc_id.is_string)
 	{
 		entry.rpc_id.text = ai_str_copy(self.allocator, rpc_id.text);
 	}
+	sz count = request.options.len();
+	if (count > 16) count = 16;
+	for (sz i = 0; i < count; i++)
+	{
+		entry.option_ids[i] = ai_str_copy(self.allocator, request.options[i].option_id);
+	}
+	entry.option_count = count;
 	self.pending_permissions.push(entry);
 	return true;
+}
+
+fn bool acp_pending_permission_allows(AcpPendingPermission* entry, String option_id)
+{
+	for (sz i = 0; i < entry.option_count; i++)
+	{
+		if (entry.option_ids[i].compare_to(option_id) == 0) return true;
+	}
+	return false;
 }
 
 fn bool AcpClient.respond_permission(&self, AcpRpcId rpc_id, String option_id, bool cancelled)
@@ -440,7 +462,12 @@ fn bool AcpClient.respond_permission(&self, AcpRpcId rpc_id, String option_id, b
 	if (index < 0) return false;
 	AcpPendingPermission entry = self.pending_permissions[index];
 	self.pending_permissions.remove_at(index);
-	bool ok = self.send_permission_outcome(rpc_id, cancelled, option_id);
+	bool effective_cancelled = cancelled || option_id.len == 0;
+	if (!effective_cancelled && !acp_pending_permission_allows(&entry, option_id))
+	{
+		effective_cancelled = true;
+	}
+	bool ok = self.send_permission_outcome(rpc_id, effective_cancelled, effective_cancelled ? "" : option_id);
 	acp_pending_permission_clear(&entry, self.allocator);
 	return ok;
 }

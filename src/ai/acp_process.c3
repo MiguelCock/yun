@@ -46,6 +46,23 @@ fn void acp_process_close(void* ctx)
 {
 	Process* proc = (Process*)ctx;
 	(void)proc.terminate();
+	bool alive = true;
+	for (int attempt = 0; attempt < 100; attempt++)
+	{
+		bool? running = proc.is_running();
+		if (catch err = running)
+		{
+			alive = false;
+			break;
+		}
+		if (!running)
+		{
+			alive = false;
+			break;
+		}
+		if (attempt < 99) (void)thread::sleep_ms(1);
+	}
+	if (alive) (void)proc.join();
 	(void)proc.destroy();
 	alloc::free(mem, proc);
 }
@@ -63,8 +80,9 @@ fn int acp_reader_main(void* arg)
 		sz? read = client.transport.read(client.transport.ctx, &chunk[0], chunk.len);
 		if (catch err = read) break;
 		if (read <= 0) break;
-		usz offset   = 0;
-		usz read_len = (usz)read;
+		AiLimits limits = client.limits_snapshot();
+		usz offset      = 0;
+		usz read_len    = (usz)read;
 		while (offset < read_len && !stop)
 		{
 			if (discarding)
@@ -83,7 +101,7 @@ fn int acp_reader_main(void* arg)
 			offset = read_len;
 			while (acc.len() > 0)
 			{
-				AcpFrame frame = acp_frame_next(acc.str_view(), client.limits.max_message_bytes);
+				AcpFrame frame = acp_frame_next(acc.str_view(), limits.max_message_bytes);
 				if (frame.status == AcpFrameStatus.NEED_MORE) break;
 				if (frame.status == AcpFrameStatus.OK)
 				{
@@ -215,6 +233,7 @@ fn int acp_stderr_main(void* arg)
 		sz? read = proc.read_stderr(&chunk[0], chunk.len);
 		if (catch err = read) break;
 		if (read <= 0) break;
+		AiLimits limits = client.limits_snapshot();
 		for (sz i = 0; i < read; i++)
 		{
 			char c = chunk[i];
@@ -225,7 +244,7 @@ fn int acp_stderr_main(void* arg)
 			}
 			else if (c != '\r')
 			{
-				if ((usz)line.len() < client.limits.max_stderr_line_bytes)
+				if ((usz)line.len() < limits.max_stderr_line_bytes)
 				{
 					line.append_char(c);
 				}
@@ -274,9 +293,10 @@ fn bool AcpClient.spawn_process(&self)
 
 fn bool AcpClient.start_threads(&self)
 {
+	AiLimits limits = self.limits_snapshot();
 	BufferedChannel{AcpInbound}*? incoming = channel::create_buffered{AcpInbound}(
 		mem,
-		(sz)(self.limits.inbound_capacity > 0 ? self.limits.inbound_capacity : 1)
+		(sz)(limits.inbound_capacity > 0 ? limits.inbound_capacity : 1)
 	);
 	if (catch err = incoming)
 	{
@@ -285,7 +305,7 @@ fn bool AcpClient.start_threads(&self)
 	}
 	BufferedChannel{String}*? stderr_lines = channel::create_buffered{String}(
 		mem,
-		(sz)(self.limits.stderr_capacity > 0 ? self.limits.stderr_capacity : 1)
+		(sz)(limits.stderr_capacity > 0 ? limits.stderr_capacity : 1)
 	);
 	if (catch err = stderr_lines)
 	{
@@ -340,6 +360,11 @@ fn void AcpClient.teardown_io(&self)
 		if (self.transport.close) self.transport.close(self.transport.ctx);
 		self.process = null;
 		self.transport = { };
+	}
+	else if (self.attached && self.transport.close)
+	{
+		self.transport.close(self.transport.ctx);
+		self.transport.close = null;
 	}
 	if (self.incoming)
 	{

@@ -4,6 +4,7 @@ import std::collections::object;
 import std::core::dstring;
 import std::encoding::json;
 import std::io::path;
+import std::os::posix;
 import std::thread;
 import std::time::clock;
 import yun::ai::fake;
@@ -926,6 +927,8 @@ fn void test_ai_acp_client_threaded_fake_eof()
 	bool saw_oversized   = false;
 	for (int attempt = 0; attempt < 2000; attempt++)
 	{
+		limits.max_message_bytes = 256;
+		client.set_limits(limits);
 		(void)client.pump(1000);
 		AiEvent event;
 		while (client.take_event(&event))
@@ -1112,4 +1115,408 @@ fn void test_ai_acp_client_string_rpc_id_permission()
 	assert(!client.respond_permission_number(1, "allow-once", false));
 	client.destroy();
 	fake::fake_free(&ft);
+}
+fn void test_ai_acp_client_event_redaction()
+{
+	FakeTransport ft;
+	fake::fake_init(&ft, mem);
+	AcpClient client;
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	AiEvent event;
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"hello OPENAI_API_KEY=sk-textsecret111\"}}}}"
+	);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.TEXT_DELTA);
+	assert(!event.text.contains("sk-textsecret111"));
+	assert(event.text.contains("[REDACTED]"));
+	event.destroy(client.allocator);
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-1\",\"title\":\"Run sk-titlesecret222\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo sk-commandsecret333\"},\"locations\":[{\"path\":\"/workspace/sk-pathsecret444\"}]}}}"
+	);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.TOOL_CALL);
+	assert(!event.tool_title.contains("sk-titlesecret222"));
+	assert(!event.command.contains("sk-commandsecret333"));
+	assert(!event.path.contains("sk-pathsecret444"));
+	assert(event.tool_title.contains("[REDACTED]"));
+	assert(event.command.contains("[REDACTED]"));
+	assert(event.path.contains("[REDACTED]"));
+	event.destroy(client.allocator);
+	client.destroy();
+	fake::fake_free(&ft);
+}
+
+fn void test_ai_acp_client_prompt_write_failure_clears_state()
+{
+	FakeTransport ft;
+	fake::fake_init(&ft, mem);
+	AcpClient client;
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true},\"agentInfo\":{\"name\":\"fake-agent\",\"version\":\"1\"}}}"
+	);
+	AiEvent event;
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+	assert(client.create_session().active());
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-1\"}}");
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-1\",\"title\":\"Run\",\"kind\":\"execute\"}}}"
+	);
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+	assert(client.session_id.compare_to("sess-1") == 0);
+	assert(client.caps.agent_name.compare_to("fake-agent") == 0);
+	assert(client.initialized && client.handshake_done);
+	assert(client.tool_cache.len() == 1);
+
+	ft.fail_write = true;
+	AiRequestRef request = client.prompt("hello");
+	assert(!request.active());
+	assert(client.status == AcpStatus.ERROR);
+	assert(client.session_id.len == 0);
+	assert(client.caps.agent_name.len == 0);
+	assert(client.caps.protocol_version == 0);
+	assert(!client.initialized);
+	assert(!client.handshake_done);
+	assert(client.init_request_id == -1);
+	assert(client.tool_cache.len() == 0);
+	assert(client.pending.len() == 0);
+	bool saw_error = false;
+	while (client.take_event(&event))
+	{
+		if (event.kind == AiEventKind.ERROR && event.error.kind == AiErrorKind.TRANSPORT) saw_error = true;
+		event.destroy(client.allocator);
+	}
+	assert(saw_error);
+	client.destroy();
+	fake::fake_free(&ft);
+}
+
+fn void test_ai_acp_client_attach_close_callback()
+{
+	FakeTransport ft;
+	fake::fake_init(&ft, mem);
+	AcpClient client;
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	client.stop();
+	assert(ft.close_count == 1);
+	client.destroy();
+	assert(ft.close_count == 1);
+	fake::fake_free(&ft);
+
+	fake::fake_init(&ft, mem);
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	assert(ft.close_count == 0);
+	client.destroy();
+	assert(ft.close_count == 1);
+	fake::fake_free(&ft);
+}
+
+fn void test_ai_acp_client_prompt_failures_cancel_permissions()
+{
+	FakeTransport ft;
+	fake::fake_init(&ft, mem);
+	AcpClient client;
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}");
+	AiEvent event;
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+	assert(client.create_session().active());
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-1\"}}");
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+	assert(client.prompt("first").active());
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-20\",\"title\":\"Read\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"}]}}"
+	);
+	assert(client.pending_permissions.len() == 1);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+	event.destroy(client.allocator);
+	fake::fake_clear_written(&ft);
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32603,\"message\":\"agent failed\"}}");
+	assert(client.pending_permissions.len() == 0);
+	assert(ft.written.len() == 1);
+	@pool()
+	{
+		Object*? parsed = json::parse(tmem, fake::fake_last_written(&ft), JsonFlavor.JSON);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			long id = 0;
+			assert(acp_obj_long(parsed, "id", &id) && id == 20);
+			Object* result  = acp_obj_map(parsed, "result");
+			Object* outcome = acp_obj_map(result, "outcome");
+			String decision = "";
+			assert(acp_obj_string(outcome, "outcome", &decision) && decision.compare_to("cancelled") == 0);
+		}
+	};
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.ERROR);
+	event.destroy(client.allocator);
+
+	assert(client.prompt("second").active());
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-21\",\"title\":\"Read\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"}]}}"
+	);
+	assert(client.pending_permissions.len() == 1);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+	event.destroy(client.allocator);
+	fake::fake_clear_written(&ft);
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":null}");
+	assert(client.pending_permissions.len() == 0);
+	assert(ft.written.len() == 1);
+	@pool()
+	{
+		Object*? parsed = json::parse(tmem, fake::fake_last_written(&ft), JsonFlavor.JSON);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			long id = 0;
+			assert(acp_obj_long(parsed, "id", &id) && id == 21);
+			Object* result  = acp_obj_map(parsed, "result");
+			Object* outcome = acp_obj_map(result, "outcome");
+			String decision = "";
+			assert(acp_obj_string(outcome, "outcome", &decision) && decision.compare_to("cancelled") == 0);
+		}
+	};
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.ERROR);
+	assert(event.error.kind == AiErrorKind.PROTOCOL);
+	event.destroy(client.allocator);
+
+	assert(client.prompt("third").active());
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-22\",\"title\":\"Read\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"}]}}"
+	);
+	assert(client.pending_permissions.len() == 1);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+	event.destroy(client.allocator);
+	fake::fake_clear_written(&ft);
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{},\"error\":{\"code\":-32603,\"message\":\"bad envelope\"}}"
+	);
+	assert(client.pending_permissions.len() == 0);
+	assert(ft.written.len() == 1);
+	@pool()
+	{
+		Object*? parsed = json::parse(tmem, fake::fake_last_written(&ft), JsonFlavor.JSON);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			long id = 0;
+			assert(acp_obj_long(parsed, "id", &id) && id == 22);
+			Object* result  = acp_obj_map(parsed, "result");
+			Object* outcome = acp_obj_map(result, "outcome");
+			String decision = "";
+			assert(acp_obj_string(outcome, "outcome", &decision) && decision.compare_to("cancelled") == 0);
+		}
+	};
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.ERROR);
+	assert(event.error.kind == AiErrorKind.PROTOCOL);
+	event.destroy(client.allocator);
+	client.destroy();
+	fake::fake_free(&ft);
+}
+
+fn void test_ai_acp_client_session_load_result_validation()
+{
+	FakeTransport ft;
+	fake::fake_init(&ft, mem);
+	AcpClient client;
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+	);
+	AiEvent event;
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+
+	assert(client.load_session("sess-a").active());
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":null}");
+	assert(client.session_id.len == 0);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.ERROR);
+	assert(event.error.kind == AiErrorKind.PROTOCOL);
+	event.destroy(client.allocator);
+
+	assert(client.load_session("sess-b").active());
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":[]}");
+	assert(client.session_id.len == 0);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.ERROR);
+	assert(event.error.kind == AiErrorKind.PROTOCOL);
+	event.destroy(client.allocator);
+
+	assert(client.load_session("sess-c").active());
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{}}");
+	assert(client.session_id.compare_to("sess-c") == 0);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.SESSION_READY);
+	assert(event.session_id.compare_to("sess-c") == 0);
+	event.destroy(client.allocator);
+	assert(!client.take_event(&event));
+	client.destroy();
+	fake::fake_free(&ft);
+}
+
+fn void test_ai_acp_client_respond_permission_validates_option()
+{
+	FakeTransport ft;
+	fake::fake_init(&ft, mem);
+	AcpClient client;
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}");
+	AiEvent event;
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+	fake::fake_clear_written(&ft);
+
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-30\",\"title\":\"Read\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"},{\"optionId\":\"reject-once\",\"name\":\"Reject\",\"kind\":\"reject_once\"}]}}"
+	);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+	assert(client.pending_permissions.len() == 1);
+	assert(client.respond_permission_number(30, "not-offered", false));
+	assert(client.pending_permissions.len() == 0);
+	assert(ft.written.len() == 1);
+	@pool()
+	{
+		Object*? parsed = json::parse(tmem, fake::fake_last_written(&ft), JsonFlavor.JSON);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			long id = 0;
+			assert(acp_obj_long(parsed, "id", &id) && id == 30);
+			Object* result  = acp_obj_map(parsed, "result");
+			Object* outcome = acp_obj_map(result, "outcome");
+			String decision = "";
+			assert(acp_obj_string(outcome, "outcome", &decision) && decision.compare_to("cancelled") == 0);
+		}
+	};
+	event.destroy(client.allocator);
+
+	fake::fake_clear_written(&ft);
+	client.handle_line(
+		"{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-31\",\"title\":\"Read\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"},{\"optionId\":\"reject-once\",\"name\":\"Reject\",\"kind\":\"reject_once\"}]}}"
+	);
+	assert(client.take_event(&event));
+	assert(client.respond_permission_number(31, "reject-once", false));
+	assert(ft.written.len() == 1);
+	@pool()
+	{
+		Object*? parsed = json::parse(tmem, fake::fake_last_written(&ft), JsonFlavor.JSON);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			long id = 0;
+			assert(acp_obj_long(parsed, "id", &id) && id == 31);
+			Object* result  = acp_obj_map(parsed, "result");
+			Object* outcome = acp_obj_map(result, "outcome");
+			String decision = "";
+			String option   = "";
+			assert(acp_obj_string(outcome, "outcome", &decision) && decision.compare_to("selected") == 0);
+			assert(acp_obj_string(outcome, "optionId", &option) && option.compare_to("reject-once") == 0);
+		}
+	};
+	event.destroy(client.allocator);
+	assert(client.pending_permissions.len() == 0);
+	client.destroy();
+	fake::fake_free(&ft);
+}
+
+fn void test_ai_acp_process_reaped_posix()
+{
+	$if env::WIN32:
+		test_support::skip("process reaping test uses POSIX waitpid");
+		return;
+	$endif
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "ai-acp-reap");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String script = "#!/bin/sh\n"
+			"echo $$ > \"$1\"\n"
+			"echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}'\n"
+			"while IFS= read -r line; do :; done\n";
+		Path script_path = tmp.write_text(tmem, "reap_acp.sh", script);
+		Path pid_path    = tmp.child(tmem, "agent.pid");
+		String command   = string::format(tmem, "sh \"%s\" \"%s\"", (String)script_path, (String)pid_path);
+		AcpClient client;
+		client.init(mem, command, "/workspace");
+		defer client.destroy();
+		assert(client.start());
+		bool initialized = false;
+		bool pid_ready   = false;
+		long started     = (long)(clock::now() / 1_000_000);
+		while (!initialized || !pid_ready)
+		{
+			long now = (long)(clock::now() / 1_000_000);
+			(void)client.pump(now);
+			AiEvent event;
+			while (client.take_event(&event))
+			{
+				if (event.kind == AiEventKind.INITIALIZED) initialized = true;
+				event.destroy(client.allocator);
+			}
+			if (path::exists(pid_path))
+			{
+				long? size_opt = path::file_size(pid_path);
+				if (try size = size_opt)
+				{
+					if (size > 0) pid_ready = true;
+				}
+			}
+			if (initialized && pid_ready) break;
+			assert(now - started < 5000);
+			thread::sleep_ms(2);
+		}
+		char[] pid_data = test_support::read_file(tmem, pid_path);
+		String pid_text = ((String)pid_data).trim();
+		long? pid_opt   = pid_text.to_long();
+		if (catch err = pid_opt)
+		{
+			assert(false);
+		}
+		else
+		{
+			int pid = (int)pid_opt;
+			client.stop();
+			assert(client.status == AcpStatus.STOPPED);
+			int status = 0;
+			int result = (int)posix::waitpid(pid, &status, posix::WNOHANG);
+			assert(result == -1);
+		}
+	};
 }

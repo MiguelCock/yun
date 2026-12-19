@@ -20,7 +20,7 @@ fn char ai_redact_lower(char c)
 
 fn bool ai_redact_is_word(char c)
 {
-	return ai_redact_is_alpha(c) || ai_redact_is_digit(c) || c == '_';
+	return ai_redact_is_alpha(c) || ai_redact_is_digit(c) || c == '_' || c == '-';
 }
 
 fn bool ai_redact_is_token(char c)
@@ -127,11 +127,29 @@ fn bool ai_redact_sensitive_key(String key)
 	) || ai_redact_ci_ends_with(
 		key,
 		"_token"
-	) || ai_redact_ci_ends_with(key, "_credential") || ai_redact_ci_ends_with(key, "_credentials"))
+	) || ai_redact_ci_ends_with(
+		key,
+		"_credential"
+	) || ai_redact_ci_ends_with(
+		key,
+		"_credentials"
+	) || ai_redact_ci_ends_with(
+		key,
+		"-api-key"
+	) || ai_redact_ci_ends_with(
+		key,
+		"-secret"
+	) || ai_redact_ci_ends_with(
+		key,
+		"-password"
+	) || ai_redact_ci_ends_with(
+		key,
+		"-token"
+	) || ai_redact_ci_ends_with(key, "-credential") || ai_redact_ci_ends_with(key, "-credentials"))
 	{
 		return true;
 	}
-	if (ai_redact_ci_ends_with(key, "_key"))
+	if (ai_redact_ci_ends_with(key, "_key") || ai_redact_ci_ends_with(key, "-key"))
 	{
 		if (ai_redact_ci_contains(
 			key,
@@ -376,4 +394,10 @@ fn String ai_redact_text(Allocator allocator, String text)
 {
 	String[] no_secrets = { };
 	return ai_redact_with_secrets(allocator, text, no_secrets);
+}
+fn void ai_redact_set(String* field, Allocator allocator, String text)
+{
+	String redacted = ai_redact_text(allocator, text);
+	if (field.len > 0) field.free(allocator);
+	*field = redacted;
 }

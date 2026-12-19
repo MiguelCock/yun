@@ -58,6 +58,8 @@ struct AcpPendingPermission
 	AcpRpcId rpc_id;
 	String session_id;
 	long generation;
+	String[16] option_ids;
+	sz option_count;
 }
 
 struct AcpToolCacheEntry
@@ -75,6 +77,7 @@ struct AcpClient
 {
 	Allocator allocator;
 	AiLimits limits;
+	Mutex limits_mutex;
 	AiTransport transport;
 	bool attached;
 	AcpStatus status;
@@ -134,6 +137,7 @@ fn void AcpClient.init(&self, Allocator allocator, String command, String worksp
 {
 	self.allocator = allocator;
 	self.limits = ai_default_limits();
+	(void)self.limits_mutex.init();
 	self.transport = { };
 	self.attached = false;
 	self.status = AcpStatus.STOPPED;
@@ -193,6 +197,11 @@ fn void acp_pending_permission_clear(AcpPendingPermission* entry, Allocator allo
 {
 	ai_str_clear(&entry.rpc_id.text, allocator);
 	ai_str_clear(&entry.session_id, allocator);
+	for (sz i = 0; i < entry.option_count; i++)
+	{
+		ai_str_clear(&entry.option_ids[i], allocator);
+	}
+	entry.option_count = 0;
 }
 
 fn void AcpClient.clear_pending(&self)
@@ -289,27 +298,40 @@ fn void AcpClient.fail_pending_with_error(&self, AiErrorKind kind, int rpc_code,
 	self.pending.clear();
 }
 
+fn AiLimits ai_normalize_limits(AiLimits limits)
+{
+	if (limits.max_message_bytes == 0) limits.max_message_bytes = AI_DEFAULT_MAX_MESSAGE_BYTES;
+	if (limits.inbound_capacity == 0) limits.inbound_capacity = AI_DEFAULT_INBOUND_CAPACITY;
+	if (limits.event_capacity == 0) limits.event_capacity = AI_DEFAULT_EVENT_CAPACITY;
+	if (limits.max_pending_requests == 0) limits.max_pending_requests = AI_DEFAULT_MAX_PENDING_REQUESTS;
+	if (limits.max_pending_permissions == 0)
+	{
+		limits.max_pending_permissions = AI_DEFAULT_MAX_PENDING_PERMISSIONS;
+	}
+	if (limits.max_stderr_line_bytes == 0)
+	{
+		limits.max_stderr_line_bytes = AI_DEFAULT_MAX_STDERR_LINE_BYTES;
+	}
+	if (limits.stderr_capacity == 0) limits.stderr_capacity = AI_STDERR_QUEUE_CAPACITY;
+	if (limits.max_restart_failures <= 0) limits.max_restart_failures = AI_DEFAULT_MAX_RESTART_FAILURES;
+	return limits;
+}
+
 fn void AcpClient.set_limits(&self, AiLimits limits)
 {
-	self.limits = limits;
-	if (self.limits.max_message_bytes == 0) self.limits.max_message_bytes = AI_DEFAULT_MAX_MESSAGE_BYTES;
-	if (self.limits.inbound_capacity == 0) self.limits.inbound_capacity = AI_DEFAULT_INBOUND_CAPACITY;
-	if (self.limits.event_capacity == 0) self.limits.event_capacity = AI_DEFAULT_EVENT_CAPACITY;
-	if (self.limits.max_pending_requests == 0) self.limits.max_pending_requests = AI_DEFAULT_MAX_PENDING_REQUESTS;
-	if (self.limits.max_pending_permissions == 0)
-	{
-		self.limits.max_pending_permissions = AI_DEFAULT_MAX_PENDING_PERMISSIONS;
-	}
-	if (self.limits.max_stderr_line_bytes == 0)
-	{
-		self.limits.max_stderr_line_bytes = AI_DEFAULT_MAX_STDERR_LINE_BYTES;
-	}
-	if (self.limits.stderr_capacity == 0) self.limits.stderr_capacity = AI_STDERR_QUEUE_CAPACITY;
-	if (self.limits.max_restart_failures <= 0)
-	{
-		self.limits.max_restart_failures = AI_DEFAULT_MAX_RESTART_FAILURES;
-	}
-	self.events.capacity = self.limits.event_capacity;
+	AiLimits normalized = ai_normalize_limits(limits);
+	self.limits_mutex.lock();
+	self.limits = normalized;
+	self.limits_mutex.unlock();
+	self.events.capacity = normalized.event_capacity;
+}
+
+fn AiLimits AcpClient.limits_snapshot(&self)
+{
+	self.limits_mutex.lock();
+	AiLimits snapshot = self.limits;
+	self.limits_mutex.unlock();
+	return snapshot;
 }
 
 fn void AcpClient.set_permission_handler(&self, AcpPermissionHandler handler, void* ctx)
@@ -347,6 +369,7 @@ fn void AcpClient.destroy(&self)
 	ai_str_clear(&self.command, self.allocator);
 	ai_str_clear(&self.workspace_root, self.allocator);
 	ai_str_clear(&self.last_error, self.allocator);
+	self.limits_mutex.destroy();
 }
 
 fn bool AcpClient.send_initialize_request(&self)
