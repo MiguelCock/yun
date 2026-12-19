@@ -20,6 +20,7 @@ struct EditCommand
 	usz offset;
 	String text;
 	String inserted;
+	usz cursor_offset;
 }
 
 struct History
@@ -85,7 +86,9 @@ fn void History.truncate_redo(&self)
 fn void History.push(&self, CommandKind kind, usz offset, String text, double now)
 {
 	self.truncate_redo();
-	self.commands.push({ .kind = kind, .offset = offset, .text = text });
+	self.commands.push(
+		{ .kind = kind, .offset = offset, .text = text, .cursor_offset = kind == CommandKind.INSERT ? text.len : 0 }
+	);
 	self.index = self.commands.len();
 	self.memory += text.len;
 	self.last_time = now;
@@ -155,6 +158,7 @@ fn usz History.insert(&self, PieceTable* table, usz cursor, String text, double 
 			String merged = string::format(self.allocator, "%s%s", last.text, text);
 			last.text.free(self.allocator);
 			last.text = merged;
+			last.cursor_offset = last.text.len;
 			self.memory += text.len;
 			self.last_time = now;
 			self.evict();
@@ -164,6 +168,32 @@ fn usz History.insert(&self, PieceTable* table, usz cursor, String text, double 
 
 	self.push(CommandKind.INSERT, cursor, text.copy(self.allocator), now);
 	return cursor + text.len;
+}
+
+fn usz History.insert_with_cursor(&self, PieceTable* table, usz cursor, String text, usz caret_offset, double now)
+{
+	if (text.len == 0) return cursor;
+	if (caret_offset > text.len) caret_offset = text.len;
+	usz abs_caret = cursor + caret_offset;
+	(void)table.insert(cursor, text);
+	if (self.can_coalesce(CommandKind.INSERT, now))
+	{
+		EditCommand* last = self.commands.get_ref(self.index - 1);
+		if (last.offset + last.text.len == cursor)
+		{
+			String merged = string::format(self.allocator, "%s%s", last.text, text);
+			last.text.free(self.allocator);
+			last.text = merged;
+			last.cursor_offset = abs_caret - last.offset;
+			self.memory += text.len;
+			self.last_time = now;
+			self.evict();
+			return abs_caret;
+		}
+	}
+	self.push(CommandKind.INSERT, cursor, text.copy(self.allocator), now);
+	if (self.index > 0) self.commands.get_ref(self.index - 1).cursor_offset = caret_offset;
+	return abs_caret;
 }
 
 fn usz History.backspace(&self, PieceTable* table, usz cursor, double now)
@@ -241,7 +271,8 @@ fn bool History.redo(&self, PieceTable* table, usz* cursor)
 	if (cmd.kind == CommandKind.INSERT)
 	{
 		(void)table.insert(cmd.offset, cmd.text);
-		*cursor = cmd.offset + cmd.text.len;
+		usz caret = cmd.cursor_offset > 0 ? cmd.cursor_offset : cmd.text.len;
+		*cursor = cmd.offset + caret;
 	}
 	else if (cmd.kind == CommandKind.REPLACE)
 	{

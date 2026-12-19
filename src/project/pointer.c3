@@ -18,12 +18,19 @@ fn bool is_double_click(double now, RLVector2 pos, double last_time, RLVector2 l
 	return dx * dx + dy * dy <= DOUBLE_CLICK_DIST * DOUBLE_CLICK_DIST;
 }
 
-fn bool Project.register_click(&self, double now, RLVector2 pos)
+fn int Project.register_click(&self, double now, RLVector2 pos)
 {
-	bool double_click = is_double_click(now, pos, self.last_click_time, self.last_click_pos);
+	if (is_double_click(now, pos, self.last_click_time, self.last_click_pos))
+	{
+		if (self.click_count < 3) self.click_count++;
+	}
+	else
+	{
+		self.click_count = 1;
+	}
 	self.last_click_time = now;
 	self.last_click_pos = pos;
-	return double_click;
+	return self.click_count;
 }
 
 fn int Project.hit_test(&self, RLVector2 world)

@@ -411,8 +411,8 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 		{
 			offset = (int)editor::offset_for_point(
 				cc.buffer,
-				world[0] - text.x,
-				world[1] - text.y,
+				world[0] - text.x + metrics.padding_x,
+				world[1] - text.y + metrics.padding_y,
 				cc.scroll,
 				cc.scroll_x,
 				metrics,
@@ -548,6 +548,20 @@ fn void run_command(commands::CommandId id, App* app)
 		);
 	}
 	if (project && project.focus_card >= 0 && focus_locks_canvas_command(id)) return;
+	if (project)
+	{
+		project::EditorCommandResult editor_result = project.apply_editor_command(id, app.metrics);
+		if (editor_result.handled)
+		{
+			if (editor_result.changed)
+			{
+				*app.content_changed = true;
+				app.find_bar.mark_dirty();
+			}
+			if (id == commands::CommandId.COPY && editor_result.copied) app.notifier.push("Copied");
+			return;
+		}
+	}
 	switch (id)
 	{
 		case commands::CommandId.NEW_FILE:
@@ -661,38 +675,6 @@ fn void run_command(commands::CommandId id, App* app)
 				while (rl::get_char_pressed() != 0)
 				{
 				}
-				return;
-			}
-		case commands::CommandId.COPY:
-			{
-				if (project.copy_selection())
-				{
-					app.notifier.push("Copied");
-				}
-				return;
-			}
-		case commands::CommandId.CUT:
-			{
-				if (project.cut_selection(rl::get_time()))
-				{
-					mark_buffer_changed(project, app.find_bar, app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.PASTE:
-			{
-				if (project.paste_clipboard(rl::get_time()))
-				{
-					mark_buffer_changed(project, app.find_bar, app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.SELECT_ALL:
-			{
-				project.select_all();
-				project.reveal_focused(app.metrics);
 				return;
 			}
 		case commands::CommandId.PROBLEMS:
@@ -848,93 +830,6 @@ fn void run_command(commands::CommandId id, App* app)
 				}
 				return;
 			}
-		case commands::CommandId.UNDO:
-			{
-				if (project.editor_undo())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.REDO:
-			{
-				if (project.editor_redo())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.NEWLINE:
-			{
-				if (project.editor_newline())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.INDENT:
-			{
-				if (project.editor_indent())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.OUTDENT:
-			{
-				if (project.editor_outdent())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.DELETE_BACK:
-			{
-				if (project.editor_delete(true))
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.DELETE_FORWARD:
-			{
-				if (project.editor_delete(false))
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.CURSOR_LEFT:
-			project.editor_move(project::EditorMove.LEFT, app.metrics);
-			return;
-		case commands::CommandId.CURSOR_RIGHT:
-			project.editor_move(project::EditorMove.RIGHT, app.metrics);
-			return;
-		case commands::CommandId.CURSOR_UP:
-			project.editor_move(project::EditorMove.UP, app.metrics);
-			return;
-		case commands::CommandId.CURSOR_DOWN:
-			project.editor_move(project::EditorMove.DOWN, app.metrics);
-			return;
-		case commands::CommandId.LINE_START:
-			project.editor_move(project::EditorMove.LINE_START, app.metrics);
-			return;
-		case commands::CommandId.LINE_END:
-			project.editor_move(project::EditorMove.LINE_END, app.metrics);
-			return;
-		case commands::CommandId.PAGE_UP:
-			project.editor_move(project::EditorMove.PAGE_UP, app.metrics);
-			return;
-		case commands::CommandId.PAGE_DOWN:
-			project.editor_move(project::EditorMove.PAGE_DOWN, app.metrics);
-			return;
 		case commands::CommandId.EXIT_EDITOR:
 			project.editor_exit();
 			return;

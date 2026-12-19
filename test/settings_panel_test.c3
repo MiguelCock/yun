@@ -1323,3 +1323,54 @@ fn void test_section_header_color_contrast() @test
 		}
 	};
 }
+fn void test_editor_page_includes_auto_closing_pairs()
+{
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		p.show();
+		p.set_page(settings::SettingPage.EDITOR);
+		bool found = false;
+		for (sz i = 0; i < p.rows.len(); i++)
+		{
+			if (p.rows[i].kind == RowKind.SETTING && p.rows[i].setting == settings::SettingId.EDITOR_AUTO_CLOSING_PAIRS)
+			{
+				found = true;
+			}
+		}
+		assert(found);
+		p.destroy();
+	};
+}
+
+fn void test_keys_page_alias_display_and_conflict()
+{
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.set_sources(&km, &cfg);
+		p.show();
+		p.set_page(settings::SettingPage.KEYS);
+		assert(p.key_chip_text(commands::CommandId.REDO, &km).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
+		assert(!p.command_conflict(commands::CommandId.REDO));
+		assert(!p.command_conflict(commands::CommandId.SAVE));
+
+		cfg.set_key_binding("save", "Ctrl+Shift+Z", settings::SettingLayer.GLOBAL);
+		km.build(&cfg);
+		p.rebuild();
+		assert(p.key_chip_text(commands::CommandId.REDO, &km).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
+		assert(p.command_conflict(commands::CommandId.REDO));
+		assert(p.command_conflict(commands::CommandId.SAVE));
+	};
+}

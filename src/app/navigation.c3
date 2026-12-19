@@ -309,8 +309,8 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 	{
 		usz offset = editor::offset_for_point(
 			card.buffer,
-			world[0] - text.x,
-			world[1] - text.y,
+			world[0] - text.x + metrics.padding_x,
+			world[1] - text.y + metrics.padding_y,
 			card.scroll,
 			card.scroll_x,
 			metrics,

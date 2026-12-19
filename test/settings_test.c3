@@ -261,6 +261,12 @@ fn void test_editor_defaults()
 	assert(SETTINGS[(int)SettingId.EDITOR_INDENT_STYLE].fallback.s.compare_to("tabs") == 0);
 	assert(SETTINGS[(int)SettingId.EDITOR_INDENT_WIDTH].fallback.i == 4);
 	assert(SETTINGS[(int)SettingId.EDITOR_AUTO_INDENT].fallback.b);
+	assert(SETTINGS[(int)SettingId.EDITOR_AUTO_CLOSING_PAIRS].fallback.b);
+	assert(SETTINGS[(int)SettingId.EDITOR_AUTO_CLOSING_PAIRS].section.compare_to("editor") == 0);
+	assert(SETTINGS[(int)SettingId.EDITOR_AUTO_CLOSING_PAIRS].key.compare_to("auto_closing_pairs") == 0);
+	assert(SETTINGS[(int)SettingId.EDITOR_AUTO_CLOSING_PAIRS].kind == SettingKind.BOOL);
+	assert(page_for(SettingId.EDITOR_AUTO_CLOSING_PAIRS) == SettingPage.EDITOR);
+	assert(group_for(SettingId.EDITOR_AUTO_CLOSING_PAIRS).compare_to("Text") == 0);
 	assert(SETTINGS[(int)SettingId.EDITOR_CARET_BLINK_MS].fallback.i == 500);
 	assert(SETTINGS[(int)SettingId.EDITOR_SCROLL_MARGIN_LINES].fallback.i == 1);
 	assert(SETTINGS[(int)SettingId.EDITOR_WHEEL_SCROLL_LINES].fallback.i == 3);

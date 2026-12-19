@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 130);
+	assert(command_count() == 139);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -312,4 +312,93 @@ fn void test_console_commands()
 	assert(focus_path.contexts == CTX_CONSOLE);
 	assert(command_name(CommandId.CONSOLE_FOCUS_PATH).compare_to("console_focus_path") == 0);
 	assert(command_enabled(CommandId.CONSOLE_FOCUS_PATH, true, true));
+}
+
+fn void test_editor_parity_command_defs()
+{
+	assert(command_def(CommandId.SELECT_ALL).contexts == CTX_EDIT);
+
+	assert(command_def(CommandId.REDO).shortcut.compare_to("Ctrl+Y") == 0);
+	assert(command_def(CommandId.REDO).alias_shortcut.compare_to("Ctrl+Shift+Z") == 0);
+
+	CommandDef doc_start = command_def(CommandId.DOCUMENT_START);
+	assert(doc_start.label.compare_to("Document Start") == 0);
+	assert(doc_start.shortcut.compare_to("Ctrl+Home") == 0);
+	assert(doc_start.contexts == CTX_EDIT);
+	assert(!doc_start.repeat);
+
+	CommandDef doc_end = command_def(CommandId.DOCUMENT_END);
+	assert(doc_end.shortcut.compare_to("Ctrl+End") == 0);
+	assert(doc_end.contexts == CTX_EDIT);
+
+	CommandDef move_up = command_def(CommandId.MOVE_LINE_UP);
+	assert(move_up.label.compare_to("Move Line Up") == 0);
+	assert(move_up.shortcut.compare_to("Alt+Up") == 0);
+	assert(move_up.contexts == CTX_EDIT && move_up.repeat);
+
+	CommandDef move_down = command_def(CommandId.MOVE_LINE_DOWN);
+	assert(move_down.label.compare_to("Move Line Down") == 0);
+	assert(move_down.shortcut.compare_to("Alt+Down") == 0);
+	assert(move_down.repeat);
+
+	CommandDef duplicate = command_def(CommandId.DUPLICATE_LINE);
+	assert(duplicate.label.compare_to("Duplicate Line") == 0);
+	assert(duplicate.shortcut.compare_to("Shift+Alt+Down") == 0);
+	assert(duplicate.contexts == CTX_EDIT && !duplicate.repeat);
+
+	CommandDef delete_line = command_def(CommandId.DELETE_LINE);
+	assert(delete_line.label.compare_to("Delete Line") == 0);
+	assert(delete_line.shortcut.compare_to("Ctrl+Shift+K") == 0);
+
+	CommandDef comment = command_def(CommandId.TOGGLE_COMMENT);
+	assert(comment.label.compare_to("Toggle Line Comment") == 0);
+	assert(comment.shortcut.compare_to("Ctrl+/") == 0);
+
+	CommandDef block_comment = command_def(CommandId.TOGGLE_BLOCK_COMMENT);
+	assert(block_comment.label.compare_to("Toggle Block Comment") == 0);
+	assert(block_comment.shortcut.compare_to("Shift+Alt+A") == 0);
+
+	CommandDef join = command_def(CommandId.JOIN_LINES);
+	assert(join.label.compare_to("Join Lines") == 0);
+	assert(join.shortcut.compare_to("Alt+J") == 0);
+
+	assert(command_from_name("document_start") == (int)CommandId.DOCUMENT_START);
+	assert(command_from_name("document_end") == (int)CommandId.DOCUMENT_END);
+	assert(command_from_name("move_line_up") == (int)CommandId.MOVE_LINE_UP);
+	assert(command_from_name("move_line_down") == (int)CommandId.MOVE_LINE_DOWN);
+	assert(command_from_name("duplicate_line") == (int)CommandId.DUPLICATE_LINE);
+	assert(command_from_name("delete_line") == (int)CommandId.DELETE_LINE);
+	assert(command_from_name("toggle_comment") == (int)CommandId.TOGGLE_COMMENT);
+	assert(command_from_name("toggle_block_comment") == (int)CommandId.TOGGLE_BLOCK_COMMENT);
+	assert(command_from_name("join_lines") == (int)CommandId.JOIN_LINES);
+
+	CommandId[] ids = {
+		CommandId.DOCUMENT_START,
+		CommandId.DOCUMENT_END,
+		CommandId.MOVE_LINE_UP,
+		CommandId.MOVE_LINE_DOWN,
+		CommandId.DUPLICATE_LINE,
+		CommandId.DELETE_LINE,
+		CommandId.TOGGLE_COMMENT,
+		CommandId.TOGGLE_BLOCK_COMMENT,
+		CommandId.JOIN_LINES,
+	};
+	foreach (CommandId id : ids)
+	{
+		assert(command_enabled(id, true, true));
+		assert(!command_enabled(id, true, false));
+		assert(command_group(id).compare_to("Editor") == 0);
+	}
+
+	assert(command_def(CommandId.NEWLINE).repeat);
+	assert(command_def(CommandId.INDENT).repeat);
+	assert(command_def(CommandId.OUTDENT).repeat);
+	assert(command_def(CommandId.DELETE_BACK).repeat);
+	assert(command_def(CommandId.DELETE_FORWARD).repeat);
+	assert(command_def(CommandId.CURSOR_LEFT).repeat);
+	assert(command_def(CommandId.CURSOR_RIGHT).repeat);
+	assert(command_def(CommandId.CURSOR_UP).repeat);
+	assert(command_def(CommandId.CURSOR_DOWN).repeat);
+	assert(command_def(CommandId.PAGE_UP).repeat);
+	assert(command_def(CommandId.PAGE_DOWN).repeat);
 }

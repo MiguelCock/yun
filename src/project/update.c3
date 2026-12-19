@@ -90,7 +90,8 @@ fn void Project.update(
 		}
 		else if (card_hit >= 0)
 		{
-			bool double_click  = self.register_click(rl::get_time(), world);
+			int click_count    = self.register_click(rl::get_time(), world);
+			bool double_click  = click_count >= 2;
 			bool title_buttons = self.card_lod_at(card_hit, canvas.camera.zoom) == CardLodMode.DETAIL;
 			editor::CardRegion region = editor::region_at(
 				&self.cards[card_hit],
@@ -142,6 +143,10 @@ fn void Project.update(
 			}
 			else if (region == editor::CardRegion.BODY)
 			{
+				int previous_focused  = self.focused;
+				bool extend_selection = shift_down() && card_hit == previous_focused;
+				usz saved_anchor      = 0;
+				if (extend_selection) saved_anchor = self.cards[card_hit].selection_anchor;
 				int index      = self.focus(card_hit);
 				FileCard* card = &self.cards[index];
 				editor::ensure_buffer(card, self.allocator);
@@ -185,7 +190,7 @@ fn void Project.update(
 				else if (card.buffer)
 				{
 					Rect text       = editor::text_rect(card.rect, metrics, card.buffer.line_count());
-					RLVector2 local = { world[0] - text.x, world[1] - text.y };
+					RLVector2 local = { world[0] - text.x + metrics.padding_x, world[1] - text.y + metrics.padding_y };
 					usz offset = editor::offset_for_point(
 						card.buffer,
 						local[0],
@@ -195,28 +200,28 @@ fn void Project.update(
 						metrics,
 						lsp::lsp_inlay_hints_for((String)card.path)
 					);
-					if (double_click)
+					if (click_count >= 3)
 					{
-						usz start = 0;
-						usz end   = 0;
-						editor::word_range(card.buffer, offset, &start, &end);
-						card.selection_anchor = start;
-						card.cursor = end;
+						self.select_editor_line(card, offset);
+					}
+					else if (click_count == 2)
+					{
+						self.select_editor_word(card, offset);
+					}
+					else if (extend_selection && index == previous_focused)
+					{
+						card.selection_anchor = saved_anchor;
+						self.set_editor_caret(card, offset, true);
 					}
 					else
 					{
-						card.cursor = offset;
-						card.selection_anchor = offset;
+						self.set_editor_caret(card, offset, false);
 					}
-					usz line = card.buffer.line_of(card.cursor);
-					card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
-					if (card.history) card.history.break_coalescing();
-					self.last_input_time = rl::get_time();
 					if (ctrl_down())
 					{
 						lsp::lsp_request_definition((String)card.path, card.buffer, offset);
 					}
-					if (!ctrl_down()) self.selecting = true;
+					if (!ctrl_down() && click_count == 1) self.selecting = true;
 				}
 				else
 				{
@@ -278,19 +283,9 @@ fn void Project.update(
 			FileCard* card = self.focused_card();
 			if (card && card.buffer)
 			{
-				Rect text       = editor::text_rect(card.rect, metrics, card.buffer.line_count());
-				RLVector2 local = { world[0] - text.x, world[1] - text.y };
-				card.cursor = editor::offset_for_point(
-					card.buffer,
-					local[0],
-					local[1],
-					card.scroll,
-					card.scroll_x,
-					metrics,
-					lsp::lsp_inlay_hints_for((String)card.path)
-				);
-				usz line = card.buffer.line_of(card.cursor);
-				card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
+				float dt = math::min(rl::get_frame_time(), canvas::MAX_FRAME_DT);
+				if (dt <= 0.0f) dt = 1.0f / 60.0f;
+				self.drag_editor_selection(card, metrics, world, dt);
 			}
 		}
 	}
