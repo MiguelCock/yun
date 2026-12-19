@@ -2,6 +2,8 @@ module yun::ai;
 
 import std::collections::list;
 import std::core::dstring;
+import std::encoding::hex;
+import std::hash::sha256;
 
 fn void ai_panel_owned_trim(Allocator allocator, String* text, usz max_bytes)
 {
@@ -147,13 +149,42 @@ fn void ai_panel_session_finalize_streaming(AiPanelSession* session, Allocator a
 		entry.streaming = false;
 		if (entry.kind == AiPanelEntryKind.ASSISTANT || entry.kind == AiPanelEntryKind.THOUGHT)
 		{
+			usz old_counted = entry.counted_bytes;
+			if (session.transcript_bytes >= old_counted)
+			{
+				session.transcript_bytes -= old_counted;
+			}
+			else
+			{
+				session.transcript_bytes = 0;
+			}
+			entry.counted_bytes = 0;
 			String safe     = ai_sanitize_display(allocator, entry.text);
 			String redacted = ai_redact_text(allocator, safe);
 			safe.free(allocator);
 			ai_panel_owned_trim(allocator, &redacted, AI_PANEL_MAX_ENTRY_BYTES);
 			if (entry.text.len > 0) entry.text.free(allocator);
 			entry.text = redacted;
-			ai_panel_entry_recount(session, entry);
+			entry.counted_bytes = ai_panel_entry_byte_total(entry);
+			while (session.transcript_bytes + entry.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES
+				&& session.entries.len() > 1)
+			{
+				sz victim = i == 0 ? 1 : 0;
+				ai_panel_entry_clear_from_session(session, allocator, victim);
+				if (victim < i) i--;
+				entry = session.entries.get_ref(i);
+			}
+			if (session.transcript_bytes + entry.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
+			{
+				usz other     = entry.counted_bytes > entry.text.len ? entry.counted_bytes - entry.text.len : 0;
+				usz room      = AI_PANEL_MAX_TRANSCRIPT_BYTES > session.transcript_bytes
+					? AI_PANEL_MAX_TRANSCRIPT_BYTES - session.transcript_bytes
+					: 0;
+				usz text_room = room > other ? room - other : 0;
+				ai_panel_owned_trim(allocator, &entry.text, text_room);
+				entry.counted_bytes = ai_panel_entry_byte_total(entry);
+			}
+			session.transcript_bytes += entry.counted_bytes;
 		}
 	}
 }
@@ -164,9 +195,23 @@ fn AiPanelEntry* ai_panel_session_find_tool(AiPanelSession* session, String tool
 	for (sz i = session.entries.len(); i > 0; i--)
 	{
 		AiPanelEntry* entry = session.entries.get_ref(i - 1);
-		if (entry.kind == AiPanelEntryKind.TOOL && entry.tool_call_id.compare_to(tool_call_id) == 0) return entry;
+		if (entry.kind == AiPanelEntryKind.TOOL && entry.tool_call_key.compare_to(tool_call_id) == 0) return entry;
 	}
 	return null;
+}
+
+fn String ai_panel_tool_correlation_key(Allocator allocator, String tool_call_id)
+{
+	if (tool_call_id.len == 0) return "";
+	if (tool_call_id.len <= AI_PANEL_TOOL_KEY_BYTES)
+	{
+		return ai_str_copy(allocator, tool_call_id[0:tool_call_id.len]);
+	}
+	char[32] digest = sha256::hash(tool_call_id);
+	String encoded  = hex::encode(allocator, digest[..]);
+	String key      = string::format(allocator, "sha256:%s", encoded);
+	encoded.free(allocator);
+	return key;
 }
 
 fn void ai_panel_tool_candidate_set(Allocator allocator, String* field, String value, usz max_bytes, usz* remaining)
@@ -191,14 +236,15 @@ fn void ai_panel_tool_candidate_set(Allocator allocator, String* field, String v
 
 fn void ai_panel_session_tool_event(AiPanelSession* session, Allocator allocator, AiEvent* event)
 {
+	String raw_key    =  ai_panel_tool_correlation_key(allocator, event.tool_call_id);
 	sz existing_index = -1;
 	AiPanelEntry* old =  null;
-	if (event.tool_call_id.len > 0)
+	if (raw_key.len > 0)
 	{
 		for (sz i = session.entries.len(); i > 0; i--)
 		{
 			AiPanelEntry* entry = session.entries.get_ref(i - 1);
-			if (entry.kind == AiPanelEntryKind.TOOL && entry.tool_call_id.compare_to(event.tool_call_id) == 0)
+			if (entry.kind == AiPanelEntryKind.TOOL && entry.tool_call_key.compare_to(raw_key) == 0)
 			{
 				existing_index = (sz)(i - 1);
 				old = entry;
@@ -214,7 +260,11 @@ fn void ai_panel_session_tool_event(AiPanelSession* session, Allocator allocator
 	AiPanelEntry candidate;
 	candidate.init(allocator, AiPanelEntryKind.TOOL);
 	candidate.streaming = false;
-	usz remaining = AI_PANEL_MAX_ENTRY_BYTES;
+	candidate.tool_call_key = raw_key;
+	raw_key = "";
+	usz remaining = AI_PANEL_MAX_ENTRY_BYTES > candidate.tool_call_key.len
+		? AI_PANEL_MAX_ENTRY_BYTES - candidate.tool_call_key.len
+		: 0;
 	ai_panel_tool_candidate_set(
 		allocator,
 		&candidate.tool_call_id,

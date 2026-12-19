@@ -71,14 +71,14 @@ fn void AcpClient.check_timeouts(&self, long now_ms)
 			self.status = AcpStatus.ERROR;
 			self.init_failures++;
 		}
-		else if (entry.method.compare_to("session/prompt") == 0 && self.session_id.len > 0)
+		else if (entry.method.compare_to("session/prompt") == 0 && entry.session_id.len > 0)
 		{
 			@pool()
 			{
-				Object* params = acp_cancel_params(tmem, self.session_id);
+				Object* params = acp_cancel_params(tmem, entry.session_id);
 				(void)self.send_notification_raw("session/cancel", params);
 			};
-			self.cancel_all_pending_permissions();
+			self.cancel_pending_permissions_for_session(entry.session_id);
 		}
 		self.emit_error_event(entry.id, entry.method, AiErrorKind.TIMEOUT, 0, true, "ACP request timed out");
 		acp_pending_clear(&entry, self.allocator);

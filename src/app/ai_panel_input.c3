@@ -47,28 +47,85 @@ fn void ai_panel_notify(App* app, String message)
 	if (app && app.notifier) app.notifier.push(message);
 }
 
-fn void ai_panel_open_latest_proposal(ai::AiPanel* panel)
+fn void ai_panel_focus_proposal(ai::AiPanel* panel, int chosen)
 {
-	if (!panel || panel.proposals.len() == 0) return;
-	int chosen                 = -1;
-	ai::AiPanelSession* active =  panel.active_session();
-	if (active != null)
-	{
-		for (sz i = panel.proposals.len(); i > 0; i--)
-		{
-			if (panel.proposals.get(i - 1).session_id == active.id)
-			{
-				chosen = (int)(i - 1);
-				break;
-			}
-		}
-	}
-	if (chosen < 0) chosen = (int)panel.proposals.len() - 1;
+	if (!panel || chosen < 0 || chosen >= (int)panel.proposals.len()) return;
 	panel.selected_proposal = chosen;
 	panel.selected_file = 0;
 	panel.show_diff = true;
 	panel.transcript_scroll = 0.0f;
 	panel.transcript_pinned = true;
+}
+
+fn void ai_panel_open_latest_proposal(ai::AiPanel* panel)
+{
+	if (!panel || panel.proposals.len() == 0) return;
+	int active_id              = -1;
+	ai::AiPanelSession* active =  panel.active_session();
+	if (active != null) active_id = active.id;
+	bool use_active = false;
+	if (active_id >= 0)
+	{
+		for (sz i = 0; i < panel.proposals.len(); i++)
+		{
+			ai::AiProposal* proposal = panel.proposals.get_ref(i);
+			if (proposal.status == ai::AiProposalStatus.PENDING && proposal.session_id == active_id)
+			{
+				use_active = true;
+				break;
+			}
+		}
+	}
+	int pending_count      =  0;
+	int current_pending_at = -1;
+	int last_pending       = -1;
+	for (sz i = 0; i < panel.proposals.len(); i++)
+	{
+		ai::AiProposal* proposal = panel.proposals.get_ref(i);
+		if (proposal.status != ai::AiProposalStatus.PENDING) continue;
+		if (use_active && proposal.session_id != active_id) continue;
+		if ((int)i == panel.selected_proposal) current_pending_at = pending_count;
+		pending_count++;
+		last_pending = (int)i;
+	}
+	int chosen = -1;
+	if (pending_count > 0)
+	{
+		if (panel.show_diff && current_pending_at >= 0 && pending_count > 1)
+		{
+			int target = (current_pending_at + 1) % pending_count;
+			int seen   = 0;
+			for (sz i = 0; i < panel.proposals.len(); i++)
+			{
+				ai::AiProposal* proposal = panel.proposals.get_ref(i);
+				if (proposal.status != ai::AiProposalStatus.PENDING) continue;
+				if (use_active && proposal.session_id != active_id) continue;
+				if (seen == target)
+				{
+					chosen = (int)i;
+					break;
+				}
+				seen++;
+			}
+		}
+		if (chosen < 0) chosen = last_pending;
+	}
+	else
+	{
+		if (active != null)
+		{
+			for (sz i = panel.proposals.len(); i > 0; i--)
+			{
+				if (panel.proposals.get(i - 1).session_id == active.id)
+				{
+					chosen = (int)(i - 1);
+					break;
+				}
+			}
+		}
+		if (chosen < 0) chosen = (int)panel.proposals.len() - 1;
+	}
+	ai_panel_focus_proposal(panel, chosen);
 }
 
 fn void ai_panel_prompt_word_left(ai::AiPanel* panel)
@@ -223,6 +280,12 @@ fn bool ai_panel_handle_diff_key(App* app, double now)
 		return false;
 	}
 	bool handled = false;
+	if (ai_panel_ctrl_down() && ai_panel_shift_down() && input::key_pressed(rl::RLKeyboardKey.D))
+	{
+		ai_panel_open_latest_proposal(panel);
+		ai_panel_drain_chars();
+		return true;
+	}
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		panel.show_diff = false;
@@ -495,6 +558,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	RLFont font          = ui::font();
 	RLVector2 mouse      = input::mouse_position();
 	bool inside_panel    = ui::pointer_in(layout.panel, mouse);
+	bool handled         = false;
 	if (panel.prompt_drag)
 	{
 		if (input::mouse_button_down(rl::RLMouseButton.LEFT))
@@ -503,6 +567,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			{
 				usz offset = ai_panel_prompt_offset_at(app, &layout, font, mouse);
 				panel.prompt_caret_to(offset, true);
+				handled = true;
 			}
 		}
 		else
@@ -532,8 +597,9 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f);
 			if (wheel > 0.0f) panel.transcript_pinned = false;
 		}
+		handled = true;
 	}
-	if (!input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
+	if (!input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return handled;
 	ai::AiPanelSession* session = panel.active_session();
 	if (ui::pointer_in(layout.close_button, mouse))
 	{
@@ -738,6 +804,7 @@ fn void ai_panel_update_dock(App* app, double now)
 		{
 			panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f);
 			if (wheel > 0.0f) panel.transcript_pinned = false;
+			panel.consumed = true;
 		}
 	}
 }

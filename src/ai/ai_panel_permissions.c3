@@ -1,7 +1,8 @@
 module yun::ai;
 
 import std::collections::list;
-import std::core::dstring;
+import std::encoding::hex;
+import std::hash::sha256;
 
 enum AiPermissionChoice : int
 {
@@ -26,33 +27,91 @@ fn void ai_panel_clone_context(AiPanelSession* session, Allocator allocator, Lis
 	}
 }
 
-fn void ai_permission_key_append(DString* out, String value)
+fn void ai_permission_hash_append_bytes(Sha256* sha, char[] value)
 {
-	(void)out.appendf("%d:", (long)value.len);
-	out.append_string(value);
+	char[32] prefix;
+	usz n   = value.len;
+	usz pos = 32;
+	if (n == 0)
+	{
+		pos--;
+		prefix[pos] = '0';
+	}
+	else
+	{
+		while (n > 0)
+		{
+			pos--;
+			prefix[pos] = (char)('0' + (int)(n % 10));
+			n /= 10;
+		}
+	}
+	sha.update(prefix[pos:32 - pos]);
+	char[1] colon = { ':' };
+	sha.update(colon[0:1]);
+	sha.update(value);
+}
+
+fn void ai_permission_hash_append_long(Sha256* sha, long value)
+{
+	char[32] digits;
+	sz pos    = 32;
+	bool neg  = value < 0;
+	ulong mag = neg ? (ulong)(-(value + 1)) + 1 : (ulong)value;
+	if (mag == 0)
+	{
+		pos--;
+		digits[pos] = '0';
+	}
+	else
+	{
+		while (mag > 0)
+		{
+			pos--;
+			digits[pos] = (char)('0' + (int)(mag % 10));
+			mag /= 10;
+		}
+	}
+	if (neg)
+	{
+		pos--;
+		digits[pos] = '-';
+	}
+	ai_permission_hash_append_bytes(sha, digits[pos:32 - pos]);
+}
+
+fn String ai_permission_rule_key_compute(Allocator allocator, AcpPermissionRequest* request)
+{
+	Sha256 sha;
+	sha.init();
+	ai_permission_hash_append_bytes(&sha, request.session_id);
+	ai_permission_hash_append_long(&sha, (long)request.classification);
+	ai_permission_hash_append_bytes(&sha, request.tool_name);
+	ai_permission_hash_append_bytes(&sha, request.title);
+	ai_permission_hash_append_bytes(&sha, request.kind);
+	ai_permission_hash_append_bytes(&sha, request.path);
+	ai_permission_hash_append_bytes(&sha, request.command);
+	ai_permission_hash_append_bytes(&sha, request.diff_path);
+	for (sz i = 0; i < request.locations.len(); i++)
+	{
+		ai_permission_hash_append_bytes(&sha, request.locations.get(i).path);
+		ai_permission_hash_append_long(&sha, request.locations.get(i).line);
+	}
+	char[32] digest = sha.final();
+	return hex::encode(allocator, digest[..]);
+}
+
+fn void ai_permission_freeze_rule_key(AcpPermissionRequest* request)
+{
+	if (!request || request.rule_key.len > 0) return;
+	request.rule_key = ai_permission_rule_key_compute(request.allocator, request);
 }
 
 fn String ai_permission_rule_key(Allocator allocator, AcpPermissionRequest* request)
 {
 	if (!request) return "";
-	DString out;
-	out.init(allocator, 128);
-	ai_permission_key_append(&out, request.session_id);
-	(void)out.appendf("%d:", (long)request.classification);
-	ai_permission_key_append(&out, request.tool_name);
-	ai_permission_key_append(&out, request.title);
-	ai_permission_key_append(&out, request.kind);
-	ai_permission_key_append(&out, request.path);
-	ai_permission_key_append(&out, request.command);
-	ai_permission_key_append(&out, request.diff_path);
-	for (sz i = 0; i < request.locations.len(); i++)
-	{
-		ai_permission_key_append(&out, request.locations.get(i).path);
-		(void)out.appendf("%d;", (long)request.locations.get(i).line);
-	}
-	String result = out.str_view().copy(allocator);
-	out.free();
-	return result;
+	if (request.rule_key.len > 0) return request.rule_key.copy(allocator);
+	return ai_permission_rule_key_compute(allocator, request);
 }
 
 fn String ai_permission_option_for(AcpPermissionRequest* request, AiPermissionChoice choice)
@@ -270,6 +329,7 @@ fn void ai_panel_permission_sanitize_field(Allocator allocator, String* field, u
 fn void ai_panel_permission_sanitize_request(Allocator allocator, AcpPermissionRequest* request)
 {
 	if (!request) return;
+	ai_permission_freeze_rule_key(request);
 	ai_panel_permission_sanitize_field(allocator, &request.title, 512);
 	ai_panel_permission_sanitize_field(allocator, &request.kind, 128);
 	ai_panel_permission_sanitize_field(allocator, &request.tool_name, 256);

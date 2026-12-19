@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::math::geometry;
 import yun::input;
+import yun::keymap;
 import yun::ai;
 import yun::ai::fake;
 import yun::ai::http_fake;
@@ -1332,5 +1333,213 @@ fn void test_ai_panel_app_shared_service_routes_inline_and_agent_events()
 		assert(!session.streaming);
 		assert(ai_inline_ghost_visible(&app));
 		assert(inline_state.ghost_text.compare_to("INLINE") == 0);
+	};
+}
+fn void test_ai_panel_app_hover_does_not_consume_global_input()
+{
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		defer test_support::reset_ui();
+		defer test_support::reset_topbar();
+		config::Config config;
+		config.init(mem);
+		defer config.destroy();
+		config.reset();
+		keymap::Keymap keys;
+		keys.init(mem);
+		defer keys.destroy();
+		keys.build(&config);
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai-compatible", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_MODEL, "local-test", settings::SettingLayer.GLOBAL);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		service.apply_settings(&s, "/workspace");
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.MODEL, "Chat") == 0);
+		panel.prompt_set("draft");
+		notify::Notifier notifier;
+		notifier.init(mem);
+		defer notifier.destroy();
+		App app = {
+			.config = &config,
+			.notifier = &notifier,
+			.ai = &service,
+			.ai_panel = &panel,
+		};
+		AiPanelLayout layout = ai_panel_layout(&app);
+		float x              = layout.panel.x + layout.panel.width * 0.5f;
+		float y              = layout.panel.y + layout.panel.height * 0.5f;
+		InputState previous;
+		InputState current;
+		previous.reset();
+		current.reset();
+		assert(current.move_mouse(x, y));
+		InputSnapshot hover = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(hover);
+		ai_panel_update_focused(&app, 1.0);
+		assert(panel.focused && !panel.consumed);
+		assert(panel.prompt.compare_to("draft") == 0);
+
+		previous.reset();
+		current.reset();
+		assert(current.move_mouse(x, y));
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+		assert(current.set_key(rl::RLKeyboardKey.P, true));
+		InputSnapshot shortcut = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(shortcut);
+		ai_panel_update_focused(&app, 1.1);
+		assert(panel.focused && !panel.consumed);
+		assert(panel.prompt.compare_to("draft") == 0);
+		assert(keys.poll(commands::CTX_GLOBAL) == (int)commands::CommandId.SHOW_PALETTE);
+
+		previous.reset();
+		current.reset();
+		assert(current.move_mouse(x, y));
+		assert(current.add_wheel(0.0f, -1.0f));
+		InputSnapshot wheel = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(wheel);
+		ai_panel_update_focused(&app, 1.2);
+		assert(panel.focused && panel.consumed);
+		assert(panel.transcript_scroll > 0.0f);
+	};
+}
+fn void test_ai_panel_app_pending_proposal_cycle_and_reopen()
+{
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		defer test_support::reset_lsp();
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "ai-panel-cycle");
+		defer test_support::temp_dir_cleanup(&tmp);
+		project::Project project;
+		test_support::init_project(&project, mem, tmp.path);
+		defer project.destroy();
+		String base = "module a;\nfn int one() { return 1; }\n";
+		int a_idx   = test_support::project_add_file(&project, &tmp, "a.c3", base);
+		project.focus(a_idx);
+		project.cards[a_idx].open = true;
+		editor::ensure_buffer(&project.cards[a_idx], project.allocator);
+		project.set_editor_metrics(editor::default_metrics());
+		config::Config config;
+		config.init(mem);
+		defer config.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai-compatible", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_MODEL, "local-test", settings::SettingLayer.GLOBAL);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		service.apply_settings(&s, (String)project.root);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		notify::Notifier notifier;
+		notifier.init(mem);
+		defer notifier.destroy();
+		bool content_changed = false;
+		App app = {
+			.project = &project,
+			.config = &config,
+			.notifier = &notifier,
+			.metrics = editor::default_metrics(),
+			.content_changed = &content_changed,
+			.ai = &service,
+			.ai_panel = &panel,
+		};
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.MODEL, "Chat") == 0);
+		AiPanelSession* session = panel.active_session();
+		AiProposal first;
+		first.init(panel.allocator);
+		ai::ai_proposal_add_file(panel.allocator, &first, "a.c3", base, "module a;\nfn int one() { return 2; }\n");
+		assert(panel.add_proposal(session.id, "First", first) == 0);
+		AiProposal second;
+		second.init(panel.allocator);
+		ai::ai_proposal_add_file(panel.allocator, &second, "a.c3", base, "module a;\nfn int one() { return 3; }\n");
+		assert(panel.add_proposal(session.id, "Second", second) == 1);
+		assert(panel.selected_proposal == 1);
+		assert(panel.show_diff);
+
+		InputState previous;
+		InputState current;
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ESCAPE, true);
+		InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.0));
+		assert(!panel.show_diff);
+		assert(panel.selected_proposal == 1);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true);
+		current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true);
+		current.set_key(rl::RLKeyboardKey.D, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.1));
+		assert(panel.show_diff && panel.selected_proposal == 1);
+		assert(panel.active_proposal().title.compare_to("Second") == 0);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true);
+		current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true);
+		current.set_key(rl::RLKeyboardKey.D, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.2));
+		assert(panel.show_diff && panel.selected_proposal == 0);
+		assert(panel.active_proposal().title.compare_to("First") == 0);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true);
+		current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true);
+		current.set_key(rl::RLKeyboardKey.D, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.3));
+		assert(panel.show_diff && panel.selected_proposal == 1);
+
+		assert(ai_panel_reject_proposal(&app, 1));
+		assert(panel.proposals.get(1).status == AiProposalStatus.REJECTED);
+		assert(!panel.show_diff);
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true);
+		current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true);
+		current.set_key(rl::RLKeyboardKey.D, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.4));
+		assert(panel.show_diff && panel.selected_proposal == 0);
+		assert(panel.active_proposal().status == AiProposalStatus.PENDING);
+
+		assert(ai_panel_apply_proposal(&app, 0, 1.5));
+		assert(panel.proposals.get(0).status == AiProposalStatus.APPLIED);
+		assert(ai_panel_undo_proposal(&app, 0, 1.6));
+		assert(panel.proposals.get(0).status == AiProposalStatus.UNDONE);
+		panel.show_diff = false;
+		ai_panel_open_latest_proposal(&panel);
+		assert(panel.show_diff && panel.active_proposal() != null);
+		assert(panel.selected_proposal == 1);
+		assert(panel.proposals.get(panel.selected_proposal).status == AiProposalStatus.REJECTED);
 	};
 }

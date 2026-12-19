@@ -41,7 +41,7 @@ fn void AcpClient.mark_transport_failure(&self, String message)
 	self.emit_error_event(-1, "", AiErrorKind.TRANSPORT, 0, true, message);
 }
 
-fn long AcpClient.send_request_raw(&self, String method, Object* params)
+fn long AcpClient.send_request_with_session(&self, String method, Object* params, String session_id)
 {
 	if (self.status == AcpStatus.STOPPED || self.status == AcpStatus.ERROR || self.transport.write == null)
 	{
@@ -67,12 +67,17 @@ fn long AcpClient.send_request_raw(&self, String method, Object* params)
 		.id = id,
 		.generation = self.generation,
 		.method = ai_str_copy(self.allocator, method),
-		.session_id = "",
+		.session_id = ai_str_copy(self.allocator, session_id),
 		.deadline_ms = timeout_set ? self.clock_ms + self.limits.request_timeout_ms : 0,
 		.deadline_set = timeout_set,
 	};
 	self.pending.push(pending);
 	return id;
+}
+
+fn long AcpClient.send_request_raw(&self, String method, Object* params)
+{
+	return self.send_request_with_session(method, params, "");
 }
 
 fn bool AcpClient.send_notification_raw(&self, String method, Object* params)
@@ -179,13 +184,9 @@ fn AiRequestRef AcpClient.load_session(&self, String session_id)
 	@pool()
 	{
 		Object* params = acp_load_session_params(tmem, session_id, self.workspace_root);
-		id = self.send_request_raw("session/load", params);
+		id = self.send_request_with_session("session/load", params, session_id);
 	};
 	if (id < 0) return ai_request_none();
-	if (self.pending.len() > 0)
-	{
-		ai_str_set(&self.pending[self.pending.len() - 1].session_id, self.allocator, session_id);
-	}
 	return { .id = id, .generation = self.generation };
 }
 
@@ -197,12 +198,28 @@ fn AiRequestRef AcpClient.prompt(&self, String text)
 
 fn AiRequestRef AcpClient.prompt_with_context(&self, String text, AiContextItem[] context)
 {
+	return self.prompt_with_context_for_session(self.session_id, text, context);
+}
+
+fn AiRequestRef AcpClient.prompt_for_session(&self, String session_id, String text)
+{
+	AiContextItem[] no_context = { };
+	return self.prompt_with_context_for_session(session_id, text, no_context);
+}
+
+fn AiRequestRef AcpClient.prompt_with_context_for_session(
+	&self,
+	String session_id,
+	String text,
+	AiContextItem[] context
+)
+{
 	if (self.status != AcpStatus.READY)
 	{
 		self.emit_error_event(-1, "session/prompt", AiErrorKind.CONFIG, 0, false, "ACP client is not initialized");
 		return ai_request_none();
 	}
-	if (self.session_id.len == 0)
+	if (session_id.len == 0)
 	{
 		self.emit_error_event(-1, "session/prompt", AiErrorKind.CONFIG, 0, false, "no active ACP session");
 		return ai_request_none();
@@ -210,8 +227,8 @@ fn AiRequestRef AcpClient.prompt_with_context(&self, String text, AiContextItem[
 	long id = -1;
 	@pool()
 	{
-		Object* params = acp_prompt_params(tmem, self.session_id, text, context, &self.caps);
-		id = self.send_request_raw("session/prompt", params);
+		Object* params = acp_prompt_params(tmem, session_id, text, context, &self.caps);
+		id = self.send_request_with_session("session/prompt", params, session_id);
 	};
 	if (id < 0) return ai_request_none();
 	return { .id = id, .generation = self.generation };

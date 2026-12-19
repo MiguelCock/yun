@@ -52,6 +52,7 @@ fn void ai_panel_session_stop_state(AiPanel* panel, AiPanelSession* session, lon
 	session.streaming = false;
 	session.awaiting_session = false;
 	session.awaiting_acp_init = false;
+	session.init_request_id = -1;
 	session.request = ai_request_none();
 	session.session_request = ai_request_none();
 	session.clear_pending_prompt(panel.allocator);
@@ -77,14 +78,19 @@ fn bool ai_panel_send_agent_prompt_now(
 	if (!session || !service) return false;
 	AiRequestRef ref = ai_request_none();
 	bool has_context = context != null && context.len() > 0;
+	if (session.remote_session_id.len == 0)
+	{
+		ai_service_error(panel.allocator, null, AiErrorKind.CONFIG, "ACP session id is empty");
+		return false;
+	}
 	if (has_context)
 	{
 		AiContextItem[] items = context.entries[0:context.len()];
-		ref = service.acp_prompt_with_context(prompt_text, items);
+		ref = service.acp_prompt_with_context_for_session(session.remote_session_id, prompt_text, items);
 	}
 	else
 	{
-		ref = service.acp_prompt(prompt_text);
+		ref = service.acp_prompt_for_session(session.remote_session_id, prompt_text);
 	}
 	session.request = ref.active() ? ref : ai_request_none();
 	session.session_request = ai_request_none();
@@ -99,6 +105,7 @@ fn bool ai_panel_send_agent_prompt_now(
 	if (ref.active())
 	{
 		session.acp_generation = ref.generation;
+		session.init_request_id = -1;
 		ai_str_clear(&session.status, panel.allocator);
 		ai_str_set(&session.status, panel.allocator, "Waiting for agent");
 		return true;
@@ -127,6 +134,7 @@ fn bool ai_panel_begin_acp_session(
 	session.clear_pending_prompt(panel.allocator);
 	session.awaiting_session = false;
 	session.awaiting_acp_init = false;
+	session.init_request_id = -1;
 	session.service_epoch = service.runtime_epoch;
 	AcpClient* client = service.acp_client();
 	if (!client)
@@ -137,6 +145,7 @@ fn bool ai_panel_begin_acp_session(
 	if (client.status == AcpStatus.STARTING || client.status != AcpStatus.READY)
 	{
 		session.acp_generation = client.generation;
+		session.init_request_id = client.init_request_id;
 		session.awaiting_acp_init = true;
 		session.has_pending_prompt = true;
 		ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
@@ -197,15 +206,25 @@ fn bool ai_panel_begin_acp_session(
 	return true;
 }
 
-fn void ai_panel_advance_agent_init(AiPanel* panel, AiService* service, long now_ms)
+fn void ai_panel_advance_agent_init(
+	AiPanel* panel,
+	AiService* service,
+	long now_ms,
+	long event_request_id,
+	long event_generation
+)
 {
+	if (!panel || event_request_id < 0 || event_generation == 0) return;
 	for (sz i = 0; i < panel.sessions.len(); i++)
 	{
 		AiPanelSession* session = panel.sessions.get_ref(i);
 		if (!session.awaiting_acp_init || session.awaiting_session) continue;
+		if (session.acp_generation != event_generation) continue;
+		if (session.init_request_id >= 0 && session.init_request_id != event_request_id) continue;
 		if (!session.has_pending_prompt)
 		{
 			session.awaiting_acp_init = false;
+			session.init_request_id = -1;
 			session.clear_pending_prompt(panel.allocator);
 			continue;
 		}
@@ -223,6 +242,7 @@ fn void ai_panel_advance_agent_init(AiPanel* panel, AiService* service, long now
 			context.push(item);
 		}
 		session.awaiting_acp_init = false;
+		session.init_request_id = -1;
 		session.clear_pending_prompt(panel.allocator);
 		AiError error  = { };
 		bool ok        = ai_panel_begin_acp_session(panel, service, (int)i, prompt, &context, now_ms, &error);
@@ -259,7 +279,7 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 	if (!event) return;
 	if (event.kind == AiEventKind.INITIALIZED)
 	{
-		ai_panel_advance_agent_init(self, service, now_ms);
+		ai_panel_advance_agent_init(self, service, now_ms, event.request_id, event.generation);
 		return;
 	}
 	if (event.kind == AiEventKind.PERMISSION_REQUEST)
@@ -322,6 +342,7 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 		}
 		ai_str_set(&session.remote_session_id, self.allocator, event.session_id);
 		session.awaiting_session = false;
+		session.init_request_id = -1;
 		session.session_request = ai_request_none();
 		session.acp_generation = event.generation;
 		if (service != null) session.service_epoch = service.runtime_epoch;

@@ -110,6 +110,7 @@ fn void ai_panel_visual_setup(App* app, int which)
 			"Requesting permission to run the test suite."
 		);
 		ai::ai_str_set(&tool_entry.tool_call_id, panel.allocator, "call-preview");
+		ai::ai_str_set(&tool_entry.tool_call_key, panel.allocator, "call-preview");
 		ai::ai_str_set(&tool_entry.tool_title, panel.allocator, "Run tests");
 		ai::ai_str_set(&tool_entry.tool_kind, panel.allocator, "execute");
 		ai::ai_str_set(&tool_entry.tool_status, panel.allocator, "waiting");

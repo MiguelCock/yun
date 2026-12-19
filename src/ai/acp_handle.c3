@@ -205,23 +205,30 @@ fn void AcpClient.handle_agent_request(&self, AcpRpcId rpc_id, String method, Ob
 		AcpToolCacheEntry* cached     = self.tool_cache_find(request.session_id, request.tool_call_id);
 		if (cached)
 		{
+			bool cached_changed = false;
 			if (request.title.len == 0 && cached.title.len > 0)
 			{
 				ai_str_set(&request.title, self.allocator, cached.title);
+				cached_changed = true;
 			}
 			if (request.kind.len == 0 && cached.kind.len > 0)
 			{
 				ai_str_set(&request.kind, self.allocator, cached.kind);
+				cached_changed = true;
 			}
 			if (request.path.len == 0 && cached.path.len > 0)
 			{
 				ai_str_set(&request.path, self.allocator, cached.path);
+				cached_changed = true;
 			}
 			if (request.command.len == 0 && cached.command.len > 0)
 			{
 				ai_str_set(&request.command, self.allocator, cached.command);
+				cached_changed = true;
 			}
+			if (cached_changed) ai_str_clear(&request.rule_key, self.allocator);
 			acp_permission_refresh_classification(request);
+			if (cached_changed) ai_permission_freeze_rule_key(request);
 		}
 
 		if (self.permission_handler != null)
@@ -295,7 +302,10 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 	if (has_error == has_result)
 	{
 		self.pending.remove_at(index);
-		if (pending.method.compare_to("session/prompt") == 0) self.cancel_all_pending_permissions();
+		if (pending.method.compare_to("session/prompt") == 0)
+		{
+			self.cancel_pending_permissions_for_session(pending.session_id);
+		}
 		self.emit_error_event(
 			pending.id,
 			pending.method,
@@ -345,7 +355,7 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 		}
 		else if (pending.method.compare_to("session/prompt") == 0)
 		{
-			self.cancel_all_pending_permissions();
+			self.cancel_pending_permissions_for_session(pending.session_id);
 		}
 		acp_pending_clear(&pending, self.allocator);
 		return;
@@ -460,7 +470,7 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 		String? reason_opt = acp_result_stop_reason(self.allocator, result);
 		if (catch err = reason_opt)
 		{
-			self.cancel_all_pending_permissions();
+			self.cancel_pending_permissions_for_session(pending.session_id);
 			self.emit_error_event(
 				pending.id,
 				pending.method,
@@ -476,10 +486,10 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 			AiEvent event = ai_event_make(AiEventKind.PROMPT_DONE);
 			event.request_id = pending.id;
 			event.generation = self.generation;
-			ai_str_set(&event.session_id, self.allocator, self.session_id);
+			ai_str_set(&event.session_id, self.allocator, pending.session_id);
 			event.stop_reason = reason;
 			self.push_event(event);
-			self.cancel_all_pending_permissions();
+			self.cancel_pending_permissions_for_session(pending.session_id);
 		}
 	}
 	acp_pending_clear(&pending, self.allocator);

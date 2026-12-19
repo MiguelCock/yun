@@ -15,6 +15,7 @@ const int AI_PANEL_MAX_PROPOSALS           = 8;
 const int AI_PANEL_MAX_PENDING_PERMISSIONS = 16;
 const int AI_PANEL_MAX_ALLOW_RULES         = 64;
 const usz AI_PANEL_TOOL_ID_BYTES           = 256;
+const usz AI_PANEL_TOOL_KEY_BYTES          = 4096;
 const usz AI_PANEL_TOOL_TITLE_BYTES        = 512;
 const usz AI_PANEL_TOOL_KIND_BYTES         = 128;
 const usz AI_PANEL_TOOL_STATUS_BYTES       = 256;
@@ -47,6 +48,7 @@ struct AiPanelEntry
 	String text;
 	bool streaming;
 	String tool_call_id;
+	String tool_call_key;
 	String tool_title;
 	String tool_kind;
 	String tool_status;
@@ -105,6 +107,7 @@ struct AiPanelSession
 	usz transcript_bytes;
 	ulong service_epoch;
 	long acp_generation;
+	long init_request_id;
 	ulong request_dropped_base;
 }
 
@@ -178,7 +181,9 @@ fn String ai_panel_bounded_safe_copy(Allocator allocator, String text, usz max_b
 
 fn usz ai_panel_entry_byte_total(AiPanelEntry* entry)
 {
-	return entry.text.len + entry.tool_call_id.len + entry.tool_title.len + entry.tool_kind.len + entry.tool_status.len
+	return entry.text.len + entry.tool_call_id.len + entry.tool_call_key.len + entry.tool_title.len
+		+ entry.tool_kind.len
+		+ entry.tool_status.len
 		+ entry.path.len
 		+ entry.command.len
 		+ entry.diff_path.len
@@ -216,6 +221,7 @@ fn void AiPanelEntry.init(&self, Allocator allocator, AiPanelEntryKind kind)
 		|| kind == AiPanelEntryKind.USER;
 	self.text = "";
 	self.tool_call_id = "";
+	self.tool_call_key = "";
 	self.tool_title = "";
 	self.tool_kind = "";
 	self.tool_status = "";
@@ -232,6 +238,7 @@ fn void AiPanelEntry.clear_fields(&self, Allocator allocator)
 {
 	ai_str_clear(&self.text, allocator);
 	ai_str_clear(&self.tool_call_id, allocator);
+	ai_str_clear(&self.tool_call_key, allocator);
 	ai_str_clear(&self.tool_title, allocator);
 	ai_str_clear(&self.tool_kind, allocator);
 	ai_str_clear(&self.tool_status, allocator);
@@ -297,6 +304,7 @@ fn void AiPanelSession.init(&self, Allocator allocator, int id)
 	self.transcript_bytes = 0;
 	self.service_epoch = 0;
 	self.acp_generation = 0;
+	self.init_request_id = -1;
 	self.request_dropped_base = 0;
 }
 

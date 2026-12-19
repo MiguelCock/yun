@@ -87,8 +87,12 @@ metadata, transcript, prompt history, context chips, usage, and active request.
   for that session. Each local session remembers its ACP remote session id when
   Agent mode is used. Before sending in an Agent session, Yun reuses the active
   ACP session if it matches, calls `session/load` when the agent advertised
-  `loadSession`, and otherwise creates a new ACP session. `session/new` and
-  `session/load` are driven through the `AiService`/`AcpClient` foundation.
+  `loadSession`, and otherwise creates a new ACP session. Each pending
+  `session/prompt` records its session id, so concurrent Agent sessions complete,
+  fail, time out, and cancel only their own prompts and pending permissions even
+  when multiple `session/new`/`session/load` responses arrive together or out of
+  order. Session creation/loading and explicit-session prompts are driven through
+  the `AiService`/`AcpClient` foundation.
 - **Mode selector**: the mode chip in the header toggles the active session
   between **Agent** (external ACP agent: streaming text/thoughts/tool calls/
   plans/usage and explicit permission cards) and **Model** (HTTP provider chat
@@ -159,7 +163,7 @@ Keys while the panel is focused:
 | `Ctrl+A` | Select all prompt text. |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Shift+Insert` | Copy selection (or all), cut, and paste through the system clipboard, stripping full CSI/OSC/DCS/APC/PM/SOS terminal sequences and filtering control/bidi characters. |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle to the next/previous session tab. |
-| `Ctrl+Shift+D` | Reopen the latest proposal diff preview. |
+| `Ctrl+Shift+D` | Open the latest pending proposal diff preview, cycle pending proposals while open, or reopen the latest resolved preview when none remain pending. |
 | `Backspace` / `Delete` | Delete UTF-8 character or selection. |
 | `Esc` | Close the diff preview if open (proposals remain reopenable), otherwise leave panel focus. |
 
@@ -169,7 +173,10 @@ normalized with a complete ANSI/OSC/DCS/APC/PM/SOS/CSI state machine (so
 `ESC[31mred` pastes as `red`, hyperlinks and string sequences are removed
 entirely). Mouse click/drag in the prompt positions the caret/selection; the
 mouse wheel scrolls the transcript or diff preview (over the tab strip it cycles
-tabs). Click the panel to focus it from the canvas/editor.
+tabs). Click the panel to focus it from the canvas/editor. Hovering over a
+focused panel does not consume input; only actual panel mouse actions/wheel and
+handled panel keys consume input, so unhandled global shortcuts still work while
+the pointer is over the panel.
 
 Context chips select what the focused file/selection/diagnostics/open files send
 with a prompt. Use the row under the tabs:
@@ -246,8 +253,11 @@ Each accepted proposal opens a **diff preview** in the panel body with:
 - file tabs for multi-file proposals (click or `Left`/`Right`/`Tab` to switch),
 - the selected file name and line diff (`-` removals, `+` additions, context),
 - bounded scrolling and `Apply`, `Reject`, `Undo`, `Close` buttons.
-- a header `Diff N` button (and `Ctrl+Shift+D`) to reopen/select the latest
-  proposal preview after closing it with `Esc`/`Close` or rejecting it.
+- a header `Diff N` button (and `Ctrl+Shift+D`) that opens the latest pending
+  proposal preview when hidden, cycles through pending proposals while the
+  preview is open, selects an older pending proposal after the latest is
+  applied/rejected, and reopens the latest resolved proposal once none remain
+  pending.
 
 Diff preview keys while focused (all other editing keys are consumed while the
 preview is open so they cannot type into the hidden prompt):
@@ -316,12 +326,15 @@ Decisions map strictly to offered option IDs:
 - **Allow once** selects the offered `allow_once` option (no fallback).
 - **Allow session** selects the offered `allow_always` option (no fallback) and
   remembers this approval **in memory only** for the rest of this app run using
-  an unambiguous length-prefixed canonical key over remote session,
-  classification, tool name/title/kind/path/command, diff path, and location
-  paths/lines (field delimiters cannot collide). Future identical requests in
-  that session automatically receive the offered allow option (or fail closed
-  cancelled if none is offered). The rule is cleared when the app exits; nothing
-  is written to config.
+  a SHA-256 digest over the full raw unsanitized/untruncated length-prefixed
+  fields: remote session, classification, tool name/title/kind/path/command,
+  diff path, and location paths/lines. Display fields are separately sanitized/
+  redacted/truncated, so long fields, stripped markup/control text, or delimiter
+  lookalikes cannot collide or auto-approve a different request, and no raw
+  secret is stored in the rule. Future identical requests in that session
+  automatically receive the offered allow option (or fail closed cancelled if
+  none is offered). The rule is cleared when the app exits; nothing is written
+  to config.
 - **Deny** selects the offered `reject_once` option, falling back to
   `reject_always` if only that reject option exists.
 - If the requested option is absent or unknown, Yun fails closed by calling
@@ -418,10 +431,12 @@ Deterministic tests use fake HTTP and fake ACP transports (`test/ai_inline_test.
 with `ai_inline_test_helpers.c3`, `test/ai_panel_test.c3`,
 `test/ai_panel_app_test.c3`) with no network or real agents, including
 inline/panel coexistence, shared-queue routing/overflow, AI_STOP clearing both,
-and settings teardown resetting both. `test/input_script_test.c3` only
-parses/validates the command/assert schema for `test/input/ai_panel.input` and
-`test/input/ai_inline.input`; full isolated script playback is a manual/CI-style
-command, not part of the unit-test suite. Running `test/input/ai_panel.input`
+and settings teardown resetting both. `test/input_script_test.c3` parses/
+validates the command/assert schema for `test/input/ai_panel.input`, while
+`test/ai_inline_test.c3` (`test_ai_inline_input_script_asset_parses`) parses/
+validates `test/input/ai_inline.input`; full isolated script playback is a
+manual/CI-style command, not part of the unit-test suite. Running
+`test/input/ai_panel.input`
 from the repo root with an isolated `HOME` and `XDG_CONFIG_HOME`, a copy of
 `test/input/ai_panel_fixture/` (fixture project at
 `test/input/ai_panel_fixture/project/`), and `test/input/ai_panel_fixture/bin/`

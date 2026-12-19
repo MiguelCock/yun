@@ -502,6 +502,23 @@ fn AiRequestRef AiService.acp_prompt_with_context(&self, String text, AiContextI
 	return self.acp.prompt_with_context(text, context);
 }
 
+fn AiRequestRef AiService.acp_prompt_for_session(&self, String session_id, String text)
+{
+	if (!self.initialized || !self.enabled_flag || !self.acp_initialized) return ai_request_none();
+	return self.acp.prompt_for_session(session_id, text);
+}
+
+fn AiRequestRef AiService.acp_prompt_with_context_for_session(
+	&self,
+	String session_id,
+	String text,
+	AiContextItem[] context
+)
+{
+	if (!self.initialized || !self.enabled_flag || !self.acp_initialized) return ai_request_none();
+	return self.acp.prompt_with_context_for_session(session_id, text, context);
+}
+
 <* Responds to a pending ACP permission request by full JSON-RPC id (integer or string). *>
 fn bool AiService.respond_permission(&self, AcpRpcId rpc_id, String option_id, bool cancelled)
 {
