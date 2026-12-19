@@ -18,9 +18,9 @@ reload it or keep your buffer.
 
 ## Editing keys
 
-- Caret: arrow keys, smart `Home`/`End` (toggle the first non-whitespace column;
-  blank or whitespace-only lines go to column 0),
-  `Ctrl+Home`/`Ctrl+End` (document bounds), `PageUp`/`PageDown`
+- Caret: arrow keys, smart `Home` (toggles between column 0 and the first
+  non-whitespace column; blank or whitespace-only lines go to column 0), `End`
+  (line end), `Ctrl+Home`/`Ctrl+End` (document bounds), `PageUp`/`PageDown`
 - Word movement: `Ctrl+Left` / `Ctrl+Right`
 - Selection: `Shift` + movement keys, `Shift`+click in the editor, double-click
   for a word, triple-click for a line; dragging near an edge auto-scrolls

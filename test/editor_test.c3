@@ -1713,7 +1713,7 @@ fn void test_enter_between_pairs_then_close_reuses_closer()
 		assert(cursor == 3);
 		TypeResult typed = type_text(&t, &h, &cursor, &anchor, "}", es, tmem, 2.0);
 		assert(typed.changed);
-		assert(t.slice(0, t.length(), tmem).compare_to("{\n}\n") == 0);
+		assert(t.slice(0, t.length(), tmem).compare_to("{\n}") == 0);
 		assert(cursor == 3 && anchor == 3);
 		t.destroy();
 		h.free();
@@ -1729,7 +1729,7 @@ fn void test_enter_between_pairs_then_close_reuses_closer()
 		assert(cursor == 14);
 		TypeResult nested = type_text(&t, &h, &cursor, &anchor, "}", es, tmem, 2.0);
 		assert(nested.changed);
-		assert(t.slice(0, t.length(), tmem).compare_to("    {\n    }\n") == 0);
+		assert(t.slice(0, t.length(), tmem).compare_to("    {\n    }") == 0);
 		assert(cursor == 11 && anchor == 11);
 		t.destroy();
 		h.free();
@@ -1741,6 +1741,17 @@ fn void test_enter_between_pairs_then_close_reuses_closer()
 		TypeResult consumed = type_text(&t, &h, &cursor, &anchor, "}", es, tmem, 1.0);
 		assert(consumed.changed);
 		assert(t.slice(0, t.length(), tmem).compare_to("{\n}\nnext") == 0);
+		assert(cursor == 3 && anchor == 3);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "{\n\t\n}\n");
+		h.init(tmem);
+		anchor = 3;
+		cursor = 3;
+		TypeResult trailing_nl = type_text(&t, &h, &cursor, &anchor, "}", es, tmem, 1.0);
+		assert(trailing_nl.changed);
+		assert(t.slice(0, t.length(), tmem).compare_to("{\n}\n") == 0);
 		assert(cursor == 3 && anchor == 3);
 		t.destroy();
 		h.free();
@@ -1780,6 +1791,9 @@ fn void test_smart_home_whitespace_only_lines()
 		assert(smart_home(&t, line2) == line2 + 4);
 		usz line3 = t.line_start(3);
 		assert(smart_home(&t, line3) == line3);
+		assert(cursor_end(&t, line0 + 2) == line0 + 4);
+		assert(cursor_end(&t, line1) == line1 + 1);
+		assert(cursor_end(&t, line2) == line2 + 7);
 		t.destroy();
 	};
 }

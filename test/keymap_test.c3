@@ -442,7 +442,7 @@ fn void test_redo_alias_and_override()
 		defer k.destroy();
 		k.build(&c);
 		assert(k.warnings.len() == 0);
-		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y") == 0);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
 
 		InputState previous;
 		previous.reset();
@@ -491,5 +491,33 @@ fn void test_redo_alias_and_override()
 		InputSnapshot rebound_new = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(rebound_new);
 		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+	};
+}
+
+fn void test_alias_conflicts_and_display()
+{
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
+		assert(!k.conflicts((int)commands::CommandId.REDO));
+		assert(!k.conflicts((int)commands::CommandId.SAVE));
+
+		c.set_key_binding("save", "Ctrl+Shift+Z", settings::SettingLayer.GLOBAL);
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.SAVE).compare_to("Ctrl+Shift+Z") == 0);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
+		assert(k.conflicts((int)commands::CommandId.SAVE));
+		assert(k.conflicts((int)commands::CommandId.REDO));
+		assert(k.warnings.len() == 1);
+		assert(k.warnings[0].compare_to("Shortcut Ctrl+Shift+Z is bound to both Save and Redo") == 0);
 	};
 }

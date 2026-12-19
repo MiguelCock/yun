@@ -362,6 +362,7 @@ fn TypeResult type_codepoint(
 			{
 				usz replace_end          = pos;
 				bool consume_next_closer = false;
+				bool next_has_nl         = false;
 				if (pos < table.length() && table.byte_at(pos) == '\n')
 				{
 					usz next_start = pos + 1;
@@ -391,7 +392,7 @@ fn TypeResult type_codepoint(
 						}
 						if (only_ws_after)
 						{
-							bool next_has_nl = next_line + 1 < table.line_count();
+							next_has_nl = next_line + 1 < table.line_count();
 							replace_end = next_end + (next_has_nl ? (usz)1 : 0);
 							consume_next_closer = true;
 						}
@@ -402,10 +403,7 @@ fn TypeResult type_codepoint(
 				append_table_bytes(table, line_start + removed, pos, &out);
 				out.append_char('}');
 				usz inserted_len = out.str_view().len;
-				if (consume_next_closer)
-				{
-					out.append_char('\n');
-				}
+				if (consume_next_closer && next_has_nl) out.append_char('\n');
 				history.break_coalescing();
 				(void)history.replace(table, line_start, replace_end - line_start, out.str_view(), now);
 				history.break_coalescing();
