@@ -1,7 +1,7 @@
 module yun::git;
 
 import raylib6::rl;
-import std::math;
+import std::math::geometry;
 import yun::canvas;
 import yun::ui;
 fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused, bool editors_dirty)

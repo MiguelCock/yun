@@ -1,7 +1,7 @@
 module yun::git;
 
 import raylib6::rl;
-import std::math;
+import std::math::geometry;
 import yun::canvas;
 import yun::topbar;
 import yun::ui;
