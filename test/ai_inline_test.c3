@@ -131,6 +131,10 @@ fn void test_ai_inline_normalize_completion()
 		assert(out.compare_to("prefix\n```\ncode\n```") == 0);
 		assert(ai::ai_inline_normalize_completion(tmem, "```\nunterminated", &out) == ai::AiInlineCompletionStatus.OK);
 		assert(out.compare_to("```\nunterminated") == 0);
+		assert(ai::ai_inline_normalize_completion(tmem, "````\ncode\n```", &out) == ai::AiInlineCompletionStatus.OK);
+		assert(out.compare_to("````\ncode\n```") == 0);
+		assert(ai::ai_inline_normalize_completion(tmem, "````\ncode\n````", &out) == ai::AiInlineCompletionStatus.OK);
+		assert(out.compare_to("code") == 0);
 		assert(ai::ai_inline_normalize_completion(tmem, "", &out) == ai::AiInlineCompletionStatus.EMPTY);
 		assert(ai::ai_inline_normalize_completion(tmem, "  \n\t\n", &out) == ai::AiInlineCompletionStatus.EMPTY);
 		assert(ai::ai_inline_normalize_completion(tmem, "```\n  \n```", &out) == ai::AiInlineCompletionStatus.EMPTY);
@@ -1406,5 +1410,193 @@ fn void test_ai_inline_tab_esc_ctrl_right_input()
 			assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
 			assert(ai_inline_test_helpers::inline_env_buffer(&env, tmem).compare_to("print_value(x)abc\n") == 0);
 		}
+	};
+}
+fn void test_ai_inline_settings_reload_clears_pending_request()
+{
+	@pool()
+	{
+		ai_inline_test_helpers::InlineEnv env;
+		ai_inline_test_helpers::inline_env_init(&env, tmem);
+		defer ai_inline_test_helpers::inline_env_destroy(&env);
+		ai_inline_test_helpers::inline_env_add_card(&env, "reload.c3", "abc\n");
+		ai_inline_test_helpers::inline_env_observe(&env);
+
+		ai::http_fake::fake_http_set_stall(&env.transport, true);
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 1000));
+		assert(env.inline_state.phase == InlineGhostPhase.PENDING);
+		assert(env.inline_state.request_active);
+		env.settings.set_string(settings::SettingId.AI_MODEL, "inline-model-2", settings::SettingLayer.GLOBAL);
+		ai_inline_test_helpers::inline_env_reload_settings_raw(&env);
+		assert(env.service.http_client() == null);
+		assert(!env.service.needs_pump());
+		ai_inline_test_helpers::inline_env_tick(&env, 1.1);
+		assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
+		assert(!env.inline_state.request_active);
+		assert(env.inline_state.request_id == -1);
+		assert(env.inline_state.request_generation == 0);
+		assert(env.inline_state.request_dropped_base == 0);
+		assert(env.inline_state.config_resolve_base == 0);
+		assert(env.inline_state.target_card == -1);
+		assert(!env.inline_state.debounce_scheduled);
+		assert(env.inline_state.cancellations >= 1);
+		assert(env.inline_state.errors == 0);
+		assert(env.notifier.items.len() == 0);
+		assert(env.service.runtime_config() != null);
+		assert(env.service.runtime_config().model_id.compare_to("inline-model-2") == 0);
+
+		ai::http_fake::fake_http_set_stall(&env.transport, false);
+		ai_inline_test_helpers::inline_env_restore_http(&env);
+		ai_inline_test_helpers::inline_env_respond_content(&env, "M1");
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 2000));
+		ai_inline_test_helpers::inline_env_run(&env, 2100);
+		assert(env.inline_state.phase == InlineGhostPhase.VISIBLE);
+		assert(env.inline_state.ghost_text.compare_to("M1") == 0);
+		assert(env.service.http_requests_started == 2);
+		run_command(commands::CommandId.AI_INLINE_REJECT, &env.app);
+		assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
+
+		ai::http_fake::fake_http_set_stall(&env.transport, true);
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 3000));
+		assert(env.inline_state.request_active);
+		env.settings.set_int(settings::SettingId.AI_INLINE_MAX_TOKENS, 321, settings::SettingLayer.GLOBAL);
+		env.settings.set_bool(settings::SettingId.AI_CONTEXT_OPEN_FILES, true, settings::SettingLayer.GLOBAL);
+		ai_inline_test_helpers::inline_env_reload_settings_raw(&env);
+		assert(env.service.http_client() == null);
+		ai_inline_test_helpers::inline_env_tick(&env, 3.1);
+		assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
+		assert(!env.inline_state.request_active);
+		assert(env.inline_state.request_id == -1);
+		assert(env.inline_state.errors == 0);
+		assert(env.service.runtime_config().inline_max_tokens == 321);
+		assert(env.service.runtime_config().context_open_files);
+		ai::http_fake::fake_http_set_stall(&env.transport, false);
+		ai_inline_test_helpers::inline_env_restore_http(&env);
+		ai_inline_test_helpers::inline_env_respond_content(&env, "M2");
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 4000));
+		ai_inline_test_helpers::inline_env_run(&env, 4100);
+		assert(env.inline_state.phase == InlineGhostPhase.VISIBLE);
+		assert(env.inline_state.ghost_text.compare_to("M2") == 0);
+		run_command(commands::CommandId.AI_INLINE_REJECT, &env.app);
+
+		const String KEY_ENV = "YUN_AI_INLINE_TEST_OPENAI_KEY_547";
+		(void)env::clear_var(KEY_ENV);
+		defer (void)env::clear_var(KEY_ENV);
+		assert(env::set_var(KEY_ENV, "test-key"));
+		ai::http_fake::fake_http_set_stall(&env.transport, true);
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 5000));
+		assert(env.inline_state.request_active);
+		env.settings.set_string(settings::SettingId.AI_PROVIDER, "openai", settings::SettingLayer.GLOBAL);
+		env.settings.set_string(settings::SettingId.AI_MODEL, "gpt-4o-mini", settings::SettingLayer.GLOBAL);
+		env.settings.set_string(settings::SettingId.AI_SECRET_ENV, KEY_ENV, settings::SettingLayer.GLOBAL);
+		ai_inline_test_helpers::inline_env_reload_settings_raw(&env);
+		assert(env.service.http_client() == null);
+		ai_inline_test_helpers::inline_env_tick(&env, 5.1);
+		assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
+		assert(!env.inline_state.request_active);
+		assert(env.inline_state.request_id == -1);
+		assert(env.service.runtime_config().provider_id.compare_to("openai") == 0);
+		ai::http_fake::fake_http_set_stall(&env.transport, false);
+		ai_inline_test_helpers::inline_env_restore_http(&env);
+		ai_inline_test_helpers::inline_env_respond_content(&env, "M3");
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 6000));
+		ai_inline_test_helpers::inline_env_run(&env, 6100);
+		assert(env.inline_state.phase == InlineGhostPhase.VISIBLE);
+		assert(env.inline_state.ghost_text.compare_to("M3") == 0);
+		assert(env.service.http_requests_started == 6);
+	};
+}
+
+fn void test_ai_inline_event_queue_overflow_clears_with_limit_error()
+{
+	@pool()
+	{
+		ai_inline_test_helpers::InlineEnv env;
+		ai_inline_test_helpers::inline_env_init(&env, tmem);
+		defer ai_inline_test_helpers::inline_env_destroy(&env);
+		ai_inline_test_helpers::inline_env_add_card(&env, "overflow.c3", "abc\n");
+		ai_inline_test_helpers::inline_env_observe(&env);
+		DString body;
+		body.init(tmem, 70 * 1024);
+		for (int i = 0; i < 1100; i++)
+		{
+			body.append_string("data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n");
+		}
+		body.append_string("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n");
+		body.append_string("data: [DONE]\n\n");
+		ai_inline_test_helpers::inline_env_respond_sse(&env, body.str_view());
+		body.free();
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 1000));
+		ai_inline_test_helpers::inline_env_pump(&env, 1050);
+		assert(env.inline_state.request_active);
+		assert(env.service.http_client() != null);
+		assert(env.service.http_client().dropped_events() > 0);
+		ai_inline_test_helpers::inline_env_tick(&env, 1.05);
+		assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
+		assert(!env.inline_state.request_active);
+		assert(env.inline_state.request_id == -1);
+		assert(env.inline_state.errors == 1);
+		assert(env.inline_state.last_error_kind == (int)ai::AiErrorKind.LIMIT);
+		assert(env.inline_state.completions_shown == 0);
+		assert(env.inline_state.ghost_text.len == 0);
+		assert(env.service.http_client().queued_events() == 0);
+		assert(env.notifier.items.len() == 1);
+		assert(env.notifier.items.get(0).text.contains("AI inline completion failed"));
+		assert(env.notifier.items.get(0).text.contains("queue"));
+
+		ai_inline_test_helpers::inline_env_respond_content(&env, "OK");
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 2000));
+		ai_inline_test_helpers::inline_env_run(&env, 2100);
+		assert(env.inline_state.phase == InlineGhostPhase.VISIBLE);
+		assert(env.inline_state.ghost_text.compare_to("OK") == 0);
+		assert(env.service.http_requests_started == 2);
+		assert(env.service.http_client().queued_events() == 0);
+	};
+}
+
+fn void test_ai_inline_start_failure_reports_real_error_and_preserves_events()
+{
+	@pool()
+	{
+		ai_inline_test_helpers::InlineEnv env;
+		ai_inline_test_helpers::inline_env_init(&env, tmem);
+		defer ai_inline_test_helpers::inline_env_destroy(&env);
+		ai_inline_test_helpers::inline_env_add_card(&env, "start-fail.c3", "abc\n");
+		ai_inline_test_helpers::inline_env_observe(&env);
+		ai::http_fake::fake_http_set_stall(&env.transport, true);
+		ai_inline_test_helpers::inline_env_respond_sse(
+			&env,
+			"data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"
+		);
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 1000));
+		assert(env.inline_state.request_active);
+		ai_inline_test_helpers::inline_env_pump(&env, 1050);
+		assert(env.inline_state.request_active);
+		assert(env.service.http_client().queued_events() == 1);
+		ai::http_fake::fake_http_fail_start(&env.transport, "real start failure boom", ai::AiErrorKind.CONFIG);
+		assert(!ai_inline_test_helpers::inline_env_trigger(&env, 2000));
+		assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
+		assert(!env.inline_state.request_active);
+		assert(env.inline_state.request_id == -1);
+		assert(env.inline_state.request_generation == 0);
+		assert(env.inline_state.errors == 1);
+		assert(env.inline_state.last_error_kind == (int)ai::AiErrorKind.CONFIG);
+		assert(env.notifier.items.len() == 1);
+		assert(env.notifier.items.get(0).text.contains("AI inline completion failed"));
+		assert(env.notifier.items.get(0).text.contains("real start failure boom"));
+		assert(!env.notifier.items.get(0).text.contains("cancelled"));
+		assert(env.service.http_client().queued_events() == 2);
+
+		env.transport.fail_start = false;
+		ai::http_fake::fake_http_set_stall(&env.transport, false);
+		ai_inline_test_helpers::inline_env_respond_content(&env, "OK");
+		assert(ai_inline_test_helpers::inline_env_trigger(&env, 3000));
+		ai_inline_test_helpers::inline_env_run(&env, 3100);
+		assert(env.inline_state.phase == InlineGhostPhase.VISIBLE);
+		assert(env.inline_state.ghost_text.compare_to("OK") == 0);
+		assert(env.inline_state.stale_events >= 2);
+		assert(env.inline_state.errors == 1);
+		assert(env.service.http_requests_started == 3);
+		assert(env.service.http_client().queued_events() == 0);
 	};
 }

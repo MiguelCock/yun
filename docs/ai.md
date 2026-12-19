@@ -21,7 +21,7 @@ request or agent process runs at startup or while AI is disabled.
 | `src/ai/types.c3` | Capability flags, provider/model/agent/storage types, messages/context, normalized events/usage/errors, cancellation generations, default limits. |
 | `src/ai/registry.c3` | Default providers, models, and ACP agent profiles; lookups; command splitting; PATH-based executable detection. |
 | `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted model/agent event fields. |
-| `src/ai/queue.c3` | Bounded event queue with drop accounting. |
+| `src/ai/queue.c3` | Bounded event queue with terminal-event priority (DONE/ERROR retained), overflow/drop accounting, and targeted error-event removal. |
 | `src/ai/http.c3` | HTTP request/response/transport types, URL/header/request validation, header parsing, status/error/retryable classification, explicit retry policy/state, and secret-aware redaction helper. |
 | `src/ai/http_sse.c3` | Bounded SSE line/event parser with split UTF-8/CRLF support, multi-line data accumulation, comments, malformed/oversized accounting, and EOF flushing. |
 | `src/ai/http_request.c3` | Provider request builders for Anthropic, OpenAI/OpenAI-compatible, and Gemini: endpoint normalization, message/context serialization, capability checks, and call-time secret environment lookup. |
@@ -130,7 +130,7 @@ live snapshots).
 | --- | --- | --- |
 | `max_message_bytes` | 4 MiB | ACP line/frame; HTTP request body cap, SSE line and SSE event data cap, HTTP error-body cap, and upper bound on curl stderr tail (also capped at 8 KiB). |
 | `inbound_capacity` | 128 | ACP inbound messages; curl stdout chunk queue capacity (4 KiB chunks). |
-| `event_capacity` | 1024 | Queued normalized `AiEvent`s; overflow drops new events and increments `dropped_events()`. |
+| `event_capacity` | 1024 | Queued normalized `AiEvent`s; non-terminal overflow drops new events and increments `dropped_events()`, terminal events are retained (HTTP surfaces overflow as a `LIMIT` error). |
 | `max_pending_requests` | 128 | ACP pending outgoing requests. |
 | `max_pending_permissions` | 64 | ACP pending permission requests. |
 | `max_stderr_line_bytes` | 4096 | ACP stderr line cap; curl stderr line cap (longer lines are discarded, not buffered). |
@@ -146,10 +146,13 @@ retry policy defaults (`AI_HTTP_DEFAULT_RETRY_MAX_ATTEMPTS = 3`,
 
 Exceeding a message/SSE line/event/header/error-body size or a malformed line
 terminates the active HTTP request with a bounded `LIMIT`/`PROTOCOL` error
-event rather than buffering without bound. The event queue drops new events
-when full and increments `dropped_events()`. The ACP tool-call cache is bounded
-to 128 entries. Pending permission overflow responds with `cancelled`
-immediately and emits a limit error event.
+event rather than buffering without bound. The event queue bounds queued
+non-terminal events and increments `dropped_events()` on overflow; terminal
+`PROMPT_DONE`/`ERROR` events are retained (evicting the oldest non-terminal
+slot when needed). HTTP queue overflow terminates the active HTTP request with
+a `LIMIT` error instead of silently truncating or dropping the terminal event.
+The ACP tool-call cache is bounded to 128 entries. Pending permission overflow
+responds with `cancelled` immediately and emits a limit error event.
 
 ## Model transport (HTTP/SSE)
 
@@ -670,9 +673,12 @@ tests only.
   Replace.
 - **Cancel**: typing/backspace, cursor or selection change, card switch,
   opening/closing/previewing the focused card, mode change (including Vim
-  mode boundaries), window blur, settings disabling AI/inline completion,
-  `AI_STOP`, reject, and destroy cancel the active request/ghost/debounce.
-  Stale response events are ignored by request id/generation/target checks.
+  mode boundaries), window blur, AI settings/config reloads (including model,
+  provider, context, and max-token changes while a request is active), settings
+  disabling AI/inline completion, `AI_STOP`, reject, and destroy cancel the
+  active request/ghost/debounce. Stale response events are ignored by request
+  id/generation/target checks; a missing/inactive HTTP client also clears the
+  inline PENDING state.
 - The ghost is bound to the card, buffer identity, edit count, length, cursor,
   and selection anchor captured when the request started; accepting applies
   only if all still match.
@@ -732,10 +738,12 @@ tests only.
   truncation; prompt/payloads are transient and never logged or stored.
 - Streamed events are bounded while accumulating (8 KiB completion + 128-byte
   fence allowance, 64 lines + fence allowance); oversized streams are cancelled
-  and reported. Normalization strips one Markdown code fence only when the
-  entire response is wrapped in matching fences, rejects empty/whitespace-only,
-  invalid UTF-8/control, and oversized completions, and preserves internal
-  indentation/tabs/newlines.
+  and reported. Event-queue overflow is surfaced as a `LIMIT` error (never a
+  silent truncated completion or stuck PENDING request). Normalization strips
+  one Markdown code fence only when the entire response is wrapped in matching
+  fences whose closing fence is at least as long as the opening fence, rejects
+  empty/whitespace-only, invalid UTF-8/control, and oversized completions, and
+  preserves internal indentation/tabs/newlines.
 
 ### Provider streaming and errors
 
@@ -747,9 +755,12 @@ thought/usage/other events, and finalizes on `PROMPT_DONE` or `ERROR`. No
 automatic retry occurs on errors or timeouts; a later explicit trigger or later
 edit may start a new request. Errors are redacted and shown via notifications as
 `AI inline completion failed: <message>` with `(retryable)` when the provider/
-transport error is retryable; cancellation is silent. Timeout/cancel/limits are
-handled by the shared HTTP client, and inline cancellation calls `cancel_http()`
-only for an active inline request.
+transport error is retryable; cancellation is silent. Start failures retrieve
+only the matching failed-start ERROR event by request id/generation, skip
+`CANCELLED` without suppressing the real error, and leave unrelated queued
+events intact. Timeout/cancel/limits/queue overflow are handled by the shared
+HTTP client, and inline cancellation calls `cancel_http()` only for an active
+inline request.
 
 ### Rendering and tests
 
@@ -983,7 +994,10 @@ request slot/event queue.
   completion normalization (fences, CRLF, empty/invalid/oversized/lines),
   ghost geometry/theme token, state machine/debounce 0 & >0/explicit trigger,
   cancellation on cursor/selection/card/type/mode/settings/blur/stop,
-  stale-generation event filtering, chunked SSE streaming across pumps,
+  settings reloads clearing active PENDING state with model/provider/context/
+  max-token changes, stale-generation event filtering, chunked SSE streaming
+  across pumps, event-queue overflow >1024 deltas clearing with `LIMIT` error,
+  start-failure error selection preserving cancelled/unrelated events,
   timeout/retryable/redacted error/limit/empty errors, context request body
   gating/imports/diagnostics/open-files/secret exclusion, command metadata/
   rebind/input dispatch, Tab/Esc/Ctrl+Right/word partial accept, selection

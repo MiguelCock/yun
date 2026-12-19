@@ -351,6 +351,28 @@ fn void test_ai_event_queue_bounded_and_cleanup()
 	assert(out.text.compare_to("two") == 0);
 	out.destroy(mem);
 	assert(!queue.pop(&out));
+
+	AiEvent fourth = ai_event_make(AiEventKind.TEXT_DELTA);
+	fourth.text = "four".copy(mem);
+	assert(queue.push(fourth));
+	AiEvent fifth = ai_event_make(AiEventKind.THOUGHT_DELTA);
+	fifth.text = "five".copy(mem);
+	assert(queue.push(fifth));
+	AiEvent terminal = ai_event_make(AiEventKind.ERROR);
+	terminal.error.set(mem, AiErrorKind.LIMIT, 0, false, "queue terminal");
+	assert(queue.push(terminal));
+	assert(queue.dropped == 2);
+	assert(queue.len() == 2);
+	assert(queue.pop(&out));
+	assert(out.kind == AiEventKind.THOUGHT_DELTA);
+	assert(out.text.compare_to("five") == 0);
+	out.destroy(mem);
+	assert(queue.pop(&out));
+	assert(out.kind == AiEventKind.ERROR);
+	assert(out.error.kind == AiErrorKind.LIMIT);
+	assert(out.error.message.compare_to("queue terminal") == 0);
+	out.destroy(mem);
+	assert(!queue.pop(&out));
 	queue.destroy();
 }
 

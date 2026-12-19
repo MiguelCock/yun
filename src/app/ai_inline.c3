@@ -39,6 +39,8 @@ struct AiInlineState
 	long generation;
 	long request_id;
 	long request_generation;
+	ulong request_dropped_base;
+	ulong config_resolve_base;
 	bool request_active;
 	bool debounce_scheduled;
 	long debounce_due_ms;
@@ -134,6 +136,8 @@ fn void ai_inline_clear(App* app)
 	st.phase = InlineGhostPhase.HIDDEN;
 	st.request_id = -1;
 	st.request_generation = 0;
+	st.request_dropped_base = 0;
+	st.config_resolve_base = 0;
 	st.debounce_scheduled = false;
 	st.debounce_due_ms = 0;
 	ai_inline_reset_target(st);
@@ -530,6 +534,8 @@ fn bool ai_inline_start_request_now(App* app, bool explicit_action, long now_ms)
 			{
 				st.request_id = ref.id;
 				st.request_generation = ref.generation;
+				st.request_dropped_base = app.ai.http_client() != null ? app.ai.http_client().dropped_events() : 0;
+				st.config_resolve_base = app.ai.config_resolve_count;
 				st.request_active = true;
 				st.phase = InlineGhostPhase.PENDING;
 				st.debounce_scheduled = false;
@@ -557,9 +563,9 @@ fn bool ai_inline_start_request_now(App* app, bool explicit_action, long now_ms)
 				else
 				{
 					AiEvent event = { };
-					while (app.ai.take_http_event(&event))
+					if (app.ai && app.ai.take_http_start_error(&event))
 					{
-						if (!reported && event.kind == AiEventKind.ERROR)
+						if (event.kind == AiEventKind.ERROR && event.error.kind != AiErrorKind.CANCELLED)
 						{
 							ai_inline_report_error(
 								app,
@@ -601,6 +607,10 @@ fn bool ai_inline_start_request_now(App* app, bool explicit_action, long now_ms)
 	{
 		st.phase = InlineGhostPhase.HIDDEN;
 		st.request_active = false;
+		st.request_id = -1;
+		st.request_generation = 0;
+		st.request_dropped_base = 0;
+		st.config_resolve_base = 0;
 		ai_inline_reset_target(st);
 		st.debounce_scheduled = false;
 		st.debounce_due_ms = 0;
@@ -792,6 +802,11 @@ fn void ai_inline_tick(App* app, double frame_now)
 		ai_inline_clear(app);
 		return;
 	}
+	if (work && app.ai && st.config_resolve_base != app.ai.config_resolve_count)
+	{
+		ai_inline_clear(app);
+		return;
+	}
 	if (st.phase == InlineGhostPhase.PENDING && st.debounce_scheduled)
 	{
 		if (now_ms >= st.debounce_due_ms)
@@ -812,16 +827,47 @@ fn void ai_inline_tick(App* app, double frame_now)
 			}
 		}
 	}
-	if (st.request_active && app.ai && app.ai.enabled() && app.ai.http_client() != null)
+	if (st.request_active)
 	{
-		int drained = 0;
-		while (st.request_active && drained < 256)
+		ai::AiHttpClient* client = app.ai ? app.ai.http_client() : null;
+		if (!app.ai || !app.ai.enabled() || client == null)
+		{
+			ai_inline_clear(app);
+			return;
+		}
+		while (st.request_active)
 		{
 			AiEvent event = { };
 			if (!app.ai.take_http_event(&event)) break;
-			drained++;
 			ai_inline_handle_event(app, &event);
 			event.destroy(app.ai.allocator);
+		}
+		if (st.request_active)
+		{
+			client = app.ai.http_client();
+			if (!client || !app.ai.enabled())
+			{
+				ai_inline_clear(app);
+				return;
+			}
+			if (client.dropped_events() > st.request_dropped_base)
+			{
+				ai_inline_report_error(
+					app,
+					st,
+					AiErrorKind.LIMIT,
+					false,
+					"AI inline completion exceeded the event queue limit",
+					false
+				);
+				ai_inline_clear(app);
+				return;
+			}
+			if (client.status != AiHttpStatus.ACTIVE)
+			{
+				ai_inline_clear(app);
+				return;
+			}
 		}
 	}
 }
@@ -882,6 +928,7 @@ fn void ai_inline_after_update(App* app, double frame_now)
 		))
 		{
 			ai_inline_snapshot_target(st, project, card);
+			st.config_resolve_base = app.ai.config_resolve_count;
 			int debounce = cfg.inline_debounce_ms;
 			if (debounce < 0) debounce = 0;
 			long now_ms = (long)(frame_now * 1000.0);

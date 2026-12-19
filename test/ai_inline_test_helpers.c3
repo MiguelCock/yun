@@ -112,7 +112,20 @@ fn int inline_env_add_card(InlineEnv* env, String relative, String content)
 
 fn void inline_env_reload_settings(InlineEnv* env)
 {
+	inline_env_reload_settings_raw(env);
+	if (env.service.enabled())
+	{
+		inline_env_restore_http(env);
+	}
+}
+
+fn void inline_env_reload_settings_raw(InlineEnv* env)
+{
 	env.service.apply_settings(&env.settings, (String)env.tmp.path);
+}
+
+fn void inline_env_restore_http(InlineEnv* env)
+{
 	if (env.service.enabled())
 	{
 		(void)env.service.set_http_transport(http_fake::fake_http_transport(&env.transport));

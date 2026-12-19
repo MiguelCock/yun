@@ -809,7 +809,7 @@ fn AiInlineCompletionStatus ai_inline_normalize_completion(Allocator allocator, 
 				&close_char,
 				&close_count
 			);
-			if (close_fence && close_char == open_char && close_count >= 3 && last_start > first_nl + 1)
+			if (close_fence && close_char == open_char && close_count >= open_count && last_start > first_nl + 1)
 			{
 				content_start = first_nl + 1;
 				content_end = last_start;

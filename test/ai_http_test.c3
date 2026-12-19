@@ -1516,9 +1516,15 @@ fn void test_ai_http_client_malformed_oversized_and_limits()
 		http_helpers::push_chunked(&fake, http_helpers::http_response_sse(tmem, many), 11);
 		assert(client.start_provider_request(&registry, &input, 7000).active());
 		assert(client.pump(7000) > 0);
-		assert(client.status == AiHttpStatus.DONE);
+		assert(client.status == AiHttpStatus.ERROR);
 		assert(client.events.len() == 2);
-		assert(client.dropped_events() == 3);
+		assert(client.dropped_events() == 2);
+		assert(http_helpers::drain_events(&client, &events) == 2);
+		assert(events.get(0).kind == AiEventKind.TEXT_DELTA);
+		assert(events.get(0).text.compare_to("b") == 0);
+		assert(events.get(1).kind == AiEventKind.ERROR);
+		assert(events.get(1).error.kind == AiErrorKind.LIMIT);
+		assert(events.get(1).error.message.contains("queue"));
 		http_helpers::destroy_events(&events, tmem);
 		http_helpers::teardown_fake_client(&client, &fake);
 	};

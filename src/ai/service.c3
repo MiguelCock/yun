@@ -226,6 +226,12 @@ fn bool AiService.take_http_event(&self, AiEvent* out)
 	return self.http.take_event(out);
 }
 
+fn bool AiService.take_http_start_error(&self, AiEvent* out)
+{
+	if (!self.initialized || !self.http_initialized) return false;
+	return self.http.take_last_start_error_event(out);
+}
+
 fn bool AiService.take_acp_event(&self, AiEvent* out)
 {
 	if (!self.initialized || !self.enabled_flag || !self.acp_initialized) return false;
