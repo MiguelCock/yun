@@ -1,7 +1,7 @@
 module yun::card;
 
 import raylib6::rl;
-import std::math;
+import std::math::geometry;
 import yun::canvas;
 
 fn void FileCard.handle_points(&self, RLVector2[8]* points)

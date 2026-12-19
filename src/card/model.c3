@@ -2,7 +2,7 @@ module yun::card;
 
 import raylib6::rl;
 import std::io::path;
-import std::math;
+import std::math::geometry;
 import yun::highlight;
 import yun::markdown;
 import yun::skin;
