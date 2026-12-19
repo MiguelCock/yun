@@ -660,9 +660,9 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.FOCUS_TOP_BAR,
-		.description = "Move focus to the top bar.",
+		.description = "Focus the top bar with the keyboard.",
 		.label = "Focus Top Bar",
-		.shortcut = "",
+		.shortcut = "F6",
 		.in_top_bar = false,
 		.contexts = CTX_MOVE,
 	},
@@ -996,8 +996,8 @@ const CommandDef[] COMMAND_DEFS = {
 	},
 	{
 		.id = CommandId.CYCLE_FOCUS,
-		.description = "Cycle between grab and top bar focus.",
-		.label = "Grab / Focus",
+		.description = "Grab the selected item, or release the current grab.",
+		.label = "Grab / Release",
 		.shortcut = "Tab",
 		.in_top_bar = false,
 		.contexts = CTX_MOVE,

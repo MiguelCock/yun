@@ -103,3 +103,8 @@ shows an icon-only rail with tooltips. It includes New, Open, Save, Search, Git,
 Console, Connections, Arrows, and Settings actions. New File, Open, Search, Git,
 Console, and Connections toggle their prompt, browser, search, or panel closed
 when clicked again.
+
+Press `F6` (the rebindable `focus_top_bar` command) to enter `TOP BAR` keyboard
+focus, move between actions with the arrow keys, activate with `Enter` or
+`Space`, and return to `MOVE` with `Esc` or `Tab`. Mouse top-bar clicks and zoom
+press-hold controls work without entering keyboard focus.
