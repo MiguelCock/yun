@@ -676,6 +676,7 @@ fn void run_command(commands::CommandId id, App* app)
 				if (project.cut_selection(rl::get_time()))
 				{
 					mark_buffer_changed(project, app.find_bar, app.metrics);
+					*app.content_changed = true;
 				}
 				return;
 			}
@@ -684,6 +685,7 @@ fn void run_command(commands::CommandId id, App* app)
 				if (project.paste_clipboard(rl::get_time()))
 				{
 					mark_buffer_changed(project, app.find_bar, app.metrics);
+					*app.content_changed = true;
 				}
 				return;
 			}

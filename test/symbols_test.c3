@@ -8,6 +8,7 @@ import yun::index_cache;
 import yun::language;
 import yun::project;
 import yun::test_support;
+import yun::ui;
 
 macro bool has_symbol(list, name)
 {
@@ -22,6 +23,25 @@ macro void free_symbols(list)
 {
 	for (sz i = 0; i < (*list).len(); i++) (*list)[i].name.free(mem);
 	(*list).free();
+}
+
+fn void test_symbols_query_buffer_max_fill()
+{
+	@pool()
+	{
+		Symbols s = { };
+		s.query_len = 0;
+		s.query[0] = 0;
+		for (int i = 0; i < QUERY_MAX; i++)
+		{
+			assert(ui::field_text_append_sz(&s.query[0], &s.query_len, QUERY_MAX, 'a'));
+		}
+		assert(s.query_len == (usz)QUERY_MAX);
+		assert(s.query[QUERY_MAX] == 0);
+		assert(!ui::field_text_append_sz(&s.query[0], &s.query_len, QUERY_MAX, 'b'));
+		assert(s.query_len == (usz)QUERY_MAX);
+		assert(s.query[QUERY_MAX] == 0);
+	};
 }
 
 fn void test_extract_c3()

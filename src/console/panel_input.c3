@@ -4,6 +4,7 @@ import raylib6::rl;
 import yun::commands;
 import yun::editor;
 import yun::keymap;
+import yun::ui;
 
 fn bool ctrl_down()
 {
@@ -227,18 +228,30 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 			drain_chars();
 			return false;
 		}
-		if (!ctrl && !super)
+		if (ctrl && !super && rl::is_key_pressed(rl::RLKeyboardKey.V))
+		{
+			ZString clip = rl::get_clipboard_text();
+			if (clip)
+			{
+				if (ui::field_text_paste(&self.find_query[0], &self.find_len, FIND_QUERY_MAX, clip.str_view()) > 0)
+				{
+					self.find_dirty = true;
+				}
+			}
+			self.find_refresh(console);
+			drain_chars();
+		}
+		else if (!ctrl && !super)
 		{
 			int codepoint = rl::get_char_pressed();
 			while (codepoint != 0)
 			{
-				if (codepoint >= 32 && codepoint < 0x80 && self.find_len < FIND_QUERY_MAX)
-				{
-					self.find_query[self.find_len] = (char)codepoint;
-					self.find_len++;
-					self.find_query[self.find_len] = 0;
-					self.find_dirty = true;
-				}
+				if (ui::field_text_append(
+					&self.find_query[0],
+					&self.find_len,
+					FIND_QUERY_MAX,
+					codepoint
+				)) self.find_dirty = true;
 				codepoint = rl::get_char_pressed();
 			}
 			self.find_refresh(console);

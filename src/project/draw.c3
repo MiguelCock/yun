@@ -1056,7 +1056,7 @@ fn void Project.draw_cards(
 			}
 			float content_height = (float)line_count * metrics.line_height + metrics.padding_y * 2.0f;
 			editor::draw_scrollbar(text, content_height, card.scroll, camera, ui::style_editor_scrollbar());
-			if (is_editing && find_bar) find_bar.draw(card.rect, metrics, font, null);
+			if (is_editing && find_bar) find_bar.draw(card.rect, metrics, font, camera);
 			if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 		}
 		for (sz c = 0; c < draw_count; c++)

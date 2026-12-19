@@ -55,6 +55,8 @@
     { "name": "focus-connections", "index": 47, "image": "focus-connections.png", "snapshot": "snapshots/focus-connections.json" },
     { "name": "camera-free", "index": 48, "image": "camera-free.png", "snapshot": "snapshots/camera-free.json" },
     { "name": "multi-select", "index": 49, "image": "multi-select.png", "snapshot": "snapshots/multi-select.json" },
-    { "name": "console-shell", "index": 50, "image": "console-shell.png", "snapshot": "snapshots/console-shell.json" }
+    { "name": "findbar-panned", "index": 50, "image": "findbar-panned.png", "snapshot": "snapshots/findbar-panned.json" },
+    { "name": "findbar-replaced", "index": 51, "image": "findbar-replaced.png", "snapshot": "snapshots/findbar-replaced.json" },
+    { "name": "console-shell", "index": 52, "image": "console-shell.png", "snapshot": "snapshots/console-shell.json" }
   ]
 }

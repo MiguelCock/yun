@@ -1,6 +1,6 @@
 {
   "name": "console-shell",
-  "index": 50,
+  "index": 52,
   "ui_mode": "console",
   "camera_mode": "free",
   "topbar_position": "top",
@@ -52,6 +52,16 @@
     "vim_command": false,
     "context_menu": false,
     "notifications": 0
+  },
+  "focused_dirty": false,
+  "findbar": {
+    "open": false,
+    "query": "",
+    "replacement": "",
+    "replace_field": false,
+    "current": 0,
+    "total": 0,
+    "capped": false
   },
   "skin": {
     "image_scope": "selected",

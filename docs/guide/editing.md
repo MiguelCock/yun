@@ -25,7 +25,7 @@ reload it or keep your buffer.
 - Indent/outdent: `Tab` / `Shift+Tab`
 - Undo/redo: `Ctrl+Z` / `Ctrl+Y`
 - Copy/cut/paste/select all: `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+A`
-- Find/replace in file: `Ctrl+F` / `Ctrl+H`
+- Find/replace in file: `Ctrl+F` / `Ctrl+H` (replace current/all updates the card and is undoable)
 
 ## Syntax highlighting
 
