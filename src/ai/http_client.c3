@@ -51,6 +51,9 @@ struct AiHttpClient
 	bool terminal_consumed;
 	ulong transport_errors;
 	ulong protocol_errors;
+	bool last_start_error_queued;
+	long last_start_error_id;
+	long last_start_error_generation;
 }
 
 fn void AiHttpClient.init(&self, Allocator allocator)
@@ -88,6 +91,9 @@ fn void AiHttpClient.init(&self, Allocator allocator)
 	self.terminal_consumed = false;
 	self.transport_errors = 0;
 	self.protocol_errors = 0;
+	self.last_start_error_queued = false;
+	self.last_start_error_id = -1;
+	self.last_start_error_generation = 0;
 }
 
 fn void AiHttpClient.set_transport(&self, AiHttpTransport transport)
@@ -223,8 +229,23 @@ fn void AiHttpClient.emit_unattached_error(&self, AiErrorKind kind, int rpc_code
 	self.status = AiHttpStatus.ERROR;
 }
 
+fn void AiHttpClient.mark_start_error_event(&self, long request_id, long generation)
+{
+	self.last_start_error_id = request_id;
+	self.last_start_error_generation = generation;
+	self.last_start_error_queued = true;
+}
+
+fn bool AiHttpClient.take_last_start_error_event(&self, AiEvent* out)
+{
+	if (!self.last_start_error_queued) return false;
+	self.last_start_error_queued = false;
+	return self.events.take_last_error(self.last_start_error_id, self.last_start_error_generation, out);
+}
+
 fn void AiHttpClient.consume_provider_events(&self, List{AiEvent}* list)
 {
+	bool overflow = false;
 	for (sz i = 0; i < list.len(); i++)
 	{
 		AiEvent event = list.get(i);
@@ -236,6 +257,17 @@ fn void AiHttpClient.consume_provider_events(&self, List{AiEvent}* list)
 		self.redact_event(&event);
 		bool is_error = event.kind == AiEventKind.ERROR;
 		bool is_done  = event.kind == AiEventKind.PROMPT_DONE;
+		if (is_done && self.events.len() >= (sz)self.events.capacity)
+		{
+			event.destroy(self.allocator);
+			event = ai_event_make(AiEventKind.ERROR);
+			event.request_id = self.active_request.id;
+			event.generation = self.active_request.generation;
+			event.error.set(self.allocator, AiErrorKind.LIMIT, 0, false, "AI event queue exceeded capacity");
+			self.protocol_errors++;
+			is_error = true;
+			is_done = false;
+		}
 		if (is_error)
 		{
 			if (event.error.message.len > 0) ai_http_client_set_last_error(self, event.error.message);
@@ -245,7 +277,16 @@ fn void AiHttpClient.consume_provider_events(&self, List{AiEvent}* list)
 		{
 			self.retry_state.record_success();
 		}
-		(void)self.events.push(event);
+		bool pushed = self.events.push(event);
+		if (!pushed)
+		{
+			overflow = true;
+			for (sz j = i + 1; j < list.len(); j++)
+			{
+				list.get(j).destroy(self.allocator);
+			}
+			break;
+		}
 		if (is_error || is_done)
 		{
 			self.terminal_consumed = true;
@@ -254,6 +295,10 @@ fn void AiHttpClient.consume_provider_events(&self, List{AiEvent}* list)
 		}
 	}
 	list.clear();
+	if (overflow)
+	{
+		self.emit_stream_error(AiErrorKind.LIMIT, 0, false, "AI event queue exceeded capacity");
+	}
 }
 
 fn void AiHttpClient.emit_stream_error(&self, AiErrorKind kind, int rpc_code, bool retryable, String message)
@@ -482,6 +527,7 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 {
 	self.clock_ms = now_ms;
 	self.clock_valid = true;
+	self.last_start_error_queued = false;
 	if (self.active_request.active() || self.status == AiHttpStatus.ACTIVE || self.transport_engaged)
 	{
 		AiEvent overlap = ai_event_make(AiEventKind.ERROR);
@@ -489,6 +535,7 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 		overlap.generation = self.cancellation.generation;
 		overlap.error.set(self.allocator, AiErrorKind.LIMIT, 0, true, "another AI HTTP request is already active");
 		(void)self.events.push(overlap);
+		self.mark_start_error_event(-1, self.cancellation.generation);
 		return ai_request_none();
 	}
 	AiError build_error;
@@ -504,6 +551,7 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 		AiErrorKind kind_err = build_error.kind != AiErrorKind.NONE ? build_error.kind : AiErrorKind.CONFIG;
 		String message       = build_error.message.len > 0 ? build_error.message : "failed to build AI request";
 		self.emit_unattached_error(kind_err, build_error.rpc_code, build_error.retryable, message);
+		self.mark_start_error_event(-1, self.cancellation.generation);
 		return ai_request_none();
 	}
 	if (!ai_http_validate_request(&request))
@@ -511,6 +559,7 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 		request.destroy(self.allocator);
 		if (secret.len > 0) secret.free(self.allocator);
 		self.emit_unattached_error(AiErrorKind.CONFIG, 0, false, "invalid AI HTTP request (URL, method, or headers)");
+		self.mark_start_error_event(-1, self.cancellation.generation);
 		return ai_request_none();
 	}
 	AiLimits limits = self.limits_snapshot();
@@ -519,6 +568,7 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 		request.destroy(self.allocator);
 		if (secret.len > 0) secret.free(self.allocator);
 		self.emit_unattached_error(AiErrorKind.LIMIT, 0, false, "AI request body exceeds size limit");
+		self.mark_start_error_event(-1, self.cancellation.generation);
 		return ai_request_none();
 	}
 	long timeout = input.timeout_ms > 0 ? input.timeout_ms : limits.request_timeout_ms;
@@ -533,6 +583,7 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 		request.destroy(self.allocator);
 		if (secret.len > 0) secret.free(self.allocator);
 		self.emit_unattached_error(AiErrorKind.CONFIG, 0, false, "AI HTTP transport is not configured");
+		self.mark_start_error_event(-1, self.cancellation.generation);
 		return ai_request_none();
 	}
 	long id = self.next_request_id;
@@ -577,6 +628,7 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 		}
 		bool retryable = kind_err == AiErrorKind.TRANSPORT || kind_err == AiErrorKind.TIMEOUT;
 		self.emit_stream_error(kind_err, 0, retryable, message);
+		self.mark_start_error_event(id, generation);
 		return ai_request_none();
 	}
 	self.transport_engaged = true;
@@ -716,6 +768,11 @@ fn bool AiHttpClient.take_error_for_request(&self, long request_id, AiEvent* out
 fn ulong AiHttpClient.dropped_events(&self)
 {
 	return self.events.dropped;
+}
+
+fn sz AiHttpClient.queued_events(&self)
+{
+	return self.events.len();
 }
 
 fn long AiHttpClient.request_id(&self)

@@ -68,6 +68,42 @@ Markdown cards can switch between source and a rendered preview with
 supports headings, lists, tables, fenced code, blockquotes, links, and inline
 emphasis.
 
+## AI inline completion
+
+Enable AI (`ai.enabled`) and inline completion (`ai.inline_completion`) in
+**Settings → Integrations → AI**, with a provider/model/endpoint (and the
+required credential environment variable for Anthropic/OpenAI/Gemini). Both
+switches are off by default, so no AI request or context is built until they
+are configured; see [docs/ai.md](../ai.md#inline-completion-547) for settings,
+privacy, and provider details.
+
+- Trigger explicitly with the `ai_inline_trigger` command (command palette or a
+  chord bound under **Settings → Keys**; AI commands have no default shortcut).
+  When inline completion is enabled, edits in the editor (and Vim Insert)
+  schedule an automatic request after `ai.inline_debounce_ms`; `0` means request
+  immediately after edits. Vim Normal uses the explicit trigger.
+- With ghost text visible: `Tab` accepts the full suggestion, `Esc` rejects it,
+  and `Ctrl+Right` accepts through the first word (leaving any remainder as
+  ghost text). `ai_inline_accept`, `ai_inline_accept_word`, and
+  `ai_inline_reject` are rebindable commands for the same actions. With no
+  ghost visible, Tab/Esc/Ctrl+Right keep their normal editor and Vim behavior.
+- Typing, backspace, cursor/selection changes, switching or closing the card,
+  mode changes, window blur, disabling AI, `ai_stop`, or rejecting cancels the
+  pending request and clears ghost text. A suggestion only applies if the card,
+  document version, cursor, and selection still match when it arrives.
+- Accepting replaces the current selection and commits through the normal
+  editor history path (dirty marker, highlighting, Markdown preview, LSP
+  `didChange`, imports/symbols/find bar refresh, scroll reveal). Full accept is
+  one undo/redo step. In Vim Insert, Esc rejects before leaving Insert, Tab
+  accepts through literal Insert events so the insert session undoes as one step
+  and `.` repeats it; Vim Normal accepts with undo support and stays Normal.
+- Context includes the active buffer's language, project-relative path, cursor
+  position, bounded surrounding/head text, selection, and — only when enabled —
+  open/attached files, diagnostics, and imports. `.git/`, `.yun/`, secret files
+  (`.env*`, keys, certs, credentials/tokens/passwords), and outside-project
+  files unless attached are skipped; context is bounded (24 KiB default) with
+  UTF-8-safe truncation and never logged.
+
 ## Vim mode
 
 Enable `editor.vim_mode` in settings or config. Vim mode routes editing keys

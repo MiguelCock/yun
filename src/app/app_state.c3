@@ -104,6 +104,7 @@ struct App
 	mods::Mods* mods;
 	ai::AiService* ai;
 	ai::AiPanel* ai_panel;
+	AiInlineState* ai_inline;
 }
 
 const String FONT_PATH                 = "assets/fonts/JetBrainsMono-Regular.ttf";
@@ -177,6 +178,7 @@ struct Shell
 	fonts::Fonts fonts;
 	ai::AiService ai;
 	ai::AiPanel ai_panel;
+	AiInlineState ai_inline;
 
 	int pending_kind;
 	int pending_parent;
@@ -304,6 +306,7 @@ fn void init_app(Shell* s)
 		.mods = &s.mods,
 		.ai = &s.ai,
 		.ai_panel = &s.ai_panel,
+		.ai_inline = &s.ai_inline,
 	};
 	s.palette.mods = &s.mods;
 }

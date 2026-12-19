@@ -182,6 +182,7 @@ macro void @frame_settings(s)
 		&s.ai_panel,
 		(long)(s.frame_now * 1000.0)
 	);
+	ai_inline_tick(&s.app, s.frame_now);
 	float closed_height = skin::closed_height();
 	if (s.project_open && s.last_closed_height > 0.0f && closed_height != s.last_closed_height)
 	{

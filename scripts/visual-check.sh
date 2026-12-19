@@ -170,6 +170,7 @@ expected=(
 	findbar-panned
 	findbar-replaced
 	console-shell
+	ai-ghost
 	ai-chat-streaming
 	ai-permission
 	ai-diff-preview

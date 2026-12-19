@@ -105,6 +105,7 @@ struct AiPanelSession
 	usz transcript_bytes;
 	ulong service_epoch;
 	long acp_generation;
+	ulong request_dropped_base;
 }
 
 struct AiPendingPermission
@@ -296,6 +297,7 @@ fn void AiPanelSession.init(&self, Allocator allocator, int id)
 	self.transcript_bytes = 0;
 	self.service_epoch = 0;
 	self.acp_generation = 0;
+	self.request_dropped_base = 0;
 }
 
 fn void AiPanelSession.clear_pending_context(&self, Allocator allocator)

@@ -328,13 +328,14 @@ fn void ai_panel_command_new_session(App* app, double now)
 
 fn void ai_panel_command_stop(App* app, double now)
 {
-	if (!app || !app.ai) return;
+	if (!app) return;
 	long now_ms        = (long)(now * 1000.0);
-	bool enabled       = app.ai.enabled();
+	bool enabled       = app.ai != null && app.ai.enabled();
 	bool stopped_panel = false;
+	if (app.ai_inline) ai_inline_clear(app);
 	if (app.ai_panel)
 	{
-		if (enabled && app.ai_panel.has_active_work())
+		if (enabled && app.ai && app.ai_panel.has_active_work())
 		{
 			if (app.ai.http_client() != null) app.ai.cancel_http();
 			if (app.ai.acp_client() != null) app.ai.cancel_acp();
@@ -342,7 +343,7 @@ fn void ai_panel_command_stop(App* app, double now)
 		stopped_panel = app.ai_panel.mark_all_stopped(app.ai, now_ms);
 		app.ai_panel.show_diff = false;
 	}
-	if (enabled) app.ai.stop();
+	if (enabled && app.ai) app.ai.stop();
 	(void)stopped_panel;
 	if (!enabled)
 	{

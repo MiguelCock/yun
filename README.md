@@ -116,13 +116,14 @@ More clips — editing, search, console, and top-bar chrome — are in the
   runner fallback with ANSI output and history/completion.
 - **LSP** — hover, definition, completion, diagnostics, symbols, references,
   rename, code actions, signature help, semantic tokens, and inlay hints.
-- **AI assistant** — optional, disabled-by-default docked chat/agent panel with
-  streaming model HTTP providers or external ACP agents, in-memory sessions and
-  tabs, context chips (file/selection/diagnostics/open cards), explicit
-  permission cards (Allow once/Allow session/Deny), quick actions
-  (Explain/Fix/Refactor/Add tests/Document), sanitized Markdown-safe output, and
-  safe diff preview/apply/reject/undo through shared editor history. See
-  [docs/guide/ai.md](docs/guide/ai.md) and [docs/ai.md](docs/ai.md).
+- **AI assistant and inline completion** — optional, disabled-by-default AI features:
+  a docked chat/agent panel with streaming model HTTP providers or external ACP
+  agents, in-memory sessions/tabs, context chips, explicit permission cards,
+  quick actions, sanitized output, and safe diff preview/apply/reject/undo; plus
+  inline ghost text (explicit and debounced triggers, privacy-filtered bounded
+  context, accept full/word, reject, Vim Insert/Normal) with Tab/Esc/Ctrl+Right
+  and rebindable commands. See [docs/guide/ai.md](docs/guide/ai.md) and
+  [docs/ai.md](docs/ai.md).
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
@@ -191,6 +192,8 @@ in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Esc` / `Backspace` | Leave editor or folder; in root, also clears selection |
 | Click empty canvas | Clear selection without leaving the current folder |
 | `Tab` | Grab selected card/folder; press again to release (snaps if moved) |
+| `Tab` / `Esc` (AI ghost visible) | Accept full AI inline completion / reject ghost; normal editor/Vim behavior otherwise |
+| `Ctrl+Right` (AI ghost visible) | Accept next word of AI inline completion |
 | `F6` | Focus the top bar for keyboard navigation (arrows, `Enter`, `Esc` returns) |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
 | `Shift`/`Ctrl` + click card | Toggle card in the multi-selection |

@@ -448,13 +448,38 @@ fn void AiPanel.reconcile_service(&self, AiService* service, long now_ms)
 	}
 }
 
+fn void AiPanel.check_http_drops(&self, AiService* service, long now_ms)
+{
+	if (!service || !service.enabled()) return;
+	AiHttpClient* client = service.http_client();
+	if (!client) return;
+	ulong dropped    = client.dropped_events();
+	bool need_cancel = false;
+	for (sz i = 0; i < self.sessions.len(); i++)
+	{
+		AiPanelSession* session = self.sessions.get_ref(i);
+		if (session.mode != AiPanelMode.MODEL) continue;
+		if (!session.streaming && !session.request.active()) continue;
+		if (dropped <= session.request_dropped_base) continue;
+		if (session.request.active()) need_cancel = true;
+		ai_panel_session_stop_state(self, session, now_ms);
+		self.clear_permissions_for_session(service, session.id, true);
+		self.add_error((int)i, "AI model event queue exceeded capacity");
+	}
+	if (need_cancel && service.http_client() != null) service.cancel_http();
+}
+
 fn void AiPanel.pump_and_consume(&self, AiService* service, long now_ms)
 {
 	if (!service) return;
 	self.reconcile_service(service, now_ms);
+	self.check_http_drops(service, now_ms);
 	if (!service.enabled()) return;
 	if (!self.has_active_work()) return;
 	if (service.needs_pump()) (void)service.pump(now_ms);
+	self.check_http_drops(service, now_ms);
+	if (!service.enabled()) return;
+	if (!self.has_active_work()) return;
 	if (self.has_agent_work())
 	{
 		AiEvent event = { };

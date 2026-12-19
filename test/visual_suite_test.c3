@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 56);
-		assert(VISUAL_STATE_NAMES.len == 56);
+		assert(VISUAL_STATE_COUNT == 57);
+		assert(VISUAL_STATE_NAMES.len == 57);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -44,9 +44,10 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[50].compare_to("findbar-panned") == 0);
 		assert(VISUAL_STATE_NAMES[51].compare_to("findbar-replaced") == 0);
 		assert(VISUAL_STATE_NAMES[52].compare_to("console-shell") == 0);
-		assert(VISUAL_STATE_NAMES[53].compare_to("ai-chat-streaming") == 0);
-		assert(VISUAL_STATE_NAMES[54].compare_to("ai-permission") == 0);
-		assert(VISUAL_STATE_NAMES[55].compare_to("ai-diff-preview") == 0);
+		assert(VISUAL_STATE_NAMES[53].compare_to("ai-ghost") == 0);
+		assert(VISUAL_STATE_NAMES[54].compare_to("ai-chat-streaming") == 0);
+		assert(VISUAL_STATE_NAMES[55].compare_to("ai-permission") == 0);
+		assert(VISUAL_STATE_NAMES[56].compare_to("ai-diff-preview") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
@@ -212,6 +213,11 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 		snap.surface_images[(int)skin::SurfaceId.CARD_EDITOR] = true;
 		snap.surface_images[(int)skin::SurfaceId.CLOSED_CARD] = true;
 		snap.surface_images[(int)skin::SurfaceId.FOCUS_BACKDROP] = true;
+		String ghost = "\tio::printn(\"ghost\");";
+		snap.ai_ghost_visible = true;
+		for (usz i = 0; i < ghost.len; i++) snap.ai_ghost_text[i] = ghost[i];
+		snap.ai_ghost_text_len = (int)ghost.len;
+		snap.ai_ghost_cursor = 7;
 		String json       = visual_snapshot_json(tmem, &snap);
 		String json_again = visual_snapshot_json(tmem, &snap);
 		assert(json.compare_to(json_again) == 0);
@@ -447,6 +453,32 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 		}
 		assert(ai_open && ai_focused && ai_sessions == 2 && ai_active_session == 1 && ai_entries == 4);
 		assert(ai_streaming && ai_permissions == 1 && ai_proposals == 2 && ai_diff_preview);
+		Object*? ai_ghost_opt = parsed.get("ai_ghost");
+		if (catch err = ai_ghost_opt)
+		{
+			test_support::fail("visual snapshot missing ai_ghost object");
+			return;
+		}
+		Object* ai_ghost    = ai_ghost_opt;
+		bool? ghost_visible = ai_ghost.get_bool("visible");
+		String? ghost_text  = ai_ghost.get_string("text");
+		int? ghost_cursor   = ai_ghost.get_int("cursor");
+		if (catch err = ghost_visible)
+		{
+			test_support::fail("visual snapshot missing ai_ghost visible");
+			return;
+		}
+		if (catch err = ghost_text)
+		{
+			test_support::fail("visual snapshot missing ai_ghost text");
+			return;
+		}
+		if (catch err = ghost_cursor)
+		{
+			test_support::fail("visual snapshot missing ai_ghost cursor");
+			return;
+		}
+		assert(ghost_visible && ghost_text.compare_to("\tio::printn(\"ghost\");") == 0 && ghost_cursor == 7);
 		bool? focused_dirty = parsed.get_bool("focused_dirty");
 		if (catch err = focused_dirty)
 		{

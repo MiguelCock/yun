@@ -1,8 +1,9 @@
-# AI core, panel, settings, runtime service, and ACP agents
+# AI core, inline completion, panel, settings, runtime service, and ACP agents
 
-Yun's AI support lives in `src/ai/` (`module yun::ai`) and the app-side panel in
-`src/app/ai_panel*.c3` (`module yun`). It provides provider/model
-metadata, normalized message and streaming-event types, bounds, secret redaction,
+Yun's AI support lives in `src/ai/` (`module yun::ai`) plus app-side inline
+orchestration in `src/app/ai_inline*.c3` and the panel in
+`src/app/ai_panel*.c3` (`module yun`). It provides provider/model metadata,
+normalized message and streaming-event types, bounds, secret redaction,
 a bounded event queue, a stdio Agent Client Protocol (ACP) client for external
 coding agents, and an HTTP/SSE model-provider transport with adapters for
 Anthropic, OpenAI, OpenAI-compatible local endpoints, and Google Gemini. Real
@@ -11,10 +12,11 @@ link an HTTP or TLS library.
 
 The shared foundation also includes the global-only AI settings/config section
 (disabled by default), resolved runtime configuration, a lazy runtime service,
-the docked agent/chat panel with sessions, streaming transcript, context chips,
-explicit ACP permission cards, quick actions, and safe diff preview/apply/reject/
-undo (#548). Inline completion ghost text remains follow-up work under #547. No
-AI network request or agent process runs at startup or while AI is disabled.
+command IDs/handlers, inline completion ghost text (#547), and the docked
+agent/chat panel with sessions, streaming transcript, context chips, explicit
+ACP permission cards (#548), quick actions, and safe diff preview/apply/reject/
+undo (#548). No AI network request or agent process runs at startup or while AI
+is disabled.
 
 ## Architecture
 
@@ -23,7 +25,7 @@ AI network request or agent process runs at startup or while AI is disabled.
 | `src/ai/types.c3` | Capability flags, provider/model/agent/storage types, messages/context, normalized events/usage/errors, cancellation generations, default limits. |
 | `src/ai/registry.c3` | Default providers, models, and ACP agent profiles; lookups; command splitting; PATH-based executable detection. |
 | `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted model/agent event fields. |
-| `src/ai/queue.c3` | Bounded event queue with drop accounting. |
+| `src/ai/queue.c3` | Bounded event queue with terminal-event priority (newest DONE/ERROR retained within capacity), overflow/drop accounting, and targeted error-event removal. |
 | `src/ai/http.c3` | HTTP request/response/transport types, URL/header/request validation, header parsing, status/error/retryable classification, explicit retry policy/state, and secret-aware redaction helper. |
 | `src/ai/http_sse.c3` | Bounded SSE line/event parser with split UTF-8/CRLF support, multi-line data accumulation, comments, malformed/oversized accounting, and EOF flushing. |
 | `src/ai/http_request.c3` | Provider request builders for Anthropic, OpenAI/OpenAI-compatible, and Gemini: endpoint normalization, message/context serialization, capability checks, and call-time secret environment lookup. |
@@ -42,7 +44,7 @@ AI network request or agent process runs at startup or while AI is disabled.
 | `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
 | `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code/JSON/diff block parser and multi-file patch splitter. |
 | `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizer (ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, line caps) and control-only sanitizer for proposal parsing. |
-| `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML chunk boundaries (`AiSanitizer.feed_text`). |
+| `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), including DCS/APC/PM/SOS/OSC/CSI termination. |
 | `src/app/ai_panel.c3` | App orchestration: context building/privacy checks, event pump, close, panel toggle/new-session/stop/quick commands, visual reset. |
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
 | `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
@@ -60,6 +62,10 @@ AI network request or agent process runs at startup or while AI is disabled.
 | `src/ai/acp_process.c3` | ACP process transport, reader/stderr threads, bounded channel plumbing. |
 | `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: responses, notifications, agent requests, permissions. |
 | `src/ai/acp_runtime.c3` | Pump loop, timeouts, transport-loss detection, restart backoff, event access. |
+| `src/ai/inline.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded deterministic context/prompt builder (`AiInlinePrompt`), completion normalization/fence stripping, bounded size/line limits, and word-accept length helper. |
+| `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), request generations/target snapshot validation, auto-debounce after edits, explicit trigger, streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), bounded stream/ghost text, and safe error notifications. |
+| `src/app/ai_inline_actions.c3` | Inline accept/reject/word-accept commands and Tab/Esc/Ctrl+Right input routing, shared history/commit insertion, Vim Insert event path, and command-rebind handling. |
+| `src/editor/inline.c3` | Ghost-text layout/origin geometry and clipped multi-line rendering in the editor text rect using the semantic `editor_ghost` theme token. |
 
 Owned strings carry explicit `Allocator` parameters on allocation and cleanup.
 The ACP client owns its strings, events, pending requests, permissions, and tool
@@ -145,7 +151,7 @@ live snapshots).
 | --- | --- | --- |
 | `max_message_bytes` | 4 MiB | ACP line/frame; HTTP request body cap, SSE line and SSE event data cap, HTTP error-body cap, and upper bound on curl stderr tail (also capped at 8 KiB). |
 | `inbound_capacity` | 128 | ACP inbound messages; curl stdout chunk queue capacity (4 KiB chunks). |
-| `event_capacity` | 1024 | Queued normalized `AiEvent`s; overflow drops new events and increments `dropped_events()`. |
+| `event_capacity` | 1024 | Queued normalized `AiEvent`s; non-terminal overflow drops new events and increments `dropped_events()`; terminal events evict the oldest non-terminal slot (or oldest terminal when all queued events are terminal) so the queue stays bounded (HTTP surfaces overflow as a `LIMIT` error). |
 | `max_pending_requests` | 128 | ACP pending outgoing requests. |
 | `max_pending_permissions` | 64 | ACP pending permission requests. |
 | `max_stderr_line_bytes` | 4096 | ACP stderr line cap; curl stderr line cap (longer lines are discarded, not buffered). |
@@ -161,10 +167,15 @@ retry policy defaults (`AI_HTTP_DEFAULT_RETRY_MAX_ATTEMPTS = 3`,
 
 Exceeding a message/SSE line/event/header/error-body size or a malformed line
 terminates the active HTTP request with a bounded `LIMIT`/`PROTOCOL` error
-event rather than buffering without bound. The event queue drops new events
-when full and increments `dropped_events()`. The ACP tool-call cache is bounded
-to 128 entries. Pending permission overflow responds with `cancelled`
-immediately and emits a limit error event.
+event rather than buffering without bound. The event queue bounds queued
+non-terminal events and increments `dropped_events()` on overflow; terminal
+`PROMPT_DONE`/`ERROR` events are prioritized (evicting the oldest non-terminal
+slot, or the oldest queued terminal when all entries are terminal, so the queue
+never exceeds `event_capacity`). HTTP queue overflow terminates the active HTTP
+request with a `LIMIT` error instead of silently truncating or dropping the
+terminal event.
+The ACP tool-call cache is bounded to 128 entries. Pending permission overflow
+responds with `cancelled` immediately and emits a limit error event.
 
 ## Model transport (HTTP/SSE)
 
@@ -523,8 +534,8 @@ backward-compatible with configs that have no `ai` section.
 | `ai.secret_env` | string | `""` | Environment variable **name** only, never the secret value; empty uses the provider default env name. Global-only. |
 | `ai.agent` | enum | `"opencode"` | `opencode`, `copilot`, `claude`, `codex`, `gemini`, `custom`. |
 | `ai.agent_command` | string | `""` | Command-line override for the ACP agent. Global-only. |
-| `ai.inline_completion` | bool | `false` | Inline completion requests allowed when AI is enabled. |
-| `ai.inline_debounce_ms` | int | `250` | 0–5000 ms debounce. |
+| `ai.inline_completion` | bool | `false` | Inline completion requests (explicit and automatic after edits) allowed when AI is enabled. |
+| `ai.inline_debounce_ms` | int | `250` | 0–5000 ms delay before automatic requests after edits; `0` requests immediately (explicit trigger is always immediate). |
 | `ai.inline_max_tokens` | int | `256` | 16–8192 inline token limit. |
 | `ai.chat_max_tokens` | int | `4096` | 64–32768 chat/agent token limit. |
 | `ai.context_open_files` | bool | `false` | Include other open/attached file contents. |
@@ -649,16 +660,159 @@ Trust and save rules:
   `acp_start_attempts`, `config_resolve_count`) are exposed for tests/
   inspection.
 - App shell wiring: `Shell.ai` owns `AiService`; `App.ai` is a stable pointer;
-  `main()` calls `s.ai.init(mem)` and `defer s.ai.destroy()` in the LIFO cleanup
+  `Shell.ai_inline`/`App.ai_inline` own the inline completion state;
+  `main()` calls `s.ai.init(mem)`/`s.ai_inline.init(mem)` and
+  `defer s.ai.destroy()`/`defer s.ai_inline.destroy()` in the LIFO cleanup
   chain; `apply_settings` passes `&s.ai` and the project root so settings
-  changes apply live; `@workspace_update` pumps only when needed. For #548,
-  `Shell.ai_panel`/`App.ai_panel` own the panel (initialized in `main`; the
-  defers are registered as `defer s.ai.destroy(); defer s.ai_panel.destroy();`
-  so LIFO destroys the panel before `ai`, and `apply_settings` receives
+  changes apply live; `@frame_settings` runs the inline guard/pump tick and
+  `@workspace_update` intercepts inline input before editor handling and pumps
+  HTTP only when `needs_pump()` is true. For #548, `Shell.ai_panel`/`App.ai_panel`
+  own the panel (initialized in `main`; defers are registered as
+  `defer s.ai.destroy(); defer s.ai_panel.destroy(); defer s.ai_inline.destroy();`
+  so LIFO destroys inline and panel before `ai`, and `apply_settings` receives
   `&s.ai_panel` to reconcile active sessions after service/client teardown);
   `@overlay_dispatch` pumps/drains panel events before input routing and focuses
-  the panel while it is active, and `@draw_frame` draws the docked panel above
-  canvas content.
+  the panel while it is active, and `@draw_frame` draws inline ghost text
+  through the editor draw path and the docked panel above canvas content.
+  Settings/workspace teardown resets both inline and panel active request state
+  through `config_resolve_count`/`runtime_epoch` reconciliation; disabled/idle
+  paths remain lazy and allocation-free. When packing events into the shared
+  queue, terminal DONE/ERROR events are retained over non-terminal events and
+  overflow/dropped accounting is surfaced to both hosts.
+
+## Inline completion (#547)
+
+Inline completion shows model-suggested text as dim ghost text at the caret in
+the focused editor buffer. Requests go through the same `AiService`/resolved
+`AiRuntimeConfig` and HTTP/SSE/curl transport as the rest of the AI foundation;
+the transport supports Anthropic, OpenAI, Gemini, and OpenAI-compatible local
+endpoints (Ollama, LM Studio, vLLM). Fakes and fake curl scripts are used in
+tests only.
+
+### Enabling and triggers
+
+- Requires global settings `ai.enabled = true` and
+  `ai.inline_completion = true` plus a valid provider/model/endpoint (and the
+  provider credential env var when required). With AI disabled,
+  `ai.inline_completion` false, or an unconfigured provider, no request is
+  started and the inline state stays idle.
+- **Explicit trigger**: `AI_INLINE_TRIGGER` (`ai_inline_trigger`) is always
+  immediate, clears any pending request/ghost, and starts a fresh request.
+- **Automatic after edits**: when enabled, edits in non-Vim editing or Vim
+  Insert schedule an automatic request after `ai.inline_debounce_ms`; further
+  edits/cursor moves reset or cancel the pending timer. `0` means no debounce:
+  the automatic request starts immediately after the edit. Automatic requests
+  are disabled in Vim Normal (use the explicit trigger there) and in Vim
+  Replace.
+- **Cancel**: typing/backspace, cursor or selection change, card switch,
+  opening/closing/previewing the focused card, mode change (including Vim
+  mode boundaries), window blur, AI settings/config reloads (including model,
+  provider, context, and max-token changes while a request is active), settings
+  disabling AI/inline completion, `AI_STOP`, reject, and destroy cancel the
+  active request/ghost/debounce. Stale response events are ignored by request
+  id/generation/target checks; a missing/inactive HTTP client also clears the
+  inline PENDING state.
+- The ghost is bound to the card, buffer identity, edit count, length, cursor,
+  and selection anchor captured when the request started; accepting applies
+  only if all still match.
+
+### Keys and commands
+
+- `Tab` accepts the full visible ghost when a ghost is visible (normal editor
+  indent/Tab behavior is unchanged when no ghost is visible). In Vim Insert it
+  accepts through the Vim insert event path; normal Vim Tab insertion remains
+  unchanged with no ghost.
+- `Esc` rejects the visible ghost before normal editor/Vim Esc behavior; with no
+  ghost, editor/Vim Esc keeps its existing behavior.
+- `Ctrl+Right` accepts through the end of the first word while a ghost is
+  visible (existing word movement is unchanged when no ghost is visible).
+  `AI_INLINE_ACCEPT_WORD` (`ai_inline_accept_word`) exposes the same partial
+  accept for rebinding/palette. It accepts the leading text through the end of
+  the first contiguous word (including any leading whitespace/punctuation before
+  that word); if no word remains it accepts the rest. Any remainder stays
+  visible as ghost text for further accepts/reject.
+- `AI_INLINE_ACCEPT` accepts the full suggestion; `AI_INLINE_REJECT` rejects the
+  ghost and cancels any pending request. Commands remain unbound by default and
+  can be rebound from **Settings → Keys** or `keymap`; the input path honors
+  bound chords in the `Editor` context. When AI is disabled all AI commands
+  notify the disabled message without starting requests.
+- Accepting replaces the current selection if the captured selection still
+  matches. Full accept is one undo/redo step inserted through the shared
+  Project/editor commit path (dirty flag, highlight invalidation, Markdown
+  preview invalidation, LSP `didChange`, preferred column, scroll reveal, and
+  content-change hooks for find bar/imports/symbols). CRLF/CR in completions is
+  normalized to LF; indentation, tabs, and newlines are preserved.
+- **Vim**: Insert accepts via literal Insert key events so undo grouping,
+  Insert-session capture, and `.` dot-repeat stay coherent (the whole insert
+  session undoes as one step; dot repeat repeats the insert session including
+  accepted ghost text). Normal mode supports explicit trigger/accept/reject via
+  the shared external-history path (undoable with `u`, mode remains Normal);
+  entering/leaving Insert cancels a ghost. Esc rejects before exiting Insert.
+  Replace mode is unsupported and explicit trigger notifies safely.
+
+### Context, privacy, and bounds
+
+- Context is built deterministically for the active buffer: language id,
+  project-relative path (absolute outside the root), 1-based cursor line/column,
+  UTF-8-safe prefix/suffix windows around the cursor, first-file head window,
+  optional selection, and optional imports (`ai.context_imports`), diagnostics
+  (`ai.context_diagnostics`), and open/attached files
+  (`ai.context_open_files`, off by default). All optional context is omitted
+  unless its toggle is enabled.
+- Privacy skip rules exclude `.git/`, `.yun/`, `.ssh/`, `.gnupg/`, `.aws/`,
+  `.kube/`, `.env*`, keys/certs/credentials/tokens/passwords/secrets,
+  `.netrc`, `.npmrc`, `.pypirc`, `auth.json`, `service-account.json`, and
+  outside-project paths unless explicitly attached (current active buffer is
+  the user's open buffer). Sensitive current paths refuse inline completion
+  without sending context.
+- Context is bounded to a 24 KiB byte budget with per-section caps (3 KiB
+  prefix, 3 KiB suffix, 4 KiB/40 lines head, 2 KiB imports, 2 KiB selection,
+  2 KiB/20 diagnostics, 2 KiB/8 open files, 512-byte paths) using UTF-8-safe
+  truncation; prompt/payloads are transient and never logged or stored.
+- Streamed events are bounded while accumulating (8 KiB completion + 128-byte
+  fence allowance, 64 lines + fence allowance); oversized streams are cancelled
+  and reported. Event-queue overflow is surfaced as a `LIMIT` error (never a
+  silent truncated completion or stuck PENDING request). Normalization strips
+  one Markdown code fence only when the entire response is wrapped in matching
+  fences whose closing fence is at least as long as the opening fence, rejects
+  empty/whitespace-only, invalid UTF-8/control, and oversized completions, and
+  preserves internal indentation/tabs/newlines.
+
+### Provider streaming and errors
+
+`AiInlineState` calls
+`AiService.start_http_request(messages, context, AiCapability.INLINE_COMPLETION, 0, now_ms, &error)`
+(0 uses `ai.inline_max_tokens`), consumes only HTTP events (`take_http_event`)
+matching the active request/generation, appends `TEXT_DELTA` text, ignores
+thought/usage/other events, and finalizes on `PROMPT_DONE` or `ERROR`. No
+automatic retry occurs on errors or timeouts; a later explicit trigger or later
+edit may start a new request. Errors are redacted and shown via notifications as
+`AI inline completion failed: <message>` with `(retryable)` when the provider/
+transport error is retryable; cancellation is silent. Start failures retrieve
+only the matching failed-start ERROR event by request id/generation, skip
+`CANCELLED` without suppressing the real error, and leave unrelated queued
+events intact. Timeout/cancel/limits/queue overflow are handled by the shared
+HTTP client, and inline cancellation calls `cancel_http()` only for an active
+inline request.
+
+### Rendering and tests
+
+Ghost text uses the semantic `editor_ghost` theme/style token (derived from
+editor ink/background and contrast-checked across themes/styles), is clipped to
+the editor text rect with camera transform/scroll offsets, expands tabs, draws
+multi-line suggestions down from the caret, and never mutates the buffer,
+layout, scroll, or dirty state. `ai-ghost` is visual state index 53 (54th
+state; fake in-process transport in the visual suite; existing 53 baseline
+states are unchanged); the #548 panel states follow at indices 54-56 for 57
+states total.
+`test/ai_inline_test.c3` covers skip/budget/UTF-8/normalize/geometry, state
+machine/debounce/cancel/stale generations, errors/timeout/limits, context
+toggles, command rebinding, Tab/Esc/Ctrl+Right/word accept, selection replace,
+Vim Insert/Normal/undo/dot-repeat/reject, LSP/findbar commits, and idle
+zero-allocation checks. `test/input/ai_inline.input` with
+`test/input/ai_inline_config.json`, `test/input/ai_inline_fixture/demo.txt`, and
+`test/input/ai_inline_fake_curl.sh` exercises trigger/ghost/reject/Tab/word
+accept/undo through isolated global config and PATH.
 
 ## Agent/chat panel (#548)
 
@@ -903,13 +1057,27 @@ content is executed.
 - `AI_TOGGLE_PANEL` while disabled opens the dock with a static disabled hint
   and allocates no sessions/requests; while enabled opens and creates an initial
   session if none exists. `AI_NEW_SESSION` disabled notifies without allocating;
-  enabled opens/focuses and creates a tab (session limit notifies). `AI_STOP`
-  disabled notifies. Inline commands remain #571 stubs (notify disabled/unavailable
-  until #547).
+  enabled opens/focuses and creates a tab (session limit notifies). Inline
+  completion commands are implemented by #547 and coexist with the panel;
+  inline and panel share the lazy service/single HTTP request slot, settings
+  teardown reconciles both, and `AI_STOP` clears both inline ghost/requests and
+  panel sessions/permissions/preview.
 - Errors (missing curl, missing credential env name, missing ACP agent command,
-  protocol/transport/limit/timeout errors, invalid permission option) are
-  redacted and shown in transcript/status; missing curl/agent errors are clear
-  and do not leak secret values/env contents.
+  protocol/transport/limit/timeout errors, invalid permission option, event
+  queue overflow/dropped events) are redacted and shown in transcript/status;
+  missing curl/agent errors are clear and do not leak secret values/env
+  contents. `AiHttpClient` retains terminal events under capacity pressure and
+  reports overflow as a terminal `LIMIT` error; panel model sessions also check
+  `dropped_events()` against the request baseline and stop with an error entry
+  instead of staying `Streaming`.
+- Coexistence with inline completion (#547): opening/focusing the dock does not
+  destroy inline ghost state; editor keys still route to inline accept/reject
+  only when the panel is unfocused and workspace editing handles input. Both
+  features share `AiService`, global-only settings, trust/redaction, and the
+  HTTP client's single active request slot: overlapping HTTP prompts (inline
+  vs panel model) are rejected with a clear non-retryable/limit error rather
+  than aborting the running request, while panel ACP agents and inline HTTP can
+  be active concurrently and each drains only its matching events/generation.
 - Closed/unfocused panel: disabled or idle closed panel pumps/consumes nothing
   and draws nothing; closed panel with active work keeps pumping/consuming so
   requests finish and proposals can apply/preview, without drawing. Unfocused
@@ -919,20 +1087,24 @@ content is executed.
   workspace/topbar/editor in the same frame. `close_overlays` closes/hides the
   panel while retaining in-memory state; reopen restores it.
 
-## AI commands (#571/#548)
+## AI commands (#571, #547, #548)
 
 AI commands are in command group `AI`. All default shortcuts are unbound to
 avoid conflicts with existing editor/Vim/canvas bindings; bind them from
 **Settings → Keys** or `keymap` using the command names below. They are
-available in the command palette (quick commands require a focused buffer).
+available in the command palette (inline/quick commands require a focused
+buffer). `Tab`, `Esc`, and `Ctrl+Right` are built-in ghost-text behavior only
+while a ghost is visible, not keymap bindings (all AI commands are rebindable
+and unbound by default).
 
-| command id | command name | context | current handler (#548) |
+| command id | command name | context | current handler (#547/#548) |
 | --- | --- | --- | --- |
-| `AI_INLINE_TRIGGER` | `ai_inline_trigger` | Editor | #571 stub: disabled notify when AI off; notify inline completion unavailable until #547 when on. |
-| `AI_INLINE_ACCEPT` | `ai_inline_accept` | Editor | #571 stub (see above). |
-| `AI_INLINE_REJECT` | `ai_inline_reject` | Editor | #571 stub (see above). |
+| `AI_INLINE_TRIGGER` | `ai_inline_trigger` | Editor | Explicit immediate inline request; disabled/secret/unconfigured paths notify safely. |
+| `AI_INLINE_ACCEPT` | `ai_inline_accept` | Editor | Accept full visible ghost via shared commit/history path; notify when none/disabled. |
+| `AI_INLINE_ACCEPT_WORD` | `ai_inline_accept_word` | Editor | Accept through first word, leaving any remainder ghost; notify when none/disabled. |
+| `AI_INLINE_REJECT` | `ai_inline_reject` | Editor | Cancel pending request/debounce and clear ghost; notify when nothing to reject. |
 | `AI_TOGGLE_PANEL` | `ai_toggle_panel` | Global | Toggle/focus right-docked assistant panel; disabled opens static setup hint. |
-| `AI_STOP` | `ai_stop` | Global | Cancel active panel HTTP/ACP work, mark sessions stopped, clear permissions, call `AiService.stop()`, notify `AI stopped`; disabled notifies. |
+| `AI_STOP` | `ai_stop` | Global | Clear both inline ghost/request and panel sessions/permissions/preview, cancel active clients, call `AiService.stop()`, notify `AI stopped`; disabled notifies while cleanup still clears pending UI/preview. |
 | `AI_NEW_SESSION` | `ai_new_session` | Global | Open/focus panel and create a new session tab; disabled notifies. |
 | `AI_QUICK_EXPLAIN` | `ai_quick_explain` | Editor | Explain focused file/selection via active mode/session; disabled notifies. |
 | `AI_QUICK_FIX` | `ai_quick_fix` | Editor | Propose fix as diff preview/apply/reject/undo; disabled notifies. |
@@ -940,10 +1112,6 @@ available in the command palette (quick commands require a focused buffer).
 | `AI_QUICK_ADD_TESTS` | `ai_quick_add_tests` | Editor | Propose test changes in existing project file(s); disabled notifies. |
 | `AI_QUICK_DOCUMENT` | `ai_quick_document` | Editor | Propose documentation diff; disabled notifies. |
 
-Disabled quick/new/stop/inline commands notify `AI is disabled; enable it in
-Settings > Integrations` without allocating service resources or starting
-agents/requests; `AI_TOGGLE_PANEL` shows the panel setup hint without allocating
-sessions or service clients.
 
 Disabled commands notify `AI is disabled; enable it in Settings > Integrations`
 without allocating service resources or starting agents/requests.
@@ -952,7 +1120,10 @@ without allocating service resources or starting agents/requests.
 
 - **AI is off by default** via settings (`ai.enabled = false`) and
   `AiSettings`/`AiService` disabled behavior; no startup request, process,
-  thread, or transport allocation occurs while off. The panel and inline completion (#547) preserve this default.
+  thread, or transport allocation occurs while off. Inline completion (#547)
+  and the docked panel (#548) both check enabled/configured gates before any
+  request or context allocation and preserve the lazy disabled/idle zero-work
+  behavior.
 - **Secrets**: only environment variable names are stored in registry/settings
   types (`secret_env`), never secret values. Model request building reads the
   env var at call time; OpenAI-compatible local endpoints omit auth when the
@@ -1022,14 +1193,27 @@ Implemented by #571:
   config roundtrip.
 - `AiRuntimeConfig` resolution/validation/env lookup helpers and `AiService`
   lazy runtime controller with fake HTTP/ACP transport test hooks, app shell
-  lifecycle/settings/pump wiring, and 11 AI command IDs with no default
-  shortcut conflicts.
+  lifecycle/settings/pump wiring, and AI command IDs with disabled/unavailable
+  placeholders replaced by #547/#548 handlers, no default shortcut conflicts.
+
+Implemented by #547:
+
+- `src/ai/inline.c3` deterministic bounded context builder/privacy skip rules/
+  UTF-8-safe truncation/size-token planning and completion normalizer;
+  `src/app/ai_inline*.c3` per-card target/generation state machine, explicit and
+  debounced triggers, cancellation/stale-event handling, HTTP event streaming
+  (TEXT_DELTA only), safe notifications, and shared-history acceptance including
+  word-accept remainder handling and Vim Insert/Normal integration;
+  `src/editor/inline.c3` clipped ghost rendering with the `editor_ghost` theme
+  token; wired `AI_INLINE_TRIGGER`/`ACCEPT`/`ACCEPT_WORD`/`REJECT`; deterministic
+  tests, input script with fake curl, and visual state index 53 `ai-ghost`.
 
 Implemented by #548:
 
 - Docked assistant panel (`src/ai/ai_panel_{model,events,diff,sanitize}.c3`,
-  `src/app/ai_panel{,_proposals,_submit,_visual,_input,_chips,_draw,_view}.c3`) with in-memory sessions/tabs, Agent/Model
-  modes, registry-backed selectors, streaming Markdown-safe transcript, prompt
+  `src/app/ai_panel{,_proposals,_submit,_visual,_input,_chips,_draw,_view}.c3`)
+  with in-memory sessions/tabs, Agent/Model modes, registry-backed selectors,
+  streaming Markdown-safe transcript, prompt
   multiline editing/history/clipboard/selection/caret/scroll, context chips,
   retry/stop/status/usage/duration, missing curl/agent/provider errors, and
   disabled/idle zero-work behavior.
@@ -1043,29 +1227,30 @@ Implemented by #548:
   through shared history/edit transactions (Vim undo-group sync, cache/LSP/
   imports/symbols/Git/findbar updates, stale/no-op guards, rollback), and
   no-auto-apply security.
-- Untrusted-output sanitization/redaction, three new visual states
-  (`ai-chat-streaming`, `ai-permission`, `ai-diff-preview`; 56 total), semantic
+- Untrusted-output sanitization/redaction, three #548 visual states (`ai-chat-streaming`,
+  `ai-permission`, `ai-diff-preview`; 57 total with #547 `ai-ghost` and the 53
+  baseline states), semantic
   snapshot `ai_panel` fields and input-script state keys/overlay assertions,
   fake-curl input-script fixture (`test/input/ai_panel.input` +
   `test/input/ai_panel_fixture/`), unit/app tests, and docs/guide/ai.md.
 
-Not implemented in #548 (remaining follow-ups):
 
-- Inline completion ghost text/rendering, context builder and editor
-  integration (#547).
+Not implemented yet (remaining follow-ups):
+
 - Disk persistence of chat sessions/transcripts/proposals/prompt history (panel
   state is in-memory for the app run); `AiStoredSession` metadata remains a
   future hook.
 - Automatic retry scheduling/backoff loop (the panel Retry button resends the
-  last prompt; `AiHttpRetryState` backoff is exposed for hosts). HTTP transport
-  uses the system curl binary; there is no in-process HTTP/1.1 stack or bundled
-  TLS.
+  last prompt; inline retries on later explicit trigger/edit; `AiHttpRetryState`
+  backoff is exposed for hosts). HTTP transport uses the system curl binary;
+  there is no in-process HTTP/1.1 stack or bundled TLS.
 - Provider tool-call/function-calling streaming, image/multimodal inputs,
   structured output schemas, prompt caching controls, and provider-specific
   headers beyond the defaults above. Provider cost fields are parsed when
   present in payloads; standard APIs do not return cost.
 - ACP client `fs/*` and `terminal/*` methods, MCP server configuration,
-  elicitation, authentication flows, session list/delete, and ACP protocol v2.
+  elicitation, authentication flows, session list/delete, ACP protocol v2
+  (preview).
 - Creating new files from AI proposals (proposals target existing project
   cards), partial hunk application, and ACP agent sandboxing (agents run with
   the user's OS permissions).
@@ -1129,15 +1314,33 @@ Not implemented in #548 (remaining follow-ups):
   ignored with warning while non-AI project values apply, secret value/env-name
   rejection and unsupported secret-key warnings without echoing values, global
   config roundtrip, and project save omitting `ai`.
-- `test/ai_foundation_test.c3` (#571): app command handlers for disabled AI and
-  enabled unavailable stubs, leaving service lazy/idle. Existing
+- `test/ai_foundation_test.c3` (#547/#548): app command handlers for disabled AI
+  and enabled inline/panel commands, leaving service lazy/idle. Existing
   `test/commands_test.c3`, `test/keymap_test.c3`, and
   `test/settings_panel_test.c3` add AI command metadata/enabled/keymap-no-
   conflict, AI page rows/global-only settings-panel save scope, real
   edit/Enter `secret_env` rejection (warning, no secret stored, global routing)
   and valid env-name save, and updated command/group counts while preserving
   existing coverage.
-
+- `test/ai_inline_test.c3` + `test/ai_inline_test_helpers.c3` (#547): privacy
+  skip patterns/outside-root/attached allow/toggles/budgets/UTF-8 truncation,
+  completion normalization (fences, CRLF, empty/invalid/oversized/lines),
+  ghost geometry/theme token, state machine/debounce 0 & >0/explicit trigger,
+  cancellation on cursor/selection/card/type/mode/settings/blur/stop,
+  settings reloads clearing active PENDING state with model/provider/context/
+  max-token changes, stale-generation event filtering, chunked SSE streaming
+  across pumps, event-queue overflow >1024 deltas clearing with `LIMIT` error,
+  start-failure error selection preserving cancelled/unrelated events,
+  timeout/retryable/redacted error/limit/empty errors, context request body
+  gating/imports/diagnostics/open-files/secret exclusion, command metadata/
+  rebind/input dispatch, Tab/Esc/Ctrl+Right/word partial accept, selection
+  replacement, non-Vim parity, Vim Insert/Normal undo/redo/dot-repeat/Esc
+  reject/Replace rejection, LSP didChange/highlight/findbar/content-change
+  commit coverage, input-script snapshot keys, and disabled idle
+  tracking-allocator zero-allocation coverage. `test/input/ai_inline.input`
+  (with `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
+  `ai_inline_fake_curl.sh`) covers trigger/ghost/reject/Tab/word/undo
+  deterministically using a fake curl executable and isolated config.
 - `test/ai_panel_test.c3` (#548): untrusted-output sanitizer/streaming split
   escapes/HTML/script/links/bidi/line cap (including split UTF-8/terminal
   sequences and prompt paste CSI/OSC/DCS/APC/PM/SOS stripping); proposal parsing
@@ -1154,8 +1357,10 @@ Not implemented in #548 (remaining follow-ups):
   create/send/load/limit/disconnect failure cleanup, scoped cancel and queued
   event isolation.
 - `test/ai_panel_app_test.c3` (#548): app fake-HTTP model streaming
-  sanitization/usage/retry; overlapping model request rejection; settings/
-  workspace client reset reconciliation and disabled cleanup; quick action
+  sanitization/usage/retry; overlapping model request rejection; event-queue
+  dropped/overflow error handling; settings/workspace client reset reconciliation
+  and disabled cleanup; inline ghost + panel coexistence, AI_STOP clearing both,
+  settings teardown resetting both; quick action
   context/flags/proposal diff preview/apply/undo via history + Vim undo group
   sync/markdown/highlight/cursor bounds/dirty; multi-file patch apply/undo;
   reject/stale/no-op/invalid diff/path/patch/unknown file; disabled hidden
@@ -1165,14 +1370,19 @@ Not implemented in #548 (remaining follow-ups):
   transcript display-line allocator cleanup; agent quick action + ACP
   permission fail-closed UI; missing curl/agent errors/redaction; chips add/
   remove/privacy filtering.
-- `test/input_script_test.c3` (#548): parses `test/input/ai_panel.input` and
-  validates `ai-panel` overlay/state keys (`ai_sessions`, `ai_active_session`,
-  `ai_entries`, `ai_streaming`, `ai_permissions`, `ai_proposals`, `ai_diff`);
-  this unit test is parse/assertion coverage only. Full deterministic playback
-  of `test/input/ai_panel.input` is a manual/CI-style command using an isolated
-  `HOME`/`XDG_CONFIG_HOME`, copying `test/input/ai_panel_fixture/` and putting
-  its `bin/` (fake curl) on `PATH`; the fixture project is
-  `test/input/ai_panel_fixture/project/` (see the script header comment).
-- `test/visual_suite_test.c3` (#548): asserts 56 visual states including
-  `ai-chat-streaming`, `ai-permission`, `ai-diff-preview`; snapshot JSON adds
-  `overlays.ai_panel` and validates every `ai_panel` object field.
+- `test/input_script_test.c3` (#547/#548): parses `test/input/ai_panel.input`
+  and validates `ai-panel` overlay/state keys (`ai_sessions`,
+  `ai_active_session`, `ai_entries`, `ai_streaming`, `ai_permissions`,
+  `ai_proposals`, `ai_diff`), and parses `test/input/ai_inline.input` with
+  ghost state keys; these unit tests are parse/assertion coverage only. Full
+  deterministic playback of `test/input/ai_panel.input` and
+  `test/input/ai_inline.input` is a manual/CI-style command using isolated
+  `HOME`/`XDG_CONFIG_HOME` and fake curl fixtures (`test/input/ai_panel_fixture/`
+  with project `project/`; `test/input/ai_inline_config.json` +
+  `ai_inline_fixture/demo.txt` + `ai_inline_fake_curl.sh`), documented in
+  `docs/guide/ai.md` and the script headers.
+- `test/visual_suite_test.c3` (#547/#548): asserts 57 visual states including
+  `ai-ghost` (index 53), `ai-chat-streaming`, `ai-permission`, and
+  `ai-diff-preview`; snapshot JSON validates `overlays.ai_panel`, every
+  `ai_panel` object field, and conditional `ai_ghost` fields (`visible`,
+  `text`, `cursor`).

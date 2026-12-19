@@ -672,6 +672,7 @@ fn void style_prepare_content_theme(
 	out.card_dirty = style_contrast2(base.card_dirty, title_bg, body_bg, 3.0f);
 	out.editor_text = ink;
 	out.editor_placeholder = style_editor_placeholder_color(base, editor_bg, ink);
+	out.editor_ghost = style_contrast_colors(theme::mix(ink, editor_bg, 0.45f), content_bgs[0:4], 2.2f);
 
 	out.editor_gutter_bg = theme::mix(editor_bg, title_bg, 0.45f);
 	RLColor gutter_bg     = out.editor_gutter_bg;

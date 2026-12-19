@@ -699,14 +699,36 @@ fn void run_ai_command(commands::CommandId id, App* app)
 			ai_panel_command_new_session(app, now);
 			return;
 		case commands::CommandId.AI_INLINE_TRIGGER:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			(void)ai_inline_command_trigger(app);
+			return;
 		case commands::CommandId.AI_INLINE_ACCEPT:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			ai_inline_command_accept(app, false);
+			return;
+		case commands::CommandId.AI_INLINE_ACCEPT_WORD:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			ai_inline_command_accept(app, true);
+			return;
 		case commands::CommandId.AI_INLINE_REJECT:
 			if (!app.ai || !app.ai.enabled())
 			{
 				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
 				return;
 			}
-			app.notifier.push("AI inline completion is not available yet");
+			ai_inline_command_reject(app);
 			return;
 		case commands::CommandId.AI_QUICK_EXPLAIN:
 		case commands::CommandId.AI_QUICK_FIX:
@@ -751,6 +773,7 @@ fn void run_command(commands::CommandId id, App* app)
 	{
 		case commands::CommandId.AI_INLINE_TRIGGER:
 		case commands::CommandId.AI_INLINE_ACCEPT:
+		case commands::CommandId.AI_INLINE_ACCEPT_WORD:
 		case commands::CommandId.AI_INLINE_REJECT:
 		case commands::CommandId.AI_TOGGLE_PANEL:
 		case commands::CommandId.AI_STOP:

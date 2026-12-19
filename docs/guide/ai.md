@@ -1,11 +1,12 @@
 # AI assistant
 
-Yun includes an optional docked AI assistant panel for chatting with a model
-provider (HTTP/SSE) or an external ACP coding agent, reviewing proposed edits
-as diffs, and answering explicit agent permission requests. AI is **disabled by
+Yun includes optional AI features: inline completion ghost text in the editor
+(`#547`) and a docked AI assistant panel (`#548`) for chatting with a model
+provider (HTTP/SSE) or an external ACP coding agent, reviewing proposed edits as
+diffs, and answering explicit agent permission requests. AI is **disabled by
 default**; nothing starts or allocates a provider request, agent process, or
-worker thread until you enable it and explicitly send a prompt or run a quick
-action.
+worker thread until you enable it and explicitly trigger/send a request or run a
+quick action.
 
 The AI settings live under **Settings → Integrations → AI** and are global-only
 (project `.yun/config.json` values under `ai` are ignored with a warning). See
@@ -15,7 +16,9 @@ settings, provider, ACP, and security reference.
 ## Enabling AI
 
 1. Open **Settings** (`Ctrl+,`) → **Integrations** → group `AI`.
-2. Enable `ai.enabled`.
+2. Enable `ai.enabled`; enable `ai.inline_completion` as well if you want
+   ghost-text suggestions (with `ai.inline_debounce_ms` and
+   `ai.inline_max_tokens`; see [Editing](editing.md#ai-inline-completion)).
 3. For model chat (HTTP): choose `ai.provider` (`anthropic`, `openai`,
    `gemini`, or `openai-compatible` for local Ollama/LM Studio/vLLM), set
    `ai.model`, optionally `ai.endpoint` (global only), and set `ai.secret_env`
@@ -29,9 +32,9 @@ settings, provider, ACP, and security reference.
    `PATH`. Agents are external processes running with your OS permissions; Yun
    does not bundle or sandbox them.
 
-When AI is disabled, toggling the panel shows a setup hint only; quick actions
-and new-session commands notify that AI is disabled, and no service resources
-are created.
+When AI is disabled, toggling the panel shows a setup hint only; inline
+accept/trigger commands, quick actions, and new-session commands notify that AI
+is disabled, and no service resources are created.
 
 ## Opening the panel
 
@@ -43,7 +46,11 @@ or `keymap`, or run them from the command palette (`Ctrl+Shift+P`):
 | --- | --- |
 | `Toggle AI Panel` (`ai_toggle_panel`) | Open/close the right-docked assistant panel (state persists while the app runs). |
 | `New AI Session` (`ai_new_session`) | Create a new session tab and focus the panel. |
-| `Stop AI` (`ai_stop`) | Cancel active panel requests, clear pending permission requests, stop the HTTP/ACP clients, keep configuration, and notify `AI stopped`. |
+| `Stop AI` (`ai_stop`) | Clear inline ghost/pending request and panel sessions/pending permissions/preview, cancel active HTTP/ACP work, stop the clients while keeping configuration, and notify `AI stopped` (when disabled, still clears pending UI/preview state and notifies that AI is disabled). |
+| `Trigger AI Inline Completion` (`ai_inline_trigger`) | Request an inline ghost suggestion at the editor caret (also automatic after edits when enabled). |
+| `Accept AI Inline Completion` (`ai_inline_accept`) | Accept the full visible inline ghost. |
+| `Accept AI Inline Completion Word` (`ai_inline_accept_word`) | Accept through the first word of the visible inline ghost, leaving any remainder visible. |
+| `Reject AI Inline Completion` (`ai_inline_reject`) | Reject the visible inline ghost and cancel its pending request. |
 | `AI Explain Selection` (`ai_quick_explain`) | Explain the focused file/selection; no edit proposal. |
 | `AI Fix Selection` (`ai_quick_fix`) | Propose a fix as a reviewable diff. |
 | `AI Refactor Selection` (`ai_quick_refactor`) | Propose a refactor as a reviewable diff. |
@@ -103,6 +110,38 @@ metadata, transcript, prompt history, context chips, usage, and active request.
   is disabled while a request is active. **Stop** cancels the active request.
   Sending is disabled while a session is streaming; stop or wait before sending
   another prompt.
+
+## Inline completion and coexistence
+
+Inline completion shows model-suggested text as dim ghost text at the caret of
+the focused editor buffer. It uses the same global AI settings/trust/redaction
+and shared `AiService` HTTP transport as the panel, and is disabled unless both
+`ai.enabled` and `ai.inline_completion` are enabled with a valid provider/model/
+endpoint (and credential env var when required). See
+[Editing](editing.md#ai-inline-completion) for the complete trigger/context/
+privacy/Vim behavior.
+
+- Trigger explicitly with `Ctrl+Alt+I` when bound (or run `ai_inline_trigger`),
+  or enable post-edit automatic suggestions via `ai.inline_debounce_ms` (`0`
+  requests immediately; disabled in Vim Normal/Replace). Context is
+  privacy-filtered and tightly bounded; sensitive files refuse suggestions.
+- With ghost text visible, `Tab` accepts the full suggestion, `Esc` rejects it,
+  and `Ctrl+Right` accepts the next word; rebindable commands provide the same
+  actions, including `ai_inline_accept_word` (remainder stays visible). With no
+  ghost visible, Tab/Esc/Ctrl+Right retain their normal editor/Vim behavior.
+- Accepting inserts through the shared editor/history path (one undo step,
+  dirty/highlight/Markdown/LSP/findbar/imports/symbols updates); Vim Insert
+  integrates with insert-session undo and `.` repeat, and Normal supports
+  explicit trigger/accept/reject.
+- **Coexistence with the panel**: opening/focusing the dock does not destroy an
+  inline ghost, but panel-focused keys stay in the panel; returning to editor
+  editing preserves accept/reject routing. Inline and panel share one HTTP
+  request slot: if one has an active HTTP request, the other's HTTP prompt is
+  rejected with a clear limit/overlap error instead of aborting the running
+  request; panel ACP agents can run concurrently with inline HTTP and events are
+  routed by session/request/generation. `AI_STOP` and settings/workspace
+  teardown reset both inline and panel active state. Queue overflow/dropped
+  events surface as a terminal error rather than a stuck request.
 
 ## Prompt input and context chips
 
@@ -344,14 +383,14 @@ Model/agent output is treated as untrusted display data and is never executed:
 
 ## Stopping and errors
 
-- `Stop AI` (`AI_STOP`) cancels active HTTP/ACP work (ACP cancel also
-  auto-responds cancelled to pending permissions), marks panel sessions stopped
-  and finalizes streaming entries, clears pending permission queue and closes
-  the diff preview, calls `AiService.stop()` to stop clients/processes while
-  keeping configuration, and notifies `AI stopped`. Partial/streaming text
-  remains visible with status `Stopped`. When AI is disabled, `AI_STOP` still
-  clears pending permissions/preview state and notifies that AI is disabled
-  (without starting service work).
+- `Stop AI` (`AI_STOP`) clears inline ghost/pending request and panel state:
+  cancels active HTTP/ACP work (ACP cancel also auto-responds cancelled to
+  pending permissions), marks panel sessions stopped and finalizes streaming
+  entries, clears pending permission queue and closes the diff preview, calls
+  `AiService.stop()` to stop clients/processes while keeping configuration, and
+  notifies `AI stopped`. Partial/streaming text remains visible with status
+  `Stopped`. When AI is disabled, `AI_STOP` still clears inline/panel pending
+  state and notifies that AI is disabled (without starting service work).
 - The per-session **Stop** button cancels just the active session, clears its
   pending permissions, and marks it `Stopped`: MODEL cancellation only cancels
   HTTP when that session owns the active request; AGENT cancellation sends a
@@ -362,8 +401,12 @@ Model/agent output is treated as untrusted display data and is never executed:
   transport errors are reported in the transcript/status with redacted
   messages; non-cancel errors set a terminal `Error`/idle status and clear
   pending flags/prompt/context. Overlapping model prompts are rejected with a
-  clear error instead of aborting the running request; settings/workspace
-  changes tear down clients and mark affected active sessions failed/stopped.
+  clear error instead of aborting the running request (this includes an inline
+  request versus a panel model request); settings/workspace changes tear down
+  clients and reset both inline and panel active state (panel sessions get a
+  clean `Error`/`AI disabled` status and pending permissions/preview are
+  cleared). Event-queue overflow/drops reported by the shared HTTP client are
+  surfaced as errors, not stuck streaming.
   Initialization, create/load/send, limit, and disconnect failures clear pending
   state and report an error. If AI is disabled, commands notify
   `AI is disabled; enable it in Settings > Integrations` and perform no service
@@ -371,15 +414,22 @@ Model/agent output is treated as untrusted display data and is never executed:
 
 ## Testing notes
 
-Deterministic tests use fake HTTP and fake ACP transports (`test/ai_panel_test.c3`,
-`test/ai_panel_app_test.c3`) with no network or real agents. `test/input_script_test.c3`
-only parses/validates the threshold/assert schema for `test/input/ai_panel.input`;
-full isolated script playback is a manual/CI-style command, not part of the
-unit-test suite. Running it from the repo root with an isolated `HOME` and
-`XDG_CONFIG_HOME`, a copy of `test/input/ai_panel_fixture/` (fixture project at
-`test/input/ai_panel_fixture/project/`), and
-`test/input/ai_panel_fixture/bin/` on `PATH` (fake `curl`) exercises opening the
-panel, a model chat reply, a quick Fix proposal, apply, and undo; it snapshots
-`overlays.ai_panel` and the `ai_panel` state object. Visual states
-`ai-chat-streaming`, `ai-permission`, and `ai-diff-preview` cover streaming
-chat, a permission card, and multi-file diff preview (56 total visual states).
+Deterministic tests use fake HTTP and fake ACP transports (`test/ai_inline_test.c3`
+with `ai_inline_test_helpers.c3`, `test/ai_panel_test.c3`,
+`test/ai_panel_app_test.c3`) with no network or real agents, including
+inline/panel coexistence, shared-queue routing/overflow, AI_STOP clearing both,
+and settings teardown resetting both. `test/input_script_test.c3` only
+parses/validates the command/assert schema for `test/input/ai_panel.input` and
+`test/input/ai_inline.input`; full isolated script playback is a manual/CI-style
+command, not part of the unit-test suite. Running `test/input/ai_panel.input`
+from the repo root with an isolated `HOME` and `XDG_CONFIG_HOME`, a copy of
+`test/input/ai_panel_fixture/` (fixture project at
+`test/input/ai_panel_fixture/project/`), and `test/input/ai_panel_fixture/bin/`
+on `PATH` (fake `curl`) exercises opening the panel, a model chat reply, a quick
+Fix proposal, apply, and undo; it snapshots `overlays.ai_panel` and the
+`ai_panel` state object. `test/input/ai_inline.input` with
+`ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
+`ai_inline_fake_curl.sh` exercises explicit trigger/ghost/reject/Tab/word
+accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
+`ai-permission`, and `ai-diff-preview` cover inline ghost text, streaming chat,
+a permission card, and multi-file diff preview (57 total visual states).

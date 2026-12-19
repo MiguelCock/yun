@@ -10,8 +10,8 @@ accent-colored and divided from the next section. `Page Up`/`Page Down` and
 `Home`/`End` move through the selected list.
 
 The Integrations page includes Git, Language servers, and an AI section (group
-heading `AI`). See [AI assistant](ai.md) for enabling AI, panel sessions,
-permissions, quick actions, and diff apply/undo.
+heading `AI`). See [AI assistant](ai.md) for enabling AI, inline completion,
+panel sessions, permissions, quick actions, and diff apply/undo.
 
 ## Config layers
 
@@ -55,9 +55,10 @@ never applied from project config and always save to the global layer.
 - `lsp` — language-id to server command mapping.
 - `ai` — **global-only** and disabled by default (`ai.enabled = false`):
   provider/model/endpoint/secret env name, external ACP agent and command
-  override, inline completion toggle/debounce/max tokens, chat max tokens,
-  context/privacy toggles (open files, diagnostics, imports — all off), and
-  auto-approve flags for reads/writes/commands (all off). `ai.secret_env` is
+  override, inline completion toggle/debounce/max tokens (debounce `0` requests
+  immediately after edits; explicit trigger is always immediate), chat max
+  tokens, context/privacy toggles (open files, diagnostics, imports — all off),
+  and auto-approve flags for reads/writes/commands (all off). `ai.secret_env` is
   only an environment variable name, never a key value; API-key config keys are
   rejected with a warning and nothing is stored. Project `.yun/config.json`
   values under `ai` are ignored with a warning, project saves omit the section,

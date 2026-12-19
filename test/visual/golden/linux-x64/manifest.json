@@ -58,8 +58,9 @@
     { "name": "findbar-panned", "index": 50, "image": "findbar-panned.png", "snapshot": "snapshots/findbar-panned.json" },
     { "name": "findbar-replaced", "index": 51, "image": "findbar-replaced.png", "snapshot": "snapshots/findbar-replaced.json" },
     { "name": "console-shell", "index": 52, "image": "console-shell.png", "snapshot": "snapshots/console-shell.json" },
-    { "name": "ai-chat-streaming", "index": 53, "image": "ai-chat-streaming.png", "snapshot": "snapshots/ai-chat-streaming.json" },
-    { "name": "ai-permission", "index": 54, "image": "ai-permission.png", "snapshot": "snapshots/ai-permission.json" },
-    { "name": "ai-diff-preview", "index": 55, "image": "ai-diff-preview.png", "snapshot": "snapshots/ai-diff-preview.json" }
+    { "name": "ai-ghost", "index": 53, "image": "ai-ghost.png", "snapshot": "snapshots/ai-ghost.json" },
+    { "name": "ai-chat-streaming", "index": 54, "image": "ai-chat-streaming.png", "snapshot": "snapshots/ai-chat-streaming.json" },
+    { "name": "ai-permission", "index": 55, "image": "ai-permission.png", "snapshot": "snapshots/ai-permission.json" },
+    { "name": "ai-diff-preview", "index": 56, "image": "ai-diff-preview.png", "snapshot": "snapshots/ai-diff-preview.json" }
   ]
 }

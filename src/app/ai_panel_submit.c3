@@ -114,6 +114,7 @@ fn bool ai_panel_submit_text(
 			session.request = ref;
 			session.streaming = true;
 			session.service_epoch = app.ai.runtime_epoch;
+			session.request_dropped_base = app.ai.http_client() != null ? app.ai.http_client().dropped_events() : 0;
 			ai::ai_str_set(&session.status, panel.allocator, "Streaming");
 			request_error.destroy(app.ai.allocator);
 			return true;

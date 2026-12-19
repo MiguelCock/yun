@@ -228,6 +228,11 @@ fn RLColor style_editor_placeholder()
 	return theme::current().editor_placeholder;
 }
 
+fn RLColor style_editor_ghost()
+{
+	return theme::current().editor_ghost;
+}
+
 fn RLColor style_editor_caret()
 {
 	return theme::current().editor_caret;

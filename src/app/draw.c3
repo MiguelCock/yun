@@ -22,8 +22,9 @@ import std::math::geometry;
 <* Runs the single draw-block body and overlay draw order inline. *>
 macro void @draw_frame(s)
 {
-	bool focus_active          = s.project.focus_card >= 0;
-	git::GitStatus* git_status = s.git_state.has_status ? &s.git_state.status : null;
+	bool focus_active             = s.project.focus_card >= 0;
+	git::GitStatus* git_status    = s.git_state.has_status ? &s.git_state.status : null;
+	editor::InlineGhostView ghost = ai_inline_ghost_view(&s.app, &s.project);
 	if (focus_active)
 	{
 		Rect screen = {
@@ -52,7 +53,8 @@ macro void @draw_frame(s)
 				&s.find_bar,
 				s.project.focus_card,
 				s.ui_mode == UiMode.EDIT,
-				git_status
+				git_status,
+				ghost
 			);
 		}
 		else
@@ -67,7 +69,8 @@ macro void @draw_frame(s)
 				&s.find_bar,
 				-1,
 				s.ui_mode == UiMode.EDIT,
-				git_status
+				git_status,
+				ghost
 			);
 			s.project.draw_folder_fronts(s.canvas.camera);
 			if (imports::draw_on_top()) s.import_index.draw(&s.project, s.canvas.camera, s.font);

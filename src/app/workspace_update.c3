@@ -160,7 +160,11 @@ macro void @workspace_update(s)
 
 	bool suppress_edit_input = (s.ui_mode == UiMode.EDIT && s.edit_grace_frames > 0) || s.ui_mode == UiMode.CONSOLE
 		|| s.vim_cmd.open;
-	double update_t0         = rl::get_time();
+	if (!suppress_edit_input && ai_inline_handle_input(&s.app, s.metrics, s.frame_now))
+	{
+		suppress_edit_input = true;
+	}
+	double update_t0 = rl::get_time();
 	s.project.editing = s.ui_mode == UiMode.EDIT;
 	int selected_before  = s.project.selected;
 	int cluster_before   = s.project.selected_cluster;
@@ -169,6 +173,7 @@ macro void @workspace_update(s)
 	s.content_changed = false;
 	s.project.update(&s.canvas, &s.keymap, suppress_edit_input, s.metrics, pointer_blocked, &s.content_changed);
 	if (carried_changes) s.content_changed = true;
+	ai_inline_after_update(&s.app, s.frame_now);
 	if (s.project.take_drop_failure()) s.notifier.push("Could not move to folder");
 	if (s.canvas.camera_mode == canvas::CameraMode.FREE && s.ui_mode == UiMode.MOVE && s.project.focus_card < 0
 		&& !pointer_blocked
