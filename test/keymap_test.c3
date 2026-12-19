@@ -3,6 +3,7 @@ module yun::keymap @test;
 import raylib6::rl;
 import yun::commands;
 import yun::config;
+import yun::input;
 import yun::settings;
 
 fn void test_parse_chord()
@@ -74,8 +75,102 @@ fn void test_defaults()
 		assert(k.shortcut(commands::CommandId.SAVE).compare_to("Ctrl+S") == 0);
 		assert(k.shortcut(commands::CommandId.OPEN).compare_to("Ctrl+O") == 0);
 		assert(k.shortcut(commands::CommandId.SHOW_PALETTE).compare_to("Ctrl+Shift+P") == 0);
+		assert(k.shortcut(commands::CommandId.FOCUS_TOP_BAR).compare_to("F6") == 0);
+		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
 		assert(k.shortcut(commands::CommandId.NEW_FOLDER).len == 0);
 		assert(k.warnings.len() == 0);
+	};
+}
+
+fn void test_focus_top_bar_keymap_poll_and_rebind()
+{
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.FOCUS_TOP_BAR).compare_to("F6") == 0);
+		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
+		assert(k.warnings.len() == 0);
+
+		InputState previous;
+		previous.reset();
+		InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.F6, true));
+		InputSnapshot f6 = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(f6);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.FOCUS_TOP_BAR);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.TAB, true));
+		InputSnapshot tab = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(tab);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.CYCLE_FOCUS);
+
+		assert(c.apply_json("{\"keymap\":{\"focus_top_bar\":\"F7\"}}", "", settings::SettingLayer.GLOBAL));
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.FOCUS_TOP_BAR).compare_to("F7") == 0);
+		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
+		assert(k.warnings.len() == 0);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.F7, true));
+		InputSnapshot f7 = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(f7);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.FOCUS_TOP_BAR);
+	};
+}
+
+fn void test_zoom_commands_repeat_on_key_repeat()
+{
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+
+		InputState previous;
+		previous.reset();
+		InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.EQUAL, true));
+		InputSnapshot pressed = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(pressed);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.ZOOM_IN);
+
+		current.copy_held(&previous);
+		InputSnapshot held = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(held);
+		assert(k.poll_exact(commands::CTX_MOVE) == -1);
+
+		InputSnapshot repeated = held;
+		repeated.keys_repeat[(int)rl::RLKeyboardKey.EQUAL] = true;
+		input::virtual_begin_frame(repeated);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.ZOOM_IN);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.MINUS, true));
+		InputSnapshot minus = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(minus);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.ZOOM_OUT);
 	};
 }
 

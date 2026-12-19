@@ -200,16 +200,16 @@ fn void matrix_setup_showcase(project::Project* project)
 	if (chosen >= 0)
 	{
 		int index = project.focus(chosen);
-		project.selected = index;
+		project.select_card(index);
 		editor::ensure_buffer(&project.cards[index], project.allocator);
 	}
 	project.selected_cluster = -1;
 	bool far = matrix_zoom_name().compare_to("far") == 0;
 	if (far && project.folders.len() > 0)
 	{
-		project.selected = -1;
+		project.clear_selection();
 		project.focused = -1;
-		project.selected_cluster = folder_index;
+		project.select_folder(folder_index);
 	}
 }
 
@@ -263,6 +263,8 @@ fn void matrix_apply_combo(App* app, project::Project* project)
 		skin::set_folder_style(skin::folder_style_for_name(matrix_folder_name()), settings::SettingLayer.PROJECT);
 	}
 	*app.ui_mode = UiMode.MOVE;
+	app.canvas.camera_manual = true;
+	app.canvas.free_camera();
 	bool matrix_far = matrix_zoom_name().compare_to("far") == 0;
 	if (g_matrix.surface.compare_to("settings") == 0)
 	{

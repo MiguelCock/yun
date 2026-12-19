@@ -87,8 +87,12 @@ More clips — editing, search, console, and top-bar chrome — are in the
 ## Features
 
 - **Canvas** — infinite adaptive grid, pan/zoom, inertial navigation, minimap,
-  fit-to-content, focus mode, low-zoom card LOD, and grid/deck/fan card layouts.
-  Folders keep compact bodies with file counts; the deck cascades diagonally.
+  fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
+  free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
+  card leaves the rest of the project in place; folders keep compact bodies with
+  file counts; the deck cascades diagonally. Multi-select cards with
+  `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
+  drop it onto a folder to move every selected file.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
   to move files; workspace layout and camera persist in `.yun/workspace.json`.
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
@@ -98,7 +102,7 @@ More clips — editing, search, console, and top-bar chrome — are in the
   embedded-language injections, including C3, C, C++, C#, Go, Rust, Zig, Odin,
   Python, JavaScript, TypeScript/TSX, JSON, YAML, TOML, SQL, Bash, HTML, Vue,
   HEEx, Lua, PHP, Ruby, R, Julia, Haskell, Gleam, SOL, Erlang, Elixir, Dart,
-  LaTeX, and Markdown.
+  LaTeX, GLSL, HLSL, WGSL, Slang, Metal, and Markdown.
 - **Search** — in-file find/replace, project-wide search/replace, fuzzy symbol
   palette, definitions, and the Connections panel.
 - **Imports** — language-aware resolution, orthogonal file-to-file arrows,
@@ -174,10 +178,17 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | --- | --- |
 | `h` `j` `k` `l` / arrows | Select left/down/up/right |
 | `Enter` / `i` | Open card or folder |
-| `Esc` / `Backspace` | Leave editor or folder |
-| `Tab` | Grab selected card/folder |
+| `Esc` / `Backspace` | Leave editor or folder; in root, also clears selection |
+| Click empty canvas | Clear selection without leaving the current folder |
+| `Tab` | Grab selected card/folder; press again to release (snaps if moved) |
+| `F6` | Focus the top bar for keyboard navigation (arrows, `Enter`, `Esc` returns) |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
-| `=` / `-` / `0` / `f` | Zoom in / out / reset / fit |
+| `Shift`/`Ctrl` + click card | Toggle card in the multi-selection |
+| Right-drag on canvas | Marquee-select visible cards |
+| Drag a selected card | Move all selected cards together |
+| Drop selected cards on a folder | Move every selected file into that folder |
+| `=` / `-` | Zoom in / out (hold to repeat; top-bar `+`/`-` also hold-repeat) |
+| `0` / `f` | Fit current target (or top-bar `%`) / fit entire project |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in file |
 | `Ctrl+Shift+F` / `Ctrl+Shift+H` | Search / replace in project |
 | `Ctrl+Shift+P` | Command palette |
@@ -233,8 +244,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.6.1
-git push origin v0.6.1
+git tag v0.6.2
+git push origin v0.6.2
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives

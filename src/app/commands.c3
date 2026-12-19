@@ -199,17 +199,18 @@ fn void close_overlays(App* app)
 	app.find_bar.close();
 }
 
-fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer)
+fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer, double now)
 {
 	if (!app.bar) return false;
 	RLVector2 mouse   = input::mouse_position();
 	int active_before = app.bar.active;
-	bool engaging     = (input::mouse_button_pressed(
+	bool zoom_hold    = app.bar.zoom_repeat.direction != 0;
+	bool engaging     = zoom_hold || ((input::mouse_button_pressed(
 		rl::RLMouseButton.LEFT
 	) || input::mouse_button_released(
 		rl::RLMouseButton.LEFT
-	)) && (topbar::contains_screen(mouse) || active_before >= 0);
-	int cmd           = app.bar.update(mouse, project_open, has_buffer);
+	)) && (topbar::contains_screen(mouse) || active_before >= 0));
+	int cmd           = app.bar.update(mouse, project_open, has_buffer, now);
 	if (cmd >= 0)
 	{
 		run_command((commands::CommandId)cmd, app);
@@ -222,6 +223,13 @@ fn void poll_global(keymap::Keymap* keymap, App* app)
 {
 	int cmd = keymap.poll(commands::CTX_GLOBAL);
 	if (cmd >= 0) run_command((commands::CommandId)cmd, app);
+}
+
+fn int keypad_zoom_command()
+{
+	if (input::key_pressed_repeat(rl::RLKeyboardKey.KP_ADD)) return (int)commands::CommandId.ZOOM_IN;
+	if (input::key_pressed_repeat(rl::RLKeyboardKey.KP_SUBTRACT)) return (int)commands::CommandId.ZOOM_OUT;
+	return -1;
 }
 
 fn void focus_console(App* app)
@@ -335,6 +343,64 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 	};
 }
 
+fn void handle_right_click(App* app, project::Project* project, EditorMetrics metrics, RLVector2 world)
+{
+	int card   = project.hit_test(world);
+	int folder = project.cluster_hit(world);
+
+	context::ContextTarget target = context::ContextTarget.CANVAS;
+	if (card >= 0)
+	{
+		target = context::ContextTarget.CARD;
+	}
+	else if (folder >= 0)
+	{
+		target = context::ContextTarget.CLUSTER;
+	}
+
+	int offset = -1;
+	if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
+	{
+		FileCard* cc = &project.cards[card];
+		Rect text    = editor::text_rect(cc.rect, metrics, cc.buffer.line_count());
+		if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
+			&& world[1] <= text.y + text.height)
+		{
+			offset = (int)editor::offset_for_point(
+				cc.buffer,
+				world[0] - text.x,
+				world[1] - text.y,
+				cc.scroll,
+				cc.scroll_x,
+				metrics,
+				lsp::lsp_inlay_hints_for((String)cc.path)
+			);
+		}
+	}
+	if (offset >= 0 && card >= 0)
+	{
+		int index    = project.focus(card);
+		FileCard* cc = &project.cards[index];
+		editor::ensure_buffer(cc, project.allocator);
+		if (cc.buffer)
+		{
+			usz sel_start = 0;
+			usz sel_end   = 0;
+			editor::selection_range(cc.selection_anchor, cc.cursor, &sel_start, &sel_end);
+			if (offset < (int)sel_start || offset > (int)sel_end)
+			{
+				cc.cursor = (usz)offset;
+				cc.selection_anchor = cc.cursor;
+			}
+			usz line = cc.buffer.line_of(cc.cursor);
+			cc.preferred_column = editor::column_for_offset(cc.buffer, line, cc.cursor);
+			*app.ui_mode = UiMode.EDIT;
+			*app.edit_grace_frames = 2;
+		}
+	}
+	open_context_menu(app, target, card, folder, world, offset);
+}
+
 fn void reset_project_data(App* app)
 {
 	project::Project* project = app.project;
@@ -380,6 +446,50 @@ fn bool focus_locks_canvas_command(commands::CommandId id)
 		default:
 			return false;
 	}
+}
+
+fn bool fit_camera_to_current_target(App* app)
+{
+	project::Project* project = app.project;
+	canvas::Canvas* canvas    = app.canvas;
+	if (!project || !canvas) return false;
+	Rect target;
+	bool found = false;
+	if (canvas.camera_mode == canvas::CameraMode.LOCKED)
+	{
+		found = project.camera_target_rect(&target);
+	}
+	else
+	{
+		RLVector2 world =  canvas.screen_to_world(canvas.usable_center_screen());
+		bool folder     =  false;
+		int index       = -1;
+		if (project.camera_crosshair_target(world, &folder, &index))
+		{
+			target = folder ? project.cluster_visual_bounds(index) : project.cards[index].effective_rect();
+			found = true;
+		}
+	}
+	if (!found) return false;
+	canvas.fit_target_rect(target);
+	return true;
+}
+
+fn bool select_camera_target(App* app, RLVector2 world)
+{
+	bool folder =  false;
+	int index   = -1;
+	if (!app.project.camera_crosshair_target(world, &folder, &index)) return false;
+	if (folder)
+	{
+		app.project.select_folder(index);
+	}
+	else
+	{
+		app.project.select_card(index);
+	}
+	app.canvas.lock_camera();
+	return true;
 }
 
 fn void run_command(commands::CommandId id, App* app)
@@ -800,6 +910,7 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.SELECT_UP:
 		case commands::CommandId.SELECT_DOWN:
 			{
+				project.selection_cleared = false;
 				project.ensure_selection();
 				project::Dir dir = project::Dir.LEFT;
 				if (id == commands::CommandId.SELECT_RIGHT) dir = project::Dir.RIGHT;
@@ -872,25 +983,14 @@ fn void run_command(commands::CommandId id, App* app)
 				else if (project.grabbing)
 				{
 					if (project.grab_moved) project.snap_selected_to_grid(app.canvas.camera.zoom);
-					project.grabbing = false;
-					if (canvas::settings().follow_selection)
-					{
-						Rect item = project.selected_item_rect();
-						if (item.width > 0.0f) app.canvas.ensure_item_visible(item, 0.12f);
-					}
-					*app.ui_mode = UiMode.TOP_BAR;
-					app.bar.clamp_selection(*app.project_open, has_focused_buffer(project));
+					project.end_grab();
+					*app.ui_mode = UiMode.MOVE;
 				}
 				else if (project.has_selected_item())
 				{
 					fit_selected_for_grab(project, app.canvas);
 					project.begin_grab();
 					project.grabbing = true;
-				}
-				else
-				{
-					*app.ui_mode = UiMode.TOP_BAR;
-					app.bar.clamp_selection(*app.project_open, has_focused_buffer(project));
 				}
 				return;
 			}
@@ -1291,6 +1391,7 @@ fn void run_command(commands::CommandId id, App* app)
 				Rect bounds;
 				if (project.content_bounds(&bounds))
 				{
+					app.canvas.free_camera();
 					app.canvas.target.target = {
 						bounds.x + bounds.width / 2.0f,
 						bounds.y + bounds.height / 2.0f,
@@ -1299,14 +1400,16 @@ fn void run_command(commands::CommandId id, App* app)
 				return;
 			}
 		case commands::CommandId.ZOOM_RESET:
-			app.canvas.reset_zoom();
+			(void)fit_camera_to_current_target(app);
 			return;
 		case commands::CommandId.ZOOM_FIT:
 			{
 				Rect bounds;
 				if (project.content_bounds(&bounds))
 				{
-					app.canvas.fit_zoom(bounds, rl::get_screen_width(), rl::get_screen_height());
+					app.canvas.free_camera();
+					app.canvas.cancel_motion();
+					app.canvas.fit_project(bounds, rl::get_screen_width(), rl::get_screen_height());
 				}
 				return;
 			}

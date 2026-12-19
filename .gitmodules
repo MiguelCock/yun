@@ -166,3 +166,18 @@
 [submodule "lib/tree_sitter_latex.c3l/upstream"]
 	path = lib/tree_sitter_latex.c3l/upstream
 	url = https://github.com/latex-lsp/tree-sitter-latex
+[submodule "lib/tree_sitter_glsl.c3l/upstream"]
+	path = lib/tree_sitter_glsl.c3l/upstream
+	url = https://github.com/tree-sitter-grammars/tree-sitter-glsl
+[submodule "lib/tree_sitter_hlsl.c3l/upstream"]
+	path = lib/tree_sitter_hlsl.c3l/upstream
+	url = https://github.com/tree-sitter-grammars/tree-sitter-hlsl
+[submodule "lib/tree_sitter_wgsl.c3l/upstream"]
+	path = lib/tree_sitter_wgsl.c3l/upstream
+	url = https://github.com/szebniok/tree-sitter-wgsl
+[submodule "lib/tree_sitter_slang.c3l/upstream"]
+	path = lib/tree_sitter_slang.c3l/upstream
+	url = https://github.com/tree-sitter-grammars/tree-sitter-slang
+[submodule "lib/tree_sitter_metal.c3l/upstream"]
+	path = lib/tree_sitter_metal.c3l/upstream
+	url = https://github.com/Jack-Adam-Mwanzo/tree-sitter-metal

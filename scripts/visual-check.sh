@@ -165,6 +165,8 @@ expected=(
 	grid-custom-dots
 	focus-git-panel
 	focus-connections
+	camera-free
+	multi-select
 )
 
 for name in "${expected[@]}"; do

@@ -35,8 +35,8 @@ optional `-grammars` pack next to the executable, or set `YUN_GRAMMAR_DIR`; see
 Zig, Odin, V, Nim, Python, JavaScript,
 TypeScript, TSX, JSON, YAML, TOML, SQL, Bash, XML, Diff, Dockerfile, INI, CSV,
 HCL, Nix, GraphQL, CSS, SCSS, Sass, Less, HTML, Vue, HEEx, Lua, PHP, Ruby, R,
-Julia, Haskell, Gleam, SOL, Erlang, Elixir, Dart, LaTeX, and Markdown, including
-embedded-language injections.
+Julia, Haskell, Gleam, SOL, Erlang, Elixir, Dart, LaTeX, GLSL, HLSL, WGSL,
+Slang, Metal, and Markdown, including embedded-language injections.
 
 Large files above `editor.highlight_max_mb` (4 MB by default) render as plain
 text instead of being parsed.

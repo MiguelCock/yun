@@ -20,8 +20,41 @@ The top bar shows the current mode:
 
 - `MOVE` — select and organise cards/folders.
 - `EDIT` — type in the focused file.
-- `TOP BAR` — navigate the top bar with the keyboard.
+- `TOP BAR` — navigate the top bar with the keyboard after **Focus Top Bar**
+  (`F6`): move with the arrow keys, activate with `Enter` or `Space`, and
+  return to `MOVE` with `Esc` or `Tab`. Mouse top-bar controls work without
+  entering this mode.
 - `GRAB` — move the selected card or cluster.
+
+## Camera modes
+
+The camera has two modes:
+
+- **Locked** — the camera keeps the selected card or folder cluster centered in
+  the usable canvas area. While editing, it tracks the focused card. If a target
+  is larger than the usable area (excluding the top bar, side panels, and
+  console), the camera zooms out to fit it; otherwise the current zoom is kept.
+  Locked tracking adjusts automatically when side panels or the console open or
+  close.
+- **Free** — manual pan and zoom, with a crosshair fixed at the center of the
+  usable canvas. Manual panning or zooming from locked mode switches to free
+  mode automatically. `h` `j` `k` `l` or arrows pan the camera under the
+  crosshair, and holding `Shift` gives fine movement. Mouse panning, zooming,
+  and clicking continue to work. `Enter` selects the card or folder under the
+  crosshair (or mouse clicks a card/folder) and returns to locked mode; empty
+  crosshair/background leaves free mode active.
+
+`0` fits the camera tightly to the current target (in locked mode the tracked
+card/folder, in free mode the card/folder under the crosshair). `f` fits the
+entire project and enters free mode. Both work while the pointer rests over the
+top bar, minimap, side panels, or console. The top-bar `+`/`-` buttons zoom
+immediately on press and repeat after a short hold while the pointer stays on
+the same button; releasing the button or moving off it stops. Holding `=`/`-`
+(or keypad `+`/`-`) repeats keyboard zoom, while the top-bar `%` control (and
+`0`) fits the current target without repeating. Explicit zoom controls keep
+working while the pointer is over the top bar, side panels, or minimap; mouse
+wheel zoom still applies only over the canvas. `canvas.follow_selection`
+initializes the camera as locked (`true`, default) or free (`false`).
 
 ## Move around
 
@@ -30,14 +63,23 @@ The top bar shows the current mode:
 | Select left/down/up/right | `h` `j` `k` `l` or arrow keys |
 | Previous/next item | `[` / `]` |
 | Open card or folder | `Enter` or `i` |
-| Leave folder | `Backspace` or `Esc` |
+| Leave folder | `Backspace` or `Esc` (selects the folder in its parent) |
 | Pan canvas | `Shift` + `h` `j` `k` `l` |
-| Zoom | `=` / `-` or the top-bar controls |
-| Fit all content | `f` |
-| Reset zoom to 100% | `0` |
+| Zoom | `=` / `-` or the top-bar `+`/`-` controls; hold to repeat |
+| Fit current target | `0` or the top-bar `%` control |
+| Fit entire project | `f` |
+| Free-camera pan | `h` `j` `k` `l` or arrows; hold `Shift` for fine movement |
+| Free-camera select | `Enter` or click the card/folder |
 | Grab selected item | `Tab` |
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
-| Drop grabbed item | `Enter` or `Esc` |
+| Release grabbed item | `Tab` (snaps if moved), `Enter`, or `Esc` |
+| Focus top bar | `F6` or **Focus Top Bar** |
+| Navigate/activate top bar | Arrow keys / `Enter` or `Space`; `Esc` or `Tab` returns to `MOVE` |
+| Toggle card in multi-selection | `Shift`+click or `Ctrl`+click |
+| Marquee-select cards | Right-drag on the canvas |
+| Move selected group | Drag any selected card |
+| Drop selected group into folder | Drag over the folder and release |
+| Clear selection | Click empty canvas, or press `Esc`/`Backspace` in the project root |
 
 Directional movement first casts the selected item's full perpendicular span in
 that direction and chooses the nearest item or stack the band enters. If the
@@ -51,11 +93,43 @@ selectable, and folders above a row do not steal same-row movement. Up/down
 continue through individual cards in the current stack. Grid layout keeps
 card-by-card movement.
 
+`Tab` grabs the selected item and `Tab` again releases it, snapping to the grid
+when it moved; with no selection in `MOVE`, `Tab` does nothing. Top-bar keyboard
+focus is not part of the `Tab` cycle; use `F6` (**Focus Top Bar**, rebindable in
+the keymap) instead.
+
 Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. In
 `MOVE`, clicking or dragging changes selection and arrangement only; text
 cursor input is active only in `EDIT` (entered with `Enter` or `i`). Grid
 snapping applies after intentional movement; selecting or cancelling a grab
-does not move the card.
+does not move the card. Manual panning or zooming switches locked mode to free
+mode for crosshair navigation.
+
+### Multi-selection
+
+In `MOVE`, `Shift`+click or `Ctrl`+click toggles a card in or out of the
+selection without resetting the rest of the group; clicking a non-selected card
+without a modifier selects only that card. Right-drag on the canvas draws a
+marquee from the press point and selects every visible card it intersects;
+right-click without dragging still opens the context menu. A right-drag with no
+matching cards, a click on empty canvas, or toggling off the last selected card
+clears the selection and keeps it empty until another card or target is
+selected; empty click and empty marquee leave the current folder unchanged. In
+the project root, `Esc` or `Backspace` also clears the selection and keeps it
+empty; inside a folder, `Esc` or `Backspace` leaves the folder and selects that
+folder in its parent instead (clearing the extra group selection).
+
+Dragging any selected card moves the whole group with one snapped delta while
+preserving relative positions and raising the dragged group; a click without
+dragging collapses the selection to that card. Releasing a multi-selection over
+a folder moves every selected file into that folder with collision-safe names,
+expands a collapsed target folder in place, and keeps the group selected at its
+relative positions. Failed moves are rolled back where possible and reported
+instead of leaving a silent partial move. The primary selected card remains the
+navigation and locked-camera target; entering or leaving a folder, focus mode,
+keyboard navigation, and project resets clear the extra group selection.
+Marquee selection and group dragging work under both locked and free camera
+transforms, and right-dragging does not pan the canvas or open the context menu.
 
 ## Card layouts
 
@@ -109,17 +183,18 @@ Collapsed folders keep a compact folder body with a name, file count, and a
 preview, so they stay visible and grouped before the cards. A freshly opened
 project starts with every folder collapsed. Entering a folder (`Enter` or a
 double-click) reveals its files and child folders while preserving each child
-folder's open or collapsed state, and re-flows the canvas when the expanded
-content would overlap its neighbours. The `+` tab expands or collapses a folder
-in place unless it needs space. The expanded content uses the folder's content
-bounds. Folder bounds and automatic layout use each card's visible size: closed
-cards contribute their folded height, while open cards contribute their full
-height. Folding or unfolding a card reflows the layout and updates folder sizes;
-changing the skin's closed-card height does the same. Folder bodies are saved in
+folder's open or collapsed state. The `+` tab expands or collapses a folder in
+place. Expanding a folder or opening a card changes only visible extents and
+keeps every other card and folder where it is; expanded content may overlap
+neighbours until you run **Relayout Canvas** (`Ctrl+Alt+L`). Folder bounds and
+explicit relayout use each card's visible size: closed cards contribute their
+folded height, while open cards contribute their full height. Changing the
+skin's closed-card height reflows the layout once. Folder bodies are saved in
 the workspace, and older workspaces are re-laid out once when upgraded.
 
 The camera fits visible content on first open, with a floor controlled by
-`canvas.fit_min_zoom`.
+`canvas.fit_min_zoom`; locked camera tracking then centers the selected target
+and zooms out only when that target exceeds the usable area.
 
 ## Minimap
 

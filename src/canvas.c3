@@ -29,6 +29,7 @@ const float MAX_PAN_DELTA_PX           = 200.0f;
 const float MIN_ZOOM                   = 0.1f;
 const float MAX_ZOOM                   = 8.0f;
 const float FIT_MAX_ZOOM               = 1.0f;
+const float FIT_MARGIN                 = 40.0f;
 const float ZOOM_STEP                  = 1.1f;
 const float PAN_RESPONSIVENESS         = 20.0f;
 const float ZOOM_RESPONSIVENESS        = 16.0f;
@@ -50,6 +51,12 @@ enum GridStyle
 	DOTS,
 	CROSSES,
 	DIAMONDS,
+}
+
+enum CameraMode : int
+{
+	LOCKED,
+	FREE,
 }
 
 struct CanvasSettings
@@ -173,6 +180,8 @@ struct Canvas
 	RLVector2 drag_start;
 	bool following;
 	RLVector2 follow_center;
+	CameraMode camera_mode;
+	bool camera_manual;
 	bool offset_override;
 	float override_offset_x;
 	float override_offset_y;
@@ -194,6 +203,8 @@ fn void Canvas.init(&self)
 	self.right_inset = 0.0f;
 	self.following = false;
 	self.follow_center = { 0.0f, 0.0f };
+	self.camera_mode = CameraMode.LOCKED;
+	self.camera_manual = false;
 	self.offset_override = false;
 	self.override_offset_x = 0.0f;
 	self.override_offset_y = 0.0f;
@@ -223,6 +234,102 @@ fn void Canvas.follow(&self, RLVector2 center)
 fn void Canvas.unfollow(&self)
 {
 	self.following = false;
+}
+
+fn void Canvas.lock_camera(&self)
+{
+	self.camera_mode = CameraMode.LOCKED;
+}
+
+fn void Canvas.free_camera(&self)
+{
+	self.camera_mode = CameraMode.FREE;
+	self.following = false;
+}
+
+fn bool Canvas.camera_locked(&self)
+{
+	return self.camera_mode == CameraMode.LOCKED;
+}
+
+fn RLVector2 Canvas.usable_center_screen(&self)
+{
+	Rect usable = self.usable_rect();
+	return { usable.x + usable.width * 0.5f, usable.y + usable.height * 0.5f };
+}
+
+fn float fit_zoom_in_usable(Rect usable, Rect content, float margin, float min_zoom, float max_zoom)
+{
+	if (content.width <= 0.0f || content.height <= 0.0f) return max_zoom > 0.0f ? max_zoom : 1.0f;
+	float width  = usable.width - margin * 2.0f;
+	float height = usable.height - margin * 2.0f;
+	if (width < 1.0f) width = 1.0f;
+	if (height < 1.0f) height = 1.0f;
+	float fit = math::min(width / content.width, height / content.height);
+	if (max_zoom < min_zoom) max_zoom = min_zoom;
+	return math::clamp(fit, min_zoom, max_zoom);
+}
+
+fn float Canvas.target_fit_zoom(&self, Rect content, float margin)
+{
+	CanvasSettings cs = settings();
+	return fit_zoom_in_usable(self.usable_rect(), content, margin, cs.min_zoom, math::min(cs.max_zoom, FIT_MAX_ZOOM));
+}
+
+fn float track_target_zoom(float current_zoom, Rect usable, Rect target, float min_zoom, float max_zoom)
+{
+	float fit = fit_zoom_in_usable(usable, target, 0.0f, min_zoom, max_zoom);
+	if (fit < current_zoom) return fit;
+	return current_zoom;
+}
+
+fn void Canvas.track_target_rect(&self, Rect target)
+{
+	if (target.width <= 0.0f || target.height <= 0.0f) return;
+	CanvasSettings cs = settings();
+	Rect usable       = self.usable_rect();
+	if (usable.width <= 0.0f || usable.height <= 0.0f) return;
+	self.target.zoom = track_target_zoom(self.target.zoom, usable, target, cs.min_zoom, cs.max_zoom);
+	self.target.target = {
+		target.x + target.width * 0.5f,
+		target.y + target.height * 0.5f,
+	};
+}
+
+fn void Canvas.fit_target_rect(&self, Rect target)
+{
+	if (target.width <= 0.0f || target.height <= 0.0f) return;
+	self.target.zoom = self.target_fit_zoom(target, FIT_MARGIN);
+	self.target.target = {
+		target.x + target.width * 0.5f,
+		target.y + target.height * 0.5f,
+	};
+	self.velocity = { 0.0f, 0.0f };
+}
+
+fn void Canvas.draw_crosshair(&self)
+{
+	if (self.camera_mode != CameraMode.FREE || self.camera_manual) return;
+	Rect usable = self.usable_rect();
+	if (usable.width <= 0.0f || usable.height <= 0.0f) return;
+	float cx     = usable.x + usable.width * 0.5f;
+	float cy     = usable.y + usable.height * 0.5f;
+	float gap    = ui::pxf(4.0f);
+	float arm    = ui::pxf(12.0f);
+	float thin   = ui::pxf(2.0f);
+	float halo   = thin + ui::pxf(2.0f);
+	RLColor ring = theme::current().focus_ring;
+	RLColor dark = { 0, 0, 0, 170 };
+	for (int pass = 0; pass < 2; pass++)
+	{
+		float thickness = pass == 0 ? halo : thin;
+		RLColor color   = pass == 0 ? dark : ring;
+		rl::draw_line_ex({ cx - gap - arm, cy }, { cx - gap, cy }, thickness, color);
+		rl::draw_line_ex({ cx + gap, cy }, { cx + gap + arm, cy }, thickness, color);
+		rl::draw_line_ex({ cx, cy - gap - arm }, { cx, cy - gap }, thickness, color);
+		rl::draw_line_ex({ cx, cy + gap }, { cx, cy + gap + arm }, thickness, color);
+	}
+	rl::draw_circle_v({ cx, cy }, ui::pxf(1.5f), ring);
 }
 
 fn void Canvas.cancel_motion(&self)
@@ -594,7 +701,7 @@ fn void Canvas.ease_camera(&self, float dt)
 fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 {
 	if (self.block_zoom || wheel == 0.0f || self.target.zoom <= 0.0f) return;
-	self.following = false;
+	self.free_camera();
 	RLVector2 world_under_cursor = screen_to_world_camera(self.target, screen_anchor);
 	float new_zoom = math::clamp(
 		self.target.zoom * math::pow(g_canvas_settings.zoom_step, wheel),
@@ -609,7 +716,7 @@ fn void Canvas.zoom_at(&self, float wheel, RLVector2 screen_anchor)
 fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 {
 	if (self.block_pan || self.target.zoom <= 0.0f) return;
-	self.following = false;
+	self.free_camera();
 	self.target.target[0] -= screen_delta[0] / self.target.zoom;
 	self.target.target[1] -= screen_delta[1] / self.target.zoom;
 }
@@ -617,7 +724,7 @@ fn void Canvas.pan_by(&self, RLVector2 screen_delta)
 fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 {
 	if (self.block_pan) return;
-	self.following = false;
+	self.free_camera();
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.target[0] += screen_delta[0] / zoom;
 	self.target.target[1] += screen_delta[1] / zoom;
@@ -626,8 +733,7 @@ fn void Canvas.key_pan(&self, RLVector2 screen_delta)
 
 fn void Canvas.key_zoom(&self, float direction)
 {
-	if (self.block_zoom) return;
-	self.following = false;
+	self.free_camera();
 	float zoom = self.target.zoom > 0.0f ? self.target.zoom : 1.0f;
 	self.target.zoom = math::clamp(
 		zoom * math::pow(g_canvas_settings.zoom_step, direction),
@@ -639,14 +745,14 @@ fn void Canvas.key_zoom(&self, float direction)
 fn void Canvas.reset_zoom(&self)
 {
 	if (self.block_zoom) return;
-	self.following = false;
+	self.free_camera();
 	self.target.zoom = 1.0f;
 }
 
-fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
+fn void Canvas.fit_zoom_content(&self, Rect content, int screen_w, int screen_h)
 {
-	if (self.block_zoom || content.width <= 0.0f || content.height <= 0.0f) return;
-	float margin = 40.0f;
+	if (content.width <= 0.0f || content.height <= 0.0f) return;
+	float margin = FIT_MARGIN;
 	float width  = (float)screen_w - self.left_inset - self.right_inset;
 	float height = (float)screen_h - self.top_inset - self.bottom_inset;
 	if (width < 1.0f) width = 1.0f;
@@ -659,6 +765,17 @@ fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
 		content.x + content.width / 2.0f,
 		content.y + content.height / 2.0f,
 	};
+}
+
+fn void Canvas.fit_zoom(&self, Rect content, int screen_w, int screen_h)
+{
+	if (self.block_zoom) return;
+	self.fit_zoom_content(content, screen_w, screen_h);
+}
+
+fn void Canvas.fit_project(&self, Rect content, int screen_w, int screen_h)
+{
+	self.fit_zoom_content(content, screen_w, screen_h);
 }
 
 fn void Canvas.fit_zoom_floor(&self, Rect content, int screen_w, int screen_h, float floor)

@@ -46,14 +46,18 @@ Resolution is language-aware and uses the nearest module root. For example:
 
 - C3: module name or a path under `src/`.
 - C/C++: relative include or search roots.
+- GLSL, HLSL, and Metal: relative `#include` paths and source roots.
+- Slang: `#include`, quoted imports, and dotted module imports
+  (`util.math` → `util/math.slang`).
+- WGSL: no `#include` support or import query, so no imports are extracted.
 - TypeScript/JavaScript: relative paths, index files, `baseUrl`/`paths`.
 - Go: module prefix from `go.mod`.
 - Rust: `mod` files and crate paths.
 - Python, Ruby, PHP, Java, Kotlin, Scala, C#, Lua, and others: conventional
   source roots and manifest mappings.
 
-See the [technical import reference](../imports.md) for every language rule,
-manifest reader, and extension point.
+See the [technical import reference](../imports.md) for the per-language
+resolution table, manifest readers, and extension point.
 
 ## Next
 

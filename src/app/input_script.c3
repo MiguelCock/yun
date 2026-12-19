@@ -215,6 +215,12 @@ fn bool input_script_overlay_valid(String name)
 		"browser"
 	) || input_script_equals_ci(
 		name,
+		"context-menu"
+	) || input_script_equals_ci(
+		name,
+		"context_menu"
+	) || input_script_equals_ci(
+		name,
 		"image-picker"
 	) || input_script_equals_ci(
 		name,
@@ -232,6 +238,12 @@ fn bool input_script_state_key_valid(String key)
 		"ui_mode"
 	) || input_script_equals_ci(
 		key,
+		"camera_mode"
+	) || input_script_equals_ci(
+		key,
+		"camera"
+	) || input_script_equals_ci(
+		key,
 		"theme"
 	) || input_script_equals_ci(
 		key,
@@ -242,6 +254,9 @@ fn bool input_script_state_key_valid(String key)
 	) || input_script_equals_ci(
 		key,
 		"selected"
+	) || input_script_equals_ci(
+		key,
+		"selected_count"
 	) || input_script_equals_ci(
 		key,
 		"focused"
@@ -265,6 +280,9 @@ fn bool input_script_state_key_is_int(String key)
 	return input_script_equals_ci(
 		key,
 		"selected"
+	) || input_script_equals_ci(
+		key,
+		"selected_count"
 	) || input_script_equals_ci(
 		key,
 		"focused"
@@ -1176,6 +1194,10 @@ fn bool input_script_snapshot_overlay(VisualSnapshot* snap, String name, bool* f
 	if (input_script_equals_ci(name, "symbols")) return snap.symbols_open;
 	if (input_script_equals_ci(name, "palette")) return snap.palette_open;
 	if (input_script_equals_ci(name, "browser")) return snap.browser_open;
+	if (input_script_equals_ci(name, "context-menu") || input_script_equals_ci(name, "context_menu"))
+	{
+		return snap.context_menu_open;
+	}
 	if (input_script_equals_ci(name, "image-picker") || input_script_equals_ci(name, "image_picker"))
 	{
 		return snap.image_picker_open;
@@ -1305,6 +1327,20 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 				}
 				return true;
 			}
+			if (input_script_equals_ci(cmd.name, "camera_mode") || input_script_equals_ci(cmd.name, "camera"))
+			{
+				if (!input_script_equals_ci(snap.camera_mode, cmd.value))
+				{
+					*error = string::format(
+						allocator,
+						"state camera_mode expected '%s', got '%s'",
+						cmd.value,
+						snap.camera_mode
+					);
+					return false;
+				}
+				return true;
+			}
 			if (input_script_equals_ci(cmd.name, "theme"))
 			{
 				if (snap.theme.compare_to(cmd.value) != 0)
@@ -1331,6 +1367,16 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 			if (input_script_equals_ci(cmd.name, "selected"))
 			{
 				return input_script_assert_int_value(allocator, snap.selected, cmd.value, "state selected", error);
+			}
+			if (input_script_equals_ci(cmd.name, "selected_count"))
+			{
+				return input_script_assert_int_value(
+					allocator,
+					snap.selected_count,
+					cmd.value,
+					"state selected_count",
+					error
+				);
 			}
 			if (input_script_equals_ci(cmd.name, "focused"))
 			{

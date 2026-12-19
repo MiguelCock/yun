@@ -227,6 +227,17 @@ fn void apply_settings(
 			notifier.push("Unknown theme in config; using default");
 		}
 	}
+	if (config.settings.consume_change(settings::SettingId.CANVAS_FOLLOW_SELECTION))
+	{
+		if (config.settings.get_bool(settings::SettingId.CANVAS_FOLLOW_SELECTION))
+		{
+			canvas.lock_camera();
+		}
+		else
+		{
+			canvas.free_camera();
+		}
+	}
 
 	topbar::set_position(
 		topbar::position_from_name(config.settings.get_string(settings::SettingId.APP_TOPBAR_POSITION))

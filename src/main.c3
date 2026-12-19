@@ -119,9 +119,11 @@ struct App
 	mods::Mods* mods;
 }
 
-const String FONT_PATH           = "assets/fonts/JetBrainsMono-Regular.ttf";
-const float GRAB_MOVE_SPEED      = 700.0f;
-const float GRAB_MOVE_FINE_SPEED = 250.0f;
+const String FONT_PATH                 = "assets/fonts/JetBrainsMono-Regular.ttf";
+const float GRAB_MOVE_SPEED            = 700.0f;
+const float GRAB_MOVE_FINE_SPEED       = 250.0f;
+const float FREE_CAMERA_PAN_SPEED      = 700.0f;
+const float FREE_CAMERA_PAN_FINE_SPEED = 250.0f;
 
 fn int main(String[] args)
 {
@@ -585,8 +587,6 @@ fn int main(String[] args)
 	int last_mod_focus             = -1;
 	usz last_mod_anchor            =  0;
 	usz last_mod_cursor            =  0;
-	int last_follow_selection      = -2;
-	int last_follow_cluster        = -2;
 	float last_closed_height       = -1.0f;
 
 	int frame_count    = 0;
@@ -810,7 +810,7 @@ fn int main(String[] args)
 					symbols.close();
 					symbols.defer_project(&project);
 					ui_mode = UiMode.MOVE;
-					project.selected = -1;
+					project.clear_selection();
 					apply_settings(
 						&config,
 						&fonts,
@@ -871,9 +871,9 @@ fn int main(String[] args)
 		}
 		else if (browser.open)
 		{
-			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project), frame_now))
 			{
-				if (browser.update(&keymap))
+				if (browser.update(&keymap, frame_now))
 				{
 					if (project_open)
 					{
@@ -882,7 +882,7 @@ fn int main(String[] args)
 					search.close();
 					symbols.close();
 					ui_mode = UiMode.MOVE;
-					project.selected = -1;
+					project.clear_selection();
 					open_job = project::open_job_create(project.allocator, &project, (String)browser.dir);
 					opening = true;
 				}
@@ -891,7 +891,7 @@ fn int main(String[] args)
 		}
 		else if (palette.open)
 		{
-			int chosen = palette.update(&keymap, project_open, has_focused_buffer(&project));
+			int chosen = palette.update(&keymap, project_open, has_focused_buffer(&project), frame_now);
 			if (chosen >= 0)
 			{
 				palette.record((commands::CommandId)chosen);
@@ -910,7 +910,7 @@ fn int main(String[] args)
 		}
 		else if (problems.open)
 		{
-			int chosen = problems.update(&keymap);
+			int chosen = problems.update(&keymap, frame_now);
 			if (chosen >= 0)
 			{
 				problems::ProblemEntry* entry = problems.entry_at(chosen);
@@ -966,7 +966,7 @@ fn int main(String[] args)
 		}
 		else if (name_prompt.open)
 		{
-			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project), frame_now))
 			{
 				if (name_prompt.update(&keymap))
 				{
@@ -1399,7 +1399,7 @@ fn int main(String[] args)
 		}
 		else if (search.open)
 		{
-			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project)))
+			if (!poll_overlay_topbar(&app, project_open, has_focused_buffer(&project), frame_now))
 			{
 				double search_now           = frame_now;
 				search::SearchTarget target = search.update(&keymap, &project, search_now);
@@ -1698,7 +1698,8 @@ fn int main(String[] args)
 			if (!diff_view.open && !conflict_view.open && !history_view.open) bar_cmd = bar.update(
 				mouse,
 				project_open,
-				has_buffer
+				has_buffer,
+				frame_now
 			);
 			if (bar_cmd >= 0) run_command((commands::CommandId)bar_cmd, &app);
 
@@ -1765,12 +1766,7 @@ fn int main(String[] args)
 					) || input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 					{
 						if (project.grab_moved) project.snap_selected_to_grid(canvas.camera.zoom);
-						project.grabbing = false;
-						if (canvas::settings().follow_selection)
-						{
-							Rect item = project.selected_item_rect();
-							if (item.width > 0.0f) canvas.ensure_item_visible(item, 0.12f);
-						}
+						project.end_grab();
 					}
 					else
 					{
@@ -1831,53 +1827,54 @@ fn int main(String[] args)
 							) || input::key_down(rl::RLKeyboardKey.J)) delta[1] += step;
 							if (delta[0] != 0.0f || delta[1] != 0.0f) project.apply_grab_delta(delta, 0.0f);
 						}
+					}
+					while (input::char_pressed() != 0)
+					{
+					}
+				}
+				else if (canvas.camera_mode == canvas::CameraMode.FREE && project.focus_card < 0)
+				{
+					if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
+					{
+						RLVector2 crosshair = canvas.screen_to_world(canvas.usable_center_screen());
+						(void)select_camera_target(&app, crosshair);
+						move_repeat.reset();
+					}
+					else
+					{
+						bool fine           = input::key_down(
+							rl::RLKeyboardKey.LEFT_SHIFT
+						) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
+						float speed         = fine ? FREE_CAMERA_PAN_FINE_SPEED : FREE_CAMERA_PAN_SPEED;
+						float step          = speed * dt;
+						RLVector2 pan_delta = { 0.0f, 0.0f };
+						if (input::key_down(
+							rl::RLKeyboardKey.LEFT
+						) || input::key_down(rl::RLKeyboardKey.H)) pan_delta[0] -= step;
+						if (input::key_down(
+							rl::RLKeyboardKey.RIGHT
+						) || input::key_down(rl::RLKeyboardKey.L)) pan_delta[0] += step;
+						if (input::key_down(
+							rl::RLKeyboardKey.UP
+						) || input::key_down(rl::RLKeyboardKey.K)) pan_delta[1] -= step;
+						if (input::key_down(
+							rl::RLKeyboardKey.DOWN
+						) || input::key_down(rl::RLKeyboardKey.J)) pan_delta[1] += step;
+						if (pan_delta[0] != 0.0f || pan_delta[1] != 0.0f) canvas.key_pan(pan_delta);
 
-						Rect item = project.selected_item_rect();
-						if (item.width > 0.0f && item.height > 0.0f)
+						int free_cmd = keymap.poll_exact(commands::CTX_MOVE);
+						if (free_cmd < 0) free_cmd = keypad_zoom_command();
+						bool ignored = is_select_command(
+							free_cmd
+						) || free_cmd
+							== (int)commands::CommandId.PAN_LEFT || free_cmd
+								== (int)commands::CommandId.PAN_RIGHT || free_cmd
+									== (int)commands::CommandId.PAN_UP || free_cmd
+										== (int)commands::CommandId.PAN_DOWN || free_cmd
+											== (int)commands::CommandId.FOCUS_EDITOR;
+						if (free_cmd >= 0 && !ignored)
 						{
-							if (canvas::settings().follow_selection)
-							{
-								canvas.follow({ item.x + item.width / 2.0f, item.y + item.height / 2.0f });
-							}
-							else
-							{
-								RLVector2 a = rl::get_world_to_screen2d({ item.x, item.y }, canvas.camera);
-								RLVector2 b = rl::get_world_to_screen2d(
-									{ item.x + item.width, item.y + item.height },
-									canvas.camera
-								);
-								Rect screen_item = {
-									.x = math::min(a[0], b[0]),
-									.y = math::min(a[1], b[1]),
-									.width = math::abs(b[0] - a[0]),
-									.height = math::abs(b[1] - a[1]),
-								};
-								float screen_w = (float)rl::get_screen_width();
-								float screen_h = (float)rl::get_screen_height();
-								float usable_w = screen_w - canvas.left_inset - canvas.right_inset;
-								float usable_h = screen_h - canvas.top_inset - canvas.bottom_inset;
-								float margin_x = math::max(
-									canvas::GRAB_FOLLOW_MIN_X,
-									usable_w * canvas::GRAB_FOLLOW_MARGIN_X
-								);
-								float margin_y = math::max(
-									canvas::GRAB_FOLLOW_MIN_Y,
-									usable_h * canvas::GRAB_FOLLOW_MARGIN_Y
-								);
-								Rect safe = {
-									.x = canvas.left_inset + margin_x,
-									.y = canvas.top_inset + margin_y,
-									.width = usable_w - margin_x * 2.0f,
-									.height = usable_h - margin_y * 2.0f,
-								};
-								RLVector2 follow = canvas::keep_item_in_view_delta(
-									screen_item,
-									safe,
-									canvas.camera.zoom
-								);
-								canvas.target.target[0] += follow[0];
-								canvas.target.target[1] += follow[1];
-							}
+							run_command((commands::CommandId)free_cmd, &app);
 						}
 					}
 					while (input::char_pressed() != 0)
@@ -1886,9 +1883,6 @@ fn int main(String[] args)
 				}
 				else
 				{
-					int before         = project.selected;
-					int before_cluster = project.selected_cluster;
-
 					int move_cmd = keymap.poll_exact(commands::CTX_MOVE);
 					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.LEFT
@@ -1908,12 +1902,7 @@ fn int main(String[] args)
 					if (move_cmd < 0 && input::key_pressed(
 						rl::RLKeyboardKey.ESCAPE
 					)) move_cmd = (int)commands::CommandId.LEAVE_FOLDER;
-					if (move_cmd < 0 && input::key_pressed(
-						rl::RLKeyboardKey.KP_ADD
-					)) move_cmd = (int)commands::CommandId.ZOOM_IN;
-					if (move_cmd < 0 && input::key_pressed(
-						rl::RLKeyboardKey.KP_SUBTRACT
-					)) move_cmd = (int)commands::CommandId.ZOOM_OUT;
+					if (move_cmd < 0) move_cmd = keypad_zoom_command();
 					int held_dir    = held_move_dir(&keymap);
 					double move_now = frame_now;
 					if (move_cmd >= 0)
@@ -1932,27 +1921,6 @@ fn int main(String[] args)
 					{
 						int repeat_cmd = move_repeat.tick(held_dir, move_now);
 						if (repeat_cmd != 0) run_command((commands::CommandId)repeat_cmd, &app);
-					}
-
-					bool selection_changed = project.selected != before || project.selected_cluster != before_cluster;
-					if (selection_changed)
-					{
-						Rect r = project.selected_item_rect();
-						if (r.width > 0.0f)
-						{
-							if (canvas::settings().follow_selection)
-							{
-								canvas.ensure_item_visible(r, 0.12f);
-							}
-							else
-							{
-								Rect view = project::visible_world_rect(canvas.camera);
-								if (!project::rect_intersects(
-									r,
-									view
-								)) canvas.target.target = { r.x + r.width / 2.0f, r.y + r.height / 2.0f };
-							}
-						}
 					}
 
 					while (input::char_pressed() != 0)
@@ -2002,62 +1970,44 @@ fn int main(String[] args)
 				}
 			}
 
-			if (!over_top && !over_minimap && input::mouse_button_pressed(rl::RLMouseButton.RIGHT))
+			if (project.marquee_active && project.marquee_holding)
 			{
-				int card   = project.hit_test(world);
-				int folder = project.cluster_hit(world);
-
-				context::ContextTarget target = context::ContextTarget.CANVAS;
-				if (card >= 0)
+				if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 				{
-					target = context::ContextTarget.CARD;
+					project.cancel_marquee();
 				}
-				else if (folder >= 0)
+				else
 				{
-					target = context::ContextTarget.CLUSTER;
-				}
-
-				int offset = -1;
-				if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
-				{
-					FileCard* cc = &project.cards[card];
-					Rect text    = editor::text_rect(cc.rect, metrics, cc.buffer.line_count());
-					if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
-						&& world[1] <= text.y + text.height)
+					project.update_marquee(world);
+					bool released = input::mouse_button_released(rl::RLMouseButton.RIGHT);
+					if (released || !input::mouse_button_down(rl::RLMouseButton.RIGHT))
 					{
-						offset = (int)editor::offset_for_point(
-							cc.buffer,
-							world[0] - text.x,
-							world[1] - text.y,
-							cc.scroll,
-							cc.scroll_x,
-							metrics,
-							lsp::lsp_inlay_hints_for((String)cc.path)
-						);
-					}
-				}
-				if (offset >= 0 && card >= 0)
-				{
-					int index    = project.focus(card);
-					FileCard* cc = &project.cards[index];
-					editor::ensure_buffer(cc, project.allocator);
-					if (cc.buffer)
-					{
-						usz sel_start = 0;
-						usz sel_end   = 0;
-						editor::selection_range(cc.selection_anchor, cc.cursor, &sel_start, &sel_end);
-						if (offset < (int)sel_start || offset > (int)sel_end)
+						bool dragged = project.marquee_dragging;
+						project.finish_marquee();
+						if (released && !dragged && !over_top && !over_minimap)
 						{
-							cc.cursor = (usz)offset;
-							cc.selection_anchor = cc.cursor;
+							handle_right_click(&app, &project, metrics, world);
 						}
-						usz line = cc.buffer.line_of(cc.cursor);
-						cc.preferred_column = editor::column_for_offset(cc.buffer, line, cc.cursor);
-						*app.ui_mode = UiMode.EDIT;
-						*app.edit_grace_frames = 2;
 					}
 				}
-				open_context_menu(&app, target, card, folder, world, offset);
+			}
+			else if (!project.marquee_active && !over_top && !over_minimap && input::mouse_button_pressed(
+				rl::RLMouseButton.RIGHT
+			))
+			{
+				bool can_marquee = ui_mode == UiMode.MOVE && project.focus_card < 0 && !project.grabbing
+					&& !project.drag_card
+					&& !project.drag_cluster
+					&& !project.resizing
+					&& !project.selecting;
+				if (can_marquee)
+				{
+					project.begin_marquee(world, canvas.camera.zoom);
+				}
+				else
+				{
+					handle_right_click(&app, &project, metrics, world);
+				}
 			}
 
 			if (!over_top && !over_minimap && rl::is_file_dropped())
@@ -2129,26 +2079,43 @@ fn int main(String[] args)
 				|| vim_cmd.open;
 			double update_t0         = rl::get_time();
 			project.editing = ui_mode == UiMode.EDIT;
-			project.update(
-				&canvas,
-				&keymap,
-				suppress_edit_input,
-				metrics,
-				over_top || over_minimap || arrow_hovered || font_wheel,
-				&content_changed
-			);
-			if (canvas::settings().follow_selection && ui_mode == UiMode.MOVE && project.focus_card < 0
-				&& !project.grabbing
-				&& (project.selected != last_follow_selection || project.selected_cluster != last_follow_cluster))
+			int selected_before  = project.selected;
+			int cluster_before   = project.selected_cluster;
+			bool pointer_blocked = over_top || over_minimap || arrow_hovered || font_wheel;
+			project.update(&canvas, &keymap, suppress_edit_input, metrics, pointer_blocked, &content_changed);
+			if (project.take_drop_failure()) notifier.push("Could not move to folder");
+			if (canvas.camera_mode == canvas::CameraMode.FREE && ui_mode == UiMode.MOVE && project.focus_card < 0
+				&& !pointer_blocked
+				&& !project.grabbing)
 			{
-				Rect item = project.selected_item_rect();
-				if (item.width > 0.0f && item.height > 0.0f)
+				bool selection_changed = project.selected != selected_before
+					|| project.selected_cluster != cluster_before;
+				if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 				{
-					canvas.ensure_item_visible(item, 0.12f);
+					int hit = project.hit_test(world);
+					if ((hit >= 0 && (selection_changed || hit == project.selected))
+						|| (selection_changed && project.selected_cluster >= 0))
+					{
+						canvas.lock_camera();
+					}
+				}
+				if (canvas.camera_mode == canvas::CameraMode.FREE && input::mouse_button_released(
+					rl::RLMouseButton.LEFT
+				))
+				{
+					int folder = project.cluster_hit(world);
+					if (folder >= 0 && folder == project.selected_cluster) canvas.lock_camera();
 				}
 			}
-			last_follow_selection = project.selected;
-			last_follow_cluster = project.selected_cluster;
+			if (canvas.camera_mode == canvas::CameraMode.LOCKED && project.focus_card < 0 && !canvas.camera_manual
+				&& !project.drag_card
+				&& !project.drag_cluster
+				&& !project.resizing
+				&& !project.selecting)
+			{
+				Rect target;
+				if (project.camera_target_rect(&target)) canvas.track_target_rect(target);
+			}
 			if (project.focus_toggle_requested)
 			{
 				project.focus_toggle_requested = false;
@@ -2584,7 +2551,18 @@ fn int main(String[] args)
 					project.draw_folder_fronts(canvas.camera);
 					if (imports::draw_on_top()) import_index.draw(&project, canvas.camera, font);
 				}
+				project.draw_marquee(canvas.camera);
 			};
+			if (!focus_active && ui_mode == UiMode.MOVE && canvas.camera_mode == canvas::CameraMode.FREE
+				&& !palette.open
+				&& !settings_panel.open
+				&& !browser.open
+				&& !problems.open
+				&& !search.open
+				&& !symbols.open)
+			{
+				canvas.draw_crosshair();
+			}
 			if (focus_active)
 			{
 				minimap::draw_file(&project, metrics);
@@ -2734,7 +2712,8 @@ fn int main(String[] args)
 				{
 					selection_label = project.cards[project.selected].name;
 				}
-				else if (project.focused >= 0 && project.focused < (int)project.cards.len())
+				else if (!project.has_explicit_empty_selection() && project.focused >= 0
+					&& project.focused < (int)project.cards.len())
 				{
 					selection_label = project.cards[project.focused].name;
 				}

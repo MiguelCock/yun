@@ -37,7 +37,10 @@ specifiers never resolve and stay external.
 | language | specifiers | roots / rules |
 | --- | --- | --- |
 | C3 | `module::path` | module name match, else path under `src/`, `.c3`/`.c3i` |
-| C / C++ | `#include "x.h"` | file dir, then `include/`, `src/`, `inc/` (`<...>` is external) |
+| C / C++ | `#include "x.h"` | file dir, then nearest-first source roots (`src/`, `lib/`, `include/`, …) (`<...>` is external) |
+| GLSL / HLSL / Metal | `#include "x"` | file dir, then nearest-first source roots (`src/`, `lib/`, `include/`, …) (`<...>` is external) |
+| Slang | `#include "x"`, `import a.b`, `import "x.slang"` | quoted `#include`/`import` paths use file dir then source roots; dotted `import` (including `__exported import`) maps `a.b` → `a/b.slang` under file dir/roots (`<...>` is external) |
+| WGSL | — | no `#include` support or import query; no imports are extracted |
 | Go | `import "pkg"` | strip the `go.mod` module prefix, then any `.go` in that dir |
 | Rust | `mod x;`, `use a::b::C` | `mod` → `x.rs`/`x/mod.rs`; `use crate::a::b::C` → `src/a/b.rs`/`a/b/mod.rs` |
 | Zig | `@import("x.zig")` | file dir / roots; `std` external |

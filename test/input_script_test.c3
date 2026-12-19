@@ -19,6 +19,7 @@ import yun::prompt;
 import yun::search;
 import yun::settings;
 import yun::test_support;
+import yun::topbar;
 
 struct BadScript
 {
@@ -253,11 +254,13 @@ fn void test_input_script_assertions()
 			.name = "snapshot",
 			.index = 0,
 			.ui_mode = "move",
+			.camera_mode = "locked",
 			.topbar_position = "left",
 			.theme = "yun_dark",
 			.cards = 3,
 			.folders = 1,
 			.selected = 1,
+			.selected_count = 3,
 			.focused = 2,
 			.selected_name = "src/a.c3",
 			.focused_name = "src/b.c3",
@@ -273,6 +276,7 @@ fn void test_input_script_assertions()
 			.browser_open = false,
 			.image_picker_open = false,
 			.vim_command_open = false,
+			.context_menu_open = true,
 			.notifications = 0,
 			.skin_image_scope = "selected",
 			.skin_app_image = false,
@@ -284,6 +288,7 @@ fn void test_input_script_assertions()
 			"assert selected src/a.c3\n"
 			"assert focused src/b.c3\n"
 			"assert focused 2\n"
+			"assert state camera_mode locked\n"
 			"assert overlay settings on\n"
 			"assert overlay source-control off\n"
 			"assert overlay image_picker off\n"
@@ -291,11 +296,13 @@ fn void test_input_script_assertions()
 			"assert state ui_mode move\n"
 			"assert state topbar_position left\n"
 			"assert state selected 1\n"
+			"assert state selected_count 3\n"
 			"assert state focused_name src/b.c3\n"
 			"assert state cards 3\n"
 			"assert state folders 1\n"
 			"assert state notifications 0\n"
-			"assert state zoom 1.25\n";
+			"assert state zoom 1.25\n"
+			"assert overlay context-menu on\n";
 		InputScriptParseResult good = input_script_parse(tmem, good_source);
 		defer good.script.destroy();
 		assert(good.ok);
@@ -313,10 +320,13 @@ fn void test_input_script_assertions()
 			"assert focused -1\n"
 			"assert overlay settings off\n"
 			"assert theme dracula\n"
+			"assert state camera_mode free\n"
 			"assert state cards 4\n"
 			"assert state selected_name nope\n"
+			"assert state selected_count 2\n"
 			"assert state zoom 2.0\n"
-			"assert state topbar_position top\n";
+			"assert state topbar_position top\n"
+			"assert overlay context-menu off\n";
 		InputScriptParseResult bad = input_script_parse(tmem, bad_source);
 		defer bad.script.destroy();
 		assert(bad.ok);
@@ -391,11 +401,55 @@ fn void test_input_script_key_routing_and_overlay_transition()
 		assert(current.set_key(rl::RLKeyboardKey.ESCAPE, true));
 		InputSnapshot escape_snap = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(escape_snap);
-		int chosen = p.update(&k, false, false);
+		int chosen = p.update(&k, false, false, 0.0);
 		assert(chosen == -1);
 		assert(!p.open);
 		assert(p.consumed);
 	};
+}
+
+fn void test_keypad_zoom_repeat_mapping()
+{
+	defer input::virtual_activate(false);
+	InputState previous;
+	previous.reset();
+	InputState current;
+	current.reset();
+	assert(current.set_key(rl::RLKeyboardKey.KP_ADD, true));
+	InputSnapshot pressed = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(pressed);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_IN);
+
+	current.copy_held(&previous);
+	InputSnapshot held = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(held);
+	assert(keypad_zoom_command() == -1);
+	InputSnapshot repeated = held;
+	repeated.keys_repeat[(int)rl::RLKeyboardKey.KP_ADD] = true;
+	input::virtual_begin_frame(repeated);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_IN);
+
+	previous.reset();
+	current.reset();
+	assert(current.set_key(rl::RLKeyboardKey.KP_SUBTRACT, true));
+	InputSnapshot pressed_sub = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(pressed_sub);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_OUT);
+
+	current.copy_held(&previous);
+	InputSnapshot held_sub = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(held_sub);
+	assert(keypad_zoom_command() == -1);
+	InputSnapshot repeated_sub = held_sub;
+	repeated_sub.keys_repeat[(int)rl::RLKeyboardKey.KP_SUBTRACT] = true;
+	input::virtual_begin_frame(repeated_sub);
+	assert(keypad_zoom_command() == (int)commands::CommandId.ZOOM_OUT);
+
+	previous.reset();
+	current.reset();
+	InputSnapshot idle = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(idle);
+	assert(keypad_zoom_command() == -1);
 }
 
 fn void test_input_script_asset_parses()
@@ -422,8 +476,152 @@ fn void test_input_script_asset_parses()
 			if (kind == InputScriptCommandKind.QUIT) saw_quit = true;
 		}
 		assert(saw_wait && saw_snapshot && saw_overlay && saw_quit);
+
+		InputScriptParseResult browser_zoom = input_script_load(tmem, "test/input/browser_zoom.input");
+		if (!browser_zoom.ok)
+		{
+			test_support::fail(browser_zoom.error);
+			return;
+		}
+		defer browser_zoom.script.destroy();
+		bool saw_mouse_down = false;
+		bool saw_mouse_up   = false;
+		for (sz i = 0; i < browser_zoom.script.commands.len(); i++)
+		{
+			InputScriptCommandKind kind = browser_zoom.script.commands[i].kind;
+			if (kind == InputScriptCommandKind.MOUSE_DOWN) saw_mouse_down = true;
+			if (kind == InputScriptCommandKind.MOUSE_UP) saw_mouse_up = true;
+		}
+		assert(saw_mouse_down && saw_mouse_up);
 	};
 }
+
+fn void test_input_script_multi_select_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/multi_select.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_mouse_right    = false;
+		bool saw_shift          = false;
+		bool saw_ctrl           = false;
+		bool saw_snapshot       = false;
+		bool saw_selected_count = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.MOUSE_DOWN
+				&& cmd.button == rl::RLMouseButton.RIGHT) saw_mouse_right = true;
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN
+				&& cmd.key == rl::RLKeyboardKey.LEFT_SHIFT) saw_shift = true;
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN
+				&& cmd.key == rl::RLKeyboardKey.LEFT_CONTROL) saw_ctrl = true;
+			if (cmd.kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"selected_count"
+			) == 0) saw_selected_count = true;
+		}
+		assert(saw_mouse_right && saw_shift && saw_ctrl && saw_snapshot && saw_selected_count);
+	};
+}
+fn void test_input_script_topbar_focus_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/topbar_focus.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_f6     = false;
+		bool saw_tab    = false;
+		bool saw_topbar = false;
+		bool saw_quit   = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN && cmd.key == rl::RLKeyboardKey.F6) saw_f6 = true;
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN && cmd.key == rl::RLKeyboardKey.TAB) saw_tab = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_MODE && cmd.value.compare_to("topbar") == 0)
+			{
+				saw_topbar = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.QUIT) saw_quit = true;
+		}
+		assert(saw_f6 && saw_tab && saw_topbar && saw_quit);
+	};
+}
+
+fn void test_topbar_focus_mode_command_transitions()
+{
+	@pool()
+	{
+		test_support::reset_canvas();
+		defer test_support::reset_canvas();
+		test_support::reset_topbar();
+		defer test_support::reset_topbar();
+		Project project;
+		project.init(tmem);
+		assert(project.append_card("/root/a.c3", { 200.0f, 150.0f }) == 0);
+		project.selected = 0;
+
+		Canvas canvas;
+		canvas.init();
+		topbar::TopBar bar;
+		bar.init();
+		bool project_open = true;
+		UiMode mode       = UiMode.MOVE;
+		App app = {
+			.project = &project,
+			.canvas = &canvas,
+			.ui_mode = &mode,
+			.project_open = &project_open,
+			.bar = &bar,
+		};
+
+		run_command(commands::CommandId.CYCLE_FOCUS, &app);
+		assert(project.grabbing);
+		assert(mode == UiMode.MOVE);
+
+		project.apply_grab_delta({ 7.0f, 0.0f }, 0.0f);
+		assert(project.grab_moved);
+		run_command(commands::CommandId.CYCLE_FOCUS, &app);
+		assert(!project.grabbing);
+		assert(!project.grab_moved);
+		assert(mode == UiMode.MOVE);
+
+		run_command(commands::CommandId.CYCLE_FOCUS, &app);
+		assert(project.grabbing);
+		assert(mode == UiMode.MOVE);
+		run_command(commands::CommandId.CYCLE_FOCUS, &app);
+		assert(!project.grabbing);
+		assert(mode == UiMode.MOVE);
+
+		project.clear_selection_explicit();
+		run_command(commands::CommandId.CYCLE_FOCUS, &app);
+		assert(mode == UiMode.MOVE);
+		assert(!project.grabbing);
+		assert(!project.has_selected_item());
+
+		run_command(commands::CommandId.FOCUS_TOP_BAR, &app);
+		assert(mode == UiMode.TOP_BAR);
+		run_command(commands::CommandId.FOCUS_CANVAS, &app);
+		assert(mode == UiMode.MOVE);
+
+		mode = UiMode.TOP_BAR;
+		run_command(commands::CommandId.CYCLE_FOCUS, &app);
+		assert(mode == UiMode.MOVE);
+		project.destroy();
+	};
+}
+
 fn void test_panel_toggle_commands_close_visible_panels()
 {
 	@pool()
@@ -544,11 +742,30 @@ fn void test_focus_blocks_canvas_navigation_commands()
 		assert(canvas.target.target[1] == step);
 		run_command(commands::CommandId.ZOOM_IN, &app);
 		assert(canvas.target.zoom > 1.0f);
+		project.selected = 0;
+		canvas.free_camera();
 		run_command(commands::CommandId.ZOOM_RESET, &app);
-		assert(canvas.target.zoom == 1.0f);
+		assert(canvas.camera_mode == canvas::CameraMode.FREE);
+		project.selected = -1;
+		canvas.target.zoom = 1.0f;
 		canvas.target.target = { 999.0f, 999.0f };
 		run_command(commands::CommandId.MINIMAP_FOCUS, &app);
 		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		canvas.lock_camera();
+		canvas.target.zoom = 2.0f;
+		canvas.target.target = { 999.0f, 999.0f };
+		canvas.block_zoom = true;
+		run_command(commands::CommandId.ZOOM_FIT, &app);
+		assert(canvas.camera_mode == canvas::CameraMode.FREE);
+		assert(canvas.target.target[0] != 999.0f || canvas.target.target[1] != 999.0f);
+		assert(canvas.target.zoom <= 1.0f);
+		float fit_zoom = canvas.target.zoom;
+		run_command(commands::CommandId.ZOOM_IN, &app);
+		assert(canvas.target.zoom > fit_zoom);
+		float zoomed = canvas.target.zoom;
+		run_command(commands::CommandId.ZOOM_OUT, &app);
+		assert(canvas.target.zoom < zoomed);
+		canvas.block_zoom = false;
 		project.destroy();
 	};
 }

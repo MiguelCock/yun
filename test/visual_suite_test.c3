@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 48);
-		assert(VISUAL_STATE_NAMES.len == 48);
+		assert(VISUAL_STATE_COUNT == 50);
+		assert(VISUAL_STATE_NAMES.len == 50);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -39,6 +39,8 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[45].compare_to("grid-custom-dots") == 0);
 		assert(VISUAL_STATE_NAMES[46].compare_to("focus-git-panel") == 0);
 		assert(VISUAL_STATE_NAMES[47].compare_to("focus-connections") == 0);
+		assert(VISUAL_STATE_NAMES[48].compare_to("camera-free") == 0);
+		assert(VISUAL_STATE_NAMES[49].compare_to("multi-select") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
@@ -136,11 +138,13 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.name = "state \"quoted\" \\ line\n",
 			.index = 4,
 			.ui_mode = "move",
+			.camera_mode = "free",
 			.topbar_position = "left",
 			.theme = "yun_dark",
 			.cards = 9,
 			.folders = 1,
 			.selected = 2,
+			.selected_count = 3,
 			.focused = 1,
 			.selected_name = "src/a.c3",
 			.focused_name = "src/b.c3",
@@ -208,6 +212,13 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(ui_mode.compare_to("move") == 0);
+		String? camera_mode = parsed.get_string("camera_mode");
+		if (catch err = camera_mode)
+		{
+			test_support::fail("visual snapshot missing camera_mode");
+			return;
+		}
+		assert(camera_mode.compare_to("free") == 0);
 		String? topbar_position = parsed.get_string("topbar_position");
 		if (catch err = topbar_position)
 		{
@@ -222,11 +233,12 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			return;
 		}
 		assert(theme.compare_to("yun_dark") == 0);
-		int? index    = parsed.get_int("index");
-		int? cards    = parsed.get_int("cards");
-		int? folders  = parsed.get_int("folders");
-		int? selected = parsed.get_int("selected");
-		int? focused  = parsed.get_int("focused");
+		int? index          = parsed.get_int("index");
+		int? cards          = parsed.get_int("cards");
+		int? folders        = parsed.get_int("folders");
+		int? selected       = parsed.get_int("selected");
+		int? selected_count = parsed.get_int("selected_count");
+		int? focused        = parsed.get_int("focused");
 		if (catch err = index)
 		{
 			test_support::fail("visual snapshot missing index");
@@ -247,12 +259,17 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			test_support::fail("visual snapshot missing selected");
 			return;
 		}
+		if (catch err = selected_count)
+		{
+			test_support::fail("visual snapshot missing selected_count");
+			return;
+		}
 		if (catch err = focused)
 		{
 			test_support::fail("visual snapshot missing focused");
 			return;
 		}
-		assert(index == 4 && cards == 9 && folders == 1 && selected == 2 && focused == 1);
+		assert(index == 4 && cards == 9 && folders == 1 && selected == 2 && selected_count == 3 && focused == 1);
 		String? selected_name = parsed.get_string("selected_name");
 		if (catch err = selected_name)
 		{
