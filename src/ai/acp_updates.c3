@@ -1,0 +1,218 @@
+module yun::ai;
+
+import std::collections::object;
+import std::core::dstring;
+
+enum AcpUpdateStatus : int
+{
+	OK,
+	IGNORED,
+	MALFORMED,
+}
+
+fn AcpUpdateStatus acp_parse_text_chunk(Allocator allocator, Object* update, AiEvent* event)
+{
+	Object* content = acp_obj_map(update, "content");
+	if (!content) return AcpUpdateStatus.MALFORMED;
+	String type = "";
+	if (!acp_obj_string(content, "type", &type) || type.len == 0) return AcpUpdateStatus.MALFORMED;
+	if (type.compare_to("text") != 0) return AcpUpdateStatus.IGNORED;
+	String text = "";
+	if (!acp_obj_string(content, "text", &text)) return AcpUpdateStatus.MALFORMED;
+	ai_str_set(&event.text, allocator, text);
+	return AcpUpdateStatus.OK;
+}
+
+fn AcpUpdateStatus acp_parse_tool_call_update(Allocator allocator, Object* update, AiEvent* event)
+{
+	String value = "";
+	if (!acp_obj_string(update, "toolCallId", &value) || value.len == 0) return AcpUpdateStatus.MALFORMED;
+	ai_str_set(&event.tool_call_id, allocator, value);
+	if (acp_obj_string(update, "title", &value)) ai_str_set(&event.tool_title, allocator, value);
+	if (acp_obj_string(update, "kind", &value)) ai_str_set(&event.tool_kind, allocator, value);
+	if (acp_obj_string(update, "status", &value)) ai_str_set(&event.tool_status, allocator, value);
+
+	Object* locations = acp_obj_array(update, "locations");
+	if (locations && locations.get_len() > 0)
+	{
+		Object* location = locations.get_at(0);
+		if (location.is_map() && !location.is_null())
+		{
+			if (acp_obj_string(location, "path", &value) && value.len > 0)
+			{
+				ai_str_set(&event.path, allocator, value);
+			}
+		}
+	}
+
+	Object*? raw_opt = update.get("rawInput");
+	if (try raw = raw_opt)
+	{
+		String command = acp_raw_input_command(allocator, raw);
+		if (command.len > 0) event.command = command;
+		if (event.path.len == 0)
+		{
+			String path = acp_raw_input_path(allocator, raw);
+			if (path.len > 0) event.path = path;
+		}
+	}
+
+	Object* content = acp_obj_array(update, "content");
+	if (content)
+	{
+		sz count = content.get_len();
+		if (count > 64) count = 64;
+		DString text_out;
+		text_out.init(allocator, 64);
+		for (sz i = 0; i < count; i++)
+		{
+			Object* item = content.get_at(i);
+			if (!item.is_map() || item.is_null()) continue;
+			String type = "";
+			if (!acp_obj_string(item, "type", &type)) continue;
+			if (type.compare_to("diff") == 0)
+			{
+				if (acp_obj_string(item, "path", &value) && value.len > 0 && event.path.len == 0)
+				{
+					ai_str_set(&event.path, allocator, value);
+				}
+				continue;
+			}
+			if (type.compare_to("content") != 0) continue;
+			Object* nested = acp_obj_map(item, "content");
+			if (!nested) continue;
+			String nested_type = "";
+			if (!acp_obj_string(nested, "type", &nested_type) || nested_type.compare_to("text") != 0) continue;
+			String text = "";
+			if (!acp_obj_string(nested, "text", &text)) continue;
+			if (text_out.len() > 0) text_out.append_char('\n');
+			text_out.append_string(text);
+		}
+		if (text_out.len() > 0)
+		{
+			event.text = text_out.str_view().copy(allocator);
+		}
+		text_out.free();
+	}
+	return AcpUpdateStatus.OK;
+}
+
+fn AcpUpdateStatus acp_parse_plan(Allocator allocator, Object* update, AiEvent* event)
+{
+	Object* entries = acp_obj_array(update, "entries");
+	if (!entries) return AcpUpdateStatus.MALFORMED;
+	DString out;
+	out.init(allocator, 64);
+	for (sz i = 0; i < entries.get_len(); i++)
+	{
+		Object* entry = entries.get_at(i);
+		if (!entry.is_map() || entry.is_null()) continue;
+		String content = "";
+		if (!acp_obj_string(entry, "content", &content)) continue;
+		String status = "";
+		acp_obj_string(entry, "status", &status);
+		if (out.len() > 0) out.append_char('\n');
+		if (status.len > 0)
+		{
+			out.append_char('[');
+			out.append_string(status);
+			out.append_string("] ");
+		}
+		out.append_string(content);
+	}
+	if (out.len() > 0)
+	{
+		event.text = out.str_view().copy(allocator);
+	}
+	out.free();
+	return AcpUpdateStatus.OK;
+}
+
+fn AcpUpdateStatus acp_parse_usage_update(Allocator allocator, Object* update, AiEvent* event)
+{
+	long used = 0;
+	long size = 0;
+	if (!acp_obj_long(update, "used", &used) || used < 0) return AcpUpdateStatus.MALFORMED;
+	if (!acp_obj_long(update, "size", &size) || size < 0) return AcpUpdateStatus.MALFORMED;
+	event.has_usage = true;
+	event.usage.context_used = (ulong)used;
+	event.usage.context_size = (ulong)size;
+	Object* cost = acp_obj_map(update, "cost");
+	if (cost)
+	{
+		double amount = 0.0;
+		if (acp_obj_double(cost, "amount", &amount)) event.usage.cost_amount = amount;
+		String currency = "";
+		if (acp_obj_string(cost, "currency", &currency)) ai_str_set(&event.usage.cost_currency, allocator, currency);
+	}
+	return AcpUpdateStatus.OK;
+}
+
+fn AcpUpdateStatus acp_parse_session_update(Allocator allocator, Object* params, AiEvent* out)
+{
+	if (!params || !params.is_map() || params.is_null()) return AcpUpdateStatus.MALFORMED;
+	String session_id = "";
+	if (!acp_obj_string(params, "sessionId", &session_id) || session_id.len == 0)
+	{
+		return AcpUpdateStatus.MALFORMED;
+	}
+	Object* update = acp_obj_map(params, "update");
+	if (!update) return AcpUpdateStatus.MALFORMED;
+	String variant = "";
+	if (!acp_obj_string(update, "sessionUpdate", &variant) || variant.len == 0)
+	{
+		return AcpUpdateStatus.MALFORMED;
+	}
+
+	AiEvent event = ai_event_make(AiEventKind.NONE);
+	ai_str_set(&event.session_id, allocator, session_id);
+	AcpUpdateStatus status = AcpUpdateStatus.MALFORMED;
+	if (variant.compare_to("agent_message_chunk") == 0)
+	{
+		event.kind = AiEventKind.TEXT_DELTA;
+		status = acp_parse_text_chunk(allocator, update, &event);
+	}
+	else if (variant.compare_to("agent_thought_chunk") == 0)
+	{
+		event.kind = AiEventKind.THOUGHT_DELTA;
+		status = acp_parse_text_chunk(allocator, update, &event);
+	}
+	else if (variant.compare_to("user_message_chunk") == 0)
+	{
+		event.kind = AiEventKind.USER_DELTA;
+		status = acp_parse_text_chunk(allocator, update, &event);
+	}
+	else if (variant.compare_to("tool_call") == 0)
+	{
+		event.kind = AiEventKind.TOOL_CALL;
+		status = acp_parse_tool_call_update(allocator, update, &event);
+	}
+	else if (variant.compare_to("tool_call_update") == 0)
+	{
+		event.kind = AiEventKind.TOOL_CALL_UPDATE;
+		status = acp_parse_tool_call_update(allocator, update, &event);
+	}
+	else if (variant.compare_to("plan") == 0)
+	{
+		event.kind = AiEventKind.PLAN;
+		status = acp_parse_plan(allocator, update, &event);
+	}
+	else if (variant.compare_to("usage_update") == 0)
+	{
+		event.kind = AiEventKind.USAGE;
+		status = acp_parse_usage_update(allocator, update, &event);
+	}
+	else
+	{
+		event.destroy(allocator);
+		return AcpUpdateStatus.IGNORED;
+	}
+
+	if (status != AcpUpdateStatus.OK)
+	{
+		event.destroy(allocator);
+		return status;
+	}
+	*out = event;
+	return AcpUpdateStatus.OK;
+}
