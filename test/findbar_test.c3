@@ -145,3 +145,41 @@ fn void test_vim_search_origin_selection()
 		assert(b.current_start() == 8);
 	};
 }
+fn void test_vim_search_cancel_restores_query_and_direction()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
+		FindBar b;
+		b.init(tmem);
+		defer b.destroy();
+		b.open_for_direction(find::FindField.QUERY, false);
+		(void)b.append_codepoint('n');
+		(void)b.append_codepoint('e');
+		(void)b.append_codepoint('w');
+		b.close();
+		b.open_for_direction(find::FindField.QUERY, true);
+		(void)b.append_codepoint('o');
+		(void)b.append_codepoint('l');
+		(void)b.append_codepoint('d');
+		assert(b.query_view().compare_to("newold") == 0);
+		assert(b.backward);
+		b.cancel_vim_search();
+		assert(!b.open);
+		assert(b.query_view().compare_to("new") == 0);
+		assert(!b.backward);
+
+		FindBar fresh;
+		fresh.init(tmem);
+		defer fresh.destroy();
+		fresh.open_for_direction(find::FindField.QUERY, false);
+		(void)fresh.append_codepoint('o');
+		(void)fresh.append_codepoint('l');
+		(void)fresh.append_codepoint('d');
+		fresh.cancel_vim_search();
+		assert(!fresh.open);
+		assert(fresh.query_view().len == 0);
+		assert(!fresh.backward);
+	};
+}

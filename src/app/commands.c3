@@ -84,6 +84,29 @@ fn bool vim_save_current(App* app)
 	return true;
 }
 
+fn bool vim_resolve_project_path(App* app, Allocator allocator, String path_arg, String* out_path)
+{
+	if (path_arg.len == 0) return false;
+	if (path_arg[0] == '/' || path_arg[0] == '~' || (path_arg.len > 1 && path_arg[1] == ':'))
+	{
+		String? resolved_opt = project::resolve_path(allocator, path_arg);
+		if (catch err = resolved_opt) return false;
+		*out_path = resolved_opt;
+		return true;
+	}
+	if (app.project.root.len > 0)
+	{
+		Path? joined = ((Path)app.project.root).append(allocator, path_arg);
+		if (catch err = joined) return false;
+		*out_path = (String)joined;
+		return true;
+	}
+	String? resolved_opt = project::resolve_path(allocator, path_arg);
+	if (catch err = resolved_opt) return false;
+	*out_path = resolved_opt;
+	return true;
+}
+
 fn bool vim_write_current(App* app, String path_arg)
 {
 	int index = app.project.focused;
@@ -103,43 +126,7 @@ fn bool vim_write_current(App* app, String path_arg)
 	@pool()
 	{
 		String target = "";
-		bool resolved = true;
-		if (path_arg[0] == '/' || path_arg[0] == '~' || (path_arg.len > 1 && path_arg[1] == ':'))
-		{
-			String? resolved_opt = project::resolve_path(tmem, path_arg);
-			if (catch err = resolved_opt)
-			{
-				resolved = false;
-			}
-			else
-			{
-				target = resolved_opt;
-			}
-		}
-		else if (app.project.root.len > 0)
-		{
-			Path? joined = ((Path)app.project.root).append(tmem, path_arg);
-			if (catch err = joined)
-			{
-				resolved = false;
-			}
-			else
-			{
-				target = (String)joined;
-			}
-		}
-		else
-		{
-			String? resolved_opt = project::resolve_path(tmem, path_arg);
-			if (catch err = resolved_opt)
-			{
-				resolved = false;
-			}
-			else
-			{
-				target = resolved_opt;
-			}
-		}
+		bool resolved = vim_resolve_project_path(app, tmem, path_arg, &target);
 		if (!resolved || target.len == 0)
 		{
 			app.notifier.push("Could not resolve path");
@@ -266,8 +253,8 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 						app.notifier.push("Missing path");
 						return;
 					}
-					String? resolved = project::resolve_path(tmem, cmd.arg);
-					if (catch err = resolved)
+					String resolved = "";
+					if (!vim_resolve_project_path(app, tmem, cmd.arg, &resolved))
 					{
 						app.notifier.push("Could not resolve path");
 						return;

@@ -788,7 +788,6 @@ fn bool State.handle_visual(
 	}
 	if (key == ':' || key == '/' || key == '?' || key == 'n' || key == 'N')
 	{
-		if (key == '/' || key == '?') self.clear_search_pattern();
 		self.remember_visual(table, *anchor, *cursor);
 		self.enter_normal(cursor, anchor);
 		if (key == ':')
@@ -870,12 +869,10 @@ fn bool State.handle_normal(
 			self.request = Request.COMMAND;
 			return false;
 		case '/':
-			self.clear_search_pattern();
 			self.enter_normal(cursor, anchor);
 			self.request = Request.SEARCH_FORWARD;
 			return false;
 		case '?':
-			self.clear_search_pattern();
 			self.enter_normal(cursor, anchor);
 			self.request = Request.SEARCH_BACKWARD;
 			return false;

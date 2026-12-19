@@ -1985,8 +1985,9 @@ fn void test_search_repeat_word_mode_and_requests()
 		assert(h.state.take_request() == Request.SEARCH_NEXT);
 		(void)h.send("/");
 		assert(h.state.take_request() == Request.SEARCH_FORWARD);
-		assert(!h.state.last_search_valid);
-		assert(h.state.search_pattern.len == 0);
+		assert(h.state.last_search_valid);
+		assert(h.state.search_pattern.compare_to("new") == 0);
+		assert(!h.state.search_word_mode);
 		assert(h.cursor_valid());
 	};
 }

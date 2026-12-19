@@ -339,3 +339,107 @@ fn void test_vim_command_relative_completion_uses_project_root()
 		assert(saved.compare_to("new content") == 0);
 	};
 }
+fn void test_vim_command_edit_relative_uses_project_root()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-edit-root");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "opened.txt", "opened content");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		canvas::Canvas canvas = { };
+		canvas.init();
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		UiMode mode       = UiMode.MOVE;
+		UiMode saved_mode = UiMode.MOVE;
+		App app = {
+			.project = &p,
+			.canvas = &canvas,
+			.notifier = &notifier,
+			.metrics = editor::default_metrics(),
+			.ui_mode = &mode,
+			.focus_saved_mode = &saved_mode,
+		};
+		vim_command::CommandLine line;
+		line.init(mem);
+		defer line.destroy();
+		line.set_root((String)tmp.path);
+		line.show();
+		line.set_text("e op");
+		line.complete();
+		assert(line.text_view().compare_to("e opened.txt") == 0);
+		run_vim_command(&app, &line);
+		assert(p.focused >= 0);
+		FileCard* card = p.focused_card();
+		assert(card != null && card.buffer != null);
+		assert(((String)card.path).compare_to((String)file_path) == 0);
+		String content = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(content.compare_to("opened content") == 0);
+		assert(mode == UiMode.EDIT);
+	};
+}
+
+fn void test_vim_search_cancel_restores_repeat_and_clears_fresh()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-search-cancel");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "search.txt", "old new new old");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		canvas::Canvas canvas = { };
+		canvas.init();
+		findbar::FindBar bar;
+		bar.init(tmem);
+		defer bar.destroy();
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		App app = {
+			.project = &p,
+			.canvas = &canvas,
+			.notifier = &notifier,
+			.find_bar = &bar,
+			.metrics = editor::default_metrics(),
+		};
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		vim_open_search(&app, false);
+		(void)bar.append_codepoint('o');
+		(void)bar.append_codepoint('l');
+		(void)bar.append_codepoint('d');
+		bar.cancel_vim_search();
+		assert(bar.query_view().len == 0);
+		vim_repeat_search(&app, false);
+		assert(card.cursor == 0);
+
+		bar.open_for_direction(find::FindField.QUERY, false);
+		(void)bar.append_codepoint('n');
+		(void)bar.append_codepoint('e');
+		(void)bar.append_codepoint('w');
+		vim_sync_search_state(&app);
+		bar.close();
+		card.cursor = 4;
+		vim_open_search(&app, false);
+		(void)bar.append_codepoint('o');
+		(void)bar.append_codepoint('l');
+		(void)bar.append_codepoint('d');
+		bar.cancel_vim_search();
+		assert(bar.query_view().compare_to("new") == 0);
+		assert(!bar.backward);
+		card.cursor = 4;
+		vim_repeat_search(&app, false);
+		assert(card.cursor == 8);
+	};
+}

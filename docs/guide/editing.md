@@ -71,7 +71,9 @@ work outside the editor.
   repeat the last search (find-bar query or `*`/`#` keyword pattern), and
   `* #` keyword search under the cursor. Enter commits `/` forward to the next
   match at/after the cursor and `?` backward to the previous match (wrapping);
-  Esc cancels without moving the cursor. Adjacent `dt`/`dT` behaves like Vim's
+  Esc cancels without moving the cursor and restores the previous query and
+  Vim search state, so `n`/`N` repeats the prior search or is a no-op if none.
+  Adjacent `dt`/`dT` behaves like Vim's
   zero-motion delete and removes the character under the cursor. Arrows,
   `Home`/`End`, and `Backspace` act as motions, including with a pending
   operator; pending `g` cancels cleanly. `H`, `M`, and `L` are not implemented
@@ -109,7 +111,8 @@ work outside the editor.
 - **Ex commands**: `:w` saves the current file; `:w path` writes a copy to an
   absolute path or a path relative to the project root; `:q` closes the card
   and prompts on unsaved changes; `:q!` force-discards and closes without a
-  prompt; `:wq`/`:x`; `:e path`/`:edit path`; literal substitutions
+  prompt; `:wq`/`:x`; `:e path`/`:edit path` (relative paths resolve from the
+  project root, like `:w path`; absolute paths are unaffected); literal substitutions
   `:s/old/new/[g]` with ranges `%`, `.`, `$`, line numbers, and `a,b` or `.,$`
   (for example `:%s/foo/bar/g`). Substitutions are single undo groups and
   leave the cursor on a UTF-8 character boundary. The command line supports

@@ -63,12 +63,22 @@ snapshot after-save
 type "cc"
 wait 1
 assert state vim_mode insert
-type "old new new"
+type "old new new old"
 wait 1
 key press esc
 wait 1
 assert state vim_mode normal
 type "0"
+wait 1
+assert state vim_cursor 0
+type "/"
+wait 1
+type "old"
+wait 1
+key press esc
+wait 1
+assert state vim_cursor 0
+type "n"
 wait 1
 assert state vim_cursor 0
 type "/"
@@ -89,13 +99,12 @@ wait 2
 assert state vim_cursor 4
 type "/"
 wait 1
-key press backspace
-key press backspace
-key press backspace
-wait 1
-type "new"
+type "old"
 wait 1
 key press esc
 wait 1
 assert state vim_cursor 4
+type "n"
+wait 1
+assert state vim_cursor 8
 quit

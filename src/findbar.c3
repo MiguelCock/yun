@@ -37,6 +37,9 @@ struct FindBar
 	Allocator allocator;
 	bool consumed;
 	usz origin;
+	char[FIELD_MAX + 1] saved_query;
+	int saved_query_len;
+	bool saved_backward;
 }
 
 fn void FindBar.init(&self, Allocator allocator)
@@ -59,6 +62,9 @@ fn void FindBar.init(&self, Allocator allocator)
 	self.vim_search = false;
 	self.consumed = false;
 	self.origin = 0;
+	self.saved_query_len = 0;
+	self.saved_query[0] = 0;
+	self.saved_backward = false;
 }
 
 fn void FindBar.destroy(&self)
@@ -77,11 +83,23 @@ fn void FindBar.open_for(&self, find::FindField field)
 
 fn void FindBar.open_for_direction(&self, find::FindField field, bool backward)
 {
+	self.saved_query_len = self.query_len;
+	for (int i = 0; i <= self.query_len; i++) self.saved_query[i] = self.query[i];
+	self.saved_backward = self.backward;
 	self.open = true;
 	self.field = field;
 	self.needs_search = true;
 	self.backward = backward;
 	self.vim_search = true;
+}
+
+fn void FindBar.cancel_vim_search(&self)
+{
+	for (int i = 0; i < self.saved_query_len; i++) self.query[i] = self.saved_query[i];
+	self.query_len = self.saved_query_len;
+	self.query[self.query_len] = 0;
+	self.backward = self.saved_backward;
+	self.close();
 }
 
 fn void FindBar.close(&self)
@@ -298,7 +316,14 @@ fn int FindBar.update(
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		self.close();
+		if (self.vim_search)
+		{
+			self.cancel_vim_search();
+		}
+		else
+		{
+			self.close();
+		}
 		return -1;
 	}
 	if (self.vim_search && (rl::is_key_pressed(
