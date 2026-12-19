@@ -167,6 +167,7 @@ expected=(
 	focus-connections
 	camera-free
 	multi-select
+	console-shell
 )
 
 for name in "${expected[@]}"; do

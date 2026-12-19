@@ -154,6 +154,7 @@ enum CommandId
 	CONSOLE_WORD_RIGHT,
 	CONSOLE_DELETE_WORD_BACK,
 	CONSOLE_DELETE_WORD_FORWARD,
+	CONSOLE_FOCUS_PATH,
 	TOGGLE_CONNECTIONS,
 	TOGGLE_ARROWS_OVERLAY,
 	PROJECT_DATA,
@@ -1200,6 +1201,14 @@ const CommandDef[] COMMAND_DEFS = {
 		.in_top_bar = false,
 		.contexts = CTX_CONSOLE,
 		.repeat = true,
+	},
+	{
+		.id = CommandId.CONSOLE_FOCUS_PATH,
+		.description = "Edit the console working directory path.",
+		.label = "Focus Console Path",
+		.shortcut = "Ctrl+Shift+L",
+		.in_top_bar = false,
+		.contexts = CTX_CONSOLE,
 	},
 	{
 		.id = CommandId.TOGGLE_CONNECTIONS,

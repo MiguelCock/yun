@@ -16,14 +16,24 @@ fn void ConsolePanel.update_mouse(
 {
 	self.focus_requested = false;
 	if (!self.visible) return;
-	if (self.has_selection && console.buffer.first != self.sel_first_line) self.clear_selection();
+	if (self.has_selection && !console.terminal_active && console.buffer.first != self.sel_first_line)
+	{
+		self.clear_selection();
+	}
 	Rect panel  = self.rect();
 	Rect header = self.header_rect();
-	Rect input  = self.input_rect();
-	Rect output = self.output_rect();
+	Rect output = console.terminal_active ? self.terminal_rect() : self.output_rect();
 
 	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
+		if (ui::pointer_in(self.path_rect(), mouse))
+		{
+			if (!self.path_editing) self.start_path_edit(console);
+			self.focus_requested = true;
+			return;
+		}
+		self.clear_path_edit();
+		console.clear_cwd_error();
 		int tab = console_tab_at(manager, header, mouse);
 		if (tab >= 0)
 		{

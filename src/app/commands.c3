@@ -275,9 +275,28 @@ fn void run_profile(App* app, config::RunProfile* profile)
 		{
 			env.push({ .key = profile.env[i].key, .value = profile.env[i].value });
 		}
-		String wrapped = console::console_profile_command(tmem, profile.cwd, env.entries[0:env.len()], profile.command);
+		String workdir = console::console_profile_workdir(tmem, (String)app.project.root, console.cwd, profile.cwd);
+		bool terminal_shell = console.terminal_active && console.pty.running;
+		String wrapped = terminal_shell
+			? console::console_profile_command_for_shell(
+				tmem,
+				console.shell,
+				workdir,
+				env.entries[0:env.len()],
+				profile.command
+			)
+			: console::console_profile_command(tmem, workdir, env.entries[0:env.len()], profile.command);
 		String display = string::format(tmem, "%s: %s", profile.name, profile.command);
-		(void)console.run_display(display, wrapped);
+		if (terminal_shell)
+		{
+			console.pty.write(wrapped);
+			console.pty.write("\r");
+			app.console_panel.pinned = app.console_panel.auto_scroll;
+		}
+		else
+		{
+			(void)console.run_display(display, wrapped);
+		}
 	};
 	app.console_panel.pinned = app.console_panel.auto_scroll;
 }
@@ -1127,6 +1146,16 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.CONSOLE_LEAVE_FOCUS:
 			{
 				leave_console(app);
+				return;
+			}
+		case commands::CommandId.CONSOLE_FOCUS_PATH:
+			{
+				focus_console(app);
+				sync_app_console(app);
+				if (app.console_panel && app.console)
+				{
+					app.console_panel.start_path_edit(app.console);
+				}
 				return;
 			}
 		case commands::CommandId.CONSOLE_NEW_SESSION:

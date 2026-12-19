@@ -32,6 +32,7 @@ struct ConsoleSettings
 	bool persist_history;
 	bool restore_sessions;
 	bool pty;
+	String shell;
 }
 
 const ConsoleSettings DEFAULT_SETTINGS = {
@@ -49,7 +50,8 @@ const ConsoleSettings DEFAULT_SETTINGS = {
 	.notify = ConsoleNotify.FAILURE,
 	.persist_history = true,
 	.restore_sessions = true,
-	.pty = false,
+	.pty = PTY_SUPPORTED,
+	.shell = "",
 };
 
 ConsoleSettings g_console_settings = DEFAULT_SETTINGS;
@@ -71,6 +73,8 @@ fn void set_settings(ConsoleSettings settings)
 	if (settings.panel_height > 2000.0f) settings.panel_height = 2000.0f;
 	if (settings.wheel_lines < 1) settings.wheel_lines = 1;
 	if (settings.wheel_lines > 20) settings.wheel_lines = 20;
+	settings.shell = console_trim(settings.shell);
+	if (!PTY_SUPPORTED) settings.pty = false;
 	g_console_settings = settings;
 }
 
@@ -90,7 +94,13 @@ struct Console
 	ConsolePty pty;
 	bool pty_enabled;
 	bool terminal_active;
+	bool pty_failed;
+	bool pty_ended;
 	String root;
+	String cwd;
+	String title;
+	String shell;
+	String cwd_error;
 }
 
 fn void Console.init(&self, Allocator allocator)
@@ -104,7 +114,13 @@ fn void Console.init(&self, Allocator allocator)
 	self.pty.init(allocator);
 	self.pty_enabled = false;
 	self.terminal_active = false;
+	self.pty_failed = false;
+	self.pty_ended = false;
 	self.root = "";
+	self.cwd = "";
+	self.title = "";
+	self.shell = "";
+	self.cwd_error = "";
 }
 
 fn void Console.set_root(&self, String root)
@@ -113,10 +129,95 @@ fn void Console.set_root(&self, String root)
 	self.runner.stop(&self.buffer);
 	self.pty.stop();
 	self.terminal_active = false;
+	self.pty_failed = false;
+	self.pty_ended = false;
 	self.buffer.clear();
 	self.history.clear();
 	if (self.root.len > 0) self.root.free(self.allocator);
 	self.root = root.len > 0 ? root.copy(self.allocator) : "";
+	if (self.cwd.len > 0) self.cwd.free(self.allocator);
+	self.cwd = self.root.len > 0 ? self.root.copy(self.allocator) : "";
+	if (self.title.len > 0) self.title.free(self.allocator);
+	self.title = "";
+	self.clear_cwd_error();
+}
+
+fn void Console.clear_cwd_error(&self)
+{
+	if (self.cwd_error.len > 0) self.cwd_error.free(self.allocator);
+	self.cwd_error = "";
+}
+
+fn void Console.set_cwd_error(&self, String message)
+{
+	if (self.cwd_error.len > 0) self.cwd_error.free(self.allocator);
+	self.cwd_error = message.len > 0 ? message.copy(self.allocator) : "";
+}
+
+fn void Console.set_cwd_internal(&self, String path)
+{
+	if (self.cwd.len > 0 && self.cwd.compare_to(path) == 0) return;
+	if (self.cwd.len > 0) self.cwd.free(self.allocator);
+	self.cwd = path.len > 0 ? path.copy(self.allocator) : "";
+}
+
+fn void Console.restore_cwd(&self, String saved)
+{
+	String? resolved = console_existing_cwd(tmem, saved);
+	if (try value = resolved)
+	{
+		self.set_cwd_internal(value);
+		return;
+	}
+	String fallback = self.root.len > 0 ? self.root : "";
+	self.set_cwd_internal(fallback);
+}
+
+fn void Console.restore_title(&self, String saved)
+{
+	if (self.title.len > 0) self.title.free(self.allocator);
+	self.title = saved.len > 0 ? saved.copy(self.allocator) : "";
+}
+
+fn void Console.apply_shell_cwd(&self, String path)
+{
+	String? resolved = console_existing_cwd(tmem, path);
+	if (catch err = resolved) return;
+	self.set_cwd_internal(resolved);
+}
+
+fn void Console.apply_shell_title(&self, String title)
+{
+	String trimmed = console_trim(title);
+	if (self.title.len > 0 && self.title.compare_to(trimmed) == 0) return;
+	if (self.title.len > 0) self.title.free(self.allocator);
+	self.title = trimmed.len > 0 ? trimmed.copy(self.allocator) : "";
+}
+
+fn bool Console.change_cwd(&self, String input)
+{
+	String? resolved = console_resolve_cwd(tmem, self.root, self.cwd, input);
+	if (catch err = resolved)
+	{
+		String shown = console_trim(input);
+		self.set_cwd_error(shown.len > 0 ? string::format(tmem, "Not a directory: %s", shown) : "Path cannot be empty");
+		return false;
+	}
+	String target = resolved;
+	self.set_cwd_internal(target);
+	self.clear_cwd_error();
+	if (self.pty.running && self.pty_enabled)
+	{
+		String shell   = self.shell.len > 0 ? self.shell : console_resolve_shell(tmem, g_console_settings.shell);
+		String command = console_cd_command(tmem, shell, target);
+		self.pty.write(command);
+	}
+	return true;
+}
+
+fn bool Console.should_use_terminal(&self)
+{
+	return self.pty_enabled && PTY_SUPPORTED && !self.pty_failed && !self.pty_ended;
 }
 
 fn String console_profile_command(Allocator allocator, String cwd, ConsoleEnvVar[] env, String command)
@@ -156,7 +257,8 @@ fn bool Console.run_display(&self, String display, String command)
 		self.buffer.flush();
 		return false;
 	}
-	return self.runner.start_display(&self.buffer, self.root, command, display);
+	String cwd = self.cwd.len > 0 ? self.cwd : self.root;
+	return self.runner.start_display(&self.buffer, cwd, command, display);
 }
 
 fn bool Console.run(&self, String command)
@@ -166,17 +268,41 @@ fn bool Console.run(&self, String command)
 
 fn bool Console.start_terminal(&self, int cols, int rows)
 {
-	if (!self.pty_enabled) return false;
+	if (!self.should_use_terminal()) return false;
 	if (self.pty.running)
 	{
 		self.terminal_active = true;
 		return true;
 	}
-	if (!self.pty.start(self.root, cols, rows)) return false;
+	if (self.root.len == 0)
+	{
+		self.pty_failed = true;
+		self.terminal_active = false;
+		return false;
+	}
+	String shell = console_resolve_shell(self.allocator, g_console_settings.shell);
+	String cwd   = self.cwd.len > 0 ? self.cwd : self.root;
+	self.terminal.hard_reset();
+	self.buffer.clear();
+	if (!self.pty.start_shell(cwd, shell, cols, rows))
+	{
+		shell.free(self.allocator);
+		self.pty_failed = true;
+		self.terminal_active = false;
+		self.buffer.append_stderr(self.pty.error.len > 0 ? self.pty.error : "Could not start the terminal shell");
+		self.buffer.append_stderr("\n");
+		self.buffer.flush();
+		return false;
+	}
+	if (self.shell.len > 0) self.shell.free(self.allocator);
+	self.shell = shell;
+	if (self.title.len > 0) self.title.free(self.allocator);
+	self.title = "";
 	self.terminal_active = true;
 	self.terminal.resize(cols, rows);
 	self.runner.status = ConsoleStatus.RUNNING;
 	self.runner.exit_code = 0;
+	self.runner.kill_requested = false;
 	return true;
 }
 
@@ -193,11 +319,18 @@ fn bool Console.submit(&self)
 
 fn void Console.apply_settings(&self, ConsoleSettings settings)
 {
-	self.pty_enabled = settings.pty;
+	bool next_pty = settings.pty && PTY_SUPPORTED;
+	if (!self.pty_enabled && next_pty)
+	{
+		self.pty_failed = false;
+		self.pty_ended = false;
+	}
+	self.pty_enabled = next_pty;
 	if (!self.pty_enabled)
 	{
 		self.terminal_active = false;
 		self.pty.stop();
+		self.pty_ended = false;
 	}
 	self.buffer.set_limits(settings.max_lines, (usz)settings.max_output_kb * 1024);
 	self.buffer.set_render_ansi(settings.ansi_colors);
@@ -222,18 +355,58 @@ fn bool Console.take_notify(&self, int* exit_code, ConsoleStatus* status)
 	return true;
 }
 
+fn void Console.sync_terminal_state(&self)
+{
+	if (self.terminal.cwd_changed)
+	{
+		self.terminal.cwd_changed = false;
+		self.apply_shell_cwd(self.terminal.cwd);
+	}
+	if (self.terminal.title_changed)
+	{
+		self.terminal.title_changed = false;
+		self.apply_shell_title(self.terminal.title);
+	}
+	if (self.terminal.has_response())
+	{
+		@pool()
+		{
+			String response = self.terminal.take_response(tmem);
+			if (response.len > 0) self.pty.write(response);
+		};
+	}
+	$if env::LINUX:
+		@pool()
+		{
+			String proc_cwd = "";
+			if (self.pty.child_cwd(tmem, &proc_cwd) && proc_cwd.len > 0)
+			{
+				if (self.cwd.len == 0 || self.cwd.compare_to(proc_cwd) != 0)
+				{
+					self.apply_shell_cwd(proc_cwd);
+				}
+			}
+		};
+	$endif
+}
+
 fn void Console.pump(&self)
 {
 	if (self.pty_enabled && self.pty.running)
 	{
 		self.pty.flush_pending();
 		char[4096] buffer;
-		while (true)
+		int budget = PUMP_BUDGET;
+		while (budget > 0)
 		{
-			usz count = self.pty.read(buffer[0:buffer.len]);
+			usz want  = (usz)budget < buffer.len ? (usz)budget : buffer.len;
+			usz count = self.pty.read(buffer[0:want]);
 			if (count == 0) break;
 			self.terminal.feed((String)buffer[0:count]);
+			budget -= (int)count;
 		}
+		self.pty.flush_pending();
+		self.sync_terminal_state();
 		int exit_code = 0;
 		if (self.pty.poll_exit(&exit_code))
 		{
@@ -243,6 +416,14 @@ fn void Console.pump(&self)
 			self.runner.notify_code = exit_code;
 			self.runner.notify_status = self.runner.status;
 			self.terminal_active = false;
+			self.pty_ended = true;
+			@pool()
+			{
+				String message = self.runner.status == ConsoleStatus.KILLED
+					? "Shell stopped\n"
+					: string::format(tmem, "Shell exited (%d)\n", (long)exit_code);
+				self.buffer.append_stderr(message);
+			};
 			self.buffer.flush();
 		}
 		return;
@@ -254,7 +435,7 @@ fn void Console.resize_terminal(&self, int cols, int rows)
 {
 	if (!self.pty_enabled) return;
 	self.terminal.resize(cols, rows);
-	self.pty.resize(cols, rows);
+	if (self.pty.running) self.pty.resize(cols, rows);
 }
 
 fn bool Console.running(&self)
@@ -269,6 +450,7 @@ fn void Console.kill(&self)
 		self.pty.stop();
 		self.runner.status = ConsoleStatus.KILLED;
 		self.runner.exit_code = -1;
+		self.runner.kill_requested = true;
 		self.runner.notify_pending = true;
 		self.runner.notify_code = -1;
 		self.runner.notify_status = ConsoleStatus.KILLED;
@@ -281,6 +463,10 @@ fn void Console.kill(&self)
 fn void Console.clear(&self)
 {
 	self.buffer.clear();
+	if (self.terminal_active)
+	{
+		self.terminal.clear_screen();
+	}
 }
 
 fn void Console.destroy(&self)
@@ -294,4 +480,11 @@ fn void Console.destroy(&self)
 	self.history.destroy();
 	if (self.root.len > 0) self.root.free(self.allocator);
 	self.root = "";
+	if (self.cwd.len > 0) self.cwd.free(self.allocator);
+	self.cwd = "";
+	if (self.title.len > 0) self.title.free(self.allocator);
+	self.title = "";
+	if (self.shell.len > 0) self.shell.free(self.allocator);
+	self.shell = "";
+	self.clear_cwd_error();
 }

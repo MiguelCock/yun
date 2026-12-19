@@ -254,6 +254,8 @@ fn String command_name(CommandId id)
 			return "console_delete_word_back";
 		case CommandId.CONSOLE_DELETE_WORD_FORWARD:
 			return "console_delete_word_forward";
+		case CommandId.CONSOLE_FOCUS_PATH:
+			return "console_focus_path";
 		case CommandId.TOGGLE_CONNECTIONS:
 			return "toggle_connections";
 		case CommandId.TOGGLE_ARROWS_OVERLAY:

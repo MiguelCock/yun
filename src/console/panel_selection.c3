@@ -63,6 +63,19 @@ fn void console_word_range(String text, usz offset, usz* start, usz* end)
 	*end = e;
 }
 
+fn usz console_terminal_offset_at_column(ConsoleTerminal* terminal, int logical_line, int column)
+{
+	if (column <= 0) return 0;
+	usz offset = 0;
+	for (int x = 0; x < column && x < terminal.cols; x++)
+	{
+		TermCell* cell = terminal.logical_cell(logical_line, x);
+		if (!cell || cell.width == 2 || cell.len == 0) continue;
+		offset += (usz)cell.len;
+	}
+	return offset;
+}
+
 fn void ConsolePanel.clear_selection(&self)
 {
 	self.selecting = false;
@@ -83,7 +96,17 @@ fn bool ConsolePanel.selection_range(
 )
 {
 	if (!self.has_selection) return false;
-	if (console.buffer.first != self.sel_first_line)
+	if (console.terminal_active)
+	{
+		int total = console.terminal.logical_line_count();
+		if (self.sel_anchor_line < 0 || self.sel_anchor_line >= (sz)total || self.sel_cursor_line < 0
+			|| self.sel_cursor_line >= (sz)total)
+		{
+			self.clear_selection();
+			return false;
+		}
+	}
+	else if (console.buffer.first != self.sel_first_line)
 	{
 		self.clear_selection();
 		return false;
@@ -105,6 +128,14 @@ fn bool ConsolePanel.selection_range(
 		*end_offset = self.sel_anchor_offset;
 	}
 	if (*start_line == *end_line && *start_offset == *end_offset) return false;
+	if (console.terminal_active)
+	{
+		usz start_len = console.terminal.line_byte_len((int)*start_line);
+		usz end_len   = console.terminal.line_byte_len((int)*end_line);
+		if (*start_offset > start_len) *start_offset = start_len;
+		if (*end_offset > end_len) *end_offset = end_len;
+		return true;
+	}
 	ConsoleLine* line = console.buffer.line_at(*start_line);
 	if (!line) return false;
 	if (*start_offset > line.text.len) *start_offset = line.text.len;
@@ -116,7 +147,7 @@ fn bool ConsolePanel.selection_range(
 
 fn int ConsolePanel.line_at_mouse(&self, Console* console, EditorMetrics metrics, RLVector2 mouse, Rect output)
 {
-	int count = (int)console.buffer.line_count();
+	int count = console.terminal_active ? console.terminal.logical_line_count() : (int)console.buffer.line_count();
 	if (count == 0) return -1;
 	int scroll = self.scroll_for(console, metrics);
 	float rel  = (mouse[1] - output.y) / metrics.line_height;
@@ -129,6 +160,42 @@ fn int ConsolePanel.line_at_mouse(&self, Console* console, EditorMetrics metrics
 
 fn void ConsolePanel.begin_selection(&self, Console* console, EditorMetrics metrics, RLVector2 mouse, bool double_click)
 {
+	if (console.terminal_active)
+	{
+		Rect area = self.terminal_rect();
+		int line  = self.line_at_mouse(console, metrics, mouse, area);
+		if (line < 0) return;
+		int cols = terminal_cols(area, metrics);
+		int col  = metrics.char_width > 0.0f ? (int)((mouse[0] - area.x) / metrics.char_width) : 0;
+		if (col < 0) col = 0;
+		if (col > cols) col = cols;
+		usz offset = console_terminal_offset_at_column(&console.terminal, line, col);
+		self.sel_first_line = 0;
+		self.sel_anchor_line = line;
+		self.sel_anchor_offset = offset;
+		self.sel_cursor_line = line;
+		self.sel_cursor_offset = offset;
+		if (double_click)
+		{
+			usz start = 0;
+			usz end   = 0;
+			@pool()
+			{
+				String text = console.terminal.line_text_copy(tmem, line);
+				console_word_range(text, offset, &start, &end);
+			};
+			self.sel_anchor_offset = start;
+			self.sel_cursor_offset = end;
+			self.has_selection = start != end;
+			self.selecting = false;
+		}
+		else
+		{
+			self.has_selection = false;
+			self.selecting = true;
+		}
+		return;
+	}
 	Rect output = self.output_rect();
 	int line    = self.line_at_mouse(console, metrics, mouse, output);
 	if (line < 0) return;
@@ -160,6 +227,21 @@ fn void ConsolePanel.begin_selection(&self, Console* console, EditorMetrics metr
 
 fn void ConsolePanel.update_selection(&self, Console* console, EditorMetrics metrics, RLVector2 mouse)
 {
+	if (console.terminal_active)
+	{
+		Rect area = self.terminal_rect();
+		int line  = self.line_at_mouse(console, metrics, mouse, area);
+		if (line < 0) return;
+		int cols = terminal_cols(area, metrics);
+		int col  = metrics.char_width > 0.0f ? (int)((mouse[0] - area.x) / metrics.char_width) : 0;
+		if (col < 0) col = 0;
+		if (col > cols) col = cols;
+		self.sel_cursor_line = line;
+		self.sel_cursor_offset = console_terminal_offset_at_column(&console.terminal, line, col);
+		self.has_selection = self.sel_anchor_line != self.sel_cursor_line
+			|| self.sel_anchor_offset != self.sel_cursor_offset;
+		return;
+	}
 	Rect output = self.output_rect();
 	int line    = self.line_at_mouse(console, metrics, mouse, output);
 	if (line < 0) return;
@@ -174,6 +256,7 @@ fn void ConsolePanel.update_selection(&self, Console* console, EditorMetrics met
 
 fn String ConsolePanel.selection_text(&self, Console* console, Allocator allocator)
 {
+	if (console.terminal_active) return self.terminal_selection_text(console, allocator);
 	sz start_line;
 	usz start_offset;
 	sz end_line;
@@ -188,6 +271,33 @@ fn String ConsolePanel.selection_text(&self, Console* console, Allocator allocat
 		usz a = i == start_line ? start_offset : 0;
 		usz b = i == end_line ? end_offset : line.text.len;
 		if (b > a) out.append_string(line.text[a:b - a]);
+		if (i != end_line) out.append_char('\n');
+	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
+}
+
+fn String ConsolePanel.terminal_selection_text(&self, Console* console, Allocator allocator)
+{
+	sz start_line;
+	usz start_offset;
+	sz end_line;
+	usz end_offset;
+	if (!self.selection_range(console, &start_line, &start_offset, &end_line, &end_offset)) return "";
+	DString out;
+	out.init(allocator);
+	for (sz i = start_line; i <= end_line; i++)
+	{
+		@pool()
+		{
+			String line = console.terminal.line_text_copy(tmem, (int)i);
+			usz a       = i == start_line ? start_offset : 0;
+			usz b       = i == end_line ? end_offset : line.len;
+			if (a > line.len) a = line.len;
+			if (b > line.len) b = line.len;
+			if (b > a) out.append_string(line[a:b - a]);
+		};
 		if (i != end_line) out.append_char('\n');
 	}
 	String result = out.str_view().copy(allocator);
@@ -211,6 +321,15 @@ fn void ConsolePanel.copy_selection_or_all(&self, Console* console)
 
 fn void ConsolePanel.copy_output(&self, Console* console)
 {
+	if (console.terminal_active)
+	{
+		@pool()
+		{
+			String text = console.terminal.copy_all_text(tmem);
+			rl::set_clipboard_text(text.zstr_tcopy());
+		};
+		return;
+	}
 	DString out;
 	out.init(mem);
 	for (sz i = 0; i < console.buffer.line_count(); i++)

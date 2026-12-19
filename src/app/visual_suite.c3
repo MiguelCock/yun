@@ -7,6 +7,7 @@ import std::io;
 import std::io::file;
 import std::io::path;
 import std::math::geometry;
+import std::os::env;
 import yun::canvas;
 import yun::commands;
 import yun::console;
@@ -71,6 +72,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"focus-connections",
 	"camera-free",
 	"multi-select",
+	"console-shell",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -542,6 +544,8 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 	s.set_bool(settings::SettingId.CANVAS_SMOOTHING, false, settings::SettingLayer.GLOBAL);
 	s.set_bool(settings::SettingId.LSP_ENABLED, false, settings::SettingLayer.GLOBAL);
 	s.set_bool(settings::SettingId.MODS_ENABLED, false, settings::SettingLayer.GLOBAL);
+	s.set_bool(settings::SettingId.CONSOLE_PTY, false, settings::SettingLayer.GLOBAL);
+	s.set_string(settings::SettingId.CONSOLE_SHELL, "", settings::SettingLayer.GLOBAL);
 	s.set_int(settings::SettingId.GIT_DEBOUNCE_MS, 0, settings::SettingLayer.GLOBAL);
 	s.mark_all_changed();
 	config.lsp_enabled = false;
@@ -564,7 +568,8 @@ fn void visual_suite_close(App* app)
 	app.settings_panel.page = settings::SettingPage.GENERAL;
 	app.settings_panel.scope = settings::SettingLayer.GLOBAL;
 	app.settings_panel.skin_surface = skin::SurfaceId.APP;
-	app.config.settings.clear(settings::SettingId.CONSOLE_PTY, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.CONSOLE_PTY, false, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_string(settings::SettingId.CONSOLE_SHELL, "", settings::SettingLayer.GLOBAL);
 	app.config.settings.clear(settings::SettingId.EDITOR_VIM_MODE, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.CANVAS_GRID_STYLE, "lines", settings::SettingLayer.GLOBAL);
 	app.config.settings.clear(settings::SettingId.CANVAS_GRID_LINE_WIDTH, settings::SettingLayer.GLOBAL);
@@ -886,6 +891,13 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			app.bar.expand[1] = 1.0f;
 		case 15:
 			app.config.settings.set_bool(settings::SettingId.CONSOLE_PTY, true, settings::SettingLayer.GLOBAL);
+			$if !env::WIN32:
+				app.config.settings.set_string(
+					settings::SettingId.CONSOLE_SHELL,
+					"/bin/sh",
+					settings::SettingLayer.GLOBAL
+				);
+			$endif
 			set_console_settings(app.config);
 			app.console_manager.apply_settings(console::settings());
 			app.console_manager.open();
@@ -1292,6 +1304,33 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.camera.zoom = zoom;
 				app.canvas.target.zoom = zoom;
 			}
+		case 50:
+			app.config.settings.set_bool(settings::SettingId.CONSOLE_PTY, true, settings::SettingLayer.GLOBAL);
+			$if !env::WIN32:
+				app.config.settings.set_string(
+					settings::SettingId.CONSOLE_SHELL,
+					"/bin/sh",
+					settings::SettingLayer.GLOBAL
+				);
+			$endif
+			set_console_settings(app.config);
+			app.console_manager.apply_settings(console::settings());
+			app.console_manager.open();
+			focus_console(app);
+			g_visual.terminal_sent = false;
+			if (app.console_manager.active_console())
+			{
+				Console* terminal_console = app.console_manager.active_console();
+				@pool()
+				{
+					terminal_console.restore_cwd(string::format(tmem, "%s/src", (String)project.root));
+				};
+				if (!terminal_console.start_terminal(80, 24)) return false;
+			}
+			else
+			{
+				return false;
+			}
 	}
 	return true;
 }
@@ -1342,6 +1381,19 @@ fn bool visual_terminal_ready(App* app)
 	{
 		String text = terminal_console.terminal.copy_text(tmem);
 		ready = text.contains("Yun terminal ready") && visual_string_count(text, "$") >= 2;
+	};
+	return ready;
+}
+
+fn bool visual_shell_ready(App* app)
+{
+	Console* terminal_console = app.console_manager.active_console();
+	if (!terminal_console || !terminal_console.pty.running) return false;
+	bool ready = false;
+	@pool()
+	{
+		String text = terminal_console.terminal.copy_text(tmem);
+		ready = text.contains("Yun shell ready") && visual_string_count(text, "$") >= 2;
 	};
 	return ready;
 }
@@ -1398,6 +1450,7 @@ fn bool visual_state_ready(App* app, int state)
 	if (app.symbols.auto_scan && app.symbols.scanning) return false;
 	if (state == 7 && !visual_symbols_ready(app)) return false;
 	if (state == 15 && !visual_terminal_ready(app)) return false;
+	if (state == 50 && !visual_shell_ready(app)) return false;
 	return true;
 }
 
@@ -1504,7 +1557,7 @@ fn void visual_suite_tick(App* app, project::Project* project)
 	if (!g_visual.active) return;
 	visual_suite_park_pointer();
 	g_visual.frame++;
-	if (g_visual.state == 15 && !g_visual.terminal_sent)
+	if ((g_visual.state == 15 || g_visual.state == 50) && !g_visual.terminal_sent)
 	{
 		if (!visual_terminal_prompt_ready(app))
 		{
@@ -1523,7 +1576,14 @@ fn void visual_suite_tick(App* app, project::Project* project)
 			visual_suite_fail(app, "terminal process is not running");
 			return;
 		}
-		terminal_console.pty.write("printf 'Yun terminal %s\\n' ready\n");
+		if (g_visual.state == 15)
+		{
+			terminal_console.pty.write("printf 'Yun terminal %s\\n' ready\n");
+		}
+		else
+		{
+			terminal_console.pty.write("printf 'Yun shell %s\\n' ready\r");
+		}
 		g_visual.terminal_sent = true;
 		return;
 	}

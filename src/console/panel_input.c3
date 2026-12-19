@@ -118,14 +118,75 @@ fn void ConsolePanel.sync_completion_input(&self, Console* console)
 	self.completion_dismissed = false;
 }
 
+fn bool ConsolePanel.update_path_input(&self, Console* console, keymap::Keymap* keymap)
+{
+	bool ctrl  = ctrl_down();
+	bool super = super_down();
+	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+	{
+		self.clear_path_edit();
+		console.clear_cwd_error();
+		drain_chars();
+		return false;
+	}
+	if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	{
+		(void)self.commit_path(console);
+		drain_chars();
+		return false;
+	}
+	if (keymap.pressed((int)commands::CommandId.CONSOLE_PASTE, commands::CTX_CONSOLE))
+	{
+		String clip = rl::get_clipboard_text().str_view();
+		usz end     = 0;
+		while (end < clip.len && clip[end] != '\n' && clip[end] != '\r') end++;
+		self.path_insert_string(clip[0:end]);
+		drain_chars();
+		return false;
+	}
+	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	{
+		self.path_backspace();
+	}
+	else if (rl::is_key_pressed(rl::RLKeyboardKey.DELETE))
+	{
+		self.path_delete();
+	}
+	else if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.LEFT))
+	{
+		self.path_move_left();
+	}
+	else if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
+	{
+		self.path_move_right();
+	}
+	else if (rl::is_key_pressed(rl::RLKeyboardKey.HOME))
+	{
+		self.path_home();
+	}
+	else if (rl::is_key_pressed(rl::RLKeyboardKey.END))
+	{
+		self.path_end();
+	}
+	else if (!ctrl && !super)
+	{
+		int codepoint = rl::get_char_pressed();
+		while (codepoint != 0)
+		{
+			self.path_insert_codepoint(codepoint);
+			codepoint = rl::get_char_pressed();
+		}
+		return false;
+	}
+	drain_chars();
+	return false;
+}
+
 fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keymap, EditorMetrics metrics)
 {
 	if (!self.visible) return false;
 	self.exit_requested = false;
-	if (console.pty_enabled && console.terminal_active)
-	{
-		return self.update_terminal_input(console, keymap, metrics);
-	}
+	if (self.path_editing) return self.update_path_input(console, keymap);
 	bool ctrl  = ctrl_down();
 	bool super = super_down();
 
@@ -195,6 +256,16 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 		self.find_refresh(console);
 		drain_chars();
 		return false;
+	}
+	if (keymap.pressed((int)commands::CommandId.CONSOLE_FOCUS_PATH, commands::CTX_CONSOLE))
+	{
+		self.start_path_edit(console);
+		drain_chars();
+		return false;
+	}
+	if (console.should_use_terminal())
+	{
+		return self.update_terminal_input(console, keymap, metrics);
 	}
 
 	self.sync_completion_input(console);

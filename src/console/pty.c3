@@ -97,6 +97,7 @@ extern fn CInt fcntl(CInt fd, CInt cmd, ...) @cname("fcntl") @feat(LINUX, MACOS)
 extern fn CInt ioctl(CInt fd, ulong request, ...) @cname("ioctl") @feat(LINUX, MACOS);
 extern fn CInt kill(CInt pid, CInt sig) @cname("kill") @feat(LINUX, MACOS);
 extern fn CInt waitpid(CInt pid, CInt* status, CInt options) @cname("waitpid") @feat(LINUX, MACOS);
+extern fn CInt readlink(char* path, char* buffer, usz size) @cname("readlink") @feat(LINUX, MACOS);
 extern fn void _exit(CInt code) @cname("_exit") @noreturn @feat(LINUX, MACOS);
 
 extern fn int createPseudoConsole(
@@ -174,6 +175,7 @@ const CInt PTY_O_NOCTTY    = env::LINUX ? 0x100 : 0x20000;
 const CInt PTY_O_NONBLOCK  = env::LINUX ? 0x800 : 0x4;
 const ulong PTY_TIOCSCTTY  = env::LINUX ? 0x540E : 0x20007461;
 const ulong PTY_TIOCSWINSZ = env::LINUX ? 0x5414 : 0x80087467;
+const usz PTY_WRITE_MAX    = 2 * 1024 * 1024;
 
 fn void ConsolePty.init(&self, Allocator allocator)
 {
@@ -222,10 +224,17 @@ fn void ConsolePty.update_winsize(&self) @feat(LINUX, MACOS)
 
 fn bool ConsolePty.start(&self, String root, int cols, int rows)
 {
+	String shell = console_resolve_shell(tmem, g_console_settings.shell);
+	return self.start_shell(root, shell, cols, rows);
+}
+
+fn bool ConsolePty.start_shell(&self, String cwd, String shell, int cols, int rows)
+{
 	if (self.running) return true;
 	self.clear_pending_write();
 	self.cols = cols > 0 ? cols : 80;
 	self.rows = rows > 0 ? rows : 24;
+	String shell_path = shell.len > 0 ? shell : console_resolve_shell(tmem, g_console_settings.shell);
 	$if env::WIN32:
 		@pool()
 		{
@@ -278,17 +287,31 @@ fn bool ConsolePty.start(&self, String root, int cols, int rows)
 			startup.startup.cb = (uint)@sizeof(startup);
 			startup.attribute_list = attrs;
 			ConsoleWinProcess process;
-			Char16[]? command = "cmd.exe /Q".to_temp_utf16();
+			String command_text   = shell_path;
+			ConsoleShellKind kind = console_shell_kind(shell_path);
+			if (kind == ConsoleShellKind.CMD)
+			{
+				command_text = string::format(tmem, "\"%s\" /Q", shell_path);
+			}
+			else if (kind == ConsoleShellKind.POWERSHELL)
+			{
+				command_text = string::format(tmem, "\"%s\" -NoLogo", shell_path);
+			}
+			Char16[]? command = command_text.to_temp_utf16();
 			if (catch err = command)
 			{
 				(void)deleteProcThreadAttributeList(attrs);
 				(void)closePseudoConsole(console);
+				(void)closeHandle(input_read);
+				(void)closeHandle(input_write);
+				(void)closeHandle(output_read);
+				(void)closeHandle(output_write);
 				return false;
 			}
 			Char16[] cwd_value = { };
-			if (root.len > 0)
+			if (cwd.len > 0)
 			{
-				Char16[]? converted = root.to_temp_utf16();
+				Char16[]? converted = cwd.to_temp_utf16();
 				if (catch err = converted)
 				{
 				}
@@ -318,7 +341,7 @@ fn bool ConsolePty.start(&self, String root, int cols, int rows)
 				(void)closeHandle(input_write);
 				(void)closeHandle(output_read);
 				(void)closeHandle(output_write);
-				self.set_error("Could not start cmd.exe");
+				self.set_error("Could not start the terminal shell");
 				return false;
 			}
 			self.win_hpc = console;
@@ -365,8 +388,8 @@ fn bool ConsolePty.start(&self, String root, int cols, int rows)
 
 		@pool()
 		{
-			ZString root_z  = root.zstr_tcopy();
-			ZString shell_z = "/bin/sh";
+			ZString cwd_z   = cwd.zstr_tcopy();
+			ZString shell_z = shell_path.zstr_tcopy();
 			ZString[] argv  = alloc::new_array(tmem, ZString, 3);
 			argv[0] = shell_z;
 			argv[1] = "-i";
@@ -381,7 +404,7 @@ fn bool ConsolePty.start(&self, String root, int cols, int rows)
 				(void)dup2(slave, 2);
 				if (slave > 2) (void)close(slave);
 				(void)close(self.master);
-				if (root.len > 0) (void)chdir(root_z);
+				if (cwd.len > 0) (void)chdir(cwd_z);
 				(void)execvp(shell_z, (char**)argv.ptr);
 				_exit(127);
 			}
@@ -445,7 +468,10 @@ fn void ConsolePty.queue_pending_write(&self, String text)
 			self.write_pending_offset = 0;
 		}
 	}
-	self.write_pending.append_string(text);
+	usz room = self.write_pending.len() < (sz)PTY_WRITE_MAX ? PTY_WRITE_MAX - (usz)self.write_pending.len() : 0;
+	if (room == 0) return;
+	usz count = text.len < room ? text.len : room;
+	if (count > 0) self.write_pending.append_string(text[0:count]);
 }
 
 fn void ConsolePty.flush_pending_write(&self)
@@ -488,14 +514,36 @@ fn void ConsolePty.flush_pending(&self)
 
 fn void ConsolePty.write(&self, String text)
 {
-	if (!self.running || self.master < 0) return;
+	if (!self.running) return;
 	$if env::WIN32:
 		if (text.len == 0 || !self.win_input) return;
+		usz count    = text.len > PTY_WRITE_MAX ? PTY_WRITE_MAX : text.len;
 		uint written = 0;
-		(void)writeFile(self.win_input, (void*)&text[0], (uint)text.len, &written, null);
+		(void)writeFile(self.win_input, (void*)&text[0], (uint)count, &written, null);
 	$else
+		if (self.master < 0) return;
 		if (text.len > 0) self.queue_pending_write(text);
 		self.flush_pending_write();
+	$endif
+}
+
+fn bool ConsolePty.child_cwd(&self, Allocator allocator, String* out)
+{
+	$if env::LINUX:
+		if (self.child <= 0) return false;
+		@pool()
+		{
+			String proc = string::format(tmem, "/proc/%d/cwd", (long)self.child);
+			char[4096] buffer;
+			CInt count  = readlink(proc.zstr_tcopy(), &buffer[0], buffer.len);
+			if (count <= 0) return false;
+			*out = ((String)buffer[0:(usz)count]).copy(allocator);
+			return true;
+		};
+	$else
+		(void)allocator;
+		(void)out;
+		return false;
 	$endif
 }
 

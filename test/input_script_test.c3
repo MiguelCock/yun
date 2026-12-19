@@ -802,3 +802,27 @@ fn void test_topbar_overlay_toggle_commands()
 		assert(!search.open);
 	};
 }
+fn void test_input_script_console_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/console.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_console  = false;
+		bool saw_snapshot = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_OVERLAY && cmd.name.compare_to(
+				"console"
+			) == 0) saw_console = true;
+			if (cmd.kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
+		}
+		assert(saw_console && saw_snapshot);
+	};
+}

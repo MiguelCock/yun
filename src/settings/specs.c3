@@ -132,6 +132,7 @@ enum SettingId : int
 	CONSOLE_PERSIST_HISTORY,
 	CONSOLE_RESTORE_SESSIONS,
 	CONSOLE_PTY,
+	CONSOLE_SHELL,
 	GIT_BINARY,
 	GIT_AUTO_REFRESH,
 	GIT_DEBOUNCE_MS,
@@ -1173,9 +1174,17 @@ const SettingSpec[] SETTINGS = {
 		.section = "console",
 		.key = "pty",
 		.label = "Interactive terminal",
-		.description = "Use a persistent PTY shell instead of one-shot command runs.",
+		.description = "Use a persistent PTY shell as the primary console experience; one-shot commands remain available as a fallback.",
 		.kind = SettingKind.BOOL,
-		.fallback = { .b = false },
+		.fallback = { .b = true },
+	},
+	{
+		.section = "console",
+		.key = "shell",
+		.label = "Shell",
+		.description = "Shell executable for the interactive terminal. Empty auto-detects $SHELL or a platform shell.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
 	},
 	{
 		.section = "git",
@@ -1382,6 +1391,7 @@ fn String group_for(SettingId id)
 		) == 0 || s.key.compare_to("clear_on_run") == 0) return "Behavior";
 		if (s.key.compare_to("notify") == 0) return "Notifications";
 		if (s.key.compare_to("restore_sessions") == 0) return "Sessions";
+		if (s.key.compare_to("pty") == 0 || s.key.compare_to("shell") == 0) return "Terminal";
 		return "Panel";
 	}
 	if (s.section.compare_to("git") == 0) return "Git";

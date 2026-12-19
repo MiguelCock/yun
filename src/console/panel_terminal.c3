@@ -11,11 +11,12 @@ fn Rect ConsolePanel.terminal_rect(&self)
 {
 	Rect panel   = self.rect();
 	float header = ui::pxf(HEADER_HEIGHT);
+	float path   = ui::pxf(PATH_HEIGHT);
 	return {
 		.x = panel.x + 1.0f,
-		.y = panel.y + header,
+		.y = panel.y + header + path,
 		.width = panel.width - 2.0f,
-		.height = panel.height - header - 1.0f,
+		.height = panel.height - header - path - 1.0f,
 	};
 }
 
@@ -60,6 +61,90 @@ fn int terminal_encode(int codepoint, char[] buffer)
 	return 4;
 }
 
+fn bool alt_down()
+{
+	return rl::is_key_down(rl::RLKeyboardKey.LEFT_ALT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_ALT);
+}
+
+fn String terminal_key_sequence(ConsoleTerminal* terminal, rl::RLKeyboardKey key, bool shift, bool ctrl, bool super)
+{
+	if (ctrl || super) return "";
+	bool app = terminal.application_cursor;
+	switch (key)
+	{
+		case rl::RLKeyboardKey.ENTER:
+		case rl::RLKeyboardKey.KP_ENTER:
+			return "\r";
+		case rl::RLKeyboardKey.BACKSPACE:
+			return "\x7f";
+		case rl::RLKeyboardKey.TAB:
+			return shift ? "\x1b[Z" : "\t";
+		case rl::RLKeyboardKey.DELETE:
+			return "\x1b[3~";
+		case rl::RLKeyboardKey.UP:
+			return app ? "\x1bOA" : "\x1b[A";
+		case rl::RLKeyboardKey.DOWN:
+			return app ? "\x1bOB" : "\x1b[B";
+		case rl::RLKeyboardKey.RIGHT:
+			return app ? "\x1bOC" : "\x1b[C";
+		case rl::RLKeyboardKey.LEFT:
+			return app ? "\x1bOD" : "\x1b[D";
+		case rl::RLKeyboardKey.HOME:
+			return app ? "\x1bOH" : "\x1b[H";
+		case rl::RLKeyboardKey.END:
+			return app ? "\x1bOF" : "\x1b[F";
+		case rl::RLKeyboardKey.PAGE_UP:
+			return "\x1b[5~";
+		case rl::RLKeyboardKey.PAGE_DOWN:
+			return "\x1b[6~";
+		case rl::RLKeyboardKey.INSERT:
+			return "\x1b[2~";
+		case rl::RLKeyboardKey.F1:
+			return "\x1bOP";
+		case rl::RLKeyboardKey.F2:
+			return "\x1bOQ";
+		case rl::RLKeyboardKey.F3:
+			return "\x1bOR";
+		case rl::RLKeyboardKey.F4:
+			return "\x1bOS";
+		case rl::RLKeyboardKey.F5:
+			return "\x1b[15~";
+		case rl::RLKeyboardKey.F6:
+			return "\x1b[17~";
+		case rl::RLKeyboardKey.F7:
+			return "\x1b[18~";
+		case rl::RLKeyboardKey.F8:
+			return "\x1b[19~";
+		case rl::RLKeyboardKey.F9:
+			return "\x1b[20~";
+		case rl::RLKeyboardKey.F10:
+			return "\x1b[21~";
+		case rl::RLKeyboardKey.F11:
+			return "\x1b[23~";
+		case rl::RLKeyboardKey.F12:
+			return "\x1b[24~";
+		default:
+			return "";
+	}
+}
+
+fn void ConsolePanel.paste_terminal(&self, Console* console)
+{
+	String clip = rl::get_clipboard_text().str_view();
+	if (clip.len == 0) return;
+	if (console.terminal.bracketed_paste)
+	{
+		console.pty.write("\x1b[200~");
+		console.pty.write(clip);
+		console.pty.write("\x1b[201~");
+	}
+	else
+	{
+		console.pty.write(clip);
+	}
+	self.pinned = self.auto_scroll;
+}
+
 fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keymap* keymap, EditorMetrics metrics)
 {
 	Rect area = self.terminal_rect();
@@ -69,16 +154,16 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 	{
 		if (!console.start_terminal(cols, rows))
 		{
-			console.buffer.append_stderr(console.pty.error);
-			console.buffer.append_stderr("\n");
-			console.buffer.flush();
+			drain_chars();
 			return false;
 		}
 	}
 	console.resize_terminal(cols, rows);
 
 	bool ctrl  = ctrl_down();
+	bool shift = shift_down();
 	bool super = super_down();
+	bool alt   = alt_down();
 	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		self.exit_requested = true;
@@ -91,13 +176,9 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 		drain_chars();
 		return false;
 	}
-	if (ctrl && shift_down() && keymap.pressed((int)commands::CommandId.CONSOLE_COPY, commands::CTX_CONSOLE))
+	if (ctrl && shift && keymap.pressed((int)commands::CommandId.CONSOLE_COPY, commands::CTX_CONSOLE))
 	{
-		@pool()
-		{
-			String text = console.terminal.copy_text(tmem);
-			rl::set_clipboard_text(text.zstr_tcopy());
-		};
+		self.copy_selection_or_all(console);
 		drain_chars();
 		return false;
 	}
@@ -109,73 +190,99 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 	}
 	if (keymap.pressed((int)commands::CommandId.CONSOLE_PASTE, commands::CTX_CONSOLE))
 	{
-		String clip = rl::get_clipboard_text().str_view();
-		if (clip.len > 0) console.pty.write(clip);
+		self.paste_terminal(console);
 		drain_chars();
 		return false;
 	}
-	if (ctrl)
+	if (shift && (rl::is_key_pressed(
+		rl::RLKeyboardKey.PAGE_UP
+	) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.PAGE_UP)))
+	{
+		self.pinned = false;
+		self.scroll_by(console, metrics, -self.visible_rows_for(console, metrics));
+		drain_chars();
+		return false;
+	}
+	if (shift && (rl::is_key_pressed(
+		rl::RLKeyboardKey.PAGE_DOWN
+	) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.PAGE_DOWN)))
+	{
+		self.scroll_by(console, metrics, self.visible_rows_for(console, metrics));
+		drain_chars();
+		return false;
+	}
+	if (ctrl && !super)
 	{
 		for (int i = 0; i < 26; i++)
 		{
-			if (i == 2 || i == 21) continue;
 			if (!rl::is_key_pressed((rl::RLKeyboardKey)(65 + i))) continue;
 			char[1] code = { (char)(i + 1) };
 			console.pty.write((String)code[0:1]);
+			self.pinned = self.auto_scroll;
 		}
 	}
 
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	rl::RLKeyboardKey pressed = rl::RLKeyboardKey.NONE;
+	rl::RLKeyboardKey[13] keys = {
+		rl::RLKeyboardKey.ENTER,
+		rl::RLKeyboardKey.KP_ENTER,
+		rl::RLKeyboardKey.BACKSPACE,
+		rl::RLKeyboardKey.TAB,
+		rl::RLKeyboardKey.DELETE,
+		rl::RLKeyboardKey.UP,
+		rl::RLKeyboardKey.DOWN,
+		rl::RLKeyboardKey.RIGHT,
+		rl::RLKeyboardKey.LEFT,
+		rl::RLKeyboardKey.HOME,
+		rl::RLKeyboardKey.END,
+		rl::RLKeyboardKey.PAGE_UP,
+		rl::RLKeyboardKey.PAGE_DOWN,
+	};
+	foreach (key : keys)
 	{
-		console.pty.write("\r");
+		if (rl::is_key_pressed(key) || rl::is_key_pressed_repeat(key))
+		{
+			pressed = key;
+			break;
+		}
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	if (pressed == rl::RLKeyboardKey.NONE)
 	{
-		console.pty.write("\x7f");
+		if (rl::is_key_pressed(rl::RLKeyboardKey.INSERT)) pressed = rl::RLKeyboardKey.INSERT;
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.TAB) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.TAB))
+	if (pressed == rl::RLKeyboardKey.NONE)
 	{
-		console.pty.write(shift_down() ? "\x1b[Z" : "\t");
+		rl::RLKeyboardKey[12] funcs = {
+			rl::RLKeyboardKey.F1,
+			rl::RLKeyboardKey.F2,
+			rl::RLKeyboardKey.F3,
+			rl::RLKeyboardKey.F4,
+			rl::RLKeyboardKey.F5,
+			rl::RLKeyboardKey.F6,
+			rl::RLKeyboardKey.F7,
+			rl::RLKeyboardKey.F8,
+			rl::RLKeyboardKey.F9,
+			rl::RLKeyboardKey.F10,
+			rl::RLKeyboardKey.F11,
+			rl::RLKeyboardKey.F12,
+		};
+		foreach (key : funcs)
+		{
+			if (rl::is_key_pressed(key))
+			{
+				pressed = key;
+				break;
+			}
+		}
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.DELETE))
+	if (pressed != rl::RLKeyboardKey.NONE)
 	{
-		console.pty.write("\x1b[3~");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.UP) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.UP))
-	{
-		console.pty.write("\x1b[A");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.DOWN))
-	{
-		console.pty.write("\x1b[B");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
-	{
-		console.pty.write("\x1b[C");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.LEFT))
-	{
-		console.pty.write("\x1b[D");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.HOME))
-	{
-		console.pty.write("\x1b[H");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.END))
-	{
-		console.pty.write("\x1b[F");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_UP))
-	{
-		console.pty.write("\x1b[5~");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_DOWN))
-	{
-		console.pty.write("\x1b[6~");
-	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.INSERT))
-	{
-		console.pty.write("\x1b[2~");
+		String seq = terminal_key_sequence(&console.terminal, pressed, shift, ctrl, super);
+		if (seq.len > 0)
+		{
+			console.pty.write(seq);
+			self.pinned = self.auto_scroll;
+		}
 	}
 
 	if (!ctrl && !super)
@@ -194,7 +301,12 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 			}
 			codepoint = rl::get_char_pressed();
 		}
-		if (len > 0) console.pty.write((String)text[0:(usz)len]);
+		if (len > 0)
+		{
+			if (alt) console.pty.write("\x1b");
+			console.pty.write((String)text[0:(usz)len]);
+			self.pinned = self.auto_scroll;
+		}
 	}
 	else
 	{

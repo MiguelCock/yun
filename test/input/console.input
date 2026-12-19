@@ -1,0 +1,21 @@
+# Console open, cwd path editing validation, and close.
+wait 2
+assert mode move
+key press ctrl+j
+wait 1
+assert overlay console on
+assert mode console
+snapshot console-open
+key press ctrl+shift+l
+type "missing-dir"
+key press enter
+wait 1
+snapshot console-path-error
+key press esc
+wait 1
+key press ctrl+j
+wait 1
+assert overlay console off
+assert mode move
+snapshot console-closed
+quit
