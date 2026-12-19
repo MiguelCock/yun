@@ -543,7 +543,7 @@ fn usz smart_home(PieceTable* table, usz cursor)
 		if (c != ' ' && c != '\t') break;
 		first++;
 	}
-	if (first == start) return start;
+	if (first == end || first == start) return start;
 	if (cursor == first) return start;
 	return first;
 }

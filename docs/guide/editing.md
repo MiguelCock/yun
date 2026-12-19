@@ -18,14 +18,15 @@ reload it or keep your buffer.
 
 ## Editing keys
 
-- Caret: arrow keys, smart `Home`/`End` (toggle the first non-whitespace column),
+- Caret: arrow keys, smart `Home`/`End` (toggle the first non-whitespace column;
+  blank or whitespace-only lines go to column 0),
   `Ctrl+Home`/`Ctrl+End` (document bounds), `PageUp`/`PageDown`
 - Word movement: `Ctrl+Left` / `Ctrl+Right`
 - Selection: `Shift` + movement keys, `Shift`+click in the editor, double-click
   for a word, triple-click for a line; dragging near an edge auto-scrolls
 - Word deletion: `Ctrl+Backspace` / `Ctrl+Delete`
 - Indent/outdent: `Tab` / `Shift+Tab` (single line or all selected lines)
-- Undo/redo: `Ctrl+Z` / `Ctrl+Y`
+- Undo/redo: `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`)
 - Copy/cut/paste/select all: `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+A`
 - Line operations: `Alt+Up` / `Alt+Down` move, `Shift+Alt+Down` duplicate,
   `Ctrl+Shift+K` delete, `Alt+J` join lines

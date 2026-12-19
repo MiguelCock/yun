@@ -425,6 +425,8 @@ fn bool move_lines_up(PieceTable* table, History* history, usz* cursor, usz* anc
 	usz anchor_line = table.line_of(*anchor);
 	usz cursor_col  = line_byte_column(table, cursor_line, *cursor);
 	usz anchor_col  = line_byte_column(table, anchor_line, *anchor);
+	usz old_cursor  = *cursor;
+	usz old_anchor  = *anchor;
 	bool block_nl   = block_end > block_start && table.byte_at(block_end - 1) == '\n';
 	DString out;
 	out.init(allocator, (sz)((block_end - prev_start) + 2));
@@ -442,8 +444,23 @@ fn bool move_lines_up(PieceTable* table, History* history, usz* cursor, usz* anc
 	history.break_coalescing();
 	(void)history.replace(table, prev_start, block_end - prev_start, out.str_view(), now);
 	history.break_coalescing();
-	*cursor = offset_for_line_byte_column(table, map_line_up(cursor_line, first, last), cursor_col);
-	*anchor = offset_for_line_byte_column(table, map_line_up(anchor_line, first, last), anchor_col);
+	usz moved_end = prev_start + (block_end - block_start);
+	if (old_cursor == block_end)
+	{
+		*cursor = moved_end;
+	}
+	else
+	{
+		*cursor = offset_for_line_byte_column(table, map_line_up(cursor_line, first, last), cursor_col);
+	}
+	if (old_anchor == block_end)
+	{
+		*anchor = moved_end;
+	}
+	else
+	{
+		*anchor = offset_for_line_byte_column(table, map_line_up(anchor_line, first, last), anchor_col);
+	}
 	out.free();
 	return true;
 }
@@ -461,6 +478,8 @@ fn bool move_lines_down(PieceTable* table, History* history, usz* cursor, usz* a
 	usz anchor_line = table.line_of(*anchor);
 	usz cursor_col  = line_byte_column(table, cursor_line, *cursor);
 	usz anchor_col  = line_byte_column(table, anchor_line, *anchor);
+	usz old_cursor  = *cursor;
+	usz old_anchor  = *anchor;
 	bool next_nl    = next_end > block_end && table.byte_at(next_end - 1) == '\n';
 	DString out;
 	out.init(allocator, (sz)((next_end - block_start) + 2));
@@ -476,10 +495,24 @@ fn bool move_lines_down(PieceTable* table, History* history, usz* cursor, usz* a
 		append_table_bytes(table, block_start, block_end - 1, &out);
 	}
 	history.break_coalescing();
-	(void)history.replace(table, block_start, next_end - block_start, out.str_view(), now);
+	usz new_end = history.replace(table, block_start, next_end - block_start, out.str_view(), now);
 	history.break_coalescing();
-	*cursor = offset_for_line_byte_column(table, map_line_down(cursor_line, first, last), cursor_col);
-	*anchor = offset_for_line_byte_column(table, map_line_down(anchor_line, first, last), anchor_col);
+	if (old_cursor == block_end)
+	{
+		*cursor = new_end;
+	}
+	else
+	{
+		*cursor = offset_for_line_byte_column(table, map_line_down(cursor_line, first, last), cursor_col);
+	}
+	if (old_anchor == block_end)
+	{
+		*anchor = new_end;
+	}
+	else
+	{
+		*anchor = offset_for_line_byte_column(table, map_line_down(anchor_line, first, last), anchor_col);
+	}
 	out.free();
 	return true;
 }
@@ -702,7 +735,7 @@ fn bool toggle_block_comment(
 	}
 	usz replace_start = start;
 	usz replace_end   = end;
-	usz inner_start   = start;
+	usz content_start = start;
 	usz inner_len     = end - start;
 	bool wrapped      = false;
 	if (end - start >= syn.block_open.len + syn.block_close.len && bytes_match(
@@ -712,7 +745,7 @@ fn bool toggle_block_comment(
 	) && bytes_match(table, end - syn.block_close.len, syn.block_close))
 	{
 		wrapped = true;
-		inner_start = start + syn.block_open.len;
+		content_start = start + syn.block_open.len;
 		inner_len = end - start - syn.block_open.len - syn.block_close.len;
 	}
 	else if (start >= syn.block_open.len && end + syn.block_close.len <= table.length() && bytes_match(
@@ -724,26 +757,25 @@ fn bool toggle_block_comment(
 		wrapped = true;
 		replace_start = start - syn.block_open.len;
 		replace_end = end + syn.block_close.len;
-		inner_start = start;
+		content_start = start;
 		inner_len = end - start;
 	}
 	DString out;
 	out.init(allocator, (sz)((replace_end - replace_start) + syn.block_open.len + syn.block_close.len + 2));
 	if (wrapped)
 	{
-		append_table_bytes(table, inner_start, inner_start + inner_len, &out);
+		append_table_bytes(table, content_start, content_start + inner_len, &out);
 	}
 	else
 	{
 		out.append_bytes(syn.block_open.ptr[0:syn.block_open.len]);
 		append_table_bytes(table, start, end, &out);
 		out.append_bytes(syn.block_close.ptr[0:syn.block_close.len]);
-		inner_start = start + syn.block_open.len;
-		inner_len = end - start;
 	}
 	history.break_coalescing();
 	(void)history.replace(table, replace_start, replace_end - replace_start, out.str_view(), now);
 	history.break_coalescing();
+	usz inner_start = wrapped ? replace_start : replace_start + syn.block_open.len;
 	if (had_selection)
 	{
 		*anchor = inner_start;

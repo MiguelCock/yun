@@ -175,6 +175,7 @@ struct CommandDef
 	String label;
 	String description;
 	String shortcut;
+	String alias_shortcut;
 	bool in_top_bar;
 	bool icon_only;
 	String bar_label;
@@ -382,6 +383,7 @@ const CommandDef[] COMMAND_DEFS = {
 		.description = "Redo the last undone edit.",
 		.label = "Redo",
 		.shortcut = "Ctrl+Y",
+		.alias_shortcut = "Ctrl+Shift+Z",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT
 	},

@@ -190,6 +190,7 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `=` / `-` | Zoom in / out (hold to repeat; top-bar `+`/`-` also hold-repeat) |
 | `0` / `f` | Fit current target (or top-bar `%`) / fit entire project |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in file |
+| `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | Undo / redo in editor |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+A` | Copy / cut / paste / select all in editor |
 | `Alt+Up` / `Alt+Down` | Move line(s) up / down |
 | `Shift+Alt+Down` / `Ctrl+Shift+K` | Duplicate / delete line(s) |

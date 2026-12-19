@@ -427,3 +427,69 @@ fn void test_conflicts()
 		assert(k.conflicts((int)commands::CommandId.OPEN));
 	};
 }
+fn void test_redo_alias_and_override()
+{
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.warnings.len() == 0);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y") == 0);
+
+		InputState previous;
+		previous.reset();
+		InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+		assert(current.set_key(rl::RLKeyboardKey.Z, true));
+		InputSnapshot redo_alias = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(redo_alias);
+		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+		assert(k.poll_exact(commands::CTX_EDIT) == (int)commands::CommandId.REDO);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.Y, true));
+		InputSnapshot redo_primary = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(redo_primary);
+		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+
+		assert(c.apply_json("{\"keymap\":{\"redo\":\"Ctrl+R\"}}", "", settings::SettingLayer.GLOBAL));
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+R") == 0);
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+		assert(current.set_key(rl::RLKeyboardKey.Z, true));
+		InputSnapshot rebound_old_alias = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(rebound_old_alias);
+		assert(!k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.Y, true));
+		InputSnapshot rebound_old_primary = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(rebound_old_primary);
+		assert(!k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.R, true));
+		InputSnapshot rebound_new = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(rebound_new);
+		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+	};
+}

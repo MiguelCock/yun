@@ -28,6 +28,8 @@ struct Keymap
 	Chord[MAX_COMMANDS] chords;
 	String[MAX_COMMANDS] display;
 	bool[MAX_COMMANDS] bound;
+	Chord[MAX_COMMANDS] alias_chords;
+	bool[MAX_COMMANDS] alias_bound;
 	List{String} warnings;
 }
 
@@ -567,6 +569,8 @@ fn void Keymap.clear(&self)
 		self.display[i] = "";
 		self.chords[i] = { .valid = false };
 		self.bound[i] = false;
+		self.alias_chords[i] = { .valid = false };
+		self.alias_bound[i] = false;
 	}
 	for (sz i = 0; i < self.warnings.len(); i++)
 	{
@@ -586,6 +590,20 @@ fn void Keymap.push_warning(&self, String message)
 	self.warnings.push(message);
 }
 
+fn void Keymap.clear_alias(&self, int id)
+{
+	if (id < 0 || id >= MAX_COMMANDS) return;
+	self.alias_chords[id] = { .valid = false };
+	self.alias_bound[id] = false;
+}
+
+fn void Keymap.set_alias(&self, int id, Chord chord)
+{
+	if (id < 0 || id >= MAX_COMMANDS) return;
+	self.alias_chords[id] = chord;
+	self.alias_bound[id] = chord.valid;
+}
+
 fn void Keymap.unbind(&self, int id)
 {
 	if (id < 0 || id >= MAX_COMMANDS) return;
@@ -593,6 +611,7 @@ fn void Keymap.unbind(&self, int id)
 	self.display[id] = "";
 	self.chords[id] = { .valid = false };
 	self.bound[id] = false;
+	self.clear_alias(id);
 }
 
 fn void Keymap.set_chord(&self, int id, Chord chord)
@@ -663,6 +682,14 @@ fn void Keymap.build(&self, config::Config* config)
 
 	for (usz i = 0; i < commands::command_count(); i++)
 	{
+		String alias_text = commands::command_def((commands::CommandId)i).alias_shortcut;
+		if (alias_text.len == 0) continue;
+		Chord alias_chord = parse_chord(alias_text);
+		if (alias_chord.valid) self.set_alias((int)i, alias_chord);
+	}
+
+	for (usz i = 0; i < commands::command_count(); i++)
+	{
 		String name = commands::command_name((commands::CommandId)i);
 		String text;
 		settings::SettingLayer layer;
@@ -678,6 +705,7 @@ fn void Keymap.build(&self, config::Config* config)
 			self.push_warning(string::format(self.allocator, "Invalid shortcut for %s: %s", name, text));
 			continue;
 		}
+		self.clear_alias((int)i);
 		self.set_chord((int)i, chord);
 	}
 
@@ -728,22 +756,29 @@ fn bool Keymap.active(&self, int id, ulong context)
 fn bool Keymap.pressed(&self, int id, ulong context)
 {
 	if (!self.active(id, context)) return false;
-	return chord_pressed(self.chords[id]);
+	if (chord_pressed(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_pressed(self.alias_chords[id]);
 }
 
 fn bool Keymap.pressed_repeat(&self, int id, ulong context)
 {
 	if (!self.active(id, context)) return false;
-	return chord_pressed_repeat(self.chords[id]);
+	if (chord_pressed_repeat(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_pressed_repeat(self.alias_chords[id]);
+}
+
+fn bool chord_held(Chord chord)
+{
+	if (!chord.valid) return false;
+	if (!input::key_down(chord.key)) return false;
+	return chord_mods_ok(chord);
 }
 
 fn bool Keymap.held(&self, int id, ulong context)
 {
 	if (!self.active(id, context)) return false;
-	Chord chord = self.chords[id];
-	if (!chord.valid) return false;
-	if (!input::key_down(chord.key)) return false;
-	return chord_mods_ok(chord);
+	if (chord_held(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_held(self.alias_chords[id]);
 }
 
 fn bool chord_mods_ok_ignore_shift(Chord chord)
@@ -760,13 +795,18 @@ fn bool chord_mods_ok_ignore_shift(Chord chord)
 	return true;
 }
 
-fn bool Keymap.pressed_move(&self, int id, ulong context)
+fn bool chord_pressed_move(Chord chord)
 {
-	if (!self.active(id, context)) return false;
-	Chord chord = self.chords[id];
 	if (!chord.valid) return false;
 	if (!input::key_pressed(chord.key) && !input::key_pressed_repeat(chord.key)) return false;
 	return chord_mods_ok_ignore_shift(chord);
+}
+
+fn bool Keymap.pressed_move(&self, int id, ulong context)
+{
+	if (!self.active(id, context)) return false;
+	if (chord_pressed_move(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_pressed_move(self.alias_chords[id]);
 }
 
 fn bool Keymap.eligible(&self, int id, ulong context, bool exact)
@@ -783,10 +823,12 @@ fn int Keymap.poll_commands(&self, ulong context, bool exact)
 	for (usz i = 0; i < commands::command_count(); i++)
 	{
 		if (!self.eligible((int)i, context, exact)) continue;
-		Chord chord  = self.chords[i];
-		bool pressed = commands::command_def((commands::CommandId)i).repeat
-			? chord_pressed_repeat(chord)
-			: chord_pressed(chord);
+		bool repeat  = commands::command_def((commands::CommandId)i).repeat;
+		bool pressed = repeat ? chord_pressed_repeat(self.chords[i]) : chord_pressed(self.chords[i]);
+		if (!pressed && self.alias_bound[i])
+		{
+			pressed = repeat ? chord_pressed_repeat(self.alias_chords[i]) : chord_pressed(self.alias_chords[i]);
+		}
 		if (pressed) return (int)i;
 	}
 	return -1;

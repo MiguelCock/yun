@@ -4638,3 +4638,39 @@ fn void test_editor_movement_shortcuts_and_selection()
 		assert(card.cursor < 18);
 	};
 }
+
+fn void test_editor_redo_shift_z_alias_through_keyboard()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-redo-alias");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "redo.c3", "abc");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::type_editor_text(&p, &km, "X", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("abc") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Shift+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+		assert(card.cursor == 1);
+	};
+}

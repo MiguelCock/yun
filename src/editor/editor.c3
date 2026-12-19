@@ -289,7 +289,7 @@ fn TypeResult type_codepoint(
 				{
 					usz prev_pos = table.prev_boundary(pos - 1);
 					char prev    = table.byte_at(prev_pos);
-					if (prev == '\\' || escaped_before(table, pos))
+					if (escaped_before(table, pos))
 					{
 						can_open = false;
 					}
@@ -304,9 +304,10 @@ fn TypeResult type_codepoint(
 				}
 				if (can_open)
 				{
-					char[2] pair = { c, c };
-					(void)history.replace(table, pos, 0, (String)pair[0:2], now);
-					*cursor = pos + 1;
+					char[2] pair   = { c, c };
+					usz new_cursor = history.insert_with_cursor(table, pos, (String)pair[0:2], 1, now);
+					history.break_coalescing();
+					*cursor = new_cursor;
 					*anchor = *cursor;
 					result.handled = true;
 					result.changed = true;
@@ -315,9 +316,10 @@ fn TypeResult type_codepoint(
 			}
 			else if (is_pair_opener(c))
 			{
-				char[2] pair = { c, pair_close_for(c) };
-				(void)history.replace(table, pos, 0, (String)pair[0:2], now);
-				*cursor = pos + 1;
+				char[2] pair   = { c, pair_close_for(c) };
+				usz new_cursor = history.insert_with_cursor(table, pos, (String)pair[0:2], 1, now);
+				history.break_coalescing();
+				*cursor = new_cursor;
 				*anchor = *cursor;
 				result.handled = true;
 				result.changed = true;
@@ -358,15 +360,57 @@ fn TypeResult type_codepoint(
 			usz removed = outdent_count(table, pos, es.indent_spaces, es.indent_width);
 			if (removed > 0 && pos - line_start >= removed)
 			{
+				usz replace_end          = pos;
+				bool consume_next_closer = false;
+				if (pos < table.length() && table.byte_at(pos) == '\n')
+				{
+					usz next_start = pos + 1;
+					usz next_line  = table.line_of(next_start);
+					usz next_len   = line_length_bytes(table, next_line);
+					usz next_end   = next_start + next_len;
+					usz close_pos  = next_start;
+					while (close_pos < next_end)
+					{
+						char nwc = table.byte_at(close_pos);
+						if (nwc != ' ' && nwc != '\t') break;
+						close_pos++;
+					}
+					if (close_pos < next_end && table.byte_at(close_pos) == '}')
+					{
+						bool only_ws_after = true;
+						usz q              = close_pos + 1;
+						while (q < next_end)
+						{
+							char nwc = table.byte_at(q);
+							if (nwc != ' ' && nwc != '\t')
+							{
+								only_ws_after = false;
+								break;
+							}
+							q++;
+						}
+						if (only_ws_after)
+						{
+							bool next_has_nl = next_line + 1 < table.line_count();
+							replace_end = next_end + (next_has_nl ? (usz)1 : 0);
+							consume_next_closer = true;
+						}
+					}
+				}
 				DString out;
-				out.init(allocator, (sz)((pos - line_start) + 1));
+				out.init(allocator, (sz)(pos - line_start + 2));
 				append_table_bytes(table, line_start + removed, pos, &out);
 				out.append_char('}');
+				usz inserted_len = out.str_view().len;
+				if (consume_next_closer)
+				{
+					out.append_char('\n');
+				}
 				history.break_coalescing();
-				usz new_cursor = history.replace(table, line_start, pos - line_start, out.str_view(), now);
+				(void)history.replace(table, line_start, replace_end - line_start, out.str_view(), now);
 				history.break_coalescing();
-				*cursor = new_cursor;
-				*anchor = new_cursor;
+				*cursor = line_start + inserted_len;
+				*anchor = *cursor;
 				out.free();
 				result.handled = true;
 				result.changed = true;

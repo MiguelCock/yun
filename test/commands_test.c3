@@ -312,6 +312,9 @@ fn void test_editor_parity_command_defs()
 {
 	assert(command_def(CommandId.SELECT_ALL).contexts == CTX_EDIT);
 
+	assert(command_def(CommandId.REDO).shortcut.compare_to("Ctrl+Y") == 0);
+	assert(command_def(CommandId.REDO).alias_shortcut.compare_to("Ctrl+Shift+Z") == 0);
+
 	CommandDef doc_start = command_def(CommandId.DOCUMENT_START);
 	assert(doc_start.label.compare_to("Document Start") == 0);
 	assert(doc_start.shortcut.compare_to("Ctrl+Home") == 0);
