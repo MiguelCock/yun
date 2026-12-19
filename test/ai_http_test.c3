@@ -60,6 +60,16 @@ fn void test_ai_http_validation_headers_retry_status()
 		assert(!ai_http_validate_request(&request));
 		request.destroy(tmem);
 
+		AiHttpRequest body_request;
+		body_request.init(tmem);
+		body_request.set_method(tmem, "POST");
+		body_request.set_url(tmem, "https://example.test/");
+		body_request.set_body(tmem, "line1\nline2\ttab");
+		assert(ai_http_validate_request(&body_request));
+		body_request.set_body(tmem, "bad\0body");
+		assert(!ai_http_validate_request(&body_request));
+		body_request.destroy(tmem);
+
 		AiHttpResponseHead head;
 		assert(ai_http_parse_head(
 			tmem,
@@ -325,11 +335,9 @@ fn void test_ai_provider_anthropic_request_payload()
 			assert(acp_obj_bool(root, "stream", &stream) && stream);
 			String system_text;
 			assert(acp_obj_string(root, "system", &system_text));
-			assert(system_text.contains("You are helpful."));
-			assert(system_text.contains("File: /workspace/a.c3 (lines 2-4)"));
-			assert(system_text.contains("fn main() {}"));
-			assert(system_text.contains("Selection: /workspace/b.c3"));
-			assert(system_text.contains("selected text"));
+			assert(system_text.compare_to(
+				"You are helpful.\n\nFile: /workspace/a.c3 (lines 2-4)\nfn main() {}\n\nSelection: /workspace/b.c3\nselected text"
+			) == 0);
 			Object* array = acp_obj_array(root, "messages");
 			assert(array && array.get_len() == 3);
 			Object* first = array.get_at(0);
@@ -868,6 +876,41 @@ fn void test_ai_provider_http_error_classification_and_redaction()
 		assert(error.kind == AiErrorKind.PROTOCOL);
 		assert(!error.retryable);
 		assert(error.message.contains("HTTP 400: bad request"));
+		error.destroy(tmem);
+
+		error.init();
+		ai_provider_http_error(tmem, AiProviderKind.OPENAI, "", 425, "", &error);
+		assert(error.kind == AiErrorKind.RPC);
+		assert(error.retryable);
+		assert(error.rpc_code == 425);
+		error.destroy(tmem);
+
+		error.init();
+		ai_provider_http_error(
+			tmem,
+			AiProviderKind.OPENAI,
+			"",
+			500,
+			"{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"invalid body\"}}",
+			&error
+		);
+		assert(error.kind == AiErrorKind.PROTOCOL);
+		assert(!error.retryable);
+		assert(error.rpc_code == 500);
+		error.destroy(tmem);
+
+		error.init();
+		ai_provider_http_error(
+			tmem,
+			AiProviderKind.ANTHROPIC,
+			"",
+			400,
+			"{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"overloaded\"}}",
+			&error
+		);
+		assert(error.kind == AiErrorKind.RPC);
+		assert(error.retryable);
+		assert(error.rpc_code == 400);
 		error.destroy(tmem);
 	};
 }
@@ -1588,16 +1631,18 @@ fn void test_ai_provider_context_serialization_all_kinds()
 		items[4].path = "/workspace/sym.c3".copy(tmem);
 		items[4].content = "struct Foo".copy(tmem);
 		items[4].start_line = 3;
+		String first_only = ai_provider_context_text(tmem, items[0:1]);
+		assert(first_only.compare_to("File: /workspace/file.c3\nfile contents") == 0);
 		String text = ai_provider_context_text(tmem, items[0:5]);
-		assert(text.contains("File: /workspace/file.c3"));
-		assert(text.contains("file contents"));
-		assert(text.contains("Selection: /workspace/sel.c3 (lines 10-12)"));
-		assert(text.contains("selected line"));
-		assert(text.contains("Diagnostics:"));
-		assert(text.contains("diag: warning"));
-		assert(text.contains("Open file: /workspace/open.c3"));
-		assert(text.contains("Symbol: /workspace/sym.c3 (line 3)"));
-		assert(text.contains("struct Foo"));
+		assert(text.compare_to(
+			"File: /workspace/file.c3\nfile contents\n\nSelection: /workspace/sel.c3 (lines 10-12)\nselected line\n\nDiagnostics:\ndiag: warning\n\nOpen file: /workspace/open.c3\n\nSymbol: /workspace/sym.c3 (line 3)\nstruct Foo"
+		) == 0);
+		AiMessage[2] sys_messages;
+		sys_messages[0] = ai_message_make(tmem, AiRole.SYSTEM, "System prompt");
+		sys_messages[1] = ai_message_make(tmem, AiRole.USER, "ignored");
+		String system_text = ai_provider_system_text(tmem, sys_messages[0:2], items[0:1]);
+		assert(system_text.compare_to("System prompt\n\nFile: /workspace/file.c3\nfile contents") == 0);
+		http_helpers::destroy_messages(sys_messages[0:2], tmem);
 		for (int i = 0; i < 5; i++) items[i].destroy(tmem);
 	};
 }
@@ -1694,13 +1739,13 @@ fn void test_ai_curl_config_escaping_and_temp_files()
 			assert(http_helpers::file_mode(second_path) == 0o600);
 		$endif
 		String old_second = second_path.copy(tmem);
-		ai_http_temp_remove(&second_path, tmem);
+		assert(ai_http_temp_remove(&second_path, tmem));
 		assert(second_path.len == 0);
 		assert(!http_helpers::path_exists(old_second));
-		ai_http_temp_remove(&path, tmem);
+		assert(ai_http_temp_remove(&path, tmem));
 		assert(path.len == 0);
 		assert(!http_helpers::path_exists(old_path));
-		ai_http_temp_remove(&path, tmem);
+		assert(ai_http_temp_remove(&path, tmem));
 
 		String empty_path = "";
 		assert(ai_http_temp_write(tmem, "empty", "", &empty_path, &error));
@@ -1709,7 +1754,7 @@ fn void test_ai_curl_config_escaping_and_temp_files()
 			assert(http_helpers::file_mode(empty_path) == 0o600);
 		$endif
 		String old_empty = empty_path.copy(tmem);
-		ai_http_temp_remove(&empty_path, tmem);
+		assert(ai_http_temp_remove(&empty_path, tmem));
 		assert(!http_helpers::path_exists(old_empty));
 
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "ai-curl-missing");
@@ -2081,4 +2126,515 @@ fn void test_ai_http_heap_allocator_ownership_cleanup()
 	assert(ai_provider_build_request(mem, &registry, &input, &other_request, &secret, &kind, &error));
 	assert(secret.compare_to("heap-secret-566") == 0);
 	http_helpers::cleanup_request_result(&other_request, &secret, &error, mem);
+}
+fn void test_ai_http_usage_redaction_and_cost_parsing()
+{
+	@pool()
+	{
+		const String ENV = "YUN_AI_TEST_USAGE_SECRET_566";
+		(void)env::clear_var(ENV);
+		defer (void)env::clear_var(ENV);
+		assert(env::set_var(ENV, "api-key-secret-566"));
+		AiRegistry registry;
+		registry.init(tmem);
+		defer registry.destroy();
+		registry.register_defaults();
+		AiMessage[1] messages;
+		messages[0] = ai_message_make(tmem, AiRole.USER, "hi");
+		defer http_helpers::destroy_messages(messages[0:1], tmem);
+		AiProviderRequestInput input = http_helpers::provider_input(
+			&registry,
+			"openai",
+			"gpt-cost",
+			ENV,
+			messages[0:1]
+		);
+		FakeHttpTransport fake;
+		AiHttpClient client;
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		defer http_helpers::teardown_fake_client(&client, &fake);
+		String body = "data: {\"choices\":[{\"delta\":{\"content\":\"costed\"},\"finish_reason\":\"stop\"}]}\n\n"
+			"data: {\"usage\":{},\"cost\":{\"amount\":0.25,\"currency\":\"api-key-secret-566\"}}\n\n"
+			"data: [DONE]\n\n";
+		http_helpers::push_chunked(&fake, http_helpers::http_response_sse(tmem, body), 7);
+		AiRequestRef ref = client.start_provider_request(&registry, &input, 1000);
+		assert(ref.active());
+		assert(client.pump(1000) > 0);
+		assert(client.status == AiHttpStatus.DONE);
+		List{AiEvent} events;
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 3);
+		assert(events.get(0).kind == AiEventKind.TEXT_DELTA);
+		assert(events.get(0).text.compare_to("costed") == 0);
+		assert(events.get(1).kind == AiEventKind.USAGE);
+		assert(events.get(1).has_usage);
+		assert(events.get(1).usage.cost_amount > 0.249 && events.get(1).usage.cost_amount < 0.251);
+		assert(events.get(1).usage.cost_currency.compare_to("[REDACTED]") == 0);
+		assert(!events.get(1).usage.cost_currency.contains("api-key-secret-566"));
+		assert(events.get(2).kind == AiEventKind.PROMPT_DONE);
+		http_helpers::destroy_events(&events, tmem);
+
+		AiProviderStreamState state;
+		List{AiEvent} direct;
+		direct.init(tmem);
+		state.init(tmem, AiProviderKind.OPENAI, 20, 4);
+		ai_provider_stream_parse(&state, "", "{\"usage\":{},\"cost_amount\":0.75,\"cost_currency\":\"USD\"}", &direct);
+		assert(direct.len() == 1);
+		assert(direct.get(0).kind == AiEventKind.USAGE);
+		assert(direct.get(0).usage.cost_amount > 0.749 && direct.get(0).usage.cost_amount < 0.751);
+		assert(direct.get(0).usage.cost_currency.compare_to("USD") == 0);
+		http_helpers::destroy_events(&direct, tmem);
+		state.destroy();
+
+		direct.init(tmem);
+		state.init(tmem, AiProviderKind.GEMINI, 21, 5);
+		ai_provider_stream_parse(
+			&state,
+			"",
+			"{\"candidates\":[{\"finishReason\":\"STOP\"}],\"usageMetadata\":{},\"cost\":{\"amount\":0.5,\"currency\":\"EUR\"}}",
+			&direct
+		);
+		assert(direct.len() == 2);
+		assert(direct.get(0).kind == AiEventKind.USAGE);
+		assert(direct.get(0).usage.cost_amount > 0.499 && direct.get(0).usage.cost_amount < 0.501);
+		assert(direct.get(0).usage.cost_currency.compare_to("EUR") == 0);
+		assert(direct.get(1).kind == AiEventKind.PROMPT_DONE);
+		assert(direct.get(1).stop_reason.compare_to("stop") == 0);
+		http_helpers::destroy_events(&direct, tmem);
+		state.destroy();
+	};
+}
+
+fn void test_ai_http_sse_list_freed_on_parse_failure()
+{
+	const String ENV = "YUN_AI_TEST_SSE_LEAK_566";
+	(void)env::clear_var(ENV);
+	defer (void)env::clear_var(ENV);
+	assert(env::set_var(ENV, "sk-leak-test-566"));
+	AiRegistry registry;
+	registry.init(mem);
+	defer registry.destroy();
+	registry.register_defaults();
+	AiMessage[1] messages;
+	messages[0] = ai_message_make(mem, AiRole.USER, "hi");
+	defer http_helpers::destroy_messages(messages[0:1], mem);
+	AiProviderRequestInput input = http_helpers::provider_input(&registry, "anthropic", "m", ENV, messages[0:1]);
+
+	FakeHttpTransport fake;
+	AiHttpClient client;
+	http_helpers::setup_fake_client(&client, &fake, mem);
+	String header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".copy(mem);
+	http_fake::fake_http_push_chunk(&fake, header);
+	header.free(mem);
+	DString body;
+	body.init(mem);
+	body.append_string(
+		"data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"before\"}}\n\n"
+	);
+	body.append_char((char)0xC3);
+	body.append_string("\n\n");
+	String chunk = body.str_view().copy(mem);
+	body.free();
+	http_fake::fake_http_push_chunk(&fake, chunk);
+	chunk.free(mem);
+	assert(client.start_provider_request(&registry, &input, 1000).active());
+	assert(client.pump(1000) > 0);
+	assert(client.status == AiHttpStatus.ERROR);
+	List{AiEvent} events;
+	events.init(mem);
+	assert(http_helpers::drain_events(&client, &events) == 1);
+	assert(events.get(0).kind == AiEventKind.ERROR);
+	assert(events.get(0).error.kind == AiErrorKind.PROTOCOL);
+	assert(events.get(0).error.message.contains("malformed model stream line"));
+	http_helpers::destroy_events(&events, mem);
+	http_helpers::teardown_fake_client(&client, &fake);
+
+	http_helpers::setup_fake_client(&client, &fake, mem);
+	AiLimits limits = ai_default_limits();
+	limits.max_message_bytes = 256;
+	client.set_limits(limits);
+	header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".copy(mem);
+	http_fake::fake_http_push_chunk(&fake, header);
+	header.free(mem);
+	body.init(mem);
+	body.append_string(
+		"data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"before\"}}\n\n"
+	);
+	body.append_string("data: ");
+	for (int i = 0; i < 400; i++) body.append_char('x');
+	body.append_string("\n\n");
+	chunk = body.str_view().copy(mem);
+	body.free();
+	http_fake::fake_http_push_chunk(&fake, chunk);
+	chunk.free(mem);
+	assert(client.start_provider_request(&registry, &input, 2000).active());
+	assert(client.pump(2000) > 0);
+	assert(client.status == AiHttpStatus.ERROR);
+	events.init(mem);
+	assert(http_helpers::drain_events(&client, &events) == 1);
+	assert(events.get(0).kind == AiEventKind.ERROR);
+	assert(events.get(0).error.kind == AiErrorKind.LIMIT);
+	assert(events.get(0).error.message.contains("oversized model stream line or event"));
+	http_helpers::destroy_events(&events, mem);
+	http_helpers::teardown_fake_client(&client, &fake);
+
+	http_helpers::setup_fake_client(&client, &fake, mem);
+	header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".copy(mem);
+	http_fake::fake_http_push_chunk(&fake, header);
+	header.free(mem);
+	body.init(mem);
+	body.append_string(
+		"data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"eof\"}}\n"
+	);
+	body.append_char((char)0xC3);
+	chunk = body.str_view().copy(mem);
+	body.free();
+	http_fake::fake_http_push_chunk(&fake, chunk);
+	chunk.free(mem);
+	assert(client.start_provider_request(&registry, &input, 3000).active());
+	assert(client.pump(3000) > 0);
+	assert(client.status == AiHttpStatus.ERROR);
+	events.init(mem);
+	assert(http_helpers::drain_events(&client, &events) == 1);
+	assert(events.get(0).kind == AiEventKind.ERROR);
+	assert(events.get(0).error.kind == AiErrorKind.PROTOCOL);
+	assert(events.get(0).error.message.contains("malformed model stream line"));
+	http_helpers::destroy_events(&events, mem);
+	http_helpers::teardown_fake_client(&client, &fake);
+}
+
+fn void test_ai_http_client_deadline_buffered_and_pump_budget()
+{
+	@pool()
+	{
+		const String ENV = "YUN_AI_TEST_DEADLINE_566";
+		(void)env::clear_var(ENV);
+		defer (void)env::clear_var(ENV);
+		assert(env::set_var(ENV, "deadline-secret-566"));
+		AiRegistry registry;
+		registry.init(tmem);
+		defer registry.destroy();
+		registry.register_defaults();
+		AiMessage[1] messages;
+		messages[0] = ai_message_make(tmem, AiRole.USER, "hi");
+		defer http_helpers::destroy_messages(messages[0:1], tmem);
+		AiProviderRequestInput input = http_helpers::provider_input(&registry, "anthropic", "m", ENV, messages[0:1]);
+		FakeHttpTransport fake;
+		AiHttpClient client;
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		AiLimits limits = ai_default_limits();
+		limits.request_timeout_ms = 50;
+		client.set_limits(limits);
+		String body = "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"late\"}}\n\n"
+			"data: {\"type\":\"message_stop\"}\n\n";
+		http_helpers::push_chunked(&fake, http_helpers::http_response_sse(tmem, body), 9);
+		assert(client.start_provider_request(&registry, &input, 1000).active());
+		assert(client.pump(2000) == 0);
+		assert(client.status == AiHttpStatus.ERROR);
+		assert(fake.cancel_count == 1);
+		assert(fake.close_count == 1);
+		List{AiEvent} events;
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 1);
+		assert(events.get(0).kind == AiEventKind.ERROR);
+		assert(events.get(0).error.kind == AiErrorKind.TIMEOUT);
+		assert(events.get(0).error.retryable);
+		http_helpers::destroy_events(&events, tmem);
+		http_helpers::teardown_fake_client(&client, &fake);
+
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		client.set_limits(limits);
+		String partial_body = "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"early\"}}\n\n";
+		http_helpers::push_chunked(&fake, http_helpers::http_response_sse(tmem, partial_body), 11);
+		http_fake::fake_http_set_stall(&fake, true);
+		assert(client.start_provider_request(&registry, &input, 1000).active());
+		assert(client.pump(1000) > 0);
+		assert(client.status == AiHttpStatus.ACTIVE);
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 1);
+		assert(events.get(0).kind == AiEventKind.TEXT_DELTA);
+		assert(events.get(0).text.compare_to("early") == 0);
+		http_helpers::destroy_events(&events, tmem);
+		String late_body = "data: {\"type\":\"message_stop\"}\n\n";
+		http_fake::fake_http_push_chunk(&fake, http_helpers::http_response_sse(tmem, late_body));
+		http_fake::fake_http_set_stall(&fake, false);
+		assert(client.pump(1200) == 0);
+		assert(client.status == AiHttpStatus.ERROR);
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 1);
+		assert(events.get(0).kind == AiEventKind.ERROR);
+		assert(events.get(0).error.kind == AiErrorKind.TIMEOUT);
+		http_helpers::destroy_events(&events, tmem);
+		http_helpers::teardown_fake_client(&client, &fake);
+
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		String header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
+		http_fake::fake_http_push_chunk(&fake, header);
+		for (int i = 0; i < 600; i++) http_fake::fake_http_push_chunk(&fake, "abc");
+		assert(client.start_provider_request(&registry, &input, 1000).active());
+		sz first = client.pump(1000);
+		assert(first == AI_HTTP_PUMP_MAX_CHUNKS);
+		assert(first < 600);
+		assert(client.status == AiHttpStatus.ACTIVE);
+		sz second = client.pump(1000);
+		assert(second == AI_HTTP_PUMP_MAX_CHUNKS);
+		assert(client.status == AiHttpStatus.ACTIVE);
+		http_helpers::teardown_fake_client(&client, &fake);
+	};
+}
+
+fn void test_ai_http_client_set_transport_while_active()
+{
+	@pool()
+	{
+		const String ENV = "YUN_AI_TEST_SWAP_TRANSPORT_566";
+		(void)env::clear_var(ENV);
+		defer (void)env::clear_var(ENV);
+		assert(env::set_var(ENV, "swap-secret-566"));
+		AiRegistry registry;
+		registry.init(tmem);
+		defer registry.destroy();
+		registry.register_defaults();
+		AiMessage[1] messages;
+		messages[0] = ai_message_make(tmem, AiRole.USER, "hi");
+		defer http_helpers::destroy_messages(messages[0:1], tmem);
+		AiProviderRequestInput input = http_helpers::provider_input(&registry, "anthropic", "m", ENV, messages[0:1]);
+		FakeHttpTransport fake_a;
+		FakeHttpTransport fake_b;
+		http_fake::fake_http_init(&fake_a, tmem);
+		http_fake::fake_http_init(&fake_b, tmem);
+		defer http_fake::fake_http_free(&fake_a);
+		defer http_fake::fake_http_free(&fake_b);
+		AiHttpClient client;
+		client.init(tmem);
+		defer client.destroy();
+		client.set_transport(http_fake::fake_http_transport(&fake_a));
+		String partial_body = "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n";
+		http_helpers::push_chunked(&fake_a, http_helpers::http_response_sse(tmem, partial_body), 11);
+		http_fake::fake_http_set_stall(&fake_a, true);
+		assert(client.start_provider_request(&registry, &input, 1000).active());
+		assert(client.pump(1000) > 0);
+		assert(client.status == AiHttpStatus.ACTIVE);
+		client.set_transport(http_fake::fake_http_transport(&fake_b));
+		assert(fake_a.close_count == 1);
+		assert(fake_a.closed);
+		assert(client.status == AiHttpStatus.IDLE);
+		assert(!client.active_request.active());
+		assert(!client.stream_initialized);
+		assert(!client.sse_initialized);
+		assert(client.active_secret.len == 0);
+		assert(!client.transport_engaged);
+		assert(client.pump(1010) == 0);
+		List{AiEvent} events;
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 1);
+		assert(events.get(0).kind == AiEventKind.TEXT_DELTA);
+		http_helpers::destroy_events(&events, tmem);
+
+		String new_body = "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"new\"}}\n\n"
+			"data: {\"type\":\"message_stop\"}\n\n";
+		http_helpers::push_chunked(&fake_b, http_helpers::http_response_sse(tmem, new_body), 13);
+		assert(client.start_provider_request(&registry, &input, 1020).active());
+		assert(fake_b.start_count == 1);
+		assert(client.pump(1020) > 0);
+		assert(client.status == AiHttpStatus.DONE);
+		assert(fake_b.close_count == 1);
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 2);
+		assert(events.get(0).text.compare_to("new") == 0);
+		assert(events.get(1).kind == AiEventKind.PROMPT_DONE);
+		http_helpers::destroy_events(&events, tmem);
+	};
+}
+
+fn void test_ai_http_client_interim_and_oversized_headers()
+{
+	@pool()
+	{
+		const String ENV = "YUN_AI_TEST_HEADERS_566";
+		(void)env::clear_var(ENV);
+		defer (void)env::clear_var(ENV);
+		assert(env::set_var(ENV, "headers-secret-566"));
+		AiRegistry registry;
+		registry.init(tmem);
+		defer registry.destroy();
+		registry.register_defaults();
+		AiMessage[1] messages;
+		messages[0] = ai_message_make(tmem, AiRole.USER, "hi");
+		defer http_helpers::destroy_messages(messages[0:1], tmem);
+		AiProviderRequestInput input = http_helpers::provider_input(&registry, "anthropic", "m", ENV, messages[0:1]);
+		FakeHttpTransport fake;
+		AiHttpClient client;
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		String body = "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"after100\"}}\n\n"
+			"data: {\"type\":\"message_stop\"}\n\n";
+		String interim = string::format(
+			tmem,
+			"HTTP/1.1 100 Continue\r\nX-Interim: 1\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n%s",
+			body
+		);
+		http_helpers::push_chunked(&fake, interim, 13);
+		assert(client.start_provider_request(&registry, &input, 1000).active());
+		assert(client.pump(1000) > 0);
+		assert(client.status == AiHttpStatus.DONE);
+		List{AiEvent} events;
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 2);
+		assert(events.get(0).kind == AiEventKind.TEXT_DELTA);
+		assert(events.get(0).text.compare_to("after100") == 0);
+		assert(events.get(1).kind == AiEventKind.PROMPT_DONE);
+		http_helpers::destroy_events(&events, tmem);
+		http_helpers::teardown_fake_client(&client, &fake);
+
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		DString big_header;
+		big_header.init(tmem);
+		big_header.append_string("HTTP/1.1 200 OK\r\nX-Big: ");
+		for (usz i = 0; i < AI_HTTP_DEFAULT_MAX_HEADER_BYTES + 64; i++) big_header.append_char('x');
+		big_header.append_string("\r\n\r\n");
+		String big_response = big_header.str_view().copy(tmem);
+		big_header.free();
+		http_helpers::push_chunked(&fake, big_response, 4096);
+		assert(client.start_provider_request(&registry, &input, 2000).active());
+		assert(client.pump(2000) > 0);
+		assert(client.status == AiHttpStatus.ERROR);
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 1);
+		assert(events.get(0).kind == AiEventKind.ERROR);
+		assert(events.get(0).error.kind == AiErrorKind.LIMIT);
+		assert(events.get(0).error.message.contains("HTTP response headers exceed size limit"));
+		http_helpers::destroy_events(&events, tmem);
+		http_helpers::teardown_fake_client(&client, &fake);
+
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		DString many_headers;
+		many_headers.init(tmem);
+		many_headers.append_string("HTTP/1.1 200 OK\r\n");
+		for (int i = 0; i < (int)AI_HTTP_MAX_HEADER_COUNT + 4; i++)
+		{
+			String line = string::format(tmem, "X-H%d: v\r\n", i);
+			many_headers.append_string(line);
+		}
+		many_headers.append_string("\r\n");
+		String many_response = many_headers.str_view().copy(tmem);
+		many_headers.free();
+		http_helpers::push_chunked(&fake, many_response, 256);
+		assert(client.start_provider_request(&registry, &input, 3000).active());
+		assert(client.pump(3000) > 0);
+		assert(client.status == AiHttpStatus.ERROR);
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 1);
+		assert(events.get(0).kind == AiEventKind.ERROR);
+		assert(events.get(0).error.kind == AiErrorKind.PROTOCOL);
+		assert(events.get(0).error.message.contains("malformed HTTP response headers"));
+		http_helpers::destroy_events(&events, tmem);
+		http_helpers::teardown_fake_client(&client, &fake);
+	};
+}
+
+fn void test_ai_http_temp_collision_and_remove_failure()
+{
+	@pool()
+	{
+		ulong seed       = ai_http_temp_next_id();
+		String collision = ai_http_temp_path(tmem, "collide", seed);
+		assert(collision.len > 0);
+		if (catch err = file::save(collision, "occupied"))
+		{
+			assert(false);
+		}
+		String out_path = "";
+		String error    = "";
+		assert(ai_http_temp_write_with_seed(tmem, "collide", "fresh", seed, &out_path, &error));
+		assert(out_path.len > 0);
+		assert(out_path.compare_to(collision) != 0);
+		assert(error.len == 0);
+		assert(http_helpers::path_exists(collision));
+		assert(http_helpers::path_exists(out_path));
+		$if !env::WIN32:
+			assert(http_helpers::file_mode(out_path) == 0o600);
+		$endif
+		char[]? collision_data = file::load(tmem, collision);
+		if (catch err = collision_data)
+		{
+			assert(false);
+		}
+		else
+		{
+			assert(((String)collision_data).compare_to("occupied") == 0);
+		}
+		char[]? out_data = file::load(tmem, out_path);
+		if (catch err = out_data)
+		{
+			assert(false);
+		}
+		else
+		{
+			assert(((String)out_data).compare_to("fresh") == 0);
+		}
+		String old_out = out_path.copy(tmem);
+		assert(ai_http_temp_remove(&out_path, tmem));
+		assert(out_path.len == 0);
+		assert(!http_helpers::path_exists(old_out));
+		assert(ai_http_temp_remove(&collision, tmem));
+		assert(collision.len == 0);
+
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "ai-temp-remove");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path blocked_dir = tmp.make_dir(tmem, "blocked");
+		Path child       = tmp.write_text(tmem, "blocked/child.txt", "x");
+		assert(path::is_file(child));
+		String blocked = ((String)blocked_dir).copy(tmem);
+		assert(!ai_http_temp_remove(&blocked, tmem));
+		assert(blocked.len > 0);
+		assert(path::is_dir((Path)blocked));
+		(void)path::rmtree(blocked_dir);
+		assert(ai_http_temp_remove(&blocked, tmem));
+		assert(blocked.len == 0);
+
+		Path blocked_curl_dir = tmp.make_dir(tmem, "blocked-curl");
+		Path curl_child       = tmp.write_text(tmem, "blocked-curl/child.txt", "x");
+		assert(path::is_file(curl_child));
+		AiCurlTransport curl;
+		curl.init(tmem);
+		defer curl.destroy();
+		curl.temp_config_path = ((String)blocked_curl_dir).copy(tmem);
+		ulong failures_before = curl.temp_cleanup_failures;
+		curl.stop();
+		assert(curl.temp_cleanup_failures > failures_before);
+		assert(curl.temp_config_path.len > 0);
+		assert(path::is_dir((Path)curl.temp_config_path));
+		(void)path::rmtree(blocked_curl_dir);
+		curl.stop();
+		assert(curl.temp_config_path.len == 0);
+		assert(!path::exists(blocked_curl_dir));
+	};
+}
+
+fn void test_ai_http_stderr_tail_bounded_small_limit()
+{
+	@pool()
+	{
+		AiCurlTransport curl;
+		curl.init(tmem);
+		defer curl.destroy();
+		AiLimits limits = ai_default_limits();
+		limits.max_message_bytes = 16;
+		curl.set_limits(limits);
+		ai_curl_append_stderr_line(&curl, "sk-secret-0123456789abcdef");
+		assert(curl.stderr_capture.len() <= 16);
+		assert(curl.stderr_capture.len() > 0);
+		assert(curl.stderr_capture.str_view().contains("[REDACTED]"));
+		assert(!curl.stderr_capture.str_view().contains("sk-secret"));
+		for (int i = 0; i < 8; i++)
+		{
+			ai_curl_append_stderr_line(&curl, "0123456789abcdef");
+			assert(curl.stderr_capture.len() <= 16);
+		}
+		curl.stderr_capture.clear();
+		ai_curl_append_stderr_line(&curl, "éééééééééé");
+		assert(curl.stderr_capture.len() <= 16);
+		assert(curl.stderr_capture.len() > 0);
+		assert(acp_valid_utf8(curl.stderr_capture.str_view().ptr[0:curl.stderr_capture.len()]));
+	};
 }

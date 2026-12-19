@@ -8,9 +8,25 @@ import std::io::file;
 import std::io::path;
 import std::os::posix;
 import std::os::win32;
-import std::time::clock;
 
 extern fn CInt ai_posix_open(ZString pathname, CInt flags, uint mode) @cname("open") @feat(!WIN32);
+extern fn void* ai_win_create_file_w(
+	Char16* path,
+	uint access,
+	uint share,
+	void* security,
+	uint disposition,
+	uint flags,
+	void* template
+) @cname("CreateFileW") @feat(WIN32);
+extern fn int ai_win_write_file(
+	void* handle,
+	void* buffer,
+	uint size,
+	uint* written,
+	void* overlapped
+) @cname("WriteFile") @feat(WIN32);
+extern fn int ai_win_close_handle(void* handle) @cname("CloseHandle") @feat(WIN32);
 
 Atomic{ulong} ai_http_temp_counter;
 
@@ -140,15 +156,8 @@ fn String ai_http_temp_path(Allocator allocator, String tag, ulong counter)
 	{
 		Path? dir_opt = path::temp_directory(tmem);
 		if (catch err = dir_opt) return "";
-		Path dir = dir_opt;
-		String name = string::format(
-			tmem,
-			"yun-ai-%s-%d-%d-%d.tmp",
-			tag,
-			ai_http_process_id(),
-			(long)(clock::now() / 1),
-			(long)counter
-		);
+		Path dir       = dir_opt;
+		String name    = string::format(tmem, "yun-ai-%s-%d-%d.tmp", tag, ai_http_process_id(), (long)counter);
 		Path? full_opt = dir.append(tmem, name);
 		if (catch err = full_opt) return "";
 		result = ((String)full_opt).copy(allocator);
@@ -165,7 +174,7 @@ fn bool ai_http_temp_write_posix(String path, String content, bool* out_exists) 
 		CInt fd    = ai_posix_open(path.zstr_tcopy(), flags, 0o600);
 		if (fd < 0)
 		{
-			*out_exists = false;
+			*out_exists = file::exists(path);
 			return false;
 		}
 		if (posix::fchmod(fd, 0o600) != 0)
@@ -197,41 +206,83 @@ fn bool ai_http_temp_write_posix(String path, String content, bool* out_exists) 
 	};
 }
 
-fn bool ai_http_temp_write_windows(String path, String content) @feat(WIN32)
+fn bool ai_http_temp_write_windows(String path, String content, bool* out_exists) @feat(WIN32)
 {
-	if (catch err = file::save(path, content)) return false;
-	if (catch err = file::chmod(path, FilePermission.USER_READ | FilePermission.USER_WRITE))
+	*out_exists = false;
+	bool ok = false;
+	@pool()
 	{
-		(void)file::delete(path);
-		return false;
-	}
-	return true;
+		WString? wpath_opt = path.to_temp_wstring();
+		if (try wpath = wpath_opt)
+		{
+			void* invalid = (void*)(uptr)-1;
+			void* handle  = ai_win_create_file_w(wpath, 0x40000000, 0, null, 1, 0x100, null);
+			if (handle == invalid)
+			{
+				*out_exists = file::exists(path);
+			}
+			else
+			{
+				bool failed = false;
+				usz offset  = 0;
+				while (offset < content.len)
+				{
+					String part   = content[offset:content.len - offset];
+					uint written  = 0;
+					int write_res = ai_win_write_file(handle, part.ptr, (uint)part.len, &written, null);
+					if (write_res == 0 || written == 0)
+					{
+						failed = true;
+						break;
+					}
+					offset += (usz)written;
+				}
+				(void)ai_win_close_handle(handle);
+				if (failed)
+				{
+					(void)file::delete(path);
+				}
+				else
+				{
+					ok = true;
+				}
+			}
+		}
+	};
+	return ok;
 }
 
-fn bool ai_http_temp_write(Allocator allocator, String tag, String content, String* out_path, String* out_error)
+fn bool ai_http_temp_write_with_seed(
+	Allocator allocator,
+	String tag,
+	String content,
+	ulong seed,
+	String* out_path,
+	String* out_error
+)
 {
 	*out_path = "";
 	*out_error = "";
 	for (int attempt = 0; attempt < 16; attempt++)
 	{
-		String path = ai_http_temp_path(allocator, tag, ai_http_temp_next_id());
+		String path = ai_http_temp_path(allocator, tag, seed + (ulong)attempt);
 		if (path.len == 0)
 		{
 			*out_error = "failed to resolve temporary directory for AI request";
 			return false;
 		}
-		bool ok = false;
+		bool ok     = false;
+		bool exists = false;
 		$if env::WIN32:
-			ok = ai_http_temp_write_windows(path, content);
+			ok = ai_http_temp_write_windows(path, content, &exists);
 		$else
-			bool exists = false;
 			ok = ai_http_temp_write_posix(path, content, &exists);
-			if (exists)
-			{
-				path.free(allocator);
-				continue;
-			}
 		$endif
+		if (exists)
+		{
+			path.free(allocator);
+			continue;
+		}
 		if (!ok)
 		{
 			path.free(allocator);
@@ -245,10 +296,17 @@ fn bool ai_http_temp_write(Allocator allocator, String tag, String content, Stri
 	return false;
 }
 
-fn void ai_http_temp_remove(String* path, Allocator allocator)
+fn bool ai_http_temp_write(Allocator allocator, String tag, String content, String* out_path, String* out_error)
 {
-	if (path.len == 0) return;
+	return ai_http_temp_write_with_seed(allocator, tag, content, ai_http_temp_next_id(), out_path, out_error);
+}
+
+fn bool ai_http_temp_remove(String* path, Allocator allocator)
+{
+	if (path.len == 0) return true;
 	(void)file::delete(*path);
+	if (file::exists(*path)) return false;
 	path.free(allocator);
 	*path = "";
+	return true;
 }

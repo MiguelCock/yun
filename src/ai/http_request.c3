@@ -122,7 +122,7 @@ fn String ai_provider_context_text(Allocator allocator, AiContextItem[] context)
 	{
 		AiContextItem* item = &context[i];
 		if (item.path.len == 0 && item.content.len == 0) continue;
-		if (any) out.append_string("\n\n");
+		if (has_any) out.append_string("\n\n");
 		ai_provider_append_context_item(&out, item);
 		has_any = true;
 	}

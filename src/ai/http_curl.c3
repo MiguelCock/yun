@@ -40,6 +40,7 @@ struct AiCurlTransport
 	ulong cancel_count;
 	ulong stop_count;
 	ulong restart_count;
+	ulong temp_cleanup_failures;
 }
 
 fn void AiCurlTransport.init(&self, Allocator allocator)
@@ -70,6 +71,7 @@ fn void AiCurlTransport.init(&self, Allocator allocator)
 	self.cancel_count = 0;
 	self.stop_count = 0;
 	self.restart_count = 0;
+	self.temp_cleanup_failures = 0;
 }
 
 fn void AiCurlTransport.set_limits(&self, AiLimits limits)
@@ -173,10 +175,12 @@ fn void ai_curl_clear_error(AiCurlTransport* curl)
 	curl.error_kind = AiErrorKind.NONE;
 }
 
-fn void ai_curl_clear_temp(AiCurlTransport* curl)
+fn bool ai_curl_clear_temp(AiCurlTransport* curl)
 {
-	ai_http_temp_remove(&curl.temp_config_path, curl.allocator);
-	ai_http_temp_remove(&curl.temp_body_path, curl.allocator);
+	bool config_ok = ai_http_temp_remove(&curl.temp_config_path, curl.allocator);
+	bool body_ok   = ai_http_temp_remove(&curl.temp_body_path, curl.allocator);
+	if (!config_ok || !body_ok) curl.temp_cleanup_failures++;
+	return config_ok && body_ok;
 }
 
 fn void ai_curl_append_stderr_line(AiCurlTransport* curl, String line)
@@ -186,14 +190,40 @@ fn void ai_curl_append_stderr_line(AiCurlTransport* curl, String line)
 	usz cap         = limits.max_message_bytes;
 	if (cap == 0 || cap > AI_HTTP_DEFAULT_MAX_STDERR_BYTES) cap = AI_HTTP_DEFAULT_MAX_STDERR_BYTES;
 	String redacted = ai_curl_redact(curl, mem, line);
-	usz plus        = redacted.len + 1;
-	if (curl.stderr_capture.len() + (sz)plus > (sz)cap)
+	if (cap == 0)
 	{
-		sz excess = curl.stderr_capture.len() + (sz)plus - (sz)cap;
-		if (excess > curl.stderr_capture.len()) excess = curl.stderr_capture.len();
-		curl.stderr_capture.delete(0, excess);
+		if (redacted.len > 0) redacted.free(mem);
+		return;
 	}
-	if (curl.stderr_capture.len() > 0) curl.stderr_capture.append_char('\n');
+	if (redacted.len >= cap)
+	{
+		curl.stderr_capture.clear();
+		usz start = redacted.len - cap;
+		while (start < redacted.len && (((int)redacted[start]) & 0xC0) == 0x80)
+		{
+			start++;
+		}
+		curl.stderr_capture.append_string(redacted[start:redacted.len - start]);
+		if (redacted.len > 0) redacted.free(mem);
+		return;
+	}
+	if (curl.stderr_capture.len() > 0)
+	{
+		usz needed = 1 + redacted.len;
+		usz keep   = cap > needed ? cap - needed : 0;
+		if ((usz)curl.stderr_capture.len() > keep)
+		{
+			usz excess = (usz)curl.stderr_capture.len() - keep;
+			while (excess < (usz)curl.stderr_capture.len()
+				&& (((int)curl.stderr_capture.str_view()[excess]) & 0xC0) == 0x80)
+			{
+				excess++;
+			}
+			if (excess > (usz)curl.stderr_capture.len()) excess = (usz)curl.stderr_capture.len();
+			curl.stderr_capture.delete(0, (sz)excess);
+		}
+		if (curl.stderr_capture.len() > 0) curl.stderr_capture.append_char('\n');
+	}
 	curl.stderr_capture.append_string(redacted);
 	if (redacted.len > 0) redacted.free(mem);
 }
@@ -414,7 +444,7 @@ fn void ai_curl_cleanup(AiCurlTransport* curl, bool force_terminate, bool cancel
 		curl.pending_chunk = "";
 	}
 	curl.pending_offset = 0;
-	ai_curl_clear_temp(curl);
+	(void)ai_curl_clear_temp(curl);
 	if (cancelled)
 	{
 		curl.finish_status = AiHttpIoStatus.CANCELLED;
@@ -443,7 +473,12 @@ fn bool AiCurlTransport.start_request(&self, AiHttpRequest* request)
 		ai_curl_cleanup(self, true, false);
 	}
 	ai_curl_clear_error(self);
-	ai_curl_clear_temp(self);
+	if (!ai_curl_clear_temp(self))
+	{
+		ai_curl_set_error(self, AiErrorKind.CONFIG, "failed to remove stale temporary AI request file");
+		self.finalized = true;
+		return false;
+	}
 	ai_curl_clear_secrets(self);
 	self.cancelled = false;
 	self.stopped = false;
@@ -497,7 +532,7 @@ fn bool AiCurlTransport.start_request(&self, AiHttpRequest* request)
 		{
 			curl_path.free(self.allocator);
 			ai_curl_set_error(self, AiErrorKind.CONFIG, temp_error);
-			ai_curl_clear_temp(self);
+			(void)ai_curl_clear_temp(self);
 			self.finalized = true;
 			return false;
 		}
@@ -506,7 +541,7 @@ fn bool AiCurlTransport.start_request(&self, AiHttpRequest* request)
 	if (!ai_curl_build_config(self.allocator, request, self.temp_body_path, &config))
 	{
 		curl_path.free(self.allocator);
-		ai_curl_clear_temp(self);
+		(void)ai_curl_clear_temp(self);
 		ai_curl_set_error(self, AiErrorKind.CONFIG, "failed to build curl request configuration");
 		self.finalized = true;
 		return false;
@@ -516,7 +551,7 @@ fn bool AiCurlTransport.start_request(&self, AiHttpRequest* request)
 	if (!config_ok)
 	{
 		curl_path.free(self.allocator);
-		ai_curl_clear_temp(self);
+		(void)ai_curl_clear_temp(self);
 		ai_curl_set_error(self, AiErrorKind.CONFIG, temp_error);
 		self.finalized = true;
 		return false;
@@ -540,7 +575,7 @@ fn bool AiCurlTransport.start_request(&self, AiHttpRequest* request)
 	curl_path.free(self.allocator);
 	if (catch err = spawned)
 	{
-		ai_curl_clear_temp(self);
+		(void)ai_curl_clear_temp(self);
 		ai_curl_set_error(self, AiErrorKind.TRANSPORT, "failed to start curl process");
 		self.finalized = true;
 		return false;
@@ -696,8 +731,17 @@ fn void AiCurlTransport.destroy(&self)
 	ai_str_clear(&self.executable, self.allocator);
 	ai_str_clear(&self.last_error, self.allocator);
 	self.stderr_capture.free();
-	ai_http_temp_remove(&self.temp_config_path, self.allocator);
-	ai_http_temp_remove(&self.temp_body_path, self.allocator);
+	(void)ai_curl_clear_temp(self);
+	if (self.temp_config_path.len > 0)
+	{
+		self.temp_config_path.free(self.allocator);
+		self.temp_config_path = "";
+	}
+	if (self.temp_body_path.len > 0)
+	{
+		self.temp_body_path.free(self.allocator);
+		self.temp_body_path = "";
+	}
 	if (self.pending_chunk.len > 0)
 	{
 		self.pending_chunk.free(mem);

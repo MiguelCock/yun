@@ -60,37 +60,43 @@ fn void ai_stream_set_stop_reason(AiProviderStreamState* state, String reason)
 	ai_stream_set_string(&state.stop_reason, state.allocator, reason);
 }
 
-fn void ai_stream_parse_cost(AiProviderStreamState* state, Object* obj)
+fn bool ai_stream_parse_cost(AiProviderStreamState* state, Object* obj)
 {
-	if (!obj || !obj.is_map() || obj.is_null()) return;
+	if (!obj || !obj.is_map() || obj.is_null()) return false;
 	Object* cost = acp_obj_map(obj, "cost");
 	double amount;
+	bool found   = false;
 	if (cost)
 	{
 		if (acp_obj_double(cost, "amount", &amount))
 		{
 			state.cost_amount = amount;
 			state.has_usage = true;
+			found = true;
 		}
 		String currency;
 		if (acp_obj_string(cost, "currency", &currency))
 		{
 			ai_stream_set_string(&state.cost_currency, state.allocator, currency);
 			state.has_usage = true;
+			found = true;
 		}
-		return;
+		return found;
 	}
 	if (acp_obj_double(obj, "cost_amount", &amount))
 	{
 		state.cost_amount = amount;
 		state.has_usage = true;
+		found = true;
 	}
 	String currency;
 	if (acp_obj_string(obj, "cost_currency", &currency))
 	{
 		ai_stream_set_string(&state.cost_currency, state.allocator, currency);
 		state.has_usage = true;
+		found = true;
 	}
+	return found;
 }
 
 fn void ai_stream_emit_usage(AiProviderStreamState* state, List{AiEvent}* out)
@@ -220,8 +226,9 @@ fn void ai_stream_parse_anthropic(AiProviderStreamState* state, String event_nam
 				state.has_usage = true;
 			}
 			state.total_tokens = state.input_tokens + state.output_tokens;
-			ai_stream_parse_cost(state, usage);
+			(void)ai_stream_parse_cost(state, usage);
 		}
+		if (ai_stream_parse_cost(state, root)) state.has_usage = true;
 		return;
 	}
 	if (event_type.compare_to("content_block_delta") == 0)
@@ -270,8 +277,9 @@ fn void ai_stream_parse_anthropic(AiProviderStreamState* state, String event_nam
 				state.has_usage = true;
 			}
 			state.total_tokens = state.input_tokens + state.output_tokens;
-			ai_stream_parse_cost(state, usage);
+			(void)ai_stream_parse_cost(state, usage);
 		}
+		if (ai_stream_parse_cost(state, root)) state.has_usage = true;
 		ai_stream_emit_usage(state, out);
 		return;
 	}
@@ -320,27 +328,28 @@ fn void ai_stream_parse_openai(AiProviderStreamState* state, Object* root, List{
 			}
 		}
 	}
-	Object* usage = acp_obj_map(root, "usage");
+	Object* usage    = acp_obj_map(root, "usage");
+	bool found_usage = false;
+	bool found_cost  = false;
 	if (usage && usage.len() > 0)
 	{
 		long parsed;
-		bool found = false;
 		if (acp_obj_long(usage, "prompt_tokens", &parsed))
 		{
 			state.input_tokens = (ulong)parsed;
-			found = true;
+			found_usage = true;
 		}
 		if (acp_obj_long(usage, "completion_tokens", &parsed))
 		{
 			state.output_tokens = (ulong)parsed;
-			found = true;
+			found_usage = true;
 		}
 		if (acp_obj_long(usage, "total_tokens", &parsed))
 		{
 			state.total_tokens = (ulong)parsed;
-			found = true;
+			found_usage = true;
 		}
-		if (found)
+		if (found_usage)
 		{
 			state.has_usage = true;
 			if (state.total_tokens == 0)
@@ -348,10 +357,10 @@ fn void ai_stream_parse_openai(AiProviderStreamState* state, Object* root, List{
 				state.total_tokens = state.input_tokens + state.output_tokens;
 			}
 		}
-		ai_stream_parse_cost(state, usage);
-		ai_stream_parse_cost(state, root);
-		ai_stream_emit_usage(state, out);
+		if (ai_stream_parse_cost(state, usage)) found_cost = true;
 	}
+	if (ai_stream_parse_cost(state, root)) found_cost = true;
+	if (found_usage || found_cost) ai_stream_emit_usage(state, out);
 }
 
 fn void ai_stream_parse_gemini(AiProviderStreamState* state, Object* root, List{AiEvent}* out)
@@ -399,27 +408,28 @@ fn void ai_stream_parse_gemini(AiProviderStreamState* state, Object* root, List{
 			}
 		}
 	}
-	Object* usage = acp_obj_map(root, "usageMetadata");
+	Object* usage    = acp_obj_map(root, "usageMetadata");
+	bool found_usage = false;
+	bool found_cost  = false;
 	if (usage)
 	{
 		long parsed;
-		bool found = false;
 		if (acp_obj_long(usage, "promptTokenCount", &parsed))
 		{
 			state.input_tokens = (ulong)parsed;
-			found = true;
+			found_usage = true;
 		}
 		if (acp_obj_long(usage, "candidatesTokenCount", &parsed))
 		{
 			state.output_tokens = (ulong)parsed;
-			found = true;
+			found_usage = true;
 		}
 		if (acp_obj_long(usage, "totalTokenCount", &parsed))
 		{
 			state.total_tokens = (ulong)parsed;
-			found = true;
+			found_usage = true;
 		}
-		if (found)
+		if (found_usage)
 		{
 			state.has_usage = true;
 			if (state.total_tokens == 0)
@@ -427,10 +437,10 @@ fn void ai_stream_parse_gemini(AiProviderStreamState* state, Object* root, List{
 				state.total_tokens = state.input_tokens + state.output_tokens;
 			}
 		}
-		ai_stream_parse_cost(state, usage);
-		ai_stream_parse_cost(state, root);
-		if (state.has_usage) ai_stream_emit_usage(state, out);
+		if (ai_stream_parse_cost(state, usage)) found_cost = true;
 	}
+	if (ai_stream_parse_cost(state, root)) found_cost = true;
+	if (found_usage || found_cost) ai_stream_emit_usage(state, out);
 	if (finished)
 	{
 		ai_stream_emit_done(state, "stop", out);

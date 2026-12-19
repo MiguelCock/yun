@@ -90,19 +90,26 @@ stops/reaps and removes temp files.
   `ghp_`, `github_pat_`, `xox*`, AWS/GCP key prefixes, `Bearer`/`Basic` tokens,
   sensitive `key=value`/header forms, and explicit secret values) with
   `[REDACTED]`. `AiError.set` redacts messages; HTTP error messages, emitted
-  event text/thought/stop fields, `last_error`, and curl stderr lines also pass
-  through redaction with the active request secret. Provider/model/provider
-  input identifiers are not logged. No token or request-config logging exists.
+  event text/thought/stop fields, `usage.cost_currency`, `last_error`, and curl
+  stderr lines also pass through redaction with the active request secret.
+  Provider/model/provider input identifiers are not logged. No token or
+  request-config logging exists.
 
 ### Limits
 
 Defaults in `ai_default_limits()`; ACP limits are configurable through
 `AcpClient.set_limits`, HTTP limits through `AiHttpClient.set_limits` and
 `AiCurlTransport.set_limits`. Worker threads read synchronized limit snapshots,
-so limits can be updated safely while a process/transport is running. Queue
-capacities (`inbound_capacity`, `stderr_capacity`) are fixed when channels are
-created on ACP start/restart or curl request start; message/pending/timeout/event
-bounds apply immediately.
+so limit updates are thread-safe. ACP queue capacities are fixed when channels
+are created on start/restart, while ACP message/pending/timeout/event bounds are
+read live. For HTTP, `set_limits` updates `event_capacity` immediately and
+error-body/stderr caps use live snapshots, but the request body cap and SSE
+line/event limits are captured when a request starts (the SSE parser is
+initialized then), the request deadline is fixed at start, and each curl
+stdout queue's capacity (`inbound_capacity`) is fixed when that request starts;
+changing `max_message_bytes` or `request_timeout_ms` therefore affects
+subsequent HTTP requests (curl stderr capture/stderr line caps continue to use
+live snapshots).
 
 | limit | default | use |
 | --- | --- | --- |
@@ -197,9 +204,12 @@ feeds SSE events to `ai_provider_stream_parse`, and queues normalized events:
 
 - Text/thought deltas become `TEXT_DELTA`/`THOUGHT_DELTA`.
 - Usage becomes `USAGE` with `input_tokens`/`output_tokens`/total and optional
-  cost; cost is populated only when the provider payload includes an optional
-  `cost` object (`amount`/`currency`) or `cost_*` fields (standard APIs do not
-  return cost).
+  cost. Cost is parsed independently from either the usage object/
+  `usageMetadata` or the response root (`cost` object with `amount`/`currency`,
+  or `cost_amount`/`cost_currency`); an empty or missing usage object does not
+  suppress root cost fields, and a usage event is emitted when token fields or
+  cost fields are present. `usage.cost_currency` is redacted like other provider
+  strings before queueing. Standard provider APIs do not return cost.
 - Completion becomes `PROMPT_DONE` with provider stop reason (`[DONE]` for
   OpenAI, `message_stop`/stop for Anthropic, `finishReason` for Gemini). An EOF
   with a recorded finish/stop reason completes; an empty stream or a truncated
@@ -212,16 +222,38 @@ feeds SSE events to `ai_provider_stream_parse`, and queues normalized events:
 
 ### HTTP status/error classification
 
-HTTP statuses map to normalized errors: `401`/`403` -> `AUTH` non-retryable;
-`408`/`504` -> `TIMEOUT` retryable; `429` -> `LIMIT` retryable (unless the
-provider body identifies `insufficient_quota`, which is `LIMIT` non-retryable);
-`5xx` (including Anthropic 529 overloaded) -> `RPC` retryable; `400`/`405`/
-`406`/`409`/`410`/`413`/`414`/`415`/`422` -> `PROTOCOL` non-retryable; `404` ->
-`UNSUPPORTED` non-retryable; other 3xx/4xx -> `RPC` non-retryable. Redirects
-are not followed (secrets are not forwarded to redirect targets). Provider
-stream error objects are classified with the same status/type rules (for
-example `authentication_error`, `rate_limit_error`, `overloaded_error`,
-`invalid_request_error`, `insufficient_quota`, Gemini `UNAVAILABLE`/`503`).
+For HTTP error responses, the status-derived base is: `401`/`403` -> `AUTH`
+non-retryable; `408`/`504` -> `TIMEOUT` retryable; `429` -> `LIMIT` retryable;
+`425` -> `RPC` retryable; `400`/`405`/`406`/`409`/`410`/`413`/`414`/`415`/`422`
+-> `PROTOCOL` non-retryable; `404` -> `UNSUPPORTED` non-retryable; other 3xx/4xx
+-> `RPC` non-retryable; other `5xx` (including Anthropic 529 overloaded) -> `RPC`
+retryable. Redirects are not followed (secrets are not forwarded to redirect
+targets).
+
+Parsed provider JSON error bodies (and stream error objects) refine that base
+using type/status/code fields in this precedence order:
+
+1. effective status `401`/`403` always stays `AUTH` non-retryable;
+2. `insufficient_quota` -> `LIMIT` non-retryable;
+3. authentication/permission types or `UNAUTHENTICATED`/`PERMISSION_DENIED` ->
+   `AUTH` non-retryable;
+4. rate-limit/`RESOURCE_EXHAUSTED` types -> `LIMIT` retryable;
+5. `overloaded_error`/overloaded -> `RPC` retryable;
+6. timeout/`DEADLINE_EXCEEDED` -> `TIMEOUT` retryable;
+7. server/internal/service-unavailable types -> `RPC` retryable;
+8. context-length/request-too-large -> `LIMIT` non-retryable;
+9. invalid-request/invalid-argument/bad-request/failed-precondition ->
+   `PROTOCOL` non-retryable;
+10. not-found -> `UNSUPPORTED` non-retryable;
+11. otherwise `429` -> `LIMIT` retryable; other statuses keep the base above.
+
+Provider type fields therefore take precedence over the status-derived base:
+for example `400` + `overloaded_error` is `RPC` retryable, while `500` +
+`invalid_request_error` is `PROTOCOL` non-retryable; `425` with no refining
+body error stays `RPC` retryable (`rpc_code` retains the HTTP status).
+Malformed/non-UTF-8 error bodies keep the status-derived classification and
+emit `HTTP <status> error (malformed error response)` without including the raw
+body. A `429` with `insufficient_quota` is the non-retryable exception.
 
 ### Cancellation, timeouts, retries, cleanup
 
@@ -232,13 +264,20 @@ example `authentication_error`, `rate_limit_error`, `overloaded_error`,
   status `CANCELLED`, and emits an `ERROR`/`CANCELLED` event for the cancelled
   request id with the new generation. Stale chunks/events from older
   generations are ignored and never parsed or queued.
-- `pump` checks the request deadline and transport liveness. Timeout emits
-  `TIMEOUT` (retryable), cancels/closes the transport, and cleans temporary
-  files; transport loss/error emits `TRANSPORT` (retryable). Malformed headers,
-  malformed SSE/JSON, oversized lines/events, and empty/truncated streams emit
-  bounded `PROTOCOL`/`LIMIT` errors. `stop()`/`shutdown()` cancel and clean up
-  without emitting a cancellation event; `destroy()` also frees owned strings,
-  queues, mutexes, and parser state.
+- `pump` checks the request deadline before each read (and before processing
+  buffered data), so an expired request emits `TIMEOUT` instead of completing a
+  buffered response; each `pump` call is also bounded to
+  `AI_HTTP_PUMP_MAX_CHUNKS` (256) chunks or `AI_HTTP_PUMP_MAX_BYTES` (1 MiB) so
+  a continuously filled transport cannot monopolize the caller—remaining output
+  is handled on later pumps. Timeout emits `TIMEOUT` (retryable),
+  cancels/closes the transport, and cleans temporary files; transport
+  loss/error emits `TRANSPORT` (retryable). Malformed headers, malformed
+  SSE/JSON, oversized lines/events, and empty/truncated streams emit bounded
+  `PROTOCOL`/`LIMIT` errors. `stop()`/`shutdown()` cancel and clean up without
+  emitting a cancellation event; `destroy()` also frees owned strings, queues,
+  mutexes, and parser state. `set_transport()` stops and cleans any active
+  request (closing the old transport and returning status to `IDLE`) before
+  swapping in the new transport; already queued events remain for the host.
 - No hidden retries occur. Errors expose `error.retryable` and the client updates
   `AiHttpRetryState` (`failed_attempts`, `delay_ms`, `next_retry_at_ms`,
   `exhausted`, `retry_scheduled`) with exponential backoff capped at 8 s and at
@@ -266,21 +305,35 @@ Security properties:
   headers from the env var), timeouts, and `data-binary = "@<temp-body>"` are
   written to a unique curl config temp file. Request body (JSON/context) is
   written to a separate unique temp file. On POSIX both files are created with
-  `open(O_CREAT|O_EXCL, 0600)` and `fchmod(0600)`; on Windows the temp directory
-  is used with best-effort read-only permissions. Config/body temp files are
-  deleted promptly after the curl process is reaped (normal EOF/error, cancel,
-  stop, destroy, or start failure) and records are reused across requests.
+  `open(O_CREAT|O_EXCL, 0600)` and `fchmod(0600)`; collisions retry a new
+  candidate path. On Windows files are created exclusively (`CreateFileW`
+  `CREATE_NEW`) in the per-user temp directory and inherit that directory's
+  ACLs; Windows has no POSIX 0600 mode and these files are not made read-only,
+  so confidentiality relies on the user temp-directory ACL and prompt deletion.
+  `ai_http_temp_remove` reports failure and retains the path when the file still
+  exists; cleanup/stop retain failed paths and retry on later cleanup/stop/start
+  (a failed stale-temp removal prevents starting another request), and
+  `destroy` makes a final attempt before releasing path bookkeeping. Successful
+  temp files are deleted promptly after the curl process is reaped (normal
+  EOF/error, cancel, stop, destroy, or start failure) and records are reused
+  across requests.
 - **Validation/escaping**: URLs must be `http(s)` and reject CR/LF/controls,
-  NUL, spaces, quotes, and backslashes; header names/values and request bodies
-  reject CR/LF/NUL/control bytes; curl config values escape `\` and `"` and
-  reject control characters, so URL/header/body-path injection cannot break out
-  of config quoting. Provider endpoints are normalized separately.
+  NUL, spaces, quotes, and backslashes; header names/values reject
+  CR/LF/NUL/control bytes. Request bodies reject only NUL: bodies are written
+  verbatim to the temp body file referenced as `data-binary = "@<path>"`, never
+  embedded in curl config/argv, so embedded newlines/tabs are safe. Curl config
+  values escape `\` and `"` and reject control characters, so URL/header/
+  body-path injection cannot break out of config quoting. Provider endpoints are
+  normalized separately.
 - **Bounded streaming capture**: curl stdout is read by a reader thread into a
   bounded channel of 4 KiB chunks (`inbound_capacity`), and stderr is captured
   line-by-line with a per-line cap (`max_stderr_line_bytes`) and a bounded tail
-  (8 KiB or `max_message_bytes` if smaller). Stderr lines are redacted with
-  `ai_redact_text` before storage; client error messages redact again with the
-  active request secret. Nothing is logged or written to disk by the transport.
+  (8 KiB or `max_message_bytes` if smaller) that never exceeds the cap even for
+  a single longer line (it retains a UTF-8-safe suffix). Stderr lines are
+  redacted with `ai_curl_redact`—pattern redaction via `ai_redact_text` plus the
+  active request's captured auth-header secrets—before storage; client error
+  messages redact again with the active request secret. Nothing is logged or
+  written to disk by the transport.
 - **Lifecycle/reaping**: `cancel()` terminates the child, waits/reaps it
   (`waitpid` `WNOHANG` polling on POSIX, process wait on Windows), joins both
   reader threads, drains/frees bounded queues, and removes temp files; `read`
@@ -432,7 +485,8 @@ avoid pinning model names that change frequently.
   optional env var is unset. Secrets appear only in the in-memory request header
   and the 0600 temp curl config (not argv, logs, error events, or stored events).
   Errors, `last_error`, curl stderr lines, HTTP error bodies, model stream event
-  text/thought/stop fields, and ACP event fields pass through redaction before
+  text/thought/stop fields, `usage.cost_currency`, and ACP event fields pass
+  through redaction before
   storage or queueing (including explicit active-secret redaction for HTTP
   requests). Opaque protocol identifiers (session/tool-call/option ids) remain
   available for correlation. No token or wire-traffic logging exists.
@@ -531,18 +585,24 @@ using the exposed retryable/backoff state, and app frame updates that call
   including all context kinds, endpoint overrides, capability checks, call-time
   secret lookup/missing-secret errors, and invalid URL/header rejection. Canned
   SSE/JSON stream tests cover split UTF-8/SSE lines and arbitrary chunking,
-  multiple text/thought deltas, usage tokens and optional cost, `[DONE]`/
-  message_stop/finishReason completion, empty/truncated streams, malformed UTF-8
-  lines/JSON, oversized lines/events, malformed/oversized HTTP headers, HTTP
-  401/403/429/500 error bodies (JSON and malformed) with redaction/retryable
-  flags, provider error events, cancellation mid-stream and generation mismatch,
-  timeouts, transport loss/errors, start failure, bounded event queue/dropped
-  accounting, request body limit, retry policy/backoff bounds, curl
-  config/header/body quoting and validation, 0600 temp file permissions/cleanup,
-  missing-curl error, and recordings from the deterministic fake transport in
-  `test/ai_http_fake.c3`. POSIX-only fake curl helper scripts exercise real
-  process spawn, argv/config/secret separation, temp cleanup, stderr bounded
-  redaction, child reaping, cancellation, restart, stop, and exit-code errors;
-  the test reports an explicit `[SKIP]` on Windows. All tests run without
-  network or real credentials (only isolated test env vars and fake curl
-  scripts are used).
+  multiple text/thought deltas, usage tokens and optional cost (including
+  root/empty-usage cost parsing), `[DONE]`/message_stop/finishReason completion,
+  empty/truncated streams, malformed UTF-8 lines/JSON, oversized lines/events,
+  malformed/oversized/too-many HTTP response headers, interim `1xx` response
+  heads, HTTP 401/403/429/500/425 error bodies (JSON and malformed, including
+  type-over-status precedence cases) with redaction/retryable flags, provider
+  error events, `usage.cost_currency` redaction, SSE event-list cleanup on
+  chunk/EOF parse failures under heap allocation/ASAN, cancellation mid-stream
+  and generation mismatch, expired buffered deadlines and bounded `pump`
+  chunks, `set_transport` cleanup while active, timeouts, transport
+  loss/errors, start failure, bounded event queue/dropped accounting, request
+  body limit and body newline/NUL validation, retry policy/backoff bounds, curl
+  config/header/body quoting and validation, 0600 temp file
+  permissions/cleanup/collision retry/removal-failure retention, small stderr
+  tail caps, missing-curl error, and recordings from the deterministic fake
+  transport in `test/ai_http_fake.c3`. POSIX-only fake curl helper scripts
+  exercise real process spawn, argv/config/secret separation, temp cleanup,
+  stderr bounded redaction, child reaping, cancellation, restart, stop, and
+  exit-code errors; the test reports an explicit `[SKIP]` on Windows. All tests
+  run without network or real credentials (only isolated test env vars and fake
+  curl scripts are used).

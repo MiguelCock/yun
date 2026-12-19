@@ -4,6 +4,9 @@ import std::collections::list;
 import std::core::dstring;
 import std::thread;
 
+const sz AI_HTTP_PUMP_MAX_CHUNKS = 256;
+const usz AI_HTTP_PUMP_MAX_BYTES = 1024 * 1024;
+
 enum AiHttpStatus : int
 {
 	IDLE,
@@ -89,10 +92,9 @@ fn void AiHttpClient.init(&self, Allocator allocator)
 
 fn void AiHttpClient.set_transport(&self, AiHttpTransport transport)
 {
-	if (self.transport_engaged && self.transport.close != null)
+	if (self.active_request.active() || self.status == AiHttpStatus.ACTIVE || self.transport_engaged)
 	{
-		self.transport.close(self.transport.ctx);
-		self.transport_engaged = false;
+		self.stop();
 	}
 	self.transport = transport;
 }
@@ -153,6 +155,7 @@ fn void AiHttpClient.redact_event(&self, AiEvent* event)
 {
 	ai_http_client_redact_field(self.allocator, &event.text, self.active_secret);
 	ai_http_client_redact_field(self.allocator, &event.stop_reason, self.active_secret);
+	ai_http_client_redact_field(self.allocator, &event.usage.cost_currency, self.active_secret);
 	if (event.error.message.len > 0)
 	{
 		ai_http_client_redact_field(self.allocator, &event.error.message, self.active_secret);
@@ -293,6 +296,7 @@ fn void ai_http_sse_events_destroy(List{AiSseEvent}* events, Allocator allocator
 		events.get(i).destroy(allocator);
 	}
 	events.clear();
+	events.free();
 }
 
 fn void AiHttpClient.consume_sse_events(&self, List{AiSseEvent}* sse_events)
@@ -588,6 +592,15 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 	return { .id = id, .generation = generation };
 }
 
+fn void AiHttpClient.handle_timeout(&self)
+{
+	if (self.transport_engaged && self.transport.cancel != null)
+	{
+		self.transport.cancel(self.transport.ctx);
+	}
+	self.emit_stream_error(AiErrorKind.TIMEOUT, 0, true, "AI model request timed out");
+}
+
 fn sz AiHttpClient.pump(&self, long now_ms)
 {
 	self.clock_ms = now_ms;
@@ -603,12 +616,22 @@ fn sz AiHttpClient.pump(&self, long now_ms)
 		self.status = AiHttpStatus.CANCELLED;
 		return 0;
 	}
-	sz handled = 0;
+	sz handled     = 0;
+	usz bytes_read = 0;
 	char[4096] buffer;
 	while (self.status == AiHttpStatus.ACTIVE && self.active_request.active() && self.cancellation.is_current(
 		self.active_generation
 	))
 	{
+		if (self.deadline_set && now_ms >= self.deadline_ms)
+		{
+			self.handle_timeout();
+			break;
+		}
+		if (handled >= AI_HTTP_PUMP_MAX_CHUNKS || bytes_read >= AI_HTTP_PUMP_MAX_BYTES)
+		{
+			break;
+		}
 		if (!self.transport_engaged || self.transport.read == null)
 		{
 			self.emit_stream_error(AiErrorKind.TRANSPORT, 0, true, "AI HTTP transport is not connected");
@@ -630,6 +653,7 @@ fn sz AiHttpClient.pump(&self, long now_ms)
 		{
 			if (got <= 0) break;
 			handled++;
+			bytes_read += (usz)got;
 			self.consume_bytes(buffer[0:(usz)got]);
 			if (self.status != AiHttpStatus.ACTIVE) break;
 			continue;
@@ -667,11 +691,7 @@ fn sz AiHttpClient.pump(&self, long now_ms)
 	{
 		if (self.deadline_set && now_ms >= self.deadline_ms)
 		{
-			if (self.transport_engaged && self.transport.cancel != null)
-			{
-				self.transport.cancel(self.transport.ctx);
-			}
-			self.emit_stream_error(AiErrorKind.TIMEOUT, 0, true, "AI model request timed out");
+			self.handle_timeout();
 			return handled;
 		}
 		if (self.transport_engaged && self.transport.is_alive != null && !self.transport.is_alive(self.transport.ctx))
