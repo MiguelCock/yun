@@ -304,7 +304,16 @@ fn bool input_script_state_key_valid(String key)
 	) || input_script_equals_ci(
 		key,
 		"vim_mode"
-	) || input_script_equals_ci(key, "vim_cursor") || input_script_equals_ci(key, "vim_text");
+	) || input_script_equals_ci(
+		key,
+		"vim_cursor"
+	) || input_script_equals_ci(
+		key,
+		"vim_text"
+	) || input_script_equals_ci(
+		key,
+		"ai_ghost"
+	) || input_script_equals_ci(key, "ai_ghost_text") || input_script_equals_ci(key, "ai_ghost_cursor");
 }
 
 fn bool input_script_state_key_is_int(String key)
@@ -330,7 +339,10 @@ fn bool input_script_state_key_is_int(String key)
 	) || input_script_equals_ci(
 		key,
 		"vim_cursor"
-	) || input_script_equals_ci(key, "find_current") || input_script_equals_ci(key, "find_total");
+	) || input_script_equals_ci(
+		key,
+		"find_current"
+	) || input_script_equals_ci(key, "find_total") || input_script_equals_ci(key, "ai_ghost_cursor");
 }
 
 fn bool input_script_state_key_is_bool(String key)
@@ -338,7 +350,10 @@ fn bool input_script_state_key_is_bool(String key)
 	return input_script_equals_ci(
 		key,
 		"focused_dirty"
-	) || input_script_equals_ci(key, "findbar_open") || input_script_equals_ci(key, "find_replace_field");
+	) || input_script_equals_ci(
+		key,
+		"findbar_open"
+	) || input_script_equals_ci(key, "find_replace_field") || input_script_equals_ci(key, "ai_ghost");
 }
 
 fn bool input_script_snapshot_name_valid(String name)
@@ -1122,7 +1137,7 @@ fn InputScriptParseResult input_script_parse(Allocator allocator, String source)
 					String key;
 					String value;
 					String extra;
-					if (!input_script_next_token(line, &pos, &key) || !input_script_next_token(line, &pos, &value))
+					if (!input_script_next_token(line, &pos, &key))
 					{
 						return input_script_parse_fail(
 							allocator,
@@ -1131,65 +1146,124 @@ fn InputScriptParseResult input_script_parse(Allocator allocator, String source)
 							"assert state requires a key and value"
 						);
 					}
-					if (input_script_next_token(line, &pos, &extra))
-					{
-						return input_script_parse_fail(
-							allocator,
-							&script,
-							line_number,
-							"assert state takes two arguments"
-						);
-					}
 					if (!input_script_state_key_valid(key))
 					{
 						return input_script_parse_fail(allocator, &script, line_number, "unknown state key");
 					}
-					if (input_script_state_key_is_bool(key))
+					if (input_script_equals_ci(key, "ai_ghost_text"))
 					{
-						bool parsed = false;
-						if (!input_script_parse_bool(value, &parsed))
+						usz rest_start = pos;
+						while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t'))
+						{
+							rest_start++;
+						}
+						String raw = input_script_trim(line[rest_start:line.len - rest_start]);
+						if (raw.len == 0)
 						{
 							return input_script_parse_fail(
 								allocator,
 								&script,
 								line_number,
-								"state value must be on or off"
+								"assert state requires a key and value"
 							);
 						}
+						String text = "";
+						if (raw[0] == '"')
+						{
+							if (raw.len < 2 || raw[^1] != '"')
+							{
+								return input_script_parse_fail(
+									allocator,
+									&script,
+									line_number,
+									"unterminated quoted state text"
+								);
+							}
+							String decode_error = "";
+							if (!input_script_unescape(allocator, raw[1:raw.len - 2], &text, &decode_error))
+							{
+								return input_script_parse_fail(allocator, &script, line_number, decode_error);
+							}
+						}
+						else
+						{
+							text = raw.copy(allocator);
+						}
+						InputScriptCommand assert_cmd = {
+							.kind = ASSERT_STATE,
+							.line = line_number,
+							.name = key.copy(allocator),
+							.value = text,
+						};
+						input_script_command_push(&script, assert_cmd);
 					}
-					else if (input_script_state_key_is_int(key))
+					else
 					{
-						int parsed = 0;
-						if (!input_script_parse_number_int(value, &parsed))
+						if (!input_script_next_token(line, &pos, &value))
 						{
 							return input_script_parse_fail(
 								allocator,
 								&script,
 								line_number,
-								"state value must be an integer"
+								"assert state requires a key and value"
 							);
 						}
-					}
-					else if (input_script_equals_ci(key, "zoom"))
-					{
-						float parsed = 0.0f;
-						if (!input_script_parse_number_float(value, &parsed))
+						if (input_script_next_token(line, &pos, &extra))
 						{
 							return input_script_parse_fail(
 								allocator,
 								&script,
 								line_number,
-								"state value must be a finite number"
+								"assert state takes two arguments"
 							);
 						}
+						if (input_script_state_key_is_bool(key))
+						{
+							bool parsed = false;
+							if (!input_script_parse_bool(value, &parsed))
+							{
+								return input_script_parse_fail(
+									allocator,
+									&script,
+									line_number,
+									"state value must be on or off"
+								);
+							}
+						}
+						else if (input_script_state_key_is_int(key))
+						{
+							int parsed = 0;
+							if (!input_script_parse_number_int(value, &parsed))
+							{
+								return input_script_parse_fail(
+									allocator,
+									&script,
+									line_number,
+									"state value must be an integer"
+								);
+							}
+						}
+						else if (input_script_equals_ci(key, "zoom"))
+						{
+							float parsed = 0.0f;
+							if (!input_script_parse_number_float(value, &parsed))
+							{
+								return input_script_parse_fail(
+									allocator,
+									&script,
+									line_number,
+									"state value must be a finite number"
+								);
+							}
+						}
+						InputScriptCommand assert_cmd = {
+							.kind = ASSERT_STATE,
+							.line = line_number,
+							.name = key.copy(allocator),
+							.value = value.copy(allocator),
+						};
+						input_script_command_push(&script, assert_cmd);
 					}
-					InputScriptCommand assert_cmd = {
-						.kind = ASSERT_STATE,
-						.line = line_number,
-						.name = key.copy(allocator),
-						.value = value.copy(allocator),
-					};
-					input_script_command_push(&script, assert_cmd);
 				}
 				else
 				{
@@ -1665,6 +1739,41 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 						"state vim_text expected '%s', got '%s'",
 						cmd.value,
 						actual_text
+					);
+					return false;
+				}
+				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "ai_ghost"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.ai_ghost_visible,
+					cmd.value,
+					"state ai_ghost",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_ghost_cursor"))
+			{
+				return input_script_assert_int_value(
+					allocator,
+					snap.ai_ghost_cursor,
+					cmd.value,
+					"state ai_ghost_cursor",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_ghost_text"))
+			{
+				String actual_ghost = (String)snap.ai_ghost_text[0:snap.ai_ghost_text_len];
+				if (actual_ghost.compare_to(cmd.value) != 0)
+				{
+					*error = string::format(
+						allocator,
+						"state ai_ghost_text expected '%s', got '%s'",
+						cmd.value,
+						actual_ghost
 					);
 					return false;
 				}

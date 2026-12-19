@@ -57,6 +57,7 @@
     { "name": "multi-select", "index": 49, "image": "multi-select.png", "snapshot": "snapshots/multi-select.json" },
     { "name": "findbar-panned", "index": 50, "image": "findbar-panned.png", "snapshot": "snapshots/findbar-panned.json" },
     { "name": "findbar-replaced", "index": 51, "image": "findbar-replaced.png", "snapshot": "snapshots/findbar-replaced.json" },
-    { "name": "console-shell", "index": 52, "image": "console-shell.png", "snapshot": "snapshots/console-shell.json" }
+    { "name": "console-shell", "index": 52, "image": "console-shell.png", "snapshot": "snapshots/console-shell.json" },
+    { "name": "ai-ghost", "index": 53, "image": "ai-ghost.png", "snapshot": "snapshots/ai-ghost.json" }
   ]
 }

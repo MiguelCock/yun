@@ -50,6 +50,7 @@ fn int main(String[] args)
 
 	s.config.init(mem);
 	s.ai.init(mem);
+	s.ai_inline.init(mem);
 
 	s.mods.init(
 		mem,
@@ -142,6 +143,7 @@ fn int main(String[] args)
 	defer rl::unload_font(s.editor_font);
 	defer s.config.destroy();
 	defer s.ai.destroy();
+	defer s.ai_inline.destroy();
 	defer s.keymap.destroy();
 	defer s.settings_panel.destroy();
 	defer icons::shutdown();

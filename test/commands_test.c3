@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 150);
+	assert(command_count() == 151);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -407,6 +407,7 @@ fn void test_ai_commands()
 	CommandId[] ids = {
 		CommandId.AI_INLINE_TRIGGER,
 		CommandId.AI_INLINE_ACCEPT,
+		CommandId.AI_INLINE_ACCEPT_WORD,
 		CommandId.AI_INLINE_REJECT,
 		CommandId.AI_TOGGLE_PANEL,
 		CommandId.AI_STOP,
@@ -432,6 +433,8 @@ fn void test_ai_commands()
 	}
 	assert(command_def(CommandId.AI_INLINE_TRIGGER).contexts == CTX_EDIT);
 	assert(command_def(CommandId.AI_INLINE_ACCEPT).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_INLINE_ACCEPT_WORD).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_INLINE_ACCEPT_WORD).label.compare_to("Accept AI Inline Completion Word") == 0);
 	assert(command_def(CommandId.AI_INLINE_REJECT).contexts == CTX_EDIT);
 	assert(command_def(CommandId.AI_QUICK_EXPLAIN).contexts == CTX_EDIT);
 	assert(command_def(CommandId.AI_QUICK_FIX).contexts == CTX_EDIT);
@@ -443,6 +446,8 @@ fn void test_ai_commands()
 	assert(command_def(CommandId.AI_NEW_SESSION).contexts == CTX_GLOBAL);
 	assert(command_enabled(CommandId.AI_INLINE_TRIGGER, true, true));
 	assert(!command_enabled(CommandId.AI_INLINE_TRIGGER, true, false));
+	assert(command_enabled(CommandId.AI_INLINE_ACCEPT_WORD, true, true));
+	assert(!command_enabled(CommandId.AI_INLINE_ACCEPT_WORD, true, false));
 	assert(command_enabled(CommandId.AI_QUICK_FIX, true, true));
 	assert(!command_enabled(CommandId.AI_QUICK_FIX, true, false));
 	assert(command_enabled(CommandId.AI_TOGGLE_PANEL, false, false));

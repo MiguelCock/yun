@@ -116,6 +116,12 @@ More clips — editing, search, console, and top-bar chrome — are in the
   runner fallback with ANSI output and history/completion.
 - **LSP** — hover, definition, completion, diagnostics, symbols, references,
   rename, code actions, signature help, semantic tokens, and inlay hints.
+- **AI inline completion** — ghost text at the caret using Anthropic, OpenAI,
+  Gemini, or OpenAI-compatible local endpoints (Ollama, LM Studio, vLLM),
+  disabled by default under **Settings → Integrations → AI**: explicit trigger
+  and optional post-edit debounce, Tab/Esc/Ctrl+Right plus rebindable commands,
+  privacy-filtered bounded context, shared history/undo/LSP updates, and Vim
+  Insert/Normal integration. See [docs/ai.md](docs/ai.md).
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
@@ -183,6 +189,8 @@ in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Esc` / `Backspace` | Leave editor or folder; in root, also clears selection |
 | Click empty canvas | Clear selection without leaving the current folder |
 | `Tab` | Grab selected card/folder; press again to release (snaps if moved) |
+| `Tab` / `Esc` (AI ghost visible) | Accept full AI inline completion / reject ghost; normal editor/Vim behavior otherwise |
+| `Ctrl+Right` (AI ghost visible) | Accept next word of AI inline completion |
 | `F6` | Focus the top bar for keyboard navigation (arrows, `Enter`, `Esc` returns) |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
 | `Shift`/`Ctrl` + click card | Toggle card in the multi-selection |

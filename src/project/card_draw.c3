@@ -49,7 +49,8 @@ fn void Project.draw_cards(
 	findbar::FindBar* find_bar,
 	int only_card,
 	bool editing,
-	git::GitStatus* git_status
+	git::GitStatus* git_status,
+	editor::InlineGhostView ghost
 )
 {
 	double elapsed        = rl::get_time() - self.last_input_time;
@@ -359,6 +360,23 @@ fn void Project.draw_cards(
 					card.cursor,
 					inlay_hints,
 					ui::style_editor_caret()
+				);
+			}
+			if (is_editing && ghost.visible && (int)i == self.focused && ghost.cursor == card.cursor)
+			{
+				editor::draw_inline_ghost(
+					card.buffer,
+					text,
+					card.scroll,
+					card.scroll_x,
+					metrics,
+					camera,
+					editor_font,
+					metrics.font_size,
+					ghost.cursor,
+					ghost.text,
+					inlay_hints,
+					ui::style_editor_ghost()
 				);
 			}
 			float content_height = (float)line_count * metrics.line_height + metrics.padding_y * 2.0f;

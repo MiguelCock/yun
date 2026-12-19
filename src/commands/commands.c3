@@ -23,6 +23,7 @@ fn String command_group(CommandId id)
 			return "Console";
 		case CommandId.AI_INLINE_TRIGGER:
 		case CommandId.AI_INLINE_ACCEPT:
+		case CommandId.AI_INLINE_ACCEPT_WORD:
 		case CommandId.AI_INLINE_REJECT:
 		case CommandId.AI_TOGGLE_PANEL:
 		case CommandId.AI_STOP:
@@ -235,6 +236,7 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 			return has_buffer;
 		case CommandId.AI_INLINE_TRIGGER:
 		case CommandId.AI_INLINE_ACCEPT:
+		case CommandId.AI_INLINE_ACCEPT_WORD:
 		case CommandId.AI_INLINE_REJECT:
 		case CommandId.AI_QUICK_EXPLAIN:
 		case CommandId.AI_QUICK_FIX:
