@@ -17,11 +17,16 @@ above cards. Arrow endpoints use closed-card effective bounds.
    language's `import_query` (see `src/language.c3`). Each `@path` capture is an
    import specifier; an optional `@fn`/`@kind` capture records which import form
    it is (`require`, `require_relative`, `include`, `@import`, `src`, `href`, …).
-2. An **`ImportContext`** is built once per project (`src/imports/imports.c3`).
-   It reads the project manifests (see below) and captures the source roots and
-   mappings used for resolution. Cache persistence lives in
-   `src/imports/cache.c3`; arrow routing, hit-testing, and drawing live in
-   `src/imports/draw.c3`.
+2. An **`ImportContext`** is built once per project (`src/imports/context.c3`)
+   using path/candidate helpers in `src/imports/paths.c3`. It reads the project
+   manifests (see below) and captures the source roots and mappings used for
+   resolution. Extraction and query caches live in `src/imports/extract.c3`;
+   language-aware resolution lives in `src/imports/resolve.c3`; index state,
+   resolution orchestration, queries, and edge building live in
+   `src/imports/index.c3`; scanning, pumping, rescanning, and debounced edits
+   live in `src/imports/scan.c3`; settings and shared import types live in
+   `src/imports/imports.c3`. Cache persistence lives in `src/imports/cache.c3`;
+   arrow routing, hit-testing, and drawing live in `src/imports/draw.c3`.
 3. For each specifier, the resolver converts it to candidate paths, tries each
    source root (and the importing file's directory for relative imports), and
    resolves to the first candidate that is an existing project file.
@@ -106,9 +111,10 @@ module root and cached.
 
 1. Add an `import_query` to its `LanguageSpec` in `src/language.c3` capturing the
    specifier as `@path` (and `@fn`/`@kind` when the import form matters).
-2. Add a resolution case in `resolve_import` (`src/imports/imports.c3`) using
-   the shared helpers (`try_base`, `try_root`, `try_roots`, `try_module_drop`,
-   `any_file_under`, `replace_seps`, `snake_path`).
+2. Add a resolution case in `resolve_import_with_index`
+   (`src/imports/resolve.c3`) using the shared helpers (`try_base`, `try_root`,
+   `try_roots`, `try_module_drop`, `any_file_under`, `replace_seps`,
+   `snake_path`).
 3. Add a `symbols_query` if the language should feed the symbol palette.
 4. Add a fixture case to `fixtures/imports/` and a `FixtureCase` entry in
    `test/imports_test.c3`.
