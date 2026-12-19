@@ -205,11 +205,11 @@ fn String ai_panel_tool_correlation_key(Allocator allocator, String tool_call_id
 	if (tool_call_id.len == 0) return "";
 	if (tool_call_id.len <= AI_PANEL_TOOL_KEY_BYTES)
 	{
-		return ai_str_copy(allocator, tool_call_id[0:tool_call_id.len]);
+		return string::format(allocator, "raw:%s", tool_call_id);
 	}
 	char[32] digest = sha256::hash(tool_call_id);
 	String encoded  = hex::encode(allocator, digest[..]);
-	String key      = string::format(allocator, "sha256:%s", encoded);
+	String key      = string::format(allocator, "h:%s", encoded);
 	encoded.free(allocator);
 	return key;
 }

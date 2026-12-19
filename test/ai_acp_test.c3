@@ -1,6 +1,7 @@
 module yun::ai @test;
 
 import std::collections::object;
+import std::core::mem;
 import std::core::dstring;
 import std::encoding::json;
 import std::io::path;
@@ -1858,4 +1859,121 @@ fn void test_ai_acp_client_multi_session_permission_isolation()
 		}
 	};
 	assert(cancelled_12_malformed && !cancelled_13_malformed);
+}
+
+fn void test_ai_acp_client_tool_cache_raw_metadata_and_cleanup()
+{
+	@pool()
+	{
+		FakeTransport ft;
+		fake::fake_init(&ft, mem);
+		defer fake::fake_free(&ft);
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator tracked = &tracker;
+		{
+			AcpClient client;
+			client.init(tracked, "fake-agent", "/workspace");
+			assert(client.attach(fake::fake_transport(&ft)));
+			client.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}"
+			);
+			AiEvent event;
+			assert(client.take_event(&event));
+			assert(event.kind == AiEventKind.INITIALIZED);
+			event.destroy(client.allocator);
+			fake::fake_clear_written(&ft);
+			client.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-raw\",\"title\":\"Run sk-title1111111111\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo sk-command1111111111\"},\"locations\":[{\"path\":\"/workspace/sk-path1111111111\"}]}}}"
+			);
+			assert(client.take_event(&event));
+			assert(event.kind == AiEventKind.TOOL_CALL);
+			assert(!event.tool_title.contains("sk-title1111111111"));
+			assert(!event.command.contains("sk-command1111111111"));
+			assert(!event.path.contains("sk-path1111111111"));
+			assert(event.tool_title.contains("[REDACTED]"));
+			assert(event.command.contains("[REDACTED]"));
+			assert(event.path.contains("[REDACTED]"));
+			event.destroy(client.allocator);
+			assert(client.tool_cache.len() == 1);
+			AcpToolCacheEntry* cached = client.tool_cache_find("s1", "call-raw");
+			assert(cached != null);
+			assert(cached.raw_title.contains("sk-title1111111111"));
+			assert(cached.raw_kind.compare_to("execute") == 0);
+			assert(cached.raw_path.contains("sk-path1111111111"));
+			assert(cached.raw_command.contains("sk-command1111111111"));
+			assert(!cached.title.contains("sk-title1111111111"));
+			assert(cached.title.contains("[REDACTED]"));
+			assert(!cached.command.contains("sk-command1111111111"));
+			assert(cached.command.contains("[REDACTED]"));
+			assert(!cached.path.contains("sk-path1111111111"));
+			assert(cached.path.contains("[REDACTED]"));
+			assert(cached.raw_title.len + cached.raw_kind.len + cached.raw_path.len
+				+ cached.raw_command.len <= AI_TOOL_CACHE_RAW_BYTES);
+
+			client.clear_tool_cache();
+			assert(client.tool_cache.len() == 0);
+			client.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-raw-2\",\"title\":\"Run sk-title2222222222\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo sk-command2222222222\"}}}}"
+			);
+			assert(client.take_event(&event));
+			event.destroy(client.allocator);
+			assert(client.tool_cache.len() == 1);
+			client.stop();
+			assert(client.tool_cache.len() == 0);
+			client.destroy();
+		}
+		assert(!tracker.has_leaks());
+	};
+}
+
+fn void test_ai_acp_client_cancel_session_permissions_write_failure_safe()
+{
+	@pool()
+	{
+		FakeTransport ft;
+		fake::fake_init(&ft, mem);
+		defer fake::fake_free(&ft);
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator tracked = &tracker;
+		{
+			AcpClient client;
+			client.init(tracked, "fake-agent", "/workspace");
+			assert(client.attach(fake::fake_transport(&ft)));
+			client.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}"
+			);
+			AiEvent event;
+			assert(client.take_event(&event));
+			assert(event.kind == AiEventKind.INITIALIZED);
+			event.destroy(client.allocator);
+			client.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-other\",\"toolCall\":{\"toolCallId\":\"call-a\",\"title\":\"A\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow\",\"kind\":\"allow_once\"}]}}"
+			);
+			assert(client.take_event(&event));
+			assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+			event.destroy(client.allocator);
+			client.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-b\",\"title\":\"B\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow\",\"kind\":\"allow_once\"}]}}"
+			);
+			assert(client.take_event(&event));
+			assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+			event.destroy(client.allocator);
+			assert(client.pending_permissions.len() == 2);
+			fake::fake_clear_written(&ft);
+			ft.fail_write = true;
+			client.cancel_pending_permissions_for_session("sess-1");
+			assert(client.pending_permissions.len() == 0);
+			assert(client.status == AcpStatus.ERROR);
+			assert(client.take_event(&event));
+			assert(event.kind == AiEventKind.ERROR);
+			assert(event.error.kind == AiErrorKind.TRANSPORT);
+			event.destroy(client.allocator);
+			client.destroy();
+		}
+		assert(!tracker.has_leaks());
+	};
 }

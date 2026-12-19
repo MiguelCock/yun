@@ -444,7 +444,10 @@ Agent to client:
   diff content, options, and a normalized classification (`read_file`,
   `write_file`, `delete_file`, `move_file`, `execute_command`, `search`, `fetch`,
   `think`, `other`). Missing tool-call metadata is enriched from a bounded
-  tool-call cache. Permission handling is either a synchronous
+  tool-call cache that keeps separate redacted display fields and bounded raw
+  pre-redaction metadata for permission rule-key computation; raw metadata is
+  never emitted in events/display/errors and is freed with the cache. Permission
+  handling is either a synchronous
   `AcpPermissionHandler` callback returning a selected option (validated against
   the advertised options; invalid selections fail closed to `cancelled`) or, when
   no handler is set, an event queued for the host, which must call
@@ -1017,8 +1020,10 @@ strict: Allow once → offered `allow_once`; Allow session → offered
 `allow_always` plus an in-memory-only rule keyed by a fixed-size SHA-256 digest
 computed over the full raw unsanitized/untruncated length-prefixed fields
 (session id, classification, tool name, title, kind, path, command, diff path,
-and location paths/lines; display fields are separately sanitized/truncated and
-redacted, and the digest contains no raw secret) so identical future requests in
+and location paths/lines, including raw cache values used when missing request
+metadata is enriched before key computation; display fields are separately
+sanitized/truncated and redacted, and the digest contains no raw secret) so
+identical future requests in
 this app run auto-receive the offered allow option without truncation or markup
 collisions (or fail closed cancelled); Deny → offered `reject_once`, falling back
 to `reject_always`. Any absent/unknown option responds `cancelled`
@@ -1056,9 +1061,11 @@ transcript lines capped at 4000 per frame; tool diffs bound rendered entries and
 text fields). Tool/entry fields, permission fields/options/locations,
 proposal/file paths/titles, status/error, and usage cost currency are sanitized
 and redacted on ingest (with bounded field caps/total entry accounting); tool-call
-entries keep a separate bounded raw correlation key for update lookup so
-protocol ids containing secret patterns, HTML/bidi text, or more than 256 bytes
-still correlate while the displayed tool id stays sanitized/redacted/truncated.
+entries keep a separate bounded correlation key for update lookup using disjoint
+tagged namespaces (`raw:<id>` for ids up to 4 KiB and `h:<sha256>` beyond) so
+protocol ids containing secret patterns, HTML/bidi text, more than 256 bytes, or
+crafted prefix values still correlate without namespace collisions while the
+displayed tool id stays sanitized/redacted/truncated.
 Raw response accumulation uses `ai_sanitize_controls` (strips escapes/controls/
 bidi while preserving markup/code characters for proposal parsing) and is bounded
 to 256 KiB. Secrets never appear in transcript/status/errors/usage; no wire/agent

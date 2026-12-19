@@ -328,10 +328,12 @@ Decisions map strictly to offered option IDs:
   remembers this approval **in memory only** for the rest of this app run using
   a SHA-256 digest over the full raw unsanitized/untruncated length-prefixed
   fields: remote session, classification, tool name/title/kind/path/command,
-  diff path, and location paths/lines. Display fields are separately sanitized/
-  redacted/truncated, so long fields, stripped markup/control text, or delimiter
-  lookalikes cannot collide or auto-approve a different request, and no raw
-  secret is stored in the rule. Future identical requests in that session
+  diff path, and location paths/lines, including raw cached tool metadata used
+  to enrich omitted fields before the key is computed. Display fields are
+  separately sanitized/redacted/truncated, so long fields, stripped markup/
+  control text, or delimiter lookalikes cannot collide or auto-approve a
+  different request, and no raw secret is stored in the rule. Future identical
+  requests in that session
   automatically receive the offered allow option (or fail closed cancelled if
   none is offered). The rule is cleared when the app exits; nothing is written
   to config.

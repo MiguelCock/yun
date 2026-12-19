@@ -1551,7 +1551,7 @@ fn void test_ai_panel_tool_call_key_correlates_sanitized_ids()
 		assert(!entry.tool_call_id.contains("<b>"));
 		assert(!entry.tool_call_id.contains("\x1b"));
 		assert(!entry.tool_call_id.contains("\xE2\x80\xAE"));
-		assert(entry.tool_call_key.compare_to(raw1) == 0);
+		assert(entry.tool_call_key.compare_to(string::format(tmem, "raw:%s", raw1)) == 0);
 
 		AiEvent update1 = ai_event_make(AiEventKind.TOOL_CALL_UPDATE);
 		update1.tool_call_id = raw1.copy(mem);
@@ -1561,7 +1561,7 @@ fn void test_ai_panel_tool_call_key_correlates_sanitized_ids()
 		assert(session.entries.len() == 1);
 		entry = session.entries.get_ref(0);
 		assert(entry.tool_status.compare_to("done") == 0);
-		assert(entry.tool_call_key.compare_to(raw1) == 0);
+		assert(entry.tool_call_key.compare_to(string::format(tmem, "raw:%s", raw1)) == 0);
 
 		AiEvent second = ai_event_make(AiEventKind.TOOL_CALL);
 		second.tool_call_id = raw2.copy(mem);
@@ -1571,7 +1571,7 @@ fn void test_ai_panel_tool_call_key_correlates_sanitized_ids()
 		second.destroy(mem);
 		assert(session.entries.len() == 2);
 		AiPanelEntry* second_entry = session.entries.get_ref(1);
-		assert(second_entry.tool_call_key.compare_to(raw2) == 0);
+		assert(second_entry.tool_call_key.compare_to(string::format(tmem, "raw:%s", raw2)) == 0);
 		AiEvent update2 = ai_event_make(AiEventKind.TOOL_CALL_UPDATE);
 		update2.tool_call_id = raw2.copy(mem);
 		update2.tool_status = "completed".copy(mem);
@@ -1622,8 +1622,8 @@ fn void test_ai_panel_tool_call_key_correlates_sanitized_ids()
 		ai_panel_session_tool_event(huge, panel.allocator, &huge_first);
 		huge_first.destroy(mem);
 		assert(huge.entries.len() == 1);
-		assert(huge.entries.get_ref(0).tool_call_key.len <= 71);
-		assert(huge.entries.get_ref(0).tool_call_key.contains("sha256:"));
+		assert(huge.entries.get_ref(0).tool_call_key.len == 66);
+		assert(huge.entries.get_ref(0).tool_call_key.starts_with("h:"));
 		AiEvent huge_update = ai_event_make(AiEventKind.TOOL_CALL_UPDATE);
 		huge_update.tool_call_id = huge1.copy(mem);
 		huge_update.tool_status = "done".copy(mem);
@@ -1637,6 +1637,23 @@ fn void test_ai_panel_tool_call_key_correlates_sanitized_ids()
 		huge_second.destroy(mem);
 		assert(huge.entries.len() == 2);
 		assert(huge.entries.get_ref(0).tool_call_key.compare_to(huge.entries.get_ref(1).tool_call_key) != 0);
+		String hashed_key = huge.entries.get_ref(0).tool_call_key.copy(mem);
+		AiEvent crafted   = ai_event_make(AiEventKind.TOOL_CALL);
+		crafted.tool_call_id = hashed_key.copy(mem);
+		ai_panel_session_tool_event(huge, panel.allocator, &crafted);
+		crafted.destroy(mem);
+		assert(huge.entries.len() == 3);
+		assert(huge.entries.get_ref(0).tool_call_key.compare_to(huge.entries.get_ref(2).tool_call_key) != 0);
+		assert(huge.entries.get_ref(2).tool_call_key.compare_to(string::format(tmem, "raw:%s", hashed_key)) == 0);
+		AiEvent crafted_update = ai_event_make(AiEventKind.TOOL_CALL_UPDATE);
+		crafted_update.tool_call_id = hashed_key.copy(mem);
+		crafted_update.tool_status = "crafted".copy(mem);
+		ai_panel_session_tool_event(huge, panel.allocator, &crafted_update);
+		crafted_update.destroy(mem);
+		assert(huge.entries.len() == 3);
+		assert(huge.entries.get_ref(2).tool_status.compare_to("crafted") == 0);
+		assert(huge.entries.get_ref(0).tool_status.compare_to("done") == 0);
+		hashed_key.free(mem);
 		prefix.free(mem);
 		raw1.free(mem);
 		raw2.free(mem);
@@ -1843,5 +1860,140 @@ fn void test_ai_panel_finalize_streaming_keeps_transcript_bounded()
 		}
 		assert(total == session.transcript_bytes);
 		chunk_builder.free();
+	};
+}
+
+fn void test_ai_panel_permission_cache_enrichment_raw_keys_prompt_again()
+{
+	@pool()
+	{
+		FakeTransport transport;
+		fake::fake_init(&transport, mem);
+		defer fake::fake_free(&transport);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "fake-agent", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/workspace");
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		service.acp_client()
+			.handle_line("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}");
+		AiEvent ignored = { };
+		assert(service.take_acp_event(&ignored));
+		ignored.destroy(mem);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "A") == 0);
+		AiPanelSession* session = panel.session_at(0);
+		session.remote_session_id = "sess-1".copy(mem);
+		session.acp_generation = service.acp_client().generation;
+		session.service_epoch = service.runtime_epoch;
+		session.streaming = true;
+
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-cache-a\",\"title\":\"Run sk-title1111111111\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo sk-aaaa1111111111\"}}}}"
+			);
+		panel.pump_and_consume(&service, 1000);
+		assert(service.acp_client().tool_cache.len() == 1);
+		AcpToolCacheEntry* cached = service.acp_client().tool_cache_find("sess-1", "call-cache-a");
+		assert(cached != null);
+		assert(cached.raw_title.contains("sk-title1111111111"));
+		assert(cached.raw_command.contains("sk-aaaa1111111111"));
+		assert(!cached.title.contains("sk-title1111111111"));
+		assert(cached.title.contains("[REDACTED]"));
+		assert(!cached.command.contains("sk-aaaa1111111111"));
+		assert(cached.command.contains("[REDACTED]"));
+
+		String options = "\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"},{\"optionId\":\"allow-session\",\"name\":\"Allow session\",\"kind\":\"allow_always\"},{\"optionId\":\"deny\",\"name\":\"Deny\",\"kind\":\"reject_once\"}]";
+		String first = string::format(
+			tmem,
+			"{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-cache-a\",\"rawInput\":{\"command\":\"echo sk-aaaa1111111111\"}},%s}}",
+			options
+		);
+		service.acp_client().handle_line(first);
+		panel.pump_and_consume(&service, 1001);
+		assert(panel.permissions.len() == 1);
+		AcpPermissionRequest* first_req = panel.permissions.get(0).request;
+		assert(!first_req.title.contains("sk-title1111111111"));
+		assert(first_req.title.contains("[REDACTED]"));
+		assert(!first_req.command.contains("sk-aaaa1111111111"));
+		assert(first_req.command.contains("[REDACTED]"));
+		assert(first_req.classification == AcpPermissionKind.EXECUTE_COMMAND);
+		fake::fake_clear_written(&transport);
+		assert(panel.respond_selected_permission(&service, AiPermissionChoice.ALLOW_SESSION, 1002));
+		assert(panel.permissions.len() == 0);
+		assert(panel.allowed_rules.len() == 1);
+		assert(fake::fake_written_count(&transport, "\"optionId\":\"allow-session\"") == 1);
+
+		fake::fake_clear_written(&transport);
+		String second = string::format(
+			tmem,
+			"{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-cache-a\",\"rawInput\":{\"command\":\"echo sk-bbbb2222222222\"}},%s}}",
+			options
+		);
+		service.acp_client().handle_line(second);
+		panel.pump_and_consume(&service, 1003);
+		assert(panel.permissions.len() == 1);
+		assert(panel.allowed_rules.len() == 1);
+		assert(transport.written.len() == 0);
+		AcpPermissionRequest* second_req = panel.permissions.get(0).request;
+		assert(!second_req.command.contains("sk-bbbb2222222222"));
+		assert(second_req.command.contains("[REDACTED]"));
+		assert(second_req.rule_key.compare_to(panel.allowed_rules.get(0)) != 0);
+		assert(panel.respond_selected_permission(&service, AiPermissionChoice.DENY, 1004));
+
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-cache-c\",\"title\":\"Tool C sk-title3333333333\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo sk-cccc3333333333\"}}}}"
+			);
+		panel.pump_and_consume(&service, 1005);
+		String cached_third = string::format(
+			tmem,
+			"{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-cache-c\"},%s}}",
+			options
+		);
+		service.acp_client().handle_line(cached_third);
+		panel.pump_and_consume(&service, 1006);
+		assert(panel.permissions.len() == 1);
+		AcpPermissionRequest* third_req = panel.permissions.get(0).request;
+		assert(!third_req.title.contains("sk-title3333333333"));
+		assert(third_req.title.contains("[REDACTED]"));
+		assert(!third_req.command.contains("sk-cccc3333333333"));
+		assert(third_req.command.contains("[REDACTED]"));
+		fake::fake_clear_written(&transport);
+		assert(panel.respond_selected_permission(&service, AiPermissionChoice.ALLOW_SESSION, 1007));
+		assert(panel.allowed_rules.len() == 2);
+
+		fake::fake_clear_written(&transport);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-1\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-cache-d\",\"title\":\"Tool D sk-title4444444444\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo sk-dddd4444444444\"}}}}"
+			);
+		panel.pump_and_consume(&service, 1008);
+		String cached_fourth = string::format(
+			tmem,
+			"{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-1\",\"toolCall\":{\"toolCallId\":\"call-cache-d\"},%s}}",
+			options
+		);
+		service.acp_client().handle_line(cached_fourth);
+		panel.pump_and_consume(&service, 1009);
+		assert(panel.permissions.len() == 1);
+		assert(panel.allowed_rules.len() == 2);
+		assert(transport.written.len() == 0);
+		AcpPermissionRequest* fourth_req = panel.permissions.get(0).request;
+		assert(!fourth_req.title.contains("sk-title4444444444"));
+		assert(fourth_req.title.contains("[REDACTED]"));
+		assert(!fourth_req.command.contains("sk-dddd4444444444"));
+		assert(fourth_req.command.contains("[REDACTED]"));
+		assert(fourth_req.rule_key.compare_to(panel.allowed_rules.get(0)) != 0);
+		assert(fourth_req.rule_key.compare_to(panel.allowed_rules.get(1)) != 0);
 	};
 }

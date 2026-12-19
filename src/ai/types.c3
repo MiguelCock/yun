@@ -16,6 +16,7 @@ const long AI_RESTART_BACKOFF_MIN_MS         = 1000;
 const long AI_RESTART_BACKOFF_MAX_MS         = 8000;
 const usz AI_STDERR_QUEUE_CAPACITY           = 64;
 const usz AI_TOOL_CACHE_CAPACITY             = 128;
+const usz AI_TOOL_CACHE_RAW_BYTES            = 64 * 1024;
 
 struct AiLimits
 {

@@ -148,6 +148,8 @@ fn void AcpClient.handle_agent_notification(&self, String method, Object* messag
 		event.request_id = -1;
 		if (event.kind == AiEventKind.TOOL_CALL || event.kind == AiEventKind.TOOL_CALL_UPDATE)
 		{
+			AcpToolRawMetadata raw_meta = { };
+			acp_parse_tool_raw_metadata(self.allocator, params, &raw_meta);
 			AcpToolCacheEntry* cached = self.tool_cache_find(event.session_id, event.tool_call_id);
 			if (cached)
 			{
@@ -174,8 +176,13 @@ fn void AcpClient.handle_agent_notification(&self, String method, Object* messag
 				event.tool_title,
 				event.tool_kind,
 				event.path,
-				event.command
+				event.command,
+				raw_meta.title,
+				raw_meta.kind,
+				raw_meta.path,
+				raw_meta.command
 			);
+			acp_tool_raw_clear(&raw_meta, self.allocator);
 		}
 		self.push_event(event);
 		return;
@@ -194,7 +201,8 @@ fn void AcpClient.handle_agent_request(&self, AcpRpcId rpc_id, String method, Ob
 			(void)self.send_error_response(rpc_id, -32602, "Invalid params");
 			return;
 		}
-		AcpPermissionRequest*? parsed = acp_permission_parse(self.allocator, rpc_id, params);
+		AcpToolCacheEntry* cached     = self.permission_cache_for_params(params);
+		AcpPermissionRequest*? parsed = acp_permission_parse_with_cache(self.allocator, rpc_id, params, cached);
 		if (catch err = parsed)
 		{
 			self.record_protocol_error("malformed ACP permission request");
@@ -202,34 +210,6 @@ fn void AcpClient.handle_agent_request(&self, AcpRpcId rpc_id, String method, Ob
 			return;
 		}
 		AcpPermissionRequest* request = parsed;
-		AcpToolCacheEntry* cached     = self.tool_cache_find(request.session_id, request.tool_call_id);
-		if (cached)
-		{
-			bool cached_changed = false;
-			if (request.title.len == 0 && cached.title.len > 0)
-			{
-				ai_str_set(&request.title, self.allocator, cached.title);
-				cached_changed = true;
-			}
-			if (request.kind.len == 0 && cached.kind.len > 0)
-			{
-				ai_str_set(&request.kind, self.allocator, cached.kind);
-				cached_changed = true;
-			}
-			if (request.path.len == 0 && cached.path.len > 0)
-			{
-				ai_str_set(&request.path, self.allocator, cached.path);
-				cached_changed = true;
-			}
-			if (request.command.len == 0 && cached.command.len > 0)
-			{
-				ai_str_set(&request.command, self.allocator, cached.command);
-				cached_changed = true;
-			}
-			if (cached_changed) ai_str_clear(&request.rule_key, self.allocator);
-			acp_permission_refresh_classification(request);
-			if (cached_changed) ai_permission_freeze_rule_key(request);
-		}
 
 		if (self.permission_handler != null)
 		{
