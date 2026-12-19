@@ -1,0 +1,161 @@
+# Vim mode deterministic input scenario.
+# Copy and prepare the fixture so saving does not mutate the repository:
+#   cp -R test/input/vim_fixture /tmp/yun-vim-fixture
+#   mkdir -p /tmp/yun-vim-fixture/.yun
+#   mv /tmp/yun-vim-fixture/workspace.json /tmp/yun-vim-fixture/config.json /tmp/yun-vim-fixture/.yun/
+#   env HOME=/tmp/yun-vim-home XDG_CONFIG_HOME=/tmp/yun-vim-config LIBGL_ALWAYS_SOFTWARE=1 \
+#     xvfb-run -a ./build/yun /tmp/yun-vim-fixture --input-script=test/input/vim.input --input-script-out=/tmp/yun-vim-out
+wait 5
+assert mode move
+assert selected a.txt
+mouse move 260 300
+mouse click left
+wait 2
+assert selected a.txt
+assert state camera_mode locked
+key press enter
+wait 3
+assert mode edit
+assert state vim_mode normal
+assert state vim_text abcdef
+assert state vim_cursor 0
+type "l"
+wait 1
+assert state vim_cursor 1
+type "x"
+wait 1
+assert state vim_text acdef
+assert state vim_cursor 1
+type "u"
+wait 1
+assert state vim_text abcdef
+key press ctrl+r
+wait 1
+assert state vim_text acdef
+type "i"
+wait 1
+assert state vim_mode insert
+type "Z"
+wait 1
+assert state vim_text aZcdef
+key press esc
+wait 1
+assert state vim_mode normal
+assert state vim_cursor 1
+type ":"
+wait 1
+assert overlay vim-command on
+type "s/Z/Q/g"
+wait 1
+key press enter
+wait 2
+assert overlay vim-command off
+assert state vim_text aQcdef
+type ":"
+wait 1
+assert overlay vim-command on
+type "w"
+wait 1
+key press enter
+wait 2
+assert overlay vim-command off
+snapshot after-save
+type "cc"
+wait 1
+assert state vim_mode insert
+type "old new new old"
+wait 1
+key press esc
+wait 1
+assert state vim_mode normal
+type "0"
+wait 1
+assert state vim_cursor 0
+type "/"
+wait 1
+type "old"
+wait 1
+key press esc
+wait 1
+assert state vim_cursor 0
+type "n"
+wait 1
+assert state vim_cursor 0
+type "/"
+wait 1
+type "new"
+wait 1
+key press enter
+wait 2
+assert state vim_cursor 4
+snapshot after-search
+type "n"
+wait 1
+assert state vim_cursor 8
+type "?"
+wait 1
+key press enter
+wait 2
+assert state vim_cursor 4
+type "/"
+wait 1
+type "old"
+wait 1
+key press esc
+wait 1
+assert state vim_cursor 4
+type "n"
+wait 1
+assert state vim_cursor 8
+type "cc"
+wait 1
+assert state vim_mode insert
+type "abc"
+wait 1
+key press esc
+wait 1
+assert state vim_mode normal
+type "0"
+wait 1
+assert state vim_cursor 0
+type "l"
+wait 1
+assert state vim_cursor 1
+key press ctrl+h
+wait 1
+assert state vim_mode normal
+assert state vim_cursor 0
+assert state vim_text abc
+assert state findbar_open off
+type "i"
+wait 1
+assert state vim_mode insert
+type "Q"
+wait 1
+assert state vim_text Qabc
+assert state vim_cursor 1
+key press ctrl+h
+wait 1
+assert state vim_mode insert
+assert state vim_text abc
+assert state vim_cursor 0
+assert state findbar_open off
+key press esc
+wait 1
+assert state vim_mode normal
+type "R"
+wait 1
+assert state vim_mode replace
+type "Q"
+wait 1
+assert state vim_text Qbc
+key press ctrl+h
+wait 1
+assert state vim_mode replace
+assert state vim_text abc
+assert state vim_cursor 0
+assert state findbar_open off
+key press esc
+wait 1
+assert state vim_mode normal
+quit

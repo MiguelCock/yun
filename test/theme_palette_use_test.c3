@@ -34,6 +34,9 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/topbar/input.c3",
 	"src/topbar/draw.c3",
 	"src/ui/ui.c3",
+	"src/ui/motion.c3",
+	"src/ui/surface.c3",
+	"src/ui/overlay.c3",
 	"src/skin/skin.c3",
 };
 

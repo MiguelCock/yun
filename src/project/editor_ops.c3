@@ -11,6 +11,7 @@ import yun::language;
 import yun::lsp;
 import yun::markdown;
 import yun::text;
+import yun::vim;
 
 fn void Project.reveal_focused(&self, EditorMetrics metrics)
 {
@@ -130,9 +131,11 @@ fn bool Project.cut_selection(&self, double now)
 		};
 	}
 	card.history.break_coalescing();
+	sz history_mark = self.begin_external_history_edit(card);
 	card.cursor = card.history.replace(card.buffer, start, end - start, "", now);
 	card.history.break_coalescing();
 	card.selection_anchor = card.cursor;
+	self.end_external_history_edit(card, history_mark);
 	return true;
 }
 
@@ -150,9 +153,11 @@ fn bool Project.paste_text(&self, String text, double now)
 	usz end   = 0;
 	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
 	card.history.break_coalescing();
+	sz history_mark = self.begin_external_history_edit(card);
 	card.cursor = card.history.replace(card.buffer, start, end - start, normalized, now);
 	card.history.break_coalescing();
 	card.selection_anchor = card.cursor;
+	self.end_external_history_edit(card, history_mark);
 	normalized.free(self.allocator);
 	return true;
 }
@@ -190,6 +195,44 @@ fn FileCard* Project.focused_editable_card(&self)
 	editor::ensure_buffer(card, self.allocator);
 	if (!card.buffer) return null;
 	return card;
+}
+
+fn bool Project.vim_history_card_active(&self, FileCard* card)
+{
+	if (!card || !card.buffer || !card.history) return false;
+	if (self.focused < 0 || self.focused >= (int)self.cards.len()) return false;
+	if (card != &self.cards[self.focused]) return false;
+	if (self.vim_state.table_identity != card.buffer.identity)
+	{
+		self.vim_state.attach_history(card.buffer.identity, card.history);
+	}
+	return true;
+}
+
+fn sz Project.begin_external_history_edit(&self, FileCard* card)
+{
+	if (!self.vim_history_card_active(card)) return -1;
+	return self.vim_state.begin_external_history_edit(card.history);
+}
+
+fn void Project.end_external_history_edit(&self, FileCard* card, sz history_mark)
+{
+	if (history_mark < 0 || !card || !card.buffer || !card.history) return;
+	if (self.vim_state.table_identity != card.buffer.identity) return;
+	self.vim_state.end_external_history_edit(card.history, history_mark);
+}
+
+fn sz Project.begin_soft_history_edit(&self, FileCard* card)
+{
+	if (!self.vim_history_card_active(card)) return -1;
+	return card.history.index;
+}
+
+fn void Project.end_soft_history_edit(&self, FileCard* card, sz history_mark)
+{
+	if (history_mark < 0 || !card || !card.buffer || !card.history) return;
+	if (self.vim_state.table_identity != card.buffer.identity) return;
+	self.vim_state.record_external_history_edit(card.history, history_mark);
 }
 
 fn void Project.commit_card_edit(&self, FileCard* card)
@@ -245,6 +288,7 @@ fn bool Project.apply_formatting(&self, String path, List{lsp::FormattingEdit}* 
 	}
 
 	card.history.break_coalescing();
+	sz history_mark = self.begin_external_history_edit(card);
 	for (sz i = 0; i < edits.len(); i++)
 	{
 		lsp::FormattingEdit edit = edits.get(i);
@@ -256,6 +300,7 @@ fn bool Project.apply_formatting(&self, String path, List{lsp::FormattingEdit}* 
 	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
 	card.selection_anchor = card.cursor;
 	card.history.break_coalescing();
+	self.end_external_history_edit(card, history_mark);
 	self.commit_card_edit(card);
 	return true;
 }
@@ -299,6 +344,7 @@ fn bool Project.apply_workspace_edit(&self, lsp::WorkspaceEdit* edit, double now
 		}
 
 		card.history.break_coalescing();
+		sz history_mark = self.begin_external_history_edit(card);
 		for (sz e = 0; e < file.edits.len(); e++)
 		{
 			lsp::WorkspaceTextEdit text_edit = file.edits.get(e);
@@ -310,6 +356,7 @@ fn bool Project.apply_workspace_edit(&self, lsp::WorkspaceEdit* edit, double now
 		if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
 		card.selection_anchor = card.cursor;
 		card.history.break_coalescing();
+		self.end_external_history_edit(card, history_mark);
 		self.commit_card_edit(card);
 		applied = true;
 	}
@@ -319,9 +366,11 @@ fn bool Project.apply_workspace_edit(&self, lsp::WorkspaceEdit* edit, double now
 fn bool Project.editor_undo(&self)
 {
 	FileCard* card = self.focused_editable_card();
-	if (!card) return false;
+	if (!card || !card.buffer || !card.history) return false;
+	(void)self.vim_history_card_active(card);
 	usz cursor = card.cursor;
-	if (!card.history.undo(card.buffer, &cursor)) return false;
+	usz anchor = cursor;
+	if (!self.vim_state.external_undo(card.buffer, card.history, &cursor, &anchor)) return false;
 	card.cursor = cursor;
 	card.selection_anchor = cursor;
 	return true;
@@ -330,9 +379,11 @@ fn bool Project.editor_undo(&self)
 fn bool Project.editor_redo(&self)
 {
 	FileCard* card = self.focused_editable_card();
-	if (!card) return false;
+	if (!card || !card.buffer || !card.history) return false;
+	(void)self.vim_history_card_active(card);
 	usz cursor = card.cursor;
-	if (!card.history.redo(card.buffer, &cursor)) return false;
+	usz anchor = cursor;
+	if (!self.vim_state.external_redo(card.buffer, card.history, &cursor, &anchor)) return false;
 	card.cursor = cursor;
 	card.selection_anchor = cursor;
 	return true;
@@ -342,7 +393,8 @@ fn bool Project.editor_newline(&self)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
-	return editor::newline_edit(
+	sz history_mark = self.begin_external_history_edit(card);
+	bool changed = editor::newline_edit(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -351,6 +403,8 @@ fn bool Project.editor_newline(&self)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_indent(&self)
@@ -358,7 +412,8 @@ fn bool Project.editor_indent(&self)
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
 	editor::EditorSettings es = editor::settings();
-	return editor::indent_edit(
+	sz history_mark           = self.begin_external_history_edit(card);
+	bool changed = editor::indent_edit(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -368,6 +423,8 @@ fn bool Project.editor_indent(&self)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_outdent(&self)
@@ -375,7 +432,8 @@ fn bool Project.editor_outdent(&self)
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
 	editor::EditorSettings es = editor::settings();
-	return editor::outdent_edit(
+	sz history_mark           = self.begin_external_history_edit(card);
+	bool changed = editor::outdent_edit(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -385,6 +443,8 @@ fn bool Project.editor_outdent(&self)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_delete_word(&self, bool back)
@@ -405,9 +465,11 @@ fn bool Project.editor_delete_word(&self, bool back)
 	}
 	if (start == end) return false;
 	history.break_coalescing();
+	sz history_mark = self.begin_external_history_edit(card);
 	card.cursor = history.replace(table, start, end - start, "", now);
 	history.break_coalescing();
 	card.selection_anchor = card.cursor;
+	self.end_external_history_edit(card, history_mark);
 	return true;
 }
 
@@ -415,7 +477,8 @@ fn bool Project.editor_delete(&self, bool back)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
-	return editor::delete_edit(
+	sz history_mark = self.begin_external_history_edit(card);
+	bool changed = editor::delete_edit(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -424,6 +487,8 @@ fn bool Project.editor_delete(&self, bool back)
 		editor::settings().auto_closing_pairs,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn void Project.editor_move(&self, EditorMove move, EditorMetrics metrics)
@@ -526,8 +591,10 @@ fn bool Project.completion_accept_cmd(&self, EditorMetrics metrics)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
-	usz new_cursor = completion::completion_accept(card.buffer, card.history, card.cursor, rl::get_time());
-	bool changed   = new_cursor != card.cursor;
+	sz history_mark = self.begin_external_history_edit(card);
+	usz new_cursor  = completion::completion_accept(card.buffer, card.history, card.cursor, rl::get_time());
+	self.end_external_history_edit(card, history_mark);
+	bool changed = new_cursor != card.cursor;
 	if (changed)
 	{
 		card.cursor = new_cursor;
@@ -544,6 +611,7 @@ fn bool Project.editor_type_text(&self, String text, EditorMetrics metrics)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.history || !card.buffer) return false;
+	sz history_mark = self.begin_soft_history_edit(card);
 	editor::TypeResult result = editor::type_text(
 		card.buffer,
 		card.history,
@@ -554,6 +622,7 @@ fn bool Project.editor_type_text(&self, String text, EditorMetrics metrics)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_soft_history_edit(card, history_mark);
 	if (result.changed)
 	{
 		self.finish_edit(metrics);
@@ -571,10 +640,12 @@ fn bool Project.editor_move_line(&self, bool up)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.history || !card.buffer) return false;
-	double now = rl::get_time();
+	double now      = rl::get_time();
+	sz history_mark = self.begin_external_history_edit(card);
+	bool changed;
 	if (up)
 	{
-		return editor::move_lines_up(
+		changed = editor::move_lines_up(
 			card.buffer,
 			card.history,
 			&card.cursor,
@@ -583,21 +654,27 @@ fn bool Project.editor_move_line(&self, bool up)
 			now
 		);
 	}
-	return editor::move_lines_down(
-		card.buffer,
-		card.history,
-		&card.cursor,
-		&card.selection_anchor,
-		self.allocator,
-		now
-	);
+	else
+	{
+		changed = editor::move_lines_down(
+			card.buffer,
+			card.history,
+			&card.cursor,
+			&card.selection_anchor,
+			self.allocator,
+			now
+		);
+	}
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_duplicate_line(&self)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.history || !card.buffer) return false;
-	return editor::duplicate_lines(
+	sz history_mark = self.begin_external_history_edit(card);
+	bool changed = editor::duplicate_lines(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -605,13 +682,24 @@ fn bool Project.editor_duplicate_line(&self)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_delete_line(&self)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.history || !card.buffer) return false;
-	return editor::delete_lines(card.buffer, card.history, &card.cursor, &card.selection_anchor, rl::get_time());
+	sz history_mark = self.begin_external_history_edit(card);
+	bool changed = editor::delete_lines(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		rl::get_time()
+	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_toggle_comment(&self)
@@ -619,7 +707,8 @@ fn bool Project.editor_toggle_comment(&self)
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.history || !card.buffer) return false;
 	language::Language lang = language::language_for_path((String)card.path);
-	return editor::toggle_line_comment(
+	sz history_mark         = self.begin_external_history_edit(card);
+	bool changed = editor::toggle_line_comment(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -628,6 +717,8 @@ fn bool Project.editor_toggle_comment(&self)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_toggle_block_comment(&self)
@@ -635,7 +726,8 @@ fn bool Project.editor_toggle_block_comment(&self)
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.history || !card.buffer) return false;
 	language::Language lang = language::language_for_path((String)card.path);
-	return editor::toggle_block_comment(
+	sz history_mark         = self.begin_external_history_edit(card);
+	bool changed = editor::toggle_block_comment(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -644,13 +736,16 @@ fn bool Project.editor_toggle_block_comment(&self)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn bool Project.editor_join_lines(&self)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.history || !card.buffer) return false;
-	return editor::join_lines(
+	sz history_mark = self.begin_external_history_edit(card);
+	bool changed = editor::join_lines(
 		card.buffer,
 		card.history,
 		&card.cursor,
@@ -658,6 +753,8 @@ fn bool Project.editor_join_lines(&self)
 		self.allocator,
 		rl::get_time()
 	);
+	self.end_external_history_edit(card, history_mark);
+	return changed;
 }
 
 fn void Project.set_editor_caret(&self, FileCard* card, usz offset, bool extend_selection)
