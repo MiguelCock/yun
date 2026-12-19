@@ -6,7 +6,7 @@ description: Use when reviewing or polishing Yun UI design and visual consistenc
 # Yun UI design review
 
 ## Scope
-- Visual systems: `src/project/draw.c3` (folder geometry, header bands, body/title layering, fronts, shadow call), `src/style/{style,types,classic,paper,blueprint,terminal}.c3` (shared style dispatch, geometry tables, looks/themes, `soft_shadow`, card/folder/panel motifs), `src/card.c3` (card title/content geometry, frames, covers, folds), `src/ui/{ui,controls,layout}.c3` (shared surfaces, widgets, panels), `src/skin/{skin,model,assets,draw}.c3` (presets, card/folder styles, migration), and `src/app/{ui_matrix,visual_suite}.c3` for deterministic review captures.
+- Visual systems: `src/project/draw.c3` (folder geometry, header bands, body/title layering, fronts, shadow call), `src/style/{style,types,classic,paper,blueprint,terminal}.c3` (shared style dispatch, geometry tables, looks/themes, `soft_shadow`, card/folder/panel motifs), `src/card/{model,roles,title,surface,frame,draw,resize}.c3` (card model/roles, title/content geometry, surfaces/frames/bars, drawing, resize handles), `src/ui/{ui,controls,layout}.c3` (shared surfaces, widgets, panels), `src/skin/{skin,model,assets,draw}.c3` (presets, card/folder styles, migration), and `src/app/{ui_matrix,visual_suite}.c3` for deterministic review captures.
 - Canonical docs and related skills: [skins reference](../../../docs/skin.md), [skins guide](../../../docs/guide/skins.md), [canvas guide](../../../docs/guide/canvas.md), [UI components skill](../yun-ui-components/SKILL.md), [visual review skill](../yun-visual-review/SKILL.md), [verification matrix](../../../CONTRIBUTING.md#verification-matrix).
 
 ## Design review checklist
