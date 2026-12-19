@@ -63,7 +63,7 @@ initializes the camera as locked (`true`, default) or free (`false`).
 | Select left/down/up/right | `h` `j` `k` `l` or arrow keys |
 | Previous/next item | `[` / `]` |
 | Open card or folder | `Enter` or `i` |
-| Leave folder | `Backspace` or `Esc` |
+| Leave folder | `Backspace` or `Esc` (selects the folder in its parent) |
 | Pan canvas | `Shift` + `h` `j` `k` `l` |
 | Zoom | `=` / `-` or the top-bar `+`/`-` controls; hold to repeat |
 | Fit current target | `0` or the top-bar `%` control |
@@ -79,7 +79,7 @@ initializes the camera as locked (`true`, default) or free (`false`).
 | Marquee-select cards | Right-drag on the canvas |
 | Move selected group | Drag any selected card |
 | Drop selected group into folder | Drag over the folder and release |
-| Clear selection | Click empty canvas or press `Esc` |
+| Clear selection | Click empty canvas, or press `Esc`/`Backspace` in the project root |
 
 Directional movement first casts the selected item's full perpendicular span in
 that direction and chooses the nearest item or stack the band enters. If the
@@ -112,9 +112,12 @@ selection without resetting the rest of the group; clicking a non-selected card
 without a modifier selects only that card. Right-drag on the canvas draws a
 marquee from the press point and selects every visible card it intersects;
 right-click without dragging still opens the context menu. A right-drag with no
-matching cards, a click on empty canvas, or `Esc` clears the selection (leaving
-a folder when inside one) and keeps it empty until another card or target is
-selected.
+matching cards, a click on empty canvas, or toggling off the last selected card
+clears the selection and keeps it empty until another card or target is
+selected; empty click and empty marquee leave the current folder unchanged. In
+the project root, `Esc` or `Backspace` also clears the selection and keeps it
+empty; inside a folder, `Esc` or `Backspace` leaves the folder and selects that
+folder in its parent instead (clearing the extra group selection).
 
 Dragging any selected card moves the whole group with one snapped delta while
 preserving relative positions and raising the dragged group; a click without

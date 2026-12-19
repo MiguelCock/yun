@@ -178,7 +178,8 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | --- | --- |
 | `h` `j` `k` `l` / arrows | Select left/down/up/right |
 | `Enter` / `i` | Open card or folder |
-| `Esc` / `Backspace` | Leave editor or folder; empty click or `Esc` clears multi-selection |
+| `Esc` / `Backspace` | Leave editor or folder; in root, also clears selection |
+| Click empty canvas | Clear selection without leaving the current folder |
 | `Tab` | Grab selected card/folder; press again to release (snaps if moved) |
 | `F6` | Focus the top bar for keyboard navigation (arrows, `Enter`, `Esc` returns) |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
@@ -243,8 +244,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.6.1
-git push origin v0.6.1
+git tag v0.6.2
+git push origin v0.6.2
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives
