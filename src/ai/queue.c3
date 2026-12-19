@@ -33,17 +33,55 @@ fn void AiEventQueue.destroy(&self)
 	self.items.free();
 }
 
+fn bool ai_event_queue_is_terminal(AiEventKind kind)
+{
+	return kind == AiEventKind.ERROR || kind == AiEventKind.PROMPT_DONE;
+}
+
 fn bool AiEventQueue.push(&self, AiEvent event)
 {
-	if (self.items.len() >= (sz)self.capacity)
+	if (self.items.len() < (sz)self.capacity)
 	{
-		AiEvent dropped_event = event;
-		dropped_event.destroy(self.allocator);
-		self.dropped++;
-		return false;
+		self.items.push(event);
+		return true;
 	}
-	self.items.push(event);
-	return true;
+	if (ai_event_queue_is_terminal(event.kind))
+	{
+		sz victim = -1;
+		for (sz i = 0; i < self.items.len(); i++)
+		{
+			if (!ai_event_queue_is_terminal(self.items[i].kind))
+			{
+				victim = i;
+				break;
+			}
+		}
+		if (victim < 0 && self.items.len() > 0) victim = 0;
+		if (victim >= 0)
+		{
+			self.items[victim].destroy(self.allocator);
+			self.items.remove_at(victim);
+			self.dropped++;
+		}
+		self.items.push(event);
+		return true;
+	}
+	event.destroy(self.allocator);
+	self.dropped++;
+	return false;
+}
+
+fn bool AiEventQueue.take_last_error(&self, long request_id, long generation, AiEvent* out)
+{
+	for (sz i = self.items.len() - 1; i >= 0; i--)
+	{
+		AiEvent item = self.items[i];
+		if (item.kind != AiEventKind.ERROR || item.request_id != request_id || item.generation != generation) continue;
+		*out = item;
+		self.items.remove_at(i);
+		return true;
+	}
+	return false;
 }
 
 fn bool AiEventQueue.pop(&self, AiEvent* out)

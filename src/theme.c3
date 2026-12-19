@@ -40,6 +40,7 @@ struct Theme
 	// editor
 	RLColor editor_text;
 	RLColor editor_placeholder;
+	RLColor editor_ghost;
 	RLColor editor_caret;
 	RLColor editor_gutter_bg;
 	RLColor editor_gutter_text;
@@ -860,6 +861,7 @@ fn Theme theme_build(ThemeSpec spec)
 
 	t.editor_text = spec.fg;
 	t.editor_placeholder = ensure_contrast(mix(spec.bg, spec.fg, spec.light ? 0.24f : 0.22f), spec.bg, 1.45f);
+	t.editor_ghost = ensure_contrast(mix(spec.bg, spec.fg, spec.light ? 0.46f : 0.44f), spec.bg, 2.2f);
 	t.editor_caret = ensure_contrast(spec.cursor, spec.surface, 3.0f);
 	t.editor_gutter_bg = mix(spec.bg, spec.surface, 0.5f);
 	t.editor_gutter_text = mix(spec.bg, spec.fg, 0.45f);

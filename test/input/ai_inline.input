@@ -1,0 +1,54 @@
+# Deterministic AI inline completion scenario with a fake curl executable.
+# Prepare an isolated config dir and PATH containing ai_inline_fake_curl.sh as `curl`:
+#   tmp=$(mktemp -d)
+#   mkdir -p "$tmp/home" "$tmp/config/yun" "$tmp/bin"
+#   cp test/input/ai_inline_config.json "$tmp/config/yun/config.json"
+#   cp test/input/ai_inline_fake_curl.sh "$tmp/bin/curl"
+#   chmod +x "$tmp/bin/curl"
+#   env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun test/input/ai_inline_fixture \
+#     --input-script=test/input/ai_inline.input --input-script-out="$tmp/out"
+wait 5
+assert mode move
+assert selected 0
+key press enter
+wait 2
+assert mode edit
+assert focused 0
+key press ctrl+alt+i
+wait 6
+assert state ai_ghost on
+assert state ai_ghost_text "foo bar"
+assert state ai_ghost_cursor 0
+snapshot ghost-visible
+key press esc
+wait 1
+assert mode edit
+assert state ai_ghost off
+assert content "abc\n"
+key press ctrl+alt+i
+wait 6
+assert state ai_ghost on
+key press tab
+wait 2
+assert state ai_ghost off
+assert content "foo barabc\n"
+assert state focused_dirty on
+snapshot accepted
+key press ctrl+z
+wait 2
+assert content "abc\n"
+key press ctrl+alt+i
+wait 6
+assert state ai_ghost on
+key press ctrl+alt+w
+wait 2
+assert content "fooabc\n"
+assert state ai_ghost on
+assert state ai_ghost_text " bar"
+snapshot word-accepted
+key press ctrl+alt+r
+wait 1
+assert state ai_ghost off
+assert content "fooabc\n"
+quit

@@ -171,6 +171,37 @@ fn bool Project.paste_clipboard(&self, double now)
 	return pasted;
 }
 
+fn bool Project.editor_insert_inline_text(&self, String text, EditorMetrics metrics, double now)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.buffer || !card.history) return false;
+	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+	if (card.selection_anchor > card.buffer.length()) card.selection_anchor = card.buffer.length();
+	String normalized = editor::normalize_newlines(text, self.allocator);
+	if (normalized.len == 0)
+	{
+		normalized.free(self.allocator);
+		return false;
+	}
+	usz start = 0;
+	usz end   = 0;
+	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
+	card.history.break_coalescing();
+	sz history_mark = self.begin_external_history_edit(card);
+	card.cursor = card.history.replace(card.buffer, start, end - start, normalized, now);
+	card.history.break_coalescing();
+	if (editor::settings().vim_mode && self.vim_state.mode == vim::Mode.NORMAL)
+	{
+		card.cursor = vim::clamp_normal_cursor(card.buffer, card.cursor);
+	}
+	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+	card.selection_anchor = card.cursor;
+	self.end_external_history_edit(card, history_mark);
+	normalized.free(self.allocator);
+	self.finish_edit(metrics);
+	return true;
+}
+
 enum EditorMove : int
 {
 	LEFT,

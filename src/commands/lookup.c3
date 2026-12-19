@@ -286,6 +286,8 @@ fn String command_name(CommandId id)
 			return "ai_inline_trigger";
 		case CommandId.AI_INLINE_ACCEPT:
 			return "ai_inline_accept";
+		case CommandId.AI_INLINE_ACCEPT_WORD:
+			return "ai_inline_accept_word";
 		case CommandId.AI_INLINE_REJECT:
 			return "ai_inline_reject";
 		case CommandId.AI_TOGGLE_PANEL:

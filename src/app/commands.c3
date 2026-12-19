@@ -693,6 +693,7 @@ fn void run_ai_command(commands::CommandId id, App* app)
 	switch (id)
 	{
 		case commands::CommandId.AI_STOP:
+			ai_inline_clear(app);
 			app.ai.stop();
 			app.notifier.push("AI stopped");
 			return;
@@ -703,9 +704,16 @@ fn void run_ai_command(commands::CommandId id, App* app)
 			app.notifier.push("AI sessions are not available yet");
 			return;
 		case commands::CommandId.AI_INLINE_TRIGGER:
+			(void)ai_inline_command_trigger(app);
+			return;
 		case commands::CommandId.AI_INLINE_ACCEPT:
+			ai_inline_command_accept(app, false);
+			return;
+		case commands::CommandId.AI_INLINE_ACCEPT_WORD:
+			ai_inline_command_accept(app, true);
+			return;
 		case commands::CommandId.AI_INLINE_REJECT:
-			app.notifier.push("AI inline completion is not available yet");
+			ai_inline_command_reject(app);
 			return;
 		case commands::CommandId.AI_QUICK_EXPLAIN:
 		case commands::CommandId.AI_QUICK_FIX:
@@ -750,6 +758,7 @@ fn void run_command(commands::CommandId id, App* app)
 	{
 		case commands::CommandId.AI_INLINE_TRIGGER:
 		case commands::CommandId.AI_INLINE_ACCEPT:
+		case commands::CommandId.AI_INLINE_ACCEPT_WORD:
 		case commands::CommandId.AI_INLINE_REJECT:
 		case commands::CommandId.AI_TOGGLE_PANEL:
 		case commands::CommandId.AI_STOP:

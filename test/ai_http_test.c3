@@ -1516,9 +1516,15 @@ fn void test_ai_http_client_malformed_oversized_and_limits()
 		http_helpers::push_chunked(&fake, http_helpers::http_response_sse(tmem, many), 11);
 		assert(client.start_provider_request(&registry, &input, 7000).active());
 		assert(client.pump(7000) > 0);
-		assert(client.status == AiHttpStatus.DONE);
+		assert(client.status == AiHttpStatus.ERROR);
 		assert(client.events.len() == 2);
-		assert(client.dropped_events() == 3);
+		assert(client.dropped_events() == 2);
+		assert(http_helpers::drain_events(&client, &events) == 2);
+		assert(events.get(0).kind == AiEventKind.TEXT_DELTA);
+		assert(events.get(0).text.compare_to("b") == 0);
+		assert(events.get(1).kind == AiEventKind.ERROR);
+		assert(events.get(1).error.kind == AiErrorKind.LIMIT);
+		assert(events.get(1).error.message.contains("queue"));
 		http_helpers::destroy_events(&events, tmem);
 		http_helpers::teardown_fake_client(&client, &fake);
 	};
@@ -2642,5 +2648,69 @@ fn void test_ai_http_stderr_tail_bounded_small_limit()
 		assert(curl.stderr_capture.len() <= 16);
 		assert(curl.stderr_capture.len() > 0);
 		assert(acp_valid_utf8(curl.stderr_capture.str_view().ptr[0:curl.stderr_capture.len()]));
+	};
+}
+fn void test_ai_http_client_full_terminal_queue_preserves_limit_failure()
+{
+	@pool()
+	{
+		const String ENV = "YUN_AI_TEST_QUEUE_TERMINAL_547";
+		(void)env::clear_var(ENV);
+		defer (void)env::clear_var(ENV);
+		assert(env::set_var(ENV, "queue-terminal-secret"));
+		AiRegistry registry;
+		registry.init(tmem);
+		defer registry.destroy();
+		registry.register_defaults();
+		AiMessage[1] messages;
+		messages[0] = ai_message_make(tmem, AiRole.USER, "hello");
+		defer http_helpers::destroy_messages(messages[0:1], tmem);
+		AiProviderRequestInput input = http_helpers::provider_input(
+			&registry,
+			"anthropic",
+			"claude-queue",
+			ENV,
+			messages[0:1]
+		);
+		FakeHttpTransport fake;
+		AiHttpClient client;
+		http_helpers::setup_fake_client(&client, &fake, tmem);
+		AiLimits limits = ai_default_limits();
+		limits.event_capacity = 2;
+		client.set_limits(limits);
+		AiEvent old_one = ai_event_make(AiEventKind.ERROR);
+		old_one.request_id = 1;
+		old_one.error.set(tmem, AiErrorKind.RPC, 0, false, "old terminal one");
+		assert(client.events.push(old_one));
+		AiEvent old_two = ai_event_make(AiEventKind.ERROR);
+		old_two.request_id = 2;
+		old_two.error.set(tmem, AiErrorKind.RPC, 0, false, "old terminal two");
+		assert(client.events.push(old_two));
+		assert(client.events.len() == 2);
+		http_helpers::push_chunked(
+			&fake,
+			http_helpers::http_response_sse(tmem, "data: {\"type\":\"message_stop\"}\n\n"),
+			17
+		);
+		AiRequestRef ref = client.start_provider_request(&registry, &input, 1000);
+		assert(ref.active());
+		assert(client.pump(1000) > 0);
+		assert(client.status == AiHttpStatus.ERROR);
+		assert(client.events.len() == 2);
+		assert(client.dropped_events() == 1);
+		List{AiEvent} events;
+		events.init(tmem);
+		assert(http_helpers::drain_events(&client, &events) == 2);
+		assert(client.events.len() == 0);
+		assert(events.get(0).kind == AiEventKind.ERROR);
+		assert(events.get(0).request_id == 2);
+		assert(events.get(0).error.message.compare_to("old terminal two") == 0);
+		assert(events.get(1).kind == AiEventKind.ERROR);
+		assert(events.get(1).request_id == ref.id);
+		assert(events.get(1).generation == ref.generation);
+		assert(events.get(1).error.kind == AiErrorKind.LIMIT);
+		assert(events.get(1).error.message.contains("queue"));
+		http_helpers::destroy_events(&events, tmem);
+		http_helpers::teardown_fake_client(&client, &fake);
 	};
 }

@@ -537,6 +537,7 @@ fn void test_ai_commands_have_no_default_shortcuts_or_conflicts()
 		commands::CommandId[] ids = {
 			commands::CommandId.AI_INLINE_TRIGGER,
 			commands::CommandId.AI_INLINE_ACCEPT,
+			commands::CommandId.AI_INLINE_ACCEPT_WORD,
 			commands::CommandId.AI_INLINE_REJECT,
 			commands::CommandId.AI_TOGGLE_PANEL,
 			commands::CommandId.AI_STOP,
