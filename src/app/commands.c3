@@ -23,6 +23,7 @@ import yun::project;
 import yun::settings;
 import yun::theme;
 import yun::topbar;
+import yun::vim;
 import yun::vim_command;
 
 fn void notify_console_finishes(console::ConsoleManager* manager, notify::Notifier* notifier, bool console_focused)
@@ -79,8 +80,110 @@ fn bool vim_save_current(App* app)
 		};
 		return false;
 	}
-	app.git.mark_dirty(rl::get_time());
+	if (app.git) app.git.mark_dirty(rl::get_time());
 	return true;
+}
+
+fn bool vim_resolve_project_path(App* app, Allocator allocator, String path_arg, String* out_path)
+{
+	if (path_arg.len == 0) return false;
+	if (path_arg[0] == '/' || path_arg[0] == '~' || (path_arg.len > 1 && path_arg[1] == ':'))
+	{
+		String? resolved_opt = project::resolve_path(allocator, path_arg);
+		if (catch err = resolved_opt) return false;
+		*out_path = resolved_opt;
+		return true;
+	}
+	if (app.project.root.len > 0)
+	{
+		Path? joined = ((Path)app.project.root).append(allocator, path_arg);
+		if (catch err = joined) return false;
+		*out_path = (String)joined;
+		return true;
+	}
+	String? resolved_opt = project::resolve_path(allocator, path_arg);
+	if (catch err = resolved_opt) return false;
+	*out_path = resolved_opt;
+	return true;
+}
+
+fn bool vim_write_current(App* app, String path_arg)
+{
+	int index = app.project.focused;
+	if (index < 0 || index >= (int)app.project.cards.len())
+	{
+		app.notifier.push("No file to save");
+		return false;
+	}
+	FileCard* card = &app.project.cards[index];
+	if (!card.buffer)
+	{
+		app.notifier.push("No file to save");
+		return false;
+	}
+	if (path_arg.len == 0) return vim_save_current(app);
+	bool ok = false;
+	@pool()
+	{
+		String target = "";
+		bool resolved = vim_resolve_project_path(app, tmem, path_arg, &target);
+		if (!resolved || target.len == 0)
+		{
+			app.notifier.push("Could not resolve path");
+		}
+		else if (target.compare_to((String)card.path) == 0)
+		{
+			ok = vim_save_current(app);
+		}
+		else if (card.buffer.save_to_file(target, app.project.allocator))
+		{
+			ok = true;
+		}
+		else
+		{
+			String message = string::format(tmem, "Could not write %s", path_arg);
+			app.notifier.push(message);
+		}
+	};
+	return ok;
+}
+
+fn void vim_close_current_force(App* app)
+{
+	project::Project* project = app.project;
+	int index                 = project.focus_card >= 0 ? project.focus_card : target_card_index(project);
+	if (project.focus_card >= 0)
+	{
+		project.end_focus(app.canvas);
+		*app.ui_mode = *app.focus_saved_mode;
+		project.editor_exit();
+	}
+	if (index < 0 || index >= (int)project.cards.len()) return;
+	FileCard* card = &project.cards[index];
+	if (card.ephemeral)
+	{
+		project.discard_ephemeral(-1);
+		return;
+	}
+	if (card.buffer)
+	{
+		editor::discard_buffer(card, project.allocator);
+		if (project.pending_close == index) project.pending_close = -1;
+		if (app.mods) app.mods.dispatch_file_close(index);
+	}
+}
+
+fn void vim_sync_search_state(App* app)
+{
+	String query = app.find_bar.query_view();
+	if (query.len > 0)
+	{
+		app.project.vim_state.set_search_pattern(query, !app.find_bar.backward, false);
+	}
+	else
+	{
+		app.project.vim_state.clear_search_pattern();
+	}
 }
 
 fn void run_vim_command(App* app, vim_command::CommandLine* line)
@@ -96,11 +199,53 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 			case vim_command::Kind.NONE:
 				return;
 			case vim_command::Kind.WRITE:
-				(void)vim_save_current(app);
+				(void)vim_write_current(app, cmd.arg);
 			case vim_command::Kind.QUIT:
 				run_command(commands::CommandId.CLOSE_CARD, app);
+			case vim_command::Kind.QUIT_FORCE:
+				vim_close_current_force(app);
 			case vim_command::Kind.WRITE_QUIT:
-				if (vim_save_current(app)) run_command(commands::CommandId.CLOSE_CARD, app);
+				if (vim_write_current(app, cmd.arg)) run_command(commands::CommandId.CLOSE_CARD, app);
+			case vim_command::Kind.SUBSTITUTE:
+				{
+					int index = app.project.focused;
+					if (index < 0 || index >= (int)app.project.cards.len() || !app.project.cards[index].buffer
+						|| !app.project.cards[index].history)
+					{
+						app.notifier.push("No file to edit");
+						return;
+					}
+					FileCard* card = &app.project.cards[index];
+					int replaced = app.project.vim_state.apply_substitution(
+						card.buffer,
+						card.history,
+						&card.cursor,
+						&card.selection_anchor,
+						cmd.range,
+						cmd.pattern,
+						cmd.replacement,
+						cmd.global,
+						rl::get_time(),
+						tmem
+					);
+					if (replaced > 0)
+					{
+						app.project.finish_edit(app.metrics);
+						if (app.git) app.git.mark_dirty(rl::get_time());
+						String message = string::format(
+							tmem,
+							"Replaced %d occurrence%s",
+							replaced,
+							replaced == 1 ? "" : "s"
+						);
+						app.notifier.push(message);
+					}
+					else
+					{
+						app.notifier.push("Pattern not found");
+					}
+					return;
+				}
 			case vim_command::Kind.EDIT:
 				{
 					if (cmd.arg.len == 0)
@@ -108,8 +253,8 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 						app.notifier.push("Missing path");
 						return;
 					}
-					String? resolved = project::resolve_path(tmem, cmd.arg);
-					if (catch err = resolved)
+					String resolved = "";
+					if (!vim_resolve_project_path(app, tmem, cmd.arg, &resolved))
 					{
 						app.notifier.push("Could not resolve path");
 						return;
@@ -142,6 +287,7 @@ fn void vim_open_search(App* app, bool backward)
 		return;
 	}
 	app.find_bar.open_for_direction(find::FindField.QUERY, backward);
+	app.find_bar.origin = app.project.cards[index].cursor;
 	while (rl::get_char_pressed() != 0)
 	{
 	}
@@ -155,7 +301,8 @@ fn void vim_repeat_search(App* app, bool opposite)
 		return;
 	}
 	FileCard* card = &app.project.cards[index];
-	usz start      = 0;
+	vim_sync_search_state(app);
+	usz start = 0;
 	if (!app.find_bar.repeat(card.buffer, card.cursor, opposite, &start))
 	{
 		app.notifier.push("No previous search");

@@ -276,6 +276,7 @@ fn void Project.init(&self, Allocator allocator)
 	self.card_metrics = editor::default_metrics();
 	self.clipboard = "";
 	self.vim_state.init(allocator);
+	self.vim_state.enable_clipboard();
 	Path? cwd = path::cwd(allocator);
 	if (catch err = cwd)
 	{

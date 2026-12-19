@@ -11,6 +11,7 @@ import yun::keymap;
 import yun::text;
 import yun::theme;
 import yun::ui;
+import yun::vim;
 
 const int FIELD_MAX  = 64;
 const int BAR_HEIGHT = 34;
@@ -36,6 +37,10 @@ struct FindBar
 	List{usz} starts;
 	Allocator allocator;
 	bool consumed;
+	usz origin;
+	char[FIELD_MAX + 1] saved_query;
+	int saved_query_len;
+	bool saved_backward;
 }
 
 fn void FindBar.init(&self, Allocator allocator)
@@ -57,6 +62,10 @@ fn void FindBar.init(&self, Allocator allocator)
 	self.backward = false;
 	self.vim_search = false;
 	self.consumed = false;
+	self.origin = 0;
+	self.saved_query_len = 0;
+	self.saved_query[0] = 0;
+	self.saved_backward = false;
 }
 
 fn void FindBar.destroy(&self)
@@ -75,11 +84,23 @@ fn void FindBar.open_for(&self, find::FindField field)
 
 fn void FindBar.open_for_direction(&self, find::FindField field, bool backward)
 {
+	self.saved_query_len = self.query_len;
+	for (int i = 0; i <= self.query_len; i++) self.saved_query[i] = self.query[i];
+	self.saved_backward = self.backward;
 	self.open = true;
 	self.field = field;
 	self.needs_search = true;
 	self.backward = backward;
 	self.vim_search = true;
+}
+
+fn void FindBar.cancel_vim_search(&self)
+{
+	for (int i = 0; i < self.saved_query_len; i++) self.query[i] = self.saved_query[i];
+	self.query_len = self.saved_query_len;
+	self.query[self.query_len] = 0;
+	self.backward = self.saved_backward;
+	self.close();
 }
 
 fn void FindBar.close(&self)
@@ -161,6 +182,31 @@ fn void FindBar.research(&self, PieceTable* table)
 	self.total = (int)count;
 	self.capped = count >= find::MATCH_COUNT_CAP;
 	self.current = self.backward && self.total > 0 ? self.total - 1 : 0;
+	if (self.vim_search && self.total > 0)
+	{
+		if (self.backward)
+		{
+			for (int i = self.total - 1; i >= 0; i--)
+			{
+				if (self.starts[(sz)i] < self.origin)
+				{
+					self.current = i;
+					break;
+				}
+			}
+		}
+		else
+		{
+			for (int i = 0; i < self.total; i++)
+			{
+				if (self.starts[(sz)i] >= self.origin)
+				{
+					self.current = i;
+					break;
+				}
+			}
+		}
+	}
 	self.needs_search = false;
 }
 
@@ -233,14 +279,18 @@ fn bool FindBar.replace_current(
 	History* history,
 	double now,
 	usz* cursor = null,
-	usz* selection_anchor = null
+	usz* selection_anchor = null,
+	vim::State* vim_state = null
 )
 {
 	if (self.total == 0 || self.needs_search) return false;
-	usz start       = self.current_start();
-	usz query_len   = self.query_view().len;
-	usz replace_len = self.replace_view().len;
+	usz start       =  self.current_start();
+	usz query_len   =  self.query_view().len;
+	usz replace_len =  self.replace_view().len;
+	sz history_mark = -1;
+	if (vim_state) history_mark = vim_state.begin_external_history_edit(history);
 	find::replace_at(table, history, start, query_len, self.replace_view(), now);
+	if (vim_state) vim_state.end_external_history_edit(history, history_mark);
 	if (cursor) remap_find_position(cursor, start, query_len, replace_len);
 	if (selection_anchor) remap_find_position(selection_anchor, start, query_len, replace_len);
 	self.needs_search = true;
@@ -253,7 +303,8 @@ fn usz FindBar.replace_all(
 	History* history,
 	double now,
 	usz* cursor = null,
-	usz* selection_anchor = null
+	usz* selection_anchor = null,
+	vim::State* vim_state = null
 )
 {
 	if (self.query_len == 0) return 0;
@@ -268,8 +319,10 @@ fn usz FindBar.replace_all(
 		find::MATCH_COUNT_CAP,
 		&matches
 	);
-	usz query_len   = self.query_view().len;
-	usz replace_len = self.replace_view().len;
+	usz query_len   =  self.query_view().len;
+	usz replace_len =  self.replace_view().len;
+	sz history_mark = -1;
+	if (vim_state && matches.len() > 0) history_mark = vim_state.begin_external_history_edit(history);
 	history.break_coalescing();
 	for (sz i = matches.len(); i > 0; i--)
 	{
@@ -278,6 +331,7 @@ fn usz FindBar.replace_all(
 		if (cursor) remap_find_position(cursor, start, query_len, replace_len);
 		if (selection_anchor) remap_find_position(selection_anchor, start, query_len, replace_len);
 	}
+	if (vim_state && matches.len() > 0) vim_state.end_external_history_edit(history, history_mark);
 	self.needs_search = true;
 	return (usz)matches.len();
 }
@@ -303,7 +357,8 @@ fn int FindBar.update(
 	bool* out_replaced,
 	bool* out_jumped,
 	usz* cursor = null,
-	usz* selection_anchor = null
+	usz* selection_anchor = null,
+	vim::State* vim_state = null
 )
 {
 	*out_reveal = 0;
@@ -319,7 +374,14 @@ fn int FindBar.update(
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		self.close();
+		if (self.vim_search)
+		{
+			self.cancel_vim_search();
+		}
+		else
+		{
+			self.close();
+		}
 		return -1;
 	}
 	if (self.vim_search && (rl::is_key_pressed(
@@ -327,8 +389,14 @@ fn int FindBar.update(
 	) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER)))
 	{
 		self.consumed = true;
+		if (self.needs_search) self.research(table);
+		if (self.query_len > 0 && self.total > 0)
+		{
+			*out_reveal = self.current_start();
+			*out_jumped = true;
+		}
 		self.close();
-		return -1;
+		return 1;
 	}
 	if (keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
 	{
@@ -339,7 +407,7 @@ fn int FindBar.update(
 	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_current(table, history, now, cursor, selection_anchor))
+		if (self.replace_current(table, history, now, cursor, selection_anchor, vim_state))
 		{
 			self.needs_search = true;
 			*out_replaced = true;
@@ -348,7 +416,7 @@ fn int FindBar.update(
 	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_all(table, history, now, cursor, selection_anchor) > 0) *out_replaced = true;
+		if (self.replace_all(table, history, now, cursor, selection_anchor, vim_state) > 0) *out_replaced = true;
 	}
 	if (keymap.pressed((int)commands::CommandId.FIND_PREV, commands::CTX_FIND))
 	{

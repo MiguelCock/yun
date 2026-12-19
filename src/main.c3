@@ -1502,7 +1502,8 @@ fn int main(String[] args)
 					&replaced,
 					&jumped,
 					&card.cursor,
-					&card.selection_anchor
+					&card.selection_anchor,
+					&project.vim_state
 				);
 				if (replaced)
 				{
@@ -1523,6 +1524,7 @@ fn int main(String[] args)
 				}
 				if (result >= 0)
 				{
+					if (find_bar.vim_search) vim_sync_search_state(&app);
 					Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
 					if (result > 0)
 					{
@@ -1539,6 +1541,12 @@ fn int main(String[] args)
 					if (jumped)
 					{
 						usz line = card.buffer.line_of(reveal);
+						if (find_bar.vim_search)
+						{
+							card.cursor = reveal;
+							card.selection_anchor = reveal;
+							card.preferred_column = editor::column_for_offset(card.buffer, line, reveal);
+						}
 						focus_camera_on_line(&project, &canvas, metrics, card, line);
 					}
 				}
@@ -1711,7 +1719,10 @@ fn int main(String[] args)
 				{
 					run_command(commands::CommandId.FIND, &app);
 				}
-				else if (keymap.pressed((int)commands::CommandId.REPLACE, commands::CTX_EDIT))
+				else if (!editor::settings().vim_mode && keymap.pressed(
+					(int)commands::CommandId.REPLACE,
+					commands::CTX_EDIT
+				))
 				{
 					run_command(commands::CommandId.REPLACE, &app);
 				}
@@ -2157,7 +2168,11 @@ fn int main(String[] args)
 				case vim::Request.NONE:
 					break;
 				case vim::Request.COMMAND:
-					if (project.vim_state.mode != vim::Mode.INSERT) vim_cmd.show();
+					if (project.vim_state.mode != vim::Mode.INSERT)
+					{
+						vim_cmd.set_root((String)project.root);
+						vim_cmd.show();
+					}
 				case vim::Request.SEARCH_FORWARD:
 					vim_open_search(&app, false);
 				case vim::Request.SEARCH_BACKWARD:
@@ -2684,6 +2699,10 @@ fn int main(String[] args)
 								mode_label = "-- INSERT --";
 							case vim::Mode.VISUAL:
 								mode_label = "-- VISUAL --";
+							case vim::Mode.VISUAL_LINE:
+								mode_label = "-- VISUAL LINE --";
+							case vim::Mode.REPLACE:
+								mode_label = "-- REPLACE --";
 						}
 					}
 					else
