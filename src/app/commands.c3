@@ -286,6 +286,11 @@ fn void run_profile(App* app, config::RunProfile* profile)
 				profile.command
 			)
 			: console::console_profile_command(tmem, workdir, env.entries[0:env.len()], profile.command);
+		if (wrapped.len == 0)
+		{
+			app.notifier.push("Profile path or environment is unsafe for cmd");
+			return;
+		}
 		String display = string::format(tmem, "%s: %s", profile.name, profile.command);
 		if (terminal_shell)
 		{

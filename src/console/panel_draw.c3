@@ -227,13 +227,29 @@ fn void ConsolePanel.draw_path_bar(&self, Console* console, RLFont font, RLVecto
 		{
 			String view   = self.path_view();
 			float caret_x = ui::text_caret_x(font, view, text_size, (usz)self.path_cursor);
-			float scroll  = ui::text_scroll_to_caret(caret_x, path_w - ui::pxf(4.0f), 0.0f);
+			float scroll  = self.path_select_all
+				? 0.0f
+				: ui::text_scroll_to_caret(caret_x, path_w - ui::pxf(4.0f), 0.0f);
 			Rect clip = {
 				.x = field.x + pad,
 				.y = field.y,
 				.width = path_w,
 				.height = field.height,
 			};
+			if (self.path_select_all && view.len > 0)
+			{
+				float selected_w = ui::measure_text(font, view, text_size);
+				if (selected_w > path_w) selected_w = path_w;
+				rl::draw_rectangle_rec(
+					{
+						.x = clip.x,
+						.y = field.y + ui::pxf(3.0f),
+						.width = selected_w,
+						.height = field.height - ui::pxf(6.0f),
+					},
+					theme::current().editor_selection
+				);
+			}
 			ui::text_draw_in_rect(
 				font,
 				view,

@@ -813,8 +813,10 @@ fn void test_input_script_console_asset_parses()
 			return;
 		}
 		defer parsed.script.destroy();
-		bool saw_console  = false;
-		bool saw_snapshot = false;
+		bool saw_console     = false;
+		bool saw_snapshot    = false;
+		bool saw_focus_path  = false;
+		bool saw_replacement = false;
 		for (sz i = 0; i < parsed.script.commands.len(); i++)
 		{
 			InputScriptCommand cmd = parsed.script.commands[i];
@@ -822,7 +824,16 @@ fn void test_input_script_console_asset_parses()
 				"console"
 			) == 0) saw_console = true;
 			if (cmd.kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN && cmd.key == rl::RLKeyboardKey.L
+				&& cmd.mods == (input::INPUT_MOD_CTRL | input::INPUT_MOD_SHIFT))
+			{
+				saw_focus_path = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.TYPE && cmd.text.compare_to("missing-dir") == 0)
+			{
+				saw_replacement = true;
+			}
 		}
-		assert(saw_console && saw_snapshot);
+		assert(saw_console && saw_snapshot && saw_focus_path && saw_replacement);
 	};
 }

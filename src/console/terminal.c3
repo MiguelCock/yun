@@ -21,6 +21,20 @@ const uint TERM_DIM       = 2;
 const uint TERM_UNDERLINE = 4;
 const uint TERM_INVERSE   = 8;
 
+fn int term_clamp_cols(int cols)
+{
+	if (cols < 1) return 1;
+	if (cols > TERM_MAX_COLS) return TERM_MAX_COLS;
+	return cols;
+}
+
+fn int term_clamp_rows(int rows)
+{
+	if (rows < 1) return 1;
+	if (rows > TERM_MAX_ROWS) return TERM_MAX_ROWS;
+	return rows;
+}
+
 alias TerminalTitleCallback = fn void(void* context, String title);
 alias TerminalCwdCallback = fn void(void* context, String cwd);
 
@@ -34,6 +48,12 @@ struct TermCell
 	AnsiColor fg_token;
 	AnsiColor bg_token;
 	uint attrs;
+}
+
+struct TermSgrOp
+{
+	int[8] sub;
+	int count;
 }
 
 struct ConsoleTerminal
@@ -86,6 +106,7 @@ struct ConsoleTerminal
 	int history_count;
 	int history_limit;
 	List{bool} row_wrapped;
+	List{bool} main_wrapped;
 	int utf8_codepoint;
 	int utf8_need;
 	int utf8_min;
@@ -199,6 +220,7 @@ fn void ConsoleTerminal.init(&self, Allocator allocator)
 	self.main_cells.init(allocator);
 	self.history.init(allocator);
 	self.row_wrapped.init(allocator);
+	self.main_wrapped.init(allocator);
 	self.cursor_x = 0;
 	self.cursor_y = 0;
 	self.saved_x = 0;
@@ -267,6 +289,7 @@ fn void ConsoleTerminal.destroy(&self)
 	self.main_cells.free();
 	self.history.free();
 	self.row_wrapped.free();
+	self.main_wrapped.free();
 	self.response.free();
 	if (self.title.len > 0) self.title.free(self.allocator);
 	self.title = "";
@@ -547,6 +570,7 @@ fn void ConsoleTerminal.normalize_row(&self, int y)
 
 fn void ConsoleTerminal.clear_all(&self)
 {
+	for (sz i = 0; i < self.row_wrapped.len(); i++) self.row_wrapped.set(i, false);
 	for (sz i = 0; i < self.cells.len(); i++)
 	{
 		TermCell* cell = self.cells.get_ref(i);
@@ -716,10 +740,8 @@ fn void ConsoleTerminal.reflow_grid(&self, int old_cols, int old_rows, int cols,
 
 fn void ConsoleTerminal.resize(&self, int cols, int rows)
 {
-	if (cols < 1) cols = 1;
-	if (rows < 1) rows = 1;
-	if (cols > TERM_MAX_COLS) cols = TERM_MAX_COLS;
-	if (rows > TERM_MAX_ROWS) rows = TERM_MAX_ROWS;
+	cols = term_clamp_cols(cols);
+	rows = term_clamp_rows(rows);
 	if (cols == self.cols && rows == self.rows && self.cells.len() > 0) return;
 
 	int old_cols = self.cols;
@@ -751,6 +773,15 @@ fn void ConsoleTerminal.resize(&self, int cols, int rows)
 	if (self.alt_screen)
 	{
 		self.resize_buffer(&self.main_cells, old_cols, old_rows, cols, rows);
+		List{bool} old_main_wrapped = self.main_wrapped;
+		self.main_wrapped = { };
+		self.main_wrapped.init(self.allocator, rows);
+		for (int y = 0; y < rows; y++)
+		{
+			bool wrapped = y < old_rows && (sz)y < old_main_wrapped.len() ? old_main_wrapped.get((sz)y) : false;
+			self.main_wrapped.push(wrapped);
+		}
+		old_main_wrapped.free();
 		if (self.main_x < 0) self.main_x = 0;
 		if (self.main_x >= cols) self.main_x = cols - 1;
 		if (self.main_y < 0) self.main_y = 0;
@@ -769,6 +800,7 @@ fn void ConsoleTerminal.resize(&self, int cols, int rows)
 	if (self.saved_y < 0) self.saved_y = 0;
 	if (self.saved_y >= rows) self.saved_y = rows - 1;
 	if (self.scroll_top < 0) self.scroll_top = 0;
+	if (self.scroll_top >= rows) self.scroll_top = rows - 1;
 	if (self.scroll_bottom >= rows) self.scroll_bottom = rows - 1;
 	if (self.scroll_bottom < self.scroll_top) self.scroll_bottom = self.scroll_top;
 	self.wrap_pending = false;
@@ -870,6 +902,8 @@ fn void ConsoleTerminal.enter_alt(&self)
 	self.main_y = self.cursor_y;
 	self.main_top = self.scroll_top;
 	self.main_bottom = self.scroll_bottom;
+	self.main_wrapped.clear();
+	for (sz i = 0; i < self.row_wrapped.len(); i++) self.main_wrapped.push(self.row_wrapped.get(i));
 	self.alt_screen = true;
 	self.clear_all();
 	self.cursor_x = 0;
@@ -895,6 +929,15 @@ fn void ConsoleTerminal.exit_alt(&self)
 	self.cells = self.main_cells;
 	self.main_cells = tmp;
 	self.main_cells.clear();
+	List{bool} tmp_wrapped = self.row_wrapped;
+	self.row_wrapped = self.main_wrapped;
+	self.main_wrapped = tmp_wrapped;
+	self.main_wrapped.clear();
+	if (self.row_wrapped.len() != (sz)self.rows)
+	{
+		self.row_wrapped.clear();
+		for (int y = 0; y < self.rows; y++) self.row_wrapped.push(false);
+	}
 	self.alt_screen = false;
 	self.cursor_x = self.main_x;
 	self.cursor_y = self.main_y;
@@ -1146,6 +1189,7 @@ fn void ConsoleTerminal.hard_reset(&self)
 {
 	self.alt_screen = false;
 	self.main_cells.clear();
+	self.main_wrapped.clear();
 	self.clear_scrollback();
 	self.reset();
 	self.response.clear();
@@ -1176,10 +1220,10 @@ fn int term_param(int[] params, int count, int index, int fallback)
 fn int term_parse_params(String seq, int[] params, int max, bool* private)
 {
 	*private = false;
-	int count      = 0;
-	int value      = 0;
-	bool has_value = false;
-	for (usz i = 0; i < seq.len && count < max; i++)
+	int count    = 0;
+	int value    = 0;
+	bool has_val = false;
+	for (usz i = 0; i < seq.len; i++)
 	{
 		char c = seq[i];
 		if (c == '?' || c == '>' || c == '<' || c == '=' || c == '!')
@@ -1191,153 +1235,239 @@ fn int term_parse_params(String seq, int[] params, int max, bool* private)
 		{
 			value = value * 10 + (int)(c - '0');
 			if (value > 99999) value = 99999;
-			has_value = true;
+			has_val = true;
 		}
 		else if (c == ';' || c == ':')
 		{
 			if (count < max)
 			{
-				params[count] = has_value ? value : 0;
+				params[count] = has_val ? value : 0;
 				count++;
 			}
 			value = 0;
-			has_value = false;
+			has_val = false;
 		}
 	}
-	if (count < max) params[count] = has_value ? value : 0;
-	return count + (has_value ? 1 : 0);
+	if (has_val && count < max)
+	{
+		params[count] = value;
+		count++;
+	}
+	return count;
 }
 
-fn void ConsoleTerminal.sgr(&self, int[] params, int count)
+fn void ConsoleTerminal.apply_sgr_code(&self, int code)
 {
-	if (count == 0)
+	if (code == 0)
 	{
 		self.fg_token = { };
 		self.bg_token = { };
 		self.fg = self.default_fg;
 		self.bg = self.default_bg;
 		self.attrs = 0;
+	}
+	else if (code == 1)
+	{
+		self.attrs |= TERM_BOLD;
+	}
+	else if (code == 2)
+	{
+		self.attrs |= TERM_DIM;
+	}
+	else if (code == 4)
+	{
+		self.attrs |= TERM_UNDERLINE;
+	}
+	else if (code == 7)
+	{
+		self.attrs |= TERM_INVERSE;
+	}
+	else if (code == 22)
+	{
+		self.attrs &= ~(TERM_BOLD | TERM_DIM);
+	}
+	else if (code == 24)
+	{
+		self.attrs &= ~TERM_UNDERLINE;
+	}
+	else if (code == 27)
+	{
+		self.attrs &= ~TERM_INVERSE;
+	}
+	else if (code >= 30 && code <= 37)
+	{
+		self.fg_token = ansi_basic_token(code - 30, false);
+		self.fg = ansi_color_rgb(self.fg_token);
+	}
+	else if (code == 39)
+	{
+		self.fg_token = { };
+		self.fg = self.default_fg;
+	}
+	else if (code >= 40 && code <= 47)
+	{
+		self.bg_token = ansi_basic_token(code - 40, false);
+		self.bg = ansi_color_rgb(self.bg_token);
+	}
+	else if (code == 49)
+	{
+		self.bg_token = { };
+		self.bg = self.default_bg;
+	}
+	else if (code >= 90 && code <= 97)
+	{
+		self.fg_token = ansi_basic_token(code - 90, true);
+		self.fg = ansi_color_rgb(self.fg_token);
+	}
+	else if (code >= 100 && code <= 107)
+	{
+		self.bg_token = ansi_basic_token(code - 100, true);
+		self.bg = ansi_color_rgb(self.bg_token);
+	}
+}
+
+fn void ConsoleTerminal.set_sgr_color(&self, bool foreground, AnsiColor token)
+{
+	RLColor color = ansi_color_rgb(token);
+	if (foreground)
+	{
+		self.fg_token = token;
+		self.fg = color;
+	}
+	else
+	{
+		self.bg_token = token;
+		self.bg = color;
+	}
+}
+
+fn void ConsoleTerminal.sgr(&self, String seq)
+{
+	if (seq.len == 0)
+	{
+		self.apply_sgr_code(0);
 		return;
 	}
-	int i = 0;
-	while (i < count)
+	TermSgrOp[16] ops;
+	int op_count = 0;
+	usz start    = 0;
+	while (start <= seq.len && op_count < 16)
 	{
-		int code = params[i];
-		if (code == 0)
+		usz end = start;
+		while (end < seq.len && seq[end] != ';') end++;
+		TermSgrOp op = { };
+		String chunk = seq[start:end - start];
+		if (chunk.len == 0)
 		{
-			self.fg_token = { };
-			self.bg_token = { };
-			self.fg = self.default_fg;
-			self.bg = self.default_bg;
-			self.attrs = 0;
+			op.sub[0] = 0;
+			op.count = 1;
 		}
-		else if (code == 1)
+		else
 		{
-			self.attrs |= TERM_BOLD;
+			usz part_start = 0;
+			while (part_start <= chunk.len && op.count < 8)
+			{
+				usz part_end = part_start;
+				while (part_end < chunk.len && chunk[part_end] != ':') part_end++;
+				int value = 0;
+				for (usz k = part_start; k < part_end; k++)
+				{
+					char c = chunk[k];
+					if (c < '0' || c > '9') continue;
+					value = value * 10 + (int)(c - '0');
+					if (value > 99999) value = 99999;
+				}
+				op.sub[op.count] = value;
+				op.count++;
+				if (part_end >= chunk.len) break;
+				part_start = part_end + 1;
+				if (part_start == chunk.len && op.count < 8)
+				{
+					op.sub[op.count] = 0;
+					op.count++;
+					break;
+				}
+			}
 		}
-		else if (code == 2)
+		ops[op_count] = op;
+		op_count++;
+		if (end >= seq.len) break;
+		start = end + 1;
+	}
+	int index = 0;
+	while (index < op_count)
+	{
+		TermSgrOp op = ops[index];
+		if (op.count == 0)
 		{
-			self.attrs |= TERM_DIM;
+			self.apply_sgr_code(0);
+			index++;
+			continue;
 		}
-		else if (code == 4)
-		{
-			self.attrs |= TERM_UNDERLINE;
-		}
-		else if (code == 7)
-		{
-			self.attrs |= TERM_INVERSE;
-		}
-		else if (code == 22)
-		{
-			self.attrs &= ~(TERM_BOLD | TERM_DIM);
-		}
-		else if (code == 24)
-		{
-			self.attrs &= ~TERM_UNDERLINE;
-		}
-		else if (code == 27)
-		{
-			self.attrs &= ~TERM_INVERSE;
-		}
-		else if (code >= 30 && code <= 37)
-		{
-			self.fg_token = ansi_basic_token(code - 30, false);
-			self.fg = ansi_color_rgb(self.fg_token);
-		}
-		else if (code == 39)
-		{
-			self.fg_token = { };
-			self.fg = self.default_fg;
-		}
-		else if (code >= 40 && code <= 47)
-		{
-			self.bg_token = ansi_basic_token(code - 40, false);
-			self.bg = ansi_color_rgb(self.bg_token);
-		}
-		else if (code == 49)
-		{
-			self.bg_token = { };
-			self.bg = self.default_bg;
-		}
-		else if (code >= 90 && code <= 97)
-		{
-			self.fg_token = ansi_basic_token(code - 90, true);
-			self.fg = ansi_color_rgb(self.fg_token);
-		}
-		else if (code >= 100 && code <= 107)
-		{
-			self.bg_token = ansi_basic_token(code - 100, true);
-			self.bg = ansi_color_rgb(self.bg_token);
-		}
-		else if ((code == 38 || code == 48) && i + 1 < count)
+		int code = op.sub[0];
+		if ((code == 38 || code == 48) && op.count >= 2)
 		{
 			bool foreground = code == 38;
-			int mode        = params[i + 1];
-			AnsiColor token = { };
-			RLColor color   = { };
-			bool have       = false;
-			if (mode == 5 && i + 2 < count)
+			int mode        = op.sub[1];
+			if (mode == 5 && op.count >= 3)
 			{
-				token = ansi_indexed_token(params[i + 2]);
-				color = ansi_color_rgb(token);
-				have = true;
-				i += 2;
+				self.set_sgr_color(foreground, ansi_indexed_token(op.sub[2]));
 			}
-			else if (mode == 2 && i + 4 < count)
+			else if (mode == 2)
 			{
-				int r = params[i + 2];
-				int g = params[i + 3];
-				int b = params[i + 4];
-				if (i + 5 < count && params[i + 2] == 0)
+				int r         = 0;
+				int g         = 0;
+				int b         = 0;
+				bool complete = false;
+				if (op.count >= 6)
 				{
-					r = params[i + 3];
-					g = params[i + 4];
-					b = params[i + 5];
-					i += 5;
+					r = op.sub[3];
+					g = op.sub[4];
+					b = op.sub[5];
+					complete = true;
 				}
-				else
+				else if (op.count >= 5)
 				{
-					i += 4;
+					r = op.sub[2];
+					g = op.sub[3];
+					b = op.sub[4];
+					complete = true;
 				}
-				token = ansi_rgb_token(r, g, b);
-				color = ansi_color_rgb(token);
-				have = true;
+				if (complete) self.set_sgr_color(foreground, ansi_rgb_token(r, g, b));
 			}
-			if (have)
-			{
-				if (foreground)
-				{
-					self.fg_token = token;
-					self.fg = color;
-				}
-				else
-				{
-					self.bg_token = token;
-					self.bg = color;
-				}
-			}
+			index++;
+			continue;
 		}
-		i++;
+		if ((code == 38 || code == 48) && op.count == 1)
+		{
+			bool foreground = code == 38;
+			bool handled    = false;
+			if (index + 1 < op_count && ops[index + 1].count == 1)
+			{
+				int mode = ops[index + 1].sub[0];
+				if (mode == 5 && index + 2 < op_count && ops[index + 2].count == 1)
+				{
+					self.set_sgr_color(foreground, ansi_indexed_token(ops[index + 2].sub[0]));
+					index += 3;
+					handled = true;
+				}
+				else if (mode == 2 && index + 4 < op_count && ops[index + 2].count == 1 && ops[index + 3].count == 1
+					&& ops[index + 4].count == 1)
+				{
+					self.set_sgr_color(
+						foreground,
+						ansi_rgb_token(ops[index + 2].sub[0], ops[index + 3].sub[0], ops[index + 4].sub[0])
+					);
+					index += 5;
+					handled = true;
+				}
+			}
+			if (handled) continue;
+			index++;
+			continue;
+		}
+		self.apply_sgr_code(code);
+		index++;
 	}
 }
 
@@ -1510,6 +1640,7 @@ fn void ConsoleTerminal.handle_csi(&self, char final, String seq)
 				else if (mode == 7)
 				{
 					self.wrap_enabled = enable;
+					if (!enable) self.wrap_pending = false;
 				}
 				else if (mode == 1)
 				{
@@ -1564,9 +1695,13 @@ fn void ConsoleTerminal.handle_csi(&self, char final, String seq)
 		{
 			self.queue_response("\x1b[0n");
 		}
-		self.wrap_pending = false;
 		return;
 	}
+
+	bool preserve_wrap = final == 'm' || final == 's' || final == 'u' || final == 'c' || final == 'n' || final == 't'
+		|| final == 'q'
+		|| final == 'g'
+		|| final == 'b';
 
 	switch (final)
 	{
@@ -1675,7 +1810,7 @@ fn void ConsoleTerminal.handle_csi(&self, char final, String seq)
 				self.cursor_y = self.origin_mode ? self.scroll_top : 0;
 			}
 		case 'm':
-			self.sgr(params[0:16], count);
+			self.sgr(seq);
 		case 's':
 			self.save_cursor();
 		case 'u':
@@ -1690,7 +1825,6 @@ fn void ConsoleTerminal.handle_csi(&self, char final, String seq)
 				}
 			}
 		case 'c':
-			self.reset();
 			self.queue_response("\x1b[?1;2c");
 		case 'n':
 			{
@@ -1710,7 +1844,7 @@ fn void ConsoleTerminal.handle_csi(&self, char final, String seq)
 		case 'g':
 			break;
 	}
-	self.wrap_pending = false;
+	if (!preserve_wrap) self.wrap_pending = false;
 }
 
 fn bool term_is_csi_final(char c)

@@ -68,7 +68,8 @@ shell, and persists the value in the workspace. `Esc` cancels editing. Invalid
 or missing paths keep the previous directory and show a clear error in the bar;
 `Backspace`, arrow keys, `Home`/`End`, and paste edit the field. The path field
 only receives keystrokes while it is focused; terminal input is not intercepted
-otherwise.
+otherwise. On `cmd` shells, paths containing characters that cannot be quoted
+safely for the shell are rejected with an error instead of being executed.
 
 ## Command runner fallback
 
@@ -97,8 +98,11 @@ shell or fallback output, and command history. All sessions keep pumping in the
 background, so inactive tabs retain output and shell cwd updates.
 
 Visibility, height, active session, tab titles, cwd, parsed terminal titles, and
-history are restored from `.yun/workspace.json`. Older workspace files without
-cwd or terminal-title fields load with the project root and an empty title.
+history are restored from `.yun/workspace.json`. Working directories inside the
+project are stored relative to the project root (`.` or `src`), so moving the
+project keeps sessions inside it; outside paths stay absolute. Older workspace
+files without cwd or terminal-title fields load with the project root and an
+empty title, while legacy absolute cwd values are still accepted.
 
 `F5` runs a project profile from the `run` config section, or opens a picker when
 several profiles exist:

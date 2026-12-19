@@ -1,4 +1,9 @@
 # Console open, cwd path editing validation, and close.
+# Run with an isolated project/config and software GL, for example:
+#   base=$(mktemp -d); mkdir -p "$base/proj/src" "$base/home" "$base/config"
+#   printf 'module demo;\n' > "$base/proj/src/main.c3"
+#   env HOME="$base/home" XDG_CONFIG_HOME="$base/config" LIBGL_ALWAYS_SOFTWARE=1 \
+#     ./build/yun "$base/proj" --input-script=test/input/console.input --input-script-out="$base/out"
 wait 2
 assert mode move
 key press ctrl+j

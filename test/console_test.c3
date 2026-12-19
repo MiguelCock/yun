@@ -161,6 +161,7 @@ fn void test_shell_quoting()
 	assert(console_posix_command(tmem, "/work/proj", "echo hi").compare_to("cd '/work/proj' && echo hi") == 0);
 	assert(console_windows_command(tmem, "C:\\proj", "echo hi")
 		.compare_to("chcp 65001 >nul & cd /D \"C:\\proj\" && echo hi") == 0);
+	assert(console_windows_command(tmem, "C:\\bad&whoami", "echo hi").len == 0);
 }
 
 fn void test_runner_stdout_stderr_exit()
@@ -1510,7 +1511,9 @@ fn void test_console_shell_detection_cd_and_profile_workdir()
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "console-shell");
 		defer test_support::temp_dir_cleanup(&tmp);
 		Path fake = tmp.write_text(tmem, "fake-shell", "#!/bin/sh\nexit 0\n");
-		assert(test_support::chmod_path((String)fake, 0x1ED) == 0);
+		$if !env::WIN32:
+			assert(test_support::chmod_path((String)fake, 0x1ED) == 0);
+		$endif
 		String chosen = console_resolve_shell(tmem, (String)fake);
 		assert(chosen.compare_to((String)fake) == 0);
 		String auto = console_resolve_shell(tmem, "");
@@ -1924,4 +1927,353 @@ fn void test_console_terminal_resize_reflow()
 	assert(term.cells.len() == 4 * 4);
 	assert(term.cursor_x >= 0 && term.cursor_x < term.cols);
 	assert(term.cursor_y >= 0 && term.cursor_y < term.rows);
+}
+fn void test_console_terminal_param_overflow_bounded()
+{
+	ConsoleTerminal term;
+	term.init(mem);
+	defer term.destroy();
+	term.resize(10, 2);
+
+	DString sgr;
+	sgr.init(tmem, 128);
+	sgr.append_string("\x1b[");
+	for (int i = 0; i < 15; i++) sgr.append_string("0;");
+	sgr.append_string("31;1mX");
+	term.feed(sgr.str_view());
+	TermCell* cell = term.cell_at(0, 0);
+	assert(cell && cell.text[0] == 'X');
+	RLColor red = ansi_basic(1, false);
+	assert(console_test_same_rgb(cell.fg, red));
+	assert((cell.attrs & TERM_BOLD) == 0);
+
+	DString priv;
+	priv.init(tmem, 128);
+	priv.append_string("\x1b[?25");
+	for (int i = 0; i < 15; i++) priv.append_string(";1");
+	priv.append_string(";7l");
+	term.feed(priv.str_view());
+	assert(!term.cursor_visible);
+	assert(term.wrap_enabled);
+}
+
+fn void test_console_terminal_da1_does_not_reset()
+{
+	ConsoleTerminal term;
+	term.init(mem);
+	defer term.destroy();
+	term.resize(12, 3);
+	term.feed("abc");
+	term.feed("\x1b[?25l\x1b[?1049l\x1b[?7l\x1b[?2004h");
+	term.feed("\x1b[2;3H");
+	term.feed("\x1b[c");
+	assert(term.has_response());
+	String response = term.take_response(tmem);
+	assert(response.compare_to("\x1b[?1;2c") == 0);
+	assert(term.cell_at(0, 0).text[0] == 'a');
+	assert(term.cell_at(2, 0).text[0] == 'c');
+	assert(term.cursor_x == 2 && term.cursor_y == 1);
+	assert(!term.cursor_visible);
+	assert(!term.wrap_enabled);
+	assert(term.bracketed_paste);
+}
+
+fn void test_console_terminal_scroll_region_resize_clamp()
+{
+	ConsoleTerminal term;
+	term.init(mem);
+	defer term.destroy();
+	term.resize(10, 6);
+	term.feed("\x1b[5;6r");
+	assert(term.scroll_top == 4 && term.scroll_bottom == 5);
+	term.resize(10, 4);
+	assert(term.scroll_top >= 0 && term.scroll_top < term.rows);
+	assert(term.scroll_bottom >= term.scroll_top && term.scroll_bottom < term.rows);
+	assert(term.scroll_top == 3 && term.scroll_bottom == 3);
+	term.feed("\x1b[4;1Holdold");
+	term.feed("\x1b[4;1H\nnew");
+	@pool()
+	{
+		assert(term.line_text_copy(tmem, 3).compare_to("new") == 0);
+	};
+}
+
+fn void test_console_terminal_alt_wrap_and_clear()
+{
+	ConsoleTerminal term;
+	term.init(mem);
+	defer term.destroy();
+	term.resize(5, 3);
+	term.feed("abcdef");
+	assert(term.row_wrapped.get(0));
+	term.feed("\x1b[?1049h");
+	assert(!term.row_wrapped.get(0));
+	term.feed("xyz");
+	assert(!term.row_wrapped.get(0));
+	term.feed("\x1b[2J");
+	for (int y = 0; y < term.rows; y++) assert(!term.row_wrapped.get((sz)y));
+	term.feed("\x1b[?1049l");
+	assert(term.row_wrapped.get(0));
+	term.resize(10, 3);
+	@pool()
+	{
+		assert(term.line_text_copy(tmem, 0).compare_to("abcdef") == 0);
+		assert(term.line_text_copy(tmem, 1).len == 0);
+	};
+
+	ConsoleTerminal cleared;
+	cleared.init(mem);
+	defer cleared.destroy();
+	cleared.resize(5, 3);
+	cleared.feed("abcdef");
+	assert(cleared.row_wrapped.get(0));
+	cleared.feed("\x1b[2J");
+	for (int y = 0; y < cleared.rows; y++) assert(!cleared.row_wrapped.get((sz)y));
+	cleared.feed("\x1b[1;1Habcdef");
+	assert(cleared.row_wrapped.get(0));
+	cleared.clear_screen();
+	for (int y = 0; y < cleared.rows; y++) assert(!cleared.row_wrapped.get((sz)y));
+	cleared.feed("\x1b[1;1Habcdef");
+	cleared.hard_reset();
+	for (int y = 0; y < cleared.rows; y++) assert(!cleared.row_wrapped.get((sz)y));
+}
+
+fn void test_console_terminal_sgr_wrap_and_truecolor()
+{
+	ConsoleTerminal wrap;
+	wrap.init(mem);
+	defer wrap.destroy();
+	wrap.resize(5, 2);
+	wrap.feed("\x1b[31mabcde\x1b[0mX");
+	assert(wrap.cell_at(4, 0).text[0] == 'e');
+	assert(wrap.cell_at(0, 1).text[0] == 'X');
+
+	ConsoleTerminal semi;
+	semi.init(mem);
+	defer semi.destroy();
+	semi.resize(10, 2);
+	semi.feed("\x1b[38;2;0;128;255;1mZ");
+	TermCell* cell = semi.cell_at(0, 0);
+	assert(cell && console_test_is_rgb(cell.fg, 0, 128, 255));
+	assert((cell.attrs & TERM_BOLD) != 0);
+
+	ConsoleTerminal colon;
+	colon.init(mem);
+	defer colon.destroy();
+	colon.resize(10, 2);
+	colon.feed("\x1b[38:2::0:128:255;4mC");
+	cell = colon.cell_at(0, 0);
+	assert(cell && console_test_is_rgb(cell.fg, 0, 128, 255));
+	assert((cell.attrs & TERM_UNDERLINE) != 0);
+	colon.feed("\x1b[38:2:10:20:30mD");
+	cell = colon.cell_at(1, 0);
+	assert(cell && console_test_is_rgb(cell.fg, 10, 20, 30));
+}
+
+fn void test_console_pty_setting_toggle_runner_lifecycle()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "console-toggle");
+		defer test_support::temp_dir_cleanup(&tmp);
+		ConsoleSettings settings = console::settings();
+		settings.pty = false;
+		settings.shell = "";
+		console::set_settings(settings);
+		defer console::reset_settings();
+
+		Console console;
+		console.init(mem);
+		defer console.destroy();
+		console.set_root((String)tmp.path);
+		console.apply_settings(settings);
+		assert(console.run_display("long", console_test_helpers::test_command(true)));
+		assert(console.runner.running());
+		assert(console.runner.has_process);
+		ConsoleSettings on = settings;
+		on.pty = true;
+		console.apply_settings(on);
+		assert(!console.runner.running());
+		assert(!console.runner.has_process);
+		assert(console.runner.status == ConsoleStatus.IDLE);
+		assert(console.runner.exit_code == 0);
+		assert(!console.terminal_active);
+
+		Console terminal;
+		terminal.init(mem);
+		defer terminal.destroy();
+		terminal.set_root((String)tmp.path);
+		terminal.apply_settings(on);
+		terminal.pty.running = true;
+		terminal.terminal_active = true;
+		terminal.runner.status = ConsoleStatus.RUNNING;
+		terminal.runner.exit_code = 7;
+		ConsoleSettings off = on;
+		off.pty = false;
+		terminal.apply_settings(off);
+		assert(!terminal.pty.running);
+		assert(!terminal.terminal_active);
+		assert(terminal.runner.status == ConsoleStatus.IDLE);
+		assert(terminal.runner.exit_code == 0);
+		assert(!terminal.runner.running());
+	};
+}
+
+fn void test_console_pty_resize_clamps_shared_dims()
+{
+	ConsolePty pty;
+	pty.init(mem);
+	defer pty.destroy();
+	pty.resize(10000, 5000);
+	assert(pty.cols == TERM_MAX_COLS);
+	assert(pty.rows == TERM_MAX_ROWS);
+
+	Console console;
+	console.init(mem);
+	defer console.destroy();
+	console.pty_enabled = true;
+	console.terminal.resize(10, 10);
+	console.pty.running = true;
+	console.resize_terminal(1000, 500);
+	assert(console.terminal.cols == TERM_MAX_COLS);
+	assert(console.terminal.rows == TERM_MAX_ROWS);
+	assert(console.pty.cols == TERM_MAX_COLS);
+	assert(console.pty.rows == TERM_MAX_ROWS);
+	console.pty.running = false;
+}
+
+fn void test_console_terminal_buttons_disabled()
+{
+	ui::set_ui_scale(1.0f);
+	ui::set_dpi(1.0f, 1.0f);
+	Console console;
+	console.init(mem);
+	defer console.destroy();
+	console.buffer.append_stdout("output\n");
+	ConsolePanel panel;
+	panel.init();
+	panel.visible = true;
+	assert(panel.button_enabled(ConsoleButton.COPY, &console));
+	Rect copy_rect = panel.button_rect(ConsoleButton.COPY);
+	assert(panel.button_at(
+		{ copy_rect.x + copy_rect.width / 2.0f, copy_rect.y + copy_rect.height / 2.0f },
+		&console
+	) == (int)ConsoleButton.COPY);
+	console.terminal_active = true;
+	for (int i = 0; i < BUTTON_COUNT; i++)
+	{
+		ConsoleButton button = (ConsoleButton)i;
+		assert(!panel.button_enabled(button, &console));
+		Rect r = panel.button_rect(button);
+		assert(panel.button_at({ r.x + r.width / 2.0f, r.y + r.height / 2.0f }, &console) == -1);
+	}
+}
+
+fn void test_console_cmd_quoting_validation()
+{
+	assert(console_cmd_value_safe("C:\\Users\\dev\\proj"));
+	assert(console_cmd_value_safe("C:\\Program Files (x86)\\proj"));
+	assert(!console_cmd_value_safe("C:\\bad\"&whoami"));
+	assert(!console_cmd_value_safe("C:\\bad%PATH%"));
+	assert(!console_cmd_value_safe("C:\\bad!PATH!"));
+	assert(!console_cmd_value_safe("C:\\bad^name"));
+	assert(!console_cmd_value_safe("C:\\bad&whoami"));
+	assert(!console_cmd_value_safe("C:\\bad|whoami"));
+	assert(!console_cmd_value_safe("C:\\bad<in"));
+	assert(!console_cmd_value_safe("C:\\bad>out"));
+	assert(!console_cmd_value_safe("C:\\bad\nnewline"));
+	assert(!console_cmd_env_key_safe("BAD KEY"));
+	assert(!console_cmd_env_key_safe("1MODE"));
+	assert(console_cmd_env_key_safe("MODE_1"));
+	assert(console_cd_command_for_kind(tmem, ConsoleShellKind.CMD, "C:\\bad&whoami").len == 0);
+	assert(console_cd_command_for_kind(tmem, ConsoleShellKind.CMD, "C:\\bad%PATH%").len == 0);
+	assert(console_cd_command_for_kind(tmem, ConsoleShellKind.CMD, "C:\\bad\"quoted").len == 0);
+	assert(console_cd_command(tmem, "/bin/sh", "a&b").compare_to("cd 'a&b'\r") == 0);
+	assert(console_cd_command(tmem, "pwsh", "C:\\a&b").compare_to("Set-Location -LiteralPath 'C:\\a&b'\r") == 0);
+
+	ConsoleEnvVar[] bad_env = { { .key = "MODE", .value = "x&whoami" } };
+	assert(console_cmd_profile_command(tmem, "C:\\proj", bad_env, "echo hi").len == 0);
+	ConsoleEnvVar[] bad_key = { { .key = "BAD KEY", .value = "x" } };
+	assert(console_cmd_profile_command(tmem, "C:\\proj", bad_key, "echo hi").len == 0);
+	assert(console_cmd_profile_command(tmem, "C:\\bad\"x", bad_env[0:0], "echo hi").len == 0);
+	assert(console_cmd_profile_command(tmem, "C:\\proj", bad_env[0:0], "echo hi")
+		.compare_to("cd /D \"C:\\proj\" && echo hi") == 0);
+	ConsoleEnvVar[] good_env = { { .key = "MODE", .value = "debug" } };
+	assert(console_cmd_profile_command(tmem, "C:\\proj", good_env, "c3c build")
+		.compare_to("cd /D \"C:\\proj\" && set \"MODE=debug\" && c3c build") == 0);
+	assert(console_profile_command_for_shell(tmem, "cmd.exe", "C:\\bad%PATH%", good_env, "echo hi").len == 0);
+	ConsoleEnvVar[] bad_key_env = { { .key = "BAD;KEY", .value = "x" } };
+	assert(console_profile_command_for_shell(tmem, "/bin/sh", "/proj", bad_key_env, "echo hi").len == 0);
+	assert(console_profile_command_for_shell(tmem, "pwsh", "C:\\proj", bad_key_env, "echo hi").len == 0);
+}
+
+fn void test_console_change_cwd_rejects_cmd_metacharacters()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "console-cmd-cwd");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path bad_dir = tmp.make_dir(tmem, "bad&dir");
+		(void)bad_dir;
+		Console console;
+		console.init(mem);
+		defer console.destroy();
+		console.set_root((String)tmp.path);
+		console.shell = "cmd.exe".copy(mem);
+		assert(!console.change_cwd("bad&dir"));
+		assert(console.cwd.compare_to((String)tmp.path) == 0);
+		assert(console.cwd_error.contains("unsafe"));
+	};
+}
+
+fn void test_console_path_edit_selection_and_utf8_truncation()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "console-path-select");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path sub = tmp.make_dir(tmem, "src");
+		Console console;
+		console.init(mem);
+		defer console.destroy();
+		console.set_root((String)tmp.path);
+		ConsolePanel panel;
+		panel.init();
+		panel.start_path_edit(&console);
+		assert(panel.path_editing && panel.path_select_all);
+		assert(panel.path_view().compare_to(".") == 0);
+		panel.path_insert_string("missing-dir");
+		assert(!panel.path_select_all);
+		assert(panel.path_view().compare_to("missing-dir") == 0);
+
+		panel.start_path_edit(&console);
+		panel.path_insert_string("src");
+		assert(panel.path_view().compare_to("src") == 0);
+		assert(panel.commit_path(&console));
+		assert(console.cwd.compare_to((String)sub) == 0);
+
+		panel.start_path_edit(&console);
+		panel.path_backspace();
+		assert(panel.path_view().len == 0);
+		assert(!panel.path_select_all);
+
+		panel.start_path_edit(&console);
+		panel.path_move_left();
+		assert(!panel.path_select_all);
+		assert(panel.path_cursor == 0);
+
+		DString long_name;
+		long_name.init(tmem, 700);
+		for (int i = 0; i < 200; i++) long_name.append_string("中");
+		String long_cwd = console_path_join(tmem, (String)tmp.path, long_name.str_view());
+		console.set_cwd_internal(long_cwd);
+		panel.start_path_edit(&console);
+		assert(panel.path_editing && panel.path_select_all);
+		assert(panel.path_len <= PATH_EDIT_MAX);
+		assert(panel.path_len % 3 == 0);
+		assert(panel.path_len == 510);
+		assert(ui::utf8_count(panel.path_view()) == 170);
+		panel.path_insert_codepoint('a');
+		assert(panel.path_view().compare_to("a") == 0);
+	};
 }

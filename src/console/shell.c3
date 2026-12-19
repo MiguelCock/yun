@@ -416,6 +416,60 @@ fn String console_quote_powershell(Allocator allocator, String text)
 	return result;
 }
 
+fn bool console_cmd_value_safe(String text)
+{
+	for (usz i = 0; i < text.len; i++)
+	{
+		char c = text[i];
+		if ((int)c < 0x20 || (int)c == 0x7F) return false;
+		if (c == '"' || c == '%' || c == '!' || c == '^' || c == '&' || c == '|' || c == '<' || c == '>')
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+fn bool console_cmd_env_key_safe(String key)
+{
+	if (key.len == 0) return false;
+	for (usz i = 0; i < key.len; i++)
+	{
+		char c     = key[i];
+		bool alpha = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+		bool digit = c >= '0' && c <= '9';
+		if (!alpha && !(digit && i > 0)) return false;
+	}
+	return true;
+}
+
+fn String console_cmd_profile_command(Allocator allocator, String cwd, ConsoleEnvVar[] env, String command)
+{
+	if (!console_cmd_value_safe(cwd)) return "";
+	for (usz i = 0; i < env.len; i++)
+	{
+		if (!console_cmd_env_key_safe(env[i].key) || !console_cmd_value_safe(env[i].value)) return "";
+	}
+	DString out;
+	out.init(allocator, command.len + cwd.len + env.len * 32 + 32);
+	out.append_string("cd /D \"");
+	out.append_string(cwd);
+	out.append_string("\"");
+	for (usz i = 0; i < env.len; i++)
+	{
+		out.append_string(" && set \"");
+		out.append_string(env[i].key);
+		out.append_string("=");
+		out.append_string(env[i].value);
+		out.append_string("\"");
+	}
+	out.append_string(" && ");
+	out.append_string(command);
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
+}
+
 fn String console_cd_command_for_kind(Allocator allocator, ConsoleShellKind kind, String cwd)
 {
 	switch (kind)
@@ -429,6 +483,7 @@ fn String console_cd_command_for_kind(Allocator allocator, ConsoleShellKind kind
 			}
 		case ConsoleShellKind.CMD:
 			{
+				if (!console_cmd_value_safe(cwd)) return "";
 				return string::format(allocator, "cd /D \"%s\"\r", cwd);
 			}
 		case ConsoleShellKind.POSIX:
@@ -465,6 +520,11 @@ fn String console_profile_command_for_shell(
 		quoted_cwd.free(allocator);
 		for (usz i = 0; i < env.len; i++)
 		{
+			if (!console_cmd_env_key_safe(env[i].key))
+			{
+				out.free();
+				return "";
+			}
 			String quoted_value = console_quote_powershell(allocator, env[i].value);
 			out.append_string("; $env:");
 			out.append_string(env[i].key);
@@ -480,24 +540,7 @@ fn String console_profile_command_for_shell(
 	}
 	if (kind == ConsoleShellKind.CMD)
 	{
-		DString out;
-		out.init(allocator, command.len + cwd.len + env.len * 24 + 32);
-		out.append_string("cd /D \"");
-		out.append_string(cwd);
-		out.append_string("\"");
-		for (usz i = 0; i < env.len; i++)
-		{
-			out.append_string(" && set \"");
-			out.append_string(env[i].key);
-			out.append_string("=");
-			out.append_string(env[i].value);
-			out.append_string("\"");
-		}
-		out.append_string(" && ");
-		out.append_string(command);
-		String result = out.str_view().copy(allocator);
-		out.free();
-		return result;
+		return console_cmd_profile_command(allocator, cwd, env, command);
 	}
 	DString out;
 	out.init(allocator, command.len + cwd.len + env.len * 24 + 32);
@@ -507,6 +550,11 @@ fn String console_profile_command_for_shell(
 	quoted_cwd.free(allocator);
 	for (usz i = 0; i < env.len; i++)
 	{
+		if (!console_cmd_env_key_safe(env[i].key))
+		{
+			out.free();
+			return "";
+		}
 		String quoted_value = shell_quote_posix(allocator, env[i].value);
 		out.append_string(" && export ");
 		out.append_string(env[i].key);

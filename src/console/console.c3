@@ -163,11 +163,27 @@ fn void Console.set_cwd_internal(&self, String path)
 
 fn void Console.restore_cwd(&self, String saved)
 {
-	String? resolved = console_existing_cwd(tmem, saved);
-	if (try value = resolved)
+	String trimmed = console_trim(saved);
+	if (trimmed.len > 0)
 	{
-		self.set_cwd_internal(value);
-		return;
+		if (console_path_is_absolute(trimmed))
+		{
+			String? resolved = console_existing_cwd(tmem, trimmed);
+			if (try value = resolved)
+			{
+				self.set_cwd_internal(value);
+				return;
+			}
+		}
+		else
+		{
+			String? resolved = console_resolve_cwd(tmem, self.root, self.root, trimmed);
+			if (try value = resolved)
+			{
+				self.set_cwd_internal(value);
+				return;
+			}
+		}
 	}
 	String fallback = self.root.len > 0 ? self.root : "";
 	self.set_cwd_internal(fallback);
@@ -204,13 +220,18 @@ fn bool Console.change_cwd(&self, String input)
 		return false;
 	}
 	String target = resolved;
+	String shell  = self.shell.len > 0 ? self.shell : console_resolve_shell(tmem, g_console_settings.shell);
+	if (console_shell_kind(shell) == ConsoleShellKind.CMD && !console_cmd_value_safe(target))
+	{
+		self.set_cwd_error("Path contains characters unsafe for cmd");
+		return false;
+	}
 	self.set_cwd_internal(target);
 	self.clear_cwd_error();
 	if (self.pty.running && self.pty_enabled)
 	{
-		String shell   = self.shell.len > 0 ? self.shell : console_resolve_shell(tmem, g_console_settings.shell);
 		String command = console_cd_command(tmem, shell, target);
-		self.pty.write(command);
+		if (command.len > 0) self.pty.write(command);
 	}
 	return true;
 }
@@ -222,29 +243,30 @@ fn bool Console.should_use_terminal(&self)
 
 fn String console_profile_command(Allocator allocator, String cwd, ConsoleEnvVar[] env, String command)
 {
-	DString out;
-	out.init(allocator, command.len + 32);
 	$if env::WIN32:
-		out.appendf("cd /D \"%s\" && ", cwd);
-		for (usz i = 0; i < env.len; i++)
-		{
-			out.appendf("set \"%s=%s\" && ", env[i].key, env[i].value);
-		}
+		return console_cmd_profile_command(allocator, cwd, env, command);
 	$else
+		DString out;
+		out.init(allocator, command.len + 32);
 		String quoted_cwd = shell_quote_posix(allocator, cwd);
 		out.appendf("cd %s && ", quoted_cwd);
 		quoted_cwd.free(allocator);
 		for (usz i = 0; i < env.len; i++)
 		{
+			if (!console_cmd_env_key_safe(env[i].key))
+			{
+				out.free();
+				return "";
+			}
 			String quoted_value = shell_quote_posix(allocator, env[i].value);
 			out.appendf("export %s=%s && ", env[i].key, quoted_value);
 			quoted_value.free(allocator);
 		}
+		out.append_string(command);
+		String result = out.str_view().copy(allocator);
+		out.free();
+		return result;
 	$endif
-	out.append_string(command);
-	String result = out.str_view().copy(allocator);
-	out.free();
-	return result;
 }
 
 fn bool Console.run_display(&self, String display, String command)
@@ -258,12 +280,41 @@ fn bool Console.run_display(&self, String display, String command)
 		return false;
 	}
 	String cwd = self.cwd.len > 0 ? self.cwd : self.root;
+	$if env::WIN32:
+		if (!console_cmd_value_safe(cwd))
+		{
+			self.buffer.append_command(display);
+			self.buffer.append_stderr("Working directory contains characters unsafe for cmd\n");
+			self.buffer.flush();
+			return false;
+		}
+	$endif
 	return self.runner.start_display(&self.buffer, cwd, command, display);
 }
 
 fn bool Console.run(&self, String command)
 {
 	return self.run_display(command, command);
+}
+
+fn void Console.reset_runner_idle(&self)
+{
+	self.runner.status = ConsoleStatus.IDLE;
+	self.runner.exit_code = 0;
+	self.runner.kill_requested = false;
+	self.runner.notify_pending = false;
+	self.runner.notify_code = 0;
+	self.runner.notify_status = ConsoleStatus.IDLE;
+}
+
+fn void Console.stop_runner(&self)
+{
+	if (self.runner.has_process)
+	{
+		self.runner.pump(&self.buffer, PUMP_BUDGET);
+		if (self.runner.has_process) self.runner.stop(&self.buffer);
+	}
+	self.reset_runner_idle();
 }
 
 fn bool Console.start_terminal(&self, int cols, int rows)
@@ -280,6 +331,9 @@ fn bool Console.start_terminal(&self, int cols, int rows)
 		self.terminal_active = false;
 		return false;
 	}
+	cols = term_clamp_cols(cols);
+	rows = term_clamp_rows(rows);
+	self.stop_runner();
 	String shell = console_resolve_shell(self.allocator, g_console_settings.shell);
 	String cwd   = self.cwd.len > 0 ? self.cwd : self.root;
 	self.terminal.hard_reset();
@@ -322,15 +376,18 @@ fn void Console.apply_settings(&self, ConsoleSettings settings)
 	bool next_pty = settings.pty && PTY_SUPPORTED;
 	if (!self.pty_enabled && next_pty)
 	{
+		if (self.runner.has_process) self.stop_runner();
 		self.pty_failed = false;
 		self.pty_ended = false;
 	}
 	self.pty_enabled = next_pty;
 	if (!self.pty_enabled)
 	{
+		bool had_terminal = self.terminal_active || self.pty.running;
+		if (self.pty.running) self.pty.stop();
 		self.terminal_active = false;
-		self.pty.stop();
 		self.pty_ended = false;
+		if (had_terminal && !self.runner.has_process) self.reset_runner_idle();
 	}
 	self.buffer.set_limits(settings.max_lines, (usz)settings.max_output_kb * 1024);
 	self.buffer.set_render_ansi(settings.ansi_colors);
@@ -435,7 +492,7 @@ fn void Console.resize_terminal(&self, int cols, int rows)
 {
 	if (!self.pty_enabled) return;
 	self.terminal.resize(cols, rows);
-	if (self.pty.running) self.pty.resize(cols, rows);
+	if (self.pty.running) self.pty.resize(self.terminal.cols, self.terminal.rows);
 }
 
 fn bool Console.running(&self)

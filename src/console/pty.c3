@@ -198,6 +198,7 @@ fn void ConsolePty.init(&self, Allocator allocator)
 fn void ConsolePty.destroy(&self)
 {
 	self.stop();
+	self.close_win_handles();
 	self.write_pending.free();
 	self.write_pending_offset = 0;
 	if (self.error.len) self.error.free(self.allocator);
@@ -208,6 +209,37 @@ fn void ConsolePty.set_error(&self, String message)
 {
 	if (self.error.len) self.error.free(self.allocator);
 	self.error = message.copy(self.allocator);
+}
+
+fn void ConsolePty.close_win_handles(&self)
+{
+	$if env::WIN32:
+		if (self.win_process)
+		{
+			(void)closeHandle(self.win_process);
+			self.win_process = null;
+		}
+		if (self.win_thread)
+		{
+			(void)closeHandle(self.win_thread);
+			self.win_thread = null;
+		}
+		if (self.win_hpc)
+		{
+			closePseudoConsole(self.win_hpc);
+			self.win_hpc = null;
+		}
+		if (self.win_input)
+		{
+			(void)closeHandle(self.win_input);
+			self.win_input = null;
+		}
+		if (self.win_output)
+		{
+			(void)closeHandle(self.win_output);
+			self.win_output = null;
+		}
+	$endif
 }
 
 fn void ConsolePty.update_winsize(&self) @feat(LINUX, MACOS)
@@ -231,9 +263,10 @@ fn bool ConsolePty.start(&self, String root, int cols, int rows)
 fn bool ConsolePty.start_shell(&self, String cwd, String shell, int cols, int rows)
 {
 	if (self.running) return true;
+	self.close_win_handles();
 	self.clear_pending_write();
-	self.cols = cols > 0 ? cols : 80;
-	self.rows = rows > 0 ? rows : 24;
+	self.cols = cols > 0 ? term_clamp_cols(cols) : 80;
+	self.rows = rows > 0 ? term_clamp_rows(rows) : 24;
 	String shell_path = shell.len > 0 ? shell : console_resolve_shell(tmem, g_console_settings.shell);
 	$if env::WIN32:
 		@pool()
@@ -243,13 +276,15 @@ fn bool ConsolePty.start_shell(&self, String cwd, String shell, int cols, int ro
 			void* input_write           = null;
 			void* output_read           = null;
 			void* output_write          = null;
-			if (!createPipe(
-				&input_read,
-				&input_write,
-				&security,
-				0
-			) || !createPipe(&output_read, &output_write, &security, 0))
+			if (!createPipe(&input_read, &input_write, &security, 0))
 			{
+				self.set_error("Could not create terminal pipes");
+				return false;
+			}
+			if (!createPipe(&output_read, &output_write, &security, 0))
+			{
+				if (input_read) (void)closeHandle(input_read);
+				if (input_write) (void)closeHandle(input_write);
 				self.set_error("Could not create terminal pipes");
 				return false;
 			}
@@ -266,15 +301,30 @@ fn bool ConsolePty.start_shell(&self, String cwd, String shell, int cols, int ro
 			}
 			usz attr_size = 0;
 			(void)initializeProcThreadAttributeList(null, 1, 0, &attr_size);
-			char[] attr_buffer = alloc::new_array(tmem, char, (sz)attr_size);
-			void* attrs        = &attr_buffer[0];
-			if (!initializeProcThreadAttributeList(
-				attrs,
-				1,
-				0,
-				&attr_size
-			) || !updateProcThreadAttribute(attrs, 0, 0x00020016, &console, (usz)@sizeof(console), null, null))
+			if (attr_size == 0)
 			{
+				(void)closePseudoConsole(console);
+				(void)closeHandle(input_read);
+				(void)closeHandle(input_write);
+				(void)closeHandle(output_read);
+				(void)closeHandle(output_write);
+				self.set_error("Could not bind the pseudoconsole");
+				return false;
+			}
+			char[] attr_buffer     = alloc::new_array(tmem, char, (sz)attr_size);
+			void* attrs            = &attr_buffer[0];
+			bool attrs_initialized = initializeProcThreadAttributeList(attrs, 1, 0, &attr_size) != 0;
+			if (!attrs_initialized || !updateProcThreadAttribute(
+				attrs,
+				0,
+				0x00020016,
+				&console,
+				(usz)@sizeof(console),
+				null,
+				null
+			))
+			{
+				if (attrs_initialized) (void)deleteProcThreadAttributeList(attrs);
 				(void)closePseudoConsole(console);
 				(void)closeHandle(input_read);
 				(void)closeHandle(input_write);
@@ -549,8 +599,8 @@ fn bool ConsolePty.child_cwd(&self, Allocator allocator, String* out)
 
 fn void ConsolePty.resize(&self, int cols, int rows)
 {
-	if (cols < 1) cols = 1;
-	if (rows < 1) rows = 1;
+	cols = term_clamp_cols(cols);
+	rows = term_clamp_rows(rows);
 	if (self.cols == cols && self.rows == rows) return;
 	self.cols = cols;
 	self.rows = rows;
@@ -567,7 +617,11 @@ fn void ConsolePty.resize(&self, int cols, int rows)
 
 fn bool ConsolePty.poll_exit(&self, int* exit_code)
 {
-	if (!self.running) return true;
+	if (!self.running)
+	{
+		self.close_win_handles();
+		return true;
+	}
 	$if env::WIN32:
 		if (!self.win_process) return false;
 		if (waitForSingleObject(self.win_process, 0) != 0) return false;
@@ -576,10 +630,7 @@ fn bool ConsolePty.poll_exit(&self, int* exit_code)
 		*exit_code = (int)code;
 		self.running = false;
 		self.clear_pending_write();
-		(void)closeHandle(self.win_process);
-		(void)closeHandle(self.win_thread);
-		self.win_process = null;
-		self.win_thread = null;
+		self.close_win_handles();
 		return true;
 	$else
 		CInt status = 0;
@@ -601,32 +652,13 @@ fn bool ConsolePty.poll_exit(&self, int* exit_code)
 fn void ConsolePty.stop(&self)
 {
 	self.clear_pending_write();
-	if (!self.running) return;
 	$if env::WIN32:
-		if (self.win_process)
+		if (self.running && self.win_process)
 		{
 			(void)terminateProcess(self.win_process, 0);
 			(void)waitForSingleObject(self.win_process, 0xFFFFFFFF);
-			(void)closeHandle(self.win_process);
-			(void)closeHandle(self.win_thread);
-			self.win_process = null;
-			self.win_thread = null;
 		}
-		if (self.win_hpc)
-		{
-			closePseudoConsole(self.win_hpc);
-			self.win_hpc = null;
-		}
-		if (self.win_input)
-		{
-			(void)closeHandle(self.win_input);
-			self.win_input = null;
-		}
-		if (self.win_output)
-		{
-			(void)closeHandle(self.win_output);
-			self.win_output = null;
-		}
+		self.close_win_handles();
 		self.running = false;
 	$else
 		if (self.child > 0)

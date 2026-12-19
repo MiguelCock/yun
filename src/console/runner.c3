@@ -86,6 +86,7 @@ fn String console_posix_command(Allocator allocator, String root, String command
 
 fn String console_windows_command(Allocator allocator, String root, String command)
 {
+	if (!console_cmd_value_safe(root)) return "";
 	return string::format(allocator, "chcp 65001 >nul & cd /D \"%s\" && %s", root, command);
 }
 

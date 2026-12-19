@@ -81,6 +81,7 @@ struct ConsolePanel
 	int find_revision;
 	bool find_dirty;
 	bool path_editing;
+	bool path_select_all;
 	char[PATH_EDIT_MAX + 1] path_buf;
 	int path_len;
 	int path_cursor;
@@ -125,6 +126,7 @@ fn void ConsolePanel.init(&self)
 	self.find_revision = -1;
 	self.find_dirty = false;
 	self.path_editing = false;
+	self.path_select_all = false;
 	self.path_buf[0] = 0;
 	self.path_len = 0;
 	self.path_cursor = 0;
@@ -149,6 +151,7 @@ fn void ConsolePanel.close(&self)
 	self.find_count = 0;
 	self.find_dirty = false;
 	self.path_editing = false;
+	self.path_select_all = false;
 }
 
 fn void ConsolePanel.apply_settings(&self, ConsoleSettings settings)
@@ -356,6 +359,7 @@ fn Rect ConsolePanel.button_rect(&self, ConsoleButton button)
 
 fn bool ConsolePanel.button_enabled(&self, ConsoleButton button, Console* console)
 {
+	if (console.terminal_active) return false;
 	switch (button)
 	{
 		case ConsoleButton.RUN:
@@ -457,6 +461,16 @@ fn void ConsolePanel.scroll_by(&self, Console* console, EditorMetrics metrics, i
 fn void ConsolePanel.clear_path_edit(&self)
 {
 	self.path_editing = false;
+	self.path_select_all = false;
+	self.path_len = 0;
+	self.path_cursor = 0;
+	self.path_buf[0] = 0;
+}
+
+fn void ConsolePanel.path_drop_selection(&self)
+{
+	if (!self.path_select_all) return;
+	self.path_select_all = false;
 	self.path_len = 0;
 	self.path_cursor = 0;
 	self.path_buf[0] = 0;
@@ -466,17 +480,23 @@ fn void ConsolePanel.start_path_edit(&self, Console* console)
 {
 	self.path_len = 0;
 	self.path_cursor = 0;
+	self.path_select_all = false;
 	@pool()
 	{
 		String display = console_display_cwd(tmem, console.root, console.cwd);
 		usz count      = display.len;
-		if (count > (usz)PATH_EDIT_MAX) count = (usz)PATH_EDIT_MAX;
+		if (count > (usz)PATH_EDIT_MAX)
+		{
+			count = (usz)PATH_EDIT_MAX;
+			while (count > 0 && (((int)display[count] & 0xC0) == 0x80)) count--;
+		}
 		for (usz i = 0; i < count; i++) self.path_buf[i] = display[i];
 		self.path_len = (int)count;
 		self.path_buf[self.path_len] = 0;
 		self.path_cursor = self.path_len;
 	};
 	self.path_editing = true;
+	self.path_select_all = true;
 	console.clear_cwd_error();
 }
 
@@ -488,6 +508,7 @@ fn String ConsolePanel.path_view(&self)
 fn void ConsolePanel.path_insert_codepoint(&self, int codepoint)
 {
 	if (codepoint < 32 || codepoint > 0x10FFFF) return;
+	self.path_drop_selection();
 	if (self.path_cursor < 0) self.path_cursor = 0;
 	if (self.path_cursor > self.path_len) self.path_cursor = self.path_len;
 	char[4] encoded;
@@ -534,6 +555,11 @@ fn void ConsolePanel.path_insert_string(&self, String text)
 
 fn void ConsolePanel.path_backspace(&self)
 {
+	if (self.path_select_all)
+	{
+		self.path_drop_selection();
+		return;
+	}
 	if (self.path_cursor <= 0) return;
 	sz start = (sz)self.path_cursor - 1;
 	while (start > 0 && (((int)self.path_buf[start] & 0xC0) == 0x80)) start--;
@@ -545,6 +571,11 @@ fn void ConsolePanel.path_backspace(&self)
 
 fn void ConsolePanel.path_delete(&self)
 {
+	if (self.path_select_all)
+	{
+		self.path_drop_selection();
+		return;
+	}
 	if (self.path_cursor >= self.path_len) return;
 	int end = self.path_cursor + 1;
 	while (end < self.path_len && (((int)self.path_buf[end] & 0xC0) == 0x80)) end++;
@@ -555,6 +586,12 @@ fn void ConsolePanel.path_delete(&self)
 
 fn void ConsolePanel.path_move_left(&self)
 {
+	if (self.path_select_all)
+	{
+		self.path_select_all = false;
+		self.path_cursor = 0;
+		return;
+	}
 	if (self.path_cursor <= 0) return;
 	self.path_cursor--;
 	while (self.path_cursor > 0 && (((int)self.path_buf[self.path_cursor] & 0xC0) == 0x80)) self.path_cursor--;
@@ -562,6 +599,12 @@ fn void ConsolePanel.path_move_left(&self)
 
 fn void ConsolePanel.path_move_right(&self)
 {
+	if (self.path_select_all)
+	{
+		self.path_select_all = false;
+		self.path_cursor = self.path_len;
+		return;
+	}
 	if (self.path_cursor >= self.path_len) return;
 	self.path_cursor++;
 	while (self.path_cursor < self.path_len && (((int)self.path_buf[self.path_cursor] & 0xC0) == 0x80))
@@ -572,11 +615,13 @@ fn void ConsolePanel.path_move_right(&self)
 
 fn void ConsolePanel.path_home(&self)
 {
+	self.path_select_all = false;
 	self.path_cursor = 0;
 }
 
 fn void ConsolePanel.path_end(&self)
 {
+	self.path_select_all = false;
 	self.path_cursor = self.path_len;
 }
 

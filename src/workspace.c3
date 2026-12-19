@@ -83,6 +83,18 @@ fn String relative_path(Allocator allocator, String root, String abs)
 	return abs[start..].copy(allocator);
 }
 
+fn String console_cwd_for_workspace(Allocator allocator, String root, String cwd)
+{
+	if (cwd.len == 0) return "";
+	if (root.len > 0 && project::path_is_inside(root, cwd))
+	{
+		String rel = relative_path(allocator, root, cwd);
+		if (rel.len == 0) return ".".copy(allocator);
+		return rel;
+	}
+	return cwd.copy(allocator);
+}
+
 fn Path? absolute_path(Allocator allocator, String root, String rel)
 {
 	String trimmed_root = project::path_trim_trailing_separators(root);
@@ -182,7 +194,7 @@ fn bool save_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 					}
 					sessions[(usz)i] = {
 						.title = session.title,
-						.cwd = session.console.cwd,
+						.cwd = console_cwd_for_workspace(tmem, (String)project.root, session.console.cwd),
 						.terminal_title = session.console.title,
 						.history = history,
 					};
