@@ -1,8 +1,6 @@
 module yun::console;
 
 import raylib6::rl;
-import std::collections::list;
-import std::core::dstring;
 import yun::theme;
 
 fn void ConsoleBuffer.sync_theme(&self)

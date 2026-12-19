@@ -1,6 +1,5 @@
 module yun::console;
 
-import std::collections::list;
 import std::core::dstring;
 import std::core::mem::alloc;
 
