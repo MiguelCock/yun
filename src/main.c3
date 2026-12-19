@@ -2712,7 +2712,8 @@ fn int main(String[] args)
 				{
 					selection_label = project.cards[project.selected].name;
 				}
-				else if (project.focused >= 0 && project.focused < (int)project.cards.len())
+				else if (!project.has_explicit_empty_selection() && project.focused >= 0
+					&& project.focused < (int)project.cards.len())
 				{
 					selection_label = project.cards[project.focused].name;
 				}

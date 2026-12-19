@@ -68,9 +68,11 @@ wait 1
 snapshot empty-click
 assert selected -1
 assert state selected_count 0
+assert state focused -1
 wait 2
 assert selected -1
 assert state selected_count 0
+assert state focused -1
 mouse move 100 200
 mouse down right
 wait 1
@@ -150,6 +152,7 @@ wait 2
 snapshot esc-clear-persist
 assert selected -1
 assert state selected_count 0
+assert state focused -1
 mouse move 600 440
 mouse click left
 wait 2
@@ -168,6 +171,20 @@ wait 2
 snapshot sole-toggle-off-persist
 assert selected -1
 assert state selected_count 0
+assert state focused -1
+key press enter
+wait 1
+snapshot empty-enter-noop
+assert mode move
+assert selected -1
+assert state selected_count 0
+assert state focused -1
+key press i
+wait 1
+assert mode move
+assert selected -1
+assert state selected_count 0
+assert state focused -1
 mouse move 100 600
 mouse click right
 wait 1

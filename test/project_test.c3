@@ -3975,6 +3975,93 @@ fn void test_persistent_empty_selection_intent()
 	};
 }
 
+fn void test_explicit_empty_selection_clears_stale_focus()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		for (int i = 0; i < 2; i++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/f%d.c3", i)
+				.copy(tmem), .name = string::format(tmem, "f%d.c3", i)
+					.copy(
+						tmem
+					), .folder = ROOT_FOLDER, .open = true, .rect = {
+						.x = 100.0f + (float)i * 200.0f,
+						.y = 50.0f,
+						.width = 100.0f,
+						.height = 80.0f,
+					}, });
+		}
+		p.focus(1);
+		assert(p.selected == 1 && p.focused == 1 && !p.selection_cleared);
+		Rect out;
+		assert(p.camera_target_rect(&out));
+		p.clear_selection_explicit();
+		assert(p.selected == -1 && p.selected_cluster == -1 && p.selection_count() == 0);
+		assert(p.selection_cleared && p.focused == -1 && !p.has_selected_item());
+		assert(!p.camera_target_rect(&out));
+		assert(p.selected_item_rect().width == 0.0f && p.selected_item_rect().height == 0.0f);
+
+		p.select_card(0);
+		p.selection_toggle(0);
+		assert(p.selected == -1 && p.selection_cleared && p.focused == -1);
+		p.select_card(0);
+		assert(p.select_cards_in_rect({ .x = 9000.0f, .y = 9000.0f, .width = 10.0f, .height = 10.0f }) == 0);
+		assert(p.selected == -1 && p.selection_cleared && p.focused == -1);
+
+		p.focused = 0;
+		p.selection_cleared = true;
+		p.selected = -1;
+		p.selected_cluster = -1;
+		p.selection_group.clear();
+		assert(!p.camera_target_rect(&out));
+		assert(p.focused_card() == null);
+		p.ensure_selection();
+		assert(p.selected == -1 && p.focused == -1 && p.selection_cleared);
+
+		p.select_card(1);
+		assert(p.selected == 1 && !p.selection_cleared);
+		assert(p.camera_target_rect(&out));
+		assert(out.x == 300.0f && out.y == 50.0f && out.width == 100.0f && out.height == 80.0f);
+		p.destroy();
+	};
+}
+
+fn void test_explicit_empty_selection_preserves_editor_state()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-empty-focus-buffer");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file = tmp.write_text(tmem, "a.txt", "alpha\nbeta\n");
+		Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		int index = p.append_card((String)file, { 100.0f, 100.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		PieceTable* buffer = p.cards[index].buffer;
+		History* history   = p.cards[index].history;
+		assert(buffer != null && history != null);
+		p.focus(index);
+		p.editing = true;
+		p.clear_selection_explicit();
+		assert(p.selected == -1 && p.selection_cleared);
+		assert(p.focused == index);
+		assert(p.cards[index].buffer == buffer && p.cards[index].history == history);
+		p.editing = false;
+		p.focus(index);
+		p.clear_selection_explicit();
+		assert(p.selected == -1 && p.selection_cleared && p.focused == -1);
+		assert(p.cards[index].buffer == buffer && p.cards[index].history == history);
+		assert(p.cards[index].buffer.length() == 11);
+		p.destroy();
+	};
+}
+
 fn void test_selection_bounds_union_for_group()
 {
 	@pool()

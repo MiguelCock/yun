@@ -16,6 +16,7 @@ import yun::project;
 
 fn bool has_focused_buffer(project::Project* project)
 {
+	if (project.has_explicit_empty_selection()) return false;
 	int index = project.focused;
 	return index >= 0 && index < (int)project.cards.len() && project.cards[index].buffer != null;
 }
@@ -28,6 +29,7 @@ fn void enter_edit_mode(
 	int* edit_grace_frames
 )
 {
+	if (project.has_explicit_empty_selection()) return;
 	if (project.selected_cluster >= 0)
 	{
 		int folder = project.selected_cluster;
@@ -94,6 +96,7 @@ fn int held_move_dir(keymap::Keymap* keymap)
 
 fn int target_card_index(project::Project* project)
 {
+	if (project.has_explicit_empty_selection()) return -1;
 	if (project.selected >= 0 && project.selected < (int)project.cards.len()) return project.selected;
 	if (project.focused >= 0 && project.focused < (int)project.cards.len()) return project.focused;
 	return -1;
@@ -101,6 +104,7 @@ fn int target_card_index(project::Project* project)
 
 fn int focus_mode_target(project::Project* project, UiMode mode)
 {
+	if (project.has_explicit_empty_selection()) return -1;
 	int index = mode == UiMode.EDIT ? project.focused : project.selected;
 	if (index < 0 || index >= (int)project.cards.len())
 	{

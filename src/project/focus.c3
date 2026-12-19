@@ -25,6 +25,7 @@ fn int Project.focus(&self, int index)
 
 fn FileCard* Project.focused_card(&self)
 {
+	if (self.has_explicit_empty_selection() && !self.editing && self.focus_card < 0) return null;
 	if (self.focused < 0 || self.focused >= (int)self.cards.len()) return null;
 	return &self.cards[self.focused];
 }
@@ -51,12 +52,24 @@ fn FileCard* Project.selected_card(&self)
 	return &self.cards[self.selected];
 }
 
+fn bool Project.has_explicit_empty_selection(&self)
+{
+	return self.selection_cleared && self.selected < 0 && self.selected_cluster < 0 && self.selection_group.len() == 0;
+}
+
+fn void Project.clear_focused_for_empty_selection(&self)
+{
+	if (self.editing || self.focus_card >= 0) return;
+	self.focused = -1;
+}
+
 fn void Project.select_card(&self, int index)
 {
 	self.selected = index;
 	self.selected_cluster = -1;
 	self.selection_group.clear();
 	self.selection_cleared = index < 0;
+	if (index < 0) self.clear_focused_for_empty_selection();
 }
 
 fn void Project.select_folder(&self, int index)
@@ -81,6 +94,7 @@ fn void Project.clear_selection_explicit(&self)
 	self.selected_cluster = -1;
 	self.selection_group.clear();
 	self.selection_cleared = true;
+	self.clear_focused_for_empty_selection();
 }
 
 fn void Project.selection_clear_group(&self)
@@ -173,6 +187,7 @@ fn void Project.selection_toggle(&self, int index)
 	{
 		self.selected = -1;
 		self.selection_cleared = true;
+		self.clear_focused_for_empty_selection();
 	}
 }
 
@@ -205,7 +220,7 @@ fn void Project.selection_retain_valid(&self)
 
 fn void Project.selection_after_remove(&self, int index)
 {
-	if (self.selection_cleared && self.selected < 0 && self.selection_group.len() == 0) return;
+	if (self.has_explicit_empty_selection()) return;
 	for (sz i = 0; i < self.selection_group.len();)
 	{
 		int current = self.selection_group[i];
@@ -258,6 +273,7 @@ fn int Project.select_cards_in_rect(&self, Rect box)
 		found++;
 	}
 	self.selection_cleared = found == 0;
+	if (found == 0) self.clear_focused_for_empty_selection();
 	return found;
 }
 
@@ -354,6 +370,7 @@ fn Rect Project.selection_bounds(&self)
 fn bool Project.camera_target_rect(&self, Rect* out)
 {
 	if (self.focus_card >= 0) return false;
+	if (self.has_explicit_empty_selection()) return false;
 	if (self.editing && self.focused >= 0 && self.focused < (int)self.cards.len())
 	{
 		Rect r = self.cards[self.focused].effective_rect();
@@ -426,8 +443,11 @@ fn void Project.ensure_selection(&self)
 			self.current_folder = ROOT_FOLDER;
 		}
 	}
-	if (self.selection_cleared && self.selected < 0 && self.selected_cluster < 0
-		&& self.selection_group.len() == 0) return;
+	if (self.has_explicit_empty_selection())
+	{
+		self.clear_focused_for_empty_selection();
+		return;
+	}
 	self.selection_cleared = false;
 	if (self.selected_cluster >= 0 && self.selected_cluster < (int)self.folders.len() && self.cluster_visible(
 		self.selected_cluster
