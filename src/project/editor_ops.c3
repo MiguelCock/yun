@@ -4,8 +4,10 @@ import raylib6::rl;
 import std::collections::list;
 import std::math;
 import yun::card;
+import yun::commands;
 import yun::completion;
 import yun::editor;
+import yun::language;
 import yun::lsp;
 import yun::markdown;
 import yun::text;
@@ -43,50 +45,125 @@ fn void Project.select_all(&self)
 	card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
 }
 
-fn bool Project.copy_selection(&self)
+fn String Project.copy_text(&self, Allocator allocator)
 {
 	FileCard* card = self.focused_card();
-	if (!card || !card.buffer) return false;
+	if (!card || !card.buffer) return "";
 	usz start = 0;
 	usz end   = 0;
 	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
-	if (start >= end) return false;
+	if (start == end)
+	{
+		if (card.buffer.length() == 0) return "";
+		editor::line_copy_range(card.buffer, card.cursor, &start, &end);
+	}
+	if (start >= end) return "";
+	return card.buffer.slice(start, end - start, allocator);
+}
+
+fn void Project.set_clipboard(&self, String text)
+{
+	if (self.clipboard.len > 0) self.clipboard.free(self.allocator);
+	self.clipboard = text.copy(self.allocator);
+	if (rl::is_window_ready())
+	{
+		@pool()
+		{
+			rl::set_clipboard_text(text.zstr_tcopy());
+		};
+	}
+}
+
+fn String Project.read_clipboard(&self, Allocator allocator)
+{
+	if (rl::is_window_ready())
+	{
+		ZString clip = rl::get_clipboard_text();
+		if (clip)
+		{
+			String view = clip.str_view();
+			if (view.len > 0) return view.copy(allocator);
+		}
+	}
+	if (self.clipboard.len > 0) return self.clipboard.copy(allocator);
+	return "";
+}
+
+fn bool Project.copy_selection(&self)
+{
+	bool copied = false;
 	@pool()
 	{
-		String text = card.buffer.slice(start, end - start, tmem);
-		rl::set_clipboard_text(text.zstr_tcopy());
+		String text = self.copy_text(tmem);
+		if (text.len > 0)
+		{
+			self.set_clipboard(text);
+			copied = true;
+		}
 	};
-	return true;
+	return copied;
 }
 
 fn bool Project.cut_selection(&self, double now)
 {
-	FileCard* card = self.focused_card();
+	FileCard* card = self.focused_editable_card();
 	if (!card || !card.buffer || !card.history) return false;
 	usz start = 0;
 	usz end   = 0;
 	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
+	bool line_cut = start == end;
+	if (line_cut)
+	{
+		if (card.buffer.length() == 0) return false;
+		editor::line_delete_range(card.buffer, card.buffer.line_of(card.cursor), &start, &end);
+	}
 	if (start >= end) return false;
-	if (!self.copy_selection()) return false;
+	usz copy_start = start;
+	usz copy_end   = end;
+	if (line_cut) editor::line_copy_range(card.buffer, card.cursor, &copy_start, &copy_end);
+	if (copy_end > copy_start)
+	{
+		@pool()
+		{
+			String text = card.buffer.slice(copy_start, copy_end - copy_start, tmem);
+			if (text.len > 0) self.set_clipboard(text);
+		};
+	}
+	card.history.break_coalescing();
 	card.cursor = card.history.replace(card.buffer, start, end - start, "", now);
+	card.history.break_coalescing();
 	card.selection_anchor = card.cursor;
+	return true;
+}
+
+fn bool Project.paste_text(&self, String text, double now)
+{
+	FileCard* card = self.focused_card();
+	if (!card || !card.buffer || !card.history || text.len == 0) return false;
+	String normalized = editor::normalize_newlines(text, self.allocator);
+	if (normalized.len == 0)
+	{
+		normalized.free(self.allocator);
+		return false;
+	}
+	usz start = 0;
+	usz end   = 0;
+	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
+	card.history.break_coalescing();
+	card.cursor = card.history.replace(card.buffer, start, end - start, normalized, now);
+	card.history.break_coalescing();
+	card.selection_anchor = card.cursor;
+	normalized.free(self.allocator);
 	return true;
 }
 
 fn bool Project.paste_clipboard(&self, double now)
 {
-	FileCard* card = self.focused_card();
-	if (!card || !card.buffer || !card.history) return false;
-	ZString clip = rl::get_clipboard_text();
-	if (!clip) return false;
-	String text = clip.str_view();
+	String text = self.read_clipboard(self.allocator);
 	if (text.len == 0) return false;
-	usz start = 0;
-	usz end   = 0;
-	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
-	card.cursor = card.history.replace(card.buffer, start, end - start, text, now);
-	card.selection_anchor = card.cursor;
-	return true;
+	bool pasted = self.paste_text(text, now);
+	if (text.len > 0) text.free(self.allocator);
+	return pasted;
 }
 
 enum EditorMove : int
@@ -101,6 +178,8 @@ enum EditorMove : int
 	LINE_END,
 	PAGE_UP,
 	PAGE_DOWN,
+	DOCUMENT_START,
+	DOCUMENT_END,
 }
 
 fn FileCard* Project.focused_editable_card(&self)
@@ -113,15 +192,26 @@ fn FileCard* Project.focused_editable_card(&self)
 	return card;
 }
 
-fn void Project.finish_edit(&self, EditorMetrics metrics)
+fn void Project.commit_card_edit(&self, FileCard* card)
 {
-	FileCard* card = self.focused_editable_card();
 	if (!card) return;
 	card.dirty = true;
 	if (card.highlight) card.highlight.mark_dirty();
 	if (card.view) markdown::view_mark_dirty(card.view);
-	lsp::lsp_did_change((String)card.path, card.buffer);
+	if (card.buffer)
+	{
+		lsp::lsp_did_change((String)card.path, card.buffer);
+		usz line = card.buffer.line_of(card.cursor);
+		card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
+	}
 	self.last_input_time = rl::get_time();
+}
+
+fn void Project.finish_edit(&self, EditorMetrics metrics)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card) return;
+	self.commit_card_edit(card);
 	self.reveal_focused(metrics);
 }
 
@@ -163,10 +253,8 @@ fn bool Project.apply_formatting(&self, String path, List{lsp::FormattingEdit}* 
 	}
 	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
 	card.selection_anchor = card.cursor;
-	card.dirty = true;
-	if (card.highlight) card.highlight.mark_dirty();
-	if (card.view) markdown::view_mark_dirty(card.view);
-	lsp::lsp_did_change((String)card.path, card.buffer);
+	card.history.break_coalescing();
+	self.commit_card_edit(card);
 	return true;
 }
 
@@ -219,10 +307,8 @@ fn bool Project.apply_workspace_edit(&self, lsp::WorkspaceEdit* edit, double now
 		}
 		if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
 		card.selection_anchor = card.cursor;
-		card.dirty = true;
-		if (card.highlight) card.highlight.mark_dirty();
-		if (card.view) markdown::view_mark_dirty(card.view);
-		lsp::lsp_did_change((String)card.path, card.buffer);
+		card.history.break_coalescing();
+		self.commit_card_edit(card);
 		applied = true;
 	}
 	return applied;
@@ -254,23 +340,15 @@ fn bool Project.editor_newline(&self)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
-	editor::EditorSettings es = editor::settings();
-	usz start                 = 0;
-	usz end                   = 0;
-	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
-	card.history.break_coalescing();
-	String text = editor::newline_text(
+	return editor::newline_edit(
 		card.buffer,
-		start,
-		es.auto_indent,
-		es.indent_spaces,
-		es.indent_width,
-		self.allocator
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		editor::settings(),
+		self.allocator,
+		rl::get_time()
 	);
-	card.cursor = card.history.replace(card.buffer, start, end - start, text, rl::get_time());
-	text.free(self.allocator);
-	card.selection_anchor = card.cursor;
-	return true;
 }
 
 fn bool Project.editor_indent(&self)
@@ -278,15 +356,16 @@ fn bool Project.editor_indent(&self)
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
 	editor::EditorSettings es = editor::settings();
-	usz start                 = 0;
-	usz end                   = 0;
-	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
-	card.history.break_coalescing();
-	String unit = editor::indent_unit(self.allocator, es.indent_spaces, es.indent_width);
-	card.cursor = card.history.replace(card.buffer, start, end - start, unit, rl::get_time());
-	unit.free(self.allocator);
-	card.selection_anchor = card.cursor;
-	return true;
+	return editor::indent_edit(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		es.indent_spaces,
+		es.indent_width,
+		self.allocator,
+		rl::get_time()
+	);
 }
 
 fn bool Project.editor_outdent(&self)
@@ -294,13 +373,16 @@ fn bool Project.editor_outdent(&self)
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
 	editor::EditorSettings es = editor::settings();
-	usz start                 = card.buffer.line_start(card.buffer.line_of(card.cursor));
-	usz count                 = editor::outdent_count(card.buffer, card.cursor, es.indent_spaces, es.indent_width);
-	if (count == 0) return false;
-	card.history.break_coalescing();
-	card.cursor = card.history.replace(card.buffer, start, count, "", rl::get_time());
-	card.selection_anchor = card.cursor;
-	return true;
+	return editor::outdent_edit(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		es.indent_spaces,
+		es.indent_width,
+		self.allocator,
+		rl::get_time()
+	);
 }
 
 fn bool Project.editor_delete_word(&self, bool back)
@@ -320,7 +402,9 @@ fn bool Project.editor_delete_word(&self, bool back)
 		end = start + length;
 	}
 	if (start == end) return false;
+	history.break_coalescing();
 	card.cursor = history.replace(table, start, end - start, "", now);
+	history.break_coalescing();
 	card.selection_anchor = card.cursor;
 	return true;
 }
@@ -329,26 +413,15 @@ fn bool Project.editor_delete(&self, bool back)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card) return false;
-	PieceTable* table = card.buffer;
-	History* history  = card.history;
-	double now        = rl::get_time();
-	usz start         = 0;
-	usz end           = 0;
-	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
-	if (start < end)
-	{
-		card.cursor = history.replace(table, start, end - start, "", now);
-	}
-	else if (back)
-	{
-		card.cursor = history.backspace(table, card.cursor, now);
-	}
-	else
-	{
-		card.cursor = history.delete_forward(table, card.cursor, now);
-	}
-	card.selection_anchor = card.cursor;
-	return true;
+	return editor::delete_edit(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		back,
+		editor::settings().auto_closing_pairs,
+		rl::get_time()
+	);
 }
 
 fn void Project.editor_move(&self, EditorMove move, EditorMetrics metrics)
@@ -380,10 +453,16 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 			card.cursor = editor::cursor_word_right(table, card.cursor);
 			break;
 		case EditorMove.LINE_START:
-			card.cursor = editor::cursor_home(table, card.cursor);
+			card.cursor = editor::smart_home(table, card.cursor);
 			break;
 		case EditorMove.LINE_END:
 			card.cursor = editor::cursor_end(table, card.cursor);
+			break;
+		case EditorMove.DOCUMENT_START:
+			card.cursor = 0;
+			break;
+		case EditorMove.DOCUMENT_END:
+			card.cursor = table.length();
 			break;
 		case EditorMove.UP:
 			card.cursor = editor::cursor_up(table, card.cursor, card.preferred_column, &card.preferred_column);
@@ -458,4 +537,410 @@ fn bool Project.completion_accept_cmd(&self, EditorMetrics metrics)
 		self.reveal_focused(metrics);
 	}
 	return changed;
+}
+fn bool Project.editor_type_text(&self, String text, EditorMetrics metrics)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.history || !card.buffer) return false;
+	editor::TypeResult result = editor::type_text(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		text,
+		editor::settings(),
+		self.allocator,
+		rl::get_time()
+	);
+	if (result.changed)
+	{
+		self.finish_edit(metrics);
+		return true;
+	}
+	if (result.handled)
+	{
+		self.last_input_time = rl::get_time();
+		self.reveal_focused(metrics);
+	}
+	return false;
+}
+
+fn bool Project.editor_move_line(&self, bool up)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.history || !card.buffer) return false;
+	double now = rl::get_time();
+	if (up)
+	{
+		return editor::move_lines_up(
+			card.buffer,
+			card.history,
+			&card.cursor,
+			&card.selection_anchor,
+			self.allocator,
+			now
+		);
+	}
+	return editor::move_lines_down(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		self.allocator,
+		now
+	);
+}
+
+fn bool Project.editor_duplicate_line(&self)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.history || !card.buffer) return false;
+	return editor::duplicate_lines(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		self.allocator,
+		rl::get_time()
+	);
+}
+
+fn bool Project.editor_delete_line(&self)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.history || !card.buffer) return false;
+	return editor::delete_lines(card.buffer, card.history, &card.cursor, &card.selection_anchor, rl::get_time());
+}
+
+fn bool Project.editor_toggle_comment(&self)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.history || !card.buffer) return false;
+	language::Language lang = language::language_for_path((String)card.path);
+	return editor::toggle_line_comment(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		lang,
+		self.allocator,
+		rl::get_time()
+	);
+}
+
+fn bool Project.editor_toggle_block_comment(&self)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.history || !card.buffer) return false;
+	language::Language lang = language::language_for_path((String)card.path);
+	return editor::toggle_block_comment(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		lang,
+		self.allocator,
+		rl::get_time()
+	);
+}
+
+fn bool Project.editor_join_lines(&self)
+{
+	FileCard* card = self.focused_editable_card();
+	if (!card || !card.history || !card.buffer) return false;
+	return editor::join_lines(
+		card.buffer,
+		card.history,
+		&card.cursor,
+		&card.selection_anchor,
+		self.allocator,
+		rl::get_time()
+	);
+}
+
+fn void Project.set_editor_caret(&self, FileCard* card, usz offset, bool extend_selection)
+{
+	if (!card || !card.buffer) return;
+	usz length = card.buffer.length();
+	if (offset > length) offset = length;
+	card.cursor = offset;
+	if (!extend_selection) card.selection_anchor = offset;
+	usz line = card.buffer.line_of(card.cursor);
+	card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
+	if (card.history) card.history.break_coalescing();
+	self.last_input_time = rl::get_time();
+}
+
+fn void Project.select_editor_word(&self, FileCard* card, usz offset)
+{
+	if (!card || !card.buffer) return;
+	usz start = 0;
+	usz end   = 0;
+	editor::word_range(card.buffer, offset, &start, &end);
+	card.selection_anchor = start;
+	card.cursor = end;
+	usz line = card.buffer.line_of(card.cursor);
+	card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
+	if (card.history) card.history.break_coalescing();
+	self.last_input_time = rl::get_time();
+}
+
+fn void Project.select_editor_line(&self, FileCard* card, usz offset)
+{
+	if (!card || !card.buffer) return;
+	usz start = 0;
+	usz end   = 0;
+	editor::select_line_range(card.buffer, offset, &start, &end);
+	card.selection_anchor = start;
+	card.cursor = end;
+	usz line = card.buffer.line_of(card.cursor);
+	card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
+	if (card.history) card.history.break_coalescing();
+	self.last_input_time = rl::get_time();
+}
+
+fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metrics, RLVector2 world, float dt)
+{
+	if (!card || !card.buffer || metrics.line_height <= 0.0f || metrics.char_width <= 0.0f) return;
+	if (dt < 0.0f) dt = 0.0f;
+	if (dt > 0.05f) dt = 0.05f;
+	PieceTable* table      = card.buffer;
+	lsp::InlayHint[] hints = lsp::lsp_inlay_hints_for((String)card.path);
+	Rect text              = editor::text_rect(card.rect, metrics, table.line_count());
+	float max_y            = editor::max_scroll(table.line_count(), metrics, text.height);
+	float margin_y         = metrics.line_height * 2.0f;
+	if (margin_y < 1.0f) margin_y = 1.0f;
+	if (world[1] < text.y + margin_y)
+	{
+		float depth = (text.y + margin_y - world[1]) / margin_y;
+		if (depth > 1.0f) depth = 1.0f;
+		if (depth < 0.25f) depth = 0.25f;
+		card.scroll -= metrics.line_height * 14.0f * depth * dt;
+	}
+	else if (world[1] > text.y + text.height - margin_y)
+	{
+		float depth = (world[1] - (text.y + text.height - margin_y)) / margin_y;
+		if (depth > 1.0f) depth = 1.0f;
+		if (depth < 0.25f) depth = 0.25f;
+		card.scroll += metrics.line_height * 14.0f * depth * dt;
+	}
+	if (card.scroll < 0.0f) card.scroll = 0.0f;
+	if (card.scroll > max_y) card.scroll = max_y;
+	RLVector2 local = { world[0] - text.x + metrics.padding_x, world[1] - text.y + metrics.padding_y };
+	usz probe       = editor::offset_for_point(table, local[0], local[1], card.scroll, card.scroll_x, metrics, hints);
+	usz probe_line  = table.line_of(probe);
+	usz probe_end   = table.line_start(probe_line) + editor::line_length_bytes(table, probe_line);
+	usz probe_cols  = editor::column_for_offset(table, probe_line, probe_end);
+	float max_x     = (float)probe_cols * metrics.char_width + metrics.char_width - text.width;
+	if (max_x < 0.0f) max_x = 0.0f;
+	float margin_x = metrics.char_width * 4.0f;
+	if (margin_x < 1.0f) margin_x = 1.0f;
+	if (world[0] < text.x + margin_x)
+	{
+		float depth = (text.x + margin_x - world[0]) / margin_x;
+		if (depth > 1.0f) depth = 1.0f;
+		if (depth < 0.25f) depth = 0.25f;
+		card.scroll_x -= metrics.char_width * 40.0f * depth * dt;
+	}
+	else if (world[0] > text.x + text.width - margin_x)
+	{
+		float depth = (world[0] - (text.x + text.width - margin_x)) / margin_x;
+		if (depth > 1.0f) depth = 1.0f;
+		if (depth < 0.25f) depth = 0.25f;
+		card.scroll_x += metrics.char_width * 40.0f * depth * dt;
+	}
+	if (card.scroll_x < 0.0f) card.scroll_x = 0.0f;
+	if (card.scroll_x > max_x) card.scroll_x = max_x;
+	usz offset = editor::offset_for_point(table, local[0], local[1], card.scroll, card.scroll_x, metrics, hints);
+	card.cursor = offset;
+	usz line = table.line_of(card.cursor);
+	card.preferred_column = editor::column_for_offset(table, line, card.cursor);
+}
+
+struct EditorCommandResult
+{
+	bool handled;
+	bool changed;
+	bool copied;
+}
+
+fn EditorCommandResult Project.apply_editor_command(&self, commands::CommandId id, EditorMetrics metrics)
+{
+	EditorCommandResult result = { .handled = true };
+	double now                 = rl::get_time();
+	switch (id)
+	{
+		case commands::CommandId.COPY:
+			result.copied = self.copy_selection();
+			return result;
+		case commands::CommandId.CUT:
+			if (self.cut_selection(now))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.PASTE:
+			if (self.paste_clipboard(now))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.SELECT_ALL:
+			self.select_all();
+			self.reveal_focused(metrics);
+			return result;
+		case commands::CommandId.UNDO:
+			if (self.editor_undo())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.REDO:
+			if (self.editor_redo())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.NEWLINE:
+			if (self.editor_newline())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.INDENT:
+			if (self.editor_indent())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.OUTDENT:
+			if (self.editor_outdent())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.DELETE_BACK:
+			if (self.editor_delete(true))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.DELETE_FORWARD:
+			if (self.editor_delete(false))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.DELETE_WORD_BACK:
+			if (self.editor_delete_word(true))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.DELETE_WORD_FORWARD:
+			if (self.editor_delete_word(false))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.MOVE_LINE_UP:
+			if (self.editor_move_line(true))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.MOVE_LINE_DOWN:
+			if (self.editor_move_line(false))
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.DUPLICATE_LINE:
+			if (self.editor_duplicate_line())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.DELETE_LINE:
+			if (self.editor_delete_line())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.TOGGLE_COMMENT:
+			if (self.editor_toggle_comment())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.TOGGLE_BLOCK_COMMENT:
+			if (self.editor_toggle_block_comment())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.JOIN_LINES:
+			if (self.editor_join_lines())
+			{
+				self.finish_edit(metrics);
+				result.changed = true;
+			}
+			return result;
+		case commands::CommandId.CURSOR_LEFT:
+			self.editor_move(EditorMove.LEFT, metrics);
+			return result;
+		case commands::CommandId.CURSOR_RIGHT:
+			self.editor_move(EditorMove.RIGHT, metrics);
+			return result;
+		case commands::CommandId.CURSOR_UP:
+			self.editor_move(EditorMove.UP, metrics);
+			return result;
+		case commands::CommandId.CURSOR_DOWN:
+			self.editor_move(EditorMove.DOWN, metrics);
+			return result;
+		case commands::CommandId.CURSOR_WORD_LEFT:
+			self.editor_move(EditorMove.WORD_LEFT, metrics);
+			return result;
+		case commands::CommandId.CURSOR_WORD_RIGHT:
+			self.editor_move(EditorMove.WORD_RIGHT, metrics);
+			return result;
+		case commands::CommandId.LINE_START:
+			self.editor_move(EditorMove.LINE_START, metrics);
+			return result;
+		case commands::CommandId.LINE_END:
+			self.editor_move(EditorMove.LINE_END, metrics);
+			return result;
+		case commands::CommandId.DOCUMENT_START:
+			self.editor_move(EditorMove.DOCUMENT_START, metrics);
+			return result;
+		case commands::CommandId.DOCUMENT_END:
+			self.editor_move(EditorMove.DOCUMENT_END, metrics);
+			return result;
+		case commands::CommandId.PAGE_UP:
+			self.editor_move(EditorMove.PAGE_UP, metrics);
+			return result;
+		case commands::CommandId.PAGE_DOWN:
+			self.editor_move(EditorMove.PAGE_DOWN, metrics);
+			return result;
+		default:
+			result.handled = false;
+			return result;
+	}
 }

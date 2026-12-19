@@ -802,3 +802,61 @@ fn void test_topbar_overlay_toggle_commands()
 		assert(!search.open);
 	};
 }
+
+fn void test_input_script_editor_parity_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/editor_parity.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_ctrl_a      = false;
+		bool saw_ctrl_c      = false;
+		bool saw_ctrl_x      = false;
+		bool saw_ctrl_v      = false;
+		bool saw_alt_down    = false;
+		bool saw_alt_up      = false;
+		bool saw_duplicate   = false;
+		bool saw_delete_line = false;
+		bool saw_comment     = false;
+		bool saw_brace       = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.TYPE)
+			{
+				String text = cmd.text;
+				if (text.compare_to("{") == 0) saw_brace = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN)
+			{
+				if (cmd.key == rl::RLKeyboardKey.A && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_a = true;
+				if (cmd.key == rl::RLKeyboardKey.C && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_c = true;
+				if (cmd.key == rl::RLKeyboardKey.X && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_x = true;
+				if (cmd.key == rl::RLKeyboardKey.V && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_v = true;
+				if (cmd.key == rl::RLKeyboardKey.UP && (cmd.mods & input::INPUT_MOD_ALT) != 0) saw_alt_up = true;
+				if (cmd.key == rl::RLKeyboardKey.DOWN && (cmd.mods & input::INPUT_MOD_ALT) != 0
+					&& (cmd.mods & input::INPUT_MOD_SHIFT) == 0) saw_alt_down = true;
+				if (cmd.key == rl::RLKeyboardKey.DOWN && (cmd.mods & input::INPUT_MOD_SHIFT) != 0
+					&& (cmd.mods & input::INPUT_MOD_ALT) != 0) saw_duplicate = true;
+				if (cmd.key == rl::RLKeyboardKey.K && (cmd.mods & input::INPUT_MOD_SHIFT) != 0
+					&& (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_delete_line = true;
+				if (cmd.key == rl::RLKeyboardKey.SLASH && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_comment = true;
+			}
+		}
+		assert(saw_ctrl_a);
+		assert(saw_ctrl_c);
+		assert(saw_ctrl_x);
+		assert(saw_ctrl_v);
+		assert(saw_brace);
+		assert(saw_alt_up);
+		assert(saw_alt_down);
+		assert(saw_duplicate);
+		assert(saw_delete_line);
+		assert(saw_comment);
+	};
+}

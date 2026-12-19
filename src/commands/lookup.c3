@@ -88,6 +88,24 @@ fn String command_name(CommandId id)
 			return "page_up";
 		case CommandId.PAGE_DOWN:
 			return "page_down";
+		case CommandId.DOCUMENT_START:
+			return "document_start";
+		case CommandId.DOCUMENT_END:
+			return "document_end";
+		case CommandId.MOVE_LINE_UP:
+			return "move_line_up";
+		case CommandId.MOVE_LINE_DOWN:
+			return "move_line_down";
+		case CommandId.DUPLICATE_LINE:
+			return "duplicate_line";
+		case CommandId.DELETE_LINE:
+			return "delete_line";
+		case CommandId.TOGGLE_COMMENT:
+			return "toggle_comment";
+		case CommandId.TOGGLE_BLOCK_COMMENT:
+			return "toggle_block_comment";
+		case CommandId.JOIN_LINES:
+			return "join_lines";
 		case CommandId.EXIT_EDITOR:
 			return "exit_editor";
 		case CommandId.COMPLETION_NEXT:

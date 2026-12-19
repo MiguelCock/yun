@@ -531,6 +531,23 @@ fn usz cursor_home(PieceTable* table, usz cursor)
 	return table.line_start(table.line_of(cursor));
 }
 
+fn usz smart_home(PieceTable* table, usz cursor)
+{
+	usz line  = table.line_of(cursor);
+	usz start = table.line_start(line);
+	usz end   = start + line_length_bytes(table, line);
+	usz first = start;
+	while (first < end)
+	{
+		char c = table.byte_at(first);
+		if (c != ' ' && c != '\t') break;
+		first++;
+	}
+	if (first == start) return start;
+	if (cursor == first) return start;
+	return first;
+}
+
 fn usz cursor_end(PieceTable* table, usz cursor)
 {
 	usz line = table.line_of(cursor);

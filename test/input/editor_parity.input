@@ -1,0 +1,45 @@
+# Deterministic editor parity scenario. Use a temp fixture directory with one
+# initial file `notes.c3` containing a single newline, then run with isolated
+# HOME/XDG_CONFIG_HOME, e.g.:
+#   LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./build/yun /tmp/yun-editor-fixture \
+#     --input-script=test/input/editor_parity.input \
+#     --input-script-out=/tmp/yun-editor-out
+# After the run, notes.c3 should contain `second\n// first` without a trailing newline.
+wait 3
+assert selected 0
+key press enter
+wait 1
+assert mode edit
+assert focused 0
+key press ctrl+a
+key press backspace
+type "{"
+wait 1
+key press enter
+wait 1
+key press ctrl+a
+key press backspace
+type "first"
+wait 1
+key press enter
+type "second"
+wait 1
+key press alt+up
+key press alt+down
+key press alt+up
+key press shift+alt+down
+key press ctrl+shift+k
+key press ctrl+/
+wait 1
+key press ctrl+a
+key press ctrl+c
+key press ctrl+x
+key press ctrl+v
+wait 1
+snapshot restored
+key press ctrl+s
+key press esc
+wait 1
+assert mode move
+snapshot saved
+quit

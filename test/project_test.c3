@@ -10,12 +10,14 @@ import yun::canvas;
 import yun::card;
 import yun::config;
 import yun::editor;
+import yun::editor_test_helpers;
 import yun::highlight;
 import yun::input;
 import yun::keymap;
 import yun::language;
 import yun::lsp;
 import yun::markdown;
+import yun::settings;
 import yun::skin;
 import yun::test_support;
 import yun::text;
@@ -4187,5 +4189,452 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == 0 && p.selection_count() == 1 && !p.selection_cleared);
 		p.destroy();
+	};
+}
+
+fn void test_editor_clipboard_commands_and_routing()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-clipboard");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "clip.c3", "alpha\nbeta\ngamma");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.selection_anchor = 0;
+		card.cursor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(!changed);
+		assert(p.clipboard.compare_to("alpha") == 0);
+
+		card.selection_anchor = 6;
+		card.cursor = 10;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+X", &changed);
+		assert(changed);
+		assert(p.clipboard.compare_to("beta") == 0);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha\n\ngamma") == 0);
+		assert(card.cursor == 6 && card.selection_anchor == 6);
+		assert(card.dirty);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+V", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha\nbeta\ngamma") == 0);
+		assert(card.cursor == 10 && card.selection_anchor == 10);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+A", &changed);
+		assert(!changed);
+		assert(card.selection_anchor == 0 && card.cursor == card.buffer.length());
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(p.clipboard.compare_to("alpha\n") == 0);
+
+		card.selection_anchor = 7;
+		card.cursor = 7;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+X", &changed);
+		assert(changed);
+		assert(p.clipboard.compare_to("beta\n") == 0);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha\ngamma") == 0);
+		assert(card.cursor == 6 && card.selection_anchor == 6);
+
+		p.set_clipboard("x\r\ny");
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+V", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("x\nyalpha\ngamma") == 0);
+		assert(card.cursor == 3);
+	};
+}
+
+fn void test_editor_transaction_commit_marks_markdown_and_highlight()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-commit");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "note.md", "# Title\n");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		assert(card.view != null && card.highlight != null);
+		markdown::view_ensure(card.view, card.buffer, 200.0f, 8.0f, 16.0f, 16.0f);
+		card.highlight.ensure_parsed();
+		card.dirty = false;
+		card.highlight.dirty = false;
+		card.view.dirty = false;
+		card.cursor = card.buffer.length();
+		card.selection_anchor = card.cursor;
+		bool changed = false;
+		editor_test_helpers::type_editor_text(&p, &km, "x", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("# Title\nx") == 0);
+		assert(card.dirty);
+		assert(card.highlight.dirty);
+		assert(card.view.dirty);
+		assert(card.cursor == card.buffer.length());
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("# Title\n") == 0);
+		card.highlight.ensure_parsed();
+		card.view.dirty = false;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Y", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("# Title\nx") == 0);
+		assert(card.highlight.dirty);
+		assert(card.view.dirty);
+	};
+}
+
+fn void test_editor_keymap_rebind_and_typing_routes()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-keymap");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "keys.c3", "alpha beta");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.selection_anchor = 0;
+		card.cursor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(p.clipboard.compare_to("alpha") == 0);
+
+		assert(cfg.apply_json("{\"keymap\":{\"copy\":\"Ctrl+Shift+C\"}}", "", settings::SettingLayer.GLOBAL));
+		km.build(&cfg);
+		p.set_clipboard("unchanged");
+		card.selection_anchor = 0;
+		card.cursor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(p.clipboard.compare_to("unchanged") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Shift+C", &changed);
+		assert(p.clipboard.compare_to("alpha") == 0);
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::type_editor_text(&p, &km, "X", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xalpha beta") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha beta") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Y", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xalpha beta") == 0);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+End", &changed);
+		assert(card.cursor == card.buffer.length());
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Home", &changed);
+		assert(card.cursor == 0);
+	};
+}
+
+fn void test_editor_auto_pairs_and_line_ops_via_keyboard()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-pairs");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "pairs.c3", "");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		editor_test_helpers::type_editor_text(&p, &km, "(", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("()") == 0);
+		assert(card.cursor == 1 && card.selection_anchor == 1);
+		editor_test_helpers::press_editor_chord(&p, &km, "Backspace", &changed);
+		assert(changed);
+		assert(card.buffer.length() == 0 && card.cursor == 0);
+		editor_test_helpers::type_editor_text(&p, &km, "(", &changed);
+		editor_test_helpers::type_editor_text(&p, &km, "x", &changed);
+		editor_test_helpers::type_editor_text(&p, &km, ")", &changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("(x)") == 0);
+		assert(card.cursor == 3);
+		editor_test_helpers::type_editor_text(&p, &km, " ", &changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("(x) ") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Backspace", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("(x)") == 0);
+		assert(card.cursor == 3);
+	};
+}
+
+fn void test_editor_line_ops_through_keymap()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-lines");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "lines.c3", "A\nB\n");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Alt+Down", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("B\nA\n") == 0);
+		assert(card.cursor == 2);
+		editor_test_helpers::press_editor_chord(&p, &km, "Shift+Alt+Down", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("B\nA\nA\n") == 0);
+		assert(card.cursor == 4);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Shift+K", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("B\nA\n") == 0);
+		card.selection_anchor = 2;
+		card.cursor = 2;
+		editor_test_helpers::press_editor_chord(&p, &km, "Alt+Up", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("A\nB\n") == 0);
+	};
+}
+
+fn void test_editor_comment_and_join_shortcuts()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-comment");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "comments.c3", "foo bar");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+/", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("// foo bar") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+/", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("foo bar") == 0);
+	};
+}
+
+fn void test_editor_mouse_selection_clicks_and_autoscroll()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-mouse");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(
+			&p,
+			&tmp,
+			tmem,
+			"mouse.c3",
+			"alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12"
+		);
+		defer p.destroy();
+		FileCard* card = &p.cards[index];
+		card.rect = { .x = 100.0f, .y = 100.0f, .width = 240.0f, .height = 100.0f };
+		p.set_editor_metrics(editor::default_metrics());
+		EditorMetrics metrics = editor::default_metrics();
+
+		p.last_click_time = -1000.0;
+		RLVector2 pos = { 10.0f, 10.0f };
+		assert(p.register_click(1.0, pos) == 1);
+		assert(p.register_click(1.1, pos) == 2);
+		assert(p.register_click(1.2, pos) == 3);
+		assert(p.register_click(1.3, pos) == 3);
+		assert(p.register_click(2.0, pos) == 1);
+		assert(p.register_click(2.05, { 40.0f, 40.0f }) == 1);
+
+		p.select_editor_word(card, 2);
+		assert(card.selection_anchor == 0 && card.cursor == 5);
+		p.select_editor_line(card, 7);
+		assert(card.selection_anchor == 0 && card.cursor == card.buffer.line_start(1) - 1);
+		usz line1 = card.buffer.line_start(1);
+		p.select_editor_line(card, line1 + 2);
+		assert(card.selection_anchor == line1 && card.cursor == card.buffer.line_start(2) - 1);
+
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		Canvas canvas;
+		canvas.init();
+		canvas.camera = { .offset = { 0.0f, 0.0f }, .target = { 0.0f, 0.0f }, .rotation = 0.0f, .zoom = 1.0f };
+		canvas.target = canvas.camera;
+		p.external_reload = false;
+		p.editing = true;
+		p.focused = index;
+		p.selected = index;
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		Rect text     = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+		float click_x = text.x + 8.0f * metrics.char_width;
+		float click_y = text.y + metrics.line_height * 0.5f;
+		input::InputState previous;
+		previous.reset();
+		input::InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+		assert(current.move_mouse(click_x, click_y));
+		assert(current.set_mouse_button(rl::RLMouseButton.LEFT, true));
+		input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		p.update(&canvas, &km, false, metrics, false, null);
+		assert(card.selection_anchor == 0 && card.cursor == 8);
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		card.scroll = 0.0f;
+		card.scroll_x = 0.0f;
+		Rect text_after = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+		p.drag_editor_selection(
+			card,
+			metrics,
+			{ text_after.x + 20.0f, text_after.y + text_after.height + 40.0f },
+			0.05f
+		);
+		assert(card.scroll > 0.0f);
+		float scrolled = card.scroll;
+		p.drag_editor_selection(card, metrics, { text_after.x + 20.0f, text_after.y - 40.0f }, 0.05f);
+		assert(card.scroll < scrolled);
+		card.scroll = 0.0f;
+		card.scroll_x = 0.0f;
+		p.drag_editor_selection(
+			card,
+			metrics,
+			{ text_after.x + text_after.width + 80.0f, text_after.y + metrics.line_height * 0.5f },
+			0.05f
+		);
+		assert(card.scroll_x > 0.0f);
+	};
+}
+fn void test_editor_movement_shortcuts_and_selection()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-move");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "move.c3", "    foo bar\nsecond\n");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.cursor = 11;
+		card.selection_anchor = 11;
+		editor_test_helpers::press_editor_chord(&p, &km, "Home", &changed);
+		assert(card.cursor == 4 && card.selection_anchor == 4);
+		editor_test_helpers::press_editor_chord(&p, &km, "Home", &changed);
+		assert(card.cursor == 0 && card.selection_anchor == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Home", &changed);
+		assert(card.cursor == 4 && card.selection_anchor == 4);
+
+		card.cursor = 4;
+		card.selection_anchor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Shift+End", &changed);
+		assert(card.cursor == 11 && card.selection_anchor == 0);
+
+		card.cursor = 5;
+		card.selection_anchor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Shift+Ctrl+End", &changed);
+		assert(card.cursor == card.buffer.length() && card.selection_anchor == 5);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Home", &changed);
+		assert(card.cursor == 0 && card.selection_anchor == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+End", &changed);
+		assert(card.cursor == card.buffer.length() && card.selection_anchor == card.buffer.length());
+
+		card.cursor = 16;
+		card.selection_anchor = 16;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Right", &changed);
+		assert(card.cursor == 18);
+		editor_test_helpers::press_editor_chord(&p, &km, "PageUp", &changed);
+		assert(card.cursor < 18);
 	};
 }

@@ -1323,3 +1323,23 @@ fn void test_section_header_color_contrast() @test
 		}
 	};
 }
+fn void test_editor_page_includes_auto_closing_pairs()
+{
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		p.show();
+		p.set_page(settings::SettingPage.EDITOR);
+		bool found = false;
+		for (sz i = 0; i < p.rows.len(); i++)
+		{
+			if (p.rows[i].kind == RowKind.SETTING && p.rows[i].setting == settings::SettingId.EDITOR_AUTO_CLOSING_PAIRS)
+			{
+				found = true;
+			}
+		}
+		assert(found);
+		p.destroy();
+	};
+}

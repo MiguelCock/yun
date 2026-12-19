@@ -89,12 +89,12 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 	bool handled = false;
 	double now   = rl::get_time();
 	if (completion::completion_is_open()) completion::completion_close();
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		(void)self.vim_state.handle(card.buffer, card.history, &card.cursor, &card.selection_anchor, 27, now);
 		handled = true;
 	}
-	else if (ctrl_down() && rl::is_key_pressed(rl::RLKeyboardKey.R))
+	else if (ctrl_down() && input::key_pressed(rl::RLKeyboardKey.R))
 	{
 		if (self.vim_state.handle(card.buffer, card.history, &card.cursor, &card.selection_anchor, 18, now))
 		{
@@ -104,7 +104,7 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 	}
 	else
 	{
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			if (codepoint >= 32 && codepoint <= 126)
@@ -123,7 +123,7 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 				}
 				if (self.vim_state.mode == vim::Mode.INSERT) break;
 			}
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 	}
 
@@ -136,6 +136,35 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 	{
 		self.reveal_focused(metrics);
 	}
+}
+
+fn bool editor_command_is_move(commands::CommandId id)
+{
+	switch (id)
+	{
+		case commands::CommandId.CURSOR_LEFT:
+		case commands::CommandId.CURSOR_RIGHT:
+		case commands::CommandId.CURSOR_UP:
+		case commands::CommandId.CURSOR_DOWN:
+		case commands::CommandId.CURSOR_WORD_LEFT:
+		case commands::CommandId.CURSOR_WORD_RIGHT:
+		case commands::CommandId.LINE_START:
+		case commands::CommandId.LINE_END:
+		case commands::CommandId.PAGE_UP:
+		case commands::CommandId.PAGE_DOWN:
+		case commands::CommandId.DOCUMENT_START:
+		case commands::CommandId.DOCUMENT_END:
+			return true;
+		default:
+			return false;
+	}
+}
+
+fn bool editor_keymap_pressed(keymap::Keymap* keymap, commands::CommandId id)
+{
+	if (editor_command_is_move(id)) return keymap.pressed_move((int)id, commands::CTX_EDIT);
+	if (commands::command_def(id).repeat) return keymap.pressed_repeat((int)id, commands::CTX_EDIT);
+	return keymap.pressed((int)id, commands::CTX_EDIT);
 }
 
 fn void Project.handle_keyboard(
@@ -153,9 +182,6 @@ fn void Project.handle_keyboard(
 	if (!card) return;
 
 	PieceTable* table = card.buffer;
-	History* history  = card.history;
-	double now        = rl::get_time();
-	bool changed      = false;
 
 	if (completion::completion_is_open())
 	{
@@ -167,7 +193,7 @@ fn void Project.handle_keyboard(
 		if (keymap.pressed_repeat(
 			(int)commands::CommandId.COMPLETION_PREV,
 			commands::CTX_COMPLETION
-		) || (ctrl_down() && rl::is_key_pressed(rl::RLKeyboardKey.P)))
+		) || (ctrl_down() && input::key_pressed(rl::RLKeyboardKey.P)))
 		{
 			completion::completion_move(-1);
 			return;
@@ -175,7 +201,7 @@ fn void Project.handle_keyboard(
 		if (keymap.pressed_repeat(
 			(int)commands::CommandId.COMPLETION_NEXT,
 			commands::CTX_COMPLETION
-		) || (ctrl_down() && rl::is_key_pressed(rl::RLKeyboardKey.N)))
+		) || (ctrl_down() && input::key_pressed(rl::RLKeyboardKey.N)))
 		{
 			completion::completion_move(1);
 			return;
@@ -183,7 +209,7 @@ fn void Project.handle_keyboard(
 		if (keymap.pressed_repeat(
 			(int)commands::CommandId.COMPLETION_ACCEPT,
 			commands::CTX_COMPLETION
-		) || rl::is_key_pressed(rl::RLKeyboardKey.TAB) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.TAB))
+		) || input::key_pressed(rl::RLKeyboardKey.TAB) || input::key_pressed_repeat(rl::RLKeyboardKey.TAB))
 		{
 			if (self.completion_accept_cmd(metrics) && out_changed) *out_changed = true;
 			return;
@@ -194,9 +220,16 @@ fn void Project.handle_keyboard(
 	{
 		if (self.vim_state.mode == vim::Mode.INSERT)
 		{
-			if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+			if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 			{
-				(void)self.vim_state.handle(card.buffer, card.history, &card.cursor, &card.selection_anchor, 27, now);
+				(void)self.vim_state.handle(
+					card.buffer,
+					card.history,
+					&card.cursor,
+					&card.selection_anchor,
+					27,
+					rl::get_time()
+				);
 				self.reveal_focused(metrics);
 				return;
 			}
@@ -210,60 +243,65 @@ fn void Project.handle_keyboard(
 
 	if (keymap.pressed((int)commands::CommandId.EXIT_EDITOR, commands::CTX_EDIT))
 	{
-		self.focused = -1;
+		self.editor_exit();
 		return;
 	}
 
-	if (keymap.pressed((int)commands::CommandId.UNDO, commands::CTX_EDIT))
-	{
-		if (self.editor_undo()) changed = true;
-	}
 	if (keymap.pressed(
-		(int)commands::CommandId.REDO,
+		(int)commands::CommandId.FIND,
 		commands::CTX_EDIT
-	) || (ctrl_down() && shift_down() && rl::is_key_pressed(rl::RLKeyboardKey.Z)))
+	) || keymap.pressed((int)commands::CommandId.REPLACE, commands::CTX_EDIT))
 	{
-		if (self.editor_redo()) changed = true;
+		while (input::char_pressed() != 0)
+		{
+		}
+		return;
 	}
 
-	if (keymap.pressed_repeat((int)commands::CommandId.NEWLINE, commands::CTX_EDIT))
+	if (keymap.pressed((int)commands::CommandId.TOGGLE_PREVIEW, commands::CTX_EDIT))
 	{
-		if (self.editor_newline()) changed = true;
+		if (self.focused >= 0) self.toggle_preview(self.focused);
+		while (input::char_pressed() != 0)
+		{
+		}
+		return;
 	}
-	if (keymap.pressed_repeat((int)commands::CommandId.INDENT, commands::CTX_EDIT))
+
+	bool command_consumed = false;
+	bool command_changed  = false;
+	for (usz i = 0; i < commands::command_count(); i++)
 	{
-		if (self.editor_indent()) changed = true;
+		commands::CommandId id   = (commands::CommandId)i;
+		commands::CommandDef def = commands::command_def(id);
+		if ((def.contexts & commands::CTX_EDIT) == 0) continue;
+		if (id == commands::CommandId.FIND || id == commands::CommandId.REPLACE
+			|| id == commands::CommandId.EXIT_EDITOR
+			|| id == commands::CommandId.TOGGLE_PREVIEW) continue;
+		if (!editor_keymap_pressed(keymap, id)) continue;
+		EditorCommandResult result = self.apply_editor_command(id, metrics);
+		if (result.handled)
+		{
+			command_consumed = true;
+			command_changed = result.changed;
+			break;
+		}
 	}
-	if (keymap.pressed_repeat((int)commands::CommandId.OUTDENT, commands::CTX_EDIT))
+
+	if (command_consumed)
 	{
-		if (self.editor_outdent()) changed = true;
-	}
-	if (keymap.pressed_repeat((int)commands::CommandId.DELETE_BACK, commands::CTX_EDIT))
-	{
-		if (self.editor_delete(true)) changed = true;
-	}
-	if (keymap.pressed_repeat((int)commands::CommandId.DELETE_FORWARD, commands::CTX_EDIT))
-	{
-		if (self.editor_delete(false)) changed = true;
-	}
-	if (keymap.pressed_repeat((int)commands::CommandId.DELETE_WORD_BACK, commands::CTX_EDIT))
-	{
-		if (self.editor_delete_word(true)) changed = true;
-	}
-	if (keymap.pressed_repeat((int)commands::CommandId.DELETE_WORD_FORWARD, commands::CTX_EDIT))
-	{
-		if (self.editor_delete_word(false)) changed = true;
+		while (input::char_pressed() != 0)
+		{
+		}
+		if (completion::completion_is_open()) completion::completion_refilter(table, card.cursor);
+		if (command_changed && out_changed) *out_changed = true;
+		return;
 	}
 
 	if (!ctrl_down())
 	{
-		usz start = 0;
-		usz end   = 0;
-		editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
-
 		char[64] typed;
 		usz typed_len = 0;
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			if (codepoint >= 32 && codepoint != 127)
@@ -276,115 +314,36 @@ fn void Project.handle_keyboard(
 					typed_len += (usz)count;
 				}
 			}
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 		if (typed_len > 0)
 		{
-			String text = (String)typed[0:typed_len];
-			card.cursor = history.replace(table, start, end - start, text, now);
-			card.selection_anchor = card.cursor;
-			changed = true;
-			if (!completion::completion_is_open())
+			String text        = (String)typed[0:typed_len];
+			bool typed_changed = self.editor_type_text(text, metrics);
+			if (typed_changed)
 			{
-				String[] triggers = lsp::lsp_completion_triggers((String)card.path);
-				for (usz t = 0; t < triggers.len; t++)
+				if (out_changed) *out_changed = true;
+				if (!completion::completion_is_open())
 				{
-					if (text.ends_with(triggers[t]))
+					String[] triggers = lsp::lsp_completion_triggers((String)card.path);
+					for (usz t = 0; t < triggers.len; t++)
 					{
-						completion::completion_request((String)card.path, table, card.cursor, 2, triggers[t]);
-						break;
+						if (text.ends_with(triggers[t]))
+						{
+							completion::completion_request((String)card.path, table, card.cursor, 2, triggers[t]);
+							break;
+						}
 					}
 				}
 			}
 		}
 	}
-
-	bool any_move = false;
-	if (keymap.pressed_move((int)commands::CommandId.CURSOR_LEFT, commands::CTX_EDIT))
+	else
 	{
-		self.editor_move(EditorMove.LEFT, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.CURSOR_RIGHT, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.RIGHT, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.CURSOR_UP, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.UP, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.CURSOR_DOWN, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.DOWN, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.CURSOR_WORD_LEFT, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.WORD_LEFT, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.CURSOR_WORD_RIGHT, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.WORD_RIGHT, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.LINE_START, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.LINE_START, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.LINE_END, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.LINE_END, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.PAGE_UP, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.PAGE_UP, metrics);
-		any_move = true;
-	}
-	if (keymap.pressed_move((int)commands::CommandId.PAGE_DOWN, commands::CTX_EDIT))
-	{
-		self.editor_move(EditorMove.PAGE_DOWN, metrics);
-		any_move = true;
-	}
-	if (shift_down() && !any_move)
-	{
-		bool fallback_move  = false;
-		EditorMove fallback = EditorMove.LEFT;
-		if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.LEFT))
+		while (input::char_pressed() != 0)
 		{
-			fallback = EditorMove.LEFT;
-			fallback_move = true;
-		}
-		else if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
-		{
-			fallback = EditorMove.RIGHT;
-			fallback_move = true;
-		}
-		else if (rl::is_key_pressed(rl::RLKeyboardKey.UP) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.UP))
-		{
-			fallback = EditorMove.UP;
-			fallback_move = true;
-		}
-		else if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.DOWN))
-		{
-			fallback = EditorMove.DOWN;
-			fallback_move = true;
-		}
-		if (fallback_move)
-		{
-			self.editor_move_select(fallback, metrics, true);
 		}
 	}
 
 	if (completion::completion_is_open()) completion::completion_refilter(table, card.cursor);
-
-	if (changed)
-	{
-		self.finish_edit(metrics);
-		if (out_changed) *out_changed = true;
-	}
 }

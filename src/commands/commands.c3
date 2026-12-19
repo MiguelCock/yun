@@ -144,6 +144,15 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.LINE_END:
 		case CommandId.PAGE_UP:
 		case CommandId.PAGE_DOWN:
+		case CommandId.DOCUMENT_START:
+		case CommandId.DOCUMENT_END:
+		case CommandId.MOVE_LINE_UP:
+		case CommandId.MOVE_LINE_DOWN:
+		case CommandId.DUPLICATE_LINE:
+		case CommandId.DELETE_LINE:
+		case CommandId.TOGGLE_COMMENT:
+		case CommandId.TOGGLE_BLOCK_COMMENT:
+		case CommandId.JOIN_LINES:
 		case CommandId.EXIT_EDITOR:
 		case CommandId.COMPLETION_NEXT:
 		case CommandId.COMPLETION_PREV:

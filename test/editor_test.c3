@@ -7,6 +7,7 @@ import std::math;
 import yun::card;
 import yun::highlight;
 import yun::lsp;
+import yun::language;
 import yun::markdown;
 import yun::test_support;
 import yun::text;
@@ -1041,4 +1042,594 @@ fn void test_region_at_disables_hidden_title_buttons()
 	assert(region_at(&card, { 205.0f, 10.0f }, metrics, camera, false) == CardRegion.TITLE);
 	assert(region_at(&card, { 230.0f, 10.0f }, metrics, camera, true) == CardRegion.MINIMIZE);
 	assert(region_at(&card, { 230.0f, 10.0f }, metrics, camera, false) == CardRegion.TITLE);
+}
+
+fn void test_auto_pairs_table()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		EditorSettings es = settings();
+		es.auto_closing_pairs = true;
+		es.auto_indent = true;
+		es.indent_spaces = true;
+		es.indent_width = 4;
+		String[] opens  = { "(", "[", "{", "\"", "'", "`" };
+		String[] closes = { ")", "]", "}", "\"", "'", "`" };
+		for (usz i = 0; i < opens.len; i++)
+		{
+			PieceTable t;
+			History h;
+			t.init_from_buffer(tmem, "");
+			h.init(tmem);
+			usz cursor          = 0;
+			usz anchor          = 0;
+			TypeResult open_res = type_text(&t, &h, &cursor, &anchor, opens[i], es, tmem, 1.0);
+			assert(open_res.handled && open_res.changed);
+			assert(t.slice(0, t.length(), tmem).compare_to(string::format(tmem, "%s%s", opens[i], closes[i])) == 0);
+			assert(cursor == 1 && anchor == 1);
+			TypeResult inner_res = type_text(&t, &h, &cursor, &anchor, "x", es, tmem, 1.1);
+			assert(inner_res.changed);
+			assert(t.slice(0, t.length(), tmem).compare_to(string::format(tmem, "%sx%s", opens[i], closes[i])) == 0);
+			TypeResult close_res = type_text(&t, &h, &cursor, &anchor, closes[i], es, tmem, 1.2);
+			assert(close_res.handled && !close_res.changed);
+			assert(t.slice(0, t.length(), tmem).compare_to(string::format(tmem, "%sx%s", opens[i], closes[i])) == 0);
+			assert(cursor == 3 && anchor == 3);
+			t.destroy();
+			h.free();
+		}
+	};
+}
+
+fn void test_auto_pairs_smart_quotes_and_wrap()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		EditorSettings es = settings();
+		es.auto_closing_pairs = true;
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "don");
+		h.init(tmem);
+		usz cursor = 3;
+		usz anchor = 3;
+		(void)type_text(&t, &h, &cursor, &anchor, "'", es, tmem, 1.0);
+		assert(t.slice(0, t.length(), tmem).compare_to("don'") == 0);
+		assert(cursor == 4);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "a\\");
+		h.init(tmem);
+		cursor = 2;
+		anchor = 2;
+		(void)type_text(&t, &h, &cursor, &anchor, "\"", es, tmem, 1.0);
+		assert(t.slice(0, t.length(), tmem).compare_to("a\\\"") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "foo bar");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 3;
+		TypeResult wrapped = type_text(&t, &h, &cursor, &anchor, "(", es, tmem, 1.0);
+		assert(wrapped.changed);
+		assert(t.slice(0, t.length(), tmem).compare_to("(foo) bar") == 0);
+		assert(anchor == 1 && cursor == 4);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "");
+		h.init(tmem);
+		cursor = 0;
+		anchor = 0;
+		(void)type_text(&t, &h, &cursor, &anchor, "\"", es, tmem, 1.0);
+		(void)type_text(&t, &h, &cursor, &anchor, "x", es, tmem, 1.1);
+		TypeResult skip = type_text(&t, &h, &cursor, &anchor, "\"", es, tmem, 1.2);
+		assert(!skip.changed);
+		assert(t.slice(0, t.length(), tmem).compare_to("\"x\"") == 0);
+		assert(cursor == 3);
+		t.destroy();
+		h.free();
+	};
+}
+
+fn void test_auto_pairs_disabled_and_backspace()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		EditorSettings es = settings();
+		es.auto_closing_pairs = false;
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "");
+		h.init(tmem);
+		usz cursor = 0;
+		usz anchor = 0;
+		(void)type_text(&t, &h, &cursor, &anchor, "(", es, tmem, 1.0);
+		(void)type_text(&t, &h, &cursor, &anchor, ")", es, tmem, 1.1);
+		assert(t.slice(0, t.length(), tmem).compare_to("()") == 0);
+		assert(cursor == 2);
+		t.destroy();
+		h.free();
+
+		es.auto_closing_pairs = true;
+		t.init_from_buffer(tmem, "()");
+		h.init(tmem);
+		cursor = 1;
+		anchor = 1;
+		assert(delete_edit(&t, &h, &cursor, &anchor, true, true, 1.0));
+		assert(t.length() == 0 && cursor == 0 && anchor == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "''");
+		h.init(tmem);
+		cursor = 1;
+		anchor = 1;
+		assert(delete_edit(&t, &h, &cursor, &anchor, true, true, 1.0));
+		assert(t.length() == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "(]");
+		h.init(tmem);
+		cursor = 1;
+		anchor = 1;
+		assert(delete_edit(&t, &h, &cursor, &anchor, true, true, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("]") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "()");
+		h.init(tmem);
+		cursor = 1;
+		anchor = 1;
+		assert(delete_edit(&t, &h, &cursor, &anchor, true, false, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to(")") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "aé");
+		h.init(tmem);
+		cursor = t.length();
+		anchor = cursor;
+		assert(delete_edit(&t, &h, &cursor, &anchor, true, true, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("a") == 0);
+		assert(cursor == 1);
+		t.destroy();
+		h.free();
+	};
+}
+
+fn void test_text_normalization_and_utf8()
+{
+	@pool()
+	{
+		assert(normalize_newlines("a\r\nb\rc\nd", tmem).compare_to("a\nb\nc\nd") == 0);
+		test_support::reset_editor();
+		defer test_support::reset_editor();
+		EditorSettings es = settings();
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "");
+		h.init(tmem);
+		usz cursor = 0;
+		usz anchor = 0;
+		(void)type_text(&t, &h, &cursor, &anchor, "é", es, tmem, 1.0);
+		assert(t.length() == 2 && cursor == 2);
+		assert(t.slice(0, t.length(), tmem).compare_to("é") == 0);
+		t.destroy();
+		h.free();
+	};
+}
+
+fn void test_smart_home()
+{
+	@pool()
+	{
+		PieceTable t;
+		t.init_from_buffer(tmem, "    foo\nbar\n\n  baz");
+		usz line = t.line_of(5);
+		assert(smart_home(&t, 7) == 4);
+		assert(smart_home(&t, 4) == 0);
+		assert(smart_home(&t, 0) == 4);
+		assert(smart_home(&t, t.line_start(1)) == t.line_start(1));
+		assert(smart_home(&t, t.line_start(1) + 2) == t.line_start(1));
+		assert(smart_home(&t, t.line_start(2)) == t.line_start(2));
+		usz baz_line = t.line_start(3);
+		assert(smart_home(&t, baz_line + 5) == baz_line + 2);
+		assert(smart_home(&t, baz_line + 2) == baz_line);
+		(void)line;
+		t.destroy();
+	};
+}
+
+fn void test_newline_pairs_and_brackets()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		EditorSettings es = settings();
+		es.auto_closing_pairs = true;
+		es.auto_indent = true;
+		es.indent_spaces = true;
+		es.indent_width = 4;
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "{}");
+		h.init(tmem);
+		usz cursor = 1;
+		usz anchor = 1;
+		assert(newline_edit(&t, &h, &cursor, &anchor, es, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("{\n    \n}") == 0);
+		assert(cursor == 6);
+		t.destroy();
+		h.free();
+
+		es.indent_spaces = false;
+		t.init_from_buffer(tmem, "  {}");
+		h.init(tmem);
+		cursor = 3;
+		anchor = 3;
+		assert(newline_edit(&t, &h, &cursor, &anchor, es, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("  {\n  \t\n  }") == 0);
+		assert(cursor == 7);
+		t.destroy();
+		h.free();
+
+		es.auto_closing_pairs = false;
+		es.indent_spaces = true;
+		t.init_from_buffer(tmem, "{}");
+		h.init(tmem);
+		cursor = 1;
+		anchor = 1;
+		assert(newline_edit(&t, &h, &cursor, &anchor, es, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("{\n    }") == 0);
+		t.destroy();
+		h.free();
+
+		es.auto_indent = false;
+		t.init_from_buffer(tmem, "{}");
+		h.init(tmem);
+		cursor = 1;
+		anchor = 1;
+		assert(newline_edit(&t, &h, &cursor, &anchor, es, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("{\n}") == 0);
+		assert(cursor == 2);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "\"\"");
+		h.init(tmem);
+		es.auto_closing_pairs = true;
+		es.auto_indent = true;
+		es.indent_spaces = true;
+		cursor = 1;
+		anchor = 1;
+		assert(newline_edit(&t, &h, &cursor, &anchor, es, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("\"\n\"") == 0);
+		t.destroy();
+		h.free();
+	};
+}
+
+fn void test_smart_closing_brace_outdent()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		EditorSettings es = settings();
+		es.auto_closing_pairs = true;
+		es.auto_indent = true;
+		es.indent_spaces = true;
+		es.indent_width = 4;
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "        ");
+		h.init(tmem);
+		usz cursor   = t.length();
+		usz anchor   = cursor;
+		TypeResult r = type_text(&t, &h, &cursor, &anchor, "}", es, tmem, 1.0);
+		assert(r.changed);
+		assert(t.slice(0, t.length(), tmem).compare_to("    }") == 0);
+		assert(cursor == 5);
+		t.destroy();
+		h.free();
+	};
+}
+
+fn void test_indent_outdent_selection_and_undo()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "a\n  b\n\nc");
+		h.init(tmem);
+		usz anchor = 0;
+		usz cursor = t.length();
+		assert(indent_edit(&t, &h, &cursor, &anchor, true, 2, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("  a\n    b\n\n  c") == 0);
+		assert(anchor == 2);
+		assert(cursor == t.length());
+		assert(outdent_edit(&t, &h, &cursor, &anchor, true, 2, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("a\n  b\n\nc") == 0);
+		assert(h.commands.len() == 2);
+		usz undo_cursor = cursor;
+		assert(h.undo(&t, &undo_cursor));
+		assert(t.slice(0, t.length(), tmem).compare_to("  a\n    b\n\n  c") == 0);
+		assert(h.undo(&t, &undo_cursor));
+		assert(t.slice(0, t.length(), tmem).compare_to("a\n  b\n\nc") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "\ta\n\t\tb");
+		h.init(tmem);
+		anchor = 0;
+		cursor = t.length();
+		assert(outdent_edit(&t, &h, &cursor, &anchor, false, 4, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("a\n\tb") == 0);
+		assert(indent_edit(&t, &h, &cursor, &anchor, false, 4, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("\ta\n\t\tb") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "abc");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(indent_edit(&t, &h, &cursor, &anchor, false, 4, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("\tabc") == 0);
+		assert(cursor == 1 && anchor == 1);
+		assert(outdent_edit(&t, &h, &cursor, &anchor, false, 4, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("abc") == 0);
+		assert(cursor == 0 && anchor == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "    x");
+		h.init(tmem);
+		anchor = 5;
+		cursor = 5;
+		assert(outdent_edit(&t, &h, &cursor, &anchor, true, 4, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("x") == 0);
+		assert(cursor == 1 && anchor == 1);
+		t.destroy();
+		h.free();
+	};
+}
+
+fn void test_line_move_duplicate_delete_join()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "A\nB\nC");
+		h.init(tmem);
+		usz anchor = 3;
+		usz cursor = 3;
+		assert(move_lines_up(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("B\nA\nC") == 0);
+		assert(cursor == 1 && anchor == 1);
+		assert(move_lines_down(&t, &h, &cursor, &anchor, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("A\nB\nC") == 0);
+		assert(cursor == 3 && anchor == 3);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\nB\nC\nD");
+		h.init(tmem);
+		anchor = t.line_start(1);
+		cursor = t.line_start(2) + 1;
+		assert(move_lines_up(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("B\nC\nA\nD") == 0);
+		assert(anchor == 0 && cursor == 3);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\nB");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(!move_lines_up(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(move_lines_down(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("B\nA") == 0);
+		assert(cursor == 2);
+		assert(!move_lines_down(&t, &h, &cursor, &anchor, tmem, 2.0));
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\nB\nC");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(duplicate_lines(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("A\nA\nB\nC") == 0);
+		assert(cursor == 2 && anchor == 2);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\nB\nC");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 3;
+		assert(duplicate_lines(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("A\nB\nA\nB\nC") == 0);
+		assert(anchor == 4 && cursor == 7);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\nB");
+		h.init(tmem);
+		anchor = 3;
+		cursor = 3;
+		assert(duplicate_lines(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("A\nB\nB") == 0);
+		assert(cursor == 5 && anchor == 5);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(!duplicate_lines(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(!delete_lines(&t, &h, &cursor, &anchor, 1.0));
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\nB\nC");
+		h.init(tmem);
+		anchor = 3;
+		cursor = 3;
+		assert(delete_lines(&t, &h, &cursor, &anchor, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("A\nC") == 0);
+		assert(cursor == 2 && anchor == 2);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\nB");
+		h.init(tmem);
+		anchor = 3;
+		cursor = 3;
+		assert(delete_lines(&t, &h, &cursor, &anchor, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("A") == 0);
+		assert(cursor == 1);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "A\n");
+		h.init(tmem);
+		anchor = 2;
+		cursor = 2;
+		assert(delete_lines(&t, &h, &cursor, &anchor, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("A") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "foo\n    bar\nbaz");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(join_lines(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("foo bar\nbaz") == 0);
+		assert(cursor == 7);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "foo(\n  bar\n)");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(join_lines(&t, &h, &cursor, &anchor, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("foo(bar\n)") == 0);
+		anchor = 0;
+		cursor = 0;
+		assert(join_lines(&t, &h, &cursor, &anchor, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("foo(bar)") == 0);
+		assert(cursor == 8);
+		assert(!join_lines(&t, &h, &cursor, &anchor, tmem, 3.0));
+		t.destroy();
+		h.free();
+	};
+}
+
+fn void test_line_and_block_comment_toggle()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		Language[] langs = {
+			Language.C3,
+			Language.CPP,
+			Language.PYTHON,
+			Language.SQL,
+			Language.LUA,
+			Language.YAML,
+			Language.JULIA,
+			Language.NIM,
+		};
+		String[] prefixes = { "//", "//", "#", "--", "--", "#", "#", "#" };
+		for (usz i = 0; i < langs.len; i++)
+		{
+			PieceTable t;
+			History h;
+			t.init_from_buffer(tmem, "  one\n  two");
+			h.init(tmem);
+			usz anchor = 0;
+			usz cursor = t.length();
+			assert(toggle_line_comment(&t, &h, &cursor, &anchor, langs[i], tmem, 1.0));
+			String[] lines = {
+				string::format(tmem, "  %s one", prefixes[i]),
+				string::format(tmem, "  %s two", prefixes[i]),
+			};
+			assert(t.slice(0, t.length(), tmem).compare_to(string::format(tmem, "%s\n%s", lines[0], lines[1])) == 0);
+			assert(toggle_line_comment(&t, &h, &cursor, &anchor, langs[i], tmem, 2.0));
+			assert(t.slice(0, t.length(), tmem).compare_to("  one\n  two") == 0);
+			t.destroy();
+			h.free();
+		}
+
+		PieceTable t;
+		History h;
+		t.init_from_buffer(tmem, "a\nb");
+		h.init(tmem);
+		usz anchor = 0;
+		usz cursor = t.length();
+		assert(toggle_line_comment(&t, &h, &cursor, &anchor, Language.HTML, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("<!--a\nb-->") == 0);
+		assert(toggle_line_comment(&t, &h, &cursor, &anchor, Language.HTML, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("a\nb") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "selector");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(toggle_line_comment(&t, &h, &cursor, &anchor, Language.CSS, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("/*selector*/") == 0);
+		assert(toggle_block_comment(&t, &h, &cursor, &anchor, Language.CSS, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("selector") == 0);
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "foo bar");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 7;
+		assert(toggle_block_comment(&t, &h, &cursor, &anchor, Language.C3, tmem, 1.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("/*foo bar*/") == 0);
+		assert(anchor == 2 && cursor == 9);
+		assert(toggle_block_comment(&t, &h, &cursor, &anchor, Language.C3, tmem, 2.0));
+		assert(t.slice(0, t.length(), tmem).compare_to("foo bar") == 0);
+		assert(anchor == 2 && cursor == 9);
+		assert(!toggle_block_comment(&t, &h, &cursor, &anchor, Language.PYTHON, tmem, 3.0));
+		assert(!toggle_line_comment(&t, &h, &cursor, &anchor, Language.NONE, tmem, 4.0));
+		t.destroy();
+		h.free();
+
+		t.init_from_buffer(tmem, "");
+		h.init(tmem);
+		anchor = 0;
+		cursor = 0;
+		assert(!toggle_line_comment(&t, &h, &cursor, &anchor, Language.C3, tmem, 1.0));
+		assert(!toggle_block_comment(&t, &h, &cursor, &anchor, Language.C3, tmem, 1.0));
+		t.destroy();
+		h.free();
+	};
 }

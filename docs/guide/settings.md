@@ -28,9 +28,9 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
 
 - `app` — theme, UI font/scale, corner radius, icon themes, top-bar position,
   animations, external reload, sleep-editors, submodule scanning.
-- `editor` — font size/family, line height, padding, indentation, caret blink,
-  scroll margins, wheel lines, line numbers, Vim mode, autosave, undo budget,
-  large-file highlighting limit.
+- `editor` — font size/family, line height, padding, indentation, auto-indent,
+  auto-closing pairs, caret blink, scroll margins, wheel lines, line numbers,
+  Vim mode, autosave, undo budget, large-file highlighting limit.
 - `canvas` — zoom limits/step, pan/zoom smoothing, inertia, drag threshold,
   grid spacing (`grid_cell`, default `64`, range `16`–`512`) and element sizes
   in screen pixels (`grid_line_width` default `1.0`, range `0.25`–`8.0`;

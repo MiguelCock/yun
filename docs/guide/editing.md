@@ -18,14 +18,31 @@ reload it or keep your buffer.
 
 ## Editing keys
 
-- Caret: arrow keys, `Home`/`End`, `PageUp`/`PageDown`
+- Caret: arrow keys, smart `Home`/`End` (toggle the first non-whitespace column),
+  `Ctrl+Home`/`Ctrl+End` (document bounds), `PageUp`/`PageDown`
 - Word movement: `Ctrl+Left` / `Ctrl+Right`
-- Selection: `Shift` + movement keys
+- Selection: `Shift` + movement keys, `Shift`+click in the editor, double-click
+  for a word, triple-click for a line; dragging near an edge auto-scrolls
 - Word deletion: `Ctrl+Backspace` / `Ctrl+Delete`
-- Indent/outdent: `Tab` / `Shift+Tab`
+- Indent/outdent: `Tab` / `Shift+Tab` (single line or all selected lines)
 - Undo/redo: `Ctrl+Z` / `Ctrl+Y`
 - Copy/cut/paste/select all: `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+A`
+- Line operations: `Alt+Up` / `Alt+Down` move, `Shift+Alt+Down` duplicate,
+  `Ctrl+Shift+K` delete, `Alt+J` join lines
+- Comments: `Ctrl+/` toggles line comments using the language's token
+  (`//`, `#`, `--`, `%`, or a block-comment fallback such as `<!-- -->`);
+  `Shift+Alt+A` toggles block comments when the language has them
 - Find/replace in file: `Ctrl+F` / `Ctrl+H`
+
+`editor.auto_closing_pairs` (on by default) inserts matching `()` `[]` `{}`
+`""` `''` and backticks, skips over an existing closer, wraps selections,
+deletes adjacent pairs with `Backspace`, and expands an indented block when
+pressing `Enter` between bracket pairs. Quotes only auto-close in opening
+contexts, so apostrophes and escaped quotes stay literal. Toggle it in Settings
+or config when you prefer raw typing.
+
+Copying or cutting with no selection uses the current line. Pasting normalizes
+`CRLF`/`CR` line endings to `LF`.
 
 ## Syntax highlighting
 
