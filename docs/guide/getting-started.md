@@ -55,8 +55,9 @@ c3c run -- /path/to/project
 4. Press `Esc` to return to canvas navigation.
 5. Save with `Ctrl+S`.
 
-The canvas layout, camera, open console sessions, and command history are stored
-in `.yun/workspace.json` inside the project. Yun also writes disposable import
+The canvas layout, camera, open console sessions (including per-session cwd and
+terminal titles), and command history are stored in `.yun/workspace.json` inside
+the project. Yun also writes disposable import
 and symbol caches under `.yun/cache/`, and a recovery journal while dirty
 buffers exist.
 

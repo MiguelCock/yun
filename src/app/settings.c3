@@ -75,6 +75,7 @@ fn void set_console_settings(config::Config* config)
 		.persist_history = config.settings.get_bool(settings::SettingId.CONSOLE_PERSIST_HISTORY),
 		.restore_sessions = config.settings.get_bool(settings::SettingId.CONSOLE_RESTORE_SESSIONS),
 		.pty = config.settings.get_bool(settings::SettingId.CONSOLE_PTY),
+		.shell = config.settings.get_string(settings::SettingId.CONSOLE_SHELL),
 	};
 	console::set_settings(cs);
 }

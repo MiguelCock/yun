@@ -69,7 +69,8 @@ can be removed with `.yun/cache/`.
 
 ## Windows notes
 
-- Console commands use `cmd /C`; interactive terminals use ConPTY and `cmd.exe`.
+- Console fallback commands use `cmd /C`; interactive terminals use ConPTY and
+  auto-detect PowerShell, `pwsh`, or `cmd.exe` (override with `console.shell`).
 - The console code page is switched to UTF-8 (`chcp 65001`).
 - DPI scaling follows the monitor; `YUN_DEBUG_UI=1` prints the resolved scale.
 

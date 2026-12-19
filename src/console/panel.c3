@@ -10,6 +10,7 @@ const float DEFAULT_HEIGHT = 220.0f;
 const float MIN_HEIGHT     = 120.0f;
 const float HEADER_HEIGHT  = 30.0f;
 const float INPUT_HEIGHT   = 34.0f;
+const float PATH_HEIGHT    = 26.0f;
 const float PADDING        = 8.0f;
 const float RESIZE_GRAB    = 5.0f;
 const float BUTTON_WIDTH   = 54.0f;
@@ -22,6 +23,7 @@ const float TAB_WIDTH      = 112.0f;
 const float TAB_GAP        = 4.0f;
 const float NEW_TAB_WIDTH  = 26.0f;
 const int FIND_MAX_MATCHES = 1000;
+const int PATH_EDIT_MAX    = 512;
 
 struct ConsoleFindMatch
 {
@@ -78,6 +80,11 @@ struct ConsolePanel
 	int find_index;
 	int find_revision;
 	bool find_dirty;
+	bool path_editing;
+	bool path_select_all;
+	char[PATH_EDIT_MAX + 1] path_buf;
+	int path_len;
+	int path_cursor;
 }
 
 fn void ConsolePanel.init(&self)
@@ -118,6 +125,11 @@ fn void ConsolePanel.init(&self)
 	self.find_index = 0;
 	self.find_revision = -1;
 	self.find_dirty = false;
+	self.path_editing = false;
+	self.path_select_all = false;
+	self.path_buf[0] = 0;
+	self.path_len = 0;
+	self.path_cursor = 0;
 }
 
 fn void ConsolePanel.open(&self)
@@ -138,6 +150,8 @@ fn void ConsolePanel.close(&self)
 	self.find_open = false;
 	self.find_count = 0;
 	self.find_dirty = false;
+	self.path_editing = false;
+	self.path_select_all = false;
 }
 
 fn void ConsolePanel.apply_settings(&self, ConsoleSettings settings)
@@ -288,16 +302,29 @@ fn bool console_tab_close_at(ConsoleManager* manager, Rect header, RLVector2 mou
 	return mouse[0] >= tab.x + tab.width - close - ui::pxf(4.0f);
 }
 
+fn Rect ConsolePanel.path_rect(&self)
+{
+	Rect panel   = self.rect();
+	float header = ui::pxf(HEADER_HEIGHT);
+	return {
+		.x = panel.x + ui::pxf(PADDING),
+		.y = panel.y + header,
+		.width = panel.width - ui::pxf(PADDING) * 2.0f,
+		.height = ui::pxf(PATH_HEIGHT),
+	};
+}
+
 fn Rect ConsolePanel.output_rect(&self)
 {
 	Rect panel   = self.rect();
 	float header = ui::pxf(HEADER_HEIGHT);
+	float path   = ui::pxf(PATH_HEIGHT);
 	float input  = ui::pxf(INPUT_HEIGHT);
 	return {
 		.x = panel.x,
-		.y = panel.y + header,
+		.y = panel.y + header + path,
 		.width = panel.width,
-		.height = panel.height - header - input,
+		.height = panel.height - header - path - input,
 	};
 }
 
@@ -332,6 +359,7 @@ fn Rect ConsolePanel.button_rect(&self, ConsoleButton button)
 
 fn bool ConsolePanel.button_enabled(&self, ConsoleButton button, Console* console)
 {
+	if (console.terminal_active) return false;
 	switch (button)
 	{
 		case ConsoleButton.RUN:
@@ -340,7 +368,7 @@ fn bool ConsolePanel.button_enabled(&self, ConsoleButton button, Console* consol
 			return console.running();
 		case ConsoleButton.CLEAR:
 		case ConsoleButton.COPY:
-			return console.buffer.line_count() > 0;
+			return console.buffer.line_count() > 0 || console.terminal_active;
 		case ConsoleButton.COUNT:
 			return false;
 	}
@@ -389,15 +417,27 @@ fn void ConsolePanel.scroll_horizontal(&self, Console* console, EditorMetrics me
 	self.output_scroll_x = console_clamp_hscroll(self.output_scroll_x + delta, content, view);
 }
 
+fn int ConsolePanel.view_line_count(&self, Console* console)
+{
+	if (console.terminal_active) return console.terminal.logical_line_count();
+	return (int)console.buffer.line_count();
+}
+
+fn int ConsolePanel.visible_rows_for(&self, Console* console, EditorMetrics metrics)
+{
+	if (console.terminal_active) return terminal_rows(self.terminal_rect(), metrics);
+	return self.visible_rows(metrics);
+}
+
 fn int ConsolePanel.max_scroll(&self, Console* console, EditorMetrics metrics)
 {
-	return console_max_scroll((int)console.buffer.line_count(), self.visible_rows(metrics));
+	return console_max_scroll(self.view_line_count(console), self.visible_rows_for(console, metrics));
 }
 
 fn int ConsolePanel.scroll_for(&self, Console* console, EditorMetrics metrics)
 {
-	int lines           = (int)console.buffer.line_count();
-	int visible         = self.visible_rows(metrics);
+	int lines           = self.view_line_count(console);
+	int visible         = self.visible_rows_for(console, metrics);
 	ui::ScrollList list = console_scroll_state(lines, visible, self.scroll);
 	if (self.pinned) return list.max_scroll();
 	list.clamp();
@@ -406,8 +446,8 @@ fn int ConsolePanel.scroll_for(&self, Console* console, EditorMetrics metrics)
 
 fn void ConsolePanel.scroll_by(&self, Console* console, EditorMetrics metrics, int delta)
 {
-	int lines   = (int)console.buffer.line_count();
-	int visible = self.visible_rows(metrics);
+	int lines   = self.view_line_count(console);
+	int visible = self.visible_rows_for(console, metrics);
 	ui::ScrollList list = console_scroll_state(
 		lines,
 		visible,
@@ -416,4 +456,181 @@ fn void ConsolePanel.scroll_by(&self, Console* console, EditorMetrics metrics, i
 	list.scroll_by(delta);
 	self.scroll = list.scroll;
 	self.pinned = self.scroll >= list.max_scroll();
+}
+
+fn void ConsolePanel.clear_path_edit(&self)
+{
+	self.path_editing = false;
+	self.path_select_all = false;
+	self.path_len = 0;
+	self.path_cursor = 0;
+	self.path_buf[0] = 0;
+}
+
+fn void ConsolePanel.path_drop_selection(&self)
+{
+	if (!self.path_select_all) return;
+	self.path_select_all = false;
+	self.path_len = 0;
+	self.path_cursor = 0;
+	self.path_buf[0] = 0;
+}
+
+fn void ConsolePanel.start_path_edit(&self, Console* console)
+{
+	self.path_len = 0;
+	self.path_cursor = 0;
+	self.path_select_all = false;
+	@pool()
+	{
+		String display = console_display_cwd(tmem, console.root, console.cwd);
+		usz count      = display.len;
+		if (count > (usz)PATH_EDIT_MAX)
+		{
+			count = (usz)PATH_EDIT_MAX;
+			while (count > 0 && (((int)display[count] & 0xC0) == 0x80)) count--;
+		}
+		for (usz i = 0; i < count; i++) self.path_buf[i] = display[i];
+		self.path_len = (int)count;
+		self.path_buf[self.path_len] = 0;
+		self.path_cursor = self.path_len;
+	};
+	self.path_editing = true;
+	self.path_select_all = true;
+	console.clear_cwd_error();
+}
+
+fn String ConsolePanel.path_view(&self)
+{
+	return (String)self.path_buf[0:self.path_len];
+}
+
+fn void ConsolePanel.path_insert_codepoint(&self, int codepoint)
+{
+	if (codepoint < 32 || codepoint > 0x10FFFF) return;
+	self.path_drop_selection();
+	if (self.path_cursor < 0) self.path_cursor = 0;
+	if (self.path_cursor > self.path_len) self.path_cursor = self.path_len;
+	char[4] encoded;
+	int count = encode_utf8(codepoint, &encoded[0]);
+	if (self.path_len + count > PATH_EDIT_MAX) return;
+	for (int i = self.path_len; i > self.path_cursor; i--)
+	{
+		self.path_buf[i - 1 + count] = self.path_buf[i - 1];
+	}
+	for (int i = 0; i < count; i++) self.path_buf[self.path_cursor + i] = encoded[i];
+	self.path_len += count;
+	self.path_cursor += count;
+	self.path_buf[self.path_len] = 0;
+}
+
+fn void ConsolePanel.path_insert_string(&self, String text)
+{
+	for (usz i = 0; i < text.len;)
+	{
+		int b   = (int)text[i] & 0xFF;
+		int len = 1;
+		int cp  = b;
+		if (b >= 0xC2 && b <= 0xDF)
+		{
+			len = 2;
+			cp = b & 0x1F;
+		}
+		else if (b >= 0xE0 && b <= 0xEF)
+		{
+			len = 3;
+			cp = b & 0x0F;
+		}
+		else if (b >= 0xF0 && b <= 0xF4)
+		{
+			len = 4;
+			cp = b & 0x07;
+		}
+		if (i + (usz)len > text.len) len = 1;
+		for (int k = 1; k < len; k++) cp = (cp << 6) | ((int)text[i + (usz)k] & 0x3F);
+		self.path_insert_codepoint(cp);
+		i += (usz)len;
+	}
+}
+
+fn void ConsolePanel.path_backspace(&self)
+{
+	if (self.path_select_all)
+	{
+		self.path_drop_selection();
+		return;
+	}
+	if (self.path_cursor <= 0) return;
+	sz start = (sz)self.path_cursor - 1;
+	while (start > 0 && (((int)self.path_buf[start] & 0xC0) == 0x80)) start--;
+	int count = self.path_cursor - (int)start;
+	for (int i = self.path_cursor; i <= self.path_len; i++) self.path_buf[i - count] = self.path_buf[i];
+	self.path_len -= count;
+	self.path_cursor -= count;
+}
+
+fn void ConsolePanel.path_delete(&self)
+{
+	if (self.path_select_all)
+	{
+		self.path_drop_selection();
+		return;
+	}
+	if (self.path_cursor >= self.path_len) return;
+	int end = self.path_cursor + 1;
+	while (end < self.path_len && (((int)self.path_buf[end] & 0xC0) == 0x80)) end++;
+	int count = end - self.path_cursor;
+	for (int i = end; i <= self.path_len; i++) self.path_buf[i - count] = self.path_buf[i];
+	self.path_len -= count;
+}
+
+fn void ConsolePanel.path_move_left(&self)
+{
+	if (self.path_select_all)
+	{
+		self.path_select_all = false;
+		self.path_cursor = 0;
+		return;
+	}
+	if (self.path_cursor <= 0) return;
+	self.path_cursor--;
+	while (self.path_cursor > 0 && (((int)self.path_buf[self.path_cursor] & 0xC0) == 0x80)) self.path_cursor--;
+}
+
+fn void ConsolePanel.path_move_right(&self)
+{
+	if (self.path_select_all)
+	{
+		self.path_select_all = false;
+		self.path_cursor = self.path_len;
+		return;
+	}
+	if (self.path_cursor >= self.path_len) return;
+	self.path_cursor++;
+	while (self.path_cursor < self.path_len && (((int)self.path_buf[self.path_cursor] & 0xC0) == 0x80))
+	{
+		self.path_cursor++;
+	}
+}
+
+fn void ConsolePanel.path_home(&self)
+{
+	self.path_select_all = false;
+	self.path_cursor = 0;
+}
+
+fn void ConsolePanel.path_end(&self)
+{
+	self.path_select_all = false;
+	self.path_cursor = self.path_len;
+}
+
+fn bool ConsolePanel.commit_path(&self, Console* console)
+{
+	if (console.change_cwd(self.path_view()))
+	{
+		self.clear_path_edit();
+		return true;
+	}
+	return false;
 }
