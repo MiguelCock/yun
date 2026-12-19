@@ -19,7 +19,7 @@ Status parsing is NUL-delimited. It handles branch headers (`branch.oid`, `branc
 
 ## UI
 
-The Source Control panel (`Ctrl+Shift+G`) docks on the left and lists merge conflicts, staged changes, working-tree changes, and untracked files. Cards and browser rows receive a coloured status stripe/letter.
+The Source Control panel (`Ctrl+Shift+G`) docks on the left and lists merge conflicts, staged changes, working-tree changes, and untracked files. Cards and browser rows receive a coloured status stripe/letter. The panel lives in `src/git/panel*.c3`: `panel.c3` (state/lifecycle/rows/message/pending), `panel_layout.c3` (geometry/hit-testing/scroll), `panel_actions.c3` (selection/staging/commit/discard/branch/remote actions), `panel_input.c3` (key handling), `panel_mouse.c3` (update/mouse flow), and `panel_draw.c3` (drawing).
 
 Click the branch row (or press `B`) to open the branch picker. It lists local branches with the current branch marked and the upstream shown; `Enter` switches, `N` creates a branch from the current HEAD, and `R` refreshes the list. Switching is blocked by Git when local changes would be overwritten and the error is shown in the panel.
 
