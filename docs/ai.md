@@ -164,7 +164,7 @@ capability (`CHAT`, `INLINE_COMPLETION`, `TOOLS`, or `STREAMING`) and
 Headers on all model requests include `Content-Type: application/json` and
 `Accept: text/event-stream`. Endpoint overrides in `AiProviderRequestInput`
 replace the provider default and must be valid `http://` or `https://` URLs
-without control characters, spaces, quotes, or backslashes; invalid overrides
+without control characters, spaces, double quotes (`"`), or backslashes; invalid overrides
 fail as `CONFIG` before transport start. Secret environment variables are read
 with `env::get_var` at request-build time (never cached in registry/settings and
 never passed to curl in argv); missing required credentials produce an explicit
@@ -301,12 +301,14 @@ Security properties:
   --no-buffer --include --suppress-connect-headers --config <temp-config>`. No
   `sh`, no URL, headers, body, or secrets in argv; `--disable` ignores ambient
   `.curlrc`, and `--proto =http,https` restricts schemes.
-- **Secrets only in a 0600 temp config**: URL, method, headers (including auth
+- **Secrets only in the protected temp config (0600 POSIX, ACL-inherited Windows)**: URL, method, headers (including auth
   headers from the env var), timeouts, and `data-binary = "@<temp-body>"` are
   written to a unique curl config temp file. Request body (JSON/context) is
   written to a separate unique temp file. On POSIX both files are created with
   `open(O_CREAT|O_EXCL, 0600)` and `fchmod(0600)`; collisions retry a new
-  candidate path. On Windows files are created exclusively (`CreateFileW`
+  candidate path. Temp filenames include the process id, an atomic counter,
+  and a clock/secure-random entropy salt (using a fixed salt only in
+  deterministic collision tests). On Windows files are created exclusively (`CreateFileW`
   `CREATE_NEW`) in the per-user temp directory and inherit that directory's
   ACLs; Windows has no POSIX 0600 mode and these files are not made read-only,
   so confidentiality relies on the user temp-directory ACL and prompt deletion.
@@ -318,7 +320,7 @@ Security properties:
   EOF/error, cancel, stop, destroy, or start failure) and records are reused
   across requests.
 - **Validation/escaping**: URLs must be `http(s)` and reject CR/LF/controls,
-  NUL, spaces, quotes, and backslashes; header names/values reject
+  NUL, spaces, double quotes (`"`), and backslashes; header names/values reject
   CR/LF/NUL/control bytes. Request bodies reject only NUL: bodies are written
   verbatim to the temp body file referenced as `data-binary = "@<path>"`, never
   embedded in curl config/argv, so embedded newlines/tabs are safe. Curl config
@@ -483,7 +485,8 @@ avoid pinning model names that change frequently.
   types (`secret_env`), never secret values. Model request building reads the
   env var at call time; OpenAI-compatible local endpoints omit auth when the
   optional env var is unset. Secrets appear only in the in-memory request header
-  and the 0600 temp curl config (not argv, logs, error events, or stored events).
+  and the protected temp curl config (0600 POSIX / ACL-inherited Windows; not
+  argv, logs, error events, or stored events).
   Errors, `last_error`, curl stderr lines, HTTP error bodies, model stream event
   text/thought/stop fields, `usage.cost_currency`, and ACP event fields pass
   through redaction before

@@ -4,10 +4,12 @@ import libc;
 import std::atomic::types;
 import std::collections::list;
 import std::core::dstring;
+import std::crypto::entropy;
 import std::io::file;
 import std::io::path;
 import std::os::posix;
 import std::os::win32;
+import std::time::clock;
 
 extern fn CInt ai_posix_open(ZString pathname, CInt flags, uint mode) @cname("open") @feat(!WIN32);
 extern fn void* ai_win_create_file_w(
@@ -149,20 +151,54 @@ fn void ai_curl_build_argv(String curl_path, String config_path, List{String}* o
 	out_argv.push(config_path);
 }
 
-fn String ai_http_temp_path(Allocator allocator, String tag, ulong counter)
+fn ulong ai_http_temp_default_salt()
+{
+	char[8] bytes = { };
+	ulong salt    = 0;
+	bool filled   = true;
+	if (catch err = entropy::fill(bytes[0:8], true))
+	{
+		filled = false;
+	}
+	if (filled)
+	{
+		for (int i = 0; i < 8; i++)
+		{
+			salt = (salt << 8) | (ulong)(((int)bytes[i]) & 0xFF);
+		}
+	}
+	salt ^= (ulong)(long)(clock::now() / 1);
+	salt ^= ((ulong)ai_http_process_id()) << 32;
+	return salt;
+}
+
+fn String ai_http_temp_path_salted(Allocator allocator, String tag, ulong salt, ulong counter)
 {
 	String result = "";
 	@pool()
 	{
 		Path? dir_opt = path::temp_directory(tmem);
 		if (catch err = dir_opt) return "";
-		Path dir       = dir_opt;
-		String name    = string::format(tmem, "yun-ai-%s-%d-%d.tmp", tag, ai_http_process_id(), (long)counter);
+		Path dir = dir_opt;
+		String name = string::format(
+			tmem,
+			"yun-ai-%s-%d-%d-%d-%d.tmp",
+			tag,
+			ai_http_process_id(),
+			(long)(uint)(salt >> 32),
+			(long)(uint)salt,
+			(long)counter
+		);
 		Path? full_opt = dir.append(tmem, name);
 		if (catch err = full_opt) return "";
 		result = ((String)full_opt).copy(allocator);
 	};
 	return result;
+}
+
+fn String ai_http_temp_path(Allocator allocator, String tag, ulong counter)
+{
+	return ai_http_temp_path_salted(allocator, tag, ai_http_temp_default_salt(), counter);
 }
 
 fn bool ai_http_temp_write_posix(String path, String content, bool* out_exists) @feat(!WIN32)
@@ -252,10 +288,11 @@ fn bool ai_http_temp_write_windows(String path, String content, bool* out_exists
 	return ok;
 }
 
-fn bool ai_http_temp_write_with_seed(
+fn bool ai_http_temp_write_with_salt(
 	Allocator allocator,
 	String tag,
 	String content,
+	ulong salt,
 	ulong seed,
 	String* out_path,
 	String* out_error
@@ -265,7 +302,7 @@ fn bool ai_http_temp_write_with_seed(
 	*out_error = "";
 	for (int attempt = 0; attempt < 16; attempt++)
 	{
-		String path = ai_http_temp_path(allocator, tag, seed + (ulong)attempt);
+		String path = ai_http_temp_path_salted(allocator, tag, salt, seed + (ulong)attempt);
 		if (path.len == 0)
 		{
 			*out_error = "failed to resolve temporary directory for AI request";
@@ -298,7 +335,15 @@ fn bool ai_http_temp_write_with_seed(
 
 fn bool ai_http_temp_write(Allocator allocator, String tag, String content, String* out_path, String* out_error)
 {
-	return ai_http_temp_write_with_seed(allocator, tag, content, ai_http_temp_next_id(), out_path, out_error);
+	return ai_http_temp_write_with_salt(
+		allocator,
+		tag,
+		content,
+		ai_http_temp_default_salt(),
+		ai_http_temp_next_id(),
+		out_path,
+		out_error
+	);
 }
 
 fn bool ai_http_temp_remove(String* path, Allocator allocator)

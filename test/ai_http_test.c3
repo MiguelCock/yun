@@ -2536,8 +2536,9 @@ fn void test_ai_http_temp_collision_and_remove_failure()
 {
 	@pool()
 	{
+		ulong fixed_salt = 0x123456789abcdef0;
 		ulong seed       = ai_http_temp_next_id();
-		String collision = ai_http_temp_path(tmem, "collide", seed);
+		String collision = ai_http_temp_path_salted(tmem, "collide", fixed_salt, seed);
 		assert(collision.len > 0);
 		if (catch err = file::save(collision, "occupied"))
 		{
@@ -2545,7 +2546,12 @@ fn void test_ai_http_temp_collision_and_remove_failure()
 		}
 		String out_path = "";
 		String error    = "";
-		assert(ai_http_temp_write_with_seed(tmem, "collide", "fresh", seed, &out_path, &error));
+		assert(ai_http_temp_write_with_salt(tmem, "collide", "fresh", fixed_salt, seed, &out_path, &error));
+		String default_path = ai_http_temp_path(tmem, "default", 1);
+		assert(default_path.len > 0);
+		assert(default_path.contains("yun-ai-default-"));
+		assert(ai_http_temp_remove(&default_path, tmem));
+		assert(default_path.len == 0);
 		assert(out_path.len > 0);
 		assert(out_path.compare_to(collision) != 0);
 		assert(error.len == 0);
