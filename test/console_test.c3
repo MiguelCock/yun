@@ -2205,6 +2205,30 @@ fn void test_console_cmd_quoting_validation()
 	ConsoleEnvVar[] bad_key_env = { { .key = "BAD;KEY", .value = "x" } };
 	assert(console_profile_command_for_shell(tmem, "/bin/sh", "/proj", bad_key_env, "echo hi").len == 0);
 	assert(console_profile_command_for_shell(tmem, "pwsh", "C:\\proj", bad_key_env, "echo hi").len == 0);
+
+	String win_cmd = console_windows_shell_command(tmem, "C:\\Windows\\System32\\cmd.exe");
+	assert(win_cmd.compare_to("\"C:\\Windows\\System32\\cmd.exe\" /Q") == 0);
+	String win_ps = console_windows_shell_command(tmem, "C:\\Program Files\\PowerShell\\7\\pwsh.exe");
+	assert(win_ps.compare_to("\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo") == 0);
+	String win_bash = console_windows_shell_command(tmem, "C:\\Program Files\\Git\\bin\\bash.exe");
+	assert(win_bash.compare_to("\"C:\\Program Files\\Git\\bin\\bash.exe\" -i") == 0);
+	String win_quoted = console_quote_windows_arg(tmem, "C:\\a\"b");
+	assert(win_quoted.starts_with("\"") && win_quoted[^1] == '"' && win_quoted.contains("\\\""));
+
+	$if env::WIN32:
+		ConsoleBuffer buffer;
+		buffer.init(mem);
+		defer buffer.destroy();
+		ConsoleRunner runner;
+		runner.init(mem);
+		defer runner.destroy(&buffer);
+		assert(!runner.start_display(&buffer, "C:\\bad&whoami", "echo hi", "echo hi"));
+		assert(runner.status == ConsoleStatus.FAILED);
+		assert(runner.exit_code == -1);
+		assert(!runner.running());
+		assert(runner.error.contains("unsafe"));
+		assert(buffer.line_count() >= 2);
+	$endif
 }
 
 fn void test_console_change_cwd_rejects_cmd_metacharacters()

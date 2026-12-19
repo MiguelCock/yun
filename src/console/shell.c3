@@ -399,6 +399,50 @@ fn String console_resolve_shell(Allocator allocator, String configured)
 	$endif
 }
 
+fn String console_quote_windows_arg(Allocator allocator, String text)
+{
+	DString out;
+	out.init(allocator, text.len + 8);
+	out.append_char('"');
+	int backslashes = 0;
+	for (usz i = 0; i < text.len; i++)
+	{
+		char c = text[i];
+		if (c == '\\')
+		{
+			backslashes++;
+			continue;
+		}
+		if (c == '"')
+		{
+			for (int j = 0; j < backslashes * 2 + 1; j++) out.append_char('\\');
+		}
+		else
+		{
+			for (int j = 0; j < backslashes; j++) out.append_char('\\');
+		}
+		out.append_char(c);
+		backslashes = 0;
+	}
+	for (int j = 0; j < backslashes * 2; j++) out.append_char('\\');
+	out.append_char('"');
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
+}
+
+fn String console_windows_shell_command(Allocator allocator, String shell_path)
+{
+	String quoted         = console_quote_windows_arg(allocator, shell_path);
+	ConsoleShellKind kind = console_shell_kind(shell_path);
+	String suffix         = kind == ConsoleShellKind.CMD ? " /Q"
+		: kind == ConsoleShellKind.POWERSHELL ? " -NoLogo"
+		: " -i";
+	String result         = string::format(allocator, "%s%s", quoted, suffix);
+	quoted.free(allocator);
+	return result;
+}
+
 fn String console_quote_powershell(Allocator allocator, String text)
 {
 	DString out;

@@ -267,6 +267,25 @@ fn void run_profile(App* app, config::RunProfile* profile)
 		return;
 	}
 	focus_console(app);
+	sync_app_console(app);
+	console = app.console;
+	if (!console) return;
+	bool terminal_shell = console.terminal_active && console.pty.running;
+	if (!terminal_shell && console.should_use_terminal())
+	{
+		int cols = 80;
+		int rows = 24;
+		if (app.console_panel && app.metrics.char_width > 0.0f && app.metrics.line_height > 0.0f)
+		{
+			Rect area = app.console_panel.terminal_rect();
+			if (area.width > 0.0f && area.height > 0.0f)
+			{
+				cols = console::terminal_cols(area, app.metrics);
+				rows = console::terminal_rows(area, app.metrics);
+			}
+		}
+		if (console.start_terminal(cols, rows)) terminal_shell = true;
+	}
 	@pool()
 	{
 		List{console::ConsoleEnvVar} env;
@@ -275,9 +294,9 @@ fn void run_profile(App* app, config::RunProfile* profile)
 		{
 			env.push({ .key = profile.env[i].key, .value = profile.env[i].value });
 		}
-		String workdir = console::console_profile_workdir(tmem, (String)app.project.root, console.cwd, profile.cwd);
-		bool terminal_shell = console.terminal_active && console.pty.running;
-		String wrapped = terminal_shell
+		String workdir    = console::console_profile_workdir(tmem, (String)app.project.root, console.cwd, profile.cwd);
+		bool use_terminal = terminal_shell && console.terminal_active && console.pty.running;
+		String wrapped    = use_terminal
 			? console::console_profile_command_for_shell(
 				tmem,
 				console.shell,
@@ -292,7 +311,7 @@ fn void run_profile(App* app, config::RunProfile* profile)
 			return;
 		}
 		String display = string::format(tmem, "%s: %s", profile.name, profile.command);
-		if (terminal_shell)
+		if (use_terminal)
 		{
 			console.pty.write(wrapped);
 			console.pty.write("\r");

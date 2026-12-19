@@ -337,17 +337,8 @@ fn bool ConsolePty.start_shell(&self, String cwd, String shell, int cols, int ro
 			startup.startup.cb = (uint)@sizeof(startup);
 			startup.attribute_list = attrs;
 			ConsoleWinProcess process;
-			String command_text   = shell_path;
-			ConsoleShellKind kind = console_shell_kind(shell_path);
-			if (kind == ConsoleShellKind.CMD)
-			{
-				command_text = string::format(tmem, "\"%s\" /Q", shell_path);
-			}
-			else if (kind == ConsoleShellKind.POWERSHELL)
-			{
-				command_text = string::format(tmem, "\"%s\" -NoLogo", shell_path);
-			}
-			Char16[]? command = command_text.to_temp_utf16();
+			String command_text = console_windows_shell_command(tmem, shell_path);
+			Char16[]? command   = command_text.to_temp_utf16();
 			if (catch err = command)
 			{
 				(void)deleteProcThreadAttributeList(attrs);

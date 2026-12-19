@@ -1,9 +1,12 @@
 module yun @test;
 
 import raylib6::rl;
+import std::collections::list;
 import std::collections::object;
 import std::encoding::json;
 import std::io::path;
+import std::os::env;
+import std::thread;
 import yun::browser;
 import yun::canvas;
 import yun::commands;
@@ -13,6 +16,7 @@ import yun::console;
 import yun::git;
 import yun::input;
 import yun::keymap;
+import yun::notify;
 import yun::palette;
 import yun::project;
 import yun::prompt;
@@ -835,5 +839,87 @@ fn void test_input_script_console_asset_parses()
 			}
 		}
 		assert(saw_console && saw_snapshot && saw_focus_path && saw_replacement);
+	};
+}
+fn void test_run_profile_fresh_pty_terminal()
+{
+	$if env::WIN32:
+		test_support::skip("run_profile fresh PTY test uses a POSIX fake shell");
+		return;
+	$endif
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "run-profile-fresh-pty");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path fake = tmp.write_text(
+			tmem,
+			"fake-shell",
+			"#!/bin/sh\nprintf 'shell-ready\\n'\nIFS= read -r line\nprintf 'PROFILE:%s\\n' \"$line\"\nsleep 5\n"
+		);
+		assert(test_support::chmod_path((String)fake, 0x1ED) == 0);
+		console::ConsoleSettings settings = console::settings();
+		settings.pty = true;
+		settings.shell = (String)fake;
+		console::set_settings(settings);
+		defer console::reset_settings();
+
+		Project project;
+		test_support::init_project(&project, tmem, tmp.path);
+		defer project.destroy();
+		bool project_open = true;
+		UiMode mode       = UiMode.MOVE;
+		UiMode saved      = UiMode.MOVE;
+		console::ConsoleManager manager;
+		manager.init(mem);
+		defer manager.destroy();
+		manager.reset((String)tmp.path);
+		manager.apply_settings(console::settings());
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		App app = {
+			.project = &project,
+			.console_manager = &manager,
+			.notifier = &notifier,
+			.project_open = &project_open,
+			.ui_mode = &mode,
+			.console_saved_mode = &saved,
+		};
+		console::Console* console = manager.active_console();
+		assert(console != null);
+		assert(console.should_use_terminal());
+		assert(!console.pty.running);
+		assert(!console.terminal_active);
+		List{config::RunEnv} env;
+		env.init(tmem);
+		defer env.free();
+		config::RunProfile profile = {
+			.name = "fresh",
+			.command = "printf 'ok\\n'",
+			.cwd = ".",
+			.env = env,
+		};
+		run_profile(&app, &profile);
+		assert(mode == UiMode.CONSOLE);
+		assert(manager.visible);
+		assert(console.pty.running);
+		assert(console.terminal_active);
+		assert(!console.runner.has_process);
+		assert(!console.runner.running());
+		bool found = false;
+		for (int attempt = 0; attempt < 150 && !found; attempt++)
+		{
+			manager.pump();
+			@pool()
+			{
+				String text = console.terminal.copy_text(tmem);
+				if (text.contains("PROFILE:cd ")) found = true;
+			};
+			if (!found) (void)thread::sleep_ms(10);
+		}
+		assert(found);
+		assert(console.pty.running);
+		assert(console.terminal_active);
+		assert(!console.runner.has_process);
 	};
 }
