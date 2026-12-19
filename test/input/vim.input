@@ -107,4 +107,55 @@ assert state vim_cursor 4
 type "n"
 wait 1
 assert state vim_cursor 8
+type "cc"
+wait 1
+assert state vim_mode insert
+type "abc"
+wait 1
+key press esc
+wait 1
+assert state vim_mode normal
+type "0"
+wait 1
+assert state vim_cursor 0
+type "l"
+wait 1
+assert state vim_cursor 1
+key press ctrl+h
+wait 1
+assert state vim_mode normal
+assert state vim_cursor 0
+assert state vim_text abc
+assert state findbar_open off
+type "i"
+wait 1
+assert state vim_mode insert
+type "Q"
+wait 1
+assert state vim_text Qabc
+assert state vim_cursor 1
+key press ctrl+h
+wait 1
+assert state vim_mode insert
+assert state vim_text abc
+assert state vim_cursor 0
+assert state findbar_open off
+key press esc
+wait 1
+assert state vim_mode normal
+type "R"
+wait 1
+assert state vim_mode replace
+type "Q"
+wait 1
+assert state vim_text Qbc
+key press ctrl+h
+wait 1
+assert state vim_mode replace
+assert state vim_text abc
+assert state vim_cursor 0
+assert state findbar_open off
+key press esc
+wait 1
+assert state vim_mode normal
 quit

@@ -150,8 +150,7 @@ fn bool State.handle_event(
 {
 	if (self.table_identity != table.identity)
 	{
-		self.table_identity = table.identity;
-		self.reset_per_card();
+		self.attach_history(table.identity, history);
 	}
 	if (self.macro_recording && self.mode == Mode.NORMAL && self.is_idle_normal() && event.kind == KeyKind.CHAR
 		&& event.codepoint == 'q')

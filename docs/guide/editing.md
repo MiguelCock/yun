@@ -123,9 +123,12 @@ work outside the editor.
   Insert/Replace events for dot-repeat, or through the unnamed register /
   visual paste in Normal/Visual modes), and `Ctrl+A` selects the whole buffer
   (in Insert/Replace for replacement; in Normal/Visual by entering/expanding
-  Visual selection). `Ctrl+Z`/`Ctrl+Y` (`Ctrl+Shift+Z`) undo/redo in
-  Normal/Insert/Replace alongside Vim `u`/`Ctrl+R`; `Ctrl+R` in Insert remains
-  register insert. Replace mode `R` overwrites characters on the line
+  Visual selection and cancelling pending Vim input). `Ctrl+Z`/`Ctrl+Y`
+  (`Ctrl+Shift+Z`) undo/redo in Normal/Insert/Replace alongside Vim
+  `u`/`Ctrl+R`; `Ctrl+R` in Insert remains register insert. `Ctrl+H` stays a
+  Vim key in Vim mode (backspace/register restore in Insert/Replace, left
+  motion in Normal) and does not open the UI Replace bar; non-Vim `Ctrl+H`
+  still opens Replace. Replace mode `R` overwrites characters on the line
   (extending at end of line); `Tab` overwrites the current cell with a tab.
   `Backspace` restores the immediately preceding Replace overwrite at its
   recorded position; Enter, Delete, arrow or other position-changing edits

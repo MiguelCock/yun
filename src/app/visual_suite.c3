@@ -1445,7 +1445,8 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 						project.cards[index].history,
 						0.0,
 						&project.cards[index].cursor,
-						&project.cards[index].selection_anchor
+						&project.cards[index].selection_anchor,
+						&project.vim_state
 					))
 					{
 						project.finish_edit(app.metrics);

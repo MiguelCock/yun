@@ -1502,7 +1502,8 @@ fn int main(String[] args)
 					&replaced,
 					&jumped,
 					&card.cursor,
-					&card.selection_anchor
+					&card.selection_anchor,
+					&project.vim_state
 				);
 				if (replaced)
 				{
@@ -1718,7 +1719,10 @@ fn int main(String[] args)
 				{
 					run_command(commands::CommandId.FIND, &app);
 				}
-				else if (keymap.pressed((int)commands::CommandId.REPLACE, commands::CTX_EDIT))
+				else if (!editor::settings().vim_mode && keymap.pressed(
+					(int)commands::CommandId.REPLACE,
+					commands::CTX_EDIT
+				))
 				{
 					run_command(commands::CommandId.REPLACE, &app);
 				}

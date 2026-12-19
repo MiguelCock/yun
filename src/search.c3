@@ -571,8 +571,9 @@ fn bool search_apply_file(
 		*error = "Could not load a matched file";
 		return false;
 	}
-	String query = self.query_view();
-	int changed  = 0;
+	String query    = self.query_view();
+	int changed     = 0;
+	sz history_mark = project.begin_external_history_edit(card);
 	for (sz i = matches.len(); i > 0; i--)
 	{
 		SearchMatch match = matches.get(i - 1);
@@ -583,6 +584,7 @@ fn bool search_apply_file(
 		card.cursor = card.history.replace(card.buffer, start, query.len, replacement, now);
 		changed++;
 	}
+	project.end_external_history_edit(card, history_mark);
 	if (changed == 0)
 	{
 		if (!was_open) (void)editor::unload_buffer(card, project.allocator);

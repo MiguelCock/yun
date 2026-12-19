@@ -2,6 +2,7 @@ module yun::vim;
 
 import std::collections::list;
 import std::core::mem::alloc;
+import yun::text;
 
 const int MAX_COUNT       = 100000;
 const int MAX_MACRO_DEPTH = 32;
@@ -158,6 +159,8 @@ struct State
 	List{usz} redo_groups;
 	bool group_open;
 	sz group_start_index;
+	sz history_base;
+	sz history_redo_base;
 	usz table_identity;
 	int replay_depth;
 	List{KeyEvent} capture;
@@ -217,6 +220,8 @@ fn void State.init(&self, Allocator allocator)
 	self.redo_groups.init(allocator);
 	self.group_open = false;
 	self.group_start_index = 0;
+	self.history_base = 0;
+	self.history_redo_base = 0;
 	self.table_identity = 0;
 	self.replay_depth = 0;
 	self.capture.init(allocator);
@@ -306,6 +311,8 @@ fn void State.reset_per_card(&self)
 	self.redo_groups.clear();
 	self.group_open = false;
 	self.group_start_index = 0;
+	self.history_base = 0;
+	self.history_redo_base = 0;
 	self.replay_depth = 0;
 	self.capture.clear();
 	self.capture_active = false;
@@ -322,6 +329,14 @@ fn void State.reset(&self)
 {
 	self.reset_per_card();
 	self.table_identity = 0;
+}
+
+fn void State.attach_history(&self, usz table_identity, History* history)
+{
+	self.table_identity = table_identity;
+	self.reset_per_card();
+	self.history_base = history.index;
+	self.history_redo_base = history.commands.len() - history.index;
 }
 
 fn Request State.take_request(&self)

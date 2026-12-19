@@ -19,8 +19,49 @@ fn void State.end_group(&self, History* history)
 		usz count = (usz)(history.index - self.group_start_index);
 		self.undo_groups.push(count);
 		self.redo_groups.clear();
+		self.history_redo_base = 0;
 	}
 	history.break_coalescing();
+}
+
+fn usz State.undo_group_total(&self)
+{
+	usz total = 0;
+	for (sz i = 0; i < self.undo_groups.len(); i++) total += self.undo_groups[i];
+	return total;
+}
+
+fn usz State.redo_group_total(&self)
+{
+	usz total = 0;
+	for (sz i = 0; i < self.redo_groups.len(); i++) total += self.redo_groups[i];
+	return total;
+}
+
+fn sz State.begin_external_history_edit(&self, History* history)
+{
+	if (self.group_open) self.end_group(history);
+	history.break_coalescing();
+	return history.index;
+}
+
+fn void State.record_external_history_edit(&self, History* history, sz start_index)
+{
+	if (history.index <= start_index) return;
+	usz count = (usz)(history.index - start_index);
+	self.undo_groups.push(count);
+	self.redo_groups.clear();
+	self.history_redo_base = 0;
+	if (self.mode == Mode.INSERT || self.mode == Mode.REPLACE)
+	{
+		self.begin_group(history);
+	}
+}
+
+fn void State.end_external_history_edit(&self, History* history, sz start_index)
+{
+	history.break_coalescing();
+	self.record_external_history_edit(history, start_index);
 }
 
 fn bool State.undo(&self, PieceTable* table, History* history, usz* cursor, usz* anchor, int count)
@@ -30,8 +71,20 @@ fn bool State.undo(&self, PieceTable* table, History* history, usz* cursor, usz*
 	int groups   = 0;
 	while (groups < count)
 	{
-		usz entries = 0;
-		if (self.undo_groups.len() > 0)
+		usz entries     = 0;
+		sz open_entries = 0;
+		if (self.group_open && history.index > self.group_start_index)
+		{
+			open_entries = history.index - self.group_start_index;
+		}
+		sz expected = self.history_base + (sz)self.undo_group_total() + open_entries;
+		if (self.table_identity != 0 && history.index > expected)
+		{
+			entries = (usz)(history.index - expected);
+			self.redo_groups.clear();
+			self.history_redo_base = 0;
+		}
+		else if (self.undo_groups.len() > 0)
 		{
 			entries = self.undo_groups[self.undo_groups.len() - 1];
 			(void)self.undo_groups.pop();
@@ -39,6 +92,10 @@ fn bool State.undo(&self, PieceTable* table, History* history, usz* cursor, usz*
 		else if (history.can_undo())
 		{
 			entries = 1;
+			if (history.index <= self.history_base && self.history_base > 0)
+			{
+				self.history_base--;
+			}
 		}
 		else
 		{
@@ -73,6 +130,7 @@ fn bool State.redo(&self, PieceTable* table, History* history, usz* cursor, usz*
 	while (groups < count)
 	{
 		usz entries = 0;
+		sz pending  = history.commands.len() - history.index;
 		if (self.redo_groups.len() > 0)
 		{
 			entries = self.redo_groups[self.redo_groups.len() - 1];
@@ -81,6 +139,10 @@ fn bool State.redo(&self, PieceTable* table, History* history, usz* cursor, usz*
 		else if (history.can_redo())
 		{
 			entries = 1;
+			if (pending <= self.history_redo_base && self.history_redo_base > 0)
+			{
+				self.history_redo_base--;
+			}
 		}
 		else
 		{
@@ -107,28 +169,108 @@ fn bool State.redo(&self, PieceTable* table, History* history, usz* cursor, usz*
 	return changed;
 }
 
+fn bool State.external_undo(&self, PieceTable* table, History* history, usz* cursor, usz* anchor)
+{
+	Mode mode = self.mode;
+	if (self.group_open) self.end_group(history);
+	if (!history.can_undo()) return false;
+	sz expected = self.history_base + (sz)self.undo_group_total();
+	if (self.table_identity != 0 && history.index > expected)
+	{
+		self.redo_groups.clear();
+		self.history_redo_base = 0;
+	}
+	else if (self.undo_groups.len() > 0)
+	{
+		sz top = self.undo_groups.len() - 1;
+		if (self.undo_groups[top] > 1)
+		{
+			self.undo_groups[top] = self.undo_groups[top] - 1;
+		}
+		else
+		{
+			(void)self.undo_groups.pop();
+		}
+	}
+	else if (history.index <= self.history_base && self.history_base > 0)
+	{
+		self.history_base--;
+	}
+	if (!history.undo(table, cursor)) return false;
+	self.redo_groups.push(1);
+	history.break_coalescing();
+	*anchor = *cursor;
+	if (mode == Mode.INSERT || mode == Mode.REPLACE)
+	{
+		self.begin_group(history);
+	}
+	return true;
+}
+
+fn bool State.external_redo(&self, PieceTable* table, History* history, usz* cursor, usz* anchor)
+{
+	Mode mode = self.mode;
+	if (self.group_open) self.end_group(history);
+	if (!history.can_redo()) return false;
+	sz pending  = history.commands.len() - history.index;
+	sz expected = self.history_redo_base + (sz)self.redo_group_total();
+	if (pending <= expected && self.redo_groups.len() > 0)
+	{
+		sz top = self.redo_groups.len() - 1;
+		if (self.redo_groups[top] > 1)
+		{
+			self.redo_groups[top] = self.redo_groups[top] - 1;
+		}
+		else
+		{
+			(void)self.redo_groups.pop();
+		}
+	}
+	else if (pending <= self.history_redo_base && self.history_redo_base > 0)
+	{
+		self.history_redo_base--;
+	}
+	if (!history.redo(table, cursor)) return false;
+	self.undo_groups.push(1);
+	history.break_coalescing();
+	*anchor = *cursor;
+	if (mode == Mode.INSERT || mode == Mode.REPLACE)
+	{
+		self.begin_group(history);
+	}
+	return true;
+}
+
 fn bool State.insert_undo_redo(&self, PieceTable* table, History* history, usz* cursor, usz* anchor, bool redo)
 {
 	Mode mode = self.mode;
 	if (mode != Mode.INSERT && mode != Mode.REPLACE) return false;
+	if (redo)
+	{
+		if (!history.can_redo()) return false;
+	}
+	else
+	{
+		if (!history.can_undo()) return false;
+	}
 	if (self.group_open) self.end_group(history);
 	self.capture_cancel();
 	self.clear_insert_session();
 	self.clear_replace_edits();
 	bool changed = redo ? self.redo(table, history, cursor, anchor, 1) : self.undo(table, history, cursor, anchor, 1);
-	if (changed)
+	if (!changed) return false;
+	self.begin_group(history);
+	if (mode == Mode.INSERT)
 	{
-		self.begin_group(history);
-		if (mode == Mode.INSERT)
-		{
-			self.enter_insert(cursor, anchor);
-		}
-		else
-		{
-			self.enter_replace(cursor, anchor);
-		}
+		self.enter_insert(cursor, anchor);
 	}
-	return changed;
+	else
+	{
+		self.enter_replace(cursor, anchor);
+	}
+	KeyEvent entry = { .kind = KeyKind.CHAR, .codepoint = mode == Mode.INSERT ? 'i' : 'R' };
+	self.capture_start(entry);
+	return true;
 }
 
 fn void State.capture_start(&self, KeyEvent event)

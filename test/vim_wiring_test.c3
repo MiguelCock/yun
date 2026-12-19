@@ -1,14 +1,17 @@
 module yun @test;
 
 import std::io::file;
+import std::collections::list;
 import std::io::path;
 import raylib6::rl;
 import yun::canvas;
+import yun::commands;
 import yun::completion;
 import yun::editor;
 import yun::find;
 import yun::findbar;
 import yun::input;
+import yun::lsp;
 import yun::notify;
 import yun::project;
 import yun::test_support;
@@ -550,5 +553,500 @@ fn void test_vim_normal_shortcuts_and_visual_clipboard()
 		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.V, true);
 		String pasted = card.buffer.slice(0, card.buffer.length(), tmem);
 		assert(pasted.compare_to("ne\ntwo") == 0);
+	};
+}
+
+fn void test_vim_external_mutations_sync_undo_groups()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-external-cut");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "cut.txt", "a\nb\nc\nd");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+		String joined = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(joined.compare_to("a b c\nd") == 0);
+		assert(p.vim_state.undo_groups.len() == 1 && p.vim_state.undo_groups[0] == 2);
+
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.X, true);
+		String cut = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(cut.compare_to("d") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		String undone = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(undone.compare_to("a b c\nd") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		String redone = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(redone.compare_to("d") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a\nb\nc\nd") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-findbar-replace-sync");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "replace.txt", "a\nb\nc\nd");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+
+		findbar::FindBar bar;
+		bar.init(tmem);
+		defer bar.destroy();
+		bar.open_for(find::FindField.QUERY);
+		(void)bar.append_codepoint('a');
+		(void)bar.append_codepoint(' ');
+		(void)bar.append_codepoint('b');
+		(void)bar.append_codepoint(' ');
+		(void)bar.append_codepoint('c');
+		bar.research(card.buffer);
+		assert(bar.total == 1);
+		bar.cycle_field();
+		assert(bar.append_codepoint('Z'));
+		assert(bar.replace_current(card.buffer, card.history, 0.0, &card.cursor, &card.selection_anchor, &p.vim_state));
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Z\nd") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Z\nd") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-findbar-replace-unwrapped");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "replace-direct.txt", "a\nb\nc\nd");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+
+		findbar::FindBar bar;
+		bar.init(tmem);
+		defer bar.destroy();
+		bar.open_for(find::FindField.QUERY);
+		(void)bar.append_codepoint('a');
+		(void)bar.append_codepoint(' ');
+		(void)bar.append_codepoint('b');
+		(void)bar.append_codepoint(' ');
+		(void)bar.append_codepoint('c');
+		bar.research(card.buffer);
+		bar.cycle_field();
+		(void)bar.append_codepoint('Z');
+		assert(bar.replace_current(card.buffer, card.history, 0.0, &card.cursor, &card.selection_anchor));
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Z\nd") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Z\nd") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-findbar-replace-all-sync");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "replace-all.txt", "a\nb\nc\nd");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+
+		findbar::FindBar bar;
+		bar.init(tmem);
+		defer bar.destroy();
+		bar.open_for(find::FindField.QUERY);
+		(void)bar.append_codepoint(' ');
+		bar.research(card.buffer);
+		assert(bar.total == 2);
+		bar.cycle_field();
+		(void)bar.append_codepoint('_');
+		assert(bar.replace_all(
+			card.buffer,
+			card.history,
+			0.0,
+			&card.cursor,
+			&card.selection_anchor,
+			&p.vim_state
+		) == 2);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a_b_c\nd") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a_b_c\nd") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-external-command-sync");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "command.txt", "one\ntwo\nthree");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("one two three") == 0);
+		project::EditorCommandResult result = p.apply_editor_command(
+			commands::CommandId.DUPLICATE_LINE,
+			editor::default_metrics()
+		);
+		assert(result.handled && result.changed);
+		String duplicated = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(duplicated.compare_to("one two three") != 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("one two three") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to(duplicated) == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-external-undo-redo-sync");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "undo.txt", "a\nb\nc\nd");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+		project::EditorCommandResult result = p.apply_editor_command(
+			commands::CommandId.UNDO,
+			editor::default_metrics()
+		);
+		assert(result.handled && result.changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b\nc\nd") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a\nb\nc\nd") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b\nc\nd") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+		result = p.apply_editor_command(commands::CommandId.UNDO, editor::default_metrics());
+		assert(result.handled && result.changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b\nc\nd") == 0);
+		result = p.apply_editor_command(commands::CommandId.REDO, editor::default_metrics());
+		assert(result.handled && result.changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-external-paste-sync");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "paste.txt", "a\nb\nc\nd");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+		p.set_clipboard("XYZ");
+		project::EditorCommandResult result = p.apply_editor_command(
+			commands::CommandId.PASTE,
+			editor::default_metrics()
+		);
+		assert(result.handled && result.changed);
+		String pasted = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(pasted.compare_to("a b c\nd") != 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c\nd") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to(pasted) == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-lsp-format-sync");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "format.txt", "a\nb\nc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		vim_test_helpers::vim_wiring_send_text(&p, card, "3J");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c") == 0);
+		List{lsp::FormattingEdit} edits;
+		edits.init(tmem);
+		defer edits.free();
+		edits.push(
+			{
+				.new_text = "Q",
+				.start_line = 0,
+				.start_character = 4,
+				.end_line = 0,
+				.end_character = 5,
+			}
+		);
+		assert(p.apply_formatting((String)file_path, &edits, 0.0));
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b Q") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b c") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("a b Q") == 0);
+	};
+}
+
+fn void test_vim_insert_undo_redo_preserves_group_capture_and_repeat()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-insert-noop-undo");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "noop.txt", "abc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "i");
+		assert(p.vim_state.mode == vim::Mode.INSERT);
+		assert(p.vim_state.group_open);
+		assert(p.vim_state.capture_active);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.Z, true);
+		assert(p.vim_state.mode == vim::Mode.INSERT);
+		assert(p.vim_state.group_open);
+		assert(p.vim_state.capture_active);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "X");
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.ESCAPE);
+		assert(p.vim_state.mode == vim::Mode.NORMAL);
+		assert(p.vim_state.repeat_valid);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("abc") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-insert-undo-repeat");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "repeat.txt", "abc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "i");
+		vim_test_helpers::vim_wiring_send_text(&p, card, "X");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.Z, true);
+		assert(p.vim_state.mode == vim::Mode.INSERT);
+		assert(p.vim_state.group_open);
+		assert(p.vim_state.capture_active);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("abc") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "Y");
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.ESCAPE);
+		assert(p.vim_state.mode == vim::Mode.NORMAL);
+		assert(p.vim_state.repeat_valid);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Yabc") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, ".");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("YYabc") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-insert-redo-repeat");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "redo.txt", "abc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "i");
+		vim_test_helpers::vim_wiring_send_text(&p, card, "X");
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.Z, true);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.Y, true);
+		assert(p.vim_state.mode == vim::Mode.INSERT);
+		assert(p.vim_state.group_open);
+		assert(p.vim_state.capture_active);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "Y");
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.ESCAPE);
+		assert(p.vim_state.mode == vim::Mode.NORMAL);
+		assert(p.vim_state.repeat_valid);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("XYabc") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, ".");
+		String repeated = card.buffer.slice(0, card.buffer.length(), tmem);
+		assert(repeated.contains("YY") || repeated.compare_to("XYYabc") == 0);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-replace-noop-undo");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "replace-mode.txt", "abc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "R");
+		assert(p.vim_state.mode == vim::Mode.REPLACE);
+		assert(p.vim_state.group_open);
+		assert(p.vim_state.capture_active);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.Z, true);
+		assert(p.vim_state.mode == vim::Mode.REPLACE);
+		assert(p.vim_state.group_open);
+		assert(p.vim_state.capture_active);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "X");
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.ESCAPE);
+		assert(p.vim_state.mode == vim::Mode.NORMAL);
+		assert(p.vim_state.repeat_valid);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xbc") == 0);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "u");
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("abc") == 0);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.R, true);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xbc") == 0);
+	};
+}
+
+fn void test_vim_ctrl_a_cancels_pending_into_visual()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-ctrl-a-pending-d");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "select-d.txt", "abc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "d");
+		assert(p.vim_state.pending == vim::Pending.DELETE);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.A, true);
+		assert(p.vim_state.mode == vim::Mode.VISUAL);
+		assert(p.vim_state.pending == vim::Pending.NONE);
+		assert(card.selection_anchor == 0 && card.cursor == 2);
+		vim_test_helpers::vim_wiring_send_text(&p, card, "d");
+		assert(card.buffer.length() == 0);
+		assert(p.vim_state.mode == vim::Mode.NORMAL);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-ctrl-a-pending-g");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "select-g.txt", "abc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "g");
+		assert(p.vim_state.pending_g);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.A, true);
+		assert(p.vim_state.mode == vim::Mode.VISUAL);
+		assert(!p.vim_state.pending_g);
+		assert(card.selection_anchor == 0 && card.cursor == 2);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-ctrl-a-awaiting");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "select-await.txt", "abc");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "r");
+		assert(p.vim_state.awaiting == vim::AwaitKind.REPLACE_CHAR);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.A, true);
+		assert(p.vim_state.mode == vim::Mode.VISUAL);
+		assert(p.vim_state.awaiting == vim::AwaitKind.NONE);
+		assert(card.selection_anchor == 0 && card.cursor == 2);
+	};
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-ctrl-a-visual-expand");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "select-visual.txt", "abcd");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		FileCard* card = &p.cards[index];
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		vim_test_helpers::vim_wiring_send_text(&p, card, "v");
+		vim_test_helpers::vim_wiring_send_text(&p, card, "l");
+		assert(p.vim_state.mode == vim::Mode.VISUAL);
+		assert(card.selection_anchor == 0 && card.cursor == 1);
+		vim_test_helpers::vim_wiring_send_key(&p, card, rl::RLKeyboardKey.A, true);
+		assert(p.vim_state.mode == vim::Mode.VISUAL);
+		assert(card.selection_anchor == 0 && card.cursor == 3);
 	};
 }

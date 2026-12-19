@@ -156,6 +156,16 @@ fn bool Project.vim_cut_visual(&self, FileCard* card, double now)
 
 fn void Project.vim_select_all_buffer(&self, FileCard* card)
 {
+	if (self.vim_state.mode == vim::Mode.NORMAL)
+	{
+		self.vim_state.cancel_pending_state(&card.cursor, &card.selection_anchor);
+		self.vim_state.capture_cancel();
+		self.vim_state.enter_visual(vim::Mode.VISUAL, &card.cursor, &card.selection_anchor);
+	}
+	else
+	{
+		self.vim_state.cancel_pending_state(&card.cursor, &card.selection_anchor);
+	}
 	usz length = card.buffer.length();
 	card.selection_anchor = 0;
 	if (length == 0)
@@ -217,6 +227,10 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 	bool changed = false;
 	bool handled = false;
 	double now   = rl::get_time();
+	if (self.vim_state.table_identity != card.buffer.identity)
+	{
+		self.vim_state.attach_history(card.buffer.identity, card.history);
+	}
 	if (completion::completion_is_open() && self.vim_state.mode != vim::Mode.INSERT
 		&& self.vim_state.mode != vim::Mode.REPLACE)
 	{
@@ -342,11 +356,6 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 			}
 			else
 			{
-				if (mode == vim::Mode.NORMAL)
-				{
-					vim::KeyEvent visual = { .kind = vim::KeyKind.CHAR, .codepoint = 'v' };
-					(void)self.vim_send_key(card, visual, now);
-				}
 				self.vim_select_all_buffer(card);
 			}
 		}
