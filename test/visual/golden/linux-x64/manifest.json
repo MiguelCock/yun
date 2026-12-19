@@ -54,6 +54,8 @@
     { "name": "focus-git-panel", "index": 46, "image": "focus-git-panel.png", "snapshot": "snapshots/focus-git-panel.json" },
     { "name": "focus-connections", "index": 47, "image": "focus-connections.png", "snapshot": "snapshots/focus-connections.json" },
     { "name": "camera-free", "index": 48, "image": "camera-free.png", "snapshot": "snapshots/camera-free.json" },
-    { "name": "multi-select", "index": 49, "image": "multi-select.png", "snapshot": "snapshots/multi-select.json" }
+    { "name": "multi-select", "index": 49, "image": "multi-select.png", "snapshot": "snapshots/multi-select.json" },
+    { "name": "findbar-panned", "index": 50, "image": "findbar-panned.png", "snapshot": "snapshots/findbar-panned.json" },
+    { "name": "findbar-replaced", "index": 51, "image": "findbar-replaced.png", "snapshot": "snapshots/findbar-replaced.json" }
   ]
 }

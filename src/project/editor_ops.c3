@@ -117,6 +117,8 @@ fn void Project.finish_edit(&self, EditorMetrics metrics)
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card) return;
+	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+	if (card.selection_anchor > card.buffer.length()) card.selection_anchor = card.buffer.length();
 	card.dirty = true;
 	if (card.highlight) card.highlight.mark_dirty();
 	if (card.view) markdown::view_mark_dirty(card.view);

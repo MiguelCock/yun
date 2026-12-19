@@ -1487,22 +1487,43 @@ fn int main(String[] args)
 			}
 			else
 			{
+				FileCard* card        = &project.cards[focus];
+				bool external_changed = content_changed;
+				content_changed = false;
 				usz reveal    = 0;
 				bool replaced = false;
 				bool jumped   = false;
 				int result = find_bar.update(
 					&keymap,
-					project.cards[focus].buffer,
-					project.cards[focus].history,
-					false,
+					card.buffer,
+					card.history,
+					external_changed,
 					&reveal,
 					&replaced,
-					&jumped
+					&jumped,
+					&card.cursor,
+					&card.selection_anchor
 				);
+				if (replaced)
+				{
+					if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+					if (card.selection_anchor > card.buffer.length())
+					{
+						card.selection_anchor = card.buffer.length();
+					}
+					usz line = card.buffer.line_of(card.cursor);
+					card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
+					project.finish_edit(metrics);
+				}
+				if (replaced || external_changed)
+				{
+					String changed_path = (String)card.path;
+					import_index.note_edit(changed_path, frame_now);
+					symbols.note_edit(changed_path, frame_now);
+				}
 				if (result >= 0)
 				{
-					FileCard* card = &project.cards[focus];
-					Rect text      = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+					Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
 					if (result > 0)
 					{
 						card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, reveal, card.scroll);
@@ -1515,12 +1536,20 @@ fn int main(String[] args)
 							lsp::lsp_inlay_hints_for((String)card.path)
 						);
 					}
-					if (replaced) card.dirty = true;
 					if (jumped)
 					{
 						usz line = card.buffer.line_of(reveal);
 						focus_camera_on_line(&project, &canvas, metrics, card, line);
 					}
+				}
+				import_index.flush_edits(&project, frame_now);
+				import_index.sync(&project);
+				import_index.refresh_card_paths(&project);
+				imports::ImportIndex.pump(&import_index, &project);
+				if (deterministic_mode)
+				{
+					import_index.cache_dirty = false;
+					symbols.cache_dirty = false;
 				}
 			}
 			if (!find_bar.consumed) poll_global(&keymap, &app);
@@ -2074,7 +2103,6 @@ fn int main(String[] args)
 				canvas.clear_offset_override();
 			}
 
-			content_changed = false;
 			bool suppress_edit_input = (ui_mode == UiMode.EDIT && edit_grace_frames > 0) || ui_mode == UiMode.CONSOLE
 				|| vim_cmd.open;
 			double update_t0         = rl::get_time();
@@ -2082,7 +2110,10 @@ fn int main(String[] args)
 			int selected_before  = project.selected;
 			int cluster_before   = project.selected_cluster;
 			bool pointer_blocked = over_top || over_minimap || arrow_hovered || font_wheel;
+			bool carried_changes = content_changed;
+			content_changed = false;
 			project.update(&canvas, &keymap, suppress_edit_input, metrics, pointer_blocked, &content_changed);
+			if (carried_changes) content_changed = true;
 			if (project.take_drop_failure()) notifier.push("Could not move to folder");
 			if (canvas.camera_mode == canvas::CameraMode.FREE && ui_mode == UiMode.MOVE && project.focus_card < 0
 				&& !pointer_blocked
@@ -2195,6 +2226,7 @@ fn int main(String[] args)
 					import_index.note_edit((String)project.cards[project.focused].path, frame_now);
 					symbols.note_edit((String)project.cards[project.focused].path, frame_now);
 				}
+				content_changed = false;
 			}
 			import_index.flush_edits(&project, frame_now);
 			import_index.sync(&project);

@@ -5,8 +5,17 @@
 ## Find in the current file
 
 `Ctrl+F` opens the find bar for the focused card. `Ctrl+H` adds replace mode.
-Matches update as you type; `Enter` moves to the next match, `Shift+Enter` to the
-previous one, and the replace controls stay in the same bar.
+The query and replacement fields render inside the card at any canvas pan or
+zoom, scroll horizontally for long text, accept UTF-8 input, and support
+`Ctrl+V` paste. Matches update as you type, and the bar shows the current match
+position (`1/2`, with `+` when results are capped).
+
+`Tab` switches between the query and replacement fields. `Enter` moves to the
+next match and `Shift+Enter` to the previous one. `Ctrl+H` replaces the current
+match and `Ctrl+Enter` replaces all matches. Replacements update the card
+buffer, syntax highlighting, Markdown preview, LSP document state, dirty
+indicator, and match counts in place; each replacement is recorded in undo
+history, so `Ctrl+Z` restores it. `Esc` closes the bar.
 
 ## Search the project
 

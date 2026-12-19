@@ -346,7 +346,8 @@ fn void text_field_draw(
 	TextFieldView view,
 	float text_size,
 	ControlState state,
-	TextFieldStyle style
+	TextFieldStyle style,
+	RLCamera2D* camera = null
 )
 {
 	RLColor bg = state == ControlState.DISABLED ? theme::current().control_disabled : style.bg;
@@ -379,7 +380,7 @@ fn void text_field_draw(
 	}
 	else if (editing)
 	{
-		text_draw_in_rect(font, view.text, inner, inner.x - scroll, inner.y, text_size, text_color);
+		text_draw_in_rect(font, view.text, inner, inner.x - scroll, inner.y, text_size, text_color, camera);
 	}
 	else
 	{

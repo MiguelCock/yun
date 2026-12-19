@@ -78,19 +78,17 @@ fn String Palette.query_view(&self)
 
 fn bool Palette.append_codepoint(&self, int codepoint)
 {
-	if (codepoint < 32 || codepoint > 126) return false;
-	if (self.query_len >= QUERY_MAX) return false;
-	self.query[self.query_len] = (char)codepoint;
-	self.query_len++;
-	self.query[self.query_len] = 0;
-	return true;
+	return ui::field_text_append(&self.query[0], &self.query_len, QUERY_MAX, codepoint);
 }
 
 fn void Palette.backspace(&self)
 {
-	if (self.query_len == 0) return;
-	self.query_len--;
-	self.query[self.query_len] = 0;
+	ui::field_text_backspace(&self.query[0], &self.query_len);
+}
+
+fn bool Palette.paste_text(&self, String text)
+{
+	return ui::field_text_paste(&self.query[0], &self.query_len, QUERY_MAX, text) > 0;
 }
 
 fn bool Palette.contains_result(&self, int id)
@@ -302,11 +300,24 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	{
 		self.backspace();
 	}
-	int codepoint = rl::get_char_pressed();
-	while (codepoint != 0)
+	bool ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
-		self.append_codepoint(codepoint);
-		codepoint = rl::get_char_pressed();
+		self.consumed = true;
+		ZString clip = rl::get_clipboard_text();
+		if (clip) (void)self.paste_text(clip.str_view());
+		while (rl::get_char_pressed() != 0)
+		{
+		}
+	}
+	if (!ctrl)
+	{
+		int codepoint = rl::get_char_pressed();
+		while (codepoint != 0)
+		{
+			self.append_codepoint(codepoint);
+			codepoint = rl::get_char_pressed();
+		}
 	}
 	self.filter();
 

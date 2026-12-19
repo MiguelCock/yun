@@ -105,10 +105,197 @@ fn void text_draw_elided(RLFont font, String text, float x, float y, float size,
 	};
 }
 
-fn void text_draw_in_rect(RLFont font, String text, Rect clip, float x, float y, float size, RLColor color)
+fn void text_draw_in_rect(
+	RLFont font,
+	String text,
+	Rect clip,
+	float x,
+	float y,
+	float size,
+	RLColor color,
+	RLCamera2D* camera = null
+)
 {
 	if (text.len == 0 || clip.width <= 0.0f || clip.height <= 0.0f) return;
-	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
+	Rect scissor = clip_rect_for_camera(clip, camera);
+	if (scissor.width <= 0.0f || scissor.height <= 0.0f) return;
+	rl::begin_scissor_mode((int)scissor.x, (int)scissor.y, (int)scissor.width, (int)scissor.height);
 	text_draw(font, text, x, y, size, color);
 	rl::end_scissor_mode();
+}
+
+fn Rect clip_rect_for_camera(Rect clip, RLCamera2D* camera = null)
+{
+	if (camera == null) return clip;
+	RLCamera2D cam = *camera;
+	RLVector2 tl   = rl::get_world_to_screen2d({ clip.x, clip.y }, cam);
+	RLVector2 br   = rl::get_world_to_screen2d({ clip.x + clip.width, clip.y + clip.height }, cam);
+	return {
+		.x = tl[0],
+		.y = tl[1],
+		.width = br[0] - tl[0],
+		.height = br[1] - tl[1],
+	};
+}
+
+fn bool utf8_codepoint_valid(int codepoint)
+{
+	return codepoint >= 0 && codepoint <= 0x10FFFF && !(codepoint >= 0xD800 && codepoint <= 0xDFFF);
+}
+
+fn int encode_utf8(int codepoint, char* out)
+{
+	if (!utf8_codepoint_valid(codepoint)) return 0;
+	if (codepoint < 0x80)
+	{
+		out[0] = (char)codepoint;
+		return 1;
+	}
+	if (codepoint < 0x800)
+	{
+		out[0] = (char)(0xC0 | (codepoint >> 6));
+		out[1] = (char)(0x80 | (codepoint & 0x3F));
+		return 2;
+	}
+	if (codepoint < 0x10000)
+	{
+		out[0] = (char)(0xE0 | (codepoint >> 12));
+		out[1] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
+		out[2] = (char)(0x80 | (codepoint & 0x3F));
+		return 3;
+	}
+	out[0] = (char)(0xF0 | (codepoint >> 18));
+	out[1] = (char)(0x80 | ((codepoint >> 12) & 0x3F));
+	out[2] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
+	out[3] = (char)(0x80 | (codepoint & 0x3F));
+	return 4;
+}
+
+fn bool decode_utf8_next(String text, usz* index, int* codepoint)
+{
+	if (*index >= text.len) return false;
+	int b0 = (int)text[*index] & 0xFF;
+	if (b0 == 0) return false;
+	if (b0 < 0x80)
+	{
+		*codepoint = b0;
+		*index = *index + 1;
+		return true;
+	}
+	int need;
+	int min_cp;
+	int cp;
+	if ((b0 & 0xE0) == 0xC0)
+	{
+		need = 1;
+		min_cp = 0x80;
+		cp = b0 & 0x1F;
+	}
+	else if ((b0 & 0xF0) == 0xE0)
+	{
+		need = 2;
+		min_cp = 0x800;
+		cp = b0 & 0x0F;
+	}
+	else if ((b0 & 0xF8) == 0xF0)
+	{
+		need = 3;
+		min_cp = 0x10000;
+		cp = b0 & 0x07;
+	}
+	else
+	{
+		return false;
+	}
+	if (*index + (usz)need >= text.len) return false;
+	for (int i = 1; i <= need; i++)
+	{
+		int b = (int)text[*index + (usz)i] & 0xFF;
+		if ((b & 0xC0) != 0x80) return false;
+		cp = (cp << 6) | (b & 0x3F);
+	}
+	if (cp < min_cp || !utf8_codepoint_valid(cp)) return false;
+	*index = *index + (usz)(need + 1);
+	*codepoint = cp;
+	return true;
+}
+
+<*
+ Append one printable UTF-8 codepoint to a NUL-terminated field buffer.
+ `capacity` is the maximum byte length excluding the trailing NUL; `buffer` must have at least `capacity + 1` bytes.
+*>
+fn bool field_text_append(char* buffer, int* len, int capacity, int codepoint)
+{
+	if (codepoint < 32 || codepoint == 127 || !utf8_codepoint_valid(codepoint)) return false;
+	char[4] encoded;
+	int count = encode_utf8(codepoint, &encoded[0]);
+	if (count <= 0 || *len < 0 || *len + count > capacity) return false;
+	for (int i = 0; i < count; i++) buffer[*len + i] = encoded[i];
+	*len += count;
+	buffer[*len] = 0;
+	return true;
+}
+
+fn void field_text_backspace(char* buffer, int* len)
+{
+	if (*len <= 0) return;
+	(*len)--;
+	while (*len > 0 && (((int)buffer[*len] & 0xC0) == 0x80)) (*len)--;
+	buffer[*len] = 0;
+}
+
+fn int field_text_paste(char* buffer, int* len, int capacity, String text)
+{
+	int appended = 0;
+	usz index    = 0;
+	while (index < text.len)
+	{
+		usz start = index;
+		int codepoint;
+		if (!decode_utf8_next(text, &index, &codepoint))
+		{
+			index = start + 1;
+			continue;
+		}
+		if (codepoint < 32 || codepoint == 127) continue;
+		char[4] encoded;
+		int count = encode_utf8(codepoint, &encoded[0]);
+		if (count <= 0 || *len < 0 || *len + count > capacity) break;
+		for (int i = 0; i < count; i++) buffer[*len + i] = encoded[i];
+		*len += count;
+		buffer[*len] = 0;
+		appended++;
+	}
+	return appended;
+}
+
+fn bool field_text_append_sz(char* buffer, usz* len, int capacity, int codepoint)
+{
+	int len32 = (int)*len;
+	bool ok   = field_text_append(buffer, &len32, capacity, codepoint);
+	*len = (usz)len32;
+	return ok;
+}
+
+fn void field_text_backspace_sz(char* buffer, usz* len)
+{
+	int len32 = (int)*len;
+	field_text_backspace(buffer, &len32);
+	*len = (usz)len32;
+}
+
+fn int field_text_paste_sz(char* buffer, usz* len, int capacity, String text)
+{
+	int len32    = (int)*len;
+	int appended = field_text_paste(buffer, &len32, capacity, text);
+	*len = (usz)len32;
+	return appended;
+}
+
+fn usz utf8_prefix_len(String text, usz max_bytes)
+{
+	if (max_bytes >= text.len) return text.len;
+	usz end = max_bytes;
+	while (end > 0 && (((int)text[end] & 0xC0) == 0x80)) end--;
+	return end;
 }

@@ -19,6 +19,7 @@ import yun::prompt;
 import yun::search;
 import yun::settings;
 import yun::test_support;
+import yun::text;
 import yun::topbar;
 
 struct BadScript
@@ -141,6 +142,9 @@ fn void test_input_script_parse_errors()
 			{ .source = "assert state nope x\n", .needle = "unknown state key" },
 			{ .source = "assert state cards x\n", .needle = "must be an integer" },
 			{ .source = "assert state zoom x\n", .needle = "finite number" },
+			{ .source = "assert state focused_dirty maybe\n", .needle = "on or off" },
+			{ .source = "assert content\n", .needle = "requires text" },
+			{ .source = "assert content \"unterminated\n", .needle = "unterminated quoted content" },
 			{ .source = "assert bogus x\n", .needle = "unknown assert kind" },
 			{ .source = "quit now\n", .needle = "no arguments" },
 		};
@@ -250,6 +254,9 @@ fn void test_input_script_assertions()
 {
 	@pool()
 	{
+		PieceTable buffer;
+		buffer.init_from_buffer(tmem, "hello world");
+		defer buffer.destroy();
 		VisualSnapshot snap = {
 			.name = "snapshot",
 			.index = 0,
@@ -278,6 +285,16 @@ fn void test_input_script_assertions()
 			.vim_command_open = false,
 			.context_menu_open = true,
 			.notifications = 0,
+			.focused_dirty = true,
+			.findbar_open = true,
+			.find_query = "hello",
+			.find_replace = "hi",
+			.find_replace_field = true,
+			.find_current = 0,
+			.find_total = 1,
+			.find_capped = false,
+			.has_focused_buffer = true,
+			.focused_buffer = &buffer,
 			.skin_image_scope = "selected",
 			.skin_app_image = false,
 			.skin_card_image = false,
@@ -302,6 +319,14 @@ fn void test_input_script_assertions()
 			"assert state folders 1\n"
 			"assert state notifications 0\n"
 			"assert state zoom 1.25\n"
+			"assert state focused_dirty on\n"
+			"assert state findbar_open on\n"
+			"assert state find_query hello\n"
+			"assert state find_replace hi\n"
+			"assert state find_replace_field on\n"
+			"assert state find_current 0\n"
+			"assert state find_total 1\n"
+			"assert content \"hello world\"\n"
 			"assert overlay context-menu on\n";
 		InputScriptParseResult good = input_script_parse(tmem, good_source);
 		defer good.script.destroy();
@@ -326,6 +351,13 @@ fn void test_input_script_assertions()
 			"assert state selected_count 2\n"
 			"assert state zoom 2.0\n"
 			"assert state topbar_position top\n"
+			"assert state focused_dirty off\n"
+			"assert state findbar_open off\n"
+			"assert state find_query nope\n"
+			"assert state find_replace nope\n"
+			"assert state find_replace_field off\n"
+			"assert state find_total 2\n"
+			"assert content \"nope\"\n"
 			"assert overlay context-menu off\n";
 		InputScriptParseResult bad = input_script_parse(tmem, bad_source);
 		defer bad.script.destroy();
@@ -527,6 +559,50 @@ fn void test_input_script_multi_select_asset_parses()
 			) == 0) saw_selected_count = true;
 		}
 		assert(saw_mouse_right && saw_shift && saw_ctrl && saw_snapshot && saw_selected_count);
+	};
+}
+
+fn void test_input_script_find_replace_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/find_replace.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_query              = false;
+		bool saw_replace            = false;
+		bool saw_replaced_content   = false;
+		bool saw_undone_content     = false;
+		bool saw_dirty              = false;
+		bool saw_next_after_replace = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"find_query"
+			) == 0 && cmd.value.compare_to("hello") == 0) saw_query = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"find_replace"
+			) == 0 && cmd.value.compare_to("hi") == 0) saw_replace = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"focused_dirty"
+			) == 0 && cmd.value.compare_to("on") == 0) saw_dirty = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"find_current"
+			) == 0 && cmd.value.compare_to("1") == 0) saw_next_after_replace = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT && cmd.text.compare_to(
+				"# hi\n\nhello again\n\nhello once more\n"
+			) == 0) saw_replaced_content = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT && cmd.text.compare_to(
+				"# hello\n\nhello again\n\nhello once more\n"
+			) == 0) saw_undone_content = true;
+		}
+		assert(saw_query && saw_replace && saw_replaced_content && saw_undone_content && saw_dirty);
+		assert(saw_next_after_replace);
 	};
 }
 fn void test_input_script_topbar_focus_asset_parses()

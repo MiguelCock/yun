@@ -626,3 +626,110 @@ fn void test_style_profiles_editor_ink_and_radius()
 		style::end_card_theme();
 	};
 }
+fn void test_clip_rect_for_camera_transform()
+{
+	Rect clip   = { .x = 110.0f, .y = 60.0f, .width = 40.0f, .height = 20.0f };
+	Rect direct = clip_rect_for_camera(clip, null);
+	assert(direct.x == 110.0f && direct.y == 60.0f);
+	assert(direct.width == 40.0f && direct.height == 20.0f);
+
+	RLCamera2D camera = {
+		.offset = { 640.0f, 360.0f },
+		.target = { 100.0f, 50.0f },
+		.rotation = 0.0f,
+		.zoom = 2.0f,
+	};
+	Rect screen = clip_rect_for_camera(clip, &camera);
+	assert(screen.x == 660.0f && screen.y == 380.0f);
+	assert(screen.width == 80.0f && screen.height == 40.0f);
+
+	camera.offset = { 100.0f, 80.0f };
+	camera.target = { -500.0f, -300.0f };
+	camera.zoom = 0.5f;
+	Rect scaled = clip_rect_for_camera(clip, &camera);
+	assert(scaled.x == 405.0f && scaled.y == 260.0f);
+	assert(scaled.width == 20.0f && scaled.height == 10.0f);
+
+	Rect reversed = clip_rect_for_camera({ .x = 10.0f, .y = 10.0f, .width = 0.0f, .height = 5.0f }, &camera);
+	assert(reversed.width == 0.0f);
+}
+
+fn void test_field_text_utf8_and_paste_helpers()
+{
+	char[12] buffer;
+	int len = 0;
+	buffer[0] = 0;
+	assert(field_text_append(&buffer[0], &len, 8, 'a'));
+	assert(field_text_append(&buffer[0], &len, 8, 0xE9));
+	assert(field_text_append(&buffer[0], &len, 8, 0x1F600));
+	assert(len == 7);
+	assert(buffer[0] == 'a');
+	assert(buffer[1] == (char)0xC3 && buffer[2] == (char)0xA9);
+	assert(buffer[3] == (char)0xF0 && buffer[4] == (char)0x9F && buffer[5] == (char)0x98 && buffer[6] == (char)0x80);
+	assert(buffer[7] == 0);
+	assert(field_text_append(&buffer[0], &len, 8, 'b'));
+	assert(len == 8);
+	assert(!field_text_append(&buffer[0], &len, 8, 'c'));
+	assert(!field_text_append(&buffer[0], &len, 8, 10));
+	assert(!field_text_append(&buffer[0], &len, 8, 0xD800));
+	assert(!field_text_append(&buffer[0], &len, 8, 0x110000));
+
+	field_text_backspace(&buffer[0], &len);
+	assert(len == 7 && buffer[7] == 0);
+	field_text_backspace(&buffer[0], &len);
+	field_text_backspace(&buffer[0], &len);
+	assert(len == 1 && buffer[1] == 0);
+
+	len = 0;
+	buffer[0] = 0;
+	assert(field_text_paste(&buffer[0], &len, 8, "x\né\t😀") == 3);
+	assert(len == 7);
+	assert(field_text_paste(&buffer[0], &len, 8, "z") == 1);
+	assert(len == 8);
+	assert(field_text_paste(&buffer[0], &len, 8, "z") == 0);
+
+	char[5] small = { 0, 0, 0, 0, 0 };
+	int small_len = 0;
+	assert(field_text_paste(&small[0], &small_len, 3, "abé") == 2);
+	assert(small_len == 2 && small[2] == 0);
+
+	char[6] sentinel = { 'a', 'b', 'c', 'd', 'X', 'Y' };
+	int sentinel_len = 0;
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '1'));
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '2'));
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '3'));
+	assert(field_text_append(&sentinel[0], &sentinel_len, 4, '4'));
+	assert(sentinel_len == 4);
+	assert(sentinel[4] == 0 && sentinel[5] == 'Y');
+	assert(!field_text_append(&sentinel[0], &sentinel_len, 4, '5'));
+	assert(sentinel_len == 4 && sentinel[4] == 0 && sentinel[5] == 'Y');
+
+	char[6] trunc = { 'a', 'b', 0, 0, 'P', 'Q' };
+	int trunc_len = 2;
+	assert(field_text_paste(&trunc[0], &trunc_len, 3, "😀a") == 0);
+	assert(trunc_len == 2 && trunc[0] == 'a' && trunc[1] == 'b' && trunc[2] == 0);
+	assert(trunc[3] == 0 && trunc[4] == 'P' && trunc[5] == 'Q');
+	assert(field_text_paste(&trunc[0], &trunc_len, 3, "é") == 0);
+	assert(trunc_len == 2);
+	assert(field_text_paste(&trunc[0], &trunc_len, 3, "c") == 1);
+	assert(trunc_len == 3 && trunc[2] == 'c' && trunc[3] == 0);
+	assert(trunc[4] == 'P' && trunc[5] == 'Q');
+
+	char[8] prefix_buf = { 0, 0, 0, 0, 0, 0, 0, 0 };
+	int prefix_len     = 0;
+	assert(field_text_paste(&prefix_buf[0], &prefix_len, 5, "aé😀z") == 2);
+	assert(prefix_len == 3);
+	assert(((String)prefix_buf[0:prefix_len]).compare_to("aé") == 0);
+	assert(prefix_buf[prefix_len] == 0);
+	assert(prefix_buf[4] == 0);
+
+	assert(utf8_prefix_len("", 4) == 0);
+	assert(utf8_prefix_len("abc", 2) == 2);
+	assert(utf8_prefix_len("é", 0) == 0);
+	assert(utf8_prefix_len("é", 1) == 0);
+	assert(utf8_prefix_len("é", 2) == 2);
+	assert(utf8_prefix_len("aé", 2) == 1);
+	assert(utf8_prefix_len("aé", 3) == 3);
+	assert(utf8_prefix_len("a😀", 3) == 1);
+	assert(utf8_prefix_len("a😀", 5) == 5);
+}
