@@ -66,3 +66,92 @@ fn void test_text_editing()
 	assert(line.text_view().compare_to("w") == 0);
 	line.destroy();
 }
+fn void test_parse_ranges_and_substitution()
+{
+	@pool()
+	{
+		Command cmd = parse_command("%s/foo/bar/g", tmem);
+		assert(cmd.kind == Kind.SUBSTITUTE);
+		assert(cmd.range.present && cmd.range.percent);
+		assert(cmd.pattern.compare_to("foo") == 0);
+		assert(cmd.replacement.compare_to("bar") == 0);
+		assert(cmd.global);
+		cmd = parse_command("1,2s/a/b/", tmem);
+		assert(cmd.kind == Kind.SUBSTITUTE);
+		assert(cmd.range.present && !cmd.range.percent);
+		assert(cmd.range.start_line == 1 && cmd.range.end_line == 2);
+		assert(!cmd.global);
+		cmd = parse_command(".,$s#x#y#g", tmem);
+		assert(cmd.kind == Kind.SUBSTITUTE);
+		assert(cmd.range.present && cmd.range.start_line == 0 && cmd.range.end_line == -1);
+		assert(cmd.pattern.compare_to("x") == 0 && cmd.replacement.compare_to("y") == 0 && cmd.global);
+		cmd = parse_command("s/a\\/b/c/", tmem);
+		assert(cmd.kind == Kind.SUBSTITUTE);
+		assert(cmd.pattern.compare_to("a/b") == 0 && cmd.replacement.compare_to("c") == 0);
+		cmd = parse_command("q!", tmem);
+		assert(cmd.kind == Kind.QUIT_FORCE);
+		cmd = parse_command("wq!", tmem);
+		assert(cmd.kind == Kind.WRITE_QUIT);
+		cmd = parse_command("s/a/b/x", tmem);
+		assert(cmd.kind == Kind.UNKNOWN);
+		cmd = parse_command("1,", tmem);
+		assert(cmd.kind == Kind.UNKNOWN);
+		cmd = parse_command("1,2s/a", tmem);
+		assert(cmd.kind == Kind.UNKNOWN);
+		cmd = parse_command("", tmem);
+		assert(cmd.kind == Kind.NONE);
+		cmd = parse_command("w notes.txt", tmem);
+		assert(cmd.kind == Kind.WRITE);
+		assert(cmd.arg.compare_to("notes.txt") == 0);
+		cmd = parse_command("quit", tmem);
+		assert(cmd.kind == Kind.QUIT);
+		cmd = parse_command("x", tmem);
+		assert(cmd.kind == Kind.WRITE_QUIT);
+	};
+}
+
+fn void test_command_line_cursor_editing()
+{
+	CommandLine line;
+	line.init(mem);
+	line.show();
+	line.append('a');
+	line.append('b');
+	line.append('c');
+	assert(line.text_view().compare_to("abc") == 0);
+	assert(line.cursor == 3);
+	line.left();
+	assert(line.cursor == 2);
+	line.left();
+	assert(line.cursor == 1);
+	line.backspace();
+	assert(line.text_view().compare_to("bc") == 0);
+	assert(line.cursor == 0);
+	line.append('a');
+	assert(line.text_view().compare_to("abc") == 0);
+	assert(line.cursor == 1);
+	line.right();
+	assert(line.cursor == 2);
+	line.delete_forward();
+	assert(line.text_view().compare_to("ab") == 0);
+	assert(line.cursor == 2);
+	line.end();
+	assert(line.cursor == 2);
+	line.home();
+	assert(line.cursor == 0);
+	line.backspace();
+	assert(line.text_view().compare_to("ab") == 0);
+	assert(line.cursor == 0);
+	line.set_text("  wq ");
+	assert(line.text_view().compare_to("  wq ") == 0);
+	assert(line.cursor == 5);
+	line.home();
+	line.right();
+	line.append('!');
+	assert(line.text_view().compare_to(" ! wq ") == 0);
+	assert(line.cursor == 2);
+	line.show();
+	assert(line.text_view().len == 0);
+	assert(line.cursor == 0);
+	line.destroy();
+}

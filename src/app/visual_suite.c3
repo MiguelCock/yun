@@ -19,6 +19,8 @@ import yun::skin;
 import yun::symbols;
 import yun::theme;
 import yun::topbar;
+import yun::text;
+import yun::vim;
 
 const String[] VISUAL_STATE_NAMES = {
 	"canvas",
@@ -138,6 +140,10 @@ struct VisualSnapshot
 	float skin_app_opacity;
 	float skin_app_fps;
 	bool[skin::SurfaceId.COUNT] surface_images;
+	String vim_mode;
+	int vim_cursor;
+	char[256] vim_text;
+	int vim_text_len;
 }
 
 struct VisualSuite
@@ -472,6 +478,18 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.vim_command_open = app.vim_command.open;
 	snap.context_menu_open = app.context_menu.open;
 	snap.notifications = (int)app.notifier.items.len();
+	snap.vim_mode = vim::mode_name(project.vim_state.mode);
+	snap.vim_cursor = 0;
+	snap.vim_text_len = 0;
+	if (project.focused >= 0 && project.focused < (int)project.cards.len() && project.cards[(sz)project.focused].buffer)
+	{
+		FileCard* focused_card = &project.cards[(sz)project.focused];
+		snap.vim_cursor = (int)focused_card.cursor;
+		PieceTable* table = focused_card.buffer;
+		usz copy_len      = table.length() > 255 ? 255 : table.length();
+		for (usz i = 0; i < copy_len; i++) snap.vim_text[i] = table.byte_at(i);
+		snap.vim_text_len = (int)copy_len;
+	}
 	snap.skin_image_scope = visual_skin_scope_name();
 	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
 	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);

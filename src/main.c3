@@ -2652,6 +2652,10 @@ fn int main(String[] args)
 								mode_label = "-- INSERT --";
 							case vim::Mode.VISUAL:
 								mode_label = "-- VISUAL --";
+							case vim::Mode.VISUAL_LINE:
+								mode_label = "-- VISUAL LINE --";
+							case vim::Mode.REPLACE:
+								mode_label = "-- REPLACE --";
 						}
 					}
 					else

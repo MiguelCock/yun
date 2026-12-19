@@ -83,45 +83,124 @@ fn bool shift_down()
 	return input::key_down(rl::RLKeyboardKey.LEFT_SHIFT) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
 }
 
+fn bool Project.vim_send_key(&self, FileCard* card, vim::KeyEvent event, double now)
+{
+	return self.vim_state.handle_event(card.buffer, card.history, &card.cursor, &card.selection_anchor, event, now);
+}
+
 fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics, bool* out_changed)
 {
 	bool changed = false;
 	bool handled = false;
 	double now   = rl::get_time();
 	if (completion::completion_is_open()) completion::completion_close();
+
+	bool ctrl = ctrl_down();
 	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
-		(void)self.vim_state.handle(card.buffer, card.history, &card.cursor, &card.selection_anchor, 27, now);
+		vim::KeyEvent event = { .kind = vim::KeyKind.ESC, .codepoint = 0 };
+		changed = self.vim_send_key(card, event, now) || changed;
 		handled = true;
 	}
-	else if (ctrl_down() && rl::is_key_pressed(rl::RLKeyboardKey.R))
+	if (ctrl)
 	{
-		if (self.vim_state.handle(card.buffer, card.history, &card.cursor, &card.selection_anchor, 18, now))
+		vim::KeyKind kind = vim::KeyKind.CHAR;
+		bool ctrl_event   = false;
+		if (rl::is_key_pressed(rl::RLKeyboardKey.R))
 		{
-			changed = true;
+			kind = vim::KeyKind.CTRL_R;
+			ctrl_event = true;
 		}
-		handled = true;
+		else if (rl::is_key_pressed(rl::RLKeyboardKey.W))
+		{
+			kind = vim::KeyKind.CTRL_W;
+			ctrl_event = true;
+		}
+		else if (rl::is_key_pressed(rl::RLKeyboardKey.U))
+		{
+			kind = vim::KeyKind.CTRL_U;
+			ctrl_event = true;
+		}
+		else if (rl::is_key_pressed(rl::RLKeyboardKey.H))
+		{
+			kind = vim::KeyKind.CTRL_H;
+			ctrl_event = true;
+		}
+		if (ctrl_event)
+		{
+			vim::KeyEvent event = { .kind = kind, .codepoint = 0 };
+			changed = self.vim_send_key(card, event, now) || changed;
+			handled = true;
+		}
 	}
 	else
 	{
+		vim::KeyKind special = vim::KeyKind.CHAR;
+		bool has_special     = false;
+		if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+		{
+			special = vim::KeyKind.BACKSPACE;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.DELETE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.DELETE))
+		{
+			special = vim::KeyKind.DELETE;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.LEFT))
+		{
+			special = vim::KeyKind.LEFT;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
+		{
+			special = vim::KeyKind.RIGHT;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.UP) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.UP))
+		{
+			special = vim::KeyKind.UP;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.DOWN))
+		{
+			special = vim::KeyKind.DOWN;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.HOME))
+		{
+			special = vim::KeyKind.HOME;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.END))
+		{
+			special = vim::KeyKind.END;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+		{
+			special = vim::KeyKind.ENTER;
+			has_special = true;
+		}
+		if (rl::is_key_pressed(rl::RLKeyboardKey.TAB))
+		{
+			special = vim::KeyKind.TAB;
+			has_special = true;
+		}
+		if (has_special)
+		{
+			vim::KeyEvent event = { .kind = special, .codepoint = 0 };
+			changed = self.vim_send_key(card, event, now) || changed;
+			handled = true;
+		}
 		int codepoint = rl::get_char_pressed();
 		while (codepoint != 0)
 		{
-			if (codepoint >= 32 && codepoint <= 126)
+			if (codepoint >= 32 && codepoint != 127)
 			{
+				vim::KeyEvent event = { .kind = vim::KeyKind.CHAR, .codepoint = codepoint };
+				changed = self.vim_send_key(card, event, now) || changed;
 				handled = true;
-				if (self.vim_state.handle(
-					card.buffer,
-					card.history,
-					&card.cursor,
-					&card.selection_anchor,
-					codepoint,
-					now
-				))
-				{
-					changed = true;
-				}
-				if (self.vim_state.mode == vim::Mode.INSERT) break;
 			}
 			codepoint = rl::get_char_pressed();
 		}
@@ -192,20 +271,8 @@ fn void Project.handle_keyboard(
 
 	if (editor::settings().vim_mode)
 	{
-		if (self.vim_state.mode == vim::Mode.INSERT)
-		{
-			if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
-			{
-				(void)self.vim_state.handle(card.buffer, card.history, &card.cursor, &card.selection_anchor, 27, now);
-				self.reveal_focused(metrics);
-				return;
-			}
-		}
-		else
-		{
-			self.handle_vim_keyboard(card, metrics, out_changed);
-			return;
-		}
+		self.handle_vim_keyboard(card, metrics, out_changed);
+		return;
 	}
 
 	if (keymap.pressed((int)commands::CommandId.EXIT_EDITOR, commands::CTX_EDIT))

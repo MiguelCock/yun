@@ -802,3 +802,37 @@ fn void test_topbar_overlay_toggle_commands()
 		assert(!search.open);
 	};
 }
+fn void test_input_script_vim_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/vim.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_vim_mode   = false;
+		bool saw_vim_text   = false;
+		bool saw_vim_cursor = false;
+		bool saw_submit     = false;
+		bool saw_snapshot   = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE)
+			{
+				if (cmd.name.compare_to("vim_mode") == 0) saw_vim_mode = true;
+				if (cmd.name.compare_to("vim_text") == 0) saw_vim_text = true;
+				if (cmd.name.compare_to("vim_cursor") == 0) saw_vim_cursor = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN && cmd.key == rl::RLKeyboardKey.ENTER)
+			{
+				saw_submit = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
+		}
+		assert(saw_vim_mode && saw_vim_text && saw_vim_cursor && saw_submit && saw_snapshot);
+	};
+}

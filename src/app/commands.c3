@@ -23,6 +23,7 @@ import yun::project;
 import yun::settings;
 import yun::theme;
 import yun::topbar;
+import yun::vim;
 import yun::vim_command;
 
 fn void notify_console_finishes(console::ConsoleManager* manager, notify::Notifier* notifier, bool console_focused)
@@ -99,8 +100,50 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 				(void)vim_save_current(app);
 			case vim_command::Kind.QUIT:
 				run_command(commands::CommandId.CLOSE_CARD, app);
+			case vim_command::Kind.QUIT_FORCE:
+				run_command(commands::CommandId.CLOSE_CARD, app);
 			case vim_command::Kind.WRITE_QUIT:
 				if (vim_save_current(app)) run_command(commands::CommandId.CLOSE_CARD, app);
+			case vim_command::Kind.SUBSTITUTE:
+				{
+					int index = app.project.focused;
+					if (index < 0 || index >= (int)app.project.cards.len() || !app.project.cards[index].buffer
+						|| !app.project.cards[index].history)
+					{
+						app.notifier.push("No file to edit");
+						return;
+					}
+					FileCard* card = &app.project.cards[index];
+					int replaced = vim::ex_substitute(
+						card.buffer,
+						card.history,
+						&card.cursor,
+						cmd.range,
+						cmd.pattern,
+						cmd.replacement,
+						cmd.global,
+						rl::get_time(),
+						tmem
+					);
+					card.selection_anchor = card.cursor;
+					if (replaced > 0)
+					{
+						app.project.finish_edit(app.metrics);
+						app.git.mark_dirty(rl::get_time());
+						String message = string::format(
+							tmem,
+							"Replaced %d occurrence%s",
+							replaced,
+							replaced == 1 ? "" : "s"
+						);
+						app.notifier.push(message);
+					}
+					else
+					{
+						app.notifier.push("Pattern not found");
+					}
+					return;
+				}
 			case vim_command::Kind.EDIT:
 				{
 					if (cmd.arg.len == 0)
