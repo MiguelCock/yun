@@ -125,7 +125,9 @@ work outside the editor.
   (in Insert/Replace for replacement; in Normal/Visual by entering/expanding
   Visual selection and cancelling pending Vim input). The Normal/Visual
   selection is recorded for `.` repeat, so `Ctrl+A d` then `.` repeats the
-  full-buffer delete without leaving pending input. `Ctrl+Z`/`Ctrl+Y`
+  full-buffer delete without leaving pending input; `Ctrl+A` in Visual-Line
+  keeps linewise mode so repeated `>`/`<` and linewise delete/register
+  operations apply to all selected lines. `Ctrl+Z`/`Ctrl+Y`
   (`Ctrl+Shift+Z`) undo/redo in Normal/Insert/Replace alongside Vim
   `u`/`Ctrl+R`; `Ctrl+R` in Insert remains register insert. `Ctrl+H` stays a
   Vim key in Vim mode (backspace/register restore in Insert/Replace, left

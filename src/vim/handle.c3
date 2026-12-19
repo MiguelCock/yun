@@ -186,7 +186,8 @@ fn bool State.handle_event(
 			self.macros[self.macro_record_index].events.push(event);
 		}
 	}
-	bool select_all_capture = self.replay_depth == 0 && event.kind == KeyKind.SELECT_ALL
+	bool select_all_event   = event.kind == KeyKind.SELECT_ALL_CHAR || event.kind == KeyKind.SELECT_ALL_LINE;
+	bool select_all_capture = self.replay_depth == 0 && select_all_event
 		&& (self.mode == Mode.NORMAL || self.mode == Mode.VISUAL || self.mode == Mode.VISUAL_LINE);
 	if (select_all_capture)
 	{
@@ -1157,7 +1158,7 @@ fn bool State.dispatch_event(
 	double now
 )
 {
-	if (event.kind == KeyKind.SELECT_ALL)
+	if (event.kind == KeyKind.SELECT_ALL_CHAR || event.kind == KeyKind.SELECT_ALL_LINE)
 	{
 		if (self.mode == Mode.INSERT || self.mode == Mode.REPLACE)
 		{
@@ -1165,9 +1166,10 @@ fn bool State.dispatch_event(
 			return false;
 		}
 		self.cancel_pending_state(cursor, anchor);
-		if (self.mode == Mode.NORMAL)
+		if (self.mode == Mode.NORMAL || self.mode == Mode.VISUAL || self.mode == Mode.VISUAL_LINE)
 		{
-			self.enter_visual(Mode.VISUAL, cursor, anchor);
+			Mode target = event.kind == KeyKind.SELECT_ALL_LINE ? Mode.VISUAL_LINE : Mode.VISUAL;
+			self.enter_visual(target, cursor, anchor);
 		}
 		*anchor = 0;
 		usz length = table.length();

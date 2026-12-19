@@ -334,7 +334,10 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 			}
 			else
 			{
-				vim::KeyEvent select_all = { .kind = vim::KeyKind.SELECT_ALL, .codepoint = 0 };
+				vim::KeyKind select_kind = mode == vim::Mode.VISUAL_LINE
+					? vim::KeyKind.SELECT_ALL_LINE
+					: vim::KeyKind.SELECT_ALL_CHAR;
+				vim::KeyEvent select_all = { .kind = select_kind, .codepoint = 0 };
 				(void)self.vim_send_key(card, select_all, now);
 			}
 		}
