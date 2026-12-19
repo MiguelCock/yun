@@ -17,7 +17,7 @@ import yun::theme;
 import yun::topbar;
 import yun::ui;
 import yun::vim;
-import std::math;
+import std::math::geometry;
 
 <* Runs the single draw-block body and overlay draw order inline. *>
 macro void @draw_frame(s)

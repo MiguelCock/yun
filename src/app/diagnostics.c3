@@ -6,7 +6,7 @@ import yun::input;
 import yun::theme;
 import yun::topbar;
 import yun::ui;
-import std::math;
+import std::math::geometry;
 
 <* Draws the F3 diagnostics overlay inline at its draw-block position. *>
 macro void @draw_diagnostics(s)

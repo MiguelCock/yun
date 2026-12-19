@@ -1,6 +1,5 @@
 module yun;
 
-import raylib6::rl;
 import std::io::path;
 import yun::card;
 import yun::context;
@@ -12,7 +11,7 @@ import yun::search;
 import yun::settings;
 import yun::symbols;
 import yun::theme;
-import std::math;
+import std::math::geometry;
 import yun::commands;
 import yun::recovery;
 
