@@ -33,7 +33,7 @@ fn void AcpClient.schedule_restart(&self, long now_ms)
 		self.restart_scheduled = false;
 		self.restart_at_ms = 0;
 		self.status = AcpStatus.STOPPED;
-		self.teardown_io();
+		self.teardown_io(true);
 		return;
 	}
 	if (self.backoff_ms <= 0)

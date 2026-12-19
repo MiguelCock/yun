@@ -340,7 +340,7 @@ fn bool AcpClient.start_threads(&self)
 	return true;
 }
 
-fn void AcpClient.teardown_io(&self)
+fn void AcpClient.teardown_io(&self, bool close_attached)
 {
 	if (self.process) (void)self.process.terminate();
 	if (self.incoming) self.incoming.close();
@@ -361,7 +361,7 @@ fn void AcpClient.teardown_io(&self)
 		self.process = null;
 		self.transport = { };
 	}
-	else if (self.attached && self.transport.close)
+	else if (self.attached && close_attached && self.transport.close)
 	{
 		self.transport.close(self.transport.ctx);
 		self.transport.close = null;

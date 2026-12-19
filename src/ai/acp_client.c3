@@ -387,7 +387,7 @@ fn bool AcpClient.send_initialize_request(&self)
 
 fn void AcpClient.stop(&self)
 {
-	self.teardown_io();
+	self.teardown_io(true);
 	if (self.attached)
 	{
 		self.attached = false;
@@ -451,7 +451,7 @@ fn bool AcpClient.start(&self)
 	}
 	if (!self.start_threads())
 	{
-		self.teardown_io();
+		self.teardown_io(true);
 		self.status = AcpStatus.ERROR;
 		self.init_failures = 1;
 		String message = self.last_error.len > 0 ? self.last_error : "failed to start ACP agent threads";
@@ -501,7 +501,7 @@ fn bool AcpClient.restart(&self)
 {
 	self.restart_scheduled = false;
 	self.restart_at_ms = 0;
-	self.teardown_io();
+	self.teardown_io(false);
 	self.clear_pending();
 	self.clear_pending_permissions();
 	self.clear_tool_cache();
@@ -541,7 +541,7 @@ fn bool AcpClient.restart(&self)
 	}
 	if (!self.start_threads())
 	{
-		self.teardown_io();
+		self.teardown_io(true);
 		self.status = AcpStatus.ERROR;
 		return false;
 	}

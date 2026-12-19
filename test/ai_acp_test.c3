@@ -1520,3 +1520,68 @@ fn void test_ai_acp_process_reaped_posix()
 		}
 	};
 }
+fn void test_ai_acp_client_attach_restart_survives_close()
+{
+	FakeTransport ft;
+	fake::fake_init(&ft, mem);
+	ft.invalidate_on_close = true;
+	AcpClient client;
+	client.init(mem, "fake-agent", "/workspace");
+	assert(client.attach(fake::fake_transport(&ft)));
+	assert(ft.close_count == 0);
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}");
+	AiEvent event;
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+	assert(client.create_session().active());
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-1\"}}");
+	assert(client.take_event(&event));
+	event.destroy(client.allocator);
+
+	ft.alive = false;
+	(void)client.pump(100);
+	while (client.take_event(&event))
+	{
+		assert(event.kind == AiEventKind.ERROR);
+		event.destroy(client.allocator);
+	}
+	assert(client.status == AcpStatus.ERROR);
+	assert(client.restart_scheduled);
+	assert(ft.close_count == 0);
+
+	ft.alive = true;
+	fake::fake_clear_written(&ft);
+	(void)client.pump(1100);
+	assert(client.status == AcpStatus.STARTING);
+	assert(client.restart_scheduled == false);
+	assert(client.pending.len() == 1);
+	assert(ft.close_count == 0);
+	assert(!ft.fail_write);
+	assert(ft.written.len() == 1);
+	@pool()
+	{
+		Object*? parsed = json::parse(tmem, fake::fake_last_written(&ft), JsonFlavor.JSON);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			String method = "";
+			assert(acp_obj_string(parsed, "method", &method));
+			assert(method.compare_to("initialize") == 0);
+			long id = 0;
+			assert(acp_obj_long(parsed, "id", &id) && id == 3);
+		}
+	};
+	client.handle_line("{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}");
+	assert(client.status == AcpStatus.READY);
+	assert(client.take_event(&event));
+	assert(event.kind == AiEventKind.INITIALIZED);
+	event.destroy(client.allocator);
+
+	client.destroy();
+	assert(ft.close_count == 1);
+	assert(ft.fail_write);
+	fake::fake_free(&ft);
+}

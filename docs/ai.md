@@ -65,7 +65,11 @@ cache; `AcpClient.destroy()` releases them and joins worker threads.
 
 Defaults in `ai_default_limits()`; all are configurable through
 `AcpClient.set_limits`. Worker threads read synchronized limit snapshots, so
-limits can be updated safely while a process/transport is running:
+limits can be updated safely while a process/transport is running. Queue
+capacities (`inbound_capacity`, `stderr_capacity`) are fixed when channels are
+created by `start_threads()` on `start()`/restart; changes to them take effect on
+the next start/restart, while message/pending/timeout/event bounds apply
+immediately:
 
 | limit | default |
 | --- | --- |

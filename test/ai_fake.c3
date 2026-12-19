@@ -11,6 +11,7 @@ struct FakeTransport
 	usz input_offset;
 	bool alive;
 	bool fail_write;
+	bool invalidate_on_close;
 	int close_count;
 }
 
@@ -22,6 +23,7 @@ fn void fake_init(FakeTransport* fake, Allocator allocator)
 	fake.input_offset = 0;
 	fake.alive = true;
 	fake.fail_write = false;
+	fake.invalidate_on_close = false;
 	fake.close_count = 0;
 }
 
@@ -74,6 +76,11 @@ fn void fake_close(void* ctx)
 {
 	FakeTransport* fake = (FakeTransport*)ctx;
 	fake.close_count++;
+	if (fake.invalidate_on_close)
+	{
+		fake.fail_write = true;
+		fake.alive = false;
+	}
 }
 
 fn AiTransport fake_transport(FakeTransport* fake)
