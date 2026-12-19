@@ -1,7 +1,7 @@
 module yun::topbar;
 
 import raylib6::rl;
-import std::math;
+import std::math::geometry;
 import yun::commands;
 import yun::input;
 import yun::ui;

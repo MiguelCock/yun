@@ -1,6 +1,6 @@
 module yun::topbar;
 
-import std::math;
+import std::math::geometry;
 import yun::ui;
 
 const float TOP_BAR_HEIGHT             = 34.0f;
