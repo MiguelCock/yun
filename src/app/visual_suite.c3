@@ -24,6 +24,7 @@ import yun::symbols;
 import yun::text;
 import yun::theme;
 import yun::topbar;
+import yun::vim;
 
 const String[] VISUAL_STATE_NAMES = {
 	"canvas",
@@ -156,6 +157,10 @@ struct VisualSnapshot
 	float skin_app_opacity;
 	float skin_app_fps;
 	bool[skin::SurfaceId.COUNT] surface_images;
+	String vim_mode;
+	int vim_cursor;
+	char[256] vim_text;
+	int vim_text_len;
 }
 
 struct VisualSuite
@@ -504,6 +509,9 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.vim_command_open = app.vim_command.open;
 	snap.context_menu_open = app.context_menu.open;
 	snap.notifications = (int)app.notifier.items.len();
+	snap.vim_mode = vim::mode_name(project.vim_state.mode);
+	snap.vim_cursor = 0;
+	snap.vim_text_len = 0;
 	snap.focused_dirty = false;
 	snap.has_focused_buffer = false;
 	snap.focused_buffer = null;
@@ -511,10 +519,15 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	{
 		FileCard* focused_card = &project.cards[(sz)project.focused];
 		snap.focused_dirty = focused_card.dirty;
+		snap.vim_cursor = (int)focused_card.cursor;
 		if (focused_card.buffer)
 		{
 			snap.focused_buffer = focused_card.buffer;
 			snap.has_focused_buffer = true;
+			PieceTable* table = focused_card.buffer;
+			usz copy_len      = table.length() > 255 ? 255 : table.length();
+			for (usz i = 0; i < copy_len; i++) snap.vim_text[i] = table.byte_at(i);
+			snap.vim_text_len = (int)copy_len;
 		}
 	}
 	snap.findbar_open = app.find_bar != null && app.find_bar.open;
@@ -1432,7 +1445,8 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 						project.cards[index].history,
 						0.0,
 						&project.cards[index].cursor,
-						&project.cards[index].selection_anchor
+						&project.cards[index].selection_anchor,
+						&project.vim_state
 					))
 					{
 						project.finish_edit(app.metrics);
