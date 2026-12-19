@@ -3,6 +3,16 @@ module yun::ai;
 import std::collections::list;
 import std::core::dstring;
 
+fn void ai_panel_owned_trim(Allocator allocator, String* text, usz max_bytes)
+{
+	if (text.len <= max_bytes) return;
+	usz keep    = max_bytes > 3 ? max_bytes - 3 : max_bytes;
+	usz cut     = ai_utf8_prefix_len_safe(*text, keep);
+	String next = max_bytes > 3 ? string::format(allocator, "%s...", (*text)[0:cut]) : (*text)[0:cut].copy(allocator);
+	if (text.len > 0) text.free(allocator);
+	*text = next;
+}
+
 fn void AiPanel.add_history(&self, AiPanelSession* session, String prompt)
 {
 	if (!session || prompt.len == 0) return;
@@ -58,16 +68,19 @@ fn void ai_panel_session_append_delta(AiPanelSession* session, Allocator allocat
 	{
 		ai_panel_session_append_raw(session, allocator, chunk);
 	}
-	String safe_chunk = "";
 	if (session.sanitizer_kind != kind)
 	{
 		session.sanitizer.init();
 		session.sanitizer_kind = kind;
 	}
-	String fed      = session.sanitizer.feed_text(allocator, chunk);
-	String redacted = ai_redact_text(allocator, fed);
+	String fed        = session.sanitizer.feed_text(allocator, chunk);
+	String safe_chunk = ai_redact_text(allocator, fed);
 	fed.free(allocator);
-	safe_chunk = redacted;
+	if (safe_chunk.len == 0)
+	{
+		safe_chunk.free(allocator);
+		return;
+	}
 	AiPanelEntry* target = null;
 	if (session.entries.len() > 0)
 	{
@@ -76,38 +89,53 @@ fn void ai_panel_session_append_delta(AiPanelSession* session, Allocator allocat
 	}
 	if (target == null)
 	{
+		ai_panel_owned_trim(allocator, &safe_chunk, AI_PANEL_MAX_ENTRY_BYTES);
 		AiPanelEntry entry;
 		entry.init(allocator, kind);
 		entry.streaming = true;
-		if (session.entries.len() >= (sz)AI_PANEL_MAX_ENTRIES)
+		entry.text = safe_chunk;
+		entry.counted_bytes = ai_panel_entry_byte_total(&entry);
+		while (session.entries.len() >= (sz)AI_PANEL_MAX_ENTRIES
+			|| session.transcript_bytes + entry.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
 		{
+			if (session.entries.len() == 0) break;
 			ai_panel_entry_clear_from_session(session, allocator, 0);
 		}
-		entry.text = safe_chunk;
-		if (entry.text.len > AI_PANEL_MAX_ENTRY_BYTES)
+		if (session.transcript_bytes + entry.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
 		{
-			usz cut          = ai_utf8_prefix_len_safe(entry.text, AI_PANEL_MAX_ENTRY_BYTES - 3);
-			String truncated = string::format(allocator, "%s...", entry.text[0:cut]);
-			entry.text.free(allocator);
-			entry.text = truncated;
+			usz room = AI_PANEL_MAX_TRANSCRIPT_BYTES > session.transcript_bytes
+				? AI_PANEL_MAX_TRANSCRIPT_BYTES - session.transcript_bytes
+				: 0;
+			ai_panel_owned_trim(allocator, &entry.text, room);
+			entry.counted_bytes = ai_panel_entry_byte_total(&entry);
 		}
 		session.entries.push(entry);
-		session.transcript_bytes += entry.text.len;
+		session.transcript_bytes += entry.counted_bytes;
 		return;
 	}
-	if (target.text.len + safe_chunk.len > AI_PANEL_MAX_ENTRY_BYTES
-		|| session.transcript_bytes + safe_chunk.len > AI_PANEL_MAX_TRANSCRIPT_BYTES)
+	usz entry_room      = AI_PANEL_MAX_ENTRY_BYTES > target.counted_bytes
+		? AI_PANEL_MAX_ENTRY_BYTES - target.counted_bytes
+		: 0;
+	usz transcript_room = AI_PANEL_MAX_TRANSCRIPT_BYTES > session.transcript_bytes
+		? AI_PANEL_MAX_TRANSCRIPT_BYTES - session.transcript_bytes
+		: 0;
+	usz room            = entry_room < transcript_room ? entry_room : transcript_room;
+	if (room == 0)
+	{
+		safe_chunk.free(allocator);
+		return;
+	}
+	if (safe_chunk.len > room) ai_panel_owned_trim(allocator, &safe_chunk, room);
+	if (safe_chunk.len == 0)
 	{
 		safe_chunk.free(allocator);
 		return;
 	}
 	String next = string::format(allocator, "%s%s", target.text, safe_chunk);
 	safe_chunk.free(allocator);
-	usz old_len = target.text.len;
-	if (old_len > 0) target.text.free(allocator);
-	session.transcript_bytes -= old_len;
+	if (target.text.len > 0) target.text.free(allocator);
 	target.text = next;
-	session.transcript_bytes += target.text.len;
+	ai_panel_entry_recount(session, target);
 }
 
 fn void ai_panel_session_finalize_streaming(AiPanelSession* session, Allocator allocator)
@@ -122,10 +150,10 @@ fn void ai_panel_session_finalize_streaming(AiPanelSession* session, Allocator a
 			String safe     = ai_sanitize_display(allocator, entry.text);
 			String redacted = ai_redact_text(allocator, safe);
 			safe.free(allocator);
-			session.transcript_bytes -= entry.text.len;
+			ai_panel_owned_trim(allocator, &redacted, AI_PANEL_MAX_ENTRY_BYTES);
 			if (entry.text.len > 0) entry.text.free(allocator);
 			entry.text = redacted;
-			session.transcript_bytes += entry.text.len;
+			ai_panel_entry_recount(session, entry);
 		}
 	}
 }
@@ -141,38 +169,155 @@ fn AiPanelEntry* ai_panel_session_find_tool(AiPanelSession* session, String tool
 	return null;
 }
 
+fn void ai_panel_tool_candidate_set(Allocator allocator, String* field, String value, usz max_bytes, usz* remaining)
+{
+	if (*remaining == 0 || value.len == 0)
+	{
+		*field = "";
+		return;
+	}
+	usz cap     = max_bytes < *remaining ? max_bytes : *remaining;
+	String safe = ai_panel_bounded_safe_copy(allocator, value, cap);
+	if (*remaining >= safe.len)
+	{
+		*remaining -= safe.len;
+	}
+	else
+	{
+		*remaining = 0;
+	}
+	*field = safe;
+}
+
 fn void ai_panel_session_tool_event(AiPanelSession* session, Allocator allocator, AiEvent* event)
 {
-	AiPanelEntry* entry = ai_panel_session_find_tool(session, event.tool_call_id);
-	if (entry == null)
+	sz existing_index = -1;
+	AiPanelEntry* old =  null;
+	if (event.tool_call_id.len > 0)
 	{
-		AiPanelEntry created;
-		created.init(allocator, AiPanelEntryKind.TOOL);
-		created.streaming = false;
-		created.tool_call_id = event.tool_call_id.copy(allocator);
-		if (session.entries.len() >= (sz)AI_PANEL_MAX_ENTRIES)
+		for (sz i = session.entries.len(); i > 0; i--)
 		{
-			ai_panel_entry_clear_from_session(session, allocator, 0);
+			AiPanelEntry* entry = session.entries.get_ref(i - 1);
+			if (entry.kind == AiPanelEntryKind.TOOL && entry.tool_call_id.compare_to(event.tool_call_id) == 0)
+			{
+				existing_index = (sz)(i - 1);
+				old = entry;
+				break;
+			}
 		}
-		session.entries.push(created);
-		entry = session.entries.get_ref(session.entries.len() - 1);
 	}
-	ai_panel_safe_set(&entry.tool_title, allocator, event.tool_title);
-	ai_panel_safe_set(&entry.tool_kind, allocator, event.tool_kind);
-	ai_panel_safe_set(&entry.tool_status, allocator, event.tool_status);
-	ai_panel_safe_set(&entry.path, allocator, event.path);
-	ai_panel_safe_set(&entry.command, allocator, event.command);
-	if (event.text.len > 0)
+	String old_text      = old ? old.text : "";
+	String old_diff_path = old ? old.diff_path : "";
+	String old_diff_old  = old ? old.diff_old : "";
+	String old_diff_new  = old ? old.diff_new : "";
+	bool old_has_diff    = old ? old.has_diff : false;
+	AiPanelEntry candidate;
+	candidate.init(allocator, AiPanelEntryKind.TOOL);
+	candidate.streaming = false;
+	usz remaining = AI_PANEL_MAX_ENTRY_BYTES;
+	ai_panel_tool_candidate_set(
+		allocator,
+		&candidate.tool_call_id,
+		event.tool_call_id,
+		AI_PANEL_TOOL_ID_BYTES,
+		&remaining
+	);
+	ai_panel_tool_candidate_set(
+		allocator,
+		&candidate.tool_title,
+		event.tool_title,
+		AI_PANEL_TOOL_TITLE_BYTES,
+		&remaining
+	);
+	ai_panel_tool_candidate_set(allocator, &candidate.tool_kind, event.tool_kind, AI_PANEL_TOOL_KIND_BYTES, &remaining);
+	ai_panel_tool_candidate_set(
+		allocator,
+		&candidate.tool_status,
+		event.tool_status,
+		AI_PANEL_TOOL_STATUS_BYTES,
+		&remaining
+	);
+	ai_panel_tool_candidate_set(allocator, &candidate.path, event.path, AI_PANEL_TOOL_PATH_BYTES, &remaining);
+	ai_panel_tool_candidate_set(allocator, &candidate.command, event.command, AI_PANEL_TOOL_COMMAND_BYTES, &remaining);
+	String text_value = event.text.len > 0 ? event.text : old_text;
+	ai_panel_tool_candidate_set(allocator, &candidate.text, text_value, AI_PANEL_TOOL_TEXT_BYTES, &remaining);
+	bool has_diff = old_has_diff || event.has_diff;
+	candidate.has_diff = has_diff;
+	ai_panel_tool_candidate_set(
+		allocator,
+		&candidate.diff_path,
+		event.has_diff ? event.diff_path : old_diff_path,
+		AI_PANEL_TOOL_DIFF_PATH_BYTES,
+		&remaining
+	);
+	ai_panel_tool_candidate_set(
+		allocator,
+		&candidate.diff_old,
+		event.has_diff ? event.diff_old_text : old_diff_old,
+		AI_PANEL_TOOL_DIFF_TEXT_BYTES,
+		&remaining
+	);
+	ai_panel_tool_candidate_set(
+		allocator,
+		&candidate.diff_new,
+		event.has_diff ? event.diff_new_text : old_diff_new,
+		AI_PANEL_TOOL_DIFF_TEXT_BYTES,
+		&remaining
+	);
+	candidate.counted_bytes = ai_panel_entry_byte_total(&candidate);
+	if (existing_index >= 0)
 	{
-		ai_panel_safe_set(&entry.text, allocator, event.text);
+		usz old_counted = session.entries.get(existing_index).counted_bytes;
+		if (session.transcript_bytes >= old_counted)
+		{
+			session.transcript_bytes -= old_counted;
+		}
+		else
+		{
+			session.transcript_bytes = 0;
+		}
+		session.entries.get_ref(existing_index).destroy(allocator);
+		while (session.transcript_bytes + candidate.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
+		{
+			sz victim = -1;
+			for (sz i = 0; i < session.entries.len(); i++)
+			{
+				if (i == existing_index) continue;
+				victim = i;
+				break;
+			}
+			if (victim < 0) break;
+			ai_panel_entry_clear_from_session(session, allocator, victim);
+			if (victim < existing_index) existing_index--;
+		}
+		if (session.transcript_bytes + candidate.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
+		{
+			usz room = AI_PANEL_MAX_TRANSCRIPT_BYTES > session.transcript_bytes
+				? AI_PANEL_MAX_TRANSCRIPT_BYTES - session.transcript_bytes
+				: 0;
+			ai_panel_owned_trim(allocator, &candidate.text, room);
+			candidate.counted_bytes = ai_panel_entry_byte_total(&candidate);
+		}
+		*session.entries.get_ref(existing_index) = candidate;
+		session.transcript_bytes += candidate.counted_bytes;
+		return;
 	}
-	if (event.has_diff)
+	while (session.entries.len() >= (sz)AI_PANEL_MAX_ENTRIES
+		|| session.transcript_bytes + candidate.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
 	{
-		entry.has_diff = true;
-		ai_panel_safe_set(&entry.diff_path, allocator, event.diff_path);
-		ai_panel_safe_set(&entry.diff_old, allocator, event.diff_old_text);
-		ai_panel_safe_set(&entry.diff_new, allocator, event.diff_new_text);
+		if (session.entries.len() == 0) break;
+		ai_panel_entry_clear_from_session(session, allocator, 0);
 	}
+	if (session.transcript_bytes + candidate.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
+	{
+		usz room = AI_PANEL_MAX_TRANSCRIPT_BYTES > session.transcript_bytes
+			? AI_PANEL_MAX_TRANSCRIPT_BYTES - session.transcript_bytes
+			: 0;
+		ai_panel_owned_trim(allocator, &candidate.text, room);
+		candidate.counted_bytes = ai_panel_entry_byte_total(&candidate);
+	}
+	session.entries.push(candidate);
+	session.transcript_bytes += candidate.counted_bytes;
 }
 
 fn void ai_panel_session_set_usage(AiPanelSession* session, Allocator allocator, AiUsage* usage)
@@ -204,10 +349,9 @@ fn void ai_panel_session_set_usage(AiPanelSession* session, Allocator allocator,
 	if (usage.cost_amount != 0.0 || usage.cost_currency.len > 0)
 	{
 		session.usage.cost_amount = usage.cost_amount;
-		ai_str_set(&session.usage.cost_currency, allocator, usage.cost_currency);
-		String redacted = ai_redact_text(allocator, session.usage.cost_currency);
-		ai_str_set(&session.usage.cost_currency, allocator, redacted);
-		redacted.free(allocator);
+		String currency = ai_panel_bounded_safe_copy(allocator, usage.cost_currency, 32);
+		ai_str_set(&session.usage.cost_currency, allocator, currency);
+		currency.free(allocator);
 	}
 }
 

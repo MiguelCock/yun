@@ -25,6 +25,8 @@ struct AiSanitizer
 	bool skip_style;
 	char[AI_SANITIZE_MAX_TAG_BYTES] tag;
 	usz tag_len;
+	char[4] pending_utf8;
+	usz pending_utf8_len;
 }
 
 fn void AiSanitizer.init(&self)
@@ -203,7 +205,7 @@ fn usz ai_sanitize_escape_end(String text, usz index)
 		}
 		return i;
 	}
-	if (kind == 'P' || kind == '^' || kind == '_')
+	if (kind == 'P' || kind == '^' || kind == '_' || kind == 'X')
 	{
 		i++;
 		while (i < text.len)

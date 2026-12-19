@@ -115,6 +115,7 @@ fn bool ai_proposal_path_normalize(Allocator allocator, String raw, String* out_
 	if (raw.len >= 2 && raw[1] == ':') return false;
 	DString normalized;
 	normalized.init(allocator, (sz)raw.len);
+	defer normalized.free();
 	usz start = 0;
 	while (start < raw.len && raw[start] == '.')
 	{
@@ -147,10 +148,14 @@ fn bool ai_proposal_path_normalize(Allocator allocator, String raw, String* out_
 	{
 		value = value[0:value.len - 1];
 	}
-	if (value.len == 0)
+	if (value.len == 0) return false;
+	usz scan = 0;
+	while (scan < value.len)
 	{
-		normalized.free();
-		return false;
+		int cp       = 0;
+		int consumed = ai_sanitize_utf8_decode(value, &scan, &cp);
+		if (consumed <= 0) return false;
+		if (ai_sanitize_is_control(cp) || ai_sanitize_is_bidi_or_hidden(cp)) return false;
 	}
 	usz segment = 0;
 	for (usz i = 0; i <= value.len; i++)
@@ -158,21 +163,12 @@ fn bool ai_proposal_path_normalize(Allocator allocator, String raw, String* out_
 		if (i == value.len || value[i] == '/')
 		{
 			String part = value[segment:i - segment];
-			if (part.len == 2 && part[0] == '.' && part[1] == '.')
-			{
-				normalized.free();
-				return false;
-			}
-			if (part.len == 0)
-			{
-				normalized.free();
-				return false;
-			}
+			if (part.len == 2 && part[0] == '.' && part[1] == '.') return false;
+			if (part.len == 0) return false;
 			segment = i + 1;
 		}
 	}
 	*out_path = value.copy(allocator);
-	normalized.free();
 	return true;
 }
 
@@ -763,7 +759,7 @@ fn void ai_proposal_add_file(Allocator allocator, AiProposal* proposal, String p
 {
 	AiProposalFile file;
 	file.init(allocator);
-	file.path = ai_str_copy(allocator, path);
+	file.path = ai_panel_bounded_safe_copy(allocator, path, AI_PROPOSAL_MAX_PATH_BYTES);
 	file.old_text = ai_str_copy(allocator, old_text);
 	file.new_text = ai_str_copy(allocator, new_text);
 	ai_diff_compute(allocator, old_text, new_text, &file.lines);

@@ -271,9 +271,16 @@ fn void ai_panel_pump_events(App* app, double now)
 	if (app.ai)
 	{
 		panel.pump_and_consume(app.ai, (long)(now * 1000.0));
-		panel.sync_config(app.ai.runtime_config());
+		if (panel.visible && app.ai.enabled()) panel.sync_config(app.ai.runtime_config());
 	}
 	ai_panel_process_proposals(app);
+}
+
+fn void ai_panel_after_service_update(ai::AiPanel* panel, ai::AiService* service, long now_ms)
+{
+	if (!panel || !service) return;
+	panel.reconcile_service(service, now_ms);
+	if (panel.visible && service.enabled()) panel.sync_config(service.runtime_config());
 }
 
 fn void ai_panel_command_toggle(App* app, double now)
@@ -322,26 +329,27 @@ fn void ai_panel_command_new_session(App* app, double now)
 fn void ai_panel_command_stop(App* app, double now)
 {
 	if (!app || !app.ai) return;
-	if (!app.ai.enabled())
+	long now_ms        = (long)(now * 1000.0);
+	bool enabled       = app.ai.enabled();
+	bool stopped_panel = false;
+	if (app.ai_panel)
+	{
+		if (enabled && app.ai_panel.has_active_work())
+		{
+			if (app.ai.http_client() != null) app.ai.cancel_http();
+			if (app.ai.acp_client() != null) app.ai.cancel_acp();
+		}
+		stopped_panel = app.ai_panel.mark_all_stopped(app.ai, now_ms);
+		app.ai_panel.show_diff = false;
+	}
+	if (enabled) app.ai.stop();
+	(void)stopped_panel;
+	if (!enabled)
 	{
 		if (app.notifier) app.notifier.push("AI is disabled; enable it in Settings > Integrations");
 		return;
 	}
-	long now_ms        = (long)(now * 1000.0);
-	bool stopped_panel = false;
-	if (app.ai_panel)
-	{
-		if (app.ai_panel.has_active_work())
-		{
-			if (app.ai.http_client() != null) app.ai.cancel_http();
-			if (app.ai.acp_client() != null) app.ai.cancel_acp();
-			ai::ai_panel_discard_stale_events(app.ai);
-		}
-		stopped_panel = app.ai_panel.mark_all_stopped(app.ai, now_ms);
-	}
-	app.ai.stop();
 	if (app.notifier) app.notifier.push("AI stopped");
-	(void)stopped_panel;
 }
 
 fn void ai_panel_command_quick(App* app, commands::CommandId id, double now)

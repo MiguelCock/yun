@@ -34,6 +34,58 @@ fn void ai_sanitizer_flush_tag(AiSanitizer* self, DString* out)
 	}
 }
 
+fn int ai_sanitizer_utf8_need(int lead)
+{
+	if (lead >= 0xC2 && lead <= 0xDF) return 2;
+	if (lead >= 0xE0 && lead <= 0xEF) return 3;
+	if (lead >= 0xF0 && lead <= 0xF7) return 4;
+	return 0;
+}
+
+fn void ai_sanitizer_feed_utf8(AiSanitizer* self, DString* out, String chunk, usz* index)
+{
+	if (*index >= chunk.len) return;
+	if (self.pending_utf8_len == 0)
+	{
+		int lead = (int)chunk[*index] & 0xFF;
+		if (ai_sanitizer_utf8_need(lead) == 0)
+		{
+			(*index)++;
+			return;
+		}
+		self.pending_utf8[0] = chunk[*index];
+		self.pending_utf8_len = 1;
+		(*index)++;
+	}
+	int first = (int)self.pending_utf8[0] & 0xFF;
+	int need  = ai_sanitizer_utf8_need(first);
+	if (need == 0)
+	{
+		self.pending_utf8_len = 0;
+		return;
+	}
+	while (self.pending_utf8_len < (usz)need && *index < chunk.len)
+	{
+		int next = (int)chunk[*index] & 0xFF;
+		if ((next & 0xC0) != 0x80)
+		{
+			self.pending_utf8_len = 0;
+			return;
+		}
+		self.pending_utf8[self.pending_utf8_len] = chunk[*index];
+		self.pending_utf8_len++;
+		(*index)++;
+	}
+	if (self.pending_utf8_len < (usz)need) return;
+	String sequence = (String)self.pending_utf8[0:self.pending_utf8_len];
+	usz at          = 0;
+	int cp          = 0;
+	self.pending_utf8_len = 0;
+	if (ai_sanitize_utf8_decode(sequence, &at, &cp) <= 0) return;
+	if (ai_sanitize_is_control(cp) || ai_sanitize_is_bidi_or_hidden(cp)) return;
+	ai_sanitize_append_cp(out, cp);
+}
+
 fn void ai_sanitizer_feed(AiSanitizer* self, Allocator allocator, String chunk, DString* out)
 {
 	(void)allocator;
@@ -102,6 +154,16 @@ fn void ai_sanitizer_feed(AiSanitizer* self, Allocator allocator, String chunk, 
 		}
 		if (self.state == AiSanitizeEscape.NONE)
 		{
+			if (self.pending_utf8_len > 0)
+			{
+				int next = (int)c & 0xFF;
+				if ((next & 0xC0) == 0x80)
+				{
+					ai_sanitizer_feed_utf8(self, out, chunk, &i);
+					continue;
+				}
+				self.pending_utf8_len = 0;
+			}
 			if (c == 0x1B)
 			{
 				self.state = AiSanitizeEscape.ESC;
@@ -141,6 +203,11 @@ fn void ai_sanitizer_feed(AiSanitizer* self, Allocator allocator, String chunk, 
 				i++;
 				continue;
 			}
+			if (((int)c & 0x80) != 0)
+			{
+				ai_sanitizer_feed_utf8(self, out, chunk, &i);
+				continue;
+			}
 			int cp       = 0;
 			int consumed = ai_sanitize_utf8_decode(chunk, &i, &cp);
 			if (consumed <= 0) continue;
@@ -158,7 +225,7 @@ fn void ai_sanitizer_feed(AiSanitizer* self, Allocator allocator, String chunk, 
 			{
 				self.state = AiSanitizeEscape.OSC;
 			}
-			else if (c == 'P' || c == '^' || c == '_')
+			else if (c == 'P' || c == '^' || c == '_' || c == 'X')
 			{
 				self.state = AiSanitizeEscape.STRING;
 			}
@@ -214,7 +281,11 @@ fn void ai_sanitizer_feed(AiSanitizer* self, Allocator allocator, String chunk, 
 		}
 		if (self.state == AiSanitizeEscape.STRING)
 		{
-			if (c == 0x1B)
+			if (c == 0x07)
+			{
+				self.state = AiSanitizeEscape.NONE;
+			}
+			else if (c == 0x1B)
 			{
 				self.state = AiSanitizeEscape.STRING_ESC;
 			}

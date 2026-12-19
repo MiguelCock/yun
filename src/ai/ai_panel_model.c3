@@ -14,6 +14,15 @@ const int AI_PANEL_MAX_CHIPS               = 16;
 const int AI_PANEL_MAX_PROPOSALS           = 8;
 const int AI_PANEL_MAX_PENDING_PERMISSIONS = 16;
 const int AI_PANEL_MAX_ALLOW_RULES         = 64;
+const usz AI_PANEL_TOOL_ID_BYTES           = 256;
+const usz AI_PANEL_TOOL_TITLE_BYTES        = 512;
+const usz AI_PANEL_TOOL_KIND_BYTES         = 128;
+const usz AI_PANEL_TOOL_STATUS_BYTES       = 256;
+const usz AI_PANEL_TOOL_PATH_BYTES         = 512;
+const usz AI_PANEL_TOOL_COMMAND_BYTES      = 4096;
+const usz AI_PANEL_TOOL_DIFF_PATH_BYTES    = 512;
+const usz AI_PANEL_TOOL_DIFF_TEXT_BYTES    = 4096;
+const usz AI_PANEL_TOOL_TEXT_BYTES         = 8192;
 
 enum AiPanelMode : int
 {
@@ -47,6 +56,7 @@ struct AiPanelEntry
 	String diff_path;
 	String diff_old;
 	String diff_new;
+	usz counted_bytes;
 }
 
 struct AiPanelChip
@@ -93,6 +103,8 @@ struct AiPanelSession
 	AiSanitizer sanitizer;
 	AiPanelEntryKind sanitizer_kind;
 	usz transcript_bytes;
+	ulong service_epoch;
+	long acp_generation;
 }
 
 struct AiPendingPermission
@@ -127,6 +139,7 @@ struct AiPanel
 	String history_draft;
 	bool prompt_drag;
 	int permission_selected;
+	int tabs_scroll;
 }
 
 fn String ai_panel_redact_owned(Allocator allocator, String text)
@@ -148,6 +161,50 @@ fn void ai_panel_safe_set(String* field, Allocator allocator, String text)
 {
 	if (field.len > 0) field.free(allocator);
 	*field = ai_panel_safe_copy(allocator, text);
+}
+
+fn String ai_panel_bounded_safe_copy(Allocator allocator, String text, usz max_bytes)
+{
+	if (text.len == 0 || max_bytes == 0) return "";
+	String safe = ai_panel_safe_copy(allocator, text);
+	if (safe.len <= max_bytes) return safe;
+	usz keep         = max_bytes > 3 ? max_bytes - 3 : max_bytes;
+	usz cut          = ai_utf8_prefix_len_safe(safe, keep);
+	String truncated = max_bytes > 3 ? string::format(allocator, "%s...", safe[0:cut]) : safe[0:cut].copy(allocator);
+	safe.free(allocator);
+	return truncated;
+}
+
+fn usz ai_panel_entry_byte_total(AiPanelEntry* entry)
+{
+	return entry.text.len + entry.tool_call_id.len + entry.tool_title.len + entry.tool_kind.len + entry.tool_status.len
+		+ entry.path.len
+		+ entry.command.len
+		+ entry.diff_path.len
+		+ entry.diff_old.len
+		+ entry.diff_new.len;
+}
+
+fn void ai_panel_entry_recount(AiPanelSession* session, AiPanelEntry* entry)
+{
+	usz old = entry.counted_bytes;
+	if (session.transcript_bytes >= old)
+	{
+		session.transcript_bytes -= old;
+	}
+	else
+	{
+		session.transcript_bytes = 0;
+	}
+	entry.counted_bytes = ai_panel_entry_byte_total(entry);
+	session.transcript_bytes += entry.counted_bytes;
+}
+
+fn void AiPanelSession.clear_pending_prompt(&self, Allocator allocator)
+{
+	ai_str_clear(&self.pending_prompt, allocator);
+	self.clear_pending_context(allocator);
+	self.has_pending_prompt = false;
 }
 
 fn void AiPanelEntry.init(&self, Allocator allocator, AiPanelEntryKind kind)
@@ -184,6 +241,7 @@ fn void AiPanelEntry.clear_fields(&self, Allocator allocator)
 	ai_str_clear(&self.diff_new, allocator);
 	self.has_diff = false;
 	self.streaming = false;
+	self.counted_bytes = 0;
 }
 
 fn void AiPanelEntry.destroy(&self, Allocator allocator)
@@ -236,6 +294,8 @@ fn void AiPanelSession.init(&self, Allocator allocator, int id)
 	self.sanitizer.init();
 	self.sanitizer_kind = AiPanelEntryKind.ASSISTANT;
 	self.transcript_bytes = 0;
+	self.service_epoch = 0;
+	self.acp_generation = 0;
 }
 
 fn void AiPanelSession.clear_pending_context(&self, Allocator allocator)
@@ -308,6 +368,7 @@ fn void AiPanel.init(&self, Allocator allocator)
 	self.history_draft = "";
 	self.prompt_drag = false;
 	self.permission_selected = -1;
+	self.tabs_scroll = 0;
 }
 
 fn void AiPanel.destroy(&self)
@@ -495,6 +556,15 @@ fn void AiPanel.select_session(&self, int index)
 	}
 }
 
+fn void AiPanel.cycle_session(&self, int delta)
+{
+	int count = (int)self.sessions.len();
+	if (count == 0) return;
+	int next = (self.selected_session + delta) % count;
+	if (next < 0) next += count;
+	self.select_session(next);
+}
+
 fn void AiPanel.remove_session(&self, int index)
 {
 	if (index < 0 || index >= (int)self.sessions.len()) return;
@@ -506,8 +576,17 @@ fn void AiPanel.remove_session(&self, int index)
 
 fn void ai_panel_entry_clear_from_session(AiPanelSession* session, Allocator allocator, sz index)
 {
-	session.transcript_bytes -= session.entries.get(index).text.len;
-	session.entries.get_ref(index).destroy(allocator);
+	if (index < 0 || index >= session.entries.len()) return;
+	AiPanelEntry* entry = session.entries.get_ref(index);
+	if (session.transcript_bytes >= entry.counted_bytes)
+	{
+		session.transcript_bytes -= entry.counted_bytes;
+	}
+	else
+	{
+		session.transcript_bytes = 0;
+	}
+	entry.destroy(allocator);
 	session.entries.remove_at(index);
 }
 
@@ -520,30 +599,31 @@ fn AiPanelEntry* ai_panel_session_add_entry(
 {
 	AiPanelEntry entry;
 	entry.init(allocator, kind);
-	String safe = ai_panel_safe_copy(allocator, text);
-	if (safe.len > AI_PANEL_MAX_ENTRY_BYTES)
-	{
-		usz cut          = ai_utf8_prefix_len_safe(safe, AI_PANEL_MAX_ENTRY_BYTES - 3);
-		String truncated = string::format(allocator, "%s...", safe[0:cut]);
-		safe.free(allocator);
-		safe = truncated;
-	}
-	entry.text = safe;
+	entry.text = ai_panel_bounded_safe_copy(allocator, text, AI_PANEL_MAX_ENTRY_BYTES);
 	entry.streaming = false;
+	entry.counted_bytes = ai_panel_entry_byte_total(&entry);
 	while (session.entries.len() >= (sz)AI_PANEL_MAX_ENTRIES
-		|| session.transcript_bytes + entry.text.len > AI_PANEL_MAX_TRANSCRIPT_BYTES)
+		|| session.transcript_bytes + entry.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
 	{
 		if (session.entries.len() == 0) break;
-		if (session.entries.len() == 1 && session.transcript_bytes + entry.text.len > AI_PANEL_MAX_TRANSCRIPT_BYTES)
-		{
-			entry.text.free(allocator);
-			entry.text = "";
-			break;
-		}
 		ai_panel_entry_clear_from_session(session, allocator, 0);
 	}
+	if (session.transcript_bytes + entry.counted_bytes > AI_PANEL_MAX_TRANSCRIPT_BYTES)
+	{
+		usz room       = AI_PANEL_MAX_TRANSCRIPT_BYTES > session.transcript_bytes
+			? AI_PANEL_MAX_TRANSCRIPT_BYTES - session.transcript_bytes
+			: 0;
+		usz keep       = room > 3 ? room - 3 : room;
+		usz cut        = ai_utf8_prefix_len_safe(entry.text, keep);
+		String trimmed = room > 3
+			? string::format(allocator, "%s...", entry.text[0:cut])
+			: entry.text[0:cut].copy(allocator);
+		entry.text.free(allocator);
+		entry.text = trimmed;
+		entry.counted_bytes = ai_panel_entry_byte_total(&entry);
+	}
 	session.entries.push(entry);
-	session.transcript_bytes += entry.text.len;
+	session.transcript_bytes += entry.counted_bytes;
 	return session.entries.get_ref(session.entries.len() - 1);
 }
 
@@ -567,6 +647,7 @@ fn void AiPanel.add_error(&self, int session_index, String text)
 	AiPanelSession* session = self.session_at(session_index);
 	if (!session) return;
 	ai_panel_safe_set(&session.error, self.allocator, text);
+	self.set_session_status(session_index, "Error");
 	(void)ai_panel_session_add_entry(self.allocator, session, AiPanelEntryKind.ERROR, text);
 }
 
@@ -585,17 +666,19 @@ fn void AiPanel.clear_session_status(&self, int session_index)
 	ai_str_clear(&session.error, self.allocator);
 }
 
+fn bool ai_panel_session_active_work(AiPanelSession* session)
+{
+	if (!session) return false;
+	return session.streaming || session.awaiting_session || session.awaiting_acp_init || session.has_pending_prompt
+		|| session.request.active()
+		|| session.session_request.active();
+}
+
 fn bool AiPanel.has_active_work(&self)
 {
 	for (sz i = 0; i < self.sessions.len(); i++)
 	{
-		AiPanelSession* session = self.sessions.get_ref(i);
-		if (session.streaming || session.awaiting_session || session.awaiting_acp_init || session.pending_prompt
-			|| session.request.active()
-			|| session.session_request.active())
-		{
-			return true;
-		}
+		if (ai_panel_session_active_work(self.sessions.get_ref(i))) return true;
 	}
 	return self.permissions.len() > 0;
 }
@@ -610,17 +693,23 @@ fn bool AiPanel.has_model_work(&self)
 	return false;
 }
 
+fn bool AiPanel.has_other_model_work(&self, int session_index)
+{
+	for (sz i = 0; i < self.sessions.len(); i++)
+	{
+		if ((int)i == session_index) continue;
+		AiPanelSession* session = self.sessions.get_ref(i);
+		if (session.mode == AiPanelMode.MODEL && (session.streaming || session.request.active())) return true;
+	}
+	return false;
+}
+
 fn bool AiPanel.has_agent_work(&self)
 {
 	for (sz i = 0; i < self.sessions.len(); i++)
 	{
 		AiPanelSession* session = self.sessions.get_ref(i);
-		if (session.mode == AiPanelMode.AGENT
-			&& (session.streaming || session.awaiting_session || session.awaiting_acp_init || session.pending_prompt
-				|| session.session_request.active()))
-		{
-			return true;
-		}
+		if (session.mode == AiPanelMode.AGENT && ai_panel_session_active_work(session)) return true;
 	}
 	return self.permissions.len() > 0;
 }

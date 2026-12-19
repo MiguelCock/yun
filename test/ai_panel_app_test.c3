@@ -1,6 +1,9 @@
 module yun @test;
 
+import raylib6::rl;
 import std::collections::list;
+import std::math::geometry;
+import yun::input;
 import yun::ai;
 import yun::ai::fake;
 import yun::ai::http_fake;
@@ -655,5 +658,381 @@ fn void test_ai_panel_app_errors_chips_privacy_and_agent_missing()
 		assert(saw_agent_error);
 		assert(service.acp_start_attempts == 0);
 		assert(service.acp_client() == null);
+	};
+}
+
+fn void test_ai_panel_app_model_overlap_service_reset_and_disabled_cleanup()
+{
+	@pool()
+	{
+		defer test_support::reset_lsp();
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "ai-panel-overlap");
+		defer test_support::temp_dir_cleanup(&tmp);
+		project::Project project;
+		test_support::init_project(&project, mem, tmp.path);
+		defer project.destroy();
+		String base = "module a;\nfn int one() { return 1; }\n";
+		String next = "module a;\nfn int one() { return 2; }\n";
+		int a_idx   = test_support::project_add_file(&project, &tmp, "a.c3", base);
+		project.focus(a_idx);
+		project.cards[a_idx].open = true;
+		editor::ensure_buffer(&project.cards[a_idx], project.allocator);
+		project.set_editor_metrics(editor::default_metrics());
+		config::Config config;
+		config.init(mem);
+		defer config.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai-compatible", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_MODEL, "local-test", settings::SettingLayer.GLOBAL);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		service.apply_settings(&s, (String)project.root);
+		FakeHttpTransport transport;
+		http_fake::fake_http_init(&transport, mem);
+		defer http_fake::fake_http_free(&transport);
+		http_fake::fake_http_set_stall(&transport, true);
+		assert(service.set_http_transport(http_fake::fake_http_transport(&transport)));
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		notify::Notifier notifier;
+		notifier.init(mem);
+		defer notifier.destroy();
+		bool content_changed = false;
+		App app = {
+			.project = &project,
+			.config = &config,
+			.notifier = &notifier,
+			.metrics = editor::default_metrics(),
+			.content_changed = &content_changed,
+			.ai = &service,
+			.ai_panel = &panel,
+		};
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.MODEL, "one") == 0);
+		panel.prompt_set("first");
+		assert(ai_panel_send_input(&app, 1.0));
+		AiPanelSession* first = panel.session_at(0);
+		assert(first.streaming && first.request.active());
+		assert(transport.start_count == 1);
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.MODEL, "two") == 1);
+		panel.prompt_set("second");
+		assert(!ai_panel_send_input(&app, 1.5));
+		AiPanelSession* second = panel.session_at(1);
+		assert(!second.streaming && !second.request.active());
+		assert(second.status.compare_to("Error") == 0);
+		assert(second.error.contains("already running"));
+		assert(first.streaming);
+		assert(transport.start_count == 1);
+
+		AiMessage[1] message = { ai::ai_message_make(mem, AiRole.USER, "x") };
+		defer message[0].destroy(mem);
+		AiContextItem[] no_context = { };
+		AiError overlap            = { };
+		AiRequestRef overlap_ref = service.start_http_request(
+			message[0:1],
+			no_context,
+			AiCapability.CHAT,
+			0,
+			2000,
+			&overlap
+		);
+		assert(!overlap_ref.active());
+		assert(overlap.kind == AiErrorKind.LIMIT);
+		assert(overlap.message.contains("another AI HTTP request"));
+		overlap.destroy(mem);
+		assert(transport.start_count == 1);
+		assert(service.http_busy());
+
+		s.set_string(settings::SettingId.AI_MODEL, "other-model", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, (String)project.root);
+		ai_panel_after_service_update(&panel, &service, 3000);
+		first = panel.session_at(0);
+		assert(!first.streaming && !first.request.active());
+		assert(first.status.compare_to("Error") == 0);
+		assert(first.error.contains("settings changed"));
+		assert(!service.http_busy());
+
+		assert(service.set_http_transport(http_fake::fake_http_transport(&transport)));
+		panel.select_session(0);
+		panel.prompt_set("workspace");
+		assert(ai_panel_send_input(&app, 4.0));
+		first = panel.session_at(0);
+		assert(first.streaming && service.http_busy());
+		service.apply_settings(&s, "/different/workspace");
+		ai_panel_after_service_update(&panel, &service, 5000);
+		assert(!first.streaming && !first.request.active());
+		assert(first.status.compare_to("Error") == 0);
+		assert(first.error.contains("settings changed"));
+		assert(!service.http_busy());
+		assert(service.set_http_transport(http_fake::fake_http_transport(&transport)));
+		panel.select_session(0);
+		panel.prompt_set("disable");
+		assert(ai_panel_send_input(&app, 5.5));
+		first = panel.session_at(0);
+		assert(first.streaming);
+
+		AiProposal proposal;
+		proposal.init(panel.allocator);
+		ai::ai_proposal_add_file(panel.allocator, &proposal, "a.c3", base, next);
+		int proposal_index = panel.add_proposal(first.id, "Proposal", proposal);
+		assert(proposal_index >= 0);
+		assert(panel.show_diff);
+		AcpPermissionRequest* request = ai::acp_permission_new(panel.allocator);
+		request.rpc_id.number = 77;
+		ai::ai_str_set(&request.title, panel.allocator, "Edit a.c3");
+		panel.permissions.push({ .id = 77, .request = request, .session_id = first.id });
+		panel.permission_selected = 0;
+		s.set_bool(settings::SettingId.AI_ENABLED, false, settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/different/workspace");
+		ai_panel_after_service_update(&panel, &service, 6000);
+		assert(!service.enabled());
+		assert(panel.permissions.len() == 0);
+		assert(!panel.show_diff);
+		assert(first.status.compare_to("AI disabled") == 0);
+		assert(!panel.has_active_work());
+		assert(panel.proposals.len() >= 1);
+		assert(!ai_panel_apply_proposal(&app, proposal_index, 6.5));
+		assert(panel.proposals.get((sz)proposal_index).status == AiProposalStatus.PENDING);
+
+		AcpPermissionRequest* leftover = ai::acp_permission_new(panel.allocator);
+		leftover.rpc_id.number = 78;
+		ai::ai_str_set(&leftover.title, panel.allocator, "Leftover");
+		panel.permissions.push({ .id = 78, .request = leftover, .session_id = first.id });
+		panel.permission_selected = 0;
+		panel.show_diff = true;
+		ai_panel_command_stop(&app, 7.0);
+		assert(panel.permissions.len() == 0);
+		assert(!panel.show_diff);
+		assert(notifier.items.get(notifier.items.len() - 1).text.contains("AI is disabled"));
+		assert(panel.proposals.len() >= 1);
+	};
+}
+
+fn void test_ai_panel_app_diff_modal_prompt_block_and_reopen()
+{
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		defer test_support::reset_lsp();
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "ai-panel-diff-modal");
+		defer test_support::temp_dir_cleanup(&tmp);
+		project::Project project;
+		test_support::init_project(&project, mem, tmp.path);
+		defer project.destroy();
+		String base = "module a;\nfn int one() { return 1; }\n";
+		String next = "module a;\nfn int one() { return 2; }\n";
+		int a_idx   = test_support::project_add_file(&project, &tmp, "a.c3", base);
+		project.focus(a_idx);
+		project.cards[a_idx].open = true;
+		editor::ensure_buffer(&project.cards[a_idx], project.allocator);
+		project.set_editor_metrics(editor::default_metrics());
+		config::Config config;
+		config.init(mem);
+		defer config.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai-compatible", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_MODEL, "local-test", settings::SettingLayer.GLOBAL);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		service.apply_settings(&s, (String)project.root);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		notify::Notifier notifier;
+		notifier.init(mem);
+		defer notifier.destroy();
+		bool content_changed = false;
+		App app = {
+			.project = &project,
+			.config = &config,
+			.notifier = &notifier,
+			.metrics = editor::default_metrics(),
+			.content_changed = &content_changed,
+			.ai = &service,
+			.ai_panel = &panel,
+		};
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.MODEL, "Chat") == 0);
+		AiPanelSession* session = panel.active_session();
+		AiProposal proposal;
+		proposal.init(panel.allocator);
+		ai::ai_proposal_add_file(panel.allocator, &proposal, "a.c3", base, next);
+		assert(panel.add_proposal(session.id, "Fix", proposal) == 0);
+		assert(panel.show_diff);
+		panel.prompt_set("base");
+		InputState previous;
+		InputState current;
+		previous.reset();
+		current.reset();
+		current.push_text_utf8("z");
+		InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.0));
+		assert(panel.prompt.compare_to("base") == 0);
+		assert(panel.show_diff);
+		assert(panel.proposals.get(0).status == AiProposalStatus.PENDING);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ESCAPE, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.1));
+		assert(!panel.show_diff);
+		assert(panel.proposals.len() == 1);
+		assert(panel.proposals.get(0).status == AiProposalStatus.PENDING);
+		assert(!project.cards[a_idx].dirty);
+
+		previous.reset();
+		current.reset();
+		current.push_text_utf8("q");
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.2));
+		assert(panel.prompt.compare_to("baseq") == 0);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true);
+		current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true);
+		current.set_key(rl::RLKeyboardKey.D, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.3));
+		assert(panel.show_diff);
+		assert(panel.selected_proposal == 0);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ESCAPE, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 1.4));
+		assert(!panel.show_diff);
+		s.set_bool(settings::SettingId.AI_ENABLED, false, settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, (String)project.root);
+		ai_panel_after_service_update(&panel, &service, 1500);
+		assert(!service.enabled());
+		panel.show_diff = true;
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ENTER, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(!ai_panel_handle_keyboard(&app, 2.0));
+		assert(!panel.show_diff);
+		assert(panel.proposals.get(0).status == AiProposalStatus.PENDING);
+		assert(project.cards[a_idx].buffer.slice(0, project.cards[a_idx].buffer.length(), tmem).compare_to(base) == 0);
+		assert(!ai_panel_apply_proposal(&app, 0, 2.1));
+		assert(!ai_panel_undo_proposal(&app, 0, 2.2));
+		assert(panel.proposals.get(0).status == AiProposalStatus.PENDING);
+
+		AcpPermissionRequest* request = ai::acp_permission_new(panel.allocator);
+		request.rpc_id.number = 123;
+		ai::ai_str_set(&request.title, panel.allocator, "Disabled permission");
+		panel.permissions.push({ .id = 123, .request = request, .session_id = session.id });
+		panel.permission_selected = 0;
+		assert(!panel.respond_selected_permission(&service, AiPermissionChoice.ALLOW_ONCE, 2300));
+		assert(panel.permissions.len() == 1);
+		ai_panel_command_stop(&app, 2.4);
+		assert(panel.permissions.len() == 0);
+		assert(!panel.show_diff);
+		assert(panel.proposals.len() == 1);
+	};
+}
+
+fn void test_ai_panel_app_tabs_scroll_visibility()
+{
+	@pool()
+	{
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		for (int i = 0; i < 16; i++)
+		{
+			assert(panel.new_session(null, AiPanelMode.AGENT, "") == i);
+		}
+		AiPanelLayout layout = { };
+		layout.tabs = { .x = 0.0f, .y = 0.0f, .width = 360.0f, .height = 28.0f };
+		layout.tab_new = { .x = 334.0f, .y = 0.0f, .width = 26.0f, .height = 28.0f };
+		int visible = ai_panel_tab_visible_count(layout.tabs, layout.tab_new, 16);
+		assert(visible >= 1 && visible < 16);
+		int mask = 0;
+		for (int i = 0; i < 16; i++)
+		{
+			panel.select_session(i);
+			ai_panel_tabs_update_scroll(&panel, &layout);
+			Rect tab = ai_panel_tab_rect(layout.tabs, layout.tab_new, i, 16, panel.tabs_scroll);
+			assert(tab.width > 0.0f);
+			assert(tab.x >= layout.tabs.x);
+			assert(tab.x + tab.width <= layout.tab_new.x + 0.5f);
+			mask |= 1 << i;
+		}
+		assert(mask == 0xFFFF);
+		panel.select_session(0);
+		for (int i = 0; i < 16; i++)
+		{
+			panel.cycle_session(1);
+			assert(panel.selected_session == (i + 1) % 16);
+		}
+		panel.cycle_session(-1);
+		assert(panel.selected_session == 15);
+	};
+}
+
+fn void test_ai_panel_app_outside_click_unfocuses_without_consuming()
+{
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		defer test_support::reset_ui();
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		panel.visible = true;
+		panel.focused = true;
+		App app = { .ai_panel = &panel };
+		InputState previous;
+		InputState current;
+		previous.reset();
+		current.reset();
+		assert(current.move_mouse(500.0f, 500.0f));
+		assert(current.set_mouse_button(rl::RLMouseButton.LEFT, true));
+		InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		ai_panel_update_focused(&app, 1.0);
+		assert(!panel.focused);
+		assert(!panel.consumed);
+	};
+}
+
+fn void test_ai_panel_app_display_lines_allocator_cleanup()
+{
+	@pool()
+	{
+		List{AiDisplayLine} lines;
+		lines.init(mem);
+		RLColor color = { 255, 255, 255, 255 };
+		ai_panel_append_wrapped(mem, &lines, "one two three four\nsecond line", color, 13.0f, 4);
+		assert(lines.len() >= 3);
+		for (sz i = 0; i < lines.len(); i++)
+		{
+			assert(lines.get(i).text.len > 0);
+		}
+		ai_panel_display_lines_free(&lines, mem);
+		assert(lines.len() == 0);
 	};
 }

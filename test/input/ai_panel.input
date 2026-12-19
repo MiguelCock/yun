@@ -1,6 +1,6 @@
 # Deterministic AI panel scenario with a fake curl transport.
 # Run from the repo root with an isolated HOME/XDG_CONFIG_HOME and the fixture
-# on PATH (use a copy of test/input/ai_panel_fixture/project-root if needed):
+# on PATH (use a copy of test/input/ai_panel_fixture/project if needed):
 #   base=$(mktemp -d); cp -r test/input/ai_panel_fixture "$base/fixture"
 #   env HOME="$base/home" XDG_CONFIG_HOME="$base/fixture/config" \
 #     PATH="$base/fixture/bin:$PATH" \
@@ -50,6 +50,6 @@ assert content "module demo;\nfn int answer() { return 42; }"
 snapshot applied
 key press u
 wait 2
-assert content "module demo;\n\nfn int answer()\n{\n\treturn 1;\n}\n"
+assert content "module demo;\n\nfn int answer()\n{\n\treturn 1;\n}"
 snapshot undone
 quit

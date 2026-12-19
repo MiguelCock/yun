@@ -230,3 +230,17 @@ fn void AcpClient.cancel(&self)
 	}
 	self.cancel_all_pending_permissions();
 }
+
+fn void AcpClient.cancel_session(&self, String session_id)
+{
+	self.cancel_generation++;
+	if (self.status == AcpStatus.READY && session_id.len > 0)
+	{
+		@pool()
+		{
+			Object* params = acp_cancel_params(tmem, session_id);
+			(void)self.send_notification_raw("session/cancel", params);
+		};
+	}
+	self.cancel_pending_permissions_for_session(session_id);
+}

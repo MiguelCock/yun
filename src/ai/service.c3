@@ -30,6 +30,7 @@ struct AiService
 	ulong http_requests_started;
 	ulong acp_start_attempts;
 	ulong config_resolve_count;
+	ulong runtime_epoch;
 }
 
 <* Initializes empty service state without allocating or starting threads, processes, or transports. *>
@@ -78,17 +79,21 @@ fn bool ai_service_error(Allocator allocator, AiError* out_error, AiErrorKind ki
 
 fn void AiService.release_http(&self)
 {
+	bool released = false;
 	if (self.http_initialized)
 	{
 		self.http.destroy();
 		self.http_initialized = false;
+		released = true;
 	}
 	if (self.curl_initialized)
 	{
 		self.curl.destroy();
 		self.curl_initialized = false;
+		released = true;
 	}
 	self.http_custom_transport = false;
+	if (released) self.runtime_epoch++;
 }
 
 fn void AiService.release_acp(&self)
@@ -97,13 +102,18 @@ fn void AiService.release_acp(&self)
 	{
 		self.acp.destroy();
 		self.acp_initialized = false;
+		self.runtime_epoch++;
 	}
 }
 
 fn void AiService.release_runtime(&self)
 {
+	bool had_state = self.enabled_flag || self.config_loaded || self.registry_initialized || self.http_initialized
+		|| self.acp_initialized
+		|| self.workspace_root_set;
 	self.release_http();
 	self.release_acp();
+	if (had_state) self.runtime_epoch++;
 	if (self.config_loaded)
 	{
 		self.config.destroy();
@@ -184,6 +194,7 @@ fn void AiService.apply_settings(&self, settings::Settings* settings, String wor
 	load_error.destroy(self.allocator);
 	self.enabled_flag = true;
 	self.config_resolve_count++;
+	self.runtime_epoch++;
 }
 
 <* Returns true while enabled with an active HTTP request or non-stopped ACP client to pump. *>
@@ -263,9 +274,15 @@ fn bool AiService.ensure_http_client(&self)
 	return true;
 }
 
+fn bool AiService.http_busy(&self)
+{
+	if (!self.http_initialized) return false;
+	return self.http.active_request.active() || self.http.status == AiHttpStatus.ACTIVE || self.http.transport_engaged;
+}
+
 <*
  Starts a model request from the resolved settings. Validation failures fill out_error; client start/build failures
- arrive as events.
+ arrive as events. Overlapping HTTP requests are rejected explicitly instead of silently aborting the active request.
 *>
 fn AiRequestRef AiService.start_http_request(
 	&self,
@@ -287,6 +304,12 @@ fn AiRequestRef AiService.start_http_request(
 	}
 	if (!self.config.validate_provider(capability, &error))
 	{
+		self.record_failure(&error, out_error);
+		return ai_request_none();
+	}
+	if (self.http_busy())
+	{
+		error.set(self.allocator, AiErrorKind.LIMIT, 0, true, "another AI HTTP request is already active");
 		self.record_failure(&error, out_error);
 		return ai_request_none();
 	}
@@ -318,7 +341,24 @@ fn AiRequestRef AiService.start_http_request(
 	input.max_output_tokens = max_tokens;
 	input.timeout_ms = 0;
 	self.http_requests_started++;
-	return self.http.start_provider_request(&self.registry, &input, now_ms);
+	long attempt_id  = self.http.next_request_id;
+	AiRequestRef ref = self.http.start_provider_request(&self.registry, &input, now_ms);
+	if (!ref.active() && out_error != null && out_error.kind == AiErrorKind.NONE)
+	{
+		AiEvent event = { };
+		if (self.http.take_error_for_request(attempt_id, &event))
+		{
+			out_error.set(
+				self.allocator,
+				event.error.kind,
+				event.error.rpc_code,
+				event.error.retryable,
+				event.error.message
+			);
+			event.destroy(self.allocator);
+		}
+	}
+	return ref;
 }
 
 fn bool AiService.ensure_acp_client(&self, AiError* out_error)
@@ -480,6 +520,12 @@ fn void AiService.cancel_acp(&self)
 {
 	if (!self.initialized || !self.acp_initialized) return;
 	self.acp.cancel();
+}
+
+fn void AiService.cancel_acp_session(&self, String session_id)
+{
+	if (!self.initialized || !self.acp_initialized) return;
+	self.acp.cancel_session(session_id);
 }
 
 fn void AiService.cancel(&self)

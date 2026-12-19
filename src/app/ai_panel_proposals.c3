@@ -132,6 +132,7 @@ fn int ai_panel_build_proposal(
 	{
 		proposal.destroy(panel.allocator);
 		ai::ai_panel_safe_set(&session.error, panel.allocator, build_error);
+		ai::ai_panel_safe_set(&session.status, panel.allocator, "Error");
 		(void)ai::ai_panel_session_add_entry(panel.allocator, session, ai::AiPanelEntryKind.ERROR, build_error);
 		if (build_error.len > 0) build_error.free(panel.allocator);
 		return -1;
@@ -244,7 +245,7 @@ fn bool ai_panel_write_card_text(App* app, int card_index, String new_text, doub
 
 fn bool ai_panel_apply_proposal(App* app, int proposal_index, double now)
 {
-	if (!app || !app.ai_panel || !app.project) return false;
+	if (!app || !app.ai_panel || !app.project || !app.ai || !app.ai.enabled()) return false;
 	ai::AiPanel* panel = app.ai_panel;
 	if (proposal_index < 0 || proposal_index >= (int)panel.proposals.len()) return false;
 	ai::AiProposal* proposal = panel.proposals.get_ref((sz)proposal_index);
@@ -328,7 +329,7 @@ fn bool ai_panel_apply_proposal(App* app, int proposal_index, double now)
 
 fn bool ai_panel_reject_proposal(App* app, int proposal_index)
 {
-	if (!app || !app.ai_panel) return false;
+	if (!app || !app.ai_panel || !app.ai || !app.ai.enabled()) return false;
 	ai::AiPanel* panel = app.ai_panel;
 	if (proposal_index < 0 || proposal_index >= (int)panel.proposals.len()) return false;
 	ai::AiProposal* proposal = panel.proposals.get_ref((sz)proposal_index);
@@ -350,7 +351,7 @@ fn bool ai_panel_reject_proposal(App* app, int proposal_index)
 
 fn bool ai_panel_undo_proposal(App* app, int proposal_index, double now)
 {
-	if (!app || !app.ai_panel || !app.project) return false;
+	if (!app || !app.ai_panel || !app.project || !app.ai || !app.ai.enabled()) return false;
 	ai::AiPanel* panel = app.ai_panel;
 	if (proposal_index < 0 || proposal_index >= (int)panel.proposals.len()) return false;
 	ai::AiProposal* proposal = panel.proposals.get_ref((sz)proposal_index);

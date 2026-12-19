@@ -36,6 +36,7 @@ struct AiPanelLayout
 	Rect header;
 	Rect new_button;
 	Rect close_button;
+	Rect diff_button;
 	Rect selector;
 	Rect mode_button;
 	Rect selector_a;
@@ -188,6 +189,13 @@ fn AiPanelLayout ai_panel_layout(App* app)
 		.width = btn,
 		.height = btn,
 	};
+	float diff_w = ui::pxf(50.0f);
+	l.diff_button = {
+		.x = l.new_button.x - diff_w - ui::pxf(4.0f),
+		.y = l.new_button.y,
+		.width = diff_w,
+		.height = btn,
+	};
 	float y = l.header.y + l.header.height + gap;
 	l.selector = { .x = inner.x, .y = y, .width = inner.width, .height = ui::pxf(AI_PANEL_SELECTOR_H) };
 	float sel_h  = l.selector.height;
@@ -314,15 +322,61 @@ fn AiPanelLayout ai_panel_layout(App* app)
 	return l;
 }
 
-fn Rect ai_panel_tab_rect(Rect tabs, Rect tab_new, int index, int count)
+fn float ai_panel_tab_width(Rect tabs, Rect tab_new, int count)
 {
-	if (count <= 0) return { };
+	if (count <= 0) return 0.0f;
 	float available = math::max(0.0f, tabs.width - tab_new.width - ui::pxf(6.0f));
 	float gap       = ui::pxf(3.0f);
 	float width     = (available - gap * (float)(count > 0 ? count - 1 : 0)) / (float)count;
 	if (width > ui::pxf(126.0f)) width = ui::pxf(126.0f);
 	if (width < ui::pxf(46.0f)) width = ui::pxf(46.0f);
-	float x = tabs.x + (float)index * (width + gap);
+	return width;
+}
+
+fn int ai_panel_tab_visible_count(Rect tabs, Rect tab_new, int count)
+{
+	if (count <= 0) return 0;
+	float available = math::max(0.0f, tabs.width - tab_new.width - ui::pxf(6.0f));
+	float gap       = ui::pxf(3.0f);
+	float width     = ai_panel_tab_width(tabs, tab_new, count);
+	int visible     = (int)((available + gap) / (width + gap));
+	if (visible < 1) visible = 1;
+	if (visible > count) visible = count;
+	return visible;
+}
+
+fn void ai_panel_tabs_update_scroll(ai::AiPanel* panel, AiPanelLayout* layout)
+{
+	if (!panel || !layout) return;
+	int count = (int)panel.sessions.len();
+	if (count <= 0)
+	{
+		panel.tabs_scroll = 0;
+		return;
+	}
+	int visible = ai_panel_tab_visible_count(layout.tabs, layout.tab_new, count);
+	if (panel.selected_session >= 0)
+	{
+		if (panel.selected_session < panel.tabs_scroll) panel.tabs_scroll = panel.selected_session;
+		if (panel.selected_session >= panel.tabs_scroll + visible)
+		{
+			panel.tabs_scroll = panel.selected_session - visible + 1;
+		}
+	}
+	int max_first = count - visible;
+	if (max_first < 0) max_first = 0;
+	if (panel.tabs_scroll > max_first) panel.tabs_scroll = max_first;
+	if (panel.tabs_scroll < 0) panel.tabs_scroll = 0;
+}
+
+fn Rect ai_panel_tab_rect(Rect tabs, Rect tab_new, int index, int count, int first)
+{
+	if (count <= 0 || index < first) return { };
+	float available = math::max(0.0f, tabs.width - tab_new.width - ui::pxf(6.0f));
+	float gap       = ui::pxf(3.0f);
+	float width     = ai_panel_tab_width(tabs, tab_new, count);
+	float x         = tabs.x + (float)(index - first) * (width + gap);
+	if (x + width > tabs.x + available + 0.5f) return { };
 	return { .x = x, .y = tabs.y + ui::pxf(1.0f), .width = width, .height = tabs.height - ui::pxf(2.0f) };
 }
 
@@ -463,17 +517,21 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	float pad           = ui::pxf(8.0f);
 	float title_y       = layout.header.y + (layout.header.height - title_size) * 0.5f;
 	RLColor title_color = theme::ensure_contrast(t.header_text, t.header_bg, 4.5f);
-	ui::text_draw_elided(
-		font,
-		"AI ASSISTANT",
-		layout.header.x + pad,
-		title_y,
-		title_size,
-		layout.header.width - ui::pxf(74.0f),
-		title_color
-	);
+	float title_room    = math::max(0.0f, layout.diff_button.x - layout.header.x - pad - ui::pxf(4.0f));
+	ui::text_draw_elided(font, "AI ASSISTANT", layout.header.x + pad, title_y, title_size, title_room, title_color);
 	ai_draw_button(font, layout.new_button, "+", app.ai && app.ai.enabled(), false);
 	ai_draw_button(font, layout.close_button, "x", true, false);
+	bool has_proposals = app.ai_panel && app.ai_panel.proposals.len() > 0;
+	String diff_label  = has_proposals
+		? string::format(tmem, "Diff %d", (long)(app.ai_panel ? app.ai_panel.proposals.len() : 0))
+		: "Diff";
+	ai_draw_button(
+		font,
+		layout.diff_button,
+		diff_label,
+		has_proposals && app.ai && app.ai.enabled(),
+		app.ai_panel && app.ai_panel.show_diff
+	);
 	if (!session || !app.ai || !app.ai.enabled()) return;
 	Rect selector = layout.selector;
 	ui::rounded_rect(selector, ui::row_radius(), t.panel_field);
@@ -508,10 +566,12 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 	Theme* t                   = theme::current();
 	int count                  = (int)panel.sessions.len();
 	ui::ListRowStyle row_style = ui::list_row_style();
-	for (int i = 0; i < count; i++)
+	ai_panel_tabs_update_scroll(panel, layout);
+	int visible = ai_panel_tab_visible_count(layout.tabs, layout.tab_new, count);
+	for (int i = panel.tabs_scroll; i < count && i < panel.tabs_scroll + visible; i++)
 	{
-		Rect tab = ai_panel_tab_rect(layout.tabs, layout.tab_new, i, count);
-		if (tab.x + tab.width > layout.tab_new.x) break;
+		Rect tab = ai_panel_tab_rect(layout.tabs, layout.tab_new, i, count, panel.tabs_scroll);
+		if (tab.width <= 0.0f) break;
 		ai::AiPanelSession* session = panel.session_at(i);
 		bool selected               = i == panel.selected_session;
 		ui::ControlState state = ui::control_state_full(
@@ -530,8 +590,9 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 			RLColor ring = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
 			ui::rounded_rect_lines(tab, ui::row_radius(), 1.0f, ring);
 		}
-		String title  = session ? session.title : "";
-		RLColor color = ui::list_row_text_color(state, row_style);
+		String raw_title = session ? session.title : "";
+		String title     = ai_panel_sanitize_line(tmem, raw_title);
+		RLColor color    = ui::list_row_text_color(state, row_style);
 		ui::text_draw_elided(
 			font,
 			title,
@@ -610,7 +671,7 @@ fn void ai_panel_draw(App* app, RLFont font)
 		{
 			ai_panel_draw_transcript(app, &layout, font, session);
 		}
-		ai_panel_draw_permission(app, &layout, font);
+		if (enabled) ai_panel_draw_permission(app, &layout, font);
 		ai_panel_draw_footer(app, &layout, font, session, enabled);
 	};
 }

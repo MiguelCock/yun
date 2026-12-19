@@ -473,19 +473,6 @@ fn void AiHttpClient.consume_eof(&self)
 	}
 }
 
-fn void AiHttpClient.abort_active_no_event(&self)
-{
-	if (!self.active_request.active() && !self.transport_engaged) return;
-	(void)self.cancellation.cancel();
-	if (self.transport_engaged && self.transport.cancel != null)
-	{
-		self.transport.cancel(self.transport.ctx);
-	}
-	self.cleanup_active(true);
-	self.status = AiHttpStatus.IDLE;
-	self.terminal_consumed = false;
-}
-
 fn AiRequestRef AiHttpClient.start_provider_request(
 	&self,
 	AiRegistry* registry,
@@ -495,9 +482,14 @@ fn AiRequestRef AiHttpClient.start_provider_request(
 {
 	self.clock_ms = now_ms;
 	self.clock_valid = true;
-	if (self.active_request.active() || self.transport_engaged)
+	if (self.active_request.active() || self.status == AiHttpStatus.ACTIVE || self.transport_engaged)
 	{
-		self.abort_active_no_event();
+		AiEvent overlap = ai_event_make(AiEventKind.ERROR);
+		overlap.request_id = -1;
+		overlap.generation = self.cancellation.generation;
+		overlap.error.set(self.allocator, AiErrorKind.LIMIT, 0, true, "another AI HTTP request is already active");
+		(void)self.events.push(overlap);
+		return ai_request_none();
 	}
 	AiError build_error;
 	build_error.init();
@@ -705,6 +697,20 @@ fn sz AiHttpClient.pump(&self, long now_ms)
 fn bool AiHttpClient.take_event(&self, AiEvent* out)
 {
 	return self.events.pop(out);
+}
+
+fn bool AiHttpClient.take_error_for_request(&self, long request_id, AiEvent* out)
+{
+	for (sz i = 0; i < self.events.items.len(); i++)
+	{
+		AiEvent* item = &self.events.items[i];
+		if (item.kind != AiEventKind.ERROR) continue;
+		if (item.request_id >= 0 && item.request_id != request_id) continue;
+		*out = self.events.items[i];
+		self.events.items.remove_at(i);
+		return true;
+	}
+	return false;
 }
 
 fn ulong AiHttpClient.dropped_events(&self)

@@ -182,6 +182,15 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.image_picker_open = false,
 			.vim_command_open = false,
 			.context_menu_open = true,
+			.ai_panel_open = true,
+			.ai_panel_focused = true,
+			.ai_sessions = 2,
+			.ai_active_session = 1,
+			.ai_entries = 4,
+			.ai_streaming = true,
+			.ai_permissions = 1,
+			.ai_proposals = 2,
+			.ai_diff_open = true,
 			.notifications = 2,
 			.focused_dirty = true,
 			.findbar_open = true,
@@ -342,6 +351,7 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 		bool? connections  = overlays.get_bool("connections");
 		bool? palette      = overlays.get_bool("palette");
 		bool? context_menu = overlays.get_bool("context_menu");
+		bool? ai_overlay   = overlays.get_bool("ai_panel");
 		int? notifications = overlays.get_int("notifications");
 		if (catch err = settings)
 		{
@@ -363,12 +373,80 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			test_support::fail("visual snapshot missing context menu overlay");
 			return;
 		}
+		if (catch err = ai_overlay)
+		{
+			test_support::fail("visual snapshot missing ai_panel overlay");
+			return;
+		}
 		if (catch err = notifications)
 		{
 			test_support::fail("visual snapshot missing notifications count");
 			return;
 		}
-		assert(settings && !connections && !palette && context_menu && notifications == 2);
+		assert(settings && !connections && !palette && context_menu && ai_overlay && notifications == 2);
+		Object*? ai_panel_opt = parsed.get("ai_panel");
+		if (catch err = ai_panel_opt)
+		{
+			test_support::fail("visual snapshot missing ai_panel object");
+			return;
+		}
+		Object* ai_panel       = ai_panel_opt;
+		bool? ai_open          = ai_panel.get_bool("open");
+		bool? ai_focused       = ai_panel.get_bool("focused");
+		int? ai_sessions       = ai_panel.get_int("sessions");
+		int? ai_active_session = ai_panel.get_int("active_session");
+		int? ai_entries        = ai_panel.get_int("entries");
+		bool? ai_streaming     = ai_panel.get_bool("streaming");
+		int? ai_permissions    = ai_panel.get_int("permissions");
+		int? ai_proposals      = ai_panel.get_int("proposals");
+		bool? ai_diff_preview  = ai_panel.get_bool("diff_preview");
+		if (catch err = ai_open)
+		{
+			test_support::fail("visual snapshot missing ai_panel open");
+			return;
+		}
+		if (catch err = ai_focused)
+		{
+			test_support::fail("visual snapshot missing ai_panel focused");
+			return;
+		}
+		if (catch err = ai_sessions)
+		{
+			test_support::fail("visual snapshot missing ai_panel sessions");
+			return;
+		}
+		if (catch err = ai_active_session)
+		{
+			test_support::fail("visual snapshot missing ai_panel active_session");
+			return;
+		}
+		if (catch err = ai_entries)
+		{
+			test_support::fail("visual snapshot missing ai_panel entries");
+			return;
+		}
+		if (catch err = ai_streaming)
+		{
+			test_support::fail("visual snapshot missing ai_panel streaming");
+			return;
+		}
+		if (catch err = ai_permissions)
+		{
+			test_support::fail("visual snapshot missing ai_panel permissions");
+			return;
+		}
+		if (catch err = ai_proposals)
+		{
+			test_support::fail("visual snapshot missing ai_panel proposals");
+			return;
+		}
+		if (catch err = ai_diff_preview)
+		{
+			test_support::fail("visual snapshot missing ai_panel diff_preview");
+			return;
+		}
+		assert(ai_open && ai_focused && ai_sessions == 2 && ai_active_session == 1 && ai_entries == 4);
+		assert(ai_streaming && ai_permissions == 1 && ai_proposals == 2 && ai_diff_preview);
 		bool? focused_dirty = parsed.get_bool("focused_dirty");
 		if (catch err = focused_dirty)
 		{

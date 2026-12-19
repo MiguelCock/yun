@@ -29,6 +29,8 @@ fn void ai_panel_visual_setup(App* app, int which)
 	if (session_index < 0) return;
 	ai::AiPanelSession* session = panel.active_session();
 	if (!session) return;
+	session.service_epoch = app.ai.runtime_epoch;
+	session.acp_generation = 1;
 	ai::ai_panel_session_add_entry(
 		panel.allocator,
 		session,

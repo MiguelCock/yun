@@ -2,46 +2,79 @@ module yun::ai;
 
 import std::collections::list;
 
+fn bool ai_panel_request_matches(AiRequestRef ref, AiEvent* event)
+{
+	return ref.active() && event.request_id >= 0 && ref.id == event.request_id && ref.generation != 0
+		&& event.generation == ref.generation;
+}
+
 fn int AiPanel.session_index_for_event(&self, AiEvent* event)
 {
+	if (!event) return -1;
+	int by_session = -1;
 	if (event.session_id.len > 0)
 	{
-		int remote = self.find_session_remote(event.session_id);
-		if (remote >= 0) return remote;
+		for (sz i = 0; i < self.sessions.len(); i++)
+		{
+			AiPanelSession* session = self.sessions.get_ref(i);
+			if (session.remote_session_id.len == 0 || session.remote_session_id.compare_to(
+				event.session_id
+			) != 0) continue;
+			if (session.acp_generation == 0 || event.generation != session.acp_generation) continue;
+			if (!session.streaming && !session.request.active() && !session.session_request.active()) continue;
+			by_session = (int)i;
+			break;
+		}
+		if (by_session < 0) return -1;
 	}
 	if (event.request_id >= 0)
 	{
 		for (sz i = 0; i < self.sessions.len(); i++)
 		{
 			AiPanelSession* session = self.sessions.get_ref(i);
-			if (session.request.id == event.request_id || session.session_request.id == event.request_id) return (int)i;
+			if (ai_panel_request_matches(
+				session.request,
+				event
+			) || ai_panel_request_matches(session.session_request, event))
+			{
+				if (by_session >= 0 && by_session != (int)i) return -1;
+				return (int)i;
+			}
 		}
+		return -1;
 	}
-	AiPanelSession* active = self.active_session();
-	if (active != null) return self.selected_session;
-	if (self.sessions.len() > 0) return (int)self.sessions.len() - 1;
-	return -1;
+	return by_session;
 }
 
-fn int AiPanel.session_index_waiting_init(&self)
+fn void ai_panel_session_stop_state(AiPanel* panel, AiPanelSession* session, long now_ms)
 {
-	for (sz i = 0; i < self.sessions.len(); i++)
+	if (!panel || !session) return;
+	session.streaming = false;
+	session.awaiting_session = false;
+	session.awaiting_acp_init = false;
+	session.request = ai_request_none();
+	session.session_request = ai_request_none();
+	session.clear_pending_prompt(panel.allocator);
+	ai_panel_session_finalize_streaming(session, panel.allocator);
+	if (session.prompt_start_ms > 0.0 && (double)now_ms >= session.prompt_start_ms)
 	{
-		if (self.sessions.get(i).awaiting_acp_init) return (int)i;
+		session.elapsed_ms = (double)now_ms - session.prompt_start_ms;
+		session.has_duration = true;
 	}
-	return -1;
 }
+
 
 fn bool ai_panel_send_agent_prompt_now(
 	AiPanel* panel,
 	AiService* service,
-	AiPanelSession* session,
+	int session_index,
 	String prompt_text,
 	List{AiContextItem}* context,
 	long now_ms
 )
 {
-	(void)panel;
+	AiPanelSession* session = panel.session_at(session_index);
+	if (!session || !service) return false;
 	AiRequestRef ref = ai_request_none();
 	bool has_context = context != null && context.len() > 0;
 	if (has_context)
@@ -53,21 +86,30 @@ fn bool ai_panel_send_agent_prompt_now(
 	{
 		ref = service.acp_prompt(prompt_text);
 	}
-	session.request = ref;
+	session.request = ref.active() ? ref : ai_request_none();
 	session.session_request = ai_request_none();
 	session.streaming = ref.active();
 	session.awaiting_session = false;
 	session.awaiting_acp_init = false;
-	session.has_pending_prompt = false;
+	session.clear_pending_prompt(panel.allocator);
+	session.service_epoch = service.runtime_epoch;
 	session.prompt_start_ms = (double)now_ms;
 	session.has_duration = false;
 	session.elapsed_ms = 0.0;
 	if (ref.active())
 	{
+		session.acp_generation = ref.generation;
 		ai_str_clear(&session.status, panel.allocator);
 		ai_str_set(&session.status, panel.allocator, "Waiting for agent");
+		return true;
 	}
-	return ref.active();
+	AiError* last  = service.last_error();
+	AcpClient* acp = service.acp_client();
+	String message = last != null && last.message.len > 0
+		? last.message
+		: (acp != null && acp.last_error.len > 0 ? acp.last_error : "Could not send ACP prompt");
+	panel.add_error(session_index, message);
+	return false;
 }
 
 fn bool ai_panel_begin_acp_session(
@@ -81,15 +123,20 @@ fn bool ai_panel_begin_acp_session(
 )
 {
 	AiPanelSession* session = panel.session_at(session_index);
-	if (!session) return false;
+	if (!session || !service) return false;
+	session.clear_pending_prompt(panel.allocator);
+	session.awaiting_session = false;
+	session.awaiting_acp_init = false;
+	session.service_epoch = service.runtime_epoch;
 	AcpClient* client = service.acp_client();
 	if (!client)
 	{
 		ai_service_error(panel.allocator, out_error, AiErrorKind.CONFIG, "ACP client is unavailable");
 		return false;
 	}
-	if (client.status == AcpStatus.STARTING)
+	if (client.status == AcpStatus.STARTING || client.status != AcpStatus.READY)
 	{
+		session.acp_generation = client.generation;
 		session.awaiting_acp_init = true;
 		session.has_pending_prompt = true;
 		ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
@@ -99,34 +146,29 @@ fn bool ai_panel_begin_acp_session(
 		(void)now_ms;
 		return true;
 	}
-	if (client.status != AcpStatus.READY)
-	{
-		session.awaiting_acp_init = true;
-		session.has_pending_prompt = true;
-		ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
-		ai_panel_clone_context(session, panel.allocator, context);
-		ai_str_clear(&session.status, panel.allocator);
-		ai_str_set(&session.status, panel.allocator, "Starting agent");
-		return true;
-	}
 	AiRequestRef session_ref = ai_request_none();
 	if (session.remote_session_id.len > 0)
 	{
-		if (client.session_id.compare_to(session.remote_session_id) == 0)
+		if (client.session_id.len > 0 && client.session_id.compare_to(session.remote_session_id) == 0)
 		{
-			return ai_panel_send_agent_prompt_now(panel, service, session, prompt_text, context, now_ms);
+			return ai_panel_send_agent_prompt_now(panel, service, session_index, prompt_text, context, now_ms);
 		}
 		if (client.caps.load_session)
 		{
 			session_ref = service.acp_load_session(session.remote_session_id);
 			if (!session_ref.active())
 			{
-				ai_service_error(panel.allocator, out_error, AiErrorKind.CONFIG, "Could not load ACP session");
+				AiError* last  = service.last_error();
+				String message = last != null && last.message.len > 0
+					? last.message
+					: (client.last_error.len > 0 ? client.last_error : "Could not load ACP session");
+				ai_service_error(panel.allocator, out_error, AiErrorKind.CONFIG, message);
 				return false;
 			}
 			session.session_request = session_ref;
 			session.awaiting_session = true;
 			session.has_pending_prompt = true;
+			session.acp_generation = session_ref.generation;
 			ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
 			ai_panel_clone_context(session, panel.allocator, context);
 			ai_str_clear(&session.status, panel.allocator);
@@ -137,12 +179,17 @@ fn bool ai_panel_begin_acp_session(
 	session_ref = service.acp_create_session();
 	if (!session_ref.active())
 	{
-		ai_service_error(panel.allocator, out_error, AiErrorKind.CONFIG, "Could not create ACP session");
+		AiError* last  = service.last_error();
+		String message = last != null && last.message.len > 0
+			? last.message
+			: (client.last_error.len > 0 ? client.last_error : "Could not create ACP session");
+		ai_service_error(panel.allocator, out_error, AiErrorKind.CONFIG, message);
 		return false;
 	}
 	session.session_request = session_ref;
 	session.awaiting_session = true;
 	session.has_pending_prompt = true;
+	session.acp_generation = session_ref.generation;
 	ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
 	ai_panel_clone_context(session, panel.allocator, context);
 	ai_str_clear(&session.status, panel.allocator);
@@ -159,6 +206,7 @@ fn void ai_panel_advance_agent_init(AiPanel* panel, AiService* service, long now
 		if (!session.has_pending_prompt)
 		{
 			session.awaiting_acp_init = false;
+			session.clear_pending_prompt(panel.allocator);
 			continue;
 		}
 		String prompt = session.pending_prompt.len > 0 ? session.pending_prompt.copy(panel.allocator) : "";
@@ -175,10 +223,11 @@ fn void ai_panel_advance_agent_init(AiPanel* panel, AiService* service, long now
 			context.push(item);
 		}
 		session.awaiting_acp_init = false;
+		session.clear_pending_prompt(panel.allocator);
 		AiError error  = { };
 		bool ok        = ai_panel_begin_acp_session(panel, service, (int)i, prompt, &context, now_ms, &error);
 		String message = error.message.len > 0 ? error.message.copy(panel.allocator) : "";
-		error.destroy(service.allocator);
+		error.destroy(panel.allocator);
 		for (sz c = 0; c < context.len(); c++)
 		{
 			context.get_ref(c).destroy(panel.allocator);
@@ -186,6 +235,11 @@ fn void ai_panel_advance_agent_init(AiPanel* panel, AiService* service, long now
 		context.free();
 		if (!ok)
 		{
+			session = panel.session_at((int)i);
+			if (session != null)
+			{
+				ai_panel_session_stop_state(panel, session, now_ms);
+			}
 			if (message.len > 0)
 			{
 				panel.add_error((int)i, message);
@@ -213,124 +267,115 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 		ai_panel_handle_permission_event(self, service, event, now_ms);
 		return;
 	}
-	int session_index = self.session_index_for_event(event);
 	if (event.kind == AiEventKind.ERROR)
 	{
-		int matched = -1;
-		if (event.request_id >= 0)
+		String message = event.error.message.len > 0 ? event.error.message : "AI request failed";
+		if (event.method.len > 0 && event.method.compare_to("initialize") == 0)
 		{
 			for (sz i = 0; i < self.sessions.len(); i++)
 			{
-				AiPanelSession* candidate = self.sessions.get_ref(i);
-				if (candidate.request.id == event.request_id || candidate.session_request.id == event.request_id)
+				AiPanelSession* session = self.sessions.get_ref(i);
+				if (!session.awaiting_acp_init) continue;
+				if (event.generation != 0 && session.acp_generation != event.generation) continue;
+				ai_panel_session_stop_state(self, session, now_ms);
+				self.clear_permissions_for_session(service, session.id, true);
+				self.add_error((int)i, message);
+				if (event.error.kind == AiErrorKind.CANCELLED)
 				{
-					matched = (int)i;
-					break;
+					ai_panel_safe_set(&session.status, self.allocator, "Stopped");
 				}
 			}
-			if (matched < 0) matched = self.session_index_waiting_init();
-			if (matched < 0)
-			{
-				AiPanelSession* idle_active = self.active_session();
-				if (idle_active != null && idle_active.mode == AiPanelMode.MODEL && !idle_active.streaming
-					&& !idle_active.request.active()
-					&& !idle_active.awaiting_session)
-				{
-					matched = self.selected_session;
-				}
-			}
-			if (matched < 0) return;
+			return;
 		}
-		else
-		{
-			matched = self.session_index_for_event(event);
-		}
+		int matched = self.session_index_for_event(event);
 		if (matched < 0) return;
 		AiPanelSession* error_session = self.sessions.get_ref((sz)matched);
-		error_session.streaming = false;
-		error_session.request = ai_request_none();
-		error_session.session_request = ai_request_none();
-		error_session.awaiting_session = false;
-		error_session.awaiting_acp_init = false;
-		error_session.has_pending_prompt = false;
-		ai_panel_session_finalize_streaming(error_session, self.allocator);
-		if (error_session.prompt_start_ms > 0.0 && (double)now_ms >= error_session.prompt_start_ms)
-		{
-			error_session.elapsed_ms = (double)now_ms - error_session.prompt_start_ms;
-			error_session.has_duration = true;
-		}
+		ai_panel_session_stop_state(self, error_session, now_ms);
 		self.clear_permissions_for_session(service, error_session.id, true);
-		String message = event.error.message.len > 0 ? event.error.message : "AI request failed";
 		self.add_error(matched, message);
 		if (event.error.kind == AiErrorKind.CANCELLED)
 		{
-			ai_str_clear(&error_session.status, self.allocator);
-			ai_str_set(&error_session.status, self.allocator, "Stopped");
+			ai_panel_safe_set(&error_session.status, self.allocator, "Stopped");
 		}
 		return;
 	}
 	if (event.kind == AiEventKind.SESSION_READY)
 	{
+		if (event.request_id < 0) return;
 		int waiting = -1;
 		for (sz i = 0; i < self.sessions.len(); i++)
 		{
 			AiPanelSession* candidate = self.sessions.get_ref(i);
-			if (candidate.session_request.id == event.request_id && event.request_id >= 0)
+			if (candidate.awaiting_session && ai_panel_request_matches(candidate.session_request, event))
 			{
 				waiting = (int)i;
 				break;
 			}
 		}
-		if (waiting < 0)
+		if (waiting < 0) return;
+		AiPanelSession* session = self.sessions.get_ref((sz)waiting);
+		if (event.session_id.len == 0)
 		{
-			for (sz i = 0; i < self.sessions.len(); i++)
-			{
-				if (self.sessions.get(i).awaiting_session)
-				{
-					waiting = (int)i;
-					break;
-				}
-			}
+			ai_panel_session_stop_state(self, session, now_ms);
+			self.add_error(waiting, "ACP session id missing");
+			return;
 		}
-		if (waiting >= 0)
+		ai_str_set(&session.remote_session_id, self.allocator, event.session_id);
+		session.awaiting_session = false;
+		session.session_request = ai_request_none();
+		session.acp_generation = event.generation;
+		if (service != null) session.service_epoch = service.runtime_epoch;
+		if (session.has_pending_prompt)
 		{
-			AiPanelSession* session = self.sessions.get_ref((sz)waiting);
-			ai_str_set(&session.remote_session_id, self.allocator, event.session_id);
-			session.awaiting_session = false;
-			session.session_request = ai_request_none();
-			if (session.has_pending_prompt)
+			String prompt = session.pending_prompt.len > 0 ? session.pending_prompt.copy(self.allocator) : "";
+			List{AiContextItem} context;
+			context.init(self.allocator);
+			for (sz c = 0; c < session.pending_context.len(); c++)
 			{
-				String prompt = session.pending_prompt.len > 0 ? session.pending_prompt.copy(self.allocator) : "";
-				List{AiContextItem} context;
-				context.init(self.allocator);
-				for (sz c = 0; c < session.pending_context.len(); c++)
-				{
-					AiContextItem item = { };
-					item.kind = session.pending_context.get(c).kind;
-					item.path = ai_str_copy(self.allocator, session.pending_context.get(c).path);
-					item.content = ai_str_copy(self.allocator, session.pending_context.get(c).content);
-					item.start_line = session.pending_context.get(c).start_line;
-					item.end_line = session.pending_context.get(c).end_line;
-					context.push(item);
-				}
-				session.awaiting_acp_init = false;
-				(void)ai_panel_send_agent_prompt_now(self, service, session, prompt, &context, now_ms);
-				prompt.free(self.allocator);
-				for (sz c = 0; c < context.len(); c++)
-				{
-					context.get_ref(c).destroy(self.allocator);
-				}
-				context.free();
+				AiContextItem item = { };
+				item.kind = session.pending_context.get(c).kind;
+				item.path = ai_str_copy(self.allocator, session.pending_context.get(c).path);
+				item.content = ai_str_copy(self.allocator, session.pending_context.get(c).content);
+				item.start_line = session.pending_context.get(c).start_line;
+				item.end_line = session.pending_context.get(c).end_line;
+				context.push(item);
 			}
-			else
+			session.awaiting_acp_init = false;
+			(void)ai_panel_send_agent_prompt_now(self, service, waiting, prompt, &context, now_ms);
+			prompt.free(self.allocator);
+			for (sz c = 0; c < context.len(); c++)
 			{
-				ai_str_clear(&session.status, self.allocator);
+				context.get_ref(c).destroy(self.allocator);
 			}
+			context.free();
+		}
+		else
+		{
+			session.clear_pending_prompt(self.allocator);
+			ai_str_clear(&session.status, self.allocator);
 		}
 		return;
 	}
+	int session_index = self.session_index_for_event(event);
 	if (session_index < 0) return;
 	AiPanelSession* session = self.sessions.get_ref((sz)session_index);
+	if (event.kind == AiEventKind.PROMPT_DONE)
+	{
+		if (!session.streaming || !ai_panel_request_matches(session.request, event)) return;
+		if (event.session_id.len > 0 && session.remote_session_id.compare_to(event.session_id) != 0) return;
+		ai_panel_session_stop_state(self, session, now_ms);
+		ai_str_clear(&session.status, self.allocator);
+		if (event.stop_reason.len > 0 && event.stop_reason.compare_to("end_turn") != 0)
+		{
+			String reason = ai_panel_safe_copy(self.allocator, event.stop_reason);
+			session.status = string::format(self.allocator, "Finished: %s", reason);
+			reason.free(self.allocator);
+		}
+		session.proposal_ready = session.quick_expect_edit;
+		self.clear_permissions_for_session(service, session.id, true);
+		return;
+	}
+	if (!session.streaming) return;
 	if (event.kind == AiEventKind.TEXT_DELTA)
 	{
 		ai_panel_session_append_delta(session, self.allocator, AiPanelEntryKind.ASSISTANT, event.text);
@@ -361,70 +406,52 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 		if (event.has_usage) ai_panel_session_set_usage(session, self.allocator, &event.usage);
 		return;
 	}
-	if (event.kind == AiEventKind.PROMPT_DONE)
-	{
-		if (event.request_id >= 0)
-		{
-			int matched = -1;
-			for (sz i = 0; i < self.sessions.len(); i++)
-			{
-				if (self.sessions.get(i).request.id == event.request_id)
-				{
-					matched = (int)i;
-					break;
-				}
-			}
-			if (matched >= 0)
-			{
-				session = self.sessions.get_ref((sz)matched);
-			}
-			else if (session.request.id >= 0 || !session.streaming)
-			{
-				return;
-			}
-		}
-		session.streaming = false;
-		session.request = ai_request_none();
-		session.session_request = ai_request_none();
-		session.awaiting_session = false;
-		session.awaiting_acp_init = false;
-		session.has_pending_prompt = false;
-		ai_panel_session_finalize_streaming(session, self.allocator);
-		if (session.prompt_start_ms > 0.0 && (double)now_ms >= session.prompt_start_ms)
-		{
-			session.elapsed_ms = (double)now_ms - session.prompt_start_ms;
-			session.has_duration = true;
-		}
-		ai_str_clear(&session.status, self.allocator);
-		if (event.stop_reason.len > 0 && event.stop_reason.compare_to("end_turn") != 0)
-		{
-			String reason = ai_panel_safe_copy(self.allocator, event.stop_reason);
-			session.status = string::format(self.allocator, "Finished: %s", reason);
-			reason.free(self.allocator);
-		}
-		session.proposal_ready = session.quick_expect_edit;
-		self.clear_permissions_for_session(service, session.id, true);
-		return;
-	}
 }
 
-fn void ai_panel_discard_stale_events(AiService* service)
+fn void AiPanel.reconcile_service(&self, AiService* service, long now_ms)
 {
 	if (!service) return;
-	AiEvent event = { };
-	while (service.take_http_event(&event))
+	bool enabled = service.enabled();
+	ulong epoch  = service.runtime_epoch;
+	for (sz i = 0; i < self.sessions.len(); i++)
 	{
-		event.destroy(service.allocator);
+		AiPanelSession* session = self.sessions.get_ref(i);
+		bool has_perm           = false;
+		for (sz p = 0; p < self.permissions.len(); p++)
+		{
+			if (self.permissions.get(p).session_id == session.id)
+			{
+				has_perm = true;
+				break;
+			}
+		}
+		bool active = ai_panel_session_active_work(session);
+		bool stale  = session.service_epoch != epoch;
+		if (!has_perm && !active) continue;
+		if (enabled && !stale) continue;
+		if (has_perm) self.clear_permissions_for_session(service, session.id, false);
+		if (!active) continue;
+		ai_panel_session_stop_state(self, session, now_ms);
+		if (!enabled)
+		{
+			ai_panel_safe_set(&session.status, self.allocator, "AI disabled");
+		}
+		else
+		{
+			self.add_error((int)i, "AI settings changed; request cancelled");
+		}
 	}
-	while (service.take_acp_event(&event))
+	if (!enabled)
 	{
-		event.destroy(service.allocator);
+		self.show_diff = false;
+		if (self.permissions.len() > 0) self.clear_all_permissions(service, false);
 	}
 }
 
 fn void AiPanel.pump_and_consume(&self, AiService* service, long now_ms)
 {
 	if (!service) return;
+	self.reconcile_service(service, now_ms);
 	if (!service.enabled()) return;
 	if (!self.has_active_work()) return;
 	if (service.needs_pump()) (void)service.pump(now_ms);
@@ -476,6 +503,7 @@ fn bool AiPanel.begin_agent_prompt(
 	{
 		String message = validate_error.message;
 		if (out_error != null) out_error.set(self.allocator, validate_error.kind, 0, false, message);
+		ai_panel_session_stop_state(self, session, now_ms);
 		self.add_error(session_index, message);
 		return false;
 	}
@@ -494,11 +522,17 @@ fn bool AiPanel.begin_agent_prompt(
 		}
 		if (!started)
 		{
-			AiError* last  = service.last_error();
-			String message = start_error.message.len > 0
+			AiError* last       = service.last_error();
+			AcpClient* existing = service.acp_client();
+			String message      = start_error.message.len > 0
 				? start_error.message
-				: (last != null && last.message.len > 0 ? last.message : "Could not start ACP agent");
+				: (last != null && last.message.len > 0
+					? last.message
+					: (existing != null && existing.last_error.len > 0
+						? existing.last_error
+						: "Could not start ACP agent"));
 			if (out_error != null) out_error.set(self.allocator, AiErrorKind.CONFIG, 0, false, message);
+			ai_panel_session_stop_state(self, session, now_ms);
 			self.add_error(session_index, message);
 			start_error.destroy(service.allocator);
 			return false;
@@ -518,6 +552,8 @@ fn bool AiPanel.begin_agent_prompt(
 		{
 			message = "Could not start ACP session".copy(self.allocator);
 		}
+		session = self.session_at(session_index);
+		if (session != null) ai_panel_session_stop_state(self, session, now_ms);
 		self.add_error(session_index, message);
 		message.free(self.allocator);
 		return false;
@@ -529,41 +565,24 @@ fn bool AiPanel.cancel_active(&self, AiService* service, long now_ms)
 {
 	AiPanelSession* session = self.active_session();
 	if (!session) return false;
-	if (!session.streaming && !session.awaiting_session && !session.awaiting_acp_init && !session.has_pending_prompt)
+	if (!ai_panel_session_active_work(session)) return false;
+	if (service != null)
 	{
-		return false;
-	}
-	if (session.mode == AiPanelMode.MODEL)
-	{
-		if (service != null)
+		if (session.mode == AiPanelMode.MODEL)
 		{
-			service.cancel_http();
-			ai_panel_discard_stale_events(service);
+			if (session.request.active() && service.http_client() != null) service.cancel_http();
+		}
+		else
+		{
+			if (service.acp_client() != null && session.streaming && session.remote_session_id.len > 0)
+			{
+				service.cancel_acp_session(session.remote_session_id);
+			}
+			self.clear_permissions_for_session(service, session.id, true);
 		}
 	}
-	else
-	{
-		if (service != null)
-		{
-			service.cancel_acp();
-			ai_panel_discard_stale_events(service);
-		}
-		self.clear_permissions_for_session(service, session.id, false);
-	}
-	session.streaming = false;
-	session.awaiting_session = false;
-	session.awaiting_acp_init = false;
-	session.has_pending_prompt = false;
-	session.request = ai_request_none();
-	session.session_request = ai_request_none();
-	ai_panel_session_finalize_streaming(session, self.allocator);
-	if (session.prompt_start_ms > 0.0 && (double)now_ms >= session.prompt_start_ms)
-	{
-		session.elapsed_ms = (double)now_ms - session.prompt_start_ms;
-		session.has_duration = true;
-	}
-	ai_str_clear(&session.status, self.allocator);
-	ai_str_set(&session.status, self.allocator, "Stopped");
+	ai_panel_session_stop_state(self, session, now_ms);
+	ai_panel_safe_set(&session.status, self.allocator, "Stopped");
 	(void)ai_panel_session_add_entry(self.allocator, session, AiPanelEntryKind.STATUS, "Stopped");
 	return true;
 }
@@ -574,31 +593,15 @@ fn bool AiPanel.mark_all_stopped(&self, AiService* service, long now_ms)
 	for (sz i = 0; i < self.sessions.len(); i++)
 	{
 		AiPanelSession* session = self.sessions.get_ref(i);
-		if (!session.streaming && !session.awaiting_session && !session.awaiting_acp_init
-			&& !session.has_pending_prompt)
-		{
-			continue;
-		}
+		if (!ai_panel_session_active_work(session)) continue;
 		stopped_any = true;
-		session.streaming = false;
-		session.awaiting_session = false;
-		session.awaiting_acp_init = false;
-		session.has_pending_prompt = false;
-		session.request = ai_request_none();
-		session.session_request = ai_request_none();
-		ai_panel_session_finalize_streaming(session, self.allocator);
-		if (session.prompt_start_ms > 0.0 && (double)now_ms >= session.prompt_start_ms)
-		{
-			session.elapsed_ms = (double)now_ms - session.prompt_start_ms;
-			session.has_duration = true;
-		}
-		ai_str_clear(&session.status, self.allocator);
-		ai_str_set(&session.status, self.allocator, "Stopped");
+		ai_panel_session_stop_state(self, session, now_ms);
+		ai_panel_safe_set(&session.status, self.allocator, "Stopped");
 	}
 	if (self.permissions.len() > 0)
 	{
 		stopped_any = true;
-		self.clear_all_permissions(service, false);
+		self.clear_all_permissions(service, service != null && service.enabled());
 	}
 	return stopped_any;
 }

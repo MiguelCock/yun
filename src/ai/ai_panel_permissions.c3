@@ -1,6 +1,7 @@
 module yun::ai;
 
 import std::collections::list;
+import std::core::dstring;
 
 enum AiPermissionChoice : int
 {
@@ -25,19 +26,33 @@ fn void ai_panel_clone_context(AiPanelSession* session, Allocator allocator, Lis
 	}
 }
 
+fn void ai_permission_key_append(DString* out, String value)
+{
+	(void)out.appendf("%d:", (long)value.len);
+	out.append_string(value);
+}
+
 fn String ai_permission_rule_key(Allocator allocator, AcpPermissionRequest* request)
 {
 	if (!request) return "";
-	return string::format(
-		allocator,
-		"%s|%d|%s|%s|%s|%s",
-		request.session_id,
-		(long)request.classification,
-		request.tool_name,
-		request.title,
-		request.path,
-		request.command
-	);
+	DString out;
+	out.init(allocator, 128);
+	ai_permission_key_append(&out, request.session_id);
+	(void)out.appendf("%d:", (long)request.classification);
+	ai_permission_key_append(&out, request.tool_name);
+	ai_permission_key_append(&out, request.title);
+	ai_permission_key_append(&out, request.kind);
+	ai_permission_key_append(&out, request.path);
+	ai_permission_key_append(&out, request.command);
+	ai_permission_key_append(&out, request.diff_path);
+	for (sz i = 0; i < request.locations.len(); i++)
+	{
+		ai_permission_key_append(&out, request.locations.get(i).path);
+		(void)out.appendf("%d;", (long)request.locations.get(i).line);
+	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
 }
 
 fn String ai_permission_option_for(AcpPermissionRequest* request, AiPermissionChoice choice)
@@ -145,7 +160,10 @@ fn bool AiPanel.respond_permission(
 )
 {
 	(void)now_ms;
-	if (!service || permission_index < 0 || permission_index >= (int)self.permissions.len()) return false;
+	if (!service || !service.enabled() || permission_index < 0 || permission_index >= (int)self.permissions.len())
+	{
+		return false;
+	}
 	AiPendingPermission pending   = self.permissions.get((sz)permission_index);
 	AcpPermissionRequest* request = pending.request;
 	if (!request)
@@ -241,10 +259,10 @@ fn bool AiPanel.respond_selected_permission(&self, AiService* service, AiPermiss
 	return self.respond_permission(service, index, choice, now_ms);
 }
 
-fn void ai_panel_permission_sanitize_field(Allocator allocator, String* field)
+fn void ai_panel_permission_sanitize_field(Allocator allocator, String* field, usz max_bytes)
 {
 	if (field.len == 0) return;
-	String safe = ai_panel_safe_copy(allocator, *field);
+	String safe = ai_panel_bounded_safe_copy(allocator, *field, max_bytes);
 	ai_str_clear(field, allocator);
 	*field = safe;
 }
@@ -252,21 +270,21 @@ fn void ai_panel_permission_sanitize_field(Allocator allocator, String* field)
 fn void ai_panel_permission_sanitize_request(Allocator allocator, AcpPermissionRequest* request)
 {
 	if (!request) return;
-	ai_panel_permission_sanitize_field(allocator, &request.title);
-	ai_panel_permission_sanitize_field(allocator, &request.kind);
-	ai_panel_permission_sanitize_field(allocator, &request.tool_name);
-	ai_panel_permission_sanitize_field(allocator, &request.path);
-	ai_panel_permission_sanitize_field(allocator, &request.command);
-	ai_panel_permission_sanitize_field(allocator, &request.diff_path);
-	ai_panel_permission_sanitize_field(allocator, &request.diff_old_text);
-	ai_panel_permission_sanitize_field(allocator, &request.diff_new_text);
+	ai_panel_permission_sanitize_field(allocator, &request.title, 512);
+	ai_panel_permission_sanitize_field(allocator, &request.kind, 128);
+	ai_panel_permission_sanitize_field(allocator, &request.tool_name, 256);
+	ai_panel_permission_sanitize_field(allocator, &request.path, 512);
+	ai_panel_permission_sanitize_field(allocator, &request.command, 4096);
+	ai_panel_permission_sanitize_field(allocator, &request.diff_path, 512);
+	ai_panel_permission_sanitize_field(allocator, &request.diff_old_text, 4096);
+	ai_panel_permission_sanitize_field(allocator, &request.diff_new_text, 4096);
 	for (sz i = 0; i < request.locations.len(); i++)
 	{
-		ai_panel_permission_sanitize_field(allocator, &request.locations.get_ref(i).path);
+		ai_panel_permission_sanitize_field(allocator, &request.locations.get_ref(i).path, 512);
 	}
 	for (sz i = 0; i < request.options.len(); i++)
 	{
-		ai_panel_permission_sanitize_field(allocator, &request.options.get_ref(i).name);
+		ai_panel_permission_sanitize_field(allocator, &request.options.get_ref(i).name, 256);
 	}
 }
 
@@ -275,23 +293,27 @@ fn void ai_panel_handle_permission_event(AiPanel* panel, AiService* service, AiE
 	AcpPermissionRequest* request = event.permission;
 	event.permission = null;
 	if (!request) return;
-	int local_session =  panel.selected_session;
+	int local_session = -1;
 	int local_id      = -1;
-	int by_remote     =  panel.find_session_remote(request.session_id);
+	int by_remote     =  request.session_id.len > 0 ? panel.find_session_remote(request.session_id) : -1;
 	if (by_remote >= 0)
 	{
 		AiPanelSession* found = panel.session_at(by_remote);
-		if (found != null)
+		if (found != null && found.remote_session_id.compare_to(
+			request.session_id
+		) == 0 && found.acp_generation != 0 && event.generation == found.acp_generation)
 		{
 			local_session = by_remote;
 			local_id = found.id;
 		}
 	}
-	else
+	if (local_session < 0)
 	{
-		AiPanelSession* active = panel.active_session();
-		if (active != null) local_id = active.id;
+		if (service != null) (void)service.respond_permission(request.rpc_id, "", true);
+		acp_permission_destroy(request);
+		return;
 	}
+	ai_panel_permission_sanitize_request(request.allocator, request);
 	String key = ai_permission_rule_key(panel.allocator, request);
 	if (panel.rule_allowed(key))
 	{

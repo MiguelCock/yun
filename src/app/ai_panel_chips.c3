@@ -66,14 +66,14 @@ fn int ai_panel_cycle_model_index(ai::AiRegistry* registry, String provider_id, 
 	return first;
 }
 
-fn void ai_panel_apply_selector_change(App* app)
+fn void ai_panel_apply_selector_change(App* app, long now_ms)
 {
 	if (!app || !app.ai) return;
 	if (app.ai.runtime_config() != null)
 	{
 		app.ai.apply_settings(&app.config.settings, (String)app.project.root);
 	}
-	if (app.ai_panel) app.ai_panel.sync_config(app.ai.runtime_config());
+	if (app.ai_panel) ai_panel_after_service_update(app.ai_panel, app.ai, now_ms);
 }
 
 fn void ai_panel_cycle_selector(App* app, int which, double now)
@@ -92,7 +92,7 @@ fn void ai_panel_cycle_selector(App* app, int which, double now)
 		ai::AiAgentProfile profile = registry.agents.get((sz)index);
 		app.config.settings.set_string(settings::SettingId.AI_AGENT, profile.id, settings::SettingLayer.GLOBAL);
 		app.config.save_global();
-		ai_panel_apply_selector_change(app);
+		ai_panel_apply_selector_change(app, (long)(now * 1000.0));
 		return;
 	}
 	if (which == 0)
@@ -102,7 +102,7 @@ fn void ai_panel_cycle_selector(App* app, int which, double now)
 		ai::AiProviderInfo provider = registry.providers.get((sz)index);
 		app.config.settings.set_string(settings::SettingId.AI_PROVIDER, provider.id, settings::SettingLayer.GLOBAL);
 		app.config.save_global();
-		ai_panel_apply_selector_change(app);
+		ai_panel_apply_selector_change(app, (long)(now * 1000.0));
 		return;
 	}
 	int model_index = ai_panel_cycle_model_index(registry, session.provider_id, session.model_id);
@@ -114,7 +114,7 @@ fn void ai_panel_cycle_selector(App* app, int which, double now)
 	ai::AiModelInfo model = registry.models.get((sz)model_index);
 	app.config.settings.set_string(settings::SettingId.AI_MODEL, model.id, settings::SettingLayer.GLOBAL);
 	app.config.save_global();
-	ai_panel_apply_selector_change(app);
+	ai_panel_apply_selector_change(app, (long)(now * 1000.0));
 }
 
 fn void ai_panel_chip_add_file(App* app)

@@ -532,7 +532,15 @@ macro void @overlay_dispatch(s)
 	else if (s.ai_panel.focused)
 	{
 		ai_panel_update_focused(&s.app, s.frame_now);
-		if (!s.ai_panel.consumed) poll_global(&s.keymap, &s.app);
+		if (!s.ai_panel.focused && !s.ai_panel.consumed)
+		{
+			@workspace_input(s);
+			@workspace_update(s);
+		}
+		else if (!s.ai_panel.consumed)
+		{
+			poll_global(&s.keymap, &s.app);
+		}
 	}
 	else
 	{

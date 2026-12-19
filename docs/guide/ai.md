@@ -54,8 +54,10 @@ The panel is a docked overlay on the right side and follows the theme surface
 tokens. When focused it captures typing keys without affecting the editor or
 canvas; pressing `Esc` leaves panel focus to the previous editor/canvas mode,
 and the docked panel no longer steals keys. Clicking inside the panel focuses
-it; clicking its `x` closes it. Other overlays temporarily hide the panel while
-retaining its sessions and drafts in memory.
+it; clicking outside unfocuses it and lets that same click reach the underlying
+workspace/topbar/editor; clicking its `x` closes it. Opening other overlays
+calls `close_overlays`, which closes/hides the AI panel while retaining its
+sessions, proposals, and drafts in memory; toggle the panel again to restore it.
 
 The panel is in-memory for the app run: sessions, transcripts, prompt history,
 draft text, context chips, pending permissions, and proposals are not written to
@@ -68,9 +70,13 @@ Each session tab has its own title, mode (`Agent` or `Model`), provider/agent
 metadata, transcript, prompt history, context chips, usage, and active request.
 
 - **New session (`+` in the header or tab row, `New AI Session`)**: creates a
-  new tab. New sessions default to Model mode when the configured provider
-  validates for chat, otherwise Agent mode when an agent is configured.
-- **Switch tabs**: click a tab; transcript scroll resets and status/usage update
+  new tab. It inherits the active session's mode when one exists; with no active
+  session it defaults to Model mode when the configured provider validates for
+  chat, otherwise Agent mode when an agent is configured, otherwise Model.
+- **Switch tabs**: click a visible tab, use the mouse wheel over the tab strip,
+  or press `Ctrl+Tab` / `Ctrl+Shift+Tab` while the panel is focused. The tab
+  strip scrolls horizontally to keep the selected tab visible so all 16
+  sessions remain reachable; transcript scroll resets and status/usage update
   for that session. Each local session remembers its ACP remote session id when
   Agent mode is used. Before sending in an Agent session, Yun reuses the active
   ACP session if it matches, calls `session/load` when the agent advertised
@@ -112,15 +118,19 @@ Keys while the panel is focused:
 | `Left` / `Right`, `Ctrl+Left`/`Right` | Move by character/word. Hold `Shift` to select. |
 | `Home` / `End` | Start/end of the logical line. |
 | `Ctrl+A` | Select all prompt text. |
-| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Shift+Insert` | Copy selection (or all), cut, and paste through the system clipboard, sanitizing pasted control/bidi characters. |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Shift+Insert` | Copy selection (or all), cut, and paste through the system clipboard, stripping full CSI/OSC/DCS/APC/PM/SOS terminal sequences and filtering control/bidi characters. |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle to the next/previous session tab. |
+| `Ctrl+Shift+D` | Reopen the latest proposal diff preview. |
 | `Backspace` / `Delete` | Delete UTF-8 character or selection. |
-| `Esc` | Close the diff preview if open, otherwise leave panel focus. |
+| `Esc` | Close the diff preview if open (proposals remain reopenable), otherwise leave panel focus. |
 
 Prompt history stores up to 100 recent prompts per session. Prompt input is
 bounded (16 KiB), control/bidi characters are filtered, and paste/newlines are
-normalized. Mouse click/drag in the prompt positions the caret/selection; the
-mouse wheel scrolls the transcript or diff preview. Click the panel to focus it
-from the canvas/editor.
+normalized with a complete ANSI/OSC/DCS/APC/PM/SOS/CSI state machine (so
+`ESC[31mred` pastes as `red`, hyperlinks and string sequences are removed
+entirely). Mouse click/drag in the prompt positions the caret/selection; the
+mouse wheel scrolls the transcript or diff preview (over the tab strip it cycles
+tabs). Click the panel to focus it from the canvas/editor.
 
 Context chips select what the focused file/selection/diagnostics/open files send
 with a prompt. Use the row under the tabs:
@@ -197,17 +207,25 @@ Each accepted proposal opens a **diff preview** in the panel body with:
 - file tabs for multi-file proposals (click or `Left`/`Right`/`Tab` to switch),
 - the selected file name and line diff (`-` removals, `+` additions, context),
 - bounded scrolling and `Apply`, `Reject`, `Undo`, `Close` buttons.
+- a header `Diff N` button (and `Ctrl+Shift+D`) to reopen/select the latest
+  proposal preview after closing it with `Esc`/`Close` or rejecting it.
 
-Diff preview keys while focused:
+Diff preview keys while focused (all other editing keys are consumed while the
+preview is open so they cannot type into the hidden prompt):
 
 | key | action |
 | --- | --- |
 | `Enter` | Apply the pending proposal. |
 | `R` | Reject the pending proposal (discard). |
 | `U` | Undo an applied proposal. |
-| `Esc` | Close the diff preview without applying/rejecting. |
+| `Esc` | Close the diff preview without applying/rejecting (proposals stay available via `Diff`/`Ctrl+Shift+D`). |
 | `Left` / `Right` / `Tab` | Switch file in a multi-file proposal. |
 | `Up` / `Down` | Scroll the diff. |
+
+When AI is disabled, diff and permission keyboard/mouse actions are inactive
+(hidden state cannot apply/undo or answer permissions); disabling AI or running
+`Stop AI` clears pending permissions and closes the preview while retaining
+proposals in memory.
 
 Apply semantics:
 
@@ -258,11 +276,13 @@ Decisions map strictly to offered option IDs:
 
 - **Allow once** selects the offered `allow_once` option (no fallback).
 - **Allow session** selects the offered `allow_always` option (no fallback) and
-  remembers this approval **in memory only** for the rest of this app run for
-  the same remote session/action/tool/title/path/command. Future identical
-  requests in that session automatically receive the offered allow option (or
-  fail closed cancelled if none is offered). The rule is cleared when the app
-  exits; nothing is written to config.
+  remembers this approval **in memory only** for the rest of this app run using
+  an unambiguous length-prefixed canonical key over remote session,
+  classification, tool name/title/kind/path/command, diff path, and location
+  paths/lines (field delimiters cannot collide). Future identical requests in
+  that session automatically receive the offered allow option (or fail closed
+  cancelled if none is offered). The rule is cleared when the app exits; nothing
+  is written to config.
 - **Deny** selects the offered `reject_once` option, falling back to
   `reject_always` if only that reject option exists.
 - If the requested option is absent or unknown, Yun fails closed by calling
@@ -270,10 +290,15 @@ Decisions map strictly to offered option IDs:
   cancelled. String and integer JSON-RPC ids are supported.
 - Permission requests are never auto-approved from settings, project config, or
   defaults; the panel ignores `ai.auto_approve_*` flags and requires an explicit
-  user choice. Prompt completion, prompt cancellation, `Stop AI`, ACP
-  cancellation/timeouts, and transport errors clear pending panel requests
-  (answering cancelled where still pending in the client). Multiple pending
-  requests are queued FIFO/selected for the active session.
+  user choice. Requests are matched to a local session only by exact remote
+  session id and matching ACP generation; stale/unmatched requests are answered
+  cancelled fail-closed without displaying them. Prompt completion, prompt
+  cancellation, `Stop AI`, ACP cancellation/timeouts, and transport errors clear
+  pending panel requests (answering cancelled where still pending in the
+  client). Multiple pending requests are queued FIFO/selected for the active
+  session. Per-session Stop sends a targeted `session/cancel` for that
+  session's remote id and clears only that session's pending permissions; other
+  sessions' work and permissions are untouched.
 
 ## Safe rendering of untrusted output
 
@@ -302,36 +327,59 @@ Model/agent output is treated as untrusted display data and is never executed:
   readable bounded blocks; diffs and permission previews are sanitized and can
   be clipped/elided.
 - Bounds: 16 sessions, 300 transcript entries / 512 KiB per session (oldest
-  entries drop), 32 KiB per entry, 256 KiB raw response, 16 KiB prompt, 100
-  history entries, 16 chips, 8 proposals, 16 pending permissions, 64 in-memory
-  allow-session rules, and 4000 displayed transcript lines. A session request
-  only drains its own ACP/HTTP event queues; while closed with no active
-  requests the panel performs no pumping or allocations.
+  entries drop; all counted entry fields are tracked for eviction), 32 KiB per
+  entry (tool fields have per-field caps: call id 256 B, title 512 B, kind 128 B,
+  status 256 B, path 512 B, command 4 KiB, text 8 KiB, diff path 512 B, diff
+  old/new 4 KiB each), 256 KiB raw response, 16 KiB prompt, 100 history entries,
+  16 chips, 8 proposals, 16 pending permissions, 64 in-memory allow-session
+  rules, and 4000 displayed transcript lines (plus at most 8 rendered tool
+  diffs/120 lines each per frame; transcript/diff line strings are allocated
+  from the frame temporary allocator and freed after drawing). Events route
+  only to the exact matching session/generation; stale/unmatched events are
+  ignored. A closed or disabled panel with no active work performs no pumping,
+  draining, or allocations and draws nothing; a closed panel with active work
+  continues pumping events so the session completes, without drawing. If AI is
+  disabled, active sessions are stopped to a clean idle status and pending
+  permissions/preview are cleared.
 
 ## Stopping and errors
 
 - `Stop AI` (`AI_STOP`) cancels active HTTP/ACP work (ACP cancel also
   auto-responds cancelled to pending permissions), marks panel sessions stopped
-  and finalizes streaming entries, clears pending permission queue, calls
-  `AiService.stop()` to stop clients/processes while keeping configuration, and
-  notifies `AI stopped`. Partial/streaming text remains visible with status
-  `Stopped`.
+  and finalizes streaming entries, clears pending permission queue and closes
+  the diff preview, calls `AiService.stop()` to stop clients/processes while
+  keeping configuration, and notifies `AI stopped`. Partial/streaming text
+  remains visible with status `Stopped`. When AI is disabled, `AI_STOP` still
+  clears pending permissions/preview state and notifies that AI is disabled
+  (without starting service work).
 - The per-session **Stop** button cancels just the active session, clears its
-  pending permissions, and marks it `Stopped`.
+  pending permissions, and marks it `Stopped`: MODEL cancellation only cancels
+  HTTP when that session owns the active request; AGENT cancellation sends a
+  targeted `session/cancel` for that session's remote id and removes only that
+  session's pending permissions.
 - Missing curl, missing provider model/credential environment variable, missing
   ACP agent command/executable, protocol errors, timeouts, limit errors, and
   transport errors are reported in the transcript/status with redacted
-  messages. If AI is disabled, commands notify `AI is disabled; enable it in
-  Settings > Integrations` and perform no work.
+  messages; non-cancel errors set a terminal `Error`/idle status and clear
+  pending flags/prompt/context. Overlapping model prompts are rejected with a
+  clear error instead of aborting the running request; settings/workspace
+  changes tear down clients and mark affected active sessions failed/stopped.
+  Initialization, create/load/send, limit, and disconnect failures clear pending
+  state and report an error. If AI is disabled, commands notify
+  `AI is disabled; enable it in Settings > Integrations` and perform no service
+  work.
 
 ## Testing notes
 
 Deterministic tests use fake HTTP and fake ACP transports (`test/ai_panel_test.c3`,
-`test/ai_panel_app_test.c3`) with no network or real agents. The deterministic
-input script `test/input/ai_panel.input` exercises opening the panel, a model
-chat reply, a quick Fix proposal, apply, and undo using a fake `curl` fixture
-under `test/input/ai_panel_fixture/` on isolated `PATH` and isolated
-`XDG_CONFIG_HOME`; it snapshots `overlays.ai_panel` and the `ai_panel` state
-object. Visual states `ai-chat-streaming`, `ai-permission`, and
-`ai-diff-preview` cover streaming chat, a permission card, and multi-file diff
-preview (56 total visual states).
+`test/ai_panel_app_test.c3`) with no network or real agents. `test/input_script_test.c3`
+only parses/validates the threshold/assert schema for `test/input/ai_panel.input`;
+full isolated script playback is a manual/CI-style command, not part of the
+unit-test suite. Running it from the repo root with an isolated `HOME` and
+`XDG_CONFIG_HOME`, a copy of `test/input/ai_panel_fixture/` (fixture project at
+`test/input/ai_panel_fixture/project/`), and
+`test/input/ai_panel_fixture/bin/` on `PATH` (fake `curl`) exercises opening the
+panel, a model chat reply, a quick Fix proposal, apply, and undo; it snapshots
+`overlays.ai_panel` and the `ai_panel` state object. Visual states
+`ai-chat-streaming`, `ai-permission`, and `ai-diff-preview` cover streaming
+chat, a permission card, and multi-file diff preview (56 total visual states).

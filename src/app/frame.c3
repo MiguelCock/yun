@@ -178,7 +178,9 @@ macro void @frame_settings(s)
 		&s.font,
 		&s.console_manager,
 		&s.mods,
-		&s.ai
+		&s.ai,
+		&s.ai_panel,
+		(long)(s.frame_now * 1000.0)
 	);
 	float closed_height = skin::closed_height();
 	if (s.project_open && s.last_closed_height > 0.0f && closed_height != s.last_closed_height)
@@ -250,7 +252,9 @@ macro void @frame_open_flow(s, args)
 				&s.font,
 				&s.console_manager,
 				&s.mods,
-				&s.ai
+				&s.ai,
+				&s.ai_panel,
+				(long)(s.frame_now * 1000.0)
 			);
 			s.lsp.set_root((String)s.project.root);
 			for (sz i = 0; i < s.project.cards.len(); i++)

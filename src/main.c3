@@ -142,8 +142,8 @@ fn int main(String[] args)
 	// Teardown: registered here so LIFO order is exactly the reverse of this list.
 	defer rl::unload_font(s.editor_font);
 	defer s.config.destroy();
-	defer s.ai_panel.destroy();
 	defer s.ai.destroy();
+	defer s.ai_panel.destroy();
 	defer s.keymap.destroy();
 	defer s.settings_panel.destroy();
 	defer icons::shutdown();

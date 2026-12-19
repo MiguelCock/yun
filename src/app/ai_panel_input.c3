@@ -47,6 +47,30 @@ fn void ai_panel_notify(App* app, String message)
 	if (app && app.notifier) app.notifier.push(message);
 }
 
+fn void ai_panel_open_latest_proposal(ai::AiPanel* panel)
+{
+	if (!panel || panel.proposals.len() == 0) return;
+	int chosen                 = -1;
+	ai::AiPanelSession* active =  panel.active_session();
+	if (active != null)
+	{
+		for (sz i = panel.proposals.len(); i > 0; i--)
+		{
+			if (panel.proposals.get(i - 1).session_id == active.id)
+			{
+				chosen = (int)(i - 1);
+				break;
+			}
+		}
+	}
+	if (chosen < 0) chosen = (int)panel.proposals.len() - 1;
+	panel.selected_proposal = chosen;
+	panel.selected_file = 0;
+	panel.show_diff = true;
+	panel.transcript_scroll = 0.0f;
+	panel.transcript_pinned = true;
+}
+
 fn void ai_panel_prompt_word_left(ai::AiPanel* panel)
 {
 	if (panel.caret == 0) return;
@@ -193,7 +217,11 @@ fn bool ai_panel_handle_diff_key(App* app, double now)
 {
 	ai::AiPanel* panel       = app.ai_panel;
 	ai::AiProposal* proposal = panel.active_proposal();
-	if (!proposal) return false;
+	if (!proposal)
+	{
+		panel.show_diff = false;
+		return false;
+	}
 	bool handled = false;
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
@@ -241,8 +269,8 @@ fn bool ai_panel_handle_diff_key(App* app, double now)
 		panel.transcript_scroll += 1.0f;
 		handled = true;
 	}
-	if (handled) ai_panel_drain_chars();
-	return handled;
+	ai_panel_drain_chars();
+	return true;
 }
 
 fn bool ai_panel_handle_prompt_key(App* app, double now)
@@ -263,6 +291,18 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	{
 		ai_panel_drain_chars();
 		return false;
+	}
+	if (ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
+	{
+		panel.cycle_session(shift ? -1 : 1);
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (ctrl && shift && input::key_pressed(rl::RLKeyboardKey.D) && panel.proposals.len() > 0)
+	{
+		ai_panel_open_latest_proposal(panel);
+		ai_panel_drain_chars();
+		return true;
 	}
 	if (ctrl && (input::key_pressed(
 		rl::RLKeyboardKey.ONE
@@ -432,14 +472,19 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 fn bool ai_panel_handle_keyboard(App* app, double now)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	bool handled       = false;
+	bool enabled       = app.ai != null && app.ai.enabled();
+	if (panel.show_diff && panel.active_proposal() == null) panel.show_diff = false;
 	if (panel.show_diff && panel.active_proposal() != null)
 	{
-		handled = ai_panel_handle_diff_key(app, now);
-		if (handled) return true;
+		if (!enabled)
+		{
+			panel.show_diff = false;
+			return false;
+		}
+		(void)ai_panel_handle_diff_key(app, now);
+		return true;
 	}
-	handled = ai_panel_handle_prompt_key(app, now);
-	return handled;
+	return ai_panel_handle_prompt_key(app, now);
 }
 
 fn bool ai_panel_handle_mouse(App* app, double now)
@@ -474,15 +519,22 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		}
 		return false;
 	}
-	float wheel = input::mouse_wheel_move();
+	bool enabled = app.ai != null && app.ai.enabled();
+	float wheel  = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
-		panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f);
-		if (wheel > 0.0f) panel.transcript_pinned = false;
+		if (ui::pointer_in(layout.tabs, mouse))
+		{
+			panel.cycle_session(wheel > 0.0f ? -1 : 1);
+		}
+		else
+		{
+			panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f);
+			if (wheel > 0.0f) panel.transcript_pinned = false;
+		}
 	}
 	if (!input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
 	ai::AiPanelSession* session = panel.active_session();
-	bool enabled                = app.ai != null && app.ai.enabled();
 	if (ui::pointer_in(layout.close_button, mouse))
 	{
 		panel.close();
@@ -490,7 +542,12 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	}
 	if (ui::pointer_in(layout.new_button, mouse))
 	{
-		ai_panel_command_new_session(app, now);
+		if (enabled) ai_panel_command_new_session(app, now);
+		return true;
+	}
+	if (ui::pointer_in(layout.diff_button, mouse))
+	{
+		if (enabled && panel.proposals.len() > 0) ai_panel_open_latest_proposal(panel);
 		return true;
 	}
 	if (session != null && enabled)
@@ -513,10 +570,12 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		}
 	}
 	int tab_count = (int)panel.sessions.len();
-	for (int i = 0; i < tab_count; i++)
+	ai_panel_tabs_update_scroll(panel, &layout);
+	int tab_visible = ai_panel_tab_visible_count(layout.tabs, layout.tab_new, tab_count);
+	for (int i = panel.tabs_scroll; i < tab_count && i < panel.tabs_scroll + tab_visible; i++)
 	{
-		Rect tab = ai_panel_tab_rect(layout.tabs, layout.tab_new, i, tab_count);
-		if (tab.x + tab.width > layout.tab_new.x) break;
+		Rect tab = ai_panel_tab_rect(layout.tabs, layout.tab_new, i, tab_count, panel.tabs_scroll);
+		if (tab.width <= 0.0f) break;
 		if (ui::pointer_in(tab, mouse))
 		{
 			panel.select_session(i);
@@ -525,7 +584,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	}
 	if (ui::pointer_in(layout.tab_new, mouse))
 	{
-		ai_panel_command_new_session(app, now);
+		if (enabled) ai_panel_command_new_session(app, now);
 		return true;
 	}
 	if (session != null && enabled)
@@ -563,7 +622,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			return true;
 		}
 	}
-	if (panel.permissions.len() > 0)
+	if (enabled && panel.permissions.len() > 0)
 	{
 		if (ui::pointer_in(layout.perm_allow_once, mouse))
 		{
@@ -581,7 +640,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			return true;
 		}
 	}
-	if (panel.show_diff && panel.active_proposal() != null)
+	if (enabled && panel.show_diff && panel.active_proposal() != null)
 	{
 		ai::AiProposal* proposal = panel.active_proposal();
 		int file_count           = (int)proposal.files.len();
@@ -698,7 +757,7 @@ fn void ai_panel_update_focused(App* app, double now)
 	ai::AiPanel* panel = app.ai_panel;
 	panel.consumed = false;
 	if (!panel.visible || !panel.focused) return;
-	(void)ai_panel_handle_mouse(app, now);
+	if (ai_panel_handle_mouse(app, now)) panel.consumed = true;
 	if (!panel.visible || !panel.focused) return;
 	if (ai_panel_handle_keyboard(app, now)) panel.consumed = true;
 }

@@ -13,7 +13,18 @@ import yun::ui;
 
 fn String ai_panel_sanitize_line(Allocator allocator, String line)
 {
-	return ai::ai_sanitize_links(allocator, line);
+	return ai::ai_panel_safe_copy(allocator, line);
+}
+
+fn void ai_panel_display_lines_free(List{AiDisplayLine}* lines, Allocator allocator)
+{
+	for (sz i = 0; i < lines.len(); i++)
+	{
+		String text = lines.get(i).text;
+		if (text.len > 0) text.free(allocator);
+	}
+	lines.clear();
+	lines.free();
 }
 
 fn void ai_panel_append_wrapped(
@@ -40,6 +51,7 @@ fn void ai_panel_append_wrapped(
 }
 
 fn void ai_panel_build_transcript_lines(
+	Allocator allocator,
 	App* app,
 	ai::AiPanelSession* session,
 	RLFont font,
@@ -50,11 +62,13 @@ fn void ai_panel_build_transcript_lines(
 {
 	(void)font;
 	(void)text_size;
-	Allocator allocator = app.ai_panel.allocator;
-	Theme* t            = theme::current();
-	float char_w        = ai_panel_char_width(font, (float)ui::tpx(13));
-	int cols            = ai_panel_cols_for(max_width, char_w);
-	int max_lines       = AI_PANEL_TRANSCRIPT_MAX_LINES;
+	(void)app;
+	Theme* t             = theme::current();
+	int tool_diffs_drawn = 0;
+	int max_tool_diffs   = 8;
+	float char_w         = ai_panel_char_width(font, (float)ui::tpx(13));
+	int cols             = ai_panel_cols_for(max_width, char_w);
+	int max_lines        = AI_PANEL_TRANSCRIPT_MAX_LINES;
 	if (!session) return;
 	for (sz e = 0; e < session.entries.len(); e++)
 	{
@@ -110,20 +124,25 @@ fn void ai_panel_build_transcript_lines(
 		if (entry.kind == ai::AiPanelEntryKind.USER) adjusted = theme::ensure_contrast(label_color, t.panel_bg, 3.0f);
 		if (has_label && lines.len() < (sz)max_lines)
 		{
-			lines.push({ .text = ai_panel_sanitize_line(tmem, label), .color = adjusted, .size = (float)ui::tpx(11) });
+			lines.push(
+				{ .text = ai_panel_sanitize_line(allocator, label), .color = adjusted, .size = (float)ui::tpx(11) }
+			);
 		}
-		if (entry.kind == ai::AiPanelEntryKind.TOOL)
+		if (entry.kind == ai::AiPanelEntryKind.TOOL && lines.len() < (sz)max_lines)
 		{
 			if (entry.path.len > 0)
 			{
 				String path_line = string::format(tmem, "path: %s", entry.path);
-				lines.push(
-					{
-						.text = ai_panel_sanitize_line(tmem, path_line),
-						.color = t.panel_dim,
-						.size = (float)ui::tpx(11)
-					}
-				);
+				if (lines.len() < (sz)max_lines)
+				{
+					lines.push(
+						{
+							.text = ai_panel_sanitize_line(allocator, path_line),
+							.color = t.panel_dim,
+							.size = (float)ui::tpx(11)
+						}
+					);
+				}
 			}
 			if (entry.command.len > 0)
 			{
@@ -135,11 +154,17 @@ fn void ai_panel_build_transcript_lines(
 		{
 			ai_panel_append_wrapped(allocator, lines, entry.text, body_color, size, cols);
 		}
-		if (entry.kind == ai::AiPanelEntryKind.TOOL && entry.has_diff && lines.len() < (sz)max_lines)
+		if (entry.kind == ai::AiPanelEntryKind.TOOL && entry.has_diff && lines.len() < (sz)max_lines
+			&& tool_diffs_drawn < max_tool_diffs)
 		{
+			tool_diffs_drawn++;
 			String diff_label = string::format(tmem, "diff: %s", entry.diff_path);
 			lines.push(
-				{ .text = ai_panel_sanitize_line(tmem, diff_label), .color = t.panel_dim, .size = (float)ui::tpx(11) }
+				{
+					.text = ai_panel_sanitize_line(allocator, diff_label),
+					.color = t.panel_dim,
+					.size = (float)ui::tpx(11)
+				}
 			);
 			List{ai::AiDiffLine} diff_lines;
 			diff_lines.init(tmem);
@@ -166,7 +191,13 @@ fn void ai_panel_build_transcript_lines(
 	}
 	if (lines.len() >= (sz)max_lines && session.entries.len() > 0)
 	{
-		lines.push({ .text = "... transcript truncated ...", .color = t.panel_dim, .size = (float)ui::tpx(11) });
+		lines.push(
+			{
+				.text = ai_panel_sanitize_line(allocator, "... transcript truncated ..."),
+				.color = t.panel_dim,
+				.size = (float)ui::tpx(11)
+			}
+		);
 	}
 }
 
@@ -210,7 +241,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 	(void)cols;
 	if (session != null)
 	{
-		ai_panel_build_transcript_lines(app, session, font, (float)ui::tpx(13), inner.width, &lines);
+		ai_panel_build_transcript_lines(tmem, app, session, font, (float)ui::tpx(13), inner.width, &lines);
 	}
 	if (lines.len() == 0)
 	{
@@ -229,6 +260,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 				t.panel_disabled
 			);
 		}
+		ai_panel_display_lines_free(&lines, tmem);
 		return;
 	}
 	float total_h      = (float)lines.len() * line_h;
@@ -269,6 +301,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 		t.panel_text,
 		t.panel_text
 	);
+	ai_panel_display_lines_free(&lines, tmem);
 }
 
 fn void ai_panel_draw_permission(App* app, AiPanelLayout* layout, RLFont font)
@@ -291,9 +324,10 @@ fn void ai_panel_draw_permission(App* app, AiPanelLayout* layout, RLFont font)
 	float size          = (float)ui::tpx(12);
 	float small         = (float)ui::tpx(11);
 	RLColor title_color = theme::ensure_contrast(t.diag_warning, card.y > 0.0f ? t.panel_bg_alt : t.panel_bg, 4.5f);
-	String title        = request.title.len > 0
+	String raw_title    = request.title.len > 0
 		? request.title
 		: (request.tool_name.len > 0 ? request.tool_name : "Permission request");
+	String title        = ai_panel_sanitize_line(tmem, raw_title);
 	String heading = string::format(
 		tmem,
 		"Permission required (%d pending)  Ctrl+1 allow once  Ctrl+2 session  Ctrl+3 deny",
@@ -304,37 +338,40 @@ fn void ai_panel_draw_permission(App* app, AiPanelLayout* layout, RLFont font)
 	ui::text_draw_elided(font, title, card.x + pad, y, size, card.width - pad * 2.0f, t.panel_text);
 	y += ui::pxf(16.0f);
 	String meta = "";
-	if (request.kind.len > 0) meta = string::format(tmem, "kind: %s", request.kind);
+	if (request.kind.len > 0)
+	{
+		String kind = ai_panel_sanitize_line(tmem, request.kind);
+		meta = string::format(tmem, "kind: %s", kind);
+	}
 	if (request.path.len > 0)
 	{
-		String p = string::format(tmem, "  path: %s", request.path);
+		String path = ai_panel_sanitize_line(tmem, request.path);
+		String p    = string::format(tmem, "  path: %s", path);
 		meta = string::format(tmem, "%s%s", meta, p);
 	}
 	ui::text_draw_elided(font, meta, card.x + pad, y, small, card.width - pad * 2.0f, t.panel_dim);
 	y += ui::pxf(14.0f);
 	if (request.command.len > 0)
 	{
-		String line = string::format(tmem, "$ %s", request.command);
+		String command = ai_panel_sanitize_line(tmem, request.command);
+		String line    = string::format(tmem, "$ %s", command);
 		ui::text_draw_elided(font, line, card.x + pad, y, small, card.width - pad * 2.0f, t.panel_text);
 		y += ui::pxf(14.0f);
 	}
 	if (request.has_diff)
 	{
-		String diff_heading = request.diff_path.len > 0
-			? string::format(tmem, "diff: %s", request.diff_path)
-			: "diff preview";
+		String diff_path    = request.diff_path.len > 0 ? ai_panel_sanitize_line(tmem, request.diff_path) : "";
+		String diff_heading = diff_path.len > 0 ? string::format(tmem, "diff: %s", diff_path) : "diff preview";
 		ui::text_draw_elided(font, diff_heading, card.x + pad, y, small, card.width - pad * 2.0f, t.panel_dim);
 		y += ui::pxf(13.0f);
-		DString old_lines;
-		old_lines.init(tmem, 64);
-		String old_preview = request.diff_old_text;
+		String old_preview = ai_panel_sanitize_line(tmem, request.diff_old_text);
 		if (old_preview.len > 160)
 		{
 			usz cut = 160;
 			while (cut > 0 && (((int)old_preview[cut] & 0xC0) == 0x80)) cut--;
 			old_preview = old_preview[0:cut];
 		}
-		String new_preview = request.diff_new_text;
+		String new_preview = ai_panel_sanitize_line(tmem, request.diff_new_text);
 		if (new_preview.len > 160)
 		{
 			usz cut = 160;
@@ -346,14 +383,14 @@ fn void ai_panel_draw_permission(App* app, AiPanelLayout* layout, RLFont font)
 		ui::text_draw_elided(font, old_line, card.x + pad, y, small, card.width - pad * 2.0f, t.diag_error);
 		y += ui::pxf(12.0f);
 		ui::text_draw_elided(font, new_line, card.x + pad, y, small, card.width - pad * 2.0f, t.success);
-		old_lines.free();
 	}
 	String offered = "Offered:";
 	for (sz i = 0; i < request.options.len() && i < 6; i++)
 	{
-		String name = request.options.get(i).name.len > 0
+		String raw_name = request.options.get(i).name.len > 0
 			? request.options.get(i).name
 			: request.options.get(i).option_id;
+		String name     = ai_panel_sanitize_line(tmem, raw_name);
 		offered = string::format(tmem, "%s %s", offered, name);
 	}
 	float opt_y = card.y + card.height - ui::pxf(50.0f);
@@ -375,7 +412,7 @@ fn void ai_panel_append_diff_lines(
 	Theme* t     = theme::current();
 	float char_w = ai_panel_char_width(font, text_size);
 	int cols     = ai_panel_cols_for(width, char_w);
-	for (sz i = 0; i < file.lines.len(); i++)
+	for (sz i = 0; i < file.lines.len() && lines.len() < (sz)AI_PANEL_TRANSCRIPT_MAX_LINES; i++)
 	{
 		ai::AiDiffLine line = file.lines.get(i);
 		String marker       = line.kind == ai::AiDiffLineKind.ADD
@@ -384,11 +421,12 @@ fn void ai_panel_append_diff_lines(
 		RLColor color       = line.kind == ai::AiDiffLineKind.ADD
 			? t.success
 			: (line.kind == ai::AiDiffLineKind.REMOVE ? t.diag_error : t.panel_dim);
-		String full         = string::format(tmem, "%s %s", marker, line.text);
+		String safe_line    = ai_panel_sanitize_line(tmem, line.text);
+		String full         = string::format(tmem, "%s %s", marker, safe_line);
 		List{AiLineSpan} spans;
 		spans.init(tmem);
 		ai_wrap_spans(tmem, full, cols > 1 ? cols - 1 : 1, &spans);
-		for (sz s = 0; s < spans.len(); s++)
+		for (sz s = 0; s < spans.len() && lines.len() < (sz)AI_PANEL_TRANSCRIPT_MAX_LINES; s++)
 		{
 			AiLineSpan span = spans.get(s);
 			String text     = ai_panel_sanitize_line(tmem, full[span.start:span.len]);
@@ -415,7 +453,8 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 	float pad        = ui::pxf(6.0f);
 	float title_size = (float)ui::tpx(13);
 	float small      = (float)ui::tpx(11);
-	String title     = proposal.title.len > 0 ? proposal.title : "Proposed changes";
+	String raw_title = proposal.title.len > 0 ? proposal.title : "Proposed changes";
+	String title     = ai_panel_sanitize_line(tmem, raw_title);
 	String status    = "PENDING";
 	if (proposal.status == ai::AiProposalStatus.APPLIED)
 	{
@@ -447,7 +486,8 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 	{
 		Rect tab = ai_panel_diff_file_rect(diff, f, file_count);
 		if (tab.x + tab.width > diff.x + diff.width) break;
-		ai_draw_chip_button(font, tab, proposal.files.get((sz)f).path, f == panel.selected_file, true);
+		String tab_path = ai_panel_sanitize_line(tmem, proposal.files.get((sz)f).path);
+		ai_draw_chip_button(font, tab, tab_path, f == panel.selected_file, true);
 	}
 	if (proposal.files.len() == 0) return;
 	ai::AiProposalFile* file = proposal.files.get_ref((sz)panel.selected_file);
@@ -458,11 +498,10 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 		.height = diff.height - ui::pxf(58.0f),
 	};
 	if (lines_rect.height <= 0.0f) return;
-	String file_meta = string::format(tmem, "%s  -%d +%d", file.path, (long)file.old_text.len, (long)file.new_text.len);
-	(void)file_meta;
+	String file_path = ai_panel_sanitize_line(tmem, file.path);
 	ui::text_draw_elided(
 		font,
-		file.path,
+		file_path,
 		diff.x + pad + ui::pxf(2.0f),
 		diff.y + ui::pxf(32.0f),
 		small,
@@ -505,6 +544,7 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 		t.panel_text,
 		t.panel_text
 	);
+	ai_panel_display_lines_free(&lines, tmem);
 	ai_draw_button(font, layout.diff_apply, "Apply", proposal.status == ai::AiProposalStatus.PENDING, false);
 	ai_draw_button(font, layout.diff_reject, "Reject", proposal.status == ai::AiProposalStatus.PENDING, false);
 	ai_draw_button(font, layout.diff_undo, "Undo", proposal.status == ai::AiProposalStatus.APPLIED, false);
@@ -692,7 +732,7 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	if (panel.show_diff)
+	if (panel.show_diff && enabled)
 	{
 		return;
 	}
@@ -740,9 +780,10 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	}
 	if (status.len > 0)
 	{
+		String safe_status = ai_panel_sanitize_line(tmem, status);
 		ui::text_draw_elided(
 			font,
-			status,
+			safe_status,
 			layout.status.x,
 			layout.status.y + ui::pxf(3.0f),
 			(float)ui::tpx(11),

@@ -1,6 +1,7 @@
 module yun::ai @test;
 
 import std::collections::list;
+import std::core::dstring;
 import yun::ai::fake;
 import yun::settings;
 import yun::test_support;
@@ -523,5 +524,869 @@ fn void test_ai_panel_session_switch_load_deny_and_permission_cleanup()
 		assert(fake::fake_written_count(&transport, "\"id\":\"perm-b\"") == 1);
 		assert(fake::fake_written_count(&transport, "\"outcome\":\"cancelled\"") == 1);
 		no_context.free();
+	};
+}
+
+fn void test_ai_panel_prompt_and_stream_terminal_sequences()
+{
+	@pool()
+	{
+		AiSanitizer stream;
+		stream.init();
+		String part   = stream.feed_text(tmem, "a\xE2");
+		String joined = part;
+		part = stream.feed_text(tmem, "\x82");
+		joined = string::format(tmem, "%s%s", joined, part);
+		part = stream.feed_text(tmem, "\xACb");
+		joined = string::format(tmem, "%s%s", joined, part);
+		assert(joined.compare_to("a\xE2\x82\xACb") == 0);
+
+		stream.init();
+		joined = "";
+		String[6] chunks = {
+			"x\x1b[3",
+			"1mred\x1b]0;ti",
+			"tle\x07y\x1b]8;;https://ex",
+			"ample.test\x07link\x1b]8;;",
+			"\x07z\x1b]0;st\x1b",
+			"\\q",
+		};
+		for (int i = 0; i < 6; i++)
+		{
+			part = stream.feed_text(tmem, chunks[i]);
+			joined = string::format(tmem, "%s%s", joined, part);
+		}
+		assert(joined.compare_to("xredylinkzq") == 0);
+
+		stream.init();
+		joined = "";
+		String[5] string_chunks = {
+			"\x1bPabc",
+			"def\x1b\\1\x1b_ap",
+			"c\x1b\\2\x1b^pm",
+			"\x1b\\3\x1bXs",
+			"os\x1b\\4",
+		};
+		for (int i = 0; i < 5; i++)
+		{
+			part = stream.feed_text(tmem, string_chunks[i]);
+			joined = string::format(tmem, "%s%s", joined, part);
+		}
+		assert(joined.compare_to("1234") == 0);
+
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		panel.prompt_set("");
+		panel.prompt_insert_text("A\x1b[31mred\x1b[0mB");
+		assert(panel.prompt.compare_to("AredB") == 0);
+		panel.prompt_set("");
+		panel.prompt_insert_text("X\x1b]8;;https://example.test\x07link\x1b]8;;\x07Y");
+		assert(panel.prompt.compare_to("XlinkY") == 0);
+		panel.prompt_set("");
+		panel.prompt_insert_text(
+			"1\x1b]0;title\x1b\\2\x1bPqdata\x1b\\3\x1b_apc\x1b\\4\x1b^pm\x1b\\5\x1bXsos\x1b\\6\x1b(B7"
+		);
+		assert(panel.prompt.compare_to("1234567") == 0);
+		panel.prompt_set("");
+		panel.prompt_insert_text("raw\xE2\x80\xAE\x01ok");
+		assert(panel.prompt.compare_to("rawok") == 0);
+	};
+}
+
+fn void test_ai_panel_proposal_paths_and_untrusted_fields()
+{
+	@pool()
+	{
+		String[8] bad_paths = {
+			"./",
+			"a:b",
+			"a\x01b",
+			"a\xE2\x80\xAEb",
+			"..",
+			"a\\..\\b",
+			"../escape.c3",
+			"a/../../b",
+		};
+		String out = "";
+		for (int i = 0; i < 8; i++)
+		{
+			assert(!ai_proposal_path_normalize(tmem, bad_paths[i], &out));
+			assert(out.len == 0);
+		}
+		assert(ai_proposal_path_normalize(tmem, "src/ok.c3", &out));
+		assert(out.compare_to("src/ok.c3") == 0);
+
+		AiProposal proposal;
+		proposal.init(tmem);
+		defer proposal.destroy(tmem);
+		ai_proposal_add_file(tmem, &proposal, "a\x1b[31m<b>.c3", "old", "new");
+		assert(proposal.files.len() == 1);
+		String proposal_path = proposal.files.get(0).path;
+		assert(!proposal_path.contains("\x1b"));
+		assert(!proposal_path.contains("<b>"));
+
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		assert(panel.new_session(null, AiPanelMode.MODEL, "") == 0);
+		AiPanelSession* session = panel.active_session();
+		AiUsage usage = {
+			.cost_amount = 1.0,
+			.cost_currency = "\x1b[31m<b>USD</b>\x1b]0;x\x07sk-secret-1234567890",
+		};
+		ai_panel_session_set_usage(session, panel.allocator, &usage);
+		String usage_text = ai_panel_session_usage_text(tmem, session);
+		assert(!usage_text.contains("\x1b"));
+		assert(!usage_text.contains("<b>"));
+		assert(!usage_text.contains("sk-secret"));
+		assert(usage_text.contains("[REDACTED]"));
+	};
+}
+
+fn void test_ai_panel_tool_bounds_accounting_eviction_and_underflow()
+{
+	@pool()
+	{
+		DString big_builder;
+		big_builder.init(tmem, 20000);
+		for (int i = 0; i < 800; i++)
+		{
+			big_builder.append_string(
+				"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz"
+			);
+			big_builder.append_char('\n');
+		}
+		String big = big_builder.str_view();
+		assert(big.len >= 50000);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		assert(panel.new_session(null, AiPanelMode.AGENT, "tool") == 0);
+		AiPanelSession* session = panel.active_session();
+		AiEvent ev              = ai_event_make(AiEventKind.TOOL_CALL);
+		ev.tool_call_id = "call-1".copy(mem);
+		ev.tool_title = string::format(mem, "\x1b[31m<b>evil</b>\x1b]0;x\x07\xE2\x80\xAE%s", big);
+		ev.tool_kind = big.copy(mem);
+		ev.tool_status = big.copy(mem);
+		ev.path = big.copy(mem);
+		ev.command = big.copy(mem);
+		ev.text = big.copy(mem);
+		ev.has_diff = true;
+		ev.diff_path = big.copy(mem);
+		ev.diff_old_text = big.copy(mem);
+		ev.diff_new_text = big.copy(mem);
+		ai_panel_session_tool_event(session, panel.allocator, &ev);
+		ev.destroy(mem);
+		assert(session.entries.len() == 1);
+		AiPanelEntry* entry = session.entries.get_ref(0);
+		assert(entry.tool_call_id.len <= AI_PANEL_TOOL_ID_BYTES);
+		assert(entry.tool_title.len <= AI_PANEL_TOOL_TITLE_BYTES);
+		assert(entry.tool_kind.len <= AI_PANEL_TOOL_KIND_BYTES);
+		assert(entry.tool_status.len <= AI_PANEL_TOOL_STATUS_BYTES);
+		assert(entry.path.len <= AI_PANEL_TOOL_PATH_BYTES);
+		assert(entry.command.len <= AI_PANEL_TOOL_COMMAND_BYTES);
+		assert(entry.text.len <= AI_PANEL_TOOL_TEXT_BYTES);
+		assert(entry.diff_path.len <= AI_PANEL_TOOL_DIFF_PATH_BYTES);
+		assert(entry.diff_old.len <= AI_PANEL_TOOL_DIFF_TEXT_BYTES);
+		assert(entry.diff_new.len <= AI_PANEL_TOOL_DIFF_TEXT_BYTES);
+		assert(entry.counted_bytes == ai_panel_entry_byte_total(entry));
+		assert(entry.counted_bytes <= AI_PANEL_MAX_ENTRY_BYTES);
+		assert(session.transcript_bytes == entry.counted_bytes);
+		assert(!entry.tool_title.contains("\x1b"));
+		assert(!entry.tool_title.contains("<b>"));
+		assert(!entry.tool_title.contains("\xE2\x80\xAE"));
+		assert(entry.tool_title.contains("evil"));
+
+		AiEvent update = ai_event_make(AiEventKind.TOOL_CALL_UPDATE);
+		update.tool_call_id = "call-1".copy(mem);
+		update.tool_status = "done".copy(mem);
+		update.has_diff = true;
+		update.diff_new_text = big.copy(mem);
+		ai_panel_session_tool_event(session, panel.allocator, &update);
+		update.destroy(mem);
+		assert(session.entries.len() == 1);
+		entry = session.entries.get_ref(0);
+		assert(entry.tool_status.compare_to("done") == 0);
+		assert(entry.counted_bytes == ai_panel_entry_byte_total(entry));
+		assert(session.transcript_bytes == entry.counted_bytes);
+		assert(entry.diff_new.len <= AI_PANEL_TOOL_DIFF_TEXT_BYTES);
+
+		assert(panel.new_session(null, AiPanelMode.AGENT, "evict") == 1);
+		AiPanelSession* evict = panel.active_session();
+		for (int i = 0; i < 40; i++)
+		{
+			AiEvent tool = ai_event_make(AiEventKind.TOOL_CALL);
+			tool.tool_call_id = string::format(mem, "call-%d", (long)i);
+			tool.tool_title = string::format(mem, "Tool %d", (long)i);
+			tool.command = big.copy(mem);
+			tool.text = big.copy(mem);
+			tool.has_diff = true;
+			tool.diff_old_text = big.copy(mem);
+			tool.diff_new_text = big.copy(mem);
+			ai_panel_session_tool_event(evict, panel.allocator, &tool);
+			tool.destroy(mem);
+		}
+		assert(evict.entries.len() <= (sz)AI_PANEL_MAX_ENTRIES);
+		assert(evict.entries.len() < 40);
+		assert(evict.transcript_bytes <= AI_PANEL_MAX_TRANSCRIPT_BYTES);
+		usz counted_sum = 0;
+		for (sz i = 0; i < evict.entries.len(); i++)
+		{
+			AiPanelEntry* item = evict.entries.get_ref(i);
+			assert(item.counted_bytes == ai_panel_entry_byte_total(item));
+			assert(item.counted_bytes <= AI_PANEL_MAX_ENTRY_BYTES);
+			counted_sum += item.counted_bytes;
+		}
+		assert(counted_sum == evict.transcript_bytes);
+
+		assert(panel.new_session(null, AiPanelMode.AGENT, "underflow") == 2);
+		AiPanelSession* under = panel.active_session();
+		(void)ai_panel_session_add_entry(panel.allocator, under, AiPanelEntryKind.STATUS, "hello");
+		assert(under.entries.len() == 1);
+		assert(under.transcript_bytes > 0);
+		under.transcript_bytes = 0;
+		ai_panel_entry_clear_from_session(under, panel.allocator, 0);
+		assert(under.entries.len() == 0);
+		assert(under.transcript_bytes == 0);
+	};
+}
+
+fn void test_ai_panel_permissions_sanitized_and_key_collision()
+{
+	@pool()
+	{
+		AcpPermissionRequest* req_a = acp_permission_new(tmem);
+		defer acp_permission_destroy(req_a);
+		AcpPermissionRequest* req_b = acp_permission_new(tmem);
+		defer acp_permission_destroy(req_b);
+		req_a.classification = AcpPermissionKind.EXECUTE_COMMAND;
+		req_a.session_id = "s".copy(tmem);
+		req_a.tool_name = "bash".copy(tmem);
+		req_a.title = "tests".copy(tmem);
+		req_a.path = "foo".copy(tmem);
+		req_a.command = "ls|rm".copy(tmem);
+		req_b.classification = AcpPermissionKind.EXECUTE_COMMAND;
+		req_b.session_id = "s".copy(tmem);
+		req_b.tool_name = "bash|tests".copy(tmem);
+		req_b.title = "foo".copy(tmem);
+		req_b.path = "ls".copy(tmem);
+		req_b.command = "rm".copy(tmem);
+		String key_a = ai_permission_rule_key(tmem, req_a);
+		String key_b = ai_permission_rule_key(tmem, req_b);
+		assert(key_a.compare_to(key_b) != 0);
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		panel.remember_rule(key_a);
+		assert(panel.rule_allowed(key_a));
+		assert(!panel.rule_allowed(key_b));
+
+		AcpPermissionRequest* req = acp_permission_new(mem);
+		defer acp_permission_destroy(req);
+		String bad = "\x1b[31m<b>Title</b></script>\x1b]0;x\x07\xE2\x80\xAE javascript:alert(1) sk-secret-1234567890";
+		ai_str_set(&req.title, mem, bad);
+		ai_str_set(&req.kind, mem, bad);
+		ai_str_set(&req.tool_name, mem, bad);
+		ai_str_set(&req.path, mem, bad);
+		ai_str_set(&req.command, mem, bad);
+		ai_str_set(&req.diff_path, mem, bad);
+		ai_str_set(&req.diff_old_text, mem, bad);
+		ai_str_set(&req.diff_new_text, mem, bad);
+		AcpPermissionOption option = {
+			.option_id = "allow|once".copy(mem),
+			.name = bad.copy(mem),
+			.kind = AcpPermissionOptionKind.ALLOW_ONCE,
+		};
+		req.options.push(option);
+		AcpPermissionLocation location = { .path = bad.copy(mem), .line = 3 };
+		req.locations.push(location);
+		ai_panel_permission_sanitize_request(mem, req);
+		String[8] fields = {
+			req.title,
+			req.kind,
+			req.tool_name,
+			req.path,
+			req.command,
+			req.diff_path,
+			req.diff_old_text,
+			req.diff_new_text,
+		};
+		for (int i = 0; i < 8; i++)
+		{
+			assert(!fields[i].contains("\x1b"));
+			assert(!fields[i].contains("<b>"));
+			assert(!fields[i].contains("</script>"));
+			assert(!fields[i].contains("\xE2\x80\xAE"));
+			assert(!fields[i].contains("javascript:"));
+			assert(!fields[i].contains("sk-secret"));
+		}
+		assert(req.options.get(0).option_id.compare_to("allow|once") == 0);
+		assert(!req.options.get(0).name.contains("\x1b"));
+		assert(!req.options.get(0).name.contains("<b>"));
+		assert(!req.locations.get(0).path.contains("\x1b"));
+		assert(!req.locations.get(0).path.contains("sk-secret"));
+	};
+}
+
+fn void test_ai_panel_pending_cleared_and_idle_sessions_inactive()
+{
+	@pool()
+	{
+		FakeTransport transport;
+		fake::fake_init(&transport, mem);
+		defer fake::fake_free(&transport);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "fake-agent", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/workspace");
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "A") == 0);
+		List{AiContextItem} context;
+		context.init(tmem);
+		context.push(
+			{
+				.kind = AiContextKind.SELECTION,
+				.path = "a.c3".copy(tmem),
+				.content = "return 1;".copy(tmem),
+				.start_line = 1,
+				.end_line = 1,
+			}
+		);
+		AiError error = { };
+		assert(panel.begin_agent_prompt(&service, 0, "hello", &context, 1000, &error));
+		error.destroy(mem);
+		AiPanelSession* session = panel.active_session();
+		assert(session.awaiting_acp_init && session.has_pending_prompt);
+		assert(session.pending_prompt.compare_to("hello") == 0);
+		assert(session.pending_context.len() == 1);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		panel.pump_and_consume(&service, 1001);
+		assert(session.awaiting_session && session.has_pending_prompt);
+		assert(session.pending_prompt.compare_to("hello") == 0);
+		assert(session.pending_context.len() == 1);
+		service.acp_client().handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-1\"}}");
+		panel.pump_and_consume(&service, 1002);
+		assert(session.streaming);
+		assert(!session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0);
+		assert(session.pending_context.len() == 0);
+		long prompt_id = session.request.id;
+		service.acp_client()
+			.handle_line(
+				string::format(
+					tmem,
+					"{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"stopReason\":\"end_turn\"}}",
+					prompt_id
+				)
+			);
+		panel.pump_and_consume(&service, 1003);
+		assert(!session.streaming);
+		assert(!panel.has_active_work());
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"late\"}}}}"
+			);
+		assert(!panel.has_active_work());
+		panel.pump_and_consume(&service, 1004);
+		AiEvent queued = { };
+		assert(service.take_acp_event(&queued));
+		assert(queued.kind == AiEventKind.TEXT_DELTA);
+		assert(queued.text.compare_to("late") == 0);
+		queued.destroy(mem);
+
+		assert(panel.begin_agent_prompt(&service, 0, "again", &context, 2000, &error));
+		error.destroy(mem);
+		session = panel.active_session();
+		assert(session.streaming && session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(panel.cancel_active(&service, 2001));
+		assert(!session.streaming);
+		assert(!session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(session.status.compare_to("Stopped") == 0);
+		assert(!panel.has_active_work());
+
+		assert(panel.begin_agent_prompt(&service, 0, "err", &context, 3000, &error));
+		error.destroy(mem);
+		session = panel.active_session();
+		assert(session.streaming && session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		service.acp_client()
+			.handle_line(
+				string::format(
+					tmem,
+					"{\"jsonrpc\":\"2.0\",\"id\":%d,\"error\":{\"code\":-32603,\"message\":\"boom\"}}",
+					session.request.id
+				)
+			);
+		panel.pump_and_consume(&service, 3001);
+		assert(!session.streaming);
+		assert(!session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(!panel.has_active_work());
+		assert(session.status.compare_to("Error") == 0);
+		assert(session.error.contains("boom"));
+		assert(!panel.mark_all_stopped(&service, 4000));
+		for (sz i = 0; i < context.len(); i++) context.get_ref(i).destroy(tmem);
+		context.free();
+	};
+}
+
+fn void test_ai_panel_strict_event_routing_and_generations()
+{
+	@pool()
+	{
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		assert(panel.new_session(null, AiPanelMode.AGENT, "a") == 0);
+		assert(panel.new_session(null, AiPanelMode.AGENT, "b") == 1);
+		AiPanelSession* a = panel.session_at(0);
+		AiPanelSession* b = panel.session_at(1);
+		a.remote_session_id = "sess-a".copy(mem);
+		a.acp_generation = 5;
+		a.streaming = true;
+		a.request = { .id = 10, .generation = 7 };
+		b.remote_session_id = "sess-b".copy(mem);
+		b.acp_generation = 5;
+		b.streaming = true;
+		b.request = { .id = 11, .generation = 7 };
+		panel.selected_session = 0;
+
+		AiEvent ev = ai_event_make(AiEventKind.TEXT_DELTA);
+		ev.session_id = "sess-a".copy(mem);
+		ev.generation = 5;
+		assert(panel.session_index_for_event(&ev) == 0);
+		ev.destroy(mem);
+		ev = ai_event_make(AiEventKind.TEXT_DELTA);
+		ev.session_id = "missing".copy(mem);
+		ev.generation = 5;
+		assert(panel.session_index_for_event(&ev) == -1);
+		ev.destroy(mem);
+		ev = ai_event_make(AiEventKind.TEXT_DELTA);
+		ev.session_id = "sess-a".copy(mem);
+		ev.generation = 4;
+		assert(panel.session_index_for_event(&ev) == -1);
+		ev.destroy(mem);
+		ev = ai_event_make(AiEventKind.TEXT_DELTA);
+		ev.request_id = 11;
+		ev.generation = 7;
+		assert(panel.session_index_for_event(&ev) == 1);
+		ev.destroy(mem);
+		ev = ai_event_make(AiEventKind.TEXT_DELTA);
+		ev.request_id = 11;
+		ev.generation = 6;
+		assert(panel.session_index_for_event(&ev) == -1);
+		ev.destroy(mem);
+		ev = ai_event_make(AiEventKind.TEXT_DELTA);
+		ev.request_id = 99;
+		ev.generation = 7;
+		assert(panel.session_index_for_event(&ev) == -1);
+		ev.destroy(mem);
+		ev = ai_event_make(AiEventKind.TEXT_DELTA);
+		ev.session_id = "sess-a".copy(mem);
+		ev.request_id = 11;
+		ev.generation = 7;
+		assert(panel.session_index_for_event(&ev) == -1);
+		ev.destroy(mem);
+
+		ev = ai_event_make(AiEventKind.ERROR);
+		ev.request_id = 99;
+		ev.generation = 7;
+		ev.error.set(mem, AiErrorKind.TRANSPORT, 0, false, "late");
+		panel.handle_event(null, &ev, 1000);
+		assert(a.streaming && a.request.id == 10);
+		assert(a.error.len == 0);
+		ev.destroy(mem);
+
+		AiPanel p2;
+		p2.init(tmem);
+		defer p2.destroy();
+		assert(p2.new_session(null, AiPanelMode.AGENT, "w") == 0);
+		AiPanelSession* w = p2.session_at(0);
+		w.awaiting_session = true;
+		w.session_request = { .id = 20, .generation = 3 };
+		w.has_pending_prompt = true;
+		w.pending_prompt = "pending".copy(tmem);
+		ev = ai_event_make(AiEventKind.SESSION_READY);
+		ev.request_id = 21;
+		ev.generation = 3;
+		ev.session_id = "wrong".copy(tmem);
+		p2.handle_event(null, &ev, 0);
+		ev.destroy(tmem);
+		assert(w.awaiting_session && w.remote_session_id.len == 0 && w.pending_prompt.compare_to("pending") == 0);
+		ev = ai_event_make(AiEventKind.SESSION_READY);
+		ev.request_id = 20;
+		ev.generation = 2;
+		ev.session_id = "wrong".copy(tmem);
+		p2.handle_event(null, &ev, 0);
+		ev.destroy(tmem);
+		assert(w.awaiting_session && w.remote_session_id.len == 0 && w.pending_prompt.compare_to("pending") == 0);
+	};
+}
+
+fn void test_ai_panel_cancel_isolated_events_and_scoped_permissions()
+{
+	@pool()
+	{
+		FakeTransport transport;
+		fake::fake_init(&transport, mem);
+		defer fake::fake_free(&transport);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "fake-agent", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/workspace");
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		AiEvent event = { };
+		while (service.take_acp_event(&event)) event.destroy(mem);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "a") == 0);
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "b") == 1);
+		AiPanelSession* a = panel.session_at(0);
+		AiPanelSession* b = panel.session_at(1);
+		long gen          = service.acp_client().generation;
+		a.remote_session_id = "sess-a".copy(mem);
+		a.acp_generation = gen;
+		a.streaming = true;
+		a.service_epoch = service.runtime_epoch;
+		b.remote_session_id = "sess-b".copy(mem);
+		b.acp_generation = gen;
+		b.streaming = true;
+		b.service_epoch = service.runtime_epoch;
+
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":\"perm-a\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-a\",\"toolCall\":{\"toolCallId\":\"ca\",\"title\":\"Run A\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo a\"}},\"options\":[{\"optionId\":\"yes\",\"name\":\"Yes\",\"kind\":\"allow_once\"},{\"optionId\":\"no\",\"name\":\"No\",\"kind\":\"reject_once\"}]}}"
+			);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":\"perm-b\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-b\",\"toolCall\":{\"toolCallId\":\"cb\",\"title\":\"Run B\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"echo b\"}},\"options\":[{\"optionId\":\"yes\",\"name\":\"Yes\",\"kind\":\"allow_once\"},{\"optionId\":\"no\",\"name\":\"No\",\"kind\":\"reject_once\"}]}}"
+			);
+		panel.pump_and_consume(&service, 1000);
+		assert(panel.permissions.len() == 2);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess-b\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"keep\"}}}}"
+			);
+		panel.select_session(0);
+		fake::fake_clear_written(&transport);
+		assert(panel.cancel_active(&service, 2000));
+		assert(!a.streaming && a.status.compare_to("Stopped") == 0);
+		assert(b.streaming);
+		assert(panel.permissions.len() == 1);
+		assert(panel.permissions.get(0).session_id == b.id);
+		assert(fake::fake_written_count(&transport, "\"method\":\"session/cancel\"") == 1);
+		assert(fake::fake_written_count(&transport, "sess-a") >= 1);
+		assert(fake::fake_written_count(&transport, "sess-b") == 0);
+		assert(fake::fake_written_count(&transport, "\"outcome\":\"cancelled\"") == 1);
+		AiEvent queued = { };
+		assert(service.take_acp_event(&queued));
+		assert(queued.session_id.compare_to("sess-b") == 0);
+		assert(queued.text.compare_to("keep") == 0);
+		queued.destroy(mem);
+
+		panel.select_session(1);
+		fake::fake_clear_written(&transport);
+		assert(panel.cancel_active(&service, 3000));
+		assert(!b.streaming && b.status.compare_to("Stopped") == 0);
+		assert(panel.permissions.len() == 0);
+		assert(fake::fake_written_count(&transport, "\"method\":\"session/cancel\"") == 1);
+		assert(fake::fake_written_count(&transport, "sess-b") >= 1);
+		assert(fake::fake_written_count(&transport, "\"outcome\":\"cancelled\"") == 1);
+	};
+}
+
+fn void test_ai_panel_acp_create_failure_clears_state()
+{
+	@pool()
+	{
+		FakeTransport transport;
+		fake::fake_init(&transport, mem);
+		defer fake::fake_free(&transport);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "fake-agent", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/workspace");
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "A") == 0);
+		List{AiContextItem} context;
+		context.init(tmem);
+		AiError error = { };
+		assert(panel.begin_agent_prompt(&service, 0, "hello", &context, 1000, &error));
+		error.destroy(mem);
+		transport.fail_write = true;
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		panel.pump_and_consume(&service, 1001);
+		AiPanelSession* session = panel.active_session();
+		assert(!session.awaiting_acp_init && !session.awaiting_session && !session.streaming);
+		assert(!session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(!panel.has_active_work());
+		assert(session.status.compare_to("Error") == 0);
+		assert(session.error.contains("failed to write"));
+		bool saw_error = false;
+		for (sz i = 0; i < session.entries.len(); i++)
+		{
+			if (session.entries.get(
+				i
+			).kind == AiPanelEntryKind.ERROR && session.entries.get(i).text.contains("failed to write"))
+			{
+				saw_error = true;
+			}
+		}
+		assert(saw_error);
+		context.free();
+	};
+}
+
+fn void test_ai_panel_acp_prompt_send_disconnect_and_load_failures()
+{
+	@pool()
+	{
+		FakeTransport transport;
+		fake::fake_init(&transport, mem);
+		defer fake::fake_free(&transport);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		settings::Settings s;
+		s.init(mem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "fake-agent", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/workspace");
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "A") == 0);
+		List{AiContextItem} context;
+		context.init(tmem);
+		AiError error = { };
+		assert(panel.begin_agent_prompt(&service, 0, "hello", &context, 1000, &error));
+		error.destroy(mem);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		panel.pump_and_consume(&service, 1001);
+		AiPanelSession* session = panel.active_session();
+		assert(session.awaiting_session && session.pending_prompt.compare_to("hello") == 0);
+		transport.fail_write = true;
+		service.acp_client().handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-1\"}}");
+		panel.pump_and_consume(&service, 1002);
+		assert(!session.awaiting_session && !session.streaming);
+		assert(!session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(!panel.has_active_work());
+		assert(session.status.compare_to("Error") == 0);
+		assert(session.error.contains("failed to write"));
+		context.free();
+
+		FakeTransport transport2;
+		fake::fake_init(&transport2, mem);
+		defer fake::fake_free(&transport2);
+		AiService service2;
+		service2.init(mem);
+		defer service2.destroy();
+		service2.apply_settings(&s, "/workspace");
+		assert(service2.attach_acp(fake::fake_transport(&transport2)));
+		AiPanel panel2;
+		panel2.init(mem);
+		defer panel2.destroy();
+		panel2.open();
+		assert(panel2.new_session(service2.runtime_config(), AiPanelMode.AGENT, "B") == 0);
+		List{AiContextItem} context2;
+		context2.init(tmem);
+		AiError error2 = { };
+		assert(panel2.begin_agent_prompt(&service2, 0, "hello", &context2, 2000, &error2));
+		error2.destroy(mem);
+		service2.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		panel2.pump_and_consume(&service2, 2001);
+		service2.acp_client().handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"sess-2\"}}");
+		panel2.pump_and_consume(&service2, 2002);
+		session = panel2.active_session();
+		assert(session.streaming);
+		transport2.alive = false;
+		panel2.pump_and_consume(&service2, 2003);
+		assert(!session.streaming && !session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(!panel2.has_active_work());
+		assert(session.status.compare_to("Error") == 0);
+		assert(session.error.contains("exited"));
+		context2.free();
+
+		FakeTransport transport3;
+		fake::fake_init(&transport3, mem);
+		defer fake::fake_free(&transport3);
+		AiService service3;
+		service3.init(mem);
+		defer service3.destroy();
+		service3.apply_settings(&s, "/workspace");
+		assert(service3.attach_acp(fake::fake_transport(&transport3)));
+		service3.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		AiLimits limits = ai_default_limits();
+		limits.max_pending_requests = 1;
+		service3.acp_client().set_limits(limits);
+		AiRequestRef extra = service3.acp_create_session();
+		assert(extra.active());
+		AiPanel panel3;
+		panel3.init(mem);
+		defer panel3.destroy();
+		panel3.open();
+		assert(panel3.new_session(service3.runtime_config(), AiPanelMode.AGENT, "C") == 0);
+		List{AiContextItem} context3;
+		context3.init(tmem);
+		AiError error3 = { };
+		assert(!panel3.begin_agent_prompt(&service3, 0, "hello", &context3, 3000, &error3));
+		error3.destroy(mem);
+		session = panel3.active_session();
+		assert(!session.awaiting_acp_init && !session.awaiting_session && !session.streaming);
+		assert(!session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(!panel3.has_active_work());
+		assert(session.status.compare_to("Error") == 0);
+		assert(session.error.contains("too many pending"));
+		context3.free();
+
+		FakeTransport transport4;
+		fake::fake_init(&transport4, mem);
+		defer fake::fake_free(&transport4);
+		AiService service4;
+		service4.init(mem);
+		defer service4.destroy();
+		service4.apply_settings(&s, "/workspace");
+		assert(service4.attach_acp(fake::fake_transport(&transport4)));
+		service4.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		AiPanel panel4;
+		panel4.init(mem);
+		defer panel4.destroy();
+		panel4.open();
+		assert(panel4.new_session(service4.runtime_config(), AiPanelMode.AGENT, "D") == 0);
+		session = panel4.active_session();
+		session.remote_session_id = "sess-old".copy(mem);
+		transport4.fail_write = true;
+		List{AiContextItem} context4;
+		context4.init(tmem);
+		AiError error4 = { };
+		assert(!panel4.begin_agent_prompt(&service4, 0, "hello", &context4, 4000, &error4));
+		error4.destroy(mem);
+		assert(!session.awaiting_session && !session.streaming);
+		assert(!session.has_pending_prompt);
+		assert(session.pending_prompt.len == 0 && session.pending_context.len() == 0);
+		assert(!panel4.has_active_work());
+		assert(session.status.compare_to("Error") == 0);
+		assert(session.error.contains("failed to write"));
+		context4.free();
+	};
+}
+
+fn void test_ai_panel_permission_event_ingest_sanitizes_and_fails_closed()
+{
+	@pool()
+	{
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		assert(panel.new_session(null, AiPanelMode.AGENT, "A") == 0);
+		AiPanelSession* session = panel.session_at(0);
+		session.remote_session_id = "remote-1".copy(mem);
+		session.acp_generation = 9;
+		session.service_epoch = 0;
+		AcpPermissionRequest* request = acp_permission_new(mem);
+		request.rpc_id = { .is_string = true, .number = 0, .text = "perm-bad".copy(mem) };
+		request.session_id = "remote-1".copy(mem);
+		String bad = "\x1b[31m<b>Title</b>\x1b]0;x\x07\xE2\x80\xAE javascript:alert(1) sk-secret-1234567890";
+		ai_str_set(&request.title, mem, bad);
+		ai_str_set(&request.kind, mem, "execute");
+		ai_str_set(&request.command, mem, bad);
+		request.options.push(
+			{
+				.option_id = "allow|once".copy(mem),
+				.name = bad.copy(mem),
+				.kind = AcpPermissionOptionKind.ALLOW_ONCE,
+			}
+		);
+		AiEvent event = ai_event_make(AiEventKind.PERMISSION_REQUEST);
+		event.generation = 9;
+		event.permission = request;
+		panel.handle_event(null, &event, 1000);
+		event.destroy(mem);
+		assert(panel.permissions.len() == 1);
+		AiPendingPermission pending = panel.permissions.get(0);
+		assert(pending.session_id == session.id);
+		AcpPermissionRequest* queued = pending.request;
+		assert(!queued.title.contains("\x1b"));
+		assert(!queued.title.contains("<b>"));
+		assert(!queued.title.contains("\xE2\x80\xAE"));
+		assert(!queued.title.contains("javascript:"));
+		assert(!queued.title.contains("sk-secret"));
+		assert(queued.title.contains("[REDACTED]"));
+		assert(!queued.command.contains("\x1b"));
+		assert(queued.options.get(0).option_id.compare_to("allow|once") == 0);
+		assert(!queued.options.get(0).name.contains("\x1b"));
+		assert(!queued.options.get(0).name.contains("sk-secret"));
+
+		AcpPermissionRequest* stale = acp_permission_new(mem);
+		stale.rpc_id = { .is_string = true, .number = 0, .text = "perm-stale".copy(mem) };
+		stale.session_id = "remote-1".copy(mem);
+		ai_str_set(&stale.title, mem, "Stale request");
+		AiEvent stale_event = ai_event_make(AiEventKind.PERMISSION_REQUEST);
+		stale_event.generation = 8;
+		stale_event.permission = stale;
+		panel.handle_event(null, &stale_event, 1001);
+		stale_event.destroy(mem);
+		assert(panel.permissions.len() == 1);
 	};
 }

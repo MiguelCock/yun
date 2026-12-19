@@ -44,6 +44,19 @@ fn bool ai_panel_submit_text(
 		return false;
 	}
 	ai::AiRuntimeConfig* cfg = app.ai.runtime_config();
+	if (session.mode == ai::AiPanelMode.MODEL)
+	{
+		if (panel.has_other_model_work(session_index))
+		{
+			panel.add_error(session_index, "Another AI model request is already running");
+			return false;
+		}
+		if (app.ai.http_busy())
+		{
+			panel.add_error(session_index, "Another AI request is already running");
+			return false;
+		}
+	}
 	ai::ai_panel_session_reset_response(session, panel.allocator);
 	ai::ai_str_set(&session.quick_title, panel.allocator, quick_title);
 	ai::ai_str_set(&session.last_prompt, panel.allocator, prompt_text);
@@ -100,30 +113,22 @@ fn bool ai_panel_submit_text(
 		{
 			session.request = ref;
 			session.streaming = true;
+			session.service_epoch = app.ai.runtime_epoch;
 			ai::ai_str_set(&session.status, panel.allocator, "Streaming");
 			request_error.destroy(app.ai.allocator);
 			return true;
 		}
-		if (request_error.kind != ai::AiErrorKind.NONE)
-		{
-			panel.add_error(session_index, request_error.message);
-			request_error.destroy(app.ai.allocator);
-			return false;
-		}
+		String start_error_message = request_error.kind != ai::AiErrorKind.NONE
+			? request_error.message.copy(panel.allocator)
+			: "Could not start AI request".copy(panel.allocator);
 		request_error.destroy(app.ai.allocator);
-		bool event_handled = false;
-		AiEvent event      = { };
-		while (app.ai.take_http_event(&event))
-		{
-			if (event.kind == ai::AiEventKind.ERROR) event_handled = true;
-			panel.handle_event(app.ai, &event, now_ms);
-			event.destroy(app.ai.allocator);
-		}
 		session = panel.session_at(session_index);
-		if (!event_handled && session != null && session.error.len == 0)
+		if (session != null)
 		{
-			panel.add_error(session_index, "Could not start AI request");
+			ai::ai_panel_session_stop_state(panel, session, now_ms);
 		}
+		panel.add_error(session_index, start_error_message);
+		start_error_message.free(panel.allocator);
 		return false;
 	}
 	AiError agent_error = { };
@@ -138,6 +143,7 @@ fn bool ai_panel_submit_text(
 	session = panel.session_at(session_index);
 	if (session != null)
 	{
+		session.service_epoch = app.ai.runtime_epoch;
 		session.quick_expect_edit = quick_edit;
 		session.quick_action_id = quick_action_id;
 		ai::ai_str_set(&session.quick_title, panel.allocator, quick_title);

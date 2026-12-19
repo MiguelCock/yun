@@ -3,6 +3,18 @@ module yun::ai;
 import std::collections::list;
 import std::core::dstring;
 
+enum AiPromptEscape : int
+{
+	NONE,
+	ESC,
+	ESC_INTERMEDIATE,
+	CSI,
+	OSC,
+	OSC_ESC,
+	STRING,
+	STRING_ESC,
+}
+
 fn usz ai_utf8_prev_safe(String text, usz index)
 {
 	if (index == 0 || text.len == 0) return 0;
@@ -111,21 +123,134 @@ fn void AiPanel.prompt_replace_selection(&self, String insertion)
 fn void AiPanel.prompt_insert_text(&self, String text)
 {
 	if (text.len == 0) return;
+	AiPromptEscape state = AiPromptEscape.NONE;
 	DString out;
 	out.init(self.allocator, (sz)text.len);
 	usz i = 0;
 	while (i < text.len)
 	{
 		char c = text[i];
-		if (c == 0x1B)
+		if (state == AiPromptEscape.ESC)
 		{
 			i++;
-			while (i < text.len)
+			if (c == '[')
 			{
-				int b = (int)text[i] & 0xFF;
-				i++;
-				if (b >= 0x40 && b <= 0x7E) break;
+				state = AiPromptEscape.CSI;
 			}
+			else if (c == ']')
+			{
+				state = AiPromptEscape.OSC;
+			}
+			else if (c == 'P' || c == 'X' || c == '^' || c == '_')
+			{
+				state = AiPromptEscape.STRING;
+			}
+			else if (((int)c & 0xFF) >= 0x20 && ((int)c & 0xFF) <= 0x2F)
+			{
+				state = AiPromptEscape.ESC_INTERMEDIATE;
+			}
+			else
+			{
+				state = AiPromptEscape.NONE;
+			}
+			continue;
+		}
+		if (state == AiPromptEscape.ESC_INTERMEDIATE)
+		{
+			int b = (int)c & 0xFF;
+			i++;
+			if (b >= 0x20 && b <= 0x2F)
+			{
+				continue;
+			}
+			if (b == 0x1B)
+			{
+				state = AiPromptEscape.ESC;
+			}
+			else
+			{
+				state = AiPromptEscape.NONE;
+			}
+			continue;
+		}
+		if (state == AiPromptEscape.CSI)
+		{
+			int b = (int)c & 0xFF;
+			i++;
+			if (b >= 0x40 && b <= 0x7E)
+			{
+				state = AiPromptEscape.NONE;
+			}
+			else if (b == 0x1B)
+			{
+				state = AiPromptEscape.ESC;
+			}
+			continue;
+		}
+		if (state == AiPromptEscape.OSC)
+		{
+			i++;
+			if (c == 0x07)
+			{
+				state = AiPromptEscape.NONE;
+			}
+			else if (c == 0x1B)
+			{
+				state = AiPromptEscape.OSC_ESC;
+			}
+			continue;
+		}
+		if (state == AiPromptEscape.OSC_ESC)
+		{
+			i++;
+			if (c == '\\')
+			{
+				state = AiPromptEscape.NONE;
+			}
+			else if (c == 0x1B)
+			{
+				state = AiPromptEscape.OSC_ESC;
+			}
+			else
+			{
+				state = AiPromptEscape.OSC;
+			}
+			continue;
+		}
+		if (state == AiPromptEscape.STRING)
+		{
+			i++;
+			if (c == 0x07)
+			{
+				state = AiPromptEscape.NONE;
+			}
+			else if (c == 0x1B)
+			{
+				state = AiPromptEscape.STRING_ESC;
+			}
+			continue;
+		}
+		if (state == AiPromptEscape.STRING_ESC)
+		{
+			i++;
+			if (c == '\\')
+			{
+				state = AiPromptEscape.NONE;
+			}
+			else if (c == 0x1B)
+			{
+				state = AiPromptEscape.STRING_ESC;
+			}
+			else
+			{
+				state = AiPromptEscape.STRING;
+			}
+			continue;
+		}
+		if (c == 0x1B)
+		{
+			state = AiPromptEscape.ESC;
+			i++;
 			continue;
 		}
 		if (c == '\r')

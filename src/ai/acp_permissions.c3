@@ -423,6 +423,20 @@ fn void AcpClient.cancel_all_pending_permissions(&self)
 	}
 }
 
+fn void AcpClient.cancel_pending_permissions_for_session(&self, String session_id)
+{
+	if (session_id.len == 0) return;
+	for (sz i = self.pending_permissions.len(); i > 0; i--)
+	{
+		sz index                   = i - 1;
+		AcpPendingPermission entry = self.pending_permissions[index];
+		if (entry.session_id.compare_to(session_id) != 0) continue;
+		self.pending_permissions.remove_at(index);
+		(void)self.send_permission_outcome(entry.rpc_id, true, "");
+		acp_pending_permission_clear(&entry, self.allocator);
+	}
+}
+
 fn bool AcpClient.add_pending_permission(&self, AcpRpcId rpc_id, AcpPermissionRequest* request)
 {
 	if (self.pending_permissions.len() >= (sz)self.limits.max_pending_permissions) return false;
