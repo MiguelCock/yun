@@ -772,22 +772,19 @@ fn void ConsolePanel.find_open_panel(&self)
 
 fn void ConsolePanel.find_set(&self, String query)
 {
-	self.find_len = 0;
-	for (usz i = 0; i < query.len && self.find_len < FIND_QUERY_MAX; i++)
+	usz count = ui::utf8_prefix_len(query, FIND_QUERY_MAX);
+	for (usz i = 0; i < count; i++)
 	{
-		self.find_query[self.find_len] = query[i];
-		self.find_len++;
+		self.find_query[i] = query[i];
 	}
+	self.find_len = (int)count;
 	self.find_query[self.find_len] = 0;
 	self.find_dirty = true;
 }
 
 fn void ConsolePanel.find_backspace(&self)
 {
-	if (self.find_len == 0) return;
-	self.find_len--;
-	while (self.find_len > 0 && (((int)self.find_query[self.find_len] & 0xC0) == 0x80)) self.find_len--;
-	self.find_query[self.find_len] = 0;
+	ui::field_text_backspace(&self.find_query[0], &self.find_len);
 }
 
 fn int lower_ascii(int c)
@@ -1100,18 +1097,30 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 			drain_chars();
 			return false;
 		}
-		if (!ctrl && !super)
+		if (ctrl && !super && rl::is_key_pressed(rl::RLKeyboardKey.V))
+		{
+			ZString clip = rl::get_clipboard_text();
+			if (clip)
+			{
+				if (ui::field_text_paste(&self.find_query[0], &self.find_len, FIND_QUERY_MAX, clip.str_view()) > 0)
+				{
+					self.find_dirty = true;
+				}
+			}
+			self.find_refresh(console);
+			drain_chars();
+		}
+		else if (!ctrl && !super)
 		{
 			int codepoint = rl::get_char_pressed();
 			while (codepoint != 0)
 			{
-				if (codepoint >= 32 && codepoint < 0x80 && self.find_len < FIND_QUERY_MAX)
-				{
-					self.find_query[self.find_len] = (char)codepoint;
-					self.find_len++;
-					self.find_query[self.find_len] = 0;
-					self.find_dirty = true;
-				}
+				if (ui::field_text_append(
+					&self.find_query[0],
+					&self.find_len,
+					FIND_QUERY_MAX,
+					codepoint
+				)) self.find_dirty = true;
 				codepoint = rl::get_char_pressed();
 			}
 			self.find_refresh(console);

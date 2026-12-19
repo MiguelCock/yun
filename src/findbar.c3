@@ -102,21 +102,14 @@ fn String FindBar.replace_view(&self)
 
 fn bool FindBar.append_codepoint(&self, int codepoint)
 {
-	if (codepoint < 32 || codepoint > 126) return false;
 	if (self.field == find::FindField.QUERY)
 	{
-		if (self.query_len >= FIELD_MAX) return false;
-		self.query[self.query_len] = (char)codepoint;
-		self.query_len++;
-		self.query[self.query_len] = 0;
+		if (!ui::field_text_append(&self.query[0], &self.query_len, FIELD_MAX, codepoint)) return false;
 		self.needs_search = true;
 	}
 	else
 	{
-		if (self.replace_len >= FIELD_MAX) return false;
-		self.replacement[self.replace_len] = (char)codepoint;
-		self.replace_len++;
-		self.replacement[self.replace_len] = 0;
+		if (!ui::field_text_append(&self.replacement[0], &self.replace_len, FIELD_MAX, codepoint)) return false;
 	}
 	return true;
 }
@@ -125,17 +118,29 @@ fn void FindBar.backspace(&self)
 {
 	if (self.field == find::FindField.QUERY)
 	{
-		if (self.query_len == 0) return;
-		self.query_len--;
-		self.query[self.query_len] = 0;
-		self.needs_search = true;
+		int before = self.query_len;
+		ui::field_text_backspace(&self.query[0], &self.query_len);
+		if (self.query_len != before) self.needs_search = true;
 	}
 	else
 	{
-		if (self.replace_len == 0) return;
-		self.replace_len--;
-		self.replacement[self.replace_len] = 0;
+		ui::field_text_backspace(&self.replacement[0], &self.replace_len);
 	}
+}
+
+fn bool FindBar.paste_text(&self, String text)
+{
+	if (self.field == find::FindField.QUERY)
+	{
+		int before = self.query_len;
+		(void)ui::field_text_paste(&self.query[0], &self.query_len, FIELD_MAX, text);
+		if (self.query_len == before) return false;
+		self.needs_search = true;
+		return true;
+	}
+	int before = self.replace_len;
+	(void)ui::field_text_paste(&self.replacement[0], &self.replace_len, FIELD_MAX, text);
+	return self.replace_len != before;
 }
 
 fn void FindBar.cycle_field(&self)
@@ -325,6 +330,15 @@ fn int FindBar.update(
 	{
 		self.backspace();
 	}
+	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+	{
+		self.consumed = true;
+		ZString clip = rl::get_clipboard_text();
+		if (clip) (void)self.paste_text(clip.str_view());
+		while (rl::get_char_pressed() != 0)
+		{
+		}
+	}
 	if (!ctrl)
 	{
 		int codepoint = rl::get_char_pressed();
@@ -340,7 +354,7 @@ fn int FindBar.update(
 	return 1;
 }
 
-fn void draw_field(RLFont font, Rect field, String text, bool active)
+fn void draw_field(RLFont font, Rect field, String text, bool active, RLCamera2D* camera)
 {
 	ui::TextFieldStyle style = ui::text_field_style();
 	style.padding_x = (float)ui::px(4);
@@ -357,7 +371,8 @@ fn void draw_field(RLFont font, Rect field, String text, bool active)
 		},
 		(float)ui::tpx(15),
 		ui::control_state_from({ .focused = active }),
-		style
+		style,
+		camera
 	);
 }
 
@@ -398,7 +413,7 @@ fn void FindBar.draw_matches(
 	);
 }
 
-fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, keymap::Keymap* keymap)
+fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, RLCamera2D camera)
 {
 	if (!self.open) return;
 
@@ -412,11 +427,11 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 	float height = (float)ui::px(ROW_HEIGHT);
 
 	Rect query_field = { .x = x, .y = y, .width = (float)ui::px(150), .height = height };
-	draw_field(font, query_field, self.query_view(), self.field == find::FindField.QUERY);
+	draw_field(font, query_field, self.query_view(), self.field == find::FindField.QUERY, &camera);
 	x += query_field.width + (float)ui::px(6);
 
 	Rect replace_field = { .x = x, .y = y, .width = (float)ui::px(150), .height = height };
-	draw_field(font, replace_field, self.replace_view(), self.field == find::FindField.REPLACE);
+	draw_field(font, replace_field, self.replace_view(), self.field == find::FindField.REPLACE, &camera);
 	x += replace_field.width + (float)ui::px(8);
 
 	Rect word_chip = { .x = x, .y = y, .width = (float)ui::px(52), .height = height };
@@ -441,6 +456,4 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 			theme::current().panel_dim
 		);
 	};
-
-	(void)keymap;
 }

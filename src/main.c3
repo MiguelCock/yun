@@ -603,6 +603,7 @@ fn int main(String[] args)
 	while (!rl::window_should_close() && !quit_requested)
 	{
 		frame_count++;
+		content_changed = false;
 		ui::reset_cursor();
 		console = console_manager.active_console();
 		console_panel = console_manager.active_panel();
@@ -1494,11 +1495,19 @@ fn int main(String[] args)
 					&keymap,
 					project.cards[focus].buffer,
 					project.cards[focus].history,
-					false,
+					content_changed,
 					&reveal,
 					&replaced,
 					&jumped
 				);
+				if (replaced)
+				{
+					project.finish_edit(metrics);
+					find_bar.mark_dirty();
+					String changed_path = (String)project.cards[focus].path;
+					import_index.note_edit(changed_path, frame_now);
+					symbols.note_edit(changed_path, frame_now);
+				}
 				if (result >= 0)
 				{
 					FileCard* card = &project.cards[focus];
@@ -1515,13 +1524,16 @@ fn int main(String[] args)
 							lsp::lsp_inlay_hints_for((String)card.path)
 						);
 					}
-					if (replaced) card.dirty = true;
 					if (jumped)
 					{
 						usz line = card.buffer.line_of(reveal);
 						focus_camera_on_line(&project, &canvas, metrics, card, line);
 					}
 				}
+				import_index.flush_edits(&project, frame_now);
+				import_index.sync(&project);
+				import_index.refresh_card_paths(&project);
+				imports::ImportIndex.pump(&import_index, &project);
 			}
 			if (!find_bar.consumed) poll_global(&keymap, &app);
 		}
@@ -2074,7 +2086,6 @@ fn int main(String[] args)
 				canvas.clear_offset_override();
 			}
 
-			content_changed = false;
 			bool suppress_edit_input = (ui_mode == UiMode.EDIT && edit_grace_frames > 0) || ui_mode == UiMode.CONSOLE
 				|| vim_cmd.open;
 			double update_t0         = rl::get_time();

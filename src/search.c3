@@ -994,40 +994,55 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	{
 		if (self.field == 0)
 		{
-			if (self.query_len > 0)
-			{
-				self.query_len--;
-				self.query[self.query_len] = 0;
-				self.schedule_restart(now);
-			}
+			usz before = self.query_len;
+			ui::field_text_backspace_sz(&self.query[0], &self.query_len);
+			if (self.query_len != before) self.schedule_restart(now);
 		}
-		else if (self.replace_len > 0)
+		else
 		{
-			self.replace_len--;
-			self.replacement[self.replace_len] = 0;
+			ui::field_text_backspace_sz(&self.replacement[0], &self.replace_len);
 		}
 	}
-
-	int codepoint = rl::get_char_pressed();
-	while (codepoint != 0)
+	bool ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
-		if (codepoint >= 32 && codepoint <= 126)
+		self.consumed = true;
+		ZString clip = rl::get_clipboard_text();
+		if (clip)
 		{
-			if (self.field == 0 && self.query_len < QUERY_MAX)
+			if (self.field == 0)
 			{
-				self.query[self.query_len] = (char)codepoint;
-				self.query_len++;
-				self.query[self.query_len] = 0;
-				self.schedule_restart(now);
+				usz before = self.query_len;
+				(void)ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view());
+				if (self.query_len != before) self.schedule_restart(now);
 			}
-			else if (self.field == 1 && self.replace_len < QUERY_MAX)
+			else
 			{
-				self.replacement[self.replace_len] = (char)codepoint;
-				self.replace_len++;
-				self.replacement[self.replace_len] = 0;
+				(void)ui::field_text_paste_sz(&self.replacement[0], &self.replace_len, QUERY_MAX, clip.str_view());
 			}
 		}
-		codepoint = rl::get_char_pressed();
+		while (rl::get_char_pressed() != 0)
+		{
+		}
+	}
+	if (!ctrl)
+	{
+		int codepoint = rl::get_char_pressed();
+		while (codepoint != 0)
+		{
+			if (self.field == 0)
+			{
+				if (ui::field_text_append_sz(&self.query[0], &self.query_len, QUERY_MAX, codepoint))
+				{
+					self.schedule_restart(now);
+				}
+			}
+			else
+			{
+				(void)ui::field_text_append_sz(&self.replacement[0], &self.replace_len, QUERY_MAX, codepoint);
+			}
+			codepoint = rl::get_char_pressed();
+		}
 	}
 
 	// Mouse: fields and chips.

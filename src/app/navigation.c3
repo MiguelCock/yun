@@ -11,7 +11,6 @@ import yun::findbar;
 import yun::hover;
 import yun::keymap;
 import yun::lsp;
-import yun::markdown;
 import yun::project;
 
 fn bool has_focused_buffer(project::Project* project)
@@ -355,11 +354,6 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 
 fn void mark_buffer_changed(project::Project* project, findbar::FindBar* find_bar, editor::EditorMetrics metrics)
 {
-	FileCard* card = project.focused_card();
-	if (!card) return;
-	card.dirty = true;
-	if (card.highlight) card.highlight.mark_dirty();
-	if (card.view) markdown::view_mark_dirty(card.view);
-	project.reveal_focused(metrics);
-	find_bar.mark_dirty();
+	project.finish_edit(metrics);
+	if (find_bar) find_bar.mark_dirty();
 }

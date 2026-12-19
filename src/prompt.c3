@@ -31,12 +31,12 @@ fn void Prompt.init(&self)
 fn void Prompt.open_with(&self, String title, String default_text)
 {
 	self.title = title;
-	self.len = 0;
-	for (usz i = 0; i < default_text.len && self.len < PROMPT_MAX; i++)
+	usz count = ui::utf8_prefix_len(default_text, PROMPT_MAX);
+	for (usz i = 0; i < count; i++)
 	{
-		self.text[self.len] = default_text[i];
-		self.len++;
+		self.text[i] = default_text[i];
 	}
+	self.len = (int)count;
 	self.text[self.len] = 0;
 	self.open = true;
 }
@@ -53,56 +53,17 @@ fn String Prompt.text_view(&self)
 
 fn bool Prompt.append_codepoint(&self, int codepoint)
 {
-	if (codepoint < 32 || codepoint > 0x10FFFF) return false;
-
-	char[4] encoded;
-	int count = 0;
-	if (codepoint < 0x80)
-	{
-		encoded[0] = (char)codepoint;
-		count = 1;
-	}
-	else if (codepoint < 0x800)
-	{
-		encoded[0] = (char)(0xC0 | (codepoint >> 6));
-		encoded[1] = (char)(0x80 | (codepoint & 0x3F));
-		count = 2;
-	}
-	else if (codepoint < 0x10000)
-	{
-		encoded[0] = (char)(0xE0 | (codepoint >> 12));
-		encoded[1] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-		encoded[2] = (char)(0x80 | (codepoint & 0x3F));
-		count = 3;
-	}
-	else
-	{
-		encoded[0] = (char)(0xF0 | (codepoint >> 18));
-		encoded[1] = (char)(0x80 | ((codepoint >> 12) & 0x3F));
-		encoded[2] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-		encoded[3] = (char)(0x80 | (codepoint & 0x3F));
-		count = 4;
-	}
-
-	if (self.len + count > PROMPT_MAX) return false;
-	for (int i = 0; i < count; i++)
-	{
-		self.text[self.len] = encoded[i];
-		self.len++;
-	}
-	self.text[self.len] = 0;
-	return true;
+	return ui::field_text_append(&self.text[0], &self.len, PROMPT_MAX, codepoint);
 }
 
 fn void Prompt.backspace(&self)
 {
-	if (self.len == 0) return;
-	self.len--;
-	while (self.len > 0 && (self.text[self.len] & 0xC0) == 0x80)
-	{
-		self.len--;
-	}
-	self.text[self.len] = 0;
+	ui::field_text_backspace(&self.text[0], &self.len);
+}
+
+fn bool Prompt.paste_text(&self, String text)
+{
+	return ui::field_text_paste(&self.text[0], &self.len, PROMPT_MAX, text) > 0;
 }
 
 fn Rect Prompt.panel_rect(&self)
@@ -136,18 +97,34 @@ fn bool Prompt.update(&self, keymap::Keymap* keymap)
 			return false;
 		}
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE)) self.backspace();
+	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	{
+		self.backspace();
+	}
+	bool ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+	{
+		self.consumed = true;
+		ZString clip = rl::get_clipboard_text();
+		if (clip) (void)self.paste_text(clip.str_view());
+		while (rl::get_char_pressed() != 0)
+		{
+		}
+	}
 	if (keymap.pressed((int)commands::CommandId.LIST_ACCEPT, commands::CTX_PROMPT))
 	{
 		self.consumed = true;
 		return true;
 	}
 
-	int codepoint = rl::get_char_pressed();
-	while (codepoint != 0)
+	if (!ctrl)
 	{
-		self.append_codepoint(codepoint);
-		codepoint = rl::get_char_pressed();
+		int codepoint = rl::get_char_pressed();
+		while (codepoint != 0)
+		{
+			self.append_codepoint(codepoint);
+			codepoint = rl::get_char_pressed();
+		}
 	}
 	return false;
 }

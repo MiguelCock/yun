@@ -8,8 +8,11 @@ import std::io::file;
 import std::io::path;
 import std::math::geometry;
 import yun::canvas;
+import yun::card;
 import yun::commands;
 import yun::console;
+import yun::find;
+import yun::findbar;
 import yun::imports;
 import yun::minimap;
 import yun::editor;
@@ -17,6 +20,7 @@ import yun::project;
 import yun::settings;
 import yun::skin;
 import yun::symbols;
+import yun::text;
 import yun::theme;
 import yun::topbar;
 
@@ -71,6 +75,8 @@ const String[] VISUAL_STATE_NAMES = {
 	"focus-connections",
 	"camera-free",
 	"multi-select",
+	"findbar-panned",
+	"findbar-replaced",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -130,6 +136,16 @@ struct VisualSnapshot
 	bool vim_command_open;
 	bool context_menu_open;
 	int notifications;
+	bool focused_dirty;
+	bool findbar_open;
+	String find_query;
+	String find_replace;
+	bool find_replace_field;
+	int find_current;
+	int find_total;
+	bool find_capped;
+	bool has_focused_buffer;
+	PieceTable* focused_buffer;
 	String skin_image_scope;
 	bool skin_app_image;
 	bool skin_card_image;
@@ -294,7 +310,21 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf("    \"vim_command\": %s,\n", snap.vim_command_open ? "true" : "false");
 	(void)out.appendf("    \"context_menu\": %s,\n", snap.context_menu_open ? "true" : "false");
 	(void)out.appendf("    \"notifications\": %d\n", snap.notifications);
-	out.append_string("  },\n  \"skin\": {\n");
+	out.append_string("  },\n  \"focused_dirty\": ");
+	out.append_string(snap.focused_dirty ? "true" : "false");
+	out.append_string(",\n  \"findbar\": {\n    \"open\": ");
+	out.append_string(snap.findbar_open ? "true" : "false");
+	out.append_string(",\n    \"query\": ");
+	visual_json_string(&out, snap.find_query);
+	out.append_string(",\n    \"replacement\": ");
+	visual_json_string(&out, snap.find_replace);
+	out.append_string(",\n    \"replace_field\": ");
+	out.append_string(snap.find_replace_field ? "true" : "false");
+	(void)out.appendf(",\n    \"current\": %d", snap.find_current);
+	(void)out.appendf(",\n    \"total\": %d", snap.find_total);
+	out.append_string(",\n    \"capped\": ");
+	out.append_string(snap.find_capped ? "true" : "false");
+	out.append_string("\n  },\n  \"skin\": {\n");
 	out.append_string("    \"image_scope\": ");
 	visual_json_string(&out, snap.skin_image_scope);
 	(void)out.appendf(",\n    \"app_image\": %s", snap.skin_app_image ? "true" : "false");
@@ -472,6 +502,26 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.vim_command_open = app.vim_command.open;
 	snap.context_menu_open = app.context_menu.open;
 	snap.notifications = (int)app.notifier.items.len();
+	snap.focused_dirty = false;
+	snap.has_focused_buffer = false;
+	snap.focused_buffer = null;
+	if (project.focused >= 0 && project.focused < (int)project.cards.len())
+	{
+		FileCard* focused_card = &project.cards[(sz)project.focused];
+		snap.focused_dirty = focused_card.dirty;
+		if (focused_card.buffer)
+		{
+			snap.focused_buffer = focused_card.buffer;
+			snap.has_focused_buffer = true;
+		}
+	}
+	snap.findbar_open = app.find_bar != null && app.find_bar.open;
+	snap.find_query = app.find_bar != null ? app.find_bar.query_view() : "";
+	snap.find_replace = app.find_bar != null ? app.find_bar.replace_view() : "";
+	snap.find_replace_field = app.find_bar != null && app.find_bar.field == find::FindField.REPLACE;
+	snap.find_current = app.find_bar != null ? app.find_bar.current : 0;
+	snap.find_total = app.find_bar != null ? app.find_bar.total : 0;
+	snap.find_capped = app.find_bar != null && app.find_bar.capped;
 	snap.skin_image_scope = visual_skin_scope_name();
 	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
 	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);
@@ -799,6 +849,44 @@ fn void visual_suite_show_style_panel_theme(App* app, project::Project* project,
 	visual_suite_set_theme(app, theme_name);
 	visual_suite_show_style(app, project, style);
 	app.settings_panel.show();
+}
+
+fn int visual_find_card(project::Project* project, String name)
+{
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		if (project.cards[i].name.compare_to(name) == 0) return (int)i;
+	}
+	return -1;
+}
+
+fn void visual_findbar_clear(findbar::FindBar* bar)
+{
+	bar.open_for(find::FindField.QUERY);
+	while (bar.query_view().len > 0) bar.backspace();
+	bar.open_for(find::FindField.REPLACE);
+	while (bar.replace_view().len > 0) bar.backspace();
+}
+
+fn void visual_findbar_type(findbar::FindBar* bar, find::FindField field, String text)
+{
+	bar.open_for(field);
+	for (usz i = 0; i < text.len; i++) (void)bar.append_codepoint((int)text[i]);
+}
+
+fn void visual_pan_card(App* app, project::Project* project, int index, float zoom, float pan_x, float pan_y)
+{
+	Rect card = project.cards[index].rect;
+	app.canvas.camera_manual = true;
+	app.canvas.free_camera();
+	app.canvas.velocity = { 0.0f, 0.0f };
+	app.canvas.camera.zoom = zoom;
+	app.canvas.target.zoom = zoom;
+	app.canvas.camera.target = {
+		card.x + card.width * 0.5f + pan_x,
+		card.y + card.height * 0.5f + pan_y,
+	};
+	app.canvas.target.target = app.canvas.camera.target;
 }
 
 fn bool visual_suite_setup(App* app, project::Project* project, int state)
@@ -1291,6 +1379,45 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				if (zoom < 0.1f) zoom = 0.1f;
 				app.canvas.camera.zoom = zoom;
 				app.canvas.target.zoom = zoom;
+			}
+		case 50:
+			{
+				int card_index = visual_find_card(project, "demo.c3");
+				if (card_index >= 0)
+				{
+					int index = project.focus(card_index);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					*app.ui_mode = UiMode.EDIT;
+					visual_findbar_clear(app.find_bar);
+					visual_findbar_type(app.find_bar, find::FindField.QUERY, "hello");
+					visual_findbar_type(app.find_bar, find::FindField.REPLACE, "replacement_value_that_scrolls");
+					app.find_bar.research(project.cards[index].buffer);
+					visual_pan_card(app, project, index, 0.9f, 120.0f, 30.0f);
+				}
+			}
+		case 51:
+			{
+				int card_index = visual_find_card(project, "demo.c3");
+				if (card_index >= 0)
+				{
+					int index = project.focus(card_index);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					*app.ui_mode = UiMode.EDIT;
+					visual_findbar_clear(app.find_bar);
+					visual_findbar_type(app.find_bar, find::FindField.QUERY, "hello");
+					visual_findbar_type(app.find_bar, find::FindField.REPLACE, "hi");
+					app.find_bar.research(project.cards[index].buffer);
+					if (app.find_bar.replace_current(project.cards[index].buffer, project.cards[index].history, 0.0))
+					{
+						project.finish_edit(app.metrics);
+						app.find_bar.mark_dirty();
+						app.find_bar.research(project.cards[index].buffer);
+					}
+					app.find_bar.close();
+					visual_pan_card(app, project, index, 0.95f, 90.0f, 25.0f);
+				}
 			}
 	}
 	return true;
