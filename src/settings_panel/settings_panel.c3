@@ -8,6 +8,7 @@ import std::math;
 import yun::commands;
 import yun::config;
 import yun::image_picker;
+import yun::input;
 import yun::keymap;
 import yun::notify;
 import yun::settings;
@@ -327,12 +328,12 @@ fn String Panel.edit_view(&self)
 
 fn bool ctrl_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	return input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
 }
 
 fn bool shift_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_SHIFT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
+	return input::key_down(rl::RLKeyboardKey.LEFT_SHIFT) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
 }
 
 fn int skin_paste_text(char* buffer, int len, String text)
@@ -2246,12 +2247,12 @@ fn void Panel.update(
 	if (self.editing)
 	{
 		bool ctrl = ctrl_down();
-		if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+		if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 		{
 			self.editing = false;
 			return;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER))
+		if (input::key_pressed(rl::RLKeyboardKey.ENTER))
 		{
 			String value = self.edit_view();
 			if (self.edit_id == settings::SettingId.AI_SECRET_ENV && value.len > 0 && !settings::env_var_name_valid(
@@ -2267,25 +2268,25 @@ fn void Panel.update(
 			self.editing = false;
 			return;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+		if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 		{
 			ui::field_text_backspace(&self.edit_buf[0], &self.edit_len);
 		}
-		if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+		if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 		{
 			ZString clip = rl::get_clipboard_text();
 			if (clip) (void)ui::field_text_paste(&self.edit_buf[0], &self.edit_len, EDIT_MAX, clip.str_view());
-			while (rl::get_char_pressed() != 0)
+			while (input::char_pressed() != 0)
 			{
 			}
 		}
 		if (!ctrl)
 		{
-			int codepoint = rl::get_char_pressed();
+			int codepoint = input::char_pressed();
 			while (codepoint != 0)
 			{
 				(void)ui::field_text_append(&self.edit_buf[0], &self.edit_len, EDIT_MAX, codepoint);
-				codepoint = rl::get_char_pressed();
+				codepoint = input::char_pressed();
 			}
 		}
 		return;

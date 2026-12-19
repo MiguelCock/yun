@@ -309,9 +309,11 @@ fn AiRequestRef AiService.start_http_request(
 	input.capability = capability;
 	if (max_tokens == 0)
 	{
-		max_tokens = capability == AiCapability.INLINE_COMPLETION
-			? (uint)self.config.inline_max_tokens
-			: (uint)self.config.chat_max_tokens;
+		max_tokens = (uint)self.config.chat_max_tokens;
+		if (capability == AiCapability.INLINE_COMPLETION)
+		{
+			max_tokens = (uint)self.config.inline_max_tokens;
+		}
 	}
 	input.max_output_tokens = max_tokens;
 	input.timeout_ms = 0;
@@ -408,7 +410,7 @@ fn bool AiService.restart_acp(&self, AiError* out_error)
 	}
 	AiError error = { };
 	defer error.destroy(self.allocator);
-	if (!self.config.validate_agent(!self.acp.attached, &error))
+	if (!self.acp.attached && !self.config.validate_agent(true, &error))
 	{
 		self.record_failure(&error, out_error);
 		return false;
@@ -454,8 +456,15 @@ fn AiRequestRef AiService.acp_prompt_with_context(&self, String text, AiContextI
 	return self.acp.prompt_with_context(text, context);
 }
 
-<* Responds to a pending ACP permission request by JSON-RPC id; returns false when no ACP client exists. *>
-fn bool AiService.respond_permission(&self, long rpc_id, String option_id, bool cancelled)
+<* Responds to a pending ACP permission request by full JSON-RPC id (integer or string). *>
+fn bool AiService.respond_permission(&self, AcpRpcId rpc_id, String option_id, bool cancelled)
+{
+	if (!self.initialized || !self.enabled_flag || !self.acp_initialized) return false;
+	return self.acp.respond_permission(rpc_id, option_id, cancelled);
+}
+
+<* Numeric convenience wrapper for pending ACP permission requests with integer JSON-RPC ids. *>
+fn bool AiService.respond_permission_number(&self, long rpc_id, String option_id, bool cancelled)
 {
 	if (!self.initialized || !self.enabled_flag || !self.acp_initialized) return false;
 	return self.acp.respond_permission_number(rpc_id, option_id, cancelled);

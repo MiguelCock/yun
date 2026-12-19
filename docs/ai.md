@@ -584,17 +584,24 @@ Trust and save rules:
 - Lifecycle: `init(allocator)` seeds zero state without allocating; `destroy()`
   is idempotent and releases config, registry, HTTP client/curl transport, ACP
   client/process/threads, workspace string, and error state. `apply_settings(settings, workspace_root)`
-  consumes AI setting changes only while enabled: when disabled it releases
-  runtime resources and returns without allocating; when enabled it lazily
-  creates the registry (with defaults) and resolved config, and tears down
-  active clients/config when settings or the workspace root change. Clients are
-  never started at startup.
-- No-work guarantee: with AI disabled or idle, `apply_settings` does not
-  allocate, `needs_pump()` is false, `pump(now_ms)` returns 0 immediately, no
-  HTTP/ACP/curl client exists, and no threads/processes run. `pump` only calls
-  an active HTTP request and/or a non-stopped ACP client. The app shell calls
-  `s.ai.pump(...)` from `@workspace_update` only when `s.ai.needs_pump()` is
-  true (`frame_now * 1000` ms).
+  consumes `ai` setting-change flags in both disabled and enabled paths: when
+  disabled it releases runtime resources, clears pending AI changes, and returns
+  without allocating; when enabled it lazily creates the registry (with
+  defaults) and resolved config, and tears down active clients/config when
+  settings or the workspace root change. Clients are never started at startup.
+- No-work guarantee: with AI disabled, `init`, `apply_settings`, `needs_pump`,
+  `pump`, `take_event`, `cancel`, and `stop` perform no allocations, and no
+  HTTP/ACP/curl client, transport, thread, or process exists (explicit disabled
+  request APIs may allocate a redacted error result). With AI enabled but before
+  the first explicit request, only registry/config are allocated; no clients,
+  transports, threads, or processes exist, and unchanged `apply_settings`,
+  `needs_pump`, `pump`, and `take_event` are allocation-free. After an explicit
+  request/start, client wrappers may remain initialized for reuse after `stop()`
+  while active requests/processes/threads are stopped/closed; `needs_pump()` is
+  false and `pump()`/`take_event()` do no work while disabled or idle, and
+  `destroy()` releases everything. The app shell calls `s.ai.pump(...)` from
+  `@workspace_update` only when `s.ai.needs_pump()` is true (`frame_now * 1000`
+  ms).
 - HTTP API: `set_http_transport(transport)` installs a caller-owned transport
   (for deterministic fakes/custom transports; returns false when disabled);
   otherwise the curl transport is initialized lazily on the first request.
@@ -610,13 +617,18 @@ Trust and save rules:
 - ACP API: `attach_acp(transport)` attaches a caller-owned fake/custom ACP
   transport without spawning; `start_acp(out_error)` explicitly validates and
   spawns the configured agent process; `restart_acp(out_error)` restarts it (or
-  starts when no client exists); `stop` stops the process/threads.
-  `acp_create_session`, `acp_load_session`, `acp_prompt`,
-  `acp_prompt_with_context`, and `respond_permission(rpc_id, option_id, cancelled)`
-  are thin wrappers. `runtime_config()`, `http_client()`, `acp_client()`, and
-  `last_error()` return nullable pointers for children; `enabled()` reports the
-  active switch. Counters (`http_requests_started`, `acp_start_attempts`,
-  `config_resolve_count`) are exposed for tests/inspection.
+  starts when no client exists), and for an attached transport does not require
+  a non-empty agent command (custom/fake transports may supply none).
+  `stop` stops the process/threads. `acp_create_session`, `acp_load_session`,
+  `acp_prompt`, `acp_prompt_with_context`, `respond_permission(AcpRpcId rpc_id, option_id, cancelled)`
+  (integer or string JSON-RPC ids, matching `AcpClient`), and
+  `respond_permission_number(rpc_id, option_id, cancelled)` (numeric
+  convenience) are thin wrappers. Invalid or unoffered options fail closed to
+  `cancelled` via `AcpClient` validation. `runtime_config()`, `http_client()`,
+  `acp_client()`, and `last_error()` return nullable pointers for children;
+  `enabled()` reports the active switch. Counters (`http_requests_started`,
+  `acp_start_attempts`, `config_resolve_count`) are exposed for tests/
+  inspection.
 - App shell wiring: `Shell.ai` owns `AiService`; `App.ai` is a stable pointer;
   `main()` calls `s.ai.init(mem)` and `defer s.ai.destroy()` in the LIFO cleanup
   chain; `apply_settings` passes `&s.ai` and the project root so settings
@@ -796,19 +808,25 @@ IDs, settings keys, trust rules, and disabled-by-default behavior.
 - `test/ai_config_test.c3` (#571): runtime config resolution overrides/defaults/
   validation (provider/model/agent/capabilities/context/privacy/permissions),
   env-var secret lookup and missing-secret reporting without value leakage,
-  disabled lazy service lifecycle (no allocations/clients/pump work), fake HTTP
-  request/pump/cancel/config-reload cleanup, fake ACP attach/session/prompt/
-  permission/cancel/stop cleanup, ACP validation and POSIX fake-agent process
-  start/stop cleanup (explicit Windows skip).
+  disabled lazy service lifecycle and tracking-allocator assertions (zero
+  allocations for disabled init/apply/pump/take and enabled idle
+  apply/pump/take; no clients/transports/threads/processes before explicit
+  requests), fake HTTP request/pump/cancel/config-reload cleanup, fake ACP
+  attach/session/prompt/integer-and-string-ID permission responses (including
+  invalid-option fail-closed)/cancel/stop cleanup, attached empty-command
+  restart, ACP validation and POSIX fake-agent process start/stop cleanup
+  (explicit Windows skip).
 - `test/ai_settings_test.c3` (#571): AI spec defaults/options/descriptions/page
   mapping (`Integrations`/group `AI`), global-only layer enforcement and change
-  consumption, project `ai` config ignored with warning while non-AI project
-  values apply, secret value/env-name rejection and unsupported secret-key
-  warnings without echoing values, global config roundtrip, and project save
-  omitting `ai`.
+  consumption (including `value_in` project-AI guard), project `ai` config
+  ignored with warning while non-AI project values apply, secret value/env-name
+  rejection and unsupported secret-key warnings without echoing values, global
+  config roundtrip, and project save omitting `ai`.
 - `test/ai_foundation_test.c3` (#571): app command handlers for disabled AI and
   enabled unavailable stubs, leaving service lazy/idle. Existing
   `test/commands_test.c3`, `test/keymap_test.c3`, and
   `test/settings_panel_test.c3` add AI command metadata/enabled/keymap-no-
-  conflict, AI page rows/global-only settings-panel save scope, and updated
-  command/group counts while preserving existing coverage.
+  conflict, AI page rows/global-only settings-panel save scope, real
+  edit/Enter `secret_env` rejection (warning, no secret stored, global routing)
+  and valid env-name save, and updated command/group counts while preserving
+  existing coverage.

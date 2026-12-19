@@ -92,6 +92,13 @@ fn void test_ai_settings_global_only_layers_and_change_tracking()
 		s.set_string(SettingId.APP_THEME, "dracula", SettingLayer.PROJECT);
 		assert(s.get_string(SettingId.APP_THEME).compare_to("dracula") == 0);
 		assert(s.source(SettingId.APP_THEME) == SettingLayer.PROJECT);
+		assert(s.value_in(SettingId.APP_THEME, SettingLayer.PROJECT).s.compare_to("dracula") == 0);
+
+		s.project.push({ .id = SettingId.AI_ENABLED, .value = { .b = true } });
+		assert(s.value_in(SettingId.AI_ENABLED, SettingLayer.PROJECT).b == false);
+		assert(s.value_in(SettingId.AI_ENABLED, SettingLayer.GLOBAL).b);
+		assert(s.effective(SettingId.AI_ENABLED).b);
+		assert(s.source(SettingId.AI_ENABLED) == SettingLayer.GLOBAL);
 	};
 }
 

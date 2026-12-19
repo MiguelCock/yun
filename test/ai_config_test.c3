@@ -1,5 +1,8 @@
 module yun::ai @test;
 
+import std::collections::object;
+import std::core::mem;
+import std::encoding::json;
 import std::io::path;
 import std::os::env;
 import std::thread;
@@ -291,6 +294,65 @@ fn void test_ai_service_disabled_lazy_no_work()
 	service.destroy();
 }
 
+fn void test_ai_service_idle_zero_allocations()
+{
+	@pool()
+	{
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		Allocator ai_alloc = &tracker;
+		settings::Settings s;
+		s.init(tmem);
+		defer s.destroy();
+		AiService service;
+		service.init(ai_alloc);
+		defer service.destroy();
+		assert(tracker.total_allocation_count() == 0);
+		assert(tracker.allocation_count() == 0);
+
+		service.apply_settings(&s, "");
+		assert(!service.enabled());
+		assert(!service.needs_pump());
+		assert(service.pump(1000) == 0);
+		AiEvent event = { };
+		assert(!service.take_event(&event));
+		service.cancel();
+		service.stop();
+		assert(tracker.total_allocation_count() == 0);
+
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai", settings::SettingLayer.GLOBAL);
+		s.set_bool(settings::SettingId.AI_INLINE_COMPLETION, true, settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/tmp/workspace");
+		assert(!service.enabled());
+		assert(service.pump(2000) == 0);
+		assert(tracker.total_allocation_count() == 0);
+
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai-compatible", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_MODEL, "local-idle", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/tmp/workspace");
+		assert(service.enabled());
+		assert(service.registry_initialized && service.config_loaded);
+		assert(!service.http_initialized && !service.curl_initialized && !service.acp_initialized);
+		assert(service.http_client() == null && service.acp_client() == null);
+		assert(!service.needs_pump());
+		sz allocations = tracker.total_allocation_count();
+		assert(allocations > 0);
+		for (int i = 0; i < 5; i++)
+		{
+			service.apply_settings(&s, "/tmp/workspace");
+			assert(service.pump((long)(3000 + i)) == 0);
+			assert(!service.needs_pump());
+			assert(!service.take_event(&event));
+		}
+		assert(tracker.total_allocation_count() == allocations);
+		service.destroy();
+		assert(tracker.allocation_count() == 0);
+		assert(!service.initialized);
+	};
+}
+
 fn void test_ai_service_http_fake_request_cancel_cleanup()
 {
 	@pool()
@@ -480,9 +542,92 @@ fn void test_ai_service_acp_fake_attach_stop_cleanup()
 			);
 		assert(service.take_event(&event));
 		assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+		assert(event.permission != null);
+		assert(!event.permission.rpc_id.is_string && event.permission.rpc_id.number == 31);
+		assert(service.respond_permission(event.permission.rpc_id, "allow-once", false));
 		event.destroy(mem);
-		assert(service.respond_permission(31, "allow-once", false));
-		assert(!service.respond_permission(999, "allow-once", false));
+		assert(transport.written.len() == 1);
+		assert(!service.respond_permission_number(999, "allow-once", false));
+		AcpRpcId unknown_string_id = { .is_string = true, .number = 0, .text = "missing-id" };
+		assert(!service.respond_permission(unknown_string_id, "allow-once", false));
+
+		fake::fake_clear_written(&transport);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":\"perm-str-invalid\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-571\",\"toolCall\":{\"toolCallId\":\"call-str-1\",\"title\":\"Write\",\"kind\":\"write\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"}]}}"
+			);
+		assert(service.take_event(&event));
+		assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+		assert(event.permission != null);
+		assert(event.permission.rpc_id.is_string);
+		assert(event.permission.rpc_id.text.compare_to("perm-str-invalid") == 0);
+		assert(service.respond_permission(event.permission.rpc_id, "not-offered", false));
+		@pool()
+		{
+			Object*? parsed = json::parse(tmem, fake::fake_last_written(&transport), JsonFlavor.JSON);
+			if (catch err = parsed)
+			{
+				assert(false);
+			}
+			else
+			{
+				Object*? id_opt = parsed.get("id");
+				if (try id_obj = id_opt)
+				{
+					assert(id_obj.is_string() && id_obj.s.compare_to("perm-str-invalid") == 0);
+				}
+				else
+				{
+					assert(false);
+				}
+				Object* result  = acp_obj_map(parsed, "result");
+				Object* outcome = acp_obj_map(result, "outcome");
+				String decision = "";
+				assert(acp_obj_string(outcome, "outcome", &decision) && decision.compare_to("cancelled") == 0);
+				String option_id = "";
+				assert(!acp_obj_string(outcome, "optionId", &option_id));
+			}
+		};
+		event.destroy(mem);
+
+		fake::fake_clear_written(&transport);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":\"perm-str-valid\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"sess-571\",\"toolCall\":{\"toolCallId\":\"call-str-2\",\"title\":\"Read\",\"kind\":\"read\"},\"options\":[{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"}]}}"
+			);
+		assert(service.take_event(&event));
+		assert(event.kind == AiEventKind.PERMISSION_REQUEST);
+		assert(event.permission != null);
+		assert(event.permission.rpc_id.is_string);
+		assert(event.permission.rpc_id.text.compare_to("perm-str-valid") == 0);
+		assert(service.respond_permission(event.permission.rpc_id, "allow-once", false));
+		@pool()
+		{
+			Object*? parsed = json::parse(tmem, fake::fake_last_written(&transport), JsonFlavor.JSON);
+			if (catch err = parsed)
+			{
+				assert(false);
+			}
+			else
+			{
+				Object*? id_opt = parsed.get("id");
+				if (try id_obj = id_opt)
+				{
+					assert(id_obj.is_string() && id_obj.s.compare_to("perm-str-valid") == 0);
+				}
+				else
+				{
+					assert(false);
+				}
+				Object* result   = acp_obj_map(parsed, "result");
+				Object* outcome  = acp_obj_map(result, "outcome");
+				String decision  = "";
+				String option_id = "";
+				assert(acp_obj_string(outcome, "outcome", &decision) && decision.compare_to("selected") == 0);
+				assert(acp_obj_string(outcome, "optionId", &option_id) && option_id.compare_to("allow-once") == 0);
+			}
+		};
+		event.destroy(mem);
 		assert(transport.written.len() == 1);
 		service.cancel_acp();
 		assert(service.needs_pump());
@@ -498,6 +643,53 @@ fn void test_ai_service_acp_fake_attach_stop_cleanup()
 		assert(service.acp_client().status == AcpStatus.STOPPED);
 		assert(!service.needs_pump());
 		assert(service.pump(2000) == 0);
+		service.destroy();
+		assert(!service.initialized);
+	};
+}
+
+fn void test_ai_service_acp_attached_empty_command_restart()
+{
+	@pool()
+	{
+		FakeTransport transport;
+		fake::fake_init(&transport, mem);
+		defer fake::fake_free(&transport);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		settings::Settings s;
+		s.init(tmem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "", settings::SettingLayer.GLOBAL);
+		service.apply_settings(&s, "/test/workspace");
+		assert(service.enabled());
+		assert(service.runtime_config() != null);
+		assert(service.runtime_config().agent_command.len == 0);
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		assert(service.acp_initialized && service.acp_client() != null);
+		assert(service.acp_client().status == AcpStatus.STARTING);
+		service.acp_client()
+			.handle_line("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}");
+		AiEvent event = { };
+		assert(service.take_event(&event));
+		assert(event.kind == AiEventKind.INITIALIZED);
+		event.destroy(mem);
+		assert(service.acp_client().status == AcpStatus.READY);
+		fake::fake_clear_written(&transport);
+		AiError error = { };
+		assert(service.restart_acp(&error));
+		assert(error.kind == AiErrorKind.NONE);
+		assert(service.acp_client().status == AcpStatus.STARTING);
+		assert(service.acp_start_attempts == 1);
+		assert(transport.written.len() == 1);
+		assert(fake::fake_last_written(&transport).contains("initialize"));
+		error.destroy(mem);
+		service.stop();
+		assert(service.acp_client().status == AcpStatus.STOPPED);
+		assert(!service.needs_pump());
 		service.destroy();
 		assert(!service.initialized);
 	};

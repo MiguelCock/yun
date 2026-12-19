@@ -149,6 +149,7 @@ fn sz Settings.layer_index(&self, List{Override}* list, SettingId id)
 
 fn SettingValue Settings.value_in(&self, SettingId id, SettingLayer layer)
 {
+	if (layer == SettingLayer.PROJECT && setting_is_global_only(id)) return spec(id).fallback;
 	List{Override}* list = self.layer_list(layer);
 	sz index             = self.layer_index(list, id);
 	if (index >= 0) return list.get(index).value;
