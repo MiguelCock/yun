@@ -1,14 +1,16 @@
-# AI core and ACP agents
+# AI core, model HTTP transport, and ACP agents
 
 Yun's AI foundation lives in `src/ai/` (`module yun::ai`). It provides provider/model
 metadata, normalized message and streaming-event types, bounds, secret redaction,
-and a stdio Agent Client Protocol (ACP) client for external coding agents. This
-slice is standalone: the editor UI, settings/config wiring, inline completion, and
-chat panel are follow-ups under #547 and #548.
+a bounded event queue, a stdio Agent Client Protocol (ACP) client for external
+coding agents, and an HTTP/SSE model-provider transport with adapters for
+Anthropic, OpenAI, OpenAI-compatible local endpoints, and Google Gemini. Real
+HTTPS/TLS is delegated to the system `curl` executable; the repository does not
+link an HTTP or TLS library.
 
-There is no HTTP or TLS transport in this slice. The repository has no TLS/HTTP
-stdlib dependency, so model-provider HTTP/SSE calls are intentionally deferred;
-the core types and provider registry are ready for them.
+This slice is standalone: editor UI, settings/config wiring, inline completion,
+and the chat panel are follow-ups under #547 and #548. No UI, keybinding,
+settings, or `src/main.c3` changes are included here.
 
 ## Architecture
 
@@ -16,21 +18,34 @@ the core types and provider registry are ready for them.
 | --- | --- |
 | `src/ai/types.c3` | Capability flags, provider/model/agent/storage types, messages/context, normalized events/usage/errors, cancellation generations, default limits. |
 | `src/ai/registry.c3` | Default providers, models, and ACP agent profiles; lookups; command splitting; PATH-based executable detection. |
-| `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted agent-authored event fields. |
+| `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted model/agent event fields. |
 | `src/ai/queue.c3` | Bounded event queue with drop accounting. |
+| `src/ai/http.c3` | HTTP request/response/transport types, URL/header/request validation, header parsing, status/error/retryable classification, explicit retry policy/state, and secret-aware redaction helper. |
+| `src/ai/http_sse.c3` | Bounded SSE line/event parser with split UTF-8/CRLF support, multi-line data accumulation, comments, malformed/oversized accounting, and EOF flushing. |
+| `src/ai/http_request.c3` | Provider request builders for Anthropic, OpenAI/OpenAI-compatible, and Gemini: endpoint normalization, message/context serialization, capability checks, and call-time secret environment lookup. |
+| `src/ai/http_stream.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (text/thought deltas, usage/cost, stop reason, `[DONE]`, provider errors). |
+| `src/ai/http_error.c3` | HTTP error-status and provider error-object classification/redaction, including malformed error bodies. |
+| `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
+| `src/ai/http_curl.c3` | Curl process transport: shell-free spawn, bounded streamed stdout/stderr capture, cancellation/termination/reaping, restart/stop/destroy, and temp cleanup. |
+| `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing. |
 | `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
 | `src/ai/acp_updates.c3` | `session/update` streaming event normalization. |
 | `src/ai/acp_client.c3` | `AcpClient` state and lifecycle: init, start/attach, stop/shutdown, restart, generators. |
 | `src/ai/acp_requests.c3` | Outgoing request/response helpers and session/prompt/cancel calls. |
-| `src/ai/acp_process.c3` | Process transport, reader/stderr threads, bounded channel plumbing. |
+| `src/ai/acp_process.c3` | ACP process transport, reader/stderr threads, bounded channel plumbing. |
 | `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: responses, notifications, agent requests, permissions. |
 | `src/ai/acp_runtime.c3` | Pump loop, timeouts, transport-loss detection, restart backoff, event access. |
 
 Owned strings carry explicit `Allocator` parameters on allocation and cleanup.
 The ACP client owns its strings, events, pending requests, permissions, and tool
-cache; `AcpClient.destroy()` releases them and joins worker threads.
+cache; `AcpClient.destroy()` releases them and joins worker threads. `AiHttpClient`
+owns its stream/SSE parser state, queued events, active secret copy, response
+buffers, and error string; `AiHttpClient.destroy()` stops/closes the active
+transport request and releases them. `AiCurlTransport` owns its process, reader
+threads, bounded output queue, stderr tail, and temp file paths; its `destroy()`
+stops/reaps and removes temp files.
 
 ## Core API
 
@@ -45,49 +60,293 @@ cache; `AcpClient.destroy()` releases them and joins worker threads.
   metadata. No config parser or file I/O is wired yet.
 - Messages/context: `AiMessage` (`AiRole`), `AiContextItem` (`AiContextKind`),
   with explicit copy/destroy helpers.
-- Normalized results: `AiUsage` (tokens, context use, cost amount/currency),
-  `AiError` (`AiErrorKind`, JSON-RPC code, retryable flag, redacted message),
-  `AiEvent` (`INITIALIZED`, `SESSION_READY`, text/thought/user deltas, tool call
-  and update with optional `has_diff`/`diff_path`/`diff_old_text`/`diff_new_text`,
-  `PLAN`, `USAGE`, `PERMISSION_REQUEST`, `PROMPT_DONE`, `ERROR`).
+- Normalized results: `AiUsage` (tokens, context use, optional cost
+  amount/currency), `AiError` (`AiErrorKind`, JSON-RPC/HTTP code, retryable flag,
+  redacted message), `AiEvent` (`INITIALIZED`, `SESSION_READY`, text/thought/user
+  deltas, tool call and update with optional `has_diff`/`diff_path`/
+  `diff_old_text`/`diff_new_text`, `PLAN`, `USAGE`, `PERMISSION_REQUEST`,
+  `PROMPT_DONE`, `ERROR`).
 - Cancellation and queues: `AiCancellation` generations, `AiRequestRef`,
   `AiLimits` bounds, and `AiEventQueue`.
-- Secret redaction: `ai_redact_text` and `ai_redact_with_secrets` mask common
-  bearer/API-key patterns (`sk-`, `ghp_`, `github_pat_`, `xox*`, AWS/GCP key
-  prefixes, `Bearer`/`Basic` tokens, sensitive `key=value`/header forms, and
-  explicit secret values) with `[REDACTED]`. `AiError.set` redacts messages;
-  emitted event text, plan text, tool titles/paths/commands/diff text, permission
-  display fields, `last_error`, and stderr lines also pass through redaction.
-  Opaque protocol identifiers (session/tool-call/option ids) are preserved so
-  responses can still be correlated.
+- HTTP transport abstraction: `AiHttpTransport` callback table (`start`,
+  `read`, `is_alive`, `cancel`, `close`, `last_error`, `last_error_kind`),
+  `AiHttpIoStatus` (`DATA`, `WOULD_BLOCK`, `EOF`, `ERROR`, `CANCELLED`),
+  `AiHttpRequest`/`AiHttpHeader`, `AiHttpResponseHead`, and request/header/URL
+  validation helpers.
+- Model requests: `AiProviderRequestInput` (registry, provider/model ids,
+  endpoint/secret-env overrides, messages/context, required capability, output
+  token/timeout hints), `ai_provider_build_request` (validates capability and
+  serializes the provider payload, returning `AiHttpRequest` plus the transient
+  secret for redaction/transport use), and `AiHttpClient` (`start_provider_request`,
+  `pump`, `take_event`, `cancel`, `stop`/`shutdown`, `destroy`,
+  `dropped_events`, `set_limits`, `set_transport`).
+- Retry policy/state: `AiHttpRetryPolicy` and `AiHttpRetryState`
+  (`record_failure`, `record_success`, `retry_ready`) plus client fields
+  `retry_policy`/`retry_state` and `reset_retry`/`retry_allowed`/`retry_at_ms`.
+  The client never retries on its own; it only classifies errors and records
+  bounded backoff state for the host.
+- Secret redaction: `ai_redact_text`, `ai_redact_with_secrets`, and
+  `ai_http_redact_with_secret` mask common bearer/API-key patterns (`sk-`,
+  `ghp_`, `github_pat_`, `xox*`, AWS/GCP key prefixes, `Bearer`/`Basic` tokens,
+  sensitive `key=value`/header forms, and explicit secret values) with
+  `[REDACTED]`. `AiError.set` redacts messages; HTTP error messages, emitted
+  event text/thought/stop fields, `usage.cost_currency`, `last_error`, and curl
+  stderr lines also pass through redaction with the active request secret.
+  Provider/model/provider input identifiers are not logged. No token or
+  request-config logging exists.
 
 ### Limits
 
-Defaults in `ai_default_limits()`; all are configurable through
-`AcpClient.set_limits`. Worker threads read synchronized limit snapshots, so
-limits can be updated safely while a process/transport is running. Queue
-capacities (`inbound_capacity`, `stderr_capacity`) are fixed when channels are
-created by `start_threads()` on `start()`/restart; changes to them take effect on
-the next start/restart, while message/pending/timeout/event bounds apply
-immediately:
+Defaults in `ai_default_limits()`; ACP limits are configurable through
+`AcpClient.set_limits`, HTTP limits through `AiHttpClient.set_limits` and
+`AiCurlTransport.set_limits`. Worker threads read synchronized limit snapshots,
+so limit updates are thread-safe. ACP queue capacities are fixed when channels
+are created on start/restart, while ACP message/pending/timeout/event bounds are
+read live. For HTTP, `set_limits` updates `event_capacity` immediately and
+error-body/stderr caps use live snapshots, but the request body cap and SSE
+line/event limits are captured when a request starts (the SSE parser is
+initialized then), the request deadline is fixed at start, and each curl
+stdout queue's capacity (`inbound_capacity`) is fixed when that request starts;
+changing `max_message_bytes` or `request_timeout_ms` therefore affects
+subsequent HTTP requests (curl stderr capture/stderr line caps continue to use
+live snapshots).
 
-| limit | default |
-| --- | --- |
-| `max_message_bytes` | 4 MiB per ACP line/frame |
-| `inbound_capacity` | 128 inbound messages |
-| `event_capacity` | 1024 queued events |
-| `max_pending_requests` | 128 outgoing requests |
-| `max_pending_permissions` | 64 pending permission requests |
-| `max_stderr_line_bytes` | 4096 bytes per stderr line |
-| `stderr_capacity` | 64 queued stderr lines |
-| `request_timeout_ms` | 120000; `0` disables timeouts |
-| `max_restart_failures` | 5 initialize/spawn failures before stopping |
+| limit | default | use |
+| --- | --- | --- |
+| `max_message_bytes` | 4 MiB | ACP line/frame; HTTP request body cap, SSE line and SSE event data cap, HTTP error-body cap, and upper bound on curl stderr tail (also capped at 8 KiB). |
+| `inbound_capacity` | 128 | ACP inbound messages; curl stdout chunk queue capacity (4 KiB chunks). |
+| `event_capacity` | 1024 | Queued normalized `AiEvent`s; overflow drops new events and increments `dropped_events()`. |
+| `max_pending_requests` | 128 | ACP pending outgoing requests. |
+| `max_pending_permissions` | 64 | ACP pending permission requests. |
+| `max_stderr_line_bytes` | 4096 | ACP stderr line cap; curl stderr line cap (longer lines are discarded, not buffered). |
+| `stderr_capacity` | 64 | ACP stderr line queue; curl keeps a single bounded stderr tail instead (8 KiB max). |
+| `request_timeout_ms` | 120000 | ACP request timeout; HTTP total request deadline checked in `pump(now_ms)` (`0` disables HTTP timeout). |
+| `max_restart_failures` | 5 | ACP initialize/spawn failures before stopping. |
 
-Exceeding a message size drops the line and reports an error event; the client
-never buffers an unbounded partial line. The event queue drops new events when
-full and increments `dropped_events()`. The tool-call cache is bounded to 128
-entries. Pending permission overflow responds with `cancelled` immediately and
-emits a limit error event.
+Additional HTTP bounds are constants: response header block 64 KiB and 256
+header entries (`AI_HTTP_DEFAULT_MAX_HEADER_BYTES`/`AI_HTTP_MAX_HEADER_COUNT`),
+HTTP error body 64 KiB, curl stderr tail 8 KiB, curl stdout read chunk 4 KiB, and
+retry policy defaults (`AI_HTTP_DEFAULT_RETRY_MAX_ATTEMPTS = 3`,
+`AI_HTTP_DEFAULT_RETRY_BASE_MS = 500`, `AI_HTTP_DEFAULT_RETRY_MAX_MS = 8000`).
+
+Exceeding a message/SSE line/event/header/error-body size or a malformed line
+terminates the active HTTP request with a bounded `LIMIT`/`PROTOCOL` error
+event rather than buffering without bound. The event queue drops new events
+when full and increments `dropped_events()`. The ACP tool-call cache is bounded
+to 128 entries. Pending permission overflow responds with `cancelled`
+immediately and emits a limit error event.
+
+## Model transport (HTTP/SSE)
+
+`AiHttpTransport` abstracts a streaming request that returns raw HTTP response
+bytes (status line, headers, and body) as chunks; `AiHttpClient` parses the
+response head, then feeds `text/event-stream` body bytes to `AiSseParser` and
+the selected provider stream adapter. A deterministic in-memory/scripted fake
+transport is in `test/ai_http_fake.c3` for tests (chunks, terminal errors,
+stall/timeout, cancellation, close, request recording). The real transport uses
+the system `curl` process (`AiCurlTransport`).
+
+### Provider matrix
+
+Provider metadata comes from `AiRegistry` (`anthropic`, `openai`, `gemini`,
+`openai-compatible`). `register_defaults` stores only default endpoints and
+secret environment variable names. Capability checks require the requested
+capability (`CHAT`, `INLINE_COMPLETION`, `TOOLS`, or `STREAMING`) and
+`STREAMING` on both the provider and, when registered, the model entry.
+
+| provider id | kind | default endpoint | resolved request URL | auth (secret env name) | streaming protocol |
+| --- | --- | --- | --- | --- | --- |
+| `anthropic` | `ANTHROPIC` | `https://api.anthropic.com` | base + `/v1/messages`; `/v1` -> `/v1/messages`; full `/v1/messages` preserved | `x-api-key` from `ANTHROPIC_API_KEY` (required), plus `anthropic-version: 2023-06-01` | Messages SSE: `content_block_delta` `text_delta` -> text, `thinking_delta` -> thought; `message_delta` stop/usage; `message_stop` -> done; `error` event/type errors. |
+| `openai` | `OPENAI` | `https://api.openai.com/v1` | base + `/chat/completions`; `/v1` -> `/v1/chat/completions`; full `/chat/completions` preserved | `Authorization: Bearer <key>` from `OPENAI_API_KEY` (required) | Chat Completions SSE: `choices[].delta.content` -> text, `reasoning_content`/`reasoning` -> thought; `finish_reason`; `usage`; `[DONE]` -> done; error objects. |
+| `openai-compatible` | `OPENAI_COMPATIBLE` | `http://127.0.0.1:11434/v1` | same normalization as OpenAI; a local base such as `http://localhost:1234` becomes `/v1/chat/completions` | optional `Authorization: Bearer <key>` from `OPENAI_COMPATIBLE_API_KEY`; when the env var is missing/empty the request is sent without auth for local Ollama/LM Studio/vLLM endpoints | Same OpenAI Chat Completions streaming protocol. |
+| `gemini` | `GEMINI` | `https://generativelanguage.googleapis.com` | base + `/v1beta/models/<encoded model>:streamGenerateContent?alt=sse`; `/v1beta`, `/v1`, `/models`, and full `:streamGenerateContent` endpoints are normalized; `alt=sse` is added/preserved | `x-goog-api-key` from `GEMINI_API_KEY` (required) | `generateContent` SSE: `candidates[].content.parts[].text` -> text, `thought: true` -> thought; `finishReason` normalized (`STOP` -> `stop`, `MAX_TOKENS` -> `max_tokens`, etc.); `usageMetadata`; error objects. |
+
+Headers on all model requests include `Content-Type: application/json` and
+`Accept: text/event-stream`. Endpoint overrides in `AiProviderRequestInput`
+replace the provider default and must be valid `http://` or `https://` URLs
+without control characters, spaces, double quotes (`"`), or backslashes; invalid overrides
+fail as `CONFIG` before transport start. Secret environment variables are read
+with `env::get_var` at request-build time (never cached in registry/settings and
+never passed to curl in argv); missing required credentials produce an explicit
+non-retryable `CONFIG` error naming the environment variable. The returned
+secret copy is kept only for the active request to redact event/error/stderr
+text and is cleared on completion/cancel/stop/destroy.
+
+### Message and context serialization
+
+Request builders serialize `AiMessage[]` and `AiContextItem[]` into each
+protocol's JSON shape:
+
+- System messages and context items are combined into one system prompt:
+  Anthropic top-level `system`, OpenAI/OpenAI-compatible leading `system`
+  message, Gemini top-level `systemInstruction.parts[].text`.
+- Non-system messages become Anthropic `messages` (`user`/`assistant`), OpenAI
+  chat messages (`user`/`assistant`, optional `name`), or Gemini `contents`
+  (`user`/`model`) with text parts. `AiRole.TOOL` is mapped to a user message in
+  this slice (no provider tool-call schema is implemented yet).
+- Context items format deterministically with headers:
+  `File: <path> (lines a-b)`, `Selection: <path> (line n)`, `Diagnostics:`,
+  `Open file: <path>`, and `Symbol: <path> (...)` followed by content when
+  present, separated by blank lines.
+- Anthropic always sends `max_tokens` (input override, then registered model max,
+  else 4096). OpenAI sends `max_tokens` when an explicit/model limit exists and
+  always sends `stream_options: {"include_usage": true}`. Gemini sends
+  `generationConfig.maxOutputTokens` when a limit exists. `stream: true` is sent
+  for Anthropic/OpenAI.
+
+### Streaming normalization
+
+`AiHttpClient.start_provider_request` returns an `AiRequestRef` (`id` and
+cancellation `generation`); every emitted event carries that request id and
+generation. `pump(now_ms)` drains the transport, parses the HTTP head (including
+interim `1xx` blocks), accumulates bounded error bodies for non-2xx statuses,
+feeds SSE events to `ai_provider_stream_parse`, and queues normalized events:
+
+- Text/thought deltas become `TEXT_DELTA`/`THOUGHT_DELTA`.
+- Usage becomes `USAGE` with `input_tokens`/`output_tokens`/total and optional
+  cost. Cost is parsed independently from either the usage object/
+  `usageMetadata` or the response root (`cost` object with `amount`/`currency`,
+  or `cost_amount`/`cost_currency`); an empty or missing usage object does not
+  suppress root cost fields, and a usage event is emitted when token fields or
+  cost fields are present. `usage.cost_currency` is redacted like other provider
+  strings before queueing. Standard provider APIs do not return cost.
+- Completion becomes `PROMPT_DONE` with provider stop reason (`[DONE]` for
+  OpenAI, `message_stop`/stop for Anthropic, `finishReason` for Gemini). An EOF
+  with a recorded finish/stop reason completes; an empty stream or a truncated
+  stream without a finish reason becomes a protocol error.
+- API errors become `ERROR` events with `AiErrorKind`, retryable flag, and
+  redacted message. Error bodies are parsed best-effort as provider JSON; if a
+  non-empty body is malformed/non-UTF-8 the error message is
+  `HTTP <status> error (malformed error response)` and the raw body is not
+  emitted. Extracted messages are redacted/truncated.
+
+### HTTP status/error classification
+
+For HTTP error responses, the status-derived base is: `401`/`403` -> `AUTH`
+non-retryable; `408`/`504` -> `TIMEOUT` retryable; `429` -> `LIMIT` retryable;
+`425` -> `RPC` retryable; `400`/`405`/`406`/`409`/`410`/`413`/`414`/`415`/`422`
+-> `PROTOCOL` non-retryable; `404` -> `UNSUPPORTED` non-retryable; other 3xx/4xx
+-> `RPC` non-retryable; other `5xx` (including Anthropic 529 overloaded) -> `RPC`
+retryable. Redirects are not followed (secrets are not forwarded to redirect
+targets).
+
+Parsed provider JSON error bodies (and stream error objects) refine that base
+using type/status/code fields in this precedence order:
+
+1. effective status `401`/`403` always stays `AUTH` non-retryable;
+2. `insufficient_quota` -> `LIMIT` non-retryable;
+3. authentication/permission types or `UNAUTHENTICATED`/`PERMISSION_DENIED` ->
+   `AUTH` non-retryable;
+4. rate-limit/`RESOURCE_EXHAUSTED` types -> `LIMIT` retryable;
+5. `overloaded_error`/overloaded -> `RPC` retryable;
+6. timeout/`DEADLINE_EXCEEDED` -> `TIMEOUT` retryable;
+7. server/internal/service-unavailable types -> `RPC` retryable;
+8. context-length/request-too-large -> `LIMIT` non-retryable;
+9. invalid-request/invalid-argument/bad-request/failed-precondition ->
+   `PROTOCOL` non-retryable;
+10. not-found -> `UNSUPPORTED` non-retryable;
+11. otherwise `429` -> `LIMIT` retryable; other statuses keep the base above.
+
+Provider type fields therefore take precedence over the status-derived base:
+for example `400` + `overloaded_error` is `RPC` retryable, while `500` +
+`invalid_request_error` is `PROTOCOL` non-retryable; `425` with no refining
+body error stays `RPC` retryable (`rpc_code` retains the HTTP status).
+Malformed/non-UTF-8 error bodies keep the status-derived classification and
+emit `HTTP <status> error (malformed error response)` without including the raw
+body. A `429` with `insufficient_quota` is the non-retryable exception.
+
+### Cancellation, timeouts, retries, cleanup
+
+- `AiHttpClient` tracks one active request at a time with an `AiRequestRef` and
+  an `AiCancellation` generation. Starting a new request aborts/closes the
+  previous active request cleanly. `cancel()` increments the cancellation
+  generation, invokes transport `cancel`/`close`, clears active state, sets
+  status `CANCELLED`, and emits an `ERROR`/`CANCELLED` event for the cancelled
+  request id with the new generation. Stale chunks/events from older
+  generations are ignored and never parsed or queued.
+- `pump` checks the request deadline before each read (and before processing
+  buffered data), so an expired request emits `TIMEOUT` instead of completing a
+  buffered response; each `pump` call is also bounded to
+  `AI_HTTP_PUMP_MAX_CHUNKS` (256) chunks or `AI_HTTP_PUMP_MAX_BYTES` (1 MiB) so
+  a continuously filled transport cannot monopolize the caller—remaining output
+  is handled on later pumps. Timeout emits `TIMEOUT` (retryable),
+  cancels/closes the transport, and cleans temporary files; transport
+  loss/error emits `TRANSPORT` (retryable). Malformed headers, malformed
+  SSE/JSON, oversized lines/events, and empty/truncated streams emit bounded
+  `PROTOCOL`/`LIMIT` errors. `stop()`/`shutdown()` cancel and clean up without
+  emitting a cancellation event; `destroy()` also frees owned strings, queues,
+  mutexes, and parser state. `set_transport()` stops and cleans any active
+  request (closing the old transport and returning status to `IDLE`) before
+  swapping in the new transport; already queued events remain for the host.
+- No hidden retries occur. Errors expose `error.retryable` and the client updates
+  `AiHttpRetryState` (`failed_attempts`, `delay_ms`, `next_retry_at_ms`,
+  `exhausted`, `retry_scheduled`) with exponential backoff capped at 8 s and at
+  most 3 failed attempts (two scheduled retries). Hosts (#547/#548) decide
+  whether/when to start a retry, must honor cancellation generations, and can
+  call `reset_retry()`/`reset()` for a fresh request.
+
+### Curl process transport: requirement, security, and temp handling
+
+`AiCurlTransport` requires a `curl` executable on `PATH` (or an explicit
+override via `set_executable`, used by tests with a fake script). If curl is
+missing, `start_request` fails before writing temp files with a clear
+non-retryable `CONFIG` error: `curl executable not found; install curl to enable
+AI model HTTP requests`. HTTPS/TLS and proxy support come from the system curl
+build; the repository links no HTTP/TLS dependency.
+
+Security properties:
+
+- **No shell**: curl is spawned with `process::spawn` and a fixed argv:
+  `curl --disable --globoff --proto =http,https --silent --show-error
+  --no-buffer --include --suppress-connect-headers --config <temp-config>`. No
+  `sh`, no URL, headers, body, or secrets in argv; `--disable` ignores ambient
+  `.curlrc`, and `--proto =http,https` restricts schemes.
+- **Secrets only in the protected temp config (0600 POSIX, ACL-inherited Windows)**: URL, method, headers (including auth
+  headers from the env var), timeouts, and `data-binary = "@<temp-body>"` are
+  written to a unique curl config temp file. Request body (JSON/context) is
+  written to a separate unique temp file. On POSIX both files are created with
+  `open(O_CREAT|O_EXCL, 0600)` and `fchmod(0600)`; collisions retry a new
+  candidate path. Temp filenames include the process id, an atomic counter,
+  and a clock/secure-random entropy salt (using a fixed salt only in
+  deterministic collision tests). On Windows files are created exclusively (`CreateFileW`
+  `CREATE_NEW`) in the per-user temp directory and inherit that directory's
+  ACLs; Windows has no POSIX 0600 mode and these files are not made read-only,
+  so confidentiality relies on the user temp-directory ACL and prompt deletion.
+  `ai_http_temp_remove` reports failure and retains the path when the file still
+  exists; cleanup/stop retain failed paths and retry on later cleanup/stop/start
+  (a failed stale-temp removal prevents starting another request), and
+  `destroy` makes a final attempt before releasing path bookkeeping. Successful
+  temp files are deleted promptly after the curl process is reaped (normal
+  EOF/error, cancel, stop, destroy, or start failure) and records are reused
+  across requests.
+- **Validation/escaping**: URLs must be `http(s)` and reject CR/LF/controls,
+  NUL, spaces, double quotes (`"`), and backslashes; header names/values reject
+  CR/LF/NUL/control bytes. Request bodies reject only NUL: bodies are written
+  verbatim to the temp body file referenced as `data-binary = "@<path>"`, never
+  embedded in curl config/argv, so embedded newlines/tabs are safe. Curl config
+  values escape `\` and `"` and reject control characters, so URL/header/
+  body-path injection cannot break out of config quoting. Provider endpoints are
+  normalized separately.
+- **Bounded streaming capture**: curl stdout is read by a reader thread into a
+  bounded channel of 4 KiB chunks (`inbound_capacity`), and stderr is captured
+  line-by-line with a per-line cap (`max_stderr_line_bytes`) and a bounded tail
+  (8 KiB or `max_message_bytes` if smaller) that never exceeds the cap even for
+  a single longer line (it retains a UTF-8-safe suffix). Stderr lines are
+  redacted with `ai_curl_redact`—pattern redaction via `ai_redact_text` plus the
+  active request's captured auth-header secrets—before storage; client error
+  messages redact again with the active request secret. Nothing is logged or
+  written to disk by the transport.
+- **Lifecycle/reaping**: `cancel()` terminates the child, waits/reaps it
+  (`waitpid` `WNOHANG` polling on POSIX, process wait on Windows), joins both
+  reader threads, drains/frees bounded queues, and removes temp files; `read`
+  then returns `CANCELLED`. `stop()` is an idempotent reusable cleanup (returns
+  `EOF` on subsequent reads); `restart(request)` stops and starts a new request;
+  `destroy()` frees owned strings/queue/mutex. Normal EOF waits briefly for curl
+  to exit, captures its exit code, reports curl failures (exit 28 -> `TIMEOUT`,
+  other non-zero -> `TRANSPORT`) with bounded redacted stderr, and raises
+  `ERROR` before cleanup.
+- **No automatic redirects, no token logging**: `curl` does not follow redirects;
+  provider scripts never print tokens, URLs with credentials, or config files.
 
 ## ACP support
 
@@ -223,12 +482,22 @@ avoid pinning model names that change frequently.
 - **AI is off by default** in `AiSettings`; explicit settings/config wiring in
   #547/#548 must preserve that default and avoid startup cost when disabled.
 - **Secrets**: only environment variable names are stored in registry/settings
-  types (`secret_env`), never secret values. Errors, `last_error`, stderr lines,
-  and agent-authored emitted event fields (message/thought/user deltas, plan
-  text, tool titles/paths/commands/diff text, and permission titles/commands/
-  paths/diff text/option names) pass through redaction before storage or
-  queueing; opaque protocol IDs remain available for correlation. The client
-  does not log protocol traffic or agent output by default.
+  types (`secret_env`), never secret values. Model request building reads the
+  env var at call time; OpenAI-compatible local endpoints omit auth when the
+  optional env var is unset. Secrets appear only in the in-memory request header
+  and the protected temp curl config (0600 POSIX / ACL-inherited Windows; not
+  argv, logs, error events, or stored events).
+  Errors, `last_error`, curl stderr lines, HTTP error bodies, model stream event
+  text/thought/stop fields, `usage.cost_currency`, and ACP event fields pass
+  through redaction before
+  storage or queueing (including explicit active-secret redaction for HTTP
+  requests). Opaque protocol identifiers (session/tool-call/option ids) remain
+  available for correlation. No token or wire-traffic logging exists.
+- **Curl trust/temp model**: curl runs as a child process with the user's OS
+  permissions; it handles TLS verification and proxy settings according to the
+  system curl/environment. Request config/body files are created with restrictive
+  permissions and deleted promptly; URLs must use http/https, and redirects are
+  not followed automatically. Missing curl fails closed with a clear error.
 - **Trust model**: ACP agents are external processes running with the user's OS
   permissions; the client does not sandbox them. ACP permission requests are
   advisory and the agent is responsible for honoring the user's decision. The
@@ -240,42 +509,63 @@ avoid pinning model names that change frequently.
   nor `terminal` capabilities, so agents cannot use the client to read/write
   files or execute commands through ACP methods; it answers those unsupported
   requests with `-32601`.
-- **Untrusted agent content**: messages, tool titles, paths, commands, plans,
-  notices, and Markdown from agents must be treated as untrusted by UI code
-  (#548): sanitize/disable raw HTML and scripts, avoid automatic link/remote
-  resource activation, reveal bidirectionally-hidden characters, and neutralize
-  terminal control sequences before display. None of that content is executed by
-  the client in this slice.
+- **Untrusted content**: messages, tool titles, paths, commands, plans,
+  notices, model deltas, and Markdown from remote providers/agents must be
+  treated as untrusted by UI code (#548): sanitize/disable raw HTML and scripts,
+  avoid automatic link/remote resource activation, reveal
+  bidirectionally-hidden characters, and neutralize terminal control sequences
+  before display. None of that content is executed by the client in this slice.
 - **Project trust (wiring requirement)**: when config/settings land, project
   config must not override executable paths/commands, endpoints, secret
   environment names, or auto-approval of writes/commands; those belong to global
   user settings. Permission policy remains user-controlled and default-deny.
   This rule is documented here and not yet enforced in config parsing because
-  config wiring is out of scope for #546.
-- **Workspace scope**: `cwd` is validated as absolute and passed per session;
+  config wiring is out of scope for #566.
+- **Workspace scope**: ACP `cwd` is validated as absolute and passed per session;
   additional workspace directories are not supported in this slice. Agents can
   still access anything their OS permissions allow—only the client's own
   fs/terminal authority is bounded.
 
 ## Scope and follow-ups
 
-Not implemented in #546:
+Implemented by #546/#566:
 
-- Inline completion/chat panel UI, settings/config parsing, keybindings,
-  commands, and app-shell wiring (#547/#548).
-- HTTP/SSE model provider transport, streaming retry/timeout handling for HTTP,
-  and provider API calls (blocked on HTTP/TLS support).
+- `src/ai/` core types, registry, redaction, bounded queue, ACP stdio client;
+  HTTP/SSE transport abstraction and curl process transport with deterministic
+  fake transport tests; Anthropic Messages, OpenAI Chat Completions
+  (OpenAI-compatible Ollama/LM Studio/vLLM), and Gemini `generateContent`
+  streaming request builders and SSE/JSON stream parsers; capability checks;
+  call-time secret lookup; endpoint normalization; bounded SSE/header/error-body
+  parsing; cancellation generations; timeouts; explicit retry classification
+  and backoff state; security/temp cleanup; docs and tests.
+
+Not implemented in #566 (wiring/UI or later slices):
+
+- Inline completion ghost text, chat/agent panel UI, model/agent selectors,
+  sessions/persistence, keybindings, commands, settings/config parsing, project
+  trust enforcement, and app-shell wiring (#547/#548).
+- Automatic retry scheduling/backoff loop (host uses `AiHttpRetryState` and
+  decides retries; cancellation generations must be respected). HTTP
+  transport uses the system curl binary; there is no in-process HTTP/1.1 stack
+  or bundled TLS.
+- Provider tool-call/function-calling streaming, image/multimodal inputs,
+  structured output schemas, prompt caching controls, and provider-specific
+  headers beyond the defaults above. Provider cost fields are parsed when
+  present in payloads; standard APIs do not return cost.
 - ACP client `fs/*` and `terminal/*` methods, MCP server configuration,
-  elicitation, authentication flows, and session list/delete.
-- ACP protocol v2 (preview) and session persistence storage I/O.
+  elicitation, authentication flows, session list/delete, and session
+  persistence I/O.
+- ACP protocol v2 (preview).
 - Visual states/input scripts (no UI changes yet).
 
 Next wiring expected from #547/#548: global settings keys and UI (disabled by
-default), project-scope trust validation, provider HTTP transport and model
-selection, inline completion request/cancel generations, chat panel consuming
-`AcpClient` events and rendering permission cards, shared diff/edit/undo
-transaction, Markdown/terminal-sanitized rendering, and app frame updates that
-call `pump` only when AI is enabled.
+default), project-scope trust validation, provider/model selection and endpoint
+configuration (global-only for endpoints/secrets), inline completion
+request/cancel generations using `AiHttpClient`, chat panel consuming
+`AcpClient` and `AiHttpClient` events and rendering permission cards, shared
+diff/edit/undo transaction, Markdown/terminal-sanitized rendering, retry UX
+using the exposed retryable/backoff state, and app frame updates that call
+`pump` only when AI is enabled.
 
 ## Tests
 
@@ -292,4 +582,30 @@ call `pump` only when AI is enabled.
   limit updates, and threaded fake inbound framing. POSIX `sh` helper process
   tests exercise real spawn/stdio/stderr redaction, child reaping (waitpid
   ECHILD check), and are explicitly skipped on Windows with a reported reason.
-  All tests run without network or real agents.
+- `test/ai_http_test.c3`: deterministic provider request payload tests for
+  Anthropic, OpenAI, OpenAI-compatible endpoint normalization (Ollama/LM
+  Studio/vLLM, optional local auth), and Gemini; context/message serialization
+  including all context kinds, endpoint overrides, capability checks, call-time
+  secret lookup/missing-secret errors, and invalid URL/header rejection. Canned
+  SSE/JSON stream tests cover split UTF-8/SSE lines and arbitrary chunking,
+  multiple text/thought deltas, usage tokens and optional cost (including
+  root/empty-usage cost parsing), `[DONE]`/message_stop/finishReason completion,
+  empty/truncated streams, malformed UTF-8 lines/JSON, oversized lines/events,
+  malformed/oversized/too-many HTTP response headers, interim `1xx` response
+  heads, HTTP 401/403/429/500/425 error bodies (JSON and malformed, including
+  type-over-status precedence cases) with redaction/retryable flags, provider
+  error events, `usage.cost_currency` redaction, SSE event-list cleanup on
+  chunk/EOF parse failures under heap allocation/ASAN, cancellation mid-stream
+  and generation mismatch, expired buffered deadlines and bounded `pump`
+  chunks, `set_transport` cleanup while active, timeouts, transport
+  loss/errors, start failure, bounded event queue/dropped accounting, request
+  body limit and body newline/NUL validation, retry policy/backoff bounds, curl
+  config/header/body quoting and validation, 0600 temp file
+  permissions/cleanup/collision retry/removal-failure retention, small stderr
+  tail caps, missing-curl error, and recordings from the deterministic fake
+  transport in `test/ai_http_fake.c3`. POSIX-only fake curl helper scripts
+  exercise real process spawn, argv/config/secret separation, temp cleanup,
+  stderr bounded redaction, child reaping, cancellation, restart, stop, and
+  exit-code errors; the test reports an explicit `[SKIP]` on Windows. All tests
+  run without network or real credentials (only isolated test env vars and fake
+  curl scripts are used).
