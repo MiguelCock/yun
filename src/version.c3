@@ -1,3 +1,3 @@
 module yun::version;
 
-const String APP_VERSION = "0.6.1";
+const String APP_VERSION = "0.6.2";
