@@ -4,7 +4,6 @@ import libc;
 import raylib6::rl;
 import std::collections::list;
 import std::io::path;
-import std::math;
 import yun::card;
 import yun::editor;
 import yun::markdown;
