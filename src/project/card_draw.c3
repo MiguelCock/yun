@@ -2,7 +2,7 @@ module yun::project;
 
 import raylib6::rl;
 import std::collections::list;
-import std::math;
+import std::math::geometry;
 import yun::canvas;
 import yun::card;
 import yun::editor;
