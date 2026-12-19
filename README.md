@@ -179,7 +179,8 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `h` `j` `k` `l` / arrows | Select left/down/up/right |
 | `Enter` / `i` | Open card or folder |
 | `Esc` / `Backspace` | Leave editor or folder; empty click or `Esc` clears multi-selection |
-| `Tab` | Grab selected card/folder |
+| `Tab` | Grab selected card/folder; press again to release (snaps if moved) |
+| `F6` | Focus the top bar for keyboard navigation (arrows, `Enter`, `Esc` returns) |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
 | `Shift`/`Ctrl` + click card | Toggle card in the multi-selection |
 | Right-drag on canvas | Marquee-select visible cards |

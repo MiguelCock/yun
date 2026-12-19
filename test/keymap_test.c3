@@ -75,8 +75,59 @@ fn void test_defaults()
 		assert(k.shortcut(commands::CommandId.SAVE).compare_to("Ctrl+S") == 0);
 		assert(k.shortcut(commands::CommandId.OPEN).compare_to("Ctrl+O") == 0);
 		assert(k.shortcut(commands::CommandId.SHOW_PALETTE).compare_to("Ctrl+Shift+P") == 0);
+		assert(k.shortcut(commands::CommandId.FOCUS_TOP_BAR).compare_to("F6") == 0);
+		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
 		assert(k.shortcut(commands::CommandId.NEW_FOLDER).len == 0);
 		assert(k.warnings.len() == 0);
+	};
+}
+
+fn void test_focus_top_bar_keymap_poll_and_rebind()
+{
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.FOCUS_TOP_BAR).compare_to("F6") == 0);
+		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
+		assert(k.warnings.len() == 0);
+
+		InputState previous;
+		previous.reset();
+		InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.F6, true));
+		InputSnapshot f6 = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(f6);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.FOCUS_TOP_BAR);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.TAB, true));
+		InputSnapshot tab = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(tab);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.CYCLE_FOCUS);
+
+		assert(c.apply_json("{\"keymap\":{\"focus_top_bar\":\"F7\"}}", "", settings::SettingLayer.GLOBAL));
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.FOCUS_TOP_BAR).compare_to("F7") == 0);
+		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
+		assert(k.warnings.len() == 0);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.F7, true));
+		InputSnapshot f7 = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(f7);
+		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.FOCUS_TOP_BAR);
 	};
 }
 

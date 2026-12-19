@@ -984,19 +984,13 @@ fn void run_command(commands::CommandId id, App* app)
 				{
 					if (project.grab_moved) project.snap_selected_to_grid(app.canvas.camera.zoom);
 					project.end_grab();
-					*app.ui_mode = UiMode.TOP_BAR;
-					app.bar.clamp_selection(*app.project_open, has_focused_buffer(project));
+					*app.ui_mode = UiMode.MOVE;
 				}
 				else if (project.has_selected_item())
 				{
 					fit_selected_for_grab(project, app.canvas);
 					project.begin_grab();
 					project.grabbing = true;
-				}
-				else
-				{
-					*app.ui_mode = UiMode.TOP_BAR;
-					app.bar.clamp_selection(*app.project_open, has_focused_buffer(project));
 				}
 				return;
 			}

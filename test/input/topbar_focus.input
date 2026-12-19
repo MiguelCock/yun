@@ -1,0 +1,45 @@
+# Tab grabs/releases in MOVE, no-selection Tab is a no-op, and F6 enters TOP_BAR.
+# Uses a copy of test/input/multi_select_fixture set up like multi_select.input:
+#   cp -R test/input/multi_select_fixture /tmp/yun-topbar-fixture
+#   mkdir -p /tmp/yun-topbar-fixture/.yun
+#   mv /tmp/yun-topbar-fixture/workspace.json /tmp/yun-topbar-fixture/config.json /tmp/yun-topbar-fixture/.yun/
+#   env HOME=/tmp/yun-topbar-home XDG_CONFIG_HOME=/tmp/yun-topbar-config LIBGL_ALWAYS_SOFTWARE=1 \
+#     ./build/yun /tmp/yun-topbar-fixture --input-script=test/input/topbar_focus.input --input-script-out=/tmp/yun-topbar-out
+wait 5
+assert mode move
+assert selected 0
+key press tab
+wait 1
+assert mode move
+key press tab
+wait 1
+assert mode move
+assert selected 0
+key press f6
+wait 1
+assert mode topbar
+key press right
+wait 1
+key press left
+wait 1
+key press esc
+wait 1
+assert mode move
+key press f6
+wait 1
+assert mode topbar
+key press tab
+wait 1
+assert mode move
+mouse move 100 650
+mouse click left
+wait 2
+assert selected -1
+assert state selected_count 0
+key press tab
+wait 1
+assert mode move
+assert selected -1
+assert state selected_count 0
+snapshot empty-tab
+quit

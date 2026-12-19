@@ -20,7 +20,10 @@ The top bar shows the current mode:
 
 - `MOVE` — select and organise cards/folders.
 - `EDIT` — type in the focused file.
-- `TOP BAR` — navigate the top bar with the keyboard.
+- `TOP BAR` — navigate the top bar with the keyboard after **Focus Top Bar**
+  (`F6`): move with the arrow keys, activate with `Enter` or `Space`, and
+  return to `MOVE` with `Esc` or `Tab`. Mouse top-bar controls work without
+  entering this mode.
 - `GRAB` — move the selected card or cluster.
 
 ## Camera modes
@@ -69,7 +72,9 @@ initializes the camera as locked (`true`, default) or free (`false`).
 | Free-camera select | `Enter` or click the card/folder |
 | Grab selected item | `Tab` |
 | Move grabbed item | `h` `j` `k` `l`; hold `Shift` for fine movement |
-| Drop grabbed item | `Enter` or `Esc` |
+| Release grabbed item | `Tab` (snaps if moved), `Enter`, or `Esc` |
+| Focus top bar | `F6` or **Focus Top Bar** |
+| Navigate/activate top bar | Arrow keys / `Enter` or `Space`; `Esc` or `Tab` returns to `MOVE` |
 | Toggle card in multi-selection | `Shift`+click or `Ctrl`+click |
 | Marquee-select cards | Right-drag on the canvas |
 | Move selected group | Drag any selected card |
@@ -87,6 +92,11 @@ vertical slot where possible; cards arranged side by side stay individually
 selectable, and folders above a row do not steal same-row movement. Up/down
 continue through individual cards in the current stack. Grid layout keeps
 card-by-card movement.
+
+`Tab` grabs the selected item and `Tab` again releases it, snapping to the grid
+when it moved; with no selection in `MOVE`, `Tab` does nothing. Top-bar keyboard
+focus is not part of the `Tab` cycle; use `F6` (**Focus Top Bar**, rebindable in
+the keymap) instead.
 
 Mouse panning, wheel zoom, dragging, resizing, and title buttons work too. In
 `MOVE`, clicking or dragging changes selection and arrangement only; text

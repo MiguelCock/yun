@@ -149,6 +149,23 @@ fn void test_keyboard_selection()
 	assert(bar.activate(true, false) == -1); // disabled without a buffer
 	assert(bar.activate(true, true) == (int)commands::CommandId.SAVE);
 }
+fn void test_focus_top_bar_is_explicit_command()
+{
+	commands::CommandDef focus = commands::command_def(commands::CommandId.FOCUS_TOP_BAR);
+	assert(focus.label.compare_to("Focus Top Bar") == 0);
+	assert(focus.shortcut.compare_to("F6") == 0);
+	assert(focus.contexts == commands::CTX_MOVE);
+	assert(!focus.in_top_bar);
+	assert(commands::command_from_name("focus_top_bar") == (int)commands::CommandId.FOCUS_TOP_BAR);
+
+	commands::CommandDef cycle = commands::command_def(commands::CommandId.CYCLE_FOCUS);
+	assert(cycle.label.compare_to("Grab / Release") == 0);
+	assert(cycle.description.contains("grab"));
+	assert(cycle.shortcut.compare_to("Tab") == 0);
+	assert(cycle.contexts == commands::CTX_MOVE);
+	assert(commands::command_from_name("cycle_focus") == (int)commands::CommandId.CYCLE_FOCUS);
+}
+
 fn void test_next_utf8()
 {
 	String text = "aé…";

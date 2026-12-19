@@ -76,6 +76,26 @@ fn void test_command_defs()
 	assert(!quit.in_top_bar);
 }
 
+fn void test_mode_focus_command_defs()
+{
+	CommandDef focus = command_def(CommandId.FOCUS_TOP_BAR);
+	assert(focus.label.compare_to("Focus Top Bar") == 0);
+	assert(focus.description.contains("keyboard"));
+	assert(focus.shortcut.compare_to("F6") == 0);
+	assert(focus.contexts == CTX_MOVE);
+	assert(!focus.in_top_bar);
+	assert(command_name(CommandId.FOCUS_TOP_BAR).compare_to("focus_top_bar") == 0);
+
+	CommandDef cycle = command_def(CommandId.CYCLE_FOCUS);
+	assert(cycle.label.compare_to("Grab / Release") == 0);
+	assert(cycle.description.contains("grab"));
+	assert(cycle.description.contains("release"));
+	assert(cycle.shortcut.compare_to("Tab") == 0);
+	assert(cycle.contexts == CTX_MOVE);
+	assert(!cycle.in_top_bar);
+	assert(command_name(CommandId.CYCLE_FOCUS).compare_to("cycle_focus") == 0);
+}
+
 fn void test_contexts()
 {
 	assert(command_def(CommandId.SAVE).contexts == CTX_GLOBAL);
