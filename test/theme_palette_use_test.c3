@@ -27,7 +27,11 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/console/panel_draw.c3",
 	"src/markdown.c3",
 	"src/highlight.c3",
-	"src/topbar.c3",
+	"src/topbar/model.c3",
+	"src/topbar/layout.c3",
+	"src/topbar/status.c3",
+	"src/topbar/input.c3",
+	"src/topbar/draw.c3",
 	"src/ui/ui.c3",
 	"src/skin/skin.c3",
 };
