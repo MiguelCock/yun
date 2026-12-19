@@ -70,6 +70,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"focus-git-panel",
 	"focus-connections",
 	"camera-free",
+	"multi-select",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -96,6 +97,7 @@ struct VisualSnapshot
 	int cards;
 	int folders;
 	int selected;
+	int selected_count;
 	int focused;
 	String selected_name;
 	String focused_name;
@@ -248,6 +250,7 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf(",\n  \"cards\": %d", snap.cards);
 	(void)out.appendf(",\n  \"folders\": %d", snap.folders);
 	(void)out.appendf(",\n  \"selected\": %d", snap.selected);
+	(void)out.appendf(",\n  \"selected_count\": %d", snap.selected_count);
 	(void)out.appendf(",\n  \"focused\": %d", snap.focused);
 	out.append_string(",\n  \"selected_name\": ");
 	visual_json_string(&out, snap.selected_name);
@@ -418,6 +421,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.cards = (int)project.cards.len();
 	snap.folders = (int)project.folders.len();
 	snap.selected = project.selected;
+	snap.selected_count = project.selection_count();
 	snap.focused = project.focused;
 	snap.selected_name = "";
 	if (project.selected >= 0 && project.selected < (int)project.cards.len())
@@ -602,6 +606,11 @@ fn void visual_suite_reset_baseline(App* app)
 	project.focus_toggle_requested = false;
 	project.drag_card = false;
 	project.drag_index = -1;
+	project.drag_group.clear();
+	project.drag_card_moved = false;
+	project.drag_collapse_on_release = false;
+	project.marquee_active = false;
+	project.marquee_dragging = false;
 	project.drag_cluster = false;
 	project.drag_cluster_index = -1;
 	project.drag_cluster_title = false;
@@ -610,6 +619,7 @@ fn void visual_suite_reset_baseline(App* app)
 	project.resize_card = -1;
 	project.resize_handle = -1;
 	project.selecting = false;
+	project.drop_failed = false;
 	project.hover_card = -1;
 	project.hover_cluster = -1;
 	project.clear_jump();
@@ -626,7 +636,7 @@ fn void visual_suite_reset_baseline(App* app)
 	if (project.cards.len() > 0)
 	{
 		int index = project.focus(0);
-		project.selected = index;
+		project.select_card(index);
 		editor::ensure_buffer(&project.cards[index], project.allocator);
 	}
 	project.layout();
@@ -1228,6 +1238,59 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.target.target = app.canvas.camera.target;
 				app.canvas.camera.zoom = 0.55f;
 				app.canvas.target.zoom = 0.55f;
+			}
+		case 49:
+			if (project.cards.len() >= 3)
+			{
+				int primary = 0;
+				for (sz i = 0; i < project.cards.len(); i++)
+				{
+					if (project.cards[i].name.compare_to("demo.c3") == 0)
+					{
+						primary = (int)i;
+						break;
+					}
+				}
+				project.focused = -1;
+				project.select_card(primary);
+				if (primary + 1 < (int)project.cards.len()) project.selection_add(primary + 1);
+				if (primary + 2 < (int)project.cards.len()) project.selection_add(primary + 2);
+				float min_x = project.cards[primary].rect.x;
+				float min_y = project.cards[primary].rect.y;
+				float max_x = min_x + project.cards[primary].rect.width;
+				float max_y = min_y + project.cards[primary].rect.height;
+				for (int k = 1; k <= 2; k++)
+				{
+					int index = primary + k;
+					if (index >= (int)project.cards.len()) continue;
+					Rect r = project.cards[index].rect;
+					min_x = math::min(min_x, r.x);
+					min_y = math::min(min_y, r.y);
+					max_x = math::max(max_x, r.x + r.width);
+					max_y = math::max(max_y, r.y + r.height);
+				}
+				RLVector2 start = { min_x - 20.0f, min_y - 20.0f };
+				RLVector2 end   = { max_x + 20.0f, max_y + 20.0f };
+				project.begin_marquee(start, app.canvas.camera.zoom);
+				project.update_marquee(end);
+				project.marquee_holding = false;
+				Rect focus_rect = {
+					.x = start[0] - 40.0f,
+					.y = start[1] - 40.0f,
+					.width = end[0] - start[0] + 80.0f,
+					.height = end[1] - start[1] + 80.0f,
+				};
+				app.canvas.camera.target = {
+					focus_rect.x + focus_rect.width * 0.5f,
+					focus_rect.y + focus_rect.height * 0.5f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+				Rect usable = app.canvas.usable_rect();
+				float zoom  = math::min(usable.width / focus_rect.width, usable.height / focus_rect.height);
+				if (zoom > 0.9f) zoom = 0.9f;
+				if (zoom < 0.1f) zoom = 0.1f;
+				app.canvas.camera.zoom = zoom;
+				app.canvas.target.zoom = zoom;
 			}
 	}
 	return true;

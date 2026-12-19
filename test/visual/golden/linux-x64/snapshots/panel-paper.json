@@ -8,6 +8,7 @@
   "cards": 9,
   "folders": 1,
   "selected": 5,
+  "selected_count": 1,
   "focused": 5,
   "selected_name": "demo.c3",
   "focused_name": "demo.c3",

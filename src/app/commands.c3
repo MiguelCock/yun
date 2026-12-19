@@ -343,6 +343,64 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 	};
 }
 
+fn void handle_right_click(App* app, project::Project* project, EditorMetrics metrics, RLVector2 world)
+{
+	int card   = project.hit_test(world);
+	int folder = project.cluster_hit(world);
+
+	context::ContextTarget target = context::ContextTarget.CANVAS;
+	if (card >= 0)
+	{
+		target = context::ContextTarget.CARD;
+	}
+	else if (folder >= 0)
+	{
+		target = context::ContextTarget.CLUSTER;
+	}
+
+	int offset = -1;
+	if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
+	{
+		FileCard* cc = &project.cards[card];
+		Rect text    = editor::text_rect(cc.rect, metrics, cc.buffer.line_count());
+		if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
+			&& world[1] <= text.y + text.height)
+		{
+			offset = (int)editor::offset_for_point(
+				cc.buffer,
+				world[0] - text.x,
+				world[1] - text.y,
+				cc.scroll,
+				cc.scroll_x,
+				metrics,
+				lsp::lsp_inlay_hints_for((String)cc.path)
+			);
+		}
+	}
+	if (offset >= 0 && card >= 0)
+	{
+		int index    = project.focus(card);
+		FileCard* cc = &project.cards[index];
+		editor::ensure_buffer(cc, project.allocator);
+		if (cc.buffer)
+		{
+			usz sel_start = 0;
+			usz sel_end   = 0;
+			editor::selection_range(cc.selection_anchor, cc.cursor, &sel_start, &sel_end);
+			if (offset < (int)sel_start || offset > (int)sel_end)
+			{
+				cc.cursor = (usz)offset;
+				cc.selection_anchor = cc.cursor;
+			}
+			usz line = cc.buffer.line_of(cc.cursor);
+			cc.preferred_column = editor::column_for_offset(cc.buffer, line, cc.cursor);
+			*app.ui_mode = UiMode.EDIT;
+			*app.edit_grace_frames = 2;
+		}
+	}
+	open_context_menu(app, target, card, folder, world, offset);
+}
+
 fn void reset_project_data(App* app)
 {
 	project::Project* project = app.project;
@@ -852,6 +910,7 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.SELECT_UP:
 		case commands::CommandId.SELECT_DOWN:
 			{
+				project.selection_cleared = false;
 				project.ensure_selection();
 				project::Dir dir = project::Dir.LEFT;
 				if (id == commands::CommandId.SELECT_RIGHT) dir = project::Dir.RIGHT;
@@ -924,7 +983,7 @@ fn void run_command(commands::CommandId id, App* app)
 				else if (project.grabbing)
 				{
 					if (project.grab_moved) project.snap_selected_to_grid(app.canvas.camera.zoom);
-					project.grabbing = false;
+					project.end_grab();
 					*app.ui_mode = UiMode.TOP_BAR;
 					app.bar.clamp_selection(*app.project_open, has_focused_buffer(project));
 				}

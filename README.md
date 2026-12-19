@@ -90,7 +90,9 @@ More clips — editing, search, console, and top-bar chrome — are in the
   fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
   free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
   card leaves the rest of the project in place; folders keep compact bodies with
-  file counts; the deck cascades diagonally.
+  file counts; the deck cascades diagonally. Multi-select cards with
+  `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
+  drop it onto a folder to move every selected file.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
   to move files; workspace layout and camera persist in `.yun/workspace.json`.
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
@@ -176,9 +178,13 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | --- | --- |
 | `h` `j` `k` `l` / arrows | Select left/down/up/right |
 | `Enter` / `i` | Open card or folder |
-| `Esc` / `Backspace` | Leave editor or folder |
+| `Esc` / `Backspace` | Leave editor or folder; empty click or `Esc` clears multi-selection |
 | `Tab` | Grab selected card/folder |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
+| `Shift`/`Ctrl` + click card | Toggle card in the multi-selection |
+| Right-drag on canvas | Marquee-select visible cards |
+| Drag a selected card | Move all selected cards together |
+| Drop selected cards on a folder | Move every selected file into that folder |
 | `=` / `-` | Zoom in / out (hold to repeat; top-bar `+`/`-` also hold-repeat) |
 | `0` / `f` | Fit current target (or top-bar `%`) / fit entire project |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in file |

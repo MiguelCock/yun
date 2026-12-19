@@ -16,6 +16,7 @@ import yun::project;
 
 fn bool has_focused_buffer(project::Project* project)
 {
+	if (project.has_explicit_empty_selection()) return false;
 	int index = project.focused;
 	return index >= 0 && index < (int)project.cards.len() && project.cards[index].buffer != null;
 }
@@ -28,6 +29,7 @@ fn void enter_edit_mode(
 	int* edit_grace_frames
 )
 {
+	if (project.has_explicit_empty_selection()) return;
 	if (project.selected_cluster >= 0)
 	{
 		int folder = project.selected_cluster;
@@ -43,7 +45,7 @@ fn void enter_edit_mode(
 		int idx = project.focus(project.selected);
 		if (idx >= 0 && idx < (int)project.cards.len())
 		{
-			project.selected = idx;
+			project.select_card(idx);
 			editor::ensure_buffer(&project.cards[idx], project.allocator);
 			project.reveal_focused(metrics);
 			enter = true;
@@ -51,7 +53,7 @@ fn void enter_edit_mode(
 	}
 	else if (project.focused >= 0)
 	{
-		project.selected = project.focused;
+		project.select_card(project.focused);
 		enter = true;
 	}
 	if (enter && project.focused >= 0)
@@ -94,6 +96,7 @@ fn int held_move_dir(keymap::Keymap* keymap)
 
 fn int target_card_index(project::Project* project)
 {
+	if (project.has_explicit_empty_selection()) return -1;
 	if (project.selected >= 0 && project.selected < (int)project.cards.len()) return project.selected;
 	if (project.focused >= 0 && project.focused < (int)project.cards.len()) return project.focused;
 	return -1;
@@ -101,6 +104,7 @@ fn int target_card_index(project::Project* project)
 
 fn int focus_mode_target(project::Project* project, UiMode mode)
 {
+	if (project.has_explicit_empty_selection()) return -1;
 	int index = mode == UiMode.EDIT ? project.focused : project.selected;
 	if (index < 0 || index >= (int)project.cards.len())
 	{
@@ -112,13 +116,18 @@ fn int focus_mode_target(project::Project* project, UiMode mode)
 
 fn void fit_selected_for_grab(project::Project* project, canvas::Canvas* canvas)
 {
-	Rect item = project.selected_item_rect();
+	Rect item = project.selection_bounds();
 	if (item.width <= 0.0f || item.height <= 0.0f) return;
 	float fit = canvas.target_fit_zoom(item, canvas::FIT_MARGIN);
 	if (fit < canvas.target.zoom) canvas.target.zoom = fit;
 	if (canvas.camera_locked())
 	{
 		canvas.track_target_rect(item);
+		if (canvas.target.target[0] != item.x + item.width * 0.5f
+			|| canvas.target.target[1] != item.y + item.height * 0.5f)
+		{
+			canvas.target.target = { item.x + item.width * 0.5f, item.y + item.height * 0.5f };
+		}
 	}
 	else
 	{
