@@ -2,6 +2,7 @@ module yun::vim_command;
 
 import raylib6::rl;
 import std::collections::list;
+import std::io::path;
 import std::math::geometry;
 import std::core::mem::alloc;
 import yun::theme;
@@ -9,9 +10,10 @@ import yun::topbar;
 import yun::ui;
 import yun::vim;
 
-const int FIELD_MAX   = 256;
-const int HISTORY_MAX = 50;
-const int LINE_HEIGHT = 34;
+const int FIELD_MAX        = 256;
+const int HISTORY_MAX      = 50;
+const int LINE_HEIGHT      = 34;
+const String[] EX_COMMANDS = { "write", "quit", "wq", "x", "edit", "substitute", "w", "q", "q!", "e", "s" };
 
 enum Kind : int
 {
@@ -149,6 +151,141 @@ fn void CommandLine.end(&self)
 	self.cursor = self.len;
 }
 
+fn void CommandLine.replace_span(&self, int start, int end, String replacement)
+{
+	if (start < 0) start = 0;
+	if (end < start) end = start;
+	if (end > self.len) end = self.len;
+	int tail_len = self.len - end;
+	int new_end  = start + (int)replacement.len;
+	if (new_end + tail_len > FIELD_MAX) return;
+	if (new_end > end)
+	{
+		for (int i = tail_len - 1; i >= 0; --i)
+		{
+			self.text[new_end + i] = self.text[end + i];
+		}
+	}
+	else if (new_end < end)
+	{
+		for (int i = 0; i < tail_len; ++i)
+		{
+			self.text[new_end + i] = self.text[end + i];
+		}
+	}
+	for (usz i = 0; i < replacement.len; i++)
+	{
+		self.text[start + (int)i] = replacement[i];
+	}
+	self.len = new_end + tail_len;
+	self.cursor = new_end;
+	self.text[self.len] = 0;
+}
+
+fn bool ex_path_command(String command)
+{
+	return command.compare_to(
+		"w"
+	) == 0 || command.compare_to("write") == 0 || command.compare_to("e") == 0 || command.compare_to("edit") == 0;
+}
+
+fn void CommandLine.complete(&self)
+{
+	@pool()
+	{
+		int end = self.cursor;
+		if (end < 0) end = 0;
+		if (end > self.len) end = self.len;
+		bool command_position = true;
+		for (int i = 0; i < end; i++)
+		{
+			if (self.text[i] == ' ' || self.text[i] == '\t')
+			{
+				command_position = false;
+				break;
+			}
+		}
+		int token_start = end;
+		while (token_start > 0 && self.text[token_start - 1] != ' ' && self.text[token_start - 1] != '\t')
+		{
+			token_start--;
+		}
+		bool handled = false;
+		if (command_position)
+		{
+			String token = (String)self.text[token_start:end - token_start];
+			if (token.len > 0)
+			{
+				for (usz i = 0; i < EX_COMMANDS.len; i++)
+				{
+					String command = EX_COMMANDS[i];
+					if (command.len > token.len && command.starts_with(token))
+					{
+						self.replace_span(token_start, end, command);
+						handled = true;
+						break;
+					}
+				}
+			}
+		}
+		if (!handled)
+		{
+			int command_start = 0;
+			while (command_start < self.len && (self.text[command_start] == ' ' || self.text[command_start] == '\t'))
+			{
+				command_start++;
+			}
+			int command_end = command_start;
+			while (command_end < self.len && self.text[command_end] != ' ' && self.text[command_end] != '\t')
+			{
+				command_end++;
+			}
+			String command = (String)self.text[command_start:command_end - command_start];
+			if (ex_path_command(command))
+			{
+				String token =  (String)self.text[token_start:end - token_start];
+				int slash    = -1;
+				for (int i = (int)token.len - 1; i >= 0; i--)
+				{
+					if (token[i] == '/' || token[i] == '\\')
+					{
+						slash = i;
+						break;
+					}
+				}
+				String dir_part    = slash >= 0 ? token[0:slash + 1] : "";
+				String base_part   = slash >= 0 ? token[(usz)(slash + 1):token.len - (usz)(slash + 1)] : token;
+				String dir_text    = dir_part.len > 0 ? dir_part : ".";
+				PathList? list_opt = path::ls(tmem, (Path)dir_text, no_dirs: false, recursive: false, relative: true);
+				if (catch err = list_opt)
+				{
+					handled = true;
+				}
+				else
+				{
+					PathList entries = list_opt;
+					String best      = "";
+					for (sz i = 0; i < entries.len(); i++)
+					{
+						String name = (String)entries[i];
+						if (!name.starts_with(base_part)) continue;
+						if (best.len == 0 || name.compare_to(best) < 0) best = name;
+					}
+					if (best.len > 0)
+					{
+						String full        = string::format(tmem, "%s%s", dir_part, best);
+						String replacement = path::is_dir((Path)full)
+							? string::format(tmem, "%s%s/", dir_part, best)
+							: full;
+						self.replace_span(token_start, end, replacement);
+					}
+					handled = true;
+				}
+			}
+		}
+	};
+}
+
 fn void CommandLine.add_history(&self, String text)
 {
 	if (text.len == 0) return;
@@ -237,6 +374,11 @@ fn bool CommandLine.update(&self, bool* submitted)
 	if (rl::is_key_pressed(rl::RLKeyboardKey.DELETE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.DELETE))
 	{
 		self.delete_forward();
+		return true;
+	}
+	if (rl::is_key_pressed(rl::RLKeyboardKey.TAB))
+	{
+		self.complete();
 		return true;
 	}
 	if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))

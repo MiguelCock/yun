@@ -1499,6 +1499,7 @@ fn int main(String[] args)
 					&replaced,
 					&jumped
 				);
+				if (find_bar.vim_search) vim_sync_search_state(&app);
 				if (result >= 0)
 				{
 					FileCard* card = &project.cards[focus];

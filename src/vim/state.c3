@@ -112,6 +112,13 @@ struct Motion
 	bool empty;
 }
 
+struct ReplaceEdit
+{
+	usz offset;
+	String text;
+	usz inserted_len;
+}
+
 struct State
 {
 	Allocator allocator;
@@ -141,6 +148,7 @@ struct State
 	Request request;
 	String search_pattern;
 	bool search_forward;
+	bool search_word_mode;
 	bool last_search_valid;
 	usz last_visual_anchor;
 	usz last_visual_cursor;
@@ -165,6 +173,10 @@ struct State
 	ClipboardGetFn clipboard_get;
 	ClipboardSetFn clipboard_set;
 	bool skip_repeat;
+	int insert_repeat_count;
+	List{KeyEvent} insert_replay_events;
+	bool insert_replaying;
+	List{ReplaceEdit} replace_edits;
 }
 
 fn void State.init(&self, Allocator allocator)
@@ -195,6 +207,7 @@ fn void State.init(&self, Allocator allocator)
 	self.request = Request.NONE;
 	self.search_pattern = "";
 	self.search_forward = true;
+	self.search_word_mode = false;
 	self.last_search_valid = false;
 	self.last_visual_anchor = 0;
 	self.last_visual_cursor = 0;
@@ -224,6 +237,10 @@ fn void State.init(&self, Allocator allocator)
 	self.clipboard_get = &clipboard_get_stub;
 	self.clipboard_set = &clipboard_set_stub;
 	self.skip_repeat = false;
+	self.insert_repeat_count = 1;
+	self.insert_replay_events.init(allocator);
+	self.insert_replaying = false;
+	self.replace_edits.init(allocator);
 }
 
 fn void State.destroy(&self)
@@ -245,13 +262,32 @@ fn void State.destroy(&self)
 	self.clipboard_star = { };
 	if (self.search_pattern.len) self.search_pattern.free(self.allocator);
 	self.search_pattern = "";
+	self.clear_replace_edits();
+	self.replace_edits.free();
+	self.insert_replay_events.free();
 	self.undo_groups.free();
 	self.redo_groups.free();
 	self.capture.free();
 	self.repeat_events.free();
 }
 
-fn void State.reset(&self)
+fn void State.clear_insert_session(&self)
+{
+	self.insert_replay_events.clear();
+	self.insert_repeat_count = 1;
+	self.insert_replaying = false;
+}
+
+fn void State.clear_replace_edits(&self)
+{
+	for (sz i = 0; i < self.replace_edits.len(); i++)
+	{
+		if (self.replace_edits[i].text.len) self.replace_edits[i].text.free(self.allocator);
+	}
+	self.replace_edits.clear();
+}
+
+fn void State.reset_per_card(&self)
 {
 	self.mode = Mode.NORMAL;
 	self.pending = Pending.NONE;
@@ -270,7 +306,6 @@ fn void State.reset(&self)
 	self.redo_groups.clear();
 	self.group_open = false;
 	self.group_start_index = 0;
-	self.table_identity = 0;
 	self.replay_depth = 0;
 	self.capture.clear();
 	self.capture_active = false;
@@ -279,6 +314,14 @@ fn void State.reset(&self)
 	self.macro_record_index = -1;
 	self.macro_recording = false;
 	self.skip_repeat = false;
+	self.clear_insert_session();
+	self.clear_replace_edits();
+}
+
+fn void State.reset(&self)
+{
+	self.reset_per_card();
+	self.table_identity = 0;
 }
 
 fn Request State.take_request(&self)
@@ -301,6 +344,8 @@ fn void State.enter_normal(&self, usz* cursor, usz* anchor)
 	self.text_object_around = false;
 	self.await_count = 0;
 	self.await_char = 0;
+	self.clear_insert_session();
+	self.clear_replace_edits();
 	*anchor = *cursor;
 }
 
@@ -317,6 +362,8 @@ fn void State.enter_insert(&self, usz* cursor, usz* anchor)
 	self.text_object_around = false;
 	self.await_count = 0;
 	self.await_char = 0;
+	self.clear_insert_session();
+	self.clear_replace_edits();
 	*anchor = *cursor;
 }
 
@@ -333,6 +380,8 @@ fn void State.enter_replace(&self, usz* cursor, usz* anchor)
 	self.text_object_around = false;
 	self.await_count = 0;
 	self.await_char = 0;
+	self.clear_insert_session();
+	self.clear_replace_edits();
 	*anchor = *cursor;
 }
 

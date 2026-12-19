@@ -88,12 +88,27 @@ fn bool Project.vim_send_key(&self, FileCard* card, vim::KeyEvent event, double 
 	return self.vim_state.handle_event(card.buffer, card.history, &card.cursor, &card.selection_anchor, event, now);
 }
 
+fn String vim_completion_trigger(String[] triggers, String text)
+{
+	for (usz t = 0; t < triggers.len; t++)
+	{
+		if (text.ends_with(triggers[t])) return triggers[t];
+	}
+	return "";
+}
+
 fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics, bool* out_changed)
 {
 	bool changed = false;
 	bool handled = false;
 	double now   = rl::get_time();
-	if (completion::completion_is_open()) completion::completion_close();
+	if (completion::completion_is_open() && self.vim_state.mode != vim::Mode.INSERT
+		&& self.vim_state.mode != vim::Mode.REPLACE)
+	{
+		completion::completion_close();
+	}
+	char[64] typed;
+	usz typed_len = 0;
 
 	bool ctrl = ctrl_down();
 	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
@@ -193,18 +208,45 @@ fn void Project.handle_vim_keyboard(&self, FileCard* card, EditorMetrics metrics
 			changed = self.vim_send_key(card, event, now) || changed;
 			handled = true;
 		}
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			if (codepoint >= 32 && codepoint != 127)
 			{
+				if (self.vim_state.mode == vim::Mode.INSERT)
+				{
+					char[4] encoded;
+					int count = editor::utf8_encode(codepoint, &encoded[0]);
+					if (typed_len + (usz)count <= typed.len)
+					{
+						for (int i = 0; i < count; i++) typed[typed_len + (usz)i] = encoded[i];
+						typed_len += (usz)count;
+					}
+				}
 				vim::KeyEvent event = { .kind = vim::KeyKind.CHAR, .codepoint = codepoint };
 				changed = self.vim_send_key(card, event, now) || changed;
 				handled = true;
 			}
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 	}
+
+	if (self.vim_state.mode != vim::Mode.INSERT && self.vim_state.mode != vim::Mode.REPLACE
+		&& completion::completion_is_open())
+	{
+		completion::completion_close();
+	}
+	if (typed_len > 0 && self.vim_state.mode == vim::Mode.INSERT && !completion::completion_is_open())
+	{
+		String typed_text = (String)typed[0:typed_len];
+		String[] triggers = lsp::lsp_completion_triggers((String)card.path);
+		String trigger    = vim_completion_trigger(triggers, typed_text);
+		if (trigger.len > 0)
+		{
+			completion::completion_request((String)card.path, card.buffer, card.cursor, 2, trigger);
+		}
+	}
+	if (completion::completion_is_open()) completion::completion_refilter(card.buffer, card.cursor);
 
 	if (changed)
 	{

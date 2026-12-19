@@ -143,12 +143,7 @@ fn bool State.handle_event(
 	if (self.table_identity != table.identity)
 	{
 		self.table_identity = table.identity;
-		self.undo_groups.clear();
-		self.redo_groups.clear();
-		self.group_open = false;
-		self.group_start_index = 0;
-		self.capture_cancel();
-		self.last_visual_valid = false;
+		self.reset_per_card();
 	}
 	if (self.macro_recording && self.mode == Mode.NORMAL && self.is_idle_normal() && event.kind == KeyKind.CHAR
 		&& event.codepoint == 'q')
@@ -204,8 +199,16 @@ fn bool State.handle_event(
 			if (!is_undo && !self.macro_recording) self.capture_start(event);
 		}
 	}
+	bool armed_before = self.register_armed;
 	self.skip_repeat = false;
 	bool changed = self.dispatch_event_step(table, history, cursor, anchor, event, now);
+	if (armed_before && self.register_armed && self.awaiting == AwaitKind.NONE && self.pending == Pending.NONE
+		&& !self.pending_g
+		&& self.count == 0)
+	{
+		self.register_name = 0;
+		self.register_armed = false;
+	}
 	if (self.replay_depth == 0 && self.capture_active)
 	{
 		if (changed && !self.skip_repeat) self.capture_changed = true;
@@ -422,11 +425,11 @@ fn bool State.handle_await(
 		{
 			self.awaiting = AwaitKind.NONE;
 			self.text_object_around = false;
+			self.count = 0;
 			if (self.pending != Pending.NONE)
 			{
 				self.pending = Pending.NONE;
 				self.pending_count = 0;
-				self.count = 0;
 				self.register_name = 0;
 				self.register_armed = false;
 			}
@@ -438,18 +441,22 @@ fn bool State.handle_await(
 			self.text_object_around = false;
 			self.pending = Pending.NONE;
 			self.pending_count = 0;
+			self.count = 0;
 			return false;
 		}
 		int object_cp = event.codepoint;
 		bool around   = self.text_object_around;
+		int raw_count = self.take_count_raw();
+		int total     = raw_count > 0 ? raw_count : 1;
 		self.awaiting = AwaitKind.NONE;
 		self.text_object_around = false;
 		if (self.pending != Pending.NONE)
 		{
 			Pending op = self.pending;
+			if (self.pending_count > 0) total *= self.pending_count;
 			self.pending = Pending.NONE;
 			self.pending_count = 0;
-			Range range = text_object_for(table, *cursor, object_cp, around);
+			Range range = text_object_with_count(table, *cursor, object_cp, around, total);
 			if (!range.valid)
 			{
 				self.register_name = 0;
@@ -460,7 +467,7 @@ fn bool State.handle_await(
 		}
 		if (self.mode == Mode.VISUAL || self.mode == Mode.VISUAL_LINE)
 		{
-			Range range = text_object_for(table, *cursor, object_cp, around);
+			Range range = text_object_with_count(table, *cursor, object_cp, around, total);
 			if (range.valid)
 			{
 				if (range.linewise)
@@ -726,6 +733,11 @@ fn bool State.handle_visual(
 	if (key == '~') return visual_operator(self, table, history, cursor, anchor, Pending.ROT13, now);
 	if (key == 'u') return visual_operator(self, table, history, cursor, anchor, Pending.LOWER, now);
 	if (key == 'U') return visual_operator(self, table, history, cursor, anchor, Pending.UPPER, now);
+	if (key == '"')
+	{
+		self.awaiting = AwaitKind.REGISTER;
+		return false;
+	}
 	if (key == 'g')
 	{
 		self.pending_g = true;
@@ -759,7 +771,7 @@ fn bool State.handle_visual(
 		Motion motion = motion_find(table, *cursor, self.last_find_char, count, forward, self.last_find_till);
 		return self.execute_motion(table, history, cursor, anchor, motion, now);
 	}
-	if ((key == 'n' || key == 'N') && self.last_search_valid && self.search_pattern.len > 0)
+	if ((key == 'n' || key == 'N') && self.last_search_valid && self.search_pattern.len > 0 && self.search_word_mode)
 	{
 		int raw      = self.take_count_raw();
 		int count    = raw > 0 ? raw : 1;
@@ -776,6 +788,7 @@ fn bool State.handle_visual(
 	}
 	if (key == ':' || key == '/' || key == '?' || key == 'n' || key == 'N')
 	{
+		if (key == '/' || key == '?') self.clear_search_pattern();
 		self.remember_visual(table, *anchor, *cursor);
 		self.enter_normal(cursor, anchor);
 		if (key == ':')
@@ -810,7 +823,7 @@ fn bool State.handle_visual(
 			String word = search_word_at(table, *cursor, tmem);
 			if (word.len > 0)
 			{
-				self.set_search_pattern(word, forward);
+				self.set_search_pattern(word, forward, true);
 				usz target;
 				if (self.search_word_move(table, *cursor, forward, count, &target))
 				{
@@ -857,16 +870,18 @@ fn bool State.handle_normal(
 			self.request = Request.COMMAND;
 			return false;
 		case '/':
+			self.clear_search_pattern();
 			self.enter_normal(cursor, anchor);
 			self.request = Request.SEARCH_FORWARD;
 			return false;
 		case '?':
+			self.clear_search_pattern();
 			self.enter_normal(cursor, anchor);
 			self.request = Request.SEARCH_BACKWARD;
 			return false;
 		case 'n':
 		case 'N':
-			if (self.last_search_valid && self.search_pattern.len > 0)
+			if (self.last_search_valid && self.search_pattern.len > 0 && self.search_word_mode)
 			{
 				int raw      = self.take_count_raw();
 				int count    = raw > 0 ? raw : 1;
@@ -896,7 +911,7 @@ fn bool State.handle_normal(
 					String word = search_word_at(table, *cursor, tmem);
 					if (word.len > 0)
 					{
-						self.set_search_pattern(word, forward);
+						self.set_search_pattern(word, forward, true);
 						usz target;
 						if (self.search_word_move(table, *cursor, forward, count, &target))
 						{
@@ -909,34 +924,58 @@ fn bool State.handle_normal(
 				return false;
 			}
 		case 'i':
-			self.begin_group(history);
-			self.enter_insert(cursor, anchor);
-			return false;
+			{
+				int raw = self.take_count_raw();
+				self.begin_group(history);
+				self.enter_insert(cursor, anchor);
+				self.insert_repeat_count = raw > 0 ? raw : 1;
+				return false;
+			}
 		case 'a':
 			{
+				int raw  = self.take_count_raw();
 				usz line = table.line_of(*cursor);
 				usz end  = line_break(table, line);
 				if (*cursor < end) *cursor = table.next_boundary(*cursor);
 				self.begin_group(history);
 				self.enter_insert(cursor, anchor);
+				self.insert_repeat_count = raw > 0 ? raw : 1;
 				return false;
 			}
 		case 'I':
-			*cursor = line_first_nonblank(table, table.line_of(*cursor));
-			self.begin_group(history);
-			self.enter_insert(cursor, anchor);
-			return false;
+			{
+				int raw = self.take_count_raw();
+				*cursor = line_first_nonblank(table, table.line_of(*cursor));
+				self.begin_group(history);
+				self.enter_insert(cursor, anchor);
+				self.insert_repeat_count = raw > 0 ? raw : 1;
+				return false;
+			}
 		case 'A':
-			*cursor = line_break(table, table.line_of(*cursor));
-			self.begin_group(history);
-			self.enter_insert(cursor, anchor);
-			return false;
+			{
+				int raw = self.take_count_raw();
+				*cursor = line_break(table, table.line_of(*cursor));
+				self.begin_group(history);
+				self.enter_insert(cursor, anchor);
+				self.insert_repeat_count = raw > 0 ? raw : 1;
+				return false;
+			}
 		case 'o':
 			{
-				usz line = table.line_of(*cursor);
-				usz end  = line_break(table, line);
+				int raw   = self.take_count_raw();
+				int count = raw > 0 ? raw : 1;
+				usz line  = table.line_of(*cursor);
+				usz end   = line_break(table, line);
 				self.begin_group(history);
-				(void)history.replace(table, end, 0, "\n", now);
+				@pool()
+				{
+					DString out;
+					out.init(tmem, (sz)count);
+					for (int i = 0; i < count; i++) out.append_char('\n');
+					String payload = out.str_view().copy(tmem);
+					(void)history.replace(table, end, 0, payload, now);
+					out.free();
+				};
 				*cursor = end + 1;
 				if (*cursor > table.length()) *cursor = table.length();
 				*anchor = *cursor;
@@ -945,10 +984,20 @@ fn bool State.handle_normal(
 			}
 		case 'O':
 			{
+				int raw   = self.take_count_raw();
+				int count = raw > 0 ? raw : 1;
 				usz line  = table.line_of(*cursor);
 				usz start = table.line_start(line);
 				self.begin_group(history);
-				(void)history.replace(table, start, 0, "\n", now);
+				@pool()
+				{
+					DString out;
+					out.init(tmem, (sz)count);
+					for (int i = 0; i < count; i++) out.append_char('\n');
+					String payload = out.str_view().copy(tmem);
+					(void)history.replace(table, start, 0, payload, now);
+					out.free();
+				};
 				*cursor = start;
 				*anchor = *cursor;
 				self.enter_insert(cursor, anchor);
@@ -989,9 +1038,9 @@ fn bool State.handle_normal(
 		case 'S':
 			return change_lines_op(self, table, history, cursor, anchor, self.take_count(), now);
 		case 'D':
-			return delete_to_eol(self, table, history, cursor, anchor, false, now);
+			return delete_to_eol(self, table, history, cursor, anchor, false, self.take_count(), now);
 		case 'C':
-			return delete_to_eol(self, table, history, cursor, anchor, true, now);
+			return delete_to_eol(self, table, history, cursor, anchor, true, self.take_count(), now);
 		case 'Y':
 			return yank_lines_op(self, table, cursor, anchor, self.take_count());
 		case 'p':
@@ -1040,7 +1089,6 @@ fn bool State.handle_normal(
 			}
 		case '"':
 			self.awaiting = AwaitKind.REGISTER;
-			self.count = 0;
 			return false;
 		case 'f':
 		case 'F':
@@ -1129,45 +1177,58 @@ fn bool State.dispatch_event(
 	}
 	if (event.kind == KeyKind.CTRL_R && self.mode == Mode.NORMAL)
 	{
+		if (self.pending != Pending.NONE || self.pending_g)
+		{
+			self.cancel_pending_state(cursor, anchor);
+			return false;
+		}
 		int count = self.take_count();
 		self.register_name = 0;
 		self.register_armed = false;
 		self.skip_repeat = true;
 		return self.redo(table, history, cursor, anchor, count);
 	}
-	if (event.kind == KeyKind.BACKSPACE || event.kind == KeyKind.CTRL_H)
+	if (self.pending_g)
 	{
-		if (self.mode == Mode.NORMAL) return self.execute_motion(
-			table,
-			history,
-			cursor,
-			anchor,
-			motion_for_key(self, table, *cursor, 'h', 1),
-			now
-		);
-		return false;
+		return self.handle_g_prefix(table, history, cursor, anchor, event, now);
 	}
-	if (event.kind == KeyKind.LEFT || event.kind == KeyKind.RIGHT || event.kind == KeyKind.UP
+	if (event.kind == KeyKind.BACKSPACE || event.kind == KeyKind.CTRL_H || event.kind == KeyKind.LEFT
+		|| event.kind == KeyKind.RIGHT
+		|| event.kind == KeyKind.UP
 		|| event.kind == KeyKind.DOWN
 		|| event.kind == KeyKind.HOME
 		|| event.kind == KeyKind.END)
 	{
-		int motion_key = event.kind == KeyKind.LEFT
+		if (self.mode != Mode.NORMAL && self.mode != Mode.VISUAL && self.mode != Mode.VISUAL_LINE)
+		{
+			self.cancel_pending_state(cursor, anchor);
+			return false;
+		}
+		int motion_key        = event.kind == KeyKind.LEFT || event.kind == KeyKind.BACKSPACE
+			|| event.kind == KeyKind.CTRL_H
 			? 'h'
 			: (event.kind == KeyKind.RIGHT
 				? 'l'
 				: (event.kind == KeyKind.UP
 					? 'k'
 					: (event.kind == KeyKind.DOWN ? 'j' : (event.kind == KeyKind.HOME ? '0' : '$'))));
-		Motion motion  = motion_for_key(self, table, *cursor, motion_key, 1);
-		return self.execute_motion(table, history, cursor, anchor, motion, now);
+		KeyEvent motion_event = { .kind = KeyKind.CHAR, .codepoint = motion_key };
+		if (self.pending != Pending.NONE && self.mode == Mode.NORMAL)
+		{
+			return self.handle_pending(table, history, cursor, anchor, motion_event, now);
+		}
+		if (self.mode == Mode.VISUAL || self.mode == Mode.VISUAL_LINE)
+		{
+			return self.handle_visual(table, history, cursor, anchor, motion_event, now);
+		}
+		return self.handle_normal(table, history, cursor, anchor, motion_event, now);
 	}
-	if (event.kind != KeyKind.CHAR) return false;
-	int key = event.codepoint;
-	if (self.pending_g)
+	if (event.kind != KeyKind.CHAR)
 	{
-		return self.handle_g_prefix(table, history, cursor, anchor, event, now);
+		self.cancel_pending_state(cursor, anchor);
+		return false;
 	}
+	int key = event.codepoint;
 	if (key >= '1' && key <= '9')
 	{
 		self.add_digit(key - '0');

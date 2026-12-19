@@ -1501,3 +1501,492 @@ fn void test_linewise_charwise_and_counts()
 		assert(h.cursor_valid());
 	};
 }
+fn void test_ex_substitution_undo_grouping_and_utf8_cursor()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "a\nb\nc\nd");
+		defer h.destroy();
+		assert(h.send("3J"));
+		assert(h.text(tmem).compare_to("a b c\nd") == 0);
+		int count = h.state.apply_substitution(
+			&h.table,
+			&h.history,
+			&h.cursor,
+			&h.anchor,
+			{ },
+			"a b c",
+			"X",
+			false,
+			0,
+			tmem
+		);
+		assert(count == 1);
+		assert(h.text(tmem).compare_to("X\nd") == 0);
+		assert(h.send("u"));
+		assert(h.text(tmem).compare_to("a b c\nd") == 0);
+		assert(h.key(vim::KeyKind.CTRL_R));
+		assert(h.text(tmem).compare_to("X\nd") == 0);
+		assert(h.send("u"));
+		assert(h.text(tmem).compare_to("a b c\nd") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "aéx");
+		defer h.destroy();
+		(void)h.send("$");
+		assert(h.cursor == 3);
+		int count = h.state.apply_substitution(
+			&h.table,
+			&h.history,
+			&h.cursor,
+			&h.anchor,
+			{ },
+			"a",
+			"zz",
+			false,
+			0,
+			tmem
+		);
+		assert(count == 1);
+		assert(h.text(tmem).compare_to("zzéx") == 0);
+		assert(h.cursor == 2);
+		assert(h.cursor_valid());
+		assert(h.send("u"));
+		assert(h.text(tmem).compare_to("aéx") == 0);
+		assert(h.cursor_valid());
+	};
+}
+
+fn void test_counts_text_objects_registers_and_inserts()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "one two three");
+		defer h.destroy();
+		assert(h.send("d2iw"));
+		assert(h.text(tmem).compare_to(" three") == 0);
+		assert(h.state.count == 0);
+		assert(h.send("x"));
+		assert(h.text(tmem).compare_to("three") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "one two three");
+		defer h.destroy();
+		assert(h.send("2diw"));
+		assert(h.text(tmem).compare_to(" three") == 0);
+		assert(h.state.count == 0);
+		assert(h.send("x"));
+		assert(h.text(tmem).compare_to("three") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.send("\"ayl");
+		assert(h.send("2\"aP"));
+		assert(h.state.count == 0);
+		assert(h.text(tmem).compare_to("aaabc") == 0);
+		assert(h.send("x"));
+		assert(h.text(tmem).compare_to("aabc") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcd\nefgh\nijkl");
+		defer h.destroy();
+		assert(h.send("2D"));
+		assert(h.state.count == 0);
+		assert(h.text(tmem).compare_to("\nijkl") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcd\nefgh\nijkl");
+		defer h.destroy();
+		(void)h.send("ll");
+		assert(h.send("2C"));
+		assert(h.state.count == 0);
+		assert(h.state.mode == Mode.INSERT);
+		(void)h.type_text("X");
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.text(tmem).compare_to("abX\nijkl") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.send("3i");
+		(void)h.type_text("XY");
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.text(tmem).compare_to("XYXYXYabc") == 0);
+		assert(h.state.mode == Mode.NORMAL);
+		assert(h.state.count == 0);
+		assert(h.send("u"));
+		assert(h.text(tmem).compare_to("abc") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "x");
+		defer h.destroy();
+		(void)h.send("iA");
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.text(tmem).compare_to("Ax") == 0);
+		(void)h.send("0");
+		assert(h.send("3."));
+		assert(h.text(tmem).compare_to("AAAAx") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.send("2o");
+		assert(h.text(tmem).compare_to("abc\n\n") == 0);
+		(void)h.type_text("X");
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.text(tmem).compare_to("abc\nX\n") == 0);
+		assert(h.state.count == 0);
+		assert(h.cursor_valid());
+	};
+}
+
+fn void test_visual_register_blank_line_paste_and_arming()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.send("vl\"ad");
+		assert(h.state.mode == Mode.NORMAL);
+		assert(h.text(tmem).compare_to("c") == 0);
+		assert(h.state.named[0].valid);
+		assert(h.state.named[0].text.compare_to("ab") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "a\n\nb");
+		defer h.destroy();
+		(void)h.send("jyy");
+		assert(h.state.register_valid && h.state.register_linewise);
+		assert(h.state.register_text.len == 0);
+		assert(h.send("p"));
+		assert(h.text(tmem).compare_to("a\n\n\nb") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "a\n\nb");
+		defer h.destroy();
+		(void)h.send("jdd");
+		assert(h.text(tmem).compare_to("a\nb") == 0);
+		assert(h.send("P"));
+		assert(h.text(tmem).compare_to("a\n\nb") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "a\nb");
+		defer h.destroy();
+		vim_test_helpers::test_clipboard_reset();
+		vim_test_helpers::test_clipboard_enable(&h.state);
+		vim_test_helpers::test_clipboard_set("\n");
+		bool linewise;
+		bool valid;
+		String clip = h.state.read_register('+', tmem, &linewise, &valid);
+		assert(valid && linewise && clip.len == 0);
+		assert(h.send("\"+p"));
+		assert(h.text(tmem).compare_to("a\n\nb") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "a\nb");
+		defer h.destroy();
+		(void)h.send("\"ayy");
+		(void)h.send("\"bJ");
+		assert(h.text(tmem).compare_to("a b") == 0);
+		assert(h.state.register_name == 0 && !h.state.register_armed);
+		assert(h.send("p"));
+		assert(h.text(tmem).compare_to("a b\na") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.send("\"ayl");
+		(void)h.send("\"b~");
+		assert(h.text(tmem).compare_to("Abc") == 0);
+		assert(h.state.register_name == 0 && !h.state.register_armed);
+		assert(h.send("p"));
+		assert(h.text(tmem).compare_to("Abac") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "a\n\nb");
+		defer h.destroy();
+		(void)h.send("\"ayy");
+		(void)h.send("j");
+		(void)h.send("\"bx");
+		(void)h.send("\"bD");
+		assert(h.state.register_name == 0 && !h.state.register_armed);
+		assert(h.send("p"));
+		assert(h.text(tmem).compare_to("a\n\na\nb") == 0);
+		assert(h.cursor_valid());
+	};
+}
+
+fn void test_replace_restore_and_tab_overwrite()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.press('R');
+		(void)h.type_text("12");
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		assert(h.text(tmem).compare_to("1bc") == 0);
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.state.mode == Mode.NORMAL);
+		assert(h.text(tmem).compare_to("1bc") == 0);
+		assert(h.cursor == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.press('R');
+		(void)h.type_text("12");
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		assert(h.text(tmem).compare_to("abc") == 0);
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.cursor == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		(void)h.press('R');
+		(void)h.key(vim::KeyKind.TAB);
+		(void)h.key(vim::KeyKind.TAB);
+		assert(h.text(tmem).compare_to("\t\tcdef") == 0);
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.state.mode == Mode.NORMAL);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abc");
+		defer h.destroy();
+		(void)h.send("ll");
+		(void)h.press('R');
+		(void)h.type_text("XY");
+		assert(h.text(tmem).compare_to("abXY") == 0);
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		assert(h.text(tmem).compare_to("abX") == 0);
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		assert(h.text(tmem).compare_to("abc") == 0);
+		(void)h.key(vim::KeyKind.ESC);
+		assert(h.cursor_valid());
+	};
+}
+
+fn void test_pending_special_keys_and_table_switch()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		(void)h.send("ll");
+		(void)h.press('d');
+		assert(h.state.pending == Pending.DELETE);
+		(void)h.key(vim::KeyKind.LEFT);
+		assert(h.state.pending == Pending.NONE);
+		assert(h.text(tmem).compare_to("acdef") == 0);
+		assert(h.send("x"));
+		assert(h.text(tmem).compare_to("adef") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		(void)h.send("ll");
+		(void)h.press('d');
+		(void)h.press('g');
+		assert(h.state.pending_g);
+		(void)h.key(vim::KeyKind.LEFT);
+		assert(h.state.pending == Pending.NONE && !h.state.pending_g);
+		assert(h.text(tmem).compare_to("abcdef") == 0);
+		assert(h.send("x"));
+		assert(h.text(tmem).compare_to("abdef") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		(void)h.send("lll");
+		(void)h.press('d');
+		(void)h.key(vim::KeyKind.END);
+		assert(h.text(tmem).compare_to("abc") == 0);
+		assert(h.state.pending == Pending.NONE);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		(void)h.send("lll");
+		(void)h.press('d');
+		(void)h.key(vim::KeyKind.BACKSPACE);
+		assert(h.text(tmem).compare_to("abdef") == 0);
+		assert(h.state.pending == Pending.NONE);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		State s;
+		s.init(mem);
+		defer s.destroy();
+		PieceTable t1;
+		t1.init_from_buffer(tmem, "abc");
+		History h1;
+		h1.init(mem);
+		PieceTable t2;
+		t2.init_from_buffer(tmem, "xyz");
+		History h2;
+		h2.init(mem);
+		usz cursor = 0;
+		usz anchor = 0;
+		(void)s.handle(&t1, &h1, &cursor, &anchor, 'w', 0);
+		assert(s.table_identity == t1.identity);
+		s.mode = Mode.INSERT;
+		s.pending = Pending.DELETE;
+		s.pending_g = true;
+		s.awaiting = AwaitKind.REGISTER;
+		s.register_name = 'b';
+		s.register_armed = true;
+		s.count = 3;
+		cursor = 0;
+		anchor = 0;
+		KeyEvent event = { .kind = KeyKind.CHAR, .codepoint = 'x' };
+		assert(s.handle_event(&t2, &h2, &cursor, &anchor, event, 0));
+		assert(t2.slice(0, t2.length(), tmem).compare_to("yz") == 0);
+		assert(s.mode == Mode.NORMAL);
+		assert(s.pending == Pending.NONE);
+		assert(!s.pending_g);
+		assert(s.awaiting == AwaitKind.NONE);
+		assert(!s.register_armed);
+		assert(s.register_name == 0);
+		assert(s.count == 0);
+		s.destroy();
+		h1.free();
+		h2.free();
+		t1.destroy();
+		t2.destroy();
+	};
+}
+
+fn void test_adjacent_find_operators()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		assert(h.send("dtb"));
+		assert(h.text(tmem).compare_to("bcdef") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		assert(h.send("dfb"));
+		assert(h.text(tmem).compare_to("cdef") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		(void)h.send("l");
+		assert(h.send("dTa"));
+		assert(h.text(tmem).compare_to("acdef") == 0);
+		assert(h.cursor_valid());
+	};
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "abcdef");
+		defer h.destroy();
+		(void)h.send("l");
+		assert(h.send("dFa"));
+		assert(h.text(tmem).compare_to("cdef") == 0);
+		assert(h.cursor_valid());
+	};
+}
+
+fn void test_search_repeat_word_mode_and_requests()
+{
+	@pool()
+	{
+		Harness h;
+		h.init(mem, "old new old new");
+		defer h.destroy();
+		(void)h.send("*");
+		assert(h.state.search_word_mode);
+		assert(h.cursor == 8);
+		h.state.set_search_pattern("new", true, false);
+		assert(!h.state.search_word_mode);
+		usz before = h.cursor;
+		(void)h.send("n");
+		assert(h.cursor == before);
+		assert(h.state.take_request() == Request.SEARCH_NEXT);
+		(void)h.send("/");
+		assert(h.state.take_request() == Request.SEARCH_FORWARD);
+		assert(!h.state.last_search_valid);
+		assert(h.state.search_pattern.len == 0);
+		assert(h.cursor_valid());
+	};
+}

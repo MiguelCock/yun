@@ -412,11 +412,16 @@ fn bool delete_to_eol(
 	usz* cursor,
 	usz* anchor,
 	bool change,
+	int count,
 	double now
 )
 {
-	usz line = table.line_of(*cursor);
-	usz end  = line_break(table, line);
+	if (count < 1) count = 1;
+	usz line      = table.line_of(*cursor);
+	usz last_line = table.line_count() > 0 ? table.line_count() - 1 : 0;
+	usz target    = line + (usz)(count - 1);
+	if (target > last_line) target = last_line;
+	usz end = line_break(table, target);
 	if (*cursor >= end)
 	{
 		if (change)
@@ -646,7 +651,7 @@ fn bool paste_op(
 		bool linewise;
 		bool valid;
 		String payload = state.read_register(reg, tmem, &linewise, &valid);
-		if (valid && payload.len > 0)
+		if (valid && (payload.len > 0 || linewise))
 		{
 			DString joined;
 			joined.init(tmem, (sz)(payload.len * (usz)count + (usz)count + 8));

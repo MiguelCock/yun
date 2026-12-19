@@ -1,5 +1,7 @@
 module yun::vim_command @test;
 
+import yun::test_support;
+
 fn void test_parse_commands()
 {
 	@pool()
@@ -154,4 +156,55 @@ fn void test_command_line_cursor_editing()
 	assert(line.text_view().len == 0);
 	assert(line.cursor == 0);
 	line.destroy();
+}
+fn void test_command_line_completion()
+{
+	@pool()
+	{
+		CommandLine line;
+		line.init(mem);
+		defer line.destroy();
+		line.show();
+		line.set_text("w");
+		line.complete();
+		assert(line.text_view().compare_to("write") == 0);
+		line.set_text("q");
+		line.complete();
+		assert(line.text_view().compare_to("quit") == 0);
+		line.set_text("e");
+		line.complete();
+		assert(line.text_view().compare_to("edit") == 0);
+		line.set_text("s");
+		line.complete();
+		assert(line.text_view().compare_to("substitute") == 0);
+		line.set_text("wq");
+		line.complete();
+		assert(line.text_view().compare_to("wq") == 0);
+		line.set_text("unknown");
+		line.complete();
+		assert(line.text_view().compare_to("unknown") == 0);
+
+		test_support::TempDir dir = test_support::temp_dir(tmem, "vim-command-complete");
+		defer test_support::temp_dir_cleanup(&dir);
+		(void)dir.write_text(tmem, "alpha.txt", "a");
+		(void)dir.write_text(tmem, "alpine.txt", "b");
+		(void)dir.write_text(tmem, "beta.txt", "c");
+		(void)dir.make_dir(tmem, "adir");
+		String input = string::format(tmem, "e %s/al", (String)dir.path);
+		line.set_text(input);
+		line.complete();
+		String expected = string::format(tmem, "e %s/alpha.txt", (String)dir.path);
+		assert(line.text_view().compare_to(expected) == 0);
+		assert(line.cursor == line.len);
+
+		input = string::format(tmem, "w %s/a", (String)dir.path);
+		line.set_text(input);
+		line.complete();
+		expected = string::format(tmem, "w %s/adir/", (String)dir.path);
+		assert(line.text_view().compare_to(expected) == 0);
+
+		line.set_text("s/old/new/g");
+		line.complete();
+		assert(line.text_view().compare_to("s/old/new/g") == 0);
+	};
 }

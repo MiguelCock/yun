@@ -140,6 +140,36 @@ fn Range text_object_word(PieceTable* table, usz cursor, bool around, bool big_w
 	return range_make(p, end, false);
 }
 
+fn bool word_object_space(PieceTable* table, usz offset)
+{
+	return input::word_class(table.byte_at(offset)) == input::WordClass.SPACE;
+}
+
+fn Range text_object_word_count(PieceTable* table, usz cursor, bool around, bool big_word, int count)
+{
+	Range range = text_object_word(table, cursor, around, big_word);
+	if (!range.valid || count <= 1) return range;
+	usz len = table.length();
+	for (int i = 1; i < count; i++)
+	{
+		usz p = range.end;
+		while (p < len && word_object_space(table, p)) p = table.next_boundary(p);
+		if (p >= len) break;
+		usz start;
+		usz end;
+		if (!word_object_span(table, p, big_word, &start, &end)) break;
+		(void)start;
+		if (around)
+		{
+			usz q = end;
+			while (q < len && word_object_space(table, q)) q = table.next_boundary(q);
+			if (q > end) end = q;
+		}
+		range.end = end;
+	}
+	return range;
+}
+
 fn bool bracket_pair_for(char c, char* out_open, char* out_close)
 {
 	switch (c)
@@ -377,6 +407,13 @@ fn Range text_object_quote(PieceTable* table, usz cursor, int quote_cp, bool aro
 	if (around) return range_make(open, table.next_boundary(close), false);
 	usz inner_start = table.next_boundary(open);
 	return range_make(inner_start, close, false);
+}
+
+fn Range text_object_with_count(PieceTable* table, usz cursor, int object_cp, bool around, int count)
+{
+	if (object_cp == 'w') return text_object_word_count(table, cursor, around, false, count);
+	if (object_cp == 'W') return text_object_word_count(table, cursor, around, true, count);
+	return text_object_for(table, cursor, object_cp, around);
 }
 
 fn Range text_object_for(PieceTable* table, usz cursor, int object_cp, bool around)

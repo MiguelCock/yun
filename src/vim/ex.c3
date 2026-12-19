@@ -297,3 +297,28 @@ fn int ex_substitute(
 	*cursor = clamp_normal_cursor(table, *cursor);
 	return count;
 }
+fn int State.apply_substitution(
+	&self,
+	PieceTable* table,
+	History* history,
+	usz* cursor,
+	usz* anchor,
+	ExRange range,
+	String pattern,
+	String replacement,
+	bool global,
+	double now,
+	Allocator allocator
+)
+{
+	self.begin_group(history);
+	int count = ex_substitute(table, history, cursor, range, pattern, replacement, global, now, allocator);
+	self.end_group(history);
+	if (count > 0)
+	{
+		self.capture_cancel();
+		self.enter_normal(cursor, anchor);
+		self.skip_repeat = true;
+	}
+	return count;
+}

@@ -177,7 +177,7 @@ fn String State.read_register(&self, int name, Allocator allocator, bool* out_li
 				linewise = true;
 				clip = clip[0:clip.len - 1].copy(allocator);
 			}
-			if (clip.len == 0) return "";
+			if (clip.len == 0 && !linewise) return "";
 			*out_linewise = linewise;
 			*out_valid = true;
 			return clip;

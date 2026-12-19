@@ -45,6 +45,10 @@ fn usz clamp_normal_cursor(PieceTable* table, usz cursor)
 	usz line = table.line_of(cursor);
 	usz last = line_last(table, line);
 	if (cursor > last) cursor = last;
+	if (cursor > 0 && cursor < len && (((int)table.byte_at(cursor)) & 0xC0) == 0x80)
+	{
+		cursor = table.prev_boundary(cursor);
+	}
 	return cursor;
 }
 
@@ -377,7 +381,6 @@ fn usz motion_find_char(PieceTable* table, usz cursor, int target_cp, int count,
 					if (till)
 					{
 						usz stop = pos > start ? table.prev_boundary(pos - 1) : start;
-						if (stop == cursor) return cursor;
 						*found = true;
 						return stop;
 					}
@@ -405,7 +408,6 @@ fn usz motion_find_char(PieceTable* table, usz cursor, int target_cp, int count,
 				{
 					usz stop = table.next_boundary(pos);
 					if (stop > end) stop = end;
-					if (stop == cursor) return cursor;
 					*found = true;
 					return stop;
 				}

@@ -2,12 +2,21 @@ module yun::vim;
 
 import yun::text;
 
-fn void State.set_search_pattern(&self, String pattern, bool forward)
+fn void State.set_search_pattern(&self, String pattern, bool forward, bool word_mode)
 {
 	if (self.search_pattern.len) self.search_pattern.free(self.allocator);
 	self.search_pattern = pattern.len > 0 ? pattern.copy(self.allocator) : "";
 	self.search_forward = forward;
+	self.search_word_mode = word_mode && pattern.len > 0;
 	self.last_search_valid = pattern.len > 0;
+}
+
+fn void State.clear_search_pattern(&self)
+{
+	if (self.search_pattern.len) self.search_pattern.free(self.allocator);
+	self.search_pattern = "";
+	self.last_search_valid = false;
+	self.search_word_mode = false;
 }
 
 fn bool search_keyword_char(char c)

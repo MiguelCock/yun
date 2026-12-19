@@ -45,6 +45,35 @@ fn bool insert_text(
 	return true;
 }
 
+fn bool replace_char_text(
+	State* state,
+	PieceTable* table,
+	History* history,
+	usz* cursor,
+	usz* anchor,
+	String text,
+	double now
+)
+{
+	usz line        = table.line_of(*cursor);
+	usz end         = line_break(table, line);
+	usz removed_len = 0;
+	String removed  = "";
+	if (*cursor < end)
+	{
+		usz next = table.next_boundary(*cursor);
+		if (next > end) next = end;
+		removed_len = next - *cursor;
+		if (removed_len > 0) removed = table.slice(*cursor, removed_len, state.allocator);
+	}
+	state.replace_edits.push({ .offset = *cursor, .text = removed, .inserted_len = text.len });
+	(void)history.replace(table, *cursor, removed_len, text, now);
+	*cursor += text.len;
+	if (*cursor > table.length()) *cursor = table.length();
+	*anchor = *cursor;
+	return true;
+}
+
 fn bool insert_delete_word_back(State* state, PieceTable* table, History* history, usz* cursor, usz* anchor, double now)
 {
 	if (*cursor == 0) return false;
@@ -130,6 +159,10 @@ fn bool insert_handle(
 	double now
 )
 {
+	if (state.mode == Mode.INSERT && event.kind != KeyKind.ESC && !state.insert_replaying)
+	{
+		state.insert_replay_events.push(event);
+	}
 	if (state.awaiting == AwaitKind.INSERT_REGISTER)
 	{
 		if (event.kind == KeyKind.CHAR)
@@ -142,6 +175,21 @@ fn bool insert_handle(
 	}
 	if (event.kind == KeyKind.ESC)
 	{
+		if (state.mode == Mode.INSERT && state.insert_repeat_count > 1 && state.insert_replay_events.len() > 0)
+		{
+			int repeats = state.insert_repeat_count;
+			bool saved  = state.insert_replaying;
+			state.insert_replaying = true;
+			for (int r = 1; r < repeats; r++)
+			{
+				for (sz i = 0; i < state.insert_replay_events.len(); i++)
+				{
+					KeyEvent replay_event = state.insert_replay_events[i];
+					(void)insert_handle(state, table, history, cursor, anchor, replay_event, now);
+				}
+			}
+			state.insert_replaying = saved;
+		}
 		usz line = table.line_of(*cursor);
 		if (*cursor > table.line_start(line))
 		{
@@ -157,23 +205,7 @@ fn bool insert_handle(
 		String text = (String)encoded[0:(usz)n];
 		if (state.mode == Mode.REPLACE)
 		{
-			usz line = table.line_of(*cursor);
-			usz end  = line_break(table, line);
-			if (*cursor < end)
-			{
-				usz next = table.next_boundary(*cursor);
-				if (next > end) next = end;
-				(void)history.replace(table, *cursor, next - *cursor, text, now);
-				*cursor += (usz)n;
-			}
-			else
-			{
-				(void)history.replace(table, *cursor, 0, text, now);
-				*cursor += (usz)n;
-			}
-			if (*cursor > table.length()) *cursor = table.length();
-			*anchor = *cursor;
-			return true;
+			return replace_char_text(state, table, history, cursor, anchor, text, now);
 		}
 		return insert_text(state, table, history, cursor, anchor, text, now);
 	}
@@ -183,6 +215,10 @@ fn bool insert_handle(
 	}
 	if (event.kind == KeyKind.TAB)
 	{
+		if (state.mode == Mode.REPLACE)
+		{
+			return replace_char_text(state, table, history, cursor, anchor, "\t", now);
+		}
 		return insert_text(state, table, history, cursor, anchor, "\t", now);
 	}
 	if (event.kind == KeyKind.CTRL_R)
@@ -194,6 +230,16 @@ fn bool insert_handle(
 	{
 		if (state.mode == Mode.REPLACE)
 		{
+			if (state.replace_edits.len() > 0)
+			{
+				ReplaceEdit edit = state.replace_edits[state.replace_edits.len() - 1];
+				(void)state.replace_edits.pop();
+				(void)history.replace(table, edit.offset, edit.inserted_len, edit.text, now);
+				*cursor = edit.offset > table.length() ? table.length() : edit.offset;
+				*anchor = *cursor;
+				if (edit.text.len) edit.text.free(state.allocator);
+				return true;
+			}
 			if (*cursor == 0) return false;
 			*cursor = table.prev_boundary(*cursor - 1);
 			*anchor = *cursor;
