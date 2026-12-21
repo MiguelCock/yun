@@ -87,7 +87,7 @@ fn void Notifier.draw(&self)
 		@pool()
 		{
 			float size           = (float)ui::tpx(NOTICE_HEIGHT - 8);
-			float width          = rl::measure_text_ex(
+			float width          = ui::measure_text_ex(
 				ui::font(),
 				notice.text.zstr_tcopy(),
 				size,
@@ -102,7 +102,7 @@ fn void Notifier.draw(&self)
 			style.border = t.panel_border;
 			style.shadow_enabled = false;
 			ui::panel_draw({ .x = x, .y = y, .width = width, .height = (float)height }, style);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				notice.text.zstr_tcopy(),
 				{ x + (float)ui::px(8), (float)(y + ui::px(4)) },

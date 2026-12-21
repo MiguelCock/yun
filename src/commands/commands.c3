@@ -21,6 +21,19 @@ fn String command_group(CommandId id)
 		case CommandId.TOGGLE_CONSOLE:
 		case CommandId.CONSOLE_RUN_PROFILE:
 			return "Console";
+		case CommandId.AI_INLINE_TRIGGER:
+		case CommandId.AI_INLINE_ACCEPT:
+		case CommandId.AI_INLINE_ACCEPT_WORD:
+		case CommandId.AI_INLINE_REJECT:
+		case CommandId.AI_TOGGLE_PANEL:
+		case CommandId.AI_STOP:
+		case CommandId.AI_NEW_SESSION:
+		case CommandId.AI_QUICK_EXPLAIN:
+		case CommandId.AI_QUICK_FIX:
+		case CommandId.AI_QUICK_REFACTOR:
+		case CommandId.AI_QUICK_ADD_TESTS:
+		case CommandId.AI_QUICK_DOCUMENT:
+			return "AI";
 		default:
 			break;
 	}
@@ -104,6 +117,7 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.CONSOLE_WORD_RIGHT:
 		case CommandId.CONSOLE_DELETE_WORD_BACK:
 		case CommandId.CONSOLE_DELETE_WORD_FORWARD:
+		case CommandId.CONSOLE_FOCUS_PATH:
 		case CommandId.QUIT:
 			return true;
 		case CommandId.GO_TO_DEFINITION:
@@ -144,6 +158,15 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.LINE_END:
 		case CommandId.PAGE_UP:
 		case CommandId.PAGE_DOWN:
+		case CommandId.DOCUMENT_START:
+		case CommandId.DOCUMENT_END:
+		case CommandId.MOVE_LINE_UP:
+		case CommandId.MOVE_LINE_DOWN:
+		case CommandId.DUPLICATE_LINE:
+		case CommandId.DELETE_LINE:
+		case CommandId.TOGGLE_COMMENT:
+		case CommandId.TOGGLE_BLOCK_COMMENT:
+		case CommandId.JOIN_LINES:
 		case CommandId.EXIT_EDITOR:
 		case CommandId.COMPLETION_NEXT:
 		case CommandId.COMPLETION_PREV:
@@ -211,5 +234,19 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 			return has_project;
 		case CommandId.TOGGLE_PREVIEW:
 			return has_buffer;
+		case CommandId.AI_INLINE_TRIGGER:
+		case CommandId.AI_INLINE_ACCEPT:
+		case CommandId.AI_INLINE_ACCEPT_WORD:
+		case CommandId.AI_INLINE_REJECT:
+		case CommandId.AI_QUICK_EXPLAIN:
+		case CommandId.AI_QUICK_FIX:
+		case CommandId.AI_QUICK_REFACTOR:
+		case CommandId.AI_QUICK_ADD_TESTS:
+		case CommandId.AI_QUICK_DOCUMENT:
+			return has_buffer;
+		case CommandId.AI_TOGGLE_PANEL:
+		case CommandId.AI_STOP:
+		case CommandId.AI_NEW_SESSION:
+			return true;
 	}
 }

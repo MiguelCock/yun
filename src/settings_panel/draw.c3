@@ -136,7 +136,7 @@ fn void draw_section_header(RLFont font, Rect header, String label, icons::IconK
 	Theme* t        = theme::current();
 	RLColor color   = section_header_color(t);
 	float text_size = (float)ui::tpx(22);
-	float icon_size = icons::icon_size(18);
+	float icon_size = icons::icon_size(20);
 	float pad_x     = (float)ui::px(show_icon ? 12 : 4);
 	float text_x    = header.x + pad_x;
 	if (show_icon)
@@ -677,7 +677,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		ui::ButtonStyle button = nav_button_style(active);
 		RLColor text_color     = ui::button_text_color(state, button);
 		ui::button_surface(pr, state, button);
-		float icon_size = icons::icon_size(16);
+		float icon_size = icons::icon_size(18);
 		icons::draw(
 			page_icon((settings::SettingPage)i),
 			{

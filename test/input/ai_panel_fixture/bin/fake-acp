@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+import json
+import sys
+
+config = [
+    {
+        "id": "model",
+        "name": "Model",
+        "description": "Active ACP model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "opencode-go/deepseek-v4.1-flash",
+        "options": [
+            {
+                "value": "opencode-go/deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "description": "OpenCode Go fast model",
+            },
+            {
+                "value": "opencode-go/deepseek-v4.1-reasoner",
+                "name": "DeepSeek V4.1 Reasoner",
+                "description": "OpenCode Go reasoning model",
+            },
+        ],
+    },
+    {
+        "id": "effort",
+        "name": "Effort",
+        "description": "Reasoning effort",
+        "category": "reasoning",
+        "type": "select",
+        "currentValue": "high",
+        "options": [
+            {"value": "low", "name": "Low", "description": "Fast responses"},
+            {"value": "medium", "name": "Medium", "description": "Balanced effort"},
+            {"value": "high", "name": "High", "description": "Deep reasoning"},
+        ],
+    },
+    {
+        "id": "mode",
+        "name": "Mode",
+        "description": "ACP agent mode",
+        "category": "mode",
+        "type": "select",
+        "currentValue": "build",
+        "options": [
+            {"value": "build", "name": "Build", "description": "Implement changes"},
+            {"value": "plan", "name": "Plan", "description": "Plan only"},
+        ],
+    },
+]
+
+commands = [
+    {"name": "compact", "description": "Compact the current session context", "input": {"hint": "[focus]"}},
+    {"name": "init", "description": "Analyze the project and write guidance"},
+    {"name": "review", "description": "Review the current diff", "input": {"hint": "[path]"}},
+]
+
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def update(session_id, payload):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session_id, "update": payload}})
+
+
+def find_option(config_id):
+    for option in config:
+        if option["id"] == config_id:
+            return option
+    return None
+
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        message = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    method = message.get("method")
+    request_id = message.get("id")
+    if method == "initialize":
+        send(
+            {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "result": {
+                    "protocolVersion": 1,
+                    "agentCapabilities": {"loadSession": True},
+                    "agentInfo": {"name": "fake-acp", "title": "Fake ACP", "version": "1"},
+                },
+            }
+        )
+    elif method == "session/new":
+        session_id = "fake-session-1"
+        send({"jsonrpc": "2.0", "id": request_id, "result": {"sessionId": session_id, "configOptions": config}})
+        update(
+            session_id,
+            {"sessionUpdate": "available_commands_update", "availableCommands": commands},
+        )
+    elif method == "session/load":
+        session_id = message.get("params", {}).get("sessionId", "fake-session-1")
+        send({"jsonrpc": "2.0", "id": request_id, "result": {"configOptions": config}})
+        update(
+            session_id,
+            {"sessionUpdate": "available_commands_update", "availableCommands": commands},
+        )
+    elif method == "session/prompt":
+        params = message.get("params", {})
+        session_id = params.get("sessionId", "fake-session-1")
+        text = "".join(block.get("text", "") for block in params.get("prompt", []))
+        update(
+            session_id,
+            {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                    "type": "text",
+                    "text": "### Fake ACP reply\n\nEcho: **" + text + "**\n\n- `rich` transcript\n> ANSI \x1b[32mgreen\x1b[0m\n",
+                },
+            },
+        )
+        send({"jsonrpc": "2.0", "id": request_id, "result": {"stopReason": "end_turn"}})
+    elif method == "session/set_config_option":
+        params = message.get("params", {})
+        option = find_option(params.get("configId", ""))
+        if option is not None:
+            option["currentValue"] = params.get("value", option["currentValue"])
+        session_id = params.get("sessionId", "fake-session-1")
+        send({"jsonrpc": "2.0", "id": request_id, "result": {"configOptions": config}})
+        update(session_id, {"sessionUpdate": "config_option_update", "configOptions": config})
+    elif method == "session/cancel":
+        pass

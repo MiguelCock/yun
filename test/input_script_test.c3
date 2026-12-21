@@ -1,9 +1,12 @@
 module yun @test;
 
 import raylib6::rl;
+import std::collections::list;
 import std::collections::object;
 import std::encoding::json;
 import std::io::path;
+import std::os::env;
+import std::thread;
 import yun::browser;
 import yun::canvas;
 import yun::commands;
@@ -13,12 +16,14 @@ import yun::console;
 import yun::git;
 import yun::input;
 import yun::keymap;
+import yun::notify;
 import yun::palette;
 import yun::project;
 import yun::prompt;
 import yun::search;
 import yun::settings;
 import yun::test_support;
+import yun::text;
 import yun::topbar;
 
 struct BadScript
@@ -141,6 +146,9 @@ fn void test_input_script_parse_errors()
 			{ .source = "assert state nope x\n", .needle = "unknown state key" },
 			{ .source = "assert state cards x\n", .needle = "must be an integer" },
 			{ .source = "assert state zoom x\n", .needle = "finite number" },
+			{ .source = "assert state focused_dirty maybe\n", .needle = "on or off" },
+			{ .source = "assert content\n", .needle = "requires text" },
+			{ .source = "assert content \"unterminated\n", .needle = "unterminated quoted content" },
 			{ .source = "assert bogus x\n", .needle = "unknown assert kind" },
 			{ .source = "quit now\n", .needle = "no arguments" },
 		};
@@ -250,6 +258,9 @@ fn void test_input_script_assertions()
 {
 	@pool()
 	{
+		PieceTable buffer;
+		buffer.init_from_buffer(tmem, "hello world");
+		defer buffer.destroy();
 		VisualSnapshot snap = {
 			.name = "snapshot",
 			.index = 0,
@@ -278,6 +289,16 @@ fn void test_input_script_assertions()
 			.vim_command_open = false,
 			.context_menu_open = true,
 			.notifications = 0,
+			.focused_dirty = true,
+			.findbar_open = true,
+			.find_query = "hello",
+			.find_replace = "hi",
+			.find_replace_field = true,
+			.find_current = 0,
+			.find_total = 1,
+			.find_capped = false,
+			.has_focused_buffer = true,
+			.focused_buffer = &buffer,
 			.skin_image_scope = "selected",
 			.skin_app_image = false,
 			.skin_card_image = false,
@@ -302,6 +323,14 @@ fn void test_input_script_assertions()
 			"assert state folders 1\n"
 			"assert state notifications 0\n"
 			"assert state zoom 1.25\n"
+			"assert state focused_dirty on\n"
+			"assert state findbar_open on\n"
+			"assert state find_query hello\n"
+			"assert state find_replace hi\n"
+			"assert state find_replace_field on\n"
+			"assert state find_current 0\n"
+			"assert state find_total 1\n"
+			"assert content \"hello world\"\n"
 			"assert overlay context-menu on\n";
 		InputScriptParseResult good = input_script_parse(tmem, good_source);
 		defer good.script.destroy();
@@ -326,6 +355,13 @@ fn void test_input_script_assertions()
 			"assert state selected_count 2\n"
 			"assert state zoom 2.0\n"
 			"assert state topbar_position top\n"
+			"assert state focused_dirty off\n"
+			"assert state findbar_open off\n"
+			"assert state find_query nope\n"
+			"assert state find_replace nope\n"
+			"assert state find_replace_field off\n"
+			"assert state find_total 2\n"
+			"assert content \"nope\"\n"
 			"assert overlay context-menu off\n";
 		InputScriptParseResult bad = input_script_parse(tmem, bad_source);
 		defer bad.script.destroy();
@@ -527,6 +563,50 @@ fn void test_input_script_multi_select_asset_parses()
 			) == 0) saw_selected_count = true;
 		}
 		assert(saw_mouse_right && saw_shift && saw_ctrl && saw_snapshot && saw_selected_count);
+	};
+}
+
+fn void test_input_script_find_replace_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/find_replace.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_query              = false;
+		bool saw_replace            = false;
+		bool saw_replaced_content   = false;
+		bool saw_undone_content     = false;
+		bool saw_dirty              = false;
+		bool saw_next_after_replace = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"find_query"
+			) == 0 && cmd.value.compare_to("hello") == 0) saw_query = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"find_replace"
+			) == 0 && cmd.value.compare_to("hi") == 0) saw_replace = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"focused_dirty"
+			) == 0 && cmd.value.compare_to("on") == 0) saw_dirty = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"find_current"
+			) == 0 && cmd.value.compare_to("1") == 0) saw_next_after_replace = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT && cmd.text.compare_to(
+				"# hi\n\nhello again\n\nhello once more\n"
+			) == 0) saw_replaced_content = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT && cmd.text.compare_to(
+				"# hello\n\nhello again\n\nhello once more\n"
+			) == 0) saw_undone_content = true;
+		}
+		assert(saw_query && saw_replace && saw_replaced_content && saw_undone_content && saw_dirty);
+		assert(saw_next_after_replace);
 	};
 }
 fn void test_input_script_topbar_focus_asset_parses()
@@ -800,5 +880,300 @@ fn void test_topbar_overlay_toggle_commands()
 		search.open = true;
 		run_command(commands::CommandId.SEARCH_REPLACE_PROJECT, &app);
 		assert(!search.open);
+	};
+}
+fn void test_input_script_console_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/console.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_console     = false;
+		bool saw_snapshot    = false;
+		bool saw_focus_path  = false;
+		bool saw_replacement = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_OVERLAY && cmd.name.compare_to(
+				"console"
+			) == 0) saw_console = true;
+			if (cmd.kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN && cmd.key == rl::RLKeyboardKey.L
+				&& cmd.mods == (input::INPUT_MOD_CTRL | input::INPUT_MOD_SHIFT))
+			{
+				saw_focus_path = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.TYPE && cmd.text.compare_to("missing-dir") == 0)
+			{
+				saw_replacement = true;
+			}
+		}
+		assert(saw_console && saw_snapshot && saw_focus_path && saw_replacement);
+	};
+}
+fn void test_run_profile_fresh_pty_terminal()
+{
+	$if env::WIN32:
+		test_support::skip("run_profile fresh PTY test uses a POSIX fake shell");
+		return;
+	$endif
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "run-profile-fresh-pty");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path fake = tmp.write_text(
+			tmem,
+			"fake-shell",
+			"#!/bin/sh\nprintf 'shell-ready\\n'\nIFS= read -r line\nprintf 'PROFILE:%s\\n' \"$line\"\nsleep 5\n"
+		);
+		assert(test_support::chmod_path((String)fake, 0x1ED) == 0);
+		console::ConsoleSettings settings = console::settings();
+		settings.pty = true;
+		settings.shell = (String)fake;
+		console::set_settings(settings);
+		defer console::reset_settings();
+
+		Project project;
+		test_support::init_project(&project, tmem, tmp.path);
+		defer project.destroy();
+		bool project_open = true;
+		UiMode mode       = UiMode.MOVE;
+		UiMode saved      = UiMode.MOVE;
+		console::ConsoleManager manager;
+		manager.init(mem);
+		defer manager.destroy();
+		manager.reset((String)tmp.path);
+		manager.apply_settings(console::settings());
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		App app = {
+			.project = &project,
+			.console_manager = &manager,
+			.notifier = &notifier,
+			.project_open = &project_open,
+			.ui_mode = &mode,
+			.console_saved_mode = &saved,
+		};
+		console::Console* console = manager.active_console();
+		assert(console != null);
+		assert(console.should_use_terminal());
+		assert(!console.pty.running);
+		assert(!console.terminal_active);
+		List{config::RunEnv} env;
+		env.init(tmem);
+		defer env.free();
+		config::RunProfile profile = {
+			.name = "fresh",
+			.command = "printf 'ok\\n'",
+			.cwd = ".",
+			.env = env,
+		};
+		run_profile(&app, &profile);
+		assert(mode == UiMode.CONSOLE);
+		assert(manager.visible);
+		assert(console.pty.running);
+		assert(console.terminal_active);
+		assert(!console.runner.has_process);
+		assert(!console.runner.running());
+		bool found = false;
+		for (int attempt = 0; attempt < 150 && !found; attempt++)
+		{
+			manager.pump();
+			@pool()
+			{
+				String text = console.terminal.copy_text(tmem);
+				if (text.contains("PROFILE:cd ")) found = true;
+			};
+			if (!found) (void)thread::sleep_ms(10);
+		}
+		assert(found);
+		assert(console.pty.running);
+		assert(console.terminal_active);
+		assert(!console.runner.has_process);
+	};
+}
+
+fn void test_input_script_editor_parity_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/editor_parity.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_ctrl_a      = false;
+		bool saw_ctrl_c      = false;
+		bool saw_ctrl_x      = false;
+		bool saw_ctrl_v      = false;
+		bool saw_alt_down    = false;
+		bool saw_alt_up      = false;
+		bool saw_duplicate   = false;
+		bool saw_delete_line = false;
+		bool saw_comment     = false;
+		bool saw_brace       = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.TYPE)
+			{
+				String text = cmd.text;
+				if (text.compare_to("{") == 0) saw_brace = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN)
+			{
+				if (cmd.key == rl::RLKeyboardKey.A && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_a = true;
+				if (cmd.key == rl::RLKeyboardKey.C && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_c = true;
+				if (cmd.key == rl::RLKeyboardKey.X && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_x = true;
+				if (cmd.key == rl::RLKeyboardKey.V && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_ctrl_v = true;
+				if (cmd.key == rl::RLKeyboardKey.UP && (cmd.mods & input::INPUT_MOD_ALT) != 0) saw_alt_up = true;
+				if (cmd.key == rl::RLKeyboardKey.DOWN && (cmd.mods & input::INPUT_MOD_ALT) != 0
+					&& (cmd.mods & input::INPUT_MOD_SHIFT) == 0) saw_alt_down = true;
+				if (cmd.key == rl::RLKeyboardKey.DOWN && (cmd.mods & input::INPUT_MOD_SHIFT) != 0
+					&& (cmd.mods & input::INPUT_MOD_ALT) != 0) saw_duplicate = true;
+				if (cmd.key == rl::RLKeyboardKey.K && (cmd.mods & input::INPUT_MOD_SHIFT) != 0
+					&& (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_delete_line = true;
+				if (cmd.key == rl::RLKeyboardKey.SLASH && (cmd.mods & input::INPUT_MOD_CTRL) != 0) saw_comment = true;
+			}
+		}
+		assert(saw_ctrl_a);
+		assert(saw_ctrl_c);
+		assert(saw_ctrl_x);
+		assert(saw_ctrl_v);
+		assert(saw_brace);
+		assert(saw_alt_up);
+		assert(saw_alt_down);
+		assert(saw_duplicate);
+		assert(saw_delete_line);
+		assert(saw_comment);
+	};
+}
+fn void test_input_script_vim_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/vim.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_vim_mode   = false;
+		bool saw_vim_text   = false;
+		bool saw_vim_cursor = false;
+		bool saw_submit     = false;
+		bool saw_snapshot   = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE)
+			{
+				if (cmd.name.compare_to("vim_mode") == 0) saw_vim_mode = true;
+				if (cmd.name.compare_to("vim_text") == 0) saw_vim_text = true;
+				if (cmd.name.compare_to("vim_cursor") == 0) saw_vim_cursor = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.KEY_DOWN && cmd.key == rl::RLKeyboardKey.ENTER)
+			{
+				saw_submit = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
+		}
+		assert(saw_vim_mode && saw_vim_text && saw_vim_cursor && saw_submit && saw_snapshot);
+	};
+}
+
+fn void test_input_script_vim_bar_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/vim_bar.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_bar_visible = false;
+		bool saw_bar_pending = false;
+		bool saw_bar_prompt  = false;
+		bool saw_bar_message = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE)
+			{
+				if (cmd.name.compare_to("vim_bar_visible") == 0) saw_bar_visible = true;
+				if (cmd.name.compare_to("vim_bar_pending") == 0) saw_bar_pending = true;
+				if (cmd.name.compare_to("vim_bar_prompt") == 0) saw_bar_prompt = true;
+				if (cmd.name.compare_to("vim_bar_message") == 0) saw_bar_message = true;
+			}
+		}
+		assert(saw_bar_visible && saw_bar_pending && saw_bar_prompt && saw_bar_message);
+	};
+}
+
+fn void test_input_script_ai_panel_fixture()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/ai_panel.input");
+		defer parsed.script.destroy();
+		assert(parsed.ok);
+		bool saw_overlay   = false;
+		bool saw_sessions  = false;
+		bool saw_proposals = false;
+		bool saw_diff      = false;
+		bool saw_content   = false;
+		bool saw_slash     = false;
+		bool saw_chooser   = false;
+		bool saw_context   = false;
+		bool saw_model     = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands.get(i);
+			if (cmd.kind == InputScriptCommandKind.ASSERT_OVERLAY && cmd.name.compare_to("ai-panel") == 0)
+			{
+				saw_overlay = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE)
+			{
+				if (cmd.name.compare_to("ai_sessions") == 0) saw_sessions = true;
+				if (cmd.name.compare_to("ai_proposals") == 0) saw_proposals = true;
+				if (cmd.name.compare_to("ai_diff") == 0) saw_diff = true;
+				if (cmd.name.compare_to("ai_slash_open") == 0) saw_slash = true;
+				if (cmd.name.compare_to("ai_chooser_open") == 0) saw_chooser = true;
+				if (cmd.name.compare_to("ai_context_menu_open") == 0) saw_context = true;
+				if (cmd.name.compare_to("ai_model") == 0) saw_model = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT) saw_content = true;
+		}
+		assert(saw_overlay && saw_sessions && saw_proposals && saw_diff && saw_content && saw_slash && saw_chooser
+			&& saw_context
+			&& saw_model);
+
+		InputScriptParseResult bool_ok = input_script_parse(
+			tmem,
+			"wait 1\nassert overlay ai_panel on\nassert state ai_streaming on\nassert state ai_diff off\nassert state ai_entries 2\nquit\n"
+		);
+		defer bool_ok.script.destroy();
+		assert(bool_ok.ok);
+
+		InputScriptParseResult bool_bad = input_script_parse(tmem, "assert state ai_streaming maybe\n");
+		defer bool_bad.script.destroy();
+		assert(!bool_bad.ok && bool_bad.error.contains("on or off"));
+
+		InputScriptParseResult int_bad = input_script_parse(tmem, "assert state ai_proposals x\n");
+		defer int_bad.script.destroy();
+		assert(!int_bad.ok && int_bad.error.contains("integer"));
 	};
 }

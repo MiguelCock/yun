@@ -485,8 +485,8 @@ fn void panel_header_draw(RLFont font, Rect header, String title, float text_siz
 		String shown = elide_text(font, title, text_size, header.width - pad * 2.0f);
 		if (shown.len > 0)
 		{
-			RLVector2 measured = rl::measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
-			rl::draw_text_ex(
+			RLVector2 measured = measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
+			text_draw_ex(
 				font,
 				shown.zstr_tcopy(),
 				{ header.x + pad, header.y + (header.height - measured[1]) * 0.5f },
@@ -574,8 +574,8 @@ fn void footer_draw(RLFont font, Rect footer, String hint, float text_size)
 		String shown = elide_text(font, hint, text_size, footer.width - pad * 2.0f);
 		if (shown.len > 0)
 		{
-			RLVector2 measured = rl::measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
-			rl::draw_text_ex(
+			RLVector2 measured = measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
+			text_draw_ex(
 				font,
 				shown.zstr_tcopy(),
 				{ footer.x + pad, footer.y + (footer.height - measured[1]) * 0.5f },
@@ -613,13 +613,13 @@ fn void section_draw(RLFont font, Rect r, String label, int count, float text_si
 		float y              = r.y + (r.height - text_h) * 0.5f;
 		if (shown.len > 0)
 		{
-			rl::draw_text_ex(font, shown.zstr_tcopy(), { r.x + pad, y }, text_size, 0.0f, theme::current().header_text);
+			text_draw_ex(font, shown.zstr_tcopy(), { r.x + pad, y }, text_size, 0.0f, theme::current().header_text);
 		}
 		if (shown_count.len > 0)
 		{
 			RLVector2 count_size = measure_text_size(font, shown_count, text_size);
 			float count_y        = r.y + (r.height - count_size[1]) * 0.5f;
-			rl::draw_text_ex(
+			text_draw_ex(
 				font,
 				shown_count.zstr_tcopy(),
 				{ r.x + r.width - pad - count_w, count_y },

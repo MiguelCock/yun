@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ "$1" = "acp" ]; then
+	exec "$(dirname "$0")/fake-acp" "$@"
+fi
+exit 1

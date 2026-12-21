@@ -167,6 +167,18 @@ expected=(
 	focus-connections
 	camera-free
 	multi-select
+	findbar-panned
+	findbar-replaced
+	console-shell
+	ai-ghost
+	ai-chat-streaming
+	ai-permission
+	ai-diff-preview
+	ai-slash-menu
+	ai-context-menu
+	ai-focus-resize
+	ai-model-picker
+	ai-rich-transcript
 )
 
 for name in "${expected[@]}"; do

@@ -427,3 +427,144 @@ fn void test_conflicts()
 		assert(k.conflicts((int)commands::CommandId.OPEN));
 	};
 }
+fn void test_redo_alias_and_override()
+{
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.warnings.len() == 0);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
+
+		InputState previous;
+		previous.reset();
+		InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+		assert(current.set_key(rl::RLKeyboardKey.Z, true));
+		InputSnapshot redo_alias = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(redo_alias);
+		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+		assert(k.poll_exact(commands::CTX_EDIT) == (int)commands::CommandId.REDO);
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.Y, true));
+		InputSnapshot redo_primary = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(redo_primary);
+		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+
+		assert(c.apply_json("{\"keymap\":{\"redo\":\"Ctrl+R\"}}", "", settings::SettingLayer.GLOBAL));
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+R") == 0);
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+		assert(current.set_key(rl::RLKeyboardKey.Z, true));
+		InputSnapshot rebound_old_alias = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(rebound_old_alias);
+		assert(!k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.Y, true));
+		InputSnapshot rebound_old_primary = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(rebound_old_primary);
+		assert(!k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+
+		previous.reset();
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+		assert(current.set_key(rl::RLKeyboardKey.R, true));
+		InputSnapshot rebound_new = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(rebound_new);
+		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
+	};
+}
+
+fn void test_alias_conflicts_and_display()
+{
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
+		assert(!k.conflicts((int)commands::CommandId.REDO));
+		assert(!k.conflicts((int)commands::CommandId.SAVE));
+
+		c.set_key_binding("save", "Ctrl+Shift+Z", settings::SettingLayer.GLOBAL);
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.SAVE).compare_to("Ctrl+Shift+Z") == 0);
+		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
+		assert(k.conflicts((int)commands::CommandId.SAVE));
+		assert(k.conflicts((int)commands::CommandId.REDO));
+		assert(k.warnings.len() == 1);
+		assert(k.warnings[0].compare_to("Shortcut Ctrl+Shift+Z is bound to both Save and Redo") == 0);
+	};
+}
+fn void test_ai_commands_shortcuts_and_conflicts()
+{
+	@pool()
+	{
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		c.reset();
+		Keymap k;
+		k.init(tmem);
+		defer k.destroy();
+		k.build(&c);
+		assert(k.warnings.len() == 0);
+		assert(k.shortcut(commands::CommandId.AI_TOGGLE_PANEL).compare_to("Ctrl+Alt+A") == 0);
+		assert(!k.conflicts((int)commands::CommandId.AI_TOGGLE_PANEL));
+		commands::CommandId[] ids = {
+			commands::CommandId.AI_INLINE_TRIGGER,
+			commands::CommandId.AI_INLINE_ACCEPT,
+			commands::CommandId.AI_INLINE_ACCEPT_WORD,
+			commands::CommandId.AI_INLINE_REJECT,
+			commands::CommandId.AI_STOP,
+			commands::CommandId.AI_NEW_SESSION,
+			commands::CommandId.AI_QUICK_EXPLAIN,
+			commands::CommandId.AI_QUICK_FIX,
+			commands::CommandId.AI_QUICK_REFACTOR,
+			commands::CommandId.AI_QUICK_ADD_TESTS,
+			commands::CommandId.AI_QUICK_DOCUMENT,
+		};
+		foreach (commands::CommandId id : ids)
+		{
+			assert(k.shortcut(id).len == 0);
+			assert(!k.conflicts((int)id));
+		}
+		c.set_key_binding("save", "Ctrl+Alt+A", settings::SettingLayer.GLOBAL);
+		k.build(&c);
+		assert(k.conflicts((int)commands::CommandId.SAVE));
+		assert(k.conflicts((int)commands::CommandId.AI_TOGGLE_PANEL));
+		assert(k.warnings.len() == 1);
+		assert(k.warnings[0].compare_to("Shortcut Ctrl+Alt+A is bound to both Save and Toggle AI Panel") == 0);
+
+		c.reset();
+		assert(c.apply_json("{\"keymap\":{\"ai_toggle_panel\":\"Ctrl+Alt+I\"}}", "", settings::SettingLayer.GLOBAL));
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.AI_TOGGLE_PANEL).compare_to("Ctrl+Alt+I") == 0);
+		assert(k.warnings.len() == 0);
+	};
+}

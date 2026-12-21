@@ -1,0 +1,14 @@
+{
+  "version": "5",
+  "camera": { "target_x": 0.0, "target_y": 0.0, "zoom": 1.0 },
+  "cards": [
+    { "path": "a.txt", "x": -520.0, "y": -150.0, "w": 280.0, "h": 180.0, "open": true, "preview": false },
+    { "path": "b.txt", "x": -180.0, "y": -150.0, "w": 280.0, "h": 180.0, "open": true, "preview": false },
+    { "path": "c.txt", "x": 160.0, "y": -150.0, "w": 280.0, "h": 180.0, "open": true, "preview": false },
+    { "path": "sub/inner.txt", "x": -140.0, "y": 140.0, "w": 280.0, "h": 160.0, "open": true, "preview": false }
+  ],
+  "folders": [
+    { "path": "sub", "collapsed": false, "x": -174.0, "y": 68.0, "w": 348.0, "h": 266.0 }
+  ],
+  "console": { "visible": false, "height": 220.0, "active": 0, "sessions": [] }
+}

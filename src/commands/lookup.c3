@@ -88,6 +88,24 @@ fn String command_name(CommandId id)
 			return "page_up";
 		case CommandId.PAGE_DOWN:
 			return "page_down";
+		case CommandId.DOCUMENT_START:
+			return "document_start";
+		case CommandId.DOCUMENT_END:
+			return "document_end";
+		case CommandId.MOVE_LINE_UP:
+			return "move_line_up";
+		case CommandId.MOVE_LINE_DOWN:
+			return "move_line_down";
+		case CommandId.DUPLICATE_LINE:
+			return "duplicate_line";
+		case CommandId.DELETE_LINE:
+			return "delete_line";
+		case CommandId.TOGGLE_COMMENT:
+			return "toggle_comment";
+		case CommandId.TOGGLE_BLOCK_COMMENT:
+			return "toggle_block_comment";
+		case CommandId.JOIN_LINES:
+			return "join_lines";
 		case CommandId.EXIT_EDITOR:
 			return "exit_editor";
 		case CommandId.COMPLETION_NEXT:
@@ -254,6 +272,8 @@ fn String command_name(CommandId id)
 			return "console_delete_word_back";
 		case CommandId.CONSOLE_DELETE_WORD_FORWARD:
 			return "console_delete_word_forward";
+		case CommandId.CONSOLE_FOCUS_PATH:
+			return "console_focus_path";
 		case CommandId.TOGGLE_CONNECTIONS:
 			return "toggle_connections";
 		case CommandId.TOGGLE_ARROWS_OVERLAY:
@@ -262,6 +282,30 @@ fn String command_name(CommandId id)
 			return "project_data";
 		case CommandId.QUIT:
 			return "quit";
+		case CommandId.AI_INLINE_TRIGGER:
+			return "ai_inline_trigger";
+		case CommandId.AI_INLINE_ACCEPT:
+			return "ai_inline_accept";
+		case CommandId.AI_INLINE_ACCEPT_WORD:
+			return "ai_inline_accept_word";
+		case CommandId.AI_INLINE_REJECT:
+			return "ai_inline_reject";
+		case CommandId.AI_TOGGLE_PANEL:
+			return "ai_toggle_panel";
+		case CommandId.AI_STOP:
+			return "ai_stop";
+		case CommandId.AI_NEW_SESSION:
+			return "ai_new_session";
+		case CommandId.AI_QUICK_EXPLAIN:
+			return "ai_quick_explain";
+		case CommandId.AI_QUICK_FIX:
+			return "ai_quick_fix";
+		case CommandId.AI_QUICK_REFACTOR:
+			return "ai_quick_refactor";
+		case CommandId.AI_QUICK_ADD_TESTS:
+			return "ai_quick_add_tests";
+		case CommandId.AI_QUICK_DOCUMENT:
+			return "ai_quick_document";
 	}
 }
 

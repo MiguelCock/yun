@@ -386,7 +386,7 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 				if (badge != ' ')
 				{
 					char[2] text = { badge, 0 };
-					rl::draw_text_ex(
+					ui::text_draw_ex(
 						ui::font(),
 						(ZString)&text[0],
 						{ panel.x + panel.width - (float)ui::px(28), row_rect.y + (float)ui::px(2) },

@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 129);
+	assert(command_count() == 151);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -176,7 +176,7 @@ fn void test_command_from_name()
 
 fn void test_bar_commands()
 {
-	assert(bar_command_count() == 9);
+	assert(bar_command_count() == 10);
 	assert(bar_command(0).id == CommandId.NEW_FILE);
 	assert(bar_command(1).id == CommandId.OPEN);
 	assert(bar_command(2).id == CommandId.SAVE);
@@ -186,9 +186,16 @@ fn void test_bar_commands()
 	assert(bar_command(6).id == CommandId.TOGGLE_CONNECTIONS);
 	assert(bar_command(7).id == CommandId.TOGGLE_ARROWS_OVERLAY);
 	assert(bar_command(8).id == CommandId.TOGGLE_SETTINGS);
+	assert(bar_command(9).id == CommandId.AI_TOGGLE_PANEL);
+	assert(bar_command(9).bar_label.compare_to("Agents") == 0);
+	assert(bar_command(9).shortcut.compare_to("Ctrl+Alt+A") == 0);
+	assert(!bar_command(9).icon_only);
 	assert(command_def(CommandId.TOGGLE_CONNECTIONS).in_top_bar);
 	assert(command_enabled(CommandId.TOGGLE_CONNECTIONS, true, false));
 	assert(!command_enabled(CommandId.TOGGLE_CONNECTIONS, false, false));
+	assert(command_def(CommandId.AI_TOGGLE_PANEL).in_top_bar);
+	assert(command_enabled(CommandId.AI_TOGGLE_PANEL, false, false));
+	assert(command_enabled(CommandId.AI_TOGGLE_PANEL, true, true));
 }
 
 fn void test_command_enabled()
@@ -307,4 +314,160 @@ fn void test_console_commands()
 	assert(find.shortcut.compare_to("Ctrl+F") == 0);
 	assert(command_name(CommandId.CONSOLE_FIND).compare_to("console_find") == 0);
 	assert(command_enabled(CommandId.CONSOLE_RUN, true, true));
+	CommandDef focus_path = command_def(CommandId.CONSOLE_FOCUS_PATH);
+	assert(focus_path.shortcut.compare_to("Ctrl+Shift+L") == 0);
+	assert(focus_path.contexts == CTX_CONSOLE);
+	assert(command_name(CommandId.CONSOLE_FOCUS_PATH).compare_to("console_focus_path") == 0);
+	assert(command_enabled(CommandId.CONSOLE_FOCUS_PATH, true, true));
+}
+
+fn void test_editor_parity_command_defs()
+{
+	assert(command_def(CommandId.SELECT_ALL).contexts == CTX_EDIT);
+
+	assert(command_def(CommandId.REDO).shortcut.compare_to("Ctrl+Y") == 0);
+	assert(command_def(CommandId.REDO).alias_shortcut.compare_to("Ctrl+Shift+Z") == 0);
+
+	CommandDef doc_start = command_def(CommandId.DOCUMENT_START);
+	assert(doc_start.label.compare_to("Document Start") == 0);
+	assert(doc_start.shortcut.compare_to("Ctrl+Home") == 0);
+	assert(doc_start.contexts == CTX_EDIT);
+	assert(!doc_start.repeat);
+
+	CommandDef doc_end = command_def(CommandId.DOCUMENT_END);
+	assert(doc_end.shortcut.compare_to("Ctrl+End") == 0);
+	assert(doc_end.contexts == CTX_EDIT);
+
+	CommandDef move_up = command_def(CommandId.MOVE_LINE_UP);
+	assert(move_up.label.compare_to("Move Line Up") == 0);
+	assert(move_up.shortcut.compare_to("Alt+Up") == 0);
+	assert(move_up.contexts == CTX_EDIT && move_up.repeat);
+
+	CommandDef move_down = command_def(CommandId.MOVE_LINE_DOWN);
+	assert(move_down.label.compare_to("Move Line Down") == 0);
+	assert(move_down.shortcut.compare_to("Alt+Down") == 0);
+	assert(move_down.repeat);
+
+	CommandDef duplicate = command_def(CommandId.DUPLICATE_LINE);
+	assert(duplicate.label.compare_to("Duplicate Line") == 0);
+	assert(duplicate.shortcut.compare_to("Shift+Alt+Down") == 0);
+	assert(duplicate.contexts == CTX_EDIT && !duplicate.repeat);
+
+	CommandDef delete_line = command_def(CommandId.DELETE_LINE);
+	assert(delete_line.label.compare_to("Delete Line") == 0);
+	assert(delete_line.shortcut.compare_to("Ctrl+Shift+K") == 0);
+
+	CommandDef comment = command_def(CommandId.TOGGLE_COMMENT);
+	assert(comment.label.compare_to("Toggle Line Comment") == 0);
+	assert(comment.shortcut.compare_to("Ctrl+/") == 0);
+
+	CommandDef block_comment = command_def(CommandId.TOGGLE_BLOCK_COMMENT);
+	assert(block_comment.label.compare_to("Toggle Block Comment") == 0);
+	assert(block_comment.shortcut.compare_to("Shift+Alt+A") == 0);
+
+	CommandDef join = command_def(CommandId.JOIN_LINES);
+	assert(join.label.compare_to("Join Lines") == 0);
+	assert(join.shortcut.compare_to("Alt+J") == 0);
+
+	assert(command_from_name("document_start") == (int)CommandId.DOCUMENT_START);
+	assert(command_from_name("document_end") == (int)CommandId.DOCUMENT_END);
+	assert(command_from_name("move_line_up") == (int)CommandId.MOVE_LINE_UP);
+	assert(command_from_name("move_line_down") == (int)CommandId.MOVE_LINE_DOWN);
+	assert(command_from_name("duplicate_line") == (int)CommandId.DUPLICATE_LINE);
+	assert(command_from_name("delete_line") == (int)CommandId.DELETE_LINE);
+	assert(command_from_name("toggle_comment") == (int)CommandId.TOGGLE_COMMENT);
+	assert(command_from_name("toggle_block_comment") == (int)CommandId.TOGGLE_BLOCK_COMMENT);
+	assert(command_from_name("join_lines") == (int)CommandId.JOIN_LINES);
+
+	CommandId[] ids = {
+		CommandId.DOCUMENT_START,
+		CommandId.DOCUMENT_END,
+		CommandId.MOVE_LINE_UP,
+		CommandId.MOVE_LINE_DOWN,
+		CommandId.DUPLICATE_LINE,
+		CommandId.DELETE_LINE,
+		CommandId.TOGGLE_COMMENT,
+		CommandId.TOGGLE_BLOCK_COMMENT,
+		CommandId.JOIN_LINES,
+	};
+	foreach (CommandId id : ids)
+	{
+		assert(command_enabled(id, true, true));
+		assert(!command_enabled(id, true, false));
+		assert(command_group(id).compare_to("Editor") == 0);
+	}
+
+	assert(command_def(CommandId.NEWLINE).repeat);
+	assert(command_def(CommandId.INDENT).repeat);
+	assert(command_def(CommandId.OUTDENT).repeat);
+	assert(command_def(CommandId.DELETE_BACK).repeat);
+	assert(command_def(CommandId.DELETE_FORWARD).repeat);
+	assert(command_def(CommandId.CURSOR_LEFT).repeat);
+	assert(command_def(CommandId.CURSOR_RIGHT).repeat);
+	assert(command_def(CommandId.CURSOR_UP).repeat);
+	assert(command_def(CommandId.CURSOR_DOWN).repeat);
+	assert(command_def(CommandId.PAGE_UP).repeat);
+	assert(command_def(CommandId.PAGE_DOWN).repeat);
+}
+fn void test_ai_commands()
+{
+	CommandId[] ids = {
+		CommandId.AI_INLINE_TRIGGER,
+		CommandId.AI_INLINE_ACCEPT,
+		CommandId.AI_INLINE_ACCEPT_WORD,
+		CommandId.AI_INLINE_REJECT,
+		CommandId.AI_TOGGLE_PANEL,
+		CommandId.AI_STOP,
+		CommandId.AI_NEW_SESSION,
+		CommandId.AI_QUICK_EXPLAIN,
+		CommandId.AI_QUICK_FIX,
+		CommandId.AI_QUICK_REFACTOR,
+		CommandId.AI_QUICK_ADD_TESTS,
+		CommandId.AI_QUICK_DOCUMENT,
+	};
+	foreach (CommandId id : ids)
+	{
+		CommandDef def = command_def(id);
+		assert(def.label.len > 0);
+		assert(def.description.len > 0);
+		assert(def.alias_shortcut.len == 0);
+		assert(def.contexts != 0);
+		assert(command_group(id).compare_to("AI") == 0);
+		assert(command_name(id).starts_with("ai_"));
+		assert(command_from_name(command_name(id)) == (int)id);
+		if (id == CommandId.AI_TOGGLE_PANEL)
+		{
+			assert(def.shortcut.compare_to("Ctrl+Alt+A") == 0);
+			assert(def.in_top_bar);
+			assert(def.bar_label.compare_to("Agents") == 0);
+			assert(!def.icon_only);
+		}
+		else
+		{
+			assert(def.shortcut.len == 0);
+			assert(!def.in_top_bar);
+		}
+	}
+	assert(command_def(CommandId.AI_INLINE_TRIGGER).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_INLINE_ACCEPT).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_INLINE_ACCEPT_WORD).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_INLINE_ACCEPT_WORD).label.compare_to("Accept AI Inline Completion Word") == 0);
+	assert(command_def(CommandId.AI_INLINE_REJECT).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_EXPLAIN).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_FIX).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_REFACTOR).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_ADD_TESTS).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_QUICK_DOCUMENT).contexts == CTX_EDIT);
+	assert(command_def(CommandId.AI_TOGGLE_PANEL).contexts == CTX_GLOBAL);
+	assert(command_def(CommandId.AI_STOP).contexts == CTX_GLOBAL);
+	assert(command_def(CommandId.AI_NEW_SESSION).contexts == CTX_GLOBAL);
+	assert(command_enabled(CommandId.AI_INLINE_TRIGGER, true, true));
+	assert(!command_enabled(CommandId.AI_INLINE_TRIGGER, true, false));
+	assert(command_enabled(CommandId.AI_INLINE_ACCEPT_WORD, true, true));
+	assert(!command_enabled(CommandId.AI_INLINE_ACCEPT_WORD, true, false));
+	assert(command_enabled(CommandId.AI_QUICK_FIX, true, true));
+	assert(!command_enabled(CommandId.AI_QUICK_FIX, true, false));
+	assert(command_enabled(CommandId.AI_TOGGLE_PANEL, false, false));
+	assert(command_enabled(CommandId.AI_STOP, false, false));
+	assert(command_enabled(CommandId.AI_NEW_SESSION, false, false));
 }

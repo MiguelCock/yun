@@ -1,0 +1,275 @@
+# Deterministic AI panel scenario with a fake curl transport.
+# Run from the repo root with an isolated HOME/XDG_CONFIG_HOME and the fixture
+# on PATH (use a copy of test/input/ai_panel_fixture/project if needed):
+#   base=$(mktemp -d); cp -r test/input/ai_panel_fixture "$base/fixture"
+#   env HOME="$base/home" XDG_CONFIG_HOME="$base/fixture/config" \
+#     PATH="$base/fixture/bin:$PATH" \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun "$base/fixture/project" \
+#     --input-script=test/input/ai_panel.input --input-script-out="$base/out"
+# The fake ACP agent replies with Markdown and ANSI SGR to exercise rich transcripts.
+wait 3
+assert mode move
+assert overlay ai-panel off
+key press ctrl+shift+p
+wait 1
+type "toggle ai panel"
+wait 1
+key press enter
+wait 2
+assert overlay ai-panel on
+assert state ai_sessions 1
+assert state ai_entries 0
+snapshot panel-open
+type "hello"
+wait 1
+key press enter
+wait 45
+assert state ai_streaming off
+assert state ai_entries 2
+snapshot chat-reply
+key press esc
+wait 1
+assert selected 0
+key press enter
+wait 2
+assert mode edit
+key press ctrl+a
+key press ctrl+shift+p
+wait 1
+type "ai fix"
+wait 1
+key press enter
+wait 45
+assert overlay ai-panel on
+assert state ai_proposals 1
+assert state ai_diff on
+snapshot quick-diff
+key press enter
+wait 2
+assert state focused_dirty on
+assert content "module demo;\nfn int answer() { return 42; }"
+snapshot applied
+key press u
+wait 2
+assert content "module demo;\n\nfn int answer()\n{\n\treturn 1;\n}"
+snapshot undone
+key press esc
+wait 2
+assert state ai_diff off
+# Start a new thread from the tab + chooser (first entry is OpenCode).
+mouse move 1259 137
+mouse click left
+wait 2
+assert state ai_chooser_open on
+snapshot new-thread
+key press enter
+wait 60
+assert state ai_chooser_open off
+assert state ai_sessions 2
+assert state ai_entries 0
+assert state ai_model "opencode-go/deepseek-v4.1-flash"
+assert state ai_variant "high"
+type "hello agent"
+wait 1
+key press enter
+wait 60
+assert state ai_streaming off
+assert state ai_model "opencode-go/deepseek-v4.1-flash"
+assert state ai_variant "high"
+snapshot agent-reply
+# Builtin slash completion clears the transcript.
+type "/cl"
+wait 1
+snapshot slash-builtin
+assert state ai_slash_open on
+key press enter
+wait 1
+assert state ai_slash_open off
+assert state ai_entries 0
+# ACP advertised slash command accepts its input hint and sends.
+type "/co"
+wait 1
+snapshot slash-menu
+assert state ai_slash_open on
+key press down
+wait 1
+key press enter
+wait 1
+assert state ai_slash_open off
+type "focus"
+wait 1
+key press enter
+wait 60
+assert state ai_streaming off
+assert state ai_entries 2
+# /model opens the ACP config option chooser and applies a change.
+type "/model"
+wait 1
+key press enter
+wait 1
+assert state ai_chooser_open on
+assert state ai_slash_open off
+snapshot model-chooser
+key press down
+wait 1
+key press enter
+wait 60
+assert state ai_chooser_open off
+assert state ai_model "opencode-go/deepseek-v4.1-reasoner"
+# /variant opens the effort chooser and updates via set_config_option.
+type "/variant"
+wait 1
+key press enter
+wait 1
+assert state ai_chooser_open on
+key press up
+wait 1
+key press enter
+wait 60
+assert state ai_chooser_open off
+assert state ai_variant "medium"
+# Right-click selectors open chooser options.
+mouse move 1190 110
+mouse click right
+wait 1
+assert state ai_chooser_open on
+snapshot variant-chooser
+key press esc
+wait 1
+assert state ai_chooser_open off
+mouse move 1000 110
+mouse click right
+wait 1
+assert state ai_chooser_open on
+key press esc
+wait 1
+assert state ai_chooser_open off
+mouse move 990 84
+mouse click right
+wait 1
+assert state ai_chooser_open on
+key press esc
+wait 1
+assert state ai_chooser_open off
+mouse move 1186 84
+mouse click right
+wait 1
+assert state ai_chooser_open on
+key press esc
+wait 1
+assert state ai_chooser_open off
+# Left-click selectors open list choosers; model list is searchable.
+mouse move 1190 110
+mouse click left
+wait 1
+assert state ai_chooser_open on
+key press down
+wait 1
+key press enter
+wait 60
+assert state ai_chooser_open off
+assert state ai_variant "high"
+mouse move 1000 110
+mouse click left
+wait 1
+assert state ai_chooser_open on
+type "flash"
+wait 1
+snapshot model-search
+key press enter
+wait 60
+assert state ai_chooser_open off
+assert state ai_model "opencode-go/deepseek-v4.1-flash"
+assert state ai_entries 2
+# Prompt context menu: copy, clear, paste at the caret, then send.
+type "clip test"
+wait 1
+mouse move 1000 660
+mouse click right
+wait 1
+assert state ai_context_menu_open on
+snapshot prompt-menu
+key press down
+wait 1
+key press enter
+wait 1
+assert state ai_context_menu_open off
+key press ctrl+a
+wait 1
+key press backspace
+wait 1
+mouse move 1000 660
+mouse click right
+wait 1
+assert state ai_context_menu_open on
+key press enter
+wait 1
+assert state ai_context_menu_open off
+key press enter
+wait 60
+assert state ai_streaming off
+assert state ai_entries 4
+# Transcript context menu.
+mouse move 1000 300
+mouse click right
+wait 1
+assert state ai_context_menu_open on
+snapshot transcript-menu
+key press esc
+wait 1
+assert state ai_context_menu_open off
+# Session tab context menu: rename inline.
+mouse move 950 137
+mouse click right
+wait 1
+assert state ai_context_menu_open on
+snapshot session-menu
+key press down
+wait 1
+key press enter
+wait 1
+assert state ai_renaming on
+type " 2"
+wait 1
+key press enter
+wait 1
+assert state ai_renaming off
+# /new builtin creates a session tab.
+type "/new"
+wait 1
+key press enter
+wait 1
+assert state ai_sessions 3
+assert state ai_entries 0
+assert state ai_slash_open off
+# Delete the selected third session through its tab menu.
+mouse move 1080 137
+mouse click right
+wait 1
+assert state ai_context_menu_open on
+key press down
+wait 1
+key press down
+wait 1
+key press enter
+wait 1
+assert state ai_context_menu_open off
+assert state ai_sessions 2
+# Close the panel through the session tab menu.
+mouse move 950 137
+mouse click right
+wait 1
+assert state ai_context_menu_open on
+key press down
+wait 1
+key press down
+wait 1
+key press down
+wait 1
+key press down
+wait 1
+key press enter
+wait 1
+assert state ai_context_menu_open off
+assert overlay ai-panel off
+quit

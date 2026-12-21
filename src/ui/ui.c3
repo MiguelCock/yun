@@ -1,35 +1,36 @@
 module yun::ui;
 
 import raylib6::rl;
+import std::io::file;
 import std::math;
-import yun::skin;
+import yun::fonts;
 import yun::style;
 import yun::theme;
 
-const int BASE_SIZE = 16;
+const int BASE_SIZE          = 16;
+const int ROUNDED_SEGMENTS   = 4;
+const int MAX_UI_FONT_CACHE  = 64;
+const String UI_BUNDLED_FONT = "assets/fonts/JetBrainsMono-Regular.ttf";
+
+struct UiFontCacheEntry
+{
+	RLFont font;
+	int px;
+}
 
 RLFont g_font;
-int g_size                 =  BASE_SIZE;
-float g_layout_scale       =  1.0f;
-float g_font_scale         =  1.0f;
-float g_ui_scale           =  1.0f;
-float g_corner_radius      =  6.0f;
-String g_tooltip           =  "";
-String g_tooltip_shortcut  =  "";
-RLVector2 g_tooltip_anchor =  { 0.0f, 0.0f };
-bool g_tooltip_active      =  false;
-int g_tooltip_last_frame   = -10;
-int g_frame_count          =  0;
-double g_tooltip_since     =  0.0;
-RLMouseCursor g_cursor     =  RLMouseCursor.DEFAULT;
-int g_cursor_priority      = -1;
-bool g_animations          =  true;
-
-const double TOOLTIP_DELAY_SECONDS = 0.35;
-const float DURATION_FAST          = 0.10f;
-const float DURATION_BASE          = 0.14f;
-const float DURATION_SLOW          = 0.24f;
-const float MOTION_SECONDS         = DURATION_BASE;
+int g_size                  = BASE_SIZE;
+float g_layout_scale        = 1.0f;
+float g_font_scale          = 1.0f;
+float g_ui_scale            = 1.0f;
+float g_render_scale        = 1.0f;
+float g_corner_radius       = 6.0f;
+UiFontCacheEntry[MAX_UI_FONT_CACHE] g_ui_font_cache;
+int g_ui_font_cache_count   = 0;
+bool g_ui_font_cache_active = false;
+fonts::Fonts* g_ui_font_source;
+char[128] g_ui_font_family;
+int g_ui_font_family_len    = 0;
 
 fn void set_font(RLFont font, int size)
 {
@@ -37,13 +38,121 @@ fn void set_font(RLFont font, int size)
 	g_size = size > 0 ? size : BASE_SIZE;
 }
 
-fn void set_animations(bool enabled)
+fn void clear_font_cache()
 {
-	g_animations = enabled;
+	for (int i = 0; i < g_ui_font_cache_count; i++)
+	{
+		if (g_ui_font_cache[i].font.texture.id > 0) rl::unload_font(g_ui_font_cache[i].font);
+		g_ui_font_cache[i] = { };
+	}
+	g_ui_font_cache_count = 0;
+}
+
+fn void configure_fonts(fonts::Fonts* source, String family)
+{
+	clear_font_cache();
+	g_ui_font_source = source;
+	g_ui_font_family_len = 0;
+	int limit = family.len < 127 ? (int)family.len : 127;
+	for (int i = 0; i < limit; i++) g_ui_font_family[i] = family[i];
+	g_ui_font_family_len = limit;
+	g_ui_font_cache_active = true;
+}
+
+fn RLFont load_cached_font(int px)
+{
+	for (int i = 0; i < g_ui_font_cache_count; i++)
+	{
+		if (g_ui_font_cache[i].px == px) return g_ui_font_cache[i].font;
+	}
+	if (g_ui_font_cache_count >= MAX_UI_FONT_CACHE) clear_font_cache();
+	RLFont font   = { };
+	String family = (String)g_ui_font_family[0:g_ui_font_family_len];
+	String path   = "";
+	if (g_ui_font_source != null && family.len > 0 && family.compare_to("JetBrains Mono") != 0)
+	{
+		path = g_ui_font_source.path_for(family);
+	}
+	if (path.len > 0 && file::exists(path))
+	{
+		@pool()
+		{
+			ZString zpath = path.zstr_tcopy();
+			font = rl::load_font_ex(zpath, px, null, 0);
+		};
+	}
+	else
+	{
+		if (file::exists(UI_BUNDLED_FONT))
+		{
+			font = rl::load_font_ex(UI_BUNDLED_FONT, px, null, 0);
+		}
+		else
+		{
+			@pool()
+			{
+				String exe    = rl::get_application_directory().str_view();
+				String joined = string::format(tmem, "%s%s", exe, UI_BUNDLED_FONT);
+				font = file::exists(joined)
+					? rl::load_font_ex(joined.zstr_tcopy(), px, null, 0)
+					: rl::load_font_ex(UI_BUNDLED_FONT, px, null, 0);
+			};
+		}
+	}
+	if (font.texture.id > 0) font.texture.set_filter(RLTextureFilter.POINT);
+	g_ui_font_cache[g_ui_font_cache_count] = { .font = font, .px = px };
+	g_ui_font_cache_count++;
+	return font;
+}
+
+fn int physical_text_px(float size)
+{
+	if (size <= 0.0f) return 0;
+	int px = (int)math::round(size * g_render_scale);
+	return px < 1 ? 1 : px;
+}
+
+
+fn float render_scale()
+{
+	return g_render_scale;
+}
+
+fn bool is_ui_font(RLFont font)
+{
+	return g_font.texture.id > 0 && font.texture.id == g_font.texture.id;
+}
+
+fn void text_draw_ex(RLFont font, ZString text, RLVector2 position, float size, float rotation, RLColor color)
+{
+	if (!text) return;
+	if (g_ui_font_cache_active && size > 0.0f && is_ui_font(font))
+	{
+		int px = physical_text_px(size);
+		rl::draw_text_ex(load_cached_font(px), text, position, (float)px / g_render_scale, rotation, color);
+		return;
+	}
+	rl::draw_text_ex(font, text, position, size, rotation, color);
+}
+
+fn RLVector2 measure_text_ex(RLFont font, ZString text, float size, float spacing)
+{
+	if (!text) return { 0.0f, 0.0f };
+	if (g_ui_font_cache_active && size > 0.0f && is_ui_font(font))
+	{
+		int px = physical_text_px(size);
+		return rl::measure_text_ex(load_cached_font(px), text, (float)px / g_render_scale, spacing);
+	}
+	return rl::measure_text_ex(font, text, size, spacing);
 }
 
 fn void reset()
 {
+	clear_font_cache();
+	g_ui_font_cache_active = false;
+	g_ui_font_source = null;
+	g_ui_font_family_len = 0;
+	g_render_scale = 1.0f;
 	g_font = (RLFont) { };
 	g_size = BASE_SIZE;
 	g_layout_scale = 1.0f;
@@ -62,131 +171,13 @@ fn void reset()
 	g_animations = true;
 }
 
-fn bool animations()
-{
-	return g_animations;
-}
-
-fn bool reduced_motion()
-{
-	return !g_animations;
-}
-
-enum Easing : int
-{
-	LINEAR,
-	OUT_CUBIC,
-	SMOOTHSTEP,
-}
-
-fn float ease_out_cubic(float t)
-{
-	t = math::clamp(t, 0.0f, 1.0f);
-	float u = 1.0f - t;
-	return 1.0f - u * u * u;
-}
-
-fn float ease_smoothstep(float t)
-{
-	t = math::clamp(t, 0.0f, 1.0f);
-	return t * t * (3.0f - 2.0f * t);
-}
-
-fn float ease_apply(Easing easing, float t)
-{
-	switch (easing)
-	{
-		case Easing.LINEAR:
-			return math::clamp(t, 0.0f, 1.0f);
-		case Easing.OUT_CUBIC:
-			return ease_out_cubic(t);
-		case Easing.SMOOTHSTEP:
-			return ease_smoothstep(t);
-	}
-}
-
-struct Motion
-{
-	float value;
-	float start;
-	float target;
-	float progress;
-	float duration;
-	Easing easing;
-}
-
-fn void Motion.configure(&self, float duration, Easing easing = Easing.LINEAR)
-{
-	self.duration = duration > 0.0f ? duration : DURATION_BASE;
-	self.easing = easing;
-}
-
-fn void Motion.update_target(&self, float target, float dt = -1.0f)
-{
-	target = math::clamp(target, 0.0f, 1.0f);
-	if (target != self.target)
-	{
-		self.start = self.value;
-		self.target = target;
-		self.progress = 0.0f;
-	}
-	if (!g_animations)
-	{
-		self.value = self.target;
-		self.start = self.target;
-		self.progress = 1.0f;
-		return;
-	}
-	float delta = dt;
-	if (delta < 0.0f) delta = rl::get_frame_time();
-	if (delta < 0.0f) delta = 0.0f;
-	float span     = math::abs(self.target - self.start);
-	float duration = self.duration > 0.0f ? self.duration : DURATION_BASE;
-	if (span > 0.0f) duration *= span;
-	self.progress += delta / duration;
-	if (self.progress > 1.0f) self.progress = 1.0f;
-	float eased = ease_apply(self.easing, self.progress);
-	self.value = self.start + (self.target - self.start) * eased;
-}
-
-fn void Motion.update(&self, bool visible, float dt = -1.0f)
-{
-	self.update_target(visible ? 1.0f : 0.0f, dt);
-}
-
-fn float Motion.alpha(&self, float scale = 1.0f)
-{
-	return math::clamp(self.value, 0.0f, 1.0f) * scale;
-}
-
-fn float Motion.offset(&self, float distance)
-{
-	return (1.0f - self.value) * distance;
-}
-
-fn bool caret_blink_visible(double elapsed, int blink_ms)
-{
-	if (blink_ms <= 0) return true;
-	float period = (float)blink_ms / 1000.0f;
-	if (period <= 0.0f) return true;
-	float time  = (float)elapsed;
-	float phase = time - math::floor(time / period) * period;
-	return phase < period * 0.5f;
-}
-
-fn bool caret_visible(double elapsed, int blink_ms)
-{
-	if (reduced_motion()) return true;
-	return caret_blink_visible(elapsed, blink_ms);
-}
-
 fn float measure_text(RLFont font, String text, float size)
 {
 	if (text.len == 0) return 0.0f;
 	float width = 0.0f;
 	@pool()
 	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
+		width = measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
 	};
 	return width;
 }
@@ -233,6 +224,8 @@ fn void set_dpi(float font_scale, float layout_scale)
 {
 	g_font_scale = font_scale >= 1.0f ? font_scale : 1.0f;
 	g_layout_scale = layout_scale >= 1.0f ? layout_scale : 1.0f;
+	g_render_scale = g_layout_scale > 0.0f ? g_font_scale / g_layout_scale : 1.0f;
+	if (g_render_scale < 1.0f) g_render_scale = 1.0f;
 }
 
 fn float font_scale()
@@ -321,7 +314,7 @@ fn void rounded_rect(Rect r, float radius, RLColor color)
 		rl::draw_rectangle_rec(r, color);
 		return;
 	}
-	rl::draw_rectangle_rounded(r, roundness_for(r, radius), 16, color);
+	rl::draw_rectangle_rounded(r, roundness_for(r, radius), ROUNDED_SEGMENTS, color);
 }
 
 fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
@@ -331,7 +324,7 @@ fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 		rl::draw_rectangle_lines_ex(r, thickness, color);
 		return;
 	}
-	rl::draw_rectangle_rounded_lines_ex(r, roundness_for(r, radius), 16, thickness, color);
+	rl::draw_rectangle_rounded_lines_ex(r, roundness_for(r, radius), ROUNDED_SEGMENTS, thickness, color);
 }
 
 fn float style_radius(float profile_radius)
@@ -366,6 +359,11 @@ fn RLColor style_editor_text()
 fn RLColor style_editor_placeholder()
 {
 	return theme::current().editor_placeholder;
+}
+
+fn RLColor style_editor_ghost()
+{
+	return theme::current().editor_ghost;
 }
 
 fn RLColor style_editor_caret()
@@ -406,84 +404,6 @@ fn RLColor style_editor_diag_error()
 fn RLColor style_editor_diag_warning()
 {
 	return theme::current().diag_warning;
-}
-
-const int SURFACE_PANEL_ALPHA        = 220;
-const int SURFACE_CONTROL_ALPHA      = 172;
-const int SURFACE_ROW_ALPHA          = 188;
-const int SURFACE_SELECTED_ALPHA     = 190;
-const int SURFACE_TOOLTIP_CHIP_ALPHA = 204;
-
-fn RLColor surface_with_alpha(RLColor fill, int alpha)
-{
-	if (alpha < 0) alpha = 0;
-	if (alpha > 255) alpha = 255;
-	fill[3] = (char)alpha;
-	return fill;
-}
-
-fn RLColor surface_base_color(RLColor fill, bool has_image)
-{
-	(void)has_image;
-	return fill;
-}
-
-fn RLColor surface_overlay_fill(RLColor fill, int alpha, skin::SurfaceId surface)
-{
-	if (!skin::surface_ready(surface)) return fill;
-	return surface_with_alpha(fill, alpha);
-}
-
-fn skin::SurfaceBackdrop surface_app_backdrop()
-{
-	Theme* t                   = theme::current();
-	skin::SurfaceBackdrop base = skin::surface_backdrop_solid(t.window_bg);
-	return skin::surface_backdrop_apply(base, t.window_bg, skin::SurfaceId.APP);
-}
-
-fn RLColor surface_readable_color(RLColor fg, skin::SurfaceBackdrop backdrop, float min_ratio)
-{
-	RLColor[2] backgrounds = { backdrop.dark, backdrop.bright };
-	return theme::ensure_contrast_many(fg, backgrounds[..], min_ratio);
-}
-
-fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
-{
-	(void)surface;
-	return surface_base_color(fill, false);
-}
-
-fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
-{
-	rounded_rect(r, radius, surface_base(fill, surface));
-	skin::draw_screen(surface, r, radius);
-}
-
-fn void surface_draw_top(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
-{
-	rounded_top(r, radius, surface_base(fill, surface));
-	skin::draw_screen_top(surface, r, radius);
-}
-
-fn void panel_surface(Rect r, RLColor fill, RLColor border, skin::SurfaceId surface)
-{
-	float radius = style_panel_radius();
-	surface_draw(r, fill, radius, surface);
-	style::StyleGeometry geometry = style::geometry();
-	if (geometry.panel_border)
-	{
-		rounded_rect_lines(r, radius, geometry.panel_border_width, border);
-	}
-}
-
-fn void panel(Rect r, RLColor fill, RLColor border)
-{
-	panel_surface(r, fill, border, skin::SurfaceId.PANEL);
-}
-
-fn void row(Rect r, RLColor color)
-{
-	rounded_rect(r, row_radius(), color);
 }
 
 enum ControlState : int
@@ -556,146 +476,6 @@ fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 	return state == ControlState.DISABLED ? disabled : normal;
 }
 
-fn void focus_ring(Rect r)
-{
-	Theme* t = theme::current();
-	rect_contrast_ring(r, row_radius(), 1.0f, 2.0f, t.focus_ring);
-}
-
-fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color)
-{
-	RLColor halo = theme::with_alpha(theme::best_ink(color), 220);
-	if (outer > inner)
-	{
-		rounded_rect_lines(r, radius, outer, halo);
-	}
-	rounded_rect_lines(r, radius, inner, color);
-}
-
-fn void selection_ring(Rect r, float radius, float zoom)
-{
-	float scale = zoom > 0.0f ? zoom : 1.0f;
-	float inv   = 1.0f / scale;
-	Theme* t    = theme::current();
-	rect_contrast_ring(r, radius, 2.5f * inv, 5.0f * inv, t.focus_ring);
-}
-
-fn void reset_cursor()
-{
-	g_cursor = RLMouseCursor.DEFAULT;
-	g_cursor_priority = -1;
-	g_tooltip_active = false;
-	g_frame_count++;
-}
-
-fn void request_cursor(RLMouseCursor cursor, int priority)
-{
-	if (priority >= g_cursor_priority)
-	{
-		g_cursor = cursor;
-		g_cursor_priority = priority;
-	}
-}
-
-fn void apply_cursor()
-{
-	rl::set_mouse_cursor(g_cursor);
-}
-
-fn RLMouseCursor cursor_requested()
-{
-	return g_cursor;
-}
-
-fn void tooltip_shortcut(String text, String shortcut)
-{
-	if (text.len == 0) return;
-	bool changed = !g_tooltip_active || g_tooltip.compare_to(text) != 0 || g_tooltip_shortcut.compare_to(shortcut) != 0;
-	if (changed) g_tooltip_since = rl::get_time();
-	g_tooltip = text;
-	g_tooltip_shortcut = shortcut;
-	g_tooltip_anchor = rl::get_mouse_position();
-	g_tooltip_active = true;
-}
-
-fn void tooltip(String text)
-{
-	tooltip_shortcut(text, "");
-}
-
-fn bool tooltip_ready(double since, double now)
-{
-	if (reduced_motion()) return true;
-	return now - since >= TOOLTIP_DELAY_SECONDS;
-}
-
-fn Rect clamp_tooltip(Rect tip, RLVector2 anchor, float screen_w, float screen_h)
-{
-	float margin = pxf(4.0f);
-	if (tip.x + tip.width > screen_w - margin) tip.x = screen_w - tip.width - margin;
-	if (tip.y + tip.height > screen_h - margin) tip.y = anchor[1] - tip.height - pxf(8.0f);
-	if (tip.x < margin) tip.x = margin;
-	if (tip.y < margin) tip.y = margin;
-	return tip;
-}
-
-fn void draw_tooltip(RLFont font)
-{
-	if (!g_tooltip_active) return;
-	if (!tooltip_ready(g_tooltip_since, rl::get_time())) return;
-	float size       = (float)tpx(13);
-	float pad        = pxf(8.0f);
-	float gap        = pxf(8.0f);
-	float chip_size  = (float)tpx(11);
-	float chip_pad   = pxf(5.0f);
-	float text_width = rl::measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
-	float chip_width = g_tooltip_shortcut.len > 0
-		? rl::measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
-		: 0.0f;
-	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
-	float height     = size + pxf(8.0f);
-	Rect tip = {
-		.x = g_tooltip_anchor[0] + pxf(14.0f),
-		.y = g_tooltip_anchor[1] + pxf(20.0f),
-		.width = width,
-		.height = height,
-	};
-	tip = clamp_tooltip(tip, g_tooltip_anchor, (float)rl::get_screen_width(), (float)rl::get_screen_height());
-	Theme* t         = theme::current();
-	PanelStyle style = tooltip_style();
-	panel_draw(tip, style);
-	rl::draw_text_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, t.tooltip_text);
-	if (chip_width > 0.0f)
-	{
-		Rect chip = {
-			.x = tip.x + pad + text_width + gap,
-			.y = tip.y + pxf(4.0f),
-			.width = chip_width,
-			.height = height - pxf(8.0f),
-		};
-		RLColor chip_fill = surface_overlay_fill(
-			t.tooltip_shortcut_bg,
-			SURFACE_TOOLTIP_CHIP_ALPHA,
-			skin::SurfaceId.PANEL
-		);
-		rounded_rect(chip, row_radius(), chip_fill);
-		RLColor chip_text = t.tooltip_shortcut_text;
-		if (((int)chip_fill[3] & 0xFF) != 255)
-		{
-			RLColor preview = theme::blend(chip_fill, t.tooltip_bg);
-			chip_text = theme::ensure_contrast(chip_text, preview, 4.5f);
-		}
-		rl::draw_text_ex(
-			font,
-			(ZString)g_tooltip_shortcut.ptr,
-			{ chip.x + chip_pad, chip.y + (chip.height - chip_size) / 2.0f },
-			chip_size,
-			0.0f,
-			chip_text
-		);
-	}
-}
-
 fn void rounded_top(Rect r, float radius, RLColor color)
 {
 	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
@@ -707,8 +487,8 @@ fn void rounded_top(Rect r, float radius, RLColor color)
 	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
 	rl::draw_rectangle_rec({ .x = r.x, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
 	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
-	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
-	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
+	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
+	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
 }
 
 fn void rounded_bottom(Rect r, float radius, RLColor color)
@@ -722,8 +502,8 @@ fn void rounded_bottom(Rect r, float radius, RLColor color)
 	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
 	rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = rad, .height = r.height - rad }, color);
 	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y, .width = rad, .height = r.height - rad }, color);
-	rl::draw_circle_sector({ r.x + rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
-	rl::draw_circle_sector({ r.x + r.width - rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
+	rl::draw_circle_sector({ r.x + rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, ROUNDED_SEGMENTS, color);
+	rl::draw_circle_sector({ r.x + r.width - rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, ROUNDED_SEGMENTS, color);
 }
 const float SCROLLBAR_MIN_THUMB = 24.0f;
 
@@ -785,13 +565,13 @@ fn void empty_state_styled(RLFont font, Rect area, String title, String hint, RL
 	@pool()
 	{
 		ZString title_z = title.zstr_tcopy();
-		float title_w   = rl::measure_text_ex(font, title_z, title_size, 0.0f)[0];
-		rl::draw_text_ex(font, title_z, { area.x + (area.width - title_w) * 0.5f, y }, title_size, 0.0f, title_color);
+		float title_w   = ui::measure_text_ex(font, title_z, title_size, 0.0f)[0];
+		ui::text_draw_ex(font, title_z, { area.x + (area.width - title_w) * 0.5f, y }, title_size, 0.0f, title_color);
 		if (hint.len > 0)
 		{
 			ZString hint_z = hint.zstr_tcopy();
-			float hint_w   = rl::measure_text_ex(font, hint_z, hint_size, 0.0f)[0];
-			rl::draw_text_ex(
+			float hint_w   = ui::measure_text_ex(font, hint_z, hint_size, 0.0f)[0];
+			ui::text_draw_ex(
 				font,
 				hint_z,
 				{ area.x + (area.width - hint_w) * 0.5f, y + title_size + gap },
@@ -822,17 +602,4 @@ fn void separator_h(Rect r)
 fn void separator_v(Rect r)
 {
 	rounded_rect(r, 0.0f, theme::current().separator);
-}
-
-fn void panel_shadow(Rect r)
-{
-	panel_shadow_styled(r, style_panel_radius(), theme::current().shadow);
-}
-
-fn void floating_panel(Rect r, RLColor fill, RLColor border)
-{
-	PanelStyle style = modal_style();
-	style.fill = fill;
-	style.border = border;
-	panel_draw(r, style);
 }

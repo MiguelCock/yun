@@ -384,7 +384,12 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 		rl::draw_rectangle_rec(bar, theme::current().minimap_card);
 	}
 
-	Rect text         = editor::text_rect(card.rect, metrics, line_count);
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		line_count,
+		project.editor_bottom_reserve(project.focus_card, metrics, project.editing)
+	);
 	usz first_visible = (usz)(card.scroll / metrics.line_height);
 	usz visible_lines = (usz)(text.height / metrics.line_height) + 1;
 	Rect viewport     = file_minimap_viewport(panel, first_visible, visible_lines, line_count);
@@ -404,8 +409,13 @@ fn void update_file(project::Project* project, editor::EditorMetrics metrics)
 	usz line_count       = card.buffer.line_count();
 	if (line_count == 0 || metrics.line_height <= 0.0f) return;
 
-	int line    = file_minimap_line_at(panel, mouse[1], line_count);
-	Rect text   = editor::text_rect(card.rect, metrics, line_count);
+	int line = file_minimap_line_at(panel, mouse[1], line_count);
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		line_count,
+		project.editor_bottom_reserve(project.focus_card, metrics, project.editing)
+	);
 	float value = (float)line * metrics.line_height;
 	float max   = editor::max_scroll(line_count, metrics, text.height);
 	if (value < 0.0f) value = 0.0f;

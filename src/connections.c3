@@ -458,7 +458,7 @@ fn void Connections.draw(
 	self.hits.clear();
 
 	float list_w     = LIST_WIDTH * scale;
-	float icon_px    = icons::icon_size(18);
+	float icon_px    = icons::icon_size(20);
 	Rect header_rect = ui::panel_header_rect(panel, HEADER_HEIGHT * scale);
 	Rect body        = ui::panel_body_rect(panel, HEADER_HEIGHT * scale);
 	float list_y     = body.y;

@@ -373,7 +373,7 @@ fn void Problems.draw(&self, RLFont font)
 	ui::PanelStyle panel_style = ui::modal_style();
 	ui::panel_draw(panel, panel_style);
 
-	float icon_px    = icons::icon_size(18);
+	float icon_px    = icons::icon_size(20);
 	float list_y     = panel.y + (float)PADDING * s + TITLE_HEIGHT * s;
 	Rect header_rect = ui::panel_header_rect(panel, list_y - panel.y);
 	ui::panel_header_surface(header_rect, panel_style);

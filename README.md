@@ -86,18 +86,23 @@ More clips — editing, search, console, and top-bar chrome — are in the
 
 ## Features
 
-- **Canvas** — infinite adaptive grid, pan/zoom, inertial navigation, minimap,
+- **Canvas** — infinite adaptive grid with centered pixel-snapped crosses and
+  theme-polarity contrast, pan/zoom, inertial navigation, minimap,
   fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
   free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
   card leaves the rest of the project in place; folders keep compact bodies with
   file counts; the deck cascades diagonally. Multi-select cards with
   `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
-  drop it onto a folder to move every selected file.
+  drop it onto a folder (including empty folders, or out to root) to move files
+  with target highlight/label feedback; card context menus add **Move to Root**
+  and **Move to Parent Folder**.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
   to move files; workspace layout and camera persist in `.yun/workspace.json`.
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
-  in-file find/replace, Markdown preview, Vim modal editing, external-edit reload,
-  and a large-file highlighting limit.
+  in-file find/replace, auto-pairs, line/block operations, Markdown preview,
+  full Vim modal editing with operators, motions, registers, Ex commands, and
+  an in-card Vim status/command bar, external-edit reload, and a large-file
+  highlighting limit. `:q` exits normal card editing cleanly.
 - **Syntax highlighting** — lazy tree-sitter grammars for 50+ languages with
   embedded-language injections, including C3, C, C++, C#, Go, Rust, Zig, Odin,
   Python, JavaScript, TypeScript/TSX, JSON, YAML, TOML, SQL, Bash, HTML, Vue,
@@ -110,14 +115,26 @@ More clips — editing, search, console, and top-bar chrome — are in the
   Connections. See [docs/imports.md](docs/imports.md).
 - **Git** — status, stage/unstage, commit/amend, inline and side-by-side diffs,
   hunk staging, branches, fetch/pull/push/sync, conflict resolution, and history.
-- **Console** — command runner, ANSI output, history/completion, sessions,
-  run profiles, and an optional persistent PTY terminal (ConPTY on Windows).
+- **Console** — persistent interactive PTY terminal (ConPTY on Windows) with
+  shell auto-detection, editable cwd path bar, OSC cwd/title tracking,
+  scrollback/find/selection, sessions, run profiles, and a one-shot command
+  runner fallback with ANSI output and history/completion.
 - **LSP** — hover, definition, completion, diagnostics, symbols, references,
   rename, code actions, signature help, semantic tokens, and inlay hints.
+- **AI assistant and inline completion** — optional, disabled-by-default AI features:
+  a docked chat/agent panel with streaming model HTTP providers or external ACP
+  agents, in-memory sessions/tabs, context chips, explicit permission cards,
+  quick actions, sanitized output, and safe diff preview/apply/reject/undo; plus
+  inline ghost text (explicit and debounced triggers, privacy-filtered bounded
+  context, accept full/word, reject, Vim Insert/Normal) with Tab/Esc/Ctrl+Right
+  and rebindable commands. See [docs/guide/ai.md](docs/guide/ai.md) and
+  [docs/ai.md](docs/ai.md).
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
-  notifications, themes/icons, DPI scaling, crash recovery, and layered config.
+  notifications, themes/icons, crisp cached exact-pixel UI/code fonts, optical
+  icon sizing/strokes, DPI scaling, crash recovery, layered config, and dense
+  canvas rendering with opaque-card occlusion culling and batched drawing.
 - **Skins** — per-surface PNG/JPG/JPEG/JFIF/GIF/BMP wallpapers, in-app Skin
   settings, image picker previews, paper cards, ruled closed pages, explorer
   folders, language colours, wallpaper scope, and grid/deck/fan layouts. See
@@ -164,13 +181,14 @@ Already cloned without submodules? Run `git submodule update --init --recursive`
 | [Console](docs/guide/console.md) | Commands, PTY, sessions, run profiles |
 | [LSP](docs/guide/lsp.md) | Server setup and features |
 | [Mods](docs/guide/mods.md) | Lua mods and capabilities |
+| [AI assistant](docs/guide/ai.md) | Panel, sessions, permissions, quick actions, diff apply/undo |
 | [Settings and keybindings](docs/guide/settings.md) | Config, Keys page, themes, DPI |
 | [Skins](docs/guide/skins.md) | Wallpapers, folder/card styles, image picker |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Missing grammars, LSP, fonts, recovery |
 
 The same guide is mirrored on the
 [GitHub wiki](https://github.com/MiguelCock/yun/wiki). Technical references live
-in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
+in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 
 ## Quick keys
 
@@ -181,6 +199,9 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Esc` / `Backspace` | Leave editor or folder; in root, also clears selection |
 | Click empty canvas | Clear selection without leaving the current folder |
 | `Tab` | Grab selected card/folder; press again to release (snaps if moved) |
+| `Tab` / `Esc` (AI ghost visible) | Accept full AI inline completion / reject ghost; normal editor/Vim behavior otherwise |
+| `Ctrl+Right` (AI ghost visible) | Accept next word of AI inline completion |
+| `Ctrl+Alt+A` | Toggle the Agents / AI assistant panel (also the top bar Agents button) |
 | `F6` | Focus the top bar for keyboard navigation (arrows, `Enter`, `Esc` returns) |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
 | `Shift`/`Ctrl` + click card | Toggle card in the multi-selection |
@@ -190,6 +211,13 @@ in [`docs/`](docs/): imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `=` / `-` | Zoom in / out (hold to repeat; top-bar `+`/`-` also hold-repeat) |
 | `0` / `f` | Fit current target (or top-bar `%`) / fit entire project |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in file |
+| `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | Undo / redo in editor |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+A` | Copy / cut / paste / select all in editor |
+| `Alt+Up` / `Alt+Down` | Move line(s) up / down |
+| `Shift+Alt+Down` / `Ctrl+Shift+K` | Duplicate / delete line(s) |
+| `Ctrl+/` / `Shift+Alt+A` | Toggle line / block comment |
+| `Alt+J` | Join lines |
+| `Ctrl+Home` / `Ctrl+End` | Start / end of document |
 | `Ctrl+Shift+F` / `Ctrl+Shift+H` | Search / replace in project |
 | `Ctrl+Shift+P` | Command palette |
 | `Ctrl+Shift+O` | Symbols |
@@ -244,8 +272,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.6.2
-git push origin v0.6.2
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives

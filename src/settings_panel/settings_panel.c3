@@ -8,6 +8,7 @@ import std::math;
 import yun::commands;
 import yun::config;
 import yun::image_picker;
+import yun::input;
 import yun::keymap;
 import yun::notify;
 import yun::settings;
@@ -327,12 +328,12 @@ fn String Panel.edit_view(&self)
 
 fn bool ctrl_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	return input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
 }
 
 fn bool shift_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_SHIFT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
+	return input::key_down(rl::RLKeyboardKey.LEFT_SHIFT) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
 }
 
 fn int skin_paste_text(char* buffer, int len, String text)
@@ -340,32 +341,19 @@ fn int skin_paste_text(char* buffer, int len, String text)
 	if (len < 0) len = 0;
 	if (len > SKIN_EDIT_MAX) len = SKIN_EDIT_MAX;
 	String trimmed = text.trim();
-	for (usz i = 0; i < trimmed.len && len < SKIN_EDIT_MAX; i++)
-	{
-		char c = trimmed[i];
-		if (c < 32 || c == 127) continue;
-		buffer[len] = c;
-		len++;
-	}
-	buffer[len] = 0;
-	return len;
+	int out_len    = len;
+	(void)ui::field_text_paste(buffer, &out_len, SKIN_EDIT_MAX, trimmed);
+	return out_len;
 }
 
 fn bool Panel.append_query(&self, int codepoint)
 {
-	if (codepoint < 32 || codepoint > 126) return false;
-	if (self.query_len >= QUERY_MAX) return false;
-	self.query[self.query_len] = (char)codepoint;
-	self.query_len++;
-	self.query[self.query_len] = 0;
-	return true;
+	return ui::field_text_append(&self.query[0], &self.query_len, QUERY_MAX, codepoint);
 }
 
 fn void Panel.backspace_query(&self)
 {
-	if (self.query_len == 0) return;
-	self.query_len--;
-	self.query[self.query_len] = 0;
+	ui::field_text_backspace(&self.query[0], &self.query_len);
 }
 
 fn bool section_visible_before(usz index, String query)
@@ -1008,8 +996,7 @@ fn void Panel.start_skin_edit(&self, config::Config* config)
 	if (item == SkinItem.TINT) skin::append_color(&text, surface.tint);
 	if (item == SkinItem.SCRIM) skin::append_color(&text, surface.scrim);
 	String value = text.str_view();
-	usz count    = value.len;
-	if (count > (usz)SKIN_EDIT_MAX) count = (usz)SKIN_EDIT_MAX;
+	usz count    = ui::utf8_prefix_len(value, SKIN_EDIT_MAX);
 	for (usz i = 0; i < count; i++) self.skin_edit_buf[i] = value[i];
 	self.skin_edit_len = (int)count;
 	self.skin_edit_buf[self.skin_edit_len] = 0;
@@ -1628,9 +1615,21 @@ fn void Panel.move_keys_edge(&self, bool end)
 	}
 }
 
-fn void Panel.persist(&self, config::Config* config, bool project_open, String project_root)
+fn settings::SettingLayer Panel.setting_layer(&self, settings::SettingId id)
 {
-	if (self.scope == settings::SettingLayer.PROJECT && project_open)
+	if (settings::setting_is_global_only(id)) return settings::SettingLayer.GLOBAL;
+	return self.scope;
+}
+
+fn void Panel.persist_layer(
+	&self,
+	config::Config* config,
+	settings::SettingLayer layer,
+	bool project_open,
+	String project_root
+)
+{
+	if (layer == settings::SettingLayer.PROJECT && project_open)
 	{
 		config.save_project(project_root);
 	}
@@ -1640,30 +1639,36 @@ fn void Panel.persist(&self, config::Config* config, bool project_open, String p
 	}
 }
 
+fn void Panel.persist(&self, config::Config* config, bool project_open, String project_root)
+{
+	self.persist_layer(config, self.scope, project_open, project_root);
+}
+
 fn void Panel.change_selected(&self, config::Config* config, int dir, bool project_open, String project_root)
 {
 	int index = self.selected_setting();
 	if (index < 0) return;
-	settings::SettingId id     = (settings::SettingId)index;
-	settings::SettingSpec spec = settings::spec(id);
+	settings::SettingId id       = (settings::SettingId)index;
+	settings::SettingSpec spec   = settings::spec(id);
+	settings::SettingLayer layer = self.setting_layer(id);
 	switch (spec.kind)
 	{
 		case settings::SettingKind.INT:
-			config.settings.set_int(id, step_int(spec, config.settings.get_int(id), dir), self.scope);
-			self.persist(config, project_open, project_root);
+			config.settings.set_int(id, step_int(spec, config.settings.get_int(id), dir), layer);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.FLOAT:
-			config.settings.set_float(id, step_float(spec, config.settings.get_float(id), dir), self.scope);
-			self.persist(config, project_open, project_root);
+			config.settings.set_float(id, step_float(spec, config.settings.get_float(id), dir), layer);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.BOOL:
-			config.settings.set_bool(id, !config.settings.get_bool(id), self.scope);
-			self.persist(config, project_open, project_root);
+			config.settings.set_bool(id, !config.settings.get_bool(id), layer);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.ENUM:
 			config.settings.set_string(
 				id,
 				enum_next(settings::setting_options(id), config.settings.get_string(id), dir),
-				self.scope
+				layer
 			);
-			self.persist(config, project_open, project_root);
+			self.persist_layer(config, layer, project_open, project_root);
 		case settings::SettingKind.STRING:
 			break;
 	}
@@ -1676,8 +1681,7 @@ fn void Panel.start_edit(&self, config::Config* config)
 	settings::SettingId id = (settings::SettingId)index;
 	if (settings::spec(id).kind != settings::SettingKind.STRING) return;
 	String current = config.settings.get_string(id);
-	usz n          = current.len;
-	if (n > (usz)EDIT_MAX) n = (usz)EDIT_MAX;
+	usz n          = ui::utf8_prefix_len(current, EDIT_MAX);
 	for (usz i = 0; i < n; i++) self.edit_buf[i] = current[i];
 	self.edit_len = (int)n;
 	self.edit_buf[self.edit_len] = 0;
@@ -1721,9 +1725,11 @@ fn void Panel.reset_setting(
 {
 	int index = self.selected_setting();
 	if (index < 0) return;
-	config.settings.clear((settings::SettingId)index, self.scope);
-	self.persist(config, project_open, project_root);
-	notifier.push("Reset to default");
+	settings::SettingId id       = (settings::SettingId)index;
+	settings::SettingLayer layer = self.setting_layer(id);
+	config.settings.clear(id, layer);
+	self.persist_layer(config, layer, project_open, project_root);
+	if (notifier != null) notifier.push("Reset to default");
 }
 
 fn void Panel.start_capture(&self, commands::CommandId id)
@@ -2097,11 +2103,28 @@ fn void Panel.reset_page(
 	}
 	else
 	{
+		bool save_global  = false;
+		bool save_project = false;
 		for (usz i = 0; i < settings::SETTINGS.len; i++)
 		{
 			settings::SettingId id = (settings::SettingId)i;
-			if (settings::page_for(id) == self.page) config.settings.clear(id, self.scope);
+			if (settings::page_for(id) != self.page) continue;
+			settings::SettingLayer layer = self.setting_layer(id);
+			config.settings.clear(id, layer);
+			if (layer == settings::SettingLayer.PROJECT && project_open)
+			{
+				save_project = true;
+			}
+			else
+			{
+				save_global = true;
+			}
 		}
+		if (save_project) config.save_project(project_root);
+		if (save_global) config.save_global();
+		self.rebuild();
+		notifier.push("Page reset to defaults");
+		return;
 	}
 	self.persist(config, project_open, project_root);
 	self.rebuild();
@@ -2180,17 +2203,18 @@ fn void Panel.update(
 			self.skin_editing = false;
 			return;
 		}
-		bool paste = (ctrl_down() && rl::is_key_pressed(
+		bool ctrl  = ctrl_down();
+		bool paste = (ctrl && rl::is_key_pressed(
 			rl::RLKeyboardKey.V
 		)) || (shift_down() && rl::is_key_pressed(rl::RLKeyboardKey.INSERT));
 		if (paste)
 		{
-			String clip = rl::get_clipboard_text().str_view();
+			String clip = rl::get_clipboard_text().str_view().trim();
 			if (clip.len > 0)
 			{
 				self.skin_edit_len = 0;
 				self.skin_edit_buf[0] = 0;
-				self.skin_edit_len = skin_paste_text(&self.skin_edit_buf[0], 0, clip);
+				(void)ui::field_text_paste(&self.skin_edit_buf[0], &self.skin_edit_len, SKIN_EDIT_MAX, clip);
 			}
 		}
 		if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER))
@@ -2200,58 +2224,70 @@ fn void Panel.update(
 		}
 		if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 		{
-			if (self.skin_edit_len > 0)
+			ui::field_text_backspace(&self.skin_edit_buf[0], &self.skin_edit_len);
+		}
+		if (!ctrl)
+		{
+			int skin_codepoint = rl::get_char_pressed();
+			while (skin_codepoint != 0)
 			{
-				self.skin_edit_len--;
-				self.skin_edit_buf[self.skin_edit_len] = 0;
+				(void)ui::field_text_append(&self.skin_edit_buf[0], &self.skin_edit_len, SKIN_EDIT_MAX, skin_codepoint);
+				skin_codepoint = rl::get_char_pressed();
 			}
 		}
-		int skin_codepoint = rl::get_char_pressed();
-		while (skin_codepoint != 0)
+		else
 		{
-			if (skin_codepoint >= 32 && skin_codepoint <= 126 && self.skin_edit_len < SKIN_EDIT_MAX)
+			while (rl::get_char_pressed() != 0)
 			{
-				self.skin_edit_buf[self.skin_edit_len] = (char)skin_codepoint;
-				self.skin_edit_len++;
-				self.skin_edit_buf[self.skin_edit_len] = 0;
 			}
-			skin_codepoint = rl::get_char_pressed();
 		}
 		return;
 	}
 
 	if (self.editing)
 	{
-		if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+		bool ctrl = ctrl_down();
+		if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 		{
 			self.editing = false;
 			return;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER))
+		if (input::key_pressed(rl::RLKeyboardKey.ENTER))
 		{
-			config.settings.set_string(self.edit_id, self.edit_view(), self.scope);
-			self.persist(config, project_open, project_root);
+			String value = self.edit_view();
+			if (self.edit_id == settings::SettingId.AI_SECRET_ENV && value.len > 0 && !settings::env_var_name_valid(
+				value
+			))
+			{
+				if (notifier != null) notifier.push("Use an environment variable name, not a secret value");
+				return;
+			}
+			settings::SettingLayer layer = self.setting_layer(self.edit_id);
+			config.settings.set_string(self.edit_id, value, layer);
+			self.persist_layer(config, layer, project_open, project_root);
 			self.editing = false;
 			return;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+		if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 		{
-			if (self.edit_len > 0)
+			ui::field_text_backspace(&self.edit_buf[0], &self.edit_len);
+		}
+		if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
+		{
+			ZString clip = rl::get_clipboard_text();
+			if (clip) (void)ui::field_text_paste(&self.edit_buf[0], &self.edit_len, EDIT_MAX, clip.str_view());
+			while (input::char_pressed() != 0)
 			{
-				self.edit_len--;
-				self.edit_buf[self.edit_len] = 0;
 			}
 		}
-		int codepoint = rl::get_char_pressed();
-		while (codepoint != 0)
+		if (!ctrl)
 		{
-			if (codepoint >= 32 && codepoint <= 126 && self.edit_len < EDIT_MAX)
+			int codepoint = input::char_pressed();
+			while (codepoint != 0)
 			{
-				self.edit_buf[self.edit_len] = (char)codepoint;
-				self.edit_len++;
-				self.edit_buf[self.edit_len] = 0;
+				(void)ui::field_text_append(&self.edit_buf[0], &self.edit_len, EDIT_MAX, codepoint);
+				codepoint = input::char_pressed();
 			}
-			codepoint = rl::get_char_pressed();
 		}
 		return;
 	}
@@ -2323,11 +2359,26 @@ fn void Panel.update(
 			self.command_reset(keymap, config, project_open, project_root, notifier);
 		}
 	}
-	int codepoint = rl::get_char_pressed();
-	while (codepoint != 0)
+	bool ctrl = ctrl_down();
+	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
-		if (self.append_query(codepoint)) typed = true;
-		codepoint = rl::get_char_pressed();
+		ZString clip = rl::get_clipboard_text();
+		if (clip)
+		{
+			if (ui::field_text_paste(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view()) > 0) typed = true;
+		}
+		while (rl::get_char_pressed() != 0)
+		{
+		}
+	}
+	if (!ctrl)
+	{
+		int codepoint = rl::get_char_pressed();
+		while (codepoint != 0)
+		{
+			if (self.append_query(codepoint)) typed = true;
+			codepoint = rl::get_char_pressed();
+		}
 	}
 	if (typed) self.rebuild();
 

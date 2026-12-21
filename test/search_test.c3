@@ -9,6 +9,26 @@ import yun::input;
 import yun::keymap;
 import yun::project;
 import yun::test_support;
+import yun::ui;
+
+fn void test_search_query_buffer_max_fill()
+{
+	@pool()
+	{
+		Search s = { };
+		s.query_len = 0;
+		s.query[0] = 0;
+		for (int i = 0; i < QUERY_MAX; i++)
+		{
+			assert(ui::field_text_append_sz(&s.query[0], &s.query_len, QUERY_MAX, 'a'));
+		}
+		assert(s.query_len == (usz)QUERY_MAX);
+		assert(s.query[QUERY_MAX] == 0);
+		assert(!ui::field_text_append_sz(&s.query[0], &s.query_len, QUERY_MAX, 'b'));
+		assert(s.query_len == (usz)QUERY_MAX);
+		assert(s.query[QUERY_MAX] == 0);
+	};
+}
 
 fn void test_find_in_line_case_insensitive()
 {

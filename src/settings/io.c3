@@ -21,6 +21,7 @@ fn bool Settings.section_has_output(&self, String section, SettingLayer scope)
 		if (SETTINGS[i].section.compare_to(section) != 0) continue;
 		if (scope == SettingLayer.PROJECT)
 		{
+			if (setting_is_global_only((SettingId)i)) continue;
 			if (self.layer_index(&self.project, (SettingId)i) >= 0) return true;
 		}
 		else
@@ -62,7 +63,11 @@ fn void Settings.write_sections(&self, DString* out, SettingLayer scope)
 		for (usz j = 0; j < SETTINGS.len; j++)
 		{
 			if (SETTINGS[j].section.compare_to(section) != 0) continue;
-			if (scope == SettingLayer.PROJECT && self.layer_index(&self.project, (SettingId)j) < 0) continue;
+			if (scope == SettingLayer.PROJECT)
+			{
+				if (setting_is_global_only((SettingId)j)) continue;
+				if (self.layer_index(&self.project, (SettingId)j) < 0) continue;
+			}
 			if (!first) out.append_string(",\n");
 			first = false;
 			out.append_string("    ");

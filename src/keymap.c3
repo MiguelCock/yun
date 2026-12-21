@@ -28,6 +28,9 @@ struct Keymap
 	Chord[MAX_COMMANDS] chords;
 	String[MAX_COMMANDS] display;
 	bool[MAX_COMMANDS] bound;
+	Chord[MAX_COMMANDS] alias_chords;
+	String[MAX_COMMANDS] alias_display;
+	bool[MAX_COMMANDS] alias_bound;
 	List{String} warnings;
 }
 
@@ -535,19 +538,46 @@ fn int capture_chord(Chord* out)
 	return 0;
 }
 
+fn bool Keymap.slot_bound(&self, int id, int slot)
+{
+	if (slot == 0) return self.bound[id];
+	return self.alias_bound[id];
+}
+
+fn Chord Keymap.slot_chord(&self, int id, int slot)
+{
+	if (slot == 0) return self.chords[id];
+	return self.alias_chords[id];
+}
+
+fn bool Keymap.slot_conflicts(&self, int id, int slot_id, int other, int slot_other)
+{
+	Chord a = self.slot_chord(id, slot_id);
+	Chord b = self.slot_chord(other, slot_other);
+	if (!a.valid || !b.valid) return false;
+	if (!chord_equals(a, b)) return false;
+	return contexts_overlap(
+		commands::command_def((commands::CommandId)id).contexts,
+		commands::command_def((commands::CommandId)other).contexts
+	);
+}
+
 fn bool Keymap.conflicts(&self, int id)
 {
 	if (id < 0 || (usz)id >= commands::command_count()) return false;
-	if (!self.bound[id]) return false;
+	if (!self.slot_bound(id, 0) && !self.slot_bound(id, 1)) return false;
 	for (usz j = 0; j < commands::command_count(); j++)
 	{
 		if ((int)j == id) continue;
-		if (!self.bound[j]) continue;
-		if (!chord_equals(self.chords[id], self.chords[j])) continue;
-		if (contexts_overlap(
-			commands::command_def((commands::CommandId)id).contexts,
-			commands::command_def((commands::CommandId)j).contexts
-		)) return true;
+		for (int si = 0; si < 2; si++)
+		{
+			if (!self.slot_bound(id, si)) continue;
+			for (int sj = 0; sj < 2; sj++)
+			{
+				if (!self.slot_bound((int)j, sj)) continue;
+				if (self.slot_conflicts(id, si, (int)j, sj)) return true;
+			}
+		}
 	}
 	return false;
 }
@@ -567,6 +597,10 @@ fn void Keymap.clear(&self)
 		self.display[i] = "";
 		self.chords[i] = { .valid = false };
 		self.bound[i] = false;
+		self.alias_chords[i] = { .valid = false };
+		if (self.alias_display[i].len > 0) self.alias_display[i].free(self.allocator);
+		self.alias_display[i] = "";
+		self.alias_bound[i] = false;
 	}
 	for (sz i = 0; i < self.warnings.len(); i++)
 	{
@@ -586,6 +620,48 @@ fn void Keymap.push_warning(&self, String message)
 	self.warnings.push(message);
 }
 
+fn void Keymap.refresh_display(&self, int id)
+{
+	if (id < 0 || id >= MAX_COMMANDS) return;
+	if (self.display[id].len > 0) self.display[id].free(self.allocator);
+	self.display[id] = "";
+	if (!self.bound[id]) return;
+	String primary = format_chord(self.allocator, self.chords[id], is_macos());
+	if (self.alias_bound[id] && self.alias_display[id].len > 0)
+	{
+		self.display[id] = string::format(self.allocator, "%s / %s", primary, self.alias_display[id]);
+		primary.free(self.allocator);
+	}
+	else
+	{
+		self.display[id] = primary;
+	}
+}
+
+fn void Keymap.clear_alias(&self, int id)
+{
+	if (id < 0 || id >= MAX_COMMANDS) return;
+	if (self.alias_display[id].len > 0) self.alias_display[id].free(self.allocator);
+	self.alias_display[id] = "";
+	self.alias_chords[id] = { .valid = false };
+	self.alias_bound[id] = false;
+	if (self.bound[id]) self.refresh_display(id);
+}
+
+fn void Keymap.set_alias(&self, int id, Chord chord)
+{
+	if (id < 0 || id >= MAX_COMMANDS) return;
+	if (self.alias_display[id].len > 0) self.alias_display[id].free(self.allocator);
+	self.alias_display[id] = "";
+	self.alias_chords[id] = chord;
+	self.alias_bound[id] = chord.valid;
+	if (chord.valid)
+	{
+		self.alias_display[id] = format_chord(self.allocator, chord, is_macos());
+	}
+	self.refresh_display(id);
+}
+
 fn void Keymap.unbind(&self, int id)
 {
 	if (id < 0 || id >= MAX_COMMANDS) return;
@@ -593,14 +669,18 @@ fn void Keymap.unbind(&self, int id)
 	self.display[id] = "";
 	self.chords[id] = { .valid = false };
 	self.bound[id] = false;
+	if (self.alias_display[id].len > 0) self.alias_display[id].free(self.allocator);
+	self.alias_display[id] = "";
+	self.alias_chords[id] = { .valid = false };
+	self.alias_bound[id] = false;
 }
 
 fn void Keymap.set_chord(&self, int id, Chord chord)
 {
-	if (self.display[id].len > 0) self.display[id].free(self.allocator);
+	if (id < 0 || id >= MAX_COMMANDS) return;
 	self.chords[id] = chord;
 	self.bound[id] = true;
-	self.display[id] = format_chord(self.allocator, chord, is_macos());
+	self.refresh_display(id);
 }
 
 fn ulong overlay_context_mask()
@@ -629,24 +709,29 @@ fn void Keymap.detect_conflicts(&self)
 {
 	for (usz i = 0; i < commands::command_count(); i++)
 	{
-		if (!self.bound[i]) continue;
-		for (usz j = i + 1; j < commands::command_count(); j++)
+		for (int si = 0; si < 2; si++)
 		{
-			if (!self.bound[j]) continue;
-			if (!chord_equals(self.chords[i], self.chords[j])) continue;
-			if (!contexts_overlap(
-				commands::command_def((commands::CommandId)i).contexts,
-				commands::command_def((commands::CommandId)j).contexts
-			)) continue;
-			self.push_warning(
-				string::format(
-					self.allocator,
-					"Shortcut %s is bound to both %s and %s",
-					self.display[i],
-					commands::command_def((commands::CommandId)i).label,
-					commands::command_def((commands::CommandId)j).label
-				)
-			);
+			if (!self.slot_bound((int)i, si)) continue;
+			for (usz j = i + 1; j < commands::command_count(); j++)
+			{
+				for (int sj = 0; sj < 2; sj++)
+				{
+					if (!self.slot_bound((int)j, sj)) continue;
+					if (!self.slot_conflicts((int)i, si, (int)j, sj)) continue;
+					Chord chord       = self.slot_chord((int)i, si);
+					String chord_text = format_chord(self.allocator, chord, is_macos());
+					self.push_warning(
+						string::format(
+							self.allocator,
+							"Shortcut %s is bound to both %s and %s",
+							chord_text,
+							commands::command_def((commands::CommandId)i).label,
+							commands::command_def((commands::CommandId)j).label
+						)
+					);
+					chord_text.free(self.allocator);
+				}
+			}
 		}
 	}
 }
@@ -659,6 +744,14 @@ fn void Keymap.build(&self, config::Config* config)
 	{
 		Chord chord = parse_chord(commands::command_def((commands::CommandId)i).shortcut);
 		if (chord.valid) self.set_chord((int)i, chord);
+	}
+
+	for (usz i = 0; i < commands::command_count(); i++)
+	{
+		String alias_text = commands::command_def((commands::CommandId)i).alias_shortcut;
+		if (alias_text.len == 0) continue;
+		Chord alias_chord = parse_chord(alias_text);
+		if (alias_chord.valid) self.set_alias((int)i, alias_chord);
 	}
 
 	for (usz i = 0; i < commands::command_count(); i++)
@@ -678,6 +771,7 @@ fn void Keymap.build(&self, config::Config* config)
 			self.push_warning(string::format(self.allocator, "Invalid shortcut for %s: %s", name, text));
 			continue;
 		}
+		self.clear_alias((int)i);
 		self.set_chord((int)i, chord);
 	}
 
@@ -728,22 +822,29 @@ fn bool Keymap.active(&self, int id, ulong context)
 fn bool Keymap.pressed(&self, int id, ulong context)
 {
 	if (!self.active(id, context)) return false;
-	return chord_pressed(self.chords[id]);
+	if (chord_pressed(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_pressed(self.alias_chords[id]);
 }
 
 fn bool Keymap.pressed_repeat(&self, int id, ulong context)
 {
 	if (!self.active(id, context)) return false;
-	return chord_pressed_repeat(self.chords[id]);
+	if (chord_pressed_repeat(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_pressed_repeat(self.alias_chords[id]);
+}
+
+fn bool chord_held(Chord chord)
+{
+	if (!chord.valid) return false;
+	if (!input::key_down(chord.key)) return false;
+	return chord_mods_ok(chord);
 }
 
 fn bool Keymap.held(&self, int id, ulong context)
 {
 	if (!self.active(id, context)) return false;
-	Chord chord = self.chords[id];
-	if (!chord.valid) return false;
-	if (!input::key_down(chord.key)) return false;
-	return chord_mods_ok(chord);
+	if (chord_held(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_held(self.alias_chords[id]);
 }
 
 fn bool chord_mods_ok_ignore_shift(Chord chord)
@@ -760,13 +861,18 @@ fn bool chord_mods_ok_ignore_shift(Chord chord)
 	return true;
 }
 
-fn bool Keymap.pressed_move(&self, int id, ulong context)
+fn bool chord_pressed_move(Chord chord)
 {
-	if (!self.active(id, context)) return false;
-	Chord chord = self.chords[id];
 	if (!chord.valid) return false;
 	if (!input::key_pressed(chord.key) && !input::key_pressed_repeat(chord.key)) return false;
 	return chord_mods_ok_ignore_shift(chord);
+}
+
+fn bool Keymap.pressed_move(&self, int id, ulong context)
+{
+	if (!self.active(id, context)) return false;
+	if (chord_pressed_move(self.chords[id])) return true;
+	return self.alias_bound[id] && chord_pressed_move(self.alias_chords[id]);
 }
 
 fn bool Keymap.eligible(&self, int id, ulong context, bool exact)
@@ -783,10 +889,12 @@ fn int Keymap.poll_commands(&self, ulong context, bool exact)
 	for (usz i = 0; i < commands::command_count(); i++)
 	{
 		if (!self.eligible((int)i, context, exact)) continue;
-		Chord chord  = self.chords[i];
-		bool pressed = commands::command_def((commands::CommandId)i).repeat
-			? chord_pressed_repeat(chord)
-			: chord_pressed(chord);
+		bool repeat  = commands::command_def((commands::CommandId)i).repeat;
+		bool pressed = repeat ? chord_pressed_repeat(self.chords[i]) : chord_pressed(self.chords[i]);
+		if (!pressed && self.alias_bound[i])
+		{
+			pressed = repeat ? chord_pressed_repeat(self.alias_chords[i]) : chord_pressed(self.alias_chords[i]);
+		}
 		if (pressed) return (int)i;
 	}
 	return -1;

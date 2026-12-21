@@ -23,6 +23,7 @@ import yun::project;
 import yun::settings;
 import yun::theme;
 import yun::topbar;
+import yun::vim;
 import yun::vim_command;
 
 fn void notify_console_finishes(console::ConsoleManager* manager, notify::Notifier* notifier, bool console_focused)
@@ -79,8 +80,116 @@ fn bool vim_save_current(App* app)
 		};
 		return false;
 	}
-	app.git.mark_dirty(rl::get_time());
+	if (app.git) app.git.mark_dirty(rl::get_time());
 	return true;
+}
+
+fn bool vim_resolve_project_path(App* app, Allocator allocator, String path_arg, String* out_path)
+{
+	if (path_arg.len == 0) return false;
+	if (path_arg[0] == '/' || path_arg[0] == '~' || (path_arg.len > 1 && path_arg[1] == ':'))
+	{
+		String? resolved_opt = project::resolve_path(allocator, path_arg);
+		if (catch err = resolved_opt) return false;
+		*out_path = resolved_opt;
+		return true;
+	}
+	if (app.project.root.len > 0)
+	{
+		Path? joined = ((Path)app.project.root).append(allocator, path_arg);
+		if (catch err = joined) return false;
+		*out_path = (String)joined;
+		return true;
+	}
+	String? resolved_opt = project::resolve_path(allocator, path_arg);
+	if (catch err = resolved_opt) return false;
+	*out_path = resolved_opt;
+	return true;
+}
+
+fn bool vim_write_current(App* app, String path_arg)
+{
+	int index = app.project.focused;
+	if (index < 0 || index >= (int)app.project.cards.len())
+	{
+		app.notifier.push("No file to save");
+		return false;
+	}
+	FileCard* card = &app.project.cards[index];
+	if (!card.buffer)
+	{
+		app.notifier.push("No file to save");
+		return false;
+	}
+	if (path_arg.len == 0) return vim_save_current(app);
+	bool ok = false;
+	@pool()
+	{
+		String target = "";
+		bool resolved = vim_resolve_project_path(app, tmem, path_arg, &target);
+		if (!resolved || target.len == 0)
+		{
+			app.notifier.push("Could not resolve path");
+		}
+		else if (target.compare_to((String)card.path) == 0)
+		{
+			ok = vim_save_current(app);
+		}
+		else if (card.buffer.save_to_file(target, app.project.allocator))
+		{
+			ok = true;
+		}
+		else
+		{
+			String message = string::format(tmem, "Could not write %s", path_arg);
+			app.notifier.push(message);
+		}
+	};
+	return ok;
+}
+
+fn void vim_close_current_force(App* app)
+{
+	project::Project* project = app.project;
+	int index                 = project.focus_card >= 0 ? project.focus_card : target_card_index(project);
+	if (project.focus_card >= 0)
+	{
+		project.end_focus(app.canvas);
+		*app.ui_mode = *app.focus_saved_mode;
+		project.editor_exit();
+	}
+	else if (*app.ui_mode == UiMode.EDIT || project.editing)
+	{
+		project.editor_exit();
+		*app.ui_mode = UiMode.MOVE;
+		if (app.edit_grace_frames) *app.edit_grace_frames = 0;
+	}
+	if (index < 0 || index >= (int)project.cards.len()) return;
+	FileCard* card = &project.cards[index];
+	if (card.ephemeral)
+	{
+		project.discard_ephemeral(-1);
+		return;
+	}
+	if (card.buffer)
+	{
+		editor::discard_buffer(card, project.allocator);
+		if (project.pending_close == index) project.pending_close = -1;
+		if (app.mods) app.mods.dispatch_file_close(index);
+	}
+}
+
+fn void vim_sync_search_state(App* app)
+{
+	String query = app.find_bar.query_view();
+	if (query.len > 0)
+	{
+		app.project.vim_state.set_search_pattern(query, !app.find_bar.backward, false);
+	}
+	else
+	{
+		app.project.vim_state.clear_search_pattern();
+	}
 }
 
 fn void run_vim_command(App* app, vim_command::CommandLine* line)
@@ -96,27 +205,94 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 			case vim_command::Kind.NONE:
 				return;
 			case vim_command::Kind.WRITE:
-				(void)vim_save_current(app);
+				if (vim_write_current(app, cmd.arg))
+				{
+					line.set_message("written");
+				}
+				else
+				{
+					line.set_message("write failed", true);
+				}
+				return;
 			case vim_command::Kind.QUIT:
 				run_command(commands::CommandId.CLOSE_CARD, app);
+				return;
+			case vim_command::Kind.QUIT_FORCE:
+				vim_close_current_force(app);
+				return;
 			case vim_command::Kind.WRITE_QUIT:
-				if (vim_save_current(app)) run_command(commands::CommandId.CLOSE_CARD, app);
+				if (vim_write_current(app, cmd.arg))
+				{
+					line.set_message("written");
+					run_command(commands::CommandId.CLOSE_CARD, app);
+				}
+				else
+				{
+					line.set_message("write failed", true);
+				}
+				return;
+			case vim_command::Kind.SUBSTITUTE:
+				{
+					int index = app.project.focused;
+					if (index < 0 || index >= (int)app.project.cards.len() || !app.project.cards[index].buffer
+						|| !app.project.cards[index].history)
+					{
+						line.set_message("No file to edit", true);
+						app.notifier.push("No file to edit");
+						return;
+					}
+					FileCard* card = &app.project.cards[index];
+					int replaced = app.project.vim_state.apply_substitution(
+						card.buffer,
+						card.history,
+						&card.cursor,
+						&card.selection_anchor,
+						cmd.range,
+						cmd.pattern,
+						cmd.replacement,
+						cmd.global,
+						rl::get_time(),
+						tmem
+					);
+					if (replaced > 0)
+					{
+						app.project.finish_edit(app.metrics);
+						if (app.git) app.git.mark_dirty(rl::get_time());
+						String message = string::format(
+							tmem,
+							"Replaced %d occurrence%s",
+							replaced,
+							replaced == 1 ? "" : "s"
+						);
+						line.set_message(message);
+						app.notifier.push(message);
+					}
+					else
+					{
+						line.set_message("Pattern not found", true);
+						app.notifier.push("Pattern not found");
+					}
+					return;
+				}
 			case vim_command::Kind.EDIT:
 				{
 					if (cmd.arg.len == 0)
 					{
+						line.set_message("Missing path", true);
 						app.notifier.push("Missing path");
 						return;
 					}
-					String? resolved = project::resolve_path(tmem, cmd.arg);
-					if (catch err = resolved)
+					String resolved = "";
+					if (!vim_resolve_project_path(app, tmem, cmd.arg, &resolved))
 					{
+						line.set_message("Could not resolve path", true);
 						app.notifier.push("Could not resolve path");
 						return;
 					}
 					navigate_to_location(app.project, app.canvas, app.metrics, resolved, 0, 0);
 					if (app.project.focused < 0)
 					{
+						line.set_message("Could not open file", true);
 						app.notifier.push("Could not open file");
 						return;
 					}
@@ -126,6 +302,7 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 			case vim_command::Kind.UNKNOWN:
 				{
 					String message = string::format(tmem, "Unknown command: %s", cmd.arg.len > 0 ? cmd.arg : submitted);
+					line.set_message(message, true);
 					app.notifier.push(message);
 					return;
 				}
@@ -142,6 +319,7 @@ fn void vim_open_search(App* app, bool backward)
 		return;
 	}
 	app.find_bar.open_for_direction(find::FindField.QUERY, backward);
+	app.find_bar.origin = app.project.cards[index].cursor;
 	while (rl::get_char_pressed() != 0)
 	{
 	}
@@ -155,7 +333,8 @@ fn void vim_repeat_search(App* app, bool opposite)
 		return;
 	}
 	FileCard* card = &app.project.cards[index];
-	usz start      = 0;
+	vim_sync_search_state(app);
+	usz start = 0;
 	if (!app.find_bar.repeat(card.buffer, card.cursor, opposite, &start))
 	{
 		app.notifier.push("No previous search");
@@ -165,7 +344,8 @@ fn void vim_repeat_search(App* app, bool opposite)
 	card.selection_anchor = start;
 	usz line = card.buffer.line_of(start);
 	card.preferred_column = editor::column_for_offset(card.buffer, line, start);
-	Rect text = editor::text_rect(card.rect, app.metrics, card.buffer.line_count());
+	float reserve = app.project.editor_bottom_reserve(index, app.metrics, app.project.editing);
+	Rect text     = editor::text_rect(card.rect, app.metrics, card.buffer.line_count(), reserve);
 	card.scroll = editor::scroll_to_reveal(card.buffer, app.metrics, text.height, start, card.scroll);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
@@ -180,6 +360,7 @@ fn void vim_repeat_search(App* app, bool opposite)
 
 fn void close_overlays(App* app)
 {
+	ai_panel_close(app);
 	app.browser.close();
 	app.palette.close();
 	app.settings_panel.close();
@@ -225,6 +406,14 @@ fn void poll_global(keymap::Keymap* keymap, App* app)
 	if (cmd >= 0) run_command((commands::CommandId)cmd, app);
 }
 
+fn bool poll_ai_panel_toggle(keymap::Keymap* keymap, App* app)
+{
+	if (!keymap) return false;
+	if (!keymap.pressed((int)commands::CommandId.AI_TOGGLE_PANEL, commands::CTX_GLOBAL)) return false;
+	run_command(commands::CommandId.AI_TOGGLE_PANEL, app);
+	return true;
+}
+
 fn int keypad_zoom_command()
 {
 	if (input::key_pressed_repeat(rl::RLKeyboardKey.KP_ADD)) return (int)commands::CommandId.ZOOM_IN;
@@ -267,6 +456,25 @@ fn void run_profile(App* app, config::RunProfile* profile)
 		return;
 	}
 	focus_console(app);
+	sync_app_console(app);
+	console = app.console;
+	if (!console) return;
+	bool terminal_shell = console.terminal_active && console.pty.running;
+	if (!terminal_shell && console.should_use_terminal())
+	{
+		int cols = 80;
+		int rows = 24;
+		if (app.console_panel && app.metrics.char_width > 0.0f && app.metrics.line_height > 0.0f)
+		{
+			Rect area = app.console_panel.terminal_rect();
+			if (area.width > 0.0f && area.height > 0.0f)
+			{
+				cols = console::terminal_cols(area, app.metrics);
+				rows = console::terminal_rows(area, app.metrics);
+			}
+		}
+		if (console.start_terminal(cols, rows)) terminal_shell = true;
+	}
 	@pool()
 	{
 		List{console::ConsoleEnvVar} env;
@@ -275,9 +483,33 @@ fn void run_profile(App* app, config::RunProfile* profile)
 		{
 			env.push({ .key = profile.env[i].key, .value = profile.env[i].value });
 		}
-		String wrapped = console::console_profile_command(tmem, profile.cwd, env.entries[0:env.len()], profile.command);
+		String workdir    = console::console_profile_workdir(tmem, (String)app.project.root, console.cwd, profile.cwd);
+		bool use_terminal = terminal_shell && console.terminal_active && console.pty.running;
+		String wrapped    = use_terminal
+			? console::console_profile_command_for_shell(
+				tmem,
+				console.shell,
+				workdir,
+				env.entries[0:env.len()],
+				profile.command
+			)
+			: console::console_profile_command(tmem, workdir, env.entries[0:env.len()], profile.command);
+		if (wrapped.len == 0)
+		{
+			app.notifier.push("Profile path or environment is unsafe for cmd");
+			return;
+		}
 		String display = string::format(tmem, "%s: %s", profile.name, profile.command);
-		(void)console.run_display(display, wrapped);
+		if (use_terminal)
+		{
+			console.pty.write(wrapped);
+			console.pty.write("\r");
+			app.console_panel.pinned = app.console_panel.auto_scroll;
+		}
+		else
+		{
+			(void)console.run_display(display, wrapped);
+		}
 	};
 	app.console_panel.pinned = app.console_panel.auto_scroll;
 }
@@ -311,6 +543,30 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 		project.focus_card >= 0,
 		app.context_items[0:context::CONTEXT_MAX_ITEMS]
 	);
+	if (target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
+	{
+		int card_folder = project.cards[card].folder;
+		if (card_folder != project::ROOT_FOLDER && card_folder >= 0 && card_folder < (int)project.folders.len()
+			&& app.context_item_count < context::CONTEXT_MAX_ITEMS)
+		{
+			app.context_items[app.context_item_count] = {
+				.label = "Move to Root",
+				.action = context::ContextAction.MOVE_TO_ROOT,
+				.enabled = !card_missing,
+			};
+			app.context_item_count++;
+			int parent = project.folders[card_folder].parent;
+			if (parent != project::ROOT_FOLDER && app.context_item_count < context::CONTEXT_MAX_ITEMS)
+			{
+				app.context_items[app.context_item_count] = {
+					.label = "Move to Parent Folder",
+					.action = context::ContextAction.MOVE_TO_PARENT_FOLDER,
+					.enabled = !card_missing,
+				};
+				app.context_item_count++;
+			}
+		}
+	}
 	if (app.mods && target == context::ContextTarget.CANVAS)
 	{
 		for (int i = 0; i < app.mods.menu_count() && app.context_item_count < context::CONTEXT_MAX_ITEMS; i++)
@@ -361,15 +617,16 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 	int offset = -1;
 	if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
 	{
-		FileCard* cc = &project.cards[card];
-		Rect text    = editor::text_rect(cc.rect, metrics, cc.buffer.line_count());
+		FileCard* cc  = &project.cards[card];
+		float reserve = project.editor_bottom_reserve_for_target(card, metrics, true);
+		Rect text     = editor::text_rect(cc.rect, metrics, cc.buffer.line_count(), reserve);
 		if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
 			&& world[1] <= text.y + text.height)
 		{
 			offset = (int)editor::offset_for_point(
 				cc.buffer,
-				world[0] - text.x,
-				world[1] - text.y,
+				world[0] - text.x + metrics.padding_x,
+				world[1] - text.y + metrics.padding_y,
 				cc.scroll,
 				cc.scroll_x,
 				metrics,
@@ -492,6 +749,67 @@ fn bool select_camera_target(App* app, RLVector2 world)
 	return true;
 }
 
+fn void run_ai_command(commands::CommandId id, App* app)
+{
+	double now = rl::get_time();
+	if (id == commands::CommandId.AI_TOGGLE_PANEL)
+	{
+		ai_panel_command_toggle(app, now);
+		return;
+	}
+	if (!app.notifier) return;
+	switch (id)
+	{
+		case commands::CommandId.AI_STOP:
+			ai_panel_command_stop(app, now);
+			return;
+		case commands::CommandId.AI_NEW_SESSION:
+			ai_panel_command_new_session(app, now);
+			return;
+		case commands::CommandId.AI_INLINE_TRIGGER:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			(void)ai_inline_command_trigger(app);
+			return;
+		case commands::CommandId.AI_INLINE_ACCEPT:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			ai_inline_command_accept(app, false);
+			return;
+		case commands::CommandId.AI_INLINE_ACCEPT_WORD:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			ai_inline_command_accept(app, true);
+			return;
+		case commands::CommandId.AI_INLINE_REJECT:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			ai_inline_command_reject(app);
+			return;
+		case commands::CommandId.AI_QUICK_EXPLAIN:
+		case commands::CommandId.AI_QUICK_FIX:
+		case commands::CommandId.AI_QUICK_REFACTOR:
+		case commands::CommandId.AI_QUICK_ADD_TESTS:
+		case commands::CommandId.AI_QUICK_DOCUMENT:
+			ai_panel_command_quick(app, id, now);
+			return;
+		default:
+			return;
+	}
+}
+
 fn void run_command(commands::CommandId id, App* app)
 {
 	project::Project* project = app.project;
@@ -505,8 +823,36 @@ fn void run_command(commands::CommandId id, App* app)
 		);
 	}
 	if (project && project.focus_card >= 0 && focus_locks_canvas_command(id)) return;
+	if (project)
+	{
+		project::EditorCommandResult editor_result = project.apply_editor_command(id, app.metrics);
+		if (editor_result.handled)
+		{
+			if (editor_result.changed)
+			{
+				*app.content_changed = true;
+				app.find_bar.mark_dirty();
+			}
+			if (id == commands::CommandId.COPY && editor_result.copied) app.notifier.push("Copied");
+			return;
+		}
+	}
 	switch (id)
 	{
+		case commands::CommandId.AI_INLINE_TRIGGER:
+		case commands::CommandId.AI_INLINE_ACCEPT:
+		case commands::CommandId.AI_INLINE_ACCEPT_WORD:
+		case commands::CommandId.AI_INLINE_REJECT:
+		case commands::CommandId.AI_TOGGLE_PANEL:
+		case commands::CommandId.AI_STOP:
+		case commands::CommandId.AI_NEW_SESSION:
+		case commands::CommandId.AI_QUICK_EXPLAIN:
+		case commands::CommandId.AI_QUICK_FIX:
+		case commands::CommandId.AI_QUICK_REFACTOR:
+		case commands::CommandId.AI_QUICK_ADD_TESTS:
+		case commands::CommandId.AI_QUICK_DOCUMENT:
+			run_ai_command(id, app);
+			return;
 		case commands::CommandId.NEW_FILE:
 			{
 				if (app.name_prompt.open && *app.pending_kind == 0)
@@ -618,36 +964,6 @@ fn void run_command(commands::CommandId id, App* app)
 				while (rl::get_char_pressed() != 0)
 				{
 				}
-				return;
-			}
-		case commands::CommandId.COPY:
-			{
-				if (project.copy_selection())
-				{
-					app.notifier.push("Copied");
-				}
-				return;
-			}
-		case commands::CommandId.CUT:
-			{
-				if (project.cut_selection(rl::get_time()))
-				{
-					mark_buffer_changed(project, app.find_bar, app.metrics);
-				}
-				return;
-			}
-		case commands::CommandId.PASTE:
-			{
-				if (project.paste_clipboard(rl::get_time()))
-				{
-					mark_buffer_changed(project, app.find_bar, app.metrics);
-				}
-				return;
-			}
-		case commands::CommandId.SELECT_ALL:
-			{
-				project.select_all();
-				project.reveal_focused(app.metrics);
 				return;
 			}
 		case commands::CommandId.PROBLEMS:
@@ -803,93 +1119,6 @@ fn void run_command(commands::CommandId id, App* app)
 				}
 				return;
 			}
-		case commands::CommandId.UNDO:
-			{
-				if (project.editor_undo())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.REDO:
-			{
-				if (project.editor_redo())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.NEWLINE:
-			{
-				if (project.editor_newline())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.INDENT:
-			{
-				if (project.editor_indent())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.OUTDENT:
-			{
-				if (project.editor_outdent())
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.DELETE_BACK:
-			{
-				if (project.editor_delete(true))
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.DELETE_FORWARD:
-			{
-				if (project.editor_delete(false))
-				{
-					project.finish_edit(app.metrics);
-					*app.content_changed = true;
-				}
-				return;
-			}
-		case commands::CommandId.CURSOR_LEFT:
-			project.editor_move(project::EditorMove.LEFT, app.metrics);
-			return;
-		case commands::CommandId.CURSOR_RIGHT:
-			project.editor_move(project::EditorMove.RIGHT, app.metrics);
-			return;
-		case commands::CommandId.CURSOR_UP:
-			project.editor_move(project::EditorMove.UP, app.metrics);
-			return;
-		case commands::CommandId.CURSOR_DOWN:
-			project.editor_move(project::EditorMove.DOWN, app.metrics);
-			return;
-		case commands::CommandId.LINE_START:
-			project.editor_move(project::EditorMove.LINE_START, app.metrics);
-			return;
-		case commands::CommandId.LINE_END:
-			project.editor_move(project::EditorMove.LINE_END, app.metrics);
-			return;
-		case commands::CommandId.PAGE_UP:
-			project.editor_move(project::EditorMove.PAGE_UP, app.metrics);
-			return;
-		case commands::CommandId.PAGE_DOWN:
-			project.editor_move(project::EditorMove.PAGE_DOWN, app.metrics);
-			return;
 		case commands::CommandId.EXIT_EDITOR:
 			project.editor_exit();
 			return;
@@ -1129,6 +1358,16 @@ fn void run_command(commands::CommandId id, App* app)
 				leave_console(app);
 				return;
 			}
+		case commands::CommandId.CONSOLE_FOCUS_PATH:
+			{
+				focus_console(app);
+				sync_app_console(app);
+				if (app.console_panel && app.console)
+				{
+					app.console_panel.start_path_edit(app.console);
+				}
+				return;
+			}
 		case commands::CommandId.CONSOLE_NEW_SESSION:
 			{
 				(void)app.console_manager.add_session();
@@ -1281,6 +1520,12 @@ fn void run_command(commands::CommandId id, App* app)
 					project.end_focus(app.canvas);
 					*app.ui_mode = *app.focus_saved_mode;
 					project.editor_exit();
+				}
+				else if (*app.ui_mode == UiMode.EDIT || project.editing)
+				{
+					project.editor_exit();
+					*app.ui_mode = UiMode.MOVE;
+					if (app.edit_grace_frames) *app.edit_grace_frames = 0;
 				}
 				if (index < 0) return;
 				FileCard* card = &project.cards[index];

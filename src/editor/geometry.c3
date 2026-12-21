@@ -410,13 +410,18 @@ fn EditorMetrics metrics_for_font(RLFont font, float font_size)
 	return metrics;
 }
 
-fn Rect inner_rect(Rect card_rect, EditorMetrics metrics)
+fn Rect inner_rect(Rect card_rect, EditorMetrics metrics, float bottom_reserve = 0.0f)
 {
+	float reserve = bottom_reserve > 0.0f ? bottom_reserve : 0.0f;
+	float width   = card_rect.width - metrics.padding_x * 2.0f;
+	float height  = card_rect.height - ui::pxf(card::CARD_TITLE_HEIGHT) - metrics.padding_y * 2.0f - reserve;
+	if (width < 0.0f) width = 0.0f;
+	if (height < 0.0f) height = 0.0f;
 	return {
 		.x = card_rect.x + metrics.padding_x,
 		.y = card_rect.y + ui::pxf(card::CARD_TITLE_HEIGHT) + metrics.padding_y,
-		.width = card_rect.width - metrics.padding_x * 2.0f,
-		.height = card_rect.height - ui::pxf(card::CARD_TITLE_HEIGHT) - metrics.padding_y * 2.0f,
+		.width = width,
+		.height = height,
 	};
 }
 
@@ -529,6 +534,23 @@ fn void word_delete_range(PieceTable* table, usz cursor, bool back, usz* start, 
 fn usz cursor_home(PieceTable* table, usz cursor)
 {
 	return table.line_start(table.line_of(cursor));
+}
+
+fn usz smart_home(PieceTable* table, usz cursor)
+{
+	usz line  = table.line_of(cursor);
+	usz start = table.line_start(line);
+	usz end   = start + line_length_bytes(table, line);
+	usz first = start;
+	while (first < end)
+	{
+		char c = table.byte_at(first);
+		if (c != ' ' && c != '\t') break;
+		first++;
+	}
+	if (first == end || first == start) return start;
+	if (cursor == first) return start;
+	return first;
 }
 
 fn usz cursor_end(PieceTable* table, usz cursor)
@@ -710,19 +732,20 @@ fn float scroll_x_to_reveal(
 	return scroll;
 }
 
-fn Rect gutter_rect(Rect card_rect, EditorMetrics metrics, usz line_count)
+fn Rect gutter_rect(Rect card_rect, EditorMetrics metrics, usz line_count, float bottom_reserve = 0.0f)
 {
-	Rect inner = inner_rect(card_rect, metrics);
+	Rect inner = inner_rect(card_rect, metrics, bottom_reserve);
 	inner.width = gutter_width(line_count, metrics);
 	return inner;
 }
 
-fn Rect text_rect(Rect card_rect, EditorMetrics metrics, usz line_count)
+fn Rect text_rect(Rect card_rect, EditorMetrics metrics, usz line_count, float bottom_reserve = 0.0f)
 {
-	Rect inner   = inner_rect(card_rect, metrics);
+	Rect inner   = inner_rect(card_rect, metrics, bottom_reserve);
 	float gutter = gutter_width(line_count, metrics);
 	inner.x += gutter;
 	inner.width -= gutter;
+	if (inner.width < 0.0f) inner.width = 0.0f;
 	return inner;
 }
 

@@ -1,0 +1,260 @@
+module yun::card;
+
+import raylib6::rl;
+import std::math;
+import yun::git;
+import yun::icons;
+import yun::skin;
+import yun::style;
+import yun::theme;
+import yun::ui;
+
+fn void FileCard.draw(
+	&self,
+	bool focused,
+	bool selected,
+	RLCamera2D camera,
+	RLVector2 mouse_world,
+	bool focus_mode,
+	git::GitStatus* git_status
+)
+{
+	float zoom               = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+	Rect r                   = self.effective_rect();
+	style::CardLook look     = style::card_look();
+	CardSurfacePlan plan     = card_surface_plan(self.open, selected);
+	Rect title               = card_title_rect(r);
+	FileRole role            = file_role((String)self.path);
+	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
+	CardTitleLayout layout   = self.title_layout(ui::font(), git_entry, focus_mode, zoom);
+	style::CardFrame frame = card_frame_make(
+		r,
+		title,
+		zoom,
+		self.open,
+		focused,
+		selected,
+		rect_has_point(r, mouse_world),
+		(int)role,
+		look,
+		plan
+	);
+	draw_card_frame_plan(&frame, look, plan);
+	Theme* base             = theme::base();
+	RLColor body_bg         = theme::blend(look.body, base.window_bg);
+	RLColor title_bg        = theme::blend(look.title, body_bg);
+	RLColor cover_bg        = theme::blend(look.cover_bg, body_bg);
+	bool language_enabled   = skin::language_colors();
+	RLColor language_accent = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
+	RLColor title_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
+	RLColor cover_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, cover_bg);
+	Rect glyph_rect         = { 0, 0, 0, 0 };
+	bool draw_glyph         = false;
+	style::card_cover(&frame, &glyph_rect, &draw_glyph);
+	if (draw_glyph) draw_role_glyph(role, glyph_rect, cover_accent);
+	style::card_fold_overlay(&frame);
+	bool has_git      = git_entry != null;
+	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
+	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
+	CardLeftBars bars = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
+	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
+	RLColor git_body_color = title_accent;
+	if (git_entry)
+	{
+		git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
+	}
+	if (bars.git_visible) rl::draw_rectangle_rec(bars.git, git_body_color);
+	if (layout.icon_visible)
+	{
+		if (role == FileRole.CODE)
+		{
+			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
+		}
+		else
+		{
+			draw_role_glyph(role, layout.icon, title_accent);
+		}
+	}
+	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
+	{
+		float text_size = math::min((float)ui::tpx(18), layout.label.height);
+		@pool()
+		{
+			if (text_size > 0.0f)
+			{
+				String shown = ui::elide_text(ui::font(), self.name, text_size, layout.label.width);
+				if (shown.len > 0)
+				{
+					float name_y = layout.label.y + (layout.label.height - text_size) * 0.5f;
+					ui::text_draw_ex(
+						ui::font(),
+						shown.zstr_tcopy(),
+						{ layout.label.x, name_y },
+						text_size,
+						0.0f,
+						look.text
+					);
+				}
+			}
+		};
+	}
+	bool pressed = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	if (layout.preview_visible)
+	{
+		bool hovered = rect_has_point(layout.preview, mouse_world);
+		draw_title_button(layout.preview, icons::IconKind.PREVIEW, self.preview, hovered, hovered && pressed, zoom);
+	}
+	if (layout.dirty_visible)
+	{
+		float cx = layout.dirty.x + layout.dirty.width * 0.5f;
+		float cy = layout.dirty.y + layout.dirty.height * 0.5f;
+		rl::draw_circle_v({ cx, cy }, math::min(layout.dirty.width, layout.dirty.height) * 0.38f, look.dirty);
+	}
+	if (git_entry && layout.badge_visible)
+	{
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), title_bg, 4.5f);
+		char[2] badge_label = { layout.badge_char, 0 };
+		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
+		if (badge_size > 0.0f)
+		{
+			float badge_w = ui::measure_text(ui::font(), ((ZString)&badge_label[0]).str_view(), badge_size);
+			ui::text_draw_ex(
+				ui::font(),
+				(ZString)&badge_label[0],
+				{
+					.x = layout.badge.x + math::max(0.0f, (layout.badge.width - badge_w) * 0.5f),
+					.y = layout.badge.y + (layout.badge.height - badge_size) * 0.5f,
+				},
+				badge_size,
+				0.0f,
+				badge_color
+			);
+		}
+	}
+	if (layout.maximize_visible)
+	{
+		bool maximize_hovered = rect_has_point(layout.maximize, mouse_world);
+		draw_title_button(
+			layout.maximize,
+			focus_mode ? icons::IconKind.RESTORE : icons::IconKind.MAXIMIZE,
+			focus_mode,
+			maximize_hovered,
+			maximize_hovered && pressed,
+			zoom
+		);
+	}
+	if (layout.minimize_visible)
+	{
+		bool minimize_hovered = rect_has_point(layout.minimize, mouse_world);
+		draw_title_button(
+			layout.minimize,
+			self.open ? icons::IconKind.CHEVRON_DOWN : icons::IconKind.CHEVRON_RIGHT,
+			false,
+			minimize_hovered,
+			minimize_hovered && pressed,
+			zoom
+		);
+	}
+}
+
+fn void FileCard.draw_lod(&self, float zoom, bool selected)
+{
+	if (zoom <= 0.0f) zoom = 1.0f;
+	Rect r                 = self.effective_rect();
+	style::CardLook look   = style::card_look();
+	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
+	Rect title             = card_title_rect(r);
+	int role               = (int)file_role((String)self.path);
+	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, role, look, plan);
+	draw_card_frame_plan(&frame, look, plan);
+	style::card_fold_overlay(&frame);
+}
+
+fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, git::GitStatus* git_status)
+{
+	if (zoom <= 0.0f) zoom = 1.0f;
+	Rect r                 = self.effective_rect();
+	style::CardLook look   = style::card_look();
+	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
+	Rect title             = card_title_rect(r);
+	FileRole role          = file_role((String)self.path);
+	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, (int)role, look, plan);
+	draw_card_frame_plan(&frame, look, plan);
+	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
+	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
+	Theme* base              = theme::base();
+	RLColor body_bg          = theme::blend(look.body, base.window_bg);
+	RLColor title_bg         = theme::blend(look.title, body_bg);
+	bool language_enabled    = skin::language_colors();
+	RLColor language_accent  = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
+	RLColor title_accent     = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
+	bool has_git             = git_entry != null;
+	float bar_x              = layout.content.width > 0.0f ? layout.content.x : r.x;
+	float bar_size           = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
+	CardLeftBars bars        = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
+	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
+	if (bars.git_visible)
+	{
+		RLColor git_body_color = title_accent;
+		if (git_entry)
+		{
+			git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
+		}
+		rl::draw_rectangle_rec(bars.git, git_body_color);
+	}
+	if (layout.icon_visible)
+	{
+		if (role == FileRole.CODE)
+		{
+			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
+		}
+		else
+		{
+			draw_role_glyph(role, layout.icon, title_accent);
+		}
+	}
+	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
+	{
+		@pool()
+		{
+			float text_size = math::min((float)ui::tpx(18), layout.label.height);
+			if (text_size > 0.0f)
+			{
+				String shown = ui::elide_text(font, self.name, text_size, layout.label.width);
+				if (shown.len > 0)
+				{
+					float name_y = layout.label.y + (layout.label.height - text_size) * 0.5f;
+					ui::text_draw_ex(font, shown.zstr_tcopy(), { layout.label.x, name_y }, text_size, 0.0f, look.text);
+				}
+			}
+		};
+	}
+	if (layout.dirty_visible)
+	{
+		float cx = layout.dirty.x + layout.dirty.width * 0.5f;
+		float cy = layout.dirty.y + layout.dirty.height * 0.5f;
+		rl::draw_circle_v({ cx, cy }, math::min(layout.dirty.width, layout.dirty.height) * 0.38f, look.dirty);
+	}
+	if (git_entry && layout.badge_visible)
+	{
+		RLColor badge_color = theme::ensure_contrast(git::entry_color(git_entry), title_bg, 4.5f);
+		char[2] badge_label = { layout.badge_char, 0 };
+		float badge_size    = math::min((float)ui::tpx(12), layout.badge.height);
+		if (badge_size > 0.0f)
+		{
+			float badge_w = ui::measure_text(font, ((ZString)&badge_label[0]).str_view(), badge_size);
+			ui::text_draw_ex(
+				font,
+				(ZString)&badge_label[0],
+				{
+					.x = layout.badge.x + math::max(0.0f, (layout.badge.width - badge_w) * 0.5f),
+					.y = layout.badge.y + (layout.badge.height - badge_size) * 0.5f,
+				},
+				badge_size,
+				0.0f,
+				badge_color
+			);
+		}
+	}
+	if (!self.open) style::card_fold_overlay(&frame);
+}

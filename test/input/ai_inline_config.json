@@ -1,0 +1,16 @@
+{
+  "ai": {
+    "enabled": true,
+    "provider": "openai-compatible",
+    "model": "inline-test-model",
+    "inline_completion": true,
+    "inline_debounce_ms": 5000,
+    "inline_max_tokens": 64
+  },
+  "keymap": {
+    "ai_inline_trigger": "Ctrl+Alt+I",
+    "ai_inline_accept": "Ctrl+Alt+E",
+    "ai_inline_accept_word": "Ctrl+Alt+W",
+    "ai_inline_reject": "Ctrl+Alt+R"
+  }
+}

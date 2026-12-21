@@ -881,7 +881,7 @@ fn float grid_cross_arm_world(float zoom, bool major)
 	return arm / zoom;
 }
 
-fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool crosses, bool major_only)
+fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool major_only)
 {
 	float spacing       = major_only ? step * (float)MAJOR_EVERY : step;
 	sz ix0              = (sz)math::floor(world.x / spacing);
@@ -890,10 +890,6 @@ fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool
 	sz iy1              = (sz)math::floor((world.y + world.height) / spacing);
 	float dot_minor     = grid_dot_radius_world(zoom, false);
 	float dot_major     = grid_dot_radius_world(zoom, true);
-	float cross_minor   = grid_cross_arm_world(zoom, false);
-	float cross_major   = grid_cross_arm_world(zoom, true);
-	float thick_minor   = grid_marker_width_world(zoom, false);
-	float thick_major   = grid_marker_width_world(zoom, true);
 	RLColor minor_color = theme::current().grid_minor;
 	RLColor major_color = theme::current().grid_major;
 
@@ -903,25 +899,140 @@ fn void Canvas.draw_grid_markers(&self, Rect world, float step, float zoom, bool
 		bool my = major_only || grid_major_index(iy);
 		for (sz ix = ix0; ix <= ix1; ix++)
 		{
-			bool mx    = major_only || grid_major_index(ix);
-			bool major = my && mx;
-			float x    = (float)ix * spacing;
-			if (crosses)
+			bool mx       = major_only || grid_major_index(ix);
+			bool major    = my && mx;
+			float x       = (float)ix * spacing;
+			float radius  = major ? dot_major : dot_minor;
+			RLColor color = major ? major_color : minor_color;
+			rl::draw_circle_v({ x, y }, radius, color);
+		}
+	}
+}
+
+fn float grid_cross_snap(float value, int thickness)
+{
+	if ((thickness & 1) != 0) return math::floor(value) + 0.5f;
+	return math::round(value);
+}
+
+fn void grid_cross_quad(float x0, float y0, float w, float h)
+{
+	float x1 = x0 + w;
+	float y1 = y0 + h;
+	rl::gl_vertex2f(x0, y0);
+	rl::gl_vertex2f(x0, y1);
+	rl::gl_vertex2f(x1, y1);
+	rl::gl_vertex2f(x1, y0);
+}
+
+fn void grid_cross_emit(float px, float py, int thick, float arm)
+{
+	float half_t = (float)thick * 0.5f;
+	float cx     = grid_cross_snap(px, thick);
+	float cy     = grid_cross_snap(py, thick);
+	grid_cross_quad(cx - arm, cy - half_t, arm * 2.0f, (float)thick);
+	grid_cross_quad(cx - half_t, cy - arm, (float)thick, arm * 2.0f);
+}
+
+fn void Canvas.draw_grid_crosses(&self)
+{
+	if (!g_canvas_settings.grid) return;
+	Rect world = self.visible_world_rect();
+	if (world.width <= 0.0f || world.height <= 0.0f) return;
+	float step       = grid_step(self.camera.zoom);
+	float line_count = world.width / step + world.height / step;
+	if (line_count > MAX_GRID_LINES) return;
+	sz ix0          = (sz)math::floor(world.x / step);
+	sz ix1          = (sz)math::floor((world.x + world.width) / step);
+	sz iy0          = (sz)math::floor(world.y / step);
+	sz iy1          = (sz)math::floor((world.y + world.height) / step);
+	sz count        = (ix1 - ix0 + 1) * (iy1 - iy0 + 1);
+	bool major_only = count > MAX_GRID_POINTS;
+	float spacing   = major_only ? step * (float)MAJOR_EVERY : step;
+	if (major_only)
+	{
+		ix0 = (sz)math::floor(world.x / spacing);
+		ix1 = (sz)math::floor((world.x + world.width) / spacing);
+		iy0 = (sz)math::floor(world.y / spacing);
+		iy1 = (sz)math::floor((world.y + world.height) / spacing);
+	}
+	Theme* t            = theme::current();
+	RLColor minor_color = t.grid_minor;
+	RLColor major_color = t.grid_major;
+	float base_thick    = math::max(1.0f, math::round(g_canvas_settings.grid_line_width));
+	float base_arm      = math::max(1.0f, g_canvas_settings.grid_cross_size);
+	int minor_thick     = (int)math::round(base_thick);
+	if (minor_thick < 1) minor_thick = 1;
+	int major_thick = (int)math::round(base_thick * GRID_MAJOR_STROKE_SCALE);
+	if (major_thick < 1) major_thick = 1;
+	float minor_arm = math::round(base_arm);
+	if (minor_arm < (float)minor_thick * 0.5f) minor_arm = (float)minor_thick * 0.5f;
+	float major_arm = math::round(base_arm * GRID_MAJOR_MARKER_SCALE);
+	if (major_arm < (float)major_thick * 0.5f) major_arm = (float)major_thick * 0.5f;
+	float zoom       = self.camera.zoom > 0.0f ? self.camera.zoom : 1.0f;
+	float rotation   = self.camera.rotation * math::PI / 180.0f;
+	float sin_rot    = math::sin(rotation);
+	float cos_rot    = math::cos(rotation);
+	RLVector2 target = self.camera.target;
+	RLVector2 offset = self.camera.offset;
+	bool rotated     = rotation != 0.0f;
+	rl::gl_set_texture(rl::gl_get_texture_id_default());
+	rl::gl_begin(rl::RL_QUADS);
+	rl::gl_tex_coord2f(0.5f, 0.5f);
+	rl::gl_color4ub(minor_color[0], minor_color[1], minor_color[2], minor_color[3]);
+	for (sz iy = iy0; iy <= iy1; iy++)
+	{
+		float wy = (float)iy * spacing;
+		bool my  = !major_only && grid_major_index(iy);
+		float dy = (wy - target[1]) * zoom;
+		for (sz ix = ix0; ix <= ix1; ix++)
+		{
+			if (!major_only && grid_major_index(ix) && my) continue;
+			float wx = (float)ix * spacing;
+			float dx = (wx - target[0]) * zoom;
+			float px;
+			float py;
+			if (rotated)
 			{
-				float arm     = major ? cross_major : cross_minor;
-				float thick   = major ? thick_major : thick_minor;
-				RLColor color = major ? major_color : minor_color;
-				rl::draw_line_ex({ x - arm, y }, { x + arm, y }, thick, color);
-				rl::draw_line_ex({ x, y - arm }, { x, y + arm }, thick, color);
+				px = dx * cos_rot - dy * sin_rot + offset[0];
+				py = dx * sin_rot + dy * cos_rot + offset[1];
 			}
 			else
 			{
-				float radius  = major ? dot_major : dot_minor;
-				RLColor color = major ? major_color : minor_color;
-				rl::draw_circle_v({ x, y }, radius, color);
+				px = dx + offset[0];
+				py = dy + offset[1];
 			}
+			grid_cross_emit(px, py, minor_thick, minor_arm);
 		}
 	}
+	rl::gl_color4ub(major_color[0], major_color[1], major_color[2], major_color[3]);
+	for (sz iy = iy0; iy <= iy1; iy++)
+	{
+		float wy = (float)iy * spacing;
+		bool my  = major_only || grid_major_index(iy);
+		if (!my) continue;
+		float dy = (wy - target[1]) * zoom;
+		for (sz ix = ix0; ix <= ix1; ix++)
+		{
+			if (!major_only && !grid_major_index(ix)) continue;
+			float wx = (float)ix * spacing;
+			float dx = (wx - target[0]) * zoom;
+			float px;
+			float py;
+			if (rotated)
+			{
+				px = dx * cos_rot - dy * sin_rot + offset[0];
+				py = dx * sin_rot + dy * cos_rot + offset[1];
+			}
+			else
+			{
+				px = dx + offset[0];
+				py = dy + offset[1];
+			}
+			grid_cross_emit(px, py, major_thick, major_arm);
+		}
+	}
+	rl::gl_end();
 }
 
 fn void Canvas.draw_grid_diamonds(&self, Rect world, float step, float zoom)
@@ -969,20 +1080,14 @@ fn void Canvas.draw_grid(&self)
 	float line_count = world.width / step + world.height / step;
 	if (line_count > MAX_GRID_LINES) return;
 
-	if (g_canvas_settings.grid_style == GridStyle.DOTS || g_canvas_settings.grid_style == GridStyle.CROSSES)
+	if (g_canvas_settings.grid_style == GridStyle.DOTS)
 	{
 		sz ix0   = (sz)math::floor(world.x / step);
 		sz ix1   = (sz)math::floor((world.x + world.width) / step);
 		sz iy0   = (sz)math::floor(world.y / step);
 		sz iy1   = (sz)math::floor((world.y + world.height) / step);
 		sz count = (ix1 - ix0 + 1) * (iy1 - iy0 + 1);
-		self.draw_grid_markers(
-			world,
-			step,
-			self.camera.zoom,
-			g_canvas_settings.grid_style == GridStyle.CROSSES,
-			count > MAX_GRID_POINTS
-		);
+		self.draw_grid_markers(world, step, self.camera.zoom, count > MAX_GRID_POINTS);
 		return;
 	}
 	if (g_canvas_settings.grid_style == GridStyle.DIAMONDS)
@@ -1023,8 +1128,15 @@ fn void Canvas.draw(&self)
 		0.0f,
 		skin::SurfaceId.APP
 	);
-	rl::@mode2d(self.camera)
+	if (g_canvas_settings.grid && g_canvas_settings.grid_style == GridStyle.CROSSES)
 	{
-		self.draw_grid();
-	};
+		self.draw_grid_crosses();
+	}
+	else
+	{
+		rl::@mode2d(self.camera)
+		{
+			self.draw_grid();
+		};
+	}
 }

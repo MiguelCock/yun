@@ -7,10 +7,12 @@ import yun::commands;
 import yun::editor;
 import yun::lsp;
 import yun::find;
+import yun::input;
 import yun::keymap;
 import yun::text;
 import yun::theme;
 import yun::ui;
+import yun::vim;
 
 const int FIELD_MAX  = 64;
 const int BAR_HEIGHT = 34;
@@ -36,6 +38,10 @@ struct FindBar
 	List{usz} starts;
 	Allocator allocator;
 	bool consumed;
+	usz origin;
+	char[FIELD_MAX + 1] saved_query;
+	int saved_query_len;
+	bool saved_backward;
 }
 
 fn void FindBar.init(&self, Allocator allocator)
@@ -57,6 +63,10 @@ fn void FindBar.init(&self, Allocator allocator)
 	self.backward = false;
 	self.vim_search = false;
 	self.consumed = false;
+	self.origin = 0;
+	self.saved_query_len = 0;
+	self.saved_query[0] = 0;
+	self.saved_backward = false;
 }
 
 fn void FindBar.destroy(&self)
@@ -75,11 +85,23 @@ fn void FindBar.open_for(&self, find::FindField field)
 
 fn void FindBar.open_for_direction(&self, find::FindField field, bool backward)
 {
+	self.saved_query_len = self.query_len;
+	for (int i = 0; i <= self.query_len; i++) self.saved_query[i] = self.query[i];
+	self.saved_backward = self.backward;
 	self.open = true;
 	self.field = field;
 	self.needs_search = true;
 	self.backward = backward;
 	self.vim_search = true;
+}
+
+fn void FindBar.cancel_vim_search(&self)
+{
+	for (int i = 0; i < self.saved_query_len; i++) self.query[i] = self.saved_query[i];
+	self.query_len = self.saved_query_len;
+	self.query[self.query_len] = 0;
+	self.backward = self.saved_backward;
+	self.close();
 }
 
 fn void FindBar.close(&self)
@@ -102,21 +124,14 @@ fn String FindBar.replace_view(&self)
 
 fn bool FindBar.append_codepoint(&self, int codepoint)
 {
-	if (codepoint < 32 || codepoint > 126) return false;
 	if (self.field == find::FindField.QUERY)
 	{
-		if (self.query_len >= FIELD_MAX) return false;
-		self.query[self.query_len] = (char)codepoint;
-		self.query_len++;
-		self.query[self.query_len] = 0;
+		if (!ui::field_text_append(&self.query[0], &self.query_len, FIELD_MAX, codepoint)) return false;
 		self.needs_search = true;
 	}
 	else
 	{
-		if (self.replace_len >= FIELD_MAX) return false;
-		self.replacement[self.replace_len] = (char)codepoint;
-		self.replace_len++;
-		self.replacement[self.replace_len] = 0;
+		if (!ui::field_text_append(&self.replacement[0], &self.replace_len, FIELD_MAX, codepoint)) return false;
 	}
 	return true;
 }
@@ -125,17 +140,29 @@ fn void FindBar.backspace(&self)
 {
 	if (self.field == find::FindField.QUERY)
 	{
-		if (self.query_len == 0) return;
-		self.query_len--;
-		self.query[self.query_len] = 0;
-		self.needs_search = true;
+		int before = self.query_len;
+		ui::field_text_backspace(&self.query[0], &self.query_len);
+		if (self.query_len != before) self.needs_search = true;
 	}
 	else
 	{
-		if (self.replace_len == 0) return;
-		self.replace_len--;
-		self.replacement[self.replace_len] = 0;
+		ui::field_text_backspace(&self.replacement[0], &self.replace_len);
 	}
+}
+
+fn bool FindBar.paste_text(&self, String text)
+{
+	if (self.field == find::FindField.QUERY)
+	{
+		int before = self.query_len;
+		(void)ui::field_text_paste(&self.query[0], &self.query_len, FIELD_MAX, text);
+		if (self.query_len == before) return false;
+		self.needs_search = true;
+		return true;
+	}
+	int before = self.replace_len;
+	(void)ui::field_text_paste(&self.replacement[0], &self.replace_len, FIELD_MAX, text);
+	return self.replace_len != before;
 }
 
 fn void FindBar.cycle_field(&self)
@@ -156,6 +183,31 @@ fn void FindBar.research(&self, PieceTable* table)
 	self.total = (int)count;
 	self.capped = count >= find::MATCH_COUNT_CAP;
 	self.current = self.backward && self.total > 0 ? self.total - 1 : 0;
+	if (self.vim_search && self.total > 0)
+	{
+		if (self.backward)
+		{
+			for (int i = self.total - 1; i >= 0; i--)
+			{
+				if (self.starts[(sz)i] < self.origin)
+				{
+					self.current = i;
+					break;
+				}
+			}
+		}
+		else
+		{
+			for (int i = 0; i < self.total; i++)
+			{
+				if (self.starts[(sz)i] >= self.origin)
+				{
+					self.current = i;
+					break;
+				}
+			}
+		}
+	}
 	self.needs_search = false;
 }
 
@@ -210,30 +262,79 @@ fn void FindBar.mark_dirty(&self)
 	self.needs_search = true;
 }
 
-fn bool FindBar.replace_current(&self, PieceTable* table, History* history, double now)
+fn void remap_find_position(usz* position, usz start, usz old_len, usz new_len)
+{
+	usz pos = *position;
+	if (pos <= start) return;
+	if (pos < start + old_len)
+	{
+		*position = start + new_len;
+		return;
+	}
+	*position = pos - old_len + new_len;
+}
+
+fn bool FindBar.replace_current(
+	&self,
+	PieceTable* table,
+	History* history,
+	double now,
+	usz* cursor = null,
+	usz* selection_anchor = null,
+	vim::State* vim_state = null
+)
 {
 	if (self.total == 0 || self.needs_search) return false;
-	usz start = self.current_start();
-	find::replace_at(table, history, start, self.query_view().len, self.replace_view(), now);
+	usz start       =  self.current_start();
+	usz query_len   =  self.query_view().len;
+	usz replace_len =  self.replace_view().len;
+	sz history_mark = -1;
+	if (vim_state) history_mark = vim_state.begin_external_history_edit(history);
+	find::replace_at(table, history, start, query_len, self.replace_view(), now);
+	if (vim_state) vim_state.end_external_history_edit(history, history_mark);
+	if (cursor) remap_find_position(cursor, start, query_len, replace_len);
+	if (selection_anchor) remap_find_position(selection_anchor, start, query_len, replace_len);
 	self.needs_search = true;
 	return true;
 }
 
-fn usz FindBar.replace_all(&self, PieceTable* table, History* history, double now)
+fn usz FindBar.replace_all(
+	&self,
+	PieceTable* table,
+	History* history,
+	double now,
+	usz* cursor = null,
+	usz* selection_anchor = null,
+	vim::State* vim_state = null
+)
 {
 	if (self.query_len == 0) return 0;
-	usz replaced = find::replace_all(
+	List{usz} matches;
+	matches.init(self.allocator);
+	defer matches.free();
+	(void)find::collect_matches(
 		table,
-		history,
 		self.query_view(),
-		self.replace_view(),
 		self.case_sensitive,
 		self.whole_word,
 		find::MATCH_COUNT_CAP,
-		now
+		&matches
 	);
+	usz query_len   =  self.query_view().len;
+	usz replace_len =  self.replace_view().len;
+	sz history_mark = -1;
+	if (vim_state && matches.len() > 0) history_mark = vim_state.begin_external_history_edit(history);
+	history.break_coalescing();
+	for (sz i = matches.len(); i > 0; i--)
+	{
+		usz start = matches[i - 1];
+		(void)history.replace(table, start, query_len, self.replace_view(), now);
+		if (cursor) remap_find_position(cursor, start, query_len, replace_len);
+		if (selection_anchor) remap_find_position(selection_anchor, start, query_len, replace_len);
+	}
+	if (vim_state && matches.len() > 0) vim_state.end_external_history_edit(history, history_mark);
 	self.needs_search = true;
-	return replaced;
+	return (usz)matches.len();
 }
 
 fn Rect FindBar.bar_rect(&self, Rect card_rect, EditorMetrics metrics)
@@ -255,7 +356,10 @@ fn int FindBar.update(
 	bool content_changed,
 	usz* out_reveal,
 	bool* out_replaced,
-	bool* out_jumped
+	bool* out_jumped,
+	usz* cursor = null,
+	usz* selection_anchor = null,
+	vim::State* vim_state = null
 )
 {
 	*out_reveal = 0;
@@ -265,42 +369,55 @@ fn int FindBar.update(
 	self.consumed = false;
 	if (content_changed) self.needs_search = true;
 
-	bool ctrl  = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	bool ctrl  = input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
 	double now = rl::get_time();
 
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		self.close();
+		if (self.vim_search)
+		{
+			self.cancel_vim_search();
+		}
+		else
+		{
+			self.close();
+		}
 		return -1;
 	}
-	if (self.vim_search && (rl::is_key_pressed(
+	if (self.vim_search && (input::key_pressed(
 		rl::RLKeyboardKey.ENTER
-	) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER)))
+	) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER)))
 	{
 		self.consumed = true;
+		if (self.needs_search) self.research(table);
+		if (self.query_len > 0 && self.total > 0)
+		{
+			*out_reveal = self.current_start();
+			*out_jumped = true;
+		}
 		self.close();
-		return -1;
+		return 1;
 	}
-	if (keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
 	{
 		self.consumed = true;
 		self.cycle_field();
 	}
 
-	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_current(table, history, now))
+		if (self.replace_current(table, history, now, cursor, selection_anchor, vim_state))
 		{
 			self.needs_search = true;
 			*out_replaced = true;
 		}
 	}
-	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_all(table, history, now) > 0) *out_replaced = true;
+		if (self.replace_all(table, history, now, cursor, selection_anchor, vim_state) > 0) *out_replaced = true;
 	}
 	if (keymap.pressed((int)commands::CommandId.FIND_PREV, commands::CTX_FIND))
 	{
@@ -321,17 +438,26 @@ fn int FindBar.update(
 		}
 	}
 
-	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
 		self.backspace();
 	}
+	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
+	{
+		self.consumed = true;
+		ZString clip = rl::get_clipboard_text();
+		if (clip) (void)self.paste_text(clip.str_view());
+		while (input::char_pressed() != 0)
+		{
+		}
+	}
 	if (!ctrl)
 	{
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			self.append_codepoint(codepoint);
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 	}
 
@@ -340,7 +466,7 @@ fn int FindBar.update(
 	return 1;
 }
 
-fn void draw_field(RLFont font, Rect field, String text, bool active)
+fn void draw_field(RLFont font, Rect field, String text, bool active, RLCamera2D* camera)
 {
 	ui::TextFieldStyle style = ui::text_field_style();
 	style.padding_x = (float)ui::px(4);
@@ -357,7 +483,8 @@ fn void draw_field(RLFont font, Rect field, String text, bool active)
 		},
 		(float)ui::tpx(15),
 		ui::control_state_from({ .focused = active }),
-		style
+		style,
+		camera
 	);
 }
 
@@ -376,11 +503,12 @@ fn void FindBar.draw_matches(
 	float scroll_x,
 	EditorMetrics metrics,
 	RLCamera2D camera,
-	lsp::InlayHint[] hints
+	lsp::InlayHint[] hints,
+	float bottom_reserve = 0.0f
 )
 {
 	if (!self.open || self.total == 0) return;
-	Rect text = editor::text_rect(card_rect, metrics, table.line_count());
+	Rect text = editor::text_rect(card_rect, metrics, table.line_count(), bottom_reserve);
 	editor::draw_matches(
 		table,
 		text,
@@ -398,9 +526,10 @@ fn void FindBar.draw_matches(
 	);
 }
 
-fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, keymap::Keymap* keymap)
+fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, RLCamera2D camera)
 {
 	if (!self.open) return;
+	if (self.vim_search) return;
 
 	Rect bar                 = self.bar_rect(card_rect, metrics);
 	ui::PanelStyle bar_style = ui::panel_style();
@@ -412,11 +541,11 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 	float height = (float)ui::px(ROW_HEIGHT);
 
 	Rect query_field = { .x = x, .y = y, .width = (float)ui::px(150), .height = height };
-	draw_field(font, query_field, self.query_view(), self.field == find::FindField.QUERY);
+	draw_field(font, query_field, self.query_view(), self.field == find::FindField.QUERY, &camera);
 	x += query_field.width + (float)ui::px(6);
 
 	Rect replace_field = { .x = x, .y = y, .width = (float)ui::px(150), .height = height };
-	draw_field(font, replace_field, self.replace_view(), self.field == find::FindField.REPLACE);
+	draw_field(font, replace_field, self.replace_view(), self.field == find::FindField.REPLACE, &camera);
 	x += replace_field.width + (float)ui::px(8);
 
 	Rect word_chip = { .x = x, .y = y, .width = (float)ui::px(52), .height = height };
@@ -432,7 +561,7 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 		String count = self.total > 0
 			? string::format(tmem, "%d/%d%s", self.current + 1, self.total, self.capped ? "+" : "")
 			: "0/0";
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			(ZString)count.ptr,
 			{ x, y + (float)ui::px(4) },
@@ -441,6 +570,4 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 			theme::current().panel_dim
 		);
 	};
-
-	(void)keymap;
 }

@@ -235,15 +235,27 @@ fn float placeholder_bar_width(int line_index, float max_width, float char_width
 fn void draw_placeholder(Rect area, EditorMetrics metrics, RLCamera2D camera, RLColor color)
 {
 	if (metrics.line_height <= 0.0f) return;
-	apply_scissor(area, camera);
 	int lines = (int)(area.height / metrics.line_height);
+	int x0    = (int)area.x;
+	int h     = (int)(metrics.line_height * 0.5f);
+	rl::gl_set_texture(rl::gl_get_texture_id_default());
+	rl::gl_begin(rl::RL_QUADS);
+	rl::gl_color4ub(color[0], color[1], color[2], color[3]);
+	rl::gl_tex_coord2f(0.5f, 0.5f);
 	for (int i = 0; i < lines; i++)
 	{
 		float y     = area.y + (float)i * metrics.line_height + metrics.line_height * 0.25f;
 		float width = placeholder_bar_width(i, area.width, metrics.char_width);
-		rl::draw_rectangle((int)area.x, (int)y, (int)width, (int)(metrics.line_height * 0.5f), color);
+		float y0    = (float)(int)y;
+		float y1    = (float)((int)y + h);
+		float x1    = (float)(x0 + (int)width);
+		float fx0   = (float)x0;
+		rl::gl_vertex2f(fx0, y0);
+		rl::gl_vertex2f(fx0, y1);
+		rl::gl_vertex2f(x1, y1);
+		rl::gl_vertex2f(x1, y0);
 	}
-	rl::end_scissor_mode();
+	rl::gl_end();
 }
 
 fn void draw_matches(

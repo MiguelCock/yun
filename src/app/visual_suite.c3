@@ -7,9 +7,14 @@ import std::io;
 import std::io::file;
 import std::io::path;
 import std::math::geometry;
+import std::os::env;
+import yun::ai;
 import yun::canvas;
+import yun::card;
 import yun::commands;
 import yun::console;
+import yun::find;
+import yun::findbar;
 import yun::imports;
 import yun::minimap;
 import yun::editor;
@@ -17,8 +22,10 @@ import yun::project;
 import yun::settings;
 import yun::skin;
 import yun::symbols;
+import yun::text;
 import yun::theme;
 import yun::topbar;
+import yun::vim;
 
 const String[] VISUAL_STATE_NAMES = {
 	"canvas",
@@ -71,6 +78,18 @@ const String[] VISUAL_STATE_NAMES = {
 	"focus-connections",
 	"camera-free",
 	"multi-select",
+	"findbar-panned",
+	"findbar-replaced",
+	"console-shell",
+	"ai-ghost",
+	"ai-chat-streaming",
+	"ai-permission",
+	"ai-diff-preview",
+	"ai-slash-menu",
+	"ai-context-menu",
+	"ai-focus-resize",
+	"ai-model-picker",
+	"ai-rich-transcript",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -129,7 +148,32 @@ struct VisualSnapshot
 	bool image_picker_open;
 	bool vim_command_open;
 	bool context_menu_open;
+	bool ai_panel_open;
+	bool ai_panel_focused;
+	int ai_sessions;
+	int ai_active_session;
+	int ai_entries;
+	bool ai_streaming;
+	int ai_permissions;
+	int ai_proposals;
+	bool ai_diff_open;
+	bool ai_slash_open;
+	bool ai_chooser_open;
+	bool ai_context_menu_open;
+	bool ai_renaming;
+	String ai_model;
+	String ai_variant;
 	int notifications;
+	bool focused_dirty;
+	bool findbar_open;
+	String find_query;
+	String find_replace;
+	bool find_replace_field;
+	int find_current;
+	int find_total;
+	bool find_capped;
+	bool has_focused_buffer;
+	PieceTable* focused_buffer;
 	String skin_image_scope;
 	bool skin_app_image;
 	bool skin_card_image;
@@ -138,6 +182,23 @@ struct VisualSnapshot
 	float skin_app_opacity;
 	float skin_app_fps;
 	bool[skin::SurfaceId.COUNT] surface_images;
+	String vim_mode;
+	int vim_cursor;
+	char[256] vim_text;
+	int vim_text_len;
+	bool vim_bar_visible;
+	char[32] vim_bar_mode;
+	int vim_bar_mode_len;
+	char[256] vim_bar_pending;
+	int vim_bar_pending_len;
+	char[256] vim_bar_prompt;
+	int vim_bar_prompt_len;
+	char[256] vim_bar_message;
+	int vim_bar_message_len;
+	bool ai_ghost_visible;
+	char[256] ai_ghost_text;
+	int ai_ghost_text_len;
+	int ai_ghost_cursor;
 }
 
 struct VisualSuite
@@ -153,6 +214,92 @@ struct VisualSuite
 VisualSuite g_visual;
 bool g_visual_failed;
 double g_visual_clock;
+
+const String VISUAL_AI_HTTP_RESPONSE = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"\\tio::printn(\\\"ghost\\\");\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+
+struct VisualFakeHttp
+{
+	usz offset;
+	bool started;
+	bool cancelled;
+	bool closed;
+}
+
+VisualFakeHttp g_visual_http;
+
+fn bool visual_ai_http_start(void* ctx, ai::AiHttpRequest* request)
+{
+	(void)request;
+	VisualFakeHttp* fake = (VisualFakeHttp*)ctx;
+	fake.offset = 0;
+	fake.started = true;
+	fake.cancelled = false;
+	fake.closed = false;
+	return true;
+}
+
+fn ai::AiHttpIoStatus visual_ai_http_read(void* ctx, char* buffer, sz size, sz* out_len)
+{
+	VisualFakeHttp* fake = (VisualFakeHttp*)ctx;
+	*out_len = 0;
+	if (fake.cancelled) return ai::AiHttpIoStatus.CANCELLED;
+	if (fake.closed) return ai::AiHttpIoStatus.EOF;
+	if (size <= 0) return ai::AiHttpIoStatus.WOULD_BLOCK;
+	usz remaining = VISUAL_AI_HTTP_RESPONSE.len - fake.offset;
+	if (remaining == 0) return ai::AiHttpIoStatus.EOF;
+	usz take = (usz)size < remaining ? (usz)size : remaining;
+	for (usz i = 0; i < take; i++)
+	{
+		buffer[i] = VISUAL_AI_HTTP_RESPONSE[fake.offset + i];
+	}
+	fake.offset += take;
+	*out_len = (sz)take;
+	return ai::AiHttpIoStatus.DATA;
+}
+
+fn bool visual_ai_http_alive(void* ctx)
+{
+	VisualFakeHttp* fake = (VisualFakeHttp*)ctx;
+	return fake.started && !fake.cancelled && !fake.closed;
+}
+
+fn void visual_ai_http_cancel(void* ctx)
+{
+	VisualFakeHttp* fake = (VisualFakeHttp*)ctx;
+	fake.cancelled = true;
+}
+
+fn void visual_ai_http_close(void* ctx)
+{
+	VisualFakeHttp* fake = (VisualFakeHttp*)ctx;
+	fake.closed = true;
+}
+
+fn String visual_ai_http_last_error(void* ctx)
+{
+	(void)ctx;
+	return "";
+}
+
+fn ai::AiErrorKind visual_ai_http_last_error_kind(void* ctx)
+{
+	(void)ctx;
+	return ai::AiErrorKind.NONE;
+}
+
+fn ai::AiHttpTransport visual_ai_http_transport()
+{
+	return {
+		.ctx = &g_visual_http,
+		.start = &visual_ai_http_start,
+		.read = &visual_ai_http_read,
+		.is_alive = &visual_ai_http_alive,
+		.cancel = &visual_ai_http_cancel,
+		.close = &visual_ai_http_close,
+		.last_error = &visual_ai_http_last_error,
+		.last_error_kind = &visual_ai_http_last_error_kind,
+	};
+}
 
 fn String visual_join_path(Allocator allocator, String dir, String name)
 {
@@ -293,8 +440,41 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf("    \"image_picker\": %s,\n", snap.image_picker_open ? "true" : "false");
 	(void)out.appendf("    \"vim_command\": %s,\n", snap.vim_command_open ? "true" : "false");
 	(void)out.appendf("    \"context_menu\": %s,\n", snap.context_menu_open ? "true" : "false");
+	(void)out.appendf("    \"ai_panel\": %s,\n", snap.ai_panel_open ? "true" : "false");
 	(void)out.appendf("    \"notifications\": %d\n", snap.notifications);
-	out.append_string("  },\n  \"skin\": {\n");
+	out.append_string("  },\n  \"ai_panel\": {\n");
+	(void)out.appendf("    \"open\": %s,\n", snap.ai_panel_open ? "true" : "false");
+	(void)out.appendf("    \"focused\": %s,\n", snap.ai_panel_focused ? "true" : "false");
+	(void)out.appendf("    \"sessions\": %d,\n", snap.ai_sessions);
+	(void)out.appendf("    \"active_session\": %d,\n", snap.ai_active_session);
+	(void)out.appendf("    \"entries\": %d,\n", snap.ai_entries);
+	(void)out.appendf("    \"streaming\": %s,\n", snap.ai_streaming ? "true" : "false");
+	(void)out.appendf("    \"permissions\": %d,\n", snap.ai_permissions);
+	(void)out.appendf("    \"proposals\": %d,\n", snap.ai_proposals);
+	(void)out.appendf("    \"diff_preview\": %s,\n", snap.ai_diff_open ? "true" : "false");
+	(void)out.appendf("    \"slash_open\": %s,\n", snap.ai_slash_open ? "true" : "false");
+	(void)out.appendf("    \"chooser_open\": %s,\n", snap.ai_chooser_open ? "true" : "false");
+	(void)out.appendf("    \"context_menu_open\": %s,\n", snap.ai_context_menu_open ? "true" : "false");
+	(void)out.appendf("    \"renaming\": %s,\n", snap.ai_renaming ? "true" : "false");
+	out.append_string("    \"model\": ");
+	visual_json_string(&out, snap.ai_model);
+	out.append_string(",\n    \"variant\": ");
+	visual_json_string(&out, snap.ai_variant);
+	out.append_string("\n  },\n  \"focused_dirty\": ");
+	out.append_string(snap.focused_dirty ? "true" : "false");
+	out.append_string(",\n  \"findbar\": {\n    \"open\": ");
+	out.append_string(snap.findbar_open ? "true" : "false");
+	out.append_string(",\n    \"query\": ");
+	visual_json_string(&out, snap.find_query);
+	out.append_string(",\n    \"replacement\": ");
+	visual_json_string(&out, snap.find_replace);
+	out.append_string(",\n    \"replace_field\": ");
+	out.append_string(snap.find_replace_field ? "true" : "false");
+	(void)out.appendf(",\n    \"current\": %d", snap.find_current);
+	(void)out.appendf(",\n    \"total\": %d", snap.find_total);
+	out.append_string(",\n    \"capped\": ");
+	out.append_string(snap.find_capped ? "true" : "false");
+	out.append_string("\n  },\n  \"skin\": {\n");
 	out.append_string("    \"image_scope\": ");
 	visual_json_string(&out, snap.skin_image_scope);
 	(void)out.appendf(",\n    \"app_image\": %s", snap.skin_app_image ? "true" : "false");
@@ -315,7 +495,18 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 		);
 	}
 	out.append_string("    }\n");
-	out.append_string("  }\n}\n");
+	if (snap.ai_ghost_visible)
+	{
+		out.append_string("  },\n  \"ai_ghost\": {\n");
+		out.append_string("    \"visible\": true,\n");
+		out.append_string("    \"text\": ");
+		visual_json_string(&out, (String)snap.ai_ghost_text[0:snap.ai_ghost_text_len]);
+		(void)out.appendf(",\n    \"cursor\": %d\n  }\n}\n", snap.ai_ghost_cursor);
+	}
+	else
+	{
+		out.append_string("  }\n}\n");
+	}
 	String result = out.str_view().copy(allocator);
 	out.free();
 	return result;
@@ -409,6 +600,14 @@ fn String visual_skin_scope_name()
 	}
 }
 
+fn void visual_snapshot_copy_text(String text, char* buffer, int* out_len, int capacity)
+{
+	int count = (int)text.len;
+	if (count > capacity) count = capacity;
+	for (int i = 0; i < count; i++) buffer[i] = text[i];
+	*out_len = count;
+}
+
 fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, String name, int index)
 {
 	VisualSnapshot snap = { };
@@ -471,7 +670,97 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.image_picker_open = app.settings_panel.image_picker.open;
 	snap.vim_command_open = app.vim_command.open;
 	snap.context_menu_open = app.context_menu.open;
+	snap.ai_panel_open = app.ai_panel != null && app.ai_panel.visible;
+	snap.ai_panel_focused = app.ai_panel != null && app.ai_panel.focused;
+	snap.ai_sessions = app.ai_panel != null ? (int)app.ai_panel.sessions.len() : 0;
+	snap.ai_active_session = app.ai_panel != null ? app.ai_panel.selected_session : -1;
+	AiPanelSession* ai_session = app.ai_panel != null ? app.ai_panel.active_session() : null;
+	snap.ai_entries = ai_session != null ? (int)ai_session.entries.len() : 0;
+	snap.ai_streaming = ai_session != null
+		&& (ai_session.streaming || ai_session.awaiting_session || ai_session.awaiting_acp_init
+			|| ai_session.has_pending_prompt);
+	snap.ai_permissions = app.ai_panel != null ? (int)app.ai_panel.permissions.len() : 0;
+	snap.ai_proposals = app.ai_panel != null ? (int)app.ai_panel.proposals.len() : 0;
+	snap.ai_diff_open = app.ai_panel != null && app.ai_panel.show_diff && app.ai_panel.active_proposal() != null;
+	snap.ai_slash_open = false;
+	snap.ai_chooser_open = app.ai_panel != null && app.ai_panel.chooser_open;
+	snap.ai_context_menu_open = app.ai_panel != null && app.ai_panel.context_menu_open;
+	snap.ai_renaming = app.ai_panel != null && app.ai_panel.renaming;
+	snap.ai_model = "";
+	snap.ai_variant = "";
+	if (app.ai_panel != null)
+	{
+		snap.ai_slash_open = ai_panel_slash_visible(
+			app,
+			app.ai_panel,
+			ai_session,
+			app.ai_panel.prompt,
+			app.ai_panel.caret,
+			null,
+			null,
+			null
+		);
+		if (ai_session != null)
+		{
+			ai::AcpConfigOption* model = ai::acp_config_options_find_model(&ai_session.config_options);
+			if (model != null) snap.ai_model = model.current_value;
+			ai::AcpConfigOption* variant = ai::acp_config_options_find_variant(&ai_session.config_options);
+			if (variant != null) snap.ai_variant = variant.current_value;
+		}
+	}
 	snap.notifications = (int)app.notifier.items.len();
+	snap.vim_mode = vim::mode_name(project.vim_state.mode);
+	snap.vim_cursor = 0;
+	snap.vim_text_len = 0;
+	snap.vim_bar_visible = project.vim_bar_visible();
+	visual_snapshot_copy_text(
+		vim::mode_badge(project.vim_state.mode),
+		&snap.vim_bar_mode[0],
+		&snap.vim_bar_mode_len,
+		31
+	);
+	@pool()
+	{
+		String pending = project.vim_state.pending_text(tmem);
+		visual_snapshot_copy_text(pending, &snap.vim_bar_pending[0], &snap.vim_bar_pending_len, 255);
+		String prompt = "";
+		if (app.vim_command != null && app.vim_command.open)
+		{
+			prompt = string::format(tmem, ":%s", app.vim_command.text_view());
+		}
+		else if (app.find_bar != null && app.find_bar.open && app.find_bar.vim_search)
+		{
+			prompt = string::format(tmem, "%s%s", app.find_bar.backward ? "?" : "/", app.find_bar.query_view());
+		}
+		visual_snapshot_copy_text(prompt, &snap.vim_bar_prompt[0], &snap.vim_bar_prompt_len, 255);
+		String message = app.vim_command != null ? app.vim_command.message_view() : "";
+		visual_snapshot_copy_text(message, &snap.vim_bar_message[0], &snap.vim_bar_message_len, 255);
+	};
+	snap.focused_dirty = false;
+	snap.has_focused_buffer = false;
+	snap.focused_buffer = null;
+	if (project.focused >= 0 && project.focused < (int)project.cards.len())
+	{
+		FileCard* focused_card = &project.cards[(sz)project.focused];
+		snap.focused_dirty = focused_card.dirty;
+		snap.vim_cursor = (int)focused_card.cursor;
+		if (focused_card.buffer)
+		{
+			snap.focused_buffer = focused_card.buffer;
+			snap.has_focused_buffer = true;
+			PieceTable* table = focused_card.buffer;
+			usz copy_len      = table.length() > 255 ? 255 : table.length();
+			for (usz i = 0; i < copy_len; i++) snap.vim_text[i] = table.byte_at(i);
+			snap.vim_text_len = (int)copy_len;
+		}
+	}
+	snap.findbar_open = app.find_bar != null && app.find_bar.open;
+	snap.find_query = app.find_bar != null ? app.find_bar.query_view() : "";
+	snap.find_replace = app.find_bar != null ? app.find_bar.replace_view() : "";
+	snap.find_replace_field = app.find_bar != null && app.find_bar.field == find::FindField.REPLACE;
+	snap.find_current = app.find_bar != null ? app.find_bar.current : 0;
+	snap.find_total = app.find_bar != null ? app.find_bar.total : 0;
+	snap.find_capped = app.find_bar != null && app.find_bar.capped;
 	snap.skin_image_scope = visual_skin_scope_name();
 	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
 	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);
@@ -483,6 +772,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	{
 		snap.surface_images[i] = skin::surface_ready((skin::SurfaceId)i);
 	}
+	ai_inline_fill_snapshot(app, project, &snap);
 	return snap;
 }
 
@@ -542,6 +832,8 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 	s.set_bool(settings::SettingId.CANVAS_SMOOTHING, false, settings::SettingLayer.GLOBAL);
 	s.set_bool(settings::SettingId.LSP_ENABLED, false, settings::SettingLayer.GLOBAL);
 	s.set_bool(settings::SettingId.MODS_ENABLED, false, settings::SettingLayer.GLOBAL);
+	s.set_bool(settings::SettingId.CONSOLE_PTY, false, settings::SettingLayer.GLOBAL);
+	s.set_string(settings::SettingId.CONSOLE_SHELL, "", settings::SettingLayer.GLOBAL);
 	s.set_int(settings::SettingId.GIT_DEBOUNCE_MS, 0, settings::SettingLayer.GLOBAL);
 	s.mark_all_changed();
 	config.lsp_enabled = false;
@@ -549,8 +841,21 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 
 fn void visual_suite_close(App* app)
 {
+	ai_inline_reset(app);
+	if (app.ai && app.ai.enabled())
+	{
+		app.config.settings.set_bool(settings::SettingId.AI_ENABLED, false, settings::SettingLayer.GLOBAL);
+		app.ai.apply_settings(&app.config.settings, (String)app.project.root);
+	}
 	if (app.project.focus_card >= 0) app.project.end_focus(app.canvas);
 	close_overlays(app);
+	ai_panel_reset_visual(app);
+	if (app.find_bar)
+	{
+		visual_findbar_clear(app.find_bar);
+		app.find_bar.close();
+		app.find_bar.field = find::FindField.QUERY;
+	}
 	theme::set_by_name("yun_dark");
 	app.config.settings.set_string(settings::SettingId.APP_THEME, "yun_dark", settings::SettingLayer.GLOBAL);
 	app.connections.close();
@@ -564,7 +869,8 @@ fn void visual_suite_close(App* app)
 	app.settings_panel.page = settings::SettingPage.GENERAL;
 	app.settings_panel.scope = settings::SettingLayer.GLOBAL;
 	app.settings_panel.skin_surface = skin::SurfaceId.APP;
-	app.config.settings.clear(settings::SettingId.CONSOLE_PTY, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.CONSOLE_PTY, false, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_string(settings::SettingId.CONSOLE_SHELL, "", settings::SettingLayer.GLOBAL);
 	app.config.settings.clear(settings::SettingId.EDITOR_VIM_MODE, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.CANVAS_GRID_STYLE, "lines", settings::SettingLayer.GLOBAL);
 	app.config.settings.clear(settings::SettingId.CANVAS_GRID_LINE_WIDTH, settings::SettingLayer.GLOBAL);
@@ -801,6 +1107,44 @@ fn void visual_suite_show_style_panel_theme(App* app, project::Project* project,
 	app.settings_panel.show();
 }
 
+fn int visual_find_card(project::Project* project, String name)
+{
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		if (project.cards[i].name.compare_to(name) == 0) return (int)i;
+	}
+	return -1;
+}
+
+fn void visual_findbar_clear(findbar::FindBar* bar)
+{
+	bar.open_for(find::FindField.QUERY);
+	while (bar.query_view().len > 0) bar.backspace();
+	bar.open_for(find::FindField.REPLACE);
+	while (bar.replace_view().len > 0) bar.backspace();
+}
+
+fn void visual_findbar_type(findbar::FindBar* bar, find::FindField field, String text)
+{
+	bar.open_for(field);
+	for (usz i = 0; i < text.len; i++) (void)bar.append_codepoint((int)text[i]);
+}
+
+fn void visual_pan_card(App* app, project::Project* project, int index, float zoom, float pan_x, float pan_y)
+{
+	Rect card = project.cards[index].rect;
+	app.canvas.camera_manual = true;
+	app.canvas.free_camera();
+	app.canvas.velocity = { 0.0f, 0.0f };
+	app.canvas.camera.zoom = zoom;
+	app.canvas.target.zoom = zoom;
+	app.canvas.camera.target = {
+		card.x + card.width * 0.5f + pan_x,
+		card.y + card.height * 0.5f + pan_y,
+	};
+	app.canvas.target.target = app.canvas.camera.target;
+}
+
 fn bool visual_suite_setup(App* app, project::Project* project, int state)
 {
 	visual_suite_park_pointer();
@@ -886,6 +1230,13 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			app.bar.expand[1] = 1.0f;
 		case 15:
 			app.config.settings.set_bool(settings::SettingId.CONSOLE_PTY, true, settings::SettingLayer.GLOBAL);
+			$if !env::WIN32:
+				app.config.settings.set_string(
+					settings::SettingId.CONSOLE_SHELL,
+					"/bin/sh",
+					settings::SettingLayer.GLOBAL
+				);
+			$endif
 			set_console_settings(app.config);
 			app.console_manager.apply_settings(console::settings());
 			app.console_manager.open();
@@ -914,6 +1265,8 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 			*app.ui_mode = UiMode.EDIT;
 			app.vim_command.show();
+			int demo_index = visual_find_card(project, "demo.c3");
+			if (demo_index >= 0) visual_pan_card(app, project, demo_index, 0.85f, 0.0f, 0.0f);
 		case 17:
 			app.notifier.push("Visual regression check");
 		case 18:
@@ -1063,12 +1416,20 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			@pool()
 			{
 				visual_suite_show_style(app, project, "paper");
-				String card_path   = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
-				String editor_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
-				String closed_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				String card_path         = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String editor_path       = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String closed_path       = string::format(tmem, "%s/preview.png", (String)project.root);
+				String folder_path       = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String folder_title_path = string::format(tmem, "%s/preview.png", (String)project.root);
 				skin::set_surface_image(skin::SurfaceId.CARD, card_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, editor_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.FOLDER, folder_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(
+					skin::SurfaceId.FOLDER_TITLE,
+					folder_title_path,
+					settings::SettingLayer.PROJECT
+				);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
 			};
 		case 41:
@@ -1292,6 +1653,177 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.camera.zoom = zoom;
 				app.canvas.target.zoom = zoom;
 			}
+		case 50:
+			{
+				int card_index = visual_find_card(project, "demo.c3");
+				if (card_index >= 0)
+				{
+					int index = project.focus(card_index);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					*app.ui_mode = UiMode.EDIT;
+					visual_findbar_clear(app.find_bar);
+					visual_findbar_type(app.find_bar, find::FindField.QUERY, "hello");
+					visual_findbar_type(app.find_bar, find::FindField.REPLACE, "replacement_value_that_scrolls");
+					app.find_bar.research(project.cards[index].buffer);
+					visual_pan_card(app, project, index, 0.9f, 120.0f, 30.0f);
+				}
+			}
+		case 51:
+			{
+				int card_index = visual_find_card(project, "demo.c3");
+				if (card_index >= 0)
+				{
+					int index = project.focus(card_index);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					*app.ui_mode = UiMode.EDIT;
+					visual_findbar_clear(app.find_bar);
+					visual_findbar_type(app.find_bar, find::FindField.QUERY, "hello");
+					visual_findbar_type(app.find_bar, find::FindField.REPLACE, "hi");
+					app.find_bar.research(project.cards[index].buffer);
+					if (app.find_bar.replace_current(
+						project.cards[index].buffer,
+						project.cards[index].history,
+						0.0,
+						&project.cards[index].cursor,
+						&project.cards[index].selection_anchor,
+						&project.vim_state
+					))
+					{
+						project.finish_edit(app.metrics);
+						app.find_bar.research(project.cards[index].buffer);
+					}
+					app.find_bar.close();
+					visual_pan_card(app, project, index, 0.95f, 90.0f, 25.0f);
+				}
+			}
+		case 52:
+			{
+				app.config.settings.set_bool(settings::SettingId.CONSOLE_PTY, true, settings::SettingLayer.GLOBAL);
+				$if !env::WIN32:
+					app.config.settings.set_string(
+						settings::SettingId.CONSOLE_SHELL,
+						"/bin/sh",
+						settings::SettingLayer.GLOBAL
+					);
+				$endif
+				set_console_settings(app.config);
+				app.console_manager.apply_settings(console::settings());
+				app.console_manager.open();
+				focus_console(app);
+				g_visual.terminal_sent = false;
+				if (app.console_manager.active_console())
+				{
+					Console* terminal_console = app.console_manager.active_console();
+					@pool()
+					{
+						terminal_console.restore_cwd(string::format(tmem, "%s/src", (String)project.root));
+					};
+					if (!terminal_console.start_terminal(80, 24)) return false;
+				}
+				else
+				{
+					return false;
+				}
+			}
+		case 53:
+			{
+				app.config.settings.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+				app.config.settings.set_string(
+					settings::SettingId.AI_PROVIDER,
+					"openai-compatible",
+					settings::SettingLayer.GLOBAL
+				);
+				app.config.settings.set_string(
+					settings::SettingId.AI_MODEL,
+					"visual-model",
+					settings::SettingLayer.GLOBAL
+				);
+				app.config.settings.set_bool(
+					settings::SettingId.AI_INLINE_COMPLETION,
+					true,
+					settings::SettingLayer.GLOBAL
+				);
+				app.config.settings.set_int(
+					settings::SettingId.AI_INLINE_DEBOUNCE_MS,
+					0,
+					settings::SettingLayer.GLOBAL
+				);
+				app.config.settings.set_bool(
+					settings::SettingId.AI_CONTEXT_OPEN_FILES,
+					false,
+					settings::SettingLayer.GLOBAL
+				);
+				app.config.settings.set_bool(
+					settings::SettingId.AI_CONTEXT_DIAGNOSTICS,
+					false,
+					settings::SettingLayer.GLOBAL
+				);
+				app.config.settings.set_bool(
+					settings::SettingId.AI_CONTEXT_IMPORTS,
+					false,
+					settings::SettingLayer.GLOBAL
+				);
+				app.ai.apply_settings(&app.config.settings, (String)project.root);
+				if (!app.ai.enabled()) return false;
+				if (!app.ai.set_http_transport(visual_ai_http_transport())) return false;
+				int card_index = visual_find_card(project, "demo.c3");
+				if (card_index < 0) return false;
+				int index = project.focus(card_index);
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+				FileCard* card = &project.cards[index];
+				if (!card.buffer || card.buffer.line_count() == 0) return false;
+				if (!editor::reload_buffer(card, project.allocator)) return false;
+				usz line = 4;
+				if (line >= card.buffer.line_count()) line = card.buffer.line_count() - 1;
+				card.cursor = card.buffer.line_start(line);
+				card.selection_anchor = card.cursor;
+				card.preferred_column = 0;
+				card.scroll = 0.0f;
+				card.scroll_x = 0.0f;
+				*app.ui_mode = UiMode.EDIT;
+				*app.edit_grace_frames = 0;
+				project.editing = true;
+				visual_pan_card(app, project, index, 0.9f, 0.0f, 0.0f);
+				ai_inline_trigger_explicit(app, (long)(g_visual_clock * 1000.0));
+			}
+		case 54:
+			ai_panel_visual_setup(app, 0);
+		case 55:
+			ai_panel_visual_setup(app, 1);
+		case 56:
+			ai_panel_visual_setup(app, 2);
+		case 57:
+			ai_panel_visual_setup(app, 3);
+		case 58:
+			ai_panel_visual_setup(app, 4);
+		case 59:
+			{
+				int card_index = visual_find_card(project, "demo.c3");
+				if (card_index < 0) return false;
+				int index = project.focus(card_index);
+				if (index < 0) return false;
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+				*app.ui_mode = UiMode.EDIT;
+				run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
+				if (project.focus_card < 0) return false;
+				ai_panel_visual_setup(app, 5);
+			}
+		case 60:
+			ai_panel_visual_setup(app, 5);
+			ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_MODEL);
+			if (!app.ai_panel || !app.ai_panel.chooser_open) return false;
+			ai::ai_panel_chooser_filter_insert_text(app.ai_panel, app.ai_panel.allocator, "deepseek");
+			app.ai_panel.chooser_selected = 0;
+			app.ai_panel.chooser_scroll = 0;
+		case 61:
+			ai_panel_visual_setup(app, 6);
+			if (!app.ai_panel) return false;
+			app.ai_panel.transcript_scroll = 0.0f;
+			app.ai_panel.transcript_pinned = true;
 	}
 	return true;
 }
@@ -1342,6 +1874,19 @@ fn bool visual_terminal_ready(App* app)
 	{
 		String text = terminal_console.terminal.copy_text(tmem);
 		ready = text.contains("Yun terminal ready") && visual_string_count(text, "$") >= 2;
+	};
+	return ready;
+}
+
+fn bool visual_shell_ready(App* app)
+{
+	Console* terminal_console = app.console_manager.active_console();
+	if (!terminal_console || !terminal_console.pty.running) return false;
+	bool ready = false;
+	@pool()
+	{
+		String text = terminal_console.terminal.copy_text(tmem);
+		ready = text.contains("Yun shell ready") && visual_string_count(text, "$") >= 2;
 	};
 	return ready;
 }
@@ -1398,6 +1943,8 @@ fn bool visual_state_ready(App* app, int state)
 	if (app.symbols.auto_scan && app.symbols.scanning) return false;
 	if (state == 7 && !visual_symbols_ready(app)) return false;
 	if (state == 15 && !visual_terminal_ready(app)) return false;
+	if (state == 52 && !visual_shell_ready(app)) return false;
+	if (state == 53 && !ai_inline_ghost_visible(app)) return false;
 	return true;
 }
 
@@ -1504,7 +2051,7 @@ fn void visual_suite_tick(App* app, project::Project* project)
 	if (!g_visual.active) return;
 	visual_suite_park_pointer();
 	g_visual.frame++;
-	if (g_visual.state == 15 && !g_visual.terminal_sent)
+	if ((g_visual.state == 15 || g_visual.state == 52) && !g_visual.terminal_sent)
 	{
 		if (!visual_terminal_prompt_ready(app))
 		{
@@ -1523,7 +2070,14 @@ fn void visual_suite_tick(App* app, project::Project* project)
 			visual_suite_fail(app, "terminal process is not running");
 			return;
 		}
-		terminal_console.pty.write("printf 'Yun terminal %s\\n' ready\n");
+		if (g_visual.state == 15)
+		{
+			terminal_console.pty.write("printf 'Yun terminal %s\\n' ready\n");
+		}
+		else
+		{
+			terminal_console.pty.write("printf 'Yun shell %s\\n' ready\r");
+		}
 		g_visual.terminal_sent = true;
 		return;
 	}
@@ -1582,4 +2136,10 @@ fn void visual_suite_tick(App* app, project::Project* project)
 		};
 		return;
 	}
+}
+fn void input_script_prepare_config(config::Config* config)
+{
+	config.load_global();
+	config.settings.mark_all_changed();
+	config.lsp_enabled = false;
 }

@@ -14,7 +14,7 @@
   "authors": [
     "MiguelCock <macockc@outlook.com>"
   ],
-  "version": "0.6.2",
+  "version": "0.7.0",
   "sources": [
     "src/**"
   ],
@@ -35,5 +35,5 @@
     }
   },
   "cpu": "generic",
-  "opt": "O0"
+  "opt": "O2"
 }

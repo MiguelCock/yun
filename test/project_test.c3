@@ -10,12 +10,17 @@ import yun::canvas;
 import yun::card;
 import yun::config;
 import yun::editor;
+import yun::editor_test_helpers;
 import yun::highlight;
 import yun::input;
 import yun::keymap;
+import yun::context;
 import yun::language;
 import yun::lsp;
 import yun::markdown;
+import yun::menu;
+import yun::notify;
+import yun::settings;
 import yun::skin;
 import yun::test_support;
 import yun::text;
@@ -3460,6 +3465,205 @@ fn void test_group_drop_into_folder_preserves_offsets_and_selection()
 	};
 }
 
+fn void test_card_occlusion_tile_helpers()
+{
+	@pool()
+	{
+		Rect card = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f };
+		assert(point_inside_rounded_rect(card, 10.0f, 50.0f, 50.0f));
+		assert(!point_inside_rounded_rect(card, 10.0f, 0.0f, 0.0f));
+		assert(point_inside_rounded_rect(card, 10.0f, 10.0f, 0.0f));
+		assert(point_inside_rounded_rect(card, 0.0f, 0.0f, 0.0f));
+		assert(tile_inside_rounded_rect(card, 10.0f, 20.0f, 20.0f, 28.0f, 28.0f));
+		assert(tile_inside_rounded_rect(card, 10.0f, 10.0f, 0.0f, 18.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 8.0f, 0.0f, 16.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 0.0f, 0.0f, 8.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 92.0f, 92.0f, 100.0f, 100.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 92.0f, 0.0f, 100.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, -1.0f, 0.0f, 7.0f, 8.0f));
+		assert(tile_inside_rounded_rect(card, 0.0f, 0.0f, 0.0f, 8.0f, 8.0f));
+
+		bool[] covered = alloc::new_array(tmem, bool, 25);
+		mark_occlusion_rect({ .x = 0.0f, .y = 0.0f, .width = 24.0f, .height = 24.0f }, 0.0f, 5, 5, covered);
+		assert(rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 24.0f, .height = 24.0f },
+			0.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(!rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 32.0f, .height = 24.0f },
+			0.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(!rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 16.0f, .height = 16.0f },
+			10.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 16.0f, .height = 16.0f },
+			4.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(rect_fully_covered(
+			{ .x = 100.0f, .y = 100.0f, .width = 10.0f, .height = 10.0f },
+			0.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+
+		bool[] rounded = alloc::new_array(tmem, bool, 25);
+		mark_occlusion_rect({ .x = 0.0f, .y = 0.0f, .width = 40.0f, .height = 40.0f }, 8.0f, 5, 5, rounded);
+		assert(!rounded[0]);
+		assert(rounded[1]);
+		assert(rounded[6]);
+		assert(!rounded[24]);
+	};
+}
+
+fn void test_drag_pointer_targets_empty_folder_and_moves_out_to_root()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-drag-empty-folder");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path empty  = tmp.make_dir(tmem, "empty");
+		Path sub    = tmp.make_dir(tmem, "sub");
+		Path a_file = tmp.write_text(tmem, "a.c3", "a");
+		Path b_file = tmp.write_text(tmem, "sub/b.c3", "b");
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int empty_folder = p.add_folder((String)empty, ROOT_FOLDER);
+		int sub_folder   = p.add_folder((String)sub, ROOT_FOLDER);
+		p.folders[empty_folder].bounds = { .x = 40.0f, .y = 40.0f, .width = 60.0f, .height = 60.0f };
+		p.folders[empty_folder].bounds_valid = true;
+		p.folders[empty_folder].collapsed = false;
+		p.folders[sub_folder].bounds = { .x = 500.0f, .y = 500.0f, .width = 80.0f, .height = 80.0f };
+		p.folders[sub_folder].bounds_valid = true;
+		p.folders[sub_folder].collapsed = false;
+		int ia = p.append_card((String)a_file, { 0.0f, 0.0f });
+		int ib = p.append_card((String)b_file, { 0.0f, 0.0f });
+		p.cards[ia].rect = { .x = 0.0f, .y = 0.0f, .width = 200.0f, .height = 100.0f };
+		p.cards[ib].rect = { .x = 520.0f, .y = 520.0f, .width = 200.0f, .height = 100.0f };
+		p.select_card(ia);
+		p.begin_card_drag(ia, { 0.0f, 0.0f });
+		p.update_card_drag({ 60.0f, 60.0f }, 0.0f);
+		assert(p.drag_drop_target == empty_folder);
+		p.finish_card_drag();
+		assert(p.cards[ia].folder == empty_folder);
+		assert(((String)p.cards[ia].path).compare_to((String)tmp.child(tmem, "empty/a.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "empty/a.c3")) && !path::exists(a_file));
+		assert(p.folders[empty_folder].card_count == 1);
+		assert(p.drag_drop_bounds.len() == 0 && p.drag_drop_target == ROOT_FOLDER);
+
+		p.select_card(ib);
+		p.begin_card_drag(ib, { 520.0f, 520.0f });
+		p.update_card_drag({ 300.0f, 300.0f }, 0.0f);
+		assert(p.drag_drop_target == ROOT_FOLDER);
+		p.finish_card_drag();
+		assert(p.cards[ib].folder == ROOT_FOLDER);
+		assert(((String)p.cards[ib].path).compare_to((String)tmp.child(tmem, "b.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "b.c3")) && !path::exists(b_file));
+		assert(p.folders[sub_folder].card_count == 0);
+		p.destroy();
+	};
+}
+
+fn void test_context_actions_move_cards_to_parent_and_root()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-context-moves");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path nested = tmp.make_dir(tmem, "nested");
+		Path deep   = tmp.make_dir(tmem, "nested/deep");
+		Path file   = tmp.write_text(tmem, "nested/deep/a.c3", "a");
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int nested_folder = p.add_folder((String)nested, ROOT_FOLDER);
+		int deep_folder   = p.add_folder((String)deep, nested_folder);
+		assert(nested_folder >= 0 && deep_folder >= 0);
+		int card = p.append_card((String)file, { 0.0f, 0.0f });
+		assert(card >= 0 && p.cards[card].folder == deep_folder);
+		p.select_card(card);
+
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		menu::Menu menu;
+		menu.init(tmem);
+		defer menu.destroy();
+		keymap::Keymap keymap = { };
+		bool project_open     = true;
+		canvas::Canvas canvas = { };
+		canvas.camera = { .offset = { 0.0f, 0.0f }, .zoom = 1.0f };
+		App app = {
+			.project = &p,
+			.canvas = &canvas,
+			.notifier = &notifier,
+			.context_menu = &menu,
+			.project_open = &project_open,
+			.keymap = &keymap,
+		};
+		yun::open_context_menu(&app, context::ContextTarget.CARD, card, -1, { 100.0f, 100.0f }, -1);
+		assert(menu.open);
+		bool root_item   = false;
+		bool parent_item = false;
+		for (usz i = 0; i < app.context_item_count; i++)
+		{
+			if (app.context_items[i].action == context::ContextAction.MOVE_TO_ROOT
+				&& app.context_items[i].label.compare_to(
+				"Move to Root"
+			) == 0) root_item = true;
+			if (app.context_items[i].action == context::ContextAction.MOVE_TO_PARENT_FOLDER
+				&& app.context_items[i].label.compare_to(
+				"Move to Parent Folder"
+			) == 0) parent_item = true;
+		}
+		assert(root_item && parent_item);
+		assert(menu.rows() == (int)app.context_item_count);
+
+		yun::run_context_action(&app, context::ContextAction.MOVE_TO_PARENT_FOLDER, 0);
+		assert(p.cards[card].folder == nested_folder);
+		assert(((String)p.cards[card].path).compare_to((String)tmp.child(tmem, "nested/a.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "nested/a.c3")) && !path::exists(file));
+
+		yun::run_context_action(&app, context::ContextAction.MOVE_TO_ROOT, 0);
+		assert(p.cards[card].folder == ROOT_FOLDER);
+		assert(((String)p.cards[card].path).compare_to((String)tmp.child(tmem, "a.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "a.c3")));
+
+		yun::open_context_menu(&app, context::ContextTarget.CARD, card, -1, { 100.0f, 100.0f }, -1);
+		for (usz i = 0; i < app.context_item_count; i++)
+		{
+			assert(app.context_items[i].action != context::ContextAction.MOVE_TO_ROOT);
+			assert(app.context_items[i].action != context::ContextAction.MOVE_TO_PARENT_FOLDER);
+		}
+		p.destroy();
+	};
+}
+
 fn void test_group_drop_collision_and_failure_are_safe()
 {
 	@pool()
@@ -4187,5 +4391,488 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == 0 && p.selection_count() == 1 && !p.selection_cleared);
 		p.destroy();
+	};
+}
+
+fn void test_editor_clipboard_commands_and_routing()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-clipboard");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "clip.c3", "alpha\nbeta\ngamma");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.selection_anchor = 0;
+		card.cursor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(!changed);
+		assert(p.clipboard.compare_to("alpha") == 0);
+
+		card.selection_anchor = 6;
+		card.cursor = 10;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+X", &changed);
+		assert(changed);
+		assert(p.clipboard.compare_to("beta") == 0);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha\n\ngamma") == 0);
+		assert(card.cursor == 6 && card.selection_anchor == 6);
+		assert(card.dirty);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+V", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha\nbeta\ngamma") == 0);
+		assert(card.cursor == 10 && card.selection_anchor == 10);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+A", &changed);
+		assert(!changed);
+		assert(card.selection_anchor == 0 && card.cursor == card.buffer.length());
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(p.clipboard.compare_to("alpha\n") == 0);
+
+		card.selection_anchor = 7;
+		card.cursor = 7;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+X", &changed);
+		assert(changed);
+		assert(p.clipboard.compare_to("beta\n") == 0);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha\ngamma") == 0);
+		assert(card.cursor == 6 && card.selection_anchor == 6);
+
+		p.set_clipboard("x\r\ny");
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+V", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("x\nyalpha\ngamma") == 0);
+		assert(card.cursor == 3);
+	};
+}
+
+fn void test_editor_transaction_commit_marks_markdown_and_highlight()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-commit");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "note.md", "# Title\n");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		assert(card.view != null && card.highlight != null);
+		markdown::view_ensure(card.view, card.buffer, 200.0f, 8.0f, 16.0f, 16.0f);
+		card.highlight.ensure_parsed();
+		card.dirty = false;
+		card.highlight.dirty = false;
+		card.view.dirty = false;
+		card.cursor = card.buffer.length();
+		card.selection_anchor = card.cursor;
+		bool changed = false;
+		editor_test_helpers::type_editor_text(&p, &km, "x", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("# Title\nx") == 0);
+		assert(card.dirty);
+		assert(card.highlight.dirty);
+		assert(card.view.dirty);
+		assert(card.cursor == card.buffer.length());
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("# Title\n") == 0);
+		card.highlight.ensure_parsed();
+		card.view.dirty = false;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Y", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("# Title\nx") == 0);
+		assert(card.highlight.dirty);
+		assert(card.view.dirty);
+	};
+}
+
+fn void test_editor_keymap_rebind_and_typing_routes()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-keymap");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "keys.c3", "alpha beta");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.selection_anchor = 0;
+		card.cursor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(p.clipboard.compare_to("alpha") == 0);
+
+		assert(cfg.apply_json("{\"keymap\":{\"copy\":\"Ctrl+Shift+C\"}}", "", settings::SettingLayer.GLOBAL));
+		km.build(&cfg);
+		p.set_clipboard("unchanged");
+		card.selection_anchor = 0;
+		card.cursor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+C", &changed);
+		assert(p.clipboard.compare_to("unchanged") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Shift+C", &changed);
+		assert(p.clipboard.compare_to("alpha") == 0);
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::type_editor_text(&p, &km, "X", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xalpha beta") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("alpha beta") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Y", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xalpha beta") == 0);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+End", &changed);
+		assert(card.cursor == card.buffer.length());
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Home", &changed);
+		assert(card.cursor == 0);
+	};
+}
+
+fn void test_editor_auto_pairs_and_line_ops_via_keyboard()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-pairs");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "pairs.c3", "");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		editor_test_helpers::type_editor_text(&p, &km, "(", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("()") == 0);
+		assert(card.cursor == 1 && card.selection_anchor == 1);
+		editor_test_helpers::press_editor_chord(&p, &km, "Backspace", &changed);
+		assert(changed);
+		assert(card.buffer.length() == 0 && card.cursor == 0);
+		editor_test_helpers::type_editor_text(&p, &km, "(", &changed);
+		editor_test_helpers::type_editor_text(&p, &km, "x", &changed);
+		editor_test_helpers::type_editor_text(&p, &km, ")", &changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("(x)") == 0);
+		assert(card.cursor == 3);
+		editor_test_helpers::type_editor_text(&p, &km, " ", &changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("(x) ") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Backspace", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("(x)") == 0);
+		assert(card.cursor == 3);
+	};
+}
+
+fn void test_editor_line_ops_through_keymap()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-lines");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "lines.c3", "A\nB\n");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Alt+Down", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("B\nA\n") == 0);
+		assert(card.cursor == 2);
+		editor_test_helpers::press_editor_chord(&p, &km, "Shift+Alt+Down", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("B\nA\nA\n") == 0);
+		assert(card.cursor == 4);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Shift+K", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("B\nA\n") == 0);
+		card.selection_anchor = 2;
+		card.cursor = 2;
+		editor_test_helpers::press_editor_chord(&p, &km, "Alt+Up", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("A\nB\n") == 0);
+	};
+}
+
+fn void test_editor_comment_and_join_shortcuts()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-comment");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "comments.c3", "foo bar");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+/", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("// foo bar") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+/", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("foo bar") == 0);
+	};
+}
+
+fn void test_editor_mouse_selection_clicks_and_autoscroll()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	defer input::virtual_activate(false);
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-mouse");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(
+			&p,
+			&tmp,
+			tmem,
+			"mouse.c3",
+			"alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12"
+		);
+		defer p.destroy();
+		FileCard* card = &p.cards[index];
+		card.rect = { .x = 100.0f, .y = 100.0f, .width = 240.0f, .height = 100.0f };
+		p.set_editor_metrics(editor::default_metrics());
+		EditorMetrics metrics = editor::default_metrics();
+
+		p.last_click_time = -1000.0;
+		RLVector2 pos = { 10.0f, 10.0f };
+		assert(p.register_click(1.0, pos) == 1);
+		assert(p.register_click(1.1, pos) == 2);
+		assert(p.register_click(1.2, pos) == 3);
+		assert(p.register_click(1.3, pos) == 3);
+		assert(p.register_click(2.0, pos) == 1);
+		assert(p.register_click(2.05, { 40.0f, 40.0f }) == 1);
+
+		p.select_editor_word(card, 2);
+		assert(card.selection_anchor == 0 && card.cursor == 5);
+		p.select_editor_line(card, 7);
+		assert(card.selection_anchor == 0 && card.cursor == card.buffer.line_start(1) - 1);
+		usz line1 = card.buffer.line_start(1);
+		p.select_editor_line(card, line1 + 2);
+		assert(card.selection_anchor == line1 && card.cursor == card.buffer.line_start(2) - 1);
+
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		Canvas canvas;
+		canvas.init();
+		canvas.camera = { .offset = { 0.0f, 0.0f }, .target = { 0.0f, 0.0f }, .rotation = 0.0f, .zoom = 1.0f };
+		canvas.target = canvas.camera;
+		p.external_reload = false;
+		p.editing = true;
+		p.focused = index;
+		p.selected = index;
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		Rect text     = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+		float click_x = text.x + 8.0f * metrics.char_width;
+		float click_y = text.y + metrics.line_height * 0.5f;
+		input::InputState previous;
+		previous.reset();
+		input::InputState current;
+		current.reset();
+		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+		assert(current.move_mouse(click_x, click_y));
+		assert(current.set_mouse_button(rl::RLMouseButton.LEFT, true));
+		input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		p.update(&canvas, &km, false, metrics, false, null);
+		assert(card.selection_anchor == 0 && card.cursor == 8);
+
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		card.scroll = 0.0f;
+		card.scroll_x = 0.0f;
+		Rect text_after = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+		p.drag_editor_selection(
+			card,
+			metrics,
+			{ text_after.x + 20.0f, text_after.y + text_after.height + 40.0f },
+			0.05f
+		);
+		assert(card.scroll > 0.0f);
+		float scrolled = card.scroll;
+		p.drag_editor_selection(card, metrics, { text_after.x + 20.0f, text_after.y - 40.0f }, 0.05f);
+		assert(card.scroll < scrolled);
+		card.scroll = 0.0f;
+		card.scroll_x = 0.0f;
+		p.drag_editor_selection(
+			card,
+			metrics,
+			{ text_after.x + text_after.width + 80.0f, text_after.y + metrics.line_height * 0.5f },
+			0.05f
+		);
+		assert(card.scroll_x > 0.0f);
+	};
+}
+fn void test_editor_movement_shortcuts_and_selection()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-move");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "move.c3", "    foo bar\nsecond\n");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+
+		card.cursor = 11;
+		card.selection_anchor = 11;
+		editor_test_helpers::press_editor_chord(&p, &km, "Home", &changed);
+		assert(card.cursor == 4 && card.selection_anchor == 4);
+		editor_test_helpers::press_editor_chord(&p, &km, "Home", &changed);
+		assert(card.cursor == 0 && card.selection_anchor == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Home", &changed);
+		assert(card.cursor == 4 && card.selection_anchor == 4);
+
+		card.cursor = 4;
+		card.selection_anchor = 0;
+		editor_test_helpers::press_editor_chord(&p, &km, "Shift+End", &changed);
+		assert(card.cursor == 11 && card.selection_anchor == 0);
+
+		card.cursor = 5;
+		card.selection_anchor = 5;
+		editor_test_helpers::press_editor_chord(&p, &km, "Shift+Ctrl+End", &changed);
+		assert(card.cursor == card.buffer.length() && card.selection_anchor == 5);
+
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Home", &changed);
+		assert(card.cursor == 0 && card.selection_anchor == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+End", &changed);
+		assert(card.cursor == card.buffer.length() && card.selection_anchor == card.buffer.length());
+
+		card.cursor = 16;
+		card.selection_anchor = 16;
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Right", &changed);
+		assert(card.cursor == 18);
+		editor_test_helpers::press_editor_chord(&p, &km, "PageUp", &changed);
+		assert(card.cursor < 18);
+	};
+}
+
+fn void test_editor_redo_shift_z_alias_through_keyboard()
+{
+	test_support::reset_editor();
+	defer test_support::reset_editor();
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-redo-alias");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "redo.c3", "abc");
+		defer p.destroy();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		FileCard* card = &p.cards[index];
+		bool changed   = false;
+		card.selection_anchor = 0;
+		card.cursor = 0;
+		editor_test_helpers::type_editor_text(&p, &km, "X", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("abc") == 0);
+		editor_test_helpers::press_editor_chord(&p, &km, "Ctrl+Shift+Z", &changed);
+		assert(changed);
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xabc") == 0);
+		assert(card.cursor == 1);
 	};
 }

@@ -11,7 +11,6 @@ import yun::findbar;
 import yun::hover;
 import yun::keymap;
 import yun::lsp;
-import yun::markdown;
 import yun::project;
 
 fn bool has_focused_buffer(project::Project* project)
@@ -149,7 +148,12 @@ fn void focus_camera_on_line(
 		project.mark_jump((String)card.path, line, rl::get_time());
 		return;
 	}
-	Rect text        = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+	);
 	float world_y    = text.y + editor::line_top_y(line, card.scroll, metrics) + metrics.line_height * 0.5f;
 	RLVector2 center = card.center();
 	canvas.target.target = { center[0], world_y };
@@ -201,12 +205,22 @@ fn void navigate_to_location(
 	if (!card) return;
 	editor::ensure_buffer(card, project.allocator);
 	if (!card.buffer) return;
+	if (project.focus_card >= 0 && project.focus_card != index)
+	{
+		if (!project.refocus(index, canvas)) return;
+		card = &project.cards[index];
+	}
 
 	card.cursor = lsp::offset_from_position(card.buffer, line, character);
 	card.selection_anchor = card.cursor;
 	usz card_line = card.buffer.line_of(card.cursor);
 	card.preferred_column = editor::column_for_offset(card.buffer, card_line, card.cursor);
-	Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(index, metrics, project.editing)
+	);
 	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
@@ -259,7 +273,12 @@ fn bool draw_signature_help(
 	FileCard* card = project.focused_card();
 	if (!card || !card.buffer) return false;
 	if (!lsp::lsp_signature_valid((String)card.path, card.cursor)) return false;
-	Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+	);
 	Rect caret = editor::caret_rect(
 		card.buffer,
 		text,
@@ -300,7 +319,12 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 	FileCard* card = project.focused_card();
 	if (!card || !card.buffer) return info;
 
-	Rect text       = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+	);
 	RLVector2 mouse = rl::get_mouse_position();
 	RLVector2 world = canvas.screen_to_world(mouse);
 	bool over_text  = world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
@@ -310,8 +334,8 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 	{
 		usz offset = editor::offset_for_point(
 			card.buffer,
-			world[0] - text.x,
-			world[1] - text.y,
+			world[0] - text.x + metrics.padding_x,
+			world[1] - text.y + metrics.padding_y,
 			card.scroll,
 			card.scroll_x,
 			metrics,
@@ -355,11 +379,6 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 
 fn void mark_buffer_changed(project::Project* project, findbar::FindBar* find_bar, editor::EditorMetrics metrics)
 {
-	FileCard* card = project.focused_card();
-	if (!card) return;
-	card.dirty = true;
-	if (card.highlight) card.highlight.mark_dirty();
-	if (card.view) markdown::view_mark_dirty(card.view);
-	project.reveal_focused(metrics);
-	find_bar.mark_dirty();
+	project.finish_edit(metrics);
+	if (find_bar) find_bar.mark_dirty();
 }

@@ -17,6 +17,7 @@ enum IconKind : int
 	SAVE,
 	SETTINGS,
 	CONNECTIONS,
+	AI,
 	QUIT,
 	PREVIEW,
 	MAXIMIZE,
@@ -125,9 +126,18 @@ fn void set_file_theme(FileIconTheme theme)
 	g_file_theme = theme;
 }
 
+const float ICON_MIN_OPTICAL = 15.0f;
+
 fn float icon_size(int logical)
 {
-	return ui::pxf((float)logical);
+	float px = ui::pxf((float)logical);
+	if (logical >= 16 && px < ICON_MIN_OPTICAL) px = ICON_MIN_OPTICAL;
+	return px;
+}
+
+fn float icon_stroke(float box_size)
+{
+	return math::max(1.5f, box_size * 0.11f);
 }
 
 fn Rect icon_box(Rect button, int logical)
@@ -155,6 +165,8 @@ fn String codicon_name(IconKind icon)
 			return "settings";
 		case IconKind.CONNECTIONS:
 			return "connections";
+		case IconKind.AI:
+			return "sparkle";
 		case IconKind.QUIT:
 			return "quit";
 		case IconKind.PREVIEW:
@@ -346,9 +358,33 @@ fn RLTexture2D file_texture(FileIconTheme theme, String name)
 	return texture;
 }
 
+fn void draw_sparkle(Rect b, float cx, float cy, float outer, float inner, float stroke, RLColor color)
+{
+	float[8] px;
+	float[8] py;
+	for (int i = 0; i < 8; i++)
+	{
+		float a = -math::PI * 0.5f + (float)i * math::PI * 0.25f;
+		float r =  (i & 1) == 0 ? outer : inner;
+		px[i] = cx + math::cos(a) * r;
+		py[i] = cy + math::sin(a) * r;
+	}
+	for (int i = 0; i < 8; i++)
+	{
+		int j = (i + 1) % 8;
+		rl::draw_line_ex(
+			{ b.x + b.width * px[i], b.y + b.height * py[i] },
+			{ b.x + b.width * px[j], b.y + b.height * py[j] },
+			stroke,
+			color
+		);
+	}
+	rl::draw_circle_v({ b.x + b.width * cx, b.y + b.height * cy }, stroke * 0.55f, color);
+}
+
 fn void draw_builtin_file_icon(Rect box, RLColor tint)
 {
-	float stroke = math::max(1.0f, box.width * 0.075f);
+	float stroke = icon_stroke(box.width);
 	RLColor fill = tint;
 	fill.a = 45;
 	rl::draw_rectangle_rec(
@@ -406,7 +442,7 @@ fn void draw_builtin_file_icon(Rect box, RLColor tint)
 
 fn void draw_builtin_folder_icon(bool open, Rect box, RLColor tint)
 {
-	float stroke = math::max(1.0f, box.width * 0.075f);
+	float stroke = icon_stroke(box.width);
 	RLColor fill = tint;
 	fill.a = 55;
 	rl::draw_rectangle_rec(
@@ -561,7 +597,7 @@ fn void draw(IconKind icon, Rect b, RLColor color)
 			return;
 		}
 	}
-	float stroke = math::max(1.0f, b.width * 0.09f);
+	float stroke = icon_stroke(b.width);
 	switch (icon)
 	{
 		case IconKind.NEW_FILE:
@@ -623,6 +659,9 @@ fn void draw(IconKind icon, Rect b, RLColor color)
 			rl::draw_circle_lines_v({ b.x + b.width * 0.25f, b.y + b.height * 0.35f }, b.width * 0.12f, color);
 			rl::draw_circle_lines_v({ b.x + b.width * 0.75f, b.y + b.height * 0.65f }, b.width * 0.12f, color);
 			seg(b, 0.34f, 0.42f, 0.66f, 0.58f, stroke, color);
+		case IconKind.AI:
+			draw_sparkle(b, 0.42f, 0.46f, 0.34f, 0.11f, stroke, color);
+			draw_sparkle(b, 0.79f, 0.22f, 0.14f, 0.045f, stroke * 0.8f, color);
 		case IconKind.ARROWS:
 			seg(b, 0.2f, 0.25f, 0.8f, 0.25f, stroke, color);
 			seg(b, 0.2f, 0.5f, 0.65f, 0.5f, stroke, color);

@@ -38,6 +38,9 @@ fn float s_roundness(Rect r, float radius)
 	return math::clamp(radius / max, 0.0f, 1.0f);
 }
 
+const int ROUNDED_SEGMENTS        = 4;
+const float SHADOW_FLAT_RADIUS_PX = 8.0f;
+
 fn void s_rounded_rect(Rect r, float radius, RLColor color)
 {
 	if (radius <= 0.0f)
@@ -45,7 +48,7 @@ fn void s_rounded_rect(Rect r, float radius, RLColor color)
 		rl::draw_rectangle_rec(r, color);
 		return;
 	}
-	rl::draw_rectangle_rounded(r, s_roundness(r, radius), 16, color);
+	rl::draw_rectangle_rounded(r, s_roundness(r, radius), ROUNDED_SEGMENTS, color);
 }
 
 fn void s_rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
@@ -55,7 +58,7 @@ fn void s_rounded_rect_lines(Rect r, float radius, float thickness, RLColor colo
 		rl::draw_rectangle_lines_ex(r, thickness, color);
 		return;
 	}
-	rl::draw_rectangle_rounded_lines_ex(r, s_roundness(r, radius), 16, thickness, color);
+	rl::draw_rectangle_rounded_lines_ex(r, s_roundness(r, radius), ROUNDED_SEGMENTS, thickness, color);
 }
 
 fn float shadow_world_px(float px, float zoom)
@@ -107,7 +110,7 @@ fn void soft_shadow(
 {
 	int base_alpha = (int)color[3] & 0xFF;
 	if (base_alpha <= 0) return;
-	bool flat = radius <= 0.0f || screen_radius <= 2.5f;
+	bool flat = radius <= 0.0f || screen_radius <= SHADOW_FLAT_RADIUS_PX;
 	for (int layer = 3; layer >= 1; layer--)
 	{
 		float expand  = spread * (float)(layer - 1) * 0.5f;
@@ -139,8 +142,8 @@ fn void s_rounded_top(Rect r, float radius, RLColor color)
 	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
 	rl::draw_rectangle_rec({ .x = r.x, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
 	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
-	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
-	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
+	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
+	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
 }
 
 fn CardFold card_fold_for(CardFrame* f, float preferred_px)
@@ -672,6 +675,7 @@ fn void style_prepare_content_theme(
 	out.card_dirty = style_contrast2(base.card_dirty, title_bg, body_bg, 3.0f);
 	out.editor_text = ink;
 	out.editor_placeholder = style_editor_placeholder_color(base, editor_bg, ink);
+	out.editor_ghost = style_contrast_colors(theme::mix(ink, editor_bg, 0.45f), content_bgs[0:4], 2.2f);
 
 	out.editor_gutter_bg = theme::mix(editor_bg, title_bg, 0.45f);
 	RLColor gutter_bg     = out.editor_gutter_bg;

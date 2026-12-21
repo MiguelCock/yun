@@ -5,6 +5,7 @@ import std::io;
 import std::io::file;
 import std::math;
 import std::os::env;
+import yun::ai;
 import yun::canvas;
 import yun::config;
 import yun::console;
@@ -75,6 +76,7 @@ fn void set_console_settings(config::Config* config)
 		.persist_history = config.settings.get_bool(settings::SettingId.CONSOLE_PERSIST_HISTORY),
 		.restore_sessions = config.settings.get_bool(settings::SettingId.CONSOLE_RESTORE_SESSIONS),
 		.pty = config.settings.get_bool(settings::SettingId.CONSOLE_PTY),
+		.shell = config.settings.get_string(settings::SettingId.CONSOLE_SHELL),
 	};
 	console::set_settings(cs);
 }
@@ -208,10 +210,18 @@ fn void apply_settings(
 	int* ui_size,
 	RLFont* ui_font,
 	console::ConsoleManager* console_manager,
-	mods::Mods* mods
+	mods::Mods* mods,
+	ai::AiService* ai_service,
+	ai::AiPanel* ai_panel,
+	long now_ms
 )
 {
 	apply_card_layout(project, config);
+	if (ai_service && (ai_service.enabled() || config.settings.has_section_change("ai")))
+	{
+		ai_service.apply_settings(&config.settings, (String)project.root);
+	}
+	if (ai_service && ai_panel) ai_panel_after_service_update(ai_panel, ai_service, now_ms);
 	if (mods)
 	{
 		mods.apply_settings(
@@ -346,6 +356,7 @@ fn void apply_settings(
 	es.indent_width = (int)config.settings.get_int(settings::SettingId.EDITOR_INDENT_WIDTH);
 	es.indent_spaces = config.settings.get_string(settings::SettingId.EDITOR_INDENT_STYLE).compare_to("spaces") == 0;
 	es.auto_indent = config.settings.get_bool(settings::SettingId.EDITOR_AUTO_INDENT);
+	es.auto_closing_pairs = config.settings.get_bool(settings::SettingId.EDITOR_AUTO_CLOSING_PAIRS);
 	es.history_budget = (usz)config.settings.get_int(settings::SettingId.EDITOR_UNDO_MB) * 1024u * 1024u;
 	es.diagnostic_segments = (int)config.settings.get_int(settings::SettingId.EDITOR_DIAGNOSTIC_SEGMENTS);
 	es.highlight_max_mb = (int)config.settings.get_int(settings::SettingId.EDITOR_HIGHLIGHT_MAX_MB);
@@ -442,12 +453,8 @@ fn void apply_settings(
 	}
 	if (reload_ui)
 	{
-		rl::unload_font(*ui_font);
-		*ui_font = load_editor_font(
-			fonts,
-			config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY),
-			ui::atlas_px(*ui_size)
-		);
+		String family = config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY);
+		ui::configure_fonts(fonts, family);
 		ui::set_font(*ui_font, *ui_size);
 	}
 
@@ -455,7 +462,9 @@ fn void apply_settings(
 	if (reload_editor)
 	{
 		String family = config.settings.get_string(settings::SettingId.EDITOR_FONT_FAMILY);
-		reload_editor_font(fonts, editor_font, ui::atlas_px(*font_size), draw_size, family, metrics);
+		int atlas     = (int)math::round(draw_size * ui::render_scale());
+		if (atlas < 1) atlas = 1;
+		reload_editor_font(fonts, editor_font, atlas, draw_size, family, metrics);
 	}
 	else if (metrics_changed)
 	{
@@ -527,7 +536,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 			(long)job.scanned_dirs,
 			(long)job.entries.len()
 		);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			title.zstr_tcopy(),
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(20) },
@@ -535,7 +544,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 			0.0f,
 			theme::current().loading_title
 		);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			status.zstr_tcopy(),
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(48) },
@@ -545,7 +554,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 		);
 		if (job.phase == project::OpenPhase.SCAN)
 		{
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				font,
 				"Esc to cancel",
 				{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(70) },
@@ -575,11 +584,7 @@ fn void push_keymap_warnings(keymap::Keymap* keymap, notify::Notifier* notifier)
 
 fn RLFont finish_font(RLFont font)
 {
-	if (font.texture.id > 0)
-	{
-		rl::gen_texture_mipmaps(&font.texture);
-		font.texture.set_filter(RLTextureFilter.TRILINEAR);
-	}
+	if (font.texture.id > 0) font.texture.set_filter(RLTextureFilter.POINT);
 	return font;
 }
 
@@ -739,16 +744,17 @@ fn void update_dpi(
 	*last_layout_scale = layout_scale;
 	ui::set_dpi(font_scale, layout_scale);
 
-	int atlas = ui::atlas_px(ui_size);
-	rl::unload_font(*ui_font);
-	*ui_font = load_editor_font(fonts, config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY), atlas);
+	ui::configure_fonts(fonts, config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY));
 	ui::set_font(*ui_font, ui_size);
 
+	float draw_size = (float)ui::draw_px(font_size);
+	int atlas       = (int)math::round(draw_size * ui::render_scale());
+	if (atlas < 1) atlas = 1;
 	reload_editor_font(
 		fonts,
 		editor_font,
-		ui::atlas_px(font_size),
-		(float)ui::draw_px(font_size),
+		atlas,
+		draw_size,
 		config.settings.get_string(settings::SettingId.EDITOR_FONT_FAMILY),
 		metrics
 	);

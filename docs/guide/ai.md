@@ -1,0 +1,574 @@
+# AI assistant
+
+Yun includes optional AI features: inline completion ghost text in the editor
+(`#547`) and a docked agent panel (`#548`/`#580`/`#588`) for talking to an
+external ACP coding agent such as OpenCode, with optional built-in HTTP model
+chat, reviewable edit proposals, and explicit agent permission requests. Agents
+own their own login, models, and tools (the Zed-style boundary); built-in model
+providers are a separate optional path mainly for inline completion and
+non-agent chat. AI is **disabled by default**; nothing starts or allocates a
+provider request, agent process, or worker thread until you enable it and
+trigger a request, open the panel, or run a quick action.
+
+The AI settings live under **Settings → Integrations → AI** in clearly separated
+groups (`Agent (ACP)`, `Built-in model (optional)`, `Inline completion and
+limits`, `Context and permissions`) and are global-only (project
+`.yun/config.json` values under `ai` are ignored with a warning). See
+[AI settings, trust, and the provider matrix](../ai.md) for the complete
+settings, provider, ACP, and security reference.
+
+## Enabling AI
+
+1. Open **Settings** (`Ctrl+,`) → **Integrations** → group `AI`.
+2. Enable `ai.enabled`.
+3. **Agent (ACP) — recommended:** choose `ai.agent` (default `opencode`) and
+   optionally `ai.agent_command` (global only), and make sure the executable is
+   on `PATH` (OpenCode default: `opencode acp`). The panel opens a session
+   automatically and loads the agent's model/mode/effort options before your
+   first prompt. The agent owns authentication/model billing; for OpenCode run
+   `opencode auth login` in the console if login is required, then Retry.
+   Agents are external processes running with your OS permissions; Yun does not
+   bundle or sandbox them. Missing commands, login failures, and ACP errors are
+   shown in the panel with actionable hints.
+4. **Built-in model (optional):** choose `ai.provider` (`anthropic`, `openai`,
+   `gemini`, or `openai-compatible` for local Ollama/LM Studio/vLLM), set
+   `ai.model`, optionally `ai.endpoint` (global only), and set `ai.secret_env`
+   to the **name** of an environment variable containing the API key (never the
+   key value). `openai-compatible` local endpoints may leave the key unset.
+   Model requests require the system `curl` executable on `PATH`. This path is
+   separate from ACP agents and is required for inline completion.
+5. Enable `ai.inline_completion` (with `ai.inline_debounce_ms` and
+   `ai.inline_max_tokens`; see [Editing](editing.md#ai-inline-completion)) if you
+   want ghost-text suggestions. It requires a valid built-in provider and model
+   id; an incomplete provider/model does not block ACP agents.
+
+When AI is disabled, toggling the panel shows a setup hint only; inline
+accept/trigger commands, quick actions, and new-session commands notify that AI
+is disabled, and no service resources are created.
+
+## Opening the panel
+
+The AI commands are in command group `AI`. `Toggle AI Panel` (`ai_toggle_panel`)
+defaults to `Ctrl+Alt+A` and is also the top bar **Agents** button; the other AI
+commands have **no default shortcuts** to avoid conflicts with editor/Vim/canvas
+keys. Bind them from **Settings → Keys** or `keymap`, or run them from the
+command palette (`Ctrl+Shift+P`):
+
+| command (keymap name) | action |
+| --- | --- |
+| `Toggle AI Panel` (`ai_toggle_panel`) | Open/close the right-docked assistant panel (default `Ctrl+Alt+A` and top bar **Agents** button with active state; works when AI is disabled; state persists while the app runs). |
+| `New AI Session` (`ai_new_session`) | Create a new session tab and focus the panel. |
+| `Stop AI` (`ai_stop`) | Clear inline ghost/pending request and panel sessions/pending permissions/preview, cancel active HTTP/ACP work, stop the clients while keeping configuration, and notify `AI stopped` (when disabled, still clears pending UI/preview state and notifies that AI is disabled). |
+| `Trigger AI Inline Completion` (`ai_inline_trigger`) | Request an inline ghost suggestion at the editor caret (also automatic after edits when enabled). |
+| `Accept AI Inline Completion` (`ai_inline_accept`) | Accept the full visible inline ghost. |
+| `Accept AI Inline Completion Word` (`ai_inline_accept_word`) | Accept through the first word of the visible inline ghost, leaving any remainder visible. |
+| `Reject AI Inline Completion` (`ai_inline_reject`) | Reject the visible inline ghost and cancel its pending request. |
+| `AI Explain Selection` (`ai_quick_explain`) | Explain the focused file/selection; no edit proposal. |
+| `AI Fix Selection` (`ai_quick_fix`) | Propose a fix as a reviewable diff. |
+| `AI Refactor Selection` (`ai_quick_refactor`) | Propose a refactor as a reviewable diff. |
+| `AI Add Tests` (`ai_quick_add_tests`) | Propose test changes to existing project file(s) as a diff. |
+| `AI Document Selection` (`ai_quick_document`) | Propose documentation changes as a diff. |
+
+The panel is a compact docked overlay on the right side and follows the theme
+surface tokens. The header has the title (`AGENTS`), Diff and close controls;
+the selector area shows Agent and session Mode on the first row and Model and
+Effort/Variant on the second row in agent threads (Built-in threads show
+Provider/Model instead), followed by tabs, context chips, and a themed chat body
+surface. The `+` button opens a **New thread** chooser listing ACP agents
+(configured OpenCode first, with PATH availability noted) and, when configured,
+the Built-in model. `Send`, `Stop`, and `Retry` sit above the prompt; the
+status/usage row only appears when there is status, usage, error, or disabled
+text, so idle sessions keep the maximum transcript space. When focused it
+captures typing keys without affecting the editor or canvas; pressing `Esc`
+leaves panel focus to the previous editor/canvas mode, and the docked panel no
+longer steals keys. Clicking inside the panel focuses it; clicking outside
+unfocuses it and lets that same click reach the underlying
+workspace/topbar/editor; clicking its `x` closes it. Opening other overlays calls
+`close_overlays`, which closes/hides the AI panel while retaining its sessions,
+proposals, and drafts in memory; toggle the panel again to restore it.
+
+Agent threads start their ACP client and `session/new` eagerly when opened, so
+the model/mode/effort selectors are populated before the first prompt. A prompt
+typed while the session is still connecting is queued and sent once ready.
+Empty-state hints show whether OpenCode is ready, starting, missing from `PATH`,
+or needs login, and errors stay visible in the transcript with Retry.
+
+When a full-screen focused card editor is open (`Ctrl+Shift+Enter`) and the panel
+is visible, Yun reserves the panel's right-side width as a focus layout inset so
+the focused editor card shrinks and recenters in the remaining workspace
+(combined with Connections/minimap reservations). Closing the panel restores the
+full focus layout; exiting focus mode restores the saved card rect/camera.
+
+The panel is in-memory for the app run: sessions, transcripts, prompt history,
+draft text, context chips, pending permissions, and proposals are not written to
+disk. Closing/reopening the panel or hiding it behind another overlay keeps them
+until the application exits.
+
+## Slash commands and context menus
+
+Type `/` at the start of the prompt or after whitespace to open the slash
+autocomplete popup above the prompt. It filters built-ins and ACP
+`available_commands_update` commands (name, input hint, description):
+
+| command | action |
+| --- | --- |
+| `/new` | Create a new session tab (inherits the active mode). |
+| `/clear` | Clear the active transcript. |
+| `/model` | Open the model chooser (ACP model options in agent threads; registered models in built-in threads). |
+| `/mode` | Open the ACP session-mode chooser (agent threads). |
+| `/variant` | Open the ACP effort/variant chooser (agent threads). |
+| `/agent` | Open the ACP agent chooser (agent threads). |
+| `/retry` | Retry the active session's last prompt. |
+| `/stop` | Stop/cancel the active session's request. |
+| `/diff` | Open the latest diff preview. |
+| `/context` | Open the context-items chooser (file, selection, diagnostics, open files). |
+| `/help` | Add a status entry listing slash commands. |
+
+Use `Up`/`Down` to move (without sending or browsing prompt history), `Tab` to
+accept/fill the selected command, `Enter` to execute a built-in or complete/send
+an ACP command (ACP commands with an input hint first complete with a space when
+no args are given; commands with args or no hint send through the normal prompt
+path), `Esc` to dismiss the popup for that token, and mouse hover/click to
+select/activate a row. Built-ins also execute when typed exactly and submitted.
+
+Right-click inside the panel works even while unfocused and focuses the panel:
+
+- **Session tab menu**: New session, Rename session (inline editable field:
+  type, Backspace/Delete, Left/Right/Home/End, Enter commit, Esc cancel), Delete
+  session (cancels only that session's active HTTP/ACP work, clears its pending
+  permissions, removes its proposals, and selects the nearest remaining tab
+  safely), Clear transcript, Close panel.
+- **Transcript/diff body menu**: Copy transcript, Copy last message, Retry,
+  Stop, Clear transcript, Scroll to top, Scroll to bottom.
+- **Prompt menu**: Cut, Copy, Paste (sanitized UTF-8 at caret/selection,
+  bounded to 16 KiB), Select all, Clear prompt, Add context items.
+- **Selector right-click/left-click**: opens a chooser popup for ACP
+  agent/provider, model, session mode, or effort/variant (or prompt context
+  items). The model chooser (ACP and Built-in) includes a search field: type to
+  filter by model name/provider/id, Backspace to edit the filter, Up/Down/
+  PageUp/PageDown/Home/End to navigate, Enter to apply, Esc to close; mouse
+  hover/click/wheel and a scrollbar/count are supported. The current option is
+  highlighted; selector clicks no longer cycle one-by-one.
+
+Menus and popups are modal while open (click outside or Esc closes them without
+affecting unrelated panel state); closing/hiding the panel clears them. Clipboard
+operations use the system clipboard when a window is available and a bounded
+in-panel fallback for deterministic headless/test behavior.
+
+## Sessions, threads, and selectors
+
+Each tab has its own title, kind (`AGENT` ACP thread or `MODEL` built-in model
+thread), provider/agent metadata, transcript, prompt history, context chips,
+usage, and active request.
+
+- **New thread (`+` in the tab row)**: opens the **New thread** chooser. It lists
+  ACP agents (PATH check noted; OpenCode first) and, when the built-in provider
+  validates for chat, **Built-in model**. Selecting an agent writes the global
+  `ai.agent` setting, creates an agent session tab, and starts ACP eagerly.
+  Selecting Built-in model creates a `MODEL` session tab.
+- **New AI Session** (command) or `/new` creates a tab immediately: it inherits
+  the active session's mode when one exists; with no active session it defaults
+  to Model mode when the configured provider validates for chat, otherwise
+  Agent mode when an agent is configured, otherwise Model.
+- **Switch tabs**: click a visible tab, use the mouse wheel over the tab strip,
+  or press `Ctrl+Tab` / `Ctrl+Shift+Tab` while the panel is focused. The tab
+  strip scrolls horizontally to keep the selected tab visible so all 16
+  sessions remain reachable; transcript scroll resets and status/usage update
+  for that session. Each local session remembers its ACP remote session id when
+  an agent thread is used. Agent threads start the ACP client and create/load
+  their session eagerly; before sending, Yun reuses the active ACP session if it
+  matches, calls `session/load` when the agent advertised `loadSession`, and
+  otherwise creates a new ACP session. Each pending `session/prompt` records its
+  session id, so concurrent Agent sessions complete, fail, time out, and cancel
+  only their own prompts and pending permissions even when multiple
+  `session/new`/`session/load` responses arrive together or out of order.
+  Session creation/loading and explicit-session prompts are driven through the
+  `AiService`/`AcpClient` foundation.
+- **Selectors**: there is no separate Agent/Model mode toggle. Agent threads show
+  **Agent** and **Mode** on the first selector row and **Model** and
+  **Effort/Variant** on the second row when the ACP session advertises them
+  (for example OpenCode's `model`, `mode`, and `effort` `configOptions` such as
+  `opencode-go/deepseek-v4.1-flash` with `build`/`plan` and `high`). Built-in
+  threads show **Provider** and **Model** from `app.ai.registry`/
+  `AiRuntimeConfig`. Defaults come from the ACP `session/new`/`session/load`
+  `configOptions` (legacy `models` results are accepted too). Clicking either
+  mouse button on a selector opens its list chooser (no one-by-one cycling);
+  the model chooser is searchable over all advertised allowed models, showing
+  friendly names and the raw id, with the current model highlighted and the
+  selector displaying the friendly current name. ACP changes send
+  `session/set_config_option` and update from the response or
+  `config_option_update`; config errors appear clearly in that session without
+  cancelling unrelated work. Registry selector changes update the **global** AI
+  settings, save the global config, and reapply the runtime config; they are
+  never read from project config. The built-in model registry is empty, so if
+  no models are registered the Model selector reports that and you can set the
+  Built-in model id in Settings.
+- **Usage and status**: when non-empty, the compact status row shows the current
+  action/state (`Streaming`, `Waiting for agent`, `Stopped`, errors, etc.),
+  elapsed request duration, and token/context/cost usage when reported; idle
+  rows collapse and no mode-description hint is drawn. Cost currency and all
+  message text pass through secret redaction.
+- **Retry**: `Retry` (or the button) resends the active session's last prompt;
+  quick-action retries rebuild their focused-file context when possible. Retry
+  is disabled while a request is active. **Stop** cancels the active request.
+  Sending is disabled while a session is streaming; stop or wait before sending
+  another prompt.
+
+## Inline completion and coexistence
+
+Inline completion shows model-suggested text as dim ghost text at the caret of
+the focused editor buffer. It uses the same global AI settings/trust/redaction
+and shared `AiService` HTTP transport as the panel, and is disabled unless both
+`ai.enabled` and `ai.inline_completion` are enabled with a valid provider/model/
+endpoint (and credential env var when required). See
+[Editing](editing.md#ai-inline-completion) for the complete trigger/context/
+privacy/Vim behavior.
+
+- Trigger explicitly with `Ctrl+Alt+I` when bound (or run `ai_inline_trigger`),
+  or enable post-edit automatic suggestions via `ai.inline_debounce_ms` (`0`
+  requests immediately; disabled in Vim Normal/Replace). Context is
+  privacy-filtered and tightly bounded; sensitive files refuse suggestions.
+- With ghost text visible, `Tab` accepts the full suggestion, `Esc` rejects it,
+  and `Ctrl+Right` accepts the next word; rebindable commands provide the same
+  actions, including `ai_inline_accept_word` (remainder stays visible). With no
+  ghost visible, Tab/Esc/Ctrl+Right retain their normal editor/Vim behavior.
+- Accepting inserts through the shared editor/history path (one undo step,
+  dirty/highlight/Markdown/LSP/findbar/imports/symbols updates); Vim Insert
+  integrates with insert-session undo and `.` repeat, and Normal supports
+  explicit trigger/accept/reject.
+- **Coexistence with the panel**: opening/focusing the dock does not destroy an
+  inline ghost, but panel-focused keys stay in the panel; returning to editor
+  editing preserves accept/reject routing. Inline and panel share one HTTP
+  request slot: if one has an active HTTP request, the other's HTTP prompt is
+  rejected with a clear limit/overlap error instead of aborting the running
+  request; panel ACP agents can run concurrently with inline HTTP and events are
+  routed by session/request/generation. `AI_STOP` and settings/workspace
+  teardown reset both inline and panel active state. Queue overflow/dropped
+  events surface as a terminal error rather than a stuck request.
+
+## Prompt input and context chips
+
+The prompt box is multiline and UTF-8 aware with caret and selection support.
+Keys while the panel is focused:
+
+| key | action |
+| --- | --- |
+| `Enter` / `Ctrl+Enter` | Send the prompt (disabled visually while busy; no new request starts while streaming). |
+| `Shift+Enter` | Insert a newline. |
+| `Tab` | Insert a tab. |
+| `Up` / `Down` | Move between wrapped logical lines; on the first/last line, browse prompt history. `Ctrl+Up`/`Ctrl+Down` browse history directly. |
+| `Left` / `Right`, `Ctrl+Left`/`Right` | Move by character/word. Hold `Shift` to select. |
+| `Home` / `End` | Start/end of the logical line. |
+| `Ctrl+A` | Select all prompt text. |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Shift+Insert` | Copy selection (or all), cut, and paste through the system clipboard, stripping full CSI/OSC/DCS/APC/PM/SOS terminal sequences and filtering control/bidi characters. |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle to the next/previous session tab. |
+| `Ctrl+Shift+D` | Open the latest pending proposal diff preview, cycle pending proposals while open, or reopen the latest resolved preview when none remain pending. |
+| `Backspace` / `Delete` | Delete UTF-8 character or selection. |
+| `Esc` | Close an open menu/chooser/slash popup or the diff preview first; otherwise leave panel focus. |
+
+When the slash popup is open, `Up`/`Down` move selection, `Tab` accepts/fills the
+command, `Enter` executes or completes/sends it, and `Esc` dismisses the popup
+without leaving panel focus (mouse hover/click also works). Context menus and
+choosers use the same `Up`/`Down`/`Enter`/`Esc` and mouse interaction.
+
+Prompt history stores up to 100 recent prompts per session. Prompt input is
+bounded (16 KiB), control/bidi characters are filtered, and paste/newlines are
+normalized with a complete ANSI/OSC/DCS/APC/PM/SOS/CSI state machine (so
+`ESC[31mred` pastes as `red`, hyperlinks and string sequences are removed
+entirely). Mouse click/drag in the prompt positions the caret/selection; the
+mouse wheel scrolls the transcript or diff preview (over the tab strip it cycles
+tabs). Click the panel to focus it from the canvas/editor. Hovering over a
+focused panel does not consume input; only actual panel mouse actions/wheel and
+handled panel keys consume input, so unhandled global shortcuts still work while
+the pointer is over the panel.
+
+Context chips select what the focused file/selection/diagnostics/open files send
+with a prompt. Use the row under the tabs:
+
+- `+ File` — add the focused file content (bounded).
+- `+ Selection` — add the current selection with 1-based line range.
+- `+ Diagnostics` — add LSP diagnostics for the focused file (requires
+  `ai.context_diagnostics`; otherwise a clear notification is shown).
+- `+ Open` — add each other open card's content (requires
+  `ai.context_open_files`; otherwise a clear notification is shown).
+- Click a chip (including its `x`) to remove it. Duplicate chips of the same
+  kind/path/range are ignored; up to 16 chips per session.
+
+Privacy toggles from the resolved runtime config are enforced again when a
+prompt is built: diagnostics chips are omitted while `ai.context_diagnostics` is
+off, open-file chips while `ai.context_open_files` is off. Quick actions also
+include imports when `ai.context_imports` is on. The focused file and selection
+you explicitly add are included. Context content is bounded (file 64 KiB,
+selection 16 KiB, imports 16 KiB, diagnostics 16 KiB, open files 32 KiB each up
+to 8) and sent only with the request; chips persist in memory for the session.
+
+## Quick actions and edit proposals
+
+Quick actions require a focused editor file (a card with an open buffer) and
+use its current selection, or the file/current line when there is no selection:
+
+- **Explain** streams an explanation without proposing edits.
+- **Fix**, **Refactor**, **Add tests**, and **Document** send a tailored prompt
+  requesting a deterministic edit proposal. The focused context includes the
+  file content, selection range, language, imports and diagnostics when enabled,
+  and other open cards when enabled (all respect the privacy toggles above).
+  Quick actions run in the active session's mode; if no session exists a new one
+  is created (Model preferred when the provider validates for chat, otherwise
+  Agent). In Agent threads the tailored prompt and context are sent via
+  `session/prompt`; in Model threads they are sent as a streaming HTTP chat
+  request.
+
+Edit proposals are never applied automatically. When the assistant response
+finishes, Yun parses the response deterministically (bounded raw response) for
+one of these fenced block formats:
+
+1. **Full file** — a fenced code block whose info string contains
+   `path=<relative-path>` or `file=<relative-path>`, for example
+   ```` ```c3 path=src/demo.c3 ````, containing the complete new file content.
+   The line break immediately before the closing fence is not part of the
+   content.
+2. **JSON** — a ```` ```json ```` block containing:
+   - `{"files":[{"path":"...","content":"..."}]}`,
+   - `{"files":[{"path":"...","edits":[{"oldText":"...","newText":"..."}]}]}`,
+   - a root `{"edits":[{"path":"...","oldText":"...","newText":"..."}]}` array
+     form, or
+   - a single file object with `path` plus `content`, `edits`, or `patch`.
+   Aliases `text` (content), `old`/`find` (oldText), and `new`/`replace`
+   (newText) are accepted. Mixing `content`/`patch`/`edits` in one file entry
+   is rejected.
+3. **Unified diff** — a ```` ```diff ```` or ```` ```patch ```` block with
+   `---`/`+++` file headers and `@@` hunks; multi-file patches are supported.
+   Context and removal lines must match the current file exactly and hunk
+   counts must be valid.
+
+All paths must be relative, inside the workspace, and refer to an existing
+project card (exact relative path, or a unique card basename); absolute paths,
+`~`, drive/colon paths, control characters, and `..` traversal are rejected.
+Limits: path 512 bytes, file content/patch 512 KiB, no NUL bytes. `oldText`
+edits must match exactly once. Full-file replacement compares against the
+current buffer captured when the proposal is built; a proposal that makes no
+change is rejected as `makes no changes`. Malformed JSON/patch/path blocks,
+patch context mismatches, unknown files, and stale proposals show an error and
+create no applicable change.
+
+Each accepted proposal opens a **diff preview** in the panel body with:
+
+- a status heading (`PENDING`, `APPLIED`, `REJECTED`, `UNDONE`),
+- file tabs for multi-file proposals (click or `Left`/`Right`/`Tab` to switch),
+- the selected file name and line diff (`-` removals, `+` additions, context),
+- bounded scrolling and `Apply`, `Reject`, `Undo`, `Close` buttons.
+- a header `Diff N` button (and `Ctrl+Shift+D`) that opens the latest pending
+  proposal preview when hidden, cycles through pending proposals while the
+  preview is open, selects an older pending proposal after the latest is
+  applied/rejected, and reopens the latest resolved proposal once none remain
+  pending.
+
+Diff preview keys while focused (all other editing keys are consumed while the
+preview is open so they cannot type into the hidden prompt):
+
+| key | action |
+| --- | --- |
+| `Enter` | Apply the pending proposal. |
+| `R` | Reject the pending proposal (discard). |
+| `U` | Undo an applied proposal. |
+| `Esc` | Close the diff preview without applying/rejecting (proposals stay available via `Diff`/`Ctrl+Shift+D`). |
+| `Left` / `Right` / `Tab` | Switch file in a multi-file proposal. |
+| `Up` / `Down` | Scroll the diff. |
+
+When AI is disabled, diff and permission keyboard/mouse actions are inactive
+(hidden state cannot apply/undo or answer permissions); disabling AI or running
+`Stop AI` clears pending permissions and closes the preview while retaining
+proposals in memory.
+
+Apply semantics:
+
+- Validates every target file first: project card exists, file is not missing,
+  proposal is pending, new content differs from old, and current buffer text
+  still matches the proposal's captured base text (stale files are rejected
+  with no changes).
+- Applies each file as one whole-buffer replacement through the shared
+  `Project` history transaction, breaking coalescing and syncing Vim external
+  history groups for the focused card. Each file gets a single undo/redo step.
+- Updates `dirty`, highlight/Markdown caches, LSP `didChange`, clamps
+  cursor/selection to valid UTF-8 bounds, reveals the focused card, marks
+  imports/symbols/find bar dirty, marks Git dirty, and flags content changed.
+- Multi-file application is sequential and rollback-safe: if a later file fails
+  to write, already-applied files are restored to their old content.
+- `Reject` discards a pending proposal without touching buffers. `Undo` requires
+  the applied content to still match the file (files changed since apply skip
+  undo with an error), restores the old content through the history undo step
+  (single undo, redo remains available), and marks the proposal `UNDONE`.
+  Partial/ambiguous proposals are never applied.
+
+ACP agents make their own edits through their tools and proceed only after the
+explicit permission request described below; tool call updates with diffs are
+rendered read-only in the transcript.
+
+## Permissions (ACP)
+
+When an ACP agent sends `session/request_permission`, Yun queues a permission
+card in the panel (up to 16 pending requests; overflow is immediately answered
+`cancelled` and reported). The card shows:
+
+- heading and pending count plus keyboard hints,
+- tool title/name and classification kind (`read`, `edit`/`write`, `delete`,
+  `move`, `execute`, `search`, `fetch`, `think`, `other`),
+- path/command and any diff path with bounded old/new preview lines,
+- the offered option names and explicit buttons **Allow once**,
+  **Allow session**, and **Deny**.
+
+Buttons or keys while the panel is focused:
+
+| action | key |
+| --- | --- |
+| Allow once | `Ctrl+1` or **Allow once** |
+| Allow session | `Ctrl+2` or **Allow session** |
+| Deny | `Ctrl+3` or **Deny** |
+
+Decisions map strictly to offered option IDs:
+
+- **Allow once** selects the offered `allow_once` option (no fallback).
+- **Allow session** selects the offered `allow_always` option (no fallback) and
+  remembers this approval **in memory only** for the rest of this app run using
+  a SHA-256 digest over the full raw unsanitized/untruncated length-prefixed
+  fields: remote session, classification, tool name/title/kind/path/command,
+  diff path, and location paths/lines, including raw cached tool metadata used
+  to enrich omitted fields before the key is computed. Display fields are
+  separately sanitized/redacted/truncated, so long fields, stripped markup/
+  control text, or delimiter lookalikes cannot collide or auto-approve a
+  different request, and no raw secret is stored in the rule. Future identical
+  requests in that session
+  automatically receive the offered allow option (or fail closed cancelled if
+  none is offered). The rule is cleared when the app exits; nothing is written
+  to config.
+- **Deny** selects the offered `reject_once` option, falling back to
+  `reject_always` if only that reject option exists.
+- If the requested option is absent or unknown, Yun fails closed by calling
+  `respond_permission(rpc_id, "", true)` and removes/marks the request as
+  cancelled. String and integer JSON-RPC ids are supported.
+- Permission requests are never auto-approved from settings, project config, or
+  defaults; the panel ignores `ai.auto_approve_*` flags and requires an explicit
+  user choice. Requests are matched to a local session only by exact remote
+  session id and matching ACP generation; stale/unmatched requests are answered
+  cancelled fail-closed without displaying them. Prompt completion, prompt
+  cancellation, `Stop AI`, ACP cancellation/timeouts, and transport errors clear
+  pending panel requests (answering cancelled where still pending in the
+  client). Multiple pending requests are queued FIFO/selected for the active
+  session. Per-session Stop sends a targeted `session/cancel` for that
+  session's remote id and clears only that session's pending permissions; other
+  sessions' work and permissions are untouched.
+
+## Safe rendering of untrusted output
+
+Model/agent output is treated as untrusted display data and is never executed:
+
+- The transcript renders safe rich text using theme tokens: Markdown headings,
+  bold, italic, inline code, lists, blockquotes, horizontal rules, safe inert
+  links (`label (url)`), fenced code blocks syntax-highlighted with Yun's
+  existing language/highlight roles (colored `diff`/`patch` blocks show
+  headers, hunks, and add/remove lines), and validated ANSI SGR colors/attributes
+  from tool/agent output. There is no HTML rendering, script execution,
+  Markdown auto-linking, remote image/resource loading, or link click action.
+- Display sanitization strips terminal sequences except validated safe SGR in
+  entry text (CSI/OSC/string/DCS/SOS, C0/C1 controls; CR/CRLF normalized, tabs
+  expanded), strips raw HTML tags and script/style block contents, removes
+  bidi/hidden controls (U+200B–200F, U+202A–202E, U+2060–206F, U+061C,
+  U+FEFF, U+FFF9–FFFB), neutralizes dangerous links/schemes (`javascript:`,
+  `vbscript:`, `file:`, `jar:`, `blob:`, `data:`), converts Markdown images to
+  `[image: alt]`, shows safe links as inert styled `label (url)` text and unsafe
+  links as `label ([blocked link])`, drops invalid UTF-8/control bytes, and
+  caps lines at 2048 bytes with `...` without splitting an escape sequence.
+  Plain metadata/labels still use the escape-stripping sanitizer. Streaming
+  sanitization is stateful across chunk boundaries (split escape/HTML sequences
+  and CSI parameters), preserves only validated SGR, and finalized entries are
+  re-sanitized. Raw assistant text used only for proposal parsing is
+  control-sanitized without stripping code/HTML characters needed for valid
+  files. Copy transcript/copy last message strips ANSI to readable plain text.
+  Styled spans wrap within the panel preserving their formatting, and scrolling
+  clips by line height.
+- Secret redaction (`ai_redact_text` / service secret redaction) is applied to
+  transcript entries, tool metadata, errors, status, usage cost strings, and
+  prompts/status; secret values are never logged or stored in config. Tool
+  calls, plans, thought chunks, errors, usage, and tool diffs are displayed as
+  readable bounded blocks; diffs and permission previews are sanitized and can
+  be clipped/elided.
+- Bounds: 16 sessions, 300 transcript entries / 512 KiB per session (oldest
+  entries drop; all counted entry fields are tracked for eviction), 32 KiB per
+  entry (tool fields have per-field caps: call id 256 B, title 512 B, kind 128 B,
+  status 256 B, path 512 B, command 4 KiB, text 8 KiB, diff path 512 B, diff
+  old/new 4 KiB each), 256 KiB raw response, 16 KiB prompt, 100 history entries,
+  16 chips, 8 proposals, 16 pending permissions, 64 in-memory allow-session
+  rules, and 4000 displayed transcript lines (plus at most 8 rendered tool
+  diffs/120 lines each per frame; transcript/diff line strings are allocated
+  from the frame temporary allocator and freed after drawing). Events route
+  only to the exact matching session/generation; stale/unmatched events are
+  ignored. A closed or disabled panel with no active work performs no pumping,
+  draining, or allocations and draws nothing; a closed panel with active work
+  continues pumping events so the session completes, without drawing, and a
+  visible enabled panel with a running ACP client drains idle config/command
+  notifications. If AI is disabled, active sessions are stopped to a clean idle
+  status and pending permissions/preview are cleared.
+
+## Stopping and errors
+
+- `Stop AI` (`AI_STOP`) clears inline ghost/pending request and panel state:
+  cancels active HTTP/ACP work (ACP cancel also auto-responds cancelled to
+  pending permissions), marks panel sessions stopped and finalizes streaming
+  entries, clears pending permission queue and closes the diff preview, calls
+  `AiService.stop()` to stop clients/processes while keeping configuration, and
+  notifies `AI stopped`. Partial/streaming text remains visible with status
+  `Stopped`. When AI is disabled, `AI_STOP` still clears inline/panel pending
+  state and notifies that AI is disabled (without starting service work).
+- The per-session **Stop** button cancels just the active session, clears its
+  pending permissions, and marks it `Stopped`: MODEL cancellation only cancels
+  HTTP when that session owns the active request; AGENT cancellation sends a
+  targeted `session/cancel` for that session's remote id and removes only that
+  session's pending permissions.
+- Missing curl, missing provider model/credential environment variable, missing
+  ACP agent command/executable, protocol errors, timeouts, limit errors, and
+  transport errors are reported in the transcript/status with redacted
+  messages; non-cancel errors set a terminal `Error`/idle status and clear
+  pending flags/prompt/context. Overlapping model prompts are rejected with a
+  clear error instead of aborting the running request (this includes an inline
+  request versus a panel model request); settings/workspace changes tear down
+  clients and reset both inline and panel active state (panel sessions get a
+  clean `Error`/`AI disabled` status and pending permissions/preview are
+  cleared). Event-queue overflow/drops reported by the shared HTTP client are
+  surfaced as errors, not stuck streaming.
+  Initialization, create/load/send, limit, and disconnect failures clear pending
+  state and report an error. If AI is disabled, commands notify
+  `AI is disabled; enable it in Settings > Integrations` and perform no service
+  work.
+
+## Testing notes
+
+Deterministic tests use fake HTTP and fake ACP transports (`test/ai_inline_test.c3`
+with `ai_inline_test_helpers.c3`, `test/ai_panel_test.c3`,
+`test/ai_panel_app_test.c3`) with no network or real agents, including
+inline/panel coexistence, shared-queue routing/overflow, AI_STOP clearing both,
+and settings teardown resetting both. `test/input_script_test.c3` parses/
+validates the command/assert schema for `test/input/ai_panel.input`, while
+`test/ai_inline_test.c3` (`test_ai_inline_input_script_asset_parses`) parses/
+validates `test/input/ai_inline.input`; full isolated script playback is a
+manual/CI-style command, not part of the unit-test suite. Running
+`test/input/ai_panel.input`
+from the repo root with an isolated `HOME` and `XDG_CONFIG_HOME`, a copy of
+`test/input/ai_panel_fixture/` (fixture project at
+`test/input/ai_panel_fixture/project/`), and `test/input/ai_panel_fixture/bin/`
+on `PATH` (fake `curl`) exercises opening the panel, a model chat reply, a quick
+Fix proposal, apply/undo, Agent mode ACP `configOptions`/available commands,
+slash autocomplete, model/variant choosers, right-click selectors/context menus,
+inline rename, `/new`, delete, and close; it includes a deterministic fake ACP
+agent (`test/input/ai_panel_fixture/bin/fake-acp`) and snapshots semantic
+`ai_panel` fields (`slash_open`, `chooser_open`, `context_menu_open`,
+`renaming`, `model`, `variant`). `test/input/ai_inline.input` with
+`ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
+`ai_inline_fake_curl.sh` exercises explicit trigger/ghost/reject/Tab/word
+accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
+`ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
+`ai-focus-resize`, `ai-model-picker`, and `ai-rich-transcript` cover inline
+ghost text, streaming chat, a permission card, multi-file diff preview, slash
+autocomplete, panel context menus, the focus-mode panel inset, the searchable
+model chooser, and rich Markdown/ANSI code/diff transcript formatting (62 total
+visual states). The deterministic fake ACP reply also includes Markdown and SGR
+output.

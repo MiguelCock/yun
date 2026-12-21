@@ -9,6 +9,10 @@ mouse wheel and shows a scrollbar when content overflows; section headings are
 accent-colored and divided from the next section. `Page Up`/`Page Down` and
 `Home`/`End` move through the selected list.
 
+The Integrations page includes Git, Language servers, and an AI section (group
+heading `AI`). See [AI assistant](ai.md) for enabling AI, inline completion,
+panel sessions, permissions, quick actions, and diff apply/undo.
+
 ## Config layers
 
 Settings are JSON with three layers:
@@ -23,14 +27,16 @@ built-in defaults < global config < project config
 
 Unknown keys warn and are ignored. Changes in the Settings panel apply live.
 `Tab` switches the global/project scope; `Del` resets the selected value.
+Sensitive sections marked global-only (currently the entire `ai` section) are
+never applied from project config and always save to the global layer.
 
 ## Common sections
 
 - `app` — theme, UI font/scale, corner radius, icon themes, top-bar position,
   animations, external reload, sleep-editors, submodule scanning.
-- `editor` — font size/family, line height, padding, indentation, caret blink,
-  scroll margins, wheel lines, line numbers, Vim mode, autosave, undo budget,
-  large-file highlighting limit.
+- `editor` — font size/family, line height, padding, indentation, auto-indent,
+  auto-closing pairs, caret blink, scroll margins, wheel lines, line numbers,
+  Vim mode, autosave, undo budget, large-file highlighting limit.
 - `canvas` — zoom limits/step, pan/zoom smoothing, inertia, drag threshold,
   grid spacing (`grid_cell`, default `64`, range `16`–`512`) and element sizes
   in screen pixels (`grid_line_width` default `1.0`, range `0.25`–`8.0`;
@@ -42,9 +48,27 @@ Unknown keys warn and are ignored. Changes in the Settings panel apply live.
   arrowhead size, hover tolerance, rescan debounce, workers, line style.
 - `search` — file-size/match/result limits, workers, debounce, preview length.
 - `console` — output/history limits, panel height, auto-scroll, ANSI colors,
-  headers, clear-on-run, kill-on-close, notifications, persistence, PTY.
+  headers, clear-on-run, kill-on-close, notifications, persistence, interactive
+  terminal (`pty`, enabled by default on supported platforms), and shell
+  executable (`shell`, empty auto-detects `$SHELL` or a platform shell).
 - `git` — binary, auto-refresh and debounce, discard confirmation, remote.
 - `lsp` — language-id to server command mapping.
+- `ai` — **global-only** and disabled by default (`ai.enabled = false`):
+  grouped into **Agent (ACP)** (`ai.agent`, default `opencode`, plus optional
+  `ai.agent_command` override for OpenCode's `opencode acp`), **Built-in model
+  (optional)** (`ai.provider`, `ai.model`, `ai.endpoint`, `ai.secret_env`
+  environment-variable name for built-in chat/inline completion, separate from
+  agents), **Inline completion and limits** (`ai.inline_completion`, debounce,
+  inline/chat token limits; inline completion requires a valid built-in provider
+  and model id), and **Context and permissions** (open files, diagnostics,
+  imports — all off; auto-approve reads/writes/commands — all off).
+  `ai.secret_env` is only an environment variable name, never a key value;
+  API-key config keys are rejected with a warning and nothing is stored. Project
+  `.yun/config.json` values under `ai` are ignored with a warning, project
+  saves omit the section, and the Settings panel always edits/saves AI rows
+  globally even when Project scope is selected. See
+  [AI settings, trust, and commands](../ai.md#settings-config-and-project-trust-571)
+  and [AI assistant](ai.md).
 - `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).
 - `skin` — preset, card/folder styles, closed height, language colours,
   per-surface images, image scope, and GIF playback. Use the **Skin** page
@@ -61,8 +85,11 @@ follow-up under #443.
 ## Keybindings
 
 The **Keys** page is a searchable card grid grouped by General, Canvas, Editor,
-Console, Overlays, Settings, and Top bar. Each row shows the command, description,
-current chord, source badge, and conflict marker.
+Console, Overlays, Settings, Top bar, and AI. Each row shows the command,
+description, current chord, source badge, and conflict marker. `Toggle AI Panel`
+defaults to `Ctrl+Alt+A`; the other AI commands start unbound to avoid
+conflicting with existing editor/Vim/chords and can be assigned here or through
+`keymap`.
 
 - `Enter` or click a shortcut chip to capture a new chord.
 - `Del` unbinds; `Backspace` resets the selected command.
@@ -91,7 +118,12 @@ File/language icon overrides can be placed in
 
 ## DPI
 
-Text and layout scale with the display DPI. Set `YUN_DEBUG_UI=1` to print window,
+Text and layout scale with the display DPI and `app.ui_scale`. UI text is drawn
+from cached exact-pixel font atlases per requested size (instead of scaling a
+single bitmap atlas), and code/editor text loads at the matching physical atlas
+size, keeping glyphs crisp across UI scales and focused/100% editing views. Icons
+enforce a minimum optical size and consistent stroke weight, with clamped
+toolbar, card-title, folder, and panel sizes. Set `YUN_DEBUG_UI=1` to print window,
 render, monitor, DPI, theme, asset, and working-directory diagnostics to stderr.
 
 ## Top bar
@@ -100,9 +132,12 @@ render, monitor, DPI, theme, asset, and working-directory diagnostics to stderr.
 icon-first: labels expand on hover or keyboard selection. When docked to `left`
 or `right`, it uses the same compact thickness as the top/bottom bar height and
 shows an icon-only rail with tooltips. It includes New, Open, Save, Search, Git,
-Console, Connections, Arrows, and Settings actions. New File, Open, Search, Git,
-Console, and Connections toggle their prompt, browser, search, or panel closed
-when clicked again.
+Console, Connections, Arrows, Settings, and Agents actions. New File, Open,
+Search, Git, Console, and Connections toggle their prompt, browser, search, or
+panel closed when clicked again. The **Agents** button opens or closes the AI
+assistant panel (`Ctrl+Alt+A`), shows an active state while the panel is
+visible, and still opens the panel when AI is disabled so it can display the
+setup hint.
 
 Press `F6` (the rebindable `focus_top_bar` command) to enter `TOP BAR` keyboard
 focus, move between actions with the arrow keys, activate with `Enter` or

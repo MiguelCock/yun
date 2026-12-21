@@ -85,7 +85,7 @@ fn void Panel.draw_branch(&self, State* git, Rect header, float text_size)
 		{
 			label = "Loading status...";
 		}
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			label.zstr_tcopy(),
 			{ row.x + ui::pxf(PAD), row.y + (row.height - text_size) * 0.5f },
@@ -123,7 +123,7 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 
 	if (self.message_len == 0)
 	{
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"Commit message",
 			{ message.x + ui::pxf(6.0f), message.y + ui::pxf(6.0f) },
@@ -155,7 +155,7 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 				String text  = (String)self.message[line_start:i - line_start];
 				@pool()
 				{
-					rl::draw_text_ex(
+					ui::text_draw_ex(
 						ui::font(),
 						text.zstr_tcopy(),
 						{ message.x + ui::pxf(6.0f), (float)y },
@@ -236,7 +236,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 	Rect modal = self.branch_modal_rect(canvas);
 	ui::modal_scrim_full();
 	ui::modal_panel(modal);
-	rl::draw_text_ex(
+	ui::text_draw_ex(
 		ui::font(),
 		self.branch_create ? "New branch" : "Switch branch",
 		{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(10.0f) },
@@ -246,7 +246,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 	);
 	if (self.branch_warning.len > 0)
 	{
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			self.branch_warning.zstr_tcopy(),
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(30.0f) },
@@ -262,7 +262,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 		{
 			String current = git.has_status && git.status.branch.len > 0 ? git.status.branch : "HEAD";
 			String hint    = string::format(tmem, "Create from %s", current);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				hint.zstr_tcopy(),
 				{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(34.0f) },
@@ -369,7 +369,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			@pool()
 			{
 				float width = ui::measure_text(ui::font(), branch.upstream, (float)ui::tpx(11));
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					ui::font(),
 					branch.upstream.zstr_tcopy(),
 					{ row.x + row.width - width - ui::pxf(10.0f), row.y + ui::pxf(4.0f) },
@@ -523,7 +523,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				0.0f,
 				true
 			);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				(ZString)&letter[0],
 				{ leading.leading.x, leading.leading.y },
@@ -565,7 +565,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 
 	if (git.error.kind != GitErrorKind.NONE && git.is_repo)
 	{
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			git.error.message.zstr_tcopy(),
 			{ panel.x + ui::pxf(PAD), list.y + list.height - ui::pxf(18.0f) },
@@ -587,7 +587,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			.height = ui::pxf(100.0f),
 		};
 		ui::modal_panel(modal);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"Discard changes?",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(16.0f) },
@@ -595,7 +595,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			0.0f,
 			theme::current().panel_text
 		);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"This cannot be undone.",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(38.0f) },
@@ -629,7 +629,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			.height = ui::pxf(180.0f),
 		};
 		ui::modal_panel(modal);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			git.error.message.zstr_tcopy(),
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(12.0f) },
@@ -648,7 +648,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				String row = detail[start:i - start];
 				@pool()
 				{
-					rl::draw_text_ex(
+					ui::text_draw_ex(
 						ui::font(),
 						row.zstr_tcopy(),
 						{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(38.0f + (float)line * 17.0f) },
@@ -661,7 +661,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			line++;
 			start = i + 1;
 		}
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"Esc: close",
 			{ modal.x + modal.width - ui::pxf(70.0f), modal.y + modal.height - ui::pxf(24.0f) },

@@ -6,19 +6,43 @@ import std::core::mem::alloc;
 import raylib6::rl;
 import yun::theme;
 
-const int TERM_MAX_COLS = 400;
-const int TERM_MAX_ROWS = 200;
-const int TERM_SEQ_MAX  = 64;
+const int TERM_MAX_COLS      = 400;
+const int TERM_MAX_ROWS      = 200;
+const int TERM_SEQ_MAX       = 64;
+const int TERM_OSC_MAX       = 1024;
+const int TERM_TITLE_MAX     = 256;
+const int TERM_CWD_MAX       = 1024;
+const int TERM_RESPONSE_MAX  = 4096;
+const int TERM_HISTORY_LINES = 1000;
+const int TERM_HISTORY_CELLS = 262144;
 
 const uint TERM_BOLD      = 1;
 const uint TERM_DIM       = 2;
 const uint TERM_UNDERLINE = 4;
 const uint TERM_INVERSE   = 8;
 
+fn int term_clamp_cols(int cols)
+{
+	if (cols < 1) return 1;
+	if (cols > TERM_MAX_COLS) return TERM_MAX_COLS;
+	return cols;
+}
+
+fn int term_clamp_rows(int rows)
+{
+	if (rows < 1) return 1;
+	if (rows > TERM_MAX_ROWS) return TERM_MAX_ROWS;
+	return rows;
+}
+
+alias TerminalTitleCallback = fn void(void* context, String title);
+alias TerminalCwdCallback = fn void(void* context, String cwd);
+
 struct TermCell
 {
-	char[5] text;
+	char[16] text;
 	char len;
+	char width;
 	RLColor fg;
 	RLColor bg;
 	AnsiColor fg_token;
@@ -36,12 +60,22 @@ struct ConsoleTerminal
 	int cursor_y;
 	int saved_x;
 	int saved_y;
+	bool saved_wrap;
+	uint saved_attrs;
+	RLColor saved_fg;
+	RLColor saved_bg;
+	AnsiColor saved_fg_token;
+	AnsiColor saved_bg_token;
 	int scroll_top;
 	int scroll_bottom;
 	bool wrap_pending;
 	bool wrap_enabled;
 	bool cursor_visible;
 	bool alt_screen;
+	bool bracketed_paste;
+	bool application_cursor;
+	bool origin_mode;
+	bool insert_mode;
 	RLColor default_fg;
 	RLColor default_bg;
 	RLColor fg;
@@ -53,16 +87,122 @@ struct ConsoleTerminal
 	int parser;
 	char[TERM_SEQ_MAX] seq;
 	int seq_len;
+	char[TERM_OSC_MAX] osc;
+	int osc_len;
+	bool osc_truncated;
 	List{TermCell} main_cells;
 	int main_x;
 	int main_y;
 	int main_top;
 	int main_bottom;
+	List{TermCell} history;
+	int history_first;
+	int history_count;
+	int history_limit;
+	List{bool} row_wrapped;
+	List{bool} main_wrapped;
+	int utf8_codepoint;
+	int utf8_need;
+	int utf8_min;
+	int last_codepoint;
+	DString response;
+	String title;
+	String cwd;
+	bool title_changed;
+	bool cwd_changed;
+	int revision;
+	void* callback_context;
+	TerminalTitleCallback title_callback;
+	TerminalCwdCallback cwd_callback;
 }
 
 fn TermCell term_cell(RLColor fg, RLColor bg)
 {
-	return { .len = 0, .fg = fg, .bg = bg, .attrs = 0 };
+	return { .len = 0, .width = 0, .fg = fg, .bg = bg, .attrs = 0 };
+}
+
+fn int term_encode_utf8(int codepoint, char* out)
+{
+	if (codepoint < 0) codepoint = 0xFFFD;
+	if (codepoint < 0x80)
+	{
+		out[0] = (char)codepoint;
+		return 1;
+	}
+	if (codepoint < 0x800)
+	{
+		out[0] = (char)(0xC0 | (codepoint >> 6));
+		out[1] = (char)(0x80 | (codepoint & 0x3F));
+		return 2;
+	}
+	if (codepoint < 0x10000)
+	{
+		out[0] = (char)(0xE0 | (codepoint >> 12));
+		out[1] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
+		out[2] = (char)(0x80 | (codepoint & 0x3F));
+		return 3;
+	}
+	out[0] = (char)(0xF0 | (codepoint >> 18));
+	out[1] = (char)(0x80 | ((codepoint >> 12) & 0x3F));
+	out[2] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
+	out[3] = (char)(0x80 | (codepoint & 0x3F));
+	return 4;
+}
+
+fn bool term_is_combining(int cp)
+{
+	if (cp >= 0x0300 && cp <= 0x036F) return true;
+	if (cp >= 0x0483 && cp <= 0x0489) return true;
+	if (cp >= 0x0591 && cp <= 0x05BD) return true;
+	if (cp == 0x05BF || cp == 0x05C1 || cp == 0x05C2 || cp == 0x05C4 || cp == 0x05C5 || cp == 0x05C7) return true;
+	if (cp >= 0x0610 && cp <= 0x061A) return true;
+	if (cp >= 0x064B && cp <= 0x065F) return true;
+	if (cp == 0x0670) return true;
+	if (cp >= 0x06D6 && cp <= 0x06ED) return true;
+	if (cp == 0x0711) return true;
+	if (cp >= 0x0730 && cp <= 0x074A) return true;
+	if (cp >= 0x07A6 && cp <= 0x07B0) return true;
+	if (cp >= 0x07EB && cp <= 0x07F3) return true;
+	if (cp >= 0x0816 && cp <= 0x082D) return true;
+	if (cp >= 0x0859 && cp <= 0x085B) return true;
+	if (cp >= 0x08D3 && cp <= 0x0903) return true;
+	if (cp >= 0x093A && cp <= 0x094F) return true;
+	if (cp >= 0x0951 && cp <= 0x0957) return true;
+	if (cp >= 0x0962 && cp <= 0x0963) return true;
+	if (cp >= 0x0981 && cp <= 0x0983) return true;
+	if (cp == 0x09BC || (cp >= 0x09BE && cp <= 0x09C4) || (cp >= 0x09C7 && cp <= 0x09C8)) return true;
+	if (cp >= 0x0E31 && cp <= 0x0E3A) return true;
+	if (cp >= 0x0E47 && cp <= 0x0E4E) return true;
+	if (cp >= 0x1AB0 && cp <= 0x1AFF) return true;
+	if (cp >= 0x1DC0 && cp <= 0x1DFF) return true;
+	if (cp >= 0x20D0 && cp <= 0x20FF) return true;
+	if (cp >= 0xFE00 && cp <= 0xFE0F) return true;
+	if (cp >= 0xFE20 && cp <= 0xFE2F) return true;
+	if (cp == 0x200C || cp == 0x200D || cp == 0x200B) return true;
+	if (cp >= 0xE0100 && cp <= 0xE01EF) return true;
+	return false;
+}
+
+fn int term_codepoint_width(int cp)
+{
+	if (cp == 0 || term_is_combining(cp)) return 0;
+	if (cp >= 0x1100 && cp <= 0x115F) return 2;
+	if (cp >= 0x2E80 && cp <= 0x303E) return 2;
+	if (cp >= 0x3041 && cp <= 0x33FF) return 2;
+	if (cp >= 0x3400 && cp <= 0x4DBF) return 2;
+	if (cp >= 0x4E00 && cp <= 0x9FFF) return 2;
+	if (cp >= 0xA000 && cp <= 0xA4CF) return 2;
+	if (cp >= 0xA960 && cp <= 0xA97F) return 2;
+	if (cp >= 0xAC00 && cp <= 0xD7A3) return 2;
+	if (cp >= 0xF900 && cp <= 0xFAFF) return 2;
+	if (cp >= 0xFE10 && cp <= 0xFE19) return 2;
+	if (cp >= 0xFE30 && cp <= 0xFE6F) return 2;
+	if (cp >= 0xFF00 && cp <= 0xFF60) return 2;
+	if (cp >= 0xFFE0 && cp <= 0xFFE6) return 2;
+	if (cp >= 0x1F300 && cp <= 0x1FAFF) return 2;
+	if (cp >= 0x1F000 && cp <= 0x1F2FF) return 2;
+	if (cp >= 0x20000 && cp <= 0x3FFFD) return 2;
+	return 1;
 }
 
 fn void ConsoleTerminal.init(&self, Allocator allocator)
@@ -72,16 +212,29 @@ fn void ConsoleTerminal.init(&self, Allocator allocator)
 	self.rows = 24;
 	self.cells.init(allocator);
 	self.main_cells.init(allocator);
+	self.history.init(allocator);
+	self.row_wrapped.init(allocator);
+	self.main_wrapped.init(allocator);
 	self.cursor_x = 0;
 	self.cursor_y = 0;
 	self.saved_x = 0;
 	self.saved_y = 0;
+	self.saved_wrap = false;
+	self.saved_attrs = 0;
+	self.saved_fg = { };
+	self.saved_bg = { };
+	self.saved_fg_token = { };
+	self.saved_bg_token = { };
 	self.scroll_top = 0;
 	self.scroll_bottom = self.rows - 1;
 	self.wrap_pending = false;
 	self.wrap_enabled = true;
 	self.cursor_visible = true;
 	self.alt_screen = false;
+	self.bracketed_paste = false;
+	self.application_cursor = false;
+	self.origin_mode = false;
+	self.insert_mode = false;
 	self.default_fg = theme::current().panel_text;
 	self.default_bg = theme::current().panel_bg;
 	self.fg = self.default_fg;
@@ -92,46 +245,50 @@ fn void ConsoleTerminal.init(&self, Allocator allocator)
 	self.attrs = 0;
 	self.parser = 0;
 	self.seq_len = 0;
+	self.osc_len = 0;
+	self.osc_truncated = false;
 	self.main_x = 0;
 	self.main_y = 0;
 	self.main_top = 0;
 	self.main_bottom = 0;
+	self.history_first = 0;
+	self.history_count = 0;
+	self.history_limit = TERM_HISTORY_LINES;
+	self.utf8_codepoint = 0;
+	self.utf8_need = 0;
+	self.utf8_min = 0;
+	self.last_codepoint = 0;
+	self.response.init(allocator);
+	self.title = "";
+	self.cwd = "";
+	self.title_changed = false;
+	self.cwd_changed = false;
+	self.revision = 0;
+	self.callback_context = null;
+	self.title_callback = null;
+	self.cwd_callback = null;
 	self.resize(self.cols, self.rows);
 }
 
-fn String ConsoleTerminal.copy_text(&self, Allocator allocator)
+fn void ConsoleTerminal.set_callbacks(&self, void* context, TerminalTitleCallback title_cb, TerminalCwdCallback cwd_cb)
 {
-	DString out;
-	out.init(allocator, 1024);
-	for (int y = 0; y < self.rows; y++)
-	{
-		usz end = 0;
-		for (int x = 0; x < self.cols; x++)
-		{
-			TermCell* cell = self.cell_at(x, y);
-			if (cell && cell.len > 0) end = (usz)x + 1;
-		}
-		for (int x = 0; x < (int)end; x++)
-		{
-			TermCell* cell = self.cell_at(x, y);
-			if (!cell || cell.len == 0)
-			{
-				out.append_char(' ');
-				continue;
-			}
-			for (int i = 0; i < (int)cell.len; i++) out.append_char(cell.text[i]);
-		}
-		if (y + 1 < self.rows) out.append_char('\n');
-	}
-	String result = out.str_view().copy(allocator);
-	out.free();
-	return result;
+	self.callback_context = context;
+	self.title_callback = title_cb;
+	self.cwd_callback = cwd_cb;
 }
 
 fn void ConsoleTerminal.destroy(&self)
 {
 	self.cells.free();
 	self.main_cells.free();
+	self.history.free();
+	self.row_wrapped.free();
+	self.main_wrapped.free();
+	self.response.free();
+	if (self.title.len > 0) self.title.free(self.allocator);
+	self.title = "";
+	if (self.cwd.len > 0) self.cwd.free(self.allocator);
+	self.cwd = "";
 }
 
 fn void ConsoleTerminal.refresh_cells(&self, List{TermCell}* cells)
@@ -156,839 +313,345 @@ fn void ConsoleTerminal.sync_theme(&self)
 	self.bg = self.bg_token.kind != AnsiColorKind.NONE ? ansi_color_rgb(self.bg_token) : self.default_bg;
 	self.refresh_cells(&self.cells);
 	self.refresh_cells(&self.main_cells);
+	self.refresh_cells(&self.history);
+}
+
+fn TermCell* ConsoleTerminal.raw_cell(&self, int x, int y)
+{
+	if (x < 0 || y < 0 || x >= self.cols || y >= self.rows) return null;
+	sz index = (sz)y * self.cols + x;
+	if (index >= self.cells.len()) return null;
+	return self.cells.get_ref(index);
 }
 
 fn TermCell* ConsoleTerminal.cell_at(&self, int x, int y)
 {
-	if (x < 0 || y < 0 || x >= self.cols || y >= self.rows) return null;
 	self.sync_theme();
-	return self.cells.get_ref((sz)y * self.cols + x);
+	return self.raw_cell(x, y);
 }
 
-fn void ConsoleTerminal.reset_cell(&self, TermCell* cell)
+fn int ConsoleTerminal.logical_line_count(&self)
 {
-	cell.text[0] = 0;
-	cell.len = 0;
-	cell.fg = self.fg;
-	cell.bg = self.bg;
-	cell.fg_token = self.fg_token;
-	cell.bg_token = self.bg_token;
-	cell.attrs = self.attrs;
+	return self.history_count + self.rows;
 }
 
-fn void ConsoleTerminal.clear_all(&self)
+fn int ConsoleTerminal.history_line_count(&self)
 {
-	for (sz i = 0; i < self.cells.len(); i++)
-	{
-		TermCell* cell = self.cells.get_ref(i);
-		cell.text[0] = 0;
-		cell.len = 0;
-		cell.fg = self.default_fg;
-		cell.bg = self.default_bg;
-		cell.fg_token = { };
-		cell.bg_token = { };
-		cell.attrs = 0;
-	}
+	return self.history_count;
 }
 
-fn void ConsoleTerminal.resize_buffer(&self, List{TermCell}* buffer, int old_cols, int old_rows, int cols, int rows)
+fn TermCell* ConsoleTerminal.history_cell(&self, int logical_line, int x)
 {
-	List{TermCell} old = *buffer;
-	*buffer = { };
-	buffer.init(self.allocator);
-	for (int y = 0; y < rows; y++)
-	{
-		for (int x = 0; x < cols; x++)
-		{
-			TermCell cell = term_cell(self.default_fg, self.default_bg);
-			if (x < old_cols && y < old_rows)
-			{
-				sz index = (sz)y * old_cols + x;
-				if (index < old.len()) cell = *old.get_ref(index);
-			}
-			buffer.push(cell);
-		}
-	}
-	old.free();
+	if (logical_line < 0 || logical_line >= self.history_count) return null;
+	if (x < 0 || x >= self.cols) return null;
+	sz line  = (sz)(self.history_first + logical_line);
+	sz index = line * self.cols + x;
+	if (index < 0 || index >= self.history.len()) return null;
+	return self.history.get_ref(index);
 }
 
-fn void ConsoleTerminal.resize(&self, int cols, int rows)
+fn TermCell* ConsoleTerminal.logical_cell(&self, int logical_line, int x)
 {
-	if (cols < 1) cols = 1;
-	if (rows < 1) rows = 1;
-	if (cols > TERM_MAX_COLS) cols = TERM_MAX_COLS;
-	if (rows > TERM_MAX_ROWS) rows = TERM_MAX_ROWS;
-	if (cols == self.cols && rows == self.rows && self.cells.len() > 0) return;
-
-	int old_cols = self.cols;
-	int old_rows = self.rows;
-	self.cols = cols;
-	self.rows = rows;
-	self.resize_buffer(&self.cells, old_cols, old_rows, cols, rows);
-	if (self.alt_screen)
-	{
-		self.resize_buffer(&self.main_cells, old_cols, old_rows, cols, rows);
-		if (self.main_x < 0) self.main_x = 0;
-		if (self.main_x >= cols) self.main_x = cols - 1;
-		if (self.main_y < 0) self.main_y = 0;
-		if (self.main_y >= rows) self.main_y = rows - 1;
-		if (self.main_top < 0) self.main_top = 0;
-		if (self.main_top >= rows) self.main_top = rows - 1;
-		if (self.main_bottom >= rows) self.main_bottom = rows - 1;
-		if (self.main_bottom < self.main_top) self.main_bottom = self.main_top;
-	}
-	if (self.cursor_x < 0) self.cursor_x = 0;
-	if (self.cursor_x >= cols) self.cursor_x = cols - 1;
-	if (self.cursor_y < 0) self.cursor_y = 0;
-	if (self.cursor_y >= rows) self.cursor_y = rows - 1;
-	if (self.saved_x < 0) self.saved_x = 0;
-	if (self.saved_x >= cols) self.saved_x = cols - 1;
-	if (self.saved_y < 0) self.saved_y = 0;
-	if (self.saved_y >= rows) self.saved_y = rows - 1;
-	self.scroll_top = 0;
-	self.scroll_bottom = rows - 1;
-	self.wrap_pending = false;
+	if (logical_line < 0 || logical_line >= self.logical_line_count()) return null;
+	if (x < 0 || x >= self.cols) return null;
+	if (logical_line < self.history_count) return self.history_cell(logical_line, x);
+	int y    = logical_line - self.history_count;
+	sz index = (sz)y * self.cols + x;
+	if (index < 0 || index >= self.cells.len()) return null;
+	return self.cells.get_ref(index);
 }
 
-fn void ConsoleTerminal.scroll_up(&self, int count)
+fn TermCell* ConsoleTerminal.cell_at_logical(&self, int logical_line, int x)
 {
-	if (count < 1) count = 1;
-	if (count > self.scroll_bottom - self.scroll_top + 1) count = self.scroll_bottom - self.scroll_top + 1;
-	for (int y = self.scroll_top; y <= self.scroll_bottom - count; y++)
-	{
-		for (int x = 0; x < self.cols; x++)
-		{
-			TermCell* dst = self.cell_at(x, y);
-			TermCell* src = self.cell_at(x, y + count);
-			if (dst && src) *dst = *src;
-		}
-	}
-	for (int y = self.scroll_bottom - count + 1; y <= self.scroll_bottom; y++)
-	{
-		for (int x = 0; x < self.cols; x++)
-		{
-			TermCell* cell = self.cell_at(x, y);
-			if (cell) self.reset_cell(cell);
-		}
-	}
+	self.sync_theme();
+	return self.logical_cell(logical_line, x);
 }
 
-fn void ConsoleTerminal.scroll_down(&self, int count)
+fn String ConsoleTerminal.line_text_copy(&self, Allocator allocator, int logical_line)
 {
-	if (count < 1) count = 1;
-	if (count > self.scroll_bottom - self.scroll_top + 1) count = self.scroll_bottom - self.scroll_top + 1;
-	for (int y = self.scroll_bottom; y >= self.scroll_top + count; y--)
+	if (logical_line < 0 || logical_line >= self.logical_line_count()) return "".copy(allocator);
+	DString out;
+	out.init(allocator, (sz)self.cols + 8);
+	for (int x = 0; x < self.cols; x++)
 	{
-		for (int x = 0; x < self.cols; x++)
-		{
-			TermCell* dst = self.cell_at(x, y);
-			TermCell* src = self.cell_at(x, y - count);
-			if (dst && src) *dst = *src;
-		}
+		TermCell* cell = self.logical_cell(logical_line, x);
+		if (!cell) continue;
+		if (cell.width == 2) continue;
+		if (cell.len == 0) continue;
+		int len = (int)cell.len;
+		if (len > (int)cell.text.len) len = (int)cell.text.len;
+		for (int i = 0; i < len; i++) out.append_char(cell.text[i]);
 	}
-	for (int y = self.scroll_top; y < self.scroll_top + count; y++)
-	{
-		for (int x = 0; x < self.cols; x++)
-		{
-			TermCell* cell = self.cell_at(x, y);
-			if (cell) self.reset_cell(cell);
-		}
-	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
 }
 
-fn void ConsoleTerminal.linefeed(&self)
+fn usz ConsoleTerminal.line_byte_len(&self, int logical_line)
 {
-	if (self.cursor_y == self.scroll_bottom)
+	if (logical_line < 0 || logical_line >= self.logical_line_count()) return 0;
+	usz total = 0;
+	for (int x = 0; x < self.cols; x++)
 	{
-		self.scroll_up(1);
+		TermCell* cell = self.logical_cell(logical_line, x);
+		if (!cell || cell.width == 2 || cell.len == 0) continue;
+		total += (usz)cell.len;
 	}
-	else if (self.cursor_y < self.rows - 1)
-	{
-		self.cursor_y++;
-	}
-	self.wrap_pending = false;
+	return total;
 }
 
-fn void ConsoleTerminal.enter_alt(&self)
+fn void ConsoleTerminal.append_combining(&self, int codepoint)
 {
-	if (self.alt_screen) return;
-	self.main_cells.clear();
-	for (sz i = 0; i < self.cells.len(); i++) self.main_cells.push(self.cells.get(i));
-	self.main_x = self.cursor_x;
-	self.main_y = self.cursor_y;
-	self.main_top = self.scroll_top;
-	self.main_bottom = self.scroll_bottom;
-	self.alt_screen = true;
-	self.clear_all();
-	self.cursor_x = 0;
-	self.cursor_y = 0;
-	self.scroll_top = 0;
-	self.scroll_bottom = self.rows - 1;
-}
-
-fn void ConsoleTerminal.exit_alt(&self)
-{
-	if (!self.alt_screen) return;
-	sz expected = (sz)self.cols * self.rows;
-	if (self.main_cells.len() != expected)
+	int target_x = self.cursor_x;
+	int target_y = self.cursor_y;
+	if (self.wrap_pending)
 	{
-		self.main_cells.clear();
-		for (int y = 0; y < self.rows; y++)
-		{
-			for (int x = 0; x < self.cols; x++)
-			{
-				self.main_cells.push(term_cell(self.default_fg, self.default_bg));
-			}
-		}
+		target_x = self.cols - 1;
 	}
-	List{TermCell} tmp = self.cells;
-	self.cells = self.main_cells;
-	self.main_cells = tmp;
-	self.main_cells.clear();
-	self.alt_screen = false;
-	self.cursor_x = self.main_x;
-	self.cursor_y = self.main_y;
-	self.scroll_top = self.main_top;
-	self.scroll_bottom = self.main_bottom;
-	if (self.cursor_x < 0) self.cursor_x = 0;
-	if (self.cursor_x >= self.cols) self.cursor_x = self.cols - 1;
-	if (self.cursor_y < 0) self.cursor_y = 0;
-	if (self.cursor_y >= self.rows) self.cursor_y = self.rows - 1;
-	if (self.scroll_top < 0) self.scroll_top = 0;
-	if (self.scroll_top >= self.rows) self.scroll_top = self.rows - 1;
-	if (self.scroll_bottom >= self.rows) self.scroll_bottom = self.rows - 1;
-	if (self.scroll_bottom < self.scroll_top) self.scroll_bottom = self.scroll_top;
-	self.wrap_pending = false;
+	else if (target_x > 0)
+	{
+		target_x--;
+	}
+	else if (target_y > 0)
+	{
+		target_y--;
+		target_x = self.cols - 1;
+	}
+	else
+	{
+		return;
+	}
+	TermCell* cell = self.raw_cell(target_x, target_y);
+	if (!cell) return;
+	if (cell.width == 2 && target_x > 0)
+	{
+		target_x--;
+		cell = self.raw_cell(target_x, target_y);
+	}
+	if (!cell || cell.len == 0) return;
+	char[4] encoded;
+	int count = term_encode_utf8(codepoint, &encoded[0]);
+	int used  = (int)cell.len;
+	if (used + count >= (int)cell.text.len) return;
+	for (int i = 0; i < count; i++) cell.text[used + i] = encoded[i];
+	used += count;
+	cell.text[used] = 0;
+	cell.len = (char)used;
 }
 
 fn void ConsoleTerminal.put(&self, int codepoint)
 {
+	int width = term_codepoint_width(codepoint);
+	if (width == 0)
+	{
+		self.append_combining(codepoint);
+		return;
+	}
 	if (self.wrap_pending && self.wrap_enabled)
 	{
+		if (!self.alt_screen && self.cursor_y >= 0 && self.cursor_y < self.row_wrapped.len())
+		{
+			self.row_wrapped.set((sz)self.cursor_y, true);
+		}
 		self.cursor_x = 0;
 		self.linefeed();
 	}
-	TermCell* cell = self.cell_at(self.cursor_x, self.cursor_y);
-	if (cell)
+	if (width == 2 && self.cursor_x + 1 >= self.cols)
 	{
-		char[4] encoded;
-		int count = 0;
-		if (codepoint < 0x80)
+		if (self.wrap_enabled && self.cols > 1)
 		{
-			encoded[0] = (char)codepoint;
-			count = 1;
-		}
-		else if (codepoint < 0x800)
-		{
-			encoded[0] = (char)(0xC0 | (codepoint >> 6));
-			encoded[1] = (char)(0x80 | (codepoint & 0x3F));
-			count = 2;
-		}
-		else if (codepoint < 0x10000)
-		{
-			encoded[0] = (char)(0xE0 | (codepoint >> 12));
-			encoded[1] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-			encoded[2] = (char)(0x80 | (codepoint & 0x3F));
-			count = 3;
+			if (!self.alt_screen && self.cursor_y >= 0 && self.cursor_y < self.row_wrapped.len())
+			{
+				self.row_wrapped.set((sz)self.cursor_y, true);
+			}
+			self.cursor_x = 0;
+			self.linefeed();
 		}
 		else
 		{
-			encoded[0] = (char)(0xF0 | (codepoint >> 18));
-			encoded[1] = (char)(0x80 | ((codepoint >> 12) & 0x3F));
-			encoded[2] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-			encoded[3] = (char)(0x80 | (codepoint & 0x3F));
-			count = 4;
+			width = 1;
 		}
+	}
+	int x = self.cursor_x;
+	int y = self.cursor_y;
+	self.detach_wide(x, y);
+	if (width == 2) self.detach_wide(x + 1, y);
+	TermCell* cell = self.raw_cell(x, y);
+	if (cell)
+	{
+		char[4] encoded;
+		int count = term_encode_utf8(codepoint, &encoded[0]);
 		for (int i = 0; i < count; i++) cell.text[i] = encoded[i];
 		cell.text[count] = 0;
 		cell.len = (char)count;
+		cell.width = width == 2 ? 1 : 0;
 		cell.fg = self.fg;
 		cell.bg = self.bg;
 		cell.fg_token = self.fg_token;
 		cell.bg_token = self.bg_token;
 		cell.attrs = self.attrs;
 	}
+	if (width == 2 && x + 1 < self.cols)
+	{
+		TermCell* cont = self.raw_cell(x + 1, y);
+		if (cont)
+		{
+			cont.text[0] = 0;
+			cont.len = 0;
+			cont.width = 2;
+			cont.fg = self.fg;
+			cont.bg = self.bg;
+			cont.fg_token = self.fg_token;
+			cont.bg_token = self.bg_token;
+			cont.attrs = self.attrs;
+		}
+	}
+	self.last_codepoint = codepoint;
 	self.wrap_pending = false;
-	if (self.cursor_x + 1 >= self.cols)
+	int next = self.cursor_x + width;
+	if (next >= self.cols)
 	{
 		self.cursor_x = self.cols - 1;
 		self.wrap_pending = self.wrap_enabled;
 	}
 	else
 	{
-		self.cursor_x++;
+		self.cursor_x = next;
 	}
 }
 
-fn void ConsoleTerminal.erase_in_line(&self, int mode)
+fn void ConsoleTerminal.save_cursor(&self)
 {
-	int start = 0;
-	int end   = self.cols;
-	if (mode == 0)
-	{
-		start = self.cursor_x;
-	}
-	else if (mode == 1)
-	{
-		end = self.cursor_x + 1;
-	}
-	for (int x = start; x < end; x++)
-	{
-		TermCell* cell = self.cell_at(x, self.cursor_y);
-		if (cell)
-		{
-			cell.text[0] = 0;
-			cell.len = 0;
-			cell.fg = self.default_fg;
-			cell.bg = self.bg;
-			cell.fg_token = { };
-			cell.bg_token = self.bg_token;
-			cell.attrs = 0;
-		}
-	}
+	self.saved_x = self.cursor_x;
+	self.saved_y = self.cursor_y;
+	self.saved_wrap = self.wrap_pending;
+	self.saved_attrs = self.attrs;
+	self.saved_fg = self.fg;
+	self.saved_bg = self.bg;
+	self.saved_fg_token = self.fg_token;
+	self.saved_bg_token = self.bg_token;
 }
 
-fn void ConsoleTerminal.erase_display(&self, int mode)
+fn void ConsoleTerminal.restore_cursor(&self)
 {
-	if (mode == 0)
-	{
-		for (int y = self.cursor_y; y < self.rows; y++)
-		{
-			for (int x = 0; x < self.cols; x++)
-			{
-				if (y == self.cursor_y && x < self.cursor_x) continue;
-				TermCell* cell = self.cell_at(x, y);
-				if (cell)
-				{
-					cell.text[0] = 0;
-					cell.len = 0;
-					cell.fg = self.default_fg;
-					cell.bg = self.bg;
-					cell.fg_token = { };
-					cell.bg_token = self.bg_token;
-					cell.attrs = 0;
-				}
-			}
-		}
-	}
-	else if (mode == 1)
-	{
-		for (int y = 0; y <= self.cursor_y; y++)
-		{
-			for (int x = 0; x < self.cols; x++)
-			{
-				if (y == self.cursor_y && x > self.cursor_x) continue;
-				TermCell* cell = self.cell_at(x, y);
-				if (cell)
-				{
-					cell.text[0] = 0;
-					cell.len = 0;
-					cell.fg = self.default_fg;
-					cell.bg = self.bg;
-					cell.fg_token = { };
-					cell.bg_token = self.bg_token;
-					cell.attrs = 0;
-				}
-			}
-		}
-	}
-	else
-	{
-		self.clear_all();
-	}
+	self.cursor_x = self.saved_x;
+	self.cursor_y = self.saved_y;
+	self.wrap_pending = self.saved_wrap;
+	self.attrs = self.saved_attrs;
+	self.fg = self.saved_fg;
+	self.bg = self.saved_bg;
+	self.fg_token = self.saved_fg_token;
+	self.bg_token = self.saved_bg_token;
+	if (self.cursor_x < 0) self.cursor_x = 0;
+	if (self.cursor_x >= self.cols) self.cursor_x = self.cols - 1;
+	if (self.cursor_y < 0) self.cursor_y = 0;
+	if (self.cursor_y >= self.rows) self.cursor_y = self.rows - 1;
 }
 
 fn void ConsoleTerminal.reset(&self)
 {
+	if (self.alt_screen) self.exit_alt();
 	self.clear_all();
 	self.cursor_x = 0;
 	self.cursor_y = 0;
 	self.saved_x = 0;
 	self.saved_y = 0;
+	self.saved_wrap = false;
 	self.scroll_top = 0;
 	self.scroll_bottom = self.rows - 1;
 	self.wrap_pending = false;
 	self.wrap_enabled = true;
 	self.cursor_visible = true;
+	self.bracketed_paste = false;
+	self.application_cursor = false;
+	self.origin_mode = false;
+	self.insert_mode = false;
 	self.fg_token = { };
 	self.bg_token = { };
 	self.fg = self.default_fg;
 	self.bg = self.default_bg;
 	self.attrs = 0;
+	self.utf8_need = 0;
+	self.parser = 0;
+	self.osc_len = 0;
+	self.osc_truncated = false;
 }
 
-fn int term_param(int[] params, int count, int index, int fallback)
+fn void ConsoleTerminal.hard_reset(&self)
 {
-	if (index >= count) return fallback;
-	return params[index] > 0 ? params[index] : fallback;
+	self.alt_screen = false;
+	self.main_cells.clear();
+	self.main_wrapped.clear();
+	self.clear_scrollback();
+	self.reset();
+	self.response.clear();
+	if (self.title.len > 0) self.title.free(self.allocator);
+	self.title = "";
+	if (self.cwd.len > 0) self.cwd.free(self.allocator);
+	self.cwd = "";
+	self.title_changed = false;
+	self.cwd_changed = false;
+	self.last_codepoint = 0;
 }
 
-fn int term_parse_params(String seq, int[] params, int max, bool* private)
+fn void ConsoleTerminal.clear_screen(&self)
 {
-	*private = false;
-	int count      = 0;
-	int value      = 0;
-	bool has_value = false;
-	for (usz i = 0; i < seq.len && count < max; i++)
-	{
-		char c = seq[i];
-		if (c == '?' || c == '>' || c == '<')
-		{
-			*private = true;
-			continue;
-		}
-		if (c >= '0' && c <= '9')
-		{
-			value = value * 10 + (int)(c - '0');
-			has_value = true;
-		}
-		else if (c == ';' || c == ':')
-		{
-			params[count] = has_value ? value : 0;
-			count++;
-			value = 0;
-			has_value = false;
-		}
-	}
-	if (count < max) params[count] = has_value ? value : 0;
-	return count + (has_value ? 1 : 0);
-}
-
-fn void ConsoleTerminal.sgr(&self, int[] params, int count)
-{
-	if (count == 0)
-	{
-		self.fg_token = { };
-		self.bg_token = { };
-		self.fg = self.default_fg;
-		self.bg = self.default_bg;
-		self.attrs = 0;
-		return;
-	}
-	int i = 0;
-	while (i < count)
-	{
-		int code = params[i];
-		if (code == 0)
-		{
-			self.fg_token = { };
-			self.bg_token = { };
-			self.fg = self.default_fg;
-			self.bg = self.default_bg;
-			self.attrs = 0;
-		}
-		else if (code == 1)
-		{
-			self.attrs |= TERM_BOLD;
-		}
-		else if (code == 2)
-		{
-			self.attrs |= TERM_DIM;
-		}
-		else if (code == 4)
-		{
-			self.attrs |= TERM_UNDERLINE;
-		}
-		else if (code == 7)
-		{
-			self.attrs |= TERM_INVERSE;
-		}
-		else if (code == 22)
-		{
-			self.attrs &= ~(TERM_BOLD | TERM_DIM);
-		}
-		else if (code == 24)
-		{
-			self.attrs &= ~TERM_UNDERLINE;
-		}
-		else if (code == 27)
-		{
-			self.attrs &= ~TERM_INVERSE;
-		}
-		else if (code >= 30 && code <= 37)
-		{
-			self.fg_token = ansi_basic_token(code - 30, false);
-			self.fg = ansi_color_rgb(self.fg_token);
-		}
-		else if (code == 39)
-		{
-			self.fg_token = { };
-			self.fg = self.default_fg;
-		}
-		else if (code >= 40 && code <= 47)
-		{
-			self.bg_token = ansi_basic_token(code - 40, false);
-			self.bg = ansi_color_rgb(self.bg_token);
-		}
-		else if (code == 49)
-		{
-			self.bg_token = { };
-			self.bg = self.default_bg;
-		}
-		else if (code >= 90 && code <= 97)
-		{
-			self.fg_token = ansi_basic_token(code - 90, true);
-			self.fg = ansi_color_rgb(self.fg_token);
-		}
-		else if (code >= 100 && code <= 107)
-		{
-			self.bg_token = ansi_basic_token(code - 100, true);
-			self.bg = ansi_color_rgb(self.bg_token);
-		}
-		else if ((code == 38 || code == 48) && i + 1 < count)
-		{
-			bool foreground = code == 38;
-			int mode        = params[i + 1];
-			AnsiColor token = { };
-			RLColor color   = { };
-			bool have       = false;
-			if (mode == 5 && i + 2 < count)
-			{
-				token = ansi_indexed_token(params[i + 2]);
-				color = ansi_color_rgb(token);
-				have = true;
-				i += 2;
-			}
-			else if (mode == 2 && i + 4 < count)
-			{
-				token = ansi_rgb_token(params[i + 2], params[i + 3], params[i + 4]);
-				color = ansi_color_rgb(token);
-				have = true;
-				i += 4;
-			}
-			if (have)
-			{
-				if (foreground)
-				{
-					self.fg_token = token;
-					self.fg = color;
-				}
-				else
-				{
-					self.bg_token = token;
-					self.bg = color;
-				}
-			}
-		}
-		i++;
-	}
-}
-
-fn void ConsoleTerminal.handle_csi(&self, char final, String seq)
-{
-	int[16] params;
-	bool private;
-	int count = term_parse_params(seq, params[0:16], 16, &private);
-	int n     = term_param(params[0:16], count, 0, 1);
-
-	if (private)
-	{
-		if (final == 'h' || final == 'l')
-		{
-			bool enable = final == 'h';
-			for (int i = 0; i < count; i++)
-			{
-				if (params[i] == 25)
-				{
-					self.cursor_visible = enable;
-				}
-				else if (params[i] == 7)
-				{
-					self.wrap_enabled = enable;
-				}
-				else if (params[i] == 1049)
-				{
-					if (enable)
-					{
-						self.enter_alt();
-					}
-					else
-					{
-						self.exit_alt();
-					}
-				}
-			}
-		}
-		return;
-	}
-
-	switch (final)
-	{
-		case 'A':
-			self.cursor_y -= n;
-			if (self.cursor_y < 0) self.cursor_y = 0;
-		case 'B':
-			self.cursor_y += n;
-			if (self.cursor_y >= self.rows) self.cursor_y = self.rows - 1;
-		case 'C':
-			self.cursor_x += n;
-			if (self.cursor_x >= self.cols) self.cursor_x = self.cols - 1;
-		case 'D':
-			self.cursor_x -= n;
-			if (self.cursor_x < 0) self.cursor_x = 0;
-		case 'E':
-			self.cursor_y += n;
-			if (self.cursor_y >= self.rows) self.cursor_y = self.rows - 1;
-			self.cursor_x = 0;
-		case 'F':
-			self.cursor_y -= n;
-			if (self.cursor_y < 0) self.cursor_y = 0;
-			self.cursor_x = 0;
-		case 'G':
-			self.cursor_x = term_param(params[0:16], count, 0, 1) - 1;
-			if (self.cursor_x < 0) self.cursor_x = 0;
-		case 'd':
-			self.cursor_y = term_param(params[0:16], count, 0, 1) - 1;
-			if (self.cursor_y < 0) self.cursor_y = 0;
-		case 'H':
-		case 'f':
-			self.cursor_y = term_param(params[0:16], count, 0, 1) - 1;
-			self.cursor_x = term_param(params[0:16], count, 1, 1) - 1;
-			if (self.cursor_y < 0) self.cursor_y = 0;
-			if (self.cursor_y >= self.rows) self.cursor_y = self.rows - 1;
-			if (self.cursor_x < 0) self.cursor_x = 0;
-			if (self.cursor_x >= self.cols) self.cursor_x = self.cols - 1;
-		case 'J':
-			self.erase_display(term_param(params[0:16], count, 0, 0));
-		case 'K':
-			self.erase_in_line(term_param(params[0:16], count, 0, 0));
-		case 'L':
-			self.scroll_down(n);
-		case 'M':
-			self.scroll_up(n);
-		case 'P':
-			for (int i = 0; i < n; i++)
-			{
-				for (int x = self.cursor_x; x < self.cols - 1; x++)
-				{
-					TermCell* dst = self.cell_at(x, self.cursor_y);
-					TermCell* src = self.cell_at(x + 1, self.cursor_y);
-					if (dst && src) *dst = *src;
-				}
-				TermCell* cell = self.cell_at(self.cols - 1, self.cursor_y);
-				if (cell)
-				{
-					cell.text[0] = 0;
-					cell.len = 0;
-					cell.fg = self.default_fg;
-					cell.bg = self.bg;
-					cell.fg_token = { };
-					cell.bg_token = self.bg_token;
-					cell.attrs = 0;
-				}
-			}
-		case '@':
-			for (int i = 0; i < n; i++)
-			{
-				for (int x = self.cols - 1; x > self.cursor_x; x--)
-				{
-					TermCell* dst = self.cell_at(x, self.cursor_y);
-					TermCell* src = self.cell_at(x - 1, self.cursor_y);
-					if (dst && src) *dst = *src;
-				}
-				TermCell* cell = self.cell_at(self.cursor_x, self.cursor_y);
-				if (cell) self.reset_cell(cell);
-			}
-		case 'S':
-			self.scroll_up(n);
-		case 'T':
-			self.scroll_down(n);
-		case 'r':
-			self.scroll_top = term_param(params[0:16], count, 0, 1) - 1;
-			self.scroll_bottom = term_param(params[0:16], count, 1, self.rows) - 1;
-			if (self.scroll_top < 0) self.scroll_top = 0;
-			if (self.scroll_bottom >= self.rows) self.scroll_bottom = self.rows - 1;
-			if (self.scroll_bottom < self.scroll_top) self.scroll_bottom = self.scroll_top;
-			self.cursor_x = 0;
-			self.cursor_y = 0;
-		case 'm':
-			self.sgr(params[0:16], count);
-		case 's':
-			self.saved_x = self.cursor_x;
-			self.saved_y = self.cursor_y;
-		case 'u':
-			self.cursor_x = self.saved_x;
-			self.cursor_y = self.saved_y;
-		case 'c':
-			self.reset();
-		case 'n':
-		case 't':
-			break;
-	}
+	self.clear_all();
+	self.clear_scrollback();
+	self.cursor_x = 0;
+	self.cursor_y = 0;
 	self.wrap_pending = false;
 }
 
-fn bool term_is_csi_final(char c)
+fn String ConsoleTerminal.copy_text(&self, Allocator allocator)
 {
-	return c >= 0x40 && c <= 0x7E;
+	DString out;
+	out.init(allocator, 1024);
+	for (int y = 0; y < self.rows; y++)
+	{
+		usz end = 0;
+		for (int x = 0; x < self.cols; x++)
+		{
+			TermCell* cell = self.raw_cell(x, y);
+			if (cell && cell.len > 0) end = (usz)x + 1;
+		}
+		for (int x = 0; x < (int)end; x++)
+		{
+			TermCell* cell = self.raw_cell(x, y);
+			if (!cell || cell.width == 2)
+			{
+				if (cell && cell.width != 2) out.append_char(' ');
+				continue;
+			}
+			if (cell.len == 0)
+			{
+				out.append_char(' ');
+				continue;
+			}
+			for (int i = 0; i < (int)cell.len; i++) out.append_char(cell.text[i]);
+		}
+		if (y + 1 < self.rows) out.append_char('\n');
+	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
 }
 
-fn void ConsoleTerminal.feed(&self, String data)
+fn String ConsoleTerminal.copy_all_text(&self, Allocator allocator)
 {
-	usz i = 0;
-	while (i < data.len)
+	DString out;
+	out.init(allocator, 2048);
+	int total = self.logical_line_count();
+	for (int line = 0; line < total; line++)
 	{
-		char c = data[i];
-		if (self.parser == 0)
+		@pool()
 		{
-			if (c == 27)
-			{
-				self.parser = 1;
-				i++;
-				continue;
-			}
-			if (c == '\r')
-			{
-				self.cursor_x = 0;
-				self.wrap_pending = false;
-				i++;
-				continue;
-			}
-			if (c == '\n')
-			{
-				self.linefeed();
-				i++;
-				continue;
-			}
-			if (c == '\b')
-			{
-				if (self.cursor_x > 0) self.cursor_x--;
-				self.wrap_pending = false;
-				i++;
-				continue;
-			}
-			if (c == '\t')
-			{
-				int next = (self.cursor_x / 8 + 1) * 8;
-				if (next >= self.cols) next = self.cols - 1;
-				self.cursor_x = next;
-				self.wrap_pending = false;
-				i++;
-				continue;
-			}
-			if ((int)c < 32 || (int)c == 127)
-			{
-				i++;
-				continue;
-			}
-			int b         = (int)c & 0xFF;
-			int len       = 1;
-			int codepoint = b;
-			if (b >= 0xC2 && b <= 0xDF)
-			{
-				len = 2;
-				codepoint = b & 0x1F;
-			}
-			else if (b >= 0xE0 && b <= 0xEF)
-			{
-				len = 3;
-				codepoint = b & 0x0F;
-			}
-			else if (b >= 0xF0 && b <= 0xF4)
-			{
-				len = 4;
-				codepoint = b & 0x07;
-			}
-			if (i + (usz)len > data.len) len = 1;
-			for (int k = 1; k < len; k++)
-			{
-				codepoint = (codepoint << 6) | ((int)data[i + (usz)k] & 0x3F);
-			}
-			self.put(codepoint);
-			i += (usz)len;
-			continue;
-		}
-		if (self.parser == 1)
-		{
-			self.parser = 0;
-			if (c == '[')
-			{
-				self.parser = 2;
-				self.seq_len = 0;
-			}
-			else if (c == ']')
-			{
-				self.parser = 3;
-				self.seq_len = 0;
-			}
-			else if (c == '7')
-			{
-				self.saved_x = self.cursor_x;
-				self.saved_y = self.cursor_y;
-			}
-			else if (c == '8')
-			{
-				self.cursor_x = self.saved_x;
-				self.cursor_y = self.saved_y;
-			}
-			else if (c == 'D')
-			{
-				self.linefeed();
-			}
-			else if (c == 'M')
-			{
-				if (self.cursor_y == self.scroll_top)
-				{
-					self.scroll_down(1);
-				}
-				else if (self.cursor_y > 0)
-				{
-					self.cursor_y--;
-				}
-			}
-			else if (c == 'E')
-			{
-				self.cursor_x = 0;
-				self.linefeed();
-			}
-			else if (c == 'c')
-			{
-				self.reset();
-			}
-			i++;
-			continue;
-		}
-		if (self.parser == 2)
-		{
-			if (term_is_csi_final(c))
-			{
-				self.handle_csi(c, (String)self.seq[0:self.seq_len]);
-				self.parser = 0;
-				self.seq_len = 0;
-			}
-			else if (self.seq_len < TERM_SEQ_MAX - 1)
-			{
-				self.seq[self.seq_len] = c;
-				self.seq_len++;
-			}
-			i++;
-			continue;
-		}
-		if (self.parser == 3)
-		{
-			if (c == 7)
-			{
-				self.parser = 0;
-			}
-			else if (c == 27)
-			{
-				self.parser = 4;
-			}
-			i++;
-			continue;
-		}
-		if (self.parser == 4)
-		{
-			if (c == '\\')
-			{
-				self.parser = 0;
-			}
-			else
-			{
-				self.parser = 3;
-			}
-			i++;
-			continue;
-		}
+			String text = self.line_text_copy(tmem, line);
+			out.append_string(text);
+		};
+		if (line + 1 < total) out.append_char('\n');
 	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
 }

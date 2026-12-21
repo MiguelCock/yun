@@ -50,6 +50,8 @@ struct FolderState
 struct ConsoleSessionState
 {
 	String title;
+	String cwd;
+	String terminal_title;
 	String[] history;
 }
 
@@ -79,6 +81,18 @@ fn String relative_path(Allocator allocator, String root, String abs)
 	char last = trimmed_root[trimmed_root.len - 1];
 	if (last != '/' && last != '\\') start++;
 	return abs[start..].copy(allocator);
+}
+
+fn String console_cwd_for_workspace(Allocator allocator, String root, String cwd)
+{
+	if (cwd.len == 0) return "";
+	if (root.len > 0 && project::path_is_inside(root, cwd))
+	{
+		String rel = relative_path(allocator, root, cwd);
+		if (rel.len == 0) return ".".copy(allocator);
+		return rel;
+	}
+	return cwd.copy(allocator);
 }
 
 fn Path? absolute_path(Allocator allocator, String root, String rel)
@@ -178,7 +192,12 @@ fn bool save_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 					{
 						history[h] = session.console.history.entries[(sz)h];
 					}
-					sessions[(usz)i] = { .title = session.title, .history = history };
+					sessions[(usz)i] = {
+						.title = session.title,
+						.cwd = console_cwd_for_workspace(tmem, (String)project.root, session.console.cwd),
+						.terminal_title = session.console.title,
+						.history = history,
+					};
 				}
 				console_state.sessions = sessions;
 			}
@@ -332,6 +351,14 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 					ConsoleSessionState session_state = state.console.sessions[i];
 					int index                         = console_manager.add_session_named(session_state.title);
 					Console* restored                 = &console_manager.sessions[index].console;
+					if (session_state.cwd.len > 0)
+					{
+						restored.restore_cwd(session_state.cwd);
+					}
+					if (session_state.terminal_title.len > 0)
+					{
+						restored.restore_title(session_state.terminal_title);
+					}
 					if (persist_history)
 					{
 						for (usz h = 0; h < session_state.history.len; h++)

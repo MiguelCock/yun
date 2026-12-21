@@ -334,7 +334,7 @@ fn void draw_highlighted_line(
 		highlighter.runs_for_line(line_start, line_end, &runs);
 		if (runs.len() == 0)
 		{
-			rl::draw_text_ex(ui::font(), text.zstr_tcopy(), { x, y }, text_size, 0.0f, theme::current().panel_text);
+			ui::text_draw_ex(ui::font(), text.zstr_tcopy(), { x, y }, text_size, 0.0f, theme::current().panel_text);
 			return;
 		}
 		foreach (highlight::Span run : runs)
@@ -345,7 +345,7 @@ fn void draw_highlighted_line(
 			if (end > text.len) end = text.len;
 			if (end <= start) continue;
 			String part = text[start:end - start];
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				part.zstr_tcopy(),
 				{ x + (float)start * char_w - h_scroll, y },
@@ -557,7 +557,7 @@ fn void DiffView.update(&self, State* git, Canvas* canvas, double now)
 		}
 	}
 	if (self.h_scroll < 0.0f) self.h_scroll = 0.0f;
-	float char_w     = rl::measure_text_ex(ui::font(), "M", (float)ui::tpx(14), 0.0f)[0];
+	float char_w     = ui::measure_text_ex(ui::font(), "M", (float)ui::tpx(14), 0.0f)[0];
 	float max_scroll = (float)self.max_columns * char_w;
 	if (self.h_scroll > max_scroll) self.h_scroll = max_scroll;
 	self.ensure_visible(canvas);
@@ -569,8 +569,8 @@ fn void draw_line_number(float x, float width, float y, int line, float text_siz
 	@pool()
 	{
 		String text    = string::format(tmem, "%d", (long)line);
-		float measured = rl::measure_text_ex(ui::font(), text.zstr_tcopy(), text_size, 0.0f)[0];
-		rl::draw_text_ex(
+		float measured = ui::measure_text_ex(ui::font(), text.zstr_tcopy(), text_size, 0.0f)[0];
+		ui::text_draw_ex(
 			ui::font(),
 			text.zstr_tcopy(),
 			{ x + width - measured - ui::pxf(4.0f), y },
@@ -586,7 +586,7 @@ fn void draw_row_text(float x, float y, String text, float text_size, RLColor co
 	if (text.len == 0) return;
 	@pool()
 	{
-		rl::draw_text_ex(ui::font(), text.zstr_tcopy(), { x, y }, text_size, 0.0f, color);
+		ui::text_draw_ex(ui::font(), text.zstr_tcopy(), { x, y }, text_size, 0.0f, color);
 	};
 }
 
@@ -616,7 +616,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 	ui::panel_draw(panel, style);
 
 	float text_size = (float)ui::tpx(14);
-	float char_w    = rl::measure_text_ex(ui::font(), "M", text_size, 0.0f)[0];
+	float char_w    = ui::measure_text_ex(ui::font(), "M", text_size, 0.0f)[0];
 	float line_h    = self.line_height();
 	float header_h  = ui::pxf(38.0f);
 	float footer_h  = ui::pxf(38.0f);
@@ -634,7 +634,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 		{
 			title = string::format(tmem, "%s  %s", self.staged ? "Staged" : "Working tree", diff_basename(self.path));
 		}
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			title.zstr_tcopy(),
 			{ header.x + ui::pxf(12.0f), header.y + ui::pxf(9.0f) },
@@ -643,8 +643,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			style.header_text
 		);
 		String stats  = string::format(tmem, "+%d  -%d", (long)self.diff.additions, (long)self.diff.deletions);
-		float stats_w = rl::measure_text_ex(ui::font(), stats.zstr_tcopy(), (float)ui::tpx(13), 0.0f)[0];
-		rl::draw_text_ex(
+		float stats_w = ui::measure_text_ex(ui::font(), stats.zstr_tcopy(), (float)ui::tpx(13), 0.0f)[0];
+		ui::text_draw_ex(
 			ui::font(),
 			stats.zstr_tcopy(),
 			{ header.x + header.width - stats_w - ui::pxf(14.0f), header.y + ui::pxf(12.0f) },
@@ -740,8 +740,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					String hint        = self.staged ? "U: unstage hunk" : "S: stage hunk";
 					@pool()
 					{
-						float width = rl::measure_text_ex(ui::font(), hint.zstr_tcopy(), (float)ui::tpx(11), 0.0f)[0];
-						rl::draw_text_ex(
+						float width = ui::measure_text_ex(ui::font(), hint.zstr_tcopy(), (float)ui::tpx(11), 0.0f)[0];
+						ui::text_draw_ex(
 							ui::font(),
 							hint.zstr_tcopy(),
 							{ body.x + body.width - width - ui::pxf(10.0f), y + ui::pxf(3.0f) },
@@ -948,7 +948,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 	@pool()
 	{
 		String hint = string::format(tmem, "%s    Tab: mode    [ ]: hunk    S/U: apply hunk    Esc: close", mode_label);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			hint.zstr_tcopy(),
 			{ footer.x + ui::pxf(12.0f), footer.y + ui::pxf(12.0f) },
@@ -959,8 +959,8 @@ fn void DiffView.draw(&self, Canvas* canvas)
 		if (self.diff.truncated)
 		{
 			String truncated = "truncated";
-			float w          = rl::measure_text_ex(ui::font(), truncated.zstr_tcopy(), (float)ui::tpx(13), 0.0f)[0];
-			rl::draw_text_ex(
+			float w          = ui::measure_text_ex(ui::font(), truncated.zstr_tcopy(), (float)ui::tpx(13), 0.0f)[0];
+			ui::text_draw_ex(
 				ui::font(),
 				truncated.zstr_tcopy(),
 				{ footer.x + footer.width - w - ui::pxf(12.0f), footer.y + ui::pxf(12.0f) },

@@ -133,6 +133,8 @@ struct Project
 	bool drag_card;
 	int drag_index;
 	List{CardDragOrigin} drag_group;
+	List{Rect} drag_drop_bounds;
+	int drag_drop_target;
 	bool drag_card_moved;
 	bool drag_collapse_on_release;
 	bool drop_failed;
@@ -163,6 +165,7 @@ struct Project
 	bool selecting;
 	double last_click_time;
 	RLVector2 last_click_pos;
+	int click_count;
 	String jump_path;
 	usz jump_line;
 	double jump_until;
@@ -195,6 +198,7 @@ struct Project
 	int hover_cluster;
 	EditorMetrics card_metrics;
 	vim::State vim_state;
+	String clipboard;
 }
 
 fn void Project.init(&self, Allocator allocator)
@@ -222,6 +226,8 @@ fn void Project.init(&self, Allocator allocator)
 	self.focus_toggle_requested = false;
 	self.drag_card = false;
 	self.drag_group.init(allocator);
+	self.drag_drop_bounds.init(allocator);
+	self.drag_drop_target = ROOT_FOLDER;
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
 	self.drop_failed = false;
@@ -241,6 +247,7 @@ fn void Project.init(&self, Allocator allocator)
 	self.selecting = false;
 	self.last_click_time = -1000.0;
 	self.last_click_pos = { 0.0f, 0.0f };
+	self.click_count = 0;
 	self.jump_path = "";
 	self.jump_line = 0;
 	self.jump_until = 0.0;
@@ -271,7 +278,9 @@ fn void Project.init(&self, Allocator allocator)
 	self.drag_index = -1;
 	self.resize_card = -1;
 	self.card_metrics = editor::default_metrics();
+	self.clipboard = "";
 	self.vim_state.init(allocator);
+	self.vim_state.enable_clipboard();
 	Path? cwd = path::cwd(allocator);
 	if (catch err = cwd)
 	{
@@ -313,6 +322,8 @@ fn void Project.destroy_folders(&self)
 fn void Project.destroy(&self)
 {
 	self.vim_state.destroy();
+	if (self.clipboard.len > 0) self.clipboard.free(self.allocator);
+	self.clipboard = "";
 	self.destroy_cards();
 	self.destroy_folders();
 	self.cards.free();
@@ -320,6 +331,7 @@ fn void Project.destroy(&self)
 	self.folder_index.free();
 	self.selection_group.free();
 	self.drag_group.free();
+	self.drag_drop_bounds.free();
 	self.grid.destroy();
 	self.clear_jump();
 	if (((String)self.root).len) ((String)self.root).free(self.allocator);
@@ -353,6 +365,8 @@ fn void Project.reset(&self)
 	self.focus_toggle_requested = false;
 	self.drag_card = false;
 	self.drag_group.clear();
+	self.drag_drop_bounds.clear();
+	self.drag_drop_target = ROOT_FOLDER;
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
 	self.drop_failed = false;
@@ -360,11 +374,14 @@ fn void Project.reset(&self)
 	self.drag_cluster_title = false;
 	self.cluster_moved = false;
 	self.selecting = false;
+	self.click_count = 0;
 	self.hover_card = -1;
 	self.hover_cluster = -1;
 	self.drag_index = -1;
 	self.resize_card = -1;
 	self.vim_state.reset();
+	if (self.clipboard.len > 0) self.clipboard.free(self.allocator);
+	self.clipboard = "";
 	self.grid_dirty = true;
 	self.content_bounds_valid = false;
 	if (self.bounds_batch_depth == 0) self.bounds_batch_pending = false;

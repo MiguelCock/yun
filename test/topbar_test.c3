@@ -14,6 +14,10 @@ fn void test_command_icons()
 	assert(icon_for_command(commands::CommandId.TOGGLE_CONSOLE) == icons::IconKind.CONSOLE);
 	assert(icon_for_command(commands::CommandId.TOGGLE_CONNECTIONS) == icons::IconKind.CONNECTIONS);
 	assert(icon_for_command(commands::CommandId.TOGGLE_SETTINGS) == icons::IconKind.SETTINGS);
+	assert(icon_for_command(commands::CommandId.AI_TOGGLE_PANEL) == icons::IconKind.AI);
+	assert(!command_toggled(commands::CommandId.AI_TOGGLE_PANEL, false));
+	assert(command_toggled(commands::CommandId.AI_TOGGLE_PANEL, true));
+	assert(!command_toggled(commands::CommandId.TOGGLE_SETTINGS, true));
 }
 
 fn void test_bar_rects()
@@ -68,9 +72,14 @@ fn void test_button_rects()
 	bar.expand[0] = 1.0f;
 	Rect expanded = bar.button_rect_for(TopBarPosition.TOP, 0, 1000.0f, 800.0f);
 	assert(expanded.width == BUTTON_WIDTH);
-	Rect settings = bar.button_rect_for(TopBarPosition.TOP, commands::bar_command_count() - 1, 1000.0f, 800.0f);
+	usz count = commands::bar_command_count();
+	assert(count == 10);
+	Rect settings = bar.button_rect_for(TopBarPosition.TOP, count - 2, 1000.0f, 800.0f);
 	assert(settings.width == ICON_BUTTON_WIDTH);
 	assert(settings.x > b.x);
+	Rect agents = bar.button_rect_for(TopBarPosition.TOP, count - 1, 1000.0f, 800.0f);
+	assert(agents.width == ICON_BUTTON_WIDTH);
+	assert(agents.x == settings.x + settings.width + BUTTON_GAP);
 }
 
 fn void test_vertical_button_rects()
@@ -94,6 +103,94 @@ fn void test_vertical_button_rects()
 	assert(second.y == first.y + BUTTON_HEIGHT + BUTTON_GAP);
 	Rect right = bar.button_rect_for(TopBarPosition.RIGHT, 0, 1000.0f, 800.0f);
 	assert(right.x == 1000.0f - VERTICAL_WIDTH + PADDING_X);
+	usz agents_index  = commands::bar_command_count() - 1;
+	Rect agents_left  = bar.button_rect_for(TopBarPosition.LEFT, agents_index, 1000.0f, 800.0f);
+	Rect agents_right = bar.button_rect_for(TopBarPosition.RIGHT, agents_index, 1000.0f, 800.0f);
+	assert(agents_left.width > 0.0f && agents_left.height == BUTTON_HEIGHT);
+	assert(agents_left.y >= second.y + BUTTON_HEIGHT + BUTTON_GAP);
+	assert(agents_left.width == VERTICAL_WIDTH - PADDING_X * 2.0f);
+	assert(agents_right.width == agents_left.width && agents_right.y == agents_left.y);
+	assert(agents_right.x == right.x);
+}
+
+fn void test_agents_button_layout_hit_and_activate()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	ui::set_ui_scale(1.0f);
+	ui::set_dpi(1.0f, 1.0f);
+
+	TopBar bar;
+	bar.init();
+	usz ai_index = commands::bar_command_count() - 1;
+	assert(commands::bar_command(ai_index).id == commands::CommandId.AI_TOGGLE_PANEL);
+	Rect bar_top = bar_rect_for(TopBarPosition.TOP, 1000.0f, 800.0f);
+	Rect top     = bar.button_rect_for(TopBarPosition.TOP, ai_index, 1000.0f, 800.0f);
+	assert(rect_inside(top, bar_top));
+	assert(top.width == ICON_BUTTON_WIDTH && top.height == BUTTON_HEIGHT);
+	bar.expand[ai_index] = 1.0f;
+	assert(bar.button_rect_for(TopBarPosition.TOP, ai_index, 1000.0f, 800.0f).width == BUTTON_WIDTH);
+	bar.expand[ai_index] = 0.0f;
+	RLVector2 top_point = { top.x + 1.0f, top.y + 1.0f };
+	assert(bar.hit_button(top_point, false, false) == (int)commands::CommandId.AI_TOGGLE_PANEL);
+	assert(bar.hit_button(top_point, true, true) == (int)commands::CommandId.AI_TOGGLE_PANEL);
+	bar.selected = (int)ai_index;
+	assert(bar.activate(false, false) == (int)commands::CommandId.AI_TOGGLE_PANEL);
+
+	set_position(TopBarPosition.LEFT);
+	Rect bar_left = bar_rect_for(TopBarPosition.LEFT, 1000.0f, 800.0f);
+	Rect left     = bar.button_rect_for(TopBarPosition.LEFT, ai_index, 1000.0f, 800.0f);
+	assert(rect_inside(left, bar_left));
+	assert(left.width == VERTICAL_WIDTH - PADDING_X * 2.0f);
+	assert(bar.hit_button({ left.x + 1.0f, left.y + 1.0f }, false, false) == (int)commands::CommandId.AI_TOGGLE_PANEL);
+	assert(bar.activate_for(false, false, 1000.0f, 800.0f) == (int)commands::CommandId.AI_TOGGLE_PANEL);
+
+	set_position(TopBarPosition.RIGHT);
+	Rect bar_right = bar_rect_for(TopBarPosition.RIGHT, 1000.0f, 800.0f);
+	Rect right     = bar.button_rect_for(TopBarPosition.RIGHT, ai_index, 1000.0f, 800.0f);
+	assert(rect_inside(right, bar_right));
+	assert(right.x == left.x + 1000.0f - VERTICAL_WIDTH);
+	Rect hit_right = bar.button_rect_for(
+		TopBarPosition.RIGHT,
+		ai_index,
+		(float)rl::get_screen_width(),
+		(float)rl::get_screen_height()
+	);
+	assert(rect_visible(hit_right));
+	assert(bar.hit_button(
+		{ hit_right.x + 1.0f, hit_right.y + 1.0f },
+		true,
+		true
+	) == (int)commands::CommandId.AI_TOGGLE_PANEL);
+
+	ui::ButtonStyle style = topbar_button_style();
+	ui::ControlState toggled = ui::control_state_full(
+		top,
+		{ 0.0f, 0.0f },
+		false,
+		true,
+		false,
+		false,
+		command_toggled(commands::CommandId.AI_TOGGLE_PANEL, true)
+	);
+	assert(toggled == ui::ControlState.TOGGLED);
+	ui::ControlState normal = ui::control_state_full(
+		top,
+		{ 0.0f, 0.0f },
+		false,
+		true,
+		false,
+		false,
+		command_toggled(commands::CommandId.AI_TOGGLE_PANEL, false)
+	);
+	assert(normal == ui::ControlState.NORMAL);
+	assert(ui::button_text_color(toggled, style)[0] == style.selected_text[0]);
+	assert(ui::button_fill(toggled, style)[0] == style.toggled[0]);
+	set_position(TopBarPosition.TOP);
 }
 
 fn void test_hit_button()
@@ -380,10 +477,14 @@ fn void test_icon_only_button_ignores_expansion()
 
 	TopBar bar;
 	bar.init();
-	usz settings_index = commands::bar_command_count() - 1;
+	usz settings_index = commands::bar_command_count() - 2;
+	usz agents_index   = commands::bar_command_count() - 1;
 	assert(commands::bar_command(settings_index).id == commands::CommandId.TOGGLE_SETTINGS);
+	assert(commands::bar_command(agents_index).id == commands::CommandId.AI_TOGGLE_PANEL);
 	bar.expand[settings_index] = 1.0f;
 	assert(bar.button_rect_for(TopBarPosition.TOP, settings_index, 1000.0f, 800.0f).width == ICON_BUTTON_WIDTH);
+	bar.expand[agents_index] = 1.0f;
+	assert(bar.button_rect_for(TopBarPosition.TOP, agents_index, 1000.0f, 800.0f).width == BUTTON_WIDTH);
 
 	set_position(TopBarPosition.LEFT);
 	assert(bar.button_rect_for(TopBarPosition.LEFT, 1, 1000.0f, 800.0f).width == VERTICAL_WIDTH - PADDING_X * 2.0f);
@@ -828,14 +929,14 @@ fn void test_horizontal_buttons_fit_narrow_bars_and_expansion()
 	topbar.init();
 	topbar.expand[1] = 1.0f;
 
-	Rect[9] rects;
+	Rect[MAX_BAR_SLOTS] rects;
 	usz count = commands::bar_command_count();
-	assert(count <= rects.len);
+	assert(count == 10 && count <= rects.len);
 	for (usz i = 0; i < count; i++)
 	{
 		rects[i] = topbar.button_rect_for(TopBarPosition.TOP, i, 500.0f, 800.0f);
 		assert(rect_visible(rects[i]));
-		assert(rects[i].width >= ICON_BUTTON_WIDTH);
+		assert(rects[i].width >= ui::pxf(ZOOM_BUTTON_WIDTH));
 		assert(rects[i].width <= BUTTON_WIDTH);
 		assert(rect_inside(rects[i], bar_rect_for(TopBarPosition.TOP, 500.0f, 800.0f)));
 		for (usz j = 0; j < i; j++) assert(!rects_intersect(rects[i], rects[j]));

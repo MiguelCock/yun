@@ -225,8 +225,8 @@ fn void button_draw(RLFont font, Rect r, String label, float text_size, ControlS
 		String shown = elide_text(font, label, text_size, r.width - style.padding_x * 2.0f);
 		if (shown.len > 0)
 		{
-			RLVector2 measured = rl::measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
-			rl::draw_text_ex(
+			RLVector2 measured = measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
+			text_draw_ex(
 				font,
 				shown.zstr_tcopy(),
 				{ r.x + (r.width - measured[0]) * 0.5f, r.y + (r.height - measured[1]) * 0.5f },
@@ -346,7 +346,8 @@ fn void text_field_draw(
 	TextFieldView view,
 	float text_size,
 	ControlState state,
-	TextFieldStyle style
+	TextFieldStyle style,
+	RLCamera2D* camera = null
 )
 {
 	RLColor bg = state == ControlState.DISABLED ? theme::current().control_disabled : style.bg;
@@ -379,7 +380,7 @@ fn void text_field_draw(
 	}
 	else if (editing)
 	{
-		text_draw_in_rect(font, view.text, inner, inner.x - scroll, inner.y, text_size, text_color);
+		text_draw_in_rect(font, view.text, inner, inner.x - scroll, inner.y, text_size, text_color, camera);
 	}
 	else
 	{
@@ -529,12 +530,12 @@ fn void list_row_draw(
 			String shown_meta = elide_text(font, meta, text_size, inner.width * 0.4f);
 			if (shown_meta.len > 0)
 			{
-				RLVector2 measured_meta = rl::measure_text_ex(font, shown_meta.zstr_tcopy(), text_size, 0.0f);
+				RLVector2 measured_meta = measure_text_ex(font, shown_meta.zstr_tcopy(), text_size, 0.0f);
 				meta_w = measured_meta[0];
 				RLColor meta_color = state == ControlState.SELECTED || state == ControlState.TOGGLED
 					? style.text_selected
 					: (state == ControlState.DISABLED ? style.text_disabled : style.meta);
-				rl::draw_text_ex(
+				text_draw_ex(
 					font,
 					shown_meta.zstr_tcopy(),
 					{ inner.x + inner.width - meta_w, r.y + (r.height - measured_meta[1]) * 0.5f },
@@ -548,8 +549,8 @@ fn void list_row_draw(
 		String shown    = elide_text(font, label, text_size, label_max);
 		if (shown.len > 0)
 		{
-			RLVector2 measured = rl::measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
-			rl::draw_text_ex(
+			RLVector2 measured = measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
+			text_draw_ex(
 				font,
 				shown.zstr_tcopy(),
 				{ inner.x, r.y + (r.height - measured[1]) * 0.5f },
@@ -661,8 +662,8 @@ fn void chip_draw(RLFont font, Rect r, String label, float text_size, ControlSta
 		String shown = elide_text(font, label, text_size, r.width - style.padding_x * 2.0f);
 		if (shown.len > 0)
 		{
-			RLVector2 measured = rl::measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
-			rl::draw_text_ex(
+			RLVector2 measured = measure_text_ex(font, shown.zstr_tcopy(), text_size, 0.0f);
+			text_draw_ex(
 				font,
 				shown.zstr_tcopy(),
 				{ r.x + (r.width - measured[0]) * 0.5f, r.y + (r.height - measured[1]) * 0.5f },
