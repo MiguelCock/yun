@@ -42,10 +42,12 @@ enum AiPanelMenuTarget : int
 enum AiPanelChooserKind : int
 {
 	NONE,
+	NEW_THREAD,
 	AGENT,
 	PROVIDER,
 	MODEL,
 	ACP_MODEL,
+	ACP_MODE,
 	ACP_VARIANT,
 	CONTEXT,
 }
@@ -1007,13 +1009,59 @@ fn void AiPanel.add_status(&self, int session_index, String text)
 	(void)ai_panel_session_add_entry(self.allocator, session, AiPanelEntryKind.STATUS, text);
 }
 
+fn String ai_panel_agent_error_hint(AiPanelSession* session, String text)
+{
+	if (!session || session.mode != AiPanelMode.AGENT) return "";
+	if (text.contains("Settings > Integrations > AI")) return "";
+	if (text.contains(
+		"not found"
+	) || text.contains(
+		"Not found"
+	) || text.contains(
+		"No such file"
+	) || text.contains("failed to start ACP agent") || text.contains("command not found"))
+	{
+		if (session.agent_id.compare_to("opencode") == 0)
+		{
+			return "Install OpenCode or set the ACP agent command in Settings > Integrations > AI.";
+		}
+		return "Install the ACP agent or set the ACP agent command in Settings > Integrations > AI.";
+	}
+	if (text.contains(
+		"auth"
+	) || text.contains(
+		"Auth"
+	) || text.contains(
+		"login"
+	) || text.contains(
+		"Login"
+	) || text.contains(
+		"credential"
+	) || text.contains("Credential") || text.contains("Unauthorized") || text.contains("unauthorized"))
+	{
+		if (session.agent_id.compare_to("opencode") == 0)
+		{
+			return "If OpenCode needs login, run `opencode auth login` in the console, then Retry.";
+		}
+		return "Check the agent login in its native CLI, then Retry.";
+	}
+	return "";
+}
+
 fn void AiPanel.add_error(&self, int session_index, String text)
 {
 	AiPanelSession* session = self.session_at(session_index);
 	if (!session) return;
-	ai_panel_safe_set(&session.error, self.allocator, text);
+	String shown = text;
+	String hint  = ai_panel_agent_error_hint(session, text);
+	if (hint.len > 0)
+	{
+		shown = string::format(self.allocator, "%s\n%s", text, hint);
+	}
+	ai_panel_safe_set(&session.error, self.allocator, shown);
 	self.set_session_status(session_index, "Error");
-	(void)ai_panel_session_add_entry(self.allocator, session, AiPanelEntryKind.ERROR, text);
+	(void)ai_panel_session_add_entry(self.allocator, session, AiPanelEntryKind.ERROR, shown);
+	if (hint.len > 0) shown.free(self.allocator);
 }
 
 fn void AiPanel.set_session_status(&self, int session_index, String text)

@@ -248,10 +248,10 @@ fn String ai_panel_language_name(FileCard* card)
 
 fn ai::AiPanelMode ai_panel_default_mode(App* app, ai::AiRuntimeConfig* cfg)
 {
-	if (!cfg) return ai::AiPanelMode.MODEL;
+	if (!cfg) return ai::AiPanelMode.AGENT;
 	AiError error    = { };
 	bool provider_ok = cfg.validate_provider(ai::AiCapability.CHAT, &error);
-	if (error.kind != ai::AiErrorKind.NONE) error.destroy(cfg.allocator);
+	error.destroy(cfg.allocator);
 	if (provider_ok) return ai::AiPanelMode.MODEL;
 	if (cfg.has_agent) return ai::AiPanelMode.AGENT;
 	return ai::AiPanelMode.MODEL;
@@ -266,11 +266,33 @@ fn void ai_panel_close(App* app)
 	}
 }
 
+fn void ai_panel_ensure_agent_session(App* app, double now)
+{
+	if (!app || !app.ai_panel || !app.ai || !app.ai.enabled()) return;
+	ai::AiPanel* panel          = app.ai_panel;
+	ai::AiPanelSession* session = panel.active_session();
+	if (!session || session.mode != ai::AiPanelMode.AGENT) return;
+	if (session.remote_session_id.len > 0 || session.streaming || session.awaiting_session || session.awaiting_acp_init
+		|| session.has_pending_prompt
+		|| session.request.active()
+		|| session.session_request.active()
+		|| session.config_request.active()
+		|| session.error.len > 0) return;
+	if (!app.ai.runtime_config() || !app.ai.runtime_config().has_agent) return;
+	AiError error = { };
+	(void)panel.begin_agent_prompt(app.ai, panel.selected_session, "", null, (long)(now * 1000.0), &error);
+	error.destroy(panel.allocator);
+}
+
 fn void ai_panel_pump_events(App* app, double now)
 {
 	if (!app || !app.ai_panel) return;
 	ai::AiPanel* panel = app.ai_panel;
-	if (panel.visible && app.ai && app.ai.enabled()) panel.sync_config(app.ai.runtime_config());
+	if (panel.visible && app.ai && app.ai.enabled())
+	{
+		panel.sync_config(app.ai.runtime_config());
+		ai_panel_ensure_agent_session(app, now);
+	}
 	bool active      = panel.has_active_work();
 	bool visible_acp = panel.visible && app.ai && app.ai.enabled() && app.ai.acp_client() != null
 		&& app.ai.acp_client().status != ai::AcpStatus.STOPPED;

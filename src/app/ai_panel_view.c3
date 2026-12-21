@@ -278,23 +278,47 @@ fn void ai_panel_draw_disabled_hint(App* app, AiPanelLayout* layout, RLFont font
 		font,
 		layout.body,
 		"AI is disabled",
-		"Enable AI and configure a provider/model or ACP agent in Settings > Integrations > AI (global settings only).",
+		"Enable AI in Settings > Integrations > AI. OpenCode is used automatically when installed.",
 		t.panel_dim,
 		t.panel_disabled
 	);
 	(void)app;
 }
 
-fn void ai_panel_draw_setup_hint(AiPanelLayout* layout, RLFont font, ai::AiRuntimeConfig* cfg)
+fn void ai_panel_draw_setup_hint(App* app, AiPanelLayout* layout, RLFont font, ai::AiRuntimeConfig* cfg)
 {
 	Theme* t    = theme::current();
-	String hint = "Configure a provider and model or an ACP agent in Settings > Integrations > AI.";
+	String hint = "Choose an ACP agent or configure a built-in model in Settings > Integrations > AI.";
 	if (cfg != null)
 	{
-		if (cfg.provider_id.len == 0
-			&& cfg.agent_id.len == 0) hint = "Choose a provider/model or ACP agent in Settings > Integrations > AI.";
+		if (cfg.has_agent)
+		{
+			String name = cfg.agent_display_name.len > 0 ? cfg.agent_display_name : cfg.agent_id;
+			if (cfg.agent_available())
+			{
+				hint = string::format(tmem, "%s is ready. Start a thread below.", name);
+			}
+			else if (cfg.agent_command.len > 0)
+			{
+				hint = string::format(
+					tmem,
+					"%s was not found (%s). Install it or set the ACP agent command in Settings > Integrations > AI.",
+					name,
+					cfg.agent_command
+				);
+			}
+			else
+			{
+				hint = string::format(tmem, "Set an ACP agent command for %s in Settings > Integrations > AI.", name);
+			}
+		}
+		else if (cfg.has_provider && cfg.has_model)
+		{
+			hint = "Built-in model configured. Start a thread below.";
+		}
 	}
 	ai_panel_draw_empty_state(font, layout.body, "Start a conversation", hint, t.panel_dim, t.panel_disabled);
+	(void)app;
 }
 
 fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session)
@@ -316,18 +340,40 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 	{
 		if (app.ai && app.ai.enabled() && session == null)
 		{
-			ai_panel_draw_setup_hint(layout, font, app.ai.runtime_config());
+			ai_panel_draw_setup_hint(app, layout, font, app.ai.runtime_config());
 		}
 		else if (app.ai && app.ai.enabled() && session != null)
 		{
-			ai_panel_draw_empty_state(
-				font,
-				body,
-				"No messages yet",
-				"Type a prompt below or use a quick action.",
-				t.panel_dim,
-				t.panel_disabled
-			);
+			String title = "No messages yet";
+			String hint  = "Type a prompt below or use a quick action.";
+			if (session.mode == ai::AiPanelMode.AGENT)
+			{
+				String agent = session.agent_name.len > 0 ? session.agent_name : session.agent_id;
+				if (agent.len == 0) agent = "Agent";
+				if ((session.awaiting_acp_init || session.awaiting_session) && session.remote_session_id.len == 0)
+				{
+					title = string::format(tmem, "Starting %s", agent);
+					hint = "Loading session and model options.";
+				}
+				else if (session.remote_session_id.len == 0)
+				{
+					title = agent;
+					hint = "Waiting for the ACP session. A prompt will start it if it is not running yet.";
+				}
+				else
+				{
+					title = string::format(tmem, "%s ready", agent);
+					hint = "Send a prompt below. Use the selectors above for model, mode, and effort.";
+				}
+			}
+			else
+			{
+				String provider = session.provider_name.len > 0 ? session.provider_name : session.provider_id;
+				if (provider.len == 0) provider = "Built-in model";
+				title = provider;
+				hint = "Send a prompt below. Built-in models are configured separately from ACP agents in Settings.";
+			}
+			ai_panel_draw_empty_state(font, body, title, hint, t.panel_dim, t.panel_disabled);
 		}
 		ai_panel_display_lines_free(&lines, tmem);
 		return;
@@ -709,7 +755,7 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	{
 		ui::text_draw_elided(
 			font,
-			"AI disabled - configure in Settings > Integrations",
+			"AI disabled - enable in Settings > Integrations > AI",
 			text_rect.x,
 			text_rect.y,
 			size,
@@ -721,15 +767,27 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	}
 	if (panel.prompt.len == 0)
 	{
-		ui::text_draw_elided(
-			font,
-			"Ask AI... Enter to send, Shift+Enter for newline",
-			text_rect.x,
-			text_rect.y,
-			size,
-			text_rect.width,
-			style.placeholder
-		);
+		String placeholder = "Message... Enter to send, Shift+Enter for newline";
+		if (session != null)
+		{
+			if (session.mode == ai::AiPanelMode.AGENT)
+			{
+				String agent = session.agent_name.len > 0 ? session.agent_name : session.agent_id;
+				if (agent.len > 0)
+				{
+					placeholder = string::format(
+						tmem,
+						"Message %s... Enter to send, Shift+Enter for newline",
+						ai_panel_sanitize_line(tmem, agent)
+					);
+				}
+			}
+			else
+			{
+				placeholder = "Message built-in model... Enter to send, Shift+Enter for newline";
+			}
+		}
+		ui::text_draw_elided(font, placeholder, text_rect.x, text_rect.y, size, text_rect.width, style.placeholder);
 	}
 	usz sel_start = 0;
 	usz sel_end   = 0;
@@ -802,8 +860,7 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	bool busy          = session != null
-		&& (session.streaming || session.awaiting_session || session.awaiting_acp_init || session.has_pending_prompt);
+	bool busy          = session != null && (session.streaming || session.has_pending_prompt);
 	bool diff_mode     = panel.show_diff && enabled;
 	if (!diff_mode)
 	{
@@ -862,14 +919,18 @@ fn String ai_panel_chooser_title(ai::AiPanelChooserKind kind)
 {
 	switch (kind)
 	{
+		case ai::AiPanelChooserKind.NEW_THREAD:
+			return "New thread";
 		case ai::AiPanelChooserKind.AGENT:
 			return "Choose ACP agent";
 		case ai::AiPanelChooserKind.PROVIDER:
-			return "Choose provider";
+			return "Choose built-in provider";
 		case ai::AiPanelChooserKind.MODEL:
-			return "Choose model";
+			return "Choose built-in model";
 		case ai::AiPanelChooserKind.ACP_MODEL:
-			return "Choose ACP model";
+			return "Choose model";
+		case ai::AiPanelChooserKind.ACP_MODE:
+			return "Choose session mode";
 		case ai::AiPanelChooserKind.ACP_VARIANT:
 			return "Choose effort / variant";
 		case ai::AiPanelChooserKind.CONTEXT:

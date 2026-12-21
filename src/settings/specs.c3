@@ -144,12 +144,12 @@ enum SettingId : int
 	MODS_ALLOW_RENDER,
 	MODS_ALLOW_INPUT,
 	AI_ENABLED,
+	AI_AGENT,
+	AI_AGENT_COMMAND,
 	AI_PROVIDER,
 	AI_MODEL,
 	AI_ENDPOINT,
 	AI_SECRET_ENV,
-	AI_AGENT,
-	AI_AGENT_COMMAND,
 	AI_INLINE_COMPLETION,
 	AI_INLINE_DEBOUNCE_MS,
 	AI_INLINE_MAX_TOKENS,
@@ -1297,42 +1297,9 @@ const SettingSpec[] SETTINGS = {
 	},
 	{
 		.section = "ai",
-		.key = "provider",
-		.label = "AI provider",
-		.description = "Model provider for inline completion and chat.",
-		.kind = SettingKind.ENUM,
-		.fallback = { .s = "anthropic" },
-		.options = { "anthropic", "openai", "gemini", "openai-compatible" },
-	},
-	{
-		.section = "ai",
-		.key = "model",
-		.label = "AI model",
-		.description = "Provider model id. Empty uses the provider default when available.",
-		.kind = SettingKind.STRING,
-		.fallback = { .s = "" },
-	},
-	{
-		.section = "ai",
-		.key = "endpoint",
-		.label = "AI endpoint",
-		.description = "Override the provider endpoint URL. Global settings only; project config cannot set it.",
-		.kind = SettingKind.STRING,
-		.fallback = { .s = "" },
-	},
-	{
-		.section = "ai",
-		.key = "secret_env",
-		.label = "AI secret env",
-		.description = "Environment variable name holding the API key (not the key itself). Global settings only; project config cannot set it.",
-		.kind = SettingKind.STRING,
-		.fallback = { .s = "" },
-	},
-	{
-		.section = "ai",
 		.key = "agent",
-		.label = "AI agent",
-		.description = "External ACP coding agent.",
+		.label = "ACP agent",
+		.description = "External coding agent launched via ACP (OpenCode recommended). The agent owns its own login, models, and tools.",
 		.kind = SettingKind.ENUM,
 		.fallback = { .s = "opencode" },
 		.options = { "opencode", "copilot", "claude", "codex", "gemini", "custom" },
@@ -1340,8 +1307,41 @@ const SettingSpec[] SETTINGS = {
 	{
 		.section = "ai",
 		.key = "agent_command",
-		.label = "AI agent command",
-		.description = "Override the ACP agent command line. Global settings only; project config cannot set it.",
+		.label = "ACP agent command override",
+		.description = "Override the ACP agent command line. Leave empty for the agent default (OpenCode: opencode acp). Global settings only.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
+	},
+	{
+		.section = "ai",
+		.key = "provider",
+		.label = "Built-in model provider",
+		.description = "Optional HTTP model provider for built-in chat and inline completion. Separate from ACP agents.",
+		.kind = SettingKind.ENUM,
+		.fallback = { .s = "anthropic" },
+		.options = { "anthropic", "openai", "gemini", "openai-compatible" },
+	},
+	{
+		.section = "ai",
+		.key = "model",
+		.label = "Built-in model id",
+		.description = "Provider model id for built-in chat and inline completion. Required to enable the built-in model path.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
+	},
+	{
+		.section = "ai",
+		.key = "endpoint",
+		.label = "Built-in model endpoint",
+		.description = "Override the built-in model provider endpoint URL. Global settings only; project config cannot set it.",
+		.kind = SettingKind.STRING,
+		.fallback = { .s = "" },
+	},
+	{
+		.section = "ai",
+		.key = "secret_env",
+		.label = "API key environment variable",
+		.description = "Environment variable name holding the built-in model API key (not the key itself). Global settings only; project config cannot set it.",
 		.kind = SettingKind.STRING,
 		.fallback = { .s = "" },
 	},
@@ -1349,7 +1349,7 @@ const SettingSpec[] SETTINGS = {
 		.section = "ai",
 		.key = "inline_completion",
 		.label = "Inline completion",
-		.description = "Enable inline completion requests, including automatic requests after edits, when AI is enabled.",
+		.description = "Enable inline completion requests after edits when AI is enabled. Requires a valid Built-in model provider and model id.",
 		.kind = SettingKind.BOOL,
 		.fallback = { .b = false },
 	},
@@ -1593,7 +1593,23 @@ fn String group_for(SettingId id)
 	}
 	if (s.section.compare_to("git") == 0) return "Git";
 	if (s.section.compare_to("lsp") == 0) return "Language servers";
-	if (s.section.compare_to("ai") == 0) return "AI";
+	if (s.section.compare_to("ai") == 0)
+	{
+		if (s.key.compare_to("enabled") == 0) return "AI";
+		if (s.key.compare_to("agent") == 0 || s.key.compare_to("agent_command") == 0) return "Agent (ACP)";
+		if (s.key.compare_to(
+			"provider"
+		) == 0 || s.key.compare_to(
+			"model"
+		) == 0 || s.key.compare_to(
+			"endpoint"
+		) == 0 || s.key.compare_to("secret_env") == 0) return "Built-in model (optional)";
+		if (s.key.starts_with("inline_") || s.key.compare_to("chat_max_tokens") == 0)
+		{
+			return "Inline completion and limits";
+		}
+		return "Context and permissions";
+	}
 	if (s.section.compare_to("mods") == 0) return "Mods";
 	return "General";
 }

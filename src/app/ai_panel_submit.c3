@@ -32,8 +32,7 @@ fn bool ai_panel_submit_text(
 	ai::AiPanelSession* session = panel.session_at(session_index);
 	if (!session) return false;
 	if (prompt_text.len == 0) return false;
-	if (session.streaming || session.awaiting_session || session.awaiting_acp_init || session.has_pending_prompt
-		|| session.session_request.active())
+	if (session.streaming || session.has_pending_prompt)
 	{
 		return false;
 	}
@@ -200,10 +199,7 @@ fn bool ai_panel_send_input(App* app, double now)
 	}
 	ai::AiPanelSession* session = panel.active_session();
 	if (!session) return false;
-	if (session.streaming || session.awaiting_session || session.awaiting_acp_init || session.has_pending_prompt)
-	{
-		return false;
-	}
+	if (session.streaming || session.has_pending_prompt) return false;
 	String prompt = panel.prompt.trim();
 	if (prompt.len == 0) return false;
 	String raw_prompt = panel.prompt.copy(panel.allocator);
@@ -346,10 +342,7 @@ fn bool ai_panel_retry_last(App* app, double now)
 	ai::AiPanel* panel          = app.ai_panel;
 	ai::AiPanelSession* session = panel.active_session();
 	if (!session || session.last_prompt.len == 0) return false;
-	if (session.streaming || session.awaiting_session || session.awaiting_acp_init || session.has_pending_prompt)
-	{
-		return false;
-	}
+	if (session.streaming || session.has_pending_prompt) return false;
 	int session_index  = panel.selected_session;
 	String prompt      = session.last_prompt.copy(panel.allocator);
 	bool quick_edit    = session.quick_expect_edit;

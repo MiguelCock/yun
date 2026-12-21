@@ -2283,3 +2283,45 @@ fn void test_ai_acp_config_options_commands_and_set_option()
 		}
 	};
 }
+
+fn void test_ai_acp_config_options_keep_large_model_list()
+{
+	@pool()
+	{
+		DString doc;
+		doc.init(tmem, 4096);
+		doc.append_string(
+			"{\"sessionId\":\"large\",\"configOptions\":[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode-go/deepseek-v4.1-flash\",\"options\":["
+		);
+		for (int i = 0; i < 96; i++)
+		{
+			if (i > 0) doc.append_string(",");
+			String value = i == 67 ? "opencode-go/deepseek-v4.1-flash" : string::format(tmem, "model-%d", (long)i);
+			(void)doc.appendf(
+				"{\"value\":\"%s\",\"name\":\"Model %d\",\"description\":\"entry %d\"}",
+				value,
+				(long)i,
+				(long)i
+			);
+		}
+		doc.append_string("]}]}");
+		Object*? parsed = json::parse(tmem, doc.str_view(), JsonFlavor.JSON);
+		if (catch err = parsed)
+		{
+			assert(false);
+		}
+		else
+		{
+			AcpConfigOptions* options = acp_parse_result_config_options(tmem, parsed);
+			assert(options != null);
+			AcpConfigOption* option = acp_config_options_find_model(options);
+			assert(option != null);
+			assert(option.values.len() == 96);
+			assert(option.current_value.compare_to("opencode-go/deepseek-v4.1-flash") == 0);
+			assert(option.values.get(67).value.compare_to("opencode-go/deepseek-v4.1-flash") == 0);
+			assert(option.values.get(95).value.compare_to("model-95") == 0);
+			acp_config_options_free(options);
+		}
+		doc.free();
+	};
+}

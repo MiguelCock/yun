@@ -132,6 +132,22 @@ fn bool ai_panel_begin_acp_session(
 {
 	AiPanelSession* session = panel.session_at(session_index);
 	if (!session || !service) return false;
+	bool has_prompt = prompt_text.len > 0 || (context != null && context.len() > 0);
+	if (session.awaiting_acp_init || session.awaiting_session)
+	{
+		if (has_prompt)
+		{
+			if (session.has_pending_prompt)
+			{
+				ai_service_error(panel.allocator, out_error, AiErrorKind.LIMIT, "AI request already queued");
+				return false;
+			}
+			session.has_pending_prompt = true;
+			ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
+			ai_panel_clone_context(session, panel.allocator, context);
+		}
+		return true;
+	}
 	session.clear_pending_prompt(panel.allocator);
 	session.awaiting_session = false;
 	session.awaiting_acp_init = false;
@@ -148,11 +164,22 @@ fn bool ai_panel_begin_acp_session(
 		session.acp_generation = client.generation;
 		session.init_request_id = client.init_request_id;
 		session.awaiting_acp_init = true;
-		session.has_pending_prompt = true;
-		ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
-		ai_panel_clone_context(session, panel.allocator, context);
+		if (has_prompt)
+		{
+			session.has_pending_prompt = true;
+			ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
+			ai_panel_clone_context(session, panel.allocator, context);
+		}
 		ai_str_clear(&session.status, panel.allocator);
-		ai_str_set(&session.status, panel.allocator, "Starting agent");
+		String label = session.agent_name.len > 0 ? session.agent_name : session.agent_id;
+		if (label.len > 0)
+		{
+			ai_str_set(&session.status, panel.allocator, string::format(tmem, "Starting %s", label));
+		}
+		else
+		{
+			ai_str_set(&session.status, panel.allocator, "Starting agent");
+		}
 		(void)now_ms;
 		return true;
 	}
@@ -161,7 +188,12 @@ fn bool ai_panel_begin_acp_session(
 	{
 		if (client.session_id.len > 0 && client.session_id.compare_to(session.remote_session_id) == 0)
 		{
-			return ai_panel_send_agent_prompt_now(panel, service, session_index, prompt_text, context, now_ms);
+			if (has_prompt)
+			{
+				return ai_panel_send_agent_prompt_now(panel, service, session_index, prompt_text, context, now_ms);
+			}
+			ai_str_clear(&session.status, panel.allocator);
+			return true;
 		}
 		if (client.caps.load_session)
 		{
@@ -177,10 +209,13 @@ fn bool ai_panel_begin_acp_session(
 			}
 			session.session_request = session_ref;
 			session.awaiting_session = true;
-			session.has_pending_prompt = true;
+			session.has_pending_prompt = has_prompt;
 			session.acp_generation = session_ref.generation;
-			ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
-			ai_panel_clone_context(session, panel.allocator, context);
+			if (has_prompt)
+			{
+				ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
+				ai_panel_clone_context(session, panel.allocator, context);
+			}
 			ai_str_clear(&session.status, panel.allocator);
 			ai_str_set(&session.status, panel.allocator, "Loading session");
 			return true;
@@ -198,10 +233,13 @@ fn bool ai_panel_begin_acp_session(
 	}
 	session.session_request = session_ref;
 	session.awaiting_session = true;
-	session.has_pending_prompt = true;
+	session.has_pending_prompt = has_prompt;
 	session.acp_generation = session_ref.generation;
-	ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
-	ai_panel_clone_context(session, panel.allocator, context);
+	if (has_prompt)
+	{
+		ai_str_set(&session.pending_prompt, panel.allocator, prompt_text);
+		ai_panel_clone_context(session, panel.allocator, context);
+	}
 	ai_str_clear(&session.status, panel.allocator);
 	ai_str_set(&session.status, panel.allocator, "Creating session");
 	return true;
@@ -222,31 +260,38 @@ fn void ai_panel_advance_agent_init(
 		if (!session.awaiting_acp_init || session.awaiting_session) continue;
 		if (session.acp_generation != event_generation) continue;
 		if (session.init_request_id >= 0 && session.init_request_id != event_request_id) continue;
-		if (!session.has_pending_prompt)
-		{
-			session.awaiting_acp_init = false;
-			session.init_request_id = -1;
-			session.clear_pending_prompt(panel.allocator);
-			continue;
-		}
-		String prompt = session.pending_prompt.len > 0 ? session.pending_prompt.copy(panel.allocator) : "";
+		bool had_prompt = session.has_pending_prompt;
+		String prompt   = had_prompt && session.pending_prompt.len > 0
+			? session.pending_prompt.copy(panel.allocator)
+			: "";
 		List{AiContextItem} context;
 		context.init(panel.allocator);
-		for (sz c = 0; c < session.pending_context.len(); c++)
+		if (had_prompt)
 		{
-			AiContextItem item = { };
-			item.kind = session.pending_context.get(c).kind;
-			item.path = ai_str_copy(panel.allocator, session.pending_context.get(c).path);
-			item.content = ai_str_copy(panel.allocator, session.pending_context.get(c).content);
-			item.start_line = session.pending_context.get(c).start_line;
-			item.end_line = session.pending_context.get(c).end_line;
-			context.push(item);
+			for (sz c = 0; c < session.pending_context.len(); c++)
+			{
+				AiContextItem item = { };
+				item.kind = session.pending_context.get(c).kind;
+				item.path = ai_str_copy(panel.allocator, session.pending_context.get(c).path);
+				item.content = ai_str_copy(panel.allocator, session.pending_context.get(c).content);
+				item.start_line = session.pending_context.get(c).start_line;
+				item.end_line = session.pending_context.get(c).end_line;
+				context.push(item);
+			}
 		}
 		session.awaiting_acp_init = false;
 		session.init_request_id = -1;
 		session.clear_pending_prompt(panel.allocator);
-		AiError error  = { };
-		bool ok        = ai_panel_begin_acp_session(panel, service, (int)i, prompt, &context, now_ms, &error);
+		AiError error = { };
+		bool ok = ai_panel_begin_acp_session(
+			panel,
+			service,
+			(int)i,
+			had_prompt ? prompt : "",
+			had_prompt ? &context : null,
+			now_ms,
+			&error
+		);
 		String message = error.message.len > 0 ? error.message.copy(panel.allocator) : "";
 		error.destroy(panel.allocator);
 		for (sz c = 0; c < context.len(); c++)
@@ -271,7 +316,7 @@ fn void ai_panel_advance_agent_init(
 				panel.add_error((int)i, "Could not start ACP agent");
 			}
 		}
-		prompt.free(panel.allocator);
+		if (prompt.len > 0) prompt.free(panel.allocator);
 	}
 }
 

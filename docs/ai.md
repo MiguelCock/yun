@@ -19,8 +19,14 @@ undo (#548). #580 adds a compact panel layout with Agent/Model/Variant selectors
 ACP `configOptions` model/variant/mode parsing and `session/set_config_option`,
 `available_commands_update` slash autocomplete for built-ins and ACP commands,
 right-click/context menus (session tabs, transcript, prompt, selector choosers),
-and focus-mode right-side panel inset resizing. No AI network request or agent
-process runs at startup or while AI is disabled.
+and focus-mode right-side panel inset resizing. #588 makes ACP agents (OpenCode
+first) the primary flow: new-thread chooser, eager ACP session startup that
+populates model/mode/effort controls before the first prompt, `/mode`, grouped
+settings (Agent (ACP), Built-in model (optional), Inline completion and limits,
+Context and permissions), missing-command/auth/ACP error hints, and an increased
+config-option value cap so OpenCode's full 96-model list (including OpenCode Go)
+is retained. No AI network request or agent process runs at startup or while AI
+is disabled.
 
 ## Architecture
 
@@ -54,8 +60,8 @@ process runs at startup or while AI is disabled.
 | `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
 | `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the three AI panel states. |
 | `src/app/ai_panel_input.c3` | Panel keyboard/mouse input, prompt keys, slash navigation/activation, chooser/context-menu interaction, inline session rename, clipboard helpers, diff/permission shortcuts, dock focus handling. |
-| `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/variant updates via `session/set_config_option`, chooser option enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
-| `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Model/Variant selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
+| `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
+| `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
 | `src/app/ai_panel_view.c3` | Sanitized transcript lines/rendering, body background/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing, bounded `configOptions`/legacy `models` parsing, `session/set_config_option` params, and `availableCommands` parsing. |
@@ -169,8 +175,8 @@ header entries (`AI_HTTP_DEFAULT_MAX_HEADER_BYTES`/`AI_HTTP_MAX_HEADER_COUNT`),
 HTTP error body 64 KiB, curl stderr tail 8 KiB, curl stdout read chunk 4 KiB, and
 retry policy defaults (`AI_HTTP_DEFAULT_RETRY_MAX_ATTEMPTS = 3`,
 `AI_HTTP_DEFAULT_RETRY_BASE_MS = 500`, `AI_HTTP_DEFAULT_RETRY_MAX_MS = 8000`).
-ACP config options retain at most 32 options/64 values with id 128 B, name 256 B,
-description 1024 B, category/type 64 B, value 512 B; available commands retain
+ACP config options retain at most 32 options/256 values per option with id 128 B,
+name 256 B, description 1024 B, category/type 64 B, value 512 B; available commands retain
 at most 64 entries with name 128 B, description 1024 B, and input hint 512 B.
 Panel transcripts keep up to 4000 displayed lines per frame; clipboard copies are
 bounded to 256 KiB; prompt edits/pastes are bounded to 16 KiB (UTF-8-safe).
@@ -413,8 +419,9 @@ outgoing requests use integers. Children are spawned without a shell with
 (OpenCode 2 config options: e.g. `model` select with `currentValue`
 `provider/model[/variant]`, `effort`/`thought_level` variants, and `mode`) plus
 the optional legacy `models` (`currentModelId`/`availableModels`) field. Up to
-32 options and 64 values per option are retained with bounded id/name/
-description/category/type/value strings; a legacy `models` field is mapped to a
+32 options and 256 values per option are retained with bounded id/name/
+description/category/type/value strings (enough for OpenCode 2.5's 96-model
+model select including all OpenCode Go models); a legacy `models` field is mapped to a
 synthetic `model` option when `configOptions` has no model option. Parsed
 options are emitted on `SESSION_READY` and stored on `AcpClient`; updates copy
 into the active client/session. Required configOption field values are passed
@@ -564,8 +571,9 @@ avoid pinning model names that change frequently.
 
 AI settings live in the `ai` section of the global config
 (`<OS config dir>/yun/config.json`) and under **Settings → Integrations → AI**
-(the group heading is `AI`). They are disabled by default and remain
-backward-compatible with configs that have no `ai` section.
+in groups `AI`, `Agent (ACP)`, `Built-in model (optional)`, `Inline completion
+and limits`, and `Context and permissions`. They are disabled by default and
+remain backward-compatible with configs that have no `ai` section.
 
 | key | type | default | notes |
 | --- | --- | --- | --- |
@@ -880,18 +888,19 @@ resources.
 
 ### Layout and body surface (#580)
 
-The compact layout removes the duplicate header `+` (keeping the tab-row `+`),
-uses 4 px outer padding/2 px section gaps, a 28 px header, two 24 px selector
-rows, 26 px tabs, 40 px chips, a 64 px prompt, 28 px action row, 150 px
-permission card, 28 px diff footer, and an 18 px status row only when
-status/usage/disabled text exists (empty status rows collapse, and idle
-Agent/Model description hints are not drawn). `Send`/`Stop`/`Retry` sit above the
-prompt input. The first header selector row shows `Mode` plus `Agent` (or
-`Provider` in Model mode) and `Effort`/`Variant`; a second full-width row shows
-the active `Model` (for example `Model: opencode-go/deepseek-v4.1-flash` and
-`Effort: high` in Agent mode). Selector labels are sanitized/redacted and
-elided at narrow widths while hitboxes match the drawn rects at 280 and 392 px
-widths and all themes.
+The compact layout removes the duplicate header `+` (keeping the tab-row `+`,
+which opens the New thread chooser), uses 4 px outer padding/2 px section gaps,
+a 28 px header titled `AGENTS`, two 24 px selector rows, 26 px tabs, 40 px
+chips, a 64 px prompt, 28 px action row, 150 px permission card, 28 px diff
+footer, and an 18 px status row only when status/usage/disabled text exists
+(empty status rows collapse, and idle Agent/Model description hints are not
+drawn). `Send`/`Stop`/`Retry` sit above the prompt input. Agent threads show
+Agent + Mode on the first selector row and Model + Effort/Variant on the second
+when advertised (for example `Agent: OpenCode`, `Mode: build`,
+`Model: opencode-go/deepseek-v4.1-flash`, `Effort: high`); Built-in model
+threads show Provider and Model. There is no Agent/Model mode toggle in the
+header. Selector labels are sanitized/redacted and elided at narrow widths while
+hitboxes match the drawn rects at 280 and 392 px widths and all themes.
 
 Transcript, diff preview, and empty/disabled chat bodies share a theme-aware
 `panel_bg_alt` surface with a separator border clipped to the body; transcript
@@ -907,25 +916,31 @@ In Agent mode the panel stores per-session ACP `configOptions` parsed from
 chooser read the `model` option (id/category), the `effort`/`thought_level`/
 `reasoning` variant option, and any parsed `mode` option; defaults come from the
 session result `currentValue` (`Model:` falls back to configured model metadata
-before an ACP session exists). Left-click cycles Agent/Provider/Model/Effort/
-Variant (ACP model/variant cycles call `session/set_config_option` with
-`AiService.acp_set_config_option`), while right-click opens a bounded popup
-chooser listing option labels and descriptions (current option highlighted,
-keyboard Up/Down/Enter/Esc, mouse hover/click/wheel). `/model`, `/variant`, and
-`/agent` open the applicable chooser; `/variant` is Agent-only. ACP config
-changes are sent only when the session has a remote id and the client is READY;
-one config request is tracked per local session, ack/`configOptions` results or
+before an ACP session exists). #588 starts the ACP client/session eagerly for
+the active agent thread when the panel opens or a new agent thread is created,
+queues a prompt submitted while connecting, and clears the status once session
+ready so Model/Mode/Effort selectors populate before the first prompt.
+Left-click cycles Agent/Provider/Model/Mode/Effort (ACP config cycles call
+`session/set_config_option` with `AiService.acp_set_config_option`), while
+right-click opens a bounded popup chooser listing option labels and descriptions
+(current option highlighted, keyboard Up/Down/Enter/Esc, mouse hover/click/
+wheel). `/model`, `/mode`, `/variant`, and `/agent` open the applicable chooser;
+`/mode` and `/variant` are agent-thread-only. ACP config changes are sent only
+when the session has a remote id and the client is READY; one config request is
+tracked per local session, ack/`configOptions` results or
 `config_option_update` notifications update UI state, and errors/limits/timeouts
 are routed to that session (transcript Error entry plus Error status) without
 cancelling unrelated streaming work. Legacy `models` results remain supported
 as a normalized model option when present. ACP is the only agent model/variant
-path; no additional provider HTTP/API-key transport was added.
+path; no additional provider HTTP/API-key transport was added. ACP errors get
+additional setup hints in `AiPanel.add_error` (missing command -> install/set
+command; auth/login/credential -> `opencode auth login`, then Retry).
 
 ### Slash autocomplete (#580)
 
 Typing `/` at the prompt start or after whitespace opens a filtered popup near
 the prompt (above the input) with matched command names, argument/input hints,
-and descriptions. Built-ins are `/new`, `/clear`, `/model`, `/variant`,
+and descriptions. Built-ins are `/new`, `/clear`, `/model`, `/mode`, `/variant`,
 `/agent`, `/retry`, `/stop`, `/diff`, `/context`, and `/help`; ACP advertised
 `available_commands_update` commands (name/description/`input.hint`) are included
 per session and deduplicated against built-ins (built-ins win), with
@@ -938,10 +953,10 @@ or sends an ACP command (with trailing args if present) through the normal
 prompt path. `Esc` dismisses the popup for that token without leaving panel
 focus; mouse hover selects and click activates a row. Built-ins also execute
 when typed exactly and submitted even without the popup (`/clear` clears the
-active transcript, `/new` creates a session, `/model`/`/variant`/`/agent` open
+active transcript, `/new` creates a session, `/model`/`/mode`/`/variant`/`/agent` open
 choosers where applicable, `/retry`/`/stop`/`/diff` perform panel actions,
 `/context` opens the context-add chooser, `/help` appends a status entry listing
-commands). Model mode supports all non-ACP-specific built-ins.
+commands). Model-mode threads support all non-ACP-specific built-ins.
 
 ### Context menus, choosers, and inline rename (#580)
 
@@ -962,11 +977,15 @@ focuses the panel and consumes the event):
   bounded to 16 KiB), `Select all`, `Clear prompt`, and `Add context items`
   (chooser for focused file, selection, diagnostics, or other open files using
   the existing chip add/privacy paths).
-- **Selectors**: right-clicking Agent/Provider, Model, or Effort/Variant opens
-  its chooser popup (`Choose ACP agent`, provider, HTTP model, ACP model, ACP
-  effort/variant, or context items) with keyboard/mouse navigation and current
-  option selection; applying ACP options sends `session/set_config_option` and
-  applying registry options updates global AI settings as usual.
+- **Selectors**: right-clicking Agent/Provider, Model, Mode, or Effort/Variant
+  opens its chooser popup (`Choose ACP agent`, provider, HTTP model, ACP model,
+  ACP session mode, ACP effort/variant, or context items) with keyboard/mouse
+  navigation and current option selection; applying ACP options sends
+  `session/set_config_option` and applying registry options updates global AI
+  settings as usual. **New thread** chooser lists ACP agents (OpenCode first)
+  and Built-in model when configured; selecting an agent updates global
+  `ai.agent` and creates an agent tab, selecting Built-in model creates a
+  `MODEL` tab.
 
 Clipboard is stored in `AiPanel.clipboard` (bounded 256 KiB) and mirrored to the
 system clipboard when the window is ready (`ai_panel_clipboard_store/read`),
@@ -1012,16 +1031,20 @@ layout (and exiting focus mode restores the saved rect/camera/target exactly).
   over the tab strip also cycles. New sessions inherit the active session mode;
   when there is no active session they default to Model when the resolved
   provider validates for `CHAT`, else Agent when an agent is resolved, else
-  Model. Header selectors toggle Agent/Model and cycle Agent/Provider/Model
-  from `AiService.registry` (Model mode) or per-session ACP `configOptions`
-  (Agent mode: Agent, Model, Effort/Variant); left-click cycles and right-click
-  opens an option chooser. Registry cycling writes the corresponding **global**
-  setting, saves global config, reapplies `AiService`, reconciles active
-  sessions, and updates displayed session metadata; ACP model/variant changes
-  send `session/set_config_option` and update from result/
-  `config_option_update` notifications. The built-in registry has no built-in
-  models, so model cycling notifies when no models are registered for the
-  provider; set `ai.model` in settings instead.
+  Model. #588 removes the header Agent/Model mode toggle: clicking the tab-row
+  `+` opens a New thread chooser (ACP agents plus Built-in model when the
+  provider validates for chat); choosing an agent writes global `ai.agent` and
+  creates/starts an agent tab eagerly. Header selectors cycle
+  Agent/Provider/Model/Mode/Effort (from `AiService.registry` in Model mode or
+  per-session ACP `configOptions` in Agent mode: Agent, Mode, Model,
+  Effort/Variant); left-click cycles and right-click opens an option chooser.
+  Registry cycling writes the corresponding **global** setting, saves global
+  config, reapplies `AiService`, reconciles active sessions, and updates
+  displayed session metadata; ACP model/mode/effort changes send
+  `session/set_config_option` and update from result/`config_option_update`
+  notifications. The built-in registry has no built-in models, so model cycling
+  notifies when no models are registered for the provider; set the Built-in
+  model id in settings instead.
 - Model sessions build a bounded conversation (system message plus the last 20
   user/assistant entries and the new prompt) and call
   `AiService.start_http_request(..., AiCapability.CHAT, ...)` using resolved
@@ -1458,6 +1481,25 @@ Implemented by #580:
   commands, choosers, context menus, rename/delete/close, and focused/fake
   tests; updated docs/counts.
 
+
+Implemented by #588:
+
+- ACP-first panel UX: removed the Agent/Model mode toggle; the tab-row `+`
+  opens a New thread chooser (ACP agents plus Built-in model when configured);
+  Agent threads show Agent/Mode and Model/Effort selectors, with ACP session
+  startup eager on panel open/new thread so config options load before the
+  first prompt; prompts submitted while connecting are queued; `/mode` opens
+  the ACP session-mode chooser; hints/errors cover missing commands and auth
+  (`opencode auth login`).
+- Settings organization: AI rows reordered/grouped into Agent (ACP), Built-in
+  model (optional), Inline completion and limits, and Context and permissions,
+  with clearer labels/descriptions (secret env renamed to API key environment
+  variable; inline completion explicitly requires a valid built-in model).
+- ACP config option value cap raised from 64 to 256 so OpenCode's 96-model
+  select (including all OpenCode Go models) and current selection survive
+  parsing; added large-list regression coverage plus eager-session/new-thread/
+  mode-selector tests, updated deterministic `ai_panel.input` fixture with an
+  `opencode acp` shim, docs, and AI visual goldens (60 states unchanged).
 
 Not implemented yet (remaining follow-ups):
 
