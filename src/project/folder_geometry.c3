@@ -343,6 +343,24 @@ fn float folder_surface_title_clip_radius(Rect dest, style::FolderLook look, flo
 	return skin::surface_clip_radius_for(dest, ui::style_radius(look.radius), zoom, 1);
 }
 
+struct FolderSurfaceLayers
+{
+	Rect body;
+	Rect title;
+	float body_radius;
+	float title_radius;
+}
+
+fn FolderSurfaceLayers folder_surface_layers(FolderGeometry g, style::FolderLook look, float zoom)
+{
+	return {
+		.body = g.body,
+		.title = g.header,
+		.body_radius = folder_surface_clip_radius(g.body, look, zoom),
+		.title_radius = folder_surface_title_clip_radius(g.header, look, zoom),
+	};
+}
+
 struct FolderShadowShape
 {
 	Rect body;

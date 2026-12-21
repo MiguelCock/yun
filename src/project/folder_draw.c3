@@ -15,18 +15,19 @@ fn void Project.draw_cluster(&self, int index, float zoom)
 
 fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 {
-	FolderCluster cluster  = self.folders[index];
-	style::FolderLook look = style::folder_look();
-	float px               = zoom > 0.0f ? 1.0f / zoom : 1.0f;
-	float title_h          = ui::pxf(CLUSTER_TITLE_HEIGHT);
-	Rect title             = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };
-	FolderGeometry g       = folder_geometry(bounds, look, zoom, cluster.collapsed);
-	float radius           = g.radius;
-	bool image_selected    = (int)index == self.selected_cluster || (int)index == self.current_folder;
-	bool images            = skin::show_image(
+	FolderCluster cluster       = self.folders[index];
+	style::FolderLook look      = style::folder_look();
+	float px                    = zoom > 0.0f ? 1.0f / zoom : 1.0f;
+	float title_h               = ui::pxf(CLUSTER_TITLE_HEIGHT);
+	Rect title                  = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };
+	FolderGeometry g            = folder_geometry(bounds, look, zoom, cluster.collapsed);
+	FolderSurfaceLayers surface = folder_surface_layers(g, look, zoom);
+	float radius                = g.radius;
+	bool image_selected         = (int)index == self.selected_cluster || (int)index == self.current_folder;
+	bool images                 = skin::show_image(
 		image_selected
 	) && (skin::surface_ready(skin::SurfaceId.FOLDER) || skin::surface_ready(skin::SurfaceId.FOLDER_TITLE));
-	bool show_images       = images && skin::show_image(image_selected);
+	bool show_images            = images && skin::show_image(image_selected);
 	if (look.shadow.a != 0)
 	{
 		float off                = ui::pxf(6.0f) * px;
@@ -52,7 +53,7 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		}
 		if (show_images)
 		{
-			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, folder_surface_clip_radius(bounds, look, zoom));
+			skin::draw_world(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
 		}
 		if (look.border_enabled && g.body.width > 0.0f && g.body.height > 0.0f)
 		{
@@ -73,15 +74,10 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 			.look = look,
 		};
 		style::folder_motif(&motif);
-		draw_folder_tab(g.header, radius, look.panel);
+		draw_folder_tab(surface.title, radius, look.panel);
 		if (show_images)
 		{
-			skin::draw_world_top(
-				skin::SurfaceId.FOLDER_TITLE,
-				g.header,
-				zoom,
-				folder_surface_title_clip_radius(g.header, look, zoom)
-			);
+			skin::draw_world_top(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
 		}
 	}
 	else
@@ -122,16 +118,9 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		{
 			ui::rounded_rect(g.well, math::max(0.0f, radius * 0.75f), look.inset);
 		}
-		draw_folder_tab(g.header, radius, look.panel);
 		if (show_images)
 		{
-			skin::draw_world(skin::SurfaceId.FOLDER, bounds, zoom, folder_surface_clip_radius(bounds, look, zoom));
-			skin::draw_world_top(
-				skin::SurfaceId.FOLDER_TITLE,
-				g.header,
-				zoom,
-				folder_surface_title_clip_radius(g.header, look, zoom)
-			);
+			skin::draw_world(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
 		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
@@ -148,6 +137,11 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 			.look = look,
 		};
 		style::folder_motif(&motif);
+		draw_folder_tab(surface.title, radius, look.panel);
+		if (show_images)
+		{
+			skin::draw_world_top(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
+		}
 		if (look.border_enabled && bounds.width > 0.0f && bounds.height > 0.0f)
 		{
 			ui::rounded_rect_lines(bounds, radius, border_w, look.border);

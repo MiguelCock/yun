@@ -173,12 +173,22 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, int
 		}
 		for (float y = dest.y; y < dest.y + dest.height; y += step_y)
 		{
+			float y0 = math::max(y, dest.y);
+			float y1 = math::min(y + step_y, dest.y + dest.height);
+			if (y1 <= y0) continue;
+			float sy0 = source.y + (y0 - y) / step_y * source.height;
+			float sh  = (y1 - y0) / step_y * source.height;
 			for (float x = dest.x; x < dest.x + dest.width; x += step_x)
 			{
+				float x0 = math::max(x, dest.x);
+				float x1 = math::min(x + step_x, dest.x + dest.width);
+				if (x1 <= x0) continue;
+				float sx0 = source.x + (x0 - x) / step_x * source.width;
+				float sw  = (x1 - x0) / step_x * source.width;
 				rl::draw_texture_pro(
 					tex,
-					source,
-					{ .x = x, .y = y, .width = step_x, .height = step_y },
+					{ .x = sx0, .y = sy0, .width = sw, .height = sh },
+					{ .x = x0, .y = y0, .width = x1 - x0, .height = y1 - y0 },
 					{ 0.0f, 0.0f },
 					0.0f,
 					tint
