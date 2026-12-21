@@ -89,6 +89,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"ai-context-menu",
 	"ai-focus-resize",
 	"ai-model-picker",
+	"ai-rich-transcript",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -1818,6 +1819,11 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			ai::ai_panel_chooser_filter_insert_text(app.ai_panel, app.ai_panel.allocator, "deepseek");
 			app.ai_panel.chooser_selected = 0;
 			app.ai_panel.chooser_scroll = 0;
+		case 61:
+			ai_panel_visual_setup(app, 6);
+			if (!app.ai_panel) return false;
+			app.ai_panel.transcript_scroll = 0.0f;
+			app.ai_panel.transcript_pinned = true;
 	}
 	return true;
 }

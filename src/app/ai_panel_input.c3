@@ -889,12 +889,12 @@ fn bool ai_panel_handle_diff_key(App* app, double now)
 	}
 	else if (input::key_pressed(rl::RLKeyboardKey.UP) || input::key_pressed_repeat(rl::RLKeyboardKey.UP))
 	{
-		panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - 1.0f);
+		panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - ai_panel_scroll_step());
 		handled = true;
 	}
 	else if (input::key_pressed(rl::RLKeyboardKey.DOWN) || input::key_pressed_repeat(rl::RLKeyboardKey.DOWN))
 	{
-		panel.transcript_scroll += 1.0f;
+		panel.transcript_scroll += ai_panel_scroll_step();
 		handled = true;
 	}
 	ai_panel_drain_chars();
@@ -1475,7 +1475,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		}
 		else
 		{
-			panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f);
+			panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f * ai_panel_scroll_step());
 			if (wheel > 0.0f) panel.transcript_pinned = false;
 		}
 		handled = true;
@@ -1674,7 +1674,7 @@ fn void ai_panel_update_dock(App* app, double now)
 		AiPanelLayout layout = ai_panel_layout(app);
 		if (ui::pointer_in(layout.panel, mouse))
 		{
-			panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f);
+			panel.transcript_scroll = math::max(0.0f, panel.transcript_scroll - wheel * 3.0f * ai_panel_scroll_step());
 			if (wheel > 0.0f) panel.transcript_pinned = false;
 			panel.consumed = true;
 		}

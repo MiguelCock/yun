@@ -115,7 +115,13 @@ for line in sys.stdin:
         text = "".join(block.get("text", "") for block in params.get("prompt", []))
         update(
             session_id,
-            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Fake ACP reply: " + text}},
+            {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                    "type": "text",
+                    "text": "### Fake ACP reply\n\nEcho: **" + text + "**\n\n- `rich` transcript\n> ANSI \x1b[32mgreen\x1b[0m\n",
+                },
+            },
         )
         send({"jsonrpc": "2.0", "id": request_id, "result": {"stopReason": "end_turn"}})
     elif method == "session/set_config_option":

@@ -44,11 +44,95 @@ fn void test_ai_panel_sanitize_untrusted_output()
 		String c      = stream.feed_text(tmem, "tle\x07ghi<scr");
 		String d      = stream.feed_text(tmem, "ipt>bad</script>ok");
 		String joined = string::format(tmem, "%s%s%s%s", a, b, c, d);
-		assert(joined.compare_to("abcdefghiok") == 0);
+		assert(joined.compare_to("abc\x1b[31mdefghiok") == 0);
 
 		String control_only = ai_sanitize_controls(tmem, "<b>keep</b>\x1b[2J\n");
 		assert(control_only.contains("<b>keep</b>"));
 		assert(!control_only.contains("\x1b"));
+	};
+}
+
+fn void test_ai_panel_rich_sanitize_and_ansi_sgr()
+{
+	@pool()
+	{
+		String input = "plain \x1b[1;31mbold red\x1b[0m "
+			"\x1b[38;5;196m256\x1b[48;2;10;20;30mtrue\x1b[22;24;27m \x1b[4;7munder\x1b[0m"
+			"\x1b[2J\x1b]0;title\x07<script>alert(1)</script>"
+			"\xE2\x80\xAE [ok](https://example.test/a) [bad](javascript:alert(1))";
+		String rich = ai_sanitize_rich_display(tmem, input);
+		assert(rich.contains("\x1b[1;31mbold red\x1b[0m"));
+		assert(rich.contains("\x1b[38;5;196m256"));
+		assert(rich.contains("\x1b[48;2;10;20;30mtrue"));
+		assert(rich.contains("\x1b[4;7munder"));
+		assert(!rich.contains("2J") && !rich.contains("title"));
+		assert(!rich.contains("<script") && !rich.contains("alert(1)"));
+		assert(!rich.contains("\xE2\x80\xAE"));
+		assert(rich.contains("[ok](https://example.test/a)"));
+		assert(!rich.contains("javascript:"));
+		assert(rich.contains("[bad] ([blocked link])"));
+
+		String plain = ai_sanitize_display(tmem, input);
+		assert(!plain.contains("\x1b"));
+		assert(plain.contains("[ok] (https://example.test/a)"));
+		assert(!plain.contains("javascript:"));
+
+		String invalid = ai_sanitize_rich_display(
+			tmem,
+			"a\x1b[31;999mb\x1b[?25lc\x1b[38;5;300md\x1b[38;2;1;2me\x1b[?1hf\x1b]0;x\x07g"
+		);
+		assert(!invalid.contains("\x1b"));
+		assert(invalid.compare_to("abcdefg") == 0);
+
+		String long_line = "";
+		for (int i = 0; i < 2000; i++) long_line = string::format(tmem, "%s\x1b[31ma", long_line);
+		String capped = ai_sanitize_rich_display(tmem, long_line);
+		assert(capped.len <= AI_SANITIZE_MAX_LINE_BYTES + 3);
+		String boundary = "";
+		for (int i = 0; i < 2044; i++) boundary = string::format(tmem, "%sa", boundary);
+		boundary = string::format(tmem, "%s\x1b[31mred\x1b[0m", boundary);
+		String boundary_capped = ai_sanitize_rich_display(tmem, boundary);
+		assert(boundary_capped.contains("..."));
+		assert(!boundary_capped.contains("\x1b[31mred"));
+		AiSanitizer clean;
+		clean.init();
+		String clean_text = clean.feed_text(tmem, boundary_capped);
+		assert(clean_text.len == boundary_capped.len);
+
+		String stripped = ai_sanitize_strip_ansi(tmem, rich);
+		assert(!stripped.contains("\x1b"));
+		assert(stripped.contains("bold red"));
+		assert(stripped.contains("[ok](https://example.test/a)"));
+
+		AiSanitizer stream;
+		stream.init();
+		String joined = "";
+		String[4] chunks = {
+			"a\x1b[38;",
+			"5;196mred\x1b[0m",
+			"\x1b[31;9",
+			"99mbad\x1b[?25l\x1b]0;x\x07!",
+		};
+		for (int i = 0; i < 4; i++)
+		{
+			String part = stream.feed_text(tmem, chunks[i]);
+			joined = string::format(tmem, "%s%s", joined, part);
+		}
+		assert(joined.compare_to("a\x1b[38;5;196mred\x1b[0mbad!") == 0);
+
+		AiAnsiStyle st;
+		ai_ansi_style_reset(&st);
+		ai_ansi_apply_codes(&st, "1;2;4;7;31;44");
+		assert(st.bold && st.dim && st.underline && st.inverse);
+		assert(st.fg.set && !st.fg.rgb && st.fg.value == 1);
+		assert(st.bg.set && !st.bg.rgb && st.bg.value == 4);
+		ai_ansi_apply_codes(&st, "22;24;27;39;49");
+		assert(!st.bold && !st.dim && !st.underline && !st.inverse && !st.fg.set && !st.bg.set);
+		ai_ansi_apply_codes(&st, "38;5;123;48;2;1;2;3");
+		assert(st.fg.set && !st.fg.rgb && st.fg.value == 123);
+		assert(st.bg.set && st.bg.rgb && st.bg.r == 1 && st.bg.g == 2 && st.bg.b == 3);
+		ai_ansi_apply_codes(&st, "0");
+		assert(!st.fg.set && !st.bg.set && !st.bold);
 	};
 }
 
@@ -228,8 +312,9 @@ fn void test_ai_panel_state_prompt_chips_history_and_redaction()
 		ai_panel_session_append_delta(session, tmem, AiPanelEntryKind.ASSISTANT, "\x1b[0m ok");
 		AiPanelEntry* last = session.entries.get_ref(session.entries.len() - 1);
 		assert(last.kind == AiPanelEntryKind.ASSISTANT);
-		assert(last.text.contains("hi red ok"));
-		assert(!last.text.contains("\x1b"));
+		assert(last.text.compare_to("hi \x1b[31mred\x1b[0m ok") == 0);
+		String copied = panel.transcript_copy_text(tmem, false);
+		assert(copied.contains("hi red ok") && !copied.contains("\x1b"));
 		ai_panel_session_finalize_streaming(session, tmem);
 		AiUsage usage = {
 			.input_tokens = 10,
@@ -339,7 +424,12 @@ fn void test_ai_panel_permissions_and_acp_events_fake()
 		{
 			AiPanelEntry entry = session.entries.get(i);
 			if (entry.kind == AiPanelEntryKind.THOUGHT && entry.text.contains("thinking")) saw_thought = true;
-			if (entry.kind == AiPanelEntryKind.ASSISTANT && entry.text.contains("hello redworld")) saw_text = true;
+			if (entry.kind == AiPanelEntryKind.ASSISTANT)
+			{
+				String plain = ai_sanitize_strip_ansi(tmem, entry.text);
+				if (plain.contains("hello redworld")) saw_text = true;
+				assert(entry.text.contains("\x1b[31m"));
+			}
 			if (entry.kind == AiPanelEntryKind.TOOL && entry.has_diff && entry.diff_new.len > 0) saw_tool = true;
 			if (entry.kind == AiPanelEntryKind.PLAN && entry.text.contains("Edit")) saw_plan = true;
 		}
@@ -558,7 +648,7 @@ fn void test_ai_panel_prompt_and_stream_terminal_sequences()
 			part = stream.feed_text(tmem, chunks[i]);
 			joined = string::format(tmem, "%s%s", joined, part);
 		}
-		assert(joined.compare_to("xredylinkzq") == 0);
+		assert(joined.compare_to("x\x1b[31mredylinkzq") == 0);
 
 		stream.init();
 		joined = "";

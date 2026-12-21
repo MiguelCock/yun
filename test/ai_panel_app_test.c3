@@ -111,9 +111,11 @@ fn void test_ai_panel_app_model_stream_and_quick_diff_apply_undo_reject()
 			if (entry.kind == AiPanelEntryKind.ASSISTANT)
 			{
 				found_assistant = true;
-				assert(entry.text.compare_to("Hello red bold done") == 0);
+				assert(entry.text.contains("\x1b[31m"));
+				String plain = ai::ai_sanitize_strip_ansi(tmem, entry.text);
+				assert(plain.compare_to("Hello red bold done") == 0);
 				assert(!entry.text.contains("<b>"));
-				assert(!entry.text.contains("\x1b"));
+				assert(entry.text.contains("\x1b"));
 			}
 		}
 		assert(found_assistant);
@@ -1018,6 +1020,146 @@ fn void test_ai_panel_app_outside_click_unfocuses_without_consuming()
 		ai_panel_update_focused(&app, 1.0);
 		assert(!panel.focused);
 		assert(!panel.consumed);
+	};
+}
+
+fn void test_ai_panel_app_rich_transcript_layout()
+{
+	@pool()
+	{
+		defer test_support::reset_ui();
+		Theme* t = theme::current();
+		AiRichBuilder b;
+		ai_rich_init(&b, tmem, t, 220.0f, 13.0f, 8.0f);
+		String sample = ai::ai_sanitize_rich_display(
+			tmem,
+			"# Heading\n\n"
+				"Paragraph with **bold**, *italic*, `code`, and [site](https://example.test).\n"
+				"Bad [x](javascript:alert(1))\n"
+				"- item one\n"
+				"1. first ordered\n"
+				"> quoted text\n"
+				"---\n"
+				"```c3\nfn int main() { return 42; }\n```\n"
+				"```diff\n@@ -1 +1 @@\n-old\n+new\n```\n"
+				"\x1b[1;31mANSI bold red\x1b[0m \x1b[48;2;10;20;30mbg\x1b[0m\n"
+				"```\nunclosed streaming fence\n"
+		);
+		ai_rich_build_text(&b, sample, t.panel_text, 13.0f);
+		assert(b.lines.len() > 10);
+		AiRichStyle body_style  = ai_rich_make_style(t, t.panel_text, 13.0f, false, false, null, false, t.panel_bg_alt);
+		RLColor italic_expected = theme::ensure_contrast(t.syn_attribute, t.panel_bg_alt, 4.5f);
+		bool saw_heading        = false;
+		bool saw_bold           = false;
+		bool saw_italic         = false;
+		bool saw_inline_code    = false;
+		bool saw_link           = false;
+		bool saw_blocked        = false;
+		bool saw_bullet         = false;
+		bool saw_ordered        = false;
+		bool saw_quote          = false;
+		bool saw_rule           = false;
+		bool saw_code_highlight = false;
+		bool saw_diff_bg        = false;
+		bool saw_ansi_red       = false;
+		bool saw_ansi_bg        = false;
+		bool saw_unclosed       = false;
+		for (sz li = 0; li < b.lines.len(); li++)
+		{
+			AiRichLine line = b.lines.get(li);
+			if (line.rule) saw_rule = true;
+			if (line.quote_bar) saw_quote = true;
+			usz first            = line.first_span;
+			int code_colors      = 0;
+			RLColor last_code_fg = { };
+			for (usz si = 0; si < line.span_count; si++)
+			{
+				usz index = first + si;
+				if (index >= (usz)b.spans.len()) break;
+				AiRichSpan sp = b.spans.get((sz)index);
+				String text   = sp.text;
+				if (text.contains("Heading") && sp.bold && sp.size > b.base_size) saw_heading = true;
+				if (text.contains("bold") && sp.bold && sp.size <= b.base_size) saw_bold = true;
+				if (text.contains(
+					"italic"
+				) && sp.fg[0]
+					== italic_expected[0] && sp.fg[1]
+						== italic_expected[1] && sp.fg[2] == italic_expected[2]) saw_italic = true;
+				if (text.contains("code") && sp.has_bg) saw_inline_code = true;
+				if (text.contains("site") && sp.underline) saw_link = true;
+				if (text.contains("blocked")) saw_blocked = true;
+				if (line.bullet) saw_bullet = true;
+				if (sp.text.compare_to("1.") == 0 || sp.text.compare_to("1. ") == 0) saw_ordered = true;
+				if (text.contains("quoted")) saw_quote = true;
+				if (text.contains("unclosed")) saw_unclosed = true;
+				if (text.contains("fn") || text.contains("return") || text.contains("42"))
+				{
+					if (last_code_fg[0] != 0
+						&& (sp.fg[0] != last_code_fg[0] || sp.fg[1] != last_code_fg[1]
+							|| sp.fg[2] != last_code_fg[2])) code_colors++;
+					last_code_fg = sp.fg;
+				}
+				if (sp.has_bg && (text.contains(
+					"old"
+				) || text.contains(
+					"new"
+				) || text.contains(
+					"@@"
+				)) && (sp.bg[0] != t.panel_bg[0] || sp.bg[1] != t.panel_bg[1] || sp.bg[2] != t.panel_bg[2]))
+				{
+					saw_diff_bg = true;
+				}
+				if (text.contains(
+					"ANSI"
+				) && sp.bold && (sp.fg[0] != body_style.fg[0] || sp.fg[1] != body_style.fg[1]
+					|| sp.fg[2] != body_style.fg[2])) saw_ansi_red = true;
+				if (text.contains("bg") && sp.has_bg) saw_ansi_bg = true;
+			}
+			if (code_colors > 0) saw_code_highlight = true;
+		}
+		assert(saw_heading && saw_bold && saw_italic && saw_inline_code);
+		assert(saw_link && saw_blocked && saw_bullet && saw_ordered);
+		assert(saw_quote && saw_rule && saw_code_highlight && saw_diff_bg);
+		assert(saw_ansi_red && saw_ansi_bg && saw_unclosed);
+		ai_rich_free(&b);
+
+		AiRichBuilder raw;
+		ai_rich_init(&raw, tmem, t, 400.0f, 13.0f, 8.0f);
+		ai_rich_build_text(&raw, "Streaming [unsafe](javascript:alert(1)) link", t.panel_text, 13.0f);
+		bool raw_blocked = false;
+		bool raw_unsafe  = false;
+		for (sz li = 0; li < raw.lines.len(); li++)
+		{
+			AiRichLine line = raw.lines.get(li);
+			for (usz si = 0; si < line.span_count; si++)
+			{
+				AiRichSpan sp = raw.spans.get((sz)(line.first_span + si));
+				if (sp.text.contains("blocked")) raw_blocked = true;
+				if (sp.text.contains("javascript:")) raw_unsafe = true;
+			}
+		}
+		assert(raw_blocked && !raw_unsafe);
+		ai_rich_free(&raw);
+
+		AiRichBuilder wrap;
+		ai_rich_init(&wrap, tmem, t, 80.0f, 13.0f, 8.0f);
+		ai_rich_build_text(&wrap, "**abcdefghijklmnopqrstuvwxyz** trailing words that wrap", t.panel_text, 13.0f);
+		assert(wrap.lines.len() >= 3);
+		bool saw_styled_wrap = false;
+		for (sz li = 0; li < wrap.lines.len(); li++)
+		{
+			AiRichLine line = wrap.lines.get(li);
+			usz cols        = 0;
+			for (usz si = 0; si < line.span_count; si++)
+			{
+				AiRichSpan sp = wrap.spans.get((sz)(line.first_span + si));
+				cols += ai_rich_columns(sp.text);
+				if (sp.text.contains("abc") && sp.bold) saw_styled_wrap = true;
+			}
+			assert(cols <= 11);
+		}
+		assert(saw_styled_wrap);
+		ai_rich_free(&wrap);
 	};
 }
 

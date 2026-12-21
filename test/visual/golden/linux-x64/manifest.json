@@ -65,6 +65,7 @@
     { "name": "ai-slash-menu", "index": 57, "image": "ai-slash-menu.png", "snapshot": "snapshots/ai-slash-menu.json" },
     { "name": "ai-context-menu", "index": 58, "image": "ai-context-menu.png", "snapshot": "snapshots/ai-context-menu.json" },
     { "name": "ai-focus-resize", "index": 59, "image": "ai-focus-resize.png", "snapshot": "snapshots/ai-focus-resize.json" },
-    { "name": "ai-model-picker", "index": 60, "image": "ai-model-picker.png", "snapshot": "snapshots/ai-model-picker.json" }
+    { "name": "ai-model-picker", "index": 60, "image": "ai-model-picker.png", "snapshot": "snapshots/ai-model-picker.json" },
+    { "name": "ai-rich-transcript", "index": 61, "image": "ai-rich-transcript.png", "snapshot": "snapshots/ai-rich-transcript.json" }
   ]
 }

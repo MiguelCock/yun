@@ -220,6 +220,8 @@ fn void ai_sanitizer_feed(AiSanitizer* self, Allocator allocator, String chunk, 
 			if (c == '[')
 			{
 				self.state = AiSanitizeEscape.CSI;
+				self.csi_len = 0;
+				self.csi_overflow = false;
 			}
 			else if (c == ']')
 			{
@@ -240,7 +242,32 @@ fn void ai_sanitizer_feed(AiSanitizer* self, Allocator allocator, String chunk, 
 		{
 			int b = (int)c & 0xFF;
 			i++;
-			if (b >= 0x40 && b <= 0x7E) self.state = AiSanitizeEscape.NONE;
+			if (b >= 0x40 && b <= 0x7E)
+			{
+				if (b == 'm' && !self.csi_overflow)
+				{
+					String params = (String)self.csi[0:self.csi_len];
+					if (ai_sanitize_sgr_params_valid(params))
+					{
+						out.append_char(0x1B);
+						out.append_char('[');
+						if (self.csi_len > 0) out.append_bytes(params);
+						out.append_char('m');
+					}
+				}
+				self.state = AiSanitizeEscape.NONE;
+				self.csi_len = 0;
+				self.csi_overflow = false;
+			}
+			else if (self.csi_len < AI_SANITIZE_MAX_SGR_BYTES)
+			{
+				self.csi[self.csi_len] = c;
+				self.csi_len++;
+			}
+			else
+			{
+				self.csi_overflow = true;
+			}
 			continue;
 		}
 		if (self.state == AiSanitizeEscape.OSC)

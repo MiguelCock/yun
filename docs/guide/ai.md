@@ -462,22 +462,30 @@ Decisions map strictly to offered option IDs:
 
 Model/agent output is treated as untrusted display data and is never executed:
 
-- The transcript renders a sanitized plain-text fallback with the theme tokens
-  (no HTML rendering, no script execution, no Markdown auto-links or remote
-  resource/image loading).
-- Display sanitization removes ANSI/terminal escape sequences (CSI, OSC,
-  string/DCS/SOS sequences, C0/C1 controls; CR/CRLF normalized, tabs expanded),
-  strips raw HTML tags and script/style block contents, removes bidi/hidden
-  controls (U+200B–200F, U+202A–202E, U+2060–206F, U+061C, U+FEFF,
-  U+FFF9–FFFB), neutralizes dangerous links/schemes (`javascript:`,
+- The transcript renders safe rich text using theme tokens: Markdown headings,
+  bold, italic, inline code, lists, blockquotes, horizontal rules, safe inert
+  links (`label (url)`), fenced code blocks syntax-highlighted with Yun's
+  existing language/highlight roles (colored `diff`/`patch` blocks show
+  headers, hunks, and add/remove lines), and validated ANSI SGR colors/attributes
+  from tool/agent output. There is no HTML rendering, script execution,
+  Markdown auto-linking, remote image/resource loading, or link click action.
+- Display sanitization strips terminal sequences except validated safe SGR in
+  entry text (CSI/OSC/string/DCS/SOS, C0/C1 controls; CR/CRLF normalized, tabs
+  expanded), strips raw HTML tags and script/style block contents, removes
+  bidi/hidden controls (U+200B–200F, U+202A–202E, U+2060–206F, U+061C,
+  U+FEFF, U+FFF9–FFFB), neutralizes dangerous links/schemes (`javascript:`,
   `vbscript:`, `file:`, `jar:`, `blob:`, `data:`), converts Markdown images to
-  `[image: alt]`, shows safe links as inert `label (url)` text and unsafe links
-  as `[blocked link]`, drops invalid UTF-8/control bytes, and caps lines at
-  2048 bytes with `...`. Streaming sanitization is stateful across chunk
-  boundaries (split escape/HTML sequences), and finalized entries are
+  `[image: alt]`, shows safe links as inert styled `label (url)` text and unsafe
+  links as `label ([blocked link])`, drops invalid UTF-8/control bytes, and
+  caps lines at 2048 bytes with `...` without splitting an escape sequence.
+  Plain metadata/labels still use the escape-stripping sanitizer. Streaming
+  sanitization is stateful across chunk boundaries (split escape/HTML sequences
+  and CSI parameters), preserves only validated SGR, and finalized entries are
   re-sanitized. Raw assistant text used only for proposal parsing is
   control-sanitized without stripping code/HTML characters needed for valid
-  files.
+  files. Copy transcript/copy last message strips ANSI to readable plain text.
+  Styled spans wrap within the panel preserving their formatting, and scrolling
+  clips by line height.
 - Secret redaction (`ai_redact_text` / service secret redaction) is applied to
   transcript entries, tool metadata, errors, status, usage cost strings, and
   prompts/status; secret values are never logged or stored in config. Tool
@@ -557,7 +565,10 @@ agent (`test/input/ai_panel_fixture/bin/fake-acp`) and snapshots semantic
 `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
 `ai_inline_fake_curl.sh` exercises explicit trigger/ghost/reject/Tab/word
 accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
-`ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and
-`ai-focus-resize` cover inline ghost text, streaming chat, a permission card,
-multi-file diff preview, slash autocomplete, panel context menus, and the
-focus-mode panel inset (61 total visual states with `ai-model-picker`).
+`ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
+`ai-focus-resize`, `ai-model-picker`, and `ai-rich-transcript` cover inline
+ghost text, streaming chat, a permission card, multi-file diff preview, slash
+autocomplete, panel context menus, the focus-mode panel inset, the searchable
+model chooser, and rich Markdown/ANSI code/diff transcript formatting (62 total
+visual states). The deterministic fake ACP reply also includes Markdown and SGR
+output.
