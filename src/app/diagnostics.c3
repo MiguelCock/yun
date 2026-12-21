@@ -25,7 +25,7 @@ macro void @draw_diagnostics(s)
 					(long)s.project.awake_count,
 					(long)s.project.asleep_count
 				);
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					s.font,
 					counter.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(54) },
@@ -40,7 +40,7 @@ macro void @draw_diagnostics(s)
 					(long)s.project.stat_hidden_cards,
 					(long)s.project.stat_culled_cards
 				);
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					s.font,
 					cards_stat.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(94) },
@@ -56,7 +56,7 @@ macro void @draw_diagnostics(s)
 					s.prof_draw,
 					s.prof_scan
 				);
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					s.font,
 					perf.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(74) },

@@ -14,9 +14,12 @@ import yun::editor_test_helpers;
 import yun::highlight;
 import yun::input;
 import yun::keymap;
+import yun::context;
 import yun::language;
 import yun::lsp;
 import yun::markdown;
+import yun::menu;
+import yun::notify;
 import yun::settings;
 import yun::skin;
 import yun::test_support;
@@ -3458,6 +3461,130 @@ fn void test_group_drop_into_folder_preserves_offsets_and_selection()
 		assert(p.cards[ib].rect.x - p.cards[ia].rect.x == 120.0f);
 		assert(p.cards[ib].rect.y - p.cards[ia].rect.y == 40.0f);
 		assert(p.selected == ia && p.selection_count() == 2 && p.is_card_selected(ib));
+		p.destroy();
+	};
+}
+
+fn void test_drag_pointer_targets_empty_folder_and_moves_out_to_root()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-drag-empty-folder");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path empty  = tmp.make_dir(tmem, "empty");
+		Path sub    = tmp.make_dir(tmem, "sub");
+		Path a_file = tmp.write_text(tmem, "a.c3", "a");
+		Path b_file = tmp.write_text(tmem, "sub/b.c3", "b");
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int empty_folder = p.add_folder((String)empty, ROOT_FOLDER);
+		int sub_folder   = p.add_folder((String)sub, ROOT_FOLDER);
+		p.folders[empty_folder].bounds = { .x = 40.0f, .y = 40.0f, .width = 60.0f, .height = 60.0f };
+		p.folders[empty_folder].bounds_valid = true;
+		p.folders[empty_folder].collapsed = false;
+		p.folders[sub_folder].bounds = { .x = 500.0f, .y = 500.0f, .width = 80.0f, .height = 80.0f };
+		p.folders[sub_folder].bounds_valid = true;
+		p.folders[sub_folder].collapsed = false;
+		int ia = p.append_card((String)a_file, { 0.0f, 0.0f });
+		int ib = p.append_card((String)b_file, { 0.0f, 0.0f });
+		p.cards[ia].rect = { .x = 0.0f, .y = 0.0f, .width = 200.0f, .height = 100.0f };
+		p.cards[ib].rect = { .x = 520.0f, .y = 520.0f, .width = 200.0f, .height = 100.0f };
+		p.select_card(ia);
+		p.begin_card_drag(ia, { 0.0f, 0.0f });
+		p.update_card_drag({ 60.0f, 60.0f }, 0.0f);
+		assert(p.drag_drop_target == empty_folder);
+		p.finish_card_drag();
+		assert(p.cards[ia].folder == empty_folder);
+		assert(((String)p.cards[ia].path).compare_to((String)tmp.child(tmem, "empty/a.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "empty/a.c3")) && !path::exists(a_file));
+		assert(p.folders[empty_folder].card_count == 1);
+		assert(p.drag_drop_bounds.len() == 0 && p.drag_drop_target == ROOT_FOLDER);
+
+		p.select_card(ib);
+		p.begin_card_drag(ib, { 520.0f, 520.0f });
+		p.update_card_drag({ 300.0f, 300.0f }, 0.0f);
+		assert(p.drag_drop_target == ROOT_FOLDER);
+		p.finish_card_drag();
+		assert(p.cards[ib].folder == ROOT_FOLDER);
+		assert(((String)p.cards[ib].path).compare_to((String)tmp.child(tmem, "b.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "b.c3")) && !path::exists(b_file));
+		assert(p.folders[sub_folder].card_count == 0);
+		p.destroy();
+	};
+}
+
+fn void test_context_actions_move_cards_to_parent_and_root()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-context-moves");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path dir    = tmp.path;
+		Path nested = tmp.make_dir(tmem, "nested");
+		Path deep   = tmp.make_dir(tmem, "nested/deep");
+		Path file   = tmp.write_text(tmem, "nested/deep/a.c3", "a");
+		Project p;
+		test_support::init_project(&p, tmem, dir);
+		int nested_folder = p.add_folder((String)nested, ROOT_FOLDER);
+		int deep_folder   = p.add_folder((String)deep, nested_folder);
+		assert(nested_folder >= 0 && deep_folder >= 0);
+		int card = p.append_card((String)file, { 0.0f, 0.0f });
+		assert(card >= 0 && p.cards[card].folder == deep_folder);
+		p.select_card(card);
+
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		menu::Menu menu;
+		menu.init(tmem);
+		defer menu.destroy();
+		keymap::Keymap keymap = { };
+		bool project_open     = true;
+		canvas::Canvas canvas = { };
+		canvas.camera = { .offset = { 0.0f, 0.0f }, .zoom = 1.0f };
+		App app = {
+			.project = &p,
+			.canvas = &canvas,
+			.notifier = &notifier,
+			.context_menu = &menu,
+			.project_open = &project_open,
+			.keymap = &keymap,
+		};
+		yun::open_context_menu(&app, context::ContextTarget.CARD, card, -1, { 100.0f, 100.0f }, -1);
+		assert(menu.open);
+		bool root_item   = false;
+		bool parent_item = false;
+		for (usz i = 0; i < app.context_item_count; i++)
+		{
+			if (app.context_items[i].action == context::ContextAction.MOVE_TO_ROOT
+				&& app.context_items[i].label.compare_to(
+				"Move to Root"
+			) == 0) root_item = true;
+			if (app.context_items[i].action == context::ContextAction.MOVE_TO_PARENT_FOLDER
+				&& app.context_items[i].label.compare_to(
+				"Move to Parent Folder"
+			) == 0) parent_item = true;
+		}
+		assert(root_item && parent_item);
+		assert(menu.rows() == (int)app.context_item_count);
+
+		yun::run_context_action(&app, context::ContextAction.MOVE_TO_PARENT_FOLDER, 0);
+		assert(p.cards[card].folder == nested_folder);
+		assert(((String)p.cards[card].path).compare_to((String)tmp.child(tmem, "nested/a.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "nested/a.c3")) && !path::exists(file));
+
+		yun::run_context_action(&app, context::ContextAction.MOVE_TO_ROOT, 0);
+		assert(p.cards[card].folder == ROOT_FOLDER);
+		assert(((String)p.cards[card].path).compare_to((String)tmp.child(tmem, "a.c3")) == 0);
+		assert(path::exists(tmp.child(tmem, "a.c3")));
+
+		yun::open_context_menu(&app, context::ContextTarget.CARD, card, -1, { 100.0f, 100.0f }, -1);
+		for (usz i = 0; i < app.context_item_count; i++)
+		{
+			assert(app.context_items[i].action != context::ContextAction.MOVE_TO_ROOT);
+			assert(app.context_items[i].action != context::ContextAction.MOVE_TO_PARENT_FOLDER);
+		}
 		p.destroy();
 	};
 }

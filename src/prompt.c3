@@ -170,7 +170,7 @@ fn void Prompt.draw(&self, RLFont font)
 		String title = ui::elide_text(font, self.title, text_size, panel.width - pad * 2.0f);
 		if (title.len > 0)
 		{
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				font,
 				title.zstr_tcopy(),
 				{ panel.x + pad, panel.y + (float)ui::px(8) },

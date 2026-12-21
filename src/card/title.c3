@@ -18,7 +18,7 @@ fn Rect card_title_rect(Rect r)
 }
 
 const float CARD_TITLE_BUTTON_MIN  = 10.0f;
-const float CARD_TITLE_ICON_SIZE   = 18.0f;
+const float CARD_TITLE_ICON_SIZE   = 20.0f;
 const float CARD_TITLE_PAD         = 10.0f;
 const float CARD_TITLE_GAP         = 5.0f;
 const float CARD_TITLE_DOT_SIZE    = 8.0f;

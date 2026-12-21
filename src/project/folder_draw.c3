@@ -152,6 +152,25 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		}
 	}
 	String name = rl::get_file_name((ZString)cluster.path.ptr).str_view();
+	if (cluster.card_count == 0 && !cluster.collapsed && zoom >= CLUSTER_TEXT_MIN_ZOOM && g.body.width > ui::pxf(
+		40.0f
+	) && g.body.height > ui::pxf(18.0f))
+	{
+		float size  = (float)ui::tpx(13);
+		String hint = ui::elide_text(ui::font(), "Empty - drop files here", size, g.body.width - ui::pxf(16.0f));
+		if (hint.len > 0)
+		{
+			float w = ui::measure_text(ui::font(), hint, size);
+			ui::text_draw(
+				ui::font(),
+				hint,
+				g.body.x + (g.body.width - w) * 0.5f,
+				g.body.y + (g.body.height - size) * 0.5f,
+				size,
+				theme::with_alpha(look.text, 150)
+			);
+		}
+	}
 	draw_folder_header(g.header, name, cluster.card_count, cluster.collapsed, look, zoom);
 }
 

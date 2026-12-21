@@ -86,7 +86,7 @@ fn void FileCard.draw(
 				if (shown.len > 0)
 				{
 					float name_y = layout.label.y + (layout.label.height - text_size) * 0.5f;
-					rl::draw_text_ex(
+					ui::text_draw_ex(
 						ui::font(),
 						shown.zstr_tcopy(),
 						{ layout.label.x, name_y },
@@ -118,7 +118,7 @@ fn void FileCard.draw(
 		if (badge_size > 0.0f)
 		{
 			float badge_w = ui::measure_text(ui::font(), ((ZString)&badge_label[0]).str_view(), badge_size);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				(ZString)&badge_label[0],
 				{
@@ -224,7 +224,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 				if (shown.len > 0)
 				{
 					float name_y = layout.label.y + (layout.label.height - text_size) * 0.5f;
-					rl::draw_text_ex(font, shown.zstr_tcopy(), { layout.label.x, name_y }, text_size, 0.0f, look.text);
+					ui::text_draw_ex(font, shown.zstr_tcopy(), { layout.label.x, name_y }, text_size, 0.0f, look.text);
 				}
 			}
 		};
@@ -243,7 +243,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 		if (badge_size > 0.0f)
 		{
 			float badge_w = ui::measure_text(font, ((ZString)&badge_label[0]).str_view(), badge_size);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				font,
 				(ZString)&badge_label[0],
 				{

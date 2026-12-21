@@ -12,6 +12,37 @@ import yun::notify;
 import yun::project;
 import yun::prompt;
 
+fn void move_context_cards_to(App* app, int target_folder)
+{
+	project::Project* project = app.project;
+	if (app.context_card < 0 || app.context_card >= (int)project.cards.len()) return;
+	bool ok = false;
+	if (project.is_card_selected(app.context_card))
+	{
+		ok = project.move_selection_to_folder(target_folder);
+	}
+	else
+	{
+		ok = project.move_card_to_folder(app.context_card, target_folder);
+	}
+	if (!ok)
+	{
+		app.notifier.push("Could not move to folder");
+		return;
+	}
+	if (target_folder >= 0 && target_folder < (int)project.folders.len())
+	{
+		if (project.folders[target_folder].collapsed) project.toggle_collapse(target_folder);
+		String path = (String)project.folders[target_folder].path;
+		String name = rl::get_file_name((ZString)path.ptr).str_view();
+		if (name.len > 0) app.notifier.push(string::format(tmem, "Moved to %s", name));
+	}
+	else
+	{
+		app.notifier.push("Moved to project root");
+	}
+}
+
 <* Executes a selected context-menu action against the App state. *>
 fn void run_context_action(App* app, context::ContextAction action, int chosen)
 {
@@ -203,6 +234,21 @@ fn void run_context_action(App* app, context::ContextAction action, int chosen)
 		case context::ContextAction.EXIT_FOCUS:
 			run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
 			break;
+		case context::ContextAction.MOVE_TO_ROOT:
+			move_context_cards_to(app, project::ROOT_FOLDER);
+			break;
+		case context::ContextAction.MOVE_TO_PARENT_FOLDER:
+			{
+				if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
+				{
+					int folder = project.cards[app.context_card].folder;
+					if (folder >= 0 && folder < (int)project.folders.len())
+					{
+						move_context_cards_to(app, project.folders[folder].parent);
+					}
+				}
+				break;
+			}
 		case context::ContextAction.MOD_ITEM:
 			{
 				(void)app.mods.run_menu_item(app.context_items[chosen].index);

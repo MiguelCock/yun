@@ -92,7 +92,7 @@ fn void draw_label(RLFont font, String text, float x, float y, float size, RLCol
 	if (text.len == 0) return;
 	@pool()
 	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
+		ui::text_draw_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
 	};
 }
 

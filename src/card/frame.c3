@@ -32,7 +32,7 @@ fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool h
 	{
 		ui::rounded_rect(button, zoom > 0.0f ? ui::row_radius() / zoom : ui::row_radius(), card_ui_hover());
 	}
-	float size = math::min(ui::pxf(16.0f), math::min(button.width, button.height) * 0.7f);
+	float size = math::min(icons::icon_size(18), math::min(button.width, button.height) * 0.84f);
 	if (size <= 0.0f) return;
 	icons::draw(
 		icon,

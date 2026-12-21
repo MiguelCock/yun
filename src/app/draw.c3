@@ -76,9 +76,11 @@ macro void @draw_frame(s)
 			);
 			s.project.draw_folder_fronts(s.canvas.camera);
 			if (imports::draw_on_top()) s.import_index.draw(&s.project, s.canvas.camera, s.font);
+			s.project.draw_drop_target(s.canvas.camera);
 		}
 		s.project.draw_marquee(s.canvas.camera);
 	};
+	s.project.draw_drop_target_label(s.canvas.camera, s.font);
 	if (!focus_active && s.ui_mode == UiMode.MOVE && s.canvas.camera_mode == canvas::CameraMode.FREE && !s.palette.open
 		&& !s.settings_panel.open
 		&& !s.browser.open
@@ -103,7 +105,7 @@ macro void @draw_frame(s)
 		@pool()
 		{
 			String label = string::format(tmem, "Font %d", (long)s.font_size);
-			float width  = rl::measure_text_ex(s.font, label.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
+			float width  = ui::measure_text_ex(s.font, label.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
 			Rect content = topbar::content_rect();
 			Rect panel = {
 				.x = content.x + content.width / 2.0f - (width + (float)ui::px(24)) / 2.0f,
@@ -112,7 +114,7 @@ macro void @draw_frame(s)
 				.height = (float)ui::px(30),
 			};
 			ui::panel(panel, theme::current().panel_bg_alt, theme::current().panel_border);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				s.font,
 				label.zstr_tcopy(),
 				{ panel.x + (float)ui::px(12), panel.y + (float)ui::px(7) },

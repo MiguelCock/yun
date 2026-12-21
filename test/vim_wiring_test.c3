@@ -118,6 +118,48 @@ fn void test_vim_command_write_path_and_dirty_quit()
 	};
 }
 
+fn void test_vim_quit_clean_normal_card_exits_edit_mode()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "vim-quit-normal");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file_path = tmp.write_text(tmem, "clean.txt", "clean");
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		defer p.destroy();
+		int index = p.append_card((String)file_path, { 0.0f, 0.0f });
+		editor::ensure_buffer(&p.cards[index], p.allocator);
+		p.focus(index);
+		p.editing = true;
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		UiMode mode       = UiMode.EDIT;
+		UiMode saved_mode = UiMode.MOVE;
+		int grace         = 2;
+		App app = {
+			.project = &p,
+			.notifier = &notifier,
+			.ui_mode = &mode,
+			.focus_saved_mode = &saved_mode,
+			.edit_grace_frames = &grace,
+		};
+		vim_command::CommandLine line;
+		line.init(mem);
+		defer line.destroy();
+		line.show();
+		line.set_text("q");
+		run_vim_command(&app, &line);
+		assert(p.cards[index].buffer == null);
+		assert(p.focused == -1);
+		assert(mode == UiMode.MOVE);
+		assert(grace == 0);
+		assert(!line.open);
+	};
+}
+
 fn void test_vim_search_sync_and_repeat()
 {
 	@pool()

@@ -21,6 +21,7 @@ fn int main(String[] args)
 	rl::set_config_flags(window_flags);
 	rl::init_window(VISUAL_WINDOW_WIDTH, VISUAL_WINDOW_HEIGHT, "Yun");
 	defer rl::close_window();
+	defer ui::clear_font_cache();
 	rl::set_target_fps(60);
 	rl::set_exit_key(rl::RLKeyboardKey.NONE);
 
@@ -126,6 +127,7 @@ fn int main(String[] args)
 	s.keymap.init(mem);
 
 	s.fonts.init(mem);
+	ui::configure_fonts(&s.fonts, "JetBrains Mono");
 
 	icons::init(mem);
 	settings::set_font_options(s.fonts.labels());

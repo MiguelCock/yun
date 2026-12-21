@@ -453,12 +453,8 @@ fn void apply_settings(
 	}
 	if (reload_ui)
 	{
-		rl::unload_font(*ui_font);
-		*ui_font = load_editor_font(
-			fonts,
-			config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY),
-			ui::atlas_px(*ui_size)
-		);
+		String family = config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY);
+		ui::configure_fonts(fonts, family);
 		ui::set_font(*ui_font, *ui_size);
 	}
 
@@ -466,7 +462,9 @@ fn void apply_settings(
 	if (reload_editor)
 	{
 		String family = config.settings.get_string(settings::SettingId.EDITOR_FONT_FAMILY);
-		reload_editor_font(fonts, editor_font, ui::atlas_px(*font_size), draw_size, family, metrics);
+		int atlas     = (int)math::round(draw_size * ui::render_scale());
+		if (atlas < 1) atlas = 1;
+		reload_editor_font(fonts, editor_font, atlas, draw_size, family, metrics);
 	}
 	else if (metrics_changed)
 	{
@@ -538,7 +536,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 			(long)job.scanned_dirs,
 			(long)job.entries.len()
 		);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			title.zstr_tcopy(),
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(20) },
@@ -546,7 +544,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 			0.0f,
 			theme::current().loading_title
 		);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			status.zstr_tcopy(),
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(48) },
@@ -556,7 +554,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 		);
 		if (job.phase == project::OpenPhase.SCAN)
 		{
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				font,
 				"Esc to cancel",
 				{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(70) },
@@ -586,11 +584,7 @@ fn void push_keymap_warnings(keymap::Keymap* keymap, notify::Notifier* notifier)
 
 fn RLFont finish_font(RLFont font)
 {
-	if (font.texture.id > 0)
-	{
-		rl::gen_texture_mipmaps(&font.texture);
-		font.texture.set_filter(RLTextureFilter.TRILINEAR);
-	}
+	if (font.texture.id > 0) font.texture.set_filter(RLTextureFilter.POINT);
 	return font;
 }
 
@@ -750,16 +744,17 @@ fn void update_dpi(
 	*last_layout_scale = layout_scale;
 	ui::set_dpi(font_scale, layout_scale);
 
-	int atlas = ui::atlas_px(ui_size);
-	rl::unload_font(*ui_font);
-	*ui_font = load_editor_font(fonts, config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY), atlas);
+	ui::configure_fonts(fonts, config.settings.get_string(settings::SettingId.APP_UI_FONT_FAMILY));
 	ui::set_font(*ui_font, ui_size);
 
+	float draw_size = (float)ui::draw_px(font_size);
+	int atlas       = (int)math::round(draw_size * ui::render_scale());
+	if (atlas < 1) atlas = 1;
 	reload_editor_font(
 		fonts,
 		editor_font,
-		ui::atlas_px(font_size),
-		(float)ui::draw_px(font_size),
+		atlas,
+		draw_size,
 		config.settings.get_string(settings::SettingId.EDITOR_FONT_FAMILY),
 		metrics
 	);

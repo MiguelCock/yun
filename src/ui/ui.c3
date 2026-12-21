@@ -1,18 +1,35 @@
 module yun::ui;
 
 import raylib6::rl;
+import std::io::file;
 import std::math;
+import yun::fonts;
 import yun::style;
 import yun::theme;
 
-const int BASE_SIZE = 16;
+const int BASE_SIZE          = 16;
+const int MAX_UI_FONT_CACHE  = 64;
+const String UI_BUNDLED_FONT = "assets/fonts/JetBrainsMono-Regular.ttf";
+
+struct UiFontCacheEntry
+{
+	RLFont font;
+	int px;
+}
 
 RLFont g_font;
-int g_size            = BASE_SIZE;
-float g_layout_scale  = 1.0f;
-float g_font_scale    = 1.0f;
-float g_ui_scale      = 1.0f;
-float g_corner_radius = 6.0f;
+int g_size                  = BASE_SIZE;
+float g_layout_scale        = 1.0f;
+float g_font_scale          = 1.0f;
+float g_ui_scale            = 1.0f;
+float g_render_scale        = 1.0f;
+float g_corner_radius       = 6.0f;
+UiFontCacheEntry[MAX_UI_FONT_CACHE] g_ui_font_cache;
+int g_ui_font_cache_count   = 0;
+bool g_ui_font_cache_active = false;
+fonts::Fonts* g_ui_font_source;
+char[128] g_ui_font_family;
+int g_ui_font_family_len    = 0;
 
 fn void set_font(RLFont font, int size)
 {
@@ -20,8 +37,121 @@ fn void set_font(RLFont font, int size)
 	g_size = size > 0 ? size : BASE_SIZE;
 }
 
+fn void clear_font_cache()
+{
+	for (int i = 0; i < g_ui_font_cache_count; i++)
+	{
+		if (g_ui_font_cache[i].font.texture.id > 0) rl::unload_font(g_ui_font_cache[i].font);
+		g_ui_font_cache[i] = { };
+	}
+	g_ui_font_cache_count = 0;
+}
+
+fn void configure_fonts(fonts::Fonts* source, String family)
+{
+	clear_font_cache();
+	g_ui_font_source = source;
+	g_ui_font_family_len = 0;
+	int limit = family.len < 127 ? (int)family.len : 127;
+	for (int i = 0; i < limit; i++) g_ui_font_family[i] = family[i];
+	g_ui_font_family_len = limit;
+	g_ui_font_cache_active = true;
+}
+
+fn RLFont load_cached_font(int px)
+{
+	for (int i = 0; i < g_ui_font_cache_count; i++)
+	{
+		if (g_ui_font_cache[i].px == px) return g_ui_font_cache[i].font;
+	}
+	if (g_ui_font_cache_count >= MAX_UI_FONT_CACHE) clear_font_cache();
+	RLFont font   = { };
+	String family = (String)g_ui_font_family[0:g_ui_font_family_len];
+	String path   = "";
+	if (g_ui_font_source != null && family.len > 0 && family.compare_to("JetBrains Mono") != 0)
+	{
+		path = g_ui_font_source.path_for(family);
+	}
+	if (path.len > 0 && file::exists(path))
+	{
+		@pool()
+		{
+			ZString zpath = path.zstr_tcopy();
+			font = rl::load_font_ex(zpath, px, null, 0);
+		};
+	}
+	else
+	{
+		if (file::exists(UI_BUNDLED_FONT))
+		{
+			font = rl::load_font_ex(UI_BUNDLED_FONT, px, null, 0);
+		}
+		else
+		{
+			@pool()
+			{
+				String exe    = rl::get_application_directory().str_view();
+				String joined = string::format(tmem, "%s%s", exe, UI_BUNDLED_FONT);
+				font = file::exists(joined)
+					? rl::load_font_ex(joined.zstr_tcopy(), px, null, 0)
+					: rl::load_font_ex(UI_BUNDLED_FONT, px, null, 0);
+			};
+		}
+	}
+	if (font.texture.id > 0) font.texture.set_filter(RLTextureFilter.POINT);
+	g_ui_font_cache[g_ui_font_cache_count] = { .font = font, .px = px };
+	g_ui_font_cache_count++;
+	return font;
+}
+
+fn int physical_text_px(float size)
+{
+	if (size <= 0.0f) return 0;
+	int px = (int)math::round(size * g_render_scale);
+	return px < 1 ? 1 : px;
+}
+
+
+fn float render_scale()
+{
+	return g_render_scale;
+}
+
+fn bool is_ui_font(RLFont font)
+{
+	return g_font.texture.id > 0 && font.texture.id == g_font.texture.id;
+}
+
+fn void text_draw_ex(RLFont font, ZString text, RLVector2 position, float size, float rotation, RLColor color)
+{
+	if (!text) return;
+	if (g_ui_font_cache_active && size > 0.0f && is_ui_font(font))
+	{
+		int px = physical_text_px(size);
+		rl::draw_text_ex(load_cached_font(px), text, position, (float)px / g_render_scale, rotation, color);
+		return;
+	}
+	rl::draw_text_ex(font, text, position, size, rotation, color);
+}
+
+fn RLVector2 measure_text_ex(RLFont font, ZString text, float size, float spacing)
+{
+	if (!text) return { 0.0f, 0.0f };
+	if (g_ui_font_cache_active && size > 0.0f && is_ui_font(font))
+	{
+		int px = physical_text_px(size);
+		return rl::measure_text_ex(load_cached_font(px), text, (float)px / g_render_scale, spacing);
+	}
+	return rl::measure_text_ex(font, text, size, spacing);
+}
+
 fn void reset()
 {
+	clear_font_cache();
+	g_ui_font_cache_active = false;
+	g_ui_font_source = null;
+	g_ui_font_family_len = 0;
+	g_render_scale = 1.0f;
 	g_font = (RLFont) { };
 	g_size = BASE_SIZE;
 	g_layout_scale = 1.0f;
@@ -46,7 +176,7 @@ fn float measure_text(RLFont font, String text, float size)
 	float width = 0.0f;
 	@pool()
 	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
+		width = measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
 	};
 	return width;
 }
@@ -93,6 +223,8 @@ fn void set_dpi(float font_scale, float layout_scale)
 {
 	g_font_scale = font_scale >= 1.0f ? font_scale : 1.0f;
 	g_layout_scale = layout_scale >= 1.0f ? layout_scale : 1.0f;
+	g_render_scale = g_layout_scale > 0.0f ? g_font_scale / g_layout_scale : 1.0f;
+	if (g_render_scale < 1.0f) g_render_scale = 1.0f;
 }
 
 fn float font_scale()
@@ -432,13 +564,13 @@ fn void empty_state_styled(RLFont font, Rect area, String title, String hint, RL
 	@pool()
 	{
 		ZString title_z = title.zstr_tcopy();
-		float title_w   = rl::measure_text_ex(font, title_z, title_size, 0.0f)[0];
-		rl::draw_text_ex(font, title_z, { area.x + (area.width - title_w) * 0.5f, y }, title_size, 0.0f, title_color);
+		float title_w   = ui::measure_text_ex(font, title_z, title_size, 0.0f)[0];
+		ui::text_draw_ex(font, title_z, { area.x + (area.width - title_w) * 0.5f, y }, title_size, 0.0f, title_color);
 		if (hint.len > 0)
 		{
 			ZString hint_z = hint.zstr_tcopy();
-			float hint_w   = rl::measure_text_ex(font, hint_z, hint_size, 0.0f)[0];
-			rl::draw_text_ex(
+			float hint_w   = ui::measure_text_ex(font, hint_z, hint_size, 0.0f)[0];
+			ui::text_draw_ex(
 				font,
 				hint_z,
 				{ area.x + (area.width - hint_w) * 0.5f, y + title_size + gap },

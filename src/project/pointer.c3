@@ -128,6 +128,12 @@ fn void Project.begin_card_drag(&self, int index, RLVector2 world)
 	self.drag_index = index;
 	self.drag_card = true;
 	self.drag_world = world;
+	self.drag_drop_bounds.clear();
+	for (sz i = 0; i < self.folders.len(); i++)
+	{
+		self.drag_drop_bounds.push(self.cluster_visual_bounds((int)i));
+	}
+	self.drag_drop_target = ROOT_FOLDER;
 	self.drag_origin_world = world;
 	self.drag_origin_rect = self.cards[index].rect;
 	self.drag_card_moved = false;
@@ -204,6 +210,27 @@ fn void Project.update_card_drag(&self, RLVector2 world, float step)
 		}
 	}
 	self.drag_world = world;
+	self.drag_drop_target = self.folder_at_drag(world);
+}
+
+fn int Project.folder_at_drag(&self, RLVector2 world)
+{
+	if (self.focus_card >= 0) return ROOT_FOLDER;
+	int best     = ROOT_FOLDER;
+	usz best_len = 0;
+	for (sz i = 0; i < self.folders.len() && i < self.drag_drop_bounds.len(); i++)
+	{
+		if (!self.cluster_visible((int)i)) continue;
+		Rect r = self.drag_drop_bounds[i];
+		if (world[0] < r.x || world[0] > r.x + r.width || world[1] < r.y || world[1] > r.y + r.height) continue;
+		String fp = (String)self.folders[i].path;
+		if (fp.len >= best_len)
+		{
+			best = (int)i;
+			best_len = fp.len;
+		}
+	}
+	return best;
 }
 
 fn bool Project.drop_active_selection(&self, int anchor)
@@ -214,18 +241,24 @@ fn bool Project.drop_active_selection(&self, int anchor)
 		return false;
 	}
 	bool moved = true;
+	int target = self.folder_at_drag(self.drag_world);
 	if (self.drag_group.len() > 1)
 	{
-		int target = self.folder_at(self.cards[anchor].center());
 		moved = self.move_selection_to_folder(target);
 	}
 	else
 	{
 		int current = self.folder_for((String)self.cards[anchor].path);
-		int target  = self.folder_at(self.cards[anchor].center());
 		if (target != current) moved = self.move_card_to_folder(anchor, target);
 	}
-	if (!moved) self.drop_failed = true;
+	if (!moved)
+	{
+		self.drop_failed = true;
+	}
+	else if (target >= 0 && target < (int)self.folders.len() && self.folders[target].collapsed)
+	{
+		self.toggle_collapse(target);
+	}
 	return moved;
 }
 
@@ -242,6 +275,8 @@ fn void Project.end_card_drag(&self, bool moved)
 	int anchor = self.drag_index;
 	if (moved) (void)self.drop_active_selection(anchor);
 	self.drag_group.clear();
+	self.drag_drop_bounds.clear();
+	self.drag_drop_target = ROOT_FOLDER;
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
 }
