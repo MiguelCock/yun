@@ -405,6 +405,15 @@ fn void ai_panel_session_set_usage(AiPanelSession* session, Allocator allocator,
 	}
 }
 
+fn bool ai_panel_session_has_usage(AiPanelSession* session)
+{
+	if (!session || !session.has_usage) return false;
+	return session.usage.input_tokens > 0 || session.usage.output_tokens > 0 || session.usage.context_size > 0
+		|| session.usage.cost_currency.len > 0
+		|| session.usage.cost_amount != 0.0
+		|| session.has_duration;
+}
+
 fn String ai_panel_session_usage_text(Allocator allocator, AiPanelSession* session)
 {
 	if (!session || !session.has_usage) return "";

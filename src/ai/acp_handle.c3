@@ -146,6 +146,15 @@ fn void AcpClient.handle_agent_notification(&self, String method, Object* messag
 		}
 		event.generation = self.generation;
 		event.request_id = -1;
+		if (event.kind == AiEventKind.CONFIG_OPTIONS)
+		{
+			acp_config_options_copy(&self.config_options, event.config_options);
+		}
+		else if (event.kind == AiEventKind.AVAILABLE_COMMANDS)
+		{
+			acp_available_commands_copy(&self.available_commands, event.available_commands);
+			ai_str_set(&self.available_commands_session, self.allocator, event.session_id);
+		}
 		if (event.kind == AiEventKind.TOOL_CALL || event.kind == AiEventKind.TOOL_CALL_UPDATE)
 		{
 			AcpToolRawMetadata raw_meta = { };
@@ -415,10 +424,22 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 			String new_session = session_opt;
 			ai_str_set(&self.session_id, self.allocator, new_session);
 			if (new_session.len > 0) new_session.free(self.allocator);
+			AcpConfigOptions* options = acp_parse_result_config_options(self.allocator, result);
+			if (options != null)
+			{
+				acp_config_options_copy(&self.config_options, options);
+			}
+			else
+			{
+				acp_config_options_clear(&self.config_options);
+			}
+			ai_str_clear(&self.available_commands_session, self.allocator);
+			acp_available_commands_clear(&self.available_commands);
 			AiEvent event = ai_event_make(AiEventKind.SESSION_READY);
 			event.request_id = pending.id;
 			event.generation = self.generation;
 			ai_str_set(&event.session_id, self.allocator, self.session_id);
+			event.config_options = options;
 			self.push_event(event);
 		}
 	}
@@ -438,10 +459,50 @@ fn void AcpClient.handle_response(&self, int id, Object* message)
 		else
 		{
 			ai_str_set(&self.session_id, self.allocator, pending.session_id);
+			AcpConfigOptions* options = acp_parse_result_config_options(self.allocator, result);
+			if (options != null)
+			{
+				acp_config_options_copy(&self.config_options, options);
+			}
+			else
+			{
+				acp_config_options_clear(&self.config_options);
+			}
+			ai_str_clear(&self.available_commands_session, self.allocator);
+			acp_available_commands_clear(&self.available_commands);
 			AiEvent event = ai_event_make(AiEventKind.SESSION_READY);
 			event.request_id = pending.id;
 			event.generation = self.generation;
 			ai_str_set(&event.session_id, self.allocator, self.session_id);
+			event.config_options = options;
+			self.push_event(event);
+		}
+	}
+	else if (pending.method.compare_to("session/set_config_option") == 0)
+	{
+		if (!result || !result.is_map() || result.is_null())
+		{
+			self.emit_error_event(
+				pending.id,
+				pending.method,
+				AiErrorKind.PROTOCOL,
+				0,
+				false,
+				"malformed ACP session/set_config_option result"
+			);
+		}
+		else
+		{
+			AcpConfigOptions* options = acp_parse_result_config_options(self.allocator, result);
+			if (options != null)
+			{
+				acp_config_options_copy(&self.config_options, options);
+			}
+			AiEvent event = ai_event_make(AiEventKind.CONFIG_OPTIONS);
+			event.request_id = pending.id;
+			event.generation = self.generation;
+			ai_str_set(&event.session_id, self.allocator, pending.session_id);
+			event.config_options = options;
 			self.push_event(event);
 		}
 	}

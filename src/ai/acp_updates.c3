@@ -306,6 +306,24 @@ fn AcpUpdateStatus acp_parse_session_update(Allocator allocator, Object* params,
 		event.kind = AiEventKind.USAGE;
 		status = acp_parse_usage_update(allocator, update, &event);
 	}
+	else if (variant.compare_to("config_option_update") == 0)
+	{
+		Object* configs = acp_obj_array(update, "configOptions");
+		if (!configs) return AcpUpdateStatus.MALFORMED;
+		event.kind = AiEventKind.CONFIG_OPTIONS;
+		event.config_options = acp_config_options_new(allocator);
+		acp_parse_config_option_list(event.config_options, configs);
+		status = AcpUpdateStatus.OK;
+	}
+	else if (variant.compare_to("available_commands_update") == 0)
+	{
+		Object* available = acp_obj_array(update, "availableCommands");
+		if (!available) return AcpUpdateStatus.MALFORMED;
+		event.kind = AiEventKind.AVAILABLE_COMMANDS;
+		event.available_commands = acp_available_commands_new(allocator);
+		acp_parse_available_command_list(event.available_commands, available);
+		status = AcpUpdateStatus.OK;
+	}
 	else
 	{
 		event.destroy(allocator);

@@ -15,6 +15,85 @@ import yun::project;
 import yun::settings;
 import yun::workspace;
 
+fn void ai_panel_visual_config_options(ai::AiPanel* panel, ai::AiPanelSession* session)
+{
+	ai::AcpConfigOption* model = ai::acp_config_options_add(
+		&session.config_options,
+		"model",
+		"Model",
+		"Active ACP model",
+		"model",
+		"select",
+		"opencode-go/deepseek-v4.1-flash"
+	);
+	if (model != null)
+	{
+		ai::acp_config_option_add_value(
+			model,
+			panel.allocator,
+			"opencode-go/deepseek-v4.1-flash",
+			"DeepSeek V4.1 Flash",
+			"OpenCode Go fast model"
+		);
+		ai::acp_config_option_add_value(
+			model,
+			panel.allocator,
+			"opencode-go/deepseek-v4.1-reasoner",
+			"DeepSeek V4.1 Reasoner",
+			"OpenCode Go reasoning model"
+		);
+		ai::acp_config_option_add_value(
+			model,
+			panel.allocator,
+			"openai/gpt-5-mini",
+			"GPT-5 Mini",
+			"OpenAI compact model"
+		);
+	}
+	ai::AcpConfigOption* effort = ai::acp_config_options_add(
+		&session.config_options,
+		"effort",
+		"Effort",
+		"Reasoning effort",
+		"reasoning",
+		"select",
+		"high"
+	);
+	if (effort != null)
+	{
+		ai::acp_config_option_add_value(effort, panel.allocator, "low", "Low", "Fast responses");
+		ai::acp_config_option_add_value(effort, panel.allocator, "medium", "Medium", "Balanced effort");
+		ai::acp_config_option_add_value(effort, panel.allocator, "high", "High", "Deep reasoning");
+	}
+	ai::AcpConfigOption* mode = ai::acp_config_options_add(
+		&session.config_options,
+		"mode",
+		"Mode",
+		"ACP agent mode",
+		"mode",
+		"select",
+		"build"
+	);
+	if (mode != null)
+	{
+		ai::acp_config_option_add_value(mode, panel.allocator, "build", "Build", "Implement changes");
+		ai::acp_config_option_add_value(mode, panel.allocator, "plan", "Plan", "Plan only");
+	}
+}
+
+fn void ai_panel_visual_commands(ai::AiPanel* panel, ai::AiPanelSession* session)
+{
+	ai::acp_available_commands_add(
+		&session.available_commands,
+		"compact",
+		"Compact the current session context",
+		"[focus]"
+	);
+	ai::acp_available_commands_add(&session.available_commands, "init", "Analyze the project and write guidance", "");
+	ai::acp_available_commands_add(&session.available_commands, "review", "Review the current diff", "[path]");
+	(void)panel;
+}
+
 fn void ai_panel_visual_setup(App* app, int which)
 {
 	if (!app || !app.ai_panel || !app.ai) return;
@@ -31,6 +110,9 @@ fn void ai_panel_visual_setup(App* app, int which)
 	if (!session) return;
 	session.service_epoch = app.ai.runtime_epoch;
 	session.acp_generation = 1;
+	ai::ai_str_set(&session.remote_session_id, panel.allocator, "visual-remote-session");
+	ai_panel_visual_config_options(panel, session);
+	ai_panel_visual_commands(panel, session);
 	ai::ai_panel_session_add_entry(
 		panel.allocator,
 		session,
@@ -49,10 +131,13 @@ fn void ai_panel_visual_setup(App* app, int which)
 		ai::AiPanelEntryKind.ASSISTANT,
 		"### Summary\n\nThe `add` helper returns the sum of two values. Here is a safe patch:\n\n```diff\n--- a/src/demo.c3\n+++ b/src/demo.c3\n@@ -1,3 +1,3 @@\n-fn int add(int a, int b) { return a + b; }\n+fn int add(int a, int b)\n+{\n+\treturn a + b;\n+}\n```\n\nApply the patch after reviewing it."
 	);
-	if (which == 0)
+	if (which == 0 || which == 5)
 	{
-		session.streaming = true;
-		ai::ai_str_set(&session.status, panel.allocator, "Streaming");
+		session.streaming = which == 0;
+		if (which == 0)
+		{
+			ai::ai_str_set(&session.status, panel.allocator, "Streaming");
+		}
 		session.has_usage = true;
 		session.usage.input_tokens = 812;
 		session.usage.output_tokens = 196;
@@ -119,7 +204,7 @@ fn void ai_panel_visual_setup(App* app, int which)
 		session.streaming = true;
 		ai::ai_str_set(&session.status, panel.allocator, "Waiting for permission");
 	}
-	else
+	else if (which == 2)
 	{
 		ai::AiProposal proposal;
 		proposal.init(panel.allocator);
@@ -145,6 +230,23 @@ fn void ai_panel_visual_setup(App* app, int which)
 	}
 	panel.visible = true;
 	panel.focused = true;
+	if (which == 3)
+	{
+		panel.prompt_set("/co");
+		panel.slash_selected = 1;
+		panel.slash_dismissed = false;
+	}
+	else if (which == 4)
+	{
+		panel.prompt_set("Review the parser changes");
+		AiPanelLayout layout = ai_panel_layout(app);
+		panel.context_menu_target = ai::AiPanelMenuTarget.PROMPT;
+		panel.context_menu_session_index = panel.selected_session;
+		panel.context_menu_x = layout.input.x + 8.0f;
+		panel.context_menu_y = layout.input.y - 158.0f;
+		panel.context_menu_selected = 2;
+		panel.context_menu_open = true;
+	}
 }
 
 fn void ai_panel_reset_visual(App* app)

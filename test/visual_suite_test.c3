@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 57);
-		assert(VISUAL_STATE_NAMES.len == 57);
+		assert(VISUAL_STATE_COUNT == 60);
+		assert(VISUAL_STATE_NAMES.len == 60);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -48,6 +48,9 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[54].compare_to("ai-chat-streaming") == 0);
 		assert(VISUAL_STATE_NAMES[55].compare_to("ai-permission") == 0);
 		assert(VISUAL_STATE_NAMES[56].compare_to("ai-diff-preview") == 0);
+		assert(VISUAL_STATE_NAMES[57].compare_to("ai-slash-menu") == 0);
+		assert(VISUAL_STATE_NAMES[58].compare_to("ai-context-menu") == 0);
+		assert(VISUAL_STATE_NAMES[59].compare_to("ai-focus-resize") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);
@@ -192,6 +195,12 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			.ai_permissions = 1,
 			.ai_proposals = 2,
 			.ai_diff_open = true,
+			.ai_slash_open = true,
+			.ai_chooser_open = false,
+			.ai_context_menu_open = true,
+			.ai_renaming = false,
+			.ai_model = "opencode-go/deepseek-v4.1-flash",
+			.ai_variant = "high",
 			.notifications = 2,
 			.focused_dirty = true,
 			.findbar_open = true,
@@ -451,8 +460,46 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 			test_support::fail("visual snapshot missing ai_panel diff_preview");
 			return;
 		}
+		bool? ai_slash        = ai_panel.get_bool("slash_open");
+		bool? ai_chooser      = ai_panel.get_bool("chooser_open");
+		bool? ai_context_menu = ai_panel.get_bool("context_menu_open");
+		bool? ai_renaming     = ai_panel.get_bool("renaming");
+		String? ai_model      = ai_panel.get_string("model");
+		String? ai_variant    = ai_panel.get_string("variant");
+		if (catch err = ai_slash)
+		{
+			test_support::fail("visual snapshot missing ai_panel slash_open");
+			return;
+		}
+		if (catch err = ai_chooser)
+		{
+			test_support::fail("visual snapshot missing ai_panel chooser_open");
+			return;
+		}
+		if (catch err = ai_context_menu)
+		{
+			test_support::fail("visual snapshot missing ai_panel context_menu_open");
+			return;
+		}
+		if (catch err = ai_renaming)
+		{
+			test_support::fail("visual snapshot missing ai_panel renaming");
+			return;
+		}
+		if (catch err = ai_model)
+		{
+			test_support::fail("visual snapshot missing ai_panel model");
+			return;
+		}
+		if (catch err = ai_variant)
+		{
+			test_support::fail("visual snapshot missing ai_panel variant");
+			return;
+		}
 		assert(ai_open && ai_focused && ai_sessions == 2 && ai_active_session == 1 && ai_entries == 4);
 		assert(ai_streaming && ai_permissions == 1 && ai_proposals == 2 && ai_diff_preview);
+		assert(ai_slash && !ai_chooser && ai_context_menu && !ai_renaming);
+		assert(ai_model.compare_to("opencode-go/deepseek-v4.1-flash") == 0 && ai_variant.compare_to("high") == 0);
 		Object*? ai_ghost_opt = parsed.get("ai_ghost");
 		if (catch err = ai_ghost_opt)
 		{

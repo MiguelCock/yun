@@ -490,6 +490,12 @@ fn AiRequestRef AiService.acp_load_session(&self, String session_id)
 	return self.acp.load_session(session_id);
 }
 
+fn AiRequestRef AiService.acp_set_config_option(&self, String session_id, String config_id, String value)
+{
+	if (!self.initialized || !self.enabled_flag || !self.acp_initialized) return ai_request_none();
+	return self.acp.set_config_option(session_id, config_id, value);
+}
+
 fn AiRequestRef AiService.acp_prompt(&self, String text)
 {
 	if (!self.initialized || !self.enabled_flag || !self.acp_initialized) return ai_request_none();

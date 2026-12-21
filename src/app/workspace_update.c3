@@ -12,6 +12,54 @@ import yun::project;
 import yun::ui;
 import yun::vim;
 
+fn void focus_layout_sync(App* app)
+{
+	if (!app || !app.project || !app.canvas) return;
+	project::Project* project = app.project;
+	canvas::Canvas* canvas    = app.canvas;
+	project.focus_left_panel_dock = project.focus_card >= 0 && app.git_panel && app.git_panel.visible
+		? app.git_panel.width(canvas)
+		: 0.0f;
+	float right_obstacle = 0.0f;
+	if (project.focus_card >= 0)
+	{
+		if (app.connections && app.connections.open)
+		{
+			right_obstacle = app.connections.panel_rect().x;
+		}
+		if (app.ai_panel && app.ai_panel.visible)
+		{
+			Rect panel = ai_panel_panel_rect(app);
+			if (panel.width > 0.0f && (right_obstacle <= 0.0f || panel.x < right_obstacle))
+			{
+				right_obstacle = panel.x;
+			}
+		}
+	}
+	project.focus_right_obstacle = right_obstacle;
+	float focus_right_reserve = 0.0f;
+	if (project.focus_card >= 0 && minimap::file_visible(project))
+	{
+		Rect focus_minimap = minimap::minimap_panel(rl::get_screen_width(), rl::get_screen_height());
+		if (focus_minimap.width > 0.0f)
+		{
+			float focus_margin = project::focus_margin_for(canvas.focus_base_rect(project.focus_left_panel_dock));
+			float needed       = focus_minimap.width + 16.0f + ui::pxf(8.0f);
+			float reserve      = 2.0f * math::max(0.0f, needed - focus_margin);
+			focus_right_reserve = reserve;
+		}
+	}
+	project.focus_right_reserve = focus_right_reserve;
+	if (project.focus_card >= 0)
+	{
+		project.update_focus_rect(canvas);
+	}
+	else if (canvas.offset_override)
+	{
+		canvas.clear_offset_override();
+	}
+}
+
 <* Updates arrows, minimap, marquee, drops, project state, imports, canvas, and pending dialogs inline. *>
 macro void @workspace_update(s)
 {
@@ -130,33 +178,7 @@ macro void @workspace_update(s)
 		rl::unload_dropped_files(files);
 	}
 
-	s.project.focus_left_panel_dock = s.project.focus_card >= 0 && s.git_panel.visible
-		? s.git_panel.width(&s.canvas)
-		: 0.0f;
-	s.project.focus_right_obstacle = s.project.focus_card >= 0 && s.connections.open
-		? s.connections.panel_rect().x
-		: 0.0f;
-	float focus_right_reserve = 0.0f;
-	if (s.project.focus_card >= 0 && minimap::file_visible(&s.project))
-	{
-		Rect focus_minimap = minimap::minimap_panel(rl::get_screen_width(), rl::get_screen_height());
-		if (focus_minimap.width > 0.0f)
-		{
-			float focus_margin = project::focus_margin_for(s.canvas.focus_base_rect(s.project.focus_left_panel_dock));
-			float needed       = focus_minimap.width + 16.0f + ui::pxf(8.0f);
-			float reserve      = 2.0f * math::max(0.0f, needed - focus_margin);
-			focus_right_reserve = reserve;
-		}
-	}
-	s.project.focus_right_reserve = focus_right_reserve;
-	if (s.project.focus_card >= 0)
-	{
-		s.project.update_focus_rect(&s.canvas);
-	}
-	else if (s.canvas.offset_override)
-	{
-		s.canvas.clear_offset_override();
-	}
+	focus_layout_sync(&s.app);
 
 	bool suppress_edit_input = (s.ui_mode == UiMode.EDIT && s.edit_grace_frames > 0) || s.ui_mode == UiMode.CONSOLE
 		|| s.vim_cmd.open;

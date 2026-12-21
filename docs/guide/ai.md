@@ -57,26 +57,86 @@ or `keymap`, or run them from the command palette (`Ctrl+Shift+P`):
 | `AI Add Tests` (`ai_quick_add_tests`) | Propose test changes to existing project file(s) as a diff. |
 | `AI Document Selection` (`ai_quick_document`) | Propose documentation changes as a diff. |
 
-The panel is a docked overlay on the right side and follows the theme surface
-tokens. When focused it captures typing keys without affecting the editor or
-canvas; pressing `Esc` leaves panel focus to the previous editor/canvas mode,
-and the docked panel no longer steals keys. Clicking inside the panel focuses
-it; clicking outside unfocuses it and lets that same click reach the underlying
-workspace/topbar/editor; clicking its `x` closes it. Opening other overlays
-calls `close_overlays`, which closes/hides the AI panel while retaining its
-sessions, proposals, and drafts in memory; toggle the panel again to restore it.
+The panel is a compact docked overlay on the right side and follows the theme
+surface tokens. The header has the title, Diff and close controls (the duplicate
+header `+` was removed; the tab row keeps its `+`), followed by Agent/Provider
+and Effort/Variant selectors on the first row and a full-width Model selector on
+the second row, tabs, context chips, and a themed chat body surface. `Send`,
+`Stop`, and `Retry` sit above the prompt; the status/usage row only appears when
+there is status, usage, error, or disabled text, so idle sessions keep the
+maximum transcript space. When focused it captures typing keys without affecting
+the editor or canvas; pressing `Esc` leaves panel focus to the previous
+editor/canvas mode, and the docked panel no longer steals keys. Clicking inside
+the panel focuses it; clicking outside unfocuses it and lets that same click
+reach the underlying workspace/topbar/editor; clicking its `x` closes it.
+Opening other overlays calls `close_overlays`, which closes/hides the AI panel
+while retaining its sessions, proposals, and drafts in memory; toggle the panel
+again to restore it.
+
+When a full-screen focused card editor is open (`Ctrl+Shift+Enter`) and the panel
+is visible, Yun reserves the panel's right-side width as a focus layout inset so
+the focused editor card shrinks and recenters in the remaining workspace
+(combined with Connections/minimap reservations). Closing the panel restores the
+full focus layout; exiting focus mode restores the saved card rect/camera.
 
 The panel is in-memory for the app run: sessions, transcripts, prompt history,
 draft text, context chips, pending permissions, and proposals are not written to
 disk. Closing/reopening the panel or hiding it behind another overlay keeps them
 until the application exits.
 
+## Slash commands and context menus
+
+Type `/` at the start of the prompt or after whitespace to open the slash
+autocomplete popup above the prompt. It filters built-ins and ACP
+`available_commands_update` commands (name, input hint, description):
+
+| command | action |
+| --- | --- |
+| `/new` | Create a new session tab. |
+| `/clear` | Clear the active transcript. |
+| `/model` | Open the model chooser (ACP model options in Agent mode; registered models in Model mode). |
+| `/variant` | Open the ACP effort/variant chooser (Agent mode). |
+| `/agent` | Open the ACP agent chooser (Agent mode). |
+| `/retry` | Retry the active session's last prompt. |
+| `/stop` | Stop/cancel the active session's request. |
+| `/diff` | Open the latest diff preview. |
+| `/context` | Open the context-items chooser (file, selection, diagnostics, open files). |
+| `/help` | Add a status entry listing slash commands. |
+
+Use `Up`/`Down` to move (without sending or browsing prompt history), `Tab` to
+accept/fill the selected command, `Enter` to execute a built-in or complete/send
+an ACP command (ACP commands with an input hint first complete with a space when
+no args are given; commands with args or no hint send through the normal prompt
+path), `Esc` to dismiss the popup for that token, and mouse hover/click to
+select/activate a row. Built-ins also execute when typed exactly and submitted.
+
+Right-click inside the panel works even while unfocused and focuses the panel:
+
+- **Session tab menu**: New session, Rename session (inline editable field:
+  type, Backspace/Delete, Left/Right/Home/End, Enter commit, Esc cancel), Delete
+  session (cancels only that session's active HTTP/ACP work, clears its pending
+  permissions, removes its proposals, and selects the nearest remaining tab
+  safely), Clear transcript, Close panel.
+- **Transcript/diff body menu**: Copy transcript, Copy last message, Retry,
+  Stop, Clear transcript, Scroll to top, Scroll to bottom.
+- **Prompt menu**: Cut, Copy, Paste (sanitized UTF-8 at caret/selection,
+  bounded to 16 KiB), Select all, Clear prompt, Add context items.
+- **Selector right-click**: opens a chooser popup for ACP agent/provider, model,
+  effort/variant (or prompt context items). Use Up/Down/Enter/Esc or mouse
+  hover/click/wheel; the current option is highlighted. Left-click still cycles
+  the selector.
+
+Menus and popups are modal while open (click outside or Esc closes them without
+affecting unrelated panel state); closing/hiding the panel clears them. Clipboard
+operations use the system clipboard when a window is available and a bounded
+in-panel fallback for deterministic headless/test behavior.
+
 ## Sessions, modes, and selectors
 
 Each session tab has its own title, mode (`Agent` or `Model`), provider/agent
 metadata, transcript, prompt history, context chips, usage, and active request.
 
-- **New session (`+` in the header or tab row, `New AI Session`)**: creates a
+- **New session (`+` in the tab row, `New AI Session`, or `/new`)**: creates a
   new tab. It inherits the active session's mode when one exists; with no active
   session it defaults to Model mode when the configured provider validates for
   chat, otherwise Agent mode when an agent is configured, otherwise Model.
@@ -95,19 +155,27 @@ metadata, transcript, prompt history, context chips, usage, and active request.
   the `AiService`/`AcpClient` foundation.
 - **Mode selector**: the mode chip in the header toggles the active session
   between **Agent** (external ACP agent: streaming text/thoughts/tool calls/
-  plans/usage and explicit permission cards) and **Model** (HTTP provider chat
-  streaming over the resolved provider/model/endpoint/env secret).
-- **Agent/provider/model selectors**: the remaining header chips display
-  resolved metadata from `app.ai.registry`/`AiRuntimeConfig`. Clicking the
-  Agent chip cycles built-in ACP agents; in Model mode, clicking Provider cycles
-  providers and clicking Model cycles registered models for the current
-  provider. Selector changes update the **global** AI settings, save the global
-  config, and reapply the runtime config; they are never read from project
-  config. The built-in model registry is empty, so if no models are registered
-  the Model selector reports that and you can set `ai.model` in Settings.
-- **Usage and status**: the footer status line shows the current action/state
-  (`Streaming`, `Waiting for agent`, `Stopped`, errors, etc.), elapsed request
-  duration, and token/context/cost usage when reported. Cost currency and all
+  plans/usage, ACP config options, and explicit permission cards) and **Model**
+  (HTTP provider chat streaming over the resolved provider/model/endpoint/env
+  secret).
+- **Agent/provider/model/variant selectors**: Agent mode displays the active
+  Agent, ACP Model, and Effort/Variant (for example an OpenCode ACP
+  `model`/`effort` config option such as `opencode-go/deepseek-v4.1-flash` and
+  `high`); Model mode displays Provider and Model from
+  `app.ai.registry`/`AiRuntimeConfig`. Defaults come from the ACP
+  `session/new`/`session/load` `configOptions` (legacy `models` results are
+  accepted too). Clicking cycles, right-clicking opens a chooser. ACP changes
+  send `session/set_config_option` and update from the response or
+  `config_option_update`; config errors appear clearly in that session without
+  cancelling unrelated work. Registry selector changes update the **global** AI
+  settings, save the global config, and reapply the runtime config; they are
+  never read from project config. The built-in model registry is empty, so if
+  no models are registered the Model selector reports that and you can set
+  `ai.model` in Settings.
+- **Usage and status**: when non-empty, the compact status row shows the current
+  action/state (`Streaming`, `Waiting for agent`, `Stopped`, errors, etc.),
+  elapsed request duration, and token/context/cost usage when reported; idle
+  rows collapse and no mode-description hint is drawn. Cost currency and all
   message text pass through secret redaction.
 - **Retry**: `Retry` (or the button) resends the active session's last prompt;
   quick-action retries rebuild their focused-file context when possible. Retry
@@ -165,7 +233,12 @@ Keys while the panel is focused:
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle to the next/previous session tab. |
 | `Ctrl+Shift+D` | Open the latest pending proposal diff preview, cycle pending proposals while open, or reopen the latest resolved preview when none remain pending. |
 | `Backspace` / `Delete` | Delete UTF-8 character or selection. |
-| `Esc` | Close the diff preview if open (proposals remain reopenable), otherwise leave panel focus. |
+| `Esc` | Close an open menu/chooser/slash popup or the diff preview first; otherwise leave panel focus. |
+
+When the slash popup is open, `Up`/`Down` move selection, `Tab` accepts/fills the
+command, `Enter` executes or completes/sends it, and `Esc` dismisses the popup
+without leaving panel focus (mouse hover/click also works). Context menus and
+choosers use the same `Up`/`Down`/`Enter`/`Esc` and mouse interaction.
 
 Prompt history stores up to 100 recent prompts per session. Prompt input is
 bounded (16 KiB), control/bidi characters are filtered, and paste/newlines are
@@ -392,9 +465,10 @@ Model/agent output is treated as untrusted display data and is never executed:
   only to the exact matching session/generation; stale/unmatched events are
   ignored. A closed or disabled panel with no active work performs no pumping,
   draining, or allocations and draws nothing; a closed panel with active work
-  continues pumping events so the session completes, without drawing. If AI is
-  disabled, active sessions are stopped to a clean idle status and pending
-  permissions/preview are cleared.
+  continues pumping events so the session completes, without drawing, and a
+  visible enabled panel with a running ACP client drains idle config/command
+  notifications. If AI is disabled, active sessions are stopped to a clean idle
+  status and pending permissions/preview are cleared.
 
 ## Stopping and errors
 
@@ -443,10 +517,16 @@ from the repo root with an isolated `HOME` and `XDG_CONFIG_HOME`, a copy of
 `test/input/ai_panel_fixture/` (fixture project at
 `test/input/ai_panel_fixture/project/`), and `test/input/ai_panel_fixture/bin/`
 on `PATH` (fake `curl`) exercises opening the panel, a model chat reply, a quick
-Fix proposal, apply, and undo; it snapshots `overlays.ai_panel` and the
-`ai_panel` state object. `test/input/ai_inline.input` with
+Fix proposal, apply/undo, Agent mode ACP `configOptions`/available commands,
+slash autocomplete, model/variant choosers, right-click selectors/context menus,
+inline rename, `/new`, delete, and close; it includes a deterministic fake ACP
+agent (`test/input/ai_panel_fixture/bin/fake-acp`) and snapshots semantic
+`ai_panel` fields (`slash_open`, `chooser_open`, `context_menu_open`,
+`renaming`, `model`, `variant`). `test/input/ai_inline.input` with
 `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
 `ai_inline_fake_curl.sh` exercises explicit trigger/ghost/reject/Tab/word
 accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
-`ai-permission`, and `ai-diff-preview` cover inline ghost text, streaming chat,
-a permission card, and multi-file diff preview (57 total visual states).
+`ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and
+`ai-focus-resize` cover inline ghost text, streaming chat, a permission card,
+multi-file diff preview, slash autocomplete, panel context menus, and the
+focus-mode panel inset (60 total visual states).

@@ -1103,6 +1103,10 @@ fn void test_input_script_ai_panel_fixture()
 		bool saw_proposals = false;
 		bool saw_diff      = false;
 		bool saw_content   = false;
+		bool saw_slash     = false;
+		bool saw_chooser   = false;
+		bool saw_context   = false;
+		bool saw_model     = false;
 		for (sz i = 0; i < parsed.script.commands.len(); i++)
 		{
 			InputScriptCommand cmd = parsed.script.commands.get(i);
@@ -1115,10 +1119,16 @@ fn void test_input_script_ai_panel_fixture()
 				if (cmd.name.compare_to("ai_sessions") == 0) saw_sessions = true;
 				if (cmd.name.compare_to("ai_proposals") == 0) saw_proposals = true;
 				if (cmd.name.compare_to("ai_diff") == 0) saw_diff = true;
+				if (cmd.name.compare_to("ai_slash_open") == 0) saw_slash = true;
+				if (cmd.name.compare_to("ai_chooser_open") == 0) saw_chooser = true;
+				if (cmd.name.compare_to("ai_context_menu_open") == 0) saw_context = true;
+				if (cmd.name.compare_to("ai_model") == 0) saw_model = true;
 			}
 			if (cmd.kind == InputScriptCommandKind.ASSERT_CONTENT) saw_content = true;
 		}
-		assert(saw_overlay && saw_sessions && saw_proposals && saw_diff && saw_content);
+		assert(saw_overlay && saw_sessions && saw_proposals && saw_diff && saw_content && saw_slash && saw_chooser
+			&& saw_context
+			&& saw_model);
 
 		InputScriptParseResult bool_ok = input_script_parse(
 			tmem,
