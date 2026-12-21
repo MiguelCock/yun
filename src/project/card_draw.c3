@@ -13,6 +13,9 @@ import yun::markdown;
 import yun::style;
 import yun::theme;
 import yun::ui;
+import yun::vim;
+import yun::vim_bar;
+import yun::vim_command;
 
 enum CardLodMode : int
 {
@@ -47,6 +50,7 @@ fn void Project.draw_cards(
 	RLFont editor_font,
 	EditorMetrics metrics,
 	findbar::FindBar* find_bar,
+	vim_command::CommandLine* vim_cmd,
 	int only_card,
 	bool editing,
 	git::GitStatus* git_status,
@@ -256,8 +260,10 @@ fn void Project.draw_cards(
 
 			usz line_count = card.buffer.line_count();
 			card::draw_editor_surface(editor::inner_rect(card.rect, metrics), camera.zoom, card.open, image_selected);
-			Rect gutter = editor::gutter_rect(card.rect, metrics, line_count);
-			Rect text   = editor::text_rect(card.rect, metrics, line_count);
+			bool show_vim_bar    = is_editing && self.vim_bar_visible_for((int)i);
+			float bottom_reserve = self.editor_bottom_reserve((int)i, metrics, is_editing);
+			Rect gutter          = editor::gutter_rect(card.rect, metrics, line_count, bottom_reserve);
+			Rect text            = editor::text_rect(card.rect, metrics, line_count, bottom_reserve);
 
 			if (is_editing) editor::draw_current_line(
 				card.buffer,
@@ -294,7 +300,8 @@ fn void Project.draw_cards(
 				card.scroll_x,
 				metrics,
 				camera,
-				inlay_hints
+				inlay_hints,
+				bottom_reserve
 			);
 			editor::draw_gutter(
 				card.buffer,
@@ -382,6 +389,10 @@ fn void Project.draw_cards(
 			float content_height = (float)line_count * metrics.line_height + metrics.padding_y * 2.0f;
 			editor::draw_scrollbar(text, content_height, card.scroll, camera, ui::style_editor_scrollbar());
 			if (is_editing && find_bar) find_bar.draw(card.rect, metrics, font, camera);
+			if (show_vim_bar)
+			{
+				vim_bar::draw(font, card.rect, metrics, camera, &self.vim_state, vim_cmd, find_bar);
+			}
 			if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 		}
 		for (sz c = 0; c < draw_count; c++)

@@ -1091,6 +1091,37 @@ fn void test_input_script_vim_asset_parses()
 		assert(saw_vim_mode && saw_vim_text && saw_vim_cursor && saw_submit && saw_snapshot);
 	};
 }
+
+fn void test_input_script_vim_bar_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/vim_bar.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_bar_visible = false;
+		bool saw_bar_pending = false;
+		bool saw_bar_prompt  = false;
+		bool saw_bar_message = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE)
+			{
+				if (cmd.name.compare_to("vim_bar_visible") == 0) saw_bar_visible = true;
+				if (cmd.name.compare_to("vim_bar_pending") == 0) saw_bar_pending = true;
+				if (cmd.name.compare_to("vim_bar_prompt") == 0) saw_bar_prompt = true;
+				if (cmd.name.compare_to("vim_bar_message") == 0) saw_bar_message = true;
+			}
+		}
+		assert(saw_bar_visible && saw_bar_pending && saw_bar_prompt && saw_bar_message);
+	};
+}
+
 fn void test_input_script_ai_panel_fixture()
 {
 	@pool()

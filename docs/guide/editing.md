@@ -113,6 +113,18 @@ return from Insert/Visual/Replace to Normal; Insert `Esc` moves the caret left
 one character within the line. The command palette and global shortcuts still
 work outside the editor.
 
+While Vim mode is enabled, the active open card editor (in-place or full-screen
+focus) shows a bottom status and command bar inside its editor area. The bar is
+clipped to the card and reserves vertical space above it so text and the
+scrollbar stay clear. Its persistent statusline shows the mode badge
+(`NORMAL`/`INSERT`/`VISUAL`/`VISUAL-LINE`/`REPLACE`), pending counts and
+operators (for example `3d`, `di`, `2f`), pending `g`, register selection, and
+transient Ex command messages. Pressing `:` shows the live Ex line with prefix,
+caret, horizontal scrolling, history, and completion; `/` and `?` show the
+live search line with the same caret/scroll behavior, synced with the find-bar
+query and direction. The bar hides when there is no active open editor, the
+card closes, or Vim mode is disabled.
+
 ### Supported Vim matrix
 
 - **Counts and repeat**: counts on motions, operators, commands, and word text
@@ -197,7 +209,9 @@ work outside the editor.
 
 `test/input/vim.input` and `test/input/vim_fixture` provide a deterministic
 input-script smoke scenario for Normal/Insert editing, undo/redo, `:s`, and
-`:w`.
+`:w`. `test/input/vim_bar.input` exercises the Vim bar with `:` typing, pending
+operators, focus mode, `/`/`?` search prompts, transient messages, and hiding
+while the console is focused.
 
 Out of scope: Vimscript, plugins, custom mappings, folding, windows/splits/
 tabs, marks, visual block mode, `H`/`M`/`L`, full Vim regular expressions and

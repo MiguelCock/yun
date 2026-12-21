@@ -51,6 +51,7 @@ macro void @draw_frame(s)
 				s.editor_font,
 				s.metrics,
 				&s.find_bar,
+				&s.vim_cmd,
 				s.project.focus_card,
 				s.ui_mode == UiMode.EDIT,
 				git_status,
@@ -67,6 +68,7 @@ macro void @draw_frame(s)
 				s.editor_font,
 				s.metrics,
 				&s.find_bar,
+				&s.vim_cmd,
 				-1,
 				s.ui_mode == UiMode.EDIT,
 				git_status,
@@ -294,7 +296,6 @@ macro void @draw_frame(s)
 	s.profile_menu.draw();
 	s.context_menu.draw();
 	s.name_prompt.draw(s.font);
-	s.vim_cmd.draw(s.font, ":");
 	s.palette.draw(s.project_open, has_focused_buffer(&s.project), &s.keymap, s.font);
 	s.settings_panel.draw(s.font, s.project_open, &s.keymap, &s.config);
 	s.problems.draw(s.font);

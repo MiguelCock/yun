@@ -148,7 +148,12 @@ fn void focus_camera_on_line(
 		project.mark_jump((String)card.path, line, rl::get_time());
 		return;
 	}
-	Rect text        = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+	);
 	float world_y    = text.y + editor::line_top_y(line, card.scroll, metrics) + metrics.line_height * 0.5f;
 	RLVector2 center = card.center();
 	canvas.target.target = { center[0], world_y };
@@ -205,7 +210,12 @@ fn void navigate_to_location(
 	card.selection_anchor = card.cursor;
 	usz card_line = card.buffer.line_of(card.cursor);
 	card.preferred_column = editor::column_for_offset(card.buffer, card_line, card.cursor);
-	Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+	);
 	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
@@ -258,7 +268,12 @@ fn bool draw_signature_help(
 	FileCard* card = project.focused_card();
 	if (!card || !card.buffer) return false;
 	if (!lsp::lsp_signature_valid((String)card.path, card.cursor)) return false;
-	Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+	);
 	Rect caret = editor::caret_rect(
 		card.buffer,
 		text,
@@ -299,7 +314,12 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 	FileCard* card = project.focused_card();
 	if (!card || !card.buffer) return info;
 
-	Rect text       = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+	);
 	RLVector2 mouse = rl::get_mouse_position();
 	RLVector2 world = canvas.screen_to_world(mouse);
 	bool over_text  = world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y

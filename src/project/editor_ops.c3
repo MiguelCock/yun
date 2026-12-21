@@ -12,12 +12,42 @@ import yun::lsp;
 import yun::markdown;
 import yun::text;
 import yun::vim;
+import yun::vim_bar;
+
+fn bool Project.vim_bar_visible_for(&self, int index)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return false;
+	int active = self.focus_card >= 0 ? self.focus_card : self.focused;
+	if (index != active) return false;
+	FileCard* card = &self.cards[index];
+	if (card.preview) return false;
+	return vim_bar::visible(editor::settings().vim_mode, true, card.open, card.buffer != null);
+}
+
+fn bool Project.vim_bar_visible(&self)
+{
+	int active = self.focus_card >= 0 ? self.focus_card : self.focused;
+	return self.editing && self.vim_bar_visible_for(active);
+}
+
+fn float Project.editor_bottom_reserve(&self, int index, EditorMetrics metrics, bool editing)
+{
+	if (!editing || !self.vim_bar_visible_for(index)) return 0.0f;
+	return vim_bar::bar_height(metrics);
+}
+
+fn bool Project.vim_bar_contains(&self, int index, EditorMetrics metrics, RLVector2 world, bool editing)
+{
+	if (!editing || !self.vim_bar_visible_for(index)) return false;
+	return vim_bar::contains(self.cards[index].rect, metrics, world);
+}
 
 fn void Project.reveal_focused(&self, EditorMetrics metrics)
 {
 	FileCard* card = self.focused_card();
 	if (!card || !card.buffer) return;
-	Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+	float reserve = self.editor_bottom_reserve(self.focused, metrics, self.editing);
+	Rect text     = editor::text_rect(card.rect, metrics, card.buffer.line_count(), reserve);
 	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
@@ -572,8 +602,13 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 			break;
 		case EditorMove.PAGE_UP:
 			{
-				Rect page_text = editor::text_rect(card.rect, metrics, table.line_count());
-				sz rows        = (sz)(page_text.height / metrics.line_height);
+				Rect page_text = editor::text_rect(
+					card.rect,
+					metrics,
+					table.line_count(),
+					self.editor_bottom_reserve(self.focused, metrics, self.editing)
+				);
+				sz rows = (sz)(page_text.height / metrics.line_height);
 				if (rows < 1) rows = 1;
 				card.cursor = editor::cursor_page(
 					table,
@@ -587,8 +622,13 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 			}
 		case EditorMove.PAGE_DOWN:
 			{
-				Rect page_text = editor::text_rect(card.rect, metrics, table.line_count());
-				sz rows        = (sz)(page_text.height / metrics.line_height);
+				Rect page_text = editor::text_rect(
+					card.rect,
+					metrics,
+					table.line_count(),
+					self.editor_bottom_reserve(self.focused, metrics, self.editing)
+				);
+				sz rows = (sz)(page_text.height / metrics.line_height);
 				if (rows < 1) rows = 1;
 				card.cursor = editor::cursor_page(
 					table,
@@ -836,9 +876,14 @@ fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metri
 	if (dt > 0.05f) dt = 0.05f;
 	PieceTable* table      = card.buffer;
 	lsp::InlayHint[] hints = lsp::lsp_inlay_hints_for((String)card.path);
-	Rect text              = editor::text_rect(card.rect, metrics, table.line_count());
-	float max_y            = editor::max_scroll(table.line_count(), metrics, text.height);
-	float margin_y         = metrics.line_height * 2.0f;
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		table.line_count(),
+		self.editor_bottom_reserve(self.focused, metrics, self.editing)
+	);
+	float max_y    = editor::max_scroll(table.line_count(), metrics, text.height);
+	float margin_y = metrics.line_height * 2.0f;
 	if (margin_y < 1.0f) margin_y = 1.0f;
 	if (world[1] < text.y + margin_y)
 	{

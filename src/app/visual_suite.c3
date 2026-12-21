@@ -175,6 +175,15 @@ struct VisualSnapshot
 	int vim_cursor;
 	char[256] vim_text;
 	int vim_text_len;
+	bool vim_bar_visible;
+	char[32] vim_bar_mode;
+	int vim_bar_mode_len;
+	char[256] vim_bar_pending;
+	int vim_bar_pending_len;
+	char[256] vim_bar_prompt;
+	int vim_bar_prompt_len;
+	char[256] vim_bar_message;
+	int vim_bar_message_len;
 	bool ai_ghost_visible;
 	char[256] ai_ghost_text;
 	int ai_ghost_text_len;
@@ -572,6 +581,14 @@ fn String visual_skin_scope_name()
 	}
 }
 
+fn void visual_snapshot_copy_text(String text, char* buffer, int* out_len, int capacity)
+{
+	int count = (int)text.len;
+	if (count > capacity) count = capacity;
+	for (int i = 0; i < count; i++) buffer[i] = text[i];
+	*out_len = count;
+}
+
 fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, String name, int index)
 {
 	VisualSnapshot snap = { };
@@ -650,6 +667,30 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.vim_mode = vim::mode_name(project.vim_state.mode);
 	snap.vim_cursor = 0;
 	snap.vim_text_len = 0;
+	snap.vim_bar_visible = project.vim_bar_visible();
+	visual_snapshot_copy_text(
+		vim::mode_badge(project.vim_state.mode),
+		&snap.vim_bar_mode[0],
+		&snap.vim_bar_mode_len,
+		31
+	);
+	@pool()
+	{
+		String pending = project.vim_state.pending_text(tmem);
+		visual_snapshot_copy_text(pending, &snap.vim_bar_pending[0], &snap.vim_bar_pending_len, 255);
+		String prompt = "";
+		if (app.vim_command != null && app.vim_command.open)
+		{
+			prompt = string::format(tmem, ":%s", app.vim_command.text_view());
+		}
+		else if (app.find_bar != null && app.find_bar.open && app.find_bar.vim_search)
+		{
+			prompt = string::format(tmem, "%s%s", app.find_bar.backward ? "?" : "/", app.find_bar.query_view());
+		}
+		visual_snapshot_copy_text(prompt, &snap.vim_bar_prompt[0], &snap.vim_bar_prompt_len, 255);
+		String message = app.vim_command != null ? app.vim_command.message_view() : "";
+		visual_snapshot_copy_text(message, &snap.vim_bar_message[0], &snap.vim_bar_message_len, 255);
+	};
 	snap.focused_dirty = false;
 	snap.has_focused_buffer = false;
 	snap.focused_buffer = null;
@@ -1179,6 +1220,8 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 			*app.ui_mode = UiMode.EDIT;
 			app.vim_command.show();
+			int demo_index = visual_find_card(project, "demo.c3");
+			if (demo_index >= 0) visual_pan_card(app, project, demo_index, 0.85f, 0.0f, 0.0f);
 		case 17:
 			app.notifier.push("Visual regression check");
 		case 18:

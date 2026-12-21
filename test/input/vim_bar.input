@@ -1,0 +1,90 @@
+# Vim bottom status/command bar deterministic input scenario.
+# Copy and prepare the fixture so saving does not mutate the repository:
+#   cp -R test/input/vim_fixture /tmp/yun-vim-bar-fixture
+#   mkdir -p /tmp/yun-vim-bar-fixture/.yun
+#   mv /tmp/yun-vim-bar-fixture/workspace.json /tmp/yun-vim-bar-fixture/config.json /tmp/yun-vim-bar-fixture/.yun/
+#   env HOME=/tmp/yun-vim-bar-home XDG_CONFIG_HOME=/tmp/yun-vim-bar-config LIBGL_ALWAYS_SOFTWARE=1 \
+#     xvfb-run -a ./build/yun /tmp/yun-vim-bar-fixture --input-script=test/input/vim_bar.input --input-script-out=/tmp/yun-vim-bar-out
+wait 5
+assert mode move
+assert selected a.txt
+mouse move 260 300
+mouse click left
+wait 2
+assert selected a.txt
+assert state camera_mode locked
+key press enter
+wait 3
+assert mode edit
+assert state vim_mode normal
+assert state vim_bar_visible on
+assert state vim_bar_mode NORMAL
+key press ctrl+shift+enter
+wait 3
+assert state vim_bar_visible on
+assert state vim_bar_mode NORMAL
+key press ctrl+shift+enter
+wait 3
+assert mode edit
+assert state vim_bar_visible on
+type "3d"
+wait 1
+assert state vim_bar_pending 3d
+assert state vim_bar_mode NORMAL
+key press esc
+wait 1
+type ":"
+wait 1
+assert overlay vim-command on
+assert state vim_bar_prompt :
+type "s/abc/XYZ/"
+wait 1
+assert state vim_bar_prompt :s/abc/XYZ/
+key press enter
+wait 2
+assert overlay vim-command off
+assert state vim_text XYZdef
+type ":"
+wait 1
+type "w"
+wait 1
+key press enter
+wait 2
+assert overlay vim-command off
+assert state vim_bar_message written
+type "/"
+wait 1
+assert state findbar_open on
+assert state vim_bar_prompt /
+type "def"
+wait 1
+assert state vim_bar_prompt /def
+assert state find_query def
+key press enter
+wait 2
+assert state findbar_open off
+assert state vim_cursor 3
+type "?"
+wait 1
+assert state vim_bar_prompt ?def
+key press esc
+wait 1
+assert state findbar_open off
+type "V"
+wait 1
+assert state vim_bar_mode VISUAL-LINE
+key press esc
+wait 1
+assert state vim_bar_mode NORMAL
+snapshot bar
+key press ctrl+j
+wait 2
+assert overlay console on
+assert mode console
+assert state vim_bar_visible off
+key press ctrl+j
+wait 2
+assert overlay console off
+assert mode edit
+assert state vim_bar_visible on
+quit
