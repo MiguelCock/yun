@@ -373,6 +373,14 @@ fn void poll_global(keymap::Keymap* keymap, App* app)
 	if (cmd >= 0) run_command((commands::CommandId)cmd, app);
 }
 
+fn bool poll_ai_panel_toggle(keymap::Keymap* keymap, App* app)
+{
+	if (!keymap) return false;
+	if (!keymap.pressed((int)commands::CommandId.AI_TOGGLE_PANEL, commands::CTX_GLOBAL)) return false;
+	run_command(commands::CommandId.AI_TOGGLE_PANEL, app);
+	return true;
+}
+
 fn int keypad_zoom_command()
 {
 	if (input::key_pressed_repeat(rl::RLKeyboardKey.KP_ADD)) return (int)commands::CommandId.ZOOM_IN;
@@ -685,15 +693,17 @@ fn bool select_camera_target(App* app, RLVector2 world)
 
 fn void run_ai_command(commands::CommandId id, App* app)
 {
-	if (!app.notifier) return;
 	double now = rl::get_time();
+	if (id == commands::CommandId.AI_TOGGLE_PANEL)
+	{
+		ai_panel_command_toggle(app, now);
+		return;
+	}
+	if (!app.notifier) return;
 	switch (id)
 	{
 		case commands::CommandId.AI_STOP:
 			ai_panel_command_stop(app, now);
-			return;
-		case commands::CommandId.AI_TOGGLE_PANEL:
-			ai_panel_command_toggle(app, now);
 			return;
 		case commands::CommandId.AI_NEW_SESSION:
 			ai_panel_command_new_session(app, now);

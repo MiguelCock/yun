@@ -866,14 +866,14 @@ fn void test_ai_inline_command_rebinding_and_input_dispatch()
 		ai_inline_test_helpers::inline_env_add_card(&env, "rebind.c3", "abc");
 		ai_inline_test_helpers::inline_env_observe(&env);
 		assert(env.config.apply_json(
-			"{\"keymap\":{\"ai_inline_trigger\":\"Ctrl+Alt+I\",\"ai_inline_accept\":\"Ctrl+Alt+A\",\"ai_inline_accept_word\":\"Ctrl+Alt+W\",\"ai_inline_reject\":\"Ctrl+Alt+R\"}}",
+			"{\"keymap\":{\"ai_inline_trigger\":\"Ctrl+Alt+I\",\"ai_inline_accept\":\"Ctrl+Alt+E\",\"ai_inline_accept_word\":\"Ctrl+Alt+W\",\"ai_inline_reject\":\"Ctrl+Alt+R\"}}",
 			"",
 			settings::SettingLayer.GLOBAL
 		));
 		env.keymap.build(&env.config);
 		assert(env.keymap.warnings.len() == 0);
 		assert(env.keymap.shortcut(commands::CommandId.AI_INLINE_TRIGGER).compare_to("Ctrl+Alt+I") == 0);
-		assert(env.keymap.shortcut(commands::CommandId.AI_INLINE_ACCEPT).compare_to("Ctrl+Alt+A") == 0);
+		assert(env.keymap.shortcut(commands::CommandId.AI_INLINE_ACCEPT).compare_to("Ctrl+Alt+E") == 0);
 		assert(env.keymap.shortcut(commands::CommandId.AI_INLINE_ACCEPT_WORD).compare_to("Ctrl+Alt+W") == 0);
 		assert(env.keymap.shortcut(commands::CommandId.AI_INLINE_REJECT).compare_to("Ctrl+Alt+R") == 0);
 
@@ -884,7 +884,7 @@ fn void test_ai_inline_command_rebinding_and_input_dispatch()
 		long pump_now = (long)(rl::get_time() * 1000.0) + 1000;
 		ai_inline_test_helpers::inline_env_run(&env, pump_now);
 		assert(env.inline_state.phase == InlineGhostPhase.VISIBLE);
-		ai_inline_test_helpers::inline_env_press_key(&env, rl::RLKeyboardKey.A, true, false, true);
+		ai_inline_test_helpers::inline_env_press_key(&env, rl::RLKeyboardKey.E, true, false, true);
 		assert(ai_inline_handle_input(&env.app, env.metrics, (double)pump_now / 1000.0));
 		assert(env.inline_state.phase == InlineGhostPhase.HIDDEN);
 		assert(ai_inline_test_helpers::inline_env_buffer(&env, tmem).compare_to("XYabc") == 0);

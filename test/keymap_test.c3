@@ -521,7 +521,7 @@ fn void test_alias_conflicts_and_display()
 		assert(k.warnings[0].compare_to("Shortcut Ctrl+Shift+Z is bound to both Save and Redo") == 0);
 	};
 }
-fn void test_ai_commands_have_no_default_shortcuts_or_conflicts()
+fn void test_ai_commands_shortcuts_and_conflicts()
 {
 	@pool()
 	{
@@ -534,12 +534,13 @@ fn void test_ai_commands_have_no_default_shortcuts_or_conflicts()
 		defer k.destroy();
 		k.build(&c);
 		assert(k.warnings.len() == 0);
+		assert(k.shortcut(commands::CommandId.AI_TOGGLE_PANEL).compare_to("Ctrl+Alt+A") == 0);
+		assert(!k.conflicts((int)commands::CommandId.AI_TOGGLE_PANEL));
 		commands::CommandId[] ids = {
 			commands::CommandId.AI_INLINE_TRIGGER,
 			commands::CommandId.AI_INLINE_ACCEPT,
 			commands::CommandId.AI_INLINE_ACCEPT_WORD,
 			commands::CommandId.AI_INLINE_REJECT,
-			commands::CommandId.AI_TOGGLE_PANEL,
 			commands::CommandId.AI_STOP,
 			commands::CommandId.AI_NEW_SESSION,
 			commands::CommandId.AI_QUICK_EXPLAIN,
@@ -553,6 +554,14 @@ fn void test_ai_commands_have_no_default_shortcuts_or_conflicts()
 			assert(k.shortcut(id).len == 0);
 			assert(!k.conflicts((int)id));
 		}
+		c.set_key_binding("save", "Ctrl+Alt+A", settings::SettingLayer.GLOBAL);
+		k.build(&c);
+		assert(k.conflicts((int)commands::CommandId.SAVE));
+		assert(k.conflicts((int)commands::CommandId.AI_TOGGLE_PANEL));
+		assert(k.warnings.len() == 1);
+		assert(k.warnings[0].compare_to("Shortcut Ctrl+Alt+A is bound to both Save and Toggle AI Panel") == 0);
+
+		c.reset();
 		assert(c.apply_json("{\"keymap\":{\"ai_toggle_panel\":\"Ctrl+Alt+I\"}}", "", settings::SettingLayer.GLOBAL));
 		k.build(&c);
 		assert(k.shortcut(commands::CommandId.AI_TOGGLE_PANEL).compare_to("Ctrl+Alt+I") == 0);
