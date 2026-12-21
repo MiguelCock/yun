@@ -17,6 +17,7 @@ enum IconKind : int
 	SAVE,
 	SETTINGS,
 	CONNECTIONS,
+	AI,
 	QUIT,
 	PREVIEW,
 	MAXIMIZE,
@@ -155,6 +156,8 @@ fn String codicon_name(IconKind icon)
 			return "settings";
 		case IconKind.CONNECTIONS:
 			return "connections";
+		case IconKind.AI:
+			return "sparkle";
 		case IconKind.QUIT:
 			return "quit";
 		case IconKind.PREVIEW:
@@ -344,6 +347,30 @@ fn RLTexture2D file_texture(FileIconTheme theme, String name)
 	RLTexture2D texture = load_icon_texture(theme_name, name);
 	g_file_icons.push({ .theme = theme_name, .name = name, .texture = texture, .valid = texture.is_valid() });
 	return texture;
+}
+
+fn void draw_sparkle(Rect b, float cx, float cy, float outer, float inner, float stroke, RLColor color)
+{
+	float[8] px;
+	float[8] py;
+	for (int i = 0; i < 8; i++)
+	{
+		float a = -math::PI * 0.5f + (float)i * math::PI * 0.25f;
+		float r =  (i & 1) == 0 ? outer : inner;
+		px[i] = cx + math::cos(a) * r;
+		py[i] = cy + math::sin(a) * r;
+	}
+	for (int i = 0; i < 8; i++)
+	{
+		int j = (i + 1) % 8;
+		rl::draw_line_ex(
+			{ b.x + b.width * px[i], b.y + b.height * py[i] },
+			{ b.x + b.width * px[j], b.y + b.height * py[j] },
+			stroke,
+			color
+		);
+	}
+	rl::draw_circle_v({ b.x + b.width * cx, b.y + b.height * cy }, stroke * 0.55f, color);
 }
 
 fn void draw_builtin_file_icon(Rect box, RLColor tint)
@@ -623,6 +650,9 @@ fn void draw(IconKind icon, Rect b, RLColor color)
 			rl::draw_circle_lines_v({ b.x + b.width * 0.25f, b.y + b.height * 0.35f }, b.width * 0.12f, color);
 			rl::draw_circle_lines_v({ b.x + b.width * 0.75f, b.y + b.height * 0.65f }, b.width * 0.12f, color);
 			seg(b, 0.34f, 0.42f, 0.66f, 0.58f, stroke, color);
+		case IconKind.AI:
+			draw_sparkle(b, 0.42f, 0.46f, 0.34f, 0.11f, stroke, color);
+			draw_sparkle(b, 0.79f, 0.22f, 0.14f, 0.045f, stroke * 0.8f, color);
 		case IconKind.ARROWS:
 			seg(b, 0.2f, 0.25f, 0.8f, 0.25f, stroke, color);
 			seg(b, 0.2f, 0.5f, 0.65f, 0.5f, stroke, color);

@@ -742,10 +742,11 @@ tests only.
   that word); if no word remains it accepts the rest. Any remainder stays
   visible as ghost text for further accepts/reject.
 - `AI_INLINE_ACCEPT` accepts the full suggestion; `AI_INLINE_REJECT` rejects the
-  ghost and cancels any pending request. Commands remain unbound by default and
-  can be rebound from **Settings → Keys** or `keymap`; the input path honors
-  bound chords in the `Editor` context. When AI is disabled all AI commands
-  notify the disabled message without starting requests.
+  ghost and cancels any pending request. Inline completion commands remain
+  unbound by default (the panel toggle defaults to `Ctrl+Alt+A`) and can be
+  rebound from **Settings → Keys** or `keymap`; the input path honors bound
+  chords in the `Editor` context. When AI is disabled all AI commands except
+  `AI_TOGGLE_PANEL` notify the disabled message without starting requests.
 - Accepting replaces the current selection if the captured selection still
   matches. Full accept is one undo/redo step inserted through the shared
   Project/editor commit path (dirty flag, highlight invalidation, Markdown
@@ -1086,7 +1087,10 @@ content is executed.
   session never drains/discards another session's queued events.
 - `AI_TOGGLE_PANEL` while disabled opens the dock with a static disabled hint
   and allocates no sessions/requests; while enabled opens and creates an initial
-  session if none exists. `AI_NEW_SESSION` disabled notifies without allocating;
+  session if none exists. It is the top bar **Agents** button (active while the
+  panel is visible) and defaults to `Ctrl+Alt+A`, including while the panel is
+  focused so the shortcut closes it and returns focus to the prior mode.
+  `AI_NEW_SESSION` disabled notifies without allocating;
   enabled opens/focuses and creates a tab (session limit notifies). Inline
   completion commands are implemented by #547 and coexist with the panel;
   inline and panel share the lazy service/single HTTP request slot, settings
@@ -1119,13 +1123,14 @@ content is executed.
 
 ## AI commands (#571, #547, #548)
 
-AI commands are in command group `AI`. All default shortcuts are unbound to
-avoid conflicts with existing editor/Vim/canvas bindings; bind them from
+AI commands are in command group `AI`. `AI_TOGGLE_PANEL` defaults to
+`Ctrl+Alt+A` and appears in the top bar as **Agents** with an active state while
+the panel is visible; all other AI commands are unbound by default to avoid
+conflicts with existing editor/Vim/canvas bindings. Bind them from
 **Settings → Keys** or `keymap` using the command names below. They are
 available in the command palette (inline/quick commands require a focused
 buffer). `Tab`, `Esc`, and `Ctrl+Right` are built-in ghost-text behavior only
-while a ghost is visible, not keymap bindings (all AI commands are rebindable
-and unbound by default).
+while a ghost is visible, not keymap bindings (all AI commands are rebindable).
 
 | command id | command name | context | current handler (#547/#548) |
 | --- | --- | --- | --- |
@@ -1133,7 +1138,7 @@ and unbound by default).
 | `AI_INLINE_ACCEPT` | `ai_inline_accept` | Editor | Accept full visible ghost via shared commit/history path; notify when none/disabled. |
 | `AI_INLINE_ACCEPT_WORD` | `ai_inline_accept_word` | Editor | Accept through first word, leaving any remainder ghost; notify when none/disabled. |
 | `AI_INLINE_REJECT` | `ai_inline_reject` | Editor | Cancel pending request/debounce and clear ghost; notify when nothing to reject. |
-| `AI_TOGGLE_PANEL` | `ai_toggle_panel` | Global | Toggle/focus right-docked assistant panel; disabled opens static setup hint. |
+| `AI_TOGGLE_PANEL` | `ai_toggle_panel` | Global | Toggle/focus right-docked assistant panel (default `Ctrl+Alt+A`, top bar **Agents** button with active state); disabled opens static setup hint. |
 | `AI_STOP` | `ai_stop` | Global | Clear both inline ghost/request and panel sessions/permissions/preview, cancel active clients, call `AiService.stop()`, notify `AI stopped`; disabled notifies while cleanup still clears pending UI/preview. |
 | `AI_NEW_SESSION` | `ai_new_session` | Global | Open/focus panel and create a new session tab; disabled notifies. |
 | `AI_QUICK_EXPLAIN` | `ai_quick_explain` | Editor | Explain focused file/selection via active mode/session; disabled notifies. |
