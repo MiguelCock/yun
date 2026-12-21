@@ -3465,6 +3465,81 @@ fn void test_group_drop_into_folder_preserves_offsets_and_selection()
 	};
 }
 
+fn void test_card_occlusion_tile_helpers()
+{
+	@pool()
+	{
+		Rect card = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 100.0f };
+		assert(point_inside_rounded_rect(card, 10.0f, 50.0f, 50.0f));
+		assert(!point_inside_rounded_rect(card, 10.0f, 0.0f, 0.0f));
+		assert(point_inside_rounded_rect(card, 10.0f, 10.0f, 0.0f));
+		assert(point_inside_rounded_rect(card, 0.0f, 0.0f, 0.0f));
+		assert(tile_inside_rounded_rect(card, 10.0f, 20.0f, 20.0f, 28.0f, 28.0f));
+		assert(tile_inside_rounded_rect(card, 10.0f, 10.0f, 0.0f, 18.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 8.0f, 0.0f, 16.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 0.0f, 0.0f, 8.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 92.0f, 92.0f, 100.0f, 100.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, 92.0f, 0.0f, 100.0f, 8.0f));
+		assert(!tile_inside_rounded_rect(card, 10.0f, -1.0f, 0.0f, 7.0f, 8.0f));
+		assert(tile_inside_rounded_rect(card, 0.0f, 0.0f, 0.0f, 8.0f, 8.0f));
+
+		bool[] covered = alloc::new_array(tmem, bool, 25);
+		mark_occlusion_rect({ .x = 0.0f, .y = 0.0f, .width = 24.0f, .height = 24.0f }, 0.0f, 5, 5, covered);
+		assert(rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 24.0f, .height = 24.0f },
+			0.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(!rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 32.0f, .height = 24.0f },
+			0.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(!rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 16.0f, .height = 16.0f },
+			10.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(rect_fully_covered(
+			{ .x = 0.0f, .y = 0.0f, .width = 16.0f, .height = 16.0f },
+			4.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+		assert(rect_fully_covered(
+			{ .x = 100.0f, .y = 100.0f, .width = 10.0f, .height = 10.0f },
+			0.0f,
+			40,
+			40,
+			5,
+			5,
+			covered
+		));
+
+		bool[] rounded = alloc::new_array(tmem, bool, 25);
+		mark_occlusion_rect({ .x = 0.0f, .y = 0.0f, .width = 40.0f, .height = 40.0f }, 8.0f, 5, 5, rounded);
+		assert(!rounded[0]);
+		assert(rounded[1]);
+		assert(rounded[6]);
+		assert(!rounded[24]);
+	};
+}
+
 fn void test_drag_pointer_targets_empty_folder_and_moves_out_to_root()
 {
 	@pool()

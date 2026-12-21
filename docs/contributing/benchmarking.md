@@ -7,6 +7,8 @@ runs use `-O2` as well.
 - Microbenchmarks: `@benchmark` functions in `src/benchmarks.c3`.
 - Render benchmark: `--benchmark[=cards]` and `--benchmark-frames` in the app
   loop, run against a synthetic canvas.
+- Build defaults to `O2` in `project.json`, matching release builds as of 0.7.0;
+  benchmark runs still pass `-O2` explicitly.
 - Captured 0.6.0 numbers and hot-path findings:
   [performance baseline](performance-baseline.md).
 
