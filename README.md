@@ -86,18 +86,23 @@ More clips — editing, search, console, and top-bar chrome — are in the
 
 ## Features
 
-- **Canvas** — infinite adaptive grid, pan/zoom, inertial navigation, minimap,
+- **Canvas** — infinite adaptive grid with centered pixel-snapped crosses and
+  theme-polarity contrast, pan/zoom, inertial navigation, minimap,
   fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
   free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
   card leaves the rest of the project in place; folders keep compact bodies with
   file counts; the deck cascades diagonally. Multi-select cards with
   `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
-  drop it onto a folder to move every selected file.
+  drop it onto a folder (including empty folders, or out to root) to move files
+  with target highlight/label feedback; card context menus add **Move to Root**
+  and **Move to Parent Folder**.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
   to move files; workspace layout and camera persist in `.yun/workspace.json`.
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
-  in-file find/replace, Markdown preview, Vim modal editing, external-edit reload,
-  and a large-file highlighting limit.
+  in-file find/replace, auto-pairs, line/block operations, Markdown preview,
+  full Vim modal editing with operators, motions, registers, Ex commands, and
+  an in-card Vim status/command bar, external-edit reload, and a large-file
+  highlighting limit. `:q` exits normal card editing cleanly.
 - **Syntax highlighting** — lazy tree-sitter grammars for 50+ languages with
   embedded-language injections, including C3, C, C++, C#, Go, Rust, Zig, Odin,
   Python, JavaScript, TypeScript/TSX, JSON, YAML, TOML, SQL, Bash, HTML, Vue,
@@ -127,7 +132,9 @@ More clips — editing, search, console, and top-bar chrome — are in the
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
-  notifications, themes/icons, DPI scaling, crash recovery, and layered config.
+  notifications, themes/icons, crisp cached exact-pixel UI/code fonts, optical
+  icon sizing/strokes, DPI scaling, crash recovery, layered config, and dense
+  canvas rendering with opaque-card occlusion culling and batched drawing.
 - **Skins** — per-surface PNG/JPG/JPEG/JFIF/GIF/BMP wallpapers, in-app Skin
   settings, image picker previews, paper cards, ruled closed pages, explorer
   folders, language colours, wallpaper scope, and grid/deck/fan layouts. See
@@ -265,8 +272,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.6.2
-git push origin v0.6.2
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives
