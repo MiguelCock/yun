@@ -4,6 +4,27 @@ import std::core::dstring;
 
 const usz AI_SANITIZE_MAX_LINE_BYTES = 2048;
 const usz AI_SANITIZE_MAX_TAG_BYTES  = 128;
+const usz AI_SANITIZE_MAX_SGR_BYTES  = 48;
+
+struct AiAnsiColor
+{
+	bool set;
+	bool rgb;
+	int value;
+	int r;
+	int g;
+	int b;
+}
+
+struct AiAnsiStyle
+{
+	bool bold;
+	bool dim;
+	bool underline;
+	bool inverse;
+	AiAnsiColor fg;
+	AiAnsiColor bg;
+}
 
 enum AiSanitizeEscape : int
 {
@@ -27,11 +48,244 @@ struct AiSanitizer
 	usz tag_len;
 	char[4] pending_utf8;
 	usz pending_utf8_len;
+	char[AI_SANITIZE_MAX_SGR_BYTES] csi;
+	usz csi_len;
+	bool csi_overflow;
 }
 
 fn void AiSanitizer.init(&self)
 {
 	*self = (AiSanitizer) { };
+}
+
+fn void ai_ansi_style_reset(AiAnsiStyle* style)
+{
+	*style = (AiAnsiStyle) { };
+}
+
+fn void ai_ansi_color_clear(AiAnsiColor* color)
+{
+	*color = (AiAnsiColor) { };
+}
+
+fn bool ai_sgr_parse_number(String params, usz* index, int* out_value, bool* has_more)
+{
+	if (*index >= params.len) return false;
+	int value  = 0;
+	int digits = 0;
+	usz i      = *index;
+	while (i < params.len && params[i] >= '0' && params[i] <= '9')
+	{
+		value = value * 10 + (int)(params[i] - '0');
+		digits++;
+		i++;
+		if (digits > 3 || value > 255) return false;
+	}
+	if (digits == 0) return false;
+	*out_value = value;
+	if (i < params.len)
+	{
+		if (params[i] != ';') return false;
+		*has_more = true;
+		i++;
+	}
+	else
+	{
+		*has_more = false;
+	}
+	*index = i;
+	return true;
+}
+
+fn bool ai_sgr_next_param(String params, usz* index, int* out_value)
+{
+	if (*index >= params.len) return false;
+	bool has_more = false;
+	if (!ai_sgr_parse_number(params, index, out_value, &has_more)) return false;
+	if (has_more && *index >= params.len) return false;
+	return true;
+}
+
+fn bool ai_sanitize_sgr_params_valid(String params)
+{
+	if (params.len == 0) return true;
+	usz i = 0;
+	while (i < params.len)
+	{
+		int code;
+		if (!ai_sgr_next_param(params, &i, &code)) return false;
+		if (code == 38 || code == 48)
+		{
+			int mode;
+			if (!ai_sgr_next_param(params, &i, &mode)) return false;
+			if (mode == 5)
+			{
+				int index;
+				if (!ai_sgr_next_param(params, &i, &index)) return false;
+			}
+			else if (mode == 2)
+			{
+				int r;
+				int g;
+				int b;
+				if (!ai_sgr_next_param(params, &i, &r)) return false;
+				if (!ai_sgr_next_param(params, &i, &g)) return false;
+				if (!ai_sgr_next_param(params, &i, &b)) return false;
+			}
+			else
+			{
+				return false;
+			}
+			continue;
+		}
+		if (code == 0 || code == 1 || code == 2 || code == 4 || code == 7 || code == 22 || code == 24 || code == 27
+			|| code == 39
+			|| code == 49
+			|| (code >= 30 && code <= 37)
+			|| (code >= 40 && code <= 47)
+			|| (code >= 90 && code <= 97)
+			|| (code >= 100 && code <= 107)) continue;
+		return false;
+	}
+	return true;
+}
+
+fn void ai_ansi_apply_codes(AiAnsiStyle* style, String params)
+{
+	if (params.len == 0)
+	{
+		ai_ansi_style_reset(style);
+		return;
+	}
+	usz i = 0;
+	while (i < params.len)
+	{
+		int code;
+		if (!ai_sgr_next_param(params, &i, &code)) return;
+		if (code == 0)
+		{
+			ai_ansi_style_reset(style);
+		}
+		else if (code == 1)
+		{
+			style.bold = true;
+		}
+		else if (code == 2)
+		{
+			style.dim = true;
+		}
+		else if (code == 4)
+		{
+			style.underline = true;
+		}
+		else if (code == 7)
+		{
+			style.inverse = true;
+		}
+		else if (code == 22)
+		{
+			style.bold = false;
+			style.dim = false;
+		}
+		else if (code == 24)
+		{
+			style.underline = false;
+		}
+		else if (code == 27)
+		{
+			style.inverse = false;
+		}
+		else if (code == 39)
+		{
+			ai_ansi_color_clear(&style.fg);
+		}
+		else if (code == 49)
+		{
+			ai_ansi_color_clear(&style.bg);
+		}
+		else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97))
+		{
+			style.fg = {
+				.set = true,
+				.rgb = false,
+				.value = code >= 90 ? code - 90 + 8 : code - 30,
+			};
+		}
+		else if ((code >= 40 && code <= 47) || (code >= 100 && code <= 107))
+		{
+			style.bg = {
+				.set = true,
+				.rgb = false,
+				.value = code >= 100 ? code - 100 + 8 : code - 40,
+			};
+		}
+		else if (code == 38 || code == 48)
+		{
+			int mode;
+			if (!ai_sgr_next_param(params, &i, &mode)) return;
+			AiAnsiColor color = { .set = true };
+			if (mode == 5)
+			{
+				int index;
+				if (!ai_sgr_next_param(params, &i, &index)) return;
+				color.rgb = false;
+				color.value = index;
+			}
+			else if (mode == 2)
+			{
+				int r;
+				int g;
+				int b;
+				if (!ai_sgr_next_param(params, &i, &r)) return;
+				if (!ai_sgr_next_param(params, &i, &g)) return;
+				if (!ai_sgr_next_param(params, &i, &b)) return;
+				color.rgb = true;
+				color.r = r;
+				color.g = g;
+				color.b = b;
+			}
+			else
+			{
+				return;
+			}
+			if (code == 38)
+			{
+				style.fg = color;
+			}
+			else
+			{
+				style.bg = color;
+			}
+		}
+	}
+}
+
+fn usz ai_sanitize_sgr_len(String text, usz index, bool* valid)
+{
+	*valid = false;
+	if (index + 2 >= text.len) return 0;
+	if (text[index] != 0x1B || text[index + 1] != '[') return 0;
+	usz i = index + 2;
+	while (i < text.len && i - index <= AI_SANITIZE_MAX_SGR_BYTES)
+	{
+		int b = (int)text[i] & 0xFF;
+		if (b >= 0x40 && b <= 0x7E)
+		{
+			if (b == 'm')
+			{
+				usz len = i - index + 1;
+				if (len <= AI_SANITIZE_MAX_SGR_BYTES && ai_sanitize_sgr_params_valid(text[index + 2:i - (index + 2)]))
+				{
+					*valid = true;
+					return len;
+				}
+			}
+			return 0;
+		}
+		if (b < 0x20 || b > 0x3F) return 0;
+		i++;
+	}
+	return 0;
 }
 
 fn bool ai_sanitize_is_bidi_or_hidden(int cp)
@@ -268,7 +522,7 @@ fn bool ai_sanitize_tag_is(String tag, String lower_name, bool* closing)
 	return c == '>' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '/';
 }
 
-fn String ai_sanitize_core(Allocator allocator, String text)
+fn String ai_sanitize_core_m(Allocator allocator, String text, bool preserve_sgr)
 {
 	if (text.len == 0) return "";
 	DString out;
@@ -281,6 +535,17 @@ fn String ai_sanitize_core(Allocator allocator, String text)
 		char c = text[i];
 		if (c == 0x1B)
 		{
+			if (preserve_sgr)
+			{
+				bool valid = false;
+				usz len    = ai_sanitize_sgr_len(text, i, &valid);
+				if (valid)
+				{
+					out.append_bytes(text[i:len]);
+					i += len;
+					continue;
+				}
+			}
 			i = ai_sanitize_escape_end(text, i);
 			continue;
 		}
@@ -357,6 +622,11 @@ fn String ai_sanitize_core(Allocator allocator, String text)
 	return result;
 }
 
+fn String ai_sanitize_core(Allocator allocator, String text)
+{
+	return ai_sanitize_core_m(allocator, text, false);
+}
+
 fn bool ai_sanitize_scheme_dangerous(String url)
 {
 	usz start = 0;
@@ -399,7 +669,7 @@ fn bool ai_sanitize_url_is_safe(String url)
 	return true;
 }
 
-fn String ai_sanitize_links(Allocator allocator, String text)
+fn String ai_sanitize_links_m(Allocator allocator, String text, bool preserve_markdown)
 {
 	if (text.len == 0) return "";
 	DString out;
@@ -442,20 +712,41 @@ fn String ai_sanitize_links(Allocator allocator, String text)
 					out.append_char(']');
 					if (url.len > 0)
 					{
-						out.append_string(" (");
-						if (ai_sanitize_url_is_safe(url))
+						bool safe_url = ai_sanitize_url_is_safe(url);
+						if (preserve_markdown)
 						{
-							usz us = 0;
-							usz ue = url.len;
-							while (us < ue && (url[us] == ' ' || url[us] == '\t')) us++;
-							while (ue > us && (url[ue - 1] == ' ' || url[ue - 1] == '\t')) ue--;
-							out.append_string(url[us:ue - us]);
+							if (safe_url)
+							{
+								usz us = 0;
+								usz ue = url.len;
+								while (us < ue && (url[us] == ' ' || url[us] == '\t')) us++;
+								while (ue > us && (url[ue - 1] == ' ' || url[ue - 1] == '\t')) ue--;
+								out.append_char('(');
+								out.append_string(url[us:ue - us]);
+								out.append_char(')');
+							}
+							else
+							{
+								out.append_string(" ([blocked link])");
+							}
 						}
 						else
 						{
-							out.append_string("[blocked link]");
+							out.append_string(" (");
+							if (safe_url)
+							{
+								usz us = 0;
+								usz ue = url.len;
+								while (us < ue && (url[us] == ' ' || url[us] == '\t')) us++;
+								while (ue > us && (url[ue - 1] == ' ' || url[ue - 1] == '\t')) ue--;
+								out.append_string(url[us:ue - us]);
+							}
+							else
+							{
+								out.append_string("[blocked link]");
+							}
+							out.append_char(')');
 						}
-						out.append_char(')');
 					}
 					i = end + 1;
 					continue;
@@ -529,6 +820,11 @@ fn String ai_sanitize_links(Allocator allocator, String text)
 	return result;
 }
 
+fn String ai_sanitize_links(Allocator allocator, String text)
+{
+	return ai_sanitize_links_m(allocator, text, false);
+}
+
 fn String ai_sanitize_cap_lines(Allocator allocator, String text)
 {
 	if (text.len == 0) return "";
@@ -540,6 +836,26 @@ fn String ai_sanitize_cap_lines(Allocator allocator, String text)
 	bool truncated_line = false;
 	while (i < text.len)
 	{
+		if (text[i] == 0x1B)
+		{
+			usz seq_end = ai_sanitize_escape_end(text, i);
+			if (seq_end <= i) seq_end = i + 1;
+			usz seq_len = seq_end - i;
+			if (!truncated_line)
+			{
+				if (line_bytes + seq_len > AI_SANITIZE_MAX_LINE_BYTES)
+				{
+					truncated_line = true;
+				}
+				else
+				{
+					out.append_bytes(text[i:seq_len]);
+					line_bytes += seq_len;
+				}
+			}
+			i = seq_end;
+			continue;
+		}
 		usz start    = i;
 		int cp       = 0;
 		int consumed = ai_sanitize_utf8_decode(text, &i, &cp);
@@ -586,6 +902,47 @@ fn String ai_sanitize_display(Allocator allocator, String text)
 	String capped = ai_sanitize_cap_lines(allocator, links);
 	links.free(allocator);
 	return capped;
+}
+
+<*
+ Sanitizes untrusted model/agent text for the rich transcript: preserves validated SGR styling and safe Markdown
+ links while stripping HTML, script/style blocks, unsafe escapes/controls/bidi, and dangerous link schemes.
+*>
+fn String ai_sanitize_rich_display(Allocator allocator, String text)
+{
+	if (text.len == 0) return "";
+	String core  = ai_sanitize_core_m(allocator, text, true);
+	String links = ai_sanitize_links_m(allocator, core, true);
+	core.free(allocator);
+	String capped = ai_sanitize_cap_lines(allocator, links);
+	links.free(allocator);
+	return capped;
+}
+
+fn String ai_sanitize_strip_ansi(Allocator allocator, String text)
+{
+	if (text.len == 0) return "";
+	DString out;
+	out.init(allocator, (sz)text.len);
+	usz i = 0;
+	while (i < text.len)
+	{
+		if (text[i] == 0x1B)
+		{
+			i = ai_sanitize_escape_end(text, i);
+			continue;
+		}
+		out.append_char(text[i]);
+		i++;
+	}
+	if (out.len() == 0)
+	{
+		out.free();
+		return "";
+	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
 }
 
 <*

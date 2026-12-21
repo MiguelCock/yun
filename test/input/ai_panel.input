@@ -6,6 +6,7 @@
 #     PATH="$base/fixture/bin:$PATH" \
 #     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun "$base/fixture/project" \
 #     --input-script=test/input/ai_panel.input --input-script-out="$base/out"
+# The fake ACP agent replies with Markdown and ANSI SGR to exercise rich transcripts.
 wait 3
 assert mode move
 assert overlay ai-panel off

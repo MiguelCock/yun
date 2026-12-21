@@ -207,22 +207,43 @@ fn String ai_panel_safe_copy(Allocator allocator, String text)
 	return safe;
 }
 
+fn String ai_panel_rich_safe_copy(Allocator allocator, String text)
+{
+	if (text.len == 0) return "";
+	String redacted = ai_redact_text(allocator, text);
+	String safe     = ai_sanitize_rich_display(allocator, redacted);
+	redacted.free(allocator);
+	return safe;
+}
+
 fn void ai_panel_safe_set(String* field, Allocator allocator, String text)
 {
 	if (field.len > 0) field.free(allocator);
 	*field = ai_panel_safe_copy(allocator, text);
 }
 
-fn String ai_panel_bounded_safe_copy(Allocator allocator, String text, usz max_bytes)
+fn String ai_panel_truncate_safe_copy(Allocator allocator, String safe, usz max_bytes)
 {
-	if (text.len == 0 || max_bytes == 0) return "";
-	String safe = ai_panel_safe_copy(allocator, text);
 	if (safe.len <= max_bytes) return safe;
 	usz keep         = max_bytes > 3 ? max_bytes - 3 : max_bytes;
 	usz cut          = ai_utf8_prefix_len_safe(safe, keep);
 	String truncated = max_bytes > 3 ? string::format(allocator, "%s...", safe[0:cut]) : safe[0:cut].copy(allocator);
 	safe.free(allocator);
 	return truncated;
+}
+
+fn String ai_panel_bounded_safe_copy(Allocator allocator, String text, usz max_bytes)
+{
+	if (text.len == 0 || max_bytes == 0) return "";
+	String safe = ai_panel_safe_copy(allocator, text);
+	return ai_panel_truncate_safe_copy(allocator, safe, max_bytes);
+}
+
+fn String ai_panel_bounded_rich_safe_copy(Allocator allocator, String text, usz max_bytes)
+{
+	if (text.len == 0 || max_bytes == 0) return "";
+	String safe = ai_panel_rich_safe_copy(allocator, text);
+	return ai_panel_truncate_safe_copy(allocator, safe, max_bytes);
 }
 
 fn usz ai_panel_entry_byte_total(AiPanelEntry* entry)
@@ -874,9 +895,12 @@ fn String AiPanel.transcript_copy_text(&self, Allocator allocator, bool last_mes
 		if (label_len > room) label_len = room;
 		out.append_bytes(label[0:label_len]);
 		room -= label_len;
-		usz text_len = entry.text.len < room ? entry.text.len : ai_utf8_prefix_len_safe(entry.text, room);
-		out.append_bytes(entry.text[0:text_len]);
-		if (text_len < entry.text.len) break;
+		String plain   = ai_sanitize_strip_ansi(allocator, entry.text);
+		usz text_len   = plain.len < room ? plain.len : ai_utf8_prefix_len_safe(plain, room);
+		bool truncated = text_len < plain.len;
+		out.append_bytes(plain[0:text_len]);
+		plain.free(allocator);
+		if (truncated) break;
 	}
 	String result = out.str_view().copy(allocator);
 	out.free();
@@ -1002,7 +1026,7 @@ fn AiPanelEntry* ai_panel_session_add_entry(
 {
 	AiPanelEntry entry;
 	entry.init(allocator, kind);
-	entry.text = ai_panel_bounded_safe_copy(allocator, text, AI_PANEL_MAX_ENTRY_BYTES);
+	entry.text = ai_panel_bounded_rich_safe_copy(allocator, text, AI_PANEL_MAX_ENTRY_BYTES);
 	entry.streaming = false;
 	entry.counted_bytes = ai_panel_entry_byte_total(&entry);
 	while (session.entries.len() >= (sz)AI_PANEL_MAX_ENTRIES

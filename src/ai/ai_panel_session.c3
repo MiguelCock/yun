@@ -159,7 +159,7 @@ fn void ai_panel_session_finalize_streaming(AiPanelSession* session, Allocator a
 				session.transcript_bytes = 0;
 			}
 			entry.counted_bytes = 0;
-			String safe     = ai_sanitize_display(allocator, entry.text);
+			String safe     = ai_sanitize_rich_display(allocator, entry.text);
 			String redacted = ai_redact_text(allocator, safe);
 			safe.free(allocator);
 			ai_panel_owned_trim(allocator, &redacted, AI_PANEL_MAX_ENTRY_BYTES);

@@ -25,8 +25,14 @@ populates model/mode/effort controls before the first prompt, `/mode`, grouped
 settings (Agent (ACP), Built-in model (optional), Inline completion and limits,
 Context and permissions), missing-command/auth/ACP error hints, and an increased
 config-option value cap so OpenCode's full 96-model list (including OpenCode Go)
-is retained. No AI network request or agent process runs at startup or while AI
-is disabled.
+is retained. #592 makes selector clicks open list choosers and makes the model
+chooser searchable over advertised allowed models with friendly current names.
+#591 renders the panel transcript as safe rich text: Markdown headings, bold,
+italic, inline code, lists, blockquotes, rules, safe inert links, fenced code
+blocks highlighted with the existing syntax roles, colored diff blocks, and
+validated ANSI SGR colors/attributes parsed from tool/agent output, with plain
+copy output and bounded styled wrapping. No AI network request or agent process
+runs at startup or while AI is disabled.
 
 ## Architecture
 
@@ -46,23 +52,23 @@ is disabled.
 | `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
 | `src/ai/config.c3` | `AiRuntimeConfig`: resolves effective settings and registry metadata with owned strings, call-time secret env lookup, validation errors, context/privacy and permission flags, and curl/agent availability helpers. |
 | `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission and ACP config-option APIs. |
-| `src/ai/ai_panel_model.c3` | Panel/session/entry/chip/proposal/permission models, config options/available commands, clipboard/popup/rename/chooser/menu state, initialization/destruction, session creation/switching, bounded transcript entry storage, transcript copy, usage state. |
+| `src/ai/ai_panel_model.c3` | Panel/session/entry/chip/proposal/permission models, config options/available commands, clipboard/popup/rename/chooser/menu state, initialization/destruction, session creation/switching, bounded rich transcript entry storage, ANSI-stripped plain transcript copy, usage state. |
 | `src/ai/ai_panel_session.c3` | Session history/raw response/delta streaming, tool/plan entries, usage formatting, config-option/command setters, chips/proposals storage, active-work (including pending config requests) queries. |
 | `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, insert/delete/newline/paste sanitization, history navigation. |
 | `src/ai/ai_panel_permissions.c3` | Permission option mapping, in-memory session rules, pending queue add/remove/clear, permission response/shortcuts, permission event queue/fail-closed handling. |
 | `src/ai/ai_panel_events.c3` | Panel event consumption/routing for HTTP/ACP events, ACP initialize/session creation/load/prompt lifecycle, config option/command events, idle ACP notification drain, tool/plan/usage updates, session delete cleanup, agent prompt/cancel/stop cleanup. |
 | `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
 | `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code/JSON/diff block parser and multi-file patch splitter. |
-| `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizer (ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, line caps) and control-only sanitizer for proposal parsing. |
-| `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), including DCS/APC/PM/SOS/OSC/CSI termination. |
+| `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizers: plain display (strips ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, caps lines), rich display (preserves validated safe SGR and safe Markdown links), ANSI SGR parameter validator/state parser (basic/256/truecolor fg/bg, bold, dim, underline, inverse, resets), ANSI stripping for plain copy, and control-only sanitizer for proposal parsing. |
+| `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), buffering CSI parameters to preserve only validated safe SGR while terminating/dropping DCS/APC/PM/SOS/OSC/other CSI sequences. |
 | `src/app/ai_panel.c3` | App orchestration: context building/privacy checks, event pump, close, panel toggle/new-session/stop/quick commands, visual reset. |
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
 | `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
-| `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the three AI panel states. |
+| `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the AI panel states (including the rich Markdown/ANSI/diff transcript state). |
 | `src/app/ai_panel_input.c3` | Panel keyboard/mouse input, prompt keys, slash navigation/activation, chooser/context-menu interaction, inline session rename, clipboard helpers, diff/permission shortcuts, dock focus handling. |
 | `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
 | `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
-| `src/app/ai_panel_view.c3` | Sanitized transcript lines/rendering, body background/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
+| `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing, bounded `configOptions`/legacy `models` parsing, `session/set_config_option` params, and `availableCommands` parsing. |
 | `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
@@ -178,8 +184,11 @@ retry policy defaults (`AI_HTTP_DEFAULT_RETRY_MAX_ATTEMPTS = 3`,
 ACP config options retain at most 32 options/256 values per option with id 128 B,
 name 256 B, description 1024 B, category/type 64 B, value 512 B; available commands retain
 at most 64 entries with name 128 B, description 1024 B, and input hint 512 B.
-Panel transcripts keep up to 4000 displayed lines per frame; clipboard copies are
-bounded to 256 KiB; prompt edits/pastes are bounded to 16 KiB (UTF-8-safe).
+Panel transcripts keep up to 4000 displayed lines and 48,000 styled spans per
+frame with pixel scrolling; fenced code blocks larger than 16 KiB/200 lines or
+beyond 8 highlighted blocks per frame fall back to styled plain code. Clipboard
+copies are bounded to 256 KiB; prompt edits/pastes are bounded to 16 KiB
+(UTF-8-safe).
 
 Exceeding a message/SSE line/event/header/error-body size or a malformed line
 terminates the active HTTP request with a bounded `LIMIT`/`PROTOCOL` error
@@ -856,9 +865,10 @@ the editor text rect with camera transform/scroll offsets, expands tabs, draws
 multi-line suggestions down from the caret, and never mutates the buffer,
 layout, scroll, or dirty state. `ai-ghost` is visual state index 53 (54th
 state; fake in-process transport in the visual suite; existing 53 baseline
-states are unchanged); the #548 panel states follow at indices 54-56 and #580
-adds `ai-slash-menu`/`ai-context-menu`/`ai-focus-resize` at indices 57-59 for 61
-states total.
+states are unchanged); the #548 panel states follow at indices 54-56, #580 adds
+`ai-slash-menu`/`ai-context-menu`/`ai-focus-resize` at indices 57-59, #592 adds
+`ai-model-picker` at index 60, and #591 adds `ai-rich-transcript` at index 61
+for 62 states total.
 `test/ai_inline_test.c3` covers skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
 toggles, command rebinding, Tab/Esc/Ctrl+Right/word accept, selection replace,
@@ -1223,24 +1233,37 @@ fields are redacted/sanitized on ingest and again at render.
 ### Safe rendering and sanitization
 
 Untrusted text (model deltas, agent text/thoughts/tool/plan/errors/usage cost,
-permission fields/diffs) is rendered through `ai_panel_sanitize.c3` as a safe
-plain-text fallback with theme colors (no HTML rendering, script execution,
-remote image/resource loading, or link auto-open). `ai_sanitize_display` strips
+permission fields/diffs) is rendered through `ai_panel_sanitize.c3` with theme
+tokens and no HTML rendering, script execution, remote image/resource loading,
+or link auto-open. Entry text uses the rich sanitizer: it preserves validated
+safe SGR sequences and safe Markdown only, while stripping all other
 ANSI/CSI/OSC/string escapes, C0/C1 controls (newlines preserved, CR/CRLF
 normalized, tabs expanded), raw HTML tags and script/style blocks, bidi/hidden
 controls (U+200B–200F, U+202A–202E, U+2060–206F, U+061C, U+FEFF, U+FFF9–FFFB),
-neutralizes dangerous link schemes (`javascript:`, `vbscript:`, `file:`, `jar:`,
-`blob:`, `data:`), rewrites Markdown images to `[image: alt]`, displays safe
-links as inert `label (url)` text and unsafe links as `[blocked link]`, drops
-invalid UTF-8, and caps lines at 2048 bytes (plus `...`). Streaming chunks use a
-stateful `AiSanitizer` across escape/tag and UTF-8 chunk boundaries (partial
-multi-byte sequences are buffered across feeds); finalized entries are
-re-sanitized and redacted with entry/transcript caps re-enforced (evicting or
-trimming when sanitization expands text). Transcript rendering allocates lines
-from the frame
-temporary allocator and frees all line strings/lists after drawing (diff and
-transcript lines capped at 4000 per frame; tool diffs bound rendered entries and
-text fields). Tool/entry fields, permission fields/options/locations,
+neutralizing dangerous link schemes (`javascript:`, `vbscript:`, `file:`, `jar:`,
+`blob:`, `data:`), rewriting Markdown images to `[image: alt]`, preserving safe
+Markdown links as inert styled `label (url)` text and unsafe links as
+`label ([blocked link])`, dropping invalid UTF-8, and capping lines at 2048
+bytes (plus `...`) without splitting an escape sequence. The plain
+`ai_sanitize_display` path remains for labels/titles/tool metadata and still
+strips all escapes/links. Safe SGR parsing covers basic/bright colors, 256-color,
+24-bit truecolor, background colors, bold, dim, underline, inverse, and reset/
+turn-off codes; other SGR/CSI codes are dropped. Streaming chunks use a stateful
+`AiSanitizer` across escape/tag and UTF-8 chunk boundaries (partial multi-byte
+sequences and CSI parameters are buffered across feeds) and preserve only
+validated SGR; finalized entries are re-sanitized and redacted with
+entry/transcript caps re-enforced (evicting or trimming when sanitization
+expands text). The rich transcript layout renders headings, bold, italic,
+inline code, lists, blockquotes, horizontal rules, safe links, fenced code
+blocks (tree-sitter syntax roles when the language grammar is available, with
+colored diff add/remove/hunk styling for diff/patch fences), and validated ANSI
+spans over a theme-token panel surface with contrast adjustment, bounded
+wrapping that preserves span styles, per-line heights/pixel clipping, scrollbar
+and 4000-line/48,000-span caps; incomplete streaming fences render gracefully as
+code. Copy transcript/copy last message strips ANSI SGR to readable plain text.
+Transcript rendering allocates layout/owned strings from the frame temporary
+allocator and frees them after drawing; tool diffs bound rendered entries and
+text fields. Tool/entry fields, permission fields/options/locations,
 proposal/file paths/titles, status/error, and usage cost currency are sanitized
 and redacted on ingest (with bounded field caps/total entry accounting); tool-call
 entries keep a separate bounded correlation key for update lookup using disjoint
@@ -1478,7 +1501,7 @@ Implemented by #580:
   update and focused-panel frames, preserves saved focus rect/camera/target, and
   restores full focus layout when the panel closes.
 - #580 tests/visual/fixture/docs: `ai-slash-menu`/`ai-context-menu`/
-  `ai-focus-resize` visual states (indices 57-59; 61 total with `ai-model-picker` at index 60), `ai_panel` snapshot
+  `ai-focus-resize` visual states (indices 57-59; 62 total with `ai-model-picker` at index 60 and `ai-rich-transcript` at index 61), `ai_panel` snapshot
   fields (`slash_open`, `chooser_open`, `context_menu_open`, `renaming`,
   `model`, `variant`), extended `test/input/ai_panel.input` with fake ACP agent
   (`test/input/ai_panel_fixture/bin/fake-acp`) exercising config options,
@@ -1503,7 +1526,7 @@ Implemented by #588:
   select (including all OpenCode Go models) and current selection survive
   parsing; added large-list regression coverage plus eager-session/new-thread/
   mode-selector tests, updated deterministic `ai_panel.input` fixture with an
-  `opencode acp` shim, docs, and AI visual goldens (61 states with `ai-model-picker`).
+  `opencode acp` shim, docs, and AI visual goldens (62 states with `ai-model-picker` and `ai-rich-transcript`).
 
 Implemented by #592:
 
@@ -1513,7 +1536,27 @@ Implemented by #592:
   heading, scrollbar, current highlight, friendly selector label, and
   "No matching models" empty state. Added large-list/filter/keyboard tests,
   deterministic `ai_panel.input` search flow, and `ai-model-picker` visual
-  state (index 60; 61 total).
+  state (index 60).
+
+Implemented by #591:
+
+- Rich transcript renderer (`ai_panel_view.c3`) and safe SGR support
+  (`ai_panel_sanitize*.c3`): Markdown headings, bold/italic/inline code,
+  lists (drawn bullet + ordered prefix, hanging indent), blockquotes, rules,
+  safe inert links with blocked-scheme handling, fenced code blocks with
+  tree-sitter syntax roles (bounded to 8 blocks/16 KiB/200 lines per frame),
+  colored `diff`/`patch` blocks (headers, hunks, add/remove tool lines), and
+  ANSI SGR basic/256/truecolor foreground/background, bold, dim, underline,
+  inverse, reset/turn-off parsed into styled spans. Styled word/character
+  wrapping preserves styles across lines; theme tokens go through contrast
+  adjustment; per-line heights use pixel-based scrolled clipping; headings,
+  inline code, code/diff backgrounds, blockquote bar, bullets, and underlines
+  are drawn; copy transcript strips SGR to readable plain text. Incomplete
+  streaming fences degrade to code blocks; dangerous links are blocked both at
+  ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
+  renderer tests, `ai-rich-transcript` visual state (index 61; 62 total),
+  rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
+  script playback; updated docs/counts.
 
 Not implemented yet (remaining follow-ups):
 
@@ -1645,7 +1688,7 @@ Not implemented yet (remaining follow-ups):
   routing/generation validation including stale `INITIALIZED`, pending prompt/
   context clearing, idle no-work, ACP create/send/load/limit/disconnect failure
   cleanup, scoped cancel and queued event isolation.
-- `test/ai_panel_app_test.c3` (#548): app fake-HTTP model streaming
+- `test/ai_panel_app_test.c3` (#548/#591): app fake-HTTP model streaming
   sanitization/usage/retry; overlapping model request rejection; event-queue
   dropped/overflow error handling; settings/workspace client reset reconciliation
   and disabled cleanup; inline ghost + panel coexistence, AI_STOP clearing both,
@@ -1665,7 +1708,11 @@ Not implemented yet (remaining follow-ups):
   cut/copy/paste/UTF-8/max-bytes, inline rename, selector right-click/open
   choosers, safe session delete cancelling work/removing permissions/proposals,
   fake ACP config-option cycle/chooser/`set_config_option`/update/error routing,
-  idle notification draining, and focus-list resize/restore checks.
+  idle notification draining, focus-list resize/restore checks, and #591 rich
+  transcript layout coverage (Markdown headings/bold/italic/inline code/lists/
+  quotes/rules/links/blocked links, highlighted c3/diff code blocks, ANSI SGR
+  styles/background/inverse/dim/underline, unclosed streaming fence, styled
+  wrapped spans/column bounds, and raw streaming unsafe-link blocking).
 - `test/input_script_test.c3` (#548/#580): parses `test/input/ai_panel.input`
   and validates the `ai-panel` overlay plus state keys (`ai_sessions`,
   `ai_active_session`, `ai_entries`, `ai_streaming`, `ai_permissions`,
@@ -1683,7 +1730,7 @@ Not implemented yet (remaining follow-ups):
   `configOptions` (model/effort/mode), `available_commands_update`, and
   `session/set_config_option` responses so the extended script covers Agent
   config selectors/choosers and slash/context menus end to end.
-- `test/visual_suite_test.c3` (#547/#548/#580): asserts 61 visual states
+- `test/visual_suite_test.c3` (#547/#548/#580/#591/#592): asserts 62 visual states
   including `ai-ghost` (index 53), `ai-chat-streaming`, `ai-permission`,
   `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and `ai-focus-resize`;
   snapshot JSON validates `overlays.ai_panel`, every `ai_panel` object field

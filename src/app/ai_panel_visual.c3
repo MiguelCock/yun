@@ -113,24 +113,51 @@ fn void ai_panel_visual_setup(App* app, int which)
 	ai::ai_str_set(&session.remote_session_id, panel.allocator, "visual-remote-session");
 	ai_panel_visual_config_options(panel, session);
 	ai_panel_visual_commands(panel, session);
-	ai::ai_panel_session_add_entry(
-		panel.allocator,
-		session,
-		ai::AiPanelEntryKind.USER,
-		"Explain the selected function and show a concise patch."
-	);
-	ai::ai_panel_session_append_delta(
-		session,
-		panel.allocator,
-		ai::AiPanelEntryKind.THOUGHT,
-		"Checking imports and call sites.\n"
-	);
-	ai::ai_panel_session_append_delta(
-		session,
-		panel.allocator,
-		ai::AiPanelEntryKind.ASSISTANT,
-		"### Summary\n\nThe `add` helper returns the sum of two values. Here is a safe patch:\n\n```diff\n--- a/src/demo.c3\n+++ b/src/demo.c3\n@@ -1,3 +1,3 @@\n-fn int add(int a, int b) { return a + b; }\n+fn int add(int a, int b)\n+{\n+\treturn a + b;\n+}\n```\n\nApply the patch after reviewing it."
-	);
+	if (which == 6)
+	{
+		ai::ai_panel_session_add_entry(
+			panel.allocator,
+			session,
+			ai::AiPanelEntryKind.USER,
+			"Show a rich transcript sample."
+		);
+		ai::ai_panel_session_append_delta(
+			session,
+			panel.allocator,
+			ai::AiPanelEntryKind.ASSISTANT,
+			"# Rich transcript\n"
+				"**Bold** *italic* `inline code` [safe docs](https://example.test/docs)\n"
+				"- first `item`\n"
+				"- second [blocked](javascript:alert(1))\n"
+				"> quoted note\n"
+				"---\n"
+				"```c3\nfn int add(int a, int b) { return a + b; }\n```\n"
+				"```diff\n@@ -1 +1 @@\n-old\n+new\n```\n"
+				"\x1b[1;31mred bold\x1b[0m \x1b[2mdim\x1b[0m \x1b[4munderline\x1b[0m \x1b[7minverse\x1b[0m \x1b[38;5;39m256\x1b[0m \x1b[48;2;40;80;120mtrue bg\x1b[0m"
+		);
+		ai::ai_panel_session_finalize_streaming(session, panel.allocator);
+	}
+	else
+	{
+		ai::ai_panel_session_add_entry(
+			panel.allocator,
+			session,
+			ai::AiPanelEntryKind.USER,
+			"Explain the selected function and show a concise patch."
+		);
+		ai::ai_panel_session_append_delta(
+			session,
+			panel.allocator,
+			ai::AiPanelEntryKind.THOUGHT,
+			"Checking imports and call sites.\n"
+		);
+		ai::ai_panel_session_append_delta(
+			session,
+			panel.allocator,
+			ai::AiPanelEntryKind.ASSISTANT,
+			"### Summary\n\nThe `add` helper returns the sum of two values. Here is a safe patch:\n\n```diff\n--- a/src/demo.c3\n+++ b/src/demo.c3\n@@ -1,3 +1,3 @@\n-fn int add(int a, int b) { return a + b; }\n+fn int add(int a, int b)\n+{\n+\treturn a + b;\n+}\n```\n\nApply the patch after reviewing it."
+		);
+	}
 	if (which == 0 || which == 5)
 	{
 		session.streaming = which == 0;
@@ -192,7 +219,7 @@ fn void ai_panel_visual_setup(App* app, int which)
 			panel.allocator,
 			session,
 			ai::AiPanelEntryKind.TOOL,
-			"Requesting permission to run the test suite."
+			"Requesting permission to run the test suite.\n\x1b[2mrun: c3c test\x1b[0m"
 		);
 		ai::ai_str_set(&tool_entry.tool_call_id, panel.allocator, "call-preview");
 		ai::ai_str_set(&tool_entry.tool_call_key, panel.allocator, "call-preview");
