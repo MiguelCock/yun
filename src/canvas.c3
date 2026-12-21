@@ -915,6 +915,25 @@ fn float grid_cross_snap(float value, int thickness)
 	return math::round(value);
 }
 
+fn void grid_cross_quad(float x0, float y0, float w, float h)
+{
+	float x1 = x0 + w;
+	float y1 = y0 + h;
+	rl::gl_vertex2f(x0, y0);
+	rl::gl_vertex2f(x0, y1);
+	rl::gl_vertex2f(x1, y1);
+	rl::gl_vertex2f(x1, y0);
+}
+
+fn void grid_cross_emit(float px, float py, int thick, float arm)
+{
+	float half_t = (float)thick * 0.5f;
+	float cx     = grid_cross_snap(px, thick);
+	float cy     = grid_cross_snap(py, thick);
+	grid_cross_quad(cx - arm, cy - half_t, arm * 2.0f, (float)thick);
+	grid_cross_quad(cx - half_t, cy - arm, (float)thick, arm * 2.0f);
+}
+
 fn void Canvas.draw_grid_crosses(&self)
 {
 	if (!g_canvas_settings.grid) return;
@@ -942,28 +961,78 @@ fn void Canvas.draw_grid_crosses(&self)
 	RLColor major_color = t.grid_major;
 	float base_thick    = math::max(1.0f, math::round(g_canvas_settings.grid_line_width));
 	float base_arm      = math::max(1.0f, g_canvas_settings.grid_cross_size);
+	int minor_thick     = (int)math::round(base_thick);
+	if (minor_thick < 1) minor_thick = 1;
+	int major_thick = (int)math::round(base_thick * GRID_MAJOR_STROKE_SCALE);
+	if (major_thick < 1) major_thick = 1;
+	float minor_arm = math::round(base_arm);
+	if (minor_arm < (float)minor_thick * 0.5f) minor_arm = (float)minor_thick * 0.5f;
+	float major_arm = math::round(base_arm * GRID_MAJOR_MARKER_SCALE);
+	if (major_arm < (float)major_thick * 0.5f) major_arm = (float)major_thick * 0.5f;
+	float zoom       = self.camera.zoom > 0.0f ? self.camera.zoom : 1.0f;
+	float rotation   = self.camera.rotation * math::PI / 180.0f;
+	float sin_rot    = math::sin(rotation);
+	float cos_rot    = math::cos(rotation);
+	RLVector2 target = self.camera.target;
+	RLVector2 offset = self.camera.offset;
+	bool rotated     = rotation != 0.0f;
+	rl::gl_set_texture(rl::gl_get_texture_id_default());
+	rl::gl_begin(rl::RL_QUADS);
+	rl::gl_tex_coord2f(0.5f, 0.5f);
+	rl::gl_color4ub(minor_color[0], minor_color[1], minor_color[2], minor_color[3]);
+	for (sz iy = iy0; iy <= iy1; iy++)
+	{
+		float wy = (float)iy * spacing;
+		bool my  = !major_only && grid_major_index(iy);
+		float dy = (wy - target[1]) * zoom;
+		for (sz ix = ix0; ix <= ix1; ix++)
+		{
+			if (!major_only && grid_major_index(ix) && my) continue;
+			float wx = (float)ix * spacing;
+			float dx = (wx - target[0]) * zoom;
+			float px;
+			float py;
+			if (rotated)
+			{
+				px = dx * cos_rot - dy * sin_rot + offset[0];
+				py = dx * sin_rot + dy * cos_rot + offset[1];
+			}
+			else
+			{
+				px = dx + offset[0];
+				py = dy + offset[1];
+			}
+			grid_cross_emit(px, py, minor_thick, minor_arm);
+		}
+	}
+	rl::gl_color4ub(major_color[0], major_color[1], major_color[2], major_color[3]);
 	for (sz iy = iy0; iy <= iy1; iy++)
 	{
 		float wy = (float)iy * spacing;
 		bool my  = major_only || grid_major_index(iy);
+		if (!my) continue;
+		float dy = (wy - target[1]) * zoom;
 		for (sz ix = ix0; ix <= ix1; ix++)
 		{
-			bool mx       = major_only || grid_major_index(ix);
-			bool major    = my && mx;
-			float wx      = (float)ix * spacing;
-			RLVector2 p   = rl::get_world_to_screen2d({ wx, wy }, self.camera);
-			RLColor color = major ? major_color : minor_color;
-			int thick     = (int)math::round(base_thick * (major ? GRID_MAJOR_STROKE_SCALE : 1.0f));
-			if (thick < 1) thick = 1;
-			float half_t = (float)thick * 0.5f;
-			float arm    = math::round(base_arm * (major ? GRID_MAJOR_MARKER_SCALE : 1.0f));
-			if (arm < half_t) arm = half_t;
-			float cx = grid_cross_snap(p[0], thick);
-			float cy = grid_cross_snap(p[1], thick);
-			rl::draw_rectangle_rec({ cx - arm, cy - half_t, arm * 2.0f, (float)thick }, color);
-			rl::draw_rectangle_rec({ cx - half_t, cy - arm, (float)thick, arm * 2.0f }, color);
+			if (!major_only && !grid_major_index(ix)) continue;
+			float wx = (float)ix * spacing;
+			float dx = (wx - target[0]) * zoom;
+			float px;
+			float py;
+			if (rotated)
+			{
+				px = dx * cos_rot - dy * sin_rot + offset[0];
+				py = dx * sin_rot + dy * cos_rot + offset[1];
+			}
+			else
+			{
+				px = dx + offset[0];
+				py = dy + offset[1];
+			}
+			grid_cross_emit(px, py, major_thick, major_arm);
 		}
 	}
+	rl::gl_end();
 }
 
 fn void Canvas.draw_grid_diamonds(&self, Rect world, float step, float zoom)

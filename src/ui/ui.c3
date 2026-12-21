@@ -8,6 +8,7 @@ import yun::style;
 import yun::theme;
 
 const int BASE_SIZE          = 16;
+const int ROUNDED_SEGMENTS   = 4;
 const int MAX_UI_FONT_CACHE  = 64;
 const String UI_BUNDLED_FONT = "assets/fonts/JetBrainsMono-Regular.ttf";
 
@@ -313,7 +314,7 @@ fn void rounded_rect(Rect r, float radius, RLColor color)
 		rl::draw_rectangle_rec(r, color);
 		return;
 	}
-	rl::draw_rectangle_rounded(r, roundness_for(r, radius), 16, color);
+	rl::draw_rectangle_rounded(r, roundness_for(r, radius), ROUNDED_SEGMENTS, color);
 }
 
 fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
@@ -323,7 +324,7 @@ fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 		rl::draw_rectangle_lines_ex(r, thickness, color);
 		return;
 	}
-	rl::draw_rectangle_rounded_lines_ex(r, roundness_for(r, radius), 16, thickness, color);
+	rl::draw_rectangle_rounded_lines_ex(r, roundness_for(r, radius), ROUNDED_SEGMENTS, thickness, color);
 }
 
 fn float style_radius(float profile_radius)
@@ -486,8 +487,8 @@ fn void rounded_top(Rect r, float radius, RLColor color)
 	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
 	rl::draw_rectangle_rec({ .x = r.x, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
 	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
-	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
-	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, 16, color);
+	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
+	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
 }
 
 fn void rounded_bottom(Rect r, float radius, RLColor color)
@@ -501,8 +502,8 @@ fn void rounded_bottom(Rect r, float radius, RLColor color)
 	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
 	rl::draw_rectangle_rec({ .x = r.x, .y = r.y, .width = rad, .height = r.height - rad }, color);
 	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y, .width = rad, .height = r.height - rad }, color);
-	rl::draw_circle_sector({ r.x + rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
-	rl::draw_circle_sector({ r.x + r.width - rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, 16, color);
+	rl::draw_circle_sector({ r.x + rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, ROUNDED_SEGMENTS, color);
+	rl::draw_circle_sector({ r.x + r.width - rad, r.y + r.height - rad }, rad, 0.0f, 180.0f, ROUNDED_SEGMENTS, color);
 }
 const float SCROLLBAR_MIN_THUMB = 24.0f;
 
