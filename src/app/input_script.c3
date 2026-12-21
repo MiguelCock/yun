@@ -340,7 +340,25 @@ fn bool input_script_state_key_valid(String key)
 	) || input_script_equals_ci(
 		key,
 		"ai_permissions"
-	) || input_script_equals_ci(key, "ai_proposals") || input_script_equals_ci(key, "ai_diff");
+	) || input_script_equals_ci(
+		key,
+		"ai_proposals"
+	) || input_script_equals_ci(
+		key,
+		"ai_diff"
+	) || input_script_equals_ci(
+		key,
+		"ai_slash_open"
+	) || input_script_equals_ci(
+		key,
+		"ai_chooser_open"
+	) || input_script_equals_ci(
+		key,
+		"ai_context_menu_open"
+	) || input_script_equals_ci(
+		key,
+		"ai_renaming"
+	) || input_script_equals_ci(key, "ai_model") || input_script_equals_ci(key, "ai_variant");
 }
 
 fn bool input_script_state_key_is_int(String key)
@@ -401,7 +419,19 @@ fn bool input_script_state_key_is_bool(String key)
 	) || input_script_equals_ci(
 		key,
 		"ai_ghost"
-	) || input_script_equals_ci(key, "ai_streaming") || input_script_equals_ci(key, "ai_diff");
+	) || input_script_equals_ci(
+		key,
+		"ai_streaming"
+	) || input_script_equals_ci(
+		key,
+		"ai_diff"
+	) || input_script_equals_ci(
+		key,
+		"ai_slash_open"
+	) || input_script_equals_ci(
+		key,
+		"ai_chooser_open"
+	) || input_script_equals_ci(key, "ai_context_menu_open") || input_script_equals_ci(key, "ai_renaming");
 }
 
 fn bool input_script_snapshot_name_valid(String name)
@@ -1198,7 +1228,10 @@ fn InputScriptParseResult input_script_parse(Allocator allocator, String source)
 					{
 						return input_script_parse_fail(allocator, &script, line_number, "unknown state key");
 					}
-					if (input_script_equals_ci(key, "ai_ghost_text"))
+					if (input_script_equals_ci(
+						key,
+						"ai_ghost_text"
+					) || input_script_equals_ci(key, "ai_model") || input_script_equals_ci(key, "ai_variant"))
 					{
 						usz rest_start = pos;
 						while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t'))
@@ -1792,6 +1825,74 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 			if (input_script_equals_ci(cmd.name, "ai_diff"))
 			{
 				return input_script_assert_bool_value(allocator, snap.ai_diff_open, cmd.value, "state ai_diff", error);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_slash_open"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.ai_slash_open,
+					cmd.value,
+					"state ai_slash_open",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_chooser_open"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.ai_chooser_open,
+					cmd.value,
+					"state ai_chooser_open",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_context_menu_open"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.ai_context_menu_open,
+					cmd.value,
+					"state ai_context_menu_open",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_renaming"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.ai_renaming,
+					cmd.value,
+					"state ai_renaming",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "ai_model"))
+			{
+				if (snap.ai_model.compare_to(cmd.value) != 0)
+				{
+					*error = string::format(
+						allocator,
+						"state ai_model expected '%s', got '%s'",
+						cmd.value,
+						snap.ai_model
+					);
+					return false;
+				}
+				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "ai_variant"))
+			{
+				if (snap.ai_variant.compare_to(cmd.value) != 0)
+				{
+					*error = string::format(
+						allocator,
+						"state ai_variant expected '%s', got '%s'",
+						cmd.value,
+						snap.ai_variant
+					);
+					return false;
+				}
+				return true;
 			}
 			if (input_script_equals_ci(cmd.name, "selected_name"))
 			{

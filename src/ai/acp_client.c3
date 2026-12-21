@@ -106,6 +106,9 @@ struct AcpClient
 	bool initialized;
 	AcpAgentCapabilities caps;
 	String session_id;
+	AcpConfigOptions config_options;
+	String available_commands_session;
+	AcpAvailableCommands available_commands;
 	List{AcpPending} pending;
 	List{AcpPendingPermission} pending_permissions;
 	List{AcpToolCacheEntry} tool_cache;
@@ -164,6 +167,9 @@ fn void AcpClient.init(&self, Allocator allocator, String command, String worksp
 	self.initialized = false;
 	self.caps.init();
 	self.session_id = "";
+	acp_config_options_init(&self.config_options, allocator);
+	self.available_commands_session = "";
+	acp_available_commands_init(&self.available_commands, allocator);
 	self.pending.init(allocator);
 	self.pending_permissions.init(allocator);
 	self.tool_cache.init(allocator);
@@ -258,6 +264,9 @@ fn void AcpClient.clear_caps(&self)
 fn void AcpClient.clear_session_id(&self)
 {
 	ai_str_clear(&self.session_id, self.allocator);
+	acp_config_options_clear(&self.config_options);
+	ai_str_clear(&self.available_commands_session, self.allocator);
+	acp_available_commands_clear(&self.available_commands);
 }
 
 fn void AcpClient.set_last_error(&self, String text)
@@ -374,6 +383,10 @@ fn void AcpClient.destroy(&self)
 	self.pending_permissions.free();
 	self.clear_tool_cache();
 	self.tool_cache.free();
+	acp_config_options_destroy(&self.config_options);
+	self.config_options.options.free();
+	acp_available_commands_destroy(&self.available_commands);
+	self.available_commands.commands.free();
 	for (sz i = 0; i < self.argv.len(); i++)
 	{
 		ai_str_clear(&self.argv[i], self.allocator);

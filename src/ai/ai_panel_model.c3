@@ -31,6 +31,25 @@ enum AiPanelMode : int
 	MODEL,
 }
 
+enum AiPanelMenuTarget : int
+{
+	NONE,
+	SESSION,
+	TRANSCRIPT,
+	PROMPT,
+}
+
+enum AiPanelChooserKind : int
+{
+	NONE,
+	AGENT,
+	PROVIDER,
+	MODEL,
+	ACP_MODEL,
+	ACP_VARIANT,
+	CONTEXT,
+}
+
 enum AiPanelEntryKind : int
 {
 	USER,
@@ -109,6 +128,9 @@ struct AiPanelSession
 	long acp_generation;
 	long init_request_id;
 	ulong request_dropped_base;
+	AcpConfigOptions config_options;
+	AcpAvailableCommands available_commands;
+	AiRequestRef config_request;
 }
 
 struct AiPendingPermission
@@ -144,6 +166,27 @@ struct AiPanel
 	bool prompt_drag;
 	int permission_selected;
 	int tabs_scroll;
+	String clipboard;
+	bool renaming;
+	int rename_session_index;
+	String rename_text;
+	usz rename_caret;
+	AiPanelMenuTarget context_menu_target;
+	int context_menu_session_index;
+	bool context_menu_open;
+	int context_menu_selected;
+	float context_menu_x;
+	float context_menu_y;
+	AiPanelChooserKind chooser_kind;
+	bool chooser_open;
+	int chooser_session_index;
+	int chooser_selected;
+	int chooser_scroll;
+	float chooser_x;
+	float chooser_y;
+	int slash_selected;
+	bool slash_dismissed;
+	usz slash_dismissed_start;
 }
 
 fn String ai_panel_redact_owned(Allocator allocator, String text)
@@ -306,6 +349,21 @@ fn void AiPanelSession.init(&self, Allocator allocator, int id)
 	self.acp_generation = 0;
 	self.init_request_id = -1;
 	self.request_dropped_base = 0;
+	acp_config_options_init(&self.config_options, allocator);
+	acp_available_commands_init(&self.available_commands, allocator);
+	self.config_request = ai_request_none();
+}
+
+fn void AiPanelSession.set_config_options(&self, AcpConfigOptions* source)
+{
+	acp_config_options_clear(&self.config_options);
+	if (source != null) acp_config_options_copy(&self.config_options, source);
+}
+
+fn void AiPanelSession.set_available_commands(&self, AcpAvailableCommands* source)
+{
+	acp_available_commands_clear(&self.available_commands);
+	if (source != null) acp_available_commands_copy(&self.available_commands, source);
 }
 
 fn void AiPanelSession.clear_pending_context(&self, Allocator allocator)
@@ -350,6 +408,10 @@ fn void AiPanelSession.destroy(&self, Allocator allocator)
 	}
 	self.chips.free();
 	self.usage.destroy(allocator);
+	acp_config_options_destroy(&self.config_options);
+	self.config_options.options.free();
+	acp_available_commands_destroy(&self.available_commands);
+	self.available_commands.commands.free();
 }
 
 fn void AiPanel.init(&self, Allocator allocator)
@@ -379,6 +441,77 @@ fn void AiPanel.init(&self, Allocator allocator)
 	self.prompt_drag = false;
 	self.permission_selected = -1;
 	self.tabs_scroll = 0;
+	self.clipboard = "";
+	self.renaming = false;
+	self.rename_session_index = -1;
+	self.rename_text = "";
+	self.rename_caret = 0;
+	self.context_menu_target = AiPanelMenuTarget.NONE;
+	self.context_menu_session_index = -1;
+	self.context_menu_open = false;
+	self.context_menu_selected = 0;
+	self.context_menu_x = 0.0f;
+	self.context_menu_y = 0.0f;
+	self.chooser_kind = AiPanelChooserKind.NONE;
+	self.chooser_open = false;
+	self.chooser_session_index = -1;
+	self.chooser_selected = 0;
+	self.chooser_scroll = 0;
+	self.chooser_x = 0.0f;
+	self.chooser_y = 0.0f;
+	self.slash_selected = 0;
+	self.slash_dismissed = false;
+	self.slash_dismissed_start = 0;
+}
+
+fn void AiPanel.close_popups(&self)
+{
+	self.context_menu_open = false;
+	self.context_menu_target = AiPanelMenuTarget.NONE;
+	self.context_menu_selected = 0;
+	self.context_menu_session_index = -1;
+	self.chooser_open = false;
+	self.chooser_kind = AiPanelChooserKind.NONE;
+	self.chooser_session_index = -1;
+	self.chooser_selected = 0;
+	self.chooser_scroll = 0;
+	self.cancel_rename();
+}
+
+fn void AiPanel.cancel_rename(&self)
+{
+	self.renaming = false;
+	self.rename_session_index = -1;
+	self.rename_caret = 0;
+	ai_str_clear(&self.rename_text, self.allocator);
+}
+
+fn void AiPanel.begin_rename_session(&self, int index)
+{
+	AiPanelSession* session = self.session_at(index);
+	if (!session) return;
+	self.close_popups();
+	ai_str_clear(&self.rename_text, self.allocator);
+	self.rename_text = session.title.copy(self.allocator);
+	self.rename_caret = self.rename_text.len;
+	self.rename_session_index = index;
+	self.renaming = true;
+}
+
+fn bool AiPanel.commit_rename_session(&self)
+{
+	if (!self.renaming) return false;
+	AiPanelSession* session = self.session_at(self.rename_session_index);
+	String trimmed          = self.rename_text.trim();
+	bool ok                 = trimmed.len > 0 && session != null;
+	if (ok)
+	{
+		String safe = ai_panel_bounded_safe_copy(self.allocator, trimmed, 128);
+		if (session.title.len > 0) session.title.free(self.allocator);
+		session.title = safe;
+	}
+	self.cancel_rename();
+	return ok;
 }
 
 fn void AiPanel.destroy(&self)
@@ -405,6 +538,9 @@ fn void AiPanel.destroy(&self)
 	self.allowed_rules.free();
 	ai_str_clear(&self.prompt, self.allocator);
 	ai_str_clear(&self.history_draft, self.allocator);
+	ai_str_clear(&self.clipboard, self.allocator);
+	self.renaming = false;
+	ai_str_clear(&self.rename_text, self.allocator);
 	self.visible = false;
 	self.focused = false;
 }
@@ -422,6 +558,7 @@ fn void AiPanel.close(&self)
 	self.focused = false;
 	self.show_diff = false;
 	self.prompt_drag = false;
+	self.close_popups();
 }
 
 fn void AiPanel.toggle(&self)
@@ -440,6 +577,7 @@ fn void AiPanel.leave_focus(&self)
 {
 	self.focused = false;
 	self.prompt_drag = false;
+	self.close_popups();
 }
 
 fn AiPanelSession* AiPanel.session_at(&self, int index)
@@ -548,6 +686,8 @@ fn int AiPanel.new_session(&self, AiRuntimeConfig* config, AiPanelMode mode, Str
 	self.selected_file = 0;
 	self.transcript_scroll = 0.0f;
 	self.transcript_pinned = true;
+	self.slash_selected = 0;
+	self.slash_dismissed = false;
 	return self.selected_session;
 }
 
@@ -563,6 +703,9 @@ fn void AiPanel.select_session(&self, int index)
 		self.show_diff = false;
 		self.selected_file = 0;
 		self.permission_selected = -1;
+		self.close_popups();
+		self.slash_selected = 0;
+		self.slash_dismissed = false;
 	}
 }
 
@@ -578,10 +721,222 @@ fn void AiPanel.cycle_session(&self, int delta)
 fn void AiPanel.remove_session(&self, int index)
 {
 	if (index < 0 || index >= (int)self.sessions.len()) return;
+	int selected        = self.selected_session;
+	bool active_removed = index == selected;
 	self.sessions.get_ref((sz)index).destroy(self.allocator);
 	self.sessions.remove_at((sz)index);
-	if (self.selected_session >= (int)self.sessions.len()) self.selected_session = (int)self.sessions.len() - 1;
-	if (self.selected_session < 0) self.selected_session = -1;
+	int remaining = (int)self.sessions.len();
+	if (remaining == 0)
+	{
+		self.selected_session = -1;
+	}
+	else if (active_removed)
+	{
+		if (selected >= remaining) selected = remaining - 1;
+		self.selected_session = selected;
+	}
+	else if (selected > index)
+	{
+		self.selected_session = selected - 1;
+	}
+	else if (selected >= remaining)
+	{
+		self.selected_session = remaining - 1;
+	}
+	if (active_removed || remaining == 0)
+	{
+		self.transcript_scroll = 0.0f;
+		self.transcript_pinned = true;
+		self.history_cursor = -1;
+		self.show_diff = false;
+		self.selected_file = 0;
+		self.permission_selected = -1;
+		self.slash_selected = 0;
+		self.slash_dismissed = false;
+	}
+	self.close_popups();
+}
+
+fn void AiPanel.clear_transcript_session(&self, int index)
+{
+	AiPanelSession* session = self.session_at(index);
+	if (!session) return;
+	for (sz i = 0; i < session.entries.len(); i++)
+	{
+		session.entries.get_ref(i).destroy(self.allocator);
+	}
+	session.entries.clear();
+	session.transcript_bytes = 0;
+	session.proposal_ready = false;
+	ai_str_clear(&session.raw_response, self.allocator);
+	session.sanitizer.init();
+	session.sanitizer_kind = AiPanelEntryKind.ASSISTANT;
+	self.transcript_scroll = 0.0f;
+	self.transcript_pinned = true;
+}
+
+fn String ai_panel_bounded_copy(Allocator allocator, String text, usz max_bytes)
+{
+	if (text.len == 0 || max_bytes == 0) return "";
+	if (text.len <= max_bytes) return text.copy(allocator);
+	usz cut = ai_utf8_prefix_len_safe(text, max_bytes);
+	return text[0:cut].copy(allocator);
+}
+
+fn void AiPanel.clipboard_set(&self, String text)
+{
+	ai_str_clear(&self.clipboard, self.allocator);
+	if (text.len > 0) self.clipboard = ai_panel_bounded_copy(self.allocator, text, 256 * 1024);
+}
+
+fn String AiPanel.transcript_copy_text(&self, Allocator allocator, bool last_message_only)
+{
+	AiPanelSession* session = self.active_session();
+	if (!session || session.entries.len() == 0) return "";
+	DString out;
+	out.init(allocator, 256);
+	sz start = 0;
+	if (last_message_only)
+	{
+		start = -1;
+		for (sz i = session.entries.len(); i > 0; i--)
+		{
+			AiPanelEntry* entry = session.entries.get_ref(i - 1);
+			if (entry.kind == AiPanelEntryKind.USER || entry.kind == AiPanelEntryKind.ASSISTANT)
+			{
+				if (entry.text.len > 0)
+				{
+					start = (sz)(i - 1);
+					break;
+				}
+			}
+		}
+		if (start < 0)
+		{
+			for (sz i = session.entries.len(); i > 0; i--)
+			{
+				AiPanelEntry* entry = session.entries.get_ref(i - 1);
+				if (entry.text.len > 0)
+				{
+					start = (sz)(i - 1);
+					break;
+				}
+			}
+		}
+		if (start < 0)
+		{
+			out.free();
+			return "";
+		}
+	}
+	usz max_bytes = 256 * 1024;
+	for (sz i = start; i < session.entries.len(); i++)
+	{
+		AiPanelEntry* entry = session.entries.get_ref(i);
+		if (entry.text.len == 0) continue;
+		String label = "";
+		if (!last_message_only)
+		{
+			switch (entry.kind)
+			{
+				case AiPanelEntryKind.USER:
+					label = "You: ";
+				case AiPanelEntryKind.ASSISTANT:
+					label = "AI: ";
+				case AiPanelEntryKind.THOUGHT:
+					label = "Thinking: ";
+				case AiPanelEntryKind.TOOL:
+					label = "Tool: ";
+				case AiPanelEntryKind.PLAN:
+					label = "Plan: ";
+				case AiPanelEntryKind.ERROR:
+					label = "Error: ";
+				case AiPanelEntryKind.STATUS:
+					label = "";
+			}
+		}
+		usz label_len = label.len;
+		usz out_len   = (usz)out.len();
+		usz room      = max_bytes > out_len ? max_bytes - out_len : 0;
+		if (room == 0) break;
+		if (out.len() > 0)
+		{
+			if (room < 2) break;
+			out.append_string("\n\n");
+			room -= 2;
+		}
+		if (label_len > room) label_len = room;
+		out.append_bytes(label[0:label_len]);
+		room -= label_len;
+		usz text_len = entry.text.len < room ? entry.text.len : ai_utf8_prefix_len_safe(entry.text, room);
+		out.append_bytes(entry.text[0:text_len]);
+		if (text_len < entry.text.len) break;
+	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
+}
+
+fn void ai_panel_rename_insert_text(AiPanel* panel, Allocator allocator, String text)
+{
+	if (!panel || !panel.renaming || text.len == 0) return;
+	usz start = panel.rename_caret <= panel.rename_text.len ? panel.rename_caret : panel.rename_text.len;
+	DString out;
+	out.init(allocator, (sz)(panel.rename_text.len + text.len));
+	out.append_bytes(panel.rename_text[0:start]);
+	out.append_string(text);
+	out.append_bytes(panel.rename_text[start:panel.rename_text.len - start]);
+	String next = ai_panel_bounded_copy(allocator, out.str_view(), 128);
+	out.free();
+	ai_str_clear(&panel.rename_text, allocator);
+	panel.rename_text = next;
+	panel.rename_caret = start + text.len;
+	if (panel.rename_caret > panel.rename_text.len) panel.rename_caret = panel.rename_text.len;
+}
+
+fn void ai_panel_rename_backspace(AiPanel* panel, Allocator allocator)
+{
+	if (!panel || !panel.renaming || panel.rename_caret == 0) return;
+	usz start = panel.rename_caret;
+	if (start > panel.rename_text.len) start = panel.rename_text.len;
+	usz prev = ai_utf8_prev_safe(panel.rename_text, start);
+	DString out;
+	out.init(allocator, (sz)panel.rename_text.len);
+	out.append_bytes(panel.rename_text[0:prev]);
+	out.append_bytes(panel.rename_text[start:panel.rename_text.len - start]);
+	String next = out.str_view().copy(allocator);
+	out.free();
+	ai_str_clear(&panel.rename_text, allocator);
+	panel.rename_text = next;
+	panel.rename_caret = prev;
+}
+
+fn void ai_panel_rename_delete(AiPanel* panel, Allocator allocator)
+{
+	if (!panel || !panel.renaming || panel.rename_caret >= panel.rename_text.len) return;
+	usz start = panel.rename_caret;
+	usz next  = ai_utf8_next_safe(panel.rename_text, start);
+	DString out;
+	out.init(allocator, (sz)panel.rename_text.len);
+	out.append_bytes(panel.rename_text[0:start]);
+	out.append_bytes(panel.rename_text[next:panel.rename_text.len - next]);
+	String result = out.str_view().copy(allocator);
+	out.free();
+	ai_str_clear(&panel.rename_text, allocator);
+	panel.rename_text = result;
+}
+
+fn void ai_panel_rename_move(AiPanel* panel, int delta)
+{
+	if (!panel || !panel.renaming) return;
+	if (delta < 0)
+	{
+		panel.rename_caret = ai_utf8_prev_safe(panel.rename_text, panel.rename_caret);
+	}
+	else if (delta > 0)
+	{
+		panel.rename_caret = ai_utf8_next_safe(panel.rename_text, panel.rename_caret);
+	}
 }
 
 fn void ai_panel_entry_clear_from_session(AiPanelSession* session, Allocator allocator, sz index)
@@ -681,7 +1036,8 @@ fn bool ai_panel_session_active_work(AiPanelSession* session)
 	if (!session) return false;
 	return session.streaming || session.awaiting_session || session.awaiting_acp_init || session.has_pending_prompt
 		|| session.request.active()
-		|| session.session_request.active();
+		|| session.session_request.active()
+		|| session.config_request.active();
 }
 
 fn bool AiPanel.has_active_work(&self)

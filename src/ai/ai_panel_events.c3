@@ -55,6 +55,7 @@ fn void ai_panel_session_stop_state(AiPanel* panel, AiPanelSession* session, lon
 	session.init_request_id = -1;
 	session.request = ai_request_none();
 	session.session_request = ai_request_none();
+	session.config_request = ai_request_none();
 	session.clear_pending_prompt(panel.allocator);
 	ai_panel_session_finalize_streaming(session, panel.allocator);
 	if (session.prompt_start_ms > 0.0 && (double)now_ms >= session.prompt_start_ms)
@@ -274,12 +275,77 @@ fn void ai_panel_advance_agent_init(
 	}
 }
 
+fn int AiPanel.session_index_for_config_request(&self, AiEvent* event)
+{
+	if (!event) return -1;
+	for (sz i = 0; i < self.sessions.len(); i++)
+	{
+		AiPanelSession* session = self.sessions.get_ref(i);
+		if (ai_panel_request_matches(session.config_request, event)) return (int)i;
+	}
+	return -1;
+}
+
+fn int AiPanel.session_index_for_remote_event(&self, AiEvent* event)
+{
+	if (!event || event.session_id.len == 0) return -1;
+	for (sz i = 0; i < self.sessions.len(); i++)
+	{
+		AiPanelSession* session = self.sessions.get_ref(i);
+		if (session.remote_session_id.len == 0 || session.remote_session_id.compare_to(event.session_id) != 0) continue;
+		if (event.generation != 0 && session.acp_generation != event.generation) continue;
+		return (int)i;
+	}
+	return -1;
+}
+
+fn void ai_panel_handle_config_options_event(AiPanel* panel, AiEvent* event)
+{
+	int index = panel.session_index_for_config_request(event);
+	if (index >= 0)
+	{
+		AiPanelSession* session = panel.session_at(index);
+		if (session != null) session.config_request = ai_request_none();
+	}
+	else if (event.request_id >= 0)
+	{
+		return;
+	}
+	else
+	{
+		index = panel.session_index_for_remote_event(event);
+	}
+	if (index < 0) return;
+	AiPanelSession* session = panel.session_at(index);
+	if (!session || event.config_options == null) return;
+	session.set_config_options(event.config_options);
+}
+
+fn void ai_panel_handle_available_commands_event(AiPanel* panel, AiEvent* event)
+{
+	int index = panel.session_index_for_remote_event(event);
+	if (index < 0) return;
+	AiPanelSession* session = panel.session_at(index);
+	if (!session) return;
+	session.set_available_commands(event.available_commands);
+}
+
 fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now_ms)
 {
 	if (!event) return;
 	if (event.kind == AiEventKind.INITIALIZED)
 	{
 		ai_panel_advance_agent_init(self, service, now_ms, event.request_id, event.generation);
+		return;
+	}
+	if (event.kind == AiEventKind.CONFIG_OPTIONS)
+	{
+		ai_panel_handle_config_options_event(self, event);
+		return;
+	}
+	if (event.kind == AiEventKind.AVAILABLE_COMMANDS)
+	{
+		ai_panel_handle_available_commands_event(self, event);
 		return;
 	}
 	if (event.kind == AiEventKind.PERMISSION_REQUEST)
@@ -290,6 +356,17 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 	if (event.kind == AiEventKind.ERROR)
 	{
 		String message = event.error.message.len > 0 ? event.error.message : "AI request failed";
+		if (event.method.len > 0 && event.method.compare_to("session/set_config_option") == 0)
+		{
+			int config_index = self.session_index_for_config_request(event);
+			if (config_index >= 0)
+			{
+				AiPanelSession* config_session = self.session_at(config_index);
+				if (config_session != null) config_session.config_request = ai_request_none();
+				self.add_error(config_index, message);
+			}
+			return;
+		}
 		if (event.method.len > 0 && event.method.compare_to("initialize") == 0)
 		{
 			for (sz i = 0; i < self.sessions.len(); i++)
@@ -346,6 +423,9 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 		session.session_request = ai_request_none();
 		session.acp_generation = event.generation;
 		if (service != null) session.service_epoch = service.runtime_epoch;
+		session.set_config_options(event.config_options);
+		acp_available_commands_clear(&session.available_commands);
+		session.config_request = ai_request_none();
 		if (session.has_pending_prompt)
 		{
 			String prompt = session.pending_prompt.len > 0 ? session.pending_prompt.copy(self.allocator) : "";
@@ -490,6 +570,19 @@ fn void AiPanel.check_http_drops(&self, AiService* service, long now_ms)
 	if (need_cancel && service.http_client() != null) service.cancel_http();
 }
 
+fn void AiPanel.pump_idle_agent(&self, AiService* service, long now_ms)
+{
+	if (!service || !service.enabled()) return;
+	if (self.focused && service.needs_pump()) (void)service.pump(now_ms);
+	if (!service.enabled()) return;
+	AiEvent event = { };
+	while (service.take_acp_event(&event))
+	{
+		self.handle_event(service, &event, now_ms);
+		event.destroy(service.allocator);
+	}
+}
+
 fn void AiPanel.pump_and_consume(&self, AiService* service, long now_ms)
 {
 	if (!service) return;
@@ -604,6 +697,63 @@ fn bool AiPanel.begin_agent_prompt(
 		message.free(self.allocator);
 		return false;
 	}
+	return true;
+}
+
+fn void AiPanel.remove_proposals_for_session(&self, int session_id)
+{
+	for (sz i = self.proposals.len(); i > 0; i--)
+	{
+		sz index             = i - 1;
+		AiProposal* proposal = self.proposals.get_ref(index);
+		if (proposal.session_id != session_id) continue;
+		proposal.destroy(self.allocator);
+		self.proposals.remove_at(index);
+		if (self.selected_proposal == (int)index)
+		{
+			self.selected_proposal = -1;
+			self.show_diff = false;
+		}
+		else if (self.selected_proposal > (int)index)
+		{
+			self.selected_proposal--;
+		}
+	}
+	if (self.selected_proposal >= (int)self.proposals.len())
+	{
+		self.selected_proposal = (int)self.proposals.len() - 1;
+		if (self.selected_proposal < 0) self.show_diff = false;
+	}
+	if (self.selected_proposal < 0)
+	{
+		self.selected_file = 0;
+		self.show_diff = false;
+	}
+}
+
+fn bool AiPanel.delete_session(&self, int index, AiService* service, long now_ms)
+{
+	AiPanelSession* session = self.session_at(index);
+	if (!session) return false;
+	int session_id = session.id;
+	bool enabled   = service != null && service.enabled();
+	if (session.mode == AiPanelMode.MODEL)
+	{
+		if (session.request.active() && service != null && service.http_client() != null)
+		{
+			service.cancel_http();
+		}
+	}
+	else if (ai_panel_session_active_work(
+		session
+	) && session.remote_session_id.len > 0 && service != null && service.acp_client() != null)
+	{
+		service.cancel_acp_session(session.remote_session_id);
+	}
+	self.clear_permissions_for_session(service, session_id, enabled);
+	ai_panel_session_stop_state(self, session, now_ms);
+	self.remove_proposals_for_session(session_id);
+	self.remove_session(index);
 	return true;
 }
 

@@ -63,7 +63,13 @@
     "streaming": false,
     "permissions": 0,
     "proposals": 0,
-    "diff_preview": false
+    "diff_preview": false,
+    "slash_open": false,
+    "chooser_open": false,
+    "context_menu_open": false,
+    "renaming": false,
+    "model": "",
+    "variant": ""
   },
   "focused_dirty": false,
   "findbar": {

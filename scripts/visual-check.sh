@@ -174,6 +174,9 @@ expected=(
 	ai-chat-streaming
 	ai-permission
 	ai-diff-preview
+	ai-slash-menu
+	ai-context-menu
+	ai-focus-resize
 )
 
 for name in "${expected[@]}"; do
