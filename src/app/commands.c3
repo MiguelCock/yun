@@ -199,19 +199,39 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 			case vim_command::Kind.NONE:
 				return;
 			case vim_command::Kind.WRITE:
-				(void)vim_write_current(app, cmd.arg);
+				if (vim_write_current(app, cmd.arg))
+				{
+					line.set_message("written");
+				}
+				else
+				{
+					line.set_message("write failed", true);
+				}
+				return;
 			case vim_command::Kind.QUIT:
 				run_command(commands::CommandId.CLOSE_CARD, app);
+				return;
 			case vim_command::Kind.QUIT_FORCE:
 				vim_close_current_force(app);
+				return;
 			case vim_command::Kind.WRITE_QUIT:
-				if (vim_write_current(app, cmd.arg)) run_command(commands::CommandId.CLOSE_CARD, app);
+				if (vim_write_current(app, cmd.arg))
+				{
+					line.set_message("written");
+					run_command(commands::CommandId.CLOSE_CARD, app);
+				}
+				else
+				{
+					line.set_message("write failed", true);
+				}
+				return;
 			case vim_command::Kind.SUBSTITUTE:
 				{
 					int index = app.project.focused;
 					if (index < 0 || index >= (int)app.project.cards.len() || !app.project.cards[index].buffer
 						|| !app.project.cards[index].history)
 					{
+						line.set_message("No file to edit", true);
 						app.notifier.push("No file to edit");
 						return;
 					}
@@ -238,10 +258,12 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 							replaced,
 							replaced == 1 ? "" : "s"
 						);
+						line.set_message(message);
 						app.notifier.push(message);
 					}
 					else
 					{
+						line.set_message("Pattern not found", true);
 						app.notifier.push("Pattern not found");
 					}
 					return;
@@ -250,18 +272,21 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 				{
 					if (cmd.arg.len == 0)
 					{
+						line.set_message("Missing path", true);
 						app.notifier.push("Missing path");
 						return;
 					}
 					String resolved = "";
 					if (!vim_resolve_project_path(app, tmem, cmd.arg, &resolved))
 					{
+						line.set_message("Could not resolve path", true);
 						app.notifier.push("Could not resolve path");
 						return;
 					}
 					navigate_to_location(app.project, app.canvas, app.metrics, resolved, 0, 0);
 					if (app.project.focused < 0)
 					{
+						line.set_message("Could not open file", true);
 						app.notifier.push("Could not open file");
 						return;
 					}
@@ -271,6 +296,7 @@ fn void run_vim_command(App* app, vim_command::CommandLine* line)
 			case vim_command::Kind.UNKNOWN:
 				{
 					String message = string::format(tmem, "Unknown command: %s", cmd.arg.len > 0 ? cmd.arg : submitted);
+					line.set_message(message, true);
 					app.notifier.push(message);
 					return;
 				}
@@ -312,7 +338,8 @@ fn void vim_repeat_search(App* app, bool opposite)
 	card.selection_anchor = start;
 	usz line = card.buffer.line_of(start);
 	card.preferred_column = editor::column_for_offset(card.buffer, line, start);
-	Rect text = editor::text_rect(card.rect, app.metrics, card.buffer.line_count());
+	float reserve = app.project.editor_bottom_reserve(index, app.metrics, app.project.editing);
+	Rect text     = editor::text_rect(card.rect, app.metrics, card.buffer.line_count(), reserve);
 	card.scroll = editor::scroll_to_reveal(card.buffer, app.metrics, text.height, start, card.scroll);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
@@ -560,8 +587,9 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 	int offset = -1;
 	if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
 	{
-		FileCard* cc = &project.cards[card];
-		Rect text    = editor::text_rect(cc.rect, metrics, cc.buffer.line_count());
+		FileCard* cc  = &project.cards[card];
+		float reserve = project.editor_bottom_reserve_for_target(card, metrics, true);
+		Rect text     = editor::text_rect(cc.rect, metrics, cc.buffer.line_count(), reserve);
 		if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
 			&& world[1] <= text.y + text.height)
 		{

@@ -67,9 +67,14 @@ fn void Project.update(
 			else if (self.cards[index].buffer)
 			{
 				usz line_count = self.cards[index].buffer.line_count();
-				Rect text      = editor::text_rect(self.cards[index].rect, metrics, line_count);
-				float max      = editor::max_scroll(line_count, metrics, text.height);
-				float value    = self.cards[index].scroll
+				Rect text = editor::text_rect(
+					self.cards[index].rect,
+					metrics,
+					line_count,
+					self.editor_bottom_reserve(index, metrics, self.editing)
+				);
+				float max   = editor::max_scroll(line_count, metrics, text.height);
+				float value = self.cards[index].scroll
 					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
 				if (value < 0.0f) value = 0.0f;
 				if (value > max) value = max;
@@ -163,7 +168,12 @@ fn void Project.update(
 						card.selection_anchor = offset;
 						usz line = card.buffer.line_of(card.cursor);
 						card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
-						Rect text = editor::text_rect(card.rect, metrics, card.buffer.line_count());
+						Rect text = editor::text_rect(
+							card.rect,
+							metrics,
+							card.buffer.line_count(),
+							self.editor_bottom_reserve(index, metrics, self.editing)
+						);
 						card.scroll = editor::scroll_to_reveal(
 							card.buffer,
 							metrics,
@@ -189,39 +199,50 @@ fn void Project.update(
 				}
 				else if (card.buffer)
 				{
-					Rect text       = editor::text_rect(card.rect, metrics, card.buffer.line_count());
-					RLVector2 local = { world[0] - text.x + metrics.padding_x, world[1] - text.y + metrics.padding_y };
-					usz offset = editor::offset_for_point(
-						card.buffer,
-						local[0],
-						local[1],
-						card.scroll,
-						card.scroll_x,
+					Rect text = editor::text_rect(
+						card.rect,
 						metrics,
-						lsp::lsp_inlay_hints_for((String)card.path)
+						card.buffer.line_count(),
+						self.editor_bottom_reserve(index, metrics, self.editing)
 					);
-					if (click_count >= 3)
+					if (!self.vim_bar_contains(index, metrics, world, self.editing))
 					{
-						self.select_editor_line(card, offset);
+						RLVector2 local = {
+							world[0] - text.x + metrics.padding_x,
+							world[1] - text.y + metrics.padding_y,
+						};
+						usz offset = editor::offset_for_point(
+							card.buffer,
+							local[0],
+							local[1],
+							card.scroll,
+							card.scroll_x,
+							metrics,
+							lsp::lsp_inlay_hints_for((String)card.path)
+						);
+						if (click_count >= 3)
+						{
+							self.select_editor_line(card, offset);
+						}
+						else if (click_count == 2)
+						{
+							self.select_editor_word(card, offset);
+						}
+						else if (extend_selection && index == previous_focused)
+						{
+							card.selection_anchor = saved_anchor;
+							self.set_editor_caret(card, offset, true);
+						}
+						else
+						{
+							self.set_editor_caret(card, offset, false);
+						}
+						if (ctrl_down())
+						{
+							lsp::lsp_request_definition((String)card.path, card.buffer, offset);
+						}
+						if (!ctrl_down() && click_count == 1) self.selecting = true;
 					}
-					else if (click_count == 2)
-					{
-						self.select_editor_word(card, offset);
-					}
-					else if (extend_selection && index == previous_focused)
-					{
-						card.selection_anchor = saved_anchor;
-						self.set_editor_caret(card, offset, true);
-					}
-					else
-					{
-						self.set_editor_caret(card, offset, false);
-					}
-					if (ctrl_down())
-					{
-						lsp::lsp_request_definition((String)card.path, card.buffer, offset);
-					}
-					if (!ctrl_down() && click_count == 1) self.selecting = true;
 				}
 				else
 				{

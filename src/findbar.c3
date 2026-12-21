@@ -7,6 +7,7 @@ import yun::commands;
 import yun::editor;
 import yun::lsp;
 import yun::find;
+import yun::input;
 import yun::keymap;
 import yun::text;
 import yun::theme;
@@ -368,7 +369,7 @@ fn int FindBar.update(
 	self.consumed = false;
 	if (content_changed) self.needs_search = true;
 
-	bool ctrl  = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	bool ctrl  = input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
 	double now = rl::get_time();
 
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_FIND))
@@ -384,9 +385,9 @@ fn int FindBar.update(
 		}
 		return -1;
 	}
-	if (self.vim_search && (rl::is_key_pressed(
+	if (self.vim_search && (input::key_pressed(
 		rl::RLKeyboardKey.ENTER
-	) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER)))
+	) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER)))
 	{
 		self.consumed = true;
 		if (self.needs_search) self.research(table);
@@ -398,13 +399,13 @@ fn int FindBar.update(
 		self.close();
 		return 1;
 	}
-	if (keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
 	{
 		self.consumed = true;
 		self.cycle_field();
 	}
 
-	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
 	{
 		self.consumed = true;
 		if (self.replace_current(table, history, now, cursor, selection_anchor, vim_state))
@@ -413,7 +414,7 @@ fn int FindBar.update(
 			*out_replaced = true;
 		}
 	}
-	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
 	{
 		self.consumed = true;
 		if (self.replace_all(table, history, now, cursor, selection_anchor, vim_state) > 0) *out_replaced = true;
@@ -437,26 +438,26 @@ fn int FindBar.update(
 		}
 	}
 
-	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
 		self.backspace();
 	}
-	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
 		ZString clip = rl::get_clipboard_text();
 		if (clip) (void)self.paste_text(clip.str_view());
-		while (rl::get_char_pressed() != 0)
+		while (input::char_pressed() != 0)
 		{
 		}
 	}
 	if (!ctrl)
 	{
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			self.append_codepoint(codepoint);
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 	}
 
@@ -502,11 +503,12 @@ fn void FindBar.draw_matches(
 	float scroll_x,
 	EditorMetrics metrics,
 	RLCamera2D camera,
-	lsp::InlayHint[] hints
+	lsp::InlayHint[] hints,
+	float bottom_reserve = 0.0f
 )
 {
 	if (!self.open || self.total == 0) return;
-	Rect text = editor::text_rect(card_rect, metrics, table.line_count());
+	Rect text = editor::text_rect(card_rect, metrics, table.line_count(), bottom_reserve);
 	editor::draw_matches(
 		table,
 		text,
@@ -527,6 +529,7 @@ fn void FindBar.draw_matches(
 fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, RLCamera2D camera)
 {
 	if (!self.open) return;
+	if (self.vim_search) return;
 
 	Rect bar                 = self.bar_rect(card_rect, metrics);
 	ui::PanelStyle bar_style = ui::panel_style();

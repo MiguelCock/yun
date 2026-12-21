@@ -3,17 +3,13 @@ module yun::vim_command;
 import raylib6::rl;
 import std::collections::list;
 import std::io::path;
-import std::math;
-import std::math::geometry;
 import std::core::mem::alloc;
-import yun::theme;
-import yun::topbar;
+import yun::input;
 import yun::ui;
 import yun::vim;
 
 const int FIELD_MAX        = 256;
 const int HISTORY_MAX      = 50;
-const int LINE_HEIGHT      = 34;
 const String[] EX_COMMANDS = { "write", "quit", "wq", "x", "edit", "substitute", "w", "q", "q!", "e", "s" };
 
 enum Kind : int
@@ -48,6 +44,8 @@ struct CommandLine
 	List{String} history;
 	int history_index;
 	String root;
+	String message;
+	bool message_is_error;
 }
 
 fn void CommandLine.init(&self, Allocator allocator)
@@ -60,6 +58,8 @@ fn void CommandLine.init(&self, Allocator allocator)
 	self.history.init(allocator);
 	self.history_index = 0;
 	self.root = "";
+	self.message = "";
+	self.message_is_error = false;
 }
 
 fn void CommandLine.destroy(&self)
@@ -68,6 +68,9 @@ fn void CommandLine.destroy(&self)
 	self.history.free();
 	if (self.root.len) self.root.free(self.allocator);
 	self.root = "";
+	if (self.message.len) self.message.free(self.allocator);
+	self.message = "";
+	self.message_is_error = false;
 }
 
 fn void CommandLine.set_root(&self, String root)
@@ -83,11 +86,31 @@ fn void CommandLine.show(&self)
 	self.cursor = 0;
 	self.text[0] = 0;
 	self.history_index = (int)self.history.len();
+	self.clear_message();
 }
 
 fn void CommandLine.close(&self)
 {
 	self.open = false;
+}
+
+fn void CommandLine.set_message(&self, String text, bool error = false)
+{
+	if (self.message.len) self.message.free(self.allocator);
+	self.message = text.len > 0 ? text.copy(self.allocator) : "";
+	self.message_is_error = error && self.message.len > 0;
+}
+
+fn void CommandLine.clear_message(&self)
+{
+	if (self.message.len) self.message.free(self.allocator);
+	self.message = "";
+	self.message_is_error = false;
+}
+
+fn String CommandLine.message_view(&self)
+{
+	return self.message;
 }
 
 fn String CommandLine.text_view(&self)
@@ -408,129 +431,82 @@ fn bool CommandLine.update(&self, bool* submitted)
 	*submitted = false;
 	if (!self.open) return false;
 
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		self.close();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.UP) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.UP))
+	if (input::key_pressed(rl::RLKeyboardKey.UP) || input::key_pressed_repeat(rl::RLKeyboardKey.UP))
 	{
 		self.history_prev();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.DOWN))
+	if (input::key_pressed(rl::RLKeyboardKey.DOWN) || input::key_pressed_repeat(rl::RLKeyboardKey.DOWN))
 	{
 		self.history_next();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.LEFT))
+	if (input::key_pressed(rl::RLKeyboardKey.LEFT) || input::key_pressed_repeat(rl::RLKeyboardKey.LEFT))
 	{
 		self.left();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
+	if (input::key_pressed(rl::RLKeyboardKey.RIGHT) || input::key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
 	{
 		self.right();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.HOME))
+	if (input::key_pressed(rl::RLKeyboardKey.HOME))
 	{
 		self.home();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.END))
+	if (input::key_pressed(rl::RLKeyboardKey.END))
 	{
 		self.end();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
 		self.backspace();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.DELETE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.DELETE))
+	if (input::key_pressed(rl::RLKeyboardKey.DELETE) || input::key_pressed_repeat(rl::RLKeyboardKey.DELETE))
 	{
 		self.delete_forward();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.TAB))
+	if (input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
 		self.complete();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 	{
 		*submitted = true;
 		return true;
 	}
 
-	bool ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
-	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+	bool ctrl = input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
 		ZString clip = rl::get_clipboard_text();
 		if (clip) self.paste_text(clip.str_view());
-		while (rl::get_char_pressed() != 0)
+		while (input::char_pressed() != 0)
 		{
 		}
 		return true;
 	}
 	if (!ctrl)
 	{
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			self.append(codepoint);
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 	}
 	return true;
-}
-
-fn Rect CommandLine.panel_rect(&self)
-{
-	Rect content = topbar::content_rect();
-	float height = (float)ui::px(LINE_HEIGHT);
-	return {
-		.x = content.x + (float)ui::px(12),
-		.y = content.y + content.height - height - (float)ui::px(12),
-		.width = content.width - (float)ui::px(24),
-		.height = height,
-	};
-}
-
-fn void CommandLine.draw(&self, RLFont font, String prefix)
-{
-	if (!self.open) return;
-	Rect rect            = self.panel_rect();
-	Theme* t             = theme::current();
-	ui::PanelStyle style = ui::modal_style();
-	style.fill = t.panel_bg;
-	ui::panel_draw(rect, style);
-	float pad    = (float)ui::px(10);
-	float size   = (float)ui::tpx(16);
-	float text_y = rect.y + (rect.height - size) * 0.5f;
-	Rect clip = {
-		.x = rect.x + pad,
-		.y = rect.y,
-		.width = math::max(0.0f, rect.width - pad * 2.0f),
-		.height = rect.height,
-	};
-	float prefix_w = ui::measure_text(font, prefix, size);
-	usz caret_at   = self.cursor < 0 ? 0 : (usz)self.cursor;
-	float caret_x  = prefix_w + ui::measure_text_prefix(font, self.text_view(), size, caret_at);
-	float scroll   = ui::text_scroll_to_caret(caret_x, clip.width - (float)ui::px(2), 0.0f);
-	@pool()
-	{
-		String line = string::format(tmem, "%s%s", prefix, self.text_view());
-		ui::text_draw_in_rect(font, line, clip, clip.x - scroll, text_y, size, t.panel_text);
-	};
-	caret_x = clip.x - scroll + caret_x;
-	if (caret_x > clip.x + clip.width - 2.0f) caret_x = clip.x + clip.width - 2.0f;
-	if (caret_x < clip.x) caret_x = clip.x;
-	if (ui::caret_visible(rl::get_time(), 1000))
-	{
-		rl::draw_rectangle((int)caret_x, (int)text_y, 2, (int)size, t.panel_caret);
-	}
 }
 
 fn String trim_spaces(String text)

@@ -492,7 +492,12 @@ macro void @overlay_dispatch(s)
 			if (result >= 0)
 			{
 				if (s.find_bar.vim_search) vim_sync_search_state(&s.app);
-				Rect text = editor::text_rect(card.rect, s.metrics, card.buffer.line_count());
+				Rect text = editor::text_rect(
+					card.rect,
+					s.metrics,
+					card.buffer.line_count(),
+					s.project.editor_bottom_reserve(focus, s.metrics, s.project.editing)
+				);
 				if (result > 0)
 				{
 					card.scroll = editor::scroll_to_reveal(card.buffer, s.metrics, text.height, reveal, card.scroll);

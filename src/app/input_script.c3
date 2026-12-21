@@ -318,6 +318,21 @@ fn bool input_script_state_key_valid(String key)
 		"vim_text"
 	) || input_script_equals_ci(
 		key,
+		"vim_bar_visible"
+	) || input_script_equals_ci(
+		key,
+		"vim_bar_mode"
+	) || input_script_equals_ci(
+		key,
+		"vim_bar_pending"
+	) || input_script_equals_ci(
+		key,
+		"vim_bar_prompt"
+	) || input_script_equals_ci(
+		key,
+		"vim_bar_message"
+	) || input_script_equals_ci(
+		key,
 		"ai_ghost"
 	) || input_script_equals_ci(
 		key,
@@ -416,6 +431,9 @@ fn bool input_script_state_key_is_bool(String key)
 	) || input_script_equals_ci(
 		key,
 		"find_replace_field"
+	) || input_script_equals_ci(
+		key,
+		"vim_bar_visible"
 	) || input_script_equals_ci(
 		key,
 		"ai_ghost"
@@ -1469,6 +1487,24 @@ fn bool input_script_snapshot_overlay(VisualSnapshot* snap, String name, bool* f
 	return false;
 }
 
+fn bool input_script_assert_text_value(
+	Allocator allocator,
+	char* buffer,
+	int len,
+	String expected,
+	String label,
+	String* error
+)
+{
+	String actual = (String)buffer[0:(usz)len];
+	if (actual.compare_to(expected) != 0)
+	{
+		*error = string::format(allocator, "%s expected '%s', got '%s'", label, expected, actual);
+		return false;
+	}
+	return true;
+}
+
 fn bool input_script_assert_int_value(Allocator allocator, int actual, String expected, String label, String* error)
 {
 	int parsed = 0;
@@ -1954,6 +1990,60 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 					return false;
 				}
 				return true;
+			}
+			if (input_script_equals_ci(cmd.name, "vim_bar_visible"))
+			{
+				return input_script_assert_bool_value(
+					allocator,
+					snap.vim_bar_visible,
+					cmd.value,
+					"state vim_bar_visible",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "vim_bar_mode"))
+			{
+				return input_script_assert_text_value(
+					allocator,
+					&snap.vim_bar_mode[0],
+					snap.vim_bar_mode_len,
+					cmd.value,
+					"state vim_bar_mode",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "vim_bar_pending"))
+			{
+				return input_script_assert_text_value(
+					allocator,
+					&snap.vim_bar_pending[0],
+					snap.vim_bar_pending_len,
+					cmd.value,
+					"state vim_bar_pending",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "vim_bar_prompt"))
+			{
+				return input_script_assert_text_value(
+					allocator,
+					&snap.vim_bar_prompt[0],
+					snap.vim_bar_prompt_len,
+					cmd.value,
+					"state vim_bar_prompt",
+					error
+				);
+			}
+			if (input_script_equals_ci(cmd.name, "vim_bar_message"))
+			{
+				return input_script_assert_text_value(
+					allocator,
+					&snap.vim_bar_message[0],
+					snap.vim_bar_message_len,
+					cmd.value,
+					"state vim_bar_message",
+					error
+				);
 			}
 			if (input_script_equals_ci(cmd.name, "ai_ghost"))
 			{
