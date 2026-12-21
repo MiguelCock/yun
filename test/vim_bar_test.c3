@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math::geometry;
 import yun::canvas;
 import yun::card;
+import yun::commands;
 import yun::editor;
 import yun::find;
 import yun::findbar;
@@ -12,6 +13,7 @@ import yun::keymap;
 import yun::project;
 import yun::test_support;
 import yun::text;
+import yun::ui;
 import yun::vim;
 import yun::vim_bar_test_helpers;
 import yun::vim_command;
@@ -255,6 +257,7 @@ fn void test_prompt_scroll_and_caret_geometry()
 {
 	@pool()
 	{
+		defer test_support::reset_ui();
 		assert(prompt_scroll(40.0f, 200.0f) == 0.0f);
 		float scroll = prompt_scroll(260.0f, 200.0f);
 		assert(scroll > 0.0f);
@@ -264,6 +267,12 @@ fn void test_prompt_scroll_and_caret_geometry()
 		assert(caret_x <= 10.0f + 200.0f - 2.0f);
 		assert(prompt_caret_x(10.0f, 0.0f, 0.0f, 200.0f) == 10.0f);
 		assert(prompt_scroll(100.0f, 2.0f) == 0.0f);
+
+		ui::set_ui_scale(2.0f);
+		assert(prompt_scroll(260.0f, 200.0f) == 64.0f);
+		float hidpi_caret = prompt_caret_x(10.0f, 64.0f, 260.0f, 200.0f);
+		assert(hidpi_caret <= 10.0f + 200.0f - 4.0f);
+		assert(hidpi_caret >= 10.0f);
 	};
 }
 
@@ -340,5 +349,59 @@ fn void test_findbar_search_virtual_input_routing()
 		assert(!bar.open);
 		assert(jumped);
 		assert(reveal == 4);
+	};
+}
+
+fn void test_findbar_vim_search_tab_keeps_query_field()
+{
+	@pool()
+	{
+		defer test_support::reset_ui();
+		defer input::virtual_activate(false);
+		PieceTable table;
+		table.init_from_buffer(tmem, "abc new def");
+		defer table.destroy();
+		History history;
+		history.init(tmem);
+		defer history.free();
+		findbar::FindBar bar;
+		bar.init(tmem);
+		defer bar.destroy();
+		bar.open_for_direction(find::FindField.QUERY, false);
+		assert(bar.append_codepoint('n'));
+		assert(bar.append_codepoint('e'));
+		assert(bar.append_codepoint('w'));
+		keymap::Keymap keymap;
+		keymap.init(tmem);
+		defer keymap.destroy();
+		keymap.set_chord((int)commands::CommandId.FIND_CYCLE_FIELD, keymap::parse_chord("Tab"));
+		usz reveal    = 0;
+		bool replaced = false;
+		bool jumped   = false;
+		input::InputState previous;
+		previous.reset();
+		input::InputState tab;
+		tab.reset();
+		assert(tab.set_key(rl::RLKeyboardKey.TAB, true));
+		input::virtual_begin_frame(input::input_snapshot_from_state(&tab, &previous));
+		assert(bar.update(&keymap, &table, &history, false, &reveal, &replaced, &jumped) == 1);
+		assert(bar.field == find::FindField.QUERY);
+		assert(bar.query_view().compare_to("new") == 0);
+		assert(bar.replace_view().len == 0);
+		input::InputState typed;
+		typed.reset();
+		assert(typed.push_text_utf8("x"));
+		input::virtual_begin_frame(input::input_snapshot_from_state(&typed, &previous));
+		assert(bar.update(&keymap, &table, &history, false, &reveal, &replaced, &jumped) == 1);
+		assert(bar.field == find::FindField.QUERY);
+		assert(bar.query_view().compare_to("newx") == 0);
+		assert(bar.replace_view().len == 0);
+		vim_command::CommandLine line;
+		line.init(tmem);
+		defer line.destroy();
+		assert(prompt_active(&line, &bar));
+		assert(prompt_prefix(&line, &bar).compare_to("/") == 0);
+		assert(prompt_text(&line, &bar).compare_to("newx") == 0);
+		assert(prompt_cursor(&line, &bar) == 4);
 	};
 }

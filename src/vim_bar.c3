@@ -83,7 +83,7 @@ fn int prompt_cursor(vim_command::CommandLine* command, findbar::FindBar* find_b
 
 fn float prompt_scroll(float caret_x, float view_width)
 {
-	float margin = 2.0f;
+	float margin = ui::pxf(2.0f);
 	if (view_width <= margin) return 0.0f;
 	if (caret_x <= view_width - margin) return 0.0f;
 	return caret_x - view_width + margin;
@@ -92,7 +92,7 @@ fn float prompt_scroll(float caret_x, float view_width)
 fn float prompt_caret_x(float text_x, float scroll, float caret_x, float view_width)
 {
 	float x     = text_x - scroll + caret_x;
-	float max_x = text_x + math::max(0.0f, view_width - 2.0f);
+	float max_x = text_x + math::max(0.0f, view_width - ui::pxf(2.0f));
 	if (x > max_x) x = max_x;
 	if (x < text_x) x = text_x;
 	return x;

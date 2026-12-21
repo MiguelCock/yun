@@ -580,7 +580,7 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 	if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
 	{
 		FileCard* cc  = &project.cards[card];
-		float reserve = project.editor_bottom_reserve(card, metrics, project.editing);
+		float reserve = project.editor_bottom_reserve_for_target(card, metrics, true);
 		Rect text     = editor::text_rect(cc.rect, metrics, cc.buffer.line_count(), reserve);
 		if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
 			&& world[1] <= text.y + text.height)

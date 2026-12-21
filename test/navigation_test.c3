@@ -1,6 +1,8 @@
 module yun @test;
 
+import raylib6::rl;
 import std::io::path;
+import std::math;
 import std::math::geometry;
 import yun::canvas;
 import yun::card;
@@ -10,6 +12,7 @@ import yun::keymap;
 import yun::menu;
 import yun::project;
 import yun::test_support;
+import yun::vim_bar;
 
 fn void test_navigate_to_location_reveals_collapsed_folder_and_selects_target()
 {
@@ -219,5 +222,106 @@ fn void test_fit_selected_for_grab_uses_group_bounds()
 		assert(canvas.target.target[0] == expected.x + expected.width * 0.5f);
 		assert(canvas.target.target[1] == expected.y + expected.height * 0.5f);
 		assert(canvas.target.zoom < 2.0f && canvas.target.zoom > 0.0f);
+	};
+}
+fn void test_navigate_to_location_focus_mode_reserves_vim_bar()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "navigation-focus-vim-bar");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path root_file = tmp.write_text(tmem, ".gitignore", "ignored\n");
+		String lines = "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\n"
+			"line 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\n"
+			"line 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\n";
+		Path target_file          = tmp.write_text(tmem, "src/target.c3", lines);
+		editor::EditorSettings es = editor::settings();
+		es.vim_mode = true;
+		editor::set_settings(es);
+
+		project::Project p;
+		p.init(tmem);
+		defer p.destroy();
+		editor::EditorMetrics metrics = editor::default_metrics();
+		p.set_editor_metrics(metrics);
+		assert(p.open((String)tmp.path));
+		int target    = p.find_card((String)target_file);
+		int root_card = p.find_card((String)root_file);
+		assert(target >= 0 && root_card >= 0);
+		p.focus(root_card);
+		canvas::Canvas canvas = { };
+		canvas.init();
+		assert(p.begin_focus(root_card, &canvas));
+		p.editing = true;
+		assert(p.focus_card == root_card);
+		navigate_to_location(&p, &canvas, metrics, (String)target_file, 29, 0);
+		assert(p.focus_card == target && p.focused == target);
+		FileCard* card = &p.cards[target];
+		assert(card.buffer != null);
+		float reserve = p.editor_bottom_reserve(target, metrics, p.editing);
+		assert(reserve > 0.0f);
+		Rect text      = editor::text_rect(card.rect, metrics, card.buffer.line_count(), reserve);
+		float expected = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, 0.0f);
+		assert(card.scroll > 0.0f);
+		assert(math::abs(card.scroll - expected) < 0.01f);
+	};
+}
+
+fn void test_handle_right_click_unfocused_card_bar_band_not_text()
+{
+	@pool()
+	{
+		defer test_support::reset_editor();
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "navigation-right-click-vim-bar");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path a                    = tmp.write_text(tmem, "a.txt", "alpha\nbeta\n");
+		Path b                    = tmp.write_text(tmem, "b.txt", "one\ntwo\n");
+		editor::EditorSettings es = editor::settings();
+		es.vim_mode = true;
+		editor::set_settings(es);
+		project::Project p;
+		test_support::init_project(&p, tmem, tmp.path);
+		int ia = p.append_card((String)a, { 100.0f, 100.0f });
+		int ib = p.append_card((String)b, { 400.0f, 100.0f });
+		p.cards[ia].rect = { .x = 100.0f, .y = 100.0f, .width = 320.0f, .height = 240.0f };
+		p.cards[ib].rect = { .x = 400.0f, .y = 100.0f, .width = 320.0f, .height = 240.0f };
+		p.cards[ia].open = true;
+		p.cards[ib].open = true;
+		editor::ensure_buffer(&p.cards[ia], p.allocator);
+		editor::ensure_buffer(&p.cards[ib], p.allocator);
+		p.focus(ia);
+		p.editing = true;
+		editor::EditorMetrics metrics = editor::default_metrics();
+		Rect bar                      = vim_bar::bar_rect(p.cards[ib].rect, metrics);
+		assert(p.editor_bottom_reserve_for_target(ib, metrics, true) == vim_bar::bar_height(metrics));
+		canvas::Canvas canvas = { };
+		canvas.init();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		menu::Menu menu;
+		menu.init(tmem);
+		defer menu.destroy();
+		bool open   = true;
+		UiMode mode = UiMode.MOVE;
+		int grace   = 0;
+		App app = {
+			.project = &p,
+			.canvas = &canvas,
+			.keymap = &km,
+			.context_menu = &menu,
+			.project_open = &open,
+			.ui_mode = &mode,
+			.edit_grace_frames = &grace,
+		};
+		RLVector2 point = { bar.x + bar.width * 0.5f, bar.y + bar.height * 0.5f };
+		handle_right_click(&app, &p, metrics, point);
+		assert(menu.open);
+		assert(app.context_offset == -1);
+		assert(p.focused == ia);
+		p.destroy();
 	};
 }

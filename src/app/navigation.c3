@@ -205,6 +205,11 @@ fn void navigate_to_location(
 	if (!card) return;
 	editor::ensure_buffer(card, project.allocator);
 	if (!card.buffer) return;
+	if (project.focus_card >= 0 && project.focus_card != index)
+	{
+		if (!project.refocus(index, canvas)) return;
+		card = &project.cards[index];
+	}
 
 	card.cursor = lsp::offset_from_position(card.buffer, line, character);
 	card.selection_anchor = card.cursor;
@@ -214,7 +219,7 @@ fn void navigate_to_location(
 		card.rect,
 		metrics,
 		card.buffer.line_count(),
-		project.editor_bottom_reserve(project.focused, metrics, project.editing)
+		project.editor_bottom_reserve(index, metrics, project.editing)
 	);
 	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll);
 	card.scroll_x = editor::scroll_x_to_reveal(

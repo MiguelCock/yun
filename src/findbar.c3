@@ -399,13 +399,13 @@ fn int FindBar.update(
 		self.close();
 		return 1;
 	}
-	if (keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_CYCLE_FIELD, commands::CTX_FIND))
 	{
 		self.consumed = true;
 		self.cycle_field();
 	}
 
-	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
 	{
 		self.consumed = true;
 		if (self.replace_current(table, history, now, cursor, selection_anchor, vim_state))
@@ -414,7 +414,7 @@ fn int FindBar.update(
 			*out_replaced = true;
 		}
 	}
-	if (keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
+	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
 	{
 		self.consumed = true;
 		if (self.replace_all(table, history, now, cursor, selection_anchor, vim_state) > 0) *out_replaced = true;

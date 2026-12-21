@@ -36,6 +36,15 @@ fn float Project.editor_bottom_reserve(&self, int index, EditorMetrics metrics, 
 	return vim_bar::bar_height(metrics);
 }
 
+fn float Project.editor_bottom_reserve_for_target(&self, int index, EditorMetrics metrics, bool editing)
+{
+	if (!editing || index < 0 || index >= (int)self.cards.len()) return 0.0f;
+	FileCard* card = &self.cards[index];
+	if (card.preview) return 0.0f;
+	if (!vim_bar::visible(editor::settings().vim_mode, true, card.open, card.buffer != null)) return 0.0f;
+	return vim_bar::bar_height(metrics);
+}
+
 fn bool Project.vim_bar_contains(&self, int index, EditorMetrics metrics, RLVector2 world, bool editing)
 {
 	if (!editing || !self.vim_bar_visible_for(index)) return false;
