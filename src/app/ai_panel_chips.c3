@@ -15,57 +15,6 @@ import yun::settings;
 import yun::theme;
 import yun::ui;
 
-fn int ai_panel_cycle_agent_index(ai::AiRegistry* registry, String current)
-{
-	sz count = registry.agents.len();
-	if (count == 0) return -1;
-	for (sz i = 0; i < count; i++)
-	{
-		if (registry.agents.get(i).id.compare_to(current) == 0) return (int)((i + 1) % count);
-	}
-	return 0;
-}
-
-fn int ai_panel_cycle_provider_index(ai::AiRegistry* registry, String current)
-{
-	sz count = registry.providers.len();
-	if (count == 0) return -1;
-	for (sz i = 0; i < count; i++)
-	{
-		if (registry.providers.get(i).id.compare_to(current) == 0) return (int)((i + 1) % count);
-	}
-	return 0;
-}
-
-fn int ai_panel_cycle_model_index(ai::AiRegistry* registry, String provider_id, String current)
-{
-	sz count = registry.models.len();
-	if (count == 0) return -1;
-	int first         = -1;
-	int previous      = -1;
-	int current_index = -1;
-	int matches       =  0;
-	for (sz i = 0; i < count; i++)
-	{
-		ai::AiModelInfo model = registry.models.get(i);
-		if (model.provider_id.compare_to(provider_id) != 0) continue;
-		if (first < 0) first = (int)i;
-		if (model.id.compare_to(current) == 0) current_index = (int)i;
-		if (current_index < 0) previous = (int)i;
-		matches++;
-	}
-	if (matches == 0) return -1;
-	if (current_index >= 0)
-	{
-		for (sz i = (sz)(current_index + 1); i < count; i++)
-		{
-			if (registry.models.get(i).provider_id.compare_to(provider_id) == 0) return (int)i;
-		}
-		return first;
-	}
-	return first;
-}
-
 fn void ai_panel_apply_selector_change(App* app, long now_ms)
 {
 	if (!app || !app.ai) return;
@@ -129,112 +78,6 @@ fn ai::AcpConfigOption* ai_panel_acp_option(ai::AiPanelSession* session, ai::AiP
 	return null;
 }
 
-fn bool ai_panel_cycle_acp_config(App* app, ai::AiPanelChooserKind kind, double now)
-{
-	(void)now;
-	if (!app || !app.ai_panel) return false;
-	ai::AiPanel* panel          = app.ai_panel;
-	ai::AiPanelSession* session = panel.active_session();
-	if (!session || session.mode != ai::AiPanelMode.AGENT)
-	{
-		if (session != null) ai_panel_notify(app, "ACP options are only available in agent threads");
-		return false;
-	}
-	ai::AcpConfigOption* option = ai_panel_acp_option(session, kind);
-	if (!option || option.values.len() == 0)
-	{
-		String message = "No ACP config options advertised";
-		if (kind == ai::AiPanelChooserKind.ACP_MODEL)
-		{
-			message = "No ACP model options advertised";
-		}
-		else if (kind == ai::AiPanelChooserKind.ACP_MODE)
-		{
-			message = "No ACP mode options advertised";
-		}
-		else if (kind == ai::AiPanelChooserKind.ACP_VARIANT)
-		{
-			message = "No ACP effort/variant options advertised";
-		}
-		ai_panel_notify(app, message);
-		return false;
-	}
-	sz current = -1;
-	for (sz i = 0; i < option.values.len(); i++)
-	{
-		if (option.values.get_ref(i).value.compare_to(option.current_value) == 0)
-		{
-			current = i;
-			break;
-		}
-	}
-	sz next          = (current + 1) % option.values.len();
-	String value     = option.values.get_ref(next).value.copy(panel.allocator);
-	String config_id = option.id.copy(panel.allocator);
-	bool ok          = ai_panel_apply_acp_config(app, panel.selected_session, config_id, value);
-	config_id.free(panel.allocator);
-	value.free(panel.allocator);
-	return ok;
-}
-
-fn void ai_panel_cycle_selector(App* app, int which, double now)
-{
-	if (!app || !app.ai_panel || !app.ai || !app.ai.enabled()) return;
-	ai::AiPanelSession* session = app.ai_panel.active_session();
-	if (!session) return;
-	ai::AiRegistry* registry = &app.ai.registry;
-	if (!app.ai.registry_initialized || !registry) return;
-	if (session.mode == ai::AiPanelMode.AGENT)
-	{
-		if (which == 1)
-		{
-			(void)ai_panel_cycle_acp_config(app, ai::AiPanelChooserKind.ACP_MODEL, now);
-			return;
-		}
-		if (which == 2)
-		{
-			(void)ai_panel_cycle_acp_config(app, ai::AiPanelChooserKind.ACP_MODE, now);
-			return;
-		}
-		if (which == 3)
-		{
-			(void)ai_panel_cycle_acp_config(app, ai::AiPanelChooserKind.ACP_VARIANT, now);
-			return;
-		}
-		if (which != 0) return;
-		int index = ai_panel_cycle_agent_index(registry, session.agent_id);
-		if (index < 0) return;
-		ai::AiAgentProfile profile = registry.agents.get((sz)index);
-		bool changed               = session.agent_id.compare_to(profile.id) != 0;
-		app.config.settings.set_string(settings::SettingId.AI_AGENT, profile.id, settings::SettingLayer.GLOBAL);
-		app.config.save_global();
-		ai_panel_apply_selector_change(app, (long)(now * 1000.0));
-		if (changed) ai_panel_reset_agent_session(session, app.ai_panel.allocator);
-		return;
-	}
-	if (which == 0)
-	{
-		int index = ai_panel_cycle_provider_index(registry, session.provider_id);
-		if (index < 0) return;
-		ai::AiProviderInfo provider = registry.providers.get((sz)index);
-		app.config.settings.set_string(settings::SettingId.AI_PROVIDER, provider.id, settings::SettingLayer.GLOBAL);
-		app.config.save_global();
-		ai_panel_apply_selector_change(app, (long)(now * 1000.0));
-		return;
-	}
-	if (which != 1) return;
-	int model_index = ai_panel_cycle_model_index(registry, session.provider_id, session.model_id);
-	if (model_index < 0)
-	{
-		ai_panel_notify(app, "No registered models for this provider; set the Built-in model id in Settings");
-		return;
-	}
-	ai::AiModelInfo model = registry.models.get((sz)model_index);
-	app.config.settings.set_string(settings::SettingId.AI_MODEL, model.id, settings::SettingLayer.GLOBAL);
-	app.config.save_global();
-	ai_panel_apply_selector_change(app, (long)(now * 1000.0));
-}
-
 fn bool ai_panel_builtin_model_ready(App* app)
 {
 	if (!app || !app.ai || !app.ai.enabled() || app.ai.runtime_config() == null) return false;
@@ -261,7 +104,121 @@ fn void ai_panel_reset_agent_session(ai::AiPanelSession* session, Allocator allo
 	session.acp_generation = 0;
 }
 
+fn bool ai_panel_chooser_filterable(ai::AiPanelChooserKind kind)
+{
+	return kind == ai::AiPanelChooserKind.ACP_MODEL || kind == ai::AiPanelChooserKind.MODEL;
+}
+
+fn char ai_panel_ascii_lower(char c)
+{
+	if (c >= 'A' && c <= 'Z') return (char)(c + ('a' - 'A'));
+	return c;
+}
+
+fn bool ai_panel_contains_ci(String haystack, String needle)
+{
+	if (needle.len == 0) return true;
+	if (needle.len > haystack.len) return false;
+	for (usz i = 0; i + needle.len <= haystack.len; i++)
+	{
+		bool match = true;
+		for (usz j = 0; j < needle.len; j++)
+		{
+			if (ai_panel_ascii_lower(haystack[i + j]) != ai_panel_ascii_lower(needle[j]))
+			{
+				match = false;
+				break;
+			}
+		}
+		if (match) return true;
+	}
+	return false;
+}
+
+fn bool ai_panel_chooser_matches_filter(ai::AiPanel* panel, String label, String description, String value)
+{
+	if (!panel || panel.chooser_filter.len == 0) return true;
+	return ai_panel_contains_ci(
+		label,
+		panel.chooser_filter
+	) || ai_panel_contains_ci(description, panel.chooser_filter) || ai_panel_contains_ci(value, panel.chooser_filter);
+}
+
 fn int ai_panel_chooser_count(App* app, ai::AiPanel* panel, ai::AiPanelSession* session, ai::AiPanelChooserKind kind)
+{
+	int raw = ai_panel_chooser_raw_count(app, panel, session, kind);
+	if (!panel || !ai_panel_chooser_filterable(kind) || panel.chooser_filter.len == 0) return raw;
+	int count = 0;
+	for (int i = 0; i < raw; i++)
+	{
+		String label       = "";
+		String description = "";
+		String value       = "";
+		if (!ai_panel_chooser_option_raw(tmem, app, panel, session, kind, i, &label, &description, &value))
+		{
+			continue;
+		}
+		if (ai_panel_chooser_matches_filter(panel, label, description, value)) count++;
+	}
+	return count;
+}
+
+fn bool ai_panel_chooser_option(
+	Allocator allocator,
+	App* app,
+	ai::AiPanel* panel,
+	ai::AiPanelSession* session,
+	ai::AiPanelChooserKind kind,
+	int index,
+	String* label,
+	String* description,
+	String* value
+)
+{
+	if (!panel || !ai_panel_chooser_filterable(kind) || panel.chooser_filter.len == 0)
+	{
+		return ai_panel_chooser_option_raw(allocator, app, panel, session, kind, index, label, description, value);
+	}
+	int raw  = ai_panel_chooser_raw_count(app, panel, session, kind);
+	int seen = 0;
+	for (int i = 0; i < raw; i++)
+	{
+		String raw_label       = "";
+		String raw_description = "";
+		String raw_value       = "";
+		if (!ai_panel_chooser_option_raw(
+			allocator,
+			app,
+			panel,
+			session,
+			kind,
+			i,
+			&raw_label,
+			&raw_description,
+			&raw_value
+		))
+		{
+			continue;
+		}
+		if (!ai_panel_chooser_matches_filter(panel, raw_label, raw_description, raw_value)) continue;
+		if (seen == index)
+		{
+			*label = raw_label;
+			*description = raw_description;
+			*value = raw_value;
+			return true;
+		}
+		seen++;
+	}
+	return false;
+}
+
+fn int ai_panel_chooser_raw_count(
+	App* app,
+	ai::AiPanel* panel,
+	ai::AiPanelSession* session,
+	ai::AiPanelChooserKind kind
+)
 {
 	if (!app || !app.ai_panel) return 0;
 	switch (kind)
@@ -296,7 +253,7 @@ fn int ai_panel_chooser_count(App* app, ai::AiPanel* panel, ai::AiPanelSession* 
 	}
 }
 
-fn bool ai_panel_chooser_option(
+fn bool ai_panel_chooser_option_raw(
 	Allocator allocator,
 	App* app,
 	ai::AiPanel* panel,
@@ -508,6 +465,8 @@ fn void ai_panel_open_chooser(App* app, ai::AiPanelChooserKind kind)
 		return;
 	}
 	int count = ai_panel_chooser_count(app, panel, session, kind);
+	if (ai_panel_chooser_filterable(kind)) ai::ai_panel_chooser_filter_clear(panel, panel.allocator);
+	count = ai_panel_chooser_count(app, panel, session, kind);
 	if (count <= 0)
 	{
 		String message = "No options available";

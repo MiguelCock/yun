@@ -186,6 +186,7 @@ struct AiPanel
 	int chooser_scroll;
 	float chooser_x;
 	float chooser_y;
+	String chooser_filter;
 	int slash_selected;
 	bool slash_dismissed;
 	usz slash_dismissed_start;
@@ -461,6 +462,7 @@ fn void AiPanel.init(&self, Allocator allocator)
 	self.chooser_scroll = 0;
 	self.chooser_x = 0.0f;
 	self.chooser_y = 0.0f;
+	self.chooser_filter = "";
 	self.slash_selected = 0;
 	self.slash_dismissed = false;
 	self.slash_dismissed_start = 0;
@@ -477,6 +479,7 @@ fn void AiPanel.close_popups(&self)
 	self.chooser_session_index = -1;
 	self.chooser_selected = 0;
 	self.chooser_scroll = 0;
+	ai_str_clear(&self.chooser_filter, self.allocator);
 	self.cancel_rename();
 }
 
@@ -543,6 +546,7 @@ fn void AiPanel.destroy(&self)
 	ai_str_clear(&self.clipboard, self.allocator);
 	self.renaming = false;
 	ai_str_clear(&self.rename_text, self.allocator);
+	ai_str_clear(&self.chooser_filter, self.allocator);
 	self.visible = false;
 	self.focused = false;
 }
@@ -877,6 +881,38 @@ fn String AiPanel.transcript_copy_text(&self, Allocator allocator, bool last_mes
 	String result = out.str_view().copy(allocator);
 	out.free();
 	return result;
+}
+
+fn void ai_panel_chooser_filter_clear(AiPanel* panel, Allocator allocator)
+{
+	if (!panel) return;
+	ai_str_clear(&panel.chooser_filter, allocator);
+}
+
+fn void ai_panel_chooser_filter_insert_text(AiPanel* panel, Allocator allocator, String text)
+{
+	if (!panel || text.len == 0) return;
+	DString out;
+	out.init(allocator, (sz)(panel.chooser_filter.len + text.len));
+	out.append_bytes(panel.chooser_filter[0:panel.chooser_filter.len]);
+	out.append_string(text);
+	String next = ai_panel_bounded_copy(allocator, out.str_view(), 64);
+	out.free();
+	ai_str_clear(&panel.chooser_filter, allocator);
+	panel.chooser_filter = next;
+}
+
+fn void ai_panel_chooser_filter_backspace(AiPanel* panel, Allocator allocator)
+{
+	if (!panel || panel.chooser_filter.len == 0) return;
+	usz next = ai_utf8_prev_safe(panel.chooser_filter, panel.chooser_filter.len);
+	DString out;
+	out.init(allocator, (sz)next);
+	out.append_bytes(panel.chooser_filter[0:next]);
+	String result = out.str_view().copy(allocator);
+	out.free();
+	ai_str_clear(&panel.chooser_filter, allocator);
+	panel.chooser_filter = result;
 }
 
 fn void ai_panel_rename_insert_text(AiPanel* panel, Allocator allocator, String text)

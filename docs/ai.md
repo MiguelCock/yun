@@ -857,7 +857,7 @@ multi-line suggestions down from the caret, and never mutates the buffer,
 layout, scroll, or dirty state. `ai-ghost` is visual state index 53 (54th
 state; fake in-process transport in the visual suite; existing 53 baseline
 states are unchanged); the #548 panel states follow at indices 54-56 and #580
-adds `ai-slash-menu`/`ai-context-menu`/`ai-focus-resize` at indices 57-59 for 60
+adds `ai-slash-menu`/`ai-context-menu`/`ai-focus-resize` at indices 57-59 for 61
 states total.
 `test/ai_inline_test.c3` covers skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
@@ -920,12 +920,16 @@ before an ACP session exists). #588 starts the ACP client/session eagerly for
 the active agent thread when the panel opens or a new agent thread is created,
 queues a prompt submitted while connecting, and clears the status once session
 ready so Model/Mode/Effort selectors populate before the first prompt.
-Left-click cycles Agent/Provider/Model/Mode/Effort (ACP config cycles call
-`session/set_config_option` with `AiService.acp_set_config_option`), while
-right-click opens a bounded popup chooser listing option labels and descriptions
-(current option highlighted, keyboard Up/Down/Enter/Esc, mouse hover/click/
-wheel). `/model`, `/mode`, `/variant`, and `/agent` open the applicable chooser;
-`/mode` and `/variant` are agent-thread-only. ACP config changes are sent only
+Left-click or right-click opens a chooser listing allowed option labels and
+descriptions (no one-by-one cycling; ACP changes call
+`session/set_config_option` with `AiService.acp_set_config_option`). For model
+choosers the list is searchable: typing filters by label, description, or raw
+value, Backspace edits the filter, and Up/Down/PageUp/PageDown/Home/End/Enter/
+Esc plus mouse hover/click/wheel and a scrollbar/count navigate/apply. The
+current option is highlighted, the selector shows the friendly current model
+name when advertised, and filtered-empty results keep the popup open with a
+"No matching models" row. `/model`, `/mode`, `/variant`, and `/agent` open the
+applicable chooser; `/mode` and `/variant` are agent-thread-only. ACP config changes are sent only
 when the session has a remote id and the client is READY; one config request is
 tracked per local session, ack/`configOptions` results or
 `config_option_update` notifications update UI state, and errors/limits/timeouts
@@ -1034,17 +1038,17 @@ layout (and exiting focus mode restores the saved rect/camera/target exactly).
   Model. #588 removes the header Agent/Model mode toggle: clicking the tab-row
   `+` opens a New thread chooser (ACP agents plus Built-in model when the
   provider validates for chat); choosing an agent writes global `ai.agent` and
-  creates/starts an agent tab eagerly. Header selectors cycle
-  Agent/Provider/Model/Mode/Effort (from `AiService.registry` in Model mode or
-  per-session ACP `configOptions` in Agent mode: Agent, Mode, Model,
-  Effort/Variant); left-click cycles and right-click opens an option chooser.
-  Registry cycling writes the corresponding **global** setting, saves global
-  config, reapplies `AiService`, reconciles active sessions, and updates
-  displayed session metadata; ACP model/mode/effort changes send
-  `session/set_config_option` and update from result/`config_option_update`
-  notifications. The built-in registry has no built-in models, so model cycling
-  notifies when no models are registered for the provider; set the Built-in
-  model id in settings instead.
+  creates/starts an agent tab eagerly. Header selector clicks open list
+  choosers (from `AiService.registry` in Model mode or per-session ACP
+  `configOptions` in Agent mode: Agent, Mode, Model, Effort/Variant); model
+  choosers support type-to-filter search and friendly names. Registry selector
+  changes write the corresponding **global** setting, save global config,
+  reapply `AiService`, reconcile active sessions, and update displayed session
+  metadata; ACP model/mode/effort changes send `session/set_config_option` and
+  update from result/`config_option_update` notifications. The built-in
+  registry has no built-in models, so model selection notifies when no models
+  are registered for the provider; set the Built-in model id in settings
+  instead.
 - Model sessions build a bounded conversation (system message plus the last 20
   user/assistant entries and the new prompt) and call
   `AiService.start_http_request(..., AiCapability.CHAT, ...)` using resolved
@@ -1474,7 +1478,7 @@ Implemented by #580:
   update and focused-panel frames, preserves saved focus rect/camera/target, and
   restores full focus layout when the panel closes.
 - #580 tests/visual/fixture/docs: `ai-slash-menu`/`ai-context-menu`/
-  `ai-focus-resize` visual states (indices 57-59; 60 total), `ai_panel` snapshot
+  `ai-focus-resize` visual states (indices 57-59; 61 total with `ai-model-picker` at index 60), `ai_panel` snapshot
   fields (`slash_open`, `chooser_open`, `context_menu_open`, `renaming`,
   `model`, `variant`), extended `test/input/ai_panel.input` with fake ACP agent
   (`test/input/ai_panel_fixture/bin/fake-acp`) exercising config options,
@@ -1499,7 +1503,17 @@ Implemented by #588:
   select (including all OpenCode Go models) and current selection survive
   parsing; added large-list regression coverage plus eager-session/new-thread/
   mode-selector tests, updated deterministic `ai_panel.input` fixture with an
-  `opencode acp` shim, docs, and AI visual goldens (60 states unchanged).
+  `opencode acp` shim, docs, and AI visual goldens (61 states with `ai-model-picker`).
+
+Implemented by #592:
+
+- Selector clicks now open list choosers instead of cycling; the ACP/Built-in
+  model chooser has type-to-filter search across label/description/value,
+  Backspace editing, PageUp/PageDown/Home/End navigation, filtered count
+  heading, scrollbar, current highlight, friendly selector label, and
+  "No matching models" empty state. Added large-list/filter/keyboard tests,
+  deterministic `ai_panel.input` search flow, and `ai-model-picker` visual
+  state (index 60; 61 total).
 
 Not implemented yet (remaining follow-ups):
 
@@ -1669,7 +1683,7 @@ Not implemented yet (remaining follow-ups):
   `configOptions` (model/effort/mode), `available_commands_update`, and
   `session/set_config_option` responses so the extended script covers Agent
   config selectors/choosers and slash/context menus end to end.
-- `test/visual_suite_test.c3` (#547/#548/#580): asserts 60 visual states
+- `test/visual_suite_test.c3` (#547/#548/#580): asserts 61 visual states
   including `ai-ghost` (index 53), `ai-chat-streaming`, `ai-permission`,
   `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and `ai-focus-resize`;
   snapshot JSON validates `overlays.ai_panel`, every `ai_panel` object field

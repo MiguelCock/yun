@@ -88,6 +88,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"ai-slash-menu",
 	"ai-context-menu",
 	"ai-focus-resize",
+	"ai-model-picker",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -1810,6 +1811,13 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				if (project.focus_card < 0) return false;
 				ai_panel_visual_setup(app, 5);
 			}
+		case 60:
+			ai_panel_visual_setup(app, 5);
+			ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_MODEL);
+			if (!app.ai_panel || !app.ai_panel.chooser_open) return false;
+			ai::ai_panel_chooser_filter_insert_text(app.ai_panel, app.ai_panel.allocator, "deepseek");
+			app.ai_panel.chooser_selected = 0;
+			app.ai_panel.chooser_scroll = 0;
 	}
 	return true;
 }
