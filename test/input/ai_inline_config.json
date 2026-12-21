@@ -9,7 +9,7 @@
   },
   "keymap": {
     "ai_inline_trigger": "Ctrl+Alt+I",
-    "ai_inline_accept": "Ctrl+Alt+A",
+    "ai_inline_accept": "Ctrl+Alt+E",
     "ai_inline_accept_word": "Ctrl+Alt+W",
     "ai_inline_reject": "Ctrl+Alt+R"
   }

@@ -269,7 +269,8 @@ macro void @draw_frame(s)
 			lsp_errors,
 			lsp_warnings,
 			s.font,
-			s.ui_mode == UiMode.TOP_BAR
+			s.ui_mode == UiMode.TOP_BAR,
+			s.ai_panel.visible
 		);
 	};
 	s.connections.draw(s.font, &s.project, &s.import_index, &s.symbols);

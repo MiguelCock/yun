@@ -85,6 +85,9 @@ const String[] VISUAL_STATE_NAMES = {
 	"ai-chat-streaming",
 	"ai-permission",
 	"ai-diff-preview",
+	"ai-slash-menu",
+	"ai-context-menu",
+	"ai-focus-resize",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -152,6 +155,12 @@ struct VisualSnapshot
 	int ai_permissions;
 	int ai_proposals;
 	bool ai_diff_open;
+	bool ai_slash_open;
+	bool ai_chooser_open;
+	bool ai_context_menu_open;
+	bool ai_renaming;
+	String ai_model;
+	String ai_variant;
 	int notifications;
 	bool focused_dirty;
 	bool findbar_open;
@@ -440,8 +449,16 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	(void)out.appendf("    \"streaming\": %s,\n", snap.ai_streaming ? "true" : "false");
 	(void)out.appendf("    \"permissions\": %d,\n", snap.ai_permissions);
 	(void)out.appendf("    \"proposals\": %d,\n", snap.ai_proposals);
-	(void)out.appendf("    \"diff_preview\": %s\n", snap.ai_diff_open ? "true" : "false");
-	out.append_string("  },\n  \"focused_dirty\": ");
+	(void)out.appendf("    \"diff_preview\": %s,\n", snap.ai_diff_open ? "true" : "false");
+	(void)out.appendf("    \"slash_open\": %s,\n", snap.ai_slash_open ? "true" : "false");
+	(void)out.appendf("    \"chooser_open\": %s,\n", snap.ai_chooser_open ? "true" : "false");
+	(void)out.appendf("    \"context_menu_open\": %s,\n", snap.ai_context_menu_open ? "true" : "false");
+	(void)out.appendf("    \"renaming\": %s,\n", snap.ai_renaming ? "true" : "false");
+	out.append_string("    \"model\": ");
+	visual_json_string(&out, snap.ai_model);
+	out.append_string(",\n    \"variant\": ");
+	visual_json_string(&out, snap.ai_variant);
+	out.append_string("\n  },\n  \"focused_dirty\": ");
 	out.append_string(snap.focused_dirty ? "true" : "false");
 	out.append_string(",\n  \"findbar\": {\n    \"open\": ");
 	out.append_string(snap.findbar_open ? "true" : "false");
@@ -663,6 +680,32 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.ai_permissions = app.ai_panel != null ? (int)app.ai_panel.permissions.len() : 0;
 	snap.ai_proposals = app.ai_panel != null ? (int)app.ai_panel.proposals.len() : 0;
 	snap.ai_diff_open = app.ai_panel != null && app.ai_panel.show_diff && app.ai_panel.active_proposal() != null;
+	snap.ai_slash_open = false;
+	snap.ai_chooser_open = app.ai_panel != null && app.ai_panel.chooser_open;
+	snap.ai_context_menu_open = app.ai_panel != null && app.ai_panel.context_menu_open;
+	snap.ai_renaming = app.ai_panel != null && app.ai_panel.renaming;
+	snap.ai_model = "";
+	snap.ai_variant = "";
+	if (app.ai_panel != null)
+	{
+		snap.ai_slash_open = ai_panel_slash_visible(
+			app,
+			app.ai_panel,
+			ai_session,
+			app.ai_panel.prompt,
+			app.ai_panel.caret,
+			null,
+			null,
+			null
+		);
+		if (ai_session != null)
+		{
+			ai::AcpConfigOption* model = ai::acp_config_options_find_model(&ai_session.config_options);
+			if (model != null) snap.ai_model = model.current_value;
+			ai::AcpConfigOption* variant = ai::acp_config_options_find_variant(&ai_session.config_options);
+			if (variant != null) snap.ai_variant = variant.current_value;
+		}
+	}
 	snap.notifications = (int)app.notifier.items.len();
 	snap.vim_mode = vim::mode_name(project.vim_state.mode);
 	snap.vim_cursor = 0;
@@ -1371,12 +1414,20 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			@pool()
 			{
 				visual_suite_show_style(app, project, "paper");
-				String card_path   = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
-				String editor_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
-				String closed_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				String card_path         = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String editor_path       = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String closed_path       = string::format(tmem, "%s/preview.png", (String)project.root);
+				String folder_path       = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String folder_title_path = string::format(tmem, "%s/preview.png", (String)project.root);
 				skin::set_surface_image(skin::SurfaceId.CARD, card_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, editor_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.FOLDER, folder_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(
+					skin::SurfaceId.FOLDER_TITLE,
+					folder_title_path,
+					settings::SettingLayer.PROJECT
+				);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
 			};
 		case 41:
@@ -1742,6 +1793,23 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			ai_panel_visual_setup(app, 1);
 		case 56:
 			ai_panel_visual_setup(app, 2);
+		case 57:
+			ai_panel_visual_setup(app, 3);
+		case 58:
+			ai_panel_visual_setup(app, 4);
+		case 59:
+			{
+				int card_index = visual_find_card(project, "demo.c3");
+				if (card_index < 0) return false;
+				int index = project.focus(card_index);
+				if (index < 0) return false;
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+				*app.ui_mode = UiMode.EDIT;
+				run_command(commands::CommandId.TOGGLE_FOCUS_MODE, app);
+				if (project.focus_card < 0) return false;
+				ai_panel_visual_setup(app, 5);
+			}
 	}
 	return true;
 }

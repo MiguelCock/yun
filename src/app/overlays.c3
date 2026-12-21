@@ -537,6 +537,7 @@ macro void @overlay_dispatch(s)
 	else if (s.ai_panel.focused)
 	{
 		ai_panel_update_focused(&s.app, s.frame_now);
+		focus_layout_sync(&s.app);
 		if (!s.ai_panel.focused && !s.ai_panel.consumed)
 		{
 			@workspace_input(s);

@@ -259,7 +259,11 @@ fn ai::AiPanelMode ai_panel_default_mode(App* app, ai::AiRuntimeConfig* cfg)
 
 fn void ai_panel_close(App* app)
 {
-	if (app && app.ai_panel) app.ai_panel.close();
+	if (app && app.ai_panel)
+	{
+		app.ai_panel.close();
+		focus_layout_sync(app);
+	}
 }
 
 fn void ai_panel_pump_events(App* app, double now)
@@ -267,13 +271,24 @@ fn void ai_panel_pump_events(App* app, double now)
 	if (!app || !app.ai_panel) return;
 	ai::AiPanel* panel = app.ai_panel;
 	if (panel.visible && app.ai && app.ai.enabled()) panel.sync_config(app.ai.runtime_config());
-	if (!panel.has_active_work()) return;
+	bool active      = panel.has_active_work();
+	bool visible_acp = panel.visible && app.ai && app.ai.enabled() && app.ai.acp_client() != null
+		&& app.ai.acp_client().status != ai::AcpStatus.STOPPED;
+	if (!active && !visible_acp) return;
 	if (app.ai)
 	{
-		panel.pump_and_consume(app.ai, (long)(now * 1000.0));
+		long now_ms = (long)(now * 1000.0);
+		if (active)
+		{
+			panel.pump_and_consume(app.ai, now_ms);
+		}
+		else
+		{
+			panel.pump_idle_agent(app.ai, now_ms);
+		}
 		if (panel.visible && app.ai.enabled()) panel.sync_config(app.ai.runtime_config());
 	}
-	ai_panel_process_proposals(app);
+	if (active) ai_panel_process_proposals(app);
 }
 
 fn void ai_panel_after_service_update(ai::AiPanel* panel, ai::AiService* service, long now_ms)
@@ -290,6 +305,7 @@ fn void ai_panel_command_toggle(App* app, double now)
 	if (panel.visible)
 	{
 		panel.close();
+		focus_layout_sync(app);
 		return;
 	}
 	panel.open();

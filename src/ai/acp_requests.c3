@@ -234,6 +234,59 @@ fn AiRequestRef AcpClient.prompt_with_context_for_session(
 	return { .id = id, .generation = self.generation };
 }
 
+fn AiRequestRef AcpClient.set_config_option(&self, String session_id, String config_id, String value)
+{
+	if (self.status != AcpStatus.READY)
+	{
+		self.emit_error_event(
+			-1,
+			"session/set_config_option",
+			AiErrorKind.CONFIG,
+			0,
+			false,
+			"ACP client is not initialized"
+		);
+		return ai_request_none();
+	}
+	if (session_id.len == 0)
+	{
+		self.emit_error_event(-1, "session/set_config_option", AiErrorKind.CONFIG, 0, false, "ACP session id is empty");
+		return ai_request_none();
+	}
+	if (config_id.len == 0)
+	{
+		self.emit_error_event(
+			-1,
+			"session/set_config_option",
+			AiErrorKind.CONFIG,
+			0,
+			false,
+			"ACP config option id is empty"
+		);
+		return ai_request_none();
+	}
+	if (value.len == 0)
+	{
+		self.emit_error_event(
+			-1,
+			"session/set_config_option",
+			AiErrorKind.CONFIG,
+			0,
+			false,
+			"ACP config option value is empty"
+		);
+		return ai_request_none();
+	}
+	long id = -1;
+	@pool()
+	{
+		Object* params = acp_set_config_option_params(tmem, session_id, config_id, value);
+		id = self.send_request_with_session("session/set_config_option", params, session_id);
+	};
+	if (id < 0) return ai_request_none();
+	return { .id = id, .generation = self.generation };
+}
+
 fn void AcpClient.cancel(&self)
 {
 	self.cancel_generation++;

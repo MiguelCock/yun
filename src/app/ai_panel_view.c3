@@ -201,10 +201,80 @@ fn void ai_panel_build_transcript_lines(
 	}
 }
 
+fn void ai_panel_draw_body_surface(Rect body)
+{
+	if (body.width <= 0.0f || body.height <= 0.0f) return;
+	Theme* t = theme::current();
+	ui::rounded_rect(body, ui::row_radius(), t.panel_bg_alt);
+	ui::rounded_rect_lines(body, ui::row_radius(), 1.0f, t.separator);
+}
+
+fn void ai_panel_draw_empty_state(
+	RLFont font,
+	Rect area,
+	String title,
+	String hint,
+	RLColor title_color,
+	RLColor hint_color
+)
+{
+	if (area.width <= ui::pxf(12.0f) || area.height <= 0.0f) return;
+	float pad        = ui::pxf(8.0f);
+	float width      = math::max(1.0f, area.width - pad * 2.0f);
+	float title_size = (float)ui::tpx(14);
+	float hint_size  = (float)ui::tpx(11);
+	float line_h     = (float)ui::tpx(14);
+	float gap        = ui::pxf(4.0f);
+	List{AiLineSpan} spans;
+	spans.init(tmem);
+	int hint_lines = 0;
+	if (hint.len > 0)
+	{
+		float char_w = ai_panel_char_width(font, hint_size);
+		int cols     = ai_panel_cols_for(width, char_w);
+		ai_wrap_spans(tmem, hint, cols, &spans);
+		float available = area.height - title_size - gap;
+		int max_lines   = available > 0.0f ? (int)(available / line_h) : 0;
+		if (max_lines < 0) max_lines = 0;
+		if (max_lines > 6) max_lines = 6;
+		hint_lines = (int)spans.len();
+		if (hint_lines > max_lines) hint_lines = max_lines;
+	}
+	float total_h = title_size + (hint_lines > 0 ? gap + (float)hint_lines * line_h : 0.0f);
+	float y       = area.y + math::max(0.0f, (area.height - total_h) * 0.5f);
+	@pool()
+	{
+		String shown_title = ui::elide_text(font, title, title_size, width);
+		if (shown_title.len > 0)
+		{
+			float title_w = ui::measure_text(font, shown_title, title_size);
+			ui::text_draw(font, shown_title, area.x + (area.width - title_w) * 0.5f, y, title_size, title_color);
+		}
+	};
+	y += title_size + gap;
+	for (int i = 0; i < hint_lines; i++)
+	{
+		AiLineSpan span = spans.get((sz)i);
+		String slice    = hint[span.start:span.len];
+		String safe     = ai_panel_sanitize_line(tmem, slice);
+		@pool()
+		{
+			String shown = ui::elide_text(font, safe, hint_size, width);
+			if (shown.len > 0)
+			{
+				float line_w = ui::measure_text(font, shown, hint_size);
+				ui::text_draw(font, shown, area.x + (area.width - line_w) * 0.5f, y, hint_size, hint_color);
+			}
+		};
+		y += line_h;
+	}
+	spans.free();
+}
+
 fn void ai_panel_draw_disabled_hint(App* app, AiPanelLayout* layout, RLFont font)
 {
 	Theme* t = theme::current();
-	ui::empty_state_styled(
+	ai_panel_draw_empty_state(
 		font,
 		layout.body,
 		"AI is disabled",
@@ -224,15 +294,14 @@ fn void ai_panel_draw_setup_hint(AiPanelLayout* layout, RLFont font, ai::AiRunti
 		if (cfg.provider_id.len == 0
 			&& cfg.agent_id.len == 0) hint = "Choose a provider/model or ACP agent in Settings > Integrations > AI.";
 	}
-	ui::empty_state_styled(font, layout.body, "Start a conversation", hint, t.panel_dim, t.panel_disabled);
+	ai_panel_draw_empty_state(font, layout.body, "Start a conversation", hint, t.panel_dim, t.panel_disabled);
 }
 
 fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session)
 {
-	Theme* t  = theme::current();
-	Rect body = layout.body;
-	ui::rounded_rect(body, ui::row_radius(), t.panel_bg_alt);
-	Rect inner = ai_inset_rect(body, ui::pxf(6.0f), ui::pxf(6.0f), ui::pxf(10.0f), ui::pxf(6.0f));
+	Theme* t   = theme::current();
+	Rect body  = layout.body;
+	Rect inner = ai_inset_rect(body, ui::pxf(5.0f), ui::pxf(4.0f), ui::pxf(8.0f), ui::pxf(4.0f));
 	List{AiDisplayLine} lines;
 	lines.init(tmem);
 	float line_h = (float)ui::tpx(15);
@@ -251,7 +320,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 		}
 		else if (app.ai && app.ai.enabled() && session != null)
 		{
-			ui::empty_state_styled(
+			ai_panel_draw_empty_state(
 				font,
 				body,
 				"No messages yet",
@@ -307,7 +376,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 fn void ai_panel_draw_permission(App* app, AiPanelLayout* layout, RLFont font)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	if (panel.permissions.len() == 0) return;
+	if (panel.permissions.len() == 0 || layout.permission.height <= 0.0f) return;
 	int index = panel.selected_permission_index();
 	if (index < 0 || index >= (int)panel.permissions.len()) return;
 	ai::AiPendingPermission pending   = panel.permissions.get((sz)index);
@@ -395,9 +464,11 @@ fn void ai_panel_draw_permission(App* app, AiPanelLayout* layout, RLFont font)
 	}
 	float opt_y = card.y + card.height - ui::pxf(50.0f);
 	ui::text_draw_elided(font, offered, card.x + pad, opt_y, small, card.width - pad * 2.0f, t.panel_dim);
-	ai_draw_button(font, layout.perm_allow_once, "Allow once", true, false);
-	ai_draw_button(font, layout.perm_allow_session, "Allow session", true, false);
-	ai_draw_button(font, layout.perm_deny, "Deny", true, false);
+	bool compact    = layout.perm_allow_once.width < ui::pxf(100.0f);
+	float perm_size = (float)ui::tpx(compact ? 10 : 11);
+	ai_draw_button(font, layout.perm_allow_once, compact ? "Once" : "Allow once", true, false, perm_size);
+	ai_draw_button(font, layout.perm_allow_session, compact ? "Session" : "Allow session", true, false, perm_size);
+	ai_draw_button(font, layout.perm_deny, "Deny", true, false, perm_size);
 }
 
 fn void ai_panel_append_diff_lines(
@@ -443,15 +514,14 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 	ai::AiProposal* proposal = panel.active_proposal();
 	Theme* t                 = theme::current();
 	Rect diff                = layout.diff;
-	ui::rounded_rect(diff, ui::row_radius(), t.panel_bg_alt);
 	if (!proposal)
 	{
-		ui::empty_state(font, diff, "No diff preview", "");
+		ai_panel_draw_empty_state(font, diff, "No diff preview", "", t.panel_dim, t.panel_disabled);
 		return;
 	}
 	if (panel.selected_file < 0 || panel.selected_file >= (int)proposal.files.len()) panel.selected_file = 0;
-	float pad        = ui::pxf(6.0f);
-	float title_size = (float)ui::tpx(13);
+	float pad        = ui::pxf(5.0f);
+	float title_size = (float)ui::tpx(12);
 	float small      = (float)ui::tpx(11);
 	String raw_title = proposal.title.len > 0 ? proposal.title : "Proposed changes";
 	String title     = ai_panel_sanitize_line(tmem, raw_title);
@@ -476,7 +546,7 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 		font,
 		heading,
 		diff.x + pad + ui::pxf(2.0f),
-		diff.y + ui::pxf(6.0f),
+		diff.y + ui::pxf(4.0f),
 		title_size,
 		diff.width - pad * 2.0f,
 		heading_color
@@ -493,9 +563,9 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 	ai::AiProposalFile* file = proposal.files.get_ref((sz)panel.selected_file);
 	Rect lines_rect = {
 		.x = diff.x + ui::pxf(4.0f),
-		.y = diff.y + ui::pxf(52.0f),
+		.y = diff.y + ui::pxf(55.0f),
 		.width = diff.width - ui::pxf(16.0f),
-		.height = diff.height - ui::pxf(58.0f),
+		.height = diff.height - ui::pxf(61.0f),
 	};
 	if (lines_rect.height <= 0.0f) return;
 	String file_path = ai_panel_sanitize_line(tmem, file.path);
@@ -503,7 +573,7 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 		font,
 		file_path,
 		diff.x + pad + ui::pxf(2.0f),
-		diff.y + ui::pxf(32.0f),
+		diff.y + ui::pxf(40.0f),
 		small,
 		diff.width - pad * 2.0f,
 		t.panel_dim
@@ -545,15 +615,15 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 		t.panel_text
 	);
 	ai_panel_display_lines_free(&lines, tmem);
-	ai_draw_button(font, layout.diff_apply, "Apply", proposal.status == ai::AiProposalStatus.PENDING, false);
-	ai_draw_button(font, layout.diff_reject, "Reject", proposal.status == ai::AiProposalStatus.PENDING, false);
-	ai_draw_button(font, layout.diff_undo, "Undo", proposal.status == ai::AiProposalStatus.APPLIED, false);
-	ai_draw_button(font, layout.diff_close, "Close", true, false);
+	ai_draw_button(font, layout.diff_apply, "Apply", proposal.status == ai::AiProposalStatus.PENDING, false, small);
+	ai_draw_button(font, layout.diff_reject, "Reject", proposal.status == ai::AiProposalStatus.PENDING, false, small);
+	ai_draw_button(font, layout.diff_undo, "Undo", proposal.status == ai::AiProposalStatus.APPLIED, false, small);
+	ai_draw_button(font, layout.diff_close, "Close", true, false, small);
 }
 
 fn void ai_prompt_wrap(Rect input, RLFont font, String text, List{AiLineSpan}* spans)
 {
-	float pad_x  = ui::pxf(7.0f);
+	float pad_x  = ui::pxf(5.0f);
 	float size   = (float)ui::tpx(13);
 	float char_w = ai_panel_char_width(font, size);
 	int cols     = ai_panel_cols_for(input.width - pad_x * 2.0f, char_w);
@@ -574,8 +644,8 @@ fn usz ai_panel_prompt_offset_at(App* app, AiPanelLayout* layout, RLFont font, R
 {
 	ai::AiPanel* panel = app.ai_panel;
 	Rect input         = layout.input;
-	float pad_x        = ui::pxf(7.0f);
-	float pad_y        = ui::pxf(6.0f);
+	float pad_x        = ui::pxf(5.0f);
+	float pad_y        = ui::pxf(4.0f);
 	float size         = (float)ui::tpx(13);
 	float line_h       = (float)ui::tpx(15);
 	float char_w       = ai_panel_char_width(font, size);
@@ -620,8 +690,8 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	{
 		ui::focus_ring(input);
 	}
-	float pad_x    = ui::pxf(7.0f);
-	float pad_y    = ui::pxf(6.0f);
+	float pad_x    = ui::pxf(5.0f);
+	float pad_y    = ui::pxf(4.0f);
 	float size     = (float)ui::tpx(13);
 	float line_h   = (float)ui::tpx(15);
 	float char_w   = ai_panel_char_width(font, size);
@@ -732,25 +802,32 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	if (panel.show_diff && enabled)
-	{
-		return;
-	}
-	bool busy = session != null
+	bool busy          = session != null
 		&& (session.streaming || session.awaiting_session || session.awaiting_acp_init || session.has_pending_prompt);
-	ai_panel_draw_prompt(app, layout, font, session, enabled);
-	ai_draw_button(font, layout.send_button, "Send", enabled && session != null && !busy, false);
-	ai_draw_button(font, layout.stop_button, "Stop", enabled && session != null, false);
-	ai_draw_button(
-		font,
-		layout.retry_button,
-		"Retry",
-		enabled && session != null && session.last_prompt.len > 0 && !busy,
-		false
-	);
+	bool diff_mode     = panel.show_diff && enabled;
+	if (!diff_mode)
+	{
+		ai_panel_draw_prompt(app, layout, font, session, enabled);
+		float button_size = (float)ui::tpx(11);
+		ai_draw_button(font, layout.send_button, "Send", enabled && session != null && !busy, false, button_size);
+		ai_draw_button(font, layout.stop_button, "Stop", enabled && session != null, false, button_size);
+		ai_draw_button(
+			font,
+			layout.retry_button,
+			"Retry",
+			enabled && session != null && session.last_prompt.len > 0 && !busy,
+			false,
+			button_size
+		);
+	}
+	if (layout.status.height <= 0.0f) return;
 	Theme* t      = theme::current();
 	String status = "";
-	if (session != null)
+	if (!enabled)
+	{
+		status = "AI is disabled";
+	}
+	else if (session != null)
 	{
 		if (session.status.len > 0)
 		{
@@ -760,35 +837,251 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 		{
 			status = "Streaming";
 		}
-	}
-	String usage = session != null ? ai::ai_panel_session_usage_text(tmem, session) : "";
-	if (usage.len > 0)
-	{
-		status = status.len > 0 ? string::format(tmem, "%s  |  %s", status, usage) : usage;
-	}
-	if (!enabled)
-	{
-		status = "AI is disabled";
-	}
-	else if (status.len == 0 && session != null && session.mode == ai::AiPanelMode.AGENT && !busy)
-	{
-		status = "Agent mode - prompts and tool permissions use ACP";
-	}
-	else if (status.len == 0 && session != null && session.mode == ai::AiPanelMode.MODEL && !busy)
-	{
-		status = "Model mode - streaming chat over HTTP provider";
+		String usage = ai::ai_panel_session_usage_text(tmem, session);
+		if (usage.len > 0)
+		{
+			status = status.len > 0 ? string::format(tmem, "%s | %s", status, usage) : usage;
+		}
 	}
 	if (status.len > 0)
 	{
 		String safe_status = ai_panel_sanitize_line(tmem, status);
+		float status_size  = (float)ui::tpx(10);
 		ui::text_draw_elided(
 			font,
 			safe_status,
 			layout.status.x,
-			layout.status.y + ui::pxf(3.0f),
-			(float)ui::tpx(11),
+			layout.status.y + (layout.status.height - status_size) * 0.5f,
+			status_size,
 			layout.status.width,
 			t.panel_dim
 		);
 	}
+}
+fn String ai_panel_chooser_title(ai::AiPanelChooserKind kind)
+{
+	switch (kind)
+	{
+		case ai::AiPanelChooserKind.AGENT:
+			return "Choose ACP agent";
+		case ai::AiPanelChooserKind.PROVIDER:
+			return "Choose provider";
+		case ai::AiPanelChooserKind.MODEL:
+			return "Choose model";
+		case ai::AiPanelChooserKind.ACP_MODEL:
+			return "Choose ACP model";
+		case ai::AiPanelChooserKind.ACP_VARIANT:
+			return "Choose effort / variant";
+		case ai::AiPanelChooserKind.CONTEXT:
+			return "Add context items";
+		case ai::AiPanelChooserKind.NONE:
+			return "";
+	}
+}
+
+fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	if (!panel.chooser_open) return;
+	ai::AiPanelSession* session = panel.session_at(panel.chooser_session_index);
+	int count                   = ai_panel_chooser_count(app, panel, session, panel.chooser_kind);
+	if (count <= 0) return;
+	ai_panel_chooser_sync_scroll(panel, count);
+	Rect popup           = ai_panel_chooser_rect(app, layout, count);
+	Theme* t             = theme::current();
+	ui::PanelStyle style = ui::panel_style();
+	style.fill = t.panel_bg_alt;
+	style.shadow_enabled = true;
+	ui::panel_draw(popup, style);
+	String title = ai_panel_chooser_title(panel.chooser_kind);
+	float pad_x  = ui::pxf(6.0f);
+	ui::text_draw_elided(
+		font,
+		title,
+		popup.x + pad_x,
+		popup.y + ui::pxf(4.0f),
+		(float)ui::tpx(11),
+		popup.width - pad_x * 2.0f,
+		theme::ensure_contrast(t.panel_header, t.panel_bg_alt, 3.0f)
+	);
+	int visible      = ai_panel_chooser_visible_rows(count);
+	float label_size = (float)ui::tpx(11);
+	float desc_size  = (float)ui::tpx(10);
+	for (int i = 0; i < visible; i++)
+	{
+		int index = panel.chooser_scroll + i;
+		if (index >= count) break;
+		Rect row    = ai_panel_chooser_row_rect(popup, i);
+		bool chosen = index == panel.chooser_selected;
+		if (chosen)
+		{
+			ui::row(row, t.panel_selected);
+		}
+		String label       = "";
+		String description = "";
+		String value       = "";
+		if (!ai_panel_chooser_option(
+			tmem,
+			app,
+			panel,
+			session,
+			panel.chooser_kind,
+			index,
+			&label,
+			&description,
+			&value
+		))
+		{
+			continue;
+		}
+		RLColor label_color = chosen ? theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f) : t.panel_text;
+		RLColor desc_color  = chosen ? theme::ensure_contrast(t.selection_text, t.panel_selected, 3.0f) : t.panel_dim;
+		ui::text_draw_elided(
+			font,
+			label,
+			row.x + pad_x,
+			row.y + ui::pxf(3.0f),
+			label_size,
+			row.width - pad_x * 2.0f,
+			label_color
+		);
+		if (description.len > 0)
+		{
+			ui::text_draw_elided(
+				font,
+				description,
+				row.x + pad_x,
+				row.y + ui::pxf(16.0f),
+				desc_size,
+				row.width - pad_x * 2.0f,
+				desc_color
+			);
+		}
+	}
+}
+
+fn void ai_panel_draw_context_menu_popup(App* app, AiPanelLayout* layout, RLFont font)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	if (!panel.context_menu_open) return;
+	AiPanelMenuSpec spec;
+	Rect menu = ai_panel_context_menu_rect(app, panel, layout, &spec);
+	if (spec.count <= 0) return;
+	Theme* t             = theme::current();
+	ui::PanelStyle style = ui::panel_style();
+	style.fill = t.panel_bg_alt;
+	style.shadow_enabled = true;
+	ui::panel_draw(menu, style);
+	float pad_x      = ui::pxf(10.0f);
+	float label_size = (float)ui::tpx(11);
+	for (int i = 0; i < spec.count; i++)
+	{
+		Rect row      = ai_panel_menu_row_rect(menu, i);
+		bool selected = i == panel.context_menu_selected && spec.enabled[i];
+		if (selected)
+		{
+			ui::row(row, t.panel_selected);
+		}
+		RLColor color = spec.enabled[i]
+			? (selected ? theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f) : t.panel_text)
+			: t.panel_disabled;
+		ui::text_draw_elided(
+			font,
+			spec.labels[i],
+			row.x + pad_x,
+			row.y + (row.height - label_size) * 0.5f,
+			label_size,
+			row.width - pad_x * 2.0f,
+			color
+		);
+	}
+}
+
+fn void ai_panel_draw_slash_popup(
+	App* app,
+	AiPanelLayout* layout,
+	RLFont font,
+	ai::AiPanelSession* session,
+	bool enabled
+)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	if (!panel.focused || !enabled) return;
+	int count       = 0;
+	usz token_start = 0;
+	usz token_end   = 0;
+	if (!ai_panel_slash_visible(app, panel, session, panel.prompt, panel.caret, &count, &token_start, &token_end))
+	{
+		return;
+	}
+	AiSlashMatch[AI_PANEL_SLASH_MAX_MATCHES] matches;
+	count = ai_panel_slash_matches(
+		app,
+		panel,
+		session,
+		panel.prompt,
+		panel.caret,
+		&matches[0],
+		AI_PANEL_SLASH_MAX_MATCHES
+	);
+	if (count <= 0) return;
+	if (panel.slash_selected < 0) panel.slash_selected = 0;
+	if (panel.slash_selected >= count) panel.slash_selected = count - 1;
+	Rect popup           = ai_panel_slash_popup_rect(layout, count);
+	Theme* t             = theme::current();
+	ui::PanelStyle style = ui::panel_style();
+	style.fill = t.panel_bg_alt;
+	style.shadow_enabled = true;
+	ui::panel_draw(popup, style);
+	int visible     = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
+	int first       = ai_panel_slash_first(panel.slash_selected, visible);
+	float pad_x     = ui::pxf(6.0f);
+	float name_size = (float)ui::tpx(11);
+	float desc_size = (float)ui::tpx(10);
+	for (int i = 0; i < visible; i++)
+	{
+		int index = first + i;
+		if (index >= count) break;
+		AiSlashMatch match = matches[index];
+		Rect row           = ai_panel_slash_row_rect(popup, i);
+		bool chosen        = index == panel.slash_selected;
+		if (chosen) ui::row(row, t.panel_selected);
+		RLColor name_color = chosen ? theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f) : t.panel_text;
+		RLColor desc_color = chosen ? theme::ensure_contrast(t.selection_text, t.panel_selected, 3.0f) : t.panel_dim;
+		String safe_name   = ai_panel_sanitize_line(tmem, match.name);
+		String hint        = match.input_hint.len > 0 ? ai_panel_sanitize_line(tmem, match.input_hint) : "";
+		String label       = hint.len > 0
+			? string::format(tmem, "/%s %s", safe_name, hint)
+			: string::format(tmem, "/%s", safe_name);
+		ui::text_draw_elided(
+			font,
+			label,
+			row.x + pad_x,
+			row.y + ui::pxf(2.0f),
+			name_size,
+			row.width - pad_x * 2.0f,
+			name_color
+		);
+		String description = match.description.len > 0 ? ai_panel_sanitize_line(tmem, match.description) : "";
+		if (description.len > 0)
+		{
+			ui::text_draw_elided(
+				font,
+				description,
+				row.x + pad_x,
+				row.y + ui::pxf(15.0f),
+				desc_size,
+				row.width - pad_x * 2.0f,
+				desc_color
+			);
+		}
+	}
+}
+
+fn void ai_panel_draw_popups(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	ai_panel_draw_slash_popup(app, layout, font, session, enabled);
+	ai_panel_draw_chooser_popup(app, layout, font);
+	if (panel.context_menu_open) ai_panel_draw_context_menu_popup(app, layout, font);
 }

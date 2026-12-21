@@ -46,6 +46,9 @@ fn void AiPanel.prompt_clear(&self)
 	self.anchor = 0;
 	self.prompt_scroll = 0.0f;
 	self.history_cursor = -1;
+	self.slash_selected = 0;
+	self.slash_dismissed = false;
+	self.slash_dismissed_start = 0;
 	ai_str_clear(&self.history_draft, self.allocator);
 }
 
@@ -57,6 +60,9 @@ fn void AiPanel.prompt_set(&self, String text)
 	self.anchor = self.caret;
 	self.prompt_scroll = 0.0f;
 	self.history_cursor = -1;
+	self.slash_selected = 0;
+	self.slash_dismissed = false;
+	self.slash_dismissed_start = 0;
 }
 
 fn void ai_panel_prompt_set_raw(AiPanel* panel, String text, usz caret, usz anchor)
@@ -99,25 +105,43 @@ fn String AiPanel.prompt_selected_text(&self, Allocator allocator)
 	return self.prompt[start:end - start].copy(allocator);
 }
 
+fn void AiPanel.prompt_replace_range(&self, usz start, usz end, String insertion)
+{
+	if (end > self.prompt.len) end = self.prompt.len;
+	if (start > self.prompt.len) start = self.prompt.len;
+	start = ai_utf8_align(self.prompt, start);
+	end = ai_utf8_align(self.prompt, end);
+	if (end < start)
+	{
+		usz swap = start;
+		start = end;
+		end = swap;
+	}
+	usz removed  = end - start;
+	usz base_len = self.prompt.len - removed;
+	if (base_len >= AI_PANEL_MAX_PROMPT_BYTES) return;
+	usz room       = AI_PANEL_MAX_PROMPT_BYTES - base_len;
+	usz insert_len = insertion.len <= room ? insertion.len : ai_utf8_prefix_len_safe(insertion, room);
+	DString out;
+	out.init(self.allocator, (sz)(base_len + insert_len));
+	out.append_bytes(self.prompt[0:start]);
+	if (insert_len > 0) out.append_bytes(insertion[0:insert_len]);
+	if (end < self.prompt.len) out.append_bytes(self.prompt[end:self.prompt.len - end]);
+	String next = out.len() > 0 ? out.str_view().copy(self.allocator) : "";
+	out.free();
+	ai_str_clear(&self.prompt, self.allocator);
+	self.prompt = next;
+	self.caret = start + insert_len;
+	self.anchor = self.caret;
+	self.history_cursor = -1;
+}
+
 fn void AiPanel.prompt_replace_selection(&self, String insertion)
 {
 	usz start = 0;
 	usz end   = 0;
 	self.prompt_selection(&start, &end);
-	usz removed = end - start;
-	if (self.prompt.len - removed + insertion.len > AI_PANEL_MAX_PROMPT_BYTES) return;
-	DString out;
-	out.init(self.allocator, (sz)(self.prompt.len - removed + insertion.len));
-	out.append_bytes(self.prompt[0:start]);
-	out.append_string(insertion);
-	out.append_bytes(self.prompt[end:self.prompt.len - end]);
-	String next = out.str_view().copy(self.allocator);
-	out.free();
-	ai_str_clear(&self.prompt, self.allocator);
-	self.prompt = next;
-	self.caret = start + insertion.len;
-	self.anchor = self.caret;
-	self.history_cursor = -1;
+	self.prompt_replace_range(start, end, insertion);
 }
 
 fn void AiPanel.prompt_insert_text(&self, String text)

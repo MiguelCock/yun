@@ -61,6 +61,9 @@
     { "name": "ai-ghost", "index": 53, "image": "ai-ghost.png", "snapshot": "snapshots/ai-ghost.json" },
     { "name": "ai-chat-streaming", "index": 54, "image": "ai-chat-streaming.png", "snapshot": "snapshots/ai-chat-streaming.json" },
     { "name": "ai-permission", "index": 55, "image": "ai-permission.png", "snapshot": "snapshots/ai-permission.json" },
-    { "name": "ai-diff-preview", "index": 56, "image": "ai-diff-preview.png", "snapshot": "snapshots/ai-diff-preview.json" }
+    { "name": "ai-diff-preview", "index": 56, "image": "ai-diff-preview.png", "snapshot": "snapshots/ai-diff-preview.json" },
+    { "name": "ai-slash-menu", "index": 57, "image": "ai-slash-menu.png", "snapshot": "snapshots/ai-slash-menu.json" },
+    { "name": "ai-context-menu", "index": 58, "image": "ai-context-menu.png", "snapshot": "snapshots/ai-context-menu.json" },
+    { "name": "ai-focus-resize", "index": 59, "image": "ai-focus-resize.png", "snapshot": "snapshots/ai-focus-resize.json" }
   ]
 }

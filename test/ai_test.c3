@@ -831,7 +831,7 @@ fn void test_ai_acp_session_update_parse()
 
 		Object*? unknown = json::parse(
 			tmem,
-			"{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"config_option_update\"}}",
+			"{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"mystery_update\"}}",
 			JsonFlavor.JSON
 		);
 		if (try unknown_obj = unknown)

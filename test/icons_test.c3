@@ -16,6 +16,8 @@ fn void test_icon_size_and_box()
 	assert(icon_size(16) == 16.0f);
 	assert(codicon_name(IconKind.GIT).compare_to("source-control") == 0);
 	assert(codicon_name(IconKind.CONSOLE).compare_to("console") == 0);
+	assert(codicon_name(IconKind.AI).compare_to("sparkle") == 0);
+	assert(IconKind.AI != IconKind.COUNT);
 
 	Rect button = { .x = 10.0f, .y = 10.0f, .width = 100.0f, .height = 40.0f };
 	Rect box    = icon_box(button, 16);

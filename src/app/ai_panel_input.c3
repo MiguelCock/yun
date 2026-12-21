@@ -2,6 +2,7 @@ module yun;
 
 import raylib6::rl;
 import std::collections::list;
+import std::core::dstring;
 import std::math;
 import yun::ai;
 import yun::commands;
@@ -229,6 +230,34 @@ fn bool ai_panel_prompt_on_last_line(ai::AiPanel* panel)
 	return true;
 }
 
+fn void ai_panel_clipboard_store(ai::AiPanel* panel, String text)
+{
+	if (!panel || text.len == 0) return;
+	panel.clipboard_set(text);
+	if (rl::is_window_ready())
+	{
+		@pool()
+		{
+			rl::set_clipboard_text(panel.clipboard.zstr_tcopy());
+		};
+	}
+}
+
+fn String ai_panel_clipboard_read(Allocator allocator, ai::AiPanel* panel)
+{
+	if (panel && rl::is_window_ready())
+	{
+		ZString clip = rl::get_clipboard_text();
+		if (clip)
+		{
+			String view = clip.str_view();
+			if (view.len > 0) return view.copy(allocator);
+		}
+	}
+	if (panel && panel.clipboard.len > 0) return panel.clipboard.copy(allocator);
+	return "";
+}
+
 fn void ai_panel_copy_prompt(App* app, bool cut)
 {
 	ai::AiPanel* panel = app.ai_panel;
@@ -243,10 +272,7 @@ fn void ai_panel_copy_prompt(App* app, bool cut)
 	}
 	if (text.len > 0)
 	{
-		@pool()
-		{
-			rl::set_clipboard_text(text.zstr_tcopy());
-		};
+		ai_panel_clipboard_store(panel, text);
 	}
 	if (cut)
 	{
@@ -264,10 +290,447 @@ fn void ai_panel_copy_prompt(App* app, bool cut)
 fn void ai_panel_paste_binding(App* app)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	ZString clip       = rl::get_clipboard_text();
-	if (!clip) return;
-	String text = clip.str_view();
+	String text        = ai_panel_clipboard_read(tmem, panel);
 	if (text.len > 0) panel.prompt_insert_text(text);
+}
+
+fn void ai_panel_open_context_menu(App* app, ai::AiPanelMenuTarget target, int session_index, float x, float y)
+{
+	if (!app || !app.ai_panel) return;
+	ai::AiPanel* panel = app.ai_panel;
+	if (panel.renaming) (void)panel.commit_rename_session();
+	panel.chooser_open = false;
+	panel.chooser_kind = ai::AiPanelChooserKind.NONE;
+	panel.context_menu_target = target;
+	panel.context_menu_session_index = session_index;
+	panel.context_menu_x = x;
+	panel.context_menu_y = y;
+	panel.context_menu_open = true;
+	AiPanelMenuSpec spec = ai_panel_context_menu_spec(app, panel);
+	panel.context_menu_selected = ai_panel_menu_first_enabled(&spec, 0);
+}
+
+fn bool ai_panel_context_menu_activate(App* app, int index, double now)
+{
+	if (!app || !app.ai_panel) return false;
+	ai::AiPanel* panel   = app.ai_panel;
+	AiPanelMenuSpec spec = ai_panel_context_menu_spec(app, panel);
+	if (index < 0 || index >= spec.count || !spec.enabled[index]) return false;
+	ai::AiPanelMenuTarget target = panel.context_menu_target;
+	int session_index            = panel.context_menu_session_index;
+	if (session_index < 0 || session_index >= (int)panel.sessions.len())
+	{
+		session_index = panel.selected_session;
+	}
+	panel.context_menu_open = false;
+	panel.context_menu_target = ai::AiPanelMenuTarget.NONE;
+	panel.context_menu_selected = 0;
+	switch (target)
+	{
+		case ai::AiPanelMenuTarget.SESSION:
+			switch (index)
+			{
+				case 0:
+					ai_panel_command_new_session(app, now);
+					return true;
+				case 1:
+					if (panel.session_at(session_index) != null) panel.begin_rename_session(session_index);
+					return true;
+				case 2:
+					return panel.delete_session(session_index, app.ai, (long)(now * 1000.0));
+				case 3:
+					panel.clear_transcript_session(session_index);
+					return true;
+				case 4:
+					panel.close();
+					focus_layout_sync(app);
+					return true;
+				default:
+					return false;
+			}
+		case ai::AiPanelMenuTarget.TRANSCRIPT:
+			ai::AiPanelSession* session = panel.session_at(session_index);
+			switch (index)
+			{
+				case 0:
+					{
+						String text = panel.transcript_copy_text(tmem, false);
+						if (text.len > 0) ai_panel_clipboard_store(panel, text);
+						return true;
+					}
+				case 1:
+					{
+						String text = panel.transcript_copy_text(tmem, true);
+						if (text.len > 0) ai_panel_clipboard_store(panel, text);
+						return true;
+					}
+				case 2:
+					return ai_panel_retry_last(app, now);
+				case 3:
+					if (session != null) return panel.cancel_active(app.ai, (long)(now * 1000.0));
+					return false;
+				case 4:
+					panel.clear_transcript_session(session_index);
+					return true;
+				case 5:
+					panel.transcript_scroll = 0.0f;
+					panel.transcript_pinned = false;
+					return true;
+				case 6:
+					panel.transcript_scroll = 0.0f;
+					panel.transcript_pinned = true;
+					return true;
+				default:
+					return false;
+			}
+		case ai::AiPanelMenuTarget.PROMPT:
+			switch (index)
+			{
+				case 0:
+					ai_panel_copy_prompt(app, true);
+					return true;
+				case 1:
+					ai_panel_copy_prompt(app, false);
+					return true;
+				case 2:
+					ai_panel_paste_binding(app);
+					return true;
+				case 3:
+					panel.prompt_select_all();
+					return true;
+				case 4:
+					panel.prompt_clear();
+					return true;
+				case 5:
+					ai_panel_open_chooser(app, ai::AiPanelChooserKind.CONTEXT);
+					return true;
+				default:
+					return false;
+			}
+		case ai::AiPanelMenuTarget.NONE:
+			return false;
+	}
+}
+
+fn bool ai_panel_handle_context_menu_key(App* app, double now)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	if (!panel.context_menu_open) return false;
+	AiPanelMenuSpec spec = ai_panel_context_menu_spec(app, panel);
+	if (input::key_pressed_repeat(rl::RLKeyboardKey.UP))
+	{
+		ai_panel_menu_move(panel, &spec, -1);
+	}
+	else if (input::key_pressed_repeat(rl::RLKeyboardKey.DOWN))
+	{
+		ai_panel_menu_move(panel, &spec, 1);
+	}
+	else if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
+	{
+		panel.context_menu_open = false;
+		panel.context_menu_target = ai::AiPanelMenuTarget.NONE;
+		panel.context_menu_selected = 0;
+	}
+	else if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	{
+		int chosen = panel.context_menu_selected;
+		if (chosen >= 0 && chosen < spec.count && spec.enabled[chosen])
+		{
+			(void)ai_panel_context_menu_activate(app, chosen, now);
+		}
+	}
+	ai_panel_drain_chars();
+	return true;
+}
+
+fn void ai_panel_chooser_move(App* app, int delta)
+{
+	ai::AiPanel* panel          = app.ai_panel;
+	ai::AiPanelSession* session = panel.session_at(panel.chooser_session_index);
+	int count                   = ai_panel_chooser_count(app, panel, session, panel.chooser_kind);
+	if (count <= 0) return;
+	int next = panel.chooser_selected + delta;
+	if (next < 0) next = count - 1;
+	if (next >= count) next = 0;
+	panel.chooser_selected = next;
+	ai_panel_chooser_sync_scroll(panel, count);
+}
+
+fn bool ai_panel_handle_chooser_key(App* app, double now)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	if (!panel.chooser_open) return false;
+	if (input::key_pressed_repeat(rl::RLKeyboardKey.UP))
+	{
+		ai_panel_chooser_move(app, -1);
+	}
+	else if (input::key_pressed_repeat(rl::RLKeyboardKey.DOWN))
+	{
+		ai_panel_chooser_move(app, 1);
+	}
+	else if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
+	{
+		panel.chooser_open = false;
+		panel.chooser_kind = ai::AiPanelChooserKind.NONE;
+	}
+	else if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	{
+		int chosen = panel.chooser_selected;
+		(void)ai_panel_chooser_apply(app, chosen, now);
+	}
+	ai_panel_drain_chars();
+	return true;
+}
+
+fn bool ai_panel_handle_rename_key(App* app, double now)
+{
+	(void)now;
+	ai::AiPanel* panel = app.ai_panel;
+	if (!panel.renaming) return false;
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
+	{
+		panel.cancel_rename();
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	{
+		(void)panel.commit_rename_session();
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	{
+		ai::ai_panel_rename_backspace(panel, panel.allocator);
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.DELETE) || input::key_pressed_repeat(rl::RLKeyboardKey.DELETE))
+	{
+		ai::ai_panel_rename_delete(panel, panel.allocator);
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.LEFT) || input::key_pressed_repeat(rl::RLKeyboardKey.LEFT))
+	{
+		ai::ai_panel_rename_move(panel, -1);
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.RIGHT) || input::key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
+	{
+		ai::ai_panel_rename_move(panel, 1);
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.HOME))
+	{
+		panel.rename_caret = 0;
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.END))
+	{
+		panel.rename_caret = panel.rename_text.len;
+		ai_panel_drain_chars();
+		return true;
+	}
+	bool ctrl  = ai_panel_ctrl_down();
+	bool alt   = ai_panel_alt_down();
+	bool super = ai_panel_super_down();
+	if (!ctrl && !alt && !super)
+	{
+		int codepoint = input::char_pressed();
+		bool inserted = false;
+		while (codepoint != 0)
+		{
+			if (codepoint >= 32 && codepoint != 127)
+			{
+				char[4] encoded;
+				int count = ui::encode_utf8(codepoint, &encoded[0]);
+				if (count > 0)
+				{
+					ai::ai_panel_rename_insert_text(panel, panel.allocator, (String)encoded[0:count]);
+					inserted = true;
+				}
+			}
+			codepoint = input::char_pressed();
+		}
+		if (inserted) return true;
+	}
+	else
+	{
+		ai_panel_drain_chars();
+	}
+	return true;
+}
+
+fn void ai_panel_help_command(App* app)
+{
+	if (!app || !app.ai_panel) return;
+	ai::AiPanel* panel          = app.ai_panel;
+	ai::AiPanelSession* session = ai_panel_ensure_session(app);
+	if (!session)
+	{
+		if (app.notifier) app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+		return;
+	}
+	DString text;
+	text.init(panel.allocator, 256);
+	text.append_string("Slash commands:");
+	for (int id = 0; id < AI_SLASH_BUILTIN_COUNT; id++)
+	{
+		(void)text.appendf(" /%s", ai_slash_builtin_name(id));
+	}
+	if (session.available_commands.commands.len() > 0)
+	{
+		text.append_string(" | ACP:");
+		for (sz i = 0; i < session.available_commands.commands.len() && i < 32; i++)
+		{
+			String name = ai_panel_sanitize_line(tmem, session.available_commands.commands.get(i).name);
+			(void)text.appendf(" /%s", name);
+		}
+	}
+	String result = text.str_view().copy(panel.allocator);
+	text.free();
+	panel.add_status(panel.selected_session, result);
+	result.free(panel.allocator);
+}
+
+fn void ai_panel_execute_builtin(App* app, int builtin_id, double now)
+{
+	if (!app || !app.ai_panel) return;
+	ai::AiPanel* panel = app.ai_panel;
+	switch ((AiSlashBuiltin)builtin_id)
+	{
+		case AiSlashBuiltin.NEW:
+			ai_panel_command_new_session(app, now);
+		case AiSlashBuiltin.CLEAR:
+			panel.clear_transcript_session(panel.selected_session);
+		case AiSlashBuiltin.MODEL:
+			{
+				ai::AiPanelSession* session = panel.active_session();
+				if (session == null) session = ai_panel_ensure_session(app);
+				if (session == null) return;
+				ai_panel_open_chooser(
+					app,
+					session.mode == ai::AiPanelMode.AGENT
+						? ai::AiPanelChooserKind.ACP_MODEL
+						: ai::AiPanelChooserKind.MODEL
+				);
+			}
+		case AiSlashBuiltin.VARIANT:
+			{
+				ai::AiPanelSession* session = panel.active_session();
+				if (session == null) session = ai_panel_ensure_session(app);
+				if (session == null) return;
+				if (session.mode != ai::AiPanelMode.AGENT)
+				{
+					ai_panel_notify(app, "Effort/variant is only available in Agent mode");
+					return;
+				}
+				ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_VARIANT);
+			}
+		case AiSlashBuiltin.AGENT:
+			{
+				ai::AiPanelSession* session = panel.active_session();
+				if (session == null) session = ai_panel_ensure_session(app);
+				if (session == null) return;
+				if (session.mode != ai::AiPanelMode.AGENT)
+				{
+					ai_panel_notify(app, "Agent selector is only available in Agent mode");
+					return;
+				}
+				ai_panel_open_chooser(app, ai::AiPanelChooserKind.AGENT);
+			}
+		case AiSlashBuiltin.RETRY:
+			(void)ai_panel_retry_last(app, now);
+		case AiSlashBuiltin.STOP:
+			{
+				ai::AiPanelSession* session = panel.active_session();
+				if (session != null) (void)panel.cancel_active(app.ai, (long)(now * 1000.0));
+			}
+		case AiSlashBuiltin.DIFF:
+			if (panel.proposals.len() > 0)
+			{
+				ai_panel_open_latest_proposal(panel);
+			}
+			else
+			{
+				ai_panel_notify(app, "No diff preview available");
+			}
+		case AiSlashBuiltin.CONTEXT:
+			ai_panel_open_chooser(app, ai::AiPanelChooserKind.CONTEXT);
+		case AiSlashBuiltin.HELP:
+			ai_panel_help_command(app);
+	}
+}
+
+fn bool ai_panel_slash_activate(App* app, bool accept_only, double now)
+{
+	if (!app || !app.ai_panel) return false;
+	ai::AiPanel* panel          = app.ai_panel;
+	ai::AiPanelSession* session = panel.active_session();
+	usz token_start             = 0;
+	usz token_end               = 0;
+	if (!ai_slash_token_bounds(panel.prompt, panel.caret, &token_start, &token_end)) return false;
+	AiSlashMatch[AI_PANEL_SLASH_MAX_MATCHES] matches;
+	int count = ai_panel_slash_matches(
+		app,
+		panel,
+		session,
+		panel.prompt,
+		panel.caret,
+		&matches[0],
+		AI_PANEL_SLASH_MAX_MATCHES
+	);
+	if (count <= 0) return false;
+	if (panel.slash_selected < 0) panel.slash_selected = 0;
+	if (panel.slash_selected >= count) panel.slash_selected = count - 1;
+	AiSlashMatch match = matches[panel.slash_selected];
+	if (match.builtin)
+	{
+		if (accept_only)
+		{
+			String replacement = string::format(tmem, "/%s", match.name);
+			panel.prompt_replace_range(token_start, token_end, replacement);
+			panel.slash_dismissed = true;
+			panel.slash_dismissed_start = token_start;
+			return true;
+		}
+		panel.prompt_replace_range(token_start, token_end, "");
+		panel.slash_dismissed = false;
+		panel.slash_selected = 0;
+		ai_panel_execute_builtin(app, match.builtin_id, now);
+		return true;
+	}
+	String name   = ai_panel_sanitize_line(tmem, match.name);
+	bool has_args = false;
+	for (usz i = token_end; i < panel.prompt.len; i++)
+	{
+		if (!ai_slash_is_space(panel.prompt[i]))
+		{
+			has_args = true;
+			break;
+		}
+	}
+	bool needs_input = match.input_hint.len > 0;
+	if (accept_only || (needs_input && !has_args))
+	{
+		String replacement = accept_only
+			? (needs_input ? string::format(tmem, "/%s ", name) : string::format(tmem, "/%s", name))
+			: string::format(tmem, "/%s ", name);
+		panel.prompt_replace_range(token_start, token_end, replacement);
+		panel.slash_dismissed = true;
+		panel.slash_dismissed_start = token_start;
+		return true;
+	}
+	String replacement = string::format(tmem, "/%s", name);
+	panel.prompt_replace_range(token_start, token_end, replacement);
+	panel.slash_dismissed = false;
+	panel.slash_selected = 0;
+	(void)ai_panel_send_input(app, now);
+	return true;
 }
 
 fn bool ai_panel_handle_diff_key(App* app, double now)
@@ -346,6 +809,26 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	bool enabled       = app.ai && app.ai.enabled();
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
+		int slash_count = 0;
+		usz slash_start = 0;
+		usz slash_end   = 0;
+		if (ai_panel_slash_visible(
+			app,
+			panel,
+			panel.active_session(),
+			panel.prompt,
+			panel.caret,
+			&slash_count,
+			&slash_start,
+			&slash_end
+		))
+		{
+			panel.slash_dismissed = true;
+			panel.slash_dismissed_start = slash_start;
+			panel.slash_selected = 0;
+			ai_panel_drain_chars();
+			return true;
+		}
 		panel.leave_focus();
 		ai_panel_drain_chars();
 		return true;
@@ -354,6 +837,45 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	{
 		ai_panel_drain_chars();
 		return false;
+	}
+	int slash_count = 0;
+	usz slash_start = 0;
+	usz slash_end   = 0;
+	bool slash_open = ai_panel_slash_visible(
+		app,
+		panel,
+		panel.active_session(),
+		panel.prompt,
+		panel.caret,
+		&slash_count,
+		&slash_start,
+		&slash_end
+	);
+	if (slash_open && !ctrl && input::key_pressed(rl::RLKeyboardKey.UP))
+	{
+		panel.slash_selected--;
+		if (panel.slash_selected < 0) panel.slash_selected = slash_count - 1;
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (slash_open && !ctrl && input::key_pressed(rl::RLKeyboardKey.DOWN))
+	{
+		panel.slash_selected++;
+		if (panel.slash_selected >= slash_count) panel.slash_selected = 0;
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (slash_open && (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER)))
+	{
+		(void)ai_panel_slash_activate(app, false, now);
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (slash_open && !ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
+	{
+		(void)ai_panel_slash_activate(app, true, now);
+		ai_panel_drain_chars();
+		return true;
 	}
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
@@ -536,6 +1058,9 @@ fn bool ai_panel_handle_keyboard(App* app, double now)
 {
 	ai::AiPanel* panel = app.ai_panel;
 	bool enabled       = app.ai != null && app.ai.enabled();
+	if (panel.renaming) return ai_panel_handle_rename_key(app, now);
+	if (panel.chooser_open) return ai_panel_handle_chooser_key(app, now);
+	if (panel.context_menu_open) return ai_panel_handle_context_menu_key(app, now);
 	if (panel.show_diff && panel.active_proposal() == null) panel.show_diff = false;
 	if (panel.show_diff && panel.active_proposal() != null)
 	{
@@ -548,6 +1073,195 @@ fn bool ai_panel_handle_keyboard(App* app, double now)
 		return true;
 	}
 	return ai_panel_handle_prompt_key(app, now);
+}
+
+fn bool ai_panel_handle_chooser_mouse(App* app, AiPanelLayout* layout, RLVector2 mouse, double now)
+{
+	ai::AiPanel* panel          = app.ai_panel;
+	ai::AiPanelSession* session = panel.session_at(panel.chooser_session_index);
+	int count                   = ai_panel_chooser_count(app, panel, session, panel.chooser_kind);
+	if (count <= 0)
+	{
+		panel.chooser_open = false;
+		panel.chooser_kind = ai::AiPanelChooserKind.NONE;
+		return true;
+	}
+	ai_panel_chooser_sync_scroll(panel, count);
+	Rect popup  = ai_panel_chooser_rect(app, layout, count);
+	float wheel = input::mouse_wheel_move();
+	if (wheel != 0.0f && ui::pointer_in(popup, mouse))
+	{
+		ai_panel_chooser_move(app, wheel > 0.0f ? -1 : 1);
+		return true;
+	}
+	if (ui::pointer_in(popup, mouse))
+	{
+		int visible = ai_panel_chooser_visible_rows(count);
+		for (int i = 0; i < visible; i++)
+		{
+			int index = panel.chooser_scroll + i;
+			if (index >= count) break;
+			Rect row = ai_panel_chooser_row_rect(popup, i);
+			if (!ui::pointer_in(row, mouse)) continue;
+			panel.chooser_selected = index;
+			if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+			{
+				(void)ai_panel_chooser_apply(app, index, now);
+				return true;
+			}
+			return false;
+		}
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
+		return false;
+	}
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+	{
+		panel.chooser_open = false;
+		panel.chooser_kind = ai::AiPanelChooserKind.NONE;
+		return true;
+	}
+	return false;
+}
+
+fn bool ai_panel_handle_context_menu_mouse(App* app, AiPanelLayout* layout, RLVector2 mouse, double now)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	AiPanelMenuSpec spec;
+	Rect menu          = ai_panel_context_menu_rect(app, panel, layout, &spec);
+	if (spec.count <= 0)
+	{
+		panel.context_menu_open = false;
+		return true;
+	}
+	if (!ui::pointer_in(menu, mouse))
+	{
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+		{
+			panel.context_menu_open = false;
+			panel.context_menu_target = ai::AiPanelMenuTarget.NONE;
+			panel.context_menu_selected = 0;
+			return true;
+		}
+		return false;
+	}
+	for (int i = 0; i < spec.count; i++)
+	{
+		Rect row = ai_panel_menu_row_rect(menu, i);
+		if (!ui::pointer_in(row, mouse)) continue;
+		if (spec.enabled[i]) panel.context_menu_selected = i;
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+		{
+			if (spec.enabled[i]) (void)ai_panel_context_menu_activate(app, i, now);
+			return true;
+		}
+		return false;
+	}
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
+	return false;
+}
+
+fn bool ai_panel_handle_slash_mouse(App* app, AiPanelLayout* layout, RLVector2 mouse, double now)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	if (!panel.focused) return false;
+	ai::AiPanelSession* session = panel.active_session();
+	int count                   = 0;
+	usz start                   = 0;
+	usz end                     = 0;
+	if (!ai_panel_slash_visible(app, panel, session, panel.prompt, panel.caret, &count, &start, &end))
+	{
+		return false;
+	}
+	if (panel.slash_selected < 0) panel.slash_selected = 0;
+	if (panel.slash_selected >= count) panel.slash_selected = count - 1;
+	Rect popup = ai_panel_slash_popup_rect(layout, count);
+	if (!ui::pointer_in(popup, mouse)) return false;
+	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
+	int first   = ai_panel_slash_first(panel.slash_selected, visible);
+	for (int i = 0; i < visible; i++)
+	{
+		int index = first + i;
+		if (index >= count) break;
+		Rect row = ai_panel_slash_row_rect(popup, i);
+		if (!ui::pointer_in(row, mouse)) continue;
+		panel.slash_selected = index;
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+		{
+			(void)ai_panel_slash_activate(app, false, now);
+			return true;
+		}
+		return false;
+	}
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
+	return false;
+}
+
+fn bool ai_panel_open_selector_chooser_at(App* app, AiPanelLayout* layout, RLVector2 mouse)
+{
+	ai::AiPanel* panel          = app.ai_panel;
+	ai::AiPanelSession* session = panel.active_session();
+	if (!session) return false;
+	if (ui::pointer_in(layout.selector_a, mouse) && layout.selector_a.width > 0.0f)
+	{
+		ai_panel_open_chooser(
+			app,
+			session.mode == ai::AiPanelMode.AGENT ? ai::AiPanelChooserKind.AGENT : ai::AiPanelChooserKind.PROVIDER
+		);
+		return true;
+	}
+	if (ui::pointer_in(layout.selector_b, mouse) && layout.selector_b.width > 0.0f)
+	{
+		ai_panel_open_chooser(
+			app,
+			session.mode == ai::AiPanelMode.AGENT ? ai::AiPanelChooserKind.ACP_MODEL : ai::AiPanelChooserKind.MODEL
+		);
+		return true;
+	}
+	if (session.mode == ai::AiPanelMode.AGENT && layout.selector_c.width > 0.0f && ui::pointer_in(
+		layout.selector_c,
+		mouse
+	))
+	{
+		ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_VARIANT);
+		return true;
+	}
+	return false;
+}
+
+fn bool ai_panel_handle_right_click(App* app, AiPanelLayout* layout, RLVector2 mouse)
+{
+	ai::AiPanel* panel = app.ai_panel;
+	if (ai_panel_open_selector_chooser_at(app, layout, mouse)) return true;
+	if (ui::pointer_in(layout.tabs, mouse))
+	{
+		int count = (int)panel.sessions.len();
+		ai_panel_tabs_update_scroll(panel, layout);
+		int visible = ai_panel_tab_visible_count(layout.tabs, layout.tab_new, count);
+		for (int i = panel.tabs_scroll; i < count && i < panel.tabs_scroll + visible; i++)
+		{
+			Rect tab = ai_panel_tab_rect(layout.tabs, layout.tab_new, i, count, panel.tabs_scroll);
+			if (tab.width <= 0.0f) break;
+			if (ui::pointer_in(tab, mouse))
+			{
+				panel.select_session(i);
+				ai_panel_open_context_menu(app, ai::AiPanelMenuTarget.SESSION, i, mouse[0], mouse[1]);
+				return true;
+			}
+		}
+		return true;
+	}
+	bool show_diff = panel.show_diff && panel.active_proposal() != null;
+	if (!show_diff && ui::pointer_in(layout.input, mouse))
+	{
+		ai_panel_open_context_menu(app, ai::AiPanelMenuTarget.PROMPT, panel.selected_session, mouse[0], mouse[1]);
+		return true;
+	}
+	if (ui::pointer_in(layout.body, mouse) || (show_diff && ui::pointer_in(layout.diff, mouse)))
+	{
+		ai_panel_open_context_menu(app, ai::AiPanelMenuTarget.TRANSCRIPT, panel.selected_session, mouse[0], mouse[1]);
+		return true;
+	}
+	return false;
 }
 
 fn bool ai_panel_handle_mouse(App* app, double now)
@@ -577,6 +1291,23 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	}
 	if (!inside_panel)
 	{
+		if (panel.context_menu_open && (input::mouse_button_pressed(
+			rl::RLMouseButton.LEFT
+		) || input::mouse_button_pressed(rl::RLMouseButton.RIGHT)))
+		{
+			panel.context_menu_open = false;
+			panel.context_menu_target = ai::AiPanelMenuTarget.NONE;
+			panel.context_menu_selected = 0;
+			return true;
+		}
+		if (panel.chooser_open && (input::mouse_button_pressed(
+			rl::RLMouseButton.LEFT
+		) || input::mouse_button_pressed(rl::RLMouseButton.RIGHT)))
+		{
+			panel.chooser_open = false;
+			panel.chooser_kind = ai::AiPanelChooserKind.NONE;
+			return true;
+		}
 		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT) && panel.focused)
 		{
 			panel.leave_focus();
@@ -585,7 +1316,38 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return false;
 	}
 	bool enabled = app.ai != null && app.ai.enabled();
-	float wheel  = input::mouse_wheel_move();
+	if (input::mouse_button_pressed(rl::RLMouseButton.RIGHT))
+	{
+		if (panel.context_menu_open)
+		{
+			panel.context_menu_open = false;
+			panel.context_menu_target = ai::AiPanelMenuTarget.NONE;
+			panel.context_menu_selected = 0;
+		}
+		if (ai_panel_handle_right_click(app, &layout, mouse)) return true;
+		if (panel.chooser_open)
+		{
+			panel.chooser_open = false;
+			panel.chooser_kind = ai::AiPanelChooserKind.NONE;
+		}
+		return true;
+	}
+	if (panel.chooser_open)
+	{
+		if (ai_panel_handle_chooser_mouse(app, &layout, mouse, now)) return true;
+	}
+	if (panel.context_menu_open)
+	{
+		if (ai_panel_handle_context_menu_mouse(app, &layout, mouse, now)) return true;
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
+	}
+	if (panel.renaming && input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+	{
+		(void)panel.commit_rename_session();
+		return true;
+	}
+	if (ai_panel_handle_slash_mouse(app, &layout, mouse, now)) return true;
+	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
 		if (ui::pointer_in(layout.tabs, mouse))
@@ -604,11 +1366,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	if (ui::pointer_in(layout.close_button, mouse))
 	{
 		panel.close();
-		return true;
-	}
-	if (ui::pointer_in(layout.new_button, mouse))
-	{
-		if (enabled) ai_panel_command_new_session(app, now);
+		focus_layout_sync(app);
 		return true;
 	}
 	if (ui::pointer_in(layout.diff_button, mouse))
@@ -620,18 +1378,27 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	{
 		if (ui::pointer_in(layout.mode_button, mouse))
 		{
+			panel.close_popups();
 			session.mode = session.mode == ai::AiPanelMode.AGENT ? ai::AiPanelMode.MODEL : ai::AiPanelMode.AGENT;
 			ai_panel_drain_chars();
 			return true;
 		}
-		if (ui::pointer_in(layout.selector_a, mouse))
+		if (layout.selector_a.width > 0.0f && ui::pointer_in(layout.selector_a, mouse))
 		{
 			ai_panel_cycle_selector(app, 0, now);
 			return true;
 		}
-		if (session.mode == ai::AiPanelMode.MODEL && ui::pointer_in(layout.selector_b, mouse))
+		if (layout.selector_b.width > 0.0f && ui::pointer_in(layout.selector_b, mouse))
 		{
 			ai_panel_cycle_selector(app, 1, now);
+			return true;
+		}
+		if (session.mode == ai::AiPanelMode.AGENT && layout.selector_c.width > 0.0f && ui::pointer_in(
+			layout.selector_c,
+			mouse
+		))
+		{
+			ai_panel_cycle_selector(app, 2, now);
 			return true;
 		}
 	}
@@ -688,7 +1455,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			return true;
 		}
 	}
-	if (enabled && panel.permissions.len() > 0)
+	if (enabled && panel.permissions.len() > 0 && layout.permission.height > 0.0f)
 	{
 		if (ui::pointer_in(layout.perm_allow_once, mouse))
 		{
@@ -789,7 +1556,9 @@ fn void ai_panel_update_dock(App* app, double now)
 	if (!panel.visible) return;
 	RLVector2 mouse = input::mouse_position();
 	if (!ai_panel_contains_screen(app, mouse)) return;
-	bool pressed = input::mouse_button_pressed(rl::RLMouseButton.LEFT);
+	bool pressed = input::mouse_button_pressed(
+		rl::RLMouseButton.LEFT
+	) || input::mouse_button_pressed(rl::RLMouseButton.RIGHT);
 	float wheel  = input::mouse_wheel_move();
 	if (pressed)
 	{

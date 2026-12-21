@@ -153,6 +153,32 @@ fn bool ai_panel_submit_text(
 	return true;
 }
 
+fn bool ai_panel_try_builtin_slash(App* app, double now)
+{
+	if (!app || !app.ai_panel) return false;
+	ai::AiPanel* panel = app.ai_panel;
+	String trimmed     = panel.prompt.trim();
+	if (trimmed.len == 0 || trimmed[0] != '/') return false;
+	usz end = 1;
+	while (end < trimmed.len && !ai_slash_is_space(trimmed[end])) end++;
+	for (usz i = end; i < trimmed.len; i++)
+	{
+		if (!ai_slash_is_space(trimmed[i])) return false;
+	}
+	String name = trimmed[1:end - 1];
+	if (name.len == 0) return false;
+	for (int id = 0; id < AI_SLASH_BUILTIN_COUNT; id++)
+	{
+		if (ai::acp_str_equals_ci(name, ai_slash_builtin_name(id)))
+		{
+			panel.prompt_clear();
+			ai_panel_execute_builtin(app, id, now);
+			return true;
+		}
+	}
+	return false;
+}
+
 fn bool ai_panel_send_input(App* app, double now)
 {
 	if (!app || !app.ai_panel) return false;
@@ -162,6 +188,7 @@ fn bool ai_panel_send_input(App* app, double now)
 		if (app.notifier) app.notifier.push("AI is disabled; enable it in Settings > Integrations");
 		return false;
 	}
+	if (ai_panel_try_builtin_slash(app, now)) return true;
 	if (!panel.active_session())
 	{
 		ai::AiRuntimeConfig* cfg = app.ai.runtime_config();

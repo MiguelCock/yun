@@ -373,6 +373,8 @@ enum AiEventKind : int
 	PERMISSION_REQUEST,
 	PROMPT_DONE,
 	ERROR,
+	CONFIG_OPTIONS,
+	AVAILABLE_COMMANDS,
 }
 
 struct AiEvent
@@ -398,6 +400,8 @@ struct AiEvent
 	bool has_usage;
 	AiError error;
 	AcpPermissionRequest* permission;
+	AcpConfigOptions* config_options;
+	AcpAvailableCommands* available_commands;
 }
 
 fn AiEvent ai_event_make(AiEventKind kind)
@@ -427,6 +431,16 @@ fn void AiEvent.destroy(&self, Allocator allocator)
 	{
 		acp_permission_destroy(self.permission);
 		self.permission = null;
+	}
+	if (self.config_options != null)
+	{
+		acp_config_options_free(self.config_options);
+		self.config_options = null;
+	}
+	if (self.available_commands != null)
+	{
+		acp_available_commands_free(self.available_commands);
+		self.available_commands = null;
 	}
 	self.kind = AiEventKind.NONE;
 	self.request_id = -1;

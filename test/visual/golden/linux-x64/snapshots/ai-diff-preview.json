@@ -63,7 +63,13 @@
     "streaming": false,
     "permissions": 0,
     "proposals": 1,
-    "diff_preview": true
+    "diff_preview": true,
+    "slash_open": false,
+    "chooser_open": false,
+    "context_menu_open": false,
+    "renaming": false,
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "variant": "high"
   },
   "focused_dirty": false,
   "findbar": {
