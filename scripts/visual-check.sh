@@ -177,6 +177,7 @@ expected=(
 	ai-slash-menu
 	ai-context-menu
 	ai-focus-resize
+	ai-model-picker
 )
 
 for name in "${expected[@]}"; do

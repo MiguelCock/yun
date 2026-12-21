@@ -1935,11 +1935,46 @@ fn void test_ai_panel_app_delete_session_and_chooser_config_fake()
 		ai::acp_config_option_add_value(effort, panel.allocator, "low", "Low", "");
 		ai::acp_config_option_add_value(effort, panel.allocator, "high", "High", "");
 		assert(ai_session_selector_a(session).contains("Custom"));
-		assert(ai_session_selector_b(session).contains("model-a"));
+		assert(ai_session_selector_b(session).contains("Model A"));
 		assert(ai_session_selector_d(session).compare_to("Effort: high") == 0);
 
+		ai_panel_open_chooser(&app, ai::AiPanelChooserKind.ACP_MODEL);
+		assert(panel.chooser_open && panel.chooser_kind == ai::AiPanelChooserKind.ACP_MODEL);
+		assert(panel.chooser_filter.len == 0);
+		assert(ai_panel_chooser_count(&app, &panel, session, ai::AiPanelChooserKind.ACP_MODEL) == 2);
+		InputState previous;
+		InputState current;
+		previous.reset();
+		current.reset();
+		assert(current.push_text_utf8("b"));
+		InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 0.5));
+		assert(panel.chooser_open && panel.chooser_filter.compare_to("b") == 0);
+		assert(ai_panel_chooser_count(&app, &panel, session, ai::AiPanelChooserKind.ACP_MODEL) == 1);
+		String filtered_label       = "";
+		String filtered_description = "";
+		String filtered_value       = "";
+		assert(ai_panel_chooser_option(
+			tmem,
+			&app,
+			&panel,
+			session,
+			ai::AiPanelChooserKind.ACP_MODEL,
+			0,
+			&filtered_label,
+			&filtered_description,
+			&filtered_value
+		));
+		assert(filtered_label.contains("Model B") && filtered_value.compare_to("model-b") == 0);
 		fake::fake_clear_written(&transport);
-		ai_panel_cycle_selector(&app, 1, 1.0);
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ENTER, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_keyboard(&app, 0.6));
+		assert(!panel.chooser_open);
 		assert(fake::fake_written_count(&transport, "\"session/set_config_option\"") == 1);
 		assert(fake::fake_last_written(&transport).contains("\"configId\":\"model\""));
 		assert(fake::fake_last_written(&transport).contains("\"value\":\"model-b\""));
@@ -1958,17 +1993,18 @@ fn void test_ai_panel_app_delete_session_and_chooser_config_fake()
 		assert(!session.config_request.active());
 		model = ai::acp_config_options_find_model(&session.config_options);
 		assert(model != null && model.current_value.compare_to("model-b") == 0);
-		assert(ai_session_selector_b(session).contains("model-b"));
+		assert(ai_session_selector_b(session).contains("Model B"));
 
+		ai_panel_open_chooser(&app, ai::AiPanelChooserKind.ACP_MODEL);
+		assert(panel.chooser_filter.len == 0 && panel.chooser_selected == 1);
+		panel.close_popups();
 		ai_panel_open_chooser(&app, ai::AiPanelChooserKind.ACP_VARIANT);
 		assert(panel.chooser_open && panel.chooser_kind == ai::AiPanelChooserKind.ACP_VARIANT);
 		assert(panel.chooser_selected == 1);
-		InputState previous;
-		InputState current;
 		previous.reset();
 		current.reset();
 		current.set_key(rl::RLKeyboardKey.UP, true);
-		InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(snapshot);
 		assert(ai_panel_handle_keyboard(&app, 2.1));
 		assert(panel.chooser_selected == 0);
@@ -2165,7 +2201,7 @@ fn void test_ai_panel_app_eager_agent_new_thread_menu_and_mode()
 		assert(!session.awaiting_session);
 		assert(session.streaming);
 		assert(fake::fake_written_count(&transport, "\"session/prompt\"") == 1);
-		assert(ai_session_selector_b(session).contains("model-a"));
+		assert(ai_session_selector_b(session).contains("Model A"));
 		assert(ai_session_selector_c(session).compare_to("Mode: build") == 0);
 		assert(ai_session_selector_d(session).compare_to("Effort: high") == 0);
 		AiPanelLayout layout = ai_panel_layout(&app);

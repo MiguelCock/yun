@@ -537,7 +537,19 @@ fn String ai_session_selector_b(ai::AiPanelSession* session)
 	{
 		String value               = session.model_id;
 		ai::AcpConfigOption* model = ai::acp_config_options_find_model(&session.config_options);
-		if (model != null && model.current_value.len > 0) value = model.current_value;
+		if (model != null && model.current_value.len > 0)
+		{
+			value = model.current_value;
+			for (sz i = 0; i < model.values.len(); i++)
+			{
+				ai::AcpConfigOptionValue item = model.values.get(i);
+				if (item.value.compare_to(model.current_value) == 0 && item.name.len > 0)
+				{
+					value = item.name;
+					break;
+				}
+			}
+		}
 		if (value.len == 0) return "Model: -";
 		String safe = ai_panel_sanitize_line(tmem, value);
 		return string::format(tmem, "Model: %s", safe);
@@ -1152,6 +1164,22 @@ fn void ai_panel_chooser_sync_scroll(ai::AiPanel* panel, int count)
 	if (panel.chooser_scroll < 0) panel.chooser_scroll = 0;
 }
 
+fn float ai_panel_chooser_filter_height(ai::AiPanelChooserKind kind)
+{
+	return ai_panel_chooser_filterable(kind) ? ui::pxf(24.0f) : 0.0f;
+}
+
+fn Rect ai_panel_chooser_filter_rect(Rect popup, ai::AiPanelChooserKind kind)
+{
+	if (!ai_panel_chooser_filterable(kind)) return { };
+	return {
+		.x = popup.x + ui::pxf(4.0f),
+		.y = popup.y + ui::pxf(21.0f),
+		.width = math::max(0.0f, popup.width - ui::pxf(8.0f)),
+		.height = ui::pxf(19.0f),
+	};
+}
+
 fn Rect ai_panel_chooser_rect(App* app, AiPanelLayout* layout, int count)
 {
 	ai::AiPanel* panel = app.ai_panel;
@@ -1165,11 +1193,12 @@ fn Rect ai_panel_chooser_rect(App* app, AiPanelLayout* layout, int count)
 		x = layout.panel.x + layout.panel.width - ui::pxf(4.0f) - width;
 	}
 	if (x < layout.panel.x + ui::pxf(4.0f)) x = layout.panel.x + ui::pxf(4.0f);
-	int visible   = ai_panel_chooser_visible_rows(count);
-	float title_h = ui::pxf(20.0f);
-	float row_h   = ui::pxf(30.0f);
-	float height  = title_h + (float)visible * row_h + ui::pxf(6.0f);
-	float y       = anchor.y + anchor.height + pad;
+	int visible    = ai_panel_chooser_visible_rows(count);
+	float title_h  = ui::pxf(20.0f);
+	float filter_h = ai_panel_chooser_filter_height(panel.chooser_kind);
+	float row_h    = ui::pxf(30.0f);
+	float height   = title_h + filter_h + (float)visible * row_h + ui::pxf(6.0f);
+	float y        = anchor.y + anchor.height + pad;
 	if (y + height > layout.panel.y + layout.panel.height - ui::pxf(4.0f))
 	{
 		y = anchor.y - height - pad;
@@ -1178,13 +1207,14 @@ fn Rect ai_panel_chooser_rect(App* app, AiPanelLayout* layout, int count)
 	return { .x = x, .y = y, .width = width, .height = height };
 }
 
-fn Rect ai_panel_chooser_row_rect(Rect popup, int visible_index)
+fn Rect ai_panel_chooser_row_rect(Rect popup, int visible_index, ai::AiPanelChooserKind kind)
 {
-	float title_h = ui::pxf(20.0f);
-	float row_h   = ui::pxf(30.0f);
+	float title_h  = ui::pxf(20.0f);
+	float filter_h = ai_panel_chooser_filter_height(kind);
+	float row_h    = ui::pxf(30.0f);
 	return {
 		.x = popup.x + ui::pxf(3.0f),
-		.y = popup.y + title_h + (float)visible_index * row_h,
+		.y = popup.y + title_h + filter_h + (float)visible_index * row_h,
 		.width = math::max(0.0f, popup.width - ui::pxf(6.0f)),
 		.height = row_h,
 	};

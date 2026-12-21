@@ -157,14 +157,27 @@ assert state ai_chooser_open on
 key press esc
 wait 1
 assert state ai_chooser_open off
-# Left-click selectors cycle the active ACP options.
+# Left-click selectors open list choosers; model list is searchable.
 mouse move 1190 110
 mouse click left
+wait 1
+assert state ai_chooser_open on
+key press down
+wait 1
+key press enter
 wait 60
+assert state ai_chooser_open off
 assert state ai_variant "high"
 mouse move 1000 110
 mouse click left
+wait 1
+assert state ai_chooser_open on
+type "flash"
+wait 1
+snapshot model-search
+key press enter
 wait 60
+assert state ai_chooser_open off
 assert state ai_model "opencode-go/deepseek-v4.1-flash"
 assert state ai_entries 2
 # Prompt context menu: copy, clear, paste at the caret, then send.

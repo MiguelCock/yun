@@ -142,10 +142,13 @@ Right-click inside the panel works even while unfocused and focuses the panel:
   Stop, Clear transcript, Scroll to top, Scroll to bottom.
 - **Prompt menu**: Cut, Copy, Paste (sanitized UTF-8 at caret/selection,
   bounded to 16 KiB), Select all, Clear prompt, Add context items.
-- **Selector right-click**: opens a chooser popup for ACP agent/provider, model,
-  session mode, effort/variant (or prompt context items). Use Up/Down/Enter/Esc or mouse
-  hover/click/wheel; the current option is highlighted. Left-click still cycles
-  the selector.
+- **Selector right-click/left-click**: opens a chooser popup for ACP
+  agent/provider, model, session mode, or effort/variant (or prompt context
+  items). The model chooser (ACP and Built-in) includes a search field: type to
+  filter by model name/provider/id, Backspace to edit the filter, Up/Down/
+  PageUp/PageDown/Home/End to navigate, Enter to apply, Esc to close; mouse
+  hover/click/wheel and a scrollbar/count are supported. The current option is
+  highlighted; selector clicks no longer cycle one-by-one.
 
 Menus and popups are modal while open (click outside or Esc closes them without
 affecting unrelated panel state); closing/hiding the panel clears them. Clipboard
@@ -188,14 +191,18 @@ usage, and active request.
   `opencode-go/deepseek-v4.1-flash` with `build`/`plan` and `high`). Built-in
   threads show **Provider** and **Model** from `app.ai.registry`/
   `AiRuntimeConfig`. Defaults come from the ACP `session/new`/`session/load`
-  `configOptions` (legacy `models` results are accepted too). Clicking cycles,
-  right-clicking opens a chooser. ACP changes send `session/set_config_option`
-  and update from the response or `config_option_update`; config errors appear
-  clearly in that session without cancelling unrelated work. Registry selector
-  changes update the **global** AI settings, save the global config, and reapply
-  the runtime config; they are never read from project config. The built-in
-  model registry is empty, so if no models are registered the Model selector
-  reports that and you can set the Built-in model id in Settings.
+  `configOptions` (legacy `models` results are accepted too). Clicking either
+  mouse button on a selector opens its list chooser (no one-by-one cycling);
+  the model chooser is searchable over all advertised allowed models, showing
+  friendly names and the raw id, with the current model highlighted and the
+  selector displaying the friendly current name. ACP changes send
+  `session/set_config_option` and update from the response or
+  `config_option_update`; config errors appear clearly in that session without
+  cancelling unrelated work. Registry selector changes update the **global** AI
+  settings, save the global config, and reapply the runtime config; they are
+  never read from project config. The built-in model registry is empty, so if
+  no models are registered the Model selector reports that and you can set the
+  Built-in model id in Settings.
 - **Usage and status**: when non-empty, the compact status row shows the current
   action/state (`Streaming`, `Waiting for agent`, `Stopped`, errors, etc.),
   elapsed request duration, and token/context/cost usage when reported; idle
@@ -553,4 +560,4 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and
 `ai-focus-resize` cover inline ghost text, streaming chat, a permission card,
 multi-file diff preview, slash autocomplete, panel context menus, and the
-focus-mode panel inset (60 total visual states).
+focus-mode panel inset (61 total visual states with `ai-model-picker`).
