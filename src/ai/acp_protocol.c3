@@ -511,7 +511,7 @@ fn String? acp_result_stop_reason(Allocator allocator, Object* result)
 }
 
 const int ACP_MAX_CONFIG_OPTIONS           = 32;
-const int ACP_MAX_CONFIG_OPTION_VALUES     = 64;
+const int ACP_MAX_CONFIG_OPTION_VALUES     = 256;
 const int ACP_MAX_AVAILABLE_COMMANDS       = 64;
 const usz ACP_CONFIG_OPTION_ID_BYTES       = 128;
 const usz ACP_CONFIG_OPTION_NAME_BYTES     = 256;

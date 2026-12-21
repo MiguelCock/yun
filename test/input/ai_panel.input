@@ -55,10 +55,19 @@ snapshot undone
 key press esc
 wait 2
 assert state ai_diff off
-# Switch the active session to Agent mode (mode button at panel top-left row).
-mouse move 914 84
+# Start a new thread from the tab + chooser (first entry is OpenCode).
+mouse move 1259 137
 mouse click left
 wait 2
+assert state ai_chooser_open on
+snapshot new-thread
+key press enter
+wait 60
+assert state ai_chooser_open off
+assert state ai_sessions 2
+assert state ai_entries 0
+assert state ai_model "opencode-go/deepseek-v4.1-flash"
+assert state ai_variant "high"
 type "hello agent"
 wait 1
 key press enter
@@ -119,7 +128,7 @@ wait 60
 assert state ai_chooser_open off
 assert state ai_variant "medium"
 # Right-click selectors open chooser options.
-mouse move 1190 84
+mouse move 1190 110
 mouse click right
 wait 1
 assert state ai_chooser_open on
@@ -127,14 +136,21 @@ snapshot variant-chooser
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 1080 110
+mouse move 1000 110
 mouse click right
 wait 1
 assert state ai_chooser_open on
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 1000 84
+mouse move 990 84
+mouse click right
+wait 1
+assert state ai_chooser_open on
+key press esc
+wait 1
+assert state ai_chooser_open off
+mouse move 1186 84
 mouse click right
 wait 1
 assert state ai_chooser_open on
@@ -142,11 +158,11 @@ key press esc
 wait 1
 assert state ai_chooser_open off
 # Left-click selectors cycle the active ACP options.
-mouse move 1190 84
+mouse move 1190 110
 mouse click left
 wait 60
 assert state ai_variant "high"
-mouse move 1080 110
+mouse move 1000 110
 mouse click left
 wait 60
 assert state ai_model "opencode-go/deepseek-v4.1-flash"
@@ -209,10 +225,10 @@ type "/new"
 wait 1
 key press enter
 wait 1
-assert state ai_sessions 2
+assert state ai_sessions 3
 assert state ai_entries 0
 assert state ai_slash_open off
-# Delete the selected second session through its tab menu.
+# Delete the selected third session through its tab menu.
 mouse move 1080 137
 mouse click right
 wait 1
@@ -224,7 +240,7 @@ wait 1
 key press enter
 wait 1
 assert state ai_context_menu_open off
-assert state ai_sessions 1
+assert state ai_sessions 2
 # Close the panel through the session tab menu.
 mouse move 950 137
 mouse click right

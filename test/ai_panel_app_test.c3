@@ -1936,7 +1936,7 @@ fn void test_ai_panel_app_delete_session_and_chooser_config_fake()
 		ai::acp_config_option_add_value(effort, panel.allocator, "high", "High", "");
 		assert(ai_session_selector_a(session).contains("Custom"));
 		assert(ai_session_selector_b(session).contains("model-a"));
-		assert(ai_session_selector_c(session).compare_to("Effort: high") == 0);
+		assert(ai_session_selector_d(session).compare_to("Effort: high") == 0);
 
 		fake::fake_clear_written(&transport);
 		ai_panel_cycle_selector(&app, 1, 1.0);
@@ -1995,12 +1995,12 @@ fn void test_ai_panel_app_delete_session_and_chooser_config_fake()
 		ai_panel_pump_events(&app, 3.0);
 		effort = ai::acp_config_options_find_variant(&session.config_options);
 		assert(effort != null && effort.current_value.compare_to("low") == 0);
-		assert(ai_session_selector_c(session).compare_to("Effort: low") == 0);
+		assert(ai_session_selector_d(session).compare_to("Effort: low") == 0);
 
 		AiPanelLayout layout = ai_panel_layout(&app);
 		RLVector2 variant_point = {
-			layout.selector_c.x + layout.selector_c.width * 0.5f,
-			layout.selector_c.y + layout.selector_c.height * 0.5f,
+			layout.selector_d.x + layout.selector_d.width * 0.5f,
+			layout.selector_d.y + layout.selector_d.height * 0.5f,
 		};
 		assert(ai_panel_handle_right_click(&app, &layout, variant_point));
 		assert(panel.chooser_open && panel.chooser_kind == ai::AiPanelChooserKind.ACP_VARIANT);
@@ -2077,6 +2077,121 @@ fn void test_ai_panel_app_delete_session_and_chooser_config_fake()
 		assert(remaining != null && remaining.title.compare_to("Agent B") == 0);
 		assert(!remaining.streaming);
 		assert(remaining.config_options.options.len() == 0);
+	};
+}
+
+fn void test_ai_panel_app_eager_agent_new_thread_menu_and_mode()
+{
+	@pool()
+	{
+		ai::fake::FakeTransport transport;
+		ai::fake::fake_init(&transport, mem);
+		defer ai::fake::fake_free(&transport);
+		settings::Settings s;
+		s.init(tmem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai-compatible", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_MODEL, "local-test", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT, "custom", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_AGENT_COMMAND, "fake-agent", settings::SettingLayer.GLOBAL);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		service.apply_settings(&s, "/workspace");
+		assert(service.attach_acp(fake::fake_transport(&transport)));
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}"
+			);
+		AiEvent init_event;
+		assert(service.take_acp_event(&init_event));
+		init_event.destroy(service.allocator);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		notify::Notifier notifier;
+		notifier.init(mem);
+		defer notifier.destroy();
+		App app = { .notifier = &notifier, .ai = &service, .ai_panel = &panel };
+		ai_panel_open_chooser(&app, ai::AiPanelChooserKind.NEW_THREAD);
+		assert(panel.chooser_open && panel.chooser_kind == ai::AiPanelChooserKind.NEW_THREAD);
+		assert(ai_panel_chooser_count(&app, &panel, null, ai::AiPanelChooserKind.NEW_THREAD) == 7);
+		String label       = "";
+		String description = "";
+		String value       = "";
+		assert(ai_panel_chooser_option(
+			tmem,
+			&app,
+			&panel,
+			null,
+			ai::AiPanelChooserKind.NEW_THREAD,
+			0,
+			&label,
+			&description,
+			&value
+		));
+		assert(label.compare_to("OpenCode") == 0 && value.compare_to("opencode") == 0);
+		assert(ai_panel_chooser_option(
+			tmem,
+			&app,
+			&panel,
+			null,
+			ai::AiPanelChooserKind.NEW_THREAD,
+			6,
+			&label,
+			&description,
+			&value
+		));
+		assert(label.compare_to("Built-in model") == 0 && value.compare_to("__builtin__") == 0);
+		panel.close_popups();
+
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.AGENT, "Agent") == 0);
+		AiPanelSession* session = panel.active_session();
+		fake::fake_clear_written(&transport);
+		ai_panel_pump_events(&app, 1.0);
+		assert(fake::fake_written_count(&transport, "\"session/new\"") == 1);
+		assert(session.awaiting_session && session.remote_session_id.len == 0);
+		assert(ai_panel_submit_text(&app, 0, "hello", null, false, -1, "", 1.1));
+		assert(session.has_pending_prompt && session.pending_prompt.compare_to("hello") == 0);
+		assert(fake::fake_written_count(&transport, "\"session/new\"") == 1);
+		service.acp_client()
+			.handle_line(
+				"{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"eager-1\",\"configOptions\":[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"model-a\",\"options\":[{\"value\":\"model-a\",\"name\":\"Model A\"},{\"value\":\"model-b\",\"name\":\"Model B\"}]},{\"id\":\"effort\",\"name\":\"Effort\",\"category\":\"reasoning\",\"type\":\"select\",\"currentValue\":\"high\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"high\",\"name\":\"High\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"build\",\"options\":[{\"value\":\"build\",\"name\":\"Build\"},{\"value\":\"plan\",\"name\":\"Plan\"}]}]}}"
+			);
+		ai_panel_pump_events(&app, 2.0);
+		assert(session.remote_session_id.compare_to("eager-1") == 0);
+		assert(!session.awaiting_session);
+		assert(session.streaming);
+		assert(fake::fake_written_count(&transport, "\"session/prompt\"") == 1);
+		assert(ai_session_selector_b(session).contains("model-a"));
+		assert(ai_session_selector_c(session).compare_to("Mode: build") == 0);
+		assert(ai_session_selector_d(session).compare_to("Effort: high") == 0);
+		AiPanelLayout layout = ai_panel_layout(&app);
+		assert(layout.selector_c.width > 0.0f && layout.selector_d.width > 0.0f);
+
+		fake::fake_clear_written(&transport);
+		ai_panel_open_chooser(&app, ai::AiPanelChooserKind.ACP_MODE);
+		assert(panel.chooser_open && panel.chooser_kind == ai::AiPanelChooserKind.ACP_MODE);
+		assert(panel.chooser_selected == 0);
+		assert(ai_panel_chooser_apply(&app, 1, 3.0));
+		assert(fake::fake_last_written(&transport).contains("\"configId\":\"mode\""));
+		assert(fake::fake_last_written(&transport).contains("\"value\":\"plan\""));
+		assert(session.config_request.active());
+		long config_id = session.config_request.id;
+		@pool()
+		{
+			String response = string::format(
+				tmem,
+				"{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"configOptions\":[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"model-a\",\"options\":[{\"value\":\"model-a\",\"name\":\"Model A\"}]},{\"id\":\"effort\",\"name\":\"Effort\",\"category\":\"reasoning\",\"type\":\"select\",\"currentValue\":\"high\",\"options\":[{\"value\":\"high\",\"name\":\"High\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"plan\",\"options\":[{\"value\":\"build\",\"name\":\"Build\"},{\"value\":\"plan\",\"name\":\"Plan\"}]}]}}",
+				config_id
+			);
+			service.acp_client().handle_line(response);
+		};
+		ai_panel_pump_events(&app, 4.0);
+		assert(!session.config_request.active());
+		assert(ai_session_selector_c(session).compare_to("Mode: plan") == 0);
 	};
 }
 

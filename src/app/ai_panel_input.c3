@@ -619,6 +619,18 @@ fn void ai_panel_execute_builtin(App* app, int builtin_id, double now)
 						: ai::AiPanelChooserKind.MODEL
 				);
 			}
+		case AiSlashBuiltin.MODE:
+			{
+				ai::AiPanelSession* session = panel.active_session();
+				if (session == null) session = ai_panel_ensure_session(app);
+				if (session == null) return;
+				if (session.mode != ai::AiPanelMode.AGENT)
+				{
+					ai_panel_notify(app, "Session mode is only available in agent threads");
+					return;
+				}
+				ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_MODE);
+			}
 		case AiSlashBuiltin.VARIANT:
 			{
 				ai::AiPanelSession* session = panel.active_session();
@@ -626,7 +638,7 @@ fn void ai_panel_execute_builtin(App* app, int builtin_id, double now)
 				if (session == null) return;
 				if (session.mode != ai::AiPanelMode.AGENT)
 				{
-					ai_panel_notify(app, "Effort/variant is only available in Agent mode");
+					ai_panel_notify(app, "Effort/variant is only available in agent threads");
 					return;
 				}
 				ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_VARIANT);
@@ -638,7 +650,7 @@ fn void ai_panel_execute_builtin(App* app, int builtin_id, double now)
 				if (session == null) return;
 				if (session.mode != ai::AiPanelMode.AGENT)
 				{
-					ai_panel_notify(app, "Agent selector is only available in Agent mode");
+					ai_panel_notify(app, "Agent selector is only available in agent threads");
 					return;
 				}
 				ai_panel_open_chooser(app, ai::AiPanelChooserKind.AGENT);
@@ -1222,6 +1234,14 @@ fn bool ai_panel_open_selector_chooser_at(App* app, AiPanelLayout* layout, RLVec
 		mouse
 	))
 	{
+		ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_MODE);
+		return true;
+	}
+	if (session.mode == ai::AiPanelMode.AGENT && layout.selector_d.width > 0.0f && ui::pointer_in(
+		layout.selector_d,
+		mouse
+	))
+	{
 		ai_panel_open_chooser(app, ai::AiPanelChooserKind.ACP_VARIANT);
 		return true;
 	}
@@ -1376,13 +1396,6 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	}
 	if (session != null && enabled)
 	{
-		if (ui::pointer_in(layout.mode_button, mouse))
-		{
-			panel.close_popups();
-			session.mode = session.mode == ai::AiPanelMode.AGENT ? ai::AiPanelMode.MODEL : ai::AiPanelMode.AGENT;
-			ai_panel_drain_chars();
-			return true;
-		}
 		if (layout.selector_a.width > 0.0f && ui::pointer_in(layout.selector_a, mouse))
 		{
 			ai_panel_cycle_selector(app, 0, now);
@@ -1401,6 +1414,14 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			ai_panel_cycle_selector(app, 2, now);
 			return true;
 		}
+		if (session.mode == ai::AiPanelMode.AGENT && layout.selector_d.width > 0.0f && ui::pointer_in(
+			layout.selector_d,
+			mouse
+		))
+		{
+			ai_panel_cycle_selector(app, 3, now);
+			return true;
+		}
 	}
 	int tab_count = (int)panel.sessions.len();
 	ai_panel_tabs_update_scroll(panel, &layout);
@@ -1417,7 +1438,11 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	}
 	if (ui::pointer_in(layout.tab_new, mouse))
 	{
-		if (enabled) ai_panel_command_new_session(app, now);
+		if (enabled)
+		{
+			ai_panel_open_chooser(app, ai::AiPanelChooserKind.NEW_THREAD);
+			if (!panel.chooser_open) ai_panel_command_new_session(app, now);
+		}
 		return true;
 	}
 	if (session != null && enabled)

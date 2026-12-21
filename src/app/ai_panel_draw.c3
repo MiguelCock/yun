@@ -36,10 +36,10 @@ struct AiPanelLayout
 	Rect close_button;
 	Rect diff_button;
 	Rect selector;
-	Rect mode_button;
 	Rect selector_a;
 	Rect selector_b;
 	Rect selector_c;
+	Rect selector_d;
 	Rect tabs;
 	Rect tab_new;
 	Rect chips;
@@ -201,41 +201,70 @@ fn AiPanelLayout ai_panel_layout(App* app)
 	float sel_h      = ui::pxf(AI_PANEL_SELECTOR_H);
 	float selector_h = sel_h * 2.0f + gap;
 	l.selector = { .x = inner.x, .y = y, .width = inner.width, .height = selector_h };
-	float mode_w = ui::pxf(52.0f);
-	if (mode_w > inner.width * 0.25f) mode_w = inner.width * 0.25f;
-	l.mode_button = { .x = l.selector.x, .y = l.selector.y, .width = mode_w, .height = sel_h };
 	ai::AiPanelSession* session = app.ai_panel ? app.ai_panel.active_session() : null;
-	float row1_rest             = math::max(0.0f, inner.width - mode_w - gap);
 	if (session != null && session.mode == ai::AiPanelMode.AGENT)
 	{
-		float split = math::max(0.0f, row1_rest - gap);
-		float a_w   = split * 0.55f;
-		float c_w   = math::max(1.0f, split - a_w);
-		l.selector_a = {
-			.x = l.mode_button.x + mode_w + gap,
-			.y = l.selector.y,
-			.width = a_w,
-			.height = sel_h,
-		};
-		l.selector_c = {
-			.x = l.selector_a.x + a_w + gap,
-			.y = l.selector.y,
-			.width = c_w,
-			.height = sel_h,
-		};
-		l.selector_b = {
-			.x = l.selector.x,
-			.y = l.selector.y + sel_h + gap,
-			.width = l.selector.width,
-			.height = sel_h,
-		};
+		bool has_mode    = ai::acp_config_options_find_mode(&session.config_options) != null;
+		bool has_variant = ai::acp_config_options_find_variant(&session.config_options) != null;
+		float row1_split = math::max(0.0f, inner.width - gap);
+		if (has_mode)
+		{
+			float a_w = row1_split * 0.55f;
+			l.selector_a = {
+				.x = l.selector.x,
+				.y = l.selector.y,
+				.width = a_w,
+				.height = sel_h,
+			};
+			l.selector_c = {
+				.x = l.selector_a.x + a_w + gap,
+				.y = l.selector.y,
+				.width = math::max(1.0f, row1_split - a_w),
+				.height = sel_h,
+			};
+		}
+		else
+		{
+			l.selector_a = {
+				.x = l.selector.x,
+				.y = l.selector.y,
+				.width = l.selector.width,
+				.height = sel_h,
+			};
+		}
+		float row2_y = l.selector.y + sel_h + gap;
+		if (has_variant)
+		{
+			float b_w = row1_split * 0.62f;
+			l.selector_b = {
+				.x = l.selector.x,
+				.y = row2_y,
+				.width = b_w,
+				.height = sel_h,
+			};
+			l.selector_d = {
+				.x = l.selector_b.x + b_w + gap,
+				.y = row2_y,
+				.width = math::max(1.0f, row1_split - b_w),
+				.height = sel_h,
+			};
+		}
+		else
+		{
+			l.selector_b = {
+				.x = l.selector.x,
+				.y = row2_y,
+				.width = l.selector.width,
+				.height = sel_h,
+			};
+		}
 	}
 	else
 	{
 		l.selector_a = {
-			.x = l.mode_button.x + mode_w + gap,
+			.x = l.selector.x,
 			.y = l.selector.y,
-			.width = math::max(1.0f, row1_rest),
+			.width = l.selector.width,
 			.height = sel_h,
 		};
 		l.selector_b = {
@@ -244,7 +273,6 @@ fn AiPanelLayout ai_panel_layout(App* app)
 			.width = l.selector.width,
 			.height = sel_h,
 		};
-		l.selector_c = { };
 	}
 	y += selector_h + gap;
 	l.tabs = { .x = inner.x, .y = y, .width = inner.width, .height = ui::pxf(AI_PANEL_TABS_H) };
@@ -486,11 +514,6 @@ fn void ai_draw_chip_button(RLFont font, Rect r, String label, bool active, bool
 	}
 }
 
-fn String ai_session_mode_label(ai::AiPanelSession* session)
-{
-	return session && session.mode == ai::AiPanelMode.MODEL ? "Model" : "Agent";
-}
-
 fn String ai_session_selector_a(ai::AiPanelSession* session)
 {
 	if (!session) return "";
@@ -533,6 +556,14 @@ fn String ai_config_option_display_name(Allocator allocator, ai::AcpConfigOption
 }
 
 fn String ai_session_selector_c(ai::AiPanelSession* session)
+{
+	if (!session || session.mode != ai::AiPanelMode.AGENT) return "";
+	ai::AcpConfigOption* mode = ai::acp_config_options_find_mode(&session.config_options);
+	String value              = ai_config_option_display_name(tmem, mode, "build");
+	return string::format(tmem, "Mode: %s", value);
+}
+
+fn String ai_session_selector_d(ai::AiPanelSession* session)
 {
 	if (!session || session.mode != ai::AiPanelMode.AGENT) return "";
 	ai::AcpConfigOption* variant = ai::acp_config_options_find_variant(&session.config_options);
@@ -579,7 +610,7 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	float title_y       = layout.header.y + (layout.header.height - title_size) * 0.5f;
 	RLColor title_color = theme::ensure_contrast(t.header_text, t.header_bg, 4.5f);
 	float title_room    = math::max(0.0f, layout.diff_button.x - layout.header.x - pad - ui::pxf(4.0f));
-	ui::text_draw_elided(font, "AI ASSISTANT", layout.header.x + pad, title_y, title_size, title_room, title_color);
+	ui::text_draw_elided(font, "AGENTS", layout.header.x + pad, title_y, title_size, title_room, title_color);
 	ai_draw_button(font, layout.close_button, "x", true, false, (float)ui::tpx(12));
 	bool has_proposals = app.ai_panel && app.ai_panel.proposals.len() > 0;
 	String diff_label  = has_proposals
@@ -597,19 +628,18 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	Rect selector = layout.selector;
 	ui::rounded_rect(selector, ui::row_radius(), t.panel_field);
 	float sel_size = (float)ui::tpx(11);
-	ai_draw_button(
-		font,
-		layout.mode_button,
-		ai_session_mode_label(session),
-		true,
-		session.mode == ai::AiPanelMode.AGENT,
-		sel_size
-	);
 	ai_draw_button(font, layout.selector_a, ai_session_selector_a(session), true, false, sel_size);
 	ai_draw_button(font, layout.selector_b, ai_session_selector_b(session), true, false, sel_size);
 	if (session.mode == ai::AiPanelMode.AGENT)
 	{
-		ai_draw_button(font, layout.selector_c, ai_session_selector_c(session), true, false, sel_size);
+		if (layout.selector_c.width > 0.0f)
+		{
+			ai_draw_button(font, layout.selector_c, ai_session_selector_c(session), true, false, sel_size);
+		}
+		if (layout.selector_d.width > 0.0f)
+		{
+			ai_draw_button(font, layout.selector_d, ai_session_selector_d(session), true, false, sel_size);
+		}
 	}
 }
 
@@ -766,13 +796,14 @@ const int AI_PANEL_MENU_MAX_ITEMS      = 8;
 const int AI_PANEL_CHOOSER_MAX_VISIBLE = 6;
 const int AI_PANEL_SLASH_MAX_MATCHES   = 96;
 const int AI_PANEL_SLASH_MAX_VISIBLE   = 6;
-const int AI_SLASH_BUILTIN_COUNT       = 10;
+const int AI_SLASH_BUILTIN_COUNT       = 11;
 
 enum AiSlashBuiltin : int
 {
 	NEW,
 	CLEAR,
 	MODEL,
+	MODE,
 	VARIANT,
 	AGENT,
 	RETRY,
@@ -809,6 +840,8 @@ fn String ai_slash_builtin_name(int id)
 			return "clear";
 		case AiSlashBuiltin.MODEL:
 			return "model";
+		case AiSlashBuiltin.MODE:
+			return "mode";
 		case AiSlashBuiltin.VARIANT:
 			return "variant";
 		case AiSlashBuiltin.AGENT:
@@ -832,6 +865,8 @@ fn String ai_slash_builtin_args(int id)
 	{
 		case AiSlashBuiltin.MODEL:
 			return "[model]";
+		case AiSlashBuiltin.MODE:
+			return "[mode]";
 		case AiSlashBuiltin.VARIANT:
 			return "[effort]";
 		case AiSlashBuiltin.AGENT:
@@ -853,6 +888,8 @@ fn String ai_slash_builtin_description(int id)
 			return "Clear the transcript";
 		case AiSlashBuiltin.MODEL:
 			return "Choose or change the model";
+		case AiSlashBuiltin.MODE:
+			return "Choose the session mode";
 		case AiSlashBuiltin.VARIANT:
 			return "Choose effort or variant";
 		case AiSlashBuiltin.AGENT:
@@ -987,9 +1024,7 @@ fn AiPanelMenuSpec ai_panel_context_menu_spec(App* app, ai::AiPanel* panel)
 			spec.labels[5] = "Scroll to top";
 			spec.labels[6] = "Scroll to bottom";
 			spec.count = 7;
-			bool busy = session != null
-				&& (session.streaming || session.awaiting_session || session.awaiting_acp_init
-					|| session.has_pending_prompt);
+			bool busy = session != null && (session.streaming || session.has_pending_prompt);
 			spec.enabled[0] = session != null && session.entries.len() > 0;
 			spec.enabled[1] = session != null && session.entries.len() > 0;
 			spec.enabled[2] = session != null && session.last_prompt.len > 0 && !busy && enabled;

@@ -54,16 +54,20 @@ never applied from project config and always save to the global layer.
 - `git` — binary, auto-refresh and debounce, discard confirmation, remote.
 - `lsp` — language-id to server command mapping.
 - `ai` — **global-only** and disabled by default (`ai.enabled = false`):
-  provider/model/endpoint/secret env name, external ACP agent and command
-  override, inline completion toggle/debounce/max tokens (debounce `0` requests
-  immediately after edits; explicit trigger is always immediate), chat max
-  tokens, context/privacy toggles (open files, diagnostics, imports — all off),
-  and auto-approve flags for reads/writes/commands (all off). `ai.secret_env` is
-  only an environment variable name, never a key value; API-key config keys are
-  rejected with a warning and nothing is stored. Project `.yun/config.json`
-  values under `ai` are ignored with a warning, project saves omit the section,
-  and the Settings panel always edits/saves AI rows globally even when Project
-  scope is selected. See [AI settings, trust, and commands](../ai.md#settings-config-and-project-trust-571)
+  grouped into **Agent (ACP)** (`ai.agent`, default `opencode`, plus optional
+  `ai.agent_command` override for OpenCode's `opencode acp`), **Built-in model
+  (optional)** (`ai.provider`, `ai.model`, `ai.endpoint`, `ai.secret_env`
+  environment-variable name for built-in chat/inline completion, separate from
+  agents), **Inline completion and limits** (`ai.inline_completion`, debounce,
+  inline/chat token limits; inline completion requires a valid built-in provider
+  and model id), and **Context and permissions** (open files, diagnostics,
+  imports — all off; auto-approve reads/writes/commands — all off).
+  `ai.secret_env` is only an environment variable name, never a key value;
+  API-key config keys are rejected with a warning and nothing is stored. Project
+  `.yun/config.json` values under `ai` are ignored with a warning, project
+  saves omit the section, and the Settings panel always edits/saves AI rows
+  globally even when Project scope is selected. See
+  [AI settings, trust, and commands](../ai.md#settings-config-and-project-trust-571)
   and [AI assistant](ai.md).
 - `minimap` — enabled, size, and zoom threshold (`0.0` default keeps the minimap visible at every zoom; a positive value hides it at or above that zoom).
 - `skin` — preset, card/folder styles, closed height, language colours,

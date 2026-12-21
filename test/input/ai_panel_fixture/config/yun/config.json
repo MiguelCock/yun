@@ -3,8 +3,6 @@
     "enabled": true,
     "provider": "openai-compatible",
     "model": "fake-model",
-    "endpoint": "http://127.0.0.1:9/v1",
-    "agent": "custom",
-    "agent_command": "fake-acp"
+    "endpoint": "http://127.0.0.1:9/v1"
   }
 }

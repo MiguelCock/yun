@@ -38,7 +38,10 @@ fn void test_ai_settings_specs_and_page_mapping()
 	assert(page_for(SettingId.AI_ENABLED) == SettingPage.INTEGRATIONS);
 	assert(page_for(SettingId.AI_PROVIDER) == SettingPage.INTEGRATIONS);
 	assert(group_for(SettingId.AI_ENABLED).compare_to("AI") == 0);
-	assert(group_for(SettingId.AI_AUTO_APPROVE_COMMANDS).compare_to("AI") == 0);
+	assert(group_for(SettingId.AI_AGENT).compare_to("Agent (ACP)") == 0);
+	assert(group_for(SettingId.AI_PROVIDER).compare_to("Built-in model (optional)") == 0);
+	assert(group_for(SettingId.AI_INLINE_COMPLETION).compare_to("Inline completion and limits") == 0);
+	assert(group_for(SettingId.AI_AUTO_APPROVE_COMMANDS).compare_to("Context and permissions") == 0);
 	assert(page_label(SettingPage.INTEGRATIONS).compare_to("Integrations") == 0);
 	for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS; i++)
 	{
