@@ -1328,12 +1328,20 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			@pool()
 			{
 				visual_suite_show_style(app, project, "paper");
-				String card_path   = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
-				String editor_path = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
-				String closed_path = string::format(tmem, "%s/preview.png", (String)project.root);
+				String card_path         = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String editor_path       = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String closed_path       = string::format(tmem, "%s/preview.png", (String)project.root);
+				String folder_path       = string::format(tmem, "%s/wallpaper.bmp", (String)project.root);
+				String folder_title_path = string::format(tmem, "%s/preview.png", (String)project.root);
 				skin::set_surface_image(skin::SurfaceId.CARD, card_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CARD_EDITOR, editor_path, settings::SettingLayer.PROJECT);
 				skin::set_surface_image(skin::SurfaceId.CLOSED_CARD, closed_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(skin::SurfaceId.FOLDER, folder_path, settings::SettingLayer.PROJECT);
+				skin::set_surface_image(
+					skin::SurfaceId.FOLDER_TITLE,
+					folder_title_path,
+					settings::SettingLayer.PROJECT
+				);
 				skin::set_image_scope(skin::ImageScope.ALL, settings::SettingLayer.PROJECT);
 			};
 		case 41:

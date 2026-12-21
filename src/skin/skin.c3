@@ -176,6 +176,13 @@ bool g_graphics_ready;
 int g_clip_rect;
 int g_clip_radius;
 int g_clip_top_only;
+RLShader g_inner_shadow;
+bool g_inner_shadow_valid;
+int g_inner_shadow_rect;
+int g_inner_shadow_radius;
+int g_inner_shadow_top_only;
+int g_inner_shadow_color;
+int g_inner_shadow_fade;
 
 fn float clamp_surface_opacity(float opacity)
 {
@@ -229,11 +236,11 @@ fn void init(Allocator allocator)
 		"uniform float u_top_only;\n"
 		"out vec4 finalColor;\n"
 		"void main() {\n"
+		"  vec2 halfSize = u_rect.zw * 0.5;\n"
+		"  vec2 p = fragPos - u_rect.xy - halfSize;\n"
+		"  if (abs(p.x) > halfSize.x || abs(p.y) > halfSize.y) discard;\n"
 		"  if (u_radius > 0.0) {\n"
-		"    vec2 halfSize = u_rect.zw * 0.5;\n"
-		"    vec2 p = fragPos - u_rect.xy - halfSize;\n"
 		"    if (u_top_only > 0.5) {\n"
-		"      if (abs(p.x) > halfSize.x || abs(p.y) > halfSize.y) discard;\n"
 		"      float r = min(u_radius, min(halfSize.x, halfSize.y * 2.0));\n"
 		"      vec2 corner = vec2(halfSize.x - r, -(halfSize.y - r));\n"
 		"      float edge_y = u_top_only < 1.5 ? p.y : -p.y;\n"
@@ -254,6 +261,53 @@ fn void init(Allocator allocator)
 		g_clip_rect = g_clip.get_location("u_rect");
 		g_clip_radius = g_clip.get_location("u_radius");
 		g_clip_top_only = g_clip.get_location("u_top_only");
+	}
+	ZString inner_fs = "#version 330\n"
+		"in vec2 fragTexCoord;\n"
+		"in vec4 fragColor;\n"
+		"in vec2 fragPos;\n"
+		"uniform sampler2D texture0;\n"
+		"uniform vec4 colDiffuse;\n"
+		"uniform vec4 u_rect;\n"
+		"uniform float u_radius;\n"
+		"uniform float u_top_only;\n"
+		"uniform vec4 u_color;\n"
+		"uniform float u_fade;\n"
+		"out vec4 finalColor;\n"
+		"void main() {\n"
+		"  vec2 halfSize = u_rect.zw * 0.5;\n"
+		"  vec2 p = fragPos - u_rect.xy - halfSize;\n"
+		"  if (abs(p.x) > halfSize.x || abs(p.y) > halfSize.y) discard;\n"
+		"  if (u_radius > 0.0) {\n"
+		"    if (u_top_only > 0.5) {\n"
+		"      float r = min(u_radius, min(halfSize.x, halfSize.y * 2.0));\n"
+		"      vec2 corner = vec2(halfSize.x - r, -(halfSize.y - r));\n"
+		"      float edge_y = u_top_only < 1.5 ? p.y : -p.y;\n"
+		"      vec2 tp = vec2(abs(p.x), edge_y);\n"
+		"      if (r > 0.0 && tp.x > corner.x && tp.y < corner.y && distance(tp, corner) > r) discard;\n"
+		"    } else {\n"
+		"      vec2 q = abs(p) - (halfSize - vec2(u_radius));\n"
+		"      float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - u_radius;\n"
+		"      if (d > 0.0) discard;\n"
+		"    }\n"
+		"  }\n"
+		"  float fade = clamp(u_fade, 0.0001, min(halfSize.x, halfSize.y));\n"
+		"  float edge = min(halfSize.x - p.x, halfSize.y - p.y);\n"
+		"  float t = clamp(edge / fade, 0.0, 1.0);\n"
+		"  float falloff = (1.0 - t) * (1.0 - t);\n"
+		"  float alpha = u_color.a * falloff;\n"
+		"  if (alpha <= 0.0) discard;\n"
+		"  finalColor = vec4(u_color.rgb, alpha);\n"
+		"}\n";
+	g_inner_shadow = rl::load_shader_from_memory(vs, inner_fs);
+	g_inner_shadow_valid = g_inner_shadow.is_valid();
+	if (g_inner_shadow_valid)
+	{
+		g_inner_shadow_rect = g_inner_shadow.get_location("u_rect");
+		g_inner_shadow_radius = g_inner_shadow.get_location("u_radius");
+		g_inner_shadow_top_only = g_inner_shadow.get_location("u_top_only");
+		g_inner_shadow_color = g_inner_shadow.get_location("u_color");
+		g_inner_shadow_fade = g_inner_shadow.get_location("u_fade");
 	}
 	g_graphics_ready = true;
 }
@@ -432,6 +486,8 @@ fn void shutdown()
 	for (int i = 0; i < 2; i++) free_layer(&g_layers[i]);
 	if (g_clip_valid) rl::unload_shader(g_clip);
 	g_clip_valid = false;
+	if (g_inner_shadow_valid) rl::unload_shader(g_inner_shadow);
+	g_inner_shadow_valid = false;
 	g_graphics_ready = false;
 	g_state_ready = false;
 	g_asset_texture_bytes = 0;
