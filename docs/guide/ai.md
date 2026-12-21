@@ -38,13 +38,15 @@ is disabled, and no service resources are created.
 
 ## Opening the panel
 
-The AI commands are in command group `AI` and have **no default shortcuts** to
-avoid conflicts with editor/Vim/canvas keys. Bind them from **Settings → Keys**
-or `keymap`, or run them from the command palette (`Ctrl+Shift+P`):
+The AI commands are in command group `AI`. `Toggle AI Panel` (`ai_toggle_panel`)
+defaults to `Ctrl+Alt+A` and is also the top bar **Agents** button; the other AI
+commands have **no default shortcuts** to avoid conflicts with editor/Vim/canvas
+keys. Bind them from **Settings → Keys** or `keymap`, or run them from the
+command palette (`Ctrl+Shift+P`):
 
 | command (keymap name) | action |
 | --- | --- |
-| `Toggle AI Panel` (`ai_toggle_panel`) | Open/close the right-docked assistant panel (state persists while the app runs). |
+| `Toggle AI Panel` (`ai_toggle_panel`) | Open/close the right-docked assistant panel (default `Ctrl+Alt+A` and top bar **Agents** button with active state; works when AI is disabled; state persists while the app runs). |
 | `New AI Session` (`ai_new_session`) | Create a new session tab and focus the panel. |
 | `Stop AI` (`ai_stop`) | Clear inline ghost/pending request and panel sessions/pending permissions/preview, cancel active HTTP/ACP work, stop the clients while keeping configuration, and notify `AI stopped` (when disabled, still clears pending UI/preview state and notifies that AI is disabled). |
 | `Trigger AI Inline Completion` (`ai_inline_trigger`) | Request an inline ghost suggestion at the editor caret (also automatic after edits when enabled). |

@@ -343,27 +343,47 @@ fn float folder_surface_title_clip_radius(Rect dest, style::FolderLook look, flo
 	return skin::surface_clip_radius_for(dest, ui::style_radius(look.radius), zoom, 1);
 }
 
+struct FolderSurfaceLayers
+{
+	Rect body;
+	Rect title;
+	float body_radius;
+	float title_radius;
+}
+
+fn FolderSurfaceLayers folder_surface_layers(FolderGeometry g, style::FolderLook look, float zoom)
+{
+	return {
+		.body = g.body,
+		.title = g.header,
+		.body_radius = folder_surface_clip_radius(g.body, look, zoom),
+		.title_radius = folder_surface_title_clip_radius(g.header, look, zoom),
+	};
+}
+
 struct FolderShadowShape
 {
 	Rect body;
-	Rect tab;
+	Rect header;
 	bool has_body;
-	bool has_tab;
+	bool has_header;
 }
 
-fn FolderShadowShape folder_shadow_shape(Rect bounds, FolderGeometry g, style::FolderLook look)
+fn FolderShadowShape folder_shadow_shape(FolderGeometry g, style::FolderLook look)
 {
-	if (!look.tab)
-	{
-		return {
-			.body = bounds,
-			.has_body = bounds.width > 0.0f && bounds.height > 0.0f,
-		};
-	}
+	(void)look;
 	return {
 		.body = g.body,
-		.tab = g.header,
+		.header = g.header,
 		.has_body = g.body.width > 0.0f && g.body.height > 0.0f,
-		.has_tab = g.header.width > 0.0f && g.header.height > 0.0f,
+		.has_header = g.header.width > 0.0f && g.header.height > 0.0f,
 	};
+}
+
+fn RLColor folder_inner_shadow_color(RLColor shadow)
+{
+	RLColor out = shadow;
+	int alpha   = ((int)shadow[3]) & 0xFF;
+	out[3] = (char)((alpha * 40) / 100);
+	return out;
 }

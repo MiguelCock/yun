@@ -194,6 +194,7 @@ in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Tab` | Grab selected card/folder; press again to release (snaps if moved) |
 | `Tab` / `Esc` (AI ghost visible) | Accept full AI inline completion / reject ghost; normal editor/Vim behavior otherwise |
 | `Ctrl+Right` (AI ghost visible) | Accept next word of AI inline completion |
+| `Ctrl+Alt+A` | Toggle the Agents / AI assistant panel (also the top bar Agents button) |
 | `F6` | Focus the top bar for keyboard navigation (arrows, `Enter`, `Esc` returns) |
 | `Shift` + movement | Pan canvas or move grabbed item finely |
 | `Shift`/`Ctrl` + click card | Toggle card in the multi-selection |

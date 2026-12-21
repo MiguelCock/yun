@@ -27,6 +27,8 @@ fn icons::IconKind icon_for_command(commands::CommandId id)
 			return icons::IconKind.CONSOLE;
 		case commands::CommandId.TOGGLE_CONNECTIONS:
 			return icons::IconKind.CONNECTIONS;
+		case commands::CommandId.AI_TOGGLE_PANEL:
+			return icons::IconKind.AI;
 		case commands::CommandId.SEARCH_PROJECT:
 		case commands::CommandId.SEARCH_REPLACE_PROJECT:
 			return icons::IconKind.SEARCH;
@@ -35,6 +37,11 @@ fn icons::IconKind icon_for_command(commands::CommandId id)
 		default:
 			return icons::IconKind.SETTINGS;
 	}
+}
+
+fn bool command_toggled(commands::CommandId id, bool ai_panel_visible)
+{
+	return id == commands::CommandId.AI_TOGGLE_PANEL && ai_panel_visible;
 }
 
 fn RLColor readable_text(
@@ -223,7 +230,8 @@ fn void TopBar.draw(
 	int errors,
 	int warnings,
 	RLFont font,
-	bool focused
+	bool focused,
+	bool ai_panel_visible
 )
 {
 	Rect bar              = bar_rect();
@@ -267,8 +275,12 @@ fn void TopBar.draw(
 		if (r.width <= 0.0f) continue;
 		bool hovered                  = ui::pointer_in(r, mouse);
 		bool arrow_button             = def.id == commands::CommandId.TOGGLE_ARROWS_OVERLAY;
+		bool ai_button                = def.id == commands::CommandId.AI_TOGGLE_PANEL;
 		imports::ArrowMode arrow_mode = arrow_button ? imports::mode() : imports::ArrowMode.OFF;
-		bool toggled                  = arrow_button && arrow_mode != imports::ArrowMode.OFF;
+		bool toggled                  = (arrow_button && arrow_mode != imports::ArrowMode.OFF) || command_toggled(
+			def.id,
+			ai_panel_visible
+		);
 		ui::ControlState state        = ui::control_state_full(r, mouse, mouse_down, enabled, false, false, toggled);
 		RLColor fill                  = ui::button_fill(state, style);
 		draw_topbar_button_chrome(r, state, style);
@@ -297,6 +309,16 @@ fn void TopBar.draw(
 				(int)(r.y + (float)ui::px(6)),
 				(float)ui::px(2),
 				arrow_color
+			);
+		}
+		else if (ai_button && ai_panel_visible)
+		{
+			RLColor active_color = theme::ensure_contrast(theme::current().card_focus, fill, 3.0f);
+			rl::draw_circle(
+				(int)(r.x + r.width - (float)ui::px(6)),
+				(int)(r.y + (float)ui::px(6)),
+				(float)ui::px(2),
+				active_color
 			);
 		}
 		float expand = i < MAX_BAR_SLOTS ? ease_expand(self.expand[i]) : 0.0f;
