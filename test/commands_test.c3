@@ -176,7 +176,7 @@ fn void test_command_from_name()
 
 fn void test_bar_commands()
 {
-	assert(bar_command_count() == 9);
+	assert(bar_command_count() == 10);
 	assert(bar_command(0).id == CommandId.NEW_FILE);
 	assert(bar_command(1).id == CommandId.OPEN);
 	assert(bar_command(2).id == CommandId.SAVE);
@@ -186,9 +186,16 @@ fn void test_bar_commands()
 	assert(bar_command(6).id == CommandId.TOGGLE_CONNECTIONS);
 	assert(bar_command(7).id == CommandId.TOGGLE_ARROWS_OVERLAY);
 	assert(bar_command(8).id == CommandId.TOGGLE_SETTINGS);
+	assert(bar_command(9).id == CommandId.AI_TOGGLE_PANEL);
+	assert(bar_command(9).bar_label.compare_to("Agents") == 0);
+	assert(bar_command(9).shortcut.compare_to("Ctrl+Alt+A") == 0);
+	assert(!bar_command(9).icon_only);
 	assert(command_def(CommandId.TOGGLE_CONNECTIONS).in_top_bar);
 	assert(command_enabled(CommandId.TOGGLE_CONNECTIONS, true, false));
 	assert(!command_enabled(CommandId.TOGGLE_CONNECTIONS, false, false));
+	assert(command_def(CommandId.AI_TOGGLE_PANEL).in_top_bar);
+	assert(command_enabled(CommandId.AI_TOGGLE_PANEL, false, false));
+	assert(command_enabled(CommandId.AI_TOGGLE_PANEL, true, true));
 }
 
 fn void test_command_enabled()
@@ -423,13 +430,23 @@ fn void test_ai_commands()
 		CommandDef def = command_def(id);
 		assert(def.label.len > 0);
 		assert(def.description.len > 0);
-		assert(def.shortcut.len == 0);
 		assert(def.alias_shortcut.len == 0);
-		assert(!def.in_top_bar);
 		assert(def.contexts != 0);
 		assert(command_group(id).compare_to("AI") == 0);
 		assert(command_name(id).starts_with("ai_"));
 		assert(command_from_name(command_name(id)) == (int)id);
+		if (id == CommandId.AI_TOGGLE_PANEL)
+		{
+			assert(def.shortcut.compare_to("Ctrl+Alt+A") == 0);
+			assert(def.in_top_bar);
+			assert(def.bar_label.compare_to("Agents") == 0);
+			assert(!def.icon_only);
+		}
+		else
+		{
+			assert(def.shortcut.len == 0);
+			assert(!def.in_top_bar);
+		}
 	}
 	assert(command_def(CommandId.AI_INLINE_TRIGGER).contexts == CTX_EDIT);
 	assert(command_def(CommandId.AI_INLINE_ACCEPT).contexts == CTX_EDIT);

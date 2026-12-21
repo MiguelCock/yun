@@ -5,6 +5,25 @@ import yun::commands;
 import yun::notify;
 import yun::settings;
 
+fn void test_ai_toggle_panel_works_without_notifier_and_restores_mode()
+{
+	@pool()
+	{
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		UiMode mode = UiMode.EDIT;
+		App app     = { .ai_panel = &panel, .ui_mode = &mode };
+		run_command(commands::CommandId.AI_TOGGLE_PANEL, &app);
+		assert(panel.visible && panel.focused);
+		assert(panel.sessions.len() == 0);
+		assert(mode == UiMode.EDIT);
+		run_command(commands::CommandId.AI_TOGGLE_PANEL, &app);
+		assert(!panel.visible && !panel.focused);
+		assert(mode == UiMode.EDIT);
+	};
+}
+
 fn void test_ai_command_handlers_disabled_and_enabled()
 {
 	@pool()

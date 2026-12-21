@@ -78,7 +78,8 @@ are configured; see [docs/ai.md](../ai.md#inline-completion-547) for settings,
 privacy, and provider details.
 
 - Trigger explicitly with the `ai_inline_trigger` command (command palette or a
-  chord bound under **Settings → Keys**; AI commands have no default shortcut).
+  chord bound under **Settings → Keys**; inline completion commands have no
+  default shortcut, while `Toggle AI Panel` defaults to `Ctrl+Alt+A`).
   When inline completion is enabled, edits in the editor (and Vim Insert)
   schedule an automatic request after `ai.inline_debounce_ms`; `0` means request
   immediately after edits. Vim Normal uses the explicit trigger.

@@ -1388,8 +1388,9 @@ const CommandDef[] COMMAND_DEFS = {
 		.id = CommandId.AI_TOGGLE_PANEL,
 		.description = "Open or close the AI chat and agent panel.",
 		.label = "Toggle AI Panel",
-		.shortcut = "",
-		.in_top_bar = false,
+		.bar_label = "Agents",
+		.shortcut = "Ctrl+Alt+A",
+		.in_top_bar = true,
 		.contexts = CTX_GLOBAL,
 	},
 	{
@@ -1471,4 +1472,5 @@ const CommandId[] TOP_BAR_COMMANDS = {
 	CommandId.TOGGLE_CONNECTIONS,
 	CommandId.TOGGLE_ARROWS_OVERLAY,
 	CommandId.TOGGLE_SETTINGS,
+	CommandId.AI_TOGGLE_PANEL,
 };
