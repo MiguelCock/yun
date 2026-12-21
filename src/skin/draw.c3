@@ -253,3 +253,27 @@ fn bool draw_world_bottom(SurfaceId id, Rect dest, float zoom, float radius)
 {
 	return draw_surface(id, dest, radius / (zoom > 0.0f ? zoom : 1.0f), 2);
 }
+
+fn void draw_world_inner_shadow(Rect dest, float zoom, float radius, int clip_mode, RLColor color, float fade)
+{
+	if (!g_inner_shadow_valid || dest.width <= 0.0f || dest.height <= 0.0f || (((int)color[3]) & 0xFF) <= 0) return;
+	float z = zoom > 0.0f ? zoom : 1.0f;
+	rl::begin_shader_mode(g_inner_shadow);
+	float[4] rect = { dest.x, dest.y, dest.width, dest.height };
+	g_inner_shadow.set_value(g_inner_shadow_rect, &rect, rl::RLShaderUniformDataType.VEC4);
+	float rad = radius / z;
+	g_inner_shadow.set_value(g_inner_shadow_radius, &rad, rl::RLShaderUniformDataType.FLOAT);
+	float mode = (float)clip_mode;
+	g_inner_shadow.set_value(g_inner_shadow_top_only, &mode, rl::RLShaderUniformDataType.FLOAT);
+	float[4] shade = {
+		(float)(((int)color[0]) & 0xFF) / 255.0f,
+		(float)(((int)color[1]) & 0xFF) / 255.0f,
+		(float)(((int)color[2]) & 0xFF) / 255.0f,
+		(float)(((int)color[3]) & 0xFF) / 255.0f,
+	};
+	g_inner_shadow.set_value(g_inner_shadow_color, &shade, rl::RLShaderUniformDataType.VEC4);
+	float width = fade / z;
+	g_inner_shadow.set_value(g_inner_shadow_fade, &width, rl::RLShaderUniformDataType.FLOAT);
+	rl::draw_rectangle_rec(dest, { 255, 255, 255, 255 });
+	rl::end_shader_mode();
+}

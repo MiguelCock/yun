@@ -364,24 +364,26 @@ fn FolderSurfaceLayers folder_surface_layers(FolderGeometry g, style::FolderLook
 struct FolderShadowShape
 {
 	Rect body;
-	Rect tab;
+	Rect header;
 	bool has_body;
-	bool has_tab;
+	bool has_header;
 }
 
-fn FolderShadowShape folder_shadow_shape(Rect bounds, FolderGeometry g, style::FolderLook look)
+fn FolderShadowShape folder_shadow_shape(FolderGeometry g, style::FolderLook look)
 {
-	if (!look.tab)
-	{
-		return {
-			.body = bounds,
-			.has_body = bounds.width > 0.0f && bounds.height > 0.0f,
-		};
-	}
+	(void)look;
 	return {
 		.body = g.body,
-		.tab = g.header,
+		.header = g.header,
 		.has_body = g.body.width > 0.0f && g.body.height > 0.0f,
-		.has_tab = g.header.width > 0.0f && g.header.height > 0.0f,
+		.has_header = g.header.width > 0.0f && g.header.height > 0.0f,
 	};
+}
+
+fn RLColor folder_inner_shadow_color(RLColor shadow)
+{
+	RLColor out = shadow;
+	int alpha   = ((int)shadow[3]) & 0xFF;
+	out[3] = (char)((alpha * 40) / 100);
+	return out;
 }

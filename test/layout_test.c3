@@ -1,5 +1,6 @@
 module yun::project @test;
 
+import raylib6::rl;
 import std::math;
 import std::math::geometry;
 import yun::settings;
@@ -282,7 +283,7 @@ fn void test_folder_geometry_honors_corner_radius_setting()
 		ui::set_corner_radius(6.0f);
 	};
 }
-fn void test_folder_shadow_shape_follows_tab_silhouette() @test
+fn void test_folder_shadow_shape_follows_geometry_silhouette() @test
 {
 	@pool()
 	{
@@ -292,47 +293,56 @@ fn void test_folder_shadow_shape_follows_tab_silhouette() @test
 		defer test_support::reset_theme();
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
-		skin::set_preset("paper", settings::SettingLayer.PROJECT);
-		Rect bounds = { .x = 20.0f, .y = 30.0f, .width = 600.0f, .height = 400.0f };
-		for (usz si = 0; si < FL_FOLDER_STYLES.len; si++)
+		String[4] presets = { "classic", "paper", "blueprint", "terminal" };
+		float[4] zooms    = { 0.1f, 0.34f, 0.65f, 1.0f };
+		Rect bounds       = { .x = 20.0f, .y = 30.0f, .width = 600.0f, .height = 400.0f };
+		for (usz pi = 0; pi < presets.len; pi++)
 		{
-			skin::set_folder_style(FL_FOLDER_STYLES[si], settings::SettingLayer.PROJECT);
-			style::FolderLook look   = style::folder_look();
-			FolderGeometry g         = folder_geometry(bounds, look, 1.0f, false);
-			FolderShadowShape shadow = folder_shadow_shape(bounds, g, look);
-			assert(shadow.has_body);
-			if (look.tab)
+			skin::set_preset(presets[pi], settings::SettingLayer.PROJECT);
+			for (usz si = 0; si < FL_FOLDER_STYLES.len; si++)
 			{
-				assert(shadow.has_tab);
-				assert(math::is_approx(shadow.body.x, g.body.x, 0.001f));
-				assert(math::is_approx(shadow.body.y, g.body.y, 0.001f));
-				assert(math::is_approx(shadow.body.width, g.body.width, 0.001f));
-				assert(math::is_approx(shadow.body.height, g.body.height, 0.001f));
-				assert(math::is_approx(shadow.tab.x, g.header.x, 0.001f));
-				assert(math::is_approx(shadow.tab.y, bounds.y, 0.001f));
-				assert(math::is_approx(shadow.tab.width, g.header.width, 0.001f));
-				assert(math::is_approx(shadow.tab.height, g.header.height, 0.001f));
-				assert(shadow.body.y > bounds.y);
-				if (shadow.tab.width < bounds.width - 0.001f)
+				skin::set_folder_style(FL_FOLDER_STYLES[si], settings::SettingLayer.PROJECT);
+				style::FolderLook look = style::folder_look();
+				for (usz zi = 0; zi < zooms.len; zi++)
 				{
-					Rect notch = {
-						.x = shadow.tab.x + shadow.tab.width,
-						.y = bounds.y,
-						.width = bounds.x + bounds.width - (shadow.tab.x + shadow.tab.width),
-						.height = shadow.body.y - bounds.y,
-					};
-					assert(notch.width > 0.0f && notch.height > 0.0f);
-					assert(!fl_rects_overlap(shadow.body, notch));
-					assert(!fl_rects_overlap(shadow.tab, notch));
+					for (int ci = 0; ci < 2; ci++)
+					{
+						FolderGeometry g         = folder_geometry(bounds, look, zooms[zi], ci == 1);
+						FolderShadowShape shadow = folder_shadow_shape(g, look);
+						assert(shadow.has_body && shadow.has_header);
+						assert(math::is_approx(shadow.body.x, g.body.x, 0.001f));
+						assert(math::is_approx(shadow.body.y, g.body.y, 0.001f));
+						assert(math::is_approx(shadow.body.width, g.body.width, 0.001f));
+						assert(math::is_approx(shadow.body.height, g.body.height, 0.001f));
+						assert(math::is_approx(shadow.header.x, g.header.x, 0.001f));
+						assert(math::is_approx(shadow.header.y, g.header.y, 0.001f));
+						assert(math::is_approx(shadow.header.width, g.header.width, 0.001f));
+						assert(math::is_approx(shadow.header.height, g.header.height, 0.001f));
+						fl_assert_inside(shadow.body, bounds);
+						fl_assert_inside(shadow.header, bounds);
+						assert(shadow.body.y >= bounds.y && shadow.header.y >= bounds.y);
+						if (shadow.header.width < bounds.width - 0.001f)
+						{
+							Rect notch = {
+								.x = shadow.header.x + shadow.header.width,
+								.y = bounds.y,
+								.width = bounds.x + bounds.width - (shadow.header.x + shadow.header.width),
+								.height = shadow.body.y - bounds.y,
+							};
+							if (notch.width > 0.0f && notch.height > 0.0f)
+							{
+								assert(!fl_rects_overlap(shadow.body, notch));
+								assert(!fl_rects_overlap(shadow.header, notch));
+							}
+						}
+						RLColor inner = folder_inner_shadow_color(look.shadow);
+						int base      = ((int)look.shadow[3]) & 0xFF;
+						int shaded    = ((int)inner[3]) & 0xFF;
+						assert(inner[0] == look.shadow[0] && inner[1] == look.shadow[1] && inner[2] == look.shadow[2]);
+						assert(shaded <= base);
+						if (base > 0) assert(shaded > 0 && shaded < base);
+					}
 				}
-			}
-			else
-			{
-				assert(!shadow.has_tab);
-				assert(math::is_approx(shadow.body.x, bounds.x, 0.001f));
-				assert(math::is_approx(shadow.body.y, bounds.y, 0.001f));
-				assert(math::is_approx(shadow.body.width, bounds.width, 0.001f));
-				assert(math::is_approx(shadow.body.height, bounds.height, 0.001f));
 			}
 		}
 	};
@@ -423,16 +433,16 @@ fn void test_folder_surface_layers_stay_inside_geometry() @test
 							if (g.front_visible) fl_assert_inside(g.front, bounds);
 							if (g.plate_visible) fl_assert_inside(g.plate, g.front);
 							if (g.handle_visible) fl_assert_inside(g.handle, g.front);
-							FolderShadowShape shadow = folder_shadow_shape(bounds, g, look);
+							FolderShadowShape shadow = folder_shadow_shape(g, look);
 							if (shadow.has_body)
 							{
 								fl_assert_inside(shadow.body, bounds);
 								assert(shadow.body.y >= bounds.y);
 							}
-							if (shadow.has_tab)
+							if (shadow.has_header)
 							{
-								fl_assert_inside(shadow.tab, bounds);
-								assert(shadow.tab.y >= bounds.y);
+								fl_assert_inside(shadow.header, bounds);
+								assert(shadow.header.y >= bounds.y);
 							}
 						}
 					}

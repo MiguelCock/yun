@@ -22,28 +22,16 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 	Rect title                  = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };
 	FolderGeometry g            = folder_geometry(bounds, look, zoom, cluster.collapsed);
 	FolderSurfaceLayers surface = folder_surface_layers(g, look, zoom);
+	FolderShadowShape shadow    = folder_shadow_shape(g, look);
+	RLColor inner_shadow        = folder_inner_shadow_color(look.shadow);
+	float inner_fade            = ui::pxf(9.0f);
 	float radius                = g.radius;
 	bool image_selected         = (int)index == self.selected_cluster || (int)index == self.current_folder;
 	bool images                 = skin::show_image(
 		image_selected
 	) && (skin::surface_ready(skin::SurfaceId.FOLDER) || skin::surface_ready(skin::SurfaceId.FOLDER_TITLE));
 	bool show_images            = images && skin::show_image(image_selected);
-	if (look.shadow.a != 0)
-	{
-		float off                = ui::pxf(6.0f) * px;
-		float spread             = ui::pxf(3.0f) * px;
-		FolderShadowShape shadow = folder_shadow_shape(bounds, g, look);
-		if (shadow.has_body)
-		{
-			style::soft_shadow(shadow.body, radius, radius * zoom, off * 0.45f, off, spread, look.shadow);
-		}
-		if (shadow.has_tab)
-		{
-			float tab_radius = math::min(radius, math::min(shadow.tab.height, shadow.tab.width * 0.5f));
-			style::soft_shadow(shadow.tab, tab_radius, tab_radius * zoom, off * 0.45f, off, spread, look.shadow);
-		}
-	}
-	float border_w = (look.blueprint ? 1.25f : 1.0f) * px;
+	float border_w              = (look.blueprint ? 1.25f : 1.0f) * px;
 	if (look.tab)
 	{
 		ui::rounded_rect(g.body, radius, look.body);
@@ -54,6 +42,10 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		if (show_images)
 		{
 			skin::draw_world(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
+		}
+		if (shadow.has_body)
+		{
+			skin::draw_world_inner_shadow(surface.body, zoom, surface.body_radius, 0, inner_shadow, inner_fade);
 		}
 		if (look.border_enabled && g.body.width > 0.0f && g.body.height > 0.0f)
 		{
@@ -78,6 +70,10 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		if (show_images)
 		{
 			skin::draw_world_top(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
+		}
+		if (shadow.has_header)
+		{
+			skin::draw_world_inner_shadow(surface.title, zoom, surface.title_radius, 1, inner_shadow, inner_fade);
 		}
 	}
 	else
@@ -122,6 +118,10 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		{
 			skin::draw_world(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
 		}
+		if (shadow.has_body)
+		{
+			skin::draw_world_inner_shadow(surface.body, zoom, surface.body_radius, 0, inner_shadow, inner_fade);
+		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
 			.body = g.body,
@@ -141,6 +141,10 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		if (show_images)
 		{
 			skin::draw_world_top(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
+		}
+		if (shadow.has_header)
+		{
+			skin::draw_world_inner_shadow(surface.title, zoom, surface.title_radius, 1, inner_shadow, inner_fade);
 		}
 		if (look.border_enabled && bounds.width > 0.0f && bounds.height > 0.0f)
 		{
