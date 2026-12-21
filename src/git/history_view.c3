@@ -199,7 +199,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 	@pool()
 	{
 		String title = self.path.len > 0 ? string::format(tmem, "History  %s", self.path) : "History";
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			title.zstr_tcopy(),
 			{ header.x + ui::pxf(14.0f), header.y + ui::pxf(11.0f) },
@@ -252,7 +252,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			@pool()
 			{
 				String short_hash = commit.short_hash;
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					ui::font(),
 					short_hash.zstr_tcopy(),
 					{ list.x + ui::pxf(10.0f), y + ui::pxf(2.0f) },
@@ -261,7 +261,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 					selected_row ? t.selection_text : t.git_renamed
 				);
 				String meta = string::format(tmem, "%s  %s", commit.date, commit.subject);
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					ui::font(),
 					meta.zstr_tcopy(),
 					{ list.x + ui::pxf(68.0f), y + ui::pxf(2.0f) },
@@ -280,7 +280,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 		@pool()
 		{
 			String meta = string::format(tmem, "%s  %s  %s", commit.short_hash, commit.author, commit.date);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				meta.zstr_tcopy(),
 				{ details.x + ui::pxf(12.0f), details.y + ui::pxf(8.0f) },
@@ -288,7 +288,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				0.0f,
 				t.panel_dim
 			);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				commit.subject.zstr_tcopy(),
 				{ details.x + ui::pxf(12.0f), details.y + ui::pxf(28.0f) },
@@ -298,7 +298,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			);
 		};
 		float files_y = details.y + ui::pxf(54.0f);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"Changed files",
 			{ details.x + ui::pxf(12.0f), files_y },
@@ -331,7 +331,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				);
 			}
 			char[2] badge = { state_char(file.state), 0 };
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				ui::font(),
 				(ZString)&badge[0],
 				{ details.x + ui::pxf(12.0f), y + ui::pxf(2.0f) },
@@ -341,7 +341,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			);
 			@pool()
 			{
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					ui::font(),
 					file.path.zstr_tcopy(),
 					{ details.x + ui::pxf(28.0f), y + ui::pxf(2.0f) },
@@ -365,7 +365,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 
 fn void draw_branch_text(Rect area, String text, RLColor color)
 {
-	rl::draw_text_ex(
+	ui::text_draw_ex(
 		ui::font(),
 		text.zstr_tcopy(),
 		{ area.x + ui::pxf(12.0f), area.y + ui::pxf(10.0f) },

@@ -121,13 +121,20 @@ folder in its parent instead (clearing the extra group selection).
 
 Dragging any selected card moves the whole group with one snapped delta while
 preserving relative positions and raising the dragged group; a click without
-dragging collapses the selection to that card. Releasing a multi-selection over
-a folder moves every selected file into that folder with collision-safe names,
-expands a collapsed target folder in place, and keeps the group selected at its
-relative positions. Failed moves are rolled back where possible and reported
-instead of leaving a silent partial move. The primary selected card remains the
-navigation and locked-camera target; entering or leaving a folder, focus mode,
-keyboard navigation, and project resets clear the extra group selection.
+dragging collapses the selection to that card. Drops target the folder under
+the pointer using folder bounds captured when the drag started, so dragging into
+an empty folder or out of a folder to the root works even when the dragged card
+is large; the target folder is outlined while dragging and a pointer label
+shows `Move to <folder>` or `Move to project root`. Releasing over a folder
+moves the file(s) into that folder with collision-safe names, expands a
+collapsed target folder in place, and keeps the group selected at its relative
+positions. A source folder left with no files shows an `Empty - drop files
+here` hint, and empty folders accept drops anywhere inside their body. Failed moves are rolled back where possible and reported instead
+of leaving a silent partial move. The primary selected card
+remains the navigation and locked-camera target; entering or leaving a folder,
+focus mode, keyboard navigation, and project resets clear the extra group
+selection. Card context menus also offer **Move to Root** and (for nested
+folders) **Move to Parent Folder**.
 Marquee selection and group dragging work under both locked and free camera
 transforms, and right-dragging does not pan the canvas or open the context menu.
 
@@ -152,7 +159,9 @@ pattern:
 - `lines` — the default minor/major line grid.
 - `dots` — circular dots at grid corners, with larger major dots every eight
   cells.
-- `crosses` — plus ticks at grid corners, with larger major ticks.
+- `crosses` — pixel-centered, symmetric plus ticks at grid corners (drawn as
+  snapped centered rectangles so arms stay equal at any DPI/zoom), with larger
+  major ticks.
 - `diamonds` — a 45° diagonal lattice.
 
 `canvas.grid_cell` remains the base cell spacing in world units (default `64`,
@@ -170,7 +179,9 @@ Grid element sizes are in screen pixels and stay constant while zooming:
 - `canvas.grid_cross_size` — cross arm half-length (default `2.5`, range
   `0.5`–`16.0`); major crosses use `2×` the size.
 
-Values outside these ranges are clamped when applied.
+Values outside these ranges are clamped when applied. Grid colors follow the
+theme polarity: dark themes use a lighter minor/major grid and light themes use
+a darker one (derived from the theme background/foreground mix).
 
 ## Folder clusters
 

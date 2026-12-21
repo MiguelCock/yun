@@ -561,7 +561,7 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 		String count = self.total > 0
 			? string::format(tmem, "%d/%d%s", self.current + 1, self.total, self.capped ? "+" : "")
 			: "0/0";
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			(ZString)count.ptr,
 			{ x, y + (float)ui::px(4) },

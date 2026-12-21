@@ -208,6 +208,12 @@ macro void @overlay_dispatch(s)
 					editor::discard_buffer(&s.project.cards[index], s.project.allocator);
 					s.mods.dispatch_file_close(index);
 				}
+				if (s.project.focus_card < 0 && (s.ui_mode == UiMode.EDIT || s.project.editing))
+				{
+					s.project.editor_exit();
+					s.ui_mode = UiMode.MOVE;
+					s.edit_grace_frames = 0;
+				}
 			}
 			s.project.pending_close = -1;
 		}

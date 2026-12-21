@@ -133,6 +133,8 @@ struct Project
 	bool drag_card;
 	int drag_index;
 	List{CardDragOrigin} drag_group;
+	List{Rect} drag_drop_bounds;
+	int drag_drop_target;
 	bool drag_card_moved;
 	bool drag_collapse_on_release;
 	bool drop_failed;
@@ -224,6 +226,8 @@ fn void Project.init(&self, Allocator allocator)
 	self.focus_toggle_requested = false;
 	self.drag_card = false;
 	self.drag_group.init(allocator);
+	self.drag_drop_bounds.init(allocator);
+	self.drag_drop_target = ROOT_FOLDER;
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
 	self.drop_failed = false;
@@ -327,6 +331,7 @@ fn void Project.destroy(&self)
 	self.folder_index.free();
 	self.selection_group.free();
 	self.drag_group.free();
+	self.drag_drop_bounds.free();
 	self.grid.destroy();
 	self.clear_jump();
 	if (((String)self.root).len) ((String)self.root).free(self.allocator);
@@ -360,6 +365,8 @@ fn void Project.reset(&self)
 	self.focus_toggle_requested = false;
 	self.drag_card = false;
 	self.drag_group.clear();
+	self.drag_drop_bounds.clear();
+	self.drag_drop_target = ROOT_FOLDER;
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
 	self.drop_failed = false;

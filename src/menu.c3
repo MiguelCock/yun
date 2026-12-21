@@ -134,7 +134,7 @@ fn int Menu.width(&self)
 	{
 		for (sz i = 0; i < self.items.len(); i++)
 		{
-			int item_width = (int)rl::measure_text_ex(
+			int item_width = (int)ui::measure_text_ex(
 				ui::font(),
 				self.items[i].zstr_tcopy(),
 				(float)ui::tpx(16),
@@ -290,7 +290,7 @@ fn void Menu.draw(&self)
 			);
 		}
 		RLColor text_color = self.enabled[(sz)i] ? (i == self.selected ? selected_text : normal_text) : disabled_text;
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			(ZString)self.items[(sz)i].ptr,
 			{ panel.x + (float)ui::px(MENU_PADDING_X), row_y + (float)ui::px(4) },

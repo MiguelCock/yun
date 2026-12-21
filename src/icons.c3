@@ -126,9 +126,18 @@ fn void set_file_theme(FileIconTheme theme)
 	g_file_theme = theme;
 }
 
+const float ICON_MIN_OPTICAL = 15.0f;
+
 fn float icon_size(int logical)
 {
-	return ui::pxf((float)logical);
+	float px = ui::pxf((float)logical);
+	if (logical >= 16 && px < ICON_MIN_OPTICAL) px = ICON_MIN_OPTICAL;
+	return px;
+}
+
+fn float icon_stroke(float box_size)
+{
+	return math::max(1.5f, box_size * 0.11f);
 }
 
 fn Rect icon_box(Rect button, int logical)
@@ -375,7 +384,7 @@ fn void draw_sparkle(Rect b, float cx, float cy, float outer, float inner, float
 
 fn void draw_builtin_file_icon(Rect box, RLColor tint)
 {
-	float stroke = math::max(1.0f, box.width * 0.075f);
+	float stroke = icon_stroke(box.width);
 	RLColor fill = tint;
 	fill.a = 45;
 	rl::draw_rectangle_rec(
@@ -433,7 +442,7 @@ fn void draw_builtin_file_icon(Rect box, RLColor tint)
 
 fn void draw_builtin_folder_icon(bool open, Rect box, RLColor tint)
 {
-	float stroke = math::max(1.0f, box.width * 0.075f);
+	float stroke = icon_stroke(box.width);
 	RLColor fill = tint;
 	fill.a = 55;
 	rl::draw_rectangle_rec(
@@ -588,7 +597,7 @@ fn void draw(IconKind icon, Rect b, RLColor color)
 			return;
 		}
 	}
-	float stroke = math::max(1.0f, b.width * 0.09f);
+	float stroke = icon_stroke(b.width);
 	switch (icon)
 	{
 		case IconKind.NEW_FILE:

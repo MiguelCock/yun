@@ -118,7 +118,12 @@ File/language icon overrides can be placed in
 
 ## DPI
 
-Text and layout scale with the display DPI. Set `YUN_DEBUG_UI=1` to print window,
+Text and layout scale with the display DPI and `app.ui_scale`. UI text is drawn
+from cached exact-pixel font atlases per requested size (instead of scaling a
+single bitmap atlas), and code/editor text loads at the matching physical atlas
+size, keeping glyphs crisp across UI scales and focused/100% editing views. Icons
+enforce a minimum optical size and consistent stroke weight, with clamped
+toolbar, card-title, folder, and panel sizes. Set `YUN_DEBUG_UI=1` to print window,
 render, monitor, DPI, theme, asset, and working-directory diagnostics to stderr.
 
 ## Top bar

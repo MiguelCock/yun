@@ -195,9 +195,11 @@ card closes, or Vim mode is disabled.
   case, `gv` reselects the last selection, and `Esc` exits.
 - **Ex commands**: `:w` saves the current file; `:w path` writes a copy to an
   absolute path or a path relative to the project root; `:q` closes the card
-  and prompts on unsaved changes; `:q!` force-discards and closes without a
-  prompt; `:wq`/`:x`; `:e path`/`:edit path` (relative paths resolve from the
-  project root, like `:w path`; absolute paths are unaffected); literal substitutions
+  and exits editor mode (both in normal card editing and focused full-screen
+  mode), prompting on unsaved changes; `:q!` force-discards, closes, and exits
+  editor mode without a prompt; `:wq`/`:x` write and exit; `:e path`/`:edit path`
+  (relative paths resolve from the project root, like `:w path`; absolute paths
+  are unaffected); literal substitutions
   `:s/old/new/[g]` with ranges `%`, `.`, `$`, line numbers, and `a,b` or `.,$`
   (for example `:%s/foo/bar/g`). Substitutions are single undo groups and
   leave the cursor on a UTF-8 character boundary. The command line supports
@@ -223,7 +225,10 @@ substitute flags, and the complete Ex command set.
 - New files and folders: top bar or context menu.
 - Rename/duplicate/delete/copy path: context menu, card shortcuts, or command
   palette.
-- Drag a card over a folder cluster to move the file on disk.
+- Drag a card over a folder cluster (including an empty folder) to move the
+  file on disk; the target folder is highlighted and dropping outside folders
+  moves it to the project root. The card context menu also offers **Move to
+  Root** and **Move to Parent Folder**.
 - Duplicate a card to create a copy beside it.
 
 ## Next

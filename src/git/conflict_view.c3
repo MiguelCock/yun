@@ -297,7 +297,7 @@ fn void draw_conflict_pane(
 	{
 		rl::draw_rectangle_rec({ .x = rect.x, .y = rect.y, .width = rect.width, .height = 2.0f }, accent);
 	}
-	rl::draw_text_ex(
+	ui::text_draw_ex(
 		ui::font(),
 		label.zstr_tcopy(),
 		{ rect.x + ui::pxf(10.0f), rect.y + ui::pxf(8.0f) },
@@ -315,7 +315,7 @@ fn void draw_conflict_pane(
 		highlighter.ensure_parsed();
 		highlighter.begin_runs();
 	}
-	float char_w = rl::measure_text_ex(ui::font(), "M", text_size, 0.0f)[0];
+	float char_w = ui::measure_text_ex(ui::font(), "M", text_size, 0.0f)[0];
 	int digits   = 1;
 	int max_line = start_line + (int)table.line_count();
 	while (max_line >= 10)
@@ -342,8 +342,8 @@ fn void draw_conflict_pane(
 		@pool()
 		{
 			String number = string::format(tmem, "%d", (long)(start_line + lines));
-			float width   = rl::measure_text_ex(ui::font(), number.zstr_tcopy(), text_size, 0.0f)[0];
-			rl::draw_text_ex(
+			float width   = ui::measure_text_ex(ui::font(), number.zstr_tcopy(), text_size, 0.0f)[0];
+			ui::text_draw_ex(
 				ui::font(),
 				number.zstr_tcopy(),
 				{ rect.x + ui::pxf(10.0f) + gutter - ui::pxf(12.0f) - width, y },
@@ -370,7 +370,7 @@ fn void draw_conflict_pane(
 		{
 			@pool()
 			{
-				rl::draw_text_ex(
+				ui::text_draw_ex(
 					ui::font(),
 					line.zstr_tcopy(),
 					{ rect.x + gutter + ui::pxf(4.0f), y },
@@ -407,7 +407,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			(long)self.resolved_count(),
 			(long)self.blocks.len()
 		);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			title.zstr_tcopy(),
 			{ header.x + ui::pxf(14.0f), header.y + ui::pxf(11.0f) },
@@ -423,7 +423,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 
 	if (self.error.len > 0)
 	{
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			self.error.zstr_tcopy(),
 			{ panel.x + ui::pxf(16.0f), header.y + header.height + ui::pxf(12.0f) },
@@ -434,7 +434,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 	}
 	if (self.blocks.len() == 0)
 	{
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"Esc: close",
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
@@ -513,7 +513,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 	@pool()
 	{
 		String hint = string::format(tmem, "Up/Down: conflict    S: save + stage all    A: abort merge    Esc: close");
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			hint.zstr_tcopy(),
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
@@ -533,7 +533,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			.height = ui::pxf(110.0f),
 		};
 		ui::modal_panel(modal);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"Abort the merge?",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(18.0f) },
@@ -541,7 +541,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			0.0f,
 			t.panel_text
 		);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			"Y: abort merge    Esc: cancel",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(48.0f) },

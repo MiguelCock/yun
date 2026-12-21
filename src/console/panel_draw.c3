@@ -466,7 +466,7 @@ fn void ConsolePanel.draw(
 	float title_size = (float)ui::tpx(14);
 	if (manager.sessions.len() <= 1)
 	{
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			"Console",
 			{ header.x, header.y + (header.height - title_size) / 2.0f },
@@ -495,7 +495,7 @@ fn void ConsolePanel.draw(
 				String shown = ui::elide_text(font, title, tab_size, tab.width - ui::pxf(8.0f) - ui::pxf(18.0f));
 				if (shown.len > 0)
 				{
-					rl::draw_text_ex(
+					ui::text_draw_ex(
 						font,
 						shown.zstr_tcopy(),
 						{ tab.x + ui::pxf(8.0f), tab.y + (tab.height - tab_size) / 2.0f },
@@ -505,7 +505,7 @@ fn void ConsolePanel.draw(
 					);
 				}
 			};
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				font,
 				"x",
 				{ tab.x + tab.width - ui::pxf(14.0f), tab.y + (tab.height - tab_size) / 2.0f },
@@ -570,7 +570,7 @@ fn void ConsolePanel.draw(
 			status = string::format(tmem, "%s  (truncated)", status);
 		}
 		float status_width = ui::measure_text(font, status, status_size);
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			font,
 			(ZString)status.ptr,
 			{ header.x + header.width - status_width, header.y + (header.height - status_size) / 2.0f },
@@ -652,7 +652,7 @@ fn void ConsolePanel.draw(
 					field_style.caret
 				);
 			}
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				font,
 				result.zstr_tcopy(),
 				{ field.x + field.width - pad - result_w, field.y + (field.height - text_size) / 2.0f },
@@ -802,7 +802,7 @@ fn void ConsolePanel.draw(
 		ui::focus_ring(input);
 	}
 	float prompt_size = (float)ui::tpx(14);
-	rl::draw_text_ex(
+	ui::text_draw_ex(
 		font,
 		">",
 		{ input.x + ui::pxf(PADDING), input.y + (input.height - prompt_size) / 2.0f },

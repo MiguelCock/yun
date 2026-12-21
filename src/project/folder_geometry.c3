@@ -11,7 +11,7 @@ fn void draw_folder_kind_icon(skin::FolderStyle style, bool open, Rect box, RLCo
 {
 	if (style == skin::FolderStyle.TRAY)
 	{
-		float stroke = math::max(1.0f, box.width * 0.075f);
+		float stroke = icons::icon_stroke(box.width);
 		rl::draw_rectangle_lines_ex(
 			{ box.x + box.width * 0.10f, box.y + box.height * 0.24f, box.width * 0.80f, box.height * 0.58f },
 			stroke,
@@ -33,7 +33,7 @@ fn void draw_folder_kind_icon(skin::FolderStyle style, bool open, Rect box, RLCo
 	}
 	if (style == skin::FolderStyle.BOX)
 	{
-		float stroke = math::max(1.0f, box.width * 0.075f);
+		float stroke = icons::icon_stroke(box.width);
 		rl::draw_rectangle_lines_ex(
 			{ box.x + box.width * 0.12f, box.y + box.height * 0.22f, box.width * 0.76f, box.height * 0.62f },
 			stroke,
@@ -143,7 +143,7 @@ fn void draw_folder_header(Rect band, String name, int card_count, bool collapse
 	if (zoom < CLUSTER_TEXT_MIN_ZOOM || band.width <= 8.0f || band.height <= 1.0f) return;
 	float text_size  = (float)ui::tpx(18);
 	float count_size = (float)ui::tpx(13);
-	float icon_size  = (float)ui::px(18);
+	float icon_size  = icons::icon_size(20);
 	float pad        = (float)ui::px(10);
 	float gap        = (float)ui::px(5);
 	RLFont font      = ui::font();
@@ -165,13 +165,13 @@ fn void draw_folder_header(Rect band, String name, int card_count, bool collapse
 			if (shown.len > 0)
 			{
 				float text_y = band.y + (band.height - text_size) * 0.5f - ui::pxf(1.0f);
-				rl::draw_text_ex(font, shown.zstr_tcopy(), { slots.label.x, text_y }, text_size, 0.0f, look.text);
+				ui::text_draw_ex(font, shown.zstr_tcopy(), { slots.label.x, text_y }, text_size, 0.0f, look.text);
 			}
 		}
 		if (slots.action_visible)
 		{
 			float toggle_y = band.y + (band.height - text_size) * 0.5f - ui::pxf(1.0f);
-			rl::draw_text_ex(
+			ui::text_draw_ex(
 				font,
 				toggle.zstr_tcopy(),
 				{ slots.action.x + (slots.action.width - toggle_w) * 0.5f, toggle_y },
@@ -183,7 +183,7 @@ fn void draw_folder_header(Rect band, String name, int card_count, bool collapse
 		if (slots.count_visible)
 		{
 			float count_y = band.y + (band.height - count_size) * 0.5f;
-			rl::draw_text_ex(font, count.zstr_tcopy(), { slots.count.x, count_y }, count_size, 0.0f, look.text);
+			ui::text_draw_ex(font, count.zstr_tcopy(), { slots.count.x, count_y }, count_size, 0.0f, look.text);
 		}
 	};
 }

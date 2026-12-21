@@ -26,6 +26,23 @@ fn void test_icon_size_and_box()
 	assert(box.width == 16.0f);
 	assert(box.height == 16.0f);
 }
+fn void test_icon_optical_size_and_stroke()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	ui::set_ui_scale(0.85f);
+	ui::set_dpi(1.0f, 1.0f);
+	float px = icon_size(16);
+	assert(px >= 15.0f);
+	assert(icon_size(18) >= 15.0f);
+	assert(icon_size(20) > px);
+	assert(icon_stroke(14.0f) >= 1.5f);
+	assert(icon_stroke(20.0f) > icon_stroke(14.0f));
+	ui::set_ui_scale(1.0f);
+	assert(icon_size(16) == 16.0f);
+	assert(icon_stroke(16.0f) >= 1.5f);
+}
+
 fn void test_language_icon_names()
 {
 	assert(file_icon_theme_name(FileIconTheme.MATERIAL).compare_to("material") == 0);

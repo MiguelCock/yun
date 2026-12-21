@@ -148,7 +148,7 @@ fn void topbar_zoom_tooltip(Rect r, RLVector2 mouse, commands::CommandId id)
 
 fn Rect topbar_icon_box(Rect button, TopBarPosition position)
 {
-	Rect box = icons::icon_box(button, 16);
+	Rect box = icons::icon_box(button, 18);
 	if (!horizontal_position(position) && button.height > 0.0f)
 	{
 		float max_size = math::max(1.0f, button.height - ui::pxf(2.0f));
@@ -295,7 +295,7 @@ fn void TopBar.draw(
 		}
 		String label           = def.bar_label.len > 0 ? def.bar_label : def.label;
 		float button_text_size = (float)ui::tpx(15);
-		float icon_size        = icons::icon_size(16);
+		float icon_size        = icons::icon_size(18);
 		float gap              = (float)ui::px(6);
 		RLColor color          = ui::button_text_color(state, style);
 		if (arrow_button && arrow_mode == imports::ArrowMode.OFF)

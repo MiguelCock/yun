@@ -175,6 +175,45 @@ fn void test_control_flags_through_update()
 	assert(!control.selected);
 }
 
+fn void test_text_physical_pixel_scale()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	ui::set_dpi(1.0f, 1.0f);
+	assert(render_scale() == 1.0f);
+	assert(physical_text_px(13.0f) == 13);
+	ui::set_dpi(1.5f, 1.0f);
+	assert(render_scale() == 1.5f);
+	assert(physical_text_px(12.0f) == 18);
+	ui::set_dpi(2.0f, 1.0f);
+	assert(render_scale() == 2.0f);
+	assert(physical_text_px(10.0f) == 20);
+}
+
+fn void test_grid_tokens_shift_polarity()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	theme::set_by_name("yun_dark");
+	Theme* dark            = theme::current();
+	RLColor dark_old_minor = theme::mix(dark.window_bg, dark.panel_text, 0.08f);
+	RLColor dark_new_minor = theme::mix(dark.window_bg, dark.panel_text, 0.095f);
+	RLColor dark_new_major = theme::mix(dark.window_bg, dark.panel_text, 0.19f);
+	assert(dark.grid_minor[0] == dark_new_minor[0] && dark.grid_minor[1] == dark_new_minor[1]);
+	assert(dark.grid_major[0] == dark_new_major[0] && dark.grid_major[1] == dark_new_major[1]);
+	assert((int)dark.grid_minor[0] + (int)dark.grid_minor[1]
+		+ (int)dark.grid_minor[2] > (int)dark_old_minor[0] + (int)dark_old_minor[1] + (int)dark_old_minor[2]);
+	theme::set_by_name("yun_light");
+	Theme* light            = theme::current();
+	RLColor light_old_minor = theme::mix(light.window_bg, light.panel_text, 0.08f);
+	RLColor light_new_minor = theme::mix(light.window_bg, light.panel_text, 0.095f);
+	assert(light.grid_minor[0] == light_new_minor[0] && light.grid_minor[1] == light_new_minor[1]);
+	assert((int)light.grid_minor[0] + (int)light.grid_minor[1]
+		+ (int)light.grid_minor[2] < (int)light_old_minor[0] + (int)light_old_minor[1] + (int)light_old_minor[2]);
+}
+
 fn void test_theme_semantic_tokens_default_to_existing()
 {
 	test_support::reset_theme();

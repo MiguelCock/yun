@@ -420,7 +420,7 @@ fn void draw_run(RLFont font, String text, float x, float y, RLColor color)
 	@pool()
 	{
 		ZString z = text.zstr_tcopy();
-		rl::draw_text_ex(font, z, { x, y }, (float)ui::tpx(16), 0.0f, color);
+		ui::text_draw_ex(font, z, { x, y }, (float)ui::tpx(16), 0.0f, color);
 	};
 }
 
@@ -695,8 +695,8 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 			@pool()
 			{
 				ZString z      = shortcut.zstr_tcopy();
-				RLVector2 size = rl::measure_text_ex(font, z, (float)ui::tpx(14), 0.0f);
-				rl::draw_text_ex(
+				RLVector2 size = ui::measure_text_ex(font, z, (float)ui::tpx(14), 0.0f);
+				ui::text_draw_ex(
 					font,
 					z,
 					{ panel.x + panel.width - (float)ui::px(PADDING) - size[0], row_rect.y + (float)ui::px(6) },

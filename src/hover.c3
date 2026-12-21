@@ -109,7 +109,7 @@ fn float text_width(RLFont font, String text, float size)
 	float width = 0.0f;
 	@pool()
 	{
-		width = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
+		width = ui::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f)[0];
 	};
 	return width;
 }
@@ -119,7 +119,7 @@ fn void draw_run(RLFont font, String text, float x, float y, float size, RLColor
 	if (text.len == 0) return;
 	@pool()
 	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
+		ui::text_draw_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
 	};
 }
 

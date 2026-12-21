@@ -149,7 +149,7 @@ fn RLColor role_color(FileRole role, RLColor accent)
 
 fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 {
-	float stroke = math::max(1.0f, b.width * 0.075f);
+	float stroke = icons::icon_stroke(b.width);
 	RLColor fill = color;
 	fill.a = 75;
 	if (role == FileRole.SECRET)

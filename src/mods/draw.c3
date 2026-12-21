@@ -437,7 +437,7 @@ fn int api_draw_text(LuaState* l)
 	float font_size = (float)size.clamp(4.0, 256.0);
 	@pool()
 	{
-		rl::draw_text_ex(
+		ui::text_draw_ex(
 			ui::font(),
 			((String)raw[0:len]).zstr_tcopy(),
 			{ clamp_coordinate(x), clamp_coordinate(y) },

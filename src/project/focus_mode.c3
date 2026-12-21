@@ -132,6 +132,8 @@ fn void Project.cancel_interaction(&self)
 	self.drag_card = false;
 	self.drag_index = -1;
 	self.drag_group.clear();
+	self.drag_drop_bounds.clear();
+	self.drag_drop_target = ROOT_FOLDER;
 	self.drag_card_moved = false;
 	self.drag_collapse_on_release = false;
 	self.drag_cluster = false;

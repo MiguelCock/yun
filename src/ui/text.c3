@@ -38,7 +38,7 @@ fn RLVector2 measure_text_size(RLFont font, String text, float size)
 	if (text.len == 0) return result;
 	@pool()
 	{
-		result = rl::measure_text_ex(font, text.zstr_tcopy(), size, 0.0f);
+		result = measure_text_ex(font, text.zstr_tcopy(), size, 0.0f);
 	};
 	return result;
 }
@@ -91,7 +91,7 @@ fn void text_draw(RLFont font, String text, float x, float y, float size, RLColo
 	if (text.len == 0) return;
 	@pool()
 	{
-		rl::draw_text_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
+		text_draw_ex(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color);
 	};
 }
 

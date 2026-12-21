@@ -158,6 +158,12 @@ fn void vim_close_current_force(App* app)
 		*app.ui_mode = *app.focus_saved_mode;
 		project.editor_exit();
 	}
+	else if (*app.ui_mode == UiMode.EDIT || project.editing)
+	{
+		project.editor_exit();
+		*app.ui_mode = UiMode.MOVE;
+		if (app.edit_grace_frames) *app.edit_grace_frames = 0;
+	}
 	if (index < 0 || index >= (int)project.cards.len()) return;
 	FileCard* card = &project.cards[index];
 	if (card.ephemeral)
@@ -537,6 +543,30 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 		project.focus_card >= 0,
 		app.context_items[0:context::CONTEXT_MAX_ITEMS]
 	);
+	if (target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
+	{
+		int card_folder = project.cards[card].folder;
+		if (card_folder != project::ROOT_FOLDER && card_folder >= 0 && card_folder < (int)project.folders.len()
+			&& app.context_item_count < context::CONTEXT_MAX_ITEMS)
+		{
+			app.context_items[app.context_item_count] = {
+				.label = "Move to Root",
+				.action = context::ContextAction.MOVE_TO_ROOT,
+				.enabled = !card_missing,
+			};
+			app.context_item_count++;
+			int parent = project.folders[card_folder].parent;
+			if (parent != project::ROOT_FOLDER && app.context_item_count < context::CONTEXT_MAX_ITEMS)
+			{
+				app.context_items[app.context_item_count] = {
+					.label = "Move to Parent Folder",
+					.action = context::ContextAction.MOVE_TO_PARENT_FOLDER,
+					.enabled = !card_missing,
+				};
+				app.context_item_count++;
+			}
+		}
+	}
 	if (app.mods && target == context::ContextTarget.CANVAS)
 	{
 		for (int i = 0; i < app.mods.menu_count() && app.context_item_count < context::CONTEXT_MAX_ITEMS; i++)
@@ -1490,6 +1520,12 @@ fn void run_command(commands::CommandId id, App* app)
 					project.end_focus(app.canvas);
 					*app.ui_mode = *app.focus_saved_mode;
 					project.editor_exit();
+				}
+				else if (*app.ui_mode == UiMode.EDIT || project.editing)
+				{
+					project.editor_exit();
+					*app.ui_mode = UiMode.MOVE;
+					if (app.edit_grace_frames) *app.edit_grace_frames = 0;
 				}
 				if (index < 0) return;
 				FileCard* card = &project.cards[index];

@@ -109,9 +109,9 @@ fn void draw_tooltip(RLFont font)
 	float gap        = pxf(8.0f);
 	float chip_size  = (float)tpx(11);
 	float chip_pad   = pxf(5.0f);
-	float text_width = rl::measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
+	float text_width = measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
 	float chip_width = g_tooltip_shortcut.len > 0
-		? rl::measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
+		? measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
 		: 0.0f;
 	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
 	float height     = size + pxf(8.0f);
@@ -125,7 +125,7 @@ fn void draw_tooltip(RLFont font)
 	Theme* t         = theme::current();
 	PanelStyle style = tooltip_style();
 	panel_draw(tip, style);
-	rl::draw_text_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, t.tooltip_text);
+	text_draw_ex(font, (ZString)g_tooltip.ptr, { tip.x + pad, tip.y + pxf(4.0f) }, size, 0.0f, t.tooltip_text);
 	if (chip_width > 0.0f)
 	{
 		Rect chip = {
@@ -146,7 +146,7 @@ fn void draw_tooltip(RLFont font)
 			RLColor preview = theme::blend(chip_fill, t.tooltip_bg);
 			chip_text = theme::ensure_contrast(chip_text, preview, 4.5f);
 		}
-		rl::draw_text_ex(
+		text_draw_ex(
 			font,
 			(ZString)g_tooltip_shortcut.ptr,
 			{ chip.x + chip_pad, chip.y + (chip.height - chip_size) / 2.0f },
