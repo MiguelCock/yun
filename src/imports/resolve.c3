@@ -38,6 +38,120 @@ fn bool resolve_module_targets(
 	return out_targets.len() > 0;
 }
 
+fn bool try_js_target(
+	HashMap{String, int}* paths,
+	Allocator allocator,
+	String base,
+	String[] exts,
+	List{String}* out_targets
+)
+{
+	if (try_base(paths, allocator, base, exts, "", out_targets)) return true;
+	return try_root(paths, allocator, base, "index", exts, "", out_targets);
+}
+
+fn bool is_external_specifier(String specifier)
+{
+	return specifier.starts_with(
+		"http://"
+	) || specifier.starts_with(
+		"https://"
+	) || specifier.starts_with(
+		"//"
+	) || specifier.starts_with(
+		"data:"
+	) || specifier.starts_with("mailto:") || specifier.starts_with("javascript:") || specifier.starts_with("#");
+}
+
+fn bool try_scss_target(
+	HashMap{String, int}* paths,
+	Allocator allocator,
+	String base_dir,
+	String specifier,
+	List{String}* out_targets
+)
+{
+	String[] exts = { "", ".scss", ".sass", ".css" };
+	if (try_root(paths, allocator, base_dir, specifier, exts, "index", out_targets)) return true;
+	String dir_part  = "";
+	String file_part = specifier;
+	for (usz i = 0; i < specifier.len; i++)
+	{
+		if (specifier[i] == '/' || specifier[i] == '\\')
+		{
+			dir_part = specifier[0:i + 1];
+			file_part = specifier[i + 1:specifier.len - i - 1];
+		}
+	}
+	if (file_part.len > 0)
+	{
+		String rel = string::format(allocator, "%s_%s", dir_part, file_part);
+		if (try_root(paths, allocator, base_dir, rel, exts, "index", out_targets)) return true;
+		String index_rel = string::format(allocator, "%s/_index", specifier);
+		if (try_root(paths, allocator, base_dir, index_rel, exts, "", out_targets)) return true;
+	}
+	return false;
+}
+
+fn bool push_roots_dirs(
+	HashMap{String, int}* paths,
+	Allocator allocator,
+	String[] roots,
+	String rel,
+	String[] exts,
+	List{String}* out_targets
+)
+{
+	bool found = false;
+	for (usz r = 0; r < roots.len; r++)
+	{
+		String dir = rel.len == 0 ? roots[r] : string::format(allocator, "%s/%s", roots[r], rel);
+		if (push_files_in_dir(paths, allocator, dir, exts, out_targets)) found = true;
+	}
+	return found;
+}
+
+fn String strip_backticks(Allocator allocator, String s)
+{
+	if (!s.contains("`")) return s;
+	DString out;
+	out.init(allocator, (sz)s.len);
+	for (usz i = 0; i < s.len; i++)
+	{
+		if (s[i] != '`') out.append_char(s[i]);
+	}
+	String result = out.str_view().copy(allocator);
+	out.free();
+	return result;
+}
+
+fn String path_file_stem(String path)
+{
+	usz slash = 0;
+	for (usz i = 0; i < path.len; i++)
+	{
+		if (path[i] == '/' || path[i] == '\\') slash = i + 1;
+	}
+	usz dot = path.len;
+	for (usz i = slash; i < path.len; i++)
+	{
+		if (path[i] == '.')
+		{
+			dot = i;
+			break;
+		}
+	}
+	return path[slash:dot - slash];
+}
+
+fn String rust_module_dir(Allocator allocator, String source_path)
+{
+	String dir  = dir_of(allocator, source_path);
+	String stem = path_file_stem(source_path);
+	if (stem.compare_to("main") == 0 || stem.compare_to("lib") == 0) return dir;
+	return string::format(allocator, "%s/%s", dir, stem);
+}
+
 fn bool resolve_import_with_index(
 	ImportContext* ctx,
 	String[] roots,
@@ -66,49 +180,19 @@ fn bool resolve_import_with_index(
 		case language::Language.METAL:
 			{
 				if (angled) return false;
-				if (push_if(
-					paths,
-					allocator,
-					string::format(allocator, "%s/%s", dir, specifier),
-					out_targets
-				)) return true;
-				for (usz r = 0; r < roots.len; r++)
-				{
-					if (push_if(
-						paths,
-						allocator,
-						string::format(allocator, "%s/%s", roots[r], specifier),
-						out_targets
-					)) return true;
-				}
-				return false;
+				if (try_root(paths, allocator, dir, specifier, { "" }, "", out_targets)) return true;
+				return try_roots(paths, allocator, roots, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.SLANG:
 			{
 				if (angled) return false;
-				if (push_if(
-					paths,
-					allocator,
-					string::format(allocator, "%s/%s", dir, specifier),
-					out_targets
-				)) return true;
-				for (usz r = 0; r < roots.len; r++)
-				{
-					if (push_if(
-						paths,
-						allocator,
-						string::format(allocator, "%s/%s", roots[r], specifier),
-						out_targets
-					)) return true;
-				}
+				if (try_root(paths, allocator, dir, specifier, { "" }, "", out_targets)) return true;
+				if (try_roots(paths, allocator, roots, specifier, { "" }, "", out_targets)) return true;
 				if (kind.compare_to("import") == 0)
 				{
 					String rel = replace_seps(allocator, specifier, '.', '.', '/');
 					if (try_root(paths, allocator, dir, rel, { ".slang" }, "", out_targets)) return true;
-					for (usz r = 0; r < roots.len; r++)
-					{
-						if (try_root(paths, allocator, roots[r], rel, { ".slang" }, "", out_targets)) return true;
-					}
+					return try_roots(paths, allocator, roots, rel, { ".slang" }, "", out_targets);
 				}
 				return false;
 			}
@@ -119,12 +203,8 @@ fn bool resolve_import_with_index(
 				if (kind.len > 0 && kind.compare_to("require") != 0 && kind.compare_to("import") != 0) return false;
 				if (specifier[0] == '.')
 				{
-					String rel = specifier;
-					if (line_starts(rel, "./")) rel = rel[2:rel.len - 2];
-					String base = string::format(allocator, "%s/%s", dir, rel);
-					if (try_base(paths, allocator, base, JS_EXTS, "", out_targets)) return true;
-					if (try_root(paths, allocator, base, "index", JS_EXTS, "", out_targets)) return true;
-					return false;
+					String base = string::format(allocator, "%s/%s", dir, specifier);
+					return try_js_target(paths, allocator, base, JS_EXTS, out_targets);
 				}
 				for (sz a = 0; a < ctx.ts_paths.len(); a++)
 				{
@@ -135,17 +215,17 @@ fn bool resolve_import_with_index(
 					if (specifier.len < p.len || p.len == 0 || specifier[0:p.len].compare_to(p) != 0) continue;
 					String rest = specifier[p.len:specifier.len - p.len];
 					String base = string::format(allocator, "%s%s", t, rest);
-					if (try_base(paths, allocator, base, TS_EXTS, "", out_targets)) return true;
+					if (try_js_target(paths, allocator, base, TS_EXTS, out_targets)) return true;
 				}
 				if (ctx.ts_base.len > 0)
 				{
 					String base = string::format(allocator, "%s/%s", ctx.ts_base, specifier);
-					if (try_base(paths, allocator, base, TS_EXTS, "", out_targets)) return true;
+					if (try_js_target(paths, allocator, base, TS_EXTS, out_targets)) return true;
 				}
 				for (usz r = 0; r < roots.len; r++)
 				{
 					String base = string::format(allocator, "%s/%s", roots[r], specifier);
-					if (try_base(paths, allocator, base, TS_EXTS, "", out_targets)) return true;
+					if (try_js_target(paths, allocator, base, TS_EXTS, out_targets)) return true;
 				}
 				return false;
 			}
@@ -163,14 +243,15 @@ fn bool resolve_import_with_index(
 						back++;
 					}
 					String rest = specifier[dots:specifier.len - dots];
-					if (rest.len == 0) return false;
-					String rel = module_rel(allocator, rest);
-					if (try_root(paths, allocator, base, rel, { ".py" }, "__init__.py", out_targets)) return true;
-					return false;
+					if (rest.len == 0)
+					{
+						return try_root(paths, allocator, base, "__init__", { ".py" }, "", out_targets);
+					}
+					String rel = replace_seps(allocator, rest, '.', '.', '/');
+					return try_root(paths, allocator, base, rel, { ".py" }, "__init__.py", out_targets);
 				}
-				String rel = module_rel(allocator, specifier);
-				if (try_roots(paths, allocator, roots, rel, { ".py" }, "__init__.py", out_targets)) return true;
-				return false;
+				String rel = replace_seps(allocator, specifier, '.', '.', '/');
+				return try_roots(paths, allocator, roots, rel, { ".py" }, "__init__.py", out_targets);
 			}
 		case language::Language.C3:
 			{
@@ -189,132 +270,137 @@ fn bool resolve_import_with_index(
 		case language::Language.GO:
 			{
 				String rel = specifier;
-				if (ctx.go_module.len > 0 && specifier.len >= ctx.go_module.len
-					&& specifier[0:ctx.go_module.len].compare_to(
-					ctx.go_module
-				) == 0)
+				if (ctx.go_module.len > 0)
 				{
-					rel = specifier[ctx.go_module.len:specifier.len - ctx.go_module.len];
-				}
-				rel = strip_dotted(allocator, rel, "");
-				// any .go file inside the directory
-				String dir_base = string::format(allocator, "%s/%s", root, rel);
-				String prefix   = string::format(allocator, "%s/", dir_base);
-				String[] keys   = paths.keys(allocator);
-				for (usz i = 0; i < keys.len; i++)
-				{
-					String key = keys[i];
-					if (key.len > prefix.len && key[0:prefix.len].compare_to(prefix) == 0 && key.ends_with(".go"))
+					if (specifier.compare_to(ctx.go_module) == 0)
 					{
-						out_targets.push(key.copy(allocator));
-						return true;
+						rel = "";
+					}
+					else if (specifier.len > ctx.go_module.len + 1 && specifier[0:ctx.go_module.len].compare_to(
+						ctx.go_module
+					) == 0 && specifier[ctx.go_module.len] == '/')
+					{
+						rel = specifier[ctx.go_module.len + 1:specifier.len - ctx.go_module.len - 1];
 					}
 				}
-				return false;
+				rel = strip_dotted(allocator, rel, "");
+				String dir_base = rel.len == 0 ? root : string::format(allocator, "%s/%s", root, rel);
+				String[1] exts  = { ".go" };
+				return push_files_in_dir(paths, allocator, dir_base, exts[0:1], out_targets);
 			}
 		case language::Language.RUST:
 			{
-				if (specifier.contains("::"))
+				String spec = specifier;
+				String rel  = "";
+				String base = "";
+				if (spec.starts_with("crate::"))
 				{
-					String rel = replace_seps(allocator, specifier, ':', ':', '/');
-					rel = strip_dotted(allocator, rel, "crate");
-					rel = strip_dotted(allocator, rel, "self");
-					String[1] src_root = { string::format(allocator, "%s/src", root) };
-					if (try_module_drop(
-						paths,
-						allocator,
-						src_root[0:1],
-						rel,
-						{ ".rs" },
-						"mod.rs",
-						out_targets
-					)) return true;
-					return false;
+					base = string::format(allocator, "%s/src", root);
+					rel = replace_seps(allocator, spec[7:spec.len - 7], ':', ':', '/');
+					return try_module_drop(paths, allocator, { base }, rel, { ".rs" }, "mod.rs", out_targets);
 				}
-				String base = string::format(allocator, "%s/%s", dir, specifier);
-				if (push_if(paths, allocator, string::format(allocator, "%s.rs", base), out_targets)) return true;
-				if (push_if(paths, allocator, string::format(allocator, "%s/mod.rs", base), out_targets)) return true;
-				return false;
+				if (spec.starts_with("self::"))
+				{
+					base = rust_module_dir(allocator, source_path);
+					rel = replace_seps(allocator, spec[6:spec.len - 6], ':', ':', '/');
+					return try_module_drop(paths, allocator, { base }, rel, { ".rs" }, "mod.rs", out_targets);
+				}
+				if (spec.starts_with("super::"))
+				{
+					base = rust_module_dir(allocator, source_path);
+					String rest = spec;
+					while (rest.starts_with("super::"))
+					{
+						base = dir_of(allocator, base);
+						rest = rest[7:rest.len - 7];
+					}
+					rel = replace_seps(allocator, rest, ':', ':', '/');
+					return try_module_drop(paths, allocator, { base }, rel, { ".rs" }, "mod.rs", out_targets);
+				}
+				if (spec.contains("::"))
+				{
+					rel = replace_seps(allocator, spec, ':', ':', '/');
+					base = string::format(allocator, "%s/src", root);
+					if (try_module_drop(paths, allocator, { base }, rel, { ".rs" }, "mod.rs", out_targets)) return true;
+					String mod_dir = rust_module_dir(allocator, source_path);
+					return try_module_drop(paths, allocator, { mod_dir }, rel, { ".rs" }, "mod.rs", out_targets);
+				}
+				String mod_dir = rust_module_dir(allocator, source_path);
+				if (try_root(paths, allocator, mod_dir, spec, { ".rs" }, "mod.rs", out_targets)) return true;
+				base = string::format(allocator, "%s/src", root);
+				return try_root(paths, allocator, base, spec, { ".rs" }, "mod.rs", out_targets);
 			}
 		case language::Language.ZIG:
 			{
 				if (kind.len > 0 && kind.compare_to("@import") != 0 && kind.compare_to("import") != 0) return false;
-				if (push_if(
-					paths,
-					allocator,
-					string::format(allocator, "%s/%s", dir, specifier),
-					out_targets
-				)) return true;
-				for (usz r = 0; r < roots.len; r++)
-				{
-					if (push_if(
-						paths,
-						allocator,
-						string::format(allocator, "%s/%s", roots[r], specifier),
-						out_targets
-					)) return true;
-				}
-				return false;
+				if (try_root(paths, allocator, dir, specifier, { "" }, "", out_targets)) return true;
+				return try_roots(paths, allocator, roots, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.ODIN:
 			{
 				if (specifier.contains(":")) return false;
-				return try_root(
-					paths,
-					allocator,
-					dir,
-					specifier,
-					{ ".odin" },
-					"",
-					out_targets
-				) || try_roots(
-					paths,
-					allocator,
-					roots,
-					specifier,
-					{ ".odin" },
-					"",
-					out_targets
-				) || any_file_under(
-					paths,
-					allocator,
-					string::format(allocator, "%s/%s", dir, specifier),
-					".odin",
-					out_targets
-				);
+				if (try_root(paths, allocator, dir, specifier, { ".odin" }, "", out_targets)) return true;
+				if (try_roots(paths, allocator, roots, specifier, { ".odin" }, "", out_targets)) return true;
+				String[1] exts = { ".odin" };
+				String pdir    = string::format(allocator, "%s/%s", dir, specifier);
+				if (push_files_in_dir(paths, allocator, pdir, exts[0:1], out_targets)) return true;
+				for (usz r = 0; r < roots.len; r++)
+				{
+					String rdir = string::format(allocator, "%s/%s", roots[r], specifier);
+					if (push_files_in_dir(paths, allocator, rdir, exts[0:1], out_targets)) return true;
+				}
+				return false;
 			}
 		case language::Language.V:
 			{
-				if (!specifier.contains(".") && !specifier.contains("/")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
-				return try_roots(
-					paths,
-					allocator,
-					roots,
-					rel,
-					{ ".v" },
-					"",
-					out_targets
-				) || any_file_under(paths, allocator, string::format(allocator, "%s/%s", dir, rel), ".v", out_targets);
+				if (try_roots(paths, allocator, roots, rel, { ".v" }, "", out_targets)) return true;
+				String[1] exts = { ".v" };
+				String pdir    = string::format(allocator, "%s/%s", dir, rel);
+				if (push_files_in_dir(paths, allocator, pdir, exts[0:1], out_targets)) return true;
+				return push_roots_dirs(paths, allocator, roots, rel, exts[0:1], out_targets);
 			}
 		case language::Language.NIM:
 			{
 				if (line_starts(specifier, "std/")) return false;
-				String rel = replace_seps(allocator, specifier, '/', '.', '/');
-				rel = strip_dotted(allocator, rel, "./");
+				String rel = trim_spaces(specifier);
+				if (line_starts(rel, "./"))
+				{
+					rel = rel[2:rel.len - 2];
+				}
+				else if (!line_starts(rel, "../") && !rel.contains("/") && rel.contains("."))
+				{
+					rel = replace_seps(allocator, rel, '.', '.', '/');
+				}
 				return try_roots(paths, allocator, roots, rel, { ".nim" }, "", out_targets);
 			}
 		case language::Language.JAVA:
 			{
 				if (specifier.starts_with("java.") || specifier.starts_with("javax.")) return false;
 				String rel = replace_seps(allocator, specifier, '.', '.', '/');
-				return try_module_drop(paths, allocator, roots, rel, { ".java" }, "", out_targets);
+				if (kind.compare_to("*") == 0)
+				{
+					if (try_module_drop(paths, allocator, roots, rel, { ".java" }, "", out_targets)) return true;
+					String[1] exts = { ".java" };
+					return push_roots_dirs(paths, allocator, roots, rel, exts[0:1], out_targets);
+				}
+				if (try_module_drop(paths, allocator, roots, rel, { ".java" }, "", out_targets)) return true;
+				String[1] exts = { ".java" };
+				return push_roots_dirs(paths, allocator, roots, rel, exts[0:1], out_targets);
 			}
 		case language::Language.KOTLIN:
 			{
 				if (specifier.starts_with("kotlin.")) return false;
-				String rel = replace_seps(allocator, specifier, '.', '.', '/');
-				return try_module_drop(paths, allocator, roots, rel, { ".kt", ".kts" }, "", out_targets);
+				String clean = strip_backticks(allocator, specifier);
+				String rel   = replace_seps(allocator, clean, '.', '.', '/');
+				if (kind.compare_to("*") == 0)
+				{
+					String[2] exts = { ".kt", ".kts" };
+					return push_roots_dirs(paths, allocator, roots, rel, exts[0:2], out_targets);
+				}
+				if (try_module_drop(paths, allocator, roots, rel, { ".kt", ".kts" }, "", out_targets)) return true;
+				String[2] exts = { ".kt", ".kts" };
+				return push_roots_dirs(paths, allocator, roots, rel, exts[0:2], out_targets);
 			}
 		case language::Language.SCALA:
 			{
@@ -322,16 +408,25 @@ fn bool resolve_import_with_index(
 				if (line_starts(spec, "import ")) spec = trim_spaces(spec[7:spec.len - 7]);
 				if (spec.starts_with("scala.") || spec.starts_with("java.")) return false;
 				String rel = replace_seps(allocator, spec, '.', '.', '/');
-				return try_module_drop(paths, allocator, roots, rel, { ".scala", ".sc" }, "", out_targets);
+				if (try_module_drop(paths, allocator, roots, rel, { ".scala", ".sc" }, "", out_targets)) return true;
+				String[2] exts = { ".scala", ".sc" };
+				return push_roots_dirs(paths, allocator, roots, rel, exts[0:2], out_targets);
 			}
 		case language::Language.C_SHARP:
 			{
-				if (specifier.starts_with("System")) return false;
-				String rel = replace_seps(allocator, specifier, '.', '.', '/');
-				return try_module_drop(paths, allocator, roots, rel, { ".cs" }, "", out_targets);
+				String spec = specifier;
+				if (spec.starts_with("global::")) spec = spec[8:spec.len - 8];
+				if (spec.starts_with(
+					"System."
+				) || spec.starts_with("System::") || spec.compare_to("System") == 0) return false;
+				String rel = replace_seps(allocator, spec, '.', '.', '/');
+				if (try_module_drop(paths, allocator, roots, rel, { ".cs" }, "", out_targets)) return true;
+				String[1] exts = { ".cs" };
+				return push_roots_dirs(paths, allocator, roots, rel, exts[0:1], out_targets);
 			}
 		case language::Language.CSS:
 			{
+				if (is_external_specifier(specifier)) return false;
 				return try_root(
 					paths,
 					allocator,
@@ -342,29 +437,56 @@ fn bool resolve_import_with_index(
 					out_targets
 				) || try_roots(paths, allocator, roots, specifier, { "", ".css" }, "", out_targets);
 			}
+		case language::Language.SCSS:
+		case language::Language.SASS:
+			{
+				if (is_external_specifier(specifier) || specifier.starts_with("sass:")) return false;
+				if (try_scss_target(paths, allocator, dir, specifier, out_targets)) return true;
+				for (usz r = 0; r < roots.len; r++)
+				{
+					if (try_scss_target(paths, allocator, roots[r], specifier, out_targets)) return true;
+				}
+				return false;
+			}
+		case language::Language.LESS:
+			{
+				if (is_external_specifier(specifier)) return false;
+				return try_root(
+					paths,
+					allocator,
+					dir,
+					specifier,
+					{ "", ".less", ".css" },
+					"",
+					out_targets
+				) || try_roots(paths, allocator, roots, specifier, { "", ".less", ".css" }, "", out_targets);
+			}
 		case language::Language.HTML:
+		case language::Language.VUE:
+		case language::Language.HEEX:
 			{
 				if (kind.len > 0 && kind.compare_to("src") != 0 && kind.compare_to("href") != 0) return false;
-				if (specifier.starts_with("http") || specifier.starts_with("//")) return false;
-				return try_root(paths, allocator, dir, specifier, { "" }, "", out_targets);
+				if (is_external_specifier(specifier) || specifier.starts_with("?")) return false;
+				if (specifier[0] == '/')
+				{
+					return try_root(paths, allocator, root, specifier[1:specifier.len - 1], { "" }, "", out_targets);
+				}
+				if (try_root(paths, allocator, dir, specifier, { "" }, "", out_targets)) return true;
+				return try_roots(paths, allocator, roots, specifier, { "" }, "", out_targets);
 			}
 		case language::Language.LUA:
 			{
-				if (kind.len > 0 && kind.compare_to("require") != 0) return false;
-				String rel = module_rel(allocator, specifier);
-				if (push_if(
-					paths,
-					allocator,
-					string::format(allocator, "%s/%s.lua", dir, rel),
-					out_targets
-				)) return true;
-				if (push_if(
-					paths,
-					allocator,
-					string::format(allocator, "%s/%s/init.lua", dir, rel),
-					out_targets
-				)) return true;
-				return try_roots(paths, allocator, roots, rel, { ".lua" }, "init.lua", out_targets);
+				if (kind.len > 0 && kind.compare_to(
+					"require"
+				) != 0 && kind.compare_to("dofile") != 0 && kind.compare_to("loadfile") != 0) return false;
+				if (kind.len > 0 && kind.compare_to("require") != 0)
+				{
+					if (try_root(paths, allocator, dir, specifier, { "", ".lua" }, "", out_targets)) return true;
+					return try_roots(paths, allocator, roots, specifier, { "", ".lua" }, "", out_targets);
+				}
+				String rel = replace_seps(allocator, specifier, '.', '.', '/');
+				if (try_root(paths, allocator, dir, rel, { "", ".lua" }, "init.lua", out_targets)) return true;
+				return try_roots(paths, allocator, roots, rel, { "", ".lua" }, "init.lua", out_targets);
 			}
 		case language::Language.PHP:
 			{
@@ -389,17 +511,18 @@ fn bool resolve_import_with_index(
 					String rel = replace_seps(allocator, specifier, '\\', '\\', '/');
 					return try_roots(paths, allocator, roots, rel, { ".php" }, "", out_targets);
 				}
-				return try_root(paths, allocator, dir, specifier, { "" }, "", out_targets);
+				if (try_root(paths, allocator, dir, specifier, { ".php", "" }, "", out_targets)) return true;
+				return try_roots(paths, allocator, roots, specifier, { ".php", "" }, "", out_targets);
 			}
 		case language::Language.RUBY:
 			{
 				String rel = specifier;
 				if (kind.compare_to("require_relative") == 0)
 				{
-					return try_root(paths, allocator, dir, rel, { ".rb" }, "", out_targets);
+					return try_root(paths, allocator, dir, rel, { ".rb", "" }, "", out_targets);
 				}
 				if (kind.len > 0 && kind.compare_to("require") != 0 && kind.compare_to("load") != 0) return false;
-				return try_roots(paths, allocator, roots, rel, { ".rb" }, "", out_targets);
+				return try_roots(paths, allocator, roots, rel, { ".rb", "" }, "", out_targets);
 			}
 		case language::Language.R:
 			{
@@ -413,17 +536,37 @@ fn bool resolve_import_with_index(
 					if (kind.compare_to("include") != 0) return false;
 					return try_root(paths, allocator, dir, specifier, { "", ".jl" }, "", out_targets);
 				}
-				// using/import: package or relative file
-				if (try_roots(paths, allocator, roots, specifier, { "", ".jl" }, "", out_targets)) return true;
-				return try_roots(
+				if (specifier[0] == '.')
+				{
+					usz dots = 0;
+					while (dots < specifier.len && specifier[dots] == '.') dots++;
+					String rest = specifier[dots:specifier.len - dots];
+					if (rest.len == 0) return false;
+					String base = dir;
+					usz back    = 0;
+					while (back < dots)
+					{
+						if (back > 0) base = dir_of(allocator, base);
+						back++;
+					}
+					String rel = replace_seps(allocator, rest, '.', '.', '/');
+					return try_root(paths, allocator, base, rel, { "", ".jl" }, "", out_targets);
+				}
+				String rel = replace_seps(allocator, specifier, '.', '.', '/');
+				if (try_roots(paths, allocator, roots, rel, { "", ".jl" }, "", out_targets)) return true;
+				if (try_root(
 					paths,
 					allocator,
-					roots,
-					string::format(allocator, "%s/src/%s", specifier, specifier),
+					root,
+					string::format(allocator, "src/%s", rel),
 					{ "", ".jl" },
 					"",
 					out_targets
-				);
+				))
+				{
+					return true;
+				}
+				return false;
 			}
 		case language::Language.HASKELL:
 			{
@@ -487,6 +630,32 @@ fn bool resolve_import_with_index(
 					);
 				}
 				return try_root(paths, allocator, dir, specifier, { "", ".dart" }, "", out_targets);
+			}
+		case language::Language.BASH:
+			{
+				if (kind.len > 0 && kind.compare_to("source") != 0 && kind.compare_to(".") != 0) return false;
+				if (specifier[0] == '/')
+				{
+					return try_root(
+						paths,
+						allocator,
+						root,
+						specifier[1:specifier.len - 1],
+						{ "", ".sh", ".bash", ".zsh" },
+						"",
+						out_targets
+					);
+				}
+				if (try_root(
+					paths,
+					allocator,
+					dir,
+					specifier,
+					{ "", ".sh", ".bash", ".zsh" },
+					"",
+					out_targets
+				)) return true;
+				return try_roots(paths, allocator, roots, specifier, { "", ".sh", ".bash", ".zsh" }, "", out_targets);
 			}
 		case language::Language.MARKDOWN:
 		case language::Language.MARKDOWN_INLINE:

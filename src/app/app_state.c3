@@ -55,6 +55,7 @@ struct App
 	findbar::FindBar* find_bar;
 	problems::Problems* problems;
 	connections::Connections* connections;
+	Explorer* explorer;
 	menu::Menu* theme_menu;
 	menu::Menu* profile_menu;
 	menu::Menu* context_menu;
@@ -93,6 +94,7 @@ struct App
 	usz context_item_count;
 	int context_card;
 	int context_parent;
+	context::ContextTarget context_target;
 	RLVector2 context_world;
 	int context_offset;
 	int pending_rename_card;
@@ -163,6 +165,7 @@ struct Shell
 	findbar::FindBar find_bar;
 	problems::Problems problems;
 	connections::Connections connections;
+	Explorer explorer;
 	settings_panel::Panel settings_panel;
 	search::Search search;
 	symbols::Symbols symbols;
@@ -258,6 +261,7 @@ fn void init_app(Shell* s)
 		.find_bar = &s.find_bar,
 		.problems = &s.problems,
 		.connections = &s.connections,
+		.explorer = &s.explorer,
 		.theme_menu = &s.theme_menu,
 		.profile_menu = &s.profile_menu,
 		.context_menu = &s.context_menu,
@@ -295,6 +299,7 @@ fn void init_app(Shell* s)
 		.context_item_count = 0,
 		.context_card = -1,
 		.context_parent = project::ROOT_FOLDER,
+		.context_target = context::ContextTarget.CANVAS,
 		.context_world = { 0.0f, 0.0f },
 		.context_offset = -1,
 		.pending_rename_card = -1,

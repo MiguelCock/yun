@@ -352,6 +352,7 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 	if (!file_visible(project)) return;
 	card::FileCard* card = &project.cards[project.focus_card];
 	usz line_count       = card.buffer.line_count();
+	usz visible_count    = card.folds ? card.folds.visible_count(line_count) : line_count;
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
@@ -392,7 +393,7 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 	);
 	usz first_visible = (usz)(card.scroll / metrics.line_height);
 	usz visible_lines = (usz)(text.height / metrics.line_height) + 1;
-	Rect viewport     = file_minimap_viewport(panel, first_visible, visible_lines, line_count);
+	Rect viewport     = file_minimap_viewport(panel, first_visible, visible_lines, visible_count);
 	ui::rounded_rect_lines(viewport, ui::row_radius(), 1.0f, theme::current().minimap_viewport);
 }
 
@@ -409,7 +410,8 @@ fn void update_file(project::Project* project, editor::EditorMetrics metrics)
 	usz line_count       = card.buffer.line_count();
 	if (line_count == 0 || metrics.line_height <= 0.0f) return;
 
-	int line = file_minimap_line_at(panel, mouse[1], line_count);
+	usz visible_count = card.folds ? card.folds.visible_count(line_count) : line_count;
+	int line          = file_minimap_line_at(panel, mouse[1], visible_count);
 	Rect text = editor::text_rect(
 		card.rect,
 		metrics,
@@ -417,7 +419,7 @@ fn void update_file(project::Project* project, editor::EditorMetrics metrics)
 		project.editor_bottom_reserve(project.focus_card, metrics, project.editing)
 	);
 	float value = (float)line * metrics.line_height;
-	float max   = editor::max_scroll(line_count, metrics, text.height);
+	float max   = editor::max_scroll(line_count, metrics, text.height, card.folds);
 	if (value < 0.0f) value = 0.0f;
 	if (value > max) value = max;
 	card.scroll = value;

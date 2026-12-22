@@ -988,6 +988,14 @@ fn void Highlighter.ensure_parsed(&self)
 	self.parsed_edit_count = edits;
 }
 
+fn TSTree* Highlighter.tree_for_folding(&self)
+{
+	bool was_dirty = self.dirty;
+	self.ensure_parsed();
+	self.dirty = was_dirty;
+	return self.has_tree ? self.tree : null;
+}
+
 fn void Highlighter.begin_runs(&self)
 {
 	self.run_cursor = 0;

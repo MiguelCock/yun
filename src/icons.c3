@@ -37,6 +37,7 @@ enum IconKind : int
 	CHEVRON_RIGHT,
 	GIT,
 	ARROWS,
+	EXPLORER,
 	COUNT,
 }
 
@@ -205,6 +206,8 @@ fn String codicon_name(IconKind icon)
 			return "source-control";
 		case IconKind.ARROWS:
 			return "references";
+		case IconKind.EXPLORER:
+			return "list-tree";
 		case IconKind.COUNT:
 			return "";
 	}
@@ -819,6 +822,20 @@ fn void draw(IconKind icon, Rect b, RLColor color)
 			seg(b, 0.3f, 0.58f, 0.5f, 0.72f, stroke, color);
 			seg(b, 0.7f, 0.32f, 0.7f, 0.48f, stroke, color);
 			seg(b, 0.7f, 0.48f, 0.5f, 0.62f, stroke, color);
+		case IconKind.EXPLORER:
+			seg(b, 0.2f, 0.18f, 0.2f, 0.82f, stroke, color);
+			seg(b, 0.2f, 0.32f, 0.42f, 0.32f, stroke, color);
+			seg(b, 0.2f, 0.68f, 0.42f, 0.68f, stroke, color);
+			rl::draw_rectangle_lines_ex(
+				{ b.x + b.width * 0.44f, b.y + b.height * 0.2f, b.width * 0.38f, b.height * 0.24f },
+				stroke,
+				color
+			);
+			rl::draw_rectangle_lines_ex(
+				{ b.x + b.width * 0.44f, b.y + b.height * 0.56f, b.width * 0.38f, b.height * 0.24f },
+				stroke,
+				color
+			);
 		case IconKind.COUNT:
 			break;
 	}

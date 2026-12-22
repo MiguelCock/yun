@@ -56,7 +56,8 @@ server is running.
 - external packages that do not resolve inside the project.
 
 Click a row to jump to the import or usage. Jumps expand collapsed folders,
-open closed target cards, and briefly highlight the destination line. Hovering
+unfold code folds in the target range, open closed target cards, and briefly
+highlight the destination line. Hovering
 an import arrow also fills the panel; clicking the arrow navigates to its source
 or target.
 

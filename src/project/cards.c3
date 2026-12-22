@@ -110,6 +110,7 @@ fn void Project.discard_ephemeral(&self, int keep)
 		if ((int)index == keep) continue;
 		FileCard card = self.cards[index];
 		editor::destroy_buffer(&self.cards[index], self.allocator);
+		editor::destroy_folds(&self.cards[index], self.allocator);
 		@pool()
 		{
 			(void)libc::remove(((String)card.path).zstr_tcopy());
@@ -363,6 +364,7 @@ fn void Project.remove_card(&self, int index)
 	int folder     = card.folder;
 	self.adjust_folder_card_count(folder, -1);
 	editor::destroy_buffer(card, self.allocator);
+	editor::destroy_folds(card, self.allocator);
 	((String)card.path).free(self.allocator);
 	card.name.free(self.allocator);
 	self.cards.remove_at(index);

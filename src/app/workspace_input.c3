@@ -20,6 +20,8 @@ macro void @workspace_input(s)
 	}
 	s.mouse = input::mouse_position();
 	s.world = s.canvas.screen_to_world(s.mouse);
+	s.explorer.update_input(&s.app, s.mouse, s.frame_now);
+	bool over_explorer    = s.explorer.contains_screen(s.mouse);
 	bool over_connections = s.connections.contains_screen(s.mouse);
 	if (s.diff_view.open)
 	{
@@ -123,7 +125,7 @@ macro void @workspace_input(s)
 	}
 	s.over_top = s.diff_view.open || topbar::contains_screen(
 		s.mouse
-	) || over_connections || over_console || over_git || over_ai;
+	) || over_explorer || over_connections || over_console || over_git || over_ai;
 	bool has_buffer = has_focused_buffer(&s.project);
 
 	if (s.ui_mode == UiMode.CONSOLE && input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_console)
@@ -188,7 +190,14 @@ macro void @workspace_input(s)
 	);
 	if (bar_cmd >= 0) run_command((commands::CommandId)bar_cmd, &s.app);
 
-	if (s.ui_mode == UiMode.CONSOLE)
+	if (s.explorer.open && s.explorer.focused)
+	{
+		s.explorer.handle_keys(&s.app, s.frame_now);
+		while (input::char_pressed() != 0)
+		{
+		}
+	}
+	else if (s.ui_mode == UiMode.CONSOLE)
 	{
 		if (s.console_panel.update_input(s.console, &s.keymap, s.metrics))
 		{

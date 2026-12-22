@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::core::mem::alloc;
 import std::math;
+import yun::card;
 import yun::commands;
 import yun::editor;
 import yun::lsp;
@@ -290,7 +291,8 @@ fn void Completion.draw(
 	Rect card_rect,
 	float scroll_y,
 	float scroll_x,
-	usz cursor
+	usz cursor,
+	FoldSet* folds = null
 )
 {
 	if (!self.open || self.order.len() == 0) return;
@@ -303,7 +305,8 @@ fn void Completion.draw(
 		scroll_x,
 		metrics,
 		cursor,
-		lsp::lsp_inlay_hints_for(self.path)
+		lsp::lsp_inlay_hints_for(self.path),
+		folds
 	);
 	Rect caret_scr = editor::world_rect_to_screen(caret, camera);
 
@@ -450,11 +453,12 @@ fn void completion_draw(
 	Rect card_rect,
 	float scroll_y,
 	float scroll_x,
-	usz cursor
+	usz cursor,
+	FoldSet* folds = null
 )
 {
 	if (active_completion)
 	{
-		active_completion.draw(font, metrics, camera, table, card_rect, scroll_y, scroll_x, cursor);
+		active_completion.draw(font, metrics, camera, table, card_rect, scroll_y, scroll_x, cursor, folds);
 	}
 }

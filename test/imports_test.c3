@@ -842,7 +842,7 @@ fn void test_fixture_resolution()
 			.lang = language::Language.SCALA,
 			.dir = "scala",
 			.source = "src/main/scala/com/example/App.scala",
-			.specifier = "import com.example.util.Util",
+			.specifier = "com.example.util.Util",
 			.target = "src/main/scala/com/example/util/Util.scala"
 		},
 		{
@@ -1024,7 +1024,17 @@ fn void test_fixture_resolution()
 			refs.init(tmem);
 			String module_name = "";
 			bool is_test       = false;
-			extract_imports(tmem, parser, import_query, module_query_for(c.lang), text, &refs, &module_name, &is_test);
+			extract_imports(
+				tmem,
+				parser,
+				import_query,
+				module_query_for(c.lang),
+				text,
+				&refs,
+				&module_name,
+				&is_test,
+				c.lang
+			);
 
 			bool matched = false;
 			for (sz r = 0; r < refs.len(); r++)

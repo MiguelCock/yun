@@ -36,6 +36,7 @@ enum ContextAction
 	MOD_ITEM,
 	MOVE_TO_ROOT,
 	MOVE_TO_PARENT_FOLDER,
+	SET_COLOR,
 }
 
 struct ContextItem

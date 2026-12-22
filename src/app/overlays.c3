@@ -498,6 +498,9 @@ macro void @overlay_dispatch(s)
 			if (result >= 0)
 			{
 				if (s.find_bar.vim_search) vim_sync_search_state(&s.app);
+				editor::fold_sync_card(card, s.project.allocator);
+				usz reveal_line = card.buffer.line_of(reveal);
+				editor::fold_reveal_line(card, s.project.allocator, reveal_line);
 				Rect text = editor::text_rect(
 					card.rect,
 					s.metrics,
@@ -506,7 +509,14 @@ macro void @overlay_dispatch(s)
 				);
 				if (result > 0)
 				{
-					card.scroll = editor::scroll_to_reveal(card.buffer, s.metrics, text.height, reveal, card.scroll);
+					card.scroll = editor::scroll_to_reveal(
+						card.buffer,
+						s.metrics,
+						text.height,
+						reveal,
+						card.scroll,
+						card.folds
+					);
 					card.scroll_x = editor::scroll_x_to_reveal(
 						card.buffer,
 						s.metrics,

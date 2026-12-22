@@ -166,6 +166,9 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.DELETE_LINE:
 		case CommandId.TOGGLE_COMMENT:
 		case CommandId.TOGGLE_BLOCK_COMMENT:
+		case CommandId.TOGGLE_FOLD:
+		case CommandId.FOLD_ALL:
+		case CommandId.UNFOLD_ALL:
 		case CommandId.JOIN_LINES:
 		case CommandId.EXIT_EDITOR:
 		case CommandId.COMPLETION_NEXT:
@@ -192,6 +195,7 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.MINIMIZE_CARD:
 		case CommandId.TOGGLE_FOCUS_MODE:
 		case CommandId.TOGGLE_CONNECTIONS:
+		case CommandId.TOGGLE_EXPLORER:
 		case CommandId.PROJECT_DATA:
 			return has_project;
 		case CommandId.FOCUS_TOP_BAR:

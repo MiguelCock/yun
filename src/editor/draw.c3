@@ -3,6 +3,7 @@ module yun::editor;
 import raylib6::rl;
 import std::collections::list;
 import std::math;
+import yun::card;
 import yun::highlight;
 import yun::lsp;
 import yun::text;
@@ -15,6 +16,35 @@ fn void apply_scissor(Rect area, RLCamera2D camera)
 	rl::begin_scissor_mode((int)screen.x, (int)screen.y, (int)screen.width, (int)screen.height);
 }
 
+fn void draw_folded_placeholder(
+	RLFont font,
+	PieceTable* table,
+	Rect area,
+	float scroll_y,
+	float scroll_x,
+	EditorMetrics metrics,
+	float font_size,
+	lsp::InlayHint[] hints,
+	usz doc_line,
+	usz row,
+	FoldRange range,
+	RLColor color,
+	Allocator allocator
+)
+{
+	usz line_start = table.line_start(doc_line);
+	usz len        = line_length_bytes(table, doc_line);
+	usz col        = visual_column_for_offset(table, doc_line, line_start + len, hints);
+	float x        = area.x + (float)(col + 2) * metrics.char_width - scroll_x;
+	if (x > area.x + area.width - metrics.char_width * 4.0f) return;
+	float y = area.y + (float)row * metrics.line_height - scroll_y;
+	@pool()
+	{
+		String label = string::format(tmem, "... %d lines", (long)(range.end_line - range.start_line));
+		rl::draw_text_ex(font, label.zstr_tcopy(), { x, y }, font_size, 0.0f, color);
+	};
+}
+
 fn void draw_text(
 	PieceTable* table,
 	Rect area,
@@ -24,21 +54,49 @@ fn void draw_text(
 	RLCamera2D camera,
 	RLFont font,
 	float font_size,
-	RLColor color
+	RLColor color,
+	FoldSet* folds = null
 )
 {
 	if (table.length() == 0 || metrics.line_height <= 0.0f) return;
 	apply_scissor(area, camera);
 	@pool()
 	{
-		VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
-		for (usz line = range.first; line < range.last; line++)
+		usz line_count     = table.line_count();
+		usz vis_count      = folds ? folds.visible_count(line_count) : line_count;
+		VisibleRange range = visible_lines(vis_count, scroll_y, area.height, metrics.line_height);
+		for (usz row = range.first; row < range.last; row++)
 		{
+			usz line    = folds ? folds.doc_line_for_row(line_count, row) : row;
 			String text = line_text(table, line, tmem);
-			if (text.len == 0) continue;
-			String vis = expand_tabs(text, tab_columns(), tmem);
-			float y    = area.y + (float)line * metrics.line_height - scroll_y;
-			rl::draw_text_ex(font, vis.zstr_tcopy(), { area.x - scroll_x, y }, font_size, 0.0f, color);
+			if (text.len > 0)
+			{
+				String vis = expand_tabs(text, tab_columns(), tmem);
+				float y    = area.y + (float)row * metrics.line_height - scroll_y;
+				rl::draw_text_ex(font, vis.zstr_tcopy(), { area.x - scroll_x, y }, font_size, 0.0f, color);
+			}
+			if (folds)
+			{
+				FoldRange fr;
+				if (folds.folded_for_line(line, &fr))
+				{
+					draw_folded_placeholder(
+						font,
+						table,
+						area,
+						scroll_y,
+						scroll_x,
+						metrics,
+						font_size,
+						lsp::NO_INLAY_HINTS,
+						line,
+						row,
+						fr,
+						color,
+						tmem
+					);
+				}
+			}
 		}
 	};
 	rl::end_scissor_mode();
@@ -86,12 +144,13 @@ fn void draw_text_highlighted(
 	RLFont font,
 	float font_size,
 	lsp::InlayHint[] hints,
-	RLColor base
+	RLColor base,
+	FoldSet* folds = null
 )
 {
 	if (!highlighter || table.length() == 0 || metrics.line_height <= 0.0f || !highlight_allowed(table))
 	{
-		draw_text(table, area, scroll_y, scroll_x, metrics, camera, font, font_size, base);
+		draw_text(table, area, scroll_y, scroll_x, metrics, camera, font, font_size, base, folds);
 		return;
 	}
 
@@ -102,16 +161,44 @@ fn void draw_text_highlighted(
 	apply_scissor(area, camera);
 	@pool()
 	{
-		VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
+		usz line_count     = table.line_count();
+		usz vis_count      = folds ? folds.visible_count(line_count) : line_count;
+		VisibleRange range = visible_lines(vis_count, scroll_y, area.height, metrics.line_height);
 		List{highlight::Span} runs;
 		runs.init(tmem);
 		highlighter.begin_runs();
 		bool has_hints = hints.len > 0;
-		for (usz line = range.first; line < range.last; line++)
+		for (usz row = range.first; row < range.last; row++)
 		{
+			usz line       = folds ? folds.doc_line_for_row(line_count, row) : row;
 			usz line_start = table.line_start(line);
 			usz len        = line_length_bytes(table, line);
-			if (len == 0) continue;
+			if (len == 0)
+			{
+				if (folds)
+				{
+					FoldRange fr;
+					if (folds.folded_for_line(line, &fr))
+					{
+						draw_folded_placeholder(
+							font,
+							table,
+							area,
+							scroll_y,
+							scroll_x,
+							metrics,
+							font_size,
+							hints,
+							line,
+							row,
+							fr,
+							highlight::role_color(highlight::SyntaxRole.COMMENT),
+							tmem
+						);
+					}
+				}
+				continue;
+			}
 
 			String text  = use_source ? source[line_start:len] : table.slice(line_start, len, tmem);
 			char* raw    = text.ptr;
@@ -126,7 +213,7 @@ fn void draw_text_highlighted(
 			}
 			highlighter.runs_for_line(line_start, line_start + len, &runs);
 
-			float y  = area.y + (float)line * metrics.line_height - scroll_y;
+			float y  = area.y + (float)row * metrics.line_height - scroll_y;
 			int tabs = tab_columns();
 			usz pos  = 0;
 			usz col  = 0;
@@ -215,6 +302,28 @@ fn void draw_text_highlighted(
 					);
 				}
 			}
+			if (folds)
+			{
+				FoldRange fr;
+				if (folds.folded_for_line(line, &fr))
+				{
+					draw_folded_placeholder(
+						font,
+						table,
+						area,
+						scroll_y,
+						scroll_x,
+						metrics,
+						font_size,
+						hints,
+						line,
+						row,
+						fr,
+						highlight::role_color(highlight::SyntaxRole.COMMENT),
+						tmem
+					);
+				}
+			}
 		}
 		runs.free();
 	};
@@ -271,18 +380,23 @@ fn void draw_matches(
 	usz current,
 	lsp::InlayHint[] hints,
 	RLColor normal,
-	RLColor selected
+	RLColor selected,
+	FoldSet* folds = null
 )
 {
 	if (count == 0 || query_len == 0 || metrics.line_height <= 0.0f) return;
 	apply_scissor(area, camera);
-	VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
+	usz line_count     = table.line_count();
+	usz visible        = folds ? folds.visible_count(line_count) : line_count;
+	VisibleRange range = visible_lines(visible, scroll_y, area.height, metrics.line_height);
 	for (usz i = 0; i < count; i++)
 	{
 		usz start = starts[i];
 		usz line  = table.line_of(start);
-		if (line < range.first || line >= range.last) continue;
-		Rect r = match_rect(table, area, scroll_y, scroll_x, metrics, start, start + query_len, hints);
+		if (folds && folds.line_hidden(line)) continue;
+		usz row = folds ? folds.visible_line_for(line_count, line) : line;
+		if (row < range.first || row >= range.last) continue;
+		Rect r = match_rect(table, area, scroll_y, scroll_x, metrics, start, start + query_len, hints, folds);
 		rl::draw_rectangle_rec(r, i == current ? selected : normal);
 	}
 	rl::end_scissor_mode();
@@ -298,25 +412,28 @@ fn void draw_selection(
 	usz start,
 	usz end,
 	lsp::InlayHint[] hints,
-	RLColor color
+	RLColor color,
+	FoldSet* folds = null
 )
 {
 	if (start >= end || metrics.line_height <= 0.0f) return;
 	apply_scissor(area, camera);
 	usz first_line     = table.line_of(start);
 	usz last_line      = table.line_of(end);
-	VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
-	usz from           = first_line > range.first ? first_line : range.first;
-	usz to             = last_line < range.last ? last_line + 1 : range.last;
-	for (usz line = from; line < to; line++)
+	usz line_count     = table.line_count();
+	usz visible        = folds ? folds.visible_count(line_count) : line_count;
+	VisibleRange range = visible_lines(visible, scroll_y, area.height, metrics.line_height);
+	for (usz row = range.first; row < range.last; row++)
 	{
+		usz line = folds ? folds.doc_line_for_row(line_count, row) : row;
+		if (line < first_line || line > last_line) continue;
 		usz line_start = table.line_start(line);
 		usz line_end   = line_start + line_length_bytes(table, line);
 		usz s          = start > line_start ? start : line_start;
 		usz e          = end < line_end ? end : line_end;
 		usz start_col  = visual_column_for_offset(table, line, s, hints);
 		usz end_col    = visual_column_for_offset(table, line, e, hints);
-		Rect r         = selection_rect_for_line(start_col, end_col, line, area, scroll_y, scroll_x, metrics);
+		Rect r         = selection_rect_for_line(start_col, end_col, row, area, scroll_y, scroll_x, metrics);
 		if (end > line_end) r.width = area.x + area.width - r.x;
 		rl::draw_rectangle_rec(r, color);
 	}
@@ -366,17 +483,19 @@ fn void draw_diagnostics(
 	EditorMetrics metrics,
 	RLCamera2D camera,
 	lsp::InlayHint[] hints,
-	lsp::LspDiagnostic[] diags
+	lsp::LspDiagnostic[] diags,
+	FoldSet* folds = null
 )
 {
 	if (diags.len == 0 || metrics.line_height <= 0.0f || metrics.char_width <= 0.0f) return;
 	apply_scissor(area, camera);
-	VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
+	usz line_count     = table.line_count();
+	usz visible        = folds ? folds.visible_count(line_count) : line_count;
+	VisibleRange range = visible_lines(visible, scroll_y, area.height, metrics.line_height);
 	int segments       = 0;
 	int segment_limit  = g_editor_settings.diagnostic_segments > 0
 		? g_editor_settings.diagnostic_segments
 		: MAX_DIAGNOSTIC_SEGMENTS;
-	usz line_count     = table.line_count();
 	for (usz i = 0; i < diags.len && segments < segment_limit; i++)
 	{
 		lsp::LspDiagnostic diag = diags[i];
@@ -388,7 +507,6 @@ fn void draw_diagnostics(
 			if (diag_last >= line_count) diag_last = line_count - 1;
 		}
 		if (diag_last < diag_first) diag_last = diag_first;
-		if (diag_last < range.first || diag_first >= range.last) continue;
 		usz start = 0;
 		usz end   = 0;
 		diagnostic_offsets(table, diag, &start, &end);
@@ -396,7 +514,9 @@ fn void draw_diagnostics(
 		usz last_line  = table.line_of(end);
 		for (usz line = first_line; line <= last_line && segments < segment_limit; line++)
 		{
-			if (line < range.first || line >= range.last) continue;
+			if (folds && folds.line_hidden(line)) continue;
+			usz row = folds ? folds.visible_line_for(line_count, line) : line;
+			if (row < range.first || row >= range.last) continue;
 			usz line_start = table.line_start(line);
 			usz line_end   = line_start + line_length_bytes(table, line);
 			usz s          = start > line_start ? start : line_start;
@@ -409,7 +529,7 @@ fn void draw_diagnostics(
 			if (x1 < area.x || x0 > area.x + area.width) continue;
 			if (x0 < area.x) x0 = area.x;
 			if (x1 > area.x + area.width) x1 = area.x + area.width;
-			float y = area.y + (float)line * metrics.line_height - scroll_y + metrics.line_height - 2.0f;
+			float y = area.y + (float)row * metrics.line_height - scroll_y + metrics.line_height - 2.0f;
 			draw_squiggle(x0, x1, y, camera.zoom, diagnostic_color(diag.severity));
 			segments++;
 		}
@@ -426,11 +546,12 @@ fn void draw_caret(
 	RLCamera2D camera,
 	usz cursor,
 	lsp::InlayHint[] hints,
-	RLColor color
+	RLColor color,
+	FoldSet* folds = null
 )
 {
 	apply_scissor(area, camera);
-	rl::draw_rectangle_rec(caret_rect(table, area, scroll_y, scroll_x, metrics, cursor, hints), color);
+	rl::draw_rectangle_rec(caret_rect(table, area, scroll_y, scroll_x, metrics, cursor, hints, folds), color);
 	rl::end_scissor_mode();
 }
 
@@ -441,11 +562,12 @@ fn void draw_current_line(
 	EditorMetrics metrics,
 	RLCamera2D camera,
 	usz cursor,
-	RLColor color
+	RLColor color,
+	FoldSet* folds = null
 )
 {
 	apply_scissor(area, camera);
-	rl::draw_rectangle_rec(current_line_rect(table, area, scroll_y, metrics, cursor), color);
+	rl::draw_rectangle_rec(current_line_rect(table, area, scroll_y, metrics, cursor, folds), color);
 	rl::end_scissor_mode();
 }
 
@@ -455,13 +577,16 @@ fn void draw_line_highlight(
 	float scroll_y,
 	EditorMetrics metrics,
 	RLCamera2D camera,
-	RLColor color
+	RLColor color,
+	FoldSet* folds = null,
+	usz line_count = 0
 )
 {
 	apply_scissor(area, camera);
+	usz row = folds && line_count > 0 ? folds.visible_line_for(line_count, line) : line;
 	Rect r = {
 		.x = area.x,
-		.y = area.y + line_top_y(line, scroll_y, metrics),
+		.y = area.y + line_top_y(row, scroll_y, metrics),
 		.width = area.width,
 		.height = metrics.line_height,
 	};
@@ -477,15 +602,19 @@ fn void draw_gutter(
 	RLCamera2D camera,
 	RLFont font,
 	float font_size,
-	RLColor text_color
+	RLColor text_color,
+	FoldSet* folds = null
 )
 {
 	if (!g_editor_settings.show_line_numbers) return;
 	apply_scissor(area, camera);
 	char[24] buffer;
-	VisibleRange range = visible_lines(table.line_count(), scroll_y, area.height, metrics.line_height);
-	for (usz line = range.first; line < range.last; line++)
+	usz line_count     = table.line_count();
+	usz visible        = folds ? folds.visible_count(line_count) : line_count;
+	VisibleRange range = visible_lines(visible, scroll_y, area.height, metrics.line_height);
+	for (usz row = range.first; row < range.last; row++)
 	{
+		usz line   = folds ? folds.doc_line_for_row(line_count, row) : row;
 		usz value  = line + 1;
 		usz digits = 1;
 		for (usz probe = value; probe >= 10; probe /= 10) digits++;
@@ -498,7 +627,31 @@ fn void draw_gutter(
 			rest /= 10;
 		}
 		float x = area.x + area.width - metrics.padding_x * 0.5f - (float)digits * metrics.char_width;
-		float y = area.y + (float)line * metrics.line_height - scroll_y;
+		float y = area.y + (float)row * metrics.line_height - scroll_y;
+		if (folds)
+		{
+			FoldRange candidate;
+			if (folds.candidate_for_line(line, &candidate))
+			{
+				bool folded          = folds.is_folded_range(candidate.start_line, candidate.end_line);
+				float cx             = area.x + metrics.char_width * 0.55f;
+				float cy             = y + metrics.line_height * 0.5f;
+				float s              = metrics.char_width * 0.36f;
+				RLColor marker_color = folded ? theme::current().card_focus : theme::current().editor_text;
+				float thick          = math::max(metrics.char_width * 0.14f, 1.0f);
+				if (folded)
+				{
+					// right-pointing chevron for a collapsed fold
+					rl::draw_line_ex({ cx - s * 0.75f, cy - s }, { cx + s * 0.75f, cy }, thick, marker_color);
+					rl::draw_line_ex({ cx + s * 0.75f, cy }, { cx - s * 0.75f, cy + s }, thick, marker_color);
+				}
+				else
+				{
+					rl::draw_line_ex({ cx - s, cy - s * 0.6f }, { cx, cy + s * 0.6f }, thick, marker_color);
+					rl::draw_line_ex({ cx, cy + s * 0.6f }, { cx + s, cy - s * 0.6f }, thick, marker_color);
+				}
+			}
+		}
 		rl::draw_text_ex(font, (ZString)&buffer[0], { x, y }, font_size, 0.0f, text_color);
 	}
 	rl::end_scissor_mode();

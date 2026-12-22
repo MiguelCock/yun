@@ -75,7 +75,14 @@ macro void @draw_frame(s)
 				ghost
 			);
 			s.project.draw_folder_fronts(s.canvas.camera);
-			if (imports::draw_on_top()) s.import_index.draw(&s.project, s.canvas.camera, s.font);
+			if (imports::draw_on_top())
+			{
+				s.import_index.draw(&s.project, s.canvas.camera, s.font);
+			}
+			else
+			{
+				s.import_index.draw_active_overlay(&s.project, s.canvas.camera, s.font);
+			}
 			s.project.draw_drop_target(s.canvas.camera);
 		}
 		s.project.draw_marquee(s.canvas.camera);
@@ -155,7 +162,8 @@ macro void @draw_frame(s)
 				completion_draw_card.rect,
 				completion_draw_card.scroll,
 				completion_draw_card.scroll_x,
-				completion_draw_card.cursor
+				completion_draw_card.cursor,
+				completion_draw_card.folds
 			);
 		}
 	}
@@ -272,10 +280,12 @@ macro void @draw_frame(s)
 			lsp_warnings,
 			s.font,
 			s.ui_mode == UiMode.TOP_BAR,
-			s.ai_panel.visible
+			s.ai_panel.visible,
+			s.explorer.open
 		);
 	};
 	s.connections.draw(s.font, &s.project, &s.import_index, &s.symbols);
+	s.explorer.draw(&s.app, s.font);
 	s.console = s.console_manager.active_console();
 	s.console_panel = s.console_manager.active_panel();
 	s.app.console = s.console;
