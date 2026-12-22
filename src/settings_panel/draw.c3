@@ -927,6 +927,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		t.panel_dim
 	);
 	self.image_picker.draw();
+	self.draw_dropdown(font, config);
 }
 
 fn void Panel.draw_setting_row(
@@ -967,6 +968,8 @@ fn void Panel.draw_setting_row(
 
 	@pool()
 	{
+		bool is_enum               = spec.kind == settings::SettingKind.ENUM;
+		bool is_theme              = row.setting == settings::SettingId.APP_THEME;
 		String source              = "default";
 		settings::SettingLayer src = config.settings.source(row.setting);
 		if (src == settings::SettingLayer.GLOBAL) source = "global";
@@ -978,41 +981,93 @@ fn void Panel.draw_setting_row(
 			selected ? t.selection_text : t.panel_dim,
 			selected ? 4.5f : 3.2f
 		);
-		ui::text_draw(
-			font,
-			source,
-			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
-			y + (float)ui::px(11),
-			source_size,
-			source_color
-		);
 
 		DString value_text;
-		value_text.init(tmem, 32);
+		value_text.init(tmem, 48);
 		if (self.editing && (int)row.setting == (int)self.edit_id)
 		{
 			value_text.append_string(self.edit_view());
 			value_text.append_string("_");
 		}
+		else if (is_theme)
+		{
+			value_text.append_string(dropdown_option_label(row.setting, config.settings.get_string(row.setting)));
+		}
 		else
 		{
 			append_value(&value_text, config.settings.effective(row.setting), spec.kind);
 		}
-		float value_size = (float)ui::tpx(20);
-		float value_w    = ui::measure_text(font, value_text.str_view(), value_size);
+		float value_size   = (float)ui::tpx(20);
+		String value_show  = value_text.str_view();
+		float chevron_slot = is_enum ? (float)ui::px(18) : 0.0f;
+		float value_right  = panel.x + panel.width - (float)ui::px(PADDING) - chevron_slot;
+		float value_max_w  = panel.x + panel.width - (float)ui::px(
+			PADDING
+		) - chevron_slot - (panel.x + panel.width - (float)ui::px(
+			210
+		) - source_w - (float)ui::px(8)) - (float)ui::px(10);
+		if (value_max_w < (float)ui::px(120)) value_max_w = (float)ui::px(120);
+		if (ui::measure_text(font, value_show, value_size) > value_max_w)
+		{
+			value_show = ui::elide_text(font, value_show, value_size, value_max_w);
+		}
+		float value_w  = ui::measure_text(font, value_show, value_size);
+		float value_x  = value_right - value_w;
+		float source_x = panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8);
+		if (source_x + source_w + (float)ui::px(8) > value_x - (float)ui::px(44))
+		{
+			source_x = value_x - (float)ui::px(44) - source_w - (float)ui::px(8);
+		}
+		if (source_x < panel.x + (float)ui::px(150)) source_x = panel.x + (float)ui::px(150);
+		ui::text_draw(font, source, source_x, y + (float)ui::px(11), source_size, source_color);
+		if (is_theme)
+		{
+			String raw = config.settings.get_string(row.setting);
+			int ti     = theme::index_by_name(raw);
+			if (ti < 0) ti = theme::index_of(raw);
+			if (ti >= 0)
+			{
+				float sw_size = (float)ui::px(8);
+				float sw_gap  = (float)ui::px(3);
+				float sw_x    = value_x - sw_size * 3.0f - sw_gap * 2.0f - (float)ui::px(8);
+				float sw_y    = y + (float)ui::px(16);
+				ui::rounded_rect(
+					{ .x = sw_x, .y = sw_y, .width = sw_size, .height = sw_size },
+					(float)ui::px(2),
+					theme::preview_bg(ti)
+				);
+				ui::rounded_rect(
+					{ .x = sw_x + sw_size + sw_gap, .y = sw_y, .width = sw_size, .height = sw_size },
+					(float)ui::px(2),
+					theme::preview_surface(ti)
+				);
+				ui::rounded_rect(
+					{ .x = sw_x + (sw_size + sw_gap) * 2.0f, .y = sw_y, .width = sw_size, .height = sw_size },
+					(float)ui::px(2),
+					theme::preview_accent(ti)
+				);
+			}
+		}
 		RLColor value_color = settings_row_color(
 			row_state,
 			selected ? t.selection_text : t.panel_dim,
 			selected ? 4.5f : 3.2f
 		);
-		ui::text_draw(
-			font,
-			value_text.str_view(),
-			panel.x + panel.width - (float)ui::px(PADDING) - value_w,
-			y + (float)ui::px(6),
-			value_size,
-			value_color
-		);
+		ui::text_draw(font, value_show, value_x, y + (float)ui::px(6), value_size, value_color);
+		if (is_enum)
+		{
+			float icon_size = math::min(icons::icon_size(16), (float)ui::px(16));
+			icons::draw(
+				icons::IconKind.CHEVRON_DOWN,
+				{
+					.x = value_right + chevron_slot - icon_size,
+					.y = y + (row_height_for_value(row) - icon_size) * 0.5f,
+					.width = icon_size,
+					.height = icon_size,
+				},
+				value_color
+			);
+		}
 		value_text.free();
 	};
 }
@@ -1087,4 +1142,112 @@ fn void Panel.draw_command_row(
 			color
 		);
 	};
+}
+fn float row_height_for_value(Row row)
+{
+	return row_view_height(row.kind);
+}
+
+fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
+{
+	if (!self.dropdown_open) return;
+	String[] options = settings::setting_options(self.dropdown_id);
+	int count        = (int)options.len;
+	if (count == 0) return;
+	self.dropdown_clamp(count);
+	Rect popup           = self.dropdown_popup_rect(count);
+	Theme* t             = theme::current();
+	ui::PanelStyle style = ui::modal_style();
+	ui::panel_draw(popup, style);
+	float pad                  = (float)ui::px(DROPDOWN_PADDING);
+	float row_h                = self.dropdown_row_height();
+	int visible                = self.dropdown_visible(count);
+	RLVector2 mouse            = rl::get_mouse_position();
+	int hover                  = self.dropdown_row_at(mouse, popup, count);
+	ui::ListRowStyle row_style = ui::list_row_style();
+	rl::begin_scissor_mode(
+		(int)(popup.x + 2.0f),
+		(int)(popup.y + pad),
+		(int)(popup.width - 4.0f),
+		(int)((float)visible * row_h)
+	);
+	for (int slot = 0; slot < visible; slot++)
+	{
+		int index = self.dropdown_scroll + slot;
+		if (index < 0 || index >= count) break;
+		Rect row = {
+			.x = popup.x + 3.0f,
+			.y = popup.y + pad + (float)slot * row_h,
+			.width = popup.width - 6.0f,
+			.height = row_h,
+		};
+		bool selected          = index == self.dropdown_selected;
+		bool hovered           = index == hover && !selected;
+		ui::ControlState state = ui::control_state_from({ .hovered = hovered, .pressed = false, .selected = selected });
+		RLColor fill           = ui::list_row_fill(state, row_style);
+		if (fill[3] != 0) ui::row(row, fill);
+		RLColor text_color = theme::ensure_contrast(
+			selected ? t.selection_text : t.list_text,
+			selected ? t.panel_selected : t.panel_bg_alt,
+			4.5f
+		);
+		float x         = row.x + (float)ui::px(10);
+		float text_size = (float)ui::tpx(17);
+		if (self.dropdown_id == settings::SettingId.APP_THEME)
+		{
+			int ti = theme::index_of(options[(sz)index]);
+			if (ti >= 0)
+			{
+				float sw  = (float)ui::px(9);
+				float gap = (float)ui::px(3);
+				float sy  = row.y + (row_h - sw) * 0.5f;
+				ui::rounded_rect(
+					{ .x = x, .y = sy, .width = sw, .height = sw },
+					(float)ui::px(2),
+					theme::preview_bg(ti)
+				);
+				ui::rounded_rect(
+					{ .x = x + sw + gap, .y = sy, .width = sw, .height = sw },
+					(float)ui::px(2),
+					theme::preview_surface(ti)
+				);
+				ui::rounded_rect(
+					{ .x = x + (sw + gap) * 2.0f, .y = sy, .width = sw, .height = sw },
+					(float)ui::px(2),
+					theme::preview_accent(ti)
+				);
+				x += sw * 3.0f + gap * 2.0f + (float)ui::px(10);
+			}
+		}
+		String label = dropdown_option_label(self.dropdown_id, options[(sz)index]);
+		ui::text_draw_elided(
+			font,
+			label,
+			x,
+			row.y + (row_h - text_size) * 0.5f,
+			text_size,
+			row.x + row.width - x - (float)ui::px(10),
+			text_color
+		);
+	}
+	rl::end_scissor_mode();
+	if (count > visible)
+	{
+		Rect track = {
+			.x = popup.x + popup.width - (float)ui::px(5),
+			.y = popup.y + pad,
+			.width = (float)ui::px(3),
+			.height = (float)visible * row_h,
+		};
+		ui::draw_scrollbar(
+			track,
+			(float)count * row_h,
+			(float)visible * row_h,
+			(float)self.dropdown_scroll * row_h,
+			false,
+			t.editor_scrollbar,
+			t.panel_dim,
+			t.panel_text
+		);
+	}
 }

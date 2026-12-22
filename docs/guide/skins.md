@@ -1,6 +1,6 @@
 # Skins
 
-![Theme picker and live settings](../screenshots/settings.gif)
+![Theme dropdown and live settings](../screenshots/settings.gif)
 
 Yun can draw a PNG, JPG, JPEG, JFIF, GIF, or BMP image on each UI surface:
 the app background, cards, card titles, editors, closed cards, folders, folder

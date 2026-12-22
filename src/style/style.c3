@@ -68,6 +68,11 @@ fn float card_border_thickness(CardFrame* f, float base_px)
 	return base_px * px / zoom;
 }
 
+fn float title_rule_thickness(CardFrame* f, float base_px = 1.0f)
+{
+	return card_border_thickness(f, base_px);
+}
+
 fn float shadow_world_px(float px, float zoom)
 {
 	float z = zoom > 0.0f ? zoom : 1.0f;

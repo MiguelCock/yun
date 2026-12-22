@@ -1,6 +1,6 @@
 # Settings and keybindings
 
-![Theme picker and live settings](../screenshots/settings.gif)
+![Theme dropdown and live settings](../screenshots/settings.gif)
 
 Open Settings with `Ctrl+,`, the top-bar settings icon, or the command
 palette. Settings are grouped into General, Appearance, Editor, Canvas,
@@ -111,10 +111,20 @@ Bindings can also be written directly under `keymap`:
 
 ## Appearance
 
-Themes are built-in palettes; the theme picker (`Ctrl+Shift+T`) applies them
-live. UI scale, UI font, corner radius, and icon themes are under Appearance.
-File/language icon overrides can be placed in
-`<config dir>/yun/icons/<theme>/<name>.png`.
+Built-in themes are Yun Dark, Yun Light, Dracula, One Dark, Gruvbox
+(Dark, Darker, Light), Nord, Catppuccin (Mocha, Mocha Darker, Latte), Tokyo
+Night, Monokai, Solarized (Dark, Light), Kanagawa, Rose Pine, Everforest Dark,
+GitHub (Dark, Light), plus darker variants of the dark themes: `yun_dark`,
+`dracula`, `one_dark`, `gruvbox_dark`, `nord`, and `catppuccin_mocha` each have
+a `*_darker` palette.
+
+The **Theme** setting opens a scrollable dropdown with colour previews; `Enter`
+or click opens it, `Up`/`Down`, `PageUp`/`PageDown`, `Home`/`End`, and the mouse
+wheel navigate, `Enter` or click applies the highlighted theme live, and `Esc`
+cancels. Other enum settings use the same dropdown. `Ctrl+Shift+T` opens
+**Settings → Appearance** with the theme dropdown open. UI scale, UI font,
+corner radius, and icon themes are under Appearance. File/language icon
+overrides can be placed in `<config dir>/yun/icons/<theme>/<name>.png`.
 
 ## DPI
 

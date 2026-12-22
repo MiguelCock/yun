@@ -2,6 +2,7 @@ module yun::connections;
 
 import raylib6::rl;
 import std::collections::list;
+import std::collections::map;
 import std::core::dstring;
 import std::core::mem::alloc;
 import std::math;
@@ -15,6 +16,7 @@ import yun::input;
 import yun::language;
 import yun::project;
 import yun::symbols;
+import yun::text;
 import yun::theme;
 import yun::topbar;
 import yun::ui;
@@ -93,6 +95,28 @@ struct ConnectionDetailRow
 	usz column;
 }
 
+struct MemberCacheEntry
+{
+	String source_path;
+	String target_path;
+	String specifier;
+	String kind;
+	bool resolved;
+	usz line;
+	usz column;
+	usz source_length;
+	usz source_identity;
+	usz source_edits;
+	int symbols_revision;
+	connection_details::Details details;
+}
+
+struct ImporterBucket
+{
+	String target_path;
+	List{imports::ImporterRef} refs;
+}
+
 struct Connections
 {
 	Allocator allocator;
@@ -128,6 +152,12 @@ struct Connections
 	usz detail_length;
 	bool select_resolved;
 	List{SnippetCacheEntry} snippet_cache;
+	List{MemberCacheEntry} member_cache;
+	int member_cache_index_revision;
+	int member_cache_symbols_revision;
+	List{ImporterBucket} importer_buckets;
+	HashMap{String, int} importer_index;
+	int importer_revision;
 }
 
 fn void Connections.init(&self, Allocator allocator)
@@ -154,6 +184,12 @@ fn void Connections.init(&self, Allocator allocator)
 	self.detail_length = 0;
 	self.select_resolved = false;
 	self.snippet_cache.init(allocator);
+	self.member_cache.init(allocator);
+	self.member_cache_index_revision = -1;
+	self.member_cache_symbols_revision = -1;
+	self.importer_buckets.init(allocator);
+	self.importer_index.init(allocator);
+	self.importer_revision = -1;
 	self.last_focus = -2;
 	self.last_hover = false;
 	self.last_hover_source = -1;
@@ -189,8 +225,39 @@ fn void Connections.clear_snippet_cache(&self)
 	self.snippet_cache.clear();
 }
 
+fn void Connections.clear_member_cache(&self)
+{
+	for (sz i = 0; i < self.member_cache.len(); i++)
+	{
+		MemberCacheEntry* entry = self.member_cache.get_ref(i);
+		if (entry.source_path.len) entry.source_path.free(self.allocator);
+		if (entry.target_path.len) entry.target_path.free(self.allocator);
+		if (entry.specifier.len) entry.specifier.free(self.allocator);
+		if (entry.kind.len) entry.kind.free(self.allocator);
+		entry.details.destroy(self.allocator);
+	}
+	self.member_cache.clear();
+}
+
+fn void Connections.clear_importer_cache(&self)
+{
+	self.importer_index.clear();
+	for (sz i = 0; i < self.importer_buckets.len(); i++)
+	{
+		ImporterBucket* bucket = self.importer_buckets.get_ref(i);
+		if (bucket.target_path.len) bucket.target_path.free(self.allocator);
+		bucket.refs.free();
+	}
+	self.importer_buckets.clear();
+}
+
 fn void Connections.destroy(&self)
 {
+	self.clear_member_cache();
+	self.member_cache.free();
+	self.clear_importer_cache();
+	self.importer_buckets.free();
+	self.importer_index.free();
 	self.clear_snippet_cache();
 	self.snippet_cache.free();
 	self.clear_rows();
@@ -655,8 +722,74 @@ fn void add_member(
 	group_member_push(groups, allocator, member, title);
 }
 
-fn bool row_usage_summary(
-	Allocator allocator,
+struct ConnectionSourceState
+{
+	usz length;
+	usz identity;
+	usz edits;
+}
+
+fn ConnectionSourceState connection_source_state(project::Project* project, String path)
+{
+	int card = project.find_card(path);
+	if (card < 0 || !project.cards[card].buffer) return { };
+	PieceTable* buffer = project.cards[card].buffer;
+	return { .length = buffer.length(), .identity = buffer.identity, .edits = buffer.edit_count };
+}
+
+fn connection_details::Details* Connections.cached_member_details(
+	&self,
+	project::Project* project,
+	symbols::Symbols* symbols,
+	ConnectionMember member
+)
+{
+	ConnectionSourceState source = connection_source_state(project, member.path);
+	for (sz i = 0; i < self.member_cache.len(); i++)
+	{
+		MemberCacheEntry* entry = self.member_cache.get_ref(i);
+		if (entry.symbols_revision != symbols.revision) continue;
+		if (entry.source_length != source.length) continue;
+		if (entry.source_identity != source.identity) continue;
+		if (entry.source_edits != source.edits) continue;
+		if (entry.resolved != member.resolved) continue;
+		if (entry.line != member.line || entry.column != member.column) continue;
+		if (entry.source_path.compare_to(member.path) != 0) continue;
+		if (entry.target_path.compare_to(member.other) != 0) continue;
+		if (entry.specifier.compare_to(member.specifier) != 0) continue;
+		if (entry.kind.compare_to(member.kind) != 0) continue;
+		return &entry.details;
+	}
+	if (self.member_cache.len() >= 256) self.clear_member_cache();
+	MemberCacheEntry entry;
+	entry.source_path = member.path.len > 0 ? member.path.copy(self.allocator) : "";
+	entry.target_path = member.other.len > 0 ? member.other.copy(self.allocator) : "";
+	entry.specifier = member.specifier.len > 0 ? member.specifier.copy(self.allocator) : "";
+	entry.kind = member.kind.len > 0 ? member.kind.copy(self.allocator) : "";
+	entry.resolved = member.resolved;
+	entry.line = member.line;
+	entry.column = member.column;
+	entry.source_length = source.length;
+	entry.source_identity = source.identity;
+	entry.source_edits = source.edits;
+	entry.symbols_revision = symbols.revision;
+	entry.details.init(self.allocator);
+	entry.details.build(
+		self.allocator,
+		project,
+		symbols,
+		member.path,
+		member.resolved ? member.other : "",
+		member.line,
+		member.specifier,
+		member.kind
+	);
+	self.member_cache.push(entry);
+	return &self.member_cache.get_ref(self.member_cache.len() - 1).details;
+}
+
+fn bool Connections.row_usage_summary(
+	&self,
 	project::Project* project,
 	symbols::Symbols* symbols,
 	ConnectionRow* row,
@@ -666,35 +799,23 @@ fn bool row_usage_summary(
 )
 {
 	connection_details::Details aggregate;
-	aggregate.init(allocator);
+	aggregate.init(self.allocator);
 	for (sz i = 0; i < row.members.len(); i++)
 	{
-		ConnectionMember member = row.members.get(i);
-		connection_details::Details one;
-		one.init(allocator);
-		one.build(
-			allocator,
-			project,
-			symbols,
-			member.path,
-			member.resolved ? member.other : "",
-			member.line,
-			member.specifier,
-			member.kind
-		);
-		aggregate.merge_from(allocator, &one);
-		one.destroy(allocator);
+		ConnectionMember member             = row.members.get(i);
+		connection_details::Details* cached = self.cached_member_details(project, symbols, member);
+		if (cached) aggregate.merge_from(self.allocator, cached);
 	}
 	*out_symbols = (int)aggregate.symbols.len();
 	*out_usages = aggregate.total_usages;
 	*out_dependency = aggregate.is_file_dependency();
 	bool keep = aggregate.symbols.len() > 0 || aggregate.is_file_dependency();
-	aggregate.destroy(allocator);
+	aggregate.destroy(self.allocator);
 	return keep;
 }
 
-fn void filter_groups(
-	Allocator allocator,
+fn void Connections.filter_groups(
+	&self,
 	project::Project* project,
 	symbols::Symbols* symbols,
 	List{ConnectionRow}* groups
@@ -704,28 +825,28 @@ fn void filter_groups(
 	for (sz i = 0; i < groups.len(); i++)
 	{
 		ConnectionRow* row = groups.get_ref(i);
-		int symbol_count = 0;
-		int usage_count = 0;
-		bool dependency = false;
-		bool keep = row_usage_summary(allocator, project, symbols, row, &symbol_count, &usage_count, &dependency);
+		int symbol_count   = 0;
+		int usage_count    = 0;
+		bool dependency    = false;
+		bool keep          = self.row_usage_summary(project, symbols, row, &symbol_count, &usage_count, &dependency);
 		if (!keep)
 		{
-			if (row.title.len) row.title.free(allocator);
-			if (row.subtitle.len) row.subtitle.free(allocator);
+			if (row.title.len) row.title.free(self.allocator);
+			if (row.subtitle.len) row.subtitle.free(self.allocator);
 			row.members.free();
 			continue;
 		}
 		String subtitle = "";
 		if (dependency && symbol_count == 0)
 		{
-			subtitle = "file / asset dependency".copy(allocator);
+			subtitle = "file / asset dependency".copy(self.allocator);
 		}
 		else
 		{
 			String symbols_word = symbol_count == 1 ? "symbol" : "symbols";
 			String usages_word  = usage_count == 1 ? "usage" : "usages";
 			subtitle = string::format(
-				allocator,
+				self.allocator,
 				"%d %s, %d %s",
 				(long)symbol_count,
 				symbols_word,
@@ -733,7 +854,7 @@ fn void filter_groups(
 				usages_word
 			);
 		}
-		if (row.subtitle.len) row.subtitle.free(allocator);
+		if (row.subtitle.len) row.subtitle.free(self.allocator);
 		row.subtitle = subtitle;
 		if (write != i)
 		{
@@ -742,6 +863,52 @@ fn void filter_groups(
 		write++;
 	}
 	groups.size = write;
+}
+
+fn void Connections.ensure_importer_buckets(&self, imports::ImportIndex* index)
+{
+	if (self.importer_revision == index.revision) return;
+	self.clear_importer_cache();
+	self.importer_revision = index.revision;
+	for (sz i = 0; i < index.files.len(); i++)
+	{
+		imports::CardImports file = index.files.get(i);
+		for (sz r = 0; r < file.imports.len(); r++)
+		{
+			ImportRef ref = file.imports.get(r);
+			if (!ref.resolved || ref.target_path.len == 0) continue;
+			int*? found      =  self.importer_index.get_ref(ref.target_path);
+			int bucket_index = -1;
+			if (catch err = found)
+			{
+				ImporterBucket bucket;
+				bucket.target_path = ref.target_path.copy(self.allocator);
+				bucket.refs.init(self.allocator);
+				self.importer_buckets.push(bucket);
+				bucket_index = (int)self.importer_buckets.len() - 1;
+				self.importer_index.set(ref.target_path, bucket_index);
+			}
+			else
+			{
+				bucket_index = *found;
+			}
+			if (bucket_index >= 0 && bucket_index < (int)self.importer_buckets.len())
+			{
+				ImporterBucket* bucket = self.importer_buckets.get_ref((sz)bucket_index);
+				bucket.refs.push({ .file = (int)i, .ref = (usz)r });
+			}
+		}
+	}
+}
+
+fn List{imports::ImporterRef}* Connections.importers_for(&self, imports::ImportIndex* index, String target_path)
+{
+	self.ensure_importer_buckets(index);
+	int*? found = self.importer_index.get_ref(target_path);
+	if (catch err = found) return null;
+	if (*found < 0 || *found >= (int)self.importer_buckets.len()) return null;
+	ImporterBucket* bucket = self.importer_buckets.get_ref((sz)*found);
+	return &bucket.refs;
 }
 
 fn void Connections.append_section(&self, String title, bool incoming, List{ConnectionRow}* groups)
@@ -806,11 +973,16 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 		selected_incoming = selected_row.incoming;
 	}
 
+	if (self.member_cache_index_revision != index.revision || self.member_cache_symbols_revision != symbols.revision)
+	{
+		self.clear_member_cache();
+		self.member_cache_index_revision = index.revision;
+		self.member_cache_symbols_revision = symbols.revision;
+	}
 	self.clear_rows();
 	self.details.clear(self.allocator);
 	self.detail_rows.clear();
 	self.hits.clear();
-	self.clear_snippet_cache();
 	self.detail_row = -1;
 	self.detail_hover = -1;
 	self.detail_dirty = true;
@@ -881,11 +1053,9 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 			ImportRef ref = refs[i];
 			add_member(self.allocator, project, index, &outgoing, false, active_path, ref.target_path, ref);
 		}
-		@pool()
+		List{imports::ImporterRef}* importers = self.importers_for(index, active_path);
+		if (importers)
 		{
-			List{ImporterRef} importers;
-			importers.init(tmem);
-			index.importers_of(active_path, &importers);
 			for (sz i = 0; i < importers.len(); i++)
 			{
 				ImporterRef importer = importers.get(i);
@@ -895,11 +1065,11 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 				ImportRef ref = file.imports[(sz)importer.ref];
 				add_member(self.allocator, project, index, &incoming, true, file.path, active_path, ref);
 			}
-		};
+		}
 	}
 
-	filter_groups(self.allocator, project, symbols, &outgoing);
-	filter_groups(self.allocator, project, symbols, &incoming);
+	self.filter_groups(project, symbols, &outgoing);
+	self.filter_groups(project, symbols, &incoming);
 	self.append_section("Imported / modules used", false, &outgoing);
 	self.append_section("Importing / used by", true, &incoming);
 	outgoing.free();
@@ -1143,7 +1313,6 @@ fn void Connections.ensure_details(&self, project::Project* project, symbols::Sy
 			self.details.clear(self.allocator);
 			self.detail_rows.clear();
 			self.hits.clear();
-			self.clear_snippet_cache();
 			self.detail_row = -1;
 			self.detail_selected = -1;
 			self.detail_hover = -1;
@@ -1159,7 +1328,6 @@ fn void Connections.ensure_details(&self, project::Project* project, symbols::Sy
 	self.details.clear(self.allocator);
 	self.detail_rows.clear();
 	self.hits.clear();
-	self.clear_snippet_cache();
 	self.detail_row = self.selected;
 	self.detail_hover = -1;
 	self.detail_dirty = false;
@@ -1169,21 +1337,9 @@ fn void Connections.ensure_details(&self, project::Project* project, symbols::Sy
 	ConnectionRow row = self.rows.get((sz)self.selected);
 	for (sz i = 0; i < row.members.len(); i++)
 	{
-		ConnectionMember member = row.members.get(i);
-		connection_details::Details one;
-		one.init(self.allocator);
-		one.build(
-			self.allocator,
-			project,
-			symbols,
-			member.path,
-			member.resolved ? member.other : "",
-			member.line,
-			member.specifier,
-			member.kind
-		);
-		self.details.merge_from(self.allocator, &one);
-		one.destroy(self.allocator);
+		ConnectionMember member             = row.members.get(i);
+		connection_details::Details* cached = self.cached_member_details(project, symbols, member);
+		if (cached) self.details.merge_from(self.allocator, cached);
 	}
 	self.rebuild_detail_rows();
 	self.clamp_detail_scroll();

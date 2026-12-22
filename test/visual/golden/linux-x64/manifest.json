@@ -70,6 +70,9 @@
     { "name": "color-tags", "index": 62, "image": "color-tags.png", "snapshot": "snapshots/color-tags.json" },
     { "name": "explorer", "index": 63, "image": "explorer.png", "snapshot": "snapshots/explorer.json" },
     { "name": "folded-code", "index": 64, "image": "folded-code.png", "snapshot": "snapshots/folded-code.json" },
-    { "name": "arrows-overlay", "index": 65, "image": "arrows-overlay.png", "snapshot": "snapshots/arrows-overlay.json" }
+    { "name": "arrows-overlay", "index": 65, "image": "arrows-overlay.png", "snapshot": "snapshots/arrows-overlay.json" },
+    { "name": "theme-dropdown", "index": 66, "image": "theme-dropdown.png", "snapshot": "snapshots/theme-dropdown.json" },
+    { "name": "far-zoom-icons", "index": 67, "image": "far-zoom-icons.png", "snapshot": "snapshots/far-zoom-icons.json" },
+    { "name": "editing-ring-clip", "index": 68, "image": "editing-ring-clip.png", "snapshot": "snapshots/editing-ring-clip.json" }
   ]
 }

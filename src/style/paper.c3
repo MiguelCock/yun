@@ -261,12 +261,13 @@ fn void paper_card_frame(CardFrame* f)
 			);
 		}
 	}
+	float rule_h = title_rule_thickness(f, 2.0f);
 	rl::draw_rectangle_rec(
 		{
 			.x = f.rect.x,
-			.y = f.title.y + f.title.height - 2.0f * f.px,
+			.y = f.title.y + f.title.height - rule_h,
 			.width = f.rect.width,
-			.height = 2.0f * f.px,
+			.height = rule_h,
 		},
 		theme::with_alpha(look.ornament, 215)
 	);

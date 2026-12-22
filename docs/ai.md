@@ -869,7 +869,8 @@ states are unchanged); the #548 panel states follow at indices 54-56, #580 adds
 `ai-slash-menu`/`ai-context-menu`/`ai-focus-resize` at indices 57-59, #592 adds
 `ai-model-picker` at index 60, #591 adds `ai-rich-transcript` at index 61,
 and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
-`arrows-overlay` at indices 62-65 for 66 states total.
+`arrows-overlay` at indices 62-65, and the UI refinements `theme-dropdown`,
+`far-zoom-icons`, and `editing-ring-clip` at indices 66-68 for 69 states total.
 `test/ai_inline_test.c3` covers skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
 toggles, command rebinding, Tab/Esc/Ctrl+Right/word accept, selection replace,
@@ -1502,7 +1503,7 @@ Implemented by #580:
   update and focused-panel frames, preserves saved focus rect/camera/target, and
   restores full focus layout when the panel closes.
 - #580 tests/visual/fixture/docs: `ai-slash-menu`/`ai-context-menu`/
-  `ai-focus-resize` visual states (indices 57-59; 66 total with `ai-model-picker` at index 60 and `ai-rich-transcript` at index 61), `ai_panel` snapshot
+  `ai-focus-resize` visual states (indices 57-59; 69 total with `ai-model-picker` at index 60 and `ai-rich-transcript` at index 61), `ai_panel` snapshot
   fields (`slash_open`, `chooser_open`, `context_menu_open`, `renaming`,
   `model`, `variant`), extended `test/input/ai_panel.input` with fake ACP agent
   (`test/input/ai_panel_fixture/bin/fake-acp`) exercising config options,
@@ -1528,7 +1529,8 @@ Implemented by #588:
   parsing; added large-list regression coverage plus eager-session/new-thread/
   mode-selector tests, updated deterministic `ai_panel.input` fixture with an
   `opencode acp` shim, docs, and AI visual goldens (62 states at that point with `ai-model-picker`
-  and `ai-rich-transcript`; 66 states with the later #602 feature states).
+  and `ai-rich-transcript`; 66 states with the later #602 feature states, then
+  69 with the theme-dropdown/far-zoom-icons/editing-ring-clip states).
 
 Implemented by #592:
 
@@ -1556,7 +1558,7 @@ Implemented by #591:
   are drawn; copy transcript strips SGR to readable plain text. Incomplete
   streaming fences degrade to code blocks; dangerous links are blocked both at
   ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
-  renderer tests, `ai-rich-transcript` visual state (index 61; 66 total),
+  renderer tests, `ai-rich-transcript` visual state (index 61; 69 total),
   rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
   script playback; updated docs/counts.
 
@@ -1732,7 +1734,7 @@ Not implemented yet (remaining follow-ups):
   `configOptions` (model/effort/mode), `available_commands_update`, and
   `session/set_config_option` responses so the extended script covers Agent
   config selectors/choosers and slash/context menus end to end.
-- `test/visual_suite_test.c3` (#547/#548/#580/#591/#592): asserts 66 visual states
+- `test/visual_suite_test.c3` (#547/#548/#580/#591/#592): asserts 69 visual states
   including `ai-ghost` (index 53), `ai-chat-streaming`, `ai-permission`,
   `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and `ai-focus-resize`;
   snapshot JSON validates `overlays.ai_panel`, every `ai_panel` object field

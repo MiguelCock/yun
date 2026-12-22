@@ -1098,19 +1098,9 @@ fn void run_command(commands::CommandId id, App* app)
 			}
 		case commands::CommandId.SELECT_THEME:
 			{
-				RLVector2 center = {
-					(float)rl::get_screen_width() / 2.0f,
-					(float)rl::get_screen_height() / 2.0f,
-				};
 				close_overlays(app);
-				@pool()
-				{
-					String[32] labels;
-					int n = theme::count();
-					if (n > 32) n = 32;
-					for (int i = 0; i < n; i++) labels[i] = theme::label(i);
-					app.theme_menu.open_at(center, labels[0:n]);
-				};
+				app.settings_panel.show_page(settings::SettingPage.APPEARANCE);
+				app.settings_panel.open_theme_dropdown(app.config);
 				return;
 			}
 		case commands::CommandId.SEARCH_PROJECT:

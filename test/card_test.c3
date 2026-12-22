@@ -743,3 +743,33 @@ fn void test_closed_card_fold_geometry_and_lod_consistency()
 		}
 	};
 }
+fn void test_card_title_hides_label_and_centers_icon_in_body_at_far_zoom()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		Rect content           = { .x = 10.0f, .y = 20.0f, .width = 320.0f, .height = 34.0f };
+		CardTitleLayout layout = card_title_layout_in_rect(content, false, false, false, ' ', 0.0f, 0.0f, 1.0f);
+		assert(layout.label_visible && layout.label.width > 0.0f);
+		assert(card_title_show_label(layout, 1.0f));
+		assert(!card_title_show_label(layout, 0.25f));
+
+		Rect card  = { .x = 10.0f, .y = 20.0f, .width = 320.0f, .height = 220.0f };
+		Rect title = card_title_rect(card);
+		Rect area  = card_body_icon_area(card, title);
+		assert(area.x == card.x && area.width == card.width);
+		assert(area.y == title.y + title.height);
+		assert(area.height == card.height - title.height);
+
+		Rect narrow           = { .x = 0.0f, .y = 0.0f, .width = 42.0f, .height = 34.0f };
+		CardTitleLayout tight = card_title_layout_in_rect(narrow, false, false, false, ' ', 0.0f, 0.0f, 1.0f);
+		assert(!card_title_show_label(tight, 0.25f));
+		Rect tight_area = card_body_icon_area(narrow, card_title_rect(narrow));
+		assert(tight_area.width == narrow.width && tight_area.height == 0.0f);
+		assert(tight_area.x >= narrow.x - 0.001f);
+		assert(tight_area.x + tight_area.width <= narrow.x + narrow.width + 0.001f);
+	};
+}

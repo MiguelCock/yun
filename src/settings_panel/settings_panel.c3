@@ -7,6 +7,7 @@ import std::io::path;
 import std::math;
 import yun::commands;
 import yun::config;
+import yun::theme;
 import yun::image_picker;
 import yun::input;
 import yun::keymap;
@@ -39,6 +40,10 @@ const float SKIN_CLOSED_STEP     = 4.0f;
 const float SKIN_OPACITY_STEP    = 0.05f;
 const float SKIN_SPEED_STEP      = 0.1f;
 const float SKIN_FPS_STEP        = 1.0f;
+const int DROPDOWN_ROW_HEIGHT    = 28;
+const int DROPDOWN_MAX_VISIBLE   = 9;
+const int DROPDOWN_PADDING       = 4;
+const int DROPDOWN_WIDTH         = 280;
 
 enum RowKind : int
 {
@@ -159,6 +164,10 @@ struct Panel
 	int skin_edit_len;
 	SkinItem skin_edit_item;
 	image_picker::ImagePicker image_picker;
+	bool dropdown_open;
+	settings::SettingId dropdown_id;
+	int dropdown_selected;
+	int dropdown_scroll;
 }
 
 fn bool matches(String section, String label, String key, String description, String query)
@@ -264,12 +273,265 @@ fn void Panel.init(&self, Allocator allocator)
 	self.skin_edit_buf[0] = 0;
 	self.skin_edit_item = SkinItem.PRESET;
 	self.image_picker.init(allocator);
+	self.dropdown_open = false;
+	self.dropdown_id = settings::SettingId.APP_THEME;
+	self.dropdown_selected = 0;
+	self.dropdown_scroll = 0;
 }
 
 fn void Panel.destroy(&self)
 {
 	self.image_picker.destroy();
 	self.rows.free();
+}
+
+fn String dropdown_option_label(settings::SettingId id, String option)
+{
+	if (id == settings::SettingId.APP_THEME) return theme::label_for_name(option);
+	return option;
+}
+
+fn int dropdown_option_index(settings::SettingId id, String[] options, String current)
+{
+	if (id == settings::SettingId.APP_THEME)
+	{
+		int ti = theme::index_by_name(current);
+		if (ti >= 0)
+		{
+			String canonical = theme::name(ti);
+			for (usz i = 0; i < options.len; i++)
+			{
+				if (options[i].compare_to(canonical) == 0) return (int)i;
+			}
+		}
+	}
+	for (usz i = 0; i < options.len; i++)
+	{
+		if (options[i].compare_to(current) == 0) return (int)i;
+	}
+	return -1;
+}
+
+fn float Panel.dropdown_row_height(&self)
+{
+	return (float)ui::px(DROPDOWN_ROW_HEIGHT);
+}
+
+fn int Panel.dropdown_visible(&self, int option_count)
+{
+	int visible = option_count < DROPDOWN_MAX_VISIBLE ? option_count : DROPDOWN_MAX_VISIBLE;
+	return visible < 1 ? 1 : visible;
+}
+
+fn void Panel.dropdown_clamp(&self, int option_count)
+{
+	if (option_count <= 0)
+	{
+		self.dropdown_selected = 0;
+		self.dropdown_scroll = 0;
+		return;
+	}
+	if (self.dropdown_selected < 0) self.dropdown_selected = 0;
+	if (self.dropdown_selected >= option_count) self.dropdown_selected = option_count - 1;
+	int visible    = self.dropdown_visible(option_count);
+	int max_scroll = option_count - visible;
+	if (max_scroll < 0) max_scroll = 0;
+	if (self.dropdown_selected < self.dropdown_scroll) self.dropdown_scroll = self.dropdown_selected;
+	if (self.dropdown_selected >= self.dropdown_scroll + visible)
+	{
+		self.dropdown_scroll = self.dropdown_selected - visible + 1;
+	}
+	if (self.dropdown_scroll < 0) self.dropdown_scroll = 0;
+	if (self.dropdown_scroll > max_scroll) self.dropdown_scroll = max_scroll;
+}
+
+fn Rect Panel.setting_row_screen_rect(&self, int index)
+{
+	if (index < 0 || index >= (int)self.rows.len()) return { };
+	Rect panel = self.panel_rect();
+	Row row    = self.rows[index];
+	return {
+		.x = panel.x + (float)ui::px(PADDING),
+		.y = self.list_top() + row.grid_y - self.scroll_px,
+		.width = panel.width - (float)ui::px(PADDING * 2),
+		.height = row_view_height(row.kind),
+	};
+}
+
+fn Rect Panel.dropdown_popup_rect(&self, int option_count)
+{
+	Rect panel   = self.panel_rect();
+	Rect anchor  = self.setting_row_screen_rect(self.selected);
+	int visible  = self.dropdown_visible(option_count);
+	float row_h  = self.dropdown_row_height();
+	float height = (float)visible * row_h + (float)ui::px(DROPDOWN_PADDING * 2);
+	float width  = (float)ui::px(DROPDOWN_WIDTH);
+	float x      = panel.x + panel.width - (float)ui::px(PADDING) - width;
+	float y      = anchor.y + anchor.height + (float)ui::px(3);
+	if (y + height > panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT))
+	{
+		y = anchor.y - height - (float)ui::px(3);
+	}
+	float sw = (float)rl::get_screen_width();
+	float sh = (float)rl::get_screen_height();
+	if (x < (float)ui::px(8)) x = (float)ui::px(8);
+	if (x + width > sw - (float)ui::px(8)) x = sw - width - (float)ui::px(8);
+	if (y < (float)ui::px(8)) y = (float)ui::px(8);
+	if (y + height > sh - (float)ui::px(8)) y = sh - height - (float)ui::px(8);
+	return { .x = x, .y = y, .width = width, .height = height };
+}
+
+fn int Panel.dropdown_row_at(&self, RLVector2 mouse, Rect popup, int option_count)
+{
+	float pad   = (float)ui::px(DROPDOWN_PADDING);
+	float row_h = self.dropdown_row_height();
+	if (mouse[0] < popup.x || mouse[0] > popup.x + popup.width) return -1;
+	float rel = mouse[1] - popup.y - pad;
+	if (rel < 0.0f) return -1;
+	int visible_slot = (int)(rel / row_h);
+	int visible      = self.dropdown_visible(option_count);
+	if (visible_slot < 0 || visible_slot >= visible) return -1;
+	int index = self.dropdown_scroll + visible_slot;
+	if (index < 0 || index >= option_count) return -1;
+	return index;
+}
+
+fn void Panel.open_dropdown(&self, config::Config* config, int row_index)
+{
+	if (row_index < 0 || row_index >= (int)self.rows.len()) return;
+	Row row = self.rows[row_index];
+	if (row.kind != RowKind.SETTING) return;
+	if (settings::spec(row.setting).kind != settings::SettingKind.ENUM) return;
+	String[] options = settings::setting_options(row.setting);
+	if (options.len == 0) return;
+	self.dropdown_open = true;
+	self.dropdown_id = row.setting;
+	String current = config.settings.get_string(row.setting);
+	int found      = dropdown_option_index(row.setting, options, current);
+	self.dropdown_selected = found >= 0 ? found : 0;
+	self.dropdown_scroll = 0;
+	self.dropdown_clamp((int)options.len);
+}
+
+fn void Panel.open_theme_dropdown(&self, config::Config* config)
+{
+	for (int i = 0; i < (int)self.rows.len(); i++)
+	{
+		if (self.rows[i].kind != RowKind.SETTING) continue;
+		if (self.rows[i].setting != settings::SettingId.APP_THEME) continue;
+		self.selected = i;
+		self.clamp_scroll();
+		self.open_dropdown(config, i);
+		return;
+	}
+}
+
+fn void Panel.accept_dropdown(&self, config::Config* config, bool project_open, String project_root)
+{
+	if (!self.dropdown_open) return;
+	String[] options = settings::setting_options(self.dropdown_id);
+	if (self.dropdown_selected < 0 || self.dropdown_selected >= (int)options.len) return;
+	settings::SettingId id       = self.dropdown_id;
+	settings::SettingLayer layer = self.setting_layer(id);
+	String value                 = options[(sz)self.dropdown_selected];
+	config.settings.set_string(id, value, layer);
+	self.persist_layer(config, layer, project_open, project_root);
+	self.dropdown_open = false;
+}
+
+fn void Panel.update_dropdown(
+	&self,
+	keymap::Keymap* keymap,
+	config::Config* config,
+	bool project_open,
+	String project_root
+)
+{
+	String[] options = settings::setting_options(self.dropdown_id);
+	int count        = (int)options.len;
+	if (count == 0)
+	{
+		self.dropdown_open = false;
+		return;
+	}
+	self.dropdown_clamp(count);
+	Rect popup      = self.dropdown_popup_rect(count);
+	RLVector2 mouse = input::mouse_position();
+	if (input::key_pressed(
+		rl::RLKeyboardKey.ESCAPE
+	) || keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_SETTINGS))
+	{
+		self.dropdown_open = false;
+		return;
+	}
+	if (keymap.pressed_repeat((int)commands::CommandId.LIST_UP, commands::CTX_SETTINGS))
+	{
+		self.dropdown_selected = (self.dropdown_selected + count - 1) % count;
+		self.dropdown_clamp(count);
+	}
+	if (keymap.pressed_repeat((int)commands::CommandId.LIST_DOWN, commands::CTX_SETTINGS))
+	{
+		self.dropdown_selected = (self.dropdown_selected + 1) % count;
+		self.dropdown_clamp(count);
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.PAGE_UP))
+	{
+		self.dropdown_selected -= self.dropdown_visible(count);
+		self.dropdown_clamp(count);
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.PAGE_DOWN))
+	{
+		self.dropdown_selected += self.dropdown_visible(count);
+		self.dropdown_clamp(count);
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.HOME))
+	{
+		self.dropdown_selected = 0;
+		self.dropdown_clamp(count);
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.END))
+	{
+		self.dropdown_selected = count - 1;
+		self.dropdown_clamp(count);
+	}
+	if (keymap.pressed(
+		(int)commands::CommandId.LIST_ACCEPT,
+		commands::CTX_SETTINGS
+	) || input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	{
+		self.accept_dropdown(config, project_open, project_root);
+		return;
+	}
+	float wheel = input::mouse_wheel_move();
+	if (wheel != 0.0f && ui::pointer_in(popup, mouse))
+	{
+		int notches    = (int)wheel;
+		int visible    = self.dropdown_visible(count);
+		int max_scroll = count - visible;
+		if (max_scroll < 0) max_scroll = 0;
+		self.dropdown_scroll -= notches * 3;
+		if (self.dropdown_scroll < 0) self.dropdown_scroll = 0;
+		if (self.dropdown_scroll > max_scroll) self.dropdown_scroll = max_scroll;
+		if (self.dropdown_selected < self.dropdown_scroll) self.dropdown_selected = self.dropdown_scroll;
+		if (self.dropdown_selected >= self.dropdown_scroll + visible)
+		{
+			self.dropdown_selected = self.dropdown_scroll + visible - 1;
+		}
+	}
+	int hover = self.dropdown_row_at(mouse, popup, count);
+	if (hover >= 0) self.dropdown_selected = hover;
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+	{
+		if (hover >= 0)
+		{
+			self.dropdown_selected = hover;
+			self.accept_dropdown(config, project_open, project_root);
+		}
+		else
+		{
+			self.dropdown_open = false;
+		}
+	}
 }
 
 fn void Panel.show_page(&self, settings::SettingPage page)
@@ -297,6 +559,9 @@ fn void Panel.show(&self)
 	self.skin_edit_len = 0;
 	self.skin_edit_buf[0] = 0;
 	self.image_picker.cancel();
+	self.dropdown_open = false;
+	self.dropdown_selected = 0;
+	self.dropdown_scroll = 0;
 	self.rebuild();
 	if (self.selected_row() < 0) self.move_selection(1);
 }
@@ -314,6 +579,7 @@ fn void Panel.close(&self)
 	self.capturing = false;
 	self.skin_editing = false;
 	self.image_picker.cancel();
+	self.dropdown_open = false;
 }
 
 fn String Panel.query_view(&self)
@@ -1701,7 +1967,7 @@ fn void Panel.activate_setting(&self, config::Config* config, bool project_open,
 		case settings::SettingKind.BOOL:
 			self.change_selected(config, 1, project_open, project_root);
 		case settings::SettingKind.ENUM:
-			self.change_selected(config, 1, project_open, project_root);
+			self.open_dropdown(config, index);
 		default:
 			break;
 	}
@@ -2163,6 +2429,13 @@ fn void Panel.update(
 	}
 
 	if (!project_open && self.scope == settings::SettingLayer.PROJECT) self.scope = settings::SettingLayer.GLOBAL;
+
+	if (self.dropdown_open)
+	{
+		self.consumed = true;
+		self.update_dropdown(keymap, config, project_open, project_root);
+		return;
+	}
 
 	if (self.image_picker.open)
 	{
@@ -2647,7 +2920,14 @@ fn void Panel.update(
 					switch (self.rows[row].kind)
 					{
 						case RowKind.SETTING:
-							self.change_selected(config, 1, project_open, project_root);
+							if (settings::spec(self.rows[row].setting).kind == settings::SettingKind.ENUM)
+							{
+								self.open_dropdown(config, row);
+							}
+							else
+							{
+								self.change_selected(config, 1, project_open, project_root);
+							}
 						case RowKind.COMMAND:
 							self.start_capture(self.rows[row].command);
 						case RowKind.ACTION:
