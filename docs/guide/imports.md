@@ -23,12 +23,16 @@ through four states:
 - **Off** — no arrows.
 - **Related** — arrows touching the selected, focused, or hovered card only
   (default).
-- **All** — every resolved file-to-file arrow, drawn beneath cards.
+- **All** — every resolved file-to-file arrow, drawn beneath cards except the
+  selected/focused card's related arrows, which render above neighboring cards.
 - **All on top** — every resolved file-to-file arrow, drawn above cards and
   folders.
 
-The button uses a muted, accent, or warning tint (All and All on top share the
-warning tint). The same
+Related arrows for the selected, focused, or hovered card render above
+neighboring cards and folder fronts in **Related** and **All** modes, so a
+selected document's connections stay visible even when another card overlaps
+their route. The button uses a muted, accent, or warning tint (All and All on
+top share the warning tint). The same
 states map onto the `arrows.enabled`, `arrows.related_only`, and
 `arrows.draw_on_top` settings, so they persist across restarts. Closed cards
 use their effective closed bounds for arrow endpoints.
@@ -50,11 +54,34 @@ Resolution is language-aware and uses the nearest module root. For example:
 - Slang: `#include`, quoted imports, and dotted module imports
   (`util.math` → `util/math.slang`).
 - WGSL: no `#include` support or import query, so no imports are extracted.
-- TypeScript/JavaScript: relative paths, index files, `baseUrl`/`paths`.
-- Go: module prefix from `go.mod`.
-- Rust: `mod` files and crate paths.
-- Python, Ruby, PHP, Java, Kotlin, Scala, C#, Lua, and others: conventional
-  source roots and manifest mappings.
+- TypeScript/JavaScript/TSX: relative paths (including `../`), directory index
+  files, `baseUrl`/`paths` aliases, `require()`, dynamic `import()`, template
+  specifiers, side-effect/`export ... from` imports, and `import = require`.
+- Go: module prefix boundary from `go.mod`, raw/interpreted imports, and all
+  project `.go` package files in the target directory.
+- Rust: file `mod` declarations (inline modules excluded), crate/self/super
+  relative paths, grouped `use` trees, and aliases.
+- Python: dotted modules, relative imports (including `from . import name`),
+  and package `__init__` fallback.
+- HTML: `src`/`href` attributes (quoted, unquoted, case-insensitive, relative
+  and root-relative); CSS/Sass/SCSS/Less `@import`, `url(...)`, `@use`, and
+  `@forward`; Bash `source`/`.`; Lua `require`/`dofile`/`loadfile` with dotted
+  names and long-bracket strings; Ruby/`require_relative`/`load`; R `source`;
+  Julia `include`/`using`/`import` paths; Elixir multi-alias, import, require,
+  and use forms; Dart `import`/`export`/conditional/deferred/`part` directives
+  and raw strings; Java/Kotlin/Scala/C# single, wildcard, selector, alias,
+  `global::`, and namespace forms; PHP `use`/group/`require`/`include` and
+  `_once` forms; Haskell `hs-source-dirs` lists; Erlang includes with
+  `include_lib` kept external. Relative paths are normalized (`.`/`..`) before
+  lookup, and non-import calls/attributes are filtered out of extraction.
+- Odin/V package directories, Nim multi-imports/includes, SCSS partials and
+  index files, and stale/external manifest entries follow the same normalized
+  candidate rules.
+
+The automated per-language extraction/resolution matrix lives in
+`test/imports_languages_test.c3` and `test/imports_fixtures_test.c3`, with a
+full scan/resolve/edge pipeline test covering C3, Odin, Go, Rust, and JS-style
+projects.
 
 See the [technical import reference](../imports.md) for the per-language
 resolution table, manifest readers, and extension point.

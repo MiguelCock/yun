@@ -98,6 +98,8 @@ fn int main(String[] args)
 
 	s.connections.init(mem);
 
+	s.explorer.init(mem);
+
 	s.settings_panel.init(mem);
 
 	s.search.init(mem);
@@ -176,6 +178,7 @@ fn int main(String[] args)
 	defer s.vim_cmd.destroy();
 	defer s.problems.destroy();
 	defer s.connections.destroy();
+	defer s.explorer.destroy();
 	defer completion::completion_destroy();
 	defer s.project.destroy();
 	defer s.mods.destroy();

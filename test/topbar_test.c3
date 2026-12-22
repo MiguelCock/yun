@@ -13,11 +13,14 @@ fn void test_command_icons()
 	assert(icon_for_command(commands::CommandId.TOGGLE_SCM) == icons::IconKind.GIT);
 	assert(icon_for_command(commands::CommandId.TOGGLE_CONSOLE) == icons::IconKind.CONSOLE);
 	assert(icon_for_command(commands::CommandId.TOGGLE_CONNECTIONS) == icons::IconKind.CONNECTIONS);
+	assert(icon_for_command(commands::CommandId.TOGGLE_EXPLORER) == icons::IconKind.EXPLORER);
 	assert(icon_for_command(commands::CommandId.TOGGLE_SETTINGS) == icons::IconKind.SETTINGS);
 	assert(icon_for_command(commands::CommandId.AI_TOGGLE_PANEL) == icons::IconKind.AI);
-	assert(!command_toggled(commands::CommandId.AI_TOGGLE_PANEL, false));
-	assert(command_toggled(commands::CommandId.AI_TOGGLE_PANEL, true));
-	assert(!command_toggled(commands::CommandId.TOGGLE_SETTINGS, true));
+	assert(!command_toggled(commands::CommandId.AI_TOGGLE_PANEL, false, false));
+	assert(command_toggled(commands::CommandId.AI_TOGGLE_PANEL, true, false));
+	assert(!command_toggled(commands::CommandId.TOGGLE_SETTINGS, true, false));
+	assert(command_toggled(commands::CommandId.TOGGLE_EXPLORER, false, true));
+	assert(!command_toggled(commands::CommandId.TOGGLE_EXPLORER, false, false));
 }
 
 fn void test_bar_rects()
@@ -73,7 +76,7 @@ fn void test_button_rects()
 	Rect expanded = bar.button_rect_for(TopBarPosition.TOP, 0, 1000.0f, 800.0f);
 	assert(expanded.width == BUTTON_WIDTH);
 	usz count = commands::bar_command_count();
-	assert(count == 10);
+	assert(count == 11);
 	Rect settings = bar.button_rect_for(TopBarPosition.TOP, count - 2, 1000.0f, 800.0f);
 	assert(settings.width == ICON_BUTTON_WIDTH);
 	assert(settings.x > b.x);
@@ -175,7 +178,7 @@ fn void test_agents_button_layout_hit_and_activate()
 		true,
 		false,
 		false,
-		command_toggled(commands::CommandId.AI_TOGGLE_PANEL, true)
+		command_toggled(commands::CommandId.AI_TOGGLE_PANEL, true, false)
 	);
 	assert(toggled == ui::ControlState.TOGGLED);
 	ui::ControlState normal = ui::control_state_full(
@@ -185,7 +188,7 @@ fn void test_agents_button_layout_hit_and_activate()
 		true,
 		false,
 		false,
-		command_toggled(commands::CommandId.AI_TOGGLE_PANEL, false)
+		command_toggled(commands::CommandId.AI_TOGGLE_PANEL, false, false)
 	);
 	assert(normal == ui::ControlState.NORMAL);
 	assert(ui::button_text_color(toggled, style)[0] == style.selected_text[0]);
@@ -931,7 +934,7 @@ fn void test_horizontal_buttons_fit_narrow_bars_and_expansion()
 
 	Rect[MAX_BAR_SLOTS] rects;
 	usz count = commands::bar_command_count();
-	assert(count == 10 && count <= rects.len);
+	assert(count == 11 && count <= rects.len);
 	for (usz i = 0; i < count; i++)
 	{
 		rects[i] = topbar.button_rect_for(TopBarPosition.TOP, i, 500.0f, 800.0f);
@@ -1170,7 +1173,7 @@ fn void test_vertical_zoom_controls_and_adaptive_layout_scale2()
 	test_support::reset_topbar();
 	defer test_support::reset_topbar();
 	uint[2] scales              = { 100, 200 };
-	float[3] heights            = { 720.0f, 600.0f, 480.0f };
+	float[3] heights            = { 720.0f, 600.0f, 520.0f };
 	TopBarPosition[2] positions = { TopBarPosition.LEFT, TopBarPosition.RIGHT };
 	for (usz s = 0; s < scales.len; s++)
 	{

@@ -340,13 +340,17 @@ fn void vim_repeat_search(App* app, bool opposite)
 		app.notifier.push("No previous search");
 		return;
 	}
+	editor::fold_sync_card(card, app.project.allocator);
 	card.cursor = start;
 	card.selection_anchor = start;
 	usz line = card.buffer.line_of(start);
+	editor::fold_reveal_line(card, app.project.allocator, line);
+	card.cursor = start;
+	card.selection_anchor = start;
 	card.preferred_column = editor::column_for_offset(card.buffer, line, start);
 	float reserve = app.project.editor_bottom_reserve(index, app.metrics, app.project.editing);
 	Rect text     = editor::text_rect(card.rect, app.metrics, card.buffer.line_count(), reserve);
-	card.scroll = editor::scroll_to_reveal(card.buffer, app.metrics, text.height, start, card.scroll);
+	card.scroll = editor::scroll_to_reveal(card.buffer, app.metrics, text.height, start, card.scroll, card.folds);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
 		app.metrics,
@@ -525,6 +529,7 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 	project::Project* project = app.project;
 	app.context_card = card;
 	app.context_parent = folder;
+	app.context_target = target;
 	app.context_world = world;
 	app.context_offset = offset;
 
@@ -565,6 +570,33 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 				};
 				app.context_item_count++;
 			}
+		}
+	}
+	if ((target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
+		|| (target == context::ContextTarget.CLUSTER && folder >= 0 && folder < (int)project.folders.len()))
+	{
+		card::ColorTag current = target == context::ContextTarget.CARD
+			? project.cards[card].color
+			: project.folders[folder].color;
+		for (int c = 1; c < (int)card::ColorTag.COUNT && app.context_item_count < context::CONTEXT_MAX_ITEMS; c++)
+		{
+			app.context_items[app.context_item_count] = {
+				.label = string::format(tmem, "Color: %s", card::color_tag_label((card::ColorTag)c)),
+				.action = context::ContextAction.SET_COLOR,
+				.enabled = true,
+				.index = c,
+			};
+			app.context_item_count++;
+		}
+		if (current != card::ColorTag.NONE && app.context_item_count < context::CONTEXT_MAX_ITEMS)
+		{
+			app.context_items[app.context_item_count] = {
+				.label = "Color: None",
+				.action = context::ContextAction.SET_COLOR,
+				.enabled = true,
+				.index = 0,
+			};
+			app.context_item_count++;
 		}
 	}
 	if (app.mods && target == context::ContextTarget.CANVAS)
@@ -617,7 +649,8 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 	int offset = -1;
 	if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
 	{
-		FileCard* cc  = &project.cards[card];
+		FileCard* cc = &project.cards[card];
+		editor::fold_sync_card(cc, project.allocator);
 		float reserve = project.editor_bottom_reserve_for_target(card, metrics, true);
 		Rect text     = editor::text_rect(cc.rect, metrics, cc.buffer.line_count(), reserve);
 		if (world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
@@ -630,7 +663,8 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 				cc.scroll,
 				cc.scroll_x,
 				metrics,
-				lsp::lsp_inlay_hints_for((String)cc.path)
+				lsp::lsp_inlay_hints_for((String)cc.path),
+				cc.folds
 			);
 		}
 	}
@@ -1461,6 +1495,16 @@ fn void run_command(commands::CommandId id, App* app)
 				{
 					app.connections.show();
 				}
+				return;
+			}
+		case commands::CommandId.TOGGLE_EXPLORER:
+			{
+				if (!*app.project_open)
+				{
+					app.notifier.push("No project open");
+					return;
+				}
+				app.explorer.toggle(app);
 				return;
 			}
 		case commands::CommandId.PROJECT_DATA:

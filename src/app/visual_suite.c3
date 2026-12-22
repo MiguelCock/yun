@@ -90,6 +90,10 @@ const String[] VISUAL_STATE_NAMES = {
 	"ai-focus-resize",
 	"ai-model-picker",
 	"ai-rich-transcript",
+	"color-tags",
+	"explorer",
+	"folded-code",
+	"arrows-overlay",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -199,6 +203,10 @@ struct VisualSnapshot
 	char[256] ai_ghost_text;
 	int ai_ghost_text_len;
 	int ai_ghost_cursor;
+	bool explorer_open;
+	int colored_cards;
+	int colored_folders;
+	int folded_ranges;
 }
 
 struct VisualSuite
@@ -460,7 +468,12 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 	visual_json_string(&out, snap.ai_model);
 	out.append_string(",\n    \"variant\": ");
 	visual_json_string(&out, snap.ai_variant);
-	out.append_string("\n  },\n  \"focused_dirty\": ");
+	out.append_string("\n  },\n  \"features\": {\n");
+	(void)out.appendf("    \"explorer_open\": %s,\n", snap.explorer_open ? "true" : "false");
+	(void)out.appendf("    \"colored_cards\": %d,\n", snap.colored_cards);
+	(void)out.appendf("    \"colored_folders\": %d,\n", snap.colored_folders);
+	(void)out.appendf("    \"folded_ranges\": %d\n  }", snap.folded_ranges);
+	out.append_string(",\n  \"focused_dirty\": ");
 	out.append_string(snap.focused_dirty ? "true" : "false");
 	out.append_string(",\n  \"findbar\": {\n    \"open\": ");
 	out.append_string(snap.findbar_open ? "true" : "false");
@@ -772,6 +785,16 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	{
 		snap.surface_images[i] = skin::surface_ready((skin::SurfaceId)i);
 	}
+	snap.explorer_open = app.explorer != null && app.explorer.open;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		if (project.cards[i].color != card::ColorTag.NONE) snap.colored_cards++;
+		if (project.cards[i].folds != null) snap.folded_ranges += (int)project.cards[i].folds.folded.len();
+	}
+	for (sz i = 0; i < project.folders.len(); i++)
+	{
+		if (project.folders[i].color != card::ColorTag.NONE) snap.colored_folders++;
+	}
 	ai_inline_fill_snapshot(app, project, &snap);
 	return snap;
 }
@@ -863,6 +886,12 @@ fn void visual_suite_close(App* app)
 	app.console_manager.close();
 	app.console_manager.reset((String)app.project.root);
 	app.browser.open = false;
+	if (app.explorer)
+	{
+		app.explorer.open = false;
+		app.explorer.focused = false;
+		app.explorer.selected_row = -1;
+	}
 	app.notifier.update(1000.0f);
 	app.bar.init();
 	skin::reset();
@@ -899,11 +928,26 @@ fn void visual_suite_reset_baseline(App* app)
 	project.grabbing = false;
 	project.selected_cluster = -1;
 	project.current_folder = project::ROOT_FOLDER;
-	for (sz i = 0; i < project.folders.len(); i++) project.folders[i].collapsed = false;
+	for (sz i = 0; i < project.folders.len(); i++)
+	{
+		project.folders[i].collapsed = false;
+		project.folders[i].color = card::ColorTag.NONE;
+	}
+	project.clear_explorer_collapsed();
+	if (app.explorer)
+	{
+		app.explorer.open = false;
+		app.explorer.focused = false;
+		app.explorer.built = false;
+		app.explorer.selected_row = -1;
+		app.explorer.scroll = 0;
+	}
 	for (sz i = 0; i < project.cards.len(); i++)
 	{
 		project.cards[i].open = true;
 		project.cards[i].preview = false;
+		project.cards[i].color = card::ColorTag.NONE;
+		editor::destroy_folds(&project.cards[i], project.allocator);
 	}
 	project.focused = -1;
 	project.clear_selection();
@@ -1824,6 +1868,142 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			if (!app.ai_panel) return false;
 			app.ai_panel.transcript_scroll = 0.0f;
 			app.ai_panel.transcript_pinned = true;
+		case 62:
+			{
+				card::ColorTag[] palette = {
+					card::ColorTag.RED,
+					card::ColorTag.ORANGE,
+					card::ColorTag.YELLOW,
+					card::ColorTag.GREEN,
+					card::ColorTag.TEAL,
+					card::ColorTag.BLUE,
+					card::ColorTag.PURPLE,
+					card::ColorTag.PINK,
+				};
+				for (sz i = 0; i < project.cards.len(); i++)
+				{
+					project.cards[i].color = palette[(usz)(i % (sz)palette.len)];
+					editor::ensure_buffer(&project.cards[i], project.allocator);
+				}
+				if (project.folders.len() > 0) project.folders[0].color = card::ColorTag.TEAL;
+				int demo = visual_find_card(project, "demo.c3");
+				if (demo >= 0)
+				{
+					int index = project.focus(demo);
+					project.selected = index;
+				}
+				project.set_card_layout(project::CardLayout.GRID);
+				project.layout();
+				visual_suite_fit_effective_cards(app, project, 56.0f);
+			}
+		case 63:
+			{
+				int demo = visual_find_card(project, "demo.c3");
+				if (demo >= 0)
+				{
+					int index = project.focus(demo);
+					project.selected = index;
+					editor::ensure_buffer(&project.cards[index], project.allocator);
+					project.cards[index].color = card::ColorTag.BLUE;
+				}
+				int util = visual_find_card(project, "util.c3");
+				if (util >= 0) project.cards[util].color = card::ColorTag.GREEN;
+				int web = visual_find_card(project, "web.ts");
+				if (web >= 0) project.cards[web].color = card::ColorTag.PURPLE;
+				int readme = visual_find_card(project, "README.md");
+				if (readme >= 0) project.cards[readme].color = card::ColorTag.PINK;
+				if (project.folders.len() > 0) project.folders[0].color = card::ColorTag.TEAL;
+				if (app.explorer) app.explorer.set_open(app, true);
+				if (demo >= 0) visual_pan_card(app, project, demo, 0.82f, 80.0f, 20.0f);
+			}
+		case 64:
+			{
+				int demo = visual_find_card(project, "demo.c3");
+				if (demo < 0) return false;
+				int index = project.focus(demo);
+				project.selected = index;
+				FileCard* card = &project.cards[index];
+				editor::ensure_buffer(card, project.allocator);
+				if (!card.buffer) return false;
+				editor::fold_sync_card(card, project.allocator);
+				usz fold_line = 6;
+				if (fold_line < card.buffer.line_count())
+				{
+					FoldRange range;
+					if (!card.folds || !card.folds.candidate_for_line(fold_line, &range))
+					{
+						for (usz line = 0; line < card.buffer.line_count(); line++)
+						{
+							if (card.folds && card.folds.candidate_for_line(line, &range))
+							{
+								fold_line = line;
+								break;
+							}
+						}
+					}
+					card.cursor = card.buffer.line_start(fold_line);
+					card.selection_anchor = card.cursor;
+					(void)editor::fold_toggle_at_cursor(card, project.allocator, null);
+				}
+				*app.ui_mode = UiMode.EDIT;
+				*app.edit_grace_frames = 0;
+				project.editing = true;
+				visual_pan_card(app, project, index, 0.92f, 0.0f, 0.0f);
+			}
+		case 65:
+			{
+				int main_index = visual_find_card(project, "arrow_main.c3");
+				int util_index = visual_find_card(project, "arrow_util.c3");
+				int readme     = visual_find_card(project, "README.md");
+				if (main_index < 0 || util_index < 0) return false;
+				project.cards[main_index].rect = {
+					.x = 90.0f,
+					.y = 200.0f,
+					.width = 320.0f,
+					.height = 250.0f,
+				};
+				project.cards[util_index].rect = {
+					.x = 720.0f,
+					.y = 200.0f,
+					.width = 320.0f,
+					.height = 250.0f,
+				};
+				for (sz i = 0; i < project.cards.len(); i++)
+				{
+					if ((int)i == main_index || (int)i == util_index || (int)i == readme) continue;
+					project.cards[i].rect = {
+						.x = -6000.0f - (float)i * 400.0f,
+						.y = -3000.0f,
+						.width = 240.0f,
+						.height = 160.0f,
+					};
+				}
+				if (readme >= 0)
+				{
+					project.cards[readme].rect = {
+						.x = 380.0f,
+						.y = 230.0f,
+						.width = 360.0f,
+						.height = 190.0f,
+					};
+					editor::ensure_buffer(&project.cards[readme], project.allocator);
+				}
+				project.invalidate_bounds();
+				int index = project.focus(main_index);
+				project.select_card(index);
+				project.focused = -1;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+				editor::ensure_buffer(&project.cards[util_index], project.allocator);
+				ImportSettings is = imports::settings();
+				is.enabled = true;
+				is.related_only = true;
+				is.draw_on_top = false;
+				imports::set_settings(is);
+				app.canvas.camera.target = { 565.0f, 325.0f };
+				app.canvas.target.target = app.canvas.camera.target;
+				app.canvas.camera.zoom = 1.1f;
+				app.canvas.target.zoom = 1.1f;
+			}
 	}
 	return true;
 }

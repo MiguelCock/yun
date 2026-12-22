@@ -569,6 +569,6 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 `ai-focus-resize`, `ai-model-picker`, and `ai-rich-transcript` cover inline
 ghost text, streaming chat, a permission card, multi-file diff preview, slash
 autocomplete, panel context menus, the focus-mode panel inset, the searchable
-model chooser, and rich Markdown/ANSI code/diff transcript formatting (62 total
+model chooser, and rich Markdown/ANSI code/diff transcript formatting (66 total
 visual states). The deterministic fake ACP reply also includes Markdown and SGR
 output.

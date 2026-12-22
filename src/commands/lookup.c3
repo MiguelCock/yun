@@ -104,6 +104,12 @@ fn String command_name(CommandId id)
 			return "toggle_comment";
 		case CommandId.TOGGLE_BLOCK_COMMENT:
 			return "toggle_block_comment";
+		case CommandId.TOGGLE_FOLD:
+			return "toggle_fold";
+		case CommandId.FOLD_ALL:
+			return "fold_all";
+		case CommandId.UNFOLD_ALL:
+			return "unfold_all";
 		case CommandId.JOIN_LINES:
 			return "join_lines";
 		case CommandId.EXIT_EDITOR:
@@ -276,6 +282,8 @@ fn String command_name(CommandId id)
 			return "console_focus_path";
 		case CommandId.TOGGLE_CONNECTIONS:
 			return "toggle_connections";
+		case CommandId.TOGGLE_EXPLORER:
+			return "toggle_explorer";
 		case CommandId.TOGGLE_ARROWS_OVERLAY:
 			return "toggle_arrows_overlay";
 		case CommandId.PROJECT_DATA:

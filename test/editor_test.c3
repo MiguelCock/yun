@@ -281,9 +281,9 @@ fn void test_effective_rect_and_marker()
 fn void test_gutter_and_content_width()
 {
 	EditorMetrics metrics = { .char_width = 8.0f, .line_height = 16.0f, .padding_x = 4.0f, .padding_y = 4.0f };
-	assert(gutter_width(9, metrics) == 10.0f);
-	assert(gutter_width(10, metrics) == 18.0f);
-	assert(gutter_width(100, metrics) == 26.0f);
+	assert(gutter_width(9, metrics) == 18.0f);
+	assert(gutter_width(10, metrics) == 26.0f);
+	assert(gutter_width(100, metrics) == 34.0f);
 
 	@pool()
 	{
@@ -302,10 +302,10 @@ fn void test_gutter_and_text_rects()
 	Rect gutter           = gutter_rect(card, metrics, 9);
 	Rect text             = text_rect(card, metrics, 9);
 	assert(gutter.x == 18.0f && gutter.y == 60.0f);
-	assert(gutter.width == 12.0f);
-	assert(text.x == 30.0f);
-	assert(text.width == 212.0f);
-	assert(gutter_rect(card, metrics, 100).width == 28.0f);
+	assert(gutter.width == 20.0f);
+	assert(text.x == 38.0f);
+	assert(text.width == 204.0f);
+	assert(gutter_rect(card, metrics, 100).width == 36.0f);
 }
 
 fn void test_current_line_rect()

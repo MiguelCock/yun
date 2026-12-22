@@ -154,7 +154,8 @@ fn void focus_camera_on_line(
 		card.buffer.line_count(),
 		project.editor_bottom_reserve(project.focused, metrics, project.editing)
 	);
-	float world_y    = text.y + editor::line_top_y(line, card.scroll, metrics) + metrics.line_height * 0.5f;
+	usz visible_row  = card.folds ? card.folds.visible_line_for(card.buffer.line_count(), line) : line;
+	float world_y    = text.y + editor::line_top_y(visible_row, card.scroll, metrics) + metrics.line_height * 0.5f;
 	RLVector2 center = card.center();
 	canvas.target.target = { center[0], world_y };
 	if (canvas.target.zoom < canvas::settings().jump_zoom_min) canvas.target.zoom = canvas::settings().jump_zoom_target;
@@ -211,9 +212,13 @@ fn void navigate_to_location(
 		card = &project.cards[index];
 	}
 
+	editor::fold_sync_card(card, project.allocator);
 	card.cursor = lsp::offset_from_position(card.buffer, line, character);
 	card.selection_anchor = card.cursor;
 	usz card_line = card.buffer.line_of(card.cursor);
+	editor::fold_reveal_line(card, project.allocator, card_line);
+	card.cursor = lsp::offset_from_position(card.buffer, line, character);
+	card.selection_anchor = card.cursor;
 	card.preferred_column = editor::column_for_offset(card.buffer, card_line, card.cursor);
 	Rect text = editor::text_rect(
 		card.rect,
@@ -221,7 +226,7 @@ fn void navigate_to_location(
 		card.buffer.line_count(),
 		project.editor_bottom_reserve(index, metrics, project.editing)
 	);
-	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll);
+	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll, card.folds);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
 		metrics,
@@ -286,7 +291,8 @@ fn bool draw_signature_help(
 		card.scroll_x,
 		metrics,
 		card.cursor,
-		lsp::lsp_inlay_hints_for((String)card.path)
+		lsp::lsp_inlay_hints_for((String)card.path),
+		card.folds
 	);
 	Rect screen      = editor::world_rect_to_screen(caret, canvas.camera);
 	RLVector2 anchor = { screen.x, screen.y + screen.height + 4.0f };
@@ -339,7 +345,8 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 			card.scroll,
 			card.scroll_x,
 			metrics,
-			lsp::lsp_inlay_hints_for((String)card.path)
+			lsp::lsp_inlay_hints_for((String)card.path),
+			card.folds
 		);
 		lsp::LspDiagnostic[] diags = lsp::lsp_diagnostics_for((String)card.path);
 		for (usz i = 0; i < diags.len; i++)
@@ -370,7 +377,8 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 		card.scroll_x,
 		metrics,
 		card.cursor,
-		lsp::lsp_inlay_hints_for((String)card.path)
+		lsp::lsp_inlay_hints_for((String)card.path),
+		card.folds
 	);
 	Rect screen = editor::world_rect_to_screen(caret, canvas.camera);
 	info.anchor = { screen.x, screen.y + screen.height };

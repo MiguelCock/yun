@@ -452,12 +452,47 @@ fn void ImportIndex.draw(&self, project::Project* project, RLCamera2D camera, RL
 	if (g_import_settings.related_only && active < 0) return;
 	Rect visible = project::expand_rect(project::visible_world_rect(camera), 64.0f);
 	self.ensure_edges(project);
+	bool all_on_top = mode() == ArrowMode.ALL_ON_TOP;
 
 	int drawn = 0;
 	for (sz i = 0; i < self.edges.len() && drawn < ARROW_MAX_PER_FRAME; i++)
 	{
 		ImportEdge* edge = self.edges.get_ref(i);
-		if (g_import_settings.related_only && !edge_related(edge, active)) continue;
+		if (!all_on_top)
+		{
+			bool related = edge_related(edge, active);
+			if (g_import_settings.related_only)
+			{
+				if (!related) continue;
+				if (active >= 0) continue;
+			}
+			else if (active >= 0 && related)
+			{
+				continue;
+			}
+		}
+		if (!edge_visible(project, edge, visible)) continue;
+		bool hovered = self.hover.valid && self.hover.source == edge.source_card
+			&& self.hover.ref_index == edge.source_ref;
+		draw_edge(project, self, edge, i, camera, font, active, hovered);
+		drawn++;
+	}
+}
+
+fn void ImportIndex.draw_active_overlay(&self, project::Project* project, RLCamera2D camera, RLFont font)
+{
+	if (!g_import_settings.enabled || mode() == ArrowMode.ALL_ON_TOP) return;
+	if (camera.zoom < g_import_settings.min_zoom) return;
+	int active = edge_active_card(project);
+	if (active < 0) return;
+	Rect visible = project::expand_rect(project::visible_world_rect(camera), 64.0f);
+	self.ensure_edges(project);
+
+	int drawn = 0;
+	for (sz i = 0; i < self.edges.len() && drawn < ARROW_MAX_PER_FRAME; i++)
+	{
+		ImportEdge* edge = self.edges.get_ref(i);
+		if (!edge_related(edge, active)) continue;
 		if (!edge_visible(project, edge, visible)) continue;
 		bool hovered = self.hover.valid && self.hover.source == edge.source_card
 			&& self.hover.ref_index == edge.source_ref;

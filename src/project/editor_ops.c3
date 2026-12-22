@@ -55,9 +55,11 @@ fn void Project.reveal_focused(&self, EditorMetrics metrics)
 {
 	FileCard* card = self.focused_card();
 	if (!card || !card.buffer) return;
+	editor::fold_sync_card(card, self.allocator);
+	editor::fold_clamp_cursor(card);
 	float reserve = self.editor_bottom_reserve(self.focused, metrics, self.editing);
 	Rect text     = editor::text_rect(card.rect, metrics, card.buffer.line_count(), reserve);
-	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll);
+	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll, card.folds);
 	card.scroll_x = editor::scroll_x_to_reveal(
 		card.buffer,
 		metrics,
@@ -572,8 +574,9 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 	if (!card) return;
 	PieceTable* table = card.buffer;
 	History* history  = card.history;
-	bool shift        = select;
-	bool vertical     = false;
+	editor::fold_sync_card(card, self.allocator);
+	bool shift    = select;
+	bool vertical = false;
 	history.break_coalescing();
 	switch (move)
 	{
@@ -603,10 +606,12 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 			break;
 		case EditorMove.UP:
 			card.cursor = editor::cursor_up(table, card.cursor, card.preferred_column, &card.preferred_column);
+			editor::fold_skip_hidden_cursor(card, false);
 			vertical = true;
 			break;
 		case EditorMove.DOWN:
 			card.cursor = editor::cursor_down(table, card.cursor, card.preferred_column, &card.preferred_column);
+			editor::fold_skip_hidden_cursor(card, true);
 			vertical = true;
 			break;
 		case EditorMove.PAGE_UP:
@@ -626,6 +631,7 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 					card.preferred_column,
 					&card.preferred_column
 				);
+				editor::fold_skip_hidden_cursor(card, false);
 				vertical = true;
 				break;
 			}
@@ -646,6 +652,7 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 					card.preferred_column,
 					&card.preferred_column
 				);
+				editor::fold_skip_hidden_cursor(card, true);
 				vertical = true;
 				break;
 			}
@@ -665,6 +672,7 @@ fn void Project.editor_exit(&self)
 	self.selection_clear_group();
 	self.selection_cleared = false;
 	self.vim_state.reset();
+	self.vim_fold_pending = false;
 }
 
 fn bool Project.completion_accept_cmd(&self, EditorMetrics metrics)
@@ -883,7 +891,8 @@ fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metri
 	if (!card || !card.buffer || metrics.line_height <= 0.0f || metrics.char_width <= 0.0f) return;
 	if (dt < 0.0f) dt = 0.0f;
 	if (dt > 0.05f) dt = 0.05f;
-	PieceTable* table      = card.buffer;
+	PieceTable* table = card.buffer;
+	editor::fold_sync_card(card, self.allocator);
 	lsp::InlayHint[] hints = lsp::lsp_inlay_hints_for((String)card.path);
 	Rect text = editor::text_rect(
 		card.rect,
@@ -891,7 +900,7 @@ fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metri
 		table.line_count(),
 		self.editor_bottom_reserve(self.focused, metrics, self.editing)
 	);
-	float max_y    = editor::max_scroll(table.line_count(), metrics, text.height);
+	float max_y    = editor::max_scroll(table.line_count(), metrics, text.height, card.folds);
 	float margin_y = metrics.line_height * 2.0f;
 	if (margin_y < 1.0f) margin_y = 1.0f;
 	if (world[1] < text.y + margin_y)
@@ -911,11 +920,20 @@ fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metri
 	if (card.scroll < 0.0f) card.scroll = 0.0f;
 	if (card.scroll > max_y) card.scroll = max_y;
 	RLVector2 local = { world[0] - text.x + metrics.padding_x, world[1] - text.y + metrics.padding_y };
-	usz probe       = editor::offset_for_point(table, local[0], local[1], card.scroll, card.scroll_x, metrics, hints);
-	usz probe_line  = table.line_of(probe);
-	usz probe_end   = table.line_start(probe_line) + editor::line_length_bytes(table, probe_line);
-	usz probe_cols  = editor::column_for_offset(table, probe_line, probe_end);
-	float max_x     = (float)probe_cols * metrics.char_width + metrics.char_width - text.width;
+	usz probe = editor::offset_for_point(
+		table,
+		local[0],
+		local[1],
+		card.scroll,
+		card.scroll_x,
+		metrics,
+		hints,
+		card.folds
+	);
+	usz probe_line = table.line_of(probe);
+	usz probe_end  = table.line_start(probe_line) + editor::line_length_bytes(table, probe_line);
+	usz probe_cols = editor::column_for_offset(table, probe_line, probe_end);
+	float max_x    = (float)probe_cols * metrics.char_width + metrics.char_width - text.width;
 	if (max_x < 0.0f) max_x = 0.0f;
 	float margin_x = metrics.char_width * 4.0f;
 	if (margin_x < 1.0f) margin_x = 1.0f;
@@ -935,7 +953,16 @@ fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metri
 	}
 	if (card.scroll_x < 0.0f) card.scroll_x = 0.0f;
 	if (card.scroll_x > max_x) card.scroll_x = max_x;
-	usz offset = editor::offset_for_point(table, local[0], local[1], card.scroll, card.scroll_x, metrics, hints);
+	usz offset = editor::offset_for_point(
+		table,
+		local[0],
+		local[1],
+		card.scroll,
+		card.scroll_x,
+		metrics,
+		hints,
+		card.folds
+	);
 	card.cursor = offset;
 	usz line = table.line_of(card.cursor);
 	card.preferred_column = editor::column_for_offset(table, line, card.cursor);
@@ -1080,6 +1107,42 @@ fn EditorCommandResult Project.apply_editor_command(&self, commands::CommandId i
 				result.changed = true;
 			}
 			return result;
+		case commands::CommandId.TOGGLE_FOLD:
+			{
+				FileCard* card = self.focused_editable_card();
+				if (!card || !card.buffer)
+				{
+					result.handled = false;
+					return result;
+				}
+				(void)editor::fold_toggle_at_cursor(card, self.allocator, null);
+				self.reveal_focused(metrics);
+				return result;
+			}
+		case commands::CommandId.FOLD_ALL:
+			{
+				FileCard* card = self.focused_editable_card();
+				if (!card || !card.buffer)
+				{
+					result.handled = false;
+					return result;
+				}
+				(void)editor::fold_fold_all(card, self.allocator);
+				self.reveal_focused(metrics);
+				return result;
+			}
+		case commands::CommandId.UNFOLD_ALL:
+			{
+				FileCard* card = self.focused_editable_card();
+				if (!card || !card.buffer)
+				{
+					result.handled = false;
+					return result;
+				}
+				(void)editor::fold_unfold_all(card, self.allocator);
+				self.reveal_focused(metrics);
+				return result;
+			}
 		case commands::CommandId.JOIN_LINES:
 			if (self.editor_join_lines())
 			{

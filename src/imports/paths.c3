@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::collections::map;
 import std::core::dstring;
+import std::io::path;
 
 fn String dir_of(Allocator allocator, String path)
 {
@@ -52,11 +53,32 @@ fn bool any_candidate(
 	return false;
 }
 
+fn String normalize_import_path(Allocator allocator, String path)
+{
+	if (path.len == 0) return "";
+	String buffer      = path.copy(allocator);
+	String? normalized = path::normalize(buffer);
+	if (catch err = normalized)
+	{
+		buffer.free(allocator);
+		return "";
+	}
+	String result = normalized;
+	if (result.ptr != buffer.ptr) buffer.free(allocator);
+	return result;
+}
+
 fn bool push_if(HashMap{String, int}* paths, Allocator allocator, String candidate, List{String}* out)
 {
 	if (candidate.len == 0) return false;
-	if (!paths.has_key(candidate)) return false;
-	out.push(candidate.copy(allocator));
+	String normalized = normalize_import_path(allocator, candidate);
+	if (normalized.len == 0) return false;
+	if (!paths.has_key(normalized))
+	{
+		normalized.free(allocator);
+		return false;
+	}
+	out.push(normalized);
 	return true;
 }
 
@@ -206,20 +228,88 @@ fn String snake_path(Allocator allocator, String s)
 	return r;
 }
 
-fn bool any_file_under(HashMap{String, int}* paths, Allocator allocator, String dir_base, String ext, List{String}* out)
+fn bool push_files_under(
+	HashMap{String, int}* paths,
+	Allocator allocator,
+	String dir_base,
+	String[] exts,
+	List{String}* out
+)
 {
-	String prefix = string::format(allocator, "%s/", dir_base);
+	String normalized = normalize_import_path(allocator, dir_base);
+	if (normalized.len == 0) return false;
+	String prefix = string::format(allocator, "%s/", normalized);
+	normalized.free(allocator);
 	String[] keys = paths.keys(allocator);
+	bool found    = false;
 	for (usz i = 0; i < keys.len; i++)
 	{
 		String key = keys[i];
-		if (key.len > prefix.len && key[0:prefix.len].compare_to(prefix) == 0 && (ext.len == 0 || key.ends_with(ext)))
+		if (key.len <= prefix.len || key[0:prefix.len].compare_to(prefix) != 0) continue;
+		bool ext_ok = false;
+		for (usz e = 0; e < exts.len; e++)
 		{
-			out.push(key.copy(allocator));
-			return true;
+			if (exts[e].len == 0 || key.ends_with(exts[e]))
+			{
+				ext_ok = true;
+				break;
+			}
 		}
+		if (!ext_ok) continue;
+		out.push(key.copy(allocator));
+		found = true;
 	}
-	return false;
+	return found;
+}
+
+fn bool push_files_in_dir(
+	HashMap{String, int}* paths,
+	Allocator allocator,
+	String dir_base,
+	String[] exts,
+	List{String}* out
+)
+{
+	String normalized = normalize_import_path(allocator, dir_base);
+	if (normalized.len == 0) return false;
+	String prefix = string::format(allocator, "%s/", normalized);
+	normalized.free(allocator);
+	String[] keys = paths.keys(allocator);
+	bool found    = false;
+	for (usz i = 0; i < keys.len; i++)
+	{
+		String key = keys[i];
+		if (key.len <= prefix.len || key[0:prefix.len].compare_to(prefix) != 0) continue;
+		bool nested = false;
+		for (usz k = prefix.len; k < key.len; k++)
+		{
+			if (key[k] == '/' || key[k] == '\\')
+			{
+				nested = true;
+				break;
+			}
+		}
+		if (nested) continue;
+		bool ext_ok = false;
+		for (usz e = 0; e < exts.len; e++)
+		{
+			if (exts[e].len == 0 || key.ends_with(exts[e]))
+			{
+				ext_ok = true;
+				break;
+			}
+		}
+		if (!ext_ok) continue;
+		out.push(key.copy(allocator));
+		found = true;
+	}
+	return found;
+}
+
+fn bool any_file_under(HashMap{String, int}* paths, Allocator allocator, String dir_base, String ext, List{String}* out)
+{
+	String[1] exts = { ext };
+	return push_files_under(paths, allocator, dir_base, exts[0:1], out);
 }
 
 fn String replace_seps(Allocator allocator, String s, char from_a, char from_b, char to)
@@ -245,12 +335,16 @@ fn String replace_seps(Allocator allocator, String s, char from_a, char from_b, 
 
 fn String strip_dotted(Allocator allocator, String s, String prefix)
 {
-	if (s.len >= prefix.len && s[0:prefix.len].compare_to(prefix) == 0)
+	if (prefix.len == 0 || s.len < prefix.len || s[0:prefix.len].compare_to(prefix) != 0) return s;
+	if (s.len > prefix.len)
 	{
-		String rest = s[prefix.len:s.len - prefix.len];
-		while (rest.len > 0
-			&& (rest[0] == '/' || rest[0] == '.' || rest[0] == ':' || rest[0] == '\\')) rest = rest[1:rest.len - 1];
-		return rest;
+		char next = s[prefix.len];
+		if (next != '/' && next != '.' && next != ':' && next != '\\') return s;
 	}
-	return s;
+	String rest = s[prefix.len:s.len - prefix.len];
+	while (rest.len > 0 && (rest[0] == '/' || rest[0] == '.' || rest[0] == ':' || rest[0] == '\\'))
+	{
+		rest = rest[1:rest.len - 1];
+	}
+	return rest;
 }

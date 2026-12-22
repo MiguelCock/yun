@@ -404,12 +404,18 @@ fn void Project.draw_cards(
 				continue;
 			}
 
+			editor::fold_sync_card(card, self.allocator);
 			usz line_count = card.buffer.line_count();
 			card::draw_editor_surface(editor::inner_rect(card.rect, metrics), camera.zoom, card.open, image_selected);
 			bool show_vim_bar    = is_editing && self.vim_bar_visible_for((int)i);
 			float bottom_reserve = self.editor_bottom_reserve((int)i, metrics, is_editing);
 			Rect gutter          = editor::gutter_rect(card.rect, metrics, line_count, bottom_reserve);
 			Rect text            = editor::text_rect(card.rect, metrics, line_count, bottom_reserve);
+			usz visible_count    = card.folds ? card.folds.visible_count(line_count) : line_count;
+			float content_height = (float)visible_count * metrics.line_height + metrics.padding_y * 2.0f;
+			float max_scroll_y   = editor::max_scroll(line_count, metrics, text.height, card.folds);
+			if (card.scroll > max_scroll_y) card.scroll = max_scroll_y;
+			if (card.scroll < 0.0f) card.scroll = 0.0f;
 
 			if (is_editing) editor::draw_current_line(
 				card.buffer,
@@ -418,7 +424,8 @@ fn void Project.draw_cards(
 				metrics,
 				camera,
 				card.cursor,
-				ui::style_editor_current_line()
+				ui::style_editor_current_line(),
+				card.folds
 			);
 			lsp::InlayHint[] inlay_hints = lsp::lsp_inlay_hints_for((String)card.path);
 			if (is_editing && editor::has_selection(card.selection_anchor, card.cursor))
@@ -436,7 +443,8 @@ fn void Project.draw_cards(
 					sel_start,
 					sel_end,
 					inlay_hints,
-					ui::style_editor_selection()
+					ui::style_editor_selection(),
+					card.folds
 				);
 			}
 			if (is_editing && find_bar) find_bar.draw_matches(
@@ -447,7 +455,8 @@ fn void Project.draw_cards(
 				metrics,
 				camera,
 				inlay_hints,
-				bottom_reserve
+				bottom_reserve,
+				card.folds
 			);
 			editor::draw_gutter(
 				card.buffer,
@@ -457,7 +466,8 @@ fn void Project.draw_cards(
 				camera,
 				editor_font,
 				metrics.font_size,
-				ui::style_editor_gutter_text()
+				ui::style_editor_gutter_text(),
+				card.folds
 			);
 			editor::draw_gutter_separator(gutter, camera, theme::with_alpha(ui::style_editor_gutter_text(), 80));
 			if (self.jump_path.len > 0 && self.jump_path.compare_to((String)card.path) == 0)
@@ -468,7 +478,16 @@ fn void Project.draw_cards(
 					float fade = jump_fade_for(now, self.jump_until, self.jump_highlight_seconds, ui::reduced_motion());
 					RLColor base = theme::current().card_focus;
 					RLColor color = { base[0], base[1], base[2], (char)(fade * (float)JUMP_HIGHLIGHT_ALPHA) };
-					editor::draw_line_highlight(text, self.jump_line, card.scroll, metrics, camera, color);
+					editor::draw_line_highlight(
+						text,
+						self.jump_line,
+						card.scroll,
+						metrics,
+						camera,
+						color,
+						card.folds,
+						line_count
+					);
 				}
 			}
 			editor::draw_text_highlighted(
@@ -482,7 +501,8 @@ fn void Project.draw_cards(
 				editor_font,
 				metrics.font_size,
 				inlay_hints,
-				ui::style_editor_text()
+				ui::style_editor_text(),
+				card.folds
 			);
 			if (is_focused)
 			{
@@ -497,7 +517,8 @@ fn void Project.draw_cards(
 						metrics,
 						camera,
 						inlay_hints,
-						diags
+						diags,
+						card.folds
 					);
 				}
 			}
@@ -512,7 +533,8 @@ fn void Project.draw_cards(
 					camera,
 					card.cursor,
 					inlay_hints,
-					ui::style_editor_caret()
+					ui::style_editor_caret(),
+					card.folds
 				);
 			}
 			if (is_editing && ghost.visible && (int)i == self.focused && ghost.cursor == card.cursor)
@@ -529,10 +551,10 @@ fn void Project.draw_cards(
 					ghost.cursor,
 					ghost.text,
 					inlay_hints,
-					ui::style_editor_ghost()
+					ui::style_editor_ghost(),
+					card.folds
 				);
 			}
-			float content_height = (float)line_count * metrics.line_height + metrics.padding_y * 2.0f;
 			editor::draw_scrollbar(text, content_height, card.scroll, camera, ui::style_editor_scrollbar());
 			if (is_editing && find_bar) find_bar.draw(card.rect, metrics, font, camera);
 			if (show_vim_bar)

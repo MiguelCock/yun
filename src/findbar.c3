@@ -3,6 +3,7 @@ module yun::findbar;
 import raylib6::rl;
 import std::collections::list;
 import std::math;
+import yun::card;
 import yun::commands;
 import yun::editor;
 import yun::lsp;
@@ -504,7 +505,8 @@ fn void FindBar.draw_matches(
 	EditorMetrics metrics,
 	RLCamera2D camera,
 	lsp::InlayHint[] hints,
-	float bottom_reserve = 0.0f
+	float bottom_reserve = 0.0f,
+	FoldSet* folds = null
 )
 {
 	if (!self.open || self.total == 0) return;
@@ -522,7 +524,8 @@ fn void FindBar.draw_matches(
 		(usz)self.current,
 		hints,
 		theme::current().editor_match,
-		theme::current().editor_match_current
+		theme::current().editor_match_current,
+		folds
 	);
 }
 

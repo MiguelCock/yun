@@ -35,8 +35,8 @@ struct ImportContext
 	List{String} hs_sources;
 }
 
-const String[] TS_EXTS    = { "", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs" };
-const String[] JS_EXTS    = { "", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx" };
+const String[] TS_EXTS    = { "", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs" };
+const String[] JS_EXTS    = { "", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts" };
 const String[] INDEX_EXTS = { ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".index", "" };
 
 fn String read_text(Allocator allocator, String path)
@@ -58,6 +58,40 @@ fn String trim_spaces(String s)
 fn bool line_starts(String line, String prefix)
 {
 	return line.len >= prefix.len && line[0:prefix.len].compare_to(prefix) == 0;
+}
+
+fn String strip_value_comment(String value)
+{
+	for (usz i = 0; i < value.len; i++)
+	{
+		if (value[i] == '#' && (i == 0 || value[i - 1] == ' ' || value[i - 1] == '\t'))
+		{
+			return trim_spaces(value[0:i]);
+		}
+		if (value[i] == '/' && i + 1 < value.len && value[i + 1] == '/'
+			&& (i == 0 || value[i - 1] == ' ' || value[i - 1] == '\t'))
+		{
+			return trim_spaces(value[0:i]);
+		}
+	}
+	return value;
+}
+
+fn String json_string_value_for_key(Allocator allocator, String text, String quoted_key)
+{
+	usz idx = find_substr(text, 0, quoted_key);
+	if (idx >= text.len) return "";
+	usz i = idx + quoted_key.len;
+	while (i < text.len && (text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n')) i++;
+	if (i >= text.len || text[i] != ':') return "";
+	i++;
+	while (i < text.len && (text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n')) i++;
+	if (i >= text.len || text[i] != '"') return "";
+	i++;
+	usz start = i;
+	while (i < text.len && text[i] != '"' && text[i] != '\n' && text[i] != '\r') i++;
+	if (i <= start) return "";
+	return text[start:i - start].copy(allocator);
 }
 
 fn String strip_assignment(String value)
@@ -87,6 +121,7 @@ fn String manifest_value(Allocator allocator, String file_path, String key)
 			if (line_starts(line, key))
 			{
 				String value = strip_assignment(line[key.len:line.len - key.len]);
+				value = strip_value_comment(value);
 				return value.copy(allocator);
 			}
 			i = e + 1;
@@ -109,20 +144,28 @@ fn void context_build(ImportContext* ctx, Allocator allocator, String root)
 	// TypeScript / JavaScript baseUrl
 	String tsconfig = string::format(tmem, "%s/tsconfig.json", root);
 	if (!path::exists((Path)tsconfig)) tsconfig = string::format(tmem, "%s/jsconfig.json", root);
-	String base = manifest_value(allocator, tsconfig, "\"baseUrl\"");
-	if (base.len == 0) base = manifest_value(allocator, tsconfig, "baseUrl");
-	if (base.len > 0 && base.compare_to(".") != 0)
+	@pool()
 	{
-		ctx.ts_base = string::format(allocator, "%s/%s", root, base);
-	}
-	else if (base.len > 0)
-	{
-		ctx.ts_base = root.copy(allocator);
-	}
-	else
-	{
-		ctx.ts_base = "";
-	}
+		String json_text = read_text(tmem, tsconfig);
+		String base      = json_string_value_for_key(allocator, json_text, "\"baseUrl\"");
+		if (base.len == 0)
+		{
+			// fall back to legacy line-based lookup for unquoted key forms
+			base = manifest_value(allocator, tsconfig, "\"baseUrl\"");
+		}
+		if (base.len > 0 && base.compare_to(".") != 0)
+		{
+			ctx.ts_base = string::format(allocator, "%s/%s", root, base);
+		}
+		else if (base.len > 0)
+		{
+			ctx.ts_base = root.copy(allocator);
+		}
+		else
+		{
+			ctx.ts_base = "";
+		}
+	};
 
 	// TypeScript path aliases
 	if (path::exists((Path)tsconfig))
@@ -151,7 +194,20 @@ fn void context_build(ImportContext* ctx, Allocator allocator, String root)
 			String cpath = files.paths[i].str_view();
 			String dirs  = manifest_value(allocator, string::format(tmem, "%s", cpath), "hs-source-dirs");
 			if (dirs.len == 0) continue;
-			ctx.hs_sources.push(string::format(allocator, "%s/%s", root, dirs));
+			usz start = 0;
+			for (usz di = 0; di <= dirs.len; di++)
+			{
+				bool split = di == dirs.len;
+				if (!split && dirs[di] != ',' && dirs[di] != ' ' && dirs[di] != '\t') continue;
+				String token = trim_spaces(dirs[start:di - start]);
+				start = di + 1;
+				while (token.len > 0 && (token[token.len - 1] == '/' || token[token.len - 1] == '\\'))
+				{
+					token = token[0:token.len - 1];
+				}
+				while (token.len >= 2 && token[0] == '.' && token[1] == '/') token = token[2:token.len - 2];
+				if (token.len > 0) ctx.hs_sources.push(string::format(allocator, "%s/%s", root, token));
+			}
 		}
 	};
 	if (ctx.hs_sources.len() == 0)
@@ -302,8 +358,7 @@ fn bool any_ext_in(Allocator allocator, String dir, String ext)
 {
 	@pool()
 	{
-		RLFilePathList files = rl::load_directory_files_ex(dir.zstr_tcopy(), string::format(tmem, "*%s", ext)
-			.zstr_tcopy(), false);
+		RLFilePathList files = rl::load_directory_files_ex(dir.zstr_tcopy(), ext.zstr_tcopy(), false);
 		defer rl::unload_directory_files(files);
 		return files.count > 0;
 	};

@@ -15,8 +15,14 @@ above cards. Arrow endpoints use closed-card effective bounds.
 
 1. On project scan, each file is parsed with its language grammar and the
    language's `import_query` (see `src/language.c3`). Each `@path` capture is an
-   import specifier; an optional `@fn`/`@kind` capture records which import form
-   it is (`require`, `require_relative`, `include`, `@import`, `src`, `href`, …).
+   import specifier; optional `@fn`/`@kind` captures record the import form
+   (`require`, `require_relative`, `include`, `@import`, `src`, `href`, wildcard
+   `*`, …) and `@prefix` captures merge grouped PHP/Elixir/Python forms. A
+   language-aware filter drops non-import call/attribute matches (for example
+   `foo("x")` in JS/PHP-like call queries, `@embedFile` in Zig, aliases in C#,
+   non-`src`/`href` attributes in HTML, and `defmodule` in Elixir) while
+   Python/Elixir/PHP prefix matches and Rust use trees/Scala selectors expand
+   into individual specifiers.
 2. An **`ImportContext`** is built once per project (`src/imports/context.c3`)
    using path/candidate helpers in `src/imports/paths.c3`. It reads the project
    manifests (see below) and captures the source roots and mappings used for
@@ -27,50 +33,60 @@ above cards. Arrow endpoints use closed-card effective bounds.
    live in `src/imports/scan.c3`; settings and shared import types live in
    `src/imports/imports.c3`. Cache persistence lives in `src/imports/cache.c3`;
    arrow routing, hit-testing, and drawing live in `src/imports/draw.c3`.
-3. For each specifier, the resolver converts it to candidate paths, tries each
-   source root (and the importing file's directory for relative imports), and
-   resolves to the first candidate that is an existing project file.
+3. Shared `push_if`/`try_root`/`try_base` helpers lexically normalize candidate
+   paths (folded `.`/`..` and repeated separators) before map lookup, and
+   package-directory languages enumerate the target directory's files via
+   `push_files_in_dir`. For each specifier the resolver converts it to candidate
+   paths, tries each source root (and the importing file's directory for
+   relative imports), and resolves all matching project files.
 4. If nothing matches, the import is **external**. External imports are kept in
    the import index for the Connections panel, but they do not produce canvas
    arrows.
 
 Nothing outside the project is indexed, so standard-library and third-party
-specifiers never resolve and stay external.
+specifiers never resolve and stay external. Related arrows for the selected,
+focused, or hovered card draw in a second pass above neighboring cards/folder
+fronts; all-on-top mode keeps the original all-above layer.
 
 ## Per-language resolution
 
 | language | specifiers | roots / rules |
 | --- | --- | --- |
 | C3 | `module::path` | module name match, else path under `src/`, `.c3`/`.c3i` |
-| C / C++ | `#include "x.h"` | file dir, then nearest-first source roots (`src/`, `lib/`, `include/`, …) (`<...>` is external) |
-| GLSL / HLSL / Metal | `#include "x"` | file dir, then nearest-first source roots (`src/`, `lib/`, `include/`, …) (`<...>` is external) |
-| Slang | `#include "x"`, `import a.b`, `import "x.slang"` | quoted `#include`/`import` paths use file dir then source roots; dotted `import` (including `__exported import`) maps `a.b` → `a/b.slang` under file dir/roots (`<...>` is external) |
-| WGSL | — | no `#include` support or import query; no imports are extracted |
-| Go | `import "pkg"` | strip the `go.mod` module prefix, then any `.go` in that dir |
-| Rust | `mod x;`, `use a::b::C` | `mod` → `x.rs`/`x/mod.rs`; `use crate::a::b::C` → `src/a/b.rs`/`a/b/mod.rs` |
-| Zig | `@import("x.zig")` | file dir / roots; `std` external |
-| Odin | `import "x"` | directory package; `core:`/`vendor:` external |
-| V | `import a.b` | dotted module → directory under the project |
-| Nim | `import a/b` | file dir / roots; `std/…` external |
-| Java | `import a.b.C;` | package → `src/main/java/a/b/C.java` (also `src/test/java`, `src/`) |
-| Kotlin | `import a.b.C` | package → `src/main/kotlin/...`, `src/` |
-| Scala | `import a.b.C` | package → `src/main/scala/...`, `src/` |
-| C# | `using A.B;` | namespace → `A/B.cs` under the project / `src/` |
-| TypeScript / TSX | `import ... from "x"` | relative + index, `tsconfig`/`jsconfig` `baseUrl` and `paths` aliases, `require()` |
-| JavaScript | `import`/`require` | relative + index files |
-| CSS | `@import "x.css"` | file dir / roots |
-| HTML | `<script src>`, `<link href>` | file dir (only `src`/`href` attributes) |
-| Lua | `require("a.b")` | file dir / roots → `a/b.lua`, `a/b/init.lua` |
-| PHP | `use A\B;`, `require`/`include` | `composer.json` PSR-4 prefixes, else path under `src/` |
-| Ruby | `require`, `require_relative` | relative for `require_relative`; `lib/`, project root for `require` |
-| R | `source("x.R")` | file dir |
-| Julia | `include("x.jl")`, `using A` | relative for `include`; package/file for `using` |
-| Haskell | `import A.B` | module → `src/A/B.hs` (`hs-source-dirs` from the `.cabal`, plus `app/`, `test/`) |
+| C / C++ | `#include "x.h"` | normalized relative paths from file dir, then nearest-first source roots (`src/`, `lib/`, `include/`, …); `<...>` stays external |
+| GLSL / HLSL / Metal | `#include "x"` | normalized file dir then source roots; `<...>` external |
+| Slang | `#include "x"`, `import a.b`, `import "x.slang"` | includes/quoted imports use normalized file dir/roots; dotted imports map `a.b` → `a/b.slang` |
+| WGSL | — | no import grammar/query; no imports extracted |
+| Go | `import "pkg"`, raw ``import `pkg` `` | boundary-checked `go.mod` module prefix; targets all non-nested `.go` files in the package directory (including root package) |
+| Rust | `mod x;`, `use ...` | external `mod` files only (inline modules excluded); `crate::`, `self::`, `super::`, nested module `x.rs`/`x/mod.rs`, grouped use trees and aliases normalized |
+| Zig | `@import("x.zig")` | `@import` only (other builtins filtered); normalized file dir/roots; collection/package names remain external |
+| Odin | `import "x"` | normalized relative/collection paths; package directories enumerate all `.odin` files; `core:`/`vendor:` external |
+| V | `import a.b`, `import single` | dotted/single modules under project roots; multi-file module directories enumerated |
+| Nim | `import a, b`, `include x` | each imported item split; relative `./`/`../` and includes normalized; `std/...` external |
+| Python | `import a.b`, `from .pkg import x`, `from . import helper` | dotted modules converted to `/`, relative dots resolved from file dir, package `__init__.py` fallback |
+| JavaScript | `import`/`export ... from`, `require()`, dynamic `import()` | static/dynamic/export/template literal forms; directory index files; normalized `./`/`../`; non-import calls filtered |
+| TypeScript / TSX | JS forms plus `import x = require()` | same as JS plus `src/lib`/`baseUrl`/`paths` aliases, `.mts`/`.cts`, `.d.ts` extensions, compact JSON `tsconfig`/`jsconfig` |
+| CSS | `@import "x.css"`, `@import url(...)` | quoted strings, `url("...")`, and unquoted `url(...)`; file dir then roots; remote URLs external |
+| SCSS / Sass | `@import`, `@use`, `@forward` | quoted/plain/call forms; partial `_name`, directory `index`, relative normalization; `sass:` built-ins external |
+| Less | `@import`, options, `url(...)` | file dir/roots with `.less`/`.css`; remote URLs external |
+| HTML | `<script src>`, `<link href>`, quoted/unquoted attributes | case-insensitive `src`/`href` only; normalized file dir, roots, and project-root absolute `/...`; fragments/protocols external |
+| Vue / HEEx | `src`/`href` attributes | same attribute extraction/resolution as HTML; inline SFC/HEEx script bodies remain injected-text highlighting, not import extraction |
+| Lua | `require`, `dofile`, `loadfile` | dotted requires map to `/`, long-bracket strings unquoted, normalized paths, `init.lua`/`.lua` resolution; non-import calls filtered |
+| PHP | `use`, group `use`, `require`/`include` and `_once` | namespace/PSR-4 prefixes, simple/group clauses, single/double-quoted and parenthesized files; functions that filter non-import strings include interpolation guard; `composer.json` PSR-4 |
+| Ruby | `require`, `require_relative`, `load` | normalized relative/file dir for `require_relative`, roots for require/load with optional `.rb`; non-import calls filtered |
+| R | `source`, `sys.source` | normalized file dir with `.R`/`.r`/extensionless; non-import calls filtered |
+| Julia | `include`, `using`, `import`, `using A: b` | normalized includes, dotted modules, selected imports, and leading-dot relative imports under file dir/`src/`; non-import calls filtered |
+| Bash | `source path`, `. path` | normalized file dir/roots with shell extensions; other commands filtered |
+| Haskell | `import A.B` | module → `src/A/B.hs`; comma/space-separated `hs-source-dirs` from `.cabal` plus conventional roots |
 | Gleam | `import a/b` | `src/a/b.gleam`; `gleam/*` external |
 | SOL | `import a::b` | module-name match, else `src/a/b.sol`; `std::…` external |
-| Erlang | `-include("x.hrl")` | file dir, `include/` (`-include_lib` external) |
-| Elixir | `alias`/`import`/`require A.B` | module → snake_case path under `lib/` |
-| Dart | `import 'x.dart'`, `package:n/…` | relative; `package:` → `lib/…` using `pubspec.yaml` `name` |
+| Erlang | `-include("x.hrl")`, `-include_lib(...)` | normalized include paths; `include_lib` kept external; module query reads `module_attribute` name |
+| Elixir | `alias`/`import`/`require`/`use A.B` | multi-alias `Demo.{A, B}` expands each module; module → snake_case under `lib/`; `defmodule`/local calls filtered |
+| Dart | `import`/`export`, conditional, deferred, `part`/`part of`, raw strings | relative/package URIs normalized, `package:<name>` compared with comment-trimmed `pubspec.yaml` name, raw string prefix stripped, all alternate/export/part URIs captured |
+| Java | `import Single;`, `import a.b.*`, `import ...` | single/scoped identifiers, wildcard package directory expansion (static wildcard resolves owner class) |
+| Kotlin | `import a.b.C`, `*`, backticks | wildcard package directory expansion; backtick identifiers stripped before path lookup; aliases excluded |
+| Scala | `import a.b.C`, selectors `{A, B as C}`, `.*`, comma lists | selector/alias expansion, normalized paths, package wildcard directory expansion |
+| C# | `using A.B;`, aliases, `global::`, `static` | alias declarations excluded, `global::` stripped, `System` boundary filter, namespace directory fallback |
 
 ### Manifest readers
 
@@ -78,12 +94,13 @@ specifiers never resolve and stay external.
 
 - `go.mod` (`module …`) — Go module prefix.
 - `Cargo.toml` (`name = …`) — Rust crate name.
-- `tsconfig.json` / `jsconfig.json` (`baseUrl`, `paths`) — TypeScript aliases.
+- `tsconfig.json` / `jsconfig.json` (`baseUrl`, `paths`) — TypeScript aliases; compact one-line JSON and nested `paths` values are read, with directory index fallback.
 - `composer.json` (`autoload.psr-4`) — PHP namespaces.
-- `pubspec.yaml` (`name`) — Dart package name.
+- `pubspec.yaml` (`name`) — Dart package name (trailing `#` comments stripped).
 - `mix.exs` (`app: :name`) — Elixir app (informational).
-- `*.cabal` (`hs-source-dirs`) — Haskell source roots.
+- `*.cabal` (`hs-source-dirs`) — comma/space-separated Haskell source roots with leading `./` and trailing `/` normalized.
 - `sol.toml` — SOL package marker.
+- Generic manifest values strip trailing `#`/`//` comments.
 
 When a manifest is missing or unreadable, resolution falls back to the
 conventional roots above and relative paths.
@@ -110,14 +127,23 @@ module root and cached.
 ## Extending a language
 
 1. Add an `import_query` to its `LanguageSpec` in `src/language.c3` capturing the
-   specifier as `@path` (and `@fn`/`@kind` when the import form matters).
+   specifier as `@path` (and `@fn`/`@kind`/`@prefix` when the form matters).
 2. Add a resolution case in `resolve_import_with_index`
    (`src/imports/resolve.c3`) using the shared helpers (`try_base`, `try_root`,
-   `try_roots`, `try_module_drop`, `any_file_under`, `replace_seps`,
-   `snake_path`).
-3. Add a `symbols_query` if the language should feed the symbol palette.
-4. Add a fixture case to `fixtures/imports/` and a `FixtureCase` entry in
-   `test/imports_test.c3`.
+   `try_roots`, `try_module_drop`, `push_files_in_dir`, `replace_seps`,
+   `snake_path`). All candidate lookups normalize relative paths; use
+   `push_files_in_dir` for package directories and keep external collections in
+   mind.
+3. Add language-specific extraction normalization/filtering in
+   `src/imports/extract.c3` when a query can match non-import calls, multiple
+   paths, prefixes, or special quoting; keep `make_query` failures visible in
+   tests.
+4. Add a `symbols_query` if the language should feed the symbol palette.
+5. Add extraction and resolution coverage in
+   `test/imports_languages_test.c3` / `test/imports_fixtures_test.c3` (exact
+   specifier lists, unresolved gaps, relative paths, package directories), plus
+   a `fixtures/imports/` entry when useful. `test/imports_test.c3` retains the
+   focused resolver, routing, cache, and edge tests.
 
 ## Code fence / mini project
 
@@ -135,8 +161,10 @@ The `arrows` section of the settings/config controls rendering and scanning:
 `hover_thickness`, `arrowhead_size`, `hit_tolerance`, `rescan_debounce`, and
 `scan_workers`.
 
-Arrows remain visible down to `min_zoom` (default `0.05`, or 5% zoom) and labels
-appear at 50% zoom or closer.
+Related arrows for the selected/focused/hovered card render above neighboring
+cards and folder fronts unless **All on top** is active; all other arrows draw
+below cards. Arrows remain visible down to `min_zoom` (default `0.05`, or 5%
+zoom) and labels appear at 50% zoom or closer.
 
 Arrows are routed as Manhattan paths: they leave a card edge horizontally or
 vertically, turn at 90-degree corners with rounded joins, and enter the target

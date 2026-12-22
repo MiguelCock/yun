@@ -96,7 +96,8 @@ fn void ImportIndex.scan_one(&self, project::Project* project, int card_index)
 				text,
 				&refs,
 				&module_name,
-				&is_test
+				&is_test,
+				language
 			);
 		}
 		self.store((String)card.path, &refs, module_name, is_test);

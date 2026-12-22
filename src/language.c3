@@ -130,7 +130,8 @@ const LanguageSpec[] LANGUAGES = {
 		.import_query = "(import_statement name: (dotted_name) @path)\n"
 			"(import_statement name: (aliased_import (dotted_name) @path))\n"
 			"(import_from_statement module_name: (dotted_name) @path)\n"
-			"(import_from_statement module_name: (relative_import) @path)",
+			"(import_from_statement module_name: (relative_import) @path)\n"
+			"(import_from_statement module_name: (relative_import) @prefix name: (dotted_name) @path)",
 		.module_query = "",
 		.symbols_query = "(function_definition name: (identifier) @function)\n"
 			"(class_definition name: (identifier) @class)",
@@ -143,7 +144,11 @@ const LanguageSpec[] LANGUAGES = {
 		.highlights_path = "lib/tree_sitter_javascript.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_javascript.c3l/queries/injections.scm",
 		.import_query = "(import_statement source: (string) @path)\n"
-			"(call_expression function: (identifier) @fn arguments: (arguments (string) @path))",
+			"(export_statement source: (string) @path)\n"
+			"(call_expression function: (identifier) @fn arguments: (arguments (string) @path))\n"
+			"(call_expression function: (identifier) @fn arguments: (arguments (template_string) @path))\n"
+			"(call_expression function: (import) @fn arguments: (arguments (string) @path))\n"
+			"(call_expression function: (import) @fn arguments: (arguments (template_string) @path))",
 		.module_query = "",
 		.symbols_query = "(function_declaration name: (identifier) @function)\n"
 			"(class_declaration name: (identifier) @class)\n"
@@ -156,7 +161,8 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-go",
 		.symbol = "tree_sitter_go",
 		.highlights_path = "lib/tree_sitter_go.c3l/queries/highlights.scm",
-		.import_query = "(import_spec path: (interpreted_string_literal) @path)",
+		.import_query = "(import_spec path: (interpreted_string_literal) @path)\n"
+			"(import_spec path: (raw_string_literal) @path)",
 		.module_query = "",
 		.symbols_query = "(function_declaration name: (identifier) @function)\n(method_declaration name: (field_identifier) @method)\n(type_declaration (type_spec name: (type_identifier) @type))\n(const_declaration (const_spec name: (identifier) @const))\n(var_declaration (var_spec name: (identifier) @variable))",
 	},
@@ -166,7 +172,7 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-rust",
 		.symbol = "tree_sitter_rust",
 		.highlights_path = "lib/tree_sitter_rust.c3l/queries/highlights.scm",
-		.import_query = "(mod_item name: (identifier) @path)\n(use_declaration argument: (_) @path)",
+		.import_query = "(mod_item name: (identifier) @path !body)\n(use_declaration argument: (_) @path)",
 		.module_query = "",
 		.symbols_query = "(function_item name: (identifier) @function)\n(struct_item name: (type_identifier) @class)\n(enum_item name: (type_identifier) @enum)\n(trait_item name: (type_identifier) @type)\n(type_item name: (type_identifier) @type)\n(const_item name: (identifier) @const)\n(static_item name: (identifier) @const)",
 	},
@@ -208,7 +214,9 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-nim",
 		.symbol = "tree_sitter_nim",
 		.highlights_path = "lib/tree_sitter_nim.c3l/queries/highlights.scm",
-		.import_query = "(import_statement (expression_list) @path)\n(import_from_statement module: (_) @path)",
+		.import_query = "(import_statement [(expression_list [(identifier) (infix_expression) (prefix_expression)] @path) (identifier) @path])\n"
+			"(import_from_statement module: (_) @path)\n"
+			"(include_statement (expression_list (identifier) @path))",
 		.module_query = "",
 		.symbols_query = "(proc_declaration name: (identifier) @function)\n(type_declaration (type_symbol_declaration name: (identifier) @type))",
 	},
@@ -229,7 +237,7 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-java",
 		.symbol = "tree_sitter_java",
 		.highlights_path = "lib/tree_sitter_java.c3l/queries/highlights.scm",
-		.import_query = "(import_declaration (scoped_identifier) @path)",
+		.import_query = "(import_declaration [(identifier) (scoped_identifier)] @path (asterisk)? @kind)",
 		.module_query = "",
 		.symbols_query = "(class_declaration name: (identifier) @class)\n(interface_declaration name: (identifier) @type)\n(enum_declaration name: (identifier) @enum)\n(method_declaration name: (identifier) @method)\n(constructor_declaration name: (identifier) @method)",
 	},
@@ -239,7 +247,7 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-kotlin",
 		.symbol = "tree_sitter_kotlin",
 		.highlights_path = "lib/tree_sitter_kotlin.c3l/queries/highlights.scm",
-		.import_query = "(import_header (identifier) @path)",
+		.import_query = "(import_header (identifier) @path (wildcard_import)? @kind)",
 		.module_query = "",
 		.symbols_query = "(class_declaration (type_identifier) @class)\n(function_declaration (simple_identifier) @function)\n(property_declaration (variable_declaration (simple_identifier) @variable))",
 	},
@@ -259,7 +267,7 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-c-sharp",
 		.symbol = "tree_sitter_c_sharp",
 		.highlights_path = "lib/tree_sitter_c_sharp.c3l/queries/highlights.scm",
-		.import_query = "(using_directive (identifier) @path)\n(using_directive (qualified_name) @path)",
+		.import_query = "(using_directive !name (identifier) @path)\n(using_directive (qualified_name) @path)",
 		.module_query = "",
 		.symbols_query = "(class_declaration name: (identifier) @class)\n(interface_declaration name: (identifier) @type)\n(enum_declaration name: (identifier) @enum)\n(struct_declaration name: (identifier) @type)\n(method_declaration name: (identifier) @method)\n(local_function_statement name: (identifier) @function)",
 	},
@@ -269,7 +277,7 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-typescript",
 		.symbol = "tree_sitter_typescript",
 		.highlights_path = "lib/tree_sitter_typescript.c3l/queries/highlights.scm",
-		.import_query = "(import_statement source: (string) @path)\n(export_statement source: (string) @path)\n(call_expression function: (identifier) @fn arguments: (arguments (string) @path))",
+		.import_query = "(import_statement source: (string) @path)\n(export_statement source: (string) @path)\n(import_require_clause source: (string) @path)\n(call_expression function: (identifier) @fn arguments: (arguments (string) @path))\n(call_expression function: (identifier) @fn arguments: (arguments (template_string) @path))\n(call_expression function: (import) @fn arguments: (arguments (string) @path))\n(call_expression function: (import) @fn arguments: (arguments (template_string) @path))",
 		.module_query = "",
 		.symbols_query = "(function_declaration name: (identifier) @function)\n(class_declaration name: (type_identifier) @class)\n(interface_declaration name: (type_identifier) @type)\n(type_alias_declaration name: (type_identifier) @type)\n(enum_declaration name: (identifier) @enum)\n(method_definition name: (property_identifier) @method)\n(lexical_declaration (variable_declarator name: (identifier) @variable))",
 	},
@@ -279,7 +287,7 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-tsx",
 		.symbol = "tree_sitter_tsx",
 		.highlights_path = "lib/tree_sitter_tsx.c3l/queries/highlights.scm",
-		.import_query = "(import_statement source: (string) @path)\n(export_statement source: (string) @path)\n(call_expression function: (identifier) @fn arguments: (arguments (string) @path))",
+		.import_query = "(import_statement source: (string) @path)\n(export_statement source: (string) @path)\n(import_require_clause source: (string) @path)\n(call_expression function: (identifier) @fn arguments: (arguments (string) @path))\n(call_expression function: (identifier) @fn arguments: (arguments (template_string) @path))\n(call_expression function: (import) @fn arguments: (arguments (string) @path))\n(call_expression function: (import) @fn arguments: (arguments (template_string) @path))",
 		.module_query = "",
 		.symbols_query = "(function_declaration name: (identifier) @function)\n(class_declaration name: (type_identifier) @class)\n(interface_declaration name: (type_identifier) @type)\n(type_alias_declaration name: (type_identifier) @type)\n(enum_declaration name: (identifier) @enum)\n(method_definition name: (property_identifier) @method)\n(lexical_declaration (variable_declarator name: (identifier) @variable))",
 	},
@@ -289,7 +297,9 @@ const LanguageSpec[] LANGUAGES = {
 		.lib = "tree-sitter-css",
 		.symbol = "tree_sitter_css",
 		.highlights_path = "lib/tree_sitter_css.c3l/queries/highlights.scm",
-		.import_query = "(import_statement (string_value) @path)",
+		.import_query = "(import_statement (string_value) @path)\n"
+			"(import_statement (call_expression (arguments (string_value) @path)))\n"
+			"(import_statement (call_expression (arguments (plain_value) @path)))",
 		.module_query = "",
 		.symbols_query = "",
 	},
@@ -300,7 +310,8 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_html",
 		.highlights_path = "lib/tree_sitter_html.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_html.c3l/queries/injections.scm",
-		.import_query = "(attribute (attribute_name) @fn (quoted_attribute_value (attribute_value) @path))",
+		.import_query = "(attribute (attribute_name) @fn (quoted_attribute_value (attribute_value) @path))\n"
+			"(attribute (attribute_name) @fn (attribute_value) @path)",
 		.module_query = "",
 		.symbols_query = "",
 	},
@@ -322,7 +333,25 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_php",
 		.highlights_path = "lib/tree_sitter_php.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_php.c3l/queries/injections.scm",
-		.import_query = "(namespace_use_clause (qualified_name) @path)\n(require_expression (string) @path)\n(include_expression (string) @path)",
+		.import_query = "(namespace_use_clause (qualified_name) @path)\n"
+			"(namespace_use_declaration . (namespace_use_clause . (name) @path))\n"
+			"(namespace_use_declaration (namespace_name) @prefix body: (namespace_use_group (namespace_use_clause . (name) @path)))\n"
+			"(require_expression (string) @path)\n"
+			"(require_expression (encapsed_string) @path)\n"
+			"(require_expression (parenthesized_expression (string) @path))\n"
+			"(require_expression (parenthesized_expression (encapsed_string) @path))\n"
+			"(require_once_expression (string) @path)\n"
+			"(require_once_expression (encapsed_string) @path)\n"
+			"(require_once_expression (parenthesized_expression (string) @path))\n"
+			"(require_once_expression (parenthesized_expression (encapsed_string) @path))\n"
+			"(include_expression (string) @path)\n"
+			"(include_expression (encapsed_string) @path)\n"
+			"(include_expression (parenthesized_expression (string) @path))\n"
+			"(include_expression (parenthesized_expression (encapsed_string) @path))\n"
+			"(include_once_expression (string) @path)\n"
+			"(include_once_expression (encapsed_string) @path)\n"
+			"(include_once_expression (parenthesized_expression (string) @path))\n"
+			"(include_once_expression (parenthesized_expression (encapsed_string) @path))",
 		.module_query = "",
 		.symbols_query = "(function_definition name: (name) @function)\n(class_declaration name: (name) @class)\n(interface_declaration name: (name) @type)\n(method_declaration name: (name) @method)",
 	},
@@ -353,7 +382,12 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_julia",
 		.highlights_path = "lib/tree_sitter_julia.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_julia.c3l/queries/injections.scm",
-		.import_query = "(call_expression (identifier) @fn (argument_list (string_literal) @path))\n(using_statement (identifier) @path)\n(import_statement (identifier) @path)",
+		.import_query = "(call_expression (identifier) @fn (argument_list (string_literal) @path))\n"
+			"(using_statement (identifier) @path)\n"
+			"(using_statement (import_path) @path)\n"
+			"(using_statement (selected_import . (identifier) @path))\n"
+			"(import_statement (identifier) @path)\n"
+			"(import_statement (import_path) @path)",
 		.module_query = "",
 		.symbols_query = "(function_definition (signature (call_expression (identifier) @function)))\n(struct_definition (type_head (identifier) @type))\n(module_definition name: (identifier) @type)",
 	},
@@ -386,8 +420,8 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_erlang",
 		.highlights_path = "lib/tree_sitter_erlang.c3l/queries/highlights.scm",
 		.injections_path = "",
-		.import_query = "(pp_include file: (string) @path)\n(pp_include_lib file: (string) @path)",
-		.module_query = "(module_attribute name: (atom) @module)",
+		.import_query = "(pp_include file: (string) @path) @kind\n(pp_include_lib file: (string) @path) @kind",
+		.module_query = "(module_attribute) @module",
 		.symbols_query = "(fun_decl clause: (function_clause name: (atom) @function))",
 	},
 	{
@@ -397,7 +431,8 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_elixir",
 		.highlights_path = "lib/tree_sitter_elixir.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_elixir.c3l/queries/injections.scm",
-		.import_query = "(call target: (identifier) @fn (arguments (alias) @path))",
+		.import_query = "(call target: (identifier) @fn (arguments (alias) @path))\n"
+			"(call target: (identifier) @fn (arguments (dot left: (alias) @prefix right: (tuple (alias) @path))))",
 		.module_query = "",
 		.symbols_query = "(call target: (identifier) (arguments (alias) @class))",
 	},
@@ -408,7 +443,13 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_dart",
 		.highlights_path = "lib/tree_sitter_dart.c3l/queries/highlights.scm",
 		.injections_path = "",
-		.import_query = "(import_or_export (library_import (import_specification (configurable_uri (uri (string_literal) @path)))))",
+		.import_query = "(import_or_export (library_import (import_specification (configurable_uri (uri (string_literal) @path)))))\n"
+			"(import_or_export (library_import (import_specification (configurable_uri (configuration_uri (uri (string_literal) @path))))))\n"
+			"(import_or_export (library_import (import_specification (uri (string_literal) @path))))\n"
+			"(import_or_export (library_export (configurable_uri (uri (string_literal) @path))))\n"
+			"(import_or_export (library_export (configurable_uri (configuration_uri (uri (string_literal) @path)))))\n"
+			"(part_directive (uri (string_literal) @path))\n"
+			"(part_of_directive (uri (string_literal) @path))",
 		.module_query = "",
 		.symbols_query = "(class_definition name: (identifier) @class)\n(function_signature name: (identifier) @function)\n(initialized_identifier (identifier) @variable)",
 	},
@@ -526,7 +567,7 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_bash",
 		.highlights_path = "lib/tree_sitter_bash.c3l/queries/highlights.scm",
 		.injections_path = "",
-		.import_query = "",
+		.import_query = "(command name: (command_name) @fn argument: (word) @path)",
 		.module_query = "",
 		.symbols_query = "",
 	},
@@ -625,7 +666,12 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_scss",
 		.highlights_path = "lib/tree_sitter_scss.c3l/queries/highlights.scm",
 		.injections_path = "",
-		.import_query = "",
+		.import_query = "(import_statement (string_value) @path)\n"
+			"(import_statement (ERROR (string_value) @path))\n"
+			"(import_statement (call_expression (arguments (string_value) @path)))\n"
+			"(import_statement (call_expression (arguments (plain_value) @path)))\n"
+			"(use_statement (string_value) @path)\n"
+			"(forward_statement (string_value) @path)",
 		.module_query = "",
 		.symbols_query = "",
 	},
@@ -636,7 +682,13 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_sass",
 		.highlights_path = "lib/tree_sitter_sass.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_sass.c3l/queries/injections.scm",
-		.import_query = "",
+		.import_query = "(import_statement (string_value) @path)\n"
+			"(import_statement (plain_value) @path)\n"
+			"(import_statement (call_expression (arguments (string_value) @path)))\n"
+			"(use_statement (string_value) @path)\n"
+			"(use_statement (plain_value) @path)\n"
+			"(forward_statement (string_value) @path)\n"
+			"(forward_statement (plain_value) @path)",
 		.module_query = "",
 		.symbols_query = "",
 	},
@@ -647,7 +699,9 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_less",
 		.highlights_path = "lib/tree_sitter_less.c3l/queries/highlights.scm",
 		.injections_path = "",
-		.import_query = "",
+		.import_query = "(import_statement (string_value) @path)\n"
+			"(import_statement (call_expression (arguments (string_value) @path)))\n"
+			"(import_statement (call_expression (arguments (plain_value) @path)))",
 		.module_query = "",
 		.symbols_query = "",
 	},
@@ -680,7 +734,8 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_heex",
 		.highlights_path = "lib/tree_sitter_heex.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_heex.c3l/queries/injections.scm",
-		.import_query = "",
+		.import_query = "(attribute (attribute_name) @fn (quoted_attribute_value (attribute_value) @path))\n"
+			"(attribute (attribute_name) @fn (attribute_value) @path)",
 		.module_query = "",
 		.symbols_query = "",
 	},
@@ -691,7 +746,8 @@ const LanguageSpec[] LANGUAGES = {
 		.symbol = "tree_sitter_vue",
 		.highlights_path = "lib/tree_sitter_vue.c3l/queries/highlights.scm",
 		.injections_path = "lib/tree_sitter_vue.c3l/queries/injections.scm",
-		.import_query = "",
+		.import_query = "(attribute (attribute_name) @fn (quoted_attribute_value (attribute_value) @path))\n"
+			"(attribute (attribute_name) @fn (attribute_value) @path)",
 		.module_query = "",
 		.symbols_query = "",
 	},

@@ -10,10 +10,11 @@ import std::math;
 import yun::canvas;
 import yun::card;
 import yun::console;
+import yun::editor;
 import yun::project;
 import yun::ui;
 
-const String WORKSPACE_VERSION = "5";
+const String WORKSPACE_VERSION = "6";
 const String WORKSPACE_DIR     = ".yun";
 const String WORKSPACE_FILE    = "workspace.json";
 const String WORKSPACE_TMP     = "workspace.tmp";
@@ -26,6 +27,12 @@ struct CameraState
 	float zoom;
 }
 
+struct FoldLineState
+{
+	int start;
+	int end;
+}
+
 struct CardState
 {
 	String path;
@@ -35,6 +42,8 @@ struct CardState
 	float h;
 	bool open;
 	bool preview;
+	String color;
+	FoldLineState[] folds;
 }
 
 struct FolderState
@@ -45,6 +54,7 @@ struct FolderState
 	float y;
 	float w;
 	float h;
+	String color;
 }
 
 struct ConsoleSessionState
@@ -63,12 +73,18 @@ struct ConsoleState
 	ConsoleSessionState[] sessions;
 }
 
+struct ExplorerState
+{
+	String[] collapsed;
+}
+
 struct WorkspaceState
 {
 	String version;
 	CameraState camera;
 	CardState[] cards;
 	FolderState[] folders;
+	ExplorerState explorer;
 	ConsoleState console;
 }
 
@@ -131,7 +147,20 @@ fn bool save_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 		cards.init(tmem);
 		for (sz i = 0; i < project.cards.len(); i++)
 		{
-			FileCard card = project.cards[i];
+			FileCard card         = project.cards[i];
+			usz fold_count        = card.folds ? (usz)card.folds.folded.len() : 0;
+			FoldLineState[] folds = alloc::new_array(tmem, FoldLineState, (sz)fold_count);
+			usz fold_len          = 0;
+			for (usz f = 0; f < fold_count; f++)
+			{
+				FoldRange range = card.folds.folded.entries[f];
+				if (range.end_line <= range.start_line) continue;
+				folds[fold_len] = {
+					.start = (int)range.start_line,
+					.end = (int)range.end_line,
+				};
+				fold_len++;
+			}
 			cards.push(
 				{
 					.path = relative_path(tmem, (String)project.root, (String)card.path),
@@ -141,6 +170,8 @@ fn bool save_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 					.h = card.rect.height,
 					.open = card.open,
 					.preview = card.preview,
+					.color = card::color_tag_key(card.color),
+					.folds = folds[0:fold_len],
 				}
 			);
 		}
@@ -159,6 +190,7 @@ fn bool save_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 					.y = body.y,
 					.w = body.width,
 					.h = body.height,
+					.color = card::color_tag_key(project.folders[i].color),
 				}
 			);
 		}
@@ -202,6 +234,12 @@ fn bool save_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 				console_state.sessions = sessions;
 			}
 		}
+		String[] collapsed = alloc::new_array(tmem, String, (sz)project.explorer_collapsed.len());
+		for (usz i = 0; i < (usz)project.explorer_collapsed.len(); i++)
+		{
+			collapsed[i] = relative_path(tmem, (String)project.root, project.explorer_collapsed[(sz)i]);
+		}
+		state.explorer = { .collapsed = collapsed };
 		state.console = console_state;
 
 		String json = json::marshal(tmem, state, JsonIndent.SPACE_2);
@@ -258,7 +296,9 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 		WorkspaceState state = parsed;
 		if (state.version.compare_to(
 			"3"
-		) != 0 && state.version.compare_to("4") != 0 && state.version.compare_to(WORKSPACE_VERSION) != 0) return false;
+		) != 0 && state.version.compare_to(
+			"4"
+		) != 0 && state.version.compare_to("5") != 0 && state.version.compare_to(WORKSPACE_VERSION) != 0) return false;
 		g_migrated = state.version.compare_to(WORKSPACE_VERSION) != 0;
 
 		HashMap{String, int} card_index;
@@ -269,6 +309,16 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 			String card_path = (String)project.cards[i].path;
 			if (card_index.has_key(card_path)) continue;
 			card_index.set(card_path, (int)i);
+		}
+
+		project.clear_explorer_collapsed();
+		for (usz i = 0; i < state.explorer.collapsed.len; i++)
+		{
+			String rel = state.explorer.collapsed[i];
+			if (rel.len == 0) continue;
+			Path? abs = absolute_path(tmem, (String)project.root, rel);
+			if (catch err = abs) continue;
+			project.set_explorer_collapsed((String)abs, true);
 		}
 
 		bool changed = false;
@@ -294,11 +344,22 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 			};
 			project.cards[index].open = saved.open;
 			project.cards[index].preview = saved.preview;
+			project.cards[index].color = card::color_tag_from_key(saved.color);
+			if (saved.folds.len > 0)
+			{
+				editor::fold_load_begin(&project.cards[index], project.allocator);
+				for (usz f = 0; f < saved.folds.len; f++)
+				{
+					FoldLineState range = saved.folds[f];
+					if (range.start < 0 || range.end <= range.start) continue;
+					editor::fold_load_range(&project.cards[index], (usz)range.start, (usz)range.end);
+				}
+			}
 			project.cards[index].restored = true;
 			changed = true;
 		}
 
-		bool body_version = state.version.compare_to(WORKSPACE_VERSION) == 0;
+		bool body_version = state.version.compare_to("5") == 0 || state.version.compare_to(WORKSPACE_VERSION) == 0;
 		for (usz i = 0; i < state.folders.len; i++)
 		{
 			Path? abs = absolute_path(tmem, (String)project.root, state.folders[i].path);
@@ -312,6 +373,7 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 				bool valid_w      = body_version && math::is_finite(saved.w) && saved.w > 0.0f;
 				bool valid_h      = body_version && math::is_finite(saved.h) && saved.h > 0.0f;
 				project.folders[index].collapsed = saved.collapsed;
+				project.folders[index].color = card::color_tag_from_key(saved.color);
 				project.folders[index].body = {
 					.x = valid_x ? saved.x : 0.0f,
 					.y = valid_y ? saved.y : 0.0f,
@@ -335,7 +397,7 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 		canvas.target.target = canvas.camera.target;
 		canvas.target.zoom = camera_zoom;
 
-		if (console_manager && state.version.compare_to(WORKSPACE_VERSION) == 0)
+		if (console_manager && body_version)
 		{
 			bool restore_sessions = console::settings().restore_sessions;
 			bool persist_history  = console::settings().persist_history;

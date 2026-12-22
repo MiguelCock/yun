@@ -179,6 +179,10 @@ expected=(
 	ai-focus-resize
 	ai-model-picker
 	ai-rich-transcript
+	color-tags
+	explorer
+	folded-code
+	arrows-overlay
 )
 
 for name in "${expected[@]}"; do
