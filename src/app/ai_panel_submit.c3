@@ -302,8 +302,7 @@ fn bool ai_panel_quick_action(App* app, commands::CommandId id, double now)
 		return false;
 	}
 	ai::AiPanel* panel = app.ai_panel;
-	panel.visible = true;
-	panel.focused = true;
+	app_open_ai_panel(app);
 	ai::AiRuntimeConfig* cfg = app.ai.runtime_config();
 	if (panel.selected_session < 0 || panel.selected_session >= (int)panel.sessions.len())
 	{

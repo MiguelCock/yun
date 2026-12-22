@@ -211,7 +211,7 @@ fn void Connections.ensure_details(&self, project::Project* project, symbols::Sy
 	self.detail_received = index.received;
 	self.detail_length = card_length;
 	String target = row.resolved ? row.other : "";
-	self.details.build(self.allocator, project, index, row.path, target, row.line);
+	self.details.build(self.allocator, project, index, row.path, target, row.line, row.specifier, row.kind);
 }
 
 fn void Connections.refresh(&self, project::Project* project, imports::ImportIndex* index)
@@ -420,13 +420,26 @@ fn ConnectionTarget Connections.update_input(
 	if (row >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT) && row >= 0)
 	{
-		if (self.selected != row) self.detail_dirty = true;
-		self.selected = row;
+		if (self.selected != row)
+		{
+			self.selected = row;
+			self.detail_dirty = true;
+		}
+		self.ensure_details(project, symbols);
 		ConnectionRow hit = self.rows[row];
 		target.valid = true;
 		target.path = hit.path;
 		target.line = hit.line;
 		target.column = hit.column;
+		for (sz i = 0; i < self.details.symbols.len(); i++)
+		{
+			connection_details::DetailSymbol symbol = self.details.symbols[i];
+			if (symbol.usages.len() == 0) continue;
+			connection_details::DetailUsage usage = symbol.usages[0];
+			target.line = usage.line;
+			target.column = usage.column;
+			break;
+		}
 	}
 	self.clamp();
 	return target;
@@ -606,15 +619,16 @@ fn void Connections.draw(
 
 	@pool()
 	{
-		String scope        = self.details.named ? "named imports" : "module import";
+		String scope        = self.details.scope_label();
 		String symbols_word = self.details.symbols.len() == 1 ? "symbol" : "symbols";
 		String usages_word  = self.details.total_usages == 1 ? "usage" : "usages";
 		String summary = string::format(
 			tmem,
-			"%s  -  %d %s, %d %s",
+			"%s  -  %d %s (%d used), %d %s",
 			scope,
 			(long)self.details.symbols.len(),
 			symbols_word,
+			(long)self.details.used_symbols,
 			(long)self.details.total_usages,
 			usages_word
 		);
@@ -647,7 +661,16 @@ fn void Connections.draw(
 				font,
 				{ .x = detail_x, .y = symbols_y, .width = detail_w, .height = available_h },
 				"External import",
-				"No named symbols and no target file in the project"
+				"No target file in the project"
+			);
+		}
+		else if (self.details.is_file_dependency())
+		{
+			ui::empty_state(
+				font,
+				{ .x = detail_x, .y = symbols_y, .width = detail_w, .height = available_h },
+				"File or asset dependency",
+				"This import references a file rather than named symbols"
 			);
 		}
 		else if (self.details.indexed)
@@ -655,8 +678,8 @@ fn void Connections.draw(
 			ui::empty_state(
 				font,
 				{ .x = detail_x, .y = symbols_y, .width = detail_w, .height = available_h },
-				"No used symbols",
-				"None of the target symbols are referenced here"
+				"No exported symbols",
+				"The target file has no indexed declarations"
 			);
 		}
 		else

@@ -46,8 +46,25 @@ above cards. Arrow endpoints use closed-card effective bounds.
 Nothing outside the project is indexed, so standard-library and third-party
 specifiers never resolve and stay external. Related arrows for the selected,
 focused, or hovered card draw in a second pass above neighboring cards/folder
-fronts, and cards connected to that active card get a contrasting outline in
-the import accent; all-on-top mode keeps the original all-above layer.
+fronts, and cards connected to that active card get a contrasting outline that
+uses the referenced card's color tag when set (otherwise a distinct accent from
+the selected ring); all-on-top mode keeps the original all-above layer.
+
+## Connections details
+
+Selecting a row in Connections shows what the import actually brings in:
+
+- Named imports list imported symbols with aliases and each use in the source.
+- Module, package, namespace, and wildcard imports list the target file's
+  exported declarations, including unused exports, and count qualified uses
+  (`card::ColorTag`, `np.array`, `fmt.Println`, `ns.foo`, `module::symbol`).
+- Multi-line import statements are parsed as a whole, and comments/import lines
+  are excluded from usage counts.
+- File and asset dependencies (includes, stylesheet links, assets, scripts)
+  show dependency metadata instead of misleading zero symbol/usage counts.
+- Clicking a symbol jumps to its declaration in the target file; clicking a
+  usage jumps to that source line. Activating a connection row jumps to its
+  first usage when one exists, otherwise to the import statement.
 
 ## Per-language resolution
 

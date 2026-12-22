@@ -330,7 +330,7 @@ fn void ai_panel_command_toggle(App* app, double now)
 		focus_layout_sync(app);
 		return;
 	}
-	panel.open();
+	app_open_ai_panel(app);
 	if (app.ai && app.ai.enabled())
 	{
 		ai::AiRuntimeConfig* cfg = app.ai.runtime_config();
@@ -348,11 +348,11 @@ fn void ai_panel_command_new_session(App* app, double now)
 	ai::AiPanel* panel = app.ai_panel;
 	if (!app.ai || !app.ai.enabled())
 	{
-		panel.open();
+		app_open_ai_panel(app);
 		if (app.notifier) app.notifier.push("AI is disabled; enable it in Settings > Integrations");
 		return;
 	}
-	panel.open();
+	app_open_ai_panel(app);
 	ai::AiRuntimeConfig* cfg    = app.ai.runtime_config();
 	ai::AiPanelMode mode        = ai_panel_default_mode(app, cfg);
 	ai::AiPanelSession* current = panel.active_session();

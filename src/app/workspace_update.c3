@@ -17,9 +17,13 @@ fn void focus_layout_sync(App* app)
 	if (!app || !app.project || !app.canvas) return;
 	project::Project* project = app.project;
 	canvas::Canvas* canvas    = app.canvas;
-	project.focus_left_panel_dock = project.focus_card >= 0 && app.git_panel && app.git_panel.visible
-		? app.git_panel.width(canvas)
-		: 0.0f;
+	float left_dock           = 0.0f;
+	if (project.focus_card >= 0)
+	{
+		if (app.git_panel && app.git_panel.visible) left_dock += app.git_panel.width(canvas);
+		if (app.explorer && app.explorer.open) left_dock += app.explorer.width();
+	}
+	project.focus_left_panel_dock = left_dock;
 	float right_obstacle = 0.0f;
 	if (project.focus_card >= 0)
 	{

@@ -2,6 +2,7 @@ module yun::connection_details;
 
 import std::collections::list;
 import std::io::path;
+import yun::language;
 import yun::project;
 import yun::symbols;
 import yun::test_support;
@@ -121,13 +122,15 @@ fn void test_module_only_fallback() @test
 		details.build(mem, &p, &index, (String)source_path, (String)target_path, 1);
 		assert(!details.named);
 		assert(details.indexed);
-		assert(details.symbols.len() == 1);
+		assert(details.symbols.len() == 2);
 		assert(details.symbols[0].name.compare_to("add") == 0);
 		assert(details.symbols[0].has_target);
 		assert(details.symbols[0].line == 2);
 		assert(details.symbols[0].column == 5);
 		assert(details.symbols[0].usages.len() == 1);
 		assert(details.symbols[0].usages[0].line == 4);
+		assert(details.symbols[1].name.compare_to("sub") == 0);
+		assert(details.symbols[1].usages.len() == 0);
 		assert(details.total_usages == 1);
 	};
 }
@@ -223,5 +226,213 @@ fn void test_clause_extraction_languages() @test
 
 		names.free();
 		aliases.free();
+	};
+}
+fn void test_c3_module_exports_and_qualified_usages() @test
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-c3-module");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(
+			tmem,
+			"menu.c3",
+			"module yun::menu;\nimport yun::card;\nfn void f()\n{\n\tcard::ColorTag tag = card::ColorTag.RED;\n\t(void)card::color_tag_color(tag);\n}\n"
+		);
+		Path model_path = tmp.write_text(
+			tmem,
+			"model.c3",
+			"module yun::card;\n\nenum ColorTag : int\n{\n\tNONE,\n\tRED,\n}\n\nfn int color_tag_color(ColorTag tag)\n{\n\treturn (int)tag;\n}\n\nfn int unused_helper()\n{\n\treturn 1;\n}\n"
+		);
+		Path frame_path = tmp.write_text(tmem, "frame.c3", "module yun::card;\n\nfn void draw_frame()\n{\n}\n");
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+		(void)p.append_card((String)source_path, { 0.0f, 0.0f });
+		(void)p.append_card((String)model_path, { 0.0f, 0.0f });
+		(void)p.append_card((String)frame_path, { 0.0f, 0.0f });
+
+		symbols::Symbols index;
+		index.init(mem);
+		defer index.destroy();
+		List{symbols::Symbol} model_symbols;
+		model_symbols.init(mem);
+		symbols::extract_file(mem, (String)model_path, language::Language.C3, &model_symbols);
+		assert(model_symbols.len() >= 3);
+		index.store((String)model_path, &model_symbols);
+		List{symbols::Symbol} frame_symbols;
+		frame_symbols.init(mem);
+		symbols::extract_file(mem, (String)frame_path, language::Language.C3, &frame_symbols);
+		assert(frame_symbols.len() >= 1);
+		index.store((String)frame_path, &frame_symbols);
+
+		Details model_details;
+		model_details.init(mem);
+		defer model_details.destroy(mem);
+		model_details.build(mem, &p, &index, (String)source_path, (String)model_path, 1, "yun::card", "");
+		assert(model_details.import_kind == DetailImportKind.MODULE);
+		assert(model_details.symbols.len() == model_symbols.len());
+		int tag_usages   = 0;
+		int color_usages = 0;
+		for (sz i = 0; i < model_details.symbols.len(); i++)
+		{
+			DetailSymbol symbol = model_details.symbols[i];
+			if (symbol.name.compare_to("ColorTag") == 0) tag_usages = (int)symbol.usages.len();
+			if (symbol.name.compare_to("color_tag_color") == 0) color_usages = (int)symbol.usages.len();
+		}
+		assert(tag_usages == 2);
+		assert(color_usages == 1);
+		assert(model_details.used_symbols >= 2);
+		assert(model_details.total_usages >= 3);
+
+		Details frame_details;
+		frame_details.init(mem);
+		defer frame_details.destroy(mem);
+		frame_details.build(mem, &p, &index, (String)source_path, (String)frame_path, 1, "yun::card", "");
+		assert(frame_details.import_kind == DetailImportKind.MODULE);
+		assert(frame_details.symbols.len() == frame_symbols.len());
+		assert(frame_details.symbols[0].name.compare_to("draw_frame") == 0);
+		assert(frame_details.symbols[0].usages.len() == 0);
+		assert(frame_details.used_symbols == 0);
+	};
+}
+
+fn void test_multiline_and_module_import_details() @test
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-multiline");
+		defer test_support::temp_dir_cleanup(&tmp);
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+		symbols::Symbols index;
+		index.init(mem);
+		defer index.destroy();
+
+		Path js_source = tmp.write_text(
+			tmem,
+			"source.ts",
+			"import {\n\tfoo as f,\n\tbar\n} from \"target\";\nf();\nbar();\n"
+		);
+		Path js_target = tmp.write_text(tmem, "target.ts", "export function foo() {}\nexport function bar() {}\n");
+		List{symbols::Symbol} js_symbols;
+		js_symbols.init(mem);
+		js_symbols.push({ .name = "foo".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 0, .column = 16 });
+		js_symbols.push({ .name = "bar".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 1, .column = 16 });
+		index.store((String)js_target, &js_symbols);
+		Details js_details;
+		js_details.init(mem);
+		js_details.build(mem, &p, &index, (String)js_source, (String)js_target, 0);
+		assert(js_details.import_kind == DetailImportKind.NAMED);
+		assert(js_details.symbols.len() == 2);
+		assert(js_details.symbols[0].alias_name.compare_to("f") == 0);
+		assert(js_details.symbols[0].usages.len() == 1 && js_details.symbols[0].usages[0].line == 4);
+		assert(js_details.symbols[1].usages.len() == 1 && js_details.symbols[1].usages[0].line == 5);
+		js_details.destroy(mem);
+
+		Path py_source = tmp.write_text(tmem, "source.py", "import numpy as np\nnp.array()\narray()\n");
+		Path py_target = tmp.write_text(tmem, "numpy.py", "def array():\n    pass\ndef zeros():\n    pass\n");
+		List{symbols::Symbol} py_symbols;
+		py_symbols.init(mem);
+		py_symbols.push({ .name = "array".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 0, .column = 4 });
+		py_symbols.push({ .name = "zeros".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 2, .column = 4 });
+		index.store((String)py_target, &py_symbols);
+		Details py_details;
+		py_details.init(mem);
+		py_details.build(mem, &p, &index, (String)py_source, (String)py_target, 0, "numpy as np", "");
+		assert(py_details.import_kind == DetailImportKind.MODULE);
+		assert(py_details.symbols.len() == 2);
+		assert(py_details.symbols[0].name.compare_to("array") == 0);
+		assert(py_details.symbols[0].usages.len() == 1 && py_details.symbols[0].usages[0].line == 1);
+		assert(py_details.symbols[1].name.compare_to("zeros") == 0 && py_details.symbols[1].usages.len() == 0);
+		py_details.destroy(mem);
+
+		Path go_source = tmp.write_text(
+			tmem,
+			"source.go",
+			"package app\nimport f \"fmt\"\nfunc run() { f.Println(); Println() }\n"
+		);
+		Path go_target = tmp.write_text(tmem, "fmt.go", "package fmt\nfunc Println() {}\nfunc Sprintf() {}\n");
+		List{symbols::Symbol} go_symbols;
+		go_symbols.init(mem);
+		go_symbols.push({ .name = "Println".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 1, .column = 5 });
+		go_symbols.push({ .name = "Sprintf".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 2, .column = 5 });
+		index.store((String)go_target, &go_symbols);
+		Details go_details;
+		go_details.init(mem);
+		go_details.build(mem, &p, &index, (String)go_source, (String)go_target, 1, "fmt", "");
+		assert(go_details.import_kind == DetailImportKind.MODULE);
+		assert(go_details.symbols.len() == 2);
+		assert(go_details.symbols[0].usages.len() == 1 && go_details.symbols[0].usages[0].line == 2);
+		assert(go_details.symbols[1].usages.len() == 0);
+		go_details.destroy(mem);
+
+		Path rust_source = tmp.write_text(tmem, "source.rs", "use crate::foo;\nfn run() { foo::bar(); bar(); }\n");
+		Path rust_target = tmp.write_text(tmem, "foo.rs", "pub fn bar() {}\npub fn baz() {}\n");
+		List{symbols::Symbol} rust_symbols;
+		rust_symbols.init(mem);
+		rust_symbols.push({ .name = "bar".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 0, .column = 7 });
+		rust_symbols.push({ .name = "baz".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 1, .column = 7 });
+		index.store((String)rust_target, &rust_symbols);
+		Details rust_details;
+		rust_details.init(mem);
+		rust_details.build(mem, &p, &index, (String)rust_source, (String)rust_target, 0, "crate::foo", "");
+		assert(rust_details.import_kind == DetailImportKind.MODULE);
+		assert(rust_details.symbols.len() == 2);
+		assert(rust_details.symbols[0].usages.len() == 1);
+		assert(rust_details.symbols[1].usages.len() == 0);
+		rust_details.destroy(mem);
+	};
+}
+
+fn void test_asset_and_namespace_dependency_details() @test
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-assets");
+		defer test_support::temp_dir_cleanup(&tmp);
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+		symbols::Symbols index;
+		index.init(mem);
+		defer index.destroy();
+
+		Path css_source = tmp.write_text(tmem, "site.css", "@import \"reset.css\";\nbody { color: red; }\n");
+		Path css_target = tmp.write_text(tmem, "reset.css", "body { margin: 0; }\n");
+		List{symbols::Symbol} no_symbols;
+		no_symbols.init(mem);
+		index.store((String)css_target, &no_symbols);
+		Details css_details;
+		css_details.init(mem);
+		css_details.build(mem, &p, &index, (String)css_source, (String)css_target, 0, "reset.css", "");
+		assert(css_details.import_kind == DetailImportKind.ASSET);
+		assert(css_details.is_file_dependency());
+		assert(css_details.symbols.len() == 0);
+		css_details.destroy(mem);
+
+		Path js_source = tmp.write_text(tmem, "source.ts", "import * as ns from \"target\";\nconst x = ns.foo;\n");
+		Path js_target = tmp.write_text(tmem, "target.ts", "export function foo() {}\nexport function bar() {}\n");
+		List{symbols::Symbol} ns_symbols;
+		ns_symbols.init(mem);
+		ns_symbols.push({ .name = "foo".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 0, .column = 16 });
+		ns_symbols.push({ .name = "bar".copy(mem), .kind = symbols::SymbolKind.FUNCTION, .line = 1, .column = 16 });
+		index.store((String)js_target, &ns_symbols);
+		Details ns_details;
+		ns_details.init(mem);
+		ns_details.build(mem, &p, &index, (String)js_source, (String)js_target, 0);
+		assert(ns_details.import_kind == DetailImportKind.NAMESPACE);
+		int foo_found = 0;
+		for (sz i = 0; i < ns_details.symbols.len(); i++)
+		{
+			if (ns_details.symbols[i].name.compare_to("foo") == 0)
+			{
+				assert(ns_details.symbols[i].usages.len() == 1);
+				foo_found++;
+			}
+		}
+		assert(foo_found == 1);
+		ns_details.destroy(mem);
 	};
 }

@@ -190,7 +190,9 @@ a darker one (derived from the theme background/foreground mix).
 the left side of the canvas. It mirrors the project's folder hierarchy and
 files with disclosure chevrons, file/folder icons, color and dirty markers, and
 a count of project files. The canvas usable area shrinks to leave room for the
-panel; clicking the action again closes it.
+panel; clicking the action again closes it. Explorer and the Git panel share the
+left dock, so opening either closes the other. In focus mode an open Explorer
+panel shrinks the focused card just like the Git panel.
 
 - Click or use `Up`/`Down` (hold to repeat), `PageUp`/`PageDown`, `Home`/`End`
   to move through visible rows and preview the matching card or folder on the

@@ -407,21 +407,35 @@ fn void Explorer.select_folder_row(&self, App* app, int row_index)
 
 fn void Explorer.set_open(&self, App* app, bool open)
 {
+	if (open && app && app.git_panel && app.git_panel.visible)
+	{
+		app.git_panel.close();
+		if (app.ui_mode && *app.ui_mode == UiMode.SCM && app.scm_saved_mode)
+		{
+			*app.ui_mode = *app.scm_saved_mode;
+		}
+	}
 	self.open = open;
 	if (!open)
 	{
 		self.focused = false;
 		self.hover_row = -1;
+		focus_layout_sync(app);
 		return;
 	}
 	self.focused = true;
 	self.ensure_rows(app.project);
 	int current = app.project.selected >= 0 ? app.project.selected : app.project.focused;
 	int row     = self.find_file_row(current);
+	if (row < 0 && app.project.selected_cluster >= 0)
+	{
+		row = self.find_folder_row(app.project, app.project.selected_cluster);
+	}
 	if (row >= 0) self.selected_row = row;
 	ui::ScrollList list = self.list_for(app.project);
 	list.ensure_visible(self.selected_row);
 	self.scroll = list.scroll;
+	focus_layout_sync(app);
 }
 
 fn void Explorer.toggle(&self, App* app)

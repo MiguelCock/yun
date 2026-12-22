@@ -69,7 +69,9 @@ command palette (`Ctrl+Shift+P`):
 | `AI Add Tests` (`ai_quick_add_tests`) | Propose test changes to existing project file(s) as a diff. |
 | `AI Document Selection` (`ai_quick_document`) | Propose documentation changes as a diff. |
 
-The panel is a compact docked overlay on the right side and follows the theme
+The panel is a compact docked overlay on the right side; opening it closes the
+right-docked Connections panel (and opening Connections closes the AI panel).
+It follows the theme
 surface tokens. The header has the title (`AGENTS`), Diff and close controls;
 the selector area shows Agent and session Mode on the first row and Model and
 Effort/Variant on the second row in agent threads (Built-in threads show
