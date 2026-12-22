@@ -269,7 +269,7 @@ focus mode.
 At low zoom the canvas draws cards as simplified blocks with title-only detail,
 then as plain cards, so a project with hundreds of open files stays responsive.
 When card titles become too small to read, card names are hidden and a compact
-language/file icon is centered in the title text area so cards remain
+language/file icon is centered in the card body/code area so cards remain
 identifiable. Title rule thickness stays constant in screen space while
 zooming. Zoom back in to restore full chrome, labels, and editor content. While
 editing a card, connected-card outline rings are clipped where they overlap the
