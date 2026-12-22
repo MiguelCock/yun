@@ -363,7 +363,12 @@ macro void @overlay_dispatch(s)
 	else if (s.context_menu.open)
 	{
 		int chosen = s.context_menu.update(&s.keymap);
-		if (chosen >= 0 && chosen < (int)s.app.context_item_count)
+		if (chosen >= menu::MENU_COLOR_CHOICE)
+		{
+			s.app.context_color = chosen - menu::MENU_COLOR_CHOICE;
+			run_context_action(&s.app, context::ContextAction.SET_COLOR, -1);
+		}
+		else if (chosen >= 0 && chosen < (int)s.app.context_item_count)
 		{
 			context::ContextAction action = s.app.context_items[chosen].action;
 			run_context_action(&s.app, action, chosen);

@@ -221,7 +221,7 @@ fn void blueprint_card_frame(CardFrame* f)
 	blueprint_corner_ticks(f.rect, 6.0f * px, 7.0f * px, 1.5f * px, theme::with_alpha(look.ornament, 170));
 	if (look.has_border)
 	{
-		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.5f) * px, f.border);
+		s_rounded_rect_lines(f.rect, f.radius, card_border_thickness(f, f.focused ? 2.0f : 1.5f), f.border);
 	}
 }
 

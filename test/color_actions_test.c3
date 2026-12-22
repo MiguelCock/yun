@@ -37,26 +37,20 @@ fn void test_preset_color_actions_and_helpers() @test
 			.context_parent = folder,
 			.context_target = context::ContextTarget.CARD,
 		};
-		app.context_items[0] = {
-			.label = "Color: Red",
-			.action = context::ContextAction.SET_COLOR,
-			.enabled = true,
-			.index = (int)card::ColorTag.RED,
-		};
-		app.context_item_count = 1;
-		run_context_action(&app, context::ContextAction.SET_COLOR, 0);
+		app.context_color = (int)card::ColorTag.RED;
+		run_context_action(&app, context::ContextAction.SET_COLOR, -1);
 		assert(p.cards[card_index].color == card::ColorTag.RED);
 		assert(p.folders[folder].color == card::ColorTag.NONE);
 
 		app.context_target = context::ContextTarget.CLUSTER;
-		app.context_items[0].index = (int)card::ColorTag.GREEN;
-		run_context_action(&app, context::ContextAction.SET_COLOR, 0);
+		app.context_color = (int)card::ColorTag.GREEN;
+		run_context_action(&app, context::ContextAction.SET_COLOR, -1);
 		assert(p.folders[folder].color == card::ColorTag.GREEN);
 		assert(p.cards[card_index].color == card::ColorTag.RED);
 
 		app.context_target = context::ContextTarget.CARD;
-		app.context_items[0].index = (int)card::ColorTag.NONE;
-		run_context_action(&app, context::ContextAction.SET_COLOR, 0);
+		app.context_color = (int)card::ColorTag.NONE;
+		run_context_action(&app, context::ContextAction.SET_COLOR, -1);
 		assert(p.cards[card_index].color == card::ColorTag.NONE);
 	};
 }

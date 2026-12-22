@@ -61,6 +61,13 @@ fn void s_rounded_rect_lines(Rect r, float radius, float thickness, RLColor colo
 	rl::draw_rectangle_rounded_lines_ex(r, s_roundness(r, radius), ROUNDED_SEGMENTS, thickness, color);
 }
 
+fn float card_border_thickness(CardFrame* f, float base_px)
+{
+	float zoom = f && f.zoom > 0.0f ? f.zoom : 1.0f;
+	float px   = f && f.px > 0.0f ? f.px : 1.0f;
+	return base_px * px / zoom;
+}
+
 fn float shadow_world_px(float px, float zoom)
 {
 	float z = zoom > 0.0f ? zoom : 1.0f;

@@ -272,7 +272,7 @@ fn void paper_card_frame(CardFrame* f)
 	);
 	if (look.has_border)
 	{
-		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
+		s_rounded_rect_lines(f.rect, f.radius, card_border_thickness(f, f.focused ? 2.0f : 1.0f), f.border);
 	}
 	float tape_w = 56.0f * f.px;
 	float tape_h = 12.0f * f.px;

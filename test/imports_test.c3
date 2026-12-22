@@ -1912,3 +1912,13 @@ fn void test_closed_card_arrow_route_uses_effective_rect_and_cache_invalidates()
 		p.destroy();
 	};
 }
+fn void test_edge_connects_card_helper()
+{
+	ImportEdge edge = { .source_card = 2, .target_card = 5 };
+	assert(edge_connects_card(&edge, 2, 5));
+	assert(edge_connects_card(&edge, 5, 2));
+	assert(!edge_connects_card(&edge, 2, 2));
+	assert(!edge_connects_card(&edge, 1, 5));
+	assert(!edge_connects_card(&edge, 2, 6));
+	assert(!edge_connects_card(&edge, -1, 5));
+}

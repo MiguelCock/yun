@@ -572,32 +572,14 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 			}
 		}
 	}
-	if ((target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
-		|| (target == context::ContextTarget.CLUSTER && folder >= 0 && folder < (int)project.folders.len()))
+	bool has_color = (target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
+		|| (target == context::ContextTarget.CLUSTER && folder >= 0 && folder < (int)project.folders.len());
+	if (has_color)
 	{
 		card::ColorTag current = target == context::ContextTarget.CARD
 			? project.cards[card].color
 			: project.folders[folder].color;
-		for (int c = 1; c < (int)card::ColorTag.COUNT && app.context_item_count < context::CONTEXT_MAX_ITEMS; c++)
-		{
-			app.context_items[app.context_item_count] = {
-				.label = string::format(tmem, "Color: %s", card::color_tag_label((card::ColorTag)c)),
-				.action = context::ContextAction.SET_COLOR,
-				.enabled = true,
-				.index = c,
-			};
-			app.context_item_count++;
-		}
-		if (current != card::ColorTag.NONE && app.context_item_count < context::CONTEXT_MAX_ITEMS)
-		{
-			app.context_items[app.context_item_count] = {
-				.label = "Color: None",
-				.action = context::ContextAction.SET_COLOR,
-				.enabled = true,
-				.index = 0,
-			};
-			app.context_item_count++;
-		}
+		app.context_color = (int)current;
 	}
 	if (app.mods && target == context::ContextTarget.CANVAS)
 	{
@@ -628,6 +610,7 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 		}
 		RLVector2 screen = rl::get_world_to_screen2d(world, app.canvas.camera);
 		app.context_menu.open_with(screen, labels[0:app.context_item_count], enabled[0:app.context_item_count]);
+		if (has_color) app.context_menu.set_color_row(app.context_color);
 	};
 }
 

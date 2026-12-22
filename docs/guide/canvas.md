@@ -10,9 +10,9 @@ cluster, and arranging cards is part of arranging the project.
 - **Card** — one file with an embedded editor and title controls.
 - **Cluster** — a folder and its contents. Folders can collapse to a compact
   header and expand in place.
-- **Workspace** — card positions, folder state, color tags, Explorer expansion,
-  folded line ranges, camera, and console sessions saved in
-  `.yun/workspace.json` (version 6; older workspaces migrate on load). Run
+- **Workspace** — card positions, folder open/closed state, color tags, folded
+  line ranges, camera, and console sessions saved in `.yun/workspace.json`
+  (version 6; older workspaces migrate on load). Run
   **Project Data** from the palette to open `.yun` or reset it.
 
 ## Modes
@@ -199,24 +199,27 @@ panel; clicking the action again closes it.
   a file (or `Right` on a file, or `Space` for a non-editing jump) to open and
   edit it. Single-click a folder to select it; double-click its disclosure
   chevron, press `Enter`/`Space`, or use `Left`/`Right` to collapse or expand
-  the tree branch.
+  the tree branch. Folder expansion is shared with the canvas: collapsing or
+  expanding a folder in the tree collapses/expands that folder on the canvas,
+  and canvas folder state updates the tree rows.
 - `Left` on a collapsed folder or child moves to its parent row; `Right` on an
   expanded folder moves to its first child. `Esc` returns keyboard focus to the
   canvas while keeping the panel open.
 - Canvas selection changes from the canvas, kebab menu, or navigation are
-  reflected in the tree; collapsed branches persist in `.yun/workspace.json`
-  and survive reopening the project.
+  reflected in the tree; folder open/closed state persists in
+  `.yun/workspace.json` and survives reopening the project.
 
 ## Color tags
 
-Right-click a card or folder cluster and choose **Color: Red**, **Orange**,
-**Yellow**, **Green**, **Teal**, **Blue**, **Purple**, or **Pink** (or **Color:
-None** to clear) to group related files and folders visually. Tags use the
-active theme's preset palette: cards tint their body, title, cover, border, and
-role/language accent; folder clusters tint their body, panel, front, border,
-and label; the Explorer repeats the tag as a colored dot on the row. Color tags
-do not edit files or change skin/theme settings, and persist per card/folder in
-the version 6 workspace.
+Right-click a card or folder cluster to open the context menu with a compact
+horizontal row of rounded-square swatches: **Red**, **Orange**, **Yellow**,
+**Green**, **Teal**, **Blue**, **Purple**, **Pink**, and a hollow **None**
+swatch to clear the tag. Tags use the active theme's preset palette: cards tint
+their title, border, spine, and role/language accent while leaving the card and
+editor background unchanged; folder clusters tint their body, panel, front,
+border, and label; the Explorer repeats the tag as a colored dot on the row.
+Color tags do not edit files or change skin/theme settings, and persist per
+card/folder in the version 6 workspace.
 
 ## Folder clusters
 

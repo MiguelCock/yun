@@ -76,7 +76,7 @@ fn void test_explorer_rows_collapse_navigation_and_activation()
 		assert(explorer.selected_row == 4);
 
 		explorer.toggle_folder_row(&app, 0);
-		assert(p.explorer_folder_collapsed((String)sub));
+		assert(p.folders[folder].collapsed);
 		assert(explorer.rows.len() == 2);
 		assert(explorer.rows[0].kind == ExplorerRowKind.FOLDER && !explorer.rows[0].expanded);
 		assert(explorer.rows[0].has_children);
@@ -88,8 +88,15 @@ fn void test_explorer_rows_collapse_navigation_and_activation()
 		assert(explorer.rows.len() == 2);
 		assert(!explorer.rows[0].expanded);
 		explorer.toggle_folder_row(&app, 0);
-		assert(!p.explorer_folder_collapsed((String)sub));
+		assert(!p.folders[folder].collapsed);
 		assert(explorer.rows.len() == 5);
+
+		p.toggle_collapse(folder);
+		explorer.ensure_rows(&p);
+		assert(explorer.rows.len() == 2 && !explorer.rows[0].expanded);
+		p.toggle_collapse(folder);
+		explorer.ensure_rows(&p);
+		assert(explorer.rows.len() == 5 && explorer.rows[0].expanded);
 
 		explorer.activate_file(&app, deepc, false);
 		assert(mode == UiMode.MOVE);
