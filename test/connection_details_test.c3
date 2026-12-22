@@ -122,15 +122,13 @@ fn void test_module_only_fallback() @test
 		details.build(mem, &p, &index, (String)source_path, (String)target_path, 1);
 		assert(!details.named);
 		assert(details.indexed);
-		assert(details.symbols.len() == 2);
+		assert(details.symbols.len() == 1);
 		assert(details.symbols[0].name.compare_to("add") == 0);
 		assert(details.symbols[0].has_target);
 		assert(details.symbols[0].line == 2);
 		assert(details.symbols[0].column == 5);
 		assert(details.symbols[0].usages.len() == 1);
 		assert(details.symbols[0].usages[0].line == 4);
-		assert(details.symbols[1].name.compare_to("sub") == 0);
-		assert(details.symbols[1].usages.len() == 0);
 		assert(details.total_usages == 1);
 	};
 }
@@ -271,7 +269,7 @@ fn void test_c3_module_exports_and_qualified_usages() @test
 		defer model_details.destroy(mem);
 		model_details.build(mem, &p, &index, (String)source_path, (String)model_path, 1, "yun::card", "");
 		assert(model_details.import_kind == DetailImportKind.MODULE);
-		assert(model_details.symbols.len() == model_symbols.len());
+		assert(model_details.symbols.len() == 2);
 		int tag_usages   = 0;
 		int color_usages = 0;
 		for (sz i = 0; i < model_details.symbols.len(); i++)
@@ -290,9 +288,7 @@ fn void test_c3_module_exports_and_qualified_usages() @test
 		defer frame_details.destroy(mem);
 		frame_details.build(mem, &p, &index, (String)source_path, (String)frame_path, 1, "yun::card", "");
 		assert(frame_details.import_kind == DetailImportKind.MODULE);
-		assert(frame_details.symbols.len() == frame_symbols.len());
-		assert(frame_details.symbols[0].name.compare_to("draw_frame") == 0);
-		assert(frame_details.symbols[0].usages.len() == 0);
+		assert(frame_details.symbols.len() == 0);
 		assert(frame_details.used_symbols == 0);
 	};
 }
@@ -342,10 +338,9 @@ fn void test_multiline_and_module_import_details() @test
 		py_details.init(mem);
 		py_details.build(mem, &p, &index, (String)py_source, (String)py_target, 0, "numpy as np", "");
 		assert(py_details.import_kind == DetailImportKind.MODULE);
-		assert(py_details.symbols.len() == 2);
+		assert(py_details.symbols.len() == 1);
 		assert(py_details.symbols[0].name.compare_to("array") == 0);
 		assert(py_details.symbols[0].usages.len() == 1 && py_details.symbols[0].usages[0].line == 1);
-		assert(py_details.symbols[1].name.compare_to("zeros") == 0 && py_details.symbols[1].usages.len() == 0);
 		py_details.destroy(mem);
 
 		Path go_source = tmp.write_text(
@@ -363,9 +358,9 @@ fn void test_multiline_and_module_import_details() @test
 		go_details.init(mem);
 		go_details.build(mem, &p, &index, (String)go_source, (String)go_target, 1, "fmt", "");
 		assert(go_details.import_kind == DetailImportKind.MODULE);
-		assert(go_details.symbols.len() == 2);
+		assert(go_details.symbols.len() == 1);
+		assert(go_details.symbols[0].name.compare_to("Println") == 0);
 		assert(go_details.symbols[0].usages.len() == 1 && go_details.symbols[0].usages[0].line == 2);
-		assert(go_details.symbols[1].usages.len() == 0);
 		go_details.destroy(mem);
 
 		Path rust_source = tmp.write_text(tmem, "source.rs", "use crate::foo;\nfn run() { foo::bar(); bar(); }\n");
@@ -379,9 +374,9 @@ fn void test_multiline_and_module_import_details() @test
 		rust_details.init(mem);
 		rust_details.build(mem, &p, &index, (String)rust_source, (String)rust_target, 0, "crate::foo", "");
 		assert(rust_details.import_kind == DetailImportKind.MODULE);
-		assert(rust_details.symbols.len() == 2);
+		assert(rust_details.symbols.len() == 1);
+		assert(rust_details.symbols[0].name.compare_to("bar") == 0);
 		assert(rust_details.symbols[0].usages.len() == 1);
-		assert(rust_details.symbols[1].usages.len() == 0);
 		rust_details.destroy(mem);
 	};
 }
@@ -423,16 +418,63 @@ fn void test_asset_and_namespace_dependency_details() @test
 		ns_details.init(mem);
 		ns_details.build(mem, &p, &index, (String)js_source, (String)js_target, 0);
 		assert(ns_details.import_kind == DetailImportKind.NAMESPACE);
-		int foo_found = 0;
-		for (sz i = 0; i < ns_details.symbols.len(); i++)
-		{
-			if (ns_details.symbols[i].name.compare_to("foo") == 0)
-			{
-				assert(ns_details.symbols[i].usages.len() == 1);
-				foo_found++;
-			}
-		}
-		assert(foo_found == 1);
+		assert(ns_details.symbols.len() == 1);
+		assert(ns_details.symbols[0].name.compare_to("foo") == 0);
+		assert(ns_details.symbols[0].usages.len() == 1);
 		ns_details.destroy(mem);
+	};
+}
+fn void test_external_module_usage_is_kept() @test
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-external-module");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path c3_path = tmp.write_text(
+			tmem,
+			"main.c3",
+			"module app;\nimport std::io;\nfn void main()\n{\n\tio::printn(\"hi\");\n}\n"
+		);
+		Path py_path     = tmp.write_text(tmem, "app.py", "import numpy\nnumpy.array([1])\n");
+		Path unused_path = tmp.write_text(tmem, "unused.c3", "module app;\nimport std::mem;\nfn void noop() {}\n");
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+		(void)p.append_card((String)c3_path, { 0.0f, 0.0f });
+		(void)p.append_card((String)py_path, { 0.0f, 0.0f });
+		(void)p.append_card((String)unused_path, { 0.0f, 0.0f });
+		symbols::Symbols index;
+		index.init(mem);
+		defer index.destroy();
+
+		Details c3_details;
+		c3_details.init(mem);
+		defer c3_details.destroy(mem);
+		c3_details.build(mem, &p, &index, (String)c3_path, "", 1, "std::io", "import");
+		assert(c3_details.import_kind == DetailImportKind.MODULE);
+		assert(c3_details.symbols.len() == 1);
+		assert(c3_details.symbols[0].name.compare_to("io") == 0);
+		assert(c3_details.symbols[0].kind.compare_to("module") == 0);
+		assert(c3_details.symbols[0].usages.len() == 1);
+		assert(c3_details.symbols[0].usages[0].line == 4);
+		assert(c3_details.symbols[0].usages[0].token_offset == 0);
+
+		Details py_details;
+		py_details.init(mem);
+		defer py_details.destroy(mem);
+		py_details.build(mem, &p, &index, (String)py_path, "", 0, "numpy", "import");
+		assert(py_details.import_kind == DetailImportKind.MODULE);
+		assert(py_details.symbols.len() == 1);
+		assert(py_details.symbols[0].name.compare_to("numpy") == 0);
+		assert(py_details.symbols[0].usages.len() == 1);
+		assert(py_details.symbols[0].usages[0].line == 1);
+
+		Details unused_details;
+		unused_details.init(mem);
+		defer unused_details.destroy(mem);
+		unused_details.build(mem, &p, &index, (String)unused_path, "", 1, "std::mem", "import");
+		assert(unused_details.import_kind == DetailImportKind.MODULE);
+		assert(unused_details.symbols.len() == 0);
+		assert(unused_details.total_usages == 0);
 	};
 }

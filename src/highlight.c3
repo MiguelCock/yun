@@ -748,6 +748,68 @@ fn RLColor role_color(SyntaxRole role)
 	}
 }
 
+fn void highlight_text(Allocator allocator, language::Language language, String text, List{Span}* out)
+{
+	out.clear();
+	if (language == language::Language.NONE || text.len == 0) return;
+	TSQuery* query = query_for(language);
+	if (!query) return;
+	TSParser* parser = tree_sitter::ts_parser_new();
+	if (!parser) return;
+	if (!tree_sitter::ts_parser_set_language(parser, language::grammar_language(language)))
+	{
+		tree_sitter::ts_parser_delete(parser);
+		return;
+	}
+	TSTree* tree = tree_sitter::ts_parser_parse_string(parser, null, (char*)text.ptr, (uint)text.len);
+	if (tree)
+	{
+		List{Span} raw;
+		raw.init(allocator);
+		collect_highlights(query, tree_sitter::ts_tree_root_node(tree), text, 0, &raw);
+		if (raw.len() > 1)
+		{
+			libc::qsort(raw.entries, (usz)raw.size, Span::size, &span_compare);
+		}
+		for (usz pos = 0; pos < text.len;)
+		{
+			SyntaxRole role = SyntaxRole.TEXT;
+			uint best_size  = 0xFFFFFFFF;
+			for (sz i = 0; i < raw.len(); i++)
+			{
+				Span span = raw.get(i);
+				if (span.start > pos) break;
+				if (span.end <= pos) continue;
+				uint size = span.end - span.start;
+				if (size <= best_size)
+				{
+					best_size = size;
+					role = span.role;
+				}
+			}
+			usz next = pos + 1;
+			for (sz i = 0; i < raw.len(); i++)
+			{
+				Span span = raw.get(i);
+				if (span.start > pos && span.start < next) next = span.start;
+				if (span.start <= pos && span.end > pos && span.end < next) next = span.end;
+			}
+			if (out.len() > 0 && out.get(out.len() - 1).role == role && out.get(out.len() - 1).end == pos)
+			{
+				out.get_ref(out.len() - 1).end = (uint)next;
+			}
+			else
+			{
+				out.push({ .start = (uint)pos, .end = (uint)next, .role = role });
+			}
+			pos = next;
+		}
+		raw.free();
+		tree_sitter::ts_tree_delete(tree);
+	}
+	tree_sitter::ts_parser_delete(parser);
+}
+
 fn Highlighter* create(Allocator allocator, PieceTable* table, String path)
 {
 	language::Language language = language::language_for_path(path);

@@ -48,21 +48,16 @@ server is running.
 
 ## Connections
 
-`Ctrl+Shift+I` or the top-bar Connections action opens the **Connections** panel for the focused card. It lists:
+`Ctrl+Shift+I` or the top-bar Connections action opens the **Connections** panel for the focused card. It groups connections by module into two sections:
 
-- outgoing imports and the files they resolve to;
-- incoming importers;
-- imported symbols, aliases, and usage sites when the language supports them;
-- external packages that do not resolve inside the project.
+- **Imported / modules used** — outgoing modules or files the active card used, titled by target module/file (C3 module names, Python dotted modules, Go package paths, Rust modules, JS/TS package or file paths, Java/Kotlin/Scala/C# packages, PHP/Ruby/Elixir/etc. module paths, and C/C++/HTML/CSS/asset files);
+- **Importing / used by** — incoming modules or files importing the active module, titled by source module/file rather than repeating the active file.
 
-Click a row to jump to the import or usage. Jumps expand collapsed folders,
-unfold code folds in the target range, open closed target cards, and briefly
-highlight the destination line. Hovering
-an import arrow also fills the panel; clicking the arrow navigates to its source
-or target.
+Only imports and symbols that are actually used are listed; unused imports and unused exports are omitted, while genuine file, asset, and side-effect dependencies are kept. A module row aggregates its member files and shows the selected destination in the right detail pane with a shadow/border frame. Used symbols list their aliases and usage sites; code snippets use tree-sitter syntax colors and the matched reference token is larger and accent-colored.
 
-External imports are not drawn as arrows. They are shown here because they have
-no project card to point at.
+Use `Up`/`Down`, `Page Up`/`Page Down`, `Home`/`End`, and `Enter` to move, scroll, and activate rows; `Escape` closes the panel. The mouse wheel scrolls the module list or detail pane independently without snapping back to the selected row. Clicking a row jumps to the import or first usage, clicking a symbol jumps to its declaration, and clicking a usage jumps to that source line. Jumps expand collapsed folders, unfold code folds in the target range, open closed target cards, and briefly highlight the destination line. Hovering an import arrow also fills the panel; clicking the arrow navigates to its source or target.
+
+External imports are not drawn as arrows. They are shown here because they have no project card to point at.
 
 ## Next
 

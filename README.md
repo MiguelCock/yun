@@ -128,9 +128,10 @@ More clips — editing, search, console, and top-bar chrome — are in the
   more), orthogonal file-to-file arrows, selected/focused arrows rendered above
   neighboring cards with connected cards outlined using their color tag or a
   distinct accent, related-only display, minimum-zoom threshold, and external
-  imports in Connections. Import details show named/module/wildcard symbols,
-  qualified usages, and file/asset dependencies across languages. See
-  [docs/imports.md](docs/imports.md).
+  imports in Connections. Connections groups used imports by language-aware
+  module identity, hides unused imports/symbols, and shows syntax-highlighted
+  usage snippets with emphasized reference tokens, keyboard navigation, and
+  framed selected details. See [docs/imports.md](docs/imports.md).
 - **Git** — status, stage/unstage, commit/amend, inline and side-by-side diffs,
   hunk staging, branches, fetch/pull/push/sync, conflict resolution, and history.
 - **Console** — persistent interactive PTY terminal (ConPTY on Windows) with

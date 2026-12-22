@@ -52,19 +52,34 @@ the selected ring); all-on-top mode keeps the original all-above layer.
 
 ## Connections details
 
-Selecting a row in Connections shows what the import actually brings in:
+Connections groups used imports into module-centric sections: outgoing
+modules used (titled by target module/file) and incoming modules that import the
+active module (titled by source module/file). Module identity is
+language-aware: C3/SOL module names, Python/Lua/Nim dotted modules, Go/Odin
+package directories, Rust crate/module paths, Java/Kotlin/Scala/C# packages or
+namespaces, JS/TS package or file modules, PHP/Ruby/Elixir/Julia/Haskell/etc.
+module paths, and file paths for C/C++/HTML/CSS/assets. Selecting a module row
+shows its aggregated sources and what the import actually brings in:
 
 - Named imports list imported symbols with aliases and each use in the source.
-- Module, package, namespace, and wildcard imports list the target file's
-  exported declarations, including unused exports, and count qualified uses
+- Module, package, namespace, and wildcard imports list only the target file's
+  declarations that are actually referenced, with qualified use counts
   (`card::ColorTag`, `np.array`, `fmt.Println`, `ns.foo`, `module::symbol`).
+  Unused imports and unused exports are omitted from the panel.
 - Multi-line import statements are parsed as a whole, and comments/import lines
   are excluded from usage counts.
-- File and asset dependencies (includes, stylesheet links, assets, scripts)
-  show dependency metadata instead of misleading zero symbol/usage counts.
+- File, asset, and side-effect dependencies (includes, stylesheet links,
+  assets, scripts) are kept and show dependency metadata instead of misleading
+  zero symbol/usage counts.
+- Usage snippets are colored with tree-sitter syntax highlighting and the
+  matched reference token is emphasized in a larger accent color and size. The
+  selected right detail pane is framed with a shadow and border.
 - Clicking a symbol jumps to its declaration in the target file; clicking a
   usage jumps to that source line. Activating a connection row jumps to its
-  first usage when one exists, otherwise to the import statement.
+  first usage when one exists, otherwise to the import statement. `Up`/`Down`/
+  `Page Up`/`Page Down`/`Home`/`End`/`Enter`/`Escape` work while the panel is
+  focused, and the mouse wheel scrolls the module list or detail pane without
+  snapping back to the selected row.
 
 ## Per-language resolution
 

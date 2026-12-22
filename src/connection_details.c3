@@ -25,6 +25,9 @@ struct DetailUsage
 	usz line;
 	usz column;
 	String preview;
+	String source_path;
+	usz token_offset;
+	usz token_len;
 }
 
 struct DetailSymbol
@@ -32,6 +35,7 @@ struct DetailSymbol
 	String name;
 	String alias_name;
 	String kind;
+	String target_path;
 	usz line;
 	usz column;
 	bool has_target;
@@ -195,6 +199,17 @@ fn bool ClauseName.matches(&self, String symbol)
 fn void DetailUsage.destroy(&self, Allocator allocator)
 {
 	if (self.preview.len) self.preview.free(allocator);
+	if (self.source_path.len) self.source_path.free(allocator);
+}
+
+fn void DetailUsage.copy_into(&self, Allocator allocator, DetailUsage* out)
+{
+	out.line = self.line;
+	out.column = self.column;
+	out.preview = self.preview.len > 0 ? self.preview.copy(allocator) : "";
+	out.source_path = self.source_path.len > 0 ? self.source_path.copy(allocator) : "";
+	out.token_offset = self.token_offset;
+	out.token_len = self.token_len;
 }
 
 fn void DetailSymbol.destroy(&self, Allocator allocator)
@@ -202,8 +217,67 @@ fn void DetailSymbol.destroy(&self, Allocator allocator)
 	if (self.name.len) self.name.free(allocator);
 	if (self.alias_name.len) self.alias_name.free(allocator);
 	if (self.kind.len) self.kind.free(allocator);
+	if (self.target_path.len) self.target_path.free(allocator);
 	for (sz i = 0; i < self.usages.len(); i++) self.usages.get_ref(i).destroy(allocator);
 	self.usages.free();
+}
+
+fn void Details.merge_from(&self, Allocator allocator, Details* other)
+{
+	if (!other) return;
+	for (sz i = 0; i < other.symbols.len(); i++)
+	{
+		DetailSymbol* src      = &other.symbols[i];
+		DetailSymbol* existing = null;
+		for (sz e = 0; e < self.symbols.len(); e++)
+		{
+			DetailSymbol* candidate = self.symbols.get_ref(e);
+			if (candidate.has_target != src.has_target) continue;
+			if (candidate.name.compare_to(src.name) != 0) continue;
+			if (candidate.kind.compare_to(src.kind) != 0) continue;
+			if (candidate.target_path.compare_to(src.target_path) != 0) continue;
+			existing = candidate;
+			break;
+		}
+		if (existing)
+		{
+			for (sz u = 0; u < src.usages.len(); u++)
+			{
+				DetailUsage copy;
+				src.usages.get(u).copy_into(allocator, &copy);
+				existing.usages.push(copy);
+			}
+			continue;
+		}
+		DetailSymbol detail;
+		detail.name = src.name.len > 0 ? src.name.copy(allocator) : "";
+		detail.alias_name = src.alias_name.len > 0 ? src.alias_name.copy(allocator) : "";
+		detail.kind = src.kind.len > 0 ? src.kind.copy(allocator) : "";
+		detail.target_path = src.target_path.len > 0 ? src.target_path.copy(allocator) : "";
+		detail.line = src.line;
+		detail.column = src.column;
+		detail.has_target = src.has_target;
+		detail.usages.init(allocator);
+		for (sz u = 0; u < src.usages.len(); u++)
+		{
+			DetailUsage copy;
+			src.usages.get(u).copy_into(allocator, &copy);
+			detail.usages.push(copy);
+		}
+		self.symbols.push(detail);
+	}
+	if (self.import_kind == DetailImportKind.UNKNOWN) self.import_kind = other.import_kind;
+	self.named = self.named || other.named;
+	self.external = self.external || other.external;
+	self.indexed = self.indexed || other.indexed;
+	self.used_symbols = 0;
+	self.total_usages = 0;
+	for (sz i = 0; i < self.symbols.len(); i++)
+	{
+		DetailSymbol* detail = self.symbols.get_ref(i);
+		self.total_usages += (int)detail.usages.len();
+		if (detail.usages.len() > 0) self.used_symbols++;
+	}
 }
 
 fn void Details.clear(&self, Allocator allocator)
@@ -1237,6 +1311,7 @@ fn bool qualified_before(String source, usz token_start, List{String}* qualifier
 fn void scan_usages(
 	Allocator allocator,
 	String source,
+	String source_path,
 	String local,
 	usz import_start,
 	usz import_end,
@@ -1275,11 +1350,26 @@ fn void scan_usages(
 		if (line >= import_start && line <= import_end) continue;
 		if (i - start != local.len || source[start:i - start].compare_to(local) != 0) continue;
 		if (require_qualifier && qualifiers.len() > 0 && !qualified_before(source, start, qualifiers)) continue;
+		String preview = preview_at(source, start, allocator);
+		usz line_start = start;
+		while (line_start > 0 && source[line_start - 1] != '\n') line_start--;
+		usz lead = line_start;
+		while (lead < start && (source[lead] == ' ' || source[lead] == '\t')) lead++;
+		usz token_offset = start - lead;
+		usz token_len    = local.len;
+		if (token_offset >= preview.len)
+		{
+			token_offset = 0;
+			token_len = 0;
+		}
 		out.push(
 			{
 				.line = line,
 				.column = token_col,
-				.preview = preview_at(source, start, allocator),
+				.preview = preview,
+				.source_path = source_path.len > 0 ? source_path.copy(allocator) : "",
+				.token_offset = token_offset,
+				.token_len = token_len,
 			}
 		);
 	}
@@ -1399,6 +1489,7 @@ fn void Details.build(
 			DetailSymbol detail;
 			detail.name = source_symbol.name.copy(allocator);
 			detail.kind = kind_label(source_symbol.kind).copy(allocator);
+			detail.target_path = target_path.len > 0 ? target_path.copy(allocator) : "";
 			detail.line = source_symbol.line;
 			detail.column = source_symbol.column;
 			detail.has_target = true;
@@ -1412,6 +1503,7 @@ fn void Details.build(
 			scan_usages(
 				allocator,
 				source,
+				source_path,
 				local,
 				import_start,
 				import_end,
@@ -1419,7 +1511,12 @@ fn void Details.build(
 				qualified_required && match < 0,
 				&detail.usages
 			);
-			if (detail.usages.len() > 0) self.used_symbols++;
+			if (detail.usages.len() == 0)
+			{
+				detail.destroy(allocator);
+				continue;
+			}
+			self.used_symbols++;
 			self.total_usages += (int)detail.usages.len();
 			self.symbols.push(detail);
 		}
@@ -1434,14 +1531,71 @@ fn void Details.build(
 			detail.name = alias_name.name.copy(allocator);
 			detail.alias_name = "";
 			detail.kind = "module".copy(allocator);
+			detail.target_path = "";
 			detail.line = 0;
 			detail.column = 0;
 			detail.has_target = false;
 			detail.usages.init(allocator);
-			scan_usages(allocator, source, detail.name, import_start, import_end, null, false, &detail.usages);
-			if (detail.usages.len() > 0) self.used_symbols++;
+			scan_usages(
+				allocator,
+				source,
+				source_path,
+				detail.name,
+				import_start,
+				import_end,
+				null,
+				false,
+				&detail.usages
+			);
+			if (detail.usages.len() == 0)
+			{
+				detail.destroy(allocator);
+				continue;
+			}
+			self.used_symbols++;
 			self.total_usages += (int)detail.usages.len();
 			self.symbols.push(detail);
+		}
+	}
+
+	if (self.symbols.len() == 0 && names.len() == 0 && aliases.len() == 0 && target_path.len == 0
+		&& (self.import_kind == DetailImportKind.MODULE || self.import_kind == DetailImportKind.NAMESPACE
+			|| self.import_kind == DetailImportKind.WILDCARD))
+	{
+		String qualifier = last_identifier(specifier);
+		if (qualifier.len == 0) qualifier = last_identifier(import_text);
+		if (qualifier.len > 0 && !is_keyword(qualifier))
+		{
+			DetailSymbol detail;
+			detail.name = qualifier.copy(allocator);
+			detail.alias_name = "";
+			detail.kind = (self.import_kind == DetailImportKind.NAMESPACE ? "namespace" : "module").copy(allocator);
+			detail.target_path = "";
+			detail.line = 0;
+			detail.column = 0;
+			detail.has_target = false;
+			detail.usages.init(allocator);
+			scan_usages(
+				allocator,
+				source,
+				source_path,
+				qualifier,
+				import_start,
+				import_end,
+				null,
+				false,
+				&detail.usages
+			);
+			if (detail.usages.len() == 0)
+			{
+				detail.destroy(allocator);
+			}
+			else
+			{
+				self.used_symbols++;
+				self.total_usages += (int)detail.usages.len();
+				self.symbols.push(detail);
+			}
 		}
 	}
 
@@ -1455,13 +1609,19 @@ fn void Details.build(
 			detail.name = name.name.copy(allocator);
 			detail.alias_name = name.local_name.len > 0 ? name.local_name.copy(allocator) : "";
 			detail.kind = "import".copy(allocator);
+			detail.target_path = "";
 			detail.line = 0;
 			detail.column = 0;
 			detail.has_target = false;
 			detail.usages.init(allocator);
 			String local = detail.alias_name.len > 0 ? detail.alias_name : detail.name;
-			scan_usages(allocator, source, local, import_start, import_end, null, false, &detail.usages);
-			if (detail.usages.len() > 0) self.used_symbols++;
+			scan_usages(allocator, source, source_path, local, import_start, import_end, null, false, &detail.usages);
+			if (detail.usages.len() == 0)
+			{
+				detail.destroy(allocator);
+				continue;
+			}
+			self.used_symbols++;
 			self.total_usages += (int)detail.usages.len();
 			self.symbols.push(detail);
 		}
