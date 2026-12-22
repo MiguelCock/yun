@@ -36,6 +36,7 @@ fn RLColor card_title_accent(
 }
 
 const float CARD_TITLE_MIN_TEXT_PX = 8.0f;
+const float CARD_BODY_ICON_RATIO   = 0.70f;
 
 fn bool card_title_show_label(CardTitleLayout layout, float zoom)
 {
@@ -56,24 +57,22 @@ fn Rect card_body_icon_area(Rect card, Rect title)
 	};
 }
 
-fn void draw_compact_language_icon(
-	String path,
-	FileRole role,
-	Rect area,
-	float title_height,
-	RLColor accent,
-	float zoom
-)
+fn Rect card_compact_icon_box(Rect area)
 {
-	if (area.width <= 0.0f || area.height <= 0.0f || title_height <= 0.0f) return;
-	float size = math::min(title_height * 0.64f, math::min(area.height * 0.72f, area.width * 0.72f));
-	if (size <= 0.0f || size * zoom < 2.0f) return;
-	Rect box = {
+	if (area.width <= 0.0f || area.height <= 0.0f) return { .x = area.x, .y = area.y, .width = 0.0f, .height = 0.0f };
+	float size = math::min(area.width, area.height) * CARD_BODY_ICON_RATIO;
+	return {
 		.x = area.x + (area.width - size) * 0.5f,
 		.y = area.y + (area.height - size) * 0.5f,
 		.width = size,
 		.height = size,
 	};
+}
+
+fn void draw_compact_language_icon(String path, FileRole role, Rect area, RLColor accent, float zoom)
+{
+	Rect box = card_compact_icon_box(area);
+	if (box.width <= 0.0f || box.width * zoom < 2.0f) return;
 	if (role == FileRole.CODE)
 	{
 		(void)icons::draw_file(path, box, accent);
@@ -198,14 +197,7 @@ fn void FileCard.draw(
 	}
 	else if (!show_label)
 	{
-		draw_compact_language_icon(
-			(String)self.path,
-			role,
-			card_body_icon_area(r, title),
-			layout.content.height,
-			body_accent,
-			zoom
-		);
+		draw_compact_language_icon((String)self.path, role, card_body_icon_area(r, title), body_accent, zoom);
 	}
 	bool pressed = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	if (layout.preview_visible)
@@ -290,7 +282,7 @@ fn void FileCard.draw_lod(&self, float zoom, bool selected)
 		language_enabled,
 		body_bg
 	);
-	draw_compact_language_icon((String)self.path, role, card_body_icon_area(r, title), title.height, body_accent, zoom);
+	draw_compact_language_icon((String)self.path, role, card_body_icon_area(r, title), body_accent, zoom);
 }
 
 fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, git::GitStatus* git_status)
@@ -370,14 +362,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	}
 	else if (!show_label)
 	{
-		draw_compact_language_icon(
-			(String)self.path,
-			role,
-			card_body_icon_area(r, title),
-			layout.content.height,
-			body_accent,
-			zoom
-		);
+		draw_compact_language_icon((String)self.path, role, card_body_icon_area(r, title), body_accent, zoom);
 	}
 	if (layout.dirty_visible)
 	{
