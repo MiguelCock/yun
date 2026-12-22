@@ -62,7 +62,7 @@ specifier, source line, and target card. External imports stay in Connections.
 
 ### Make it yours
 
-![Theme picker and live settings](docs/screenshots/settings.gif)
+![Theme dropdown and live settings](docs/screenshots/settings.gif)
 
 Switch themes and change settings live. The top bar, icons, fonts, canvas, and
 editor all restyle together. Skins can add an image or GIF to each surface
@@ -88,23 +88,27 @@ More clips — editing, search, console, and top-bar chrome — are in the
 
 - **Canvas** — infinite adaptive grid with centered pixel-snapped crosses and
   theme-polarity contrast, pan/zoom, inertial navigation, minimap,
-  fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
+  fit-to-content, focus mode, low-zoom card LOD that hides names and centers
+  language/file icons, locked/free camera modes with a
   free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
   card leaves the rest of the project in place; folders keep compact bodies with
   file counts; the deck cascades diagonally. Right-click cards or folders to
-  assign preset color tags (Red, Orange, Yellow, Green, Teal, Blue, Purple,
-  Pink, or None) that tint bodies, titles, borders, and accents without changing
-  the active theme. A docked Explorer tree (`Ctrl+Shift+E` or the top-bar
-  Explorer action) mirrors folders and files beside the canvas with expand/
-  collapse, click/Enter jumps, keyboard navigation, color/dirty dots, and
-  persisted expansion. Multi-select cards with
+  pick preset color tags (Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink,
+  or None) from a compact horizontal swatch row; tags tint card titles, borders,
+  and accents without changing card backgrounds or the active theme, and tint
+  folder bodies/surfaces. A docked Explorer tree (`Ctrl+Shift+E` or the top-bar
+  Explorer action) mirrors folders and files beside the canvas with shared
+  folder open/closed state, click/Enter jumps, keyboard navigation, color/dirty
+  dots, and persisted expansion; opening it closes the left-docked Git panel and
+  in focus mode it resizes the focused card like the Git panel. Multi-select cards with
   `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
   drop it onto a folder (including empty folders, or out to root) to move files
   with target highlight/label feedback; card context menus add **Move to Root**
   and **Move to Parent Folder**.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
-  to move files; workspace layout, camera, color tags, Explorer expansion, and
-  folded lines persist in `.yun/workspace.json` (version 6 with older
+  to move files; workspace layout, camera, color tags, folder open/closed state
+  (shared by the canvas and Explorer), and folded lines persist in
+  `.yun/workspace.json` (version 6 with older
   workspace migration).
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
   in-file find/replace, auto-pairs, line/block operations, Markdown preview,
@@ -123,8 +127,12 @@ More clips — editing, search, console, and top-bar chrome — are in the
   languages (including C3, Odin, Go, Rust, Python, JS/TS/TSX, PHP, Java/Kotlin/
   Scala/C#, HTML/CSS/SCSS/Sass/Less, Lua, Ruby, R, Julia, Haskell, Dart, and
   more), orthogonal file-to-file arrows, selected/focused arrows rendered above
-  neighboring cards, related-only display, minimum-zoom threshold, and external
-  imports in Connections. See [docs/imports.md](docs/imports.md).
+  neighboring cards with connected cards outlined using their color tag or a
+  distinct accent, related-only display, minimum-zoom threshold, and external
+  imports in Connections. Connections groups used imports by language-aware
+  module identity, hides unused imports/symbols, and shows syntax-highlighted
+  usage snippets with emphasized reference tokens, keyboard navigation, and
+  framed selected details. See [docs/imports.md](docs/imports.md).
 - **Git** — status, stage/unstage, commit/amend, inline and side-by-side diffs,
   hunk staging, branches, fetch/pull/push/sync, conflict resolution, and history.
 - **Console** — persistent interactive PTY terminal (ConPTY on Windows) with
@@ -144,7 +152,8 @@ More clips — editing, search, console, and top-bar chrome — are in the
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
-  notifications, themes/icons, crisp cached exact-pixel UI/code fonts, optical
+  notifications, built-in themes with darker variants and a scrollable theme
+  dropdown, icons, crisp cached exact-pixel UI/code fonts, optical
   icon sizing/strokes, DPI scaling, crash recovery, layered config, and dense
   canvas rendering with opaque-card occlusion culling and batched drawing.
 - **Skins** — per-surface PNG/JPG/JPEG/JFIF/GIF/BMP wallpapers, in-app Skin
@@ -238,7 +247,7 @@ in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Ctrl+Shift+E` | Toggle Explorer panel |
 | `Ctrl+Shift+G` | Source Control |
 | `Ctrl+J` | Console |
-| `Ctrl+Shift+T` | Theme picker |
+| `Ctrl+Shift+T` | Theme dropdown (Settings → Appearance) |
 | `Ctrl+Shift+Enter` | Focus mode |
 | `F3` (hold) | Frame/update/draw/scan timings |
 
@@ -286,8 +295,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.7.1
-git push origin v0.7.1
+git tag v0.7.2
+git push origin v0.7.2
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives

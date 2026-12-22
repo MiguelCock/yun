@@ -47,7 +47,7 @@ Run project commands and review their output in the console.
 
 ## 08 · Customize
 
-![Theme picker and live settings](../screenshots/settings.gif)
+![Theme dropdown and live settings](../screenshots/settings.gif)
 
 Themes and settings apply live across the whole interface.
 

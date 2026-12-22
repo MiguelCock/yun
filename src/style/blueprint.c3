@@ -209,19 +209,20 @@ fn void blueprint_card_frame(CardFrame* f)
 		rl::draw_rectangle_rec(f.title, f.title_fill);
 	}
 	float rule_inset = 6.0f * px;
+	float rule_h     = title_rule_thickness(f, 1.0f);
 	rl::draw_rectangle_rec(
 		{
 			.x = f.rect.x + rule_inset,
-			.y = f.title.y + f.title.height - 1.0f * px,
+			.y = f.title.y + f.title.height - rule_h,
 			.width = math::max(0.0f, f.rect.width - rule_inset * 2.0f),
-			.height = 1.0f * px,
+			.height = rule_h,
 		},
 		look.ornament_soft
 	);
 	blueprint_corner_ticks(f.rect, 6.0f * px, 7.0f * px, 1.5f * px, theme::with_alpha(look.ornament, 170));
 	if (look.has_border)
 	{
-		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.5f) * px, f.border);
+		s_rounded_rect_lines(f.rect, f.radius, card_border_thickness(f, f.focused ? 2.0f : 1.5f), f.border);
 	}
 }
 

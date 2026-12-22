@@ -1035,3 +1035,26 @@ fn void test_editor_placeholder_is_subtle_and_polar() @test
 		}
 	};
 }
+fn void test_card_border_screen_thickness_stable_at_far_zoom() @test
+{
+	CardFrame near_f  = { .px = 1.0f, .zoom = 1.0f, .focused = false };
+	CardFrame far_f   = { .px = 1.0f, .zoom = 0.1f, .focused = false };
+	CardFrame focus_f = { .px = 1.0f, .zoom = 0.1f, .focused = true };
+	float near_w      = card_border_thickness(&near_f, 1.0f);
+	float far_w       = card_border_thickness(&far_f, 1.0f);
+	float focus_w     = card_border_thickness(&focus_f, 2.0f);
+	assert(math::is_approx(near_w * near_f.zoom, 1.0f, 0.001f));
+	assert(math::is_approx(far_w * far_f.zoom, 1.0f, 0.001f));
+	assert(math::is_approx(focus_w * focus_f.zoom, 2.0f, 0.001f));
+	assert(far_w > near_w * 9.0f);
+}
+fn void test_title_rule_screen_thickness_stable_at_far_zoom() @test
+{
+	CardFrame near_f = { .px = 1.0f, .zoom = 1.0f };
+	CardFrame far_f  = { .px = 1.0f, .zoom = 0.1f };
+	float near_w     = title_rule_thickness(&near_f, 2.0f);
+	float far_w      = title_rule_thickness(&far_f, 2.0f);
+	assert(math::is_approx(near_w * near_f.zoom, 2.0f, 0.001f));
+	assert(math::is_approx(far_w * far_f.zoom, 2.0f, 0.001f));
+	assert(far_w > near_w * 9.0f);
+}

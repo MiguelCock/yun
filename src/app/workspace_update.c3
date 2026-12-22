@@ -17,9 +17,13 @@ fn void focus_layout_sync(App* app)
 	if (!app || !app.project || !app.canvas) return;
 	project::Project* project = app.project;
 	canvas::Canvas* canvas    = app.canvas;
-	project.focus_left_panel_dock = project.focus_card >= 0 && app.git_panel && app.git_panel.visible
-		? app.git_panel.width(canvas)
-		: 0.0f;
+	float left_dock           = 0.0f;
+	if (project.focus_card >= 0)
+	{
+		if (app.git_panel && app.git_panel.visible) left_dock += app.git_panel.width(canvas);
+		if (app.explorer && app.explorer.open) left_dock += app.explorer.width();
+	}
+	project.focus_left_panel_dock = left_dock;
 	float right_obstacle = 0.0f;
 	if (project.focus_card >= 0)
 	{
@@ -181,7 +185,9 @@ macro void @workspace_update(s)
 	focus_layout_sync(&s.app);
 
 	bool suppress_edit_input = (s.ui_mode == UiMode.EDIT && s.edit_grace_frames > 0) || s.ui_mode == UiMode.CONSOLE
-		|| s.vim_cmd.open;
+		|| s.vim_cmd.open
+		|| s.panel_key_consumed
+		|| (s.connections.open && s.connections.focused);
 	if (!suppress_edit_input && ai_inline_handle_input(&s.app, s.metrics, s.frame_now))
 	{
 		suppress_edit_input = true;

@@ -118,7 +118,6 @@ struct Project
 	int selected_cluster;
 	int current_folder;
 	List{int} selection_group;
-	List{String} explorer_collapsed;
 	bool selection_cleared;
 	bool marquee_active;
 	bool marquee_dragging;
@@ -211,7 +210,6 @@ fn void Project.init(&self, Allocator allocator)
 	self.folders.init(allocator);
 	self.folder_index.init(allocator);
 	self.selection_group.init(allocator);
-	self.explorer_collapsed.init(allocator);
 	self.focused = -1;
 	self.selected = -1;
 	self.selected_cluster = -1;
@@ -306,37 +304,6 @@ fn void Project.destroy_card(&self, FileCard* card)
 	if (card.name.len) card.name.free(self.allocator);
 }
 
-fn void Project.clear_explorer_collapsed(&self)
-{
-	for (sz i = 0; i < self.explorer_collapsed.len(); i++)
-	{
-		if (self.explorer_collapsed[i].len > 0) self.explorer_collapsed[i].free(self.allocator);
-	}
-	self.explorer_collapsed.clear();
-}
-
-fn bool Project.explorer_folder_collapsed(&self, String path)
-{
-	for (sz i = 0; i < self.explorer_collapsed.len(); i++)
-	{
-		if (self.explorer_collapsed[i].compare_to(path) == 0) return true;
-	}
-	return false;
-}
-
-fn void Project.set_explorer_collapsed(&self, String path, bool collapsed)
-{
-	for (sz i = 0; i < self.explorer_collapsed.len(); i++)
-	{
-		if (self.explorer_collapsed[i].compare_to(path) != 0) continue;
-		if (collapsed) return;
-		self.explorer_collapsed[i].free(self.allocator);
-		self.explorer_collapsed.remove_at(i);
-		return;
-	}
-	if (collapsed && path.len > 0) self.explorer_collapsed.push(path.copy(self.allocator));
-}
-
 fn void Project.destroy_cards(&self)
 {
 	for (sz i = 0; i < self.cards.len(); i++)
@@ -363,8 +330,6 @@ fn void Project.destroy(&self)
 	self.clipboard = "";
 	self.destroy_cards();
 	self.destroy_folders();
-	self.clear_explorer_collapsed();
-	self.explorer_collapsed.free();
 	self.cards.free();
 	self.folders.free();
 	self.folder_index.free();
@@ -388,7 +353,6 @@ fn void Project.reset(&self)
 	self.selected_cluster = -1;
 	self.current_folder = ROOT_FOLDER;
 	self.selection_group.clear();
-	self.clear_explorer_collapsed();
 	self.selection_cleared = false;
 	self.marquee_active = false;
 	self.marquee_dragging = false;

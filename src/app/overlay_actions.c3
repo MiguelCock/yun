@@ -251,7 +251,7 @@ fn void run_context_action(App* app, context::ContextAction action, int chosen)
 			}
 		case context::ContextAction.SET_COLOR:
 			{
-				int tag = chosen >= 0 && chosen < (int)app.context_item_count ? app.context_items[chosen].index : 0;
+				int tag = app.context_color;
 				if (tag < 0 || tag >= (int)card::ColorTag.COUNT) tag = 0;
 				if (app.context_target == context::ContextTarget.CARD && app.context_card >= 0
 					&& app.context_card < (int)project.cards.len())

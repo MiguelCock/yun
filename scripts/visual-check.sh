@@ -183,6 +183,9 @@ expected=(
 	explorer
 	folded-code
 	arrows-overlay
+	theme-dropdown
+	far-zoom-icons
+	editing-ring-clip
 )
 
 for name in "${expected[@]}"; do

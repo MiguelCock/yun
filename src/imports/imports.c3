@@ -302,6 +302,7 @@ struct ImportIndex
 	bool module_index_valid;
 	bool cache_dirty;
 	double cache_dirty_at;
+	int revision;
 }
 
 const ImportRef[] NO_IMPORTS = { };

@@ -49,6 +49,7 @@ struct Explorer
 	int built_order_rev;
 	int built_folders;
 	int built_cards;
+	uint built_collapsed_sig;
 	double last_click;
 	int last_click_row;
 	int synced_selected;
@@ -70,6 +71,7 @@ fn void Explorer.init(&self, Allocator allocator)
 	self.built_order_rev = -1;
 	self.built_folders = -1;
 	self.built_cards = -1;
+	self.built_collapsed_sig = 0;
 	self.last_click = -10.0;
 	self.last_click_row = -1;
 	self.synced_selected = -2;
@@ -83,10 +85,14 @@ fn void Explorer.destroy(&self)
 	self.root = "";
 }
 
-fn bool Explorer.folder_collapsed(&self, project::Project* project, int folder)
+fn uint Explorer.collapsed_signature(&self, project::Project* project)
 {
-	if (folder < 0 || folder >= (int)project.folders.len()) return false;
-	return project.explorer_folder_collapsed((String)project.folders[(sz)folder].path);
+	uint sig = 2166136261u;
+	for (int i = 0; i < (int)project.folders.len(); i++)
+	{
+		sig = (sig ^ (project.folders[i].collapsed ? 1u : 0u)) * 16777619u;
+	}
+	return sig;
 }
 
 fn void Explorer.append_folder_rows(&self, project::Project* project, int parent, int depth)
@@ -94,7 +100,7 @@ fn void Explorer.append_folder_rows(&self, project::Project* project, int parent
 	for (int i = 0; i < (int)project.folders.len(); i++)
 	{
 		if (project.folders[i].parent != parent) continue;
-		bool expanded     = !self.folder_collapsed(project, i);
+		bool expanded     = !project.folders[i].collapsed;
 		bool has_children = false;
 		for (sz c = 0; c < project.cards.len(); c++)
 		{
@@ -164,6 +170,7 @@ fn void Explorer.rebuild_rows(&self, project::Project* project)
 	self.built_order_rev = project.order_revision;
 	self.built_folders = (int)project.folders.len();
 	self.built_cards = (int)project.cards.len();
+	self.built_collapsed_sig = self.collapsed_signature(project);
 }
 
 fn void Explorer.sync_from_project(&self, project::Project* project)
@@ -199,7 +206,10 @@ fn void Explorer.ensure_rows(&self, project::Project* project)
 	}
 	if (self.built && self.built_cards_rev == project.cards_revision && self.built_order_rev == project.order_revision
 		&& self.built_folders == (int)project.folders.len()
-		&& self.built_cards == (int)project.cards.len())
+		&& self.built_cards == (int)project.cards.len()
+		&& self.built_collapsed_sig == self.collapsed_signature(
+		project
+	))
 	{
 		self.sync_from_project(project);
 		return;
@@ -370,9 +380,7 @@ fn void Explorer.toggle_folder_row(&self, App* app, int row_index)
 	if (row.kind != ExplorerRowKind.FOLDER) return;
 	project::Project* project = app.project;
 	if (row.index < 0 || row.index >= (int)project.folders.len()) return;
-	String path    = (String)project.folders[(sz)row.index].path;
-	bool collapsed = self.folder_collapsed(project, row.index);
-	project.set_explorer_collapsed(path, !collapsed);
+	project.toggle_collapse(row.index);
 	self.built = false;
 	self.ensure_rows(project);
 	int found = self.find_folder_row(project, row.index);
@@ -399,21 +407,35 @@ fn void Explorer.select_folder_row(&self, App* app, int row_index)
 
 fn void Explorer.set_open(&self, App* app, bool open)
 {
+	if (open && app && app.git_panel && app.git_panel.visible)
+	{
+		app.git_panel.close();
+		if (app.ui_mode && *app.ui_mode == UiMode.SCM && app.scm_saved_mode)
+		{
+			*app.ui_mode = *app.scm_saved_mode;
+		}
+	}
 	self.open = open;
 	if (!open)
 	{
 		self.focused = false;
 		self.hover_row = -1;
+		focus_layout_sync(app);
 		return;
 	}
 	self.focused = true;
 	self.ensure_rows(app.project);
 	int current = app.project.selected >= 0 ? app.project.selected : app.project.focused;
 	int row     = self.find_file_row(current);
+	if (row < 0 && app.project.selected_cluster >= 0)
+	{
+		row = self.find_folder_row(app.project, app.project.selected_cluster);
+	}
 	if (row >= 0) self.selected_row = row;
 	ui::ScrollList list = self.list_for(app.project);
 	list.ensure_visible(self.selected_row);
 	self.scroll = list.scroll;
+	focus_layout_sync(app);
 }
 
 fn void Explorer.toggle(&self, App* app)

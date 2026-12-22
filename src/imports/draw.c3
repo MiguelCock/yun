@@ -1,6 +1,7 @@
 module yun::imports;
 
 import raylib6::rl;
+import std::core::mem::alloc;
 import std::math;
 import yun::card;
 import yun::language;
@@ -273,6 +274,45 @@ fn bool edge_related(ImportEdge* edge, int active)
 	return active >= 0 && (edge.source_card == active || edge.target_card == active);
 }
 
+fn float color_distance_sq(RLColor a, RLColor b)
+{
+	float dr = (float)((int)a[0] - (int)b[0]);
+	float dg = (float)((int)a[1] - (int)b[1]);
+	float db = (float)((int)a[2] - (int)b[2]);
+	return dr * dr + dg * dg + db * db;
+}
+
+fn RLColor connected_card_ring_color(project::Project* project, int card_index, RLColor selected_ring)
+{
+	if (card_index >= 0 && card_index < (int)project.cards.len()
+		&& project.cards[card_index].color != card::ColorTag.NONE)
+	{
+		return card::color_tag_color(project.cards[card_index].color);
+	}
+	Theme* t              = theme::current();
+	RLColor[4] candidates = { t.import_solid, t.palette_orange, t.palette_teal, t.palette_pink };
+	RLColor best          = candidates[0];
+	float best_distance   = color_distance_sq(best, selected_ring);
+	for (int i = 1; i < 4; i++)
+	{
+		float distance = color_distance_sq(candidates[i], selected_ring);
+		if (distance > best_distance)
+		{
+			best = candidates[i];
+			best_distance = distance;
+		}
+		if (best_distance >= 80.0f * 80.0f) return best;
+	}
+	return best;
+}
+
+fn bool edge_connects_card(ImportEdge* edge, int active, int card)
+{
+	return active >= 0 && card >= 0 && card != active
+		&& ((edge.source_card == active && edge.target_card == card)
+			|| (edge.target_card == active && edge.source_card == card));
+}
+
 fn bool edge_visible(project::Project* project, ImportEdge* edge, Rect visible)
 {
 	if (edge.source_card < 0 || edge.source_card >= (int)project.cards.len()) return false;
@@ -408,6 +448,82 @@ fn void draw_edge(
 fn void ImportIndex.clear_hover(&self)
 {
 	self.hover.valid = false;
+}
+
+fn void draw_ring_in_clip(Rect r, float radius, float inner, float outer, RLColor accent, Rect clip)
+{
+	if (clip.width <= 0.0f || clip.height <= 0.0f) return;
+	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
+	ui::rect_contrast_ring(r, radius, inner, outer, accent);
+	rl::end_scissor_mode();
+}
+
+fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, RLCamera2D camera)
+{
+	if (mode() == ArrowMode.OFF) return;
+	if (camera.zoom < g_import_settings.min_zoom) return;
+	int active = edge_active_card(project);
+	if (active < 0 || project.cards.len() == 0) return;
+	self.ensure_edges(project);
+	if (self.edges.len() == 0) return;
+	Rect visible = project::expand_rect(project::visible_world_rect(camera), 64.0f);
+	@pool()
+	{
+		bool[] connected = alloc::new_array(tmem, bool, (sz)project.cards.len());
+		for (sz i = 0; i < self.edges.len(); i++)
+		{
+			ImportEdge* edge = self.edges.get_ref(i);
+			if (!edge_related(edge, active)) continue;
+			int other = edge.source_card == active ? edge.target_card : edge.source_card;
+			if (other >= 0 && other < (int)project.cards.len() && other != active) connected[(sz)other] = true;
+		}
+		float zoom            = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+		float inner           = card::screen_thickness(ui::pxf(2.0f), zoom);
+		float outer           = card::screen_thickness(ui::pxf(3.5f), zoom);
+		RLColor selected_ring = theme::current().focus_ring;
+		bool clip_active      = project.editing && active == project.focused && active < (int)project.cards.len();
+		Rect active_screen    = { };
+		if (clip_active)
+		{
+			Rect ar      = project.cards[active].effective_rect();
+			RLVector2 tl = rl::get_world_to_screen2d({ ar.x, ar.y }, camera);
+			RLVector2 br = rl::get_world_to_screen2d({ ar.x + ar.width, ar.y + ar.height }, camera);
+			active_screen = { .x = tl[0], .y = tl[1], .width = br[0] - tl[0], .height = br[1] - tl[1] };
+		}
+		for (sz i = 0; i < project.cards.len(); i++)
+		{
+			if (!connected[i] || (int)i == active || !project.card_visible((int)i)) continue;
+			Rect r = project.cards[i].effective_rect();
+			if (!project::rect_intersects(r, visible)) continue;
+			float radius   = ui::style_card_radius() / zoom;
+			RLColor accent = connected_card_ring_color(project, (int)i, selected_ring);
+			if (!clip_active)
+			{
+				ui::rect_contrast_ring(r, radius, inner, outer, accent);
+				continue;
+			}
+			int sw  = rl::get_screen_width();
+			int sh  = rl::get_screen_height();
+			int ax0 = (int)math::floor(active_screen.x);
+			int ay0 = (int)math::floor(active_screen.y);
+			int ax1 = (int)math::ceil(active_screen.x + active_screen.width);
+			int ay1 = (int)math::ceil(active_screen.y + active_screen.height);
+			if (ax0 < 0) ax0 = 0;
+			if (ay0 < 0) ay0 = 0;
+			if (ax1 > sw) ax1 = sw;
+			if (ay1 > sh) ay1 = sh;
+			Rect[4] strips = {
+				{ 0.0f, 0.0f, (float)sw, (float)ay0 },
+				{ 0.0f, (float)ay1, (float)sw, (float)(sh - ay1) },
+				{ 0.0f, (float)ay0, (float)ax0, (float)(ay1 - ay0) },
+				{ (float)ax1, (float)ay0, (float)(sw - ax1), (float)(ay1 - ay0) },
+			};
+			for (int strip = 0; strip < 4; strip++)
+			{
+				draw_ring_in_clip(r, radius, inner, outer, accent, strips[strip]);
+			}
+		}
+	};
 }
 
 fn bool ImportIndex.hit_test(&self, project::Project* project, RLCamera2D camera, RLVector2 world)

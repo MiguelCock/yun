@@ -572,32 +572,14 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 			}
 		}
 	}
-	if ((target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
-		|| (target == context::ContextTarget.CLUSTER && folder >= 0 && folder < (int)project.folders.len()))
+	bool has_color = (target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
+		|| (target == context::ContextTarget.CLUSTER && folder >= 0 && folder < (int)project.folders.len());
+	if (has_color)
 	{
 		card::ColorTag current = target == context::ContextTarget.CARD
 			? project.cards[card].color
 			: project.folders[folder].color;
-		for (int c = 1; c < (int)card::ColorTag.COUNT && app.context_item_count < context::CONTEXT_MAX_ITEMS; c++)
-		{
-			app.context_items[app.context_item_count] = {
-				.label = string::format(tmem, "Color: %s", card::color_tag_label((card::ColorTag)c)),
-				.action = context::ContextAction.SET_COLOR,
-				.enabled = true,
-				.index = c,
-			};
-			app.context_item_count++;
-		}
-		if (current != card::ColorTag.NONE && app.context_item_count < context::CONTEXT_MAX_ITEMS)
-		{
-			app.context_items[app.context_item_count] = {
-				.label = "Color: None",
-				.action = context::ContextAction.SET_COLOR,
-				.enabled = true,
-				.index = 0,
-			};
-			app.context_item_count++;
-		}
+		app.context_color = (int)current;
 	}
 	if (app.mods && target == context::ContextTarget.CANVAS)
 	{
@@ -628,6 +610,7 @@ fn void open_context_menu(App* app, context::ContextTarget target, int card, int
 		}
 		RLVector2 screen = rl::get_world_to_screen2d(world, app.canvas.camera);
 		app.context_menu.open_with(screen, labels[0:app.context_item_count], enabled[0:app.context_item_count]);
+		if (has_color) app.context_menu.set_color_row(app.context_color);
 	};
 }
 
@@ -781,6 +764,35 @@ fn bool select_camera_target(App* app, RLVector2 world)
 	}
 	app.canvas.lock_camera();
 	return true;
+}
+
+fn void app_open_ai_panel(App* app)
+{
+	if (!app || !app.ai_panel) return;
+	if (app.connections && app.connections.open) app.connections.close();
+	app.ai_panel.open();
+	focus_layout_sync(app);
+}
+
+fn void app_open_connections_panel(App* app)
+{
+	if (!app || !app.connections) return;
+	if (app.ai_panel && app.ai_panel.visible) ai_panel_close(app);
+	app.connections.show();
+	focus_layout_sync(app);
+}
+
+fn void app_open_git_panel(App* app)
+{
+	if (!app || !app.git_panel) return;
+	if (app.explorer && app.explorer.open) app.explorer.set_open(app, false);
+	app.git_panel.open();
+	if (app.ui_mode && app.scm_saved_mode && *app.ui_mode != UiMode.SCM)
+	{
+		*app.scm_saved_mode = *app.ui_mode;
+	}
+	if (app.ui_mode) *app.ui_mode = UiMode.SCM;
+	focus_layout_sync(app);
 }
 
 fn void run_ai_command(commands::CommandId id, App* app)
@@ -1086,19 +1098,9 @@ fn void run_command(commands::CommandId id, App* app)
 			}
 		case commands::CommandId.SELECT_THEME:
 			{
-				RLVector2 center = {
-					(float)rl::get_screen_width() / 2.0f,
-					(float)rl::get_screen_height() / 2.0f,
-				};
 				close_overlays(app);
-				@pool()
-				{
-					String[32] labels;
-					int n = theme::count();
-					if (n > 32) n = 32;
-					for (int i = 0; i < n; i++) labels[i] = theme::label(i);
-					app.theme_menu.open_at(center, labels[0:n]);
-				};
+				app.settings_panel.show_page(settings::SettingPage.APPEARANCE);
+				app.settings_panel.open_theme_dropdown(app.config);
 				return;
 			}
 		case commands::CommandId.SEARCH_PROJECT:
@@ -1310,12 +1312,11 @@ fn void run_command(commands::CommandId id, App* app)
 				{
 					app.git_panel.close();
 					if (*app.ui_mode == UiMode.SCM) *app.ui_mode = *app.scm_saved_mode;
+					focus_layout_sync(app);
 				}
 				else
 				{
-					if (*app.ui_mode != UiMode.SCM) *app.scm_saved_mode = *app.ui_mode;
-					app.git_panel.open();
-					*app.ui_mode = UiMode.SCM;
+					app_open_git_panel(app);
 				}
 				return;
 			}
@@ -1490,10 +1491,11 @@ fn void run_command(commands::CommandId id, App* app)
 				if (app.connections.open)
 				{
 					app.connections.close();
+					focus_layout_sync(app);
 				}
 				else
 				{
-					app.connections.show();
+					app_open_connections_panel(app);
 				}
 				return;
 			}

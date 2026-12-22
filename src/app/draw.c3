@@ -75,6 +75,7 @@ macro void @draw_frame(s)
 				ghost
 			);
 			s.project.draw_folder_fronts(s.canvas.camera);
+			s.import_index.draw_connected_card_rings(&s.project, s.canvas.camera);
 			if (imports::draw_on_top())
 			{
 				s.import_index.draw(&s.project, s.canvas.camera, s.font);

@@ -234,12 +234,13 @@ fn void terminal_card_frame(CardFrame* f)
 	float body_h = f.rect.y + f.rect.height - body_y;
 	if (body_h > 0.0f && f.rect.width > 0.0f)
 	{
+		float rule_h = title_rule_thickness(f, 1.0f);
 		rl::draw_rectangle_rec(
 			{
 				.x = f.rect.x,
-				.y = body_y,
+				.y = body_y - rule_h,
 				.width = f.rect.width,
-				.height = 1.0f * f.px,
+				.height = rule_h,
 			},
 			theme::with_alpha(look.border, 170)
 		);
@@ -291,7 +292,7 @@ fn void terminal_card_frame(CardFrame* f)
 	}
 	if (look.has_border)
 	{
-		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
+		s_rounded_rect_lines(f.rect, f.radius, card_border_thickness(f, f.focused ? 2.0f : 1.0f), f.border);
 	}
 }
 

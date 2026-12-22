@@ -7,10 +7,12 @@ import std::io::path;
 import std::math;
 import raylib6::rl;
 import tree_sitter;
+import yun::card;
 import yun::index_cache;
 import yun::language;
 import yun::project;
 import yun::skin;
+import yun::theme;
 import yun::test_support;
 
 fn void test_extract_c3_module_and_imports()
@@ -1910,5 +1912,38 @@ fn void test_closed_card_arrow_route_uses_effective_rect_and_cache_invalidates()
 		assert(edge_route(&p, &edge, 1.0f, &route));
 		assert(route.points[0][1] == open_source.y + open_source.height * 0.5f);
 		p.destroy();
+	};
+}
+fn void test_edge_connects_card_helper()
+{
+	ImportEdge edge = { .source_card = 2, .target_card = 5 };
+	assert(edge_connects_card(&edge, 2, 5));
+	assert(edge_connects_card(&edge, 5, 2));
+	assert(!edge_connects_card(&edge, 2, 2));
+	assert(!edge_connects_card(&edge, 1, 5));
+	assert(!edge_connects_card(&edge, 2, 6));
+	assert(!edge_connects_card(&edge, -1, 5));
+}
+fn void test_connected_card_ring_color()
+{
+	@pool()
+	{
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "import-ring-color");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file = tmp.write_text(tmem, "a.c3", "module a;\n");
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+		int card         = p.append_card((String)file, { 0.0f, 0.0f });
+		RLColor selected = theme::current().focus_ring;
+		p.cards[card].color = card::ColorTag.RED;
+		RLColor tagged = connected_card_ring_color(&p, card, selected);
+		RLColor red    = card::color_tag_color(card::ColorTag.RED);
+		assert(tagged[0] == red[0] && tagged[1] == red[1] && tagged[2] == red[2]);
+		p.cards[card].color = card::ColorTag.NONE;
+		RLColor plain = connected_card_ring_color(&p, card, selected);
+		assert(color_distance_sq(plain, selected) >= 1.0f);
 	};
 }

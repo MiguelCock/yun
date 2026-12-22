@@ -194,12 +194,13 @@ fn void classic_card_frame(CardFrame* f)
 	float rule_w = math::max(0.0f, f.rect.width - 20.0f * f.px);
 	if (rule_w > 0.0f)
 	{
+		float rule_h = title_rule_thickness(f, 1.0f);
 		rl::draw_rectangle_rec(
 			{
 				.x = f.rect.x + 10.0f * f.px,
-				.y = f.title.y + f.title.height - 1.0f * f.px,
+				.y = f.title.y + f.title.height - rule_h,
 				.width = rule_w,
-				.height = 1.0f * f.px,
+				.height = rule_h,
 			},
 			look.ornament
 		);
@@ -225,7 +226,7 @@ fn void classic_card_frame(CardFrame* f)
 	}
 	if (look.has_border)
 	{
-		s_rounded_rect_lines(f.rect, f.radius, (f.focused ? 2.0f : 1.0f) * f.px, f.border);
+		s_rounded_rect_lines(f.rect, f.radius, card_border_thickness(f, f.focused ? 2.0f : 1.0f), f.border);
 	}
 }
 

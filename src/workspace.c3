@@ -234,12 +234,7 @@ fn bool save_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 				console_state.sessions = sessions;
 			}
 		}
-		String[] collapsed = alloc::new_array(tmem, String, (sz)project.explorer_collapsed.len());
-		for (usz i = 0; i < (usz)project.explorer_collapsed.len(); i++)
-		{
-			collapsed[i] = relative_path(tmem, (String)project.root, project.explorer_collapsed[(sz)i]);
-		}
-		state.explorer = { .collapsed = collapsed };
+		state.explorer = { .collapsed = alloc::new_array(tmem, String, 0) };
 		state.console = console_state;
 
 		String json = json::marshal(tmem, state, JsonIndent.SPACE_2);
@@ -309,16 +304,6 @@ fn bool load_at(project::Project* project, canvas::Canvas* canvas, console::Cons
 			String card_path = (String)project.cards[i].path;
 			if (card_index.has_key(card_path)) continue;
 			card_index.set(card_path, (int)i);
-		}
-
-		project.clear_explorer_collapsed();
-		for (usz i = 0; i < state.explorer.collapsed.len; i++)
-		{
-			String rel = state.explorer.collapsed[i];
-			if (rel.len == 0) continue;
-			Path? abs = absolute_path(tmem, (String)project.root, rel);
-			if (catch err = abs) continue;
-			project.set_explorer_collapsed((String)abs, true);
 		}
 
 		bool changed = false;
