@@ -1048,3 +1048,13 @@ fn void test_card_border_screen_thickness_stable_at_far_zoom() @test
 	assert(math::is_approx(focus_w * focus_f.zoom, 2.0f, 0.001f));
 	assert(far_w > near_w * 9.0f);
 }
+fn void test_title_rule_screen_thickness_stable_at_far_zoom() @test
+{
+	CardFrame near_f = { .px = 1.0f, .zoom = 1.0f };
+	CardFrame far_f  = { .px = 1.0f, .zoom = 0.1f };
+	float near_w     = title_rule_thickness(&near_f, 2.0f);
+	float far_w      = title_rule_thickness(&far_f, 2.0f);
+	assert(math::is_approx(near_w * near_f.zoom, 2.0f, 0.001f));
+	assert(math::is_approx(far_w * far_f.zoom, 2.0f, 0.001f));
+	assert(far_w > near_w * 9.0f);
+}

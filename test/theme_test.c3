@@ -420,3 +420,71 @@ fn void test_shadow_overlay_and_deep_surface_differ_from_background()
 	assert(!same_color(nord.shadow, nord.window_bg));
 	assert(!same_color(nord.overlay, nord.window_bg));
 }
+fn void test_darker_variants_are_darker_than_base_themes()
+{
+	defer test_support::reset_theme();
+	String[] pairs = {
+		"yun_dark",
+		"yun_dark_darker",
+		"dracula",
+		"dracula_darker",
+		"one_dark",
+		"one_dark_darker",
+		"gruvbox_dark",
+		"gruvbox_dark_darker",
+		"nord",
+		"nord_darker",
+		"catppuccin_mocha",
+		"catppuccin_mocha_darker",
+	};
+	for (usz i = 0; i < pairs.len; i += 2)
+	{
+		assert(set_by_name(pairs[i]));
+		Theme* base      = current();
+		float base_bg    = luminance(base.window_bg);
+		float base_panel = luminance(base.panel_bg);
+		float base_alt   = luminance(base.panel_bg_alt);
+		float base_deep  = luminance(base.surface_deep);
+		assert(!base.light);
+		assert(set_by_name(pairs[i + 1]));
+		Theme* darker = current();
+		assert(!darker.light);
+		assert(luminance(darker.window_bg) < base_bg);
+		assert(luminance(darker.panel_bg) < base_panel);
+		assert(luminance(darker.panel_bg_alt) < base_alt);
+		assert(luminance(darker.surface_deep) < base_deep);
+	}
+}
+
+fn void test_theme_labels_and_preview_colors()
+{
+	defer test_support::reset_theme();
+	String[] themes = {
+		"tokyo_night",
+		"monokai",
+		"solarized_dark",
+		"solarized_light",
+		"kanagawa",
+		"rose_pine",
+		"everforest_dark",
+		"github_dark",
+		"github_light",
+	};
+	for (usz i = 0; i < themes.len; i++)
+	{
+		int ti = index_of(themes[i]);
+		assert(ti >= 0);
+		assert(label(ti).len > 0);
+		assert(label_for_name(themes[i]).compare_to(label(ti)) == 0);
+		set_index(ti);
+		Theme* t = current();
+		assert(same_color(preview_bg(ti), t.window_bg));
+		assert(same_color(preview_surface(ti), t.panel_bg));
+		assert(same_color(preview_accent(ti), t.card_focus));
+	}
+	int dark = index_of("yun_dark");
+	assert(dark >= 0);
+	assert(label_for_name("dark").compare_to(label(dark)) == 0);
+	assert(label_for_name("unknown_theme").compare_to("unknown_theme") == 0);
+	assert(!same_color(preview_bg(0), preview_bg(count() - 1)));
+}

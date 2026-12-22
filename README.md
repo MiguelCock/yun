@@ -62,7 +62,7 @@ specifier, source line, and target card. External imports stay in Connections.
 
 ### Make it yours
 
-![Theme picker and live settings](docs/screenshots/settings.gif)
+![Theme dropdown and live settings](docs/screenshots/settings.gif)
 
 Switch themes and change settings live. The top bar, icons, fonts, canvas, and
 editor all restyle together. Skins can add an image or GIF to each surface
@@ -88,7 +88,8 @@ More clips — editing, search, console, and top-bar chrome — are in the
 
 - **Canvas** — infinite adaptive grid with centered pixel-snapped crosses and
   theme-polarity contrast, pan/zoom, inertial navigation, minimap,
-  fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
+  fit-to-content, focus mode, low-zoom card LOD that hides names and centers
+  language/file icons, locked/free camera modes with a
   free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
   card leaves the rest of the project in place; folders keep compact bodies with
   file counts; the deck cascades diagonally. Right-click cards or folders to
@@ -151,7 +152,8 @@ More clips — editing, search, console, and top-bar chrome — are in the
 - **Mods** — sandboxed Lua 5.4 mods with lifecycle events, palette/context-menu
   commands, notifications, and optional render/input overlays.
 - **App** — dockable top bar, command palette, customizable keybindings,
-  notifications, themes/icons, crisp cached exact-pixel UI/code fonts, optical
+  notifications, built-in themes with darker variants and a scrollable theme
+  dropdown, icons, crisp cached exact-pixel UI/code fonts, optical
   icon sizing/strokes, DPI scaling, crash recovery, layered config, and dense
   canvas rendering with opaque-card occlusion culling and batched drawing.
 - **Skins** — per-surface PNG/JPG/JPEG/JFIF/GIF/BMP wallpapers, in-app Skin
@@ -245,7 +247,7 @@ in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Ctrl+Shift+E` | Toggle Explorer panel |
 | `Ctrl+Shift+G` | Source Control |
 | `Ctrl+J` | Console |
-| `Ctrl+Shift+T` | Theme picker |
+| `Ctrl+Shift+T` | Theme dropdown (Settings → Appearance) |
 | `Ctrl+Shift+Enter` | Focus mode |
 | `F3` (hold) | Frame/update/draw/scan timings |
 

@@ -450,6 +450,14 @@ fn void ImportIndex.clear_hover(&self)
 	self.hover.valid = false;
 }
 
+fn void draw_ring_in_clip(Rect r, float radius, float inner, float outer, RLColor accent, Rect clip)
+{
+	if (clip.width <= 0.0f || clip.height <= 0.0f) return;
+	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
+	ui::rect_contrast_ring(r, radius, inner, outer, accent);
+	rl::end_scissor_mode();
+}
+
 fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, RLCamera2D camera)
 {
 	if (mode() == ArrowMode.OFF) return;
@@ -473,6 +481,15 @@ fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, 
 		float inner           = card::screen_thickness(ui::pxf(2.0f), zoom);
 		float outer           = card::screen_thickness(ui::pxf(3.5f), zoom);
 		RLColor selected_ring = theme::current().focus_ring;
+		bool clip_active      = project.editing && active == project.focused && active < (int)project.cards.len();
+		Rect active_screen    = { };
+		if (clip_active)
+		{
+			Rect ar      = project.cards[active].effective_rect();
+			RLVector2 tl = rl::get_world_to_screen2d({ ar.x, ar.y }, camera);
+			RLVector2 br = rl::get_world_to_screen2d({ ar.x + ar.width, ar.y + ar.height }, camera);
+			active_screen = { .x = tl[0], .y = tl[1], .width = br[0] - tl[0], .height = br[1] - tl[1] };
+		}
 		for (sz i = 0; i < project.cards.len(); i++)
 		{
 			if (!connected[i] || (int)i == active || !project.card_visible((int)i)) continue;
@@ -480,7 +497,31 @@ fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, 
 			if (!project::rect_intersects(r, visible)) continue;
 			float radius   = ui::style_card_radius() / zoom;
 			RLColor accent = connected_card_ring_color(project, (int)i, selected_ring);
-			ui::rect_contrast_ring(r, radius, inner, outer, accent);
+			if (!clip_active)
+			{
+				ui::rect_contrast_ring(r, radius, inner, outer, accent);
+				continue;
+			}
+			int sw  = rl::get_screen_width();
+			int sh  = rl::get_screen_height();
+			int ax0 = (int)math::floor(active_screen.x);
+			int ay0 = (int)math::floor(active_screen.y);
+			int ax1 = (int)math::ceil(active_screen.x + active_screen.width);
+			int ay1 = (int)math::ceil(active_screen.y + active_screen.height);
+			if (ax0 < 0) ax0 = 0;
+			if (ay0 < 0) ay0 = 0;
+			if (ax1 > sw) ax1 = sw;
+			if (ay1 > sh) ay1 = sh;
+			Rect[4] strips = {
+				{ 0.0f, 0.0f, (float)sw, (float)ay0 },
+				{ 0.0f, (float)ay1, (float)sw, (float)(sh - ay1) },
+				{ 0.0f, (float)ay0, (float)ax0, (float)(ay1 - ay0) },
+				{ (float)ax1, (float)ay0, (float)(sw - ax1), (float)(ay1 - ay0) },
+			};
+			for (int strip = 0; strip < 4; strip++)
+			{
+				draw_ring_in_clip(r, radius, inner, outer, accent, strips[strip]);
+			}
 		}
 	};
 }

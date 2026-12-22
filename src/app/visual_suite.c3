@@ -95,6 +95,9 @@ const String[] VISUAL_STATE_NAMES = {
 	"explorer",
 	"folded-code",
 	"arrows-overlay",
+	"theme-dropdown",
+	"far-zoom-icons",
+	"editing-ring-clip",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -2003,6 +2006,64 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.target.target = app.canvas.camera.target;
 				app.canvas.camera.zoom = 1.1f;
 				app.canvas.target.zoom = 1.1f;
+			}
+		case 66:
+			{
+				visual_suite_set_theme(app, "tokyo_night");
+				app.settings_panel.show_page(settings::SettingPage.APPEARANCE);
+				app.settings_panel.open_theme_dropdown(app.config);
+				if (!app.settings_panel.dropdown_open) return false;
+			}
+		case 67:
+			{
+				project.set_card_layout(project::CardLayout.GRID);
+				project.layout();
+				visual_suite_fit_effective_cards(app, project, 24.0f);
+			}
+		case 68:
+			{
+				int main_index = visual_find_card(project, "arrow_main.c3");
+				int util_index = visual_find_card(project, "arrow_util.c3");
+				if (main_index < 0 || util_index < 0) return false;
+				project.cards[main_index].rect = {
+					.x = 280.0f,
+					.y = 150.0f,
+					.width = 360.0f,
+					.height = 280.0f,
+				};
+				project.cards[util_index].rect = {
+					.x = 140.0f,
+					.y = 270.0f,
+					.width = 360.0f,
+					.height = 240.0f,
+				};
+				for (sz i = 0; i < project.cards.len(); i++)
+				{
+					if ((int)i == main_index || (int)i == util_index) continue;
+					project.cards[i].rect = {
+						.x = -6000.0f - (float)i * 400.0f,
+						.y = -3000.0f,
+						.width = 240.0f,
+						.height = 160.0f,
+					};
+				}
+				project.invalidate_bounds();
+				int index = project.focus(main_index);
+				project.selected = index;
+				editor::ensure_buffer(&project.cards[main_index], project.allocator);
+				editor::ensure_buffer(&project.cards[util_index], project.allocator);
+				ImportSettings is = imports::settings();
+				is.enabled = true;
+				is.related_only = true;
+				is.draw_on_top = false;
+				imports::set_settings(is);
+				*app.ui_mode = UiMode.EDIT;
+				*app.edit_grace_frames = 0;
+				project.editing = true;
+				app.canvas.camera.target = { 390.0f, 290.0f };
+				app.canvas.target.target = app.canvas.camera.target;
+				app.canvas.camera.zoom = 1.15f;
+				app.canvas.target.zoom = 1.15f;
 			}
 	}
 	return true;

@@ -35,6 +35,49 @@ fn RLColor card_title_accent(
 	return role_color_on(role, path, language_accent, language_enabled, title_bg);
 }
 
+const float CARD_TITLE_MIN_TEXT_PX = 8.0f;
+
+fn bool card_title_show_label(CardTitleLayout layout, float zoom)
+{
+	if (!layout.label_visible || layout.label.width <= 0.0f || layout.label.height <= 0.0f) return false;
+	float text_size = math::min((float)ui::tpx(18), layout.label.height);
+	return text_size * zoom >= CARD_TITLE_MIN_TEXT_PX && layout.label.width * zoom >= 10.0f;
+}
+
+fn Rect card_title_icon_area(CardTitleLayout layout)
+{
+	Rect area = layout.label;
+	if (area.width <= 0.0f || area.height <= 0.0f) area = layout.content;
+	if (area.width <= 0.0f || area.height <= 0.0f) return area;
+	float right = area.x + area.width;
+	if (layout.preview_visible) right = math::min(right, layout.preview.x);
+	if (layout.maximize_visible) right = math::min(right, layout.maximize.x);
+	if (layout.minimize_visible) right = math::min(right, layout.minimize.x);
+	area.width = math::max(0.0f, right - area.x);
+	return area;
+}
+
+fn void draw_compact_language_icon(String path, FileRole role, Rect area, RLColor accent, float zoom)
+{
+	if (area.width <= 0.0f || area.height <= 0.0f) return;
+	float size = math::min(area.height * 0.64f, area.width * 0.72f);
+	if (size <= 0.0f || size * zoom < 2.0f) return;
+	Rect box = {
+		.x = area.x + (area.width - size) * 0.5f,
+		.y = area.y + (area.height - size) * 0.5f,
+		.width = size,
+		.height = size,
+	};
+	if (role == FileRole.CODE)
+	{
+		(void)icons::draw_file(path, box, accent);
+	}
+	else
+	{
+		draw_role_glyph(role, box, accent);
+	}
+}
+
 fn void FileCard.draw(
 	&self,
 	bool focused,
@@ -104,7 +147,8 @@ fn void FileCard.draw(
 		git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
 	}
 	if (bars.git_visible) rl::draw_rectangle_rec(bars.git, git_body_color);
-	if (layout.icon_visible)
+	bool show_label = card_title_show_label(layout, zoom);
+	if (show_label && layout.icon_visible)
 	{
 		if (role == FileRole.CODE)
 		{
@@ -115,7 +159,7 @@ fn void FileCard.draw(
 			draw_role_glyph(role, layout.icon, title_accent);
 		}
 	}
-	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
+	if (show_label && layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
 	{
 		float text_size = math::min((float)ui::tpx(18), layout.label.height);
 		@pool()
@@ -137,6 +181,10 @@ fn void FileCard.draw(
 				}
 			}
 		};
+	}
+	else if (!show_label)
+	{
+		draw_compact_language_icon((String)self.path, role, card_title_icon_area(layout), title_accent, zoom);
 	}
 	bool pressed = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	if (layout.preview_visible)
@@ -204,10 +252,25 @@ fn void FileCard.draw_lod(&self, float zoom, bool selected)
 	style::CardLook look   = card_look_for_color(self.color);
 	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
 	Rect title             = card_title_rect(r);
-	int role               = (int)file_role((String)self.path);
-	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, role, look, plan);
+	FileRole role          = file_role((String)self.path);
+	style::CardFrame frame = card_frame_make(r, title, zoom, self.open, false, selected, false, (int)role, look, plan);
 	draw_card_frame_plan(&frame, look, plan);
 	style::card_fold_overlay(&frame);
+	Theme* base             = theme::base();
+	RLColor body_bg         = theme::blend(look.body, base.window_bg);
+	RLColor title_bg        = theme::blend(look.title, body_bg);
+	bool language_enabled   = skin::language_colors();
+	RLColor language_accent = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
+	RLColor title_accent = card_title_accent(
+		self.color,
+		role,
+		(String)self.path,
+		language_accent,
+		language_enabled,
+		title_bg
+	);
+	CardTitleLayout layout = { .content = self.title_content_rect(zoom) };
+	draw_compact_language_icon((String)self.path, role, card_title_icon_area(layout), title_accent, zoom);
 }
 
 fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, git::GitStatus* git_status)
@@ -249,7 +312,8 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 		}
 		rl::draw_rectangle_rec(bars.git, git_body_color);
 	}
-	if (layout.icon_visible)
+	bool show_label = card_title_show_label(layout, zoom);
+	if (show_label && layout.icon_visible)
 	{
 		if (role == FileRole.CODE)
 		{
@@ -260,7 +324,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 			draw_role_glyph(role, layout.icon, title_accent);
 		}
 	}
-	if (layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
+	if (show_label && layout.label_visible && layout.label.width > 0.0f && layout.label.height > 0.0f)
 	{
 		@pool()
 		{
@@ -275,6 +339,10 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 				}
 			}
 		};
+	}
+	else if (!show_label)
+	{
+		draw_compact_language_icon((String)self.path, role, card_title_icon_area(layout), title_accent, zoom);
 	}
 	if (layout.dirty_visible)
 	{
