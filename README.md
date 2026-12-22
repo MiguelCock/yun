@@ -295,8 +295,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.7.1
-git push origin v0.7.1
+git tag v0.7.2
+git push origin v0.7.2
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives
