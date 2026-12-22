@@ -287,7 +287,8 @@ fn usz offset_for_point(
 	float scroll_y,
 	float scroll_x,
 	EditorMetrics metrics,
-	lsp::InlayHint[] hints
+	lsp::InlayHint[] hints,
+	FoldSet* folds = null
 )
 {
 	if (metrics.line_height <= 0.0f || metrics.char_width <= 0.0f) return 0;
@@ -295,15 +296,18 @@ fn usz offset_for_point(
 	if (line_count == 0) return 0;
 
 	float content_y = local_y + scroll_y - metrics.padding_y;
-	sz line         = (sz)math::floor(content_y / metrics.line_height);
-	if (line < 0) line = 0;
-	if ((usz)line >= line_count) line = (sz)(line_count - 1);
+	sz row          = (sz)math::floor(content_y / metrics.line_height);
+	usz visible     = folds ? folds.visible_count(line_count) : line_count;
+	if (visible == 0) return 0;
+	if (row < 0) row = 0;
+	if ((usz)row >= visible) row = (sz)(visible - 1);
+	usz line = folds ? folds.doc_line_for_row(line_count, (usz)row) : (usz)row;
 
 	float content_x = local_x + scroll_x - metrics.padding_x;
 	sz column       = (sz)math::round(content_x / metrics.char_width);
 	if (column < 0) column = 0;
 
-	return offset_for_visual_column(table, (usz)line, (usz)column, hints);
+	return offset_for_visual_column(table, line, (usz)column, hints);
 }
 
 fn void selection_range(usz anchor, usz cursor, usz* start, usz* end)
@@ -379,7 +383,7 @@ fn float gutter_width(usz line_count, EditorMetrics metrics)
 		n /= 10;
 		digits++;
 	}
-	return (float)digits * metrics.char_width + metrics.padding_x * 0.5f;
+	return (float)digits * metrics.char_width + metrics.char_width + metrics.padding_x * 0.5f;
 }
 
 fn usz max_line_columns(PieceTable* table, VisibleRange range)
@@ -443,9 +447,10 @@ fn Rect world_rect_to_screen(Rect area, RLCamera2D camera)
 	return { .x = tl[0], .y = tl[1], .width = br[0] - tl[0], .height = br[1] - tl[1] };
 }
 
-fn float max_scroll(usz line_count, EditorMetrics metrics, float area_height)
+fn float max_scroll(usz line_count, EditorMetrics metrics, float area_height, FoldSet* folds = null)
 {
-	float content = (float)line_count * metrics.line_height + metrics.padding_y * 2.0f;
+	usz visible   = folds ? folds.visible_count(line_count) : line_count;
+	float content = (float)visible * metrics.line_height + metrics.padding_y * 2.0f;
 	float max     = content - area_height;
 	return max > 0.0f ? max : 0.0f;
 }
@@ -629,13 +634,15 @@ fn Rect caret_rect(
 	float scroll_x,
 	EditorMetrics metrics,
 	usz cursor,
-	lsp::InlayHint[] hints
+	lsp::InlayHint[] hints,
+	FoldSet* folds = null
 )
 {
 	usz line    = table.line_of(cursor);
 	usz column  = visual_column_for_offset(table, line, cursor, hints);
+	usz row     = folds ? folds.visible_line_for(table.line_count(), line) : line;
 	float x     = area.x + (float)column * metrics.char_width - scroll_x;
-	float y     = area.y + (float)line * metrics.line_height - scroll_y;
+	float y     = area.y + (float)row * metrics.line_height - scroll_y;
 	float width = metrics.char_width > 0.0f ? metrics.char_width : 1.0f;
 	return { .x = x, .y = y, .width = width, .height = metrics.line_height };
 }
@@ -648,7 +655,8 @@ fn Rect match_rect(
 	EditorMetrics metrics,
 	usz start,
 	usz end,
-	lsp::InlayHint[] hints
+	lsp::InlayHint[] hints,
+	FoldSet* folds = null
 )
 {
 	usz line        = table.line_of(start);
@@ -656,8 +664,9 @@ fn Rect match_rect(
 	usz line_end    = table.line_start(line) + line_length_bytes(table, line);
 	usz end_clamped = end > line_end ? line_end : end;
 	usz end_col     = end_clamped > start ? visual_column_for_offset(table, line, end_clamped, hints) : col;
+	usz row         = folds ? folds.visible_line_for(table.line_count(), line) : line;
 	float x         = area.x + (float)col * metrics.char_width - scroll_x;
-	float y         = area.y + (float)line * metrics.line_height - scroll_y;
+	float y         = area.y + (float)row * metrics.line_height - scroll_y;
 	float width     = (float)(end_col - col) * metrics.char_width;
 	if (width <= 0.0f) width = metrics.char_width;
 	return { .x = x, .y = y, .width = width, .height = metrics.line_height };
@@ -696,17 +705,26 @@ fn bool diagnostic_contains(PieceTable* table, lsp::LspDiagnostic diag, usz offs
 	return offset >= start && offset < end;
 }
 
-fn float scroll_to_reveal(PieceTable* table, EditorMetrics metrics, float area_height, usz cursor, float current_scroll)
+fn float scroll_to_reveal(
+	PieceTable* table,
+	EditorMetrics metrics,
+	float area_height,
+	usz cursor,
+	float current_scroll,
+	FoldSet* folds = null
+)
 {
-	usz line     = table.line_of(cursor);
-	float top    = (float)line * metrics.line_height;
-	float bottom = top + metrics.line_height;
-	float margin = (float)g_editor_settings.scroll_margin_lines * metrics.line_height;
-	float scroll = current_scroll;
+	usz line_count = table.line_count();
+	usz line       = table.line_of(cursor);
+	usz row        = folds ? folds.visible_line_for(line_count, line) : line;
+	float top      = (float)row * metrics.line_height;
+	float bottom   = top + metrics.line_height;
+	float margin   = (float)g_editor_settings.scroll_margin_lines * metrics.line_height;
+	float scroll   = current_scroll;
 	if (top < scroll + margin) scroll = top - margin;
 	if (bottom > scroll + area_height - margin) scroll = bottom - area_height + margin;
 	if (scroll < 0.0f) scroll = 0.0f;
-	float max = max_scroll(table.line_count(), metrics, area_height);
+	float max = max_scroll(line_count, metrics, area_height, folds);
 	if (scroll > max) scroll = max;
 	return scroll;
 }
@@ -749,10 +767,18 @@ fn Rect text_rect(Rect card_rect, EditorMetrics metrics, usz line_count, float b
 	return inner;
 }
 
-fn Rect current_line_rect(PieceTable* table, Rect area, float scroll_y, EditorMetrics metrics, usz cursor)
+fn Rect current_line_rect(
+	PieceTable* table,
+	Rect area,
+	float scroll_y,
+	EditorMetrics metrics,
+	usz cursor,
+	FoldSet* folds = null
+)
 {
 	usz line = table.line_of(cursor);
-	float y  = area.y + line_top_y(line, scroll_y, metrics);
+	usz row  = folds ? folds.visible_line_for(table.line_count(), line) : line;
+	float y  = area.y + line_top_y(row, scroll_y, metrics);
 	return { .x = area.x, .y = y, .width = area.width, .height = metrics.line_height };
 }
 

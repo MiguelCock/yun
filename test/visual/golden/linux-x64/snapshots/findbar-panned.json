@@ -71,6 +71,12 @@
     "model": "",
     "variant": ""
   },
+  "features": {
+    "explorer_open": false,
+    "colored_cards": 0,
+    "colored_folders": 0,
+    "folded_ranges": 0
+  },
   "focused_dirty": false,
   "findbar": {
     "open": true,

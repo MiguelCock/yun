@@ -66,6 +66,10 @@
     { "name": "ai-context-menu", "index": 58, "image": "ai-context-menu.png", "snapshot": "snapshots/ai-context-menu.json" },
     { "name": "ai-focus-resize", "index": 59, "image": "ai-focus-resize.png", "snapshot": "snapshots/ai-focus-resize.json" },
     { "name": "ai-model-picker", "index": 60, "image": "ai-model-picker.png", "snapshot": "snapshots/ai-model-picker.json" },
-    { "name": "ai-rich-transcript", "index": 61, "image": "ai-rich-transcript.png", "snapshot": "snapshots/ai-rich-transcript.json" }
+    { "name": "ai-rich-transcript", "index": 61, "image": "ai-rich-transcript.png", "snapshot": "snapshots/ai-rich-transcript.json" },
+    { "name": "color-tags", "index": 62, "image": "color-tags.png", "snapshot": "snapshots/color-tags.json" },
+    { "name": "explorer", "index": 63, "image": "explorer.png", "snapshot": "snapshots/explorer.json" },
+    { "name": "folded-code", "index": 64, "image": "folded-code.png", "snapshot": "snapshots/folded-code.json" },
+    { "name": "arrows-overlay", "index": 65, "image": "arrows-overlay.png", "snapshot": "snapshots/arrows-overlay.json" }
   ]
 }

@@ -66,6 +66,7 @@ fn void Project.update(
 			}
 			else if (self.cards[index].buffer)
 			{
+				editor::fold_sync_card(&self.cards[index], self.allocator);
 				usz line_count = self.cards[index].buffer.line_count();
 				Rect text = editor::text_rect(
 					self.cards[index].rect,
@@ -73,7 +74,7 @@ fn void Project.update(
 					line_count,
 					self.editor_bottom_reserve(index, metrics, self.editing)
 				);
-				float max   = editor::max_scroll(line_count, metrics, text.height);
+				float max   = editor::max_scroll(line_count, metrics, text.height, self.cards[index].folds);
 				float value = self.cards[index].scroll
 					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
 				if (value < 0.0f) value = 0.0f;
@@ -84,7 +85,25 @@ fn void Project.update(
 		}
 	}
 
-	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !pointer_blocked)
+	bool fold_gutter_clicked = false;
+	if (input::mouse_button_pressed(
+		rl::RLMouseButton.LEFT
+	) && !pointer_blocked && self.editing && self.focused >= 0 && self.focused < (int)self.cards.len())
+	{
+		FileCard* focused = &self.cards[self.focused];
+		if (focused.buffer && focused.open && !focused.preview)
+		{
+			editor::fold_sync_card(focused, self.allocator);
+			float reserve = self.editor_bottom_reserve(self.focused, metrics, self.editing);
+			if (editor::fold_toggle_gutter_point(focused, focused.rect, metrics, world, reserve))
+			{
+				fold_gutter_clicked = true;
+				self.last_input_time = rl::get_time();
+			}
+		}
+	}
+
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !pointer_blocked && !fold_gutter_clicked)
 	{
 		completion::completion_close();
 		int card_hit        = self.hit_test(world);
@@ -155,6 +174,7 @@ fn void Project.update(
 				int index      = self.focus(card_hit);
 				FileCard* card = &self.cards[index];
 				editor::ensure_buffer(card, self.allocator);
+				editor::fold_sync_card(card, self.allocator);
 				if (card.preview)
 				{
 					if (card.buffer && card.view)
@@ -179,7 +199,8 @@ fn void Project.update(
 							metrics,
 							text.height,
 							card.cursor,
-							card.scroll
+							card.scroll,
+							card.folds
 						);
 						card.scroll_x = editor::scroll_x_to_reveal(
 							card.buffer,
@@ -218,7 +239,8 @@ fn void Project.update(
 							card.scroll,
 							card.scroll_x,
 							metrics,
-							lsp::lsp_inlay_hints_for((String)card.path)
+							lsp::lsp_inlay_hints_for((String)card.path),
+							card.folds
 						);
 						if (click_count >= 3)
 						{

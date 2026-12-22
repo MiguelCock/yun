@@ -249,6 +249,22 @@ fn void run_context_action(App* app, context::ContextAction action, int chosen)
 				}
 				break;
 			}
+		case context::ContextAction.SET_COLOR:
+			{
+				int tag = chosen >= 0 && chosen < (int)app.context_item_count ? app.context_items[chosen].index : 0;
+				if (tag < 0 || tag >= (int)card::ColorTag.COUNT) tag = 0;
+				if (app.context_target == context::ContextTarget.CARD && app.context_card >= 0
+					&& app.context_card < (int)project.cards.len())
+				{
+					project.cards[app.context_card].color = (card::ColorTag)tag;
+				}
+				else if (app.context_target == context::ContextTarget.CLUSTER && app.context_parent >= 0
+					&& app.context_parent < (int)project.folders.len())
+				{
+					project.folders[app.context_parent].color = (card::ColorTag)tag;
+				}
+				break;
+			}
 		case context::ContextAction.MOD_ITEM:
 			{
 				(void)app.mods.run_menu_item(app.context_items[chosen].index);

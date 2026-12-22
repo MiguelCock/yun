@@ -23,6 +23,7 @@ macro void @frame_begin(s)
 	s.app.console = s.console;
 	s.app.console_panel = s.console_panel;
 	apply_chrome_insets(&s.canvas, &s.git_panel, s.console_manager.visible, s.console_panel.height);
+	if (s.explorer.open) s.canvas.left_inset += s.explorer.width();
 	if (s.ui_mode == UiMode.CONSOLE && !s.console_manager.visible)
 	{
 		s.ui_mode = s.console_saved_mode;

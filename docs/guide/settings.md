@@ -132,12 +132,14 @@ render, monitor, DPI, theme, asset, and working-directory diagnostics to stderr.
 icon-first: labels expand on hover or keyboard selection. When docked to `left`
 or `right`, it uses the same compact thickness as the top/bottom bar height and
 shows an icon-only rail with tooltips. It includes New, Open, Save, Search, Git,
-Console, Connections, Arrows, Settings, and Agents actions. New File, Open,
-Search, Git, Console, and Connections toggle their prompt, browser, search, or
-panel closed when clicked again. The **Agents** button opens or closes the AI
-assistant panel (`Ctrl+Alt+A`), shows an active state while the panel is
-visible, and still opens the panel when AI is disabled so it can display the
-setup hint.
+Console, Connections, Explorer, Arrows, Settings, and Agents actions. New File,
+Open, Search, Git, Console, Connections, and Explorer toggle their prompt,
+browser, search, panel, or docked tree closed when clicked again. The
+**Explorer** button (`Ctrl+Shift+E`) toggles the project tree panel beside the
+canvas and stays highlighted while it is open; the **Agents** button opens or
+closes the AI assistant panel (`Ctrl+Alt+A`), shows an active state while the
+panel is visible, and still opens the panel when AI is disabled so it can
+display the setup hint.
 
 Press `F6` (the rebindable `focus_top_bar` command) to enter `TOP BAR` keyboard
 focus, move between actions with the arrow keys, activate with `Enter` or

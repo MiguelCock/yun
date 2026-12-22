@@ -91,18 +91,27 @@ More clips — editing, search, console, and top-bar chrome — are in the
   fit-to-content, focus mode, low-zoom card LOD, locked/free camera modes with a
   free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
   card leaves the rest of the project in place; folders keep compact bodies with
-  file counts; the deck cascades diagonally. Multi-select cards with
+  file counts; the deck cascades diagonally. Right-click cards or folders to
+  assign preset color tags (Red, Orange, Yellow, Green, Teal, Blue, Purple,
+  Pink, or None) that tint bodies, titles, borders, and accents without changing
+  the active theme. A docked Explorer tree (`Ctrl+Shift+E` or the top-bar
+  Explorer action) mirrors folders and files beside the canvas with expand/
+  collapse, click/Enter jumps, keyboard navigation, color/dirty dots, and
+  persisted expansion. Multi-select cards with
   `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
   drop it onto a folder (including empty folders, or out to root) to move files
   with target highlight/label feedback; card context menus add **Move to Root**
   and **Move to Parent Folder**.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
-  to move files; workspace layout and camera persist in `.yun/workspace.json`.
+  to move files; workspace layout, camera, color tags, Explorer expansion, and
+  folded lines persist in `.yun/workspace.json` (version 6 with older
+  workspace migration).
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
   in-file find/replace, auto-pairs, line/block operations, Markdown preview,
-  full Vim modal editing with operators, motions, registers, Ex commands, and
-  an in-card Vim status/command bar, external-edit reload, and a large-file
-  highlighting limit. `:q` exits normal card editing cleanly.
+  persistent syntax/delimiter code folding, full Vim modal editing with
+  operators, motions, registers, Ex commands, and an in-card Vim
+  status/command bar, external-edit reload, and a large-file highlighting
+  limit. `:q` exits normal card editing cleanly.
 - **Syntax highlighting** — lazy tree-sitter grammars for 50+ languages with
   embedded-language injections, including C3, C, C++, C#, Go, Rust, Zig, Odin,
   Python, JavaScript, TypeScript/TSX, JSON, YAML, TOML, SQL, Bash, HTML, Vue,
@@ -110,9 +119,12 @@ More clips — editing, search, console, and top-bar chrome — are in the
   LaTeX, GLSL, HLSL, WGSL, Slang, Metal, and Markdown.
 - **Search** — in-file find/replace, project-wide search/replace, fuzzy symbol
   palette, definitions, and the Connections panel.
-- **Imports** — language-aware resolution, orthogonal file-to-file arrows,
-  related-only display, minimum-zoom threshold, and external imports in
-  Connections. See [docs/imports.md](docs/imports.md).
+- **Imports** — language-aware extraction and resolution across the supported
+  languages (including C3, Odin, Go, Rust, Python, JS/TS/TSX, PHP, Java/Kotlin/
+  Scala/C#, HTML/CSS/SCSS/Sass/Less, Lua, Ruby, R, Julia, Haskell, Dart, and
+  more), orthogonal file-to-file arrows, selected/focused arrows rendered above
+  neighboring cards, related-only display, minimum-zoom threshold, and external
+  imports in Connections. See [docs/imports.md](docs/imports.md).
 - **Git** — status, stage/unstage, commit/amend, inline and side-by-side diffs,
   hunk staging, branches, fetch/pull/push/sync, conflict resolution, and history.
 - **Console** — persistent interactive PTY terminal (ConPTY on Windows) with
@@ -216,12 +228,14 @@ in [`docs/`](docs/): AI, imports, Git, LSP, Markdown, mods, and tree-sitter.
 | `Alt+Up` / `Alt+Down` | Move line(s) up / down |
 | `Shift+Alt+Down` / `Ctrl+Shift+K` | Duplicate / delete line(s) |
 | `Ctrl+/` / `Shift+Alt+A` | Toggle line / block comment |
+| `Ctrl+Shift+[` / `Ctrl+Alt+[` / `Ctrl+Alt+]` | Toggle fold / fold all / unfold all |
 | `Alt+J` | Join lines |
 | `Ctrl+Home` / `Ctrl+End` | Start / end of document |
 | `Ctrl+Shift+F` / `Ctrl+Shift+H` | Search / replace in project |
 | `Ctrl+Shift+P` | Command palette |
 | `Ctrl+Shift+O` | Symbols |
 | `Ctrl+Shift+I` | Connections |
+| `Ctrl+Shift+E` | Toggle Explorer panel |
 | `Ctrl+Shift+G` | Source Control |
 | `Ctrl+J` | Console |
 | `Ctrl+Shift+T` | Theme picker |
@@ -272,8 +286,8 @@ The version lives in [`project.json`](project.json) and `yun::version.APP_VERSIO
 `project.json`.
 
 ```sh
-git tag v0.7.0
-git push origin v0.7.0
+git tag v0.7.1
+git push origin v0.7.1
 ```
 
 Tagging builds stripped Linux x64, macOS arm64, and Windows x64 core archives

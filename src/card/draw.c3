@@ -9,6 +9,33 @@ import yun::style;
 import yun::theme;
 import yun::ui;
 
+fn style::CardLook card_look_for_color(ColorTag color)
+{
+	style::CardLook look = style::card_look();
+	if (color == ColorTag.NONE) return look;
+	RLColor accent = color_tag_color(color);
+	look.body = theme::mix(look.body, accent, 0.17f);
+	look.title = theme::mix(look.title, accent, 0.24f);
+	look.cover_bg = theme::mix(look.cover_bg, accent, 0.12f);
+	look.border = theme::ensure_contrast(theme::mix(look.border, accent, 0.65f), look.body, 1.8f);
+	look.ornament = theme::ensure_contrast(accent, look.body, 2.2f);
+	look.ornament_soft = theme::with_alpha(accent, 120);
+	return look;
+}
+
+fn RLColor card_title_accent(
+	ColorTag color,
+	FileRole role,
+	String path,
+	RLColor language_accent,
+	bool language_enabled,
+	RLColor title_bg
+)
+{
+	if (color != ColorTag.NONE) return theme::ensure_contrast(color_tag_color(color), title_bg, 3.0f);
+	return role_color_on(role, path, language_accent, language_enabled, title_bg);
+}
+
 fn void FileCard.draw(
 	&self,
 	bool focused,
@@ -21,7 +48,7 @@ fn void FileCard.draw(
 {
 	float zoom               = camera.zoom > 0.0f ? camera.zoom : 1.0f;
 	Rect r                   = self.effective_rect();
-	style::CardLook look     = style::card_look();
+	style::CardLook look     = card_look_for_color(self.color);
 	CardSurfacePlan plan     = card_surface_plan(self.open, selected);
 	Rect title               = card_title_rect(r);
 	FileRole role            = file_role((String)self.path);
@@ -46,10 +73,24 @@ fn void FileCard.draw(
 	RLColor cover_bg        = theme::blend(look.cover_bg, body_bg);
 	bool language_enabled   = skin::language_colors();
 	RLColor language_accent = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
-	RLColor title_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
-	RLColor cover_accent    = role_color_on(role, (String)self.path, language_accent, language_enabled, cover_bg);
-	Rect glyph_rect         = { 0, 0, 0, 0 };
-	bool draw_glyph         = false;
+	RLColor title_accent = card_title_accent(
+		self.color,
+		role,
+		(String)self.path,
+		language_accent,
+		language_enabled,
+		title_bg
+	);
+	RLColor cover_accent = card_title_accent(
+		self.color,
+		role,
+		(String)self.path,
+		language_accent,
+		language_enabled,
+		cover_bg
+	);
+	Rect glyph_rect = { 0, 0, 0, 0 };
+	bool draw_glyph = false;
 	style::card_cover(&frame, &glyph_rect, &draw_glyph);
 	if (draw_glyph) draw_role_glyph(role, glyph_rect, cover_accent);
 	style::card_fold_overlay(&frame);
@@ -161,7 +202,7 @@ fn void FileCard.draw_lod(&self, float zoom, bool selected)
 {
 	if (zoom <= 0.0f) zoom = 1.0f;
 	Rect r                 = self.effective_rect();
-	style::CardLook look   = style::card_look();
+	style::CardLook look   = card_look_for_color(self.color);
 	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
 	Rect title             = card_title_rect(r);
 	int role               = (int)file_role((String)self.path);
@@ -174,7 +215,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 {
 	if (zoom <= 0.0f) zoom = 1.0f;
 	Rect r                 = self.effective_rect();
-	style::CardLook look   = style::card_look();
+	style::CardLook look   = card_look_for_color(self.color);
 	CardSurfacePlan plan   = card_surface_plan(self.open, selected);
 	Rect title             = card_title_rect(r);
 	FileRole role          = file_role((String)self.path);
@@ -187,11 +228,18 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	RLColor title_bg         = theme::blend(look.title, body_bg);
 	bool language_enabled    = skin::language_colors();
 	RLColor language_accent  = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
-	RLColor title_accent     = role_color_on(role, (String)self.path, language_accent, language_enabled, title_bg);
-	bool has_git             = git_entry != null;
-	float bar_x              = layout.content.width > 0.0f ? layout.content.x : r.x;
-	float bar_size           = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
-	CardLeftBars bars        = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
+	RLColor title_accent = card_title_accent(
+		self.color,
+		role,
+		(String)self.path,
+		language_accent,
+		language_enabled,
+		title_bg
+	);
+	bool has_git      = git_entry != null;
+	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
+	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
+	CardLeftBars bars = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
 	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
 	if (bars.git_visible)
 	{

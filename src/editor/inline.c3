@@ -2,6 +2,7 @@ module yun::editor;
 
 import raylib6::rl;
 import std::math::geometry;
+import yun::card;
 import yun::lsp;
 import yun::text;
 
@@ -25,7 +26,8 @@ fn InlineGhostOrigin inline_ghost_origin(
 	float scroll_x,
 	EditorMetrics metrics,
 	usz cursor,
-	lsp::InlayHint[] hints
+	lsp::InlayHint[] hints,
+	FoldSet* folds = null
 )
 {
 	InlineGhostOrigin origin = { .x = area.x - scroll_x, .y = area.y - scroll_y };
@@ -34,8 +36,9 @@ fn InlineGhostOrigin inline_ghost_origin(
 	if (cursor > length) cursor = length;
 	usz line   = table.line_of(cursor);
 	usz column = visual_column_for_offset(table, line, cursor, hints);
+	usz row    = folds ? folds.visible_line_for(table.line_count(), line) : line;
 	origin.x = area.x + (float)column * metrics.char_width - scroll_x;
-	origin.y = area.y + (float)line * metrics.line_height - scroll_y;
+	origin.y = area.y + (float)row * metrics.line_height - scroll_y;
 	return origin;
 }
 
@@ -99,11 +102,12 @@ fn void draw_inline_ghost(
 	usz cursor,
 	String ghost,
 	lsp::InlayHint[] hints,
-	RLColor color
+	RLColor color,
+	FoldSet* folds = null
 )
 {
 	if (!table || ghost.len == 0 || metrics.line_height <= 0.0f || metrics.char_width <= 0.0f) return;
-	InlineGhostOrigin origin = inline_ghost_origin(table, area, scroll_y, scroll_x, metrics, cursor, hints);
+	InlineGhostOrigin origin = inline_ghost_origin(table, area, scroll_y, scroll_x, metrics, cursor, hints, folds);
 	apply_scissor(area, camera);
 	int tabs = tab_columns();
 	@pool()

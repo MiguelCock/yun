@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 151);
+	assert(command_count() == 155);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -170,13 +170,17 @@ fn void test_command_from_name()
 	assert(command_from_name("code_actions") == (int)CommandId.CODE_ACTIONS);
 	assert(command_from_name("toggle_settings") == (int)CommandId.TOGGLE_SETTINGS);
 	assert(command_from_name("toggle_preview") == (int)CommandId.TOGGLE_PREVIEW);
+	assert(command_from_name("toggle_explorer") == (int)CommandId.TOGGLE_EXPLORER);
+	assert(command_from_name("toggle_fold") == (int)CommandId.TOGGLE_FOLD);
+	assert(command_from_name("fold_all") == (int)CommandId.FOLD_ALL);
+	assert(command_from_name("unfold_all") == (int)CommandId.UNFOLD_ALL);
 	assert(command_from_name("quit") == (int)CommandId.QUIT);
 	assert(command_from_name("nope") == -1);
 }
 
 fn void test_bar_commands()
 {
-	assert(bar_command_count() == 10);
+	assert(bar_command_count() == 11);
 	assert(bar_command(0).id == CommandId.NEW_FILE);
 	assert(bar_command(1).id == CommandId.OPEN);
 	assert(bar_command(2).id == CommandId.SAVE);
@@ -184,13 +188,18 @@ fn void test_bar_commands()
 	assert(bar_command(4).id == CommandId.TOGGLE_SCM);
 	assert(bar_command(5).id == CommandId.TOGGLE_CONSOLE);
 	assert(bar_command(6).id == CommandId.TOGGLE_CONNECTIONS);
-	assert(bar_command(7).id == CommandId.TOGGLE_ARROWS_OVERLAY);
-	assert(bar_command(8).id == CommandId.TOGGLE_SETTINGS);
-	assert(bar_command(9).id == CommandId.AI_TOGGLE_PANEL);
-	assert(bar_command(9).bar_label.compare_to("Agents") == 0);
-	assert(bar_command(9).shortcut.compare_to("Ctrl+Alt+A") == 0);
-	assert(!bar_command(9).icon_only);
+	assert(bar_command(7).id == CommandId.TOGGLE_EXPLORER);
+	assert(bar_command(8).id == CommandId.TOGGLE_ARROWS_OVERLAY);
+	assert(bar_command(9).id == CommandId.TOGGLE_SETTINGS);
+	assert(bar_command(10).id == CommandId.AI_TOGGLE_PANEL);
+	assert(bar_command(10).bar_label.compare_to("Agents") == 0);
+	assert(bar_command(10).shortcut.compare_to("Ctrl+Alt+A") == 0);
+	assert(!bar_command(10).icon_only);
 	assert(command_def(CommandId.TOGGLE_CONNECTIONS).in_top_bar);
+	assert(command_def(CommandId.TOGGLE_EXPLORER).in_top_bar);
+	assert(command_def(CommandId.TOGGLE_EXPLORER).shortcut.compare_to("Ctrl+Shift+E") == 0);
+	assert(command_enabled(CommandId.TOGGLE_EXPLORER, true, false));
+	assert(!command_enabled(CommandId.TOGGLE_EXPLORER, false, false));
 	assert(command_enabled(CommandId.TOGGLE_CONNECTIONS, true, false));
 	assert(!command_enabled(CommandId.TOGGLE_CONNECTIONS, false, false));
 	assert(command_def(CommandId.AI_TOGGLE_PANEL).in_top_bar);

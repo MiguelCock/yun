@@ -3,10 +3,28 @@ module yun::project;
 import raylib6::rl;
 import std::collections::list;
 import std::math;
+import yun::card;
 import yun::skin;
 import yun::style;
 import yun::theme;
 import yun::ui;
+
+fn style::FolderLook folder_look_for_color(card::ColorTag color)
+{
+	style::FolderLook look = style::folder_look();
+	if (color == card::ColorTag.NONE) return look;
+	RLColor accent = card::color_tag_color(color);
+	look.body = theme::mix(look.body, accent, 0.14f);
+	look.panel = theme::mix(look.panel, accent, 0.22f);
+	look.front = theme::mix(look.front, accent, 0.18f);
+	look.border = theme::ensure_contrast(theme::mix(look.border, accent, 0.65f), look.body, 1.7f);
+	look.accent = theme::ensure_contrast(accent, look.body, 2.2f);
+	look.highlight = theme::with_alpha(accent, 140);
+	look.text = theme::ensure_contrast(look.text, look.body, 4.5f);
+	look.label = theme::mix(look.label, accent, 0.25f);
+	look.label_text = theme::ensure_contrast(look.label_text, look.label, 4.5f);
+	return look;
+}
 
 fn void Project.draw_cluster(&self, int index, float zoom)
 {
@@ -16,7 +34,7 @@ fn void Project.draw_cluster(&self, int index, float zoom)
 fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 {
 	FolderCluster cluster       = self.folders[index];
-	style::FolderLook look      = style::folder_look();
+	style::FolderLook look      = folder_look_for_color(cluster.color);
 	float px                    = zoom > 0.0f ? 1.0f / zoom : 1.0f;
 	float title_h               = ui::pxf(CLUSTER_TITLE_HEIGHT);
 	Rect title                  = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };
@@ -184,7 +202,7 @@ fn void draw_folder_tab(Rect header, float radius, RLColor fill)
 fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 {
 	FolderCluster cluster  = self.folders[index];
-	style::FolderLook look = style::folder_look();
+	style::FolderLook look = folder_look_for_color(cluster.color);
 	float px               = zoom > 0.0f ? 1.0f / zoom : 1.0f;
 	float title_h          = ui::pxf(CLUSTER_TITLE_HEIGHT);
 	Rect title             = { .x = bounds.x, .y = bounds.y, .width = bounds.width, .height = title_h };

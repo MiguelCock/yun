@@ -1,18 +1,136 @@
 module yun::card;
 
 import raylib6::rl;
+import std::collections::list;
 import std::io::path;
 import std::math::geometry;
 import yun::highlight;
 import yun::markdown;
 import yun::skin;
 import yun::text;
+import yun::theme;
 import yun::ui;
 
 const float CARD_TITLE_HEIGHT     = 34.0f;
 const float CARD_TITLE_BUTTON     = 26.0f;
 const float CARD_TITLE_BUTTON_GAP = 3.0f;
 const float HANDLE_PX             = 10.0f;
+
+enum ColorTag : int
+{
+	NONE,
+	RED,
+	ORANGE,
+	YELLOW,
+	GREEN,
+	TEAL,
+	BLUE,
+	PURPLE,
+	PINK,
+	COUNT,
+}
+
+fn String color_tag_key(ColorTag tag)
+{
+	switch (tag)
+	{
+		case ColorTag.RED:
+			return "red";
+		case ColorTag.ORANGE:
+			return "orange";
+		case ColorTag.YELLOW:
+			return "yellow";
+		case ColorTag.GREEN:
+			return "green";
+		case ColorTag.TEAL:
+			return "teal";
+		case ColorTag.BLUE:
+			return "blue";
+		case ColorTag.PURPLE:
+			return "purple";
+		case ColorTag.PINK:
+			return "pink";
+		default:
+			return "";
+	}
+}
+
+fn ColorTag color_tag_from_key(String key)
+{
+	if (key.len == 0) return ColorTag.NONE;
+	for (int i = 1; i < (int)ColorTag.COUNT; i++)
+	{
+		if (color_tag_key((ColorTag)i).compare_to(key) == 0) return (ColorTag)i;
+	}
+	return ColorTag.NONE;
+}
+
+fn String color_tag_label(ColorTag tag)
+{
+	switch (tag)
+	{
+		case ColorTag.RED:
+			return "Red";
+		case ColorTag.ORANGE:
+			return "Orange";
+		case ColorTag.YELLOW:
+			return "Yellow";
+		case ColorTag.GREEN:
+			return "Green";
+		case ColorTag.TEAL:
+			return "Teal";
+		case ColorTag.BLUE:
+			return "Blue";
+		case ColorTag.PURPLE:
+			return "Purple";
+		case ColorTag.PINK:
+			return "Pink";
+		default:
+			return "None";
+	}
+}
+
+fn RLColor color_tag_color(ColorTag tag)
+{
+	Theme* t = theme::current();
+	switch (tag)
+	{
+		case ColorTag.RED:
+			return t.palette_red;
+		case ColorTag.ORANGE:
+			return t.palette_orange;
+		case ColorTag.YELLOW:
+			return t.palette_yellow;
+		case ColorTag.GREEN:
+			return t.palette_green;
+		case ColorTag.TEAL:
+			return t.palette_teal;
+		case ColorTag.BLUE:
+			return t.palette_blue;
+		case ColorTag.PURPLE:
+			return t.palette_purple;
+		case ColorTag.PINK:
+			return t.palette_pink;
+		default:
+			return t.card_focus;
+	}
+}
+
+struct FoldRange
+{
+	usz start_line;
+	usz end_line;
+}
+
+struct FoldSet
+{
+	Allocator allocator;
+	List{FoldRange} folded;
+	List{FoldRange} candidates;
+	usz parsed_table_id;
+	usz parsed_edit_count;
+	bool candidates_valid;
+}
 
 struct FileCard
 {
@@ -40,6 +158,8 @@ struct FileCard
 	bool preview;
 	float preview_scroll;
 	markdown::View* view;
+	ColorTag color;
+	FoldSet* folds;
 }
 
 fn Rect FileCard.effective_rect(&self)

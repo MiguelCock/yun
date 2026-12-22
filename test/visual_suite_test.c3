@@ -10,8 +10,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 62);
-		assert(VISUAL_STATE_NAMES.len == 62);
+		assert(VISUAL_STATE_COUNT == 66);
+		assert(VISUAL_STATE_NAMES.len == 66);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -53,6 +53,10 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[59].compare_to("ai-focus-resize") == 0);
 		assert(VISUAL_STATE_NAMES[60].compare_to("ai-model-picker") == 0);
 		assert(VISUAL_STATE_NAMES[61].compare_to("ai-rich-transcript") == 0);
+		assert(VISUAL_STATE_NAMES[62].compare_to("color-tags") == 0);
+		assert(VISUAL_STATE_NAMES[63].compare_to("explorer") == 0);
+		assert(VISUAL_STATE_NAMES[64].compare_to("folded-code") == 0);
+		assert(VISUAL_STATE_NAMES[65].compare_to("arrows-overlay") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);

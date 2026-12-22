@@ -27,6 +27,8 @@ fn icons::IconKind icon_for_command(commands::CommandId id)
 			return icons::IconKind.CONSOLE;
 		case commands::CommandId.TOGGLE_CONNECTIONS:
 			return icons::IconKind.CONNECTIONS;
+		case commands::CommandId.TOGGLE_EXPLORER:
+			return icons::IconKind.EXPLORER;
 		case commands::CommandId.AI_TOGGLE_PANEL:
 			return icons::IconKind.AI;
 		case commands::CommandId.SEARCH_PROJECT:
@@ -39,9 +41,10 @@ fn icons::IconKind icon_for_command(commands::CommandId id)
 	}
 }
 
-fn bool command_toggled(commands::CommandId id, bool ai_panel_visible)
+fn bool command_toggled(commands::CommandId id, bool ai_panel_visible, bool explorer_visible)
 {
-	return id == commands::CommandId.AI_TOGGLE_PANEL && ai_panel_visible;
+	return (id == commands::CommandId.AI_TOGGLE_PANEL && ai_panel_visible)
+		|| (id == commands::CommandId.TOGGLE_EXPLORER && explorer_visible);
 }
 
 fn RLColor readable_text(
@@ -231,7 +234,8 @@ fn void TopBar.draw(
 	int warnings,
 	RLFont font,
 	bool focused,
-	bool ai_panel_visible
+	bool ai_panel_visible,
+	bool explorer_visible
 )
 {
 	Rect bar              = bar_rect();
@@ -279,7 +283,8 @@ fn void TopBar.draw(
 		imports::ArrowMode arrow_mode = arrow_button ? imports::mode() : imports::ArrowMode.OFF;
 		bool toggled                  = (arrow_button && arrow_mode != imports::ArrowMode.OFF) || command_toggled(
 			def.id,
-			ai_panel_visible
+			ai_panel_visible,
+			explorer_visible
 		);
 		ui::ControlState state        = ui::control_state_full(r, mouse, mouse_down, enabled, false, false, toggled);
 		RLColor fill                  = ui::button_fill(state, style);

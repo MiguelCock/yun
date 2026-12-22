@@ -167,6 +167,15 @@ fn String cstr_to_string(char* z)
 	return (String)z[0:len];
 }
 
+fn int lua_long_bracket_level(String s)
+{
+	if (s.len < 4 || s[0] != '[') return -1;
+	usz i = 1;
+	while (i < s.len && s[i] == '=') i++;
+	if (i >= s.len || s[i] != '[') return -1;
+	return (int)(i - 1);
+}
+
 fn String strip_quotes(String s)
 {
 	if (s.len >= 2)
@@ -178,13 +187,398 @@ fn String strip_quotes(String s)
 			return s[1:s.len - 2];
 		}
 	}
+	int level = lua_long_bracket_level(s);
+	if (level >= 0)
+	{
+		usz open_len  = 2 + (usz)level;
+		usz close_len = open_len;
+		if (s.len >= open_len + close_len)
+		{
+			bool closes = true;
+			for (usz i = 0; i < close_len; i++)
+			{
+				char want = i == 0 ? ']' : (i == close_len - 1 ? ']' : '=');
+				if (s[s.len - close_len + i] != want)
+				{
+					closes = false;
+					break;
+				}
+			}
+			if (closes) return s[open_len:s.len - open_len - close_len];
+		}
+	}
 	return s;
+}
+
+fn bool str_ieq(String a, String b)
+{
+	if (a.len != b.len) return false;
+	for (usz i = 0; i < a.len; i++)
+	{
+		char ca = a[i];
+		char cb = b[i];
+		if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
+		if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
+		if (ca != cb) return false;
+	}
+	return true;
+}
+
+fn bool str_any(String value, String[] choices)
+{
+	for (usz i = 0; i < choices.len; i++)
+	{
+		if (str_ieq(value, choices[i])) return true;
+	}
+	return false;
+}
+
+fn bool import_call_allowed(language::Language language, String fn_name)
+{
+	if (fn_name.len == 0) return true;
+	switch (language)
+	{
+		case language::Language.JAVASCRIPT:
+		case language::Language.TYPESCRIPT:
+		case language::Language.TSX:
+			{
+				String[2] allowed = { "require", "import" };
+				return str_any(fn_name, allowed[0:2]);
+			}
+		case language::Language.LUA:
+			{
+				String[3] allowed = { "require", "dofile", "loadfile" };
+				return str_any(fn_name, allowed[0:3]);
+			}
+		case language::Language.RUBY:
+			{
+				String[3] allowed = { "require", "require_relative", "load" };
+				return str_any(fn_name, allowed[0:3]);
+			}
+		case language::Language.R:
+			{
+				String[2] allowed = { "source", "sys.source" };
+				return str_any(fn_name, allowed[0:2]);
+			}
+		case language::Language.JULIA:
+			return str_ieq(fn_name, "include");
+		case language::Language.HTML:
+		case language::Language.VUE:
+		case language::Language.HEEX:
+			{
+				String[2] allowed = { "src", "href" };
+				return str_any(fn_name, allowed[0:2]);
+			}
+		case language::Language.BASH:
+			{
+				String[2] allowed = { "source", "." };
+				return str_any(fn_name, allowed[0:2]);
+			}
+		case language::Language.ZIG:
+			{
+				String[2] allowed = { "@import", "import" };
+				return str_any(fn_name, allowed[0:2]);
+			}
+		case language::Language.ELIXIR:
+			{
+				String[4] allowed = { "alias", "import", "require", "use" };
+				return str_any(fn_name, allowed[0:4]);
+			}
+		default:
+			return true;
+	}
+}
+
+fn String canonical_import_kind(Allocator allocator, language::Language language, String fn_name)
+{
+	if (language == language::Language.ERLANG)
+	{
+		if (fn_name.contains("include_lib")) return "include_lib".copy(allocator);
+		return "include".copy(allocator);
+	}
+	if (language == language::Language.HTML || language == language::Language.VUE
+		|| language == language::Language.HEEX)
+	{
+		if (str_ieq(fn_name, "src")) return "src".copy(allocator);
+		if (str_ieq(fn_name, "href")) return "href".copy(allocator);
+	}
+	return fn_name.copy(allocator);
 }
 
 fn bool is_angled(String s)
 {
 	return s.len >= 2 && s[0] == '<' && s[s.len - 1] == '>';
 }
+
+fn bool all_dots(String s)
+{
+	if (s.len == 0) return false;
+	for (usz i = 0; i < s.len; i++)
+	{
+		if (s[i] != '.') return false;
+	}
+	return true;
+}
+
+fn String trim_import_ws(String s)
+{
+	usz start = 0;
+	usz end   = s.len;
+	while (start < end && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n')) start++;
+	while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r' || s[end - 1] == '\n'))
+	{
+		end--;
+	}
+	return s[start:end - start];
+}
+
+fn String strip_dart_raw_prefix(String s)
+{
+	if (s.len >= 3 && (s[0] == 'r' || s[0] == 'R') && (s[1] == '\'' || s[1] == '"')) return s[1:s.len - 1];
+	return s;
+}
+
+fn bool find_top_token(String s, String token, usz* out)
+{
+	int depth = 0;
+	for (usz i = 0; i + token.len <= s.len; i++)
+	{
+		char c = s[i];
+		if (c == '{' || c == '(' || c == '[')
+		{
+			depth++;
+		}
+		else if (c == '}' || c == ')' || c == ']')
+		{
+			depth--;
+		}
+		if (depth == 0 && s[i:token.len].compare_to(token) == 0)
+		{
+			*out = i;
+			return true;
+		}
+	}
+	return false;
+}
+
+fn String import_trim_end_matching(String s, String suffix)
+{
+	if (s.len >= suffix.len && s[s.len - suffix.len:suffix.len].compare_to(suffix) == 0)
+	{
+		return trim_import_ws(s[0:s.len - suffix.len]);
+	}
+	return s;
+}
+
+fn void rust_expand_use(Allocator allocator, String spec, List{String}* out)
+{
+	String s = trim_import_ws(spec);
+	usz alias_pos;
+	if (find_top_token(s, " as ", &alias_pos)) s = trim_import_ws(s[0:alias_pos]);
+	if (s.len == 0) return;
+	while (s.len > 0 && s[s.len - 1] == ';') s = trim_import_ws(s[0:s.len - 1]);
+	if (s.len == 0) return;
+	if (s[0] == '{' && s[s.len - 1] == '}')
+	{
+		String inside = s[1:s.len - 2];
+		usz start     = 0;
+		int depth     = 0;
+		for (usz i = 0; i <= inside.len; i++)
+		{
+			bool split = i == inside.len;
+			if (!split)
+			{
+				char c = inside[i];
+				if (c == '{')
+				{
+					depth++;
+				}
+				else if (c == '}')
+				{
+					depth--;
+				}
+				else if (c == ',' && depth == 0)
+				{
+					split = true;
+				}
+			}
+			if (!split) continue;
+			String member = trim_import_ws(inside[start:i - start]);
+			if (member.len > 0) rust_expand_use(allocator, member, out);
+			start = i + 1;
+		}
+		return;
+	}
+	usz open = s.len;
+	for (usz i = 0; i < s.len; i++)
+	{
+		if (s[i] == '{')
+		{
+			open = i;
+			break;
+		}
+	}
+	if (open < s.len && s[s.len - 1] == '}')
+	{
+		String prefix = trim_import_ws(s[0:open]);
+		while (prefix.len >= 2 && prefix[prefix.len - 2] == ':' && prefix[prefix.len - 1] == ':')
+		{
+			prefix = prefix[0:prefix.len - 2];
+		}
+		String inside = s[open + 1:s.len - open - 2];
+		usz start     = 0;
+		int depth     = 0;
+		for (usz i = 0; i <= inside.len; i++)
+		{
+			bool split = i == inside.len;
+			if (!split)
+			{
+				char c = inside[i];
+				if (c == '{')
+				{
+					depth++;
+				}
+				else if (c == '}')
+				{
+					depth--;
+				}
+				else if (c == ',' && depth == 0)
+				{
+					split = true;
+				}
+			}
+			if (!split) continue;
+			String member = trim_import_ws(inside[start:i - start]);
+			start = i + 1;
+			if (member.len == 0) continue;
+			if (member.compare_to("self") == 0)
+			{
+				if (prefix.len > 0) rust_expand_use(allocator, prefix, out);
+				continue;
+			}
+			if (prefix.len > 0)
+			{
+				String combined = string::format(allocator, "%s::%s", prefix, member);
+				rust_expand_use(allocator, combined, out);
+				combined.free(allocator);
+			}
+			else
+			{
+				rust_expand_use(allocator, member, out);
+			}
+		}
+		return;
+	}
+	s = import_trim_end_matching(s, "::*");
+	s = import_trim_end_matching(s, "::_");
+	if (s.len == 0 || s.compare_to(
+		"self"
+	) == 0 || s.compare_to(
+		"crate"
+	) == 0 || s.compare_to("super") == 0 || s.compare_to("*") == 0 || s.compare_to("_") == 0) return;
+	out.push(s.copy(allocator));
+}
+
+fn String strip_scala_alias(String member)
+{
+	usz pos;
+	if (find_top_token(member, " as ", &pos)) return trim_import_ws(member[0:pos]);
+	if (find_top_token(member, " => ", &pos)) return trim_import_ws(member[0:pos]);
+	if (find_top_token(member, "=>", &pos)) return trim_import_ws(member[0:pos]);
+	return member;
+}
+
+fn void scala_expand_import(Allocator allocator, String spec, List{String}* out)
+{
+	String s = trim_import_ws(spec);
+	if (s.starts_with("import ")) s = trim_import_ws(s[7:s.len - 7]);
+	while (s.len > 0 && s[s.len - 1] == ';') s = trim_import_ws(s[0:s.len - 1]);
+	if (s.len == 0) return;
+	usz start = 0;
+	int depth = 0;
+	for (usz i = 0; i <= s.len; i++)
+	{
+		bool split = i == s.len;
+		if (!split)
+		{
+			char c = s[i];
+			if (c == '{' || c == '(')
+			{
+				depth++;
+			}
+			else if (c == '}' || c == ')')
+			{
+				depth--;
+			}
+			else if (c == ',' && depth == 0)
+			{
+				split = true;
+			}
+		}
+		if (!split) continue;
+		String clause = trim_import_ws(s[start:i - start]);
+		start = i + 1;
+		if (clause.len == 0) continue;
+		usz open = clause.len;
+		for (usz k = 0; k < clause.len; k++)
+		{
+			if (clause[k] == '{')
+			{
+				open = k;
+				break;
+			}
+		}
+		if (open < clause.len && clause[clause.len - 1] == '}')
+		{
+			String prefix = trim_import_ws(clause[0:open]);
+			while (prefix.len > 0 && prefix[prefix.len - 1] == '.') prefix = trim_import_ws(prefix[0:prefix.len - 1]);
+			String inside = clause[open + 1:clause.len - open - 2];
+			usz mstart    = 0;
+			int mdepth    = 0;
+			for (usz m = 0; m <= inside.len; m++)
+			{
+				bool msplit = m == inside.len;
+				if (!msplit)
+				{
+					char c = inside[m];
+					if (c == '{' || c == '(')
+					{
+						mdepth++;
+					}
+					else if (c == '}' || c == ')')
+					{
+						mdepth--;
+					}
+					else if (c == ',' && mdepth == 0)
+					{
+						msplit = true;
+					}
+				}
+				if (!msplit) continue;
+				String member = strip_scala_alias(trim_import_ws(inside[mstart:m - mstart]));
+				mstart = m + 1;
+				if (member.len == 0 || member.compare_to("_") == 0 || member.compare_to("*") == 0) continue;
+				if (prefix.len > 0)
+				{
+					out.push(string::format(allocator, "%s.%s", prefix, member));
+				}
+				else
+				{
+					out.push(member.copy(allocator));
+				}
+			}
+		}
+		else
+		{
+			clause = strip_scala_alias(clause);
+			if (clause.len == 0) continue;
+			clause = import_trim_end_matching(clause, "._");
+			clause = import_trim_end_matching(clause, ".*");
+			if (clause.len > 0) out.push(clause.copy(allocator));
+		}
+	}
+}
+
 
 fn bool contains(String haystack, String needle)
 {
@@ -227,7 +621,8 @@ fn void extract_imports(
 	String text,
 	List{ImportRef}* out,
 	String* out_module,
-	bool* out_is_test
+	bool* out_is_test,
+	language::Language language = language::Language.NONE
 )
 {
 	*out_module = "";
@@ -277,17 +672,20 @@ fn void extract_imports(
 	TSQueryCursor* cursor = tree_sitter::ts_query_cursor_new();
 	if (cursor)
 	{
+		const int MAX_MATCH_PATHS = 16;
 		tree_sitter::ts_query_cursor_exec(cursor, import_query, root);
 		TSQueryMatch match;
 		while (tree_sitter::ts_query_cursor_next_match(cursor, &match))
 		{
-			String fn_name   = "";
-			String path_text = "";
-			bool owned_path  = false;
-			bool has_path    = false;
-			bool angled      = false;
-			usz line         = 0;
-			usz column       = 0;
+			String fn_name  = "";
+			String prefix   = "";
+			bool has_prefix = false;
+			String[MAX_MATCH_PATHS] raw_paths;
+			bool[MAX_MATCH_PATHS] owned_paths;
+			bool[MAX_MATCH_PATHS] angled_paths;
+			usz[MAX_MATCH_PATHS] path_lines;
+			usz[MAX_MATCH_PATHS] path_columns;
+			usz path_count  = 0;
 
 			for (uint c = 0; c < match.capture_count; c++)
 			{
@@ -306,52 +704,157 @@ fn void extract_imports(
 				{
 					fn_name = raw;
 				}
-				else if (capture_name.compare_to("path") == 0)
+				else if (capture_name.compare_to("prefix") == 0)
 				{
-					has_path = true;
-					TSPoint point = tree_sitter::ts_node_start_point(capture.node);
-					line = point.row;
-					column = point.column;
+					prefix = raw;
+					has_prefix = true;
+				}
+				else if (capture_name.compare_to("path") == 0 && path_count < (usz)MAX_MATCH_PATHS)
+				{
+					TSPoint point   = tree_sitter::ts_node_start_point(capture.node);
 					char* node_type = tree_sitter::ts_node_type(capture.node);
 					String nt       = node_type ? cstr_to_string(node_type) : "";
-					if (nt.compare_to("system_lib_string") == 0)
-					{
-						angled = true;
-					}
-					if (owned_path)
-					{
-						path_text.free(allocator);
-						owned_path = false;
-					}
+					String stored   = raw;
+					bool owned      = false;
 					if (nt.compare_to("import_statement") == 0)
 					{
-						path_text = import_statement_path(allocator, text, capture.node);
-						owned_path = true;
+						stored = import_statement_path(allocator, text, capture.node);
+						owned = true;
 					}
-					else
-					{
-						path_text = raw;
-					}
+					raw_paths[path_count] = stored;
+					owned_paths[path_count] = owned;
+					angled_paths[path_count] = nt.compare_to("system_lib_string") == 0;
+					path_lines[path_count] = point.row;
+					path_columns[path_count] = point.column;
+					path_count++;
 				}
 			}
-			if (!has_path)
+			if (path_count == 0) continue;
+			if (language == language::Language.PYTHON && has_prefix && prefix.len > 0 && !all_dots(prefix))
 			{
-				if (owned_path) path_text.free(allocator);
+				for (usz p = 0; p < path_count; p++)
+				{
+					if (owned_paths[p] && raw_paths[p].len > 0) raw_paths[p].free(allocator);
+				}
 				continue;
 			}
 
-			String specifier = owned_path ? path_text : strip_quotes(path_text).copy(allocator);
-			out.push(
+			for (usz p = 0; p < path_count; p++)
+			{
+				String path_text = raw_paths[p];
+				bool owned       = owned_paths[p];
+				String specifier;
+				if (owned)
 				{
-					.specifier = specifier,
-					.target_path = "",
-					.kind = fn_name.len > 0 ? fn_name.copy(allocator) : "",
-					.resolved = false,
-					.angled = angled,
-					.line = line,
-					.column = column,
+					specifier = path_text;
+					owned_paths[p] = false;
 				}
-			);
+				else
+				{
+					String unquoted = path_text;
+					if (language == language::Language.DART) unquoted = strip_dart_raw_prefix(unquoted);
+					String base = strip_quotes(unquoted);
+					if (has_prefix && prefix.len > 0)
+					{
+						if (language == language::Language.PYTHON && all_dots(prefix) && base.len > 0 && base[0] != '.')
+						{
+							specifier = string::format(allocator, "%s%s", prefix, base);
+						}
+						else if (language == language::Language.PHP)
+						{
+							specifier = string::format(allocator, "%s\\%s", prefix, base);
+						}
+						else if (language == language::Language.ELIXIR)
+						{
+							specifier = string::format(allocator, "%s.%s", prefix, base);
+						}
+						else
+						{
+							specifier = base.copy(allocator);
+						}
+					}
+					else
+					{
+						specifier = base.copy(allocator);
+					}
+				}
+				bool allowed = import_call_allowed(language, fn_name);
+				if (language == language::Language.PYTHON && all_dots(specifier) && !has_prefix) allowed = false;
+				if (language == language::Language.PHP && specifier.contains("$")) allowed = false;
+				if (language == language::Language.JAVASCRIPT || language == language::Language.TYPESCRIPT
+					|| language == language::Language.TSX)
+				{
+					if (specifier.contains("${")) allowed = false;
+				}
+				if (!allowed || specifier.len == 0)
+				{
+					specifier.free(allocator);
+					continue;
+				}
+				String kind = fn_name.len > 0 ? canonical_import_kind(allocator, language, fn_name) : "";
+				usz line    = path_lines[p];
+				usz column  = path_columns[p];
+				bool angled = angled_paths[p];
+				if (language == language::Language.RUST)
+				{
+					List{String} expanded;
+					expanded.init(allocator);
+					rust_expand_use(allocator, specifier, &expanded);
+					specifier.free(allocator);
+					for (sz e = 0; e < expanded.len(); e++)
+					{
+						out.push(
+							{
+								.specifier = expanded[e],
+								.target_path = "",
+								.kind = kind.len > 0 ? kind.copy(allocator) : "",
+								.resolved = false,
+								.angled = angled,
+								.line = line,
+								.column = column,
+							}
+						);
+					}
+					expanded.free();
+					if (kind.len) kind.free(allocator);
+					continue;
+				}
+				if (language == language::Language.SCALA)
+				{
+					List{String} expanded;
+					expanded.init(allocator);
+					scala_expand_import(allocator, specifier, &expanded);
+					specifier.free(allocator);
+					for (sz e = 0; e < expanded.len(); e++)
+					{
+						out.push(
+							{
+								.specifier = expanded[e],
+								.target_path = "",
+								.kind = kind.len > 0 ? kind.copy(allocator) : "",
+								.resolved = false,
+								.angled = angled,
+								.line = line,
+								.column = column,
+							}
+						);
+					}
+					expanded.free();
+					if (kind.len) kind.free(allocator);
+					continue;
+				}
+				out.push(
+					{
+						.specifier = specifier,
+						.target_path = "",
+						.kind = kind,
+						.resolved = false,
+						.angled = angled,
+						.line = line,
+						.column = column,
+					}
+				);
+			}
 		}
 		tree_sitter::ts_query_cursor_delete(cursor);
 	}
@@ -415,7 +918,8 @@ fn void import_extract_source(
 		text,
 		out,
 		out_module,
-		out_is_test
+		out_is_test,
+		language
 	);
 }
 
