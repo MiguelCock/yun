@@ -17,6 +17,7 @@ import yun::ui;
 macro void @frame_begin(s)
 {
 	s.frame_count++;
+	s.panel_key_consumed = false;
 	ui::reset_cursor();
 	s.console = s.console_manager.active_console();
 	s.console_panel = s.console_manager.active_panel();

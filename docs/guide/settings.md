@@ -139,7 +139,9 @@ browser, search, panel, or docked tree closed when clicked again. The
 canvas and stays highlighted while it is open; the **Agents** button opens or
 closes the AI assistant panel (`Ctrl+Alt+A`), shows an active state while the
 panel is visible, and still opens the panel when AI is disabled so it can
-display the setup hint.
+display the setup hint. Panels docked on the same side are mutually exclusive:
+opening Explorer closes the Git panel (and vice versa), and opening Connections
+closes the AI assistant panel (and vice versa).
 
 Press `F6` (the rebindable `focus_top_bar` command) to enter `TOP BAR` keyboard
 focus, move between actions with the arrow keys, activate with `Enter` or

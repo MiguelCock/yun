@@ -3,6 +3,7 @@ module yun;
 import raylib6::rl;
 import yun::canvas;
 import yun::commands;
+import yun::connections;
 import yun::editor;
 import yun::input;
 import yun::project;
@@ -193,6 +194,18 @@ macro void @workspace_input(s)
 	if (s.explorer.open && s.explorer.focused)
 	{
 		s.explorer.handle_keys(&s.app, s.frame_now);
+		while (input::char_pressed() != 0)
+		{
+		}
+	}
+	else if (s.connections.open && s.connections.focused)
+	{
+		s.panel_key_consumed = true;
+		connections::ConnectionTarget target = s.connections.handle_keys(&s.project, &s.import_index, &s.symbols);
+		if (target.valid)
+		{
+			navigate_to_location(&s.project, &s.canvas, s.metrics, target.path, (uint)target.line, (uint)target.column);
+		}
 		while (input::char_pressed() != 0)
 		{
 		}

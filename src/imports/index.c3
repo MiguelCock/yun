@@ -42,6 +42,7 @@ fn void ImportIndex.init(&self, Allocator allocator)
 	self.route_cache_builds = 0;
 	self.cache_dirty = false;
 	self.cache_dirty_at = 0.0;
+	self.revision = 0;
 	self.init_pool();
 }
 
@@ -369,6 +370,7 @@ fn void ImportIndex.store(&self, String path, List{ImportRef}* refs, String modu
 		self.cache_dirty_at = rl::get_time();
 		self.edges_dirty = true;
 		self.hover.valid = false;
+		self.revision++;
 		return;
 	}
 	CardImports* file = &self.files[*existing];
@@ -383,6 +385,7 @@ fn void ImportIndex.store(&self, String path, List{ImportRef}* refs, String modu
 	self.cache_dirty_at = rl::get_time();
 	self.edges_dirty = true;
 	self.hover.valid = false;
+	self.revision++;
 }
 
 fn String ImportIndex.module_for_path(&self, Allocator allocator, String path)

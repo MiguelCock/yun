@@ -363,6 +363,7 @@ fn void Symbols.store(&self, String path, List{Symbol}* symbols)
 		self.file_index.set(entry.path, (int)(self.files.len() - 1));
 		self.cache_dirty = true;
 		self.cache_dirty_at = rl::get_time();
+		self.revision++;
 		return;
 	}
 	CardSymbols* entry = &self.files[*existing];
@@ -371,6 +372,7 @@ fn void Symbols.store(&self, String path, List{Symbol}* symbols)
 	entry.symbols = *symbols;
 	self.cache_dirty = true;
 	self.cache_dirty_at = rl::get_time();
+	self.revision++;
 }
 
 fn void Symbols.flush_edits(&self, project::Project* project, double now)

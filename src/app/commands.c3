@@ -766,6 +766,35 @@ fn bool select_camera_target(App* app, RLVector2 world)
 	return true;
 }
 
+fn void app_open_ai_panel(App* app)
+{
+	if (!app || !app.ai_panel) return;
+	if (app.connections && app.connections.open) app.connections.close();
+	app.ai_panel.open();
+	focus_layout_sync(app);
+}
+
+fn void app_open_connections_panel(App* app)
+{
+	if (!app || !app.connections) return;
+	if (app.ai_panel && app.ai_panel.visible) ai_panel_close(app);
+	app.connections.show();
+	focus_layout_sync(app);
+}
+
+fn void app_open_git_panel(App* app)
+{
+	if (!app || !app.git_panel) return;
+	if (app.explorer && app.explorer.open) app.explorer.set_open(app, false);
+	app.git_panel.open();
+	if (app.ui_mode && app.scm_saved_mode && *app.ui_mode != UiMode.SCM)
+	{
+		*app.scm_saved_mode = *app.ui_mode;
+	}
+	if (app.ui_mode) *app.ui_mode = UiMode.SCM;
+	focus_layout_sync(app);
+}
+
 fn void run_ai_command(commands::CommandId id, App* app)
 {
 	double now = rl::get_time();
@@ -1293,12 +1322,11 @@ fn void run_command(commands::CommandId id, App* app)
 				{
 					app.git_panel.close();
 					if (*app.ui_mode == UiMode.SCM) *app.ui_mode = *app.scm_saved_mode;
+					focus_layout_sync(app);
 				}
 				else
 				{
-					if (*app.ui_mode != UiMode.SCM) *app.scm_saved_mode = *app.ui_mode;
-					app.git_panel.open();
-					*app.ui_mode = UiMode.SCM;
+					app_open_git_panel(app);
 				}
 				return;
 			}
@@ -1473,10 +1501,11 @@ fn void run_command(commands::CommandId id, App* app)
 				if (app.connections.open)
 				{
 					app.connections.close();
+					focus_layout_sync(app);
 				}
 				else
 				{
-					app.connections.show();
+					app_open_connections_panel(app);
 				}
 				return;
 			}

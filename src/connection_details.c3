@@ -25,6 +25,9 @@ struct DetailUsage
 	usz line;
 	usz column;
 	String preview;
+	String source_path;
+	usz token_offset;
+	usz token_len;
 }
 
 struct DetailSymbol
@@ -32,19 +35,64 @@ struct DetailSymbol
 	String name;
 	String alias_name;
 	String kind;
+	String target_path;
 	usz line;
 	usz column;
 	bool has_target;
+	bool module_fallback;
 	List{DetailUsage} usages;
+}
+
+enum DetailImportKind : int
+{
+	UNKNOWN,
+	NAMED,
+	MODULE,
+	NAMESPACE,
+	WILDCARD,
+	FILE,
+	ASSET,
+	SIDEEFFECT,
 }
 
 struct Details
 {
 	List{DetailSymbol} symbols;
 	int total_usages;
+	int used_symbols;
+	DetailImportKind import_kind;
 	bool named;
 	bool external;
 	bool indexed;
+}
+
+fn String Details.scope_label(&self)
+{
+	switch (self.import_kind)
+	{
+		case DetailImportKind.NAMED:
+			return "named imports";
+		case DetailImportKind.MODULE:
+			return "module exports";
+		case DetailImportKind.NAMESPACE:
+			return "namespace exports";
+		case DetailImportKind.WILDCARD:
+			return "wildcard imports";
+		case DetailImportKind.FILE:
+			return "file dependency";
+		case DetailImportKind.ASSET:
+			return "asset reference";
+		case DetailImportKind.SIDEEFFECT:
+			return "side-effect import";
+		case DetailImportKind.UNKNOWN:
+			return self.named ? "named imports" : "module exports";
+	}
+}
+
+fn bool Details.is_file_dependency(&self)
+{
+	return self.import_kind == DetailImportKind.FILE || self.import_kind == DetailImportKind.ASSET
+		|| self.import_kind == DetailImportKind.SIDEEFFECT;
 }
 
 fn bool is_ident_start(char c)
@@ -152,6 +200,17 @@ fn bool ClauseName.matches(&self, String symbol)
 fn void DetailUsage.destroy(&self, Allocator allocator)
 {
 	if (self.preview.len) self.preview.free(allocator);
+	if (self.source_path.len) self.source_path.free(allocator);
+}
+
+fn void DetailUsage.copy_into(&self, Allocator allocator, DetailUsage* out)
+{
+	out.line = self.line;
+	out.column = self.column;
+	out.preview = self.preview.len > 0 ? self.preview.copy(allocator) : "";
+	out.source_path = self.source_path.len > 0 ? self.source_path.copy(allocator) : "";
+	out.token_offset = self.token_offset;
+	out.token_len = self.token_len;
 }
 
 fn void DetailSymbol.destroy(&self, Allocator allocator)
@@ -159,8 +218,69 @@ fn void DetailSymbol.destroy(&self, Allocator allocator)
 	if (self.name.len) self.name.free(allocator);
 	if (self.alias_name.len) self.alias_name.free(allocator);
 	if (self.kind.len) self.kind.free(allocator);
+	if (self.target_path.len) self.target_path.free(allocator);
 	for (sz i = 0; i < self.usages.len(); i++) self.usages.get_ref(i).destroy(allocator);
 	self.usages.free();
+}
+
+fn void Details.merge_from(&self, Allocator allocator, Details* other)
+{
+	if (!other) return;
+	for (sz i = 0; i < other.symbols.len(); i++)
+	{
+		DetailSymbol* src      = &other.symbols[i];
+		DetailSymbol* existing = null;
+		for (sz e = 0; e < self.symbols.len(); e++)
+		{
+			DetailSymbol* candidate = self.symbols.get_ref(e);
+			if (candidate.has_target != src.has_target) continue;
+			if (candidate.name.compare_to(src.name) != 0) continue;
+			if (candidate.kind.compare_to(src.kind) != 0) continue;
+			if (candidate.target_path.compare_to(src.target_path) != 0) continue;
+			existing = candidate;
+			break;
+		}
+		if (existing)
+		{
+			existing.module_fallback = existing.module_fallback || src.module_fallback;
+			for (sz u = 0; u < src.usages.len(); u++)
+			{
+				DetailUsage copy;
+				src.usages.get(u).copy_into(allocator, &copy);
+				existing.usages.push(copy);
+			}
+			continue;
+		}
+		DetailSymbol detail;
+		detail.name = src.name.len > 0 ? src.name.copy(allocator) : "";
+		detail.alias_name = src.alias_name.len > 0 ? src.alias_name.copy(allocator) : "";
+		detail.kind = src.kind.len > 0 ? src.kind.copy(allocator) : "";
+		detail.target_path = src.target_path.len > 0 ? src.target_path.copy(allocator) : "";
+		detail.line = src.line;
+		detail.column = src.column;
+		detail.has_target = src.has_target;
+		detail.module_fallback = src.module_fallback;
+		detail.usages.init(allocator);
+		for (sz u = 0; u < src.usages.len(); u++)
+		{
+			DetailUsage copy;
+			src.usages.get(u).copy_into(allocator, &copy);
+			detail.usages.push(copy);
+		}
+		self.symbols.push(detail);
+	}
+	if (self.import_kind == DetailImportKind.UNKNOWN) self.import_kind = other.import_kind;
+	self.named = self.named || other.named;
+	self.external = self.external || other.external;
+	self.indexed = self.indexed || other.indexed;
+	self.used_symbols = 0;
+	self.total_usages = 0;
+	for (sz i = 0; i < self.symbols.len(); i++)
+	{
+		DetailSymbol* detail = self.symbols.get_ref(i);
+		self.total_usages += (int)detail.usages.len();
+		if (detail.usages.len() > 0) self.used_symbols++;
+	}
 }
 
 fn void Details.clear(&self, Allocator allocator)
@@ -168,6 +288,8 @@ fn void Details.clear(&self, Allocator allocator)
 	for (sz i = 0; i < self.symbols.len(); i++) self.symbols.get_ref(i).destroy(allocator);
 	self.symbols.clear();
 	self.total_usages = 0;
+	self.used_symbols = 0;
+	self.import_kind = DetailImportKind.UNKNOWN;
 	self.named = false;
 	self.external = false;
 	self.indexed = false;
@@ -177,6 +299,8 @@ fn void Details.init(&self, Allocator allocator)
 {
 	self.symbols.init(allocator);
 	self.total_usages = 0;
+	self.used_symbols = 0;
+	self.import_kind = DetailImportKind.UNKNOWN;
 	self.named = false;
 	self.external = false;
 	self.indexed = false;
@@ -462,7 +586,8 @@ fn void parse_go_module_alias(Allocator allocator, List{ClauseName}* aliases, St
 {
 	if (!text.starts_with("import")) return;
 	String rest = trim_view(text[6:text.len - 6]);
-	usz quote   = rest.len;
+	if (rest.len > 0 && rest[0] == '(') return;
+	usz quote = rest.len;
 	for (usz i = 0; i < rest.len; i++)
 	{
 		if (rest[i] == '"' || rest[i] == '`')
@@ -514,6 +639,532 @@ fn void parse_dotted_clause(Allocator allocator, List{ClauseName}* out, String t
 	clause_push(allocator, out, name, local_name);
 }
 
+
+fn bool source_line_bounds(String source, usz line, usz* out_start, usz* out_end, usz* out_next)
+{
+	usz current = 0;
+	usz start   = 0;
+	for (usz i = 0; i <= source.len; i++)
+	{
+		if (i == source.len || source[i] == '\n')
+		{
+			if (current == line)
+			{
+				usz end = i;
+				if (end > start && source[end - 1] == '\r') end--;
+				*out_start = start;
+				*out_end = end;
+				*out_next = i;
+				return true;
+			}
+			current++;
+			start = i + 1;
+		}
+	}
+	return false;
+}
+
+fn bool line_starts_import(String line)
+{
+	String[] tokens = {
+		"import", "from", "use", "using", "require", "require_relative", "include", "#include",
+		"#import", "source", "load", "@import", "@use", "@forward", "part", "extern", "export",
+		"package", "mod", "alias_name", "open", "loadfile", "dofile", "<script", "<link", "src=", "href="
+	};
+	for (usz i = 0; i < tokens.len; i++)
+	{
+		if (line.starts_with(tokens[i])) return true;
+	}
+	return false;
+}
+
+fn bool line_ends_backslash(String line)
+{
+	return line.len > 0 && line[line.len - 1] == '\\';
+}
+
+fn void scan_line_delimiters(String line, int* depth, bool* saw_semi)
+{
+	bool single   = false;
+	bool double_q = false;
+	bool tick     = false;
+	for (usz i = 0; i < line.len; i++)
+	{
+		char c = line[i];
+		if (single)
+		{
+			if (c == '\\')
+			{
+				i++;
+			}
+			else if (c == '\'')
+			{
+				single = false;
+			}
+			continue;
+		}
+		if (double_q)
+		{
+			if (c == '\\')
+			{
+				i++;
+			}
+			else if (c == '"')
+			{
+				double_q = false;
+			}
+			continue;
+		}
+		if (tick)
+		{
+			if (c == '\\')
+			{
+				i++;
+			}
+			else if (c == '`')
+			{
+				tick = false;
+			}
+			continue;
+		}
+		if (c == '/' && i + 1 < line.len && line[i + 1] == '/') break;
+		if (c == '\'')
+		{
+			single = true;
+		}
+		else if (c == '"')
+		{
+			double_q = true;
+		}
+		else if (c == '`')
+		{
+			tick = true;
+		}
+		else if (c == '(' || c == '[' || c == '{')
+		{
+			(*depth)++;
+		}
+		else if (c == ')' || c == ']' || c == '}')
+		{
+			(*depth)--;
+		}
+		else if (c == ';')
+		{
+			*saw_semi = true;
+		}
+	}
+}
+
+fn String statement_text(Allocator allocator, String source, usz import_line, usz* out_start_line, usz* out_end_line)
+{
+	usz start_line  = import_line;
+	usz line_count  = 0;
+	usz probe_start = 0;
+	usz probe_end   = 0;
+	usz probe_next  = 0;
+	while (source_line_bounds(source, line_count, &probe_start, &probe_end, &probe_next)) line_count++;
+	if (line_count == 0) return "";
+	if (import_line >= line_count) import_line = line_count - 1;
+	start_line = import_line;
+	for (int guard = 0; guard < 64 && start_line > 0; guard++)
+	{
+		usz start = 0;
+		usz end   = 0;
+		usz next  = 0;
+		if (!source_line_bounds(source, start_line, &start, &end, &next)) break;
+		String line = trim_view(source[start:end - start]);
+		if (line_starts_import(line)) break;
+		usz pstart = 0;
+		usz pend   = 0;
+		usz pnext  = 0;
+		if (!source_line_bounds(source, start_line - 1, &pstart, &pend, &pnext)) break;
+		String prev = trim_view(source[pstart:pend - pstart]);
+		if (prev.len == 0) break;
+		if (prev[prev.len - 1] == ';' || prev[prev.len - 1] == '}') break;
+		start_line--;
+	}
+
+	usz end_line   = start_line;
+	int depth      = 0;
+	bool saw_semi  = false;
+	usz last_start = 0;
+	usz last_end   = 0;
+	usz last_next  = 0;
+	for (int guard = 0; guard < 64 && start_line + (usz)guard < line_count; guard++)
+	{
+		usz line   = start_line + (usz)guard;
+		usz lstart = 0;
+		usz lend   = 0;
+		usz lnext  = 0;
+		if (!source_line_bounds(source, line, &lstart, &lend, &lnext)) break;
+		String raw = source[lstart:lend - lstart];
+		scan_line_delimiters(raw, &depth, &saw_semi);
+		String trimmed = trim_view(raw);
+		end_line = line;
+		last_start = lstart;
+		last_end = lend;
+		last_next = lnext;
+		if (depth <= 0)
+		{
+			bool ends_close = trimmed.len > 0
+				&& (trimmed[trimmed.len - 1] == ')' || trimmed[trimmed.len - 1] == '}'
+					|| trimmed[trimmed.len - 1] == ']');
+			if (saw_semi || ends_close || !line_ends_backslash(trimmed)) break;
+		}
+	}
+	usz start = 0;
+	usz end   = 0;
+	usz next  = 0;
+	if (!source_line_bounds(source, start_line, &start, &end, &next)) return "";
+	if (!source_line_bounds(source, end_line, &last_start, &last_end, &last_next)) return "";
+	*out_start_line = start_line;
+	*out_end_line = end_line;
+	return source[start:last_end - start].copy(allocator);
+}
+
+fn void qualifier_push(Allocator allocator, List{String}* out, String value)
+{
+	String value_trimmed = trim_view(value);
+	if (value_trimmed.len == 0 || value_trimmed.len > MAX_ALIAS_SEGMENT) return;
+	for (sz i = 0; i < out.len(); i++)
+	{
+		if (out.get(i).compare_to(value_trimmed) == 0) return;
+	}
+	out.push(value_trimmed.copy(allocator));
+}
+
+fn void qualifiers_clear(Allocator allocator, List{String}* qualifiers)
+{
+	for (sz i = 0; i < qualifiers.len(); i++)
+	{
+		String value = qualifiers.get(i);
+		if (value.len) value.free(allocator);
+	}
+	qualifiers.clear();
+}
+
+fn void clause_list_clear(Allocator allocator, List{ClauseName}* clauses)
+{
+	for (sz i = 0; i < clauses.len(); i++) clauses.get_ref(i).destroy(allocator);
+	clauses.clear();
+}
+
+fn String stem_of_path(String path)
+{
+	usz start = 0;
+	for (usz i = 0; i < path.len; i++)
+	{
+		if (path[i] == '/' || path[i] == '\\') start = i + 1;
+	}
+	usz end = path.len;
+	for (usz i = path.len; i > start; i--)
+	{
+		if (path[i - 1] == '.')
+		{
+			end = i - 1;
+			break;
+		}
+	}
+	return path[start:end - start];
+}
+
+fn String first_segment(String value, char sep)
+{
+	for (usz i = 0; i < value.len; i++)
+	{
+		if (value[i] == sep) return value[0:i];
+	}
+	return value;
+}
+
+fn void python_import_qualifiers(Allocator allocator, String statement, List{String}* qualifiers)
+{
+	String text = trim_view(statement);
+	if (!text.starts_with("import")) return;
+	String rest = trim_view(text[6:text.len - 6]);
+	usz start   = 0;
+	for (usz i = 0; i <= rest.len; i++)
+	{
+		if (i != rest.len && rest[i] != ',') continue;
+		String segment = trim_view(rest[start:i - start]);
+		start = i + 1;
+		if (segment.len == 0) continue;
+		usz semicolon = segment.len;
+		for (usz j = 0; j < segment.len; j++)
+		{
+			if (segment[j] == ';' || segment[j] == '\n')
+			{
+				semicolon = j;
+				break;
+			}
+		}
+		segment = trim_view(segment[0:semicolon]);
+		if (segment.len == 0) continue;
+		usz as_pos = find_word(segment, "as", 0);
+		if (as_pos < segment.len)
+		{
+			usz at            = as_pos + 2;
+			String alias_name = first_identifier(segment, &at);
+			qualifier_push(allocator, qualifiers, alias_name);
+		}
+		else
+		{
+			String first = first_segment(segment, '.');
+			qualifier_push(allocator, qualifiers, first);
+		}
+	}
+}
+
+fn void go_import_qualifier(Allocator allocator, String statement, String specifier, List{String}* qualifiers)
+{
+	String path_part = specifier;
+	usz slash        = 0;
+	bool has_slash   = false;
+	for (usz i = specifier.len; i > 0; i--)
+	{
+		if (specifier[i - 1] == '/')
+		{
+			slash = i;
+			has_slash = true;
+			break;
+		}
+	}
+	if (has_slash) path_part = specifier[slash:specifier.len - slash];
+
+	usz hit = statement.len;
+	for (usz i = 0; i + specifier.len <= statement.len; i++)
+	{
+		if (statement[i:specifier.len].compare_to(specifier) == 0)
+		{
+			hit = i;
+			break;
+		}
+	}
+	if (hit < statement.len)
+	{
+		usz before = hit;
+		while (before > 0 && statement[before - 1] != '\n' && statement[before - 1] != '('
+			&& statement[before - 1] != ';') before--;
+		String prefix = trim_view(statement[before:hit - before]);
+		while (prefix.len > 0
+			&& (prefix[prefix.len - 1] == '"' || prefix[prefix.len - 1] == '`' || prefix[prefix.len - 1] == ' '
+				|| prefix[prefix.len - 1] == '\t')) prefix = prefix[0:prefix.len - 1];
+		String alias_name = last_identifier(prefix);
+		if (alias_name.len > 0 && alias_name.compare_to(
+			"import"
+		) != 0 && alias_name.compare_to("_") != 0 && alias_name.compare_to(".") != 0)
+		{
+			qualifier_push(allocator, qualifiers, alias_name);
+			return;
+		}
+	}
+	qualifier_push(allocator, qualifiers, path_part);
+}
+
+fn void php_use_names(Allocator allocator, List{ClauseName}* out, String text)
+{
+	String rest = trim_view(text);
+	if (!rest.starts_with("use")) return;
+	rest = trim_view(rest[3:rest.len - 3]);
+	if (rest.starts_with("function "))
+	{
+		rest = trim_view(rest[9:rest.len - 9]);
+	}
+	else if (rest.starts_with("const "))
+	{
+		rest = trim_view(rest[6:rest.len - 6]);
+	}
+	if (out.len() == 0) parse_segment(allocator, out, rest, false);
+}
+
+fn void dart_import_names(Allocator allocator, List{ClauseName}* out, List{ClauseName}* aliases, String text)
+{
+	usz as_pos = find_word(text, "as", 0);
+	if (as_pos < text.len)
+	{
+		usz at            = as_pos + 2;
+		String alias_name = first_identifier(text, &at);
+		if (alias_name.len > 0) clause_push(allocator, aliases, alias_name, "");
+	}
+	usz show_pos = find_word(text, "show", 0);
+	if (show_pos == text.len) return;
+	String rest = trim_view(text[show_pos + 4:text.len - show_pos - 4]);
+	usz end     = rest.len;
+	for (usz i = 0; i < rest.len; i++)
+	{
+		if (rest[i] == ';')
+		{
+			end = i;
+			break;
+		}
+	}
+	rest = trim_view(rest[0:end]);
+	usz hide_pos = find_word(rest, "hide", 0);
+	if (hide_pos < rest.len) rest = trim_view(rest[0:hide_pos]);
+	split_segments(allocator, out, rest, false);
+}
+
+fn DetailImportKind infer_import_kind(
+	Allocator allocator,
+	String statement,
+	String source_path,
+	String specifier,
+	String kind,
+	String target_path,
+	List{ClauseName}* names,
+	List{ClauseName}* aliases,
+	List{String}* qualifiers
+)
+{
+	String ext  = ext_of(source_path);
+	String text = trim_view(statement);
+
+	if (ext_is(source_path, "c3", "c3i"))
+	{
+		qualifier_push(allocator, qualifiers, last_identifier(specifier));
+		qualifier_push(allocator, qualifiers, specifier);
+		return DetailImportKind.MODULE;
+	}
+	if (ext_is(source_path, "py", "pyi"))
+	{
+		if (find_word(text, "from", 0) < text.len)
+		{
+			if (text.contains("*")) return DetailImportKind.WILDCARD;
+			return names.len() > 0 ? DetailImportKind.NAMED : DetailImportKind.MODULE;
+		}
+		python_import_qualifiers(allocator, text, qualifiers);
+		for (sz i = 0; i < aliases.len(); i++) qualifier_push(allocator, qualifiers, aliases.get(i).name);
+		return DetailImportKind.MODULE;
+	}
+	if (ext_is(source_path, "go", ""))
+	{
+		go_import_qualifier(allocator, text, specifier, qualifiers);
+		for (sz i = 0; i < aliases.len(); i++) qualifier_push(allocator, qualifiers, aliases.get(i).name);
+		return DetailImportKind.MODULE;
+	}
+	if (ext_is(source_path, "rs", ""))
+	{
+		if (text.contains("*")) return DetailImportKind.WILDCARD;
+		String last = last_identifier(specifier);
+		String stem = stem_of_path(target_path);
+		if (last.len > 0 && stem.len > 0 && last.compare_to(stem) == 0)
+		{
+			clause_list_clear(allocator, names);
+			qualifier_push(allocator, qualifiers, last);
+			return DetailImportKind.MODULE;
+		}
+		if (names.len() > 0) return DetailImportKind.NAMED;
+		if (last.len > 0) qualifier_push(allocator, qualifiers, last);
+		return DetailImportKind.MODULE;
+	}
+	if (ext_is(source_path, "java", "kt") || ext_is(source_path, "kts", "scala"))
+	{
+		if (kind.compare_to(
+			"*"
+		) == 0 || text.contains(
+			".*"
+		) || text.contains("{") && text.contains("=>") || text.contains(".*")) return DetailImportKind.WILDCARD;
+		return names.len() > 0 ? DetailImportKind.NAMED : DetailImportKind.WILDCARD;
+	}
+	if (ext_is(source_path, "cs", ""))
+	{
+		if (text.starts_with("using static")) return DetailImportKind.WILDCARD;
+		if (names.len() > 0) return DetailImportKind.NAMED;
+		return text.starts_with("using") ? DetailImportKind.MODULE : DetailImportKind.NAMED;
+	}
+	if (ext_is(source_path, "js", "jsx") || ext_is(source_path, "ts", "tsx") || ext_is(source_path, "mjs", "cjs"))
+	{
+		for (sz i = 0; i < aliases.len(); i++) qualifier_push(allocator, qualifiers, aliases.get(i).name);
+		if (aliases.len() > 0 && text.contains("*")) return DetailImportKind.NAMESPACE;
+		if (names.len() > 0) return DetailImportKind.NAMED;
+		if (text.contains("from")) return DetailImportKind.NAMED;
+		return DetailImportKind.SIDEEFFECT;
+	}
+	if (ext_is(source_path, "php", ""))
+	{
+		if (text.contains("require") || text.contains("include")) return DetailImportKind.FILE;
+		if (names.len() > 0) return DetailImportKind.NAMED;
+		return DetailImportKind.MODULE;
+	}
+	if (ext_is(source_path, "dart", ""))
+	{
+		for (sz i = 0; i < aliases.len(); i++) qualifier_push(allocator, qualifiers, aliases.get(i).name);
+		if (names.len() > 0) return DetailImportKind.NAMED;
+		if (aliases.len() > 0) return DetailImportKind.NAMESPACE;
+		return text.contains("part") ? DetailImportKind.FILE : DetailImportKind.MODULE;
+	}
+	if (ext_is(source_path, "html", "htm") || ext_is(source_path, "vue", "") || ext_is(source_path, "heex", ""))
+	{
+		return DetailImportKind.ASSET;
+	}
+	if (ext_is(source_path, "css", "") || ext_is(source_path, "scss", "sass") || ext_is(source_path, "less", ""))
+	{
+		return DetailImportKind.ASSET;
+	}
+	if (ext_is(
+		source_path,
+		"c",
+		"h"
+	) || ext_is(
+		source_path,
+		"cpp",
+		"cc"
+	) || ext_is(
+		source_path,
+		"cxx",
+		"hpp"
+	) || ext_is(
+		source_path,
+		"hxx",
+		"hh"
+	) || ext_is(source_path, "glsl", "hlsl") || ext_is(source_path, "metal", "") || ext_is(source_path, "slang", ""))
+	{
+		if (text.contains("#include") || kind.compare_to("import") != 0) return DetailImportKind.FILE;
+		return DetailImportKind.MODULE;
+	}
+	if (ext_is(
+		source_path,
+		"lua",
+		""
+	) || ext_is(
+		source_path,
+		"rb",
+		""
+	) || ext_is(source_path, "r", "") || ext_is(source_path, "sh", "bash") || ext_is(source_path, "jl", ""))
+	{
+		if (names.len() > 0) return DetailImportKind.NAMED;
+		return DetailImportKind.FILE;
+	}
+	if (ext_is(
+		source_path,
+		"ex",
+		"exs"
+	) || ext_is(
+		source_path,
+		"erl",
+		"hrl"
+	) || ext_is(source_path, "hs", "") || ext_is(source_path, "gleam", "") || ext_is(source_path, "sol", ""))
+	{
+		if (ext_is(source_path, "erl", "hrl")) return DetailImportKind.FILE;
+		return names.len() > 0 ? DetailImportKind.NAMED : DetailImportKind.MODULE;
+	}
+	if (kind.compare_to("src") == 0 || kind.compare_to("href") == 0) return DetailImportKind.ASSET;
+	if (kind.compare_to(
+		"require"
+	) == 0 || kind.compare_to(
+		"include"
+	) == 0 || kind.compare_to(
+		"source"
+	) == 0 || kind.compare_to(
+		"dofile"
+	) == 0 || kind.compare_to("loadfile") == 0 || kind.compare_to("require_relative") == 0)
+	{
+		return DetailImportKind.FILE;
+	}
+	if (names.len() > 0) return DetailImportKind.NAMED;
+	return DetailImportKind.MODULE;
+}
+
 fn void extract_clause_names(
 	Allocator allocator,
 	String import_text,
@@ -556,7 +1207,7 @@ fn void extract_clause_names(
 		"java"
 	) || equals_ignore_case(ext, "kt") || equals_ignore_case(ext, "kts") || equals_ignore_case(ext, "scala"))
 	{
-		if (out.len() == 0 && text.starts_with("import"))
+		if (out.len() == 0 && text.starts_with("import") && !text.contains("*"))
 		{
 			parse_dotted_clause(allocator, out, text[6:text.len - 6], false);
 		}
@@ -564,13 +1215,26 @@ fn void extract_clause_names(
 	}
 	if (equals_ignore_case(ext, "cs"))
 	{
-		if (text.starts_with("using"))
+		if (text.starts_with("using") && !text.starts_with("using static"))
 		{
-			if (out.len() == 0 && !text.starts_with("using static"))
+			if (out.len() == 0 && text.contains("="))
 			{
 				parse_dotted_clause(allocator, out, text[5:text.len - 5], true);
 			}
 		}
+		return;
+	}
+	if (equals_ignore_case(ext, "php"))
+	{
+		if (text.starts_with("use"))
+		{
+			php_use_names(allocator, out, text);
+		}
+		return;
+	}
+	if (equals_ignore_case(ext, "dart"))
+	{
+		dart_import_names(allocator, out, aliases, text);
 		return;
 	}
 	if (equals_ignore_case(
@@ -611,7 +1275,68 @@ fn String preview_at(String source, usz start, Allocator allocator)
 	return text.copy(allocator);
 }
 
-fn void scan_usages(Allocator allocator, String source, String local, usz import_line, List{DetailUsage}* out)
+fn bool qualified_before(String source, usz token_start, List{String}* qualifiers)
+{
+	usz pos = token_start;
+	for (int depth = 0; depth < 8 && pos > 0; depth++)
+	{
+		usz sep_len = 0;
+		if (pos >= 2 && source[pos - 2] == ':' && source[pos - 1] == ':')
+		{
+			sep_len = 2;
+		}
+		else if (pos >= 2 && source[pos - 2] == '-' && source[pos - 1] == '>')
+		{
+			sep_len = 2;
+		}
+		else if (source[pos - 1] == '.' || source[pos - 1] == '\\')
+		{
+			sep_len = 1;
+		}
+		else
+		{
+			return false;
+		}
+		usz end   = pos - sep_len;
+		usz start = end;
+		while (start > 0 && is_ident_char(source[start - 1])) start--;
+		if (start == end) return false;
+		String part = source[start:end - start];
+		for (sz q = 0; q < qualifiers.len(); q++)
+		{
+			if (part.compare_to(qualifiers.get(q)) == 0) return true;
+		}
+		pos = start;
+	}
+	return false;
+}
+
+fn bool qualified_after(String source, usz token_end, String source_path)
+{
+	if (token_end >= source.len) return false;
+	char c = source[token_end];
+	if (c == ':' && token_end + 1 < source.len && source[token_end + 1] == ':') return true;
+	if (ext_is(source_path, "c3", "c3i") || ext_is(source_path, "rs", "") || ext_is(source_path, "sol", ""))
+	{
+		return false;
+	}
+	if (c == '.' || c == '\\') return true;
+	if (c == '-' && token_end + 1 < source.len && source[token_end + 1] == '>') return true;
+	return false;
+}
+
+fn void scan_usages(
+	Allocator allocator,
+	String source,
+	String source_path,
+	String local,
+	usz import_start,
+	usz import_end,
+	List{String}* qualifiers,
+	bool require_qualifier,
+	List{DetailUsage}* out,
+	bool require_member_after = false
+)
 {
 	if (local.len == 0 || source.len == 0) return;
 	usz limit = source.len > MAX_SCAN_BYTES ? MAX_SCAN_BYTES : source.len;
@@ -640,13 +1365,30 @@ fn void scan_usages(Allocator allocator, String source, String local, usz import
 			i++;
 			col++;
 		}
-		if (line == import_line) continue;
+		if (line >= import_start && line <= import_end) continue;
 		if (i - start != local.len || source[start:i - start].compare_to(local) != 0) continue;
+		if (require_qualifier && qualifiers.len() > 0 && !qualified_before(source, start, qualifiers)) continue;
+		if (require_member_after && !qualified_after(source, i, source_path)) continue;
+		String preview = preview_at(source, start, allocator);
+		usz line_start = start;
+		while (line_start > 0 && source[line_start - 1] != '\n') line_start--;
+		usz lead = line_start;
+		while (lead < start && (source[lead] == ' ' || source[lead] == '\t')) lead++;
+		usz token_offset = start - lead;
+		usz token_len    = local.len;
+		if (token_offset >= preview.len)
+		{
+			token_offset = 0;
+			token_len = 0;
+		}
 		out.push(
 			{
 				.line = line,
 				.column = token_col,
-				.preview = preview_at(source, start, allocator),
+				.preview = preview,
+				.source_path = source_path.len > 0 ? source_path.copy(allocator) : "",
+				.token_offset = token_offset,
+				.token_len = token_len,
 			}
 		);
 	}
@@ -694,7 +1436,9 @@ fn void Details.build(
 	symbols::Symbols* index,
 	String source_path,
 	String target_path,
-	usz import_line
+	usz import_line,
+	String specifier = "",
+	String kind = ""
 )
 {
 	self.clear(allocator);
@@ -709,12 +1453,33 @@ fn void Details.build(
 		return;
 	}
 
-	String import_text = line_text(source, import_line, allocator);
+	usz import_start   = import_line;
+	usz import_end     = import_line;
+	String import_text = statement_text(allocator, source, import_line, &import_start, &import_end);
+	if (import_text.len == 0)
+	{
+		import_text = line_text(source, import_line, allocator);
+		import_start = import_line;
+		import_end = import_line;
+	}
 	List{ClauseName} names;
 	List{ClauseName} aliases;
+	List{String} qualifiers;
 	names.init(allocator);
 	aliases.init(allocator);
+	qualifiers.init(allocator);
 	extract_clause_names(allocator, import_text, source_path, &names, &aliases);
+	self.import_kind = infer_import_kind(
+		allocator,
+		import_text,
+		source_path,
+		specifier,
+		kind,
+		target_path,
+		&names,
+		&aliases,
+		&qualifiers
+	);
 	self.named = names.len() > 0;
 
 	symbols::CardSymbols* target = target_path.len > 0 ? index.file_for_path(target_path) : null;
@@ -722,6 +1487,9 @@ fn void Details.build(
 	List{bool} used;
 	used.init(allocator);
 	for (sz i = 0; i < names.len(); i++) used.push(false);
+	bool qualified_required = (self.import_kind == DetailImportKind.MODULE
+		|| self.import_kind == DetailImportKind.NAMESPACE)
+		&& qualifiers.len() > 0;
 
 	if (target)
 	{
@@ -740,45 +1508,119 @@ fn void Details.build(
 			DetailSymbol detail;
 			detail.name = source_symbol.name.copy(allocator);
 			detail.kind = kind_label(source_symbol.kind).copy(allocator);
+			detail.target_path = target_path.len > 0 ? target_path.copy(allocator) : "";
 			detail.line = source_symbol.line;
 			detail.column = source_symbol.column;
 			detail.has_target = true;
+			detail.module_fallback = false;
 			detail.usages.init(allocator);
 			if (match >= 0)
 			{
 				ClauseName clause = names.get(match);
 				if (clause.local_name.len > 0) detail.alias_name = clause.local_name.copy(allocator);
 			}
-			else
-			{
-				detail.alias_name = "";
-			}
-			String local = detail.alias_name.len > 0 ? detail.alias_name : source_symbol.name;
-			scan_usages(allocator, source, local, import_line, &detail.usages);
-			if (names.len() == 0 && detail.usages.len() == 0)
+			String local = detail.alias_name.len > 0 ? detail.alias_name : detail.name;
+			scan_usages(
+				allocator,
+				source,
+				source_path,
+				local,
+				import_start,
+				import_end,
+				&qualifiers,
+				qualified_required && match < 0,
+				&detail.usages
+			);
+			if (detail.usages.len() == 0)
 			{
 				detail.destroy(allocator);
 				continue;
 			}
+			self.used_symbols++;
 			self.total_usages += (int)detail.usages.len();
 			self.symbols.push(detail);
 		}
 	}
 
-	for (sz i = 0; i < aliases.len() && self.symbols.len() < MAX_SYMBOLS; i++)
+	if (target == null || self.symbols.len() == 0)
 	{
-		ClauseName alias_name = aliases.get(i);
-		DetailSymbol detail;
-		detail.name = alias_name.name.copy(allocator);
-		detail.alias_name = "";
-		detail.kind = "module".copy(allocator);
-		detail.line = 0;
-		detail.column = 0;
-		detail.has_target = false;
-		detail.usages.init(allocator);
-		scan_usages(allocator, source, detail.name, import_line, &detail.usages);
-		self.total_usages += (int)detail.usages.len();
-		self.symbols.push(detail);
+		for (sz i = 0; i < aliases.len() && self.symbols.len() < MAX_SYMBOLS; i++)
+		{
+			ClauseName alias_name = aliases.get(i);
+			DetailSymbol detail;
+			detail.name = alias_name.name.copy(allocator);
+			detail.alias_name = "";
+			detail.kind = "module".copy(allocator);
+			detail.target_path = "";
+			detail.line = 0;
+			detail.column = 0;
+			detail.has_target = false;
+			detail.module_fallback = false;
+			detail.usages.init(allocator);
+			scan_usages(
+				allocator,
+				source,
+				source_path,
+				detail.name,
+				import_start,
+				import_end,
+				null,
+				false,
+				&detail.usages,
+				true
+			);
+			if (detail.usages.len() == 0)
+			{
+				detail.destroy(allocator);
+				continue;
+			}
+			self.used_symbols++;
+			self.total_usages += (int)detail.usages.len();
+			self.symbols.push(detail);
+		}
+	}
+
+	if (self.symbols.len() == 0 && names.len() == 0 && aliases.len() == 0 && target_path.len == 0
+		&& (self.import_kind == DetailImportKind.MODULE || self.import_kind == DetailImportKind.NAMESPACE
+			|| self.import_kind == DetailImportKind.WILDCARD))
+	{
+		String qualifier = last_identifier(specifier);
+		if (qualifier.len == 0) qualifier = last_identifier(import_text);
+		if (qualifier.len > 0 && !is_keyword(qualifier))
+		{
+			DetailSymbol detail;
+			detail.name = qualifier.copy(allocator);
+			detail.alias_name = "";
+			detail.kind = (self.import_kind == DetailImportKind.NAMESPACE ? "namespace" : "module").copy(allocator);
+			detail.target_path = "";
+			detail.line = 0;
+			detail.column = 0;
+			detail.has_target = false;
+			detail.module_fallback = true;
+			detail.usages.init(allocator);
+			scan_usages(
+				allocator,
+				source,
+				source_path,
+				qualifier,
+				import_start,
+				import_end,
+				null,
+				false,
+				&detail.usages,
+				true
+			);
+			if (detail.usages.len() == 0)
+			{
+				detail.destroy(allocator);
+			}
+			else
+			{
+				self.used_symbols++;
+				self.total_usages += (int)detail.usages.len();
+				self.symbols.push(detail);
+			}
+		}
 	}
 
 	if (names.len() > 0)
@@ -791,12 +1633,20 @@ fn void Details.build(
 			detail.name = name.name.copy(allocator);
 			detail.alias_name = name.local_name.len > 0 ? name.local_name.copy(allocator) : "";
 			detail.kind = "import".copy(allocator);
+			detail.target_path = "";
 			detail.line = 0;
 			detail.column = 0;
 			detail.has_target = false;
+			detail.module_fallback = false;
 			detail.usages.init(allocator);
 			String local = detail.alias_name.len > 0 ? detail.alias_name : detail.name;
-			scan_usages(allocator, source, local, import_line, &detail.usages);
+			scan_usages(allocator, source, source_path, local, import_start, import_end, null, false, &detail.usages);
+			if (detail.usages.len() == 0)
+			{
+				detail.destroy(allocator);
+				continue;
+			}
+			self.used_symbols++;
 			self.total_usages += (int)detail.usages.len();
 			self.symbols.push(detail);
 		}
@@ -804,8 +1654,10 @@ fn void Details.build(
 
 	for (sz i = 0; i < names.len(); i++) names.get_ref(i).destroy(allocator);
 	for (sz i = 0; i < aliases.len(); i++) aliases.get_ref(i).destroy(allocator);
+	qualifiers_clear(allocator, &qualifiers);
 	names.free();
 	aliases.free();
+	qualifiers.free();
 	used.free();
 	if (import_text.len) import_text.free(allocator);
 	alloc::free(allocator, source_storage);

@@ -98,7 +98,8 @@ More clips — editing, search, console, and top-bar chrome — are in the
   folder bodies/surfaces. A docked Explorer tree (`Ctrl+Shift+E` or the top-bar
   Explorer action) mirrors folders and files beside the canvas with shared
   folder open/closed state, click/Enter jumps, keyboard navigation, color/dirty
-  dots, and persisted expansion. Multi-select cards with
+  dots, and persisted expansion; opening it closes the left-docked Git panel and
+  in focus mode it resizes the focused card like the Git panel. Multi-select cards with
   `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
   drop it onto a folder (including empty folders, or out to root) to move files
   with target highlight/label feedback; card context menus add **Move to Root**
@@ -125,8 +126,12 @@ More clips — editing, search, console, and top-bar chrome — are in the
   languages (including C3, Odin, Go, Rust, Python, JS/TS/TSX, PHP, Java/Kotlin/
   Scala/C#, HTML/CSS/SCSS/Sass/Less, Lua, Ruby, R, Julia, Haskell, Dart, and
   more), orthogonal file-to-file arrows, selected/focused arrows rendered above
-  neighboring cards with connected cards outlined, related-only display,
-  minimum-zoom threshold, and external imports in Connections. See [docs/imports.md](docs/imports.md).
+  neighboring cards with connected cards outlined using their color tag or a
+  distinct accent, related-only display, minimum-zoom threshold, and external
+  imports in Connections. Connections groups used imports by language-aware
+  module identity, hides unused imports/symbols, and shows syntax-highlighted
+  usage snippets with emphasized reference tokens, keyboard navigation, and
+  framed selected details. See [docs/imports.md](docs/imports.md).
 - **Git** — status, stage/unstage, commit/amend, inline and side-by-side diffs,
   hunk staging, branches, fetch/pull/push/sync, conflict resolution, and history.
 - **Console** — persistent interactive PTY terminal (ConPTY on Windows) with

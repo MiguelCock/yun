@@ -274,6 +274,38 @@ fn bool edge_related(ImportEdge* edge, int active)
 	return active >= 0 && (edge.source_card == active || edge.target_card == active);
 }
 
+fn float color_distance_sq(RLColor a, RLColor b)
+{
+	float dr = (float)((int)a[0] - (int)b[0]);
+	float dg = (float)((int)a[1] - (int)b[1]);
+	float db = (float)((int)a[2] - (int)b[2]);
+	return dr * dr + dg * dg + db * db;
+}
+
+fn RLColor connected_card_ring_color(project::Project* project, int card_index, RLColor selected_ring)
+{
+	if (card_index >= 0 && card_index < (int)project.cards.len()
+		&& project.cards[card_index].color != card::ColorTag.NONE)
+	{
+		return card::color_tag_color(project.cards[card_index].color);
+	}
+	Theme* t              = theme::current();
+	RLColor[4] candidates = { t.import_solid, t.palette_orange, t.palette_teal, t.palette_pink };
+	RLColor best          = candidates[0];
+	float best_distance   = color_distance_sq(best, selected_ring);
+	for (int i = 1; i < 4; i++)
+	{
+		float distance = color_distance_sq(candidates[i], selected_ring);
+		if (distance > best_distance)
+		{
+			best = candidates[i];
+			best_distance = distance;
+		}
+		if (best_distance >= 80.0f * 80.0f) return best;
+	}
+	return best;
+}
+
 fn bool edge_connects_card(ImportEdge* edge, int active, int card)
 {
 	return active >= 0 && card >= 0 && card != active
@@ -437,16 +469,17 @@ fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, 
 			int other = edge.source_card == active ? edge.target_card : edge.source_card;
 			if (other >= 0 && other < (int)project.cards.len() && other != active) connected[(sz)other] = true;
 		}
-		float zoom     = camera.zoom > 0.0f ? camera.zoom : 1.0f;
-		float inner    = card::screen_thickness(ui::pxf(2.0f), zoom);
-		float outer    = card::screen_thickness(ui::pxf(3.5f), zoom);
-		RLColor accent = theme::current().import_solid;
+		float zoom            = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+		float inner           = card::screen_thickness(ui::pxf(2.0f), zoom);
+		float outer           = card::screen_thickness(ui::pxf(3.5f), zoom);
+		RLColor selected_ring = theme::current().focus_ring;
 		for (sz i = 0; i < project.cards.len(); i++)
 		{
 			if (!connected[i] || (int)i == active || !project.card_visible((int)i)) continue;
 			Rect r = project.cards[i].effective_rect();
 			if (!project::rect_intersects(r, visible)) continue;
-			float radius = ui::style_card_radius() / zoom;
+			float radius   = ui::style_card_radius() / zoom;
+			RLColor accent = connected_card_ring_color(project, (int)i, selected_ring);
 			ui::rect_contrast_ring(r, radius, inner, outer, accent);
 		}
 	};
