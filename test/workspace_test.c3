@@ -616,8 +616,8 @@ fn void test_workspace_v6_color_and_explorer_roundtrip()
 		p.cards[card].color = card::ColorTag.BLUE;
 		p.folders[folder].color = card::ColorTag.GREEN;
 		p.folders[inner].color = card::ColorTag.PINK;
-		p.set_explorer_collapsed((String)sub, true);
-		p.set_explorer_collapsed((String)nested, true);
+		p.folders[folder].collapsed = true;
+		p.folders[inner].collapsed = true;
 		editor::ensure_buffer(&p.cards[card], p.allocator);
 		editor::fold_sync_card(&p.cards[card], p.allocator);
 		assert(editor::fold_fold_all(&p.cards[card], p.allocator));
@@ -639,15 +639,16 @@ fn void test_workspace_v6_color_and_explorer_roundtrip()
 		p.cards[card].color = card::ColorTag.NONE;
 		p.folders[folder].color = card::ColorTag.NONE;
 		p.folders[inner].color = card::ColorTag.NONE;
-		p.clear_explorer_collapsed();
+		p.folders[folder].collapsed = false;
+		p.folders[inner].collapsed = false;
 		editor::destroy_folds(&p.cards[card], p.allocator);
 		assert(load(&p, &canvas));
 		assert(!migrated());
 		assert(p.cards[card].color == card::ColorTag.BLUE);
 		assert(p.folders[folder].color == card::ColorTag.GREEN);
 		assert(p.folders[inner].color == card::ColorTag.PINK);
-		assert(p.explorer_folder_collapsed((String)sub));
-		assert(p.explorer_folder_collapsed((String)nested));
+		assert(p.folders[folder].collapsed);
+		assert(p.folders[inner].collapsed);
 		assert(p.cards[card].folds != null);
 		editor::fold_sync_card(&p.cards[card], p.allocator);
 		assert(p.cards[card].folds.folded.len() > 0);
@@ -680,13 +681,12 @@ fn void test_workspace_v6_invalid_color_and_legacy_explorer_defaults()
 		assert(!migrated());
 		assert(p.cards[card].color == card::ColorTag.NONE);
 		assert(p.folders[folder].color == card::ColorTag.NONE);
-		assert(p.explorer_folder_collapsed((String)sub));
-		assert(p.explorer_collapsed.len() == 2);
+		assert(!p.folders[folder].collapsed);
 
 		String legacy = "{\"version\":\"5\",\"camera\":{\"target_x\":0.0,\"target_y\":0.0,\"zoom\":1.0},\"cards\":[],\"folders\":[]}";
 		(void)tmp.write_text(tmem, ".yun/workspace.json", legacy);
 		assert(load(&p, &canvas));
 		assert(migrated());
-		assert(p.explorer_collapsed.len() == 0);
+		assert(!p.folders[folder].collapsed);
 	};
 }

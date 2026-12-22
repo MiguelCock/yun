@@ -14,14 +14,14 @@ fn style::FolderLook folder_look_for_color(card::ColorTag color)
 	style::FolderLook look = style::folder_look();
 	if (color == card::ColorTag.NONE) return look;
 	RLColor accent = card::color_tag_color(color);
-	look.body = theme::mix(look.body, accent, 0.14f);
-	look.panel = theme::mix(look.panel, accent, 0.22f);
-	look.front = theme::mix(look.front, accent, 0.18f);
-	look.border = theme::ensure_contrast(theme::mix(look.border, accent, 0.65f), look.body, 1.7f);
-	look.accent = theme::ensure_contrast(accent, look.body, 2.2f);
-	look.highlight = theme::with_alpha(accent, 140);
+	look.body = theme::mix(look.body, accent, 0.20f);
+	look.panel = theme::mix(look.panel, accent, 0.30f);
+	look.front = theme::mix(look.front, accent, 0.25f);
+	look.border = theme::ensure_contrast(theme::mix(look.border, accent, 0.82f), look.body, 1.8f);
+	look.accent = theme::ensure_contrast(accent, look.body, 2.4f);
+	look.highlight = theme::with_alpha(accent, 190);
 	look.text = theme::ensure_contrast(look.text, look.body, 4.5f);
-	look.label = theme::mix(look.label, accent, 0.25f);
+	look.label = theme::mix(look.label, accent, 0.33f);
 	look.label_text = theme::ensure_contrast(look.label_text, look.label, 4.5f);
 	return look;
 }

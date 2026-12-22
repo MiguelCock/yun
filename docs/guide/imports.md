@@ -31,8 +31,10 @@ through four states:
 Related arrows for the selected, focused, or hovered card render above
 neighboring cards and folder fronts in **Related** and **All** modes, so a
 selected document's connections stay visible even when another card overlaps
-their route. The button uses a muted, accent, or warning tint (All and All on
-top share the warning tint). The same
+their route. Cards connected to the active card also receive a contrasting
+import-colored outline so endpoints are visible at a glance. The button uses a
+muted, accent, or warning tint (All and All on top share the warning tint). The
+same
 states map onto the `arrows.enabled`, `arrows.related_only`, and
 `arrows.draw_on_top` settings, so they persist across restarts. Closed cards
 use their effective closed bounds for arrow endpoints.

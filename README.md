@@ -92,19 +92,21 @@ More clips — editing, search, console, and top-bar chrome — are in the
   free-camera crosshair, and grid/deck/fan card layouts. Opening or closing a
   card leaves the rest of the project in place; folders keep compact bodies with
   file counts; the deck cascades diagonally. Right-click cards or folders to
-  assign preset color tags (Red, Orange, Yellow, Green, Teal, Blue, Purple,
-  Pink, or None) that tint bodies, titles, borders, and accents without changing
-  the active theme. A docked Explorer tree (`Ctrl+Shift+E` or the top-bar
-  Explorer action) mirrors folders and files beside the canvas with expand/
-  collapse, click/Enter jumps, keyboard navigation, color/dirty dots, and
-  persisted expansion. Multi-select cards with
+  pick preset color tags (Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink,
+  or None) from a compact horizontal swatch row; tags tint card titles, borders,
+  and accents without changing card backgrounds or the active theme, and tint
+  folder bodies/surfaces. A docked Explorer tree (`Ctrl+Shift+E` or the top-bar
+  Explorer action) mirrors folders and files beside the canvas with shared
+  folder open/closed state, click/Enter jumps, keyboard navigation, color/dirty
+  dots, and persisted expansion. Multi-select cards with
   `Shift`/`Ctrl`+click or right-drag marquee, then drag the group together or
   drop it onto a folder (including empty folders, or out to root) to move files
   with target highlight/label feedback; card context menus add **Move to Root**
   and **Move to Parent Folder**.
 - **Project** — folder clusters mirror disk folders; drag cards between folders
-  to move files; workspace layout, camera, color tags, Explorer expansion, and
-  folded lines persist in `.yun/workspace.json` (version 6 with older
+  to move files; workspace layout, camera, color tags, folder open/closed state
+  (shared by the canvas and Explorer), and folded lines persist in
+  `.yun/workspace.json` (version 6 with older
   workspace migration).
 - **Editor** — piece-table buffers, undo/redo, line numbers, UTF-8 input,
   in-file find/replace, auto-pairs, line/block operations, Markdown preview,
@@ -123,8 +125,8 @@ More clips — editing, search, console, and top-bar chrome — are in the
   languages (including C3, Odin, Go, Rust, Python, JS/TS/TSX, PHP, Java/Kotlin/
   Scala/C#, HTML/CSS/SCSS/Sass/Less, Lua, Ruby, R, Julia, Haskell, Dart, and
   more), orthogonal file-to-file arrows, selected/focused arrows rendered above
-  neighboring cards, related-only display, minimum-zoom threshold, and external
-  imports in Connections. See [docs/imports.md](docs/imports.md).
+  neighboring cards with connected cards outlined, related-only display,
+  minimum-zoom threshold, and external imports in Connections. See [docs/imports.md](docs/imports.md).
 - **Git** — status, stage/unstage, commit/amend, inline and side-by-side diffs,
   hunk staging, branches, fetch/pull/push/sync, conflict resolution, and history.
 - **Console** — persistent interactive PTY terminal (ConPTY on Windows) with

@@ -1,6 +1,7 @@
 module yun::imports;
 
 import raylib6::rl;
+import std::core::mem::alloc;
 import std::math;
 import yun::card;
 import yun::language;
@@ -273,6 +274,13 @@ fn bool edge_related(ImportEdge* edge, int active)
 	return active >= 0 && (edge.source_card == active || edge.target_card == active);
 }
 
+fn bool edge_connects_card(ImportEdge* edge, int active, int card)
+{
+	return active >= 0 && card >= 0 && card != active
+		&& ((edge.source_card == active && edge.target_card == card)
+			|| (edge.target_card == active && edge.source_card == card));
+}
+
 fn bool edge_visible(project::Project* project, ImportEdge* edge, Rect visible)
 {
 	if (edge.source_card < 0 || edge.source_card >= (int)project.cards.len()) return false;
@@ -408,6 +416,40 @@ fn void draw_edge(
 fn void ImportIndex.clear_hover(&self)
 {
 	self.hover.valid = false;
+}
+
+fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, RLCamera2D camera)
+{
+	if (mode() == ArrowMode.OFF) return;
+	if (camera.zoom < g_import_settings.min_zoom) return;
+	int active = edge_active_card(project);
+	if (active < 0 || project.cards.len() == 0) return;
+	self.ensure_edges(project);
+	if (self.edges.len() == 0) return;
+	Rect visible = project::expand_rect(project::visible_world_rect(camera), 64.0f);
+	@pool()
+	{
+		bool[] connected = alloc::new_array(tmem, bool, (sz)project.cards.len());
+		for (sz i = 0; i < self.edges.len(); i++)
+		{
+			ImportEdge* edge = self.edges.get_ref(i);
+			if (!edge_related(edge, active)) continue;
+			int other = edge.source_card == active ? edge.target_card : edge.source_card;
+			if (other >= 0 && other < (int)project.cards.len() && other != active) connected[(sz)other] = true;
+		}
+		float zoom     = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+		float inner    = card::screen_thickness(ui::pxf(2.0f), zoom);
+		float outer    = card::screen_thickness(ui::pxf(3.5f), zoom);
+		RLColor accent = theme::current().import_solid;
+		for (sz i = 0; i < project.cards.len(); i++)
+		{
+			if (!connected[i] || (int)i == active || !project.card_visible((int)i)) continue;
+			Rect r = project.cards[i].effective_rect();
+			if (!project::rect_intersects(r, visible)) continue;
+			float radius = ui::style_card_radius() / zoom;
+			ui::rect_contrast_ring(r, radius, inner, outer, accent);
+		}
+	};
 }
 
 fn bool ImportIndex.hit_test(&self, project::Project* project, RLCamera2D camera, RLVector2 world)

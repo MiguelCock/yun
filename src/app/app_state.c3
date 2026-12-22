@@ -97,6 +97,7 @@ struct App
 	context::ContextTarget context_target;
 	RLVector2 context_world;
 	int context_offset;
+	int context_color;
 	int pending_rename_card;
 	int pending_delete_card;
 	usz* pending_rename_offset;
@@ -302,6 +303,7 @@ fn void init_app(Shell* s)
 		.context_target = context::ContextTarget.CANVAS,
 		.context_world = { 0.0f, 0.0f },
 		.context_offset = -1,
+		.context_color = 0,
 		.pending_rename_card = -1,
 		.pending_delete_card = -1,
 		.pending_rename_offset = &s.pending_rename_offset,

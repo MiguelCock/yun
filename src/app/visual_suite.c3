@@ -933,7 +933,6 @@ fn void visual_suite_reset_baseline(App* app)
 		project.folders[i].collapsed = false;
 		project.folders[i].color = card::ColorTag.NONE;
 	}
-	project.clear_explorer_collapsed();
 	if (app.explorer)
 	{
 		app.explorer.open = false;

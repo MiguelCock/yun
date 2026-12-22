@@ -46,7 +46,8 @@ above cards. Arrow endpoints use closed-card effective bounds.
 Nothing outside the project is indexed, so standard-library and third-party
 specifiers never resolve and stay external. Related arrows for the selected,
 focused, or hovered card draw in a second pass above neighboring cards/folder
-fronts; all-on-top mode keeps the original all-above layer.
+fronts, and cards connected to that active card get a contrasting outline in
+the import accent; all-on-top mode keeps the original all-above layer.
 
 ## Per-language resolution
 
@@ -163,8 +164,9 @@ The `arrows` section of the settings/config controls rendering and scanning:
 
 Related arrows for the selected/focused/hovered card render above neighboring
 cards and folder fronts unless **All on top** is active; all other arrows draw
-below cards. Arrows remain visible down to `min_zoom` (default `0.05`, or 5%
-zoom) and labels appear at 50% zoom or closer.
+below cards. Connected cards are outlined in the import accent while arrows are
+shown, and arrows remain visible down to `min_zoom` (default `0.05`, or 5% zoom)
+with labels at 50% zoom or closer.
 
 Arrows are routed as Manhattan paths: they leave a card edge horizontally or
 vertically, turn at 90-degree corners with rounded joins, and enter the target

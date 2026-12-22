@@ -14,12 +14,11 @@ fn style::CardLook card_look_for_color(ColorTag color)
 	style::CardLook look = style::card_look();
 	if (color == ColorTag.NONE) return look;
 	RLColor accent = color_tag_color(color);
-	look.body = theme::mix(look.body, accent, 0.17f);
-	look.title = theme::mix(look.title, accent, 0.24f);
-	look.cover_bg = theme::mix(look.cover_bg, accent, 0.12f);
-	look.border = theme::ensure_contrast(theme::mix(look.border, accent, 0.65f), look.body, 1.8f);
-	look.ornament = theme::ensure_contrast(accent, look.body, 2.2f);
-	look.ornament_soft = theme::with_alpha(accent, 120);
+	look.title = theme::mix(look.title, accent, 0.42f);
+	look.text = theme::ensure_contrast(look.text, look.title, 4.5f);
+	look.border = theme::ensure_contrast(theme::mix(look.border, accent, 0.85f), look.body, 2.0f);
+	look.ornament = theme::ensure_contrast(accent, look.body, 2.4f);
+	look.ornament_soft = theme::with_alpha(accent, 150);
 	return look;
 }
 
