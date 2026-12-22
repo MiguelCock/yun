@@ -243,6 +243,7 @@ struct Shell
 	RLVector2 mouse;
 	RLVector2 world;
 	bool over_top;
+	bool panel_key_consumed;
 	bool font_wheel;
 }
 

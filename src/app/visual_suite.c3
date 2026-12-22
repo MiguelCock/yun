@@ -12,6 +12,7 @@ import yun::ai;
 import yun::canvas;
 import yun::card;
 import yun::commands;
+import yun::connections;
 import yun::console;
 import yun::find;
 import yun::findbar;
@@ -2280,6 +2281,10 @@ fn void visual_suite_tick(App* app, project::Project* project)
 		return;
 	}
 	if (g_visual.state == 7 && g_visual.settle == 0) visual_sort_symbols(app);
+	if (g_visual.state == 8 && g_visual.settle == 0)
+	{
+		(void)app.connections.enter_detail_list(project, app.symbols);
+	}
 	g_visual.settle++;
 	if (g_visual.settle < VISUAL_SETTLE_FRAMES) return;
 	if (!visual_suite_capture(app, project))

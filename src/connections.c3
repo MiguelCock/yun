@@ -33,6 +33,12 @@ enum ConnectionRowKind : int
 	MODULE,
 }
 
+enum ConnectionFocusLevel : int
+{
+	MODULES,
+	DETAIL,
+}
+
 struct ConnectionMember
 {
 	bool incoming;
@@ -75,6 +81,16 @@ struct ConnectionHit
 	String path;
 	usz line;
 	usz column;
+	int detail_row;
+}
+
+struct ConnectionDetailRow
+{
+	sz symbol_index;
+	sz usage_index;
+	String path;
+	usz line;
+	usz column;
 }
 
 struct Connections
@@ -82,6 +98,7 @@ struct Connections
 	Allocator allocator;
 	bool open;
 	bool focused;
+	ConnectionFocusLevel focus_level;
 	int scroll;
 	int selected;
 	int hover;
@@ -95,13 +112,19 @@ struct Connections
 	usz last_files;
 	usz last_received;
 	usz last_symbols_received;
+	int last_index_revision;
+	int last_symbols_revision;
 	bool last_symbols_scanning;
 	connection_details::Details details;
+	List{ConnectionDetailRow} detail_rows;
 	int detail_row;
-	int detail_scroll;
+	int detail_selected;
+	int detail_hover;
+	float detail_scroll;
 	List{ConnectionHit} hits;
 	bool detail_dirty;
 	usz detail_received;
+	int detail_symbols_revision;
 	usz detail_length;
 	bool select_resolved;
 	List{SnippetCacheEntry} snippet_cache;
@@ -112,17 +135,22 @@ fn void Connections.init(&self, Allocator allocator)
 	self.allocator = allocator;
 	self.open = false;
 	self.focused = false;
+	self.focus_level = ConnectionFocusLevel.MODULES;
 	self.scroll = 0;
 	self.selected = -1;
 	self.hover = -1;
 	self.rows.init(allocator);
 	self.active_label = "";
 	self.details.init(allocator);
+	self.detail_rows.init(allocator);
 	self.hits.init(allocator);
 	self.detail_row = -1;
-	self.detail_scroll = 0;
+	self.detail_selected = -1;
+	self.detail_hover = -1;
+	self.detail_scroll = 0.0f;
 	self.detail_dirty = true;
 	self.detail_received = 0;
+	self.detail_symbols_revision = -1;
 	self.detail_length = 0;
 	self.select_resolved = false;
 	self.snippet_cache.init(allocator);
@@ -133,6 +161,8 @@ fn void Connections.init(&self, Allocator allocator)
 	self.last_files = 0;
 	self.last_received = 0;
 	self.last_symbols_received = 0;
+	self.last_index_revision = -1;
+	self.last_symbols_revision = -1;
 	self.last_symbols_scanning = false;
 }
 
@@ -166,6 +196,7 @@ fn void Connections.destroy(&self)
 	self.clear_rows();
 	self.rows.free();
 	self.details.destroy(self.allocator);
+	self.detail_rows.free();
 	self.hits.free();
 	if (self.active_label.len) self.active_label.free(self.allocator);
 	self.active_label = "";
@@ -175,6 +206,7 @@ fn void Connections.show(&self)
 {
 	self.open = true;
 	self.focused = true;
+	self.focus_level = ConnectionFocusLevel.MODULES;
 	self.select_resolved = true;
 	self.refresh_pending();
 }
@@ -184,6 +216,8 @@ fn void Connections.close(&self)
 	self.open = false;
 	self.focused = false;
 	self.hover = -1;
+	self.focus_level = ConnectionFocusLevel.MODULES;
+	self.detail_hover = -1;
 }
 
 fn void Connections.refresh_pending(&self)
@@ -192,6 +226,8 @@ fn void Connections.refresh_pending(&self)
 	self.last_files = 0;
 	self.last_received = 0;
 	self.last_symbols_received = 0;
+	self.last_index_revision = -1;
+	self.last_symbols_revision = -1;
 	self.last_symbols_scanning = false;
 }
 
@@ -745,7 +781,9 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 		&& self.last_hover_ref == index.hover.ref_index
 		&& self.last_files == (usz)index.files.len()
 		&& self.last_received == index.received
+		&& self.last_index_revision == index.revision
 		&& self.last_symbols_received == symbols.received
+		&& self.last_symbols_revision == symbols.revision
 		&& self.last_symbols_scanning == symbols.scanning) return;
 
 	self.last_focus = focus;
@@ -754,7 +792,9 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 	self.last_hover_ref = index.hover.ref_index;
 	self.last_files = (usz)index.files.len();
 	self.last_received = index.received;
+	self.last_index_revision = index.revision;
 	self.last_symbols_received = symbols.received;
+	self.last_symbols_revision = symbols.revision;
 	self.last_symbols_scanning = symbols.scanning;
 
 	String selected_title  = "";
@@ -768,12 +808,14 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 
 	self.clear_rows();
 	self.details.clear(self.allocator);
+	self.detail_rows.clear();
 	self.hits.clear();
 	self.clear_snippet_cache();
 	self.detail_row = -1;
-	self.detail_scroll = 0;
+	self.detail_hover = -1;
 	self.detail_dirty = true;
 	self.detail_received = 0;
+	self.detail_symbols_revision = -1;
 	self.detail_length = 0;
 
 	String active_path = "";
@@ -868,6 +910,9 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 		if (selected_title.len) selected_title.free(self.allocator);
 		self.selected = -1;
 		self.scroll = 0;
+		self.detail_selected = -1;
+		self.detail_hover = -1;
+		self.detail_scroll = 0.0f;
 		self.select_resolved = false;
 		return;
 	}
@@ -884,7 +929,19 @@ fn void Connections.refresh(&self, project::Project* project, imports::ImportInd
 		}
 	}
 	if (next_selected < 0) next_selected = self.first_module_row();
+	bool same_module = false;
+	if (!self.select_resolved && next_selected >= 0 && selected_title.len > 0)
+	{
+		ConnectionRow chosen = self.rows.get((sz)next_selected);
+		same_module = chosen.incoming == selected_incoming && chosen.title.compare_to(selected_title) == 0;
+	}
 	self.selected = next_selected;
+	if (!same_module)
+	{
+		self.detail_selected = -1;
+		self.detail_hover = -1;
+		self.detail_scroll = 0.0f;
+	}
 	if (selected_title.len) selected_title.free(self.allocator);
 	self.select_resolved = false;
 	self.clamp_scroll();
@@ -958,6 +1015,125 @@ fn usz Connections.member_buffer_length(&self, project::Project* project)
 	return length;
 }
 
+fn float Connections.detail_available_height(&self)
+{
+	float scale       = ui::scale();
+	Rect panel        = self.panel_rect();
+	Rect body         = ui::panel_body_rect(panel, HEADER_HEIGHT * scale);
+	float detail_top  = body.y + (float)ui::px(8);
+	float detail_h    = panel.y + panel.height - detail_top - (float)ui::px(8);
+	float card_bottom = (detail_top - 4.0f) + (detail_h + 8.0f);
+	float content_top = detail_top + (float)ui::px(4) + (float)ui::px(44);
+	return card_bottom - content_top - (float)ui::px(8);
+}
+
+fn float Connections.detail_content_height(&self, float scale)
+{
+	float height = 0.0f;
+	for (sz i = 0; i < self.details.symbols.len(); i++)
+	{
+		connection_details::DetailSymbol symbol = self.details.symbols.get(i);
+		if (!symbol.module_fallback) height += DETAIL_ROW * scale;
+		height += (float)symbol.usages.len() * USAGE_ROW * scale;
+	}
+	return height;
+}
+
+fn float Connections.detail_row_top(&self, int row_index, float scale)
+{
+	if (row_index <= 0) return 0.0f;
+	float y       = 0.0f;
+	int row_count = 0;
+	for (sz i = 0; i < self.details.symbols.len(); i++)
+	{
+		connection_details::DetailSymbol symbol = self.details.symbols.get(i);
+		if (!symbol.module_fallback) y += DETAIL_ROW * scale;
+		for (sz u = 0; u < symbol.usages.len(); u++)
+		{
+			if (row_count == row_index) return y;
+			y += USAGE_ROW * scale;
+			row_count++;
+		}
+	}
+	return y;
+}
+
+fn void Connections.clamp_detail_scroll(&self)
+{
+	float scale     = ui::scale();
+	float available = self.detail_available_height();
+	float content   = self.detail_content_height(scale);
+	float unit      = USAGE_ROW * scale;
+	float max       = available > 0.0f && content > available && unit > 0.0f ? (content - available) / unit : 0.0f;
+	if (self.detail_scroll < 0.0f) self.detail_scroll = 0.0f;
+	if (self.detail_scroll > max) self.detail_scroll = max;
+}
+
+fn void Connections.reveal_detail_selected(&self)
+{
+	if (self.detail_selected < 0 || self.detail_selected >= (int)self.detail_rows.len()) return;
+	float scale     = ui::scale();
+	float available = self.detail_available_height();
+	if (available <= 0.0f)
+	{
+		self.detail_scroll = 0.0f;
+		return;
+	}
+	float unit     = USAGE_ROW * scale;
+	float top      = self.detail_row_top(self.detail_selected, scale);
+	float bottom   = top + unit;
+	float view_top = self.detail_scroll * unit;
+	if (top < view_top)
+	{
+		self.detail_scroll = unit > 0.0f ? top / unit : 0.0f;
+	}
+	else if (bottom > view_top + available)
+	{
+		self.detail_scroll = unit > 0.0f ? (bottom - available) / unit : 0.0f;
+	}
+	self.clamp_detail_scroll();
+}
+
+fn int Connections.detail_visible_rows(&self)
+{
+	float scale     = ui::scale();
+	float available = self.detail_available_height();
+	float unit      = USAGE_ROW * scale;
+	if (available <= 0.0f || unit <= 0.0f) return 1;
+	int rows = (int)(available / unit);
+	return rows > 0 ? rows : 1;
+}
+
+fn void Connections.rebuild_detail_rows(&self)
+{
+	self.detail_rows.clear();
+	for (sz s = 0; s < self.details.symbols.len(); s++)
+	{
+		connection_details::DetailSymbol symbol = self.details.symbols.get(s);
+		for (sz u = 0; u < symbol.usages.len(); u++)
+		{
+			connection_details::DetailUsage usage = symbol.usages.get(u);
+			String path                           = usage.source_path.len > 0
+				? usage.source_path
+				: (symbol.has_target ? symbol.target_path : "");
+			self.detail_rows.push(
+				{
+					.symbol_index = s,
+					.usage_index = u,
+					.path = path,
+					.line = usage.line,
+					.column = usage.column,
+				}
+			);
+		}
+	}
+	if (self.detail_selected >= (int)self.detail_rows.len()) self.detail_selected = (int)self.detail_rows.len() - 1;
+	if (self.detail_selected < 0 && self.focus_level == ConnectionFocusLevel.DETAIL && self.detail_rows.len() > 0)
+	{
+		self.detail_selected = 0;
+	}
+}
+
 fn void Connections.ensure_details(&self, project::Project* project, symbols::Symbols* symbols)
 {
 	if (!self.open || !self.selected_valid())
@@ -965,24 +1141,31 @@ fn void Connections.ensure_details(&self, project::Project* project, symbols::Sy
 		if (self.detail_row != -1)
 		{
 			self.details.clear(self.allocator);
+			self.detail_rows.clear();
 			self.hits.clear();
 			self.clear_snippet_cache();
 			self.detail_row = -1;
+			self.detail_selected = -1;
+			self.detail_hover = -1;
+			self.detail_scroll = 0.0f;
 		}
 		return;
 	}
 	usz length = self.member_buffer_length(project);
 	if (!self.detail_dirty && self.detail_row == self.selected && self.detail_length == length
-		&& self.detail_received == symbols.received) return;
+		&& self.detail_received == symbols.received
+		&& self.detail_symbols_revision == symbols.revision) return;
 	symbols.ensure_index(project);
 	self.details.clear(self.allocator);
+	self.detail_rows.clear();
 	self.hits.clear();
 	self.clear_snippet_cache();
 	self.detail_row = self.selected;
-	self.detail_scroll = 0;
+	self.detail_hover = -1;
 	self.detail_dirty = false;
 	self.detail_length = length;
 	self.detail_received = symbols.received;
+	self.detail_symbols_revision = symbols.revision;
 	ConnectionRow row = self.rows.get((sz)self.selected);
 	for (sz i = 0; i < row.members.len(); i++)
 	{
@@ -1002,32 +1185,66 @@ fn void Connections.ensure_details(&self, project::Project* project, symbols::Sy
 		self.details.merge_from(self.allocator, &one);
 		one.destroy(self.allocator);
 	}
+	self.rebuild_detail_rows();
+	self.clamp_detail_scroll();
 }
 
 fn ConnectionTarget Connections.target_for_selected(&self, project::Project* project, symbols::Symbols* symbols)
 {
-	ConnectionTarget target = { .valid = false };
-	if (!self.open || !self.selected_valid()) return target;
+	ConnectionTarget result = { .valid = false };
+	if (!self.open || !self.selected_valid()) return result;
 	self.ensure_details(project, symbols);
 	for (sz i = 0; i < self.details.symbols.len(); i++)
 	{
 		connection_details::DetailSymbol symbol = self.details.symbols.get(i);
 		if (symbol.usages.len() == 0) continue;
 		connection_details::DetailUsage usage = symbol.usages.get(0);
-		target.valid = true;
-		target.path = usage.source_path.len > 0 ? usage.source_path : symbol.target_path;
-		target.line = usage.line;
-		target.column = usage.column;
-		return target;
+		result.valid = true;
+		result.path = usage.source_path.len > 0 ? usage.source_path : symbol.target_path;
+		result.line = usage.line;
+		result.column = usage.column;
+		return result;
 	}
 	ConnectionRow row = self.rows.get((sz)self.selected);
-	if (row.members.len() == 0) return target;
+	if (row.members.len() == 0) return result;
 	ConnectionMember member = row.members.get(0);
-	target.valid = true;
-	target.path = member.path;
-	target.line = member.line;
-	target.column = member.column;
-	return target;
+	result.valid = true;
+	result.path = member.path;
+	result.line = member.line;
+	result.column = member.column;
+	return result;
+}
+
+fn ConnectionTarget Connections.detail_target_for_row(&self, int row_index)
+{
+	ConnectionTarget result = { .valid = false };
+	if (row_index < 0 || row_index >= (int)self.detail_rows.len()) return result;
+	ConnectionDetailRow row = self.detail_rows.get((sz)row_index);
+	if (row.path.len == 0) return result;
+	result.valid = true;
+	result.path = row.path;
+	result.line = row.line;
+	result.column = row.column;
+	return result;
+}
+
+fn ConnectionTarget Connections.enter_detail_list(&self, project::Project* project, symbols::Symbols* symbols)
+{
+	ConnectionTarget result = { .valid = false };
+	self.ensure_details(project, symbols);
+	if (self.detail_rows.len() == 0)
+	{
+		result = self.target_for_selected(project, symbols);
+		if (result.valid) self.focused = false;
+		return result;
+	}
+	self.focus_level = ConnectionFocusLevel.DETAIL;
+	if (self.detail_selected < 0 || self.detail_selected >= (int)self.detail_rows.len())
+	{
+		self.detail_selected = 0;
+	}
+	self.reveal_detail_selected();
+	return result;
 }
 
 fn void Connections.select_row(&self, int row, bool reveal, project::Project* project, symbols::Symbols* symbols)
@@ -1038,7 +1255,11 @@ fn void Connections.select_row(&self, int row, bool reveal, project::Project* pr
 	{
 		self.selected = row;
 		self.detail_dirty = true;
+		self.detail_selected = -1;
+		self.detail_hover = -1;
+		self.detail_scroll = 0.0f;
 	}
+	self.focus_level = ConnectionFocusLevel.MODULES;
 	self.ensure_details(project, symbols);
 	if (reveal) self.reveal_selected();
 }
@@ -1074,6 +1295,23 @@ fn void Connections.move_selection(&self, int delta, project::Project* project, 
 	if (found >= 0) self.select_row(found, true, project, symbols);
 }
 
+fn void Connections.move_detail_selection(&self, int delta)
+{
+	int count = (int)self.detail_rows.len();
+	if (count == 0)
+	{
+		self.detail_selected = -1;
+		return;
+	}
+	int current = self.detail_selected;
+	if (current < 0 || current >= count) current = delta >= 0 ? 0 : count - 1;
+	int next = current + delta;
+	if (next < 0) next = 0;
+	if (next >= count) next = count - 1;
+	self.detail_selected = next;
+	self.reveal_detail_selected();
+}
+
 fn ConnectionTarget Connections.handle_keys(
 	&self,
 	project::Project* project,
@@ -1085,6 +1323,50 @@ fn ConnectionTarget Connections.handle_keys(
 	if (!self.open || !self.focused) return target;
 	self.refresh(project, index, symbols);
 	self.ensure_details(project, symbols);
+	if (self.focus_level == ConnectionFocusLevel.DETAIL)
+	{
+		if (input::key_pressed(rl::RLKeyboardKey.ESCAPE) || input::key_pressed(rl::RLKeyboardKey.LEFT))
+		{
+			self.focus_level = ConnectionFocusLevel.MODULES;
+			self.detail_hover = -1;
+			return target;
+		}
+		if (input::key_pressed_repeat(rl::RLKeyboardKey.UP))
+		{
+			self.move_detail_selection(-1);
+		}
+		else if (input::key_pressed_repeat(rl::RLKeyboardKey.DOWN))
+		{
+			self.move_detail_selection(1);
+		}
+		else if (input::key_pressed(rl::RLKeyboardKey.PAGE_UP))
+		{
+			self.move_detail_selection(-self.detail_visible_rows());
+		}
+		else if (input::key_pressed(rl::RLKeyboardKey.PAGE_DOWN))
+		{
+			self.move_detail_selection(self.detail_visible_rows());
+		}
+		else if (input::key_pressed(rl::RLKeyboardKey.HOME))
+		{
+			self.move_detail_selection(-(int)self.detail_rows.len());
+		}
+		else if (input::key_pressed(rl::RLKeyboardKey.END))
+		{
+			self.move_detail_selection((int)self.detail_rows.len());
+		}
+		else if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
+		{
+			ConnectionTarget result = self.detail_target_for_row(self.detail_selected);
+			if (result.valid)
+			{
+				self.focused = false;
+				self.detail_hover = -1;
+			}
+			return result;
+		}
+		return target;
+	}
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		self.close();
@@ -1114,11 +1396,11 @@ fn ConnectionTarget Connections.handle_keys(
 	{
 		self.move_selection((int)self.rows.len(), project, symbols);
 	}
-	else if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	else if (input::key_pressed(
+		rl::RLKeyboardKey.RIGHT
+	) || input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 	{
-		ConnectionTarget result = self.target_for_selected(project, symbols);
-		if (result.valid) self.focused = false;
-		return result;
+		return self.enter_detail_list(project, symbols);
 	}
 	return target;
 }
@@ -1135,20 +1417,33 @@ fn ConnectionTarget Connections.update_input(
 
 	self.refresh(project, index, symbols);
 	self.ensure_details(project, symbols);
-	RLVector2 mouse   = rl::get_mouse_position();
-	bool inside       = ui::pointer_in(self.panel_rect(), mouse);
+	Rect panel        = self.panel_rect();
+	float list_w      = LIST_WIDTH * ui::scale();
+	RLVector2 mouse   = input::mouse_position();
+	bool inside       = ui::pointer_in(panel, mouse);
 	bool left_pressed = input::mouse_button_pressed(rl::RLMouseButton.LEFT);
 	if (!inside)
 	{
 		self.hover = -1;
+		self.detail_hover = -1;
 		if (left_pressed) self.focused = false;
 		return target;
 	}
-	if (left_pressed) self.focused = true;
+	if (left_pressed)
+	{
+		self.focused = true;
+		if (mouse[0] > panel.x + list_w)
+		{
+			self.focus_level = ConnectionFocusLevel.DETAIL;
+			if (self.detail_selected < 0 && self.detail_rows.len() > 0) self.detail_selected = 0;
+		}
+		else
+		{
+			self.focus_level = ConnectionFocusLevel.MODULES;
+		}
+	}
 
-	Rect panel   = self.panel_rect();
-	float list_w = LIST_WIDTH * ui::scale();
-	float wheel  = rl::get_mouse_wheel_move();
+	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
 		int notches = (int)wheel;
@@ -1156,8 +1451,8 @@ fn ConnectionTarget Connections.update_input(
 		{
 			if (mouse[0] > panel.x + list_w)
 			{
-				self.detail_scroll -= notches * 3;
-				if (self.detail_scroll < 0) self.detail_scroll = 0;
+				self.detail_scroll -= (float)notches * 3.0f;
+				self.clamp_detail_scroll();
 			}
 			else
 			{
@@ -1167,22 +1462,36 @@ fn ConnectionTarget Connections.update_input(
 			}
 		}
 	}
+	int hovered_detail = -1;
+	bool over_hit      =  false;
 	for (sz i = 0; i < self.hits.len(); i++)
 	{
 		ConnectionHit hit = self.hits.get(i);
 		if (!ui::pointer_in(hit.rect, mouse)) continue;
+		over_hit = true;
+		hovered_detail = hit.detail_row;
 		if (left_pressed)
 		{
-			target.valid = true;
-			target.path = hit.path;
-			target.line = hit.line;
-			target.column = hit.column;
-			self.focused = false;
-			return target;
+			if (hit.detail_row >= 0)
+			{
+				self.detail_selected = hit.detail_row;
+				self.focus_level = ConnectionFocusLevel.DETAIL;
+			}
+			if (hit.path.len > 0)
+			{
+				target.valid = true;
+				target.path = hit.path;
+				target.line = hit.line;
+				target.column = hit.column;
+				self.focused = false;
+				self.detail_hover = -1;
+				return target;
+			}
 		}
 		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 		break;
 	}
+	self.detail_hover = over_hit ? hovered_detail : -1;
 
 	int row = self.row_at(mouse);
 	if (row >= 0 && self.rows.get((sz)row).kind != ConnectionRowKind.MODULE) row = -1;
@@ -1191,11 +1500,10 @@ fn ConnectionTarget Connections.update_input(
 	if (left_pressed && row >= 0)
 	{
 		self.select_row(row, false, project, symbols);
-		target = self.target_for_selected(project, symbols);
-		if (target.valid) self.focused = false;
-		return target;
+		self.focus_level = ConnectionFocusLevel.MODULES;
 	}
 	self.clamp_scroll();
+	self.clamp_detail_scroll();
 	return target;
 }
 
@@ -1461,6 +1769,10 @@ fn void Connections.draw(
 		if (row_index == self.selected)
 		{
 			RLColor border = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
+			if (self.focused && self.focus_level == ConnectionFocusLevel.DETAIL)
+			{
+				border = theme::mix(border, t.panel_border, 0.45f);
+			}
 			ui::rounded_rect_lines(
 				{
 					.x = row_rect.x + 3.0f,
@@ -1530,9 +1842,10 @@ fn void Connections.draw(
 		.height = detail_h + 8.0f,
 	};
 	float card_radius    = card.width > 0.0f ? ui::row_radius() : 0.0f;
-	float shadow_dx      = self.focused ? 4.0f : 3.0f;
-	float shadow_dy      = self.focused ? 5.0f : 4.0f;
-	RLColor shadow_color = theme::with_alpha(t.shadow, self.focused ? 195 : 150);
+	bool detail_active   = self.focused && self.focus_level == ConnectionFocusLevel.DETAIL;
+	float shadow_dx      = detail_active ? 4.0f : 3.0f;
+	float shadow_dy      = detail_active ? 5.0f : 4.0f;
+	RLColor shadow_color = theme::with_alpha(t.shadow, detail_active ? 195 : 150);
 	ui::rounded_rect(
 		{ .x = card.x + shadow_dx, .y = card.y + shadow_dy, .width = card.width, .height = card.height },
 		card_radius,
@@ -1541,8 +1854,8 @@ fn void Connections.draw(
 	RLColor card_fill = theme::mix(t.panel_bg_alt, t.panel_bg, 0.35f);
 	ui::rounded_rect(card, card_radius, card_fill);
 	RLColor focus_color = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
-	RLColor card_border = self.focused ? focus_color : theme::mix(focus_color, t.panel_border, 0.55f);
-	ui::rounded_rect_lines(card, card_radius, self.focused ? 1.8f : 1.3f, card_border);
+	RLColor card_border = detail_active ? focus_color : theme::mix(focus_color, t.panel_border, 0.55f);
+	ui::rounded_rect_lines(card, card_radius, detail_active ? 1.8f : 1.3f, card_border);
 	rl::draw_rectangle_rec(
 		{
 			.x = card.x + 3.0f,
@@ -1620,142 +1933,173 @@ fn void Connections.draw(
 		return;
 	}
 
-	float content_h = 0.0f;
-	for (sz i = 0; i < self.details.symbols.len(); i++)
-	{
-		connection_details::DetailSymbol symbol = self.details.symbols.get(i);
-		content_h += DETAIL_ROW * scale;
-		content_h += (float)symbol.usages.len() * USAGE_ROW * scale;
-	}
-	int max_detail_scroll = (int)((content_h - available_h) / (USAGE_ROW * scale));
-	if (max_detail_scroll < 0) max_detail_scroll = 0;
-	if (self.detail_scroll < 0) self.detail_scroll = 0;
-	if (self.detail_scroll > max_detail_scroll) self.detail_scroll = max_detail_scroll;
-
+	self.clamp_detail_scroll();
+	float content_h                   = self.detail_content_height(scale);
+	ui::ListRowStyle detail_row_style = ui::list_row_style();
 	rl::begin_scissor_mode((int)detail_x, (int)content_top, (int)inner_w, (int)available_h);
-	float y = content_top - (float)self.detail_scroll * USAGE_ROW * scale;
+	float y              = content_top - self.detail_scroll * USAGE_ROW * scale;
+	int detail_row_index = 0;
 	for (sz i = 0; i < self.details.symbols.len(); i++)
 	{
 		connection_details::DetailSymbol symbol = self.details.symbols.get(i);
-		Rect def_rect = {
-			.x = detail_x,
-			.y = y,
-			.width = inner_w - (float)ui::px(4),
-			.height = DETAIL_ROW * scale,
-		};
-		if (y + DETAIL_ROW * scale >= content_top && y <= content_top + available_h)
+		if (!symbol.module_fallback)
 		{
-			@pool()
+			Rect def_rect = {
+				.x = detail_x,
+				.y = y,
+				.width = inner_w - (float)ui::px(4),
+				.height = DETAIL_ROW * scale,
+			};
+			if (y + DETAIL_ROW * scale >= content_top && y <= content_top + available_h)
 			{
-				String kind_text = string::format(tmem, "%s", symbol.kind);
-				ui::text_draw(
-					font,
-					kind_text,
-					detail_x + (float)ui::px(4),
-					y + (float)ui::px(5),
-					11.0f * text,
-					t.panel_dim
-				);
-				float kind_w   = ui::measure_text_ex(font, kind_text.zstr_tcopy(), 11.0f * text, 0.0f)[0];
-				String display = symbol.alias_name.len > 0
-					? string::format(tmem, "%s as %s", symbol.name, symbol.alias_name)
-					: symbol.name;
-				float name_x   = detail_x + (float)ui::px(8) + kind_w;
-				ui::text_draw(
-					font,
-					ui::elide_text(
-						font,
-						display,
-						15.0f * text,
-						math::max(0.0f, inner_w - (name_x - detail_x) - (float)ui::px(70))
-					),
-					name_x,
-					y + (float)ui::px(1),
-					15.0f * text,
-					accent_color
-				);
-				String where = symbol.has_target
-					? string::format(tmem, "%d:%d", (long)(symbol.line + 1), (long)(symbol.column + 1))
-					: "";
-				if (where.len > 0)
+				@pool()
 				{
-					float w = ui::measure_text_ex(font, where.zstr_tcopy(), 11.0f * text, 0.0f)[0];
+					String kind_text = string::format(tmem, "%s", symbol.kind);
 					ui::text_draw(
 						font,
-						where,
-						detail_x + inner_w - w - (float)ui::px(6),
+						kind_text,
+						detail_x + (float)ui::px(4),
 						y + (float)ui::px(5),
 						11.0f * text,
 						t.panel_dim
 					);
-				}
-			};
-			if (symbol.has_target && symbol.target_path.len > 0)
-			{
-				self.hits.push(
-					{ .rect = def_rect, .path = symbol.target_path, .line = symbol.line, .column = symbol.column }
-				);
-			}
-			y += DETAIL_ROW * scale;
-			for (sz u = 0; u < symbol.usages.len(); u++)
-			{
-				connection_details::DetailUsage usage = symbol.usages.get(u);
-				Rect usage_rect = {
-					.x = detail_x + (float)ui::px(8),
-					.y = y,
-					.width = inner_w - (float)ui::px(12),
-					.height = USAGE_ROW * scale,
-				};
-				if (y + USAGE_ROW * scale >= content_top && y <= content_top + available_h)
-				{
-					@pool()
+					float kind_w   = ui::measure_text_ex(font, kind_text.zstr_tcopy(), 11.0f * text, 0.0f)[0];
+					String display = symbol.alias_name.len > 0
+						? string::format(tmem, "%s as %s", symbol.name, symbol.alias_name)
+						: symbol.name;
+					float name_x   = detail_x + (float)ui::px(8) + kind_w;
+					ui::text_draw(
+						font,
+						ui::elide_text(
+							font,
+							display,
+							15.0f * text,
+							math::max(0.0f, inner_w - (name_x - detail_x) - (float)ui::px(70))
+						),
+						name_x,
+						y + (float)ui::px(1),
+						15.0f * text,
+						accent_color
+					);
+					String where = symbol.has_target
+						? string::format(tmem, "%d:%d", (long)(symbol.line + 1), (long)(symbol.column + 1))
+						: "";
+					if (where.len > 0)
 					{
-						String loc = string::format(tmem, "%d:%d", (long)(usage.line + 1), (long)(usage.column + 1));
+						float where_w = ui::measure_text_ex(font, where.zstr_tcopy(), 13.0f * text, 0.0f)[0];
 						ui::text_draw(
 							font,
-							loc,
-							detail_x + (float)ui::px(10),
+							where,
+							detail_x + inner_w - where_w - (float)ui::px(6),
 							y + (float)ui::px(4),
-							11.0f * text,
+							13.0f * text,
 							t.panel_dim
 						);
-						float loc_w             = ui::measure_text_ex(font, loc.zstr_tcopy(), 11.0f * text, 0.0f)[0];
-						String emphasis         = symbol.alias_name.len > 0 ? symbol.alias_name : symbol.name;
-						language::Language lang = usage.source_path.len > 0
-							? language::language_for_path(usage.source_path)
-							: language::Language.NONE;
-						float snippet_x         = detail_x + (float)ui::px(16) + loc_w;
-						draw_code_snippet(
-							font,
-							snippet_x,
-							y + (float)ui::px(3),
-							12.0f * text,
-							detail_x + inner_w - (float)ui::px(4) - snippet_x,
-							usage.preview,
-							self.snippet_spans(lang, usage.preview),
-							emphasis,
-							usage.token_offset,
-							usage.token_len,
-							accent_color,
-							t.panel_text
-						);
-					};
+					}
+				};
+				if (symbol.has_target && symbol.target_path.len > 0)
+				{
 					self.hits.push(
 						{
-							.rect = usage_rect,
-							.path = usage.source_path,
-							.line = usage.line,
-							.column = usage.column,
+							.rect = def_rect,
+							.path = symbol.target_path,
+							.line = symbol.line,
+							.column = symbol.column,
+							.detail_row = -1,
 						}
 					);
 				}
-				y += USAGE_ROW * scale;
 			}
-		}
-		else
-		{
 			y += DETAIL_ROW * scale;
-			y += (float)symbol.usages.len() * USAGE_ROW * scale;
+		}
+		for (sz u = 0; u < symbol.usages.len(); u++)
+		{
+			connection_details::DetailUsage usage = symbol.usages.get(u);
+			int current_detail_row                = detail_row_index;
+			detail_row_index++;
+			Rect usage_rect = {
+				.x = detail_x + (float)ui::px(4),
+				.y = y,
+				.width = inner_w - (float)ui::px(8),
+				.height = USAGE_ROW * scale,
+			};
+			if (y + USAGE_ROW * scale >= content_top && y <= content_top + available_h)
+			{
+				bool selected        = current_detail_row == self.detail_selected;
+				bool selected_active = selected && self.focused && self.focus_level == ConnectionFocusLevel.DETAIL;
+				bool hovered         = current_detail_row == self.detail_hover && !selected;
+				ui::ControlState detail_state = ui::control_state_from(
+					{ .hovered = hovered, .pressed = hovered && pressed, .selected = selected }
+				);
+				RLColor detail_fill = ui::list_row_fill(detail_state, detail_row_style);
+				if (detail_fill[3] != 0) ui::row(usage_rect, detail_fill);
+				if (selected)
+				{
+					RLColor row_border = selected_active ? focus_color : theme::mix(focus_color, t.panel_border, 0.55f);
+					ui::rounded_rect_lines(
+						{
+							.x = usage_rect.x + 1.0f,
+							.y = usage_rect.y + 2.0f,
+							.width = usage_rect.width - 2.0f,
+							.height = usage_rect.height - 4.0f,
+						},
+						ui::row_radius(),
+						1.5f,
+						row_border
+					);
+					rl::draw_rectangle_rec(
+						{
+							.x = usage_rect.x + 1.0f,
+							.y = usage_rect.y + 5.0f,
+							.width = 3.0f,
+							.height = usage_rect.height - 10.0f,
+						},
+						row_border
+					);
+				}
+				@pool()
+				{
+					String loc = string::format(tmem, "%d:%d", (long)(usage.line + 1), (long)(usage.column + 1));
+					ui::text_draw(
+						font,
+						loc,
+						detail_x + (float)ui::px(12),
+						y + (float)ui::px(3),
+						13.0f * text,
+						t.panel_dim
+					);
+					float loc_w             = ui::measure_text_ex(font, loc.zstr_tcopy(), 13.0f * text, 0.0f)[0];
+					String emphasis         = symbol.alias_name.len > 0 ? symbol.alias_name : symbol.name;
+					language::Language lang = usage.source_path.len > 0
+						? language::language_for_path(usage.source_path)
+						: language::Language.NONE;
+					float snippet_x         = detail_x + (float)ui::px(18) + loc_w;
+					draw_code_snippet(
+						font,
+						snippet_x,
+						y + (float)ui::px(3),
+						12.0f * text,
+						detail_x + inner_w - (float)ui::px(4) - snippet_x,
+						usage.preview,
+						self.snippet_spans(lang, usage.preview),
+						emphasis,
+						usage.token_offset,
+						usage.token_len,
+						accent_color,
+						t.panel_text
+					);
+				};
+				self.hits.push(
+					{
+						.rect = usage_rect,
+						.path = usage.source_path,
+						.line = usage.line,
+						.column = usage.column,
+						.detail_row = current_detail_row,
+					}
+				);
+			}
+			y += USAGE_ROW * scale;
 		}
 	}
 	rl::end_scissor_mode();
@@ -1771,7 +2115,7 @@ fn void Connections.draw(
 			track,
 			content_h / (USAGE_ROW * scale),
 			available_h / (USAGE_ROW * scale),
-			(float)self.detail_scroll,
+			self.detail_scroll,
 			false,
 			t.editor_scrollbar,
 			t.panel_dim,

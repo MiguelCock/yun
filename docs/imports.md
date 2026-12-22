@@ -73,13 +73,20 @@ shows its aggregated sources and what the import actually brings in:
   zero symbol/usage counts.
 - Usage snippets are colored with tree-sitter syntax highlighting and the
   matched reference token is emphasized in a larger accent color and size. The
-  selected right detail pane is framed with a shadow and border.
+  right detail pane is framed with a shadow and border, and the selected
+  reference row is framed while navigating it. Module-level fallback entries do
+  not repeat the module name as a separate symbol header; their references are
+  listed directly under the module title.
+- Module-qualified references are counted only when the qualifier is used as a
+  module/namespace (followed by `::`, `.`, `->`, or a path separator), so local
+  variables or parameters with the same name are not mistaken for imports.
 - Clicking a symbol jumps to its declaration in the target file; clicking a
-  usage jumps to that source line. Activating a connection row jumps to its
-  first usage when one exists, otherwise to the import statement. `Up`/`Down`/
-  `Page Up`/`Page Down`/`Home`/`End`/`Enter`/`Escape` work while the panel is
-  focused, and the mouse wheel scrolls the module list or detail pane without
-  snapping back to the selected row.
+  usage jumps to that source line. The keyboard walks the module list, `Enter`/
+  `Right` enters the reference list, `Enter` jumps to the selected reference,
+  and `Escape` steps back to the module list before closing the panel. Editor
+  input is suppressed while Connections is focused. The mouse wheel scrolls the
+  module list or detail pane without snapping back to the selected row. Open
+  panels refresh after source/import edits without needing to close and reopen.
 
 ## Per-language resolution
 

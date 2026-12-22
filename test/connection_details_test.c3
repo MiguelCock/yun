@@ -455,6 +455,7 @@ fn void test_external_module_usage_is_kept() @test
 		assert(c3_details.symbols.len() == 1);
 		assert(c3_details.symbols[0].name.compare_to("io") == 0);
 		assert(c3_details.symbols[0].kind.compare_to("module") == 0);
+		assert(c3_details.symbols[0].module_fallback);
 		assert(c3_details.symbols[0].usages.len() == 1);
 		assert(c3_details.symbols[0].usages[0].line == 4);
 		assert(c3_details.symbols[0].usages[0].token_offset == 0);
@@ -466,6 +467,7 @@ fn void test_external_module_usage_is_kept() @test
 		assert(py_details.import_kind == DetailImportKind.MODULE);
 		assert(py_details.symbols.len() == 1);
 		assert(py_details.symbols[0].name.compare_to("numpy") == 0);
+		assert(py_details.symbols[0].module_fallback);
 		assert(py_details.symbols[0].usages.len() == 1);
 		assert(py_details.symbols[0].usages[0].line == 1);
 
@@ -476,5 +478,38 @@ fn void test_external_module_usage_is_kept() @test
 		assert(unused_details.import_kind == DetailImportKind.MODULE);
 		assert(unused_details.symbols.len() == 0);
 		assert(unused_details.total_usages == 0);
+	};
+}
+fn void test_module_qualifier_ignores_local_variables() @test
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connection-details-path-qualifier");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(
+			tmem,
+			"main.c3",
+			"module app;\nimport std::io::path;\nfn void f()\n{\n\tString path = \"x\";\n\tif (path.len > 0) path = path + \"y\";\n\tpath::Path p = path::temp_directory();\n}\n"
+		);
+		project::Project p;
+		test_support::init_project(&p, mem, tmp.path);
+		defer p.destroy();
+		(void)p.append_card((String)source_path, { 0.0f, 0.0f });
+		symbols::Symbols index;
+		index.init(mem);
+		defer index.destroy();
+
+		Details details;
+		details.init(mem);
+		defer details.destroy(mem);
+		details.build(mem, &p, &index, (String)source_path, "", 1, "std::io::path", "import");
+		assert(details.import_kind == DetailImportKind.MODULE);
+		assert(details.symbols.len() == 1);
+		assert(details.symbols[0].name.compare_to("path") == 0);
+		assert(details.symbols[0].module_fallback);
+		assert(details.symbols[0].usages.len() == 2);
+		assert(details.symbols[0].usages[0].line == 6);
+		assert(details.symbols[0].usages[1].line == 6);
+		assert(details.total_usages == 2);
 	};
 }

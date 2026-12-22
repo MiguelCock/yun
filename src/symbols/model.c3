@@ -102,6 +102,7 @@ struct Symbols
 	bool auto_scan;
 	bool cache_dirty;
 	double cache_dirty_at;
+	int revision;
 	ui::Motion motion;
 }
 
@@ -183,6 +184,7 @@ fn void Symbols.init(&self, Allocator allocator)
 	self.auto_scan = false;
 	self.cache_dirty = false;
 	self.cache_dirty_at = 0.0;
+	self.revision = 0;
 	self.results = null;
 	self.pool_ready = false;
 	self.init_pool();

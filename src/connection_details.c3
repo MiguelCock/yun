@@ -39,6 +39,7 @@ struct DetailSymbol
 	usz line;
 	usz column;
 	bool has_target;
+	bool module_fallback;
 	List{DetailUsage} usages;
 }
 
@@ -241,6 +242,7 @@ fn void Details.merge_from(&self, Allocator allocator, Details* other)
 		}
 		if (existing)
 		{
+			existing.module_fallback = existing.module_fallback || src.module_fallback;
 			for (sz u = 0; u < src.usages.len(); u++)
 			{
 				DetailUsage copy;
@@ -257,6 +259,7 @@ fn void Details.merge_from(&self, Allocator allocator, Details* other)
 		detail.line = src.line;
 		detail.column = src.column;
 		detail.has_target = src.has_target;
+		detail.module_fallback = src.module_fallback;
 		detail.usages.init(allocator);
 		for (sz u = 0; u < src.usages.len(); u++)
 		{
@@ -1308,6 +1311,20 @@ fn bool qualified_before(String source, usz token_start, List{String}* qualifier
 	return false;
 }
 
+fn bool qualified_after(String source, usz token_end, String source_path)
+{
+	if (token_end >= source.len) return false;
+	char c = source[token_end];
+	if (c == ':' && token_end + 1 < source.len && source[token_end + 1] == ':') return true;
+	if (ext_is(source_path, "c3", "c3i") || ext_is(source_path, "rs", "") || ext_is(source_path, "sol", ""))
+	{
+		return false;
+	}
+	if (c == '.' || c == '\\') return true;
+	if (c == '-' && token_end + 1 < source.len && source[token_end + 1] == '>') return true;
+	return false;
+}
+
 fn void scan_usages(
 	Allocator allocator,
 	String source,
@@ -1317,7 +1334,8 @@ fn void scan_usages(
 	usz import_end,
 	List{String}* qualifiers,
 	bool require_qualifier,
-	List{DetailUsage}* out
+	List{DetailUsage}* out,
+	bool require_member_after = false
 )
 {
 	if (local.len == 0 || source.len == 0) return;
@@ -1350,6 +1368,7 @@ fn void scan_usages(
 		if (line >= import_start && line <= import_end) continue;
 		if (i - start != local.len || source[start:i - start].compare_to(local) != 0) continue;
 		if (require_qualifier && qualifiers.len() > 0 && !qualified_before(source, start, qualifiers)) continue;
+		if (require_member_after && !qualified_after(source, i, source_path)) continue;
 		String preview = preview_at(source, start, allocator);
 		usz line_start = start;
 		while (line_start > 0 && source[line_start - 1] != '\n') line_start--;
@@ -1493,6 +1512,7 @@ fn void Details.build(
 			detail.line = source_symbol.line;
 			detail.column = source_symbol.column;
 			detail.has_target = true;
+			detail.module_fallback = false;
 			detail.usages.init(allocator);
 			if (match >= 0)
 			{
@@ -1535,6 +1555,7 @@ fn void Details.build(
 			detail.line = 0;
 			detail.column = 0;
 			detail.has_target = false;
+			detail.module_fallback = false;
 			detail.usages.init(allocator);
 			scan_usages(
 				allocator,
@@ -1545,7 +1566,8 @@ fn void Details.build(
 				import_end,
 				null,
 				false,
-				&detail.usages
+				&detail.usages,
+				true
 			);
 			if (detail.usages.len() == 0)
 			{
@@ -1574,6 +1596,7 @@ fn void Details.build(
 			detail.line = 0;
 			detail.column = 0;
 			detail.has_target = false;
+			detail.module_fallback = true;
 			detail.usages.init(allocator);
 			scan_usages(
 				allocator,
@@ -1584,7 +1607,8 @@ fn void Details.build(
 				import_end,
 				null,
 				false,
-				&detail.usages
+				&detail.usages,
+				true
 			);
 			if (detail.usages.len() == 0)
 			{
@@ -1613,6 +1637,7 @@ fn void Details.build(
 			detail.line = 0;
 			detail.column = 0;
 			detail.has_target = false;
+			detail.module_fallback = false;
 			detail.usages.init(allocator);
 			String local = detail.alias_name.len > 0 ? detail.alias_name : detail.name;
 			scan_usages(allocator, source, source_path, local, import_start, import_end, null, false, &detail.usages);

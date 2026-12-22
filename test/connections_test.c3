@@ -3,6 +3,8 @@ module yun::connections @test;
 import std::collections::list;
 import std::io::path;
 import raylib6::rl;
+import yun::card;
+import yun::editor;
 import yun::imports;
 import yun::input;
 import yun::project;
@@ -116,12 +118,43 @@ fn void test_refresh_outgoing_and_incoming_groups()
 		current.set_key(rl::RLKeyboardKey.ENTER, true);
 		snapshot = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(snapshot);
+		ConnectionTarget entered = conns.handle_keys(&project, &index, &syms);
+		assert(!entered.valid);
+		assert(conns.focus_level == ConnectionFocusLevel.DETAIL);
+		assert(conns.detail_selected == 0);
+		assert(conns.detail_rows.len() == 1);
+		assert(conns.focused);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ESCAPE, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		(void)conns.handle_keys(&project, &index, &syms);
+		assert(conns.open);
+		assert(conns.focused);
+		assert(conns.focus_level == ConnectionFocusLevel.MODULES);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ENTER, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		(void)conns.handle_keys(&project, &index, &syms);
+		assert(conns.focus_level == ConnectionFocusLevel.DETAIL);
+
+		previous.reset();
+		current.reset();
+		current.set_key(rl::RLKeyboardKey.ENTER, true);
+		snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
 		ConnectionTarget activated = conns.handle_keys(&project, &index, &syms);
 		assert(activated.valid);
 		assert(activated.path.compare_to((String)b_path) == 0);
 		assert(activated.line == 2);
 		assert(!conns.focused);
 		conns.focused = true;
+		conns.focus_level = ConnectionFocusLevel.MODULES;
 
 		previous.reset();
 		current.reset();
@@ -323,5 +356,150 @@ fn void test_asset_dependency_kept_without_symbols()
 		conns.ensure_details(&project, &syms);
 		assert(conns.details.is_file_dependency());
 		assert(conns.details.symbols.len() == 0);
+	};
+}
+fn void test_external_module_fallback_rows_and_local_variable_filtering()
+{
+	@pool()
+	{
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connections-module-fallback");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path path_file = tmp.write_text(
+			tmem,
+			"main.c3",
+			"module app;\nimport std::io::path;\nfn void f()\n{\n\tString path = \"x\";\n\tpath = path + \"y\";\n\tpath::Path p = path::temp_directory();\n}\n"
+		);
+		project::Project project;
+		test_support::init_project(&project, tmem, tmp.path);
+		defer project.destroy();
+		int card = project.append_card((String)path_file, { 0.0f, 0.0f });
+		assert(card >= 0);
+		project.focused = card;
+		imports::ImportIndex index;
+		index.init(tmem);
+		defer index.destroy();
+		List{imports::ImportRef} refs;
+		refs.init(tmem);
+		refs.push(
+			{
+				.specifier = "std::io::path".copy(tmem),
+				.target_path = "",
+				.kind = "import".copy(tmem),
+				.resolved = false,
+				.line = 1,
+			}
+		);
+		index.store((String)path_file, &refs, "app".copy(tmem), false);
+		symbols::Symbols syms;
+		syms.init(tmem);
+		defer syms.destroy();
+		syms.auto_scan = true;
+		syms.known_cards = (usz)project.cards.len();
+
+		Connections conns;
+		conns.init(tmem);
+		defer conns.destroy();
+		conns.show();
+		conns.refresh(&project, &index, &syms);
+		assert(conns.rows.len() == 2);
+		assert(conns.rows.get(1).title.compare_to("std::io::path") == 0);
+		conns.ensure_details(&project, &syms);
+		assert(conns.details.symbols.len() == 1);
+		assert(conns.details.symbols.get(0).module_fallback);
+		assert(conns.detail_rows.len() == 2);
+		assert(conns.details.total_usages == 2);
+		assert(conns.details.symbols.get(0).usages.get(0).line == 6);
+
+		ConnectionTarget entered = conns.enter_detail_list(&project, &syms);
+		assert(!entered.valid);
+		assert(conns.focus_level == ConnectionFocusLevel.DETAIL);
+		assert(conns.detail_selected == 0);
+		ConnectionTarget target = conns.detail_target_for_row(conns.detail_selected);
+		assert(target.valid);
+		assert(target.path.compare_to((String)path_file) == 0);
+		assert(target.line == 6);
+	};
+}
+
+fn void test_edit_and_import_rescan_refresh_open_panel()
+{
+	@pool()
+	{
+		defer test_support::reset_ui();
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "connections-edit-refresh");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path source_path = tmp.write_text(
+			tmem,
+			"source.c3",
+			"module app;\nimport util;\nfn void f()\n{\n\tutil::used();\n}\n"
+		);
+		Path target_path = tmp.write_text(tmem, "util.c3", "module util;\nfn void used() {}\n");
+		project::Project project;
+		test_support::init_project(&project, tmem, tmp.path);
+		defer project.destroy();
+		int source_card = project.append_card((String)source_path, { 0.0f, 0.0f });
+		assert(source_card >= 0 && project.append_card((String)target_path, { 0.0f, 0.0f }) >= 0);
+		project.focused = source_card;
+		editor::ensure_buffer(&project.cards[source_card], project.allocator);
+		assert(project.cards[source_card].buffer != null && project.cards[source_card].history != null);
+
+		imports::ImportIndex index;
+		index.init(tmem);
+		defer index.destroy();
+		List{imports::ImportRef} refs;
+		refs.init(tmem);
+		refs.push(
+			{
+				.specifier = "util".copy(tmem),
+				.target_path = ((String)target_path).copy(tmem),
+				.kind = "import".copy(tmem),
+				.resolved = true,
+				.line = 1,
+			}
+		);
+		index.store((String)source_path, &refs, "app".copy(tmem), false);
+		List{imports::ImportRef} empty_refs;
+		empty_refs.init(tmem);
+		index.store((String)target_path, &empty_refs, "util".copy(tmem), false);
+		empty_refs.free();
+		symbols::Symbols syms;
+		syms.init(tmem);
+		defer syms.destroy();
+		syms.auto_scan = true;
+		syms.known_cards = (usz)project.cards.len();
+		List{symbols::Symbol} util_syms;
+		util_syms.init(tmem);
+		util_syms.push({ .name = "used".copy(tmem), .kind = symbols::SymbolKind.FUNCTION, .line = 1, .column = 3 });
+		syms.store((String)target_path, &util_syms);
+
+		Connections conns;
+		conns.init(tmem);
+		defer conns.destroy();
+		conns.show();
+		conns.refresh(&project, &index, &syms);
+		conns.ensure_details(&project, &syms);
+		assert(conns.rows.len() == 2);
+		assert(conns.detail_rows.len() == 1);
+		conns.focus_level = ConnectionFocusLevel.DETAIL;
+		conns.detail_selected = 0;
+
+		FileCard* card = &project.cards[source_card];
+		usz len        = card.buffer.length();
+		(void)card.history.replace(card.buffer, len, 0, "\nfn void g()\n{\n\tutil::used();\n}\n", 0.0);
+		index.rescan(&project, source_card);
+		conns.refresh(&project, &index, &syms);
+		conns.ensure_details(&project, &syms);
+		assert(conns.rows.len() == 2);
+		assert(conns.detail_rows.len() == 2);
+		assert(conns.details.total_usages == 2);
+		assert(conns.focus_level == ConnectionFocusLevel.DETAIL);
+		assert(conns.detail_selected == 0);
+
+		List{imports::ImportRef} no_refs;
+		no_refs.init(tmem);
+		index.store((String)source_path, &no_refs, "app".copy(tmem), false);
+		conns.refresh(&project, &index, &syms);
+		assert(conns.rows.len() == 0);
 	};
 }

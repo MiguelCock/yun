@@ -200,6 +200,7 @@ macro void @workspace_input(s)
 	}
 	else if (s.connections.open && s.connections.focused)
 	{
+		s.panel_key_consumed = true;
 		connections::ConnectionTarget target = s.connections.handle_keys(&s.project, &s.import_index, &s.symbols);
 		if (target.valid)
 		{

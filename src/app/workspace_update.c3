@@ -185,7 +185,9 @@ macro void @workspace_update(s)
 	focus_layout_sync(&s.app);
 
 	bool suppress_edit_input = (s.ui_mode == UiMode.EDIT && s.edit_grace_frames > 0) || s.ui_mode == UiMode.CONSOLE
-		|| s.vim_cmd.open;
+		|| s.vim_cmd.open
+		|| s.panel_key_consumed
+		|| (s.connections.open && s.connections.focused);
 	if (!suppress_edit_input && ai_inline_handle_input(&s.app, s.metrics, s.frame_now))
 	{
 		suppress_edit_input = true;
