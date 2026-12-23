@@ -764,6 +764,13 @@ fn void test_card_title_hides_label_and_centers_icon_in_body_at_far_zoom()
 		assert(area.y == title.y + title.height);
 		assert(area.height == card.height - title.height);
 
+		float side = math::min(area.width, area.height) * 0.70f;
+		Rect box   = card_compact_icon_box(area);
+		assert(math::is_approx(box.width, side, 0.001f));
+		assert(math::is_approx(box.height, side, 0.001f));
+		assert(math::is_approx(box.x + box.width * 0.5f, area.x + area.width * 0.5f, 0.001f));
+		assert(math::is_approx(box.y + box.height * 0.5f, area.y + area.height * 0.5f, 0.001f));
+
 		Rect narrow           = { .x = 0.0f, .y = 0.0f, .width = 42.0f, .height = 34.0f };
 		CardTitleLayout tight = card_title_layout_in_rect(narrow, false, false, false, ' ', 0.0f, 0.0f, 1.0f);
 		assert(!card_title_show_label(tight, 0.25f));
@@ -771,5 +778,6 @@ fn void test_card_title_hides_label_and_centers_icon_in_body_at_far_zoom()
 		assert(tight_area.width == narrow.width && tight_area.height == 0.0f);
 		assert(tight_area.x >= narrow.x - 0.001f);
 		assert(tight_area.x + tight_area.width <= narrow.x + narrow.width + 0.001f);
+		assert(card_compact_icon_box(tight_area).width == 0.0f);
 	};
 }
