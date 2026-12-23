@@ -1,5 +1,18 @@
 # Contributing to Yun
 
+## Planning to issues
+
+Work moves from discussion to tracked work in one repeatable loop:
+
+1. **Validate the problem** against an up-to-date `development` (and the latest release when relevant): inspect the code/docs/tests, confirm current behavior, and search open and closed issues/PRs for duplicates.
+2. **Plan before filing**: agree on the user problem, proposed behavior/constraints, testable acceptance criteria, explicit out-of-scope items, dependencies/blockers, file/path ownership, and the applicable [verification matrix](#verification-matrix) rows. Use Plan/discussion mode for open questions; do not create code changes in this step.
+3. **Register the issue**: use the Story/Task/Bug template fields, apply existing `area:*`, `kind:*`, `size:*`, and `needs:*` labels, assign a milestone (`Future` for unprioritized work unless a release milestone is agreed), and record duplicate/superseded links. Split large work into independently testable tasks with non-overlapping ownership.
+4. **Confirm and create**: show issue drafts to the maintainer before creating or bulk-editing issues. The `plan-issues` opencode command automates draft → dedupe → approve → create and can add new items to the YunIDE project board as `Todo`.
+5. **Execute**: start from the issue with `start-issue`, keep its acceptance checklist current as PRs land, open scoped PRs into `development`, and create follow-up issues for out-of-scope gaps instead of hiding them in the current PR.
+6. **Close with evidence**: close an issue only when its acceptance criteria and verification are satisfied, or when it is invalid/duplicate/superseded. Reference the implementing PR/commit/release in the closing comment. Close epics only after their children and verification complete.
+
+Use [`.opencode/command/plan-issues.md`](.opencode/command/plan-issues.md) for planning→issue creation and [`yun-issue-triage`](.opencode/skills/yun-issue-triage/SKILL.md) for labels, closures, and backlog hygiene.
+
 ## Branching model
 - `main` is release-ready; only integrated, verified work lands here.
 - `development` is the integration branch. All feature work targets it.
