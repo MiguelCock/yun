@@ -26,6 +26,8 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/style/terminal.c3",
 	"src/style/terminal_motifs.c3",
 	"src/settings_panel/actions.c3",
+	"src/settings_panel/input.c3",
+	"src/settings_panel/mouse.c3",
 	"src/settings_panel/dropdown.c3",
 	"src/settings_panel/geometry.c3",
 	"src/settings_panel/model.c3",

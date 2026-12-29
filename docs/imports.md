@@ -27,7 +27,7 @@ above cards. Arrow endpoints use closed-card effective bounds.
    using path/candidate helpers in `src/imports/paths.c3`. It reads the project
    manifests (see below) and captures the source roots and mappings used for
    resolution. Extraction and query caches live in `src/imports/extract_cache.c3`, core extraction in `src/imports/extract.c3`, with text helpers in `src/imports/extract_text.c3` and Rust/Scala import-list expansion in `src/imports/extract_expand.c3`;
-   language-aware resolution lives in `src/imports/resolve.c3` with target/path helpers in `src/imports/resolve_targets.c3`; index state,
+   language-aware resolution lives in `src/imports/resolve.c3` with language cases in `src/imports/resolve_languages.c3` and target/path helpers in `src/imports/resolve_targets.c3`; index state,
    lifecycle, file table, and queries live in `src/imports/index.c3`; module
    indexing and resolution orchestration live in `src/imports/index_resolve.c3`;
    edge building and hit grouping live in `src/imports/index_edges.c3`;
@@ -172,7 +172,8 @@ module root and cached.
 1. Add an `import_query` to its `LanguageSpec` in the matching `src/language/languages_*.c3` slice capturing the
    specifier as `@path` (and `@fn`/`@kind`/`@prefix` when the form matters).
 2. Add a resolution case in `resolve_import_with_index`
-   (`src/imports/resolve.c3`) using the shared helpers (`try_base`, `try_root`,
+   (`src/imports/resolve.c3`) or a language helper in
+   `src/imports/resolve_languages.c3` using the shared helpers (`try_base`, `try_root`,
    `try_roots`, `try_module_drop`, `push_files_in_dir`, `replace_seps`,
    `snake_path`). All candidate lookups normalize relative paths; use
    `push_files_in_dir` for package directories and keep external collections in
