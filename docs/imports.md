@@ -182,13 +182,15 @@ module root and cached.
 5. Add extraction and resolution coverage in
    `test/imports_languages_test.c3` / `test/imports_fixtures_test.c3` (exact
    specifier lists, unresolved gaps, relative paths, package directories), plus
-   a `fixtures/imports/` entry when useful. `test/imports_test.c3` retains the
-   focused resolver, routing, cache, and edge tests.
+   a `fixtures/imports/` entry when useful. `test/imports_test.c3` and its
+   `test/imports_test_*.c3` slices retain the focused resolver, routing, cache,
+   and edge tests.
 
 ## Code fence / mini project
 
 `fixtures/imports/` is a small tree with one example per language (and the real
-manifests). It is used by `test/imports_test.c3` and `test/symbols_test.c3`, and
+manifests). It is used by `test/imports_test.c3` and its slices and
+`test/symbols_test.c3`, and
 can be opened in Yun **as a single project** to see arrows resolve across every
 language (thanks to the ancestor-aware resolution above); opening an individual
 `fixtures/imports/<lang>/` also works. It is listed in `.gitignore` (so it does
