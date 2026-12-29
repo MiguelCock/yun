@@ -48,10 +48,6 @@
       "max_lines": 1739,
       "reason": "pending split (#573)"
     },
-    "src/app/explorer.c3": {
-      "max_lines": 830,
-      "reason": "pending split (#573)"
-    },
     "src/app/input_script.c3": {
       "max_lines": 2470,
       "reason": "pending split (#573)"
