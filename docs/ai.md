@@ -49,7 +49,9 @@ runs at startup or while AI is disabled.
 | `src/ai/http_error.c3` | HTTP error-status and provider error-object classification/redaction, including malformed error bodies. |
 | `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
 | `src/ai/http_curl.c3` | Curl process transport: shell-free spawn, bounded streamed stdout/stderr capture, cancellation/termination/reaping, restart/stop/destroy, and temp cleanup. |
-| `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
+| `src/ai/http_client_model.c3` | `AiHttpClient` model: pump constants, status enum, state/configuration fields, initialization, transport/limits/retry configuration, redaction helpers, and active-request cleanup. |
+| `src/ai/http_client_events.c3` | `AiHttpClient` event/stream consumption: error and stream event emission, provider/SSE event consumption, response header/body parsing, EOF handling, and bounded event queue accessors. |
+| `src/ai/http_client_request.c3` | `AiHttpClient` request lifecycle: provider request start/validation, streaming pump, request timeout, cancellation/stop/shutdown/destroy lifecycle. |
 | `src/ai/config.c3` | `AiRuntimeConfig`: resolves effective settings and registry metadata with owned strings, call-time secret env lookup, validation errors, context/privacy and permission flags, and curl/agent availability helpers. |
 | `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission and ACP config-option APIs. |
 | `src/ai/ai_panel_model.c3` | Panel/session/entry/chip/proposal/permission models, config options/available commands, clipboard/popup/rename/chooser/menu state, initialization/destruction, session creation/switching, bounded rich transcript entry storage, ANSI-stripped plain transcript copy, usage state. |

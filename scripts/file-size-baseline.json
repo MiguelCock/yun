@@ -16,10 +16,6 @@
       "max_lines": 993,
       "reason": "pending split (#573)"
     },
-    "src/ai/http_client.c3": {
-      "max_lines": 850,
-      "reason": "pending split (#573)"
-    },
     "src/ai/http_curl.c3": {
       "max_lines": 807,
       "reason": "pending split (#573)"
