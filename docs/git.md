@@ -15,7 +15,7 @@ git --no-pager --no-optional-locks -C <root> status \
 
 Status parsing is NUL-delimited. It handles branch headers (`branch.oid`, `branch.head`, `branch.upstream`, `branch.ab`) plus ordinary (`1`), rename/copy (`2`), unmerged (`u`), untracked (`?`), and ignored (`!`) records.
 
-`src/git/state.c3` owns the per-project state. It debounces refreshes, coalesces requests, keeps the last good status on failure, and exposes stage/unstage/discard/commit/diff actions. Refreshes are triggered by project open, saves, file operations (`cards_revision`), window focus, explicit refresh, and a low-frequency fallback poll.
+`src/git/state.c3` owns the per-project state, settings, lifecycle, and error helpers. `state_refresh.c3` starts and handles detect/status/branch/history/diff/action requests, `state_update.c3` dispatches results, pumps, and debounces updates, and `state_actions.c3` exposes stage/unstage/discard/commit/diff and branch/remote/patch/history actions. It debounces refreshes, coalesces requests, and keeps the last good status on failure. Refreshes are triggered by project open, saves, file operations (`cards_revision`), window focus, explicit refresh, and a low-frequency fallback poll.
 
 ## UI
 
