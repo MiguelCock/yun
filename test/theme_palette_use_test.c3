@@ -33,6 +33,8 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/highlight/model.c3",
 	"src/highlight/queries.c3",
 	"src/highlight/injections.c3",
+	"src/highlight/roles.c3",
+	"src/highlight/runs.c3",
 	"src/highlight/highlighter.c3",
 	"src/topbar/model.c3",
 	"src/topbar/layout.c3",
