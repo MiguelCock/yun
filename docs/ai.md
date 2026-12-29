@@ -70,7 +70,9 @@ runs at startup or while AI is disabled.
 | `src/ai/ai_panel_agent.c3` | ACP agent prompt/session lifecycle: immediate prompt send, session create/load startup, initialize completion advancing pending prompts, and validated agent prompt start. |
 | `src/ai/ai_panel_runtime.c3` | Panel runtime/session actions: service reconciliation, HTTP drop cancellation, idle/active event pumps, session stop-state reset, proposal/session delete/cancel/stop-all cleanup, and proposal-ready flags. |
 | `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
-| `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code/JSON/diff block parser and multi-file patch splitter. |
+| `src/ai/ai_panel_proposal_json.c3` | JSON proposal helpers and parsers for edit items, file entries, and object/array roots. |
+| `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code block scanner and top-level AI response proposal parser for JSON/diff/full-file blocks. |
+| `src/ai/ai_panel_proposal_patch.c3` | Multi-file unified diff patch splitter and hunk validation. |
 | `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizers: plain display (strips ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, caps lines), rich display (preserves validated safe SGR and safe Markdown links), ANSI SGR parameter validator/state parser (basic/256/truecolor fg/bg, bold, dim, underline, inverse, resets), ANSI stripping for plain copy, and control-only sanitizer for proposal parsing. |
 | `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), buffering CSI parameters to preserve only validated safe SGR while terminating/dropping DCS/APC/PM/SOS/OSC/other CSI sequences. |
 | `src/app/ai_panel.c3` | App orchestration: context building/privacy checks, event pump, close, panel toggle/new-session/stop/quick commands, visual reset. |
