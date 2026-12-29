@@ -65,7 +65,12 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
 | `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
 | `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the AI panel states (including the rich Markdown/ANSI/diff transcript state). |
-| `src/app/ai_panel_input.c3` | Panel keyboard/mouse input, prompt keys, slash navigation/activation, chooser/context-menu interaction, inline session rename, clipboard helpers, diff/permission shortcuts, dock focus handling. |
+| `src/app/ai_panel_input.c3` | Panel keyboard/mouse dispatch, modifier helpers, character drain, dock focus handling, permission shortcuts. |
+| `src/app/ai_panel_prompt_input.c3` | Prompt editing helpers, prompt key handling, inline session rename key handling. |
+| `src/app/ai_panel_context_menu.c3` | Clipboard helpers, prompt copy/paste, context-menu open/activate/key/mouse handling, right-click menu routing. |
+| `src/app/ai_panel_slash.c3` | Slash command help, builtin execution, navigation/activation, slash popup mouse handling. |
+| `src/app/ai_panel_chooser.c3` | Chooser navigation/activation/mouse handling, selector chooser opening. |
+| `src/app/ai_panel_diff_input.c3` | Proposal focus/latest selection and diff preview keyboard shortcuts. |
 | `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
 | `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
 | `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
