@@ -44,19 +44,31 @@ runs at startup or while AI is disabled.
 | `src/ai/queue.c3` | Bounded event queue with terminal-event priority (newest DONE/ERROR retained within capacity), overflow/drop accounting, and targeted error-event removal. |
 | `src/ai/http.c3` | HTTP request/response/transport types, URL/header/request validation, header parsing, status/error/retryable classification, explicit retry policy/state, and secret-aware redaction helper. |
 | `src/ai/http_sse.c3` | Bounded SSE line/event parser with split UTF-8/CRLF support, multi-line data accumulation, comments, malformed/oversized accounting, and EOF flushing. |
-| `src/ai/http_request.c3` | Provider request builders for Anthropic, OpenAI/OpenAI-compatible, and Gemini: endpoint normalization, message/context serialization, capability checks, and call-time secret environment lookup. |
+| `src/ai/http_request.c3` | Provider request orchestration: input validation, provider/model capability checks, call-time secret environment lookup, endpoint/body dispatch, timeout and auth header assembly. |
+| `src/ai/http_request_prompt.c3` | Provider request input model plus system/context prompt serialization for request messages. |
+| `src/ai/http_request_body.c3` | Provider endpoint normalization/URL encoding and Anthropic, OpenAI/OpenAI-compatible, and Gemini JSON request body builders. |
 | `src/ai/http_stream.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (text/thought deltas, usage/cost, stop reason, `[DONE]`, provider errors). |
 | `src/ai/http_error.c3` | HTTP error-status and provider error-object classification/redaction, including malformed error bodies. |
 | `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
-| `src/ai/http_curl.c3` | Curl process transport: shell-free spawn, bounded streamed stdout/stderr capture, cancellation/termination/reaping, restart/stop/destroy, and temp cleanup. |
-| `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
+| `src/ai/http_curl.c3` | Curl transport model/API: `AiCurlTransport` state/configuration, limits/executable setup, output read, liveness, cancel/stop/restart/destroy, and `AiHttpTransport` callbacks. |
+| `src/ai/http_curl_state.c3` | Curl secret capture/redaction, error set/clear, temp-file clearing, and bounded stderr line accumulation. |
+| `src/ai/http_curl_process.c3` | Curl process transport: shell-free spawn, reader threads, bounded streamed stdout/stderr capture, cancellation/termination/reaping, and temp cleanup. |
+| `src/ai/http_client_model.c3` | `AiHttpClient` model: pump constants, status enum, state/configuration fields, initialization, transport/limits/retry configuration, redaction helpers, and active-request cleanup. |
+| `src/ai/http_client_events.c3` | `AiHttpClient` event/stream consumption: error and stream event emission, provider/SSE event consumption, response header/body parsing, EOF handling, and bounded event queue accessors. |
+| `src/ai/http_client_request.c3` | `AiHttpClient` request lifecycle: provider request start/validation, streaming pump, request timeout, cancellation/stop/shutdown/destroy lifecycle. |
 | `src/ai/config.c3` | `AiRuntimeConfig`: resolves effective settings and registry metadata with owned strings, call-time secret env lookup, validation errors, context/privacy and permission flags, and curl/agent availability helpers. |
-| `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission and ACP config-option APIs. |
-| `src/ai/ai_panel_model.c3` | Panel/session/entry/chip/proposal/permission models, config options/available commands, clipboard/popup/rename/chooser/menu state, initialization/destruction, session creation/switching, bounded rich transcript entry storage, ANSI-stripped plain transcript copy, usage state. |
+| `src/ai/service.c3` | `AiService`: lazy shared runtime state and lifecycle, settings application, HTTP transport/request/pump/event/cancel/stop APIs, and accessors. |
+| `src/ai/service_acp.c3` | `AiService` ACP methods: agent client setup, attach/start/restart, session/prompt/config-option requests, permission responses, and ACP cancel/event/client accessors. |
+| `src/ai/ai_panel_model.c3` | AI panel limits/constants, panel/session/entry/chip/permission models, safe redacted/truncated copy helpers, entry byte accounting, entry/chip/session initialization/destruction (including config options/available commands state). |
+| `src/ai/ai_panel_lifecycle.c3` | Panel initialization/destruction, open/close/toggle/focus, popup and inline rename state, session lookup/metadata/creation/selection/cycling/removal, chooser-filter and rename text editing. |
+| `src/ai/ai_panel_transcript.c3` | Transcript clearing, bounded rich entry storage, ANSI-stripped plain transcript copy, clipboard, status/error entries and agent hints, session active-work queries. |
 | `src/ai/ai_panel_session.c3` | Session history/raw response/delta streaming, tool/plan entries, usage formatting, config-option/command setters, chips/proposals storage, active-work (including pending config requests) queries. |
-| `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, insert/delete/newline/paste sanitization, history navigation. |
+| `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, backspace/delete, line/caret movement, history navigation. |
+| `src/ai/ai_panel_prompt_insert.c3` | Prompt text/codepoint insertion: newline, tab, typed input, and paste sanitization stripping CSI/OSC/DCS/APC/PM/SOS terminal sequences, controls, and bidi/hidden code points. |
 | `src/ai/ai_panel_permissions.c3` | Permission option mapping, in-memory session rules, pending queue add/remove/clear, permission response/shortcuts, permission event queue/fail-closed handling. |
-| `src/ai/ai_panel_events.c3` | Panel event consumption/routing for HTTP/ACP events, ACP initialize/session creation/load/prompt lifecycle, config option/command events, idle ACP notification drain, tool/plan/usage updates, session delete cleanup, agent prompt/cancel/stop cleanup. |
+| `src/ai/ai_panel_events.c3` | Panel event matching/routing (`handle_event`) for HTTP/ACP events, session/config request lookup, config option/available command dispatch, session-ready/error handling, and tool/plan/usage updates. |
+| `src/ai/ai_panel_agent.c3` | ACP agent prompt/session lifecycle: immediate prompt send, session create/load startup, initialize completion advancing pending prompts, and validated agent prompt start. |
+| `src/ai/ai_panel_runtime.c3` | Panel runtime/session actions: service reconciliation, HTTP drop cancellation, idle/active event pumps, session stop-state reset, proposal/session delete/cancel/stop-all cleanup, and proposal-ready flags. |
 | `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
 | `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code/JSON/diff block parser and multi-file patch splitter. |
 | `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizers: plain display (strips ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, caps lines), rich display (preserves validated safe SGR and safe Markdown links), ANSI SGR parameter validator/state parser (basic/256/truecolor fg/bg, bold, dim, underline, inverse, resets), ANSI stripping for plain copy, and control-only sanitizer for proposal parsing. |
@@ -65,21 +77,32 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
 | `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
 | `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the AI panel states (including the rich Markdown/ANSI/diff transcript state). |
-| `src/app/ai_panel_input.c3` | Panel keyboard/mouse input, prompt keys, slash navigation/activation, chooser/context-menu interaction, inline session rename, clipboard helpers, diff/permission shortcuts, dock focus handling. |
+| `src/app/ai_panel_input.c3` | Panel keyboard/mouse dispatch, modifier helpers, character drain, dock focus handling, permission shortcuts. |
+| `src/app/ai_panel_prompt_input.c3` | Prompt editing helpers, prompt key handling, inline session rename key handling. |
+| `src/app/ai_panel_context_menu.c3` | Clipboard helpers, prompt copy/paste, context-menu open/activate/key/mouse handling, right-click menu routing. |
+| `src/app/ai_panel_slash.c3` | Slash command help, builtin execution, navigation/activation, slash popup mouse handling. |
+| `src/app/ai_panel_chooser.c3` | Chooser navigation/activation/mouse handling, selector chooser opening. |
+| `src/app/ai_panel_diff_input.c3` | Proposal focus/latest selection and diff preview keyboard shortcuts. |
 | `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
 | `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
 | `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
-| `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing, bounded `configOptions`/legacy `models` parsing, `session/set_config_option` params, and `availableCommands` parsing. |
+| `src/ai/acp_jsonrpc.c3` | JSON-RPC id model, request/notification/result/error builders, and typed JSON object accessors. |
+| `src/ai/acp_protocol.c3` | Initialize capabilities, session/prompt/cancel params, file URI/path helpers, result parsing, `session/set_config_option` params, and `availableCommands` parsing. |
+| `src/ai/acp_config_options.c3` | Bounded `configOptions`/legacy `models` model, lifecycle, lookup, copy, and parsing, plus bounded/case-insensitive string helpers. |
 | `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
 | `src/ai/acp_updates.c3` | `session/update` streaming event normalization including `config_option_update` and `available_commands_update`. |
-| `src/ai/acp_client.c3` | `AcpClient` state and lifecycle: init, start/attach, stop/shutdown, restart, generators; stores bounded current config options and advertised commands. |
+| `src/ai/acp_client.c3` | `AcpClient` state: transport/status/permission/pending/tool-cache types, init, cleanup/event/error/limit/permission-handler helpers, destroy; stores bounded current config options and advertised commands. |
+| `src/ai/acp_client_lifecycle.c3` | `AcpClient` lifecycle: initialize request, stop/shutdown, start/attach, restart, generators. |
 | `src/ai/acp_requests.c3` | Outgoing request/response helpers, session/prompt/cancel calls, and `session/set_config_option` validation/request. |
 | `src/ai/acp_process.c3` | ACP process transport, reader/stderr threads, bounded channel plumbing. |
-| `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: responses (including session/new/load configOptions and set_config_option results), notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
+| `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: message parsing/dispatch, notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
+| `src/ai/acp_handle_response.c3` | Incoming JSON-RPC response handling (including session/new/load configOptions and set_config_option results). |
 | `src/ai/acp_runtime.c3` | Pump loop, timeouts, transport-loss detection, restart backoff, event access. |
 | `src/ai/inline.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded deterministic context/prompt builder (`AiInlinePrompt`), completion normalization/fence stripping, bounded size/line limits, and word-accept length helper. |
-| `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), request generations/target snapshot validation, auto-debounce after edits, explicit trigger, streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), bounded stream/ghost text, and safe error notifications. |
+| `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), target/config helpers, bounded stream/ghost text, ghost view/snapshot fields, reset, and safe error notifications. |
+| `src/app/ai_inline_request.c3` | Inline completion context collection, prompt build start, request generations/validation, and explicit/command triggers. |
+| `src/app/ai_inline_update.c3` | Inline completion streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), tick/debounce handling, and edit/move observation after updates. |
 | `src/app/ai_inline_actions.c3` | Inline accept/reject/word-accept commands and Tab/Esc/Ctrl+Right input routing, shared history/commit insertion, Vim Insert event path, and command-rebind handling. |
 | `src/editor/inline.c3` | Ghost-text layout/origin geometry and clipped multi-line rendering in the editor text rect using the semantic `editor_ghost` theme token. |
 
@@ -128,7 +151,7 @@ stops/reaps and removes temp files.
   secret for redaction/transport use), and `AiHttpClient` (`start_provider_request`,
   `pump`, `take_event`, `cancel`, `stop`/`shutdown`, `destroy`,
   `dropped_events`, `set_limits`, `set_transport`).
-- Service/runtime API: `AiService` (`src/ai/service.c3`) is the lazy shared
+- Service/runtime API: `AiService` (`src/ai/service.c3`, `src/ai/service_acp.c3`) is the lazy shared
   controller used by the app shell and available to #547/#548; see
   [Settings, config, and project trust](#settings-config-and-project-trust-571),
   [Runtime configuration API](#runtime-configuration-api-571), and
@@ -667,7 +690,7 @@ Trust and save rules:
 
 ## Runtime service and app wiring (#571)
 
-`AiService` (`src/ai/service.c3`) is the single lazy runtime owner shared by
+`AiService` (`src/ai/service.c3`, `src/ai/service_acp.c3`) is the single lazy runtime owner shared by
 #547/#548 and the app shell:
 
 - Lifecycle: `init(allocator)` seeds zero state without allocating; `destroy()`
@@ -872,7 +895,8 @@ and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, and the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, followed by
 `update-notice` at index 69 for 70 states total.
-`test/ai_inline_test.c3` covers skip/budget/UTF-8/normalize/geometry, state
+`test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
+skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
 toggles, command rebinding, Tab/Esc/Ctrl+Right/word accept, selection replace,
 Vim Insert/Normal/undo/dot-repeat/reject, LSP/findbar commits, and idle
@@ -1107,9 +1131,10 @@ layout (and exiting focus mode restores the saved rect/camera/target exactly).
 
 ### Prompt input, history, and context chips
 
-The prompt is a bounded multiline UTF-8 editor with caret/selection (`prompt`
-helpers in `ai_panel_prompt.c3`), paste sanitization, mouse click/drag caret/
-selection, History Up/Down and Ctrl+Up/Down, and rendered caret/selection in
+The prompt is a bounded multiline UTF-8 editor with caret/selection/history
+(`prompt` helpers in `ai_panel_prompt.c3`), paste sanitization
+(`ai_panel_prompt_insert.c3`), mouse click/drag caret/selection, History Up/Down
+and Ctrl+Up/Down, and rendered caret/selection in
 `ai_panel_draw.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
 `Shift+Enter` newline; `Tab` tab; arrows/`Home`/`End` move; `Ctrl+Left/Right`
 word move; `Shift` selects; `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Shift+Insert`
@@ -1452,8 +1477,8 @@ Implemented by #547:
 
 Implemented by #548:
 
-- Docked assistant panel (`src/ai/ai_panel_{model,events,diff,sanitize}.c3`,
-  `src/app/ai_panel{,_proposals,_submit,_visual,_input,_chips,_draw,_view}.c3`)
+- Docked assistant panel (`src/ai/ai_panel_*.c3`,
+  `src/app/ai_panel*.c3`)
   with in-memory sessions/tabs, Agent/Model modes, registry-backed selectors,
   streaming Markdown-safe transcript, prompt
   multiline editing/history/clipboard/selection/caret/scroll, context chips,
@@ -1587,9 +1612,14 @@ Not implemented yet (remaining follow-ups):
 ## Tests
 
 - `test/ai_test.c3`: core types, registry defaults/lookups/command splitting/PATH
-  detection, redaction patterns, bounded queue, ACP framing/UTF-8/oversized
-  frames, protocol builders/parsers, permission parsing/classification, and
-  `session/update` normalization.
+  detection, and redaction patterns.
+- `test/ai_test_queue.c3`: bounded event queue and terminal-event overflow
+  eviction.
+- `test/ai_test_acp.c3`: ACP framing/UTF-8/oversized frames, protocol
+  builders/parsers, permission parsing/classification, and initialize
+  capabilities parsing.
+- `test/ai_test_acp_updates.c3`: `session/update` normalization, update
+  redaction/diff capture, and permission display-field redaction.
 - `test/ai_acp_test.c3`: deterministic fake-transport client tests for initialize,
   sessions, load/replay and load-result validation, #580 `session/new`/`load`
   `configOptions` + legacy `models` parsing, `config_option_update`,
@@ -1650,13 +1680,14 @@ Not implemented yet (remaining follow-ups):
   config roundtrip, and project save omitting `ai`.
 - `test/ai_foundation_test.c3` (#547/#548): app command handlers for disabled AI
   and enabled inline/panel commands, leaving service lazy/idle. Existing
-  `test/commands_test.c3`, `test/keymap_test.c3`, and
-  `test/settings_panel_test.c3` add AI command metadata/enabled/keymap-no-
-  conflict, AI page rows/global-only settings-panel save scope, real
-  edit/Enter `secret_env` rejection (warning, no secret stored, global routing)
-  and valid env-name save, and updated command/group counts while preserving
-  existing coverage.
-- `test/ai_inline_test.c3` + `test/ai_inline_test_helpers.c3` (#547): privacy
+  `test/commands_test.c3`, `test/keymap_test.c3`,
+  `test/settings_panel_test_keys.c3`, and `test/settings_panel_test_pages.c3`
+  add AI command metadata/enabled/keymap-no-conflict, AI page rows/global-only
+  settings-panel save scope, real edit/Enter `secret_env` rejection (warning, no
+  secret stored, global routing) and valid env-name save, and updated
+  command/group counts while preserving existing coverage.
+- `test/ai_inline_test.c3` plus its `test/ai_inline_test_*.c3` slices and
+  `test/ai_inline_test_helpers.c3` (#547): privacy
   skip patterns/outside-root/attached allow/toggles/budgets/UTF-8 truncation,
   completion normalization (fences, CRLF, empty/invalid/oversized/lines),
   ghost geometry/theme token, state machine/debounce 0 & >0/explicit trigger,
@@ -1675,7 +1706,8 @@ Not implemented yet (remaining follow-ups):
   (with `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
   `ai_inline_fake_curl.sh`) covers trigger/ghost/reject/Tab/word/undo
   deterministically using a fake curl executable and isolated config.
-- `test/ai_panel_test.c3` (#548): untrusted-output sanitizer/streaming split
+- `test/ai_panel_test.c3` and its `test/ai_panel_test_*.c3` slices (#548):
+  untrusted-output sanitizer/streaming split
   escapes/HTML/script/links/bidi/line cap (including split UTF-8/terminal
   sequences and prompt paste CSI/OSC/DCS/APC/PM/SOS stripping); proposal parsing
   full file/JSON edits/unified patch/invalid path/malformed JSON/no proposal,
@@ -1724,7 +1756,8 @@ Not implemented yet (remaining follow-ups):
   `ai_active_session`, `ai_entries`, `ai_streaming`, `ai_permissions`,
   `ai_proposals`, `ai_diff`, and #580 `ai_slash_open`, `ai_chooser_open`,
   `ai_context_menu_open`, `ai_renaming`, `ai_model`, `ai_variant`).
-- `test/ai_inline_test.c3` (#547): `test_ai_inline_input_script_asset_parses`
+- `test/ai_inline_test_integration.c3` (#547):
+  `test_ai_inline_input_script_asset_parses`
   parses `test/input/ai_inline.input` and validates its ghost state keys; these
   unit tests are parse/assertion coverage only. Full deterministic playback of
   `test/input/ai_panel.input` and `test/input/ai_inline.input` is a
@@ -1736,10 +1769,12 @@ Not implemented yet (remaining follow-ups):
   `configOptions` (model/effort/mode), `available_commands_update`, and
   `session/set_config_option` responses so the extended script covers Agent
   config selectors/choosers and slash/context menus end to end.
-- `test/visual_suite_test.c3` (#547/#548/#580/#591/#592): asserts 70 visual states
-  including `ai-ghost` (index 53), `ai-chat-streaming`, `ai-permission`,
-  `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and `ai-focus-resize`;
-  snapshot JSON validates `overlays.ai_panel`, every `ai_panel` object field
-  (including `slash_open`, `chooser_open`, `context_menu_open`, `renaming`,
-  `model`, `variant`), and conditional `ai_ghost` fields (`visible`, `text`,
-  `cursor`).
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592): asserts 70
+  visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
+  `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and
+  `ai-focus-resize`; `test/visual_suite_test.c3` snapshot JSON validates
+  `overlays.ai_panel`, every `ai_panel` object field (including `slash_open`,
+  `chooser_open`, `context_menu_open`, `renaming`, `model`, `variant`), and
+  conditional `ai_ghost` fields (`visible`, `text`, `cursor`);
+  `test/visual_suite_test_output.c3` covers stale-output cleanup and output
+  path/string helpers.
