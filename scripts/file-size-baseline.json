@@ -164,10 +164,6 @@
       "max_lines": 2439,
       "reason": "pending split (#573)"
     },
-    "test/ai_panel_test.c3": {
-      "max_lines": 2182,
-      "reason": "pending split (#573)"
-    },
     "test/ai_test.c3": {
       "max_lines": 1223,
       "reason": "pending split (#573)"

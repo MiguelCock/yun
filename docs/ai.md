@@ -1675,7 +1675,8 @@ Not implemented yet (remaining follow-ups):
   (with `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
   `ai_inline_fake_curl.sh`) covers trigger/ghost/reject/Tab/word/undo
   deterministically using a fake curl executable and isolated config.
-- `test/ai_panel_test.c3` (#548): untrusted-output sanitizer/streaming split
+- `test/ai_panel_test.c3` and its `test/ai_panel_test_*.c3` slices (#548):
+  untrusted-output sanitizer/streaming split
   escapes/HTML/script/links/bidi/line cap (including split UTF-8/terminal
   sequences and prompt paste CSI/OSC/DCS/APC/PM/SOS stripping); proposal parsing
   full file/JSON edits/unified patch/invalid path/malformed JSON/no proposal,
