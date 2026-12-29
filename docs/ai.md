@@ -90,7 +90,9 @@ runs at startup or while AI is disabled.
 | `src/ai/acp_jsonrpc.c3` | JSON-RPC id model, request/notification/result/error builders, and typed JSON object accessors. |
 | `src/ai/acp_protocol.c3` | Initialize capabilities, session/prompt/cancel params, file URI/path helpers, result parsing, `session/set_config_option` params, and `availableCommands` parsing. |
 | `src/ai/acp_config_options.c3` | Bounded `configOptions`/legacy `models` model, lifecycle, lookup, copy, and parsing, plus bounded/case-insensitive string helpers. |
-| `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
+| `src/ai/acp_permissions.c3` | Permission request types/lifecycle and classification/refresh helpers. |
+| `src/ai/acp_permission_parse.c3` | Raw input extraction helpers, permission request parsing/cache merge/redaction, and outcome object. |
+| `src/ai/acp_permission_client.c3` | Pending permission and tool-call cache client helpers. |
 | `src/ai/acp_updates.c3` | `session/update` streaming event normalization including `config_option_update` and `available_commands_update`. |
 | `src/ai/acp_client.c3` | `AcpClient` state: transport/status/permission/pending/tool-cache types, init, cleanup/event/error/limit/permission-handler helpers, destroy; stores bounded current config options and advertised commands. |
 | `src/ai/acp_client_lifecycle.c3` | `AcpClient` lifecycle: initialize request, stop/shutdown, start/attach, restart, generators. |
