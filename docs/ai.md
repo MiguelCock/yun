@@ -1587,9 +1587,14 @@ Not implemented yet (remaining follow-ups):
 ## Tests
 
 - `test/ai_test.c3`: core types, registry defaults/lookups/command splitting/PATH
-  detection, redaction patterns, bounded queue, ACP framing/UTF-8/oversized
-  frames, protocol builders/parsers, permission parsing/classification, and
-  `session/update` normalization.
+  detection, and redaction patterns.
+- `test/ai_test_queue.c3`: bounded event queue and terminal-event overflow
+  eviction.
+- `test/ai_test_acp.c3`: ACP framing/UTF-8/oversized frames, protocol
+  builders/parsers, permission parsing/classification, and initialize
+  capabilities parsing.
+- `test/ai_test_acp_updates.c3`: `session/update` normalization, update
+  redaction/diff capture, and permission display-field redaction.
 - `test/ai_acp_test.c3`: deterministic fake-transport client tests for initialize,
   sessions, load/replay and load-result validation, #580 `session/new`/`load`
   `configOptions` + legacy `models` parsing, `config_option_update`,
