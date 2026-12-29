@@ -6,7 +6,7 @@ description: Use when writing, reviewing, or refactoring C3 code in Yun, or when
 # Yun development (C3)
 
 ## Non-negotiables
-- C3, not C/C++. Verify with the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix): `c3c build`, `c3c test`, and `c3fmt --check $(git ls-files '*.c3')`, plus the conditional selftest/sanitizer/visual/benchmark/docs rows that apply. Run with `c3c run`; format with `c3fmt --in-place <file>` (`--check` to verify). A clean `c3c build` with no `no-unused` warnings is the bar.
+- C3, not C/C++. Verify with the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix): `c3c build`, `c3c test`, `c3fmt --check $(git ls-files '*.c3')`, and `python3 scripts/check-file-sizes.py`, plus the conditional selftest/sanitizer/visual/benchmark/docs rows that apply. Run with `c3c run`; format with `c3fmt --in-place <file>` (`--check` to verify). A clean `c3c build` with no `no-unused` warnings is the bar.
 - `project.json` is the single source of build truth. Add libraries as `.c3l` under `lib/` plus a `dependencies` entry.
 - Never hand-edit vendored libraries: `lib/raylib6.c3l` is a packed zip; `lib/tree_sitter*.c3l` are directories whose grammar libraries are built (not committed) with `scripts/build-tree-sitter.sh [--static] [target]`; `lib/lua54.c3l` is the vendored Lua 5.4 runtime built with `scripts/build-lua.sh [target]`.
 - The `no-unused` warning is on: leave no unused declarations.

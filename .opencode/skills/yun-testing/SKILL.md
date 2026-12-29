@@ -25,7 +25,7 @@ description: Use when adding, fixing, or reviewing tests under test/**, test hel
 
 ## Required checks
 Run the rows in the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) that apply; do not substitute a shorter list.
-- Build, test, and format for all C3 test/production changes.
+- Build, test, format, and file-size checks (`python3 scripts/check-file-sizes.py`) for all C3 test/production changes.
 - Selftest for app shell, startup/teardown, frame, input, overlay, or draw changes.
 - Sanitizer (address-sanitizer test/build/smoke) for memory ownership, lifetime, cleanup, threading, PTY, mods, or LSP lifecycle changes; CI runs the `sanitize` job with leak suppressions from `scripts/asan-suppressions.txt`.
 - Input script (`./build/yun <fixture> --input-script=... --input-script-out=...` under software GL/Xvfb) for app input/key routing or overlay transition changes.

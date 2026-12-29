@@ -23,7 +23,9 @@ description: Use when moving or splitting long C3 files in Yun without changing 
 - Remove the originals from the source file. Duplicate definitions break the build; do not leave stubs, wrappers, or commented-out code.
 - Keep function bodies, ordering, and call sites identical. Do not run `c3fmt` on untouched regions or reformat during the move.
 - Same module means `@private` helpers keep working across files. Avoid introducing a new module during a safe move because it changes visibility.
+- Moving a root module into a folder keeps the same module declaration and call sites; update the path and baseline entry.
 - Sibling files never import each other; both repeat the module declaration.
+- After the move, run `python3 scripts/check-file-sizes.py`; the baseline entry for a split file must be lowered or removed, never increased.
 - Do not add planned files speculatively or claim they exist in docs/skills; update references to reflect actual paths only.
 
 ## Do not move yet
@@ -37,7 +39,7 @@ These areas encode behavior and ordering; move them only in a dedicated, reviewe
 
 ## Verification gates
 Use the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) so commands and conditions stay consistent with the rest of the repo. For a structural move, run the rows that apply in this order:
-1. Build, test, and format (required for all C3 changes; `no-unused` is on).
+1. Build, test, format, and file sizes (required for all C3 changes; `no-unused` is on; run `python3 scripts/check-file-sizes.py` and update the baseline only for the intended move).
 2. Selftest (app shell, startup/teardown, frame loop, input, overlay, or draw paths).
 3. Visual (`scripts/visual-check.sh` with manifest/semantic/Linux golden comparison plus manual screenshot review) for app, draw, or UI changes; update goldens with `--update-golden` only for intentional changes and review them.
 4. Sanitizer when ownership, cleanup, lifetimes, or threading move.
@@ -52,6 +54,6 @@ If a gate cannot run, say so explicitly instead of implying it passed.
 - Exercise the moved unit through the UI or tests before and after when possible.
 - `git diff --color-moved=zebra --stat` and `git diff --color-moved` should show moves, not rewrites.
 - `git diff --numstat` should be deletion/addition balanced; large asymmetric deltas mean content changed.
-- Keep the PR to the move plus import adjustments; commit as `#N <area> split: <file>`.
+- Keep the PR to the move plus import and file-size-baseline adjustments; commit as `#N <area> split: <file>`.
 - Independent verification is required for structural moves: a verifier reviews the diff read-only and checks the move-only contract rather than rubber-stamping it; see [adversarial review](../../../CONTRIBUTING.md#parallel-agents-and-worktrees).
 - Link [yun-module-organization](../yun-module-organization/SKILL.md) for folder/module decisions and [yun-app-shell](../yun-app-shell/SKILL.md) for `main.c3` constraints.

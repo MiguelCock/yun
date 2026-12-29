@@ -46,6 +46,9 @@ jobs:
       - name: Format check
         run: c3fmt --check $(git ls-files '*.c3')
 
+      - name: File-size check
+        run: python3 scripts/check-file-sizes.py
+
   docs:
     runs-on: ubuntu-latest
     steps:
