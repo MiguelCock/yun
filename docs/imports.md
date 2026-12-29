@@ -14,7 +14,7 @@ above cards. Arrow endpoints use closed-card effective bounds.
 ## How it works
 
 1. On project scan, each file is parsed with its language grammar and the
-   language's `import_query` (see `src/language/languages.c3`). Each `@path` capture is an
+   language's `import_query` (see `src/language/languages_programming.c3`, `languages_markup.c3`, or `languages_shaders.c3`). Each `@path` capture is an
    import specifier; optional `@fn`/`@kind` captures record the import form
    (`require`, `require_relative`, `include`, `@import`, `src`, `href`, wildcard
    `*`, …) and `@prefix` captures merge grouped PHP/Elixir/Python forms. A
@@ -26,13 +26,16 @@ above cards. Arrow endpoints use closed-card effective bounds.
 2. An **`ImportContext`** is built once per project (`src/imports/context.c3`)
    using path/candidate helpers in `src/imports/paths.c3`. It reads the project
    manifests (see below) and captures the source roots and mappings used for
-   resolution. Extraction and query caches live in `src/imports/extract.c3`;
-   language-aware resolution lives in `src/imports/resolve.c3`; index state,
-   resolution orchestration, queries, and edge building live in
-   `src/imports/index.c3`; scanning, pumping, rescanning, and debounced edits
+   resolution. Extraction and query caches live in `src/imports/extract_cache.c3`, core extraction in `src/imports/extract.c3`, with text helpers in `src/imports/extract_text.c3` and Rust/Scala import-list expansion in `src/imports/extract_expand.c3`;
+   language-aware resolution lives in `src/imports/resolve.c3` with language cases in `src/imports/resolve_languages.c3` and target/path helpers in `src/imports/resolve_targets.c3`; index state,
+   lifecycle, file table, and queries live in `src/imports/index.c3`; module
+   indexing and resolution orchestration live in `src/imports/index_resolve.c3`;
+   edge building and hit grouping live in `src/imports/index_edges.c3`;
+   scanning, pumping, rescanning, and debounced edits
    live in `src/imports/scan.c3`; settings and shared import types live in
    `src/imports/imports.c3`. Cache persistence lives in `src/imports/cache.c3`;
-   arrow routing, hit-testing, and drawing live in `src/imports/draw.c3`.
+   arrow routing and route caching live in `src/imports/route.c3`; arrow
+   hit-testing and drawing live in `src/imports/draw.c3`.
 3. Shared `push_if`/`try_root`/`try_base` helpers lexically normalize candidate
    paths (folded `.`/`..` and repeated separators) before map lookup, and
    package-directory languages enumerate the target directory's files via
@@ -166,23 +169,26 @@ module root and cached.
 
 ## Extending a language
 
-1. Add an `import_query` to its `LanguageSpec` in `src/language/languages.c3` capturing the
+1. Add an `import_query` to its `LanguageSpec` in the matching `src/language/languages_*.c3` slice capturing the
    specifier as `@path` (and `@fn`/`@kind`/`@prefix` when the form matters).
 2. Add a resolution case in `resolve_import_with_index`
-   (`src/imports/resolve.c3`) using the shared helpers (`try_base`, `try_root`,
+   (`src/imports/resolve.c3`) or a language helper in
+   `src/imports/resolve_languages.c3` using the shared helpers (`try_base`, `try_root`,
    `try_roots`, `try_module_drop`, `push_files_in_dir`, `replace_seps`,
    `snake_path`). All candidate lookups normalize relative paths; use
    `push_files_in_dir` for package directories and keep external collections in
    mind.
 3. Add language-specific extraction normalization/filtering in
-   `src/imports/extract.c3` when a query can match non-import calls, multiple
-   paths, prefixes, or special quoting; keep `make_query` failures visible in
-   tests.
+   `src/imports/extract.c3` (with helpers in `src/imports/extract_text.c3` and
+   `src/imports/extract_expand.c3`) when a query can match non-import calls,
+   multiple paths, prefixes, or special quoting; keep `make_query` failures
+   visible in tests.
 4. Add a `symbols_query` if the language should feed the symbol palette.
 5. Add extraction and resolution coverage in
-   `test/imports_languages_test.c3` / `test/imports_fixtures_test.c3` (exact
-   specifier lists, unresolved gaps, relative paths, package directories), plus
-   a `fixtures/imports/` entry when useful. `test/imports_test.c3` and its
+   `test/imports_languages_test.c3` / `test/imports_fixtures_test.c3` (and its
+   `test/imports_fixtures_test_resolution.c3` / `test/imports_fixtures_test_pipeline.c3`
+   slices; exact specifier lists, unresolved gaps, relative paths, package
+   directories), plus a `fixtures/imports/` entry when useful. `test/imports_test.c3` and its
    `test/imports_test_*.c3` slices retain the focused resolver, routing, cache,
    and edge tests.
 
