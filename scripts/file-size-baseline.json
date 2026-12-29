@@ -8,10 +8,6 @@
       "max_lines": 861,
       "reason": "pending split (#573)"
     },
-    "src/ai/ai_panel_model.c3": {
-      "max_lines": 1189,
-      "reason": "pending split (#573)"
-    },
     "src/ai/ai_panel_sanitize.c3": {
       "max_lines": 993,
       "reason": "pending split (#573)"
