@@ -41,6 +41,7 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/console/panel_draw_output.c3",
 	"src/markdown/model.c3",
 	"src/markdown/parse.c3",
+	"src/markdown/parse_inline.c3",
 	"src/markdown/layout.c3",
 	"src/markdown/view.c3",
 	"src/highlight/model.c3",
