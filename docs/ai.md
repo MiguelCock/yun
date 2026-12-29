@@ -47,7 +47,8 @@ runs at startup or while AI is disabled.
 | `src/ai/http_request.c3` | Provider request orchestration: input validation, provider/model capability checks, call-time secret environment lookup, endpoint/body dispatch, timeout and auth header assembly. |
 | `src/ai/http_request_prompt.c3` | Provider request input model plus system/context prompt serialization for request messages. |
 | `src/ai/http_request_body.c3` | Provider endpoint normalization/URL encoding and Anthropic, OpenAI/OpenAI-compatible, and Gemini JSON request body builders. |
-| `src/ai/http_stream.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (text/thought deltas, usage/cost, stop reason, `[DONE]`, provider errors). |
+| `src/ai/http_stream_state.c3` | Provider stream state (`AiProviderStreamState`): lifecycle, stop reason, usage/cost parsing and emission, text/error event helpers. |
+| `src/ai/http_stream_parse.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (Anthropic, OpenAI/OpenAI-compatible, and Gemini parsing, `[DONE]`, UTF-8/JSON validation, provider errors, EOF/finish handling). |
 | `src/ai/http_error.c3` | HTTP error-status and provider error-object classification/redaction, including malformed error bodies. |
 | `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
 | `src/ai/http_curl.c3` | Curl transport model/API: `AiCurlTransport` state/configuration, limits/executable setup, output read, liveness, cancel/stop/restart/destroy, and `AiHttpTransport` callbacks. |
