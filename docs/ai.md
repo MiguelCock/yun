@@ -38,7 +38,8 @@ runs at startup or while AI is disabled.
 
 | file | responsibility |
 | --- | --- |
-| `src/ai/types.c3` | Capability flags, provider/model/agent/storage types, messages/context, normalized events/usage/errors, cancellation generations, default limits. |
+| `src/ai/types.c3` | Default limits, string/case helpers, capability flags, provider/model/agent/storage types, settings, messages, and context items. |
+| `src/ai/events.c3` | Normalized events, usage, errors, cancellation generations, and request references. |
 | `src/ai/registry.c3` | Default providers, models, and ACP agent profiles; lookups; command splitting; PATH-based executable detection. |
 | `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted model/agent event fields. |
 | `src/ai/queue.c3` | Bounded event queue with terminal-event priority (newest DONE/ERROR retained within capacity), overflow/drop accounting, and targeted error-event removal. |
