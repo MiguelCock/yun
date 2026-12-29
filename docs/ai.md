@@ -70,7 +70,9 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
 | `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
-| `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing, bounded `configOptions`/legacy `models` parsing, `session/set_config_option` params, and `availableCommands` parsing. |
+| `src/ai/acp_jsonrpc.c3` | JSON-RPC id model, request/notification/result/error builders, and typed JSON object accessors. |
+| `src/ai/acp_protocol.c3` | Initialize capabilities, session/prompt/cancel params, file URI/path helpers, result parsing, `session/set_config_option` params, and `availableCommands` parsing. |
+| `src/ai/acp_config_options.c3` | Bounded `configOptions`/legacy `models` model, lifecycle, lookup, copy, and parsing, plus bounded/case-insensitive string helpers. |
 | `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
 | `src/ai/acp_updates.c3` | `session/update` streaming event normalization including `config_option_update` and `available_commands_update`. |
 | `src/ai/acp_client.c3` | `AcpClient` state and lifecycle: init, start/attach, stop/shutdown, restart, generators; stores bounded current config options and advertised commands. |

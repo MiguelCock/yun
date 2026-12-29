@@ -1,9 +1,5 @@
 {
   "files": {
-    "src/ai/acp_protocol.c3": {
-      "max_lines": 1035,
-      "reason": "pending split (#573)"
-    },
     "src/ai/ai_panel_events.c3": {
       "max_lines": 861,
       "reason": "pending split (#573)"
