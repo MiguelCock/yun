@@ -29,10 +29,10 @@ description: Use when adding, moving, splitting, or naming C3 files in Yun, choo
 - Do not widen visibility just to dodge a layout decision.
 
 ## Size budget and enforcement
-- Target roughly 200-500 lines per new file; the hard ceiling for `src/**/*.c3` and `test/**/*.c3` is 800 lines.
+- Target roughly 200-500 lines per new file; the hard ceiling for `src/**/*.c3` and `test/**/*.c3` is 500 lines.
 - Run `python3 scripts/check-file-sizes.py` after any C3 change. CI and the pre-push hook enforce it.
 - Existing oversized files live in `scripts/file-size-baseline.json` with their current maximum and a reason. Baseline entries must shrink or disappear with splits and match the current line count; growth and stale budgets both fail.
-- A new file over 800 lines fails unless it is a deliberate declarative data table or another documented exception with a reason in the baseline.
+- A new file over 500 lines fails unless it is a deliberate declarative data table or another documented exception with a reason in the baseline.
 - When touching an oversized file, prefer extracting one cohesive same-module slice into a sibling file or moving the module into its own folder. Do not add new behavior in the same move.
 - `python3 scripts/check-file-sizes.py --update` rewrites the baseline from the current tree; review the diff and keep/change reasons deliberately. Do not use it to raise budgets for normal code growth.
 
