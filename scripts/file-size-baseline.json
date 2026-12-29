@@ -60,10 +60,6 @@
       "max_lines": 2425,
       "reason": "pending split (#573)"
     },
-    "src/canvas.c3": {
-      "max_lines": 1142,
-      "reason": "pending split (#573)"
-    },
     "src/commands/definitions.c3": {
       "max_lines": 1523,
       "reason": "declarative COMMAND_DEFS table; split pending"
