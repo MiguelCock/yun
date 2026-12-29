@@ -83,7 +83,9 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_slash.c3` | Slash command help, builtin execution, navigation/activation, slash popup mouse handling. |
 | `src/app/ai_panel_chooser.c3` | Chooser navigation/activation/mouse handling, selector chooser opening. |
 | `src/app/ai_panel_diff_input.c3` | Proposal focus/latest selection and diff preview keyboard shortcuts. |
-| `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
+| `src/app/ai_panel_chooser_actions.c3` | Selector changes, ACP model/mode/variant updates via `session/set_config_option`, agent session reset, and chooser open/apply actions. |
+| `src/app/ai_panel_chooser_options.c3` | ACP config option lookup, built-in model readiness, and new-thread/agent/provider/model/config/context chooser option enumeration/filtering/current index. |
+| `src/app/ai_panel_chips.c3` | Context chip add functions (file/selection/diagnostics/open). |
 | `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
 | `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
