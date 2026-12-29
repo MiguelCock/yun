@@ -32,10 +32,6 @@
       "max_lines": 921,
       "reason": "pending split (#573)"
     },
-    "src/editor/fold.c3": {
-      "max_lines": 816,
-      "reason": "pending split (#573)"
-    },
     "src/imports/extract.c3": {
       "max_lines": 926,
       "reason": "pending split (#573)"
