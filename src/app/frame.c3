@@ -12,6 +12,7 @@ import yun::project;
 import yun::recovery;
 import yun::skin;
 import yun::ui;
+import yun::update;
 
 <* Runs frame-start shell synchronization inline via compile-time phase capture. *>
 macro void @frame_begin(s)
@@ -161,6 +162,27 @@ macro void @frame_sync(s)
 	}
 	s.console_manager.pump();
 	notify_console_finishes(&s.console_manager, &s.notifier, s.ui_mode == UiMode.CONSOLE && s.console_manager.visible);
+	update::UpdateEvent update_event = s.update_check.tick(
+		&s.config,
+		update::now_seconds(),
+		!s.deterministic_mode && !s.selftest && !s.benchmark_on
+	);
+	if (update_event == update::UpdateEvent.MANUAL_AVAILABLE)
+	{
+		@pool()
+		{
+			s.notifier.push(string::format(tmem, "Update available: %s", s.config.update_available_version));
+		};
+	}
+	else if (update_event == update::UpdateEvent.MANUAL_UP_TO_DATE)
+	{
+		s.notifier.push("Yun is up to date");
+	}
+	else if (update_event == update::UpdateEvent.MANUAL_FAILED)
+	{
+		String error = s.update_check.error();
+		s.notifier.push(error.len > 0 ? error : "Update check failed");
+	}
 	s.scan_ms += (rl::get_time() - scan_t0) * 1000.0;
 }
 

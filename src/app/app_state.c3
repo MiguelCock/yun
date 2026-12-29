@@ -27,6 +27,7 @@ import yun::search;
 import yun::settings_panel;
 import yun::symbols;
 import yun::topbar;
+import yun::update;
 import yun::vim_command;
 
 enum UiMode : int
@@ -108,6 +109,7 @@ struct App
 	ai::AiService* ai;
 	ai::AiPanel* ai_panel;
 	AiInlineState* ai_inline;
+	update::UpdateCheck* update;
 }
 
 const String FONT_PATH                 = "assets/fonts/JetBrainsMono-Regular.ttf";
@@ -183,6 +185,7 @@ struct Shell
 	ai::AiService ai;
 	ai::AiPanel ai_panel;
 	AiInlineState ai_inline;
+	update::UpdateCheck update_check;
 
 	int pending_kind;
 	int pending_parent;
@@ -315,6 +318,7 @@ fn void init_app(Shell* s)
 		.ai = &s.ai,
 		.ai_panel = &s.ai_panel,
 		.ai_inline = &s.ai_inline,
+		.update = &s.update_check,
 	};
 	s.palette.mods = &s.mods;
 }

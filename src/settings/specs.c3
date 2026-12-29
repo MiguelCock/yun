@@ -49,6 +49,7 @@ enum SettingId : int
 	APP_RELOAD_POLL,
 	APP_SLEEP_EDITORS,
 	APP_SKIP_SUBMODULES,
+	APP_UPDATES_ENABLED,
 	EDITOR_FONT_SIZE,
 	EDITOR_FONT_FAMILY,
 	EDITOR_LINE_HEIGHT,
@@ -378,6 +379,14 @@ const SettingSpec[] SETTINGS = {
 		.description = "Do not scan nested git repositories (submodules, vendored deps) as project files.",
 		.kind = SettingKind.BOOL,
 		.fallback = { .b = true },
+	},
+	{
+		.section = "app",
+		.key = "updates_enabled",
+		.label = "Check for updates",
+		.description = "Periodically ask GitHub Releases for a newer version. Reports only; nothing is downloaded or installed.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = false },
 	},
 	{
 		.section = "editor",
@@ -1454,7 +1463,8 @@ const SettingSpec[] SETTINGS = {
 <* Returns true when a setting is restricted to global config and cannot be overridden per project. *>
 fn bool setting_is_global_only(SettingId id)
 {
-	return (int)id >= (int)SettingId.AI_ENABLED && (int)id <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS;
+	return id == SettingId.APP_UPDATES_ENABLED
+		|| ((int)id >= (int)SettingId.AI_ENABLED && (int)id <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS);
 }
 
 <* Returns true when a name is a valid environment variable identifier, not a secret value. *>
@@ -1522,6 +1532,7 @@ fn SettingPage page_for(SettingId id)
 	if (s.section.compare_to("app") == 0)
 	{
 		if (s.key.compare_to("skip_submodules") == 0) return SettingPage.GENERAL;
+		if (s.key.compare_to("updates_enabled") == 0) return SettingPage.GENERAL;
 		if (s.key.compare_to(
 			"external_reload"
 		) == 0 || s.key.compare_to(
@@ -1570,6 +1581,7 @@ fn String group_for(SettingId id)
 			"external_reload"
 		) == 0 || s.key.compare_to("reload_poll") == 0 || s.key.compare_to("sleep_editors") == 0) return "Files";
 		if (s.key.compare_to("skip_submodules") == 0) return "Project";
+		if (s.key.compare_to("updates_enabled") == 0) return "Updates";
 		return "Interface";
 	}
 	if (s.section.compare_to("editor") == 0)

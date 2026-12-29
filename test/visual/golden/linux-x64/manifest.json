@@ -73,6 +73,7 @@
     { "name": "arrows-overlay", "index": 65, "image": "arrows-overlay.png", "snapshot": "snapshots/arrows-overlay.json" },
     { "name": "theme-dropdown", "index": 66, "image": "theme-dropdown.png", "snapshot": "snapshots/theme-dropdown.json" },
     { "name": "far-zoom-icons", "index": 67, "image": "far-zoom-icons.png", "snapshot": "snapshots/far-zoom-icons.json" },
-    { "name": "editing-ring-clip", "index": 68, "image": "editing-ring-clip.png", "snapshot": "snapshots/editing-ring-clip.json" }
+    { "name": "editing-ring-clip", "index": 68, "image": "editing-ring-clip.png", "snapshot": "snapshots/editing-ring-clip.json" },
+    { "name": "update-notice", "index": 69, "image": "update-notice.png", "snapshot": "snapshots/update-notice.json" }
   ]
 }

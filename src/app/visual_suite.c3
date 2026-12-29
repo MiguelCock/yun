@@ -26,6 +26,7 @@ import yun::symbols;
 import yun::text;
 import yun::theme;
 import yun::topbar;
+import yun::update;
 import yun::vim;
 
 const String[] VISUAL_STATE_NAMES = {
@@ -98,6 +99,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"theme-dropdown",
 	"far-zoom-icons",
 	"editing-ring-clip",
+	"update-notice",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -211,6 +213,8 @@ struct VisualSnapshot
 	int colored_cards;
 	int colored_folders;
 	int folded_ranges;
+	bool update_notice_visible;
+	String update_notice_version;
 }
 
 struct VisualSuite
@@ -512,17 +516,30 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 		);
 	}
 	out.append_string("    }\n");
-	if (snap.ai_ghost_visible)
+	if (!snap.ai_ghost_visible && !snap.update_notice_visible)
 	{
-		out.append_string("  },\n  \"ai_ghost\": {\n");
-		out.append_string("    \"visible\": true,\n");
-		out.append_string("    \"text\": ");
-		visual_json_string(&out, (String)snap.ai_ghost_text[0:snap.ai_ghost_text_len]);
-		(void)out.appendf(",\n    \"cursor\": %d\n  }\n}\n", snap.ai_ghost_cursor);
+		out.append_string("  }\n}\n");
 	}
 	else
 	{
-		out.append_string("  }\n}\n");
+		out.append_string("  }");
+		if (snap.update_notice_visible)
+		{
+			out.append_string(",\n  \"update_notice\": {\n");
+			out.append_string("    \"visible\": true,\n");
+			out.append_string("    \"version\": ");
+			visual_json_string(&out, snap.update_notice_version);
+			out.append_string("\n  }");
+		}
+		if (snap.ai_ghost_visible)
+		{
+			out.append_string(",\n  \"ai_ghost\": {\n");
+			out.append_string("    \"visible\": true,\n");
+			out.append_string("    \"text\": ");
+			visual_json_string(&out, (String)snap.ai_ghost_text[0:snap.ai_ghost_text_len]);
+			(void)out.appendf(",\n    \"cursor\": %d\n  }", snap.ai_ghost_cursor);
+		}
+		out.append_string("\n}\n");
 	}
 	String result = out.str_view().copy(allocator);
 	out.free();
@@ -726,6 +743,8 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 		}
 	}
 	snap.notifications = (int)app.notifier.items.len();
+	snap.update_notice_visible = update::notice_visible(app.config);
+	snap.update_notice_version = app.config.update_available_version;
 	snap.vim_mode = vim::mode_name(project.vim_state.mode);
 	snap.vim_cursor = 0;
 	snap.vim_text_len = 0;
@@ -862,6 +881,7 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 	s.set_bool(settings::SettingId.CONSOLE_PTY, false, settings::SettingLayer.GLOBAL);
 	s.set_string(settings::SettingId.CONSOLE_SHELL, "", settings::SettingLayer.GLOBAL);
 	s.set_int(settings::SettingId.GIT_DEBOUNCE_MS, 0, settings::SettingLayer.GLOBAL);
+	s.set_bool(settings::SettingId.APP_UPDATES_ENABLED, false, settings::SettingLayer.GLOBAL);
 	s.mark_all_changed();
 	config.lsp_enabled = false;
 }
@@ -917,6 +937,8 @@ fn void visual_suite_close(App* app)
 	app.config.settings.set_bool(settings::SettingId.ARROWS_DRAW_ON_TOP, false, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.CANVAS_CARD_LAYOUT, "deck", settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.APP_UPDATES_ENABLED, false, settings::SettingLayer.GLOBAL);
+	app.config.clear_update_state();
 	app.project.card_layout = project::CardLayout.DECK;
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
@@ -2064,6 +2086,18 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 				app.canvas.target.target = app.canvas.camera.target;
 				app.canvas.camera.zoom = 1.15f;
 				app.canvas.target.zoom = 1.15f;
+			}
+		case 69:
+			{
+				app.config.settings.set_bool(settings::SettingId.APP_UPDATES_ENABLED, true, settings::SettingLayer.GLOBAL);
+				app.config.update_last_check = 1735689600;
+				app.config.update_failures = 0;
+				app.config.set_update_available(
+					"v0.8.0",
+					"https://github.com/MiguelCock/yun/releases/tag/v0.8.0"
+				);
+				app.config.set_update_dismissed("");
+				if (!update::notice_visible(app.config)) return false;
 			}
 	}
 	return true;

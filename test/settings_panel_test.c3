@@ -344,6 +344,8 @@ fn void test_page_mapping()
 	assert(settings::page_for(settings::SettingId.CONSOLE_AUTOCOMPLETE) == settings::SettingPage.CONSOLE);
 	assert(settings::page_for(settings::SettingId.LSP_ENABLED) == settings::SettingPage.INTEGRATIONS);
 	assert(settings::page_for(settings::SettingId.APP_SKIP_SUBMODULES) == settings::SettingPage.GENERAL);
+	assert(settings::page_for(settings::SettingId.APP_UPDATES_ENABLED) == settings::SettingPage.GENERAL);
+	assert(settings::setting_is_global_only(settings::SettingId.APP_UPDATES_ENABLED));
 }
 
 fn void test_page_rows()

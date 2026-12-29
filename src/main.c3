@@ -50,6 +50,7 @@ fn int main(String[] args)
 	defer skin::shutdown();
 
 	s.config.init(mem);
+	s.update_check.init(mem);
 	s.ai.init(mem);
 	s.ai_panel.init(mem);
 	s.ai_inline.init(mem);
@@ -147,6 +148,7 @@ fn int main(String[] args)
 	// Teardown: registered here so LIFO order is exactly the reverse of this list.
 	defer rl::unload_font(s.editor_font);
 	defer s.config.destroy();
+	defer s.update_check.destroy();
 	defer s.ai.destroy();
 	defer s.ai_panel.destroy();
 	defer s.ai_inline.destroy();

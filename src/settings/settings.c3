@@ -260,6 +260,19 @@ fn void Settings.push_warning(&self, List{String}* warnings, String message)
 
 fn void Settings.apply_key(&self, SettingId id, SettingSpec s, Object* obj, SettingLayer layer, List{String}* warnings)
 {
+	if (layer == SettingLayer.PROJECT && setting_is_global_only(id))
+	{
+		self.push_warning(
+			warnings,
+			string::format(
+				self.allocator,
+				"Config \"%s.%s\" is global-only; project value was ignored",
+				s.section,
+				s.key
+			)
+		);
+		return;
+	}
 	switch (s.kind)
 	{
 		case SettingKind.INT:
