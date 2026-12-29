@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "scripts" / "file-size-baseline.json"
 SCAN_DIRS = ("src", "test")
-DEFAULT_LIMIT = 800
+DEFAULT_LIMIT = 500
 DEFAULT_REASON = "pending split (#573)"
 
 
