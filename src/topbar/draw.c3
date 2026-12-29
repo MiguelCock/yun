@@ -6,6 +6,7 @@ import yun::commands;
 import yun::icons;
 import yun::imports;
 import yun::skin;
+import yun::style;
 import yun::theme;
 import yun::ui;
 
@@ -55,33 +56,7 @@ fn RLColor readable_text(
 	float min_ratio
 )
 {
-	Theme* t          = theme::current();
-	RLColor theme_ink = theme::best_ink(t.window_bg);
-	bool ink_is_light = theme::luminance(theme_ink) > 0.45f;
-	RLColor light     = ink_is_light ? theme_ink : theme::best_ink(theme_ink);
-	RLColor dark      = ink_is_light ? theme::best_ink(theme_ink) : theme_ink;
-	float dark_min = math::min(
-		theme::contrast(dark, background_a),
-		math::min(theme::contrast(dark, background_b), theme::contrast(dark, background_c))
-	);
-	float light_min = math::min(
-		theme::contrast(light, background_a),
-		math::min(theme::contrast(light, background_b), theme::contrast(light, background_c))
-	);
-	RLColor target = dark_min >= light_min ? dark : light;
-	for (int i = 0; i <= 32; i++)
-	{
-		RLColor candidate = i == 0 ? foreground : theme::mix(foreground, target, (float)i / 32.0f);
-		candidate[3] = 255;
-		if (theme::contrast(
-			candidate,
-			background_a
-		) >= min_ratio && theme::contrast(
-			candidate,
-			background_b
-		) >= min_ratio && theme::contrast(candidate, background_c) >= min_ratio) return candidate;
-	}
-	return target;
+	return style::style_contrast3(foreground, background_a, background_b, background_c, min_ratio);
 }
 
 fn ui::ButtonStyle topbar_button_style()
@@ -104,10 +79,7 @@ fn ui::ButtonStyle topbar_button_style()
 fn void draw_topbar_button_chrome(Rect r, ui::ControlState state, ui::ButtonStyle style)
 {
 	if (r.width <= 0.0f || r.height <= 0.0f) return;
-	RLColor fill = ui::button_fill(state, style);
-	if (fill[3] != 0) ui::rounded_rect(r, style.radius, fill);
-	if (style.border_enabled) ui::rounded_rect_lines(r, style.radius, 1.0f, style.border);
-	if (state == ui::ControlState.FOCUSED) ui::focus_ring(r);
+	ui::button_surface(r, state, style);
 }
 
 fn Rect zoom_pct_inner_rect(Rect pct)

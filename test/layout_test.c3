@@ -17,22 +17,6 @@ const skin::FolderStyle[] FL_FOLDER_STYLES = {
 	skin::FolderStyle.BOX,
 };
 
-macro bool fl_rects_overlap(a, b)
-{
-	float eps = 0.001f;
-	return a.x + a.width > b.x + eps && b.x + b.width > a.x + eps && a.y + a.height > b.y + eps
-		&& b.y + b.height > a.y + eps;
-}
-
-macro void fl_assert_inside(inner, outer)
-{
-	float eps = 0.01f;
-	assert(inner.width >= -eps && inner.height >= -eps);
-	assert(inner.x >= outer.x - eps && inner.y >= outer.y - eps);
-	assert(inner.x + inner.width <= outer.x + outer.width + eps);
-	assert(inner.y + inner.height <= outer.y + outer.height + eps);
-}
-
 fn void test_folder_header_band_shapes()
 {
 	@pool()
@@ -69,7 +53,7 @@ fn void test_folder_header_band_shapes()
 								.height = title_h,
 							};
 							Rect band = folder_header_band(bounds, title, look, zooms[zi], collapsed);
-							fl_assert_inside(band, bounds);
+							test_support::assert_rect_inside(band, bounds);
 							if (look.tab)
 							{
 								assert(math::is_approx(band.x, bounds.x, 0.001f));
@@ -122,10 +106,10 @@ fn void test_folder_header_layout_slots()
 				for (int a = 0; a < 4; a++)
 				{
 					if (!shown[a]) continue;
-					fl_assert_inside(rects[a], band);
+					test_support::assert_rect_inside(rects[a], band);
 					for (int b = a + 1; b < 4; b++)
 					{
-						if (shown[b]) assert(!fl_rects_overlap(rects[a], rects[b]));
+						if (shown[b]) assert(!test_support::rects_overlap(rects[a], rects[b]));
 					}
 				}
 				if (l.icon_visible && l.label_visible) assert(l.icon.x + l.icon.width <= l.label.x + 0.001f);
@@ -197,9 +181,9 @@ fn void test_folder_geometry_card_padding_and_front_layers()
 				float zoom       = zooms[zi];
 				Rect bounds      = { .x = 10.0f, .y = 20.0f, .width = 700.0f, .height = 500.0f };
 				FolderGeometry g = folder_geometry(bounds, look, zoom, false);
-				fl_assert_inside(g.body, bounds);
-				fl_assert_inside(g.header, bounds);
-				if (g.well_visible) fl_assert_inside(g.well, bounds);
+				test_support::assert_rect_inside(g.body, bounds);
+				test_support::assert_rect_inside(g.header, bounds);
+				if (g.well_visible) test_support::assert_rect_inside(g.well, bounds);
 				bool well_expected = look.style != skin::FolderStyle.CLASSIC;
 				assert(g.well_visible == well_expected);
 				Rect cards = {
@@ -218,24 +202,24 @@ fn void test_folder_geometry_card_padding_and_front_layers()
 				}
 				if (g.front_visible)
 				{
-					fl_assert_inside(g.front, bounds);
+					test_support::assert_rect_inside(g.front, bounds);
 					assert(g.front.y >= cards.y + cards.height - 0.001f);
 				}
 				if (g.plate_visible)
 				{
-					fl_assert_inside(g.plate, g.front);
+					test_support::assert_rect_inside(g.plate, g.front);
 				}
 				if (g.handle_visible)
 				{
-					fl_assert_inside(g.handle, g.front);
+					test_support::assert_rect_inside(g.handle, g.front);
 				}
 				Rect collapsed_bounds = { .x = 10.0f, .y = 20.0f, .width = 240.0f, .height = 140.0f };
 				FolderGeometry cg     = folder_geometry(collapsed_bounds, look, zoom, true);
-				fl_assert_inside(cg.body, collapsed_bounds);
-				fl_assert_inside(cg.header, collapsed_bounds);
-				if (cg.front_visible) fl_assert_inside(cg.front, collapsed_bounds);
-				if (cg.plate_visible) fl_assert_inside(cg.plate, cg.front);
-				if (cg.handle_visible) fl_assert_inside(cg.handle, cg.front);
+				test_support::assert_rect_inside(cg.body, collapsed_bounds);
+				test_support::assert_rect_inside(cg.header, collapsed_bounds);
+				if (cg.front_visible) test_support::assert_rect_inside(cg.front, collapsed_bounds);
+				if (cg.plate_visible) test_support::assert_rect_inside(cg.plate, cg.front);
+				if (cg.handle_visible) test_support::assert_rect_inside(cg.handle, cg.front);
 			}
 		}
 	};
@@ -318,8 +302,8 @@ fn void test_folder_shadow_shape_follows_geometry_silhouette() @test
 						assert(math::is_approx(shadow.header.y, g.header.y, 0.001f));
 						assert(math::is_approx(shadow.header.width, g.header.width, 0.001f));
 						assert(math::is_approx(shadow.header.height, g.header.height, 0.001f));
-						fl_assert_inside(shadow.body, bounds);
-						fl_assert_inside(shadow.header, bounds);
+						test_support::assert_rect_inside(shadow.body, bounds);
+						test_support::assert_rect_inside(shadow.header, bounds);
 						assert(shadow.body.y >= bounds.y && shadow.header.y >= bounds.y);
 						if (shadow.header.width < bounds.width - 0.001f)
 						{
@@ -331,8 +315,8 @@ fn void test_folder_shadow_shape_follows_geometry_silhouette() @test
 							};
 							if (notch.width > 0.0f && notch.height > 0.0f)
 							{
-								assert(!fl_rects_overlap(shadow.body, notch));
-								assert(!fl_rects_overlap(shadow.header, notch));
+								assert(!test_support::rects_overlap(shadow.body, notch));
+								assert(!test_support::rects_overlap(shadow.header, notch));
 							}
 						}
 						RLColor inner = folder_inner_shadow_color(look.shadow);
@@ -384,10 +368,10 @@ fn void test_folder_surface_layers_stay_inside_geometry() @test
 							bool collapsed             = ci == 1;
 							FolderGeometry g           = folder_geometry(bounds, look, zoom, collapsed);
 							FolderSurfaceLayers layers = folder_surface_layers(g, look, zoom);
-							fl_assert_inside(g.body, bounds);
-							fl_assert_inside(g.header, bounds);
-							fl_assert_inside(layers.body, bounds);
-							fl_assert_inside(layers.title, bounds);
+							test_support::assert_rect_inside(g.body, bounds);
+							test_support::assert_rect_inside(g.header, bounds);
+							test_support::assert_rect_inside(layers.body, bounds);
+							test_support::assert_rect_inside(layers.title, bounds);
 							assert(math::is_approx(layers.body.x, g.body.x, 0.001f));
 							assert(math::is_approx(layers.body.y, g.body.y, 0.001f));
 							assert(math::is_approx(layers.body.width, g.body.width, 0.001f));
@@ -425,23 +409,23 @@ fn void test_folder_surface_layers_stay_inside_geometry() @test
 								};
 								if (notch.width > 0.0f && notch.height > 0.0f)
 								{
-									assert(!fl_rects_overlap(layers.body, notch));
-									assert(!fl_rects_overlap(layers.title, notch));
+									assert(!test_support::rects_overlap(layers.body, notch));
+									assert(!test_support::rects_overlap(layers.title, notch));
 								}
 							}
-							if (g.well_visible) fl_assert_inside(g.well, g.body);
-							if (g.front_visible) fl_assert_inside(g.front, bounds);
-							if (g.plate_visible) fl_assert_inside(g.plate, g.front);
-							if (g.handle_visible) fl_assert_inside(g.handle, g.front);
+							if (g.well_visible) test_support::assert_rect_inside(g.well, g.body);
+							if (g.front_visible) test_support::assert_rect_inside(g.front, bounds);
+							if (g.plate_visible) test_support::assert_rect_inside(g.plate, g.front);
+							if (g.handle_visible) test_support::assert_rect_inside(g.handle, g.front);
 							FolderShadowShape shadow = folder_shadow_shape(g, look);
 							if (shadow.has_body)
 							{
-								fl_assert_inside(shadow.body, bounds);
+								test_support::assert_rect_inside(shadow.body, bounds);
 								assert(shadow.body.y >= bounds.y);
 							}
 							if (shadow.has_header)
 							{
-								fl_assert_inside(shadow.header, bounds);
+								test_support::assert_rect_inside(shadow.header, bounds);
 								assert(shadow.header.y >= bounds.y);
 							}
 						}
@@ -489,8 +473,8 @@ fn void test_folder_surface_layers_with_images() @test
 					bool collapsed             = ci == 1;
 					FolderGeometry g           = folder_geometry(bounds, look, zoom, collapsed);
 					FolderSurfaceLayers layers = folder_surface_layers(g, look, zoom);
-					fl_assert_inside(layers.body, bounds);
-					fl_assert_inside(layers.title, bounds);
+					test_support::assert_rect_inside(layers.body, bounds);
+					test_support::assert_rect_inside(layers.title, bounds);
 					assert(math::is_approx(layers.body.height, g.body.height, 0.001f));
 					assert(layers.body.y >= bounds.y);
 					assert(layers.body.y + layers.body.height <= bounds.y + bounds.height + 0.001f);

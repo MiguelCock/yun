@@ -1,5 +1,6 @@
 module yun::vim;
 
+import yun::input;
 import yun::text;
 
 fn void State.set_search_pattern(&self, String pattern, bool forward, bool word_mode)
@@ -21,8 +22,7 @@ fn void State.clear_search_pattern(&self)
 
 fn bool search_keyword_char(char c)
 {
-	if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') return true;
-	return ((int)c & 0xFF) >= 0x80;
+	return input::word_class(c) == input::WordClass.WORD;
 }
 
 fn bool search_match_at(PieceTable* table, usz offset, String query)

@@ -418,13 +418,7 @@ fn void test_input_script_key_routing_and_overlay_transition()
 		input::virtual_begin_frame(released);
 		assert(k.poll(commands::CTX_GLOBAL) == -1);
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
-		assert(current.set_key(rl::RLKeyboardKey.P, true));
-		InputSnapshot palette_chord = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(palette_chord);
+		test_support::input_press_key(rl::RLKeyboardKey.P, true, true);
 		assert(k.poll(commands::CTX_GLOBAL) == (int)commands::CommandId.SHOW_PALETTE);
 
 		Palette p;
@@ -432,11 +426,7 @@ fn void test_input_script_key_routing_and_overlay_transition()
 		defer p.destroy();
 		p.show();
 		assert(p.open);
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.ESCAPE, true));
-		InputSnapshot escape_snap = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(escape_snap);
+		test_support::input_press_key(rl::RLKeyboardKey.ESCAPE);
 		int chosen = p.update(&k, false, false, 0.0);
 		assert(chosen == -1);
 		assert(!p.open);

@@ -90,8 +90,7 @@ fn bool Prompt.update(&self, keymap::Keymap* keymap)
 	{
 		Rect panel      = self.panel_rect();
 		RLVector2 mouse = rl::get_mouse_position();
-		if (mouse[0] < panel.x || mouse[0] > panel.x + panel.width || mouse[1] < panel.y
-			|| mouse[1] > panel.y + panel.height)
+		if (!ui::pointer_in(panel, mouse))
 		{
 			self.open = false;
 			return false;

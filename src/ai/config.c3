@@ -47,23 +47,17 @@ fn void AiRuntimeConfig.init(&self, Allocator allocator)
 	self.allocator = allocator;
 }
 
-fn void ai_runtime_clear_field(AiRuntimeConfig* self, String* field)
-{
-	if (field.len > 0) field.free(self.allocator);
-	*field = "";
-}
-
 fn void AiRuntimeConfig.clear_values(&self)
 {
-	ai_runtime_clear_field(self, &self.provider_id);
-	ai_runtime_clear_field(self, &self.model_id);
-	ai_runtime_clear_field(self, &self.endpoint);
-	ai_runtime_clear_field(self, &self.secret_env);
-	ai_runtime_clear_field(self, &self.agent_id);
-	ai_runtime_clear_field(self, &self.agent_command);
-	ai_runtime_clear_field(self, &self.provider_display_name);
-	ai_runtime_clear_field(self, &self.provider_default_model);
-	ai_runtime_clear_field(self, &self.agent_display_name);
+	ai_str_clear(&self.provider_id, self.allocator);
+	ai_str_clear(&self.model_id, self.allocator);
+	ai_str_clear(&self.endpoint, self.allocator);
+	ai_str_clear(&self.secret_env, self.allocator);
+	ai_str_clear(&self.agent_id, self.allocator);
+	ai_str_clear(&self.agent_command, self.allocator);
+	ai_str_clear(&self.provider_display_name, self.allocator);
+	ai_str_clear(&self.provider_default_model, self.allocator);
+	ai_str_clear(&self.agent_display_name, self.allocator);
 	self.enabled = false;
 	self.endpoint_overridden = false;
 	self.secret_env_overridden = false;
@@ -92,11 +86,6 @@ fn void AiRuntimeConfig.clear_values(&self)
 fn void AiRuntimeConfig.destroy(&self)
 {
 	self.clear_values();
-}
-
-fn void ai_runtime_set_field(AiRuntimeConfig* self, String* field, String value)
-{
-	ai_str_set(field, self.allocator, value);
 }
 
 fn bool ai_runtime_config_error(Allocator allocator, AiError* out_error, AiErrorKind kind, String message)
@@ -129,9 +118,9 @@ fn bool AiRuntimeConfig.load(&self, settings::Settings* settings, AiRegistry* re
 	String endpoint_override = settings.get_string(settings::SettingId.AI_ENDPOINT);
 	String secret_override   = settings.get_string(settings::SettingId.AI_SECRET_ENV);
 	String command_override  = settings.get_string(settings::SettingId.AI_AGENT_COMMAND);
-	ai_runtime_set_field(self, &self.provider_id, settings.get_string(settings::SettingId.AI_PROVIDER));
-	ai_runtime_set_field(self, &self.model_id, raw_model);
-	ai_runtime_set_field(self, &self.agent_id, settings.get_string(settings::SettingId.AI_AGENT));
+	ai_str_set(&self.provider_id, self.allocator, settings.get_string(settings::SettingId.AI_PROVIDER));
+	ai_str_set(&self.model_id, self.allocator, raw_model);
+	ai_str_set(&self.agent_id, self.allocator, settings.get_string(settings::SettingId.AI_AGENT));
 	self.endpoint_overridden = endpoint_override.len > 0;
 	self.secret_env_overridden = secret_override.len > 0;
 	self.agent_command_overridden = command_override.len > 0;
@@ -167,8 +156,8 @@ fn bool AiRuntimeConfig.load(&self, settings::Settings* settings, AiRegistry* re
 				);
 			};
 		}
-		ai_runtime_set_field(self, &self.endpoint, endpoint_override);
-		ai_runtime_set_field(self, &self.secret_env, secret_override);
+		ai_str_set(&self.endpoint, self.allocator, endpoint_override);
+		ai_str_set(&self.secret_env, self.allocator, secret_override);
 	}
 	else
 	{
@@ -176,15 +165,15 @@ fn bool AiRuntimeConfig.load(&self, settings::Settings* settings, AiRegistry* re
 		self.provider_kind = provider.kind;
 		self.provider_capabilities = provider.capabilities;
 		self.provider_requires_secret = provider.requires_secret;
-		ai_runtime_set_field(self, &self.provider_display_name, provider.display_name);
-		ai_runtime_set_field(self, &self.provider_default_model, provider.default_model);
+		ai_str_set(&self.provider_display_name, self.allocator, provider.display_name);
+		ai_str_set(&self.provider_default_model, self.allocator, provider.default_model);
 		String endpoint    = endpoint_override.len > 0 ? endpoint_override : provider.default_endpoint;
 		String secret_name = secret_override.len > 0 ? secret_override : provider.secret_env;
-		ai_runtime_set_field(self, &self.endpoint, endpoint);
-		ai_runtime_set_field(self, &self.secret_env, secret_name);
+		ai_str_set(&self.endpoint, self.allocator, endpoint);
+		ai_str_set(&self.secret_env, self.allocator, secret_name);
 		if (self.model_id.len == 0 && provider.default_model.len > 0)
 		{
-			ai_runtime_set_field(self, &self.model_id, provider.default_model);
+			ai_str_set(&self.model_id, self.allocator, provider.default_model);
 		}
 		if (!ai_http_valid_url(self.endpoint))
 		{
@@ -242,7 +231,7 @@ fn bool AiRuntimeConfig.load(&self, settings::Settings* settings, AiRegistry* re
 	else
 	{
 		self.has_agent = true;
-		ai_runtime_set_field(self, &self.agent_display_name, agent.display_name);
+		ai_str_set(&self.agent_display_name, self.allocator, agent.display_name);
 		if (!registry.resolve_agent_command(self.agent_id, command_override, self.allocator, &self.agent_command))
 		{
 			self.agent_command = "";

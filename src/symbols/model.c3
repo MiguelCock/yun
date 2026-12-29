@@ -7,6 +7,7 @@ import std::os;
 import std::thread;
 import std::thread::channel;
 import yun::language;
+import yun::text;
 import yun::ui;
 
 enum SymbolKind : int
@@ -224,13 +225,7 @@ fn String Symbols.query_view(&self)
 
 fn String Symbols.relative(&self, String path)
 {
-	if (self.root.len > 0 && path.len > self.root.len && path[0:self.root.len].compare_to(
-		self.root
-	) == 0 && path[self.root.len] == '/')
-	{
-		return path[self.root.len + 1:path.len - self.root.len - 1];
-	}
-	return path;
+	return text::path_relative_under(self.root, path);
 }
 
 fn void Symbols.set_root(&self, String root)

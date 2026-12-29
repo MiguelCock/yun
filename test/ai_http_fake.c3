@@ -2,6 +2,7 @@ module yun::ai::http_fake;
 
 import std::collections::list;
 import std::core::mem;
+import std::math;
 import yun::ai;
 
 struct FakeHttpTransport
@@ -155,7 +156,7 @@ fn AiHttpIoStatus fake_http_read(void* ctx, char* buffer, sz size, sz* out_len)
 			fake.chunk_offset = 0;
 			continue;
 		}
-		usz take = (usz)size < remaining ? (usz)size : remaining;
+		usz take = math::min((usz)size, remaining);
 		mem::copy(buffer, chunk.ptr + fake.chunk_offset, (sz)take);
 		*out_len = (sz)take;
 		fake.chunk_offset += take;
@@ -242,13 +243,20 @@ fn void fake_http_clear_chunks(FakeHttpTransport* fake)
 	fake.chunk_offset = 0;
 }
 
+fn String request_header(AiHttpRequest* request, String name)
+{
+	for (sz i = 0; i < request.headers.len(); i++)
+	{
+		if (ai::ai_http_header_name_equal(request.headers.get(i).name, name))
+		{
+			return request.headers.get(i).value;
+		}
+	}
+	return "";
+}
+
 fn String fake_http_header(FakeHttpTransport* fake, String name)
 {
 	if (!fake.has_request) return "";
-	for (sz i = 0; i < fake.last_request.headers.len(); i++)
-	{
-		AiHttpHeader header = fake.last_request.headers.get(i);
-		if (ai::ai_http_header_name_equal(header.name, name)) return header.value;
-	}
-	return "";
+	return request_header(&fake.last_request, name);
 }

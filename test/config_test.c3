@@ -1,6 +1,5 @@
 module yun::config @test;
 
-import std::io::file;
 import std::io::path;
 import std::math;
 import yun::commands;
@@ -243,17 +242,10 @@ fn void test_update_state_project_save_omitted()
 		c.update_last_check = 1735689600;
 		c.set_update_available("v0.8.0", "https://github.com/MiguelCock/yun/releases/tag/v0.8.0");
 		assert(c.save_path(path, settings::SettingLayer.PROJECT));
-		char[]? data = file::load(tmem, path);
-		if (catch err = data)
-		{
-			assert(false);
-		}
-		else
-		{
-			String text = (String)data;
-			assert(!text.contains("updates"));
-			assert(!text.contains("v0.8.0"));
-		}
+		char[] data = test_support::read_file(tmem, path);
+		String text = (String)data;
+		assert(!text.contains("updates"));
+		assert(!text.contains("v0.8.0"));
 
 		c.destroy();
 	};

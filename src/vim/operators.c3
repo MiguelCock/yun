@@ -1,5 +1,6 @@
 module yun::vim;
 
+import std::core::ascii;
 import std::core::dstring;
 import std::core::mem::alloc;
 import yun::text;
@@ -144,13 +145,13 @@ fn bool transform_case(
 		{
 			char c = text[i];
 			char n = c;
-			if (c >= 'a' && c <= 'z')
+			if (ascii::is_lower(c))
 			{
-				if (op == Pending.UPPER || op == Pending.ROT13) n = (char)(c - 32);
+				if (op == Pending.UPPER || op == Pending.ROT13) n = ascii::to_upper(c);
 			}
-			else if (c >= 'A' && c <= 'Z')
+			else if (ascii::is_upper(c))
 			{
-				if (op == Pending.LOWER || op == Pending.ROT13) n = (char)(c + 32);
+				if (op == Pending.LOWER || op == Pending.ROT13) n = ascii::to_lower(c);
 			}
 			if (n != c) changed = true;
 			out.append_char(n);
@@ -565,13 +566,13 @@ fn bool toggle_case_op(
 		{
 			char c = text[i];
 			char n = c;
-			if (c >= 'a' && c <= 'z')
+			if (ascii::is_lower(c))
 			{
-				n = (char)(c - 32);
+				n = ascii::to_upper(c);
 			}
-			else if (c >= 'A' && c <= 'Z')
+			else if (ascii::is_upper(c))
 			{
-				n = (char)(c + 32);
+				n = ascii::to_lower(c);
 			}
 			if (n != c) changed = true;
 			out.append_char(n);

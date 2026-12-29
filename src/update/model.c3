@@ -1,6 +1,7 @@
 module yun::update;
 
 import std::collections::object;
+import std::core::ascii;
 import std::encoding::json;
 import std::time;
 import yun::version;
@@ -139,7 +140,7 @@ fn bool semver_identifier_numeric(String identifier)
 	if (identifier.len == 0) return false;
 	for (usz i = 0; i < identifier.len; i++)
 	{
-		if (identifier[i] < '0' || identifier[i] > '9') return false;
+		if (!ascii::is_digit(identifier[i])) return false;
 	}
 	return true;
 }

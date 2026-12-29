@@ -787,8 +787,11 @@ const String[] STYLE_RGB_AUDIT_FILES = {
 	"src/style/types.c3",
 	"src/style/classic.c3",
 	"src/style/paper.c3",
+	"src/style/paper_card.c3",
+	"src/style/paper_folder.c3",
 	"src/style/blueprint.c3",
 	"src/style/terminal.c3",
+	"src/style/terminal_motifs.c3",
 };
 
 fn void test_card_fold_geometry_and_bounds() @test

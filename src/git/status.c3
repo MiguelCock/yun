@@ -3,6 +3,7 @@ module yun::git;
 import std::collections::list;
 import std::collections::map;
 import std::io::path;
+import std::math;
 
 fn String after_spaces(String token, int count)
 {
@@ -51,7 +52,7 @@ fn void parse_branch_ab(GitStatus* status, String value)
 	usz pos = 0;
 	status.ahead = parse_int_prefix(value, &pos);
 	int behind = parse_int_prefix(value, &pos);
-	status.behind = behind < 0 ? -behind : behind;
+	status.behind = math::abs(behind);
 }
 
 fn void GitStatus.add_entry(

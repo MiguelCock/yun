@@ -56,8 +56,7 @@ fn void draw_styled_line(RLVector2 p1, RLVector2 p2, float thick, float zoom, Ar
 	float segment   = dash;
 	while (pos < len)
 	{
-		float end = pos + segment;
-		if (end > len) end = len;
+		float end = math::min(pos + segment, len);
 		if (on)
 		{
 			rl::draw_line_ex(
@@ -241,8 +240,7 @@ fn float point_segment_distance(RLVector2 p, RLVector2 a, RLVector2 b)
 	float denom = abx * abx + aby * aby;
 	float t     = 0.0f;
 	if (denom > 0.000001f) t = (apx * abx + apy * aby) / denom;
-	if (t < 0.0f) t = 0.0f;
-	if (t > 1.0f) t = 1.0f;
+	t = math::clamp(t, 0.0f, 1.0f);
 	float cx = a[0] + abx * t;
 	float cy = a[1] + aby * t;
 	float dx = p[0] - cx;
@@ -508,10 +506,10 @@ fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, 
 			int ay0 = (int)math::floor(active_screen.y);
 			int ax1 = (int)math::ceil(active_screen.x + active_screen.width);
 			int ay1 = (int)math::ceil(active_screen.y + active_screen.height);
-			if (ax0 < 0) ax0 = 0;
-			if (ay0 < 0) ay0 = 0;
-			if (ax1 > sw) ax1 = sw;
-			if (ay1 > sh) ay1 = sh;
+			ax0 = math::max(ax0, 0);
+			ay0 = math::max(ay0, 0);
+			ax1 = math::min(ax1, sw);
+			ay1 = math::min(ay1, sh);
 			Rect[4] strips = {
 				{ 0.0f, 0.0f, (float)sw, (float)ay0 },
 				{ 0.0f, (float)ay1, (float)sw, (float)(sh - ay1) },

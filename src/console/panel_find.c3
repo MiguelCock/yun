@@ -1,5 +1,6 @@
 module yun::console;
 
+import std::core::ascii;
 import yun::editor;
 import yun::ui;
 
@@ -39,12 +40,6 @@ fn void ConsolePanel.find_backspace(&self)
 	ui::field_text_backspace(&self.find_query[0], &self.find_len);
 }
 
-fn int lower_ascii(int c)
-{
-	if (c >= 'A' && c <= 'Z') return c + ('a' - 'A');
-	return c;
-}
-
 fn void ConsolePanel.find_scan_text(&self, String text, sz line_index, String query)
 {
 	if (text.len < query.len) return;
@@ -54,7 +49,7 @@ fn void ConsolePanel.find_scan_text(&self, String text, sz line_index, String qu
 		bool match = true;
 		for (usz j = 0; j < query.len; j++)
 		{
-			if (lower_ascii((int)text[i + j] & 0xFF) != lower_ascii((int)query[j] & 0xFF))
+			if (ascii::to_lower(text[i + j]) != ascii::to_lower(query[j]))
 			{
 				match = false;
 				break;

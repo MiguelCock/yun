@@ -4,6 +4,7 @@ import std::collections::list;
 import std::core::dstring;
 import std::encoding::hex;
 import std::hash::sha256;
+import std::math;
 
 fn void ai_panel_owned_trim(Allocator allocator, String* text, usz max_bytes)
 {
@@ -121,7 +122,7 @@ fn void ai_panel_session_append_delta(AiPanelSession* session, Allocator allocat
 	usz transcript_room = AI_PANEL_MAX_TRANSCRIPT_BYTES > session.transcript_bytes
 		? AI_PANEL_MAX_TRANSCRIPT_BYTES - session.transcript_bytes
 		: 0;
-	usz room            = entry_room < transcript_room ? entry_room : transcript_room;
+	usz room            = math::min(entry_room, transcript_room);
 	if (room == 0)
 	{
 		safe_chunk.free(allocator);
@@ -221,7 +222,7 @@ fn void ai_panel_tool_candidate_set(Allocator allocator, String* field, String v
 		*field = "";
 		return;
 	}
-	usz cap     = max_bytes < *remaining ? max_bytes : *remaining;
+	usz cap     = math::min(max_bytes, *remaining);
 	String safe = ai_panel_bounded_safe_copy(allocator, value, cap);
 	if (*remaining >= safe.len)
 	{

@@ -1,5 +1,6 @@
 module yun::lsp;
 
+import std::core::ascii;
 import std::core::dstring;
 import yun::text;
 
@@ -101,10 +102,8 @@ fn String path_to_uri(Allocator allocator, String abs_path)
 
 fn int hex_value(char c)
 {
-	if (c >= '0' && c <= '9') return (int)(c - '0');
-	if (c >= 'A' && c <= 'F') return (int)(c - 'A') + 10;
-	if (c >= 'a' && c <= 'f') return (int)(c - 'a') + 10;
-	return -1;
+	if (!ascii::is_xdigit(c)) return -1;
+	return (int)c.from_hex();
 }
 
 fn String uri_to_path(Allocator allocator, String uri)

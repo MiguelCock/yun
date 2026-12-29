@@ -1,166 +1,91 @@
 module yun::ai;
 
+import std::core::ascii;
 import std::core::dstring;
-
-fn bool ai_redact_is_alpha(char c)
-{
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
-fn bool ai_redact_is_digit(char c)
-{
-	return c >= '0' && c <= '9';
-}
 
 fn char ai_redact_lower(char c)
 {
-	if (c >= 'A' && c <= 'Z') return (char)(c + 32);
-	return c;
+	return ascii::to_lower(c);
 }
 
 fn bool ai_redact_is_word(char c)
 {
-	return ai_redact_is_alpha(c) || ai_redact_is_digit(c) || c == '_' || c == '-';
-}
-
-fn bool ai_redact_is_token(char c)
-{
-	return ai_redact_is_alpha(c) || ai_redact_is_digit(c) || c == '_' || c == '-';
-}
-
-fn bool ai_redact_ci_starts_at(String text, usz index, String lower_prefix)
-{
-	if (index + lower_prefix.len > text.len) return false;
-	for (usz i = 0; i < lower_prefix.len; i++)
-	{
-		if (ai_redact_lower(text[index + i]) != lower_prefix[i]) return false;
-	}
-	return true;
-}
-
-fn bool ai_redact_ci_equals(String a, String lower_b)
-{
-	if (a.len != lower_b.len) return false;
-	for (usz i = 0; i < a.len; i++)
-	{
-		if (ai_redact_lower(a[i]) != lower_b[i]) return false;
-	}
-	return true;
-}
-
-fn bool ai_redact_ci_ends_with(String a, String lower_suffix)
-{
-	if (a.len < lower_suffix.len) return false;
-	usz start = a.len - lower_suffix.len;
-	for (usz i = 0; i < lower_suffix.len; i++)
-	{
-		if (ai_redact_lower(a[start + i]) != lower_suffix[i]) return false;
-	}
-	return true;
-}
-
-fn bool ai_redact_ci_contains(String a, String lower_needle)
-{
-	if (lower_needle.len == 0) return true;
-	if (a.len < lower_needle.len) return false;
-	for (usz start = 0; start + lower_needle.len <= a.len; start++)
-	{
-		bool match = true;
-		for (usz i = 0; i < lower_needle.len; i++)
-		{
-			if (ai_redact_lower(a[start + i]) != lower_needle[i])
-			{
-				match = false;
-				break;
-			}
-		}
-		if (match) return true;
-	}
-	return false;
+	return ascii::is_alpha(c) || ascii::is_digit(c) || c == '_' || c == '-';
 }
 
 fn bool ai_redact_sensitive_key(String key)
 {
-	if (ai_redact_ci_equals(
+	if (ai_ci_equals(
 		key,
 		"api_key"
-	) || ai_redact_ci_equals(
+	) || ai_ci_equals(
 		key,
 		"apikey"
-	) || ai_redact_ci_equals(
+	) || ai_ci_equals(
 		key,
 		"api-key"
-	) || ai_redact_ci_equals(
+	) || ai_ci_equals(
 		key,
 		"x-api-key"
-	) || ai_redact_ci_equals(
+	) || ai_ci_equals(
 		key,
 		"token"
-	) || ai_redact_ci_equals(
+	) || ai_ci_equals(
 		key,
 		"secret"
-	) || ai_redact_ci_equals(
+	) || ai_ci_equals(
 		key,
 		"password"
-	) || ai_redact_ci_equals(
+	) || ai_ci_equals(
 		key,
 		"passwd"
-	) || ai_redact_ci_equals(
-		key,
-		"authorization"
-	) || ai_redact_ci_equals(key, "private_key") || ai_redact_ci_equals(key, "client_secret"))
+	) || ai_ci_equals(key, "authorization") || ai_ci_equals(key, "private_key") || ai_ci_equals(key, "client_secret"))
 	{
 		return true;
 	}
-	if (ai_redact_ci_ends_with(
+	if (ai_ci_ends_with(
 		key,
 		"_api_key"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"_secret"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"_password"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"_passwd"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"_token"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"_credential"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"_credentials"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"-api-key"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"-secret"
-	) || ai_redact_ci_ends_with(
+	) || ai_ci_ends_with(
 		key,
 		"-password"
-	) || ai_redact_ci_ends_with(
-		key,
-		"-token"
-	) || ai_redact_ci_ends_with(key, "-credential") || ai_redact_ci_ends_with(key, "-credentials"))
+	) || ai_ci_ends_with(key, "-token") || ai_ci_ends_with(key, "-credential") || ai_ci_ends_with(key, "-credentials"))
 	{
 		return true;
 	}
-	if (ai_redact_ci_ends_with(key, "_key") || ai_redact_ci_ends_with(key, "-key"))
+	if (ai_ci_ends_with(key, "_key") || ai_ci_ends_with(key, "-key"))
 	{
-		if (ai_redact_ci_contains(
+		if (ai_ci_contains(
 			key,
 			"api"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			key,
 			"secret"
-		) || ai_redact_ci_contains(
-			key,
-			"access"
-		) || ai_redact_ci_contains(key, "private") || ai_redact_ci_contains(key, "client"))
+		) || ai_ci_contains(key, "access") || ai_ci_contains(key, "private") || ai_ci_contains(key, "client"))
 		{
 			return true;
 		}
@@ -181,7 +106,7 @@ fn bool ai_redact_bytes_equal(String text, usz index, String needle)
 fn usz ai_redact_token_end(String text, usz start)
 {
 	usz i = start;
-	while (i < text.len && ai_redact_is_token(text[i])) i++;
+	while (i < text.len && ai_redact_is_word(text[i])) i++;
 	return i;
 }
 
@@ -242,24 +167,24 @@ fn usz ai_redact_unquoted_end(String text, usz start)
 
 fn usz ai_redact_known_prefix_len(String text, usz index)
 {
-	if (ai_redact_ci_starts_at(text, index, "sk-")) return 3;
-	if (ai_redact_ci_starts_at(text, index, "rk-")) return 3;
-	if (ai_redact_ci_starts_at(text, index, "ghp_")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "gho_")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "ghu_")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "ghs_")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "ghr_")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "github_pat_")) return 11;
-	if (ai_redact_ci_starts_at(text, index, "xoxb-")) return 5;
-	if (ai_redact_ci_starts_at(text, index, "xoxp-")) return 5;
-	if (ai_redact_ci_starts_at(text, index, "xoxa-")) return 5;
-	if (ai_redact_ci_starts_at(text, index, "xoxr-")) return 5;
-	if (ai_redact_ci_starts_at(text, index, "xoxs-")) return 5;
-	if (ai_redact_ci_starts_at(text, index, "akia")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "asia")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "aiza")) return 4;
-	if (ai_redact_ci_starts_at(text, index, "ya29.")) return 5;
-	if (ai_redact_ci_starts_at(text, index, "hf_")) return 3;
+	if (ai_ci_starts_at(text, index, "sk-")) return 3;
+	if (ai_ci_starts_at(text, index, "rk-")) return 3;
+	if (ai_ci_starts_at(text, index, "ghp_")) return 4;
+	if (ai_ci_starts_at(text, index, "gho_")) return 4;
+	if (ai_ci_starts_at(text, index, "ghu_")) return 4;
+	if (ai_ci_starts_at(text, index, "ghs_")) return 4;
+	if (ai_ci_starts_at(text, index, "ghr_")) return 4;
+	if (ai_ci_starts_at(text, index, "github_pat_")) return 11;
+	if (ai_ci_starts_at(text, index, "xoxb-")) return 5;
+	if (ai_ci_starts_at(text, index, "xoxp-")) return 5;
+	if (ai_ci_starts_at(text, index, "xoxa-")) return 5;
+	if (ai_ci_starts_at(text, index, "xoxr-")) return 5;
+	if (ai_ci_starts_at(text, index, "xoxs-")) return 5;
+	if (ai_ci_starts_at(text, index, "akia")) return 4;
+	if (ai_ci_starts_at(text, index, "asia")) return 4;
+	if (ai_ci_starts_at(text, index, "aiza")) return 4;
+	if (ai_ci_starts_at(text, index, "ya29.")) return 5;
+	if (ai_ci_starts_at(text, index, "hf_")) return 3;
 	return 0;
 }
 
@@ -294,7 +219,7 @@ fn String ai_redact_with_secrets(Allocator allocator, String text, String[] secr
 
 		if (i == 0 || !ai_redact_is_word(text[i - 1]))
 		{
-			if (ai_redact_ci_starts_at(text, i, "bearer ") || ai_redact_ci_starts_at(text, i, "basic "))
+			if (ai_ci_starts_at(text, i, "bearer ") || ai_ci_starts_at(text, i, "basic "))
 			{
 				usz token_start = i + 7;
 				usz token_end   = ai_redact_bearer_end(text, token_start);
@@ -308,7 +233,7 @@ fn String ai_redact_with_secrets(Allocator allocator, String text, String[] secr
 			}
 		}
 
-		if (i == 0 || !ai_redact_is_token(text[i - 1]))
+		if (i == 0 || !ai_redact_is_word(text[i - 1]))
 		{
 			usz prefix_len = ai_redact_known_prefix_len(text, i);
 			if (prefix_len > 0)
@@ -323,7 +248,7 @@ fn String ai_redact_with_secrets(Allocator allocator, String text, String[] secr
 			}
 		}
 
-		if (ai_redact_is_alpha(text[i]) || text[i] == '_')
+		if (ascii::is_alpha(text[i]) || text[i] == '_')
 		{
 			if (i == 0 || !ai_redact_is_word(text[i - 1]))
 			{
@@ -341,7 +266,7 @@ fn String ai_redact_with_secrets(Allocator allocator, String text, String[] secr
 					while (p < text.len && (text[p] == ' ' || text[p] == '\t')) p++;
 					if (p < text.len && (text[p] == '=' || text[p] == ':'))
 					{
-						bool authorization = ai_redact_ci_equals(key, "authorization");
+						bool authorization = ai_ci_equals(key, "authorization");
 						usz q              = p + 1;
 						while (q < text.len && (text[q] == ' ' || text[q] == '\t')) q++;
 						if (q < text.len)

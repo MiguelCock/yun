@@ -64,6 +64,44 @@ fn void ai_str_clear(String* field, Allocator allocator)
 	*field = "";
 }
 
+fn bool ai_ci_equals(String a, String b)
+{
+	return a.compare_to_ignore_case(b) == 0;
+}
+
+fn bool ai_ci_starts_at(String text, usz index, String prefix)
+{
+	if (index + prefix.len > text.len) return false;
+	return text[index:prefix.len].compare_to_ignore_case(prefix) == 0;
+}
+
+fn bool ai_ci_starts_with(String text, String prefix)
+{
+	return ai_ci_starts_at(text, 0, prefix);
+}
+
+fn bool ai_ci_ends_with(String text, String suffix)
+{
+	if (suffix.len > text.len) return false;
+	return text[text.len - suffix.len:suffix.len].compare_to_ignore_case(suffix) == 0;
+}
+
+fn bool ai_ci_contains(String haystack, String needle)
+{
+	if (needle.len == 0) return true;
+	if (needle.len > haystack.len) return false;
+	for (usz i = 0; i + needle.len <= haystack.len; i++)
+	{
+		if (ai_ci_starts_at(haystack, i, needle)) return true;
+	}
+	return false;
+}
+
+fn bool ai_char_is_space(char c)
+{
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
 enum AiCapability : int
 {
 	CHAT,
@@ -279,6 +317,18 @@ fn void ai_context_items_destroy(AiContextItem[] items, Allocator allocator)
 	{
 		items[i].destroy(allocator);
 	}
+}
+
+fn void ai_context_item_clone_push(Allocator allocator, List{AiContextItem}* out, AiContextItem* source)
+{
+	AiContextItem item = {
+		.kind = source.kind,
+		.path = ai_str_copy(allocator, source.path),
+		.content = ai_str_copy(allocator, source.content),
+		.start_line = source.start_line,
+		.end_line = source.end_line,
+	};
+	out.push(item);
 }
 
 struct AiUsage

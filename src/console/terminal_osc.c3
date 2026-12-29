@@ -33,12 +33,7 @@ fn void ConsoleTerminal.set_title(&self, String value)
 		length++;
 	}
 	buffer[length] = 0;
-	String candidate = (String)buffer[0:(usz)length];
-	usz start        = 0;
-	usz end          = candidate.len;
-	while (start < end && candidate[start] == ' ') start++;
-	while (end > start && candidate[end - 1] == ' ') end--;
-	String trimmed = candidate[start:end - start];
+	String trimmed = ((String)buffer[0:(usz)length]).trim(" ");
 	if (self.title.len > 0 && self.title.compare_to(trimmed) == 0) return;
 	if (self.title.len > 0) self.title.free(self.allocator);
 	self.title = trimmed.len > 0 ? trimmed.copy(self.allocator) : "";
@@ -48,7 +43,7 @@ fn void ConsoleTerminal.set_title(&self, String value)
 
 fn void ConsoleTerminal.set_cwd(&self, String value)
 {
-	String trimmed = console_trim(value);
+	String trimmed = value.trim(" \t\r\n");
 	if (trimmed.len > TERM_CWD_MAX) trimmed = trimmed[0:TERM_CWD_MAX];
 	if (self.cwd.len > 0 && self.cwd.compare_to(trimmed) == 0) return;
 	if (self.cwd.len > 0) self.cwd.free(self.allocator);

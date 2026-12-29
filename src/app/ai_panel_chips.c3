@@ -109,30 +109,9 @@ fn bool ai_panel_chooser_filterable(ai::AiPanelChooserKind kind)
 	return kind == ai::AiPanelChooserKind.ACP_MODEL || kind == ai::AiPanelChooserKind.MODEL;
 }
 
-fn char ai_panel_ascii_lower(char c)
-{
-	if (c >= 'A' && c <= 'Z') return (char)(c + ('a' - 'A'));
-	return c;
-}
-
 fn bool ai_panel_contains_ci(String haystack, String needle)
 {
-	if (needle.len == 0) return true;
-	if (needle.len > haystack.len) return false;
-	for (usz i = 0; i + needle.len <= haystack.len; i++)
-	{
-		bool match = true;
-		for (usz j = 0; j < needle.len; j++)
-		{
-			if (ai_panel_ascii_lower(haystack[i + j]) != ai_panel_ascii_lower(needle[j]))
-			{
-				match = false;
-				break;
-			}
-		}
-		if (match) return true;
-	}
-	return false;
+	return ai::ai_ci_contains(haystack, needle);
 }
 
 fn bool ai_panel_chooser_matches_filter(ai::AiPanel* panel, String label, String description, String value)

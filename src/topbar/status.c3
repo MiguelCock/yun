@@ -195,7 +195,7 @@ fn HorizontalStatusLayout layout_horizontal_status(HorizontalStatusInput input)
 			{
 				budget[i] = desired[i];
 				remaining -= desired[i];
-				if (remaining < 0.0f) remaining = 0.0f;
+				remaining = math::max(0.0f, remaining);
 				unresolved[i] = false;
 				clamped = true;
 			}
@@ -291,36 +291,31 @@ fn VerticalStatusLayout layout_vertical_status(VerticalStatusInput input)
 	bool has_project = input.has_project && input.project_width > 0.0f;
 	if (has_project && y + row_height <= bottom + 0.001f)
 	{
-		float height = math::min(row_height, bottom - y);
-		if (height < 0.0f) height = 0.0f;
+		float height = math::clamp(bottom - y, 0.0f, row_height);
 		layout.project = { .x = x, .y = y, .width = width, .height = height };
 		y += height;
 	}
 	if (input.mode_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		float height = math::min(row_height, bottom - y);
-		if (height < 0.0f) height = 0.0f;
+		float height = math::clamp(bottom - y, 0.0f, row_height);
 		layout.mode = { .x = x, .y = y, .width = width, .height = height };
 		y += height;
 	}
 	if (input.folder_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		float height = math::min(row_height, bottom - y);
-		if (height < 0.0f) height = 0.0f;
+		float height = math::clamp(bottom - y, 0.0f, row_height);
 		layout.folder = { .x = x, .y = y, .width = width, .height = height };
 		y += height;
 	}
 	if (input.selection_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		float height = math::min(row_height, bottom - y);
-		if (height < 0.0f) height = 0.0f;
+		float height = math::clamp(bottom - y, 0.0f, row_height);
 		layout.selection = { .x = x, .y = y, .width = width, .height = height };
 		y += height;
 	}
 	if (input.zoom_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		float height = math::min(row_height, bottom - y);
-		if (height < 0.0f) height = 0.0f;
+		float height = math::clamp(bottom - y, 0.0f, row_height);
 		layout.zoom = { .x = x, .y = y, .width = width, .height = height };
 		ZoomLayout zoom = layout_zoom_controls_centered(layout.zoom, input.zoom_width);
 		layout.zoom_out = zoom.out;
@@ -330,15 +325,13 @@ fn VerticalStatusLayout layout_vertical_status(VerticalStatusInput input)
 	}
 	if (input.lsp_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		float height = math::min(row_height, bottom - y);
-		if (height < 0.0f) height = 0.0f;
+		float height = math::clamp(bottom - y, 0.0f, row_height);
 		layout.lsp = { .x = x, .y = y, .width = width, .height = height };
 		y += height;
 	}
 	if (input.has_counts && input.counts_width > 0.0f && y + row_height <= bottom + 0.001f)
 	{
-		float height = math::min(row_height, bottom - y);
-		if (height < 0.0f) height = 0.0f;
+		float height = math::clamp(bottom - y, 0.0f, row_height);
 		layout.counts = { .x = x, .y = y, .width = width, .height = height };
 	}
 	return layout;

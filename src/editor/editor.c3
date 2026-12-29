@@ -1,6 +1,8 @@
 module yun::editor;
 
 import std::core::dstring;
+import std::math;
+import yun::input;
 import yun::text;
 
 const int MAX_DIAGNOSTIC_SEGMENTS = 512;
@@ -142,9 +144,7 @@ fn usz outdent_count(PieceTable* table, usz cursor, bool spaces, int width)
 
 fn int clamp_font_size(int size)
 {
-	if (size < FONT_SIZE_MIN) return FONT_SIZE_MIN;
-	if (size > FONT_SIZE_MAX) return FONT_SIZE_MAX;
-	return size;
+	return math::clamp(size, FONT_SIZE_MIN, FONT_SIZE_MAX);
 }
 
 float g_font_size = (float)FONT_SIZE_DEFAULT;
@@ -293,7 +293,7 @@ fn TypeResult type_codepoint(
 					{
 						can_open = false;
 					}
-					else if (is_word_byte(prev))
+					else if (input::word_class(prev) == input::WordClass.WORD)
 					{
 						can_open = false;
 					}

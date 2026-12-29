@@ -1,235 +1,103 @@
 {
   "files": {
-    "src/ai/acp_protocol.c3": {
-      "max_lines": 1035,
-      "reason": "pending split (#573)"
-    },
-    "src/ai/ai_panel_events.c3": {
-      "max_lines": 861,
-      "reason": "pending split (#573)"
-    },
-    "src/ai/ai_panel_model.c3": {
-      "max_lines": 1189,
-      "reason": "pending split (#573)"
-    },
     "src/ai/ai_panel_sanitize.c3": {
-      "max_lines": 993,
-      "reason": "pending split (#573)"
-    },
-    "src/ai/http_client.c3": {
-      "max_lines": 850,
-      "reason": "pending split (#573)"
-    },
-    "src/ai/http_curl.c3": {
-      "max_lines": 807,
+      "max_lines": 963,
       "reason": "pending split (#573)"
     },
     "src/ai/inline.c3": {
-      "max_lines": 929,
-      "reason": "pending split (#573)"
-    },
-    "src/app/ai_inline.c3": {
-      "max_lines": 1018,
+      "max_lines": 883,
       "reason": "pending split (#573)"
     },
     "src/app/ai_panel_draw.c3": {
-      "max_lines": 1290,
-      "reason": "pending split (#573)"
-    },
-    "src/app/ai_panel_input.c3": {
-      "max_lines": 1702,
+      "max_lines": 1278,
       "reason": "pending split (#573)"
     },
     "src/app/ai_panel_view.c3": {
-      "max_lines": 2944,
-      "reason": "pending split (#573)"
-    },
-    "src/app/commands.c3": {
-      "max_lines": 1739,
-      "reason": "pending split (#573)"
-    },
-    "src/app/explorer.c3": {
-      "max_lines": 830,
+      "max_lines": 2934,
       "reason": "pending split (#573)"
     },
     "src/app/input_script.c3": {
-      "max_lines": 2470,
+      "max_lines": 2457,
       "reason": "pending split (#573)"
     },
     "src/app/visual_suite.c3": {
-      "max_lines": 2425,
+      "max_lines": 2396,
       "reason": "pending split (#573)"
     },
     "src/commands/definitions.c3": {
       "max_lines": 1523,
       "reason": "declarative COMMAND_DEFS table; split pending"
     },
-    "src/config.c3": {
-      "max_lines": 1052,
-      "reason": "pending split (#573)"
-    },
-    "src/console/panel_draw.c3": {
-      "max_lines": 879,
-      "reason": "pending split (#573)"
-    },
     "src/editor/actions.c3": {
-      "max_lines": 927,
+      "max_lines": 921,
       "reason": "pending split (#573)"
     },
     "src/editor/fold.c3": {
-      "max_lines": 830,
-      "reason": "pending split (#573)"
-    },
-    "src/git/diff_view.c3": {
-      "max_lines": 973,
-      "reason": "pending split (#573)"
-    },
-    "src/git/state.c3": {
-      "max_lines": 1119,
-      "reason": "pending split (#573)"
-    },
-    "src/icons.c3": {
-      "max_lines": 842,
-      "reason": "pending split (#573)"
-    },
-    "src/image_picker.c3": {
-      "max_lines": 867,
+      "max_lines": 816,
       "reason": "pending split (#573)"
     },
     "src/imports/extract.c3": {
-      "max_lines": 969,
-      "reason": "pending split (#573)"
-    },
-    "src/keymap.c3": {
-      "max_lines": 911,
-      "reason": "pending split (#573)"
-    },
-    "src/lsp/protocol.c3": {
-      "max_lines": 825,
-      "reason": "pending split (#573)"
-    },
-    "src/markdown.c3": {
-      "max_lines": 1535,
-      "reason": "pending split (#573)"
-    },
-    "src/mods/dispatch.c3": {
-      "max_lines": 875,
-      "reason": "pending split (#573)"
-    },
-    "src/mods/mods.c3": {
-      "max_lines": 835,
+      "max_lines": 926,
       "reason": "pending split (#573)"
     },
     "src/project/editor_ops.c3": {
-      "max_lines": 1193,
+      "max_lines": 1179,
       "reason": "pending split (#573)"
     },
     "src/settings/specs.c3": {
       "max_lines": 1675,
       "reason": "declarative SETTINGS table; helper split pending"
     },
-    "src/settings_panel/draw.c3": {
-      "max_lines": 1253,
-      "reason": "pending split (#573)"
-    },
     "src/settings_panel/settings_panel.c3": {
-      "max_lines": 2961,
-      "reason": "pending split (#573)"
-    },
-    "src/vim/handle.c3": {
-      "max_lines": 1273,
+      "max_lines": 2954,
       "reason": "pending split (#573)"
     },
     "test/ai_acp_test.c3": {
-      "max_lines": 2327,
+      "max_lines": 2319,
       "reason": "pending split (#573)"
     },
     "test/ai_http_test.c3": {
-      "max_lines": 2716,
-      "reason": "pending split (#573)"
-    },
-    "test/ai_inline_test.c3": {
-      "max_lines": 1602,
+      "max_lines": 2674,
       "reason": "pending split (#573)"
     },
     "test/ai_panel_app_test.c3": {
-      "max_lines": 2439,
-      "reason": "pending split (#573)"
-    },
-    "test/ai_panel_test.c3": {
-      "max_lines": 2182,
-      "reason": "pending split (#573)"
-    },
-    "test/ai_test.c3": {
-      "max_lines": 1223,
+      "max_lines": 2307,
       "reason": "pending split (#573)"
     },
     "test/canvas_test.c3": {
-      "max_lines": 896,
+      "max_lines": 895,
       "reason": "pending split (#573)"
     },
     "test/console_test.c3": {
-      "max_lines": 2303,
-      "reason": "pending split (#573)"
-    },
-    "test/editor_test.c3": {
-      "max_lines": 1952,
-      "reason": "pending split (#573)"
-    },
-    "test/highlight_test.c3": {
-      "max_lines": 1308,
+      "max_lines": 2292,
       "reason": "pending split (#573)"
     },
     "test/imports_fixtures_test.c3": {
       "max_lines": 802,
       "reason": "pending split (#573)"
     },
-    "test/imports_test.c3": {
-      "max_lines": 1949,
-      "reason": "pending split (#573)"
-    },
     "test/input_script_test.c3": {
-      "max_lines": 1179,
-      "reason": "pending split (#573)"
-    },
-    "test/lsp_test.c3": {
-      "max_lines": 1628,
-      "reason": "pending split (#573)"
-    },
-    "test/malformed_input_test.c3": {
-      "max_lines": 951,
-      "reason": "pending split (#573)"
-    },
-    "test/mods_test.c3": {
-      "max_lines": 839,
+      "max_lines": 1169,
       "reason": "pending split (#573)"
     },
     "test/project_test.c3": {
-      "max_lines": 4878,
-      "reason": "pending split (#573)"
-    },
-    "test/settings_panel_test.c3": {
-      "max_lines": 1735,
+      "max_lines": 4868,
       "reason": "pending split (#573)"
     },
     "test/style_test.c3": {
-      "max_lines": 1063,
+      "max_lines": 1066,
       "reason": "pending split (#573)"
     },
     "test/topbar_test.c3": {
-      "max_lines": 1386,
+      "max_lines": 1365,
       "reason": "pending split (#573)"
     },
     "test/ui_surface_test.c3": {
-      "max_lines": 859,
-      "reason": "pending split (#573)"
-    },
-    "test/vim_test.c3": {
-      "max_lines": 2085,
+      "max_lines": 854,
       "reason": "pending split (#573)"
     },
     "test/vim_wiring_test.c3": {
-      "max_lines": 1473,
+      "max_lines": 1467,
       "reason": "pending split (#573)"
     }
   },

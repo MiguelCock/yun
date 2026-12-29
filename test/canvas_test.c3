@@ -525,8 +525,7 @@ fn void test_fit_zoom_uses_all_insets()
 	Rect usable         = usable_rect_for(1200.0f, 900.0f, 34.0f, 20.0f, 120.0f, 40.0f);
 	float expected_x    = (usable.width - 80.0f) / content.width;
 	float expected_y    = (usable.height - 80.0f) / content.height;
-	float expected_zoom = math::min(expected_x, expected_y);
-	if (expected_zoom > FIT_MAX_ZOOM) expected_zoom = FIT_MAX_ZOOM;
+	float expected_zoom = math::min(math::min(expected_x, expected_y), FIT_MAX_ZOOM);
 	assert(math::is_approx(c.target.zoom, expected_zoom, 0.001f));
 }
 fn void test_zoom_at_uses_target_camera_anchor()

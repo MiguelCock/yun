@@ -81,13 +81,6 @@ fn bool tile_inside_rounded_rect(Rect r, float radius, float x0, float y0, float
 	) && point_inside_rounded_rect(r, rad, x0, y1) && point_inside_rounded_rect(r, rad, x1, y1);
 }
 
-fn Rect world_rect_to_screen(Rect r, RLCamera2D camera)
-{
-	RLVector2 tl = rl::get_world_to_screen2d({ r.x, r.y }, camera);
-	RLVector2 br = rl::get_world_to_screen2d({ r.x + r.width, r.y + r.height }, camera);
-	return { .x = tl[0], .y = tl[1], .width = br[0] - tl[0], .height = br[1] - tl[1] };
-}
-
 fn void mark_occlusion_rect(Rect sr, float radius, int gw, int gh, bool[] covered)
 {
 	float tile = (float)OCCLUSION_TILE_PX;
@@ -167,7 +160,7 @@ fn void Project.compute_occluded_cards(
 		if (!preserve && !rect_intersects(card.rect, visible)) continue;
 		float on_screen_w = card.rect.width * camera.zoom;
 		if (!is_focused && !is_selected && !is_hovered && on_screen_w < CARD_MIN_DRAW_PX) continue;
-		Rect sr = world_rect_to_screen(card.effective_rect(), camera);
+		Rect sr = editor::world_rect_to_screen(card.effective_rect(), camera);
 		if (sr.width <= 0.0f || sr.height <= 0.0f) continue;
 		if (sr.x >= (float)sw || sr.y >= (float)sh || sr.x + sr.width <= 0.0f || sr.y + sr.height <= 0.0f)
 		{
@@ -383,7 +376,7 @@ fn void Project.draw_cards(
 						metrics.line_height,
 						card.highlight
 					);
-					if (card.preview_scroll > max) card.preview_scroll = max;
+					card.preview_scroll = math::min(card.preview_scroll, max);
 					editor::draw_scrollbar(
 						area,
 						area.height + max,
@@ -414,8 +407,7 @@ fn void Project.draw_cards(
 			usz visible_count    = card.folds ? card.folds.visible_count(line_count) : line_count;
 			float content_height = (float)visible_count * metrics.line_height + metrics.padding_y * 2.0f;
 			float max_scroll_y   = editor::max_scroll(line_count, metrics, text.height, card.folds);
-			if (card.scroll > max_scroll_y) card.scroll = max_scroll_y;
-			if (card.scroll < 0.0f) card.scroll = 0.0f;
+			card.scroll = math::clamp(card.scroll, 0.0f, max_scroll_y);
 
 			if (is_editing) editor::draw_current_line(
 				card.buffer,
