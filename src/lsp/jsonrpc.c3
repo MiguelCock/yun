@@ -33,12 +33,10 @@ fn bool jsonrpc_parse_length(char[] buffer, usz header_end, usz* length)
 	{
 		usz j = i;
 		while (j < header_end && buffer[j] != '\n') j++;
-		String line = (String)buffer[i:j - i];
-		while (line.len > 0 && (line[line.len - 1] == '\r' || line[line.len - 1] == ' ')) line = line[0:line.len - 1];
+		String line = ((String)buffer[i:j - i]).trim_right(" \r");
 		if (line.starts_with("Content-Length:"))
 		{
-			String value = line[15:line.len - 15];
-			while (value.len > 0 && value[0] == ' ') value = value[1:value.len - 1];
+			String value    = line[15:line.len - 15].trim_left(" ");
 			usz parsed      = 0;
 			bool has_digits = false;
 			for (usz k = 0; k < value.len; k++)

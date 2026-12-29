@@ -86,31 +86,14 @@ fn String injections_query_path(Language language)
 	return LANGUAGES[index].injections_path;
 }
 
-fn char lower_ascii(char c)
-{
-	if (c >= 'A' && c <= 'Z') return (char)(c + 32);
-	return c;
-}
-
 fn bool name_equals(String a, String b)
 {
-	if (a.len != b.len) return false;
-	for (usz i = 0; i < a.len; i++)
-	{
-		if (lower_ascii(a[i]) != lower_ascii(b[i])) return false;
-	}
-	return true;
+	return a.compare_to_ignore_case(b) == 0;
 }
 
 fn Language language_for_name(String name)
 {
-	usz start = 0;
-	usz end   = name.len;
-	while (start < end
-		&& (name[start] == ' ' || name[start] == '\t' || name[start] == '\n' || name[start] == '\r')) start++;
-	while (end > start
-		&& (name[end - 1] == ' ' || name[end - 1] == '\t' || name[end - 1] == '\n' || name[end - 1] == '\r')) end--;
-	String trimmed = name[start:end - start];
+	String trimmed = name.trim(" \t\r\n");
 	if (trimmed.len == 0) return Language.NONE;
 
 	for (int i = 1; i < LANGUAGE_COUNT; i++)

@@ -43,12 +43,6 @@ fn bool is_matching_pair(char open, char close)
 	return is_quote_char(open) && open == close;
 }
 
-fn bool is_word_byte(char c)
-{
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-		|| ((int)c & 0x80) != 0;
-}
-
 fn bool escaped_before(PieceTable* table, usz offset)
 {
 	int count = 0;

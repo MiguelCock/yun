@@ -1,6 +1,7 @@
 module yun::console;
 
 import raylib6::rl;
+import std::core::ascii;
 import yun::commands;
 import yun::editor;
 import yun::keymap;
@@ -41,12 +42,12 @@ fn bool console_prefix_match(String entry, String input, bool fold)
 	if (entry.len <= input.len) return false;
 	for (usz i = 0; i < input.len; i++)
 	{
-		int a = (int)entry[i] & 0xFF;
-		int b = (int)input[i] & 0xFF;
+		char a = entry[i];
+		char b = input[i];
 		if (fold)
 		{
-			a = lower_ascii(a);
-			b = lower_ascii(b);
+			a = ascii::to_lower(a);
+			b = ascii::to_lower(b);
 		}
 		if (a != b) return false;
 	}

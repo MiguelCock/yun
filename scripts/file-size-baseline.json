@@ -81,11 +81,11 @@
       "reason": "pending split (#573)"
     },
     "src/editor/actions.c3": {
-      "max_lines": 927,
+      "max_lines": 921,
       "reason": "pending split (#573)"
     },
     "src/editor/fold.c3": {
-      "max_lines": 830,
+      "max_lines": 816,
       "reason": "pending split (#573)"
     },
     "src/git/diff_view.c3": {
