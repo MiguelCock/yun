@@ -2089,13 +2089,14 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 			}
 		case 69:
 			{
-				app.config.settings.set_bool(settings::SettingId.APP_UPDATES_ENABLED, true, settings::SettingLayer.GLOBAL);
+				app.config.settings.set_bool(
+					settings::SettingId.APP_UPDATES_ENABLED,
+					true,
+					settings::SettingLayer.GLOBAL
+				);
 				app.config.update_last_check = 1735689600;
 				app.config.update_failures = 0;
-				app.config.set_update_available(
-					"v0.8.0",
-					"https://github.com/MiguelCock/yun/releases/tag/v0.8.0"
-				);
+				app.config.set_update_available("v0.8.0", "https://github.com/MiguelCock/yun/releases/tag/v0.8.0");
 				app.config.set_update_dismissed("");
 				if (!update::notice_visible(app.config)) return false;
 			}

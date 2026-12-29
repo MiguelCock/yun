@@ -483,7 +483,8 @@ fn UpdateEvent update_handle_result(UpdateCheck* self, config::Config* config, l
 		update_record_success(self, config, now_sec, result.tag, result.url);
 		if (manual)
 		{
-			event = update_newer_than_current(result.tag) ? UpdateEvent.MANUAL_AVAILABLE
+			event = update_newer_than_current(result.tag)
+				? UpdateEvent.MANUAL_AVAILABLE
 				: UpdateEvent.MANUAL_UP_TO_DATE;
 		}
 	}

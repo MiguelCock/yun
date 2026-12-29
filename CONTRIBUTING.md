@@ -49,6 +49,7 @@ This section is the single canonical source for local and PR verification. `AGEN
 ### Setup (once per clone)
 
 - C3 compiler `c3c` 0.8.7 or newer; `c3fmt` ships alongside it. CI pins 0.8.7.
+- Enable the repository pre-push formatting hook: `git config core.hooksPath .githooks`.
 - Clone with submodules, or initialize them in an existing clone:
 
 ```sh

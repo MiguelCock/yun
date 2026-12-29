@@ -507,9 +507,8 @@ fn void Config.apply_updates(&self, Object* value)
 			else
 			{
 				String parsed  = entry.s;
-				String version = self.update_available_version.len > 0 ? self.update_available_version.copy(
-					self.allocator
-				)
+				String version = self.update_available_version.len > 0
+					? self.update_available_version.copy(self.allocator)
 					: "";
 				self.set_update_available(version, parsed);
 				if (version.len > 0) version.free(self.allocator);
