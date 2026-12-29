@@ -1726,7 +1726,8 @@ Not implemented yet (remaining follow-ups):
   routing/generation validation including stale `INITIALIZED`, pending prompt/
   context clearing, idle no-work, ACP create/send/load/limit/disconnect failure
   cleanup, scoped cancel and queued event isolation.
-- `test/ai_panel_app_test.c3` (#548/#591): app fake-HTTP model streaming
+- `test/ai_panel_app_test.c3` and its `test/ai_panel_app_test_*.c3` slices
+  (#548/#591): app fake-HTTP model streaming
   sanitization/usage/retry; overlapping model request rejection; event-queue
   dropped/overflow error handling; settings/workspace client reset reconciliation
   and disabled cleanup; inline ghost + panel coexistence, AI_STOP clearing both,
