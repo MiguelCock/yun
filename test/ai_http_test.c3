@@ -48,8 +48,8 @@ fn void test_ai_http_validation_headers_retry_status()
 		request.set_body(tmem, "{\"ok\":true}");
 		request.timeout_ms = 5000;
 		assert(ai_http_validate_request(&request));
-		assert(http_helpers::request_header(&request, "content-type").compare_to("application/json") == 0);
-		assert(http_helpers::request_header(&request, "MISSING").len == 0);
+		assert(http_fake::request_header(&request, "content-type").compare_to("application/json") == 0);
+		assert(http_fake::request_header(&request, "MISSING").len == 0);
 		request.set_method(tmem, "BAD METHOD");
 		assert(!ai_http_validate_request(&request));
 		request.set_method(tmem, "POST");
@@ -315,10 +315,10 @@ fn void test_ai_provider_anthropic_request_payload()
 		assert(request.method.compare_to("POST") == 0);
 		assert(request.url.compare_to("https://api.anthropic.com/v1/messages") == 0);
 		assert(request.timeout_ms == AI_DEFAULT_REQUEST_TIMEOUT_MS);
-		assert(http_helpers::request_header(&request, "x-api-key").compare_to("sk-ant-test-secret-566") == 0);
-		assert(http_helpers::request_header(&request, "anthropic-version").compare_to("2023-06-01") == 0);
-		assert(http_helpers::request_header(&request, "content-type").compare_to("application/json") == 0);
-		assert(http_helpers::request_header(&request, "accept").compare_to("text/event-stream") == 0);
+		assert(http_fake::request_header(&request, "x-api-key").compare_to("sk-ant-test-secret-566") == 0);
+		assert(http_fake::request_header(&request, "anthropic-version").compare_to("2023-06-01") == 0);
+		assert(http_fake::request_header(&request, "content-type").compare_to("application/json") == 0);
+		assert(http_fake::request_header(&request, "accept").compare_to("text/event-stream") == 0);
 		Object*? parsed = json::parse(tmem, request.body, JsonFlavor.JSON);
 		if (catch err = parsed)
 		{
@@ -394,13 +394,13 @@ fn void test_ai_provider_anthropic_endpoint_secret_and_errors()
 		assert(env::set_var(ENV, "sk-ant-first"));
 		error.init();
 		assert(ai_provider_build_request(tmem, &registry, &input, &request, &secret, &kind, &error));
-		assert(http_helpers::request_header(&request, "x-api-key").compare_to("sk-ant-first") == 0);
+		assert(http_fake::request_header(&request, "x-api-key").compare_to("sk-ant-first") == 0);
 		http_helpers::cleanup_request_result(&request, &secret, &error, tmem);
 
 		assert(env::set_var(ENV, "sk-ant-second"));
 		error.init();
 		assert(ai_provider_build_request(tmem, &registry, &input, &request, &secret, &kind, &error));
-		assert(http_helpers::request_header(&request, "x-api-key").compare_to("sk-ant-second") == 0);
+		assert(http_fake::request_header(&request, "x-api-key").compare_to("sk-ant-second") == 0);
 		http_helpers::cleanup_request_result(&request, &secret, &error, tmem);
 
 		input.endpoint = "https://example.test/v1/";
@@ -481,7 +481,7 @@ fn void test_ai_provider_openai_and_compatible_requests()
 		assert(ai_provider_build_request(tmem, &registry, &input, &request, &secret, &kind, &error));
 		assert(kind == AiProviderKind.OPENAI);
 		assert(request.url.compare_to("https://api.openai.com/v1/chat/completions") == 0);
-		assert(http_helpers::request_header(&request, "authorization").compare_to("Bearer sk-openai-secret-566") == 0);
+		assert(http_fake::request_header(&request, "authorization").compare_to("Bearer sk-openai-secret-566") == 0);
 		Object*? parsed = json::parse(tmem, request.body, JsonFlavor.JSON);
 		if (catch err = parsed)
 		{
@@ -528,7 +528,7 @@ fn void test_ai_provider_openai_and_compatible_requests()
 		assert(ai_provider_build_request(tmem, &registry, &local, &request, &secret, &kind, &error));
 		assert(kind == AiProviderKind.OPENAI_COMPATIBLE);
 		assert(request.url.compare_to("http://127.0.0.1:11434/v1/chat/completions") == 0);
-		assert(http_helpers::request_header(&request, "authorization").len == 0);
+		assert(http_fake::request_header(&request, "authorization").len == 0);
 		http_helpers::cleanup_request_result(&request, &secret, &error, tmem);
 
 		local.endpoint = "http://localhost:1234";
@@ -536,7 +536,7 @@ fn void test_ai_provider_openai_and_compatible_requests()
 		error.init();
 		assert(ai_provider_build_request(tmem, &registry, &local, &request, &secret, &kind, &error));
 		assert(request.url.compare_to("http://localhost:1234/v1/chat/completions") == 0);
-		assert(http_helpers::request_header(&request, "authorization").len == 0);
+		assert(http_fake::request_header(&request, "authorization").len == 0);
 		http_helpers::cleanup_request_result(&request, &secret, &error, tmem);
 
 		local.endpoint = "http://localhost:1234/v1/";
@@ -550,7 +550,7 @@ fn void test_ai_provider_openai_and_compatible_requests()
 		error.init();
 		assert(ai_provider_build_request(tmem, &registry, &local, &request, &secret, &kind, &error));
 		assert(request.url.compare_to("http://localhost:8000/v1/chat/completions") == 0);
-		assert(http_helpers::request_header(&request, "authorization").compare_to("Bearer local-secret-token") == 0);
+		assert(http_fake::request_header(&request, "authorization").compare_to("Bearer local-secret-token") == 0);
 		http_helpers::cleanup_request_result(&request, &secret, &error, tmem);
 
 		local.endpoint = "";
@@ -602,7 +602,7 @@ fn void test_ai_provider_gemini_request_payload_and_endpoints()
 		assert(request.url.compare_to(
 			"https://generativelanguage.googleapis.com/v1beta/models/gemini-test:streamGenerateContent?alt=sse"
 		) == 0);
-		assert(http_helpers::request_header(&request, "x-goog-api-key").compare_to("gemini-secret-566") == 0);
+		assert(http_fake::request_header(&request, "x-goog-api-key").compare_to("gemini-secret-566") == 0);
 		Object*? parsed = json::parse(tmem, request.body, JsonFlavor.JSON);
 		if (catch err = parsed)
 		{
@@ -960,7 +960,7 @@ fn void test_ai_http_client_anthropic_stream_chunked()
 		assert(client.status == AiHttpStatus.ACTIVE);
 		assert(fake.start_count == 1);
 		assert(fake.last_request.url.compare_to("https://api.anthropic.com/v1/messages") == 0);
-		assert(http_helpers::request_header(&fake.last_request, "x-api-key").compare_to("sk-stream-secret-566") == 0);
+		assert(http_fake::request_header(&fake.last_request, "x-api-key").compare_to("sk-stream-secret-566") == 0);
 		assert(client.pump(1000) > 0);
 		assert(client.status == AiHttpStatus.DONE);
 		assert(fake.close_count == 1);
@@ -1033,7 +1033,7 @@ fn void test_ai_http_client_openai_and_gemini_streams()
 		http_helpers::push_chunked(&fake, openai_response, 5);
 		AiRequestRef ref = client.start_provider_request(&registry, &openai_input, 2000);
 		assert(ref.active());
-		assert(http_helpers::request_header(&fake.last_request, "authorization").len == 0);
+		assert(http_fake::request_header(&fake.last_request, "authorization").len == 0);
 		assert(fake.last_request.url.compare_to("http://127.0.0.1:11434/v1/chat/completions") == 0);
 		assert(client.pump(2000) > 0);
 		assert(client.status == AiHttpStatus.DONE);
@@ -1072,7 +1072,7 @@ fn void test_ai_http_client_openai_and_gemini_streams()
 		http_helpers::push_chunked(&fake, gemini_response, 9);
 		AiRequestRef gemini_ref = client.start_provider_request(&registry, &gemini_input, 3000);
 		assert(gemini_ref.active());
-		assert(http_helpers::request_header(&fake.last_request, "x-goog-api-key")
+		assert(http_fake::request_header(&fake.last_request, "x-goog-api-key")
 			.compare_to("gemini-stream-secret-566") == 0);
 		assert(fake.last_request.url.compare_to(
 			"https://generativelanguage.googleapis.com/v1beta/models/gemini-stream:streamGenerateContent?alt=sse"
@@ -1723,19 +1723,12 @@ fn void test_ai_curl_config_escaping_and_temp_files()
 		assert(ai_http_temp_write(tmem, "test", "secret body", &path, &error));
 		assert(path.len > 0);
 		assert(error.len == 0);
-		assert(http_helpers::path_exists(path));
+		assert(path::is_file((Path)path));
 		$if !env::WIN32:
 			assert(http_helpers::file_mode(path) == 0o600);
 		$endif
-		char[]? loaded = file::load(tmem, path);
-		if (catch err = loaded)
-		{
-			assert(false);
-		}
-		else
-		{
-			assert(((String)loaded).compare_to("secret body") == 0);
-		}
+		char[] loaded = test_support::read_file(tmem, (Path)path);
+		assert(((String)loaded).compare_to("secret body") == 0);
 		String old_path    = path.copy(tmem);
 		String second_path = "";
 		assert(ai_http_temp_write(tmem, "test", "other", &second_path, &error));
@@ -1747,21 +1740,21 @@ fn void test_ai_curl_config_escaping_and_temp_files()
 		String old_second = second_path.copy(tmem);
 		assert(ai_http_temp_remove(&second_path, tmem));
 		assert(second_path.len == 0);
-		assert(!http_helpers::path_exists(old_second));
+		assert(!path::is_file((Path)old_second));
 		assert(ai_http_temp_remove(&path, tmem));
 		assert(path.len == 0);
-		assert(!http_helpers::path_exists(old_path));
+		assert(!path::is_file((Path)old_path));
 		assert(ai_http_temp_remove(&path, tmem));
 
 		String empty_path = "";
 		assert(ai_http_temp_write(tmem, "empty", "", &empty_path, &error));
-		assert(http_helpers::path_exists(empty_path));
+		assert(path::is_file((Path)empty_path));
 		$if !env::WIN32:
 			assert(http_helpers::file_mode(empty_path) == 0o600);
 		$endif
 		String old_empty = empty_path.copy(tmem);
 		assert(ai_http_temp_remove(&empty_path, tmem));
-		assert(!http_helpers::path_exists(old_empty));
+		assert(!path::is_file((Path)old_empty));
 
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "ai-curl-missing");
 		defer test_support::temp_dir_cleanup(&tmp);
@@ -1836,31 +1829,17 @@ fn void test_ai_curl_transport_process_helper_posix()
 		assert(curl.temp_body_path.len > 0);
 		String saved_config = curl.temp_config_path.copy(tmem);
 		String saved_body   = curl.temp_body_path.copy(tmem);
-		assert(http_helpers::path_exists(saved_config));
-		assert(http_helpers::path_exists(saved_body));
+		assert(path::is_file((Path)saved_config));
+		assert(path::is_file((Path)saved_body));
 		assert(http_helpers::file_mode(saved_config) == 0o600);
 		assert(http_helpers::file_mode(saved_body) == 0o600);
-		char[]? config_data = file::load(tmem, saved_config);
-		if (catch err = config_data)
-		{
-			assert(false);
-		}
-		else
-		{
-			String cfg = (String)config_data;
-			assert(cfg.contains("url = \"https://example.test/v1/chat/completions\""));
-			assert(cfg.contains("header = \"Authorization: Bearer plain-curl-secret-566\""));
-			assert(cfg.contains("data-binary = \"@"));
-		}
-		char[]? body_data = file::load(tmem, saved_body);
-		if (catch err = body_data)
-		{
-			assert(false);
-		}
-		else
-		{
-			assert(((String)body_data).compare_to("{\"hello\":\"world\"}") == 0);
-		}
+		char[] config_data = test_support::read_file(tmem, (Path)saved_config);
+		String cfg         = (String)config_data;
+		assert(cfg.contains("url = \"https://example.test/v1/chat/completions\""));
+		assert(cfg.contains("header = \"Authorization: Bearer plain-curl-secret-566\""));
+		assert(cfg.contains("data-binary = \"@"));
+		char[] body_data = test_support::read_file(tmem, (Path)saved_body);
+		assert(((String)body_data).compare_to("{\"hello\":\"world\"}") == 0);
 		DString output;
 		output.init(tmem);
 		char[64] buffer;
@@ -1889,28 +1868,21 @@ fn void test_ai_curl_transport_process_helper_posix()
 		assert(!output.str_view().contains("plain-curl-secret-566"));
 		assert(curl.has_exit_code);
 		assert(curl.exit_code == 0);
-		assert(!http_helpers::path_exists(saved_config));
-		assert(!http_helpers::path_exists(saved_body));
+		assert(!path::is_file((Path)saved_config));
+		assert(!path::is_file((Path)saved_body));
 		assert(curl.stderr_capture.str_view().contains("[REDACTED]"));
 		assert(!curl.stderr_capture.str_view().contains("plain-curl-secret-566"));
 		assert(!curl.stderr_capture.str_view().contains("sk-stderr-secret-566"));
-		assert(http_helpers::path_exists((String)log_path));
-		char[]? log_data = file::load(tmem, (String)log_path);
-		if (catch err = log_data)
-		{
-			assert(false);
-		}
-		else
-		{
-			String argv_log = (String)log_data;
-			assert(argv_log.contains("--disable"));
-			assert(argv_log.contains("--config"));
-			assert(argv_log.contains(saved_config));
-			assert(!argv_log.contains("plain-curl-secret-566"));
-			assert(!argv_log.contains("example.test"));
-			assert(!argv_log.contains("Authorization"));
-			assert(!argv_log.contains("hello"));
-		}
+		assert(path::is_file(log_path));
+		char[] log_data = test_support::read_file(tmem, log_path);
+		String argv_log = (String)log_data;
+		assert(argv_log.contains("--disable"));
+		assert(argv_log.contains("--config"));
+		assert(argv_log.contains(saved_config));
+		assert(!argv_log.contains("plain-curl-secret-566"));
+		assert(!argv_log.contains("example.test"));
+		assert(!argv_log.contains("Authorization"));
+		assert(!argv_log.contains("hello"));
 		output.free();
 
 		Path error_script_path = tmp.write_text(
@@ -1944,8 +1916,8 @@ fn void test_ai_curl_transport_process_helper_posix()
 		assert(!curl.last_error.contains("plain-curl-secret-566"));
 		assert(!curl.last_error.contains("sk-err-secret-566"));
 		assert(curl.last_error.contains("[REDACTED]"));
-		assert(!http_helpers::path_exists(error_temp_config));
-		assert(!http_helpers::path_exists(error_temp_body));
+		assert(!path::is_file((Path)error_temp_config));
+		assert(!path::is_file((Path)error_temp_body));
 
 		Path pid_path         = tmp.child(tmem, "long.pid");
 		Path long_script_path = tmp.write_text(tmem, "long_curl.sh", "");
@@ -1967,9 +1939,9 @@ fn void test_ai_curl_transport_process_helper_posix()
 		int pid            = -1;
 		for (int attempt = 0; attempt < 2000 && pid <= 0; attempt++)
 		{
-			if (http_helpers::path_exists((String)pid_path))
+			if (path::is_file(pid_path))
 			{
-				pid = http_helpers::read_pid_file(tmem, pid_path);
+				pid = test_support::read_pid_file(tmem, pid_path);
 			}
 			if (pid <= 0) thread::sleep_ms(1);
 		}
@@ -1981,8 +1953,8 @@ fn void test_ai_curl_transport_process_helper_posix()
 		sz canceled_len = 0;
 		assert(curl.read(&err_buffer[0], err_buffer.len, &canceled_len) == AiHttpIoStatus.CANCELLED);
 		assert(http_helpers::test_waitpid_nohang(pid) == -1);
-		assert(!http_helpers::path_exists(long_config));
-		assert(!http_helpers::path_exists(long_body));
+		assert(!path::is_file((Path)long_config));
+		assert(!path::is_file((Path)long_body));
 		assert(curl.temp_config_path.len == 0);
 		assert(curl.temp_body_path.len == 0);
 
@@ -2025,9 +1997,9 @@ fn void test_ai_curl_transport_process_helper_posix()
 		pid = -1;
 		for (int attempt = 0; attempt < 2000 && pid <= 0; attempt++)
 		{
-			if (http_helpers::path_exists((String)pid_path))
+			if (path::is_file(pid_path))
 			{
-				pid = http_helpers::read_pid_file(tmem, pid_path);
+				pid = test_support::read_pid_file(tmem, pid_path);
 			}
 			if (pid <= 0) thread::sleep_ms(1);
 		}
@@ -2039,8 +2011,8 @@ fn void test_ai_curl_transport_process_helper_posix()
 		sz stop_len = 0;
 		assert(curl.read(&err_buffer[0], err_buffer.len, &stop_len) == AiHttpIoStatus.EOF);
 		assert(http_helpers::test_waitpid_nohang(pid) == -1);
-		assert(!http_helpers::path_exists(stop_config));
-		assert(!http_helpers::path_exists(stop_body));
+		assert(!path::is_file((Path)stop_config));
+		assert(!path::is_file((Path)stop_body));
 		assert(curl.temp_config_path.len == 0);
 		assert(curl.temp_body_path.len == 0);
 
@@ -2561,33 +2533,19 @@ fn void test_ai_http_temp_collision_and_remove_failure()
 		assert(out_path.len > 0);
 		assert(out_path.compare_to(collision) != 0);
 		assert(error.len == 0);
-		assert(http_helpers::path_exists(collision));
-		assert(http_helpers::path_exists(out_path));
+		assert(path::is_file((Path)collision));
+		assert(path::is_file((Path)out_path));
 		$if !env::WIN32:
 			assert(http_helpers::file_mode(out_path) == 0o600);
 		$endif
-		char[]? collision_data = file::load(tmem, collision);
-		if (catch err = collision_data)
-		{
-			assert(false);
-		}
-		else
-		{
-			assert(((String)collision_data).compare_to("occupied") == 0);
-		}
-		char[]? out_data = file::load(tmem, out_path);
-		if (catch err = out_data)
-		{
-			assert(false);
-		}
-		else
-		{
-			assert(((String)out_data).compare_to("fresh") == 0);
-		}
+		char[] collision_data = test_support::read_file(tmem, (Path)collision);
+		assert(((String)collision_data).compare_to("occupied") == 0);
+		char[] out_data = test_support::read_file(tmem, (Path)out_path);
+		assert(((String)out_data).compare_to("fresh") == 0);
 		String old_out = out_path.copy(tmem);
 		assert(ai_http_temp_remove(&out_path, tmem));
 		assert(out_path.len == 0);
-		assert(!http_helpers::path_exists(old_out));
+		assert(!path::is_file((Path)old_out));
 		assert(ai_http_temp_remove(&collision, tmem));
 		assert(collision.len == 0);
 

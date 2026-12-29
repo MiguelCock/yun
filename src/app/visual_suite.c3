@@ -3,6 +3,7 @@ module yun;
 import raylib6::rl;
 import std::collections::list;
 import std::core::dstring;
+import std::core::mem;
 import std::io;
 import std::io::file;
 import std::io::path;
@@ -623,22 +624,11 @@ fn String visual_grid_style_name(canvas::GridStyle style)
 	}
 }
 
-fn String visual_skin_scope_name()
-{
-	switch (skin::image_scope())
-	{
-		case SELECTED:
-			return "selected";
-		case ALL:
-			return "all";
-	}
-}
-
 fn void visual_snapshot_copy_text(String text, char* buffer, int* out_len, int capacity)
 {
 	int count = (int)text.len;
 	if (count > capacity) count = capacity;
-	for (int i = 0; i < count; i++) buffer[i] = text[i];
+	if (count > 0) mem::copy(buffer, text.ptr, (sz)count);
 	*out_len = count;
 }
 
@@ -786,7 +776,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 			snap.has_focused_buffer = true;
 			PieceTable* table = focused_card.buffer;
 			usz copy_len      = table.length() > 255 ? 255 : table.length();
-			for (usz i = 0; i < copy_len; i++) snap.vim_text[i] = table.byte_at(i);
+			table.copy_into(0, copy_len, &snap.vim_text[0]);
 			snap.vim_text_len = (int)copy_len;
 		}
 	}
@@ -797,7 +787,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.find_current = app.find_bar != null ? app.find_bar.current : 0;
 	snap.find_total = app.find_bar != null ? app.find_bar.total : 0;
 	snap.find_capped = app.find_bar != null && app.find_bar.capped;
-	snap.skin_image_scope = visual_skin_scope_name();
+	snap.skin_image_scope = skin::image_scope_name(skin::image_scope());
 	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
 	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);
 	snap.skin_card_opacity = skin::surface(skin::SurfaceId.CARD).opacity;
@@ -1196,7 +1186,7 @@ fn void visual_findbar_clear(findbar::FindBar* bar)
 fn void visual_findbar_type(findbar::FindBar* bar, find::FindField field, String text)
 {
 	bar.open_for(field);
-	for (usz i = 0; i < text.len; i++) (void)bar.append_codepoint((int)text[i]);
+	(void)bar.paste_text(text);
 }
 
 fn void visual_pan_card(App* app, project::Project* project, int index, float zoom, float pan_x, float pan_y)
@@ -2106,26 +2096,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 
 fn int visual_string_count(String text, String needle)
 {
-	if (needle.len == 0) return 0;
-	int count = 0;
-	for (usz i = 0; i + needle.len <= text.len; i++)
-	{
-		bool match = true;
-		for (usz j = 0; j < needle.len; j++)
-		{
-			if (text[i + j] != needle[j])
-			{
-				match = false;
-				break;
-			}
-		}
-		if (match)
-		{
-			count++;
-			i += needle.len - 1;
-		}
-	}
-	return count;
+	return (int)text.count(needle);
 }
 
 fn bool visual_terminal_prompt_ready(App* app)

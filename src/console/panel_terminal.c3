@@ -34,33 +34,6 @@ fn int terminal_rows(Rect area, EditorMetrics metrics)
 	return rows > 0 ? rows : 1;
 }
 
-fn int terminal_encode(int codepoint, char[] buffer)
-{
-	if (codepoint < 0x80)
-	{
-		buffer[0] = (char)codepoint;
-		return 1;
-	}
-	if (codepoint < 0x800)
-	{
-		buffer[0] = (char)(0xC0 | (codepoint >> 6));
-		buffer[1] = (char)(0x80 | (codepoint & 0x3F));
-		return 2;
-	}
-	if (codepoint < 0x10000)
-	{
-		buffer[0] = (char)(0xE0 | (codepoint >> 12));
-		buffer[1] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-		buffer[2] = (char)(0x80 | (codepoint & 0x3F));
-		return 3;
-	}
-	buffer[0] = (char)(0xF0 | (codepoint >> 18));
-	buffer[1] = (char)(0x80 | ((codepoint >> 12) & 0x3F));
-	buffer[2] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-	buffer[3] = (char)(0x80 | (codepoint & 0x3F));
-	return 4;
-}
-
 fn bool alt_down()
 {
 	return rl::is_key_down(rl::RLKeyboardKey.LEFT_ALT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_ALT);
@@ -293,7 +266,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 		while (codepoint != 0)
 		{
 			char[4] encoded;
-			int count = terminal_encode(codepoint, encoded[0:4]);
+			int count = encode_utf8(codepoint, &encoded[0]);
 			if (len + count <= (int)text.len)
 			{
 				for (int i = 0; i < count; i++) text[len + i] = encoded[i];

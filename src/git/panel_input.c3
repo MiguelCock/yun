@@ -1,6 +1,7 @@
 module yun::git;
 
 import raylib6::rl;
+import std::math;
 import yun::canvas;
 fn bool ctrl_down()
 {
@@ -136,8 +137,7 @@ fn void Panel.handle_commit_key(&self, State* git)
 		ZString clip = rl::get_clipboard_text();
 		if (clip) self.insert_text(clip.str_view());
 	}
-	if (self.message_cursor < 0) self.message_cursor = 0;
-	if (self.message_cursor > self.message_len) self.message_cursor = self.message_len;
+	self.message_cursor = math::clamp(self.message_cursor, 0, self.message_len);
 	if (!ctrl)
 	{
 		int codepoint = rl::get_char_pressed();

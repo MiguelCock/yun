@@ -400,7 +400,7 @@ fn void test_ai_service_http_fake_request_cancel_cleanup()
 		assert(transport.start_count == 1);
 		assert(transport.last_request.url.compare_to("http://127.0.0.1:11434/v1/chat/completions") == 0);
 		assert(transport.last_request.body.contains("\"max_tokens\":1024"));
-		assert(http_helpers::request_header(&transport.last_request, "authorization").len == 0);
+		assert(http_fake::request_header(&transport.last_request, "authorization").len == 0);
 		assert(service.needs_pump());
 		assert(service.pump(1000) > 0);
 		assert(!service.needs_pump());

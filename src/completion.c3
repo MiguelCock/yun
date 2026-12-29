@@ -7,6 +7,7 @@ import std::math;
 import yun::card;
 import yun::commands;
 import yun::editor;
+import yun::find;
 import yun::lsp;
 import yun::text;
 import yun::theme;
@@ -67,18 +68,13 @@ fn void Completion.clear_items(&self)
 	self.items.clear();
 }
 
-fn bool is_word_char(char c)
-{
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-}
-
 fn usz prefix_start(PieceTable* table, usz cursor)
 {
 	usz pos = cursor;
 	while (pos > 0)
 	{
 		usz prev = table.prev_boundary(pos - 1);
-		if (!is_word_char(table.byte_at(prev))) break;
+		if (!find::is_word_char(table.byte_at(prev))) break;
 		pos = prev;
 	}
 	return pos;
@@ -145,8 +141,7 @@ fn void Completion.refilter(&self, PieceTable* table, usz cursor)
 		self.scores.remove_at(self.scores.len() - 1);
 	}
 
-	if (self.selected >= (int)self.order.len()) self.selected = (int)self.order.len() - 1;
-	if (self.selected < 0) self.selected = 0;
+	self.selected = math::clamp(self.selected, 0, (int)self.order.len() - 1);
 	self.clamp_scroll();
 }
 
@@ -166,8 +161,7 @@ fn void Completion.move(&self, int delta)
 {
 	if (!self.open || self.order.len() == 0) return;
 	self.selected += delta;
-	if (self.selected < 0) self.selected = 0;
-	if (self.selected >= (int)self.order.len()) self.selected = (int)self.order.len() - 1;
+	self.selected = math::clamp(self.selected, 0, (int)self.order.len() - 1);
 	self.clamp_scroll();
 }
 

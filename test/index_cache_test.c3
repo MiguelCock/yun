@@ -1,7 +1,6 @@
 module yun::index_cache @test;
 
 import std::core::dstring;
-import std::io::file;
 import std::io::path;
 import yun::test_support;
 
@@ -110,7 +109,7 @@ fn void test_cache_rejects_wrong_header()
 		assert(load_file(mem, (String)file_path, "YUNIMPT1", query_stamp(), &cache));
 		assert(cache.data.len > 32);
 		cache.data[32] ^= 1;
-		(void)file::save(file_path, cache.data[0:cache.data.len]);
+		(void)tmp.write_bytes(tmem, "index.bin", cache.data[0:cache.data.len]);
 		cache.destroy(mem);
 		CacheFile corrupt;
 		assert(!load_file(mem, (String)file_path, "YUNIMPT1", query_stamp(), &corrupt));

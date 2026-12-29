@@ -2,6 +2,7 @@ module yun::settings;
 
 import std::collections::list;
 import std::collections::object;
+import std::math;
 
 struct Override
 {
@@ -24,16 +25,12 @@ fn void free_value(Allocator allocator, SettingValue* value)
 
 fn long clamp_int(SettingSpec s, long value)
 {
-	if (value < (long)s.min) return (long)s.min;
-	if (value > (long)s.max) return (long)s.max;
-	return value;
+	return math::clamp(value, (long)s.min, (long)s.max);
 }
 
 fn double clamp_float(SettingSpec s, double value)
 {
-	if (value < s.min) return s.min;
-	if (value > s.max) return s.max;
-	return value;
+	return math::clamp(value, s.min, s.max);
 }
 
 fn void Settings.init(&self, Allocator allocator)

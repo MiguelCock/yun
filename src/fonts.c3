@@ -2,6 +2,7 @@ module yun::fonts;
 
 import raylib6::rl;
 import std::collections::list;
+import std::core::ascii;
 import std::io::path;
 import std::os::env;
 
@@ -21,12 +22,6 @@ struct Fonts
 	List{String} names;
 }
 
-fn char lower_ascii(char c)
-{
-	if (c >= 'A' && c <= 'Z') return (char)(c + 32);
-	return c;
-}
-
 fn bool contains_ci(String haystack, String needle)
 {
 	if (needle.len == 0 || needle.len > haystack.len) return false;
@@ -35,7 +30,7 @@ fn bool contains_ci(String haystack, String needle)
 		bool match = true;
 		for (usz j = 0; j < needle.len; j++)
 		{
-			if (lower_ascii(haystack[i + j]) != lower_ascii(needle[j]))
+			if (ascii::to_lower(haystack[i + j]) != ascii::to_lower(needle[j]))
 			{
 				match = false;
 				break;

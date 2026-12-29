@@ -16,24 +16,15 @@ fn bool is_submodule_path(OpenJob* job, String abs)
 	return false;
 }
 
-fn String trim_whitespace_view(String value)
-{
-	usz start = 0;
-	usz end   = value.len;
-	while (start < end && (value[start] == ' ' || value[start] == '\t')) start++;
-	while (end > start && (value[end - 1] == ' ' || value[end - 1] == '\t')) end--;
-	return value[start:end - start];
-}
-
 fn String parse_gitmodule_path_value(Allocator allocator, String raw_value)
 {
-	String value = trim_whitespace_view(raw_value);
+	String value = raw_value.trim(" \t");
 	if (value.len == 0) return "";
 	if (value[0] != '"')
 	{
 		usz end = 0;
 		while (end < value.len && value[end] != '#' && value[end] != ';') end++;
-		return trim_whitespace_view(value[0:end]);
+		return value[0:end].trim(" \t");
 	}
 
 	char[] buffer = alloc::new_array(allocator, char, (sz)value.len);
@@ -97,7 +88,7 @@ fn void open_job_load_submodules(OpenJob* job, String root)
 			String raw = text[start:i - start];
 			start = i + 1;
 			if (raw.len > 0 && raw[raw.len - 1] == '\r') raw = raw[0:raw.len - 1];
-			String line = trim_whitespace_view(raw);
+			String line = raw.trim(" \t");
 			if (!line.starts_with("path")) continue;
 			if (line.len > 4 && line[4] != ' ' && line[4] != '\t' && line[4] != '=') continue;
 			usz eq = 4;

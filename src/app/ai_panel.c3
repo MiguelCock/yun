@@ -61,18 +61,6 @@ fn void ai_panel_context_destroy(List{AiContextItem}* list, Allocator allocator)
 	list.free();
 }
 
-fn void ai_panel_context_clone_item(Allocator allocator, List{AiContextItem}* out, AiContextItem* source)
-{
-	AiContextItem item = {
-		.kind = source.kind,
-		.path = ai::ai_str_copy(allocator, source.path),
-		.content = ai::ai_str_copy(allocator, source.content),
-		.start_line = source.start_line,
-		.end_line = source.end_line,
-	};
-	out.push(item);
-}
-
 fn bool ai_panel_privacy_allows(ai::AiRuntimeConfig* cfg, AiContextKind kind)
 {
 	if (kind == AiContextKind.DIAGNOSTICS) return cfg != null && cfg.context_diagnostics;
@@ -96,7 +84,7 @@ fn void ai_panel_add_chip_context(App* app, ai::AiPanelSession* session, List{Ai
 	{
 		AiContextItem* item = &session.chips.get_ref(i).item;
 		if (!ai_panel_privacy_allows(cfg, item.kind)) continue;
-		ai_panel_context_clone_item(app.ai_panel.allocator, out, item);
+		ai::ai_context_item_clone_push(app.ai_panel.allocator, out, item);
 	}
 }
 

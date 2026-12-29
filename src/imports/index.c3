@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::collections::map;
 import std::core::mem::alloc;
+import std::math;
 import std::os;
 import std::thread::channel;
 import yun::card;
@@ -79,9 +80,7 @@ fn int resolve_scan_workers()
 {
 	int workers = g_import_settings.scan_workers;
 	if (workers <= 0) workers = os::num_cpu();
-	if (workers < 1) workers = 1;
-	if (workers > MAX_SCAN_WORKERS) workers = MAX_SCAN_WORKERS;
-	return workers;
+	return math::clamp(workers, 1, MAX_SCAN_WORKERS);
 }
 
 fn void ImportIndex.init_pool(&self)

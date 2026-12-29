@@ -139,21 +139,12 @@ fn usz ai_rich_utf8_next(String text, usz i)
 
 fn usz ai_rich_columns(String text)
 {
-	usz columns = 0;
-	for (usz i = 0; i < text.len; i++)
-	{
-		if (((int)text[i] & 0xC0) != 0x80) columns++;
-	}
-	return columns;
+	return (usz)text.utf8_codepoints();
 }
 
 fn String ai_rich_trim(String s)
 {
-	usz start = 0;
-	usz end   = s.len;
-	while (start < end && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r')) start++;
-	while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r')) end--;
-	return s[start:end - start];
+	return s.trim(" \t\r");
 }
 
 fn bool ai_rich_has_escape(String s)
@@ -1197,12 +1188,11 @@ fn bool ai_rich_list_marker(String line, bool* ordered, int* index, usz* content
 
 fn void ai_rich_trim_bounds(String s, usz* first, usz* last)
 {
-	usz start = 0;
-	usz end   = s.len;
-	while (start < end && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r')) start++;
-	while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r')) end--;
+	String left    = s.trim_left(" \t\r");
+	usz start      = s.len - left.len;
+	String trimmed = left.trim_right(" \t\r");
 	*first = start;
-	*last = end;
+	*last = start + trimmed.len;
 }
 
 fn void ai_rich_place_code_segment(AiRichBuilder* b, String text, AiRichStyle style, AiRichFlow* flow)

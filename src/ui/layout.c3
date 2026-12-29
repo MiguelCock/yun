@@ -277,12 +277,12 @@ fn void docked_arc_border(
 )
 {
 	const int STEPS = 8;
-	float prev_x    = center[0] + math::cos(start_deg * 0.017453292f) * radius;
-	float prev_y    = center[1] + math::sin(start_deg * 0.017453292f) * radius;
+	float prev_x    = center[0] + math::cos(math::deg_to_rad(start_deg)) * radius;
+	float prev_y    = center[1] + math::sin(math::deg_to_rad(start_deg)) * radius;
 	for (int i = 1; i <= STEPS; i++)
 	{
 		float t     = (float)i / (float)STEPS;
-		float angle = (start_deg + (end_deg - start_deg) * t) * 0.017453292f;
+		float angle = math::deg_to_rad(start_deg + (end_deg - start_deg) * t);
 		float x     = center[0] + math::cos(angle) * radius;
 		float y     = center[1] + math::sin(angle) * radius;
 		rl::draw_line_ex({ prev_x, prev_y }, { x, y }, thickness, color);

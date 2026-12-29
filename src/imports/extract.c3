@@ -160,13 +160,6 @@ fn TSQuery* module_query_for(language::Language language)
 	return module_query_cache[index];
 }
 
-fn String cstr_to_string(char* z)
-{
-	usz len = 0;
-	while (z[len] != 0) len++;
-	return (String)z[0:len];
-}
-
 fn int lua_long_bracket_level(String s)
 {
 	if (s.len < 4 || s[0] != '[') return -1;
@@ -210,25 +203,11 @@ fn String strip_quotes(String s)
 	return s;
 }
 
-fn bool str_ieq(String a, String b)
-{
-	if (a.len != b.len) return false;
-	for (usz i = 0; i < a.len; i++)
-	{
-		char ca = a[i];
-		char cb = b[i];
-		if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
-		if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
-		if (ca != cb) return false;
-	}
-	return true;
-}
-
 fn bool str_any(String value, String[] choices)
 {
 	for (usz i = 0; i < choices.len; i++)
 	{
-		if (str_ieq(value, choices[i])) return true;
+		if (value.compare_to_ignore_case(choices[i]) == 0) return true;
 	}
 	return false;
 }
@@ -261,7 +240,7 @@ fn bool import_call_allowed(language::Language language, String fn_name)
 				return str_any(fn_name, allowed[0:2]);
 			}
 		case language::Language.JULIA:
-			return str_ieq(fn_name, "include");
+			return fn_name.compare_to_ignore_case("include") == 0;
 		case language::Language.HTML:
 		case language::Language.VUE:
 		case language::Language.HEEX:
@@ -299,8 +278,8 @@ fn String canonical_import_kind(Allocator allocator, language::Language language
 	if (language == language::Language.HTML || language == language::Language.VUE
 		|| language == language::Language.HEEX)
 	{
-		if (str_ieq(fn_name, "src")) return "src".copy(allocator);
-		if (str_ieq(fn_name, "href")) return "href".copy(allocator);
+		if (fn_name.compare_to_ignore_case("src") == 0) return "src".copy(allocator);
+		if (fn_name.compare_to_ignore_case("href") == 0) return "href".copy(allocator);
 	}
 	return fn_name.copy(allocator);
 }
@@ -318,18 +297,6 @@ fn bool all_dots(String s)
 		if (s[i] != '.') return false;
 	}
 	return true;
-}
-
-fn String trim_import_ws(String s)
-{
-	usz start = 0;
-	usz end   = s.len;
-	while (start < end && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n')) start++;
-	while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r' || s[end - 1] == '\n'))
-	{
-		end--;
-	}
-	return s[start:end - start];
 }
 
 fn String strip_dart_raw_prefix(String s)
@@ -365,18 +332,18 @@ fn String import_trim_end_matching(String s, String suffix)
 {
 	if (s.len >= suffix.len && s[s.len - suffix.len:suffix.len].compare_to(suffix) == 0)
 	{
-		return trim_import_ws(s[0:s.len - suffix.len]);
+		return s[0:s.len - suffix.len].trim(" \t\r\n");
 	}
 	return s;
 }
 
 fn void rust_expand_use(Allocator allocator, String spec, List{String}* out)
 {
-	String s = trim_import_ws(spec);
+	String s = spec.trim(" \t\r\n");
 	usz alias_pos;
-	if (find_top_token(s, " as ", &alias_pos)) s = trim_import_ws(s[0:alias_pos]);
+	if (find_top_token(s, " as ", &alias_pos)) s = s[0:alias_pos].trim(" \t\r\n");
 	if (s.len == 0) return;
-	while (s.len > 0 && s[s.len - 1] == ';') s = trim_import_ws(s[0:s.len - 1]);
+	while (s.len > 0 && s[s.len - 1] == ';') s = s[0:s.len - 1].trim(" \t\r\n");
 	if (s.len == 0) return;
 	if (s[0] == '{' && s[s.len - 1] == '}')
 	{
@@ -403,7 +370,7 @@ fn void rust_expand_use(Allocator allocator, String spec, List{String}* out)
 				}
 			}
 			if (!split) continue;
-			String member = trim_import_ws(inside[start:i - start]);
+			String member = inside[start:i - start].trim(" \t\r\n");
 			if (member.len > 0) rust_expand_use(allocator, member, out);
 			start = i + 1;
 		}
@@ -420,7 +387,7 @@ fn void rust_expand_use(Allocator allocator, String spec, List{String}* out)
 	}
 	if (open < s.len && s[s.len - 1] == '}')
 	{
-		String prefix = trim_import_ws(s[0:open]);
+		String prefix = s[0:open].trim(" \t\r\n");
 		while (prefix.len >= 2 && prefix[prefix.len - 2] == ':' && prefix[prefix.len - 1] == ':')
 		{
 			prefix = prefix[0:prefix.len - 2];
@@ -448,7 +415,7 @@ fn void rust_expand_use(Allocator allocator, String spec, List{String}* out)
 				}
 			}
 			if (!split) continue;
-			String member = trim_import_ws(inside[start:i - start]);
+			String member = inside[start:i - start].trim(" \t\r\n");
 			start = i + 1;
 			if (member.len == 0) continue;
 			if (member.compare_to("self") == 0)
@@ -482,17 +449,17 @@ fn void rust_expand_use(Allocator allocator, String spec, List{String}* out)
 fn String strip_scala_alias(String member)
 {
 	usz pos;
-	if (find_top_token(member, " as ", &pos)) return trim_import_ws(member[0:pos]);
-	if (find_top_token(member, " => ", &pos)) return trim_import_ws(member[0:pos]);
-	if (find_top_token(member, "=>", &pos)) return trim_import_ws(member[0:pos]);
+	if (find_top_token(member, " as ", &pos)) return member[0:pos].trim(" \t\r\n");
+	if (find_top_token(member, " => ", &pos)) return member[0:pos].trim(" \t\r\n");
+	if (find_top_token(member, "=>", &pos)) return member[0:pos].trim(" \t\r\n");
 	return member;
 }
 
 fn void scala_expand_import(Allocator allocator, String spec, List{String}* out)
 {
-	String s = trim_import_ws(spec);
-	if (s.starts_with("import ")) s = trim_import_ws(s[7:s.len - 7]);
-	while (s.len > 0 && s[s.len - 1] == ';') s = trim_import_ws(s[0:s.len - 1]);
+	String s = spec.trim(" \t\r\n");
+	if (s.starts_with("import ")) s = s[7:s.len - 7].trim(" \t\r\n");
+	while (s.len > 0 && s[s.len - 1] == ';') s = s[0:s.len - 1].trim(" \t\r\n");
 	if (s.len == 0) return;
 	usz start = 0;
 	int depth = 0;
@@ -516,7 +483,7 @@ fn void scala_expand_import(Allocator allocator, String spec, List{String}* out)
 			}
 		}
 		if (!split) continue;
-		String clause = trim_import_ws(s[start:i - start]);
+		String clause = s[start:i - start].trim(" \t\r\n");
 		start = i + 1;
 		if (clause.len == 0) continue;
 		usz open = clause.len;
@@ -530,8 +497,8 @@ fn void scala_expand_import(Allocator allocator, String spec, List{String}* out)
 		}
 		if (open < clause.len && clause[clause.len - 1] == '}')
 		{
-			String prefix = trim_import_ws(clause[0:open]);
-			while (prefix.len > 0 && prefix[prefix.len - 1] == '.') prefix = trim_import_ws(prefix[0:prefix.len - 1]);
+			String prefix = clause[0:open].trim(" \t\r\n");
+			while (prefix.len > 0 && prefix[prefix.len - 1] == '.') prefix = prefix[0:prefix.len - 1].trim(" \t\r\n");
 			String inside = clause[open + 1:clause.len - open - 2];
 			usz mstart    = 0;
 			int mdepth    = 0;
@@ -555,7 +522,7 @@ fn void scala_expand_import(Allocator allocator, String spec, List{String}* out)
 					}
 				}
 				if (!msplit) continue;
-				String member = strip_scala_alias(trim_import_ws(inside[mstart:m - mstart]));
+				String member = strip_scala_alias(inside[mstart:m - mstart].trim(" \t\r\n"));
 				mstart = m + 1;
 				if (member.len == 0 || member.compare_to("_") == 0 || member.compare_to("*") == 0) continue;
 				if (prefix.len > 0)
@@ -580,16 +547,6 @@ fn void scala_expand_import(Allocator allocator, String spec, List{String}* out)
 }
 
 
-fn bool contains(String haystack, String needle)
-{
-	if (needle.len == 0 || haystack.len < needle.len) return false;
-	for (usz i = 0; i + needle.len <= haystack.len; i++)
-	{
-		if (haystack[i:needle.len].compare_to(needle) == 0) return true;
-	}
-	return false;
-}
-
 fn String import_statement_path(Allocator allocator, String text, TSNode node)
 {
 	DString out;
@@ -600,7 +557,7 @@ fn String import_statement_path(Allocator allocator, String text, TSNode node)
 	{
 		TSNode child     = tree_sitter::ts_node_named_child(node, i);
 		char* child_type = tree_sitter::ts_node_type(child);
-		if (!child_type || cstr_to_string(child_type).compare_to("identifier") != 0) continue;
+		if (!child_type || ((ZString)child_type).str_view().compare_to("identifier") != 0) continue;
 		uint start = tree_sitter::ts_node_start_byte(child);
 		uint end   = tree_sitter::ts_node_end_byte(child);
 		if (end <= start || end > text.len) continue;
@@ -652,7 +609,7 @@ fn void extract_imports(
 				uint dend   = tree_sitter::ts_node_end_byte(decl);
 				if (dend > dstart && dend <= text.len)
 				{
-					*out_is_test = contains(text[dstart:dend - dstart], "@test");
+					*out_is_test = text[dstart:dend - dstart].contains("@test");
 				}
 				TSNode path_node = tree_sitter::ts_node_child_by_field_name(decl, "path", 4);
 				if (!tree_sitter::ts_node_is_null(path_node))
@@ -713,7 +670,7 @@ fn void extract_imports(
 				{
 					TSPoint point   = tree_sitter::ts_node_start_point(capture.node);
 					char* node_type = tree_sitter::ts_node_type(capture.node);
-					String nt       = node_type ? cstr_to_string(node_type) : "";
+					String nt       = node_type ? ((ZString)node_type).str_view() : "";
 					String stored   = raw;
 					bool owned      = false;
 					if (nt.compare_to("import_statement") == 0)

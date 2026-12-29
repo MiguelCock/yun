@@ -36,11 +36,6 @@ struct CardTitleButtons
 	float controls_left;
 }
 
-fn bool rect_has_point(Rect r, RLVector2 p)
-{
-	return p[0] >= r.x && p[0] <= r.x + r.width && p[1] >= r.y && p[1] <= r.y + r.height;
-}
-
 fn Rect card_title_content_rect(Rect r, float radius_token, float zoom)
 {
 	float px      = zoom > 0.0f ? 1.0f / zoom : 1.0f;
@@ -276,19 +271,19 @@ fn bool FileCard.preview_marker_hit(&self, RLVector2 world, float zoom, bool tit
 {
 	if (!title_buttons || !markdown::is_markdown_path((String)self.path)) return false;
 	CardTitleButtons buttons = self.title_buttons_at(zoom);
-	return buttons.preview_visible && rect_has_point(buttons.preview, world);
+	return buttons.preview_visible && ui::pointer_in(buttons.preview, world);
 }
 
 fn bool FileCard.maximize_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
 {
 	if (!title_buttons) return false;
 	CardTitleButtons buttons = self.title_buttons_at(zoom);
-	return buttons.maximize_visible && rect_has_point(buttons.maximize, world);
+	return buttons.maximize_visible && ui::pointer_in(buttons.maximize, world);
 }
 
 fn bool FileCard.minimize_marker_hit(&self, RLVector2 world, float zoom, bool title_buttons)
 {
 	if (!title_buttons) return false;
 	CardTitleButtons buttons = self.title_buttons_at(zoom);
-	return buttons.minimize_visible && rect_has_point(buttons.minimize, world);
+	return buttons.minimize_visible && ui::pointer_in(buttons.minimize, world);
 }

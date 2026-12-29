@@ -159,17 +159,15 @@ fn void set_settings(ImportSettings value)
 		value.enabled = true;
 		value.related_only = false;
 	}
-	if (value.line_thickness < 0.0f) value.line_thickness = 0.0f;
-	if (value.hover_thickness < 0.0f) value.hover_thickness = 0.0f;
-	if (value.arrowhead_size < 0.0f) value.arrowhead_size = 0.0f;
-	if (value.hit_tolerance < 0.0f) value.hit_tolerance = 0.0f;
-	if (value.rescan_debounce < 0.0f) value.rescan_debounce = 0.0f;
-	if (value.scan_workers < 0) value.scan_workers = 0;
-	if (value.scan_workers > MAX_SCAN_WORKERS) value.scan_workers = MAX_SCAN_WORKERS;
-	if (value.min_zoom < 0.001f) value.min_zoom = 0.001f;
-	if (value.min_zoom > 1.0f) value.min_zoom = 1.0f;
-	if (value.dash_length < 1.0f) value.dash_length = 1.0f;
-	if (value.dash_gap < 1.0f) value.dash_gap = 1.0f;
+	value.line_thickness = math::max(0.0f, value.line_thickness);
+	value.hover_thickness = math::max(0.0f, value.hover_thickness);
+	value.arrowhead_size = math::max(0.0f, value.arrowhead_size);
+	value.hit_tolerance = math::max(0.0f, value.hit_tolerance);
+	value.rescan_debounce = math::max(0.0f, value.rescan_debounce);
+	value.scan_workers = math::clamp(value.scan_workers, 0, MAX_SCAN_WORKERS);
+	value.min_zoom = math::clamp(value.min_zoom, 0.001f, 1.0f);
+	value.dash_length = math::max(1.0f, value.dash_length);
+	value.dash_gap = math::max(1.0f, value.dash_gap);
 	g_import_settings = value;
 }
 

@@ -3,6 +3,15 @@ module yun::git_test_helpers;
 import std::thread;
 import std::time::clock;
 import yun::git;
+import yun::test_support;
+
+fn void init_fast_git_state()
+{
+	test_support::reset_git();
+	GitSettings fast = git::settings();
+	fast.debounce_ms = 0;
+	git::set_settings(fast);
+}
 
 fn long now_ms()
 {

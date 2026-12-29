@@ -56,12 +56,13 @@ fn void Project.update(
 					metrics.font_size,
 					metrics.line_height
 				);
-				float max = height - area.height;
-				if (max < 0.0f) max = 0.0f;
-				float value = self.cards[index].preview_scroll
-					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
-				if (value < 0.0f) value = 0.0f;
-				if (value > max) value = max;
+				float max = math::max(0.0f, height - area.height);
+				float value = math::clamp(
+					self.cards[index].preview_scroll
+						- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines,
+					0.0f,
+					max
+				);
 				self.cards[index].preview_scroll = value;
 			}
 			else if (self.cards[index].buffer)
@@ -74,11 +75,13 @@ fn void Project.update(
 					line_count,
 					self.editor_bottom_reserve(index, metrics, self.editing)
 				);
-				float max   = editor::max_scroll(line_count, metrics, text.height, self.cards[index].folds);
-				float value = self.cards[index].scroll
-					- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines;
-				if (value < 0.0f) value = 0.0f;
-				if (value > max) value = max;
+				float max = editor::max_scroll(line_count, metrics, text.height, self.cards[index].folds);
+				float value = math::clamp(
+					self.cards[index].scroll
+						- wheel * metrics.line_height * (float)editor::settings().wheel_scroll_lines,
+					0.0f,
+					max
+				);
 				self.cards[index].scroll = value;
 			}
 			canvas.block_zoom = true;

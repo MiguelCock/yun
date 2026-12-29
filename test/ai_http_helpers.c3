@@ -2,8 +2,7 @@ module yun::ai::http_helpers;
 
 import libc;
 import std::collections::list;
-import std::io::file;
-import std::io::path;
+import std::math;
 import std::os::posix;
 import yun::ai;
 import yun::ai::http_fake;
@@ -41,7 +40,7 @@ fn void push_chunked(FakeHttpTransport* fake, String data, usz step)
 	usz offset = 0;
 	while (offset < data.len)
 	{
-		usz len = data.len - offset < step ? data.len - offset : step;
+		usz len = math::min(data.len - offset, step);
 		http_fake::fake_http_push_chunk(fake, data[offset:len]);
 		offset += len;
 	}
@@ -96,18 +95,6 @@ fn void cleanup_request_result(AiHttpRequest* request, String* secret, AiError* 
 	error.destroy(allocator);
 }
 
-fn String request_header(AiHttpRequest* request, String name)
-{
-	for (sz i = 0; i < request.headers.len(); i++)
-	{
-		if (ai::ai_http_header_name_equal(request.headers.get(i).name, name))
-		{
-			return request.headers.get(i).value;
-		}
-	}
-	return "";
-}
-
 fn String http_response_sse(Allocator allocator, String body)
 {
 	return string::format(allocator, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n%s", body);
@@ -133,11 +120,6 @@ fn uint file_mode(String path)
 	$endif
 }
 
-fn bool path_exists(String path)
-{
-	return path::is_file((Path)path);
-}
-
 fn int test_waitpid_nohang(int pid)
 {
 	$if env::WIN32:
@@ -150,14 +132,4 @@ fn int test_waitpid_nohang(int pid)
 			return (int)posix::waitpid(pid, &status, posix::WNOHANG);
 		};
 	$endif
-}
-
-fn int read_pid_file(Allocator allocator, Path path)
-{
-	char[]? data = file::load(allocator, (String)path);
-	if (catch err = data) return -1;
-	String text  = ((String)data).trim();
-	long? parsed = text.to_long();
-	if (catch err = parsed) return -1;
-	return (int)parsed;
 }

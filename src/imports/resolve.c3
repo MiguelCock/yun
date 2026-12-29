@@ -362,13 +362,13 @@ fn bool resolve_import_with_index(
 			}
 		case language::Language.NIM:
 			{
-				if (line_starts(specifier, "std/")) return false;
-				String rel = trim_spaces(specifier);
-				if (line_starts(rel, "./"))
+				if (specifier.starts_with("std/")) return false;
+				String rel = specifier.trim(" \t\r");
+				if (rel.starts_with("./"))
 				{
 					rel = rel[2:rel.len - 2];
 				}
-				else if (!line_starts(rel, "../") && !rel.contains("/") && rel.contains("."))
+				else if (!rel.starts_with("../") && !rel.contains("/") && rel.contains("."))
 				{
 					rel = replace_seps(allocator, rel, '.', '.', '/');
 				}
@@ -404,8 +404,8 @@ fn bool resolve_import_with_index(
 			}
 		case language::Language.SCALA:
 			{
-				String spec = trim_spaces(specifier);
-				if (line_starts(spec, "import ")) spec = trim_spaces(spec[7:spec.len - 7]);
+				String spec = specifier.trim(" \t\r");
+				if (spec.starts_with("import ")) spec = spec[7:spec.len - 7].trim(" \t\r");
 				if (spec.starts_with("scala.") || spec.starts_with("java.")) return false;
 				String rel = replace_seps(allocator, spec, '.', '.', '/');
 				if (try_module_drop(paths, allocator, roots, rel, { ".scala", ".sc" }, "", out_targets)) return true;

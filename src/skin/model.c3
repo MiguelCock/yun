@@ -2,6 +2,7 @@ module yun::skin;
 
 import raylib6::rl;
 import std::collections::object;
+import std::core::ascii;
 import std::io::path;
 import std::math;
 import std::os::env;
@@ -125,10 +126,8 @@ fn ImageScope image_scope_for_name(String value)
 
 fn char hex_value(char c)
 {
-	if (c >= '0' && c <= '9') return (char)(c - '0');
-	if (c >= 'a' && c <= 'f') return (char)(10 + c - 'a');
-	if (c >= 'A' && c <= 'F') return (char)(10 + c - 'A');
-	return 0;
+	if (!ascii::is_xdigit(c)) return 0;
+	return c.from_hex();
 }
 
 fn bool color_valid(String value)
@@ -137,8 +136,7 @@ fn bool color_valid(String value)
 	if (value[0] != '#') return false;
 	for (usz i = 1; i < value.len; i++)
 	{
-		char c = value[i];
-		if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+		if (!ascii::is_xdigit(value[i])) return false;
 	}
 	return true;
 }
@@ -183,17 +181,12 @@ fn String format_color(Allocator allocator, RLColor color)
 	);
 }
 
-fn bool image_path_letter(char c)
-{
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
 fn bool image_path_absolute(String image, bool windows_style)
 {
 	if (image.len == 0) return false;
 	if (!windows_style) return image[0] == '/';
 	if (image[0] == '/' || image[0] == '\\') return true;
-	return image.len >= 3 && image_path_letter(image[0]) && image[1] == ':' && (image[2] == '/' || image[2] == '\\');
+	return image.len >= 3 && ascii::is_alpha(image[0]) && image[1] == ':' && (image[2] == '/' || image[2] == '\\');
 }
 
 fn bool image_path_windows_style()
@@ -445,17 +438,10 @@ fn settings::SettingLayer preset_source()
 	return settings::SettingLayer.DEFAULT;
 }
 
-fn settings::SettingLayer preset_style_source()
-{
-	if (g_layers[1].preset_set) return settings::SettingLayer.PROJECT;
-	if (g_layers[0].preset_set) return settings::SettingLayer.GLOBAL;
-	return settings::SettingLayer.DEFAULT;
-}
-
 fn settings::SettingLayer card_style_source()
 {
 	if (g_layers[1].card_style_set) return settings::SettingLayer.PROJECT;
-	settings::SettingLayer preset = preset_style_source();
+	settings::SettingLayer preset = preset_source();
 	if (preset != settings::SettingLayer.DEFAULT) return preset;
 	if (g_layers[0].card_style_set) return settings::SettingLayer.GLOBAL;
 	return settings::SettingLayer.DEFAULT;
@@ -464,7 +450,7 @@ fn settings::SettingLayer card_style_source()
 fn settings::SettingLayer folder_style_source()
 {
 	if (g_layers[1].folder_style_set) return settings::SettingLayer.PROJECT;
-	settings::SettingLayer preset = preset_style_source();
+	settings::SettingLayer preset = preset_source();
 	if (preset != settings::SettingLayer.DEFAULT) return preset;
 	if (g_layers[0].folder_style_set) return settings::SettingLayer.GLOBAL;
 	return settings::SettingLayer.DEFAULT;
@@ -473,7 +459,7 @@ fn settings::SettingLayer folder_style_source()
 fn settings::SettingLayer closed_height_source()
 {
 	if (g_layers[1].closed_height_set) return settings::SettingLayer.PROJECT;
-	settings::SettingLayer preset = preset_style_source();
+	settings::SettingLayer preset = preset_source();
 	if (preset != settings::SettingLayer.DEFAULT) return preset;
 	if (g_layers[0].closed_height_set) return settings::SettingLayer.GLOBAL;
 	return settings::SettingLayer.DEFAULT;

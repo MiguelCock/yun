@@ -1503,22 +1503,14 @@ fn void test_ai_acp_process_reaped_posix()
 			assert(now - started < 5000);
 			thread::sleep_ms(2);
 		}
-		char[] pid_data = test_support::read_file(tmem, pid_path);
-		String pid_text = ((String)pid_data).trim();
-		long? pid_opt   = pid_text.to_long();
-		if (catch err = pid_opt)
-		{
-			assert(false);
-		}
-		else
-		{
-			int pid = (int)pid_opt;
-			client.stop();
-			assert(client.status == AcpStatus.STOPPED);
-			int status = 0;
-			int result = (int)posix::waitpid(pid, &status, posix::WNOHANG);
-			assert(result == -1);
-		}
+		long pid_opt = test_support::read_trimmed_long(tmem, pid_path);
+		assert(pid_opt >= 0);
+		int pid = (int)pid_opt;
+		client.stop();
+		assert(client.status == AcpStatus.STOPPED);
+		int status = 0;
+		int result = (int)posix::waitpid(pid, &status, posix::WNOHANG);
+		assert(result == -1);
 	};
 }
 fn void test_ai_acp_client_attach_restart_survives_close()

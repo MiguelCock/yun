@@ -133,54 +133,16 @@ fn usz ai_inline_utf8_suffix_start(String text, usz max_bytes)
 	return start;
 }
 
-fn String ai_inline_copy_prefix(Allocator allocator, String text, usz max_bytes)
+fn String ai_inline_truncate_utf8(Allocator allocator, String text, usz max_bytes)
 {
 	usz n = ai_inline_utf8_prefix_len(text, max_bytes);
 	if (n == 0) return "";
 	return text[0:n].copy(allocator);
 }
 
-fn String ai_inline_copy_suffix(Allocator allocator, String text, usz max_bytes)
-{
-	usz start = ai_inline_utf8_suffix_start(text, max_bytes);
-	if (start >= text.len) return "";
-	return text[start:text.len - start].copy(allocator);
-}
-
-fn String ai_inline_truncate_utf8(Allocator allocator, String text, usz max_bytes)
-{
-	return ai_inline_copy_prefix(allocator, text, max_bytes);
-}
-
 fn usz ai_inline_estimated_tokens(usz bytes)
 {
 	return (bytes + (usz)AI_INLINE_BYTES_PER_TOKEN - 1) / (usz)AI_INLINE_BYTES_PER_TOKEN;
-}
-
-fn char ai_inline_lower(char c)
-{
-	if (c >= 'A' && c <= 'Z') return (char)(c + 32);
-	return c;
-}
-
-fn bool ai_inline_ci_equals(String a, String b)
-{
-	if (a.len != b.len) return false;
-	for (usz i = 0; i < a.len; i++)
-	{
-		if (ai_inline_lower(a[i]) != ai_inline_lower(b[i])) return false;
-	}
-	return true;
-}
-
-fn bool ai_inline_ci_starts_with(String text, String prefix)
-{
-	if (prefix.len > text.len) return false;
-	for (usz i = 0; i < prefix.len; i++)
-	{
-		if (ai_inline_lower(text[i]) != ai_inline_lower(prefix[i])) return false;
-	}
-	return true;
 }
 
 fn bool ai_inline_segment_sensitive(String segment)
@@ -225,23 +187,23 @@ fn bool ai_inline_segment_sensitive(String segment)
 	if (segment.len == 0) return false;
 	for (usz i = 0; i < names.len; i++)
 	{
-		if (ai_inline_ci_equals(segment, names[i])) return true;
+		if (ai_ci_equals(segment, names[i])) return true;
 	}
 	return false;
 }
 
 fn bool ai_inline_component_skip(String comp)
 {
-	return ai_inline_ci_equals(
+	return ai_ci_equals(
 		comp,
 		".git"
-	) || ai_inline_ci_equals(
+	) || ai_ci_equals(
 		comp,
 		".yun"
-	) || ai_inline_ci_equals(
+	) || ai_ci_equals(
 		comp,
 		".ssh"
-	) || ai_inline_ci_equals(comp, ".gnupg") || ai_inline_ci_equals(comp, ".aws") || ai_inline_ci_equals(comp, ".kube");
+	) || ai_ci_equals(comp, ".gnupg") || ai_ci_equals(comp, ".aws") || ai_ci_equals(comp, ".kube");
 }
 
 fn bool ai_inline_has_skipped_component(String path)
@@ -276,21 +238,18 @@ fn bool ai_inline_is_secret_path(String path)
 	usz base_start = ai_inline_basename_start(path);
 	String base    = path[base_start:path.len - base_start];
 	if (base.len == 0) return true;
-	if (ai_inline_ci_starts_with(base, ".env")) return true;
-	if (ai_inline_ci_equals(
+	if (ai_ci_starts_with(base, ".env")) return true;
+	if (ai_ci_equals(
 		base,
 		"auth.json"
-	) || ai_inline_ci_equals(
-		base,
-		".git-credentials"
-	) || ai_inline_ci_equals(base, "service-account.json")) return true;
-	if (ai_inline_ci_starts_with(
+	) || ai_ci_equals(base, ".git-credentials") || ai_ci_equals(base, "service-account.json")) return true;
+	if (ai_ci_starts_with(
 		base,
 		"id_rsa"
-	) || ai_inline_ci_starts_with(
+	) || ai_ci_starts_with(
 		base,
 		"id_dsa"
-	) || ai_inline_ci_starts_with(base, "id_ecdsa") || ai_inline_ci_starts_with(base, "id_ed25519"))
+	) || ai_ci_starts_with(base, "id_ecdsa") || ai_ci_starts_with(base, "id_ed25519"))
 	{
 		return true;
 	}
@@ -685,11 +644,6 @@ enum AiInlineCompletionStatus : int
 	INVALID,
 }
 
-fn bool ai_inline_is_trim_space(char c)
-{
-	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
-}
-
 fn bool ai_inline_completion_open_fence(String line, char* out_char, int* out_count)
 {
 	usz start = 0;
@@ -797,7 +751,7 @@ fn AiInlineCompletionStatus ai_inline_normalize_completion(Allocator allocator, 
 	if (first_fence && first_nl < text.len)
 	{
 		usz last_end = text.len;
-		while (last_end > 0 && ai_inline_is_trim_space(text[last_end - 1])) last_end--;
+		while (last_end > 0 && ai_char_is_space(text[last_end - 1])) last_end--;
 		if (last_end > first_nl)
 		{
 			usz last_start = last_end;
@@ -829,7 +783,7 @@ fn AiInlineCompletionStatus ai_inline_normalize_completion(Allocator allocator, 
 	{
 		char c = text[i];
 		if (c == '\n') lines++;
-		if (!ai_inline_is_trim_space(c)) any_non_space = true;
+		if (!ai_char_is_space(c)) any_non_space = true;
 	}
 	if (!any_non_space)
 	{

@@ -1,25 +1,22 @@
 module yun::git;
 
 import raylib6::rl;
+import std::math;
 import std::math::geometry;
 import yun::canvas;
 import yun::topbar;
 import yun::ui;
 fn float Panel.width(&self, Canvas* canvas)
 {
-	float width = ui::pxf(PANEL_WIDTH);
 	float limit = (float)rl::get_screen_width() * 0.6f;
-	if (width > limit) width = limit;
-	if (width < ui::pxf(180.0f)) width = ui::pxf(180.0f);
-	return width;
+	return math::max(ui::pxf(180.0f), math::min(ui::pxf(PANEL_WIDTH), limit));
 }
 
 fn Rect Panel.rect(&self, Canvas* canvas)
 {
 	float width  = self.width(canvas);
-	float height = (float)rl::get_screen_height() - canvas.top_inset - self.bottom_inset;
-	if (height < 0.0f) height = 0.0f;
-	float x = topbar::position() == topbar::TopBarPosition.LEFT
+	float height = math::max(0.0f, (float)rl::get_screen_height() - canvas.top_inset - self.bottom_inset);
+	float x      = topbar::position() == topbar::TopBarPosition.LEFT
 		? topbar::thickness_for(topbar::TopBarPosition.LEFT)
 		: 0.0f;
 	return { .x = x, .y = canvas.top_inset, .width = width, .height = height };
@@ -61,8 +58,7 @@ fn Rect Panel.header_rect(&self, Canvas* canvas)
 fn Rect Panel.commit_rect(&self, Canvas* canvas)
 {
 	Rect panel = self.rect(canvas);
-	float h    = ui::pxf(COMMIT_H);
-	if (h > panel.height) h = panel.height;
+	float h    = math::min(ui::pxf(COMMIT_H), panel.height);
 	return { .x = panel.x, .y = panel.y + panel.height - h, .width = panel.width, .height = h };
 }
 
@@ -71,8 +67,7 @@ fn Rect Panel.list_rect(&self, Canvas* canvas)
 	Rect panel   = self.rect(canvas);
 	Rect commit  = self.commit_rect(canvas);
 	float top    = panel.y + ui::pxf(HEADER_H) + ui::pxf(BRANCH_H) + ui::pxf(REMOTE_H);
-	float bottom = commit.y;
-	if (bottom < top) bottom = top;
+	float bottom = math::max(commit.y, top);
 	return { .x = panel.x, .y = top, .width = panel.width, .height = bottom - top };
 }
 
@@ -84,7 +79,7 @@ fn bool rect_contains(Rect rect, RLVector2 point)
 fn ui::ScrollList git_scroll_list(Rect bounds, int row_count, int scroll)
 {
 	float row_height = ui::pxf(ROW_H);
-	if (bounds.height < row_height) bounds.height = row_height;
+	bounds.height = math::max(bounds.height, row_height);
 	return {
 		.bounds = bounds,
 		.row_height = row_height,
@@ -97,9 +92,7 @@ fn Rect Panel.branch_modal_rect(&self, Canvas* canvas)
 {
 	Rect panel   = self.rect(canvas);
 	float width  = panel.width - ui::pxf(24.0f);
-	float height = panel.height - ui::pxf(80.0f);
-	if (height > ui::pxf(380.0f)) height = ui::pxf(380.0f);
-	if (height < ui::pxf(180.0f)) height = ui::pxf(180.0f);
+	float height = math::clamp(panel.height - ui::pxf(80.0f), ui::pxf(180.0f), ui::pxf(380.0f));
 	return {
 		.x = panel.x + (panel.width - width) / 2.0f,
 		.y = panel.y + (panel.height - height) / 2.0f,

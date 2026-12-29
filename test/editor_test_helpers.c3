@@ -36,16 +36,7 @@ fn void press_editor_key(
 )
 {
 	defer input::virtual_activate(false);
-	input::InputState previous;
-	previous.reset();
-	input::InputState current;
-	current.reset();
-	if (ctrl) assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-	if (shift) assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
-	if (alt) assert(current.set_key(rl::RLKeyboardKey.LEFT_ALT, true));
-	assert(current.set_key(key, true));
-	input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
-	input::virtual_begin_frame(snapshot);
+	test_support::input_press_key(key, ctrl, shift, alt);
 	if (out_changed) *out_changed = false;
 	project.handle_keyboard(keymap, false, editor::default_metrics(), out_changed);
 }
@@ -53,13 +44,7 @@ fn void press_editor_key(
 fn void type_editor_text(project::Project* project, keymap::Keymap* keymap, String text, bool* out_changed)
 {
 	defer input::virtual_activate(false);
-	input::InputState previous;
-	previous.reset();
-	input::InputState current;
-	current.reset();
-	assert(current.push_text_utf8(text));
-	input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
-	input::virtual_begin_frame(snapshot);
+	test_support::input_type_text(text);
 	if (out_changed) *out_changed = false;
 	project.handle_keyboard(keymap, false, editor::default_metrics(), out_changed);
 }

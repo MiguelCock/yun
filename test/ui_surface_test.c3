@@ -18,11 +18,6 @@ const String[] SURFACE_TEST_PRESETS = {
 	"terminal",
 };
 
-macro bool surface_same_rgba(a, b)
-{
-	return (a)[0] == (b)[0] && (a)[1] == (b)[1] && (a)[2] == (b)[2] && (a)[3] == (b)[3];
-}
-
 macro int surface_alpha(color)
 {
 	return (int)(color)[3] & 0xFF;
@@ -45,7 +40,7 @@ fn void test_surface_overlay_fill_respects_configured_surface_image()
 
 		RLColor base      = { 10, 20, 30, 255 };
 		RLColor unchanged = ui::surface_overlay_fill(base, ui::SURFACE_ROW_ALPHA, skin::SurfaceId.MENU);
-		assert(surface_same_rgba(unchanged, base));
+		assert(test_support::color_same_rgba(unchanged, base));
 
 		skin::set_surface_image(skin::SurfaceId.MENU, menu_image, settings::SettingLayer.PROJECT);
 		RLColor menu_overlay = ui::surface_overlay_fill(base, ui::SURFACE_ROW_ALPHA, skin::SurfaceId.MENU);
@@ -53,7 +48,7 @@ fn void test_surface_overlay_fill_respects_configured_surface_image()
 		assert(surface_alpha(menu_overlay) == ui::SURFACE_ROW_ALPHA);
 
 		RLColor panel_untouched = ui::surface_overlay_fill(base, ui::SURFACE_ROW_ALPHA, skin::SurfaceId.PANEL);
-		assert(surface_same_rgba(panel_untouched, base));
+		assert(test_support::color_same_rgba(panel_untouched, base));
 		skin::set_surface_image(skin::SurfaceId.PANEL, panel_image, settings::SettingLayer.PROJECT);
 		RLColor panel_overlay = ui::surface_overlay_fill(base, ui::SURFACE_ROW_ALPHA, skin::SurfaceId.PANEL);
 		assert(surface_alpha(panel_overlay) == ui::SURFACE_ROW_ALPHA);
@@ -80,7 +75,7 @@ fn void test_surface_decisions_ignore_unready_images()
 		skin::set_surface_image(skin::SurfaceId.MENU, corrupt, settings::SettingLayer.PROJECT);
 		assert(!skin::surface_ready(skin::SurfaceId.MENU));
 		RLColor corrupt_overlay = ui::surface_overlay_fill(base, ui::SURFACE_ROW_ALPHA, skin::SurfaceId.MENU);
-		assert(surface_same_rgba(corrupt_overlay, base));
+		assert(test_support::color_same_rgba(corrupt_overlay, base));
 
 		skin::set_surface_image(skin::SurfaceId.APP, missing, settings::SettingLayer.PROJECT);
 		assert(!skin::surface_ready(skin::SurfaceId.APP));
@@ -130,7 +125,7 @@ fn void test_menu_surface_routing_and_selected_row_contrast()
 				ui::PanelStyle style = menu::menu_panel_style();
 				assert(style.surface == skin::SurfaceId.MENU);
 				assert(style.shadow_enabled);
-				assert(surface_same_rgba(style.fill, t.panel_bg_alt));
+				assert(test_support::color_same_rgba(style.fill, t.panel_bg_alt));
 				RLColor fill = menu::menu_selected_fill();
 				assert(surface_alpha(fill) == 255);
 				RLColor text = menu::menu_selected_text_color();
@@ -255,8 +250,8 @@ fn void test_surface_backdrop_tracks_25_percent_image_tint_and_scrim()
 
 		RLColor base                = { 40, 50, 60, 255 };
 		skin::SurfaceBackdrop solid = skin::surface_backdrop_solid(base);
-		assert(surface_same_rgba(solid.dark, base));
-		assert(surface_same_rgba(solid.bright, base));
+		assert(test_support::color_same_rgba(solid.dark, base));
+		assert(test_support::color_same_rgba(solid.bright, base));
 
 		skin::set_surface_image(skin::SurfaceId.MENU, menu_image, settings::SettingLayer.PROJECT);
 		skin::set_surface_tint(skin::SurfaceId.MENU, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
@@ -267,8 +262,8 @@ fn void test_surface_backdrop_tracks_25_percent_image_tint_and_scrim()
 		RLColor dark_px                  = { 0, 0, 0, (char)alpha };
 		RLColor bright_px                = { 255, 255, 255, (char)alpha };
 		skin::SurfaceBackdrop image_only = skin::surface_backdrop_apply(solid, base, skin::SurfaceId.MENU);
-		assert(surface_same_rgba(image_only.dark, theme::blend(dark_px, base)));
-		assert(surface_same_rgba(image_only.bright, theme::blend(bright_px, base)));
+		assert(test_support::color_same_rgba(image_only.dark, theme::blend(dark_px, base)));
+		assert(test_support::color_same_rgba(image_only.bright, theme::blend(bright_px, base)));
 
 		skin::set_surface_tint(skin::SurfaceId.MENU, { 200, 120, 80, 255 }, settings::SettingLayer.PROJECT);
 		skin::set_surface_scrim(skin::SurfaceId.MENU, { 20, 30, 40, 128 }, settings::SettingLayer.PROJECT);
@@ -280,14 +275,14 @@ fn void test_surface_backdrop_tracks_25_percent_image_tint_and_scrim()
 		RLColor expected_dark        = theme::blend(scrim, theme::blend(dark_px, base));
 		RLColor expected_bright      = theme::blend(scrim, theme::blend(tinted_px, base));
 		skin::SurfaceBackdrop tinted = skin::surface_backdrop_apply(solid, base, skin::SurfaceId.MENU);
-		assert(surface_same_rgba(tinted.dark, expected_dark));
-		assert(surface_same_rgba(tinted.bright, expected_bright));
+		assert(test_support::color_same_rgba(tinted.dark, expected_dark));
+		assert(test_support::color_same_rgba(tinted.bright, expected_bright));
 
 		skin::set_surface_scrim(skin::SurfaceId.MENU, { 255, 255, 255, 255 }, settings::SettingLayer.PROJECT);
 		skin::SurfaceBackdrop opaque = skin::surface_backdrop_apply(solid, base, skin::SurfaceId.MENU);
 		RLColor white                = { 255, 255, 255, 255 };
-		assert(surface_same_rgba(opaque.dark, white));
-		assert(surface_same_rgba(opaque.bright, white));
+		assert(test_support::color_same_rgba(opaque.dark, white));
+		assert(test_support::color_same_rgba(opaque.bright, white));
 	};
 }
 
@@ -388,8 +383,8 @@ fn void test_menu_surface_tint_scrim_contrast_matrix()
 					);
 					if (((int)scenario.scrim[3] & 0xFF) == 255)
 					{
-						assert(surface_same_rgba(panel.dark, scenario.scrim));
-						assert(surface_same_rgba(panel.bright, scenario.scrim));
+						assert(test_support::color_same_rgba(panel.dark, scenario.scrim));
+						assert(test_support::color_same_rgba(panel.bright, scenario.scrim));
 					}
 				}
 			}
@@ -468,8 +463,8 @@ fn void test_palette_surface_tint_scrim_contrast_matrix()
 					skin::SurfaceBackdrop panel = palette::palette_panel_backdrop();
 					if (((int)scenario.scrim[3] & 0xFF) == 255)
 					{
-						assert(surface_same_rgba(panel.dark, scenario.scrim));
-						assert(surface_same_rgba(panel.bright, scenario.scrim));
+						assert(test_support::color_same_rgba(panel.dark, scenario.scrim));
+						assert(test_support::color_same_rgba(panel.bright, scenario.scrim));
 					}
 					ui::TextFieldStyle field = palette::palette_field_style();
 					ui_surface_helpers::surface_assert_overlay_contrast(cfg, base, field.bg, field.text, 4.5f);
@@ -604,8 +599,8 @@ fn void test_palette_app_surface_tint_scrim_contrast()
 					if (((int)scenario.scrim[3] & 0xFF) == 255)
 					{
 						RLColor expected = theme::blend(panel_style.fill, scenario.scrim);
-						assert(surface_same_rgba(panel.dark, expected));
-						assert(surface_same_rgba(panel.bright, expected));
+						assert(test_support::color_same_rgba(panel.dark, expected));
+						assert(test_support::color_same_rgba(panel.bright, expected));
 					}
 					ui::TextFieldStyle field = palette::palette_field_style();
 					ui_surface_helpers::surface_assert_app_panel_overlay_contrast(

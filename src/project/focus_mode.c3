@@ -30,10 +30,8 @@ fn RLVector2 focus_card_size_for_reserved(Rect usable, float right_reserve)
 	float minimum     = 1.0f;
 	float max_reserve = math::max(0.0f, usable.width - margin * 2.0f - minimum);
 	float reserve     = math::clamp(right_reserve, 0.0f, max_reserve);
-	float width       = usable.width - margin * 2.0f - reserve;
-	float height      = usable.height - margin * 2.0f;
-	if (width < 1.0f) width = 1.0f;
-	if (height < 1.0f) height = 1.0f;
+	float width       = math::max(1.0f, usable.width - margin * 2.0f - reserve);
+	float height      = math::max(1.0f, usable.height - margin * 2.0f);
 	return { width, height };
 }
 
@@ -74,11 +72,10 @@ fn Rect focus_layout_rect(
 	float left       = raw_left + pad;
 	float right      = raw_right - pad;
 	float available  = math::max(0.0f, right - left);
-	float width      = math::min(natural_width, available);
+	float width      = math::max(1.0f, math::min(natural_width, available));
 	float height     = math::max(1.0f, natural_height);
-	if (width < 1.0f) width = 1.0f;
-	float x = left + (available - width) * 0.5f;
-	float y = base.y + (base.height - height) * 0.5f;
+	float x          = left + (available - width) * 0.5f;
+	float y          = base.y + (base.height - height) * 0.5f;
 	return { .x = x, .y = y, .width = width, .height = height };
 }
 

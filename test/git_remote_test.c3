@@ -56,11 +56,8 @@ fn void test_remote_integration()
 	test_support::git_run(work_path, { "remote", "add", "origin", bare });
 	test_support::git_run(work_path, { "push", "-q", "-u", "origin", "HEAD" });
 
-	test_support::reset_git();
+	git_test_helpers::init_fast_git_state();
 	defer test_support::reset_git();
-	GitSettings fast = settings();
-	fast.debounce_ms = 0;
-	set_settings(fast);
 
 	State state;
 	state.init(mem);
@@ -78,8 +75,7 @@ fn void test_remote_integration()
 	// A second clone creates a commit that the first worktree can pull.
 	String[] clone = { "git", "clone", "-q", bare, second };
 	test_support::require_command(clone, "git clone");
-	test_support::git_run(second_path, { "config", "user.name", "Yun Test" });
-	test_support::git_run(second_path, { "config", "user.email", "yun@example.com" });
+	test_support::git_set_identity(second_path);
 	(void)repo.write_text(tmem, "second/file.c3", "module test;\n// remote change\n");
 	test_support::git_commit_all(second_path, "remote change");
 	test_support::git_run(second_path, { "push", "-q" });

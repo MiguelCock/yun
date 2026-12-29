@@ -1,6 +1,8 @@
 module yun::ai::fake;
 
 import std::collections::list;
+import std::core::mem;
+import std::math;
 import yun::ai;
 
 struct FakeTransport
@@ -57,11 +59,8 @@ fn sz? fake_read(void* ctx, char* buffer, sz size)
 	FakeTransport* fake = (FakeTransport*)ctx;
 	if (fake.input_offset >= fake.input.len) return 0;
 	usz remaining = fake.input.len - fake.input_offset;
-	usz take      = size > 0 && (usz)size < remaining ? (usz)size : remaining;
-	for (usz i = 0; i < take; i++)
-	{
-		buffer[i] = fake.input[fake.input_offset + i];
-	}
+	usz take      = size > 0 ? math::min((usz)size, remaining) : remaining;
+	mem::copy(buffer, fake.input.ptr + fake.input_offset, (sz)take);
 	fake.input_offset += take;
 	return (sz)take;
 }
