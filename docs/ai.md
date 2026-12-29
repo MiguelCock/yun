@@ -1736,10 +1736,12 @@ Not implemented yet (remaining follow-ups):
   `configOptions` (model/effort/mode), `available_commands_update`, and
   `session/set_config_option` responses so the extended script covers Agent
   config selectors/choosers and slash/context menus end to end.
-- `test/visual_suite_test.c3` (#547/#548/#580/#591/#592): asserts 70 visual states
-  including `ai-ghost` (index 53), `ai-chat-streaming`, `ai-permission`,
-  `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and `ai-focus-resize`;
-  snapshot JSON validates `overlays.ai_panel`, every `ai_panel` object field
-  (including `slash_open`, `chooser_open`, `context_menu_open`, `renaming`,
-  `model`, `variant`), and conditional `ai_ghost` fields (`visible`, `text`,
-  `cursor`).
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592): asserts 70
+  visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
+  `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and
+  `ai-focus-resize`; `test/visual_suite_test.c3` snapshot JSON validates
+  `overlays.ai_panel`, every `ai_panel` object field (including `slash_open`,
+  `chooser_open`, `context_menu_open`, `renaming`, `model`, `variant`), and
+  conditional `ai_ghost` fields (`visible`, `text`, `cursor`);
+  `test/visual_suite_test_output.c3` covers stale-output cleanup and output
+  path/string helpers.
