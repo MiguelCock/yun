@@ -1751,7 +1751,7 @@ Not implemented yet (remaining follow-ups):
   quotes/rules/links/blocked links, highlighted c3/diff code blocks, ANSI SGR
   styles/background/inverse/dim/underline, unclosed streaming fence, styled
   wrapped spans/column bounds, and raw streaming unsafe-link blocking).
-- `test/input_script_test.c3` (#548/#580): parses `test/input/ai_panel.input`
+- `test/input_script_test_assets.c3` (#548/#580): parses `test/input/ai_panel.input`
   and validates the `ai-panel` overlay plus state keys (`ai_sessions`,
   `ai_active_session`, `ai_entries`, `ai_streaming`, `ai_permissions`,
   `ai_proposals`, `ai_diff`, and #580 `ai_slash_open`, `ai_chooser_open`,

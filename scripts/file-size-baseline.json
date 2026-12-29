@@ -76,10 +76,6 @@
       "max_lines": 802,
       "reason": "pending split (#573)"
     },
-    "test/input_script_test.c3": {
-      "max_lines": 1169,
-      "reason": "pending split (#573)"
-    },
     "test/project_test.c3": {
       "max_lines": 4868,
       "reason": "pending split (#573)"
