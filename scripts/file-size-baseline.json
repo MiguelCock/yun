@@ -116,10 +116,6 @@
       "max_lines": 911,
       "reason": "pending split (#573)"
     },
-    "src/language.c3": {
-      "max_lines": 1219,
-      "reason": "pending split (#573)"
-    },
     "src/lsp/protocol.c3": {
       "max_lines": 825,
       "reason": "pending split (#573)"
