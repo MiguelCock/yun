@@ -14,7 +14,7 @@ above cards. Arrow endpoints use closed-card effective bounds.
 ## How it works
 
 1. On project scan, each file is parsed with its language grammar and the
-   language's `import_query` (see `src/language/languages.c3`). Each `@path` capture is an
+   language's `import_query` (see `src/language/languages_programming.c3`, `languages_markup.c3`, or `languages_shaders.c3`). Each `@path` capture is an
    import specifier; optional `@fn`/`@kind` captures record the import form
    (`require`, `require_relative`, `include`, `@import`, `src`, `href`, wildcard
    `*`, …) and `@prefix` captures merge grouped PHP/Elixir/Python forms. A
@@ -166,7 +166,7 @@ module root and cached.
 
 ## Extending a language
 
-1. Add an `import_query` to its `LanguageSpec` in `src/language/languages.c3` capturing the
+1. Add an `import_query` to its `LanguageSpec` in the matching `src/language/languages_*.c3` slice capturing the
    specifier as `@path` (and `@fn`/`@kind`/`@prefix` when the form matters).
 2. Add a resolution case in `resolve_import_with_index`
    (`src/imports/resolve.c3`) using the shared helpers (`try_base`, `try_root`,
