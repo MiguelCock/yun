@@ -1,5 +1,18 @@
 # Contributing to Yun
 
+## Planning to issues
+
+Work moves from discussion to tracked work in one repeatable loop:
+
+1. **Validate the problem** against an up-to-date `development` (and the latest release when relevant): inspect the code/docs/tests, confirm current behavior, and search open and closed issues/PRs for duplicates.
+2. **Plan before filing**: agree on the user problem, proposed behavior/constraints, testable acceptance criteria, explicit out-of-scope items, dependencies/blockers, file/path ownership, and the applicable [verification matrix](#verification-matrix) rows. Use Plan/discussion mode for open questions; do not create code changes in this step.
+3. **Register the issue**: use the Story/Task/Bug template fields, apply existing `area:*`, `kind:*`, `size:*`, and `needs:*` labels, assign a milestone (`Future` for unprioritized work unless a release milestone is agreed), and record duplicate/superseded links. Split large work into independently testable tasks with non-overlapping ownership.
+4. **Confirm and create**: show issue drafts to the maintainer before creating or bulk-editing issues. The `plan-issues` opencode command automates draft → dedupe → approve → create and can add new items to the YunIDE project board as `Todo`.
+5. **Execute**: start from the issue with `start-issue`, keep its acceptance checklist current as PRs land, open scoped PRs into `development`, and create follow-up issues for out-of-scope gaps instead of hiding them in the current PR.
+6. **Close with evidence**: close an issue only when its acceptance criteria and verification are satisfied, or when it is invalid/duplicate/superseded. Reference the implementing PR/commit/release in the closing comment. When the merging PR closes the issue, delete/confirm deletion of the merged branch and remove its dedicated worktree so closed work does not leave stale branches. Close epics only after their children and verification complete.
+
+Use [`.opencode/command/plan-issues.md`](.opencode/command/plan-issues.md) for planning→issue creation and [`yun-issue-triage`](.opencode/skills/yun-issue-triage/SKILL.md) for labels, closures, and backlog hygiene.
+
 ## Branching model
 - `main` is release-ready; only integrated, verified work lands here.
 - `development` is the integration branch. All feature work targets it.
@@ -23,7 +36,7 @@ Prefix every commit with the issue number:
 2. Implement against the issue's acceptance criteria; keep its task checklist updated.
 3. Verify locally using the applicable rows in the [verification matrix](#verification-matrix).
 4. Push and open a PR into `development` using the template; link `Closes #N` only for issues the PR completes (see [Issue and PR closure](#issue-and-pr-closure)).
-5. Wait for CI to be green. The maintainer reviews and merges with **Squash and merge**, then deletes the branch. An authorized agent may also merge when the user explicitly asks.
+5. Wait for CI to be green. The maintainer reviews and merges with **Squash and merge**; the merged branch is deleted (auto-delete on merge is enabled, and merges may use `--delete-branch`). An authorized agent may also merge when the user explicitly asks.
 
 Merging a PR auto-closes any issue referenced with a closing keyword in the PR body (`Closes #N`, `Fixes #N`, `Resolves #N`) via `.github/workflows/close-linked-issues.yml`, since feature PRs merge into `development` rather than the default branch.
 
@@ -106,7 +119,7 @@ Structural PRs move code without changing behavior. See [`.opencode/skills/yun-s
 - Keep the issue task checklist current as work lands. The PR body uses `Closes #N` (or `Fixes #N`/`Resolves #N`) only for issues the PR completes; use `Refs #N` or plain `#N` for related issues that stay open.
 - `.github/workflows/close-linked-issues.yml` closes every closing-keyword issue when the PR merges, including PRs into `development`. Do not close issues manually while their PR is open unless the issue is invalid, duplicate, or superseded; record the resolution in a comment.
 - Do not add `Closes` for an epic/parent issue until all its acceptance items and sub-issues are complete. Close epics after their children and verification.
-- Open PRs into `development` using the template and stop there. The maintainer reviews and squash-merges, then deletes the branch. An authorized agent may merge only when the user explicitly asks. Never push directly to `main`; release publishing is a separate tagged flow (see [`yun-release`](.opencode/skills/yun-release/SKILL.md)).
+- Open PRs into `development` using the template and stop there. The maintainer reviews and squash-merges; delete the merged branch and clean up its worktree once the PR/issue is closed (`gh pr merge --delete-branch`, or `git push origin --delete <branch>` plus `git branch -d <branch>` and `git worktree remove <path>`). Never delete an unmerged branch without coordination. An authorized agent may merge only when the user explicitly asks. Never push directly to `main`; release publishing is a separate tagged flow (see [`yun-release`](.opencode/skills/yun-release/SKILL.md)).
 - If a PR is abandoned or rejected, leave linked issues open and record the findings. Triage duplicates or invalid issues with a comment and label per [`yun-issue-triage`](.opencode/skills/yun-issue-triage/SKILL.md).
 
 ## Ground rules
