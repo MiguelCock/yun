@@ -26,7 +26,7 @@ above cards. Arrow endpoints use closed-card effective bounds.
 2. An **`ImportContext`** is built once per project (`src/imports/context.c3`)
    using path/candidate helpers in `src/imports/paths.c3`. It reads the project
    manifests (see below) and captures the source roots and mappings used for
-   resolution. Extraction and query caches live in `src/imports/extract.c3`;
+   resolution. Extraction and query caches live in `src/imports/extract_cache.c3`, core extraction in `src/imports/extract.c3`, with text helpers in `src/imports/extract_text.c3` and Rust/Scala import-list expansion in `src/imports/extract_expand.c3`;
    language-aware resolution lives in `src/imports/resolve.c3`; index state,
    resolution orchestration, queries, and edge building live in
    `src/imports/index.c3`; scanning, pumping, rescanning, and debounced edits
@@ -175,9 +175,10 @@ module root and cached.
    `push_files_in_dir` for package directories and keep external collections in
    mind.
 3. Add language-specific extraction normalization/filtering in
-   `src/imports/extract.c3` when a query can match non-import calls, multiple
-   paths, prefixes, or special quoting; keep `make_query` failures visible in
-   tests.
+   `src/imports/extract.c3` (with helpers in `src/imports/extract_text.c3` and
+   `src/imports/extract_expand.c3`) when a query can match non-import calls,
+   multiple paths, prefixes, or special quoting; keep `make_query` failures
+   visible in tests.
 4. Add a `symbols_query` if the language should feed the symbol palette.
 5. Add extraction and resolution coverage in
    `test/imports_languages_test.c3` / `test/imports_fixtures_test.c3` (exact
