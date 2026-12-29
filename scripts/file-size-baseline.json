@@ -64,10 +64,6 @@
       "max_lines": 2307,
       "reason": "pending split (#573)"
     },
-    "test/canvas_test.c3": {
-      "max_lines": 895,
-      "reason": "pending split (#573)"
-    },
     "test/console_test.c3": {
       "max_lines": 2292,
       "reason": "pending split (#573)"
