@@ -1,0 +1,233 @@
+module yun;
+
+import raylib6::rl;
+import std::collections::list;
+import yun::ai;
+import yun::theme;
+import yun::ui;
+
+fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
+{
+	Theme* t         = b.t;
+	RLColor body_fg  = t.panel_text;
+	RLColor label_fg = t.panel_dim;
+	String label     = "";
+	bool has_label   = true;
+	float base_size  = (float)ui::tpx(13);
+	if (entry.kind == ai::AiPanelEntryKind.USER)
+	{
+		label = "You";
+		label_fg = t.accent_text;
+		body_fg = t.panel_text;
+	}
+	else if (entry.kind == ai::AiPanelEntryKind.ASSISTANT)
+	{
+		label = entry.streaming ? "AI (streaming)" : "AI";
+		label_fg = t.panel_header;
+	}
+	else if (entry.kind == ai::AiPanelEntryKind.THOUGHT)
+	{
+		label = "Thinking";
+		label_fg = t.panel_dim;
+		body_fg = t.panel_dim;
+	}
+	else if (entry.kind == ai::AiPanelEntryKind.TOOL)
+	{
+		String title = entry.tool_title.len > 0 ? entry.tool_title : "Tool";
+		label = entry.tool_status.len > 0
+			? string::format(tmem, "Tool: %s [%s]", title, entry.tool_status)
+			: string::format(tmem, "Tool: %s", title);
+		label_fg = t.panel_header;
+	}
+	else if (entry.kind == ai::AiPanelEntryKind.PLAN)
+	{
+		label = "Plan";
+		label_fg = t.panel_header;
+	}
+	else if (entry.kind == ai::AiPanelEntryKind.ERROR)
+	{
+		label = "Error";
+		label_fg = t.diag_error;
+		body_fg = t.diag_error;
+	}
+	else
+	{
+		has_label = false;
+		body_fg = t.panel_dim;
+	}
+	if (has_label)
+	{
+		String safe = ai_panel_sanitize_line(tmem, label);
+		AiRichStyle label_style = ai_rich_make_style(
+			t,
+			label_fg,
+			(float)ui::tpx(11),
+			false,
+			false,
+			null,
+			false,
+			t.panel_bg_alt
+		);
+		ai_rich_emit_single_run(b, safe, label_style, 0.0f, 0.0f, false, t.panel_bg_alt, false, 0.0f);
+	}
+	if (entry.kind == ai::AiPanelEntryKind.TOOL)
+	{
+		if (entry.path.len > 0)
+		{
+			String path_line = ai_panel_sanitize_line(tmem, string::format(tmem, "path: %s", entry.path));
+			AiRichStyle small = ai_rich_make_style(
+				t,
+				t.panel_dim,
+				(float)ui::tpx(11),
+				false,
+				false,
+				null,
+				false,
+				t.panel_bg_alt
+			);
+			ai_rich_emit_single_run(b, path_line, small, 0.0f, 0.0f, false, t.panel_bg_alt, false, 0.0f);
+		}
+		if (entry.command.len > 0)
+		{
+			String command_line = ai_panel_sanitize_line(tmem, string::format(tmem, "$ %s", entry.command));
+			AiRichStyle cmd = ai_rich_make_style(
+				t,
+				t.panel_dim,
+				(float)ui::tpx(12),
+				false,
+				false,
+				null,
+				false,
+				t.panel_bg_alt
+			);
+			ai_rich_emit_single_run(b, command_line, cmd, 0.0f, 0.0f, false, t.panel_bg_alt, false, 0.0f);
+		}
+	}
+	if (entry.text.len > 0)
+	{
+		ai_rich_build_text(b, entry.text, body_fg, base_size);
+	}
+	if (entry.kind == ai::AiPanelEntryKind.TOOL && entry.has_diff)
+	{
+		String diff_label = ai_panel_sanitize_line(tmem, string::format(tmem, "diff: %s", entry.diff_path));
+		AiRichStyle small = ai_rich_make_style(
+			t,
+			t.panel_dim,
+			(float)ui::tpx(11),
+			false,
+			false,
+			null,
+			false,
+			t.panel_bg_alt
+		);
+		ai_rich_emit_single_run(b, diff_label, small, 0.0f, 0.0f, false, t.panel_bg_alt, false, 0.0f);
+		List{ai::AiDiffLine} diff_lines;
+		diff_lines.init(tmem);
+		ai::ai_diff_compute(tmem, entry.diff_old, entry.diff_new, &diff_lines);
+		RLColor code_bg = t.panel_bg;
+		for (sz d = 0; d < diff_lines.len() && d < 120 && !b.capped; d++)
+		{
+			ai::AiDiffLine dl = diff_lines.get(d);
+			String prefix     = dl.kind == ai::AiDiffLineKind.ADD
+				? "+ "
+				: (dl.kind == ai::AiDiffLineKind.REMOVE ? "- " : "  ");
+			RLColor line_bg   = code_bg;
+			RLColor fg        = t.panel_dim;
+			if (dl.kind == ai::AiDiffLineKind.ADD)
+			{
+				line_bg = theme::mix(code_bg, t.success, 0.16f);
+				fg = t.success;
+			}
+			else if (dl.kind == ai::AiDiffLineKind.REMOVE)
+			{
+				line_bg = theme::mix(code_bg, t.diag_error, 0.16f);
+				fg = t.diag_error;
+			}
+			String text       = string::format(tmem, "%s%s", prefix, dl.text);
+			AiRichStyle style = ai_rich_make_style(t, fg, (float)ui::tpx(12), false, false, null, true, line_bg);
+			AiRichFlow flow = {
+				.first_x = ui::pxf(6.0f),
+				.next_x = ui::pxf(6.0f),
+				.has_bg = true,
+				.bg = line_bg,
+				.quote_bar = false,
+				.min_height = 0.0f,
+			};
+			ai_rich_flow_start_line(b, &flow, true);
+			ai_rich_place_code_segment(b, text, style, &flow);
+			ai_rich_flush_line(b);
+		}
+		for (sz d = 0; d < diff_lines.len(); d++) diff_lines.get_ref(d).text.free(tmem);
+		diff_lines.free();
+	}
+	ai_rich_add_spacer(b, b.base_size * 0.55f);
+}
+
+fn void ai_panel_build_rich_transcript(AiRichBuilder* b, App* app, ai::AiPanelSession* session)
+{
+	(void)app;
+	if (!session) return;
+	for (sz e = 0; e < session.entries.len() && !b.capped; e++)
+	{
+		ai::AiPanelEntry* entry = session.entries.get_ref(e);
+		ai_rich_build_entry(b, entry);
+	}
+	if (b.capped && (b.line_open || b.lines.len() > 0))
+	{
+		AiRichStyle style = ai_rich_make_style(
+			b.t,
+			b.t.panel_dim,
+			(float)ui::tpx(11),
+			false,
+			false,
+			null,
+			false,
+			b.t.panel_bg_alt
+		);
+		ai_rich_emit_single_run(
+			b,
+			"... transcript truncated ...",
+			style,
+			0.0f,
+			0.0f,
+			false,
+			b.t.panel_bg_alt,
+			false,
+			0.0f
+		);
+	}
+}
+
+fn void ai_panel_display_lines_free(List{AiDisplayLine}* lines, Allocator allocator)
+{
+	for (sz i = 0; i < lines.len(); i++)
+	{
+		String text = lines.get(i).text;
+		if (text.len > 0) text.free(allocator);
+	}
+	lines.clear();
+	lines.free();
+}
+
+fn void ai_panel_append_wrapped(
+	Allocator allocator,
+	List{AiDisplayLine}* lines,
+	String text,
+	RLColor color,
+	float size,
+	int cols
+)
+{
+	List{AiLineSpan} spans;
+	spans.init(allocator);
+	ai_wrap_spans(allocator, text, cols, &spans);
+	for (sz i = 0; i < spans.len(); i++)
+	{
+		if (lines.len() >= (sz)AI_PANEL_TRANSCRIPT_MAX_LINES) break;
+		AiLineSpan span = spans.get(i);
+		String slice    = text[span.start:span.len];
+		String safe     = ai_panel_sanitize_line(allocator, slice);
+		lines.push({ .text = safe, .color = color, .size = size });
+	}
+	spans.free();
+}
