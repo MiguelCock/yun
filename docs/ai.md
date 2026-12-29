@@ -73,7 +73,8 @@ runs at startup or while AI is disabled.
 | `src/ai/acp_protocol.c3` | JSON-RPC builders, initialize capabilities, session/prompt/cancel params, result parsing, bounded `configOptions`/legacy `models` parsing, `session/set_config_option` params, and `availableCommands` parsing. |
 | `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
 | `src/ai/acp_updates.c3` | `session/update` streaming event normalization including `config_option_update` and `available_commands_update`. |
-| `src/ai/acp_client.c3` | `AcpClient` state and lifecycle: init, start/attach, stop/shutdown, restart, generators; stores bounded current config options and advertised commands. |
+| `src/ai/acp_client.c3` | `AcpClient` state: transport/status/permission/pending/tool-cache types, init, cleanup/event/error/limit/permission-handler helpers, destroy; stores bounded current config options and advertised commands. |
+| `src/ai/acp_client_lifecycle.c3` | `AcpClient` lifecycle: initialize request, stop/shutdown, start/attach, restart, generators. |
 | `src/ai/acp_requests.c3` | Outgoing request/response helpers, session/prompt/cancel calls, and `session/set_config_option` validation/request. |
 | `src/ai/acp_process.c3` | ACP process transport, reader/stderr threads, bounded channel plumbing. |
 | `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: responses (including session/new/load configOptions and set_config_option results), notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
