@@ -1634,7 +1634,7 @@ Not implemented yet (remaining follow-ups):
   threaded fake inbound framing. POSIX `sh` helper process
   tests exercise real spawn/stdio/stderr redaction, child reaping (waitpid
   ECHILD check), and are explicitly skipped on Windows with a reported reason.
-- `test/ai_http_test.c3`: deterministic provider request payload tests for
+- `test/ai_http_test_*.c3` slices: deterministic provider request payload tests for
   Anthropic, OpenAI, OpenAI-compatible endpoint normalization (Ollama/LM
   Studio/vLLM, optional local auth), and Gemini; context/message serialization
   including all context kinds, endpoint overrides, capability checks, call-time
