@@ -9,6 +9,7 @@ Follow the canonical [verification matrix](../CONTRIBUTING.md#verification-matri
 - [ ] `c3c build` — clean, no `no-unused` warnings
 - [ ] `c3c test` — passes
 - [ ] `c3fmt --check $(git ls-files '*.c3')` — clean
+- [ ] `python3 scripts/check-file-sizes.py` — clean, or baseline lowered only after intentional splits
 - [ ] Selftest (`c3c run -- --selftest`) — app shell/startup/frame/input/overlay/draw or move-only changes
 - [ ] Sanitizer (address-sanitizer test/build/smoke) — memory/lifecycle/threading changes or CI parity
 - [ ] Visual (`scripts/visual-check.sh` with manifest/semantic/golden comparison + manual screenshot review) — app/draw/UI changes; update Linux baselines with `--update-golden` only after intentional visual changes

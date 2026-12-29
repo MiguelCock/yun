@@ -16,8 +16,8 @@ description: Use when adding, moving, splitting, or naming C3 files in Yun, choo
 - One module per domain folder. Every `.c3` file in a folder repeats the same module declaration; the folder is the namespace.
 - File names describe responsibility (`layout.c3`, `open_job.c3`, `keyboard.c3`), not sequence or layer.
 - One new file should hold one cohesive responsibility. Split at natural seams (model vs layout vs I/O vs draw vs keyboard), not at arbitrary line counts.
-- Target roughly 200-500 lines per new file. Existing 1k+ files are legacy to shrink over time, not templates.
 - Sibling files in the same module do not import each other. The shared module declaration is the visibility boundary.
+- Moving a root module into a folder keeps the same `module ...;` declaration, so call sites and imports stay unchanged; only the file path moves.
 - No module self-imports: never `import yun::project` inside `src/project/**`, or `import yun;` inside `src/app/**`.
 - Imports are per-file in C3. Each file imports the modules its own code calls; copy imports with moved code and drop imports the file no longer uses.
 - Keep layering: UI/rendering -> app/commands -> domain -> text/IO. Dependencies point inward; no cycles.
@@ -27,6 +27,14 @@ description: Use when adding, moving, splitting, or naming C3 files in Yun, choo
 - Tests stay under `test/**` and declare the production module, e.g. `module yun::project @test;`; they can reach `@private` members of the same module.
 - A new module ends that access: `@private` helpers are no longer reachable from the old module or its tests. Expose the deliberate API with `@public`, or keep the split in the same module.
 - Do not widen visibility just to dodge a layout decision.
+
+## Size budget and enforcement
+- Target roughly 200-500 lines per new file; the hard ceiling for `src/**/*.c3` and `test/**/*.c3` is 800 lines.
+- Run `python3 scripts/check-file-sizes.py` after any C3 change. CI and the pre-push hook enforce it.
+- Existing oversized files live in `scripts/file-size-baseline.json` with their current maximum and a reason. Baseline entries must shrink or disappear with splits and match the current line count; growth and stale budgets both fail.
+- A new file over 800 lines fails unless it is a deliberate declarative data table or another documented exception with a reason in the baseline.
+- When touching an oversized file, prefer extracting one cohesive same-module slice into a sibling file or moving the module into its own folder. Do not add new behavior in the same move.
+- `python3 scripts/check-file-sizes.py --update` rewrites the baseline from the current tree; review the diff and keep/change reasons deliberately. Do not use it to raise budgets for normal code growth.
 
 ## When a new submodule is justified
 Create a new module only when all of these hold:
@@ -41,5 +49,5 @@ Do not create a module merely to shorten a file, hide a helper, or avoid learnin
 - One test file per area under `test/**`; helper modules must omit `@test` because every function in a `@test` module is a parameterless test.
 - Tabs, Allman braces, no comments unless asked; C3 enforces naming; leave no unused declarations.
 - Follow [yun-safe-refactor](../yun-safe-refactor/SKILL.md) and the [move-only refactor rules](../../../CONTRIBUTING.md#move-only-refactors) before moving existing code; follow [yun-testing](../yun-testing/SKILL.md) for test isolation/fixtures.
-- Required checks: run the applicable rows in the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) (build, test, format for C3 changes, plus selftest/visual/sanitizer/benchmark/docs checks when those paths apply; visual uses Linux software-GL goldens + manual review, benchmarks use `scripts/benchmark.sh` O2 workflows, docs use `scripts/check-docs.sh`), and run `git diff --check` before committing. Do not substitute a shorter ad hoc checklist.
+- Required checks: run the applicable rows in the canonical [verification matrix](../../../CONTRIBUTING.md#verification-matrix) (build, test, format, and file-size checks for C3 changes, plus selftest/visual/sanitizer/benchmark/docs checks when those paths apply; visual uses Linux software-GL goldens + manual review, benchmarks use `scripts/benchmark.sh` O2 workflows, docs use `scripts/check-docs.sh`), and run `git diff --check` before committing. Do not substitute a shorter ad hoc checklist.
 - Read [yun-development](../yun-development/SKILL.md) for C3 language details and [yun-app-shell](../yun-app-shell/SKILL.md) for `src/main.c3` constraints. Docs process lives in [yun-docs-wiki](../yun-docs-wiki/SKILL.md).

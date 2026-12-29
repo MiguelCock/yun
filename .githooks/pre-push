@@ -19,3 +19,4 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 
 c3fmt --check "${files[@]}"
+python3 scripts/check-file-sizes.py
