@@ -1,9 +1,5 @@
 {
   "files": {
-    "src/ai/ai_panel_sanitize.c3": {
-      "max_lines": 963,
-      "reason": "pending split (#573)"
-    },
     "src/ai/inline.c3": {
       "max_lines": 883,
       "reason": "pending split (#573)"
