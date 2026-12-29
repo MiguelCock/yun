@@ -43,7 +43,9 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/ui/motion.c3",
 	"src/ui/surface.c3",
 	"src/ui/overlay.c3",
-	"src/skin/skin.c3",
+	"src/skin/config.c3",
+	"src/skin/layers.c3",
+	"src/skin/lifecycle.c3",
 };
 
 // Color-neutral image defaults and parse fallbacks are intentionally RGB literals.
