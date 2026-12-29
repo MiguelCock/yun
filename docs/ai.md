@@ -85,7 +85,15 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_diff_input.c3` | Proposal focus/latest selection and diff preview keyboard shortcuts. |
 | `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
 | `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
-| `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
+| `src/app/ai_panel_rich_model.c3` | Shared line sanitize/scroll helpers, rich transcript constants/types, builder init/free/owned text, ANSI palette/color resolution, and rich style construction. |
+| `src/app/ai_panel_rich_flow.c3` | Rich transcript line/span flow: line flush/begin, spans/spacers/rules/bullets, tokenized word/character wrapping emission, ANSI escape skipping/plain-line preparation, and run scanning helpers. |
+| `src/app/ai_panel_rich_markdown.c3` | Rich inline Markdown parser/emitter and block marker helpers (fenced code, headings, thematic breaks, blockquotes, list markers, trimming). |
+| `src/app/ai_panel_rich_blocks.c3` | Rich code-block placement/emission with syntax highlighting and diff line styling, and the rich block text builder. |
+| `src/app/ai_panel_rich_transcript.c3` | Rich entry/transcript assembly (roles, labels, attachments, diff lines, truncation marker), display-line cleanup, and wrapped plain display lines. |
+| `src/app/ai_panel_view_body.c3` | Panel body surface, empty/disabled/setup hints, and transcript scrolling/rendering/scrollbar. |
+| `src/app/ai_panel_view_approval.c3` | Permission approval card and proposal diff preview rendering/actions. |
+| `src/app/ai_panel_view_prompt.c3` | Prompt wrapping/offset/hit-testing/selection/caret rendering and footer/status/button rendering. |
+| `src/app/ai_panel_view_popups.c3` | Chooser title and chooser/context-menu/slash popup rendering plus popup draw dispatch. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_jsonrpc.c3` | JSON-RPC id model, request/notification/result/error builders, and typed JSON object accessors. |
 | `src/ai/acp_protocol.c3` | Initialize capabilities, session/prompt/cancel params, file URI/path helpers, result parsing, `session/set_config_option` params, and `availableCommands` parsing. |
@@ -1571,7 +1579,7 @@ Implemented by #592:
 
 Implemented by #591:
 
-- Rich transcript renderer (`ai_panel_view.c3`) and safe SGR support
+- Rich transcript renderer (`src/app/ai_panel_rich*.c3`, `src/app/ai_panel_view*.c3`) and safe SGR support
   (`ai_panel_sanitize*.c3`): Markdown headings, bold/italic/inline code,
   lists (drawn bullet + ordered prefix, hanging indent), blockquotes, rules,
   safe inert links with blocked-scheme handling, fenced code blocks with
