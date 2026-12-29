@@ -104,10 +104,6 @@
       "max_lines": 1194,
       "reason": "pending split (#573)"
     },
-    "src/icons.c3": {
-      "max_lines": 842,
-      "reason": "pending split (#573)"
-    },
     "src/image_picker.c3": {
       "max_lines": 867,
       "reason": "pending split (#573)"
