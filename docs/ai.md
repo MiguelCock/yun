@@ -54,7 +54,8 @@ runs at startup or while AI is disabled.
 | `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission and ACP config-option APIs. |
 | `src/ai/ai_panel_model.c3` | Panel/session/entry/chip/proposal/permission models, config options/available commands, clipboard/popup/rename/chooser/menu state, initialization/destruction, session creation/switching, bounded rich transcript entry storage, ANSI-stripped plain transcript copy, usage state. |
 | `src/ai/ai_panel_session.c3` | Session history/raw response/delta streaming, tool/plan entries, usage formatting, config-option/command setters, chips/proposals storage, active-work (including pending config requests) queries. |
-| `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, insert/delete/newline/paste sanitization, history navigation. |
+| `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, backspace/delete, line/caret movement, history navigation. |
+| `src/ai/ai_panel_prompt_insert.c3` | Prompt text/codepoint insertion: newline, tab, typed input, and paste sanitization stripping CSI/OSC/DCS/APC/PM/SOS terminal sequences, controls, and bidi/hidden code points. |
 | `src/ai/ai_panel_permissions.c3` | Permission option mapping, in-memory session rules, pending queue add/remove/clear, permission response/shortcuts, permission event queue/fail-closed handling. |
 | `src/ai/ai_panel_events.c3` | Panel event consumption/routing for HTTP/ACP events, ACP initialize/session creation/load/prompt lifecycle, config option/command events, idle ACP notification drain, tool/plan/usage updates, session delete cleanup, agent prompt/cancel/stop cleanup. |
 | `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
@@ -1107,9 +1108,10 @@ layout (and exiting focus mode restores the saved rect/camera/target exactly).
 
 ### Prompt input, history, and context chips
 
-The prompt is a bounded multiline UTF-8 editor with caret/selection (`prompt`
-helpers in `ai_panel_prompt.c3`), paste sanitization, mouse click/drag caret/
-selection, History Up/Down and Ctrl+Up/Down, and rendered caret/selection in
+The prompt is a bounded multiline UTF-8 editor with caret/selection/history
+(`prompt` helpers in `ai_panel_prompt.c3`), paste sanitization
+(`ai_panel_prompt_insert.c3`), mouse click/drag caret/selection, History Up/Down
+and Ctrl+Up/Down, and rendered caret/selection in
 `ai_panel_draw.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
 `Shift+Enter` newline; `Tab` tab; arrows/`Home`/`End` move; `Ctrl+Left/Right`
 word move; `Shift` selects; `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Shift+Insert`
