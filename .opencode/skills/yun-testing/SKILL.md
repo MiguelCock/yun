@@ -6,7 +6,7 @@ description: Use when adding, fixing, or reviewing tests under test/**, test hel
 # Yun testing
 
 ## Scope
-- Tests and helpers: `test/**` (`*_test.c3`, `*_test_helpers.c3`, `test_support.c3`, `lsp_fake.c3`), fixture project setup, and test-only utilities.
+- Tests and helpers: `test/**` (`*_test.c3`, `*_test_helpers.c3`, `test_support.c3` with its `_fixtures` slice, `lsp_fake.c3`), fixture project setup, and test-only utilities.
 - Test entry points: `c3c test` (all tests), `c3c test --sanitize=address` (CI sanitizer job), `test/**` wired as `test-sources` in `project.json`.
 - Canonical docs: [verification matrix](../../../CONTRIBUTING.md#verification-matrix), [development skill](../yun-development/SKILL.md), [module organization skill](../yun-module-organization/SKILL.md), [visual review skill](../yun-visual-review/SKILL.md), [performance skill](../yun-performance/SKILL.md), and [tree-sitter pipeline](../../../docs/tree-sitter.md).
 
