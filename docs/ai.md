@@ -1620,7 +1620,7 @@ Not implemented yet (remaining follow-ups):
   capabilities parsing.
 - `test/ai_test_acp_updates.c3`: `session/update` normalization, update
   redaction/diff capture, and permission display-field redaction.
-- `test/ai_acp_test.c3`: deterministic fake-transport client tests for initialize,
+- `test/ai_acp_test.c3` + its `ai_acp_test_*.c3` slices: deterministic fake-transport client tests for initialize,
   sessions, load/replay and load-result validation, #580 `session/new`/`load`
   `configOptions` + legacy `models` parsing, `config_option_update`,
   `available_commands_update` descriptions/input hints, `session/set_config_option`
