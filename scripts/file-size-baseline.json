@@ -160,10 +160,6 @@
       "max_lines": 1169,
       "reason": "pending split (#573)"
     },
-    "src/theme.c3": {
-      "max_lines": 2160,
-      "reason": "pending split (#573)"
-    },
     "src/vim/handle.c3": {
       "max_lines": 1273,
       "reason": "pending split (#573)"
