@@ -872,7 +872,8 @@ and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, and the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, followed by
 `update-notice` at index 69 for 70 states total.
-`test/ai_inline_test.c3` covers skip/budget/UTF-8/normalize/geometry, state
+`test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
+skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
 toggles, command rebinding, Tab/Esc/Ctrl+Right/word accept, selection replace,
 Vim Insert/Normal/undo/dot-repeat/reject, LSP/findbar commits, and idle
@@ -1656,7 +1657,8 @@ Not implemented yet (remaining follow-ups):
   edit/Enter `secret_env` rejection (warning, no secret stored, global routing)
   and valid env-name save, and updated command/group counts while preserving
   existing coverage.
-- `test/ai_inline_test.c3` + `test/ai_inline_test_helpers.c3` (#547): privacy
+- `test/ai_inline_test.c3` plus its `test/ai_inline_test_*.c3` slices and
+  `test/ai_inline_test_helpers.c3` (#547): privacy
   skip patterns/outside-root/attached allow/toggles/budgets/UTF-8 truncation,
   completion normalization (fences, CRLF, empty/invalid/oversized/lines),
   ghost geometry/theme token, state machine/debounce 0 & >0/explicit trigger,
@@ -1724,7 +1726,8 @@ Not implemented yet (remaining follow-ups):
   `ai_active_session`, `ai_entries`, `ai_streaming`, `ai_permissions`,
   `ai_proposals`, `ai_diff`, and #580 `ai_slash_open`, `ai_chooser_open`,
   `ai_context_menu_open`, `ai_renaming`, `ai_model`, `ai_variant`).
-- `test/ai_inline_test.c3` (#547): `test_ai_inline_input_script_asset_parses`
+- `test/ai_inline_test_integration.c3` (#547):
+  `test_ai_inline_input_script_asset_parses`
   parses `test/input/ai_inline.input` and validates its ghost state keys; these
   unit tests are parse/assertion coverage only. Full deterministic playback of
   `test/input/ai_panel.input` and `test/input/ai_inline.input` is a

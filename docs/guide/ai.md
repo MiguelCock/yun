@@ -545,12 +545,14 @@ Model/agent output is treated as untrusted display data and is never executed:
 ## Testing notes
 
 Deterministic tests use fake HTTP and fake ACP transports (`test/ai_inline_test.c3`
-with `ai_inline_test_helpers.c3`, `test/ai_panel_test.c3`,
-`test/ai_panel_app_test.c3`) with no network or real agents, including
+and its `test/ai_inline_test_*.c3` slices with `ai_inline_test_helpers.c3`,
+`test/ai_panel_test.c3`, `test/ai_panel_app_test.c3`) with no network or real
+agents, including
 inline/panel coexistence, shared-queue routing/overflow, AI_STOP clearing both,
 and settings teardown resetting both. `test/input_script_test.c3` parses/
 validates the command/assert schema for `test/input/ai_panel.input`, while
-`test/ai_inline_test.c3` (`test_ai_inline_input_script_asset_parses`) parses/
+`test/ai_inline_test_integration.c3`
+(`test_ai_inline_input_script_asset_parses`) parses/
 validates `test/input/ai_inline.input`; full isolated script playback is a
 manual/CI-style command, not part of the unit-test suite. Running
 `test/input/ai_panel.input`
