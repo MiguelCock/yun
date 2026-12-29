@@ -221,7 +221,7 @@
       "reason": "pending split (#573)"
     },
     "test/style_test.c3": {
-      "max_lines": 1063,
+      "max_lines": 1065,
       "reason": "pending split (#573)"
     },
     "test/topbar_test.c3": {

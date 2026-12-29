@@ -20,6 +20,8 @@ const String[] OWNED_PALETTE_FILES = {
 	"src/style/look.c3",
 	"src/style/classic.c3",
 	"src/style/paper.c3",
+	"src/style/paper_card.c3",
+	"src/style/paper_folder.c3",
 	"src/style/blueprint.c3",
 	"src/style/terminal.c3",
 	"src/settings_panel/settings_panel.c3",

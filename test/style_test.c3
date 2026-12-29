@@ -787,6 +787,8 @@ const String[] STYLE_RGB_AUDIT_FILES = {
 	"src/style/types.c3",
 	"src/style/classic.c3",
 	"src/style/paper.c3",
+	"src/style/paper_card.c3",
+	"src/style/paper_folder.c3",
 	"src/style/blueprint.c3",
 	"src/style/terminal.c3",
 };
