@@ -44,7 +44,9 @@ runs at startup or while AI is disabled.
 | `src/ai/queue.c3` | Bounded event queue with terminal-event priority (newest DONE/ERROR retained within capacity), overflow/drop accounting, and targeted error-event removal. |
 | `src/ai/http.c3` | HTTP request/response/transport types, URL/header/request validation, header parsing, status/error/retryable classification, explicit retry policy/state, and secret-aware redaction helper. |
 | `src/ai/http_sse.c3` | Bounded SSE line/event parser with split UTF-8/CRLF support, multi-line data accumulation, comments, malformed/oversized accounting, and EOF flushing. |
-| `src/ai/http_request.c3` | Provider request builders for Anthropic, OpenAI/OpenAI-compatible, and Gemini: endpoint normalization, message/context serialization, capability checks, and call-time secret environment lookup. |
+| `src/ai/http_request.c3` | Provider request orchestration: input validation, provider/model capability checks, call-time secret environment lookup, endpoint/body dispatch, timeout and auth header assembly. |
+| `src/ai/http_request_prompt.c3` | Provider request input model plus system/context prompt serialization for request messages. |
+| `src/ai/http_request_body.c3` | Provider endpoint normalization/URL encoding and Anthropic, OpenAI/OpenAI-compatible, and Gemini JSON request body builders. |
 | `src/ai/http_stream.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (text/thought deltas, usage/cost, stop reason, `[DONE]`, provider errors). |
 | `src/ai/http_error.c3` | HTTP error-status and provider error-object classification/redaction, including malformed error bodies. |
 | `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
