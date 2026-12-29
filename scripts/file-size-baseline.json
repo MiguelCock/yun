@@ -208,10 +208,6 @@
       "max_lines": 951,
       "reason": "pending split (#573)"
     },
-    "test/mods_test.c3": {
-      "max_lines": 839,
-      "reason": "pending split (#573)"
-    },
     "test/project_test.c3": {
       "max_lines": 4878,
       "reason": "pending split (#573)"
