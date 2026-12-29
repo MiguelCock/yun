@@ -780,7 +780,10 @@ fn bool style_scan_line_has_rgb_literal(String line)
 }
 
 const String[] STYLE_RGB_AUDIT_FILES = {
-	"src/style/style.c3",
+	"src/style/shapes.c3",
+	"src/style/contrast.c3",
+	"src/style/chrome.c3",
+	"src/style/look.c3",
 	"src/style/types.c3",
 	"src/style/classic.c3",
 	"src/style/paper.c3",

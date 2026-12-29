@@ -144,10 +144,6 @@
       "max_lines": 2961,
       "reason": "pending split (#573)"
     },
-    "src/style/style.c3": {
-      "max_lines": 1169,
-      "reason": "pending split (#573)"
-    },
     "src/vim/handle.c3": {
       "max_lines": 1273,
       "reason": "pending split (#573)"
@@ -225,7 +221,7 @@
       "reason": "pending split (#573)"
     },
     "test/style_test.c3": {
-      "max_lines": 1060,
+      "max_lines": 1063,
       "reason": "pending split (#573)"
     },
     "test/topbar_test.c3": {
