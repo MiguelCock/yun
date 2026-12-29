@@ -1,14 +1,5 @@
 {
-  "files": {
-    "src/commands/definitions.c3": {
-      "max_lines": 1523,
-      "reason": "declarative COMMAND_DEFS table; split pending"
-    },
-    "src/settings/specs.c3": {
-      "max_lines": 1675,
-      "reason": "declarative SETTINGS table; helper split pending"
-    }
-  },
+  "files": {},
   "limit": 800,
   "version": 1
 }

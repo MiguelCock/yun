@@ -94,9 +94,8 @@ fn ai::AiHttpTransport visual_ai_http_transport()
 
 fn bool visual_suite_setup_ai(App* app, project::Project* project, int state)
 {
-	if (state > 61) return true;
-	int state_from = state < 53 ? 53 : state;
-	switch (state_from)
+	if (state < 53 || state > 61) return true;
+	switch (state)
 	{
 		case 53:
 			{

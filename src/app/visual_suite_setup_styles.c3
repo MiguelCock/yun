@@ -9,9 +9,8 @@ import yun::skin;
 
 fn bool visual_suite_setup_styles(App* app, project::Project* project, int state)
 {
-	if (state > 47) return true;
-	int state_from = state < 26 ? 26 : state;
-	switch (state_from)
+	if (state < 26 || state > 47) return true;
+	switch (state)
 	{
 		case 26:
 			visual_suite_show_style(app, project, "paper");

@@ -83,7 +83,8 @@ Resolution is language-aware and uses the nearest module root. For example:
   candidate rules.
 
 The automated per-language extraction/resolution matrix lives in
-`test/imports_languages_test.c3` and `test/imports_fixtures_test.c3`, with a
+`test/imports_languages_test.c3` and `test/imports_fixtures_test.c3` (with its
+`_resolution` and `_pipeline` slices), with a
 full scan/resolve/edge pipeline test covering C3, Odin, Go, Rust, and JS-style
 projects.
 

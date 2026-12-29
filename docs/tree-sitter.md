@@ -26,7 +26,9 @@ The runtime lives in `lib/tree_sitter.c3l/` and is linked statically
 (`dependencies: ["tree_sitter"]`). Grammar libraries are **not** committed; build
 them with the script below.
 
-The `yun::language` registry (`src/language/languages.c3`) lists each language (extensions,
+The `yun::language` registry (`src/language/languages_programming.c3`,
+`src/language/languages_markup.c3`, and `src/language/languages_shaders.c3`, composed as
+`LANGUAGES` in `src/language/languages.c3`) lists each language (extensions,
 library name, symbol, query paths). See #151. Injection-only grammars
 (`comment`, `regex`, `phpdoc`, `jsdoc`) have no file extensions, but
 `language_for_name` still resolves them for fenced code and dynamic injections.
@@ -58,7 +60,7 @@ Options:
 It creates the C3L directory, registers the submodule (`.gitmodules`), copies the
 highlight (and, when present, injections) query and license, generates the
 README/manifest/`grammar.conf`, and adds the enum member + `LanguageSpec` stub
-(`lib`/`symbol`/`injections_path`) in `src/language/languages.c3`. Then:
+(`lib`/`symbol`/`injections_path`) in the matching `languages_programming.c3`, `languages_markup.c3`, or `languages_shaders.c3` slice. Then:
 
 1. `scripts/build-tree-sitter.sh linux-x64 rust` — build the shared library.
 2. Review the `LanguageSpec` entry (fill `import_query` / `module_query` /

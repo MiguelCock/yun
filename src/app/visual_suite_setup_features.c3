@@ -14,9 +14,8 @@ import yun::update;
 
 fn bool visual_suite_setup_interaction(App* app, project::Project* project, int state)
 {
-	if (state > 52) return true;
-	int state_from = state < 48 ? 48 : state;
-	switch (state_from)
+	if (state < 48 || state > 52) return true;
+	switch (state)
 	{
 		case 48:
 			app.canvas.camera_manual = false;
@@ -166,9 +165,8 @@ fn bool visual_suite_setup_interaction(App* app, project::Project* project, int 
 
 fn bool visual_suite_setup_showcase(App* app, project::Project* project, int state)
 {
-	if (state > 69) return true;
-	int state_from = state < 62 ? 62 : state;
-	switch (state_from)
+	if (state < 62 || state > 69) return true;
+	switch (state)
 	{
 		case 62:
 			{

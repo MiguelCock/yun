@@ -38,7 +38,8 @@ runs at startup or while AI is disabled.
 
 | file | responsibility |
 | --- | --- |
-| `src/ai/types.c3` | Capability flags, provider/model/agent/storage types, messages/context, normalized events/usage/errors, cancellation generations, default limits. |
+| `src/ai/types.c3` | Default limits, string/case helpers, capability flags, provider/model/agent/storage types, settings, messages, and context items. |
+| `src/ai/events.c3` | Normalized events, usage, errors, cancellation generations, and request references. |
 | `src/ai/registry.c3` | Default providers, models, and ACP agent profiles; lookups; command splitting; PATH-based executable detection. |
 | `src/ai/redact.c3` | Secret redaction for logs, error messages, stderr, and emitted model/agent event fields. |
 | `src/ai/queue.c3` | Bounded event queue with terminal-event priority (newest DONE/ERROR retained within capacity), overflow/drop accounting, and targeted error-event removal. |
@@ -47,7 +48,8 @@ runs at startup or while AI is disabled.
 | `src/ai/http_request.c3` | Provider request orchestration: input validation, provider/model capability checks, call-time secret environment lookup, endpoint/body dispatch, timeout and auth header assembly. |
 | `src/ai/http_request_prompt.c3` | Provider request input model plus system/context prompt serialization for request messages. |
 | `src/ai/http_request_body.c3` | Provider endpoint normalization/URL encoding and Anthropic, OpenAI/OpenAI-compatible, and Gemini JSON request body builders. |
-| `src/ai/http_stream.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (text/thought deltas, usage/cost, stop reason, `[DONE]`, provider errors). |
+| `src/ai/http_stream_state.c3` | Provider stream state (`AiProviderStreamState`): lifecycle, stop reason, usage/cost parsing and emission, text/error event helpers. |
+| `src/ai/http_stream_parse.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (Anthropic, OpenAI/OpenAI-compatible, and Gemini parsing, `[DONE]`, UTF-8/JSON validation, provider errors, EOF/finish handling). |
 | `src/ai/http_error.c3` | HTTP error-status and provider error-object classification/redaction, including malformed error bodies. |
 | `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
 | `src/ai/http_curl.c3` | Curl transport model/API: `AiCurlTransport` state/configuration, limits/executable setup, output read, liveness, cancel/stop/restart/destroy, and `AiHttpTransport` callbacks. |
@@ -62,16 +64,24 @@ runs at startup or while AI is disabled.
 | `src/ai/ai_panel_model.c3` | AI panel limits/constants, panel/session/entry/chip/permission models, safe redacted/truncated copy helpers, entry byte accounting, entry/chip/session initialization/destruction (including config options/available commands state). |
 | `src/ai/ai_panel_lifecycle.c3` | Panel initialization/destruction, open/close/toggle/focus, popup and inline rename state, session lookup/metadata/creation/selection/cycling/removal, chooser-filter and rename text editing. |
 | `src/ai/ai_panel_transcript.c3` | Transcript clearing, bounded rich entry storage, ANSI-stripped plain transcript copy, clipboard, status/error entries and agent hints, session active-work queries. |
-| `src/ai/ai_panel_session.c3` | Session history/raw response/delta streaming, tool/plan entries, usage formatting, config-option/command setters, chips/proposals storage, active-work (including pending config requests) queries. |
+| `src/ai/ai_panel_session.c3` | Session history, raw response/delta streaming, streaming entry finalization, and context-chip/diff-proposal storage. |
+| `src/ai/ai_panel_session_tools.c3` | Tool entry lookup/correlation keys, bounded candidate field capture, and tool event entry insert/replace/eviction. |
+| `src/ai/ai_panel_session_usage.c3` | Session usage capture, presence checks, and compact token/context/cost/duration usage formatting. |
 | `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, backspace/delete, line/caret movement, history navigation. |
 | `src/ai/ai_panel_prompt_insert.c3` | Prompt text/codepoint insertion: newline, tab, typed input, and paste sanitization stripping CSI/OSC/DCS/APC/PM/SOS terminal sequences, controls, and bidi/hidden code points. |
 | `src/ai/ai_panel_permissions.c3` | Permission option mapping, in-memory session rules, pending queue add/remove/clear, permission response/shortcuts, permission event queue/fail-closed handling. |
 | `src/ai/ai_panel_events.c3` | Panel event matching/routing (`handle_event`) for HTTP/ACP events, session/config request lookup, config option/available command dispatch, session-ready/error handling, and tool/plan/usage updates. |
 | `src/ai/ai_panel_agent.c3` | ACP agent prompt/session lifecycle: immediate prompt send, session create/load startup, initialize completion advancing pending prompts, and validated agent prompt start. |
 | `src/ai/ai_panel_runtime.c3` | Panel runtime/session actions: service reconciliation, HTTP drop cancellation, idle/active event pumps, session stop-state reset, proposal/session delete/cancel/stop-all cleanup, and proposal-ready flags. |
-| `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
-| `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code/JSON/diff block parser and multi-file patch splitter. |
-| `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizers: plain display (strips ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, caps lines), rich display (preserves validated safe SGR and safe Markdown links), ANSI SGR parameter validator/state parser (basic/256/truecolor fg/bg, bold, dim, underline, inverse, resets), ANSI stripping for plain copy, and control-only sanitizer for proposal parsing. |
+| `src/ai/ai_panel_diff_model.c3` | Proposal/diff models, constants, lifecycle helpers, and safe path validation. |
+| `src/ai/ai_panel_diff_patch.c3` | Unified patch hunk parsing and application verification. |
+| `src/ai/ai_panel_diff.c3` | Line splitting/joining helpers, old/new edit application, LCS line diff computation, draft application, and proposal file construction. |
+| `src/ai/ai_panel_proposal_json.c3` | JSON proposal helpers and parsers for edit items, file entries, and object/array roots. |
+| `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code block scanner and top-level AI response proposal parser for JSON/diff/full-file blocks. |
+| `src/ai/ai_panel_proposal_patch.c3` | Multi-file unified diff patch splitter and hunk validation. |
+| `src/ai/ai_panel_sanitize.c3` | Public untrusted-output sanitizers: plain display (strips ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, caps lines), rich display (preserves validated safe SGR and safe Markdown links), URL/link sanitization and line capping, ANSI stripping for plain copy, and control-only sanitizer for proposal parsing. |
+| `src/ai/ai_panel_sanitize_ansi.c3` | Sanitizer limits/`AiSanitizer` escape state and `AiAnsiColor`/`AiAnsiStyle` types, plus ANSI SGR parameter validator/state parser (basic/256/truecolor fg/bg, bold, dim, underline, inverse, resets) and validated SGR sequence length scan. |
+| `src/ai/ai_panel_sanitize_core.c3` | Core sanitizer helpers: UTF-8 decode/append, control/bidi checks, escape/HTML tag scanning, HTML/script/style stripping, and the shared core text pass for plain/rich display. |
 | `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), buffering CSI parameters to preserve only validated safe SGR while terminating/dropping DCS/APC/PM/SOS/OSC/other CSI sequences. |
 | `src/app/ai_panel.c3` | App orchestration: context building/privacy checks, event pump, close, panel toggle/new-session/stop/quick commands, visual reset. |
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
@@ -83,14 +93,29 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_slash.c3` | Slash command help, builtin execution, navigation/activation, slash popup mouse handling. |
 | `src/app/ai_panel_chooser.c3` | Chooser navigation/activation/mouse handling, selector chooser opening. |
 | `src/app/ai_panel_diff_input.c3` | Proposal focus/latest selection and diff preview keyboard shortcuts. |
-| `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
-| `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
-| `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
+| `src/app/ai_panel_chooser_actions.c3` | Selector changes, ACP model/mode/variant updates via `session/set_config_option`, agent session reset, and chooser open/apply actions. |
+| `src/app/ai_panel_chooser_options.c3` | ACP config option lookup, built-in model readiness, and new-thread/agent/provider/model/config/context chooser option enumeration/filtering/current index. |
+| `src/app/ai_panel_chips.c3` | Context chip add functions (file/selection/diagnostics/open). |
+| `src/app/ai_panel_draw.c3` | Panel drawing: selector labels, button/chip draw helpers, header/tabs/chips, main draw orchestration, screen hit test. |
+| `src/app/ai_panel_draw_layout.c3` | Compact panel layout: width/height constants, `AiPanelLayout`/`AiLineSpan`/`AiDisplayLine` types, wrap/char-width helpers, panel rect/inset/status visibility, and full panel layout geometry. |
+| `src/app/ai_panel_draw_geometry.c3` | Widget/popup geometry helpers: tab/chip/diff-file rects, context-menu rect/row, chooser visible rows/scroll/filter/rect/row, and slash popup/row rects. |
+| `src/app/ai_panel_draw_popups.c3` | Slash builtin metadata/matching/visibility and context-menu menu spec/selection navigation. |
+| `src/app/ai_panel_rich_model.c3` | Shared line sanitize/scroll helpers, rich transcript constants/types, builder init/free/owned text, ANSI palette/color resolution, and rich style construction. |
+| `src/app/ai_panel_rich_flow.c3` | Rich transcript line/span flow: line flush/begin, spans/spacers/rules/bullets, tokenized word/character wrapping emission, ANSI escape skipping/plain-line preparation, and run scanning helpers. |
+| `src/app/ai_panel_rich_markdown.c3` | Rich inline Markdown parser/emitter and block marker helpers (fenced code, headings, thematic breaks, blockquotes, list markers, trimming). |
+| `src/app/ai_panel_rich_blocks.c3` | Rich code-block placement/emission with syntax highlighting and diff line styling, and the rich block text builder. |
+| `src/app/ai_panel_rich_transcript.c3` | Rich entry/transcript assembly (roles, labels, attachments, diff lines, truncation marker), display-line cleanup, and wrapped plain display lines. |
+| `src/app/ai_panel_view_body.c3` | Panel body surface, empty/disabled/setup hints, and transcript scrolling/rendering/scrollbar. |
+| `src/app/ai_panel_view_approval.c3` | Permission approval card and proposal diff preview rendering/actions. |
+| `src/app/ai_panel_view_prompt.c3` | Prompt wrapping/offset/hit-testing/selection/caret rendering and footer/status/button rendering. |
+| `src/app/ai_panel_view_popups.c3` | Chooser title and chooser/context-menu/slash popup rendering plus popup draw dispatch. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_jsonrpc.c3` | JSON-RPC id model, request/notification/result/error builders, and typed JSON object accessors. |
 | `src/ai/acp_protocol.c3` | Initialize capabilities, session/prompt/cancel params, file URI/path helpers, result parsing, `session/set_config_option` params, and `availableCommands` parsing. |
 | `src/ai/acp_config_options.c3` | Bounded `configOptions`/legacy `models` model, lifecycle, lookup, copy, and parsing, plus bounded/case-insensitive string helpers. |
-| `src/ai/acp_permissions.c3` | Permission request parsing/classification, pending permission and tool-call cache client helpers. |
+| `src/ai/acp_permissions.c3` | Permission request types/lifecycle and classification/refresh helpers. |
+| `src/ai/acp_permission_parse.c3` | Raw input extraction helpers, permission request parsing/cache merge/redaction, and outcome object. |
+| `src/ai/acp_permission_client.c3` | Pending permission and tool-call cache client helpers. |
 | `src/ai/acp_updates.c3` | `session/update` streaming event normalization including `config_option_update` and `available_commands_update`. |
 | `src/ai/acp_client.c3` | `AcpClient` state: transport/status/permission/pending/tool-cache types, init, cleanup/event/error/limit/permission-handler helpers, destroy; stores bounded current config options and advertised commands. |
 | `src/ai/acp_client_lifecycle.c3` | `AcpClient` lifecycle: initialize request, stop/shutdown, start/attach, restart, generators. |
@@ -99,7 +124,9 @@ runs at startup or while AI is disabled.
 | `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: message parsing/dispatch, notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
 | `src/ai/acp_handle_response.c3` | Incoming JSON-RPC response handling (including session/new/load configOptions and set_config_option results). |
 | `src/ai/acp_runtime.c3` | Pump loop, timeouts, transport-loss detection, restart backoff, event access. |
-| `src/ai/inline.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded deterministic context/prompt builder (`AiInlinePrompt`), completion normalization/fence stripping, bounded size/line limits, and word-accept length helper. |
+| `src/ai/inline.c3` | Inline completion constants, context/prompt models (`AiInlinePrompt`), and bounded deterministic prompt builder. |
+| `src/ai/inline_context.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded append helpers, and open-file ordering/diagnostic formatting helpers. |
+| `src/ai/inline_completion.c3` | Inline completion normalization, Markdown fence stripping, bounded size/line limits, status/error naming, and word-accept length helper. |
 | `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), target/config helpers, bounded stream/ghost text, ghost view/snapshot fields, reset, and safe error notifications. |
 | `src/app/ai_inline_request.c3` | Inline completion context collection, prompt build start, request generations/validation, and explicit/command triggers. |
 | `src/app/ai_inline_update.c3` | Inline completion streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), tick/debounce handling, and edit/move observation after updates. |
@@ -1135,7 +1162,7 @@ The prompt is a bounded multiline UTF-8 editor with caret/selection/history
 (`prompt` helpers in `ai_panel_prompt.c3`), paste sanitization
 (`ai_panel_prompt_insert.c3`), mouse click/drag caret/selection, History Up/Down
 and Ctrl+Up/Down, and rendered caret/selection in
-`ai_panel_draw.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
+`ai_panel_draw.c3`/`ai_panel_view_prompt.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
 `Shift+Enter` newline; `Tab` tab; arrows/`Home`/`End` move; `Ctrl+Left/Right`
 word move; `Shift` selects; `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Shift+Insert`
 select/copy/cut/paste; `Ctrl+Tab`/`Ctrl+Shift+Tab` switch session tabs;
@@ -1465,7 +1492,7 @@ Implemented by #571:
 
 Implemented by #547:
 
-- `src/ai/inline.c3` deterministic bounded context builder/privacy skip rules/
+- `src/ai/inline*.c3` deterministic bounded context builder/privacy skip rules/
   UTF-8-safe truncation/size-token planning and completion normalizer;
   `src/app/ai_inline*.c3` per-card target/generation state machine, explicit and
   debounced triggers, cancellation/stale-event handling, HTTP event streaming
@@ -1502,7 +1529,7 @@ Implemented by #548:
 
 Implemented by #580:
 
-- Compact panel layout (`ai_panel_draw/view`): duplicate header `+` removed,
+- Compact panel layout (`ai_panel_draw_layout.c3`/`ai_panel_draw.c3`/`ai_panel_view_body.c3`): duplicate header `+` removed,
   tab-row `+` kept, reduced padding/gaps, idle footer hint/collapsed empty
   status row, `Send`/`Stop`/`Retry` above prompt, explicit clipped body surface
   for transcript/diff/empty states, wrapped/elided empty hints, selector rows
@@ -1571,7 +1598,7 @@ Implemented by #592:
 
 Implemented by #591:
 
-- Rich transcript renderer (`ai_panel_view.c3`) and safe SGR support
+- Rich transcript renderer (`src/app/ai_panel_rich*.c3`, `src/app/ai_panel_view*.c3`) and safe SGR support
   (`ai_panel_sanitize*.c3`): Markdown headings, bold/italic/inline code,
   lists (drawn bullet + ordered prefix, hanging indent), blockquotes, rules,
   safe inert links with blocked-scheme handling, fenced code blocks with
@@ -1620,7 +1647,7 @@ Not implemented yet (remaining follow-ups):
   capabilities parsing.
 - `test/ai_test_acp_updates.c3`: `session/update` normalization, update
   redaction/diff capture, and permission display-field redaction.
-- `test/ai_acp_test.c3`: deterministic fake-transport client tests for initialize,
+- `test/ai_acp_test.c3` + its `ai_acp_test_*.c3` slices: deterministic fake-transport client tests for initialize,
   sessions, load/replay and load-result validation, #580 `session/new`/`load`
   `configOptions` + legacy `models` parsing, `config_option_update`,
   `available_commands_update` descriptions/input hints, `session/set_config_option`
@@ -1634,7 +1661,7 @@ Not implemented yet (remaining follow-ups):
   threaded fake inbound framing. POSIX `sh` helper process
   tests exercise real spawn/stdio/stderr redaction, child reaping (waitpid
   ECHILD check), and are explicitly skipped on Windows with a reported reason.
-- `test/ai_http_test.c3`: deterministic provider request payload tests for
+- `test/ai_http_test_*.c3` slices: deterministic provider request payload tests for
   Anthropic, OpenAI, OpenAI-compatible endpoint normalization (Ollama/LM
   Studio/vLLM, optional local auth), and Gemini; context/message serialization
   including all context kinds, endpoint overrides, capability checks, call-time
@@ -1661,7 +1688,7 @@ Not implemented yet (remaining follow-ups):
   exit-code errors; the test reports an explicit `[SKIP]` on Windows. All tests
   run without network or real credentials (only isolated test env vars and fake
   curl scripts are used).
-- `test/ai_config_test.c3` (#571): runtime config resolution overrides/defaults/
+- `test/ai_config_test.c3` and its `test/ai_config_test_*.c3` slices (#571): runtime config resolution overrides/defaults/
   validation (provider/model/agent/capabilities/context/privacy/permissions),
   env-var secret lookup and missing-secret reporting without value leakage,
   disabled lazy service lifecycle and tracking-allocator assertions (zero
@@ -1726,7 +1753,8 @@ Not implemented yet (remaining follow-ups):
   routing/generation validation including stale `INITIALIZED`, pending prompt/
   context clearing, idle no-work, ACP create/send/load/limit/disconnect failure
   cleanup, scoped cancel and queued event isolation.
-- `test/ai_panel_app_test.c3` (#548/#591): app fake-HTTP model streaming
+- `test/ai_panel_app_test.c3` and its `test/ai_panel_app_test_*.c3` slices
+  (#548/#591): app fake-HTTP model streaming
   sanitization/usage/retry; overlapping model request rejection; event-queue
   dropped/overflow error handling; settings/workspace client reset reconciliation
   and disabled cleanup; inline ghost + panel coexistence, AI_STOP clearing both,
@@ -1751,7 +1779,7 @@ Not implemented yet (remaining follow-ups):
   quotes/rules/links/blocked links, highlighted c3/diff code blocks, ANSI SGR
   styles/background/inverse/dim/underline, unclosed streaming fence, styled
   wrapped spans/column bounds, and raw streaming unsafe-link blocking).
-- `test/input_script_test.c3` (#548/#580): parses `test/input/ai_panel.input`
+- `test/input_script_test_assets.c3` (#548/#580): parses `test/input/ai_panel.input`
   and validates the `ai-panel` overlay plus state keys (`ai_sessions`,
   `ai_active_session`, `ai_entries`, `ai_streaming`, `ai_permissions`,
   `ai_proposals`, `ai_diff`, and #580 `ai_slash_open`, `ai_chooser_open`,
