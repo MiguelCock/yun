@@ -6,6 +6,7 @@ import yun::card;
 import yun::editor;
 import yun::input;
 import yun::project;
+import yun::test_support;
 import yun::text;
 import yun::vim;
 
@@ -127,13 +128,7 @@ fn String test_clipboard_view()
 
 fn void vim_wiring_send_text(project::Project* p, FileCard* card, String text)
 {
-	input::InputState current;
-	current.reset();
-	assert(current.push_text_utf8(text));
-	input::InputState previous;
-	previous.reset();
-	input::InputSnapshot snap = input::input_snapshot_from_state(&current, &previous);
-	input::virtual_begin_frame(snap);
+	test_support::input_type_text(text);
 	defer input::virtual_activate(false);
 	bool changed = false;
 	p.handle_vim_keyboard(card, editor::default_metrics(), &changed);
@@ -141,14 +136,7 @@ fn void vim_wiring_send_text(project::Project* p, FileCard* card, String text)
 
 fn void vim_wiring_send_key(project::Project* p, FileCard* card, rl::RLKeyboardKey key, bool ctrl = false)
 {
-	input::InputState current;
-	current.reset();
-	if (ctrl) assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-	assert(current.set_key(key, true));
-	input::InputState previous;
-	previous.reset();
-	input::InputSnapshot snap = input::input_snapshot_from_state(&current, &previous);
-	input::virtual_begin_frame(snap);
+	test_support::input_press_key(key, ctrl);
 	defer input::virtual_activate(false);
 	bool changed = false;
 	p.handle_vim_keyboard(card, editor::default_metrics(), &changed);

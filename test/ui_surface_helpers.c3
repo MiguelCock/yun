@@ -1,6 +1,7 @@
 module yun::ui_surface_helpers;
 
 import raylib6::rl;
+import std::math;
 import yun::skin;
 import yun::theme;
 
@@ -20,8 +21,7 @@ fn void surface_assert_contrast_pair(RLColor fg, skin::SurfaceBackdrop backdrop,
 fn int surface_test_image_alpha(skin::SurfaceConfig cfg)
 {
 	float alpha = (float)((int)cfg.tint[3] & 0xFF) * cfg.opacity;
-	if (alpha < 0.0f) alpha = 0.0f;
-	if (alpha > 255.0f) alpha = 255.0f;
+	alpha = math::clamp(alpha, 0.0f, 255.0f);
 	return (int)alpha;
 }
 

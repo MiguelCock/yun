@@ -1,10 +1,12 @@
 module yun::test_support;
 
 import libc;
+import raylib6::rl;
 import std::collections::list;
 import std::encoding::base64;
 import std::io::file;
 import std::io::path;
+import std::math::geometry;
 import std::os::posix;
 import std::os::process;
 import std::os::win32;
@@ -15,6 +17,7 @@ import yun::console;
 import yun::editor;
 import yun::git;
 import yun::imports;
+import yun::input;
 import yun::lsp;
 import yun::minimap;
 import yun::mods;
@@ -216,6 +219,104 @@ fn char[] read_file(Allocator allocator, Path path)
 	return result;
 }
 
+fn long read_trimmed_long(Allocator allocator, Path path)
+{
+	char[]? data = file::load(allocator, (String)path);
+	if (catch err = data) return -1;
+	String text  = ((String)data).trim();
+	long? parsed = text.to_long();
+	if (catch err = parsed) return -1;
+	return (long)parsed;
+}
+
+fn int read_pid_file(Allocator allocator, Path path)
+{
+	return (int)read_trimmed_long(allocator, path);
+}
+
+fn bool color_same_rgba(RLColor a, RLColor b)
+{
+	return (((int)a[0] & 0xFF) == ((int)b[0] & 0xFF)) && (((int)a[1] & 0xFF) == ((int)b[1] & 0xFF))
+		&& (((int)a[2] & 0xFF) == ((int)b[2] & 0xFF))
+		&& (((int)a[3] & 0xFF) == ((int)b[3] & 0xFF));
+}
+
+fn bool color_same_rgb(RLColor a, RLColor b)
+{
+	return (((int)a[0] & 0xFF) == ((int)b[0] & 0xFF)) && (((int)a[1] & 0xFF) == ((int)b[1] & 0xFF))
+		&& (((int)a[2] & 0xFF) == ((int)b[2] & 0xFF));
+}
+
+fn bool color_is_rgb(RLColor color, int r, int g, int b)
+{
+	return (((int)color[0] & 0xFF) == r) && (((int)color[1] & 0xFF) == g) && (((int)color[2] & 0xFF) == b);
+}
+
+fn bool rects_overlap(Rect a, Rect b)
+{
+	float eps = 0.001f;
+	return a.x + a.width > b.x + eps && b.x + b.width > a.x + eps && a.y + a.height > b.y + eps
+		&& b.y + b.height > a.y + eps;
+}
+
+fn bool rect_visible(Rect r)
+{
+	return r.width > 0.0f && r.height > 0.0f;
+}
+
+fn bool rect_inside(Rect r, Rect bounds)
+{
+	return !rect_visible(
+		r
+	) || (r.x >= bounds.x - 0.001f && r.y >= bounds.y - 0.001f && r.x + r.width <= bounds.x + bounds.width + 0.001f
+		&& r.y + r.height <= bounds.y + bounds.height + 0.001f);
+}
+
+fn bool rects_intersect(Rect a, Rect b)
+{
+	return rect_visible(
+		a
+	) && rect_visible(
+		b
+	) && a.x < b.x + b.width
+		- 0.001f && b.x < a.x + a.width - 0.001f && a.y < b.y + b.height - 0.001f && b.y < a.y + a.height - 0.001f;
+}
+
+fn void assert_rect_inside(Rect inner, Rect outer)
+{
+	float eps = 0.01f;
+	assert(inner.width >= -eps && inner.height >= -eps);
+	assert(inner.x >= outer.x - eps && inner.y >= outer.y - eps);
+	assert(inner.x + inner.width <= outer.x + outer.width + eps);
+	assert(inner.y + inner.height <= outer.y + outer.height + eps);
+}
+
+fn void input_frame(String text, rl::RLKeyboardKey key, bool ctrl = false, bool shift = false, bool alt = false)
+{
+	input::InputState previous;
+	previous.reset();
+	input::InputState current;
+	current.reset();
+	if (text.len > 0) assert(current.push_text_utf8(text));
+	if (ctrl) assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
+	if (shift) assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
+	if (alt) assert(current.set_key(rl::RLKeyboardKey.LEFT_ALT, true));
+	if (key != rl::RLKeyboardKey.NONE) assert(current.set_key(key, true));
+	input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+	input::virtual_begin_frame(snapshot);
+}
+
+fn void input_press_key(rl::RLKeyboardKey key, bool ctrl = false, bool shift = false, bool alt = false)
+{
+	assert(key != rl::RLKeyboardKey.NONE);
+	input_frame("", key, ctrl, shift, alt);
+}
+
+fn void input_type_text(String text)
+{
+	input_frame(text, rl::RLKeyboardKey.NONE);
+}
+
 <*
  Fail the current test immediately with a setup message.
 *>
@@ -365,15 +466,20 @@ fn void git_run(Path root, String[] args)
  Initialize a deterministic Git repository with a `main` branch and test identity.
  Fails fast if `git` is missing or any setup command fails.
 *>
+fn void git_set_identity(Path root)
+{
+	String[] name = { "config", "user.name", "Yun Test" };
+	git_run(root, name);
+	String[] email = { "config", "user.email", "yun@example.com" };
+	git_run(root, email);
+}
+
 fn void git_init_repo(Path root)
 {
 	String root_text = (String)root;
 	String[] init    = { "git", "init", "-q", root_text };
 	require_command(init, "git init");
-	String[] name = { "config", "user.name", "Yun Test" };
-	git_run(root, name);
-	String[] email = { "config", "user.email", "yun@example.com" };
-	git_run(root, email);
+	git_set_identity(root);
 	String[] branch = { "symbolic-ref", "HEAD", "refs/heads/main" };
 	git_run(root, branch);
 }

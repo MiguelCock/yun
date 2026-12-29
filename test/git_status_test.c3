@@ -134,11 +134,8 @@ fn void test_status_integration()
 	test_support::git_commit_all(repo.path, "init");
 	(void)repo.write_text(tmem, "file.c3", "module test;\n// changed\n");
 
-	test_support::reset_git();
+	git_test_helpers::init_fast_git_state();
 	defer test_support::reset_git();
-	GitSettings fast = settings();
-	fast.debounce_ms = 0;
-	set_settings(fast);
 
 	State state;
 	state.init(mem);
@@ -164,11 +161,8 @@ fn void test_actions_integration()
 	test_support::git_commit_all(repo.path, "init");
 	(void)repo.write_text(tmem, "file.c3", "module test;\n// changed\n");
 
-	test_support::reset_git();
+	git_test_helpers::init_fast_git_state();
 	defer test_support::reset_git();
-	GitSettings fast = settings();
-	fast.debounce_ms = 0;
-	set_settings(fast);
 
 	State state;
 	state.init(mem);

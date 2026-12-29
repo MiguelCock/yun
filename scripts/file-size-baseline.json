@@ -149,11 +149,11 @@
       "reason": "pending split (#573)"
     },
     "test/ai_acp_test.c3": {
-      "max_lines": 2327,
+      "max_lines": 2319,
       "reason": "pending split (#573)"
     },
     "test/ai_http_test.c3": {
-      "max_lines": 2716,
+      "max_lines": 2674,
       "reason": "pending split (#573)"
     },
     "test/ai_inline_test.c3": {
@@ -161,7 +161,7 @@
       "reason": "pending split (#573)"
     },
     "test/ai_panel_app_test.c3": {
-      "max_lines": 2439,
+      "max_lines": 2307,
       "reason": "pending split (#573)"
     },
     "test/ai_panel_test.c3": {
@@ -173,11 +173,11 @@
       "reason": "pending split (#573)"
     },
     "test/canvas_test.c3": {
-      "max_lines": 896,
+      "max_lines": 895,
       "reason": "pending split (#573)"
     },
     "test/console_test.c3": {
-      "max_lines": 2303,
+      "max_lines": 2292,
       "reason": "pending split (#573)"
     },
     "test/editor_test.c3": {
@@ -197,7 +197,7 @@
       "reason": "pending split (#573)"
     },
     "test/input_script_test.c3": {
-      "max_lines": 1179,
+      "max_lines": 1169,
       "reason": "pending split (#573)"
     },
     "test/lsp_test.c3": {
@@ -213,7 +213,7 @@
       "reason": "pending split (#573)"
     },
     "test/project_test.c3": {
-      "max_lines": 4878,
+      "max_lines": 4868,
       "reason": "pending split (#573)"
     },
     "test/settings_panel_test.c3": {
@@ -221,15 +221,15 @@
       "reason": "pending split (#573)"
     },
     "test/style_test.c3": {
-      "max_lines": 1063,
+      "max_lines": 1047,
       "reason": "pending split (#573)"
     },
     "test/topbar_test.c3": {
-      "max_lines": 1386,
+      "max_lines": 1365,
       "reason": "pending split (#573)"
     },
     "test/ui_surface_test.c3": {
-      "max_lines": 859,
+      "max_lines": 854,
       "reason": "pending split (#573)"
     },
     "test/vim_test.c3": {
@@ -237,7 +237,7 @@
       "reason": "pending split (#573)"
     },
     "test/vim_wiring_test.c3": {
-      "max_lines": 1473,
+      "max_lines": 1467,
       "reason": "pending split (#573)"
     }
   },

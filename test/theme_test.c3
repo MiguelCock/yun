@@ -57,10 +57,6 @@ fn void test_next_cycles()
 	prev();
 	assert(index() == 0);
 }
-macro bool same_color(a, b)
-{
-	return (a)[0] == (b)[0] && (a)[1] == (b)[1] && (a)[2] == (b)[2];
-}
 
 fn void test_derived_syntax_colors()
 {
@@ -69,9 +65,9 @@ fn void test_derived_syntax_colors()
 	{
 		set_index(i);
 		Theme* t = current();
-		assert(!same_color(t.syn_keyword, t.syn_string));
-		assert(!same_color(t.palette_red, t.palette_green));
-		assert(!same_color(t.palette_blue, t.palette_yellow));
+		assert(!test_support::color_same_rgb(t.syn_keyword, t.syn_string));
+		assert(!test_support::color_same_rgb(t.palette_red, t.palette_green));
+		assert(!test_support::color_same_rgb(t.palette_blue, t.palette_yellow));
 		assert(t.selection[3] != (char)0);
 		assert(t.success[3] != (char)0);
 		assert(t.palette_orange[3] != (char)0);
@@ -324,10 +320,10 @@ fn void test_palette_roles_are_well_formed_across_themes()
 		}
 		assert(theme_color_red_dominant(t.palette_red));
 		assert(((int)t.palette_green[1] & 0xFF) > ((int)t.palette_green[2] & 0xFF));
-		assert(!same_color(t.palette_green, t.palette_yellow));
+		assert(!test_support::color_same_rgb(t.palette_green, t.palette_yellow));
 		assert(((int)t.palette_blue[2] & 0xFF) > ((int)t.palette_blue[0] & 0xFF));
 		assert(theme_color_red_dominant(t.palette_brown));
-		assert(!same_color(t.palette_brown, t.palette_blue));
+		assert(!test_support::color_same_rgb(t.palette_brown, t.palette_blue));
 	}
 }
 
@@ -339,22 +335,22 @@ fn void test_git_and_diag_roles_use_expected_palette_semantics()
 		set_index(i);
 		Theme* t = current();
 		assert(theme_color_opaque(t.git_added));
-		assert(same_color(t.git_added, t.palette_green));
-		assert(!same_color(t.git_added, t.palette_yellow));
+		assert(test_support::color_same_rgb(t.git_added, t.palette_green));
+		assert(!test_support::color_same_rgb(t.git_added, t.palette_yellow));
 		assert(theme_color_opaque(t.git_modified));
-		assert(same_color(t.git_modified, t.diag_warning));
+		assert(test_support::color_same_rgb(t.git_modified, t.diag_warning));
 		assert(theme_color_warm(t.git_modified));
 		assert(theme_color_opaque(t.git_deleted));
-		assert(same_color(t.git_deleted, t.diag_error));
+		assert(test_support::color_same_rgb(t.git_deleted, t.diag_error));
 		assert(theme_color_red_dominant(t.git_deleted));
 		assert(theme_color_opaque(t.git_renamed));
-		assert(same_color(t.git_renamed, t.diag_info));
+		assert(test_support::color_same_rgb(t.git_renamed, t.diag_info));
 		assert(theme_color_cool(t.git_renamed));
 		assert(theme_color_opaque(t.git_conflict));
-		assert(same_color(t.git_conflict, t.diag_error));
+		assert(test_support::color_same_rgb(t.git_conflict, t.diag_error));
 		assert(theme_color_opaque(t.git_untracked));
-		assert(!same_color(t.git_untracked, t.git_added));
-		assert(!same_color(t.git_untracked, t.git_deleted));
+		assert(!test_support::color_same_rgb(t.git_untracked, t.git_added));
+		assert(!test_support::color_same_rgb(t.git_untracked, t.git_deleted));
 		assert(theme_color_opaque(t.diag_error));
 		assert(theme_color_opaque(t.diag_warning));
 		assert(theme_color_opaque(t.diag_info));
@@ -362,8 +358,8 @@ fn void test_git_and_diag_roles_use_expected_palette_semantics()
 		assert(theme_color_red_dominant(t.diag_error));
 		assert(theme_color_warm(t.diag_warning));
 		assert(theme_color_cool(t.diag_info));
-		assert(!same_color(t.diag_hint, t.window_bg));
-		assert(!same_color(t.diag_hint, t.card_text));
+		assert(!test_support::color_same_rgb(t.diag_hint, t.window_bg));
+		assert(!test_support::color_same_rgb(t.diag_hint, t.card_text));
 	}
 }
 
@@ -375,18 +371,18 @@ fn void test_link_selection_and_cursor_roles_are_semantic()
 		set_index(i);
 		Theme* t = current();
 		assert(theme_color_opaque(t.link));
-		assert(!same_color(t.link, t.window_bg));
-		assert(!same_color(t.link, t.card_text));
+		assert(!test_support::color_same_rgb(t.link, t.window_bg));
+		assert(!test_support::color_same_rgb(t.link, t.card_text));
 		RLColor card_bg      = blend(t.card_body, t.window_bg);
 		RLColor link_on_card = ensure_contrast(t.link, card_bg, 4.5f);
 		assert(contrast(link_on_card, card_bg) >= 4.5f);
 		assert(theme_color_opaque(t.success));
 		assert(((int)t.selection[3] & 0xFF) > 0);
 		RLColor selection_eff = blend(t.selection, t.window_bg);
-		assert(!same_color(selection_eff, t.window_bg));
+		assert(!test_support::color_same_rgb(selection_eff, t.window_bg));
 		assert(contrast(selection_eff, t.window_bg) >= 1.2f);
 		assert(theme_color_opaque(t.cursor));
-		assert(!same_color(t.cursor, t.window_bg));
+		assert(!test_support::color_same_rgb(t.cursor, t.window_bg));
 		assert(contrast(t.editor_caret, card_bg) >= 3.0f);
 	}
 }
@@ -400,25 +396,25 @@ fn void test_shadow_overlay_and_deep_surface_differ_from_background()
 		Theme* t           = current();
 		float bg_lum       = luminance(t.window_bg);
 		RLColor shadow_eff = blend(t.shadow, t.window_bg);
-		assert(!same_color(t.surface_deep, t.window_bg));
+		assert(!test_support::color_same_rgb(t.surface_deep, t.window_bg));
 		assert(luminance(t.surface_deep) < bg_lum);
-		assert(!same_color(shadow_eff, t.window_bg));
+		assert(!test_support::color_same_rgb(shadow_eff, t.window_bg));
 		assert(luminance(shadow_eff) < bg_lum);
 		RLColor overlay_eff = blend(t.overlay, t.window_bg);
-		assert(!same_color(overlay_eff, t.window_bg));
+		assert(!test_support::color_same_rgb(overlay_eff, t.window_bg));
 		assert(luminance(overlay_eff) < bg_lum);
 		RLColor loading_eff = blend(t.loading_scrim, t.window_bg);
-		assert(!same_color(loading_eff, t.window_bg));
+		assert(!test_support::color_same_rgb(loading_eff, t.window_bg));
 		assert(luminance(loading_eff) < bg_lum);
 		RLColor scrim_eff = blend(t.overlay_scrim, t.window_bg);
-		assert(!same_color(scrim_eff, t.window_bg));
+		assert(!test_support::color_same_rgb(scrim_eff, t.window_bg));
 		assert(luminance(scrim_eff) < bg_lum);
 	}
 	assert(set_by_name("nord"));
 	Theme* nord = current();
-	assert(!same_color(nord.surface_deep, nord.window_bg));
-	assert(!same_color(nord.shadow, nord.window_bg));
-	assert(!same_color(nord.overlay, nord.window_bg));
+	assert(!test_support::color_same_rgb(nord.surface_deep, nord.window_bg));
+	assert(!test_support::color_same_rgb(nord.shadow, nord.window_bg));
+	assert(!test_support::color_same_rgb(nord.overlay, nord.window_bg));
 }
 fn void test_darker_variants_are_darker_than_base_themes()
 {
@@ -478,13 +474,13 @@ fn void test_theme_labels_and_preview_colors()
 		assert(label_for_name(themes[i]).compare_to(label(ti)) == 0);
 		set_index(ti);
 		Theme* t = current();
-		assert(same_color(preview_bg(ti), t.window_bg));
-		assert(same_color(preview_surface(ti), t.panel_bg));
-		assert(same_color(preview_accent(ti), t.card_focus));
+		assert(test_support::color_same_rgb(preview_bg(ti), t.window_bg));
+		assert(test_support::color_same_rgb(preview_surface(ti), t.panel_bg));
+		assert(test_support::color_same_rgb(preview_accent(ti), t.card_focus));
 	}
 	int dark = index_of("yun_dark");
 	assert(dark >= 0);
 	assert(label_for_name("dark").compare_to(label(dark)) == 0);
 	assert(label_for_name("unknown_theme").compare_to("unknown_theme") == 0);
-	assert(!same_color(preview_bg(0), preview_bg(count() - 1)));
+	assert(!test_support::color_same_rgb(preview_bg(0), preview_bg(count() - 1)));
 }

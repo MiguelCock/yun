@@ -2,6 +2,7 @@ module yun::ai_inline_test_helpers;
 
 import raylib6::rl;
 import std::io::path;
+import std::math;
 import yun;
 import yun::ai;
 import yun::ai::http_fake;
@@ -9,7 +10,6 @@ import yun::ai::http_helpers;
 import yun::config;
 import yun::editor;
 import yun::findbar;
-import yun::input;
 import yun::keymap;
 import yun::notify;
 import yun::project;
@@ -261,7 +261,7 @@ fn void inline_env_go_to(InlineEnv* env, usz offset)
 	if (env.project.focused < 0 || env.project.focused >= (int)env.project.cards.len()) return;
 	FileCard* card = &env.project.cards[env.project.focused];
 	if (!card.buffer) return;
-	if (offset > card.buffer.length()) offset = card.buffer.length();
+	offset = math::min(offset, card.buffer.length());
 	card.cursor = offset;
 	card.selection_anchor = offset;
 	usz line = card.buffer.line_of(offset);
@@ -279,17 +279,7 @@ fn String inline_env_buffer(InlineEnv* env, Allocator allocator)
 fn void inline_env_press_key(InlineEnv* env, rl::RLKeyboardKey key, bool ctrl, bool shift, bool alt)
 {
 	(void)env;
-	input::virtual_activate(false);
-	input::InputState previous;
-	previous.reset();
-	input::InputState current;
-	current.reset();
-	if (ctrl) assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-	if (shift) assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
-	if (alt) assert(current.set_key(rl::RLKeyboardKey.LEFT_ALT, true));
-	assert(current.set_key(key, true));
-	input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
-	input::virtual_begin_frame(snapshot);
+	test_support::input_press_key(key, ctrl, shift, alt);
 }
 
 fn bool inline_env_press_tab_accept(InlineEnv* env)

@@ -1,7 +1,8 @@
 module yun::style;
 
 import raylib6::rl;
-import std::io::file;
+import std::core::ascii;
+import std::io::path;
 import std::math;
 import std::math::geometry;
 import yun::card;
@@ -249,16 +250,6 @@ fn void test_card_cover_body_fill_guard() @test
 	assert(card_cover_body_fill_allowed(&frame));
 }
 
-fn bool style_same_rgba(RLColor a, RLColor b)
-{
-	return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
-}
-
-fn bool style_same_rgb(RLColor a, RLColor b)
-{
-	return a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
-}
-
 fn int style_distinct_role_count(RLColor[5] colors)
 {
 	int count = 0;
@@ -416,13 +407,13 @@ fn void test_content_tokens_use_actual_editor_and_markdown_backgrounds() @test
 				RLColor title_bg  = theme::blend(look.title, body_bg);
 				RLColor editor_bg = style_test_editor_bg(base, look, TEST_CARD_STYLES[ci]);
 				RLColor alt_bg    = theme::mix(editor_bg, title_bg, 0.5f);
-				assert(style_same_rgba(t.panel_bg, body_bg));
-				assert(style_same_rgba(t.header_bg, title_bg));
-				assert(style_same_rgba(t.panel_bg_alt, alt_bg));
-				assert(style_same_rgba(t.hover_code_bg, alt_bg));
-				assert(style_same_rgba(t.editor_gutter_bg, theme::mix(editor_bg, title_bg, 0.45f)));
-				assert(style_same_rgba(t.focus_ring, look.focus));
-				assert(style_same_rgba(t.card_focus, look.focus));
+				assert(test_support::color_same_rgba(t.panel_bg, body_bg));
+				assert(test_support::color_same_rgba(t.header_bg, title_bg));
+				assert(test_support::color_same_rgba(t.panel_bg_alt, alt_bg));
+				assert(test_support::color_same_rgba(t.hover_code_bg, alt_bg));
+				assert(test_support::color_same_rgba(t.editor_gutter_bg, theme::mix(editor_bg, title_bg, 0.45f)));
+				assert(test_support::color_same_rgba(t.focus_ring, look.focus));
+				assert(test_support::color_same_rgba(t.card_focus, look.focus));
 				assert(theme::contrast(t.card_dirty, title_bg) >= 3.0f);
 				assert(theme::contrast(t.editor_gutter_text, t.editor_gutter_bg) >= 3.2f);
 				RLColor selection_bg   = theme::blend(t.editor_selection, editor_bg);
@@ -526,13 +517,13 @@ fn void test_content_cursor_and_selection_preserve_official_theme() @test
 				assert(theme::contrast(t.editor_caret, editor_bg) >= 3.0f);
 				if (theme::contrast(base.editor_caret, editor_bg) >= 3.0f)
 				{
-					assert(style_same_rgba(t.editor_caret, base.editor_caret));
+					assert(test_support::color_same_rgba(t.editor_caret, base.editor_caret));
 				}
 				assert(t.editor_selection[3] == base.editor_selection[3]);
 				RLColor base_selection_bg = theme::blend(base.editor_selection, editor_bg);
 				if (theme::contrast(base_selection_bg, editor_bg) >= 1.2f)
 				{
-					assert(style_same_rgba(t.editor_selection, base.editor_selection));
+					assert(test_support::color_same_rgba(t.editor_selection, base.editor_selection));
 				}
 				RLColor selection_bg = theme::blend(t.editor_selection, editor_bg);
 				assert(theme::contrast(selection_bg, editor_bg) >= 1.2f);
@@ -577,9 +568,9 @@ fn void test_content_panel_control_chip_and_ui_tokens_readable() @test
 				assert(theme::contrast(t.separator, t.panel_bg) >= 1.35f);
 				assert(theme::contrast(t.panel_border, t.panel_bg) >= 1.4f);
 				assert(theme::contrast(t.panel_border, t.panel_bg_alt) >= 1.4f);
-				assert(style_same_rgba(t.control_bg, t.panel_field));
-				assert(style_same_rgba(t.findbar_chip, t.chip_bg));
-				assert(style_same_rgba(t.list_selected, t.panel_selected));
+				assert(test_support::color_same_rgba(t.control_bg, t.panel_field));
+				assert(test_support::color_same_rgba(t.findbar_chip, t.chip_bg));
+				assert(test_support::color_same_rgba(t.list_selected, t.panel_selected));
 				RLColor[8] control_bgs = {
 					t.control_bg,
 					t.control_hover,
@@ -622,14 +613,14 @@ fn void test_content_panel_control_chip_and_ui_tokens_readable() @test
 				assert(theme::contrast(t.list_text_disabled, t.control_disabled) >= 3.0f);
 
 				ui::PanelStyle panel = ui::panel_style();
-				assert(style_same_rgba(panel.fill, t.panel_bg));
-				assert(style_same_rgba(panel.header_bg, t.header_bg));
-				assert(style_same_rgba(panel.header_text, t.header_text));
-				assert(style_same_rgba(panel.separator, t.separator));
+				assert(test_support::color_same_rgba(panel.fill, t.panel_bg));
+				assert(test_support::color_same_rgba(panel.header_bg, t.header_bg));
+				assert(test_support::color_same_rgba(panel.header_text, t.header_text));
+				assert(test_support::color_same_rgba(panel.separator, t.separator));
 				assert(theme::contrast(panel.header_text, panel.header_bg) >= 4.5f);
 
 				ui::TextFieldStyle field = ui::text_field_style();
-				assert(style_same_rgba(field.bg, t.control_bg));
+				assert(test_support::color_same_rgba(field.bg, t.control_bg));
 				assert(theme::contrast(field.text, field.bg) >= 4.5f);
 				assert(theme::contrast(field.placeholder, field.bg) >= 3.2f);
 				assert(theme::contrast(field.placeholder, t.control_disabled) >= 3.2f);
@@ -679,24 +670,27 @@ fn void test_language_accents_apply_to_document_config_and_code_roles() @test
 			RLColor js_lang  = skin::language_color("config.json");
 			RLColor c3_lang  = skin::language_color("src/main.c3");
 
-			assert(style_same_rgba(
+			assert(test_support::color_same_rgba(
 				card::role_base_color(card::FileRole.DOCUMENT, "README.md", md_lang, true),
 				md_lang
 			));
-			assert(style_same_rgba(
+			assert(test_support::color_same_rgba(
 				card::role_base_color(card::FileRole.DOCUMENT, "notes.txt", md_lang, true),
 				look.role_document
 			));
-			assert(style_same_rgba(
+			assert(test_support::color_same_rgba(
 				card::role_base_color(card::FileRole.CONFIG, "config.json", js_lang, true),
 				js_lang
 			));
-			assert(style_same_rgba(
+			assert(test_support::color_same_rgba(
 				card::role_base_color(card::FileRole.CONFIG, ".env", js_lang, true),
 				look.role_config
 			));
-			assert(style_same_rgba(card::role_base_color(card::FileRole.CODE, "src/main.c3", c3_lang, true), c3_lang));
-			assert(style_same_rgba(
+			assert(test_support::color_same_rgba(
+				card::role_base_color(card::FileRole.CODE, "src/main.c3", c3_lang, true),
+				c3_lang
+			));
+			assert(test_support::color_same_rgba(
 				card::role_base_color(card::FileRole.CODE, "src/main.c3", fallback, false),
 				fallback
 			));
@@ -716,23 +710,18 @@ fn void test_language_accents_apply_to_document_config_and_code_roles() @test
 			}
 			RLColor doc_md  = card::role_color_on(card::FileRole.DOCUMENT, "README.md", md_lang, true, title_bg);
 			RLColor doc_txt = card::role_color_on(card::FileRole.DOCUMENT, "notes.txt", md_lang, true, title_bg);
-			assert(!style_same_rgb(doc_md, doc_txt));
+			assert(!test_support::color_same_rgb(doc_md, doc_txt));
 			RLColor conf_json = card::role_color_on(card::FileRole.CONFIG, "config.json", js_lang, true, title_bg);
 			RLColor conf_env  = card::role_color_on(card::FileRole.CONFIG, ".env", js_lang, true, title_bg);
-			assert(!style_same_rgb(conf_json, conf_env));
+			assert(!test_support::color_same_rgb(conf_json, conf_env));
 			end_card_theme();
 		}
 	};
 }
 
-fn bool style_scan_is_digit(char c)
-{
-	return c >= '0' && c <= '9';
-}
-
 fn usz style_scan_skip_space(String line, usz index)
 {
-	while (index < line.len && (line[index] == ' ' || line[index] == '\t')) index++;
+	while (index < line.len && ascii::is_blank(line[index])) index++;
 	return index;
 }
 
@@ -747,7 +736,7 @@ fn bool style_scan_line_has_rgb_literal(String line)
 		{
 			j = style_scan_skip_space(line, j);
 			usz start = j;
-			while (j < line.len && style_scan_is_digit(line[j])) j++;
+			while (j < line.len && ascii::is_digit(line[j])) j++;
 			if (j == start || (j < line.len && (line[j] == '.' || line[j] == 'f' || line[j] == '_')))
 			{
 				valid = false;
@@ -770,7 +759,7 @@ fn bool style_scan_line_has_rgb_literal(String line)
 		{
 			j = style_scan_skip_space(line, j + 1);
 			usz start = j;
-			while (j < line.len && style_scan_is_digit(line[j])) j++;
+			while (j < line.len && ascii::is_digit(line[j])) j++;
 			if (j == start) continue;
 			j = style_scan_skip_space(line, j);
 		}
@@ -904,13 +893,8 @@ fn void test_style_files_have_no_hardcoded_rgb_literals() @test
 	{
 		for (usz fi = 0; fi < STYLE_RGB_AUDIT_FILES.len; fi++)
 		{
-			String path  = STYLE_RGB_AUDIT_FILES[fi];
-			char[]? data = file::load(tmem, path);
-			if (catch err = data)
-			{
-				test_support::fail(string::format(tmem, "test setup: could not read %s", path));
-				return;
-			}
+			String path    = STYLE_RGB_AUDIT_FILES[fi];
+			char[] data    = test_support::read_file(tmem, (Path)path);
 			String source  = (String)data;
 			usz line_start = 0;
 			int line_no    = 1;
