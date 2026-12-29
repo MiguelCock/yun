@@ -88,10 +88,6 @@
       "max_lines": 830,
       "reason": "pending split (#573)"
     },
-    "src/git/diff_view.c3": {
-      "max_lines": 973,
-      "reason": "pending split (#573)"
-    },
     "src/git/state.c3": {
       "max_lines": 1119,
       "reason": "pending split (#573)"
