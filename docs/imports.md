@@ -32,7 +32,8 @@ above cards. Arrow endpoints use closed-card effective bounds.
    `src/imports/index.c3`; scanning, pumping, rescanning, and debounced edits
    live in `src/imports/scan.c3`; settings and shared import types live in
    `src/imports/imports.c3`. Cache persistence lives in `src/imports/cache.c3`;
-   arrow routing, hit-testing, and drawing live in `src/imports/draw.c3`.
+   arrow routing and route caching live in `src/imports/route.c3`; arrow
+   hit-testing and drawing live in `src/imports/draw.c3`.
 3. Shared `push_if`/`try_root`/`try_base` helpers lexically normalize candidate
    paths (folded `.`/`..` and repeated separators) before map lookup, and
    package-directory languages enumerate the target directory's files via
