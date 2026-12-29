@@ -1661,7 +1661,7 @@ Not implemented yet (remaining follow-ups):
   exit-code errors; the test reports an explicit `[SKIP]` on Windows. All tests
   run without network or real credentials (only isolated test env vars and fake
   curl scripts are used).
-- `test/ai_config_test.c3` (#571): runtime config resolution overrides/defaults/
+- `test/ai_config_test.c3` and its `test/ai_config_test_*.c3` slices (#571): runtime config resolution overrides/defaults/
   validation (provider/model/agent/capabilities/context/privacy/permissions),
   env-var secret lookup and missing-secret reporting without value leakage,
   disabled lazy service lifecycle and tracking-allocator assertions (zero
