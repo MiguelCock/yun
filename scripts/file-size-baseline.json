@@ -52,10 +52,6 @@
       "max_lines": 1675,
       "reason": "declarative SETTINGS table; helper split pending"
     },
-    "src/settings_panel/settings_panel.c3": {
-      "max_lines": 2954,
-      "reason": "pending split (#573)"
-    },
     "test/ai_acp_test.c3": {
       "max_lines": 2319,
       "reason": "pending split (#573)"
