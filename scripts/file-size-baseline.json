@@ -180,10 +180,6 @@
       "max_lines": 2303,
       "reason": "pending split (#573)"
     },
-    "test/editor_test.c3": {
-      "max_lines": 1952,
-      "reason": "pending split (#573)"
-    },
     "test/highlight_test.c3": {
       "max_lines": 1308,
       "reason": "pending split (#573)"
