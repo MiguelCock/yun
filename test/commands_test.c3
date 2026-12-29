@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 155);
+	assert(command_count() == 156);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -175,6 +175,9 @@ fn void test_command_from_name()
 	assert(command_from_name("fold_all") == (int)CommandId.FOLD_ALL);
 	assert(command_from_name("unfold_all") == (int)CommandId.UNFOLD_ALL);
 	assert(command_from_name("quit") == (int)CommandId.QUIT);
+	assert(command_from_name("check_for_updates") == (int)CommandId.CHECK_FOR_UPDATES);
+	assert(command_def(CommandId.CHECK_FOR_UPDATES).label.compare_to("Check for Updates") == 0);
+	assert(command_enabled(CommandId.CHECK_FOR_UPDATES, false, false));
 	assert(command_from_name("nope") == -1);
 }
 

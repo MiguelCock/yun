@@ -314,6 +314,8 @@ fn String command_name(CommandId id)
 			return "ai_quick_add_tests";
 		case CommandId.AI_QUICK_DOCUMENT:
 			return "ai_quick_document";
+		case CommandId.CHECK_FOR_UPDATES:
+			return "check_for_updates";
 	}
 }
 

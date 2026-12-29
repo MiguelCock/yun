@@ -252,5 +252,7 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.AI_STOP:
 		case CommandId.AI_NEW_SESSION:
 			return true;
+		case CommandId.CHECK_FOR_UPDATES:
+			return true;
 	}
 }

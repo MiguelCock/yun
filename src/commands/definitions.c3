@@ -184,6 +184,7 @@ enum CommandId
 	AI_QUICK_REFACTOR,
 	AI_QUICK_ADD_TESTS,
 	AI_QUICK_DOCUMENT,
+	CHECK_FOR_UPDATES,
 }
 
 struct CommandDef
@@ -1485,6 +1486,14 @@ const CommandDef[] COMMAND_DEFS = {
 		.shortcut = "",
 		.in_top_bar = false,
 		.contexts = CTX_EDIT,
+	},
+	{
+		.id = CommandId.CHECK_FOR_UPDATES,
+		.description = "Ask GitHub Releases whether a newer Yun version is available.",
+		.label = "Check for Updates",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_GLOBAL,
 	},
 };
 

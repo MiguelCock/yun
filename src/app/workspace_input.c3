@@ -8,6 +8,7 @@ import yun::editor;
 import yun::input;
 import yun::project;
 import yun::topbar;
+import yun::update;
 
 <* Dispatches workspace mouse, keyboard, mode, and panel focus input inline. *>
 macro void @workspace_input(s)
@@ -21,6 +22,18 @@ macro void @workspace_input(s)
 	}
 	s.mouse = input::mouse_position();
 	s.world = s.canvas.screen_to_world(s.mouse);
+	bool over_update = update::notice_contains(&s.config, s.font, s.mouse);
+	if (over_update && input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+	{
+		update::NoticeAction action = update::notice_click(&s.config, s.font, s.mouse);
+		if (action == update::NoticeAction.OPEN_RELEASE)
+		{
+			if (!s.update_check.open_url(s.config.update_release_url))
+			{
+				s.notifier.push("Could not open browser");
+			}
+		}
+	}
 	s.explorer.update_input(&s.app, s.mouse, s.frame_now);
 	bool over_explorer    = s.explorer.contains_screen(s.mouse);
 	bool over_connections = s.connections.contains_screen(s.mouse);
@@ -126,7 +139,7 @@ macro void @workspace_input(s)
 	}
 	s.over_top = s.diff_view.open || topbar::contains_screen(
 		s.mouse
-	) || over_explorer || over_connections || over_console || over_git || over_ai;
+	) || over_update || over_explorer || over_connections || over_console || over_git || over_ai;
 	bool has_buffer = has_focused_buffer(&s.project);
 
 	if (s.ui_mode == UiMode.CONSOLE && input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_console)

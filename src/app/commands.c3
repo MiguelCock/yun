@@ -23,6 +23,7 @@ import yun::project;
 import yun::settings;
 import yun::theme;
 import yun::topbar;
+import yun::update;
 import yun::vim;
 import yun::vim_command;
 
@@ -898,6 +899,22 @@ fn void run_command(commands::CommandId id, App* app)
 		case commands::CommandId.AI_QUICK_ADD_TESTS:
 		case commands::CommandId.AI_QUICK_DOCUMENT:
 			run_ai_command(id, app);
+			return;
+		case commands::CommandId.CHECK_FOR_UPDATES:
+			switch (app.update.request_manual(app.config, update::now_seconds()))
+			{
+				case update::UpdateManualResult.STARTED:
+					app.notifier.push("Checking for updates...");
+				case update::UpdateManualResult.DISABLED:
+					app.notifier.push("Update checks are disabled in Settings");
+				case update::UpdateManualResult.BUSY:
+					app.notifier.push("Update check already in progress");
+				case update::UpdateManualResult.FAILED:
+					{
+						String error = app.update.error();
+						app.notifier.push(error.len > 0 ? error : "Update check failed");
+					}
+			}
 			return;
 		case commands::CommandId.NEW_FILE:
 			{

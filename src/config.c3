@@ -54,6 +54,12 @@ struct Config
 	List{RunProfile} run_profiles;
 	List{String} warnings;
 	bool lsp_enabled;
+	bool global_config_loaded;
+	long update_last_check;
+	int update_failures;
+	String update_available_version;
+	String update_release_url;
+	String update_dismissed_version;
 }
 
 fn void Config.init(&self, Allocator allocator)
@@ -66,6 +72,12 @@ fn void Config.init(&self, Allocator allocator)
 	self.run_profiles.init(allocator);
 	self.warnings.init(allocator);
 	self.lsp_enabled = true;
+	self.global_config_loaded = false;
+	self.update_last_check = 0;
+	self.update_failures = 0;
+	self.update_available_version = "";
+	self.update_release_url = "";
+	self.update_dismissed_version = "";
 }
 
 fn void Config.destroy(&self)
@@ -75,6 +87,7 @@ fn void Config.destroy(&self)
 	self.free_lsp();
 	self.free_run_profiles();
 	self.free_warnings();
+	self.free_update_strings();
 	self.keymap_global.free();
 	self.keymap_project.free();
 	self.lsp.free();
@@ -139,6 +152,55 @@ fn void Config.free_warnings(&self)
 	self.warnings.clear();
 }
 
+fn void Config.free_update_strings(&self)
+{
+	if (self.update_available_version.len > 0)
+	{
+		self.update_available_version.free(self.allocator);
+	}
+	if (self.update_release_url.len > 0)
+	{
+		self.update_release_url.free(self.allocator);
+	}
+	if (self.update_dismissed_version.len > 0)
+	{
+		self.update_dismissed_version.free(self.allocator);
+	}
+	self.update_available_version = "";
+	self.update_release_url = "";
+	self.update_dismissed_version = "";
+}
+
+fn void Config.clear_update_state(&self)
+{
+	self.free_update_strings();
+	self.update_last_check = 0;
+	self.update_failures = 0;
+}
+
+fn void Config.set_update_available(&self, String version, String url)
+{
+	if (self.update_available_version.len > 0)
+	{
+		self.update_available_version.free(self.allocator);
+	}
+	if (self.update_release_url.len > 0)
+	{
+		self.update_release_url.free(self.allocator);
+	}
+	self.update_available_version = version.len > 0 ? version.copy(self.allocator) : "";
+	self.update_release_url = url.len > 0 ? url.copy(self.allocator) : "";
+}
+
+fn void Config.set_update_dismissed(&self, String version)
+{
+	if (self.update_dismissed_version.len > 0)
+	{
+		self.update_dismissed_version.free(self.allocator);
+	}
+	self.update_dismissed_version = version.len > 0 ? version.copy(self.allocator) : "";
+}
+
 fn void Config.reset(&self)
 {
 	self.settings.reset();
@@ -146,6 +208,8 @@ fn void Config.reset(&self)
 	self.free_lsp();
 	self.free_run_profiles();
 	self.free_warnings();
+	self.clear_update_state();
+	self.global_config_loaded = false;
 }
 
 fn void Config.add_warning(&self, String message)
@@ -377,6 +441,100 @@ fn void Config.apply_run(&self, Object* map)
 	};
 }
 
+fn void Config.apply_updates(&self, Object* value)
+{
+	if (!value.is_map())
+	{
+		self.add_warning("Config \"updates\" must be an object");
+		return;
+	}
+	value.@each_entry(; String key, Object* entry)
+	{
+		if (key.compare_to("last_update_check") == 0)
+		{
+			if (!entry.is_int())
+			{
+				self.add_warning("Config \"updates.last_update_check\" must be an integer");
+			}
+			else
+			{
+				long parsed = (long)entry.i;
+				self.update_last_check = parsed > 0 ? parsed : 0;
+			}
+		}
+		else if (key.compare_to("failures") == 0)
+		{
+			if (!entry.is_int())
+			{
+				self.add_warning("Config \"updates.failures\" must be an integer");
+			}
+			else
+			{
+				long parsed  = (long)entry.i;
+				int failures = (int)parsed;
+				if (failures < 0) failures = 0;
+				if (failures > 3) failures = 3;
+				self.update_failures = failures;
+			}
+		}
+		else if (key.compare_to("available_version") == 0)
+		{
+			if (!entry.is_string())
+			{
+				self.add_warning("Config \"updates.available_version\" must be a string");
+			}
+			else
+			{
+				String parsed = entry.s;
+				if (parsed.len == 0)
+				{
+					self.set_update_available("", "");
+				}
+				else
+				{
+					String url = self.update_release_url.len > 0 ? self.update_release_url.copy(self.allocator) : "";
+					self.set_update_available(parsed, url);
+					if (url.len > 0) url.free(self.allocator);
+				}
+			}
+		}
+		else if (key.compare_to("release_url") == 0)
+		{
+			if (!entry.is_string())
+			{
+				self.add_warning("Config \"updates.release_url\" must be a string");
+			}
+			else
+			{
+				String parsed  = entry.s;
+				String version = self.update_available_version.len > 0
+					? self.update_available_version.copy(self.allocator)
+					: "";
+				self.set_update_available(version, parsed);
+				if (version.len > 0) version.free(self.allocator);
+			}
+		}
+		else if (key.compare_to("dismissed_version") == 0)
+		{
+			if (!entry.is_string())
+			{
+				self.add_warning("Config \"updates.dismissed_version\" must be a string");
+			}
+			else
+			{
+				self.set_update_dismissed(entry.s);
+			}
+		}
+		else
+		{
+			@pool()
+			{
+				self.add_warning(string::format(tmem, "Unknown config key: updates.%s", key));
+			};
+		}
+	};
+}
+
 fn void Config.apply_object(&self, Object* obj, String base, settings::SettingLayer layer)
 {
 	if (!obj.is_map())
@@ -389,10 +547,23 @@ fn void Config.apply_object(&self, Object* obj, String base, settings::SettingLa
 	{
 		bool handled = key.compare_to(
 			"keymap"
-		) == 0 || key.compare_to("lsp") == 0 || key.compare_to("run") == 0 || key.compare_to("skin") == 0;
+		) == 0 || key.compare_to(
+			"lsp"
+		) == 0 || key.compare_to("run") == 0 || key.compare_to("skin") == 0 || key.compare_to("updates") == 0;
 		if (key.compare_to("skin") == 0)
 		{
 			skin::apply_object(value, base, layer);
+		}
+		if (key.compare_to("updates") == 0)
+		{
+			if (layer == settings::SettingLayer.PROJECT)
+			{
+				self.add_warning("Config \"updates\" is global-only; project values were ignored");
+			}
+			else
+			{
+				self.apply_updates(value);
+			}
 		}
 		if (!handled && settings::is_section(key))
 		{
@@ -582,6 +753,7 @@ fn bool Config.ensure_defaults(&self, Path dir, Path file)
 
 fn void Config.load_global(&self)
 {
+	self.global_config_loaded = true;
 	@pool()
 	{
 		Path? config_dir = env::get_config_dir(tmem);
@@ -701,6 +873,52 @@ fn bool write_config_file(Path path, String content)
 	return true;
 }
 
+fn bool Config.has_update_state(&self)
+{
+	return self.update_last_check > 0 || self.update_failures > 0 || self.update_available_version.len > 0
+		|| self.update_release_url.len > 0
+		|| self.update_dismissed_version.len > 0;
+}
+
+fn void Config.write_update_state(&self, DString* out)
+{
+	out.append_string(",\n  \"updates\": {\n");
+	bool first = true;
+	if (self.update_last_check > 0)
+	{
+		(void)out.appendf("    \"last_update_check\": %d", self.update_last_check);
+		first = false;
+	}
+	if (self.update_failures > 0)
+	{
+		if (!first) out.append_string(",\n");
+		(void)out.appendf("    \"failures\": %d", self.update_failures);
+		first = false;
+	}
+	if (self.update_available_version.len > 0)
+	{
+		if (!first) out.append_string(",\n");
+		out.append_string("    \"available_version\": ");
+		append_json_string(out, self.update_available_version);
+		first = false;
+	}
+	if (self.update_release_url.len > 0)
+	{
+		if (!first) out.append_string(",\n");
+		out.append_string("    \"release_url\": ");
+		append_json_string(out, self.update_release_url);
+		first = false;
+	}
+	if (self.update_dismissed_version.len > 0)
+	{
+		if (!first) out.append_string(",\n");
+		out.append_string("    \"dismissed_version\": ");
+		append_json_string(out, self.update_dismissed_version);
+		first = false;
+	}
+	out.append_string("\n  }");
+}
+
 fn bool Config.save_path(&self, Path path, settings::SettingLayer scope)
 {
 	bool ok = false;
@@ -756,6 +974,10 @@ fn bool Config.save_path(&self, Path path, settings::SettingLayer scope)
 		{
 			out.append_string(",\n  \"skin\": ");
 			skin::write_json(&out, scope);
+		}
+		if (scope == settings::SettingLayer.GLOBAL && self.has_update_state())
+		{
+			self.write_update_state(&out);
 		}
 		out.append_string("\n}\n");
 		ok = write_config_file(path, out.str_view());

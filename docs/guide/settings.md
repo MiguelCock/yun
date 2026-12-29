@@ -27,13 +27,27 @@ built-in defaults < global config < project config
 
 Unknown keys warn and are ignored. Changes in the Settings panel apply live.
 `Tab` switches the global/project scope; `Del` resets the selected value.
-Sensitive sections marked global-only (currently the entire `ai` section) are
-never applied from project config and always save to the global layer.
+Global-only settings and sections (currently the entire `ai` section and
+`app.updates_enabled`) are never applied from project config and always save to
+the global layer.
+
+Update checks are opt-in through `app.updates_enabled` (default `false`).
+When enabled, Yun asks the GitHub Releases API for the latest release in the
+background, compares it with the running version using semver, and shows a
+dismissible notice with a **Release notes** link when a newer version exists.
+Checks are throttled to once per 24 hours and back off for 1 hour, 6 hours,
+then 24 hours after failures. Yun never downloads or installs updates
+automatically. The global `updates` object in `config.json` stores
+`last_update_check`, `failures`, `available_version`, `release_url`, and
+`dismissed_version`; it is omitted from project config. The **Check for
+Updates** command runs an explicit check when update checks are enabled and
+the system `curl` executable is required for network access.
 
 ## Common sections
 
 - `app` — theme, UI font/scale, corner radius, icon themes, top-bar position,
-  animations, external reload, sleep-editors, submodule scanning.
+  animations, external reload, sleep-editors, submodule scanning, and opt-in
+  update checks (`updates_enabled`, global-only).
 - `editor` — font size/family, line height, padding, indentation, auto-indent,
   auto-closing pairs, caret blink, scroll margins, wheel lines, line numbers,
   Vim mode, autosave, undo budget, large-file highlighting limit.

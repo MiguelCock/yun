@@ -186,6 +186,7 @@ expected=(
 	theme-dropdown
 	far-zoom-icons
 	editing-ring-clip
+	update-notice
 )
 
 for name in "${expected[@]}"; do

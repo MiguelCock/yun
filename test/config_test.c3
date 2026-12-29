@@ -1,5 +1,6 @@
 module yun::config @test;
 
+import std::io::file;
 import std::io::path;
 import std::math;
 import yun::commands;
@@ -190,6 +191,71 @@ fn void test_save_load_roundtrip()
 
 		c.destroy();
 		loaded.destroy();
+	};
+}
+
+fn void test_update_state_roundtrip()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-updates");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path file = tmp.child(tmem, "config.json");
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		c.settings.set_bool(settings::SettingId.APP_UPDATES_ENABLED, true, settings::SettingLayer.GLOBAL);
+		c.update_last_check = 1735689600;
+		c.update_failures = 2;
+		c.set_update_available("v0.8.0", "https://github.com/MiguelCock/yun/releases/tag/v0.8.0");
+		c.set_update_dismissed("v0.7.0");
+		assert(c.save_path(file, settings::SettingLayer.GLOBAL));
+		assert(c.warnings.len() == 0);
+
+		Config loaded;
+		loaded.init(tmem);
+		assert(loaded.load_path(file, "", settings::SettingLayer.GLOBAL));
+		assert(loaded.warnings.len() == 0);
+		assert(loaded.settings.get_bool(settings::SettingId.APP_UPDATES_ENABLED));
+		assert(loaded.update_last_check == 1735689600);
+		assert(loaded.update_failures == 2);
+		assert(loaded.update_available_version.compare_to("v0.8.0") == 0);
+		assert(loaded.update_release_url.compare_to("https://github.com/MiguelCock/yun/releases/tag/v0.8.0") == 0);
+		assert(loaded.update_dismissed_version.compare_to("v0.7.0") == 0);
+
+		c.destroy();
+		loaded.destroy();
+	};
+}
+
+fn void test_update_state_project_save_omitted()
+{
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "config-updates-project");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path path = tmp.child(tmem, "config.json");
+
+		Config c;
+		c.init(tmem);
+		c.reset();
+		c.update_last_check = 1735689600;
+		c.set_update_available("v0.8.0", "https://github.com/MiguelCock/yun/releases/tag/v0.8.0");
+		assert(c.save_path(path, settings::SettingLayer.PROJECT));
+		char[]? data = file::load(tmem, path);
+		if (catch err = data)
+		{
+			assert(false);
+		}
+		else
+		{
+			String text = (String)data;
+			assert(!text.contains("updates"));
+			assert(!text.contains("v0.8.0"));
+		}
+
+		c.destroy();
 	};
 }
 

@@ -45,6 +45,18 @@ next to it. Set `YUN_DEBUG_UI=1` to see the paths it tries.
 - Very large projects remain an active performance area; include the `F3`
   numbers and project size in an issue.
 
+## Update checks
+
+- Update checks are off until **Check for updates** is enabled in Settings
+  (`app.updates_enabled`, global-only). Yun never downloads or installs
+  releases automatically.
+- The check requires the `curl` executable on `PATH` and respects `curl`'s
+  proxy and CA settings. Offline, rate-limited, or missing-`curl` failures are
+  non-fatal and back off for 1 hour, 6 hours, then 24 hours.
+- **Check for Updates** in the command palette reports an explicit result;
+  the opt-in startup check only shows a dismissible notice when a newer stable
+  release exists. Use the notice's **Dismiss** button to hide that version.
+
 ## A file changed on disk
 
 Yun watches open buffers and asks whether to reload or keep your version. This is
