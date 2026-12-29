@@ -19,7 +19,7 @@ fn bool ai_error_ci_has_any(String text, String[] needles)
 {
 	for (usz i = 0; i < needles.len; i++)
 	{
-		if (ai_redact_ci_contains(text, needles[i])) return true;
+		if (ai_ci_contains(text, needles[i])) return true;
 	}
 	return false;
 }
@@ -152,18 +152,18 @@ fn void ai_provider_classify_error(
 	bool quota         = ai_error_ci_has_any(
 		type_text,
 		QUOTA_TYPES
-	) || ai_error_ci_has_any(code_text, QUOTA_TYPES) || ai_redact_ci_contains(type_text, "insufficient_quota");
+	) || ai_error_ci_has_any(code_text, QUOTA_TYPES) || ai_ci_contains(type_text, "insufficient_quota");
 	bool auth          = ai_error_ci_has_any(
 		type_text,
 		AUTH_TYPES
 	) || ai_error_ci_has_any(
 		code_text,
 		AUTH_TYPES
-	) || ai_redact_ci_equals(status_text, "unauthenticated") || ai_redact_ci_equals(status_text, "permission_denied");
+	) || ai_ci_equals(status_text, "unauthenticated") || ai_ci_equals(status_text, "permission_denied");
 	bool rate          = ai_error_ci_has_any(
 		type_text,
 		RATE_TYPES
-	) || ai_error_ci_has_any(code_text, RATE_TYPES) || ai_redact_ci_equals(status_text, "resource_exhausted");
+	) || ai_error_ci_has_any(code_text, RATE_TYPES) || ai_ci_equals(status_text, "resource_exhausted");
 
 	if (effective_status == 401 || effective_status == 403)
 	{
@@ -193,7 +193,7 @@ fn void ai_provider_classify_error(
 	else if (ai_error_ci_has_any(
 		type_text,
 		TIMEOUT_TYPES
-	) || ai_error_ci_has_any(code_text, TIMEOUT_TYPES) || ai_redact_ci_equals(status_text, "deadline_exceeded"))
+	) || ai_error_ci_has_any(code_text, TIMEOUT_TYPES) || ai_ci_equals(status_text, "deadline_exceeded"))
 	{
 		kind = AiErrorKind.TIMEOUT;
 		retryable = true;
@@ -204,7 +204,7 @@ fn void ai_provider_classify_error(
 	) || ai_error_ci_has_any(
 		code_text,
 		SERVER_TYPES
-	) || ai_redact_ci_equals(status_text, "unavailable") || ai_redact_ci_equals(status_text, "internal"))
+	) || ai_ci_equals(status_text, "unavailable") || ai_ci_equals(status_text, "internal"))
 	{
 		if (effective_status != 401 && effective_status != 403)
 		{
@@ -223,10 +223,7 @@ fn void ai_provider_classify_error(
 	) || ai_error_ci_has_any(
 		code_text,
 		INVALID_TYPES
-	) || ai_redact_ci_equals(
-		status_text,
-		"invalid_argument"
-	) || ai_redact_ci_equals(status_text, "failed_precondition"))
+	) || ai_ci_equals(status_text, "invalid_argument") || ai_ci_equals(status_text, "failed_precondition"))
 	{
 		kind = AiErrorKind.PROTOCOL;
 		retryable = false;
@@ -234,7 +231,7 @@ fn void ai_provider_classify_error(
 	else if (ai_error_ci_has_any(
 		type_text,
 		NOT_FOUND_TYPES
-	) || ai_error_ci_has_any(code_text, NOT_FOUND_TYPES) || ai_redact_ci_equals(status_text, "not_found"))
+	) || ai_error_ci_has_any(code_text, NOT_FOUND_TYPES) || ai_ci_equals(status_text, "not_found"))
 	{
 		kind = AiErrorKind.UNSUPPORTED;
 		retryable = false;

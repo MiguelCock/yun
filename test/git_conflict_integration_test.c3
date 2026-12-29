@@ -22,11 +22,8 @@ fn void test_conflict_resolution_integration()
 	String[] merge = { "git", "-C", root, "merge", "other" };
 	assert(!test_support::command_ok(merge));
 
-	test_support::reset_git();
+	git_test_helpers::init_fast_git_state();
 	defer test_support::reset_git();
-	GitSettings fast = settings();
-	fast.debounce_ms = 0;
-	set_settings(fast);
 
 	State state;
 	state.init(mem);

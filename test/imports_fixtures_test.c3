@@ -214,7 +214,7 @@ fn void assert_resolution_case(ImportResolveCase c)
 			(void)dir.write_text(tmem, file.path, file.content);
 		}
 		String root        = (String)dir.path;
-		String source_path = string::format(tmem, "%s/%s", root, c.source);
+		String source_path = (String)dir.child(tmem, c.source);
 		String text        = (String)test_support::read_file(tmem, (Path)source_path);
 		TSParser* parser   = import_parser_for(c.lang);
 		TSQuery* query     = import_query_for(c.lang);
@@ -277,7 +277,7 @@ fn void assert_resolution_case(ImportResolveCase c)
 				== c.targets.len, "%s -> %s expected %d targets, got %d", c.source, c.specifier, (long)c.targets.len, (long)targets.len());
 			for (usz e = 0; e < c.targets.len; e++)
 			{
-				String want  = string::format(tmem, "%s/%s", root, c.targets[e]);
+				String want  = (String)dir.child(tmem, c.targets[e]);
 				bool matched = false;
 				for (sz t = 0; t < targets.len(); t++)
 				{

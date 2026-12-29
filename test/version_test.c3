@@ -2,19 +2,14 @@ module yun::version @test;
 
 import std::collections::object;
 import std::encoding::json;
-import std::io::file;
+import std::io::path;
 import yun::test_support;
 
 fn void test_app_version_matches_project_json()
 {
 	@pool()
 	{
-		char[]? data = file::load(tmem, "project.json");
-		if (catch err = data)
-		{
-			test_support::fail("test setup: could not read project.json");
-			return;
-		}
+		char[] data     = test_support::read_file(tmem, (Path)"project.json");
 		Object*? parsed = json::parse(tmem, (String)data);
 		if (catch err = parsed)
 		{

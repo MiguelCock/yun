@@ -52,11 +52,10 @@ fn usz find_in_line(String line, String query, bool case_sensitive, bool whole_w
 
 fn String preview_of(Allocator allocator, String line)
 {
-	usz start = 0;
-	while (start < line.len && (line[start] == ' ' || line[start] == '\t')) start++;
-	usz end = line.len;
-	if (end - start > (usz)g_search_settings.preview_length) end = start + (usz)g_search_settings.preview_length;
-	return line[start:end - start].copy(allocator);
+	String trimmed = line.trim_left(" \t");
+	usz limit      = (usz)g_search_settings.preview_length;
+	usz len        = trimmed.len > limit ? limit : trimmed.len;
+	return trimmed[0:len].copy(allocator);
 }
 
 fn void scan_content(

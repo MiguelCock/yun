@@ -108,16 +108,16 @@ fn void FileCard.draw(
 		self.open,
 		focused,
 		selected,
-		rect_has_point(r, mouse_world),
+		ui::pointer_in(r, mouse_world),
 		(int)role,
 		look,
 		plan
 	);
 	draw_card_frame_plan(&frame, look, plan);
 	Theme* base             = theme::base();
-	RLColor body_bg         = theme::blend(look.body, base.window_bg);
-	RLColor title_bg        = theme::blend(look.title, body_bg);
-	RLColor cover_bg        = theme::blend(look.cover_bg, body_bg);
+	RLColor body_bg         = style::style_card_body_bg(base, look.body);
+	RLColor title_bg        = style::style_card_title_bg(base, look.body, look.title);
+	RLColor cover_bg        = style::style_card_cover_bg(base, look.body, look.cover_bg);
 	bool language_enabled   = skin::language_colors();
 	RLColor language_accent = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
 	RLColor title_accent = card_title_accent(
@@ -202,7 +202,7 @@ fn void FileCard.draw(
 	bool pressed = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	if (layout.preview_visible)
 	{
-		bool hovered = rect_has_point(layout.preview, mouse_world);
+		bool hovered = ui::pointer_in(layout.preview, mouse_world);
 		draw_title_button(layout.preview, icons::IconKind.PREVIEW, self.preview, hovered, hovered && pressed, zoom);
 	}
 	if (layout.dirty_visible)
@@ -234,7 +234,7 @@ fn void FileCard.draw(
 	}
 	if (layout.maximize_visible)
 	{
-		bool maximize_hovered = rect_has_point(layout.maximize, mouse_world);
+		bool maximize_hovered = ui::pointer_in(layout.maximize, mouse_world);
 		draw_title_button(
 			layout.maximize,
 			focus_mode ? icons::IconKind.RESTORE : icons::IconKind.MAXIMIZE,
@@ -246,7 +246,7 @@ fn void FileCard.draw(
 	}
 	if (layout.minimize_visible)
 	{
-		bool minimize_hovered = rect_has_point(layout.minimize, mouse_world);
+		bool minimize_hovered = ui::pointer_in(layout.minimize, mouse_world);
 		draw_title_button(
 			layout.minimize,
 			self.open ? icons::IconKind.CHEVRON_DOWN : icons::IconKind.CHEVRON_RIGHT,
@@ -270,8 +270,8 @@ fn void FileCard.draw_lod(&self, float zoom, bool selected)
 	draw_card_frame_plan(&frame, look, plan);
 	style::card_fold_overlay(&frame);
 	Theme* base             = theme::base();
-	RLColor body_bg         = theme::blend(look.body, base.window_bg);
-	RLColor title_bg        = theme::blend(look.title, body_bg);
+	RLColor body_bg         = style::style_card_body_bg(base, look.body);
+	RLColor title_bg        = style::style_card_title_bg(base, look.body, look.title);
 	bool language_enabled   = skin::language_colors();
 	RLColor language_accent = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
 	RLColor body_accent = card_title_accent(
@@ -298,8 +298,8 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	git::GitEntry* git_entry = git::status_entry(git_status, (String)self.path);
 	CardTitleLayout layout   = self.title_layout(font, git_entry, false, zoom);
 	Theme* base              = theme::base();
-	RLColor body_bg          = theme::blend(look.body, base.window_bg);
-	RLColor title_bg         = theme::blend(look.title, body_bg);
+	RLColor body_bg          = style::style_card_body_bg(base, look.body);
+	RLColor title_bg         = style::style_card_title_bg(base, look.body, look.title);
 	bool language_enabled    = skin::language_colors();
 	RLColor language_accent  = language_enabled ? skin::language_color((String)self.path) : theme::current().icon_tint;
 	RLColor title_accent = card_title_accent(

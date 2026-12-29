@@ -93,9 +93,7 @@ fn bool ai_proposal_parse_edit_item(
 		*out_path = "";
 		return false;
 	}
-	if (ai_proposal_text_has_nul(
-		old_text
-	) || ai_proposal_text_has_nul(new_text) || new_text.len > AI_PROPOSAL_MAX_FILE_BYTES)
+	if (old_text.contains_char('\0') || new_text.contains_char('\0') || new_text.len > AI_PROPOSAL_MAX_FILE_BYTES)
 	{
 		*out_error = "proposal edit text is invalid or too large".copy(allocator);
 		out_path.free(allocator);
@@ -158,7 +156,7 @@ fn bool ai_proposal_parse_file_object(
 	}
 	if (has_content)
 	{
-		if (ai_proposal_text_has_nul(content) || content.len > AI_PROPOSAL_MAX_FILE_BYTES)
+		if (content.contains_char('\0') || content.len > AI_PROPOSAL_MAX_FILE_BYTES)
 		{
 			draft.destroy(allocator);
 			*out_error = "proposal file content is invalid or too large".copy(allocator);
@@ -169,7 +167,7 @@ fn bool ai_proposal_parse_file_object(
 	}
 	else if (has_patch)
 	{
-		if (ai_proposal_text_has_nul(patch) || patch.len > AI_PROPOSAL_MAX_FILE_BYTES)
+		if (patch.contains_char('\0') || patch.len > AI_PROPOSAL_MAX_FILE_BYTES)
 		{
 			draft.destroy(allocator);
 			*out_error = "proposal patch is invalid or too large".copy(allocator);
@@ -343,14 +341,6 @@ fn bool ai_proposal_parse_json_block(
 		}
 	};
 	return ok;
-}
-
-fn String ai_strip_diff_path_prefix(Allocator allocator, String path)
-{
-	String trimmed = path.trim();
-	if (trimmed.starts_with("a/") || trimmed.starts_with("b/")) trimmed = trimmed[2..];
-	if (trimmed.starts_with("./")) trimmed = trimmed[2..];
-	return trimmed.copy(allocator);
 }
 
 fn bool ai_patch_split_files(Allocator allocator, String block, List{AiProposalDraftFile}* files, String* out_error)
@@ -639,8 +629,8 @@ fn bool ai_proposal_parse_response(
 		{
 			block = block[0:block.len - 1];
 		}
-		bool is_json  = lang.len > 0 && (ai_redact_ci_equals(lang, "json") || ai_redact_ci_equals(lang, "jsonc"));
-		bool is_patch = lang.len > 0 && (ai_redact_ci_equals(lang, "diff") || ai_redact_ci_equals(lang, "patch"));
+		bool is_json  = lang.len > 0 && (ai_ci_equals(lang, "json") || ai_ci_equals(lang, "jsonc"));
+		bool is_patch = lang.len > 0 && (ai_ci_equals(lang, "diff") || ai_ci_equals(lang, "patch"));
 		if (is_json)
 		{
 			String parse_error = "";
@@ -681,7 +671,7 @@ fn bool ai_proposal_parse_response(
 				*out_error = "proposal contains duplicate file paths".copy(allocator);
 				return false;
 			}
-			if (ai_proposal_text_has_nul(block) || block.len > AI_PROPOSAL_MAX_FILE_BYTES)
+			if (block.contains_char('\0') || block.len > AI_PROPOSAL_MAX_FILE_BYTES)
 			{
 				normalized.free(allocator);
 				ai_proposal_draft_files_clear(files, allocator);

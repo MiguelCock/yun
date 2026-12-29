@@ -72,6 +72,7 @@ fn sz ConsoleInput.next_boundary(&self, sz at)
 
 fn int encode_utf8(int codepoint, char* out)
 {
+	if (codepoint < 0) codepoint = 0xFFFD;
 	if (codepoint < 0x80)
 	{
 		out[0] = (char)codepoint;

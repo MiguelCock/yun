@@ -103,22 +103,12 @@ fn void test_refresh_outgoing_and_incoming_groups()
 		assert(conns.details.symbols.get(0).usages.len() == 1);
 
 		defer input::virtual_activate(false);
-		input::InputState previous;
-		input::InputState current;
-		previous.reset();
-		current.reset();
-		current.set_key(rl::RLKeyboardKey.DOWN, true);
-		input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(snapshot);
+		test_support::input_press_key(rl::RLKeyboardKey.DOWN);
 		ConnectionTarget moved = conns.handle_keys(&project, &index, &syms);
 		assert(!moved.valid);
 		assert(conns.selected == 3);
 
-		previous.reset();
-		current.reset();
-		current.set_key(rl::RLKeyboardKey.ENTER, true);
-		snapshot = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(snapshot);
+		test_support::input_press_key(rl::RLKeyboardKey.ENTER);
 		ConnectionTarget entered = conns.handle_keys(&project, &index, &syms);
 		assert(!entered.valid);
 		assert(conns.focus_level == ConnectionFocusLevel.DETAIL);
@@ -126,29 +116,17 @@ fn void test_refresh_outgoing_and_incoming_groups()
 		assert(conns.detail_rows.len() == 1);
 		assert(conns.focused);
 
-		previous.reset();
-		current.reset();
-		current.set_key(rl::RLKeyboardKey.ESCAPE, true);
-		snapshot = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(snapshot);
+		test_support::input_press_key(rl::RLKeyboardKey.ESCAPE);
 		(void)conns.handle_keys(&project, &index, &syms);
 		assert(conns.open);
 		assert(conns.focused);
 		assert(conns.focus_level == ConnectionFocusLevel.MODULES);
 
-		previous.reset();
-		current.reset();
-		current.set_key(rl::RLKeyboardKey.ENTER, true);
-		snapshot = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(snapshot);
+		test_support::input_press_key(rl::RLKeyboardKey.ENTER);
 		(void)conns.handle_keys(&project, &index, &syms);
 		assert(conns.focus_level == ConnectionFocusLevel.DETAIL);
 
-		previous.reset();
-		current.reset();
-		current.set_key(rl::RLKeyboardKey.ENTER, true);
-		snapshot = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(snapshot);
+		test_support::input_press_key(rl::RLKeyboardKey.ENTER);
 		ConnectionTarget activated = conns.handle_keys(&project, &index, &syms);
 		assert(activated.valid);
 		assert(activated.path.compare_to((String)b_path) == 0);
@@ -157,11 +135,7 @@ fn void test_refresh_outgoing_and_incoming_groups()
 		conns.focused = true;
 		conns.focus_level = ConnectionFocusLevel.MODULES;
 
-		previous.reset();
-		current.reset();
-		current.set_key(rl::RLKeyboardKey.ESCAPE, true);
-		snapshot = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(snapshot);
+		test_support::input_press_key(rl::RLKeyboardKey.ESCAPE);
 		(void)conns.handle_keys(&project, &index, &syms);
 		assert(!conns.open);
 		assert(!conns.focused);

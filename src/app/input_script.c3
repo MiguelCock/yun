@@ -102,25 +102,12 @@ InputScriptRuntime g_input_script;
 
 fn bool input_script_equals_ci(String a, String b)
 {
-	if (a.len != b.len) return false;
-	for (usz i = 0; i < a.len; i++)
-	{
-		char ca = a[i];
-		char cb = b[i];
-		if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
-		if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
-		if (ca != cb) return false;
-	}
-	return true;
+	return a.compare_to_ignore_case(b) == 0;
 }
 
 fn String input_script_trim(String value)
 {
-	usz start = 0;
-	usz end   = value.len;
-	while (start < end && (value[start] == ' ' || value[start] == '\t')) start++;
-	while (end > start && (value[end - 1] == ' ' || value[end - 1] == '\t')) end--;
-	return value[start:end - start];
+	return value.trim(" \t");
 }
 
 fn bool input_script_next_token(String line, usz* pos, String* token)

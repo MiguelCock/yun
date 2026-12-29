@@ -137,7 +137,7 @@ fn void fold_scan_delimiters(String text, List{FoldByteRange}* skips, List{FoldR
 	}
 }
 
-fn void fold_sort_candidates(List{FoldRange}* list)
+fn void fold_sort_ranges(List{FoldRange}* list)
 {
 	for (sz i = 1; i < list.len(); i++)
 	{
@@ -204,21 +204,7 @@ fn void destroy_folds(FileCard* card, Allocator allocator)
 
 fn void FoldSet.sort_folded(&self)
 {
-	for (sz i = 1; i < self.folded.len(); i++)
-	{
-		FoldRange cur = self.folded.entries[i];
-		sz j          = i - 1;
-		while (j >= 0)
-		{
-			FoldRange prev = self.folded.entries[j];
-			bool after     = prev.start_line > cur.start_line
-				|| (prev.start_line == cur.start_line && prev.end_line < cur.end_line);
-			if (!after) break;
-			self.folded.entries[j + 1] = prev;
-			j--;
-		}
-		self.folded.entries[j + 1] = cur;
-	}
+	fold_sort_ranges(&self.folded);
 }
 
 fn bool FoldSet.has_candidate(&self, usz start_line, usz end_line)
@@ -302,7 +288,7 @@ fn void FoldSet.rebuild_candidates(&self, FileCard* card)
 			if (r.end_line >= line_count) r.end_line = line_count - 1;
 			self.candidates.entries[i] = r;
 		}
-		fold_sort_candidates(&self.candidates);
+		fold_sort_ranges(&self.candidates);
 		fold_dedupe_candidates(&self.candidates);
 		self.reconcile_folded(line_count);
 	};

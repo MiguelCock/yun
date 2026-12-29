@@ -70,7 +70,7 @@ struct AiDisplayLine
 
 fn void ai_wrap_spans(Allocator allocator, String text, int max_cols, List{AiLineSpan}* out)
 {
-	if (max_cols < 1) max_cols = 1;
+	max_cols = math::max(1, max_cols);
 	usz line_start = 0;
 	int cols       = 0;
 	usz i          = 0;
@@ -120,7 +120,7 @@ fn int ai_panel_cols_for(float width, float char_width)
 {
 	if (width <= 0.0f || char_width <= 0.0f) return 1;
 	int cols = (int)(width / char_width);
-	return cols > 0 ? cols : 1;
+	return math::max(1, cols);
 }
 
 fn Rect ai_panel_panel_rect(App* app)
@@ -381,9 +381,7 @@ fn int ai_panel_tab_visible_count(Rect tabs, Rect tab_new, int count)
 	float gap       = ui::pxf(3.0f);
 	float width     = ai_panel_tab_width(tabs, tab_new, count);
 	int visible     = (int)((available + gap) / (width + gap));
-	if (visible < 1) visible = 1;
-	if (visible > count) visible = count;
-	return visible;
+	return math::clamp(visible, 1, count);
 }
 
 fn void ai_panel_tabs_update_scroll(ai::AiPanel* panel, AiPanelLayout* layout)
@@ -404,10 +402,8 @@ fn void ai_panel_tabs_update_scroll(ai::AiPanel* panel, AiPanelLayout* layout)
 			panel.tabs_scroll = panel.selected_session - visible + 1;
 		}
 	}
-	int max_first = count - visible;
-	if (max_first < 0) max_first = 0;
-	if (panel.tabs_scroll > max_first) panel.tabs_scroll = max_first;
-	if (panel.tabs_scroll < 0) panel.tabs_scroll = 0;
+	int max_first = math::max(count - visible, 0);
+	panel.tabs_scroll = math::clamp(panel.tabs_scroll, 0, max_first);
 }
 
 fn Rect ai_panel_tab_rect(Rect tabs, Rect tab_new, int index, int count, int first)
@@ -919,19 +915,14 @@ fn String ai_slash_builtin_description(int id)
 	}
 }
 
-fn bool ai_slash_is_space(char c)
-{
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
-
 fn bool ai_slash_token_bounds(String prompt, usz caret, usz* start_out, usz* end_out)
 {
 	if (caret > prompt.len) caret = prompt.len;
 	if (prompt.len == 0) return false;
 	usz start = caret;
-	while (start > 0 && !ai_slash_is_space(prompt[start - 1])) start--;
+	while (start > 0 && !ai::ai_char_is_space(prompt[start - 1])) start--;
 	usz end = caret;
-	while (end < prompt.len && !ai_slash_is_space(prompt[end])) end++;
+	while (end < prompt.len && !ai::ai_char_is_space(prompt[end])) end++;
 	if (start >= end) return false;
 	if (prompt[start] != '/') return false;
 	*start_out = start;
@@ -1144,24 +1135,21 @@ fn Rect ai_panel_menu_row_rect(Rect menu, int index)
 fn int ai_panel_chooser_visible_rows(int count)
 {
 	if (count <= 0) return 1;
-	return count < AI_PANEL_CHOOSER_MAX_VISIBLE ? count : AI_PANEL_CHOOSER_MAX_VISIBLE;
+	return math::min(count, AI_PANEL_CHOOSER_MAX_VISIBLE);
 }
 
 fn void ai_panel_chooser_sync_scroll(ai::AiPanel* panel, int count)
 {
 	if (!panel) return;
 	int visible = ai_panel_chooser_visible_rows(count);
-	if (panel.chooser_selected < 0) panel.chooser_selected = 0;
-	if (panel.chooser_selected >= count) panel.chooser_selected = count > 0 ? count - 1 : 0;
+	panel.chooser_selected = math::clamp(panel.chooser_selected, 0, math::max(count - 1, 0));
 	if (panel.chooser_selected < panel.chooser_scroll) panel.chooser_scroll = panel.chooser_selected;
 	if (panel.chooser_selected >= panel.chooser_scroll + visible)
 	{
 		panel.chooser_scroll = panel.chooser_selected - visible + 1;
 	}
-	int max_scroll = count - visible;
-	if (max_scroll < 0) max_scroll = 0;
-	if (panel.chooser_scroll > max_scroll) panel.chooser_scroll = max_scroll;
-	if (panel.chooser_scroll < 0) panel.chooser_scroll = 0;
+	int max_scroll = math::max(count - visible, 0);
+	panel.chooser_scroll = math::clamp(panel.chooser_scroll, 0, max_scroll);
 }
 
 fn float ai_panel_chooser_filter_height(ai::AiPanelChooserKind kind)

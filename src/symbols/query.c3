@@ -1,5 +1,6 @@
 module yun::symbols;
 
+import std::math;
 import yun::commands;
 import yun::project;
 
@@ -25,8 +26,7 @@ fn void Symbols.refilter(&self)
 			self.matches.push({ .file = (int)f, .index = (int)s });
 		}
 	}
-	if (self.selected >= (int)self.matches.len()) self.selected = (int)self.matches.len() - 1;
-	if (self.selected < 0) self.selected = 0;
+	self.selected = math::clamp(self.selected, 0, (int)self.matches.len() - 1);
 }
 
 fn int Symbols.match_count(&self)

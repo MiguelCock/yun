@@ -279,13 +279,7 @@ fn void test_vim_insert_preserves_open_completion()
 				.insert_text = "alpha".copy(tmem),
 			}
 		);
-		input::InputState current;
-		current.reset();
-		assert(current.push_text_utf8("a"));
-		input::InputState previous;
-		previous.reset();
-		input::InputSnapshot snap = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(snap);
+		test_support::input_type_text("a");
 		defer input::virtual_activate(false);
 		bool changed = false;
 		p.handle_vim_keyboard(&p.cards[index], editor::default_metrics(), &changed);

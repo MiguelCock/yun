@@ -15,11 +15,6 @@ const String[] OVERLAY_PRESETS = {
 	"terminal",
 };
 
-macro bool overlay_same_rgba(a, b)
-{
-	return (a)[0] == (b)[0] && (a)[1] == (b)[1] && (a)[2] == (b)[2] && (a)[3] == (b)[3];
-}
-
 fn void test_overlay_panel_tooltip_and_radius_tokens()
 {
 	test_support::reset_ui();
@@ -33,11 +28,11 @@ fn void test_overlay_panel_tooltip_and_radius_tokens()
 	PanelStyle tooltip_theme = tooltip_style();
 	PanelStyle menu_theme    = panel_style_for(skin::SurfaceId.MENU);
 
-	assert(overlay_same_rgba(panel_theme.fill, t.panel_bg));
-	assert(overlay_same_rgba(panel_theme.border, t.panel_border));
-	assert(overlay_same_rgba(panel_theme.header_bg, t.header_bg));
-	assert(overlay_same_rgba(panel_theme.header_text, t.header_text));
-	assert(overlay_same_rgba(panel_theme.separator, t.separator));
+	assert(test_support::color_same_rgba(panel_theme.fill, t.panel_bg));
+	assert(test_support::color_same_rgba(panel_theme.border, t.panel_border));
+	assert(test_support::color_same_rgba(panel_theme.header_bg, t.header_bg));
+	assert(test_support::color_same_rgba(panel_theme.header_text, t.header_text));
+	assert(test_support::color_same_rgba(panel_theme.separator, t.separator));
 	assert(panel_theme.radius == style_panel_radius());
 	assert(panel_theme.surface == skin::SurfaceId.PANEL);
 	assert(!panel_theme.shadow_enabled);
@@ -46,9 +41,9 @@ fn void test_overlay_panel_tooltip_and_radius_tokens()
 	assert(modal_theme.shadow_enabled);
 	assert(modal_theme.radius == panel_theme.radius);
 
-	assert(overlay_same_rgba(tooltip_theme.fill, t.tooltip_bg));
-	assert(overlay_same_rgba(tooltip_theme.border, t.tooltip_border));
-	assert(overlay_same_rgba(tooltip_theme.header_text, t.tooltip_text));
+	assert(test_support::color_same_rgba(tooltip_theme.fill, t.tooltip_bg));
+	assert(test_support::color_same_rgba(tooltip_theme.border, t.tooltip_border));
+	assert(test_support::color_same_rgba(tooltip_theme.header_text, t.tooltip_text));
 	assert(tooltip_theme.radius == panel_theme.radius);
 	assert(!tooltip_theme.shadow_enabled);
 	assert(tooltip_theme.surface == skin::SurfaceId.PANEL);
@@ -90,11 +85,20 @@ fn void test_overlay_primitive_contrast_and_border_policy()
 				assert(theme::contrast(button.text, button.pressed) >= 4.5f);
 				assert(theme::contrast(button.selected_text, button.selected) >= 4.5f);
 				assert(theme::contrast(button.selected_text, button.toggled) >= 4.5f);
-				assert(overlay_same_rgba(button_text_color(ControlState.SELECTED, button), button.selected_text));
-				assert(overlay_same_rgba(button_text_color(ControlState.TOGGLED, button), button.selected_text));
-				assert(overlay_same_rgba(button_text_color(ControlState.HOVER, button), button.text));
-				assert(overlay_same_rgba(button_text_color(ControlState.DISABLED, button), button.text_disabled));
-				assert(overlay_same_rgba(button_fill(ControlState.SELECTED, button), button.selected));
+				assert(test_support::color_same_rgba(
+					button_text_color(ControlState.SELECTED, button),
+					button.selected_text
+				));
+				assert(test_support::color_same_rgba(
+					button_text_color(ControlState.TOGGLED, button),
+					button.selected_text
+				));
+				assert(test_support::color_same_rgba(button_text_color(ControlState.HOVER, button), button.text));
+				assert(test_support::color_same_rgba(
+					button_text_color(ControlState.DISABLED, button),
+					button.text_disabled
+				));
+				assert(test_support::color_same_rgba(button_fill(ControlState.SELECTED, button), button.selected));
 
 				TextFieldStyle field = text_field_style();
 				assert(field.border_enabled == geometry.field_border);
@@ -111,22 +115,31 @@ fn void test_overlay_primitive_contrast_and_border_policy()
 				assert(theme::contrast(chip.text, chip.hover) >= 4.5f);
 				assert(theme::contrast(chip.text, chip.pressed) >= 4.5f);
 				assert(theme::contrast(chip.selected_text, chip.selected) >= 4.5f);
-				assert(overlay_same_rgba(chip_text_color(ControlState.SELECTED, chip), chip.selected_text));
-				assert(overlay_same_rgba(chip_text_color(ControlState.TOGGLED, chip), chip.selected_text));
-				assert(overlay_same_rgba(chip_text_color(ControlState.NORMAL, chip), chip.text));
+				assert(test_support::color_same_rgba(chip_text_color(ControlState.SELECTED, chip), chip.selected_text));
+				assert(test_support::color_same_rgba(chip_text_color(ControlState.TOGGLED, chip), chip.selected_text));
+				assert(test_support::color_same_rgba(chip_text_color(ControlState.NORMAL, chip), chip.text));
 
 				ListRowStyle row = list_row_style();
 				assert(theme::contrast(row.text, row.hover) >= 4.5f);
 				assert(theme::contrast(row.text_selected, row.selected) >= 4.5f);
-				assert(overlay_same_rgba(list_row_text_color(ControlState.SELECTED, row), row.text_selected));
-				assert(overlay_same_rgba(list_row_text_color(ControlState.TOGGLED, row), row.text_selected));
-				assert(overlay_same_rgba(list_row_fill(ControlState.SELECTED, row), row.selected));
-				assert(overlay_same_rgba(list_row_fill(ControlState.TOGGLED, row), row.selected));
-				assert(overlay_same_rgba(list_row_text_color(ControlState.DISABLED, row), row.text_disabled));
+				assert(test_support::color_same_rgba(
+					list_row_text_color(ControlState.SELECTED, row),
+					row.text_selected
+				));
+				assert(test_support::color_same_rgba(
+					list_row_text_color(ControlState.TOGGLED, row),
+					row.text_selected
+				));
+				assert(test_support::color_same_rgba(list_row_fill(ControlState.SELECTED, row), row.selected));
+				assert(test_support::color_same_rgba(list_row_fill(ControlState.TOGGLED, row), row.selected));
+				assert(test_support::color_same_rgba(
+					list_row_text_color(ControlState.DISABLED, row),
+					row.text_disabled
+				));
 
 				PanelStyle tooltip = tooltip_style();
-				assert(overlay_same_rgba(tooltip.fill, t.tooltip_bg));
-				assert(overlay_same_rgba(tooltip.border, t.tooltip_border));
+				assert(test_support::color_same_rgba(tooltip.fill, t.tooltip_bg));
+				assert(test_support::color_same_rgba(tooltip.border, t.tooltip_border));
 				assert(!tooltip.shadow_enabled);
 				assert(theme::contrast(t.tooltip_text, tooltip.fill) >= 4.5f);
 			}
@@ -165,9 +178,9 @@ fn void test_ansi_colors_adapt_to_panel_background()
 	}
 
 	RLColor transparent = { 200, 80, 40, 0 };
-	assert(overlay_same_rgba(console::ansi_readable_color(transparent, dark_bg), transparent));
-	assert(overlay_same_rgba(console::ansi_readable_color(transparent, light_bg), transparent));
-	assert(overlay_same_rgba(
+	assert(test_support::color_same_rgba(console::ansi_readable_color(transparent, dark_bg), transparent));
+	assert(test_support::color_same_rgba(console::ansi_readable_color(transparent, light_bg), transparent));
+	assert(test_support::color_same_rgba(
 		console::ansi_readable_color({ 250, 250, 250, 255 }, dark_bg),
 		(RLColor) { 250, 250, 250, 255 }
 	));
@@ -176,8 +189,8 @@ fn void test_ansi_colors_adapt_to_panel_background()
 	assert(blended[3] == 255);
 	assert(theme::contrast(blended, dark_bg) >= 1.2f);
 	RLColor distinct = console::ansi_readable_background({ 210, 60, 60, 255 }, dark_bg);
-	assert(overlay_same_rgba(distinct, (RLColor) { 210, 60, 60, 255 }));
-	assert(overlay_same_rgba(console::ansi_readable_background(transparent, dark_bg), transparent));
+	assert(test_support::color_same_rgba(distinct, (RLColor) { 210, 60, 60, 255 }));
+	assert(test_support::color_same_rgba(console::ansi_readable_background(transparent, dark_bg), transparent));
 
 	RLColor fixed_bg = console::ansi_readable_color({ 30, 30, 30, 255 }, dark_bg);
 	assert(theme::contrast(fixed_bg, dark_bg) >= 4.5f);

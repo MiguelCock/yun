@@ -93,11 +93,7 @@ fn bool Palette.paste_text(&self, String text)
 
 fn bool Palette.contains_result(&self, int id)
 {
-	for (sz i = 0; i < self.results.len(); i++)
-	{
-		if (self.results[i] == id) return true;
-	}
-	return false;
+	return self.results.contains(id);
 }
 
 fn String Palette.label_of(&self, int id)
@@ -375,8 +371,7 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion_offset();
 	RLVector2 mouse = rl::get_mouse_position();
-	bool inside     = mouse[0] >= panel.x && mouse[0] <= panel.x + panel.width && mouse[1] >= panel.y
-		&& mouse[1] <= panel.y + panel.height;
+	bool inside     = ui::pointer_in(panel, mouse);
 	if (!inside)
 	{
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))

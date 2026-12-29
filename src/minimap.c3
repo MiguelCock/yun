@@ -117,8 +117,7 @@ fn RLVector2 minimap_to_world(RLVector2 point, Rect content, Rect panel)
 fn bool panel_contains(Rect panel, RLVector2 screen)
 {
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return false;
-	return screen[0] >= panel.x && screen[0] <= panel.x + panel.width && screen[1] >= panel.y
-		&& screen[1] <= panel.y + panel.height;
+	return ui::pointer_in(panel, screen);
 }
 
 fn bool visible(project::Project* project, canvas::Canvas* canvas)

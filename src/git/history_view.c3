@@ -130,7 +130,7 @@ fn void HistoryView.update(&self, State* git, Canvas* canvas, double now)
 		{
 			self.file_scroll = self.file_selected - visible_files + 1;
 		}
-		if (self.file_scroll < 0) self.file_scroll = 0;
+		self.file_scroll = math::max(self.file_scroll, 0);
 		if ((rl::is_key_pressed(
 			rl::RLKeyboardKey.ENTER
 		) || rl::is_key_pressed(
@@ -157,7 +157,7 @@ fn void HistoryView.update(&self, State* git, Canvas* canvas, double now)
 	int visible = self.visible_commits(canvas);
 	if (self.selected < self.scroll) self.scroll = self.selected;
 	if (self.selected >= self.scroll + visible) self.scroll = self.selected - visible + 1;
-	if (self.scroll < 0) self.scroll = 0;
+	self.scroll = math::max(self.scroll, 0);
 }
 
 fn Rect HistoryView.rect(&self, Canvas* canvas)

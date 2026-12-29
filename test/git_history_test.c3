@@ -67,11 +67,8 @@ fn void test_history_integration()
 	(void)repo.write_text(tmem, "file.c3", "module test;\nint value = 2;\n");
 	test_support::git_commit_all(repo.path, "second");
 
-	test_support::reset_git();
+	git_test_helpers::init_fast_git_state();
 	defer test_support::reset_git();
-	GitSettings fast = settings();
-	fast.debounce_ms = 0;
-	set_settings(fast);
 
 	State state;
 	state.init(mem);

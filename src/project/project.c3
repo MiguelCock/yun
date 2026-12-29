@@ -422,9 +422,7 @@ fn void Project.request_bounds_invalidation(&self)
 fn float jump_fade_for(double now, double until, double duration, bool reduced_motion)
 {
 	if (duration <= 0.0) return 0.0f;
-	float t = (float)((until - now) / duration);
-	if (t < 0.0f) t = 0.0f;
-	if (t > 1.0f) t = 1.0f;
+	float t = math::clamp((float)((until - now) / duration), 0.0f, 1.0f);
 	if (reduced_motion) return t > 0.0f ? 1.0f : 0.0f;
 	return t;
 }

@@ -3,6 +3,7 @@ module yun::console;
 import std::collections::list;
 import std::core::dstring;
 import std::core::mem::alloc;
+import std::math;
 import raylib6::rl;
 import yun::theme;
 
@@ -23,16 +24,12 @@ const uint TERM_INVERSE   = 8;
 
 fn int term_clamp_cols(int cols)
 {
-	if (cols < 1) return 1;
-	if (cols > TERM_MAX_COLS) return TERM_MAX_COLS;
-	return cols;
+	return math::clamp(cols, 1, TERM_MAX_COLS);
 }
 
 fn int term_clamp_rows(int rows)
 {
-	if (rows < 1) return 1;
-	if (rows > TERM_MAX_ROWS) return TERM_MAX_ROWS;
-	return rows;
+	return math::clamp(rows, 1, TERM_MAX_ROWS);
 }
 
 alias TerminalTitleCallback = fn void(void* context, String title);
@@ -119,34 +116,6 @@ struct ConsoleTerminal
 fn TermCell term_cell(RLColor fg, RLColor bg)
 {
 	return { .len = 0, .width = 0, .fg = fg, .bg = bg, .attrs = 0 };
-}
-
-fn int term_encode_utf8(int codepoint, char* out)
-{
-	if (codepoint < 0) codepoint = 0xFFFD;
-	if (codepoint < 0x80)
-	{
-		out[0] = (char)codepoint;
-		return 1;
-	}
-	if (codepoint < 0x800)
-	{
-		out[0] = (char)(0xC0 | (codepoint >> 6));
-		out[1] = (char)(0x80 | (codepoint & 0x3F));
-		return 2;
-	}
-	if (codepoint < 0x10000)
-	{
-		out[0] = (char)(0xE0 | (codepoint >> 12));
-		out[1] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-		out[2] = (char)(0x80 | (codepoint & 0x3F));
-		return 3;
-	}
-	out[0] = (char)(0xF0 | (codepoint >> 18));
-	out[1] = (char)(0x80 | ((codepoint >> 12) & 0x3F));
-	out[2] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
-	out[3] = (char)(0x80 | (codepoint & 0x3F));
-	return 4;
 }
 
 fn bool term_is_combining(int cp)
@@ -430,7 +399,7 @@ fn void ConsoleTerminal.append_combining(&self, int codepoint)
 	}
 	if (!cell || cell.len == 0) return;
 	char[4] encoded;
-	int count = term_encode_utf8(codepoint, &encoded[0]);
+	int count = encode_utf8(codepoint, &encoded[0]);
 	int used  = (int)cell.len;
 	if (used + count >= (int)cell.text.len) return;
 	for (int i = 0; i < count; i++) cell.text[used + i] = encoded[i];
@@ -480,7 +449,7 @@ fn void ConsoleTerminal.put(&self, int codepoint)
 	if (cell)
 	{
 		char[4] encoded;
-		int count = term_encode_utf8(codepoint, &encoded[0]);
+		int count = encode_utf8(codepoint, &encoded[0]);
 		for (int i = 0; i < count; i++) cell.text[i] = encoded[i];
 		cell.text[count] = 0;
 		cell.len = (char)count;

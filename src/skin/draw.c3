@@ -27,9 +27,7 @@ fn SurfaceBackdrop surface_backdrop_fill(SurfaceBackdrop under, RLColor fill)
 
 fn char surface_max_byte(char a, char b)
 {
-	int av = (int)a & 0xFF;
-	int bv = (int)b & 0xFF;
-	return (char)(av >= bv ? av : bv);
+	return (char)math::max((int)a & 0xFF, (int)b & 0xFF);
 }
 
 fn SurfaceBackdrop surface_backdrop_apply(SurfaceBackdrop under, RLColor fill, SurfaceId id)
@@ -120,8 +118,7 @@ fn RLColor surface_image_tint(SurfaceConfig cfg)
 {
 	RLColor tint = cfg.tint;
 	float alpha  = (float)((int)tint.a & 0xFF) * cfg.opacity;
-	if (alpha < 0.0f) alpha = 0.0f;
-	if (alpha > 255.0f) alpha = 255.0f;
+	alpha = math::clamp(alpha, 0.0f, 255.0f);
 	tint.a = (char)((int)alpha);
 	return tint;
 }
@@ -213,12 +210,7 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, int
 		}
 		else
 		{
-			rl::draw_rectangle_rounded(
-				dest,
-				radius > 0.0f ? math::min(1.0f, radius / math::min(dest.width, dest.height) * 2.0f) : 0.0f,
-				16,
-				cfg.scrim
-			);
+			rl::draw_rectangle_rounded(dest, ui::roundness_for(dest, radius), 16, cfg.scrim);
 		}
 	}
 	return true;

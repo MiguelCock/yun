@@ -59,13 +59,6 @@ const skin::CardStyle[] CARD_TEST_STYLES = {
 	skin::CardStyle.TERMINAL,
 };
 
-macro bool card_rects_overlap(a, b)
-{
-	float eps = 0.001f;
-	return a.x + a.width > b.x + eps && b.x + b.width > a.x + eps && a.y + a.height > b.y + eps
-		&& b.y + b.height > a.y + eps;
-}
-
 macro void card_assert_layout_inside(l)
 {
 	Rect[7] rects = { l.preview, l.maximize, l.minimize, l.dirty, l.badge, l.icon, l.label };
@@ -89,7 +82,7 @@ macro void card_assert_layout_inside(l)
 		assert(ra.y + ra.height <= l.content.y + l.content.height + eps);
 		for (int b = a + 1; b < 7; b++)
 		{
-			if (shown[b]) assert(!card_rects_overlap(ra, rects[b]));
+			if (shown[b]) assert(!test_support::rects_overlap(ra, rects[b]));
 		}
 	}
 }
@@ -439,7 +432,7 @@ fn void test_card_left_bars_geometry()
 						assert(math::is_approx(bars.spine.x, bars.git.x, 0.001f));
 						assert(math::is_approx(bars.spine.width, bars.git.width, 0.001f));
 						assert(math::is_approx(bars.spine.y + bars.spine.height, bars.git.y, 0.001f));
-						assert(!card_rects_overlap(bars.spine, bars.git));
+						assert(!test_support::rects_overlap(bars.spine, bars.git));
 					}
 				}
 			}

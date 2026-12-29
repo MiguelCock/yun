@@ -57,9 +57,7 @@ fn int color_byte(LuaState* l, int table, ZString field, int fallback)
 	LuaInteger value = lua::tointegerx(l, -1, &is_number);
 	lua::pop(l, 1);
 	if (!is_number) return fallback;
-	if (value < 0) return 0;
-	if (value > 255) return 255;
-	return (int)value;
+	return (int)math::clamp(value, 0, 255);
 }
 
 fn RLColor color_arg(LuaState* l, int index)

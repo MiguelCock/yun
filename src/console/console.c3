@@ -73,7 +73,7 @@ fn void set_settings(ConsoleSettings settings)
 	if (settings.panel_height > 2000.0f) settings.panel_height = 2000.0f;
 	if (settings.wheel_lines < 1) settings.wheel_lines = 1;
 	if (settings.wheel_lines > 20) settings.wheel_lines = 20;
-	settings.shell = console_trim(settings.shell);
+	settings.shell = settings.shell.trim(" \t\r\n");
 	if (!PTY_SUPPORTED) settings.pty = false;
 	g_console_settings = settings;
 }
@@ -163,7 +163,7 @@ fn void Console.set_cwd_internal(&self, String path)
 
 fn void Console.restore_cwd(&self, String saved)
 {
-	String trimmed = console_trim(saved);
+	String trimmed = saved.trim(" \t\r\n");
 	if (trimmed.len > 0)
 	{
 		if (console_path_is_absolute(trimmed))
@@ -204,7 +204,7 @@ fn void Console.apply_shell_cwd(&self, String path)
 
 fn void Console.apply_shell_title(&self, String title)
 {
-	String trimmed = console_trim(title);
+	String trimmed = title.trim(" \t\r\n");
 	if (self.title.len > 0 && self.title.compare_to(trimmed) == 0) return;
 	if (self.title.len > 0) self.title.free(self.allocator);
 	self.title = trimmed.len > 0 ? trimmed.copy(self.allocator) : "";
@@ -215,7 +215,7 @@ fn bool Console.change_cwd(&self, String input)
 	String? resolved = console_resolve_cwd(tmem, self.root, self.cwd, input);
 	if (catch err = resolved)
 	{
-		String shown = console_trim(input);
+		String shown = input.trim(" \t\r\n");
 		self.set_cwd_error(shown.len > 0 ? string::format(tmem, "Not a directory: %s", shown) : "Path cannot be empty");
 		return false;
 	}

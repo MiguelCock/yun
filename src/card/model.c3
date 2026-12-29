@@ -171,13 +171,12 @@ fn Rect FileCard.effective_rect(&self)
 
 fn RLVector2 FileCard.center(&self)
 {
-	return { self.rect.x + self.rect.width / 2.0f, self.rect.y + self.rect.height / 2.0f };
+	return self.rect.center();
 }
 
 fn bool FileCard.contains(&self, RLVector2 world)
 {
-	Rect r = self.effective_rect();
-	return world[0] >= r.x && world[0] <= r.x + r.width && world[1] >= r.y && world[1] <= r.y + r.height;
+	return self.effective_rect().contains_point_inclusive(world);
 }
 
 fn void FileCard.move_by(&self, RLVector2 world_delta)

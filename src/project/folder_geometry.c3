@@ -127,7 +127,7 @@ fn FolderHeaderLayout folder_header_layout(
 		layout.count_visible = true;
 		cursor = layout.count.x - gap_x;
 	}
-	if (cursor < label_x) cursor = label_x;
+	cursor = math::max(cursor, label_x);
 	layout.label = {
 		.x = label_x,
 		.y = band.y,

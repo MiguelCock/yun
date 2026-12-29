@@ -274,30 +274,12 @@ fn String ai_join_lines(Allocator allocator, List{String}* lines, bool trailing_
 	return result;
 }
 
-fn bool ai_proposal_text_has_nul(String text)
-{
-	for (usz i = 0; i < text.len; i++)
-	{
-		if (text[i] == 0) return true;
-	}
-	return false;
-}
-
 fn usz ai_find_substring(String haystack, usz start, String needle)
 {
 	if (needle.len == 0 || start > haystack.len || haystack.len - start < needle.len) return (usz)-1;
-	for (usz i = start; i + needle.len <= haystack.len; i++)
+	if (try found = haystack[start..].index_of(needle))
 	{
-		bool match = true;
-		for (usz j = 0; j < needle.len; j++)
-		{
-			if (haystack[i + j] != needle[j])
-			{
-				match = false;
-				break;
-			}
-		}
-		if (match) return i;
+		return start + (usz)found;
 	}
 	return (usz)-1;
 }
@@ -342,7 +324,7 @@ fn bool ai_proposal_apply_old_new(
 	out.append_bytes(base[found + old_text.len:base.len - found - old_text.len]);
 	String result = out.str_view().copy(allocator);
 	out.free();
-	if (ai_proposal_text_has_nul(result))
+	if (result.contains_char('\0'))
 	{
 		result.free(allocator);
 		*out_error = "edit result contains a NUL byte".copy(allocator);
@@ -576,7 +558,7 @@ fn bool ai_patch_apply(Allocator allocator, String base, String patch, String* o
 	}
 	bool trailing = base_lines.len() > 0 ? base_trailing : patch_trailing;
 	String result = ai_join_lines(allocator, &out_lines, trailing);
-	if (ai_proposal_text_has_nul(result))
+	if (result.contains_char('\0'))
 	{
 		result.free(allocator);
 		*out_error = "patch result contains a NUL byte".copy(allocator);
@@ -704,7 +686,7 @@ fn bool ai_proposal_draft_apply(
 	*out_error = "";
 	if (draft.kind == AiProposalDraftKind.FULL_FILE)
 	{
-		if (ai_proposal_text_has_nul(draft.content))
+		if (draft.content.contains_char('\0'))
 		{
 			*out_error = "proposed file content contains a NUL byte".copy(allocator);
 			return false;

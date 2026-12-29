@@ -1,6 +1,7 @@
 module yun::console;
 
 import libc;
+import std::core::ascii;
 import std::core::dstring;
 import std::io::path;
 import std::os::env;
@@ -18,47 +19,10 @@ enum ConsoleShellKind : int
 
 extern fn CInt console_access(char* path, CInt mode) @cname("access") @feat(LINUX, MACOS);
 
-fn bool console_char_equal_ci(char a, char b)
-{
-	if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
-	if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
-	return a == b;
-}
-
-fn bool console_equals_ci(String a, String b)
-{
-	if (a.len != b.len) return false;
-	for (usz i = 0; i < a.len; i++)
-	{
-		if (!console_char_equal_ci(a[i], b[i])) return false;
-	}
-	return true;
-}
-
 fn bool console_starts_with_ci(String text, String prefix)
 {
 	if (text.len < prefix.len) return false;
-	for (usz i = 0; i < prefix.len; i++)
-	{
-		if (!console_char_equal_ci(text[i], prefix[i])) return false;
-	}
-	return true;
-}
-
-fn String console_trim(String text)
-{
-	usz start = 0;
-	usz end   = text.len;
-	while (start < end && (text[start] == ' ' || text[start] == '\t' || text[start] == '\r' || text[start] == '\n'))
-	{
-		start++;
-	}
-	while (end > start
-		&& (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' || text[end - 1] == '\n'))
-	{
-		end--;
-	}
-	return text[start:end - start];
+	return text[0:prefix.len].compare_to_ignore_case(prefix) == 0;
 }
 
 fn bool console_path_separator(char c)
@@ -160,7 +124,7 @@ fn String console_display_cwd(Allocator allocator, String root, String cwd)
 
 fn String? console_resolve_cwd(Allocator allocator, String root, String current_cwd, String input)
 {
-	String trimmed = console_trim(input);
+	String trimmed = input.trim(" \t\r\n");
 	if (trimmed.len == 0) return CONSOLE_CWD_FAILED~;
 	String candidate = "";
 	if (trimmed.len == 1 && trimmed[0] == '~')
@@ -194,7 +158,7 @@ fn String? console_resolve_cwd(Allocator allocator, String root, String current_
 
 fn String? console_existing_cwd(Allocator allocator, String path)
 {
-	String candidate = console_normalize_path(allocator, console_trim(path));
+	String candidate = console_normalize_path(allocator, path.trim(" \t\r\n"));
 	if (candidate.len == 0 || !path::is_dir((Path)candidate))
 	{
 		if (candidate.len > 0) candidate.free(allocator);
@@ -205,7 +169,7 @@ fn String? console_existing_cwd(Allocator allocator, String path)
 
 fn String console_shell_basename(String shell)
 {
-	String trimmed = console_path_trim_trailing(console_trim(shell));
+	String trimmed = console_path_trim_trailing(shell.trim(" \t\r\n"));
 	usz start      = 0;
 	for (usz i = 0; i < trimmed.len; i++)
 	{
@@ -216,7 +180,7 @@ fn String console_shell_basename(String shell)
 
 fn String console_shell_strip_exe(String name)
 {
-	if (name.len > 4 && console_equals_ci(name[name.len - 4..], ".exe"))
+	if (name.len > 4 && name[name.len - 4..].compare_to_ignore_case(".exe") == 0)
 	{
 		return name[0:name.len - 4];
 	}
@@ -226,11 +190,11 @@ fn String console_shell_strip_exe(String name)
 fn ConsoleShellKind console_shell_kind(String shell)
 {
 	String base = console_shell_strip_exe(console_shell_basename(shell));
-	if (console_equals_ci(base, "powershell") || console_equals_ci(base, "pwsh"))
+	if (base.compare_to_ignore_case("powershell") == 0 || base.compare_to_ignore_case("pwsh") == 0)
 	{
 		return ConsoleShellKind.POWERSHELL;
 	}
-	if (console_equals_ci(base, "cmd")) return ConsoleShellKind.CMD;
+	if (base.compare_to_ignore_case("cmd") == 0) return ConsoleShellKind.CMD;
 	return ConsoleShellKind.POSIX;
 }
 
@@ -254,7 +218,7 @@ fn bool console_shell_supported_name(String shell)
 	};
 	foreach (name : names)
 	{
-		if (console_equals_ci(base, name)) return true;
+		if (base.compare_to_ignore_case(name) == 0) return true;
 	}
 	return false;
 }
@@ -317,7 +281,7 @@ fn String? console_find_shell_in_dir(Allocator allocator, String dir, String nam
 
 fn String? console_find_shell(Allocator allocator, String configured)
 {
-	String wanted = console_trim(configured);
+	String wanted = configured.trim(" \t\r\n");
 	if (wanted.len == 0) return CONSOLE_CWD_FAILED~;
 	if (console_path_is_absolute(wanted) || wanted.contains("/") || wanted.contains("\\"))
 	{
@@ -369,7 +333,7 @@ fn String? console_detect_shell(Allocator allocator)
 		String? shell_var = env::get_var(tmem, "SHELL");
 		if (try shell_env = shell_var)
 		{
-			String trimmed = console_trim(shell_env);
+			String trimmed = shell_env.trim(" \t\r\n");
 			if (trimmed.len > 0 && console_shell_supported_name(trimmed))
 			{
 				String? resolved = console_find_shell(allocator, trimmed);
@@ -479,10 +443,10 @@ fn bool console_cmd_env_key_safe(String key)
 	if (key.len == 0) return false;
 	for (usz i = 0; i < key.len; i++)
 	{
-		char c     = key[i];
-		bool alpha = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
-		bool digit = c >= '0' && c <= '9';
-		if (!alpha && !(digit && i > 0)) return false;
+		char c = key[i];
+		if (ascii::is_alpha(c) || c == '_') continue;
+		if (i > 0 && ascii::is_digit(c)) continue;
+		return false;
 	}
 	return true;
 }
@@ -615,7 +579,7 @@ fn String console_profile_command_for_shell(
 
 fn String console_profile_workdir(Allocator allocator, String root, String session_cwd, String profile_cwd)
 {
-	String trimmed = console_trim(profile_cwd);
+	String trimmed = profile_cwd.trim(" \t\r\n");
 	if (trimmed.len == 0 || trimmed.compare_to(".") == 0)
 	{
 		String base = session_cwd.len > 0 ? session_cwd : root;
@@ -627,10 +591,8 @@ fn String console_profile_workdir(Allocator allocator, String root, String sessi
 
 fn int console_hex_digit(char c)
 {
-	if (c >= '0' && c <= '9') return (int)(c - '0');
-	if (c >= 'a' && c <= 'f') return (int)(c - 'a') + 10;
-	if (c >= 'A' && c <= 'F') return (int)(c - 'A') + 10;
-	return -1;
+	if (!ascii::is_xdigit(c)) return -1;
+	return (int)c.from_hex();
 }
 
 fn String console_percent_decode(Allocator allocator, String text)
@@ -660,7 +622,7 @@ fn String console_percent_decode(Allocator allocator, String text)
 
 fn String console_parse_osc7_cwd(Allocator allocator, String payload)
 {
-	String trimmed = console_trim(payload);
+	String trimmed = payload.trim(" \t\r\n");
 	if (trimmed.len == 0) return "";
 	String path_text = "";
 	if (console_starts_with_ci(trimmed, "file://"))
@@ -699,7 +661,7 @@ fn String console_parse_osc7_cwd(Allocator allocator, String payload)
 
 fn String console_parse_osc633_payload(Allocator allocator, String payload, String key)
 {
-	String trimmed = console_trim(payload);
+	String trimmed = payload.trim(" \t\r\n");
 	if (!console_starts_with_ci(trimmed, "P;")) return "";
 	String rest = trimmed[2..];
 	usz start   = 0;
@@ -713,7 +675,7 @@ fn String console_parse_osc633_payload(Allocator allocator, String payload, Stri
 		if (eq < item.len)
 		{
 			String item_key = item[0:eq];
-			if (console_equals_ci(console_trim(item_key), key))
+			if (item_key.trim(" \t\r\n").compare_to_ignore_case(key) == 0)
 			{
 				return item[eq + 1..].copy(allocator);
 			}

@@ -133,7 +133,7 @@ fn void test_agents_button_layout_hit_and_activate()
 	assert(commands::bar_command(ai_index).id == commands::CommandId.AI_TOGGLE_PANEL);
 	Rect bar_top = bar_rect_for(TopBarPosition.TOP, 1000.0f, 800.0f);
 	Rect top     = bar.button_rect_for(TopBarPosition.TOP, ai_index, 1000.0f, 800.0f);
-	assert(rect_inside(top, bar_top));
+	assert(test_support::rect_inside(top, bar_top));
 	assert(top.width == ICON_BUTTON_WIDTH && top.height == BUTTON_HEIGHT);
 	bar.expand[ai_index] = 1.0f;
 	assert(bar.button_rect_for(TopBarPosition.TOP, ai_index, 1000.0f, 800.0f).width == BUTTON_WIDTH);
@@ -147,7 +147,7 @@ fn void test_agents_button_layout_hit_and_activate()
 	set_position(TopBarPosition.LEFT);
 	Rect bar_left = bar_rect_for(TopBarPosition.LEFT, 1000.0f, 800.0f);
 	Rect left     = bar.button_rect_for(TopBarPosition.LEFT, ai_index, 1000.0f, 800.0f);
-	assert(rect_inside(left, bar_left));
+	assert(test_support::rect_inside(left, bar_left));
 	assert(left.width == VERTICAL_WIDTH - PADDING_X * 2.0f);
 	assert(bar.hit_button({ left.x + 1.0f, left.y + 1.0f }, false, false) == (int)commands::CommandId.AI_TOGGLE_PANEL);
 	assert(bar.activate_for(false, false, 1000.0f, 800.0f) == (int)commands::CommandId.AI_TOGGLE_PANEL);
@@ -155,7 +155,7 @@ fn void test_agents_button_layout_hit_and_activate()
 	set_position(TopBarPosition.RIGHT);
 	Rect bar_right = bar_rect_for(TopBarPosition.RIGHT, 1000.0f, 800.0f);
 	Rect right     = bar.button_rect_for(TopBarPosition.RIGHT, ai_index, 1000.0f, 800.0f);
-	assert(rect_inside(right, bar_right));
+	assert(test_support::rect_inside(right, bar_right));
 	assert(right.x == left.x + 1000.0f - VERTICAL_WIDTH);
 	Rect hit_right = bar.button_rect_for(
 		TopBarPosition.RIGHT,
@@ -163,7 +163,7 @@ fn void test_agents_button_layout_hit_and_activate()
 		(float)rl::get_screen_width(),
 		(float)rl::get_screen_height()
 	);
-	assert(rect_visible(hit_right));
+	assert(test_support::rect_visible(hit_right));
 	assert(bar.hit_button(
 		{ hit_right.x + 1.0f, hit_right.y + 1.0f },
 		true,
@@ -494,31 +494,6 @@ fn void test_icon_only_button_ignores_expansion()
 	set_position(TopBarPosition.TOP);
 }
 
-macro bool rect_visible(r)
-{
-	return (r).width > 0.0f && (r).height > 0.0f;
-}
-
-macro bool rect_inside(r, bounds)
-{
-	return !rect_visible(
-		r
-	) || ((r).x >= (bounds).x - 0.001f && (r).y >= (bounds).y - 0.001f
-		&& (r).x + (r).width <= (bounds).x + (bounds).width + 0.001f
-		&& (r).y + (r).height <= (bounds).y + (bounds).height + 0.001f);
-}
-
-macro bool rects_intersect(a, b)
-{
-	return rect_visible(
-		a
-	) && rect_visible(
-		b
-	) && (a).x < (b).x + (b).width
-		- 0.001f && (b).x < (a).x + (a).width
-			- 0.001f && (a).y < (b).y + (b).height - 0.001f && (b).y < (a).y + (a).height - 0.001f;
-}
-
 macro void assert_horizontal_layout_valid(layout, bar)
 {
 	HorizontalStatusLayout _layout = layout;
@@ -536,10 +511,10 @@ macro void assert_horizontal_layout_valid(layout, bar)
 	};
 	for (usz _i = 0; _i < _rects.len; _i++)
 	{
-		assert(rect_inside(_rects[_i], _bar));
+		assert(test_support::rect_inside(_rects[_i], _bar));
 		for (usz _j = _i + 1; _j < _rects.len; _j++)
 		{
-			assert(!rects_intersect(_rects[_i], _rects[_j]));
+			assert(!test_support::rects_intersect(_rects[_i], _rects[_j]));
 		}
 	}
 }
@@ -561,20 +536,20 @@ macro void assert_vertical_layout_valid(layout, bar)
 	};
 	for (usz _i = 0; _i < _rects.len; _i++)
 	{
-		assert(rect_inside(_rects[_i], _bar));
-		if (rect_visible(_rects[_i]))
+		assert(test_support::rect_inside(_rects[_i], _bar));
+		if (test_support::rect_visible(_rects[_i]))
 		{
 			assert(_rects[_i].x >= _bar.x + ui::pxf(PADDING_X) - 0.001f);
 			assert(_rects[_i].x + _rects[_i].width <= _bar.x + _bar.width - ui::pxf(PADDING_X) + 0.001f);
 		}
 		for (usz _j = _i + 1; _j < _rects.len; _j++)
 		{
-			assert(!rects_intersect(_rects[_i], _rects[_j]));
+			assert(!test_support::rects_intersect(_rects[_i], _rects[_j]));
 		}
 	}
-	assert(!rect_visible(_layout.zoom_out) || rect_inside(_layout.zoom_out, _layout.zoom));
-	assert(!rect_visible(_layout.zoom_pct) || rect_inside(_layout.zoom_pct, _layout.zoom));
-	assert(!rect_visible(_layout.zoom_in) || rect_inside(_layout.zoom_in, _layout.zoom));
+	assert(!test_support::rect_visible(_layout.zoom_out) || test_support::rect_inside(_layout.zoom_out, _layout.zoom));
+	assert(!test_support::rect_visible(_layout.zoom_pct) || test_support::rect_inside(_layout.zoom_pct, _layout.zoom));
+	assert(!test_support::rect_visible(_layout.zoom_in) || test_support::rect_inside(_layout.zoom_in, _layout.zoom));
 }
 
 macro HorizontalStatusInput base_horizontal_input(bar)
@@ -637,13 +612,15 @@ fn void test_horizontal_status_hides_when_no_space()
 	HorizontalStatusInput input = base_horizontal_input(bar);
 	input.left_x = 982.0f;
 	HorizontalStatusLayout layout = layout_horizontal_status(input);
-	assert(!rect_visible(layout.project));
-	assert(!rect_visible(layout.mode));
-	assert(!rect_visible(layout.folder));
-	assert(!rect_visible(layout.selection));
-	assert(!rect_visible(layout.counts));
-	assert(!rect_visible(layout.lsp));
-	assert(rect_visible(layout.zoom_out) && rect_visible(layout.zoom_pct) && rect_visible(layout.zoom_in));
+	assert(!test_support::rect_visible(layout.project));
+	assert(!test_support::rect_visible(layout.mode));
+	assert(!test_support::rect_visible(layout.folder));
+	assert(!test_support::rect_visible(layout.selection));
+	assert(!test_support::rect_visible(layout.counts));
+	assert(!test_support::rect_visible(layout.lsp));
+	assert(test_support::rect_visible(
+		layout.zoom_out
+	) && test_support::rect_visible(layout.zoom_pct) && test_support::rect_visible(layout.zoom_in));
 	assert_horizontal_layout_valid(layout, bar);
 
 	TopBar topbar;
@@ -655,7 +632,7 @@ fn void test_horizontal_status_hides_when_no_space()
 	assert(expanded_start > collapsed_start);
 	input.left_x = expanded_start;
 	layout = layout_horizontal_status(input);
-	assert(rect_visible(layout.project));
+	assert(test_support::rect_visible(layout.project));
 	assert(layout.project.x >= expanded_start - 0.001f);
 	assert_horizontal_layout_valid(layout, expanded_bar);
 }
@@ -685,12 +662,12 @@ fn void test_horizontal_status_long_names_order_and_priority()
 		.has_counts = true,
 	};
 	HorizontalStatusLayout layout = layout_horizontal_status(input);
-	assert(rect_visible(layout.project));
-	assert(rect_visible(layout.mode));
-	assert(rect_visible(layout.folder));
-	assert(rect_visible(layout.selection));
-	assert(rect_visible(layout.counts));
-	assert(rect_visible(layout.lsp));
+	assert(test_support::rect_visible(layout.project));
+	assert(test_support::rect_visible(layout.mode));
+	assert(test_support::rect_visible(layout.folder));
+	assert(test_support::rect_visible(layout.selection));
+	assert(test_support::rect_visible(layout.counts));
+	assert(test_support::rect_visible(layout.lsp));
 	assert(layout.project.width < input.project_width);
 	assert(layout.mode.width <= input.mode_width);
 	assert(layout.folder.width <= input.folder_width);
@@ -731,16 +708,16 @@ fn void test_horizontal_status_folder_independent_of_empty_or_long_mode()
 		.has_counts = false,
 	};
 	HorizontalStatusLayout empty_mode = layout_horizontal_status(input);
-	assert(rect_visible(empty_mode.folder));
-	assert(rect_visible(empty_mode.selection));
+	assert(test_support::rect_visible(empty_mode.folder));
+	assert(test_support::rect_visible(empty_mode.selection));
 	assert(empty_mode.folder.x < empty_mode.selection.x);
 	assert_horizontal_layout_valid(empty_mode, bar);
 
 	input.mode_width = 900.0f;
 	HorizontalStatusLayout long_mode = layout_horizontal_status(input);
-	assert(rect_visible(long_mode.mode));
-	assert(rect_visible(long_mode.folder));
-	assert(rect_visible(long_mode.selection));
+	assert(test_support::rect_visible(long_mode.mode));
+	assert(test_support::rect_visible(long_mode.folder));
+	assert(test_support::rect_visible(long_mode.selection));
 	assert(long_mode.folder.width > 0.0f);
 	assert(empty_mode.folder.width >= long_mode.folder.width);
 	assert(long_mode.folder.x > long_mode.mode.x);
@@ -773,13 +750,13 @@ fn void test_horizontal_status_counts_lsp_and_narrow_bars()
 		.has_counts = true,
 	};
 	HorizontalStatusLayout layout = layout_horizontal_status(input);
-	assert(rect_visible(layout.counts));
-	assert(rect_visible(layout.lsp));
+	assert(test_support::rect_visible(layout.counts));
+	assert(test_support::rect_visible(layout.lsp));
 	assert(layout.counts.width <= input.counts_width);
 	assert(layout.lsp.width <= input.lsp_width);
 	assert(layout.counts.x + layout.counts.width <= layout.lsp.x - ui::pxf(STATUS_GAP) + 0.001f);
-	assert(rect_visible(layout.project));
-	assert(rect_visible(layout.folder));
+	assert(test_support::rect_visible(layout.project));
+	assert(test_support::rect_visible(layout.folder));
 	assert_horizontal_layout_valid(layout, normal);
 
 	float[8] widths = { 0.0f, 40.0f, 90.0f, 160.0f, 240.0f, 360.0f, 520.0f, 800.0f };
@@ -830,10 +807,10 @@ fn void test_zoom_percent_width_handles_large_labels()
 	assert_horizontal_layout_valid(layout, bar);
 
 	ZoomLayout fallback = layout_zoom_controls(bar, 2000.0f);
-	assert(!rect_visible(fallback.pct));
-	assert(rect_visible(fallback.out) && rect_visible(fallback.in));
-	assert(rect_inside(fallback.out, bar) && rect_inside(fallback.in, bar));
-	assert(!rects_intersect(fallback.out, fallback.in));
+	assert(!test_support::rect_visible(fallback.pct));
+	assert(test_support::rect_visible(fallback.out) && test_support::rect_visible(fallback.in));
+	assert(test_support::rect_inside(fallback.out, bar) && test_support::rect_inside(fallback.in, bar));
+	assert(!test_support::rects_intersect(fallback.out, fallback.in));
 }
 
 fn void test_status_layout_top_bottom_left_right()
@@ -880,13 +857,13 @@ fn void test_status_layout_top_bottom_left_right()
 	};
 	VerticalStatusLayout left_layout = layout_vertical_status(vertical);
 	assert_vertical_layout_valid(left_layout, left_bar);
-	assert(rect_visible(left_layout.project));
-	assert(rect_visible(left_layout.mode));
-	assert(rect_visible(left_layout.folder));
-	assert(rect_visible(left_layout.selection));
-	assert(rect_visible(left_layout.zoom));
-	assert(rect_visible(left_layout.lsp));
-	assert(rect_visible(left_layout.counts));
+	assert(test_support::rect_visible(left_layout.project));
+	assert(test_support::rect_visible(left_layout.mode));
+	assert(test_support::rect_visible(left_layout.folder));
+	assert(test_support::rect_visible(left_layout.selection));
+	assert(test_support::rect_visible(left_layout.zoom));
+	assert(test_support::rect_visible(left_layout.lsp));
+	assert(test_support::rect_visible(left_layout.counts));
 	assert(left_layout.project.x == left_bar.x + PADDING_X);
 	assert(left_layout.project.width == left_bar.width - PADDING_X * 2.0f);
 	assert(left_layout.mode.x == left_layout.project.x);
@@ -898,8 +875,8 @@ fn void test_status_layout_top_bottom_left_right()
 	vertical.mode_width = 0.0f;
 	VerticalStatusLayout right_layout = layout_vertical_status(vertical);
 	assert_vertical_layout_valid(right_layout, right_bar);
-	assert(!rect_visible(right_layout.mode));
-	assert(rect_visible(right_layout.folder));
+	assert(!test_support::rect_visible(right_layout.mode));
+	assert(test_support::rect_visible(right_layout.folder));
 	assert(right_layout.folder.x == right_bar.x + PADDING_X);
 	assert(right_layout.project.x - left_layout.project.x == right_bar.x - left_bar.x);
 
@@ -909,12 +886,12 @@ fn void test_status_layout_top_bottom_left_right()
 	vertical.top_y = 150.0f;
 	VerticalStatusLayout clipped = layout_vertical_status(vertical);
 	assert_vertical_layout_valid(clipped, short_bar);
-	assert(rect_visible(clipped.project));
-	assert(rect_visible(clipped.mode));
-	assert(rect_visible(clipped.folder));
-	assert(!rect_visible(clipped.selection));
-	assert(!rect_visible(clipped.zoom));
-	assert(!rect_visible(clipped.counts));
+	assert(test_support::rect_visible(clipped.project));
+	assert(test_support::rect_visible(clipped.mode));
+	assert(test_support::rect_visible(clipped.folder));
+	assert(!test_support::rect_visible(clipped.selection));
+	assert(!test_support::rect_visible(clipped.zoom));
+	assert(!test_support::rect_visible(clipped.counts));
 }
 
 fn void test_horizontal_buttons_fit_narrow_bars_and_expansion()
@@ -938,18 +915,18 @@ fn void test_horizontal_buttons_fit_narrow_bars_and_expansion()
 	for (usz i = 0; i < count; i++)
 	{
 		rects[i] = topbar.button_rect_for(TopBarPosition.TOP, i, 500.0f, 800.0f);
-		assert(rect_visible(rects[i]));
+		assert(test_support::rect_visible(rects[i]));
 		assert(rects[i].width >= ui::pxf(ZOOM_BUTTON_WIDTH));
 		assert(rects[i].width <= BUTTON_WIDTH);
-		assert(rect_inside(rects[i], bar_rect_for(TopBarPosition.TOP, 500.0f, 800.0f)));
-		for (usz j = 0; j < i; j++) assert(!rects_intersect(rects[i], rects[j]));
+		assert(test_support::rect_inside(rects[i], bar_rect_for(TopBarPosition.TOP, 500.0f, 800.0f)));
+		for (usz j = 0; j < i; j++) assert(!test_support::rects_intersect(rects[i], rects[j]));
 	}
 	ZoomLayout zoom = layout_zoom_controls(bar_rect_for(TopBarPosition.TOP, 500.0f, 800.0f), 0.0f);
 	for (usz i = 0; i < count; i++)
 	{
-		assert(!rects_intersect(rects[i], zoom.out));
-		assert(!rects_intersect(rects[i], zoom.pct));
-		assert(!rects_intersect(rects[i], zoom.in));
+		assert(!test_support::rects_intersect(rects[i], zoom.out));
+		assert(!test_support::rects_intersect(rects[i], zoom.pct));
+		assert(!test_support::rects_intersect(rects[i], zoom.in));
 	}
 	float status_start = topbar.status_start_for(500.0f, 800.0f);
 	assert(status_start > rects[count - 1].x + rects[count - 1].width);
@@ -959,19 +936,19 @@ fn void test_horizontal_buttons_fit_narrow_bars_and_expansion()
 	assert_horizontal_layout_valid(status_layout, bar_rect_for(TopBarPosition.TOP, 500.0f, 800.0f));
 
 	Rect hidden = topbar.button_rect_for(TopBarPosition.TOP, count - 1, 300.0f, 800.0f);
-	assert(!rect_visible(hidden));
+	assert(!test_support::rect_visible(hidden));
 	Rect first = topbar.button_rect_for(TopBarPosition.TOP, 0, 300.0f, 800.0f);
-	assert(rect_visible(first));
-	assert(rect_inside(first, bar_rect_for(TopBarPosition.TOP, 300.0f, 800.0f)));
+	assert(test_support::rect_visible(first));
+	assert(test_support::rect_inside(first, bar_rect_for(TopBarPosition.TOP, 300.0f, 800.0f)));
 	ZoomLayout small_zoom         = layout_zoom_controls(bar_rect_for(TopBarPosition.TOP, 300.0f, 800.0f), 0.0f);
 	HorizontalButtonLayout narrow = topbar.horizontal_button_layout(TopBarPosition.TOP, 300.0f, 800.0f);
 	for (usz i = 0; i < narrow.count; i++)
 	{
-		assert(rect_inside(narrow.rects[i], bar_rect_for(TopBarPosition.TOP, 300.0f, 800.0f)));
-		assert(!rects_intersect(narrow.rects[i], small_zoom.out));
-		assert(!rects_intersect(narrow.rects[i], small_zoom.pct));
-		assert(!rects_intersect(narrow.rects[i], small_zoom.in));
-		for (usz j = 0; j < i; j++) assert(!rects_intersect(narrow.rects[i], narrow.rects[j]));
+		assert(test_support::rect_inside(narrow.rects[i], bar_rect_for(TopBarPosition.TOP, 300.0f, 800.0f)));
+		assert(!test_support::rects_intersect(narrow.rects[i], small_zoom.out));
+		assert(!test_support::rects_intersect(narrow.rects[i], small_zoom.pct));
+		assert(!test_support::rects_intersect(narrow.rects[i], small_zoom.in));
+		for (usz j = 0; j < i; j++) assert(!test_support::rects_intersect(narrow.rects[i], narrow.rects[j]));
 	}
 }
 
@@ -1076,7 +1053,7 @@ fn void test_zoom_pct_padding_and_large_labels()
 			ZoomLayout zoom = horizontal_position(positions[p])
 				? layout_zoom_controls(bar, label_width)
 				: vertical_zoom_layout_for(bar, label_width, 22.0f * scales[s]);
-			assert(rect_visible(zoom.pct));
+			assert(test_support::rect_visible(zoom.pct));
 			float padding = ui::pxf(ZOOM_PCT_PADDING);
 			assert(zoom.pct.width >= label_width + padding * 2.0f - 0.001f);
 			Rect inner = zoom_pct_inner_rect(zoom.pct);
@@ -1125,7 +1102,9 @@ fn void test_vertical_status_center_position()
 			.has_counts = true,
 		};
 		VerticalStatusLayout layout = layout_vertical_status(input);
-		assert(rect_visible(layout.zoom_out) && rect_visible(layout.zoom_pct) && rect_visible(layout.zoom_in));
+		assert(test_support::rect_visible(
+			layout.zoom_out
+		) && test_support::rect_visible(layout.zoom_pct) && test_support::rect_visible(layout.zoom_in));
 		Rect[6] rects = {
 			layout.project,
 			layout.mode,
@@ -1212,15 +1191,15 @@ fn void test_vertical_zoom_controls_and_adaptive_layout_scale2()
 				};
 				VerticalStatusLayout layout = layout_vertical_status(input);
 				assert_vertical_layout_valid(layout, layout_bar);
-				assert(rect_visible(layout.project));
-				assert(rect_visible(layout.mode));
-				assert(rect_visible(layout.folder));
-				assert(rect_visible(layout.selection));
-				assert(rect_visible(layout.zoom_out));
-				assert(rect_visible(layout.zoom_pct));
-				assert(rect_visible(layout.zoom_in));
-				assert(rect_visible(layout.lsp));
-				assert(rect_visible(layout.counts));
+				assert(test_support::rect_visible(layout.project));
+				assert(test_support::rect_visible(layout.mode));
+				assert(test_support::rect_visible(layout.folder));
+				assert(test_support::rect_visible(layout.selection));
+				assert(test_support::rect_visible(layout.zoom_out));
+				assert(test_support::rect_visible(layout.zoom_pct));
+				assert(test_support::rect_visible(layout.zoom_in));
+				assert(test_support::rect_visible(layout.lsp));
+				assert(test_support::rect_visible(layout.counts));
 				assert(layout.zoom_out.x < layout.zoom_pct.x && layout.zoom_pct.x < layout.zoom_in.x);
 				assert(layout.zoom_out.y == layout.zoom_pct.y && layout.zoom_pct.y == layout.zoom_in.y);
 				assert(math::is_approx(layout.zoom_out.width, ZOOM_BUTTON_WIDTH * scale, 0.001f));
@@ -1263,8 +1242,8 @@ fn void test_vertical_zoom_controls_and_adaptive_layout_scale2()
 				for (usz i = 0; i < commands::bar_command_count(); i++)
 				{
 					Rect r = topbar.button_rect_for(pos, i, 1280.0f, heights[h]);
-					assert(rect_visible(r));
-					assert(rect_inside(r, bar));
+					assert(test_support::rect_visible(r));
+					assert(test_support::rect_inside(r, bar));
 					assert(r.y + r.height <= geom.status_top + 0.001f);
 					assert(r.x == bar.x + geom.pad_x);
 					assert(r.width == bar.width - geom.pad_x * 2.0f);
@@ -1333,7 +1312,7 @@ fn void test_topbar_content_rect_all_positions_at_scale()
 					.width = 2.0f,
 					.height = 2.0f
 				};
-				assert(rect_inside(inner, content));
+				assert(test_support::rect_inside(inner, content));
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import std::collections::list;
 import std::collections::map;
 import std::thread;
 import std::thread::channel;
+import yun::text;
 import yun::ui;
 
 const int MAX_MATCHES_PER_FILE = 200;
@@ -236,13 +237,7 @@ fn void Search.set_root(&self, String root)
 
 fn String Search.relative(&self, String path)
 {
-	if (self.root.len > 0 && path.len > self.root.len && path[0:self.root.len].compare_to(
-		self.root
-	) == 0 && path[self.root.len] == '/')
-	{
-		return path[self.root.len + 1:path.len - self.root.len - 1];
-	}
-	return path;
+	return text::path_relative_under(self.root, path);
 }
 
 fn void Search.show(&self)

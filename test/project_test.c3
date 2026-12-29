@@ -2824,21 +2824,11 @@ fn void test_handle_keyboard_requires_editing_mode()
 		p.cards[index].cursor = 0;
 		p.editing = false;
 
-		input::InputState previous;
-		previous.reset();
-		input::InputState current;
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.DOWN, true));
-		input::InputSnapshot move_snap = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(move_snap);
+		test_support::input_press_key(rl::RLKeyboardKey.DOWN);
 		p.handle_keyboard(&km, false, metrics, null);
 		assert(p.cards[index].cursor == 0);
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.DOWN, true));
-		input::InputSnapshot edit_snap = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(edit_snap);
+		test_support::input_press_key(rl::RLKeyboardKey.DOWN);
 		p.editing = true;
 		p.handle_keyboard(&km, false, metrics, null);
 		assert(p.cards[index].cursor > 0);

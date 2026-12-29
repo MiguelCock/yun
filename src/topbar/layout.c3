@@ -84,8 +84,7 @@ fn float row_height_for(Rect bar)
 {
 	float height = ui::pxf(BUTTON_HEIGHT);
 	float limit  = bar.height - ui::pxf(BAR_MIN_INSET) * 2.0f;
-	if (limit < 0.0f) limit = 0.0f;
-	return math::min(height, limit);
+	return math::max(0.0f, math::min(height, limit));
 }
 
 fn ZoomLayout layout_zoom_controls(Rect bar, float zoom_label_width)
@@ -212,8 +211,7 @@ fn VerticalGeometry vertical_geometry_for(Rect bar)
 			t = (bar.height - minimum) / (desired - minimum);
 		}
 	}
-	if (t < 0.0f) t = 0.0f;
-	if (t > 1.0f) t = 1.0f;
+	t = math::clamp(t, 0.0f, 1.0f);
 	geometry.pad_x = ui::pxf(PADDING_X);
 	geometry.pad_y = pad_y_min + (pad_y_desired - pad_y_min) * t;
 	geometry.button_height = button_h_min + (button_h_desired - button_h_min) * t;
@@ -227,15 +225,12 @@ fn VerticalGeometry vertical_geometry_for(Rect bar)
 
 fn bool contains_screen(RLVector2 screen)
 {
-	Rect bar = bar_rect();
-	return screen[0] >= bar.x && screen[0] <= bar.x + bar.width && screen[1] >= bar.y
-		&& screen[1] <= bar.y + bar.height;
+	return ui::pointer_in(bar_rect(), screen);
 }
 
 fn float ease_expand(float t)
 {
-	t = math::clamp(t, 0.0f, 1.0f);
-	return t * t * (3.0f - 2.0f * t);
+	return ui::ease_smoothstep(t);
 }
 
 fn float expand_step(float dt, bool reduced_motion)

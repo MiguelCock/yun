@@ -514,12 +514,10 @@ fn Rect scrollbar_thumb(Rect track, float content, float view, float scroll, boo
 	if (track_len <= 0.0f) return track;
 	float thumb_len = track_len * (view / content);
 	float min_len   = pxf(SCROLLBAR_MIN_THUMB);
-	if (thumb_len < min_len) thumb_len = min_len;
-	if (thumb_len > track_len) thumb_len = track_len;
+	thumb_len = math::min(math::max(thumb_len, min_len), track_len);
 	float max_scroll = content - view;
 	float t          = max_scroll > 0.0f ? scroll / max_scroll : 0.0f;
-	if (t < 0.0f) t = 0.0f;
-	if (t > 1.0f) t = 1.0f;
+	t = math::clamp(t, 0.0f, 1.0f);
 	if (horizontal)
 	{
 		return {

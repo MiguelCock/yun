@@ -635,3 +635,12 @@ fn usz PieceTable.offset_of(&self, usz line, usz column)
 	if (pos > end) pos = end;
 	return pos;
 }
+
+fn String path_relative_under(String root, String path)
+{
+	if (root.len > 0 && path.len > root.len && path[0:root.len].compare_to(root) == 0 && path[root.len] == '/')
+	{
+		return path[root.len + 1:path.len - root.len - 1];
+	}
+	return path;
+}

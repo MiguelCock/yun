@@ -248,9 +248,7 @@ fn Rect ConsolePanel.rect(&self)
 fn bool ConsolePanel.contains_screen(&self, RLVector2 point)
 {
 	if (!self.visible) return false;
-	Rect panel = self.rect();
-	return point[0] >= panel.x && point[0] <= panel.x + panel.width && point[1] >= panel.y
-		&& point[1] <= panel.y + panel.height;
+	return ui::pointer_in(self.rect(), point);
 }
 
 fn Rect ConsolePanel.header_rect(&self)
@@ -380,8 +378,7 @@ fn int ConsolePanel.button_at(&self, RLVector2 point, Console* console)
 	{
 		ConsoleButton button = (ConsoleButton)i;
 		if (!self.button_enabled(button, console)) continue;
-		Rect r = self.button_rect(button);
-		if (point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height) return i;
+		if (ui::pointer_in(self.button_rect(button), point)) return i;
 	}
 	return -1;
 }

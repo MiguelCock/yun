@@ -179,23 +179,7 @@ fn bool try_module_drop(
 
 fn String unescape_backslash(Allocator allocator, String s)
 {
-	DString out;
-	out.init(allocator, s.len);
-	usz i = 0;
-	while (i < s.len)
-	{
-		if (s[i] == '\\' && i + 1 < s.len && s[i + 1] == '\\')
-		{
-			out.append_char('\\');
-			i += 2;
-			continue;
-		}
-		out.append_char(s[i]);
-		i++;
-	}
-	String r = out.str_view().copy(allocator);
-	out.free();
-	return r;
+	return s.replace(allocator, "\\\\", "\\");
 }
 
 fn String snake_path(Allocator allocator, String s)
@@ -316,18 +300,9 @@ fn String replace_seps(Allocator allocator, String s, char from_a, char from_b, 
 {
 	DString out;
 	out.init(allocator, s.len);
-	for (usz i = 0; i < s.len; i++)
-	{
-		char c = s[i];
-		if (c == from_a || c == from_b)
-		{
-			out.append_char(to);
-		}
-		else
-		{
-			out.append_char(c);
-		}
-	}
+	out.append_string(s);
+	out.replace_char(from_a, to);
+	if (from_b != from_a) out.replace_char(from_b, to);
 	String result = out.str_view().copy(allocator);
 	out.free();
 	return result;

@@ -37,21 +37,13 @@ fn int line_number_at(String content, usz pos)
 
 fn String trim_marker_label(String line)
 {
-	usz start = 7;
-	while (start < line.len && (line[start] == ' ' || line[start] == '\t')) start++;
-	usz end = line.len;
-	while (end > start && (line[end - 1] == '\r' || line[end - 1] == '\n')) end--;
-	return line[start:end - start];
+	return line[7..].trim_left(" \t").trim_right("\r\n");
 }
 
 fn bool line_starts(String content, usz pos, String prefix)
 {
-	if (pos + prefix.len > content.len) return false;
-	for (usz i = 0; i < prefix.len; i++)
-	{
-		if (content[pos + i] != prefix[i]) return false;
-	}
-	return true;
+	if (pos > content.len) return false;
+	return content[pos..].starts_with(prefix);
 }
 
 fn usz line_after(String content, usz pos)

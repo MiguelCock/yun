@@ -7,11 +7,6 @@ import std::math;
 import yun::canvas;
 import yun::ui;
 
-fn bool rect_contains(Rect r, RLVector2 point)
-{
-	return point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height;
-}
-
 fn bool rect_intersects(Rect a, Rect b)
 {
 	return a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
@@ -252,7 +247,7 @@ fn Rect Project.cluster_title_rect(&self, int index)
 
 fn bool Project.cluster_title_hit(&self, int index, RLVector2 world)
 {
-	return rect_contains(self.cluster_title_rect(index), world);
+	return ui::pointer_in(self.cluster_title_rect(index), world);
 }
 
 fn bool Project.content_bounds(&self, Rect* out)
@@ -323,13 +318,13 @@ fn int Project.cluster_hit(&self, RLVector2 world)
 	int selected = self.selected_cluster;
 	if (selected >= 0 && selected < (int)self.folders.len() && self.cluster_visible(
 		selected
-	) && rect_contains(self.cluster_visual_bounds(selected), world)) return selected;
+	) && ui::pointer_in(self.cluster_visual_bounds(selected), world)) return selected;
 	int best     = ROOT_FOLDER;
 	usz best_len = 0;
 	for (sz i = 0; i < self.folders.len(); i++)
 	{
 		if (!self.cluster_visible((int)i)) continue;
-		if (!rect_contains(self.cluster_visual_bounds((int)i), world)) continue;
+		if (!ui::pointer_in(self.cluster_visual_bounds((int)i), world)) continue;
 		String fp = (String)self.folders[i].path;
 		if (fp.len >= best_len)
 		{
@@ -348,7 +343,7 @@ fn int Project.folder_at(&self, RLVector2 world)
 	for (sz i = 0; i < self.folders.len(); i++)
 	{
 		if (!self.cluster_visible((int)i)) continue;
-		if (!rect_contains(self.cluster_visual_bounds((int)i), world)) continue;
+		if (!ui::pointer_in(self.cluster_visual_bounds((int)i), world)) continue;
 		String fp = (String)self.folders[i].path;
 		if (fp.len >= best_len)
 		{

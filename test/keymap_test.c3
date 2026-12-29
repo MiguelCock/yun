@@ -5,6 +5,7 @@ import yun::commands;
 import yun::config;
 import yun::input;
 import yun::settings;
+import yun::test_support;
 
 fn void test_parse_chord()
 {
@@ -100,20 +101,10 @@ fn void test_focus_top_bar_keymap_poll_and_rebind()
 		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
 		assert(k.warnings.len() == 0);
 
-		InputState previous;
-		previous.reset();
-		InputState current;
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.F6, true));
-		InputSnapshot f6 = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(f6);
+		test_support::input_press_key(rl::RLKeyboardKey.F6);
 		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.FOCUS_TOP_BAR);
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.TAB, true));
-		InputSnapshot tab = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(tab);
+		test_support::input_press_key(rl::RLKeyboardKey.TAB);
 		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.CYCLE_FOCUS);
 
 		assert(c.apply_json("{\"keymap\":{\"focus_top_bar\":\"F7\"}}", "", settings::SettingLayer.GLOBAL));
@@ -122,11 +113,7 @@ fn void test_focus_top_bar_keymap_poll_and_rebind()
 		assert(k.shortcut(commands::CommandId.CYCLE_FOCUS).compare_to("Tab") == 0);
 		assert(k.warnings.len() == 0);
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.F7, true));
-		InputSnapshot f7 = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(f7);
+		test_support::input_press_key(rl::RLKeyboardKey.F7);
 		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.FOCUS_TOP_BAR);
 	};
 }
@@ -165,11 +152,7 @@ fn void test_zoom_commands_repeat_on_key_repeat()
 		input::virtual_begin_frame(repeated);
 		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.ZOOM_IN);
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.MINUS, true));
-		InputSnapshot minus = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(minus);
+		test_support::input_press_key(rl::RLKeyboardKey.MINUS);
 		assert(k.poll_exact(commands::CTX_MOVE) == (int)commands::CommandId.ZOOM_OUT);
 	};
 }
@@ -444,52 +427,23 @@ fn void test_redo_alias_and_override()
 		assert(k.warnings.len() == 0);
 		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+Y / Ctrl+Shift+Z") == 0);
 
-		InputState previous;
-		previous.reset();
-		InputState current;
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
-		assert(current.set_key(rl::RLKeyboardKey.Z, true));
-		InputSnapshot redo_alias = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(redo_alias);
+		test_support::input_press_key(rl::RLKeyboardKey.Z, true, true);
 		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
 		assert(k.poll_exact(commands::CTX_EDIT) == (int)commands::CommandId.REDO);
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-		assert(current.set_key(rl::RLKeyboardKey.Y, true));
-		InputSnapshot redo_primary = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(redo_primary);
+		test_support::input_press_key(rl::RLKeyboardKey.Y, true);
 		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
 
 		assert(c.apply_json("{\"keymap\":{\"redo\":\"Ctrl+R\"}}", "", settings::SettingLayer.GLOBAL));
 		k.build(&c);
 		assert(k.shortcut(commands::CommandId.REDO).compare_to("Ctrl+R") == 0);
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_SHIFT, true));
-		assert(current.set_key(rl::RLKeyboardKey.Z, true));
-		InputSnapshot rebound_old_alias = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(rebound_old_alias);
+		test_support::input_press_key(rl::RLKeyboardKey.Z, true, true);
 		assert(!k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-		assert(current.set_key(rl::RLKeyboardKey.Y, true));
-		InputSnapshot rebound_old_primary = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(rebound_old_primary);
+		test_support::input_press_key(rl::RLKeyboardKey.Y, true);
 		assert(!k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
 
-		previous.reset();
-		current.reset();
-		assert(current.set_key(rl::RLKeyboardKey.LEFT_CONTROL, true));
-		assert(current.set_key(rl::RLKeyboardKey.R, true));
-		InputSnapshot rebound_new = input::input_snapshot_from_state(&current, &previous);
-		input::virtual_begin_frame(rebound_new);
+		test_support::input_press_key(rl::RLKeyboardKey.R, true);
 		assert(k.pressed((int)commands::CommandId.REDO, commands::CTX_EDIT));
 	};
 }
