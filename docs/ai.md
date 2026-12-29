@@ -79,7 +79,9 @@ runs at startup or while AI is disabled.
 | `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: responses (including session/new/load configOptions and set_config_option results), notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
 | `src/ai/acp_runtime.c3` | Pump loop, timeouts, transport-loss detection, restart backoff, event access. |
 | `src/ai/inline.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded deterministic context/prompt builder (`AiInlinePrompt`), completion normalization/fence stripping, bounded size/line limits, and word-accept length helper. |
-| `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), request generations/target snapshot validation, auto-debounce after edits, explicit trigger, streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), bounded stream/ghost text, and safe error notifications. |
+| `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), target/config helpers, bounded stream/ghost text, ghost view/snapshot fields, reset, and safe error notifications. |
+| `src/app/ai_inline_request.c3` | Inline completion context collection, prompt build start, request generations/validation, and explicit/command triggers. |
+| `src/app/ai_inline_update.c3` | Inline completion streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), tick/debounce handling, and edit/move observation after updates. |
 | `src/app/ai_inline_actions.c3` | Inline accept/reject/word-accept commands and Tab/Esc/Ctrl+Right input routing, shared history/commit insertion, Vim Insert event path, and command-rebind handling. |
 | `src/editor/inline.c3` | Ghost-text layout/origin geometry and clipped multi-line rendering in the editor text rect using the semantic `editor_ghost` theme token. |
 
