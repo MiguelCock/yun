@@ -69,7 +69,9 @@ runs at startup or while AI is disabled.
 | `src/ai/ai_panel_events.c3` | Panel event matching/routing (`handle_event`) for HTTP/ACP events, session/config request lookup, config option/available command dispatch, session-ready/error handling, and tool/plan/usage updates. |
 | `src/ai/ai_panel_agent.c3` | ACP agent prompt/session lifecycle: immediate prompt send, session create/load startup, initialize completion advancing pending prompts, and validated agent prompt start. |
 | `src/ai/ai_panel_runtime.c3` | Panel runtime/session actions: service reconciliation, HTTP drop cancellation, idle/active event pumps, session stop-state reset, proposal/session delete/cancel/stop-all cleanup, and proposal-ready flags. |
-| `src/ai/ai_panel_diff.c3` | Proposal/file models, safe path validation, old/new edit and unified patch application verification, line diff computation, draft application, proposal file construction. |
+| `src/ai/ai_panel_diff_model.c3` | Proposal/diff models, constants, lifecycle helpers, and safe path validation. |
+| `src/ai/ai_panel_diff_patch.c3` | Unified patch hunk parsing and application verification. |
+| `src/ai/ai_panel_diff.c3` | Line splitting/joining helpers, old/new edit application, LCS line diff computation, draft application, and proposal file construction. |
 | `src/ai/ai_panel_proposal_parse.c3` | Deterministic fenced code/JSON/diff block parser and multi-file patch splitter. |
 | `src/ai/ai_panel_sanitize.c3` | Untrusted-output sanitizers: plain display (strips ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, caps lines), rich display (preserves validated safe SGR and safe Markdown links), ANSI SGR parameter validator/state parser (basic/256/truecolor fg/bg, bold, dim, underline, inverse, resets), ANSI stripping for plain copy, and control-only sanitizer for proposal parsing. |
 | `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), buffering CSI parameters to preserve only validated safe SGR while terminating/dropping DCS/APC/PM/SOS/OSC/other CSI sequences. |
