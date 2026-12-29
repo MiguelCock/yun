@@ -232,10 +232,6 @@
       "max_lines": 859,
       "reason": "pending split (#573)"
     },
-    "test/vim_test.c3": {
-      "max_lines": 2085,
-      "reason": "pending split (#573)"
-    },
     "test/vim_wiring_test.c3": {
       "max_lines": 1473,
       "reason": "pending split (#573)"
