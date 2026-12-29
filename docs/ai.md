@@ -76,7 +76,8 @@ runs at startup or while AI is disabled.
 | `src/ai/acp_client.c3` | `AcpClient` state and lifecycle: init, start/attach, stop/shutdown, restart, generators; stores bounded current config options and advertised commands. |
 | `src/ai/acp_requests.c3` | Outgoing request/response helpers, session/prompt/cancel calls, and `session/set_config_option` validation/request. |
 | `src/ai/acp_process.c3` | ACP process transport, reader/stderr threads, bounded channel plumbing. |
-| `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: responses (including session/new/load configOptions and set_config_option results), notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
+| `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: message parsing/dispatch, notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
+| `src/ai/acp_handle_response.c3` | Incoming JSON-RPC response handling (including session/new/load configOptions and set_config_option results). |
 | `src/ai/acp_runtime.c3` | Pump loop, timeouts, transport-loss detection, restart backoff, event access. |
 | `src/ai/inline.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded deterministic context/prompt builder (`AiInlinePrompt`), completion normalization/fence stripping, bounded size/line limits, and word-accept length helper. |
 | `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), request generations/target snapshot validation, auto-debounce after edits, explicit trigger, streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), bounded stream/ghost text, and safe error notifications. |
