@@ -20,10 +20,6 @@
       "max_lines": 2457,
       "reason": "pending split (#573)"
     },
-    "src/app/visual_suite.c3": {
-      "max_lines": 2396,
-      "reason": "pending split (#573)"
-    },
     "src/commands/definitions.c3": {
       "max_lines": 1523,
       "reason": "declarative COMMAND_DEFS table; split pending"

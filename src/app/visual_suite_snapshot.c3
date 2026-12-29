@@ -1,0 +1,281 @@
+module yun;
+
+import std::core::mem;
+import yun::ai;
+import yun::canvas;
+import yun::card;
+import yun::find;
+import yun::imports;
+import yun::minimap;
+import yun::project;
+import yun::skin;
+import yun::text;
+import yun::theme;
+import yun::topbar;
+import yun::update;
+import yun::vim;
+
+fn String visual_ui_mode_name(UiMode mode)
+{
+	switch (mode)
+	{
+		case MOVE:
+			return "move";
+		case EDIT:
+			return "edit";
+		case TOP_BAR:
+			return "topbar";
+		case CONSOLE:
+			return "console";
+		case SCM:
+			return "source-control";
+		case DIFF:
+			return "diff";
+		case CONFLICT:
+			return "conflict";
+		case HISTORY:
+			return "history";
+	}
+}
+
+fn String visual_camera_mode_name(canvas::CameraMode mode)
+{
+	switch (mode)
+	{
+		case canvas::CameraMode.LOCKED:
+			return "locked";
+		case canvas::CameraMode.FREE:
+			return "free";
+	}
+}
+
+fn String visual_topbar_position_name(topbar::TopBarPosition position)
+{
+	switch (position)
+	{
+		case TOP:
+			return "top";
+		case BOTTOM:
+			return "bottom";
+		case LEFT:
+			return "left";
+		case RIGHT:
+			return "right";
+	}
+}
+
+fn String visual_card_layout_name(project::CardLayout layout)
+{
+	switch (layout)
+	{
+		case project::CardLayout.GRID:
+			return "grid";
+		case project::CardLayout.FAN:
+			return "fan";
+		case project::CardLayout.DECK:
+			return "deck";
+	}
+}
+
+fn String visual_grid_style_name(canvas::GridStyle style)
+{
+	switch (style)
+	{
+		case canvas::GridStyle.LINES:
+			return "lines";
+		case canvas::GridStyle.DOTS:
+			return "dots";
+		case canvas::GridStyle.CROSSES:
+			return "crosses";
+		case canvas::GridStyle.DIAMONDS:
+			return "diamonds";
+	}
+}
+
+fn void visual_snapshot_copy_text(String text, char* buffer, int* out_len, int capacity)
+{
+	int count = (int)text.len;
+	if (count > capacity) count = capacity;
+	if (count > 0) mem::copy(buffer, text.ptr, (sz)count);
+	*out_len = count;
+}
+
+fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, String name, int index)
+{
+	VisualSnapshot snap = { };
+	snap.name = name;
+	snap.index = index;
+	snap.ui_mode = visual_ui_mode_name(*app.ui_mode);
+	snap.camera_mode = visual_camera_mode_name(app.canvas.camera_mode);
+	snap.topbar_position = visual_topbar_position_name(topbar::position());
+	snap.theme = theme::current_name();
+	snap.cards = (int)project.cards.len();
+	snap.folders = (int)project.folders.len();
+	snap.selected = project.selected;
+	snap.selected_count = project.selection_count();
+	snap.focused = project.focused;
+	snap.selected_name = "";
+	if (project.selected >= 0 && project.selected < (int)project.cards.len())
+	{
+		snap.selected_name = project.cards[(sz)project.selected].name;
+	}
+	snap.focused_name = "";
+	if (project.focused >= 0 && project.focused < (int)project.cards.len())
+	{
+		snap.focused_name = project.cards[(sz)project.focused].name;
+	}
+	snap.zoom = app.canvas.camera.zoom;
+	snap.card_layout = visual_card_layout_name(project.card_layout);
+	int cards_open = 0;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		if (project.cards[i].open) cards_open++;
+	}
+	snap.cards_open = cards_open;
+	snap.cards_closed = (int)project.cards.len() - cards_open;
+	snap.card_style = skin::card_style_name(skin::card_style());
+	snap.closed_height = skin::closed_height();
+	snap.arrows_mode = imports::mode_name();
+	canvas::CanvasSettings cs = canvas::settings();
+	snap.grid_style = visual_grid_style_name(cs.grid_style);
+	snap.grid_line_width = cs.grid_line_width;
+	snap.grid_dot_radius = cs.grid_dot_radius;
+	snap.grid_cross_size = cs.grid_cross_size;
+	snap.minimap_zoom_threshold = minimap::settings().zoom_threshold;
+	snap.minimap_visible = minimap::visible(project, app.canvas);
+	snap.focus_active = project.focus_card >= 0;
+	snap.focus_card = project.focus_card;
+	snap.focus_card_name = "";
+	if (project.focus_card >= 0 && project.focus_card < (int)project.cards.len())
+	{
+		snap.focus_card_name = project.cards[(sz)project.focus_card].name;
+	}
+	snap.settings_open = app.settings_panel.open;
+	snap.connections_open = app.connections.open;
+	snap.source_control_open = app.git_panel.visible;
+	snap.console_open = app.console_manager.visible;
+	snap.problems_open = app.problems.open;
+	snap.search_open = app.search.open;
+	snap.symbols_open = app.symbols.open;
+	snap.palette_open = app.palette.open;
+	snap.browser_open = app.browser.open;
+	snap.image_picker_open = app.settings_panel.image_picker.open;
+	snap.vim_command_open = app.vim_command.open;
+	snap.context_menu_open = app.context_menu.open;
+	snap.ai_panel_open = app.ai_panel != null && app.ai_panel.visible;
+	snap.ai_panel_focused = app.ai_panel != null && app.ai_panel.focused;
+	snap.ai_sessions = app.ai_panel != null ? (int)app.ai_panel.sessions.len() : 0;
+	snap.ai_active_session = app.ai_panel != null ? app.ai_panel.selected_session : -1;
+	AiPanelSession* ai_session = app.ai_panel != null ? app.ai_panel.active_session() : null;
+	snap.ai_entries = ai_session != null ? (int)ai_session.entries.len() : 0;
+	snap.ai_streaming = ai_session != null
+		&& (ai_session.streaming || ai_session.awaiting_session || ai_session.awaiting_acp_init
+			|| ai_session.has_pending_prompt);
+	snap.ai_permissions = app.ai_panel != null ? (int)app.ai_panel.permissions.len() : 0;
+	snap.ai_proposals = app.ai_panel != null ? (int)app.ai_panel.proposals.len() : 0;
+	snap.ai_diff_open = app.ai_panel != null && app.ai_panel.show_diff && app.ai_panel.active_proposal() != null;
+	snap.ai_slash_open = false;
+	snap.ai_chooser_open = app.ai_panel != null && app.ai_panel.chooser_open;
+	snap.ai_context_menu_open = app.ai_panel != null && app.ai_panel.context_menu_open;
+	snap.ai_renaming = app.ai_panel != null && app.ai_panel.renaming;
+	snap.ai_model = "";
+	snap.ai_variant = "";
+	if (app.ai_panel != null)
+	{
+		snap.ai_slash_open = ai_panel_slash_visible(
+			app,
+			app.ai_panel,
+			ai_session,
+			app.ai_panel.prompt,
+			app.ai_panel.caret,
+			null,
+			null,
+			null
+		);
+		if (ai_session != null)
+		{
+			ai::AcpConfigOption* model = ai::acp_config_options_find_model(&ai_session.config_options);
+			if (model != null) snap.ai_model = model.current_value;
+			ai::AcpConfigOption* variant = ai::acp_config_options_find_variant(&ai_session.config_options);
+			if (variant != null) snap.ai_variant = variant.current_value;
+		}
+	}
+	snap.notifications = (int)app.notifier.items.len();
+	snap.update_notice_visible = update::notice_visible(app.config);
+	snap.update_notice_version = app.config.update_available_version;
+	snap.vim_mode = vim::mode_name(project.vim_state.mode);
+	snap.vim_cursor = 0;
+	snap.vim_text_len = 0;
+	snap.vim_bar_visible = project.vim_bar_visible();
+	visual_snapshot_copy_text(
+		vim::mode_badge(project.vim_state.mode),
+		&snap.vim_bar_mode[0],
+		&snap.vim_bar_mode_len,
+		31
+	);
+	@pool()
+	{
+		String pending = project.vim_state.pending_text(tmem);
+		visual_snapshot_copy_text(pending, &snap.vim_bar_pending[0], &snap.vim_bar_pending_len, 255);
+		String prompt = "";
+		if (app.vim_command != null && app.vim_command.open)
+		{
+			prompt = string::format(tmem, ":%s", app.vim_command.text_view());
+		}
+		else if (app.find_bar != null && app.find_bar.open && app.find_bar.vim_search)
+		{
+			prompt = string::format(tmem, "%s%s", app.find_bar.backward ? "?" : "/", app.find_bar.query_view());
+		}
+		visual_snapshot_copy_text(prompt, &snap.vim_bar_prompt[0], &snap.vim_bar_prompt_len, 255);
+		String message = app.vim_command != null ? app.vim_command.message_view() : "";
+		visual_snapshot_copy_text(message, &snap.vim_bar_message[0], &snap.vim_bar_message_len, 255);
+	};
+	snap.focused_dirty = false;
+	snap.has_focused_buffer = false;
+	snap.focused_buffer = null;
+	if (project.focused >= 0 && project.focused < (int)project.cards.len())
+	{
+		FileCard* focused_card = &project.cards[(sz)project.focused];
+		snap.focused_dirty = focused_card.dirty;
+		snap.vim_cursor = (int)focused_card.cursor;
+		if (focused_card.buffer)
+		{
+			snap.focused_buffer = focused_card.buffer;
+			snap.has_focused_buffer = true;
+			PieceTable* table = focused_card.buffer;
+			usz copy_len      = table.length() > 255 ? 255 : table.length();
+			table.copy_into(0, copy_len, &snap.vim_text[0]);
+			snap.vim_text_len = (int)copy_len;
+		}
+	}
+	snap.findbar_open = app.find_bar != null && app.find_bar.open;
+	snap.find_query = app.find_bar != null ? app.find_bar.query_view() : "";
+	snap.find_replace = app.find_bar != null ? app.find_bar.replace_view() : "";
+	snap.find_replace_field = app.find_bar != null && app.find_bar.field == find::FindField.REPLACE;
+	snap.find_current = app.find_bar != null ? app.find_bar.current : 0;
+	snap.find_total = app.find_bar != null ? app.find_bar.total : 0;
+	snap.find_capped = app.find_bar != null && app.find_bar.capped;
+	snap.skin_image_scope = skin::image_scope_name(skin::image_scope());
+	snap.skin_app_image = skin::surface_ready(skin::SurfaceId.APP);
+	snap.skin_card_image = skin::surface_ready(skin::SurfaceId.CARD);
+	snap.skin_card_opacity = skin::surface(skin::SurfaceId.CARD).opacity;
+	snap.skin_card_fps = skin::surface(skin::SurfaceId.CARD).fps;
+	snap.skin_app_opacity = skin::surface(skin::SurfaceId.APP).opacity;
+	snap.skin_app_fps = skin::surface(skin::SurfaceId.APP).fps;
+	for (int i = 0; i < (int)skin::SurfaceId.COUNT; i++)
+	{
+		snap.surface_images[i] = skin::surface_ready((skin::SurfaceId)i);
+	}
+	snap.explorer_open = app.explorer != null && app.explorer.open;
+	for (sz i = 0; i < project.cards.len(); i++)
+	{
+		if (project.cards[i].color != card::ColorTag.NONE) snap.colored_cards++;
+		if (project.cards[i].folds != null) snap.folded_ranges += (int)project.cards[i].folds.folded.len();
+	}
+	for (sz i = 0; i < project.folders.len(); i++)
+	{
+		if (project.folders[i].color != card::ColorTag.NONE) snap.colored_folders++;
+	}
+	ai_inline_fill_snapshot(app, project, &snap);
+	return snap;
+}
