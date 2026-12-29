@@ -14,7 +14,10 @@ import yun::theme;
 import yun::topbar;
 
 const String[] OWNED_PALETTE_FILES = {
-	"src/style/style.c3",
+	"src/style/shapes.c3",
+	"src/style/contrast.c3",
+	"src/style/chrome.c3",
+	"src/style/look.c3",
 	"src/style/classic.c3",
 	"src/style/paper.c3",
 	"src/style/blueprint.c3",
