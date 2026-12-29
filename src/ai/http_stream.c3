@@ -48,16 +48,10 @@ fn void AiProviderStreamState.destroy(&self)
 	self.stop_reason = "";
 }
 
-fn void ai_stream_set_string(String* field, Allocator allocator, String text)
-{
-	if (field.len > 0) field.free(allocator);
-	*field = text.len > 0 ? text.copy(allocator) : "";
-}
-
 fn void ai_stream_set_stop_reason(AiProviderStreamState* state, String reason)
 {
 	if (reason.len == 0) return;
-	ai_stream_set_string(&state.stop_reason, state.allocator, reason);
+	ai_str_set(&state.stop_reason, state.allocator, reason);
 }
 
 fn bool ai_stream_parse_cost(AiProviderStreamState* state, Object* obj)
@@ -77,7 +71,7 @@ fn bool ai_stream_parse_cost(AiProviderStreamState* state, Object* obj)
 		String currency;
 		if (acp_obj_string(cost, "currency", &currency))
 		{
-			ai_stream_set_string(&state.cost_currency, state.allocator, currency);
+			ai_str_set(&state.cost_currency, state.allocator, currency);
 			state.has_usage = true;
 			found = true;
 		}
@@ -92,7 +86,7 @@ fn bool ai_stream_parse_cost(AiProviderStreamState* state, Object* obj)
 	String currency;
 	if (acp_obj_string(obj, "cost_currency", &currency))
 	{
-		ai_stream_set_string(&state.cost_currency, state.allocator, currency);
+		ai_str_set(&state.cost_currency, state.allocator, currency);
 		state.has_usage = true;
 		found = true;
 	}
@@ -173,14 +167,14 @@ fn void ai_stream_push_error(
 
 fn String ai_gemini_stop_reason(String reason)
 {
-	if (ai_redact_ci_equals(reason, "stop")) return "stop";
-	if (ai_redact_ci_equals(reason, "max_tokens")) return "max_tokens";
-	if (ai_redact_ci_equals(reason, "safety")) return "safety";
-	if (ai_redact_ci_equals(reason, "recitation")) return "recitation";
-	if (ai_redact_ci_equals(reason, "blocklist")) return "blocklist";
-	if (ai_redact_ci_equals(reason, "prohibited_content")) return "prohibited_content";
-	if (ai_redact_ci_equals(reason, "spii")) return "spii";
-	if (ai_redact_ci_equals(reason, "other")) return "other";
+	if (ai_ci_equals(reason, "stop")) return "stop";
+	if (ai_ci_equals(reason, "max_tokens")) return "max_tokens";
+	if (ai_ci_equals(reason, "safety")) return "safety";
+	if (ai_ci_equals(reason, "recitation")) return "recitation";
+	if (ai_ci_equals(reason, "blocklist")) return "blocklist";
+	if (ai_ci_equals(reason, "prohibited_content")) return "prohibited_content";
+	if (ai_ci_equals(reason, "spii")) return "spii";
+	if (ai_ci_equals(reason, "other")) return "other";
 	return reason;
 }
 

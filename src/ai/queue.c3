@@ -1,6 +1,7 @@
 module yun::ai;
 
 import std::collections::list;
+import std::math;
 
 struct AiEventQueue
 {
@@ -14,7 +15,7 @@ fn void AiEventQueue.init(&self, Allocator allocator, usz capacity)
 {
 	self.allocator = allocator;
 	self.items.init(allocator);
-	self.capacity = capacity > 0 ? capacity : 1;
+	self.capacity = math::max(capacity, (usz)1);
 	self.dropped = 0;
 }
 

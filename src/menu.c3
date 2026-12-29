@@ -219,7 +219,7 @@ fn int Menu.swatch_at(&self, RLVector2 point)
 	for (int i = 0; i < (int)card::ColorTag.COUNT; i++)
 	{
 		Rect r = self.swatch_rect(i);
-		if (point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height)
+		if (ui::pointer_in(r, point))
 		{
 			return i;
 		}
@@ -301,8 +301,7 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 
 	Rect panel      = self.panel_rect();
 	RLVector2 mouse = rl::get_mouse_position();
-	if (mouse[0] < panel.x || mouse[0] > panel.x + panel.width || mouse[1] < panel.y
-		|| mouse[1] > panel.y + panel.height)
+	if (!ui::pointer_in(panel, mouse))
 	{
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
 		return -1;

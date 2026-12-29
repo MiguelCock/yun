@@ -810,7 +810,7 @@ fn bool ai_panel_slash_activate(App* app, bool accept_only, double now)
 	bool has_args = false;
 	for (usz i = token_end; i < panel.prompt.len; i++)
 	{
-		if (!ai_slash_is_space(panel.prompt[i]))
+		if (!ai::ai_char_is_space(panel.prompt[i]))
 		{
 			has_args = true;
 			break;

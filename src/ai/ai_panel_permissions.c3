@@ -17,13 +17,7 @@ fn void ai_panel_clone_context(AiPanelSession* session, Allocator allocator, Lis
 	if (!source) return;
 	for (sz i = 0; i < source.len(); i++)
 	{
-		AiContextItem item = { };
-		item.kind = source.get(i).kind;
-		item.path = ai_str_copy(allocator, source.get(i).path);
-		item.content = ai_str_copy(allocator, source.get(i).content);
-		item.start_line = source.get(i).start_line;
-		item.end_line = source.get(i).end_line;
-		session.pending_context.push(item);
+		ai_context_item_clone_push(allocator, &session.pending_context, source.get_ref(i));
 	}
 }
 

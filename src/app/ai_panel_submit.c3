@@ -159,10 +159,10 @@ fn bool ai_panel_try_builtin_slash(App* app, double now)
 	String trimmed     = panel.prompt.trim();
 	if (trimmed.len == 0 || trimmed[0] != '/') return false;
 	usz end = 1;
-	while (end < trimmed.len && !ai_slash_is_space(trimmed[end])) end++;
+	while (end < trimmed.len && !ai::ai_char_is_space(trimmed[end])) end++;
 	for (usz i = end; i < trimmed.len; i++)
 	{
-		if (!ai_slash_is_space(trimmed[i])) return false;
+		if (!ai::ai_char_is_space(trimmed[i])) return false;
 	}
 	String name = trimmed[1:end - 1];
 	if (name.len == 0) return false;

@@ -186,9 +186,7 @@ fn long step_int(settings::SettingSpec s, long value, int dir)
 	long step = (long)s.step;
 	if (step <= 0) step = 1;
 	long next = value + (long)dir * step;
-	if (next < (long)s.min) next = (long)s.min;
-	if (next > (long)s.max) next = (long)s.max;
-	return next;
+	return math::clamp(next, (long)s.min, (long)s.max);
 }
 
 fn double step_float(settings::SettingSpec s, double value, int dir)
@@ -196,9 +194,7 @@ fn double step_float(settings::SettingSpec s, double value, int dir)
 	double step = s.step;
 	if (step <= 0.0) step = 1.0;
 	double next = value + (double)dir * step;
-	if (next < s.min) next = s.min;
-	if (next > s.max) next = s.max;
-	return next;
+	return math::clamp(next, s.min, s.max);
 }
 
 fn String enum_next(String[] options, String current, int dir)
@@ -1662,11 +1658,8 @@ fn void Panel.reset_skin_selected(
 fn float clamp_list_scroll(float scroll, float content_height, float view)
 {
 	if (view <= 0.0f) return 0.0f;
-	float max_scroll = content_height - view;
-	if (max_scroll < 0.0f) max_scroll = 0.0f;
-	if (scroll < 0.0f) return 0.0f;
-	if (scroll > max_scroll) return max_scroll;
-	return scroll;
+	float max_scroll = math::max(0.0f, content_height - view);
+	return math::clamp(scroll, 0.0f, max_scroll);
 }
 
 fn float reveal_list_scroll(float scroll, float top, float bottom, float view)

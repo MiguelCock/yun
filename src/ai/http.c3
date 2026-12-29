@@ -3,6 +3,7 @@ module yun::ai;
 import std::collections::list;
 import std::core::dstring;
 import std::core::mem::alloc;
+import std::math;
 
 const usz AI_HTTP_DEFAULT_MAX_HEADER_BYTES     = 64 * 1024;
 const usz AI_HTTP_DEFAULT_MAX_ERROR_BODY_BYTES = 64 * 1024;
@@ -125,16 +126,7 @@ fn void AiHttpResponseHead.add_header(&self, Allocator allocator, String name, S
 
 fn bool ai_http_header_name_equal(String a, String b)
 {
-	if (a.len != b.len) return false;
-	for (usz i = 0; i < a.len; i++)
-	{
-		char ca = a[i];
-		char cb = b[i];
-		if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
-		if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
-		if (ca != cb) return false;
-	}
-	return true;
+	return a.compare_to_ignore_case(b) == 0;
 }
 
 fn String ai_http_response_header(AiHttpResponseHead* head, String name)
@@ -286,15 +278,6 @@ fn bool ai_http_parse_status_line(String line, int* out_status)
 	return true;
 }
 
-fn String ai_http_trim_ascii_spaces(String text)
-{
-	usz start = 0;
-	usz end   = text.len;
-	while (start < end && (text[start] == ' ' || text[start] == '\t')) start++;
-	while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t')) end--;
-	return text[start:end - start];
-}
-
 fn bool ai_http_parse_head(Allocator allocator, String raw, AiHttpResponseHead* out)
 {
 	out.init(allocator);
@@ -346,7 +329,7 @@ fn bool ai_http_parse_head(Allocator allocator, String raw, AiHttpResponseHead* 
 				return false;
 			}
 			String name  = line[0:(usz)colon];
-			String value = ai_http_trim_ascii_spaces(line[(usz)colon + 1:line.len - (usz)colon - 1]);
+			String value = line[(usz)colon + 1:line.len - (usz)colon - 1].trim(" \t");
 			if (!ai_http_valid_header_name(name) || !ai_http_valid_header_value(value))
 			{
 				out.destroy(allocator);
@@ -490,14 +473,13 @@ fn bool AiHttpRetryState.record_failure(&self, long now_ms, bool retryable, AiHt
 		return false;
 	}
 	long delay = policy.base_delay_ms > 0 ? policy.base_delay_ms : 1;
-	int shifts = self.failed_attempts - 1;
-	if (shifts > 30) shifts = 30;
+	int shifts = math::min(self.failed_attempts - 1, 30);
 	for (int i = 0; i < shifts; i++)
 	{
 		if (policy.max_delay_ms > 0 && delay >= policy.max_delay_ms) break;
 		delay += delay;
 	}
-	if (policy.max_delay_ms > 0 && delay > policy.max_delay_ms) delay = policy.max_delay_ms;
+	if (policy.max_delay_ms > 0) delay = math::min(delay, policy.max_delay_ms);
 	self.delay_ms = delay;
 	self.next_retry_at_ms = now_ms + delay;
 	self.retry_scheduled = true;

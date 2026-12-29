@@ -193,70 +193,70 @@ fn AcpPermissionKind acp_classify_permission_kind(AcpPermissionRequest* request)
 	}
 	if (request.title.len > 0)
 	{
-		if (ai_redact_ci_contains(request.title, "delete") || ai_redact_ci_contains(request.title, "remove"))
+		if (ai_ci_contains(request.title, "delete") || ai_ci_contains(request.title, "remove"))
 		{
 			return AcpPermissionKind.DELETE_FILE;
 		}
-		if (ai_redact_ci_contains(request.title, "rename") || ai_redact_ci_contains(request.title, "move"))
+		if (ai_ci_contains(request.title, "rename") || ai_ci_contains(request.title, "move"))
 		{
 			return AcpPermissionKind.MOVE_FILE;
 		}
-		if (ai_redact_ci_contains(
+		if (ai_ci_contains(
 			request.title,
 			"write"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"edit"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"modify"
-		) || ai_redact_ci_contains(request.title, "create") || ai_redact_ci_contains(request.title, "patch"))
+		) || ai_ci_contains(request.title, "create") || ai_ci_contains(request.title, "patch"))
 		{
 			return AcpPermissionKind.WRITE_FILE;
 		}
-		if (ai_redact_ci_contains(
+		if (ai_ci_contains(
 			request.title,
 			"execute"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"command"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"terminal"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"shell"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"bash"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"run "
-		) || ai_redact_ci_contains(request.title, "test") || ai_redact_ci_contains(request.title, "build"))
+		) || ai_ci_contains(request.title, "test") || ai_ci_contains(request.title, "build"))
 		{
 			return AcpPermissionKind.EXECUTE_COMMAND;
 		}
-		if (ai_redact_ci_contains(
+		if (ai_ci_contains(
 			request.title,
 			"search"
-		) || ai_redact_ci_contains(request.title, "grep") || ai_redact_ci_contains(request.title, "find"))
+		) || ai_ci_contains(request.title, "grep") || ai_ci_contains(request.title, "find"))
 		{
 			return AcpPermissionKind.SEARCH;
 		}
-		if (ai_redact_ci_contains(
+		if (ai_ci_contains(
 			request.title,
 			"fetch"
-		) || ai_redact_ci_contains(request.title, "http") || ai_redact_ci_contains(request.title, "download"))
+		) || ai_ci_contains(request.title, "http") || ai_ci_contains(request.title, "download"))
 		{
 			return AcpPermissionKind.FETCH;
 		}
-		if (ai_redact_ci_contains(
+		if (ai_ci_contains(
 			request.title,
 			"read"
-		) || ai_redact_ci_contains(
+		) || ai_ci_contains(
 			request.title,
 			"open"
-		) || ai_redact_ci_contains(request.title, "view") || ai_redact_ci_contains(request.title, "inspect"))
+		) || ai_ci_contains(request.title, "view") || ai_ci_contains(request.title, "inspect"))
 		{
 			return AcpPermissionKind.READ_FILE;
 		}

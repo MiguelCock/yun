@@ -1,5 +1,6 @@
 module yun::ai;
 
+import std::core::ascii;
 import std::core::dstring;
 
 const usz AI_SANITIZE_MAX_LINE_BYTES = 2048;
@@ -371,33 +372,6 @@ fn int ai_sanitize_utf8_decode(String text, usz* index, int* out_cp)
 	return need + 1;
 }
 
-fn char ai_sanitize_lower(char c)
-{
-	if (c >= 'A' && c <= 'Z') return (char)(c + 32);
-	return c;
-}
-
-fn bool ai_sanitize_starts_ci(String text, usz index, String lower)
-{
-	if (index + lower.len > text.len) return false;
-	for (usz i = 0; i < lower.len; i++)
-	{
-		if (ai_sanitize_lower(text[index + i]) != lower[i]) return false;
-	}
-	return true;
-}
-
-fn bool ai_sanitize_contains_ci(String text, String lower)
-{
-	if (lower.len == 0) return true;
-	if (text.len < lower.len) return false;
-	for (usz i = 0; i + lower.len <= text.len; i++)
-	{
-		if (ai_sanitize_starts_ci(text, i, lower)) return true;
-	}
-	return false;
-}
-
 fn void ai_sanitize_append_cp(DString* out, int cp)
 {
 	if (cp < 0x80)
@@ -511,11 +485,7 @@ fn bool ai_sanitize_tag_is(String tag, String lower_name, bool* closing)
 		*closing = true;
 		i++;
 	}
-	if (i + lower_name.len > tag.len) return false;
-	for (usz j = 0; j < lower_name.len; j++)
-	{
-		if (ai_sanitize_lower(tag[i + j]) != lower_name[j]) return false;
-	}
+	if (!ai_ci_starts_at(tag, i, lower_name)) return false;
 	usz after = i + lower_name.len;
 	if (after >= tag.len) return true;
 	char c = tag[after];
@@ -632,13 +602,13 @@ fn bool ai_sanitize_scheme_dangerous(String url)
 	usz start = 0;
 	while (start < url.len && (url[start] == ' ' || url[start] == '\t' || url[start] == '\n')) start++;
 	String clean = url[start:url.len - start];
-	if (ai_sanitize_starts_ci(clean, 0, "javascript:")) return true;
-	if (ai_sanitize_starts_ci(clean, 0, "vbscript:")) return true;
-	if (ai_sanitize_starts_ci(clean, 0, "file:")) return true;
-	if (ai_sanitize_starts_ci(clean, 0, "jar:")) return true;
-	if (ai_sanitize_starts_ci(clean, 0, "data:")) return true;
-	if (ai_sanitize_starts_ci(clean, 0, "blob:")) return true;
-	if (ai_sanitize_starts_ci(clean, 0, "about:")) return true;
+	if (ai_ci_starts_at(clean, 0, "javascript:")) return true;
+	if (ai_ci_starts_at(clean, 0, "vbscript:")) return true;
+	if (ai_ci_starts_at(clean, 0, "file:")) return true;
+	if (ai_ci_starts_at(clean, 0, "jar:")) return true;
+	if (ai_ci_starts_at(clean, 0, "data:")) return true;
+	if (ai_ci_starts_at(clean, 0, "blob:")) return true;
+	if (ai_ci_starts_at(clean, 0, "about:")) return true;
 	return false;
 }
 
@@ -651,11 +621,11 @@ fn bool ai_sanitize_url_is_safe(String url)
 	if (start >= end) return false;
 	String clean = url[start:end - start];
 	if (ai_sanitize_scheme_dangerous(clean)) return false;
-	if (ai_sanitize_starts_ci(
+	if (ai_ci_starts_at(
 		clean,
 		0,
 		"http://"
-	) || ai_sanitize_starts_ci(clean, 0, "https://") || ai_sanitize_starts_ci(clean, 0, "mailto:")) return true;
+	) || ai_ci_starts_at(clean, 0, "https://") || ai_ci_starts_at(clean, 0, "mailto:")) return true;
 	if (clean.contains(":"))
 	{
 		for (usz i = 0; i < clean.len; i++)
@@ -754,38 +724,38 @@ fn String ai_sanitize_links_m(Allocator allocator, String text, bool preserve_ma
 			}
 		}
 		bool dangerous_at = false;
-		bool word_before  = i > 0 && ai_sanitize_lower(text[i - 1]) >= 'a' && ai_sanitize_lower(text[i - 1]) <= 'z';
+		bool word_before  = i > 0 && ascii::is_alpha(text[i - 1]);
 		if (!word_before)
 		{
-			if (ai_sanitize_starts_ci(
+			if (ai_ci_starts_at(
 				text,
 				i,
 				"javascript:"
-			) || ai_sanitize_starts_ci(
+			) || ai_ci_starts_at(
 				text,
 				i,
 				"vbscript:"
-			) || ai_sanitize_starts_ci(
+			) || ai_ci_starts_at(
 				text,
 				i,
 				"file:"
-			) || ai_sanitize_starts_ci(text, i, "jar:") || ai_sanitize_starts_ci(text, i, "blob:"))
+			) || ai_ci_starts_at(text, i, "jar:") || ai_ci_starts_at(text, i, "blob:"))
 			{
 				dangerous_at = true;
 				out.append_string("[blocked-link]");
-				if (ai_sanitize_starts_ci(text, i, "javascript:"))
+				if (ai_ci_starts_at(text, i, "javascript:"))
 				{
 					i += 11;
 				}
-				else if (ai_sanitize_starts_ci(text, i, "vbscript:"))
+				else if (ai_ci_starts_at(text, i, "vbscript:"))
 				{
 					i += 9;
 				}
-				else if (ai_sanitize_starts_ci(text, i, "file:"))
+				else if (ai_ci_starts_at(text, i, "file:"))
 				{
 					i += 5;
 				}
-				else if (ai_sanitize_starts_ci(text, i, "jar:"))
+				else if (ai_ci_starts_at(text, i, "jar:"))
 				{
 					i += 4;
 				}
@@ -794,7 +764,7 @@ fn String ai_sanitize_links_m(Allocator allocator, String text, bool preserve_ma
 					i += 5;
 				}
 			}
-			else if (ai_sanitize_starts_ci(text, i, "data:text/html"))
+			else if (ai_ci_starts_at(text, i, "data:text/html"))
 			{
 				dangerous_at = true;
 				out.append_string("[blocked-link]");
