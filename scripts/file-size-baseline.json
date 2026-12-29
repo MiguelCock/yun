@@ -84,10 +84,6 @@
       "max_lines": 4868,
       "reason": "pending split (#573)"
     },
-    "test/style_test.c3": {
-      "max_lines": 1066,
-      "reason": "pending split (#573)"
-    },
     "test/topbar_test.c3": {
       "max_lines": 1365,
       "reason": "pending split (#573)"
