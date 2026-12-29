@@ -105,7 +105,7 @@
       "reason": "pending split (#573)"
     },
     "src/imports/extract.c3": {
-      "max_lines": 969,
+      "max_lines": 926,
       "reason": "pending split (#573)"
     },
     "src/keymap.c3": {
@@ -129,7 +129,7 @@
       "reason": "pending split (#573)"
     },
     "src/project/editor_ops.c3": {
-      "max_lines": 1193,
+      "max_lines": 1179,
       "reason": "pending split (#573)"
     },
     "src/settings/specs.c3": {

@@ -89,7 +89,7 @@ fn void Project.draw_marquee(&self, RLCamera2D camera)
 	if (box.width <= 0.0f && box.height <= 0.0f) return;
 	float radius     = camera.zoom > 0.0f ? ui::style_card_radius() / camera.zoom : ui::style_card_radius();
 	float max_radius = math::min(box.width, box.height) * 0.5f;
-	if (radius > max_radius) radius = max_radius;
+	radius = math::min(radius, max_radius);
 	ui::rounded_rect(box, radius, theme::with_alpha(theme::current().selection, 90));
 	float thickness = card::screen_thickness(1.5f, camera.zoom);
 	ui::rounded_rect_lines(box, radius, thickness, theme::current().focus_ring);

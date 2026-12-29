@@ -216,8 +216,8 @@ fn bool Project.editor_insert_inline_text(&self, String text, EditorMetrics metr
 {
 	FileCard* card = self.focused_editable_card();
 	if (!card || !card.buffer || !card.history) return false;
-	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
-	if (card.selection_anchor > card.buffer.length()) card.selection_anchor = card.buffer.length();
+	card.cursor = math::min(card.cursor, card.buffer.length());
+	card.selection_anchor = math::min(card.selection_anchor, card.buffer.length());
 	String normalized = editor::normalize_newlines(text, self.allocator);
 	if (normalized.len == 0)
 	{
@@ -235,7 +235,7 @@ fn bool Project.editor_insert_inline_text(&self, String text, EditorMetrics metr
 	{
 		card.cursor = vim::clamp_normal_cursor(card.buffer, card.cursor);
 	}
-	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+	card.cursor = math::min(card.cursor, card.buffer.length());
 	card.selection_anchor = card.cursor;
 	self.end_external_history_edit(card, history_mark);
 	normalized.free(self.allocator);
@@ -310,8 +310,8 @@ fn void Project.end_soft_history_edit(&self, FileCard* card, sz history_mark)
 fn void Project.commit_card_edit(&self, FileCard* card)
 {
 	if (!card) return;
-	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
-	if (card.selection_anchor > card.buffer.length()) card.selection_anchor = card.buffer.length();
+	card.cursor = math::min(card.cursor, card.buffer.length());
+	card.selection_anchor = math::min(card.selection_anchor, card.buffer.length());
 	card.dirty = true;
 	if (card.highlight) card.highlight.mark_dirty();
 	if (card.view) markdown::view_mark_dirty(card.view);
@@ -366,10 +366,10 @@ fn bool Project.apply_formatting(&self, String path, List{lsp::FormattingEdit}* 
 		lsp::FormattingEdit edit = edits.get(i);
 		usz start                = lsp::offset_from_position(card.buffer, edit.start_line, edit.start_character);
 		usz end                  = lsp::offset_from_position(card.buffer, edit.end_line, edit.end_character);
-		if (end < start) end = start;
+		end = math::max(end, start);
 		card.cursor = card.history.replace(card.buffer, start, end - start, edit.new_text, now);
 	}
-	if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+	card.cursor = math::min(card.cursor, card.buffer.length());
 	card.selection_anchor = card.cursor;
 	card.history.break_coalescing();
 	self.end_external_history_edit(card, history_mark);
@@ -422,10 +422,10 @@ fn bool Project.apply_workspace_edit(&self, lsp::WorkspaceEdit* edit, double now
 			lsp::WorkspaceTextEdit text_edit = file.edits.get(e);
 			usz start = lsp::offset_from_position(card.buffer, text_edit.start_line, text_edit.start_character);
 			usz end = lsp::offset_from_position(card.buffer, text_edit.end_line, text_edit.end_character);
-			if (end < start) end = start;
+			end = math::max(end, start);
 			card.cursor = card.history.replace(card.buffer, start, end - start, text_edit.new_text, now);
 		}
-		if (card.cursor > card.buffer.length()) card.cursor = card.buffer.length();
+		card.cursor = math::min(card.cursor, card.buffer.length());
 		card.selection_anchor = card.cursor;
 		card.history.break_coalescing();
 		self.end_external_history_edit(card, history_mark);
@@ -623,7 +623,7 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 					self.editor_bottom_reserve(self.focused, metrics, self.editing)
 				);
 				sz rows = (sz)(page_text.height / metrics.line_height);
-				if (rows < 1) rows = 1;
+				rows = math::max(rows, (sz)1);
 				card.cursor = editor::cursor_page(
 					table,
 					card.cursor,
@@ -644,7 +644,7 @@ fn void Project.editor_move_select(&self, EditorMove move, EditorMetrics metrics
 					self.editor_bottom_reserve(self.focused, metrics, self.editing)
 				);
 				sz rows = (sz)(page_text.height / metrics.line_height);
-				if (rows < 1) rows = 1;
+				rows = math::max(rows, (sz)1);
 				card.cursor = editor::cursor_page(
 					table,
 					card.cursor,
@@ -849,7 +849,7 @@ fn void Project.set_editor_caret(&self, FileCard* card, usz offset, bool extend_
 {
 	if (!card || !card.buffer) return;
 	usz length = card.buffer.length();
-	if (offset > length) offset = length;
+	offset = math::min(offset, length);
 	card.cursor = offset;
 	if (!extend_selection) card.selection_anchor = offset;
 	usz line = card.buffer.line_of(card.cursor);
@@ -889,8 +889,7 @@ fn void Project.select_editor_line(&self, FileCard* card, usz offset)
 fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metrics, RLVector2 world, float dt)
 {
 	if (!card || !card.buffer || metrics.line_height <= 0.0f || metrics.char_width <= 0.0f) return;
-	if (dt < 0.0f) dt = 0.0f;
-	if (dt > 0.05f) dt = 0.05f;
+	dt = math::clamp(dt, 0.0f, 0.05f);
 	PieceTable* table = card.buffer;
 	editor::fold_sync_card(card, self.allocator);
 	lsp::InlayHint[] hints = lsp::lsp_inlay_hints_for((String)card.path);
@@ -901,24 +900,18 @@ fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metri
 		self.editor_bottom_reserve(self.focused, metrics, self.editing)
 	);
 	float max_y    = editor::max_scroll(table.line_count(), metrics, text.height, card.folds);
-	float margin_y = metrics.line_height * 2.0f;
-	if (margin_y < 1.0f) margin_y = 1.0f;
+	float margin_y = math::max(metrics.line_height * 2.0f, 1.0f);
 	if (world[1] < text.y + margin_y)
 	{
-		float depth = (text.y + margin_y - world[1]) / margin_y;
-		if (depth > 1.0f) depth = 1.0f;
-		if (depth < 0.25f) depth = 0.25f;
+		float depth = math::clamp((text.y + margin_y - world[1]) / margin_y, 0.25f, 1.0f);
 		card.scroll -= metrics.line_height * 14.0f * depth * dt;
 	}
 	else if (world[1] > text.y + text.height - margin_y)
 	{
-		float depth = (world[1] - (text.y + text.height - margin_y)) / margin_y;
-		if (depth > 1.0f) depth = 1.0f;
-		if (depth < 0.25f) depth = 0.25f;
+		float depth = math::clamp((world[1] - (text.y + text.height - margin_y)) / margin_y, 0.25f, 1.0f);
 		card.scroll += metrics.line_height * 14.0f * depth * dt;
 	}
-	if (card.scroll < 0.0f) card.scroll = 0.0f;
-	if (card.scroll > max_y) card.scroll = max_y;
+	card.scroll = math::clamp(card.scroll, 0.0f, max_y);
 	RLVector2 local = { world[0] - text.x + metrics.padding_x, world[1] - text.y + metrics.padding_y };
 	usz probe = editor::offset_for_point(
 		table,
@@ -933,26 +926,19 @@ fn void Project.drag_editor_selection(&self, FileCard* card, EditorMetrics metri
 	usz probe_line = table.line_of(probe);
 	usz probe_end  = table.line_start(probe_line) + editor::line_length_bytes(table, probe_line);
 	usz probe_cols = editor::column_for_offset(table, probe_line, probe_end);
-	float max_x    = (float)probe_cols * metrics.char_width + metrics.char_width - text.width;
-	if (max_x < 0.0f) max_x = 0.0f;
-	float margin_x = metrics.char_width * 4.0f;
-	if (margin_x < 1.0f) margin_x = 1.0f;
+	float max_x    = math::max((float)probe_cols * metrics.char_width + metrics.char_width - text.width, 0.0f);
+	float margin_x = math::max(metrics.char_width * 4.0f, 1.0f);
 	if (world[0] < text.x + margin_x)
 	{
-		float depth = (text.x + margin_x - world[0]) / margin_x;
-		if (depth > 1.0f) depth = 1.0f;
-		if (depth < 0.25f) depth = 0.25f;
+		float depth = math::clamp((text.x + margin_x - world[0]) / margin_x, 0.25f, 1.0f);
 		card.scroll_x -= metrics.char_width * 40.0f * depth * dt;
 	}
 	else if (world[0] > text.x + text.width - margin_x)
 	{
-		float depth = (world[0] - (text.x + text.width - margin_x)) / margin_x;
-		if (depth > 1.0f) depth = 1.0f;
-		if (depth < 0.25f) depth = 0.25f;
+		float depth = math::clamp((world[0] - (text.x + text.width - margin_x)) / margin_x, 0.25f, 1.0f);
 		card.scroll_x += metrics.char_width * 40.0f * depth * dt;
 	}
-	if (card.scroll_x < 0.0f) card.scroll_x = 0.0f;
-	if (card.scroll_x > max_x) card.scroll_x = max_x;
+	card.scroll_x = math::clamp(card.scroll_x, 0.0f, max_x);
 	usz offset = editor::offset_for_point(
 		table,
 		local[0],

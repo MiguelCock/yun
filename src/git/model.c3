@@ -345,14 +345,7 @@ fn void GitDiffResult.destroy(&self)
 
 fn String trim_eol(String value)
 {
-	usz len = value.len;
-	while (len > 0)
-	{
-		char c = value[len - 1];
-		if (c != '\n' && c != '\r') break;
-		len--;
-	}
-	return value[0:len];
+	return value.trim_right("\r\n");
 }
 
 fn String path_join_alloc(Allocator allocator, String root, String rel)

@@ -46,32 +46,18 @@ fn String read_text(Allocator allocator, String path)
 	return (String)data;
 }
 
-fn String trim_spaces(String s)
-{
-	usz start = 0;
-	usz end   = s.len;
-	while (start < end && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r')) start++;
-	while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r')) end--;
-	return s[start:end - start];
-}
-
-fn bool line_starts(String line, String prefix)
-{
-	return line.len >= prefix.len && line[0:prefix.len].compare_to(prefix) == 0;
-}
-
 fn String strip_value_comment(String value)
 {
 	for (usz i = 0; i < value.len; i++)
 	{
 		if (value[i] == '#' && (i == 0 || value[i - 1] == ' ' || value[i - 1] == '\t'))
 		{
-			return trim_spaces(value[0:i]);
+			return value[0:i].trim(" \t\r");
 		}
 		if (value[i] == '/' && i + 1 < value.len && value[i + 1] == '/'
 			&& (i == 0 || value[i - 1] == ' ' || value[i - 1] == '\t'))
 		{
-			return trim_spaces(value[0:i]);
+			return value[0:i].trim(" \t\r");
 		}
 	}
 	return value;
@@ -98,8 +84,8 @@ fn String strip_assignment(String value)
 {
 	usz i = 0;
 	while (i < value.len && (value[i] == ' ' || value[i] == '\t' || value[i] == '=' || value[i] == ':')) i++;
-	String v = trim_spaces(value[i:value.len - i]);
-	if (v.len > 0 && v[v.len - 1] == ',') v = trim_spaces(v[0:v.len - 1]);
+	String v = value[i:value.len - i].trim(" \t\r");
+	if (v.len > 0 && v[v.len - 1] == ',') v = v[0:v.len - 1].trim(" \t\r");
 	if (v.len >= 2 && ((v[0] == '"' && v[v.len - 1] == '"') || (v[0] == '\'' && v[v.len - 1] == '\'')))
 	{
 		return v[1:v.len - 2];
@@ -117,8 +103,8 @@ fn String manifest_value(Allocator allocator, String file_path, String key)
 		{
 			usz e = i;
 			while (e < text.len && text[e] != '\n') e++;
-			String line = trim_spaces(text[i:e - i]);
-			if (line_starts(line, key))
+			String line = text[i:e - i].trim(" \t\r");
+			if (line.starts_with(key))
 			{
 				String value = strip_assignment(line[key.len:line.len - key.len]);
 				value = strip_value_comment(value);
@@ -199,7 +185,7 @@ fn void context_build(ImportContext* ctx, Allocator allocator, String root)
 			{
 				bool split = di == dirs.len;
 				if (!split && dirs[di] != ',' && dirs[di] != ' ' && dirs[di] != '\t') continue;
-				String token = trim_spaces(dirs[start:di - start]);
+				String token = dirs[start:di - start].trim(" \t\r");
 				start = di + 1;
 				while (token.len > 0 && (token[token.len - 1] == '/' || token[token.len - 1] == '\\'))
 				{
@@ -344,13 +330,8 @@ fn void context_destroy(ImportContext* ctx)
 
 fn usz find_substr(String haystack, usz from, String needle)
 {
-	if (needle.len == 0 || haystack.len < needle.len) return haystack.len;
-	usz i = from;
-	while (i + needle.len <= haystack.len)
-	{
-		if (haystack[i:needle.len].compare_to(needle) == 0) return i;
-		i++;
-	}
+	if (needle.len == 0 || from >= haystack.len) return haystack.len;
+	if (try idx = haystack[from..].index_of(needle)) return from + (usz)idx;
 	return haystack.len;
 }
 
@@ -448,15 +429,6 @@ fn String find_module_root(Allocator allocator, String project_root, String sour
 	};
 }
 
-fn bool roots_has(List{String}* out, String value)
-{
-	for (sz i = 0; i < out.len(); i++)
-	{
-		if ((*out)[i].compare_to(value) == 0) return true;
-	}
-	return false;
-}
-
 fn void roots_push_ancestor(Allocator allocator, String dir, List{String}* out)
 {
 	String[9] candidates;
@@ -471,7 +443,7 @@ fn void roots_push_ancestor(Allocator allocator, String dir, List{String}* out)
 	candidates[8] = string::format(allocator, "%s/include", dir);
 	for (usz i = 0; i < 9; i++)
 	{
-		if (!roots_has(out, candidates[i])) out.push(candidates[i]);
+		if (!out.contains(candidates[i])) out.push(candidates[i]);
 	}
 }
 
