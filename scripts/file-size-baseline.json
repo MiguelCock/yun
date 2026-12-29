@@ -68,10 +68,6 @@
       "max_lines": 1052,
       "reason": "pending split (#573)"
     },
-    "src/connection_details.c3": {
-      "max_lines": 1664,
-      "reason": "pending split (#573)"
-    },
     "src/console/panel_draw.c3": {
       "max_lines": 879,
       "reason": "pending split (#573)"
