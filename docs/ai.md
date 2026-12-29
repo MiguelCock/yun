@@ -48,7 +48,9 @@ runs at startup or while AI is disabled.
 | `src/ai/http_stream.c3` | Provider SSE/JSON stream normalizers into `AiEvent`/`AiUsage`/`AiError` (text/thought deltas, usage/cost, stop reason, `[DONE]`, provider errors). |
 | `src/ai/http_error.c3` | HTTP error-status and provider error-object classification/redaction, including malformed error bodies. |
 | `src/ai/http_curl_config.c3` | Curl config/argv construction, config value quoting/validation, strict 0600 POSIX temp file creation/writing, and idempotent temp removal. |
-| `src/ai/http_curl.c3` | Curl process transport: shell-free spawn, bounded streamed stdout/stderr capture, cancellation/termination/reaping, restart/stop/destroy, and temp cleanup. |
+| `src/ai/http_curl.c3` | Curl transport model/API: `AiCurlTransport` state/configuration, limits/executable setup, output read, liveness, cancel/stop/restart/destroy, and `AiHttpTransport` callbacks. |
+| `src/ai/http_curl_state.c3` | Curl secret capture/redaction, error set/clear, temp-file clearing, and bounded stderr line accumulation. |
+| `src/ai/http_curl_process.c3` | Curl process transport: shell-free spawn, reader threads, bounded streamed stdout/stderr capture, cancellation/termination/reaping, and temp cleanup. |
 | `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
 | `src/ai/config.c3` | `AiRuntimeConfig`: resolves effective settings and registry metadata with owned strings, call-time secret env lookup, validation errors, context/privacy and permission flags, and curl/agent availability helpers. |
 | `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission and ACP config-option APIs. |
