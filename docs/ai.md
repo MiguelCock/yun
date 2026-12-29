@@ -99,7 +99,9 @@ runs at startup or while AI is disabled.
 | `src/ai/acp_handle.c3` | Incoming JSON-RPC dispatch: message parsing/dispatch, notifications (`config_option_update`, `available_commands_update`), agent requests, permissions. |
 | `src/ai/acp_handle_response.c3` | Incoming JSON-RPC response handling (including session/new/load configOptions and set_config_option results). |
 | `src/ai/acp_runtime.c3` | Pump loop, timeouts, transport-loss detection, restart backoff, event access. |
-| `src/ai/inline.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded deterministic context/prompt builder (`AiInlinePrompt`), completion normalization/fence stripping, bounded size/line limits, and word-accept length helper. |
+| `src/ai/inline.c3` | Inline completion constants, context/prompt models (`AiInlinePrompt`), and bounded deterministic prompt builder. |
+| `src/ai/inline_context.c3` | Inline completion privacy/path skip rules, UTF-8-safe truncation, bounded append helpers, and open-file ordering/diagnostic formatting helpers. |
+| `src/ai/inline_completion.c3` | Inline completion normalization, Markdown fence stripping, bounded size/line limits, status/error naming, and word-accept length helper. |
 | `src/app/ai_inline.c3` | Inline completion app state/lifecycle (`AiInlineState`), target/config helpers, bounded stream/ghost text, ghost view/snapshot fields, reset, and safe error notifications. |
 | `src/app/ai_inline_request.c3` | Inline completion context collection, prompt build start, request generations/validation, and explicit/command triggers. |
 | `src/app/ai_inline_update.c3` | Inline completion streaming event pump (TEXT_DELTA/PROMPT_DONE/ERROR), tick/debounce handling, and edit/move observation after updates. |
@@ -1465,7 +1467,7 @@ Implemented by #571:
 
 Implemented by #547:
 
-- `src/ai/inline.c3` deterministic bounded context builder/privacy skip rules/
+- `src/ai/inline*.c3` deterministic bounded context builder/privacy skip rules/
   UTF-8-safe truncation/size-token planning and completion normalizer;
   `src/app/ai_inline*.c3` per-card target/generation state machine, explicit and
   debounced triggers, cancellation/stale-event handling, HTTP event streaming
