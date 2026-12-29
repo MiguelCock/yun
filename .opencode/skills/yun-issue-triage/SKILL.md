@@ -31,6 +31,7 @@ description: Use when triaging GitHub issues, reviewing the backlog, labeling, d
 - Do not close an issue manually while its PR is open unless it is invalid, duplicate, or superseded; explain why in a comment and link the duplicate/resolution. Leave an issue open if a merged PR only partially addresses it.
 - Close epics/parent issues only after all acceptance items and sub-issues are complete and verified. Link implementation PRs and record any follow-up issues for remaining work rather than hiding them in the epic.
 - Update the issue labels/status when closing: mark resolved/duplicate/invalid appropriately, reference the fixing PR/commit/release, and note anything the reporter must verify. When closing a feature issue whose core shipped, record concrete shipped evidence and file/link a scoped follow-up for any real remaining acceptance gaps instead of silently dropping them.
+- When a merged PR closes an issue, clean up the branch/worktree too: delete the merged branch (`gh pr merge --delete-branch`, or `git push origin --delete <branch>`/`git branch -d <branch>`) and remove any dedicated worktree; never delete an unmerged branch without coordination.
 
 ## Required checks
 - Issue edits/content: verify referenced issue/PR numbers and links resolve, acceptance criteria are testable, labels/milestones exist, and no secrets/credentials are included. Keep deferred follow-ups explicit (consistent overlay enter/exit animation under #443; remaining core file size targets under #444) rather than implying they have shipped.
