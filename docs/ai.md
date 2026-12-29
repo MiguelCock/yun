@@ -51,7 +51,8 @@ runs at startup or while AI is disabled.
 | `src/ai/http_curl.c3` | Curl process transport: shell-free spawn, bounded streamed stdout/stderr capture, cancellation/termination/reaping, restart/stop/destroy, and temp cleanup. |
 | `src/ai/http_client.c3` | `AiHttpClient`: request/cancel generations, response header parsing, streaming pump, SSE/provider parsing, bounded event queue, request timeout, retry state, and cleanup. |
 | `src/ai/config.c3` | `AiRuntimeConfig`: resolves effective settings and registry metadata with owned strings, call-time secret env lookup, validation errors, context/privacy and permission flags, and curl/agent availability helpers. |
-| `src/ai/service.c3` | `AiService`: lazy shared runtime controller wrapping `AiHttpClient`, `AiCurlTransport`, `AcpClient`, and the resolved config with request/take/cancel/stop/permission and ACP config-option APIs. |
+| `src/ai/service.c3` | `AiService`: lazy shared runtime state and lifecycle, settings application, HTTP transport/request/pump/event/cancel/stop APIs, and accessors. |
+| `src/ai/service_acp.c3` | `AiService` ACP methods: agent client setup, attach/start/restart, session/prompt/config-option requests, permission responses, and ACP cancel/event/client accessors. |
 | `src/ai/ai_panel_model.c3` | Panel/session/entry/chip/proposal/permission models, config options/available commands, clipboard/popup/rename/chooser/menu state, initialization/destruction, session creation/switching, bounded rich transcript entry storage, ANSI-stripped plain transcript copy, usage state. |
 | `src/ai/ai_panel_session.c3` | Session history/raw response/delta streaming, tool/plan entries, usage formatting, config-option/command setters, chips/proposals storage, active-work (including pending config requests) queries. |
 | `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, insert/delete/newline/paste sanitization, history navigation. |
@@ -128,7 +129,7 @@ stops/reaps and removes temp files.
   secret for redaction/transport use), and `AiHttpClient` (`start_provider_request`,
   `pump`, `take_event`, `cancel`, `stop`/`shutdown`, `destroy`,
   `dropped_events`, `set_limits`, `set_transport`).
-- Service/runtime API: `AiService` (`src/ai/service.c3`) is the lazy shared
+- Service/runtime API: `AiService` (`src/ai/service.c3`, `src/ai/service_acp.c3`) is the lazy shared
   controller used by the app shell and available to #547/#548; see
   [Settings, config, and project trust](#settings-config-and-project-trust-571),
   [Runtime configuration API](#runtime-configuration-api-571), and
@@ -667,7 +668,7 @@ Trust and save rules:
 
 ## Runtime service and app wiring (#571)
 
-`AiService` (`src/ai/service.c3`) is the single lazy runtime owner shared by
+`AiService` (`src/ai/service.c3`, `src/ai/service_acp.c3`) is the single lazy runtime owner shared by
 #547/#548 and the app shell:
 
 - Lifecycle: `init(allocator)` seeds zero state without allocating; `destroy()`
