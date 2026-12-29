@@ -62,7 +62,9 @@ runs at startup or while AI is disabled.
 | `src/ai/ai_panel_model.c3` | AI panel limits/constants, panel/session/entry/chip/permission models, safe redacted/truncated copy helpers, entry byte accounting, entry/chip/session initialization/destruction (including config options/available commands state). |
 | `src/ai/ai_panel_lifecycle.c3` | Panel initialization/destruction, open/close/toggle/focus, popup and inline rename state, session lookup/metadata/creation/selection/cycling/removal, chooser-filter and rename text editing. |
 | `src/ai/ai_panel_transcript.c3` | Transcript clearing, bounded rich entry storage, ANSI-stripped plain transcript copy, clipboard, status/error entries and agent hints, session active-work queries. |
-| `src/ai/ai_panel_session.c3` | Session history/raw response/delta streaming, tool/plan entries, usage formatting, config-option/command setters, chips/proposals storage, active-work (including pending config requests) queries. |
+| `src/ai/ai_panel_session.c3` | Session history, raw response/delta streaming, streaming entry finalization, and context-chip/diff-proposal storage. |
+| `src/ai/ai_panel_session_tools.c3` | Tool entry lookup/correlation keys, bounded candidate field capture, and tool event entry insert/replace/eviction. |
+| `src/ai/ai_panel_session_usage.c3` | Session usage capture, presence checks, and compact token/context/cost/duration usage formatting. |
 | `src/ai/ai_panel_prompt.c3` | Prompt editing helpers: UTF-8 caret/selection, bounded range replacement, backspace/delete, line/caret movement, history navigation. |
 | `src/ai/ai_panel_prompt_insert.c3` | Prompt text/codepoint insertion: newline, tab, typed input, and paste sanitization stripping CSI/OSC/DCS/APC/PM/SOS terminal sequences, controls, and bidi/hidden code points. |
 | `src/ai/ai_panel_permissions.c3` | Permission option mapping, in-memory session rules, pending queue add/remove/clear, permission response/shortcuts, permission event queue/fail-closed handling. |
