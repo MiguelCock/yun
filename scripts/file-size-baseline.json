@@ -68,10 +68,6 @@
       "max_lines": 895,
       "reason": "pending split (#573)"
     },
-    "test/console_test.c3": {
-      "max_lines": 2292,
-      "reason": "pending split (#573)"
-    },
     "test/imports_fixtures_test.c3": {
       "max_lines": 802,
       "reason": "pending split (#573)"
