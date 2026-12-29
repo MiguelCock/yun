@@ -204,10 +204,6 @@
       "max_lines": 1628,
       "reason": "pending split (#573)"
     },
-    "test/malformed_input_test.c3": {
-      "max_lines": 951,
-      "reason": "pending split (#573)"
-    },
     "test/mods_test.c3": {
       "max_lines": 839,
       "reason": "pending split (#573)"
