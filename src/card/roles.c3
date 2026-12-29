@@ -140,9 +140,9 @@ fn RLColor role_color(FileRole role, RLColor accent)
 {
 	style::CardLook look = style::card_look();
 	Theme* base          = theme::base();
-	RLColor body_bg      = theme::blend(look.body, base.window_bg);
-	RLColor title_bg     = theme::blend(look.title, body_bg);
-	RLColor cover_bg     = theme::blend(look.cover_bg, body_bg);
+	RLColor body_bg      = style::style_card_body_bg(base, look.body);
+	RLColor title_bg     = style::style_card_title_bg(base, look.body, look.title);
+	RLColor cover_bg     = style::style_card_cover_bg(base, look.body, look.cover_bg);
 	RLColor color        = role_base_color(role, "", accent, false);
 	return style::style_contrast3(color, body_bg, title_bg, cover_bg, 3.0f);
 }
