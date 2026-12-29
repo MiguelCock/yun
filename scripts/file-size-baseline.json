@@ -216,10 +216,6 @@
       "max_lines": 4878,
       "reason": "pending split (#573)"
     },
-    "test/settings_panel_test.c3": {
-      "max_lines": 1735,
-      "reason": "pending split (#573)"
-    },
     "test/style_test.c3": {
       "max_lines": 1063,
       "reason": "pending split (#573)"

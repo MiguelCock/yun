@@ -1650,12 +1650,12 @@ Not implemented yet (remaining follow-ups):
   config roundtrip, and project save omitting `ai`.
 - `test/ai_foundation_test.c3` (#547/#548): app command handlers for disabled AI
   and enabled inline/panel commands, leaving service lazy/idle. Existing
-  `test/commands_test.c3`, `test/keymap_test.c3`, and
-  `test/settings_panel_test.c3` add AI command metadata/enabled/keymap-no-
-  conflict, AI page rows/global-only settings-panel save scope, real
-  edit/Enter `secret_env` rejection (warning, no secret stored, global routing)
-  and valid env-name save, and updated command/group counts while preserving
-  existing coverage.
+  `test/commands_test.c3`, `test/keymap_test.c3`,
+  `test/settings_panel_test_keys.c3`, and `test/settings_panel_test_pages.c3`
+  add AI command metadata/enabled/keymap-no-conflict, AI page rows/global-only
+  settings-panel save scope, real edit/Enter `secret_env` rejection (warning, no
+  secret stored, global routing) and valid env-name save, and updated
+  command/group counts while preserving existing coverage.
 - `test/ai_inline_test.c3` + `test/ai_inline_test_helpers.c3` (#547): privacy
   skip patterns/outside-root/attached allow/toggles/budgets/UTF-8 truncation,
   completion normalization (fences, CRLF, empty/invalid/oversized/lines),
