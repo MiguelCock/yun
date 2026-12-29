@@ -108,10 +108,6 @@
       "max_lines": 842,
       "reason": "pending split (#573)"
     },
-    "src/image_picker.c3": {
-      "max_lines": 867,
-      "reason": "pending split (#573)"
-    },
     "src/imports/extract.c3": {
       "max_lines": 969,
       "reason": "pending split (#573)"
