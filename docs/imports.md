@@ -180,9 +180,10 @@ module root and cached.
    tests.
 4. Add a `symbols_query` if the language should feed the symbol palette.
 5. Add extraction and resolution coverage in
-   `test/imports_languages_test.c3` / `test/imports_fixtures_test.c3` (exact
-   specifier lists, unresolved gaps, relative paths, package directories), plus
-   a `fixtures/imports/` entry when useful. `test/imports_test.c3` and its
+   `test/imports_languages_test.c3` / `test/imports_fixtures_test.c3` (and its
+   `test/imports_fixtures_test_resolution.c3` / `test/imports_fixtures_test_pipeline.c3`
+   slices; exact specifier lists, unresolved gaps, relative paths, package
+   directories), plus a `fixtures/imports/` entry when useful. `test/imports_test.c3` and its
    `test/imports_test_*.c3` slices retain the focused resolver, routing, cache,
    and edge tests.
 
