@@ -27,7 +27,7 @@ above cards. Arrow endpoints use closed-card effective bounds.
    using path/candidate helpers in `src/imports/paths.c3`. It reads the project
    manifests (see below) and captures the source roots and mappings used for
    resolution. Extraction and query caches live in `src/imports/extract.c3`;
-   language-aware resolution lives in `src/imports/resolve.c3`; index state,
+   language-aware resolution lives in `src/imports/resolve.c3` with target/path helpers in `src/imports/resolve_targets.c3`; index state,
    resolution orchestration, queries, and edge building live in
    `src/imports/index.c3`; scanning, pumping, rescanning, and debounced edits
    live in `src/imports/scan.c3`; settings and shared import types live in
