@@ -84,7 +84,10 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_chooser.c3` | Chooser navigation/activation/mouse handling, selector chooser opening. |
 | `src/app/ai_panel_diff_input.c3` | Proposal focus/latest selection and diff preview keyboard shortcuts. |
 | `src/app/ai_panel_chips.c3` | Selector cycling, ACP model/mode/variant updates via `session/set_config_option`, new-thread/agent/provider/model/config/context chooser enumeration/apply, and context chip add functions (file/selection/diagnostics/open). |
-| `src/app/ai_panel_draw.c3` | Compact panel layout, Agent/Mode + Model/Effort (or Provider/Model) selector geometry, tabs/chips/body/footer geometry, slash/chooser/context-menu geometry and hit helpers, main draw, screen hit test. |
+| `src/app/ai_panel_draw.c3` | Panel drawing: selector labels, button/chip draw helpers, header/tabs/chips, main draw orchestration, screen hit test. |
+| `src/app/ai_panel_draw_layout.c3` | Compact panel layout: width/height constants, `AiPanelLayout`/`AiLineSpan`/`AiDisplayLine` types, wrap/char-width helpers, panel rect/inset/status visibility, and full panel layout geometry. |
+| `src/app/ai_panel_draw_geometry.c3` | Widget/popup geometry helpers: tab/chip/diff-file rects, context-menu rect/row, chooser visible rows/scroll/filter/rect/row, and slash popup/row rects. |
+| `src/app/ai_panel_draw_popups.c3` | Slash builtin metadata/matching/visibility and context-menu menu spec/selection navigation. |
 | `src/app/ai_panel_view.c3` | Rich transcript layout/rendering (Markdown blocks/inline runs, ANSI SGR spans, bounded word/character wrapping, tree-sitter-highlighted fenced code blocks, colored diff blocks, lists/quotes/rules/links, theme-token contrast, pixel-clipped scrolling/scrollbar), body/empty-state wrapping, permission card, diff preview, prompt/selection/caret rendering, footer/status/buttons, slash/chooser/context-menu popups. |
 | `src/ai/acp_frame.c3` | ACP stdio framing (newline-delimited JSON), UTF-8 validation, size limits. |
 | `src/ai/acp_jsonrpc.c3` | JSON-RPC id model, request/notification/result/error builders, and typed JSON object accessors. |
@@ -1135,7 +1138,7 @@ The prompt is a bounded multiline UTF-8 editor with caret/selection/history
 (`prompt` helpers in `ai_panel_prompt.c3`), paste sanitization
 (`ai_panel_prompt_insert.c3`), mouse click/drag caret/selection, History Up/Down
 and Ctrl+Up/Down, and rendered caret/selection in
-`ai_panel_draw.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
+`ai_panel_draw.c3`/`ai_panel_view.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
 `Shift+Enter` newline; `Tab` tab; arrows/`Home`/`End` move; `Ctrl+Left/Right`
 word move; `Shift` selects; `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Shift+Insert`
 select/copy/cut/paste; `Ctrl+Tab`/`Ctrl+Shift+Tab` switch session tabs;
@@ -1502,7 +1505,7 @@ Implemented by #548:
 
 Implemented by #580:
 
-- Compact panel layout (`ai_panel_draw/view`): duplicate header `+` removed,
+- Compact panel layout (`ai_panel_draw_layout.c3`/`ai_panel_draw.c3`/`ai_panel_view.c3`): duplicate header `+` removed,
   tab-row `+` kept, reduced padding/gaps, idle footer hint/collapsed empty
   status row, `Send`/`Stop`/`Retry` above prompt, explicit clipped body surface
   for transcript/diff/empty states, wrapped/elided empty hints, selector rows
