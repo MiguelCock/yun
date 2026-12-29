@@ -144,10 +144,6 @@
       "max_lines": 2961,
       "reason": "pending split (#573)"
     },
-    "src/vim/handle.c3": {
-      "max_lines": 1273,
-      "reason": "pending split (#573)"
-    },
     "test/ai_acp_test.c3": {
       "max_lines": 2327,
       "reason": "pending split (#573)"
