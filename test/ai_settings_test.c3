@@ -299,6 +299,10 @@ fn void test_ai_panel_appearance_style_helpers_and_layout_scale()
 		c.settings.set_int(SettingId.AI_PANEL_WIDTH, 480, SettingLayer.GLOBAL);
 		AiPanelLayout wide = yun::ai_panel_layout(&app);
 		assert(wide.panel.width == ui::pxf(480.0f));
+		assert(wide.selector_a.width > 0.0f && wide.selector_b.width > 0.0f);
+		assert(wide.selector_b.x >= wide.selector_a.x + wide.selector_a.width - 0.5f);
+		assert(wide.selector_b.x + wide.selector_b.width <= wide.send_button.x + 0.5f);
+		assert(wide.selector.y == wide.send_button.y);
 		float wide_input = wide.input.height;
 		c.settings.set_int(SettingId.AI_PANEL_FONT_SIZE, 9, SettingLayer.GLOBAL);
 		c.settings.set_int(SettingId.AI_PANEL_WIDTH, 280, SettingLayer.GLOBAL);
@@ -306,5 +310,14 @@ fn void test_ai_panel_appearance_style_helpers_and_layout_scale()
 		assert(narrow.panel.width == ui::pxf(280.0f));
 		assert(narrow.input.height < wide_input);
 		assert(narrow.input.width > 0.0f);
+		assert(narrow.selector_a.width > 0.0f && narrow.selector_b.width > 0.0f);
+		assert(narrow.selector_b.x >= narrow.selector_a.x + narrow.selector_a.width - 0.5f);
+		assert(narrow.selector_b.x + narrow.selector_b.width <= narrow.send_button.x + 0.5f);
+		assert(narrow.selector.y + narrow.selector.height <= narrow.input.y + narrow.input.height + 0.5f);
+		c.settings.set_int(SettingId.AI_PANEL_FONT_SIZE, 20, SettingLayer.GLOBAL);
+		AiPanelLayout cramped = yun::ai_panel_layout(&app);
+		assert(cramped.selector_a.width > 0.0f && cramped.selector_b.width > 0.0f);
+		assert(cramped.selector_b.x + cramped.selector_b.width <= cramped.send_button.x + 0.5f);
+		assert(cramped.selector.y + cramped.selector.height <= cramped.input.y + cramped.input.height + 0.5f);
 	};
 }

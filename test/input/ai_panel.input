@@ -129,7 +129,7 @@ wait 60
 assert state ai_chooser_open off
 assert state ai_variant "medium"
 # Right-click selectors open chooser options.
-mouse move 1190 668
+mouse move 1076 696
 mouse click right
 wait 1
 assert state ai_chooser_open on
@@ -137,21 +137,21 @@ snapshot variant-chooser
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 1000 668
+mouse move 980 696
 mouse click right
 wait 1
 assert state ai_chooser_open on
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 990 642
+mouse move 908 696
 mouse click right
 wait 1
 assert state ai_chooser_open on
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 1186 642
+mouse move 1046 696
 mouse click right
 wait 1
 assert state ai_chooser_open on
@@ -159,7 +159,7 @@ key press esc
 wait 1
 assert state ai_chooser_open off
 # Left-click selectors open list choosers; model list is searchable.
-mouse move 1190 668
+mouse move 1076 696
 mouse click left
 wait 1
 assert state ai_chooser_open on
@@ -169,7 +169,7 @@ key press enter
 wait 60
 assert state ai_chooser_open off
 assert state ai_variant "high"
-mouse move 1000 668
+mouse move 980 696
 mouse click left
 wait 1
 assert state ai_chooser_open on
@@ -184,7 +184,7 @@ assert state ai_entries 2
 # Prompt context menu: copy, clear, paste at the caret, then send.
 type "clip test"
 wait 1
-mouse move 1000 580
+mouse move 1000 640
 mouse click right
 wait 1
 assert state ai_context_menu_open on
@@ -198,7 +198,7 @@ key press ctrl+a
 wait 1
 key press backspace
 wait 1
-mouse move 1000 580
+mouse move 1000 640
 mouse click right
 wait 1
 assert state ai_context_menu_open on

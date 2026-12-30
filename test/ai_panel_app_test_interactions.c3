@@ -374,8 +374,8 @@ fn void test_ai_panel_app_eager_agent_new_thread_menu_and_mode()
 		assert(session.streaming);
 		assert(fake::fake_written_count(&transport, "\"session/prompt\"") == 1);
 		assert(ai_session_selector_b(session).contains("Model A"));
-		assert(ai_session_selector_c(session).compare_to("Mode: build") == 0);
-		assert(ai_session_selector_d(session).compare_to("Effort: high") == 0);
+		assert(ai_session_selector_c(session).compare_to("Build") == 0);
+		assert(ai_session_selector_d(session).compare_to("High") == 0);
 		AiPanelLayout layout = ai_panel_layout(&app);
 		assert(layout.selector_c.width > 0.0f && layout.selector_d.width > 0.0f);
 
@@ -399,7 +399,7 @@ fn void test_ai_panel_app_eager_agent_new_thread_menu_and_mode()
 		};
 		ai_panel_pump_events(&app, 4.0);
 		assert(!session.config_request.active());
-		assert(ai_session_selector_c(session).compare_to("Mode: plan") == 0);
+		assert(ai_session_selector_c(session).compare_to("Plan") == 0);
 	};
 }
 fn void test_ai_panel_app_slash_popup_wheel_scroll()

@@ -246,7 +246,7 @@ const SettingSpec[] INTEGRATION_SPECS = {
 		.section = "ai",
 		.key = "panel_opacity",
 		.label = "AI panel opacity",
-		.description = "Opacity of AI panel controls and component surfaces (0.35-1.0); panel backgrounds stay opaque. Global settings only.",
+		.description = "Opacity of AI panel controls, component surfaces, and the response body (0.35-1.0); outer panel backgrounds stay opaque. Global settings only.",
 		.kind = SettingKind.FLOAT,
 		.fallback = { .f = 0.92 },
 		.min = 0.35,

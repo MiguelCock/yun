@@ -244,9 +244,7 @@ fn AiPanelLayout ai_panel_layout(App* app)
 	}
 	else
 	{
-		float sel_h      = ai_panel_pxf(AI_PANEL_SELECTOR_H);
-		float selector_h = sel_h * 2.0f + gap;
-		float input_h    = ai_panel_pxf(88.0f) + selector_h;
+		float input_h    = ai_panel_pxf(88.0f);
 		float button_h   = ai_panel_pxf(22.0f);
 		float button_gap = ai_panel_pxf(4.0f);
 		float button_pad = ai_panel_pxf(5.0f);
@@ -257,100 +255,36 @@ fn AiPanelLayout ai_panel_layout(App* app)
 			.x = inner.x,
 			.y = input_y,
 			.width = inner.width,
-			.height = math::max(0.0f, input_h - action_h - selector_h),
-		};
-		l.selector = {
-			.x = inner.x + button_pad,
-			.y = l.input_text.y + l.input_text.height,
-			.width = math::max(0.0f, inner.width - button_pad * 2.0f),
-			.height = selector_h,
+			.height = math::max(0.0f, input_h - action_h),
 		};
 		l.input_buttons = {
 			.x = inner.x,
-			.y = l.selector.y + l.selector.height,
+			.y = l.input_text.y + l.input_text.height,
 			.width = inner.width,
 			.height = action_h,
 		};
-		float row_split = math::max(0.0f, l.selector.width - gap);
-		if (session != null && session.mode == ai::AiPanelMode.AGENT)
+		float bw          = ai_panel_pxf(52.0f);
+		float min_bw      = ai_panel_pxf(34.0f);
+		float button_cap  = math::max(min_bw * 3.0f + button_gap * 2.0f, inner.width * 0.5f);
+		float wanted_btns = bw * 3.0f + button_gap * 2.0f;
+		if (wanted_btns > button_cap)
 		{
-			bool has_mode    = ai::acp_config_options_find_mode(&session.config_options) != null;
-			bool has_variant = ai::acp_config_options_find_variant(&session.config_options) != null;
-			if (has_mode)
-			{
-				float a_w = row_split * 0.55f;
-				l.selector_a = {
-					.x = l.selector.x,
-					.y = l.selector.y,
-					.width = a_w,
-					.height = sel_h,
-				};
-				l.selector_c = {
-					.x = l.selector_a.x + a_w + gap,
-					.y = l.selector.y,
-					.width = math::max(1.0f, row_split - a_w),
-					.height = sel_h,
-				};
-			}
-			else
-			{
-				l.selector_a = {
-					.x = l.selector.x,
-					.y = l.selector.y,
-					.width = l.selector.width,
-					.height = sel_h,
-				};
-			}
-			float row2_y = l.selector.y + sel_h + gap;
-			if (has_variant)
-			{
-				float b_w = row_split * 0.62f;
-				l.selector_b = {
-					.x = l.selector.x,
-					.y = row2_y,
-					.width = b_w,
-					.height = sel_h,
-				};
-				l.selector_d = {
-					.x = l.selector_b.x + b_w + gap,
-					.y = row2_y,
-					.width = math::max(1.0f, row_split - b_w),
-					.height = sel_h,
-				};
-			}
-			else
-			{
-				l.selector_b = {
-					.x = l.selector.x,
-					.y = row2_y,
-					.width = l.selector.width,
-					.height = sel_h,
-				};
-			}
+			bw = math::max(min_bw, (button_cap - button_gap * 2.0f) / 3.0f);
 		}
-		else
-		{
-			l.selector_a = {
-				.x = l.selector.x,
-				.y = l.selector.y,
-				.width = l.selector.width,
-				.height = sel_h,
-			};
-			l.selector_b = {
-				.x = l.selector.x,
-				.y = l.selector.y + sel_h + gap,
-				.width = l.selector.width,
-				.height = sel_h,
-			};
-		}
-		float bw        = ai_panel_pxf(58.0f);
-		float available = inner.width - button_pad * 2.0f - button_gap * 2.0f;
-		if (available / 3.0f < bw) bw = math::max(ai_panel_pxf(34.0f), available / 3.0f);
 		float btn_y = l.input_buttons.y + action_h - button_pad - button_h;
 		float bx    = inner.x + inner.width - button_pad - (bw * 3.0f + button_gap * 2.0f);
 		l.send_button = { .x = bx, .y = btn_y, .width = bw, .height = button_h };
 		l.stop_button = { .x = bx + bw + button_gap, .y = btn_y, .width = bw, .height = button_h };
 		l.retry_button = { .x = bx + (bw + button_gap) * 2.0f, .y = btn_y, .width = bw, .height = button_h };
+		l.selector = {
+			.x = inner.x + button_pad,
+			.y = btn_y,
+			.width = math::max(0.0f, inner.width - button_pad * 2.0f),
+			.height = button_h,
+		};
+		float selector_x = inner.x + button_pad;
+		float selector_w = math::max(0.0f, bx - button_gap * 2.0f - selector_x);
+		ai_panel_layout_selector_slots(&l, session, selector_x, selector_w, btn_y, button_h, button_gap);
 		footer_top = input_y;
 	}
 	float body_bottom = footer_top - gap;
