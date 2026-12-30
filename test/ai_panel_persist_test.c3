@@ -91,6 +91,7 @@ fn void test_ai_panel_persist_roundtrip_redaction_and_metadata()
 		tool.tool_status = ai_panel_safe_copy(panel.allocator, "completed");
 		tool.path = ai_panel_safe_copy(panel.allocator, "a.c3");
 		tool.command = ai_panel_safe_copy(panel.allocator, "echo token=sk-secret-command123");
+		tool.collapsed = false;
 		tool.has_diff = true;
 		tool.diff_path = ai_panel_safe_copy(panel.allocator, "a.c3");
 		tool.diff_old = ai_panel_safe_copy(panel.allocator, "OLD_PROPOSAL_CONTENT");
@@ -200,11 +201,13 @@ fn void test_ai_panel_persist_roundtrip_redaction_and_metadata()
 			) == 0 && entry.has_diff && entry.diff_old.compare_to("OLD_PROPOSAL_CONTENT") == 0)
 			{
 				saw_tool = true;
+				assert(!entry.collapsed);
 				assert(entry.command.contains("[REDACTED]"));
 			}
 			if (entry.kind == AiPanelEntryKind.STATUS && entry.text.contains("not restored"))
 			{
 				saw_proposal_note = true;
+				assert(entry.collapsed);
 			}
 		}
 		assert(saw_user && saw_assistant && saw_tool && saw_proposal_note);

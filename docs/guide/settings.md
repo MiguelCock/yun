@@ -77,7 +77,10 @@ the system `curl` executable is required for network access.
   and model id), **Context and permissions** (open files, diagnostics,
   imports — all off; auto-approve reads/writes/commands — all off), and
   **Sessions** (`ai.persist_sessions`, default `true`, saves sanitized project
-  sessions to `.yun/ai-sessions.json` and restores them on reopen).
+  sessions to `.yun/ai-sessions.json`, restores them on reopen, and maintains
+  the bounded global recent-session metadata catalog), and **Panel appearance**
+  (`ai.panel_font_size` default `13`, `ai.panel_opacity` default `0.92`,
+  `ai.panel_width` default `392`; all global-only).
   `ai.secret_env` is only an environment variable name, never a key value;
   API-key config keys are rejected with a warning and nothing is stored. Project
   `.yun/config.json` values under `ai` are ignored with a warning, project

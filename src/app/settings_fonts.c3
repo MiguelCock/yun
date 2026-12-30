@@ -19,14 +19,14 @@ fn RLFont finish_font(RLFont font)
 
 fn RLFont load_bundled_font(int size)
 {
-	if (file::exists(FONT_PATH)) return finish_font(rl::load_font_ex(FONT_PATH, size, null, 0));
+	if (file::exists(FONT_PATH)) return finish_font(ui::load_font_with_supported_glyphs(FONT_PATH, size));
 	@pool()
 	{
 		String exe    = rl::get_application_directory().str_view();
 		String joined = string::format(tmem, "%s%s", exe, FONT_PATH);
-		if (file::exists(joined)) return finish_font(rl::load_font_ex((ZString)joined.ptr, size, null, 0));
+		if (file::exists(joined)) return finish_font(ui::load_font_with_supported_glyphs((ZString)joined.ptr, size));
 	};
-	return finish_font(rl::load_font_ex(FONT_PATH, size, null, 0));
+	return finish_font(ui::load_font_with_supported_glyphs(FONT_PATH, size));
 }
 
 fn RLFont load_editor_font(fonts::Fonts* fonts, String family, int size)
@@ -38,7 +38,7 @@ fn RLFont load_editor_font(fonts::Fonts* fonts, String family, int size)
 		{
 			@pool()
 			{
-				return finish_font(rl::load_font_ex(path.zstr_tcopy(), size, null, 0));
+				return finish_font(ui::load_font_with_supported_glyphs(path.zstr_tcopy(), size));
 			};
 		}
 	}

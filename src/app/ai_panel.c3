@@ -254,6 +254,16 @@ fn void ai_panel_close(App* app)
 	}
 }
 
+fn void ai_panel_hold_for_overlay(App* app)
+{
+	if (!app || !app.ai_panel) return;
+	ai::AiPanel* panel = app.ai_panel;
+	panel.close_popups();
+	panel.prompt_drag = false;
+	panel.focused = false;
+	panel.consumed = false;
+}
+
 fn void ai_panel_ensure_agent_session(App* app, double now)
 {
 	if (!app || !app.ai_panel || !app.ai || !app.ai.enabled()) return;

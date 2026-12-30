@@ -2,7 +2,7 @@ module yun::commands @test;
 
 fn void test_command_defs()
 {
-	assert(command_count() == 157);
+	assert(command_count() == 158);
 
 	CommandDef new_file = command_def(CommandId.NEW_FILE);
 	assert(new_file.label.compare_to("New") == 0);
@@ -432,6 +432,7 @@ fn void test_ai_commands()
 		CommandId.AI_STOP,
 		CommandId.AI_NEW_SESSION,
 		CommandId.AI_RESUME_SESSION,
+		CommandId.AI_CYCLE_MODE,
 		CommandId.AI_QUICK_EXPLAIN,
 		CommandId.AI_QUICK_FIX,
 		CommandId.AI_QUICK_REFACTOR,
@@ -455,6 +456,11 @@ fn void test_ai_commands()
 			assert(def.bar_label.compare_to("Agents") == 0);
 			assert(!def.icon_only);
 		}
+		else if (id == CommandId.AI_CYCLE_MODE)
+		{
+			assert(def.shortcut.compare_to("Ctrl+Shift+B") == 0);
+			assert(!def.in_top_bar);
+		}
 		else
 		{
 			assert(def.shortcut.len == 0);
@@ -475,6 +481,7 @@ fn void test_ai_commands()
 	assert(command_def(CommandId.AI_STOP).contexts == CTX_GLOBAL);
 	assert(command_def(CommandId.AI_NEW_SESSION).contexts == CTX_GLOBAL);
 	assert(command_def(CommandId.AI_RESUME_SESSION).contexts == CTX_GLOBAL);
+	assert(command_def(CommandId.AI_CYCLE_MODE).contexts == CTX_GLOBAL);
 	assert(command_enabled(CommandId.AI_INLINE_TRIGGER, true, true));
 	assert(!command_enabled(CommandId.AI_INLINE_TRIGGER, true, false));
 	assert(command_enabled(CommandId.AI_INLINE_ACCEPT_WORD, true, true));
@@ -485,4 +492,5 @@ fn void test_ai_commands()
 	assert(command_enabled(CommandId.AI_STOP, false, false));
 	assert(command_enabled(CommandId.AI_NEW_SESSION, false, false));
 	assert(command_enabled(CommandId.AI_RESUME_SESSION, false, false));
+	assert(command_enabled(CommandId.AI_CYCLE_MODE, false, false));
 }

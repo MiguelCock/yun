@@ -35,3 +35,25 @@ fn void test_destroy_bundled_entry_is_safe()
 	f.names.push(f.entries.get(0).label);
 	f.destroy();
 }
+
+fn void test_supported_glyph_table()
+{
+	int[] points = font_glyph_codepoints(tmem);
+	assert(points.len > 1000);
+	for (int i = 1; i < points.len; i++) assert(points[i - 1] < points[i]);
+	assert(font_glyph_supported(' '));
+	assert(font_glyph_supported('?'));
+	assert(font_glyph_supported(0x2014));
+	assert(font_glyph_supported(0x2013));
+	assert(font_glyph_supported(0x2192));
+	assert(font_glyph_supported(0x201C));
+	assert(font_glyph_supported(0x2026));
+	assert(font_glyph_supported(0x2500));
+	assert(font_glyph_supported(0xFFFD));
+	assert(font_glyph_supported(0xE0B0));
+	assert(!font_glyph_supported(0x1F600));
+	assert(!font_glyph_supported(0x4E2D));
+	assert(font_glyph_supported(0x7E));
+	assert(!font_glyph_supported(0x7F));
+	assert(!font_glyph_supported(0x3000));
+}

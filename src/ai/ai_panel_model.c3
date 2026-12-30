@@ -68,6 +68,7 @@ struct AiPanelEntry
 	AiPanelEntryKind kind;
 	String text;
 	bool streaming;
+	bool collapsed;
 	String tool_call_id;
 	String tool_call_key;
 	String tool_title;
@@ -189,10 +190,17 @@ struct AiPanel
 	float chooser_y;
 	String chooser_filter;
 	int slash_selected;
+	int slash_scroll;
 	bool slash_dismissed;
 	usz slash_dismissed_start;
 	bool persist_dirty;
 	long persist_last_ms;
+	AiSessionCatalog session_catalog;
+	bool pending_resume_project_switch;
+	String pending_resume_id;
+	String pending_resume_project;
+	String pending_resume_agent;
+	String pending_resume_title;
 }
 
 fn String ai_panel_redact_owned(Allocator allocator, String text)
@@ -283,12 +291,19 @@ fn void AiPanelSession.clear_pending_prompt(&self, Allocator allocator)
 	self.has_pending_prompt = false;
 }
 
+fn bool ai_panel_entry_collapsible(AiPanelEntryKind kind)
+{
+	return kind == AiPanelEntryKind.THOUGHT || kind == AiPanelEntryKind.TOOL || kind == AiPanelEntryKind.PLAN
+		|| kind == AiPanelEntryKind.STATUS;
+}
+
 fn void AiPanelEntry.init(&self, Allocator allocator, AiPanelEntryKind kind)
 {
 	*self = { };
 	self.kind = kind;
 	self.streaming = kind == AiPanelEntryKind.ASSISTANT || kind == AiPanelEntryKind.THOUGHT
 		|| kind == AiPanelEntryKind.USER;
+	self.collapsed = ai_panel_entry_collapsible(kind);
 	self.text = "";
 	self.tool_call_id = "";
 	self.tool_call_key = "";

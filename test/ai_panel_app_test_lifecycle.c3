@@ -465,3 +465,35 @@ fn void test_ai_panel_app_shared_service_routes_inline_and_agent_events()
 		assert(inline_state.ghost_text.compare_to("INLINE") == 0);
 	};
 }
+
+fn void test_ai_panel_app_survives_overlay_open_and_closes_transient_state()
+{
+	@pool()
+	{
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		assert(panel.new_session(null, AiPanelMode.MODEL, "Chat") == 0);
+		assert(panel.new_session(null, AiPanelMode.MODEL, "Other") == 1);
+		panel.select_session(0);
+		panel.open();
+		panel.chooser_open = true;
+		panel.chooser_kind = ai::AiPanelChooserKind.MODEL;
+		panel.context_menu_open = true;
+		panel.prompt_drag = true;
+		panel.prompt_set("draft");
+		panel.transcript_scroll = 42.0f;
+		App app = { .ai_panel = &panel };
+		ai_panel_hold_for_overlay(&app);
+		assert(panel.visible);
+		assert(!panel.focused);
+		assert(!panel.chooser_open && panel.context_menu_open == false);
+		assert(!panel.prompt_drag);
+		assert(panel.sessions.len() == 2);
+		assert(panel.selected_session == 0);
+		assert(panel.prompt.compare_to("draft") == 0);
+		assert(panel.transcript_scroll == 42.0f);
+		panel.open();
+		assert(panel.visible && panel.focused);
+	};
+}

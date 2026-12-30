@@ -217,10 +217,17 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 			panel.slash_dismissed = true;
 			panel.slash_dismissed_start = slash_start;
 			panel.slash_selected = 0;
+			panel.slash_scroll = 0;
 			ai_panel_drain_chars();
 			return true;
 		}
 		panel.leave_focus();
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (ctrl && shift && input::key_pressed(rl::RLKeyboardKey.R))
+	{
+		panel.toggle_activity_expanded(panel.active_session());
 		ai_panel_drain_chars();
 		return true;
 	}
@@ -246,6 +253,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	{
 		panel.slash_selected--;
 		if (panel.slash_selected < 0) panel.slash_selected = slash_count - 1;
+		ai_panel_slash_sync_scroll(panel, slash_count);
 		ai_panel_drain_chars();
 		return true;
 	}
@@ -253,6 +261,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	{
 		panel.slash_selected++;
 		if (panel.slash_selected >= slash_count) panel.slash_selected = 0;
+		ai_panel_slash_sync_scroll(panel, slash_count);
 		ai_panel_drain_chars();
 		return true;
 	}

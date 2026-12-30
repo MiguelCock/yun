@@ -77,6 +77,7 @@ runs at startup or while AI is disabled.
 | `src/ai/ai_panel_persist_build.c3` | Bounded/redacted persisted-state snapshot builder (metadata, transcripts, history, chips, config options, safe proposal metadata). |
 | `src/ai/ai_panel_persist_restore.c3` | Restore/clear logic enforcing session/entry/transcript/history caps, sanitizing untrusted file contents, interrupted/missing-agent states, and proposal metadata notes. |
 | `src/ai/ai_panel_persist_io.c3` | Atomic project session-file save/load, corrupt/version/oversized fallback, and on-disk size pruning. |
+| `src/ai/ai_session_catalog.c3` | Bounded/redacted global recent-session metadata catalog in the OS config directory (`yun/ai-sessions-catalog.json`), atomic-style JSON round-trip, sorting/pruning, lookup, upsert/remove. |
 | `src/ai/ai_panel_diff_model.c3` | Proposal/diff models, constants, lifecycle helpers, and safe path validation. |
 | `src/ai/ai_panel_diff_patch.c3` | Unified patch hunk parsing and application verification. |
 | `src/ai/ai_panel_diff.c3` | Line splitting/joining helpers, old/new edit application, LCS line diff computation, draft application, and proposal file construction. |
@@ -85,10 +86,14 @@ runs at startup or while AI is disabled.
 | `src/ai/ai_panel_proposal_patch.c3` | Multi-file unified diff patch splitter and hunk validation. |
 | `src/ai/ai_panel_sanitize.c3` | Public untrusted-output sanitizers: plain display (strips ANSI/OSC/controls, HTML/script/style, dangerous links, bidi/hidden controls, caps lines), rich display (preserves validated safe SGR and safe Markdown links), URL/link sanitization and line capping, ANSI stripping for plain copy, and control-only sanitizer for proposal parsing. |
 | `src/ai/ai_panel_sanitize_ansi.c3` | Sanitizer limits/`AiSanitizer` escape state and `AiAnsiColor`/`AiAnsiStyle` types, plus ANSI SGR parameter validator/state parser (basic/256/truecolor fg/bg, bold, dim, underline, inverse, resets) and validated SGR sequence length scan. |
-| `src/ai/ai_panel_sanitize_core.c3` | Core sanitizer helpers: UTF-8 decode/append, control/bidi checks, escape/HTML tag scanning, HTML/script/style stripping, and the shared core text pass for plain/rich display. |
+| `src/ai/ai_panel_sanitize_core.c3` | Core sanitizer helpers: UTF-8 decode/append, control/bidi checks, escape/HTML tag scanning, HTML/script/style stripping, plus shared core text pass and unsupported bundled-font glyph fallback (U+FFFD). |
 | `src/ai/ai_panel_sanitize_stream.c3` | Stateful streaming sanitizer across escape/HTML/UTF-8 chunk boundaries (`AiSanitizer.feed_text`), buffering CSI parameters to preserve only validated safe SGR while terminating/dropping DCS/APC/PM/SOS/OSC/other CSI sequences. |
 | `src/app/ai_panel.c3` | App orchestration: context building/privacy checks, event pump, close, panel toggle/new-session/stop/quick commands, visual reset. |
-| `src/app/ai_panel_resume.c3` | ACP session resume by id/recent chooser, conflict/active checks, capability validation, connection status, and reuse of an already connected session. |
+| `src/app/ai_panel_resume.c3` | ACP session resume by id/recent chooser, local/cross-project resolution, pending project-switch handoff, conflict/active checks, capability validation, connection status, and reuse of an already connected session. |
+| `src/app/ai_panel_catalog.c3` | App catalog recording/query helpers (session metadata, other-project chooser entries), pending resume cancellation, and deferred project-switch open handoff. |
+| `src/app/ai_panel_style.c3` | Panel appearance global style/opacity helpers for `panel_font_size`, `panel_opacity`, and `panel_width`, plus translucent surface color helpers. |
+| `src/app/ai_panel_collapse.c3` | Collapsed activity summary hit-testing/toggle helpers for transcript entry headers. |
+| `src/app/ai_panel_mode.c3` | Rebindable `AI_CYCLE_MODE` ACP mode cycling through advertised `mode` values (`session/set_config_option`). |
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
 | `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
 | `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the AI panel states (including the rich Markdown/ANSI/diff transcript state). |
@@ -638,7 +643,7 @@ avoid pinning model names that change frequently.
 AI settings live in the `ai` section of the global config
 (`<OS config dir>/yun/config.json`) and under **Settings → Integrations → AI**
 in groups `AI`, `Agent (ACP)`, `Built-in model (optional)`, `Inline completion
-and limits`, `Context and permissions`, and `Sessions`. They are disabled by
+and limits`, `Context and permissions`, `Sessions`, and `Panel appearance`. They are disabled by
 default and remain backward-compatible with configs that have no `ai` section.
 
 | key | type | default | notes |
@@ -660,7 +665,10 @@ default and remain backward-compatible with configs that have no `ai` section.
 | `ai.auto_approve_reads` | bool | `false` | Global-only auto-approval; off by default. |
 | `ai.auto_approve_writes` | bool | `false` | Global-only auto-approval; off by default. |
 | `ai.auto_approve_commands` | bool | `false` | Global-only auto-approval; off by default. |
-| `ai.persist_sessions` | bool | `true` | Global-only; save sanitized panel sessions to `.yun/ai-sessions.json` per project and restore on reopen. |
+| `ai.persist_sessions` | bool | `true` | Global-only; save sanitized panel sessions to `.yun/ai-sessions.json` per project and restore on reopen, and maintain the global recent-session metadata catalog. |
+| `ai.panel_font_size` | int | `13` | Global-only; 9–20 base font size scaling panel transcript, controls, popups, and row geometry. |
+| `ai.panel_opacity` | float | `0.92` | Global-only; 0.35–1.0 opacity applied to panel/header/body/control fills and skin panel surfaces. |
+| `ai.panel_width` | int | `392` | Global-only; 280–640 logical-pixel preferred dock width before screen limits. |
 
 Trust and save rules:
 
@@ -990,7 +998,9 @@ Saving with no sessions removes the project file.
 
 Restored sessions are idle (no active requests or processes), preserve order,
 selection, transcript scroll/pinned state, rename/title, history, chips
-metadata, usage, redacted error/transcript context, and config selectors.
+metadata, usage, redacted error/transcript context, config selectors, and
+per-entry collapsed/expanded activity state (collapsible entries default
+collapsed, older files restore as collapsed).
 Sessions interrupted while streaming restore with status `Interrupted` and a
 transcript note; sessions lacking agent metadata on an ACP remote session show
 a clear Error state and can be removed; missing configured agent/model settings
@@ -1000,26 +1010,35 @@ previous proposals were not restored and should be regenerated.
 
 ### Session resume and external connection design (#615)
 
-Phase 1 is **Yun-owned resume by ACP session id** in the current project. ACP
-has no standard session discovery/list or external attach API, so supported
-sources are (1) persisted project sessions from `.yun/ai-sessions.json` whose
+Resume supports both current-project sessions and **cross-project recent
+sessions**. ACP has no standard session discovery/list or external attach API,
+so sources are (1) persisted project sessions from `.yun/ai-sessions.json` whose
 stored agent matches the current global ACP agent and whose remote session id is
-present, and (2) a user-entered session id (`/resume <id>` or the resume
-chooser's filter field). Both use the current project's workspace root as the
-`session/load` `cwd`; the chooser never lists another project or switches
-workspaces, and restored files stay project-scoped. `session/load` is sent only
-after the agent advertises `agentCapabilities.loadSession`; otherwise the
-session gets a clear Error state with an actionable hint and no `session/new`
-fallback. `session/load` uses the bounded ACP control-request timeout, and
-failures/timeouts are routed to that panel session while retaining its
-transcript/error state for Retry/settings or cleanup.
+present, (2) a bounded/redacted global recent-session metadata catalog in the
+OS config directory (`yun/ai-sessions-catalog.json`; session id, agent id,
+project root, title, updated timestamp — no transcript or secrets), and (3) a
+user-entered session id (`/resume <id>` (or `/resume <id> <project-path>` for an uncataloged id) or the resume chooser's filter field).
+The chooser lists current-project sessions first and other-project catalog
+entries labeled with title, agent, project path, and remote id; filtering
+matches those fields. A manual id or selected catalog entry resolves its target
+project: the current project is saved/detached first, the target project opens
+(when different from the current root), and resume is queued until project open
+and the ACP client are ready. `session/load` then runs with the target project
+root as `cwd`; missing project paths, missing/mismatched configured agents,
+invalid ids, unsupported `loadSession`, and timeouts produce clear errors and
+never switch to an unverified workspace. Resumed remote sessions with no local
+transcript show an explicit note that prior local history is unavailable while
+agent context continues. `session/load` uses the bounded ACP control-request
+timeout and failures/timeouts stay in that session for Retry/settings/cleanup.
+Parallel multi-project/background agents remain out of scope and require a
+separate multi-window/per-project-service design.
 
 The `AI_RESUME_SESSION` command (`ai_resume_session`, unbound by default) opens
 or focuses the panel and the **Resume ACP session** chooser; `/resume` does the
-same from slash autocomplete, while `/resume <session-id>` loads directly.
-Chooser rows show the session title, agent, current project workspace, and
-remote id; type-to-filter matches those fields, and an unmatched non-empty
-filter offers "Use session id" to post a manual id. Invalid/empty/control-
+same from slash autocomplete, while `/resume <session-id> [project-path]` loads directly.
+Chooser rows show the session title, agent, workspace (current or other
+project), and remote id; type-to-filter matches those fields, and an unmatched
+non-empty filter offers "Use session id" to post a manual id. Invalid/empty/control-
 containing ids over 256 bytes are rejected. If a matching local session already
 exists it is selected rather than duplicated: an active/streaming one reports
 that it is already active/loading (no interruption), an idle one already
@@ -1033,23 +1052,31 @@ or deleting a panel session cancels/clears only Yun's local panel/request state
 and never deletes the agent-side session; the current Yun-owned agent process
 lifecycle still owns spawning/stopping the agent.
 
-Out of scope for phase 1 (design spike only): attaching to an externally owned
-ACP process/session from another terminal, another Yun window/process, or a
-shared socket requires a transport/ownership protocol (who spawns, attaches,
-detaches, and shuts down), authentication/local trust checks, and explicit
-conflict handling; it is not implemented and Yun never silently connects to
-arbitrary external agents or changes the workspace. `AiStoredSession` metadata
-remains an internal hook for a future external discovery source.
+Out of scope (design spike only): attaching to an externally owned ACP
+process/session from another terminal, another Yun window/process, or a shared
+socket requires a transport/ownership protocol (who spawns, attaches, detaches,
+and shuts down), authentication/local trust checks, and explicit conflict
+handling; it is not implemented and Yun never silently connects to arbitrary
+external agents. True simultaneous multi-project/background agents also require
+a separate multi-window/per-project-service design; single-window cross-project
+resume auto-switches and saves/stops the previous project's live AI work.
+`AiStoredSession` metadata remains an internal hook for a future external
+discovery source.
 
 ### Layout and body surface (#580)
 
 The compact layout removes the duplicate header `+` (keeping the tab-row `+`,
 which opens the New thread chooser), uses 4 px outer padding/2 px section gaps,
 a 28 px header titled `AGENTS`, two 24 px selector rows, 26 px tabs, 40 px
-chips, a 64 px prompt, 28 px action row, 150 px permission card, 28 px diff
-footer, and an 18 px status row only when status/usage/disabled text exists
+chips, an 88 px prompt with its bottom action row inside the prompt box
+(text wraps above the action row), 150 px permission card, 28 px diff footer,
+and an 18 px status row only when status/loading/usage/disabled text exists
 (empty status rows collapse, and idle Agent/Model description hints are not
-drawn). `Send`/`Stop`/`Retry` sit above the prompt input. Agent threads show
+drawn). `Send`/`Stop`/`Retry` sit inline at the prompt's bottom-right and do
+not overlap wrapped text. Panel appearance settings scale this geometry and
+typography, set opacity across panel/header/body/control and skin surfaces,
+and choose dock width; overlays draw above the still-open panel and release
+only focus/transient popups. Agent threads show
 Agent + Mode on the first selector row and Model + Effort/Variant on the second
 when advertised (for example `Agent: OpenCode`, `Mode: build`,
 `Model: opencode-go/deepseek-v4.1-flash`, `Effort: high`); Built-in model
@@ -1067,7 +1094,14 @@ and scrollbar tracks use the same layout rects for draw and input.
 ### ACP model, variant, and config options (#580)
 
 In Agent mode the panel stores per-session ACP `configOptions` parsed from
-`session/new`/`session/load` and `config_option_update`. The selectors and
+Collapsible activity (Thought, Tool, Plan, Status) renders default-collapsed
+compact summary rows (`> Thinking...`, active streaming included) with click,
+context-menu (`Toggle activity details`), and `Ctrl+Shift+R` toggling; expanded
+state persists with project sessions. User/assistant/error entries stay fully
+visible. While an agent is working, a loading glyph (reduced-motion-safe static
+ellipsis when animations are off) appears in the status row. Slash popups scroll
+independently with the mouse wheel and a scrollbar while transcript wheel scroll
+is suppressed. `session/new`/`session/load` and `config_option_update`. The selectors and
 chooser read the `model` option (id/category), the `effort`/`thought_level`/
 `reasoning` variant option, and any parsed `mode` option; defaults come from the
 session result `currentValue` (`Model:` falls back to configured model metadata
@@ -1110,11 +1144,13 @@ command (adding a space for commands with an input hint); `Enter` executes a
 built-in immediately, completes an ACP command that needs input with no args,
 or sends an ACP command (with trailing args if present) through the normal
 prompt path. `Esc` dismisses the popup for that token without leaving panel
-focus; mouse hover selects and click activates a row. Built-ins also execute
+focus; mouse hover selects and click activates a row, the popup has an
+independent scroll offset/scrollbar, and the mouse wheel over it scrolls the
+command list without scrolling the transcript behind it. Built-ins also execute
 when typed exactly and submitted even without the popup (`/clear` clears the
 active transcript, `/new` creates a session, `/model`/`/mode`/`/variant`/`/agent` open
 choosers where applicable, `/retry`/`/stop`/`/diff` perform panel actions,
-`/context` opens the context-add chooser, `/resume [session-id]` opens the ACP
+`/context` opens the context-add chooser, `/resume [session-id] [project-path]` opens the ACP
 resume chooser or loads the given session id, `/help` appends a status entry
 listing commands). Model-mode threads support all non-ACP-specific built-ins.
 
@@ -1185,7 +1221,8 @@ layout (and exiting focus mode restores the saved rect/camera/target exactly).
   path 512 B, command 4 KiB, text 8 KiB, diff path 512 B, diff old/new 4 KiB
   each, with the 32 KiB total entry budget enforced across all fields.
 - `AI_NEW_SESSION` creates a tab; `AI_RESUME_SESSION` opens the ACP resume
-  chooser; clicking tabs switches the active session
+  chooser; `AI_CYCLE_MODE` cycles the active agent mode; clicking tabs switches
+  the active session
   (resetting scroll/history cursor/diff preview). Tab overflow is horizontally
   scrolled to keep the selected session visible; `Ctrl+Tab` / `Ctrl+Shift+Tab`
   cycle sessions when panel-focused (all 16 tabs are reachable), and mouse wheel
@@ -1391,8 +1428,11 @@ controls (U+200B–200F, U+202A–202E, U+2060–206F, U+061C, U+FEFF, U+FFF9–
 neutralizing dangerous link schemes (`javascript:`, `vbscript:`, `file:`, `jar:`,
 `blob:`, `data:`), rewriting Markdown images to `[image: alt]`, preserving safe
 Markdown links as inert styled `label (url)` text and unsafe links as
-`label ([blocked link])`, dropping invalid UTF-8, and capping lines at 2048
-bytes (plus `...`) without splitting an escape sequence. The plain
+`label ([blocked link])`, dropping invalid UTF-8, capping lines at 2048
+bytes (plus `...`) without splitting an escape sequence, and replacing
+non-ASCII codepoints unsupported by the bundled icon/UI font with U+FFFD
+(common Unicode punctuation/arrows/box-drawing glyphs are loaded into font
+atlases so they no longer render as `?`). The plain
 `ai_sanitize_display` path remains for labels/titles/tool metadata and still
 strips all escapes/links. Safe SGR parsing covers basic/bright colors, 256-color,
 24-bit truecolor, background colors, bold, dim, underline, inverse, and reset/
@@ -1470,15 +1510,19 @@ content is executed.
   dock does not consume editor/canvas keys and blocks canvas/editor pointer
   input only while the pointer is over the dock; clicking outside a focused
   panel unfocuses it and passes that click through to the underlying
-  workspace/topbar/editor in the same frame. `close_overlays` closes/hides the
-  panel while retaining in-memory state; reopen restores it.
+  workspace/topbar/editor in the same frame. `close_overlays` keeps the panel
+  visible behind overlays, releasing focus and closing transient panel popups
+  while retaining sessions/proposals/drafts; overlays draw above and receive
+  input first.
 
 ## AI commands (#571, #547, #548)
 
 AI commands are in command group `AI`. `AI_TOGGLE_PANEL` defaults to
 `Ctrl+Alt+A` and appears in the top bar as **Agents** with an active state while
-the panel is visible; all other AI commands are unbound by default to avoid
-conflicts with existing editor/Vim/canvas bindings. Bind them from
+the panel is visible; `AI_CYCLE_MODE` defaults to `Ctrl+Shift+B` and cycles the
+active ACP agent session `mode` through advertised values via
+`session/set_config_option`. All other AI commands are unbound by default to
+avoid conflicts with existing editor/Vim/canvas bindings. Bind them from
 **Settings → Keys** or `keymap` using the command names below. They are
 available in the command palette (inline/quick commands require a focused
 buffer). `Tab`, `Esc`, and `Ctrl+Right` are built-in ghost-text behavior only
@@ -1493,7 +1537,8 @@ while a ghost is visible, not keymap bindings (all AI commands are rebindable).
 | `AI_TOGGLE_PANEL` | `ai_toggle_panel` | Global | Toggle/focus right-docked assistant panel (default `Ctrl+Alt+A`, top bar **Agents** button with active state); disabled opens static setup hint. |
 | `AI_STOP` | `ai_stop` | Global | Clear both inline ghost/request and panel sessions/permissions/preview, cancel active clients, call `AiService.stop()`, notify `AI stopped`; disabled notifies while cleanup still clears pending UI/preview. |
 | `AI_NEW_SESSION` | `ai_new_session` | Global | Open/focus panel and create a new session tab; disabled notifies. |
-| `AI_RESUME_SESSION` | `ai_resume_session` | Global | Open/focus panel and the ACP resume chooser (persisted project sessions/manual id via `session/load`); disabled notifies. |
+| `AI_RESUME_SESSION` | `ai_resume_session` | Global | Open/focus panel and the ACP resume chooser (current-project sessions, recent other-project catalog sessions with auto project-switch, or manual id via `session/load`); disabled notifies. |
+| `AI_CYCLE_MODE` | `ai_cycle_mode` | Global | Cycle the active ACP session's advertised `mode` values through `session/set_config_option`; rebindable, default `Ctrl+Shift+B`; notifies when disabled/not agent/no modes/busy. |
 | `AI_QUICK_EXPLAIN` | `ai_quick_explain` | Editor | Explain focused file/selection via active mode/session; disabled notifies. |
 | `AI_QUICK_FIX` | `ai_quick_fix` | Editor | Propose fix as diff preview/apply/reject/undo; disabled notifies. |
 | `AI_QUICK_REFACTOR` | `ai_quick_refactor` | Editor | Propose refactor diff; disabled notifies. |
@@ -1864,7 +1909,7 @@ Not implemented yet (remaining follow-ups):
   manual id, `session/load` attach and config-option update, reuse of an
   already connected session, active-session conflict rejection, load error
   routing/cleanup, unsupported `loadSession` rejection without `session/new`
-  fallback, invalid id rejection, `/resume <id>` slash path, bounded
+  fallback, invalid id rejection, `/resume <id>` (or `/resume <id> <project-path>` for an uncataloged id) slash path, bounded
   `session/load` timeout, and `test/input/ai_panel_resume.input` parse
   coverage.
 - `test/ai_panel_app_test.c3` and its `test/ai_panel_app_test_*.c3` slices

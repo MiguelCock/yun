@@ -10,6 +10,17 @@ const int ROUNDED_SEGMENTS   = 4;
 const int MAX_UI_FONT_CACHE  = 64;
 const String UI_BUNDLED_FONT = "assets/fonts/JetBrainsMono-Regular.ttf";
 
+fn RLFont load_font_with_supported_glyphs(ZString path, int px)
+{
+	RLFont font = { };
+	@pool()
+	{
+		int[] points = fonts::font_glyph_codepoints(tmem);
+		font = rl::load_font_ex(path, px, points.ptr, (int)points.len);
+	};
+	return font;
+}
+
 struct UiFontCacheEntry
 {
 	RLFont font;
@@ -76,14 +87,14 @@ fn RLFont load_cached_font(int px)
 		@pool()
 		{
 			ZString zpath = path.zstr_tcopy();
-			font = rl::load_font_ex(zpath, px, null, 0);
+			font = load_font_with_supported_glyphs(zpath, px);
 		};
 	}
 	else
 	{
 		if (file::exists(UI_BUNDLED_FONT))
 		{
-			font = rl::load_font_ex(UI_BUNDLED_FONT, px, null, 0);
+			font = load_font_with_supported_glyphs(UI_BUNDLED_FONT, px);
 		}
 		else
 		{
@@ -92,8 +103,8 @@ fn RLFont load_cached_font(int px)
 				String exe    = rl::get_application_directory().str_view();
 				String joined = string::format(tmem, "%s%s", exe, UI_BUNDLED_FONT);
 				font = file::exists(joined)
-					? rl::load_font_ex(joined.zstr_tcopy(), px, null, 0)
-					: rl::load_font_ex(UI_BUNDLED_FONT, px, null, 0);
+					? load_font_with_supported_glyphs(joined.zstr_tcopy(), px)
+					: load_font_with_supported_glyphs(UI_BUNDLED_FONT, px);
 			};
 		}
 	}

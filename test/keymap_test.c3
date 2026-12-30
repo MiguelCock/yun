@@ -261,6 +261,8 @@ fn void test_ai_commands_shortcuts_and_conflicts()
 		assert(k.warnings.len() == 0);
 		assert(k.shortcut(commands::CommandId.AI_TOGGLE_PANEL).compare_to("Ctrl+Alt+A") == 0);
 		assert(!k.conflicts((int)commands::CommandId.AI_TOGGLE_PANEL));
+		assert(k.shortcut(commands::CommandId.AI_CYCLE_MODE).compare_to("Ctrl+Shift+B") == 0);
+		assert(!k.conflicts((int)commands::CommandId.AI_CYCLE_MODE));
 		commands::CommandId[] ids = {
 			commands::CommandId.AI_INLINE_TRIGGER,
 			commands::CommandId.AI_INLINE_ACCEPT,
@@ -280,6 +282,10 @@ fn void test_ai_commands_shortcuts_and_conflicts()
 			assert(k.shortcut(id).len == 0);
 			assert(!k.conflicts((int)id));
 		}
+		c.set_key_binding("ai_cycle_mode", "Ctrl+Alt+M", settings::SettingLayer.GLOBAL);
+		k.build(&c);
+		assert(k.shortcut(commands::CommandId.AI_CYCLE_MODE).compare_to("Ctrl+Alt+M") == 0);
+		assert(k.warnings.len() == 0);
 		c.set_key_binding("save", "Ctrl+Alt+A", settings::SettingLayer.GLOBAL);
 		k.build(&c);
 		assert(k.conflicts((int)commands::CommandId.SAVE));

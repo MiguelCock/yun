@@ -283,6 +283,7 @@ macro void @frame_open_flow(s, args)
 				(long)(s.frame_now * 1000.0)
 			);
 			ai_panel_persist_restore_project(&s.app, s.frame_now);
+			ai_panel_resume_pending_after_open(&s.app, s.frame_now);
 			s.lsp.set_root((String)s.project.root);
 			for (sz i = 0; i < s.project.cards.len(); i++)
 			{
@@ -318,6 +319,7 @@ macro void @frame_open_flow(s, args)
 		else
 		{
 			if (!s.open_job.cancelled) s.notifier.push("Could not open the folder");
+			ai_panel_cancel_pending_resume(&s.app, "Project switch failed; session was not resumed");
 			if (s.input_script_mode)
 			{
 				input_script_fail(&s.app, "could not open project for input script");

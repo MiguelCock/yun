@@ -280,6 +280,32 @@ fn void AiPanel.clear_session_status(&self, int session_index)
 	self.persist_dirty = true;
 }
 
+fn bool ai_panel_session_any_collapsible_expanded(AiPanelSession* session)
+{
+	if (!session) return false;
+	for (sz i = 0; i < session.entries.len(); i++)
+	{
+		AiPanelEntry* entry = session.entries.get_ref(i);
+		if (ai_panel_entry_collapsible(entry.kind) && !entry.collapsed) return true;
+	}
+	return false;
+}
+
+fn void AiPanel.toggle_activity_expanded(&self, AiPanelSession* session)
+{
+	if (!session) return;
+	bool expand  = !ai_panel_session_any_collapsible_expanded(session);
+	bool changed = false;
+	for (sz i = 0; i < session.entries.len(); i++)
+	{
+		AiPanelEntry* entry = session.entries.get_ref(i);
+		if (!ai_panel_entry_collapsible(entry.kind)) continue;
+		if (entry.collapsed != expand) changed = true;
+		entry.collapsed = !expand;
+	}
+	if (changed) self.persist_dirty = true;
+}
+
 fn bool ai_panel_session_active_work(AiPanelSession* session)
 {
 	if (!session) return false;

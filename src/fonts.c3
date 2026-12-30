@@ -3,11 +3,87 @@ module yun::fonts;
 import raylib6::rl;
 import std::collections::list;
 import std::core::ascii;
+import std::core::mem::alloc;
 import std::io::path;
 import std::os::env;
 
 const int MAX_FONTS      = 1000;
 const String FONT_FILTER = ".ttf;.otf";
+
+const String FONT_GLYPH_RANGES = "20-7e a0-131 134-17f 18f-190 192-192 19b-19b 1a0-1a1 1af-1b0 1cd-1ce 1d0-1d0 1d2-1d2 1d4-1d4 1d6-1d6 1d8-1d8 1da-1da 1dc-1dc 1e6-1e7 1ea-1eb 1f4-1f5 1fc-1ff 218-21b 232-233 237-237 259-259 2b9-2ba 2bc-2bc 2c6-2c7 2c9-2c9 2d8-2dd 2f3-2f3 2f7-2f7 300-304 306-30c 30f-30f 312-312 31b-31b 323-323 325-328 336-338 374-375 37e-37e 384-38a 38c-38c 38e-3a1 3a3-3cf 3d5-3d7 401-40c 40e-44f 451-45c 45e-45f 490-493 49a-49b 4a2-4a3 4ae-4b1 4b6-4b7 4ba-4bb 4d8-4d9 4dc-4df 4e4-4e9 4f4-4f5 aea-aea 1e80-1e85 1e9e-1e9e 1ea0-1ef9 2001-2001 200b-200b 2010-2010 2013-2014 2016-2016 2018-2022 2024-2024 2026-2026 2030-2030 2032-2034 2039-203a 203c-203f 2044-2046 2070-2070 2074-207a 207c-207c 2080-2089 20ab-20ac 20ae-20ae 20b4-20b4 20bd-20bd 20bf-20bf 2102-2102 210d-210d 2113-2113 2115-2116 2119-211a 211d-211d 2122-2122 2124-2124 212e-212e 2140-2140 218a-218b 2190-2199 219d-219e 21a0-21a0 21a2-21a3 21a5-21a7 21a9-21aa 21ad-21ad 21be-21be 21c9-21c9 21d0-21d4 21db-21db 21de-21df 21e5-21e5 21e7-21e8 21ea-21ea 2200-220c 220e-2213 2215-2215 2218-221a 221e-221e 2223-2225 2227-222b 2234-2239 223c-223c 223e-223e 2243-2243 2245-2245 2247-2249 224b-224b 224d-224d 2254-2254 2257-2257 225f-2265 226a-2273 227a-227c 2282-2289 228e-2299 229b-22a5 22b4-22b4 22b8-22b8 22bb-22bd 22c2-22c4 22c6-22c6 22c8-22ca 22ce-22ce 22d0-22d0 22e2-22e2 22ee-22f1 2302-2305 2308-230b 2318-2318 231c-231f 2324-2326 2328-2328 232b-232b 2336-237a 2389-238b 2395-2395 239b-23ad 23ce-23ce 23fb-23fe 2400-2421 2423-2424 2500-25a1 25aa-25ab 25b2-25cc 25ce-25cf 25d4-25d5 25e6-25eb 25ef-25ef 25f6-25f6 266d-266d 266f-266f 2687-2687 26a0-26a1 2713-2713 2715-2715 2717-2717 2736-2736 276e-2771 2794-2794 279c-279e 27c5-27c6 27dc-27dc 27e6-27eb 27f5-27f7 2916-2916 294a-294a 2987-2988 2a00-2a00 2a05-2a06 2b58-2b58 e0a0-e0a2 e0b0-e0b3 fe62-fe62 feff-feff ff5b-ff5b ff5d-ff5d fffd-fffd 16910-16910 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546-1d546 1d54a-1d550 1d552-1d56b";
+
+fn bool font_glyph_supported(int cp)
+{
+	if (cp >= 0x20 && cp <= 0x7E) return true;
+	if (cp < 0x20) return false;
+	String ranges = FONT_GLYPH_RANGES;
+	usz i         = 0;
+	while (i < ranges.len)
+	{
+		int lo = 0;
+		int n  = 0;
+		while (i < ranges.len && ranges[i] != '-' && ranges[i] != ' ')
+		{
+			char c = ranges[i++];
+			lo = lo * 16 + (c >= 'a' ? (int)(c - 'a' + 10) : (int)(c - '0'));
+			n++;
+		}
+		if (n == 0) break;
+		int hi = lo;
+		if (i < ranges.len && ranges[i] == '-')
+		{
+			i++;
+			hi = 0;
+			while (i < ranges.len && ranges[i] != ' ')
+			{
+				char c = ranges[i++];
+				hi = hi * 16 + (c >= 'a' ? (int)(c - 'a' + 10) : (int)(c - '0'));
+			}
+		}
+		if (cp < lo) return false;
+		if (cp <= hi) return true;
+		while (i < ranges.len && ranges[i] == ' ') i++;
+	}
+	return false;
+}
+
+
+fn int[] font_glyph_codepoints(Allocator allocator)
+{
+	String ranges = FONT_GLYPH_RANGES;
+	List{int} points;
+	points.init(allocator);
+	usz i = 0;
+	while (i < ranges.len)
+	{
+		int lo = 0;
+		int n  = 0;
+		while (i < ranges.len && ranges[i] != '-' && ranges[i] != ' ')
+		{
+			char c = ranges[i++];
+			lo = lo * 16 + (c >= 'a' ? (int)(c - 'a' + 10) : (int)(c - '0'));
+			n++;
+		}
+		if (n == 0) break;
+		int hi = lo;
+		if (i < ranges.len && ranges[i] == '-')
+		{
+			i++;
+			hi = 0;
+			while (i < ranges.len && ranges[i] != ' ')
+			{
+				char c = ranges[i++];
+				hi = hi * 16 + (c >= 'a' ? (int)(c - 'a' + 10) : (int)(c - '0'));
+			}
+		}
+		for (int cp = lo; cp <= hi; cp++) points.push(cp);
+		while (i < ranges.len && ranges[i] == ' ') i++;
+	}
+	int[] result = alloc::new_array(allocator, int, points.len());
+	for (sz p = 0; p < points.len(); p++) result[p] = points.get(p);
+	points.free();
+	return result;
+}
 
 struct FontEntry
 {

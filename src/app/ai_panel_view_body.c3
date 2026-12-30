@@ -12,7 +12,7 @@ fn void ai_panel_draw_body_surface(Rect body)
 {
 	if (body.width <= 0.0f || body.height <= 0.0f) return;
 	Theme* t = theme::current();
-	ui::rounded_rect(body, ui::row_radius(), t.panel_bg_alt);
+	ui::rounded_rect(body, ui::row_radius(), ai_panel_alpha_color(t.panel_bg_alt));
 	ui::rounded_rect_lines(body, ui::row_radius(), 1.0f, t.separator);
 }
 
@@ -25,13 +25,13 @@ fn void ai_panel_draw_empty_state(
 	RLColor hint_color
 )
 {
-	if (area.width <= ui::pxf(12.0f) || area.height <= 0.0f) return;
-	float pad        = ui::pxf(8.0f);
+	if (area.width <= ai_panel_pxf(12.0f) || area.height <= 0.0f) return;
+	float pad        = ai_panel_pxf(8.0f);
 	float width      = math::max(1.0f, area.width - pad * 2.0f);
-	float title_size = (float)ui::tpx(14);
-	float hint_size  = (float)ui::tpx(11);
-	float line_h     = (float)ui::tpx(14);
-	float gap        = ui::pxf(4.0f);
+	float title_size = (float)ai_panel_tpx(14);
+	float hint_size  = (float)ai_panel_tpx(11);
+	float line_h     = (float)ai_panel_tpx(14);
+	float gap        = ai_panel_pxf(4.0f);
 	List{AiLineSpan} spans;
 	spans.init(tmem);
 	int hint_lines = 0;
@@ -130,11 +130,11 @@ fn void ai_panel_draw_setup_hint(App* app, AiPanelLayout* layout, RLFont font, a
 
 fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session)
 {
-	Theme* t        = theme::current();
-	Rect body       = layout.body;
-	Rect inner      = ai_inset_rect(body, ui::pxf(5.0f), ui::pxf(4.0f), ui::pxf(8.0f), ui::pxf(4.0f));
-	float base_size = (float)ui::tpx(13);
-	float char_w    = ai_panel_char_width(font, base_size);
+	Theme* t = theme::current();
+	Rect body = layout.body;
+	Rect inner = ai_inset_rect(body, ai_panel_pxf(5.0f), ai_panel_pxf(4.0f), ai_panel_pxf(8.0f), ai_panel_pxf(4.0f));
+	float base_size = (float)ai_panel_tpx(13);
+	float char_w = ai_panel_char_width(font, base_size);
 	AiRichBuilder builder;
 	ai_rich_init(&builder, tmem, t, inner.width, base_size, char_w);
 	if (session != null)
@@ -221,16 +221,19 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 		}
 		if (line.has_bg)
 		{
-			rl::draw_rectangle_rec({ .x = inner.x, .y = y, .width = inner.width, .height = line.height }, line.bg);
+			rl::draw_rectangle_rec(
+				{ .x = inner.x, .y = y, .width = inner.width, .height = line.height },
+				ai_panel_alpha_color(line.bg)
+			);
 		}
 		if (line.quote_bar)
 		{
-			float bar_h = math::max(0.0f, line.height - ui::pxf(2.0f));
+			float bar_h = math::max(0.0f, line.height - ai_panel_pxf(2.0f));
 			rl::draw_rectangle_rec(
 				{
-					.x = inner.x + ui::pxf(2.0f),
-					.y = y + ui::pxf(1.0f),
-					.width = ui::pxf(2.0f),
+					.x = inner.x + ai_panel_pxf(2.0f),
+					.y = y + ai_panel_pxf(1.0f),
+					.width = ai_panel_pxf(2.0f),
 					.height = bar_h,
 				},
 				t.panel_border
@@ -256,32 +259,33 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 			if (index >= (usz)builder.spans.len()) break;
 			AiRichSpan sp   = builder.spans.get((sz)index);
 			float char_w_sp = builder.base_char_w * sp.size / builder.base_size;
-			float span_w    = (float)ai_rich_columns(sp.text) * char_w_sp;
+			float span_w    = ui::measure_text(font, sp.text, sp.size);
+			if (span_w <= 0.0f) span_w = (float)ai_rich_columns(sp.text) * char_w_sp;
 			if (sp.has_bg)
 			{
 				rl::draw_rectangle_rec(
 					{
-						.x = cx - ui::pxf(1.0f),
-						.y = y + ui::pxf(1.0f),
-						.width = span_w + ui::pxf(2.0f),
-						.height = math::max(0.0f, line.height - ui::pxf(2.0f)),
+						.x = cx - ai_panel_pxf(1.0f),
+						.y = y + ai_panel_pxf(1.0f),
+						.width = span_w + ai_panel_pxf(2.0f),
+						.height = math::max(0.0f, line.height - ai_panel_pxf(2.0f)),
 					},
-					sp.bg
+					ai_panel_alpha_color(sp.bg)
 				);
 			}
 			float pad_y = (line.height - sp.size) * 0.5f;
 			if (pad_y < 0.0f) pad_y = 0.0f;
 			float ty = y + pad_y;
 			ui::text_draw(font, sp.text, cx, ty, sp.size, sp.fg);
-			if (sp.bold) ui::text_draw(font, sp.text, cx + ui::pxf(1.0f), ty, sp.size, sp.fg);
+			if (sp.bold) ui::text_draw(font, sp.text, cx + ai_panel_pxf(1.0f), ty, sp.size, sp.fg);
 			if (sp.underline)
 			{
 				rl::draw_rectangle_rec(
 					{
 						.x = cx,
-						.y = ty + sp.size + ui::pxf(1.0f),
+						.y = ty + sp.size + ai_panel_pxf(1.0f),
 						.width = span_w,
-						.height = ui::pxf(1.0f),
+						.height = ai_panel_pxf(1.0f),
 					},
 					sp.fg
 				);
@@ -292,9 +296,9 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 	}
 	rl::end_scissor_mode();
 	Rect track = {
-		.x = body.x + body.width - ui::pxf(6.0f),
+		.x = body.x + body.width - ai_panel_pxf(6.0f),
 		.y = inner.y,
-		.width = ui::pxf(3.0f),
+		.width = ai_panel_pxf(3.0f),
 		.height = inner.height,
 	};
 	ui::draw_scrollbar(track, total_h, view_h, panel.transcript_scroll, false, t.panel_dim, t.panel_text, t.panel_text);

@@ -46,6 +46,28 @@ fn void test_ai_panel_sanitize_untrusted_output()
 	};
 }
 
+fn void test_ai_panel_unicode_glyph_fallback()
+{
+	@pool()
+	{
+		String input   = "em\xE2\x80\x94dash \xE2\x86\x92 arrow \xE2\x80\x9Cquote\xE2\x80\x9D \xE2\x80\xA6 emoji \xF0\x9F\x98\x80 cjk \xE4\xB8\xAD";
+		String display = ai_sanitize_display(tmem, input);
+		assert(display.contains("em\xE2\x80\x94dash"));
+		assert(display.contains("\xE2\x86\x92 arrow"));
+		assert(display.contains("\xE2\x80\x9Cquote\xE2\x80\x9D"));
+		assert(display.contains("\xE2\x80\xA6"));
+		assert(display.contains("\xEF\xBF\xBD"));
+		assert(!display.contains("\xF0\x9F\x98\x80"));
+		assert(!display.contains("\xE4\xB8\xAD"));
+		assert(!display.contains("?"));
+		String rich = ai_sanitize_rich_display(tmem, input);
+		assert(rich.contains("\xE2\x80\x94dash"));
+		assert(rich.contains("\xEF\xBF\xBD"));
+		assert(!rich.contains("\xF0\x9F\x98\x80"));
+		assert(!rich.contains("?"));
+	};
+}
+
 fn void test_ai_panel_rich_sanitize_and_ansi_sgr()
 {
 	@pool()

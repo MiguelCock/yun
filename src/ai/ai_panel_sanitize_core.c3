@@ -1,6 +1,7 @@
 module yun::ai;
 
 import std::core::dstring;
+import yun::fonts;
 
 fn bool ai_sanitize_is_bidi_or_hidden(int cp)
 {
@@ -288,6 +289,11 @@ fn String ai_sanitize_core_m(Allocator allocator, String text, bool preserve_sgr
 		int consumed = ai_sanitize_utf8_decode(text, &i, &cp);
 		if (consumed <= 0) continue;
 		if (ai_sanitize_is_control(cp) || ai_sanitize_is_bidi_or_hidden(cp)) continue;
+		if (cp >= 0x80 && !fonts::font_glyph_supported(cp))
+		{
+			ai_sanitize_append_cp(&out, 0xFFFD);
+			continue;
+		}
 		ai_sanitize_append_cp(&out, cp);
 	}
 	if (out.len() == 0)

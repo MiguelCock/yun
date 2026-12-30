@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import std::math::geometry;
 import yun::ai;
+import yun::skin;
 import yun::theme;
 import yun::ui;
 
@@ -20,8 +21,14 @@ fn void ai_draw_button(RLFont font, Rect r, String label, bool enabled, bool sel
 		selected
 	);
 	ui::ButtonStyle style = ui::button_style();
-	ui::Control control   = { .state = state };
-	float size            = text_size > 0.0f ? text_size : (float)ui::tpx(12);
+	style.normal = ai_panel_alpha_color(style.normal);
+	style.hover = ai_panel_alpha_color(style.hover);
+	style.pressed = ai_panel_alpha_color(style.pressed);
+	style.selected = ai_panel_alpha_color(style.selected);
+	style.toggled = ai_panel_alpha_color(style.toggled);
+	style.disabled = ai_panel_alpha_color(style.disabled);
+	ui::Control control = { .state = state };
+	float size          = text_size > 0.0f ? text_size : (float)ai_panel_tpx(12);
 	reason_draw_button(font, r, label, size, control, style);
 }
 
@@ -44,6 +51,11 @@ fn void reason_draw_button(
 fn void ai_draw_chip_button(RLFont font, Rect r, String label, bool active, bool enabled)
 {
 	ui::ChipStyle style = ui::chip_style();
+	style.bg = ai_panel_alpha_color(style.bg);
+	style.hover = ai_panel_alpha_color(style.hover);
+	style.pressed = ai_panel_alpha_color(style.pressed);
+	style.selected = ai_panel_alpha_color(style.selected);
+	style.disabled = ai_panel_alpha_color(style.disabled);
 	ui::ControlState state = ui::control_state_full(
 		r,
 		rl::get_mouse_position(),
@@ -53,7 +65,7 @@ fn void ai_draw_chip_button(RLFont font, Rect r, String label, bool active, bool
 		active,
 		active
 	);
-	ui::chip_draw(font, r, label, (float)ui::tpx(11), state, style);
+	ui::chip_draw(font, r, label, (float)ai_panel_tpx(11), state, style);
 	if (enabled && ui::pointer_in(r, rl::get_mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
@@ -152,7 +164,7 @@ fn String ai_session_selector_d(ai::AiPanelSession* session)
 fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session)
 {
 	Theme* t             = theme::current();
-	ui::PanelStyle style = ui::panel_style();
+	ui::PanelStyle style = ai_panel_panel_style();
 	ui::panel_header_surface(layout.header, style);
 	rl::draw_rectangle_rec(
 		{
@@ -163,13 +175,13 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::A
 		},
 		style.separator
 	);
-	float title_size    = (float)ui::tpx(13);
-	float pad           = ui::pxf(6.0f);
+	float title_size    = (float)ai_panel_tpx(13);
+	float pad           = ai_panel_pxf(6.0f);
 	float title_y       = layout.header.y + (layout.header.height - title_size) * 0.5f;
 	RLColor title_color = theme::ensure_contrast(t.header_text, t.header_bg, 4.5f);
-	float title_room    = math::max(0.0f, layout.diff_button.x - layout.header.x - pad - ui::pxf(4.0f));
+	float title_room    = math::max(0.0f, layout.diff_button.x - layout.header.x - pad - ai_panel_pxf(4.0f));
 	ui::text_draw_elided(font, "AGENTS", layout.header.x + pad, title_y, title_size, title_room, title_color);
-	ai_draw_button(font, layout.close_button, "x", true, false, (float)ui::tpx(12));
+	ai_draw_button(font, layout.close_button, "x", true, false, (float)ai_panel_tpx(12));
 	bool has_proposals = app.ai_panel && app.ai_panel.proposals.len() > 0;
 	String diff_label  = has_proposals
 		? string::format(tmem, "Diff %d", (long)(app.ai_panel ? app.ai_panel.proposals.len() : 0))
@@ -180,12 +192,12 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::A
 		diff_label,
 		has_proposals && app.ai && app.ai.enabled(),
 		app.ai_panel && app.ai_panel.show_diff,
-		(float)ui::tpx(11)
+		(float)ai_panel_tpx(11)
 	);
 	if (!session || !app.ai || !app.ai.enabled()) return;
 	Rect selector = layout.selector;
-	ui::rounded_rect(selector, ui::row_radius(), t.panel_field);
-	float sel_size = (float)ui::tpx(11);
+	ui::rounded_rect(selector, ui::row_radius(), ai_panel_alpha_color(t.panel_field));
+	float sel_size = (float)ai_panel_tpx(11);
 	ai_draw_button(font, layout.selector_a, ai_session_selector_a(session), true, false, sel_size);
 	ai_draw_button(font, layout.selector_b, ai_session_selector_b(session), true, false, sel_size);
 	if (session.mode == ai::AiPanelMode.AGENT)
@@ -224,7 +236,7 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 			selected,
 			selected
 		);
-		RLColor fill = ui::list_row_fill(state, row_style);
+		RLColor fill = ai_panel_alpha_color(ui::list_row_fill(state, row_style));
 		if (fill[3] != 0) ui::row(tab, fill);
 		if (selected)
 		{
@@ -235,8 +247,9 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 		if (panel.renaming && session != null && i == panel.rename_session_index)
 		{
 			ui::TextFieldStyle field_style = ui::text_field_style();
-			field_style.padding_x = ui::pxf(4.0f);
-			field_style.padding_y = ui::pxf(3.0f);
+			field_style.bg = ai_panel_alpha_color(field_style.bg);
+			field_style.padding_x = ai_panel_pxf(4.0f);
+			field_style.padding_y = ai_panel_pxf(3.0f);
 			ui::TextFieldView view = {
 				.text = panel.rename_text,
 				.caret = panel.rename_caret,
@@ -251,7 +264,7 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 					.height = math::max(0.0f, tab.height - 2.0f),
 				},
 				view,
-				(float)ui::tpx(11),
+				(float)ai_panel_tpx(11),
 				ui::ControlState.FOCUSED,
 				field_style
 			);
@@ -262,23 +275,28 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 		ui::text_draw_elided(
 			font,
 			title,
-			tab.x + ui::pxf(5.0f),
-			tab.y + ui::pxf(4.0f),
-			(float)ui::tpx(11),
-			tab.width - ui::pxf(10.0f),
+			tab.x + ai_panel_pxf(5.0f),
+			tab.y + ai_panel_pxf(4.0f),
+			(float)ai_panel_tpx(11),
+			tab.width - ai_panel_pxf(10.0f),
 			color
 		);
 	}
-	ai_draw_button(font, layout.tab_new, "+", app.ai && app.ai.enabled(), false, (float)ui::tpx(11));
+	ai_draw_button(font, layout.tab_new, "+", app.ai && app.ai.enabled(), false, (float)ai_panel_tpx(11));
 }
 
 fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session)
 {
 	Theme* t = theme::current();
-	ui::rounded_rect(layout.chips, ui::row_radius(), t.panel_bg_alt);
+	ui::rounded_rect(layout.chips, ui::row_radius(), ai_panel_alpha_color(t.panel_bg_alt));
 	if (session != null)
 	{
-		rl::begin_scissor_mode((int)layout.chips.x, (int)layout.chips.y, (int)layout.chips.width, (int)ui::pxf(19.0f));
+		rl::begin_scissor_mode(
+			(int)layout.chips.x,
+			(int)layout.chips.y,
+			(int)layout.chips.width,
+			(int)ai_panel_pxf(19.0f)
+		);
 		for (int i = 0; i < (int)session.chips.len(); i++)
 		{
 			Rect chip = ai_panel_chip_rect(layout.chips, font, session, i);
@@ -287,10 +305,10 @@ fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::Ai
 			ui::text_draw_elided(
 				font,
 				"x",
-				chip.x + chip.width - ui::pxf(12.0f),
-				chip.y + ui::pxf(4.0f),
-				(float)ui::tpx(11),
-				ui::pxf(10.0f),
+				chip.x + chip.width - ai_panel_pxf(12.0f),
+				chip.y + ai_panel_pxf(4.0f),
+				(float)ai_panel_tpx(11),
+				ai_panel_pxf(10.0f),
 				t.panel_dim
 			);
 		}
@@ -307,13 +325,15 @@ fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::Ai
 fn void ai_panel_draw(App* app, RLFont font)
 {
 	if (!app || !app.ai_panel || !app.ai_panel.visible) return;
-	ai::AiPanel* panel   = app.ai_panel;
+	ai::AiPanel* panel = app.ai_panel;
+	ai_panel_style_apply(app);
 	AiPanelLayout layout = ai_panel_layout(app);
 	if (layout.panel.width <= 1.0f || layout.panel.height <= 1.0f) return;
 	@pool()
 	{
-		Theme* t             = theme::current();
-		ui::PanelStyle style = ui::panel_style();
+		Theme* t = theme::current();
+		skin::set_surface_alpha_override(ai_panel_opacity());
+		ui::PanelStyle style = ai_panel_panel_style();
 		style.shadow_enabled = true;
 		ui::panel_draw(layout.panel, style);
 		if (panel.focused)
@@ -341,6 +361,7 @@ fn void ai_panel_draw(App* app, RLFont font)
 		if (enabled) ai_panel_draw_permission(app, &layout, font);
 		ai_panel_draw_footer(app, &layout, font, session, enabled);
 		ai_panel_draw_popups(app, &layout, font, session, enabled);
+		skin::set_surface_alpha_override(1.0f);
 	};
 }
 

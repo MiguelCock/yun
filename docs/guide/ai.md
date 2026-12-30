@@ -49,16 +49,19 @@ is disabled, and no service resources are created.
 ## Opening the panel
 
 The AI commands are in command group `AI`. `Toggle AI Panel` (`ai_toggle_panel`)
-defaults to `Ctrl+Alt+A` and is also the top bar **Agents** button; the other AI
-commands have **no default shortcuts** to avoid conflicts with editor/Vim/canvas
-keys. Bind them from **Settings → Keys** or `keymap`, or run them from the
-command palette (`Ctrl+Shift+P`):
+defaults to `Ctrl+Alt+A` and is also the top bar **Agents** button, and
+`Cycle AI Mode` (`ai_cycle_mode`) defaults to `Ctrl+Shift+B` to cycle the active
+ACP agent's advertised `build`/`plan` mode via `session/set_config_option`; the
+other AI commands have **no default shortcuts**. Bind them from
+**Settings → Keys** or `keymap`, or run them from the command palette
+(`Ctrl+Shift+P`):
 
 | command (keymap name) | action |
 | --- | --- |
 | `Toggle AI Panel` (`ai_toggle_panel`) | Open/close the right-docked assistant panel (default `Ctrl+Alt+A` and top bar **Agents** button with active state; works when AI is disabled; state persists while the app runs). |
 | `New AI Session` (`ai_new_session`) | Create a new session tab and focus the panel. |
-| `Resume AI Session` (`ai_resume_session`) | Open the ACP resume chooser: pick a persisted session for this project or type/load a session id with `session/load`. |
+| `Resume AI Session` (`ai_resume_session`) | Open the ACP resume chooser: pick a persisted session for this project, a recent session from another project (auto-switches project), or type/load a session id with `session/load`. |
+| `Cycle AI Mode` (`ai_cycle_mode`) | Cycle the active ACP agent session mode (for example `build`/`plan`) via `session/set_config_option`; rebindable, default `Ctrl+Shift+B`. |
 | `Stop AI` (`ai_stop`) | Clear inline ghost/pending request and panel sessions/pending permissions/preview, cancel active HTTP/ACP work, stop the clients while keeping configuration, and notify `AI stopped` (when disabled, still clears pending UI/preview state and notifies that AI is disabled). |
 | `Trigger AI Inline Completion` (`ai_inline_trigger`) | Request an inline ghost suggestion at the editor caret (also automatic after edits when enabled). |
 | `Accept AI Inline Completion` (`ai_inline_accept`) | Accept the full visible inline ghost. |
@@ -72,23 +75,34 @@ command palette (`Ctrl+Shift+P`):
 
 The panel is a compact docked overlay on the right side; opening it closes the
 right-docked Connections panel (and opening Connections closes the AI panel).
-It follows the theme
-surface tokens. The header has the title (`AGENTS`), Diff and close controls;
-the selector area shows Agent and session Mode on the first row and Model and
+It follows the theme surface tokens and appearance settings under
+**Settings → Integrations → AI → Panel appearance**:
+`ai.panel_font_size` (default `13`, range 9–20), `ai.panel_opacity` (default
+`0.92`, range 0.35–1.0; applies to panel/header/body/control and skin surfaces
+so the canvas shows through), and `ai.panel_width` (default `392`, range
+280–640). The header has the title (`AGENTS`), Diff and close controls; the
+selector area shows Agent and session Mode on the first row and Model and
 Effort/Variant on the second row in agent threads (Built-in threads show
 Provider/Model instead), followed by tabs, context chips, and a themed chat body
 surface. The `+` button opens a **New thread** chooser listing ACP agents
 (configured OpenCode first, with PATH availability noted) and, when configured,
-the Built-in model. `Send`, `Stop`, and `Retry` sit above the prompt; the
-status/usage row only appears when there is status, usage, error, or disabled
-text, so idle sessions keep the maximum transcript space. When focused it
-captures typing keys without affecting the editor or canvas; pressing `Esc`
-leaves panel focus to the previous editor/canvas mode, and the docked panel no
-longer steals keys. Clicking inside the panel focuses it; clicking outside
-unfocuses it and lets that same click reach the underlying
-workspace/topbar/editor; clicking its `x` closes it. Opening other overlays calls
-`close_overlays`, which closes/hides the AI panel while retaining its sessions,
-proposals, and drafts in memory; toggle the panel again to restore it.
+the Built-in model. `Send`, `Stop`, and `Retry` sit inline inside the prompt box
+at the bottom-right without overlapping wrapped prompt text. Thought, tool,
+plan, and status activity collapses by default into compact summary rows
+(including active streaming activity); click a summary/header, use the
+transcript context-menu **Toggle activity details**, or press `Ctrl+Shift+R` to
+toggle, and expanded/collapsed state persists with the session. User/assistant/
+error blocks stay expanded. A reduced-motion-safe loading indicator shows while
+the agent works. The status/usage row only appears when there is status,
+loading, usage, error, or disabled text, so idle sessions keep the maximum
+transcript space. When focused it captures typing keys without affecting the
+editor or canvas; pressing `Esc` leaves panel focus to the previous
+editor/canvas mode, and the docked panel no longer steals keys. Clicking inside
+the panel focuses it; clicking outside unfocuses it and lets that same click
+reach the underlying workspace/topbar/editor; clicking its `x` closes it.
+Opening Settings or other overlays keeps the AI panel open behind them, closes
+only transient panel popups/releases focus, and restores the panel after the
+overlay closes; sessions, proposals, and drafts remain in memory.
 
 Agent threads start their ACP client and `session/new` eagerly when opened, so
 the model/mode/effort selectors are populated before the first prompt. A prompt
@@ -115,15 +129,27 @@ and restored proposal metadata adds a note to regenerate the proposal). Restored
 sessions keep selection, scroll/pinned state, rename/title, history, usage, and
 ready/error context; interrupted streaming sessions show `Interrupted`, and
 sessions with missing agent/model metadata show a clear Error state and can be
-deleted. Disabling `ai.persist_sessions` skips writes and restores (leaving any
-existing file until Project Data reset). Project Data reset deletes `.yun` and
+deleted. Expanded/collapsed activity state and global recent-session metadata
+also round-trip. Disabling `ai.persist_sessions` skips writes and restores
+(leaving any existing file until Project Data reset). Project Data reset deletes `.yun` and
 clears live AI panel sessions; corrupt, oversized, or unsupported-version files
 fall back safely to an empty panel. Closing/reopening the panel or hiding it
 behind another overlay keeps in-memory state while the app runs (`draft` prompt
 text and pending permissions remain in-memory only). Persisted sessions can be
 reconnected explicitly with `/resume` or the `Resume AI Session` command via
 ACP `session/load` when the agent supports it; the restore flow itself stays
-idle and never auto-attaches a remote session.
+idle and never auto-attaches a remote session. Recent ACP session metadata (id,
+agent, project root, title, updated timestamp; no transcripts/secrets) is also
+kept in a bounded global catalog under the OS config directory. Other-project
+entries appear after current-project sessions in the resume chooser; choosing
+one (or `/resume <id>` (or `/resume <id> <project-path>` for an uncataloged id)) saves/detaches the current project, auto-opens the
+target project, waits for ACP readiness, then sends `session/load` with the
+target workspace root. Missing project paths, mismatched agents, unsupported
+`loadSession`, invalid ids, and timeouts show clear errors without switching to
+an unverified workspace. Resumed remote sessions with no local transcript show
+a note that prior local history is unavailable while agent context continues.
+Simultaneous multi-project/background agents remain a separate multi-window
+design.
 
 ## Slash commands and context menus
 
@@ -143,7 +169,7 @@ autocomplete popup above the prompt. It filters built-ins and ACP
 | `/stop` | Stop/cancel the active session's request. |
 | `/diff` | Open the latest diff preview. |
 | `/context` | Open the context-items chooser (file, selection, diagnostics, open files). |
-| `/resume [session-id]` | Open the ACP resume chooser, or load the given ACP session id with `session/load` when supported. |
+| `/resume [session-id] [project-path]` | Open the ACP resume chooser, or load the given ACP session id with `session/load` when supported. |
 | `/help` | Add a status entry listing slash commands. |
 
 Use `Up`/`Down` to move (without sending or browsing prompt history), `Tab` to
@@ -151,7 +177,9 @@ accept/fill the selected command, `Enter` to execute a built-in or complete/send
 an ACP command (ACP commands with an input hint first complete with a space when
 no args are given; commands with args or no hint send through the normal prompt
 path), `Esc` to dismiss the popup for that token, and mouse hover/click to
-select/activate a row. Built-ins also execute when typed exactly and submitted.
+select/activate a row. The popup scrolls independently with the mouse wheel and
+a scrollbar; wheel over it does not scroll the transcript. Built-ins also
+execute when typed exactly and submitted.
 
 Right-click inside the panel works even while unfocused and focuses the panel:
 
@@ -161,7 +189,8 @@ Right-click inside the panel works even while unfocused and focuses the panel:
   permissions, removes its proposals, and selects the nearest remaining tab
   safely), Clear transcript, Close panel.
 - **Transcript/diff body menu**: Copy transcript, Copy last message, Retry,
-  Stop, Clear transcript, Scroll to top, Scroll to bottom.
+  Stop, Clear transcript, Scroll to top, Scroll to bottom, Toggle activity
+  details.
 - **Prompt menu**: Cut, Copy, Paste (sanitized UTF-8 at caret/selection,
   bounded to 16 KiB), Select all, Clear prompt, Add context items.
 - **Selector right-click/left-click**: opens a chooser popup for ACP
@@ -193,16 +222,19 @@ usage, and active request.
   to Model mode when the configured provider validates for chat, otherwise
   Agent mode when an agent is configured, otherwise Model.
 - **Resume session** (`Resume AI Session` command or `/resume`) opens the ACP
-  resume chooser listing persisted project sessions for the current agent with
-  title, agent, workspace, and remote session id, or accepts a manual session id
-  via `/resume <id>` or the chooser filter. Resuming selects/reuses an existing
-  tab when possible (active sessions are not interrupted or duplicated) or adds a
-  `Resumed: <id>` agent tab, sends `session/load` only when the agent advertises
-  `loadSession`, updates loaded config options, and shows
-  `Starting agent to resume session` / `Loading session` / `Session resumed` or
-  an actionable Error with Retry/cleanup. It uses the current project workspace
-  and never switches projects or attaches silently to externally owned
-  processes; unsupported agents fail clearly without creating a fresh session.
+  resume chooser listing persisted project sessions for the current agent first,
+  followed by recent sessions from other projects with title, agent, workspace,
+  and remote session id, or accepts a manual session id via `/resume <id>` (or
+  `/resume <id> <project-path>` for an uncataloged id) or the chooser filter.
+  Resuming selects/reuses an existing tab when possible (active sessions are not
+  interrupted or duplicated) or adds a `Resumed: <id>` agent tab, sends
+  `session/load` only when the agent advertises `loadSession`, updates loaded
+  config options, and shows `Starting agent to resume session` / `Loading
+  session` / `Session resumed` or an actionable Error with Retry/cleanup.
+  Choosing another project's session saves/detaches the current project,
+  auto-opens the target project, then resumes with that workspace root; missing
+  projects, mismatched agents, unsupported `loadSession`, and timeouts fail
+  clearly without attaching silently to externally owned processes.
 - **Switch tabs**: click a visible tab, use the mouse wheel over the tab strip,
   or press `Ctrl+Tab` / `Ctrl+Shift+Tab` while the panel is focused. The tab
   strip scrolls horizontally to keep the selected tab visible so all 16
@@ -296,6 +328,7 @@ Keys while the panel is focused:
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Shift+Insert` | Copy selection (or all), cut, and paste through the system clipboard, stripping full CSI/OSC/DCS/APC/PM/SOS terminal sequences and filtering control/bidi characters. |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle to the next/previous session tab. |
 | `Ctrl+Shift+D` | Open the latest pending proposal diff preview, cycle pending proposals while open, or reopen the latest resolved preview when none remain pending. |
+| `Ctrl+Shift+R` | Toggle all collapsible activity (thought/tool/plan/status) expanded/collapsed in the active session. |
 | `Backspace` / `Delete` | Delete UTF-8 character or selection. |
 | `Esc` | Close an open menu/chooser/slash popup or the diff preview first; otherwise leave panel focus. |
 

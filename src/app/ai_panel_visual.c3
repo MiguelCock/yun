@@ -133,7 +133,8 @@ fn void ai_panel_visual_setup(App* app, int which)
 				"---\n"
 				"```c3\nfn int add(int a, int b) { return a + b; }\n```\n"
 				"```diff\n@@ -1 +1 @@\n-old\n+new\n```\n"
-				"\x1b[1;31mred bold\x1b[0m \x1b[2mdim\x1b[0m \x1b[4munderline\x1b[0m \x1b[7minverse\x1b[0m \x1b[38;5;39m256\x1b[0m \x1b[48;2;40;80;120mtrue bg\x1b[0m"
+				"\x1b[1;31mred bold\x1b[0m \x1b[2mdim\x1b[0m \x1b[4munderline\x1b[0m \x1b[7minverse\x1b[0m \x1b[38;5;39m256\x1b[0m \x1b[48;2;40;80;120mtrue bg\x1b[0m\n"
+				"Unicode: — → “quoted” … •"
 		);
 		ai::ai_panel_session_finalize_streaming(session, panel.allocator);
 	}

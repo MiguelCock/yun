@@ -125,6 +125,7 @@ fn AiPersistedEntry ai_persist_build_entry(Allocator allocator, AiPanelEntry* en
 	usz entry_room = AI_PANEL_MAX_ENTRY_BYTES;
 	AiPersistedEntry out = {
 		.kind = entry.kind,
+		.expanded = !entry.collapsed,
 		.has_diff = entry.has_diff,
 		.text = ai_persist_entry_field(
 			allocator,

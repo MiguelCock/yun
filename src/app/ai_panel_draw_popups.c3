@@ -235,7 +235,8 @@ fn AiPanelMenuSpec ai_panel_context_menu_spec(App* app, ai::AiPanel* panel)
 			spec.labels[4] = "Clear transcript";
 			spec.labels[5] = "Scroll to top";
 			spec.labels[6] = "Scroll to bottom";
-			spec.count = 7;
+			spec.labels[7] = "Toggle activity details";
+			spec.count = 8;
 			bool busy = session != null && (session.streaming || session.has_pending_prompt);
 			spec.enabled[0] = session != null && session.entries.len() > 0;
 			spec.enabled[1] = session != null && session.entries.len() > 0;
@@ -244,6 +245,7 @@ fn AiPanelMenuSpec ai_panel_context_menu_spec(App* app, ai::AiPanel* panel)
 			spec.enabled[4] = session != null && session.entries.len() > 0;
 			spec.enabled[5] = session != null;
 			spec.enabled[6] = session != null;
+			spec.enabled[7] = ai_panel_session_has_collapsible(session);
 		case ai::AiPanelMenuTarget.PROMPT:
 			spec.labels[0] = "Cut";
 			spec.labels[1] = "Copy";

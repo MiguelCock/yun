@@ -51,6 +51,9 @@ fn void run_ai_command(commands::CommandId id, App* app)
 		case commands::CommandId.AI_NEW_SESSION:
 			ai_panel_command_new_session(app, now);
 			return;
+		case commands::CommandId.AI_CYCLE_MODE:
+			ai_panel_command_cycle_mode(app, now);
+			return;
 		case commands::CommandId.AI_RESUME_SESSION:
 			if (!app.ai || !app.ai.enabled())
 			{
@@ -116,6 +119,7 @@ fn void run_command_panels(commands::CommandId id, App* app)
 		case commands::CommandId.AI_STOP:
 		case commands::CommandId.AI_NEW_SESSION:
 		case commands::CommandId.AI_RESUME_SESSION:
+		case commands::CommandId.AI_CYCLE_MODE:
 		case commands::CommandId.AI_QUICK_EXPLAIN:
 		case commands::CommandId.AI_QUICK_FIX:
 		case commands::CommandId.AI_QUICK_REFACTOR:

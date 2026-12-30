@@ -299,13 +299,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return true;
 	}
 	if (!enabled) return true;
-	if (ui::pointer_in(layout.input, mouse))
-	{
-		usz offset = ai_panel_prompt_offset_at(app, &layout, font, mouse);
-		panel.prompt_caret_to(offset, ai_panel_shift_down());
-		panel.prompt_drag = true;
-		return true;
-	}
+	if (!panel.show_diff && ai_panel_toggle_entry_at(app, &layout, font, mouse)) return true;
 	if (ui::pointer_in(layout.send_button, mouse))
 	{
 		(void)ai_panel_send_input(app, now);
@@ -322,6 +316,13 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	if (ui::pointer_in(layout.retry_button, mouse))
 	{
 		(void)ai_panel_retry_last(app, now);
+		return true;
+	}
+	if (ui::pointer_in(layout.input, mouse))
+	{
+		usz offset = ai_panel_prompt_offset_at(app, &layout, font, mouse);
+		panel.prompt_caret_to(offset, ai_panel_shift_down());
+		panel.prompt_drag = true;
 		return true;
 	}
 	return true;

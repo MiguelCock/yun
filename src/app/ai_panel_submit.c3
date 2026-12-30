@@ -168,10 +168,42 @@ fn bool ai_panel_try_builtin_slash(App* app, double now)
 		String arg = trimmed[end:trimmed.len - end].trim();
 		if (arg.len > 0)
 		{
-			String arg_copy = arg.copy(panel.allocator);
+			String id       = arg;
+			String path_arg = "";
+			usz sep         = 0;
+			while (sep < arg.len && !ai::ai_char_is_space(arg[sep])) sep++;
+			if (sep > 0 && sep < arg.len)
+			{
+				String candidate = arg[sep + 1:arg.len - sep - 1].trim();
+				if (candidate.len > 0
+					&& (candidate[0] == '/' || candidate[0] == '~' || candidate[0] == '.'
+						|| (candidate.len > 1 && candidate[1] == ':')))
+				{
+					id = arg[0:sep];
+					path_arg = candidate;
+				}
+			}
+			String id_copy   = id.copy(panel.allocator);
+			String path_copy = path_arg.len > 0 ? path_arg.copy(panel.allocator) : "";
 			panel.prompt_clear();
-			(void)ai_panel_resume_session(app, arg_copy, now);
-			arg_copy.free(panel.allocator);
+			if (path_copy.len > 0)
+			{
+				String? resolved = project::resolve_path(tmem, path_copy);
+				if (catch err = resolved)
+				{
+					ai_panel_notify(app, "Could not resolve project path");
+				}
+				else
+				{
+					(void)ai_panel_resume_session_in_project(app, id_copy, resolved, now);
+				}
+				path_copy.free(panel.allocator);
+			}
+			else
+			{
+				(void)ai_panel_resume_session(app, id_copy, now);
+			}
+			id_copy.free(panel.allocator);
 			return true;
 		}
 	}
