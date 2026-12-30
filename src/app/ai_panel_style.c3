@@ -80,8 +80,5 @@ fn RLColor ai_panel_alpha_color(RLColor color)
 
 fn ui::PanelStyle ai_panel_panel_style()
 {
-	ui::PanelStyle style = ui::panel_style();
-	style.fill = ai_panel_alpha_color(style.fill);
-	style.header_bg = ai_panel_alpha_color(style.header_bg);
-	return style;
+	return ui::panel_style();
 }

@@ -133,34 +133,36 @@ fn bool ai_panel_context_menu_activate(App* app, int index, double now)
 			switch (index)
 			{
 				case 0:
+					return ai_panel_copy_transcript_selection(app);
+				case 1:
 					{
 						String text = panel.transcript_copy_text(tmem, false);
 						if (text.len > 0) ai_panel_clipboard_store(panel, text);
 						return true;
 					}
-				case 1:
+				case 2:
 					{
 						String text = panel.transcript_copy_text(tmem, true);
 						if (text.len > 0) ai_panel_clipboard_store(panel, text);
 						return true;
 					}
-				case 2:
-					return ai_panel_retry_last(app, now);
 				case 3:
+					return ai_panel_retry_last(app, now);
+				case 4:
 					if (session != null) return panel.cancel_active(app.ai, (long)(now * 1000.0));
 					return false;
-				case 4:
-					panel.clear_transcript_session(session_index);
-					return true;
 				case 5:
-					panel.transcript_scroll = 0.0f;
-					panel.transcript_pinned = false;
+					panel.clear_transcript_session(session_index);
 					return true;
 				case 6:
 					panel.transcript_scroll = 0.0f;
-					panel.transcript_pinned = true;
+					panel.transcript_pinned = false;
 					return true;
 				case 7:
+					panel.transcript_scroll = 0.0f;
+					panel.transcript_pinned = true;
+					return true;
+				case 8:
 					panel.toggle_activity_expanded(session);
 					return true;
 				default:
@@ -266,6 +268,7 @@ fn bool ai_panel_handle_context_menu_mouse(App* app, AiPanelLayout* layout, RLVe
 fn bool ai_panel_handle_right_click(App* app, AiPanelLayout* layout, RLVector2 mouse)
 {
 	ai::AiPanel* panel = app.ai_panel;
+	if (ui::pointer_in(layout.input, mouse)) panel.clear_transcript_selection();
 	if (ai_panel_open_selector_chooser_at(app, layout, mouse)) return true;
 	if (ui::pointer_in(layout.tabs, mouse))
 	{

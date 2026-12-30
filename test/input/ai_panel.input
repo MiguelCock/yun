@@ -57,7 +57,7 @@ key press esc
 wait 2
 assert state ai_diff off
 # Start a new thread from the tab + chooser (first entry is OpenCode).
-mouse move 1259 137
+mouse move 1259 85
 mouse click left
 wait 2
 assert state ai_chooser_open on
@@ -129,7 +129,7 @@ wait 60
 assert state ai_chooser_open off
 assert state ai_variant "medium"
 # Right-click selectors open chooser options.
-mouse move 1190 110
+mouse move 1190 668
 mouse click right
 wait 1
 assert state ai_chooser_open on
@@ -137,21 +137,21 @@ snapshot variant-chooser
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 1000 110
+mouse move 1000 668
 mouse click right
 wait 1
 assert state ai_chooser_open on
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 990 84
+mouse move 990 642
 mouse click right
 wait 1
 assert state ai_chooser_open on
 key press esc
 wait 1
 assert state ai_chooser_open off
-mouse move 1186 84
+mouse move 1186 642
 mouse click right
 wait 1
 assert state ai_chooser_open on
@@ -159,7 +159,7 @@ key press esc
 wait 1
 assert state ai_chooser_open off
 # Left-click selectors open list choosers; model list is searchable.
-mouse move 1190 110
+mouse move 1190 668
 mouse click left
 wait 1
 assert state ai_chooser_open on
@@ -169,7 +169,7 @@ key press enter
 wait 60
 assert state ai_chooser_open off
 assert state ai_variant "high"
-mouse move 1000 110
+mouse move 1000 668
 mouse click left
 wait 1
 assert state ai_chooser_open on
@@ -184,7 +184,7 @@ assert state ai_entries 2
 # Prompt context menu: copy, clear, paste at the caret, then send.
 type "clip test"
 wait 1
-mouse move 1000 660
+mouse move 1000 580
 mouse click right
 wait 1
 assert state ai_context_menu_open on
@@ -198,7 +198,7 @@ key press ctrl+a
 wait 1
 key press backspace
 wait 1
-mouse move 1000 660
+mouse move 1000 580
 mouse click right
 wait 1
 assert state ai_context_menu_open on
@@ -219,7 +219,7 @@ key press esc
 wait 1
 assert state ai_context_menu_open off
 # Session tab context menu: rename inline.
-mouse move 950 137
+mouse move 950 85
 mouse click right
 wait 1
 assert state ai_context_menu_open on
@@ -243,7 +243,7 @@ assert state ai_sessions 3
 assert state ai_entries 0
 assert state ai_slash_open off
 # Delete the selected third session through its tab menu.
-mouse move 1080 137
+mouse move 1080 85
 mouse click right
 wait 1
 assert state ai_context_menu_open on
@@ -256,7 +256,7 @@ wait 1
 assert state ai_context_menu_open off
 assert state ai_sessions 2
 # Close the panel through the session tab menu.
-mouse move 950 137
+mouse move 950 85
 mouse click right
 wait 1
 assert state ai_context_menu_open on

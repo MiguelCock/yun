@@ -2,7 +2,7 @@ module yun;
 
 import yun::ai;
 
-const int AI_PANEL_MENU_MAX_ITEMS      = 8;
+const int AI_PANEL_MENU_MAX_ITEMS      = 9;
 const int AI_PANEL_CHOOSER_MAX_VISIBLE = 6;
 const int AI_PANEL_SLASH_MAX_MATCHES   = 96;
 const int AI_PANEL_SLASH_MAX_VISIBLE   = 6;
@@ -228,24 +228,26 @@ fn AiPanelMenuSpec ai_panel_context_menu_spec(App* app, ai::AiPanel* panel)
 			spec.enabled[3] = session != null && session.entries.len() > 0;
 			spec.enabled[4] = true;
 		case ai::AiPanelMenuTarget.TRANSCRIPT:
-			spec.labels[0] = "Copy transcript";
-			spec.labels[1] = "Copy last message";
-			spec.labels[2] = "Retry";
-			spec.labels[3] = "Stop";
-			spec.labels[4] = "Clear transcript";
-			spec.labels[5] = "Scroll to top";
-			spec.labels[6] = "Scroll to bottom";
-			spec.labels[7] = "Toggle activity details";
-			spec.count = 8;
+			spec.labels[0] = "Copy selection";
+			spec.labels[1] = "Copy transcript";
+			spec.labels[2] = "Copy last message";
+			spec.labels[3] = "Retry";
+			spec.labels[4] = "Stop";
+			spec.labels[5] = "Clear transcript";
+			spec.labels[6] = "Scroll to top";
+			spec.labels[7] = "Scroll to bottom";
+			spec.labels[8] = "Toggle activity details";
+			spec.count = 9;
 			bool busy = session != null && (session.streaming || session.has_pending_prompt);
-			spec.enabled[0] = session != null && session.entries.len() > 0;
+			spec.enabled[0] = panel.transcript_has_selection;
 			spec.enabled[1] = session != null && session.entries.len() > 0;
-			spec.enabled[2] = session != null && session.last_prompt.len > 0 && !busy && enabled;
-			spec.enabled[3] = session != null && enabled;
-			spec.enabled[4] = session != null && session.entries.len() > 0;
-			spec.enabled[5] = session != null;
+			spec.enabled[2] = session != null && session.entries.len() > 0;
+			spec.enabled[3] = session != null && session.last_prompt.len > 0 && !busy && enabled;
+			spec.enabled[4] = session != null && enabled;
+			spec.enabled[5] = session != null && session.entries.len() > 0;
 			spec.enabled[6] = session != null;
-			spec.enabled[7] = ai_panel_session_has_collapsible(session);
+			spec.enabled[7] = session != null;
+			spec.enabled[8] = ai_panel_session_has_collapsible(session);
 		case ai::AiPanelMenuTarget.PROMPT:
 			spec.labels[0] = "Cut";
 			spec.labels[1] = "Copy";

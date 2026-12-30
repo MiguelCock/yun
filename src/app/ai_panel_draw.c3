@@ -4,7 +4,6 @@ import raylib6::rl;
 import std::math;
 import std::math::geometry;
 import yun::ai;
-import yun::skin;
 import yun::theme;
 import yun::ui;
 
@@ -161,7 +160,26 @@ fn String ai_session_selector_d(ai::AiPanelSession* session)
 	return string::format(tmem, "%s: %s", effort ? "Effort" : "Variant", value);
 }
 
-fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session)
+fn void ai_panel_draw_selectors(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
+{
+	if (!session || !enabled || !app.ai || !app.ai.enabled()) return;
+	float sel_size = (float)ai_panel_tpx(11);
+	ai_draw_button(font, layout.selector_a, ai_session_selector_a(session), true, false, sel_size);
+	ai_draw_button(font, layout.selector_b, ai_session_selector_b(session), true, false, sel_size);
+	if (session.mode == ai::AiPanelMode.AGENT)
+	{
+		if (layout.selector_c.width > 0.0f)
+		{
+			ai_draw_button(font, layout.selector_c, ai_session_selector_c(session), true, false, sel_size);
+		}
+		if (layout.selector_d.width > 0.0f)
+		{
+			ai_draw_button(font, layout.selector_d, ai_session_selector_d(session), true, false, sel_size);
+		}
+	}
+}
+
+fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font)
 {
 	Theme* t             = theme::current();
 	ui::PanelStyle style = ai_panel_panel_style();
@@ -194,23 +212,6 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font, ai::A
 		app.ai_panel && app.ai_panel.show_diff,
 		(float)ai_panel_tpx(11)
 	);
-	if (!session || !app.ai || !app.ai.enabled()) return;
-	Rect selector = layout.selector;
-	ui::rounded_rect(selector, ui::row_radius(), ai_panel_alpha_color(t.panel_field));
-	float sel_size = (float)ai_panel_tpx(11);
-	ai_draw_button(font, layout.selector_a, ai_session_selector_a(session), true, false, sel_size);
-	ai_draw_button(font, layout.selector_b, ai_session_selector_b(session), true, false, sel_size);
-	if (session.mode == ai::AiPanelMode.AGENT)
-	{
-		if (layout.selector_c.width > 0.0f)
-		{
-			ai_draw_button(font, layout.selector_c, ai_session_selector_c(session), true, false, sel_size);
-		}
-		if (layout.selector_d.width > 0.0f)
-		{
-			ai_draw_button(font, layout.selector_d, ai_session_selector_d(session), true, false, sel_size);
-		}
-	}
 }
 
 fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
@@ -331,8 +332,7 @@ fn void ai_panel_draw(App* app, RLFont font)
 	if (layout.panel.width <= 1.0f || layout.panel.height <= 1.0f) return;
 	@pool()
 	{
-		Theme* t = theme::current();
-		skin::set_surface_alpha_override(ai_panel_opacity());
+		Theme* t             = theme::current();
 		ui::PanelStyle style = ai_panel_panel_style();
 		style.shadow_enabled = true;
 		ui::panel_draw(layout.panel, style);
@@ -342,7 +342,7 @@ fn void ai_panel_draw(App* app, RLFont font)
 		}
 		ai::AiPanelSession* session = panel.active_session();
 		bool enabled                = app.ai != null && app.ai.enabled();
-		ai_panel_draw_header(app, &layout, font, session);
+		ai_panel_draw_header(app, &layout, font);
 		ai_panel_draw_tabs(app, &layout, font);
 		ai_panel_draw_chips(app, &layout, font, session);
 		ai_panel_draw_body_surface(layout.body);
@@ -361,7 +361,6 @@ fn void ai_panel_draw(App* app, RLFont font)
 		if (enabled) ai_panel_draw_permission(app, &layout, font);
 		ai_panel_draw_footer(app, &layout, font, session, enabled);
 		ai_panel_draw_popups(app, &layout, font, session, enabled);
-		skin::set_surface_alpha_override(1.0f);
 	};
 }
 

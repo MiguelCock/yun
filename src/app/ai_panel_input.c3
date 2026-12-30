@@ -84,8 +84,36 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			panel.prompt_drag = false;
 		}
 	}
+	bool selection_handled = false;
+	if (panel.transcript_selecting)
+	{
+		if (input::mouse_button_down(rl::RLMouseButton.LEFT))
+		{
+			(void)ai_panel_transcript_selection_update(app, &layout, font, mouse);
+			handled = true;
+			selection_handled = true;
+		}
+		else
+		{
+			(void)ai_panel_transcript_selection_update(app, &layout, font, mouse);
+			bool had_selection = panel.transcript_selection_dragging || panel.transcript_has_selection;
+			panel.transcript_selecting = false;
+			panel.transcript_selection_dragging = false;
+			if (!had_selection)
+			{
+				panel.clear_transcript_selection();
+				if (inside_panel && !panel.show_diff)
+				{
+					(void)ai_panel_toggle_entry_at(app, &layout, font, mouse);
+				}
+			}
+			handled = true;
+			selection_handled = true;
+		}
+	}
 	if (!inside_panel)
 	{
+		if (selection_handled) return true;
 		if (panel.context_menu_open && (input::mouse_button_pressed(
 			rl::RLMouseButton.LEFT
 		) || input::mouse_button_pressed(rl::RLMouseButton.RIGHT)))
@@ -169,6 +197,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		if (enabled && panel.proposals.len() > 0) ai_panel_open_latest_proposal(panel);
 		return true;
 	}
+	if (ui::pointer_in(layout.input, mouse)) panel.clear_transcript_selection();
 	if (session != null && enabled)
 	{
 		if (ai_panel_open_selector_chooser_at(app, &layout, mouse))
@@ -299,6 +328,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return true;
 	}
 	if (!enabled) return true;
+	if (!panel.show_diff && ai_panel_transcript_selection_start(app, &layout, font, mouse)) return true;
 	if (!panel.show_diff && ai_panel_toggle_entry_at(app, &layout, font, mouse)) return true;
 	if (ui::pointer_in(layout.send_button, mouse))
 	{

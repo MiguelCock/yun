@@ -200,6 +200,12 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	bool enabled       = app.ai && app.ai.enabled();
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
+		if (panel.transcript_has_selection || panel.transcript_selecting)
+		{
+			panel.clear_transcript_selection();
+			ai_panel_drain_chars();
+			return true;
+		}
 		int slash_count = 0;
 		usz slash_start = 0;
 		usz slash_end   = 0;
@@ -222,6 +228,14 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 			return true;
 		}
 		panel.leave_focus();
+		ai_panel_drain_chars();
+		return true;
+	}
+	if (ctrl && input::key_pressed(
+		rl::RLKeyboardKey.C
+	) && !panel.prompt_has_selection() && panel.transcript_has_selection)
+	{
+		(void)ai_panel_copy_transcript_selection(app);
 		ai_panel_drain_chars();
 		return true;
 	}
@@ -340,7 +354,14 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.C))
 	{
-		ai_panel_copy_prompt(app, false);
+		if (panel.prompt_has_selection())
+		{
+			ai_panel_copy_prompt(app, false);
+		}
+		else if (!ai_panel_copy_transcript_selection(app))
+		{
+			ai_panel_copy_prompt(app, false);
+		}
 		ai_panel_drain_chars();
 		return true;
 	}

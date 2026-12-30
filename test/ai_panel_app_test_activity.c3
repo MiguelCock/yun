@@ -37,6 +37,19 @@ fn void test_ai_panel_app_inline_prompt_actions_layout()
 		assert(l.send_button.y >= l.input_text.y + l.input_text.height - 0.5f);
 		assert(l.input_text.height < l.input.height);
 		assert(l.retry_button.x > l.stop_button.x && l.stop_button.x > l.send_button.x);
+		assert(l.selector_a.width > 0.0f && l.selector_b.width > 0.0f);
+		RLVector2 selector_a_center = {
+			l.selector_a.x + l.selector_a.width * 0.5f,
+			l.selector_a.y + l.selector_a.height * 0.5f
+		};
+		RLVector2 selector_b_center = {
+			l.selector_b.x + l.selector_b.width * 0.5f,
+			l.selector_b.y + l.selector_b.height * 0.5f
+		};
+		assert(ui::pointer_in(l.input, selector_a_center));
+		assert(ui::pointer_in(l.input, selector_b_center));
+		assert(l.selector.y >= l.input_text.y + l.input_text.height - 0.5f);
+		assert(l.selector.y + l.selector.height <= l.send_button.y + 0.5f);
 		Rect text_rect = ai_panel_prompt_text_rect(&l);
 		assert(text_rect.y + text_rect.height <= l.send_button.y + 0.5f);
 	};
@@ -100,12 +113,12 @@ fn void test_ai_panel_app_activity_collapse_state_and_controls()
 		panel.context_menu_target = ai::AiPanelMenuTarget.TRANSCRIPT;
 		panel.context_menu_session_index = 0;
 		panel.context_menu_open = true;
-		assert(ai_panel_context_menu_activate(&app, 7, 1.1));
+		assert(ai_panel_context_menu_activate(&app, 8, 1.1));
 		assert(!thought.collapsed && !status.collapsed);
 		panel.context_menu_target = ai::AiPanelMenuTarget.TRANSCRIPT;
 		panel.context_menu_session_index = 0;
 		panel.context_menu_open = true;
-		assert(ai_panel_context_menu_activate(&app, 7, 1.2));
+		assert(ai_panel_context_menu_activate(&app, 8, 1.2));
 		assert(thought.collapsed && status.collapsed);
 
 		test_support::input_press_key(rl::RLKeyboardKey.R, true, true, false);

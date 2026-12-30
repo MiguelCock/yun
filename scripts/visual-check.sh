@@ -188,6 +188,7 @@ expected=(
 	editing-ring-clip
 	update-notice
 	ai-resume-chooser
+	ai-transcript-selection
 )
 
 for name in "${expected[@]}"; do

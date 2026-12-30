@@ -215,28 +215,29 @@ fn void test_ai_panel_app_context_menus_clipboard_rename_and_actions()
 		ai::ai_panel_session_add_entry(panel.allocator, session, AiPanelEntryKind.ASSISTANT, "Final answer");
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.TRANSCRIPT, 0, 100.0f, 100.0f);
 		AiPanelMenuSpec transcript_spec = ai_panel_context_menu_spec(&app, &panel);
-		assert(transcript_spec.count == 8);
-		assert(transcript_spec.enabled[0] && transcript_spec.enabled[1] && transcript_spec.enabled[4]);
-		assert(ai_panel_context_menu_activate(&app, 0, 3.0));
+		assert(transcript_spec.count == 9);
+		assert(!transcript_spec.enabled[0] && transcript_spec.enabled[1] && transcript_spec.enabled[2]
+			&& transcript_spec.enabled[5]);
+		assert(ai_panel_context_menu_activate(&app, 1, 3.0));
 		assert(panel.clipboard.contains("You: Question"));
 		assert(panel.clipboard.contains("AI: Final answer"));
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.TRANSCRIPT, 0, 100.0f, 100.0f);
-		assert(ai_panel_context_menu_activate(&app, 1, 3.1));
+		assert(ai_panel_context_menu_activate(&app, 2, 3.1));
 		assert(panel.clipboard.compare_to("Final answer") == 0);
 		panel.transcript_scroll = 4.0f;
 		panel.transcript_pinned = false;
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.TRANSCRIPT, 0, 100.0f, 100.0f);
-		assert(ai_panel_context_menu_activate(&app, 5, 3.2));
+		assert(ai_panel_context_menu_activate(&app, 6, 3.2));
 		assert(panel.transcript_scroll == 0.0f && !panel.transcript_pinned);
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.TRANSCRIPT, 0, 100.0f, 100.0f);
-		assert(ai_panel_context_menu_activate(&app, 6, 3.3));
+		assert(ai_panel_context_menu_activate(&app, 7, 3.3));
 		assert(panel.transcript_scroll == 0.0f && panel.transcript_pinned);
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.TRANSCRIPT, 0, 100.0f, 100.0f);
-		assert(ai_panel_context_menu_activate(&app, 4, 3.4));
+		assert(ai_panel_context_menu_activate(&app, 5, 3.4));
 		assert(session.entries.len() == 0 && session.transcript_bytes == 0);
 		ai::ai_panel_session_add_entry(panel.allocator, session, AiPanelEntryKind.USER, "Again");
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.TRANSCRIPT, 0, 100.0f, 100.0f);
-		assert(ai_panel_context_menu_activate(&app, 4, 3.5));
+		assert(ai_panel_context_menu_activate(&app, 5, 3.5));
 		assert(session.entries.len() == 0);
 
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.SESSION, 0, 100.0f, 100.0f);
@@ -269,9 +270,10 @@ fn void test_ai_panel_app_context_menus_clipboard_rename_and_actions()
 		panel.focused = false;
 		panel.selected_session = 0;
 		AiPanelLayout layout = ai_panel_layout(&app);
+		Rect prompt_text     = ai_panel_prompt_text_rect(&layout);
 		RLVector2 prompt_point = {
-			layout.input.x + layout.input.width * 0.5f,
-			layout.input.y + layout.input.height * 0.5f,
+			prompt_text.x + prompt_text.width * 0.5f,
+			prompt_text.y + prompt_text.height * 0.5f,
 		};
 		assert(ai_panel_handle_right_click(&app, &layout, prompt_point));
 		assert(panel.context_menu_open && panel.context_menu_target == ai::AiPanelMenuTarget.PROMPT);

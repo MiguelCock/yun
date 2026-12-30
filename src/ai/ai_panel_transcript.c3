@@ -3,8 +3,19 @@ module yun::ai;
 import std::collections::list;
 import std::core::dstring;
 
+fn void AiPanel.clear_transcript_selection(&self)
+{
+	self.transcript_selecting = false;
+	self.transcript_selection_dragging = false;
+	self.transcript_has_selection = false;
+	self.transcript_sel_anchor = { .line = 0, .offset = 0 };
+	self.transcript_sel_focus = { .line = 0, .offset = 0 };
+	self.transcript_selection_hash = 0;
+}
+
 fn void AiPanel.clear_transcript_session(&self, int index)
 {
+	self.clear_transcript_selection();
 	AiPanelSession* session = self.session_at(index);
 	if (!session) return;
 	for (sz i = 0; i < session.entries.len(); i++)
