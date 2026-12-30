@@ -130,6 +130,12 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 		if (event.method.len > 0 && event.method.compare_to("session/set_config_option") == 0)
 		{
 			int config_index = self.session_index_for_config_request(event);
+			if (config_index < 0) config_index = self.session_index_for_remote_event(event);
+			if (config_index < 0) config_index = self.session_index_for_event(event);
+			if (config_index < 0 && event.request_id < 0 && event.session_id.len == 0)
+			{
+				config_index = self.selected_session;
+			}
 			if (config_index >= 0)
 			{
 				AiPanelSession* config_session = self.session_at(config_index);
@@ -140,11 +146,13 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 		}
 		if (event.method.len > 0 && event.method.compare_to("initialize") == 0)
 		{
+			bool init_handled = false;
 			for (sz i = 0; i < self.sessions.len(); i++)
 			{
 				AiPanelSession* session = self.sessions.get_ref(i);
 				if (!session.awaiting_acp_init) continue;
 				if (event.generation != 0 && session.acp_generation != event.generation) continue;
+				init_handled = true;
 				ai_panel_session_stop_state(self, session, now_ms);
 				self.clear_permissions_for_session(service, session.id, true);
 				self.add_error((int)i, message);
@@ -153,9 +161,20 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 					ai_panel_safe_set(&session.status, self.allocator, "Stopped");
 				}
 			}
-			return;
+			if (init_handled) return;
 		}
 		int matched = self.session_index_for_event(event);
+		if (matched < 0) matched = self.session_index_for_remote_event(event);
+		if (matched < 0 && event.request_id < 0 && event.session_id.len == 0 && self.selected_session >= 0)
+		{
+			AiPanelSession* selected = self.session_at(self.selected_session);
+			if (selected && (selected.streaming || selected.awaiting_session || selected.awaiting_acp_init)
+				&& (event.generation == 0 || selected.acp_generation == 0
+					|| selected.acp_generation == event.generation))
+			{
+				matched = self.selected_session;
+			}
+		}
 		if (matched < 0) return;
 		AiPanelSession* error_session = self.sessions.get_ref((sz)matched);
 		ai_panel_session_stop_state(self, error_session, now_ms);

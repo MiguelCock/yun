@@ -230,6 +230,10 @@ fn String ai_panel_agent_error_hint(AiPanelSession* session, String text)
 		}
 		return "Check the agent login in its native CLI, then Retry.";
 	}
+	if (text.contains("timed out") || text.contains("timeout") || text.contains("Timeout"))
+	{
+		return "The agent request timed out. Retry, or check the agent in the console if it is stuck.";
+	}
 	return "";
 }
 

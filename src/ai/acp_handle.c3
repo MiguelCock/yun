@@ -144,6 +144,7 @@ fn void AcpClient.handle_agent_notification(&self, String method, Object* messag
 			self.unknown_updates++;
 			return;
 		}
+		self.refresh_prompt_deadline(event.session_id);
 		event.generation = self.generation;
 		event.request_id = -1;
 		if (event.kind == AiEventKind.CONFIG_OPTIONS)
@@ -219,6 +220,7 @@ fn void AcpClient.handle_agent_request(&self, AcpRpcId rpc_id, String method, Ob
 			return;
 		}
 		AcpPermissionRequest* request = parsed;
+		self.refresh_prompt_deadline(request.session_id);
 
 		if (self.permission_handler != null)
 		{

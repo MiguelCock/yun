@@ -223,7 +223,8 @@ live snapshots).
 | `max_pending_permissions` | 64 | ACP pending permission requests. |
 | `max_stderr_line_bytes` | 4096 | ACP stderr line cap; curl stderr line cap (longer lines are discarded, not buffered). |
 | `stderr_capacity` | 64 | ACP stderr line queue; curl keeps a single bounded stderr tail instead (8 KiB max). |
-| `request_timeout_ms` | 120000 | ACP request timeout; HTTP total request deadline checked in `pump(now_ms)` (`0` disables HTTP timeout). |
+| `request_timeout_ms` | 120000 | ACP handshake/control request timeout; HTTP total request deadline checked in `pump(now_ms)` (`0` disables HTTP timeout). |
+| `acp_prompt_timeout_ms` | 0 | Optional ACP `session/prompt` inactivity timeout; `0` disables it so long-running agent work is not cut off. Inbound session updates and permission requests refresh an enabled prompt deadline. |
 | `max_restart_failures` | 5 | ACP initialize/spawn failures before stopping. |
 
 Additional HTTP bounds are constants: response header block 64 KiB and 256

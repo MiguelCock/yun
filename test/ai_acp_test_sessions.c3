@@ -112,6 +112,7 @@ fn void test_ai_acp_client_multi_session_permission_isolation()
 
 	AiLimits limits = ai_default_limits();
 	limits.request_timeout_ms = 100;
+	limits.acp_prompt_timeout_ms = 100;
 	client.set_limits(limits);
 	assert(client.pump(0) == 0);
 	client.handle_line(
@@ -362,6 +363,7 @@ fn void test_ai_acp_client_timeout_two_prompts_write_failure_safe()
 			event.destroy(client.allocator);
 			AiLimits limits = ai_default_limits();
 			limits.request_timeout_ms = 100;
+			limits.acp_prompt_timeout_ms = 100;
 			client.set_limits(limits);
 			assert(client.pump(0) == 0);
 			AiRequestRef prompt_a = client.prompt_for_session("sess-A", "a");
@@ -427,6 +429,7 @@ fn void test_ai_acp_client_timeout_multiple_prompts_expire()
 		event.destroy(client.allocator);
 		AiLimits limits = ai_default_limits();
 		limits.request_timeout_ms = 100;
+		limits.acp_prompt_timeout_ms = 100;
 		client.set_limits(limits);
 		assert(client.pump(0) == 0);
 		AiRequestRef prompt_a = client.prompt_for_session("sess-A", "a");

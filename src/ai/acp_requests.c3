@@ -41,6 +41,12 @@ fn void AcpClient.mark_transport_failure(&self, String message)
 	self.emit_error_event(-1, "", AiErrorKind.TRANSPORT, 0, true, message);
 }
 
+fn long AcpClient.request_timeout_for_method(&self, String method)
+{
+	if (method.compare_to("session/prompt") == 0) return self.limits.acp_prompt_timeout_ms;
+	return self.limits.request_timeout_ms;
+}
+
 fn long AcpClient.send_request_with_session(&self, String method, Object* params, String session_id)
 {
 	if (self.status == AcpStatus.STOPPED || self.status == AcpStatus.ERROR || self.transport.write == null)
@@ -62,13 +68,15 @@ fn long AcpClient.send_request_with_session(&self, String method, Object* params
 		ok = self.write_json(tmem, json);
 	};
 	if (!ok) return -1;
-	bool timeout_set = self.clock_valid && self.limits.request_timeout_ms > 0;
+	long timeout_ms  = self.request_timeout_for_method(method);
+	bool timeout_set = self.clock_valid && timeout_ms > 0;
 	AcpPending pending = {
 		.id = id,
 		.generation = self.generation,
 		.method = ai_str_copy(self.allocator, method),
 		.session_id = ai_str_copy(self.allocator, session_id),
-		.deadline_ms = timeout_set ? self.clock_ms + self.limits.request_timeout_ms : 0,
+		.deadline_ms = timeout_set ? self.clock_ms + timeout_ms : 0,
+		.timeout_ms = timeout_ms,
 		.deadline_set = timeout_set,
 	};
 	self.pending.push(pending);

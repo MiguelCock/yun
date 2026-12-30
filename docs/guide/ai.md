@@ -530,7 +530,12 @@ Model/agent output is treated as untrusted display data and is never executed:
   ACP agent command/executable, protocol errors, timeouts, limit errors, and
   transport errors are reported in the transcript/status with redacted
   messages; non-cancel errors set a terminal `Error`/idle status and clear
-  pending flags/prompt/context. Overlapping model prompts are rejected with a
+  pending flags/prompt/context. ACP `session/prompt` requests have no hard
+  wall-clock timeout by default so long-running agent/tool work can finish;
+  `acp_prompt_timeout_ms` optionally enforces an inactivity timeout that resets
+  on session updates and permission requests. Timed-out prompts cancel only
+  their session and show a Retry hint; stale/unmatched error events do not
+  interrupt unrelated sessions. Overlapping model prompts are rejected with a
   clear error instead of aborting the running request (this includes an inline
   request versus a panel model request); settings/workspace changes tear down
   clients and reset both inline and panel active state (panel sessions get a
@@ -547,10 +552,11 @@ Model/agent output is treated as untrusted display data and is never executed:
 Deterministic tests use fake HTTP and fake ACP transports (`test/ai_inline_test.c3`
 and its `test/ai_inline_test_*.c3` slices with `ai_inline_test_helpers.c3`,
 `test/ai_panel_test.c3` and its `test/ai_panel_test_*.c3` slices,
-`test/ai_panel_app_test.c3` and its `test/ai_panel_app_test_*.c3` slices) with
-no network or real agents, including
-inline/panel coexistence, shared-queue routing/overflow, AI_STOP clearing both,
-and settings teardown resetting both. `test/input_script_test_assets.c3` parses/
+`test/ai_panel_app_test.c3` and its `test/ai_panel_app_test_*.c3` slices,
+`test/ai_acp_test_failures.c3`, and `test/ai_acp_test_timeouts.c3`) with
+no network or real agents, including long-running prompt inactivity/deadline
+refresh, timeout/cancel isolation, inline/panel coexistence, shared-queue
+routing/overflow, AI_STOP clearing both, and settings teardown resetting both. `test/input_script_test_assets.c3` parses/
 validates the command/assert schema for `test/input/ai_panel.input`, while
 `test/ai_inline_test_integration.c3`
 (`test_ai_inline_input_script_asset_parses`) parses/

@@ -28,6 +28,7 @@ fn void test_ai_capabilities_limits_and_cancellation()
 		assert(limits.max_stderr_line_bytes == AI_DEFAULT_MAX_STDERR_LINE_BYTES);
 		assert(limits.stderr_capacity == AI_STDERR_QUEUE_CAPACITY);
 		assert(limits.request_timeout_ms == AI_DEFAULT_REQUEST_TIMEOUT_MS);
+		assert(limits.acp_prompt_timeout_ms == AI_DEFAULT_ACP_PROMPT_TIMEOUT_MS);
 		assert(limits.max_restart_failures == AI_DEFAULT_MAX_RESTART_FAILURES);
 
 		AiCancellation cancellation;

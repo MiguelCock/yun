@@ -129,6 +129,7 @@ fn void test_ai_acp_client_timeouts()
 	client.init(mem, "fake-agent", "/workspace");
 	AiLimits limits = ai_default_limits();
 	limits.request_timeout_ms = 100;
+	limits.acp_prompt_timeout_ms = 100;
 	client.set_limits(limits);
 	assert(client.attach(fake::fake_transport(&ft)));
 	assert(client.pump(1000) == 0);
