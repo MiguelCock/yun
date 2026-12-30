@@ -107,7 +107,7 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_chooser_actions.c3` | Selector changes, ACP model/mode/variant updates via `session/set_config_option`, agent session reset, and chooser open/apply actions. |
 | `src/app/ai_panel_chooser_options.c3` | ACP config option lookup, built-in model readiness, and new-thread/agent/provider/model/config/context chooser option enumeration/filtering/current index. |
 | `src/app/ai_panel_chips.c3` | Context chip add functions (file/selection/diagnostics/open). |
-| `src/app/ai_panel_draw.c3` | Panel drawing: selector labels/buttons inside the prompt, button/chip draw helpers, header/tabs/chips, main draw orchestration, screen hit test. |
+| `src/app/ai_panel_draw.c3` | Panel drawing: compact value-only selector text in the prompt footer, button/chip draw helpers, header/tabs/chips, main draw orchestration, screen hit test. |
 | `src/app/ai_panel_draw_layout.c3` | Compact panel layout: width/height constants, `AiPanelLayout`/`AiLineSpan`/`AiDisplayLine` types, wrap/char-width helpers, panel rect/inset/status visibility, and full panel layout geometry. |
 | `src/app/ai_panel_draw_geometry.c3` | Widget/popup geometry helpers: tab/chip/diff-file rects, context-menu rect/row, chooser visible rows/scroll/filter/rect/row, and slash popup/row rects. |
 | `src/app/ai_panel_draw_popups.c3` | Slash builtin metadata/matching/visibility and context-menu menu spec/selection navigation. |
@@ -668,7 +668,7 @@ default and remain backward-compatible with configs that have no `ai` section.
 | `ai.auto_approve_commands` | bool | `false` | Global-only auto-approval; off by default. |
 | `ai.persist_sessions` | bool | `true` | Global-only; save sanitized panel sessions to `.yun/ai-sessions.json` per project and restore on reopen, and maintain the global recent-session metadata catalog. |
 | `ai.panel_font_size` | int | `13` | Global-only; 9–20 base font size scaling panel transcript, controls, popups, and row geometry. |
-| `ai.panel_opacity` | float | `0.92` | Global-only; 0.35–1.0 opacity applied to internal component/control fills only; panel/header/body/skin backgrounds stay opaque. |
+| `ai.panel_opacity` | float | `0.92` | Global-only; 0.35–1.0 opacity applied to internal component/control fills and the transcript/diff response surface/backgrounds; outer panel/header/skin backgrounds stay opaque so the canvas is not revealed. |
 | `ai.panel_width` | int | `392` | Global-only; 280–640 logical-pixel preferred dock width before screen limits. |
 
 Trust and save rules:
@@ -1070,22 +1070,25 @@ discovery source.
 The compact layout removes the duplicate header `+` (keeping the tab-row `+`,
 which opens the New thread chooser), uses 4 px outer padding/2 px section gaps,
 a 28 px header titled `AGENTS`, 26 px tabs, 40 px chips, an 88 px prompt area
-plus two 24 px selector rows inside the prompt box (text wraps above the
-selectors and action row), 150 px permission card, 28 px diff footer, and an
-18 px status row only when status/loading/usage/disabled text exists (empty
-status rows collapse, and idle Agent/Model description hints are not drawn).
-`Send`/`Stop`/`Retry` sit inline at the prompt's bottom-right and do not overlap
-wrapped text. Panel appearance settings scale this geometry and typography,
-apply `ai.panel_opacity` to internal control/component fills only while
-panel/header/body/skin backgrounds remain opaque, and choose dock width;
-overlays draw above the still-open panel and release only focus/transient
-popups. Agent threads show Agent + Mode on the first selector row and Model +
-Effort/Variant on the second inside the prompt when advertised (for example
-`Agent: OpenCode`, `Mode: build`, `Model: opencode-go/deepseek-v4.1-flash`,
-`Effort: high`); Built-in model threads show Provider and Model. There is no
-Agent/Model mode toggle in the header. Selector labels are sanitized/redacted
-and elided at narrow widths while hitboxes match the drawn rects at 280 and 392
-px widths and all themes.
+with wrapped text above a single bottom row, 150 px permission card, 28 px diff
+footer, and an 18 px status row only when status/loading/usage/disabled text
+exists (empty status rows collapse, and idle Agent/Model description hints are
+not drawn). `Send`/`Stop`/`Retry` sit inline at the prompt's bottom-right;
+Agent/Model/Mode/Effort/Variant (or Provider/Model) selector values sit as
+compact, darker, value-only text without titles or button backgrounds at the
+bottom-left beside them. Long values elide with `...`; chooser clicks/right
+clicks use the same slot rects, while chooser popups keep full prompt width.
+Panel appearance settings scale this geometry and typography, apply
+`ai.panel_opacity` to internal control/component fills and the transcript/diff
+response surface plus its backgrounds while outer panel/header/skin
+backgrounds remain opaque (so the canvas never shows through), and choose dock
+width; overlays draw above the still-open panel and release only
+focus/transient popups. Agent threads show value-only Agent, Model, Mode, and
+Effort/Variant in the footer when advertised (for example `OpenCode`,
+`opencode-go/deepseek-v4.1-flash`, `Build`, `High`); Built-in model threads show
+Provider and Model. There is no Agent/Model mode toggle in the header. Selector
+labels are sanitized/redacted and elided at narrow widths while hitboxes match
+the drawn rects at 280 and 392 px widths and all themes.
 
 Transcript, diff preview, and empty/disabled chat bodies share a theme-aware
 `panel_bg_alt` surface with a separator border clipped to the body; transcript
@@ -1112,8 +1115,8 @@ independently with the mouse wheel and a scrollbar while transcript wheel scroll
 is suppressed. `session/new`/`session/load` and `config_option_update`. The selectors and
 chooser read the `model` option (id/category), the `effort`/`thought_level`/
 `reasoning` variant option, and any parsed `mode` option; defaults come from the
-session result `currentValue` (`Model:` falls back to configured model metadata
-before an ACP session exists). #588 starts the ACP client/session eagerly for
+session result `currentValue` (the model value falls back to configured model
+metadata before an ACP session exists). #588 starts the ACP client/session eagerly for
 the active agent thread when the panel opens or a new agent thread is created,
 queues a prompt submitted while connecting, and clears the status once session
 ready so Model/Mode/Effort selectors populate before the first prompt.
@@ -1771,23 +1774,35 @@ Implemented by #591:
 
 Implemented by #669:
 
-- Panel appearance: `ai.panel_opacity` now applies only to internal component/
-  control fills (prompt, selector pills, tabs, chips, buttons, popups,
-  permission cards, rows); panel, header, transcript body, and skin backgrounds
-  stay opaque. Transcript code/diff backgrounds remain readable.
+- Panel appearance: initial component-only opacity pass applied to internal
+  component/control fills (prompt, selector pills, tabs, chips, buttons, popups,
+  permission cards, rows); #671 extended it to the transcript/diff response
+  surface and backgrounds while panel/header/skin backgrounds stay opaque.
 - Typography: bundled `assets/fonts/JetBrainsMono-Bold.ttf` (same OFL license)
   and weight-aware cached UI fonts replace the double-drawn offset bold pass in
   rich transcript spans/headings; custom UI font families fall back to regular.
 - Composer layout: Agent/Model/Mode/Effort (or Provider/Model) selector controls
-  moved from separate rows above tabs into the prompt box above its inline
-  action row; panel behavior/hitboxes and chooser anchors follow the composer
-  geometry.
+  initially moved from separate rows above tabs into the prompt box; #671
+  compressed them into value-only footer text beside the inline action row.
 - Transcript selection: drag selection over rendered rich transcript spans with
   clipped highlight rendering, `Ctrl+C` and transcript-menu `Copy selection`,
   selected-text extraction, and clearing on session switch, layout/content
   change, prompt click, or `Esc` (plain clicks still toggle collapsed activity).
   Added `ai_panel_selection.c3`, app geometry/copy tests, and the
   `ai-transcript-selection` visual state (index 71; 72 states total).
+
+Implemented by #671:
+
+- Prompt footer selectors: Agent/Model/Mode/Effort (or Provider/Model) are now
+  compact, darker, value-only text without titles or button backgrounds in the
+  bottom-left of the prompt box beside Send/Stop/Retry; long values elide with
+  `...`, chooser popups keep full width, and chooser click/right-click behavior
+  is unchanged.
+- Response opacity: `ai.panel_opacity` now also fades the transcript/diff
+  response body surface and transcript line/span backgrounds, blending with the
+  opaque panel background so the canvas never shows through.
+- Updated selector helpers/tests, deterministic input-script coordinates,
+  visual goldens, settings description, and docs.
 
 Not implemented yet (remaining follow-ups):
 

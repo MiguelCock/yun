@@ -79,18 +79,21 @@ It follows the theme surface tokens and appearance settings under
 **Settings → Integrations → AI → Panel appearance**:
 `ai.panel_font_size` (default `13`, range 9–20), `ai.panel_opacity` (default
 `0.92`, range 0.35–1.0; applies to internal controls and component surfaces
-such as the prompt, selector pills, tabs, chips, buttons, popups, and
-permission cards while the panel, header, transcript body, and skin backgrounds
-stay opaque), and `ai.panel_width` (default `392`, range 280–640). The header
-has the title (`AGENTS`), Diff and close controls, followed by tabs, context
-chips, and a themed chat body surface. The selector controls sit inside the
-prompt box: Agent and session Mode on the first row and Model and Effort/Variant
-on the second row in agent threads (Built-in threads show Provider and Model
-instead), above the prompt's inline actions. The `+` button opens a **New
-thread** chooser listing ACP agents (configured OpenCode first, with PATH
-availability noted) and, when configured, the Built-in model. `Send`, `Stop`,
-and `Retry` sit inline inside the prompt box at the bottom-right without
-overlapping wrapped prompt text. Thought, tool,
+such as the prompt, tabs, chips, buttons, popups, permission cards, and the
+transcript/diff response surface and its backgrounds), and `ai.panel_width`
+(default `392`, range 280–640). The outer panel, header, and skin backgrounds
+stay opaque, so opacity blends the response area with the panel background
+without revealing the canvas. The header has the title (`AGENTS`), Diff and
+close controls, followed by tabs, context chips, and a themed chat body
+surface. Selector values sit in the bottom-left of the prompt box as compact,
+darker, value-only text without titles or button backgrounds: Agent, Model,
+Mode, and Effort/Variant side by side in agent threads (Built-in threads show
+Provider and Model). Long values elide with `...`; left- or right-clicking a
+value opens the same chooser popup. The `+` button opens a **New thread**
+chooser listing ACP agents (configured OpenCode first, with PATH availability
+noted) and, when configured, the Built-in model. `Send`, `Stop`, and `Retry`
+sit inline inside the prompt box at the bottom-right without overlapping
+wrapped prompt text. Thought, tool,
 plan, and status activity collapses by default into compact summary rows
 (including active streaming activity); click a summary/header, use the
 transcript context-menu **Toggle activity details**, or press `Ctrl+Shift+R` to
@@ -261,9 +264,9 @@ usage, and active request.
   Session creation/loading and explicit-session prompts are driven through the
   `AiService`/`AcpClient` foundation.
 - **Selectors**: there is no separate Agent/Model mode toggle. Agent threads show
-  **Agent** and **Mode** on the first selector row inside the prompt box and
-  **Model** and **Effort/Variant** on the second row when the ACP session
-  advertises them
+  compact value-only text for **Agent**, **Model**, **Mode**, and
+  **Effort/Variant** side by side in the prompt box's bottom-left when the ACP
+  session advertises them
   (for example OpenCode's `model`, `mode`, and `effort` `configOptions` such as
   `opencode-go/deepseek-v4.1-flash` with `build`/`plan` and `high`). Built-in
   threads show **Provider** and **Model** from `app.ai.registry`/

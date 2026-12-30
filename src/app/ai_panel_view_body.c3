@@ -12,7 +12,7 @@ fn void ai_panel_draw_body_surface(Rect body)
 {
 	if (body.width <= 0.0f || body.height <= 0.0f) return;
 	Theme* t = theme::current();
-	ui::rounded_rect(body, ui::row_radius(), t.panel_bg_alt);
+	ui::rounded_rect(body, ui::row_radius(), ai_panel_alpha_color(t.panel_bg_alt));
 	ui::rounded_rect_lines(body, ui::row_radius(), 1.0f, t.separator);
 }
 
@@ -220,7 +220,10 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 		}
 		if (line.has_bg)
 		{
-			rl::draw_rectangle_rec({ .x = inner.x, .y = y, .width = inner.width, .height = line.height }, line.bg);
+			rl::draw_rectangle_rec(
+				{ .x = inner.x, .y = y, .width = inner.width, .height = line.height },
+				ai_panel_alpha_color(line.bg)
+			);
 		}
 		if (line.quote_bar)
 		{
@@ -269,7 +272,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 						.width = span_w + ai_panel_pxf(2.0f),
 						.height = math::max(0.0f, line.height - ai_panel_pxf(2.0f)),
 					},
-					sp.bg
+					ai_panel_alpha_color(sp.bg)
 				);
 			}
 			ai_panel_transcript_draw_span_selection(

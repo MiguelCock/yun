@@ -48,8 +48,12 @@ fn void test_ai_panel_app_inline_prompt_actions_layout()
 		};
 		assert(ui::pointer_in(l.input, selector_a_center));
 		assert(ui::pointer_in(l.input, selector_b_center));
-		assert(l.selector.y >= l.input_text.y + l.input_text.height - 0.5f);
-		assert(l.selector.y + l.selector.height <= l.send_button.y + 0.5f);
+		assert(l.selector_a.y == l.selector_b.y);
+		assert(l.selector_a.y == l.send_button.y);
+		assert(l.selector_b.x >= l.selector_a.x + l.selector_a.width - 0.5f);
+		assert(l.selector_b.x + l.selector_b.width <= l.send_button.x + 0.5f);
+		assert(l.selector.y == l.send_button.y);
+		assert(l.selector.y + l.selector.height <= l.input.y + l.input.height + 0.5f);
 		Rect text_rect = ai_panel_prompt_text_rect(&l);
 		assert(text_rect.y + text_rect.height <= l.send_button.y + 0.5f);
 	};

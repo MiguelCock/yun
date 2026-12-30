@@ -73,23 +73,21 @@ fn void ai_draw_chip_button(RLFont font, Rect r, String label, bool active, bool
 
 fn String ai_session_selector_a(ai::AiPanelSession* session)
 {
-	if (!session) return "";
+	if (!session) return "-";
 	if (session.mode == ai::AiPanelMode.AGENT)
 	{
 		String name = session.agent_name.len > 0 ? session.agent_name : session.agent_id;
-		if (name.len == 0) return "Agent: -";
-		String safe = ai_panel_sanitize_line(tmem, name);
-		return string::format(tmem, "Agent: %s", safe);
+		if (name.len == 0) return "-";
+		return ai_panel_sanitize_line(tmem, name);
 	}
 	String name = session.provider_name.len > 0 ? session.provider_name : session.provider_id;
-	if (name.len == 0) return "Provider: -";
-	String safe = ai_panel_sanitize_line(tmem, name);
-	return string::format(tmem, "Provider: %s", safe);
+	if (name.len == 0) return "-";
+	return ai_panel_sanitize_line(tmem, name);
 }
 
 fn String ai_session_selector_b(ai::AiPanelSession* session)
 {
-	if (!session) return "";
+	if (!session) return "-";
 	if (session.mode == ai::AiPanelMode.AGENT)
 	{
 		String value               = session.model_id;
@@ -107,19 +105,30 @@ fn String ai_session_selector_b(ai::AiPanelSession* session)
 				}
 			}
 		}
-		if (value.len == 0) return "Model: -";
-		String safe = ai_panel_sanitize_line(tmem, value);
-		return string::format(tmem, "Model: %s", safe);
+		if (value.len == 0) return "-";
+		return ai_panel_sanitize_line(tmem, value);
 	}
-	if (session.model_id.len == 0) return "Model: -";
-	String safe = ai_panel_sanitize_line(tmem, session.model_id);
-	return string::format(tmem, "Model: %s", safe);
+	if (session.model_id.len == 0) return "-";
+	return ai_panel_sanitize_line(tmem, session.model_id);
 }
 
 fn String ai_config_option_display_name(Allocator allocator, ai::AcpConfigOption* option, String fallback)
 {
-	if (option == null) return fallback;
+	if (option == null)
+	{
+		if (fallback.len == 0) return "-";
+		return ai_panel_sanitize_line(allocator, fallback);
+	}
 	String value = option.current_value.len > 0 ? option.current_value : fallback;
+	for (sz i = 0; i < option.values.len(); i++)
+	{
+		ai::AcpConfigOptionValue item = option.values.get(i);
+		if (item.value.compare_to(option.current_value) == 0 && item.name.len > 0)
+		{
+			value = item.name;
+			break;
+		}
+	}
 	if (value.len == 0) return "-";
 	return ai_panel_sanitize_line(allocator, value);
 }
@@ -128,53 +137,70 @@ fn String ai_session_selector_c(ai::AiPanelSession* session)
 {
 	if (!session || session.mode != ai::AiPanelMode.AGENT) return "";
 	ai::AcpConfigOption* mode = ai::acp_config_options_find_mode(&session.config_options);
-	String value              = ai_config_option_display_name(tmem, mode, "build");
-	return string::format(tmem, "Mode: %s", value);
+	return ai_config_option_display_name(tmem, mode, "build");
 }
 
 fn String ai_session_selector_d(ai::AiPanelSession* session)
 {
 	if (!session || session.mode != ai::AiPanelMode.AGENT) return "";
 	ai::AcpConfigOption* variant = ai::acp_config_options_find_variant(&session.config_options);
-	bool effort                  = false;
-	if (variant != null)
+	return ai_config_option_display_name(tmem, variant, "-");
+}
+
+fn void ai_draw_selector_label(RLFont font, Rect r, String label, bool enabled)
+{
+	if (r.width <= 0.0f || r.height <= 0.0f || label.len == 0) return;
+	Theme* t     = theme::current();
+	bool hover   = enabled && ui::pointer_in(r, rl::get_mouse_position());
+	float size   = (float)ai_panel_tpx(10);
+	float pad    = ai_panel_pxf(2.0f);
+	float max_w  = math::max(0.0f, r.width - pad * 2.0f);
+	float dots_w = ui::measure_text(font, "...", size);
+	if (dots_w > max_w && dots_w > 0.0f && max_w > 0.0f)
 	{
-		effort = ai::acp_str_equals_ci(
-			variant.id,
-			"effort"
-		) || ai::acp_str_equals_ci(
-			variant.id,
-			"thought_level"
-		) || ai::acp_str_equals_ci(
-			variant.id,
-			"reasoning_effort"
-		) || ai::acp_str_equals_ci(
-			variant.category,
-			"effort"
-		) || ai::acp_str_equals_ci(
-			variant.category,
-			"thought_level"
-		) || ai::acp_str_equals_ci(variant.category, "reasoning");
+		size = math::max(ai_panel_pxf(6.0f), size * max_w / dots_w);
 	}
-	String value = ai_config_option_display_name(tmem, variant, "");
-	return string::format(tmem, "%s: %s", effort ? "Effort" : "Variant", value);
+	String shown = ui::elide_text(font, label, size, max_w);
+	if (shown.len == 0)
+	{
+		float ellipsis_w = ui::measure_text(font, "...", size);
+		if (ellipsis_w > 0.0f && ellipsis_w <= max_w + 0.5f) shown = "...";
+	}
+	if (shown.len == 0) return;
+	RLColor color = !enabled ? t.panel_disabled : (hover ? t.panel_text : t.panel_dim);
+	float y       = r.y + (r.height - size) * 0.5f;
+	float x       = r.x + pad;
+	ui::text_draw(font, shown, x, y, size, color);
+	if (hover)
+	{
+		float width = ui::measure_text(font, shown, size);
+		rl::draw_rectangle_rec(
+			{
+				.x = x,
+				.y = y + size + ai_panel_pxf(1.0f),
+				.width = width,
+				.height = ai_panel_pxf(1.0f),
+			},
+			t.panel_dim
+		);
+		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	}
 }
 
 fn void ai_panel_draw_selectors(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
 {
 	if (!session || !enabled || !app.ai || !app.ai.enabled()) return;
-	float sel_size = (float)ai_panel_tpx(11);
-	ai_draw_button(font, layout.selector_a, ai_session_selector_a(session), true, false, sel_size);
-	ai_draw_button(font, layout.selector_b, ai_session_selector_b(session), true, false, sel_size);
+	ai_draw_selector_label(font, layout.selector_a, ai_session_selector_a(session), true);
+	ai_draw_selector_label(font, layout.selector_b, ai_session_selector_b(session), true);
 	if (session.mode == ai::AiPanelMode.AGENT)
 	{
 		if (layout.selector_c.width > 0.0f)
 		{
-			ai_draw_button(font, layout.selector_c, ai_session_selector_c(session), true, false, sel_size);
+			ai_draw_selector_label(font, layout.selector_c, ai_session_selector_c(session), true);
 		}
 		if (layout.selector_d.width > 0.0f)
 		{
-			ai_draw_button(font, layout.selector_d, ai_session_selector_d(session), true, false, sel_size);
+			ai_draw_selector_label(font, layout.selector_d, ai_session_selector_d(session), true);
 		}
 	}
 }

@@ -86,6 +86,127 @@ fn Rect ai_panel_chip_add_rect(Rect chips, int which)
 	return { .x = chips.x + (float)which * (width + gap), .y = row_y, .width = width, .height = ai_panel_pxf(18.0f) };
 }
 
+fn void ai_panel_layout_selector_slots(
+	AiPanelLayout* l,
+	ai::AiPanelSession* session,
+	float left_x,
+	float left_width,
+	float y,
+	float height,
+	float gap
+)
+{
+	String[4] labels = { "-", "-", "", "" };
+	bool[4] present  = { true, true, false, false };
+	if (session != null && session.mode == ai::AiPanelMode.AGENT)
+	{
+		labels[0] = ai_session_selector_a(session);
+		labels[1] = ai_session_selector_b(session);
+		if (ai::acp_config_options_find_mode(&session.config_options) != null)
+		{
+			labels[2] = ai_session_selector_c(session);
+			present[2] = true;
+		}
+		if (ai::acp_config_options_find_variant(&session.config_options) != null)
+		{
+			labels[3] = ai_session_selector_d(session);
+			present[3] = true;
+		}
+	}
+	else if (session != null)
+	{
+		labels[0] = ai_session_selector_a(session);
+		labels[1] = ai_session_selector_b(session);
+	}
+	int count = 0;
+	for (int i = 0; i < 4; i++)
+	{
+		if (present[i]) count++;
+	}
+	if (count <= 0 || left_width <= 0.0f) return;
+	RLFont font      = ui::font();
+	float label_size = (float)ai_panel_tpx(10);
+	float pad        = ai_panel_pxf(2.0f);
+	float dots_w     = ui::measure_text(font, "...", label_size);
+	if (dots_w <= 0.0f) dots_w = label_size * 1.8f;
+	float min_slot = dots_w + pad * 2.0f;
+	float[4] desired;
+	float[4] widths;
+	float total    = 0.0f;
+	for (int i = 0; i < 4; i++)
+	{
+		desired[i] = 0.0f;
+		widths[i] = 0.0f;
+		if (!present[i]) continue;
+		float wanted = ui::measure_text(font, labels[i], label_size) + pad * 2.0f;
+		if (wanted < min_slot) wanted = min_slot;
+		desired[i] = wanted;
+		total += wanted;
+	}
+	float available = math::max(0.0f, left_width - gap * (float)(count - 1));
+	if (total <= available)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			if (present[i]) widths[i] = desired[i];
+		}
+	}
+	else
+	{
+		float min_w = math::min(min_slot, available / (float)count);
+		float scale = total > 0.0f ? available / total : 0.0f;
+		float sum   = 0.0f;
+		for (int i = 0; i < 4; i++)
+		{
+			if (!present[i]) continue;
+			widths[i] = desired[i] * scale;
+			if (widths[i] < min_w) widths[i] = min_w;
+			sum += widths[i];
+		}
+		int guard = 0;
+		while (sum > available + 0.01f && guard < 8)
+		{
+			int widest = -1;
+			for (int i = 0; i < 4; i++)
+			{
+				if (!present[i]) continue;
+				if (widest < 0 || widths[i] > widths[widest]) widest = i;
+			}
+			if (widest < 0) break;
+			float reducible = widths[widest] - min_w;
+			if (reducible <= 0.0f) break;
+			float excess = sum - available;
+			float cut    = excess < reducible ? excess : reducible;
+			widths[widest] -= cut;
+			sum -= cut;
+			guard++;
+		}
+	}
+	float x = left_x;
+	for (int i = 0; i < 4; i++)
+	{
+		if (!present[i]) continue;
+		Rect rect = { .x = x, .y = y, .width = widths[i], .height = height };
+		if (i == 0)
+		{
+			l.selector_a = rect;
+		}
+		else if (i == 1)
+		{
+			l.selector_b = rect;
+		}
+		else if (i == 2)
+		{
+			l.selector_c = rect;
+		}
+		else
+		{
+			l.selector_d = rect;
+		}
+		x += widths[i] + gap;
+	}
+}
+
 fn Rect ai_panel_diff_file_rect(Rect diff, int index, int count)
 {
 	float top = diff.y + ai_panel_pxf(20.0f);

@@ -311,7 +311,7 @@ fn void test_ai_panel_app_delete_session_and_chooser_config_fake()
 		ai::acp_config_option_add_value(effort, panel.allocator, "high", "High", "");
 		assert(ai_session_selector_a(session).contains("Custom"));
 		assert(ai_session_selector_b(session).contains("Model A"));
-		assert(ai_session_selector_d(session).compare_to("Effort: high") == 0);
+		assert(ai_session_selector_d(session).compare_to("High") == 0);
 
 		ai_panel_open_chooser(&app, ai::AiPanelChooserKind.ACP_MODEL);
 		assert(panel.chooser_open && panel.chooser_kind == ai::AiPanelChooserKind.ACP_MODEL);
@@ -388,7 +388,7 @@ fn void test_ai_panel_app_delete_session_and_chooser_config_fake()
 		ai_panel_pump_events(&app, 3.0);
 		effort = ai::acp_config_options_find_variant(&session.config_options);
 		assert(effort != null && effort.current_value.compare_to("low") == 0);
-		assert(ai_session_selector_d(session).compare_to("Effort: low") == 0);
+		assert(ai_session_selector_d(session).compare_to("Low") == 0);
 
 		AiPanelLayout layout = ai_panel_layout(&app);
 		RLVector2 variant_point = {
