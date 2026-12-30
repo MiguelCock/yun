@@ -10,7 +10,7 @@ import yun::ui;
 fn void ai_rich_flush_line(AiRichBuilder* b)
 {
 	if (!b.line_open) return;
-	float height = b.line_rule ? ui::pxf(9.0f) : math::max(b.line_height_min, b.line_size * AI_RICH_LINE_FACTOR);
+	float height = b.line_rule ? ai_panel_pxf(9.0f) : math::max(b.line_height_min, b.line_size * AI_RICH_LINE_FACTOR);
 	b.lines.push(
 		{
 			.first_span = b.line_first,
@@ -25,8 +25,11 @@ fn void ai_rich_flush_line(AiRichBuilder* b)
 			.bullet = false,
 			.bullet_x = 0.0f,
 			.bullet_color = b.t.panel_header,
+			.entry_index = b.current_entry,
+			.entry_header = b.entry_header_pending,
 		}
 	);
+	b.entry_header_pending = false;
 	b.line_open = false;
 }
 
@@ -94,7 +97,7 @@ fn void ai_rich_add_spacer(AiRichBuilder* b, float height)
 fn void ai_rich_add_rule(AiRichBuilder* b)
 {
 	ai_rich_flush_line(b);
-	if (!ai_rich_begin_line(b, 0.0f, false, b.t.panel_bg_alt, false, true, ui::pxf(9.0f))) return;
+	if (!ai_rich_begin_line(b, 0.0f, false, b.t.panel_bg_alt, false, true, ai_panel_pxf(9.0f))) return;
 	ai_rich_flush_line(b);
 }
 

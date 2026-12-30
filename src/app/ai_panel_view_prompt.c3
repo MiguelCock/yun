@@ -8,12 +8,22 @@ import yun::ai;
 import yun::theme;
 import yun::ui;
 
-fn void ai_prompt_wrap(Rect input, RLFont font, String text, List{AiLineSpan}* spans)
+fn Rect ai_panel_prompt_text_rect(AiPanelLayout* layout)
 {
-	float pad_x  = ui::pxf(5.0f);
-	float size   = (float)ui::tpx(13);
+	return ai_inset_rect(
+		layout.input_text,
+		ai_panel_pxf(5.0f),
+		ai_panel_pxf(4.0f),
+		ai_panel_pxf(5.0f),
+		ai_panel_pxf(4.0f)
+	);
+}
+
+fn void ai_prompt_wrap(Rect text_rect, RLFont font, String text, List{AiLineSpan}* spans)
+{
+	float size   = (float)ai_panel_tpx(13);
 	float char_w = ai_panel_char_width(font, size);
-	int cols     = ai_panel_cols_for(input.width - pad_x * 2.0f, char_w);
+	int cols     = ai_panel_cols_for(text_rect.width, char_w);
 	ai_wrap_spans(tmem, text, cols, spans);
 }
 
@@ -30,20 +40,18 @@ fn int ai_prompt_line_for_offset(List{AiLineSpan}* spans, usz offset)
 fn usz ai_panel_prompt_offset_at(App* app, AiPanelLayout* layout, RLFont font, RLVector2 mouse)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	Rect input         = layout.input;
-	float pad_x        = ui::pxf(5.0f);
-	float pad_y        = ui::pxf(4.0f);
-	float size         = (float)ui::tpx(13);
-	float line_h       = (float)ui::tpx(15);
+	Rect input         = ai_panel_prompt_text_rect(layout);
+	float size         = (float)ai_panel_tpx(13);
+	float line_h       = (float)ai_panel_tpx(15);
 	float char_w       = ai_panel_char_width(font, size);
 	List{AiLineSpan} spans;
 	spans.init(tmem);
 	ai_prompt_wrap(input, font, panel.prompt, &spans);
-	int line = (int)((mouse[1] - (input.y + pad_y)) / line_h + panel.prompt_scroll);
+	int line = (int)((mouse[1] - input.y) / line_h + panel.prompt_scroll);
 	if (line < 0) line = 0;
 	if (line >= (int)spans.len()) line = (int)spans.len() - 1;
 	AiLineSpan span = spans.get((sz)line);
-	int col         = (int)((mouse[0] - (input.x + pad_x)) / char_w + 0.5f);
+	int col         = (int)((mouse[0] - input.x) / char_w + 0.5f);
 	if (col < 0) col = 0;
 	usz offset = span.start;
 	int c      = 0;
@@ -67,7 +75,8 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	Theme* t                 = theme::current();
 	Rect input               = layout.input;
 	ui::TextFieldStyle style = ui::text_field_style();
-	ui::rounded_rect(input, style.radius, enabled ? style.bg : t.control_disabled);
+	style.bg = ai_panel_alpha_color(style.bg);
+	ui::rounded_rect(input, style.radius, enabled ? style.bg : ai_panel_alpha_color(t.control_disabled));
 	if (style.border_enabled)
 	{
 		RLColor border = enabled && panel.focused ? style.focus_border : style.border;
@@ -77,15 +86,13 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	{
 		ui::focus_ring(input);
 	}
-	float pad_x    = ui::pxf(5.0f);
-	float pad_y    = ui::pxf(4.0f);
-	float size     = (float)ui::tpx(13);
-	float line_h   = (float)ui::tpx(15);
+	float size     = (float)ai_panel_tpx(13);
+	float line_h   = (float)ai_panel_tpx(15);
 	float char_w   = ai_panel_char_width(font, size);
-	Rect text_rect = ai_inset_rect(input, pad_x, pad_y, pad_x, pad_y);
+	Rect text_rect = ai_panel_prompt_text_rect(layout);
 	List{AiLineSpan} spans;
 	spans.init(tmem);
-	ai_prompt_wrap(input, font, panel.prompt, &spans);
+	ai_prompt_wrap(text_rect, font, panel.prompt, &spans);
 	int visible = (int)(text_rect.height / line_h);
 	if (visible < 1) visible = 1;
 	int caret_line = ai_prompt_line_for_offset(&spans, panel.caret);
@@ -198,15 +205,34 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	(void)session;
 }
 
+fn String ai_panel_loading_glyph(double now, bool reduced_motion)
+{
+	if (reduced_motion) return "...";
+	int frame = (int)(now * 6.0);
+	if (frame < 0) frame = 0;
+	switch (frame % 4)
+	{
+		case 0:
+			return "|";
+		case 1:
+			return "/";
+		case 2:
+			return "-";
+		case 3:
+			return "\\";
+	}
+	return "|";
+}
+
 fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
 {
 	ai::AiPanel* panel = app.ai_panel;
-	bool busy          = session != null && (session.streaming || session.has_pending_prompt);
+	bool busy          = session != null && ai::ai_panel_session_active_work(session);
 	bool diff_mode     = panel.show_diff && enabled;
 	if (!diff_mode)
 	{
 		ai_panel_draw_prompt(app, layout, font, session, enabled);
-		float button_size = (float)ui::tpx(11);
+		float button_size = (float)ai_panel_tpx(11);
 		ai_draw_button(font, layout.send_button, "Send", enabled && session != null && !busy, false, button_size);
 		ai_draw_button(font, layout.stop_button, "Stop", enabled && session != null, false, button_size);
 		ai_draw_button(
@@ -241,10 +267,15 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 			status = status.len > 0 ? string::format(tmem, "%s | %s", status, usage) : usage;
 		}
 	}
+	if (busy)
+	{
+		String glyph = ai_panel_loading_glyph(rl::get_time(), ui::reduced_motion());
+		status = status.len > 0 ? string::format(tmem, "%s %s", glyph, status) : glyph;
+	}
 	if (status.len > 0)
 	{
 		String safe_status = ai_panel_sanitize_line(tmem, status);
-		float status_size  = (float)ui::tpx(10);
+		float status_size  = (float)ai_panel_tpx(10);
 		ui::text_draw_elided(
 			font,
 			safe_status,

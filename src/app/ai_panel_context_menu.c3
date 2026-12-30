@@ -113,7 +113,11 @@ fn bool ai_panel_context_menu_activate(App* app, int index, double now)
 					if (panel.session_at(session_index) != null) panel.begin_rename_session(session_index);
 					return true;
 				case 2:
-					return panel.delete_session(session_index, app.ai, (long)(now * 1000.0));
+					{
+						ai::AiPanelSession* doomed = panel.session_at(session_index);
+						if (doomed != null) ai_panel_catalog_record_session(app, doomed, now);
+						return panel.delete_session(session_index, app.ai, (long)(now * 1000.0));
+					}
 				case 3:
 					panel.clear_transcript_session(session_index);
 					return true;
@@ -155,6 +159,9 @@ fn bool ai_panel_context_menu_activate(App* app, int index, double now)
 				case 6:
 					panel.transcript_scroll = 0.0f;
 					panel.transcript_pinned = true;
+					return true;
+				case 7:
+					panel.toggle_activity_expanded(session);
 					return true;
 				default:
 					return false;

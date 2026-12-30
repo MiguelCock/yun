@@ -13,7 +13,7 @@ fn String ai_panel_sanitize_line(Allocator allocator, String line)
 
 fn float ai_panel_scroll_step()
 {
-	return (float)ui::tpx(16);
+	return (float)ai_panel_tpx(16);
 }
 
 const float[] AI_RICH_HEADING_SCALE = { 1.5f, 1.34f, 1.22f, 1.12f, 1.06f, 1.0f };
@@ -76,6 +76,8 @@ struct AiRichLine
 	bool bullet;
 	float bullet_x;
 	RLColor bullet_color;
+	int entry_index;
+	bool entry_header;
 }
 
 struct AiRichFlow
@@ -114,6 +116,8 @@ struct AiRichBuilder
 	bool line_quote;
 	bool line_rule;
 	bool line_has_content;
+	int current_entry;
+	bool entry_header_pending;
 }
 
 struct AiRichCodeRange
@@ -166,6 +170,7 @@ fn void ai_rich_init(
 		.max_cols = max_width / (base_char_w > 0.5f ? base_char_w : base_size * 0.6f),
 		.max_lines = AI_PANEL_TRANSCRIPT_MAX_LINES,
 		.max_spans = AI_RICH_MAX_SPANS,
+		.current_entry = -1,
 	};
 	b.spans.init(allocator);
 	b.lines.init(allocator);

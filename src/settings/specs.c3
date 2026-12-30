@@ -162,6 +162,9 @@ enum SettingId : int
 	AI_AUTO_APPROVE_WRITES,
 	AI_AUTO_APPROVE_COMMANDS,
 	AI_PERSIST_SESSIONS,
+	AI_PANEL_FONT_SIZE,
+	AI_PANEL_OPACITY,
+	AI_PANEL_WIDTH,
 	COUNT,
 }
 
@@ -195,7 +198,7 @@ const SettingSpec[] SETTINGS = APP_SPECS +++ CANVAS_SPECS +++ PANEL_SPECS +++ IN
 fn bool setting_is_global_only(SettingId id)
 {
 	return id == SettingId.APP_UPDATES_ENABLED
-		|| ((int)id >= (int)SettingId.AI_ENABLED && (int)id <= (int)SettingId.AI_PERSIST_SESSIONS);
+		|| ((int)id >= (int)SettingId.AI_ENABLED && (int)id <= (int)SettingId.AI_PANEL_WIDTH);
 }
 
 <* Returns true when a name is a valid environment variable identifier, not a secret value. *>
@@ -367,6 +370,7 @@ fn String group_for(SettingId id)
 			return "Inline completion and limits";
 		}
 		if (s.key.compare_to("persist_sessions") == 0) return "Sessions";
+		if (s.key.starts_with("panel_")) return "Panel appearance";
 		return "Context and permissions";
 	}
 	if (s.section.compare_to("mods") == 0) return "Mods";

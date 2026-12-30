@@ -14,7 +14,7 @@ import yun::topbar;
 
 fn void close_overlays(App* app)
 {
-	ai_panel_close(app);
+	ai_panel_hold_for_overlay(app);
 	app.browser.close();
 	app.palette.close();
 	app.settings_panel.close();

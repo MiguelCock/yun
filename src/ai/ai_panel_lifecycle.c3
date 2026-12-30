@@ -50,10 +50,17 @@ fn void AiPanel.init(&self, Allocator allocator)
 	self.chooser_y = 0.0f;
 	self.chooser_filter = "";
 	self.slash_selected = 0;
+	self.slash_scroll = 0;
 	self.slash_dismissed = false;
 	self.slash_dismissed_start = 0;
 	self.persist_dirty = false;
 	self.persist_last_ms = -1;
+	ai_session_catalog_init(&self.session_catalog, allocator);
+	self.pending_resume_project_switch = false;
+	self.pending_resume_id = "";
+	self.pending_resume_project = "";
+	self.pending_resume_agent = "";
+	self.pending_resume_title = "";
 }
 
 fn void AiPanel.close_popups(&self)
@@ -69,6 +76,29 @@ fn void AiPanel.close_popups(&self)
 	self.chooser_scroll = 0;
 	ai_str_clear(&self.chooser_filter, self.allocator);
 	self.cancel_rename();
+}
+
+fn void AiPanel.clear_pending_resume(&self)
+{
+	ai_str_clear(&self.pending_resume_id, self.allocator);
+	ai_str_clear(&self.pending_resume_project, self.allocator);
+	ai_str_clear(&self.pending_resume_agent, self.allocator);
+	ai_str_clear(&self.pending_resume_title, self.allocator);
+	self.pending_resume_project_switch = false;
+}
+
+fn void AiPanel.set_pending_resume(&self, String session_id, String project_root, String agent_id, String title)
+{
+	self.clear_pending_resume();
+	self.pending_resume_id = ai_panel_bounded_safe_copy(self.allocator, session_id, AI_SESSION_CATALOG_ID_BYTES);
+	self.pending_resume_project = ai_panel_bounded_safe_copy(
+		self.allocator,
+		project_root,
+		AI_SESSION_CATALOG_ROOT_BYTES
+	);
+	self.pending_resume_agent = ai_panel_bounded_safe_copy(self.allocator, agent_id, AI_SESSION_CATALOG_AGENT_BYTES);
+	self.pending_resume_title = ai_panel_bounded_safe_copy(self.allocator, title, AI_SESSION_CATALOG_TITLE_BYTES);
+	self.pending_resume_project_switch = true;
 }
 
 fn void AiPanel.cancel_rename(&self)
@@ -136,6 +166,8 @@ fn void AiPanel.destroy(&self)
 	self.renaming = false;
 	ai_str_clear(&self.rename_text, self.allocator);
 	ai_str_clear(&self.chooser_filter, self.allocator);
+	self.clear_pending_resume();
+	self.session_catalog.destroy();
 	self.visible = false;
 	self.focused = false;
 }
@@ -282,6 +314,7 @@ fn int AiPanel.new_session(&self, AiRuntimeConfig* config, AiPanelMode mode, Str
 	self.transcript_scroll = 0.0f;
 	self.transcript_pinned = true;
 	self.slash_selected = 0;
+	self.slash_scroll = 0;
 	self.slash_dismissed = false;
 	self.persist_dirty = true;
 	return self.selected_session;
@@ -301,6 +334,7 @@ fn void AiPanel.select_session(&self, int index)
 		self.permission_selected = -1;
 		self.close_popups();
 		self.slash_selected = 0;
+		self.slash_scroll = 0;
 		self.slash_dismissed = false;
 		self.persist_dirty = true;
 	}
@@ -349,6 +383,7 @@ fn void AiPanel.remove_session(&self, int index)
 		self.selected_file = 0;
 		self.permission_selected = -1;
 		self.slash_selected = 0;
+		self.slash_scroll = 0;
 		self.slash_dismissed = false;
 	}
 	self.persist_dirty = true;

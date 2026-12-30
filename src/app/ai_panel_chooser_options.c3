@@ -64,7 +64,7 @@ fn ai::AiPanelSession* ai_panel_resume_session_at(App* app, ai::AiPanel* panel, 
 	return null;
 }
 
-fn int ai_panel_resume_raw_count(App* app, ai::AiPanel* panel)
+fn int ai_panel_resume_local_count(App* app, ai::AiPanel* panel)
 {
 	if (!app || !panel) return 0;
 	int count = 0;
@@ -73,6 +73,12 @@ fn int ai_panel_resume_raw_count(App* app, ai::AiPanel* panel)
 		if (ai_panel_resume_session_at(app, panel, i) != null) count++;
 	}
 	return count;
+}
+
+fn int ai_panel_resume_raw_count(App* app, ai::AiPanel* panel)
+{
+	if (!app || !panel) return 0;
+	return ai_panel_resume_local_count(app, panel) + ai_panel_catalog_other_count(app, panel);
 }
 
 fn bool ai_panel_contains_ci(String haystack, String needle)
@@ -346,18 +352,34 @@ fn bool ai_panel_chooser_option_raw(
 			}
 		case ai::AiPanelChooserKind.RESUME:
 			{
-				ai::AiPanelSession* candidate = ai_panel_resume_session_at(app, panel, index);
-				if (!candidate) return false;
-				String title = candidate.title.len > 0 ? candidate.title : "Untitled session";
+				int local                     = ai_panel_resume_local_count(app, panel);
+				ai::AiPanelSession* candidate = index >= 0 && index < local
+					? ai_panel_resume_session_at(app, panel, index)
+					: null;
+				if (candidate)
+				{
+					String title = candidate.title.len > 0 ? candidate.title : "Untitled session";
+					*label = ai_panel_sanitize_line(allocator, title);
+					String agent = candidate.agent_name.len > 0 ? candidate.agent_name : candidate.agent_id;
+					agent = ai_panel_sanitize_line(allocator, agent);
+					String workspace = app.project && app.project.root.len > 0
+						? ai_panel_sanitize_line(allocator, (String)app.project.root)
+						: "current project";
+					String remote    = ai_panel_sanitize_line(allocator, candidate.remote_session_id);
+					*description = string::format(allocator, "%s | %s | %s", agent, workspace, remote);
+					*value = candidate.remote_session_id.copy(allocator);
+					return true;
+				}
+				if (index < local) return false;
+				ai::AiSessionCatalogEntry* entry = ai_panel_catalog_other_at(app, panel, index - local);
+				if (!entry) return false;
+				String title = entry.title.len > 0 ? entry.title : "Untitled session";
 				*label = ai_panel_sanitize_line(allocator, title);
-				String agent = candidate.agent_name.len > 0 ? candidate.agent_name : candidate.agent_id;
-				agent = ai_panel_sanitize_line(allocator, agent);
-				String workspace = app.project && app.project.root.len > 0
-					? ai_panel_sanitize_line(allocator, (String)app.project.root)
-					: "current project";
-				String remote    = ai_panel_sanitize_line(allocator, candidate.remote_session_id);
+				String agent     = ai_panel_sanitize_line(allocator, entry.agent_id);
+				String workspace = ai_panel_sanitize_line(allocator, entry.project_root);
+				String remote    = ai_panel_sanitize_line(allocator, entry.session_id);
 				*description = string::format(allocator, "%s | %s | %s", agent, workspace, remote);
-				*value = candidate.remote_session_id.copy(allocator);
+				*value = entry.session_id.copy(allocator);
 				return true;
 			}
 		case ai::AiPanelChooserKind.NONE:

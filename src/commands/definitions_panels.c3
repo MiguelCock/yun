@@ -110,6 +110,14 @@ const CommandDef[] PANEL_COMMANDS = {
 		.contexts = CTX_GLOBAL,
 	},
 	{
+		.id = CommandId.AI_CYCLE_MODE,
+		.description = "Cycle the active ACP agent session mode (for example build/plan).",
+		.label = "Cycle AI Mode",
+		.shortcut = "Ctrl+Shift+B",
+		.in_top_bar = false,
+		.contexts = CTX_GLOBAL,
+	},
+	{
 		.id = CommandId.AI_QUICK_EXPLAIN,
 		.description = "Explain the focused file or selection with AI.",
 		.label = "AI Explain Selection",

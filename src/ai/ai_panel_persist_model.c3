@@ -37,6 +37,7 @@ struct AiPersistedUsage
 struct AiPersistedEntry
 {
 	AiPanelEntryKind kind;
+	bool expanded;
 	String text;
 	String tool_call_id;
 	String tool_call_key;

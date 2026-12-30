@@ -1,12 +1,14 @@
 module yun @test;
 
 import raylib6::rl;
+import std::math::geometry;
 import yun::input;
 import yun::ai;
 import yun::ai::fake;
 import yun::notify;
 import yun::settings;
 import yun::test_support;
+import yun::ui;
 
 fn void test_ai_panel_app_slash_autocomplete_and_builtin_actions()
 {
@@ -213,7 +215,7 @@ fn void test_ai_panel_app_context_menus_clipboard_rename_and_actions()
 		ai::ai_panel_session_add_entry(panel.allocator, session, AiPanelEntryKind.ASSISTANT, "Final answer");
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.TRANSCRIPT, 0, 100.0f, 100.0f);
 		AiPanelMenuSpec transcript_spec = ai_panel_context_menu_spec(&app, &panel);
-		assert(transcript_spec.count == 7);
+		assert(transcript_spec.count == 8);
 		assert(transcript_spec.enabled[0] && transcript_spec.enabled[1] && transcript_spec.enabled[4]);
 		assert(ai_panel_context_menu_activate(&app, 0, 3.0));
 		assert(panel.clipboard.contains("You: Question"));
@@ -396,5 +398,75 @@ fn void test_ai_panel_app_eager_agent_new_thread_menu_and_mode()
 		ai_panel_pump_events(&app, 4.0);
 		assert(!session.config_request.active());
 		assert(ai_session_selector_c(session).compare_to("Mode: plan") == 0);
+	};
+}
+fn void test_ai_panel_app_slash_popup_wheel_scroll()
+{
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		defer test_support::reset_ui();
+		settings::Settings s;
+		s.init(tmem);
+		defer s.destroy();
+		s.set_bool(settings::SettingId.AI_ENABLED, true, settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_PROVIDER, "openai-compatible", settings::SettingLayer.GLOBAL);
+		s.set_string(settings::SettingId.AI_MODEL, "local-test", settings::SettingLayer.GLOBAL);
+		AiService service;
+		service.init(mem);
+		defer service.destroy();
+		service.apply_settings(&s, "/workspace");
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		notify::Notifier notifier;
+		notifier.init(mem);
+		defer notifier.destroy();
+		App app = { .notifier = &notifier, .ai = &service, .ai_panel = &panel };
+		assert(panel.new_session(service.runtime_config(), AiPanelMode.MODEL, "Chat") == 0);
+		AiPanelSession* session = panel.active_session();
+		panel.prompt_set("/");
+		panel.caret = 1;
+		panel.anchor = 1;
+		panel.focused = true;
+		int count = 0;
+		usz start = 0;
+		usz end   = 0;
+		assert(ai_panel_slash_visible(&app, &panel, session, panel.prompt, panel.caret, &count, &start, &end));
+		assert(count > AI_PANEL_SLASH_MAX_VISIBLE);
+		ai_panel_slash_sync_scroll(&panel, count);
+		assert(panel.slash_selected == 0 && panel.slash_scroll == 0);
+		ai_panel_slash_scroll_by(&panel, count, 1);
+		assert(panel.slash_scroll == 1);
+		ai_panel_slash_scroll_by(&panel, count, -10);
+		assert(panel.slash_scroll == 0);
+		ai_panel_slash_scroll_by(&panel, count, 100);
+		assert(panel.slash_scroll == count - AI_PANEL_SLASH_MAX_VISIBLE);
+		panel.slash_scroll = 0;
+		panel.transcript_scroll = 0.0f;
+
+		AiPanelLayout layout = { };
+		layout.panel = { .x = 0.0f, .y = 0.0f, .width = 800.0f, .height = 600.0f };
+		layout.input = { .x = 100.0f, .y = 500.0f, .width = 300.0f, .height = 64.0f };
+		Rect popup        = ai_panel_slash_popup_rect(&layout, count);
+		RLVector2 pointer = { popup.x + popup.width * 0.5f, popup.y + popup.height * 0.5f };
+		InputState previous;
+		InputState current;
+		previous.reset();
+		current.reset();
+		assert(current.move_mouse(pointer.x, pointer.y));
+		assert(current.add_wheel(0.0f, -1.0f));
+		InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
+		input::virtual_begin_frame(snapshot);
+		assert(ai_panel_handle_slash_mouse(&app, &layout, pointer, 1.0));
+		assert(panel.slash_scroll == 1);
+		assert(panel.transcript_scroll == 0.0f);
+
+		panel.slash_selected = count - 1;
+		ai_panel_slash_sync_scroll(&panel, count);
+		assert(panel.slash_scroll == count - AI_PANEL_SLASH_MAX_VISIBLE);
+		panel.prompt_replace_range(1, 1, "x");
+		assert(panel.slash_scroll == 0 && panel.slash_selected == 0);
 	};
 }

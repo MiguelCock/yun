@@ -45,6 +45,7 @@ fn void AiPanel.clear_all_sessions(&self)
 	self.close_popups();
 	self.cancel_rename();
 	self.slash_selected = 0;
+	self.slash_scroll = 0;
 	self.slash_dismissed = false;
 	self.slash_dismissed_start = 0;
 	self.persist_dirty = false;
@@ -81,6 +82,7 @@ fn void ai_persist_restore_entry(Allocator allocator, AiPanelSession* session, A
 	AiPanelEntry entry;
 	entry.init(allocator, source.kind);
 	entry.streaming = false;
+	entry.collapsed = ai_panel_entry_collapsible(source.kind) ? !source.expanded : false;
 	usz room = AI_PANEL_MAX_ENTRY_BYTES;
 	entry.text = ai_persist_restore_field(allocator, source.text, AI_PANEL_MAX_ENTRY_BYTES, &room, true);
 	entry.tool_call_id = ai_persist_restore_field(allocator, source.tool_call_id, AI_PANEL_TOOL_ID_BYTES, &room, false);

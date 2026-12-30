@@ -47,6 +47,7 @@ struct AiPanelLayout
 	Rect perm_deny;
 	Rect diff;
 	Rect input;
+	Rect input_text;
 	Rect input_buttons;
 	Rect send_button;
 	Rect stop_button;
@@ -122,13 +123,20 @@ fn int ai_panel_cols_for(float width, float char_width)
 
 fn Rect ai_panel_panel_rect(App* app)
 {
-	float screen_w       = (float)rl::get_screen_width();
-	float screen_h       = (float)rl::get_screen_height();
-	Rect content         = topbar::content_rect();
+	ai_panel_style_apply(app);
+	float screen_w = (float)rl::get_screen_width();
+	float screen_h = (float)rl::get_screen_height();
+	if (screen_w < 1.0f) screen_w = 1280.0f;
+	if (screen_h < 1.0f) screen_h = 720.0f;
+	Rect content = topbar::content_rect();
+	if (content.width < 1.0f || content.height < 1.0f)
+	{
+		content = topbar::content_rect_for(topbar::position(), screen_w, screen_h);
+	}
 	float bottom_reserve = 0.0f;
 	if (app.console_manager && app.console_manager.visible && app.console_panel)
 	{
-		bottom_reserve += ui::pxf(app.console_panel.height);
+		bottom_reserve += ai_panel_pxf(app.console_panel.height);
 	}
 	if (topbar::position() == topbar::TopBarPosition.BOTTOM)
 	{
@@ -137,11 +145,11 @@ fn Rect ai_panel_panel_rect(App* app)
 	float area_top = content.y;
 	float area_h   = content.height - bottom_reserve;
 	if (area_h < 0.0f) area_h = 0.0f;
-	float margin    = ui::pxf(AI_PANEL_PAD);
-	float width     = ui::pxf(AI_PANEL_WIDTH);
+	float margin    = ai_panel_pxf(AI_PANEL_PAD);
+	float width     = ui::pxf(ai_panel_width_setting());
 	float max_width = content.width * 0.48f;
 	if (width > max_width) width = max_width;
-	float min_width = ui::pxf(AI_PANEL_MIN_WIDTH);
+	float min_width = ai_panel_pxf(AI_PANEL_MIN_WIDTH);
 	if (width < min_width && content.width >= min_width + margin * 2.0f) width = min_width;
 	if (width > content.width - margin * 2.0f) width = content.width - margin * 2.0f;
 	if (width < 1.0f) width = 1.0f;
@@ -168,7 +176,7 @@ fn bool ai_panel_status_visible(ai::AiPanelSession* session, bool enabled)
 {
 	if (!enabled) return true;
 	if (!session) return false;
-	if (session.status.len > 0 || session.streaming) return true;
+	if (session.status.len > 0 || ai::ai_panel_session_active_work(session)) return true;
 	return ai::ai_panel_session_has_usage(session);
 }
 
@@ -176,26 +184,26 @@ fn AiPanelLayout ai_panel_layout(App* app)
 {
 	AiPanelLayout l = { };
 	l.panel = ai_panel_panel_rect(app);
-	float pad  = ui::pxf(AI_PANEL_PAD);
-	float gap  = ui::pxf(2.0f);
+	float pad  = ai_panel_pxf(AI_PANEL_PAD);
+	float gap  = ai_panel_pxf(2.0f);
 	Rect inner = ai_inset_rect(l.panel, pad, pad, pad, pad);
-	l.header = { .x = inner.x, .y = inner.y, .width = inner.width, .height = ui::pxf(AI_PANEL_HEADER_H) };
-	float btn = math::max(ui::pxf(18.0f), l.header.height - ui::pxf(2.0f));
+	l.header = { .x = inner.x, .y = inner.y, .width = inner.width, .height = ai_panel_pxf(AI_PANEL_HEADER_H) };
+	float btn = math::max(ai_panel_pxf(18.0f), l.header.height - ai_panel_pxf(2.0f));
 	l.close_button = {
 		.x = l.header.x + l.header.width - btn,
-		.y = l.header.y + ui::pxf(1.0f),
+		.y = l.header.y + ai_panel_pxf(1.0f),
 		.width = btn,
 		.height = btn
 	};
-	float diff_w = ui::pxf(50.0f);
+	float diff_w = ai_panel_pxf(50.0f);
 	l.diff_button = {
-		.x = l.close_button.x - diff_w - ui::pxf(3.0f),
+		.x = l.close_button.x - diff_w - ai_panel_pxf(3.0f),
 		.y = l.close_button.y,
 		.width = diff_w,
 		.height = btn,
 	};
 	float y          = l.header.y + l.header.height + gap;
-	float sel_h      = ui::pxf(AI_PANEL_SELECTOR_H);
+	float sel_h      = ai_panel_pxf(AI_PANEL_SELECTOR_H);
 	float selector_h = sel_h * 2.0f + gap;
 	l.selector = { .x = inner.x, .y = y, .width = inner.width, .height = selector_h };
 	ai::AiPanelSession* session = app.ai_panel ? app.ai_panel.active_session() : null;
@@ -272,20 +280,20 @@ fn AiPanelLayout ai_panel_layout(App* app)
 		};
 	}
 	y += selector_h + gap;
-	l.tabs = { .x = inner.x, .y = y, .width = inner.width, .height = ui::pxf(AI_PANEL_TABS_H) };
+	l.tabs = { .x = inner.x, .y = y, .width = inner.width, .height = ai_panel_pxf(AI_PANEL_TABS_H) };
 	l.tab_new = {
-		.x = l.tabs.x + l.tabs.width - ui::pxf(26.0f),
+		.x = l.tabs.x + l.tabs.width - ai_panel_pxf(26.0f),
 		.y = l.tabs.y,
-		.width = ui::pxf(26.0f),
+		.width = ai_panel_pxf(26.0f),
 		.height = l.tabs.height,
 	};
 	y += l.tabs.height + gap;
-	l.chips = { .x = inner.x, .y = y, .width = inner.width, .height = ui::pxf(AI_PANEL_CHIPS_H) };
+	l.chips = { .x = inner.x, .y = y, .width = inner.width, .height = ai_panel_pxf(AI_PANEL_CHIPS_H) };
 	y += l.chips.height + gap;
 	float inner_bottom  = inner.y + inner.height;
 	bool enabled        = app.ai != null && app.ai.enabled();
 	bool status_visible = ai_panel_status_visible(session, enabled);
-	float status_h      = status_visible ? ui::pxf(AI_PANEL_STATUS_H) : 0.0f;
+	float status_h      = status_visible ? ai_panel_pxf(AI_PANEL_STATUS_H) : 0.0f;
 	l.status = {
 		.x = inner.x,
 		.y = inner_bottom - status_h,
@@ -297,60 +305,74 @@ fn AiPanelLayout ai_panel_layout(App* app)
 	float footer_top = below;
 	if (show_diff)
 	{
-		float diff_footer_h = ui::pxf(AI_PANEL_DIFF_FOOTER_H);
+		float diff_footer_h = ai_panel_pxf(AI_PANEL_DIFF_FOOTER_H);
 		float by            = below - diff_footer_h;
-		float bw            = (l.selector.width - ui::pxf(6.0f) * 3.0f) / 4.0f;
-		if (bw < ui::pxf(40.0f)) bw = ui::pxf(40.0f);
-		float bh    = ui::pxf(24.0f);
+		float bw            = (l.selector.width - ai_panel_pxf(6.0f) * 3.0f) / 4.0f;
+		if (bw < ai_panel_pxf(40.0f)) bw = ai_panel_pxf(40.0f);
+		float bh    = ai_panel_pxf(24.0f);
 		float btn_y = by + (diff_footer_h - bh) * 0.5f;
 		l.diff_apply = { .x = inner.x, .y = btn_y, .width = bw, .height = bh };
-		l.diff_reject = { .x = l.diff_apply.x + bw + ui::pxf(2.0f), .y = btn_y, .width = bw, .height = bh };
-		l.diff_undo = { .x = l.diff_reject.x + bw + ui::pxf(2.0f), .y = btn_y, .width = bw, .height = bh };
-		l.diff_close = { .x = l.diff_undo.x + bw + ui::pxf(2.0f), .y = btn_y, .width = bw, .height = bh };
+		l.diff_reject = { .x = l.diff_apply.x + bw + ai_panel_pxf(2.0f), .y = btn_y, .width = bw, .height = bh };
+		l.diff_undo = { .x = l.diff_reject.x + bw + ai_panel_pxf(2.0f), .y = btn_y, .width = bw, .height = bh };
+		l.diff_close = { .x = l.diff_undo.x + bw + ai_panel_pxf(2.0f), .y = btn_y, .width = bw, .height = bh };
 		footer_top = by;
 	}
 	else
 	{
-		float input_h   = ui::pxf(64.0f);
-		float buttons_h = ui::pxf(28.0f);
-		float input_y   = below - input_h;
-		float buttons_y = input_y - gap - buttons_h;
+		float input_h    = ai_panel_pxf(88.0f);
+		float button_h   = ai_panel_pxf(22.0f);
+		float button_gap = ai_panel_pxf(4.0f);
+		float button_pad = ai_panel_pxf(5.0f);
+		float input_y    = below - input_h;
 		l.input = { .x = inner.x, .y = input_y, .width = inner.width, .height = input_h };
-		l.input_buttons = { .x = inner.x, .y = buttons_y, .width = inner.width, .height = buttons_h };
-		float bw = ui::pxf(66.0f);
-		if (inner.width < ui::pxf(200.0f)) bw = math::max(ui::pxf(40.0f), (inner.width - gap * 2.0f) / 3.0f);
-		float bh    = ui::pxf(24.0f);
-		float btn_y = buttons_y + (buttons_h - bh) * 0.5f;
-		l.send_button = { .x = inner.x, .y = btn_y, .width = bw, .height = bh };
-		l.stop_button = { .x = l.send_button.x + bw + ui::pxf(4.0f), .y = btn_y, .width = bw, .height = bh };
-		l.retry_button = { .x = l.stop_button.x + bw + ui::pxf(4.0f), .y = btn_y, .width = bw, .height = bh };
-		footer_top = buttons_y;
+		float action_h = button_h + button_pad * 2.0f;
+		l.input_text = {
+			.x = inner.x,
+			.y = input_y,
+			.width = inner.width,
+			.height = math::max(0.0f, input_h - action_h),
+		};
+		l.input_buttons = {
+			.x = inner.x,
+			.y = input_y + l.input_text.height,
+			.width = inner.width,
+			.height = action_h,
+		};
+		float bw        = ai_panel_pxf(58.0f);
+		float available = inner.width - button_pad * 2.0f - button_gap * 2.0f;
+		if (available / 3.0f < bw) bw = math::max(ai_panel_pxf(34.0f), available / 3.0f);
+		float btn_y = input_y + input_h - button_pad - button_h;
+		float bx    = inner.x + inner.width - button_pad - (bw * 3.0f + button_gap * 2.0f);
+		l.send_button = { .x = bx, .y = btn_y, .width = bw, .height = button_h };
+		l.stop_button = { .x = bx + bw + button_gap, .y = btn_y, .width = bw, .height = button_h };
+		l.retry_button = { .x = bx + (bw + button_gap) * 2.0f, .y = btn_y, .width = bw, .height = button_h };
+		footer_top = input_y;
 	}
 	float body_bottom = footer_top - gap;
 	if (app.ai_panel && app.ai_panel.permissions.len() > 0)
 	{
-		float perm_h = ui::pxf(AI_PANEL_PERMISSION_H);
+		float perm_h = ai_panel_pxf(AI_PANEL_PERMISSION_H);
 		float perm_y = footer_top - gap - perm_h;
 		l.permission = { .x = inner.x, .y = perm_y, .width = inner.width, .height = perm_h };
-		float pw = (l.permission.width - ui::pxf(6.0f) * 3.0f) / 3.0f;
-		float py = l.permission.y + l.permission.height - ui::pxf(26.0f);
+		float pw = (l.permission.width - ai_panel_pxf(6.0f) * 3.0f) / 3.0f;
+		float py = l.permission.y + l.permission.height - ai_panel_pxf(26.0f);
 		l.perm_allow_once = {
-			.x = l.permission.x + ui::pxf(6.0f),
+			.x = l.permission.x + ai_panel_pxf(6.0f),
 			.y = py,
-			.width = pw - ui::pxf(8.0f),
-			.height = ui::pxf(22.0f)
+			.width = pw - ai_panel_pxf(8.0f),
+			.height = ai_panel_pxf(22.0f)
 		};
 		l.perm_allow_session = {
 			.x = l.perm_allow_once.x + pw,
 			.y = py,
-			.width = pw - ui::pxf(8.0f),
-			.height = ui::pxf(22.0f)
+			.width = pw - ai_panel_pxf(8.0f),
+			.height = ai_panel_pxf(22.0f)
 		};
 		l.perm_deny = {
 			.x = l.perm_allow_session.x + pw,
 			.y = py,
-			.width = pw - ui::pxf(8.0f),
-			.height = ui::pxf(22.0f)
+			.width = pw - ai_panel_pxf(8.0f),
+			.height = ai_panel_pxf(22.0f)
 		};
 		body_bottom = perm_y - gap;
 	}

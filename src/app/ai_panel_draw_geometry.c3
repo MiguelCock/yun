@@ -9,19 +9,19 @@ import yun::ui;
 fn float ai_panel_tab_width(Rect tabs, Rect tab_new, int count)
 {
 	if (count <= 0) return 0.0f;
-	float available = math::max(0.0f, tabs.width - tab_new.width - ui::pxf(6.0f));
-	float gap       = ui::pxf(3.0f);
+	float available = math::max(0.0f, tabs.width - tab_new.width - ai_panel_pxf(6.0f));
+	float gap       = ai_panel_pxf(3.0f);
 	float width     = (available - gap * (float)(count > 0 ? count - 1 : 0)) / (float)count;
-	if (width > ui::pxf(126.0f)) width = ui::pxf(126.0f);
-	if (width < ui::pxf(46.0f)) width = ui::pxf(46.0f);
+	if (width > ai_panel_pxf(126.0f)) width = ai_panel_pxf(126.0f);
+	if (width < ai_panel_pxf(46.0f)) width = ai_panel_pxf(46.0f);
 	return width;
 }
 
 fn int ai_panel_tab_visible_count(Rect tabs, Rect tab_new, int count)
 {
 	if (count <= 0) return 0;
-	float available = math::max(0.0f, tabs.width - tab_new.width - ui::pxf(6.0f));
-	float gap       = ui::pxf(3.0f);
+	float available = math::max(0.0f, tabs.width - tab_new.width - ai_panel_pxf(6.0f));
+	float gap       = ai_panel_pxf(3.0f);
 	float width     = ai_panel_tab_width(tabs, tab_new, count);
 	int visible     = (int)((available + gap) / (width + gap));
 	return math::clamp(visible, 1, count);
@@ -52,20 +52,20 @@ fn void ai_panel_tabs_update_scroll(ai::AiPanel* panel, AiPanelLayout* layout)
 fn Rect ai_panel_tab_rect(Rect tabs, Rect tab_new, int index, int count, int first)
 {
 	if (count <= 0 || index < first) return { };
-	float available = math::max(0.0f, tabs.width - tab_new.width - ui::pxf(6.0f));
-	float gap       = ui::pxf(3.0f);
+	float available = math::max(0.0f, tabs.width - tab_new.width - ai_panel_pxf(6.0f));
+	float gap       = ai_panel_pxf(3.0f);
 	float width     = ai_panel_tab_width(tabs, tab_new, count);
 	float x         = tabs.x + (float)(index - first) * (width + gap);
 	if (x + width > tabs.x + available + 0.5f) return { };
-	return { .x = x, .y = tabs.y + ui::pxf(1.0f), .width = width, .height = tabs.height - ui::pxf(2.0f) };
+	return { .x = x, .y = tabs.y + ai_panel_pxf(1.0f), .width = width, .height = tabs.height - ai_panel_pxf(2.0f) };
 }
 
 fn Rect ai_panel_chip_rect(Rect chips, RLFont font, ai::AiPanelSession* session, int index)
 {
 	if (!session || index < 0 || index >= (int)session.chips.len()) return { };
-	float size = (float)ui::tpx(11);
-	float pad  = ui::pxf(5.0f);
-	float gap  = ui::pxf(3.0f);
+	float size = (float)ai_panel_tpx(11);
+	float pad  = ai_panel_pxf(5.0f);
+	float gap  = ai_panel_pxf(3.0f);
 	float x    = chips.x;
 	for (int i = 0; i < index; i++)
 	{
@@ -73,30 +73,30 @@ fn Rect ai_panel_chip_rect(Rect chips, RLFont font, ai::AiPanelSession* session,
 		x += ui::measure_text(font, chip.label, size) + pad * 2.0f + gap;
 	}
 	ai::AiPanelChip* chip = session.chips.get_ref((sz)index);
-	float width           = ui::measure_text(font, chip.label, size) + pad * 2.0f + ui::pxf(12.0f);
-	return { .x = x, .y = chips.y, .width = width, .height = ui::pxf(18.0f) };
+	float width           = ui::measure_text(font, chip.label, size) + pad * 2.0f + ai_panel_pxf(12.0f);
+	return { .x = x, .y = chips.y, .width = width, .height = ai_panel_pxf(18.0f) };
 }
 
 fn Rect ai_panel_chip_add_rect(Rect chips, int which)
 {
-	float row_y = chips.y + ui::pxf(21.0f);
-	float gap   = ui::pxf(3.0f);
+	float row_y = chips.y + ai_panel_pxf(21.0f);
+	float gap   = ai_panel_pxf(3.0f);
 	float width = (chips.width - gap * 3.0f) / 4.0f;
-	if (width < ui::pxf(30.0f)) width = ui::pxf(30.0f);
-	return { .x = chips.x + (float)which * (width + gap), .y = row_y, .width = width, .height = ui::pxf(18.0f) };
+	if (width < ai_panel_pxf(30.0f)) width = ai_panel_pxf(30.0f);
+	return { .x = chips.x + (float)which * (width + gap), .y = row_y, .width = width, .height = ai_panel_pxf(18.0f) };
 }
 
 fn Rect ai_panel_diff_file_rect(Rect diff, int index, int count)
 {
-	float top = diff.y + ui::pxf(20.0f);
+	float top = diff.y + ai_panel_pxf(20.0f);
 	if (count <= 0) return { };
-	float width = (diff.width - ui::pxf(4.0f) * 3.0f - (float)(count - 1) * ui::pxf(3.0f)) / (float)count;
-	if (width < ui::pxf(52.0f)) width = ui::pxf(52.0f);
+	float width = (diff.width - ai_panel_pxf(4.0f) * 3.0f - (float)(count - 1) * ai_panel_pxf(3.0f)) / (float)count;
+	if (width < ai_panel_pxf(52.0f)) width = ai_panel_pxf(52.0f);
 	return {
-		.x = diff.x + ui::pxf(4.0f) + (float)index * (width + ui::pxf(3.0f)),
+		.x = diff.x + ai_panel_pxf(4.0f) + (float)index * (width + ai_panel_pxf(3.0f)),
 		.y = top,
 		.width = width,
-		.height = ui::pxf(18.0f)
+		.height = ai_panel_pxf(18.0f)
 	};
 }
 
@@ -105,43 +105,43 @@ fn Rect ai_panel_context_menu_rect(App* app, ai::AiPanel* panel, AiPanelLayout* 
 	AiPanelMenuSpec spec = ai_panel_context_menu_spec(app, panel);
 	if (spec_out != null) *spec_out = spec;
 	if (spec.count <= 0) return { };
-	float row_h      = ui::pxf(24.0f);
-	float pad_x      = ui::pxf(10.0f);
-	float pad_y      = ui::pxf(4.0f);
-	float label_size = (float)ui::tpx(11);
-	float width      = ui::pxf(140.0f);
+	float row_h      = ai_panel_pxf(24.0f);
+	float pad_x      = ai_panel_pxf(10.0f);
+	float pad_y      = ai_panel_pxf(4.0f);
+	float label_size = (float)ai_panel_tpx(11);
+	float width      = ai_panel_pxf(140.0f);
 	RLFont font      = ui::font();
 	for (int i = 0; i < spec.count; i++)
 	{
 		float w = ui::measure_text(font, spec.labels[i], label_size) + pad_x * 2.0f;
 		if (w > width) width = w;
 	}
-	float max_width = math::max(ui::pxf(80.0f), layout.panel.width - ui::pxf(8.0f));
+	float max_width = math::max(ai_panel_pxf(80.0f), layout.panel.width - ai_panel_pxf(8.0f));
 	if (width > max_width) width = max_width;
 	float height = (float)spec.count * row_h + pad_y * 2.0f;
 	float x      = panel.context_menu_x;
 	float y      = panel.context_menu_y;
-	if (x + width > layout.panel.x + layout.panel.width - ui::pxf(2.0f))
+	if (x + width > layout.panel.x + layout.panel.width - ai_panel_pxf(2.0f))
 	{
-		x = layout.panel.x + layout.panel.width - ui::pxf(2.0f) - width;
+		x = layout.panel.x + layout.panel.width - ai_panel_pxf(2.0f) - width;
 	}
-	if (y + height > layout.panel.y + layout.panel.height - ui::pxf(2.0f))
+	if (y + height > layout.panel.y + layout.panel.height - ai_panel_pxf(2.0f))
 	{
-		y = layout.panel.y + layout.panel.height - ui::pxf(2.0f) - height;
+		y = layout.panel.y + layout.panel.height - ai_panel_pxf(2.0f) - height;
 	}
-	if (x < layout.panel.x + ui::pxf(2.0f)) x = layout.panel.x + ui::pxf(2.0f);
-	if (y < layout.panel.y + ui::pxf(2.0f)) y = layout.panel.y + ui::pxf(2.0f);
+	if (x < layout.panel.x + ai_panel_pxf(2.0f)) x = layout.panel.x + ai_panel_pxf(2.0f);
+	if (y < layout.panel.y + ai_panel_pxf(2.0f)) y = layout.panel.y + ai_panel_pxf(2.0f);
 	return { .x = x, .y = y, .width = width, .height = height };
 }
 
 fn Rect ai_panel_menu_row_rect(Rect menu, int index)
 {
-	float row_h = ui::pxf(24.0f);
-	float pad_y = ui::pxf(4.0f);
+	float row_h = ai_panel_pxf(24.0f);
+	float pad_y = ai_panel_pxf(4.0f);
 	return {
-		.x = menu.x + ui::pxf(2.0f),
+		.x = menu.x + ai_panel_pxf(2.0f),
 		.y = menu.y + pad_y + (float)index * row_h,
-		.width = math::max(0.0f, menu.width - ui::pxf(4.0f)),
+		.width = math::max(0.0f, menu.width - ai_panel_pxf(4.0f)),
 		.height = row_h,
 	};
 }
@@ -168,17 +168,17 @@ fn void ai_panel_chooser_sync_scroll(ai::AiPanel* panel, int count)
 
 fn float ai_panel_chooser_filter_height(ai::AiPanelChooserKind kind)
 {
-	return ai_panel_chooser_filterable(kind) ? ui::pxf(24.0f) : 0.0f;
+	return ai_panel_chooser_filterable(kind) ? ai_panel_pxf(24.0f) : 0.0f;
 }
 
 fn Rect ai_panel_chooser_filter_rect(Rect popup, ai::AiPanelChooserKind kind)
 {
 	if (!ai_panel_chooser_filterable(kind)) return { };
 	return {
-		.x = popup.x + ui::pxf(4.0f),
-		.y = popup.y + ui::pxf(21.0f),
-		.width = math::max(0.0f, popup.width - ui::pxf(8.0f)),
-		.height = ui::pxf(19.0f),
+		.x = popup.x + ai_panel_pxf(4.0f),
+		.y = popup.y + ai_panel_pxf(21.0f),
+		.width = math::max(0.0f, popup.width - ai_panel_pxf(8.0f)),
+		.height = ai_panel_pxf(19.0f),
 	};
 }
 
@@ -187,70 +187,88 @@ fn Rect ai_panel_chooser_rect(App* app, AiPanelLayout* layout, int count)
 	ai::AiPanel* panel = app.ai_panel;
 	Rect anchor        = layout.selector;
 	if (panel.chooser_kind == ai::AiPanelChooserKind.CONTEXT) anchor = layout.chips;
-	float pad   = ui::pxf(3.0f);
+	float pad   = ai_panel_pxf(3.0f);
 	float width = layout.selector.width;
 	float x     = anchor.x;
-	if (x + width > layout.panel.x + layout.panel.width - ui::pxf(4.0f))
+	if (x + width > layout.panel.x + layout.panel.width - ai_panel_pxf(4.0f))
 	{
-		x = layout.panel.x + layout.panel.width - ui::pxf(4.0f) - width;
+		x = layout.panel.x + layout.panel.width - ai_panel_pxf(4.0f) - width;
 	}
-	if (x < layout.panel.x + ui::pxf(4.0f)) x = layout.panel.x + ui::pxf(4.0f);
+	if (x < layout.panel.x + ai_panel_pxf(4.0f)) x = layout.panel.x + ai_panel_pxf(4.0f);
 	int visible    = ai_panel_chooser_visible_rows(count);
-	float title_h  = ui::pxf(20.0f);
+	float title_h  = ai_panel_pxf(20.0f);
 	float filter_h = ai_panel_chooser_filter_height(panel.chooser_kind);
-	float row_h    = ui::pxf(30.0f);
-	float height   = title_h + filter_h + (float)visible * row_h + ui::pxf(6.0f);
+	float row_h    = ai_panel_pxf(30.0f);
+	float height   = title_h + filter_h + (float)visible * row_h + ai_panel_pxf(6.0f);
 	float y        = anchor.y + anchor.height + pad;
-	if (y + height > layout.panel.y + layout.panel.height - ui::pxf(4.0f))
+	if (y + height > layout.panel.y + layout.panel.height - ai_panel_pxf(4.0f))
 	{
 		y = anchor.y - height - pad;
 	}
-	if (y < layout.panel.y + ui::pxf(4.0f)) y = layout.panel.y + ui::pxf(4.0f);
+	if (y < layout.panel.y + ai_panel_pxf(4.0f)) y = layout.panel.y + ai_panel_pxf(4.0f);
 	return { .x = x, .y = y, .width = width, .height = height };
 }
 
 fn Rect ai_panel_chooser_row_rect(Rect popup, int visible_index, ai::AiPanelChooserKind kind)
 {
-	float title_h  = ui::pxf(20.0f);
+	float title_h  = ai_panel_pxf(20.0f);
 	float filter_h = ai_panel_chooser_filter_height(kind);
-	float row_h    = ui::pxf(30.0f);
+	float row_h    = ai_panel_pxf(30.0f);
 	return {
-		.x = popup.x + ui::pxf(3.0f),
+		.x = popup.x + ai_panel_pxf(3.0f),
 		.y = popup.y + title_h + filter_h + (float)visible_index * row_h,
-		.width = math::max(0.0f, popup.width - ui::pxf(6.0f)),
+		.width = math::max(0.0f, popup.width - ai_panel_pxf(6.0f)),
 		.height = row_h,
 	};
 }
 
-fn int ai_panel_slash_first(int selected, int visible)
+fn void ai_panel_slash_sync_scroll(ai::AiPanel* panel, int count)
 {
-	if (selected < 0) selected = 0;
-	if (selected < visible) return 0;
-	return selected - visible + 1;
+	if (!panel) return;
+	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
+	if (visible < 1) visible = 1;
+	if (panel.slash_selected < 0) panel.slash_selected = 0;
+	if (panel.slash_selected >= count) panel.slash_selected = count > 0 ? count - 1 : 0;
+	if (panel.slash_selected < panel.slash_scroll) panel.slash_scroll = panel.slash_selected;
+	if (panel.slash_selected >= panel.slash_scroll + visible)
+	{
+		panel.slash_scroll = panel.slash_selected - visible + 1;
+	}
+	int max_scroll = math::max(count - visible, 0);
+	panel.slash_scroll = math::clamp(panel.slash_scroll, 0, max_scroll);
+}
+
+fn void ai_panel_slash_scroll_by(ai::AiPanel* panel, int count, int delta)
+{
+	if (!panel) return;
+	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
+	if (visible < 1) visible = 1;
+	int max_scroll = math::max(count - visible, 0);
+	panel.slash_scroll = math::clamp(panel.slash_scroll + delta, 0, max_scroll);
 }
 
 fn Rect ai_panel_slash_popup_rect(AiPanelLayout* layout, int count)
 {
 	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
 	if (visible < 1) visible = 1;
-	float row_h  = ui::pxf(32.0f);
-	float pad    = ui::pxf(2.0f);
+	float row_h  = ai_panel_pxf(32.0f);
+	float pad    = ai_panel_pxf(2.0f);
 	float height = (float)visible * row_h + pad * 2.0f;
 	float width  = layout.input.width;
 	float x      = layout.input.x;
-	float y      = layout.input.y - height - ui::pxf(2.0f);
-	if (y < layout.panel.y + ui::pxf(4.0f)) y = layout.panel.y + ui::pxf(4.0f);
-	if (y + height > layout.panel.y + layout.panel.height - ui::pxf(4.0f))
+	float y      = layout.input.y - height - ai_panel_pxf(2.0f);
+	if (y < layout.panel.y + ai_panel_pxf(4.0f)) y = layout.panel.y + ai_panel_pxf(4.0f);
+	if (y + height > layout.panel.y + layout.panel.height - ai_panel_pxf(4.0f))
 	{
-		y = layout.panel.y + layout.panel.height - ui::pxf(4.0f) - height;
+		y = layout.panel.y + layout.panel.height - ai_panel_pxf(4.0f) - height;
 	}
 	return { .x = x, .y = y, .width = width, .height = height };
 }
 
 fn Rect ai_panel_slash_row_rect(Rect popup, int visible_index)
 {
-	float row_h = ui::pxf(32.0f);
-	float pad   = ui::pxf(2.0f);
+	float row_h = ai_panel_pxf(32.0f);
+	float pad   = ai_panel_pxf(2.0f);
 	return {
 		.x = popup.x + pad,
 		.y = popup.y + pad + (float)visible_index * row_h,

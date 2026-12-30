@@ -1,8 +1,10 @@
 module yun::settings @test;
 
 import std::io::path;
+import yun;
 import yun::config;
 import yun::test_support;
+import yun::ui;
 
 fn void test_ai_settings_specs_and_page_mapping()
 {
@@ -37,6 +39,18 @@ fn void test_ai_settings_specs_and_page_mapping()
 	assert(spec(SettingId.AI_PERSIST_SESSIONS).kind == SettingKind.BOOL);
 	assert(spec(SettingId.AI_PERSIST_SESSIONS).fallback.b);
 	assert(spec(SettingId.AI_PERSIST_SESSIONS).description.contains("Global settings only"));
+	assert(spec(SettingId.AI_PANEL_FONT_SIZE).kind == SettingKind.INT);
+	assert(spec(SettingId.AI_PANEL_FONT_SIZE).fallback.i == 13);
+	assert(spec(SettingId.AI_PANEL_FONT_SIZE).min == 9.0 && spec(SettingId.AI_PANEL_FONT_SIZE).max == 20.0);
+	assert(spec(SettingId.AI_PANEL_OPACITY).kind == SettingKind.FLOAT);
+	assert(spec(SettingId.AI_PANEL_OPACITY).fallback.f == 0.92);
+	assert(spec(SettingId.AI_PANEL_OPACITY).min == 0.35 && spec(SettingId.AI_PANEL_OPACITY).max == 1.0);
+	assert(spec(SettingId.AI_PANEL_WIDTH).kind == SettingKind.INT);
+	assert(spec(SettingId.AI_PANEL_WIDTH).fallback.i == 392);
+	assert(spec(SettingId.AI_PANEL_WIDTH).min == 280.0 && spec(SettingId.AI_PANEL_WIDTH).max == 640.0);
+	assert(spec(SettingId.AI_PANEL_FONT_SIZE).description.contains("Global settings only"));
+	assert(spec(SettingId.AI_PANEL_OPACITY).description.contains("Global settings only"));
+	assert(spec(SettingId.AI_PANEL_WIDTH).description.contains("Global settings only"));
 	assert(spec(SettingId.AI_AUTO_APPROVE_WRITES).description.contains("Global settings only"));
 	assert(page_for(SettingId.AI_ENABLED) == SettingPage.INTEGRATIONS);
 	assert(page_for(SettingId.AI_PROVIDER) == SettingPage.INTEGRATIONS);
@@ -46,8 +60,11 @@ fn void test_ai_settings_specs_and_page_mapping()
 	assert(group_for(SettingId.AI_INLINE_COMPLETION).compare_to("Inline completion and limits") == 0);
 	assert(group_for(SettingId.AI_AUTO_APPROVE_COMMANDS).compare_to("Context and permissions") == 0);
 	assert(group_for(SettingId.AI_PERSIST_SESSIONS).compare_to("Sessions") == 0);
+	assert(group_for(SettingId.AI_PANEL_FONT_SIZE).compare_to("Panel appearance") == 0);
+	assert(group_for(SettingId.AI_PANEL_OPACITY).compare_to("Panel appearance") == 0);
+	assert(group_for(SettingId.AI_PANEL_WIDTH).compare_to("Panel appearance") == 0);
 	assert(page_label(SettingPage.INTEGRATIONS).compare_to("Integrations") == 0);
-	for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_PERSIST_SESSIONS; i++)
+	for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_PANEL_WIDTH; i++)
 	{
 		assert(setting_is_global_only((SettingId)i));
 	}
@@ -205,6 +222,9 @@ fn void test_ai_config_global_roundtrip_and_project_omits_ai()
 		c.settings.set_bool(SettingId.AI_AUTO_APPROVE_READS, false, SettingLayer.GLOBAL);
 		c.settings.set_bool(SettingId.AI_AUTO_APPROVE_WRITES, false, SettingLayer.GLOBAL);
 		c.settings.set_bool(SettingId.AI_AUTO_APPROVE_COMMANDS, false, SettingLayer.GLOBAL);
+		c.settings.set_int(SettingId.AI_PANEL_FONT_SIZE, 16, SettingLayer.GLOBAL);
+		c.settings.set_float(SettingId.AI_PANEL_OPACITY, 0.65, SettingLayer.GLOBAL);
+		c.settings.set_int(SettingId.AI_PANEL_WIDTH, 440, SettingLayer.GLOBAL);
 		assert(c.save_path(global_file, SettingLayer.GLOBAL));
 		assert(c.save_path(project_file, SettingLayer.PROJECT));
 
@@ -237,5 +257,51 @@ fn void test_ai_config_global_roundtrip_and_project_omits_ai()
 		assert(!loaded.settings.get_bool(SettingId.AI_AUTO_APPROVE_READS));
 		assert(!loaded.settings.get_bool(SettingId.AI_AUTO_APPROVE_WRITES));
 		assert(!loaded.settings.get_bool(SettingId.AI_AUTO_APPROVE_COMMANDS));
+		assert(loaded.settings.get_int(SettingId.AI_PANEL_FONT_SIZE) == 16);
+		assert(loaded.settings.get_float(SettingId.AI_PANEL_OPACITY) == 0.65);
+		assert(loaded.settings.get_int(SettingId.AI_PANEL_WIDTH) == 440);
+	};
+}
+
+fn void test_ai_panel_appearance_style_helpers_and_layout_scale()
+{
+	@pool()
+	{
+		defer yun::ai_panel_style_reset();
+		config::Config c;
+		c.init(tmem);
+		defer c.destroy();
+		AiPanel panel;
+		panel.init(tmem);
+		defer panel.destroy();
+		panel.open();
+		App app = { .config = &c, .ai_panel = &panel };
+		c.settings.set_int(SettingId.AI_PANEL_FONT_SIZE, 20, SettingLayer.GLOBAL);
+		c.settings.set_float(SettingId.AI_PANEL_OPACITY, 0.5, SettingLayer.GLOBAL);
+		c.settings.set_int(SettingId.AI_PANEL_WIDTH, 480, SettingLayer.GLOBAL);
+		yun::ai_panel_style_apply(&app);
+		assert(yun::ai_panel_style_scale() > 1.5f);
+		assert(yun::ai_panel_opacity() == 0.5f);
+		assert(yun::ai_panel_width_setting() == 480.0f);
+		assert(yun::ai_panel_alpha_color({ 10, 20, 30, 200 })[3] == 100);
+		yun::ai_panel_style_apply(null);
+		assert(yun::ai_panel_style_scale() == 1.0f);
+		assert(yun::ai_panel_opacity() == 0.92f);
+		assert(yun::ai_panel_width_setting() == 392.0f);
+
+		defer test_support::reset_ui();
+		defer test_support::reset_topbar();
+		assert(panel.new_session(null, AiPanelMode.MODEL, "Layout") == 0);
+		c.settings.set_int(SettingId.AI_PANEL_FONT_SIZE, 20, SettingLayer.GLOBAL);
+		c.settings.set_int(SettingId.AI_PANEL_WIDTH, 480, SettingLayer.GLOBAL);
+		AiPanelLayout wide = yun::ai_panel_layout(&app);
+		assert(wide.panel.width == ui::pxf(480.0f));
+		float wide_input = wide.input.height;
+		c.settings.set_int(SettingId.AI_PANEL_FONT_SIZE, 9, SettingLayer.GLOBAL);
+		c.settings.set_int(SettingId.AI_PANEL_WIDTH, 280, SettingLayer.GLOBAL);
+		AiPanelLayout narrow = yun::ai_panel_layout(&app);
+		assert(narrow.panel.width == ui::pxf(280.0f));
+		assert(narrow.input.height < wide_input);
+		assert(narrow.input.width > 0.0f);
 	};
 }

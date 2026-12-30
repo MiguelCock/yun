@@ -2,9 +2,70 @@ module yun;
 
 import raylib6::rl;
 import std::collections::list;
+import std::core::dstring;
+import std::math;
 import yun::ai;
 import yun::theme;
 import yun::ui;
+
+fn String ai_rich_compact_summary(Allocator allocator, String prefix, String detail, int max_cols)
+{
+	if (max_cols < 4) max_cols = 4;
+	DString combined;
+	combined.init(allocator, 128);
+	combined.append_string(prefix);
+	if (detail.len > 0)
+	{
+		String plain = ai::ai_sanitize_strip_ansi(allocator, detail);
+		DString norm;
+		norm.init(allocator, 64);
+		bool pending_space = false;
+		usz i              = 0;
+		while (i < plain.len && norm.len() < 4096)
+		{
+			char c = plain[i];
+			if (c == '\n' || c == '\r') break;
+			if (c == '\t' || c == ' ')
+			{
+				if (norm.len() > 0) pending_space = true;
+				i++;
+				continue;
+			}
+			if (pending_space)
+			{
+				norm.append_char(' ');
+				pending_space = false;
+			}
+			usz next = i + 1;
+			while (next < plain.len && (((int)plain[next] & 0xC0) == 0x80)) next++;
+			norm.append_bytes(plain[i:next - i]);
+			i = next;
+		}
+		String normalized = norm.str_view();
+		if (normalized.len > 0)
+		{
+			combined.append_string(": ");
+			combined.append_string(normalized);
+		}
+		norm.free();
+		if (plain.len > 0) plain.free(allocator);
+	}
+	String all = combined.str_view().copy(allocator);
+	combined.free();
+	if (all.utf8_codepoints() <= (sz)max_cols) return all;
+	usz keep_cols = max_cols > 3 ? (usz)(max_cols - 3) : (usz)max_cols;
+	usz end       = 0;
+	usz col       = 0;
+	while (end < all.len && col < keep_cols)
+	{
+		end++;
+		while (end < all.len && (((int)all[end] & 0xC0) == 0x80)) end++;
+		col++;
+	}
+	String result = max_cols > 3 ? string::format(allocator, "%s...", all[0:end]) : all[0:end].copy(allocator);
+	all.free(allocator);
+	return result;
+}
 
 fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 {
@@ -13,7 +74,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 	RLColor label_fg = t.panel_dim;
 	String label     = "";
 	bool has_label   = true;
-	float base_size  = (float)ui::tpx(13);
+	float base_size  = (float)ai_panel_tpx(13);
 	if (entry.kind == ai::AiPanelEntryKind.USER)
 	{
 		label = "You";
@@ -52,8 +113,41 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 	}
 	else
 	{
-		has_label = false;
+		label = "Status";
+		label_fg = t.panel_dim;
 		body_fg = t.panel_dim;
+	}
+	bool collapsible = ai::ai_panel_entry_collapsible(entry.kind);
+	if (collapsible && entry.collapsed)
+	{
+		String prefix = entry.kind == ai::AiPanelEntryKind.STATUS ? "> Status" : string::format(tmem, "> %s", label);
+		if (entry.kind == ai::AiPanelEntryKind.THOUGHT && entry.streaming)
+		{
+			prefix = "> Thinking (streaming)";
+		}
+		String detail = entry.text;
+		if (entry.kind == ai::AiPanelEntryKind.TOOL && detail.len == 0)
+		{
+			detail = entry.command.len > 0 ? entry.command : entry.path;
+		}
+		String summary = ai_rich_compact_summary(tmem, prefix, detail, (int)math::max(1.0f, b.max_cols));
+		AiRichStyle summary_style = ai_rich_make_style(
+			t,
+			label_fg,
+			(float)ai_panel_tpx(11),
+			false,
+			false,
+			null,
+			false,
+			t.panel_bg_alt
+		);
+		ai_rich_emit_single_run(b, summary, summary_style, 0.0f, 0.0f, false, t.panel_bg_alt, false, 0.0f);
+		ai_rich_add_spacer(b, b.base_size * 0.35f);
+		return;
+	}
+	if (collapsible && has_label)
+	{
+		label = string::format(tmem, "v %s", label);
 	}
 	if (has_label)
 	{
@@ -61,7 +155,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 		AiRichStyle label_style = ai_rich_make_style(
 			t,
 			label_fg,
-			(float)ui::tpx(11),
+			(float)ai_panel_tpx(11),
 			false,
 			false,
 			null,
@@ -78,7 +172,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 			AiRichStyle small = ai_rich_make_style(
 				t,
 				t.panel_dim,
-				(float)ui::tpx(11),
+				(float)ai_panel_tpx(11),
 				false,
 				false,
 				null,
@@ -93,7 +187,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 			AiRichStyle cmd = ai_rich_make_style(
 				t,
 				t.panel_dim,
-				(float)ui::tpx(12),
+				(float)ai_panel_tpx(12),
 				false,
 				false,
 				null,
@@ -113,7 +207,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 		AiRichStyle small = ai_rich_make_style(
 			t,
 			t.panel_dim,
-			(float)ui::tpx(11),
+			(float)ai_panel_tpx(11),
 			false,
 			false,
 			null,
@@ -144,10 +238,10 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 				fg = t.diag_error;
 			}
 			String text       = string::format(tmem, "%s%s", prefix, dl.text);
-			AiRichStyle style = ai_rich_make_style(t, fg, (float)ui::tpx(12), false, false, null, true, line_bg);
+			AiRichStyle style = ai_rich_make_style(t, fg, (float)ai_panel_tpx(12), false, false, null, true, line_bg);
 			AiRichFlow flow = {
-				.first_x = ui::pxf(6.0f),
-				.next_x = ui::pxf(6.0f),
+				.first_x = ai_panel_pxf(6.0f),
+				.next_x = ai_panel_pxf(6.0f),
 				.has_bg = true,
 				.bg = line_bg,
 				.quote_bar = false,
@@ -170,14 +264,17 @@ fn void ai_panel_build_rich_transcript(AiRichBuilder* b, App* app, ai::AiPanelSe
 	for (sz e = 0; e < session.entries.len() && !b.capped; e++)
 	{
 		ai::AiPanelEntry* entry = session.entries.get_ref(e);
+		b.current_entry = (int)e;
+		b.entry_header_pending = true;
 		ai_rich_build_entry(b, entry);
 	}
+	b.current_entry = -1;
 	if (b.capped && (b.line_open || b.lines.len() > 0))
 	{
 		AiRichStyle style = ai_rich_make_style(
 			b.t,
 			b.t.panel_dim,
-			(float)ui::tpx(11),
+			(float)ai_panel_tpx(11),
 			false,
 			false,
 			null,

@@ -5,6 +5,13 @@ import std::math;
 import yun::theme;
 import yun::ui;
 
+float g_surface_alpha_override = 1.0f;
+
+fn void set_surface_alpha_override(float alpha)
+{
+	g_surface_alpha_override = math::clamp(alpha, 0.0f, 1.0f);
+}
+
 struct SurfaceBackdrop
 {
 	RLColor dark;
@@ -117,7 +124,7 @@ fn int animated_frame(double now, int frame_count, float fps, float speed, bool 
 fn RLColor surface_image_tint(SurfaceConfig cfg)
 {
 	RLColor tint = cfg.tint;
-	float alpha  = (float)((int)tint.a & 0xFF) * cfg.opacity;
+	float alpha  = (float)((int)tint.a & 0xFF) * cfg.opacity * g_surface_alpha_override;
 	alpha = math::clamp(alpha, 0.0f, 255.0f);
 	tint.a = (char)((int)alpha);
 	return tint;
@@ -198,19 +205,21 @@ fn bool draw_asset(SurfaceConfig cfg, Asset* entry, Rect dest, float radius, int
 		draw_texture(tex, draw, source, tint);
 	}
 	if (g_clip_valid) rl::end_shader_mode();
-	if (cfg.scrim.a > 0)
+	if (((int)cfg.scrim.a & 0xFF) > 0)
 	{
+		RLColor scrim = cfg.scrim;
+		scrim.a = (char)((int)math::round((float)((int)scrim.a & 0xFF) * g_surface_alpha_override));
 		if (clip_mode == 1)
 		{
-			ui::rounded_top(dest, radius, cfg.scrim);
+			ui::rounded_top(dest, radius, scrim);
 		}
 		else if (clip_mode == 2)
 		{
-			ui::rounded_bottom(dest, radius, cfg.scrim);
+			ui::rounded_bottom(dest, radius, scrim);
 		}
 		else
 		{
-			rl::draw_rectangle_rounded(dest, ui::roundness_for(dest, radius), 16, cfg.scrim);
+			rl::draw_rectangle_rounded(dest, ui::roundness_for(dest, radius), 16, scrim);
 		}
 	}
 	return true;

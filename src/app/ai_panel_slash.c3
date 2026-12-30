@@ -201,12 +201,17 @@ fn bool ai_panel_handle_slash_mouse(App* app, AiPanelLayout* layout, RLVector2 m
 	{
 		return false;
 	}
-	if (panel.slash_selected < 0) panel.slash_selected = 0;
-	if (panel.slash_selected >= count) panel.slash_selected = count - 1;
+	ai_panel_slash_sync_scroll(panel, count);
 	Rect popup = ai_panel_slash_popup_rect(layout, count);
 	if (!ui::pointer_in(popup, mouse)) return false;
+	float wheel = input::mouse_wheel_move();
+	if (wheel != 0.0f)
+	{
+		ai_panel_slash_scroll_by(panel, count, wheel > 0.0f ? -1 : 1);
+		return true;
+	}
 	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
-	int first   = ai_panel_slash_first(panel.slash_selected, visible);
+	int first   = panel.slash_scroll;
 	for (int i = 0; i < visible; i++)
 	{
 		int index = first + i;

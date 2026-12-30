@@ -266,6 +266,7 @@ fn int main(String[] args)
 		{
 			@overlay_dispatch(&s);
 		}
+		if (!s.opening) ai_panel_begin_pending_project_switch(&s);
 		@lsp_drain(&s);
 		s.notifier.update(s.dt);
 		s.mods.frame(s.dt);

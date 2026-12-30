@@ -20,6 +20,7 @@ fn bool ai_panel_persist_save_now(App* app, double now)
 	if (!ai_panel_persist_enabled(app)) return false;
 	long now_ms = (long)(now * 1000.0);
 	bool ok     = app.ai_panel.save_sessions((String)app.project.root);
+	ai_panel_catalog_record_all(app, now);
 	app.ai_panel.persist_last_ms = now_ms;
 	return ok;
 }
@@ -38,6 +39,7 @@ fn void ai_panel_persist_tick(App* app, double now)
 fn void ai_panel_persist_detach_live(App* app, double now)
 {
 	if (!app) return;
+	ai_panel_catalog_record_all(app, now);
 	if (app.ai)
 	{
 		if (app.ai.http_client() != null) app.ai.cancel_http();
@@ -87,6 +89,7 @@ fn void ai_panel_persist_restore_project(App* app, double now)
 			}
 		}
 		panel.persist_dirty = false;
+		ai_panel_catalog_record_all(app, now);
 	}
 }
 

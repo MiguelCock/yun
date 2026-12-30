@@ -74,7 +74,7 @@ fn void ai_rich_emit_code_block(
 	List{highlight::Span} hl_runs;
 	hl_runs.init(b.allocator);
 	RLColor code_bg = t.panel_bg;
-	float code_x    = ui::pxf(6.0f);
+	float code_x    = ai_panel_pxf(6.0f);
 	float line_min  = b.base_size * AI_RICH_LINE_FACTOR;
 	AiRichFlow flow = {
 		.first_x = code_x,
@@ -320,7 +320,7 @@ fn void ai_rich_build_text(AiRichBuilder* b, String raw_text, RLColor body_fg, f
 		}
 		if (ai_rich_quote_line(plain, &content_start))
 		{
-			float indent = ui::pxf(2.0f) + ui::pxf(8.0f);
+			float indent = ai_panel_pxf(2.0f) + ai_panel_pxf(8.0f);
 			AiRichFlow flow = {
 				.first_x = indent,
 				.next_x = indent,

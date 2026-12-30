@@ -49,12 +49,12 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	ai_panel_chooser_sync_scroll(panel, count);
 	Rect popup           = ai_panel_chooser_rect(app, layout, count);
 	Theme* t             = theme::current();
-	ui::PanelStyle style = ui::panel_style();
-	style.fill = t.panel_bg_alt;
+	ui::PanelStyle style = ai_panel_panel_style();
+	style.fill = ai_panel_alpha_color(t.panel_bg_alt);
 	style.shadow_enabled = true;
 	ui::panel_draw(popup, style);
 	String title   = ai_panel_chooser_title(kind);
-	float pad_x    = ui::pxf(6.0f);
+	float pad_x    = ai_panel_pxf(6.0f);
 	String heading = title;
 	if (filterable)
 	{
@@ -73,20 +73,20 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 		font,
 		heading,
 		popup.x + pad_x,
-		popup.y + ui::pxf(4.0f),
-		(float)ui::tpx(11),
+		popup.y + ai_panel_pxf(4.0f),
+		(float)ai_panel_tpx(11),
 		popup.width - pad_x * 2.0f,
 		theme::ensure_contrast(t.panel_header, t.panel_bg_alt, 3.0f)
 	);
 	if (filterable)
 	{
 		Rect field = ai_panel_chooser_filter_rect(popup, kind);
-		ui::rounded_rect(field, ui::row_radius(), t.panel_field);
+		ui::rounded_rect(field, ui::row_radius(), ai_panel_alpha_color(t.panel_field));
 		ui::rounded_rect_lines(field, ui::row_radius(), 1.0f, t.separator);
-		float size      = (float)ui::tpx(11);
-		float tx        = field.x + ui::pxf(6.0f);
+		float size      = (float)ai_panel_tpx(11);
+		float tx        = field.x + ai_panel_pxf(6.0f);
 		float ty        = field.y + (field.height - size) * 0.5f;
-		float max_w     = math::max(0.0f, field.width - ui::pxf(12.0f));
+		float max_w     = math::max(0.0f, field.width - ai_panel_pxf(12.0f));
 		bool has_filter = panel.chooser_filter.len > 0;
 		String shown    = has_filter
 			? ai_panel_sanitize_line(tmem, panel.chooser_filter)
@@ -101,9 +101,9 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 				rl::draw_rectangle_rec(
 					{
 						.x = tx + tw + 1.0f,
-						.y = field.y + ui::pxf(4.0f),
+						.y = field.y + ai_panel_pxf(4.0f),
 						.width = 1.5f,
-						.height = field.height - ui::pxf(8.0f)
+						.height = field.height - ai_panel_pxf(8.0f)
 					},
 					t.panel_caret
 				);
@@ -120,16 +120,16 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 			font,
 			empty_label,
 			row.x + pad_x,
-			row.y + ui::pxf(8.0f),
-			(float)ui::tpx(11),
+			row.y + ai_panel_pxf(8.0f),
+			(float)ai_panel_tpx(11),
 			row.width - pad_x * 2.0f,
 			t.panel_dim
 		);
 		return;
 	}
 	int visible      = ai_panel_chooser_visible_rows(count);
-	float label_size = (float)ui::tpx(11);
-	float desc_size  = (float)ui::tpx(10);
+	float label_size = (float)ai_panel_tpx(11);
+	float desc_size  = (float)ai_panel_tpx(10);
 	for (int i = 0; i < visible; i++)
 	{
 		int index = panel.chooser_scroll + i;
@@ -138,7 +138,7 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 		bool chosen = index == panel.chooser_selected;
 		if (chosen)
 		{
-			ui::row(row, t.panel_selected);
+			ui::row(row, ai_panel_alpha_color(t.panel_selected));
 		}
 		String label       = "";
 		String description = "";
@@ -153,7 +153,7 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 			font,
 			label,
 			row.x + pad_x,
-			row.y + ui::pxf(3.0f),
+			row.y + ai_panel_pxf(3.0f),
 			label_size,
 			row.width - pad_x * 2.0f,
 			label_color
@@ -164,7 +164,7 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 				font,
 				description,
 				row.x + pad_x,
-				row.y + ui::pxf(16.0f),
+				row.y + ai_panel_pxf(16.0f),
 				desc_size,
 				row.width - pad_x * 2.0f,
 				desc_color
@@ -173,12 +173,12 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	}
 	if (count > visible)
 	{
-		float row_h = ui::pxf(30.0f);
+		float row_h = ai_panel_pxf(30.0f);
 		float top   = ai_panel_chooser_row_rect(popup, 0, kind).y;
 		Rect track = {
-			.x = popup.x + popup.width - ui::pxf(5.0f),
+			.x = popup.x + popup.width - ai_panel_pxf(5.0f),
 			.y = top,
-			.width = ui::pxf(3.0f),
+			.width = ai_panel_pxf(3.0f),
 			.height = (float)visible * row_h,
 		};
 		ui::draw_scrollbar(
@@ -202,19 +202,19 @@ fn void ai_panel_draw_context_menu_popup(App* app, AiPanelLayout* layout, RLFont
 	Rect menu = ai_panel_context_menu_rect(app, panel, layout, &spec);
 	if (spec.count <= 0) return;
 	Theme* t             = theme::current();
-	ui::PanelStyle style = ui::panel_style();
-	style.fill = t.panel_bg_alt;
+	ui::PanelStyle style = ai_panel_panel_style();
+	style.fill = ai_panel_alpha_color(t.panel_bg_alt);
 	style.shadow_enabled = true;
 	ui::panel_draw(menu, style);
-	float pad_x      = ui::pxf(10.0f);
-	float label_size = (float)ui::tpx(11);
+	float pad_x      = ai_panel_pxf(10.0f);
+	float label_size = (float)ai_panel_tpx(11);
 	for (int i = 0; i < spec.count; i++)
 	{
 		Rect row      = ai_panel_menu_row_rect(menu, i);
 		bool selected = i == panel.context_menu_selected && spec.enabled[i];
 		if (selected)
 		{
-			ui::row(row, t.panel_selected);
+			ui::row(row, ai_panel_alpha_color(t.panel_selected));
 		}
 		RLColor color = spec.enabled[i]
 			? (selected ? theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f) : t.panel_text)
@@ -259,19 +259,18 @@ fn void ai_panel_draw_slash_popup(
 		AI_PANEL_SLASH_MAX_MATCHES
 	);
 	if (count <= 0) return;
-	if (panel.slash_selected < 0) panel.slash_selected = 0;
-	if (panel.slash_selected >= count) panel.slash_selected = count - 1;
+	ai_panel_slash_sync_scroll(panel, count);
 	Rect popup           = ai_panel_slash_popup_rect(layout, count);
 	Theme* t             = theme::current();
-	ui::PanelStyle style = ui::panel_style();
-	style.fill = t.panel_bg_alt;
+	ui::PanelStyle style = ai_panel_panel_style();
+	style.fill = ai_panel_alpha_color(t.panel_bg_alt);
 	style.shadow_enabled = true;
 	ui::panel_draw(popup, style);
 	int visible     = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
-	int first       = ai_panel_slash_first(panel.slash_selected, visible);
-	float pad_x     = ui::pxf(6.0f);
-	float name_size = (float)ui::tpx(11);
-	float desc_size = (float)ui::tpx(10);
+	int first       = panel.slash_scroll;
+	float pad_x     = ai_panel_pxf(6.0f);
+	float name_size = (float)ai_panel_tpx(11);
+	float desc_size = (float)ai_panel_tpx(10);
 	for (int i = 0; i < visible; i++)
 	{
 		int index = first + i;
@@ -279,7 +278,7 @@ fn void ai_panel_draw_slash_popup(
 		AiSlashMatch match = matches[index];
 		Rect row           = ai_panel_slash_row_rect(popup, i);
 		bool chosen        = index == panel.slash_selected;
-		if (chosen) ui::row(row, t.panel_selected);
+		if (chosen) ui::row(row, ai_panel_alpha_color(t.panel_selected));
 		RLColor name_color = chosen ? theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f) : t.panel_text;
 		RLColor desc_color = chosen ? theme::ensure_contrast(t.selection_text, t.panel_selected, 3.0f) : t.panel_dim;
 		String safe_name   = ai_panel_sanitize_line(tmem, match.name);
@@ -291,7 +290,7 @@ fn void ai_panel_draw_slash_popup(
 			font,
 			label,
 			row.x + pad_x,
-			row.y + ui::pxf(2.0f),
+			row.y + ai_panel_pxf(2.0f),
 			name_size,
 			row.width - pad_x * 2.0f,
 			name_color
@@ -303,12 +302,32 @@ fn void ai_panel_draw_slash_popup(
 				font,
 				description,
 				row.x + pad_x,
-				row.y + ui::pxf(15.0f),
+				row.y + ai_panel_pxf(15.0f),
 				desc_size,
 				row.width - pad_x * 2.0f,
 				desc_color
 			);
 		}
+	}
+	if (count > visible)
+	{
+		float row_h = ai_panel_pxf(32.0f);
+		Rect track = {
+			.x = popup.x + popup.width - ai_panel_pxf(5.0f),
+			.y = popup.y + ai_panel_pxf(2.0f),
+			.width = ai_panel_pxf(3.0f),
+			.height = (float)visible * row_h,
+		};
+		ui::draw_scrollbar(
+			track,
+			(float)count * row_h,
+			(float)visible * row_h,
+			(float)panel.slash_scroll * row_h,
+			false,
+			t.panel_dim,
+			t.panel_text,
+			t.panel_text
+		);
 	}
 }
 
