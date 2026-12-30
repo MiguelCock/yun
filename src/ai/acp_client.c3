@@ -49,6 +49,7 @@ struct AcpPending
 	String method;
 	String session_id;
 	long deadline_ms;
+	long timeout_ms;
 	bool deadline_set;
 }
 

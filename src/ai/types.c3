@@ -11,6 +11,7 @@ const usz AI_DEFAULT_MAX_PENDING_REQUESTS    = 128;
 const usz AI_DEFAULT_MAX_PENDING_PERMISSIONS = 64;
 const usz AI_DEFAULT_MAX_STDERR_LINE_BYTES   = 4096;
 const long AI_DEFAULT_REQUEST_TIMEOUT_MS     = 120_000;
+const long AI_DEFAULT_ACP_PROMPT_TIMEOUT_MS  = 0;
 const int AI_DEFAULT_MAX_RESTART_FAILURES    = 5;
 const long AI_RESTART_BACKOFF_MIN_MS         = 1000;
 const long AI_RESTART_BACKOFF_MAX_MS         = 8000;
@@ -28,6 +29,7 @@ struct AiLimits
 	usz max_stderr_line_bytes;
 	usz stderr_capacity;
 	long request_timeout_ms;
+	long acp_prompt_timeout_ms;
 	int max_restart_failures;
 }
 
@@ -42,6 +44,7 @@ fn AiLimits ai_default_limits()
 		.max_stderr_line_bytes = AI_DEFAULT_MAX_STDERR_LINE_BYTES,
 		.stderr_capacity = AI_STDERR_QUEUE_CAPACITY,
 		.request_timeout_ms = AI_DEFAULT_REQUEST_TIMEOUT_MS,
+		.acp_prompt_timeout_ms = AI_DEFAULT_ACP_PROMPT_TIMEOUT_MS,
 		.max_restart_failures = AI_DEFAULT_MAX_RESTART_FAILURES,
 	};
 }

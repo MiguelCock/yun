@@ -50,15 +50,31 @@ fn void AcpClient.schedule_restart(&self, long now_ms)
 	self.status = AcpStatus.ERROR;
 }
 
-fn void AcpClient.check_timeouts(&self, long now_ms)
+fn void AcpClient.refresh_prompt_deadline(&self, String session_id)
 {
-	if (self.limits.request_timeout_ms <= 0) return;
+	if (!self.clock_valid) return;
 	for (sz i = 0; i < self.pending.len(); i++)
 	{
 		AcpPending* pending = &self.pending[i];
+		if (pending.method.compare_to("session/prompt") != 0) continue;
+		if (pending.timeout_ms <= 0) continue;
+		if (session_id.len > 0 && pending.session_id.len > 0 && pending.session_id.compare_to(
+			session_id
+		) != 0) continue;
+		pending.deadline_ms = self.clock_ms + pending.timeout_ms;
+		pending.deadline_set = true;
+	}
+}
+
+fn void AcpClient.check_timeouts(&self, long now_ms)
+{
+	for (sz i = 0; i < self.pending.len(); i++)
+	{
+		AcpPending* pending = &self.pending[i];
+		if (pending.timeout_ms <= 0) continue;
 		if (!pending.deadline_set)
 		{
-			pending.deadline_ms = now_ms + self.limits.request_timeout_ms;
+			pending.deadline_ms = now_ms + pending.timeout_ms;
 			pending.deadline_set = true;
 		}
 	}
@@ -69,7 +85,7 @@ fn void AcpClient.check_timeouts(&self, long now_ms)
 		{
 			sz candidate            = i - 1;
 			AcpPending* candidate_p = &self.pending[candidate];
-			if (now_ms >= candidate_p.deadline_ms)
+			if (candidate_p.timeout_ms > 0 && candidate_p.deadline_set && now_ms >= candidate_p.deadline_ms)
 			{
 				index = candidate;
 				break;
@@ -92,7 +108,16 @@ fn void AcpClient.check_timeouts(&self, long now_ms)
 			};
 			self.cancel_pending_permissions_for_session(entry.session_id);
 		}
-		self.emit_error_event(entry.id, entry.method, AiErrorKind.TIMEOUT, 0, true, "ACP request timed out");
+		@pool()
+		{
+			String message = string::format(
+				tmem,
+				"ACP request timed out: %s (%d ms without activity)",
+				entry.method,
+				entry.timeout_ms
+			);
+			self.emit_error_event(entry.id, entry.method, AiErrorKind.TIMEOUT, 0, true, message);
+		};
 		acp_pending_clear(&entry, self.allocator);
 	}
 }
