@@ -23,6 +23,7 @@ fn void AiPanel.add_history(&self, AiPanelSession* session, String prompt)
 	}
 	session.history.push(prompt.copy(self.allocator));
 	self.history_cursor = -1;
+	self.persist_dirty = true;
 	if (self.history_draft.len > 0)
 	{
 		self.history_draft.free(self.allocator);
@@ -208,6 +209,7 @@ fn void AiPanel.add_chip(&self, AiPanelSession* session, String label, AiContext
 	}
 	AiPanelChip chip = { .label = ai_panel_safe_copy(self.allocator, label), .item = item };
 	session.chips.push(chip);
+	self.persist_dirty = true;
 }
 
 fn void AiPanel.remove_chip(&self, AiPanelSession* session, int index)
@@ -215,6 +217,7 @@ fn void AiPanel.remove_chip(&self, AiPanelSession* session, int index)
 	if (!session || index < 0 || index >= (int)session.chips.len()) return;
 	session.chips.get_ref((sz)index).destroy(self.allocator);
 	session.chips.remove_at((sz)index);
+	self.persist_dirty = true;
 }
 
 fn void ai_panel_free_proposal_list(List{AiProposal}* list, Allocator allocator)
@@ -248,6 +251,7 @@ fn int AiPanel.add_proposal(&self, int session_id, String title, AiProposal prop
 	self.selected_proposal = (int)self.proposals.len() - 1;
 	self.selected_file = 0;
 	self.show_diff = true;
+	self.persist_dirty = true;
 	return self.selected_proposal;
 }
 

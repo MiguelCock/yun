@@ -12,7 +12,7 @@ trigger a request, open the panel, or run a quick action.
 
 The AI settings live under **Settings → Integrations → AI** in clearly separated
 groups (`Agent (ACP)`, `Built-in model (optional)`, `Inline completion and
-limits`, `Context and permissions`) and are global-only (project
+limits`, `Context and permissions`, `Sessions`) and are global-only (project
 `.yun/config.json` values under `ai` are ignored with a warning). See
 [AI settings, trust, and the provider matrix](../ai.md) for the complete
 settings, provider, ACP, and security reference.
@@ -101,10 +101,25 @@ the focused editor card shrinks and recenters in the remaining workspace
 (combined with Connections/minimap reservations). Closing the panel restores the
 full focus layout; exiting focus mode restores the saved card rect/camera.
 
-The panel is in-memory for the app run: sessions, transcripts, prompt history,
-draft text, context chips, pending permissions, and proposals are not written to
-disk. Closing/reopening the panel or hiding it behind another overlay keeps them
-until the application exits.
+With `ai.persist_sessions` enabled (default), project sessions are saved to
+`.yun/ai-sessions.json` at most every 2 seconds while changing and on
+project close/switch/shutdown, then restored idle when the project reopens.
+Persisted data is versioned, atomic, bounded (2 MiB file, 16 sessions, existing
+transcript/entry caps, bounded history/chips/config metadata), redacted, and
+sanitized on both write and restore: transcript/tool text, prompts, errors,
+status, titles, history, and model/mode/variant options survive; secrets are
+redacted; chip contents, proposal raw file/diff contents, pending permissions,
+and attachment payloads are never persisted (restored chips keep metadata only
+and restored proposal metadata adds a note to regenerate the proposal). Restored
+sessions keep selection, scroll/pinned state, rename/title, history, usage, and
+ready/error context; interrupted streaming sessions show `Interrupted`, and
+sessions with missing agent/model metadata show a clear Error state and can be
+deleted. Disabling `ai.persist_sessions` skips writes and restores (leaving any
+existing file until Project Data reset). Project Data reset deletes `.yun` and
+clears live AI panel sessions; corrupt, oversized, or unsupported-version files
+fall back safely to an empty panel. Closing/reopening the panel or hiding it
+behind another overlay keeps in-memory state while the app runs (`draft` prompt
+text and pending permissions remain in-memory only).
 
 ## Slash commands and context menus
 
@@ -556,8 +571,14 @@ and its `test/ai_inline_test_*.c3` slices with `ai_inline_test_helpers.c3`,
 `test/ai_acp_test_failures.c3`, and `test/ai_acp_test_timeouts.c3`) with
 no network or real agents, including long-running prompt inactivity/deadline
 refresh, timeout/cancel isolation, inline/panel coexistence, shared-queue
-routing/overflow, AI_STOP clearing both, and settings teardown resetting both. `test/input_script_test_assets.c3` parses/
-validates the command/assert schema for `test/input/ai_panel.input`, while
+routing/overflow, AI_STOP clearing both, and settings teardown resetting both;
+`test/ai_panel_persist_test.c3` and `test/ai_panel_persist_app_test.c3` cover
+project session persistence round-trip, redaction/caps/corruption/version
+fallback, reopen/restore, project switch, reset, and the persistence setting.
+`test/input_script_test_assets.c3` parses/
+validates the command/assert schema for `test/input/ai_panel.input`,
+`test/ai_panel_persist_app_test.c3` validates
+`test/input/ai_panel_persist.input`, while
 `test/ai_inline_test_integration.c3`
 (`test_ai_inline_input_script_asset_parses`) parses/
 validates `test/input/ai_inline.input`; full isolated script playback is a
@@ -572,7 +593,9 @@ slash autocomplete, model/variant choosers, right-click selectors/context menus,
 inline rename, `/new`, delete, and close; it includes a deterministic fake ACP
 agent (`test/input/ai_panel_fixture/bin/fake-acp`) and snapshots semantic
 `ai_panel` fields (`slash_open`, `chooser_open`, `context_menu_open`,
-`renaming`, `model`, `variant`). `test/input/ai_inline.input` with
+`renaming`, `model`, `variant`). `test/input/ai_panel_persist.input` with
+`test/input/ai_panel_persist_fixture/` exercises restoring a persisted project
+session and its model/variant selectors. `test/input/ai_inline.input` with
 `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
 `ai_inline_fake_curl.sh` exercises explicit trigger/ghost/reject/Tab/word
 accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,

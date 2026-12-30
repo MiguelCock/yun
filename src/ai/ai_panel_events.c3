@@ -104,6 +104,7 @@ fn void ai_panel_handle_available_commands_event(AiPanel* panel, AiEvent* event)
 fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now_ms)
 {
 	if (!event) return;
+	self.persist_dirty = true;
 	if (event.kind == AiEventKind.INITIALIZED)
 	{
 		ai_panel_advance_agent_init(self, service, now_ms, event.request_id, event.generation);

@@ -74,8 +74,10 @@ the system `curl` executable is required for network access.
   environment-variable name for built-in chat/inline completion, separate from
   agents), **Inline completion and limits** (`ai.inline_completion`, debounce,
   inline/chat token limits; inline completion requires a valid built-in provider
-  and model id), and **Context and permissions** (open files, diagnostics,
-  imports — all off; auto-approve reads/writes/commands — all off).
+  and model id), **Context and permissions** (open files, diagnostics,
+  imports — all off; auto-approve reads/writes/commands — all off), and
+  **Sessions** (`ai.persist_sessions`, default `true`, saves sanitized project
+  sessions to `.yun/ai-sessions.json` and restores them on reopen).
   `ai.secret_env` is only an environment variable name, never a key value;
   API-key config keys are rejected with a warning and nothing is stored. Project
   `.yun/config.json` values under `ai` are ignored with a warning, project

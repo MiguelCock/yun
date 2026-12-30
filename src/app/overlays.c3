@@ -30,6 +30,7 @@ macro void @overlay_dispatch(s)
 						!s.app.suppress_workspace_save
 					);
 				}
+				ai_panel_persist_before_switch(&s.app, s.frame_now);
 				s.search.close();
 				s.symbols.close();
 				s.ui_mode = UiMode.MOVE;

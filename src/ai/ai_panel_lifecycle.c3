@@ -52,6 +52,8 @@ fn void AiPanel.init(&self, Allocator allocator)
 	self.slash_selected = 0;
 	self.slash_dismissed = false;
 	self.slash_dismissed_start = 0;
+	self.persist_dirty = false;
+	self.persist_last_ms = -1;
 }
 
 fn void AiPanel.close_popups(&self)
@@ -100,6 +102,7 @@ fn bool AiPanel.commit_rename_session(&self)
 		String safe = ai_panel_bounded_safe_copy(self.allocator, trimmed, 128);
 		if (session.title.len > 0) session.title.free(self.allocator);
 		session.title = safe;
+		self.persist_dirty = true;
 	}
 	self.cancel_rename();
 	return ok;
@@ -280,6 +283,7 @@ fn int AiPanel.new_session(&self, AiRuntimeConfig* config, AiPanelMode mode, Str
 	self.transcript_pinned = true;
 	self.slash_selected = 0;
 	self.slash_dismissed = false;
+	self.persist_dirty = true;
 	return self.selected_session;
 }
 
@@ -298,6 +302,7 @@ fn void AiPanel.select_session(&self, int index)
 		self.close_popups();
 		self.slash_selected = 0;
 		self.slash_dismissed = false;
+		self.persist_dirty = true;
 	}
 }
 
@@ -346,6 +351,7 @@ fn void AiPanel.remove_session(&self, int index)
 		self.slash_selected = 0;
 		self.slash_dismissed = false;
 	}
+	self.persist_dirty = true;
 	self.close_popups();
 }
 

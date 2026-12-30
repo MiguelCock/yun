@@ -223,4 +223,12 @@ const SettingSpec[] INTEGRATION_SPECS = {
 		.kind = SettingKind.BOOL,
 		.fallback = { .b = false },
 	},
+	{
+		.section = "ai",
+		.key = "persist_sessions",
+		.label = "Persist AI sessions",
+		.description = "Save sanitized AI panel sessions and transcripts to .yun/ai-sessions.json for this project. Global settings only.",
+		.kind = SettingKind.BOOL,
+		.fallback = { .b = true },
+	},
 };

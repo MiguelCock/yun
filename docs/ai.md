@@ -73,6 +73,10 @@ runs at startup or while AI is disabled.
 | `src/ai/ai_panel_events.c3` | Panel event matching/routing (`handle_event`) for HTTP/ACP events, session/config request lookup, config option/available command dispatch, session-ready/error handling, and tool/plan/usage updates. |
 | `src/ai/ai_panel_agent.c3` | ACP agent prompt/session lifecycle: immediate prompt send, session create/load startup, initialize completion advancing pending prompts, and validated agent prompt start. |
 | `src/ai/ai_panel_runtime.c3` | Panel runtime/session actions: service reconciliation, HTTP drop cancellation, idle/active event pumps, session stop-state reset, proposal/session delete/cancel/stop-all cleanup, and proposal-ready flags. |
+| `src/ai/ai_panel_persist_model.c3` | Versioned `.yun/ai-sessions.json` schema structs/constants and persisted caps. |
+| `src/ai/ai_panel_persist_build.c3` | Bounded/redacted persisted-state snapshot builder (metadata, transcripts, history, chips, config options, safe proposal metadata). |
+| `src/ai/ai_panel_persist_restore.c3` | Restore/clear logic enforcing session/entry/transcript/history caps, sanitizing untrusted file contents, interrupted/missing-agent states, and proposal metadata notes. |
+| `src/ai/ai_panel_persist_io.c3` | Atomic project session-file save/load, corrupt/version/oversized fallback, and on-disk size pruning. |
 | `src/ai/ai_panel_diff_model.c3` | Proposal/diff models, constants, lifecycle helpers, and safe path validation. |
 | `src/ai/ai_panel_diff_patch.c3` | Unified patch hunk parsing and application verification. |
 | `src/ai/ai_panel_diff.c3` | Line splitting/joining helpers, old/new edit application, LCS line diff computation, draft application, and proposal file construction. |
@@ -87,6 +91,7 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
 | `src/app/ai_panel_submit.c3` | Model/ACP text submission, prompt input send, quick prompt construction/action, retry last. |
 | `src/app/ai_panel_visual.c3` | Deterministic visual-suite scenario setup for the AI panel states (including the rich Markdown/ANSI/diff transcript state). |
+| `src/app/ai_panel_persist.c3` | App project persistence orchestration: throttled dirty saves, project open restore, project switch save/detach, shutdown save, and Project Data reset clearing. |
 | `src/app/ai_panel_input.c3` | Panel keyboard/mouse dispatch, modifier helpers, character drain, dock focus handling, permission shortcuts. |
 | `src/app/ai_panel_prompt_input.c3` | Prompt editing helpers, prompt key handling, inline session rename key handling. |
 | `src/app/ai_panel_context_menu.c3` | Clipboard helpers, prompt copy/paste, context-menu open/activate/key/mouse handling, right-click menu routing. |
@@ -632,8 +637,8 @@ avoid pinning model names that change frequently.
 AI settings live in the `ai` section of the global config
 (`<OS config dir>/yun/config.json`) and under **Settings → Integrations → AI**
 in groups `AI`, `Agent (ACP)`, `Built-in model (optional)`, `Inline completion
-and limits`, and `Context and permissions`. They are disabled by default and
-remain backward-compatible with configs that have no `ai` section.
+and limits`, `Context and permissions`, and `Sessions`. They are disabled by
+default and remain backward-compatible with configs that have no `ai` section.
 
 | key | type | default | notes |
 | --- | --- | --- | --- |
@@ -654,6 +659,7 @@ remain backward-compatible with configs that have no `ai` section.
 | `ai.auto_approve_reads` | bool | `false` | Global-only auto-approval; off by default. |
 | `ai.auto_approve_writes` | bool | `false` | Global-only auto-approval; off by default. |
 | `ai.auto_approve_commands` | bool | `false` | Global-only auto-approval; off by default. |
+| `ai.persist_sessions` | bool | `true` | Global-only; save sanitized panel sessions to `.yun/ai-sessions.json` per project and restore on reopen. |
 
 Trust and save rules:
 
@@ -938,8 +944,9 @@ accept/undo through isolated global config and PATH.
 `src/ai/ai_panel_*.c3` own the domain state/logic and `src/app/ai_panel*.c3`
 own UI/wiring. The panel is a right-docked overlay (`Shell.ai_panel`,
 `App.ai_panel`) using the shared `yun::ui` panel/control primitives and theme
-tokens. State persists in memory for the app run; transcripts/sessions are not
-persisted to disk. When AI is disabled, or when the panel is closed with no
+tokens. With `ai.persist_sessions` enabled (default), project sessions persist
+to `.yun/ai-sessions.json`; see [Project AI session persistence](#project-ai-session-persistence-614).
+When AI is disabled, or when the panel is closed with no
 active work, `ai_panel_pump_events` returns without pumping/draining or
 allocating; a closed panel still does not draw. If a closed panel has active
 work, events continue to be pumped/consumed in the background so the session
@@ -950,6 +957,45 @@ client drains idle ACP notifications (such as `config_option_update` and
 `session/set_config_option` request counts as active work. Toggling the panel
 while disabled shows a static setup hint and creates no session/service
 resources.
+
+### Project AI session persistence (#614)
+
+`ai.persist_sessions` is a global-only boolean (default `true`). When enabled,
+the AI panel saves a versioned (`version: "1"`) `.yun/ai-sessions.json` file in
+the project (atomic write through `ai-sessions.tmp` + rename) at most every 2
+seconds while dirty, on project close/switch, and on shutdown; Project Data
+reset deletes `.yun` and clears live panel sessions without re-saving. The file
+is loaded on project open before the panel is used; missing, corrupt, oversized
+(>2 MiB), or unsupported-version files fall back safely to no restored sessions.
+Disabled persistence skips both writes and restores and leaves any existing file
+until Project Data reset.
+
+Persisted per-session data is bounded and sanitized/redacted on both write and
+restore: local id, title, mode, agent/provider/model metadata, remote ACP
+session id, last prompt, quick-action metadata, status/error (including ACP
+failure context), usage/duration, bounded transcript entries (300 entries /
+32 KiB each / 512 KiB per session including tool text/diff fields, with rich
+Markdown/ANSI re-sanitized), prompt history (100 entries / 4 KiB each / 32 KiB
+per session), context chip metadata only (kind/path/lines; chip content is
+never persisted and restored chips have empty content), ACP model/mode/variant
+`config_options` metadata (redacted, bounded to 32 KiB/session and 32 values
+per option), and safe proposal metadata (title/status/file paths only—raw
+proposal old/new content, diffs, and file contents are not persisted). Secret
+patterns are redacted and control/HTML/ANSI/bidi display sanitization is applied
+before writing; restored fields are sanitized again defensively. The whole file
+is capped at 2 MiB; if needed, oldest non-selected sessions are pruned first,
+then oldest entries/history/config metadata, preserving the selected session.
+Saving with no sessions removes the project file.
+
+Restored sessions are idle (no active requests or processes), preserve order,
+selection, transcript scroll/pinned state, rename/title, history, chips
+metadata, usage, redacted error/transcript context, and config selectors.
+Sessions interrupted while streaming restore with status `Interrupted` and a
+transcript note; sessions lacking agent metadata on an ACP remote session show
+a clear Error state and can be removed; missing configured agent/model settings
+also mark restored sessions with an actionable Error while keeping transcripts
+available for cleanup. Persisted proposal metadata adds a transcript note that
+previous proposals were not restored and should be regenerated.
 
 ### Layout and body surface (#580)
 
@@ -1183,8 +1229,8 @@ for diagnostics/open respect `ai.context_diagnostics`/`ai.context_open_files`
 and notify when disabled; prompt building re-checks the resolved privacy flags
 and omits disallowed chips. Quick actions automatically add the focused card
 context (file, selection, language in prompt, imports, diagnostics, open cards)
-respecting the same flags. Context items are sent only with explicit requests
-and are not persisted.
+respecting the same flags. Context items are sent only with explicit requests;
+their contents are not persisted (session persistence keeps chip metadata only).
 
 ### Quick actions and edit proposals
 
@@ -1619,9 +1665,9 @@ Implemented by #591:
 
 Not implemented yet (remaining follow-ups):
 
-- Disk persistence of chat sessions/transcripts/proposals/prompt history (panel
-  state is in-memory for the app run); `AiStoredSession` metadata remains a
-  future hook.
+- Resume/external session attachment and `session/load` chooser UI are tracked
+  separately from local project session persistence; `AiStoredSession` metadata
+  remains a future hook for external discovery.
 - Automatic retry scheduling/backoff loop (the panel Retry button resends the
   last prompt; inline retries on later explicit trigger/edit; `AiHttpRetryState`
   backoff is exposed for hosts). HTTP transport uses the system curl binary;
@@ -1754,6 +1800,17 @@ Not implemented yet (remaining follow-ups):
   routing/generation validation including stale `INITIALIZED`, pending prompt/
   context clearing, idle no-work, ACP create/send/load/limit/disconnect failure
   cleanup, scoped cancel and queued event isolation.
+- `test/ai_panel_persist_test.c3` (#614): session persistence round-trip
+  (metadata, transcript entries/tool fields, history, chip metadata, config
+  options, usage/duration, error/status, scroll/pinned), redaction of tampered
+  and saved secrets, proposal metadata-only storage, corrupt/version/type
+  fallback, oversized-file rejection, cap enforcement and on-disk pruning,
+  interrupted and missing-agent restore states, and removal of the file when no
+  sessions remain.
+- `test/ai_panel_persist_app_test.c3` (#614): app-level throttled dirty tick,
+  reopen restore, project switch save/detach, Project Data reset clearing,
+  disabled setting behavior, and `test/input/ai_panel_persist.input` parse
+  coverage for restored-session assertions.
 - `test/ai_panel_app_test.c3` and its `test/ai_panel_app_test_*.c3` slices
   (#548/#591): app fake-HTTP model streaming
   sanitization/usage/retry; overlapping model request rejection; event-queue
@@ -1785,6 +1842,11 @@ Not implemented yet (remaining follow-ups):
   `ai_active_session`, `ai_entries`, `ai_streaming`, `ai_permissions`,
   `ai_proposals`, `ai_diff`, and #580 `ai_slash_open`, `ai_chooser_open`,
   `ai_context_menu_open`, `ai_renaming`, `ai_model`, `ai_variant`).
+  `test/ai_panel_persist_app_test.c3` parses
+  `test/input/ai_panel_persist.input` and its
+  `test/input/ai_panel_persist_fixture/` restored project session file
+  (`ai-sessions.json`), validating restored session count, entries, model, and
+  variant assertions/snapshot.
 - `test/ai_inline_test_integration.c3` (#547):
   `test_ai_inline_input_script_asset_parses`
   parses `test/input/ai_inline.input` and validates its ghost state keys; these
@@ -1797,7 +1859,10 @@ Not implemented yet (remaining follow-ups):
   `docs/guide/ai.md` and the script headers. The #580 fixture advertises
   `configOptions` (model/effort/mode), `available_commands_update`, and
   `session/set_config_option` responses so the extended script covers Agent
-  config selectors/choosers and slash/context menus end to end.
+  config selectors/choosers and slash/context menus end to end. The #614
+  fixture (`test/input/ai_panel_persist_fixture/`) seeds
+  `.yun/ai-sessions.json` and `test/input/ai_panel_persist.input` asserts the
+  restored session opens with its transcript and model/variant selectors.
 - `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592): asserts 70
   visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`, and

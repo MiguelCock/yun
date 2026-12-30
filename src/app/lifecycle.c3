@@ -214,6 +214,7 @@ fn int finish_session(Shell* s)
 	if (s.project.focus_card >= 0) s.project.end_focus(&s.canvas);
 	if (s.project_open && !s.app.suppress_workspace_save)
 	{
+		(void)ai_panel_persist_save_now(&s.app, s.frame_now);
 		(void)recovery::checkpoint(&s.project, &s.canvas, &s.console_manager);
 		if (s.visual_dir.len == 0 && s.matrix_dir.len == 0 && !s.input_script_mode
 			&& s.import_index.cache_dirty) s.import_index.save_cache(

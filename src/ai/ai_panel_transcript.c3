@@ -19,6 +19,7 @@ fn void AiPanel.clear_transcript_session(&self, int index)
 	session.sanitizer_kind = AiPanelEntryKind.ASSISTANT;
 	self.transcript_scroll = 0.0f;
 	self.transcript_pinned = true;
+	self.persist_dirty = true;
 }
 
 fn String ai_panel_bounded_copy(Allocator allocator, String text, usz max_bytes)
@@ -251,6 +252,7 @@ fn void AiPanel.add_error(&self, int session_index, String text)
 	self.set_session_status(session_index, "Error");
 	(void)ai_panel_session_add_entry(self.allocator, session, AiPanelEntryKind.ERROR, shown);
 	if (hint.len > 0) shown.free(self.allocator);
+	self.persist_dirty = true;
 }
 
 fn void AiPanel.set_session_status(&self, int session_index, String text)
@@ -258,6 +260,7 @@ fn void AiPanel.set_session_status(&self, int session_index, String text)
 	AiPanelSession* session = self.session_at(session_index);
 	if (!session) return;
 	ai_panel_safe_set(&session.status, self.allocator, text);
+	self.persist_dirty = true;
 }
 
 fn void AiPanel.clear_session_status(&self, int session_index)
@@ -266,6 +269,7 @@ fn void AiPanel.clear_session_status(&self, int session_index)
 	if (!session) return;
 	ai_str_clear(&session.status, self.allocator);
 	ai_str_clear(&session.error, self.allocator);
+	self.persist_dirty = true;
 }
 
 fn bool ai_panel_session_active_work(AiPanelSession* session)

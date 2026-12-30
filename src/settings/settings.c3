@@ -83,7 +83,7 @@ fn bool Settings.has_section_change(&self, String section)
 {
 	if (section.compare_to("ai") == 0)
 	{
-		for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS; i++)
+		for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_PERSIST_SESSIONS; i++)
 		{
 			if (self.changed[i]) return true;
 		}
@@ -103,7 +103,7 @@ fn bool Settings.consume_section_change(&self, String section)
 	bool changed = false;
 	if (section.compare_to("ai") == 0)
 	{
-		for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS; i++)
+		for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_PERSIST_SESSIONS; i++)
 		{
 			if (!self.changed[i]) continue;
 			changed = true;

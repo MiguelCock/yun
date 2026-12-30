@@ -66,6 +66,7 @@ fn bool ai_panel_submit_text(
 	session.prompt_start_ms = now * 1000.0;
 	ai::ai_str_clear(&session.error, panel.allocator);
 	ai::ai_str_clear(&session.status, panel.allocator);
+	panel.persist_dirty = true;
 	sz history_entries = session.entries.len();
 	(void)ai::ai_panel_session_add_entry(panel.allocator, session, ai::AiPanelEntryKind.USER, prompt_text);
 	(void)panel.add_history(session, prompt_text);
