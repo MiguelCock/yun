@@ -284,6 +284,9 @@ fn void test_ai_panel_appearance_style_helpers_and_layout_scale()
 		assert(yun::ai_panel_opacity() == 0.5f);
 		assert(yun::ai_panel_width_setting() == 480.0f);
 		assert(yun::ai_panel_alpha_color({ 10, 20, 30, 200 })[3] == 100);
+		ui::PanelStyle panel_style = yun::ai_panel_panel_style();
+		assert((int)panel_style.fill[3] == 255);
+		assert((int)panel_style.header_bg[3] == 255);
 		yun::ai_panel_style_apply(null);
 		assert(yun::ai_panel_style_scale() == 1.0f);
 		assert(yun::ai_panel_opacity() == 0.92f);

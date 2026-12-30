@@ -232,6 +232,7 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	if (!diff_mode)
 	{
 		ai_panel_draw_prompt(app, layout, font, session, enabled);
+		ai_panel_draw_selectors(app, layout, font, session, enabled);
 		float button_size = (float)ai_panel_tpx(11);
 		ai_draw_button(font, layout.send_button, "Send", enabled && session != null && !busy, false, button_size);
 		ai_draw_button(font, layout.stop_button, "Stop", enabled && session != null, false, button_size);

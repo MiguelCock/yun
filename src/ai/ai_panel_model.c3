@@ -52,6 +52,12 @@ enum AiPanelChooserKind : int
 	RESUME,
 }
 
+struct AiPanelTextPos
+{
+	int line;
+	usz offset;
+}
+
 enum AiPanelEntryKind : int
 {
 	USER,
@@ -164,6 +170,12 @@ struct AiPanel
 	usz anchor;
 	float transcript_scroll;
 	bool transcript_pinned;
+	bool transcript_selecting;
+	bool transcript_selection_dragging;
+	bool transcript_has_selection;
+	AiPanelTextPos transcript_sel_anchor;
+	AiPanelTextPos transcript_sel_focus;
+	ulong transcript_selection_hash;
 	float prompt_scroll;
 	int history_cursor;
 	String history_draft;

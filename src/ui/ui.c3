@@ -5,10 +5,11 @@ import std::io::file;
 import std::math;
 import yun::fonts;
 
-const int BASE_SIZE          = 16;
-const int ROUNDED_SEGMENTS   = 4;
-const int MAX_UI_FONT_CACHE  = 64;
-const String UI_BUNDLED_FONT = "assets/fonts/JetBrainsMono-Regular.ttf";
+const int BASE_SIZE               = 16;
+const int ROUNDED_SEGMENTS        = 4;
+const int MAX_UI_FONT_CACHE       = 64;
+const String UI_BUNDLED_FONT      = "assets/fonts/JetBrainsMono-Regular.ttf";
+const String UI_BUNDLED_BOLD_FONT = "assets/fonts/JetBrainsMono-Bold.ttf";
 
 fn RLFont load_font_with_supported_glyphs(ZString path, int px)
 {
@@ -25,6 +26,7 @@ struct UiFontCacheEntry
 {
 	RLFont font;
 	int px;
+	bool bold;
 }
 
 RLFont g_font;
@@ -68,50 +70,73 @@ fn void configure_fonts(fonts::Fonts* source, String family)
 	g_ui_font_cache_active = true;
 }
 
-fn RLFont load_cached_font(int px)
+fn RLFont load_bundled_font_asset(bool bold, int px)
+{
+	if (bold)
+	{
+		if (file::exists(UI_BUNDLED_BOLD_FONT)) return load_font_with_supported_glyphs(UI_BUNDLED_BOLD_FONT, px);
+		@pool()
+		{
+			String exe    = rl::get_application_directory().str_view();
+			String joined = string::format(tmem, "%s%s", exe, UI_BUNDLED_BOLD_FONT);
+			if (file::exists(joined)) return load_font_with_supported_glyphs(joined.zstr_tcopy(), px);
+		};
+		return load_font_with_supported_glyphs(UI_BUNDLED_BOLD_FONT, px);
+	}
+	if (file::exists(UI_BUNDLED_FONT)) return load_font_with_supported_glyphs(UI_BUNDLED_FONT, px);
+	@pool()
+	{
+		String exe    = rl::get_application_directory().str_view();
+		String joined = string::format(tmem, "%s%s", exe, UI_BUNDLED_FONT);
+		if (file::exists(joined)) return load_font_with_supported_glyphs(joined.zstr_tcopy(), px);
+	};
+	return load_font_with_supported_glyphs(UI_BUNDLED_FONT, px);
+}
+
+fn RLFont load_cached_font_weight(int px, bool bold)
 {
 	for (int i = 0; i < g_ui_font_cache_count; i++)
 	{
-		if (g_ui_font_cache[i].px == px) return g_ui_font_cache[i].font;
+		if (g_ui_font_cache[i].px == px && g_ui_font_cache[i].bold == bold) return g_ui_font_cache[i].font;
 	}
 	if (g_ui_font_cache_count >= MAX_UI_FONT_CACHE) clear_font_cache();
 	RLFont font   = { };
 	String family = (String)g_ui_font_family[0:g_ui_font_family_len];
 	String path   = "";
-	if (g_ui_font_source != null && family.len > 0 && family.compare_to("JetBrains Mono") != 0)
+	bool bundled  = family.len == 0 || family.compare_to("JetBrains Mono") == 0;
+	if (g_ui_font_source != null && !bundled)
 	{
 		path = g_ui_font_source.path_for(family);
 	}
-	if (path.len > 0 && file::exists(path))
+	if (bold && bundled)
 	{
-		@pool()
-		{
-			ZString zpath = path.zstr_tcopy();
-			font = load_font_with_supported_glyphs(zpath, px);
-		};
+		font = load_bundled_font_asset(true, px);
+		if (font.texture.id == 0) bold = false;
 	}
-	else
+	if (font.texture.id == 0)
 	{
-		if (file::exists(UI_BUNDLED_FONT))
-		{
-			font = load_font_with_supported_glyphs(UI_BUNDLED_FONT, px);
-		}
-		else
+		if (path.len > 0 && file::exists(path))
 		{
 			@pool()
 			{
-				String exe    = rl::get_application_directory().str_view();
-				String joined = string::format(tmem, "%s%s", exe, UI_BUNDLED_FONT);
-				font = file::exists(joined)
-					? load_font_with_supported_glyphs(joined.zstr_tcopy(), px)
-					: load_font_with_supported_glyphs(UI_BUNDLED_FONT, px);
+				ZString zpath = path.zstr_tcopy();
+				font = load_font_with_supported_glyphs(zpath, px);
 			};
+		}
+		else
+		{
+			font = load_bundled_font_asset(false, px);
 		}
 	}
 	if (font.texture.id > 0) font.texture.set_filter(RLTextureFilter.POINT);
-	g_ui_font_cache[g_ui_font_cache_count] = { .font = font, .px = px };
+	g_ui_font_cache[g_ui_font_cache_count] = { .font = font, .px = px, .bold = bold };
 	g_ui_font_cache_count++;
 	return font;
+}
+
+fn RLFont load_cached_font(int px)
+{
+	return load_cached_font_weight(px, false);
 }
 
 fn int physical_text_px(float size)
@@ -132,27 +157,67 @@ fn bool is_ui_font(RLFont font)
 	return g_font.texture.id > 0 && font.texture.id == g_font.texture.id;
 }
 
-fn void text_draw_ex(RLFont font, ZString text, RLVector2 position, float size, float rotation, RLColor color)
+fn void text_draw_ex_weight(
+	RLFont font,
+	ZString text,
+	RLVector2 position,
+	float size,
+	float rotation,
+	RLColor color,
+	bool bold
+)
 {
 	if (!text) return;
 	if (g_ui_font_cache_active && size > 0.0f && is_ui_font(font))
 	{
-		int px = physical_text_px(size);
-		rl::draw_text_ex(load_cached_font(px), text, position, (float)px / g_render_scale, rotation, color);
+		int px           = physical_text_px(size);
+		RLFont draw_font = load_cached_font_weight(px, bold);
+		rl::draw_text_ex(draw_font, text, position, (float)px / g_render_scale, rotation, color);
 		return;
 	}
 	rl::draw_text_ex(font, text, position, size, rotation, color);
 }
 
-fn RLVector2 measure_text_ex(RLFont font, ZString text, float size, float spacing)
+fn void text_draw_ex(RLFont font, ZString text, RLVector2 position, float size, float rotation, RLColor color)
+{
+	text_draw_ex_weight(font, text, position, size, rotation, color, false);
+}
+
+fn void text_draw_bold(RLFont font, String text, float x, float y, float size, RLColor color)
+{
+	if (text.len == 0) return;
+	@pool()
+	{
+		text_draw_ex_weight(font, text.zstr_tcopy(), { x, y }, size, 0.0f, color, true);
+	};
+}
+
+fn RLVector2 measure_text_ex_weight(RLFont font, ZString text, float size, float spacing, bool bold)
 {
 	if (!text) return { 0.0f, 0.0f };
 	if (g_ui_font_cache_active && size > 0.0f && is_ui_font(font))
 	{
-		int px = physical_text_px(size);
-		return rl::measure_text_ex(load_cached_font(px), text, (float)px / g_render_scale, spacing);
+		int px           = physical_text_px(size);
+		RLFont draw_font = load_cached_font_weight(px, bold);
+		return rl::measure_text_ex(draw_font, text, (float)px / g_render_scale, spacing);
 	}
 	return rl::measure_text_ex(font, text, size, spacing);
+}
+
+fn RLVector2 measure_text_ex(RLFont font, ZString text, float size, float spacing)
+{
+	return measure_text_ex_weight(font, text, size, spacing, false);
+}
+
+fn float measure_text_bold(RLFont font, String text, float size)
+{
+	if (text.len == 0) return 0.0f;
+	float width = 0.0f;
+	@pool()
+	{
+		width = measure_text_ex_weight(font, text.zstr_tcopy(), size, 0.0f, true)[0];
+	};
+	return width;
 }
 
 fn void reset()

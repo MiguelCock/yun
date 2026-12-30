@@ -24,6 +24,12 @@ fn void AiPanel.init(&self, Allocator allocator)
 	self.anchor = 0;
 	self.transcript_scroll = 0.0f;
 	self.transcript_pinned = true;
+	self.transcript_selecting = false;
+	self.transcript_selection_dragging = false;
+	self.transcript_has_selection = false;
+	self.transcript_sel_anchor = { .line = 0, .offset = 0 };
+	self.transcript_sel_focus = { .line = 0, .offset = 0 };
+	self.transcript_selection_hash = 0;
 	self.prompt_scroll = 0.0f;
 	self.history_cursor = -1;
 	self.history_draft = "";
@@ -185,6 +191,7 @@ fn void AiPanel.close(&self)
 	self.focused = false;
 	self.show_diff = false;
 	self.prompt_drag = false;
+	self.clear_transcript_selection();
 	self.close_popups();
 }
 
@@ -204,6 +211,7 @@ fn void AiPanel.leave_focus(&self)
 {
 	self.focused = false;
 	self.prompt_drag = false;
+	self.clear_transcript_selection();
 	self.close_popups();
 }
 
@@ -313,6 +321,7 @@ fn int AiPanel.new_session(&self, AiRuntimeConfig* config, AiPanelMode mode, Str
 	self.selected_file = 0;
 	self.transcript_scroll = 0.0f;
 	self.transcript_pinned = true;
+	self.clear_transcript_selection();
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
 	self.slash_dismissed = false;
@@ -328,6 +337,7 @@ fn void AiPanel.select_session(&self, int index)
 		self.selected_session = index;
 		self.transcript_scroll = 0.0f;
 		self.transcript_pinned = true;
+		self.clear_transcript_selection();
 		self.history_cursor = -1;
 		self.show_diff = false;
 		self.selected_file = 0;
@@ -378,6 +388,7 @@ fn void AiPanel.remove_session(&self, int index)
 	{
 		self.transcript_scroll = 0.0f;
 		self.transcript_pinned = true;
+		self.clear_transcript_selection();
 		self.history_cursor = -1;
 		self.show_diff = false;
 		self.selected_file = 0;

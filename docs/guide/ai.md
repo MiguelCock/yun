@@ -78,16 +78,19 @@ right-docked Connections panel (and opening Connections closes the AI panel).
 It follows the theme surface tokens and appearance settings under
 **Settings → Integrations → AI → Panel appearance**:
 `ai.panel_font_size` (default `13`, range 9–20), `ai.panel_opacity` (default
-`0.92`, range 0.35–1.0; applies to panel/header/body/control and skin surfaces
-so the canvas shows through), and `ai.panel_width` (default `392`, range
-280–640). The header has the title (`AGENTS`), Diff and close controls; the
-selector area shows Agent and session Mode on the first row and Model and
-Effort/Variant on the second row in agent threads (Built-in threads show
-Provider/Model instead), followed by tabs, context chips, and a themed chat body
-surface. The `+` button opens a **New thread** chooser listing ACP agents
-(configured OpenCode first, with PATH availability noted) and, when configured,
-the Built-in model. `Send`, `Stop`, and `Retry` sit inline inside the prompt box
-at the bottom-right without overlapping wrapped prompt text. Thought, tool,
+`0.92`, range 0.35–1.0; applies to internal controls and component surfaces
+such as the prompt, selector pills, tabs, chips, buttons, popups, and
+permission cards while the panel, header, transcript body, and skin backgrounds
+stay opaque), and `ai.panel_width` (default `392`, range 280–640). The header
+has the title (`AGENTS`), Diff and close controls, followed by tabs, context
+chips, and a themed chat body surface. The selector controls sit inside the
+prompt box: Agent and session Mode on the first row and Model and Effort/Variant
+on the second row in agent threads (Built-in threads show Provider and Model
+instead), above the prompt's inline actions. The `+` button opens a **New
+thread** chooser listing ACP agents (configured OpenCode first, with PATH
+availability noted) and, when configured, the Built-in model. `Send`, `Stop`,
+and `Retry` sit inline inside the prompt box at the bottom-right without
+overlapping wrapped prompt text. Thought, tool,
 plan, and status activity collapses by default into compact summary rows
 (including active streaming activity); click a summary/header, use the
 transcript context-menu **Toggle activity details**, or press `Ctrl+Shift+R` to
@@ -188,9 +191,9 @@ Right-click inside the panel works even while unfocused and focuses the panel:
   session (cancels only that session's active HTTP/ACP work, clears its pending
   permissions, removes its proposals, and selects the nearest remaining tab
   safely), Clear transcript, Close panel.
-- **Transcript/diff body menu**: Copy transcript, Copy last message, Retry,
-  Stop, Clear transcript, Scroll to top, Scroll to bottom, Toggle activity
-  details.
+- **Transcript/diff body menu**: Copy selection, Copy transcript, Copy last
+  message, Retry, Stop, Clear transcript, Scroll to top, Scroll to bottom,
+  Toggle activity details.
 - **Prompt menu**: Cut, Copy, Paste (sanitized UTF-8 at caret/selection,
   bounded to 16 KiB), Select all, Clear prompt, Add context items.
 - **Selector right-click/left-click**: opens a chooser popup for ACP
@@ -200,6 +203,14 @@ Right-click inside the panel works even while unfocused and focuses the panel:
   PageUp/PageDown/Home/End to navigate, Enter to apply, Esc to close; mouse
   hover/click/wheel and a scrollbar/count are supported. The current option is
   highlighted; selector clicks no longer cycle one-by-one.
+
+Drag across rendered transcript text to select it; the selected range stays
+highlighted while scrolling (clipped to the body), copies with `Ctrl+C` when the
+prompt has no selection, and is available through the transcript menu's **Copy
+selection** action. A plain click on a collapsed activity summary still toggles
+it instead of selecting. Selection clears on session switch, transcript content
+or layout changes, clicking the prompt, or pressing `Esc` (the first `Esc` clears
+selection while keeping panel focus).
 
 Menus and popups are modal while open (click outside or Esc closes them without
 affecting unrelated panel state); closing/hiding the panel clears them. Clipboard
@@ -250,8 +261,9 @@ usage, and active request.
   Session creation/loading and explicit-session prompts are driven through the
   `AiService`/`AcpClient` foundation.
 - **Selectors**: there is no separate Agent/Model mode toggle. Agent threads show
-  **Agent** and **Mode** on the first selector row and **Model** and
-  **Effort/Variant** on the second row when the ACP session advertises them
+  **Agent** and **Mode** on the first selector row inside the prompt box and
+  **Model** and **Effort/Variant** on the second row when the ACP session
+  advertises them
   (for example OpenCode's `model`, `mode`, and `effort` `configOptions` such as
   `opencode-go/deepseek-v4.1-flash` with `build`/`plan` and `high`). Built-in
   threads show **Provider** and **Model** from `app.ai.registry`/
@@ -549,9 +561,10 @@ Model/agent output is treated as untrusted display data and is never executed:
   and CSI parameters), preserves only validated SGR, and finalized entries are
   re-sanitized. Raw assistant text used only for proposal parsing is
   control-sanitized without stripping code/HTML characters needed for valid
-  files. Copy transcript/copy last message strips ANSI to readable plain text.
-  Styled spans wrap within the panel preserving their formatting, and scrolling
-  clips by line height.
+  files. Copy selection copies the selected visible text; copy transcript/copy
+  last message strip ANSI to readable plain text. Styled spans wrap within the
+  panel preserving their formatting, rich bold spans use the bundled bold face,
+  and scrolling clips by line height.
 - Secret redaction (`ai_redact_text` / service secret redaction) is applied to
   transcript entries, tool metadata, errors, status, usage cost strings, and
   prompts/status; secret values are never logged or stored in config. Tool
@@ -656,6 +669,8 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 `ai-focus-resize`, `ai-model-picker`, and `ai-rich-transcript` cover inline
 ghost text, streaming chat, a permission card, multi-file diff preview, slash
 autocomplete, panel context menus, the focus-mode panel inset, the searchable
-model chooser, and rich Markdown/ANSI code/diff transcript formatting (71 total
-visual states, including the update notice and `ai-resume-chooser`). The
+model chooser, rich Markdown/ANSI code/diff transcript formatting, and selected
+transcript text (72 total visual states, including the update notice,
+`ai-resume-chooser`, and `ai-transcript-selection`). Rich bold spans use the
+bundled JetBrains Mono Bold face instead of a drawn offset copy. The
 deterministic fake ACP reply also includes Markdown and SGR output.

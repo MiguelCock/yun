@@ -91,7 +91,7 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel.c3` | App orchestration: context building/privacy checks, event pump, close, panel toggle/new-session/stop/quick commands, visual reset. |
 | `src/app/ai_panel_resume.c3` | ACP session resume by id/recent chooser, local/cross-project resolution, pending project-switch handoff, conflict/active checks, capability validation, connection status, and reuse of an already connected session. |
 | `src/app/ai_panel_catalog.c3` | App catalog recording/query helpers (session metadata, other-project chooser entries), pending resume cancellation, and deferred project-switch open handoff. |
-| `src/app/ai_panel_style.c3` | Panel appearance global style/opacity helpers for `panel_font_size`, `panel_opacity`, and `panel_width`, plus translucent surface color helpers. |
+| `src/app/ai_panel_style.c3` | Panel appearance global style helpers for `panel_font_size`, `panel_opacity`, and `panel_width`, plus component-surface alpha helpers; panel backgrounds stay opaque. |
 | `src/app/ai_panel_collapse.c3` | Collapsed activity summary hit-testing/toggle helpers for transcript entry headers. |
 | `src/app/ai_panel_mode.c3` | Rebindable `AI_CYCLE_MODE` ACP mode cycling through advertised `mode` values (`session/set_config_option`). |
 | `src/app/ai_panel_proposals.c3` | Proposal card resolution/build/process, shared card text replacement/apply/reject/undo transactions. |
@@ -107,7 +107,7 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_chooser_actions.c3` | Selector changes, ACP model/mode/variant updates via `session/set_config_option`, agent session reset, and chooser open/apply actions. |
 | `src/app/ai_panel_chooser_options.c3` | ACP config option lookup, built-in model readiness, and new-thread/agent/provider/model/config/context chooser option enumeration/filtering/current index. |
 | `src/app/ai_panel_chips.c3` | Context chip add functions (file/selection/diagnostics/open). |
-| `src/app/ai_panel_draw.c3` | Panel drawing: selector labels, button/chip draw helpers, header/tabs/chips, main draw orchestration, screen hit test. |
+| `src/app/ai_panel_draw.c3` | Panel drawing: selector labels/buttons inside the prompt, button/chip draw helpers, header/tabs/chips, main draw orchestration, screen hit test. |
 | `src/app/ai_panel_draw_layout.c3` | Compact panel layout: width/height constants, `AiPanelLayout`/`AiLineSpan`/`AiDisplayLine` types, wrap/char-width helpers, panel rect/inset/status visibility, and full panel layout geometry. |
 | `src/app/ai_panel_draw_geometry.c3` | Widget/popup geometry helpers: tab/chip/diff-file rects, context-menu rect/row, chooser visible rows/scroll/filter/rect/row, and slash popup/row rects. |
 | `src/app/ai_panel_draw_popups.c3` | Slash builtin metadata/matching/visibility and context-menu menu spec/selection navigation. |
@@ -116,7 +116,8 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_rich_markdown.c3` | Rich inline Markdown parser/emitter and block marker helpers (fenced code, headings, thematic breaks, blockquotes, list markers, trimming). |
 | `src/app/ai_panel_rich_blocks.c3` | Rich code-block placement/emission with syntax highlighting and diff line styling, and the rich block text builder. |
 | `src/app/ai_panel_rich_transcript.c3` | Rich entry/transcript assembly (roles, labels, attachments, diff lines, truncation marker), display-line cleanup, and wrapped plain display lines. |
-| `src/app/ai_panel_view_body.c3` | Panel body surface, empty/disabled/setup hints, and transcript scrolling/rendering/scrollbar. |
+| `src/app/ai_panel_selection.c3` | Transcript selection geometry/hash sync, mouse drag/selection updates, selected-span highlight rendering, selected-text copy, and phrase-selection test helpers. |
+| `src/app/ai_panel_view_body.c3` | Panel body surface, empty/disabled/setup hints, and transcript scrolling/rendering/scrollbar/selection highlight. |
 | `src/app/ai_panel_view_approval.c3` | Permission approval card and proposal diff preview rendering/actions. |
 | `src/app/ai_panel_view_prompt.c3` | Prompt wrapping/offset/hit-testing/selection/caret rendering and footer/status/button rendering. |
 | `src/app/ai_panel_view_popups.c3` | Chooser title and chooser/context-menu/slash popup rendering plus popup draw dispatch. |
@@ -667,7 +668,7 @@ default and remain backward-compatible with configs that have no `ai` section.
 | `ai.auto_approve_commands` | bool | `false` | Global-only auto-approval; off by default. |
 | `ai.persist_sessions` | bool | `true` | Global-only; save sanitized panel sessions to `.yun/ai-sessions.json` per project and restore on reopen, and maintain the global recent-session metadata catalog. |
 | `ai.panel_font_size` | int | `13` | Global-only; 9–20 base font size scaling panel transcript, controls, popups, and row geometry. |
-| `ai.panel_opacity` | float | `0.92` | Global-only; 0.35–1.0 opacity applied to panel/header/body/control fills and skin panel surfaces. |
+| `ai.panel_opacity` | float | `0.92` | Global-only; 0.35–1.0 opacity applied to internal component/control fills only; panel/header/body/skin backgrounds stay opaque. |
 | `ai.panel_width` | int | `392` | Global-only; 280–640 logical-pixel preferred dock width before screen limits. |
 
 Trust and save rules:
@@ -937,7 +938,8 @@ states are unchanged); the #548 panel states follow at indices 54-56, #580 adds
 and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, `update-notice`
-at index 69, and #615 `ai-resume-chooser` at index 70 for 71 states total.
+at index 69, #615 `ai-resume-chooser` at index 70, and the AI panel UX
+follow-up `ai-transcript-selection` at index 71 for 72 states total.
 `test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
 skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
@@ -1067,29 +1069,35 @@ discovery source.
 
 The compact layout removes the duplicate header `+` (keeping the tab-row `+`,
 which opens the New thread chooser), uses 4 px outer padding/2 px section gaps,
-a 28 px header titled `AGENTS`, two 24 px selector rows, 26 px tabs, 40 px
-chips, an 88 px prompt with its bottom action row inside the prompt box
-(text wraps above the action row), 150 px permission card, 28 px diff footer,
-and an 18 px status row only when status/loading/usage/disabled text exists
-(empty status rows collapse, and idle Agent/Model description hints are not
-drawn). `Send`/`Stop`/`Retry` sit inline at the prompt's bottom-right and do
-not overlap wrapped text. Panel appearance settings scale this geometry and
-typography, set opacity across panel/header/body/control and skin surfaces,
-and choose dock width; overlays draw above the still-open panel and release
-only focus/transient popups. Agent threads show
-Agent + Mode on the first selector row and Model + Effort/Variant on the second
-when advertised (for example `Agent: OpenCode`, `Mode: build`,
-`Model: opencode-go/deepseek-v4.1-flash`, `Effort: high`); Built-in model
-threads show Provider and Model. There is no Agent/Model mode toggle in the
-header. Selector labels are sanitized/redacted and elided at narrow widths while
-hitboxes match the drawn rects at 280 and 392 px widths and all themes.
+a 28 px header titled `AGENTS`, 26 px tabs, 40 px chips, an 88 px prompt area
+plus two 24 px selector rows inside the prompt box (text wraps above the
+selectors and action row), 150 px permission card, 28 px diff footer, and an
+18 px status row only when status/loading/usage/disabled text exists (empty
+status rows collapse, and idle Agent/Model description hints are not drawn).
+`Send`/`Stop`/`Retry` sit inline at the prompt's bottom-right and do not overlap
+wrapped text. Panel appearance settings scale this geometry and typography,
+apply `ai.panel_opacity` to internal control/component fills only while
+panel/header/body/skin backgrounds remain opaque, and choose dock width;
+overlays draw above the still-open panel and release only focus/transient
+popups. Agent threads show Agent + Mode on the first selector row and Model +
+Effort/Variant on the second inside the prompt when advertised (for example
+`Agent: OpenCode`, `Mode: build`, `Model: opencode-go/deepseek-v4.1-flash`,
+`Effort: high`); Built-in model threads show Provider and Model. There is no
+Agent/Model mode toggle in the header. Selector labels are sanitized/redacted
+and elided at narrow widths while hitboxes match the drawn rects at 280 and 392
+px widths and all themes.
 
 Transcript, diff preview, and empty/disabled chat bodies share a theme-aware
 `panel_bg_alt` surface with a separator border clipped to the body; transcript
 and diff content use scissored interiors and scrollbars, and empty-state hints
 wrap/elide inside the body instead of overflowing. Focus rings, permission
 card footers, diff footers, tab/chip hitboxes, prompt wrapping/selection/caret,
-and scrollbar tracks use the same layout rects for draw and input.
+and scrollbar tracks use the same layout rects for draw and input. Rich bold
+spans/headings draw once with the bundled JetBrains Mono Bold face through the
+weight-aware cached UI fonts. Transcript text can be drag-selected and
+highlighted against the rendered span geometry; `Ctrl+C`, the transcript
+`Copy selection` menu action, `Esc`, prompt clicks, session switches, and
+content/layout changes share the selection state.
 
 ### ACP model, variant, and config options (#580)
 
@@ -1166,9 +1174,11 @@ focuses the panel and consumes the event):
   finalizes streaming, removes that session's proposals, adjusts the active tab
   and tab scroll safely), `Clear transcript` (bounded entries/raw response/
   sanitizer reset), and `Close panel`.
-- **Transcript/diff body**: `Copy transcript` (labeled bounded text) and
-  `Copy last message` (latest user/assistant/fallback entry, or its text only),
-  `Retry`, `Stop`, `Clear transcript`, `Scroll to top`, `Scroll to bottom`.
+- **Transcript/diff body**: `Copy selection` (drag-selected transcript text,
+  enabled when a selection exists), `Copy transcript` (labeled bounded text),
+  and `Copy last message` (latest user/assistant/fallback entry, or its text
+  only), `Retry`, `Stop`, `Clear transcript`, `Scroll to top`, `Scroll to
+  bottom`, and `Toggle activity details`.
 - **Prompt**: `Cut`, `Copy`, `Paste` (sanitized UTF-8 paste at selection/caret,
   bounded to 16 KiB), `Select all`, `Clear prompt`, and `Add context items`
   (chooser for focused file, selection, diagnostics, or other open files using
@@ -1448,7 +1458,10 @@ colored diff add/remove/hunk styling for diff/patch fences), and validated ANSI
 spans over a theme-token panel surface with contrast adjustment, bounded
 wrapping that preserves span styles, per-line heights/pixel clipping, scrollbar
 and 4000-line/48,000-span caps; incomplete streaming fences render gracefully as
-code. Copy transcript/copy last message strips ANSI SGR to readable plain text.
+code. Rich bold spans use the bundled JetBrains Mono Bold face through the
+weight-aware cached UI fonts instead of an offset second draw. Copy selection
+extracts the selected rendered text; copy transcript/copy last message strips
+ANSI SGR to readable plain text.
 Transcript rendering allocates layout/owned strings from the frame temporary
 allocator and frees them after drawing; tool diffs bound rendered entries and
 text fields. Tool/entry fields, permission fields/options/locations,
@@ -1687,7 +1700,7 @@ Implemented by #580:
 - Context menus/choosers/rename: right-click session tab, transcript/diff body,
   prompt, and selectors even when unfocused; inline session rename; safe session
   delete cancelling that session's work and removing its permissions/proposals;
-  transcript copy/copy-last/retry/stop/clear/scroll; prompt cut/copy/paste
+  transcript copy-selection/copy/copy-last/retry/stop/clear/scroll; prompt cut/copy/paste
   (UTF-8 sanitized/bounded)/select-all/clear/add-context; selector chooser lists
   and deterministic clipboard fallback.
 - Focused-editor panel inset: `focus_layout_sync` combines visible-panel,
@@ -1723,7 +1736,8 @@ Implemented by #588:
   `opencode acp` shim, docs, and AI visual goldens (62 states at that point with `ai-model-picker`
   and `ai-rich-transcript`; 66 states with the later #602 feature states, then
   69 with the theme-dropdown/far-zoom-icons/editing-ring-clip states, 70 with
-  `update-notice`, and 71 with #615 `ai-resume-chooser`).
+  `update-notice`, 71 with #615 `ai-resume-chooser`, and 72 with
+  `ai-transcript-selection`).
 
 Implemented by #592:
 
@@ -1751,9 +1765,29 @@ Implemented by #591:
   are drawn; copy transcript strips SGR to readable plain text. Incomplete
   streaming fences degrade to code blocks; dangerous links are blocked both at
   ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
-  renderer tests, `ai-rich-transcript` visual state (index 61; 71 total with later states),
+  renderer tests, `ai-rich-transcript` visual state (index 61; 72 total with later states),
   rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
   script playback; updated docs/counts.
+
+Implemented by #669:
+
+- Panel appearance: `ai.panel_opacity` now applies only to internal component/
+  control fills (prompt, selector pills, tabs, chips, buttons, popups,
+  permission cards, rows); panel, header, transcript body, and skin backgrounds
+  stay opaque. Transcript code/diff backgrounds remain readable.
+- Typography: bundled `assets/fonts/JetBrainsMono-Bold.ttf` (same OFL license)
+  and weight-aware cached UI fonts replace the double-drawn offset bold pass in
+  rich transcript spans/headings; custom UI font families fall back to regular.
+- Composer layout: Agent/Model/Mode/Effort (or Provider/Model) selector controls
+  moved from separate rows above tabs into the prompt box above its inline
+  action row; panel behavior/hitboxes and chooser anchors follow the composer
+  geometry.
+- Transcript selection: drag selection over rendered rich transcript spans with
+  clipped highlight rendering, `Ctrl+C` and transcript-menu `Copy selection`,
+  selected-text extraction, and clearing on session switch, layout/content
+  change, prompt click, or `Esc` (plain clicks still toggle collapsed activity).
+  Added `ai_panel_selection.c3`, app geometry/copy tests, and the
+  `ai-transcript-selection` visual state (index 71; 72 states total).
 
 Not implemented yet (remaining follow-ups):
 
@@ -1968,10 +2002,11 @@ Not implemented yet (remaining follow-ups):
   agent on `PATH` to open `/resume`, choose the persisted session, and verify
   `session/load` connection/config-option update (`resume-chooser`/`resumed`
   snapshots).
-- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615): asserts 71
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615): asserts 72
   visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
-  `ai-focus-resize`, and #615 `ai-resume-chooser` (index 70); `test/visual_suite_test.c3` snapshot JSON validates
+  `ai-focus-resize`, #615 `ai-resume-chooser` (index 70), and
+  `ai-transcript-selection` (index 71); `test/visual_suite_test.c3` snapshot JSON validates
   `overlays.ai_panel`, every `ai_panel` object field (including `slash_open`,
   `chooser_open`, `context_menu_open`, `renaming`, `model`, `variant`), and
   conditional `ai_ghost` fields (`visible`, `text`, `cursor`);

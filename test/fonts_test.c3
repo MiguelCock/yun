@@ -1,5 +1,7 @@
 module yun::fonts @test;
 
+import std::io::file;
+
 fn void test_monospace_filter()
 {
 	assert(is_monospace_name("JetBrainsMono-Regular.ttf"));
@@ -13,6 +15,11 @@ fn void test_monospace_filter()
 fn void test_font_filter_constant()
 {
 	assert(FONT_FILTER.compare_to(".ttf;.otf") == 0);
+}
+
+fn void test_bundled_bold_font_asset_exists()
+{
+	assert(file::exists("assets/fonts/JetBrainsMono-Bold.ttf"));
 }
 
 fn void test_strip_extension()
