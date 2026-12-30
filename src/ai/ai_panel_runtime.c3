@@ -133,6 +133,7 @@ fn void AiPanel.remove_proposals_for_session(&self, int session_id)
 		if (proposal.session_id != session_id) continue;
 		proposal.destroy(self.allocator);
 		self.proposals.remove_at(index);
+		self.persist_dirty = true;
 		if (self.selected_proposal == (int)index)
 		{
 			self.selected_proposal = -1;
@@ -178,6 +179,7 @@ fn bool AiPanel.delete_session(&self, int index, AiService* service, long now_ms
 	ai_panel_session_stop_state(self, session, now_ms);
 	self.remove_proposals_for_session(session_id);
 	self.remove_session(index);
+	self.persist_dirty = true;
 	return true;
 }
 
@@ -204,6 +206,7 @@ fn bool AiPanel.cancel_active(&self, AiService* service, long now_ms)
 	ai_panel_session_stop_state(self, session, now_ms);
 	ai_panel_safe_set(&session.status, self.allocator, "Stopped");
 	(void)ai_panel_session_add_entry(self.allocator, session, AiPanelEntryKind.STATUS, "Stopped");
+	self.persist_dirty = true;
 	return true;
 }
 
@@ -223,6 +226,7 @@ fn bool AiPanel.mark_all_stopped(&self, AiService* service, long now_ms)
 		stopped_any = true;
 		self.clear_all_permissions(service, service != null && service.enabled());
 	}
+	if (stopped_any) self.persist_dirty = true;
 	return stopped_any;
 }
 

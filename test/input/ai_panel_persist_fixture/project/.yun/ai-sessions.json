@@ -1,0 +1,125 @@
+{
+  "version": "1",
+  "selected_session": 0,
+  "transcript_scroll": 0.0,
+  "transcript_pinned": true,
+  "sessions": [
+    {
+      "id": 1,
+      "title": "Restored agent session",
+      "mode": "AGENT",
+      "agent_id": "custom",
+      "agent_name": "Custom Agent",
+      "provider_id": "",
+      "provider_name": "",
+      "model_id": "",
+      "remote_session_id": "sess-restored",
+      "active": false,
+      "last_prompt": "Summarize the project",
+      "quick_expect_edit": false,
+      "quick_action_id": -1,
+      "quick_title": "",
+      "status": "",
+      "error": "",
+      "has_usage": true,
+      "usage": {
+        "input_tokens": 12,
+        "output_tokens": 5,
+        "total_tokens": 17,
+        "context_used": 0,
+        "context_size": 0,
+        "cost_amount": 0.0,
+        "cost_currency": ""
+      },
+      "has_duration": true,
+      "elapsed_ms": 1400.0,
+      "history": [
+        "Summarize the project"
+      ],
+      "chips": [
+        {
+          "label": "demo.c3",
+          "kind": "FILE",
+          "path": "demo.c3",
+          "start_line": 0,
+          "end_line": 0
+        }
+      ],
+      "entries": [
+        {
+          "kind": "USER",
+          "text": "Summarize the project",
+          "tool_call_id": "",
+          "tool_call_key": "",
+          "tool_title": "",
+          "tool_kind": "",
+          "tool_status": "",
+          "path": "",
+          "command": "",
+          "has_diff": false,
+          "diff_path": "",
+          "diff_old": "",
+          "diff_new": ""
+        },
+        {
+          "kind": "ASSISTANT",
+          "text": "The project has one demo file.",
+          "tool_call_id": "",
+          "tool_call_key": "",
+          "tool_title": "",
+          "tool_kind": "",
+          "tool_status": "",
+          "path": "",
+          "command": "",
+          "has_diff": false,
+          "diff_path": "",
+          "diff_old": "",
+          "diff_new": ""
+        }
+      ],
+      "config_options": [
+        {
+          "id": "model",
+          "name": "Model",
+          "description": "Active ACP model",
+          "category": "model",
+          "type": "select",
+          "current_value": "model-b",
+          "values": [
+            {
+              "value": "model-a",
+              "name": "Model A",
+              "description": ""
+            },
+            {
+              "value": "model-b",
+              "name": "Model B",
+              "description": ""
+            }
+          ]
+        },
+        {
+          "id": "effort",
+          "name": "Effort",
+          "description": "Reasoning effort",
+          "category": "effort",
+          "type": "select",
+          "current_value": "high",
+          "values": [
+            {
+              "value": "low",
+              "name": "Low",
+              "description": ""
+            },
+            {
+              "value": "high",
+              "name": "High",
+              "description": ""
+            }
+          ]
+        }
+      ],
+      "proposals": []
+    }
+  ]
+}

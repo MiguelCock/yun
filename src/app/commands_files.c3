@@ -24,6 +24,7 @@ fn void reset_project_data(App* app)
 		(void)path::rmtree(dir);
 	};
 	app.suppress_workspace_save = true;
+	ai_panel_persist_reset_project(app, (double)rl::get_time());
 	project.layout();
 	for (sz i = 0; i < project.folders.len(); i++) project.folders[i].collapsed = true;
 	project.editor_exit();

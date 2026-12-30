@@ -189,6 +189,8 @@ struct AiPanel
 	int slash_selected;
 	bool slash_dismissed;
 	usz slash_dismissed_start;
+	bool persist_dirty;
+	long persist_last_ms;
 }
 
 fn String ai_panel_redact_owned(Allocator allocator, String text)

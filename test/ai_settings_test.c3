@@ -34,6 +34,9 @@ fn void test_ai_settings_specs_and_page_mapping()
 	assert(spec(SettingId.AI_AUTO_APPROVE_READS).fallback.b == false);
 	assert(spec(SettingId.AI_AUTO_APPROVE_WRITES).fallback.b == false);
 	assert(spec(SettingId.AI_AUTO_APPROVE_COMMANDS).fallback.b == false);
+	assert(spec(SettingId.AI_PERSIST_SESSIONS).kind == SettingKind.BOOL);
+	assert(spec(SettingId.AI_PERSIST_SESSIONS).fallback.b);
+	assert(spec(SettingId.AI_PERSIST_SESSIONS).description.contains("Global settings only"));
 	assert(spec(SettingId.AI_AUTO_APPROVE_WRITES).description.contains("Global settings only"));
 	assert(page_for(SettingId.AI_ENABLED) == SettingPage.INTEGRATIONS);
 	assert(page_for(SettingId.AI_PROVIDER) == SettingPage.INTEGRATIONS);
@@ -42,8 +45,9 @@ fn void test_ai_settings_specs_and_page_mapping()
 	assert(group_for(SettingId.AI_PROVIDER).compare_to("Built-in model (optional)") == 0);
 	assert(group_for(SettingId.AI_INLINE_COMPLETION).compare_to("Inline completion and limits") == 0);
 	assert(group_for(SettingId.AI_AUTO_APPROVE_COMMANDS).compare_to("Context and permissions") == 0);
+	assert(group_for(SettingId.AI_PERSIST_SESSIONS).compare_to("Sessions") == 0);
 	assert(page_label(SettingPage.INTEGRATIONS).compare_to("Integrations") == 0);
-	for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_AUTO_APPROVE_COMMANDS; i++)
+	for (int i = (int)SettingId.AI_ENABLED; i <= (int)SettingId.AI_PERSIST_SESSIONS; i++)
 	{
 		assert(setting_is_global_only((SettingId)i));
 	}
