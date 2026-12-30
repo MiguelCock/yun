@@ -161,12 +161,24 @@ fn bool ai_panel_try_builtin_slash(App* app, double now)
 	if (trimmed.len == 0 || trimmed[0] != '/') return false;
 	usz end = 1;
 	while (end < trimmed.len && !ai::ai_char_is_space(trimmed[end])) end++;
+	String name = trimmed[1:end - 1];
+	if (name.len == 0) return false;
+	if (ai::acp_str_equals_ci(name, "resume"))
+	{
+		String arg = trimmed[end:trimmed.len - end].trim();
+		if (arg.len > 0)
+		{
+			String arg_copy = arg.copy(panel.allocator);
+			panel.prompt_clear();
+			(void)ai_panel_resume_session(app, arg_copy, now);
+			arg_copy.free(panel.allocator);
+			return true;
+		}
+	}
 	for (usz i = end; i < trimmed.len; i++)
 	{
 		if (!ai::ai_char_is_space(trimmed[i])) return false;
 	}
-	String name = trimmed[1:end - 1];
-	if (name.len == 0) return false;
 	for (int id = 0; id < AI_SLASH_BUILTIN_COUNT; id++)
 	{
 		if (ai::acp_str_equals_ci(name, ai_slash_builtin_name(id)))

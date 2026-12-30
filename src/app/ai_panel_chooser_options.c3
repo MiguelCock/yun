@@ -23,7 +23,56 @@ fn bool ai_panel_builtin_model_ready(App* app)
 
 fn bool ai_panel_chooser_filterable(ai::AiPanelChooserKind kind)
 {
-	return kind == ai::AiPanelChooserKind.ACP_MODEL || kind == ai::AiPanelChooserKind.MODEL;
+	return kind == ai::AiPanelChooserKind.ACP_MODEL || kind == ai::AiPanelChooserKind.MODEL
+		|| kind == ai::AiPanelChooserKind.RESUME;
+}
+
+fn bool ai_panel_resumable_session(App* app, ai::AiPanelSession* session)
+{
+	if (!app || !app.ai || !session || session.mode != ai::AiPanelMode.AGENT
+		|| session.remote_session_id.len == 0) return false;
+	ai::AiRuntimeConfig* cfg = app.ai.runtime_config();
+	if (cfg == null || !cfg.has_agent) return false;
+	if (session.agent_id.len > 0 && cfg.agent_id.len > 0 && session.agent_id.compare_to(cfg.agent_id) != 0)
+	{
+		return false;
+	}
+	return true;
+}
+
+fn ai::AiPanelSession* ai_panel_resume_session_at(App* app, ai::AiPanel* panel, int index)
+{
+	if (!app || !panel || index < 0) return null;
+	int seen = 0;
+	for (sz i = panel.sessions.len(); i > 0; i--)
+	{
+		ai::AiPanelSession* candidate = panel.sessions.get_ref(i - 1);
+		if (!ai_panel_resumable_session(app, candidate)) continue;
+		bool duplicate = false;
+		for (sz j = i; j < panel.sessions.len(); j++)
+		{
+			if (panel.sessions.get(j).remote_session_id.compare_to(candidate.remote_session_id) == 0)
+			{
+				duplicate = true;
+				break;
+			}
+		}
+		if (duplicate) continue;
+		if (seen == index) return candidate;
+		seen++;
+	}
+	return null;
+}
+
+fn int ai_panel_resume_raw_count(App* app, ai::AiPanel* panel)
+{
+	if (!app || !panel) return 0;
+	int count = 0;
+	for (int i = 0; i < (int)panel.sessions.len(); i++)
+	{
+		if (ai_panel_resume_session_at(app, panel, i) != null) count++;
+	}
+	return count;
 }
 
 fn bool ai_panel_contains_ci(String haystack, String needle)
@@ -56,6 +105,7 @@ fn int ai_panel_chooser_count(App* app, ai::AiPanel* panel, ai::AiPanelSession* 
 		}
 		if (ai_panel_chooser_matches_filter(panel, label, description, value)) count++;
 	}
+	if (kind == ai::AiPanelChooserKind.RESUME && count == 0 && panel.chooser_filter.trim().len > 0) return 1;
 	return count;
 }
 
@@ -106,6 +156,14 @@ fn bool ai_panel_chooser_option(
 		}
 		seen++;
 	}
+	if (kind == ai::AiPanelChooserKind.RESUME && index == 0 && panel.chooser_filter.trim().len > 0)
+	{
+		String trimmed = panel.chooser_filter.trim();
+		*label = ai_panel_sanitize_line(allocator, "Use session id");
+		*description = ai_panel_sanitize_line(allocator, trimmed);
+		*value = trimmed.copy(allocator);
+		return true;
+	}
 	return false;
 }
 
@@ -144,6 +202,8 @@ fn int ai_panel_chooser_raw_count(
 			return option != null ? (int)option.values.len() : 0;
 		case ai::AiPanelChooserKind.CONTEXT:
 			return 4;
+		case ai::AiPanelChooserKind.RESUME:
+			return ai_panel_resume_raw_count(app, panel);
 		case ai::AiPanelChooserKind.NONE:
 			return 0;
 	}
@@ -283,6 +343,22 @@ fn bool ai_panel_chooser_option_raw(
 					return true;
 				default:
 					return false;
+			}
+		case ai::AiPanelChooserKind.RESUME:
+			{
+				ai::AiPanelSession* candidate = ai_panel_resume_session_at(app, panel, index);
+				if (!candidate) return false;
+				String title = candidate.title.len > 0 ? candidate.title : "Untitled session";
+				*label = ai_panel_sanitize_line(allocator, title);
+				String agent = candidate.agent_name.len > 0 ? candidate.agent_name : candidate.agent_id;
+				agent = ai_panel_sanitize_line(allocator, agent);
+				String workspace = app.project && app.project.root.len > 0
+					? ai_panel_sanitize_line(allocator, (String)app.project.root)
+					: "current project";
+				String remote    = ai_panel_sanitize_line(allocator, candidate.remote_session_id);
+				*description = string::format(allocator, "%s | %s | %s", agent, workspace, remote);
+				*value = candidate.remote_session_id.copy(allocator);
+				return true;
 			}
 		case ai::AiPanelChooserKind.NONE:
 			return false;

@@ -88,7 +88,8 @@ fn void ai_panel_open_chooser(App* app, ai::AiPanelChooserKind kind)
 	}
 	ai::AiPanelSession* session = panel.session_at(panel.selected_session);
 	bool no_session_ok          = kind == ai::AiPanelChooserKind.AGENT || kind == ai::AiPanelChooserKind.PROVIDER
-		|| kind == ai::AiPanelChooserKind.NEW_THREAD;
+		|| kind == ai::AiPanelChooserKind.NEW_THREAD
+		|| kind == ai::AiPanelChooserKind.RESUME;
 	if (session == null && !no_session_ok)
 	{
 		ai_panel_notify(app, "Start a thread first");
@@ -97,7 +98,7 @@ fn void ai_panel_open_chooser(App* app, ai::AiPanelChooserKind kind)
 	int count = ai_panel_chooser_count(app, panel, session, kind);
 	if (ai_panel_chooser_filterable(kind)) ai::ai_panel_chooser_filter_clear(panel, panel.allocator);
 	count = ai_panel_chooser_count(app, panel, session, kind);
-	if (count <= 0)
+	if (count <= 0 && kind != ai::AiPanelChooserKind.RESUME)
 	{
 		String message = "No options available";
 		switch (kind)
@@ -124,7 +125,8 @@ fn void ai_panel_open_chooser(App* app, ai::AiPanelChooserKind kind)
 	panel.chooser_session_index = panel.selected_session;
 	panel.chooser_selected = ai_panel_chooser_current_index(app, panel, session, kind);
 	if (panel.chooser_selected < 0) panel.chooser_selected = 0;
-	if (panel.chooser_selected >= count) panel.chooser_selected = count - 1;
+	if (count > 0 && panel.chooser_selected >= count) panel.chooser_selected = count - 1;
+	if (count <= 0) panel.chooser_selected = 0;
 	panel.chooser_scroll = 0;
 	if (panel.chooser_selected >= 6) panel.chooser_scroll = panel.chooser_selected - 5;
 }
@@ -141,6 +143,16 @@ fn bool ai_panel_chooser_apply(App* app, int index, double now)
 	if (!ai_panel_chooser_option(tmem, app, panel, session, kind, index, &label, &description, &value))
 	{
 		return false;
+	}
+	if (kind == ai::AiPanelChooserKind.RESUME)
+	{
+		String id_copy = value.copy(panel.allocator);
+		panel.chooser_open = false;
+		panel.chooser_kind = ai::AiPanelChooserKind.NONE;
+		ai::ai_panel_chooser_filter_clear(panel, panel.allocator);
+		bool ok = ai_panel_resume_session(app, id_copy, now);
+		id_copy.free(panel.allocator);
+		return ok;
 	}
 	if (kind == ai::AiPanelChooserKind.CONTEXT)
 	{

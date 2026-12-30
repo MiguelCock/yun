@@ -244,7 +244,15 @@ fn void AiPanel.handle_event(&self, AiService* service, AiEvent* event, long now
 		else
 		{
 			session.clear_pending_prompt(self.allocator);
-			ai_str_clear(&session.status, self.allocator);
+			if (session.resume_only)
+			{
+				session.resume_only = false;
+				ai_panel_safe_set(&session.status, self.allocator, "Session resumed");
+			}
+			else
+			{
+				ai_str_clear(&session.status, self.allocator);
+			}
 		}
 		return;
 	}

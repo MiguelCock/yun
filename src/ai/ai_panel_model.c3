@@ -49,6 +49,7 @@ enum AiPanelChooserKind : int
 	ACP_MODE,
 	ACP_VARIANT,
 	CONTEXT,
+	RESUME,
 }
 
 enum AiPanelEntryKind : int
@@ -104,6 +105,7 @@ struct AiPanelSession
 	bool awaiting_session;
 	bool awaiting_acp_init;
 	bool has_pending_prompt;
+	bool resume_only;
 	String pending_prompt;
 	List{AiContextItem} pending_context;
 	String last_prompt;
@@ -349,6 +351,7 @@ fn void AiPanelSession.init(&self, Allocator allocator, int id)
 	self.awaiting_session = false;
 	self.awaiting_acp_init = false;
 	self.has_pending_prompt = false;
+	self.resume_only = false;
 	self.pending_prompt = "";
 	self.last_prompt = "";
 	self.pending_context.init(allocator);

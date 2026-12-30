@@ -27,6 +27,8 @@ fn String ai_panel_chooser_title(ai::AiPanelChooserKind kind)
 			return "Choose effort / variant";
 		case ai::AiPanelChooserKind.CONTEXT:
 			return "Add context items";
+		case ai::AiPanelChooserKind.RESUME:
+			return "Resume ACP session";
 		case ai::AiPanelChooserKind.NONE:
 			return "";
 	}
@@ -42,7 +44,8 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	int raw_count               = ai_panel_chooser_raw_count(app, panel, session, kind);
 	bool filterable             = ai_panel_chooser_filterable(kind);
 	bool filtered_empty         = count <= 0 && filterable && panel.chooser_filter.len > 0 && raw_count > 0;
-	if (count <= 0 && !filtered_empty) return;
+	bool resume_empty           = count <= 0 && kind == ai::AiPanelChooserKind.RESUME;
+	if (count <= 0 && !filtered_empty && !resume_empty) return;
 	ai_panel_chooser_sync_scroll(panel, count);
 	Rect popup           = ai_panel_chooser_rect(app, layout, count);
 	Theme* t             = theme::current();
@@ -55,9 +58,16 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	String heading = title;
 	if (filterable)
 	{
-		heading = panel.chooser_filter.len > 0
-			? string::format(tmem, "%s (%d/%d)", title, count, raw_count)
-			: string::format(tmem, "%s (%d)", title, raw_count);
+		if (kind == ai::AiPanelChooserKind.RESUME && raw_count == 0 && panel.chooser_filter.len == 0)
+		{
+			heading = string::format(tmem, "%s (type a session id)", title);
+		}
+		else
+		{
+			heading = panel.chooser_filter.len > 0
+				? string::format(tmem, "%s (%d/%d)", title, count, raw_count)
+				: string::format(tmem, "%s (%d)", title, raw_count);
+		}
 	}
 	ui::text_draw_elided(
 		font,
@@ -78,7 +88,9 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 		float ty        = field.y + (field.height - size) * 0.5f;
 		float max_w     = math::max(0.0f, field.width - ui::pxf(12.0f));
 		bool has_filter = panel.chooser_filter.len > 0;
-		String shown    = has_filter ? ai_panel_sanitize_line(tmem, panel.chooser_filter) : "Search models...";
+		String shown    = has_filter
+			? ai_panel_sanitize_line(tmem, panel.chooser_filter)
+			: (kind == ai::AiPanelChooserKind.RESUME ? "Search or enter session id..." : "Search models...");
 		RLColor color   = has_filter ? t.panel_text : t.panel_disabled;
 		ui::text_draw_elided(font, shown, tx, ty, size, max_w, color);
 		if (has_filter)
@@ -100,10 +112,13 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	}
 	if (count <= 0)
 	{
-		Rect row = ai_panel_chooser_row_rect(popup, 0, kind);
+		Rect row           = ai_panel_chooser_row_rect(popup, 0, kind);
+		String empty_label = kind == ai::AiPanelChooserKind.RESUME
+			? "Type a session id to resume"
+			: "No matching models";
 		ui::text_draw_elided(
 			font,
-			"No matching models",
+			empty_label,
 			row.x + pad_x,
 			row.y + ui::pxf(8.0f),
 			(float)ui::tpx(11),

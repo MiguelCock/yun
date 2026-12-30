@@ -117,6 +117,8 @@ fn void ai_panel_execute_builtin(App* app, int builtin_id, double now)
 			ai_panel_open_chooser(app, ai::AiPanelChooserKind.CONTEXT);
 		case AiSlashBuiltin.HELP:
 			ai_panel_help_command(app);
+		case AiSlashBuiltin.RESUME:
+			ai_panel_open_resume_chooser(app);
 	}
 }
 

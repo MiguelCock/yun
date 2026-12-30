@@ -187,6 +187,7 @@ expected=(
 	far-zoom-icons
 	editing-ring-clip
 	update-notice
+	ai-resume-chooser
 )
 
 for name in "${expected[@]}"; do

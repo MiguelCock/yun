@@ -84,6 +84,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"far-zoom-icons",
 	"editing-ring-clip",
 	"update-notice",
+	"ai-resume-chooser",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;

@@ -10,6 +10,7 @@ fn void ai_panel_session_stop_state(AiPanel* panel, AiPanelSession* session, lon
 	session.request = ai_request_none();
 	session.session_request = ai_request_none();
 	session.config_request = ai_request_none();
+	session.resume_only = false;
 	session.clear_pending_prompt(panel.allocator);
 	ai_panel_session_finalize_streaming(session, panel.allocator);
 	if (session.prompt_start_ms > 0.0 && (double)now_ms >= session.prompt_start_ms)

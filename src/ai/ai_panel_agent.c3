@@ -156,6 +156,19 @@ fn bool ai_panel_begin_acp_session(
 			ai_str_set(&session.status, panel.allocator, "Loading session");
 			return true;
 		}
+		if (session.resume_only)
+		{
+			@pool()
+			{
+				String message = string::format(
+					tmem,
+					"ACP agent does not support session/load; cannot resume session %s",
+					session.remote_session_id
+				);
+				ai_service_error(panel.allocator, out_error, AiErrorKind.UNSUPPORTED, message);
+			};
+			return false;
+		}
 	}
 	session_ref = service.acp_create_session();
 	if (!session_ref.active())
@@ -338,6 +351,109 @@ fn bool AiPanel.begin_agent_prompt(
 		self.add_error(session_index, message);
 		message.free(self.allocator);
 		return false;
+	}
+	return true;
+}
+
+fn bool AiPanel.begin_resume_session(
+	&self,
+	AiService* service,
+	int session_index,
+	String remote_id,
+	long now_ms,
+	AiError* out_error
+)
+{
+	AiPanelSession* session = self.session_at(session_index);
+	if (!session) return false;
+	if (!service || !service.enabled() || service.runtime_config() == null)
+	{
+		ai_service_error(
+			self.allocator,
+			out_error,
+			AiErrorKind.CONFIG,
+			"AI is disabled; enable it in Settings > Integrations"
+		);
+		self.add_error(session_index, "AI is disabled; enable it in Settings > Integrations");
+		return false;
+	}
+	AiError validate_error = { };
+	defer validate_error.destroy(service.allocator);
+	if (!service.runtime_config().validate_agent(false, &validate_error))
+	{
+		String message = validate_error.message;
+		if (out_error != null) out_error.set(self.allocator, validate_error.kind, 0, false, message);
+		ai_panel_session_stop_state(self, session, now_ms);
+		self.add_error(session_index, message);
+		return false;
+	}
+	AcpClient* client = service.acp_client();
+	if (!client || client.status == AcpStatus.STOPPED || client.status == AcpStatus.ERROR)
+	{
+		AiError start_error = { };
+		bool started        = false;
+		if (client != null && client.attached)
+		{
+			started = service.restart_acp(&start_error);
+		}
+		else
+		{
+			started = service.start_acp(&start_error);
+		}
+		if (!started)
+		{
+			AiError* last       = service.last_error();
+			AcpClient* existing = service.acp_client();
+			String message      = start_error.message.len > 0
+				? start_error.message
+				: (last != null && last.message.len > 0
+					? last.message
+					: (existing != null && existing.last_error.len > 0
+						? existing.last_error
+						: "Could not start ACP agent for session resume"));
+			if (out_error != null) out_error.set(self.allocator, AiErrorKind.CONFIG, 0, false, message);
+			ai_panel_session_stop_state(self, session, now_ms);
+			self.add_error(session_index, message);
+			start_error.destroy(service.allocator);
+			return false;
+		}
+		start_error.destroy(service.allocator);
+	}
+	session = self.session_at(session_index);
+	if (!session) return false;
+	session.resume_only = true;
+	ai_str_set(&session.remote_session_id, self.allocator, remote_id);
+	ai_str_clear(&session.error, self.allocator);
+	if (!ai_panel_begin_acp_session(self, service, session_index, "", null, now_ms, out_error))
+	{
+		String message = "";
+		if (out_error != null && out_error.message.len > 0)
+		{
+			message = out_error.message.copy(self.allocator);
+		}
+		else
+		{
+			message = "Could not resume ACP session".copy(self.allocator);
+		}
+		session = self.session_at(session_index);
+		if (session != null) ai_panel_session_stop_state(self, session, now_ms);
+		self.add_error(session_index, message);
+		message.free(self.allocator);
+		return false;
+	}
+	session = self.session_at(session_index);
+	if (session != null)
+	{
+		session.service_epoch = service.runtime_epoch;
+		if (session.awaiting_acp_init)
+		{
+			ai_panel_safe_set(&session.status, self.allocator, "Starting agent to resume session");
+		}
+		else if (!session.awaiting_session)
+		{
+			session.resume_only = false;
+			ai_panel_safe_set(&session.status, self.allocator, "Session resumed");
+		}
 	}
 	return true;
 }
