@@ -28,6 +28,7 @@ fn String command_group(CommandId id)
 		case CommandId.AI_TOGGLE_PANEL:
 		case CommandId.AI_STOP:
 		case CommandId.AI_NEW_SESSION:
+		case CommandId.AI_RESUME_SESSION:
 		case CommandId.AI_QUICK_EXPLAIN:
 		case CommandId.AI_QUICK_FIX:
 		case CommandId.AI_QUICK_REFACTOR:
@@ -251,6 +252,7 @@ fn bool command_enabled(CommandId id, bool has_project, bool has_buffer)
 		case CommandId.AI_TOGGLE_PANEL:
 		case CommandId.AI_STOP:
 		case CommandId.AI_NEW_SESSION:
+		case CommandId.AI_RESUME_SESSION:
 			return true;
 		case CommandId.CHECK_FOR_UPDATES:
 			return true;

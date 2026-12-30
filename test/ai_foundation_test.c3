@@ -49,6 +49,8 @@ fn void test_ai_command_handlers_disabled_and_enabled()
 		assert(panel.sessions.len() == 0);
 		run_command(commands::CommandId.AI_STOP, &app);
 		assert(notifier.items.get(notifier.items.len() - 1).text.contains("AI is disabled"));
+		run_command(commands::CommandId.AI_RESUME_SESSION, &app);
+		assert(notifier.items.get(notifier.items.len() - 1).text.contains("AI is disabled"));
 		run_command(commands::CommandId.AI_TOGGLE_PANEL, &app);
 		assert(!panel.visible && !panel.focused);
 

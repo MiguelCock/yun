@@ -51,6 +51,15 @@ fn void run_ai_command(commands::CommandId id, App* app)
 		case commands::CommandId.AI_NEW_SESSION:
 			ai_panel_command_new_session(app, now);
 			return;
+		case commands::CommandId.AI_RESUME_SESSION:
+			if (!app.ai || !app.ai.enabled())
+			{
+				app.notifier.push("AI is disabled; enable it in Settings > Integrations");
+				return;
+			}
+			app_open_ai_panel(app);
+			ai_panel_open_resume_chooser(app);
+			return;
 		case commands::CommandId.AI_INLINE_TRIGGER:
 			if (!app.ai || !app.ai.enabled())
 			{
@@ -106,6 +115,7 @@ fn void run_command_panels(commands::CommandId id, App* app)
 		case commands::CommandId.AI_TOGGLE_PANEL:
 		case commands::CommandId.AI_STOP:
 		case commands::CommandId.AI_NEW_SESSION:
+		case commands::CommandId.AI_RESUME_SESSION:
 		case commands::CommandId.AI_QUICK_EXPLAIN:
 		case commands::CommandId.AI_QUICK_FIX:
 		case commands::CommandId.AI_QUICK_REFACTOR:

@@ -58,6 +58,7 @@ command palette (`Ctrl+Shift+P`):
 | --- | --- |
 | `Toggle AI Panel` (`ai_toggle_panel`) | Open/close the right-docked assistant panel (default `Ctrl+Alt+A` and top bar **Agents** button with active state; works when AI is disabled; state persists while the app runs). |
 | `New AI Session` (`ai_new_session`) | Create a new session tab and focus the panel. |
+| `Resume AI Session` (`ai_resume_session`) | Open the ACP resume chooser: pick a persisted session for this project or type/load a session id with `session/load`. |
 | `Stop AI` (`ai_stop`) | Clear inline ghost/pending request and panel sessions/pending permissions/preview, cancel active HTTP/ACP work, stop the clients while keeping configuration, and notify `AI stopped` (when disabled, still clears pending UI/preview state and notifies that AI is disabled). |
 | `Trigger AI Inline Completion` (`ai_inline_trigger`) | Request an inline ghost suggestion at the editor caret (also automatic after edits when enabled). |
 | `Accept AI Inline Completion` (`ai_inline_accept`) | Accept the full visible inline ghost. |
@@ -119,7 +120,10 @@ existing file until Project Data reset). Project Data reset deletes `.yun` and
 clears live AI panel sessions; corrupt, oversized, or unsupported-version files
 fall back safely to an empty panel. Closing/reopening the panel or hiding it
 behind another overlay keeps in-memory state while the app runs (`draft` prompt
-text and pending permissions remain in-memory only).
+text and pending permissions remain in-memory only). Persisted sessions can be
+reconnected explicitly with `/resume` or the `Resume AI Session` command via
+ACP `session/load` when the agent supports it; the restore flow itself stays
+idle and never auto-attaches a remote session.
 
 ## Slash commands and context menus
 
@@ -139,6 +143,7 @@ autocomplete popup above the prompt. It filters built-ins and ACP
 | `/stop` | Stop/cancel the active session's request. |
 | `/diff` | Open the latest diff preview. |
 | `/context` | Open the context-items chooser (file, selection, diagnostics, open files). |
+| `/resume [session-id]` | Open the ACP resume chooser, or load the given ACP session id with `session/load` when supported. |
 | `/help` | Add a status entry listing slash commands. |
 
 Use `Up`/`Down` to move (without sending or browsing prompt history), `Tab` to
@@ -187,6 +192,17 @@ usage, and active request.
   the active session's mode when one exists; with no active session it defaults
   to Model mode when the configured provider validates for chat, otherwise
   Agent mode when an agent is configured, otherwise Model.
+- **Resume session** (`Resume AI Session` command or `/resume`) opens the ACP
+  resume chooser listing persisted project sessions for the current agent with
+  title, agent, workspace, and remote session id, or accepts a manual session id
+  via `/resume <id>` or the chooser filter. Resuming selects/reuses an existing
+  tab when possible (active sessions are not interrupted or duplicated) or adds a
+  `Resumed: <id>` agent tab, sends `session/load` only when the agent advertises
+  `loadSession`, updates loaded config options, and shows
+  `Starting agent to resume session` / `Loading session` / `Session resumed` or
+  an actionable Error with Retry/cleanup. It uses the current project workspace
+  and never switches projects or attaches silently to externally owned
+  processes; unsupported agents fail clearly without creating a fresh session.
 - **Switch tabs**: click a visible tab, use the mouse wheel over the tab strip,
   or press `Ctrl+Tab` / `Ctrl+Shift+Tab` while the panel is focused. The tab
   strip scrolls horizontally to keep the selected tab visible so all 16
@@ -574,8 +590,10 @@ refresh, timeout/cancel isolation, inline/panel coexistence, shared-queue
 routing/overflow, AI_STOP clearing both, and settings teardown resetting both;
 `test/ai_panel_persist_test.c3` and `test/ai_panel_persist_app_test.c3` cover
 project session persistence round-trip, redaction/caps/corruption/version
-fallback, reopen/restore, project switch, reset, and the persistence setting.
-`test/input_script_test_assets.c3` parses/
+fallback, reopen/restore, project switch, reset, and the persistence setting;
+`test/ai_panel_resume_test.c3` covers resume chooser discovery/filter/manual
+id, `session/load` attach/error/timeout/unsupported-capability/conflict paths,
+`/resume`, and reuse. `test/input_script_test_assets.c3` parses/
 validates the command/assert schema for `test/input/ai_panel.input`,
 `test/ai_panel_persist_app_test.c3` validates
 `test/input/ai_panel_persist.input`, while
@@ -595,7 +613,9 @@ agent (`test/input/ai_panel_fixture/bin/fake-acp`) and snapshots semantic
 `ai_panel` fields (`slash_open`, `chooser_open`, `context_menu_open`,
 `renaming`, `model`, `variant`). `test/input/ai_panel_persist.input` with
 `test/input/ai_panel_persist_fixture/` exercises restoring a persisted project
-session and its model/variant selectors. `test/input/ai_inline.input` with
+session and its model/variant selectors; `test/input/ai_panel_resume.input`
+reuses that fixture plus the fake ACP agent to resume the restored session by
+`session/load` and verify updated model/variant options. `test/input/ai_inline.input` with
 `ai_inline_config.json`, `ai_inline_fixture/demo.txt`, and
 `ai_inline_fake_curl.sh` exercises explicit trigger/ghost/reject/Tab/word
 accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
@@ -603,6 +623,6 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 `ai-focus-resize`, `ai-model-picker`, and `ai-rich-transcript` cover inline
 ghost text, streaming chat, a permission card, multi-file diff preview, slash
 autocomplete, panel context menus, the focus-mode panel inset, the searchable
-model chooser, and rich Markdown/ANSI code/diff transcript formatting (70 total
-visual states, including the update notice). The deterministic fake ACP reply also includes Markdown and SGR
-output.
+model chooser, and rich Markdown/ANSI code/diff transcript formatting (71 total
+visual states, including the update notice and `ai-resume-chooser`). The
+deterministic fake ACP reply also includes Markdown and SGR output.

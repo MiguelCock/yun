@@ -6,7 +6,7 @@ const int AI_PANEL_MENU_MAX_ITEMS      = 8;
 const int AI_PANEL_CHOOSER_MAX_VISIBLE = 6;
 const int AI_PANEL_SLASH_MAX_MATCHES   = 96;
 const int AI_PANEL_SLASH_MAX_VISIBLE   = 6;
-const int AI_SLASH_BUILTIN_COUNT       = 11;
+const int AI_SLASH_BUILTIN_COUNT       = 12;
 
 enum AiSlashBuiltin : int
 {
@@ -21,6 +21,7 @@ enum AiSlashBuiltin : int
 	DIFF,
 	CONTEXT,
 	HELP,
+	RESUME,
 }
 
 struct AiPanelMenuSpec
@@ -66,6 +67,8 @@ fn String ai_slash_builtin_name(int id)
 			return "context";
 		case AiSlashBuiltin.HELP:
 			return "help";
+		case AiSlashBuiltin.RESUME:
+			return "resume";
 	}
 }
 
@@ -83,6 +86,8 @@ fn String ai_slash_builtin_args(int id)
 			return "[agent]";
 		case AiSlashBuiltin.CONTEXT:
 			return "[item]";
+		case AiSlashBuiltin.RESUME:
+			return "[session-id]";
 		default:
 			return "";
 	}
@@ -114,6 +119,8 @@ fn String ai_slash_builtin_description(int id)
 			return "Add context items";
 		case AiSlashBuiltin.HELP:
 			return "Show slash commands";
+		case AiSlashBuiltin.RESUME:
+			return "Resume an ACP session by id";
 	}
 }
 

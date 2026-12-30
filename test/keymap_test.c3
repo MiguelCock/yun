@@ -268,6 +268,7 @@ fn void test_ai_commands_shortcuts_and_conflicts()
 			commands::CommandId.AI_INLINE_REJECT,
 			commands::CommandId.AI_STOP,
 			commands::CommandId.AI_NEW_SESSION,
+			commands::CommandId.AI_RESUME_SESSION,
 			commands::CommandId.AI_QUICK_EXPLAIN,
 			commands::CommandId.AI_QUICK_FIX,
 			commands::CommandId.AI_QUICK_REFACTOR,

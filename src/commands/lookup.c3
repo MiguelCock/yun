@@ -304,6 +304,8 @@ fn String command_name(CommandId id)
 			return "ai_stop";
 		case CommandId.AI_NEW_SESSION:
 			return "ai_new_session";
+		case CommandId.AI_RESUME_SESSION:
+			return "ai_resume_session";
 		case CommandId.AI_QUICK_EXPLAIN:
 			return "ai_quick_explain";
 		case CommandId.AI_QUICK_FIX:

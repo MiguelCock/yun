@@ -94,7 +94,7 @@ fn ai::AiHttpTransport visual_ai_http_transport()
 
 fn bool visual_suite_setup_ai(App* app, project::Project* project, int state)
 {
-	if (state < 53 || state > 61) return true;
+	if (state < 53 || (state > 61 && state != 70)) return true;
 	switch (state)
 	{
 		case 53:
@@ -194,6 +194,28 @@ fn bool visual_suite_setup_ai(App* app, project::Project* project, int state)
 			if (!app.ai_panel) return false;
 			app.ai_panel.transcript_scroll = 0.0f;
 			app.ai_panel.transcript_pinned = true;
+		case 70:
+			{
+				ai_panel_visual_setup(app, 0);
+				if (!app.ai_panel || !app.ai) return false;
+				ai::AiPanel* panel          = app.ai_panel;
+				ai::AiPanelSession* current = panel.active_session();
+				if (!current) return false;
+				current.streaming = false;
+				ai::ai_panel_session_finalize_streaming(current, panel.allocator);
+				ai::ai_panel_safe_set(&current.status, panel.allocator, "Session resumed");
+				ai::AiRuntimeConfig* cfg = app.ai.runtime_config();
+				int earlier              = panel.new_session(cfg, ai::AiPanelMode.AGENT, "Earlier session");
+				if (earlier < 0) return false;
+				ai::AiPanelSession* recent = panel.active_session();
+				if (!recent) return false;
+				ai::ai_str_set(&recent.remote_session_id, panel.allocator, "visual-remote-earlier");
+				panel.select_session(0);
+				ai_panel_open_resume_chooser(app);
+				if (!panel.chooser_open || panel.chooser_kind != ai::AiPanelChooserKind.RESUME) return false;
+				panel.chooser_selected = 0;
+				panel.chooser_scroll = 0;
+			}
 	}
 	return true;
 }

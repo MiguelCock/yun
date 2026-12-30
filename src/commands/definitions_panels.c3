@@ -102,6 +102,14 @@ const CommandDef[] PANEL_COMMANDS = {
 		.contexts = CTX_GLOBAL,
 	},
 	{
+		.id = CommandId.AI_RESUME_SESSION,
+		.description = "Resume an ACP session by id or choose a recent project session.",
+		.label = "Resume AI Session",
+		.shortcut = "",
+		.in_top_bar = false,
+		.contexts = CTX_GLOBAL,
+	},
+	{
 		.id = CommandId.AI_QUICK_EXPLAIN,
 		.description = "Explain the focused file or selection with AI.",
 		.label = "AI Explain Selection",

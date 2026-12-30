@@ -235,6 +235,14 @@ fn String ai_panel_agent_error_hint(AiPanelSession* session, String text)
 	{
 		return "The agent request timed out. Retry, or check the agent in the console if it is stuck.";
 	}
+	if (text.contains("does not support session/load"))
+	{
+		return "The ACP agent does not support session/load; start a new thread or choose an agent with loadSession support in Settings > Integrations > AI.";
+	}
+	if (text.contains("session/load"))
+	{
+		return "Check the ACP session id and that the agent still has that session for this project, then Retry or start a new thread.";
+	}
 	return "";
 }
 
