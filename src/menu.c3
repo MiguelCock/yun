@@ -33,6 +33,7 @@ struct Menu
 	bool color_focused;
 	int color_current;
 	int color_selected;
+	ui::InteractionScope focus_capture;
 }
 
 fn void Menu.init(&self, Allocator allocator)
@@ -48,6 +49,7 @@ fn void Menu.init(&self, Allocator allocator)
 	self.color_focused = false;
 	self.color_current = 0;
 	self.color_selected = 0;
+	self.focus_capture = 0;
 }
 
 fn void Menu.free_items(&self)
@@ -62,6 +64,7 @@ fn void Menu.free_items(&self)
 
 fn void Menu.destroy(&self)
 {
+	if (self.open) self.close();
 	self.free_items();
 	self.items.free();
 	self.enabled.free();
@@ -82,6 +85,7 @@ fn void Menu.open_at(&self, RLVector2 position, String[] items)
 	self.color_current = 0;
 	self.color_selected = 0;
 	self.open = true;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
 fn void Menu.open_with(&self, RLVector2 position, String[] items, bool[] enabled)
@@ -99,6 +103,7 @@ fn void Menu.open_with(&self, RLVector2 position, String[] items, bool[] enabled
 	self.color_current = 0;
 	self.color_selected = 0;
 	self.open = true;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
 fn void Menu.set_color_row(&self, int current)
@@ -114,6 +119,8 @@ fn void Menu.set_color_row(&self, int current)
 fn void Menu.close(&self)
 {
 	self.open = false;
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
 }
 
 fn int Menu.rows(&self)
@@ -231,6 +238,8 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 {
 	if (!self.open) return -1;
 	self.consumed = false;
+	ui::interaction_push_layer(self.focus_capture, (int)ui::InteractionLayer.POPUP);
+	defer ui::interaction_pop_layer();
 
 	if (self.color_row)
 	{
@@ -279,7 +288,7 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_MENU))
 	{
 		self.consumed = true;
-		self.open = false;
+		self.close();
 		return -1;
 	}
 	if (keymap.pressed((int)commands::CommandId.LIST_ACCEPT, commands::CTX_MENU))
@@ -288,32 +297,40 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 		if (self.color_focused)
 		{
 			int chosen = self.color_selected;
-			self.open = false;
+			self.close();
 			return MENU_COLOR_CHOICE + chosen;
 		}
 		if (self.is_enabled(self.selected))
 		{
 			int chosen = self.selected;
-			self.open = false;
+			self.close();
 			return chosen;
 		}
 	}
 
+	if (!ui::interaction_pointer_valid()) return -1;
+	if (ui::interaction_pointer_consumed()) return -1;
 	Rect panel      = self.panel_rect();
-	RLVector2 mouse = rl::get_mouse_position();
-	if (!ui::pointer_in(panel, mouse))
+	RLVector2 mouse = ui::interaction_pointer();
+	bool pressed    = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	if (!ui::interaction_pointer_over(panel))
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
+		if (pressed)
+		{
+			ui::interaction_consume_pointer();
+			self.close();
+		}
 		return -1;
 	}
+	if (pressed) ui::interaction_consume_pointer();
 	int swatch = self.swatch_at(mouse);
 	if (swatch >= 0)
 	{
 		self.color_focused = true;
 		self.color_selected = swatch;
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (pressed)
 		{
-			self.open = false;
+			self.close();
 			return MENU_COLOR_CHOICE + swatch;
 		}
 		return -1;
@@ -321,14 +338,11 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 	self.color_focused = false;
 	int row = (int)((mouse[1] - panel.y - (float)ui::px(MENU_PADDING_Y)) / (float)ui::px(MENU_ROW_HEIGHT));
 	if (row >= 0 && row < self.rows() && self.enabled[row]) self.selected = row;
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (pressed && row >= 0 && row < self.rows() && self.enabled[row])
 	{
-		if (row >= 0 && row < self.rows() && self.enabled[row])
-		{
-			int chosen = row;
-			self.open = false;
-			return chosen;
-		}
+		int chosen = row;
+		self.close();
+		return chosen;
 	}
 	return -1;
 }

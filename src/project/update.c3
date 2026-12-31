@@ -7,7 +7,6 @@ import yun::card;
 import yun::commands;
 import yun::completion;
 import yun::editor;
-import yun::input;
 import yun::keymap;
 import yun::lsp;
 import yun::markdown;
@@ -23,14 +22,17 @@ fn void Project.update(
 	bool* out_changed
 )
 {
-	RLVector2 mouse = input::mouse_position();
-	RLVector2 world = canvas.screen_to_world(mouse);
+	RLVector2 mouse = ui::interaction_pointer();
+	RLVector2 world = ui::interaction_screen_to_world(mouse, canvas.camera);
+	bool blocked    = pointer_blocked || !ui::interaction_pointer_valid() || !ui::interaction_point_in_clip(
+		mouse
+	) || ui::interaction_pointer_consumed();
 	if (!self.content_bounds_valid) self.ensure_folder_bounds();
 	canvas.block_zoom = false;
-	self.hover_card = pointer_blocked || self.marquee_active ? -1 : self.hit_test(world);
+	self.hover_card = blocked || self.marquee_active ? -1 : self.hit_test(world);
 
-	float wheel = input::mouse_wheel_move();
-	if (wheel != 0.0f && !pointer_blocked)
+	float wheel = ui::interaction_wheel_move();
+	if (wheel != 0.0f && !blocked)
 	{
 		int wheel_hit = self.hit_test(world);
 		if (wheel_hit >= 0 && self.cards[wheel_hit].open)
@@ -89,9 +91,9 @@ fn void Project.update(
 	}
 
 	bool fold_gutter_clicked = false;
-	if (input::mouse_button_pressed(
+	if (ui::interaction_pointer_pressed(
 		rl::RLMouseButton.LEFT
-	) && !pointer_blocked && self.editing && self.focused >= 0 && self.focused < (int)self.cards.len())
+	) && !blocked && self.editing && self.focused >= 0 && self.focused < (int)self.cards.len())
 	{
 		FileCard* focused = &self.cards[self.focused];
 		if (focused.buffer && focused.open && !focused.preview)
@@ -101,22 +103,25 @@ fn void Project.update(
 			if (editor::fold_toggle_gutter_point(focused, focused.rect, metrics, world, reserve))
 			{
 				fold_gutter_clicked = true;
+				ui::interaction_consume_pointer();
 				self.last_input_time = rl::get_time();
 			}
 		}
 	}
 
-	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !pointer_blocked && !fold_gutter_clicked)
+	if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT) && !blocked && !fold_gutter_clicked)
 	{
 		completion::completion_close();
 		int card_hit        = self.hit_test(world);
 		bool modifier_click = !self.editing && (shift_down() || ctrl_down());
 		if (card_hit >= 0 && modifier_click)
 		{
+			ui::interaction_consume_pointer();
 			self.selection_toggle(card_hit);
 		}
 		else if (card_hit >= 0)
 		{
+			ui::interaction_consume_pointer();
 			int click_count    = self.register_click(rl::get_time(), world);
 			bool double_click  = click_count >= 2;
 			bool title_buttons = self.card_lod_at(card_hit, canvas.camera.zoom) == CardLodMode.DETAIL;
@@ -150,6 +155,7 @@ fn void Project.update(
 				self.drag_world = world;
 				self.resize_origin_world = world;
 				self.resize_origin_rect = self.cards[self.resize_card].rect;
+				ui::interaction_capture_pointer(project_resize_widget(self.resize_card), rl::RLMouseButton.LEFT);
 			}
 			else if (region == editor::CardRegion.MAXIMIZE)
 			{
@@ -266,12 +272,12 @@ fn void Project.update(
 						{
 							lsp::lsp_request_definition((String)card.path, card.buffer, offset);
 						}
-						if (!ctrl_down() && click_count == 1) self.selecting = true;
+						if (!ctrl_down() && click_count == 1) self.begin_editor_drag(index);
 					}
 				}
 				else
 				{
-					if (!ctrl_down()) self.selecting = true;
+					if (!ctrl_down()) self.begin_editor_drag(index);
 				}
 			}
 			else if (region == editor::CardRegion.TITLE)
@@ -294,6 +300,7 @@ fn void Project.update(
 				if (double_click) self.set_card_open(index, !card.open);
 				self.begin_card_drag(index, world);
 				self.drag_collapse_on_release = collapse_on_release;
+				ui::interaction_capture_pointer(project_card_widget(index), rl::RLMouseButton.LEFT);
 				canvas.unfollow();
 			}
 		}
@@ -302,6 +309,7 @@ fn void Project.update(
 			int cluster_hit = self.cluster_hit(world);
 			if (cluster_hit >= 0)
 			{
+				ui::interaction_consume_pointer();
 				self.drag_cluster = true;
 				self.drag_cluster_index = cluster_hit;
 				canvas.unfollow();
@@ -310,6 +318,7 @@ fn void Project.update(
 				self.drag_world = world;
 				self.drag_origin_world = world;
 				self.drag_cluster_origin_bounds = self.cluster_visual_bounds(cluster_hit);
+				ui::interaction_capture_pointer(project_folder_widget(cluster_hit), rl::RLMouseButton.LEFT);
 			}
 			else if (!self.editing)
 			{
@@ -320,9 +329,9 @@ fn void Project.update(
 
 	if (self.selecting)
 	{
-		if (!self.editing || !input::mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!self.editing || !ui::interaction_pointer_down(rl::RLMouseButton.LEFT))
 		{
-			self.selecting = false;
+			self.end_editor_drag();
 		}
 		else
 		{
@@ -338,7 +347,7 @@ fn void Project.update(
 
 	if (self.drag_card)
 	{
-		if (!input::mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!ui::interaction_pointer_down(rl::RLMouseButton.LEFT))
 		{
 			self.finish_card_drag();
 		}
@@ -351,13 +360,15 @@ fn void Project.update(
 
 	if (self.drag_cluster)
 	{
-		if (!input::mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!ui::interaction_pointer_down(rl::RLMouseButton.LEFT))
 		{
 			if (!self.cluster_moved)
 			{
 				self.select_folder(self.drag_cluster_index);
 				if (self.drag_cluster_title) self.toggle_collapse(self.drag_cluster_index);
 			}
+			ui::WidgetId widget = project_folder_widget(self.drag_cluster_index);
+			if (ui::interaction_pointer_captured_by(widget)) ui::interaction_release_pointer_capture();
 			self.drag_cluster = false;
 		}
 		else
@@ -391,9 +402,11 @@ fn void Project.update(
 
 	if (self.resizing)
 	{
-		if (!input::mouse_button_down(rl::RLMouseButton.LEFT))
+		if (!ui::interaction_pointer_down(rl::RLMouseButton.LEFT))
 		{
 			self.resizing = false;
+			ui::WidgetId widget = project_resize_widget(self.resize_card);
+			if (ui::interaction_pointer_captured_by(widget)) ui::interaction_release_pointer_capture();
 		}
 		else
 		{
@@ -427,7 +440,7 @@ fn void Project.update(
 		}
 	}
 
-	if (!pointer_blocked && !self.resizing && !self.marquee_active && !input::mouse_button_down(rl::RLMouseButton.LEFT))
+	if (!blocked && !self.resizing && !self.marquee_active && !ui::interaction_pointer_down(rl::RLMouseButton.LEFT))
 	{
 		int hover  = self.hit_test(world);
 		int handle = self.focus_card < 0 && hover >= 0 ? self.cards[hover].resize_handle_at(world, canvas.camera) : -1;

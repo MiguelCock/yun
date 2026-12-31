@@ -8,6 +8,7 @@ import yun::editor;
 import yun::input;
 import yun::test_support;
 import yun::text;
+import yun::ui;
 
 fn void test_explicit_empty_selection_clears_stale_focus()
 {
@@ -137,6 +138,7 @@ fn void test_selection_bounds_union_for_group()
 fn void test_multi_selection_pointer_modifiers_and_empty_click()
 {
 	defer input::virtual_activate(false);
+	defer ui::interaction_reset();
 	@pool()
 	{
 		Project p;
@@ -178,6 +180,7 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		assert(state.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		InputSnapshot shift_snap = input::input_snapshot_from_state(&state, &previous);
 		input::virtual_begin_frame(shift_snap);
+		ui::interaction_begin_frame_from_input(0.0);
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == 0 && p.selection_count() == 1);
 
@@ -188,6 +191,7 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		assert(state.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		InputSnapshot ctrl_snap = input::input_snapshot_from_state(&state, &previous);
 		input::virtual_begin_frame(ctrl_snap);
+		ui::interaction_begin_frame_from_input(0.0);
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == 0 && p.selection_count() == 2 && p.is_card_selected(1));
 
@@ -198,6 +202,7 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		assert(state.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		InputSnapshot toggle_snap = input::input_snapshot_from_state(&state, &previous);
 		input::virtual_begin_frame(toggle_snap);
+		ui::interaction_begin_frame_from_input(0.0);
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == 0 && p.selection_count() == 1 && !p.is_card_selected(1));
 
@@ -207,6 +212,7 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		assert(state.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		input::InputSnapshot empty_snap = input::input_snapshot_from_state(&state, &previous);
 		input::virtual_begin_frame(empty_snap);
+		ui::interaction_begin_frame_from_input(0.0);
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == -1 && p.selection_count() == 0 && p.selection_cleared);
 		p.ensure_selection();
@@ -218,8 +224,74 @@ fn void test_multi_selection_pointer_modifiers_and_empty_click()
 		assert(state.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		InputSnapshot select_snap = input::input_snapshot_from_state(&state, &previous);
 		input::virtual_begin_frame(select_snap);
+		ui::interaction_begin_frame_from_input(0.0);
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == 0 && p.selection_count() == 1 && !p.selection_cleared);
+		p.destroy();
+	};
+}
+fn void test_project_pointer_uses_interaction_context_and_capture()
+{
+	defer ui::interaction_reset();
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		p.cards.push(
+			{
+				.path = (Path)"/root/a.c3".copy(tmem),
+				.name = "a.c3".copy(tmem),
+				.folder = ROOT_FOLDER,
+				.open = true,
+				.rect = { .x = 100.0f, .y = 100.0f, .width = 200.0f, .height = 150.0f },
+			}
+		);
+		p.ensure_grid();
+		p.content_bounds_valid = true;
+		Canvas canvas;
+		canvas.init();
+		canvas.camera = {
+			.offset = { 0.0f, 0.0f },
+			.target = { 0.0f, 0.0f },
+			.rotation = 0.0f,
+			.zoom = 1.0f,
+		};
+		canvas.target = canvas.camera;
+		EditorMetrics metrics = editor::default_metrics();
+
+		ui::InteractionInput blocked_in = ui::interaction_input({ 150.0f, 110.0f }, 1.0);
+		blocked_in.set_button(rl::RLMouseButton.LEFT, true, true, false);
+		ui::interaction_begin_frame(blocked_in);
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 9),
+			(int)ui::InteractionLayer.POPUP
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
+		p.update(&canvas, null, false, metrics, false, null);
+		assert(p.selected == -1 && !p.drag_card && p.hover_card == -1);
+		assert(ui::interaction_pointer_capture() == 0);
+
+		ui::InteractionInput press_in = ui::interaction_input({ 150.0f, 110.0f }, 2.0);
+		press_in.set_button(rl::RLMouseButton.LEFT, true, true, false);
+		ui::interaction_begin_frame(press_in);
+		p.update(&canvas, null, false, metrics, false, null);
+		assert(p.selected == 0 && p.drag_card);
+		assert(ui::interaction_pointer_captured_by(project_card_widget(0)));
+
+		ui::InteractionInput move_in = ui::interaction_input({ 170.0f, 140.0f }, 3.0);
+		move_in.delta = { 20.0f, 30.0f };
+		move_in.set_button(rl::RLMouseButton.LEFT, true, false, false);
+		ui::interaction_begin_frame(move_in);
+		p.update(&canvas, null, false, metrics, false, null);
+		assert(p.drag_card && ui::interaction_drag_active(project_card_widget(0)));
+
+		ui::InteractionInput up_in = ui::interaction_input({ 170.0f, 140.0f }, 4.0);
+		up_in.set_button(rl::RLMouseButton.LEFT, false, false, true);
+		ui::interaction_begin_frame(up_in);
+		p.update(&canvas, null, false, metrics, false, null);
+		assert(!p.drag_card && ui::interaction_pointer_capture() == 0);
 		p.destroy();
 	};
 }

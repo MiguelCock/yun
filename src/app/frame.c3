@@ -100,6 +100,14 @@ macro void @frame_prepare(s)
 		);
 	}
 	input_script_prepare_frame(&s.app, &s.project, s.dt);
+	if (s.visual_dir.len > 0 || s.matrix_dir.len > 0)
+	{
+		ui::interaction_begin_frame_parked(s.frame_now);
+	}
+	else
+	{
+		ui::interaction_begin_frame_from_input(s.frame_now);
+	}
 }
 
 <* Pumps search, symbols, git state, and console updates inline for the frame sync phase. *>

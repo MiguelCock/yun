@@ -245,6 +245,7 @@ fn void reset()
 	g_cursor = RLMouseCursor.DEFAULT;
 	g_cursor_priority = -1;
 	g_animations = true;
+	interaction_reset();
 }
 
 fn float measure_text(RLFont font, String text, float size)

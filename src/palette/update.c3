@@ -42,11 +42,26 @@ fn float Palette.list_y(&self)
 	return self.panel_rect().y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
 }
 
-fn int Palette.row_at(&self, RLVector2 mouse)
+fn Rect Palette.list_bounds(&self, Rect panel)
 {
-	float list_y = self.list_y() - self.motion_offset();
-	if (mouse[1] < list_y) return -1;
-	int row = (int)((mouse[1] - list_y) / (float)ui::px(ROW_HEIGHT)) + self.scroll;
+	float row_h = (float)ui::px(ROW_HEIGHT);
+	float y     = panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
+	int rows    = (int)self.results.len();
+	if (rows > MAX_VISIBLE_ROWS) rows = MAX_VISIBLE_ROWS;
+	if (rows < 1) rows = 1;
+	return {
+		.x = panel.x + 2.0f,
+		.y = y,
+		.width = panel.width - 4.0f,
+		.height = (float)rows * row_h,
+	};
+}
+
+fn int Palette.row_at(&self, Rect panel, RLVector2 mouse)
+{
+	Rect bounds = self.list_bounds(panel);
+	if (!ui::interaction_point_in_rect(bounds, mouse) || !ui::interaction_point_in_clip(mouse)) return -1;
+	int row = (int)((mouse[1] - bounds.y) / (float)ui::px(ROW_HEIGHT)) + self.scroll;
 	if (row < 0 || row >= (int)self.results.len()) return -1;
 	return row;
 }
@@ -55,14 +70,14 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 {
 	self.motion.update(self.open);
 	if (!self.open) return -1;
-
 	self.consumed = false;
+	ui::interaction_push_layer(self.widget, (int)ui::InteractionLayer.OVERLAY);
+	defer ui::interaction_pop_layer();
 
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_PALETTE))
 	{
 		self.consumed = true;
-		self.open = false;
-		self.hold.stop();
+		self.close();
 		return -1;
 	}
 
@@ -132,41 +147,45 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		int id = self.selected_command();
 		if (id >= 0 && self.enabled_of(id, has_project, has_buffer))
 		{
-			self.open = false;
+			self.close();
 			return id;
 		}
 		if (id < 0 && self.enabled_of(id, has_project, has_buffer))
 		{
-			self.open = false;
+			self.close();
 			return id;
 		}
 	}
 
+	if (!ui::interaction_pointer_valid()) return -1;
+	if (ui::interaction_pointer_consumed()) return -1;
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion_offset();
-	RLVector2 mouse = rl::get_mouse_position();
-	bool inside     = ui::pointer_in(panel, mouse);
-	if (!inside)
+	RLVector2 mouse = ui::interaction_pointer();
+	bool pressed    = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	if (!ui::interaction_pointer_over(panel))
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (pressed)
 		{
-			self.open = false;
-			self.hold.stop();
+			ui::interaction_consume_pointer();
+			self.close();
 		}
 		return -1;
 	}
-
-	int row = self.row_at(mouse);
+	if (pressed) ui::interaction_consume_pointer();
+	ui::interaction_push_clip(self.list_bounds(panel));
+	int row = self.row_at(panel, mouse);
+	ui::interaction_pop_clip();
 	if (row >= 0)
 	{
 		self.selected = row;
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (pressed)
 		{
 			self.hold.stop();
 			int id = self.selected_command();
 			if (self.enabled_of(id, has_project, has_buffer))
 			{
-				self.open = false;
+				self.close();
 				return id;
 			}
 		}

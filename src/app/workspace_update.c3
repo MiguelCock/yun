@@ -199,7 +199,14 @@ macro void @workspace_update(s)
 	bool pointer_blocked = s.over_top || over_minimap || s.arrow_hovered || s.font_wheel;
 	bool carried_changes = s.content_changed;
 	s.content_changed = false;
+	ui::interaction_push_layer(
+		ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 1),
+		(int)ui::InteractionLayer.CANVAS
+	);
+	ui::interaction_push_clip(s.canvas.usable_rect());
 	s.project.update(&s.canvas, &s.keymap, suppress_edit_input, s.metrics, pointer_blocked, &s.content_changed);
+	ui::interaction_pop_clip();
+	ui::interaction_pop_layer();
 	if (carried_changes) s.content_changed = true;
 	ai_inline_after_update(&s.app, s.frame_now);
 	if (s.project.take_drop_failure()) s.notifier.push("Could not move to folder");

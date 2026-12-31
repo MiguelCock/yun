@@ -31,6 +31,7 @@ in every file card.
 - [Mods and the Lua runtime](mods.md)
 - [tree-sitter grammar pipeline](tree-sitter.md)
 - [Skins and surfaces](skin.md)
+- [UI interaction architecture](ui-architecture.md)
 
 ## Project
 
