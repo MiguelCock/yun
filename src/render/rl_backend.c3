@@ -36,7 +36,7 @@ fn RenderDeviceInfo render_rl_device_info(void* ctx)
 		.name = state != null ? "raylib/OpenGL compatibility" : "raylib/OpenGL",
 		.api_version = "raylib 6 / OpenGL",
 		.capabilities = {
-			.mask = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS,
+			.mask = 0,
 			.max_texture_size = 0,
 			.max_render_targets = 0,
 			.prefers_fallback = true,

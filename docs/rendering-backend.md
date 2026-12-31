@@ -266,12 +266,12 @@ Planned next slices add:
   clipboard/cursor/GPU-loader APIs stay in `std::gfx`; no duplicate
   `RenderWindow`/`RenderInputEvent` API.
 
-### Core handles, capabilities, and backend table (planned)
+### Core handles, capabilities, and backend table
 
 ```c3
 module yun::render;
 
-// Planned opaque handles; backends store their own objects behind these.
+// Opaque handles; backends store their own objects behind these.
 alias RenderBuffer      = ulong; // generation-tagged handle, 0 = invalid
 alias RenderTexture     = ulong;
 alias RenderSampler     = ulong;
@@ -345,8 +345,8 @@ clip-pop commands; nested clips intersect through `Rect.intersection` with an
 explicit zero-size fallback. `NULL_TEST` records frame clear/command data and
 owns generation-tagged texture handles that reject invalid or stale handles
 safely. The raylib/OpenGL adapter maps the same minimal draw/clip commands to
-raylib calls and rejects texture resource operations as unsupported until the
-next slice. Production `@draw_frame`/window ownership is unchanged; selftest
+raylib calls, advertises no capability bits until resource operations land, and
+rejects texture resource operations as unsupported until the next slice. Production `@draw_frame`/window ownership is unchanged; selftest
 and `YUN_DEBUG_UI=1` diagnostics report the selected backend.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; planned adapter)
@@ -575,7 +575,7 @@ bool render_end_frame(RenderError* error); // submit; present via std::gfx windo
 
 - **DPI/framebuffer resolution:** renderer resources/fonts use exact pixel sizes; `std::gfx` monitors/DPI events feed logical layout and `ui::set_dpi`, while render targets use physical pixels. The renderer does not reimplement monitor discovery.
 
-For deterministic tests and CI, `NULL_TEST` records commands/capabilities
+For deterministic tests and CI, `NULL_TEST` records commands
 without a GPU; an offscreen render target provides pixel capture for visual
 checks without window-system screenshots. The compatibility backend can
 implement capture through the existing screenshot path until offscreen targets

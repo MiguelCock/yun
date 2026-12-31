@@ -7,6 +7,7 @@ import std::math::vector;
 alias RenderHandle = ulong;
 alias RenderBuffer = RenderHandle;
 alias RenderTexture = RenderHandle;
+alias RenderSampler = RenderHandle;
 alias RenderTarget = RenderHandle;
 alias RenderFont = RenderHandle;
 alias RenderShader = RenderHandle;

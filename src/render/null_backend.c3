@@ -24,6 +24,7 @@ struct RenderNullState
 }
 
 RenderNullState g_null;
+uint g_null_texture_generation;
 
 fn bool render_null_init(void* ctx, RenderError* error)
 {
@@ -112,16 +113,16 @@ fn RenderTexture render_null_texture_create(void* ctx, RenderTextureDesc desc, R
 	for (uint i = 0; i < (uint)RENDER_NULL_MAX_TEXTURES; i++)
 	{
 		if (state.textures[i].in_use) continue;
-		uint generation = state.textures[i].generation + 1;
-		if (generation == 0) generation = 1;
+		g_null_texture_generation++;
+		if (g_null_texture_generation == 0) g_null_texture_generation = 1;
 		state.textures[i] = {
-			.generation = generation,
+			.generation = g_null_texture_generation,
 			.in_use = true,
 			.width = desc.width,
 			.height = desc.height,
 			.format = desc.format,
 		};
-		return render_null_texture_handle(i, generation);
+		return render_null_texture_handle(i, g_null_texture_generation);
 	}
 	render_error_set(error, RenderErrorKind.LIMIT, "null-test texture handle table is full");
 	return 0;
