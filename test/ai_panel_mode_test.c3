@@ -1,10 +1,13 @@
 module yun @test;
 
+import raylib6::rl;
 import yun::ai;
 import yun::ai::fake;
 import yun::commands;
+import yun::input;
 import yun::notify;
 import yun::settings;
+import yun::test_support;
 
 fn void test_ai_panel_mode_cycle_command_and_states()
 {
@@ -95,6 +98,26 @@ fn void test_ai_panel_mode_cycle_command_and_states()
 		ai_panel_pump_events(&app, 3.0);
 		mode = ai::acp_config_options_find_mode(&session.config_options);
 		assert(mode != null && mode.current_value.compare_to("build") == 0);
+
+		fake::fake_clear_written(&transport);
+		test_support::input_press_key(rl::RLKeyboardKey.TAB, false, true, false);
+		assert(ai_panel_handle_keyboard(&app, 3.1));
+		assert(session.config_request.active());
+		assert(fake::fake_last_written(&transport).contains("\"configId\":\"mode\""));
+		assert(fake::fake_last_written(&transport).contains("\"value\":\"plan\""));
+		@pool()
+		{
+			String response = string::format(
+				tmem,
+				"{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"configOptions\":[{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"plan\",\"options\":[{\"value\":\"build\",\"name\":\"Build\"},{\"value\":\"plan\",\"name\":\"Plan\"}]}]}}",
+				session.config_request.id
+			);
+			service.acp_client().handle_line(response);
+		};
+		ai_panel_pump_events(&app, 3.2);
+		assert(!session.config_request.active());
+		mode = ai::acp_config_options_find_mode(&session.config_options);
+		assert(mode != null && mode.current_value.compare_to("plan") == 0);
 
 		ai::AcpConfigOption* single = ai::acp_config_options_add(
 			&session.config_options,

@@ -68,8 +68,13 @@ shell, and persists the value in the workspace. `Esc` cancels editing. Invalid
 or missing paths keep the previous directory and show a clear error in the bar;
 `Backspace`, arrow keys, `Home`/`End`, and paste edit the field. The path field
 only receives keystrokes while it is focused; terminal input is not intercepted
-otherwise. On `cmd` shells, paths containing characters that cannot be quoted
-safely for the shell are rejected with an error instead of being executed.
+otherwise. On `cmd` shells, paths containing shell metacharacters are rejected with an
+error instead of being executed; ordinary non-ASCII paths are quoted and passed
+with UTF-8 code page 65001. On Windows the one-shot runner starts in the project
+root with `cmd /C` and `chcp 65001`, interactive cmd starts with
+`/Q /K "chcp 65001 >nul"`, and killing a command tree uses
+`taskkill /PID <pid> /T /F`. Windows runtime validation across shells, paths,
+encoding, and kill behavior remains tracked in #310.
 
 ## Command runner fallback
 

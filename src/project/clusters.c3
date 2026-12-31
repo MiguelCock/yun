@@ -217,13 +217,32 @@ fn Rect Project.compute_cluster_bounds(&self, int index)
 	};
 }
 
+fn Rect collapsed_folder_chip_rect(Rect full, Rect body)
+{
+	float width  = body.width > 0.0f ? body.width : ui::pxf(CLUSTER_COLLAPSED_WIDTH);
+	float height = body.height > 0.0f ? body.height : ui::pxf(CLUSTER_COLLAPSED_BODY);
+	Rect chip    = { .x = body.x, .y = body.y, .width = width, .height = height };
+	if (body.width > 0.0f && body.height > 0.0f && body.x == full.x && body.y == full.y && full.width > width
+		&& full.height > height)
+	{
+		chip.x = full.x + (full.width - width) * 0.5f;
+		chip.y = full.y + (full.height - height) * 0.5f;
+	}
+	return chip;
+}
+
 fn Rect Project.cluster_visual_bounds(&self, int index)
 {
 	if (!self.folders[index].collapsed) return self.cluster_bounds(index);
-	Rect body = self.folders[index].body;
-	if (body.width <= 0.0f || body.height <= 0.0f)
+	Rect full = self.cluster_bounds(index);
+	Rect chip = collapsed_folder_chip_rect(full, self.folders[index].body);
+	if (chip.x != self.folders[index].body.x || chip.y != self.folders[index].body.y)
 	{
-		Rect full = self.cluster_bounds(index);
+		self.folders[index].body.x = chip.x;
+		self.folders[index].body.y = chip.y;
+	}
+	if (chip.width <= 0.0f || chip.height <= 0.0f)
+	{
 		return {
 			.x = full.x,
 			.y = full.y,
@@ -231,7 +250,7 @@ fn Rect Project.cluster_visual_bounds(&self, int index)
 			.height = ui::pxf(CLUSTER_COLLAPSED_BODY),
 		};
 	}
-	return body;
+	return chip;
 }
 
 fn Rect Project.cluster_title_rect(&self, int index)

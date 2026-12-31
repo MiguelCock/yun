@@ -23,6 +23,10 @@ import std::math::geometry;
 <* Runs the single draw-block body and overlay draw order inline. *>
 macro void @draw_frame(s)
 {
+	rl::end_scissor_mode();
+	int render_w = rl::get_render_width();
+	int render_h = rl::get_render_height();
+	if (render_w > 0 && render_h > 0) rl::gl_viewport(0, 0, render_w, render_h);
 	bool focus_active             = s.project.focus_card >= 0;
 	git::GitStatus* git_status    = s.git_state.has_status ? &s.git_state.status : null;
 	editor::InlineGhostView ghost = ai_inline_ghost_view(&s.app, &s.project);

@@ -3,6 +3,7 @@ module yun::project @test;
 import std::io::path;
 import std::math;
 import yun::test_support;
+import yun::ui;
 
 fn void test_collapsed_cluster_is_compact()
 {
@@ -38,12 +39,26 @@ fn void test_is_valid_name()
 {
 	assert(is_valid_name("notes.txt"));
 	assert(is_valid_name("a b c"));
+	assert(is_valid_name(".gitignore"));
+	assert(is_valid_name(".env"));
+	assert(is_valid_name(".env.local"));
+	assert(is_valid_name(".editorconfig"));
 	assert(!is_valid_name(""));
 	assert(!is_valid_name("."));
 	assert(!is_valid_name(".."));
 	assert(!is_valid_name("a/b"));
 	assert(!is_valid_name("a\\b"));
 	assert(!is_valid_name("a:b"));
+	assert(!is_valid_name("trailing."));
+	assert(!is_valid_name(" trailing"));
+	assert(!is_valid_name("CON"));
+	assert(!is_valid_name("com1.txt"));
+	assert(file_stem(".gitignore").compare_to(".gitignore") == 0);
+	assert(file_ext(".gitignore").compare_to("") == 0);
+	assert(file_stem(".env.local").compare_to(".env") == 0);
+	assert(file_ext(".env.local").compare_to(".local") == 0);
+	assert(file_stem("/a/b/readme.md").compare_to("readme") == 0);
+	assert(file_ext("/a/b/readme.md").compare_to(".md") == 0);
 }
 
 fn void test_create_file_and_folder()
@@ -76,6 +91,17 @@ fn void test_create_file_and_folder()
 		assert(p.folders.len() == 1);
 		assert(path::exists(p.folders[0].path));
 		assert(p.create_folder_on_disk(ROOT_FOLDER, "sub", { 0.0f, 0.0f }) == -1);
+
+		int ignore = p.create_file(ROOT_FOLDER, ".gitignore", { 0.0f, 0.0f });
+		assert(ignore >= 0);
+		assert(path::exists(p.cards[(sz)ignore].path));
+		assert(p.cards[(sz)ignore].name.compare_to(".gitignore") == 0);
+		int ignore_dup = p.create_file(ROOT_FOLDER, ".gitignore", { 0.0f, 0.0f });
+		assert(ignore_dup >= 0);
+		assert(p.cards[(sz)ignore_dup].name.compare_to(".gitignore (1)") == 0);
+		int env = p.create_file(ROOT_FOLDER, ".env.local", { 0.0f, 0.0f });
+		assert(env >= 0);
+		assert(p.cards[(sz)env].name.compare_to(".env.local") == 0);
 	};
 }
 
@@ -219,5 +245,87 @@ fn void test_bounds_cache_invalidated_on_move()
 		Rect after = p.cluster_bounds(f);
 		assert(after.x == before.x + 1000.0f);
 		assert(after.width == before.width);
+	};
+}
+fn void test_collapsed_large_folder_centers_chip_inside_content()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int f = p.add_folder("/root/big", ROOT_FOLDER);
+		for (int k = 0; k < 24; k++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/big/f%d.c3", k)
+				.copy(
+					tmem
+				), .folder = f, .open = true, .rect = {
+					.x = (float)(k % 4) * 300.0f,
+					.y = (float)(k / 4) * 240.0f,
+					.width = 260.0f,
+					.height = 200.0f,
+				}, });
+		}
+		p.folders[f].collapsed = true;
+		p.invalidate_bounds();
+		Rect full = p.cluster_bounds(f);
+		p.folders[f].body = {
+			.x = full.x,
+			.y = full.y,
+			.width = ui::pxf(CLUSTER_COLLAPSED_WIDTH),
+			.height = ui::pxf(CLUSTER_COLLAPSED_BODY)
+		};
+		Rect visual = p.cluster_visual_bounds(f);
+		assert(full.width > visual.width * 2.0f);
+		assert(visual.x > full.x && visual.y > full.y);
+		assert(math::is_approx(visual.x + visual.width * 0.5f, full.x + full.width * 0.5f, 0.01f));
+		assert(math::is_approx(visual.y + visual.height * 0.5f, full.y + full.height * 0.5f, 0.01f));
+		p.cards[0].rect.x += 300.0f;
+		p.cards[0].rect.y += 300.0f;
+		p.invalidate_bounds_for_card(0);
+		Rect stable = p.cluster_visual_bounds(f);
+		assert(stable.x == visual.x && stable.y == visual.y);
+		p.content_bounds_valid = true;
+		p.grid_dirty = false;
+		p.toggle_collapse(f);
+		assert(p.grid_dirty);
+		assert(!p.content_bounds_valid);
+		assert(p.card_visible(0));
+		p.content_bounds_valid = true;
+		p.grid_dirty = false;
+		p.toggle_collapse(f);
+		assert(p.grid_dirty);
+		assert(!p.content_bounds_valid);
+		assert(!p.card_visible(0));
+		p.refresh_sleep(p.cluster_bounds(f), 0.58f);
+		assert(p.stat_hidden_cards == 24);
+		assert(p.stat_visible_cards == 0);
+		int child = p.add_folder("/root/big/nested", f);
+		p.cards[0].folder = child;
+		p.cards[0].path = (Path)"/root/big/nested/f0.c3".copy(tmem);
+		p.folders[f].collapsed = false;
+		p.folders[child].collapsed = true;
+		p.invalidate_bounds();
+		Rect child_full = p.cluster_bounds(child);
+		p.folders[child].body = {
+			.x = child_full.x,
+			.y = child_full.y,
+			.width = ui::pxf(CLUSTER_COLLAPSED_WIDTH),
+			.height = ui::pxf(CLUSTER_COLLAPSED_BODY)
+		};
+		Rect child_visual = p.cluster_visual_bounds(child);
+		assert(child_visual.x >= child_full.x
+			&& child_visual.x + child_visual.width <= child_full.x + child_full.width + 0.01f);
+		assert(child_visual.y >= child_full.y
+			&& child_visual.y + child_visual.height <= child_full.y + child_full.height + 0.01f);
+		Rect parent_full   = p.cluster_bounds(f);
+		Rect parent_visual = p.cluster_visual_bounds(f);
+		assert(parent_visual.x >= parent_full.x
+			&& parent_visual.x + parent_visual.width <= parent_full.x + parent_full.width + 0.01f);
+		assert(parent_visual.y >= parent_full.y
+			&& parent_visual.y + parent_visual.height <= parent_full.y + parent_full.height + 0.01f);
 	};
 }

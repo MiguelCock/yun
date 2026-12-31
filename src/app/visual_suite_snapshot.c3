@@ -180,6 +180,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	snap.ai_renaming = app.ai_panel != null && app.ai_panel.renaming;
 	snap.ai_model = "";
 	snap.ai_variant = "";
+	snap.ai_mode = "";
 	if (app.ai_panel != null)
 	{
 		snap.ai_slash_open = ai_panel_slash_visible(
@@ -198,6 +199,8 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 			if (model != null) snap.ai_model = model.current_value;
 			ai::AcpConfigOption* variant = ai::acp_config_options_find_variant(&ai_session.config_options);
 			if (variant != null) snap.ai_variant = variant.current_value;
+			ai::AcpConfigOption* mode = ai::acp_config_options_find_mode(&ai_session.config_options);
+			if (mode != null) snap.ai_mode = mode.current_value;
 		}
 	}
 	snap.notifications = (int)app.notifier.items.len();

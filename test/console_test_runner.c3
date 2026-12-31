@@ -15,6 +15,8 @@ fn void test_shell_quoting()
 	assert(console_posix_command(tmem, "/work/proj", "echo hi").compare_to("cd '/work/proj' && echo hi") == 0);
 	assert(console_windows_command(tmem, "C:\\proj", "echo hi")
 		.compare_to("chcp 65001 >nul & cd /D \"C:\\proj\" && echo hi") == 0);
+	assert(console_windows_command(tmem, "C:\\proj\\ni\xC3\xB1o", "echo hi")
+		.compare_to("chcp 65001 >nul & cd /D \"C:\\proj\\ni\xC3\xB1o\" && echo hi") == 0);
 	assert(console_windows_command(tmem, "C:\\bad&whoami", "echo hi").len == 0);
 }
 
@@ -22,11 +24,14 @@ fn void test_console_cmd_quoting_validation()
 {
 	assert(console_cmd_value_safe("C:\\Users\\dev\\proj"));
 	assert(console_cmd_value_safe("C:\\Program Files (x86)\\proj"));
+	assert(console_cmd_value_safe("C:\\proj\\ni\xC3\xB1o"));
 	assert(!console_cmd_value_safe("C:\\bad\"&whoami"));
 	assert(!console_cmd_value_safe("C:\\bad%PATH%"));
 	assert(!console_cmd_value_safe("C:\\bad!PATH!"));
 	assert(!console_cmd_value_safe("C:\\bad^name"));
 	assert(!console_cmd_value_safe("C:\\bad&whoami"));
+	assert(!console_cmd_value_safe("C:\\bad\x01path"));
+	assert(!console_cmd_value_safe("C:\\bad\x7Fpath"));
 	assert(!console_cmd_value_safe("C:\\bad|whoami"));
 	assert(!console_cmd_value_safe("C:\\bad<in"));
 	assert(!console_cmd_value_safe("C:\\bad>out"));
@@ -56,7 +61,7 @@ fn void test_console_cmd_quoting_validation()
 	assert(console_profile_command_for_shell(tmem, "pwsh", "C:\\proj", bad_key_env, "echo hi").len == 0);
 
 	String win_cmd = console_windows_shell_command(tmem, "C:\\Windows\\System32\\cmd.exe");
-	assert(win_cmd.compare_to("\"C:\\Windows\\System32\\cmd.exe\" /Q") == 0);
+	assert(win_cmd.compare_to("\"C:\\Windows\\System32\\cmd.exe\" /Q /K \"chcp 65001 >nul\"") == 0);
 	String win_ps = console_windows_shell_command(tmem, "C:\\Program Files\\PowerShell\\7\\pwsh.exe");
 	assert(win_ps.compare_to("\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo") == 0);
 	String win_bash = console_windows_shell_command(tmem, "C:\\Program Files\\Git\\bin\\bash.exe");

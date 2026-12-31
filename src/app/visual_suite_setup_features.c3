@@ -316,6 +316,8 @@ fn bool visual_suite_setup_showcase(App* app, project::Project* project, int sta
 				project.set_card_layout(project::CardLayout.GRID);
 				project.layout();
 				visual_suite_fit_effective_cards(app, project, 24.0f);
+				app.canvas.camera.zoom *= 0.65f;
+				app.canvas.target.zoom = app.canvas.camera.zoom;
 			}
 		case 68:
 			{

@@ -285,6 +285,12 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 		ai_panel_drain_chars();
 		return true;
 	}
+	if (shift && !ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
+	{
+		(void)ai_panel_cycle_mode(app, now);
+		ai_panel_drain_chars();
+		return true;
+	}
 	if (slash_open && !ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
 		(void)ai_panel_slash_activate(app, true, now);

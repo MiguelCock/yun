@@ -939,7 +939,8 @@ and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, `update-notice`
 at index 69, #615 `ai-resume-chooser` at index 70, and the AI panel UX
-follow-up `ai-transcript-selection` at index 71 for 72 states total.
+follow-up `ai-transcript-selection` at index 71, and #673 `collapsed-folder`/
+`collapsed-folder-close` at indices 72-73 for 74 states total.
 `test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
 skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
@@ -1308,7 +1309,8 @@ and Ctrl+Up/Down, and rendered caret/selection in
 `ai_panel_draw.c3`/`ai_panel_view_prompt.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
 `Shift+Enter` newline; `Tab` tab; arrows/`Home`/`End` move; `Ctrl+Left/Right`
 word move; `Shift` selects; `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Shift+Insert`
-select/copy/cut/paste; `Ctrl+Tab`/`Ctrl+Shift+Tab` switch session tabs;
+select/copy/cut/paste; `Shift+Tab` cycles the active ACP session mode;
+`Ctrl+Tab`/`Ctrl+Shift+Tab` switch session tabs;
 `Ctrl+Shift+D` opens/cycles pending proposal previews; `Backspace`/`Delete`;
 `Esc` leaves focus or closes the diff preview. Paste strips full CSI/OSC/DCS/APC/PM/
 SOS/string terminal sequences with a proper state machine (not just `ESC[`) and
@@ -1739,8 +1741,9 @@ Implemented by #588:
   `opencode acp` shim, docs, and AI visual goldens (62 states at that point with `ai-model-picker`
   and `ai-rich-transcript`; 66 states with the later #602 feature states, then
   69 with the theme-dropdown/far-zoom-icons/editing-ring-clip states, 70 with
-  `update-notice`, 71 with #615 `ai-resume-chooser`, and 72 with
-  `ai-transcript-selection`).
+  `update-notice`, 71 with #615 `ai-resume-chooser`, 72 with
+  `ai-transcript-selection`, 73 with #673 `collapsed-folder`, and 74 with
+  `collapsed-folder-close`).
 
 Implemented by #592:
 
@@ -1768,7 +1771,7 @@ Implemented by #591:
   are drawn; copy transcript strips SGR to readable plain text. Incomplete
   streaming fences degrade to code blocks; dangerous links are blocked both at
   ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
-  renderer tests, `ai-rich-transcript` visual state (index 61; 72 total with later states),
+  renderer tests, `ai-rich-transcript` visual state (index 61; 74 total with later states),
   rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
   script playback; updated docs/counts.
 
@@ -1789,7 +1792,7 @@ Implemented by #669:
   selected-text extraction, and clearing on session switch, layout/content
   change, prompt click, or `Esc` (plain clicks still toggle collapsed activity).
   Added `ai_panel_selection.c3`, app geometry/copy tests, and the
-  `ai-transcript-selection` visual state (index 71; 72 states total).
+  `ai-transcript-selection` visual state (index 71; 74 states total).
 
 Implemented by #671:
 
@@ -1803,6 +1806,25 @@ Implemented by #671:
   opaque panel background so the canvas never shows through.
 - Updated selector helpers/tests, deterministic input-script coordinates,
   visual goldens, settings description, and docs.
+
+Implemented by #673:
+
+- Prompt-focused `Shift+Tab` cycles the active ACP session mode through the
+  existing `AI_CYCLE_MODE` path and docs/tests cover it.
+- Card body language icons use 256×256 Material/vscode-icons assets and are drawn
+  only in far-zoom LOD/compact closed-card draws, not while an open card renders
+  real code or grey placeholder bars; the `far-zoom-icons` visual state exercises
+  the far-zoom LOD still.
+- Folder selection/current outlines follow the visible body/tab geometry, large
+  collapsed folder chips center inside content bounds with bounded ghost card
+  outlines, Git/source-control commit editing handles initial delete keys,
+  repeat, UTF-8 and selection replacement, dotfile names are validated and
+  split safely, and Windows frame viewport/scissor reset and console UTF-8/shell
+  command handling were hardened.
+- Regression tests, `ai_mode` input-script assertion via Shift+Tab, and the
+  `collapsed-folder`/`collapsed-folder-close` visual states at 58% and 100%
+  zoom with ghost card outlines were added; docs updated. Windows-specific
+  runtime verification for #640/#310 remains outstanding on the Linux host.
 
 Not implemented yet (remaining follow-ups):
 
@@ -2017,7 +2039,7 @@ Not implemented yet (remaining follow-ups):
   agent on `PATH` to open `/resume`, choose the persisted session, and verify
   `session/load` connection/config-option update (`resume-chooser`/`resumed`
   snapshots).
-- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615): asserts 72
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615): asserts 74
   visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
   `ai-focus-resize`, #615 `ai-resume-chooser` (index 70), and

@@ -38,7 +38,8 @@ next to it. Set `YUN_DEBUG_UI=1` to see the paths it tries.
 
 ## The window feels slow
 
-- Hold `F3` to show frame/update/draw/scan timings and awake/asleep editors.
+- Hold `F3` to show frame/update/draw/scan timings, awake/asleep editors, and
+  card counts (in view, hidden by a collapsed folder, and culled).
 - Zoom in; at very low zoom Yun deliberately uses simplified card drawing.
 - Disable import arrows or use related-only mode for a dense canvas.
 - Turn off external reload polling if the project is on a slow filesystem.
@@ -85,6 +86,9 @@ can be removed with `.yun/cache/`.
   auto-detect PowerShell, `pwsh`, or `cmd.exe` (override with `console.shell`).
 - The console code page is switched to UTF-8 (`chcp 65001`).
 - DPI scaling follows the monitor; `YUN_DEBUG_UI=1` prints the resolved scale.
+- Each frame resets scissor state and the GL viewport to the current framebuffer
+  render size so window resizing/maximizing and high-DPI displays repaint the
+  full client area.
 
 Windows runtime validation is tracked in the issue backlog. Please include the
 Windows version, GPU/driver, and `YUN_DEBUG_UI=1` output in reports.

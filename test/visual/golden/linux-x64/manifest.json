@@ -76,6 +76,8 @@
     { "name": "editing-ring-clip", "index": 68, "image": "editing-ring-clip.png", "snapshot": "snapshots/editing-ring-clip.json" },
     { "name": "update-notice", "index": 69, "image": "update-notice.png", "snapshot": "snapshots/update-notice.json" },
     { "name": "ai-resume-chooser", "index": 70, "image": "ai-resume-chooser.png", "snapshot": "snapshots/ai-resume-chooser.json" },
-    { "name": "ai-transcript-selection", "index": 71, "image": "ai-transcript-selection.png", "snapshot": "snapshots/ai-transcript-selection.json" }
+    { "name": "ai-transcript-selection", "index": 71, "image": "ai-transcript-selection.png", "snapshot": "snapshots/ai-transcript-selection.json" },
+    { "name": "collapsed-folder", "index": 72, "image": "collapsed-folder.png", "snapshot": "snapshots/collapsed-folder.json" },
+    { "name": "collapsed-folder-close", "index": 73, "image": "collapsed-folder-close.png", "snapshot": "snapshots/collapsed-folder-close.json" }
   ]
 }

@@ -58,10 +58,39 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 			if (!end) continue;
 			if (line >= self.commit_scroll && line < self.commit_scroll + 3)
 			{
-				float base_y = message.y + ui::pxf(5.0f);
-				float line_y = (float)(line - self.commit_scroll) * (float)ui::tpx(15);
-				int y        = (int)(base_y + line_y);
-				String text  = (String)self.message[line_start:i - line_start];
+				float base_y  = message.y + ui::pxf(5.0f);
+				float line_y  = (float)(line - self.commit_scroll) * (float)ui::tpx(15);
+				int y         = (int)(base_y + line_y);
+				String text   = (String)self.message[line_start:i - line_start];
+				int sel_start = 0;
+				int sel_end   = 0;
+				self.message_selection(&sel_start, &sel_end);
+				if (sel_start < sel_end)
+				{
+					int a = sel_start > line_start ? sel_start : line_start;
+					int b = sel_end < i ? sel_end : i;
+					if (a < b)
+					{
+						@pool()
+						{
+							float x1 = message.x + ui::pxf(
+								6.0f
+							) + ui::measure_text(ui::font(), text[0:a - line_start], text_size);
+							float x2 = message.x + ui::pxf(
+								6.0f
+							) + ui::measure_text(ui::font(), text[0:b - line_start], text_size);
+							rl::draw_rectangle_rec(
+								{
+									.x = x1,
+									.y = (float)y,
+									.width = math::max(1.0f, x2 - x1),
+									.height = text_size,
+								},
+								ui::style_editor_selection()
+							);
+						};
+					}
+				}
 				@pool()
 				{
 					ui::text_draw_ex(

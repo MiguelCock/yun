@@ -3,7 +3,9 @@ module yun::project @test;
 import std::io::path;
 import std::math;
 import yun::card;
+import yun::settings;
 import yun::skin;
+import yun::style;
 import yun::test_support;
 import yun::ui;
 
@@ -317,5 +319,45 @@ fn void test_deck_folder_bounds_use_closed_card_height()
 		assert(open_bounds.height > closed_bounds.height);
 		assert(math::is_approx(closed_bounds.height, expected, 0.01f));
 		p.destroy();
+	};
+}
+fn void test_folder_selection_parts_follow_visible_geometry()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		skin::FolderStyle[] styles = {
+			skin::FolderStyle.CLASSIC,
+			skin::FolderStyle.EXPLORER,
+			skin::FolderStyle.TRAY,
+			skin::FolderStyle.BOX,
+		};
+		for (usz si = 0; si < styles.len; si++)
+		{
+			skin::set_folder_style(styles[si], settings::SettingLayer.PROJECT);
+			style::FolderLook look = style::folder_look();
+			Rect bounds            = { .x = 20.0f, .y = 30.0f, .width = 700.0f, .height = 360.0f };
+			for (int collapsed_i = 0; collapsed_i < 2; collapsed_i++)
+			{
+				bool collapsed             = collapsed_i == 1;
+				FolderGeometry g           = folder_geometry(bounds, look, 1.0f, collapsed);
+				FolderSelectionParts parts = folder_selection_parts(bounds, look, 1.0f, collapsed);
+				test_support::assert_rect_inside(parts.body, bounds);
+				if (parts.split)
+				{
+					test_support::assert_rect_inside(parts.header, bounds);
+					assert(parts.header.width <= parts.body.width + 0.001f);
+					assert(math::is_approx(parts.header.width, g.header.width, 0.001f));
+					assert(math::is_approx(parts.body.height, g.body.height, 0.001f));
+				}
+				else
+				{
+					assert(parts.body.x == bounds.x && parts.body.y == bounds.y);
+					assert(parts.body.width == bounds.width && parts.body.height == bounds.height);
+				}
+			}
+		}
 	};
 }

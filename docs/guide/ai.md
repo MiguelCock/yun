@@ -336,6 +336,7 @@ Keys while the panel is focused:
 | `Enter` / `Ctrl+Enter` | Send the prompt (disabled visually while busy; no new request starts while streaming). |
 | `Shift+Enter` | Insert a newline. |
 | `Tab` | Insert a tab. |
+| `Shift+Tab` | Cycle the active ACP session mode (same as `Cycle AI Mode`); notifies when the thread is model mode, has no advertised modes, or only one mode. |
 | `Up` / `Down` | Move between wrapped logical lines; on the first/last line, browse prompt history. `Ctrl+Up`/`Ctrl+Down` browse history directly. |
 | `Left` / `Right`, `Ctrl+Left`/`Right` | Move by character/word. Hold `Shift` to select. |
 | `Home` / `End` | Start/end of the logical line. |
@@ -673,7 +674,8 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 ghost text, streaming chat, a permission card, multi-file diff preview, slash
 autocomplete, panel context menus, the focus-mode panel inset, the searchable
 model chooser, rich Markdown/ANSI code/diff transcript formatting, and selected
-transcript text (72 total visual states, including the update notice,
-`ai-resume-chooser`, and `ai-transcript-selection`). Rich bold spans use the
+transcript text (74 total visual states, including the update notice,
+`ai-resume-chooser`, `ai-transcript-selection`, and the #673 collapsed-folder
+states). Rich bold spans use the
 bundled JetBrains Mono Bold face instead of a drawn offset copy. The
 deterministic fake ACP reply also includes Markdown and SGR output.

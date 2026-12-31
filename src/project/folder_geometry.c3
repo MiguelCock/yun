@@ -333,6 +333,29 @@ fn FolderGeometry folder_geometry(Rect bounds, style::FolderLook look, float zoo
 	return g;
 }
 
+struct FolderSelectionParts
+{
+	Rect body;
+	Rect header;
+	bool split;
+}
+
+fn FolderSelectionParts folder_selection_parts(Rect bounds, style::FolderLook look, float zoom, bool collapsed)
+{
+	FolderGeometry g           = folder_geometry(bounds, look, zoom, collapsed);
+	FolderSelectionParts parts = { .body = bounds, .header = { }, .split = false };
+	if (g.header.width <= 0.0f || g.header.width >= bounds.width - 0.5f) return parts;
+	parts.header = g.header;
+	parts.body = g.body;
+	if (parts.body.width <= 0.0f || parts.body.height <= 0.0f)
+	{
+		parts.body = bounds;
+		return parts;
+	}
+	parts.split = true;
+	return parts;
+}
+
 fn float folder_surface_clip_radius(Rect dest, style::FolderLook look, float zoom)
 {
 	return skin::surface_clip_radius(dest, ui::style_radius(look.radius), zoom);
