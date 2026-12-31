@@ -2,6 +2,7 @@ module yun::ui;
 
 import raylib6::rl;
 import std::math;
+import std::math::geometry;
 import yun::theme;
 
 struct ControlFlags
@@ -159,7 +160,7 @@ enum ControlState : int
 
 fn bool pointer_in(Rect r, RLVector2 point)
 {
-	return point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height;
+	return r.contains_point_inclusive(point);
 }
 
 fn ControlState control_state_at(Rect r, RLVector2 mouse, bool mouse_down, bool enabled, bool focused)

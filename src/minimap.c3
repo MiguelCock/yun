@@ -2,6 +2,7 @@ module yun::minimap;
 
 import raylib6::rl;
 import std::math;
+import std::math::geometry;
 import yun::canvas;
 import yun::card;
 import yun::editor;
@@ -177,12 +178,14 @@ fn Rect to_minimap_rect(Rect world, Rect content, Rect panel)
 
 fn Rect clip_rect_to_panel(Rect r, Rect panel)
 {
-	float left   = math::max(r.x, panel.x);
-	float top    = math::max(r.y, panel.y);
-	float right  = math::min(r.x + r.width, panel.x + panel.width);
-	float bottom = math::min(r.y + r.height, panel.y + panel.height);
-	if (right <= left || bottom <= top) return { .x = left, .y = top, .width = 0.0f, .height = 0.0f };
-	return { .x = left, .y = top, .width = right - left, .height = bottom - top };
+	Rect? overlap = r.intersection(panel);
+	if (try clipped = overlap) return clipped;
+	return {
+		.x = math::max(r.x, panel.x),
+		.y = math::max(r.y, panel.y),
+		.width = 0.0f,
+		.height = 0.0f,
+	};
 }
 
 fn Rect minimap_viewport_marker(Rect viewport, Rect panel)

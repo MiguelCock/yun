@@ -100,12 +100,9 @@ fn float prompt_caret_x(float text_x, float scroll, float caret_x, float view_wi
 
 fn Rect rect_clip(Rect a, Rect b)
 {
-	float x0 = math::max(a.x, b.x);
-	float y0 = math::max(a.y, b.y);
-	float x1 = math::min(a.x + a.width, b.x + b.width);
-	float y1 = math::min(a.y + a.height, b.y + b.height);
-	if (x1 <= x0 || y1 <= y0) return { };
-	return { .x = x0, .y = y0, .width = x1 - x0, .height = y1 - y0 };
+	Rect? overlap = a.intersection(b);
+	if (try clipped = overlap) return clipped;
+	return { };
 }
 
 fn RLColor mode_color(vim::Mode mode)

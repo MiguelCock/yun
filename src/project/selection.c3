@@ -3,6 +3,7 @@ module yun::project;
 import raylib6::rl;
 import std::collections::list;
 import std::math;
+import std::math::geometry;
 import yun::card;
 
 fn int Project.focus(&self, int index)
@@ -297,7 +298,7 @@ fn Rect Project.nav_item_rect(&self, NavItem item)
 
 fn RLVector2 rect_center(Rect r)
 {
-	return { r.x + r.width * 0.5f, r.y + r.height * 0.5f };
+	return r.center();
 }
 
 fn RLVector2 Project.nav_item_center(&self, NavItem item)

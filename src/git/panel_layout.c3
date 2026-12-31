@@ -71,11 +71,6 @@ fn Rect Panel.list_rect(&self, Canvas* canvas)
 	return { .x = panel.x, .y = top, .width = panel.width, .height = bottom - top };
 }
 
-fn bool rect_contains(Rect rect, RLVector2 point)
-{
-	return ui::pointer_in(rect, point);
-}
-
 fn ui::ScrollList git_scroll_list(Rect bounds, int row_count, int scroll)
 {
 	float row_height = ui::pxf(ROW_H);

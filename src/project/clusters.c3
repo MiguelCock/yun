@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::collections::list;
 import std::collections::map;
 import std::math;
+import std::math::geometry;
 import yun::canvas;
 import yun::ui;
 
@@ -14,12 +15,7 @@ fn bool rect_intersects(Rect a, Rect b)
 
 fn Rect expand_rect(Rect r, float margin)
 {
-	return {
-		.x = r.x - margin,
-		.y = r.y - margin,
-		.width = r.width + margin * 2.0f,
-		.height = r.height + margin * 2.0f
-	};
+	return r.expand(margin);
 }
 
 fn Rect visible_world_rect(RLCamera2D camera)
