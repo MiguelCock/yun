@@ -336,6 +336,7 @@ Keys while the panel is focused:
 | `Enter` / `Ctrl+Enter` | Send the prompt (disabled visually while busy; no new request starts while streaming). |
 | `Shift+Enter` | Insert a newline. |
 | `Tab` | Insert a tab. |
+| `Shift+Tab` | Cycle the active ACP session mode (same as `Cycle AI Mode`); notifies when the thread is model mode, has no advertised modes, or only one mode. |
 | `Up` / `Down` | Move between wrapped logical lines; on the first/last line, browse prompt history. `Ctrl+Up`/`Ctrl+Down` browse history directly. |
 | `Left` / `Right`, `Ctrl+Left`/`Right` | Move by character/word. Hold `Shift` to select. |
 | `Home` / `End` | Start/end of the logical line. |

@@ -136,6 +136,12 @@ remains the navigation and locked-camera target; entering or leaving a folder,
 focus mode, keyboard navigation, and project resets clear the extra group
 selection. Card context menus also offer **Move to Root** and (for nested
 folders) **Move to Parent Folder**.
+
+**New File** and **New Folder** accept dotfile names such as `.gitignore`,
+`.env`, and `.editorconfig`, preserve collisions with numbered suffixes such as
+`.gitignore (1)`, and reject empty, whitespace-edged, path-separator, control,
+and Windows-reserved names.
+
 Marquee selection and group dragging work under both locked and free camera
 transforms, and right-dragging does not pan the canvas or open the context menu.
 
@@ -231,7 +237,11 @@ raised backplate, side rails, and front lip, and `box` is an archive/flat-file
 box. Folder layout reserves visible shell space around cards, and the active
 style profile changes the material, shadow, and ornamentation.
 Collapsed folders keep a compact folder body with a name, file count, and a
-preview, so they stay visible and grouped before the cards. A freshly opened
+preview, so they stay visible and grouped before the cards. Collapsed chips stay
+at their packed layout origin so relayouts and new projects preserve folder/card
+ordering, and hidden cards inside a collapsed folder are not outlined.
+Selection/current-folder outlines follow the visible body/tab silhouette without
+crossing the folder title. A freshly opened
 project starts with every folder collapsed. Entering a folder (`Enter` or a
 double-click) reveals its files and child folders while preserving each child
 folder's open or collapsed state. The `+` tab expands or collapses a folder in
@@ -270,7 +280,10 @@ At low zoom the canvas draws cards as simplified blocks with title-only detail,
 then as plain cards, so a project with hundreds of open files stays responsive.
 When card titles become too small to read, card names are hidden and a large
 square language/file icon—70% of the card body/code area's shortest side—is
-centered in that area so cards remain identifiable. Title rule thickness stays constant in screen space while
-zooming. Zoom back in to restore full chrome, labels, and editor content. While
-editing a card, connected-card outline rings are clipped where they overlap the
-active card.
+centered in that area in far-zoom LOD (and compact closed-card draws) so cards
+remain identifiable. The icon is not drawn while an open card is rendering real
+code or grey placeholder bars for unloaded content. Material and vscode-icons
+file icons are rasterized at 256×256 for crisp large rendering. Title rule
+thickness stays constant in screen space while zooming. Zoom back in to restore
+full chrome, labels, and editor content. While editing a card, connected-card
+outline rings are clipped where they overlap the active card.

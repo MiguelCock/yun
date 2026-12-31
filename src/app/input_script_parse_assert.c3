@@ -148,7 +148,10 @@ fn String input_script_parse_assert(Allocator allocator, InputScript* script, St
 		if (input_script_equals_ci(
 			key,
 			"ai_ghost_text"
-		) || input_script_equals_ci(key, "ai_model") || input_script_equals_ci(key, "ai_variant"))
+		) || input_script_equals_ci(
+			key,
+			"ai_model"
+		) || input_script_equals_ci(key, "ai_variant") || input_script_equals_ci(key, "ai_mode"))
 		{
 			usz rest_start = *pos;
 			while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t'))

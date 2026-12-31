@@ -102,6 +102,16 @@ fn bool input_script_assert_state_ai(
 		}
 		return true;
 	}
+	if (input_script_equals_ci(cmd.name, "ai_mode"))
+	{
+		*matched = true;
+		if (snap.ai_mode.compare_to(cmd.value) != 0)
+		{
+			*error = string::format(allocator, "state ai_mode expected '%s', got '%s'", cmd.value, snap.ai_mode);
+			return false;
+		}
+		return true;
+	}
 	return false;
 }
 

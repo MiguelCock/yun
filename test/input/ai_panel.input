@@ -69,6 +69,13 @@ assert state ai_sessions 2
 assert state ai_entries 0
 assert state ai_model "opencode-go/deepseek-v4.1-flash"
 assert state ai_variant "high"
+assert state ai_mode build
+key press shift+tab
+wait 60
+assert state ai_mode plan
+key press shift+tab
+wait 60
+assert state ai_mode build
 type "hello agent"
 wait 1
 key press enter

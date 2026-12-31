@@ -1,5 +1,9 @@
 module yun::git @test;
 
+import raylib6::rl;
+import yun::input;
+import yun::test_support;
+
 fn void test_panel_groups_and_selection()
 {
 	State state;
@@ -50,8 +54,52 @@ fn void test_panel_commit_editing()
 	assert(panel.message_view().compare_to("foix\nb") == 0);
 	panel.backspace();
 	assert(panel.message_view().compare_to("fix\nb") == 0);
+	panel.set_message("a\xC3\xA9b");
+	panel.backspace();
+	assert(panel.message_view().compare_to("a\xC3\xA9") == 0);
+	panel.backspace();
+	assert(panel.message_view().compare_to("a") == 0);
+	panel.set_message("abc");
+	panel.message_cursor = 0;
+	panel.message_anchor = 0;
+	panel.delete_forward();
+	assert(panel.message_view().compare_to("bc") == 0);
+	panel.set_message("hello");
+	panel.message_select_all();
+	panel.insert_char('x');
+	assert(panel.message_view().compare_to("x") == 0);
+	panel.set_message("alpha beta");
+	panel.message_cursor = 5;
+	panel.message_anchor = 0;
+	panel.backspace();
+	assert(panel.message_view().compare_to(" beta") == 0);
 	panel.clear_message();
 	assert(panel.message_len == 0);
+}
+
+fn void test_panel_commit_key_delete_with_virtual_input()
+{
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		State state;
+		state.init(mem);
+		defer state.destroy();
+		Panel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.set_message("abc");
+		panel.commit_focus = true;
+		test_support::input_press_key(rl::RLKeyboardKey.BACKSPACE);
+		panel.handle_commit_key(&state);
+		assert(panel.message_view().compare_to("ab") == 0);
+		test_support::input_press_key(rl::RLKeyboardKey.LEFT);
+		panel.handle_commit_key(&state);
+		assert(panel.message_cursor == 1);
+		test_support::input_press_key(rl::RLKeyboardKey.DELETE);
+		panel.handle_commit_key(&state);
+		assert(panel.message_view().compare_to("a") == 0);
+	};
 }
 fn void test_panel_branch_input()
 {

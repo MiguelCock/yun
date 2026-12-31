@@ -262,7 +262,10 @@ fn bool input_script_state_key_valid(String key)
 	) || input_script_equals_ci(
 		key,
 		"ai_renaming"
-	) || input_script_equals_ci(key, "ai_model") || input_script_equals_ci(key, "ai_variant");
+	) || input_script_equals_ci(
+		key,
+		"ai_model"
+	) || input_script_equals_ci(key, "ai_variant") || input_script_equals_ci(key, "ai_mode");
 }
 
 fn bool input_script_state_key_is_int(String key)

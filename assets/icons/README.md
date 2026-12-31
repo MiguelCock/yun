@@ -5,9 +5,9 @@ Yun vendors generated PNG icons from two VS Code icon projects:
 - **Codicons** — `microsoft/vscode-codicons`, CC BY 4.0. UI/action icons,
   rasterized as white silhouettes and tinted by the theme.
 - **Material Icon Theme** — `PKief/vscode-material-icon-theme`, MIT.
-  File/language icons.
+  File/language icons rasterized at 256×256 for crisp large card/detail use.
 - **vscode-icons** — `vscode-icons/vscode-icons`, MIT. Alternate file/language
-  icons.
+  icons rasterized at 256×256.
 
 Pinned revisions are recorded in `scripts/fetch-icon-themes.sh`. Regenerate the
 assets with:

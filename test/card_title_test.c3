@@ -382,5 +382,9 @@ fn void test_card_title_hides_label_and_centers_icon_in_body_at_far_zoom()
 		assert(tight_area.x >= narrow.x - 0.001f);
 		assert(tight_area.x + tight_area.width <= narrow.x + narrow.width + 0.001f);
 		assert(card_compact_icon_box(tight_area).width == 0.0f);
+		assert(!card_detail_show_body_icon(true, false));
+		assert(!card_detail_show_body_icon(true, true));
+		assert(card_detail_show_body_icon(false, false));
+		assert(!card_detail_show_body_icon(false, true));
 	};
 }

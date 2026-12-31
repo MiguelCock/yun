@@ -62,6 +62,7 @@ struct VisualSnapshot
 	bool ai_renaming;
 	String ai_model;
 	String ai_variant;
+	String ai_mode;
 	int notifications;
 	bool focused_dirty;
 	bool findbar_open;

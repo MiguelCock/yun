@@ -1308,7 +1308,8 @@ and Ctrl+Up/Down, and rendered caret/selection in
 `ai_panel_draw.c3`/`ai_panel_view_prompt.c3`. Keys while panel-focused: `Enter`/`Ctrl+Enter` send;
 `Shift+Enter` newline; `Tab` tab; arrows/`Home`/`End` move; `Ctrl+Left/Right`
 word move; `Shift` selects; `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Shift+Insert`
-select/copy/cut/paste; `Ctrl+Tab`/`Ctrl+Shift+Tab` switch session tabs;
+select/copy/cut/paste; `Shift+Tab` cycles the active ACP session mode;
+`Ctrl+Tab`/`Ctrl+Shift+Tab` switch session tabs;
 `Ctrl+Shift+D` opens/cycles pending proposal previews; `Backspace`/`Delete`;
 `Esc` leaves focus or closes the diff preview. Paste strips full CSI/OSC/DCS/APC/PM/
 SOS/string terminal sequences with a proper state machine (not just `ESC[`) and
@@ -1803,6 +1804,25 @@ Implemented by #671:
   opaque panel background so the canvas never shows through.
 - Updated selector helpers/tests, deterministic input-script coordinates,
   visual goldens, settings description, and docs.
+
+Implemented by #673:
+
+- Prompt-focused `Shift+Tab` cycles the active ACP session mode through the
+  existing `AI_CYCLE_MODE` path and docs/tests cover it.
+- Card body language icons use 256×256 Material/vscode-icons assets and are drawn
+  only in far-zoom LOD/compact closed-card draws, not while an open card renders
+  real code or grey placeholder bars; the `far-zoom-icons` visual state exercises
+  the far-zoom LOD still.
+- Folder selection/current outlines trace the visible body/tab silhouette
+  without crossing the folder title; collapsed chips stay at their packed layout
+  origin without hidden-card ghost outlines, preserving relayout/new-project
+  ordering. Git/source-control commit editing handles initial delete keys,
+  repeat, UTF-8 and selection replacement, dotfile names are validated and
+  split safely, and Windows frame viewport/scissor reset and console UTF-8/shell
+  command handling were hardened.
+- Regression tests, `ai_mode` input-script assertion via Shift+Tab, and UI docs
+  were updated; Windows-specific runtime verification for #640/#310 remains
+  outstanding on the Linux host.
 
 Not implemented yet (remaining follow-ups):
 

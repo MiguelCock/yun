@@ -51,6 +51,7 @@ struct Panel
 	char[COMMIT_MAX] message;
 	int message_len;
 	int message_cursor;
+	int message_anchor;
 	int commit_scroll;
 	bool commit_focus;
 	ulong action_seen;
@@ -93,6 +94,7 @@ fn void Panel.init(&self, Allocator allocator)
 	self.message[0] = 0;
 	self.message_len = 0;
 	self.message_cursor = 0;
+	self.message_anchor = 0;
 	self.commit_scroll = 0;
 	self.commit_focus = false;
 	self.action_seen = 0;
@@ -291,73 +293,37 @@ fn GitEntry* Panel.entry_for(&self, State* git, int index)
 	return &git.status.entries[index];
 }
 
-fn void Panel.set_message(&self, String text)
+fn void Panel.message_selection(&self, int* out_start, int* out_end)
 {
-	self.message_len = 0;
-	for (usz i = 0; i < text.len && self.message_len < COMMIT_MAX - 1; i++)
-	{
-		char c = text[i];
-		if (c == '\r') continue;
-		self.message[self.message_len] = c;
-		self.message_len++;
-	}
-	self.message[self.message_len] = 0;
+	int a = self.message_anchor <= self.message_cursor ? self.message_anchor : self.message_cursor;
+	int b = self.message_anchor <= self.message_cursor ? self.message_cursor : self.message_anchor;
+	if (a < 0) a = 0;
+	if (b > self.message_len) b = self.message_len;
+	*out_start = a;
+	*out_end = b;
+}
+
+fn bool Panel.message_has_selection(&self)
+{
+	int start = 0;
+	int end   = 0;
+	self.message_selection(&start, &end);
+	return start < end;
+}
+
+fn void Panel.message_select_all(&self)
+{
+	self.message_anchor = 0;
 	self.message_cursor = self.message_len;
-	self.commit_scroll = 0;
 }
 
 fn void Panel.clear_message(&self)
 {
 	self.message_len = 0;
 	self.message_cursor = 0;
+	self.message_anchor = 0;
 	self.commit_scroll = 0;
 	self.message[0] = 0;
-}
-
-fn void Panel.insert_char(&self, char c)
-{
-	if (self.message_len >= COMMIT_MAX - 1) return;
-	for (int i = self.message_len; i > self.message_cursor; i--)
-	{
-		self.message[i] = self.message[i - 1];
-	}
-	self.message[self.message_cursor] = c;
-	self.message_cursor++;
-	self.message_len++;
-	self.message[self.message_len] = 0;
-}
-
-fn void Panel.insert_text(&self, String text)
-{
-	for (usz i = 0; i < text.len; i++)
-	{
-		char c = text[i];
-		if (c == '\r') continue;
-		self.insert_char(c);
-	}
-}
-
-fn void Panel.backspace(&self)
-{
-	if (self.message_cursor <= 0) return;
-	for (int i = self.message_cursor - 1; i < self.message_len - 1; i++)
-	{
-		self.message[i] = self.message[i + 1];
-	}
-	self.message_cursor--;
-	self.message_len--;
-	self.message[self.message_len] = 0;
-}
-
-fn void Panel.delete_forward(&self)
-{
-	if (self.message_cursor >= self.message_len) return;
-	for (int i = self.message_cursor; i < self.message_len - 1; i++)
-	{
-		self.message[i] = self.message[i + 1];
-	}
-	self.message_len--;
-	self.message[self.message_len] = 0;
 }
 
 fn int Panel.line_start(&self, int pos)
@@ -372,27 +338,6 @@ fn int Panel.line_end(&self, int pos)
 	if (pos < 0) pos = 0;
 	while (pos < self.message_len && self.message[pos] != '\n') pos++;
 	return pos;
-}
-
-fn void Panel.move_vertical(&self, int direction)
-{
-	int line_start = self.line_start(self.message_cursor);
-	int column     = self.message_cursor - line_start;
-	if (direction < 0)
-	{
-		if (line_start == 0) return;
-		int prev_end   = line_start - 1;
-		int prev_start = self.line_start(prev_end);
-		int target     = prev_start + math::min(column, prev_end - prev_start);
-		self.message_cursor = target;
-		return;
-	}
-	int line_end = self.line_end(self.message_cursor);
-	if (line_end >= self.message_len) return;
-	int next_start = line_end + 1;
-	int next_end   = self.line_end(next_start);
-	int target     = next_start + math::min(column, next_end - next_start);
-	self.message_cursor = target;
 }
 
 fn String Panel.message_view(&self)

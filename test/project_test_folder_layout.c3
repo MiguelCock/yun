@@ -1,9 +1,12 @@
 module yun::project @test;
 
+import raylib6::rl;
 import std::io::path;
 import std::math;
 import yun::card;
+import yun::settings;
 import yun::skin;
+import yun::style;
 import yun::test_support;
 import yun::ui;
 
@@ -317,5 +320,69 @@ fn void test_deck_folder_bounds_use_closed_card_height()
 		assert(open_bounds.height > closed_bounds.height);
 		assert(math::is_approx(closed_bounds.height, expected, 0.01f));
 		p.destroy();
+	};
+}
+fn void test_folder_outline_follows_silhouette_without_crossing_title()
+{
+	@pool()
+	{
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		skin::FolderStyle[] styles = {
+			skin::FolderStyle.CLASSIC,
+			skin::FolderStyle.EXPLORER,
+			skin::FolderStyle.TRAY,
+			skin::FolderStyle.BOX,
+		};
+		float[] zooms = { 0.5f, 1.0f, 2.0f };
+		for (usz si = 0; si < styles.len; si++)
+		{
+			skin::set_folder_style(styles[si], settings::SettingLayer.PROJECT);
+			style::FolderLook look = style::folder_look();
+			Rect bounds            = { .x = 20.0f, .y = 30.0f, .width = 700.0f, .height = 360.0f };
+			for (usz zi = 0; zi < zooms.len; zi++)
+			{
+				for (int collapsed_i = 0; collapsed_i < 2; collapsed_i++)
+				{
+					bool collapsed    = collapsed_i == 1;
+					FolderGeometry g  = folder_geometry(bounds, look, zooms[zi], collapsed);
+					FolderOutline out = folder_outline(bounds, look, zooms[zi], collapsed);
+					float pad         = math::min(10.0f, g.header.width * 0.2f);
+					Rect title_text = {
+						.x = g.header.x + pad,
+						.y = g.header.y + 2.0f,
+						.width = math::max(0.0f, g.header.width - pad * 2.0f),
+						.height = math::max(0.0f, g.header.height - 4.0f),
+					};
+					if (look.tab && g.header.width < bounds.width - 0.5f)
+					{
+						assert(out.polygon);
+						assert(out.count >= 8);
+						for (int i = 0; i < out.count; i++)
+						{
+							RLVector2 a = out.points[i];
+							RLVector2 b = out.points[(i + 1) % out.count];
+							assert(a.x >= bounds.x - 0.01f && a.x <= bounds.x + bounds.width + 0.01f);
+							assert(a.y >= bounds.y - 0.01f && a.y <= bounds.y + bounds.height + 0.01f);
+							float seg_min_x = math::min(a.x, b.x);
+							float seg_max_x = math::max(a.x, b.x);
+							float seg_min_y = math::min(a.y, b.y);
+							float seg_max_y = math::max(a.y, b.y);
+							bool hits_title = seg_max_x >= title_text.x && seg_min_x <= title_text.x + title_text.width
+								&& seg_max_y >= title_text.y
+								&& seg_min_y <= title_text.y + title_text.height;
+							assert(!hits_title);
+						}
+					}
+					else
+					{
+						assert(!out.polygon);
+						assert(out.bounds.x == bounds.x && out.bounds.y == bounds.y);
+						assert(out.bounds.width == bounds.width && out.bounds.height == bounds.height);
+					}
+				}
+			}
+		}
 	};
 }

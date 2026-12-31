@@ -25,8 +25,9 @@ VSCODE_REV=aba557c553d86d671db448f3b249afb6ae30e151
 
 fetch() {
 	local name=$1 rev=$2
-	curl -fsSL -o "$TMP/$name.tar.gz" "https://github.com/$name/archive/$rev.tar.gz"
-	tar -xzf "$TMP/$name.tar.gz" -C "$TMP"
+	local file=${name##*/}
+	curl -fsSL -o "$TMP/$file.tar.gz" "https://github.com/$name/archive/$rev.tar.gz"
+	tar -xzf "$TMP/$file.tar.gz" -C "$TMP"
 }
 
 fetch microsoft/vscode-codicons "$CODICONS_REV"
@@ -45,7 +46,7 @@ CODICON_ICONS=(
 	connections:plug quit:debug-disconnect preview:eye
 	maximize:screen-full restore:screen-normal minimize:chevron-down
 	close:close search:search problems:warning symbols:symbol-class
-	console:terminal git:source-control keyboard:key theme:color-mode play:play
+	console:terminal source-control:source-control keyboard:key theme:color-mode play:play
 	stop:stop-circle trash:trash
 	chevron-down:chevron-down chevron-right:chevron-right
 )
@@ -61,10 +62,10 @@ MATERIAL_ICONS=(
 	typescript css html lua php ruby r julia haskell gleam erlang elixir dart markdown
 )
 for name in "${MATERIAL_ICONS[@]}"; do
-	rsvg-convert -w 48 -h 48 -o "$OUT/material/$name.png" "$MATERIAL/icons/$name.svg"
+	rsvg-convert -w 256 -h 256 -o "$OUT/material/$name.png" "$MATERIAL/icons/$name.svg"
 done
-rsvg-convert -w 48 -h 48 -o "$OUT/material/file.png" "$MATERIAL/icons/document.svg"
-rsvg-convert -w 48 -h 48 -o "$OUT/material/folder.png" "$MATERIAL/icons/folder-base.svg"
+rsvg-convert -w 256 -h 256 -o "$OUT/material/file.png" "$MATERIAL/icons/document.svg"
+rsvg-convert -w 256 -h 256 -o "$OUT/material/folder.png" "$MATERIAL/icons/folder-base.svg"
 cp "$OUT/material/folder.png" "$OUT/material/folder-open.png"
 
 VSCODE_ICONS=(
@@ -77,7 +78,7 @@ VSCODE_ICONS=(
 	default_file default_folder default_folder_opened
 )
 for name in "${VSCODE_ICONS[@]}"; do
-	rsvg-convert -w 48 -h 48 -o "$OUT/vscode/$name.png" "$VSCODE/icons/$name.svg"
+	rsvg-convert -w 256 -h 256 -o "$OUT/vscode/$name.png" "$VSCODE/icons/$name.svg"
 done
 
 cp "$CODICONS/LICENSE" "$OUT/LICENSE-codicons"

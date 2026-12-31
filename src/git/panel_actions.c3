@@ -2,6 +2,182 @@ module yun::git;
 
 import std::collections::list;
 import std::core::mem::alloc;
+import std::math;
+fn int Panel.message_prev(&self, int pos)
+{
+	if (pos <= 0) return 0;
+	if (pos > self.message_len) pos = self.message_len;
+	pos--;
+	while (pos > 0 && (((int)self.message[pos] & 0xC0) == 0x80)) pos--;
+	return pos;
+}
+
+fn int Panel.message_next(&self, int pos)
+{
+	if (pos >= self.message_len) return self.message_len;
+	if (pos < 0) pos = 0;
+	pos++;
+	while (pos < self.message_len && (((int)self.message[pos] & 0xC0) == 0x80)) pos++;
+	return pos;
+}
+
+fn void Panel.message_delete_range(&self, int start, int end)
+{
+	if (start < 0) start = 0;
+	if (end > self.message_len) end = self.message_len;
+	if (start >= end) return;
+	int removed = end - start;
+	for (int i = start; i < self.message_len - removed; i++)
+	{
+		self.message[i] = self.message[i + removed];
+	}
+	self.message_len -= removed;
+	self.message[self.message_len] = 0;
+	if (self.message_cursor >= end)
+	{
+		self.message_cursor -= removed;
+	}
+	else if (self.message_cursor > start)
+	{
+		self.message_cursor = start;
+	}
+	if (self.message_anchor >= end)
+	{
+		self.message_anchor -= removed;
+	}
+	else if (self.message_anchor > start)
+	{
+		self.message_anchor = start;
+	}
+}
+
+fn void Panel.delete_message_selection(&self)
+{
+	int start = 0;
+	int end   = 0;
+	self.message_selection(&start, &end);
+	if (start < end) self.message_delete_range(start, end);
+}
+
+fn void Panel.set_message(&self, String text)
+{
+	self.message_len = 0;
+	for (usz i = 0; i < text.len && self.message_len < COMMIT_MAX - 1; i++)
+	{
+		char c = text[i];
+		if (c == '\r') continue;
+		self.message[self.message_len] = c;
+		self.message_len++;
+	}
+	self.message[self.message_len] = 0;
+	self.message_cursor = self.message_len;
+	self.message_anchor = self.message_len;
+	self.commit_scroll = 0;
+}
+
+fn void Panel.insert_char(&self, char c)
+{
+	if (self.message_has_selection()) self.delete_message_selection();
+	if (self.message_len >= COMMIT_MAX - 1) return;
+	for (int i = self.message_len; i > self.message_cursor; i--)
+	{
+		self.message[i] = self.message[i - 1];
+	}
+	self.message[self.message_cursor] = c;
+	self.message_cursor++;
+	self.message_anchor = self.message_cursor;
+	self.message_len++;
+	self.message[self.message_len] = 0;
+}
+
+fn void Panel.insert_text(&self, String text)
+{
+	for (usz i = 0; i < text.len; i++)
+	{
+		char c = text[i];
+		if (c == '\r') continue;
+		self.insert_char(c);
+	}
+}
+
+fn void Panel.backspace(&self)
+{
+	if (self.message_has_selection())
+	{
+		self.delete_message_selection();
+		return;
+	}
+	if (self.message_cursor <= 0) return;
+	int prev = self.message_prev(self.message_cursor);
+	self.message_delete_range(prev, self.message_cursor);
+	self.message_cursor = prev;
+	self.message_anchor = prev;
+}
+
+fn void Panel.delete_forward(&self)
+{
+	if (self.message_has_selection())
+	{
+		self.delete_message_selection();
+		return;
+	}
+	if (self.message_cursor >= self.message_len) return;
+	int next = self.message_next(self.message_cursor);
+	self.message_delete_range(self.message_cursor, next);
+	self.message_anchor = self.message_cursor;
+}
+
+fn void Panel.move_vertical(&self, int direction, bool select = false)
+{
+	int line_start = self.line_start(self.message_cursor);
+	int column     = self.message_cursor - line_start;
+	if (direction < 0)
+	{
+		if (line_start == 0) return;
+		int prev_end   = line_start - 1;
+		int prev_start = self.line_start(prev_end);
+		int target     = prev_start + math::min(column, prev_end - prev_start);
+		self.message_cursor = target;
+		if (!select) self.message_anchor = target;
+		return;
+	}
+	int line_end = self.line_end(self.message_cursor);
+	if (line_end >= self.message_len) return;
+	int next_start = line_end + 1;
+	int next_end   = self.line_end(next_start);
+	int target     = next_start + math::min(column, next_end - next_start);
+	self.message_cursor = target;
+	if (!select) self.message_anchor = target;
+}
+
+fn void Panel.message_move_left(&self, bool select)
+{
+	int target = self.message_prev(self.message_cursor);
+	self.message_cursor = target;
+	if (!select) self.message_anchor = target;
+}
+
+fn void Panel.message_move_right(&self, bool select)
+{
+	int target = self.message_next(self.message_cursor);
+	self.message_cursor = target;
+	if (!select) self.message_anchor = target;
+}
+
+fn void Panel.message_move_home(&self, bool select)
+{
+	int target = self.line_start(self.message_cursor);
+	self.message_cursor = target;
+	if (!select) self.message_anchor = target;
+}
+
+fn void Panel.message_move_end(&self, bool select)
+{
+	int target = self.line_end(self.message_cursor);
+	self.message_cursor = target;
+	if (!select) self.message_anchor = target;
+}
+
 fn String Panel.selected_path(&self, State* git)
 {
 	PanelRow* row = self.selected_row();

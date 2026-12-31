@@ -333,6 +333,69 @@ fn FolderGeometry folder_geometry(Rect bounds, style::FolderLook look, float zoo
 	return g;
 }
 
+const int FOLDER_OUTLINE_MAX_POINTS = 64;
+
+struct FolderOutline
+{
+	Rect bounds;
+	RLVector2[FOLDER_OUTLINE_MAX_POINTS] points;
+	int count;
+	bool polygon;
+}
+
+fn void folder_outline_add(FolderOutline* out, float x, float y)
+{
+	if (out.count >= FOLDER_OUTLINE_MAX_POINTS) return;
+	out.points[out.count] = { x, y };
+	out.count++;
+}
+
+fn void folder_outline_arc(FolderOutline* out, float cx, float cy, float radius, float start, float end)
+{
+	int steps = 5;
+	for (int i = 0; i <= steps; i++)
+	{
+		float t = (float)i / (float)steps;
+		float a = start + (end - start) * t;
+		folder_outline_add(out, cx + math::cos(a) * radius, cy + math::sin(a) * radius);
+	}
+}
+
+fn FolderOutline folder_outline(Rect bounds, style::FolderLook look, float zoom, bool collapsed)
+{
+	FolderOutline out = { .bounds = bounds };
+	FolderGeometry g  = folder_geometry(bounds, look, zoom, collapsed);
+	if (!look.tab || g.header.width <= 0.0f || g.header.width >= bounds.width - 0.5f || g.body.width <= 0.0f
+		|| g.body.height <= 0.0f)
+	{
+		return out;
+	}
+	float x0        = bounds.x;
+	float y0        = bounds.y;
+	float x1        = bounds.x + math::max(0.0f, bounds.width);
+	float y1        = bounds.y + math::max(0.0f, bounds.height);
+	float tab_right = g.header.x + g.header.width;
+	float body_top  = g.body.y;
+	float tab_w     = tab_right - x0;
+	if (tab_w <= 0.5f || body_top <= y0 || body_top >= y1 || x1 - tab_right <= 0.5f) return out;
+	float body_h = y1 - body_top;
+	float r_tab  = math::min(g.radius, math::min(tab_w * 0.5f, body_top - y0));
+	float r_body = math::min(g.radius, math::min(bounds.width * 0.5f, body_h * 0.5f));
+	float r_top  = math::min(r_body, x1 - tab_right);
+	if (r_tab < 0.5f) r_tab = 0.0f;
+	if (r_body < 0.5f) r_body = 0.0f;
+	if (r_top < 0.5f) r_top = 0.0f;
+
+	folder_outline_arc(&out, x0 + r_tab, y0 + r_tab, r_tab, math::PI, math::PI * 1.5f);
+	folder_outline_arc(&out, tab_right - r_tab, y0 + r_tab, r_tab, math::PI * 1.5f, math::PI * 2.0f);
+	folder_outline_add(&out, tab_right, body_top);
+	folder_outline_arc(&out, x1 - r_top, body_top + r_top, r_top, math::PI * 1.5f, math::PI * 2.0f);
+	folder_outline_arc(&out, x1 - r_body, y1 - r_body, r_body, 0.0f, math::PI * 0.5f);
+	folder_outline_arc(&out, x0 + r_body, y1 - r_body, r_body, math::PI * 0.5f, math::PI);
+	out.polygon = out.count >= 2;
+	return out;
+}
+
 fn float folder_surface_clip_radius(Rect dest, style::FolderLook look, float zoom)
 {
 	return skin::surface_clip_radius(dest, ui::style_radius(look.radius), zoom);

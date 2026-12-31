@@ -3,6 +3,7 @@ module yun::project @test;
 import std::io::path;
 import std::math;
 import yun::test_support;
+import yun::ui;
 
 fn void test_collapsed_cluster_is_compact()
 {
@@ -38,12 +39,26 @@ fn void test_is_valid_name()
 {
 	assert(is_valid_name("notes.txt"));
 	assert(is_valid_name("a b c"));
+	assert(is_valid_name(".gitignore"));
+	assert(is_valid_name(".env"));
+	assert(is_valid_name(".env.local"));
+	assert(is_valid_name(".editorconfig"));
 	assert(!is_valid_name(""));
 	assert(!is_valid_name("."));
 	assert(!is_valid_name(".."));
 	assert(!is_valid_name("a/b"));
 	assert(!is_valid_name("a\\b"));
 	assert(!is_valid_name("a:b"));
+	assert(!is_valid_name("trailing."));
+	assert(!is_valid_name(" trailing"));
+	assert(!is_valid_name("CON"));
+	assert(!is_valid_name("com1.txt"));
+	assert(file_stem(".gitignore").compare_to(".gitignore") == 0);
+	assert(file_ext(".gitignore").compare_to("") == 0);
+	assert(file_stem(".env.local").compare_to(".env") == 0);
+	assert(file_ext(".env.local").compare_to(".local") == 0);
+	assert(file_stem("/a/b/readme.md").compare_to("readme") == 0);
+	assert(file_ext("/a/b/readme.md").compare_to(".md") == 0);
 }
 
 fn void test_create_file_and_folder()
@@ -76,6 +91,17 @@ fn void test_create_file_and_folder()
 		assert(p.folders.len() == 1);
 		assert(path::exists(p.folders[0].path));
 		assert(p.create_folder_on_disk(ROOT_FOLDER, "sub", { 0.0f, 0.0f }) == -1);
+
+		int ignore = p.create_file(ROOT_FOLDER, ".gitignore", { 0.0f, 0.0f });
+		assert(ignore >= 0);
+		assert(path::exists(p.cards[(sz)ignore].path));
+		assert(p.cards[(sz)ignore].name.compare_to(".gitignore") == 0);
+		int ignore_dup = p.create_file(ROOT_FOLDER, ".gitignore", { 0.0f, 0.0f });
+		assert(ignore_dup >= 0);
+		assert(p.cards[(sz)ignore_dup].name.compare_to(".gitignore (1)") == 0);
+		int env = p.create_file(ROOT_FOLDER, ".env.local", { 0.0f, 0.0f });
+		assert(env >= 0);
+		assert(p.cards[(sz)env].name.compare_to(".env.local") == 0);
 	};
 }
 
@@ -219,5 +245,59 @@ fn void test_bounds_cache_invalidated_on_move()
 		Rect after = p.cluster_bounds(f);
 		assert(after.x == before.x + 1000.0f);
 		assert(after.width == before.width);
+	};
+}
+fn void test_collapsed_visual_bounds_stay_packed_at_body_origin()
+{
+	@pool()
+	{
+		Project p;
+		p.init(tmem);
+		p.root = (Path)"/root".copy(tmem);
+		int a = p.add_folder("/root/a", ROOT_FOLDER);
+		int b = p.add_folder("/root/b", ROOT_FOLDER);
+		for (int k = 0; k < 4; k++)
+		{
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/a/%d.c3", k)
+				.copy(
+					tmem
+				), .folder = a, .rect = {
+					.x = (float)k * 360.0f,
+					.y = (float)k * 80.0f,
+					.width = 300.0f,
+					.height = 220.0f,
+				}, });
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/b/%d.c3", k)
+				.copy(
+					tmem
+				), .folder = b, .rect = {
+					.x = (float)k * 360.0f,
+					.y = (float)k * 80.0f,
+					.width = 300.0f,
+					.height = 220.0f,
+				}, });
+		}
+		p.folders[a].collapsed = true;
+		p.folders[b].collapsed = true;
+		p.layout();
+		Rect ra = p.cluster_visual_bounds(a);
+		Rect rb = p.cluster_visual_bounds(b);
+		assert(ra.x == p.folders[a].body.x && ra.y == p.folders[a].body.y);
+		assert(rb.x == p.folders[b].body.x && rb.y == p.folders[b].body.y);
+		assert(!rect_intersects(ra, rb));
+		p.layout();
+		Rect ra2 = p.cluster_visual_bounds(a);
+		Rect rb2 = p.cluster_visual_bounds(b);
+		assert(ra2.x == ra.x && ra2.y == ra.y && ra2.width == ra.width && ra2.height == ra.height);
+		assert(rb2.x == rb.x && rb2.y == rb.y && rb2.width == rb.width && rb2.height == rb.height);
+		p.invalidate_bounds();
+		assert(!p.card_visible(0));
+		p.refresh_sleep(p.cluster_bounds(a), 0.58f);
+		assert(p.stat_hidden_cards > 0);
+		p.destroy();
 	};
 }

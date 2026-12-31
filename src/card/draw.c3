@@ -69,6 +69,11 @@ fn Rect card_compact_icon_box(Rect area)
 	};
 }
 
+fn bool card_detail_show_body_icon(bool open, bool show_label)
+{
+	return !open && !show_label;
+}
+
 fn void draw_compact_language_icon(String path, FileRole role, Rect area, RLColor accent, float zoom)
 {
 	Rect box = card_compact_icon_box(area);
@@ -195,7 +200,7 @@ fn void FileCard.draw(
 			}
 		};
 	}
-	else if (!show_label)
+	else if (card_detail_show_body_icon(self.open, show_label))
 	{
 		draw_compact_language_icon((String)self.path, role, card_body_icon_area(r, title), body_accent, zoom);
 	}

@@ -303,6 +303,17 @@ fn void Project.draw_folders(&self, RLCamera2D camera)
 	};
 }
 
+fn void draw_folder_outline_polygon(FolderOutline* outline, float thickness, RLColor color)
+{
+	if (outline.count < 2 || thickness <= 0.0f) return;
+	for (int i = 0; i < outline.count; i++)
+	{
+		RLVector2 a = outline.points[i];
+		RLVector2 b = outline.points[(i + 1) % outline.count];
+		rl::draw_line_ex(a, b, thickness, color);
+	}
+}
+
 fn void Project.draw_folder_fronts(&self, RLCamera2D camera)
 {
 	Rect visible           = expand_rect(visible_world_rect(camera), DRAW_CULL_MARGIN);
@@ -328,12 +339,32 @@ fn void Project.draw_folder_fronts(&self, RLCamera2D camera)
 	int current  = self.current_folder;
 	if (current >= 0 && current < (int)self.folders.len() && current != selected && self.cluster_visible(current))
 	{
-		Rect bounds = self.cluster_visual_bounds(current);
-		ui::rounded_rect_lines(bounds, radius, 1.0f * px, theme::with_alpha(look.accent, 120));
+		Rect bounds           = self.cluster_visual_bounds(current);
+		FolderOutline outline = folder_outline(bounds, look, camera.zoom, self.folders[current].collapsed);
+		RLColor ring          = theme::with_alpha(look.accent, 120);
+		if (outline.polygon)
+		{
+			draw_folder_outline_polygon(&outline, 1.0f * px, ring);
+		}
+		else
+		{
+			ui::rounded_rect_lines(bounds, radius, 1.0f * px, ring);
+		}
 	}
 	if (selected >= 0 && selected < (int)self.folders.len() && self.cluster_visible(selected))
 	{
-		Rect bounds = self.cluster_visual_bounds(selected);
-		ui::selection_ring(bounds, radius, camera.zoom);
+		Rect bounds           = self.cluster_visual_bounds(selected);
+		FolderOutline outline = folder_outline(bounds, look, camera.zoom, self.folders[selected].collapsed);
+		if (outline.polygon)
+		{
+			float inv = camera.zoom > 0.0f ? 1.0f / camera.zoom : 1.0f;
+			Theme* t  = theme::current();
+			draw_folder_outline_polygon(&outline, 5.0f * inv, theme::with_alpha(theme::best_ink(t.focus_ring), 220));
+			draw_folder_outline_polygon(&outline, 2.5f * inv, t.focus_ring);
+		}
+		else
+		{
+			ui::selection_ring(bounds, radius, camera.zoom);
+		}
 	}
 }

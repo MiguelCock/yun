@@ -39,7 +39,7 @@ fn String console_windows_shell_command(Allocator allocator, String shell_path)
 {
 	String quoted         = console_quote_windows_arg(allocator, shell_path);
 	ConsoleShellKind kind = console_shell_kind(shell_path);
-	String suffix         = kind == ConsoleShellKind.CMD ? " /Q"
+	String suffix         = kind == ConsoleShellKind.CMD ? " /Q /K \"chcp 65001 >nul\""
 		: kind == ConsoleShellKind.POWERSHELL ? " -NoLogo"
 		: " -i";
 	String result         = string::format(allocator, "%s%s", quoted, suffix);
@@ -68,8 +68,9 @@ fn bool console_cmd_value_safe(String text)
 {
 	for (usz i = 0; i < text.len; i++)
 	{
-		char c = text[i];
-		if ((int)c < 0x20 || (int)c == 0x7F) return false;
+		char c   = text[i];
+		int code = (int)(c & 0xFF);
+		if (code < 0x20 || code == 0x7F) return false;
 		if (c == '"' || c == '%' || c == '!' || c == '^' || c == '&' || c == '|' || c == '<' || c == '>')
 		{
 			return false;
