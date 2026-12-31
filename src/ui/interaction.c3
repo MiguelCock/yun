@@ -3,6 +3,7 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import std::math::vector;
 import yun::input;
 
 alias WidgetId = ulong;
@@ -25,12 +26,11 @@ const int INTERACTION_MAX_SCOPES              = 32;
 const int INTERACTION_DEFAULT_ORDER           = 0;
 const double INTERACTION_DOUBLE_CLICK_SECONDS = 0.35;
 const float INTERACTION_DOUBLE_CLICK_DIST     = 6.0f;
-const float INTERACTION_DEG_TO_RAD            = 0.017453292519943295f;
 
 struct InteractionInput
 {
-	RLVector2 pointer;
-	RLVector2 delta;
+	Vec2 pointer;
+	Vec2 delta;
 	bool pointer_valid;
 	float wheel_x;
 	float wheel_y;
@@ -76,7 +76,7 @@ struct InteractionState
 	int capture_button;
 	WidgetId last_click_widget;
 	double last_click_time;
-	RLVector2 last_click_pos;
+	Vec2 last_click_pos;
 	int last_click_count;
 	int clip_count;
 	Rect[INTERACTION_MAX_CLIPS] clips;
@@ -122,7 +122,7 @@ fn int interaction_button_index(rl::RLMouseButton button)
 	}
 }
 
-fn InteractionInput interaction_input(RLVector2 pointer, double now = 0.0)
+fn InteractionInput interaction_input(Vec2 pointer, double now = 0.0)
 {
 	return {
 		.pointer = pointer,
@@ -151,22 +151,16 @@ fn void interaction_reset()
 	g_interaction = { };
 }
 
-fn bool interaction_point_in_rect(Rect r, RLVector2 point)
+fn bool interaction_point_in_rect(Rect r, Vec2 point)
 {
-	return point[0] >= r.x && point[0] <= r.x + r.width && point[1] >= r.y && point[1] <= r.y + r.height;
+	return r.contains_point_inclusive(point);
 }
 
 fn Rect interaction_rect_intersect(Rect a, Rect b)
 {
-	float x0 = math::max(a.x, b.x);
-	float y0 = math::max(a.y, b.y);
-	float x1 = math::min(a.x + a.width, b.x + b.width);
-	float y1 = math::min(a.y + a.height, b.y + b.height);
-	float w  = x1 - x0;
-	float h  = y1 - y0;
-	if (w < 0.0f) w = 0.0f;
-	if (h < 0.0f) h = 0.0f;
-	return { .x = x0, .y = y0, .width = w, .height = h };
+	Rect? overlap = a.intersection(b);
+	if (try result = overlap) return result;
+	return { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
 }
 
 fn int interaction_layer_order()
@@ -231,7 +225,7 @@ fn void interaction_fill_button(InteractionInput* input, int index, rl::RLMouseB
 
 fn InteractionInput interaction_input_from_input(double now)
 {
-	RLVector2 pointer = input::mouse_position();
+	Vec2 pointer = input::mouse_position();
 	InteractionInput result = {
 		.pointer = pointer,
 		.delta = input::mouse_delta(),

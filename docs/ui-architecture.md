@@ -2,9 +2,12 @@
 
 Status: first slice of #675 implemented. The shared interaction core, deterministic
 pointer/focus state, and initial Menu, Palette, project canvas drag/selection,
-and camera-pan migrations are in the tree. The remaining panels and overlays
-still own some local hit tests and direct input polling; see the migration map
-below and follow-ups #676-#679.
+and camera-pan migrations are in the tree. New interaction code uses
+`std::math` (`Vec2`, `Rect`, geometry helpers, and scalar math) instead of
+duplicating geometry/math types; the planned #626/#627 platform boundary reuses
+`std::gfx` for window/input/surface ownership rather than adding a second
+window API. The remaining panels and overlays still own some local hit tests and
+direct input polling; see the migration map below and follow-ups #676-#679.
 
 ## Problem
 
@@ -110,18 +113,24 @@ The shared core lives in `src/ui/`:
 
 ### Clipping, world transforms, and DPI/UI scale
 
-- `interaction_push_clip(rect)` intersects with the parent clip and
-  `interaction_pop_clip()` restores it. Both pointer hit tests and palette row
-  hit tests consult the current clip; scrolled list rows are resolved against
-  the list bounds and clip (see `Palette.row_at` and the `Palette.list_bounds`
-  tests).
-- World-space helpers mirror the raylib camera convention without calling
-  raylib transform functions:
+- `interaction_push_clip(rect)` intersects with the parent clip using
+  `std::math::geometry::Rect.intersection` (with an explicit empty-clip result
+  when there is no overlap) and `interaction_pop_clip()` restores it. Both
+  pointer hit tests and palette row hit tests consult the current clip; scrolled
+  list rows are resolved against the list bounds and clip (see `Palette.row_at`
+  and the `Palette.list_bounds` tests). Rect/point tests use
+  `Rect.contains_point_inclusive` and points are `std::math::vector::Vec2`
+  values (`RLVector2` is the same `float[<2>]` alias at the raylib boundary).
+- World-space helpers mirror the raylib camera convention using
+  `Vec2.rotate` and `math::deg_to_rad` without calling raylib transform
+  functions:
   `interaction_world_to_screen`, `interaction_screen_to_world`,
   `interaction_world_rect_to_screen`, `interaction_world_pointer`,
   `interaction_pointer_in_world`, and `interaction_push_world_clip`.
-  `Project.update` uses the interaction world pointer; `workspace_update`
-  pushes the canvas layer and the canvas usable-rect clip around project input.
+  `RLCamera2D` remains the compatibility camera struct until the #626/#627
+  renderer transform boundary lands. `Project.update` uses the interaction
+  world pointer; `workspace_update` pushes the canvas layer and the canvas
+  usable-rect clip around project input.
 - UI hit rects and drawing share logical screen coordinates built with
   `ui::px`/`ui::tpx`/layout helpers; `interaction` does not introduce a second
   DPI scale. The backend/UI boundary (#626/#627) keeps render-scale and logical
@@ -222,5 +231,7 @@ flags.
 4. Add deterministic interaction script/visual coverage for hover/focus/pressed/
    selected/disabled overlay states (#679) once the remaining surfaces migrate.
 5. Remove direct raylib input/window calls from UI modules as part of the #626
-   backend boundary migration; the compatibility backend adapter becomes the
-   only raylib input/window owner.
+   backend boundary migration: `std::gfx` is the planned platform/window/input/
+   surface owner and `yun::render` the renderer abstraction; the raylib/GLFW
+   compatibility adapter remains until std::gfx event/DPI/clipboard/drop parity
+   is verified.

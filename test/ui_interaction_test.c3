@@ -3,6 +3,7 @@ module yun::ui @test;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import std::math::vector;
 import yun::test_support;
 
 fn void test_interaction_ids_layers_and_click_through()
@@ -130,11 +131,11 @@ fn void test_interaction_clipping_world_transforms_and_scroll_hit()
 		.rotation = 0.0f,
 		.zoom = 2.0f,
 	};
-	RLVector2 screen = interaction_world_to_screen({ 10.0f, 20.0f }, camera);
+	Vec2 screen = interaction_world_to_screen({ 10.0f, 20.0f }, camera);
 	assert(math::is_approx(screen[0], 400.0f, 0.001f));
 	assert(math::is_approx(screen[1], 300.0f, 0.001f));
-	RLVector2 world = { 55.0f, -15.0f };
-	RLVector2 round = interaction_screen_to_world(interaction_world_to_screen(world, camera), camera);
+	Vec2 world = { 55.0f, -15.0f };
+	Vec2 round = interaction_screen_to_world(interaction_world_to_screen(world, camera), camera);
 	assert(math::is_approx(round[0], world[0], 0.001f));
 	assert(math::is_approx(round[1], world[1], 0.001f));
 	camera.rotation = 90.0f;
@@ -142,8 +143,8 @@ fn void test_interaction_clipping_world_transforms_and_scroll_hit()
 	assert(math::is_approx(round[0], world[0], 0.001f));
 	assert(math::is_approx(round[1], world[1], 0.001f));
 	camera.rotation = 37.0f;
-	RLVector2 ours   = interaction_world_to_screen(world, camera);
-	RLVector2 theirs = rl::get_world_to_screen2d(world, camera);
+	Vec2 ours   = interaction_world_to_screen(world, camera);
+	Vec2 theirs = rl::get_world_to_screen2d(world, camera);
 	assert(math::is_approx(ours[0], theirs[0], 0.01f));
 	assert(math::is_approx(ours[1], theirs[1], 0.01f));
 	Rect projected = interaction_world_rect_to_screen(
@@ -249,7 +250,7 @@ fn void test_interaction_click_count_and_cursor_hover()
 {
 	interaction_reset();
 	WidgetId id = interaction_widget_id((uint)InteractionLayer.PANEL, 4);
-	RLVector2 p = { 10.0f, 10.0f };
+	Vec2 p      = { 10.0f, 10.0f };
 	assert(interaction_click_count(id, p, 1.0) == 1);
 	assert(interaction_click_count(id, p, 1.1) == 2);
 	assert(interaction_click_count(id, p, 1.2) == 3);

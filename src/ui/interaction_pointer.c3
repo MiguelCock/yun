@@ -3,18 +3,19 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import std::math::vector;
 
 fn bool interaction_pointer_valid()
 {
 	return g_interaction.input.pointer_valid;
 }
 
-fn RLVector2 interaction_pointer()
+fn Vec2 interaction_pointer()
 {
 	return g_interaction.input.pointer;
 }
 
-fn RLVector2 interaction_pointer_delta()
+fn Vec2 interaction_pointer_delta()
 {
 	return g_interaction.input.delta;
 }
@@ -110,17 +111,19 @@ fn Rect interaction_clip()
 	return g_interaction.clips[g_interaction.clip_count - 1];
 }
 
-fn bool interaction_point_in_clip(RLVector2 point)
+fn bool interaction_point_in_clip(Vec2 point)
 {
 	if (g_interaction.clip_count <= 0) return true;
-	return interaction_point_in_rect(g_interaction.clips[g_interaction.clip_count - 1], point);
+	Rect clip = g_interaction.clips[g_interaction.clip_count - 1];
+	if (clip.width <= 0.0f || clip.height <= 0.0f) return false;
+	return clip.contains_point_inclusive(point);
 }
 
 fn bool interaction_pointer_over(Rect rect)
 {
 	if (!g_interaction.input.pointer_valid) return false;
-	RLVector2 point = g_interaction.input.pointer;
-	return interaction_point_in_clip(point) && interaction_point_in_rect(rect, point);
+	Vec2 point = g_interaction.input.pointer;
+	return interaction_point_in_clip(point) && rect.contains_point_inclusive(point);
 }
 
 fn bool interaction_pointer_in(Rect rect)
@@ -197,13 +200,13 @@ fn bool interaction_click(WidgetId id, Rect bounds)
 	return true;
 }
 
-fn int interaction_click_count(WidgetId id, RLVector2 point, double now)
+fn int interaction_click_count(WidgetId id, Vec2 point, double now)
 {
 	bool repeated = g_interaction.last_click_widget == id && now - g_interaction.last_click_time >= 0.0
 		&& now - g_interaction.last_click_time <= INTERACTION_DOUBLE_CLICK_SECONDS;
-	float dx      = point[0] - g_interaction.last_click_pos[0];
-	float dy      = point[1] - g_interaction.last_click_pos[1];
-	if (repeated && dx * dx + dy * dy <= INTERACTION_DOUBLE_CLICK_DIST * INTERACTION_DOUBLE_CLICK_DIST)
+	if (repeated && point.distance_sq(
+		g_interaction.last_click_pos
+	) <= INTERACTION_DOUBLE_CLICK_DIST * INTERACTION_DOUBLE_CLICK_DIST)
 	{
 		if (g_interaction.last_click_count < 3) g_interaction.last_click_count++;
 	}
@@ -248,48 +251,32 @@ fn bool interaction_drag_active(WidgetId id)
 	return index >= 0 && index < INTERACTION_BUTTON_COUNT && g_interaction.input.down[index];
 }
 
-fn RLVector2 interaction_world_to_screen(RLVector2 world, RLCamera2D camera)
+fn Vec2 interaction_world_to_screen(Vec2 world, RLCamera2D camera)
 {
-	float zoom  = camera.zoom != 0.0f ? camera.zoom : 1.0f;
-	float dx    = world[0] - camera.target[0];
-	float dy    = world[1] - camera.target[1];
-	float angle = camera.rotation * INTERACTION_DEG_TO_RAD;
-	float c     = math::cos(angle);
-	float s     = math::sin(angle);
-	return {
-		(dx * c - dy * s) * zoom + camera.offset[0],
-		(dx * s + dy * c) * zoom + camera.offset[1],
-	};
+	float zoom    = camera.zoom != 0.0f ? camera.zoom : 1.0f;
+	Vec2 relative = (world - camera.target).rotate(math::deg_to_rad(camera.rotation));
+	return relative * zoom + camera.offset;
 }
 
-fn RLVector2 interaction_screen_to_world(RLVector2 screen, RLCamera2D camera)
+fn Vec2 interaction_screen_to_world(Vec2 screen, RLCamera2D camera)
 {
-	float zoom  =  camera.zoom != 0.0f ? camera.zoom : 1.0f;
-	float dx    =  (screen[0] - camera.offset[0]) / zoom;
-	float dy    =  (screen[1] - camera.offset[1]) / zoom;
-	float angle = -camera.rotation * INTERACTION_DEG_TO_RAD;
-	float c     =  math::cos(angle);
-	float s     =  math::sin(angle);
-	return {
-		dx * c - dy * s + camera.target[0],
-		dx * s + dy * c + camera.target[1],
-	};
+	float zoom    = camera.zoom != 0.0f ? camera.zoom : 1.0f;
+	Vec2 relative = ((screen - camera.offset) / zoom).rotate(-math::deg_to_rad(camera.rotation));
+	return relative + camera.target;
 }
 
 fn Rect interaction_world_rect_to_screen(Rect world, RLCamera2D camera)
 {
-	RLVector2 p0 = interaction_world_to_screen({ world.x, world.y }, camera);
-	RLVector2 p1 = interaction_world_to_screen({ world.x + world.width, world.y }, camera);
-	RLVector2 p2 = interaction_world_to_screen({ world.x + world.width, world.y + world.height }, camera);
-	RLVector2 p3 = interaction_world_to_screen({ world.x, world.y + world.height }, camera);
-	float min_x  = math::min(math::min(p0[0], p1[0]), math::min(p2[0], p3[0]));
-	float min_y  = math::min(math::min(p0[1], p1[1]), math::min(p2[1], p3[1]));
-	float max_x  = math::max(math::max(p0[0], p1[0]), math::max(p2[0], p3[0]));
-	float max_y  = math::max(math::max(p0[1], p1[1]), math::max(p2[1], p3[1]));
-	return { .x = min_x, .y = min_y, .width = max_x - min_x, .height = max_y - min_y };
+	Vec2 p0  = interaction_world_to_screen({ world.x, world.y }, camera);
+	Vec2 p1  = interaction_world_to_screen({ world.x + world.width, world.y }, camera);
+	Vec2 p2  = interaction_world_to_screen({ world.x + world.width, world.y + world.height }, camera);
+	Vec2 p3  = interaction_world_to_screen({ world.x, world.y + world.height }, camera);
+	Vec2 min = math::min(math::min(p0, p1), math::min(p2, p3));
+	Vec2 max = math::max(math::max(p0, p1), math::max(p2, p3));
+	return { .x = min[0], .y = min[1], .width = max[0] - min[0], .height = max[1] - min[1] };
 }
 
-fn RLVector2 interaction_world_pointer(RLCamera2D camera)
+fn Vec2 interaction_world_pointer(RLCamera2D camera)
 {
 	if (!g_interaction.input.pointer_valid) return { 0.0f, 0.0f };
 	return interaction_screen_to_world(g_interaction.input.pointer, camera);
@@ -298,9 +285,9 @@ fn RLVector2 interaction_world_pointer(RLCamera2D camera)
 fn bool interaction_pointer_in_world(RLCamera2D camera, Rect world_rect)
 {
 	if (!g_interaction.input.pointer_valid) return false;
-	RLVector2 point = g_interaction.input.pointer;
+	Vec2 point = g_interaction.input.pointer;
 	if (!interaction_point_in_clip(point) || interaction_pointer_consumed()) return false;
-	return interaction_point_in_rect(world_rect, interaction_screen_to_world(point, camera));
+	return world_rect.contains_point_inclusive(interaction_screen_to_world(point, camera));
 }
 
 fn void interaction_push_world_clip(RLCamera2D camera, Rect world_rect)
