@@ -5,9 +5,33 @@ import std::collections::list;
 import std::math;
 import yun::canvas;
 import yun::card;
-import yun::input;
+import yun::ui;
 
 const float MARQUEE_DRAG_THRESHOLD_PX = 4.0f;
+const uint PROJECT_CARD_WIDGET_BASE   = 1000;
+const uint PROJECT_FOLDER_WIDGET_BASE = 200000;
+const uint PROJECT_RESIZE_WIDGET_BASE = 300000;
+const uint PROJECT_EDITOR_WIDGET_BASE = 400000;
+
+fn ui::WidgetId project_card_widget(int index)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, PROJECT_CARD_WIDGET_BASE + (uint)index);
+}
+
+fn ui::WidgetId project_folder_widget(int index)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, PROJECT_FOLDER_WIDGET_BASE + (uint)index);
+}
+
+fn ui::WidgetId project_resize_widget(int index)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, PROJECT_RESIZE_WIDGET_BASE + (uint)index);
+}
+
+fn ui::WidgetId project_editor_widget(int index)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, PROJECT_EDITOR_WIDGET_BASE + (uint)index);
+}
 
 fn bool is_double_click(double now, RLVector2 pos, double last_time, RLVector2 last_pos)
 {
@@ -271,6 +295,8 @@ fn bool Project.take_drop_failure(&self)
 
 fn void Project.end_card_drag(&self, bool moved)
 {
+	ui::WidgetId widget = project_card_widget(self.drag_index);
+	if (ui::interaction_pointer_captured_by(widget)) ui::interaction_release_pointer_capture();
 	self.drag_card = false;
 	int anchor = self.drag_index;
 	if (moved) (void)self.drop_active_selection(anchor);
@@ -291,12 +317,26 @@ fn void Project.finish_card_drag(&self)
 	if (!moved && collapse && anchor >= 0 && anchor < (int)self.cards.len()) self.select_card(anchor);
 }
 
+fn void Project.begin_editor_drag(&self, int index)
+{
+	self.selecting = true;
+	ui::interaction_capture_pointer(project_editor_widget(index), rl::RLMouseButton.LEFT);
+}
+
+fn void Project.end_editor_drag(&self)
+{
+	self.selecting = false;
+	if (self.focused < 0) return;
+	ui::WidgetId widget = project_editor_widget(self.focused);
+	if (ui::interaction_pointer_captured_by(widget)) ui::interaction_release_pointer_capture();
+}
+
 fn void Project.edge_pan_during_drag(&self, Canvas* canvas)
 {
 	if (!self.drag_card && !self.drag_cluster) return;
 	float dt = math::min(rl::get_frame_time(), canvas::MAX_FRAME_DT);
 	RLVector2 delta = canvas::edge_pan_delta(
-		input::mouse_position(),
+		ui::interaction_pointer(),
 		(float)rl::get_screen_width(),
 		(float)rl::get_screen_height(),
 		canvas.top_inset,

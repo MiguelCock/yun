@@ -75,7 +75,7 @@ fn void tooltip_shortcut(String text, String shortcut)
 	if (changed) g_tooltip_since = rl::get_time();
 	g_tooltip = text;
 	g_tooltip_shortcut = shortcut;
-	g_tooltip_anchor = rl::get_mouse_position();
+	g_tooltip_anchor = interaction_pointer();
 	g_tooltip_active = true;
 }
 

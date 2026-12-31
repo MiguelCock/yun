@@ -1,0 +1,226 @@
+# UI interaction architecture
+
+Status: first slice of #675 implemented. The shared interaction core, deterministic
+pointer/focus state, and initial Menu, Palette, project canvas drag/selection,
+and camera-pan migrations are in the tree. The remaining panels and overlays
+still own some local hit tests and direct input polling; see the migration map
+below and follow-ups #676-#679.
+
+## Problem
+
+Before #675, pointer and focus handling was spread across each surface:
+
+- `src/app/frame.c3` prepared frame state; `src/app/overlays.c3` ran an
+  exclusive overlay chain; `src/app/workspace_input.c3` and
+  `src/app/workspace_update.c3` routed workspace input; each overlay, panel,
+  and canvas module implemented its own hit tests and focus flags.
+- `src/input/queries.c3` provided virtual input snapshots for input scripts and
+  tests, but many surfaces called `rl::get_mouse_position`/`is_mouse_button_*`
+  directly. `src/menu.c3` and `src/palette/` were examples. The visual suite
+  parked the OS cursor with a direct GLFW call, so pointer hover could still
+  leak into captured menu/palette rows on some systems.
+- Overlay routing was exclusive by convention, not by a shared consumption
+  contract. A click outside an open menu closed it, but there was no common way
+  to assert that the click could not also reach the canvas or another layer.
+- Focus was an ad hoc mix of `ui_mode`, per-panel `focused`/`selected` fields,
+  and per-surface keymaps. Closing an overlay did not have a shared focus
+  restoration contract.
+- Clipping was a manual `begin_scissor_mode`/`end_scissor_mode` stack used for
+  drawing only; hit testing against clipped lists and scrolled rows was
+  duplicated per panel. World-space card/folder hits used direct camera
+  conversions with no capture/drag ownership shared outside the project.
+
+## Interaction model
+
+The shared core lives in `src/ui/`:
+
+- `interaction.c3`: stable widget IDs, layer stack/priorities, pointer input,
+  clipping stack, pointer consumption, and the per-frame lifecycle.
+- `interaction_pointer.c3`: pointer queries, hover/press/click/double-click,
+  drag capture, cursor/tooltip hooks, and screen/world transform helpers.
+- `interaction_focus.c3`: focus order registration, Tab/Shift+Tab traversal,
+  Escape/overlay dismissal, Enter activation query, and overlay focus capture
+  stacks with restoration.
+
+### Per-frame lifecycle and deterministic input
+
+1. `@frame_prepare` in `src/app/frame.c3` finishes input-script preparation and
+   starts one interaction frame:
+   - normal/input-script mode calls `ui::interaction_begin_frame_from_input(now)`,
+     which snapshots pointer, delta, wheel, mouse buttons, and focus/activation
+     keys from `src/input/queries.c3` (virtual snapshots work unchanged);
+   - visual-suite/ui-matrix deterministic modes call
+     `ui::interaction_begin_frame_parked(now)`, which reports an invalid
+     pointer and no buttons/wheel. Migrated surfaces therefore ignore the
+     physical cursor even if an OS event has not been processed yet; painting
+     still keeps the OS cursor parked outside the window.
+2. Per-frame state (hover, pointer consumption, layer/clip stacks, and
+   per-frame focusable registrations) is reset at frame begin. Persistent state
+   (capture, focus scope stack, last click, double-click tracking) survives
+   across frames until released or explicitly reset.
+3. `ui::reset()`/`test_support::reset_ui()` resets the interaction context for
+   isolated tests and deterministic capture resets.
+4. `interaction_begin_frame_parked` is not used for normal input-script mode;
+   input scripts keep their virtual pointer/buttons so mouse assertions and
+   scenarios remain deterministic.
+
+### Identity, layers, and event consumption
+
+- `WidgetId` is a 64-bit stable ID combining `InteractionLayer` and a local
+  index (`ui::interaction_widget_id`). Layers are semantic priorities:
+  `CANVAS < DOCK < PANEL < OVERLAY < POPUP < TOOLTIP`.
+- Surfaces push their layer while processing input with
+  `interaction_push_layer(id, order)` and pop it with `interaction_pop_layer()`.
+  The stack is explicit; no implicit z-order is inferred from draw order.
+- `interaction_consume_pointer()` records the current layer order. Lower or
+  equal layers see `interaction_pointer_consumed() == true`; a higher layer
+  processed later can still override a lower layer's consumption. Hit tests
+  (`interaction_pointer_in`, `interaction_hover`, `interaction_press`,
+  `interaction_click`) reject consumed pointers.
+- Surfaces that close on an outside click consume that press (Menu and Palette
+  do this) so no lower canvas/panel layer can reuse it. Overlay focus capture
+  also cancels an active pointer capture/press, so opening an overlay cannot
+  leave a canvas drag alive underneath it.
+- Cursor requests and tooltips remain centralized in `src/ui/overlay.c3`;
+  `interaction_hover_cursor`/`interaction_hover_tooltip` combine hover state
+  with those sinks, and the tooltip anchor uses the interaction pointer.
+
+### Pointer state, hover, press, click, drag
+
+- `interaction_pointer_over(rect)` tests the logical pointer against a rect and
+  the active clip intersection, ignoring consumption (for hover drawing/cursor
+  affordances). `interaction_pointer_in(rect)` additionally rejects consumed
+  pointers and is the default hit-test entry point.
+- `interaction_hover(id, bounds)` records the current hovered widget; only the
+  first eligible widget in a frame wins, captured widgets exclude other hover
+  targets, and hover state clears automatically when the pointer leaves, the
+  widget moves, or a frame no longer calls hover.
+- `interaction_press(id, bounds, button)` records press-origin handoff;
+  `interaction_click(id, bounds)` completes only when the release stays inside
+  the same bounds and ownership was not lost. `interaction_click_count`
+  provides deterministic single/double/triple-click counting with the same
+  0.35 s / 6 px thresholds used by canvas cards.
+- `interaction_capture_pointer(id, button)` owns a drag until released.
+  `interaction_release_pointer_capture()` releases explicitly;
+  `interaction_drag_active(id)` checks capture + held button. Capture survives
+  the release frame so the owning surface can finish the drag, then
+  auto-releases if the widget stops handling it (hidden/moved widget or invalid
+  pointer). `interaction_focus_capture_overlay()` cancels capture and press
+  origin.
+
+### Clipping, world transforms, and DPI/UI scale
+
+- `interaction_push_clip(rect)` intersects with the parent clip and
+  `interaction_pop_clip()` restores it. Both pointer hit tests and palette row
+  hit tests consult the current clip; scrolled list rows are resolved against
+  the list bounds and clip (see `Palette.row_at` and the `Palette.list_bounds`
+  tests).
+- World-space helpers mirror the raylib camera convention without calling
+  raylib transform functions:
+  `interaction_world_to_screen`, `interaction_screen_to_world`,
+  `interaction_world_rect_to_screen`, `interaction_world_pointer`,
+  `interaction_pointer_in_world`, and `interaction_push_world_clip`.
+  `Project.update` uses the interaction world pointer; `workspace_update`
+  pushes the canvas layer and the canvas usable-rect clip around project input.
+- UI hit rects and drawing share logical screen coordinates built with
+  `ui::px`/`ui::tpx`/layout helpers; `interaction` does not introduce a second
+  DPI scale. The backend/UI boundary (#626/#627) keeps render-scale and logical
+  coordinate conversion in the renderer/window layer; the exact-pixel font
+  atlas and DPI updates remain in `src/ui/ui.c3`/`src/app/settings_fonts.c3`.
+
+### Focus and overlay behavior
+
+- `interaction_focus_set`, `interaction_focus_register`,
+  `interaction_focus_next` (Tab/Shift+Tab), `interaction_focus_activation`
+  (Enter), and `interaction_focus_handle_input` implement deterministic focus
+  traversal within a scope. Focusables register in the current scope with an
+  order; traversal wraps in explicit order and is reset per frame so hidden
+  controls disappear from the order.
+- `interaction_focus_capture_overlay()` pushes a focus scope and remembers the
+  previous focused widget. `interaction_focus_release(token)` restores it and
+  removes registrations belonging to that scope. Nested captures restore in
+  LIFO order; Escape/overlay close can dismiss the top scope through
+  `interaction_focus_handle_input`.
+- Menu and Palette capture focus on open and release it on every close path
+  (including selection, outside click, Escape, and destroy). Existing keymap
+  shortcuts remain the owners of panel-specific navigation; the shared context
+  owns focus scope capture/restoration and traversal semantics for future
+  widgets.
+
+## Migrated paths in this slice
+
+| Surface | Migration |
+| --- | --- |
+| Menu (`src/menu.c3`) | Uses interaction pointer/pressed/over panel checks, pushes a `POPUP` layer, consumes outside/inside clicks, releases focus capture on every close path, and uses `defer` layer pop. Keyboard navigation and context/color-swatch rows are unchanged. |
+| Palette (`src/palette/{model,update,draw}.c3`) | Uses interaction pointer, `OVERLAY` layer, press consumption, focus capture/restore, clipped/scrolled `row_at` with `list_bounds`, and interaction pointer for draw-time hover/pressed state. Deterministic visual mode now cannot hover rows from physical pointer drift. |
+| Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press consumption for card/folder interactions, stable canvas widget IDs, and capture ownership for card drag, folder drag, resize, and editor text-selection drag. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
+| Canvas camera pan/zoom (`src/canvas/camera.c3`) | Uses interaction pointer/delta/wheel/button queries, honors pointer consumption (so a handled card click cannot also start a canvas pan), and captures camera drags until release/cancel. |
+| Deterministic visual capture | `@frame_prepare` starts parked interaction frames for `--visual-suite` and `--ui-matrix`; physical pointer events cannot affect migrated surfaces. |
+
+Remaining direct raylib/input hit tests live in the other panels/overlays
+(settings, problems, search, symbols, connections, git, console, topbar, AI
+panel, image picker, prompt, browser, other menus' call sites through `Menu` are
+covered), plus editor/model internals. They continue to work through existing
+keymaps/input wrappers and should be migrated in follow-up slices using the same
+rules; new shared UI code must not add new direct raylib hit tests or focus
+flags.
+
+## Rules for new UI code
+
+1. Give every interactive widget a stable `WidgetId` and push an explicit layer
+   for its surface; do not rely on implicit draw order or global mouse state.
+2. Use interaction pointer/hit/press/click/capture APIs (or `src/input/queries.c3`
+   for keyboard/text input) instead of `raylib6::rl` mouse/key polling in UI
+   surfaces. Keep keyboard shortcuts in `yun::keymap`/commands.
+3. Push a clip for scrollable/clipped regions and test hits through the same
+   geometry used to draw; do not duplicate scissor rect calculations.
+4. Consume pointer events when a layer handles them; consume outside clicks
+   when an overlay closes; release focus capture on every close/destroy path.
+5. Capture pointer drags and release them on completion/cancel; opening a modal
+   overlay/context cancels lower-layer captures via focus capture.
+6. Use shared `ui::` control/row/surface helpers for visual states; keep hover,
+   pressed, selected, focused, and disabled states consistent with existing
+   themes/skins.
+7. Add pure deterministic tests for new routing/state transitions and refresh
+   visual states/goldens when drawing changes. Do not rely on physical pointer
+   position in visual captures.
+
+## Tests and verification
+
+- `test/ui_interaction_test.c3` covers stable IDs/layers, click-through
+  consumption and higher-layer override, hover/press/click/drag/capture
+  transitions, deterministic hover exit, clip intersections, world/screen
+  transforms and world clips, focus order/Tab/Shift+Tab/Escape/Enter, overlay
+  focus capture/restore/nesting, double-click counts, and cursor hover.
+- `test/menu_test.c3` verifies interaction hover/click/outside-close,
+  `POPUP` consumption, and focus restoration;
+  `test/palette_test.c3` verifies focus capture restore and scroll/clip-aware
+  row hits; `test/project_test_selection_pointer.c3` verifies canvas
+  click-through prevention and card drag capture lifecycle, and
+  `test/project_test_editor_input.c3` drives editor pointer selection through
+  an interaction frame.
+- Existing input scripts and visual-suite captures remain the integration
+  gate. In particular `test/input/basic.input`, `multi_select.input`, visual
+  states `menu-image`/`palette-image`, and the 72-state visual suite should be
+  run on any interaction change.
+- Follow-ups: #676 selectable/copyable text primitive, #677 shared interactive
+  components/layout, #678 semantics/accessibility/inspector, #679 deterministic
+  interaction harness and visual-state coverage, and #626/#627 backend
+  abstraction/rendering boundary.
+
+## Follow-up migration map
+
+1. Migrate the remaining overlays/panels to interaction pointer/layer/clip/press
+   ownership in small vertical slices (settings panel, problems/search/symbols,
+   connections, git views, console/terminal, topbar, AI panel, prompt/browser/
+   image picker).
+2. Replace per-panel focus flags/double-click timers with shared focus scopes
+   and click counting where behavior is equivalent; keep editor text selection
+   and Vim input semantics in the editor.
+3. Add selectable/copyable text (#676) over the same pointer/capture/clip model
+   and shared semantics (#678).
+4. Add deterministic interaction script/visual coverage for hover/focus/pressed/
+   selected/disabled overlay states (#679) once the remaining surfaces migrate.
+5. Remove direct raylib input/window calls from UI modules as part of the #626
+   backend boundary migration; the compatibility backend adapter becomes the
+   only raylib input/window owner.
