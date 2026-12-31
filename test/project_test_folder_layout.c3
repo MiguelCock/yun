@@ -1,5 +1,6 @@
 module yun::project @test;
 
+import raylib6::rl;
 import std::io::path;
 import std::math;
 import yun::card;
@@ -321,7 +322,7 @@ fn void test_deck_folder_bounds_use_closed_card_height()
 		p.destroy();
 	};
 }
-fn void test_folder_selection_parts_follow_visible_geometry()
+fn void test_folder_outline_follows_silhouette_without_crossing_title()
 {
 	@pool()
 	{
@@ -334,28 +335,52 @@ fn void test_folder_selection_parts_follow_visible_geometry()
 			skin::FolderStyle.TRAY,
 			skin::FolderStyle.BOX,
 		};
+		float[] zooms = { 0.5f, 1.0f, 2.0f };
 		for (usz si = 0; si < styles.len; si++)
 		{
 			skin::set_folder_style(styles[si], settings::SettingLayer.PROJECT);
 			style::FolderLook look = style::folder_look();
 			Rect bounds            = { .x = 20.0f, .y = 30.0f, .width = 700.0f, .height = 360.0f };
-			for (int collapsed_i = 0; collapsed_i < 2; collapsed_i++)
+			for (usz zi = 0; zi < zooms.len; zi++)
 			{
-				bool collapsed             = collapsed_i == 1;
-				FolderGeometry g           = folder_geometry(bounds, look, 1.0f, collapsed);
-				FolderSelectionParts parts = folder_selection_parts(bounds, look, 1.0f, collapsed);
-				test_support::assert_rect_inside(parts.body, bounds);
-				if (parts.split)
+				for (int collapsed_i = 0; collapsed_i < 2; collapsed_i++)
 				{
-					test_support::assert_rect_inside(parts.header, bounds);
-					assert(parts.header.width <= parts.body.width + 0.001f);
-					assert(math::is_approx(parts.header.width, g.header.width, 0.001f));
-					assert(math::is_approx(parts.body.height, g.body.height, 0.001f));
-				}
-				else
-				{
-					assert(parts.body.x == bounds.x && parts.body.y == bounds.y);
-					assert(parts.body.width == bounds.width && parts.body.height == bounds.height);
+					bool collapsed    = collapsed_i == 1;
+					FolderGeometry g  = folder_geometry(bounds, look, zooms[zi], collapsed);
+					FolderOutline out = folder_outline(bounds, look, zooms[zi], collapsed);
+					float pad         = math::min(10.0f, g.header.width * 0.2f);
+					Rect title_text = {
+						.x = g.header.x + pad,
+						.y = g.header.y + 2.0f,
+						.width = math::max(0.0f, g.header.width - pad * 2.0f),
+						.height = math::max(0.0f, g.header.height - 4.0f),
+					};
+					if (look.tab && g.header.width < bounds.width - 0.5f)
+					{
+						assert(out.polygon);
+						assert(out.count >= 8);
+						for (int i = 0; i < out.count; i++)
+						{
+							RLVector2 a = out.points[i];
+							RLVector2 b = out.points[(i + 1) % out.count];
+							assert(a.x >= bounds.x - 0.01f && a.x <= bounds.x + bounds.width + 0.01f);
+							assert(a.y >= bounds.y - 0.01f && a.y <= bounds.y + bounds.height + 0.01f);
+							float seg_min_x = math::min(a.x, b.x);
+							float seg_max_x = math::max(a.x, b.x);
+							float seg_min_y = math::min(a.y, b.y);
+							float seg_max_y = math::max(a.y, b.y);
+							bool hits_title = seg_max_x >= title_text.x && seg_min_x <= title_text.x + title_text.width
+								&& seg_max_y >= title_text.y
+								&& seg_min_y <= title_text.y + title_text.height;
+							assert(!hits_title);
+						}
+					}
+					else
+					{
+						assert(!out.polygon);
+						assert(out.bounds.x == bounds.x && out.bounds.y == bounds.y);
+						assert(out.bounds.width == bounds.width && out.bounds.height == bounds.height);
+					}
 				}
 			}
 		}

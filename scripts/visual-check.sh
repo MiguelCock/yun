@@ -189,8 +189,6 @@ expected=(
 	update-notice
 	ai-resume-chooser
 	ai-transcript-selection
-	collapsed-folder
-	collapsed-folder-close
 )
 
 for name in "${expected[@]}"; do

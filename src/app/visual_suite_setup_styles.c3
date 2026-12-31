@@ -9,11 +9,6 @@ import yun::skin;
 
 fn bool visual_suite_setup_styles(App* app, project::Project* project, int state)
 {
-	if (state == 72 || state == 73)
-	{
-		visual_suite_show_collapsed_folder(app, project, state == 72 ? 0.58f : 1.0f);
-		return true;
-	}
 	if (state < 26 || state > 47) return true;
 	switch (state)
 	{
@@ -261,20 +256,4 @@ fn bool visual_suite_setup_styles(App* app, project::Project* project, int state
 			app.connections.show();
 	}
 	return true;
-}
-fn void visual_suite_show_collapsed_folder(App* app, project::Project* project, float zoom)
-{
-	if (project.folders.len() == 0) return;
-	for (sz i = 0; i < project.folders.len(); i++) project.folders[i].collapsed = true;
-	project.current_folder = project::ROOT_FOLDER;
-	project.select_folder(0);
-	project.invalidate_bounds();
-	Rect bounds = project.cluster_bounds(0);
-	app.canvas.camera.target = {
-		.x = bounds.x + bounds.width / 2.0f,
-		.y = bounds.y + bounds.height / 2.0f,
-	};
-	app.canvas.target.target = app.canvas.camera.target;
-	app.canvas.camera.zoom = zoom;
-	app.canvas.target.zoom = zoom;
 }

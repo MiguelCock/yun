@@ -17,7 +17,9 @@ fn RLFont load_font_with_supported_glyphs(ZString path, int px)
 	@pool()
 	{
 		int[] points = fonts::font_glyph_codepoints(tmem);
+		rl::set_trace_log_level(rl::RLTraceLogLevel.ERROR);
 		font = rl::load_font_ex(path, px, points.ptr, (int)points.len);
+		rl::set_trace_log_level(rl::RLTraceLogLevel.INFO);
 	};
 	return font;
 }

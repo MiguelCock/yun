@@ -237,11 +237,11 @@ raised backplate, side rails, and front lip, and `box` is an archive/flat-file
 box. Folder layout reserves visible shell space around cards, and the active
 style profile changes the material, shadow, and ornamentation.
 Collapsed folders keep a compact folder body with a name, file count, and a
-preview, so they stay visible and grouped before the cards. When a collapsed
-folder has large hidden content, its compact chip is centered inside the
-content bounds and faint ghost outlines of the containing cards keep the area
-discoverable while panning. Selection/current-folder outlines follow the visible
-body/tab silhouette instead of the full hidden content bounds. A freshly opened
+preview, so they stay visible and grouped before the cards. Collapsed chips stay
+at their packed layout origin so relayouts and new projects preserve folder/card
+ordering, and hidden cards inside a collapsed folder are not outlined.
+Selection/current-folder outlines follow the visible body/tab silhouette without
+crossing the folder title. A freshly opened
 project starts with every folder collapsed. Entering a folder (`Enter` or a
 double-click) reveals its files and child folders while preserving each child
 folder's open or collapsed state. The `+` tab expands or collapses a folder in

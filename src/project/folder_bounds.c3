@@ -65,7 +65,7 @@ fn void Project.rebuild_all_folder_bounds(&self)
 				Rect body = self.folders[i].body;
 				if (body.width > 0.0f && body.height > 0.0f)
 				{
-					visual = collapsed_folder_chip_rect(full, body);
+					visual = body;
 				}
 				else
 				{

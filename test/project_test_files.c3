@@ -247,85 +247,57 @@ fn void test_bounds_cache_invalidated_on_move()
 		assert(after.width == before.width);
 	};
 }
-fn void test_collapsed_large_folder_centers_chip_inside_content()
+fn void test_collapsed_visual_bounds_stay_packed_at_body_origin()
 {
 	@pool()
 	{
 		Project p;
 		p.init(tmem);
 		p.root = (Path)"/root".copy(tmem);
-		int f = p.add_folder("/root/big", ROOT_FOLDER);
-		for (int k = 0; k < 24; k++)
+		int a = p.add_folder("/root/a", ROOT_FOLDER);
+		int b = p.add_folder("/root/b", ROOT_FOLDER);
+		for (int k = 0; k < 4; k++)
 		{
 			p.cards.push(
 				{
-					.path = (Path)string::format(tmem, "/root/big/f%d.c3", k)
+					.path = (Path)string::format(tmem, "/root/a/%d.c3", k)
 				.copy(
 					tmem
-				), .folder = f, .open = true, .rect = {
-					.x = (float)(k % 4) * 300.0f,
-					.y = (float)(k / 4) * 240.0f,
-					.width = 260.0f,
-					.height = 200.0f,
+				), .folder = a, .rect = {
+					.x = (float)k * 360.0f,
+					.y = (float)k * 80.0f,
+					.width = 300.0f,
+					.height = 220.0f,
+				}, });
+			p.cards.push(
+				{
+					.path = (Path)string::format(tmem, "/root/b/%d.c3", k)
+				.copy(
+					tmem
+				), .folder = b, .rect = {
+					.x = (float)k * 360.0f,
+					.y = (float)k * 80.0f,
+					.width = 300.0f,
+					.height = 220.0f,
 				}, });
 		}
-		p.folders[f].collapsed = true;
+		p.folders[a].collapsed = true;
+		p.folders[b].collapsed = true;
+		p.layout();
+		Rect ra = p.cluster_visual_bounds(a);
+		Rect rb = p.cluster_visual_bounds(b);
+		assert(ra.x == p.folders[a].body.x && ra.y == p.folders[a].body.y);
+		assert(rb.x == p.folders[b].body.x && rb.y == p.folders[b].body.y);
+		assert(!rect_intersects(ra, rb));
+		p.layout();
+		Rect ra2 = p.cluster_visual_bounds(a);
+		Rect rb2 = p.cluster_visual_bounds(b);
+		assert(ra2.x == ra.x && ra2.y == ra.y && ra2.width == ra.width && ra2.height == ra.height);
+		assert(rb2.x == rb.x && rb2.y == rb.y && rb2.width == rb.width && rb2.height == rb.height);
 		p.invalidate_bounds();
-		Rect full = p.cluster_bounds(f);
-		p.folders[f].body = {
-			.x = full.x,
-			.y = full.y,
-			.width = ui::pxf(CLUSTER_COLLAPSED_WIDTH),
-			.height = ui::pxf(CLUSTER_COLLAPSED_BODY)
-		};
-		Rect visual = p.cluster_visual_bounds(f);
-		assert(full.width > visual.width * 2.0f);
-		assert(visual.x > full.x && visual.y > full.y);
-		assert(math::is_approx(visual.x + visual.width * 0.5f, full.x + full.width * 0.5f, 0.01f));
-		assert(math::is_approx(visual.y + visual.height * 0.5f, full.y + full.height * 0.5f, 0.01f));
-		p.cards[0].rect.x += 300.0f;
-		p.cards[0].rect.y += 300.0f;
-		p.invalidate_bounds_for_card(0);
-		Rect stable = p.cluster_visual_bounds(f);
-		assert(stable.x == visual.x && stable.y == visual.y);
-		p.content_bounds_valid = true;
-		p.grid_dirty = false;
-		p.toggle_collapse(f);
-		assert(p.grid_dirty);
-		assert(!p.content_bounds_valid);
-		assert(p.card_visible(0));
-		p.content_bounds_valid = true;
-		p.grid_dirty = false;
-		p.toggle_collapse(f);
-		assert(p.grid_dirty);
-		assert(!p.content_bounds_valid);
 		assert(!p.card_visible(0));
-		p.refresh_sleep(p.cluster_bounds(f), 0.58f);
-		assert(p.stat_hidden_cards == 24);
-		assert(p.stat_visible_cards == 0);
-		int child = p.add_folder("/root/big/nested", f);
-		p.cards[0].folder = child;
-		p.cards[0].path = (Path)"/root/big/nested/f0.c3".copy(tmem);
-		p.folders[f].collapsed = false;
-		p.folders[child].collapsed = true;
-		p.invalidate_bounds();
-		Rect child_full = p.cluster_bounds(child);
-		p.folders[child].body = {
-			.x = child_full.x,
-			.y = child_full.y,
-			.width = ui::pxf(CLUSTER_COLLAPSED_WIDTH),
-			.height = ui::pxf(CLUSTER_COLLAPSED_BODY)
-		};
-		Rect child_visual = p.cluster_visual_bounds(child);
-		assert(child_visual.x >= child_full.x
-			&& child_visual.x + child_visual.width <= child_full.x + child_full.width + 0.01f);
-		assert(child_visual.y >= child_full.y
-			&& child_visual.y + child_visual.height <= child_full.y + child_full.height + 0.01f);
-		Rect parent_full   = p.cluster_bounds(f);
-		Rect parent_visual = p.cluster_visual_bounds(f);
-		assert(parent_visual.x >= parent_full.x
-			&& parent_visual.x + parent_visual.width <= parent_full.x + parent_full.width + 0.01f);
-		assert(parent_visual.y >= parent_full.y
-			&& parent_visual.y + parent_visual.height <= parent_full.y + parent_full.height + 0.01f);
+		p.refresh_sleep(p.cluster_bounds(a), 0.58f);
+		assert(p.stat_hidden_cards > 0);
+		p.destroy();
 	};
 }

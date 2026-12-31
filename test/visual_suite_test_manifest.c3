@@ -8,8 +8,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 74);
-		assert(VISUAL_STATE_NAMES.len == 74);
+		assert(VISUAL_STATE_COUNT == 72);
+		assert(VISUAL_STATE_NAMES.len == 72);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -61,8 +61,6 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[69].compare_to("update-notice") == 0);
 		assert(VISUAL_STATE_NAMES[70].compare_to("ai-resume-chooser") == 0);
 		assert(VISUAL_STATE_NAMES[71].compare_to("ai-transcript-selection") == 0);
-		assert(VISUAL_STATE_NAMES[72].compare_to("collapsed-folder") == 0);
-		assert(VISUAL_STATE_NAMES[73].compare_to("collapsed-folder-close") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);

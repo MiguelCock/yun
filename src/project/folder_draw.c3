@@ -279,45 +279,6 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 	}
 }
 
-fn void Project.draw_collapsed_folder_ghosts(&self, int index, Rect visible, float zoom)
-{
-	if (index < 0 || index >= (int)self.folders.len() || !self.folders[index].collapsed) return;
-	FolderCluster cluster = self.folders[index];
-	Rect full             = self.cluster_bounds(index);
-	if (!rect_intersects(full, visible)) return;
-	style::FolderLook look = folder_look_for_color(cluster.color);
-	RLColor outline        = theme::with_alpha(look.accent, 70);
-	RLColor fill           = theme::with_alpha(look.body, 24);
-	float z                = zoom > 0.0f ? zoom : 1.0f;
-	float radius           = ui::style_card_radius() / z;
-	float thickness        = math::max(1.0f / z, card::screen_thickness(1.0f, z));
-	String root            = (String)cluster.path;
-	int drawn              = 0;
-	for (sz i = 0; i < self.cards.len() && drawn < 64; i++)
-	{
-		FileCard card = self.cards[i];
-		Rect r        = card.effective_rect();
-		if (!rect_intersects(r, visible)) continue;
-		if (!path_is_inside(root, (String)card.path)) continue;
-		ui::rounded_rect(r, radius, fill);
-		ui::rounded_rect_lines(r, radius, thickness, outline);
-		float title_h = math::min(ui::pxf(card::CARD_TITLE_HEIGHT), r.height);
-		if (title_h > 1.0f)
-		{
-			rl::draw_rectangle_rec(
-				{
-					.x = r.x + thickness,
-					.y = r.y + title_h,
-					.width = math::max(0.0f, r.width - thickness * 2.0f),
-					.height = thickness,
-				},
-				outline
-			);
-		}
-		drawn++;
-	}
-}
-
 fn bool folder_draw_visible(Rect bounds, Rect visible, bool selected_or_current)
 {
 	return selected_or_current || rect_intersects(bounds, visible);
@@ -336,11 +297,21 @@ fn void Project.draw_folders(&self, RLCamera2D camera)
 			int folder      = order[i];
 			Rect bounds     = self.cluster_visual_bounds(folder);
 			bool ring_owner = folder == self.selected_cluster || folder == self.current_folder;
-			if (self.folders[folder].collapsed) self.draw_collapsed_folder_ghosts(folder, visible, camera.zoom);
 			if (!folder_draw_visible(bounds, visible, ring_owner)) continue;
 			self.draw_cluster_at(folder, bounds, camera.zoom);
 		}
 	};
+}
+
+fn void draw_folder_outline_polygon(FolderOutline* outline, float thickness, RLColor color)
+{
+	if (outline.count < 2 || thickness <= 0.0f) return;
+	for (int i = 0; i < outline.count; i++)
+	{
+		RLVector2 a = outline.points[i];
+		RLVector2 b = outline.points[(i + 1) % outline.count];
+		rl::draw_line_ex(a, b, thickness, color);
+	}
 }
 
 fn void Project.draw_folder_fronts(&self, RLCamera2D camera)
@@ -368,19 +339,32 @@ fn void Project.draw_folder_fronts(&self, RLCamera2D camera)
 	int current  = self.current_folder;
 	if (current >= 0 && current < (int)self.folders.len() && current != selected && self.cluster_visible(current))
 	{
-		Rect bounds                = self.cluster_visual_bounds(current);
-		bool collapsed             = self.folders[current].collapsed;
-		FolderSelectionParts parts = folder_selection_parts(bounds, look, camera.zoom, collapsed);
-		RLColor ring               = theme::with_alpha(look.accent, 120);
-		ui::rounded_rect_lines(parts.body, radius, 1.0f * px, ring);
-		if (parts.split) ui::rounded_rect_lines(parts.header, radius, 1.0f * px, ring);
+		Rect bounds           = self.cluster_visual_bounds(current);
+		FolderOutline outline = folder_outline(bounds, look, camera.zoom, self.folders[current].collapsed);
+		RLColor ring          = theme::with_alpha(look.accent, 120);
+		if (outline.polygon)
+		{
+			draw_folder_outline_polygon(&outline, 1.0f * px, ring);
+		}
+		else
+		{
+			ui::rounded_rect_lines(bounds, radius, 1.0f * px, ring);
+		}
 	}
 	if (selected >= 0 && selected < (int)self.folders.len() && self.cluster_visible(selected))
 	{
-		Rect bounds                = self.cluster_visual_bounds(selected);
-		bool collapsed             = self.folders[selected].collapsed;
-		FolderSelectionParts parts = folder_selection_parts(bounds, look, camera.zoom, collapsed);
-		ui::selection_ring(parts.body, radius, camera.zoom);
-		if (parts.split) ui::selection_ring(parts.header, radius, camera.zoom);
+		Rect bounds           = self.cluster_visual_bounds(selected);
+		FolderOutline outline = folder_outline(bounds, look, camera.zoom, self.folders[selected].collapsed);
+		if (outline.polygon)
+		{
+			float inv = camera.zoom > 0.0f ? 1.0f / camera.zoom : 1.0f;
+			Theme* t  = theme::current();
+			draw_folder_outline_polygon(&outline, 5.0f * inv, theme::with_alpha(theme::best_ink(t.focus_ring), 220));
+			draw_folder_outline_polygon(&outline, 2.5f * inv, t.focus_ring);
+		}
+		else
+		{
+			ui::selection_ring(bounds, radius, camera.zoom);
+		}
 	}
 }
