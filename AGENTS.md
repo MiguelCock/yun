@@ -71,6 +71,10 @@
 - Skill routing: `yun-module-organization` for new files/folders, `yun-safe-refactor` before moving long files, `yun-app-shell` for `src/main.c3`/frame-loop/overlay work, `yun-ui-components` for shared UI/components/settings/skins, `yun-ui-design` for UI/design audits/polish, `yun-visual-review` for visual-suite/screenshot work, `yun-performance` for frame/perf work, `yun-testing` for tests/harness, `yun-release` for releases/versioning, `yun-issue-triage` for backlog/triage/closure, `yun-docs-wiki` for docs/wiki/release notes, `ponytail` for lean implementation that reuses existing code/tests, and `caveman` for terse progress/final replies while keeping plans, security/destructive confirmations, questions, and persisted docs in normal prose.
 
 ## Conventions
+- Prefer C3 standard-library modules over local duplicates (`std::math`,
+  `std::math::geometry`, `std::math::ease`, etc.; use planned `std::gfx` for
+  platform/window/input in #626/#627) and record intentional exceptions in
+  `docs/stdlib-reuse.md`.
 - `project.json` enables the `no-unused` warning; keep code free of unused declarations.
 - Match existing `src/**` style (tab indentation). Do not add comments unless asked.
 - Keep C3 files within the 500-line budget (`python3 scripts/check-file-sizes.py`); prefer same-module sibling slices and folder moves that preserve the module declaration over creating new modules. Declarative data tables may be documented baseline exceptions with a reason.

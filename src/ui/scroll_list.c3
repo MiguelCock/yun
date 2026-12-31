@@ -2,6 +2,7 @@ module yun::ui;
 
 import raylib6::rl;
 import std::math;
+import std::math::geometry;
 import yun::theme;
 
 fn Rect rect_inset(Rect r, float horizontal, float vertical)
@@ -18,9 +19,10 @@ fn Rect rect_inset(Rect r, float horizontal, float vertical)
 
 fn Rect rect_centered_in(Rect outer, float width, float height)
 {
+	RLVector2 center = outer.center();
 	return {
-		.x = outer.x + (outer.width - width) * 0.5f,
-		.y = outer.y + (outer.height - height) * 0.5f,
+		.x = center[0] - width * 0.5f,
+		.y = center[1] - height * 0.5f,
 		.width = width,
 		.height = height,
 	};

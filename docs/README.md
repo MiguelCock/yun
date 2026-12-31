@@ -30,6 +30,7 @@ in every file card.
 - [Markdown preview](markdown.md)
 - [Mods and the Lua runtime](mods.md)
 - [Rendering backend decision and migration plan](rendering-backend.md)
+- [C3 standard library reuse](stdlib-reuse.md)
 - [tree-sitter grammar pipeline](tree-sitter.md)
 - [Skins and surfaces](skin.md)
 - [UI interaction architecture](ui-architecture.md)

@@ -2,6 +2,7 @@ module yun::ui;
 
 import raylib6::rl;
 import std::math;
+import std::math::ease;
 
 bool g_animations = true;
 
@@ -34,15 +35,12 @@ enum Easing : int
 
 fn float ease_out_cubic(float t)
 {
-	t = math::clamp(t, 0.0f, 1.0f);
-	float u = 1.0f - t;
-	return 1.0f - u * u * u;
+	return ease::cubic_out(math::clamp(t, 0.0f, 1.0f));
 }
 
 fn float ease_smoothstep(float t)
 {
-	t = math::clamp(t, 0.0f, 1.0f);
-	return t * t * (3.0f - 2.0f * t);
+	return ease::smoothstep(math::clamp(t, 0.0f, 1.0f));
 }
 
 fn float ease_apply(Easing easing, float t)
@@ -50,11 +48,11 @@ fn float ease_apply(Easing easing, float t)
 	switch (easing)
 	{
 		case Easing.LINEAR:
-			return math::clamp(t, 0.0f, 1.0f);
+			return ease::linear(math::clamp(t, 0.0f, 1.0f));
 		case Easing.OUT_CUBIC:
-			return ease_out_cubic(t);
+			return ease::cubic_out(math::clamp(t, 0.0f, 1.0f));
 		case Easing.SMOOTHSTEP:
-			return ease_smoothstep(t);
+			return ease::smoothstep(math::clamp(t, 0.0f, 1.0f));
 	}
 }
 

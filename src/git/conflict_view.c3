@@ -259,9 +259,9 @@ fn void ConflictView.update(&self, State* git, Canvas* canvas, double now)
 			.width = button_w,
 			.height = current.height
 		};
-		if (rect_contains(current, mouse)) self.choose(ConflictChoice.CURRENT);
-		if (rect_contains(incoming, mouse)) self.choose(ConflictChoice.INCOMING);
-		if (rect_contains(both, mouse)) self.choose(ConflictChoice.BOTH);
+		if (ui::pointer_in(current, mouse)) self.choose(ConflictChoice.CURRENT);
+		if (ui::pointer_in(incoming, mouse)) self.choose(ConflictChoice.INCOMING);
+		if (ui::pointer_in(both, mouse)) self.choose(ConflictChoice.BOTH);
 	}
 }
 

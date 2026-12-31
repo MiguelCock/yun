@@ -20,7 +20,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 
 	Rect panel      = self.rect(canvas);
 	RLVector2 mouse = rl::get_mouse_position();
-	bool inside     = rect_contains(panel, mouse);
+	bool inside     = ui::pointer_in(panel, mouse);
 	bool consumed   = inside;
 
 	if (self.branch_open)
@@ -37,7 +37,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		Rect modal = self.branch_modal_rect(canvas);
 		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
-			if (!rect_contains(modal, mouse))
+			if (!ui::pointer_in(modal, mouse))
 			{
 				self.branch_open = false;
 				self.branch_create = false;
@@ -57,8 +57,8 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 					.width = create.width,
 					.height = create.height,
 				};
-				if (rect_contains(create, mouse)) self.create_branch_from_input(git);
-				if (rect_contains(cancel, mouse))
+				if (ui::pointer_in(create, mouse)) self.create_branch_from_input(git);
+				if (ui::pointer_in(cancel, mouse))
 				{
 					self.branch_create = false;
 					self.branch_input_clear();
@@ -66,7 +66,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 				return true;
 			}
 			Rect list = self.branch_list_rect(canvas);
-			if (rect_contains(list, mouse))
+			if (ui::pointer_in(list, mouse))
 			{
 				int row = list_scroll.row_at(mouse);
 				if (row >= 0) self.branch_selected = row;
@@ -84,8 +84,8 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 				.width = switch_button.width,
 				.height = switch_button.height,
 			};
-			if (rect_contains(switch_button, mouse)) self.switch_selected_branch(git);
-			if (rect_contains(new_button, mouse))
+			if (ui::pointer_in(switch_button, mouse)) self.switch_selected_branch(git);
+			if (ui::pointer_in(new_button, mouse))
 			{
 				self.branch_create = true;
 				self.branch_input_clear();
@@ -106,7 +106,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 				.width = ui::pxf(340.0f),
 				.height = ui::pxf(180.0f),
 			};
-			if (!rect_contains(modal, mouse)) self.error_open = false;
+			if (!ui::pointer_in(modal, mouse)) self.error_open = false;
 		}
 		return true;
 	}
@@ -134,12 +134,12 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 				.width = ui::pxf(110.0f),
 				.height = ui::pxf(24.0f),
 			};
-			if (rect_contains(discard, mouse))
+			if (ui::pointer_in(discard, mouse))
 			{
 				self.confirm_discard(git, now);
 				return true;
 			}
-			if (rect_contains(cancel, mouse))
+			if (ui::pointer_in(cancel, mouse))
 			{
 				self.confirm_open = false;
 				self.confirm_row = -1;
@@ -172,19 +172,19 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 			.width = ui::pxf(56.0f),
 			.height = ui::pxf(20.0f),
 		};
-		if (rect_contains(refresh, mouse))
+		if (ui::pointer_in(refresh, mouse))
 		{
 			git.refresh_now(now);
 			return true;
 		}
 		Rect branch = self.branch_rect(canvas);
-		if (rect_contains(branch, mouse))
+		if (ui::pointer_in(branch, mouse))
 		{
 			self.open_branch_picker(git);
 			return true;
 		}
 		Rect remote = self.remote_rect(canvas);
-		if (rect_contains(remote, mouse))
+		if (ui::pointer_in(remote, mouse))
 		{
 			float gap         = ui::pxf(4.0f);
 			float button_w    = (remote.width - ui::pxf(PAD) * 2.0f - gap * 3.0f) / 4.0f;
@@ -196,13 +196,13 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 			Rect push_button = { .x = x, .y = fetch_button.y, .width = button_w, .height = fetch_button.height };
 			x += button_w + gap;
 			Rect sync_button = { .x = x, .y = fetch_button.y, .width = button_w, .height = fetch_button.height };
-			if (self.can_remote(git) && rect_contains(fetch_button, mouse)) (void)git.fetch();
-			if (self.can_pull(git) && rect_contains(pull_button, mouse)) (void)git.pull();
-			if (self.can_push(git) && rect_contains(push_button, mouse))
+			if (self.can_remote(git) && ui::pointer_in(fetch_button, mouse)) (void)git.fetch();
+			if (self.can_pull(git) && ui::pointer_in(pull_button, mouse)) (void)git.pull();
+			if (self.can_push(git) && ui::pointer_in(push_button, mouse))
 			{
 				(void)git.push(self.needs_publish(git));
 			}
-			if (self.can_pull(git) && rect_contains(sync_button, mouse)) self.start_sync(git);
+			if (self.can_pull(git) && ui::pointer_in(sync_button, mouse)) self.start_sync(git);
 			return true;
 		}
 		Rect commit = self.commit_rect(canvas);
@@ -212,7 +212,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 			.width = commit.width - ui::pxf(PAD * 2.0f),
 			.height = ui::pxf(46.0f),
 		};
-		if (rect_contains(message, mouse))
+		if (ui::pointer_in(message, mouse))
 		{
 			self.commit_focus = true;
 			return true;
@@ -251,34 +251,34 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 			.width = third,
 			.height = ui::pxf(22.0f),
 		};
-		if (rect_contains(commit_button, mouse))
+		if (ui::pointer_in(commit_button, mouse))
 		{
 			self.commit(git);
 			return true;
 		}
-		if (rect_contains(amend_button, mouse))
+		if (ui::pointer_in(amend_button, mouse))
 		{
 			self.amend(git);
 			return true;
 		}
-		if (rect_contains(stage_all, mouse))
+		if (ui::pointer_in(stage_all, mouse))
 		{
 			self.stage_all(git, now, false);
 			return true;
 		}
-		if (rect_contains(unstage_all, mouse))
+		if (ui::pointer_in(unstage_all, mouse))
 		{
 			self.stage_all(git, now, true);
 			return true;
 		}
-		if (rect_contains(refresh_button, mouse))
+		if (ui::pointer_in(refresh_button, mouse))
 		{
 			git.refresh_now(now);
 			return true;
 		}
 
 		Rect list = self.list_rect(canvas);
-		if (git.error.kind != GitErrorKind.NONE && rect_contains(
+		if (git.error.kind != GitErrorKind.NONE && ui::pointer_in(
 			{ .x = list.x, .y = list.y + list.height - ui::pxf(20.0f), .width = list.width, .height = ui::pxf(20.0f) },
 			mouse
 		))
@@ -286,7 +286,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 			self.error_open = true;
 			return true;
 		}
-		if (rect_contains(list, mouse))
+		if (ui::pointer_in(list, mouse))
 		{
 			int row = self.list_scroll(canvas).row_at(mouse);
 			if (row >= 0 && row_is_file(self.rows[row].kind))
@@ -303,7 +303,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 	if (inside && wheel != 0.0f)
 	{
 		Rect list = self.list_rect(canvas);
-		if (rect_contains(list, mouse))
+		if (ui::pointer_in(list, mouse))
 		{
 			ui::ScrollList list_scroll = self.list_scroll(canvas);
 			(void)list_scroll.handle_wheel(mouse, wheel, SCROLL_LINES);

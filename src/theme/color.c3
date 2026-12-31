@@ -5,10 +5,7 @@ import std::math;
 
 fn char lerp8(char a, char b, float t)
 {
-	float v = (float)a + ((float)b - (float)a) * t;
-	if (v < 0.0f) v = 0.0f;
-	if (v > 255.0f) v = 255.0f;
-	return (char)v;
+	return (char)math::clamp(math::lerp((float)a, (float)b, t), 0.0f, 255.0f);
 }
 
 fn RLColor mix(RLColor a, RLColor b, float t)
