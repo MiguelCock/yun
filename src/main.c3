@@ -7,6 +7,7 @@ import yun::icons;
 import yun::imports;
 import yun::lsp;
 import yun::project;
+import yun::render;
 import yun::settings;
 import yun::skin;
 import yun::ui;
@@ -15,6 +16,7 @@ fn int main(String[] args)
 {
 	Shell s = { };
 	if (!cli_preparse(args, &s)) return 1;
+	if (!render_startup(args)) return 1;
 	RLConfigFlag window_flags = (RLConfigFlag)(rl::RLConfigFlag.WINDOW_RESIZABLE | rl::RLConfigFlag.VSYNC_HINT
 		| rl::RLConfigFlag.WINDOW_HIGHDPI);
 	if (s.visual_window) window_flags = (RLConfigFlag)rl::RLConfigFlag.VSYNC_HINT;
@@ -22,6 +24,7 @@ fn int main(String[] args)
 	rl::init_window(VISUAL_WINDOW_WIDTH, VISUAL_WINDOW_HEIGHT, "Yun");
 	defer rl::close_window();
 	defer ui::clear_font_cache();
+	defer render::render_shutdown();
 	rl::set_target_fps(60);
 	rl::set_exit_key(rl::RLKeyboardKey.NONE);
 

@@ -228,6 +228,7 @@ macro void @frame_settings(s)
 	if (!s.diagnostics_logged)
 	{
 		s.diagnostics_logged = true;
+		log_render_diagnostics(s.selftest);
 		log_ui_diagnostics(&s.project);
 	}
 	if (s.project_open && !s.input_script_mode && s.frame_now - s.last_recovery_journal >= 2.0)

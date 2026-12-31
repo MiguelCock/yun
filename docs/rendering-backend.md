@@ -1,9 +1,13 @@
 # Rendering backend decision and migration plan
 
-Status: design spike for #626 (planning record; no production backend replacement
-in this change). The C3 interfaces below are **planned** for #627 and are not
-implemented in the tree yet. Implementation, parity gates, and follow-up slices
-are tracked under #621, #627, #628, and #629.
+Status: #626 decision spike complete; #627 M1a boundary slice landed in #684.
+`src/render/` now contains backend-neutral core types, runtime backend
+selection, a draw-list/clip recorder, the `NULL_TEST` backend, and a
+raylib/OpenGL compatibility adapter for minimal primitives. Production draw and
+window ownership are unchanged in this slice. The `std::gfx` platform adapter
+and Vulkan backend remain planned for the next #627 slices; interface sketches
+below show the target shape and may be refined as those slices land. Parity
+gates and follow-up slices are tracked under #621, #627, #628, and #629.
 
 ## Decision
 
@@ -224,24 +228,33 @@ types interop with raylib calls at the compatibility adapter without conversion.
 Keep raylib-specific enum/camera types only at adapter boundaries; do not encode
 their names into the long-term backend-neutral geometry API.
 
-## Planned backend-neutral C3 interfaces
+## Backend-neutral C3 interfaces
 
-Everything in this section is **planned** for #627 and later slices. No
-`src/render/` module exists yet; file names and signatures may change during the
-vertical slice, but the ownership boundaries and capability list are the
-contract for #627/#628/#675-#679.
+The first #627 M1a slice (#684) implements a subset of the target interfaces
+below in `src/render/`; `std::gfx` integration, Vulkan, resources/text/materials,
+and production UI migration remain planned for later #627 slices. File names and
+signatures may still change during the vertical slice, but ownership boundaries
+and the capability list remain the contract for #627/#628/#675-#679.
 
-### Module split (planned)
+### Module split
 
-Planned path `src/render/` (to be scoped when #627 starts):
+Current `src/render/` files:
 
-- `model.c3` - handles, capabilities, formats, colors/geometry aliases,
-  errors, and backend selection enums.
-- `backend.c3` - backend function table and runtime selection/fallback.
+- `model.c3` - handles, capability bits, formats, colors/geometry aliases,
+  errors, draw-list model, and backend selection enums.
+- `backend.c3` - backend function table, runtime selection/fallback, frame and
+  texture dispatch.
+- `draw.c3` - draw-list recording, clip-stack intersection, and primitive
+  commands.
+- `null_backend.c3` - deterministic `NULL_TEST` command recorder and
+  generation-tagged texture-handle table.
+- `rl_backend.c3` - raylib/OpenGL compatibility adapter for minimal primitives
+  and scissor clips.
+
+Planned next slices add:
+
 - `resources.c3` - buffers, textures, samplers, render targets, uploads and
   readback.
-- `draw.c3` - frame lifecycle, draw lists/batches, layers, transforms, clips,
-  and primitive commands.
 - `text.c3` - font objects, glyph coverage/atlas pages, shaping/measurement
   hooks, and text draw commands.
 - `material.c3` - shader modules, pipelines, material parameter blocks, and
@@ -259,15 +272,15 @@ Planned path `src/render/` (to be scoped when #627 starts):
 module yun::render;
 
 // Planned opaque handles; backends store their own objects behind these.
-alias RenderBuffer      = u64; // generation-tagged handle, 0 = invalid
-alias RenderTexture     = u64;
-alias RenderSampler     = u64;
-alias RenderTarget      = u64;
-alias RenderFont        = u64;
-alias RenderColor       = char[4]; // planned RGBA8; adapters convert as needed
-alias RenderShader      = u64;
-alias RenderPipeline    = u64;
-alias RenderMaterial    = u64;
+alias RenderBuffer      = ulong; // generation-tagged handle, 0 = invalid
+alias RenderTexture     = ulong;
+alias RenderSampler     = ulong;
+alias RenderTarget      = ulong;
+alias RenderFont        = ulong;
+alias RenderColor       = char[<4>]; // RGBA8; matches raylib's RLColor at the adapter
+alias RenderShader      = ulong;
+alias RenderPipeline    = ulong;
+alias RenderMaterial    = ulong;
 
 enum RenderBackendKind : int
 {
@@ -286,16 +299,14 @@ enum RenderPixelFormat : int
 	DEPTH24_STENCIL8,
 }
 
-enum RenderCapability : uint
-{
-	TEXTURES          = 1 << 0,
-	RENDER_TARGETS    = 1 << 1,
-	OFFSCREEN_CAPTURE = 1 << 2,
-	INSTANCED_RECTS   = 1 << 3,
-	INSTANCED_TEXT    = 1 << 4,
-	OFFLINE_SPIRV     = 1 << 5,
-	COMPUTE           = 1 << 6,
-}
+// Capability bits are uint constants because C3 enums are sequential.
+const uint RENDER_CAPABILITY_TEXTURES          = 1 << 0;
+const uint RENDER_CAPABILITY_RENDER_TARGETS    = 1 << 1;
+const uint RENDER_CAPABILITY_OFFSCREEN_CAPTURE = 1 << 2;
+const uint RENDER_CAPABILITY_INSTANCED_RECTS   = 1 << 3;
+const uint RENDER_CAPABILITY_INSTANCED_TEXT    = 1 << 4;
+const uint RENDER_CAPABILITY_OFFLINE_SPIRV     = 1 << 5;
+const uint RENDER_CAPABILITY_COMPUTE           = 1 << 6;
 
 struct RenderCapabilities
 {
@@ -315,13 +326,28 @@ struct RenderDeviceInfo
 }
 ```
 
-A backend is a table of C3 function pointers (the Raven/iced pattern) owned by
-`backend.c3`; callers only hold `RenderBackendKind`/`RenderDeviceInfo` and handles.
-Runtime selection is planned as `--renderer=auto|vulkan|opengl` with
-`YUN_RENDERER` as an environment override and deterministic/null test
-selection through the same path. Selection failure returns a structured error
-and `auto` falls back to OpenGL; there is no implicit network or runtime shader
-compiler dependency.
+A backend is a table of C3 function pointers (the Raven/iced pattern) in
+`backend.c3`; callers hold `RenderBackendKind`/`RenderDeviceInfo` and handles.
+Runtime selection is `--renderer=auto|vulkan|opengl|null-test` with
+`YUN_RENDERER` as an environment fallback (CLI wins) and `null-test` as the
+deterministic recording backend. Selection failure returns a structured error;
+`auto` currently resolves to the raylib/OpenGL compatibility backend, and
+`vulkan` returns a structured unsupported error until the Vulkan slice. There is
+no implicit network or runtime shader compiler dependency.
+
+### Current M1a boundary slice (#684)
+
+The landed slice defines `yun::render` core types and handles using
+`std::math::geometry::Rect`/`std::math::vector::Vec2`, with no raylib imports in
+`model.c3`, `draw.c3`, `backend.c3`, or `null_backend.c3`. `RenderDrawList`
+records rectangle, rounded-rectangle, rectangle-outline, line, clip-push, and
+clip-pop commands; nested clips intersect through `Rect.intersection` with an
+explicit zero-size fallback. `NULL_TEST` records frame clear/command data and
+owns generation-tagged texture handles that reject invalid or stale handles
+safely. The raylib/OpenGL adapter maps the same minimal draw/clip commands to
+raylib calls and rejects texture resource operations as unsupported until the
+next slice. Production `@draw_frame`/window ownership is unchanged; selftest
+and `YUN_DEBUG_UI=1` diagnostics report the selected backend.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; planned adapter)
 
@@ -395,7 +421,7 @@ struct RenderTextureUpload
 	int y;
 	int width;
 	int height;
-	const void* pixels;
+	void* pixels;
 	usz row_stride;
 };
 
@@ -651,7 +677,7 @@ WebGPU is closed with the findings recorded.
 | Milestone | Owner issue(s) | Deliverable / exit criteria |
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
-| M1: Boundary + vertical slice | #627 | Planned `yun::render` core/resources/draw interfaces + `std::gfx` window/input/surface adapter + raylib/OpenGL adapter + `NULL_TEST` backend; Vulkan instance/device via `std::gfx` loaders and `GfxWindow.create_vulkan_surface`, swapchain/offscreen target, and one visible slice (clear + grid/rect + basic text or batch) behind runtime selection; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `yun::render`/`std::gfx` consumers |
+| M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; remaining M1 work is `std::gfx` window/input/surface adapter, resources/text, Vulkan instance/device via `std::gfx` loaders and `GfxWindow.create_vulkan_surface`, swapchain/offscreen target, and one visible slice (clear + grid/rect + basic text or batch) behind runtime selection; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `yun::render`/`std::gfx` consumers |
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | Texture/image/GIF uploads, font atlas pages, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V for Vulkan and GLSL for fallback; offscreen capture target; mod draw API adapted; input/window services moved behind `std::gfx`; PNG/GIF parity |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 72 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
@@ -660,9 +686,11 @@ WebGPU is closed with the findings recorded.
 
 Suggested implementation slices for #627 to keep PRs reviewable:
 
-1. Add planned `src/render/` modules with core types/backend selection + raylib
-   adapter + `NULL_TEST` recording backend, plus a thin `std::gfx` platform
-   adapter (window/events/GPU loader/surface); compile with no visual change.
+1. (Landed partial in #684) Add `src/render/` core types/backend selection +
+   raylib adapter + `NULL_TEST` recording backend; compile with no visual
+   change. The first M1a slice landed those pieces; the thin `std::gfx`
+   platform adapter (window/events/GPU loader/surface) remains for the next
+   slice.
 2. Use `std::gfx::init`/`create_window`/`poll` and Vulkan loader/surface helpers
    (`load_vulkan`, `GfxWindow.create_vulkan_surface`) for a Vulkan instance/
    device/swapchain + offscreen target and clear/rect batch; runtime

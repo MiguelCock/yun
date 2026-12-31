@@ -5,6 +5,7 @@ import std::io;
 import std::io::path;
 import yun::project;
 import yun::recovery;
+import yun::render;
 import yun::ui;
 
 <* Parses the pre-window CLI flags and preloads an input script before window creation. *>
@@ -226,4 +227,14 @@ fn int finish_session(Shell* s)
 		);
 	}
 	return visual_suite_exit_code() != 0 || ui_matrix_exit_code() != 0 || input_script_failed() ? 1 : 0;
+}
+fn bool render_startup(String[] args)
+{
+	render::RenderError error;
+	if (!render::render_init_from_args(args, &error))
+	{
+		io::printfn("render: error: %s", error.message);
+		return false;
+	}
+	return true;
 }
