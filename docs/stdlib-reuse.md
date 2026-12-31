@@ -26,8 +26,9 @@ Before adding a helper or parallel abstraction, check the standard library:
   input, monitors/DPI, clipboard, cursor, drag-and-drop, X11/Wayland/Win32/
   macOS/WASM backends, OpenGL/EGL/Vulkan loaders, and native Vulkan/WGPU/Metal/
   DXGI surface/context helpers. It is a platform layer, not a 2D renderer;
-  `yun::render` remains the planned draw-resource/batch/text/clipping/material/
-  capture abstraction; see [rendering backend decision](rendering-backend.md).
+  `yun::render` is the draw-resource/batch/text/clipping/material/capture
+  abstraction (#684 landed its core boundary; resource/text/material slices
+  remain planned); see [rendering backend decision](rendering-backend.md).
 - Already-used standard modules: `std::collections` (`List`, `Map`, `Deque`,
   `HashMap`, `Object`, `BitSet`, ...), `std::io`/`std::io::file`/`path`,
   `std::encoding` (`json`, `csv`, `ini`, `regex`, `xml`, base/hex), `std::os`
@@ -75,7 +76,9 @@ Before adding a helper or parallel abstraction, check the standard library:
   renderer/camera transform work (#627) and any 3D/math features; do not add
   duplicate matrix/quaternion helpers in the meantime.
 - `std::gfx` is not a 2D renderer (`GfxSurface` is a blit surface); keep
-  renderer resources/batches/text/materials/render targets in `yun::render`.
+  renderer resources/batches/text/materials/render targets in `yun::render`
+  (#684 landed the core boundary; resource/text/material slices remain
+  planned).
 
 ## Rules for new code
 

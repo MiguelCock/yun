@@ -6,6 +6,7 @@ import std::io::file;
 import std::os::env;
 import yun::icons;
 import yun::project;
+import yun::render;
 import yun::theme;
 import yun::ui;
 
@@ -17,6 +18,26 @@ fn bool debug_ui_enabled()
 		if (catch err = value) return false;
 		return value.len > 0 && value[0] != '0';
 	};
+}
+
+fn void log_render_diagnostics(bool selftest)
+{
+	if (!selftest && !debug_ui_enabled()) return;
+	render::RenderDeviceInfo info = render::render_device_info();
+	String software               = info.software ? "yes" : "no";
+	String fallback               = info.capabilities.prefers_fallback ? "yes" : "no";
+	io::printfn(
+		"yun render: backend=%s requested=%s name=\"%s\" api=\"%s\" software=%s caps=0x%x max_texture=%d max_targets=%d prefers_fallback=%s",
+		render::render_backend_name(),
+		render::render_requested_backend_name(),
+		info.name,
+		info.api_version,
+		software,
+		info.capabilities.mask,
+		info.capabilities.max_texture_size,
+		info.capabilities.max_render_targets,
+		fallback
+	);
 }
 
 fn void log_ui_diagnostics(project::Project* project)
