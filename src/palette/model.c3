@@ -26,6 +26,8 @@ struct Palette
 	ui::HoldRepeat hold;
 	ui::Motion motion;
 	mods::Mods* mods;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
 }
 
 fn void Palette.init(&self, Allocator allocator)
@@ -41,10 +43,13 @@ fn void Palette.init(&self, Allocator allocator)
 	self.consumed = false;
 	self.hold = ui::hold_repeat();
 	self.mods = null;
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 2);
+	self.focus_capture = 0;
 }
 
 fn void Palette.destroy(&self)
 {
+	if (self.open || self.focus_capture != 0) self.close();
 	self.results.free();
 	self.recent.free();
 }
@@ -57,12 +62,18 @@ fn void Palette.show(&self)
 	self.selected = 0;
 	self.scroll = 0;
 	self.hold.stop();
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
 fn void Palette.close(&self)
 {
 	self.open = false;
 	self.hold.stop();
+	if (self.focus_capture != 0)
+	{
+		ui::interaction_focus_release(self.focus_capture);
+		self.focus_capture = 0;
+	}
 }
 
 fn String Palette.query_view(&self)

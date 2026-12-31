@@ -4,8 +4,17 @@ import raylib6::rl;
 import std::math;
 import yun::ui;
 
+const uint CANVAS_CAMERA_WIDGET = 900000;
+
+fn ui::WidgetId canvas_camera_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, CANVAS_CAMERA_WIDGET);
+}
+
 fn void Canvas.cancel_motion(&self)
 {
+	ui::WidgetId widget = canvas_camera_widget();
+	if (ui::interaction_pointer_captured_by(widget)) ui::interaction_release_pointer_capture();
 	self.velocity = { 0.0f, 0.0f };
 	self.drag_pending = false;
 	self.dragging = false;
@@ -24,36 +33,43 @@ fn void Canvas.update(&self)
 		self.target.offset = self.camera.offset;
 	}
 
-	float dt        = math::min(rl::get_frame_time(), MAX_FRAME_DT);
-	RLVector2 mouse = rl::get_mouse_position();
+	float dt           = math::min(rl::get_frame_time(), MAX_FRAME_DT);
+	RLVector2 mouse    = ui::interaction_pointer();
+	bool pointer_valid = ui::interaction_pointer_valid();
 
 	if (self.block_pan) self.cancel_motion();
 
-	float wheel = rl::get_mouse_wheel_move();
-	if (wheel != 0.0f && !self.block_zoom)
+	float wheel = ui::interaction_wheel_move();
+	if (wheel != 0.0f && !self.block_zoom && pointer_valid)
 	{
 		self.velocity = { 0.0f, 0.0f };
 		self.zoom_at(wheel, mouse);
 	}
 
-	if (!self.block_pan && !self.drag_pending && !self.dragging)
+	if (!self.block_pan && pointer_valid && !self.drag_pending && !self.dragging)
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.MIDDLE))
+		if (ui::interaction_pointer_pressed(rl::RLMouseButton.MIDDLE))
 		{
 			self.begin_drag(rl::RLMouseButton.MIDDLE, mouse);
+			ui::interaction_capture_pointer(canvas_camera_widget(), rl::RLMouseButton.MIDDLE);
 		}
-		else if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT) && !self.is_over_ui(mouse))
+		else if (ui::interaction_pointer_pressed(
+			rl::RLMouseButton.LEFT
+		) && !self.is_over_ui(mouse) && !ui::interaction_pointer_consumed())
 		{
 			self.begin_drag(rl::RLMouseButton.LEFT, mouse);
+			ui::interaction_capture_pointer(canvas_camera_widget(), rl::RLMouseButton.LEFT);
 		}
 	}
 
 	if (!self.block_pan && (self.drag_pending || self.dragging))
 	{
-		if (!rl::is_mouse_button_down(self.drag_button))
+		if (!ui::interaction_pointer_down(self.drag_button))
 		{
 			self.drag_pending = false;
 			self.dragging = false;
+			ui::WidgetId widget = canvas_camera_widget();
+			if (ui::interaction_pointer_captured_by(widget)) ui::interaction_release_pointer_capture();
 		}
 		else
 		{
@@ -66,7 +82,7 @@ fn void Canvas.update(&self)
 			}
 			if (self.dragging)
 			{
-				RLVector2 screen_delta = self.clamp_delta(rl::get_mouse_delta());
+				RLVector2 screen_delta = self.clamp_delta(ui::interaction_pointer_delta());
 				self.pan_by(screen_delta);
 				if (dt > 0.0f)
 				{

@@ -32,6 +32,7 @@ in every file card.
 - [Rendering backend decision and migration plan](rendering-backend.md)
 - [tree-sitter grammar pipeline](tree-sitter.md)
 - [Skins and surfaces](skin.md)
+- [UI interaction architecture](ui-architecture.md)
 
 ## Project
 

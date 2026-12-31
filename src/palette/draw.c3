@@ -212,12 +212,22 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		ui::control_state_from({ .focused = true }),
 		field_style
 	);
-	RLVector2 mouse = rl::get_mouse_position();
-	if (ui::pointer_in(field, mouse)) ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+	RLVector2 mouse = ui::interaction_pointer();
+	if (ui::interaction_pointer_valid() && ui::interaction_pointer_over(field))
+	{
+		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
+	}
 
-	float list_y  = panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
-	int hover_row = self.row_at(mouse);
-	bool pressed  = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	float list_y           =  panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
+	int hover_row          = -1;
+	bool pointer_available =  ui::interaction_pointer_valid() && ui::interaction_pointer_over(panel);
+	if (pointer_available)
+	{
+		ui::interaction_push_clip(self.list_bounds(panel));
+		hover_row = self.row_at(panel, mouse);
+		ui::interaction_pop_clip();
+	}
+	bool pressed = ui::interaction_pointer_valid() && ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	if (self.results.len() == 0)
 	{
 		PaletteEmptyColors empty = palette_empty_state_colors();
@@ -274,7 +284,7 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 				}
 			);
 		}
-		if (index == hover_row && enabled && ui::pointer_in(panel, mouse))
+		if (index == hover_row && enabled)
 		{
 			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 		}

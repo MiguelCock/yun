@@ -10,6 +10,7 @@ import yun::editor_test_helpers;
 import yun::input;
 import yun::keymap;
 import yun::test_support;
+import yun::ui;
 
 fn void test_editor_comment_and_join_shortcuts()
 {
@@ -48,6 +49,7 @@ fn void test_editor_mouse_selection_clicks_and_autoscroll()
 	test_support::reset_editor();
 	defer test_support::reset_editor();
 	defer input::virtual_activate(false);
+	defer ui::interaction_reset();
 	@pool()
 	{
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "project-editor-mouse");
@@ -113,6 +115,7 @@ fn void test_editor_mouse_selection_clicks_and_autoscroll()
 		assert(current.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		input::InputSnapshot snapshot = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(snapshot);
+		ui::interaction_begin_frame_from_input(0.0);
 		p.update(&canvas, &km, false, metrics, false, null);
 		assert(card.selection_anchor == 0 && card.cursor == 8);
 
