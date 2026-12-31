@@ -29,6 +29,7 @@ in every file card.
 - [LSP integration](lsp.md)
 - [Markdown preview](markdown.md)
 - [Mods and the Lua runtime](mods.md)
+- [Rendering backend decision and migration plan](rendering-backend.md)
 - [tree-sitter grammar pipeline](tree-sitter.md)
 - [Skins and surfaces](skin.md)
 
