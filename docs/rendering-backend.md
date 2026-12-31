@@ -8,19 +8,29 @@ are tracked under #621, #627, #628, and #629.
 ## Decision
 
 Yun keeps raylib 6 / OpenGL as the current production renderer and adds a
-**Vulkan-first backend behind a backend-neutral `yun::gfx` boundary**, with the
-existing raylib/OpenGL path retained as the compatibility and fallback backend
-for at least the migration window. `auto` selection tries Vulkan first and
-falls back to OpenGL when Vulkan is unavailable, denied, or fails capability
-checks. A WebGPU backend remains a gated feasibility spike under #628 and is
-not part of the first backend implementation. macOS stays on the
-OpenGL/raylib fallback until the MoltenVK vs. WebGPU/Metal choice is resolved
-at that gate.
+**Vulkan-first backend behind a backend-neutral `yun::render` renderer boundary
+and C3's `std::gfx` platform layer**, with the existing raylib/OpenGL path
+retained as the compatibility and fallback backend for at least the migration
+window. `auto` selection tries Vulkan first and falls back to OpenGL when Vulkan
+is unavailable, denied, or fails capability checks. A WebGPU backend remains a
+gated feasibility spike under #628 and is not part of the first backend
+implementation. macOS stays on the OpenGL/raylib fallback until the
+MoltenVK/WebGPU/Metal choice is resolved at that gate (using `std::gfx`'s
+Cocoa/Metal-layer and MoltenVK support when that path is selected).
 
-This follows the direction recorded for #621:
+This follows the direction recorded for #621 and the C3 standard library:
 
 - C3 and the current codebase are C-ABI oriented, and Vulkan can be loaded at
   runtime without linking the Vulkan loader or shipping a Vulkan runtime.
+  `std::gfx` already provides the dynamic Vulkan/OpenGL/EGL loaders and native
+  Vulkan/WGPU/Metal/DXGI surface/context connection helpers.
+- `std::gfx` already owns cross-platform windows, monitors/DPI, input events,
+  clipboard, cursors, drag-and-drop, and X11/Wayland/Win32/Cocoa/WASM backends;
+  Yun should reuse it instead of inventing a second window/input layer.
+- `std::math` already provides geometry (`Rect`), vectors (`Vec2` ==
+  `RLVector2` = `float[<2>]`), matrices, quaternions, linear algebra, and
+  easing; new backend/UI math should reuse those modules instead of local
+  duplicates.
 - Shaders can be compiled offline to SPIR-V in the build pipeline instead of
   compiling GLSL text at startup.
 - Linux and Windows are the primary desktop packaging targets; headless CI can
@@ -36,8 +46,9 @@ In scope for #626:
 
 - Inventory the current raylib/OpenGL/rlgl surface across the repository.
 - Evaluate Raven, BamboUI, gpui-kit, and iced as architecture references.
-- Define the planned backend-neutral resources, batches, text, clipping,
-  materials, transforms/DPI, offscreen capture, and window/input boundary.
+- Define the planned backend-neutral renderer resources, batches, text,
+  clipping, materials, transforms/DPI, and offscreen capture, plus the
+  `std::gfx` platform/window/input integration boundary.
 - Record the Vulkan-first recommendation, the WebGPU decision gate, baseline
   metrics, and a staged migration plan.
 
@@ -67,6 +78,7 @@ inventory aid, not a target metric.
 | Fonts/text | `ui::load_cached_font_weight`/`load_cached_font` exact-pixel raylib font atlas cache (64 entries), glyph codepoint ranges in `src/fonts.c3`, editor font and UI font metrics | `load_font_ex` with explicit glyph list; `ui::text_draw_ex`/`measure_text_ex`; no selectable/copyable text primitive |
 | Images/GIFs | `yun::image` wraps raylib still/animated image loading with `stb` JPEG fallback; `src/skin/assets.c3` uploads frames under a 128 MiB texture budget; icons, image picker previews, mod textures | `load_image`/`load_image_anim`/`load_texture_from_image`/`unload_*`; GIF frames are separate `RLTexture2D` frames |
 | Input/window | Window init/config flags/DPI/monitors in `src/main.c3` and `src/app/settings_fonts.c3`; `src/input/queries.c3` exposes virtual snapshots for scripts/tests; most surfaces still call raylib input directly | 320 direct input-query calls across 48 files (50 `get_mouse_position`, 161 `is_key_*`, 61 `is_mouse_*`, 36 `get_char_pressed`); 160 screen/window/monitor/DPI calls across 45 files |
+| C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
 | Clipboard/files | `get_clipboard_text`/`set_clipboard_text` in text fields, prompt, search, AI panel, context actions; raylib directory listing for fonts/imports; raylib dropped-file events | 26 clipboard calls in 16 files; directory and dropped-file APIs are raylib-specific |
 | Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to raylib; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
 | Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 72 visual states + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
@@ -74,8 +86,9 @@ inventory aid, not a target metric.
 
 ### Frame and ownership map
 
-1. `src/main.c3` creates the raylib window, loads bundled UI/editor fonts, and
-   owns the LIFO teardown chain.
+1. `src/main.c3` currently creates the raylib window, loads bundled UI/editor
+   fonts, and owns the LIFO teardown chain. The planned `std::gfx` adapter
+   takes over window/event/surface ownership for the new renderer path.
 2. The frame phases in `src/app/frame.c3` prepare input/time/DPI and sync
    models; `src/app/overlays.c3` routes input through an exclusive overlay
    chain, then workspace input/update runs.
@@ -124,16 +137,103 @@ runtime/build dependency is added.
 | gpui-kit | Apache-2.0 (repository `LICENSE-APACHE` plus `LICENSE-DOCS.md`; GitHub metadata reports `NOASSERTION`); Rust/GPUI | Separates unstyled behavior/state from styled components; stable element IDs; accessibility roles/names/states/actions tested as part of behavior; headless UI integration tests drive real pointer/keyboard/scroll and assert state/focus/layout; pixel checks use a separate real offscreen renderer with explicit platform skips | Rust/GPUI framework and AccessKit dependency cannot be adopted; test snapshots do not prove painted pixels or screen-reader announcements, so visual and semantic checks must stay separate in Yun; reference behavior/style split and test boundaries |
 | iced | MIT; Rust, renderer-agnostic runtime with `iced_wgpu` (Vulkan/Metal/DX12) and `iced_tiny_skia` software renderer | Core `Renderer` trait over primitives/layers; runtime fallback enum delegates to preferred GPU renderer then software fallback; null renderer for tests/headless; damage regions/layers and explicit resource/prepare/render stages; feature-gated renderer crates | Rust runtime and renderer crates are not C3-compatible dependencies; full retained widget runtime is out of scope; reference the fallback composition, null/recording backend, and resource/prepare/render boundaries |
 
+## C3 standard library reuse
+
+Yun should reuse the C3 standard library wherever it already owns the platform
+or math problem instead of defining parallel APIs. The repository already uses
+`std::math` and `std::math::geometry` (`Rect`) broadly, but only small portions
+of `std::math` today and no `std::gfx` yet. New rendering, platform, and UI math
+code should use these modules by default.
+
+### `std::gfx`: windowing, monitors, input, and GPU connection
+
+`std::gfx` is the standard C3 platform layer (RGFW-style: X11, Wayland, Win32,
+Cocoa/macOS, WASM) and is **not** a 2D renderer. It already provides:
+
+- Initialization and GPU-library loading: `std::gfx::init(name, options)` with
+  `GfxInitOption` (`init_opengl`, `init_egl`, `init_vulkan`, `enable_x11`,
+  `enable_x11_resize_sync`), `load_opengl`, `load_egl`, `load_vulkan`,
+  `unload_*`, and `finalize`.
+- Windows and surfaces: `create_window`, `GfxWindow` lifecycle, `GfxWindowFlags`,
+  `GfxWindow.get_size`, `get_size_in_pixels`, `get_origin`, focus/visibility,
+  fullscreen/border/opacity/mouse capture, `GfxSurface`/`GfxFormat` blit support.
+- Events and input: `GfxEvent`/`GfxEventType`, `poll`, `wait`, callbacks,
+  `GfxKey`/`GfxKeyModifier`, `GfxMouseButton`, scroll/delta, mouse enter/leave,
+  data drag/drop, focus events, and `SCALE_UPDATED` events.
+- Monitors and DPI: `GfxMonitor`, `get_monitors`, `get_primary_monitor`,
+  `get_workarea`, modes, `scale`, `pixel_ratio`, and monitor-change events.
+- Clipboard, cursors, and drag-and-drop: `write_clipboard`, `read_clipboard`,
+  `GfxMouseIcon`, custom cursor helpers, and data-drop file/text APIs.
+- GPU connection helpers: `GfxWindow.create_vulkan_surface`,
+  `create_wgpu_surface` (built with the `WGPU` feature), `create_metal_layer`
+  (macOS), `create_opengl_context`, `create_egl_context`,
+  `create_directx_swap_chain` (Win32), `get_required_vulkan_extensions`,
+  `get_vulkan_physical_device_presentation_support`, and OpenGL/EGL swap/buffer
+  helpers.
+
+Feature and risk notes:
+
+- `std::gfx` is feature-gated by `GFX_ENABLED`; Linux/Wayland uses the `WAYLAND`
+  feature, X11 can be disabled with `NO_X11`, and WebGPU surface creation needs
+  `WGPU`. CI and release packaging must test the selected feature matrix.
+- The stdlib source notes that `std::gfx` is largely experimental until 0.8.6
+  (the repo currently builds with c3c 0.8.7). Keep the raylib/GLFW path working
+  until the `std::gfx` adapter is verified for events, DPI, clipboard, cursor,
+  and drag-and-drop parity on Linux X11/Wayland, Windows, and macOS.
+- `std::gfx::GfxSurface` is a 2D blit/image surface, not a text/batch/clip/
+  material/render-target abstraction. The draw pipeline still belongs to
+  `yun::render`.
+- Do not create a second window/input abstraction or run two window systems in
+  one process. `std::gfx` owns platform windows/events for the new Vulkan path;
+  the compatibility backend owns its raylib/GLFW window until the shared
+  adapter can replace it, and both normalize events into `yun::input` /
+  `ui::interaction`.
+
+Illustrative usage (planned integration sketch, not production code):
+
+```c3
+import std::gfx;
+import std::math;
+import std::math::geometry;
+import std::math::vector;
+
+std::gfx::init("Yun", { .init_vulkan = true })!;
+GfxWindow*? window = std::gfx::create_window("Yun", 0, 0, 1280, 720);
+if (try win = window)
+{
+	GfxPoint pixels = win.get_size_in_pixels();
+	GfxEvent? event = std::gfx::poll(win);
+}
+```
+
+### `std::math`: geometry, vectors, transforms, easing, and linear algebra
+
+| Module | Provides | Yun adoption rule |
+| --- | --- | --- |
+| `std::math` | Scalar constants/functions (`PI`, `TAU`, `deg_to_rad`, `clamp`, `lerp`, `sqrt`, `sin`/`cos`, `is_approx`, ...) | Use for scalar math and angle conversion; do not add local constants/macros for the same operation |
+| `std::math::geometry` | `Rect`/`IntRect` (`Rectangle{float}`, fields `.x/.y/.width/.height` and `.origin/.size`), `Bounds`, `contains_point_inclusive`, `intersection`, `intersects`, `merge`, `inset`, `expand`, `center` | `Rect` is already Yun’s UI geometry type; use standard queries/ops instead of local point-in-rect, intersection, inset, and center helpers while preserving inclusive/empty-clip semantics |
+| `std::math::vector` | `Vec2`/`Vec3`/`Vec4`, `IntVec*`, dot/cross/rotate/lerp/distance/length/normalize | `Vec2` and raylib’s `RLVector2` are both aliases of `float[<2>]`; new backend/UI math uses `Vec2` |
+| `std::math::matrix` | `Mat2`/`Mat3`/`Mat4`, `Matrix3f`/`Matrix4f`, translate/scale/rotate, look-at, ortho/perspective, inverse | Use for renderer transforms/projections and 2D/3D camera math instead of hand-rolled matrices |
+| `std::math::quaternion` | `Quat`/`Quaternionf`, slerp, axis-angle/euler, vector rotation | Use when 3D rotation/material transforms need it |
+| `std::math::linalg` | `LinearSystem`, solve/QR helpers | Use for linear algebra problems rather than bespoke solvers |
+| `std::math::ease` | linear, smoothstep/smootherstep, cubic/quad/etc., back/bounce/elastic, steps, cubic Bezier, `@clamped` | Replace local easing curves with these functions (Yun’s `ui/motion.c3` currently duplicates a small subset) |
+
+Compatibility: `RLVector2` is `float[<2>]`, `Vec2` is `float[<2>]`, `RLRectangle`
+is `Rect`, and `Rect` is `Rectangle{float}`, so stdlib-based interaction/renderer
+types interop with raylib calls at the compatibility adapter without conversion.
+Keep raylib-specific enum/camera types only at adapter boundaries; do not encode
+their names into the long-term backend-neutral geometry API.
+
 ## Planned backend-neutral C3 interfaces
 
 Everything in this section is **planned** for #627 and later slices. No
-`src/gfx/` module exists yet; file names and signatures may change during the
+`src/render/` module exists yet; file names and signatures may change during the
 vertical slice, but the ownership boundaries and capability list are the
 contract for #627/#628/#675-#679.
 
 ### Module split (planned)
 
-Planned path `src/gfx/` (to be scoped when #627 starts):
+Planned path `src/render/` (to be scoped when #627 starts):
 
 - `model.c3` - handles, capabilities, formats, colors/geometry aliases,
   errors, and backend selection enums.
@@ -147,25 +247,29 @@ Planned path `src/gfx/` (to be scoped when #627 starts):
 - `material.c3` - shader modules, pipelines, material parameter blocks, and
   built-in material IDs (rounded clip, inner shadow; later blur/glass under
   #629).
-- `window.c3` - window/surface creation, DPI/framebuffer metrics, normalized
-  input events, cursor/clipboard/file-drop hooks, and present/capture.
+- `platform.c3` - thin `std::gfx` adapter: event normalization into
+  `yun::input`/`ui::interaction`, DPI/surface metrics, swapchain presentation
+  hooks, and deterministic offscreen capture hooks. Windowing/input/monitor/
+  clipboard/cursor/GPU-loader APIs stay in `std::gfx`; no duplicate
+  `RenderWindow`/`RenderInputEvent` API.
 
 ### Core handles, capabilities, and backend table (planned)
 
 ```c3
-module yun::gfx;
+module yun::render;
 
 // Planned opaque handles; backends store their own objects behind these.
-alias GfxBuffer      = u64; // generation-tagged handle, 0 = invalid
-alias GfxTexture     = u64;
-alias GfxSampler     = u64;
-alias GfxRenderTarget = u64;
-alias GfxFont        = u64;
-alias GfxShader      = u64;
-alias GfxPipeline    = u64;
-alias GfxMaterial    = u64;
+alias RenderBuffer      = u64; // generation-tagged handle, 0 = invalid
+alias RenderTexture     = u64;
+alias RenderSampler     = u64;
+alias RenderTarget      = u64;
+alias RenderFont        = u64;
+alias RenderColor       = char[4]; // planned RGBA8; adapters convert as needed
+alias RenderShader      = u64;
+alias RenderPipeline    = u64;
+alias RenderMaterial    = u64;
 
-enum GfxBackendKind : int
+enum RenderBackendKind : int
 {
 	AUTO,
 	VULKAN,
@@ -173,7 +277,7 @@ enum GfxBackendKind : int
 	NULL_TEST, // recording/no-op backend for deterministic tests
 }
 
-enum GfxPixelFormat : int
+enum RenderPixelFormat : int
 {
 	RGBA8,
 	BGRA8,
@@ -182,7 +286,7 @@ enum GfxPixelFormat : int
 	DEPTH24_STENCIL8,
 }
 
-enum GfxCapability : uint
+enum RenderCapability : uint
 {
 	TEXTURES          = 1 << 0,
 	RENDER_TARGETS    = 1 << 1,
@@ -193,7 +297,7 @@ enum GfxCapability : uint
 	COMPUTE           = 1 << 6,
 }
 
-struct GfxCapabilities
+struct RenderCapabilities
 {
 	uint mask;
 	int max_texture_size;
@@ -201,113 +305,91 @@ struct GfxCapabilities
 	bool prefers_fallback;
 }
 
-struct GfxDeviceInfo
+struct RenderDeviceInfo
 {
-	GfxBackendKind kind;
+	RenderBackendKind kind;
 	String name;
 	String api_version;
-	GfxCapabilities capabilities;
+	RenderCapabilities capabilities;
 	bool software;
 }
 ```
 
 A backend is a table of C3 function pointers (the Raven/iced pattern) owned by
-`backend.c3`; callers only hold `GfxBackendKind`/`GfxDeviceInfo` and handles.
+`backend.c3`; callers only hold `RenderBackendKind`/`RenderDeviceInfo` and handles.
 Runtime selection is planned as `--renderer=auto|vulkan|opengl` with
 `YUN_RENDERER` as an environment override and deterministic/null test
 selection through the same path. Selection failure returns a structured error
 and `auto` falls back to OpenGL; there is no implicit network or runtime shader
 compiler dependency.
 
-### Window, surface, DPI, and input boundary (planned)
+### Platform, window, input, and DPI boundary (`std::gfx`-backed; planned adapter)
 
-```c3
-enum GfxKeyAction : int { DOWN, UP, REPEAT }
-enum GfxPointerButton : int { LEFT, RIGHT, MIDDLE, BACK, FORWARD }
+Windowing, monitors, clipboard/cursor/drag-drop, event polling, and GPU library/
+surface connection are owned by `std::gfx` (see the standard-library section
+above), not duplicated in `yun::render`. The planned integration is a thin
+adapter:
 
-struct GfxWindowOptions
-{
-	String title;
-	int width;
-	int height;
-	bool resizable;
-	bool high_dpi;
-	bool vsync;
-	bool deterministic;
-}
+- Initialize `std::gfx::init("Yun", ...)` with the OpenGL/EGL/Vulkan options
+  needed by the selected backend; create one `GfxWindow` with the appropriate
+  `GfxWindowFlags`.
+- Poll `std::gfx::poll(window)`/events each frame and normalize
+  `GfxEvent`/`GfxKey`/`GfxMouseButton`/mouse motion/scroll/key-char/focus/drop/
+  scale events into `yun::input` snapshots and `ui::interaction` input. The
+  existing deterministic virtual input and input-script paths continue to feed
+  the same normalized seam.
+- Feed `GfxWindow.get_size`, `get_size_in_pixels`, `GfxMonitor.scale`,
+  `pixel_ratio`, and `SCALE_UPDATED` into `ui::set_dpi`/logical layout so the
+  exact-pixel font atlas and `px`/`tpx` scaling stay consistent.
+- Use `write_clipboard`/`read_clipboard`, `GfxMouseIcon`/cursor helpers, and
+  data-drop events directly; do not add renderer-specific copies of these
+  services.
+- Create presentation surfaces through the backend-specific `std::gfx` helper
+  (`GfxWindow.create_vulkan_surface`, `create_wgpu_surface` with `WGPU`,
+  `create_metal_layer`, OpenGL/EGL context or DirectX swapchain) and let the
+  renderer adapter bind its surface/context. `render_end_frame` submits; the
+  window/swapchain adapter presents.
 
-struct GfxSurfaceInfo
-{
-	int logical_width;
-	int logical_height;
-	int render_width;
-	int render_height;
-	float dpi_scale;
-	float render_scale;
-}
-
-struct GfxInputEvent
-{
-	GfxInputEventKind kind; // key, text, pointer move/down/up, wheel, focus, drop
-	GfxKeyAction key_action;
-	GfxPointerButton button;
-	uint mods;
-	double x;
-	double y;
-	int codepoint;
-	String path;
-}
-
-GfxWindow? gfx_window_create(GfxWindowOptions options, GfxError* error);
-void       gfx_window_destroy(GfxWindow* window);
-GfxSurfaceInfo gfx_surface_info(GfxWindow* window);
-bool       gfx_surface_present(GfxWindow* window, GfxRenderTarget target);
-bool       gfx_window_poll(GfxWindow* window, List{GfxInputEvent}* events);
-void       gfx_window_set_cursor(GfxWindow* window, GfxCursorKind cursor);
-bool       gfx_clipboard_get(GfxWindow* window, Allocator allocator, String* out);
-bool       gfx_clipboard_set(GfxWindow* window, String text);
-```
-
-The window delivers normalized event snapshots into `yun::input` and the
-interaction context from #675; the backend-neutral renderer never owns focus
-or hit-testing policy. Logical coordinates stay in the same space that
-`yun::ui` and `interaction` use for drawing/hit-testing; the backend supplies
-`logical_width/height`, `render_width/height`, and DPI scales so `ui` can keep
-its exact-pixel font atlas and `px`/`tpx` scaling without knowing the graphics
-API. Platform font discovery, dropped files, clipboard, and cursor requests are
-window/backend services, not UI state.
+Compatibility-bridge contract (planned): the current raylib/GLFW path keeps its
+window until `std::gfx` event/DPI/clipboard/drop/cursor parity and an OpenGL
+renderer adapter are proven. During migration both window providers normalize
+into the same `src/input`/`ui::interaction` state; only one window system runs
+in a process. The `std::gfx`-backed Vulkan window is the target for #627.
+Window/framebuffer metrics are passed to `yun::render` through a small
+`RenderSurfaceInfo` value; no `RenderWindow`/`RenderInputEvent` abstraction
+should duplicate `std::gfx`.
 
 ### Resources, textures, render targets, and batches (planned)
 
 ```c3
-struct GfxTextureDesc
+struct RenderTextureDesc
 {
 	int width;
 	int height;
 	int mip_levels;
-	GfxPixelFormat format;
+	RenderPixelFormat format;
 	bool render_target;
 	bool filter_linear;
 	bool clamp_to_edge;
 }
 
-struct GfxBufferDesc
+struct RenderBufferDesc
 {
 	usz size;
-	GfxBufferKind kind; // vertices, indices, uniforms, instances
-	GfxMemoryKind memory;
+	RenderBufferKind kind; // vertices, indices, uniforms, instances
+	RenderMemoryKind memory;
 }
 
-struct GfxRenderTargetDesc
+struct RenderTargetDesc
 {
 	int width;
 	int height;
-	GfxPixelFormat color_format;
-	GfxPixelFormat depth_format;
+	RenderPixelFormat color_format;
+	RenderPixelFormat depth_format;
 	int samples;
 };
 
-struct GfxTextureUpload
+struct RenderTextureUpload
 {
 	int x;
 	int y;
@@ -317,20 +399,20 @@ struct GfxTextureUpload
 	usz row_stride;
 };
 
-GfxBuffer       gfx_buffer_create(GfxBufferDesc desc, GfxError* error);
-void            gfx_buffer_destroy(GfxBuffer buffer);
-void            gfx_buffer_write(GfxBuffer buffer, usz offset, const void* data, usz size);
+RenderBuffer       render_buffer_create(RenderBufferDesc desc, RenderError* error);
+void            render_buffer_destroy(RenderBuffer buffer);
+void            render_buffer_write(RenderBuffer buffer, usz offset, const void* data, usz size);
 
-GfxTexture      gfx_texture_create(GfxTextureDesc desc, GfxError* error);
-void            gfx_texture_destroy(GfxTexture texture);
-void            gfx_texture_upload(GfxTexture texture, GfxTextureUpload upload);
-GfxRenderTarget gfx_render_target_create(GfxRenderTargetDesc desc, GfxError* error);
-void            gfx_render_target_destroy(GfxRenderTarget target);
-bool            gfx_render_target_readback(GfxRenderTarget target, GfxPixelFormat format,
-					   Allocator allocator, byte[]* pixels, GfxError* error);
+RenderTexture      render_texture_create(RenderTextureDesc desc, RenderError* error);
+void            render_texture_destroy(RenderTexture texture);
+void            render_texture_upload(RenderTexture texture, RenderTextureUpload upload);
+RenderTarget render_render_target_create(RenderTargetDesc desc, RenderError* error);
+void            render_render_target_destroy(RenderTarget target);
+bool            render_render_target_readback(RenderTarget target, RenderPixelFormat format,
+					   Allocator allocator, byte[]* pixels, RenderError* error);
 ```
 
-`GfxBatch` is the unit between UI draw recording and backend submission: one
+`RenderBatch` is the unit between UI draw recording and backend submission: one
 pipeline/material, one or more bound textures, a scissor/clip state, and
 instance/vertex ranges. UI code emits primitives or instance records rather
 than opening GPU state; the backend decides whether to instance, tessellate, or
@@ -338,7 +420,7 @@ emit triangles. The compatibility backend can translate the same batch to
 raylib/rlgl calls, while Vulkan records device buffers/pipelines.
 
 ```c3
-enum GfxDrawPrimitive : int
+enum RenderDrawPrimitive : int
 {
 	RECT,
 	ROUNDED_RECT,
@@ -352,21 +434,21 @@ enum GfxDrawPrimitive : int
 	CLIP_POP,
 }
 
-struct GfxDrawList
+struct RenderDrawList
 {
-	List{GfxDrawCommand} commands;
-	GfxPipeline pipeline;
-	GfxTexture texture;
+	List{RenderDrawCommand} commands;
+	RenderPipeline pipeline;
+	RenderTexture texture;
 };
 
-void gfx_draw_list_begin(GfxDrawList* list, GfxPipeline pipeline, GfxTexture texture);
-void gfx_draw_list_submit(GfxDrawList* list);
+void render_draw_list_begin(RenderDrawList* list, RenderPipeline pipeline, RenderTexture texture);
+void render_draw_list_submit(RenderDrawList* list);
 ```
 
 ### Text/font atlas and images (planned)
 
 ```c3
-struct GfxFontMetrics
+struct RenderFontMetrics
 {
 	float ascent;
 	float descent;
@@ -374,7 +456,7 @@ struct GfxFontMetrics
 	float glyph_height;
 };
 
-struct GfxGlyph
+struct RenderGlyph
 {
 	int codepoint;
 	float advance;
@@ -387,78 +469,85 @@ struct GfxGlyph
 	bool missing;
 };
 
-GfxFont gfx_font_load(GfxFontDesc desc, GfxError* error);
-void    gfx_font_destroy(GfxFont font);
-int     gfx_font_has_glyph(GfxFont font, int codepoint);
-GfxGlyph gfx_font_glyph(GfxFont font, int pixel_size, int codepoint);
-bool    gfx_font_measure(GfxFont font, int pixel_size, String text, float* width, float* height);
-GfxTexture gfx_font_atlas(GfxFont font, int page);
-void    gfx_draw_text(GfxDrawList* list, GfxFont font, int pixel_size, String text,
-		      float x, float y, GfxColor color);
+RenderFont render_font_load(RenderFontDesc desc, RenderError* error);
+void    render_font_destroy(RenderFont font);
+int     render_font_has_glyph(RenderFont font, int codepoint);
+RenderGlyph render_font_glyph(RenderFont font, int pixel_size, int codepoint);
+bool    render_font_measure(RenderFont font, int pixel_size, String text, float* width, float* height);
+RenderTexture render_font_atlas(RenderFont font, int page);
+void    render_draw_text(RenderDrawList* list, RenderFont font, int pixel_size, String text,
+		      float x, float y, RenderColor color);
 ```
 
 Fonts own atlas pages and glyph coverage queries; rasterization can stay on
-CPU (FreeType/stb or the current raylib path) behind `GfxFont`, and shaping/
+CPU (FreeType/stb or the current raylib path) behind `RenderFont`, and shaping/
 selection metadata belongs to the text layer (#676). Still-image and GIF
 decoding stays in `yun::image` (including `stb` JPEG fallback) and uploads into
-`GfxTexture`; frame arrays for animated skins remain bounded by
+`RenderTexture`; frame arrays for animated skins remain bounded by
 `src/skin/budget.c3`. No UI code should call raylib or GPU APIs directly once a
 surface is migrated.
 
 ### Transforms, clipping, and materials (planned)
 
 ```c3
-struct GfxTransform
+import std::math;
+import std::math::geometry;
+import std::math::vector;
+
+struct RenderTransform
 {
-	float scale_x;
-	float scale_y;
-	float offset_x;
-	float offset_y;
+	Vec2 translation;     // std::math::vector; matches RLVector2 at adapter boundary
+	Vec2 scale;
 	float rotation_radians;
 };
 
-struct GfxClip
+struct RenderClip
 {
-	Rect rect; // logical screen coordinates for UI, transformed for world draws
+	Rect rect; // std::math::geometry::Rect; logical screen or transformed world coords
 	bool enabled;
 };
 
-void gfx_push_transform(GfxTransform transform);
-void gfx_pop_transform();
-void gfx_push_clip(GfxClip clip);
-void gfx_pop_clip();
-GfxClip gfx_current_clip();
+void render_push_transform(RenderTransform transform);
+void render_pop_transform();
+void render_push_clip(RenderClip clip);
+void render_pop_clip();
+RenderClip render_current_clip();
 
 // Built-in materials for effects currently implemented by raylib GLSL.
-enum GfxBuiltinMaterial : int
+enum RenderBuiltinMaterial : int
 {
 	NONE,
 	ROUNDED_SURFACE_CLIP,
 	INNER_SHADOW,
 	// later under #629: BLUR_BACKDROP, GLASS
 }
-GfxMaterial gfx_material_create(GfxMaterialDesc desc, GfxError* error);
-void        gfx_material_set_vec4(GfxMaterial material, String name, float[4] value);
-void        gfx_material_set_float(GfxMaterial material, String name, float value);
-void        gfx_material_bind(GfxMaterial material);
+RenderMaterial render_material_create(RenderMaterialDesc desc, RenderError* error);
+void        render_material_set_vec4(RenderMaterial material, String name, Vec4 value);
+void        render_material_set_float(RenderMaterial material, String name, float value);
+void        render_material_bind(RenderMaterial material);
 ```
 
-The clip stack is shared by drawing and hit-testing in the UI/interaction
-layers: screen-space rects intersect in logical coordinates; world-space clips
-are transformed through the camera/transform. Materials carry typed parameter
-blocks; Vulkan uses offline SPIR-V, OpenGL uses the compatibility GLSL shaders.
-Existing shader effects (`skin::draw_screen` rounded clip and inner shadow)
-become built-in materials, not raw GLSL in UI modules. Blur/glass/offscreen
-scenes are deferred to #629 until render targets and the Vulkan backend exist.
+Transforms, clips, and vertices use `std::math` types (`Vec2`/`Vec3`/`Vec4`,
+`Rect`, `Mat4`/`Quat` where 3D projection or rotation is needed) rather than
+parallel geometry types. The clip stack is shared by drawing and hit-testing in
+the UI/interaction layers: screen-space rects intersect in logical coordinates;
+world-space clips are transformed through the camera/transform. Materials carry
+typed parameter blocks; Vulkan uses offline SPIR-V, OpenGL uses the
+compatibility GLSL shaders. Existing shader effects (`skin::draw_screen` rounded
+clip and inner shadow) become built-in materials, not raw GLSL in UI modules.
+Blur/glass/offscreen scenes are deferred to #629 until render targets and the
+Vulkan backend exist.
 
 ### Frame lifecycle (planned)
 
 ```c3
-bool gfx_begin_frame(GfxWindow* window, GfxRenderTarget target, GfxError* error);
-void gfx_begin_pass(GfxRenderTarget target, GfxClearColor clear);
-void gfx_end_pass();
-bool gfx_end_frame(GfxWindow* window, GfxError* error); // submit + present
+bool render_begin_frame(RenderTarget target, RenderError* error);
+void render_begin_pass(RenderTarget target, RenderClearColor clear);
+void render_end_pass();
+bool render_end_frame(RenderError* error); // submit; present via std::gfx window/swapchain
 ```
+
+- **DPI/framebuffer resolution:** renderer resources/fonts use exact pixel sizes; `std::gfx` monitors/DPI events feed logical layout and `ui::set_dpi`, while render targets use physical pixels. The renderer does not reimplement monitor discovery.
 
 For deterministic tests and CI, `NULL_TEST` records commands/capabilities
 without a GPU; an offscreen render target provides pixel capture for visual
@@ -468,34 +557,35 @@ are available, but the test interface is backend-neutral.
 
 ### Boundary with #675-#679
 
-- Shared UI/interaction code (`src/ui/`, #675-#679) consumes `gfx` draw
-  commands and `ui::interaction`; it must not add direct `raylib6::rl`/rlgl/GL
-  calls.
+- Shared UI/interaction code (`src/ui/`, #675-#679) consumes `yun::render`
+  draw commands and `ui::interaction`; it must not add direct
+  `raylib6::rl`/rlgl/GL calls. New geometry/vector/easing code uses
+  `std::math` instead of local duplicates.
 - Input routing/focus/hover/capture belongs to #675; the backend only supplies
   normalized pointer/key/text/wheel/focus/drop events and cursor/clipboard
   services.
 - Selectable/copyable text (#676) owns text layout/selection semantics and uses
-  `gfx` text/font APIs; it must not depend on Vulkan/GLSL specifics.
-- Shared interactive components (#677) build on the #675 context and `gfx`
-  primitives; accessibility/semantics (#678) attach stable IDs/roles to the
+  `yun::render` text/font APIs; it must not depend on Vulkan/GLSL specifics.
+- Shared interactive components (#677) build on the #675 context and
+  `yun::render` primitives; accessibility/semantics (#678) attach stable IDs/roles to the
   same interaction tree; deterministic capture tests (#679) drive `input`
-  snapshots and offscreen `gfx` targets.
+  snapshots and offscreen `yun::render` targets.
 - Existing migrated surfaces keep their behavior under the raylib/OpenGL
   compatibility backend; new surfaces cannot bypass the boundary.
 
 ## WebGPU decision gate (#628)
 
 WebGPU stays a gated feasibility spike, not a committed backend. #628 may only
-pass after #627 has a working Vulkan vertical slice and the `gfx` boundary has
+pass after #627 has a working Vulkan vertical slice and the `yun::render` boundary has
 survived at least one full-screen UI migration. Criteria for proceeding:
 
 | Criterion | Required evidence |
 | --- | --- |
-| Runtime/library choice | Compare Dawn vs. wgpu-native for C ABI/C3 integration, binary size, build toolchain, license, and release cadence; choose one explicitly or reject |
-| Platform coverage | Concrete targets for Metal (macOS/iOS), D3D12 (Windows), Vulkan (Linux/Android), and Web/browser; identify unsupported platforms and fallback behavior |
-| Headless CI | Offscreen rendering + readback works under the CI environment (e.g. lavapipe on Linux, WARP/D3D12 or software adapter on Windows, Metal offscreen on macOS); no fake success on skipped platforms |
+| Runtime/library choice | Compare Dawn vs. wgpu-native for C ABI/C3 integration, binary size, build toolchain, license, and release cadence; verify `std::gfx`'s `WGPU` feature and `GfxWindow.create_wgpu_surface` integration path; choose one explicitly or reject |
+| Platform coverage | Concrete targets for Metal (macOS/iOS) via `std::gfx` Cocoa/Metal layer, D3D12 (Windows) via `std::gfx` Win32/DXGI, Vulkan (Linux) via `std::gfx` X11/Wayland, and Web/browser; identify unsupported platforms and fallback behavior |
+| Headless CI | Offscreen rendering + readback works under the CI environment (e.g. lavapipe on Linux, WARP/D3D12 or software adapter on Windows, Metal offscreen on macOS), without relying on window presentation; no fake success on skipped platforms |
 | Shader tooling | WGSL source + offline SPIR-V/WGSL compilation story; no runtime network/compiler requirement; shared material semantics with Vulkan builtins |
-| Build/packaging cost | Measured clean-build time, artifact/binary size, compiler/toolchain requirements, and impact on Linux/macOS/Windows release packaging |
+| Build/packaging cost | Measured clean-build time, artifact/binary size, compiler/toolchain requirements, and impact on Linux/macOS/Windows release packaging including `std::gfx` platform feature flags (`WAYLAND`, `NO_X11`, `WGPU`) |
 | Performance/parity | Same benchmark fixture and visual states reach Vulkan/raylib parity; report frame/CPU/GPU/memory and draw-call/batch counts |
 | Maintenance/risk | C3 binding/surface area, validation/debugging story, device-loss/fallback behavior, and long-term maintenance owner |
 | Product fit | Clear need for browser/mobile/Metal coverage that Vulkan + OpenGL fallback cannot satisfy |
@@ -536,7 +626,7 @@ WebGPU is closed with the findings recorded.
 
 1. **Compatibility reference:** run the existing 72-state visual suite against
    the raylib/OpenGL backend and keep its Linux software-GL goldens as the
-   reference while surfaces move to `gfx`.
+   reference while surfaces move to `yun::render`.
 2. **Recording/null testing:** #627 adds a `NULL_TEST` backend plus unit tests
    for draw lists, clip stacks, layer ordering, resource lifetimes, and
    fallback selection; this catches command-level regressions without a GPU.
@@ -561,8 +651,8 @@ WebGPU is closed with the findings recorded.
 | Milestone | Owner issue(s) | Deliverable / exit criteria |
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
-| M1: Boundary + vertical slice | #627 | Planned `yun::gfx` core/resources/draw/window interfaces + raylib/OpenGL adapter + `NULL_TEST` backend; Vulkan device/surface/swapchain and one visible slice (clear + grid/rect + basic text or batch) behind runtime selection; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `gfx` consumers |
-| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | Texture/image/GIF uploads, font atlas pages, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V for Vulkan and GLSL for fallback; offscreen capture target; mod draw API adapted; input/window services moved behind `gfx`; PNG/GIF parity |
+| M1: Boundary + vertical slice | #627 | Planned `yun::render` core/resources/draw interfaces + `std::gfx` window/input/surface adapter + raylib/OpenGL adapter + `NULL_TEST` backend; Vulkan instance/device via `std::gfx` loaders and `GfxWindow.create_vulkan_surface`, swapchain/offscreen target, and one visible slice (clear + grid/rect + basic text or batch) behind runtime selection; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `yun::render`/`std::gfx` consumers |
+| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | Texture/image/GIF uploads, font atlas pages, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V for Vulkan and GLSL for fallback; offscreen capture target; mod draw API adapted; input/window services moved behind `std::gfx`; PNG/GIF parity |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 72 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (gated) | Evaluate against the criteria table above; proceed only with explicit gate approval; otherwise record rejection |
@@ -570,36 +660,54 @@ WebGPU is closed with the findings recorded.
 
 Suggested implementation slices for #627 to keep PRs reviewable:
 
-1. Add planned `src/gfx/` modules with core types/backend selection + raylib
-   adapter + `NULL_TEST` recording backend; compile with no visual change.
-2. Add Vulkan dynamic loader/instance/device/surface/swapchain + offscreen
-   target and clear/rect batch; runtime `--renderer` selection and unit tests.
+1. Add planned `src/render/` modules with core types/backend selection + raylib
+   adapter + `NULL_TEST` recording backend, plus a thin `std::gfx` platform
+   adapter (window/events/GPU loader/surface); compile with no visual change.
+2. Use `std::gfx::init`/`create_window`/`poll` and Vulkan loader/surface helpers
+   (`load_vulkan`, `GfxWindow.create_vulkan_surface`) for a Vulkan instance/
+   device/swapchain + offscreen target and clear/rect batch; runtime
+   `--renderer` selection and unit tests. Keep raylib/GLFW fallback window
+   normalization behind the same `yun::input`/`ui::interaction` seam.
 3. Add texture/image/GIF surface upload and font atlas/text batches; port grid
    crosses/editor placeholders off raw rlgl or through the adapter; add clip
    stack/material interfaces and port skin shaders to offline SPIR-V.
 4. Migrate UI panels/overlays/canvas in vertical slices; each slice must pass
    selftest, visual suite, input scripts, sanitizer when ownership changes, and
    benchmark comparison; remove direct raylib imports only when all code in the
-   slice uses `gfx`/window abstractions.
+   slice uses `yun::render` and `std::gfx` platform abstractions.
 
 Coordination with the UI foundation:
 
 - #675 (interaction context) defines layers/IDs/hover/focus/capture and the
-  logical coordinate/clip contract used by `gfx` consumers.
+  logical coordinate/clip contract used by `yun::render` consumers.
 - #676 (selectable/copyable text) defines text layout/selection semantics over
-  `gfx::GfxFont`/atlas primitives.
+  `RenderFont`/atlas primitives.
 - #677 (shared components) and #678 (semantics/accessibility) consume the
   same context/primitives; #679 extends deterministic capture/input coverage
-  with offscreen `gfx` targets.
+  with offscreen `yun::render` targets.
 
 ## Open questions and risks
 
+- **`std::gfx` maturity and feature matrix:** the stdlib describes `std::gfx` as
+  largely experimental until 0.8.6. It is feature-gated (`GFX_ENABLED`,
+  `WAYLAND`, `NO_X11`, `WGPU`) and platform backends differ in event/DPI/
+  clipboard/cursor/drop details; prove parity on Linux X11/Wayland, Windows, and
+  macOS before relying on it as the only window provider, and keep the raylib/
+  GLFW fallback window until then. Do not run both window systems in one
+  process.
 - **macOS/Metal:** raylib's packed library has no `macos-x64` archive and
   MoltenVK vs. native Metal/WebGPU is unresolved; keep OpenGL/raylib fallback
-  on macOS until #628 or a dedicated Metal investigation.
-- **Windowing ownership:** raylib currently owns GLFW/windowing; Vulkan swapchain
-  and normalized events need a window backend boundary without regressing
-  Wayland/X11/Windows high-DPI behavior.
+  on macOS until #628 or a dedicated Metal investigation. `std::gfx` supplies
+  Cocoa windows and `create_metal_layer` when that path is chosen.
+- **Windowing/input ownership:** `std::gfx` replaces the planned custom window/
+  input API; the adapter must map its events/keys/buttons/cursors to Yun’s
+  normalized input and interaction layers without regressing shortcuts, IME/
+  text input, Wayland/X11, or Windows high-DPI behavior.
+- **Stdlib boundary discipline:** `std::gfx` is not a renderer (`GfxSurface` is a
+  blit surface), and `std::math` must not be shadowed by local geometry/easing
+  helpers; keep `yun::render` focused on draw resources/batches/text/clipping/
+  materials/capture and use `std::math` types (`Vec2`, `Vec4`, `Rect`, `Mat4`,
+  `Quat`, `math::ease`).
 - **Rasterization parity:** raylib's shapes/fonts/scissors and a Vulkan batched
   SDF/tessellation renderer will differ at edges; define explicit tolerances
   and per-backend goldens rather than chasing byte-identical images.
@@ -607,7 +715,7 @@ Coordination with the UI foundation:
   #676 should not be coupled to a renderer backend, and a future shaping stack
   (e.g. HarfBuzz/ICU-like capability) needs its own evaluation if required.
 - **Raw immediate paths:** grid crosses and editor placeholders use rlgl quads;
-  they must be expressed as batched geometry in `gfx` rather than special-case
+  they must be expressed as batched geometry in `yun::render` rather than special-case
   backend pokes.
 - **CI availability:** Vulkan software rendering may use lavapipe rather than
   llvmpipe; CI must verify actual device/offscreen capture instead of skipping
