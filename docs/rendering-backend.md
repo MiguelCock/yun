@@ -1,13 +1,14 @@
 # Rendering backend decision and migration plan
 
-Status: #626 decision spike complete; #627 M1a boundary slice landed in #684.
-`src/render/` now contains backend-neutral core types, runtime backend
-selection, a draw-list/clip recorder, the `NULL_TEST` backend, and a
-raylib/OpenGL compatibility adapter for minimal primitives. Production draw and
-window ownership are unchanged in this slice. The `std::gfx` platform adapter
-and Vulkan backend remain planned for the next #627 slices; interface sketches
-below show the target shape and may be refined as those slices land. Parity
-gates and follow-up slices are tracked under #621, #627, #628, and #629.
+Status: #626 decision spike complete; #627 M1a boundary slice landed in #684 and
+the runtime-loaded Vulkan offscreen slice landed in #686. `src/render/` now
+contains backend-neutral core types, runtime selection, draw-list/clip
+recording, `NULL_TEST`, the raylib/OpenGL compatibility adapter, offline SPIR-V
+shaders, and a Vulkan offscreen RGBA8 target with pixel readback. Production
+draw and window ownership are still raylib/OpenGL. The `std::gfx` window/
+swapchain adapter and production UI migration remain planned for later #627
+slices; interface sketches below show the target shape. Parity gates and
+follow-up slices are tracked under #621, #627, #628, and #629.
 
 ## Decision
 
@@ -230,11 +231,12 @@ their names into the long-term backend-neutral geometry API.
 
 ## Backend-neutral C3 interfaces
 
-The first #627 M1a slice (#684) implements a subset of the target interfaces
-below in `src/render/`; `std::gfx` integration, Vulkan, resources/text/materials,
-and production UI migration remain planned for later #627 slices. File names and
-signatures may still change during the vertical slice, but ownership boundaries
-and the capability list remain the contract for #627/#628/#675-#679.
+The landed #627 slices (#684, #686) implement a subset of the target interfaces
+below in `src/render/`; `std::gfx` window/swapchain integration, texture/font/
+material resources, and production UI migration remain planned for later #627
+slices. File names and signatures may still change during the vertical slice,
+but ownership boundaries and the capability list remain the contract for
+#627/#628/#675-#679.
 
 ### Module split
 
@@ -250,11 +252,21 @@ Current `src/render/` files:
   generation-tagged texture-handle table.
 - `rl_backend.c3` - raylib/OpenGL compatibility adapter for minimal primitives
   and scissor clips.
+- `vulkan_api.c3`, `vulkan_types.c3`, `vulkan_structs.c3` - runtime Vulkan
+  loader/function table and minimal C ABI types/structs.
+- `vulkan_backend.c3`, `vulkan_pipeline.c3` - Vulkan device/queue lifecycle,
+  render pass, offline-SPIR-V pipeline, and backend table wiring.
+- `vulkan_target.c3`, `vulkan_draw.c3`, `vulkan_offscreen.c3` - offscreen RGBA8
+  target/readback buffers, CPU quad/line geometry and scissor mapping, frame
+  submit/readback lifecycle.
+- `spv_shaders.c3`, `shaders/rect.{vert,frag}` - generated checked-in SPIR-V
+  and GLSL sources rebuilt with `scripts/build-render-shaders.sh [--check]`.
+- `smoke.c3` - isolated `--render-smoke=offscreen` Vulkan pixel-check path.
 
 Planned next slices add:
 
-- `resources.c3` - buffers, textures, samplers, render targets, uploads and
-  readback.
+- `resources.c3` - production buffers, textures, samplers, render targets,
+  uploads and readback beyond the current offscreen target helpers.
 - `text.c3` - font objects, glyph coverage/atlas pages, shaping/measurement
   hooks, and text draw commands.
 - `material.c3` - shader modules, pipelines, material parameter blocks, and
@@ -331,9 +343,12 @@ A backend is a table of C3 function pointers (the Raven/iced pattern) in
 Runtime selection is `--renderer=auto|vulkan|opengl|null-test` with
 `YUN_RENDERER` as an environment fallback (CLI wins) and `null-test` as the
 deterministic recording backend. Selection failure returns a structured error;
-`auto` currently resolves to the raylib/OpenGL compatibility backend, and
-`vulkan` returns a structured unsupported error until the Vulkan slice. There is
-no implicit network or runtime shader compiler dependency.
+`auto` currently resolves to the raylib/OpenGL compatibility backend, and normal
+app `--renderer=vulkan` still returns a structured unsupported error until the
+window/surface and UI migration slices. The Vulkan backend initializes through
+`render_init_kind(RenderBackendKind.VULKAN)` and the isolated
+`--render-smoke=offscreen` mode. There is no implicit network or runtime shader
+compiler dependency; SPIR-V is generated offline and checked in.
 
 ### Current M1a boundary slice (#684)
 
@@ -348,6 +363,26 @@ safely. The raylib/OpenGL adapter maps the same minimal draw/clip commands to
 raylib calls, advertises no capability bits until resource operations land, and
 rejects texture resource operations as unsupported until the next slice. Production `@draw_frame`/window ownership is unchanged; selftest
 and `YUN_DEBUG_UI=1` diagnostics report the selected backend.
+
+### Current M1b Vulkan offscreen slice (#686)
+
+The Vulkan backend dynamically loads the platform Vulkan library through
+`std::gfx::load_vulkan()`/`unload_vulkan()` and resolves function pointers at
+runtime; it adds no link-time Vulkan dependency. It creates an instance,
+chooses a graphics-capable physical device (preferring hardware over a CPU
+device), opens a logical device/queue, and reports structured unsupported/
+failure diagnostics when no loader or device is available. Target setup
+(`render_configure_target`) creates an offscreen RGBA8 image, render pass,
+framebuffer, and host-visible readback buffer; `render_read_pixels` copies the
+rendered image back through a transfer command buffer and returns RGBA8 bytes.
+`RenderDrawList` rect, rounded-rect (currently rendered as a rect), rect-outline,
+line, and clip commands are tessellated into vertex-colored triangles and
+submitted with dynamic viewport/scissor state. The backend advertises
+`RENDER_CAPABILITY_OFFSCREEN_CAPTURE` only; texture resource operations remain
+unsupported. `--render-smoke=offscreen` runs before raylib window creation,
+renders a deterministic clear/rect/clip scene, validates readback pixels, and
+exits without opening a window. Normal `@draw_frame`/window ownership is
+unchanged.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; planned adapter)
 
@@ -677,7 +712,7 @@ WebGPU is closed with the findings recorded.
 | Milestone | Owner issue(s) | Deliverable / exit criteria |
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
-| M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; remaining M1 work is `std::gfx` window/input/surface adapter, resources/text, Vulkan instance/device via `std::gfx` loaders and `GfxWindow.create_vulkan_surface`, swapchain/offscreen target, and one visible slice (clear + grid/rect + basic text or batch) behind runtime selection; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `yun::render`/`std::gfx` consumers |
+| M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`. Remaining M1 work is `std::gfx` window/input/surface adapter + swapchain/presentation, `GfxWindow.create_vulkan_surface`, runtime selection for the app smoke window, and visible grid/rect parity; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `yun::render`/`std::gfx` consumers |
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | Texture/image/GIF uploads, font atlas pages, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V for Vulkan and GLSL for fallback; offscreen capture target; mod draw API adapted; input/window services moved behind `std::gfx`; PNG/GIF parity |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 72 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
@@ -691,11 +726,12 @@ Suggested implementation slices for #627 to keep PRs reviewable:
    change. The first M1a slice landed those pieces; the thin `std::gfx`
    platform adapter (window/events/GPU loader/surface) remains for the next
    slice.
-2. Use `std::gfx::init`/`create_window`/`poll` and Vulkan loader/surface helpers
-   (`load_vulkan`, `GfxWindow.create_vulkan_surface`) for a Vulkan instance/
-   device/swapchain + offscreen target and clear/rect batch; runtime
-   `--renderer` selection and unit tests. Keep raylib/GLFW fallback window
-   normalization behind the same `yun::input`/`ui::interaction` seam.
+2. (Landed partial in #686) Use `std::gfx::load_vulkan()` and runtime function
+   resolution for a Vulkan instance/device/offscreen target and clear/rect/
+   line/clip batch with readback and `--render-smoke=offscreen`; next add
+   `std::gfx::init`/`create_window`/`poll`, `GfxWindow.create_vulkan_surface`,
+   swapchain/presentation, and runtime selection. Keep raylib/GLFW fallback
+   window normalization behind the same `yun::input`/`ui::interaction` seam.
 3. Add texture/image/GIF surface upload and font atlas/text batches; port grid
    crosses/editor placeholders off raw rlgl or through the adapter; add clip
    stack/material interfaces and port skin shaders to offline SPIR-V.

@@ -22,13 +22,15 @@ Before adding a helper or parallel abstraction, check the standard library:
   - `std::math::linalg`: `LinearSystem` and solve/QR helpers.
   - `std::math::ease`: linear/smoothstep/cubic/quad/back/bounce/elastic/steps/
     cubic Bezier easing (use `@clamped` when inputs need clamping).
-- `std::gfx` (planned adoption through #626/#627): window creation, events/
+- `std::gfx` (loader adoption landed in #686; window/input/surface adoption planned through #627): window creation, events/
   input, monitors/DPI, clipboard, cursor, drag-and-drop, X11/Wayland/Win32/
   macOS/WASM backends, OpenGL/EGL/Vulkan loaders, and native Vulkan/WGPU/Metal/
   DXGI surface/context helpers. It is a platform layer, not a 2D renderer;
   `yun::render` is the draw-resource/batch/text/clipping/material/capture
-  abstraction (#684 landed its core boundary; resource/text/material slices
-  remain planned); see [rendering backend decision](rendering-backend.md).
+  abstraction (#684 landed its core boundary and #686 uses the stdlib Vulkan
+  loader for the offscreen Vulkan slice; window/input and remaining resource/
+  text/material slices remain planned); see
+  [rendering backend decision](rendering-backend.md).
 - Already-used standard modules: `std::collections` (`List`, `Map`, `Deque`,
   `HashMap`, `Object`, `BitSet`, ...), `std::io`/`std::io::file`/`path`,
   `std::encoding` (`json`, `csv`, `ini`, `regex`, `xml`, base/hex), `std::os`
