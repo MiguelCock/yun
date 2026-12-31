@@ -1,7 +1,5 @@
 module yun::render;
 
-const int VULKAN_OFFSCREEN_MAX_DIMENSION = 8192;
-
 fn bool render_vulkan_find_memory_type(
 	VulkanOffscreenState* state,
 	uint type_bits,
@@ -148,7 +146,8 @@ fn bool render_vulkan_configure_target(void* ctx, int width, int height, RenderE
 		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "Vulkan backend is not initialized");
 		return false;
 	}
-	if (width <= 0 || height <= 0 || width > VULKAN_OFFSCREEN_MAX_DIMENSION || height > VULKAN_OFFSCREEN_MAX_DIMENSION)
+	if (width <= 0 || height <= 0 || (uint)width > state.max_target_dimension
+		|| (uint)height > state.max_target_dimension)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan target dimensions are out of range");
 		return false;

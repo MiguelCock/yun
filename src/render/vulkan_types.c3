@@ -178,7 +178,13 @@ struct VulkanPhysicalDeviceProperties
 	int device_type;
 	char[256] device_name;
 	char[16] pipeline_cache_uuid;
-	char[2048] limits_padding;
+	uint limits_pad;
+	uint max_image_dimension_1d;
+	uint max_image_dimension_2d;
+	uint max_image_dimension_3d;
+	uint max_image_dimension_cube;
+	uint max_image_array_layers;
+	ulong[240] limits_padding;
 }
 
 struct VulkanQueueFamilyProperties

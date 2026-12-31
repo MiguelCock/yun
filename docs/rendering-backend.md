@@ -382,7 +382,11 @@ submitted with dynamic viewport/scissor state. The backend advertises
 unsupported. `--render-smoke=offscreen` runs before raylib window creation,
 renders a deterministic clear/rect/clip scene, validates readback pixels, and
 exits without opening a window. Normal `@draw_frame`/window ownership is
-unchanged.
+unchanged. Shader regeneration requires `glslc` only when changing GLSL sources;
+runtime and normal builds never invoke a shader compiler, and
+`scripts/build-render-shaders.sh --check` verifies the checked-in SPIR-V.
+Adding that check to CI/pre-push is a follow-up coordinated with release/CI
+ownership.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; planned adapter)
 

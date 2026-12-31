@@ -44,6 +44,13 @@ fn void test_render_vulkan_offscreen_clear_rect_and_clip()
 	);
 	render_draw_list_end(&list);
 	assert(render_submit_draw_list(&list, &error));
+	RenderDrawList second;
+	render_draw_list_init(&second, mem);
+	defer render_draw_list_destroy(&second);
+	render_draw_list_begin(&second, 0, 0);
+	render_draw_list_end(&second);
+	assert(!render_submit_draw_list(&second, &error));
+	assert(error.kind == RenderErrorKind.UNSUPPORTED);
 	assert(render_end_frame(&error));
 	char[] pixels;
 	assert(render_read_pixels(RenderPixelFormat.RGBA8, mem, &pixels, &error));
@@ -106,7 +113,13 @@ fn void test_render_vulkan_clear_only_reconfigure_and_limits()
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 
 	assert(render_configure_target(16, 16, &error));
+	char[] before_frame;
+	assert(!render_read_pixels(RenderPixelFormat.RGBA8, mem, &before_frame, &error));
+	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+	assert(before_frame.len == 0);
 	assert(render_begin_frame({ 1, 2, 3, 4 }, &error));
+	assert(!render_configure_target(16, 16, &error));
+	assert(error.kind == RenderErrorKind.FRAME_ACTIVE);
 	char[] early;
 	assert(!render_read_pixels(RenderPixelFormat.RGBA8, mem, &early, &error));
 	assert(error.kind == RenderErrorKind.FRAME_ACTIVE);

@@ -2,6 +2,8 @@ module yun::render;
 
 import std::collections::list;
 
+const uint VULKAN_OFFSCREEN_MAX_DIMENSION = 8192;
+
 struct VulkanOffscreenState
 {
 	List{RenderDrawCommand} pending_commands;
@@ -11,6 +13,7 @@ struct VulkanOffscreenState
 	bool has_frame;
 	bool target_configured;
 	bool software;
+	uint max_target_dimension;
 	int target_width;
 	int target_height;
 	RenderColor clear_color;
@@ -145,8 +148,15 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	uint device_count = 0;
-	if (g_vk.enumerate_physical_devices(state.instance, &device_count, null) != VK_SUCCESS || device_count == 0)
+	uint device_count        = 0;
+	VulkanResult enum_result = g_vk.enumerate_physical_devices(state.instance, &device_count, null);
+	if (enum_result != VK_SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan physical device enumeration failed");
+		render_vulkan_cleanup(state);
+		return false;
+	}
+	if (device_count == 0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "no Vulkan physical device is available");
 		render_vulkan_cleanup(state);
@@ -165,6 +175,7 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 	VulkanPhysicalDevice chosen = null;
 	uint chosen_family          = 0;
 	bool chosen_software        = false;
+	uint chosen_max_dimension   = 0;
 	for (uint i = 0; i < device_count; i++)
 	{
 		uint family;
@@ -177,6 +188,7 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 			chosen = devices[i];
 			chosen_family = family;
 			chosen_software = software;
+			chosen_max_dimension = properties.max_image_dimension_2d;
 			if (!software) break;
 		}
 	}
@@ -189,6 +201,9 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 	state.physical_device = chosen;
 	state.queue_family = chosen_family;
 	state.software = chosen_software;
+	uint target_limit = chosen_max_dimension == 0 ? 4096 : chosen_max_dimension;
+	if (target_limit > VULKAN_OFFSCREEN_MAX_DIMENSION) target_limit = VULKAN_OFFSCREEN_MAX_DIMENSION;
+	state.max_target_dimension = target_limit;
 	g_vk.get_physical_device_memory_properties(chosen, &state.memory_properties);
 	float priority = 1.0f;
 	VulkanDeviceQueueCreateInfo queue_info = {

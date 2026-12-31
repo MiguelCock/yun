@@ -214,13 +214,14 @@ fn bool vulkan_api_begin_load(RenderError* error)
 	g_vk = { };
 	if (catch err = std::gfx::load_vulkan())
 	{
+		std::gfx::unload_vulkan();
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan loader is not available");
 		return false;
 	}
 	g_vk.gfx_loaded = true;
 	std::os::DylibHandle? library;
 	$if env::WIN32:
-		library = std::os::dlopen_any("vulkan-1.dll", { .system_only = true });
+		library = std::os::dlopen_any("vulkan-1.dll");
 	$else
 		$if env::DARWIN:
 			library = std::os::dlopen_any("libvulkan.1.dylib", "libvulkan.dylib", "libMoltenVK.dylib");
