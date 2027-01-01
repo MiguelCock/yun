@@ -7,6 +7,7 @@ fn void ConsolePanel.clear_path_edit(&self)
 	self.path_len = 0;
 	self.path_cursor = 0;
 	self.path_buf[0] = 0;
+	self.sync_focus_widget();
 }
 
 fn void ConsolePanel.path_drop_selection(&self)
@@ -40,6 +41,7 @@ fn void ConsolePanel.start_path_edit(&self, Console* console)
 	self.path_editing = true;
 	self.path_select_all = true;
 	console.clear_cwd_error();
+	self.sync_focus_widget();
 }
 
 fn String ConsolePanel.path_view(&self)

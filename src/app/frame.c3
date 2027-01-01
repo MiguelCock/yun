@@ -30,6 +30,7 @@ macro void @frame_begin(s)
 	{
 		s.ui_mode = s.console_saved_mode;
 		s.console_panel.focused = false;
+		s.console_panel.release_focus();
 	}
 	if (s.ui_mode == UiMode.SCM && !s.git_panel.visible) s.ui_mode = s.scm_saved_mode;
 	if (s.ui_mode == UiMode.DIFF && !s.diff_view.open) s.ui_mode = s.diff_saved_mode;

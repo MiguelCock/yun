@@ -49,6 +49,7 @@ fn void focus_console(App* app)
 	}
 	app.console_panel.focused = true;
 	app.console_panel.focus_requested = false;
+	app.console_panel.capture_focus();
 }
 
 fn void leave_console(App* app)
@@ -56,6 +57,7 @@ fn void leave_console(App* app)
 	if (*app.ui_mode != UiMode.CONSOLE) return;
 	*app.ui_mode = *app.console_saved_mode;
 	app.console_panel.focused = false;
+	app.console_panel.release_focus();
 }
 
 fn void run_profile(App* app, config::RunProfile* profile)
@@ -256,6 +258,7 @@ fn void run_command_console(commands::CommandId id, App* app)
 				else
 				{
 					app.console_panel.focused = true;
+					app.console_panel.capture_focus();
 				}
 				return;
 			}
