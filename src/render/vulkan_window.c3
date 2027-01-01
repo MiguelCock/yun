@@ -211,6 +211,7 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 	state.physical_device = chosen;
 	state.queue_family = chosen_family;
 	state.software = chosen_software;
+	render_vulkan_store_device_name(state, chosen);
 	uint target_limit = chosen_max_dimension == 0 ? 4096 : chosen_max_dimension;
 	if (target_limit > VULKAN_OFFSCREEN_MAX_DIMENSION) target_limit = VULKAN_OFFSCREEN_MAX_DIMENSION;
 	state.max_target_dimension = target_limit;
@@ -263,7 +264,7 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 		return false;
 	}
 	g_vk.get_device_queue(state.device, chosen_family, 0, &state.queue);
-	if (!render_vulkan_create_pipeline_layout(state, error))
+	if (!render_vulkan_create_pipeline_layout(state, error) || !render_vulkan_create_texture_layouts(state, error))
 	{
 		render_vulkan_cleanup(state);
 		return false;

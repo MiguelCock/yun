@@ -11,6 +11,8 @@ struct VulkanVertex
 {
 	float x;
 	float y;
+	float u;
+	float v;
 	float r;
 	float g;
 	float b;
@@ -22,6 +24,7 @@ struct VulkanDrawRange
 	uint first_vertex;
 	uint vertex_count;
 	VkRect2D scissor;
+	RenderTexture texture;
 }
 
 fn float render_vulkan_byte_float(char value)
@@ -39,6 +42,22 @@ fn VulkanVertex render_vulkan_vertex(float x, float y, int width, int height, Re
 		.b = render_vulkan_byte_float(color[2]),
 		.a = render_vulkan_byte_float(color[3]),
 	};
+}
+
+fn VulkanVertex render_vulkan_textured_vertex(
+	float x,
+	float y,
+	float u,
+	float v,
+	int width,
+	int height,
+	RenderColor color
+)
+{
+	VulkanVertex vertex = render_vulkan_vertex(x, y, width, height, color);
+	vertex.u = u;
+	vertex.v = v;
+	return vertex;
 }
 
 fn void render_vulkan_add_triangle(List{VulkanVertex}* vertices, VulkanVertex a, VulkanVertex b, VulkanVertex c)
@@ -67,6 +86,25 @@ fn void render_vulkan_add_quad(
 	VulkanVertex b = render_vulkan_vertex(bx, by, width, height, color);
 	VulkanVertex c = render_vulkan_vertex(cx, cy, width, height, color);
 	VulkanVertex d = render_vulkan_vertex(dx, dy, width, height, color);
+	render_vulkan_add_triangle(vertices, a, b, c);
+	render_vulkan_add_triangle(vertices, a, c, d);
+}
+
+fn void render_vulkan_add_textured_quad(
+	List{VulkanVertex}* vertices,
+	Rect rect,
+	int width,
+	int height,
+	RenderColor color
+)
+{
+	if (rect.width <= 0.0f || rect.height <= 0.0f) return;
+	float right    = rect.x + rect.width;
+	float bottom   = rect.y + rect.height;
+	VulkanVertex a = render_vulkan_textured_vertex(rect.x, rect.y, 0.0f, 0.0f, width, height, color);
+	VulkanVertex b = render_vulkan_textured_vertex(right, rect.y, 1.0f, 0.0f, width, height, color);
+	VulkanVertex c = render_vulkan_textured_vertex(right, bottom, 1.0f, 1.0f, width, height, color);
+	VulkanVertex d = render_vulkan_textured_vertex(rect.x, bottom, 0.0f, 1.0f, width, height, color);
 	render_vulkan_add_triangle(vertices, a, b, c);
 	render_vulkan_add_triangle(vertices, a, c, d);
 }

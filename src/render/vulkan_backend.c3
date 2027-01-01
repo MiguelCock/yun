@@ -3,6 +3,7 @@ module yun::render;
 import vulkan;
 
 import std::collections::list;
+import std::core::mem;
 
 const uint VULKAN_OFFSCREEN_MAX_DIMENSION = 8192;
 
@@ -35,9 +36,17 @@ struct VulkanOffscreenState
 	VkFramebuffer framebuffer;
 	VkPipelineLayout pipeline_layout;
 	VkPipeline pipeline;
+	VkPipeline textured_pipeline;
+	VkPipelineLayout texture_pipeline_layout;
+	VkDescriptorSetLayout texture_set_layout;
+	VkDescriptorPool descriptor_pool;
 	VkCommandPool commandPool;
 	VkCommandBuffer command_buffer;
 	VulkanWindowState window;
+	VulkanResources resources;
+	RenderTarget active_target;
+	char[256] device_name;
+	int device_name_len;
 }
 
 VulkanOffscreenState g_vulkan;
@@ -68,6 +77,7 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 	{
 		(void)g_vk.device_wait_idle(state.device);
 	}
+	render_vulkan_resources_cleanup(state);
 	render_vulkan_destroy_target(state);
 	render_vulkan_window_cleanup(state);
 	if (state.commands_initialized)
@@ -75,13 +85,29 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 		state.pending_commands.free();
 		state.commands_initialized = false;
 	}
+	if (state.textured_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
+	{
+		g_vk.destroy_pipeline(state.device, state.textured_pipeline, null);
+	}
 	if (state.pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
 	{
 		g_vk.destroy_pipeline(state.device, state.pipeline, null);
 	}
+	if (state.texture_pipeline_layout != (VkPipelineLayout)0 && g_vk.destroy_pipeline_layout != null)
+	{
+		g_vk.destroy_pipeline_layout(state.device, state.texture_pipeline_layout, null);
+	}
 	if (state.pipeline_layout != (VkPipelineLayout)0 && g_vk.destroy_pipeline_layout != null)
 	{
 		g_vk.destroy_pipeline_layout(state.device, state.pipeline_layout, null);
+	}
+	if (state.descriptor_pool != (VkDescriptorPool)0 && g_vk.destroy_descriptor_pool != null)
+	{
+		g_vk.destroy_descriptor_pool(state.device, state.descriptor_pool, null);
+	}
+	if (state.texture_set_layout != (VkDescriptorSetLayout)0 && g_vk.destroy_descriptor_set_layout != null)
+	{
+		g_vk.destroy_descriptor_set_layout(state.device, state.texture_set_layout, null);
 	}
 	if (state.renderPass != (VkRenderPass)0 && g_vk.destroy_render_pass != null)
 	{
@@ -101,6 +127,17 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 	}
 	vulkan_api_end_load();
 	*state = { };
+}
+
+fn void render_vulkan_store_device_name(VulkanOffscreenState* state, VkPhysicalDevice device)
+{
+	VkPhysicalDeviceProperties properties;
+	g_vk.get_physical_device_properties(device, &properties);
+	int len = 0;
+	while (len < 255 && properties.deviceName[len] != 0) len++;
+	if (len > 0) mem::copy(&state.device_name[0], &properties.deviceName[0], (sz)len);
+	state.device_name[len] = 0;
+	state.device_name_len = len;
 }
 
 fn bool render_vulkan_init(void* ctx, RenderError* error)
@@ -207,6 +244,7 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 	state.physical_device = chosen;
 	state.queue_family = chosen_family;
 	state.software = chosen_software;
+	render_vulkan_store_device_name(state, chosen);
 	uint target_limit = chosen_max_dimension == 0 ? 4096 : chosen_max_dimension;
 	if (target_limit > VULKAN_OFFSCREEN_MAX_DIMENSION) target_limit = VULKAN_OFFSCREEN_MAX_DIMENSION;
 	state.max_target_dimension = target_limit;
@@ -290,20 +328,41 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	bool windowed               = state != null && state.window.windowed;
-	uint mask                   = RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
+	uint mask                   = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS
+		| RENDER_CAPABILITY_BUFFERS
+		| RENDER_CAPABILITY_SAMPLERS
+		| RENDER_CAPABILITY_OFFLINE_SPIRV
+		| RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
 	if (windowed)
 	{
-		mask = RENDER_CAPABILITY_PRESENTATION;
+		mask = RENDER_CAPABILITY_PRESENTATION | RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS
+			| RENDER_CAPABILITY_BUFFERS
+			| RENDER_CAPABILITY_SAMPLERS
+			| RENDER_CAPABILITY_OFFLINE_SPIRV;
 		if (state.window.readback_available) mask |= RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
+	}
+	String name = "Vulkan";
+	if (state != null && state.device_name_len > 0)
+	{
+		name = (String)state.device_name[0:state.device_name_len];
+	}
+	else if (windowed)
+	{
+		name = "Vulkan windowed";
+	}
+	else
+	{
+		name = "Vulkan offscreen";
 	}
 	return {
 		.kind = RenderBackendKind.VULKAN,
-		.name = windowed ? "Vulkan windowed" : "Vulkan offscreen",
+		.name = name,
 		.api_version = "Vulkan 1.0",
 		.capabilities = {
 			.mask = mask,
-			.max_texture_size = 0,
-			.max_render_targets = 0,
+			.max_texture_size = state != null ? (int)state.max_target_dimension : 0,
+			.max_render_targets = VULKAN_MAX_RENDER_TARGETS,
+			.max_buffer_size = VULKAN_MAX_BUFFER_SIZE,
 			.prefers_fallback = false,
 		},
 		.software = state != null && state.software,
@@ -319,6 +378,7 @@ fn RenderBackendTable render_vulkan_backend_table()
 		.shutdown = &render_vulkan_shutdown,
 		.device_info = &render_vulkan_device_info,
 		.begin_frame = &render_vulkan_begin_frame,
+		.begin_frame_target = &render_vulkan_begin_frame_target,
 		.submit = &render_vulkan_submit,
 		.end_frame = &render_vulkan_end_frame,
 		.configure_target = &render_vulkan_configure_target,
@@ -328,5 +388,17 @@ fn RenderBackendTable render_vulkan_backend_table()
 		.texture_create = &render_vulkan_texture_create,
 		.texture_destroy = &render_vulkan_texture_destroy,
 		.texture_upload = &render_vulkan_texture_upload,
+		.texture_readback = &render_vulkan_texture_readback,
+		.buffer_create = &render_vulkan_buffer_create,
+		.buffer_destroy = &render_vulkan_buffer_destroy,
+		.buffer_write = &render_vulkan_buffer_write,
+		.buffer_read = &render_vulkan_buffer_read,
+		.sampler_create = &render_vulkan_sampler_create,
+		.sampler_destroy = &render_vulkan_sampler_destroy,
+		.target_create = &render_vulkan_target_create,
+		.target_destroy = &render_vulkan_target_destroy,
+		.target_reconfigure = &render_vulkan_target_reconfigure,
+		.target_resize = &render_vulkan_target_resize,
+		.target_readback = &render_vulkan_target_readback,
 	};
 }

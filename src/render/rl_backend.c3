@@ -10,6 +10,9 @@ struct RenderRlState
 	Rect[RENDER_MAX_CLIPS] clips;
 	int clip_count;
 	bool in_frame;
+	bool in_texture_mode;
+	RenderTarget active_target;
+	RenderRlResources resources;
 }
 
 RenderRlState g_rl;
@@ -37,6 +40,7 @@ fn bool render_rl_init_windowed(void* ctx, void* window, RenderError* error)
 fn void render_rl_shutdown(void* ctx)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
+	render_rl_resources_cleanup(&state.resources);
 	*state = { };
 }
 
@@ -48,9 +52,11 @@ fn RenderDeviceInfo render_rl_device_info(void* ctx)
 		.name = state != null ? "raylib/OpenGL compatibility" : "raylib/OpenGL",
 		.api_version = "raylib 6 / OpenGL",
 		.capabilities = {
-			.mask = 0,
-			.max_texture_size = 0,
-			.max_render_targets = 0,
+			.mask = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
+				| RENDER_CAPABILITY_SAMPLERS,
+			.max_texture_size = RENDER_RL_MAX_TEXTURE_SIZE,
+			.max_render_targets = RENDER_RL_MAX_TARGETS,
+			.max_buffer_size = RENDER_RL_MAX_BUFFER_SIZE,
 			.prefers_fallback = true,
 		},
 		.software = false,
@@ -120,6 +126,8 @@ fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
 	render_error_clear(error);
 	state.clip_count = 0;
 	state.in_frame = true;
+	state.active_target = 0;
+	state.in_texture_mode = false;
 	rl::clear_background(clear);
 	return true;
 }
@@ -145,6 +153,8 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 				render_rl_push_clip(state, command.rect);
 			case RenderDrawCommandKind.CLIP_POP:
 				render_rl_pop_clip(state);
+			case RenderDrawCommandKind.TEXTURE:
+				if (!render_rl_draw_texture(state, command, error)) return false;
 		}
 	}
 	return true;
@@ -156,6 +166,7 @@ fn bool render_rl_end_frame(void* ctx, RenderError* error)
 	render_error_clear(error);
 	if (state.clip_count > 0) rl::end_scissor_mode();
 	state.clip_count = 0;
+	render_rl_finish_target_frame(state);
 	state.in_frame = false;
 	return true;
 }
@@ -169,7 +180,7 @@ fn bool render_rl_configure_target(void* ctx, int width, int height, RenderError
 	render_error_set(
 		error,
 		RenderErrorKind.UNSUPPORTED,
-		"compatibility adapter does not support offscreen targets yet"
+		"compatibility adapter does not support default offscreen targets yet"
 	);
 	return false;
 }
@@ -204,34 +215,11 @@ fn bool render_rl_readback(
 	(void)format;
 	(void)allocator;
 	(void)out_pixels;
-	render_error_set(error, RenderErrorKind.UNSUPPORTED, "compatibility adapter does not support pixel readback yet");
-	return false;
-}
-
-fn RenderTexture render_rl_texture_create(void* ctx, RenderTextureDesc desc, RenderError* error)
-{
-	RenderRlState* state = (RenderRlState*)ctx;
-	if (state == null)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "missing renderer context");
-		return 0;
-	}
-	render_error_set(error, RenderErrorKind.UNSUPPORTED, "compatibility adapter cannot create textures yet");
-	return 0;
-}
-
-fn void render_rl_texture_destroy(void* ctx, RenderTexture texture)
-{
-	(void)ctx;
-	(void)texture;
-}
-
-fn bool render_rl_texture_upload(void* ctx, RenderTexture texture, RenderTextureUpload upload, RenderError* error)
-{
-	(void)ctx;
-	(void)texture;
-	(void)upload;
-	render_error_set(error, RenderErrorKind.UNSUPPORTED, "compatibility adapter cannot upload textures yet");
+	render_error_set(
+		error,
+		RenderErrorKind.UNSUPPORTED,
+		"compatibility adapter does not support default frame readback"
+	);
 	return false;
 }
 
@@ -244,6 +232,7 @@ fn RenderBackendTable render_rl_backend_table()
 		.shutdown = &render_rl_shutdown,
 		.device_info = &render_rl_device_info,
 		.begin_frame = &render_rl_begin_frame,
+		.begin_frame_target = &render_rl_begin_frame_target,
 		.submit = &render_rl_submit,
 		.end_frame = &render_rl_end_frame,
 		.configure_target = &render_rl_configure_target,
@@ -253,5 +242,17 @@ fn RenderBackendTable render_rl_backend_table()
 		.texture_create = &render_rl_texture_create,
 		.texture_destroy = &render_rl_texture_destroy,
 		.texture_upload = &render_rl_texture_upload,
+		.texture_readback = &render_rl_texture_readback,
+		.buffer_create = &render_rl_buffer_create,
+		.buffer_destroy = &render_rl_buffer_destroy,
+		.buffer_write = &render_rl_buffer_write,
+		.buffer_read = &render_rl_buffer_read,
+		.sampler_create = &render_rl_sampler_create,
+		.sampler_destroy = &render_rl_sampler_destroy,
+		.target_create = &render_rl_target_create,
+		.target_destroy = &render_rl_target_destroy,
+		.target_reconfigure = &render_rl_target_reconfigure,
+		.target_resize = &render_rl_target_resize,
+		.target_readback = &render_rl_target_readback,
 	};
 }

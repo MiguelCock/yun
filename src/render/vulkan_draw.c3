@@ -11,8 +11,10 @@ struct VulkanFrameTarget
 	VkFramebuffer framebuffer;
 	VkRenderPass render_pass;
 	VkPipeline pipeline;
+	VkPipeline textured_pipeline;
 	int width;
 	int height;
+	bool has_depth;
 }
 
 struct VulkanFrameReadback
@@ -40,6 +42,15 @@ fn bool render_vulkan_record_frame(
 	if (target.width <= 0 || target.height <= 0)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan frame target size is invalid");
+		return false;
+	}
+	if (state.descriptor_pool != (VkDescriptorPool)0 && g_vk.reset_descriptor_pool(
+		state.device,
+		state.descriptor_pool,
+		(VkDescriptorPoolResetFlags)0
+	) != VkResult.SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan texture descriptor pool reset failed");
 		return false;
 	}
 	List{VulkanVertex} vertices;
@@ -83,8 +94,19 @@ fn bool render_vulkan_record_frame(
 		{
 			continue;
 		}
-		uint first_vertex = (uint)vertices.len();
-		if (command.kind == RenderDrawCommandKind.RECT || command.kind == RenderDrawCommandKind.ROUNDED_RECT)
+		uint first_vertex           = (uint)vertices.len();
+		RenderTexture range_texture = 0;
+		if (command.kind == RenderDrawCommandKind.TEXTURE)
+		{
+			if (command.texture == 0)
+			{
+				render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in draw list");
+				return false;
+			}
+			range_texture = command.texture;
+			render_vulkan_add_textured_quad(&vertices, command.rect, target.width, target.height, command.color);
+		}
+		else if (command.kind == RenderDrawCommandKind.RECT || command.kind == RenderDrawCommandKind.ROUNDED_RECT)
 		{
 			render_vulkan_add_rect(&vertices, command.rect, target.width, target.height, command.color);
 		}
@@ -118,6 +140,7 @@ fn bool render_vulkan_record_frame(
 				.first_vertex = first_vertex,
 				.vertex_count = vertex_count,
 				.scissor = scissor,
+				.texture = range_texture,
 			}
 		);
 	}
@@ -175,6 +198,12 @@ fn bool render_vulkan_record_frame(
 			},
 		},
 	};
+	VkClearValue[2] clear_values = { clear_value, { } };
+	if (target.has_depth)
+	{
+		clear_values[1].depthStencil.depth = 1.0f;
+		clear_values[1].depthStencil.stencil = 0;
+	}
 	VkRenderPassBeginInfo pass_info = {
 		.sType = VkStructureType.RENDER_PASS_BEGIN_INFO,
 		.pNext = null,
@@ -184,13 +213,12 @@ fn bool render_vulkan_record_frame(
 			.offset = { .x = 0, .y = 0 },
 			.extent = { .width = (uint)target.width, .height = (uint)target.height },
 		},
-		.clearValueCount = 1,
-		.pClearValues = &clear_value,
+		.clearValueCount = target.has_depth ? 2u : 1u,
+		.pClearValues = &clear_values[0],
 	};
 	g_vk.cmd_begin_render_pass(state.command_buffer, &pass_info, VkSubpassContents.INLINE);
 	if (ranges.len() > 0)
 	{
-		g_vk.cmd_bind_pipeline(state.command_buffer, VkPipelineBindPoint.GRAPHICS, target.pipeline);
 		VkViewport viewport = {
 			.x = 0.0f,
 			.y = 0.0f,
@@ -203,9 +231,44 @@ fn bool render_vulkan_record_frame(
 		VkBuffer[1] buffers     = { resources.vertex_buffer };
 		VkDeviceSize[1] offsets = { 0 };
 		g_vk.cmd_bind_vertex_buffers(state.command_buffer, 0, 1, &buffers[0], &offsets[0]);
+		VkPipeline bound_pipeline = (VkPipeline)0;
 		for (sz i = 0; i < ranges.len(); i++)
 		{
 			VulkanDrawRange range = ranges.get(i);
+			if (range.texture != 0)
+			{
+				if (target.textured_pipeline == (VkPipeline)0)
+				{
+					render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan textured pipeline is unavailable");
+					return false;
+				}
+				VkDescriptorSet set;
+				if (!render_vulkan_allocate_texture_descriptor(state, range.texture, &set, error)) return false;
+				if (bound_pipeline != target.textured_pipeline)
+				{
+					g_vk.cmd_bind_pipeline(
+						state.command_buffer,
+						VkPipelineBindPoint.GRAPHICS,
+						target.textured_pipeline
+					);
+					bound_pipeline = target.textured_pipeline;
+				}
+				g_vk.cmd_bind_descriptor_sets(
+					state.command_buffer,
+					VkPipelineBindPoint.GRAPHICS,
+					state.texture_pipeline_layout,
+					0,
+					1,
+					&set,
+					0,
+					null
+				);
+			}
+			else if (bound_pipeline != target.pipeline)
+			{
+				g_vk.cmd_bind_pipeline(state.command_buffer, VkPipelineBindPoint.GRAPHICS, target.pipeline);
+				bound_pipeline = target.pipeline;
+			}
 			g_vk.cmd_set_scissor(state.command_buffer, 0, 1, &range.scissor);
 			g_vk.cmd_draw(state.command_buffer, range.vertex_count, 1, range.first_vertex, 0);
 		}
@@ -293,6 +356,7 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		.framebuffer = state.framebuffer,
 		.render_pass = state.renderPass,
 		.pipeline = state.pipeline,
+		.textured_pipeline = state.textured_pipeline,
 		.width = state.target_width,
 		.height = state.target_height,
 	};
@@ -320,5 +384,73 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan frame submission failed");
 		return false;
 	}
+	return true;
+}
+fn bool render_vulkan_begin_frame_target(void* ctx, RenderTarget target, RenderColor clear, RenderError* error)
+{
+	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	render_error_clear(error);
+	if (state.device == (VkDevice)0)
+	{
+		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "Vulkan backend is not initialized");
+		return false;
+	}
+	uint index;
+	if (!render_vulkan_lookup_target(&state.resources, target, &index))
+	{
+		render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid render target handle");
+		return false;
+	}
+	state.pending_commands.clear();
+	state.clear_color = clear;
+	state.frame_submitted = false;
+	state.in_frame = true;
+	state.active_target = target;
+	return true;
+}
+
+fn bool render_vulkan_render_target_frame(
+	VulkanOffscreenState* state,
+	VulkanTargetSlot* slot,
+	List{RenderDrawCommand}* commands,
+	RenderError* error
+)
+{
+	VulkanFrameTarget target = {
+		.framebuffer = slot.framebuffer,
+		.render_pass = slot.render_pass,
+		.pipeline = slot.pipeline,
+		.textured_pipeline = slot.textured_pipeline,
+		.width = slot.desc.width,
+		.height = slot.desc.height,
+		.has_depth = slot.desc.depth_format == RenderPixelFormat.DEPTH24_STENCIL8,
+	};
+	VulkanFrameResources resources;
+	defer render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
+	if (!render_vulkan_record_frame(state, commands, target, null, &resources, error)) return false;
+	VkSubmitInfo submit_info = {
+		.sType = VkStructureType.SUBMIT_INFO,
+		.pNext = null,
+		.waitSemaphoreCount = 0,
+		.pWaitSemaphores = null,
+		.pWaitDstStageMask = null,
+		.commandBufferCount = 1,
+		.pCommandBuffers = &state.command_buffer,
+		.signalSemaphoreCount = 0,
+		.pSignalSemaphores = null,
+	};
+	if (g_vk.queue_submit(
+		state.queue,
+		1,
+		&submit_info,
+		(VkFence)0
+	) != VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != VkResult.SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan render target frame submission failed");
+		return false;
+	}
+	slot.has_frame = true;
+	slot.frames++;
+	slot.layout = VkImageLayout.TRANSFER_SRC_OPTIMAL;
 	return true;
 }

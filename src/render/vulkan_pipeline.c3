@@ -2,6 +2,8 @@ module yun::render;
 
 import vulkan;
 
+const uint RENDER_VULKAN_DESCRIPTOR_MAX_SETS = 64;
+
 fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderError* error)
 {
 	VkAttachmentDescription attachment = {
@@ -116,16 +118,91 @@ fn bool render_vulkan_create_pipeline_layout(VulkanOffscreenState* state, Render
 	return true;
 }
 
-fn bool render_vulkan_create_graphics_pipeline(
+fn bool render_vulkan_create_texture_layouts(VulkanOffscreenState* state, RenderError* error)
+{
+	if (state.texture_pipeline_layout != (VkPipelineLayout)0) return true;
+	VkDescriptorSetLayoutBinding binding = {
+		.binding = 0,
+		.descriptorType = VkDescriptorType.COMBINED_IMAGE_SAMPLER,
+		.descriptorCount = 1,
+		.stageFlags = RENDER_VK_STAGE_FRAGMENT,
+		.pImmutableSamplers = null,
+	};
+	VkDescriptorSetLayoutCreateInfo set_info = {
+		.sType = VkStructureType.DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.bindingCount = 1,
+		.pBindings = &binding,
+	};
+	if (g_vk.create_descriptor_set_layout(state.device, &set_info, null, &state.texture_set_layout) != VkResult.SUCCESS)
+	{
+		state.texture_set_layout = (VkDescriptorSetLayout)0;
+		render_error_set(
+			error,
+			RenderErrorKind.BACKEND_FAILURE,
+			"Vulkan texture descriptor set layout creation failed"
+		);
+		return false;
+	}
+	VkDescriptorPoolSize pool_size = {
+		.type = VkDescriptorType.COMBINED_IMAGE_SAMPLER,
+		.descriptorCount = RENDER_VULKAN_DESCRIPTOR_MAX_SETS,
+	};
+	VkDescriptorPoolCreateInfo pool_info = {
+		.sType = VkStructureType.DESCRIPTOR_POOL_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.maxSets = RENDER_VULKAN_DESCRIPTOR_MAX_SETS,
+		.poolSizeCount = 1,
+		.pPoolSizes = &pool_size,
+	};
+	if (g_vk.create_descriptor_pool(state.device, &pool_info, null, &state.descriptor_pool) != VkResult.SUCCESS)
+	{
+		state.descriptor_pool = (VkDescriptorPool)0;
+		g_vk.destroy_descriptor_set_layout(state.device, state.texture_set_layout, null);
+		state.texture_set_layout = (VkDescriptorSetLayout)0;
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan texture descriptor pool creation failed");
+		return false;
+	}
+	VkPipelineLayoutCreateInfo layout_info = {
+		.sType = VkStructureType.PIPELINE_LAYOUT_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.setLayoutCount = 1,
+		.pSetLayouts = &state.texture_set_layout,
+		.pushConstantRangeCount = 0,
+		.pPushConstantRanges = null,
+	};
+	if (g_vk.create_pipeline_layout(
+		state.device,
+		&layout_info,
+		null,
+		&state.texture_pipeline_layout
+	) != VkResult.SUCCESS)
+	{
+		state.texture_pipeline_layout = (VkPipelineLayout)0;
+		g_vk.destroy_descriptor_pool(state.device, state.descriptor_pool, null);
+		state.descriptor_pool = (VkDescriptorPool)0;
+		g_vk.destroy_descriptor_set_layout(state.device, state.texture_set_layout, null);
+		state.texture_set_layout = (VkDescriptorSetLayout)0;
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan texture pipeline layout creation failed");
+		return false;
+	}
+	return true;
+}
+
+fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 	VulkanOffscreenState* state,
 	VkRenderPass render_pass,
+	uint[] vert_code,
+	uint[] frag_code,
+	VkPipelineLayout layout,
 	VkPipeline* out_pipeline,
 	RenderError* error
 )
 {
 	*out_pipeline = (VkPipeline)0;
-	uint[] vert_code = RENDER_SPV_RECT_VERT;
-	uint[] frag_code = RENDER_SPV_RECT_FRAG;
 	VkShaderModule vert_module;
 	VkShaderModule frag_module;
 	if (!render_vulkan_create_shader_module(state, vert_code, &vert_module, error)) return false;
@@ -156,10 +233,10 @@ fn bool render_vulkan_create_graphics_pipeline(
 	};
 	VkVertexInputBindingDescription binding = {
 		.binding = 0,
-		.stride = 24,
+		.stride = 32,
 		.inputRate = VkVertexInputRate.VERTEX,
 	};
-	VkVertexInputAttributeDescription[2] attributes = {
+	VkVertexInputAttributeDescription[3] attributes = {
 		{
 			.location = 0,
 			.binding = 0,
@@ -169,8 +246,14 @@ fn bool render_vulkan_create_graphics_pipeline(
 		{
 			.location = 1,
 			.binding = 0,
-			.format = VkFormat.R32G32B32A32_SFLOAT,
+			.format = VkFormat.R32G32_SFLOAT,
 			.offset = 8,
+		},
+		{
+			.location = 2,
+			.binding = 0,
+			.format = VkFormat.R32G32B32A32_SFLOAT,
+			.offset = 16,
 		},
 	};
 	VkPipelineVertexInputStateCreateInfo vertex_input = {
@@ -179,7 +262,7 @@ fn bool render_vulkan_create_graphics_pipeline(
 		.flags = 0,
 		.vertexBindingDescriptionCount = 1,
 		.pVertexBindingDescriptions = &binding,
-		.vertexAttributeDescriptionCount = 2,
+		.vertexAttributeDescriptionCount = 3,
 		.pVertexAttributeDescriptions = &attributes[0],
 	};
 	VkPipelineInputAssemblyStateCreateInfo input_assembly = {
@@ -279,7 +362,7 @@ fn bool render_vulkan_create_graphics_pipeline(
 		.pDepthStencilState = null,
 		.pColorBlendState = &color_blend,
 		.pDynamicState = &dynamic,
-		.layout = state.pipeline_layout,
+		.layout = layout,
 		.renderPass = render_pass,
 		.subpass = 0,
 		.basePipelineHandle = (VkPipeline)0,
@@ -305,8 +388,50 @@ fn bool render_vulkan_create_graphics_pipeline(
 	return true;
 }
 
+fn bool render_vulkan_create_graphics_pipeline(
+	VulkanOffscreenState* state,
+	VkRenderPass render_pass,
+	VkPipeline* out_pipeline,
+	RenderError* error
+)
+{
+	uint[] vert_code = RENDER_SPV_RECT_VERT;
+	uint[] frag_code = RENDER_SPV_RECT_FRAG;
+	return render_vulkan_create_graphics_pipeline_with_shaders(
+		state,
+		render_pass,
+		vert_code,
+		frag_code,
+		state.pipeline_layout,
+		out_pipeline,
+		error
+	);
+}
+
+fn bool render_vulkan_create_textured_pipeline(
+	VulkanOffscreenState* state,
+	VkRenderPass render_pass,
+	VkPipeline* out_pipeline,
+	RenderError* error
+)
+{
+	if (!render_vulkan_create_texture_layouts(state, error)) return false;
+	uint[] vert_code = RENDER_SPV_TEXTURE_VERT;
+	uint[] frag_code = RENDER_SPV_TEXTURE_FRAG;
+	return render_vulkan_create_graphics_pipeline_with_shaders(
+		state,
+		render_pass,
+		vert_code,
+		frag_code,
+		state.texture_pipeline_layout,
+		out_pipeline,
+		error
+	);
+}
+
 fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* error)
 {
 	if (!render_vulkan_create_pipeline_layout(state, error)) return false;
-	return render_vulkan_create_graphics_pipeline(state, state.renderPass, &state.pipeline, error);
+	if (!render_vulkan_create_graphics_pipeline(state, state.renderPass, &state.pipeline, error)) return false;
+	return render_vulkan_create_textured_pipeline(state, state.renderPass, &state.textured_pipeline, error);
 }

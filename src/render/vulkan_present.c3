@@ -210,6 +210,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 			.framebuffer = window.framebuffers[image_index],
 			.render_pass = window.render_pass,
 			.pipeline = window.pipeline,
+			.textured_pipeline = window.textured_pipeline,
 			.width = window.extent_width,
 			.height = window.extent_height,
 		};

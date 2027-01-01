@@ -80,6 +80,10 @@ fn bool render_vulkan_swapchain_create_targets(
 	{
 		return false;
 	}
+	if (!render_vulkan_create_textured_pipeline(state, window.render_pass, &window.textured_pipeline, error))
+	{
+		return false;
+	}
 	for (uint i = 0; i < window.image_count; i++)
 	{
 		VkFramebufferCreateInfo framebuffer_info = {

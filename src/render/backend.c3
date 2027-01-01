@@ -36,6 +36,7 @@ struct RenderBackendTable
 	RenderBackendShutdownFn shutdown;
 	RenderBackendInfoFn device_info;
 	RenderBackendBeginFrameFn begin_frame;
+	RenderBackendBeginFrameTargetFn begin_frame_target;
 	RenderBackendSubmitFn submit;
 	RenderBackendEndFrameFn end_frame;
 	RenderBackendConfigureTargetFn configure_target;
@@ -45,6 +46,18 @@ struct RenderBackendTable
 	RenderBackendTextureCreateFn texture_create;
 	RenderBackendTextureDestroyFn texture_destroy;
 	RenderBackendTextureUploadFn texture_upload;
+	RenderBackendTextureReadbackFn texture_readback;
+	RenderBackendBufferCreateFn buffer_create;
+	RenderBackendBufferDestroyFn buffer_destroy;
+	RenderBackendBufferWriteFn buffer_write;
+	RenderBackendBufferReadFn buffer_read;
+	RenderBackendSamplerCreateFn sampler_create;
+	RenderBackendSamplerDestroyFn sampler_destroy;
+	RenderBackendTargetCreateFn target_create;
+	RenderBackendTargetDestroyFn target_destroy;
+	RenderBackendTargetReconfigureFn target_reconfigure;
+	RenderBackendTargetResizeFn target_resize;
+	RenderBackendTargetReadbackFn target_readback;
 }
 
 struct RenderState
@@ -409,47 +422,4 @@ fn bool render_read_pixels(RenderPixelFormat format, Allocator allocator, char[]
 		return false;
 	}
 	return g_render.backend.readback(g_render.backend.ctx, format, allocator, out_pixels, error);
-}
-
-fn RenderTexture render_texture_create(RenderTextureDesc desc, RenderError* error)
-{
-	render_error_clear(error);
-	if (!g_render.initialized)
-	{
-		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "renderer is not initialized");
-		return 0;
-	}
-	if (desc.width <= 0 || desc.height <= 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "texture dimensions must be positive");
-		return 0;
-	}
-	return g_render.backend.texture_create(g_render.backend.ctx, desc, error);
-}
-
-fn void render_texture_destroy(RenderTexture texture)
-{
-	if (!g_render.initialized || texture == 0) return;
-	g_render.backend.texture_destroy(g_render.backend.ctx, texture);
-}
-
-fn bool render_texture_upload(RenderTexture texture, RenderTextureUpload upload, RenderError* error)
-{
-	render_error_clear(error);
-	if (!g_render.initialized)
-	{
-		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "renderer is not initialized");
-		return false;
-	}
-	if (texture == 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle");
-		return false;
-	}
-	if (upload.width <= 0 || upload.height <= 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "texture upload dimensions must be positive");
-		return false;
-	}
-	return g_render.backend.texture_upload(g_render.backend.ctx, texture, upload, error);
 }

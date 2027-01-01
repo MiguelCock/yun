@@ -72,9 +72,13 @@ fn void test_render_init_args_and_diagnostics_state()
 	assert(info.software);
 	assert(info.name.len > 0);
 	assert(info.api_version.len > 0);
-	assert(info.capabilities.mask == 0);
-	assert(info.capabilities.max_texture_size == 0);
-	assert(info.capabilities.max_render_targets == 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_TEXTURES) != 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_RENDER_TARGETS) != 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_BUFFERS) != 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_SAMPLERS) != 0);
+	assert(info.capabilities.max_texture_size > 0);
+	assert(info.capabilities.max_render_targets > 0);
+	assert(info.capabilities.max_buffer_size > 0);
 	assert(!info.capabilities.prefers_fallback);
 
 	render_shutdown();
@@ -239,22 +243,23 @@ fn void test_render_texture_handles_and_invalid_states()
 	);
 	assert(second != 0 && second != texture);
 
+	char[64] pixels;
 	RenderTextureUpload upload = {
 		.x = 4,
 		.y = 2,
 		.width = 4,
 		.height = 4,
-		.pixels = null,
+		.pixels = &pixels[0],
 		.row_stride = 16,
 	};
 	assert(render_texture_upload(texture, upload, &error));
-	assert(g_null.uploads == 1 && g_null.textures[0].uploads == 1);
+	assert(g_null.resources.uploads == 1 && g_null.resources.textures[0].uploads == 1);
 	RenderTextureUpload outside = {
 		.x = 15,
 		.y = 0,
 		.width = 4,
 		.height = 1,
-		.pixels = null,
+		.pixels = &pixels[0],
 		.row_stride = 16,
 	};
 	assert(!render_texture_upload(texture, outside, &error));
@@ -266,7 +271,7 @@ fn void test_render_texture_handles_and_invalid_states()
 		.y = 0,
 		.width = 4,
 		.height = 1,
-		.pixels = null,
+		.pixels = &pixels[0],
 		.row_stride = 16,
 	};
 	assert(!render_texture_upload(texture, overflow, &error));
@@ -320,12 +325,13 @@ fn void test_render_null_backend_rejects_stale_handles_after_reinit()
 	assert(render_init("null-test", true, "", false, &error));
 	RenderTexture fresh = render_texture_create({ .width = 4, .height = 4, .format = RenderPixelFormat.RGBA8 }, &error);
 	assert(fresh != 0 && fresh != stale);
+	char[4] stale_pixels;
 	RenderTextureUpload upload = {
 		.x = 0,
 		.y = 0,
 		.width = 1,
 		.height = 1,
-		.pixels = null,
+		.pixels = &stale_pixels[0],
 		.row_stride = 4,
 	};
 	assert(!render_texture_upload(stale, upload, &error));
@@ -349,9 +355,13 @@ fn void test_render_opengl_compatibility_adapter_info_and_limits()
 	RenderDeviceInfo info = render_device_info();
 	assert(info.kind == RenderBackendKind.OPENGL);
 	assert(info.name.len > 0);
-	assert(info.capabilities.mask == 0);
-	assert(info.capabilities.max_texture_size == 0);
-	assert(info.capabilities.max_render_targets == 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_TEXTURES) != 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_RENDER_TARGETS) != 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_BUFFERS) != 0);
+	assert((info.capabilities.mask & RENDER_CAPABILITY_SAMPLERS) != 0);
+	assert(info.capabilities.max_texture_size > 0);
+	assert(info.capabilities.max_render_targets > 0);
+	assert(info.capabilities.max_buffer_size > 0);
 	assert(info.capabilities.prefers_fallback);
 	assert(!info.software);
 	assert(!render_configure_target(8, 8, &error));
@@ -371,7 +381,7 @@ fn void test_render_opengl_compatibility_adapter_info_and_limits()
 		.row_stride = 4,
 	};
 	assert(!render_texture_upload(123, upload, &error));
-	assert(error.kind == RenderErrorKind.UNSUPPORTED);
+	assert(error.kind == RenderErrorKind.INVALID_HANDLE);
 	render_texture_destroy(123);
 
 	render_shutdown();

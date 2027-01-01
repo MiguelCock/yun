@@ -26,6 +26,7 @@ fn bool render_vulkan_begin_frame(void* ctx, RenderColor clear, RenderError* err
 	state.clear_color = clear;
 	state.frame_submitted = false;
 	state.has_frame = false;
+	state.active_target = 0;
 	state.in_frame = true;
 	return true;
 }
@@ -51,14 +52,38 @@ fn bool render_vulkan_end_frame(void* ctx, RenderError* error)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	render_error_clear(error);
-	bool ok = state.window.windowed
-		? render_vulkan_window_end_frame(state, error)
-		: render_vulkan_render_frame(state, &state.pending_commands, error);
+	bool target_frame = state.active_target != 0;
+	bool ok;
+	if (target_frame)
+	{
+		uint index;
+		if (!render_vulkan_lookup_target(&state.resources, state.active_target, &index))
+		{
+			render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid render target handle");
+			ok = false;
+		}
+		else
+		{
+			ok = render_vulkan_render_target_frame(
+				state,
+				&state.resources.targets[index],
+				&state.pending_commands,
+				error
+			);
+		}
+	}
+	else
+	{
+		ok = state.window.windowed
+			? render_vulkan_window_end_frame(state, error)
+			: render_vulkan_render_frame(state, &state.pending_commands, error);
+	}
 	state.pending_commands.clear();
 	state.in_frame = false;
+	state.active_target = 0;
 	if (!ok) return false;
 	state.frame_submitted = false;
-	state.has_frame = true;
+	if (!target_frame) state.has_frame = true;
 	return true;
 }
 
@@ -172,31 +197,4 @@ fn bool render_vulkan_readback(
 	g_vk.unmap_memory(state.device, state.readback_memory);
 	*out_pixels = pixels;
 	return true;
-}
-
-fn RenderTexture render_vulkan_texture_create(void* ctx, RenderTextureDesc desc, RenderError* error)
-{
-	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
-	if (state == null)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "missing renderer context");
-		return 0;
-	}
-	render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan texture resources are not implemented yet");
-	return 0;
-}
-
-fn void render_vulkan_texture_destroy(void* ctx, RenderTexture texture)
-{
-	(void)ctx;
-	(void)texture;
-}
-
-fn bool render_vulkan_texture_upload(void* ctx, RenderTexture texture, RenderTextureUpload upload, RenderError* error)
-{
-	(void)ctx;
-	(void)texture;
-	(void)upload;
-	render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan texture resources are not implemented yet");
-	return false;
 }
