@@ -4,21 +4,24 @@ Status: #626 decision spike complete; #627 M1a boundary slice landed in #684,
 the runtime-loaded Vulkan offscreen slice landed in #686, the `std::gfx`
 Vulkan window/swapchain/presentation slice landed in #688, the M2a
 backend-neutral resources slice (buffers, textures, samplers, render targets,
-image/GIF upload seam, and textured-quad rendering) landed in #690, and the M2b
-font atlas/backend-neutral text draw slice landed in #691. `src/render/` now
-contains backend-neutral core types, runtime selection, draw-list/clip/text
-recording, `NULL_TEST`, the raylib/OpenGL compatibility adapter (including
-resource and text mapping), offline SPIR-V shaders, a Vulkan offscreen RGBA8
-target with pixel readback, resource-backed Vulkan/OpenGL render targets with
-resize and readback, textured-quad and alpha-blended text pipelines, and a thin
-`std::gfx` window adapter plus Vulkan swapchain/presentation path with an
-isolated windowed smoke mode. Production draw and window ownership are still
-raylib/OpenGL; production UI/canvas/skin draw calls do not use the new resource
-or text APIs yet, and #676 selectable text keeps its raylib bridge until a
-later UI migration. Materials, full window/input/DPI migration, and production
-UI migration remain planned for later #627 slices; interface sketches below
-show the target shape. Parity gates and follow-up slices are tracked under
-#621, #627, #628, and #629.
+image/GIF upload seam, and textured-quad rendering) landed in #690, the
+#628 WebGPU feasibility gate completed as **keep as research** (isolated
+archived prototype under `spikes/webgpu/`; no production dependency or
+`--renderer=webgpu` path), and the M2b font atlas/backend-neutral text draw
+slice landed in #691. `src/render/` now contains backend-neutral core types,
+runtime selection, draw-list/clip/text recording, `NULL_TEST`, the
+raylib/OpenGL compatibility adapter (including resource and text mapping),
+offline SPIR-V shaders, a Vulkan offscreen RGBA8 target with pixel readback,
+resource-backed Vulkan/OpenGL render targets with resize and readback,
+textured-quad and alpha-blended text pipelines, and a thin `std::gfx` window
+adapter plus Vulkan swapchain/presentation path with an isolated windowed smoke
+mode. Production draw and window ownership are still raylib/OpenGL; production
+UI/canvas/skin draw calls do not use the new resource or text APIs yet, and
+#676 selectable text keeps its raylib bridge until a later UI migration.
+Materials, full window/input/DPI migration, and production UI migration remain
+planned for later #627 slices; interface sketches below show the target shape.
+Parity gates and follow-up slices are tracked under #621, #627, and #629; the
+#628 WebGPU gate is recorded below as research-only.
 
 ## Decision
 
@@ -27,11 +30,12 @@ Yun keeps raylib 6 / OpenGL as the current production renderer and adds a
 and C3's `std::gfx` platform layer**, with the existing raylib/OpenGL path
 retained as the compatibility and fallback backend for at least the migration
 window. `auto` selection tries Vulkan first and falls back to OpenGL when Vulkan
-is unavailable, denied, or fails capability checks. A WebGPU backend remains a
-gated feasibility spike under #628 and is not part of the first backend
-implementation. macOS stays on the OpenGL/raylib fallback until the
-MoltenVK/WebGPU/Metal choice is resolved at that gate (using `std::gfx`'s
-Cocoa/Metal-layer and MoltenVK support when that path is selected).
+is unavailable, denied, or fails capability checks. The #628 gate evaluated
+WebGPU (wgpu-native/Dawn/C3 bindings, prototype, costs, and risks) and keeps it
+as research only; no WebGPU backend is selectable in production. macOS stays
+on the OpenGL/raylib fallback until the MoltenVK/Metal choice is resolved in a
+dedicated follow-up (using `std::gfx`'s Cocoa/Metal-layer and MoltenVK support
+when that path is selected).
 
 This follows the direction recorded for #621 and the C3 standard library:
 
@@ -152,7 +156,7 @@ runtime/build dependency is added.
 | Reference | License and stack | Concrete takeaways | Risks / why not embedded |
 | --- | --- | --- | --- |
 | Raven | Apache-2.0; C11 with bindings including C3; native windows (Win32/X11/Wayland/Cocoa); Vulkan/Metal backends with runtime driver loading | Backend table/dynamic loading with no link-time Vulkan; selectable labels with drag/word/line selection and copy; accessibility roles/actions and keyboard focus; headless no-GPU/no-window testing; clear C API boundary | 0.x public API; large widget/XML/docking layer and own native windowing would replace too much of Yun; we only reference the backend table, dynamic loading, selectable-text semantics, accessibility, and headless test patterns |
-| BamboUI | Apache-2.0; C++20 + WebGPU via Dawn; WGSL/SPIR-V; instanced SDF rect/glyph/image/triangle renderer; component registry/data manifests | Single-pass instanced batching model and per-family pipelines; analytic SDF rounded/clip shapes; baked/on-demand glyph atlas; layered paint with explicit effect barriers/blur; offscreen/headless capture and embedded host; component manifests separated from core | C++20/Dawn/FreeType/HarfBuzz/ICU stack and retained layout/component runtime are too heavy/opinionated for Yun; known limits include parsed-but-unenforced `clip()` and no MSAA; Linux/Windows-only backends, no macOS/Metal; reference batching/effects/atlas ideas only |
+| BamboUI | Apache-2.0; C++20 + WebGPU via Dawn; WGSL/SPIR-V; instanced SDF rect/glyph/image/triangle renderer; component registry/data manifests | Single-pass instanced batching model and per-family pipelines; analytic SDF rounded/clip shapes; baked/on-demand glyph atlas; layered paint with explicit effect barriers/blur; offscreen/headless capture and embedded host; component manifests separated from core | C++20/Dawn/FreeType/HarfBuzz/ICU stack and retained layout/component runtime are too heavy/opinionated for Yun; known limits include parsed-but-unenforced `clip()` and no MSAA, and Linux/Windows are supported while macOS is experimental; reference batching/effects/atlas ideas only |
 | gpui-kit | Apache-2.0 (repository `LICENSE-APACHE` plus `LICENSE-DOCS.md`; GitHub metadata reports `NOASSERTION`); Rust/GPUI | Separates unstyled behavior/state from styled components; stable element IDs; accessibility roles/names/states/actions tested as part of behavior; headless UI integration tests drive real pointer/keyboard/scroll and assert state/focus/layout; pixel checks use a separate real offscreen renderer with explicit platform skips | Rust/GPUI framework and AccessKit dependency cannot be adopted; test snapshots do not prove painted pixels or screen-reader announcements, so visual and semantic checks must stay separate in Yun; reference behavior/style split and test boundaries |
 | iced | MIT; Rust, renderer-agnostic runtime with `iced_wgpu` (Vulkan/Metal/DX12) and `iced_tiny_skia` software renderer | Core `Renderer` trait over primitives/layers; runtime fallback enum delegates to preferred GPU renderer then software fallback; null renderer for tests/headless; damage regions/layers and explicit resource/prepare/render stages; feature-gated renderer crates | Rust runtime and renderer crates are not C3-compatible dependencies; full retained widget runtime is out of scope; reference the fallback composition, null/recording backend, and resource/prepare/render boundaries |
 
@@ -1146,25 +1150,249 @@ are available, but the test interface is backend-neutral.
 - Existing migrated surfaces keep their behavior under the raylib/OpenGL
   compatibility backend; new surfaces cannot bypass the boundary.
 
-## WebGPU decision gate (#628)
+## WebGPU feasibility and decision (#628)
 
-WebGPU stays a gated feasibility spike, not a committed backend. #628 may only
-pass after #627 has a working Vulkan vertical slice and the `yun::render` boundary has
-survived at least one full-screen UI migration. Criteria for proceeding:
+### #628 decision
 
-| Criterion | Required evidence |
-| --- | --- |
-| Runtime/library choice | Compare Dawn vs. wgpu-native for C ABI/C3 integration, binary size, build toolchain, license, and release cadence; verify `std::gfx`'s `WGPU` feature and `GfxWindow.create_wgpu_surface` integration path; choose one explicitly or reject |
-| Platform coverage | Concrete targets for Metal (macOS/iOS) via `std::gfx` Cocoa/Metal layer, D3D12 (Windows) via `std::gfx` Win32/DXGI, Vulkan (Linux) via `std::gfx` X11/Wayland, and Web/browser; identify unsupported platforms and fallback behavior |
-| Headless CI | Offscreen rendering + readback works under the CI environment (e.g. lavapipe on Linux, WARP/D3D12 or software adapter on Windows, Metal offscreen on macOS), without relying on window presentation; no fake success on skipped platforms |
-| Shader tooling | WGSL source + offline SPIR-V/WGSL compilation story; no runtime network/compiler requirement; shared material semantics with Vulkan builtins |
-| Build/packaging cost | Measured clean-build time, artifact/binary size, compiler/toolchain requirements, and impact on Linux/macOS/Windows release packaging including `std::gfx` platform feature flags (`WAYLAND`, `NO_X11`, `WGPU`) |
-| Performance/parity | Same benchmark fixture and visual states reach Vulkan/raylib parity; report frame/CPU/GPU/memory and draw-call/batch counts |
-| Maintenance/risk | C3 binding/surface area, validation/debugging story, device-loss/fallback behavior, and long-term maintenance owner |
-| Product fit | Clear need for browser/mobile/Metal coverage that Vulkan + OpenGL fallback cannot satisfy |
+**Gate outcome: FAIL — keep WebGPU as research only; do not ship it as a
+selectable production backend now.** Production keeps raylib 6 / OpenGL as the
+default and the #627 Vulkan-first path as the committed backend target, with
+the raylib/OpenGL compatibility fallback. No `RenderBackendKind.WGPU`, backend
+tag, `--renderer=webgpu` value, dependency, CI job, golden, or runtime file is
+added by #628.
 
-If the gate fails, Vulkan-first + OpenGL/raylib fallback remains the target and
-WebGPU is closed with the findings recorded.
+The feasibility spike is isolated under `spikes/webgpu/` (see its
+[README](../spikes/webgpu/README.md) and opt-in
+[`run.sh`](../spikes/webgpu/run.sh)); it is not built by `project.json` or CI.
+The gate was evaluated before the #627 UI-migration prerequisite completed;
+the decision is therefore conservative: the evidence below does not justify
+the dependency, binding, packaging, and CI burden for a second GPU backend
+while Vulkan-first + OpenGL fallback already covers the primary targets.
+
+### Verified prototype evidence (local, Linux x86_64)
+
+Environment: C3 0.8.7, system `wgpu-native` 29.0.1.1 (`/usr/include/webgpu`,
+`libwgpu_native.so`, `libwgpu_native.a`), NVIDIA GeForce GTX 1650 Ti via the
+Vulkan backend (adapter type discrete, `maxTextureDimension2D` 8192). The
+prototype was built with `c3c compile -O2` against the unchanged production
+`src/render/{model,draw,backend,resources,target_api}.c3` front end, a backend
+table implementing the #626 function-pointer contract, and a minimal hand-written
+subset of the `webgpu.h` v29 C ABI (`spikes/webgpu/bindings_types.c3`,
+`bindings_structs.c3`, and `bindings_api.c3`, about 780 lines total; hand-written
+from the upstream `webgpu.h`, BSD-3-Clause, Copyright 2019-2023 WebGPU-Native
+developers, with provenance/license notes in the spike README and file headers).
+Because production has no WebGPU enum
+member or backend tag yet, the spike installs its backend through the
+`NULL_TEST` selection and handle tag as an explicit prototype-only placeholder;
+no production source was modified.
+
+- `spikes/webgpu/run.sh` passed **81 checks** on the final tree:
+  offscreen clear, colored rectangles, grid lines (`RECT_LINES`/`LINE`),
+  clip push/pop scissor, triangle (spike extension), RGBA8 texture upload +
+  readback round trip, unclipped and clipped textured quads, R8 glyph atlas
+  with sub-UV/tint glyph draws (spike extension), render-target create/resize/
+  readback, default-target resize, fractional clip floor boundaries, zero-thickness
+  line/`RECT_LINES` skip semantics, and explicit unsupported-resource errors.
+- Failure/availability paths are explicit and tested: `WGPU_SPIKE_FORCE_UNAVAILABLE=1`
+  returns 77 and `run.sh` reports `SKIPPED`; `WGPU_SPIKE_FORCE_BACKEND_FAILURE=1`
+  (post-device failure) exits nonzero and is never mapped to `SKIPPED`; custom
+  `WGPU_NATIVE_LIB_DIR` builds embed a RUNPATH for and prepend `LD_LIBRARY_PATH`,
+  require `WGPU_NATIVE_VERSION=29.x` when pkg-config metadata is for a different
+  directory, and reject mismatched versions; missing libraries skip explicitly.
+- Runtime WGSL compilation works with no external shader compiler: three WGSL
+  shaders are compiled in-process by wgpu-native at backend init; no network or
+  runtime tool dependency was needed. The prototype does not request or test
+  the SPIR-V shader-source instance feature.
+- Measured build/package cost on this host: clean `run.sh` build about 1.47 s
+  wall; dynamically linked spike binary 678,208 bytes versus a 413,208-byte C3
+  `-O2` hello baseline; `libwgpu_native.so` 7,783,856 bytes (7.43 MiB, NEEDED
+  libc/libm/libgcc_s, no link-time Vulkan; drivers are loaded at runtime);
+  `libwgpu_native.a` 47,716,952 bytes; static-linked spike binary 13,880,784
+  bytes (13.24 MiB); installed system package 53.25 MiB. The upstream
+  wgpu-native v29.0.1.1 release zips are 15.96 MB (Linux x86_64), 13.73 MB
+  (macOS aarch64), and 17.06 MB (Windows x86_64 MSVC) compressed; debug zips
+  are 41–88 MB.
+- `wgpu-native` 29.0.1.1 aborts with a Rust panic
+  (`Unsupported timed WaitAny features specified`) when an instance requests the
+  `TimedWaitAny` instance feature used by the Dawn/BamboUI wait pattern. The
+  prototype uses `AllowProcessEvents` callback mode plus an explicit
+  `wgpuInstanceProcessEvents` pump; this is a concrete ABI/behavior difference
+  that any production C3 binding must own and test.
+- `std::gfx` source inspection shows `GfxWindow.create_wgpu_surface` exists
+  behind the `WGPU` feature (`-D WGPU`) for X11, Wayland, Win32, Cocoa/Metal,
+  and WASM. Its `WgpuSurfaceDescriptor` has only `nextInChain` while the v29
+  header requires `nextInChain` plus a `StringView label`, and `std::gfx` does
+  not wrap instance/device creation, surface configure/get-current-texture,
+  swapchain present, or readback. Upgrading that ABI and adding presentation
+  APIs would be additional #627/#628 work; the prototype is offscreen-only and
+  does not exercise window presentation.
+
+### Verified gaps versus raylib/Vulkan capabilities
+
+The prototype proves the #626 draw/resource model can be driven by a WebGPU
+implementation for a bounded scene, and records what is missing before parity:
+
+- **Presentation/window/DPI:** `init_windowed`/`configure_surface` return
+  `UNSUPPORTED`; no `std::gfx` surface binding, swapchain, resize present,
+  input/DPI normalization, or readback-from-swapchain path exists.
+- **Draw list/API fit:** `RenderDrawList` has no `TRIANGLE`, `TEXT`, UV-rect,
+  or material commands; triangle and atlas-glyph draws use spike-only
+  extensions, not the production API. Rounded rectangles are drawn as plain
+  rectangles (no SDF/analytic AA), lines have no caps/joins, and each command
+  creates a vertex buffer (no batching/instancing, uniforms, or material blocks).
+  Clip/scissor conversion matches production Vulkan's non-negative floor
+  boundaries and zero/non-positive line/`RECT_LINES` thickness is skipped (tests
+  cover fractional clips and zero-thickness lines).
+- **Resources:** public buffer and sampler resources return `UNSUPPORTED`
+  (capability bits not advertised); textures reject mip levels > 1; render
+  targets support RGBA8 color with no depth attachment, no MSAA, no
+  render-target sampling, and no BGRA8 target pipeline; only a basic offscreen
+  capture readback path exists. The 128 MiB skin/asset upload seam and visual
+  suite were not run on WebGPU.
+- **Text/materials/glass:** no `RenderFont`/font atlas resource, shaping,
+  subpixel coverage, rounded-clip/inner-shadow materials, blur/backdrop/pyramid
+  targets, or glass/vibrancy materials. WebGPU does not supply these
+  automatically; the BamboUI comparison shows they require independent
+  multi-pass/effect infrastructure (barriers, backdrop captures, mip maps,
+  shader variants) comparable to the Vulkan/#629 work.
+- **Parity/performance:** no 80-state visual-suite capture, semantic snapshot
+  comparison, input-script run, benchmark, batch/draw-call count, GPU timing,
+  or device-loss/fallback exercise was performed. The 81 prototype checks are a
+  smoke suite, not a parity or performance gate.
+
+### Implementation options and costs
+
+| Option | ABI/C3 integration | Binary/download and build cost | Platform and risks |
+| --- | --- | --- | --- |
+| **wgpu-native 29.0.1.1** (chosen for the prototype) | C `webgpu.h`/`wgpu.h`; MIT/Apache-2.0; Rust implementation behind a C ABI; runtime embedded Naga compiles WGSL; SPIR-V needs `ShaderSourceSPIRV` instance feature | Prebuilt release zips 13.7–17.1 MB compressed for Linux/macOS/Windows (debug 41–88 MB); local `.so` 7.78 MB, `.a` 47.7 MB; static spike +13.24 MiB; clean prototype build 1.47 s; no Rust toolchain needed when using prebuilt libs | Upstream has Linux/macOS/Windows/mobile release assets, but local verification is Linux Vulkan only; v29 timed-wait panic and header ABI churn (StringView/callback structs) add binding maintenance; C3 bindings must be hand-maintained or upgraded |
+| **Dawn** (`google/dawn` v20261229.211901 inspected) | C/C++ `webgpu.h` + C++ wrapper; BSD-3-Clause; Tint compiles WGSL/SPIR-V; C ABI usable in theory but C++ implementation and build | Nightly best-effort prebuilt assets (not signed/guaranteed): Ubuntu Release 25.97 MB compressed / Debug 636.6 MB; Windows Release 110.2 MB; macOS Release 11.94 MB; headers 12.50 MB; Apple xcframework 26.86 MB. Extracted Ubuntu archive: 90 MB total, `libwebgpu_dawn.a` 43.33 MB static, `bin/tint` 16.19 MB; source/cmake toolchain is C++20/CMake/Depot-style and heavier than C3 needs | Metal/D3D12/Vulkan coverage is a Dawn strength (BamboUI uses it, including runtime Tint vs baked SPIR-V), but the C++ build/link/runtime payload and CI tooling cost are higher than wgpu-native for Yun; static C++ library adds link/runtime constraints; not prototyped locally |
+| **`c3lang/webgpu` vendor package 1.0.0** (inspected from registry) | C3 binding package for `webgpu-headers`; 30.1 MB compressed c3l, 113.9 MB unpacked; bundles `libwgpu_native.a` only for linux-x64 (45.1 MB), macos-aarch64 (26.7 MB), and windows-x64 (42.0 MB); manifest links `wgpu_native` on all targets | Prebuilt static libs would avoid hand-writing bindings, but the package is large to vendor and has no linux-aarch64 or macOS-x64 binaries; extracted bindings use the older `ZString`/direct-callback ABI, not the v29 StringView/callback-info ABI, so they are not drop-in for current wgpu-native headers | Would need version/ABI upgrade and larger target archive coverage before consideration; pulling/fetching at build time violates the offline-build requirement; not adopted |
+| **Native Metal/Vulkan (Raven pattern)** | C11 native platform backend + dynamic backend table; no WebGPU/Dawn/wgpu-native dependency | Raven reports a ~1.3 MB stripped shared library including fonts, runtime-loaded Vulkan, and native Metal on Apple; Metal compiles MSL at runtime from sources (avoids Xcode `metal` compiler); custom SPIR-V effects do not run on Metal | Native Metal is the smallest/most direct macOS path if chosen, but requires separate MSL shaders/effects (Raven ports GLSL to MSL line by line and warns and degrades SPIR-V effects). Vulkan/MoltenVK is the existing #627 path; WebGPU would not remove this platform shader split |
+
+C3 ecosystem search: `c3c fetch-list` lists `c3lang/webgpu` (above) and no other
+WebGPU binding package; the vendored Vulkan bindings under `lib/vulkan.c3l`
+remain the only shipped GPU API bindings.
+
+### Reference takeaways (WebGPU-specific)
+
+- **BamboUI** (Apache-2.0, C++20, Dawn/WebGPU, GLFW, HarfBuzz/FreeType/ICU):
+  proves WebGPU is viable for a full instant-pass UI renderer and glass/blur
+  effects, with one instanced pass per family (SDF rects, glyph atlas,
+  images, triangles in one render pass), WGSL by default with runtime Tint
+  compilation and optional baked SPIR-V (`BAMBOO_SPIRV`), explicit effect
+  barriers and a reusable backdrop mip-pyramid service for blur/vibrancy/
+  liquid glass, and headless `Embedded::offscreen` returning premultiplied
+  RGBA plus a C ABI. Costs are a C++20/Dawn/GLFW/HarfBuzz/FreeType/ICU stack
+  with pinned Dawn downloads/vendoring, Linux/Windows support with macOS
+  experimental, and no MSAA (analytic SDF AA). Takeaway: the batching, atlas,
+  and effect-barrier ideas are useful for Yun independent of WebGPU; adopting
+  Dawn/WebGPU brings a heavy C++ toolchain and still leaves glass/material
+  work to #629.
+- **iced** (MIT, Rust): renderer-agnostic `Renderer` trait with `iced_wgpu`
+  (Vulkan/Metal/DX12) as primary and `iced_tiny_skia` as software fallback
+  through a `Renderer<A, B>` `Primary`/`Secondary` enum (`renderer/src/fallback.rs`),
+  plus a null renderer `()` for tests/headless. Takeaway: the valuable pattern
+  is explicit preferred-vs-software fallback separation and a null/recording
+  backend, not wgpu itself; Yun already has `NULL_TEST`, the OpenGL
+  compatibility fallback, and structured backend selection, with no Rust
+  runtime dependency allowed.
+- **gpui-kit** (Rust/GPUI, AccessKit): separates unstyled behavior/state from
+  styling; stable IDs/scopes; headless UI integration tests drive real
+  pointer/key/scroll events and assert state, focus, layout, and accessibility
+  through native properties; docs explicitly note snapshots cannot inspect
+  pixels and visible rendered text/labels are not inferred from accessibility
+  queries; pixel checks need a separate real renderer and platform skips.
+  Takeaway: a WebGPU/pixel prototype does not validate interaction or
+  accessibility; Yun must keep semantic/headless tests (#675-#679) separate
+  from backend pixel checks, and not treat the 81 spike checks as UI parity.
+- **Raven** (Apache-2.0, C11): native Win32/X11/Wayland/Cocoa windows, Vulkan
+  loaded at runtime on Linux/Windows (no link-time Vulkan, headers fetched or
+  SDK at configure), native Metal on macOS/iOS using runtime-compiled MSL
+  (no Xcode offline compiler), and a backend table of functions (~1.3 MB
+  stripped shared library including fonts). Custom SPIR-V viewport effects
+  cannot run on Metal and are drawn as warning rectangles unless the Vulkan
+  (MoltenVK) backend is requested. Takeaway: a small native platform backend
+  and dynamic function table are proven and avoid a 7–14 MB WebGPU runtime;
+  the real cross-backend cost is shader/effect semantics across SPIR-V and
+  MSL, which WebGPU would only move to WGSL vs SPIR-V/MSL rather than remove.
+
+### Platform and product-fit comparison
+
+- **Linux:** verified wgpu-native Vulkan offscreen path on this host; no
+  software adapter (lavapipe) was installed/tested. CI would need a pinned
+  wgpu-native library plus a software Vulkan driver (or another adapter) and
+  an explicit skip/fail policy; neither is in CI today.
+- **Windows:** wgpu-native release assets cover x86_64 (MSVC/GNU), aarch64,
+  and i686; expected D3D12 via wgpu-native and `std::gfx` Win32/HWND surface
+  hook, but neither D3D12 nor WARP software fallback was built or tested
+  locally. Dawn's Windows Release archive is 110 MB compressed.
+- **macOS/iOS:** wgpu-native/Dawn support Metal, and `std::gfx` has
+  `create_metal_layer` and a `create_wgpu_surface` path; none of it was
+  exercised locally (no macOS host). The v29 descriptor ABI gap and absent
+  swapchain/present wrapper must be fixed first. Separately, native Metal via
+  `std::gfx`/Raven pattern remains the smaller alternative for Apple targets.
+- **Fallback/glass/materials:** WebGPU has no built-in software fallback
+  guarantee; a fallback would still be the raylib/OpenGL path (two renderer
+  stacks to validate). Glass/blur requires render targets, sampling, multi-
+  pass barriers/mipmaps, and shader variants; the prototype only clears/draws
+  to one RGBA8 target with no depth/MSAA/mips. WebGPU therefore does **not**
+  reduce the separate Metal/MoltenVK decision unless Yun were to make WebGPU
+  the primary cross-platform renderer; the evidence does not justify replacing
+  the already-landed Vulkan path.
+
+### Gate criteria outcome
+
+| Criterion | Outcome | Evidence |
+| --- | --- | --- |
+| Runtime/library choice | **Not approved** | wgpu-native chosen for the bounded prototype, Dawn rejected for cost/C++ toolchain, `c3lang/webgpu` rejected for stale ABI/limited target archives; binding maintenance remains a real cost |
+| Platform coverage | **Incomplete** | Linux Vulkan offscreen verified; Windows/macOS only upstream asset/source inspection; `std::gfx` WGPU surface descriptor misses v29 `label` and lacks swapchain/presentation APIs |
+| Headless CI | **Incomplete** | Offscreen readback verified on local discrete Vulkan; no software adapter tested/installed; no CI package or pinned binary strategy; prototype script explicitly skips when library/adapter is unavailable |
+| Shader tooling | **Partial** | Three runtime WGSL shaders compile in-process with no tool/network; SPIR-V path untested; no offline WGSL compiler (`tint`/`naga`) installed or wired; dual WGSL vs Vulkan SPIR-V material maintenance unresolved |
+| Build/packaging cost | **Fails cost bar** | +7.78 MB shared runtime or +13.88 MB static binary (vs 0.41 MB C3 baseline) per platform; 47.7 MB local static archive; 30–114 MB C3 vendor package or 26 MB–110 MB Dawn archives; no CI baseline |
+| Performance/parity | **Unmet** | No 80-state visual parity, semantic snapshots, benchmarks, or batch/draw-call/GPU measurements; prototype rebuilds vertex buffers per command |
+| Maintenance/risk | **Fails gate** | v29 `TimedWaitAny` panic, ABI churn, hand-written binding subset, placeholder `NULL_TEST` tag/kind, no owner/upgrade plan, device-loss/fallback untested |
+| Product fit | **Fails gate** | No clear need beyond Vulkan-first + OpenGL fallback; WebGPU does not remove Metal/MoltenVK decision unless adopted as the primary renderer, which costs/risks do not justify now |
+
+### Risks, fallback behavior, and follow-ups
+
+**Risks accepted by keeping research-only:** ABI/version coupling to
+wgpu-native/Dawn and C3 bindings; release packaging of a 7–14 MB native
+library per platform; headless CI driver/library availability; duplicate
+WGSL vs SPIR-V/GLSL shader and material work; untested Windows/macOS output;
+and risk of adding a third production renderer before the #627 UI migration
+and parity gates finish.
+
+**Fallback behavior:** Production stays on raylib 6 / OpenGL for all existing
+targets and goldens; the Vulkan-first backend for Linux/Windows remains the
+#627 path with OpenGL fallback; `--renderer=webgpu` is intentionally invalid
+and no WebGPU code is linked or loaded. The prototype is explicit about
+skips: missing `c3c`/wgpu-native/29.x ABI/driver/adapter prints `SKIPPED`
+without faking success; present-but-broken tests exit nonzero. If the decision
+is reopened, a new explicit gate must approve a production dependency,
+`RenderBackendKind.WGPU` and handle tag, window/surface integration through
+`std::gfx`, CMake/CI pinning, and a per-backend visual/benchmark plan before
+promotion.
+
+**Follow-up stories (not opened by #628):**
+
+1. macOS rendering path decision (#627, #629 prerequisite): compare native
+   Metal (`std::gfx::create_metal_layer`, Raven-style dynamic backend table
+   and runtime MSL) against MoltenVK over the existing Vulkan/SPIR-V path;
+   record shader/effect compatibility and package size before choosing.
+2. If WebGPU is ever reopened: upgrade `std::gfx`'s WGPU surface descriptor to
+   the current header (`label`/ABI) and add instance/device/config/present
+   wrapper coverage, plus a pinned wgpu-native/Dawn release asset policy with
+   Linux/Windows/macOS CI and software-adapter (lavapipe/WARP) checks.
+3. Shader/material policy for #629: keep Vulkan offline SPIR-V as the
+   reference material path; evaluate WGSL runtime vs offline Tint/Naga only
+   if a WebGPU or browser target is approved, and account for dual-source
+   material maintenance (BamboUI/Raven demonstrate the cost).
+4. Prototype retention/cleanup: retain `spikes/webgpu/` as archived #628
+   evidence during #627/#629 work (not built by `project.json`/CI); remove it
+   when this decision is superseded by a new approved rendering decision or when
+   archived spike directories are retired; any reopening uses a separately
+   approved slice with the production renderer enum/tag, pinned library, and CI/
+   package plan.
 
 ## Baseline metrics and visual-equivalence strategy
 
@@ -1228,7 +1456,7 @@ WebGPU is closed with the findings recorded.
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. Remaining M2c work is the clip stack shared with interaction (backend clip scissor exists; UI interaction clip sharing remains), built-in rounded-clip/inner-shadow materials ported to SPIR-V/GLSL, mod draw API adaptation, and input/window services behind `std::gfx` |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 80 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
-| WebGPU feasibility | #628 (gated) | Evaluate against the criteria table above; proceed only with explicit gate approval; otherwise record rejection |
+| WebGPU feasibility | #628 (complete, research-only) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (81 checks passing on Linux Vulkan) and retained it as archived evidence under the documented cleanup trigger; recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
 | Advanced UI materials | #629 | Blur/glass/offscreen scene materials layered on render targets/shader pipelines after M2/M3; track effect-budget and fallback behavior |
 
 Suggested implementation slices for #627 to keep PRs reviewable:
@@ -1277,8 +1505,9 @@ Coordination with the UI foundation:
   relying on it as the only window provider, and keep the raylib/GLFW fallback
   window until then. Do not run both window systems in one process.
 - **macOS/Metal:** raylib's packed library has no `macos-x64` archive and
-  MoltenVK vs. native Metal/WebGPU is unresolved; keep OpenGL/raylib fallback
-  on macOS until #628 or a dedicated Metal investigation. `std::gfx` supplies
+  MoltenVK vs. native Metal is unresolved (the #628 WebGPU gate kept WebGPU
+  as research); keep OpenGL/raylib fallback on macOS until a dedicated Metal/
+  MoltenVK decision. `std::gfx` supplies
   Cocoa windows and `create_metal_layer` when that path is chosen.
 - **Windowing/input ownership:** `std::gfx` replaces the planned custom window/
   input API; the adapter must map its events/keys/buttons/cursors to Yun’s
