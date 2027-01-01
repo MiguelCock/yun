@@ -7,6 +7,19 @@ import yun::icons;
 import yun::theme;
 import yun::ui;
 
+fn ui::ControlState panel_button_state(ui::WidgetId id, bool enabled, bool selected)
+{
+	bool hovered = ui::interaction_is_hovered(id);
+	return ui::control_state_from(
+		{
+			.hovered = hovered,
+			.pressed = hovered && ui::interaction_pointer_down(rl::RLMouseButton.LEFT),
+			.selected = selected,
+			.disabled = !enabled,
+		}
+	);
+}
+
 fn ui::ControlState row_control_state(bool selected, bool hovered, bool mouse_down)
 {
 	if (selected) return ui::ControlState.SELECTED;
