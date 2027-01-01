@@ -169,6 +169,106 @@ fn Rect render_transform_rect(Rect rect, RenderTransform transform)
 	return { .x = min[0], .y = min[1], .width = max[0] - min[0], .height = max[1] - min[1] };
 }
 
+
+fn bool render_transform_is_finite(RenderTransform transform)
+{
+	return math::is_finite(
+		transform.translation[0]
+	) && math::is_finite(
+		transform.translation[1]
+	) && math::is_finite(
+		transform.scale[0]
+	) && math::is_finite(transform.scale[1]) && math::is_finite(transform.rotation_radians);
+}
+
+fn RenderTransform render_camera_transform(RenderCamera2D camera)
+{
+	float zoom          = camera.zoom != 0.0f ? camera.zoom : 1.0f;
+	float rad           = camera.rotation_radians;
+	Vec2 scaled_target  = { camera.target[0] * zoom, camera.target[1] * zoom };
+	Vec2 rotated_target = scaled_target.rotate(rad);
+	return {
+		.translation = { camera.offset[0] - rotated_target[0], camera.offset[1] - rotated_target[1] },
+		.scale = { zoom, zoom },
+		.rotation_radians = rad,
+	};
+}
+
+fn Vec2 render_camera_world_to_screen(RenderCamera2D camera, Vec2 world)
+{
+	return render_transform_point(render_camera_transform(camera), world);
+}
+
+fn Vec2 render_camera_screen_to_world(RenderCamera2D camera, Vec2 screen)
+{
+	float zoom     = camera.zoom != 0.0f ? camera.zoom : 1.0f;
+	Vec2 relative  = { (screen[0] - camera.offset[0]) / zoom, (screen[1] - camera.offset[1]) / zoom };
+	Vec2 unrotated = relative.rotate(-camera.rotation_radians);
+	return { unrotated[0] + camera.target[0], unrotated[1] + camera.target[1] };
+}
+
+fn Rect render_camera_world_rect_to_screen(RenderCamera2D camera, Rect world)
+{
+	return render_transform_rect(world, render_camera_transform(camera));
+}
+
+fn void render_transform_stack_reset(RenderTransformStack* stack)
+{
+	if (stack == null) return;
+	*stack = { };
+}
+
+fn int render_transform_stack_depth(RenderTransformStack* stack)
+{
+	if (stack == null) return 0;
+	return stack.count;
+}
+
+fn RenderTransform render_transform_stack_current(RenderTransformStack* stack)
+{
+	if (stack == null || stack.count <= 0) return render_transform_identity();
+	return stack.stack[stack.count - 1];
+}
+
+fn bool render_transform_stack_push(RenderTransformStack* stack, RenderTransform transform)
+{
+	if (stack == null || stack.count >= RENDER_MAX_TRANSFORMS) return false;
+	if (!render_transform_is_finite(transform)) return false;
+	stack.stack[stack.count] = transform;
+	stack.count++;
+	return true;
+}
+
+fn bool render_transform_stack_pop(RenderTransformStack* stack)
+{
+	if (stack == null || stack.count <= 0) return false;
+	stack.count--;
+	return true;
+}
+
+fn Vec2 render_transform_stack_point(RenderTransformStack* stack, Vec2 point)
+{
+	Vec2 result = point;
+	if (stack == null) return result;
+	for (int i = stack.count - 1; i >= 0; i--)
+	{
+		result = render_transform_point(stack.stack[i], result);
+	}
+	return result;
+}
+
+fn void render_transform_diagnostics_fill(
+	RenderTransformStack* stack,
+	RenderTransformDiagnostics* counters,
+	RenderTransformDiagnostics* out
+)
+{
+	if (out == null) return;
+	*out = counters != null ? *counters : (RenderTransformDiagnostics) { };
+	out.depth = render_transform_stack_depth(stack);
+	out.current = render_transform_stack_current(stack);
+}
+
 fn Rect render_clip_to_physical(Rect logical, float scale)
 {
 	if (!math::is_finite(scale) || scale <= 0.0f) return render_clip_empty();

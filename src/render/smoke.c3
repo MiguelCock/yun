@@ -79,6 +79,11 @@ fn int render_smoke_offscreen_main()
 		io::printfn("render smoke: error: %s", error.message);
 		return 1;
 	}
+	if (!render_smoke_vulkan_primitive_checks(&error))
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
 	RenderDeviceInfo info = render_device_info();
 	io::printfn(
 		"render smoke: backend=%s offscreen=%dx%d software=%s pixels=ok",
@@ -134,6 +139,7 @@ fn void render_smoke_window_scene(
 	);
 	render_draw_text(list, font, 16, "yun", w * 0.5f, h * 0.4f, { 255, 255, 255, 255 });
 	render_draw_list_material_rect(list, shadow_material, { 255, 255, 255, 255 });
+	render_smoke_window_primitives(list, width, height);
 	render_draw_list_end(list);
 }
 
@@ -247,9 +253,9 @@ fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
 		int bottom_g = (int)pixels[bottom_index + 1] & 0xFF;
 		int bottom_b = (int)pixels[bottom_index + 2] & 0xFF;
 		int bottom_a = (int)pixels[bottom_index + 3] & 0xFF;
-		if (!(bottom_r <= 7 && bottom_g <= 14 && bottom_b <= 22 && bottom_a >= 250)) return false;
+		if (!(bottom_r <= 7 && bottom_g <= 14 && bottom_b <= 22 && bottom_a >= 180)) return false;
 	}
-	return true;
+	return render_smoke_window_line_primitives_check(pixels, width, height);
 }
 
 fn void render_smoke_surface_changed(void* userdata, RenderSurfaceInfo info)

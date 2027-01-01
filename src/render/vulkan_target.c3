@@ -282,3 +282,122 @@ fn bool render_vulkan_configure_target(void* ctx, int width, int height, RenderE
 	state.target_configured = true;
 	return true;
 }
+
+fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderError* error)
+{
+	VkAttachmentDescription attachment = {
+		.flags = 0,
+		.format = VkFormat.R8G8B8A8_UNORM,
+		.samples = VkSampleCountFlagBits.COUNT_1_BIT,
+		.loadOp = VkAttachmentLoadOp.CLEAR,
+		.storeOp = VkAttachmentStoreOp.STORE,
+		.stencilLoadOp = VkAttachmentLoadOp.DONT_CARE,
+		.stencilStoreOp = VkAttachmentStoreOp.DONT_CARE,
+		.initialLayout = VkImageLayout.UNDEFINED,
+		.finalLayout = VkImageLayout.TRANSFER_SRC_OPTIMAL,
+	};
+	VkAttachmentReference color_reference = {
+		.attachment = 0,
+		.layout = VkImageLayout.COLOR_ATTACHMENT_OPTIMAL,
+	};
+	VkSubpassDescription subpass = {
+		.flags = 0,
+		.pipelineBindPoint = VkPipelineBindPoint.GRAPHICS,
+		.inputAttachmentCount = 0,
+		.pInputAttachments = null,
+		.colorAttachmentCount = 1,
+		.pColorAttachments = &color_reference,
+		.pResolveAttachments = null,
+		.pDepthStencilAttachment = null,
+		.preserveAttachmentCount = 0,
+		.pPreserveAttachments = null,
+	};
+	VkSubpassDependency[2] dependencies = {
+		{
+			.srcSubpass = vk::VK_SUBPASS_EXTERNAL,
+			.dstSubpass = 0,
+			.srcStageMask = RENDER_VK_STAGE_TOP,
+			.dstStageMask = RENDER_VK_STAGE_COLOR_OUTPUT,
+			.srcAccessMask = (VkAccessFlags)0,
+			.dstAccessMask = RENDER_VK_ACCESS_COLOR_WRITE,
+			.dependencyFlags = 0,
+		},
+		{
+			.srcSubpass = 0,
+			.dstSubpass = vk::VK_SUBPASS_EXTERNAL,
+			.srcStageMask = RENDER_VK_STAGE_COLOR_OUTPUT,
+			.dstStageMask = RENDER_VK_STAGE_TRANSFER,
+			.srcAccessMask = RENDER_VK_ACCESS_COLOR_WRITE,
+			.dstAccessMask = RENDER_VK_ACCESS_TRANSFER_READ,
+			.dependencyFlags = 0,
+		},
+	};
+	VkRenderPassCreateInfo info = {
+		.sType = VkStructureType.RENDER_PASS_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.attachmentCount = 1,
+		.pAttachments = &attachment,
+		.subpassCount = 1,
+		.pSubpasses = &subpass,
+		.dependencyCount = 2,
+		.pDependencies = &dependencies[0],
+	};
+	VkResult result = g_vk.create_render_pass(state.device, &info, null, &state.renderPass);
+	if (result != VkResult.SUCCESS)
+	{
+		state.renderPass = (VkRenderPass)0;
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan render pass creation failed");
+		return false;
+	}
+	return true;
+}
+
+fn void render_vulkan_target_slot_destroy(VulkanOffscreenState* state, VulkanTargetSlot* slot)
+{
+	if (slot.pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
+	{
+		g_vk.destroy_pipeline(state.device, slot.pipeline, null);
+	}
+	render_vulkan_destroy_material_pipelines(
+		state,
+		&slot.material_rounded_pipeline,
+		&slot.material_inner_shadow_pipeline
+	);
+	render_vulkan_destroy_pipeline_handle(state, &slot.line_pipeline);
+	render_vulkan_destroy_pipeline_handle(state, &slot.textured_pipeline);
+	render_vulkan_destroy_pipeline_handle(state, &slot.text_pipeline);
+	if (slot.framebuffer != (VkFramebuffer)0 && g_vk.destroy_framebuffer != null)
+	{
+		g_vk.destroy_framebuffer(state.device, slot.framebuffer, null);
+	}
+	if (slot.render_pass != (VkRenderPass)0 && g_vk.destroy_render_pass != null)
+	{
+		g_vk.destroy_render_pass(state.device, slot.render_pass, null);
+	}
+	if (slot.view != (VkImageView)0 && g_vk.destroy_image_view != null)
+	{
+		g_vk.destroy_image_view(state.device, slot.view, null);
+	}
+	if (slot.depth_view != (VkImageView)0 && g_vk.destroy_image_view != null)
+	{
+		g_vk.destroy_image_view(state.device, slot.depth_view, null);
+	}
+	if (slot.image != (VkImage)0 && g_vk.destroy_image != null)
+	{
+		g_vk.destroy_image(state.device, slot.image, null);
+	}
+	if (slot.depth_image != (VkImage)0 && g_vk.destroy_image != null)
+	{
+		g_vk.destroy_image(state.device, slot.depth_image, null);
+	}
+	if (slot.memory != (VkDeviceMemory)0 && g_vk.free_memory != null)
+	{
+		g_vk.free_memory(state.device, slot.memory, null);
+	}
+	if (slot.depth_memory != (VkDeviceMemory)0 && g_vk.free_memory != null)
+	{
+		g_vk.free_memory(state.device, slot.depth_memory, null);
+	}
+	*slot = { };
+}

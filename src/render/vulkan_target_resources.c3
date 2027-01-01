@@ -2,54 +2,6 @@ module yun::render;
 
 import vulkan;
 
-fn void render_vulkan_target_slot_destroy(VulkanOffscreenState* state, VulkanTargetSlot* slot)
-{
-	if (slot.pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
-	{
-		g_vk.destroy_pipeline(state.device, slot.pipeline, null);
-	}
-	render_vulkan_destroy_material_pipelines(
-		state,
-		&slot.material_rounded_pipeline,
-		&slot.material_inner_shadow_pipeline
-	);
-	render_vulkan_destroy_pipeline_handle(state, &slot.textured_pipeline);
-	render_vulkan_destroy_pipeline_handle(state, &slot.text_pipeline);
-	if (slot.framebuffer != (VkFramebuffer)0 && g_vk.destroy_framebuffer != null)
-	{
-		g_vk.destroy_framebuffer(state.device, slot.framebuffer, null);
-	}
-	if (slot.render_pass != (VkRenderPass)0 && g_vk.destroy_render_pass != null)
-	{
-		g_vk.destroy_render_pass(state.device, slot.render_pass, null);
-	}
-	if (slot.view != (VkImageView)0 && g_vk.destroy_image_view != null)
-	{
-		g_vk.destroy_image_view(state.device, slot.view, null);
-	}
-	if (slot.depth_view != (VkImageView)0 && g_vk.destroy_image_view != null)
-	{
-		g_vk.destroy_image_view(state.device, slot.depth_view, null);
-	}
-	if (slot.image != (VkImage)0 && g_vk.destroy_image != null)
-	{
-		g_vk.destroy_image(state.device, slot.image, null);
-	}
-	if (slot.depth_image != (VkImage)0 && g_vk.destroy_image != null)
-	{
-		g_vk.destroy_image(state.device, slot.depth_image, null);
-	}
-	if (slot.memory != (VkDeviceMemory)0 && g_vk.free_memory != null)
-	{
-		g_vk.free_memory(state.device, slot.memory, null);
-	}
-	if (slot.depth_memory != (VkDeviceMemory)0 && g_vk.free_memory != null)
-	{
-		g_vk.free_memory(state.device, slot.depth_memory, null);
-	}
-	*slot = { };
-}
-
 fn bool render_vulkan_alloc_image_memory(
 	VulkanOffscreenState* state,
 	VkImage image,
@@ -339,6 +291,11 @@ fn bool render_vulkan_target_build(
 		return false;
 	}
 	if (!render_vulkan_create_graphics_pipeline(state, out_slot.render_pass, has_depth, &out_slot.pipeline, error))
+	{
+		render_vulkan_target_slot_destroy(state, out_slot);
+		return false;
+	}
+	if (!render_vulkan_create_line_pipeline(state, out_slot.render_pass, has_depth, &out_slot.line_pipeline, error))
 	{
 		render_vulkan_target_slot_destroy(state, out_slot);
 		return false;

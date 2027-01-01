@@ -13,6 +13,24 @@ fn bool render_vulkan_prepare_ranges(
 	for (sz i = 0; i < ranges.len(); i++)
 	{
 		VulkanDrawRange range = ranges.get(i);
+		if (range.lines)
+		{
+			if (range.material != 0 || range.texture != 0 || range.text)
+			{
+				render_error_set(
+					error,
+					RenderErrorKind.UNSUPPORTED,
+					"Vulkan line range cannot use texture or material"
+				);
+				return false;
+			}
+			if (target.line_pipeline == (VkPipeline)0)
+			{
+				render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan line pipeline is unavailable");
+				return false;
+			}
+			continue;
+		}
 		bool needs_descriptor = false;
 		if (range.material != 0)
 		{
@@ -159,6 +177,11 @@ fn bool render_vulkan_submit_ranges(
 			wanted = range.text ? target.text_pipeline : target.textured_pipeline;
 			layout = state.texture_pipeline_layout;
 			bind_descriptor = true;
+		}
+		else if (range.lines)
+		{
+			wanted = target.line_pipeline;
+			layout = state.pipeline_layout;
 		}
 		else
 		{

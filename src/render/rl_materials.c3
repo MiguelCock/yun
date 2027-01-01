@@ -190,8 +190,9 @@ fn bool render_rl_draw_material(RenderRlState* state, RenderDrawCommand command,
 		materials.rounded_shader.set_value(materials.rounded_radius, &radius, rl::RLShaderUniformDataType.FLOAT);
 		materials.rounded_shader.set_value(materials.rounded_top_only, &mode, rl::RLShaderUniformDataType.FLOAT);
 		materials.rounded_shader.set_value(materials.rounded_color, &color, rl::RLShaderUniformDataType.VEC4);
-		Rect source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
-		rl::draw_texture_pro(texture, source, params.rect, { 0.0f, 0.0f }, 0.0f, command.color);
+		Rect source      = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+		RenderColor tint = render_color_with_opacity(command.color, command.opacity);
+		rl::draw_texture_pro(texture, source, params.rect, { 0.0f, 0.0f }, 0.0f, tint);
 		rl::end_shader_mode();
 	}
 	else if (slot.kind == RenderMaterialKind.INNER_SHADOW)

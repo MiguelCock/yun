@@ -108,7 +108,12 @@ fn bool render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, Rend
 				local_y + height
 			);
 			corners[3] = render_text_transform_point(origin_x, origin_y, cos_r, sin_r, local_x, local_y + height);
-			if (render_text_bbox_overlaps_clip(corners, clip))
+			Vec2[4] clipped_corners = corners;
+			for (int corner = 0; corner < 4; corner++)
+			{
+				clipped_corners[corner] = render_transform_stack_point(&list.transform_stack, corners[corner]);
+			}
+			if (render_text_bbox_overlaps_clip(clipped_corners, clip))
 			{
 				RenderTextGlyph record = {
 					.font = draw.font,

@@ -29,6 +29,7 @@ struct VulkanWindowState
 	VkFramebuffer[VULKAN_WINDOW_MAX_IMAGES] framebuffers;
 	VkRenderPass render_pass;
 	VkPipeline pipeline;
+	VkPipeline line_pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
@@ -58,6 +59,7 @@ fn void render_vulkan_window_destroy_swapchain(VulkanOffscreenState* state)
 		&window.material_inner_shadow_pipeline
 	);
 	render_vulkan_destroy_pipeline_handle(state, &window.text_pipeline);
+	render_vulkan_destroy_pipeline_handle(state, &window.line_pipeline);
 	render_vulkan_destroy_pipeline_handle(state, &window.textured_pipeline);
 	render_vulkan_destroy_pipeline_handle(state, &window.pipeline);
 	for (uint i = 0; i < window.image_count && i < VULKAN_WINDOW_MAX_IMAGES; i++)
