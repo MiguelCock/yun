@@ -315,6 +315,7 @@ fn void Panel.show(&self)
 	self.skin_edit_buf[0] = 0;
 	self.image_picker.cancel();
 	self.close_dropdown();
+	self.release_focus_scopes();
 	self.dropdown_selected = 0;
 	self.dropdown_scroll = 0;
 	self.rebuild();

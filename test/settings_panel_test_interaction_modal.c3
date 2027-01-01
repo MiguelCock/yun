@@ -283,7 +283,26 @@ fn void test_settings_focus_scopes_release_reverse_order()
 		ui::interaction_focus_set(panel_focus);
 		assert(q.image_picker.open_at((String)root));
 		q.open_theme_dropdown(&cfg);
-		q.destroy();
+		q.show_page(settings::SettingPage.APPEARANCE);
+		assert(q.dropdown_focus_capture == 0);
+		assert(q.image_picker.focus_capture == 0);
+		assert(q.focus_capture != 0);
+		assert(!q.dropdown_open);
+		assert(!q.image_picker.open);
+		assert(ui::interaction_focus_scope() == q.focus_capture);
+		assert(ui::interaction_focused() == 0);
+		q.close();
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
+
+		ui::interaction_focus_set(prior);
+		Panel r;
+		r.init(tmem);
+		r.show_page(settings::SettingPage.APPEARANCE);
+		ui::interaction_focus_set(panel_focus);
+		assert(r.image_picker.open_at((String)root));
+		r.open_theme_dropdown(&cfg);
+		r.destroy();
 		assert(ui::interaction_focus_scope() == 0);
 		assert(ui::interaction_focused() == prior);
 	};
