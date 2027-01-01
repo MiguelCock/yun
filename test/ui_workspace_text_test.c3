@@ -161,4 +161,43 @@ fn void test_workspace_ui_text_warm_fallback_dpi_and_scaled_parity()
 	render::render_workspace_end();
 	assert(render::render_workspace_diagnostics().legacy_blocks == legacy + 1);
 	unregister_workspace_text_font(custom);
+
+	RLFont padded = load_font_with_supported_glyphs("assets/fonts/JetBrainsMono-Regular.ttf", 18);
+	defer rl::unload_font(padded);
+	padded.glyph_padding = 8;
+	register_workspace_text_font(padded, "assets/fonts/JetBrainsMono-Regular.ttf", false);
+	assert(render::render_workspace_begin(black, &error));
+	legacy = render::render_workspace_diagnostics().legacy_blocks;
+	text_draw_ex(padded, "Padding", { 10.0f, 70.0f }, 18.0f, 0.0f, white);
+	render::render_workspace_end();
+	assert(render::render_workspace_diagnostics().legacy_blocks == legacy + 1);
+	prepare_workspace_text();
+	assert(render::render_workspace_font_lookup("assets/fonts/JetBrainsMono-Regular.ttf", 18) == 0);
+	assert(render::render_workspace_begin(black, &error));
+	legacy = render::render_workspace_diagnostics().legacy_blocks;
+	text_draw_ex(padded, "Padding", { 10.0f, 70.0f }, 18.0f, 0.0f, white);
+	render::render_workspace_end();
+	assert(render::render_workspace_diagnostics().legacy_blocks == legacy + 1);
+	unregister_workspace_text_font(padded);
+
+	RLFont real = load_font_with_supported_glyphs("assets/fonts/JetBrainsMono-Regular.ttf", 20);
+	defer rl::unload_font(real);
+	assert((int)real.glyph_padding == render::RENDER_TEXT_TTF_PADDING);
+	register_workspace_text_font(real, "assets/fonts/JetBrainsMono-Regular.ttf", false);
+	assert(render::render_workspace_begin(black, &error));
+	legacy = render::render_workspace_diagnostics().legacy_blocks;
+	text_draw_ex(real, "RealFace", { 10.0f, 95.0f }, 20.0f, 0.0f, white);
+	render::render_workspace_end();
+	assert(render::render_workspace_diagnostics().legacy_blocks == legacy + 1);
+	prepare_workspace_text();
+	assert(render::render_workspace_font_lookup("assets/fonts/JetBrainsMono-Regular.ttf", 20) != 0);
+	assert(render::render_workspace_begin(black, &error));
+	legacy = render::render_workspace_diagnostics().legacy_blocks;
+	text_draw_ex(real, "RealFace", { 10.0f, 95.0f }, 20.0f, 0.0f, white);
+	render::render_workspace_end();
+	assert(render::render_workspace_diagnostics().legacy_blocks == legacy);
+	register_workspace_text_font(real, "assets/fonts/JetBrainsMono-Regular.ttf", false);
+	assert(workspace_text_font_path(real).len > 0);
+	clear_workspace_text_fonts();
+	assert(workspace_text_font_path(real).len == 0);
 }

@@ -54,3 +54,12 @@ fn void render_workspace_compat_pop()
 		g_workspace_compat_scissor = false;
 	}
 }
+fn void render_workspace_rect_compat(Rect rect, RenderColor color)
+{
+	if (render_workspace_recording())
+	{
+		render_workspace_rect(rect, color);
+		return;
+	}
+	if (rl::is_window_ready()) rl::draw_rectangle_rec(rect, color);
+}

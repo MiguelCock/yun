@@ -707,7 +707,8 @@ It does not own input or rendering.
   `snapshots/<name>.semantic.json` (`ui::semantic_dump_json`) beside the
   existing visual snapshot without changing the visual snapshot schema or
   golden outputs. Scripts can assert semantics with
-  `assert semantic <key> <field> <value>` where field is one of `role`, `name`,
+  `assert semantic <key> <field> <value>` (values may be quoted with `\n`/escape
+  decoding) where field is one of `role`, `name`,
   `value`, `hint`, `focused`, `disabled`, `selected`, `editable`, `actionable`,
   `action`, `exists`, `count`, or `actionable_count` (for counts use any key,
   e.g. `-`; `exists` accepts the same on/off/true/false boolean forms everywhere).

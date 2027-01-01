@@ -26,7 +26,6 @@ struct RenderWorkspaceFontRequest
 	int pixel_size;
 	int texture_width;
 	int texture_height;
-	int glyph_padding;
 	bool active;
 }
 
@@ -82,16 +81,12 @@ fn void render_workspace_font_drop_slot(int index)
 	RenderWorkspaceFontFace* face = &g_workspace_fonts[index];
 	if (!face.active) return;
 	render_workspace_warm_remove_face(index);
-	for (int r = g_workspace_warm_count - 1; r >= 0; r--)
-	{
-		if (g_workspace_warm[r].face > index) g_workspace_warm[r].face--;
-	}
 	if (face.font != 0) (void)render_font_destroy(face.font);
 	if (face.path.len > 0) face.path.free(mem);
 	*face = { };
 }
 
-fn int render_workspace_font_pick_slot()
+fn int render_workspace_font_pick_slot_index()
 {
 	for (int i = 0; i < RENDER_WORKSPACE_MAX_FONTS; i++)
 	{
@@ -107,7 +102,6 @@ fn int render_workspace_font_pick_slot()
 			slot = i;
 		}
 	}
-	render_workspace_font_drop_slot(slot);
 	return slot;
 }
 
@@ -122,16 +116,22 @@ fn bool render_workspace_font_prewarm_ascii(RenderFont font, int pixel_size)
 	return true;
 }
 
-fn RenderFont render_workspace_font_create(String path, int pixel_size, int texture_width, int texture_height)
+fn bool render_workspace_font_source_valid(String path)
 {
-	bool has_metrics = texture_width >= RENDER_TEXT_MIN_ATLAS_PAGE_SIZE
-		&& texture_height >= RENDER_TEXT_MIN_ATLAS_PAGE_SIZE
-		&& texture_width <= RENDER_TEXT_MAX_ATLAS_PAGE_SIZE
-		&& texture_height <= RENDER_TEXT_MAX_ATLAS_PAGE_SIZE;
-	int page_width   = has_metrics ? texture_width : RENDER_WORKSPACE_DEFAULT_PAGE;
-	int page_height  = has_metrics ? texture_height : page_width;
+	if (path.len == 0) return false;
+	RenderRasterFont raster;
 	RenderError error;
-	RenderFont font = render_font_load(
+	if (!render_raster_font_load(path, false, &raster, &error)) return false;
+	RenderFontFaceMetrics face;
+	bool valid = render_font_parse_metrics(raster.data, &face);
+	render_raster_font_free(&raster);
+	return valid;
+}
+
+fn RenderFont render_workspace_font_load_configured(String path, int pixel_size, int page_width, int page_height)
+{
+	RenderError error;
+	return render_font_load(
 		{
 			.path = path,
 			.default_pixel_size = pixel_size,
@@ -143,15 +143,80 @@ fn RenderFont render_workspace_font_create(String path, int pixel_size, int text
 		},
 		&error
 	);
-	if (font == 0) return 0;
-	bool ascii_ok = render_workspace_font_prewarm_ascii(font, pixel_size);
-	int slot      = render_workspace_font_pick_slot();
+}
+
+fn void render_workspace_font_restore_slot(int slot, RenderWorkspaceFontFace* backup, int page_width, int page_height)
+{
+	RenderFont restored = render_workspace_font_load_configured(
+		backup.path,
+		backup.pixel_size,
+		page_width,
+		page_height
+	);
+	if (restored == 0 || !render_workspace_font_prewarm_ascii(restored, backup.pixel_size))
+	{
+		if (restored != 0) (void)render_font_destroy(restored);
+		if (backup.path.len > 0) backup.path.free(mem);
+		*backup = { };
+		return;
+	}
+	g_workspace_fonts[slot] = {
+		.path = backup.path,
+		.pixel_size = backup.pixel_size,
+		.font = restored,
+		.last_used = ++g_workspace_font_tick,
+		.raylib_layout = backup.raylib_layout,
+		.active = true,
+	};
+	*backup = { };
+}
+
+fn RenderFont render_workspace_font_create(String path, int pixel_size, int texture_width, int texture_height)
+{
+	if (path.len == 0 || pixel_size <= 0 || pixel_size > RENDER_TEXT_MAX_PIXEL_SIZE) return 0;
+	int existing = render_workspace_font_find(path, pixel_size);
+	if (existing >= 0) return g_workspace_fonts[existing].font;
+	if (!render_workspace_font_source_valid(path)) return 0;
+	bool has_metrics        = texture_width >= RENDER_TEXT_MIN_ATLAS_PAGE_SIZE
+		&& texture_height >= RENDER_TEXT_MIN_ATLAS_PAGE_SIZE
+		&& texture_width <= RENDER_TEXT_MAX_ATLAS_PAGE_SIZE
+		&& texture_height <= RENDER_TEXT_MAX_ATLAS_PAGE_SIZE;
+	int page_width          = has_metrics ? texture_width : RENDER_WORKSPACE_DEFAULT_PAGE;
+	int page_height         = has_metrics ? texture_height : page_width;
+	RenderCapabilities caps = render_device_info().capabilities;
+	if (caps.max_texture_size > 0
+		&& (page_width > caps.max_texture_size || page_height > caps.max_texture_size)) return 0;
+	int slot                       = render_workspace_font_pick_slot_index();
+	RenderWorkspaceFontFace backup = { };
+	int backup_page_width          = 0;
+	int backup_page_height         = 0;
+	if (g_workspace_fonts[slot].active)
+	{
+		backup = g_workspace_fonts[slot];
+		RenderFontSlot* old_slot = render_font_lookup_slot(backup.font);
+		if (old_slot != null)
+		{
+			backup_page_width = old_slot.atlas_page_size;
+			backup_page_height = old_slot.atlas_page_height;
+		}
+		(void)render_font_destroy(backup.font);
+		render_workspace_warm_remove_face(slot);
+		g_workspace_fonts[slot] = { };
+	}
+	RenderFont font = render_workspace_font_load_configured(path, pixel_size, page_width, page_height);
+	if (font == 0 || !render_workspace_font_prewarm_ascii(font, pixel_size))
+	{
+		if (font != 0) (void)render_font_destroy(font);
+		if (backup.active) render_workspace_font_restore_slot(slot, &backup, backup_page_width, backup_page_height);
+		return 0;
+	}
+	if (backup.path.len > 0) backup.path.free(mem);
 	g_workspace_fonts[slot] = {
 		.path = path.copy(mem),
 		.pixel_size = pixel_size,
 		.font = font,
 		.last_used = ++g_workspace_font_tick,
-		.raylib_layout = has_metrics && ascii_ok,
+		.raylib_layout = has_metrics,
 		.active = true,
 	};
 	return font;
@@ -183,6 +248,7 @@ fn void render_workspace_font_request(
 	int glyph_padding
 )
 {
+	if (glyph_padding != RENDER_TEXT_TTF_PADDING) return;
 	if (path.len == 0 || pixel_size <= 0 || pixel_size > RENDER_TEXT_MAX_PIXEL_SIZE) return;
 	if (render_workspace_font_find(path, pixel_size) >= 0) return;
 	for (int i = 0; i < RENDER_WORKSPACE_MAX_REQUESTS; i++)
@@ -195,17 +261,11 @@ fn void render_workspace_font_request(
 	{
 		RenderWorkspaceFontRequest* request = &g_workspace_requests[i];
 		if (request.active) continue;
-		if (glyph_padding != RENDER_TEXT_TTF_PADDING)
-		{
-			texture_width = 0;
-			texture_height = 0;
-		}
 		*request = {
 			.path = path.copy(mem),
 			.pixel_size = pixel_size,
 			.texture_width = texture_width,
 			.texture_height = texture_height,
-			.glyph_padding = glyph_padding,
 			.active = true,
 		};
 		return;
@@ -270,14 +330,15 @@ fn void render_workspace_text_queue_warm(RenderFont font, int pixel_size, String
 	{
 		RenderUtf8Step step = render_utf8_next(text, index);
 		index += (usz)(step.bytes > 0 ? step.bytes : 1);
-		if (step.codepoint > 126) render_workspace_warm_add(face, step.codepoint);
+		render_workspace_warm_add(face, step.codepoint);
 	}
 }
 
 fn bool render_workspace_text_prewarm()
 {
 	if (!render_initialized() || render_frame_active()) return false;
-	bool ok = true;
+	bool ok   = true;
+	int write = 0;
 	for (int i = 0; i < g_workspace_warm_count; i++)
 	{
 		RenderWorkspaceWarmEntry entry = g_workspace_warm[i];
@@ -286,8 +347,28 @@ fn bool render_workspace_text_prewarm()
 		if (!face.active || face.font == 0) continue;
 		RenderGlyph glyph;
 		RenderError error;
-		if (!render_font_glyph_ex(face.font, face.pixel_size, entry.codepoint, &glyph, &error)) ok = false;
+		if (!render_font_glyph_ex(face.font, face.pixel_size, entry.codepoint, &glyph, &error))
+		{
+			ok = false;
+			g_workspace_warm[write] = entry;
+			write++;
+		}
 	}
-	g_workspace_warm_count = 0;
+	g_workspace_warm_count = write;
 	return ok;
+}
+
+fn int render_workspace_font_active_count()
+{
+	int count = 0;
+	for (int i = 0; i < RENDER_WORKSPACE_MAX_FONTS; i++)
+	{
+		if (g_workspace_fonts[i].active) count++;
+	}
+	return count;
+}
+
+fn int render_workspace_font_warm_pending()
+{
+	return g_workspace_warm_count;
 }

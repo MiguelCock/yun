@@ -29,6 +29,7 @@ fn int main(String[] args)
 	rl::init_window(VISUAL_WINDOW_WIDTH, VISUAL_WINDOW_HEIGHT, "Yun");
 	defer rl::close_window();
 	defer ui::clear_font_cache();
+	defer ui::clear_workspace_text_fonts();
 	defer render::render_shutdown();
 	rl::set_target_fps(s.benchmark_uncapped ? 0 : 60);
 	rl::set_exit_key(rl::RLKeyboardKey.NONE);

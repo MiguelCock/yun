@@ -37,9 +37,9 @@ fn void test_mod_texture_exhaustion_evicts_reports_and_retries()
 		registry.apply_settings(true, true, false);
 		assert(registry.mods.len() == 1);
 
-		RenderTexture[64] held;
+		RenderTexture[render::RENDER_NULL_MAX_TEXTURES] held;
 		int held_count = 0;
-		for (int i = 0; i < 64; i++)
+		for (int i = 0; i < render::RENDER_NULL_MAX_TEXTURES; i++)
 		{
 			RenderTexture texture = render::render_texture_create(
 				{ .width = 1, .height = 1, .format = render::RenderPixelFormat.RGBA8 },
@@ -48,7 +48,7 @@ fn void test_mod_texture_exhaustion_evicts_reports_and_retries()
 			if (texture == 0) break;
 			held[held_count++] = texture;
 		}
-		assert(held_count == 64);
+		assert(held_count == render::RENDER_NULL_MAX_TEXTURES);
 
 		registry.draw(mods::ModOverlay.ABOVE);
 		assert(mods_test_helpers::notifier_count_text(&notifier, "draw ok") == 1);

@@ -164,14 +164,19 @@ Image paths are relative to the mod folder. Absolute paths, drive letters, and
 of crashing the host. Textures are cached per mod and released when the mod is
 unloaded.
 
-Texture upload is deferred so decoding and GPU resource creation stay outside
-the draw frame: the first `yun.draw.image`/`yun.draw.texture` call for an asset
-decodes and queues its pixels and returns normally, and the frame's
-`prepare_draw` step creates and uploads the `RenderTexture` before drawing
-starts. The first call therefore does not paint until the following frame. If
-decoding or texture creation/upload fails, the cached texture is marked failed;
-the next Lua access evicts it and raises `"could not load asset"`, and the
-following access retries from disk. A mod can hold up to 16 textures at once.
+Texture upload is deferred, while decoding runs synchronously on first use: the
+first `yun.draw.image`/`yun.draw.texture` call for an asset decodes it in the
+Lua `on_draw` callback, queues its RGBA pixels, and returns normally. GPU
+`RenderTexture` creation/upload happens later in the frame's `prepare_draw`
+step outside the draw frame, so the first call does not paint until the
+following frame. Missing/invalid assets and decode failures raise a Lua error
+immediately, and all decoded/prepared image buffers are released before the
+error is raised. If GPU texture creation/upload fails, the cached texture is
+marked failed; the next Lua access evicts it and raises `"could not load asset"`,
+and the following access retries from disk. A mod can hold up to 16 textures at
+once; the OpenGL compatibility renderer has a 256-slot shared texture table so
+preloaded icons and workspace font pages leave room for the full per-mod
+capacity alongside other runtime textures.
 
 Use `yun.set_overlay("below")` or `yun.set_overlay("above")` (the default) to
 choose whether the mod draws before or after the app UI. `yun.overlay()` returns

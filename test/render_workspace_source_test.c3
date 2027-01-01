@@ -8,12 +8,19 @@ fn void test_migrated_core_modules_have_no_direct_raylib_draw_calls()
 {
 	@pool()
 	{
+		assert(render_workspace_helpers::workspace_source_has_direct_raylib_draw("rl::draw_rectangle_rec(r, color);"));
+		assert(render_workspace_helpers::workspace_source_has_direct_raylib_draw("rl::@mode2d(camera) { }"));
+		assert(!render_workspace_helpers::workspace_source_has_direct_raylib_draw(
+			"render::render_workspace_rect(r, color);"
+		));
 		String[] directories = {
 			"src/canvas",
 			"src/project",
 			"src/card",
 			"src/imports",
 			"src/editor",
+			"src/mods",
+			"src/style",
 		};
 		for (usz d = 0; d < directories.len; d++)
 		{
@@ -45,22 +52,13 @@ fn void test_migrated_core_modules_have_no_direct_raylib_draw_calls()
 		}
 		String[] source_files = {
 			"src/minimap.c3",
-			"src/mods/draw.c3",
-			"src/mods/mods.c3",
-			"src/mods/runtime.c3",
 			"src/app/draw.c3",
 			"src/app/settings_fonts.c3",
-			"src/style/shapes.c3",
-			"src/style/blueprint.c3",
-			"src/style/classic.c3",
-			"src/style/paper.c3",
-			"src/style/paper_card.c3",
-			"src/style/paper_folder.c3",
-			"src/style/terminal_motifs.c3",
 		};
 		for (usz i = 0; i < source_files.len; i++)
 		{
 			String source = (String)test_support::read_file(tmem, (Path)source_files[i]);
+			if (source.len == 0) test_support::fail(string::format(tmem, "source file is empty: %s", source_files[i]));
 			if (render_workspace_helpers::workspace_source_has_direct_raylib_draw(source))
 			{
 				test_support::fail(string::format(tmem, "direct raylib draw call remains in %s", source_files[i]));

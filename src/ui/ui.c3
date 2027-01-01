@@ -203,19 +203,20 @@ fn void text_draw_ex_weight(
 		{
 			render::RenderFont render_font = render::render_workspace_font_lookup(path, pixel_size);
 			bool scaled_transform          = render::render_workspace_scaled_transform();
-			bool compatible                = render_font != 0
-				&& (!scaled_transform || (ascii_only && render::render_workspace_font_raylib_layout(
+			bool default_padding           = draw_font.glyph_padding == render::RENDER_TEXT_TTF_PADDING;
+			bool layout_ok                 = render_font != 0 && default_padding
+				&& render::render_workspace_font_raylib_layout(
 				render_font
-			)));
+			);
+			bool compatible                = layout_ok && (!scaled_transform || ascii_only);
 			if (render_font == 0)
 			{
-				int glyph_padding = draw_font.glyph_padding;
 				render::render_workspace_font_request(
 					path,
 					pixel_size,
 					draw_font.texture.width,
 					draw_font.texture.height,
-					glyph_padding
+					draw_font.glyph_padding
 				);
 			}
 			if (compatible)

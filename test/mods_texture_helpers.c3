@@ -82,3 +82,19 @@ fn void write_plain_image_mod(TempDir* dir, String image_name, int x, int y, int
 	);
 	test_support::write_mod(dir, "draw.lua", script);
 }
+fn void write_many_image_mod(TempDir* dir, int count)
+{
+	String script = string::format(
+		tmem,
+		"yun.set_overlay('above')\n"
+			"yun.on_draw(function()\n"
+			"  for i = 0, %d do\n"
+			"    local ok = pcall(function() yun.draw.image('pic' .. i .. '.bmp', 10, 10, 4, 4, 0xFFFFFFFF) end)\n"
+			"    if not ok then yun.notify('image error') end\n"
+			"  end\n"
+			"  yun.notify('draw ok')\n"
+			"end)\n",
+		(long)(count - 1)
+	);
+	test_support::write_mod(dir, "draw.lua", script);
+}

@@ -7,7 +7,8 @@ import std::math::geometry;
 import yun::image;
 import yun::render;
 
-const int MAX_RENDER_ICONS = 64;
+const int MAX_RENDER_ICONS          = 64;
+const int MAX_PENDING_ICON_DESTROYS = 1024;
 
 struct RenderIconEntry
 {
@@ -21,6 +22,8 @@ struct RenderIconEntry
 }
 
 RenderIconEntry[MAX_RENDER_ICONS] g_render_icons;
+RenderTexture[MAX_PENDING_ICON_DESTROYS] g_pending_icon_destroys;
+int g_pending_icon_destroy_count;
 ulong g_render_icon_tick;
 int g_render_icon_generation;
 
@@ -37,10 +40,35 @@ fn RenderIconEntry* render_icon_find(String group, String name)
 	return null;
 }
 
+fn void render_icon_destroy_or_defer(RenderTexture texture)
+{
+	if (texture == 0) return;
+	if (!render::render_frame_active())
+	{
+		(void)render::render_texture_destroy(texture);
+		return;
+	}
+	if (g_pending_icon_destroy_count < MAX_PENDING_ICON_DESTROYS)
+	{
+		g_pending_icon_destroys[g_pending_icon_destroy_count++] = texture;
+	}
+}
+
+fn void render_icon_cache_flush_pending()
+{
+	if (render::render_frame_active()) return;
+	for (int i = 0; i < g_pending_icon_destroy_count; i++)
+	{
+		if (g_pending_icon_destroys[i] != 0) (void)render::render_texture_destroy(g_pending_icon_destroys[i]);
+		g_pending_icon_destroys[i] = 0;
+	}
+	g_pending_icon_destroy_count = 0;
+}
+
 fn void render_icon_drop_entry(RenderIconEntry* entry)
 {
 	if (!entry.active) return;
-	if (entry.texture != 0 && !render::render_frame_active()) (void)render::render_texture_destroy(entry.texture);
+	render_icon_destroy_or_defer(entry.texture);
 	if (entry.group.len > 0) entry.group.free(mem);
 	if (entry.name.len > 0) entry.name.free(mem);
 	*entry = { };
@@ -60,6 +88,7 @@ fn void render_icon_cache_clear_group(String group)
 		if (!entry.active || entry.group.compare_to(group) != 0) continue;
 		render_icon_drop_entry(entry);
 	}
+	render_icon_cache_flush_pending();
 }
 
 fn void render_icon_cache_shutdown()
@@ -68,6 +97,7 @@ fn void render_icon_cache_shutdown()
 	{
 		if (g_render_icons[i].active) render_icon_drop_entry(&g_render_icons[i]);
 	}
+	render_icon_cache_flush_pending();
 	g_render_icon_tick = 0;
 }
 
@@ -108,6 +138,7 @@ fn bool render_icon_prepare(String group, String name)
 {
 	if (group.len == 0 || name.len == 0) return false;
 	if (!render::render_initialized() || render::render_frame_active()) return false;
+	render_icon_cache_flush_pending();
 	if (render_icon_find(group, name) != null) return true;
 	String path;
 	if (!render_icon_find_path(group, name, &path)) return false;
@@ -121,6 +152,30 @@ fn bool render_icon_prepare(String group, String name)
 	image::PreparedFrame frame = prepared;
 	defer frame.free();
 	if (frame.width <= 0 || frame.height <= 0 || frame.row_stride < (usz)frame.width * 4) return false;
+	RenderIconEntry* slot = null;
+	for (int i = 0; i < MAX_RENDER_ICONS; i++)
+	{
+		if (!g_render_icons[i].active)
+		{
+			slot = &g_render_icons[i];
+			break;
+		}
+	}
+	if (slot == null)
+	{
+		int oldest_index = 0;
+		ulong oldest     = g_render_icons[0].last_used;
+		for (int i = 1; i < MAX_RENDER_ICONS; i++)
+		{
+			if (g_render_icons[i].last_used < oldest)
+			{
+				oldest = g_render_icons[i].last_used;
+				oldest_index = i;
+			}
+		}
+		slot = &g_render_icons[oldest_index];
+		render_icon_drop_entry(slot);
+	}
 	RenderError error;
 	RenderTexture texture = render::render_texture_create(
 		{
@@ -146,30 +201,6 @@ fn bool render_icon_prepare(String group, String name)
 	{
 		(void)render::render_texture_destroy(texture);
 		return false;
-	}
-	RenderIconEntry* slot = null;
-	for (int i = 0; i < MAX_RENDER_ICONS; i++)
-	{
-		if (!g_render_icons[i].active)
-		{
-			slot = &g_render_icons[i];
-			break;
-		}
-	}
-	if (slot == null)
-	{
-		int oldest_index = 0;
-		ulong oldest     = g_render_icons[0].last_used;
-		for (int i = 1; i < MAX_RENDER_ICONS; i++)
-		{
-			if (g_render_icons[i].last_used < oldest)
-			{
-				oldest = g_render_icons[i].last_used;
-				oldest_index = i;
-			}
-		}
-		slot = &g_render_icons[oldest_index];
-		render_icon_drop_entry(slot);
 	}
 	*slot = {
 		.group = group.copy(mem),

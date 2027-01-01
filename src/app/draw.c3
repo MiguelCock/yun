@@ -135,6 +135,7 @@ fn topbar::TopBarFrame topbar_frame_for_shell(Shell* s)
 macro void @draw_frame(s)
 {
 	ui::prepare_workspace_text();
+	icons::render_icon_cache_flush_pending();
 	int icon_stamp = icons::workspace_icon_stamp();
 	if (s.project.cards_revision != s.icon_prepare_revision || icon_stamp != s.icon_prepare_stamp)
 	{

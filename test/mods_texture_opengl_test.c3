@@ -5,6 +5,7 @@ import std::core::mem;
 import std::core::mem::alloc;
 import std::math::geometry;
 import yun::mods;
+import yun::mods_test_helpers;
 import yun::mods_texture_helpers;
 import yun::notify;
 import yun::project;
@@ -93,5 +94,80 @@ fn void test_mod_texture_opengl_packed_draw_and_above_no_clear()
 		assert(render_workspace_helpers::workspace_pixel_near(above, aw, ah, 4, 4, { 255, 255, 0, 255 }, 4));
 		assert(render_workspace_helpers::workspace_pixel_near(above, aw, ah, 24, 30, { 255, 0, 0, 255 }, 4));
 		assert(render_workspace_helpers::workspace_pixel_near(above, aw, ah, 39, 30, { 0, 0, 255, 255 }, 4));
+	};
+}
+fn void test_mod_texture_opengl_capacity_with_shared_table_pressure()
+{
+	render::render_shutdown();
+	if (!render_text_helpers::display_available())
+	{
+		test_support::skip("mod texture OpenGL test requires a display");
+		return;
+	}
+	rl::set_trace_log_level(rl::RLTraceLogLevel.ERROR);
+	defer rl::set_trace_log_level(rl::RLTraceLogLevel.INFO);
+	rl::set_config_flags(rl::RLConfigFlag.WINDOW_HIDDEN);
+	rl::init_window(160, 120, "Yun Mod Texture Capacity OpenGL Test");
+	if (!rl::is_window_ready())
+	{
+		test_support::skip("mod texture OpenGL window/context is unavailable");
+		return;
+	}
+	defer rl::close_window();
+	RenderError error;
+	assert(render::render_init("opengl", true, "", false, &error));
+	defer render::render_shutdown();
+	@pool()
+	{
+		RenderTexture[RENDER_RL_MAX_TEXTURES] pressure;
+		int pressure_count = 0;
+		for (int i = 0; i < 80; i++)
+		{
+			pressure[i] = render::render_texture_create(
+				{ .width = 1, .height = 1, .format = render::RenderPixelFormat.RGBA8 },
+				&error
+			);
+			assert(pressure[i] != 0);
+			pressure_count++;
+		}
+		test_support::TempDir dir = test_support::temp_dir(tmem, "mods-texture-capacity");
+		defer test_support::temp_dir_cleanup(&dir);
+		for (int i = 0; i < 16; i++)
+		{
+			mods_texture_helpers::write_two_tone_bmp(
+				&dir,
+				string::format(tmem, ".yun/mods/pic%d.bmp", (long)i),
+				4,
+				4,
+				{ 255, 0, 0 },
+				{ 0, 0, 255 }
+			);
+		}
+		mods_texture_helpers::write_many_image_mod(&dir, 16);
+		project::Project project;
+		test_support::init_project(&project, mem, dir.path);
+		defer project.destroy();
+		notify::Notifier notifier;
+		notifier.init(tmem);
+		defer notifier.destroy();
+		bool project_open = true;
+		mods::Mods registry;
+		test_support::init_mods(&registry, &project, &notifier, &project_open);
+		defer registry.destroy();
+		registry.load_project((String)project.root);
+		registry.apply_settings(true, true, false);
+		assert(registry.mods.len() == 1);
+		registry.draw(mods::ModOverlay.ABOVE);
+		assert(registry.mods[0].textures.len() == 16);
+		assert(mods_test_helpers::notifier_count_text(&notifier, "draw ok") == 1);
+		registry.prepare_draw();
+		for (int i = 0; i < 16; i++)
+		{
+			assert(registry.mods[0].textures[i].texture != 0);
+			assert(!registry.mods[0].textures[i].failed);
+		}
+		registry.draw(mods::ModOverlay.ABOVE);
+		assert(mods_test_helpers::notifier_count_text(&notifier, "draw ok") == 2);
+		for (int i = 0; i < pressure_count; i++) assert(render::render_texture_destroy(pressure[i]));
 	};
 }

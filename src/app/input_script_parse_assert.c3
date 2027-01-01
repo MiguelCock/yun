@@ -152,26 +152,39 @@ fn String input_script_parse_assert(Allocator allocator, InputScript* script, St
 	{
 		String key;
 		String field;
-		String expected;
-		String extra;
-		if (!input_script_next_token(
-			line,
-			pos,
-			&key
-		) || !input_script_next_token(line, pos, &field) || !input_script_next_token(line, pos, &expected))
-		{
-			return "assert semantic requires a node key, field, and value";
-		}
-		if (input_script_next_token(line, pos, &extra))
+		if (!input_script_next_token(line, pos, &key) || !input_script_next_token(line, pos, &field))
 		{
 			return "assert semantic takes three arguments";
 		}
+		usz rest_start = *pos;
+		while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t')) rest_start++;
+		if (rest_start >= line.len) return "assert semantic takes three arguments";
+		String raw      = input_script_trim(line[rest_start:line.len - rest_start]);
+		String expected = "";
+		if (raw[0] == '"')
+		{
+			if (raw.len < 2 || raw[^1] != '"') return "unterminated quoted semantic value";
+			String decode_error = "";
+			if (!input_script_unescape(allocator, raw[1:raw.len - 2], &expected, &decode_error))
+			{
+				return decode_error;
+			}
+		}
+		else
+		{
+			usz end = 0;
+			while (end < raw.len && raw[end] != ' ' && raw[end] != '\t') end++;
+			expected = raw[0:end].copy(allocator);
+			String extra = raw[end:raw.len - end].trim(" \t");
+			if (extra.len > 0) return "assert semantic takes three arguments";
+		}
+		*pos = line.len;
 		InputScriptCommand assert_cmd = {
 			.kind = ASSERT_SEMANTIC,
 			.line = line_number,
 			.name = key.copy(allocator),
 			.value = field.copy(allocator),
-			.text = expected.copy(allocator),
+			.text = expected,
 		};
 		input_script_command_push(script, assert_cmd);
 	}
