@@ -875,17 +875,21 @@ without changing production skin/UI draw paths:
   intersection with explicit canonical empty fallback (`{0,0,0,0}`), sanitized
   non-positive/non-finite pushes, unbounded current clip when depth is zero,
   bounded depth (`RENDER_MAX_CLIPS` = 16), diagnostics counters, shared
-  clamp/truncate `render_clip_to_scissor`, DPI physical scaling
-  (`render_clip_to_physical`/`_xy`), and point/rect transforms (zero scale
-  components resolve to `1.0` so zero-initialized transforms are identity).
+  clamping + floor-left/top/ceil-right/bottom `render_clip_to_scissor`, pure
+  DPI physical scaling helpers (`render_clip_to_physical`/`_xy`; adapters use
+  the caller/target-pixel contract and do not convert implicitly), and
+  point/rect transforms (zero scale components resolve to `1.0`; negative
+  scales are applied; zero-initialized transforms are identity).
   Draw-list clip commands, `interaction_push_clip`/`interaction_pop_clip`/
   `interaction_clip`/frame peak snapshots, and both real adapters use the same
   stack and scissor conversion. `src/ui/layout_box.c3`'s #677
   `clip_draw_push`/`clip_draw_pop` wrapper now delegates intersection,
   current, empty-fallback, and reset semantics to `yun::render::RenderClipStack`
-  while retaining its bounded 8-entry draw cap/overflow accounting and raylib
-  scissor application; the interaction hit-test stack uses a separate
-  `RenderClipStack` instance with the same shared rules. `CLIP_DRAW_MAX` is
+  while retaining its bounded 8-entry draw cap/overflow accounting. Its raylib
+  `begin_scissor_mode` application also routes through the shared
+  `render_clip_to_scissor` clamping/empty conversion (using window width/height
+  and `(0,0,0,0)` for empty/out-of-window clips); the interaction hit-test
+  stack uses a separate `RenderClipStack` instance with the same shared rules. `CLIP_DRAW_MAX` is
   limited in the wrapper to preserve #677 behavior, and `render_clip_stack_push`
   remains the single intersection/empty-fallback implementation.
   `render_draw_list_clip_diagnostics` exposes depth/current/empty/counters, and
@@ -902,15 +906,27 @@ without changing production skin/UI draw paths:
   normalized `color`) and `render_material_set_float` (`radius`, `fade`,
   `clip_mode`/`top_only`, `translation_x/y`, `scale_x/y`, `rotation_radians`)
   APIs validate finite values, kinds, clip modes, and handles; negative/NaN
-  values return `INVALID_ARGUMENT`, unknown/future kinds and nonzero material
-  rotation transforms return `UNSUPPORTED`, and zero-color rounded materials
-  default to opaque white. Frame-active create/destroy/update return/refuse
-  consistently (`FRAME_ACTIVE`), stale/foreign/wrong-kind handles return
+  rect/radius/fade components return `INVALID_ARGUMENT`, unknown/future kinds
+  and nonzero material rotation transforms return `UNSUPPORTED`, and
+  rounded materials created with all-zero color use the zero-form default of
+  opaque white only at creation; an explicit transparent-black `color` passed
+  through `set_params` or `set_vec4("color", ...)` is preserved and renders
+  transparent.
+  Frame-active create/update (`set_params`/`set_vec4`/`set_float`) return
+  `FRAME_ACTIVE` errors; frame-active `render_material_destroy` returns `false`
+  without an error out-parameter. Stale/foreign/wrong-kind handles return
   `INVALID_HANDLE`, and table exhaustion returns `LIMIT`. Material transforms
-  support translation and scale as effective axis-aligned rect/radius scaling
-  (rotation is explicit unsupported); `render_material_diagnostics` reports
+  accept translation and scale (including negative scale components, which are
+  applied through `render_transform_rect`; zero scale components normalize to
+  `1.0`), producing an effective axis-aligned rect with radius and inner-shadow
+  `fade` scaled by `min(|scale_x|, |scale_y|)`; nonzero rotation is explicitly
+  unsupported. `render_material_diagnostics` reports
   active/capacity/created/destroyed/updates/draws and compatibility shader
-  loads/failures. `render_draw_list_material`,
+  loads/failures; `draws` counts material commands rasterized in successfully
+  completed frames (positive effective rect intersecting the active clip and
+  target bounds, after validation/preparation and frame submission succeed) so
+  NULL_TEST, OpenGL, and Vulkan agree for clipped/zero-size/failed draws.
+  `render_draw_list_material`,
   `render_draw_list_material_texture`, and `render_draw_list_material_rect`
   record `RenderDrawCommandKind.MATERIAL` commands; rounded clip requires a
   sampled, uploaded texture, while inner shadow takes no texture.
@@ -958,8 +974,17 @@ without changing production skin/UI draw paths:
 
 Coverage lives in `test/render_clip_test.c3`, `test/render_clip_ui_test.c3`,
 `test/render_material_test.c3`, `test/render_material_vulkan_test.c3`,
-`test/render_material_opengl_test.c3`, and the shared helper
-`test/render_material_helpers.c3`.
+`test/render_material_vulkan_extra_test.c3`,
+`test/render_material_opengl_test.c3`,
+`test/render_material_opengl_extra_test.c3`,
+`test/render_material_diagnostics_test.c3`, and the shared helper
+`test/render_material_helpers.c3`. Material tests cover explicit transparent
+black defaults/updates and rendered alpha, translation/scale rect/radius/fade
+transforms, textured gradient/UV orientation with tint/material-color
+multiplication, inner-shadow top/bottom clip modes, OpenGL clip modes and
+inner-shadow scissor clipping, caller-converted DPI/physical clip contract, and
+cross-backend diagnostics parity for valid, clipped, zero-size, and failed
+draws.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
@@ -1091,7 +1116,7 @@ void render_draw_list_begin(RenderDrawList* list, RenderPipeline pipeline, Rende
 void render_draw_list_submit(RenderDrawList* list);
 ```
 
-### Text/font atlas and images (M2b text landed in #691; materials/UI migration planned)
+### Text/font atlas and images (M2b text landed in #691; M2c materials landed in #692; UI migration planned)
 
 ```c3
 struct RenderFontDesc
@@ -1229,13 +1254,23 @@ Transforms, clips, and vertices use `std::math` types (`Vec2`/`Vec3`/`Vec4`,
 parallel geometry types. The shared clip stack is used by draw lists, the
 interaction hit-testing stack, and both adapters: screen-space rects intersect
 in logical coordinates, world-space clips are transformed through the shared
-`RenderTransform` math, and DPI scaling is represented by `render_clip_to_physical`
-before shared scissor conversion. Materials carry typed parameter blocks;
+`RenderTransform` math. Draw-list geometry and clip-stack rectangles are in
+caller/target pixels: adapters pass the current clip through the shared
+`render_clip_to_scissor` clipping conversion against target pixel dimensions
+and do not implicitly apply DPI scaling. When callers author logical UI
+coordinates at a non-1 DPI scale, convert clip rectangles with the pure
+`render_clip_to_physical`/`render_clip_to_physical_xy` helpers (and scale
+geometry) before recording/submitting; this explicit target-pixel contract is
+covered by clip helper tests. `render_clip_to_scissor` clamps to target bounds
+and uses floor for left/top plus ceil for right/bottom so fractional clips
+conservatively cover partially covered edge pixels consistently across render
+adapters and UI draw clipping. Materials carry typed parameter blocks;
 Vulkan uses offline SPIR-V with fragment push constants, OpenGL uses the
 compatibility GLSL shaders, and `NULL_TEST` records deterministic material and
 clip diagnostics. The built-ins port the existing skin shader effects
-(`skin::draw_screen` rounded clip and inner shadow) into the render boundary,
-while production skin drawing stays unchanged until M3. Material rotation
+(`skin::draw_screen` rounded clip and `skin::draw_world_inner_shadow` inner
+shadow from `src/skin/lifecycle.c3`/`src/skin/draw.c3`) into the render
+boundary, while production skin drawing stays unchanged until M3. Material rotation
 transforms are explicitly unsupported (translation/scale are supported);
 blur/glass/offscreen scenes are deferred to #629.
 
@@ -1374,9 +1409,11 @@ implementation for a bounded scene, and records what is missing before parity:
   extensions, not the production API. Rounded rectangles are drawn as plain
   rectangles (no SDF/analytic AA), lines have no caps/joins, and each command
   creates a vertex buffer (no batching/instancing, uniforms, or material blocks).
-  Clip/scissor conversion matches production Vulkan's non-negative floor
-  boundaries and zero/non-positive line/`RECT_LINES` thickness is skipped (tests
-  cover fractional clips and zero-thickness lines).
+  Clip/scissor conversion used the then-current non-negative truncation
+  boundaries of production Vulkan (the shared render conversion now floors
+  left/top and ceils right/bottom for fractional coverage), and
+  zero/non-positive line/`RECT_LINES` thickness is skipped (tests cover
+  fractional clips and zero-thickness lines).
 - **Resources:** public buffer and sampler resources return `UNSUPPORTED`
   (capability bits not advertised); textures reject mip levels > 1; render
   targets support RGBA8 color with no depth attachment, no MSAA, no

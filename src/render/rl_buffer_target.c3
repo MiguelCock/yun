@@ -265,6 +265,8 @@ fn bool render_rl_begin_frame_target(void* ctx, RenderTarget target, RenderColor
 	state.in_frame = true;
 	state.active_target = target;
 	state.in_texture_mode = true;
+	state.submit_failed = false;
+	state.pending_material_draws = 0;
 	rl::begin_texture_mode(state.resources.targets[index].target);
 	rl::clear_background(clear);
 	state.resources.targets[index].frames++;

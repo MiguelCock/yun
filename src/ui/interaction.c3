@@ -20,7 +20,6 @@ enum InteractionLayer : uint
 }
 
 const int INTERACTION_BUTTON_COUNT            = 3;
-const int INTERACTION_MAX_CLIPS               = 16;
 const int INTERACTION_MAX_LAYERS              = 32;
 const int INTERACTION_MAX_FOCUS               = 128;
 const int INTERACTION_MAX_SCOPES              = 32;

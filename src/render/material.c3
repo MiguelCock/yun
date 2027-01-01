@@ -96,10 +96,6 @@ fn bool render_material_params_normalize(RenderMaterialKind kind, RenderMaterial
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "material rotation transforms are not supported");
 		return false;
 	}
-	if (kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP && render_material_color_is_zero(p.color))
-	{
-		p.color = { (char)255, (char)255, (char)255, (char)255 };
-	}
 	*params = p;
 	return true;
 }
@@ -111,8 +107,29 @@ fn RenderMaterialParams render_material_effective_params(RenderMaterialParams pa
 	float min_scale                = math::min(math::abs(scale[0]), math::abs(scale[1]));
 	effective.rect = render_transform_rect(params.rect, params.transform);
 	effective.radius = params.radius * min_scale;
+	effective.fade = params.fade * min_scale;
 	effective.transform = render_transform_identity();
 	return effective;
+}
+
+fn bool render_material_rect_visible(
+	RenderMaterialParams params,
+	Rect clip,
+	int target_width,
+	int target_height,
+	bool has_target_bounds
+)
+{
+	if (params.rect.width <= 0.0f || params.rect.height <= 0.0f) return false;
+	Rect visible = render_clip_intersection(params.rect, clip);
+	if (render_clip_rect_is_empty(visible)) return false;
+	if (has_target_bounds)
+	{
+		Rect target = { .x = 0.0f, .y = 0.0f, .width = (float)target_width, .height = (float)target_height };
+		visible = render_clip_intersection(visible, target);
+		if (render_clip_rect_is_empty(visible)) return false;
+	}
+	return true;
 }
 
 fn void render_material_color_floats(RenderMaterialParams params, float[4]* out)
@@ -153,6 +170,10 @@ fn RenderMaterial render_material_create(RenderMaterialDesc desc, RenderError* e
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "materials are not supported by this backend");
 		return 0;
+	}
+	if (desc.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP && render_material_color_is_zero(desc.params.color))
+	{
+		desc.params.color = { (char)255, (char)255, (char)255, (char)255 };
 	}
 	if (!render_material_params_normalize(desc.kind, &desc.params, error)) return 0;
 	return g_render.backend.material_create(g_render.backend.ctx, desc, error);

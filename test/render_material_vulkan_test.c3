@@ -426,6 +426,7 @@ fn void test_render_material_vulkan_target_resize_and_handles()
 		{
 			.rect = { .x = 4.0f, .y = 4.0f, .width = 24.0f, .height = 24.0f },
 			.radius = 6.0f,
+			.color = { (char)255, (char)255, (char)255, (char)255 },
 		},
 		&error
 	));

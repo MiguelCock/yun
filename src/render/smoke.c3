@@ -90,7 +90,13 @@ fn int render_smoke_offscreen_main()
 	return 0;
 }
 
-fn void render_smoke_window_scene(RenderDrawList* list, RenderFont font, int width, int height)
+fn void render_smoke_window_scene(
+	RenderDrawList* list,
+	RenderFont font,
+	RenderMaterial shadow_material,
+	int width,
+	int height
+)
 {
 	float w              = (float)width;
 	float h              = (float)height;
@@ -112,6 +118,7 @@ fn void render_smoke_window_scene(RenderDrawList* list, RenderFont font, int wid
 		{ 255, 255, 0, 255 }
 	);
 	render_draw_text(list, font, 16, "yun", w * 0.5f, h * 0.4f, { 255, 255, 255, 255 });
+	render_draw_list_material_rect(list, shadow_material, { 255, 255, 255, 255 });
 	render_draw_list_end(list);
 }
 
@@ -221,10 +228,24 @@ fn bool render_smoke_verify_offscreen_scene(RenderError* error)
 	defer render_font_destroy(font);
 	RenderGlyph glyph;
 	if (!render_font_glyph_ex(font, 16, 'y', &glyph, error)) return false;
+	RenderMaterial shadow_material = render_material_create(
+		{
+			.kind = RenderMaterialKind.INNER_SHADOW,
+			.params = {
+				.rect = { .x = 200.0f, .y = 10.0f, .width = 80.0f, .height = 40.0f },
+				.radius = 8.0f,
+				.color = { 0, 0, 0, (char)180 },
+				.fade = 16.0f,
+			},
+		},
+		error
+	);
+	if (shadow_material == 0) return false;
+	defer render_material_destroy(shadow_material);
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
-	render_smoke_window_scene(&list, font, 320, 240);
+	render_smoke_window_scene(&list, font, shadow_material, 320, 240);
 	if (!render_begin_frame(
 		{ 10, 20, 30, 255 },
 		error
@@ -282,6 +303,24 @@ fn int render_smoke_windowed_main()
 		io::printfn("render smoke: error: %s", error.message);
 		return 1;
 	}
+	RenderMaterial shadow_material = render_material_create(
+		{
+			.kind = RenderMaterialKind.INNER_SHADOW,
+			.params = {
+				.rect = { .x = 200.0f, .y = 10.0f, .width = 80.0f, .height = 40.0f },
+				.radius = 8.0f,
+				.color = { 0, 0, 0, (char)180 },
+				.fade = 16.0f,
+			},
+		},
+		&error
+	);
+	if (shadow_material == 0)
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
+	defer render_material_destroy(shadow_material);
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
@@ -315,7 +354,7 @@ fn int render_smoke_windowed_main()
 			return 1;
 		}
 		RenderPresentationInfo current = render_presentation_info();
-		render_smoke_window_scene(&list, font, current.width, current.height);
+		render_smoke_window_scene(&list, font, shadow_material, current.width, current.height);
 		if (!render_begin_frame({ 10, 20, 30, 255 }, &error) || !render_submit_draw_list(&list, &error))
 		{
 			io::printfn("render smoke: error: %s", error.message);

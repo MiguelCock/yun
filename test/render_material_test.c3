@@ -61,7 +61,7 @@ fn void test_render_material_null_lifecycle_handles_params_and_limits()
 	assert(render_material_effective(rounded, &effective, &error));
 	assert(effective.rect.x == 23.0f && effective.rect.y == 22.0f && effective.rect.width == 80.0f
 		&& effective.rect.height == 40.0f);
-	assert(effective.radius == 15.0f && effective.transform.scale[0] == 1.0f);
+	assert(effective.radius == 15.0f && effective.fade == 18.0f && effective.transform.scale[0] == 1.0f);
 
 	assert(!render_material_set_vec4(rounded, "bogus", { 0.0f, 0.0f, 0.0f, 0.0f }, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
@@ -152,13 +152,40 @@ fn void test_render_material_null_lifecycle_handles_params_and_limits()
 	RenderMaterial replacement = render_material_create({ .kind = RenderMaterialKind.ROUNDED_SURFACE_CLIP }, &error);
 	assert(replacement != 0 && replacement != rounded);
 
+	assert(render_material_set_vec4(replacement, "color", { 0.0f, 0.0f, 0.0f, 0.0f }, &error));
+	assert(render_material_get_params(replacement, &got, &error));
+	assert(got.color[0] == 0 && got.color[1] == 0 && got.color[2] == 0 && got.color[3] == 0);
+	RenderMaterial zero_init_rounded = render_material_create(
+		{
+			.kind = RenderMaterialKind.ROUNDED_SURFACE_CLIP,
+			.params = { .color = { (char)0, (char)0, (char)0, (char)0 } },
+		},
+		&error
+	);
+	assert(zero_init_rounded != 0);
+	RenderMaterialParams transparent_params;
+	assert(render_material_get_params(zero_init_rounded, &transparent_params, &error));
+	assert(transparent_params.color[0] == (char)255 && transparent_params.color[3] == (char)255);
+	RenderMaterialParams clear_params = params;
+	clear_params.color = { (char)0, (char)0, (char)0, (char)0 };
+	assert(render_material_set_params(replacement, clear_params, &error));
+	assert(render_material_get_params(replacement, &transparent_params, &error));
+	assert(render_material_color_is_zero(transparent_params.color));
+	assert(render_material_set_vec4(replacement, "color", { 0.0f, 0.0f, 0.0f, 0.0f }, &error));
+	assert(render_material_get_params(replacement, &transparent_params, &error));
+	assert(render_material_color_is_zero(transparent_params.color));
 	assert(render_begin_frame({ 0, 0, 0, 255 }, &error));
 	assert(render_material_create({ .kind = RenderMaterialKind.INNER_SHADOW }, &error) == 0);
 	assert(error.kind == RenderErrorKind.FRAME_ACTIVE);
 	assert(!render_material_destroy(replacement));
 	assert(!render_material_set_float(replacement, "radius", 1.0f, &error));
 	assert(error.kind == RenderErrorKind.FRAME_ACTIVE);
+	assert(!render_material_set_params(replacement, params, &error));
+	assert(error.kind == RenderErrorKind.FRAME_ACTIVE);
+	assert(!render_material_set_vec4(replacement, "rect", { 1.0f, 2.0f, 3.0f, 4.0f }, &error));
+	assert(error.kind == RenderErrorKind.FRAME_ACTIVE);
 	assert(render_end_frame(&error));
+	assert(render_material_destroy(zero_init_rounded));
 	assert(render_material_destroy(replacement));
 	RenderMaterialDiagnostics final = render_material_diagnostics();
 	assert(final.active == 0 && final.created == final.destroyed);

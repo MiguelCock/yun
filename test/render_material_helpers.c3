@@ -71,3 +71,124 @@ fn int pixel_alpha(char[] pixels, int width, int x, int y)
 	usz index = ((usz)y * (usz)width + (usz)x) * 4;
 	return (int)pixels[index + 3] & 0xFF;
 }
+fn void material_diagnostics_begin(bool use_target, render::RenderTarget target, RenderColor clear)
+{
+	render::RenderError error;
+	if (use_target)
+	{
+		assert(render::render_begin_frame_target(target, clear, &error));
+	}
+	else
+	{
+		assert(render::render_begin_frame(clear, &error));
+	}
+}
+
+fn void material_diagnostics_end()
+{
+	render::RenderError error;
+	assert(render::render_end_frame(&error));
+}
+
+fn void material_diagnostics_scenario(bool use_target, render::RenderTarget target)
+{
+	RenderError error;
+	RenderTexture texture = create_solid_texture(4, 4, { (char)255, (char)0, (char)0, (char)255 }, &error);
+	assert(texture != 0);
+	RenderColor white = { (char)255, (char)255, (char)255, (char)255 };
+	RenderColor clear = { 0, 0, 0, (char)255 };
+	RenderMaterial rounded = render::render_material_create(
+		{
+			.kind = render::RenderMaterialKind.ROUNDED_SURFACE_CLIP,
+			.params = {
+				.rect = { .x = 4.0f, .y = 4.0f, .width = 4.0f, .height = 4.0f },
+				.radius = 0.0f,
+			},
+		},
+		&error
+	);
+	RenderMaterial shadow = render::render_material_create(
+		{
+			.kind = render::RenderMaterialKind.INNER_SHADOW,
+			.params = {
+				.rect = { .x = 4.0f, .y = 4.0f, .width = 4.0f, .height = 4.0f },
+				.radius = 0.0f,
+				.color = { 0, 0, 0, (char)255 },
+				.fade = 4.0f,
+			},
+		},
+		&error
+	);
+	assert(rounded != 0 && shadow != 0);
+	RenderDrawList list;
+	render::render_draw_list_init(&list, mem);
+	defer render::render_draw_list_destroy(&list);
+	assert(render::render_material_diagnostics().draws == 0);
+
+	material_diagnostics_begin(use_target, target, clear);
+	render::render_draw_list_begin(&list, 0, 0);
+	render::render_draw_list_material_texture(&list, rounded, texture, white);
+	render::render_draw_list_end(&list);
+	assert(render::render_submit_draw_list(&list, &error));
+	material_diagnostics_end();
+	assert(render::render_material_diagnostics().draws == 1);
+
+	material_diagnostics_begin(use_target, target, clear);
+	render::render_draw_list_begin(&list, 0, 0);
+	assert(render::render_draw_list_push_clip(&list, { .x = 100.0f, .y = 100.0f, .width = 10.0f, .height = 10.0f }));
+	render::render_draw_list_material_texture(&list, rounded, texture, white);
+	assert(render::render_draw_list_pop_clip(&list));
+	render::render_draw_list_end(&list);
+	assert(render::render_submit_draw_list(&list, &error));
+	material_diagnostics_end();
+	assert(render::render_material_diagnostics().draws == 1);
+
+	assert(render::render_material_set_params(
+		shadow,
+		{
+			.rect = { .x = 4.0f, .y = 4.0f, .width = 0.0f, .height = 4.0f },
+			.radius = 0.0f,
+			.color = { 0, 0, 0, (char)255 },
+			.fade = 4.0f,
+		},
+		&error
+	));
+	material_diagnostics_begin(use_target, target, clear);
+	render::render_draw_list_begin(&list, 0, 0);
+	render::render_draw_list_material_rect(&list, shadow, white);
+	render::render_draw_list_end(&list);
+	assert(render::render_submit_draw_list(&list, &error));
+	material_diagnostics_end();
+	assert(render::render_material_diagnostics().draws == 1);
+
+	material_diagnostics_begin(use_target, target, clear);
+	render::render_draw_list_begin(&list, 0, 0);
+	render::render_draw_list_material_rect(&list, rounded, white);
+	render::render_draw_list_end(&list);
+	assert(!render::render_submit_draw_list(&list, &error));
+	assert(error.kind == render::RenderErrorKind.INVALID_ARGUMENT);
+	material_diagnostics_end();
+	assert(render::render_material_diagnostics().draws == 1);
+
+	assert(render::render_material_set_params(
+		shadow,
+		{
+			.rect = { .x = 4.0f, .y = 4.0f, .width = 4.0f, .height = 4.0f },
+			.radius = 0.0f,
+			.color = { 0, 0, 0, (char)255 },
+			.fade = 4.0f,
+		},
+		&error
+	));
+	material_diagnostics_begin(use_target, target, clear);
+	render::render_draw_list_begin(&list, 0, 0);
+	render::render_draw_list_material_rect(&list, shadow, white);
+	render::render_draw_list_end(&list);
+	assert(render::render_submit_draw_list(&list, &error));
+	material_diagnostics_end();
+	assert(render::render_material_diagnostics().draws == 2);
+
+	assert(render::render_material_destroy(rounded));
+	assert(render::render_material_destroy(shadow));
+	assert(render::render_texture_destroy(texture));
+}

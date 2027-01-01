@@ -1,6 +1,7 @@
 module yun::render;
 
 import std::collections::list;
+import std::math::geometry;
 
 struct RenderNullState
 {
@@ -20,6 +21,7 @@ struct RenderNullState
 	ulong text_glyphs_submitted;
 	RenderClipDiagnostics clip_diagnostics;
 	RenderClipStack clip_stack;
+	ulong pending_material_draws;
 }
 
 RenderNullState g_null;
@@ -84,6 +86,7 @@ fn bool render_null_begin_frame(void* ctx, RenderColor clear, RenderError* error
 	state.clear_color = clear;
 	state.in_frame = true;
 	state.active_target = 0;
+	state.pending_material_draws = 0;
 	return true;
 }
 
@@ -168,10 +171,19 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	}
 	render_clip_diagnostics_fill(&list.clip_stack, &list.clip_diagnostics, &state.clip_diagnostics);
 	render_clip_stack_reset(&state.clip_stack);
+	bool has_target_bounds = state.target_width > 0 && state.target_height > 0;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
-		if (command.kind == RenderDrawCommandKind.TEXT)
+		if (command.kind == RenderDrawCommandKind.CLIP_PUSH)
+		{
+			(void)render_clip_stack_push(&state.clip_stack, command.rect);
+		}
+		else if (command.kind == RenderDrawCommandKind.CLIP_POP)
+		{
+			(void)render_clip_stack_pop(&state.clip_stack);
+		}
+		else if (command.kind == RenderDrawCommandKind.TEXT)
 		{
 			command.text_start += glyph_base;
 			state.text_commands++;
@@ -179,7 +191,24 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 		}
 		else if (command.kind == RenderDrawCommandKind.MATERIAL)
 		{
-			state.resources.material_draws++;
+			uint material_index;
+			if (render_null_lookup_material(&state.resources, command.material, &material_index))
+			{
+				RenderMaterialParams params = render_material_effective_params(
+					state.resources.materials[material_index].params
+				);
+				Rect clip = render_clip_stack_current(&state.clip_stack);
+				if (render_material_rect_visible(
+					params,
+					clip,
+					state.target_width,
+					state.target_height,
+					has_target_bounds
+				))
+				{
+					state.pending_material_draws++;
+				}
+			}
 		}
 		state.commands.push(command);
 	}
@@ -191,6 +220,8 @@ fn bool render_null_end_frame(void* ctx, RenderError* error)
 	RenderNullState* state = (RenderNullState*)ctx;
 	render_error_clear(error);
 	render_null_finish_target_frame(state);
+	state.resources.material_draws += state.pending_material_draws;
+	state.pending_material_draws = 0;
 	state.in_frame = false;
 	state.active_target = 0;
 	if (state.windowed) state.frames_presented++;

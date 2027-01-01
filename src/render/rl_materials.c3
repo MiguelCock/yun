@@ -156,7 +156,15 @@ fn bool render_rl_draw_material(RenderRlState* state, RenderDrawCommand command,
 	}
 	RenderRlMaterialSlot slot   = state.resources.materials[material_index];
 	RenderMaterialParams params = render_material_effective_params(slot.params);
-	if (params.rect.width <= 0.0f || params.rect.height <= 0.0f) return true;
+	Rect clip                   = render_clip_stack_current(&state.clip_stack);
+	bool has_target_bounds      = state.target_width > 0 && state.target_height > 0;
+	if (!render_material_rect_visible(
+		params,
+		clip,
+		state.target_width,
+		state.target_height,
+		has_target_bounds
+	)) return true;
 	float[4] rect = { params.rect.x, params.rect.y, params.rect.width, params.rect.height };
 	float[4] color;
 	render_material_color_floats(params, &color);
@@ -205,7 +213,7 @@ fn bool render_rl_draw_material(RenderRlState* state, RenderDrawCommand command,
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "OpenGL material kind is unsupported");
 		return false;
 	}
-	state.resources.material_draws++;
+	state.pending_material_draws++;
 	return true;
 }
 

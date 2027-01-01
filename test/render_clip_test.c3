@@ -120,6 +120,10 @@ fn void test_render_clip_scissor_dpi_and_transform_parity()
 	assert(scissor.x == 0 && scissor.y == 0 && scissor.width == 15 && scissor.height == 13);
 	assert(render_clip_to_scissor({ .x = 0.5f, .y = 0.5f, .width = 10.5f, .height = 5.5f }, 100, 80, &scissor));
 	assert(scissor.x == 0 && scissor.y == 0 && scissor.width == 11 && scissor.height == 6);
+	assert(render_clip_to_scissor({ .x = 1.2f, .y = 1.2f, .width = 3.1f, .height = 2.1f }, 100, 80, &scissor));
+	assert(scissor.x == 1 && scissor.y == 1 && scissor.width == 4 && scissor.height == 3);
+	assert(render_clip_to_scissor({ .x = 0.0f, .y = 0.0f, .width = 10.2f, .height = 10.2f }, 10, 10, &scissor));
+	assert(scissor.x == 0 && scissor.y == 0 && scissor.width == 10 && scissor.height == 10);
 	assert(!render_clip_to_scissor({ .x = 100.0f, .y = 0.0f, .width = 10.0f, .height = 10.0f }, 100, 80, &scissor));
 	assert(!render_clip_to_scissor(render_clip_empty(), 100, 80, &scissor));
 	assert(!render_clip_to_scissor({ .x = 0.0f, .y = 0.0f, .width = 10.0f, .height = 10.0f }, 0, 80, &scissor));
@@ -129,7 +133,7 @@ fn void test_render_clip_scissor_dpi_and_transform_parity()
 	Rect physical = render_clip_to_physical(logical, 1.25f);
 	assert(physical.x == 12.5f && physical.y == 25.0f && physical.width == 50.0f && physical.height == 37.5f);
 	assert(render_clip_to_scissor(physical, 100, 100, &scissor));
-	assert(scissor.x == 12 && scissor.y == 25 && scissor.width == 50 && scissor.height == 37);
+	assert(scissor.x == 12 && scissor.y == 25 && scissor.width == 51 && scissor.height == 38);
 	Rect nonuniform = render_clip_to_physical_xy(logical, 2.0f, 0.5f);
 	assert(nonuniform.x == 20.0f && nonuniform.y == 10.0f && nonuniform.width == 80.0f && nonuniform.height == 15.0f);
 	assert(render_clip_rects_equal(render_clip_to_physical(logical, 0.0f), render_clip_empty()));

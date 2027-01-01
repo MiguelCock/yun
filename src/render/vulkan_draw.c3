@@ -30,6 +30,7 @@ struct VulkanFrameResources
 {
 	VkBuffer vertex_buffer;
 	VkDeviceMemory vertex_memory;
+	ulong material_draws;
 }
 
 fn bool render_vulkan_record_frame(
@@ -143,6 +144,10 @@ fn bool render_vulkan_record_frame(
 			}
 			VulkanMaterialSlot slot     = state.resources.materials[material_index];
 			RenderMaterialParams params = render_material_effective_params(slot.params);
+			if (!render_material_rect_visible(params, current_clip, target.width, target.height, true))
+			{
+				continue;
+			}
 			range_material = command.material;
 			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
 			{
@@ -194,7 +199,7 @@ fn bool render_vulkan_record_frame(
 		}
 		uint vertex_count = (uint)vertices.len() - first_vertex;
 		if (vertex_count == 0) continue;
-		if (command.kind == RenderDrawCommandKind.MATERIAL) state.resources.material_draws++;
+		if (command.kind == RenderDrawCommandKind.MATERIAL) resources.material_draws++;
 		if (range_texture != 0 && ranges.len() > 0)
 		{
 			sz last_index         = ranges.len() - 1;
@@ -437,6 +442,7 @@ fn bool render_vulkan_render_target_frame(
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan render target frame submission failed");
 		return false;
 	}
+	state.resources.material_draws += resources.material_draws;
 	slot.has_frame = true;
 	slot.frames++;
 	slot.layout = VkImageLayout.TRANSFER_SRC_OPTIMAL;

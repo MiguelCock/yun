@@ -338,12 +338,13 @@ through generic widgets.
   scrollbar drawing.
 - `clip_draw_push`/`clip_draw_pop` maintain a bounded 8-entry nested draw
   scissor wrapper around the shared `yun::render` `RenderClipStack` (#692):
-  pushes/intersections, canonical empty fallback, current clip, and reset
-  delegate to `render_clip_stack_*` so draw and interaction/hit-test clips
-  share one semantic source of truth, while the draw wrapper retains its
-  `CLIP_DRAW_MAX` = 8 cap and overflow depth accounting so paired pops stay
-  balanced and #677 tests remain stable. Each effective push reapplies the
-  scissor, pop restores the previous clip or ends the scissor, and
+  pushes/intersections, canonical empty fallback, current clip, reset, and
+  raylib scissor conversion (`render_clip_to_scissor` clamping/empty handling)
+  delegate to `yun::render` so draw and interaction/hit-test clips share one
+  semantic source of truth, while the draw wrapper retains its `CLIP_DRAW_MAX`
+  = 8 cap and overflow depth accounting so paired pops stay balanced and #677
+  tests remain stable. Each effective push reapplies the scissor, pop restores
+  the previous clip or ends the scissor, and
   `clip_draw_reset` (called by `ui::reset`/`test_support::reset_ui`) ends an
   active scissor and clears the stack. It guards raylib scissor calls when no
   window exists for tests. `clip_draw_depth` includes overflow and

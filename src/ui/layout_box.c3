@@ -74,7 +74,14 @@ int g_clip_draw_overflow;
 
 fn void clip_draw_apply(Rect r)
 {
-	if (rl::is_window_ready()) rl::begin_scissor_mode((int)r.x, (int)r.y, (int)r.width, (int)r.height);
+	if (!rl::is_window_ready()) return;
+	render::RenderClipScissor scissor;
+	if (!render::render_clip_to_scissor(r, rl::get_screen_width(), rl::get_screen_height(), &scissor))
+	{
+		rl::begin_scissor_mode(0, 0, 0, 0);
+		return;
+	}
+	rl::begin_scissor_mode(scissor.x, scissor.y, scissor.width, scissor.height);
 }
 
 fn void clip_draw_push(Rect r)

@@ -205,10 +205,10 @@ fn bool render_clip_to_scissor(Rect clip, int target_width, int target_height, R
 	float right  = math::min(clip.x + clip.width, (float)target_width);
 	float bottom = math::min(clip.y + clip.height, (float)target_height);
 	if (right <= left || bottom <= top) return false;
-	int x0 = (int)left;
-	int y0 = (int)top;
-	int x1 = (int)right;
-	int y1 = (int)bottom;
+	int x0 = (int)math::floor(left);
+	int y0 = (int)math::floor(top);
+	int x1 = (int)math::ceil(right);
+	int y1 = (int)math::ceil(bottom);
 	if (x1 <= x0 || y1 <= y0) return false;
 	*out = {
 		.x = x0,

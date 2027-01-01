@@ -12,6 +12,8 @@ struct RenderRlState
 	int target_height;
 	bool in_frame;
 	bool in_texture_mode;
+	bool submit_failed;
+	ulong pending_material_draws;
 	RenderTarget active_target;
 	RenderRlResources resources;
 	RenderRlMaterials materials;
@@ -133,17 +135,27 @@ fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
 	state.in_frame = true;
 	state.active_target = 0;
 	state.in_texture_mode = false;
+	state.submit_failed = false;
+	state.pending_material_draws = 0;
 	rl::clear_background(clear);
 	return true;
+}
+
+fn bool render_rl_submit_fail(RenderRlState* state)
+{
+	state.submit_failed = true;
+	state.pending_material_draws = 0;
+	return false;
 }
 
 fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
-	if (!render_rl_validate_draw_textures(state, list, error)) return false;
-	if (!render_rl_validate_text(state, list, error)) return false;
-	if (!render_rl_validate_materials(state, list, error)) return false;
+	state.submit_failed = false;
+	if (!render_rl_validate_draw_textures(state, list, error)) return render_rl_submit_fail(state);
+	if (!render_rl_validate_text(state, list, error)) return render_rl_submit_fail(state);
+	if (!render_rl_validate_materials(state, list, error)) return render_rl_submit_fail(state);
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
@@ -176,11 +188,11 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 			case RenderDrawCommandKind.CLIP_POP:
 				break;
 			case RenderDrawCommandKind.TEXTURE:
-				if (!render_rl_draw_texture(state, command, error)) return false;
+				if (!render_rl_draw_texture(state, command, error)) return render_rl_submit_fail(state);
 			case RenderDrawCommandKind.TEXT:
-				if (!render_rl_draw_text(state, list, command, error)) return false;
+				if (!render_rl_draw_text(state, list, command, error)) return render_rl_submit_fail(state);
 			case RenderDrawCommandKind.MATERIAL:
-				if (!render_rl_draw_material(state, command, error)) return false;
+				if (!render_rl_draw_material(state, command, error)) return render_rl_submit_fail(state);
 		}
 	}
 	return true;
@@ -192,6 +204,9 @@ fn bool render_rl_end_frame(void* ctx, RenderError* error)
 	render_error_clear(error);
 	if (render_clip_stack_depth(&state.clip_stack) > 0) rl::end_scissor_mode();
 	render_clip_stack_reset(&state.clip_stack);
+	if (!state.submit_failed) state.resources.material_draws += state.pending_material_draws;
+	state.pending_material_draws = 0;
+	state.submit_failed = false;
 	render_rl_finish_target_frame(state);
 	state.in_frame = false;
 	return true;

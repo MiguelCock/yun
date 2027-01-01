@@ -274,5 +274,6 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan frame submission failed");
 		return false;
 	}
+	state.resources.material_draws += resources.material_draws;
 	return true;
 }
