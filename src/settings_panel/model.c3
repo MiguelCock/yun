@@ -279,7 +279,11 @@ fn void Panel.init(&self, Allocator allocator)
 
 fn void Panel.destroy(&self)
 {
-	if (self.open || self.focus_capture != 0) self.close();
+	if (self.open || self.focus_capture != 0 || self.dropdown_focus_capture != 0
+		|| self.image_picker.focus_capture != 0)
+	{
+		self.close();
+	}
 	self.close_dropdown();
 	self.image_picker.destroy();
 	self.rows.free();
@@ -324,6 +328,39 @@ fn void Panel.set_sources(&self, keymap::Keymap* keymap, config::Config* config)
 	self.config = config;
 }
 
+fn void Panel.release_focus_scopes(&self)
+{
+	while (true)
+	{
+		ui::InteractionScope top = ui::interaction_focus_scope();
+		if (top == 0)
+		{
+			self.focus_capture = 0;
+			self.dropdown_focus_capture = 0;
+			self.image_picker.focus_capture = 0;
+			break;
+		}
+		if (self.image_picker.focus_capture != 0 && top == self.image_picker.focus_capture)
+		{
+			self.image_picker.release_focus();
+			continue;
+		}
+		if (self.dropdown_focus_capture != 0 && top == self.dropdown_focus_capture)
+		{
+			ui::interaction_focus_release(top);
+			self.dropdown_focus_capture = 0;
+			continue;
+		}
+		if (self.focus_capture != 0 && top == self.focus_capture)
+		{
+			ui::interaction_focus_release(top);
+			self.focus_capture = 0;
+			continue;
+		}
+		break;
+	}
+}
+
 fn void Panel.close(&self)
 {
 	self.open = false;
@@ -332,11 +369,7 @@ fn void Panel.close(&self)
 	self.skin_editing = false;
 	self.image_picker.cancel();
 	self.close_dropdown();
-	if (self.focus_capture != 0)
-	{
-		ui::interaction_focus_release(self.focus_capture);
-		self.focus_capture = 0;
-	}
+	self.release_focus_scopes();
 }
 
 fn String Panel.query_view(&self)

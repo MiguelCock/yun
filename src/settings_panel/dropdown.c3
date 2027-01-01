@@ -110,7 +110,13 @@ fn Rect Panel.dropdown_row_rect(&self, Rect popup, int slot)
 fn void Panel.close_dropdown(&self)
 {
 	self.dropdown_open = false;
-	if (self.dropdown_focus_capture != 0)
+	if (self.dropdown_focus_capture == 0) return;
+	ui::InteractionScope top = ui::interaction_focus_scope();
+	if (top == 0)
+	{
+		self.dropdown_focus_capture = 0;
+	}
+	else if (top == self.dropdown_focus_capture)
 	{
 		ui::interaction_focus_release(self.dropdown_focus_capture);
 		self.dropdown_focus_capture = 0;
@@ -286,7 +292,10 @@ fn void Panel.update_dropdown(
 		self.accept_dropdown(config, project_open, project_root);
 		return;
 	}
-	float wheel = ui::interaction_wheel_move();
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	if (!pointer_available) return;
+	RLVector2 mouse = ui::interaction_pointer();
+	float wheel     = ui::interaction_wheel_move();
 	if (wheel != 0.0f && ui::interaction_pointer_over(popup))
 	{
 		int notches    = (int)wheel;
@@ -302,11 +311,8 @@ fn void Panel.update_dropdown(
 			self.dropdown_selected = self.dropdown_scroll + visible - 1;
 		}
 	}
-	bool pointer_valid = ui::interaction_pointer_valid();
-	if (!pointer_valid) return;
-	RLVector2 mouse =  ui::interaction_pointer();
-	Rect list       =  self.dropdown_list_bounds(popup, count);
-	int hover       = -1;
+	Rect list =  self.dropdown_list_bounds(popup, count);
+	int hover = -1;
 	ui::interaction_push_clip(list);
 	hover = self.dropdown_row_at(mouse, popup, count);
 	if (hover >= 0)

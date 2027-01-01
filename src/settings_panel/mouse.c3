@@ -23,6 +23,7 @@ fn void Panel.update_mouse(
 	Rect panel = self.panel_rect();
 	Rect outer = self.outer_rect();
 	if (!ui::interaction_pointer_valid()) return;
+	if (ui::interaction_pointer_consumed()) return;
 	RLVector2 mouse = ui::interaction_pointer();
 	if (!ui::interaction_pointer_over(outer))
 	{
@@ -107,8 +108,9 @@ fn void Panel.update_mouse(
 		return;
 	}
 
-	float wheel = ui::interaction_wheel_move();
-	if (wheel > 0.0f || wheel < 0.0f)
+	float wheel   = ui::interaction_wheel_move();
+	bool scrolled = wheel > 0.0f || wheel < 0.0f;
+	if (scrolled)
 	{
 		self.scroll_px = scroll_list_by(
 			self.scroll_px,
@@ -118,7 +120,6 @@ fn void Panel.update_mouse(
 			self.view_height()
 		);
 		self.consumed = true;
-		ui::interaction_consume_pointer();
 	}
 
 	ui::interaction_push_clip(self.list_bounds());
@@ -197,5 +198,5 @@ fn void Panel.update_mouse(
 		}
 	}
 	ui::interaction_pop_clip();
-	if (pressed && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
+	if ((pressed || scrolled) && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
 }

@@ -144,12 +144,12 @@ fn PickerAction ImagePicker.update(&self)
 	while (rl::get_char_pressed() != 0)
 	{
 	}
-	double now         =  rl::get_time();
-	Rect panel         =  self.panel_rect();
-	bool pointer_valid =  ui::interaction_pointer_valid();
-	RLVector2 mouse    =  ui::interaction_pointer();
-	int hover_row      = -1;
-	if (pointer_valid)
+	double now             =  rl::get_time();
+	Rect panel             =  self.panel_rect();
+	bool pointer_available =  ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	RLVector2 mouse        =  ui::interaction_pointer();
+	int hover_row          = -1;
+	if (pointer_available)
 	{
 		ui::interaction_push_clip(self.list_bounds(panel));
 		hover_row = self.row_at(panel, mouse);
@@ -161,7 +161,7 @@ fn PickerAction ImagePicker.update(&self)
 		);
 		ui::interaction_pop_clip();
 	}
-	if (pointer_valid && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
+	if (pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
 	{
 		self.consumed = true;
 		if (!ui::interaction_point_in_rect(panel, mouse))
@@ -264,7 +264,7 @@ fn PickerAction ImagePicker.update(&self)
 		self.consumed = true;
 		self.move_selection((int)self.entries.len());
 	}
-	float wheel = ui::interaction_wheel_move();
+	float wheel = pointer_available ? ui::interaction_wheel_move() : 0.0f;
 	if (wheel != 0.0f)
 	{
 		self.consumed = true;

@@ -5,7 +5,14 @@ import yun::ui;
 
 fn void ImagePicker.release_focus(&self)
 {
-	if (self.focus_capture != 0)
+	if (self.focus_capture == 0) return;
+	ui::InteractionScope top = ui::interaction_focus_scope();
+	if (top == 0)
+	{
+		self.focus_capture = 0;
+		return;
+	}
+	if (top == self.focus_capture)
 	{
 		ui::interaction_focus_release(self.focus_capture);
 		self.focus_capture = 0;
