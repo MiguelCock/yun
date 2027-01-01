@@ -3,13 +3,26 @@ module yun::git;
 import raylib6::rl;
 import std::math;
 import yun::canvas;
-import yun::input;
 import yun::theme;
 import yun::ui;
 
-fn void draw_button(Rect rect, String label, bool enabled, float text_size)
+fn ui::ControlState git_control_state(ui::WidgetId id, bool enabled, bool selected)
 {
-	ui::button_draw_enabled(ui::font(), rect, label, text_size, enabled);
+	return ui::control_state_from(
+		{
+			.hovered = ui::interaction_is_hovered(id),
+			.pressed = ui::interaction_is_pressed(id),
+			.selected = selected,
+			.disabled = !enabled,
+		}
+	);
+}
+
+fn void draw_button(ui::WidgetId widget, Rect rect, String label, bool enabled, float text_size)
+{
+	ui::ButtonStyle style  = ui::button_style();
+	ui::ControlState state = git_control_state(widget, enabled, false);
+	ui::button_draw(ui::font(), rect, label, text_size, state, style);
 }
 
 fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
@@ -24,35 +37,43 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 	ui::panel_draw(panel, style);
 	ui::panel_header_draw(ui::font(), header, "SOURCE CONTROL", (float)ui::tpx(14), style);
 
-	Rect refresh = {
-		.x = header.x + header.width - ui::pxf(64.0f),
-		.y = header.y + ui::pxf(5.0f),
-		.width = ui::pxf(56.0f),
-		.height = ui::pxf(20.0f),
-	};
-	draw_button(refresh, "Refresh", true, (float)ui::tpx(12));
+	Rect refresh = git_refresh_button_rect(header);
+	draw_button(git_header_refresh_widget(), refresh, "Refresh", true, (float)ui::tpx(12));
 
 	self.draw_branch(git, header, (float)ui::tpx(13));
 
 	Rect remote = self.remote_rect(canvas);
 	if (git.is_repo)
 	{
-		float gap         = ui::pxf(4.0f);
-		float button_w    = (remote.width - ui::pxf(PAD) * 2.0f - gap * 3.0f) / 4.0f;
-		float x           = remote.x + ui::pxf(PAD);
-		float button_y    = remote.y + ui::pxf(2.0f);
-		Rect fetch_button = { .x = x, .y = button_y, .width = button_w, .height = ui::pxf(21.0f) };
-		x += button_w + gap;
-		Rect pull_button = { .x = x, .y = button_y, .width = button_w, .height = fetch_button.height };
-		x += button_w + gap;
-		Rect push_button = { .x = x, .y = button_y, .width = button_w, .height = fetch_button.height };
-		x += button_w + gap;
-		Rect sync_button = { .x = x, .y = button_y, .width = button_w, .height = fetch_button.height };
-		bool upstream    = self.needs_publish(git);
-		draw_button(fetch_button, "Fetch", self.can_remote(git), (float)ui::tpx(11));
-		draw_button(pull_button, "Pull", self.can_pull(git), (float)ui::tpx(11));
-		draw_button(push_button, upstream ? "Publish" : "Push", self.can_push(git), (float)ui::tpx(11));
-		draw_button(sync_button, git.sync_pending ? "Syncing" : "Sync", self.can_pull(git), (float)ui::tpx(11));
+		bool upstream = self.needs_publish(git);
+		draw_button(
+			git_remote_button_widget(0),
+			git_remote_button_rect(remote, 0),
+			"Fetch",
+			self.can_remote(git),
+			(float)ui::tpx(11)
+		);
+		draw_button(
+			git_remote_button_widget(1),
+			git_remote_button_rect(remote, 1),
+			"Pull",
+			self.can_pull(git),
+			(float)ui::tpx(11)
+		);
+		draw_button(
+			git_remote_button_widget(2),
+			git_remote_button_rect(remote, 2),
+			upstream ? "Publish" : "Push",
+			self.can_push(git),
+			(float)ui::tpx(11)
+		);
+		draw_button(
+			git_remote_button_widget(3),
+			git_remote_button_rect(remote, 3),
+			git.sync_pending ? "Syncing" : "Sync",
+			self.can_pull(git),
+			(float)ui::tpx(11)
+		);
 	}
 
 	rl::begin_scissor_mode((int)list.x, (int)list.y, (int)list.width, (int)list.height);
@@ -74,8 +95,6 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 	{
 		ui::ScrollList list_scroll = self.list_scroll(canvas);
 		int last                   = math::min(self.scroll + list_scroll.visible_rows(), (int)self.rows.len());
-		RLVector2 mouse            = input::mouse_position();
-		bool mouse_down            = input::mouse_button_down(rl::RLMouseButton.LEFT);
 		ui::ListRowStyle row_style = ui::list_row_style();
 		for (int i = self.scroll; i < last; i++)
 		{
@@ -103,7 +122,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				continue;
 			}
 			bool selected          = i == self.selected;
-			ui::ControlState state = ui::control_state_full(row, mouse, mouse_down, true, false, selected, false);
+			ui::ControlState state = git_control_state(git_row_widget(i), true, selected);
 			RLColor fill           = ui::list_row_fill(state, row_style);
 			if (fill[3] != 0)
 			{
@@ -116,10 +135,6 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 					},
 					fill
 				);
-			}
-			if (ui::pointer_in(row, mouse))
-			{
-				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 			}
 			GitEntry* entry = self.entry_for(git, current.entry);
 			if (!entry) continue;
@@ -191,12 +206,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 	if (self.confirm_open)
 	{
 		ui::modal_scrim_full();
-		Rect modal = {
-			.x = panel.x + panel.width / 2.0f - ui::pxf(150.0f),
-			.y = panel.y + panel.height / 2.0f - ui::pxf(50.0f),
-			.width = ui::pxf(300.0f),
-			.height = ui::pxf(100.0f),
-		};
+		Rect modal = git_confirm_modal_rect(panel);
 		ui::modal_panel(modal);
 		ui::text_draw_ex(
 			ui::font(),
@@ -214,31 +224,16 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			0.0f,
 			theme::current().panel_dim
 		);
-		Rect discard = {
-			.x = modal.x + ui::pxf(16.0f),
-			.y = modal.y + modal.height - ui::pxf(36.0f),
-			.width = ui::pxf(110.0f),
-			.height = ui::pxf(24.0f),
-		};
-		Rect cancel = {
-			.x = modal.x + modal.width - ui::pxf(126.0f),
-			.y = discard.y,
-			.width = ui::pxf(110.0f),
-			.height = ui::pxf(24.0f),
-		};
-		draw_button(discard, "Discard", true, (float)ui::tpx(12));
-		draw_button(cancel, "Cancel", true, (float)ui::tpx(12));
+		Rect discard = git_confirm_discard_rect(modal);
+		Rect cancel  = git_confirm_cancel_rect(modal);
+		draw_button(git_confirm_discard_widget(), discard, "Discard", true, (float)ui::tpx(12));
+		draw_button(git_confirm_cancel_widget(), cancel, "Cancel", true, (float)ui::tpx(12));
 	}
 
 	if (self.error_open)
 	{
 		ui::modal_scrim_full();
-		Rect modal = {
-			.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
-			.y = panel.y + panel.height / 2.0f - ui::pxf(90.0f),
-			.width = ui::pxf(340.0f),
-			.height = ui::pxf(180.0f),
-		};
+		Rect modal = git_error_modal_rect(panel);
 		ui::modal_panel(modal);
 		ui::text_draw_ex(
 			ui::font(),

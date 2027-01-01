@@ -120,3 +120,23 @@ fn bool wait_commit_files(State* state, String root, ulong revision, int timeout
 	}
 	return false;
 }
+
+fn void init_panel_fixture(State* state, Panel* panel, String status_data)
+{
+	state.init(mem);
+	panel.init(mem);
+	state.is_repo = true;
+	state.checked = true;
+	state.has_status = true;
+	(void)state.status.parse("/repo", status_data);
+	state.status_revision = 1;
+}
+
+fn void add_panel_branches(State* state, int count)
+{
+	for (int i = 0; i < count; i++)
+	{
+		String name = string::format(state.allocator, "branch-%d", (long)i);
+		state.branches.push({ .name = name, .upstream = "", .current = i == 0 });
+	}
+}

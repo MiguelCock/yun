@@ -36,8 +36,7 @@ fn void visual_suite_reset_baseline(App* app)
 	}
 	if (app.explorer)
 	{
-		app.explorer.open = false;
-		app.explorer.focused = false;
+		app.explorer.set_open(app, false);
 		app.explorer.built = false;
 		app.explorer.selected_row = -1;
 		app.explorer.scroll = 0;

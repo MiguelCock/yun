@@ -119,11 +119,12 @@ fn void Explorer.set_open(&self, App* app, bool open)
 	if (!open)
 	{
 		self.focused = false;
-		self.hover_row = -1;
+		self.release_focus_targets();
 		focus_layout_sync(app);
 		return;
 	}
 	self.focused = true;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 	self.ensure_rows(app.project);
 	int current = app.project.selected >= 0 ? app.project.selected : app.project.focused;
 	int row     = self.find_file_row(current);
@@ -143,62 +144,99 @@ fn void Explorer.toggle(&self, App* app)
 	self.set_open(app, !self.open);
 }
 
+fn int explorer_row_at(ui::ScrollList list, RLVector2 point)
+{
+	if (!ui::interaction_point_in_clip(point)) return -1;
+	return list.row_at(point);
+}
+
 fn void Explorer.update_input(&self, App* app, RLVector2 mouse, double now)
 {
+	(void)mouse;
 	if (!self.open) return;
+	ui::interaction_push_layer(explorer_panel_widget(), (int)ui::InteractionLayer.DOCK);
+	defer ui::interaction_pop_layer();
 	project::Project* project = app.project;
 	ui::ScrollList list       = self.list_for(project);
 	list.clamp();
 	self.scroll = list.scroll;
-	self.hover_row = list.row_at(mouse);
-	bool inside       = ui::pointer_in(self.panel_rect(), mouse);
-	bool left_pressed = input::mouse_button_pressed(rl::RLMouseButton.LEFT);
-	if (inside)
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	bool scrolled          = false;
+	bool handled           = false;
+	if (pointer_available)
 	{
-		float wheel = input::mouse_wheel_move();
-		if (wheel != 0.0f)
+		RLVector2 pointer = ui::interaction_pointer();
+		Rect panel        = self.panel_rect();
+		bool inside       = ui::interaction_pointer_over(panel);
+		bool left_pressed = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+		if (inside)
 		{
-			int notches = (int)wheel;
-			if (notches != 0)
+			float wheel = ui::interaction_wheel_move();
+			if (wheel != 0.0f)
 			{
-				list.scroll_by(-notches * 3);
-				self.scroll = list.scroll;
+				int notches = (int)wheel;
+				if (notches != 0)
+				{
+					ui::interaction_push_clip(list.bounds);
+					if (ui::interaction_pointer_over(list.bounds))
+					{
+						list.scroll_by(-notches * 3);
+						self.scroll = list.scroll;
+						scrolled = true;
+					}
+					ui::interaction_pop_clip();
+					list = self.list_for(project);
+					list.clamp();
+					self.scroll = list.scroll;
+				}
 			}
 		}
-	}
-	if (left_pressed)
-	{
-		if (!inside)
+		ui::interaction_push_clip(list.bounds);
+		int row       = inside ? explorer_row_at(list, pointer) : -1;
+		Rect row_rect = { };
+		if (row >= 0)
 		{
-			self.focused = false;
-			return;
+			row_rect = list.row_rect(row);
+			(void)ui::interaction_hover_cursor(explorer_row_widget(row), row_rect, rl::RLMouseCursor.POINTING_HAND, 5);
 		}
-		self.focused = true;
-		if (self.hover_row < 0) return;
-		int row_index = self.hover_row;
-		bool dbl      = self.last_click_row == row_index && now - self.last_click <= EXPLORER_DOUBLE_CLICK;
-		self.last_click = now;
-		self.last_click_row = row_index;
-		ExplorerRow row = self.rows[(sz)row_index];
-		if (row.kind == ExplorerRowKind.FOLDER)
+		if (left_pressed && !ui::interaction_pointer_consumed())
 		{
-			self.selected_row = row_index;
-			Rect row_rect = list.row_rect(row_index);
-			if (dbl || ui::pointer_in(explorer_disclosure_rect(row_rect, row), mouse))
+			if (!inside)
 			{
-				self.toggle_folder_row(app, row_index);
+				self.focused = false;
 			}
 			else
 			{
-				self.select_folder_row(app, row_index);
+				self.focused = true;
+				handled = true;
+				if (row >= 0 && ui::interaction_press(explorer_row_widget(row), row_rect))
+				{
+					ExplorerRow current = self.rows[(sz)row];
+					int clicks          = ui::interaction_click_count(explorer_row_widget(row), pointer, now);
+					bool dbl            = clicks >= 2;
+					self.selected_row = row;
+					if (current.kind == ExplorerRowKind.FOLDER)
+					{
+						if (dbl || ui::interaction_pointer_over(explorer_disclosure_rect(row_rect, current)))
+						{
+							self.toggle_folder_row(app, row);
+						}
+						else
+						{
+							self.select_folder_row(app, row);
+						}
+					}
+					else
+					{
+						self.activate_file(app, current.index, dbl);
+					}
+				}
 			}
 		}
-		else
-		{
-			self.selected_row = row_index;
-			self.activate_file(app, row.index, dbl);
-		}
+		ui::interaction_pop_clip();
+		if ((scrolled || handled) && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
 	}
+	self.register_targets(project);
 }
 
 fn void Explorer.move_selection(&self, App* app, int delta)

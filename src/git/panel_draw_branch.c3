@@ -3,7 +3,6 @@ module yun::git;
 import raylib6::rl;
 import std::math;
 import yun::canvas;
-import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -15,28 +14,15 @@ fn void Panel.draw_branch(&self, State* git, Rect header, float text_size)
 		.width = header.width,
 		.height = ui::pxf(BRANCH_H),
 	};
-	RLVector2 mouse            = input::mouse_position();
 	ui::ListRowStyle row_style = ui::list_row_style();
-	ui::ControlState state = ui::control_state_full(
-		row,
-		mouse,
-		input::mouse_button_down(rl::RLMouseButton.LEFT),
-		true,
-		false,
-		false,
-		false
-	);
-	RLColor fill = ui::list_row_fill(state, row_style);
+	ui::ControlState state     = git_control_state(git_branch_widget(), true, false);
+	RLColor fill               = ui::list_row_fill(state, row_style);
 	if (fill[3] != 0)
 	{
 		ui::row(
 			{ .x = row.x + ui::pxf(4.0f), .y = row.y, .width = row.width - ui::pxf(8.0f), .height = row.height },
 			fill
 		);
-	}
-	if (ui::pointer_in(row, mouse) && (state == ui::ControlState.HOVER || state == ui::ControlState.PRESSED))
-	{
-		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 	}
 	@pool()
 	{
@@ -133,12 +119,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 				theme::current().panel_dim
 			);
 		};
-		Rect field = {
-			.x = modal.x + ui::pxf(14.0f),
-			.y = modal.y + ui::pxf(54.0f),
-			.width = modal.width - ui::pxf(28.0f),
-			.height = ui::pxf(28.0f),
-		};
+		Rect field                     = git_branch_field_rect(modal);
 		ui::TextFieldStyle field_style = ui::text_field_style();
 		field_style.padding_x = ui::pxf(6.0f);
 		field_style.padding_y = ui::pxf(5.0f);
@@ -150,24 +131,16 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			.active = true,
 		};
 		ui::text_field_draw(ui::font(), field, field_view, text_size, ui::ControlState.FOCUSED, field_style);
-		if (ui::pointer_in(field, input::mouse_position()))
-		{
-			ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
-		}
-		Rect create = {
-			.x = modal.x + ui::pxf(14.0f),
-			.y = modal.y + modal.height - ui::pxf(34.0f),
-			.width = (modal.width - ui::pxf(36.0f)) / 2.0f,
-			.height = ui::pxf(24.0f),
-		};
-		Rect cancel = {
-			.x = create.x + create.width + ui::pxf(8.0f),
-			.y = create.y,
-			.width = create.width,
-			.height = create.height,
-		};
-		draw_button(create, "Create", self.branch_input_len > 0 && !git.busy_or_refreshing(), (float)ui::tpx(12));
-		draw_button(cancel, "Cancel", true, (float)ui::tpx(12));
+		Rect create = git_branch_create_rect(modal);
+		Rect cancel = git_branch_cancel_rect(modal);
+		draw_button(
+			git_branch_create_widget(),
+			create,
+			"Create",
+			self.branch_input_len > 0 && !git.busy_or_refreshing(),
+			(float)ui::tpx(12)
+		);
+		draw_button(git_branch_cancel_widget(), cancel, "Cancel", true, (float)ui::tpx(12));
 		return;
 	}
 
@@ -186,15 +159,13 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 		}
 	}
 	int last                   = math::min(self.branch_scroll + branch_list.visible_rows(), (int)git.branches.len());
-	RLVector2 mouse            = input::mouse_position();
-	bool mouse_down            = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::ListRowStyle row_style = ui::list_row_style();
 	for (int i = self.branch_scroll; i < last; i++)
 	{
 		GitBranch* branch      = &git.branches[i];
 		Rect row               = branch_list.row_rect(i);
 		bool selected          = i == self.branch_selected;
-		ui::ControlState state = ui::control_state_full(row, mouse, mouse_down, true, false, selected, false);
+		ui::ControlState state = git_control_state(git_branch_row_widget(i), true, selected);
 		RLColor fill           = ui::list_row_fill(state, row_style);
 		if (fill[3] != 0)
 		{
@@ -202,10 +173,6 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 				{ .x = row.x + ui::pxf(4.0f), .y = row.y, .width = row.width - ui::pxf(8.0f), .height = row.height },
 				fill
 			);
-		}
-		if (ui::pointer_in(row, mouse))
-		{
-			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 		}
 		RLColor name_color = ui::list_row_text_color(state, row_style);
 		ui::ListRowLeadingLayout leading = ui::list_row_leading_layout(
@@ -244,21 +211,11 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 	}
 	rl::end_scissor_mode();
 
-	Rect switch_button = {
-		.x = modal.x + ui::pxf(14.0f),
-		.y = modal.y + modal.height - ui::pxf(34.0f),
-		.width = (modal.width - ui::pxf(36.0f)) / 2.0f,
-		.height = ui::pxf(24.0f),
-	};
-	Rect new_button = {
-		.x = switch_button.x + switch_button.width + ui::pxf(8.0f),
-		.y = switch_button.y,
-		.width = switch_button.width,
-		.height = switch_button.height,
-	};
-	bool can_switch = self.branch_selected >= 0 && self.branch_selected < (int)git.branches.len()
+	Rect switch_button = git_branch_switch_rect(modal);
+	Rect new_button    = git_branch_new_rect(modal);
+	bool can_switch    = self.branch_selected >= 0 && self.branch_selected < (int)git.branches.len()
 		&& !git.branches[self.branch_selected].current
 		&& !git.busy;
-	draw_button(switch_button, "Switch", can_switch, (float)ui::tpx(12));
-	draw_button(new_button, "New", !git.busy_or_refreshing(), (float)ui::tpx(12));
+	draw_button(git_branch_switch_widget(), switch_button, "Switch", can_switch, (float)ui::tpx(12));
+	draw_button(git_branch_new_widget(), new_button, "New", !git.busy_or_refreshing(), (float)ui::tpx(12));
 }

@@ -68,7 +68,7 @@ fn void Explorer.draw(&self, App* app, RLFont font)
 		ExplorerRow row = self.rows[(sz)row_index];
 		Rect row_rect   = list.row_rect(row_index);
 		bool selected   = row_index == self.selected_row;
-		bool hovered    = row_index == self.hover_row;
+		bool hovered    = ui::interaction_is_hovered(explorer_row_widget(row_index));
 		bool is_canvas  = row.kind == ExplorerRowKind.FILE
 			&& (row.index == project.selected || row.index == project.focused);
 		RLColor row_bg  = selected
