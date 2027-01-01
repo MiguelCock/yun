@@ -201,6 +201,15 @@ const SettingSpec[] APP_SPECS = {
 		.fallback = { .b = false },
 	},
 	{
+		.section = "app",
+		.key = "glass",
+		.label = "Glass materials",
+		.description = "Optional backdrop blur/glass on floating panels, menus, and overlays (off, frosted, or liquid). Falls back to translucent surfaces when unsupported; liquid falls back with reduced motion.",
+		.kind = SettingKind.ENUM,
+		.fallback = { .s = "off" },
+		.options = { "off", "frosted", "liquid" },
+	},
+	{
 		.section = "editor",
 		.key = "font_size",
 		.label = "Font size",

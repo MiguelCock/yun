@@ -386,6 +386,27 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 		snap.surface_images[i] = skin::surface_ready((skin::SurfaceId)i);
 	}
 	snap.explorer_open = app.explorer != null && app.explorer.open;
+	ui::GlassStatus glass = ui::glass_status();
+	snap.glass_configured_nonoff = glass.configured != ui::GlassMode.OFF;
+	snap.glass_configured = glass.configured_name;
+	snap.glass_effective = glass.effective_name;
+	snap.glass_reason = glass.reason;
+	snap.glass_supported = glass.supported;
+	snap.glass_captured = glass.captured;
+	snap.glass_frame_surfaces = glass.frame_surfaces;
+	snap.glass_max_surfaces = glass.max_surfaces;
+	snap.glass_backdrop_width = glass.backdrop_width;
+	snap.glass_backdrop_height = glass.backdrop_height;
+	snap.glass_surface_texture_size = glass.surface_texture_size;
+	snap.glass_frame_captures = (int)glass.frame_captures;
+	snap.glass_frames_with_glass = (int)glass.frames_with_glass;
+	snap.glass_surfaces_drawn = (int)glass.surfaces_drawn;
+	snap.glass_fallbacks = (int)glass.fallbacks;
+	snap.glass_budget_rejections = (int)glass.budget_rejections;
+	snap.glass_backdrop_uploads = (int)glass.backdrop_uploads;
+	snap.glass_backdrop_bytes = (int)glass.backdrop_bytes_uploaded;
+	snap.glass_shader_loads = (int)glass.shader_loads;
+	snap.glass_shader_failures = (int)glass.shader_failures;
 	for (sz i = 0; i < project.cards.len(); i++)
 	{
 		if (project.cards[i].color != card::ColorTag.NONE) snap.colored_cards++;

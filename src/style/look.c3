@@ -141,6 +141,7 @@ fn void sync_chrome()
 			style_effective(out.topbar_bg, base),
 			4.5f
 		);
+		theme::prepare_glass_tokens(&out);
 		g_chrome = out;
 		g_chrome_theme_index = theme_index;
 		g_chrome_profile = profile;

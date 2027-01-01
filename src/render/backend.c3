@@ -281,6 +281,7 @@ fn void render_shutdown()
 	{
 		g_render.backend.shutdown(g_render.backend.ctx);
 	}
+	render_glass_reset();
 	g_render = { };
 }
 

@@ -95,54 +95,6 @@ fn int render_smoke_offscreen_main()
 	return 0;
 }
 
-fn void render_smoke_window_scene(
-	RenderDrawList* list,
-	RenderFont font,
-	RenderMaterial shadow_material,
-	int width,
-	int height
-)
-{
-	float w              = (float)width;
-	float h              = (float)height;
-	float line_thickness = math::max(1.0f, h * 0.03f);
-	float shadow_x       = w * 0.62f;
-	float shadow_y       = h * 0.04f;
-	float shadow_w       = w * 0.25f;
-	float shadow_h       = h * 0.18f;
-	RenderError material_error;
-	(void)render_material_set_params(
-		shadow_material,
-		{
-			.rect = { .x = shadow_x, .y = shadow_y, .width = shadow_w, .height = shadow_h },
-			.radius = math::max(1.0f, math::min(shadow_w, shadow_h) * 0.2f),
-			.color = { 0, 0, 0, (char)200 },
-			.fade = math::max(4.0f, shadow_h * 0.4f),
-		},
-		&material_error
-	);
-	render_draw_list_begin(list, 0, 0);
-	render_draw_list_rect(list, { .x = 0.0f, .y = 0.0f, .width = w * 0.25f, .height = h * 0.25f }, { 255, 0, 0, 255 });
-	render_draw_list_push_clip(list, { .x = w * 0.25f, .y = h * 0.125f, .width = w * 0.25f, .height = h * 0.25f });
-	render_draw_list_rect(
-		list,
-		{ .x = w * 0.375f, .y = h * 0.125f, .width = w * 0.25f, .height = h * 0.25f },
-		{ 0, 255, 0, 255 }
-	);
-	render_draw_list_pop_clip(list);
-	render_draw_list_line(list, { w * 0.5f, h * 0.75f }, { w * 0.75f, h * 0.75f }, line_thickness, { 0, 0, 255, 255 });
-	render_draw_list_rect_lines(
-		list,
-		{ .x = w * 0.125f, .y = h * 0.625f, .width = w * 0.25f, .height = h * 0.25f },
-		3.0f,
-		{ 255, 255, 0, 255 }
-	);
-	render_draw_text(list, font, 16, "yun", w * 0.5f, h * 0.4f, { 255, 255, 255, 255 });
-	render_draw_list_material_rect(list, shadow_material, { 255, 255, 255, 255 });
-	render_smoke_window_primitives(list, width, height);
-	render_draw_list_end(list);
-}
-
 fn bool render_smoke_window_pixel_matches(char[] pixels, int width, int x, int y, RenderColor expected, int tolerance)
 {
 	if (width <= 0 || x < 0 || y < 0) return false;
@@ -254,6 +206,20 @@ fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
 		int bottom_b = (int)pixels[bottom_index + 2] & 0xFF;
 		int bottom_a = (int)pixels[bottom_index + 3] & 0xFF;
 		if (!(bottom_r <= 7 && bottom_g <= 14 && bottom_b <= 22 && bottom_a >= 180)) return false;
+		float glass_x  = (float)width * 0.62f;
+		float glass_y  = (float)height * 0.28f;
+		float glass_w  = (float)width * 0.25f;
+		float glass_h  = (float)height * 0.16f;
+		int center_x   = (int)(glass_x + glass_w * 0.5f);
+		int center_y   = (int)(glass_y + glass_h * 0.5f);
+		int offset     = math::max(2, (int)(glass_w * 0.055f));
+		sz left_index  = ((sz)center_y * (sz)width + (sz)(center_x - offset)) * 4;
+		sz right_index = ((sz)center_y * (sz)width + (sz)(center_x + offset)) * 4;
+		int left_r     = (int)pixels[left_index] & 0xFF;
+		int left_b     = (int)pixels[left_index + 2] & 0xFF;
+		int right_r    = (int)pixels[right_index] & 0xFF;
+		int right_b    = (int)pixels[right_index + 2] & 0xFF;
+		if (!(left_r > left_b + 8 && right_b > right_r + 8)) return false;
 	}
 	return render_smoke_window_line_primitives_check(pixels, width, height);
 }
@@ -288,10 +254,16 @@ fn bool render_smoke_verify_offscreen_scene(RenderError* error)
 	);
 	if (shadow_material == 0) return false;
 	defer render_material_destroy(shadow_material);
+	RenderTexture glass_texture = render_smoke_create_split_texture(error);
+	if (glass_texture == 0) return false;
+	defer render_texture_destroy(glass_texture);
+	RenderMaterial glass_material = render_smoke_create_glass_material(error);
+	if (glass_material == 0) return false;
+	defer render_material_destroy(glass_material);
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
-	render_smoke_window_scene(&list, font, shadow_material, 320, 240);
+	render_smoke_window_scene(&list, font, shadow_material, glass_material, glass_texture, 320, 240);
 	if (!render_begin_frame(
 		{ 10, 20, 30, 255 },
 		error
@@ -367,6 +339,20 @@ fn int render_smoke_windowed_main()
 		return 1;
 	}
 	defer render_material_destroy(shadow_material);
+	RenderTexture glass_texture = render_smoke_create_split_texture(&error);
+	if (glass_texture == 0)
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
+	defer render_texture_destroy(glass_texture);
+	RenderMaterial glass_material = render_smoke_create_glass_material(&error);
+	if (glass_material == 0)
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
+	defer render_material_destroy(glass_material);
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
@@ -400,7 +386,15 @@ fn int render_smoke_windowed_main()
 			return 1;
 		}
 		RenderPresentationInfo current = render_presentation_info();
-		render_smoke_window_scene(&list, font, shadow_material, current.width, current.height);
+		render_smoke_window_scene(
+			&list,
+			font,
+			shadow_material,
+			glass_material,
+			glass_texture,
+			current.width,
+			current.height
+		);
 		if (!render_begin_frame({ 10, 20, 30, 255 }, &error) || !render_submit_draw_list(&list, &error))
 		{
 			io::printfn("render smoke: error: %s", error.message);

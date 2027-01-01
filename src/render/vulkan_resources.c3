@@ -78,6 +78,7 @@ struct VulkanTargetSlot
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
 	VkPipeline material_inner_shadow_pipeline;
+	VkPipeline material_glass_pipeline;
 	VkImageLayout layout;
 	ulong frames;
 }
@@ -97,6 +98,7 @@ struct VulkanResources
 	ulong material_destroyed;
 	ulong material_updates;
 	ulong material_draws;
+	ulong material_glass_failures;
 }
 
 fn bool render_vulkan_lookup_texture(VulkanResources* resources, RenderTexture handle, uint* out_index)

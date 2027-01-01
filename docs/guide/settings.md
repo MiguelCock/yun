@@ -46,7 +46,8 @@ the system `curl` executable is required for network access.
 ## Common sections
 
 - `app` — theme, UI font/scale, corner radius, icon themes, top-bar position,
-  animations, external reload, sleep-editors, submodule scanning, and opt-in
+  animations, optional glass materials (`glass`: `off` default, `frosted`, or
+  `liquid`), external reload, sleep-editors, submodule scanning, and opt-in
   update checks (`updates_enabled`, global-only).
 - `editor` — font size/family, line height, padding, indentation, auto-indent,
   auto-closing pairs, caret blink, scroll margins, wheel lines, line numbers,
@@ -97,9 +98,42 @@ the system `curl` executable is required for network access.
 
 Setting `app.animations` to `false` enables reduced motion: text carets stay
 steady, tooltips and notifications appear immediately, canvas motion snaps
-without inertia, top-bar hover/focus states apply immediately, and animated GIF
-skin surfaces stay on the first frame. Consistent overlay enter/exit animations
+without inertia, top-bar hover/focus states apply immediately, animated GIF
+skin surfaces stay on the first frame, and `app.glass = "liquid"` falls back to
+the normal opaque/translucent surfaces. Consistent overlay enter/exit animations
 are a deferred follow-up under #443.
+
+## Glass materials
+
+`app.glass` is opt-in and defaults to `off`. `frosted` adds a bounded backdrop
+blur, theme-derived tint/scrim, and edge highlight to rounded
+`PANEL`/`MENU` surfaces (settings, palette, menus/context menus, tooltips,
+AI/Connections/browser/notifications/update notice, and rounded docked
+panels). `liquid` uses a stronger blur/refraction/edge preset and falls back
+to normal surfaces when reduced motion is enabled. Text, focus rings,
+selection colors, skins, and interaction/semantics stay intact. Per-surface
+fill and opacity are preserved and blended into the glass tint, then clamped
+to contrast-safe strength. Theme tokens adapt tint strength/color across all
+built-in themes and skin presets using worst-case (dark/light/midtone)
+backdrop validation, keeping primary, dim, header, disabled, selected, and
+focus-ring contrast floors.
+
+Glass falls back automatically when disabled, unsupported (no active
+OpenGL/window/capability or shader failure), invalid/offscreen, over the
+bounded per-frame surface budget, or reduced-motion-blocked (`liquid`).
+Fallback preserves the existing fill + skin surface and records detailed
+reasons/counters for diagnostics. Boundaries: one deterministic throttled
+capture per two frames using a bounded FBO downsample/readback (no full-screen
+CPU copy), 320px/65536-pixel capture cap, 128x128 per-surface upload,
+separable pre-blur radius 1–3, and at most six glass surfaces per frame.
+It uses modest extra frame time when enabled (most noticeable on software
+GL); leave it `off` on slow/software-rendered systems or use it selectively
+with smaller surfaces. Rounded surfaces require a corner radius above 0.5 px,
+so `blueprint`/`terminal` square panels/menus (panel radius 0), zero-radius
+flush docked edges, headers, cards, folders, editor content, and topbar/app
+backgrounds keep their existing surfaces (documented follow-up for later UI
+migration). The setting is independent of the removed legacy `glass` skin
+preset; see [skins](skins.md#style-profiles).
 
 ## Keybindings
 

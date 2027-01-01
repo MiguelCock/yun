@@ -152,7 +152,10 @@ Presets choose defaults for the independent `cards.style` and `folders.style`
 overrides. `cards.style` accepts `flat`, `paper`, `blueprint`, or `terminal`;
 it controls card material, content palette, closed covers, and card geometry
 without changing the panel/chrome preset. Saved configurations that still name
-the removed `glass` or `clay` styles load as `classic`/`flat`. `folders.style`
+the removed `glass` or `clay` styles load as `classic`/`flat`. The modern
+optional glass material is the independent `app.glass` setting (`off` default,
+`frosted`, or `liquid`) in Settings > Appearance; it is not a skin/card/folder
+preset and composes over skin wallpapers and scrims. `folders.style`
 accepts `classic`, `explorer`, `tray`, or `box` and controls the folder
 silhouette: `explorer` is a manila file folder with a labelled tab, interior
 well, slanted front pocket, and paper edges; `tray` is a desk letter tray with

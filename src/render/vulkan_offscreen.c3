@@ -247,6 +247,7 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		.text_pipeline = state.text_pipeline,
 		.material_rounded_pipeline = state.material_rounded_pipeline,
 		.material_inner_shadow_pipeline = state.material_inner_shadow_pipeline,
+		.material_glass_pipeline = state.material_glass_pipeline,
 		.width = state.target_width,
 		.height = state.target_height,
 	};

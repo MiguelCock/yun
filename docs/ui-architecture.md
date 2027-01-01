@@ -5,7 +5,7 @@ skin image picker migration, the #699 search, symbols, problems, and find bar
 migration, the #700 Git, Connections, and Explorer migration, the #705
 console/terminal panel migration, the #679 deterministic interaction harness,
 the #676 selectable/copyable text primitive with its AI transcript/Markdown
-preview migrations, the #677 lean shared component/layout layer, the #678 semantic layer, inspector, and accessibility adapter boundary, and the #625 minimal modern visual-system token pass. The shared
+preview migrations, the #677 lean shared component/layout layer, the #678 semantic layer, inspector, and accessibility adapter boundary, the #625 minimal modern visual-system token pass, and the #629 optional glass/liquid material slice. The shared
 interaction core, deterministic pointer/focus state, initial Menu, Palette,
 project canvas drag/selection, canvas camera pan, settings panel, image-picker,
 search, symbols, problems, find-bar, Git, Connections, Explorer, and
@@ -513,7 +513,10 @@ unchanged. #624
 appends top-bar states at indices 81-85 for hover, focus, pressed, selected
 (light + active Explorer), and left-rail hover coverage, bringing the suite to
 86 states; the pre-existing states refresh their top-bar chrome intentionally
-and the new top-bar goldens/snapshots were reviewed manually.
+and the new top-bar goldens/snapshots were reviewed manually. #629 later
+appends six opt-in glass/fallback/liquid/skin-dpi states at indices 86-91 for
+92 total while keeping the existing 86 states/goldens unchanged at the default
+setting.
 
 ## Semantic layer, accessibility, and inspector (#678)
 
@@ -716,9 +719,10 @@ It does not own input or rendering.
 - F3 diagnostics shows semantic node/actionable counts and the bridge status;
   JSON/text dump APIs (`ui::semantic_dump_json`, `ui::semantic_dump_text`) back
   tests and issue reports (text dump quotes/escapes key/name/value/hint/control
-  bytes). The visual suite is 86 states (#624 top-bar states and intentional
-  top-bar chrome refreshes included) and the semantic layer adds no golden or
-  snapshot changes; semantic sidecars/dumps are separate read-only outputs.
+  bytes). The visual suite has 92 states (86 pre-#629 states including #624
+  top-bar states and intentional top-bar chrome refreshes, plus the six #629
+  glass/fallback/liquid/skin-dpi states); the semantic layer adds no golden or snapshot
+  changes; semantic sidecars/dumps are separate read-only outputs.
 
 ### Accessibility bridge boundary (`src/accessibility/`)
 
@@ -848,13 +852,16 @@ their screen-edge placement.
 - Disabled text remains intentionally subdued (contrast policy documented in
   `yun-ui-components`); error/loading/focus states keep their existing
   contrast floors. Consistent overlay enter/exit animation remains deferred
-  under #443; Vulkan/WebGPU/blur materials remain out of scope for #621/#627/#629.
+  under #443; Vulkan/WebGPU backends remain out of scope for #621/#627 and the
+#629 opt-in glass slice is implemented above (cards/folders and windowed
+Vulkan backdrop capture remain follow-ups).
 
 ### Visual verification notes
 
 `component-states` keeps its index/count and now includes a compact typography
 scale strip (micro through heading) in the left column next to the existing
-component state grids. The 86-state count is unchanged. Goldens refreshed for the
+component state grids. The pre-#629 86-state count was unchanged by #625; #629
+later appended six glass/fallback/liquid/skin-dpi states for 92 total. Goldens refreshed for the
 intentional pass (45 states): `ai-chat-streaming`, `ai-context-menu`,
 `ai-diff-preview`, `ai-focus-resize`, `ai-model-picker`, `ai-permission`,
 `ai-resume-chooser`, `ai-rich-transcript`, `ai-slash-menu`,
@@ -874,6 +881,115 @@ streaming/permission, palette/menu disabled/light states, narrowed menu width,
 notification toast, image picker/browser, update notice, scale-125, and
 `component-states`; repeated captures were checked for deterministic byte
 output.
+
+## Optional glass materials (#629)
+
+Glass is opt-in through `app.glass` (**Appearance > Interface**; enum `off`
+default, `frosted`, `liquid`), applied in `apply_settings` through
+`ui::set_glass_mode`. The default `off` preserves the 86 pre-existing visual
+states and goldens; six new states are appended at indices 86-91
+(`glass-panel`, `glass-overlay`, `glass-panel-light`, `glass-fallback`,
+`glass-liquid`, `glass-skin-dpi`) for 92 total.
+
+### Supported surfaces and fallback
+
+- Rounded `ui::surface_draw` calls for `skin::SurfaceId.PANEL` and
+  `skin::SurfaceId.MENU` with radius above 0.5 px draw through
+  `ui::glass_try_surface` into `render::render_glass_draw`: settings modal,
+  palette, menus/context menus, tooltips (which use the panel radius), AI/
+  Connections/browser/notifications/update notice, and docked panels using a
+  rounded panel style. `blueprint` and `terminal` presets use
+  `panel_radius = 0`, so their square panels/menus, flush zero-radius docked
+  edges, headers (`surface_draw_top`), app background/topbar, cards/folders/
+  editor content, and other custom-drawn surfaces fall back to their current
+  surfaces (documented exceptions; glass tokens are still computed for every
+  theme/preset, and card/folder/editor/square-surface glass adoption is a
+  follow-up under later M3/#716/#702 work).
+- Automatic fallback to the existing opaque/translucent fill + skin draw path
+  happens when `app.glass` is off, the renderer/backend/capability/window is
+  unavailable, shader setup fails, a rect is invalid/offscreen, the
+  six-surface frame budget is exceeded, or `liquid` is selected while reduced
+  motion is active (`app.animations = false`). Every attempted supported
+  surface fallback is counted and its detailed reason is preserved (`shader_failed`,
+  `backend_unsupported`, `capability_missing`, `no_window`, `invalid_rect`,
+  `surface_budget`, `reduced_motion`, etc.); `glass_status` exposes that
+  detail instead of masking it. `frosted` is static (no animation) and remains
+  available under reduced motion; `glass-fallback` exercises `liquid` with
+  reduced motion and asserts `configured = liquid`, `effective = off`,
+  `reason = reduced_motion`, zero glass draws/captures, and counted
+  `fallbacks`. `glass-liquid` captures active `liquid` with animations enabled
+  (non-reduced motion) and `glass-skin-dpi` captures 125% scale with a panel
+  skin image.
+- Glass only paints the surface background before text/controls. Interaction
+  layers, semantic nodes, focus rings, selections, DPI/logical coordinates,
+  scrims, and text contrast policies are unchanged. Skin wallpapers/scrims
+  still compose over glass through `skin::draw_screen` (glass backdrop, then
+  skin image/scrim, then panel ornament/border and content).
+- Per-surface fills are preserved: `theme::glass_surface_tint` starts from
+  the passed fill (panel background/alternate, tooltip, notification
+  `notice_bg`, AI opacity-scaled `panel_bg_alt`, or skin-panel alpha),
+  preserves its color/alpha delta and scales requested strength by fill
+  alpha/opacity, then raises alpha (or shifts toward polarity only if needed)
+  until all contrast floors pass. Per-surface state/opacity therefore remains
+  visible while low opacity/translucent fills are clamped to the contrast-safe
+  floor rather than producing unreadable glass.
+- Modes: `frosted` uses 12 px pre-blur, no refraction, edge highlight 0.6;
+  `liquid` uses 16 px pre-blur, refraction 4, edge highlight 0.85 (a static
+  stronger glass preset, no time-based animation, and falls back on reduced
+  motion).
+- Theme tokens: `Theme.glass_tint` and `Theme.glass_edge` are computed by
+  `theme::prepare_glass_tokens` during theme build and `style::sync_chrome`,
+  adapting to every theme and skin preset. `glass_tint` starts from the
+  effective panel background and uses the smallest alpha >= 200 (with up to a
+  full shift toward the theme's light/dark polarity extreme when needed)
+  that keeps `panel_text >= 4.5:1`, `panel_dim >= 3.2:1`,
+  `focus_ring >= 3.0:1`, `panel_header >= 4.5:1`, `panel_disabled >= 2.2:1`,
+  and `selection_text >= 4.5:1` over worst-case composites (analytically over
+  the full backdrop interval and in tests over a grid of pure black/white and
+  representative midtone/saturated backdrops); `glass_edge` is
+  contrast-ensured >= 2.0:1 over all such composites. The fallback candidate
+  is also contrast-checked. `test/ui_glass_test.c3`/`test/ui_glass_helpers.c3`
+  cover every built-in theme, all four skin presets (`classic`, `paper`,
+  `blueprint`, `terminal`), and panel/menu/tooltip/notice/AI-opacity fills.
+  With the setting off, these glass tokens are unused and existing surface
+  rendering/goldens are unchanged.
+- Performance/budget: at most one bounded screen capture every two frames
+  (contiguous-frame cache reuse only; even/odd first draw covered; first glass
+  after a gap or resize recaptures), bounded FBO blit/downsample to 320 px /
+  65536 pixels and bounded readback (<= 256 KiB; no full-screen CPU copy),
+  rect validated before capture, partial offscreen rects sampled with edge
+  clamping rather than stretched, per-surface 128x128 bilinear crop +
+  separable CPU box pre-blur (radius 1..3 derived from `blur_radius`), one
+  reusable texture upload (<= 64 KiB) per surface, and at most six glass
+  surfaces per frame. The `GLASS_BACKDROP` material shader has a bounded
+  5-tap blur with a single-tap fast path; the production compatibility draw
+  uses single-tap tint/edge/refraction after pre-blur. All cached buffers,
+  capture target, texture, and shader release on shutdown/reset. Measured
+  opt-in software-GL render-benchmark overhead with the full Settings panel
+  open is recorded in `docs/rendering-backend.md`; the default render
+  benchmark stays unchanged. See `docs/rendering-backend.md` for the
+  material/backdrop pipeline and limits.
+- Snapshot and harness: only glass-configured states include the optional
+  `glass` snapshot object (`configured`, `effective`, `reason`, `supported`,
+  `captured`, `frame_surfaces`, `max_surfaces`, `backdrop_width/height`,
+  `surface_texture_size`, capture/upload/draw/fallback/shader counters), so
+  existing 86 snapshot JSON files stay byte-identical. The shared settings
+  panel visual states open **Appearance** with the glass filter so the new
+  setting row is visible. `scripts/visual-check.sh` validates active frosted
+  states (including `glass-skin-dpi` scale/skin), active liquid
+  (`glass-liquid` non-reduced motion), and the reduced-motion fallback state
+  (counted fallbacks). Tests:
+  `test/ui_glass_test.c3`, `test/ui_glass_helpers.c3`,
+  `test/glass_app_test.c3`, `test/render_glass_test.c3`,
+  `test/render_glass_opengl_test.c3`,
+  `test/render_glass_opengl_failure_test.c3`,
+  `test/render_glass_opengl_backdrop_test.c3`,
+  `test/render_glass_opengl_backdrop_pixels_test.c3`,
+  `test/render_glass_opengl_ui_test.c3`,
+  `test/render_glass_vulkan_test.c3`,
+  `test/render_glass_vulkan_failure_test.c3`, shared
+  `test/render_glass_helpers.c3`; smokes offscreen/Vulkan/OpenGL draw and
+  pixel-check glass.
 
 ## Rules for new UI code
 
@@ -1022,11 +1138,14 @@ targets.
   with semantic target `component.showcase` at the default theme/preset and 100%
   UI scale. #624 appends `topbar-hover`, `topbar-focus`, `topbar-pressed`,
   `topbar-selected` (light theme, Explorer active + focused), and
-  `topbar-rail-hover` at indices 81-85 for 86 states total; existing states
-  refresh their icon-only top-bar chrome intentionally. All visual states run reduced motion
-  (`app.animations = false`, enforced by snapshot validation); this suite now
-  provides representative theme, UI-scale, hover, focus, press, capture,
-  consumption, disabled, and empty-state captures.
+  `topbar-rail-hover` at indices 81-85 for 86 states total (pre-#629); existing
+  states refresh their icon-only top-bar chrome intentionally. #629 appends
+  `glass-panel`, `glass-overlay`, `glass-panel-light`, `glass-fallback`,
+  `glass-liquid`, and `glass-skin-dpi` at indices 86-91 for 92 total
+  (`glass-liquid` is the intentional non-reduced-motion active liquid capture;
+  every other state runs reduced motion as enforced by snapshot validation);
+  this suite now provides representative theme, UI-scale, hover, focus,
+  press, capture, consumption, disabled, and empty-state captures.
 - Deterministic captures ignore physical pointer/window-focus state: UI pointer
   reads go through `input::mouse_position`/`mouse_button_*`/`mouse_wheel_move`,
   the parked visual input snapshot drives them (and virtual window focus), and
@@ -1176,9 +1295,9 @@ targets.
   gate. In particular `test/input/basic.input`, `multi_select.input`,
   `components.input`, `interaction.input`, `topbar.input`, visual states
   `menu-image`/`palette-image`, `component-states`, `topbar-*`, and
-  `ai-transcript-selection`/`ai-transcript-selection-light`, and the 86-state
-  visual suite should be run on any interaction, component, top-bar, or
-  selectable-text change. Semantic tests live in `test/ui_semantics_test.c3`,
+  `ai-transcript-selection`/`ai-transcript-selection-light`, the #629 glass/
+  fallback/liquid/skin-dpi states, and the 92-state visual suite should be run on any
+  interaction, component, top-bar, glass, or selectable-text change. Semantic tests live in `test/ui_semantics_test.c3`,
   `test/ui_semantics_text_test.c3`, `test/ui_semantics_contract_test.c3`,
   `test/ui_semantics_app_test.c3`, `test/ui_semantics_app_actions_test.c3`,
   `test/ui_semantics_app_surfaces_test.c3`,

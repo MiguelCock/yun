@@ -97,7 +97,10 @@ tray, `box` archive box), closed card height, folded closed-card treatments
 (dog-ear/crease with a distinct material per card style), language colours for
 mapped code/document/config cards, and card layout (`grid`, `deck`, `fan`) are
 also on the Skin page. Saved configurations that reference the removed `glass`
-or `clay` styles load as `classic`/`flat`. Card style overrides are independent
+or `clay` styles load as `classic`/`flat`. The optional modern frosted/liquid
+glass material is a separate opt-in setting (`app.glass`, default `off`) under
+**Settings > Appearance**; it composites over skin wallpapers/scrims and is not
+a skin preset. Card style overrides are independent
 of the chrome preset, and folder material follows the preset while folders use
 the selected silhouette. Folder shells reserve visible interior space, selected
 items stay outlined at every zoom level, and file cards distinguish folders,

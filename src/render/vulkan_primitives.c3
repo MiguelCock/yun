@@ -67,7 +67,7 @@ fn bool render_vulkan_emit_material(
 	if (!render_material_rect_visible(params, current_clip, target.width, target.height, true)) return true;
 	recorded.material = command.material;
 	recorded.is_material = true;
-	if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
+	if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP || slot.kind == RenderMaterialKind.GLASS_BACKDROP)
 	{
 		recorded.texture = command.texture;
 		RenderColor tint = render_color_with_opacity(command.color, command.opacity);

@@ -473,6 +473,7 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		false,
 		&state.material_rounded_pipeline,
 		&state.material_inner_shadow_pipeline,
+		&state.material_glass_pipeline,
 		error
 	);
 }

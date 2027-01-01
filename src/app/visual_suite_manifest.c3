@@ -138,6 +138,26 @@ struct VisualSnapshot
 	int settings_selected;
 	String clipboard;
 	String last_notification;
+	bool glass_configured_nonoff;
+	String glass_configured;
+	String glass_effective;
+	String glass_reason;
+	bool glass_supported;
+	bool glass_captured;
+	int glass_frame_surfaces;
+	int glass_max_surfaces;
+	int glass_backdrop_width;
+	int glass_backdrop_height;
+	int glass_surface_texture_size;
+	int glass_frame_captures;
+	int glass_frames_with_glass;
+	int glass_surfaces_drawn;
+	int glass_fallbacks;
+	int glass_budget_rejections;
+	int glass_backdrop_uploads;
+	int glass_backdrop_bytes;
+	int glass_shader_loads;
+	int glass_shader_failures;
 }
 
 fn String visual_join_path(Allocator allocator, String dir, String name)
@@ -382,32 +402,49 @@ fn String visual_snapshot_json(Allocator allocator, VisualSnapshot* snap)
 			i + 1 < (int)skin::SurfaceId.COUNT ? "," : ""
 		);
 	}
-	out.append_string("    }\n");
-	if (!snap.ai_ghost_visible && !snap.update_notice_visible)
+	out.append_string("    }\n  }");
+	if (snap.glass_configured_nonoff)
 	{
-		out.append_string("  }\n}\n");
+		out.append_string(",\n  \"glass\": {\n    \"configured\": ");
+		visual_json_string(&out, snap.glass_configured);
+		out.append_string(",\n    \"effective\": ");
+		visual_json_string(&out, snap.glass_effective);
+		out.append_string(",\n    \"reason\": ");
+		visual_json_string(&out, snap.glass_reason);
+		(void)out.appendf(",\n    \"supported\": %s", snap.glass_supported ? "true" : "false");
+		(void)out.appendf(",\n    \"captured\": %s", snap.glass_captured ? "true" : "false");
+		(void)out.appendf(",\n    \"frame_surfaces\": %d", (long)snap.glass_frame_surfaces);
+		(void)out.appendf(",\n    \"max_surfaces\": %d", (long)snap.glass_max_surfaces);
+		(void)out.appendf(",\n    \"backdrop_width\": %d", (long)snap.glass_backdrop_width);
+		(void)out.appendf(",\n    \"backdrop_height\": %d", (long)snap.glass_backdrop_height);
+		(void)out.appendf(",\n    \"surface_texture_size\": %d", (long)snap.glass_surface_texture_size);
+		(void)out.appendf(",\n    \"frame_captures\": %d", (long)snap.glass_frame_captures);
+		(void)out.appendf(",\n    \"frames_with_glass\": %d", (long)snap.glass_frames_with_glass);
+		(void)out.appendf(",\n    \"surfaces_drawn\": %d", (long)snap.glass_surfaces_drawn);
+		(void)out.appendf(",\n    \"fallbacks\": %d", (long)snap.glass_fallbacks);
+		(void)out.appendf(",\n    \"budget_rejections\": %d", (long)snap.glass_budget_rejections);
+		(void)out.appendf(",\n    \"backdrop_uploads\": %d", (long)snap.glass_backdrop_uploads);
+		(void)out.appendf(",\n    \"backdrop_bytes\": %d", (long)snap.glass_backdrop_bytes);
+		(void)out.appendf(",\n    \"shader_loads\": %d", (long)snap.glass_shader_loads);
+		(void)out.appendf(",\n    \"shader_failures\": %d\n  }", (long)snap.glass_shader_failures);
 	}
-	else
+	if (snap.update_notice_visible)
 	{
-		out.append_string("  }");
-		if (snap.update_notice_visible)
-		{
-			out.append_string(",\n  \"update_notice\": {\n");
-			out.append_string("    \"visible\": true,\n");
-			out.append_string("    \"version\": ");
-			visual_json_string(&out, snap.update_notice_version);
-			out.append_string("\n  }");
-		}
-		if (snap.ai_ghost_visible)
-		{
-			out.append_string(",\n  \"ai_ghost\": {\n");
-			out.append_string("    \"visible\": true,\n");
-			out.append_string("    \"text\": ");
-			visual_json_string(&out, (String)snap.ai_ghost_text[0:snap.ai_ghost_text_len]);
-			(void)out.appendf(",\n    \"cursor\": %d\n  }", snap.ai_ghost_cursor);
-		}
-		out.append_string("\n}\n");
+		out.append_string(",\n  \"update_notice\": {\n");
+		out.append_string("    \"visible\": true,\n");
+		out.append_string("    \"version\": ");
+		visual_json_string(&out, snap.update_notice_version);
+		out.append_string("\n  }");
 	}
+	if (snap.ai_ghost_visible)
+	{
+		out.append_string(",\n  \"ai_ghost\": {\n");
+		out.append_string("    \"visible\": true,\n");
+		out.append_string("    \"text\": ");
+		visual_json_string(&out, (String)snap.ai_ghost_text[0:snap.ai_ghost_text_len]);
+		(void)out.appendf(",\n    \"cursor\": %d\n  }", snap.ai_ghost_cursor);
+	}
+	out.append_string("\n}\n");
 	String result = out.str_view().copy(allocator);
 	out.free();
 	return result;

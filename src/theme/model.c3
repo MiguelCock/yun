@@ -134,6 +134,8 @@ struct Theme
 	RLColor list_text_disabled;
 	RLColor chip_bg;
 	RLColor shadow;
+	RLColor glass_tint;
+	RLColor glass_edge;
 	// syntax highlighting
 	RLColor syn_keyword;
 	RLColor syn_string;
