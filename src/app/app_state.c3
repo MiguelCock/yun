@@ -134,6 +134,7 @@ struct Shell
 	bool deterministic_mode;
 	bool benchmark_on;
 	bool benchmark_synthetic;
+	bool benchmark_panel;
 	int benchmark_cards;
 	int benchmark_frames;
 	bool open_path;

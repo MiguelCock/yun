@@ -287,6 +287,10 @@ expected=(
 	topbar-pressed
 	topbar-selected
 	topbar-rail-hover
+	glass-panel
+	glass-overlay
+	glass-panel-light
+	glass-fallback
 )
 
 for name in "${expected[@]}"; do
@@ -571,6 +575,40 @@ if topbar_selected.get("theme") != "yun_light" or topbar_selected.get("interacti
 topbar_rail = snapshot_named("topbar-rail-hover")
 if topbar_rail.get("topbar_position") != "left" or topbar_rail.get("interaction", {}).get("hovered_widget") != "topbar.action.7":
     print(f"topbar-rail-hover must record left rail hover: {topbar_rail.get('interaction')!r}", file=sys.stderr)
+    failed = True
+for glass_name in ("glass-panel", "glass-overlay", "glass-panel-light"):
+    glass = snapshot_named(glass_name).get("glass")
+    if not isinstance(glass, dict):
+        print(f"{glass_name} must record a glass snapshot object", file=sys.stderr)
+        failed = True
+        continue
+    if glass.get("configured") != "frosted" or glass.get("effective") != "frosted" or glass.get("reason") != "":
+        print(f"{glass_name} must record effective frosted glass: {glass!r}", file=sys.stderr)
+        failed = True
+    if glass.get("supported") is not True or glass.get("frame_captures", 0) < 1 or glass.get("surfaces_drawn", 0) < 1 or glass.get("shader_failures") != 0 or glass.get("budget_rejections") != 0:
+        print(f"{glass_name} must record active bounded glass drawing: {glass!r}", file=sys.stderr)
+        failed = True
+glass_light = snapshot_named("glass-panel-light")
+if glass_light.get("theme") != "yun_light":
+    print(f"glass-panel-light must use yun_light theme: {glass_light.get('theme')!r}", file=sys.stderr)
+    failed = True
+glass_fallback = snapshot_named("glass-fallback")
+if glass_fallback.get("theme") != "yun_dark":
+    print(f"glass-fallback must use yun_dark theme: {glass_fallback.get('theme')!r}", file=sys.stderr)
+    failed = True
+glass_object = glass_fallback.get("glass")
+if not isinstance(glass_object, dict):
+    print("glass-fallback must record a glass snapshot object", file=sys.stderr)
+    failed = True
+elif (
+    glass_object.get("configured") != "liquid"
+    or glass_object.get("effective") != "off"
+    or glass_object.get("reason") != "reduced_motion"
+    or glass_object.get("surfaces_drawn") != 0
+    or glass_object.get("frame_captures") != 0
+    or glass_object.get("fallbacks") != 0
+):
+    print(f"glass-fallback must record reduced-motion fallback: {glass_object!r}", file=sys.stderr)
     failed = True
 if failed:
     raise SystemExit(1)

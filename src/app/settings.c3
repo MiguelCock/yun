@@ -187,6 +187,7 @@ fn void apply_settings(
 		topbar::position_from_name(config.settings.get_string(settings::SettingId.APP_TOPBAR_POSITION))
 	);
 	ui::set_animations(config.settings.get_bool(settings::SettingId.APP_ANIMATIONS));
+	ui::set_glass_mode(ui::glass_mode_from_name(config.settings.get_string(settings::SettingId.APP_GLASS)));
 
 	bool ui_scale_changed = false;
 	if (config.settings.consume_change(settings::SettingId.APP_UI_SCALE))

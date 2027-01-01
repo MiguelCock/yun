@@ -215,6 +215,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 			.text_pipeline = window.text_pipeline,
 			.material_rounded_pipeline = window.material_rounded_pipeline,
 			.material_inner_shadow_pipeline = window.material_inner_shadow_pipeline,
+			.material_glass_pipeline = window.material_glass_pipeline,
 			.width = window.extent_width,
 			.height = window.extent_height,
 		};

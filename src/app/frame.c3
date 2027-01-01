@@ -10,6 +10,7 @@ import yun::input;
 import yun::lsp;
 import yun::project;
 import yun::recovery;
+import yun::render;
 import yun::skin;
 import yun::ui;
 import yun::update;
@@ -19,6 +20,7 @@ macro void @frame_begin(s)
 {
 	s.frame_count++;
 	s.panel_key_consumed = false;
+	render::render_glass_begin_frame();
 	ui::reset_cursor();
 	s.bar.begin_frame();
 	s.console = s.console_manager.active_console();

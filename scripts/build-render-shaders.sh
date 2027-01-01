@@ -12,7 +12,7 @@ tmpdir="${TMPDIR:-/tmp}"
 tmp="$(mktemp -d "$tmpdir/yun-shaders.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-for name in rect.vert rect.frag texture.vert texture.frag text.frag material_rounded.frag material_inner_shadow.frag; do
+for name in rect.vert rect.frag texture.vert texture.frag text.frag material_rounded.frag material_inner_shadow.frag material_glass.frag; do
 	stage="${name##*.}"
 	glslc -fshader-stage="$stage" "$root/src/render/shaders/$name" -o "$tmp/$name.spv"
 done
@@ -93,12 +93,19 @@ shadow_words, shadow_chunks = write_material_shader(
     "RENDER_SPV_MATERIAL_INNER_SHADOW_FRAG",
     (tmp / "material_inner_shadow.frag.spv").read_bytes(),
 )
+glass_words, glass_chunks = write_material_shader(
+    "spv_material_glass",
+    "RENDER_SPV_MATERIAL_GLASS_FRAG",
+    (tmp / "material_glass.frag.spv").read_bytes(),
+)
 out = "module yun::render;\n\n"
 rounded_name = "RENDER_SPV_MATERIAL_ROUNDED_FRAG_WORDS"
 shadow_name = "RENDER_SPV_MATERIAL_INNER_SHADOW_FRAG_WORDS"
-width = max(len(rounded_name), len(shadow_name))
+glass_name = "RENDER_SPV_MATERIAL_GLASS_FRAG_WORDS"
+width = max(len(rounded_name), len(shadow_name), len(glass_name))
 out += f"const int {rounded_name.ljust(width)} = {rounded_words};\n"
-out += f"const int {shadow_name.ljust(width)} = {shadow_words};\n\n"
+out += f"const int {shadow_name.ljust(width)} = {shadow_words};\n"
+out += f"const int {glass_name.ljust(width)} = {glass_words};\n\n"
 out += "fn void render_spv_material_rounded_frag_fill(uint* out)\n{\n\tusz offset = 0;\n"
 for index in range(rounded_chunks):
     out += (
@@ -109,6 +116,12 @@ out += "fn void render_spv_material_inner_shadow_frag_fill(uint* out)\n{\n\tusz 
 for index in range(shadow_chunks):
     out += (
         f"\tforeach (word : RENDER_SPV_MATERIAL_INNER_SHADOW_FRAG_{index}) out[offset++] = word;\n"
+    )
+out += "}\n\n"
+out += "fn void render_spv_material_glass_frag_fill(uint* out)\n{\n\tusz offset = 0;\n"
+for index in range(glass_chunks):
+    out += (
+        f"\tforeach (word : RENDER_SPV_MATERIAL_GLASS_FRAG_{index}) out[offset++] = word;\n"
     )
 out += "}"
 (gen / "spv_material_shaders.c3").write_text(out)
@@ -128,6 +141,7 @@ compat = [
     ("RENDER_RL_MATERIAL_VERT", "compat_material.vert"),
     ("RENDER_RL_MATERIAL_ROUNDED_FRAG", "compat_material_rounded.frag"),
     ("RENDER_RL_MATERIAL_INNER_SHADOW_FRAG", "compat_material_inner_shadow.frag"),
+    ("RENDER_RL_MATERIAL_GLASS_FRAG", "compat_material_glass.frag"),
 ]
 out = "module yun::render;\n\n"
 for index, (name, filename) in enumerate(compat):

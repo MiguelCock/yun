@@ -34,6 +34,56 @@ Theme base_active;
 int active_index  = 0;
 bool active_ready = false;
 
+const int GLASS_TINT_MIN_ALPHA   = 200;
+const float GLASS_TINT_MAX_SHIFT = 0.40f;
+
+fn void prepare_glass_tokens(Theme* t)
+{
+	RLColor dark    = { (char)8, (char)8, (char)12, (char)255 };
+	RLColor light   = { (char)248, (char)248, (char)252, (char)255 };
+	RLColor base    = blend(t.panel_bg, t.window_bg);
+	RLColor extreme = t.light
+		? (RLColor) { (char)255, (char)255, (char)255, (char)255 }
+		: (RLColor) { (char)12, (char)14, (char)18, (char)255 };
+	bool chosen     = false;
+	int alpha       = GLASS_TINT_MIN_ALPHA;
+	while (alpha <= 255 && !chosen)
+	{
+		int clamped_alpha = alpha > 255 ? 255 : alpha;
+		for (int step = 0; step <= 8; step++)
+		{
+			float shift         = GLASS_TINT_MAX_SHIFT * ((float)step / 8.0f);
+			RLColor color       = mix(base, extreme, shift);
+			RLColor tint        = with_alpha(color, (char)clamped_alpha);
+			RLColor dark_blend  = blend(tint, dark);
+			RLColor light_blend = blend(tint, light);
+			if (contrast(
+				t.panel_text,
+				dark_blend
+			) >= 4.5f && contrast(
+				t.panel_text,
+				light_blend
+			) >= 4.5f && contrast(
+				t.panel_dim,
+				dark_blend
+			) >= 3.2f && contrast(
+				t.panel_dim,
+				light_blend
+			) >= 3.2f && contrast(t.focus_ring, dark_blend) >= 3.0f && contrast(t.focus_ring, light_blend) >= 3.0f)
+			{
+				t.glass_tint = tint;
+				chosen = true;
+				break;
+			}
+		}
+		if (clamped_alpha == 255) break;
+		alpha += 2;
+	}
+	if (!chosen) t.glass_tint = with_alpha(base, (char)255);
+	RLColor[2] edge_backdrops = { blend(t.glass_tint, dark), blend(t.glass_tint, light) };
+	t.glass_edge = ensure_contrast_many(mix(base, t.panel_text, 0.45f), edge_backdrops[..], 2.0f);
+}
+
 fn Theme theme_build(ThemeSpec spec)
 {
 	Theme t;
@@ -179,6 +229,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.list_text_disabled = t.panel_disabled;
 	t.chip_bg = t.findbar_chip;
 	t.shadow = with_alpha(spec.shadow, spec.light ? 45 : 80);
+	prepare_glass_tokens(&t);
 
 	t.syn_keyword = spec.syn_keyword;
 	t.syn_string = spec.syn_string;

@@ -9,6 +9,7 @@ import yun::console;
 import yun::find;
 import yun::input;
 import yun::project;
+import yun::render;
 import yun::ui;
 import yun::settings;
 import yun::skin;
@@ -102,6 +103,10 @@ const String[] VISUAL_STATE_NAMES = {
 	"topbar-pressed",
 	"topbar-selected",
 	"topbar-rail-hover",
+	"glass-panel",
+	"glass-overlay",
+	"glass-panel-light",
+	"glass-fallback",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -174,6 +179,7 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 	s.set_string(settings::SettingId.APP_THEME, "dark", settings::SettingLayer.GLOBAL);
 	s.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	s.set_bool(settings::SettingId.APP_ANIMATIONS, false, settings::SettingLayer.GLOBAL);
+	s.set_string(settings::SettingId.APP_GLASS, "off", settings::SettingLayer.GLOBAL);
 	s.set_bool(settings::SettingId.APP_EXTERNAL_RELOAD, false, settings::SettingLayer.GLOBAL);
 	s.set_bool(settings::SettingId.APP_SLEEP_EDITORS, false, settings::SettingLayer.GLOBAL);
 	s.set_float(settings::SettingId.APP_UI_SCALE, 1.0, settings::SettingLayer.GLOBAL);
@@ -252,6 +258,9 @@ fn void visual_suite_close(App* app)
 	app.config.settings.set_string(settings::SettingId.APP_TOPBAR_POSITION, "top", settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.CANVAS_CARD_LAYOUT, "deck", settings::SettingLayer.GLOBAL);
 	app.config.settings.set_bool(settings::SettingId.APP_UPDATES_ENABLED, false, settings::SettingLayer.GLOBAL);
+	app.config.settings.set_string(settings::SettingId.APP_GLASS, "off", settings::SettingLayer.GLOBAL);
+	ui::set_glass_mode(ui::GlassMode.OFF);
+	render::render_glass_reset();
 	app.config.clear_update_state();
 	app.project.card_layout = project::CardLayout.DECK;
 	topbar::set_position(topbar::TopBarPosition.TOP);

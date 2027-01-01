@@ -78,6 +78,7 @@ struct VulkanTargetSlot
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
 	VkPipeline material_inner_shadow_pipeline;
+	VkPipeline material_glass_pipeline;
 	VkImageLayout layout;
 	ulong frames;
 }

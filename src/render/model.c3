@@ -22,6 +22,9 @@ const int RENDER_MAX_CURVE_SEGMENTS       = 1024;
 const int RENDER_DEFAULT_ROUNDED_SEGMENTS = 4;
 const int RENDER_CIRCLE_SEGMENTS          = 36;
 const int RENDER_CIRCLE_LINE_SEGMENTS     = 36;
+const float RENDER_GLASS_MAX_BLUR_RADIUS  = 16.0f;
+const float RENDER_GLASS_MAX_REFRACTION   = 8.0f;
+const int RENDER_GLASS_BLUR_TAPS          = 5;
 
 enum RenderBackendKind : int
 {
@@ -53,6 +56,7 @@ const uint RENDER_CAPABILITY_BUFFERS           = 1 << 8;
 const uint RENDER_CAPABILITY_SAMPLERS          = 1 << 9;
 const uint RENDER_CAPABILITY_MATERIALS         = 1 << 10;
 const uint RENDER_CAPABILITY_PRIMITIVES        = 1 << 11;
+const uint RENDER_CAPABILITY_GLASS             = 1 << 12;
 
 const uint RENDER_TEXTURE_USAGE_SAMPLED       = 1 << 0;
 const uint RENDER_TEXTURE_USAGE_TRANSFER_SRC  = 1 << 1;
@@ -258,6 +262,7 @@ enum RenderMaterialKind : int
 	NONE,
 	ROUNDED_SURFACE_CLIP,
 	INNER_SHADOW,
+	GLASS_BACKDROP,
 }
 
 enum RenderMaterialClipMode : int
@@ -273,8 +278,12 @@ struct RenderMaterialParams
 	float radius;
 	RenderMaterialClipMode clip_mode;
 	RenderColor color;
+	RenderColor edge_color;
 	float fade;
 	RenderTransform transform;
+	float blur_radius;
+	float refraction;
+	float edge_highlight;
 }
 
 struct RenderMaterialDesc

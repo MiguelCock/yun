@@ -98,6 +98,7 @@ fn bool render_vulkan_swapchain_create_targets(
 		false,
 		&window.material_rounded_pipeline,
 		&window.material_inner_shadow_pipeline,
+		&window.material_glass_pipeline,
 		error
 	)) return false;
 	for (uint i = 0; i < window.image_count; i++)

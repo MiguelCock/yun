@@ -41,18 +41,32 @@ fn bool render_vulkan_prepare_ranges(
 				return false;
 			}
 			VulkanMaterialSlot slot = state.resources.materials[material_index];
-			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
+			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP || slot.kind == RenderMaterialKind.GLASS_BACKDROP)
 			{
 				if (range.texture == 0)
 				{
 					render_error_set(
 						error,
 						RenderErrorKind.INVALID_ARGUMENT,
-						"rounded surface clip material requires a texture"
+						slot.kind == RenderMaterialKind.GLASS_BACKDROP
+							? "glass backdrop material requires a texture"
+							: "rounded surface clip material requires a texture"
 					);
 					return false;
 				}
-				if (target.material_rounded_pipeline == (VkPipeline)0)
+				if (slot.kind == RenderMaterialKind.GLASS_BACKDROP)
+				{
+					if (target.material_glass_pipeline == (VkPipeline)0)
+					{
+						render_error_set(
+							error,
+							RenderErrorKind.UNSUPPORTED,
+							"Vulkan glass material pipeline is unavailable"
+						);
+						return false;
+					}
+				}
+				else if (target.material_rounded_pipeline == (VkPipeline)0)
 				{
 					render_error_set(
 						error,
@@ -152,9 +166,12 @@ fn bool render_vulkan_submit_ranges(
 				return false;
 			}
 			material_slot = state.resources.materials[material_index];
-			if (material_slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
+			if (material_slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP
+				|| material_slot.kind == RenderMaterialKind.GLASS_BACKDROP)
 			{
-				wanted = target.material_rounded_pipeline;
+				wanted = material_slot.kind == RenderMaterialKind.GLASS_BACKDROP
+					? target.material_glass_pipeline
+					: target.material_rounded_pipeline;
 				layout = state.texture_pipeline_layout;
 				bind_descriptor = true;
 				push_material = true;
@@ -214,7 +231,7 @@ fn bool render_vulkan_submit_ranges(
 		if (push_material)
 		{
 			VulkanMaterialPushConstants constants;
-			render_vulkan_material_fill_constants(material_slot.params, &constants);
+			render_vulkan_material_fill_constants(material_slot.kind, material_slot.params, &constants);
 			g_vk.cmd_push_constants(
 				state.command_buffer,
 				layout,

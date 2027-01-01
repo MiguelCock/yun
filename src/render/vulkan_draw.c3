@@ -16,6 +16,7 @@ struct VulkanFrameTarget
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
 	VkPipeline material_inner_shadow_pipeline;
+	VkPipeline material_glass_pipeline;
 	int width;
 	int height;
 	bool has_depth;
@@ -387,6 +388,7 @@ fn bool render_vulkan_render_target_frame(
 		.text_pipeline = slot.text_pipeline,
 		.material_rounded_pipeline = slot.material_rounded_pipeline,
 		.material_inner_shadow_pipeline = slot.material_inner_shadow_pipeline,
+		.material_glass_pipeline = slot.material_glass_pipeline,
 		.width = slot.desc.width,
 		.height = slot.desc.height,
 		.has_depth = slot.desc.depth_format == RenderPixelFormat.DEPTH24_STENCIL8,

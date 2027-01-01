@@ -362,7 +362,8 @@ fn void render_vulkan_target_slot_destroy(VulkanOffscreenState* state, VulkanTar
 	render_vulkan_destroy_material_pipelines(
 		state,
 		&slot.material_rounded_pipeline,
-		&slot.material_inner_shadow_pipeline
+		&slot.material_inner_shadow_pipeline,
+		&slot.material_glass_pipeline
 	);
 	render_vulkan_destroy_pipeline_handle(state, &slot.line_pipeline);
 	render_vulkan_destroy_pipeline_handle(state, &slot.textured_pipeline);

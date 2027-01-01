@@ -9,23 +9,29 @@ image/GIF upload seam, and textured-quad rendering) landed in #690, the
 archived prototype under `spikes/webgpu/`; no production dependency or
 `--renderer=webgpu` path), the M2b font atlas/backend-neutral text draw
 slice landed in #691, the M2c shared clip stack and built-in material slice
-landed in #692, and the M3a backend-neutral 2D primitive API and adapters
-landed in #714. `src/render/` now contains backend-neutral core types,
+landed in #692, the M3a backend-neutral 2D primitive API and adapters
+landed in #714, and the opt-in glass/backdrop material slice landed in #629.
+`src/render/` now contains backend-neutral core types,
 runtime selection, shared clip/transform stacks, draw-list/text/material/
 primitive recording and CPU geometry tessellation, `NULL_TEST`, the
 raylib/OpenGL compatibility adapter (including resource, clip, text, material,
 and primitive mapping), offline SPIR-V and compatibility GLSL shaders, a
 Vulkan offscreen RGBA8 target with pixel readback, resource-backed
 Vulkan/OpenGL render targets with resize and readback, textured-quad,
-triangle/line, material, and alpha-blended text pipelines, and a thin
+triangle/line, material/glass, and alpha-blended text pipelines, the bounded
+glass backdrop primitive used by shared UI surfaces, and a thin
 `std::gfx` window adapter plus Vulkan swapchain/presentation path with an
 isolated windowed smoke mode. Production draw and window ownership are still
 raylib/OpenGL; production UI/canvas/skin draw calls do not use the new
 resource, text, clip, material, or primitive APIs yet, and #676 selectable
-text keeps its raylib bridge until a later UI migration. Full window/input/DPI migration, production UI migration, and
-blur/glass materials remain planned for later #627 slices; interface sketches
-below show the target shape. Parity gates and follow-up slices are tracked
-under #621, #627, and #629; the #628 WebGPU gate is recorded below as
+text keeps its raylib bridge until a later UI migration. #629 adds opt-in
+glass materials through `ui::surface`/`panel` (`app.glass`, default `off`)
+and the `GLASS_BACKDROP` draw-list material plus OpenGL compatibility
+backdrop capture; cards/folders, windowed Vulkan production backdrop capture,
+and full UI migration remain follow-ups. Full window/input/DPI migration and
+production UI migration remain planned for later #627 slices; interface
+sketches below show the target shape. Parity gates and follow-up slices are
+tracked under #621, #627, and #629; the #628 WebGPU gate is recorded below as
 research-only.
 
 ## Decision
@@ -105,7 +111,7 @@ inventory aid, not a target metric.
 | C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
 | Clipboard/files | UI clipboard reads/writes route through `input::clipboard_get/set/view` (`src/input/clipboard.c3`, with deterministic mock mode); raylib clipboard remains only in the real-window backend path; raylib directory listing for fonts/imports; raylib dropped-file events | No direct raylib clipboard calls in UI code; directory and dropped-file APIs are raylib-specific |
 | Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to raylib; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
-| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 86 deterministic visual states (including #677 `component-states` and #624 top-bar states) + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
+| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 90 deterministic visual states (86 pre-#629 states including #677 `component-states` and #624 top-bar states, plus #629 `glass-panel`/`glass-overlay`/`glass-panel-light`/`glass-fallback`) + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
 | Performance harness | `--benchmark=N --benchmark-frames=N` measures capped frame wall time; `@benchmark` covers micro paths; `docs/contributing/benchmarking.md` documents O2 runs and caveats | Existing 0.6.0 baseline in `docs/contributing/performance-baseline.md`; no draw-call/batch/VRAM counters yet |
 
 ### Frame and ownership map
@@ -366,24 +372,31 @@ Current `src/render/` files:
   NULL_TEST text command/glyph recording, raylib/OpenGL glyph-quad mapping via
   `DrawTexturePro`, and Vulkan text pipeline creation/validation/glyph
   tessellation/batching with alpha-blended offline SPIR-V.
+- `glass.c3`, `rl_glass.c3`, `rl_glass_blur.c3` - backend-neutral glass
+  backdrop primitive (`RenderGlassParams`/`RenderGlassDiagnostics`,
+  `render_glass_begin_frame`/`supported`/`validate_params`/`draw`/`reset`)
+  and the raylib/OpenGL compatibility implementation: bounded screen capture
+  every other frame, downsample, per-surface 128x128 bilinear crop, separable
+  CPU pre-blur, reusable scratch texture, and shader tint/edge/refraction.
 - `spv_shaders.c3`, `spv_texture_shaders.c3`, `spv_text_shaders.c3`,
-  `spv_material_shaders.c3`, `spv_material_{rounded,inner_shadow}_*.c3`,
+  `spv_material_shaders.c3`, `spv_material_{rounded,inner_shadow,glass}_*.c3`,
   `rl_material_shaders.c3`, `shaders/{rect,texture}.{vert,frag}`,
-  `shaders/text.frag`, `shaders/material_{rounded,inner_shadow}.frag`,
+  `shaders/text.frag`, `shaders/material_{rounded,inner_shadow,glass}.frag`,
   `shaders/compat_material.vert`,
-  `shaders/compat_material_{rounded,inner_shadow}.frag` - generated
+  `shaders/compat_material_{rounded,inner_shadow,glass}.frag` - generated
   checked-in SPIR-V chunks and embedded compatibility GLSL sources rebuilt
   with `scripts/build-render-shaders.sh [--check]`; Vulkan uses shared vertex
   SPIR-V plus material fragment SPIR-V, and the compatibility backend embeds
-  the GLSL 330 shaders ported from the skin shader behavior.
+  the GLSL 330 shaders ported from the skin shader behavior and glass
+  material.
 - `smoke.c3`, `smoke_materials.c3`, `smoke_primitives.c3`, `smoke_opengl.c3`,
   `smoke_opengl_checks.c3`, `smoke_opengl_text.c3`, `smoke_opengl_material.c3` -
   isolated `--render-smoke=offscreen` Vulkan pixel-check path (including
-  rounded clip, inner shadow, primitive-family readback, and offscreen target
-  reconfiguration), `--render-smoke=vulkan` windowed presentation path (also
-  drawing primitive shapes), and `--render-smoke=opengl` raylib/OpenGL
-  compatibility resource/readback, usage/policy, text, material, and
-  primitive pixel-readback smoke.
+  rounded clip, inner shadow, glass blur/tint, primitive-family readback, and
+  offscreen target reconfiguration), `--render-smoke=vulkan` windowed
+  presentation path (also drawing primitive shapes and glass), and
+  `--render-smoke=opengl` raylib/OpenGL compatibility resource/readback,
+  usage/policy, text, material/glass, and primitive pixel-readback smoke.
 
 Planned next slices add:
 
@@ -1014,8 +1027,8 @@ without changing production skin/UI draw paths:
   and visual goldens were unchanged at #692 landing (80 pre-#677 goldens plus
   #677 `component-states`, 81 total, with no #692 golden changes); #624 later
   appends the five top-bar states and refreshes top-bar chrome for 86 total.
-  Blur/glass (#629), the UI transform stack, and M3 surface migration remain
-  planned.
+  #629 later appends the four opt-in glass/fallback states for 90 total; the
+  UI transform stack and M3 surface migration remain planned.
 
 Coverage lives in `test/render_clip_test.c3`, `test/render_clip_ui_test.c3`,
 `test/render_material_test.c3`, `test/render_material_vulkan_test.c3`,
@@ -1171,10 +1184,12 @@ top-bar baseline remains active):
   strips), triangle winding follows raylib culling, `RenderQuad`/gradient
   corner order is fixed, curve segments cap at 1024, and material/primitive
   multisampling remains unsupported (M2a limits unchanged). Production UI
-  migration to these APIs, the UI transform stack, blur/glass (#629), and
-  selectable-text adoption (#676) remain follow-ups; #714 changes no production
-  draw path or golden files, and the merged 86-state suite (81 from #692 plus
-  #624's five top-bar states) remains the active visual baseline.
+  migration to these APIs, the UI transform stack, and selectable-text
+  adoption (#676) remain follow-ups; #714 changes no production draw path or
+  golden files, and its merged 86-state suite (81 from #692 plus #624's five
+  top-bar states) remained the active visual baseline until #629 later
+  appended the four opt-in glass/fallback states (90 total; the original 86
+  remained unchanged).
 - **Smokes/tests:** `--render-smoke=offscreen` adds offscreen primitive-family
   pixel checks (`smoke_primitives.c3`) in addition to material checks;
   `--render-smoke=opengl` adds OpenGL compatibility primitive readback checks;
@@ -1195,6 +1210,114 @@ top-bar baseline remains active):
   `test/render_primitives_helpers.c3`; Vulkan tests skip explicitly with
   `[SKIP]` without a driver (including `VK_ICD_FILENAMES=/nonexistent`), and
   OpenGL tests skip explicitly without a display/context.
+
+### Current glass/backdrop materials slice (#629)
+
+`yun::render` now provides an opt-in glass backdrop path layered on the #692
+material system and #690 resources without changing the default visual
+baseline:
+
+- **Material kind and capabilities:** `RenderMaterialKind.GLASS_BACKDROP`
+  (after `ROUNDED_SURFACE_CLIP` and `INNER_SHADOW`) is advertised through
+  `RENDER_CAPABILITY_GLASS` (`1 << 12`) by `NULL_TEST`, Vulkan, and the
+  OpenGL compatibility adapter while its window/GL context is live.
+  `RenderMaterialParams` extends with `blur_radius`, `refraction`,
+  `edge_highlight`, and `edge_color`; normalization requires finite,
+  non-negative values, limits blur to `RENDER_GLASS_MAX_BLUR_RADIUS` (`16`)
+  and refraction to `RENDER_GLASS_MAX_REFRACTION` (`8`) with structured
+  `LIMIT` errors, requires `edge_highlight` in `0..1`, and scales
+  blur/refraction with material transform scale. `set_float` accepts
+  `blur_radius`, `refraction`, `edge_highlight`, and `tint_strength` (maps to
+  tint color alpha in `0..1`); `set_vec4` accepts `edge_color`. Glass
+  materials require a sampled, uploaded texture in draw-list/MATERIAL
+  commands; zero-color tint is preserved (unlike the rounded material's
+  white default). Material frame-active/update/handle/table/limit rules match
+  the other built-ins.
+- **Shaders and backends:** `shaders/material_glass.frag` (Vulkan SPIR-V via
+  `scripts/build-render-shaders.sh`) and `shaders/compat_material_glass.frag`
+  (OpenGL compatibility GLSL) implement the bounded 5-tap cross blur
+  (`RENDER_GLASS_BLUR_TAPS = 5`: center plus four axis taps, with a
+  single-sample fast path when `blur_radius == 0`), rounded/top/bottom
+  silhouette clipping matching the other material shaders, tint/scrim mixing
+  by `color.a`, rim edge highlight using `edge_highlight` and `edge_color`,
+  and rim-driven refraction distortion. The Vulkan material push-constant
+  block grows from 48 to 64 bytes (`u_extra` carries edge highlight/RGB and
+  glass blur/refraction; rounded/inner-shadow shaders declare the same
+  64-byte block). Glass pipelines are created/destroyed alongside rounded and
+  inner-shadow pipelines for offscreen, render-target, swapchain, and
+  swapchain-recreation paths; the OpenGL adapter loads all three compatibility
+  material shaders lazily in one batch and maps the new uniforms. `NULL_TEST`
+  validates glass texture requirements and records material diagnostics.
+- **Production backdrop primitive:** `glass.c3` defines `RenderGlassParams`
+  (rect, radius, blur_radius, refraction, edge_highlight, tint, edge_color),
+  `RenderGlassDiagnostics`, `render_glass_validate_params`,
+  `render_glass_supported`, `render_glass_draw`, `render_glass_begin_frame`,
+  `render_glass_diagnostics`, and `render_glass_reset`. `@frame_begin` calls
+  `render_glass_begin_frame`; `render_shutdown` and visual-suite resets
+  release cached resources. The OpenGL compatibility implementation
+  (`rl_glass.c3`/`rl_glass_blur.c3`) captures the current backbuffer with
+  `rl::load_image_from_screen` after flushing the raylib batch, at most once
+  per two frames (`RENDER_GLASS_BACKDROP_REFRESH_FRAMES = 2`, cached between
+  refreshes and invalidated by screen-size changes), downsamples with 2x2
+  sampling into a bounded buffer (`RENDER_GLASS_BACKDROP_MAX_DIMENSION = 320`,
+  `RENDER_GLASS_BACKDROP_MAX_PIXELS = 65536`, minimum downsample 4), then per
+  surface resamples its rect into a reusable 128x128 RGBA texture with
+  bilinear sampling and a separable box pre-blur (radius 1..3 derived from
+  `blur_radius`, capped at 3) before drawing through the compatibility glass
+  shader with `blur = 0` for a single-tap final sample (tint/edge/refraction
+  still applied). The material shader keeps the 5-tap GPU blur for draw-list/
+  offscreen use. Glass draws are capped at
+  `RENDER_GLASS_MAX_SURFACES_PER_FRAME = 6`; over-budget draws return
+  `LIMIT` (`surface_budget`), and invalid/empty/offscreen rects or missing
+  window/backend/capability/shader paths return `UNSUPPORTED`/
+  `INVALID_ARGUMENT`/`BACKEND_FAILURE` with diagnostics reasons so callers
+  fall back. The scratch texture, CPU downsampled/blur buffers, and shader are
+  reused and released on shutdown/reset; no render targets or textures are
+  allocated per surface or per frame.
+- **Bounded cost and fallback contract:** at most one bounded screen capture
+  every two frames, one 128x128 RGBA upload per drawn surface (max 64 KiB),
+  at most six surfaces per frame, no persistent GPU targets beyond one 128x128
+  texture, CPU work bounded by the 320x180 capture, 128x128 crop, and radius
+  <= 3 separable box filter. Fallback is automatic when the setting is off,
+  the renderer/backend/capability/window is unavailable, the shader fails, a
+  surface budget is exceeded, or the caller requests reduced-motion-safe
+  fallback; the shared surface pipeline keeps its existing opaque/translucent
+  path in all fallback cases.
+- **Tests, smokes, and visual states:** `test/render_glass_test.c3` covers
+  NULL_TEST material validation/limits/policy/fallback/UI status;
+  `test/render_glass_helpers.c3` provides shared textures/pixel checks and
+  backend harness helpers; `test/render_glass_opengl_test.c3` covers OpenGL
+  blur/tint/edge/refraction/rounded clip/scissor/cleanup with explicit
+  display skips; `test/render_glass_opengl_backdrop_test.c3` covers
+  production capture/reuse/budget/fallback/teardown; and
+  `test/render_glass_vulkan_test.c3` covers Vulkan offscreen glass pixels
+  with explicit driver skips. `test/ui_glass_test.c3` covers mode resolution,
+  supported surfaces, token/contrast checks across all themes and presets.
+  `--render-smoke=offscreen`, `--render-smoke=vulkan`, and
+  `--render-smoke=opengl` draw and pixel-check glass in addition to the
+  previous materials/primitives. Four new visual states
+  (`glass-panel`/`glass-overlay`/`glass-panel-light`/`glass-fallback`, indices
+  86-89, 90 total) cover frosted dark/light panels, menus/overlays, and the
+  reduced-motion liquid fallback; existing 86 states and goldens remain
+  unchanged with the default `app.glass = "off"`.
+- **Explicit follow-ups/limits:** production UI supports rounded
+  `ui::surface_draw` panels/menus (`PANEL`/`MENU` with radius > 0.5 px);
+  cards/folders/editor content and flush docked panels keep current surfaces
+  and are documented as later M3/#716/#702 adoption work. Production backdrop
+  capture is OpenGL/raylib-only; windowed Vulkan glass uses the material
+  pipeline (offscreen/readback tested) and full Vulkan UI backdrop capture
+  waits for the M3 window/UI migration. Liquid mode is a stronger static
+  blur/refraction/edge preset (no time-based animation) and falls back under
+  reduced motion (`app.animations = false`), while frosted is static and
+  reduced-motion-safe. Blur/refraction values and surface budgets are bounded
+  constants; software-GL benchmarks on the shared host measured roughly a
+  +5–6 ms/frame opt-in overhead with the full Settings panel open (off
+  ~17.2–18.1 ms/frame vs frosted ~22.1–23.6 ms/frame and liquid ~22.7 ms/frame
+  typical, with occasional shared-host outliers), concentrated in the
+  throttled screen readback and full-panel composite; the default render
+  benchmark stays at ~16.7 ms/frame and hardware GPUs are expected to be much
+  cheaper. See `docs/ui-architecture.md` for the UI setting, tokens, contrast
+  policy, and visual-state checks.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
@@ -1485,7 +1608,8 @@ clip diagnostics. The built-ins port the existing skin shader effects
 shadow from `src/skin/lifecycle.c3`/`src/skin/draw.c3`) into the render
 boundary, while production skin drawing stays unchanged until M3. Material rotation
 transforms are explicitly unsupported (translation/scale are supported);
-blur/glass/offscreen scenes are deferred to #629.
+blur/glass/offscreen scenes were deferred here and later landed in #629 (see
+the glass/backdrop slice above).
 
 ### Frame lifecycle (planned)
 
@@ -1767,9 +1891,9 @@ promotion.
    the current header (`label`/ABI) and add instance/device/config/present
    wrapper coverage, plus a pinned wgpu-native/Dawn release asset policy with
    Linux/Windows/macOS CI and software-adapter (lavapipe/WARP) checks.
-3. Shader/material policy for #629: keep Vulkan offline SPIR-V as the
-   reference material path; evaluate WGSL runtime vs offline Tint/Naga only
-   if a WebGPU or browser target is approved, and account for dual-source
+3. Shader/material policy (used by #629 glass): keep Vulkan offline SPIR-V
+   as the reference material path; evaluate WGSL runtime vs offline Tint/Naga
+   only if a WebGPU or browser target is approved, and account for dual-source
    material maintenance (BamboUI/Raven demonstrate the cost).
 4. Prototype retention/cleanup: retain `spikes/webgpu/` as archived #628
    evidence during #627/#629 work (not built by `project.json`/CI); remove it
@@ -1788,8 +1912,9 @@ promotion.
   startup, memory) and its caveats; `docs/contributing/benchmarking.md` defines
   the reproducible O2 workflow. Current 0.7.2 measurements should be captured
   with the same commands before #627 lands and again after.
-- Visual baseline: 86 deterministic states in `VISUAL_STATE_NAMES` /
-  `scripts/visual-check.sh`, manifest + semantic snapshots, Linux software-GL
+- Visual baseline: 90 deterministic states in `VISUAL_STATE_NAMES` /
+  `scripts/visual-check.sh` (86 pre-#629 states plus the four #629 glass/
+  fallback states), manifest + semantic snapshots, Linux software-GL
   goldens under `test/visual/golden/linux-x64/` compared with perceptual
   tolerance (`--channel-tolerance 3`, `--max-diff-ratio 0.001`).
 
@@ -1802,14 +1927,14 @@ promotion.
   counter queries are available.
 - Memory: process RSS, texture/atlas budget bytes (`src/skin/budget.c3`),
   backend object counts, and startup-to-first-frame time.
-- Correctness: visual-suite manifest/semantic snapshot parity, 86-state PNG
+- Correctness: visual-suite manifest/semantic snapshot parity, 90-state PNG
   golden comparison (or explicit per-backend golden policy), input-script
   assertions, and fallback-switch results (`auto`, `vulkan`, `opengl`, forced
   failure/missing driver).
 
 ### Visual-equivalence and fallback validation
 
-1. **Compatibility reference:** run the existing 86-state visual suite against
+1. **Compatibility reference:** run the existing 90-state visual suite against
    the raylib/OpenGL backend and keep its Linux software-GL goldens as the
    reference while surfaces move to `yun::render`.
 2. **Recording/null testing:** #627 adds a `NULL_TEST` backend plus unit tests
@@ -1838,10 +1963,10 @@ promotion.
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
 | M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`; M1c (#688) landed the thin `std::gfx` window/surface adapter, `GfxWindow.create_vulkan_surface`, Vulkan swapchain/presentation with resize/out-of-date/suboptimal recreation and readback, and isolated `--render-smoke=vulkan`. Remaining M1 work is full window/input/DPI normalization and UI/surface migration; unit tests cover the non-window/error paths and the windowed smoke covers display validation |
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. M2c clip/materials landed in #692: shared `RenderClipStack` (draw lists + interaction + `layout_box` draw clips + adapters + diagnostics/DPI/transforms), built-in rounded-surface-clip/inner-shadow materials ported to offline SPIR-V and compatibility GLSL, NULL/OpenGL/Vulkan adapters, pixel tests, and smoke checks. Remaining M2 work is mod draw API adaptation, UI transform consumer migration, and input/window services behind `std::gfx` |
-| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 86 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
+| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 90 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (complete, research-only) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (81 checks passing on Linux Vulkan) and retained it as archived evidence under the documented cleanup trigger; recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
-| Advanced UI materials | #629 | Blur/glass/offscreen scene materials layered on render targets/shader pipelines after M2/M3; track effect-budget and fallback behavior |
+| Advanced UI materials | #629 | Landed opt-in glass/backdrop slice: `GLASS_BACKDROP` material + bounded 5-tap blur/refraction/edge shader (offline SPIR-V + compatibility GLSL), `RENDER_CAPABILITY_GLASS`, OpenGL compatibility backdrop capture with bounded capture/downsample/CPU pre-blur/upload reuse, `app.glass` frosted/liquid modes, automatic fallback, four visual states, tests, smokes, contrast/limits docs; cards/folders + windowed Vulkan backdrop capture remain M3 follow-ups |
 
 Suggested implementation slices for #627 to keep PRs reviewable:
 
