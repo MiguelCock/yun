@@ -4,6 +4,7 @@ import std::core::mem;
 import std::io::path;
 import std::math;
 import yun::test_support;
+import yun::ui;
 
 fn void test_image_filtering()
 {
@@ -173,6 +174,8 @@ fn void test_image_picker_preview_state()
 
 fn void test_update_closed_is_noop()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
 	@pool()
 	{
 		ImagePicker picker;
@@ -187,6 +190,8 @@ fn void test_update_closed_is_noop()
 
 fn void test_update_open_without_input_keeps_picker_and_preview()
 {
+	test_support::reset_ui();
+	defer test_support::reset_ui();
 	@pool()
 	{
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "image-picker-update");
@@ -200,6 +205,7 @@ fn void test_update_open_without_input_keeps_picker_and_preview()
 		defer picker.destroy();
 		assert(picker.open_at((String)root));
 		assert(picker.selected == 1);
+		ui::interaction_begin_frame_parked(0.0);
 		picker.update();
 		assert(picker.open);
 		assert(!picker.consumed);
@@ -207,6 +213,7 @@ fn void test_update_open_without_input_keeps_picker_and_preview()
 		assert(file_name(picker.preview.path).compare_to("sub") == 0);
 
 		picker.selected = 2;
+		ui::interaction_begin_frame_parked(1.0);
 		picker.update();
 		assert(picker.open);
 		assert(picker.preview.kind == PreviewKind.LOADING);

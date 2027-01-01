@@ -189,6 +189,7 @@ fn void test_theme_dropdown_escape_wheel_and_mouse_select()
 		assert(current.add_wheel(0.0f, -1.0f));
 		InputSnapshot wheel = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(wheel);
+		ui::interaction_begin_frame_from_input(0.0);
 		p.update(&km, &cfg, true, "", null);
 		assert(p.dropdown_open);
 		assert(p.dropdown_scroll == 3);
@@ -201,6 +202,7 @@ fn void test_theme_dropdown_escape_wheel_and_mouse_select()
 		assert(current.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		InputSnapshot click = input::input_snapshot_from_state(&current, &previous);
 		input::virtual_begin_frame(click);
+		ui::interaction_begin_frame_from_input(1.0);
 		p.update(&km, &cfg, true, "", null);
 		assert(!p.dropdown_open);
 		int expected = p.dropdown_scroll + 1;

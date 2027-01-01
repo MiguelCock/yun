@@ -55,13 +55,11 @@ fn String Panel.key_empty_hint(&self)
 
 fn void Panel.draw_key_filters(&self, RLFont font)
 {
-	RLVector2 mouse = rl::get_mouse_position();
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
 	for (int i = 0; i < (int)KEY_FILTER_LABELS.len; i++)
 	{
 		Rect r                 = self.filter_rect(i);
 		bool active            = (int)self.key_filter == i;
-		ui::ControlState state = ui::control_state_full(r, mouse, mouse_down, true, false, active, false);
+		ui::ControlState state = panel_button_state(self.filter_widget(i), true, active);
 		ui::ChipStyle style    = key_filter_chip_style(active);
 		ui::chip_draw(font, r, key_filter_label((KeyFilter)i), (float)ui::tpx(14), state, style);
 	}
@@ -169,8 +167,9 @@ fn void Panel.draw_key_card(
 fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::Config* config)
 {
 	Rect panel   = self.panel_rect();
-	float top    = self.list_top();
-	float limit  = self.list_limit();
+	Rect clip    = self.list_bounds();
+	float top    = clip.y;
+	float limit  = top + clip.height;
 	bool has_any = false;
 	for (sz i = 0; i < self.rows.len(); i++)
 	{
@@ -196,11 +195,9 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 		return;
 	}
 
-	RLVector2 mouse = rl::get_mouse_position();
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	int hover       = self.row_at(mouse);
+	bool mouse_down = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	Theme* t        = theme::current();
-	rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
+	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
 	for (int i = 0; i < (int)self.rows.len(); i++)
 	{
 		Rect r  = self.key_rect(i);
@@ -214,7 +211,7 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 			else
 			{
 				bool selected = i == self.selected;
-				bool hovered  = i == hover;
+				bool hovered  = ui::interaction_is_hovered(self.row_widget(i));
 				if (row.kind == RowKind.ACTION)
 				{
 					ui::ControlState state = row_control_state(selected, hovered, mouse_down);

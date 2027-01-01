@@ -70,6 +70,59 @@ fn void Panel.dropdown_clamp(&self, int option_count)
 	if (self.dropdown_scroll > max_scroll) self.dropdown_scroll = max_scroll;
 }
 
+fn ui::WidgetId Panel.dropdown_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 1);
+}
+
+fn ui::WidgetId Panel.dropdown_row_widget(&self, int index)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 1000 + (uint)index);
+}
+
+fn Rect Panel.dropdown_list_bounds(&self, Rect popup, int option_count)
+{
+	float pad   = (float)ui::px(DROPDOWN_PADDING);
+	float row_h = self.dropdown_row_height();
+	int visible = self.dropdown_visible(option_count);
+	return {
+		.x = popup.x,
+		.y = popup.y + pad,
+		.width = popup.width,
+		.height = (float)visible * row_h,
+	};
+}
+
+fn Rect Panel.dropdown_row_rect(&self, Rect popup, int slot)
+{
+	float pad   = (float)ui::px(DROPDOWN_PADDING);
+	float row_h = self.dropdown_row_height();
+	return {
+		.x = popup.x,
+		.y = popup.y + pad + (float)slot * row_h,
+		.width = popup.width,
+		.height = row_h,
+	};
+}
+
+fn void Panel.close_dropdown(&self)
+{
+	self.dropdown_open = false;
+	if (self.dropdown_focus_capture == 0) return;
+	ui::InteractionScope top = ui::interaction_focus_scope();
+	if (top == 0)
+	{
+		self.dropdown_focus_capture = 0;
+	}
+	else if (top == self.dropdown_focus_capture)
+	{
+		ui::interaction_focus_release(self.dropdown_focus_capture);
+		self.dropdown_focus_capture = 0;
+	}
+}
+
 fn Rect Panel.setting_row_screen_rect(&self, int index)
 {
 	if (index < 0 || index >= (int)self.rows.len()) return { };
@@ -99,6 +152,12 @@ fn Rect Panel.dropdown_popup_rect(&self, int option_count)
 	}
 	float sw = (float)rl::get_screen_width();
 	float sh = (float)rl::get_screen_height();
+	if (sw <= 0.0f || sh <= 0.0f)
+	{
+		Rect frame = self.outer_rect();
+		if (sw <= 0.0f) sw = frame.x * 2.0f + frame.width;
+		if (sh <= 0.0f) sh = frame.y + frame.height + (float)ui::px(24);
+	}
 	if (x < (float)ui::px(8)) x = (float)ui::px(8);
 	if (x + width > sw - (float)ui::px(8)) x = sw - width - (float)ui::px(8);
 	if (y < (float)ui::px(8)) y = (float)ui::px(8);
@@ -108,10 +167,11 @@ fn Rect Panel.dropdown_popup_rect(&self, int option_count)
 
 fn int Panel.dropdown_row_at(&self, RLVector2 mouse, Rect popup, int option_count)
 {
+	if (!ui::interaction_point_in_clip(mouse)) return -1;
+	if (!ui::interaction_point_in_rect(popup, mouse)) return -1;
 	float pad   = (float)ui::px(DROPDOWN_PADDING);
 	float row_h = self.dropdown_row_height();
-	if (mouse[0] < popup.x || mouse[0] > popup.x + popup.width) return -1;
-	float rel = mouse[1] - popup.y - pad;
+	float rel   = mouse[1] - popup.y - pad;
 	if (rel < 0.0f) return -1;
 	int visible_slot = (int)(rel / row_h);
 	int visible      = self.dropdown_visible(option_count);
@@ -136,6 +196,10 @@ fn void Panel.open_dropdown(&self, config::Config* config, int row_index)
 	self.dropdown_selected = found >= 0 ? found : 0;
 	self.dropdown_scroll = 0;
 	self.dropdown_clamp((int)options.len);
+	if (self.dropdown_focus_capture == 0)
+	{
+		self.dropdown_focus_capture = ui::interaction_focus_capture_overlay();
+	}
 }
 
 fn void Panel.open_theme_dropdown(&self, config::Config* config)
@@ -161,7 +225,7 @@ fn void Panel.accept_dropdown(&self, config::Config* config, bool project_open, 
 	String value                 = options[(sz)self.dropdown_selected];
 	config.settings.set_string(id, value, layer);
 	self.persist_layer(config, layer, project_open, project_root);
-	self.dropdown_open = false;
+	self.close_dropdown();
 }
 
 fn void Panel.update_dropdown(
@@ -172,21 +236,22 @@ fn void Panel.update_dropdown(
 	String project_root
 )
 {
+	ui::interaction_push_layer(self.dropdown_widget(), (int)ui::InteractionLayer.POPUP);
+	defer ui::interaction_pop_layer();
 	String[] options = settings::setting_options(self.dropdown_id);
 	int count        = (int)options.len;
 	if (count == 0)
 	{
-		self.dropdown_open = false;
+		self.close_dropdown();
 		return;
 	}
 	self.dropdown_clamp(count);
-	Rect popup      = self.dropdown_popup_rect(count);
-	RLVector2 mouse = input::mouse_position();
+	Rect popup = self.dropdown_popup_rect(count);
 	if (input::key_pressed(
 		rl::RLKeyboardKey.ESCAPE
 	) || keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_SETTINGS))
 	{
-		self.dropdown_open = false;
+		self.close_dropdown();
 		return;
 	}
 	if (keymap.pressed_repeat((int)commands::CommandId.LIST_UP, commands::CTX_SETTINGS))
@@ -227,8 +292,11 @@ fn void Panel.update_dropdown(
 		self.accept_dropdown(config, project_open, project_root);
 		return;
 	}
-	float wheel = input::mouse_wheel_move();
-	if (wheel != 0.0f && ui::pointer_in(popup, mouse))
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	if (!pointer_available) return;
+	RLVector2 mouse = ui::interaction_pointer();
+	float wheel     = ui::interaction_wheel_move();
+	if (wheel != 0.0f && ui::interaction_pointer_over(popup))
 	{
 		int notches    = (int)wheel;
 		int visible    = self.dropdown_visible(count);
@@ -243,18 +311,40 @@ fn void Panel.update_dropdown(
 			self.dropdown_selected = self.dropdown_scroll + visible - 1;
 		}
 	}
-	int hover = self.dropdown_row_at(mouse, popup, count);
-	if (hover >= 0) self.dropdown_selected = hover;
-	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+	Rect list =  self.dropdown_list_bounds(popup, count);
+	int hover = -1;
+	ui::interaction_push_clip(list);
+	hover = self.dropdown_row_at(mouse, popup, count);
+	if (hover >= 0)
 	{
+		(void)ui::interaction_hover(
+			self.dropdown_row_widget(hover),
+			self.dropdown_row_rect(popup, hover - self.dropdown_scroll)
+		);
+		self.dropdown_selected = hover;
+	}
+	if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
+	{
+		bool row_pressed = false;
 		if (hover >= 0)
+		{
+			row_pressed = ui::interaction_press(
+				self.dropdown_row_widget(hover),
+				self.dropdown_row_rect(popup, hover - self.dropdown_scroll)
+			);
+		}
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_clip();
+		if (row_pressed)
 		{
 			self.dropdown_selected = hover;
 			self.accept_dropdown(config, project_open, project_root);
 		}
 		else
 		{
-			self.dropdown_open = false;
+			self.close_dropdown();
 		}
+		return;
 	}
+	ui::interaction_pop_clip();
 }

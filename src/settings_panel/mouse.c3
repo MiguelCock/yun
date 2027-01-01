@@ -1,7 +1,7 @@
 module yun::settings_panel;
 
 import raylib6::rl;
-import std::math;
+import std::math::geometry;
 import yun::commands;
 import yun::config;
 import yun::keymap;
@@ -20,64 +20,97 @@ fn void Panel.update_mouse(
 	bool skin_page
 )
 {
-	Rect panel      = self.panel_rect();
-	Rect outer      = self.outer_rect();
-	RLVector2 mouse = rl::get_mouse_position();
-	if (!ui::pointer_in(outer, mouse))
+	Rect panel = self.panel_rect();
+	Rect outer = self.outer_rect();
+	if (!ui::interaction_pointer_valid()) return;
+	if (ui::interaction_pointer_consumed()) return;
+	RLVector2 mouse = ui::interaction_pointer();
+	if (!ui::interaction_pointer_over(outer))
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
+		if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
+		{
+			ui::interaction_consume_pointer();
+			self.close();
+		}
 		return;
 	}
 
+	bool pressed       = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	Rect global_scope  = self.scope_rect(false);
 	Rect project_scope = self.scope_rect(true);
 	int hover_page     = self.page_at(mouse);
-	if (hover_page >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-	if (ui::pointer_in(global_scope, mouse)) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-	if (project_open && ui::pointer_in(project_scope, mouse))
+	if (hover_page >= 0)
 	{
-		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+		(void)ui::interaction_hover_cursor(
+			self.page_widget(hover_page),
+			self.page_rect(hover_page),
+			rl::RLMouseCursor.POINTING_HAND,
+			5
+		);
 	}
-	if (keys_page && self.filter_at(mouse) >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-	if (ui::pointer_in(self.field_rect(), mouse)) ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
-
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	(void)ui::interaction_hover_cursor(self.scope_widget(false), global_scope, rl::RLMouseCursor.POINTING_HAND, 5);
+	if (project_open)
 	{
-		if (hover_page >= 0)
+		(void)ui::interaction_hover_cursor(self.scope_widget(true), project_scope, rl::RLMouseCursor.POINTING_HAND, 5);
+	}
+	int hover_filter = -1;
+	if (keys_page)
+	{
+		hover_filter = self.filter_at(mouse);
+		if (hover_filter >= 0)
 		{
+			(void)ui::interaction_hover_cursor(
+				self.filter_widget(hover_filter),
+				self.filter_rect(hover_filter),
+				rl::RLMouseCursor.POINTING_HAND,
+				5
+			);
+		}
+	}
+	(void)ui::interaction_hover_cursor(self.field_widget(), self.field_rect(), rl::RLMouseCursor.IBEAM, 4);
+
+	if (pressed)
+	{
+		if (hover_page >= 0 && ui::interaction_press(self.page_widget(hover_page), self.page_rect(hover_page)))
+		{
+			ui::interaction_consume_pointer();
 			self.consumed = true;
 			self.set_page((settings::SettingPage)hover_page);
 			return;
 		}
-		if (ui::pointer_in(global_scope, mouse))
+		if (ui::interaction_press(self.scope_widget(false), global_scope))
 		{
+			ui::interaction_consume_pointer();
 			self.scope = settings::SettingLayer.GLOBAL;
 			return;
 		}
-		if (project_open && ui::pointer_in(project_scope, mouse))
+		if (project_open && ui::interaction_press(self.scope_widget(true), project_scope))
 		{
+			ui::interaction_consume_pointer();
 			self.scope = settings::SettingLayer.PROJECT;
 			return;
 		}
-		if (keys_page)
+		if (keys_page && hover_filter >= 0 && ui::interaction_press(
+			self.filter_widget(hover_filter),
+			self.filter_rect(hover_filter)
+		))
 		{
-			int filter = self.filter_at(mouse);
-			if (filter >= 0)
-			{
-				self.consumed = true;
-				self.set_key_filter((KeyFilter)filter);
-				return;
-			}
+			ui::interaction_consume_pointer();
+			self.consumed = true;
+			self.set_key_filter((KeyFilter)hover_filter);
+			return;
 		}
 	}
 
 	if (mouse[0] < panel.x)
 	{
+		if (pressed) ui::interaction_consume_pointer();
 		return;
 	}
 
-	float wheel = rl::get_mouse_wheel_move();
-	if (wheel > 0.0f || wheel < 0.0f)
+	float wheel   = ui::interaction_wheel_move();
+	bool scrolled = wheel > 0.0f || wheel < 0.0f;
+	if (scrolled)
 	{
 		self.scroll_px = scroll_list_by(
 			self.scroll_px,
@@ -89,23 +122,27 @@ fn void Panel.update_mouse(
 		self.consumed = true;
 	}
 
+	ui::interaction_push_clip(self.list_bounds());
 	int row = self.row_at(mouse);
+	Rect row_bounds;
 	if (row >= 0 && self.rows[row].kind != RowKind.HEADER)
 	{
-		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+		row_bounds = self.row_hit_rect(row);
+		(void)ui::interaction_hover_cursor(self.row_widget(row), row_bounds, rl::RLMouseCursor.POINTING_HAND, 5);
 		if (row != self.selected)
 		{
 			self.selected = row;
 			self.clamp_scroll();
 		}
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (pressed && ui::interaction_press(self.row_widget(row), row_bounds))
 		{
+			ui::interaction_consume_pointer();
 			if (keys_page)
 			{
 				switch (self.rows[row].kind)
 				{
 					case RowKind.COMMAND:
-						if (ui::pointer_in(self.key_chip_rect(row, keymap), mouse))
+						if (ui::interaction_pointer_over(self.key_chip_rect(row, keymap)))
 						{
 							self.start_capture(self.rows[row].command);
 						}
@@ -160,4 +197,6 @@ fn void Panel.update_mouse(
 			}
 		}
 	}
+	ui::interaction_pop_clip();
+	if ((pressed || scrolled) && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
 }

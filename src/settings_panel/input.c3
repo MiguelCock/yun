@@ -207,7 +207,7 @@ fn bool Panel.update_keyboard(
 		}
 		else
 		{
-			self.open = false;
+			self.close();
 		}
 		return true;
 	}

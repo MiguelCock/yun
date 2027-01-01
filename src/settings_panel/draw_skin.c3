@@ -123,8 +123,9 @@ fn void Panel.draw_skin_row(
 fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 {
 	Rect panel   = self.panel_rect();
-	float top    = self.list_top();
-	float limit  = self.list_limit();
+	Rect clip    = self.list_bounds();
+	float top    = clip.y;
+	float limit  = top + clip.height;
 	bool has_any = false;
 	for (sz i = 0; i < self.rows.len(); i++)
 	{
@@ -149,11 +150,9 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 		);
 		return;
 	}
-	RLVector2 mouse = rl::get_mouse_position();
-	int hover_row   = self.row_at(mouse);
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	bool clipped    = limit > top;
-	if (clipped) rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
+	bool mouse_down = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
+	bool clipped    = clip.height > 0.0f;
+	if (clipped) rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
 	for (int index = 0; index < (int)self.rows.len(); index++)
 	{
 		Row row          = self.rows[index];
@@ -169,7 +168,8 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 			else
 			{
 				bool selected              = index == self.selected;
-				ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
+				bool hovered               = ui::interaction_is_hovered(self.row_widget(index));
+				ui::ControlState row_state = row_control_state(selected, hovered, mouse_down);
 				Rect row_rect = {
 					.x = panel.x + 2.0f,
 					.y = y,
