@@ -14,6 +14,8 @@ fn void ConsolePanel.find_close(&self)
 	self.find_open = false;
 	self.find_count = 0;
 	self.find_dirty = false;
+	ui::interaction_unregister_target("console.find");
+	self.sync_focus_widget();
 }
 
 fn void ConsolePanel.find_open_panel(&self)
@@ -21,6 +23,7 @@ fn void ConsolePanel.find_open_panel(&self)
 	self.find_open = true;
 	self.find_dirty = true;
 	self.find_index = 0;
+	self.sync_focus_widget();
 }
 
 fn void ConsolePanel.find_set(&self, String query)

@@ -2,12 +2,24 @@ module yun::console;
 
 import raylib6::rl;
 import std::math::geometry;
-import yun::commands;
 import yun::editor;
-import yun::input;
 import yun::skin;
 import yun::theme;
 import yun::ui;
+
+fn ui::ControlState console_control_state(ui::WidgetId widget, bool enabled, bool selected)
+{
+	bool hovered = enabled && ui::interaction_is_hovered(widget);
+	bool pressed = hovered && ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
+	return ui::control_state_from(
+		{
+			.hovered = hovered,
+			.pressed = pressed,
+			.selected = selected,
+			.disabled = !enabled,
+		}
+	);
+}
 
 fn String button_label(ConsoleButton button)
 {
@@ -36,12 +48,10 @@ fn void ConsolePanel.draw(
 )
 {
 	if (!self.visible) return;
-	Rect panel      = self.rect();
-	Rect header     = self.header_rect();
-	RLVector2 mouse = input::mouse_position();
-	bool mouse_down = input::mouse_button_down(rl::RLMouseButton.LEFT);
-	Rect output     = self.output_rect();
-	Rect input      = self.input_rect();
+	Rect panel  = self.rect();
+	Rect header = self.header_rect();
+	Rect output = self.output_rect();
+	Rect input  = self.input_rect();
 
 	ui::PanelStyle panel_style = ui::panel_style_for(skin::SurfaceId.CONSOLE);
 	panel_style.docked_bottom = true;
@@ -77,9 +87,9 @@ fn void ConsolePanel.draw(
 		for (int i = 0; i < (int)manager.sessions.len(); i++)
 		{
 			Rect tab = console_tab_rect(header, i);
-			if (tab.x + tab.width > header.x + header.width - ui::pxf(130.0f)) break;
+			if (!console_tab_fits(header, tab)) break;
 			bool active            = i == manager.active;
-			ui::ControlState state = ui::control_state_full(tab, mouse, mouse_down, true, false, active, false);
+			ui::ControlState state = console_control_state(console_tab_widget(i), true, active);
 			ui::button_surface(tab, state, tab_style);
 			RLColor tab_text = active
 				? ui::button_text_color(state, tab_style)
@@ -108,37 +118,14 @@ fn void ConsolePanel.draw(
 				0.0f,
 				tab_text
 			);
-			if (ui::pointer_in(tab, mouse))
-			{
-				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-				if (console_tab_close_at(manager, header, mouse))
-				{
-					ui::tooltip_shortcut(
-						"Close Console Session",
-						commands::command_def(commands::CommandId.CONSOLE_CLOSE_SESSION).shortcut
-					);
-				}
-				else
-				{
-					ui::tooltip_shortcut("Console Session", "");
-				}
-			}
 		}
 		Rect new_tab = console_new_tab_rect(manager, header);
-		if (new_tab.x + new_tab.width <= header.x + header.width - ui::pxf(130.0f))
+		if (console_tab_fits(header, new_tab))
 		{
-			ui::ControlState state    = ui::control_state_full(new_tab, mouse, mouse_down, true, false, false, false);
+			ui::ControlState state    = console_control_state(console_new_tab_widget(), true, false);
 			ui::ButtonStyle new_style = ui::button_style();
 			new_style.text = theme::current().header_text;
 			ui::button_draw(font, new_tab, "+", tab_size, state, new_style);
-			if (ui::pointer_in(new_tab, mouse))
-			{
-				ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-				ui::tooltip_shortcut(
-					"New Console Session",
-					commands::command_def(commands::CommandId.CONSOLE_NEW_SESSION).shortcut
-				);
-			}
 		}
 	}
 
@@ -177,16 +164,7 @@ fn void ConsolePanel.draw(
 
 	if (self.find_open)
 	{
-		float find_w = ui::pxf(260.0f);
-		float max_w  = header.width - ui::pxf(170.0f);
-		if (find_w > max_w) find_w = max_w;
-		if (find_w < ui::pxf(120.0f)) find_w = ui::pxf(120.0f);
-		Rect field = {
-			.x = header.x + ui::pxf(86.0f),
-			.y = header.y + ui::pxf(3.0f),
-			.width = find_w,
-			.height = header.height - ui::pxf(6.0f),
-		};
+		Rect field                     = self.find_rect();
 		ui::TextFieldStyle field_style = ui::text_field_style();
 		field_style.padding_x = ui::pxf(6.0f);
 		ui::rounded_rect(field, field_style.radius, field_style.bg);
@@ -197,10 +175,6 @@ fn void ConsolePanel.draw(
 		else
 		{
 			ui::focus_ring(field);
-		}
-		if (ui::pointer_in(field, mouse))
-		{
-			ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 		}
 		String query    = self.find_query_view();
 		float text_size = (float)ui::tpx(13);
@@ -258,7 +232,7 @@ fn void ConsolePanel.draw(
 		};
 	}
 
-	self.draw_path_bar(console, font, mouse, mouse_down);
+	self.draw_path_bar(console, font);
 	if (console.terminal_active)
 	{
 		if (self.find_open) self.find_refresh(console);
@@ -406,18 +380,7 @@ fn void ConsolePanel.draw(
 		panel_style.header_text
 	);
 
-	float button_space = (float)BUTTON_COUNT * ui::pxf(BUTTON_WIDTH) + (float)(BUTTON_COUNT - 1) * ui::pxf(BUTTON_GAP);
-	Rect text_rect = {
-		.x = input.x + ui::pxf(PADDING) + ui::pxf(14.0f),
-		.y = input.y,
-		.width = input.width - ui::pxf(PADDING) * 2.0f - ui::pxf(14.0f) - button_space,
-		.height = input.height,
-	};
-	if (text_rect.width < ui::pxf(40.0f)) text_rect.width = ui::pxf(40.0f);
-	if (ui::pointer_in(text_rect, mouse))
-	{
-		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
-	}
+	Rect text_rect = self.input_text_rect();
 
 	self.refresh_completion(console);
 	String view      = console.input.text_view();
@@ -461,14 +424,11 @@ fn void ConsolePanel.draw(
 
 	for (int i = 0; i < BUTTON_COUNT; i++)
 	{
-		ConsoleButton button = (ConsoleButton)i;
-		Rect r               = self.button_rect(button);
-		ui::button_draw_enabled(
-			font,
-			r,
-			button_label(button),
-			(float)ui::tpx(13),
-			self.button_enabled(button, console)
-		);
+		ConsoleButton button   = (ConsoleButton)i;
+		Rect r                 = self.button_rect(button);
+		bool enabled           = self.button_enabled(button, console);
+		ui::ButtonStyle style  = ui::button_style();
+		ui::ControlState state = console_control_state(console_button_widget(i), enabled, false);
+		ui::button_draw(font, r, button_label(button), (float)ui::tpx(13), state, style);
 	}
 }

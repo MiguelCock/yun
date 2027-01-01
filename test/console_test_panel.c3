@@ -66,6 +66,7 @@ fn void test_panel_apply_settings()
 	settings.auto_scroll = true;
 	panel.apply_settings(settings);
 	assert(panel.pinned);
+	panel.close();
 }
 
 fn void test_panel_horizontal_clamp()
