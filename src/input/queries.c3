@@ -32,6 +32,14 @@ fn void virtual_begin_frame(InputSnapshot snapshot)
 	g_virtual_key_cursor = 0;
 }
 
+fn void virtual_begin_frame_parked()
+{
+	InputSnapshot snapshot = { };
+	snapshot.mouse_x = -4096.0f;
+	snapshot.mouse_y = -4096.0f;
+	virtual_begin_frame(snapshot);
+}
+
 fn bool key_down(rl::RLKeyboardKey key)
 {
 	if (!input_key_valid(key)) return false;

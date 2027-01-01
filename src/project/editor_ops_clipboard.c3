@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::card;
 import yun::editor;
+import yun::input;
 import yun::lsp;
 import yun::text;
 
@@ -44,27 +45,15 @@ fn void Project.set_clipboard(&self, String text)
 {
 	if (self.clipboard.len > 0) self.clipboard.free(self.allocator);
 	self.clipboard = text.copy(self.allocator);
-	if (rl::is_window_ready())
-	{
-		@pool()
-		{
-			rl::set_clipboard_text(text.zstr_tcopy());
-		};
-	}
+	input::clipboard_set(text);
 }
 
 fn String Project.read_clipboard(&self, Allocator allocator)
 {
-	if (rl::is_window_ready())
-	{
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
-		{
-			String view = clip.str_view();
-			if (view.len > 0) return view.copy(allocator);
-		}
-	}
-	if (self.clipboard.len > 0) return self.clipboard.copy(allocator);
+	String text = input::clipboard_get(allocator);
+	if (text.len > 0) return text;
+	if (input::clipboard_host_authoritative() || input::clipboard_mocked() || input::virtual_active()) return "";
+	if (!rl::is_window_ready() && self.clipboard.len > 0) return self.clipboard.copy(allocator);
 	return "";
 }
 

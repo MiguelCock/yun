@@ -3,6 +3,7 @@ module yun::git;
 import raylib6::rl;
 import std::math;
 import yun::canvas;
+import yun::input;
 import yun::ui;
 fn bool DiffView.sync(&self, State* git)
 {
@@ -191,7 +192,7 @@ fn void DiffView.update(&self, State* git, Canvas* canvas, double now)
 	if (rl::is_key_pressed(rl::RLKeyboardKey.END)) self.scroll = (int)self.rows.len() - visible;
 	if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT)) self.h_scroll -= ui::pxf(40.0f);
 	if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT)) self.h_scroll += ui::pxf(40.0f);
-	float wheel = rl::get_mouse_wheel_move();
+	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
 		if (rl::is_key_down(rl::RLKeyboardKey.LEFT_SHIFT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SHIFT))

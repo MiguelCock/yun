@@ -183,6 +183,7 @@ fn InteractionScope interaction_focus_capture_overlay()
 	g_interaction.scope_count++;
 	g_interaction.focused = 0;
 	g_interaction.hovered = 0;
+	g_interaction.hovered_order = INTERACTION_DEFAULT_ORDER;
 	g_interaction.captured = 0;
 	g_interaction.capture_button = 0;
 	g_interaction.press_origin = 0;

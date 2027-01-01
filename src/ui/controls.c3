@@ -3,6 +3,7 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import yun::input;
 import yun::theme;
 
 struct ControlFlags
@@ -172,8 +173,8 @@ fn ControlState control_state(Rect r, bool enabled, bool focused)
 {
 	return control_state_at(
 		r,
-		rl::get_mouse_position(),
-		rl::is_mouse_button_down(rl::RLMouseButton.LEFT),
+		input::mouse_position(),
+		input::mouse_button_down(rl::RLMouseButton.LEFT),
 		enabled,
 		focused
 	);

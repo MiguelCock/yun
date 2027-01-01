@@ -2,6 +2,20 @@ module yun;
 
 import yun::ai;
 
+fn String ai_panel_workspace_display(Allocator allocator, App* app, String workspace)
+{
+	String display = workspace;
+	if (g_visual.active && app && app.project && app.project.root.len > 0 && workspace.len > 0
+		&& ai::ai_session_catalog_path_eq(
+		workspace,
+		(String)app.project.root
+	))
+	{
+		display = VISUAL_DISPLAY_ROOT;
+	}
+	return ai_panel_sanitize_line(allocator, display);
+}
+
 fn ai::AcpConfigOption* ai_panel_acp_option(ai::AiPanelSession* session, ai::AiPanelChooserKind kind)
 {
 	if (!session) return null;
@@ -363,7 +377,7 @@ fn bool ai_panel_chooser_option_raw(
 					String agent = candidate.agent_name.len > 0 ? candidate.agent_name : candidate.agent_id;
 					agent = ai_panel_sanitize_line(allocator, agent);
 					String workspace = app.project && app.project.root.len > 0
-						? ai_panel_sanitize_line(allocator, (String)app.project.root)
+						? ai_panel_workspace_display(allocator, app, (String)app.project.root)
 						: "current project";
 					String remote    = ai_panel_sanitize_line(allocator, candidate.remote_session_id);
 					*description = string::format(allocator, "%s | %s | %s", agent, workspace, remote);
@@ -376,7 +390,7 @@ fn bool ai_panel_chooser_option_raw(
 				String title = entry.title.len > 0 ? entry.title : "Untitled session";
 				*label = ai_panel_sanitize_line(allocator, title);
 				String agent     = ai_panel_sanitize_line(allocator, entry.agent_id);
-				String workspace = ai_panel_sanitize_line(allocator, entry.project_root);
+				String workspace = ai_panel_workspace_display(allocator, app, entry.project_root);
 				String remote    = ai_panel_sanitize_line(allocator, entry.session_id);
 				*description = string::format(allocator, "%s | %s | %s", agent, workspace, remote);
 				*value = entry.session_id.copy(allocator);

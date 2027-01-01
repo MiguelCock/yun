@@ -70,14 +70,8 @@ fn void Menu.destroy(&self)
 	self.enabled.free();
 }
 
-fn void Menu.open_at(&self, RLVector2 position, String[] items)
+fn void Menu.begin_open(&self, RLVector2 position)
 {
-	self.free_items();
-	for (usz i = 0; i < items.len; i++)
-	{
-		self.items.push(items[i].copy(self.allocator));
-		self.enabled.push(true);
-	}
 	self.selected = self.first_enabled(0);
 	self.position = position;
 	self.color_row = false;
@@ -88,6 +82,11 @@ fn void Menu.open_at(&self, RLVector2 position, String[] items)
 	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
+fn void Menu.open_at(&self, RLVector2 position, String[] items)
+{
+	self.open_with(position, items, { });
+}
+
 fn void Menu.open_with(&self, RLVector2 position, String[] items, bool[] enabled)
 {
 	self.free_items();
@@ -96,14 +95,7 @@ fn void Menu.open_with(&self, RLVector2 position, String[] items, bool[] enabled
 		self.items.push(items[i].copy(self.allocator));
 		self.enabled.push(i < enabled.len ? enabled[i] : true);
 	}
-	self.selected = self.first_enabled(0);
-	self.position = position;
-	self.color_row = false;
-	self.color_focused = false;
-	self.color_current = 0;
-	self.color_selected = 0;
-	self.open = true;
-	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
+	self.begin_open(position);
 }
 
 fn void Menu.set_color_row(&self, int current)
@@ -119,6 +111,7 @@ fn void Menu.set_color_row(&self, int current)
 fn void Menu.close(&self)
 {
 	self.open = false;
+	ui::interaction_unregister_target_prefix("menu");
 	ui::interaction_focus_release(self.focus_capture);
 	self.focus_capture = 0;
 }
@@ -240,6 +233,8 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 	self.consumed = false;
 	ui::interaction_push_layer(self.focus_capture, (int)ui::InteractionLayer.POPUP);
 	defer ui::interaction_pop_layer();
+	Rect panel = self.panel_rect();
+	menu_register_targets(self, panel);
 
 	if (self.color_row)
 	{
@@ -310,7 +305,6 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;
-	Rect panel      = self.panel_rect();
 	RLVector2 mouse = ui::interaction_pointer();
 	bool pressed    = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	if (!ui::interaction_pointer_over(panel))

@@ -1,17 +1,24 @@
 module yun;
 
 import std::core::mem;
+import std::math;
+import std::math::geometry;
+import std::math::vector;
 import yun::ai;
 import yun::canvas;
 import yun::card;
+import yun::editor;
 import yun::find;
 import yun::imports;
+import yun::input;
+import yun::menu;
 import yun::minimap;
 import yun::project;
 import yun::skin;
 import yun::text;
 import yun::theme;
 import yun::topbar;
+import yun::ui;
 import yun::update;
 import yun::vim;
 
@@ -100,6 +107,76 @@ fn void visual_snapshot_copy_text(String text, char* buffer, int* out_len, int c
 	*out_len = count;
 }
 
+fn String visual_widget_name(WidgetId id)
+{
+	if (id == 0) return "none";
+	String name = ui::interaction_widget_name(id);
+	return name.len > 0 ? name : "unnamed";
+}
+
+fn menu::Menu* visual_active_menu(App* app)
+{
+	if (app.context_menu && app.context_menu.open) return app.context_menu;
+	if (app.close_menu && app.close_menu.open) return app.close_menu;
+	if (app.recovery_menu && app.recovery_menu.open) return app.recovery_menu;
+	if (app.delete_menu && app.delete_menu.open) return app.delete_menu;
+	if (app.reload_menu && app.reload_menu.open) return app.reload_menu;
+	if (app.theme_menu && app.theme_menu.open) return app.theme_menu;
+	if (app.profile_menu && app.profile_menu.open) return app.profile_menu;
+	if (app.definition_menu && app.definition_menu.open) return app.definition_menu;
+	return null;
+}
+
+fn void visual_snapshot_copy_selection(PieceTable* table, usz anchor, usz cursor, VisualSnapshot* snap)
+{
+	usz len = table.length();
+	if (anchor > len) anchor = len;
+	if (cursor > len) cursor = len;
+	usz start = anchor <= cursor ? anchor : cursor;
+	usz end   = anchor <= cursor ? cursor : anchor;
+	snap.selection_anchor = (int)anchor;
+	snap.selection_cursor = (int)cursor;
+	snap.selection_start = (int)start;
+	snap.selection_end = (int)end;
+	snap.selection_text_len = 0;
+	if (end <= start) return;
+	usz copy_len = end - start;
+	if (copy_len > 255) copy_len = 255;
+	if (copy_len == 0) return;
+	table.copy_into(start, copy_len, &snap.selection_text[0]);
+	usz skip = 0;
+	while (skip < copy_len && (((int)snap.selection_text[skip] & 0xC0) == 0x80)) skip++;
+	if (skip > 0)
+	{
+		for (usz i = skip; i < copy_len; i++) snap.selection_text[i - skip] = snap.selection_text[i];
+		copy_len -= skip;
+	}
+	while (copy_len > 0)
+	{
+		int last = (int)snap.selection_text[copy_len - 1] & 0xFF;
+		if ((last & 0x80) == 0) break;
+		usz seq_start = copy_len - 1;
+		while (seq_start > 0 && (((int)snap.selection_text[seq_start] & 0xC0) == 0x80)) seq_start--;
+		int lead = (int)snap.selection_text[seq_start] & 0xFF;
+		usz need = 1;
+		if ((lead & 0xE0) == 0xC0)
+		{
+			need = 2;
+		}
+		else if ((lead & 0xF0) == 0xE0)
+		{
+			need = 3;
+		}
+		else if ((lead & 0xF8) == 0xF0)
+		{
+			need = 4;
+		}
+		if (seq_start + need <= copy_len) break;
+		copy_len = seq_start;
+	}
+	snap.selection_text_len = (int)copy_len;
+}
+
 fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, String name, int index)
 {
 	VisualSnapshot snap = { };
@@ -125,6 +202,8 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 		snap.focused_name = project.cards[(sz)project.focused].name;
 	}
 	snap.zoom = app.canvas.camera.zoom;
+	snap.ui_scale = ui::ui_scale();
+	snap.reduced_motion = ui::reduced_motion();
 	snap.card_layout = visual_card_layout_name(project.card_layout);
 	int cards_open = 0;
 	for (sz i = 0; i < project.cards.len(); i++)
@@ -149,6 +228,42 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	if (project.focus_card >= 0 && project.focus_card < (int)project.cards.len())
 	{
 		snap.focus_card_name = project.cards[(sz)project.focus_card].name;
+	}
+	WidgetId press_origin = ui::interaction_press_origin();
+	snap.focused_widget = visual_widget_name(ui::interaction_focused());
+	snap.hovered_widget = visual_widget_name(ui::interaction_hovered());
+	snap.pressed_widget = ui::interaction_is_pressed(press_origin) ? visual_widget_name(press_origin) : "none";
+	snap.captured_widget = visual_widget_name(ui::interaction_pointer_capture());
+	snap.press_origin_widget = visual_widget_name(press_origin);
+	snap.pointer_valid = ui::interaction_pointer_valid();
+	Vec2 pointer = ui::interaction_pointer();
+	snap.pointer_x = pointer[0];
+	snap.pointer_y = pointer[1];
+	snap.pointer_consumed = ui::interaction_frame_pointer_consumed();
+	snap.focus_scope_active = ui::interaction_focus_scope() != 0;
+	snap.clip_active = ui::interaction_frame_clip_depth() > 0;
+	if (snap.clip_active)
+	{
+		Rect clip = ui::interaction_frame_clip();
+		snap.clip_x = clip.x;
+		snap.clip_y = clip.y;
+		snap.clip_width = clip.width;
+		snap.clip_height = clip.height;
+	}
+	snap.layer_depth = ui::interaction_frame_layer_depth();
+	snap.target_count = ui::interaction_target_count();
+	snap.palette_scroll = app.palette.scroll;
+	snap.palette_selected = app.palette.selected;
+	menu::Menu* active_menu = visual_active_menu(app);
+	snap.menu_selected = active_menu != null ? active_menu.selected : -1;
+	snap.menu_selected_enabled = active_menu != null && active_menu.is_enabled(active_menu.selected);
+	snap.settings_scroll = (int)math::round(app.settings_panel.scroll_px);
+	snap.settings_selected = app.settings_panel.selected;
+	snap.clipboard = input::clipboard_view();
+	snap.last_notification = "";
+	if (app.notifier.items.len() > 0)
+	{
+		snap.last_notification = app.notifier.items[app.notifier.items.len() - 1].text;
 	}
 	snap.settings_open = app.settings_panel.open;
 	snap.connections_open = app.connections.open;
@@ -249,6 +364,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 			usz copy_len      = table.length() > 255 ? 255 : table.length();
 			table.copy_into(0, copy_len, &snap.vim_text[0]);
 			snap.vim_text_len = (int)copy_len;
+			visual_snapshot_copy_selection(table, focused_card.selection_anchor, focused_card.cursor, &snap);
 		}
 	}
 	snap.findbar_open = app.find_bar != null && app.find_bar.open;

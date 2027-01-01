@@ -4,6 +4,7 @@ import std::math;
 import yun::connection_details;
 import yun::icons;
 import yun::imports;
+import yun::input;
 import yun::language;
 import yun::project;
 import yun::symbols;
@@ -33,7 +34,6 @@ fn void Connections.draw(
 	ui::PanelStyle style = ui::modal_style();
 	ui::panel_draw(panel, style);
 	self.hits.clear();
-
 	float list_w     = LIST_WIDTH * scale;
 	float icon_px    = icons::icon_size(20);
 	Rect header_rect = ui::panel_header_rect(panel, HEADER_HEIGHT * scale);
@@ -100,7 +100,7 @@ fn void Connections.draw(
 	int shown           = (int)self.rows.len() - self.scroll;
 	if (shown > visible) shown = visible;
 	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)list_w - 4, (int)((float)shown * row_h));
-	bool pressed               = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	bool pressed               = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::ListRowStyle row_style = ui::list_row_style();
 	for (int slot = 0; slot < visible; slot++)
 	{

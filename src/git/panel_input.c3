@@ -40,10 +40,9 @@ fn void Panel.handle_branch_key(&self, State* git, Canvas* canvas, double now)
 		bool ctrl = ctrl_down();
 		if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 		{
-			ZString clip = rl::get_clipboard_text();
-			if (clip)
+			String text = input::clipboard_view();
+			if (text.len > 0)
 			{
-				String text = clip.str_view();
 				for (usz i = 0; i < text.len; i++)
 				{
 					char c = text[i];
@@ -143,8 +142,8 @@ fn void Panel.handle_commit_key(&self, State* git)
 	}
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
-		ZString clip = rl::get_clipboard_text();
-		if (clip) self.insert_text(clip.str_view());
+		String clip = input::clipboard_view();
+		if (clip.len > 0) self.insert_text(clip);
 	}
 	self.message_cursor = math::clamp(self.message_cursor, 0, self.message_len);
 	if (!ctrl)

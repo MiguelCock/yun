@@ -87,7 +87,7 @@ fn String input_script_parse_key(InputScript* script, String line, usz* pos, int
 	return "";
 }
 
-fn String input_script_parse_mouse(InputScript* script, String line, usz* pos, int line_number)
+fn String input_script_parse_mouse(Allocator allocator, InputScript* script, String line, usz* pos, int line_number)
 {
 	String action;
 	if (!input_script_next_token(line, pos, &action))
@@ -97,9 +97,33 @@ fn String input_script_parse_mouse(InputScript* script, String line, usz* pos, i
 	if (input_script_equals_ci(action, "move"))
 	{
 		String x_token;
+		if (!input_script_next_token(line, pos, &x_token))
+		{
+			return "mouse move requires x and y";
+		}
+		if (input_script_equals_ci(x_token, "widget"))
+		{
+			String widget_name;
+			String extra;
+			if (!input_script_next_token(line, pos, &widget_name))
+			{
+				return "mouse move widget requires a widget name";
+			}
+			if (input_script_next_token(line, pos, &extra))
+			{
+				return "mouse move widget takes one argument";
+			}
+			InputScriptCommand move_cmd = {
+				.kind = MOUSE_MOVE_WIDGET,
+				.line = line_number,
+				.name = widget_name.copy(allocator),
+			};
+			input_script_command_push(script, move_cmd);
+			return "";
+		}
 		String y_token;
 		String extra;
-		if (!input_script_next_token(line, pos, &x_token) || !input_script_next_token(line, pos, &y_token))
+		if (!input_script_next_token(line, pos, &y_token))
 		{
 			return "mouse move requires x and y";
 		}
@@ -124,14 +148,63 @@ fn String input_script_parse_mouse(InputScript* script, String line, usz* pos, i
 	else
 	{
 		String button_token;
-		String extra;
 		if (!input_script_next_token(line, pos, &button_token))
 		{
 			return "mouse button action requires a button";
 		}
+		bool widget_click = input_script_equals_ci(action, "click");
+		if (widget_click && input_script_equals_ci(button_token, "widget"))
+		{
+			String widget_name;
+			if (!input_script_next_token(line, pos, &widget_name))
+			{
+				return "mouse click widget requires a widget name";
+			}
+			rl::RLMouseButton button = rl::RLMouseButton.LEFT;
+			String next_token;
+			if (input_script_next_token(line, pos, &next_token))
+			{
+				if (!input_script_mouse_button_parse(next_token, &button))
+				{
+					return "mouse button must be left, right, or middle";
+				}
+				String extra;
+				if (input_script_next_token(line, pos, &extra))
+				{
+					return "mouse click widget takes a widget name and optional button";
+				}
+			}
+			InputScriptCommand move_cmd = {
+				.kind = MOUSE_MOVE_WIDGET,
+				.line = line_number,
+				.name = widget_name.copy(allocator),
+			};
+			input_script_command_push(script, move_cmd);
+			input_script_push_wait(script, line_number, 1);
+			InputScriptCommand down_cmd = {
+				.kind = MOUSE_DOWN,
+				.line = line_number,
+				.button = button,
+			};
+			InputScriptCommand up_cmd = {
+				.kind = MOUSE_UP,
+				.line = line_number,
+				.button = button,
+			};
+			input_script_command_push(script, down_cmd);
+			input_script_push_wait(script, line_number, 1);
+			input_script_command_push(script, up_cmd);
+			input_script_push_wait(script, line_number, 1);
+			return "";
+		}
+		String extra;
 		if (input_script_next_token(line, pos, &extra))
 		{
 			return "mouse button action takes one argument";
+		}
+		if (input_script_equals_ci(button_token, "widget"))
+		{
+			return "only mouse click supports widget targets";
 		}
 		rl::RLMouseButton button = rl::RLMouseButton.LEFT;
 		if (!input_script_mouse_button_parse(button_token, &button))
@@ -174,6 +247,52 @@ fn String input_script_parse_mouse(InputScript* script, String line, usz* pos, i
 			input_script_push_wait(script, line_number, 1);
 		}
 	}
+	return "";
+}
+
+fn String input_script_parse_clipboard(Allocator allocator, InputScript* script, String line, usz* pos, int line_number)
+{
+	String action;
+	if (!input_script_next_token(line, pos, &action))
+	{
+		return "clipboard requires set or clear";
+	}
+	if (input_script_equals_ci(action, "clear"))
+	{
+		String extra;
+		if (input_script_next_token(line, pos, &extra))
+		{
+			return "clipboard clear takes no arguments";
+		}
+		InputScriptCommand clear_cmd = {
+			.kind = CLIPBOARD_CLEAR,
+			.line = line_number,
+		};
+		input_script_command_push(script, clear_cmd);
+		return "";
+	}
+	if (!input_script_equals_ci(action, "set"))
+	{
+		return "clipboard requires set or clear";
+	}
+	usz rest_start = *pos;
+	while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t')) rest_start++;
+	String raw = input_script_trim(line[rest_start:line.len - rest_start]);
+	if (raw.len == 0) return "clipboard set requires text";
+	String text  = "";
+	String error = "";
+	if (!input_script_parse_text_value(allocator, raw, &text, &error)) return error;
+	if (!input::input_text_validate(text, null))
+	{
+		if (text.len) text.free(allocator);
+		return "clipboard text is not valid UTF-8";
+	}
+	InputScriptCommand set_cmd = {
+		.kind = CLIPBOARD_SET,
+		.line = line_number,
+		.text = text,
+	};
+	input_script_command_push(script, set_cmd);
 	return "";
 }
 
