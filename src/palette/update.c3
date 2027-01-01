@@ -46,37 +46,34 @@ fn float Palette.list_y(&self)
 fn Rect Palette.list_bounds(&self, Rect panel)
 {
 	float row_h = (float)ui::px(ROW_HEIGHT);
-	float y     = panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
-	int rows    = (int)self.results.len();
-	if (rows > MAX_VISIBLE_ROWS) rows = MAX_VISIBLE_ROWS;
-	if (rows < 1) rows = 1;
+	int rows    = ui::overlay_visible_rows((int)self.results.len(), MAX_VISIBLE_ROWS);
 	return {
 		.x = panel.x + 2.0f,
-		.y = y,
+		.y = panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6),
 		.width = panel.width - 4.0f,
 		.height = (float)rows * row_h,
 	};
 }
 
+fn ui::OverlayList Palette.overlay_list(&self, Rect panel)
+{
+	float row_h          = (float)ui::px(ROW_HEIGHT);
+	ui::OverlayList list = ui::overlay_list(self.list_bounds(panel), row_h, (int)self.results.len(), MAX_VISIBLE_ROWS);
+	list.selected = self.selected;
+	list.scroll = self.scroll;
+	return list;
+}
+
 fn int Palette.row_at(&self, Rect panel, RLVector2 mouse)
 {
-	Rect bounds = self.list_bounds(panel);
-	if (!ui::interaction_point_in_rect(bounds, mouse) || !ui::interaction_point_in_clip(mouse)) return -1;
-	int row = (int)((mouse[1] - bounds.y) / (float)ui::px(ROW_HEIGHT)) + self.scroll;
-	if (row < 0 || row >= (int)self.results.len()) return -1;
-	return row;
+	ui::OverlayList list = self.overlay_list(panel);
+	return list.row_at(mouse, 0.0f);
 }
 
 fn Rect Palette.row_bounds(&self, Rect panel, int row)
 {
-	Rect list   = self.list_bounds(panel);
-	float row_h = (float)ui::px(ROW_HEIGHT);
-	return {
-		.x = list.x,
-		.y = list.y + (float)(row - self.scroll) * row_h,
-		.width = list.width,
-		.height = row_h,
-	};
+	ui::OverlayList list = self.overlay_list(panel);
+	return list.row_rect(row - self.scroll, 0.0f);
 }
 
 fn void Palette.register_targets(&self)
@@ -86,21 +83,9 @@ fn void Palette.register_targets(&self)
 	ui::interaction_unregister_target_prefix("palette.row.");
 	ui::interaction_register_target(self.widget, "palette", panel);
 	ui::interaction_register_target(palette_field_widget(), "palette.field", self.field_rect());
-	ui::interaction_register_target(self.widget, "palette.list", self.list_bounds(panel));
-	int count = (int)self.results.len() - self.scroll;
-	if (count > MAX_VISIBLE_ROWS) count = MAX_VISIBLE_ROWS;
-	if (count < 0) count = 0;
-	ui::interaction_register_panel_rows(
-		(uint)ui::InteractionLayer.OVERLAY,
-		2000,
-		"palette.row.",
-		panel,
-		2.0f,
-		(float)ui::px(PADDING + ROW_HEIGHT + 6),
-		(float)ui::px(ROW_HEIGHT),
-		self.scroll,
-		count
-	);
+	ui::OverlayList list = self.overlay_list(panel);
+	ui::interaction_register_target(self.widget, "palette.list", list.viewport);
+	list.register_targets((uint)ui::InteractionLayer.OVERLAY, 2000, "palette.row.", 0.0f);
 }
 
 fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_buffer, double now)
@@ -119,27 +104,27 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		return -1;
 	}
 
-	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
 		self.backspace();
 	}
-	bool ctrl = rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
-	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
+	bool ctrl = input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
 		String clip = input::clipboard_view();
 		if (clip.len > 0) (void)self.paste_text(clip);
-		while (rl::get_char_pressed() != 0)
+		while (input::char_pressed() != 0)
 		{
 		}
 	}
 	if (!ctrl)
 	{
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			self.append_codepoint(codepoint);
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 	}
 	self.filter();
@@ -216,22 +201,30 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	{
 		(void)ui::interaction_press(palette_field_widget(), field);
 	}
-	ui::interaction_push_clip(self.list_bounds(panel));
-	int row          = self.row_at(panel, mouse);
+	ui::OverlayList list = self.overlay_list(panel);
+	list.push_clip();
+	int row          = list.row_at(mouse, 0.0f);
 	bool row_pressed = false;
 	if (row >= 0)
 	{
-		Rect row_bounds = self.row_bounds(panel, row);
-		if (pressed)
-		{
-			row_pressed = ui::interaction_press(palette_row_widget(row), row_bounds);
-		}
-		else
-		{
-			(void)ui::interaction_hover(palette_row_widget(row), row_bounds);
-		}
+		int id                       = (int)self.results[row];
+		bool enabled                 = self.enabled_of(id, has_project, has_buffer);
+		Rect row_bounds              = list.row_rect(row - self.scroll, 0.0f);
+		ui::ComponentOptions options = ui::component_options();
+		options.focusable = false;
+		options.consume_pointer = false;
+		options.cursor = rl::RLMouseCursor.DEFAULT;
+		options.selected = row == self.selected;
+		options.disabled = !enabled;
+		ui::ComponentState row_state = ui::component_update_for(
+			ui::ComponentKind.LIST_ROW,
+			palette_row_widget(row),
+			row_bounds,
+			options
+		);
+		if (pressed) row_pressed = row_state.pointer_pressed;
 	}
-	ui::interaction_pop_clip();
+	list.pop_clip();
 	if (pressed) ui::interaction_consume_pointer();
 	if (row >= 0)
 	{

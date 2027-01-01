@@ -131,11 +131,7 @@ fn void Panel.draw_key_card(
 	bool capturing           = self.capturing && (int)id == (int)self.capture_id;
 	bool unbound             = !capturing && keymap != null && keymap.shortcut(id).len == 0;
 	ui::ChipStyle chip_style = ui::chip_style();
-	ui::rounded_rect(chip, chip_style.radius, chip_style.bg);
-	if (chip_style.border_enabled)
-	{
-		ui::rounded_rect_lines(chip, chip_style.radius, 1.0f, chip_style.border);
-	}
+	ui::chip_surface(chip, ui::ControlState.NORMAL, chip_style);
 	RLColor chip_text = capturing
 		? theme::ensure_contrast(t.panel_match, chip_style.bg, 4.5f)
 		: (unbound ? theme::ensure_contrast(t.panel_dim, chip_style.bg, 4.5f) : chip_style.text);
@@ -197,7 +193,7 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 
 	bool mouse_down = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	Theme* t        = theme::current();
-	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
+	ui::clip_draw_push(clip);
 	for (int i = 0; i < (int)self.rows.len(); i++)
 	{
 		Rect r  = self.key_rect(i);
@@ -247,5 +243,5 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 			if (line_y >= top && line_y <= limit) draw_section_divider(panel, line_y);
 		}
 	}
-	rl::end_scissor_mode();
+	ui::clip_draw_pop();
 }

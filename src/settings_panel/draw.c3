@@ -124,7 +124,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		float top    = clip.y;
 		float limit  = top + clip.height;
 		bool clipped = clip.height > 0.0f;
-		if (clipped) rl::begin_scissor_mode((int)clip.x, (int)top, (int)clip.width, (int)clip.height);
+		if (clipped) ui::clip_draw_push(clip);
 		for (int index = 0; index < (int)self.rows.len(); index++)
 		{
 			Row row          = self.rows[index];
@@ -201,7 +201,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				if (line_y >= top && line_y <= limit) draw_section_divider(panel, line_y);
 			}
 		}
-		if (clipped) rl::end_scissor_mode();
+		if (clipped) ui::clip_draw_pop();
 	}
 	self.draw_list_scrollbar(panel);
 
@@ -295,25 +295,20 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 	if (count == 0) return;
 	self.dropdown_clamp(count);
 	Rect popup           = self.dropdown_popup_rect(count);
-	Rect list            = self.dropdown_list_bounds(popup, count);
+	ui::OverlayList list = self.dropdown_overlay_list(popup, count);
 	Theme* t             = theme::current();
 	ui::PanelStyle style = ui::modal_style();
 	ui::panel_draw(popup, style);
 	float pad                  = (float)ui::px(DROPDOWN_PADDING);
 	float row_h                = self.dropdown_row_height();
-	int visible                = self.dropdown_visible(count);
+	int visible                = list.visible_count();
 	ui::ListRowStyle row_style = ui::list_row_style();
-	rl::begin_scissor_mode((int)list.x, (int)list.y, (int)list.width, (int)list.height);
+	ui::clip_draw_push(list.viewport);
 	for (int slot = 0; slot < visible; slot++)
 	{
 		int index = self.dropdown_scroll + slot;
 		if (index < 0 || index >= count) break;
-		Rect row = {
-			.x = popup.x + 3.0f,
-			.y = popup.y + pad + (float)slot * row_h,
-			.width = popup.width - 6.0f,
-			.height = row_h,
-		};
+		Rect row               = list.row_rect(slot, 3.0f);
 		bool selected          = index == self.dropdown_selected;
 		bool hovered           = ui::interaction_is_hovered(self.dropdown_row_widget(index)) && !selected;
 		ui::ControlState state = ui::control_state_from({ .hovered = hovered, .pressed = false, .selected = selected });
@@ -363,7 +358,7 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 			text_color
 		);
 	}
-	rl::end_scissor_mode();
+	ui::clip_draw_pop();
 	if (count > visible)
 	{
 		Rect track = {
@@ -372,15 +367,6 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 			.width = (float)ui::px(3),
 			.height = (float)visible * row_h,
 		};
-		ui::draw_scrollbar(
-			track,
-			(float)count * row_h,
-			(float)visible * row_h,
-			(float)self.dropdown_scroll * row_h,
-			false,
-			t.editor_scrollbar,
-			t.panel_dim,
-			t.panel_text
-		);
+		list.draw_scrollbar(track, t.editor_scrollbar, t.panel_dim, t.panel_text);
 	}
 }

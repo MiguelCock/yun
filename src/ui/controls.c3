@@ -14,6 +14,9 @@ struct ControlFlags
 	bool selected;
 	bool toggled;
 	bool disabled;
+	bool dragging;
+	bool error;
+	bool loading;
 }
 
 struct ControlInput
@@ -26,6 +29,9 @@ struct ControlInput
 	bool focused;
 	bool selected;
 	bool toggled;
+	bool dragging;
+	bool error;
+	bool loading;
 }
 
 fn ControlInput control_input(
@@ -36,7 +42,10 @@ fn ControlInput control_input(
 	bool enabled = true,
 	bool focused = false,
 	bool selected = false,
-	bool toggled = false
+	bool toggled = false,
+	bool dragging = false,
+	bool error = false,
+	bool loading = false
 )
 {
 	return {
@@ -48,6 +57,9 @@ fn ControlInput control_input(
 		.focused = focused,
 		.selected = selected,
 		.toggled = toggled,
+		.dragging = dragging,
+		.error = error,
+		.loading = loading,
 	};
 }
 
@@ -60,6 +72,9 @@ struct Control
 	bool selected;
 	bool toggled;
 	bool disabled;
+	bool dragging;
+	bool error;
+	bool loading;
 	bool press_origin;
 	bool clicked;
 }
@@ -67,6 +82,9 @@ struct Control
 fn ControlState control_state_from(ControlFlags flags)
 {
 	if (flags.disabled) return ControlState.DISABLED;
+	if (flags.loading) return ControlState.LOADING;
+	if (flags.error) return ControlState.ERROR;
+	if (flags.dragging) return ControlState.DRAG;
 	if (flags.pressed) return ControlState.PRESSED;
 	if (flags.hovered) return ControlState.HOVER;
 	if (flags.selected) return ControlState.SELECTED;
@@ -114,6 +132,9 @@ fn bool Control.update(&self, Rect bounds, ControlInput input)
 	self.selected = input.selected;
 	self.toggled = input.toggled;
 	self.disabled = !input.enabled;
+	self.dragging = input.dragging;
+	self.error = input.error;
+	self.loading = input.loading;
 	self.clicked = clicked;
 	self.state = control_state_from(
 		{
@@ -123,6 +144,9 @@ fn bool Control.update(&self, Rect bounds, ControlInput input)
 			.selected = input.selected,
 			.toggled = input.toggled,
 			.disabled = !input.enabled,
+			.dragging = input.dragging,
+			.error = input.error,
+			.loading = input.loading,
 		}
 	);
 	return clicked;
@@ -157,6 +181,9 @@ enum ControlState : int
 	SELECTED,
 	TOGGLED,
 	DISABLED,
+	DRAG,
+	ERROR,
+	LOADING,
 }
 
 fn bool pointer_in(Rect r, RLVector2 point)
@@ -200,20 +227,28 @@ fn RLColor control_fill_full(
 		case ControlState.HOVER:
 			return hover;
 		case ControlState.PRESSED:
+		case ControlState.DRAG:
 			return pressed;
 		case ControlState.SELECTED:
 			return selected;
 		case ControlState.TOGGLED:
 			return toggled;
 		case ControlState.DISABLED:
+		case ControlState.LOADING:
 			return disabled;
 		case ControlState.NORMAL:
 		case ControlState.FOCUSED:
+		case ControlState.ERROR:
 			return normal;
 	}
 }
 
 fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 {
-	return state == ControlState.DISABLED ? disabled : normal;
+	return state == ControlState.DISABLED || state == ControlState.LOADING ? disabled : normal;
+}
+
+fn bool control_focus_visible(ControlState state, bool focused)
+{
+	return state != ControlState.DISABLED && (focused || state == ControlState.FOCUSED);
 }

@@ -186,6 +186,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 			panel.slash_dismissed_start = slash_start;
 			panel.slash_selected = 0;
 			panel.slash_scroll = 0;
+			panel.slash_wheel_accum = 0.0f;
 			ai_panel_drain_chars();
 			return true;
 		}

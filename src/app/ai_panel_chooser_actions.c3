@@ -128,6 +128,7 @@ fn void ai_panel_open_chooser(App* app, ai::AiPanelChooserKind kind)
 	if (count > 0 && panel.chooser_selected >= count) panel.chooser_selected = count - 1;
 	if (count <= 0) panel.chooser_selected = 0;
 	panel.chooser_scroll = 0;
+	panel.chooser_wheel_accum = 0.0f;
 	if (panel.chooser_selected >= 6) panel.chooser_scroll = panel.chooser_selected - 5;
 }
 

@@ -336,6 +336,7 @@ macro void @draw_frame(s)
 	};
 	s.notifier.draw();
 	s.mods.draw(mods::ModOverlay.ABOVE);
+	if (g_visual.active && g_visual.state == 80) visual_suite_component_states_draw(s.font);
 	if (s.opening) draw_loading(s.open_job, s.font);
 	@draw_diagnostics(s);
 	ui::draw_tooltip(s.font);

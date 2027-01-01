@@ -207,17 +207,15 @@ fn bool ai_panel_handle_slash_mouse(App* app, AiPanelLayout* layout, RLVector2 m
 	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
-		ai_panel_slash_scroll_by(panel, count, wheel > 0.0f ? -1 : 1);
+		(void)ai_panel_slash_wheel(panel, popup, count, mouse, wheel);
 		return true;
 	}
-	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
-	int first   = panel.slash_scroll;
-	for (int i = 0; i < visible; i++)
+	ui::OverlayList list = ai_panel_slash_overlay_list(popup, count);
+	list.selected = panel.slash_selected;
+	list.scroll = panel.slash_scroll;
+	int index = list.row_at(mouse, ai_panel_pxf(2.0f));
+	if (index >= 0)
 	{
-		int index = first + i;
-		if (index >= count) break;
-		Rect row = ai_panel_slash_row_rect(popup, i);
-		if (!ui::pointer_in(row, mouse)) continue;
 		panel.slash_selected = index;
 		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
