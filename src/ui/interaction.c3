@@ -93,6 +93,7 @@ struct InteractionState
 	int layer_count;
 	InteractionLayerEntry[INTERACTION_MAX_LAYERS] layers;
 	WidgetId focused;
+	bool semantic_focus;
 	int focus_count;
 	InteractionFocusEntry[INTERACTION_MAX_FOCUS] focus_entries;
 	int scope_count;
@@ -166,6 +167,7 @@ fn void InteractionInput.set_button(
 fn void interaction_reset()
 {
 	g_interaction = { };
+	semantic_reset();
 }
 
 fn bool interaction_target_name_matches(InteractionTarget* target, String name)
@@ -275,39 +277,6 @@ fn void interaction_register_panel_rows(
 	}
 }
 
-fn void interaction_unregister_target(String name)
-{
-	for (int i = 0; i < g_interaction.target_count; i++)
-	{
-		if (!interaction_target_name_matches(&g_interaction.targets[i], name)) continue;
-		for (int j = i + 1; j < g_interaction.target_count; j++)
-		{
-			g_interaction.targets[j - 1] = g_interaction.targets[j];
-		}
-		g_interaction.target_count--;
-		return;
-	}
-}
-
-fn bool interaction_target_prefix_matches(InteractionTarget* target, String prefix)
-{
-	if (prefix.len == 0) return true;
-	if ((usz)target.name_len < prefix.len) return false;
-	return ((String)target.name[0:prefix.len]).compare_to(prefix) == 0;
-}
-
-fn void interaction_unregister_target_prefix(String prefix)
-{
-	int write = 0;
-	for (int i = 0; i < g_interaction.target_count; i++)
-	{
-		if (interaction_target_prefix_matches(&g_interaction.targets[i], prefix)) continue;
-		if (write != i) g_interaction.targets[write] = g_interaction.targets[i];
-		write++;
-	}
-	g_interaction.target_count = write;
-}
-
 fn bool interaction_target_find(String name, WidgetId* out_id, Rect* out_rect)
 {
 	for (int i = 0; i < g_interaction.target_count; i++)
@@ -411,6 +380,7 @@ fn void interaction_begin_frame(InteractionInput input)
 	WidgetId old_capture   = g_interaction.captured;
 	int old_capture_button = g_interaction.capture_button;
 
+	semantic_begin_frame();
 	g_interaction.input = input;
 	g_interaction.pointer_consumed = false;
 	g_interaction.consumed_order = 0;

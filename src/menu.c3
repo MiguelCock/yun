@@ -302,6 +302,56 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 			return chosen;
 		}
 	}
+	if (ui::semantic_pending_action_count() > 0)
+	{
+		for (int i = 0; i < self.rows() && i < 32; i++)
+		{
+			char[64] key_buf = { };
+			String key       = ui::semantic_format_index_key("menu.row.", i, &key_buf[0], 64);
+			uint action;
+			if (!ui::semantic_take_action_identity(
+				ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 1000u + (uint)i),
+				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT,
+				ui::SemanticRole.MENU_ITEM,
+				key,
+				self.items[i],
+				"",
+				"",
+				&action
+			)) continue;
+			if (!self.enabled[i]) continue;
+			self.consumed = true;
+			self.selected = i;
+			self.close();
+			return i;
+		}
+		if (self.color_row)
+		{
+			for (int i = 0; i < (int)card::ColorTag.COUNT; i++)
+			{
+				card::ColorTag tag = (card::ColorTag)i;
+				char[64] key_buf   = { };
+				String key         = ui::semantic_format_index_key("menu.swatch.", i, &key_buf[0], 64);
+				uint action;
+				if (!ui::semantic_take_action_identity(
+					ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 1500u + (uint)i),
+					ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_TOGGLE
+						| ui::SEMANTIC_ACTION_SELECT,
+					ui::SemanticRole.CHECKBOX,
+					key,
+					card::color_tag_label(tag),
+					"",
+					"",
+					&action
+				)) continue;
+				self.consumed = true;
+				self.color_focused = true;
+				self.color_selected = i;
+				self.close();
+				return MENU_COLOR_CHOICE + i;
+			}
+		}
+	}
 
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;

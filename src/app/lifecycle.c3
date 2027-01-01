@@ -41,6 +41,10 @@ fn bool cli_preparse(String[] args, Shell* s)
 		{
 			input_script_out = args[i][19..];
 		}
+		if (args[i].starts_with("--semantic-dump="))
+		{
+			s.semantic_dump_path = args[i][16..];
+		}
 	}
 	if (input_script_mode && visual_mode_arg)
 	{
@@ -231,7 +235,14 @@ fn int finish_session(Shell* s)
 			&s.project
 		);
 	}
-	return visual_suite_exit_code() != 0 || ui_matrix_exit_code() != 0 || input_script_failed() ? 1 : 0;
+	bool dump_failed = false;
+	if (s.semantic_dump_path.len > 0)
+	{
+		ui::interaction_begin_frame_parked(s.frame_now);
+		semantics_frame_collect(&s.app);
+		dump_failed = !semantics_write_dump_file(s.semantic_dump_path);
+	}
+	return visual_suite_exit_code() != 0 || ui_matrix_exit_code() != 0 || input_script_failed() || dump_failed ? 1 : 0;
 }
 fn bool render_startup(String[] args)
 {

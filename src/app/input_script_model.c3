@@ -34,6 +34,7 @@ enum InputScriptCommandKind : int
 	ASSERT_THEME,
 	ASSERT_CONTENT,
 	ASSERT_CLIPBOARD,
+	ASSERT_SEMANTIC,
 	QUIT,
 }
 

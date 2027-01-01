@@ -174,6 +174,10 @@ fn bool input_script_write_snapshot(App* app, project::Project* project, InputSc
 			ok = false;
 			input_script_fail(app, string::format(tmem, "could not write snapshot '%s'", cmd.name));
 		}
+		else if (!semantics_write_snapshot_file(g_input_script.out_dir, cmd.name))
+		{
+			ok = false;
+		}
 	};
 	return ok;
 }

@@ -2,6 +2,7 @@ module yun;
 import std::io;
 
 import raylib6::rl;
+import yun::accessibility;
 import yun::input;
 import yun::theme;
 import yun::topbar;
@@ -60,6 +61,21 @@ macro void @draw_diagnostics(s)
 					s.font,
 					perf.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(74) },
+					(float)ui::tpx(14),
+					0.0f,
+					theme::current().panel_dim
+				);
+				String semantics = string::format(
+					tmem,
+					"semantics: %d nodes / %d actionable  bridge=%s",
+					(long)ui::semantic_count(),
+					(long)ui::semantic_actionable_count(),
+					accessibility::accessibility_bridge_status_name(accessibility::accessibility_bridge_status())
+				);
+				ui::text_draw_ex(
+					s.font,
+					semantics.zstr_tcopy(),
+					{ content.x + (float)ui::px(10), content.y + (float)ui::px(114) },
 					(float)ui::tpx(14),
 					0.0f,
 					theme::current().panel_dim

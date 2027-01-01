@@ -1,10 +1,12 @@
 module yun;
 
 import raylib6::rl;
+import yun::accessibility;
 import yun::completion;
 import yun::editor;
 import yun::icons;
 import yun::imports;
+import yun::input;
 import yun::lsp;
 import yun::project;
 import yun::render;
@@ -135,6 +137,8 @@ fn int main(String[] args)
 	s.keymap.init(mem);
 
 	s.fonts.init(mem);
+	accessibility::accessibility_bridge_init();
+	defer accessibility::accessibility_bridge_shutdown();
 	ui::configure_fonts(&s.fonts, "JetBrains Mono");
 
 	icons::init(mem);
@@ -275,6 +279,10 @@ fn int main(String[] args)
 		@lsp_drain(&s);
 		s.notifier.update(s.dt);
 		s.mods.frame(s.dt);
+		if (s.input_script_mode || s.semantic_dump_path.len > 0 || accessibility::accessibility_bridge_has_consumer()
+			|| input::key_down(
+			rl::RLKeyboardKey.F3
+		)) semantics_frame_collect(&s.app);
 		rl::@drawing()
 		{
 			@draw_frame(&s);

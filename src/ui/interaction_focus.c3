@@ -21,11 +21,26 @@ fn bool interaction_focused_on(WidgetId id)
 fn void interaction_focus_set(WidgetId id)
 {
 	g_interaction.focused = id;
+	g_interaction.semantic_focus = false;
+}
+
+fn void interaction_focus_set_semantic(WidgetId id)
+{
+	g_interaction.focused = id;
+	g_interaction.semantic_focus = true;
+}
+
+fn bool interaction_take_semantic_focus()
+{
+	bool value = g_interaction.semantic_focus;
+	g_interaction.semantic_focus = false;
+	return value;
 }
 
 fn void interaction_focus_clear()
 {
 	g_interaction.focused = 0;
+	g_interaction.semantic_focus = false;
 }
 
 fn void interaction_focus_register(WidgetId id, int order = 0)
@@ -144,7 +159,11 @@ fn WidgetId interaction_focus_next(bool backward = false)
 			}
 		}
 	}
-	if (pick >= 0) g_interaction.focused = g_interaction.focus_entries[pick].id;
+	if (pick >= 0)
+	{
+		g_interaction.focused = g_interaction.focus_entries[pick].id;
+		g_interaction.semantic_focus = false;
+	}
 	return g_interaction.focused;
 }
 
@@ -182,6 +201,7 @@ fn InteractionScope interaction_focus_capture_overlay()
 	};
 	g_interaction.scope_count++;
 	g_interaction.focused = 0;
+	g_interaction.semantic_focus = false;
 	g_interaction.hovered = 0;
 	g_interaction.hovered_order = INTERACTION_DEFAULT_ORDER;
 	g_interaction.captured = 0;
@@ -205,6 +225,7 @@ fn void interaction_focus_release(InteractionScope token)
 	}
 	if (index < 0) return;
 	InteractionScopeEntry entry = g_interaction.scopes[index];
+	g_interaction.semantic_focus = false;
 	if (index == g_interaction.scope_count - 1)
 	{
 		g_interaction.scope_count--;

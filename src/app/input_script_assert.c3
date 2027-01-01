@@ -81,6 +81,8 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 			return true;
 		case ASSERT_STATE:
 			return input_script_assert_state(allocator, snap, cmd, error);
+		case ASSERT_SEMANTIC:
+			return semantics_assert_semantic_field(allocator, cmd, error);
 		default:
 			*error = "not an assertion command";
 			return false;

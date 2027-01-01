@@ -77,7 +77,24 @@ fn void TopBar.sync_interaction_focus(
 )
 {
 	ui::WidgetId focused_id = ui::interaction_focused();
-	bool valid              = self.selected >= 0 && self.selected < (int)total && self.button_selectable_for(
+	if (topbar_owns_focus_widget(focused_id) && ui::interaction_take_semantic_focus())
+	{
+		uint local = ui::interaction_widget_local(focused_id);
+		int index  = (int)(local - TOPBAR_ACTION_WIDGET_BASE);
+		if (index >= 0 && index < (int)total && self.button_selectable_for(
+			g_position,
+			(usz)index,
+			has_project,
+			has_buffer,
+			screen_w,
+			screen_h
+		))
+		{
+			self.selected = index;
+			return;
+		}
+	}
+	bool valid = self.selected >= 0 && self.selected < (int)total && self.button_selectable_for(
 		g_position,
 		(usz)self.selected,
 		has_project,
@@ -391,6 +408,8 @@ fn int TopBar.update_interaction(
 	bool pointer_released = ui::interaction_pointer_released(rl::RLMouseButton.LEFT);
 	RLVector2 pointer     = ui::interaction_pointer();
 	self.update_zoom_targets(pointer_down);
+	int semantic_command = self.take_semantic_action();
+	if (semantic_command >= 0) return semantic_command;
 	bool bar_active = pointer_valid && ui::interaction_pointer_over(bar);
 	if (!bar_active)
 	{
@@ -431,6 +450,11 @@ fn int TopBar.update_interaction(
 		options.focus_order = (int)i;
 		options.tooltip = enabled ? def.label : "";
 		options.tooltip_shortcut = def.shortcut;
+		options.label = def.label;
+		options.value = def.shortcut;
+		options.hint = def.description;
+		options.semantic_parent = topbar_panel_widget();
+		options.semantic_order = 100 + (int)i;
 		ui::WidgetId widget       = topbar_action_widget(i);
 		ui::ComponentState result = ui::component_update_for(ui::ComponentKind.BUTTON, widget, r, options);
 		self.action_hovered[i] = result.hovered;
@@ -451,7 +475,7 @@ fn int TopBar.update_interaction(
 		{
 			bool keyboard_activation = own_scope && ui::interaction_focus_activation() == widget;
 			bool pointer_activation  = bar_active && self.active == (int)def.id;
-			if (keyboard_activation || pointer_activation) activated = (int)def.id;
+			if (keyboard_activation || pointer_activation || result.semantic_activated) activated = (int)def.id;
 		}
 	}
 	if (bar_active && pointer_pressed && ui::interaction_pointer_over(bar)) ui::interaction_consume_pointer();
