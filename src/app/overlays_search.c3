@@ -122,6 +122,7 @@ macro void @overlay_dispatch_find_bar(s)
 				&card.cursor,
 				&card.selection_anchor,
 				&s.project.vim_state,
+				!card.preview,
 				s.canvas.camera,
 				card.rect,
 				s.metrics

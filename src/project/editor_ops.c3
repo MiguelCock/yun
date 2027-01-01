@@ -184,10 +184,69 @@ struct EditorCommandResult
 	bool copied;
 }
 
+fn bool editor_command_blocked_in_preview(commands::CommandId id)
+{
+	switch (id)
+	{
+		case commands::CommandId.CUT:
+		case commands::CommandId.PASTE:
+		case commands::CommandId.UNDO:
+		case commands::CommandId.REDO:
+		case commands::CommandId.NEWLINE:
+		case commands::CommandId.INDENT:
+		case commands::CommandId.OUTDENT:
+		case commands::CommandId.DELETE_BACK:
+		case commands::CommandId.DELETE_FORWARD:
+		case commands::CommandId.DELETE_WORD_BACK:
+		case commands::CommandId.DELETE_WORD_FORWARD:
+		case commands::CommandId.MOVE_LINE_UP:
+		case commands::CommandId.MOVE_LINE_DOWN:
+		case commands::CommandId.DUPLICATE_LINE:
+		case commands::CommandId.DELETE_LINE:
+		case commands::CommandId.TOGGLE_COMMENT:
+		case commands::CommandId.TOGGLE_BLOCK_COMMENT:
+		case commands::CommandId.TOGGLE_FOLD:
+		case commands::CommandId.FOLD_ALL:
+		case commands::CommandId.UNFOLD_ALL:
+		case commands::CommandId.JOIN_LINES:
+		case commands::CommandId.CURSOR_LEFT:
+		case commands::CommandId.CURSOR_RIGHT:
+		case commands::CommandId.CURSOR_UP:
+		case commands::CommandId.CURSOR_DOWN:
+		case commands::CommandId.CURSOR_WORD_LEFT:
+		case commands::CommandId.CURSOR_WORD_RIGHT:
+		case commands::CommandId.LINE_START:
+		case commands::CommandId.LINE_END:
+		case commands::CommandId.DOCUMENT_START:
+		case commands::CommandId.DOCUMENT_END:
+		case commands::CommandId.PAGE_UP:
+		case commands::CommandId.PAGE_DOWN:
+			return true;
+		default:
+			return false;
+	}
+}
+
 fn EditorCommandResult Project.apply_editor_command(&self, commands::CommandId id, EditorMetrics metrics)
 {
 	EditorCommandResult result = { .handled = true };
 	double now                 = rl::get_time();
+	if (self.focused_preview_active())
+	{
+		if (id == commands::CommandId.COPY)
+		{
+			result.copied = self.copy_selection();
+			return result;
+		}
+		if (id == commands::CommandId.SELECT_ALL)
+		{
+			self.select_all();
+			return result;
+		}
+		if (editor_command_blocked_in_preview(id)) return result;
+		result.handled = false;
+		return result;
+	}
 	switch (id)
 	{
 		case commands::CommandId.COPY:

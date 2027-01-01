@@ -44,6 +44,7 @@ mouse click widget search.case
 wait 1
 assert overlay search on
 key down tab
+wait 1
 mouse click widget search.replace
 key up tab
 wait 1

@@ -5,13 +5,17 @@ import std::collections::list;
 import std::math;
 import yun::canvas;
 import yun::card;
+import yun::editor;
+import yun::lsp;
+import yun::markdown;
 import yun::ui;
 
-const float MARQUEE_DRAG_THRESHOLD_PX = 4.0f;
-const uint PROJECT_CARD_WIDGET_BASE   = 1000;
-const uint PROJECT_FOLDER_WIDGET_BASE = 200000;
-const uint PROJECT_RESIZE_WIDGET_BASE = 300000;
-const uint PROJECT_EDITOR_WIDGET_BASE = 400000;
+const float MARQUEE_DRAG_THRESHOLD_PX  = 4.0f;
+const uint PROJECT_CARD_WIDGET_BASE    = 1000;
+const uint PROJECT_FOLDER_WIDGET_BASE  = 200000;
+const uint PROJECT_RESIZE_WIDGET_BASE  = 300000;
+const uint PROJECT_EDITOR_WIDGET_BASE  = 400000;
+const uint PROJECT_PREVIEW_WIDGET_BASE = 500000;
 
 fn ui::WidgetId project_card_widget(int index)
 {
@@ -383,4 +387,114 @@ fn void Project.edge_pan_during_drag(&self, Canvas* canvas)
 fn bool Project.pointer_over_ui(&self, RLVector2 world)
 {
 	return self.drag_card || self.drag_cluster || self.hit_test(world) >= 0 || self.cluster_hit(world) >= 0;
+}
+
+fn ui::WidgetId project_preview_widget(int index)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, PROJECT_PREVIEW_WIDGET_BASE + (uint)index);
+}
+
+fn void Project.preview_press(&self, int index, EditorMetrics metrics, RLVector2 world, int click_count, bool shift)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return;
+	self.preview_click_index = -1;
+	FileCard* card = &self.cards[index];
+	if (!card.preview || !card.view) return;
+	Rect area = editor::inner_rect(card.rect, metrics);
+	float x   = world[0] - area.x;
+	float y   = world[1] - area.y + card.preview_scroll;
+	markdown::view_selection_pointer_begin(card.view, x, y, click_count, shift);
+	if (markdown::view_selection_pointer_active(card.view))
+	{
+		ui::interaction_capture_pointer(project_preview_widget(index), rl::RLMouseButton.LEFT);
+	}
+	self.last_input_time = rl::get_time();
+}
+
+fn void Project.preview_click_to_editor(&self, int index, EditorMetrics metrics, RLVector2 world)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return;
+	FileCard* card = &self.cards[index];
+	if (!card.buffer || !card.view)
+	{
+		card.preview = false;
+		return;
+	}
+	Rect area     = editor::inner_rect(card.rect, metrics);
+	float local_y = world[1] - area.y + card.preview_scroll;
+	usz offset    = markdown::view_block_offset_at(card.view, local_y);
+	if (offset > card.buffer.length()) offset = card.buffer.length();
+	card.preview = false;
+	card.cursor = offset;
+	card.selection_anchor = offset;
+	usz line = card.buffer.line_of(card.cursor);
+	card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
+	Rect text = editor::text_rect(
+		card.rect,
+		metrics,
+		card.buffer.line_count(),
+		self.editor_bottom_reserve(index, metrics, self.editing)
+	);
+	card.scroll = editor::scroll_to_reveal(card.buffer, metrics, text.height, card.cursor, card.scroll, card.folds);
+	card.scroll_x = editor::scroll_x_to_reveal(
+		card.buffer,
+		metrics,
+		text.width,
+		card.cursor,
+		card.scroll_x,
+		lsp::lsp_inlay_hints_for((String)card.path)
+	);
+	if (card.history) card.history.break_coalescing();
+	self.last_input_time = rl::get_time();
+}
+
+fn void Project.finish_preview_click_pending(&self, EditorMetrics metrics)
+{
+	int index = self.preview_click_index;
+	if (index < 0) return;
+	RLVector2 world = self.preview_click_world;
+	self.preview_click_index = -1;
+	if (!self.editing || self.focused != index || index >= (int)self.cards.len()) return;
+	FileCard* card = &self.cards[index];
+	if (!card.preview || !card.view) return;
+	self.preview_click_to_editor(index, metrics, world);
+}
+
+fn void Project.update_preview_click_pending(&self, double now, EditorMetrics metrics)
+{
+	if (self.preview_click_index < 0) return;
+	if (now - self.preview_click_time <= DOUBLE_CLICK_SECONDS) return;
+	self.finish_preview_click_pending(metrics);
+}
+
+fn void Project.update_preview_pointer(&self, Canvas* canvas, EditorMetrics metrics, RLVector2 world)
+{
+	if (!self.editing || self.focused < 0 || self.focused >= (int)self.cards.len()) return;
+	FileCard* card = &self.cards[self.focused];
+	if (!card.preview || !card.view || !markdown::view_selection_pointer_active(card.view)) return;
+	Rect area       = editor::inner_rect(card.rect, metrics);
+	float x         = world[0] - area.x;
+	float y         = world[1] - area.y + card.preview_scroll;
+	float zoom      = canvas.camera.zoom > 0.001f ? canvas.camera.zoom : 1.0f;
+	float threshold = 4.0f / zoom;
+	if (ui::interaction_pointer_down(rl::RLMouseButton.LEFT))
+	{
+		if (markdown::view_selection_pointer_drag(card.view, x, y, threshold))
+		{
+			ui::interaction_consume_pointer();
+			self.last_input_time = rl::get_time();
+		}
+		return;
+	}
+	bool click_to_editor = markdown::view_selection_click_to_editor_pending(card.view);
+	bool moved           = markdown::view_selection_pointer_release(card.view, x, y, threshold);
+	ui::WidgetId widget  = project_preview_widget(self.focused);
+	if (ui::interaction_pointer_captured_by(widget)) ui::interaction_release_pointer_capture();
+	if (!moved && click_to_editor)
+	{
+		self.preview_click_index = self.focused;
+		self.preview_click_world = world;
+		self.preview_click_time = rl::get_time();
+	}
+	self.last_input_time = rl::get_time();
 }

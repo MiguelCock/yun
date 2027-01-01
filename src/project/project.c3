@@ -167,6 +167,9 @@ struct Project
 	double last_click_time;
 	RLVector2 last_click_pos;
 	int click_count;
+	int preview_click_index;
+	RLVector2 preview_click_world;
+	double preview_click_time;
 	String jump_path;
 	usz jump_line;
 	double jump_until;
@@ -250,6 +253,9 @@ fn void Project.init(&self, Allocator allocator)
 	self.last_click_time = -1000.0;
 	self.last_click_pos = { 0.0f, 0.0f };
 	self.click_count = 0;
+	self.preview_click_index = -1;
+	self.preview_click_world = { 0.0f, 0.0f };
+	self.preview_click_time = 0.0;
 	self.jump_path = "";
 	self.jump_line = 0;
 	self.jump_until = 0.0;
@@ -357,6 +363,7 @@ fn void Project.reset(&self)
 	self.marquee_active = false;
 	self.marquee_dragging = false;
 	self.marquee_holding = false;
+	self.preview_click_index = -1;
 	self.marquee_start_world = { 0.0f, 0.0f };
 	self.marquee_end_world = { 0.0f, 0.0f };
 	self.marquee_threshold = 0.0f;

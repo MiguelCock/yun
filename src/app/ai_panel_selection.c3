@@ -2,10 +2,9 @@ module yun;
 
 import raylib6::rl;
 import std::collections::list;
-import std::core::dstring;
-import std::math;
 import std::math::geometry;
 import yun::ai;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -30,6 +29,58 @@ fn Rect ai_panel_transcript_build(
 	return inner;
 }
 
+fn void ai_panel_transcript_layout_build(ui::SelectableTextLayout* out, AiRichBuilder* b)
+{
+	ui::selectable_text_layout_init(
+		out,
+		b.allocator,
+		ui::selectable_text_font_metrics(),
+		b.max_width,
+		b.base_size,
+		AI_RICH_LINE_FACTOR,
+		0.0f,
+		false
+	);
+	List{ui::SelectableTextRun} runs;
+	runs.init(b.allocator);
+	defer runs.free();
+	for (sz i = 0; i < b.lines.len(); i++)
+	{
+		AiRichLine line = b.lines.get(i);
+		runs.clear();
+		for (usz si = 0; si < line.span_count; si++)
+		{
+			usz index = line.first_span + si;
+			if (index >= (usz)b.spans.len()) break;
+			AiRichSpan sp = b.spans.get((sz)index);
+			ui::SelectableTextStyle style = {
+				.fg = sp.fg,
+				.bg = sp.bg,
+				.has_bg = sp.has_bg,
+				.bold = sp.bold,
+				.underline = sp.underline,
+				.size = sp.size,
+			};
+			runs.push({ .text = sp.text, .style = style });
+		}
+		ui::selectable_text_layout_add_line(out, line.x_offset, line.height, runs.array_view());
+	}
+}
+
+fn Rect ai_panel_transcript_build_layout(
+	AiRichBuilder* b,
+	ui::SelectableTextLayout* text_layout,
+	App* app,
+	AiPanelLayout* layout,
+	RLFont font,
+	ai::AiPanelSession* session
+)
+{
+	Rect inner = ai_panel_transcript_build(b, app, layout, font, session);
+	ai_panel_transcript_layout_build(text_layout, b);
+	return inner;
+}
+
 fn float ai_panel_rich_total_height(AiRichBuilder* b)
 {
 	float total_h = 0.0f;
@@ -46,18 +97,6 @@ fn float ai_panel_transcript_scroll_value(AiRichBuilder* b, Rect inner, ai::AiPa
 	if (scroll < 0.0f) scroll = 0.0f;
 	if (scroll > max_scroll) scroll = max_scroll;
 	return scroll;
-}
-
-fn usz ai_panel_rich_line_bytes(AiRichBuilder* b, AiRichLine* line)
-{
-	usz total = 0;
-	for (usz si = 0; si < line.span_count; si++)
-	{
-		usz index = line.first_span + si;
-		if (index >= (usz)b.spans.len()) break;
-		total += b.spans.get((sz)index).text.len;
-	}
-	return total;
 }
 
 fn ulong ai_panel_hash_mix(ulong hash, ulong value)
@@ -101,7 +140,7 @@ fn void ai_panel_transcript_sync_selection(ai::AiPanel* panel, AiRichBuilder* bu
 	ulong signature = ai_panel_transcript_signature(builder);
 	if (panel.transcript_selection_hash != signature)
 	{
-		if (panel.transcript_has_selection || panel.transcript_selecting)
+		if (panel.transcript_has_selection || panel.transcript_selecting || panel.transcript_text_focused)
 		{
 			panel.clear_transcript_selection();
 		}
@@ -109,244 +148,129 @@ fn void ai_panel_transcript_sync_selection(ai::AiPanel* panel, AiRichBuilder* bu
 	panel.transcript_selection_hash = signature;
 }
 
-fn int ai_panel_text_pos_compare(ai::AiPanelTextPos a, ai::AiPanelTextPos b)
+fn ui::SelectableTextState ai_panel_transcript_state_from_panel(ai::AiPanel* panel)
 {
-	if (a.line < b.line) return -1;
-	if (a.line > b.line) return 1;
-	if (a.offset < b.offset) return -1;
-	if (a.offset > b.offset) return 1;
-	return 0;
+	return {
+		.selection = {
+			.anchor = panel.transcript_sel_anchor,
+			.focus = panel.transcript_sel_focus,
+		},
+		.dragging = panel.transcript_selecting,
+		.drag_x = panel.transcript_drag_x,
+		.drag_y = panel.transcript_drag_y,
+		.drag_moved = panel.transcript_drag_moved,
+		.preferred_x = panel.transcript_preferred_x,
+		.has_preferred_x = panel.transcript_has_preferred_x,
+	};
 }
 
-fn bool ai_panel_selection_bounds(ai::AiPanel* panel, ai::AiPanelTextPos* start_out, ai::AiPanelTextPos* end_out)
+fn void ai_panel_transcript_store_state(ai::AiPanel* panel, ui::SelectableTextState* state)
 {
-	if (!panel || !panel.transcript_has_selection) return false;
-	ai::AiPanelTextPos a = panel.transcript_sel_anchor;
-	ai::AiPanelTextPos b = panel.transcript_sel_focus;
-	if (ai_panel_text_pos_compare(a, b) > 0)
-	{
-		ai::AiPanelTextPos tmp = a;
-		a = b;
-		b = tmp;
-	}
-	if (ai_panel_text_pos_compare(a, b) == 0) return false;
-	*start_out = a;
-	*end_out = b;
-	return true;
+	panel.transcript_sel_anchor = state.selection.anchor;
+	panel.transcript_sel_focus = state.selection.focus;
+	panel.transcript_preferred_x = state.preferred_x;
+	panel.transcript_has_preferred_x = state.has_preferred_x;
+	panel.transcript_drag_x = state.drag_x;
+	panel.transcript_drag_y = state.drag_y;
+	panel.transcript_drag_moved = state.drag_moved;
+	panel.transcript_selecting = state.dragging;
+	panel.transcript_has_selection = state.selection.anchor != state.selection.focus;
+	panel.transcript_selection_dragging = state.dragging && state.drag_moved && panel.transcript_has_selection;
 }
 
-fn float ai_panel_rich_span_width(RLFont font, AiRichSpan* sp)
+fn ui::WidgetId ai_panel_transcript_widget()
 {
-	return sp.bold ? ui::measure_text_bold(font, sp.text, sp.size) : ui::measure_text(font, sp.text, sp.size);
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 900001);
 }
 
-fn usz ai_panel_line_offset_at_x(AiRichBuilder* b, AiRichLine* line, float cx_start, float x, RLFont font)
-{
-	usz offset = 0;
-	float cx   = cx_start;
-	for (usz si = 0; si < line.span_count; si++)
-	{
-		usz index = line.first_span + si;
-		if (index >= (usz)b.spans.len()) break;
-		AiRichSpan sp = b.spans.get((sz)index);
-		float width   = ai_panel_rich_span_width(font, &sp);
-		if (width <= 0.0f)
-		{
-			width = (float)ai_rich_columns(sp.text) * (b.base_char_w * sp.size / b.base_size);
-		}
-		bool last = si + 1 >= line.span_count;
-		if (x < cx + width || last)
-		{
-			if (x <= cx) return offset;
-			float char_w = b.base_char_w * sp.size / b.base_size;
-			if (char_w < 0.5f) char_w = sp.size * 0.6f;
-			int target = (int)math::round((x - cx) / char_w);
-			if (target < 0) target = 0;
-			usz i   = 0;
-			int col = 0;
-			while (i < sp.text.len && col < target)
-			{
-				i = ai_rich_utf8_next(sp.text, i);
-				col++;
-			}
-			return offset + i;
-		}
-		cx += width;
-		offset += sp.text.len;
-	}
-	return offset;
-}
-
-fn ai::AiPanelTextPos ai_panel_transcript_pos_at(
-	AiRichBuilder* b,
-	Rect inner,
-	float scroll,
+fn ui::SelectableTextPointerResult ai_panel_transcript_pointer_update(
+	App* app,
+	AiPanelLayout* layout,
 	RLFont font,
-	RLVector2 mouse
+	double now
 )
 {
-	ai::AiPanelTextPos pos = { .line = 0, .offset = 0 };
-	if (b.lines.len() == 0) return pos;
-	float top = inner.y - scroll;
-	if (mouse[1] < top) return pos;
-	sz found_line = b.lines.len() - 1;
-	float found_y = top;
-	float y       = top;
-	for (sz i = 0; i < b.lines.len(); i++)
-	{
-		AiRichLine line = b.lines.get(i);
-		found_line = i;
-		found_y = y;
-		if (mouse[1] < y + line.height || i + 1 == b.lines.len()) break;
-		y += line.height;
-	}
-	AiRichLine line = b.lines.get(found_line);
-	if (line.rule || line.span_count == 0)
-	{
-		pos.line = (int)found_line;
-		return pos;
-	}
-	pos.line = (int)found_line;
-	pos.offset = ai_panel_line_offset_at_x(b, &line, inner.x + line.x_offset, mouse[0], font);
-	return pos;
-}
-
-fn RLVector2 ai_panel_transcript_clamp_mouse(Rect inner, RLVector2 mouse)
-{
-	float mx = mouse[0];
-	float my = mouse[1];
-	if (mx < inner.x) mx = inner.x;
-	if (mx > inner.x + inner.width) mx = inner.x + inner.width;
-	if (my < inner.y) my = inner.y;
-	float bottom = inner.y + math::max(0.0f, inner.height - 0.01f);
-	if (my > bottom) my = bottom;
-	return { mx, my };
-}
-
-fn bool ai_panel_transcript_selection_start(App* app, AiPanelLayout* layout, RLFont font, RLVector2 mouse)
-{
-	if (!app || !app.ai_panel || app.ai_panel.show_diff) return false;
+	ui::SelectableTextPointerResult result = { };
+	if (!app || !app.ai_panel || app.ai_panel.show_diff) return result;
 	ai::AiPanel* panel          = app.ai_panel;
 	ai::AiPanelSession* session = panel.active_session();
-	if (!session) return false;
+	if (!session) return result;
+	Rect inner_pre = ai_panel_transcript_inner(layout);
+	if (!panel.transcript_selecting && !ui::interaction_pointer_over(inner_pre)) return result;
 	AiRichBuilder builder;
-	Rect inner = ai_panel_transcript_build(&builder, app, layout, font, session);
-	if (!ui::pointer_in(inner, mouse) || builder.lines.len() == 0)
-	{
-		ai_rich_free(&builder);
-		return false;
-	}
-	float scroll           = ai_panel_transcript_scroll_value(&builder, inner, panel);
-	ai::AiPanelTextPos pos = ai_panel_transcript_pos_at(&builder, inner, scroll, font, mouse);
-	panel.clear_transcript_selection();
-	panel.transcript_selecting = true;
-	panel.transcript_selection_dragging = false;
-	panel.transcript_sel_anchor = pos;
-	panel.transcript_sel_focus = pos;
-	panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
-	panel.anchor = panel.caret;
-	ai_rich_free(&builder);
-	return true;
-}
-
-fn bool ai_panel_transcript_selection_update(App* app, AiPanelLayout* layout, RLFont font, RLVector2 mouse)
-{
-	if (!app || !app.ai_panel || !app.ai_panel.transcript_selecting) return false;
-	ai::AiPanel* panel          = app.ai_panel;
-	ai::AiPanelSession* session = panel.active_session();
-	if (!session) return false;
-	AiRichBuilder builder;
-	Rect inner = ai_panel_transcript_build(&builder, app, layout, font, session);
+	ui::SelectableTextLayout text_layout;
+	Rect inner = ai_panel_transcript_build_layout(&builder, &text_layout, app, layout, font, session);
 	if (builder.lines.len() == 0)
 	{
+		ui::selectable_text_layout_destroy(&text_layout);
+		ai_rich_free(&builder);
+		return result;
+	}
+	ai_panel_transcript_sync_selection(panel, &builder);
+	float scroll                  = ai_panel_transcript_scroll_value(&builder, inner, panel);
+	ui::SelectableTextState state = ai_panel_transcript_state_from_panel(panel);
+	result = ui::selectable_text_pointer_update(&state, &text_layout, ai_panel_transcript_widget(), inner, scroll, now);
+	if (result.handled)
+	{
+		ai_panel_transcript_store_state(panel, &state);
+		panel.transcript_text_focused = state.dragging || panel.transcript_has_selection;
+		panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
+	}
+	ui::selectable_text_layout_destroy(&text_layout);
+	ai_rich_free(&builder);
+	return result;
+}
+
+fn bool ai_panel_transcript_handle_keyboard(App* app)
+{
+	if (!app || !app.ai_panel) return false;
+	ai::AiPanel* panel = app.ai_panel;
+	if (!app.ai || !app.ai.enabled())
+	{
+		panel.transcript_text_focused = false;
+		return false;
+	}
+	if (!panel.transcript_text_focused) return false;
+	ai::AiPanelSession* session = panel.active_session();
+	if (!session) return false;
+	if (ai_panel_ctrl_down() && input::key_pressed(rl::RLKeyboardKey.C) && panel.prompt_has_selection()) return false;
+	AiPanelLayout layout = ai_panel_layout(app);
+	RLFont font          = ui::font();
+	AiRichBuilder builder;
+	ui::SelectableTextLayout text_layout;
+	ai_panel_transcript_build_layout(&builder, &text_layout, app, &layout, font, session);
+	if (builder.lines.len() == 0)
+	{
+		ui::selectable_text_layout_destroy(&text_layout);
 		ai_rich_free(&builder);
 		return false;
 	}
 	ai_panel_transcript_sync_selection(panel, &builder);
-	if (!panel.transcript_selecting)
+	if (!panel.transcript_text_focused)
 	{
+		ui::selectable_text_layout_destroy(&text_layout);
 		ai_rich_free(&builder);
 		return false;
 	}
-	float scroll = ai_panel_transcript_scroll_value(&builder, inner, panel);
-	mouse = ai_panel_transcript_clamp_mouse(inner, mouse);
-	ai::AiPanelTextPos pos = ai_panel_transcript_pos_at(&builder, inner, scroll, font, mouse);
-	if (ai_panel_text_pos_compare(pos, panel.transcript_sel_anchor) != 0)
+	ui::SelectableTextState state      = ai_panel_transcript_state_from_panel(panel);
+	ui::SelectableTextKeyResult result = ui::selectable_text_handle_keyboard(&state, &text_layout, true, true);
+	if (!result.handled)
 	{
-		panel.transcript_selection_dragging = true;
+		ui::selectable_text_layout_destroy(&text_layout);
+		ai_rich_free(&builder);
+		return false;
 	}
-	panel.transcript_sel_focus = pos;
-	panel.transcript_has_selection = ai_panel_text_pos_compare(
-		panel.transcript_sel_anchor,
-		panel.transcript_sel_focus
-	) != 0;
+	if (result.copy)
+	{
+		String text = ui::selectable_text_copy_selection(&text_layout, &state, tmem);
+		if (text.len > 0) ai_panel_clipboard_store(panel, text);
+	}
+	ai_panel_transcript_store_state(panel, &state);
+	panel.transcript_text_focused = panel.transcript_has_selection;
 	panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
+	ui::selectable_text_layout_destroy(&text_layout);
 	ai_rich_free(&builder);
 	return true;
-}
-
-fn void ai_panel_transcript_draw_span_selection(
-	ai::AiPanel* panel,
-	sz line_index,
-	usz span_start,
-	AiRichSpan* sp,
-	float cx,
-	float y,
-	float line_height,
-	RLFont font,
-	RLColor color
-)
-{
-	ai::AiPanelTextPos start;
-	ai::AiPanelTextPos end;
-	if (!ai_panel_selection_bounds(panel, &start, &end)) return;
-	if (line_index < start.line || line_index > end.line) return;
-	usz span_end = span_start + sp.text.len;
-	usz line_a   = line_index == start.line ? start.offset : 0;
-	usz line_b   = line_index == end.line ? end.offset : span_end;
-	usz a        = math::max(line_a, span_start);
-	usz b        = math::min(line_b, span_end);
-	if (a >= b) return;
-	usz prefix_len  = a - span_start;
-	usz sel_len     = b - a;
-	String prefix   = sp.text[0:prefix_len];
-	String selected = sp.text[prefix_len:sel_len];
-	float x1        = cx + (sp.bold
-		? ui::measure_text_bold(font, prefix, sp.size)
-		: ui::measure_text(font, prefix, sp.size));
-	float x2        = x1 + (sp.bold
-		? ui::measure_text_bold(font, selected, sp.size)
-		: ui::measure_text(font, selected, sp.size));
-	rl::draw_rectangle_rec(
-		{
-			.x = x1,
-			.y = y,
-			.width = math::max(1.0f, x2 - x1),
-			.height = line_height,
-		},
-		color
-	);
-}
-
-fn void ai_panel_append_line_slice(DString* out, AiRichBuilder* b, AiRichLine* line, usz from, usz to)
-{
-	if (from >= to) return;
-	usz pos = 0;
-	for (usz si = 0; si < line.span_count; si++)
-	{
-		usz index = line.first_span + si;
-		if (index >= (usz)b.spans.len()) break;
-		AiRichSpan sp = b.spans.get((sz)index);
-		usz sp_end    = pos + sp.text.len;
-		if (sp_end > from && pos < to)
-		{
-			usz a = math::max(from, pos);
-			usz z = math::min(to, sp_end);
-			if (a < z) out.append_bytes(sp.text[a - pos:z - a]);
-		}
-		pos = sp_end;
-		if (pos >= to) break;
-	}
 }
 
 fn String ai_panel_transcript_selected_text(App* app, Allocator allocator)
@@ -358,31 +282,18 @@ fn String ai_panel_transcript_selected_text(App* app, Allocator allocator)
 	AiPanelLayout layout = ai_panel_layout(app);
 	RLFont font          = ui::font();
 	AiRichBuilder builder;
-	ai_panel_transcript_build(&builder, app, &layout, font, session);
+	ui::SelectableTextLayout text_layout;
+	ai_panel_transcript_build_layout(&builder, &text_layout, app, &layout, font, session);
 	ai_panel_transcript_sync_selection(panel, &builder);
-	ai::AiPanelTextPos start;
-	ai::AiPanelTextPos end;
-	if (!ai_panel_selection_bounds(panel, &start, &end) || start.line < 0 || end.line >= (int)builder.lines.len())
+	if (!panel.transcript_has_selection)
 	{
+		ui::selectable_text_layout_destroy(&text_layout);
 		ai_rich_free(&builder);
 		return "";
 	}
-	DString out;
-	out.init(allocator, 256);
-	for (int li = start.line; li <= end.line; li++)
-	{
-		if (li > start.line) out.append_char('\n');
-		AiRichLine line = builder.lines.get((sz)li);
-		usz line_bytes  = ai_panel_rich_line_bytes(&builder, &line);
-		usz from        = li == start.line ? start.offset : 0;
-		usz to          = li == end.line ? end.offset : line_bytes;
-		if (from > line_bytes) from = line_bytes;
-		if (to > line_bytes) to = line_bytes;
-		if (to > from) ai_panel_append_line_slice(&out, &builder, &line, from, to);
-		if (out.len() >= 256 * 1024) break;
-	}
-	String result = out.len() > 0 ? out.str_view().copy(allocator) : "";
-	out.free();
+	ui::SelectableTextState state = ai_panel_transcript_state_from_panel(panel);
+	String result                 = ui::selectable_text_copy_selection(&text_layout, &state, allocator);
+	ui::selectable_text_layout_destroy(&text_layout);
 	ai_rich_free(&builder);
 	return result;
 }
@@ -424,36 +335,29 @@ fn bool ai_panel_transcript_select_phrase(App* app, String phrase)
 	AiPanelLayout layout = ai_panel_layout(app);
 	RLFont font          = ui::font();
 	AiRichBuilder builder;
-	ai_panel_transcript_build(&builder, app, &layout, font, session);
-	for (sz li = 0; li < builder.lines.len(); li++)
+	ui::SelectableTextLayout text_layout;
+	ai_panel_transcript_build_layout(&builder, &text_layout, app, &layout, font, session);
+	String plain_text = ui::selectable_text_layout_text(&text_layout);
+	for (sz li = 0; li < text_layout.lines.len(); li++)
 	{
-		AiRichLine line = builder.lines.get(li);
-		usz span_offset = 0;
-		for (usz si = 0; si < line.span_count; si++)
+		ui::SelectableTextLine text_line = text_layout.lines.get(li);
+		if (text_line.start > text_line.end || text_line.end > plain_text.len) continue;
+		String line_text = plain_text[text_line.start:text_line.end - text_line.start];
+		int found        = ai_panel_find_substring(line_text, phrase);
+		if (found >= 0)
 		{
-			usz index = line.first_span + si;
-			if (index >= (usz)builder.spans.len()) break;
-			AiRichSpan sp = builder.spans.get((sz)index);
-			int found     = ai_panel_find_substring(sp.text, phrase);
-			if (found >= 0)
-			{
-				panel.clear_transcript_selection();
-				panel.transcript_has_selection = true;
-				panel.transcript_sel_anchor = {
-					.line = (int)li,
-					.offset = span_offset + (usz)found,
-				};
-				panel.transcript_sel_focus = {
-					.line = (int)li,
-					.offset = span_offset + (usz)found + phrase.len,
-				};
-				panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
-				ai_rich_free(&builder);
-				return true;
-			}
-			span_offset += sp.text.len;
+			panel.clear_transcript_selection();
+			panel.transcript_has_selection = true;
+			panel.transcript_text_focused = true;
+			panel.transcript_sel_anchor = text_line.start + (usz)found;
+			panel.transcript_sel_focus = panel.transcript_sel_anchor + phrase.len;
+			panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
+			ui::selectable_text_layout_destroy(&text_layout);
+			ai_rich_free(&builder);
+			return true;
 		}
 	}
+	ui::selectable_text_layout_destroy(&text_layout);
 	ai_rich_free(&builder);
 	return false;
 }

@@ -10,8 +10,22 @@ import yun::lsp;
 import yun::project;
 import yun::settings;
 
+fn bool workspace_command_blocked_in_preview(commands::CommandId id)
+{
+	switch (id)
+	{
+		case commands::CommandId.FORMAT_DOCUMENT:
+		case commands::CommandId.RENAME_SYMBOL:
+		case commands::CommandId.CODE_ACTIONS:
+			return true;
+		default:
+			return false;
+	}
+}
+
 fn void run_command_workspace(commands::CommandId id, App* app, project::Project* project)
 {
+	if (project && project.focused_preview_active() && workspace_command_blocked_in_preview(id)) return;
 	switch (id)
 	{
 		case commands::CommandId.SHOW_PALETTE:

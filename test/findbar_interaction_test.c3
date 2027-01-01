@@ -78,6 +78,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -114,6 +115,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -134,6 +136,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -157,6 +160,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -175,6 +179,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -197,6 +202,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -220,6 +226,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -247,6 +254,7 @@ fn void test_findbar_pointer_layers_focus_outside_and_parked()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -344,6 +352,7 @@ fn void test_findbar_text_input_and_field_focus_preserved()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -366,6 +375,7 @@ fn void test_findbar_text_input_and_field_focus_preserved()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -384,6 +394,7 @@ fn void test_findbar_text_input_and_field_focus_preserved()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -406,6 +417,7 @@ fn void test_findbar_text_input_and_field_focus_preserved()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -424,6 +436,7 @@ fn void test_findbar_text_input_and_field_focus_preserved()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -446,6 +459,7 @@ fn void test_findbar_text_input_and_field_focus_preserved()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics

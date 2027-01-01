@@ -388,6 +388,7 @@ fn void Project.toggle_preview(&self, int index)
 	if (index < 0 || index >= (int)self.cards.len()) return;
 	FileCard* card = &self.cards[index];
 	if (!markdown::is_markdown_path((String)card.path)) return;
+	if (self.preview_click_index == index) self.preview_click_index = -1;
 	card.preview = !card.preview;
 	if (card.preview)
 	{

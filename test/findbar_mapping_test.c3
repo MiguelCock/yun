@@ -68,6 +68,7 @@ fn void test_findbar_world_to_screen_pointer_mapping()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -99,6 +100,7 @@ fn void test_findbar_world_to_screen_pointer_mapping()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
@@ -126,6 +128,7 @@ fn void test_findbar_world_to_screen_pointer_mapping()
 			null,
 			null,
 			null,
+			true,
 			camera,
 			card_rect,
 			metrics
