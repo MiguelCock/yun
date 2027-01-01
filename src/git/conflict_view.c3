@@ -25,6 +25,8 @@ struct ConflictView
 	List{ConflictBlock} blocks;
 	List{ConflictChoice} choices;
 	int selected;
+	ui::InteractionScope focus_capture;
+	ui::InteractionScope abort_focus_capture;
 }
 
 fn void ConflictView.init(&self, Allocator allocator)
@@ -43,10 +45,35 @@ fn void ConflictView.init(&self, Allocator allocator)
 	self.blocks.init(allocator);
 	self.choices.init(allocator);
 	self.selected = 0;
+	self.focus_capture = 0;
+	self.abort_focus_capture = 0;
+}
+
+fn void ConflictView.release_focus_scopes(&self)
+{
+	git_release_focus_scope(&self.abort_focus_capture);
+	git_release_focus_scope(&self.focus_capture);
+}
+
+fn void ConflictView.unregister_targets(&self)
+{
+	(void)self;
+	ui::interaction_unregister_target_prefix("git.conflict");
+}
+
+fn void ConflictView.close_view(&self)
+{
+	self.open = false;
+	self.close_requested = true;
+	self.confirm_abort = false;
+	self.release_focus_scopes();
+	self.unregister_targets();
 }
 
 fn void ConflictView.destroy(&self)
 {
+	self.release_focus_scopes();
+	self.unregister_targets();
 	for (sz i = 0; i < self.blocks.len(); i++) self.blocks[i].destroy(self.allocator);
 	self.blocks.free();
 	self.choices.free();
@@ -73,13 +100,16 @@ fn void ConflictView.clear(&self)
 	self.stage_pending = false;
 	self.abort_pending = false;
 	self.confirm_abort = false;
+	git_release_focus_scope(&self.abort_focus_capture);
 }
 
 fn void ConflictView.open_file(&self, String rel, String abs)
 {
+	self.release_focus_scopes();
 	self.clear();
 	self.open = true;
 	self.close_requested = false;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 	self.path_rel = rel.copy(self.allocator);
 	self.path_abs = abs.copy(self.allocator);
 	char[]? data = file::load(self.allocator, abs);
@@ -116,8 +146,7 @@ fn void ConflictView.sync_action(&self, State* git)
 		self.stage_pending = false;
 		if (git.action.success)
 		{
-			self.open = false;
-			self.close_requested = true;
+			self.close_view();
 		}
 		else
 		{
@@ -130,8 +159,7 @@ fn void ConflictView.sync_action(&self, State* git)
 		self.abort_pending = false;
 		if (git.action.success)
 		{
-			self.open = false;
-			self.close_requested = true;
+			self.close_view();
 		}
 		else
 		{
@@ -194,86 +222,152 @@ fn void ConflictView.save(&self, State* git)
 fn void ConflictView.abort(&self, State* git)
 {
 	self.confirm_abort = false;
+	git_release_focus_scope(&self.abort_focus_capture);
 	self.action_seen = git.action_revision;
 	if (git.abort_merge()) self.abort_pending = true;
 }
 
-fn void ConflictView.update(&self, State* git, Canvas* canvas, double now)
+fn void ConflictView.register_targets(&self, Canvas* canvas)
 {
+	ui::interaction_unregister_target_prefix("git.conflict");
 	if (!self.open) return;
-	self.sync_action(git);
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
-	{
-		if (self.confirm_abort)
-		{
-			self.confirm_abort = false;
-		}
-		else
-		{
-			self.open = false;
-			self.close_requested = true;
-		}
-		return;
-	}
+	Rect panel = self.panel_rect(canvas);
 	if (self.confirm_abort)
 	{
-		if (rl::is_key_pressed(rl::RLKeyboardKey.Y)) self.abort(git);
+		ui::interaction_register_target(
+			git_abort_modal_widget(),
+			"git.conflict.abort_modal",
+			git_conflict_abort_modal_rect(panel)
+		);
 		return;
 	}
+	ui::interaction_register_target(git_conflict_panel_widget(), "git.conflict", panel);
 	if (self.blocks.len() == 0) return;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.UP)) self.selected--;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN)) self.selected++;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.HOME)) self.selected = 0;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.END)) self.selected = (int)self.blocks.len() - 1;
+	ui::interaction_register_target(
+		git_conflict_button_widget(0),
+		"git.conflict.current",
+		git_conflict_button_rect(panel, 0)
+	);
+	ui::interaction_register_target(
+		git_conflict_button_widget(1),
+		"git.conflict.incoming",
+		git_conflict_button_rect(panel, 1)
+	);
+	ui::interaction_register_target(
+		git_conflict_button_widget(2),
+		"git.conflict.both",
+		git_conflict_button_rect(panel, 2)
+	);
+}
+
+fn void ConflictView.update(&self, State* git, Canvas* canvas, double now)
+{
+	(void)now;
+	if (!self.open) return;
+	self.sync_action(git);
+	if (!self.open) return;
+	ui::interaction_push_layer(git_conflict_panel_widget(), (int)ui::InteractionLayer.OVERLAY);
+	defer ui::interaction_pop_layer();
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
+	if (self.confirm_abort)
+	{
+		ui::interaction_push_layer(git_abort_modal_widget(), (int)ui::InteractionLayer.POPUP);
+		defer ui::interaction_pop_layer();
+		if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
+		{
+			self.confirm_abort = false;
+			git_release_focus_scope(&self.abort_focus_capture);
+			git_consume_pointer_press();
+			self.register_targets(canvas);
+			return;
+		}
+		if (input::key_pressed(rl::RLKeyboardKey.Y)) self.abort(git);
+		bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+		if (pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
+		{
+			ui::interaction_consume_pointer();
+		}
+		self.register_targets(canvas);
+		return;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
+	{
+		self.close_view();
+		git_consume_pointer_press();
+		return;
+	}
+	if (self.blocks.len() == 0)
+	{
+		bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+		if (pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
+		{
+			ui::interaction_consume_pointer();
+		}
+		self.register_targets(canvas);
+		return;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.UP)) self.selected--;
+	if (input::key_pressed(rl::RLKeyboardKey.DOWN)) self.selected++;
+	if (input::key_pressed(rl::RLKeyboardKey.HOME)) self.selected = 0;
+	if (input::key_pressed(rl::RLKeyboardKey.END)) self.selected = (int)self.blocks.len() - 1;
 	if (self.selected < 0) self.selected = 0;
 	if (self.selected >= (int)self.blocks.len()) self.selected = (int)self.blocks.len() - 1;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ONE) || rl::is_key_pressed(rl::RLKeyboardKey.C))
+	if (input::key_pressed(rl::RLKeyboardKey.ONE) || input::key_pressed(rl::RLKeyboardKey.C))
 	{
 		self.choose(ConflictChoice.CURRENT);
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.TWO) || rl::is_key_pressed(rl::RLKeyboardKey.I))
+	if (input::key_pressed(rl::RLKeyboardKey.TWO) || input::key_pressed(rl::RLKeyboardKey.I))
 	{
 		self.choose(ConflictChoice.INCOMING);
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.THREE) || rl::is_key_pressed(rl::RLKeyboardKey.B))
+	if (input::key_pressed(rl::RLKeyboardKey.THREE) || input::key_pressed(rl::RLKeyboardKey.B))
 	{
 		self.choose(ConflictChoice.BOTH);
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.S)) self.save(git);
-	if (rl::is_key_pressed(rl::RLKeyboardKey.A)) self.confirm_abort = true;
-	RLVector2 mouse = input::mouse_position();
-	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (input::key_pressed(rl::RLKeyboardKey.S)) self.save(git);
+	if (input::key_pressed(rl::RLKeyboardKey.A))
 	{
-		Rect panel     = self.panel_rect(canvas);
-		float button_y = panel.y + panel.height - ui::pxf(64.0f);
-		float button_w = (panel.width - ui::pxf(48.0f)) / 3.0f;
-		Rect current   = { .x = panel.x + ui::pxf(16.0f), .y = button_y, .width = button_w, .height = ui::pxf(26.0f) };
-		Rect incoming = {
-			.x = current.x + button_w + ui::pxf(8.0f),
-			.y = button_y,
-			.width = button_w,
-			.height = current.height
-		};
-		Rect both = {
-			.x = incoming.x + button_w + ui::pxf(8.0f),
-			.y = button_y,
-			.width = button_w,
-			.height = current.height
-		};
-		if (ui::pointer_in(current, mouse)) self.choose(ConflictChoice.CURRENT);
-		if (ui::pointer_in(incoming, mouse)) self.choose(ConflictChoice.INCOMING);
-		if (ui::pointer_in(both, mouse)) self.choose(ConflictChoice.BOTH);
+		if (!self.confirm_abort)
+		{
+			self.confirm_abort = true;
+			if (self.abort_focus_capture == 0)
+			{
+				self.abort_focus_capture = ui::interaction_focus_capture_overlay();
+			}
+		}
 	}
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	if (pointer_available)
+	{
+		Rect panel    = self.panel_rect(canvas);
+		Rect current  = git_conflict_button_rect(panel, 0);
+		Rect incoming = git_conflict_button_rect(panel, 1);
+		Rect both     = git_conflict_button_rect(panel, 2);
+		ui::interaction_hover_cursor(git_conflict_button_widget(0), current, rl::RLMouseCursor.POINTING_HAND, 5);
+		ui::interaction_hover_cursor(git_conflict_button_widget(1), incoming, rl::RLMouseCursor.POINTING_HAND, 5);
+		ui::interaction_hover_cursor(git_conflict_button_widget(2), both, rl::RLMouseCursor.POINTING_HAND, 5);
+		if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
+		{
+			if (ui::interaction_press(git_conflict_button_widget(0), current))
+			{
+				self.choose(ConflictChoice.CURRENT);
+			}
+			else if (ui::interaction_press(git_conflict_button_widget(1), incoming))
+			{
+				self.choose(ConflictChoice.INCOMING);
+			}
+			else if (ui::interaction_press(git_conflict_button_widget(2), both))
+			{
+				self.choose(ConflictChoice.BOTH);
+			}
+			ui::interaction_consume_pointer();
+		}
+	}
+	self.register_targets(canvas);
 }
 
 fn Rect ConflictView.panel_rect(&self, Canvas* canvas)
 {
-	float width  = (float)rl::get_screen_width() * 0.94f;
-	float height = (float)rl::get_screen_height() * 0.9f;
-	return {
-		.x = ((float)rl::get_screen_width() - width) / 2.0f,
-		.y = ((float)rl::get_screen_height() - height) / 2.0f,
-		.width = width,
-		.height = height,
-	};
+	(void)canvas;
+	return git_overlay_rect();
 }

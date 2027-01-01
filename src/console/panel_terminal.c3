@@ -37,7 +37,7 @@ fn int terminal_rows(Rect area, EditorMetrics metrics)
 
 fn bool alt_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_ALT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_ALT);
+	return input::key_down(rl::RLKeyboardKey.LEFT_ALT) || input::key_down(rl::RLKeyboardKey.RIGHT_ALT);
 }
 
 fn String terminal_key_sequence(ConsoleTerminal* terminal, rl::RLKeyboardKey key, bool shift, bool ctrl, bool super)
@@ -138,13 +138,13 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 	bool shift = shift_down();
 	bool super = super_down();
 	bool alt   = alt_down();
-	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+	if (ctrl && input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		self.exit_requested = true;
 		drain_chars();
 		return true;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		console.pty.write("\x1b");
 		drain_chars();
@@ -156,7 +156,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 		drain_chars();
 		return false;
 	}
-	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.C))
+	if (ctrl && input::key_pressed(rl::RLKeyboardKey.C))
 	{
 		console.pty.write("\x03");
 		drain_chars();
@@ -168,18 +168,18 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 		drain_chars();
 		return false;
 	}
-	if (shift && (rl::is_key_pressed(
+	if (shift && (input::key_pressed(
 		rl::RLKeyboardKey.PAGE_UP
-	) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.PAGE_UP)))
+	) || input::key_pressed_repeat(rl::RLKeyboardKey.PAGE_UP)))
 	{
 		self.pinned = false;
 		self.scroll_by(console, metrics, -self.visible_rows_for(console, metrics));
 		drain_chars();
 		return false;
 	}
-	if (shift && (rl::is_key_pressed(
+	if (shift && (input::key_pressed(
 		rl::RLKeyboardKey.PAGE_DOWN
-	) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.PAGE_DOWN)))
+	) || input::key_pressed_repeat(rl::RLKeyboardKey.PAGE_DOWN)))
 	{
 		self.scroll_by(console, metrics, self.visible_rows_for(console, metrics));
 		drain_chars();
@@ -189,7 +189,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 	{
 		for (int i = 0; i < 26; i++)
 		{
-			if (!rl::is_key_pressed((rl::RLKeyboardKey)(65 + i))) continue;
+			if (!input::key_pressed((rl::RLKeyboardKey)(65 + i))) continue;
 			char[1] code = { (char)(i + 1) };
 			console.pty.write((String)code[0:1]);
 			self.pinned = self.auto_scroll;
@@ -214,7 +214,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 	};
 	foreach (key : keys)
 	{
-		if (rl::is_key_pressed(key) || rl::is_key_pressed_repeat(key))
+		if (input::key_pressed(key) || input::key_pressed_repeat(key))
 		{
 			pressed = key;
 			break;
@@ -222,7 +222,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 	}
 	if (pressed == rl::RLKeyboardKey.NONE)
 	{
-		if (rl::is_key_pressed(rl::RLKeyboardKey.INSERT)) pressed = rl::RLKeyboardKey.INSERT;
+		if (input::key_pressed(rl::RLKeyboardKey.INSERT)) pressed = rl::RLKeyboardKey.INSERT;
 	}
 	if (pressed == rl::RLKeyboardKey.NONE)
 	{
@@ -242,7 +242,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 		};
 		foreach (key : funcs)
 		{
-			if (rl::is_key_pressed(key))
+			if (input::key_pressed(key))
 			{
 				pressed = key;
 				break;
@@ -263,7 +263,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 	{
 		char[256] text;
 		int len       = 0;
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			char[4] encoded;
@@ -273,7 +273,7 @@ fn bool ConsolePanel.update_terminal_input(&self, Console* console, keymap::Keym
 				for (int i = 0; i < count; i++) text[len + i] = encoded[i];
 				len += count;
 			}
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 		if (len > 0)
 		{

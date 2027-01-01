@@ -5,6 +5,7 @@ import std::core::dstring;
 import std::core::mem::alloc;
 import yun::highlight;
 import yun::text;
+import yun::ui;
 enum DiffMode : int
 {
 	INLINE,
@@ -54,6 +55,7 @@ struct DiffView
 	text::PieceTable right_table;
 	highlight::Highlighter* left_highlighter;
 	highlight::Highlighter* right_highlighter;
+	ui::InteractionScope focus_capture;
 }
 
 fn void DiffView.init(&self, Allocator allocator)
@@ -82,10 +84,18 @@ fn void DiffView.init(&self, Allocator allocator)
 	self.right_table.init_empty(allocator);
 	self.left_highlighter = null;
 	self.right_highlighter = null;
+	self.focus_capture = 0;
+}
+
+fn void DiffView.release_focus_targets(&self)
+{
+	git_release_focus_scope(&self.focus_capture);
+	ui::interaction_unregister_target_prefix("git.diff");
 }
 
 fn void DiffView.destroy(&self)
 {
+	self.release_focus_targets();
 	self.diff.destroy();
 	self.rows.free();
 	highlight::destroy(self.left_highlighter, self.allocator);
@@ -125,6 +135,7 @@ fn void DiffView.close(&self)
 	self.release_content();
 	self.open = false;
 	self.close_requested = true;
+	self.release_focus_targets();
 }
 
 fn String diff_basename(String path)

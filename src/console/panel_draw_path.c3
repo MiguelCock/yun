@@ -2,20 +2,12 @@ module yun::console;
 
 import raylib6::rl;
 import std::math::geometry;
-import yun::commands;
 import yun::theme;
 import yun::ui;
 
-fn void ConsolePanel.draw_path_bar(&self, Console* console, RLFont font, RLVector2 mouse, bool mouse_down)
+fn void ConsolePanel.draw_path_bar(&self, Console* console, RLFont font)
 {
-	(void)mouse_down;
-	Rect bar = self.path_rect();
-	Rect field = {
-		.x = bar.x,
-		.y = bar.y + ui::pxf(2.0f),
-		.width = bar.width,
-		.height = bar.height - ui::pxf(4.0f),
-	};
+	Rect field = self.path_field_rect();
 	if (field.height < 1.0f) return;
 	ui::TextFieldStyle style = ui::text_field_style();
 	style.padding_x = ui::pxf(6.0f);
@@ -36,17 +28,6 @@ fn void ConsolePanel.draw_path_bar(&self, Console* console, RLFont font, RLVecto
 	else if (style.border_enabled)
 	{
 		ui::rounded_rect_lines(field, style.radius, 1.0f, style.border);
-	}
-	if (ui::pointer_in(field, mouse))
-	{
-		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
-		if (!self.path_editing)
-		{
-			ui::tooltip_shortcut(
-				"Change Working Directory",
-				commands::command_def(commands::CommandId.CONSOLE_FOCUS_PATH).shortcut
-			);
-		}
 	}
 	float text_size = (float)ui::tpx(12);
 	float pad       = style.padding_x;

@@ -22,6 +22,7 @@ struct HistoryView
 	bool file_focus;
 	ulong commits_seen;
 	ulong files_seen;
+	ui::InteractionScope focus_capture;
 }
 
 fn void HistoryView.init(&self, Allocator allocator)
@@ -38,16 +39,19 @@ fn void HistoryView.init(&self, Allocator allocator)
 	self.file_focus = false;
 	self.commits_seen = 0;
 	self.files_seen = 0;
+	self.focus_capture = 0;
 }
 
 fn void HistoryView.destroy(&self)
 {
+	self.release_focus_targets();
 	if (self.path.len > 0) self.path.free(self.allocator);
 	if (self.requested_hash.len > 0) self.requested_hash.free(self.allocator);
 }
 
 fn void HistoryView.open_history(&self, State* git, String path)
 {
+	self.release_focus_targets();
 	if (self.path.len > 0) self.path.free(self.allocator);
 	self.path = path.len > 0 ? path.copy(self.allocator) : "";
 	self.open = true;
@@ -61,6 +65,7 @@ fn void HistoryView.open_history(&self, State* git, String path)
 	self.requested_hash = "";
 	self.commits_seen = 0;
 	self.files_seen = 0;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 	git.request_history(path);
 }
 
@@ -98,78 +103,10 @@ fn void HistoryView.sync(&self, State* git)
 	if (git.commits.len() > 0) self.request_selected_files(git);
 }
 
-fn void HistoryView.update(&self, State* git, Canvas* canvas, double now)
-{
-	if (!self.open) return;
-	self.close_requested = false;
-	self.sync(git);
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
-	{
-		self.open = false;
-		self.close_requested = true;
-		return;
-	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.TAB)) self.file_focus = !self.file_focus;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.R))
-	{
-		git.request_history(self.path);
-		return;
-	}
-	if (self.file_focus)
-	{
-		if (rl::is_key_pressed(rl::RLKeyboardKey.UP)) self.file_selected--;
-		if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN)) self.file_selected++;
-		if (self.file_selected < 0) self.file_selected = 0;
-		if (self.file_selected >= (int)git.commit_files.len())
-		{
-			self.file_selected = (int)git.commit_files.len() - 1;
-		}
-		int visible_files = self.visible_files(canvas);
-		if (self.file_selected < self.file_scroll) self.file_scroll = self.file_selected;
-		if (self.file_selected >= self.file_scroll + visible_files)
-		{
-			self.file_scroll = self.file_selected - visible_files + 1;
-		}
-		self.file_scroll = math::max(self.file_scroll, 0);
-		if ((rl::is_key_pressed(
-			rl::RLKeyboardKey.ENTER
-		) || rl::is_key_pressed(
-			rl::RLKeyboardKey.KP_ENTER
-		)) && self.selected >= 0 && self.selected < (int)git.commits.len() && self.file_selected >= 0 && self.file_selected < (int)git.commit_files.len())
-		{
-			GitCommit* commit   = git.commits.get_ref(self.selected);
-			GitCommitFile* file = git.commit_files.get_ref((sz)self.file_selected);
-			(void)git.request_commit_diff(commit.hash, file.path, file.orig_path);
-		}
-		return;
-	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.UP)) self.selected--;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN)) self.selected++;
-	if (self.selected < 0) self.selected = 0;
-	if (self.selected >= (int)git.commits.len()) self.selected = (int)git.commits.len() - 1;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_UP)) self.selected -= 10;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_DOWN)) self.selected += 10;
-	if (self.selected < 0) self.selected = 0;
-	if (self.selected >= (int)git.commits.len()) self.selected = (int)git.commits.len() - 1;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.HOME)) self.selected = 0;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.END)) self.selected = (int)git.commits.len() - 1;
-	self.request_selected_files(git);
-	int visible = self.visible_commits(canvas);
-	if (self.selected < self.scroll) self.scroll = self.selected;
-	if (self.selected >= self.scroll + visible) self.scroll = self.selected - visible + 1;
-	self.scroll = math::max(self.scroll, 0);
-}
-
 fn Rect HistoryView.rect(&self, Canvas* canvas)
 {
-	float width  = (float)rl::get_screen_width() * 0.94f;
-	float height = (float)rl::get_screen_height() * 0.9f;
-	return {
-		.x = ((float)rl::get_screen_width() - width) / 2.0f,
-		.y = ((float)rl::get_screen_height() - height) / 2.0f,
-		.width = width,
-		.height = height,
-	};
+	(void)canvas;
+	return git_overlay_rect();
 }
 
 fn int HistoryView.visible_commits(&self, Canvas* canvas)
@@ -313,10 +250,13 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			(int)details.width,
 			(int)(details.y + details.height - files_y)
 		);
-		for (sz i = 0; i < git.commit_files.len(); i++)
+		int visible_files = self.visible_files(canvas);
+		int last_file     = math::min(self.file_scroll + visible_files, (int)git.commit_files.len());
+		for (int fi = self.file_scroll; fi < last_file; fi++)
 		{
+			sz i                = (sz)fi;
 			GitCommitFile* file = git.commit_files.get_ref(i);
-			float y             = files_y + (float)i * ui::pxf(21.0f);
+			float y             = files_y + (float)(fi - self.file_scroll) * ui::pxf(21.0f);
 			bool selected_file  = i == (sz)self.file_selected && self.file_focus;
 			if (selected_file)
 			{

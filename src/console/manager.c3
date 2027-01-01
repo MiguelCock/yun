@@ -87,9 +87,11 @@ fn void ConsoleManager.clear_sessions(&self)
 
 fn void ConsoleManager.sync_active_panel(&self)
 {
+	console_reset_click_tracking();
 	for (sz i = 0; i < self.sessions.len(); i++)
 	{
 		ConsoleSession* session = self.sessions[i];
+		session.panel.deactivate_interaction();
 		session.panel.visible = false;
 		session.panel.focused = false;
 	}
@@ -109,9 +111,9 @@ fn void ConsoleManager.select(&self, int index)
 fn void ConsoleManager.open(&self)
 {
 	self.visible = true;
+	self.sync_active_panel();
 	ConsolePanel* panel = self.active_panel();
 	if (panel) panel.open();
-	self.sync_active_panel();
 }
 
 fn void ConsoleManager.close(&self)
@@ -157,6 +159,7 @@ fn void ConsoleManager.set_root(&self, String root)
 
 fn void destroy_session(ConsoleManager* self, ConsoleSession* session)
 {
+	session.panel.destroy();
 	session.console.destroy();
 	session.title.free(self.allocator);
 	alloc::free(self.allocator, session);
@@ -185,8 +188,7 @@ fn bool ConsoleManager.close_session(&self, int index)
 	}
 	ConsoleSession* session = self.sessions[index];
 	session.console.kill();
-	session.panel.visible = false;
-	session.panel.focused = false;
+	session.panel.destroy();
 	self.sessions.remove_at(index);
 	self.pending_free.push(session);
 	if (self.active > index) self.active--;

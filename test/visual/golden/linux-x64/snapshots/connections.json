@@ -30,14 +30,14 @@
     "captured_widget": "none",
     "press_origin_widget": "none",
     "pointer_consumed": false,
-    "focus_scope": false,
+    "focus_scope": true,
     "clip_active": true,
     "clip_x": 0.000,
     "clip_y": 34.000,
     "clip_width": 1280.000,
     "clip_height": 686.000,
     "layer_depth": 1,
-    "target_count": 0
+    "target_count": 6
   },
   "selection": {
     "anchor": 0,
