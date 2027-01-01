@@ -214,29 +214,12 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		block.theirs_line
 	);
 
-	float button_y = panel.y + panel.height - ui::pxf(64.0f);
-	float button_w = (panel.width - ui::pxf(48.0f)) / 3.0f;
-	Rect current_button = {
-		.x = panel.x + ui::pxf(16.0f),
-		.y = button_y,
-		.width = button_w,
-		.height = ui::pxf(26.0f),
-	};
-	Rect incoming_button = {
-		.x = current_button.x + button_w + ui::pxf(8.0f),
-		.y = button_y,
-		.width = button_w,
-		.height = current_button.height,
-	};
-	Rect both_button = {
-		.x = incoming_button.x + button_w + ui::pxf(8.0f),
-		.y = button_y,
-		.width = button_w,
-		.height = current_button.height,
-	};
-	draw_button(current_button, "Use Current (1)", true, (float)ui::tpx(12));
-	draw_button(incoming_button, "Use Incoming (2)", true, (float)ui::tpx(12));
-	draw_button(both_button, "Use Both (3)", true, (float)ui::tpx(12));
+	Rect current_button  = git_conflict_button_rect(panel, 0);
+	Rect incoming_button = git_conflict_button_rect(panel, 1);
+	Rect both_button     = git_conflict_button_rect(panel, 2);
+	draw_button(git_conflict_button_widget(0), current_button, "Use Current (1)", true, (float)ui::tpx(12));
+	draw_button(git_conflict_button_widget(1), incoming_button, "Use Incoming (2)", true, (float)ui::tpx(12));
+	draw_button(git_conflict_button_widget(2), both_button, "Use Both (3)", true, (float)ui::tpx(12));
 
 	@pool()
 	{
@@ -254,12 +237,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 	if (self.confirm_abort)
 	{
 		ui::modal_scrim(ui::screen_rect());
-		Rect modal = {
-			.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
-			.y = panel.y + panel.height / 2.0f - ui::pxf(55.0f),
-			.width = ui::pxf(340.0f),
-			.height = ui::pxf(110.0f),
-		};
+		Rect modal = git_conflict_abort_modal_rect(panel);
 		ui::modal_panel(modal);
 		ui::text_draw_ex(
 			ui::font(),

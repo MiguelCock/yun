@@ -1,0 +1,38 @@
+# Deterministic semantic targets for Explorer, Connections, and Source Control.
+# Run against test/input/find_replace_fixture with isolated HOME/XDG_CONFIG_HOME:
+#   env HOME=/tmp/yun-panels-home XDG_CONFIG_HOME=/tmp/yun-panels-config \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun test/input/find_replace_fixture \
+#       --input-script=test/input/panel_targets.input --input-script-out=/tmp/yun-panels-out
+wait 5
+assert mode move
+key press ctrl+shift+e
+wait 3
+assert state focus_scope on
+mouse move widget explorer.row.0
+wait 2
+assert state hovered_widget explorer.row.0
+mouse click widget explorer.row.0
+wait 2
+assert state pointer_consumed off
+key press ctrl+shift+e
+wait 3
+assert state focus_scope off
+key press ctrl+shift+i
+wait 3
+assert state focus_scope on
+mouse move widget connections.list
+wait 2
+assert state pointer_valid on
+key press ctrl+shift+i
+wait 3
+assert state focus_scope off
+key press ctrl+shift+g
+wait 3
+assert state focus_scope on
+mouse move widget git.branch
+wait 2
+assert state hovered_widget git.branch
+key press ctrl+shift+g
+wait 3
+assert state focus_scope off
+quit

@@ -106,7 +106,9 @@ macro void @workspace_input(s)
 		s.ui_mode = s.scm_saved_mode;
 		s.git_panel.focused = false;
 	}
-	if (s.ui_mode == UiMode.SCM && input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_git)
+	if (s.ui_mode == UiMode.SCM && input::mouse_button_pressed(
+		rl::RLMouseButton.LEFT
+	) && !over_git && !ui::interaction_pointer_consumed())
 	{
 		s.ui_mode = s.scm_saved_mode;
 		s.git_panel.focused = false;
