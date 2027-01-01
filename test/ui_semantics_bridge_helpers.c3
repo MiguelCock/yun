@@ -6,9 +6,11 @@ import yun::ui;
 struct RecordingAdapterState
 {
 	bool fail_connect;
+	bool fail_update;
 	bool connected;
 	bool disconnected;
 	int updates;
+	int update_attempts;
 	int announces;
 	int focuses;
 	int last_nodes;
@@ -49,9 +51,11 @@ fn bool recording_update(
 )
 {
 	RecordingAdapterState* state = (RecordingAdapterState*)ctx;
-	state.updates++;
+	state.update_attempts++;
 	state.last_revision = revision;
 	state.last_signature = signature;
+	if (state.fail_update) return false;
+	state.updates++;
 	state.last_nodes = node_count;
 	state.last_actionable = actionable_count;
 	state.last_json_len = 0;
@@ -86,7 +90,9 @@ fn void reset_recording(RecordingAdapterState* state)
 {
 	state.connected = false;
 	state.disconnected = false;
+	state.fail_update = false;
 	state.updates = 0;
+	state.update_attempts = 0;
 	state.announces = 0;
 	state.focuses = 0;
 	state.last_nodes = 0;

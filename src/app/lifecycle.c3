@@ -238,6 +238,7 @@ fn int finish_session(Shell* s)
 	bool dump_failed = false;
 	if (s.semantic_dump_path.len > 0)
 	{
+		ui::interaction_begin_frame_parked(s.frame_now);
 		semantics_frame_collect(&s.app);
 		dump_failed = !semantics_write_dump_file(s.semantic_dump_path);
 	}

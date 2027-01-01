@@ -50,6 +50,8 @@ const uint SEMANTIC_APP_AI_APPLY_LOCAL              = SEMANTIC_APP_LOCAL_BASE + 
 const uint SEMANTIC_APP_AI_REJECT_LOCAL             = SEMANTIC_APP_LOCAL_BASE + 53;
 const uint SEMANTIC_APP_AI_UNDO_LOCAL               = SEMANTIC_APP_LOCAL_BASE + 54;
 const uint SEMANTIC_APP_AI_DIFF_CLOSE_LOCAL         = SEMANTIC_APP_LOCAL_BASE + 55;
+const uint SEMANTIC_APP_AI_PERMISSION_LOCAL         = SEMANTIC_APP_LOCAL_BASE + 56;
+const uint SEMANTIC_APP_AI_STATUS_LOCAL             = SEMANTIC_APP_LOCAL_BASE + 57;
 const uint SEMANTIC_APP_AI_TAB_LOCAL                = SEMANTIC_APP_LOCAL_BASE + 100;
 const uint SEMANTIC_APP_AI_CHIP_LOCAL               = SEMANTIC_APP_LOCAL_BASE + 200;
 const uint SEMANTIC_APP_AI_CHIP_ADD_LOCAL           = SEMANTIC_APP_LOCAL_BASE + 250;
@@ -59,8 +61,8 @@ const uint SEMANTIC_APP_AI_POPUP_ROW_LOCAL          = SEMANTIC_APP_LOCAL_BASE + 
 const uint SEMANTIC_APP_SETTINGS_DROPDOWN_LOCAL     = SEMANTIC_APP_LOCAL_BASE + 600;
 const uint SEMANTIC_APP_SETTINGS_DROPDOWN_ROW_LOCAL = SEMANTIC_APP_LOCAL_BASE + 700;
 const uint SEMANTIC_APP_PROMPT_LOCAL                = SEMANTIC_APP_LOCAL_BASE + 800;
-const uint SEMANTIC_APP_CONNECTIONS_LIST_LOCAL      = SEMANTIC_APP_LOCAL_BASE + 900;
-const uint SEMANTIC_APP_EXPLORER_LIST_LOCAL         = SEMANTIC_APP_LOCAL_BASE + 910;
+const uint SEMANTIC_APP_SEARCH_LIST_LOCAL           = SEMANTIC_APP_LOCAL_BASE + 905;
+const uint SEMANTIC_APP_SYMBOLS_LIST_LOCAL          = SEMANTIC_APP_LOCAL_BASE + 906;
 const uint SEMANTIC_APP_GIT_LIST_LOCAL              = SEMANTIC_APP_LOCAL_BASE + 920;
 const uint SEMANTIC_APP_GENERIC_BASE                = SEMANTIC_APP_LOCAL_BASE + 1000;
 
@@ -296,6 +298,7 @@ fn void semantics_emit_generic_targets(App* app, SemanticSurface surface)
 		if (!ui::interaction_target_at(i, &id, &name, &bounds)) continue;
 		if (id == 0 || !semantics_surface_prefix_allowed(surface, name)) continue;
 		if (ui::semantic_find(id, null)) continue;
+		if (ui::semantic_key_exists(name)) continue;
 		SemanticRole role = semantic_target_role(name);
 		uint actions      = ui::semantic_default_actions(role);
 		if (role == SemanticRole.LIST || role == SemanticRole.PANEL) actions = 0;

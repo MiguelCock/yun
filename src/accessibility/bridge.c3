@@ -1,5 +1,6 @@
 module yun::accessibility;
 
+import std::core::dstring;
 import yun::ui;
 
 struct AccessibilityBridge
@@ -7,6 +8,7 @@ struct AccessibilityBridge
 	bool initialized;
 	bool enabled;
 	AccessibilityPlatform platform;
+	AccessibilityEnvironment environment;
 	AccessibilityBridgeStatus status;
 	AccessibilityCapabilities capabilities;
 	AccessibilityAdapter adapter;
@@ -30,16 +32,25 @@ struct AccessibilityBridge
 
 AccessibilityBridge g_accessibility;
 
-fn void accessibility_bridge_reset()
+fn void accessibility_bridge_reset_with_environment(AccessibilityEnvironment environment)
 {
 	g_accessibility = { };
 	g_accessibility.enabled = true;
 	g_accessibility.initialized = true;
 	g_accessibility.platform = accessibility_platform_current();
+	g_accessibility.environment = environment;
 	g_accessibility.status = AccessibilityBridgeStatus.UNAVAILABLE;
-	g_accessibility.capabilities = accessibility_detect_capabilities();
+	g_accessibility.capabilities = accessibility_detect_capabilities_for(
+		g_accessibility.platform,
+		g_accessibility.environment
+	);
 	g_accessibility.custom_adapter = false;
 	accessibility_bridge_refresh_state();
+}
+
+fn void accessibility_bridge_reset()
+{
+	accessibility_bridge_reset_with_environment(accessibility_environment_current());
 }
 
 fn void accessibility_bridge_detail_set(String text)
@@ -90,20 +101,22 @@ fn void accessibility_bridge_refresh_state()
 		accessibility_bridge_detail_set("platform bridge not implemented; semantic inspector available");
 		return;
 	}
-	if (accessibility_atspi_disabled_by_env())
+	if (g_accessibility.environment.no_at_bridge)
 	{
 		g_accessibility.status = AccessibilityBridgeStatus.UNAVAILABLE;
 		accessibility_bridge_detail_set("NO_AT_BRIDGE disables AT-SPI; semantic inspector available");
 		return;
 	}
-	if (!accessibility_linux_session_bus_present())
+	if (!g_accessibility.environment.session_bus)
 	{
 		g_accessibility.status = AccessibilityBridgeStatus.UNAVAILABLE;
 		accessibility_bridge_detail_set("no AT-SPI session bus; semantic inspector available");
 		return;
 	}
-	g_accessibility.status = AccessibilityBridgeStatus.ADAPTER_READY;
-	accessibility_bridge_detail_set("AT-SPI session bus detected; D-Bus transport adapter pending");
+	g_accessibility.status = AccessibilityBridgeStatus.UNAVAILABLE;
+	accessibility_bridge_detail_set(
+		"AT-SPI session bus detected; D-Bus transport not implemented; semantic inspector available"
+	);
 }
 
 fn void accessibility_bridge_init()
@@ -129,6 +142,11 @@ fn void accessibility_bridge_set_enabled(bool enabled)
 		g_accessibility.adapter.disconnect(g_accessibility.adapter.ctx);
 		g_accessibility.adapter_connected = false;
 	}
+	if (!enabled)
+	{
+		g_accessibility.has_published = false;
+		g_accessibility.published_signature = 0;
+	}
 	accessibility_bridge_refresh_state();
 }
 
@@ -147,6 +165,12 @@ fn AccessibilityPlatform accessibility_bridge_platform()
 {
 	if (!g_accessibility.initialized) accessibility_bridge_reset();
 	return g_accessibility.platform;
+}
+
+fn AccessibilityEnvironment accessibility_bridge_environment()
+{
+	if (!g_accessibility.initialized) accessibility_bridge_reset();
+	return g_accessibility.environment;
 }
 
 fn AccessibilityCapabilities accessibility_bridge_capabilities()
@@ -177,6 +201,8 @@ fn bool accessibility_bridge_set_adapter(AccessibilityAdapter adapter)
 	g_accessibility.adapter = adapter;
 	g_accessibility.adapter_connected = false;
 	g_accessibility.custom_adapter = true;
+	g_accessibility.has_published = false;
+	g_accessibility.published_signature = 0;
 	accessibility_bridge_adapter_name_set(adapter.name);
 	if (!g_accessibility.enabled || adapter.connect == null)
 	{
@@ -208,6 +234,8 @@ fn void accessibility_bridge_clear_adapter()
 	g_accessibility.adapter_connected = false;
 	g_accessibility.custom_adapter = false;
 	g_accessibility.adapter_name_len = 0;
+	g_accessibility.has_published = false;
+	g_accessibility.published_signature = 0;
 	accessibility_bridge_refresh_state();
 }
 
@@ -215,25 +243,19 @@ fn void accessibility_bridge_sync()
 {
 	if (!g_accessibility.initialized) accessibility_bridge_reset();
 	if (!g_accessibility.enabled) return;
+	if (!g_accessibility.adapter_connected || g_accessibility.adapter.update == null) return;
 	ui::semantic_finalize();
 	ulong signature = ui::semantic_tree_signature();
-	bool changed    = !g_accessibility.has_published || signature != g_accessibility.published_signature;
-	if (changed)
-	{
-		g_accessibility.published_signature = signature;
-		g_accessibility.has_published = true;
-		g_accessibility.revision++;
-	}
-	if (!changed) return;
-	if (!g_accessibility.adapter_connected || g_accessibility.adapter.update == null) return;
+	if (g_accessibility.has_published && signature == g_accessibility.published_signature) return;
 	int node_count = ui::semantic_count();
 	int actionable = ui::semantic_actionable_count();
+	ulong revision = g_accessibility.revision + 1;
 	@pool()
 	{
 		String json = ui::semantic_dump_json(tmem);
 		bool ok = g_accessibility.adapter.update(
 			g_accessibility.adapter.ctx,
-			g_accessibility.revision,
+			revision,
 			signature,
 			json,
 			node_count,
@@ -242,10 +264,14 @@ fn void accessibility_bridge_sync()
 		if (ok)
 		{
 			g_accessibility.update_count++;
+			g_accessibility.revision = revision;
+			g_accessibility.published_signature = signature;
+			g_accessibility.has_published = true;
 		}
 		else
 		{
 			g_accessibility.rejected_updates++;
+			g_accessibility.has_published = false;
 		}
 	};
 }
@@ -254,6 +280,7 @@ fn void accessibility_bridge_publish_if_needed()
 {
 	if (!g_accessibility.initialized) accessibility_bridge_reset();
 	if (!g_accessibility.enabled) return;
+	if (!g_accessibility.adapter_connected) return;
 	ulong signature = ui::semantic_tree_signature();
 	if (!g_accessibility.has_published || signature != g_accessibility.published_signature)
 	{
@@ -331,26 +358,67 @@ fn String accessibility_bridge_last_announcement()
 	return (String)g_accessibility.last_announcement[0:(usz)g_accessibility.last_announcement_len];
 }
 
+fn void accessibility_json_quoted(DString* out, String text)
+{
+	out.append_char('"');
+	for (usz i = 0; i < text.len; i++)
+	{
+		char c = text[i];
+		switch (c)
+		{
+			case '"':
+				out.append_string("\\\"");
+			case '\\':
+				out.append_string("\\\\");
+			case '\n':
+				out.append_string("\\n");
+			case '\r':
+				out.append_string("\\r");
+			case '\t':
+				out.append_string("\\t");
+			default:
+				if ((int)c < 32 || (int)c == 127)
+				{
+					(void)out.appendf("\\u%04x", (int)(int)c & 0xFF);
+				}
+				else
+				{
+					out.append_char(c);
+				}
+		}
+	}
+	out.append_char('"');
+}
+
 fn String accessibility_bridge_dump_json(Allocator allocator)
 {
 	if (!g_accessibility.initialized) accessibility_bridge_reset();
 	ui::semantic_finalize();
 	AccessibilityCapabilities caps = accessibility_bridge_capabilities();
+	String result                  = "";
 	@pool()
 	{
 		String tree = ui::semantic_dump_json(tmem);
-		return string::format(
-			allocator,
-			"{\n  \"platform\": \"%s\",\n  \"status\": \"%s\",\n  \"enabled\": %s,\n  \"adapter\": \"%s\",\n  \"detail\": \"%s\",\n  \"capabilities\": {\"semantic_tree\": true, \"actions\": %s, \"announcements\": %s, \"focus_tracking\": %s, \"native_transport\": %s, \"atspi\": %s},\n  \"revision\": %d,\n  \"updates\": %d,\n  \"rejected_updates\": %d,\n  \"focus_events\": %d,\n  \"announcements\": %d,\n  \"tree_signature\": %d,\n  \"tree\": %s}\n",
-			accessibility_platform_name(g_accessibility.platform),
-			accessibility_bridge_status_name(g_accessibility.status),
-			g_accessibility.enabled ? "true" : "false",
-			accessibility_bridge_adapter_name(),
-			accessibility_bridge_detail(),
+		DString out;
+		out.init(allocator, 2048);
+		out.append_string("{\n  \"platform\": ");
+		accessibility_json_quoted(&out, accessibility_platform_name(g_accessibility.platform));
+		out.append_string(",\n  \"status\": ");
+		accessibility_json_quoted(&out, accessibility_bridge_status_name(g_accessibility.status));
+		out.append_string(",\n  \"enabled\": ");
+		out.append_string(g_accessibility.enabled ? "true" : "false");
+		out.append_string(",\n  \"adapter\": ");
+		accessibility_json_quoted(&out, accessibility_bridge_adapter_name());
+		out.append_string(",\n  \"detail\": ");
+		accessibility_json_quoted(&out, accessibility_bridge_detail());
+		(void)out.appendf(
+			",\n  \"capabilities\": {\"semantic_tree\": %s, \"actions\": %s, \"announcements\": %s, \"focus_tracking\": %s, \"native_transport\": %s, \"session_bus\": %s, \"atspi\": %s},\n  \"revision\": %d,\n  \"updates\": %d,\n  \"rejected_updates\": %d,\n  \"focus_events\": %d,\n  \"announcements\": %d,\n  \"tree_signature\": %d,\n  \"tree\": %s}\n",
+			caps.semantic_tree ? "true" : "false",
 			caps.actions ? "true" : "false",
 			caps.announcements ? "true" : "false",
 			caps.focus_tracking ? "true" : "false",
 			caps.native_transport ? "true" : "false",
+			caps.session_bus ? "true" : "false",
 			caps.atspi ? "true" : "false",
 			(long)accessibility_bridge_revision(),
 			(long)g_accessibility.update_count,
@@ -360,5 +428,8 @@ fn String accessibility_bridge_dump_json(Allocator allocator)
 			(long)(g_accessibility.published_signature % 1000000000),
 			tree
 		);
+		result = out.str_view().copy(allocator);
+		out.free();
 	};
+	return result;
 }

@@ -20,9 +20,10 @@ fn void test_semantic_script_assertions_and_asset()
 		options.key = "palette.field";
 		options.value = "settings";
 		options.hint = "Search commands";
-		options.states = ui::SEMANTIC_STATE_FOCUSED | ui::SEMANTIC_STATE_EDITABLE;
+		options.states = ui::SEMANTIC_STATE_EDITABLE;
 		options.actions = ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE;
 		assert(ui::semantic_register(options));
+		ui::interaction_focus_set(id);
 
 		String good = "assert semantic palette.field role text_field\n"
 			"assert semantic palette.field name \"Command search\"\n"
@@ -32,7 +33,9 @@ fn void test_semantic_script_assertions_and_asset()
 			"assert semantic palette.field editable on\n"
 			"assert semantic palette.field actionable on\n"
 			"assert semantic palette.field action set_value\n"
+			"assert semantic palette.field exists true\n"
 			"assert semantic missing exists off\n"
+			"assert semantic missing exists false\n"
 			"assert semantic - count 1\n"
 			"assert semantic - actionable_count 1\n";
 		InputScriptParseResult parsed = input_script_parse(tmem, good);
@@ -55,7 +58,8 @@ fn void test_semantic_script_assertions_and_asset()
 			"assert semantic palette.field focused off\n"
 			"assert semantic palette.field action copy\n"
 			"assert semantic palette.field bogus x\n"
-			"assert semantic missing role text_field\n";
+			"assert semantic missing role text_field\n"
+			"assert semantic missing exists on\n";
 		InputScriptParseResult bad_parsed = input_script_parse(tmem, bad);
 		if (!bad_parsed.ok)
 		{
@@ -74,7 +78,7 @@ fn void test_semantic_script_assertions_and_asset()
 				assert(error.len > 0);
 			}
 		}
-		assert(failed == 6);
+		assert(failed == 7);
 
 		InputScriptParseResult bad_parse = input_script_parse(tmem, "assert semantic palette.field role\n");
 		defer bad_parse.script.destroy();

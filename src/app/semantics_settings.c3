@@ -1,32 +1,55 @@
 module yun;
 
 import std::math::geometry;
-import yun::commands;
-import yun::config;
-import yun::keymap;
+import yun::image_picker;
 import yun::settings;
 import yun::settings_panel;
 import yun::ui;
 
-fn String semantics_setting_value(
-	config::Config* config,
-	settings::SettingId id,
-	settings::SettingKind kind,
-	Allocator allocator
-)
+fn void semantics_collect_image_picker(settings_panel::Panel* panel, ui::WidgetId panel_id)
 {
-	settings::SettingValue value = config.settings.effective(id);
-	switch (kind)
+	image_picker::ImagePicker* picker = &panel.image_picker;
+	if (!picker.open) return;
+	Rect panel_rect        = picker.panel_rect();
+	ui::WidgetId picker_id = picker.widget;
+	ui::SemanticOptions dialog = ui::semantic_node_options(
+		picker_id,
+		ui::SemanticRole.DIALOG,
+		"Image picker",
+		panel_rect
+	);
+	dialog.key = "settings.image_picker";
+	dialog.parent = panel_id;
+	dialog.order = 300;
+	dialog.value = picker.dir;
+	dialog.hint = "Choose an image file";
+	dialog.states = ui::SEMANTIC_STATE_MODAL | ui::SEMANTIC_STATE_ACTIVE;
+	dialog.actions = 0;
+	(void)ui::semantic_register(dialog);
+	int count = (int)picker.entries.len();
+	int last  = picker.scroll + image_picker::VISIBLE_ROWS;
+	if (last > count) last = count;
+	for (int index = picker.scroll; index < last; index++)
 	{
-		case settings::SettingKind.INT:
-			return string::format(allocator, "%d", value.i);
-		case settings::SettingKind.FLOAT:
-			return string::format(allocator, "%.1f", value.f);
-		case settings::SettingKind.BOOL:
-			return value.b ? "On" : "Off";
-		case settings::SettingKind.STRING:
-		case settings::SettingKind.ENUM:
-			return value.s;
+		image_picker::Entry entry = picker.entries.get((sz)index);
+		Rect row_rect             = picker.row_hit_rect(panel_rect, index);
+		String label              = entry.parent ? ".." : image_picker::file_name(entry.path);
+		ui::SemanticOptions row = ui::semantic_node_options(
+			picker.row_widget(index),
+			ui::SemanticRole.LIST_ITEM,
+			label,
+			row_rect
+		);
+		char[64] key_buf = { };
+		row.key = ui::semantic_format_index_key("settings.image_picker.row.", index, &key_buf[0], 64);
+		row.parent = picker_id;
+		row.order = 20 + index;
+		row.value = entry.path;
+		row.hint = entry.parent ? "Parent folder" : (entry.dir ? "Folder" : "Image file");
+		if (index == picker.selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
+		row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+			| ui::SEMANTIC_ACTION_FOCUS;
+		(void)ui::semantic_register(row);
 	}
 }
 
@@ -47,9 +70,7 @@ fn void semantics_collect_settings(App* app)
 	dialog.key = "settings";
 	dialog.parent = semantic_app_widget(SEMANTIC_APP_ROOT_LOCAL);
 	dialog.order = 100;
-	dialog.states = ui::SEMANTIC_STATE_MODAL;
-	if (!base_inert) dialog.states |= ui::SEMANTIC_STATE_ACTIVE;
-	if (base_inert) dialog.states |= ui::SEMANTIC_STATE_INERT;
+	dialog.states = ui::SEMANTIC_STATE_MODAL | ui::SEMANTIC_STATE_ACTIVE;
 	dialog.actions = 0;
 	(void)ui::semantic_register(dialog);
 	for (int page = 0; page < (int)settings::SettingPage.COUNT; page++)
@@ -64,9 +85,10 @@ fn void semantics_collect_settings(App* app)
 		tab.key = semantics_index_key("settings.page.", page, &key_buf[0], 64);
 		tab.parent = panel_id;
 		tab.order = 10 + page;
-		tab.states = page == (int)panel.page ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED : 0;
+		tab.states = page == (int)panel.page ? ui::SEMANTIC_STATE_SELECTED : 0;
 		if (base_inert) tab.states |= ui::SEMANTIC_STATE_INERT;
-		tab.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT;
+		tab.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+			| ui::SEMANTIC_ACTION_FOCUS;
 		(void)ui::semantic_register(tab);
 	}
 	for (int i = 0; i < 2; i++)
@@ -88,7 +110,9 @@ fn void semantics_collect_settings(App* app)
 		scope.states = active ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_TOGGLED : 0;
 		if (!enabled) scope.states |= ui::SEMANTIC_STATE_DISABLED;
 		if (base_inert) scope.states |= ui::SEMANTIC_STATE_INERT;
-		scope.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT;
+		scope.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+			| ui::SEMANTIC_ACTION_TOGGLE
+			| ui::SEMANTIC_ACTION_FOCUS;
 		(void)ui::semantic_register(scope);
 	}
 	ui::SemanticOptions field = ui::semantic_node_options(
@@ -122,7 +146,8 @@ fn void semantics_collect_settings(App* app)
 			filter.order = 60 + i;
 			filter.states = i == (int)panel.key_filter ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_TOGGLED : 0;
 			if (base_inert) filter.states |= ui::SEMANTIC_STATE_INERT;
-			filter.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_TOGGLE;
+			filter.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_TOGGLE
+				| ui::SEMANTIC_ACTION_FOCUS;
 			(void)ui::semantic_register(filter);
 		}
 	}
@@ -141,58 +166,33 @@ fn void semantics_collect_settings(App* app)
 			if (row_rect.y + row_rect.height < top || row_rect.y > bottom) continue;
 			ui::WidgetId row_id = panel.row_widget(index);
 			if (row_id == 0) continue;
-			String label          = "";
-			String value          = "";
-			String hint           = "";
-			ui::SemanticRole role = ui::SemanticRole.LIST_ITEM;
-			switch (row.kind)
-			{
-				case settings_panel::RowKind.SETTING:
-					{
-						settings::SettingSpec spec = settings::spec(row.setting);
-						label = spec.label;
-						hint = spec.description;
-						value = semantics_setting_value(app.config, row.setting, spec.kind, tmem);
-					}
-				case settings_panel::RowKind.COMMAND:
-					{
-						commands::CommandDef def = commands::command_def(row.command);
-						label = def.label;
-						hint = def.description;
-						value = panel.keymap != null ? panel.keymap.shortcut(row.command) : def.shortcut;
-						if (value.len == 0) value = "(unbound)";
-					}
-				case settings_panel::RowKind.SKIN:
-					{
-						label = settings_panel::skin_item_label(row.skin);
-						hint = settings_panel::skin_item_description(row.skin);
-					}
-				case settings_panel::RowKind.ACTION:
-					label = "Reset all keybindings";
-					hint = "Reset all keybindings in the current scope";
-				case settings_panel::RowKind.PAGE_RESET:
-					label = string::format(tmem, "Reset %s to defaults", row.section);
-					hint = "Reset this settings page to defaults";
-				case settings_panel::RowKind.HEADER:
-					continue;
-			}
-			ui::SemanticOptions options = ui::semantic_node_options(row_id, role, label, row_rect);
-			char[64] key_buf            = { };
+			settings_panel::PanelSemanticText text = panel.row_semantic_text(index, app.config, panel.keymap, tmem);
+			String label                           = text.label;
+			String value                           = text.value;
+			String hint                            = text.hint;
+			ui::SemanticRole role                  = ui::SemanticRole.LIST_ITEM;
+			ui::SemanticOptions options            = ui::semantic_node_options(row_id, role, label, row_rect);
+			char[64] key_buf                       = { };
 			options.key = semantics_index_key("settings.row.", index, &key_buf[0], 64);
 			options.parent = panel_id;
 			options.order = 100 + index;
 			options.value = value;
 			options.hint = hint;
 			options.states = 0;
-			if (index == panel.selected) options.states |= ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED;
+			if (index == panel.selected) options.states |= ui::SEMANTIC_STATE_SELECTED;
 			if (base_inert) options.states |= ui::SEMANTIC_STATE_INERT;
 			options.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
-				| ui::SEMANTIC_ACTION_SET_VALUE;
-			if (!base_inert) options.actions |= ui::SEMANTIC_ACTION_FOCUS;
+				| ui::SEMANTIC_ACTION_SET_VALUE
+				| ui::SEMANTIC_ACTION_FOCUS;
 			(void)ui::semantic_register(options);
 			emitted++;
 		}
 	};
+	if (picker_open)
+	{
+		semantics_collect_image_picker(panel, panel_id);
+		return;
+	}
 	if (!dropdown_open) return;
 	String[] options = settings::setting_options(panel.dropdown_id);
 	int count        = (int)options.len;
@@ -229,8 +229,9 @@ fn void semantics_collect_settings(App* app)
 		row.key = semantics_index_key("settings.dropdown.row.", index, &key_buf[0], 64);
 		row.parent = popup_id;
 		row.order = 10 + index;
-		row.states = index == panel.dropdown_selected ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED : 0;
-		row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT;
+		row.states = index == panel.dropdown_selected ? ui::SEMANTIC_STATE_SELECTED : 0;
+		row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+			| ui::SEMANTIC_ACTION_FOCUS;
 		(void)ui::semantic_register(row);
 	}
 }

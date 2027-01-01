@@ -90,6 +90,7 @@ struct SemanticOptions
 	SemanticRole role;
 	uint states;
 	uint actions;
+	bool default_actions;
 	Rect bounds;
 	bool world_space;
 	String key;
@@ -102,6 +103,7 @@ struct SemanticNode
 {
 	bool active;
 	WidgetId id;
+	WidgetId scope;
 	WidgetId parent;
 	WidgetId label_for;
 	WidgetId controls;
@@ -109,6 +111,7 @@ struct SemanticNode
 	SemanticRole role;
 	uint states;
 	uint actions;
+	bool derived_inert;
 	Rect bounds;
 	bool world_space;
 	char[SEMANTIC_KEY_MAX] key;
@@ -125,12 +128,17 @@ struct SemanticPendingAction
 {
 	WidgetId id;
 	uint action;
+	ulong revision;
+	ulong frame;
+	char[SEMANTIC_KEY_MAX] key;
+	int key_len;
 }
 
 SemanticNode[SEMANTIC_MAX_NODES] g_semantic_nodes;
 int g_semantic_count;
 SemanticPendingAction[SEMANTIC_MAX_PENDING] g_semantic_pending;
 int g_semantic_pending_count;
+ulong g_semantic_frame;
 
 fn SemanticOptions semantic_node_options(WidgetId id, SemanticRole role, String name, Rect bounds)
 {

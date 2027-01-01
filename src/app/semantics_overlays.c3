@@ -32,7 +32,7 @@ fn void semantics_collect_search(App* app)
 		panel_id,
 		10,
 		true,
-		search.field == 0,
+		false,
 		ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 	);
 	if (search.replace_open)
@@ -47,7 +47,7 @@ fn void semantics_collect_search(App* app)
 			panel_id,
 			11,
 			true,
-			search.field == 1,
+			false,
 			ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 		);
 	}
@@ -81,6 +81,63 @@ fn void semantics_collect_search(App* app)
 	word_option.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_TOGGLE
 		| ui::SEMANTIC_ACTION_FOCUS;
 	(void)ui::semantic_register(word_option);
+	Rect list_bounds         = search.list_bounds();
+	ui::WidgetId list_id     = semantic_app_widget(SEMANTIC_APP_SEARCH_LIST_LOCAL);
+	ui::SemanticOptions list = ui::semantic_node_options(list_id, ui::SemanticRole.LIST, "Search results", list_bounds);
+	list.key = "search.list";
+	list.parent = panel_id;
+	list.order = 5;
+	(void)ui::semantic_register(list);
+	float s        = ui::scale();
+	float row_h    = 20.0f * s;
+	float header_h = 22.0f * s;
+	float y        = list_bounds.y;
+	float bottom   = list_bounds.y + list_bounds.height;
+	int ordinal    = 0;
+	int flat       = 0;
+	bool done      = false;
+	for (sz g = 0; g < search.groups.len() && !done; g++)
+	{
+		if (ordinal >= search.scroll)
+		{
+			y += header_h;
+			if (y >= bottom) break;
+		}
+		ordinal++;
+		sz match_count = search.groups[g].matches.len();
+		for (sz m = 0; m < match_count; m++)
+		{
+			if (ordinal >= search.scroll)
+			{
+				if (y + row_h > bottom + 0.001f)
+				{
+					done = true;
+					break;
+				}
+				search::SearchMatch match = search.groups[g].matches[m];
+				Rect row_rect             = { .x = list_bounds.x, .y = y, .width = list_bounds.width, .height = row_h };
+				ui::SemanticOptions row = ui::semantic_node_options(
+					search.row_widget(flat),
+					ui::SemanticRole.LIST_ITEM,
+					match.preview,
+					row_rect
+				);
+				char[64] key_buf = { };
+				row.key = semantics_index_key("search.row.", flat, &key_buf[0], 64);
+				row.parent = list_id;
+				row.order = 20 + flat;
+				row.value = search.groups[g].path;
+				row.hint = string::format(tmem, "%d:%d", (long)(match.line + 1), (long)(match.column + 1));
+				if (flat == search.selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
+				row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+					| ui::SEMANTIC_ACTION_FOCUS;
+				(void)ui::semantic_register(row);
+				y += row_h;
+			}
+			ordinal++;
+			flat++;
+		}
+	}
 }
 
 fn void semantics_collect_symbols(App* app)
@@ -106,11 +163,17 @@ fn void semantics_collect_symbols(App* app)
 		panel_id,
 		10,
 		true,
-		true,
+		false,
 		ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 	);
-	ui::ScrollList list = symbols.list_scroll();
-	int visible         = list.visible_rows();
+	ui::ScrollList list           = symbols.list_scroll();
+	ui::WidgetId list_id          = semantic_app_widget(SEMANTIC_APP_SYMBOLS_LIST_LOCAL);
+	ui::SemanticOptions list_node = ui::semantic_node_options(list_id, ui::SemanticRole.LIST, "Symbols", list.bounds);
+	list_node.key = "symbols.list";
+	list_node.parent = panel_id;
+	list_node.order = 5;
+	(void)ui::semantic_register(list_node);
+	int visible = list.visible_rows();
 	for (int slot = 0; slot < visible; slot++)
 	{
 		int index = symbols.scroll + slot;
@@ -122,13 +185,14 @@ fn void semantics_collect_symbols(App* app)
 			symbols.row_widget(index),
 			ui::SemanticRole.LIST_ITEM,
 			symbol.name,
-			list.row_rect(index)
+			list.row_rect(slot)
 		);
-		item.key = "symbols.row.";
-		item.parent = panel_id;
+		char[64] key_buf = { };
+		item.key = semantics_index_key("symbols.row.", index, &key_buf[0], 64);
+		item.parent = list_id;
 		item.order = 20 + index;
 		item.hint = "Project symbol";
-		item.states = index == symbols.selected ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED : 0;
+		item.states = index == symbols.selected ? ui::SEMANTIC_STATE_SELECTED : 0;
 		item.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 			| ui::SEMANTIC_ACTION_FOCUS;
 		(void)ui::semantic_register(item);
@@ -170,7 +234,7 @@ fn void semantics_collect_problems(App* app)
 		item.value = entry.path;
 		item.hint = entry.severity == 1 ? "Error" : (entry.severity == 2 ? "Warning" : "Diagnostic");
 		if (entry.severity == 1) item.states |= ui::SEMANTIC_STATE_INVALID;
-		if (index == problems.selected) item.states |= ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED;
+		if (index == problems.selected) item.states |= ui::SEMANTIC_STATE_SELECTED;
 		item.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 			| ui::SEMANTIC_ACTION_FOCUS;
 		(void)ui::semantic_register(item);
@@ -204,7 +268,7 @@ fn void semantics_collect_findbar(App* app)
 			panel_id,
 			10,
 			true,
-			bar.field == find::FindField.QUERY,
+			false,
 			ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 		);
 	}
@@ -220,7 +284,7 @@ fn void semantics_collect_findbar(App* app)
 			panel_id,
 			11,
 			true,
-			bar.field == find::FindField.REPLACE,
+			false,
 			ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 		);
 	}
@@ -293,7 +357,7 @@ fn void semantics_collect_prompt(App* app)
 		panel_id,
 		10,
 		true,
-		true,
+		false,
 		ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 	);
 }

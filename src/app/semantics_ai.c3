@@ -23,8 +23,7 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 	root.key = "ai.panel";
 	root.parent = semantic_app_widget(SEMANTIC_APP_ROOT_LOCAL);
 	root.order = 300;
-	root.states = focused ? ui::SEMANTIC_STATE_FOCUSED | ui::SEMANTIC_STATE_ACTIVE : 0;
-	if (base_inert) root.states |= ui::SEMANTIC_STATE_INERT;
+	root.states = focused ? ui::SEMANTIC_STATE_ACTIVE : 0;
 	root.hint = "AI assistant panel";
 	root.actions = 0;
 	(void)ui::semantic_register(root);
@@ -81,7 +80,7 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			node.parent = panel_id;
 			node.order = 20 + i;
 			node.hint = "AI session";
-			if (i == panel.selected_session) node.states |= ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED;
+			if (i == panel.selected_session) node.states |= ui::SEMANTIC_STATE_SELECTED;
 			if (base_inert) node.states |= ui::SEMANTIC_STATE_INERT;
 			node.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 				| ui::SEMANTIC_ACTION_FOCUS;
@@ -99,7 +98,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 		enabled,
 		false,
 		ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-		"Start a new AI session"
+		"Start a new AI session",
+		base_inert
 	);
 	if (base_inert)
 	{
@@ -165,7 +165,7 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 		if (session != null && session.entries.len() > 0)
 		{
 			ai::AiPanelEntry entry = session.entries.get(session.entries.len() - 1);
-			usz copy_len           = entry.text.len < 180 ? entry.text.len : 180;
+			usz copy_len           = ui::semantic_utf8_excerpt_len(entry.text, 180);
 			for (usz i = 0; i < copy_len; i++) excerpt[i] = entry.text[i];
 			excerpt_len = (int)copy_len;
 		}
@@ -181,7 +181,6 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 		transcript.value = (String)excerpt[0:(usz)excerpt_len];
 		transcript.hint = "Read-only AI conversation transcript";
 		transcript.states = ui::SEMANTIC_STATE_READ_ONLY | ui::SEMANTIC_STATE_MULTILINE;
-		if (panel.transcript_text_focused) transcript.states |= ui::SEMANTIC_STATE_FOCUSED;
 		if (panel.transcript_has_selection) transcript.states |= ui::SEMANTIC_STATE_SELECTED;
 		if (base_inert) transcript.states |= ui::SEMANTIC_STATE_INERT;
 		transcript.actions = ui::SEMANTIC_ACTION_COPY | ui::SEMANTIC_ACTION_FOCUS;
@@ -220,7 +219,6 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 		prompt.value = panel.prompt;
 		prompt.hint = "Message the assistant (Enter to send, Shift+Enter for newline)";
 		prompt.states = ui::SEMANTIC_STATE_EDITABLE | ui::SEMANTIC_STATE_MULTILINE;
-		if (focused && !panel.transcript_text_focused) prompt.states |= ui::SEMANTIC_STATE_FOCUSED;
 		if (!enabled) prompt.states |= ui::SEMANTIC_STATE_DISABLED;
 		if (base_inert) prompt.states |= ui::SEMANTIC_STATE_INERT;
 		prompt.actions = ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS;
@@ -276,7 +274,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			enabled && session != null && !busy,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Send prompt"
+			"Send prompt",
+			base_inert
 		);
 		semantics_ai_button(
 			semantic_app_widget(SEMANTIC_APP_AI_STOP_LOCAL),
@@ -288,7 +287,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			enabled && session != null,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Stop active request"
+			"Stop active request",
+			base_inert
 		);
 		semantics_ai_button(
 			semantic_app_widget(SEMANTIC_APP_AI_RETRY_LOCAL),
@@ -300,7 +300,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			enabled && session != null && session.last_prompt.len > 0 && !busy,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Retry last prompt"
+			"Retry last prompt",
+			base_inert
 		);
 	}
 	if (enabled && panel.permissions.len() > 0)
@@ -313,7 +314,7 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			{
 				ai::AcpPermissionRequest* request = pending.request;
 				ui::SemanticOptions permission = ui::semantic_node_options(
-					semantic_app_widget(SEMANTIC_APP_AI_PANEL_LOCAL + 5),
+					semantic_app_widget(SEMANTIC_APP_AI_PERMISSION_LOCAL),
 					ui::SemanticRole.DIALOG,
 					"Permission required",
 					layout.permission
@@ -341,7 +342,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			true,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Allow this tool call once"
+			"Allow this tool call once",
+			base_inert
 		);
 		semantics_ai_button(
 			semantic_app_widget(SEMANTIC_APP_AI_ALLOW_SESSION_LOCAL),
@@ -353,7 +355,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			true,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Allow this tool for the session"
+			"Allow this tool for the session",
+			base_inert
 		);
 		semantics_ai_button(
 			semantic_app_widget(SEMANTIC_APP_AI_DENY_LOCAL),
@@ -365,7 +368,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			true,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Deny this tool call"
+			"Deny this tool call",
+			base_inert
 		);
 	}
 	if (show_diff)
@@ -383,7 +387,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			pending,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Apply proposed changes"
+			"Apply proposed changes",
+			base_inert
 		);
 		semantics_ai_button(
 			semantic_app_widget(SEMANTIC_APP_AI_REJECT_LOCAL),
@@ -395,7 +400,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			pending,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Reject proposed changes"
+			"Reject proposed changes",
+			base_inert
 		);
 		semantics_ai_button(
 			semantic_app_widget(SEMANTIC_APP_AI_UNDO_LOCAL),
@@ -407,7 +413,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			applied,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Undo applied changes"
+			"Undo applied changes",
+			base_inert
 		);
 		semantics_ai_button(
 			semantic_app_widget(SEMANTIC_APP_AI_DIFF_CLOSE_LOCAL),
@@ -419,7 +426,8 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 			true,
 			false,
 			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS,
-			"Close diff preview"
+			"Close diff preview",
+			base_inert
 		);
 	}
 	if (layout.status.height > 0.0f)
@@ -427,7 +435,7 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 		String status = !enabled ? "AI is disabled" : (session != null && session.status.len > 0 ? session.status : "");
 		if (session != null && session.streaming && status.len == 0) status = "Streaming";
 		ui::SemanticOptions node = ui::semantic_node_options(
-			semantic_app_widget(SEMANTIC_APP_AI_PANEL_LOCAL + 6),
+			semantic_app_widget(SEMANTIC_APP_AI_STATUS_LOCAL),
 			ui::SemanticRole.STATUS,
 			"Status",
 			layout.status
@@ -442,7 +450,6 @@ fn void semantics_collect_ai(App* app, SemanticSurface surface)
 		node.actions = 0;
 		(void)ui::semantic_register(node);
 	}
-	if (base_inert) ui::semantic_set_subtree_state(panel_id, ui::SEMANTIC_STATE_INERT, true);
 	if (popup_open && focused)
 	{
 		semantics_ai_emit_popups(app, &layout, panel, session, panel_id, panel.prompt, panel.caret);

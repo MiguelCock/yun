@@ -11,24 +11,38 @@ fn void test_accessibility_capabilities_and_fallback_state()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
-	AccessibilityBridgeStatus status = accessibility_bridge_status();
-	assert(status != AccessibilityBridgeStatus.CONNECTED);
-	AccessibilityCapabilities caps = accessibility_bridge_capabilities();
-	assert(caps.semantic_tree && caps.actions && caps.announcements && caps.focus_tracking);
-	assert(!caps.native_transport);
+	AccessibilityEnvironment session_env = { .no_at_bridge = false, .session_bus = true };
+	accessibility_bridge_reset_with_environment(session_env);
 	AccessibilityPlatform platform = accessibility_bridge_platform();
-	assert(accessibility_platform_name(platform).len > 0);
 	if (platform == AccessibilityPlatform.LINUX)
 	{
-		assert(status == AccessibilityBridgeStatus.UNAVAILABLE || status == AccessibilityBridgeStatus.ADAPTER_READY);
+		assert(accessibility_bridge_status() == AccessibilityBridgeStatus.UNAVAILABLE);
+		AccessibilityCapabilities caps = accessibility_bridge_capabilities();
+		assert(caps.session_bus && !caps.atspi);
+		assert(accessibility_bridge_detail().contains("not implemented"));
 	}
 	else
 	{
-		assert(status == AccessibilityBridgeStatus.UNSUPPORTED);
+		assert(accessibility_bridge_status() == AccessibilityBridgeStatus.UNSUPPORTED);
 	}
-	String detail = accessibility_bridge_detail();
-	assert(detail.len > 0);
+	accessibility_bridge_reset_with_environment({ .no_at_bridge = true, .session_bus = true });
+	AccessibilityCapabilities no_bridge_caps = accessibility_bridge_capabilities();
+	assert(no_bridge_caps.semantic_tree && no_bridge_caps.actions && no_bridge_caps.announcements
+		&& no_bridge_caps.focus_tracking);
+	assert(!no_bridge_caps.native_transport && !no_bridge_caps.session_bus && !no_bridge_caps.atspi);
+	if (platform == AccessibilityPlatform.LINUX)
+	{
+		assert(accessibility_bridge_status() == AccessibilityBridgeStatus.UNAVAILABLE);
+		assert(accessibility_bridge_detail().contains("NO_AT_BRIDGE"));
+	}
+	accessibility_bridge_reset_with_environment({ .no_at_bridge = false, .session_bus = false });
+	assert(!accessibility_bridge_capabilities().session_bus);
+	if (platform == AccessibilityPlatform.LINUX)
+	{
+		assert(accessibility_bridge_detail().contains("no AT-SPI session bus"));
+	}
 
+	accessibility_bridge_reset_with_environment(session_env);
 	accessibility_bridge_set_enabled(false);
 	assert(accessibility_bridge_status() == AccessibilityBridgeStatus.DISABLED);
 	assert(!accessibility_bridge_announce("ignored"));
@@ -66,6 +80,7 @@ fn void test_accessibility_bridge_publishes_tree_and_tracks_events()
 	{
 		test_support::reset_ui();
 		defer test_support::reset_ui();
+		accessibility_bridge_reset_with_environment({ .no_at_bridge = false, .session_bus = true });
 		ui::interaction_reset();
 		test_semantics_bridge::g_recording = { };
 		AccessibilityAdapter adapter = test_semantics_bridge::recording_adapter(
@@ -133,6 +148,27 @@ fn void test_accessibility_bridge_publishes_tree_and_tracks_events()
 			return;
 		}
 		assert(adapter_name.compare_to("recording") == 0);
+		Object*? caps_opt = root.get("capabilities");
+		if (catch err = caps_opt)
+		{
+			test_support::fail("accessibility dump missing capabilities");
+			return;
+		}
+		Object* caps_obj    = caps_opt;
+		bool? semantic_tree = caps_obj.get_bool("semantic_tree");
+		if (catch err = semantic_tree)
+		{
+			test_support::fail("accessibility dump missing semantic_tree capability");
+			return;
+		}
+		assert(semantic_tree == accessibility_bridge_capabilities().semantic_tree);
+		bool? atspi_cap = caps_obj.get_bool("atspi");
+		if (catch err = atspi_cap)
+		{
+			test_support::fail("accessibility dump missing atspi capability");
+			return;
+		}
+		assert(!atspi_cap);
 		Object*? tree_opt = root.get("tree");
 		if (catch err = tree_opt)
 		{
@@ -147,6 +183,96 @@ fn void test_accessibility_bridge_publishes_tree_and_tracks_events()
 			return;
 		}
 		assert(node_count == 2);
+		accessibility_bridge_clear_adapter();
+	};
+}
+
+fn void test_accessibility_bridge_reconnect_rejection_and_escaping()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		accessibility_bridge_reset_with_environment({ .no_at_bridge = false, .session_bus = true });
+		ui::interaction_reset();
+		ui::WidgetId id             = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 52);
+		Rect bounds                 = { 0.0f, 0.0f, 40.0f, 20.0f };
+		ui::SemanticOptions options = ui::semantic_node_options(id, ui::SemanticRole.BUTTON, "Reconnect", bounds);
+		options.key = "reconnect";
+		options.actions = ui::SEMANTIC_ACTION_ACTIVATE;
+		assert(ui::semantic_register(options));
+		accessibility_bridge_sync();
+		test_semantics_bridge::g_recording = { };
+		AccessibilityAdapter first = test_semantics_bridge::recording_adapter(
+			&test_semantics_bridge::g_recording,
+			"first"
+		);
+		assert(accessibility_bridge_set_adapter(first));
+		accessibility_bridge_sync();
+		assert(test_semantics_bridge::g_recording.updates == 1);
+		assert(test_semantics_bridge::g_recording.last_revision == 1);
+		accessibility_bridge_clear_adapter();
+		test_semantics_bridge::reset_recording(&test_semantics_bridge::g_recording);
+		AccessibilityAdapter second = test_semantics_bridge::recording_adapter(
+			&test_semantics_bridge::g_recording,
+			"second"
+		);
+		assert(accessibility_bridge_set_adapter(second));
+		accessibility_bridge_sync();
+		assert(test_semantics_bridge::g_recording.updates == 1);
+		assert(test_semantics_bridge::g_recording.last_revision == 2);
+		assert(test_semantics_bridge::g_recording.last_nodes == 1);
+		accessibility_bridge_clear_adapter();
+
+		test_semantics_bridge::reset_recording(&test_semantics_bridge::g_recording);
+		AccessibilityAdapter rejecting = test_semantics_bridge::recording_adapter(
+			&test_semantics_bridge::g_recording,
+			"rejecting"
+		);
+		test_semantics_bridge::g_recording.fail_update = true;
+		assert(accessibility_bridge_set_adapter(rejecting));
+		accessibility_bridge_sync();
+		assert(test_semantics_bridge::g_recording.updates == 0);
+		assert(test_semantics_bridge::g_recording.update_attempts == 1);
+		assert(accessibility_bridge_rejected_update_count() == 1);
+		accessibility_bridge_sync();
+		assert(test_semantics_bridge::g_recording.update_attempts == 2);
+		test_semantics_bridge::g_recording.fail_update = false;
+		accessibility_bridge_sync();
+		assert(test_semantics_bridge::g_recording.updates == 1);
+		assert(test_semantics_bridge::g_recording.last_revision == 3);
+		assert(accessibility_bridge_update_count() == 3);
+		assert(accessibility_bridge_rejected_update_count() == 2);
+
+		String adapter_name = "esc\"ape\\line\n";
+		AccessibilityAdapter escaped = test_semantics_bridge::recording_adapter(
+			&test_semantics_bridge::g_recording,
+			adapter_name
+		);
+		assert(accessibility_bridge_set_adapter(escaped));
+		accessibility_bridge_detail_set("detail \"q\" \\ \n");
+		String dump     = accessibility_bridge_dump_json(tmem);
+		Object*? parsed = json::parse(tmem, dump);
+		if (catch err = parsed)
+		{
+			test_support::fail("escaped accessibility dump is not valid JSON");
+			return;
+		}
+		Object* root        = parsed;
+		String? parsed_name = root.get_string("adapter");
+		if (catch err = parsed_name)
+		{
+			test_support::fail("escaped dump missing adapter");
+			return;
+		}
+		assert(parsed_name.compare_to(adapter_name) == 0);
+		String? parsed_detail = root.get_string("detail");
+		if (catch err = parsed_detail)
+		{
+			test_support::fail("escaped dump missing detail");
+			return;
+		}
+		assert(parsed_detail.compare_to("detail \"q\" \\ \n") == 0);
 		accessibility_bridge_clear_adapter();
 	};
 }

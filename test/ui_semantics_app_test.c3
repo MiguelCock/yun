@@ -55,6 +55,7 @@ fn void test_semantics_app_canvas_cards_editor_snapshot()
 			.ui_mode = &mode,
 			.metrics = editor::default_metrics(),
 		};
+		ui::interaction_focus_set(project::project_card_widget(0));
 		semantics_collect_app(&app);
 		ui::SemanticNode node;
 		assert(ui::semantic_find_key("app.root", &node));
@@ -88,6 +89,33 @@ fn void test_semantics_app_canvas_cards_editor_snapshot()
 			return;
 		}
 		assert(count >= 4);
+		assert(dump.contains("\"focused\": \"canvas.card.0\""));
+
+		project.cards[0].preview = true;
+		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 1.5));
+		ui::interaction_focus_set(project::project_card_widget(0));
+		semantics_collect_app(&app);
+		assert(ui::semantic_find_key("canvas.preview.0", &node));
+		assert(node.role == ui::SemanticRole.DOCUMENT);
+		assert((node.states & ui::SEMANTIC_STATE_READ_ONLY) != 0);
+		assert((node.states & ui::SEMANTIC_STATE_EDITABLE) == 0);
+		assert((node.actions & ui::SEMANTIC_ACTION_COPY) != 0);
+		assert((node.actions & ui::SEMANTIC_ACTION_SET_VALUE) == 0);
+		project.cards[0].preview = false;
+
+		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 1.7));
+		ui::interaction_focus_set(project::project_card_widget(0));
+		if (project.folders.len() > 0)
+		{
+			semantics_collect_app(&app);
+			assert(ui::semantic_find_key("canvas.folder.0", null));
+			project.focus_card = 0;
+			semantics_collect_app(&app);
+			assert(!ui::semantic_find_key("canvas.folder.0", null));
+			assert(ui::semantic_find_key("canvas.card.0", &node));
+			assert(ui::semantic_node_actionable(&node));
+			project.focus_card = -1;
+		}
 
 		palette::Palette palette_panel;
 		palette_panel.init(tmem);
@@ -96,6 +124,7 @@ fn void test_semantics_app_canvas_cards_editor_snapshot()
 		palette_panel.filter();
 		app.palette = &palette_panel;
 		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 2.0));
+		ui::interaction_focus_set(palette::palette_field_widget());
 		semantics_collect_app(&app);
 		assert(ui::semantic_find_key("palette", &node));
 		assert(node.role == ui::SemanticRole.DIALOG);
@@ -104,6 +133,7 @@ fn void test_semantics_app_canvas_cards_editor_snapshot()
 		assert(node.role == ui::SemanticRole.TEXT_FIELD);
 		assert((node.states & ui::SEMANTIC_STATE_FOCUSED) != 0);
 		assert((node.states & ui::SEMANTIC_STATE_EDITABLE) != 0);
+		assert((node.states & ui::SEMANTIC_STATE_MULTILINE) == 0);
 		assert((node.actions & ui::SEMANTIC_ACTION_SET_VALUE) != 0);
 		assert(ui::semantic_find_key("canvas.card.0", &node));
 		assert((node.states & ui::SEMANTIC_STATE_INERT) != 0);
@@ -116,6 +146,7 @@ fn void test_semantics_app_canvas_cards_editor_snapshot()
 		String palette_dump = ui::semantic_dump_json(tmem);
 		assert(palette_dump.contains("palette.field"));
 		assert(palette_dump.contains("palette.row.0"));
+		assert(palette_dump.contains("\"focused\": \"palette.field\""));
 	};
 }
 
@@ -175,6 +206,8 @@ fn void test_semantics_app_menu_and_settings()
 		assert(ui::semantic_find_key("settings.field", &node));
 		assert(node.role == ui::SemanticRole.TEXT_FIELD);
 		assert((node.states & ui::SEMANTIC_STATE_EDITABLE) != 0);
+		assert(ui::semantic_find(panel.page_widget((int)settings::SettingPage.GENERAL), &node));
+		assert((node.actions & ui::SEMANTIC_ACTION_FOCUS) != 0);
 		bool found_row = false;
 		for (int i = 0; i < (int)panel.rows.len() && i < 32; i++)
 		{
@@ -187,6 +220,7 @@ fn void test_semantics_app_menu_and_settings()
 			{
 				found_row = true;
 				assert((node.actions & ui::SEMANTIC_ACTION_ACTIVATE) != 0);
+				assert((node.actions & ui::SEMANTIC_ACTION_FOCUS) != 0);
 				break;
 			}
 		}
@@ -194,6 +228,7 @@ fn void test_semantics_app_menu_and_settings()
 		ui::WidgetId scope_id = panel.scope_widget(true);
 		assert(ui::semantic_find(scope_id, &node));
 		assert((node.states & ui::SEMANTIC_STATE_DISABLED) == 0);
+		assert((node.actions & ui::SEMANTIC_ACTION_FOCUS) != 0);
 		project_open = false;
 		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 3.0));
 		semantics_collect_app(&app);
@@ -217,16 +252,27 @@ fn void test_semantics_app_menu_and_settings()
 		panel.open_dropdown(&cfg, enum_index);
 		assert(panel.dropdown_open);
 		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 4.0));
+		ui::interaction_focus_set(panel.dropdown_row_widget(0));
 		semantics_collect_app(&app);
 		assert(ui::semantic_find(panel.widget, &node));
+		assert((node.states & ui::SEMANTIC_STATE_INERT) == 0);
+		assert((node.states & ui::SEMANTIC_STATE_MODAL) != 0);
+		assert(ui::semantic_find_key("settings.field", &node));
 		assert((node.states & ui::SEMANTIC_STATE_INERT) != 0);
 		assert(!ui::semantic_node_actionable(&node));
+		assert(ui::semantic_find_key("settings.dropdown", &node));
+		assert((node.states & ui::SEMANTIC_STATE_MODAL) != 0);
+		assert(ui::semantic_node_actionable(&node) == false);
 		String[] options = settings::setting_options(panel.dropdown_id);
 		assert(options.len > 0);
 		assert(ui::semantic_find(panel.dropdown_row_widget(0), &node));
 		assert(node.role == ui::SemanticRole.LIST_ITEM);
 		assert(ui::semantic_node_text(&node.name[0], node.name_len).len > 0);
 		assert((node.states & ui::SEMANTIC_STATE_FOCUSED) != 0);
+		assert((node.actions & ui::SEMANTIC_ACTION_FOCUS) != 0);
+		assert(ui::semantic_node_actionable(&node));
+		String dropdown_dump = ui::semantic_dump_json(tmem);
+		assert(dropdown_dump.contains("\"focused\": \"settings.dropdown.row.0\""));
 		panel.close_dropdown();
 	};
 }
@@ -297,17 +343,23 @@ fn void test_semantics_app_ai_panel_prompt_transcript_and_popups()
 		assert(!ui::semantic_node_actionable(&node));
 		assert(ui::semantic_find_key("ai.context_menu", &node));
 		assert(node.role == ui::SemanticRole.MENU);
-		bool found_menu_item = false;
+		assert((node.states & ui::SEMANTIC_STATE_INERT) == 0);
+		bool found_menu_item  = false;
+		bool found_actionable = false;
 		for (uint i = 0; i < 9; i++)
 		{
-			if (ui::semantic_find(semantic_app_widget(SEMANTIC_APP_AI_POPUP_ROW_LOCAL + i), &node))
+			if (!ui::semantic_find(semantic_app_widget(SEMANTIC_APP_AI_POPUP_ROW_LOCAL + i), &node)) continue;
+			assert(node.role == ui::SemanticRole.MENU_ITEM);
+			assert((node.states & ui::SEMANTIC_STATE_INERT) == 0);
+			found_menu_item = true;
+			if ((node.states & ui::SEMANTIC_STATE_DISABLED) == 0)
 			{
-				assert(node.role == ui::SemanticRole.MENU_ITEM);
-				found_menu_item = true;
-				break;
+				assert(ui::semantic_node_actionable(&node));
+				found_actionable = true;
 			}
 		}
-		assert(found_menu_item);
+		assert(found_menu_item && found_actionable);
+		assert(ui::semantic_find_key("ai.context_menu.row.0", null));
 		panel.close_popups();
 	};
 }

@@ -303,6 +303,36 @@ fn void Panel.update_dropdown(
 		self.accept_dropdown(config, project_open, project_root);
 		return;
 	}
+	if (ui::semantic_pending_action_count() > 0)
+	{
+		ui::OverlayList semantic_overlay = self.dropdown_overlay_list(popup, count);
+		int semantic_visible             = semantic_overlay.visible_count();
+		for (int slot = 0; slot < semantic_visible; slot++)
+		{
+			int index = semantic_overlay.scroll + slot;
+			if (index < 0 || index >= count) break;
+			String label     = dropdown_option_label(self.dropdown_id, options[index]);
+			char[64] key_buf = { };
+			String key       = ui::semantic_format_index_key("settings.dropdown.row.", index, &key_buf[0], 64);
+			uint action;
+			if (!ui::semantic_take_action_identity(
+				self.dropdown_row_widget(index),
+				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT,
+				ui::SemanticRole.LIST_ITEM,
+				key,
+				label,
+				"",
+				"",
+				&action
+			)) continue;
+			self.consumed = true;
+			self.dropdown_selected = index;
+			self.dropdown_clamp(count);
+			if (action == ui::SEMANTIC_ACTION_SELECT) return;
+			self.accept_dropdown(config, project_open, project_root);
+			return;
+		}
+	}
 	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
 	if (!pointer_available) return;
 	RLVector2 mouse =  ui::interaction_pointer();
@@ -331,6 +361,14 @@ fn void Panel.update_dropdown(
 			row_options
 		);
 		row_pressed = row_state.pointer_pressed;
+		if (row_state.activated)
+		{
+			self.dropdown_selected = hover;
+			list.pop_clip();
+			self.consumed = true;
+			self.accept_dropdown(config, project_open, project_root);
+			return;
+		}
 		self.dropdown_selected = hover;
 	}
 	if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))

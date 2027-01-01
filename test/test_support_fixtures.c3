@@ -133,7 +133,7 @@ fn String git_output(Allocator allocator, Path root, String[] args)
 fn void reset_ui()
 {
 	input::clipboard_reset();
-	accessibility::accessibility_bridge_reset();
+	accessibility::accessibility_bridge_reset_with_environment({ .no_at_bridge = false, .session_bus = false });
 	ui::reset();
 }
 

@@ -81,16 +81,64 @@ fn int semantic_collect_tree_order(int* order)
 	bool[SEMANTIC_MAX_NODES] visited = { };
 	int count                        = 0;
 	semantic_collect_children(0, &visited[0], order, &count);
+	int[SEMANTIC_MAX_NODES] rest;
+	int rest_count = 0;
 	for (int i = 0; i < g_semantic_count; i++)
 	{
-		if (!visited[i] && g_semantic_nodes[i].active && count < SEMANTIC_MAX_NODES)
+		if (visited[i] || !g_semantic_nodes[i].active) continue;
+		visited[i] = true;
+		rest[rest_count] = i;
+		rest_count++;
+	}
+	for (int i = 1; i < rest_count; i++)
+	{
+		int current = rest[i];
+		int j       = i - 1;
+		while (j >= 0 && semantic_node_compare(&g_semantic_nodes[current], &g_semantic_nodes[rest[j]]) < 0)
 		{
-			visited[i] = true;
-			order[count] = i;
-			count++;
+			rest[j + 1] = rest[j];
+			j--;
 		}
+		rest[j + 1] = current;
+	}
+	for (int i = 0; i < rest_count && count < SEMANTIC_MAX_NODES; i++)
+	{
+		order[count] = rest[i];
+		count++;
 	}
 	return count;
+}
+
+fn ulong semantic_tree_signature()
+{
+	semantic_finalize();
+	int[SEMANTIC_MAX_NODES] order;
+	int count  = semantic_collect_tree_order(&order[0]);
+	ulong hash = SEMANTIC_FNV_OFFSET;
+	hash = semantic_hash_uint(hash, (ulong)count);
+	for (int n = 0; n < count; n++)
+	{
+		SemanticNode* node = &g_semantic_nodes[order[n]];
+		hash = semantic_hash_uint(hash, node.id);
+		hash = semantic_hash_uint(hash, node.scope);
+		hash = semantic_hash_uint(hash, node.parent);
+		hash = semantic_hash_uint(hash, node.label_for);
+		hash = semantic_hash_uint(hash, node.controls);
+		hash = semantic_hash_uint(hash, (ulong)(int)node.role);
+		hash = semantic_hash_uint(hash, (ulong)semantic_node_effective_states(node));
+		hash = semantic_hash_uint(hash, (ulong)semantic_effective_actions(node));
+		hash = semantic_hash_uint(hash, (ulong)(long)node.order);
+		hash = semantic_hash_uint(hash, (ulong)(node.world_space ? 1 : 0));
+		hash = semantic_hash_uint(hash, (ulong)(long)(node.bounds.x * 16.0f));
+		hash = semantic_hash_uint(hash, (ulong)(long)(node.bounds.y * 16.0f));
+		hash = semantic_hash_uint(hash, (ulong)(long)(node.bounds.width * 16.0f));
+		hash = semantic_hash_uint(hash, (ulong)(long)(node.bounds.height * 16.0f));
+		hash = semantic_hash_bytes(hash, &node.key[0], node.key_len);
+		hash = semantic_hash_bytes(hash, &node.name[0], node.name_len);
+		hash = semantic_hash_bytes(hash, &node.value[0], node.value_len);
+		hash = semantic_hash_bytes(hash, &node.hint[0], node.hint_len);
+	}
+	return hash;
 }
 
 fn String semantic_node_key(SemanticNode* node)
@@ -268,7 +316,7 @@ fn String semantic_dump_json(Allocator allocator)
 		out.append_string(",\n      \"hint\": ");
 		_semantic_json_string(&out, semantic_node_text(&node.hint[0], node.hint_len));
 		out.append_string(",\n      \"states\": ");
-		semantic_json_state_list(&out, node.states);
+		semantic_json_state_list(&out, semantic_node_effective_states(node));
 		out.append_string(",\n      \"actions\": ");
 		semantic_json_string_list(&out, semantic_effective_actions(node));
 		(void)out.appendf(
@@ -294,6 +342,36 @@ fn String semantic_dump_json(Allocator allocator)
 	return result;
 }
 
+fn void _semantic_text_escape(DString* out, String s)
+{
+	for (usz i = 0; i < s.len; i++)
+	{
+		char c = s[i];
+		switch (c)
+		{
+			case '\\':
+				out.append_string("\\\\");
+			case '"':
+				out.append_string("\\\"");
+			case '\n':
+				out.append_string("\\n");
+			case '\r':
+				out.append_string("\\r");
+			case '\t':
+				out.append_string("\\t");
+			default:
+				if ((int)c < 32 || (int)c == 127)
+				{
+					(void)out.appendf("\\x%02x", (int)(int)c & 0xFF);
+				}
+				else
+				{
+					out.append_char(c);
+				}
+		}
+	}
+}
+
 fn String semantic_dump_text(Allocator allocator)
 {
 	semantic_finalize();
@@ -308,16 +386,33 @@ fn String semantic_dump_text(Allocator allocator)
 		String key         = semantic_node_key(node);
 		String name        = semantic_node_text(&node.name[0], node.name_len);
 		String value       = semantic_node_text(&node.value[0], node.value_len);
-		(void)out.appendf(
-			"%s%s [%s] \"%s\"",
-			semantic_node_actionable(node) ? "* " : "  ",
-			key,
-			semantic_role_name(node.role),
-			name
-		);
-		if (value.len > 0) (void)out.appendf(" value=\"%s\"", value);
-		if (semantic_node_has_blocking_state(node)) out.append_string(" disabled");
-		if (semantic_node_has_state(node, SEMANTIC_STATE_FOCUSED)) out.append_string(" focused");
+		String hint        = semantic_node_text(&node.hint[0], node.hint_len);
+		out.append_string(semantic_node_actionable(node) ? "* " : "  ");
+		_semantic_text_escape(&out, key);
+		out.append_string(" [");
+		out.append_string(semantic_role_name(node.role));
+		out.append_string("] \"");
+		_semantic_text_escape(&out, name);
+		out.append_char('"');
+		if (value.len > 0)
+		{
+			out.append_string(" value=\"");
+			_semantic_text_escape(&out, value);
+			out.append_char('"');
+		}
+		if (hint.len > 0)
+		{
+			out.append_string(" hint=\"");
+			_semantic_text_escape(&out, hint);
+			out.append_char('"');
+		}
+		uint states = semantic_node_effective_states(node);
+		if ((states & SEMANTIC_STATE_INERT) != 0) out.append_string(" inert");
+		if ((states & SEMANTIC_STATE_DISABLED) != 0) out.append_string(" disabled");
+		if ((states & SEMANTIC_STATE_HIDDEN) != 0) out.append_string(" hidden");
+		if ((states & SEMANTIC_STATE_LOADING) != 0) out.append_string(" loading");
+		if ((states & SEMANTIC_STATE_FOCUSED) != 0) out.append_string(" focused");
+		if ((states & SEMANTIC_STATE_SELECTED) != 0) out.append_string(" selected");
 		out.append_char('\n');
 	}
 	String result = out.str_view().copy(allocator);

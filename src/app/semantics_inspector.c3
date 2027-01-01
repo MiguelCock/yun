@@ -90,9 +90,15 @@ fn bool semantics_assert_semantic_field(Allocator allocator, InputScriptCommand*
 	bool found = ui::semantic_find_key(key, &node);
 	if (!found)
 	{
-		if (field.compare_to("exists") == 0 && input_script_equals_ci(expected, "off"))
+		if (field.compare_to("exists") == 0)
 		{
-			return true;
+			bool exists = false;
+			if (!input_script_parse_bool(expected, &exists))
+			{
+				*error = "semantic exists value must be on or off";
+				return false;
+			}
+			if (!exists) return true;
 		}
 		*error = string::format(allocator, "semantic node '%s' not found", key);
 		return false;

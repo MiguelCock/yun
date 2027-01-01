@@ -24,6 +24,7 @@ struct ComponentOptions
 	SemanticRole semantic_role;
 	uint semantic_states;
 	uint semantic_actions;
+	bool semantic_actions_set;
 	WidgetId semantic_parent;
 	WidgetId label_for;
 	WidgetId controls;
@@ -120,46 +121,24 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 			(void)interaction_hover_tooltip(id, bounds, options.tooltip, options.tooltip_shortcut);
 		}
 	}
-	bool keyboard_activate = interactive && focused && interaction_focus_activation() == id;
-	bool semantic_activate = interactive && id != 0 && semantic_take_action(
-		id,
-		SEMANTIC_ACTION_ACTIVATE | SEMANTIC_ACTION_PRESS | SEMANTIC_ACTION_TOGGLE | SEMANTIC_ACTION_SELECT
-	);
-	if (semantic_activate && options.focusable) interaction_focus_set(id);
 	result.hovered = hovered;
 	result.focused = focused;
 	result.pressed = pressed;
 	result.dragging = dragging;
 	result.pointer_pressed = pressed_event;
-	result.activated = interactive && (clicked || keyboard_activate || semantic_activate);
-	result.state = control_state_from(
-		{
-			.hovered = hovered,
-			.pressed = pressed,
-			.focused = focused,
-			.selected = options.selected,
-			.toggled = options.toggled,
-			.disabled = options.disabled,
-			.dragging = dragging,
-			.error = options.error,
-			.loading = options.loading,
-		}
-	);
 	if (id != 0)
 	{
 		SemanticRole role = options.semantic_role != SemanticRole.NONE ? options.semantic_role : SemanticRole.BUTTON;
 		uint states       = options.semantic_states;
-		if (result.focused) states |= SEMANTIC_STATE_FOCUSED;
-		if (result.hovered) states |= SEMANTIC_STATE_HOVERED;
-		if (result.pressed || result.pointer_pressed) states |= SEMANTIC_STATE_PRESSED;
 		if (result.selected) states |= SEMANTIC_STATE_SELECTED;
 		if (result.toggled) states |= SEMANTIC_STATE_TOGGLED;
 		if (result.disabled) states |= SEMANTIC_STATE_DISABLED;
 		if (result.loading) states |= SEMANTIC_STATE_LOADING;
 		if (result.error) states |= SEMANTIC_STATE_INVALID;
-		if (result.dragging) states |= SEMANTIC_STATE_DRAGGING;
 		if (role == SemanticRole.TEXT_FIELD) states |= SEMANTIC_STATE_EDITABLE;
-		uint actions = options.semantic_actions != 0 ? options.semantic_actions : semantic_default_actions(role);
+		uint actions = options.semantic_actions != 0 || options.semantic_actions_set
+			? options.semantic_actions
+			: semantic_default_actions(role);
 		if (!options.focusable) actions &= ~SEMANTIC_ACTION_FOCUS;
 		SemanticOptions semantic = {
 			.id = id,
@@ -178,6 +157,26 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 		};
 		(void)semantic_register(semantic);
 	}
+	bool keyboard_activate = interactive && focused && interaction_focus_activation() == id;
+	bool semantic_activate = interactive && id != 0 && semantic_take_action(
+		id,
+		SEMANTIC_ACTION_ACTIVATE | SEMANTIC_ACTION_PRESS | SEMANTIC_ACTION_TOGGLE | SEMANTIC_ACTION_SELECT
+	);
+	if (semantic_activate && options.focusable) interaction_focus_set(id);
+	result.activated = interactive && (clicked || keyboard_activate || semantic_activate);
+	result.state = control_state_from(
+		{
+			.hovered = hovered,
+			.pressed = pressed,
+			.focused = focused,
+			.selected = options.selected,
+			.toggled = options.toggled,
+			.disabled = options.disabled,
+			.dragging = dragging,
+			.error = options.error,
+			.loading = options.loading,
+		}
+	);
 	return result;
 }
 
@@ -185,7 +184,10 @@ fn ComponentState component_update_for(ComponentKind kind, WidgetId id, Rect bou
 {
 	ComponentDescriptor desc = component_descriptor(kind);
 	if (options.semantic_role == SemanticRole.NONE) options.semantic_role = semantic_component_role(kind);
-	if (options.semantic_actions == 0) options.semantic_actions = semantic_component_actions(kind);
+	if (options.semantic_actions == 0 && !options.semantic_actions_set)
+	{
+		options.semantic_actions = semantic_component_actions(kind);
+	}
 	if (!desc.focusable) options.focusable = false;
 	if ((desc.states & COMPONENT_STATE_SELECTED) == 0) options.selected = false;
 	if (!desc.togglable || (desc.states & COMPONENT_STATE_TOGGLED) == 0) options.toggled = false;

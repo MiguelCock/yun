@@ -31,7 +31,14 @@ struct AccessibilityCapabilities
 	bool announcements;
 	bool focus_tracking;
 	bool native_transport;
+	bool session_bus;
 	bool atspi;
+}
+
+struct AccessibilityEnvironment
+{
+	bool no_at_bridge;
+	bool session_bus;
 }
 
 alias AccessibilityConnectFn = fn bool(void* ctx, AccessibilityCapabilities capabilities);
@@ -149,20 +156,31 @@ fn bool accessibility_linux_session_bus_present()
 	};
 }
 
-fn AccessibilityCapabilities accessibility_detect_capabilities()
+fn AccessibilityEnvironment accessibility_environment_current()
 {
-	AccessibilityPlatform platform = accessibility_platform_current();
-	AccessibilityCapabilities caps = {
+	return {
+		.no_at_bridge = accessibility_atspi_disabled_by_env(),
+		.session_bus = accessibility_linux_session_bus_present(),
+	};
+}
+
+fn AccessibilityCapabilities accessibility_detect_capabilities_for(
+	AccessibilityPlatform platform,
+	AccessibilityEnvironment environment
+)
+{
+	return {
 		.semantic_tree = true,
 		.actions = true,
 		.announcements = true,
 		.focus_tracking = true,
 		.native_transport = false,
+		.session_bus = platform == AccessibilityPlatform.LINUX && !environment.no_at_bridge && environment.session_bus,
 		.atspi = false,
 	};
-	if (platform == AccessibilityPlatform.LINUX)
-	{
-		caps.atspi = !accessibility_atspi_disabled_by_env() && accessibility_linux_session_bus_present();
-	}
-	return caps;
+}
+
+fn AccessibilityCapabilities accessibility_detect_capabilities()
+{
+	return accessibility_detect_capabilities_for(accessibility_platform_current(), accessibility_environment_current());
 }

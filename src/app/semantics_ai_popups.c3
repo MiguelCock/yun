@@ -6,32 +6,7 @@ import yun::ui;
 
 fn String semantics_index_key(String prefix, int index, char* buffer, int capacity)
 {
-	int len = 0;
-	for (usz i = 0; i < prefix.len && len < capacity - 12; i++)
-	{
-		buffer[len] = prefix[i];
-		len++;
-	}
-	char[12] digits = { };
-	int digits_len  = 0;
-	int value       = index;
-	if (value == 0)
-	{
-		digits[digits_len] = '0';
-		digits_len++;
-	}
-	while (value > 0 && digits_len < 10)
-	{
-		digits[digits_len] = (char)('0' + (value % 10));
-		digits_len++;
-		value /= 10;
-	}
-	for (int i = digits_len; i > 0; i--)
-	{
-		buffer[len] = digits[i - 1];
-		len++;
-	}
-	return (String)buffer[0:(usz)len];
+	return ui::semantic_format_index_key(prefix, index, buffer, capacity);
 }
 
 fn void semantics_ai_button(
@@ -44,7 +19,8 @@ fn void semantics_ai_button(
 	bool enabled,
 	bool selected,
 	uint actions,
-	String hint
+	String hint,
+	bool inert = false
 )
 {
 	ui::SemanticOptions options = ui::semantic_node_options(id, ui::SemanticRole.BUTTON, name, bounds);
@@ -54,6 +30,7 @@ fn void semantics_ai_button(
 	options.hint = hint;
 	if (!enabled) options.states |= ui::SEMANTIC_STATE_DISABLED;
 	if (selected) options.states |= ui::SEMANTIC_STATE_SELECTED;
+	if (inert) options.states |= ui::SEMANTIC_STATE_INERT;
 	options.actions = actions;
 	(void)ui::semantic_register(options);
 }
@@ -96,11 +73,11 @@ fn void semantics_ai_emit_popups(
 					spec.labels[i],
 					row_rect
 				);
+				char[64] key_buf = { };
+				row.key = semantics_index_key("ai.context_menu.row.", i, &key_buf[0], 64);
 				row.parent = popup_id;
 				row.order = 10 + i;
-				if (i
-					== panel.context_menu_selected) row.states |= ui::SEMANTIC_STATE_SELECTED
-						| ui::SEMANTIC_STATE_FOCUSED;
+				if (i == panel.context_menu_selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
 				if (!spec.enabled[i]) row.states |= ui::SEMANTIC_STATE_DISABLED;
 				row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 					| ui::SEMANTIC_ACTION_FOCUS;
@@ -155,13 +132,13 @@ fn void semantics_ai_emit_popups(
 						label,
 						ai_panel_chooser_row_rect(popup, slot, panel.chooser_kind)
 					);
+					char[64] key_buf = { };
+					row.key = semantics_index_key("ai.chooser.row.", index, &key_buf[0], 64);
 					row.parent = popup_id;
 					row.order = 10 + index;
 					row.hint = description;
 					row.value = value;
-					if (index
-						== panel.chooser_selected) row.states |= ui::SEMANTIC_STATE_SELECTED
-							| ui::SEMANTIC_STATE_FOCUSED;
+					if (index == panel.chooser_selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
 					row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT;
 					(void)ui::semantic_register(row);
 				};
@@ -205,7 +182,7 @@ fn void semantics_ai_emit_popups(
 			row.order = 10 + index;
 			row.value = match.input_hint;
 			row.hint = match.description;
-			if (index == panel.slash_selected) row.states |= ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED;
+			if (index == panel.slash_selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
 			row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 				| ui::SEMANTIC_ACTION_FOCUS;
 			(void)ui::semantic_register(row);

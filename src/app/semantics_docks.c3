@@ -54,7 +54,7 @@ fn void semantics_emit_text_field(
 	ui::WidgetId parent,
 	int order,
 	bool editable,
-	bool focused,
+	bool multiline,
 	uint actions
 )
 {
@@ -64,7 +64,7 @@ fn void semantics_emit_text_field(
 	options.order = order;
 	options.value = value;
 	options.hint = hint;
-	options.states = ui::SEMANTIC_STATE_MULTILINE;
+	options.states = multiline ? ui::SEMANTIC_STATE_MULTILINE : 0;
 	if (editable)
 	{
 		options.states |= ui::SEMANTIC_STATE_EDITABLE;
@@ -73,7 +73,6 @@ fn void semantics_emit_text_field(
 	{
 		options.states |= ui::SEMANTIC_STATE_READ_ONLY;
 	}
-	if (focused) options.states |= ui::SEMANTIC_STATE_FOCUSED;
 	options.actions = actions;
 	(void)ui::semantic_register(options);
 }
@@ -88,11 +87,10 @@ fn void semantics_collect_connections(App* app)
 	root.key = "connections";
 	root.parent = semantic_app_widget(SEMANTIC_APP_ROOT_LOCAL);
 	root.order = 220;
-	root.states = connections.focused ? ui::SEMANTIC_STATE_FOCUSED : 0;
 	root.actions = 0;
 	(void)ui::semantic_register(root);
 	Rect list_clip           = connections.list_clip_rect(panel);
-	ui::WidgetId list_id     = semantic_app_widget(SEMANTIC_APP_CONNECTIONS_LIST_LOCAL);
+	ui::WidgetId list_id     = connections::connections_list_widget();
 	ui::SemanticOptions list = ui::semantic_node_options(list_id, ui::SemanticRole.LIST, "Imported modules", list_clip);
 	list.key = "connections.list";
 	list.parent = panel_id;
@@ -115,7 +113,7 @@ fn void semantics_collect_connections(App* app)
 		item.parent = list_id;
 		item.order = 20 + i;
 		item.value = row.subtitle;
-		item.states = i == connections.selected ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED : 0;
+		item.states = i == connections.selected ? ui::SEMANTIC_STATE_SELECTED : 0;
 		item.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 			| ui::SEMANTIC_ACTION_FOCUS;
 		(void)ui::semantic_register(item);
@@ -150,11 +148,10 @@ fn void semantics_collect_explorer(App* app)
 	root.key = "explorer";
 	root.parent = semantic_app_widget(SEMANTIC_APP_ROOT_LOCAL);
 	root.order = 225;
-	root.states = explorer.focused ? ui::SEMANTIC_STATE_FOCUSED : 0;
 	root.actions = 0;
 	(void)ui::semantic_register(root);
 	ui::ScrollList list  = explorer.list_for(app.project);
-	ui::WidgetId list_id = semantic_app_widget(SEMANTIC_APP_EXPLORER_LIST_LOCAL);
+	ui::WidgetId list_id = explorer_list_widget();
 	ui::SemanticOptions list_node = ui::semantic_node_options(
 		list_id,
 		ui::SemanticRole.TREE,
@@ -195,7 +192,7 @@ fn void semantics_collect_explorer(App* app)
 		item.parent = list_id;
 		item.order = 20 + row_index;
 		item.value = value;
-		item.states = row_index == explorer.selected_row ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED : 0;
+		item.states = row_index == explorer.selected_row ? ui::SEMANTIC_STATE_SELECTED : 0;
 		if (row.kind == ExplorerRowKind.FOLDER && row.expanded) item.states |= ui::SEMANTIC_STATE_EXPANDED;
 		item.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 			| ui::SEMANTIC_ACTION_FOCUS;

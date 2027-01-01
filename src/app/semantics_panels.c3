@@ -51,9 +51,10 @@ fn void semantics_emit_editor(App* app, FileCard* card, int index, ui::WidgetId 
 	Rect world        = editor::inner_rect(card.rect, app.metrics);
 	Rect screen       = ui::interaction_world_rect_to_screen(world, app.canvas.camera);
 	char[128] excerpt = { };
-	usz copy_len      = card.buffer.length();
-	if (copy_len > 112) copy_len = 112;
+	usz total         = card.buffer.length();
+	usz copy_len      = total > 128 ? 128 : total;
 	if (copy_len > 0) card.buffer.copy_into(0, copy_len, &excerpt[0]);
+	copy_len = ui::semantic_utf8_excerpt_len((String)excerpt[0:copy_len], 112);
 	ui::SemanticOptions options = ui::semantic_node_options(
 		project::project_editor_widget(index),
 		card.preview ? ui::SemanticRole.DOCUMENT : ui::SemanticRole.EDITOR,
@@ -66,10 +67,15 @@ fn void semantics_emit_editor(App* app, FileCard* card, int index, ui::WidgetId 
 	options.key = semantics_index_key(card.preview ? "canvas.preview." : "canvas.editor.", index, &key_buf[0], 64);
 	options.value = (String)excerpt[0:copy_len];
 	options.hint = card.preview ? "Read-only rendered Markdown preview" : "Editable source document";
-	options.states = ui::SEMANTIC_STATE_MULTILINE | ui::SEMANTIC_STATE_FOCUSED;
-	if (card.preview) options.states |= ui::SEMANTIC_STATE_READ_ONLY;
-	options.states |= ui::SEMANTIC_STATE_EDITABLE;
-	if (app.ui_mode && *app.ui_mode == UiMode.EDIT) options.states |= ui::SEMANTIC_STATE_FOCUSED;
+	options.states = ui::SEMANTIC_STATE_MULTILINE;
+	if (card.preview)
+	{
+		options.states |= ui::SEMANTIC_STATE_READ_ONLY;
+	}
+	else
+	{
+		options.states |= ui::SEMANTIC_STATE_EDITABLE;
+	}
 	if (inert) options.states |= ui::SEMANTIC_STATE_INERT;
 	options.actions = ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_COPY;
 	if (!card.preview) options.actions |= ui::SEMANTIC_ACTION_SET_VALUE;
@@ -94,44 +100,47 @@ fn void semantics_collect_canvas(App* app, SemanticSurface surface)
 	canvas.states = inert ? ui::SEMANTIC_STATE_INERT : ui::SEMANTIC_STATE_ACTIVE;
 	canvas.actions = 0;
 	(void)ui::semantic_register(canvas);
-	int folder_nodes = 0;
-	for (sz i = 0; i < project.folders.len() && folder_nodes < 32; i++)
-	{
-		if (!project.cluster_visible((int)i)) continue;
-		project::FolderCluster* cluster = &project.folders[i];
-		Rect world                      = project.cluster_visual_bounds((int)i);
-		Rect screen                     = ui::interaction_world_rect_to_screen(world, app.canvas.camera);
-		String name                     = semantics_basename((String)cluster.path);
-		ui::SemanticOptions options = ui::semantic_node_options(
-			project::project_folder_widget((int)i),
-			ui::SemanticRole.FOLDER,
-			name,
-			screen
-		);
-		char[64] key_buf = { };
-		options.key = semantics_index_key("canvas.folder.", (int)i, &key_buf[0], 64);
-		options.parent = canvas_id;
-		options.order = 100 + (int)i;
-		options.value = (String)cluster.path;
-		options.hint = "Folder cluster";
-		options.states = ui::SEMANTIC_STATE_EXPANDED;
-		if (cluster.collapsed) options.states &= ~ui::SEMANTIC_STATE_EXPANDED;
-		if (project.selected_cluster == (int)i) options.states |= ui::SEMANTIC_STATE_SELECTED;
-		if (inert) options.states |= ui::SEMANTIC_STATE_INERT;
-		options.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS;
-		if (cluster.collapsed)
-		{
-			options.actions |= ui::SEMANTIC_ACTION_EXPAND;
-		}
-		else
-		{
-			options.actions |= ui::SEMANTIC_ACTION_COLLAPSE;
-		}
-		(void)ui::semantic_register(options);
-		folder_nodes++;
-	}
-	int emitted    = 0;
 	int focus_only = app.project.focus_card >= 0 ? app.project.focus_card : -1;
+	if (focus_only < 0)
+	{
+		int folder_nodes = 0;
+		for (sz i = 0; i < project.folders.len() && folder_nodes < 32; i++)
+		{
+			if (!project.cluster_visible((int)i)) continue;
+			project::FolderCluster* cluster = &project.folders[i];
+			Rect world                      = project.cluster_visual_bounds((int)i);
+			Rect screen                     = ui::interaction_world_rect_to_screen(world, app.canvas.camera);
+			String name                     = semantics_basename((String)cluster.path);
+			ui::SemanticOptions options = ui::semantic_node_options(
+				project::project_folder_widget((int)i),
+				ui::SemanticRole.FOLDER,
+				name,
+				screen
+			);
+			char[64] key_buf = { };
+			options.key = semantics_index_key("canvas.folder.", (int)i, &key_buf[0], 64);
+			options.parent = canvas_id;
+			options.order = 100 + (int)i;
+			options.value = (String)cluster.path;
+			options.hint = "Folder cluster";
+			options.states = ui::SEMANTIC_STATE_EXPANDED;
+			if (cluster.collapsed) options.states &= ~ui::SEMANTIC_STATE_EXPANDED;
+			if (project.selected_cluster == (int)i) options.states |= ui::SEMANTIC_STATE_SELECTED;
+			if (inert) options.states |= ui::SEMANTIC_STATE_INERT;
+			options.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS;
+			if (cluster.collapsed)
+			{
+				options.actions |= ui::SEMANTIC_ACTION_EXPAND;
+			}
+			else
+			{
+				options.actions |= ui::SEMANTIC_ACTION_COLLAPSE;
+			}
+			(void)ui::semantic_register(options);
+			folder_nodes++;
+		}
+	}
+	int emitted = 0;
 	for (sz i = 0; i < project.cards.len() && emitted < 64; i++)
 	{
 		if (focus_only >= 0 && (int)i != focus_only) continue;
@@ -139,7 +148,9 @@ fn void semantics_collect_canvas(App* app, SemanticSurface surface)
 		FileCard* card      = &project.cards[i];
 		Rect screen         = ui::interaction_world_rect_to_screen(card.effective_rect(), app.canvas.camera);
 		ui::WidgetId parent = canvas_id;
-		if (card.folder >= 0 && card.folder < (int)project.folders.len() && project.cluster_visible(card.folder))
+		if (focus_only < 0 && card.folder >= 0 && card.folder < (int)project.folders.len() && project.cluster_visible(
+			card.folder
+		))
 		{
 			parent = project::project_folder_widget(card.folder);
 		}
@@ -160,7 +171,6 @@ fn void semantics_collect_canvas(App* app, SemanticSurface surface)
 		if (project.selected == (int)i || project.is_card_selected(
 			(int)i
 		)) options.states |= ui::SEMANTIC_STATE_SELECTED;
-		if (project.focused == (int)i) options.states |= ui::SEMANTIC_STATE_FOCUSED;
 		if (card.missing) options.states |= ui::SEMANTIC_STATE_INVALID;
 		if (inert) options.states |= ui::SEMANTIC_STATE_INERT;
 		options.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS
@@ -202,7 +212,7 @@ fn void semantics_collect_palette(App* app)
 	field.order = 1;
 	field.value = palette.query_view();
 	field.hint = "Search commands";
-	field.states = ui::SEMANTIC_STATE_FOCUSED | ui::SEMANTIC_STATE_EDITABLE;
+	field.states = ui::SEMANTIC_STATE_EDITABLE;
 	field.actions = ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS;
 	(void)ui::semantic_register(field);
 	ui::OverlayList list = palette.overlay_list(panel);
@@ -245,7 +255,7 @@ fn void semantics_collect_palette(App* app)
 			row.value = def.shortcut;
 		}
 		row.states = 0;
-		if (index == palette.selected) row.states |= ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED;
+		if (index == palette.selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
 		if (!palette.enabled_of(id, has_project, has_buffer)) row.states |= ui::SEMANTIC_STATE_DISABLED;
 		row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 			| ui::SEMANTIC_ACTION_FOCUS;
@@ -288,7 +298,6 @@ fn void semantics_collect_menu(App* app)
 		row.parent = panel_id;
 		row.order = 10 + i;
 		row.states = 0;
-		if (i == active.selected && !active.color_focused) row.states |= ui::SEMANTIC_STATE_FOCUSED;
 		if (i == active.selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
 		if (!active.enabled[i]) row.states |= ui::SEMANTIC_STATE_DISABLED;
 		row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
@@ -310,7 +319,6 @@ fn void semantics_collect_menu(App* app)
 		swatch.parent = panel_id;
 		swatch.order = 100 + i;
 		swatch.states = 0;
-		if (active.color_focused && active.color_selected == i) swatch.states |= ui::SEMANTIC_STATE_FOCUSED;
 		if (active.color_current == i) swatch.states |= ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_TOGGLED;
 		swatch.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_TOGGLE
 			| ui::SEMANTIC_ACTION_FOCUS;

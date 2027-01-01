@@ -14,7 +14,6 @@ fn void semantics_collect_console(App* app)
 	root.key = "console";
 	root.parent = semantic_app_widget(SEMANTIC_APP_ROOT_LOCAL);
 	root.order = 200;
-	root.states = app.ui_mode && *app.ui_mode == UiMode.CONSOLE ? ui::SEMANTIC_STATE_FOCUSED : 0;
 	root.actions = 0;
 	(void)ui::semantic_register(root);
 	String path_value = panel.path_editing ? panel.path_view() : console.cwd;
@@ -28,7 +27,7 @@ fn void semantics_collect_console(App* app)
 		panel_id,
 		10,
 		panel.path_editing,
-		app.ui_mode && *app.ui_mode == UiMode.CONSOLE && panel.path_editing,
+		false,
 		ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 	);
 	if (panel.find_open)
@@ -43,7 +42,7 @@ fn void semantics_collect_console(App* app)
 			panel_id,
 			15,
 			true,
-			app.ui_mode && *app.ui_mode == UiMode.CONSOLE,
+			false,
 			ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 		);
 	}
@@ -59,17 +58,21 @@ fn void semantics_collect_console(App* app)
 			panel_id,
 			30,
 			true,
-			app.ui_mode && *app.ui_mode == UiMode.CONSOLE,
+			false,
 			ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 		);
-		String output_value = "";
+		char[ui::SEMANTIC_VALUE_MAX] output_buffer = { };
+		int output_len                             = 0;
 		@pool()
 		{
 			sz count = console.buffer.line_count();
 			if (count > 0)
 			{
 				console::ConsoleLine* line = console.buffer.line_at(count - 1);
-				if (line != null && line.text.len > 0) output_value = line.text.copy(tmem);
+				if (line != null && line.text.len > 0)
+				{
+					output_len = ui::semantic_copy_clean(&output_buffer[0], ui::SEMANTIC_VALUE_MAX, line.text);
+				}
 			}
 		};
 		ui::SemanticOptions output = ui::semantic_node_options(
@@ -81,18 +84,23 @@ fn void semantics_collect_console(App* app)
 		output.key = "console.output";
 		output.parent = panel_id;
 		output.order = 20;
-		output.value = output_value;
+		output.value = ui::semantic_node_text(&output_buffer[0], output_len);
 		output.hint = "Console output";
 		output.states = ui::SEMANTIC_STATE_READ_ONLY | ui::SEMANTIC_STATE_MULTILINE;
-		output.actions = output_value.len > 0 ? ui::SEMANTIC_ACTION_COPY : 0;
+		output.actions = output_len > 0 ? ui::SEMANTIC_ACTION_COPY : 0;
 		(void)ui::semantic_register(output);
 		return;
 	}
-	String terminal_value = "";
+	char[ui::SEMANTIC_VALUE_MAX] terminal_buffer = { };
+	int terminal_len                             = 0;
 	@pool()
 	{
 		int lines = console.terminal.logical_line_count();
-		if (lines > 0) terminal_value = console.terminal.line_text_copy(tmem, lines - 1);
+		if (lines > 0)
+		{
+			String line = console.terminal.line_text_copy(tmem, lines - 1);
+			terminal_len = ui::semantic_copy_clean(&terminal_buffer[0], ui::SEMANTIC_VALUE_MAX, line);
+		}
 	};
 	ui::SemanticOptions terminal = ui::semantic_node_options(
 		console::console_terminal_widget(),
@@ -103,10 +111,10 @@ fn void semantics_collect_console(App* app)
 	terminal.key = "console.terminal";
 	terminal.parent = panel_id;
 	terminal.order = 20;
-	terminal.value = terminal_value;
+	terminal.value = ui::semantic_node_text(&terminal_buffer[0], terminal_len);
 	terminal.hint = "Interactive terminal";
 	terminal.states = ui::SEMANTIC_STATE_READ_ONLY | ui::SEMANTIC_STATE_MULTILINE;
-	terminal.actions = terminal_value.len > 0 ? ui::SEMANTIC_ACTION_COPY : 0;
+	terminal.actions = terminal_len > 0 ? ui::SEMANTIC_ACTION_COPY : 0;
 	(void)ui::semantic_register(terminal);
 }
 
@@ -130,7 +138,6 @@ fn void semantics_collect_git(App* app)
 	root.key = "git.panel";
 	root.parent = semantic_app_widget(SEMANTIC_APP_ROOT_LOCAL);
 	root.order = 210;
-	root.states = app.ui_mode && *app.ui_mode == UiMode.SCM ? ui::SEMANTIC_STATE_FOCUSED : 0;
 	if (modal) root.states |= ui::SEMANTIC_STATE_INERT;
 	root.actions = 0;
 	(void)ui::semantic_register(root);
@@ -191,7 +198,7 @@ fn void semantics_collect_git(App* app)
 						modal_id,
 						10,
 						true,
-						true,
+						false,
 						ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE
 					);
 				}
@@ -213,8 +220,7 @@ fn void semantics_collect_git(App* app)
 					row.parent = modal_id;
 					row.order = 20 + i;
 					row.value = branch.upstream;
-					row.states = branch.current ? ui::SEMANTIC_STATE_SELECTED : 0;
-					if (i == panel.branch_selected) row.states |= ui::SEMANTIC_STATE_FOCUSED;
+					row.states = branch.current || i == panel.branch_selected ? ui::SEMANTIC_STATE_SELECTED : 0;
 					row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT;
 					(void)ui::semantic_register(row);
 				}
@@ -252,7 +258,7 @@ fn void semantics_collect_git(App* app)
 			panel_id,
 			20,
 			true,
-			panel.commit_focus,
+			false,
 			ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS
 		);
 	}
@@ -275,7 +281,7 @@ fn void semantics_collect_git(App* app)
 		item.order = 40 + i;
 		item.value = path;
 		item.hint = entry != null && entry.conflicted ? "Conflicted file" : "Changed file";
-		item.states = i == panel.selected ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_FOCUSED : 0;
+		item.states = i == panel.selected ? ui::SEMANTIC_STATE_SELECTED : 0;
 		if (entry != null && entry.conflicted) item.states |= ui::SEMANTIC_STATE_INVALID;
 		item.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
 			| ui::SEMANTIC_ACTION_FOCUS;
