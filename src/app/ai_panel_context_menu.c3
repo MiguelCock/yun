@@ -15,7 +15,6 @@ fn void ai_panel_clipboard_store(ai::AiPanel* panel, String text)
 
 fn String ai_panel_clipboard_read(Allocator allocator, ai::AiPanel* panel)
 {
-	if (panel && panel.clipboard.len > 0 && !rl::is_window_ready()) return panel.clipboard.copy(allocator);
 	String clip = ui::clipboard_read_text(allocator);
 	if (clip.len > 0) return clip;
 	if (panel && panel.clipboard.len > 0) return panel.clipboard.copy(allocator);

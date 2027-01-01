@@ -7,12 +7,13 @@ import yun::editor;
 import yun::lsp;
 import yun::markdown;
 import yun::text;
+import yun::ui;
 
 fn bool Project.has_selection(&self)
 {
 	FileCard* card = self.focused_card();
 	if (!card) return false;
-	if (card.preview && card.view && markdown::view_selection_has(card.view)) return true;
+	if (card.preview) return card.view != null && markdown::view_selection_has(card.view);
 	if (!card.buffer) return false;
 	return editor::has_selection(card.selection_anchor, card.cursor);
 }
@@ -37,9 +38,13 @@ fn String Project.copy_text(&self, Allocator allocator)
 {
 	FileCard* card = self.focused_card();
 	if (!card) return "";
-	if (card.preview && card.view && markdown::view_selection_has(card.view))
+	if (card.preview)
 	{
-		return markdown::view_selection_text(card.view, allocator);
+		if (card.view && markdown::view_selection_has(card.view))
+		{
+			return markdown::view_selection_text(card.view, allocator);
+		}
+		return "";
 	}
 	if (!card.buffer) return "";
 	usz start = 0;
@@ -58,26 +63,13 @@ fn void Project.set_clipboard(&self, String text)
 {
 	if (self.clipboard.len > 0) self.clipboard.free(self.allocator);
 	self.clipboard = text.copy(self.allocator);
-	if (rl::is_window_ready())
-	{
-		@pool()
-		{
-			rl::set_clipboard_text(text.zstr_tcopy());
-		};
-	}
+	(void)ui::clipboard_copy_text(text);
 }
 
 fn String Project.read_clipboard(&self, Allocator allocator)
 {
-	if (rl::is_window_ready())
-	{
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
-		{
-			String view = clip.str_view();
-			if (view.len > 0) return view.copy(allocator);
-		}
-	}
+	String shared = ui::clipboard_read_text(allocator);
+	if (shared.len > 0) return shared;
 	if (self.clipboard.len > 0) return self.clipboard.copy(allocator);
 	return "";
 }
@@ -135,7 +127,7 @@ fn bool Project.cut_selection(&self, double now)
 
 fn bool Project.paste_text(&self, String text, double now)
 {
-	FileCard* card = self.focused_card();
+	FileCard* card = self.focused_editable_card();
 	if (!card || !card.buffer || !card.history || text.len == 0) return false;
 	String normalized = editor::normalize_newlines(text, self.allocator);
 	if (normalized.len == 0)

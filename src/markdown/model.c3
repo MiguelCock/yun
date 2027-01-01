@@ -93,6 +93,7 @@ struct MdRun
 	bool bold;
 	uint src_start;
 	uint src_end;
+	bool list_marker;
 }
 
 struct MdRect

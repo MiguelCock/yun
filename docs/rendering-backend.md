@@ -127,8 +127,12 @@ Key risks visible in the inventory:
   must not start by rewriting editor screens.
 - Raw rlgl quads and scissor pairs assume raylib batch state; batching and
   clipping semantics must be explicit in the new API.
-- Text is currently bitmap-font drawing with no selection model; #676 needs a
-  selectable/copyable text model that does not bake selection into one backend.
+- The #676 shared selectable-text model (`src/ui/text_selection.c3`,
+  `selectable_text_layout.c3`, `selectable_text_wrap.c3`,
+  `selectable_text_selection.c3`, `selectable_text_input.c3`) already keeps
+  layout/selection/hit-test semantics backend-neutral; raylib still supplies
+  UI font metrics and glyph drawing until the `yun::render` text/font resource
+  slice owns that adapter.
 - The visual harness has direct raylib/GLFW hooks and a 60 fps cap hides
   sub-frame work; both need backend-neutral capture and better metrics before
   backend parity claims.

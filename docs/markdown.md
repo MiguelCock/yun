@@ -27,6 +27,12 @@ The preview is off by default. It is only available for Markdown cards.
   start of the block you clicked. Conversion waits for the double-click interval
   so double/triple-click selection and dragging can start in the preview; a drag
   selection keeps the preview open.
+- The preview is read-only while focused. Copy, Select All, Find/Replace
+  (find navigation; replacements are ignored), and Save remain available, while
+  Cut, Paste, Undo, Redo, cursor edits, fold/LSP mutation commands, and other
+  source-mutating editor commands are blocked. Right-clicking the preview keeps
+  the source cursor/selection untouched and disables source-editing context
+  actions. Copy uses the shared clipboard path/fallback.
 - Card resize and the editor font size both reflow the preview.
 
 ## What is rendered

@@ -259,8 +259,8 @@ Surface inventory (current slice):
 | --- | --- | --- |
 | AI transcript (`src/app/ai_panel_view_body.c3`, `ai_panel_selection.c3`) | Selectable now | Uses shared layout/hit-map/selection/clipboard; drag, double-click word, triple-click line, Shift+click/arrows/Home/End, Ctrl+A, Ctrl+C, and transcript context-menu `Copy selection`. Popups/menus/choosers/rename/slash handling take pointer priority; plain collapsed clicks do not retain keyboard selection focus. |
 | AI prompt (`src/app/ai_panel_prompt_input.c3`) | Editable; shared navigation | Word/line/vertical/Home/End navigation reuses `text_selection.c3`; prompt editing/selection stays in the AI panel contract. |
-| Text fields (`src/ui/text_field.c3`) | Editable; shared primitives | Caret/UTF-8/Home/End helpers use shared primitives; no independent selection-highlight field. |
-| Markdown preview (`src/markdown/selection.c3`, `view.c3`) | Selectable now | Builds a shared selectable layout from sorted rendered runs (restoring spacing/indentation for display/copy); drag, double/triple/Shift-click, Shift+arrows/Home/End, Ctrl+A/Ctrl+C, clipped highlights, and plain-click return to source after the double-click interval. |
+| Text fields (`src/ui/text_field.c3`) | Editable; shared primitives | Single-line editing chrome uses shared caret/UTF-8 measurement helpers; callers own key handling and it has no independent selection-highlight field. |
+| Markdown preview (`src/markdown/selection.c3`, `view.c3`) | Selectable now | Builds a shared positioned-run layout from sorted rendered runs (exact run/gap x positions, reconstructed spacing/indentation and ordered-list marker separators for copy); drag, double/triple/Shift-click, Shift+arrows/Home/End, Ctrl+A/Ctrl+C, clipped highlights, and plain-click return to source after the double-click interval. Preview is read-only while focused: Copy/Select All/Find/Replace/Save stay available, Cut/Paste/Undo/Redo/cursor/fold/LSP-mutating commands are blocked, and right-click preserves source cursor/selection. Copy routes through the shared clipboard helper. |
 | Git diff/conflict/history views (`src/git/`) | Follow-up selectable | Modal read-only code/content surfaces; migrate with the shared primitive and preserve hunk controls. |
 | Connections details, Search/Problems/Symbols results (`src/connections/`, `src/search/`, `src/problems/`, `src/symbols/`) | Follow-up selectable | Content rows/snippets currently own navigation/activation hit tests; add drag/copy without breaking row activation. |
 | Console output/terminal (`src/console/`) | Follow-up | Existing selection contract remains; migrate its geometry/highlight/copy path to the shared primitive in a later slice. |
@@ -354,8 +354,9 @@ geometry; keep editor/Vim copy semantics unchanged.
 2. Replace per-panel focus flags/double-click timers with shared focus scopes
    and click counting where behavior is equivalent; keep editor text selection
    and Vim input semantics in the editor.
-3. Add selectable/copyable text (#676) over the same pointer/capture/clip model
-   and shared semantics (#678).
+3. Continue the remaining readable-surface migrations for selectable/copyable
+   text (#676) over the same pointer/capture/clip model and shared semantics
+   (#678); the shared primitive, AI transcript, and Markdown preview are done.
 4. Add deterministic interaction script/visual coverage for hover/focus/pressed/
    selected/disabled overlay states (#679) once the remaining surfaces migrate.
 5. Remove direct raylib input/window calls from UI modules as part of the #626

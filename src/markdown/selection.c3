@@ -66,23 +66,36 @@ fn void view_selection_reset(View* view)
 	view.selection.press_offset = 0;
 }
 
-fn void md_selection_add_spaces(View* view, List{ui::SelectableTextRun}* runs, int count, ui::SelectableTextStyle style)
+fn void md_selection_push_spaces(
+	List{ui::SelectableTextPositionedRun}* runs,
+	int spaces,
+	float x,
+	float width,
+	ui::SelectableTextStyle style
+)
 {
-	int remaining = count;
+	if (spaces <= 0) return;
+	float remaining_width = width;
+	int remaining         = spaces;
+	float cursor          = x;
 	while (remaining > 0)
 	{
 		usz take = (usz)remaining;
 		if (take > MD_SELECTION_SPACES.len) take = MD_SELECTION_SPACES.len;
-		runs.push({ .text = MD_SELECTION_SPACES[0:take], .style = style });
+		float w = remaining == (int)take ? remaining_width : width * (float)take / (float)spaces;
+		if (w < 0.0f) w = 0.0f;
+		runs.push(
+			{
+				.text = MD_SELECTION_SPACES[0:take],
+				.style = style,
+				.x = cursor,
+				.width = w,
+			}
+		);
+		cursor += w;
+		remaining_width -= w;
 		remaining -= (int)take;
 	}
-}
-
-fn void md_selection_flush_line(View* view, List{ui::SelectableTextRun}* runs, float line_y, float line_h)
-{
-	if (runs.len() == 0) return;
-	ui::selectable_text_layout_add_line_at(&view.selection.layout, 0.0f, line_y, line_h, runs.array_view());
-	runs.clear();
 }
 
 fn void view_selection_build(View* view)
@@ -113,59 +126,119 @@ fn void view_selection_build(View* view)
 	for (sz i = 0; i < layout.runs.len(); i++) sorted.push(layout.runs.get(i));
 	MdRun[] sorted_runs = sorted.array_view();
 	if (sorted_runs.len > 1) sort::quicksort(sorted_runs, &md_selection_run_cmp);
-	List{ui::SelectableTextRun} runs;
+	List{ui::SelectableTextPositionedRun} runs;
 	runs.init(view.allocator);
-	float line_y    = 0.0f;
-	float cursor_x  = 0.0f;
-	float max_size  = view.layout_font_size > 0.0f ? view.layout_font_size : 1.0f;
-	bool have_line  = false;
 	float base_size = view.layout_font_size > 0.001f ? view.layout_font_size : 1.0f;
-	for (usz i = 0; i < sorted_runs.len; i++)
+	usz i           = 0;
+	while (i < sorted_runs.len)
 	{
-		MdRun run = sorted_runs[i];
-		if (!have_line || run.y != line_y)
+		float line_y = sorted_runs[i].y;
+		usz j        = i + 1;
+		while (j < sorted_runs.len && sorted_runs[j].y == line_y) j++;
+		float max_size   = sorted_runs[i].size;
+		bool have_prev   = false;
+		MdRun prev       = { };
+		float prev_x     = 0.0f;
+		float prev_width = 0.0f;
+		float prev_end   = 0.0f;
+		usz prev_index   = 0;
+		for (usz k = i; k < j; k++)
 		{
-			if (have_line)
+			MdRun run = sorted_runs[k];
+			if (run.size > max_size) max_size = run.size;
+			float char_w = view.layout_char_width * (run.size / base_size);
+			if (char_w <= 0.001f) char_w = view.layout_char_width > 0.001f ? view.layout_char_width : 1.0f;
+			ui::SelectableTextStyle style = {
+				.fg = style_color(run.style),
+				.size = run.size,
+				.bold = run.bold,
+			};
+			ui::SelectableTextStyle space_style = {
+				.fg = style_color(run.style),
+				.size = run.size,
+			};
+			float measured = (float)ui::text_utf8_count(run.text) * char_w;
+			if (!have_prev)
 			{
-				float height = view.layout_line_height * (max_size / base_size);
-				if (height < 1.0f) height = 1.0f;
-				md_selection_flush_line(view, &runs, line_y, height);
+				if (run.x > char_w * 0.5f)
+				{
+					int spaces = (int)math::round(run.x / char_w);
+					if (spaces > 0) md_selection_push_spaces(&runs, spaces, 0.0f, run.x, space_style);
+				}
 			}
-			have_line = true;
-			line_y = run.y;
-			cursor_x = 0.0f;
-			max_size = run.size;
+			else if (prev.list_marker && run.x >= prev_x)
+			{
+				float gap        = run.x - prev_end;
+				bool added_space = false;
+				if (gap > 0.0f)
+				{
+					int spaces = (int)math::round(gap / char_w);
+					if (spaces > 0)
+					{
+						md_selection_push_spaces(&runs, spaces, prev_end, gap, space_style);
+						added_space = true;
+					}
+				}
+				else
+				{
+					float trimmed = math::max(0.0f, run.x - prev_x);
+					if (trimmed < prev_width)
+					{
+						runs.get_ref((sz)prev_index).width = trimmed;
+						prev_width = trimmed;
+						prev_end = prev_x + trimmed;
+					}
+				}
+				if (!added_space)
+				{
+					ui::SelectableTextStyle marker_space_style = {
+						.fg = style_color(prev.style),
+						.size = prev.size,
+					};
+					md_selection_push_spaces(&runs, 1, run.x, 0.0f, marker_space_style);
+					prev_end = run.x;
+				}
+			}
+			else
+			{
+				float gap = run.x - prev_end;
+				if (gap > 0.0f)
+				{
+					int spaces = (int)math::round(gap / char_w);
+					if (spaces > 0) md_selection_push_spaces(&runs, spaces, prev_end, gap, space_style);
+				}
+				else if (gap < 0.0f && run.x > prev_x)
+				{
+					float trimmed = math::max(0.0f, run.x - prev_x);
+					if (trimmed < prev_width)
+					{
+						runs.get_ref((sz)prev_index).width = trimmed;
+						prev_width = trimmed;
+						prev_end = prev_x + trimmed;
+					}
+				}
+			}
+			runs.push({ .text = run.text, .style = style, .x = run.x, .width = measured });
+			prev_index = (usz)runs.len() - 1;
+			prev = run;
+			prev_x = run.x;
+			prev_width = measured;
+			prev_end = run.x + measured;
+			have_prev = true;
 		}
-		if (run.size > max_size) max_size = run.size;
-		float char_w = view.layout_char_width * (run.size / base_size);
-		if (char_w <= 0.001f) char_w = view.layout_char_width > 0.001f ? view.layout_char_width : 1.0f;
-		float gap = run.x - cursor_x;
-		if (gap > char_w * 0.5f)
+		if (runs.len() > 0)
 		{
-			int spaces = (int)math::round(gap / char_w);
-			if (spaces > 0)
-			{
-				ui::SelectableTextStyle space_style = {
-					.fg = style_color(run.style),
-					.size = run.size,
-				};
-				md_selection_add_spaces(view, &runs, spaces, space_style);
-				cursor_x += (float)spaces * char_w;
-			}
+			float height = view.layout_line_height * (max_size / base_size);
+			if (height < 1.0f) height = 1.0f;
+			ui::selectable_text_layout_add_line_positioned_at(
+				&view.selection.layout,
+				line_y,
+				height,
+				runs.array_view()
+			);
+			runs.clear();
 		}
-		ui::SelectableTextStyle style = {
-			.fg = style_color(run.style),
-			.size = run.size,
-			.bold = run.bold,
-		};
-		runs.push({ .text = run.text, .style = style });
-		cursor_x = run.x + (float)ui::text_utf8_count(run.text) * char_w;
-	}
-	if (have_line)
-	{
-		float height = view.layout_line_height * (max_size / base_size);
-		if (height < 1.0f) height = 1.0f;
-		md_selection_flush_line(view, &runs, line_y, height);
+		i = j;
 	}
 	runs.free();
 	sorted.free();

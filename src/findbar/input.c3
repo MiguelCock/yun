@@ -32,7 +32,8 @@ fn int FindBar.update(
 	bool* out_jumped,
 	usz* cursor = null,
 	usz* selection_anchor = null,
-	vim::State* vim_state = null
+	vim::State* vim_state = null,
+	bool allow_replace = true
 )
 {
 	*out_reveal = 0;
@@ -81,7 +82,7 @@ fn int FindBar.update(
 	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_current(table, history, now, cursor, selection_anchor, vim_state))
+		if (allow_replace && self.replace_current(table, history, now, cursor, selection_anchor, vim_state))
 		{
 			self.needs_search = true;
 			*out_replaced = true;
@@ -90,7 +91,10 @@ fn int FindBar.update(
 	if (!self.vim_search && keymap.pressed((int)commands::CommandId.FIND_REPLACE_ALL, commands::CTX_FIND))
 	{
 		self.consumed = true;
-		if (self.replace_all(table, history, now, cursor, selection_anchor, vim_state) > 0) *out_replaced = true;
+		if (allow_replace && self.replace_all(table, history, now, cursor, selection_anchor, vim_state) > 0)
+		{
+			*out_replaced = true;
+		}
 	}
 	if (keymap.pressed((int)commands::CommandId.FIND_PREV, commands::CTX_FIND))
 	{

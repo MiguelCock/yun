@@ -233,8 +233,10 @@ fn void test_ai_panel_selection_slash_focus_and_disabled_prompt_keys()
 
 		ai::ai_panel_session_add_entry(panel.allocator, session, AiPanelEntryKind.USER, "next");
 		panel.transcript_text_focused = true;
+		test_support::input_type_text("");
 		assert(ai_panel_transcript_handle_keyboard(&app) == false);
-		assert(panel.transcript_text_focused);
+		assert(!panel.transcript_has_selection);
+		assert(!panel.transcript_text_focused);
 		panel.prompt_set("abc");
 		panel.caret = 3;
 		panel.anchor = 3;

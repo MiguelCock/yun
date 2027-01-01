@@ -1,6 +1,7 @@
 module yun::markdown @test;
 
 import raylib6::rl;
+import std::math;
 import yun::input;
 import yun::markdown_selection_helpers;
 import yun::test_support;
@@ -100,5 +101,63 @@ fn void test_markdown_preview_selection_keyboard_and_word_geometry()
 		key = view_selection_handle_keyboard(view);
 		assert(key.handled && view_selection_has(view));
 		assert(view_selection_text(view, tmem).contains("second line"));
+	};
+}
+
+fn void test_markdown_preview_selection_ordered_list_and_positioned_spacing()
+{
+	@pool()
+	{
+		PieceTable table;
+		table.init_from_buffer(tmem, "1. first item\n2. second item\n\n> quoted text\n\n- bullet item\n");
+		defer table.destroy();
+		View* view = view_create(tmem);
+		defer view_destroy(view, tmem);
+		float height = view_content_height(view, &table, 320.0f, 8.0f, 10.0f, 10.0f);
+		assert(height > 0.0f);
+		view_selection_select_all(view);
+		String all = view_selection_text(view, tmem);
+		assert(all.contains("1. first item"));
+		assert(all.contains("2. second item"));
+		assert(!all.contains("1.first"));
+		assert(!all.contains("2.second"));
+		assert(all.contains("quoted text"));
+		assert(all.contains("bullet item"));
+		String plain  = ui::selectable_text_layout_text(&view.selection.layout);
+		MdRun* first  = markdown_selection_helpers::find_run(view, "first");
+		MdRun* quoted = markdown_selection_helpers::find_run(view, "quoted");
+		MdRun* bullet = markdown_selection_helpers::find_run(view, "bullet");
+		assert(first != null && quoted != null && bullet != null);
+
+		usz first_offset  = 0;
+		usz quoted_offset = 0;
+		usz bullet_offset = 0;
+		bool found_first  = false;
+		bool found_quoted = false;
+		bool found_bullet = false;
+		if (try idx = plain.index_of("first"))
+		{
+			first_offset = (usz)idx;
+			found_first = true;
+		}
+		if (try idx = plain.index_of("quoted"))
+		{
+			quoted_offset = (usz)idx;
+			found_quoted = true;
+		}
+		if (try idx = plain.index_of("bullet"))
+		{
+			bullet_offset = (usz)idx;
+			found_bullet = true;
+		}
+		assert(found_first && found_quoted && found_bullet);
+		float y       = 0.0f;
+		float h       = 0.0f;
+		float first_x = ui::selectable_text_x_for_offset(&view.selection.layout, first_offset, &y, &h);
+		assert(math::abs(first_x - first.x) < 0.01f);
+		float quoted_x = ui::selectable_text_x_for_offset(&view.selection.layout, quoted_offset, &y, &h);
+		assert(math::abs(quoted_x - quoted.x) < 0.01f);
+		float bullet_x = ui::selectable_text_x_for_offset(&view.selection.layout, bullet_offset, &y, &h);
+		assert(math::abs(bullet_x - bullet.x) < 0.01f);
 	};
 }

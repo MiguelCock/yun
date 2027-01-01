@@ -211,17 +211,18 @@ Drag across rendered transcript text to select it, double-click a word, or
 triple-click a line; the selected range stays highlighted while scrolling
 (clipped to the body), copies with `Ctrl+C` when the prompt has no selection,
 and is available through the transcript menu's **Copy selection** action.
-Click once in the transcript and use `Shift+Left/Right/Up/Down/Home/End` or
-`Ctrl+A` to extend/select with the keyboard, then `Ctrl+C` to copy sanitized
-plain text. `Up`/`Down` without `Shift` collapse a selection to its start/end
-(or leave it unchanged at the first/last line). A plain click on a collapsed
-activity summary still toggles it instead of selecting, and plain transcript
-clicks do not keep keyboard selection focus. Menus, choosers, slash
-suggestions, selectors, and session rename fields receive clicks before
-transcript selection; clicking chrome, the prompt, typing, or pressing `Esc`
-returns keyboard focus to the prompt. Selection clears on session switch,
-transcript content or layout changes, clicking the prompt, or pressing `Esc`
-(the first `Esc` clears selection while keeping panel focus).
+Start a selection with drag, double-click, triple-click, `Shift+click`, or
+`Ctrl+A`; once text is selected, use `Shift+Left/Right/Up/Down/Home/End` to
+extend it and `Ctrl+C` to copy sanitized plain text. `Up`/`Down` without
+`Shift` collapse a selection to its start/end (or leave it unchanged at the
+first/last line). A plain click on a collapsed activity summary still toggles
+it instead of selecting, and plain transcript clicks do not retain keyboard
+selection focus. Menus, choosers, slash suggestions, selectors, and session
+rename fields receive clicks before transcript selection; clicking chrome, the
+prompt, typing, or pressing `Esc` returns keyboard focus to the prompt.
+Selection clears on session switch, transcript content or layout changes,
+clicking the prompt, or pressing `Esc` (the first `Esc` clears selection while
+keeping panel focus).
 
 Menus and popups are modal while open (click outside or Esc closes them without
 affecting unrelated panel state); closing/hiding the panel clears them. Clipboard

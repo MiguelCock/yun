@@ -95,6 +95,11 @@ and list/code indentation reconstructed). `Esc` clears a preview selection.
 Clicking without dragging returns to the source editor at the clicked block
 after the double-click interval, so double/triple-click selection and drag
 selection can begin in the preview; the wheel scrolls the preview independently.
+The preview is read-only while focused: Copy, Select All, Find/Replace (find
+navigation only), and Save remain available, while source-mutating commands
+(Cut, Paste, Undo, Redo, typing, formatting/code actions/rename, and find-bar
+replace) are blocked. Right-clicking the preview does not move the source caret
+or selection.
 
 ## AI inline completion
 

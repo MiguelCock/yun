@@ -27,6 +27,14 @@ struct SelectableTextRun
 	SelectableTextStyle style;
 }
 
+struct SelectableTextPositionedRun
+{
+	String text;
+	SelectableTextStyle style;
+	float x;
+	float width;
+}
+
 struct SelectableTextSegment
 {
 	usz start;
@@ -196,6 +204,68 @@ fn void selectable_text_layout_add_line(
 	selectable_text_layout_add_line_at(layout, x_offset, layout.height, height, runs);
 }
 
+fn void selectable_text_layout_add_line_positioned_at(
+	SelectableTextLayout* layout,
+	float y,
+	float height,
+	SelectableTextPositionedRun[] runs
+)
+{
+	if (layout.lines.len() > 0) layout.buffer.append_char('\n');
+	usz first_segment = (usz)layout.segments.len();
+	float max_x       = 0.0f;
+	float max_size    = 0.0f;
+	for (usz i = 0; i < runs.len; i++)
+	{
+		SelectableTextPositionedRun run = runs[i];
+		if (run.text.len == 0) continue;
+		SelectableTextStyle style = run.style;
+		if (style.size <= 0.0f) style.size = layout.default_size;
+		usz start = (usz)layout.buffer.len();
+		text_plain_sanitize_append(&layout.buffer, run.text);
+		usz len = (usz)layout.buffer.len() - start;
+		if (len == 0) continue;
+		String clean = layout.buffer.str_view()[start:len];
+		float width  = run.width >= 0.0f
+			? run.width
+			: selectable_text_layout_measure(layout, clean, style.size, style.bold);
+		layout.segments.push(
+			{
+				.start = start,
+				.len = len,
+				.style = style,
+				.x = run.x,
+				.width = width,
+			}
+		);
+		if (run.x + width > max_x) max_x = run.x + width;
+		if (style.size > max_size) max_size = style.size;
+	}
+	if (height <= 0.0f) height = selectable_text_layout_line_height(layout, max_size);
+	SelectableTextLine line = {
+		.first_segment = first_segment,
+		.segment_count = (usz)layout.segments.len() - first_segment,
+		.x_offset = 0.0f,
+		.width = max_x,
+		.height = height,
+		.y = y,
+	};
+	if (line.segment_count > 0)
+	{
+		SelectableTextSegment first = layout.segments.get((sz)first_segment);
+		SelectableTextSegment last  = layout.segments.get((sz)(layout.segments.len() - 1));
+		line.start = first.start;
+		line.end = last.start + last.len;
+	}
+	else
+	{
+		line.start = (usz)layout.buffer.len();
+		line.end = line.start;
+	}
+	if (y + height > layout.height) layout.height = y + height;
+	layout.lines.push(line);
+}
+
 fn String selectable_text_layout_text(SelectableTextLayout* layout)
 {
 	return layout.buffer.str_view();
@@ -286,7 +356,14 @@ fn float selectable_text_line_x_for_offset(SelectableTextLayout* layout, sz line
 	SelectableTextLine line = layout.lines.get(line_index);
 	if (line.segment_count == 0) return line.x_offset;
 	String text = layout.buffer.str_view();
-	if (offset <= line.start) return line.x_offset;
+	if (offset <= line.start)
+	{
+		if (line.segment_count > 0 && line.first_segment < (usz)layout.segments.len())
+		{
+			return layout.segments.get((sz)line.first_segment).x;
+		}
+		return line.x_offset;
+	}
 	usz local_offset = offset;
 	if (local_offset > line.end) local_offset = line.end;
 	for (usz i = 0; i < line.segment_count; i++)
@@ -299,8 +376,10 @@ fn float selectable_text_line_x_for_offset(SelectableTextLayout* layout, sz line
 		{
 			usz bytes = local_offset - seg.start;
 			if (bytes == 0) return seg.x;
-			String prefix = text[seg.start:bytes];
-			return seg.x + selectable_text_layout_measure(layout, prefix, seg.style.size, seg.style.bold);
+			String prefix  = text[seg.start:bytes];
+			float prefix_w = selectable_text_layout_measure(layout, prefix, seg.style.size, seg.style.bold);
+			if (seg.width >= 0.0f && prefix_w > seg.width) prefix_w = seg.width;
+			return seg.x + prefix_w;
 		}
 	}
 	SelectableTextSegment last = layout.segments.get((sz)(line.first_segment + line.segment_count - 1));
