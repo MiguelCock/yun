@@ -88,16 +88,8 @@ fn void Explorer.release_focus_targets(&self)
 {
 	if (self.focus_capture != 0)
 	{
-		ui::InteractionScope top = ui::interaction_focus_scope();
-		if (top == 0)
-		{
-			self.focus_capture = 0;
-		}
-		else if (top == self.focus_capture)
-		{
-			ui::interaction_focus_release(self.focus_capture);
-			self.focus_capture = 0;
-		}
+		ui::interaction_focus_release(self.focus_capture);
+		self.focus_capture = 0;
 	}
 	ui::interaction_unregister_target_prefix("explorer");
 }

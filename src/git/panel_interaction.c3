@@ -200,17 +200,8 @@ fn ui::WidgetId git_history_file_row_widget(int row)
 fn void git_release_focus_scope(ui::InteractionScope* token)
 {
 	if (*token == 0) return;
-	ui::InteractionScope top = ui::interaction_focus_scope();
-	if (top == 0)
-	{
-		*token = 0;
-		return;
-	}
-	if (top == *token)
-	{
-		ui::interaction_focus_release(*token);
-		*token = 0;
-	}
+	ui::interaction_focus_release(*token);
+	*token = 0;
 }
 
 fn void Panel.unregister_targets(&self)

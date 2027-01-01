@@ -51,29 +51,8 @@ fn void ConflictView.init(&self, Allocator allocator)
 
 fn void ConflictView.release_focus_scopes(&self)
 {
-	while (true)
-	{
-		ui::InteractionScope top = ui::interaction_focus_scope();
-		if (top == 0)
-		{
-			self.focus_capture = 0;
-			self.abort_focus_capture = 0;
-			break;
-		}
-		if (self.abort_focus_capture != 0 && top == self.abort_focus_capture)
-		{
-			ui::interaction_focus_release(top);
-			self.abort_focus_capture = 0;
-			continue;
-		}
-		if (self.focus_capture != 0 && top == self.focus_capture)
-		{
-			ui::interaction_focus_release(top);
-			self.focus_capture = 0;
-			continue;
-		}
-		break;
-	}
+	git_release_focus_scope(&self.abort_focus_capture);
+	git_release_focus_scope(&self.focus_capture);
 }
 
 fn void ConflictView.unregister_targets(&self)

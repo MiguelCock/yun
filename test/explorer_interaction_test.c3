@@ -257,5 +257,20 @@ fn void test_explorer_interaction_scroll_clip_hover_press_focus_and_empty_state(
 		empty.set_open(&empty_app, false);
 		assert(ui::interaction_focused() == prior);
 		assert(!ui::interaction_target_rect("explorer", &found));
+
+		ui::interaction_focus_set(prior);
+		Explorer buried;
+		buried.init(mem);
+		buried.set_open(&app, true);
+		assert(buried.focus_capture != 0);
+		ui::InteractionScope outer_scope = ui::interaction_focus_capture_overlay();
+		assert(outer_scope != 0 && ui::interaction_focus_scope() == outer_scope);
+		buried.set_open(&app, false);
+		assert(buried.focus_capture == 0);
+		assert(ui::interaction_focus_scope() == outer_scope);
+		ui::interaction_focus_release(outer_scope);
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
+		buried.destroy();
 	};
 }

@@ -130,43 +130,10 @@ fn void Panel.init(&self, Allocator allocator)
 
 fn void Panel.release_focus_scopes(&self)
 {
-	while (true)
-	{
-		ui::InteractionScope top = ui::interaction_focus_scope();
-		if (top == 0)
-		{
-			self.focus_capture = 0;
-			self.branch_focus_capture = 0;
-			self.error_focus_capture = 0;
-			self.confirm_focus_capture = 0;
-			break;
-		}
-		if (self.confirm_focus_capture != 0 && top == self.confirm_focus_capture)
-		{
-			ui::interaction_focus_release(top);
-			self.confirm_focus_capture = 0;
-			continue;
-		}
-		if (self.branch_focus_capture != 0 && top == self.branch_focus_capture)
-		{
-			ui::interaction_focus_release(top);
-			self.branch_focus_capture = 0;
-			continue;
-		}
-		if (self.error_focus_capture != 0 && top == self.error_focus_capture)
-		{
-			ui::interaction_focus_release(top);
-			self.error_focus_capture = 0;
-			continue;
-		}
-		if (self.focus_capture != 0 && top == self.focus_capture)
-		{
-			ui::interaction_focus_release(top);
-			self.focus_capture = 0;
-			continue;
-		}
-		break;
-	}
+	git_release_focus_scope(&self.confirm_focus_capture);
+	git_release_focus_scope(&self.branch_focus_capture);
+	git_release_focus_scope(&self.error_focus_capture);
+	git_release_focus_scope(&self.focus_capture);
 }
 
 fn void Panel.open_error_modal(&self)

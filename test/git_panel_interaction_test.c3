@@ -142,3 +142,38 @@ fn void test_git_panel_interaction_routing_focus_and_modal_consumption()
 	assert(nested.branch_focus_capture == 0);
 	assert(nested.confirm_focus_capture == 0);
 }
+
+fn void test_git_panel_buried_focus_release()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	String data = "? untracked.c3\0";
+	State state;
+	Panel outer;
+	Panel inner;
+	git_test_helpers::init_panel_fixture(&state, &outer, data);
+	inner.init(mem);
+	ui::WidgetId prior = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 79);
+	ui::interaction_focus_set(prior);
+	outer.open();
+	assert(outer.focus_capture != 0);
+	inner.open();
+	assert(inner.focus_capture != 0);
+	assert(ui::interaction_focus_scope() == inner.focus_capture);
+	outer.close();
+	assert(outer.focus_capture == 0);
+	assert(inner.focus_capture != 0);
+	assert(ui::interaction_focus_scope() == inner.focus_capture);
+	assert(ui::interaction_focused() == 0);
+	inner.close();
+	assert(inner.focus_capture == 0);
+	assert(ui::interaction_focus_scope() == 0);
+	assert(ui::interaction_focused() == prior);
+	outer.destroy();
+	inner.destroy();
+	state.destroy();
+}
