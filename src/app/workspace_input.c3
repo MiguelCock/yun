@@ -66,7 +66,7 @@ macro void @workspace_input(s)
 	}
 	if (!s.diff_view.open && !s.conflict_view.open)
 	{
-		s.console_panel.update_mouse(&s.console_manager, s.console, s.metrics, s.mouse);
+		s.console_panel.update_mouse(&s.console_manager, s.console, s.metrics, s.frame_now);
 	}
 	s.console_manager.sync_height();
 	s.console = s.console_manager.active_console();
@@ -142,16 +142,18 @@ macro void @workspace_input(s)
 	) || over_update || over_explorer || over_connections || over_console || over_git || over_ai;
 	bool has_buffer = has_focused_buffer(&s.project);
 
-	if (s.ui_mode == UiMode.CONSOLE && input::mouse_button_pressed(rl::RLMouseButton.LEFT) && !over_console)
+	if (s.console_panel.leave_requested)
 	{
-		s.ui_mode = s.console_saved_mode;
+		if (s.ui_mode == UiMode.CONSOLE) s.ui_mode = s.console_saved_mode;
 		s.console_panel.focused = false;
+		s.console_panel.leave_requested = false;
 	}
 	if (s.console_panel.focus_requested)
 	{
 		if (s.ui_mode != UiMode.CONSOLE) s.console_saved_mode = s.ui_mode;
 		s.ui_mode = UiMode.CONSOLE;
 		s.console_panel.focused = true;
+		s.console_panel.capture_focus();
 		s.console_panel.focus_requested = false;
 	}
 
@@ -229,6 +231,7 @@ macro void @workspace_input(s)
 		{
 			s.ui_mode = s.console_saved_mode;
 			s.console_panel.focused = false;
+			s.console_panel.release_focus();
 		}
 	}
 	else if (s.ui_mode == UiMode.TOP_BAR)

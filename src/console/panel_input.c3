@@ -10,22 +10,22 @@ import yun::ui;
 
 fn bool ctrl_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_CONTROL) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
+	return input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
 }
 
 fn bool shift_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_SHIFT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
+	return input::key_down(rl::RLKeyboardKey.LEFT_SHIFT) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT);
 }
 
 fn bool super_down()
 {
-	return rl::is_key_down(rl::RLKeyboardKey.LEFT_SUPER) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SUPER);
+	return input::key_down(rl::RLKeyboardKey.LEFT_SUPER) || input::key_down(rl::RLKeyboardKey.RIGHT_SUPER);
 }
 
 fn void drain_chars()
 {
-	while (rl::get_char_pressed() != 0)
+	while (input::char_pressed() != 0)
 	{
 	}
 }
@@ -125,14 +125,14 @@ fn bool ConsolePanel.update_path_input(&self, Console* console, keymap::Keymap* 
 {
 	bool ctrl  = ctrl_down();
 	bool super = super_down();
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		self.clear_path_edit();
 		console.clear_cwd_error();
 		drain_chars();
 		return false;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 	{
 		(void)self.commit_path(console);
 		drain_chars();
@@ -147,37 +147,37 @@ fn bool ConsolePanel.update_path_input(&self, Console* console, keymap::Keymap* 
 		drain_chars();
 		return false;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
 		self.path_backspace();
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.DELETE))
+	else if (input::key_pressed(rl::RLKeyboardKey.DELETE))
 	{
 		self.path_delete();
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.LEFT))
+	else if (input::key_pressed(rl::RLKeyboardKey.LEFT) || input::key_pressed_repeat(rl::RLKeyboardKey.LEFT))
 	{
 		self.path_move_left();
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
+	else if (input::key_pressed(rl::RLKeyboardKey.RIGHT) || input::key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
 	{
 		self.path_move_right();
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.HOME))
+	else if (input::key_pressed(rl::RLKeyboardKey.HOME))
 	{
 		self.path_home();
 	}
-	else if (rl::is_key_pressed(rl::RLKeyboardKey.END))
+	else if (input::key_pressed(rl::RLKeyboardKey.END))
 	{
 		self.path_end();
 	}
 	else if (!ctrl && !super)
 	{
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			self.path_insert_codepoint(codepoint);
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 		return false;
 	}
@@ -198,31 +198,31 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 		if (keymap.pressed(
 			(int)commands::CommandId.CONSOLE_FIND,
 			commands::CTX_CONSOLE
-		) || rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+		) || input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 		{
 			self.find_close();
 			drain_chars();
 			return false;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.ENTER) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+		if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 		{
 			self.find_next(console, metrics, shift_down() ? -1 : 1);
 			drain_chars();
 			return false;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.UP))
+		if (input::key_pressed(rl::RLKeyboardKey.UP))
 		{
 			self.find_next(console, metrics, -1);
 			drain_chars();
 			return false;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN))
+		if (input::key_pressed(rl::RLKeyboardKey.DOWN))
 		{
 			self.find_next(console, metrics, 1);
 			drain_chars();
 			return false;
 		}
-		if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+		if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 		{
 			self.find_backspace();
 			self.find_dirty = true;
@@ -230,7 +230,7 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 			drain_chars();
 			return false;
 		}
-		if (ctrl && !super && rl::is_key_pressed(rl::RLKeyboardKey.V))
+		if (ctrl && !super && input::key_pressed(rl::RLKeyboardKey.V))
 		{
 			String clip = input::clipboard_view();
 			if (clip.len > 0)
@@ -245,7 +245,7 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 		}
 		else if (!ctrl && !super)
 		{
-			int codepoint = rl::get_char_pressed();
+			int codepoint = input::char_pressed();
 			while (codepoint != 0)
 			{
 				if (ui::field_text_append(
@@ -254,7 +254,7 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 					FIND_QUERY_MAX,
 					codepoint
 				)) self.find_dirty = true;
-				codepoint = rl::get_char_pressed();
+				codepoint = input::char_pressed();
 			}
 			self.find_refresh(console);
 		}
@@ -297,9 +297,9 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 		self.exit_requested = true;
 		return true;
 	}
-	if (self.completion_active && (rl::is_key_pressed(
+	if (self.completion_active && (input::key_pressed(
 		rl::RLKeyboardKey.RIGHT
-	) || rl::is_key_pressed(rl::RLKeyboardKey.END) || rl::is_key_pressed(rl::RLKeyboardKey.TAB)))
+	) || input::key_pressed(rl::RLKeyboardKey.END) || input::key_pressed(rl::RLKeyboardKey.TAB)))
 	{
 		self.accept_completion(console);
 		drain_chars();
@@ -338,7 +338,7 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 	if (keymap.pressed(
 		(int)commands::CommandId.CONSOLE_RUN,
 		commands::CTX_CONSOLE
-	) || rl::is_key_pressed(rl::RLKeyboardKey.KP_ENTER))
+	) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 	{
 		(void)console.submit();
 		self.pinned = self.auto_scroll;
@@ -372,28 +372,28 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 	{
 		console.input.delete_word_forward();
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.LEFT))
+	if (input::key_pressed(rl::RLKeyboardKey.LEFT) || input::key_pressed_repeat(rl::RLKeyboardKey.LEFT))
 	{
 		console.input.move_left();
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
+	if (input::key_pressed(rl::RLKeyboardKey.RIGHT) || input::key_pressed_repeat(rl::RLKeyboardKey.RIGHT))
 	{
 		console.input.move_right();
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.HOME))
+	if (input::key_pressed(rl::RLKeyboardKey.HOME))
 	{
 		console.input.home();
 		self.input_scroll = 0.0f;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.END))
+	if (input::key_pressed(rl::RLKeyboardKey.END))
 	{
 		console.input.end();
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.DELETE))
+	if (input::key_pressed(rl::RLKeyboardKey.DELETE))
 	{
 		console.input.delete_forward();
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.BACKSPACE) || rl::is_key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
+	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
 		console.input.backspace();
 	}
@@ -408,11 +408,11 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 
 	if (!ctrl && !super)
 	{
-		int codepoint = rl::get_char_pressed();
+		int codepoint = input::char_pressed();
 		while (codepoint != 0)
 		{
 			console.input.insert_codepoint(codepoint);
-			codepoint = rl::get_char_pressed();
+			codepoint = input::char_pressed();
 		}
 	}
 	else

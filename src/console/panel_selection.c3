@@ -146,30 +146,85 @@ fn bool ConsolePanel.selection_range(
 	return true;
 }
 
-fn int ConsolePanel.line_at_mouse(&self, Console* console, EditorMetrics metrics, RLVector2 mouse, Rect output)
+fn int ConsolePanel.output_row_at_point(&self, Console* console, EditorMetrics metrics, RLVector2 point)
 {
-	int count = console.terminal_active ? console.terminal.logical_line_count() : (int)console.buffer.line_count();
-	if (count == 0) return -1;
-	int scroll = self.scroll_for(console, metrics);
-	float rel  = (mouse[1] - output.y) / metrics.line_height;
-	int line   = scroll + (int)rel;
-	if (rel < 0.0f) line = scroll;
+	ui::ScrollList list = self.output_scroll_list(console, metrics);
+	if (!ui::interaction_point_in_clip(point)) return -1;
+	return list.row_at(point);
+}
+
+fn bool ConsolePanel.terminal_cell_at_point(
+	&self,
+	Console* console,
+	EditorMetrics metrics,
+	RLVector2 point,
+	int* out_line,
+	int* out_col
+)
+{
+	if (!ui::interaction_point_in_clip(point)) return false;
+	Rect area = self.terminal_rect();
+	if (!area.contains_point_inclusive(point)) return false;
+	ui::ScrollList list = self.terminal_scroll_list(console, metrics);
+	int line            = list.row_at(point);
+	if (line < 0) return false;
+	int cols = terminal_cols(area, metrics);
+	int col  = metrics.char_width > 0.0f ? (int)((point[0] - area.x) / metrics.char_width) : 0;
+	if (col < 0) col = 0;
+	if (col >= cols) return false;
+	if (out_line != null) *out_line = line;
+	if (out_col != null) *out_col = col;
+	return true;
+}
+
+fn int ConsolePanel.selection_line_at_point(
+	&self,
+	Console* console,
+	EditorMetrics metrics,
+	RLVector2 point,
+	bool clamped
+)
+{
+	ui::ScrollList list = self.active_scroll_list(console, metrics);
+	if (list.row_count <= 0) return -1;
+	if (!clamped)
+	{
+		if (!ui::interaction_point_in_clip(point)) return -1;
+		return list.row_at(point);
+	}
+	if (list.row_height <= 0.0f) return -1;
+	int visible = list.visible_rows();
+	if (visible < 1) visible = 1;
+	float y = point[1];
+	if (y < list.bounds.y) y = list.bounds.y;
+	float max_y = list.bounds.y + (float)visible * list.row_height - 0.0001f;
+	if (y > max_y) y = max_y;
+	int slot = (int)((y - list.bounds.y) / list.row_height);
+	if (slot < 0) slot = 0;
+	if (slot >= visible) slot = visible - 1;
+	int line = list.scroll + slot;
 	if (line < 0) line = 0;
-	if (line >= count) line = count - 1;
+	if (line >= list.row_count) line = list.row_count - 1;
 	return line;
 }
 
-fn void ConsolePanel.begin_selection(&self, Console* console, EditorMetrics metrics, RLVector2 mouse, bool double_click)
+fn int ConsolePanel.terminal_column_at_point(&self, EditorMetrics metrics, RLVector2 point)
+{
+	Rect area = self.terminal_rect();
+	int cols  = terminal_cols(area, metrics);
+	int col   = metrics.char_width > 0.0f ? (int)((point[0] - area.x) / metrics.char_width) : 0;
+	if (col < 0) col = 0;
+	if (col > cols) col = cols;
+	return col;
+}
+
+fn void ConsolePanel.begin_selection(&self, Console* console, EditorMetrics metrics, RLVector2 point, bool double_click)
 {
 	if (console.terminal_active)
 	{
-		Rect area = self.terminal_rect();
-		int line  = self.line_at_mouse(console, metrics, mouse, area);
+		int line = self.selection_line_at_point(console, metrics, point, false);
 		if (line < 0) return;
-		int cols = terminal_cols(area, metrics);
-		int col  = metrics.char_width > 0.0f ? (int)((mouse[0] - area.x) / metrics.char_width) : 0;
-		if (col < 0) col = 0;
-		if (col > cols) col = cols;
+		int col    = self.terminal_column_at_point(metrics, point);
 		usz offset = console_terminal_offset_at_column(&console.terminal, line, col);
 		self.sel_first_line = 0;
 		self.sel_anchor_line = line;
@@ -198,11 +253,11 @@ fn void ConsolePanel.begin_selection(&self, Console* console, EditorMetrics metr
 		return;
 	}
 	Rect output = self.output_rect();
-	int line    = self.line_at_mouse(console, metrics, mouse, output);
+	int line    = self.selection_line_at_point(console, metrics, point, false);
 	if (line < 0) return;
 	ConsoleLine* text_line = console.buffer.line_at(line);
 	if (!text_line) return;
-	float x    = mouse[0] - (output.x + ui::pxf(PADDING) - self.output_scroll_x);
+	float x    = point[0] - (output.x + ui::pxf(PADDING) - self.output_scroll_x);
 	usz offset = console_offset_at_x(text_line.text, x, metrics.char_width);
 	self.sel_first_line = console.buffer.first;
 	self.sel_anchor_line = line;
@@ -226,17 +281,13 @@ fn void ConsolePanel.begin_selection(&self, Console* console, EditorMetrics metr
 	}
 }
 
-fn void ConsolePanel.update_selection(&self, Console* console, EditorMetrics metrics, RLVector2 mouse)
+fn void ConsolePanel.update_selection(&self, Console* console, EditorMetrics metrics, RLVector2 point)
 {
 	if (console.terminal_active)
 	{
-		Rect area = self.terminal_rect();
-		int line  = self.line_at_mouse(console, metrics, mouse, area);
+		int line = self.selection_line_at_point(console, metrics, point, true);
 		if (line < 0) return;
-		int cols = terminal_cols(area, metrics);
-		int col  = metrics.char_width > 0.0f ? (int)((mouse[0] - area.x) / metrics.char_width) : 0;
-		if (col < 0) col = 0;
-		if (col > cols) col = cols;
+		int col = self.terminal_column_at_point(metrics, point);
 		self.sel_cursor_line = line;
 		self.sel_cursor_offset = console_terminal_offset_at_column(&console.terminal, line, col);
 		self.has_selection = self.sel_anchor_line != self.sel_cursor_line
@@ -244,11 +295,11 @@ fn void ConsolePanel.update_selection(&self, Console* console, EditorMetrics met
 		return;
 	}
 	Rect output = self.output_rect();
-	int line    = self.line_at_mouse(console, metrics, mouse, output);
+	int line    = self.selection_line_at_point(console, metrics, point, true);
 	if (line < 0) return;
 	ConsoleLine* text_line = console.buffer.line_at(line);
 	if (!text_line) return;
-	float x = mouse[0] - (output.x + ui::pxf(PADDING) - self.output_scroll_x);
+	float x = point[0] - (output.x + ui::pxf(PADDING) - self.output_scroll_x);
 	self.sel_cursor_line = line;
 	self.sel_cursor_offset = console_offset_at_x(text_line.text, x, metrics.char_width);
 	self.has_selection = self.sel_anchor_line != self.sel_cursor_line
