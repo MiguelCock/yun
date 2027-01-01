@@ -1,0 +1,188 @@
+module yun::render;
+
+import vulkan;
+
+import std::core::mem;
+import std::core::mem::alloc;
+
+fn bool render_vulkan_begin_frame(void* ctx, RenderColor clear, RenderError* error)
+{
+	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	render_error_clear(error);
+	if (!state.target_configured)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan offscreen target is not configured");
+		return false;
+	}
+	state.pending_commands.clear();
+	state.clear_color = clear;
+	state.frame_submitted = false;
+	state.has_frame = false;
+	state.in_frame = true;
+	return true;
+}
+
+fn bool render_vulkan_submit(void* ctx, RenderDrawList* list, RenderError* error)
+{
+	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	render_error_clear(error);
+	if (state.frame_submitted)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan offscreen slice supports one draw list per frame");
+		return false;
+	}
+	for (sz i = 0; i < list.commands.len(); i++)
+	{
+		state.pending_commands.push(list.commands.get(i));
+	}
+	state.frame_submitted = true;
+	return true;
+}
+
+fn bool render_vulkan_end_frame(void* ctx, RenderError* error)
+{
+	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	render_error_clear(error);
+	bool ok = render_vulkan_render_frame(state, &state.pending_commands, error);
+	state.pending_commands.clear();
+	state.in_frame = false;
+	if (!ok) return false;
+	state.frame_submitted = false;
+	state.has_frame = true;
+	return true;
+}
+
+fn bool render_vulkan_readback(
+	void* ctx,
+	RenderPixelFormat format,
+	Allocator allocator,
+	char[]* out_pixels,
+	RenderError* error
+)
+{
+	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	render_error_clear(error);
+	if (format != RenderPixelFormat.RGBA8)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan readback only supports RGBA8");
+		return false;
+	}
+	if (!state.has_frame || !state.target_configured)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "no Vulkan frame is available for readback");
+		return false;
+	}
+	if (g_vk.reset_command_buffer(state.command_buffer, (VkCommandBufferResetFlags)0) != VkResult.SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer reset failed");
+		return false;
+	}
+	VkCommandBufferBeginInfo begin_info = {
+		.sType = VkStructureType.COMMAND_BUFFER_BEGIN_INFO,
+		.pNext = null,
+		.flags = RENDER_VK_COMMAND_BUFFER_ONE_TIME,
+		.pInheritanceInfo = null,
+	};
+	if (g_vk.begin_command_buffer(state.command_buffer, &begin_info) != VkResult.SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer begin failed");
+		return false;
+	}
+	VkBufferImageCopy region = {
+		.bufferOffset = 0,
+		.bufferRowLength = 0,
+		.bufferImageHeight = 0,
+		.imageSubresource = {
+			.aspectMask = RENDER_VK_ASPECT_COLOR,
+			.mipLevel = 0,
+			.baseArrayLayer = 0,
+			.layerCount = 1,
+		},
+		.imageOffset = { .x = 0, .y = 0, .z = 0 },
+		.imageExtent = {
+			.width = (uint)state.target_width,
+			.height = (uint)state.target_height,
+			.depth = 1,
+		},
+	};
+	g_vk.cmd_copy_image_to_buffer(
+		state.command_buffer,
+		state.image,
+		VkImageLayout.TRANSFER_SRC_OPTIMAL,
+		state.readback_buffer,
+		1,
+		&region
+	);
+	if (g_vk.end_command_buffer(state.command_buffer) != VkResult.SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer end failed");
+		return false;
+	}
+	VkSubmitInfo submit_info = {
+		.sType = VkStructureType.SUBMIT_INFO,
+		.pNext = null,
+		.waitSemaphoreCount = 0,
+		.pWaitSemaphores = null,
+		.pWaitDstStageMask = null,
+		.commandBufferCount = 1,
+		.pCommandBuffers = &state.command_buffer,
+		.signalSemaphoreCount = 0,
+		.pSignalSemaphores = null,
+	};
+	if (g_vk.queue_submit(
+		state.queue,
+		1,
+		&submit_info,
+		(VkFence)0
+	) != VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != VkResult.SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback submission failed");
+		return false;
+	}
+	char[] pixels = alloc::alloc_array(allocator, char, (sz)state.readback_size);
+	void* mapped;
+	if (g_vk.map_memory(
+		state.device,
+		state.readback_memory,
+		0,
+		state.readback_size,
+		(VkMemoryMapFlags)0,
+		&mapped
+	) != VkResult.SUCCESS)
+	{
+		alloc::free(allocator, pixels.ptr);
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback memory map failed");
+		return false;
+	}
+	mem::copy(pixels.ptr, mapped, (sz)state.readback_size);
+	g_vk.unmap_memory(state.device, state.readback_memory);
+	*out_pixels = pixels;
+	return true;
+}
+
+fn RenderTexture render_vulkan_texture_create(void* ctx, RenderTextureDesc desc, RenderError* error)
+{
+	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	if (state == null)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "missing renderer context");
+		return 0;
+	}
+	render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan texture resources are not implemented yet");
+	return 0;
+}
+
+fn void render_vulkan_texture_destroy(void* ctx, RenderTexture texture)
+{
+	(void)ctx;
+	(void)texture;
+}
+
+fn bool render_vulkan_texture_upload(void* ctx, RenderTexture texture, RenderTextureUpload upload, RenderError* error)
+{
+	(void)ctx;
+	(void)texture;
+	(void)upload;
+	render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan texture resources are not implemented yet");
+	return false;
+}
