@@ -75,8 +75,9 @@ fn bool render_rl_draw_text(RenderRlState* state, RenderDrawList* list, RenderDr
 			.width = glyph.width,
 			.height = glyph.height,
 		};
-		float rotation = math::rad_to_deg(glyph.rotation);
-		rl::draw_texture_pro(texture, glyph.src, dest, { 0.0f, 0.0f }, rotation, command.color);
+		float rotation   = math::rad_to_deg(glyph.rotation);
+		RenderColor tint = render_color_with_opacity(command.color, command.opacity);
+		rl::draw_texture_pro(texture, glyph.src, dest, { 0.0f, 0.0f }, rotation, tint);
 	}
 	return true;
 }

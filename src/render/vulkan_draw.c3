@@ -11,6 +11,7 @@ struct VulkanFrameTarget
 	VkFramebuffer framebuffer;
 	VkRenderPass render_pass;
 	VkPipeline pipeline;
+	VkPipeline line_pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
@@ -37,6 +38,7 @@ fn bool render_vulkan_record_frame(
 	VulkanOffscreenState* state,
 	List{RenderDrawCommand}* commands,
 	List{RenderTextGlyph}* text_glyphs,
+	List{RenderQuad}* quads,
 	VulkanFrameTarget target,
 	VulkanFrameReadback* readback,
 	VulkanFrameResources* resources,
@@ -77,6 +79,10 @@ fn bool render_vulkan_record_frame(
 	List{VulkanDrawRange} ranges;
 	ranges.init(mem);
 	defer ranges.free();
+	RenderPrimitiveGeometry geometry;
+	render_primitive_geometry_init(&geometry, mem);
+	defer render_primitive_geometry_destroy(&geometry);
+	RenderTransformStack transform_stack = { };
 	Rect base_clip = {
 		.x = 0.0f,
 		.y = 0.0f,
@@ -98,6 +104,24 @@ fn bool render_vulkan_record_frame(
 			(void)render_clip_stack_pop(&clip_stack);
 			continue;
 		}
+		if (command.kind == RenderDrawCommandKind.TRANSFORM_PUSH)
+		{
+			if (!render_transform_stack_push(&transform_stack, command.transform))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan draw-list transform is invalid");
+				return false;
+			}
+			continue;
+		}
+		if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
+		{
+			if (!render_transform_stack_pop(&transform_stack))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan draw-list transforms are unbalanced");
+				return false;
+			}
+			continue;
+		}
 		Rect current_clip = render_clip_stack_depth(&clip_stack) == 0
 			? base_clip
 			: render_clip_stack_current(&clip_stack);
@@ -117,94 +141,48 @@ fn bool render_vulkan_record_frame(
 				target.width,
 				target.height,
 				scissor,
+				&transform_stack,
 				error
 			)) return false;
 			continue;
 		}
-		uint first_vertex             = (uint)vertices.len();
-		RenderTexture range_texture   = 0;
-		RenderMaterial range_material = 0;
-		if (command.kind == RenderDrawCommandKind.TEXTURE)
-		{
-			if (command.texture == 0)
-			{
-				render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in draw list");
-				return false;
-			}
-			range_texture = command.texture;
-			render_vulkan_add_textured_quad(&vertices, command.rect, target.width, target.height, command.color);
-		}
-		else if (command.kind == RenderDrawCommandKind.MATERIAL)
-		{
-			uint material_index;
-			if (!render_vulkan_lookup_material(&state.resources, command.material, &material_index))
-			{
-				render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid material handle in draw list");
-				return false;
-			}
-			VulkanMaterialSlot slot     = state.resources.materials[material_index];
-			RenderMaterialParams params = render_material_effective_params(slot.params);
-			if (!render_material_rect_visible(params, current_clip, target.width, target.height, true))
-			{
-				continue;
-			}
-			range_material = command.material;
-			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
-			{
-				range_texture = command.texture;
-				render_vulkan_add_textured_quad(&vertices, params.rect, target.width, target.height, command.color);
-			}
-			else if (slot.kind == RenderMaterialKind.INNER_SHADOW)
-			{
-				render_vulkan_add_rect(
-					&vertices,
-					params.rect,
-					target.width,
-					target.height,
-					{ (char)255, (char)255, (char)255, (char)255 }
-				);
-			}
-			else
-			{
-				render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan material kind is unsupported");
-				return false;
-			}
-		}
-		else if (command.kind == RenderDrawCommandKind.RECT || command.kind == RenderDrawCommandKind.ROUNDED_RECT)
-		{
-			render_vulkan_add_rect(&vertices, command.rect, target.width, target.height, command.color);
-		}
-		else if (command.kind == RenderDrawCommandKind.RECT_LINES)
-		{
-			render_vulkan_add_rect_lines(
-				&vertices,
-				command.rect,
-				target.width,
-				target.height,
-				command.thickness,
-				command.color
-			);
-		}
-		else if (command.kind == RenderDrawCommandKind.LINE)
-		{
-			render_vulkan_add_line(
-				&vertices,
-				target.width,
-				target.height,
-				command.a,
-				command.b,
-				command.thickness,
-				command.color
-			);
-		}
+		uint first_vertex = (uint)vertices.len();
+		VulkanRecordedCommand recorded;
+		if (!render_vulkan_record_draw_command(
+			state,
+			&vertices,
+			&geometry,
+			quads,
+			&transform_stack,
+			target,
+			command,
+			current_clip,
+			&recorded,
+			error
+		)) return false;
 		uint vertex_count = (uint)vertices.len() - first_vertex;
 		if (vertex_count == 0) continue;
-		if (command.kind == RenderDrawCommandKind.MATERIAL) resources.material_draws++;
-		if (range_texture != 0 && ranges.len() > 0)
+		if (recorded.is_material) resources.material_draws++;
+		if (ranges.len() > 0)
 		{
 			sz last_index         = ranges.len() - 1;
 			VulkanDrawRange* last = ranges.get_ref(last_index);
-			if (!last.text && last.texture == range_texture && last.material == range_material && last.vertex_count > 0
+			if (recorded.texture != 0 && !last.text && !last.lines && last.texture == recorded.texture
+				&& last.material == recorded.material
+				&& last.vertex_count > 0
+				&& last.first_vertex + last.vertex_count == first_vertex
+				&& render_vulkan_scissor_equal(
+				last.scissor,
+				scissor
+			))
+			{
+				last.vertex_count += vertex_count;
+				continue;
+			}
+			if (recorded.texture == 0 && recorded.material == 0 && last.texture == 0 && last.material == 0
+				&& !last.text
+				&& last.lines == recorded.lines
+				&& last.vertex_count > 0
 				&& last.first_vertex + last.vertex_count == first_vertex
 				&& render_vulkan_scissor_equal(
 				last.scissor,
@@ -220,8 +198,9 @@ fn bool render_vulkan_record_frame(
 				.first_vertex = first_vertex,
 				.vertex_count = vertex_count,
 				.scissor = scissor,
-				.texture = range_texture,
-				.material = range_material,
+				.texture = recorded.texture,
+				.material = recorded.material,
+				.lines = recorded.lines,
 			}
 		);
 	}
@@ -384,6 +363,7 @@ fn bool render_vulkan_begin_frame_target(void* ctx, RenderTarget target, RenderC
 	}
 	state.pending_commands.clear();
 	state.pending_text_glyphs.clear();
+	state.pending_quads.clear();
 	state.clear_color = clear;
 	state.frame_submitted = false;
 	state.in_frame = true;
@@ -402,6 +382,7 @@ fn bool render_vulkan_render_target_frame(
 		.framebuffer = slot.framebuffer,
 		.render_pass = slot.render_pass,
 		.pipeline = slot.pipeline,
+		.line_pipeline = slot.line_pipeline,
 		.textured_pipeline = slot.textured_pipeline,
 		.text_pipeline = slot.text_pipeline,
 		.material_rounded_pipeline = slot.material_rounded_pipeline,
@@ -416,6 +397,7 @@ fn bool render_vulkan_render_target_frame(
 		state,
 		commands,
 		&state.pending_text_glyphs,
+		&state.pending_quads,
 		target,
 		null,
 		&resources,

@@ -15,8 +15,13 @@ alias RenderPipeline = RenderHandle;
 alias RenderMaterial = RenderHandle;
 alias RenderColor = char[<4>];
 
-const int RENDER_MAX_CLIPS     = 16;
-const int RENDER_MAX_MATERIALS = 16;
+const int RENDER_MAX_CLIPS                = 16;
+const int RENDER_MAX_MATERIALS            = 16;
+const int RENDER_MAX_TRANSFORMS           = 16;
+const int RENDER_MAX_CURVE_SEGMENTS       = 1024;
+const int RENDER_DEFAULT_ROUNDED_SEGMENTS = 4;
+const int RENDER_CIRCLE_SEGMENTS          = 36;
+const int RENDER_CIRCLE_LINE_SEGMENTS     = 36;
 
 enum RenderBackendKind : int
 {
@@ -47,6 +52,7 @@ const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
 const uint RENDER_CAPABILITY_BUFFERS           = 1 << 8;
 const uint RENDER_CAPABILITY_SAMPLERS          = 1 << 9;
 const uint RENDER_CAPABILITY_MATERIALS         = 1 << 10;
+const uint RENDER_CAPABILITY_PRIMITIVES        = 1 << 11;
 
 const uint RENDER_TEXTURE_USAGE_SAMPLED       = 1 << 0;
 const uint RENDER_TEXTURE_USAGE_TRANSFER_SRC  = 1 << 1;
@@ -192,6 +198,50 @@ struct RenderTransform
 	float rotation_radians;
 }
 
+struct RenderCamera2D
+{
+	Vec2 offset;
+	Vec2 target;
+	float rotation_radians;
+	float zoom;
+}
+
+struct RenderTransformStack
+{
+	RenderTransform[RENDER_MAX_TRANSFORMS] stack;
+	int count;
+}
+
+struct RenderTransformDiagnostics
+{
+	int depth;
+	RenderTransform current;
+	ulong pushes;
+	ulong pops;
+	ulong overflows;
+	ulong invalid;
+}
+
+struct RenderQuad
+{
+	Vec2[4] positions;
+	RenderColor[4] colors;
+}
+
+struct RenderPrimitiveVertex
+{
+	Vec2 position;
+	Vec2 uv;
+	RenderColor color;
+}
+
+enum RenderPrimitiveTopology : int
+{
+	NONE,
+	TRIANGLES,
+	LINES,
+}
+
 struct RenderClipDiagnostics
 {
 	int depth;
@@ -263,17 +313,36 @@ enum RenderDrawCommandKind : int
 	TEXTURE,
 	TEXT,
 	MATERIAL,
+	HAIRLINE,
+	CIRCLE,
+	CIRCLE_SECTOR,
+	CIRCLE_LINES,
+	RING,
+	RING_LINES,
+	TRIANGLE,
+	QUADS,
+	TRANSFORM_PUSH,
+	TRANSFORM_POP,
 }
 
 struct RenderDrawCommand
 {
 	RenderDrawCommandKind kind;
 	Rect rect;
+	Rect source;
 	Vec2 a;
 	Vec2 b;
+	Vec2 c;
+	Vec2 origin;
 	RenderColor color;
+	float opacity;
 	float radius;
+	float inner_radius;
 	float thickness;
+	float rotation;
+	float start_angle;
+	float end_angle;
+	int segments;
 	RenderTexture texture;
 	RenderMaterial material;
 	RenderFont font;
@@ -282,16 +351,23 @@ struct RenderDrawCommand
 	int text_count;
 	float text_scale;
 	float text_rotation;
+	int quad_start;
+	int quad_count;
+	RenderTransform transform;
 }
 
 struct RenderDrawList
 {
 	List{RenderDrawCommand} commands;
 	List{RenderTextGlyph} text_glyphs;
+	List{RenderQuad} quads;
 	RenderPipeline pipeline;
 	RenderTexture texture;
 	RenderClipStack clip_stack;
 	RenderClipDiagnostics clip_diagnostics;
+	RenderTransformStack transform_stack;
+	RenderTransformDiagnostics transform_diagnostics;
+	float opacity;
 	bool initialized;
 	bool recording;
 }

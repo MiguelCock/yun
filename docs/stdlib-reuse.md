@@ -78,6 +78,13 @@ Before adding a helper or parallel abstraction, check the standard library:
   shader sources stay checked-in GLSL/SPIR-V rather than duplicating GLSL
   strings in C3 (the compatibility GLSL is embedded by
   `scripts/build-render-shaders.sh`).
+- #714 render primitives (`src/render/primitives*.c3`, `primitives_geometry*.c3`,
+  `rl_primitives.c3`, `vulkan_primitives.c3`) use `Vec2`/`Rect`/`std::math`
+  trig and geometry for camera world/screen transforms, bounded transform
+  stacks, primitive builders, and shared CPU tessellation (rounded rects,
+  curves, rings, lines, quads, texture corner/UV math); raylib/Vulkan calls
+  stay at the adapter boundary and only the compatibility adapter converts
+  radians to raylib degrees. No duplicate matrix/vector primitives were added.
 
 ## Intentionally custom / follow-ups
 

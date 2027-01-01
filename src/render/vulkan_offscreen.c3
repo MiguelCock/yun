@@ -25,6 +25,7 @@ fn bool render_vulkan_begin_frame(void* ctx, RenderColor clear, RenderError* err
 	}
 	state.pending_commands.clear();
 	state.pending_text_glyphs.clear();
+	state.pending_quads.clear();
 	state.clear_color = clear;
 	state.frame_submitted = false;
 	state.has_frame = false;
@@ -42,6 +43,7 @@ fn bool render_vulkan_submit(void* ctx, RenderDrawList* list, RenderError* error
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan backend supports one draw list per frame");
 		return false;
 	}
+	if (!render_validate_transform_commands(&list.commands, error)) return false;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
@@ -68,6 +70,11 @@ fn bool render_vulkan_submit(void* ctx, RenderDrawList* list, RenderError* error
 	for (sz i = 0; i < list.text_glyphs.len(); i++)
 	{
 		state.pending_text_glyphs.push(list.text_glyphs.get(i));
+	}
+	state.pending_quads.clear();
+	for (sz i = 0; i < list.quads.len(); i++)
+	{
+		state.pending_quads.push(list.quads.get(i));
 	}
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
@@ -235,6 +242,7 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		.framebuffer = state.framebuffer,
 		.render_pass = state.renderPass,
 		.pipeline = state.pipeline,
+		.line_pipeline = state.line_pipeline,
 		.textured_pipeline = state.textured_pipeline,
 		.text_pipeline = state.text_pipeline,
 		.material_rounded_pipeline = state.material_rounded_pipeline,
@@ -248,6 +256,7 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		state,
 		commands,
 		&state.pending_text_glyphs,
+		&state.pending_quads,
 		target,
 		null,
 		&resources,
