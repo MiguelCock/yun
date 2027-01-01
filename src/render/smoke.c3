@@ -4,11 +4,13 @@ import std::core::mem::alloc;
 import std::gfx;
 import std::io;
 import std::math;
+import std::thread;
 import std::time;
 import std::time::clock;
 
-const long RENDER_SMOKE_WINDOW_TIME_MS   = 1500;
-const int RENDER_SMOKE_WINDOW_MAX_FRAMES = 2000;
+const long RENDER_SMOKE_WINDOW_TIME_MS      = 1500;
+const int RENDER_SMOKE_WINDOW_MAX_FRAMES    = 2000;
+const int RENDER_SMOKE_WINDOW_MIN_DIMENSION = 16;
 
 fn int render_smoke_offscreen_main()
 {
@@ -178,6 +180,36 @@ fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
 	return true;
 }
 
+fn void render_smoke_surface_changed(void* userdata, RenderSurfaceInfo info)
+{
+	if (userdata == null) return;
+	*((RenderSurfaceInfo*)userdata) = info;
+}
+
+fn bool render_smoke_verify_offscreen_scene(RenderError* error)
+{
+	if (!render_init_kind(RenderBackendKind.VULKAN, error)) return false;
+	defer render_shutdown();
+	if (!render_configure_target(320, 240, error)) return false;
+	RenderDrawList list;
+	render_draw_list_init(&list, mem);
+	defer render_draw_list_destroy(&list);
+	render_smoke_window_scene(&list, 320, 240);
+	if (!render_begin_frame(
+		{ 10, 20, 30, 255 },
+		error
+	) || !render_submit_draw_list(&list, error) || !render_end_frame(error)) return false;
+	char[] pixels;
+	if (!render_read_pixels(RenderPixelFormat.RGBA8, mem, &pixels, error)) return false;
+	defer alloc::free(mem, pixels.ptr);
+	if (!render_smoke_window_check_pixels(pixels, 320, 240))
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "windowed smoke offscreen scene pixel check failed");
+		return false;
+	}
+	return true;
+}
+
 fn int render_smoke_windowed_main()
 {
 	RenderError error;
@@ -211,31 +243,28 @@ fn int render_smoke_windowed_main()
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
 	RenderSurfaceInfo surface;
-	if (!render_platform_query_surface((void*)window, &surface, &error) || !render_configure_surface(surface, &error))
+	if (!render_platform_query_surface((void*)window, &surface, &error))
 	{
 		io::printfn("render smoke: error: %s", error.message);
 		return 1;
 	}
-	Clock start          = clock::now();
-	bool close_requested = false;
-	int frames           = 0;
+	Clock start = clock::now();
+	int frames  = 0;
 	while (frames < RENDER_SMOKE_WINDOW_MAX_FRAMES && (clock::now() - start).to_ms() < RENDER_SMOKE_WINDOW_TIME_MS)
 	{
-		if (!render_platform_poll(window, &close_requested, &error))
+		RenderPlatformEventState events;
+		RenderSurfaceInfo observed_surface = surface;
+		if (!render_platform_poll(window, &events, &render_smoke_surface_changed, &observed_surface, &error))
 		{
 			io::printfn("render smoke: error: %s", error.message);
 			return 1;
 		}
-		if (close_requested) break;
-		if (!render_platform_query_surface((void*)window, &surface, &error))
+		if (events.should_close) break;
+		surface = events.surface_changed ? observed_surface : events.surface;
+		if (surface.width < RENDER_SMOKE_WINDOW_MIN_DIMENSION || surface.height < RENDER_SMOKE_WINDOW_MIN_DIMENSION)
 		{
-			io::printfn("render smoke: error: %s", error.message);
-			return 1;
-		}
-		if (surface.width <= 0 || surface.height <= 0)
-		{
-			io::printfn("render smoke: error: window surface has no drawable size");
-			return 1;
+			thread::sleep_ms(5);
+			continue;
 		}
 		if (!render_configure_surface(surface, &error))
 		{
@@ -255,6 +284,8 @@ fn int render_smoke_windowed_main()
 		frames++;
 	}
 	RenderPresentationInfo info = render_presentation_info();
+	RenderDeviceInfo device     = render_device_info();
+	String backend_name         = render_backend_name();
 	if (!info.windowed || info.frames_presented == 0 || info.width <= 0 || info.height <= 0)
 	{
 		io::printfn(
@@ -264,7 +295,7 @@ fn int render_smoke_windowed_main()
 		);
 		return 1;
 	}
-	bool pixels_checked = false;
+	bool window_pixels_checked = false;
 	if (info.readback_available)
 	{
 		char[] pixels;
@@ -274,17 +305,28 @@ fn int render_smoke_windowed_main()
 			return 1;
 		}
 		defer alloc::free(mem, pixels.ptr);
-		pixels_checked = true;
+		window_pixels_checked = true;
 		if (!render_smoke_window_check_pixels(pixels, info.width, info.height))
 		{
 			io::printfn("render smoke: error: windowed readback pixel check failed (%dx%d)", info.width, info.height);
 			return 1;
 		}
 	}
-	RenderDeviceInfo device = render_device_info();
+	bool offscreen_pixels_checked = false;
+	if (!window_pixels_checked)
+	{
+		render_shutdown();
+		if (!render_smoke_verify_offscreen_scene(&error))
+		{
+			io::printfn("render smoke: error: %s", error.message);
+			return 1;
+		}
+		offscreen_pixels_checked = true;
+	}
+	String readback_mode = window_pixels_checked ? "ok" : (offscreen_pixels_checked ? "offscreen-only" : "unavailable");
 	io::printfn(
 		"render smoke: backend=%s window=%dx%d logical=%dx%d scale=%.2f frames=%d presented=%d images=%d recreations=%d out_of_date=%d suboptimal=%d readback=%s software=%s",
-		render_backend_name(),
+		backend_name,
 		info.width,
 		info.height,
 		info.logical_width,
@@ -296,7 +338,7 @@ fn int render_smoke_windowed_main()
 		info.swapchain_recreations,
 		info.out_of_date_count,
 		info.suboptimal_count,
-		pixels_checked ? "ok" : "diagnostics-only",
+		readback_mode,
 		device.software ? "yes" : "no"
 	);
 	return 0;

@@ -21,6 +21,8 @@ struct VulkanWindowState
 	bool readback_frame_valid;
 	bool swapchain_ready;
 	bool recreate_pending;
+	bool sync_lost;
+	void* platform_window;
 	uint image_count;
 	VkImage[VULKAN_WINDOW_MAX_IMAGES] images;
 	VkImageView[VULKAN_WINDOW_MAX_IMAGES] image_views;
@@ -101,8 +103,41 @@ fn void render_vulkan_window_destroy_swapchain(VulkanOffscreenState* state)
 	window.readback_frame_valid = false;
 	window.swapchain_ready = false;
 	window.recreate_pending = false;
+	window.sync_lost = false;
 	window.extent_width = 0;
 	window.extent_height = 0;
+}
+
+enum VulkanWindowRecreateStatus : int
+{
+	OK,
+	DEFERRED,
+	FAILED,
+}
+
+fn void render_vulkan_window_mark_sync_lost(VulkanWindowState* window)
+{
+	if (window == null) return;
+	window.sync_lost = true;
+	window.recreate_pending = true;
+	window.readback_frame_valid = false;
+}
+
+fn bool render_vulkan_window_needs_recreate(VulkanWindowState* window, RenderSurfaceInfo* info)
+{
+	if (window == null) return true;
+	if (!window.swapchain_ready || window.sync_lost || window.recreate_pending) return true;
+	if (info == null) return false;
+	return window.width != info.width || window.height != info.height;
+}
+
+fn bool render_vulkan_window_query_platform_surface(VulkanOffscreenState* state, RenderSurfaceInfo* out)
+{
+	if (state == null || out == null) return false;
+	VulkanWindowState* window = &state.window;
+	if (window.platform_window == null) return false;
+	RenderError probe_error;
+	return render_platform_query_surface(window.platform_window, out, &probe_error);
 }
 
 fn bool render_vulkan_window_create_swapchain_resources(
@@ -350,6 +385,7 @@ fn bool render_vulkan_window_create_swapchain_resources(
 	window.readback_frame_valid = false;
 	window.swapchain_ready = true;
 	window.recreate_pending = false;
+	window.sync_lost = false;
 	if (had_swapchain) window.swapchain_recreations++;
 	return true;
 }
@@ -362,7 +398,7 @@ fn bool render_vulkan_window_apply_surface(VulkanOffscreenState* state, RenderSu
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan backend was not initialized for a window");
 		return false;
 	}
-	if (window.swapchain_ready && window.width == info.width && window.height == info.height)
+	if (!render_vulkan_window_needs_recreate(window, &info))
 	{
 		window.logical_width = info.logical_width;
 		window.logical_height = info.logical_height;
@@ -381,12 +417,32 @@ fn bool render_vulkan_window_apply_surface(VulkanOffscreenState* state, RenderSu
 	return true;
 }
 
-fn bool render_vulkan_window_recreate_swapchain(VulkanOffscreenState* state, RenderError* error)
+fn VulkanWindowRecreateStatus render_vulkan_window_recreate_swapchain(VulkanOffscreenState* state, RenderError* error)
 {
-	if (!state.window.windowed || state.window.width <= 0 || state.window.height <= 0)
+	VulkanWindowState* window = &state.window;
+	if (!window.windowed) return VulkanWindowRecreateStatus.FAILED;
+	RenderSurfaceInfo current;
+	if (render_vulkan_window_query_platform_surface(state, &current))
+	{
+		if (current.width <= 0 || current.height <= 0)
+		{
+			window.recreate_pending = true;
+			return VulkanWindowRecreateStatus.DEFERRED;
+		}
+		window.width = current.width;
+		window.height = current.height;
+		window.logical_width = current.logical_width;
+		window.logical_height = current.logical_height;
+		window.scale = current.scale;
+	}
+	if (window.width <= 0 || window.height <= 0)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan window surface is not configured");
-		return false;
+		return VulkanWindowRecreateStatus.FAILED;
 	}
-	return render_vulkan_window_create_swapchain_resources(state, state.window.width, state.window.height, error);
+	if (!render_vulkan_window_create_swapchain_resources(state, window.width, window.height, error))
+	{
+		return VulkanWindowRecreateStatus.FAILED;
+	}
+	return VulkanWindowRecreateStatus.OK;
 }

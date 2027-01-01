@@ -271,10 +271,11 @@ Current `src/render/` files:
   bindings.
 - `vulkan_backend.c3`, `vulkan_pipeline.c3` - Vulkan device/queue lifecycle,
   render pass, offline-SPIR-V pipeline, and backend table wiring.
-- `vulkan_wsi.c3`, `vulkan_window.c3`, `vulkan_swapchain.c3`,
-  `vulkan_swapchain_targets.c3`, `vulkan_present.c3` - window surface and
-  swapchain WSI bindings/selection helpers, windowed instance/device setup,
-  swapchain images/views, render pass/pipeline/framebuffers/semaphores,
+- `vulkan_wsi.c3`, `vulkan_extensions.c3`, `vulkan_window.c3`,
+  `vulkan_swapchain.c3`, `vulkan_swapchain_targets.c3`, `vulkan_present.c3` -
+  window surface and swapchain WSI bindings/selection helpers, instance
+  extension filtering/enumeration, windowed instance/device setup, swapchain
+  images/views, render pass/pipeline/framebuffers/semaphores,
   acquire/submit/present, resize/out-of-date/suboptimal recreation, optional
   swapchain readback conversion, and structured surface/swapchain/device
   diagnostics.
@@ -425,36 +426,51 @@ ownership.
 `std::gfx` with `.init_vulkan = true`, creates a resizable `GfxWindow`, handles
 close/Esc and resize/pixel-size/scale queries, exposes
 `std::gfx::get_required_vulkan_extensions()`, and creates the Vulkan surface
-with `GfxWindow.create_vulkan_surface`. `render_init_kind_windowed` creates the
-Vulkan instance with those surface extensions, creates the surface, selects a
+with `GfxWindow.create_vulkan_surface`. `render_platform_poll` maps
+`WINDOW_RESIZED`/`SCALE_UPDATED` into a surface-change event state with a
+surface-changed callback seam, reports zero size while minimized, and
+`render_platform_shutdown` unloads the stdlib Vulkan handle before finalizing
+`std::gfx`. `render_init_kind_windowed` queries available instance extensions
+and filters the required surface extensions so only available WSI extensions
+are requested (the platform surface extension needed by
+`create_vulkan_surface` must still be present), creates the surface, selects a
 graphics+presentation queue family and a `VK_KHR_swapchain` device, and builds
 swapchain images/image views, a compatible render pass/pipeline (reusing the
 existing offline-SPIR-V rect shader), per-image framebuffers, and
-image-available/render-finished semaphores. `render_end_frame` acquires an
-image, records the shared draw-list geometry/clip pipeline, submits with the
-image-available semaphore, presents with the render-finished semaphore, and
-waits for the queue so frames remain deterministic. Resize and
-`VK_ERROR_OUT_OF_DATE_KHR`/`VK_SUBOPTIMAL_KHR` recreate the swapchain and
-resources; structured errors cover surface/queue/device/swapchain failures and
-surface/device loss. When the surface supports `TRANSFER_SRC_BIT` and an
-RGBA8/BGRA8 UNORM or sRGB format, a readback buffer is copied before the present
-layout transition so `render_read_pixels` returns RGBA8 pixels (BGRA swizzle
-and sRGB decode are handled); otherwise the smoke reports
-`readback=diagnostics-only` alongside presentation counters. `NULL_TEST`
-implements the same windowed API as a recording stub; the OpenGL compatibility
-adapter returns structured `UNSUPPORTED`; `render_configure_target` is rejected
-in windowed mode.
+image-available/render-finished semaphores. Rejected surface formats
+(rank-0/unsupported and `VK_FORMAT_UNDEFINED`) are skipped rather than selected.
+
+`render_end_frame` refreshes the current platform pixel size before
+recreation/acquire, acquires an image, records the shared draw-list
+geometry/clip pipeline, submits with the image-available semaphore, presents
+with the render-finished semaphore, and waits for the queue so frames remain
+deterministic. Resize and `VK_ERROR_OUT_OF_DATE_KHR`/`VK_SUBOPTIMAL_KHR`
+recreate the swapchain and resources using the latest platform pixel size and
+chosen extent; minimized/transient zero-size windows defer recreation and skip
+frames instead of failing. Mid-frame acquire/record/submit/wait errors mark
+synchronization state lost and force a clean swapchain/semaphore recreation
+before the next presentation. Structured errors cover
+surface/queue/device/swapchain failures and surface/device loss. When the
+surface supports `TRANSFER_SRC_BIT` and an RGBA8/BGRA8 UNORM or sRGB format, a
+readback buffer is copied before the present layout transition so
+`render_read_pixels` returns RGBA8 pixels (BGRA swizzle and sRGB decode are
+handled). `NULL_TEST` implements the same windowed API as a recording stub; the
+OpenGL compatibility adapter returns structured `UNSUPPORTED`;
+`render_configure_target` is rejected in windowed mode.
 
 `--render-smoke=vulkan` runs in `render_smoke_main` before raylib/GLFW window
 creation, so no process creates both a `std::gfx` and a raylib window.
 `--render-smoke=offscreen` is unchanged, and unknown `--render-smoke*` values
 return an explicit usage error. The windowed smoke renders a deterministic
 clear/rect/clip/line/outline scene for a small time/frame budget (1.5 s or 2000
-frames) or until close/Esc, then verifies swapchain readback when available or
-validates presentation diagnostics (`presented`, surface size, swapchain image
-count) with an explicit `readback=diagnostics-only` marker. It exits nonzero
-with an explicit diagnostic when no display, Vulkan loader, surface extension,
-or device/swapchain is available; it never silently passes. Manual check: run
+frames) or until close/Esc, skipping frames while the window is minimized or
+smaller than 16x16. It verifies swapchain readback when available; when the
+surface lacks `TRANSFER_SRC_BIT` or a supported 8-bit format, it renders and
+verifies the same scene through the offscreen Vulkan target and reports
+`readback=offscreen-only` while still validating presentation diagnostics
+(`presented`, surface size, swapchain image count). It exits nonzero with an
+explicit diagnostic when no display, Vulkan loader, surface extension, or
+device/swapchain is available; it never silently passes. Manual check: run
 `./build/yun --render-smoke=vulkan` on a desktop session (or force X11/XWayland
 with `env -u WAYLAND_DISPLAY`), resize the window during the run to exercise
 swapchain recreation, and close/Esc to exit early. Headless CI can run
@@ -467,10 +483,11 @@ Vulkan runtime able to provide `VK_KHR_surface`/`VK_EXT_metal_surface` (for
 example MoltenVK); a missing loader/MoltenVK/surface returns structured
 `UNSUPPORTED` diagnostics, while the normal app remains on the raylib/OpenGL
 fallback. Normal app `--renderer=vulkan` stays a structured unsupported error
-until later UI migration. `test/render_window_test.c3` covers the platform
-helpers/errors, WSI selection/classification/readback conversion, `NULL_TEST`
-windowed lifecycle and API validation, OpenGL windowed rejection, and Vulkan
-offscreen rejection of window-surface calls.
+until later UI migration. `test/render_window_test.c3` covers platform
+helpers/errors and resize/scale event mapping, extension filtering,
+WSI/format/classification/readback conversion, synchronization-loss recreation
+state, `NULL_TEST` windowed lifecycle and API validation, OpenGL windowed
+rejection, and Vulkan offscreen rejection of window-surface calls.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
@@ -483,7 +500,8 @@ event/input/DPI normalization and production window replacement remain planned:
 - Initialize `std::gfx::init("Yun", { .init_vulkan = true })` for the Vulkan
   window path; the M1c adapter creates one `GfxWindow` with `create_window`,
   sets Escape as the exit key, and polls `std::gfx::poll(window)`. Close and Esc
-  map to the smoke close path; `get_size`/`get_size_in_pixels` feed
+  map to the smoke close path; `WINDOW_RESIZED`/`SCALE_UPDATED` map to event
+  state and a surface-changed callback; `get_size`/`get_size_in_pixels` feed
   `RenderSurfaceInfo` (pixel/logical dimensions and scale); resize/scale changes
   are re-applied through `render_configure_surface`.
 - Future slices normalize `GfxEvent`/`GfxKey`/`GfxMouseButton`/mouse motion/

@@ -45,10 +45,10 @@ fn void test_render_platform_surface_helpers_and_errors()
 	assert(!render_platform_query_surface((void*)1, null, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 
-	bool close = true;
-	assert(!render_platform_poll(null, &close, &error));
+	RenderPlatformEventState poll_state;
+	assert(!render_platform_poll(null, &poll_state, null, null, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
-	assert(!render_platform_poll((GfxWindow*)1, null, &error));
+	assert(!render_platform_poll((GfxWindow*)1, null, null, null, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 
 	uptr surface_handle = 1;
@@ -68,6 +68,7 @@ fn void test_render_platform_surface_helpers_and_errors()
 	GfxEvent event;
 	event.type = GfxEventType.WINDOW_CLOSE;
 	assert(render_platform_event_is_close(&event));
+	assert(!render_platform_event_is_surface_change(&event));
 	event.type = GfxEventType.KEY_PRESSED;
 	event.key.value = GfxKey.ESCAPE;
 	assert(render_platform_event_is_close(&event));
@@ -79,6 +80,17 @@ fn void test_render_platform_surface_helpers_and_errors()
 	event.type = GfxEventType.WINDOW_RESIZED;
 	assert(!render_platform_event_is_close(&event));
 	assert(!render_platform_event_is_close(null));
+	assert(render_platform_event_is_surface_change(&event));
+	assert(!render_platform_event_is_scale_change(&event));
+	event.type = GfxEventType.SCALE_UPDATED;
+	assert(render_platform_event_is_surface_change(&event));
+	assert(render_platform_event_is_scale_change(&event));
+	assert(!render_platform_event_is_close(&event));
+	event.type = GfxEventType.MOUSE_MOTION;
+	assert(!render_platform_event_is_surface_change(&event));
+	assert(!render_platform_event_is_scale_change(&event));
+	assert(!render_platform_event_is_surface_change(null));
+	assert(!render_platform_event_is_scale_change(null));
 }
 
 fn void test_render_vulkan_wsi_selection_helpers()
@@ -96,6 +108,79 @@ fn void test_render_vulkan_wsi_selection_helpers()
 	assert(render_vulkan_format_supports_window_readback(VkFormat.B8G8R8A8_UNORM));
 	assert(render_vulkan_format_supports_window_readback(VkFormat.R8G8B8A8_SRGB));
 	assert(!render_vulkan_format_supports_window_readback(VkFormat.R16G16B16A16_SFLOAT));
+	assert(!render_vulkan_format_supports_window_readback(VkFormat.UNDEFINED));
+
+	VkSurfaceFormatKHR[3] mixed_formats = {
+		{ .format = VkFormat.UNDEFINED, .colorSpace = VkColorSpaceKHR.SRGB_NONLINEAR },
+		{ .format = VkFormat.R16G16B16A16_SFLOAT, .colorSpace = VkColorSpaceKHR.SRGB_NONLINEAR },
+		{ .format = VkFormat.B8G8R8A8_UNORM, .colorSpace = VkColorSpaceKHR.SRGB_NONLINEAR },
+	};
+	index = 99;
+	assert(render_vulkan_select_surface_format(mixed_formats[0:3], &index));
+	assert(index == 2);
+	VkSurfaceFormatKHR[2] unsupported_formats = {
+		{ .format = VkFormat.UNDEFINED, .colorSpace = VkColorSpaceKHR.SRGB_NONLINEAR },
+		{ .format = VkFormat.R16G16B16A16_SFLOAT, .colorSpace = VkColorSpaceKHR.SRGB_NONLINEAR },
+	};
+	assert(!render_vulkan_select_surface_format(unsupported_formats[0:2], &index));
+
+	String[3] required_extensions = {
+		"VK_KHR_surface",
+		"VK_KHR_xlib_surface",
+		"VK_KHR_wayland_surface",
+	};
+	String[2] available_extensions = { "VK_KHR_surface", "VK_KHR_wayland_surface" };
+	String[8] filtered_extensions;
+	uint filtered_count = render_vulkan_filter_instance_extensions(
+		required_extensions[0:3],
+		available_extensions[0:2],
+		filtered_extensions[0:8]
+	);
+	assert(filtered_count == 2);
+	assert(filtered_extensions[0].compare_to("VK_KHR_surface") == 0);
+	assert(filtered_extensions[1].compare_to("VK_KHR_wayland_surface") == 0);
+	assert(render_vulkan_instance_extensions_valid(required_extensions[0:3], filtered_extensions[0:filtered_count]));
+	String[2] surface_only_available = { "VK_KHR_surface", "VK_OTHER_extension" };
+	filtered_count = render_vulkan_filter_instance_extensions(
+		required_extensions[0:3],
+		surface_only_available[0:2],
+		filtered_extensions[0:8]
+	);
+	assert(filtered_count == 1);
+	assert(!render_vulkan_instance_extensions_valid(required_extensions[0:3], filtered_extensions[0:filtered_count]));
+	filtered_count = render_vulkan_filter_instance_extensions(
+		required_extensions[0:3],
+		available_extensions[0:0],
+		filtered_extensions[0:8]
+	);
+	assert(filtered_count == 0);
+	assert(!render_vulkan_instance_extensions_valid(required_extensions[0:3], filtered_extensions[0:0]));
+	String[2] windows_required  = { "VK_KHR_surface", "VK_KHR_win32_surface" };
+	String[2] windows_available = { "VK_KHR_surface", "VK_KHR_win32_surface" };
+	filtered_count = render_vulkan_filter_instance_extensions(
+		windows_required[0:2],
+		windows_available[0:2],
+		filtered_extensions[0:8]
+	);
+	assert(filtered_count == 2);
+	assert(render_vulkan_instance_extensions_valid(windows_required[0:2], filtered_extensions[0:filtered_count]));
+	String[1] surface_only = { "VK_KHR_surface" };
+	assert(render_vulkan_instance_extensions_valid(surface_only[0:1], surface_only[0:1]));
+	assert(render_vulkan_filter_instance_extensions(
+		required_extensions[0:3],
+		available_extensions[0:2],
+		filtered_extensions[0:0]
+	) == 0);
+
+	VkExtensionProperties property = { };
+	String property_name           = "VK_KHR_surface";
+	for (usz i = 0; i < property_name.len; i++)
+	{
+		property.extensionName[i] = property_name[i];
+	}
+	property.extensionName[property_name.len] = 0;
+	assert(render_vulkan_extension_property_name(&property).compare_to(property_name) == 0);
+	assert(render_vulkan_extension_property_name(null).len == 0);
 
 	VkPresentModeKHR[3] modes = {
 		VkPresentModeKHR.IMMEDIATE,
@@ -237,6 +322,47 @@ fn void test_render_vulkan_wsi_selection_helpers()
 	assert(((int)srgb[1] & 0xFF) == 20);
 	assert(((int)srgb[2] & 0xFF) == 30);
 	assert(((int)srgb[3] & 0xFF) == 200);
+}
+
+fn void test_render_vulkan_window_sync_recovery_state()
+{
+	VulkanWindowState window = { };
+	RenderSurfaceInfo info = {
+		.width = 320,
+		.height = 240,
+		.logical_width = 320,
+		.logical_height = 240,
+		.scale = 1.0f,
+	};
+	assert(render_vulkan_window_needs_recreate(&window, &info));
+	window.swapchain_ready = true;
+	window.width = 320;
+	window.height = 240;
+	assert(!render_vulkan_window_needs_recreate(&window, &info));
+	info.width = 640;
+	info.height = 360;
+	assert(render_vulkan_window_needs_recreate(&window, &info));
+	info.width = 320;
+	info.height = 240;
+	window.recreate_pending = true;
+	assert(render_vulkan_window_needs_recreate(&window, &info));
+	window.recreate_pending = false;
+	window.sync_lost = true;
+	window.readback_frame_valid = true;
+	assert(render_vulkan_window_needs_recreate(&window, &info));
+	render_vulkan_window_mark_sync_lost(&window);
+	assert(window.sync_lost);
+	assert(window.recreate_pending);
+	assert(!window.readback_frame_valid);
+	assert(render_vulkan_window_needs_recreate(&window, &info));
+	window.sync_lost = false;
+	window.recreate_pending = false;
+	window.swapchain_ready = false;
+	assert(render_vulkan_window_needs_recreate(&window, &info));
+	assert(render_vulkan_window_needs_recreate(null, &info));
+	window.swapchain_ready = true;
+	assert(!render_vulkan_window_needs_recreate(&window, null));
+	render_vulkan_window_mark_sync_lost(null);
 }
 
 fn void test_render_null_windowed_surface_lifecycle()

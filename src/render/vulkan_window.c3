@@ -29,13 +29,41 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 		render_vulkan_cleanup(state);
 		return false;
 	}
+	VkExtensionProperties[64] extension_properties;
+	uint extension_property_count = 0;
+	if (!render_vulkan_query_instance_extensions(extension_properties[0:64], &extension_property_count, error))
+	{
+		render_vulkan_cleanup(state);
+		return false;
+	}
+	String[64] available_extensions;
+	for (uint i = 0; i < extension_property_count; i++)
+	{
+		available_extensions[i] = render_vulkan_extension_property_name(&extension_properties[i]);
+	}
+	String[8] filtered_extensions;
+	uint filtered_count = render_vulkan_filter_instance_extensions(
+		required,
+		available_extensions[0:extension_property_count],
+		filtered_extensions[0:8]
+	);
+	if (!render_vulkan_instance_extensions_valid(required, filtered_extensions[0:filtered_count]))
+	{
+		render_error_set(
+			error,
+			RenderErrorKind.UNSUPPORTED,
+			"required Vulkan window surface extensions are unavailable"
+		);
+		render_vulkan_cleanup(state);
+		return false;
+	}
 	VkResult instance_result;
 	@pool()
 	{
 		ZString[8] extension_names;
-		for (usz i = 0; i < required.len; i++)
+		for (uint i = 0; i < filtered_count; i++)
 		{
-			extension_names[i] = required[i].zstr_tcopy();
+			extension_names[i] = filtered_extensions[i].zstr_tcopy();
 		}
 		VkApplicationInfo application = {
 			.sType = VkStructureType.APPLICATION_INFO,
@@ -53,7 +81,7 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 			.pApplicationInfo = &application,
 			.enabledLayerCount = 0,
 			.ppEnabledLayerNames = null,
-			.enabledExtensionCount = (uint)required.len,
+			.enabledExtensionCount = filtered_count,
 			.ppEnabledExtensionNames = (ZString)&extension_names[0],
 		};
 		instance_result = g_vk.create_instance(&instance_info, null, &state.instance);
@@ -99,6 +127,7 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 	}
 	state.window.surface = (VkSurfaceKHR)surface_handle;
 	state.window.windowed = true;
+	state.window.platform_window = window;
 	uint device_count    = 0;
 	VkResult enum_result = g_vk.enumerate_physical_devices(state.instance, &device_count, null);
 	if (enum_result != VkResult.SUCCESS)
@@ -271,10 +300,22 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	if (!render_vulkan_window_apply_surface(state, surface_info, error))
+	if (surface_info.width > 0 && surface_info.height > 0)
 	{
-		render_vulkan_cleanup(state);
-		return false;
+		if (!render_vulkan_window_apply_surface(state, surface_info, error))
+		{
+			render_vulkan_cleanup(state);
+			return false;
+		}
+	}
+	else
+	{
+		state.window.width = 0;
+		state.window.height = 0;
+		state.window.logical_width = surface_info.logical_width;
+		state.window.logical_height = surface_info.logical_height;
+		state.window.scale = surface_info.scale > 0.0f ? surface_info.scale : 1.0f;
+		state.window.recreate_pending = true;
 	}
 	return true;
 }
@@ -323,6 +364,7 @@ fn void render_vulkan_window_cleanup(VulkanOffscreenState* state)
 		}
 		window.surface = (VkSurfaceKHR)0;
 	}
+	window.platform_window = null;
 	window.windowed = false;
 	vulkan_wsi_reset();
 }

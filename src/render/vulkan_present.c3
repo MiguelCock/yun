@@ -114,9 +114,29 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "Vulkan window backend is not initialized");
 		return false;
 	}
-	if (window.recreate_pending || !window.swapchain_ready)
+	RenderSurfaceInfo current;
+	if (render_vulkan_window_query_platform_surface(state, &current))
 	{
-		if (!render_vulkan_window_recreate_swapchain(state, error)) return false;
+		if (current.width <= 0 || current.height <= 0)
+		{
+			window.recreate_pending = true;
+			return true;
+		}
+		if (window.width != current.width || window.height != current.height)
+		{
+			window.width = current.width;
+			window.height = current.height;
+			window.recreate_pending = true;
+		}
+		window.logical_width = current.logical_width;
+		window.logical_height = current.logical_height;
+		window.scale = current.scale;
+	}
+	if (window.recreate_pending || window.sync_lost || !window.swapchain_ready)
+	{
+		VulkanWindowRecreateStatus status = render_vulkan_window_recreate_swapchain(state, error);
+		if (status == VulkanWindowRecreateStatus.DEFERRED) return true;
+		if (status == VulkanWindowRecreateStatus.FAILED) return false;
 	}
 	for (int attempt = 0; attempt < RENDER_VULKAN_PRESENT_MAX_ATTEMPTS; attempt++)
 	{
@@ -133,11 +153,14 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		if (acquire_status == VulkanSwapchainStatus.RECREATE_NOW)
 		{
 			window.out_of_date_count++;
-			if (!render_vulkan_window_recreate_swapchain(state, error)) return false;
+			VulkanWindowRecreateStatus status = render_vulkan_window_recreate_swapchain(state, error);
+			if (status == VulkanWindowRecreateStatus.DEFERRED) return true;
+			if (status == VulkanWindowRecreateStatus.FAILED) return false;
 			continue;
 		}
 		if (acquire_status == VulkanSwapchainStatus.DEVICE_LOST)
 		{
+			render_vulkan_window_mark_sync_lost(window);
 			render_error_set(
 				error,
 				RenderErrorKind.BACKEND_FAILURE,
@@ -147,6 +170,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		}
 		if (acquire_status == VulkanSwapchainStatus.SURFACE_LOST)
 		{
+			render_vulkan_window_mark_sync_lost(window);
 			render_error_set(
 				error,
 				RenderErrorKind.UNSUPPORTED,
@@ -156,6 +180,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		}
 		if (acquire_status == VulkanSwapchainStatus.FAILED)
 		{
+			render_vulkan_window_mark_sync_lost(window);
 			if (acquire == VkResult.TIMEOUT)
 			{
 				render_error_set(
@@ -174,6 +199,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		if (recreate_after) window.suboptimal_count++;
 		if (image_index >= window.image_count)
 		{
+			render_vulkan_window_mark_sync_lost(window);
 			render_error_set(
 				error,
 				RenderErrorKind.BACKEND_FAILURE,
@@ -202,6 +228,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		if (!render_vulkan_record_frame(state, &state.pending_commands, target, readback_ptr, &resources, error))
 		{
 			render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
+			render_vulkan_window_mark_sync_lost(window);
 			return false;
 		}
 		VkSemaphore[1] wait_semaphores      = { window.image_available };
@@ -221,6 +248,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		if (g_vk.queue_submit(state.queue, 1, &submit_info, (VkFence)0) != VkResult.SUCCESS)
 		{
 			render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
+			render_vulkan_window_mark_sync_lost(window);
 			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan window frame submission failed");
 			return false;
 		}
@@ -242,6 +270,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		{
 			(void)g_vk.device_wait_idle(state.device);
 			render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
+			render_vulkan_window_mark_sync_lost(window);
 			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan presentation queue idle wait failed");
 			return false;
 		}
@@ -263,22 +292,28 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		if (present_status == VulkanSwapchainStatus.RECREATE_NOW)
 		{
 			window.out_of_date_count++;
-			if (!render_vulkan_window_recreate_swapchain(state, error)) return false;
+			VulkanWindowRecreateStatus status = render_vulkan_window_recreate_swapchain(state, error);
+			if (status == VulkanWindowRecreateStatus.DEFERRED) return true;
+			if (status == VulkanWindowRecreateStatus.FAILED) return false;
 			continue;
 		}
 		if (present_status == VulkanSwapchainStatus.DEVICE_LOST)
 		{
+			render_vulkan_window_mark_sync_lost(window);
 			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan device was lost during presentation");
 			return false;
 		}
 		if (present_status == VulkanSwapchainStatus.SURFACE_LOST)
 		{
+			render_vulkan_window_mark_sync_lost(window);
 			render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan window surface was lost during presentation");
 			return false;
 		}
+		render_vulkan_window_mark_sync_lost(window);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan frame presentation failed");
 		return false;
 	}
+	render_vulkan_window_mark_sync_lost(window);
 	render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan swapchain remained out of date after retries");
 	return false;
 }

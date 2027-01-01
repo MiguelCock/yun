@@ -278,20 +278,24 @@ fn bool render_vulkan_format_supports_window_readback(VkFormat format)
 fn bool render_vulkan_select_surface_format(VkSurfaceFormatKHR[] formats, uint* out_index)
 {
 	if (formats.len == 0 || out_index == null) return false;
+	bool found     = false;
 	uint best      = 0;
-	int best_rank  = render_vulkan_surface_format_rank(formats[0].format);
-	int best_color = formats[0].colorSpace == VkColorSpaceKHR.SRGB_NONLINEAR ? 1 : 0;
-	for (usz i = 1; i < formats.len; i++)
+	int best_rank  = 0;
+	int best_color = 0;
+	for (usz i = 0; i < formats.len; i++)
 	{
-		int rank  = render_vulkan_surface_format_rank(formats[i].format);
+		int rank = render_vulkan_surface_format_rank(formats[i].format);
+		if (rank <= 0) continue;
 		int color = formats[i].colorSpace == VkColorSpaceKHR.SRGB_NONLINEAR ? 1 : 0;
-		if (rank > best_rank || (rank == best_rank && color > best_color))
+		if (!found || rank > best_rank || (rank == best_rank && color > best_color))
 		{
 			best = (uint)i;
 			best_rank = rank;
 			best_color = color;
+			found = true;
 		}
 	}
+	if (!found) return false;
 	*out_index = best;
 	return true;
 }
