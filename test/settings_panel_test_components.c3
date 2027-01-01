@@ -166,3 +166,45 @@ fn void test_settings_key_chip_surface_uses_shared_chip_style()
 	assert(ui::chip_fill(ui::ControlState.DISABLED, style)[0] == style.disabled[0]);
 	assert(ui::chip_fill(ui::ControlState.ERROR, style)[0] == style.error[0]);
 }
+
+fn void test_settings_dropdown_fractional_wheel_accumulates()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		Rect popup      = { .x = 100.0f, .y = 80.0f, .width = (float)ui::px(280), .height = 300.0f };
+		int count       = 12;
+		float row_h     = (float)ui::px(DROPDOWN_ROW_HEIGHT);
+		RLVector2 point = { 200.0f, 84.0f + row_h * 0.5f };
+		p.dropdown_selected = 0;
+		p.dropdown_scroll = 0;
+		p.dropdown_wheel_accum = 0.0f;
+		ui::interaction_reset();
+		ui::interaction_begin_frame(ui::interaction_input(point, 0.0));
+		assert(!p.dropdown_wheel(popup, count, point, -0.3f));
+		assert(!p.dropdown_wheel(popup, count, point, -0.3f));
+		assert(!p.dropdown_wheel(popup, count, point, -0.3f));
+		assert(p.dropdown_scroll == 0 && p.dropdown_selected == 0);
+		assert(p.dropdown_wheel(popup, count, point, -0.3f));
+		assert(p.dropdown_scroll == 3 && p.dropdown_selected == 3);
+		p.close_dropdown();
+		assert(p.dropdown_wheel_accum == 0.0f);
+
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		Panel q;
+		q.init(tmem);
+		defer q.destroy();
+		q.dropdown_wheel_accum = 0.5f;
+		q.show_page(settings::SettingPage.APPEARANCE);
+		q.open_theme_dropdown(&cfg);
+		assert(q.dropdown_open && q.dropdown_wheel_accum == 0.0f);
+		q.close();
+	};
+}

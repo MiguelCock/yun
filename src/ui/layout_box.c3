@@ -70,6 +70,7 @@ const int CLIP_DRAW_MAX = 8;
 
 Rect[CLIP_DRAW_MAX] g_clip_draw_rects;
 int g_clip_draw_count;
+int g_clip_draw_overflow;
 
 fn Rect clip_draw_intersect(Rect a, Rect b)
 {
@@ -92,7 +93,11 @@ fn void clip_draw_apply(Rect r)
 
 fn void clip_draw_push(Rect r)
 {
-	if (g_clip_draw_count >= CLIP_DRAW_MAX) return;
+	if (g_clip_draw_count >= CLIP_DRAW_MAX)
+	{
+		g_clip_draw_overflow++;
+		return;
+	}
 	Rect clip = r;
 	if (g_clip_draw_count > 0)
 	{
@@ -105,6 +110,11 @@ fn void clip_draw_push(Rect r)
 
 fn void clip_draw_pop()
 {
+	if (g_clip_draw_overflow > 0)
+	{
+		g_clip_draw_overflow--;
+		return;
+	}
 	if (g_clip_draw_count <= 0) return;
 	g_clip_draw_count--;
 	if (g_clip_draw_count > 0)
@@ -117,9 +127,16 @@ fn void clip_draw_pop()
 	}
 }
 
+fn void clip_draw_reset()
+{
+	if (g_clip_draw_count > 0 && rl::is_window_ready()) rl::end_scissor_mode();
+	g_clip_draw_count = 0;
+	g_clip_draw_overflow = 0;
+}
+
 fn int clip_draw_depth()
 {
-	return g_clip_draw_count;
+	return g_clip_draw_count + g_clip_draw_overflow;
 }
 
 fn Rect clip_draw_current()
@@ -172,37 +189,57 @@ fn String elide_text_mode(RLFont font, String text, float size, float max_width,
 		if (best >= text.len) return "";
 		return string::format(tmem, "...%s", text[best:text.len - best]);
 	}
-	usz head_end   = 0;
-	usz tail_start = text.len;
-	bool grew      = true;
-	while (grew)
+	float content_budget = max_width - ellipsis_width;
+	usz head_end         = 0;
+	usz tail_start       = text.len;
+	float head_w         = 0.0f;
+	float tail_w         = 0.0f;
+	while (true)
 	{
-		grew = false;
+		bool can_head     = false;
+		bool can_tail     = false;
+		usz next_head     = head_end;
+		float next_head_w = head_w;
+		usz next_tail     = tail_start;
+		float next_tail_w = tail_w;
 		if (head_end < tail_start)
 		{
-			usz next = next_utf8(text, head_end);
-			if (next <= tail_start && measure_text(
-				font,
-				text[0:next],
-				size
-			) + ellipsis_width + measure_text(font, text[tail_start:text.len - tail_start], size) <= max_width)
+			next_head = next_utf8(text, head_end);
+			next_head_w = measure_text(font, text[0:next_head], size);
+			can_head = next_head_w + tail_w <= content_budget;
+		}
+		if (tail_start > head_end)
+		{
+			next_tail = prev_utf8(text, tail_start);
+			if (next_tail >= head_end)
 			{
-				head_end = next;
-				grew = true;
+				next_tail_w = measure_text(font, text[next_tail:text.len - next_tail], size);
+				can_tail = head_w + next_tail_w <= content_budget;
 			}
 		}
-		if (head_end < tail_start)
+		if (!can_head && !can_tail) break;
+		if (can_head && can_tail)
 		{
-			usz start = prev_utf8(text, tail_start);
-			if (start >= head_end && measure_text(
-				font,
-				text[0:head_end],
-				size
-			) + ellipsis_width + measure_text(font, text[start:text.len - start], size) <= max_width)
+			if (head_w <= tail_w)
 			{
-				tail_start = start;
-				grew = true;
+				head_end = next_head;
+				head_w = next_head_w;
 			}
+			else
+			{
+				tail_start = next_tail;
+				tail_w = next_tail_w;
+			}
+		}
+		else if (can_head)
+		{
+			head_end = next_head;
+			head_w = next_head_w;
+		}
+		else
+		{
+			tail_start = next_tail;
+			tail_w = next_tail_w;
 		}
 	}
 	if (head_end == 0 && tail_start >= text.len) return "";

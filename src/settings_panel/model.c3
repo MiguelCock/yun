@@ -164,6 +164,7 @@ struct Panel
 	settings::SettingId dropdown_id;
 	int dropdown_selected;
 	int dropdown_scroll;
+	float dropdown_wheel_accum;
 	ui::WidgetId widget;
 	ui::InteractionScope focus_capture;
 	ui::InteractionScope dropdown_focus_capture;
@@ -272,6 +273,7 @@ fn void Panel.init(&self, Allocator allocator)
 	self.dropdown_id = settings::SettingId.APP_THEME;
 	self.dropdown_selected = 0;
 	self.dropdown_scroll = 0;
+	self.dropdown_wheel_accum = 0.0f;
 	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 1);
 	self.focus_capture = 0;
 	self.dropdown_focus_capture = 0;

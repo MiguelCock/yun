@@ -36,6 +36,7 @@ fn void AiPanel.prompt_clear(&self)
 	self.history_cursor = -1;
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
+	self.slash_wheel_accum = 0.0f;
 	self.slash_dismissed = false;
 	self.slash_dismissed_start = 0;
 	ai_str_clear(&self.history_draft, self.allocator);
@@ -51,6 +52,7 @@ fn void AiPanel.prompt_set(&self, String text)
 	self.history_cursor = -1;
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
+	self.slash_wheel_accum = 0.0f;
 	self.slash_dismissed = false;
 	self.slash_dismissed_start = 0;
 }
@@ -126,6 +128,7 @@ fn void AiPanel.prompt_replace_range(&self, usz start, usz end, String insertion
 	self.history_cursor = -1;
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
+	self.slash_wheel_accum = 0.0f;
 }
 
 fn void AiPanel.prompt_replace_selection(&self, String insertion)
@@ -160,6 +163,7 @@ fn void AiPanel.prompt_backspace(&self)
 	self.history_cursor = -1;
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
+	self.slash_wheel_accum = 0.0f;
 }
 
 fn void AiPanel.prompt_delete(&self)
@@ -185,6 +189,7 @@ fn void AiPanel.prompt_delete(&self)
 	self.history_cursor = -1;
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
+	self.slash_wheel_accum = 0.0f;
 }
 
 fn void AiPanel.prompt_move_left(&self, bool select)

@@ -207,7 +207,7 @@ fn bool ai_panel_handle_slash_mouse(App* app, AiPanelLayout* layout, RLVector2 m
 	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
-		ai_panel_slash_scroll_by(panel, count, wheel > 0.0f ? -1 : 1);
+		(void)ai_panel_slash_wheel(panel, popup, count, mouse, wheel);
 		return true;
 	}
 	ui::OverlayList list = ai_panel_slash_overlay_list(popup, count);

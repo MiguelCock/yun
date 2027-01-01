@@ -60,6 +60,7 @@ fn bool ai_panel_handle_chooser_key(App* app, double now)
 		{
 			panel.chooser_selected = 0;
 			panel.chooser_scroll = 0;
+			panel.chooser_wheel_accum = 0.0f;
 			ai_panel_drain_chars();
 			return true;
 		}
@@ -154,7 +155,7 @@ fn bool ai_panel_handle_chooser_mouse(App* app, AiPanelLayout* layout, RLVector2
 	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f && ui::pointer_in(popup, mouse) && count > 0)
 	{
-		ai_panel_chooser_move(app, wheel > 0.0f ? -1 : 1);
+		(void)ai_panel_chooser_wheel(panel, popup, kind, count, mouse, wheel);
 		return true;
 	}
 	if (ui::pointer_in(popup, mouse))

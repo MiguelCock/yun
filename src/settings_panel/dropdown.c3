@@ -116,6 +116,7 @@ fn Rect Panel.dropdown_row_rect(&self, Rect popup, int slot)
 fn void Panel.close_dropdown(&self)
 {
 	self.dropdown_open = false;
+	self.dropdown_wheel_accum = 0.0f;
 	if (self.dropdown_focus_capture == 0) return;
 	ui::InteractionScope top = ui::interaction_focus_scope();
 	if (top == 0)
@@ -191,6 +192,7 @@ fn void Panel.open_dropdown(&self, config::Config* config, int row_index)
 	int found      = dropdown_option_index(row.setting, options, current);
 	self.dropdown_selected = found >= 0 ? found : 0;
 	self.dropdown_scroll = 0;
+	self.dropdown_wheel_accum = 0.0f;
 	self.dropdown_clamp((int)options.len);
 	if (self.dropdown_focus_capture == 0)
 	{
@@ -222,6 +224,19 @@ fn void Panel.accept_dropdown(&self, config::Config* config, bool project_open, 
 	config.settings.set_string(id, value, layer);
 	self.persist_layer(config, layer, project_open, project_root);
 	self.close_dropdown();
+}
+
+fn bool Panel.dropdown_wheel(&self, Rect popup, int option_count, RLVector2 mouse, float wheel)
+{
+	if (wheel == 0.0f || option_count <= 0) return false;
+	ui::OverlayList list = self.dropdown_overlay_list(popup, option_count);
+	list.wheel_accum = self.dropdown_wheel_accum;
+	bool stepped = list.handle_wheel(mouse, wheel, 3);
+	self.dropdown_wheel_accum = list.wheel_accum;
+	if (!stepped) return false;
+	self.dropdown_selected = list.selected;
+	self.dropdown_scroll = list.scroll;
+	return true;
 }
 
 fn void Panel.update_dropdown(
@@ -295,10 +310,7 @@ fn void Panel.update_dropdown(
 	int hover       = -1;
 	if (wheel != 0.0f && ui::interaction_pointer_over(popup))
 	{
-		ui::OverlayList list = self.dropdown_overlay_list(popup, count);
-		list.scroll_by(-(int)wheel * 3);
-		self.dropdown_selected = list.selected;
-		self.dropdown_scroll = list.scroll;
+		(void)self.dropdown_wheel(popup, count, mouse, wheel);
 	}
 	ui::OverlayList list = self.dropdown_overlay_list(popup, count);
 	list.push_clip();

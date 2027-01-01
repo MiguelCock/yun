@@ -442,3 +442,39 @@ fn Rect ai_panel_slash_row_rect(Rect popup, int visible_index)
 	};
 	return list.row_rect(visible_index, ai_panel_pxf(2.0f));
 }
+
+fn bool ai_panel_chooser_wheel(
+	ai::AiPanel* panel,
+	Rect popup,
+	ai::AiPanelChooserKind kind,
+	int count,
+	Vec2 mouse,
+	float wheel
+)
+{
+	if (!panel || count <= 0 || wheel == 0.0f) return false;
+	ui::OverlayList list = ai_panel_chooser_overlay_list(popup, kind, count);
+	list.selected = panel.chooser_selected;
+	list.scroll = panel.chooser_scroll;
+	list.wheel_accum = panel.chooser_wheel_accum;
+	bool stepped = list.handle_wheel(mouse, wheel, 1);
+	panel.chooser_wheel_accum = list.wheel_accum;
+	if (!stepped) return false;
+	panel.chooser_selected = list.selected;
+	panel.chooser_scroll = list.scroll;
+	return true;
+}
+
+fn bool ai_panel_slash_wheel(ai::AiPanel* panel, Rect popup, int count, Vec2 mouse, float wheel)
+{
+	if (!panel || count <= 0 || wheel == 0.0f) return false;
+	ui::OverlayList list = ai_panel_slash_overlay_list(popup, count);
+	list.selected = panel.slash_selected;
+	list.scroll = panel.slash_scroll;
+	list.wheel_accum = panel.slash_wheel_accum;
+	bool stepped = list.handle_wheel(mouse, wheel, 1);
+	panel.slash_wheel_accum = list.wheel_accum;
+	if (!stepped) return false;
+	panel.slash_scroll = list.scroll;
+	return true;
+}

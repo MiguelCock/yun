@@ -75,6 +75,44 @@ fn void test_draw_clip_stack_intersects_and_restores()
 	assert(clip_draw_depth() == 0);
 }
 
+fn void test_draw_clip_overflow_and_reset_are_safe()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	assert(clip_draw_depth() == 0);
+	for (int i = 0; i < 11; i++)
+	{
+		clip_draw_push(
+			{
+				.x = (float)i,
+				.y = (float)i,
+				.width = 100.0f - (float)i,
+				.height = 100.0f - (float)i,
+			}
+		);
+	}
+	assert(clip_draw_depth() == 11);
+	Rect capped = clip_draw_current();
+	assert(capped.x == 7.0f && capped.width == 93.0f);
+	clip_draw_pop();
+	clip_draw_pop();
+	clip_draw_pop();
+	assert(clip_draw_depth() == 8);
+	assert(clip_draw_current().x == 7.0f);
+	for (int i = 0; i < 8; i++) clip_draw_pop();
+	assert(clip_draw_depth() == 0);
+	clip_draw_pop();
+	assert(clip_draw_depth() == 0);
+
+	clip_draw_push({ .x = 1.0f, .y = 2.0f, .width = 30.0f, .height = 40.0f });
+	clip_draw_push({ .x = 5.0f, .y = 6.0f, .width = 20.0f, .height = 10.0f });
+	assert(clip_draw_depth() == 2);
+	reset();
+	assert(clip_draw_depth() == 0);
+	Rect empty = clip_draw_current();
+	assert(empty.width == 0.0f && empty.height == 0.0f);
+}
+
 fn void test_text_elide_modes_and_utf8_boundaries()
 {
 	RLFont font = (RLFont) { };
@@ -109,6 +147,24 @@ fn void test_text_elide_modes_and_utf8_boundaries()
 	assert(middle_elided.len > 3);
 	assert(measure_text(metrics, middle_elided, 10.0f) <= width * 0.5f + 0.01f);
 	assert(elide_text(metrics, text, 10.0f, width * 0.5f).compare_to(end_elided) == 0);
+
+	float cw = measure_text(metrics, "a", 10.0f);
+	assert(cw == 10.0f);
+	assert(measure_text(metrics, "...", 10.0f) == 30.0f);
+	String utf8 = "a\xC3\xA9bcdefz";
+	assert(measure_text(metrics, utf8, 10.0f) == 80.0f);
+	String utf8_end = elide_text_mode(metrics, utf8, 10.0f, 65.0f, TextElideMode.END);
+	assert(utf8_end.compare_to("a\xC3\xA9b...") == 0);
+	String utf8_start = elide_text_mode(metrics, utf8, 10.0f, 65.0f, TextElideMode.START);
+	assert(utf8_start.compare_to("...efz") == 0);
+	String utf8_middle = elide_text_mode(metrics, utf8, 10.0f, 65.0f, TextElideMode.MIDDLE);
+	assert(utf8_middle.compare_to("a\xC3\xA9...z") == 0);
+	String mid2 = elide_text_mode(metrics, utf8, 10.0f, 50.0f, TextElideMode.MIDDLE);
+	assert(mid2.compare_to("a...z") == 0);
+	String end2 = elide_text_mode(metrics, utf8, 10.0f, 50.0f, TextElideMode.END);
+	assert(end2.compare_to("a\xC3\xA9...") == 0);
+	String start2 = elide_text_mode(metrics, utf8, 10.0f, 50.0f, TextElideMode.START);
+	assert(start2.compare_to("...fz") == 0);
 }
 
 fn void test_tooltip_anchor_geometry()

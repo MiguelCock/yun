@@ -246,6 +246,7 @@ fn void reset()
 	g_cursor_priority = -1;
 	g_animations = true;
 	clipboard_reset();
+	clip_draw_reset();
 	interaction_reset();
 }
 

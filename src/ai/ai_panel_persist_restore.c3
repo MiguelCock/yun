@@ -46,6 +46,7 @@ fn void AiPanel.clear_all_sessions(&self)
 	self.cancel_rename();
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
+	self.slash_wheel_accum = 0.0f;
 	self.slash_dismissed = false;
 	self.slash_dismissed_start = 0;
 	self.persist_dirty = false;

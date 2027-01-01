@@ -338,10 +338,13 @@ through generic widgets.
   scrollbar drawing.
 - `clip_draw_push`/`clip_draw_pop` maintain a bounded 8-entry nested scissor
   stack: each push intersects with the previous clip, reapplies the effective
-  rectangle, and pop restores the previous clip or ends the scissor; it guards
-  raylib scissor calls when no window exists for tests. `clip_draw_depth`/
-  `clip_draw_current` expose the stack for tests; settings, AI panel, and
-  component showcase use it for draw clipping.
+  rectangle, and pop restores the previous clip or ends the scissor; pushes
+  beyond 8 track overflow depth so paired pops stay balanced, and
+  `clip_draw_reset` (called by `ui::reset`/`test_support::reset_ui`) ends an
+  active scissor and clears the stack. It guards raylib scissor calls when no
+  window exists for tests. `clip_draw_depth` includes overflow and
+  `clip_draw_current` exposes the top stored clip for tests; settings, AI
+  panel, and component showcase use it for draw clipping.
 - `TextElideMode` and `elide_text_mode` implement UTF-8-safe end/start/middle
   elision; `ui::elide_text` delegates to the END path so all existing UI text
   elision uses the shared implementation. Tests use deterministic synthetic
@@ -356,9 +359,13 @@ through generic widgets.
 - `ControlState` covers `NORMAL`, `HOVER`, `PRESSED`, `FOCUSED`, `SELECTED`,
   `TOGGLED`, `DISABLED`, `DRAG`, `ERROR`, and `LOADING`; precedence is disabled >
   loading > error > drag > pressed > hover > selected > toggled > focused >
-  normal. Legacy `Control`/`ControlInput`/`ControlFlags` carry the flags, and
-  `ButtonStyle`/`ChipStyle`/`ListRowStyle`/`TextFieldStyle`/`MenuItemStyle`
-  resolve drag/error/loading colors/contrast from semantic theme tokens.
+  normal. Legacy `Control`/`ControlInput`/`ControlFlags` carry the flags.
+  `ButtonStyle`/`ChipStyle`/`ListRowStyle` provide drag/error/loading colors and
+  contrast-checked error/loading/selected text tokens; `TextFieldStyle` covers
+  background/border/focus/text/placeholder/caret/disabled rendering (no
+  drag/error/loading fields or states), and `MenuItemStyle` covers
+  normal/hover/pressed/selected/disabled/text/focus (no drag/error/loading
+  fields; its descriptor excludes those states).
 - `component_update(id, bounds, ComponentOptions)` is the shared interaction
   binding for controls: it registers an optional semantic target and focus
   order, records hover/press/click through `interaction_*`, consumes pointer
@@ -374,34 +381,37 @@ through generic widgets.
   `toggled`, and unsupported selected/disabled/drag/error/loading flags are
   cleared. Production palette rows call it with `LIST_ROW` and settings
   dropdown rows with `CHOOSER_ROW`.
-- `component_registry.c3` exposes accurate descriptors (`ComponentKind`,
-  `ComponentDescriptor`, `COMPONENT_DESCRIPTORS`, `component_descriptor`,
-  `component_kind_by_name`, `component_descriptor_count`) for `BUTTON`, `CHIP`,
-  `LIST_ROW`, `CHOOSER_ROW`, `MENU_ITEM`, `TEXT_FIELD`, `TOOLTIP`,
-  `SCROLL_AREA`, `EMPTY_STATE`, `LOADING_STATE`, and `ERROR_STATE`: name,
-  default layer, focusable/togglable/editable/scrollable capabilities, supported
-  state mask, and minimum height. Chooser rows are non-editable/non-focusable,
-  list rows do not advertise toggled, and menu items advertise only their
-  modeled rest/hover/pressed/focused/selected/disabled states. Tests check
-  completeness, uniqueness, lookup, and capability masking.
+- `component_registry.c3` exposes the compact descriptor policy table
+  (`ComponentKind`, `ComponentDescriptor`, `COMPONENT_DESCRIPTORS`,
+  `component_descriptor`) for the interactive control kinds `BUTTON`, `CHIP`,
+  `LIST_ROW`, `CHOOSER_ROW`, `MENU_ITEM`, and `TEXT_FIELD`: only fields
+  consumed by `component_update_for` are stored (`kind`, `focusable`,
+  `togglable`, supported state mask). Chooser rows are non-focusable and do not
+  advertise focus/drag; list rows do not advertise toggled; menu items advertise
+  only rest/hover/pressed/focused/selected/disabled; text fields advertise the
+  base states. Tests check descriptor policies and state-mask consistency.
 
 ### Shared components and surfaces
 
 | Module | Contract |
 | --- | --- |
 | `button.c3`, `chip.c3`, `list_row.c3`, `menu_item.c3` | Shared controls support hover/pressed/focused/selected/toggled/disabled/drag/error/loading where modeled, draw error borders and consistently contrast-checked loading/error/selected text, and accept an explicit `focused` flag. `control_focus_visible(state, focused)` draws rings whenever focused (or state FOCUSED) unless disabled, independent of state precedence; `button`/`chip`/`list_row` pass `Control.focused`. Menu items use `menu_item_state` precedence (disabled > pressed > hover > selected > focused > normal) and inset-aware row hit testing. |
-| `chooser.c3` | `OverlayList` shared overlay/dropdown/chooser row geometry, clamp/reveal, fractional-wheel accumulation (only consumes full notches), clip-aware hit testing, target registration, and scrollbar drawing. |
+| `chooser.c3` | `OverlayList` shared overlay/dropdown/chooser row geometry, clamp/reveal, fractional-wheel accumulation (only consumes full notches), clip-aware hit testing, target registration, and scrollbar drawing. `handle_wheel` is used by the settings dropdown (persisted `dropdown_wheel_accum`) and AI chooser/slash popups (`chooser_wheel_accum`/`slash_wheel_accum`), so fractional trackpad input accumulates across frames instead of truncating per frame. |
 | `text_field.c3` | Shared single-line text-field chrome, caret/scroll/clipping/placeholder rendering and disabled/focused states used by palette, settings, findbar, search, symbols, git branch rename, and AI tab rename; callers own text input, and no separate selection/edit/clipboard implementation is kept. |
 | `motion.c3`, `primitives.c3` | Reduced-motion-aware `loading_glyph_for`/`loading_glyph` used by the AI panel, plus existing `empty_state`/`empty_state_styled`/`loading_state` for empty/loading/error styling. |
 
-Error/loading/selected contrast tests loop every built-in theme and skin preset
-(`classic`, `paper`, `blueprint`, `terminal`) and assert error/selected/toggled
-text >= 4.5:1 and loading text >= 3.2:1 against its fill across the button,
-chip, list-row, menu-item, and text-field styles. Disabled text remains
-intentionally subdued. DPI/UI-scale tests check shared style padding/radius/
-spacing scaling; `component-states` is captured at the default theme/preset and
-100% UI scale, while existing `interaction-scale-125` and
-`interaction-menu-light` cover scale and light-theme interaction states.
+Contrast tests loop every built-in theme and all four skin presets
+(`classic`, `paper`, `blueprint`, `terminal`) and check actual style coverage:
+error/selected/toggled text >= 4.5:1 and loading text >= 3.2:1 against its fill
+for the button, chip, and list-row styles (including error-border tokens);
+menu-item selected text vs selected fill, menu text vs hover fill, and
+text-field text/caret vs background >= 4.5:1 plus placeholder vs background
+>= 3.2:1. Text fields and menu items do not claim drag/error/loading style
+states. Disabled text remains intentionally subdued. DPI/UI-scale tests check
+shared style padding/radius/spacing scaling; `component-states` is captured at
+the default theme/preset and 100% UI scale, while existing
+`interaction-scale-125` and `interaction-menu-light` cover scale and
+light-theme interaction states.
 
 Component drawing uses existing `src/ui/` primitives and raylib remains the
 compatibility renderer until #627 M3; no new direct raylib draw/input loops were
@@ -422,9 +432,10 @@ separately and are not part of #677's component migration.
   clipping use `OverlayList`, the nested draw-clip stack, and
   `component_update_for(ComponentKind.CHOOSER_ROW, ...)`; hit testing and
   drawing share the 3 px horizontal row inset. Pixel list scrolling uses
-  `scroll_clamp`/`scroll_reveal`/`scroll_by_wheel`; key-chip chrome uses
-  `chip_surface`. Keyboard navigation, focus capture, outside-click consumption,
-  and popup ordering are unchanged.
+  `scroll_clamp`/`scroll_reveal`/`scroll_by_wheel`; dropdown wheel input uses
+  `OverlayList.handle_wheel` with persisted fractional accumulation; key-chip
+  chrome uses `chip_surface`. Keyboard navigation, focus capture, outside-click
+  consumption, and popup ordering are unchanged.
 - Palette (`src/palette/{update,draw}.c3`): list bounds, row hit testing, row
   rects, semantic row targets, and target prefixes use `OverlayList`;
   update-phase row hover/press uses
@@ -438,9 +449,10 @@ separately and are not part of #677's component migration.
   selected disabled row draws disabled. Menu selection, disabled-row skipping,
   color swatches, and `menu.row.*` targets are unchanged.
 - AI panel popups (`src/app/ai_panel_{draw_geometry,chooser,slash,context_menu,view_popups,view_body,view_prompt,draw}.c3`):
-  chooser/slash runtime rows and scrollbar/hit testing use `OverlayList`;
-  context-menu rows use shared menu-item drawing/hit testing; scissor clips use
-  the nested `clip_draw_push/pop` stack; loading glyph uses
+  chooser/slash runtime rows, scrollbar/hit testing, and fractional wheel
+  accumulation use `OverlayList.handle_wheel` with persisted per-popup
+  accumulation; context-menu rows use shared menu-item drawing/hit testing;
+  scissor clips use the nested `clip_draw_push/pop` stack; loading glyph uses
   `loading_glyph_for`/`loading_glyph`; shared button/chip drawing handles
   header/send/stop/retry/chips. AI prompt/transcript rendering and input
   routing stay specialized.
@@ -461,18 +473,20 @@ targeting/hover/clip, settings transition, and a second palette row hover end
 to end.
 
 Component tests: `test/ui_components_layout_test.c3` (insets/content bounds,
-scroll helpers, nested clip intersection/depth, synthetic-metric START/MIDDLE/
-END elision width/UTF-8 checks, tooltip placement, loading glyph/reduced motion,
-DPI scaling), `test/ui_components_test.c3` (registry completeness/capabilities,
+scroll helpers, nested clip intersection/depth/overflow/reset, synthetic-metric
+START/MIDDLE/END elision with exact multibyte UTF-8 outputs and width checks,
+tooltip placement, loading glyph/reduced motion, DPI scaling),
+`test/ui_components_test.c3` (registry policy/state-mask consistency,
 `component_update_for` masking, extended state precedence, focus ring visibility
-helper, style contrast across all themes/presets, UI-scale style checks),
+helper, actual style contrast across all themes/presets, UI-scale style checks),
 `test/ui_components_interaction_test.c3` (component hover/press/click/keyboard/
 focus/drag/error/loading/clip/target flows, click-to-focus policy including
 non-focusable/disabled cases, buried focus-scope release, `OverlayList`
-geometry/fractional wheel/targets, menu item geometry/inset/state). Text-field
-selection/edit/clipboard helpers were removed after review because no
-production field used them; `text_field.c3` remains shared rendering/input
-chrome.
+geometry/fractional wheel/targets, menu item geometry/inset/state). Settings and
+AI component tests also cover fractional wheel accumulation through the
+production dropdown/chooser/slash paths. Text-field selection/edit/clipboard
+helpers were removed after review because no production field used them;
+`text_field.c3` remains shared rendering/input chrome.
 
 Visual state: `component-states` is appended at index 80 (81 states total)
 and draws the shared component showcase with semantic target

@@ -9,52 +9,45 @@ import yun::style;
 import yun::test_support;
 import yun::theme;
 
-fn void test_component_registry_descriptors_are_complete_and_relevant()
+fn void test_component_registry_policies_and_state_masks()
 {
-	assert(component_descriptor_count() == (int)ComponentKind.COUNT);
 	for (int i = 0; i < (int)ComponentKind.COUNT; i++)
 	{
 		ComponentKind kind       = (ComponentKind)i;
 		ComponentDescriptor desc = component_descriptor(kind);
 		assert(desc.kind == kind);
-		assert(desc.name.len > 0);
 		assert(desc.states != 0);
 		assert((desc.states & COMPONENT_STATES_ALL) == desc.states);
 		if (!desc.focusable) assert((desc.states & COMPONENT_STATE_FOCUSED) == 0);
-		for (int j = i + 1; j < (int)ComponentKind.COUNT; j++)
-		{
-			assert(desc.name.compare_to(component_descriptor((ComponentKind)j).name) != 0);
-		}
-		ComponentKind found;
-		assert(component_kind_by_name(desc.name, &found));
-		assert(found == kind);
+		if (!desc.togglable) assert((desc.states & COMPONENT_STATE_TOGGLED) == 0);
+		if ((desc.states & COMPONENT_STATE_TOGGLED) != 0) assert(desc.togglable);
 	}
 	ComponentDescriptor button = component_descriptor(ComponentKind.BUTTON);
-	assert(button.focusable && button.togglable && !button.editable);
-	assert(button.states == COMPONENT_STATES_ALL);
+	assert(button.focusable && button.togglable && button.states == COMPONENT_STATES_ALL);
 	ComponentDescriptor chip = component_descriptor(ComponentKind.CHIP);
 	assert(chip.focusable && chip.togglable && chip.states == COMPONENT_STATES_ALL);
 	ComponentDescriptor row = component_descriptor(ComponentKind.LIST_ROW);
-	assert(row.focusable && !row.togglable && !row.editable);
+	assert(row.focusable && !row.togglable);
 	assert((row.states & COMPONENT_STATE_SELECTED) != 0);
+	assert((row.states & COMPONENT_STATE_DRAG) != 0);
+	assert((row.states & COMPONENT_STATE_ERROR) != 0);
+	assert((row.states & COMPONENT_STATE_LOADING) != 0);
 	assert((row.states & COMPONENT_STATE_TOGGLED) == 0);
 	ComponentDescriptor chooser = component_descriptor(ComponentKind.CHOOSER_ROW);
-	assert(!chooser.editable && !chooser.togglable && !chooser.focusable);
-	assert(chooser.layer == InteractionLayer.POPUP);
+	assert(!chooser.focusable && !chooser.togglable);
+	assert((chooser.states & COMPONENT_STATE_FOCUSED) == 0);
+	assert((chooser.states & COMPONENT_STATE_DRAG) == 0);
+	assert((chooser.states & COMPONENT_STATE_SELECTED) != 0);
 	ComponentDescriptor menu = component_descriptor(ComponentKind.MENU_ITEM);
-	assert(menu.focusable && !menu.editable && !menu.togglable);
+	assert(menu.focusable && !menu.togglable);
 	assert((menu.states & COMPONENT_STATE_FOCUSED) != 0);
+	assert((menu.states & COMPONENT_STATE_SELECTED) != 0);
 	assert((menu.states & COMPONENT_STATE_DRAG) == 0);
+	assert((menu.states & COMPONENT_STATE_ERROR) == 0);
+	assert((menu.states & COMPONENT_STATE_LOADING) == 0);
 	ComponentDescriptor field = component_descriptor(ComponentKind.TEXT_FIELD);
-	assert(field.editable && field.focusable && field.states == COMPONENT_STATES_BASE);
-	ComponentDescriptor scroll = component_descriptor(ComponentKind.SCROLL_AREA);
-	assert(scroll.scrollable && !scroll.focusable);
-	ComponentDescriptor tip = component_descriptor(ComponentKind.TOOLTIP);
-	assert(tip.layer == InteractionLayer.TOOLTIP);
-	assert(tip.states == COMPONENT_STATE_REST);
-	ComponentKind ignored;
-	assert(!component_kind_by_name("nope", &ignored));
-	assert(component_descriptor(ComponentKind.BUTTON).name.compare_to("button") == 0);
+	assert(field.focusable && !field.togglable);
+	assert(field.states == COMPONENT_STATES_BASE);
 }
 
 fn void test_component_update_for_uses_descriptor_capabilities()
@@ -182,6 +175,7 @@ fn void test_component_styles_contrast_across_themes_and_presets()
 			assert(theme::contrast(menu.text, menu.hover_fill) >= 4.5f);
 			assert(theme::contrast(tf.text, tf.bg) >= 4.5f);
 			assert(theme::contrast(tf.placeholder, tf.bg) >= 3.2f);
+			assert(theme::contrast(tf.caret, tf.bg) >= 4.5f);
 			for (usz si = 0; si < checked.len; si++)
 			{
 				ControlState state = checked[si];

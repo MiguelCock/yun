@@ -198,11 +198,13 @@ struct AiPanel
 	int chooser_session_index;
 	int chooser_selected;
 	int chooser_scroll;
+	float chooser_wheel_accum;
 	float chooser_x;
 	float chooser_y;
 	String chooser_filter;
 	int slash_selected;
 	int slash_scroll;
+	float slash_wheel_accum;
 	bool slash_dismissed;
 	usz slash_dismissed_start;
 	bool persist_dirty;

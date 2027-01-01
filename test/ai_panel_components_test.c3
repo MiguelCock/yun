@@ -181,3 +181,44 @@ fn void test_ai_panel_loading_glyph_uses_shared_motion_helper()
 	assert(ai_panel_loading_glyph(0.4, false).compare_to("-") == 0);
 	assert(ai_panel_loading_glyph(2.0, false).compare_to("|") == 0);
 }
+
+fn void test_ai_panel_fractional_wheel_uses_overlay_list()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	ai::AiPanel panel;
+	panel.init(tmem);
+	defer panel.destroy();
+	Rect popup = { .x = 100.0f, .y = 80.0f, .width = 220.0f, .height = 260.0f };
+	int count  = 12;
+	Vec2 chooser_point = {
+		popup.x + popup.width * 0.5f,
+		popup.y + ai_panel_pxf(20.0f) + ai_panel_pxf(24.0f) + ai_panel_pxf(15.0f),
+	};
+	panel.chooser_selected = 0;
+	panel.chooser_scroll = 0;
+	panel.chooser_wheel_accum = 0.0f;
+	assert(!ai_panel_chooser_wheel(&panel, popup, AiPanelChooserKind.ACP_MODEL, count, chooser_point, -0.3f));
+	assert(!ai_panel_chooser_wheel(&panel, popup, AiPanelChooserKind.ACP_MODEL, count, chooser_point, -0.3f));
+	assert(!ai_panel_chooser_wheel(&panel, popup, AiPanelChooserKind.ACP_MODEL, count, chooser_point, -0.3f));
+	assert(panel.chooser_scroll == 0);
+	assert(ai_panel_chooser_wheel(&panel, popup, AiPanelChooserKind.ACP_MODEL, count, chooser_point, -0.3f));
+	assert(panel.chooser_scroll == 1 && panel.chooser_selected == 1);
+	panel.chooser_wheel_accum = 0.5f;
+	panel.close_popups();
+	assert(panel.chooser_wheel_accum == 0.0f);
+
+	Vec2 slash_point = {
+		popup.x + popup.width * 0.5f,
+		popup.y + ai_panel_pxf(2.0f) + ai_panel_pxf(32.0f) * 0.5f,
+	};
+	panel.slash_selected = 0;
+	panel.slash_scroll = 0;
+	panel.slash_wheel_accum = 0.0f;
+	assert(!ai_panel_slash_wheel(&panel, popup, count, slash_point, -0.3f));
+	assert(!ai_panel_slash_wheel(&panel, popup, count, slash_point, -0.3f));
+	assert(!ai_panel_slash_wheel(&panel, popup, count, slash_point, -0.3f));
+	assert(panel.slash_scroll == 0 && panel.slash_selected == 0);
+	assert(ai_panel_slash_wheel(&panel, popup, count, slash_point, -0.3f));
+	assert(panel.slash_scroll == 1 && panel.slash_selected == 0);
+}
