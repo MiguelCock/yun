@@ -75,6 +75,10 @@ struct Panel
 	String pending_history_path;
 	bool leave_requested;
 	bool focus_requested;
+	ui::InteractionScope focus_capture;
+	ui::InteractionScope branch_focus_capture;
+	ui::InteractionScope error_focus_capture;
+	ui::InteractionScope confirm_focus_capture;
 }
 
 fn void Panel.init(&self, Allocator allocator)
@@ -118,10 +122,59 @@ fn void Panel.init(&self, Allocator allocator)
 	self.pending_history_path = "";
 	self.leave_requested = false;
 	self.focus_requested = false;
+	self.focus_capture = 0;
+	self.branch_focus_capture = 0;
+	self.error_focus_capture = 0;
+	self.confirm_focus_capture = 0;
+}
+
+fn void Panel.release_focus_scopes(&self)
+{
+	git_release_focus_scope(&self.confirm_focus_capture);
+	git_release_focus_scope(&self.branch_focus_capture);
+	git_release_focus_scope(&self.error_focus_capture);
+	git_release_focus_scope(&self.focus_capture);
+}
+
+fn void Panel.open_error_modal(&self)
+{
+	self.error_open = true;
+	if (self.error_focus_capture == 0) self.error_focus_capture = ui::interaction_focus_capture_overlay();
+}
+
+fn void Panel.close_error_modal(&self)
+{
+	self.error_open = false;
+	git_release_focus_scope(&self.error_focus_capture);
+}
+
+fn void Panel.open_confirm_modal(&self)
+{
+	self.confirm_open = true;
+	if (self.confirm_focus_capture == 0)
+	{
+		self.confirm_focus_capture = ui::interaction_focus_capture_overlay();
+	}
+}
+
+fn void Panel.close_confirm_modal(&self)
+{
+	self.confirm_open = false;
+	git_release_focus_scope(&self.confirm_focus_capture);
+}
+
+fn void Panel.close_branch_modal(&self)
+{
+	self.branch_open = false;
+	self.branch_create = false;
+	git_release_focus_scope(&self.branch_focus_capture);
 }
 
 fn void Panel.destroy(&self)
 {
+	self.close();
+	self.release_focus_scopes();
+	self.unregister_targets();
 	self.rows.free();
 	if (self.pending_open.len > 0) self.pending_open.free(self.allocator);
 	if (self.pending_resolve_rel.len > 0) self.pending_resolve_rel.free(self.allocator);
@@ -135,6 +188,7 @@ fn void Panel.open(&self)
 	self.visible = true;
 	self.focus_requested = true;
 	self.leave_requested = false;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
 fn void Panel.close(&self)
@@ -145,6 +199,9 @@ fn void Panel.close(&self)
 	self.confirm_open = false;
 	self.branch_open = false;
 	self.branch_create = false;
+	self.error_open = false;
+	self.release_focus_scopes();
+	self.unregister_targets();
 }
 
 fn bool row_is_file(PanelRowKind kind)

@@ -15,6 +15,10 @@ import yun::ui;
 fn Rect Connections.panel_rect(&self)
 {
 	Rect content = topbar::content_rect();
+	if (content.width <= 0.0f || content.height <= 0.0f)
+	{
+		content = topbar::content_rect_for(topbar::position(), 1280.0f, 720.0f);
+	}
 	float margin = ui::pxf(PANEL_MARGIN);
 	float width  = ui::pxf(PANEL_WIDTH);
 	return {
@@ -27,7 +31,7 @@ fn Rect Connections.panel_rect(&self)
 
 fn bool Connections.contains_screen(&self, RLVector2 screen)
 {
-	return self.open && ui::pointer_in(self.panel_rect(), screen);
+	return self.open && ui::pointer_in(self.content_panel_rect(), screen);
 }
 
 fn void group_member_push(List{ConnectionRow}* groups, Allocator allocator, ConnectionMember member, String title)

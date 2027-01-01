@@ -11,7 +11,8 @@ const float EXPLORER_WIDTH         = 260.0f;
 const float EXPLORER_HEADER_HEIGHT = 32.0f;
 const float EXPLORER_ROW_HEIGHT    = 24.0f;
 const float EXPLORER_INDENT        = 12.0f;
-const double EXPLORER_DOUBLE_CLICK = 0.35;
+const uint EXPLORER_DOCK_BASE      = 300000;
+const uint EXPLORER_ROW_BASE       = 310000;
 
 enum ExplorerRowKind : int
 {
@@ -35,7 +36,6 @@ struct Explorer
 	bool focused;
 	int scroll;
 	int selected_row;
-	int hover_row;
 	List{ExplorerRow} rows;
 	String root;
 	bool built;
@@ -44,10 +44,24 @@ struct Explorer
 	int built_folders;
 	int built_cards;
 	uint built_collapsed_sig;
-	double last_click;
-	int last_click_row;
 	int synced_selected;
 	int synced_cluster;
+	ui::InteractionScope focus_capture;
+}
+
+fn ui::WidgetId explorer_panel_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.DOCK, EXPLORER_DOCK_BASE);
+}
+
+fn ui::WidgetId explorer_list_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.DOCK, EXPLORER_DOCK_BASE + 1);
+}
+
+fn ui::WidgetId explorer_row_widget(int row)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.DOCK, EXPLORER_ROW_BASE + (uint)row);
 }
 
 fn void Explorer.init(&self, Allocator allocator)
@@ -57,7 +71,6 @@ fn void Explorer.init(&self, Allocator allocator)
 	self.focused = false;
 	self.scroll = 0;
 	self.selected_row = -1;
-	self.hover_row = -1;
 	self.rows.init(allocator);
 	self.root = "";
 	self.built = false;
@@ -66,14 +79,24 @@ fn void Explorer.init(&self, Allocator allocator)
 	self.built_folders = -1;
 	self.built_cards = -1;
 	self.built_collapsed_sig = 0;
-	self.last_click = -10.0;
-	self.last_click_row = -1;
 	self.synced_selected = -2;
 	self.synced_cluster = -2;
+	self.focus_capture = 0;
+}
+
+fn void Explorer.release_focus_targets(&self)
+{
+	if (self.focus_capture != 0)
+	{
+		ui::interaction_focus_release(self.focus_capture);
+		self.focus_capture = 0;
+	}
+	ui::interaction_unregister_target_prefix("explorer");
 }
 
 fn void Explorer.destroy(&self)
 {
+	self.release_focus_targets();
 	self.rows.free();
 	if (self.root.len > 0) self.root.free(self.allocator);
 	self.root = "";
@@ -231,9 +254,19 @@ fn void Explorer.ensure_rows(&self, project::Project* project)
 	self.sync_from_project(project);
 }
 
-fn float Explorer.width(&self)
+fn Rect explorer_content_rect()
 {
 	Rect content = topbar::content_rect();
+	if (content.width <= 0.0f || content.height <= 0.0f)
+	{
+		content = topbar::content_rect_for(topbar::position(), 1280.0f, 720.0f);
+	}
+	return content;
+}
+
+fn float Explorer.width(&self)
+{
+	Rect content = explorer_content_rect();
 	float w      = ui::pxf(EXPLORER_WIDTH);
 	float limit  = content.width * 0.45f;
 	return w < limit ? w : limit;
@@ -241,13 +274,28 @@ fn float Explorer.width(&self)
 
 fn Rect Explorer.panel_rect(&self)
 {
-	Rect content = topbar::content_rect();
+	Rect content = explorer_content_rect();
 	return { .x = content.x, .y = content.y, .width = self.width(), .height = content.height };
 }
 
 fn bool Explorer.contains_screen(&self, RLVector2 point)
 {
 	return self.open && ui::pointer_in(self.panel_rect(), point);
+}
+
+fn void Explorer.register_targets(&self, project::Project* project)
+{
+	ui::interaction_unregister_target_prefix("explorer");
+	if (!self.open) return;
+	ui::ScrollList list = self.list_for(project);
+	ui::interaction_register_target(explorer_panel_widget(), "explorer", self.panel_rect());
+	ui::interaction_register_target(explorer_list_widget(), "explorer.list", list.bounds);
+	int visible = list.visible_rows();
+	int last    = math::min(list.scroll + visible, (int)self.rows.len());
+	for (int i = list.scroll; i < last; i++)
+	{
+		ui::interaction_register_target_indexed(explorer_row_widget(i), "explorer.row.", i, list.row_rect(i));
+	}
 }
 
 fn ui::ScrollList Explorer.list_for(&self, project::Project* project)

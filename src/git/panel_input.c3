@@ -25,7 +25,7 @@ fn void Panel.handle_branch_key(&self, State* git, Canvas* canvas, double now)
 		}
 		else
 		{
-			self.branch_open = false;
+			self.close_branch_modal();
 		}
 		return;
 	}
@@ -238,7 +238,7 @@ fn void Panel.handle_confirm_key(&self, State* git, double now)
 {
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE) || input::key_pressed(rl::RLKeyboardKey.N))
 	{
-		self.confirm_open = false;
+		self.close_confirm_modal();
 		self.confirm_row = -1;
 		return;
 	}
