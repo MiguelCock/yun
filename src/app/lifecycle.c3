@@ -240,20 +240,25 @@ fn bool render_startup(String[] args)
 }
 fn int render_smoke_main(String[] args)
 {
-	bool requested = false;
+	int mode = 0;
 	for (usz i = 1; i < args.len; i++)
 	{
 		String arg = args[i];
 		if (arg.compare_to("--render-smoke=offscreen") == 0)
 		{
-			requested = true;
+			mode = 1;
+		}
+		else if (arg.compare_to("--render-smoke=vulkan") == 0)
+		{
+			mode = 2;
 		}
 		else if (arg.starts_with("--render-smoke"))
 		{
-			io::printn("render smoke: error: expected --render-smoke=offscreen");
+			io::printn("render smoke: error: expected --render-smoke=offscreen or --render-smoke=vulkan");
 			return 1;
 		}
 	}
-	if (!requested) return -1;
-	return render::render_smoke_offscreen_main();
+	if (mode == 0) return -1;
+	if (mode == 1) return render::render_smoke_offscreen_main();
+	return render::render_smoke_windowed_main();
 }

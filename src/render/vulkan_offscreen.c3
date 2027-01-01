@@ -9,7 +9,15 @@ fn bool render_vulkan_begin_frame(void* ctx, RenderColor clear, RenderError* err
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	render_error_clear(error);
-	if (!state.target_configured)
+	if (state.window.windowed)
+	{
+		if (!state.window.swapchain_ready)
+		{
+			render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan window swapchain is not configured");
+			return false;
+		}
+	}
+	else if (!state.target_configured)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan offscreen target is not configured");
 		return false;
@@ -28,7 +36,7 @@ fn bool render_vulkan_submit(void* ctx, RenderDrawList* list, RenderError* error
 	render_error_clear(error);
 	if (state.frame_submitted)
 	{
-		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan offscreen slice supports one draw list per frame");
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan backend supports one draw list per frame");
 		return false;
 	}
 	for (sz i = 0; i < list.commands.len(); i++)
@@ -43,7 +51,9 @@ fn bool render_vulkan_end_frame(void* ctx, RenderError* error)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	render_error_clear(error);
-	bool ok = render_vulkan_render_frame(state, &state.pending_commands, error);
+	bool ok = state.window.windowed
+		? render_vulkan_window_end_frame(state, error)
+		: render_vulkan_render_frame(state, &state.pending_commands, error);
 	state.pending_commands.clear();
 	state.in_frame = false;
 	if (!ok) return false;
@@ -62,6 +72,10 @@ fn bool render_vulkan_readback(
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	render_error_clear(error);
+	if (state.window.windowed)
+	{
+		return render_vulkan_window_readback(state, format, allocator, out_pixels, error);
+	}
 	if (format != RenderPixelFormat.RGBA8)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan readback only supports RGBA8");
