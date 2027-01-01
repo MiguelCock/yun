@@ -123,6 +123,8 @@ struct Search
 	double restart_at;
 	String root;
 	bool consumed;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
 }
 
 fn void Search.init_pool(&self)
@@ -175,6 +177,8 @@ fn void Search.init(&self, Allocator allocator)
 	self.restart_at = 0.0;
 	self.root = "";
 	self.consumed = false;
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, SEARCH_PANEL_WIDGET);
+	self.focus_capture = 0;
 	self.cancel.store(false);
 	self.results = null;
 	self.pool_ready = false;
@@ -201,6 +205,7 @@ fn void Search.clear_results(&self)
 
 fn void Search.destroy(&self)
 {
+	if (self.open || self.focus_capture != 0) self.close();
 	if (self.pool_ready)
 	{
 		self.pool.destroy();
@@ -240,6 +245,13 @@ fn String Search.relative(&self, String path)
 	return text::path_relative_under(self.root, path);
 }
 
+fn void Search.release_focus(&self)
+{
+	if (self.focus_capture == 0) return;
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
+}
+
 fn void Search.show(&self)
 {
 	self.open = true;
@@ -257,6 +269,11 @@ fn void Search.show(&self)
 	self.hold.stop();
 	self.cancel_run();
 	self.clear_results();
+	self.release_focus();
+	if (self.focus_capture == 0)
+	{
+		self.focus_capture = ui::interaction_focus_capture_overlay();
+	}
 }
 
 fn void Search.show_replace(&self)
@@ -276,6 +293,8 @@ fn void Search.close(&self)
 	self.cancel_run();
 	self.hold.stop();
 	self.open = false;
+	ui::interaction_unregister_target_prefix("search");
+	self.release_focus();
 }
 
 fn void Search.cancel_run(&self)

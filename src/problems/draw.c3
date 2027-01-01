@@ -3,7 +3,6 @@ module yun::problems;
 import raylib6::rl;
 import std::math;
 import yun::icons;
-import yun::input;
 import yun::lsp;
 import yun::theme;
 import yun::ui;
@@ -95,15 +94,12 @@ fn void Problems.draw(&self, RLFont font)
 		return;
 	}
 
-	float row_h  = (float)ROW_HEIGHT * s;
-	int max_rows = (int)((panel.y + panel.height - list_y) / row_h) + 1;
-	if (max_rows < 1) max_rows = 1;
-	int shown = (int)self.rows.len() - self.scroll;
-	if (shown > max_rows) shown = max_rows;
-	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)panel.width - 4, (int)((float)shown * row_h));
-	RLVector2 mouse        = input::mouse_position();
-	int hover_row          = self.row_at(mouse);
-	bool pressed           = input::mouse_button_down(rl::RLMouseButton.LEFT);
+	float row_h      = (float)ROW_HEIGHT * s;
+	int max_rows     = self.max_visible_rows();
+	Rect list_bounds = self.list_bounds();
+	list_bounds.y = list_y;
+	rl::begin_scissor_mode((int)list_bounds.x, (int)list_bounds.y, (int)list_bounds.width, (int)list_bounds.height);
+	bool mouse_down        = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	ui::ListRowStyle style = ui::list_row_style();
 	ui::ScrollList list = {
 		.bounds = {
@@ -140,18 +136,15 @@ fn void Problems.draw(&self, RLFont font)
 			continue;
 		}
 
+		bool hovered           = ui::interaction_is_hovered(self.row_widget(index));
 		ui::ControlState state = index == self.selected
 			? ui::ControlState.SELECTED
 			: ui::control_state_from(
 				{
-					.hovered = index == hover_row,
-					.pressed = index == hover_row && pressed,
+					.hovered = hovered,
+					.pressed = hovered && mouse_down,
 				}
 			);
-		if (index == hover_row && ui::pointer_in(panel, mouse))
-		{
-			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-		}
 		ui::list_row_draw(font, row_rect, "", "", 16.0f * ts, state, style);
 		ProblemEntry* entry = self.entry_at(row.entry);
 		if (!entry) continue;
