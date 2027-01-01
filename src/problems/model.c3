@@ -123,17 +123,8 @@ fn void Problems.show(&self)
 fn void Problems.release_focus(&self)
 {
 	if (self.focus_capture == 0) return;
-	ui::InteractionScope top = ui::interaction_focus_scope();
-	if (top == 0)
-	{
-		self.focus_capture = 0;
-		return;
-	}
-	if (top == self.focus_capture)
-	{
-		ui::interaction_focus_release(self.focus_capture);
-		self.focus_capture = 0;
-	}
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
 }
 
 fn void Problems.destroy(&self)
@@ -148,6 +139,7 @@ fn void Problems.close(&self)
 {
 	self.open = false;
 	self.hold.stop();
+	ui::interaction_unregister_target_prefix("problems");
 	self.release_focus();
 }
 
@@ -176,7 +168,7 @@ fn int Problems.selected_entry(&self)
 fn void Problems.clamp_scroll(&self)
 {
 	ui::ScrollList list = {
-		.bounds = { .height = (float)MAX_VISIBLE_ROWS },
+		.bounds = { .height = (float)self.max_visible_rows() + 0.001f },
 		.row_height = 1.0f,
 		.row_count = (int)self.rows.len(),
 		.scroll = self.scroll,

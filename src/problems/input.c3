@@ -55,12 +55,12 @@ fn int Problems.update(&self, keymap::Keymap* keymap, double now)
 	if (keymap.pressed((int)commands::CommandId.LIST_PAGE_DOWN, commands::CTX_PROBLEMS))
 	{
 		self.consumed = true;
-		self.move_selection(MAX_VISIBLE_ROWS);
+		self.move_selection(self.max_visible_rows());
 	}
 	if (keymap.pressed((int)commands::CommandId.LIST_PAGE_UP, commands::CTX_PROBLEMS))
 	{
 		self.consumed = true;
-		self.move_selection(-MAX_VISIBLE_ROWS);
+		self.move_selection(-self.max_visible_rows());
 	}
 	if (keymap.pressed((int)commands::CommandId.LIST_ACCEPT, commands::CTX_PROBLEMS))
 	{
@@ -74,6 +74,7 @@ fn int Problems.update(&self, keymap::Keymap* keymap, double now)
 		}
 	}
 
+	self.register_targets();
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;
 	Rect panel      = self.panel_rect();
@@ -92,7 +93,7 @@ fn int Problems.update(&self, keymap::Keymap* keymap, double now)
 	}
 
 	bool scrolled = false;
-	if (ui::interaction_point_in_rect(self.list_bounds(), mouse))
+	if (ui::interaction_point_in_rect(self.list_bounds(), mouse) && ui::interaction_point_in_clip(mouse))
 	{
 		int notches = (int)ui::interaction_wheel_move();
 		if (notches != 0)
@@ -102,6 +103,7 @@ fn int Problems.update(&self, keymap::Keymap* keymap, double now)
 			self.scroll = list.scroll;
 			self.consumed = true;
 			scrolled = true;
+			self.register_targets();
 		}
 	}
 

@@ -105,3 +105,19 @@ fn Rect Symbols.list_bounds(&self)
 {
 	return self.list_scroll().bounds;
 }
+
+fn void Symbols.register_targets(&self)
+{
+	ui::interaction_unregister_target_prefix("symbols");
+	ui::interaction_register_target(self.widget, "symbols", self.panel_rect());
+	ui::interaction_register_target(self.field_widget(), "symbols.field", self.field_rect());
+	ui::ScrollList list = self.list_scroll();
+	ui::interaction_register_target(self.widget, "symbols.list", list.bounds);
+	int visible = list.visible_rows();
+	for (int slot = 0; slot < visible; slot++)
+	{
+		int index = self.scroll + slot;
+		if (index >= (int)self.matches.len()) break;
+		ui::interaction_register_target_indexed(self.row_widget(index), "symbols.row.", index, list.row_rect(index));
+	}
+}

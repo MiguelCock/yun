@@ -2,8 +2,10 @@ module yun;
 
 import raylib6::rl;
 import std::io;
+import std::math::vector;
 import yun::input;
 import yun::project;
+import yun::ui;
 
 extern fn void* glfw_get_current_context() @cname("glfwGetCurrentContext");
 extern fn void glfw_set_time(double time) @cname("glfwSetTime");
@@ -99,6 +101,28 @@ fn bool input_script_execute_command(App* app, project::Project* project, InputS
 				return false;
 			}
 			return true;
+		case MOUSE_MOVE_WIDGET:
+			{
+				Vec2 center;
+				if (!ui::interaction_target_center(cmd.name, &center))
+				{
+					@pool()
+					{
+						input_script_fail_line(
+							app,
+							cmd.line,
+							string::format(tmem, "unknown widget target '%s'", cmd.name)
+						);
+					};
+					return false;
+				}
+				if (!g_input_script.state.move_mouse(center[0], center[1]))
+				{
+					input_script_fail_line(app, cmd.line, "invalid mouse position");
+					return false;
+				}
+				return true;
+			}
 		case MOUSE_DOWN:
 		case MOUSE_UP:
 			if (!g_input_script.state.set_mouse_button(cmd.button, cmd.kind == MOUSE_DOWN))
@@ -134,6 +158,12 @@ fn bool input_script_execute_command(App* app, project::Project* project, InputS
 				}
 				return true;
 			}
+		case CLIPBOARD_SET:
+			input::clipboard_set(cmd.text);
+			return true;
+		case CLIPBOARD_CLEAR:
+			input::clipboard_clear();
+			return true;
 		case SNAPSHOT:
 			if (!input_script_write_snapshot(app, project, cmd)) return false;
 			g_input_script.snapshot_index++;
@@ -145,6 +175,7 @@ fn bool input_script_execute_command(App* app, project::Project* project, InputS
 		case ASSERT_OVERLAY:
 		case ASSERT_THEME:
 		case ASSERT_CONTENT:
+		case ASSERT_CLIPBOARD:
 			return input_script_run_assert(app, project, cmd);
 		case WAIT:
 			g_input_script.wait_remaining = cmd.count;

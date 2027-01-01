@@ -1,0 +1,67 @@
+# Deterministic surface target scenario: findbar, search, symbols, problems.
+# Uses test/input/find_replace_fixture directly (playback suppresses workspace writes):
+#   env HOME=/tmp/yun-surface-home XDG_CONFIG_HOME=/tmp/yun-surface-config \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun test/input/find_replace_fixture \
+#       --input-script=test/input/surface_targets.input --input-script-out=/tmp/yun-surface-out
+wait 5
+assert mode move
+assert selected 0
+key press enter
+wait 2
+assert mode edit
+key press ctrl+f
+wait 3
+assert state findbar_open on
+mouse move widget findbar.query
+wait 1
+assert state hovered_widget findbar.query
+mouse click widget findbar.replace
+wait 1
+assert state find_replace_field on
+mouse click widget findbar.query
+wait 1
+assert state find_replace_field off
+type "hell"
+wait 2
+assert state find_query hell
+assert state find_total 3
+mouse move widget findbar.word
+wait 1
+assert state hovered_widget findbar.word
+mouse click widget findbar.word
+wait 2
+assert state find_total 0
+key press esc
+wait 1
+assert state findbar_open off
+key press ctrl+shift+f
+wait 2
+assert overlay search on
+mouse move widget search.query
+wait 1
+assert state hovered_widget search.query
+mouse click widget search.case
+wait 1
+assert overlay search on
+key press esc
+wait 1
+assert overlay search off
+key press ctrl+shift+o
+wait 3
+assert overlay symbols on
+mouse move widget symbols.field
+wait 1
+assert state hovered_widget symbols.field
+key press esc
+wait 1
+assert overlay symbols off
+key press ctrl+shift+m
+wait 2
+assert overlay problems on
+mouse move widget problems
+wait 1
+assert overlay problems on
+key press esc
+wait 1
+assert overlay problems off
+quit

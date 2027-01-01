@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math::geometry;
 import yun::commands;
 import yun::editor;
+import yun::input;
 import yun::skin;
 import yun::theme;
 import yun::ui;
@@ -37,8 +38,8 @@ fn void ConsolePanel.draw(
 	if (!self.visible) return;
 	Rect panel      = self.rect();
 	Rect header     = self.header_rect();
-	RLVector2 mouse = rl::get_mouse_position();
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse = input::mouse_position();
+	bool mouse_down = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	Rect output     = self.output_rect();
 	Rect input      = self.input_rect();
 

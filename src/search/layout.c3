@@ -164,10 +164,68 @@ fn int Search.entry_count(&self)
 	return count;
 }
 
+fn void Search.register_targets(&self)
+{
+	ui::interaction_unregister_target_prefix("search");
+	Rect panel = self.panel_rect();
+	ui::interaction_register_target(self.widget, "search", panel);
+	ui::interaction_register_target(self.query_widget(), "search.query", self.query_rect());
+	if (self.replace_open) ui::interaction_register_target(
+		self.replace_widget(),
+		"search.replace",
+		self.replace_rect()
+	);
+	Rect case_rect;
+	Rect word_rect;
+	self.chip_rects(&case_rect, &word_rect);
+	ui::interaction_register_target(self.case_widget(), "search.case", case_rect);
+	ui::interaction_register_target(self.word_widget(), "search.word", word_rect);
+	Rect list = self.list_bounds();
+	ui::interaction_register_target(self.widget, "search.list", list);
+	float s        = ui::scale();
+	float row_h    = 20.0f * s;
+	float header_h = 22.0f * s;
+	float y        = list.y;
+	float bottom   = list.y + list.height;
+	int ordinal    = 0;
+	int flat       = 0;
+	for (sz g = 0; g < self.groups.len(); g++)
+	{
+		if (ordinal >= self.scroll)
+		{
+			y += header_h;
+			if (y >= bottom) return;
+		}
+		ordinal++;
+		for (sz m = 0; m < self.groups[g].matches.len(); m++)
+		{
+			if (ordinal >= self.scroll)
+			{
+				if (y >= bottom) return;
+				Rect row_rect = { .x = list.x, .y = y, .width = list.width, .height = row_h };
+				ui::interaction_register_target_indexed(self.row_widget(flat), "search.row.", flat, row_rect);
+				y += row_h;
+			}
+			ordinal++;
+			flat++;
+		}
+	}
+}
+
+fn ui::ScrollList Search.entry_scroll(&self)
+{
+	return {
+		.bounds = self.list_bounds(),
+		.row_height = 20.0f * ui::scale(),
+		.row_count = self.entry_count(),
+		.scroll = self.scroll,
+	};
+}
+
 fn int Search.max_scroll(&self)
 {
-	int count = self.entry_count();
-	return count > 0 ? count - 1 : 0;
+	ui::ScrollList list = self.entry_scroll();
+	return list.max_scroll();
 }
 
 fn void Search.chip_rects(&self, Rect* case_rect, Rect* word_rect)

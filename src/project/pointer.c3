@@ -33,6 +33,34 @@ fn ui::WidgetId project_editor_widget(int index)
 	return ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, PROJECT_EDITOR_WIDGET_BASE + (uint)index);
 }
 
+fn RLMouseCursor cursor_for_handle(int handle)
+{
+	if (handle == 0 || handle == 4) return rl::RLMouseCursor.RESIZE_NWSE;
+	if (handle == 2 || handle == 6) return rl::RLMouseCursor.RESIZE_NESW;
+	if (handle == 1 || handle == 5) return rl::RLMouseCursor.RESIZE_NS;
+	if (handle == 3 || handle == 7) return rl::RLMouseCursor.RESIZE_EW;
+	return rl::RLMouseCursor.DEFAULT;
+}
+
+fn void Project.pointer_press_card(&self, int card_hit, Canvas* canvas)
+{
+	if (card_hit < 0 || card_hit >= (int)self.cards.len()) return;
+	Rect screen = ui::interaction_world_rect_to_screen(self.cards[card_hit].effective_rect(), canvas.camera);
+	if (ui::interaction_press(project_card_widget(card_hit), screen))
+	{
+		ui::interaction_focus_set(project_card_widget(card_hit));
+	}
+}
+
+fn void Project.register_pointer_target(&self, Canvas* canvas)
+{
+	ui::interaction_unregister_target_prefix("canvas.card.");
+	int index = self.drag_card ? self.drag_index : self.hover_card;
+	if (index < 0 || index >= (int)self.cards.len()) return;
+	Rect screen = ui::interaction_world_rect_to_screen(self.cards[index].effective_rect(), canvas.camera);
+	ui::interaction_register_target_indexed(project_card_widget(index), "canvas.card.", index, screen);
+}
+
 fn bool is_double_click(double now, RLVector2 pos, double last_time, RLVector2 last_pos)
 {
 	double delta = now - last_time;

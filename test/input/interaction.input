@@ -1,0 +1,66 @@
+# Deterministic interaction harness scenario: semantic widget targeting,
+# interaction/state assertions, deterministic clipboard, and selection capture.
+# Uses test/input/find_replace_fixture directly (playback suppresses workspace writes):
+#   env HOME=/tmp/yun-interaction-home XDG_CONFIG_HOME=/tmp/yun-interaction-config \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun test/input/find_replace_fixture \
+#       --input-script=test/input/interaction.input --input-script-out=/tmp/yun-interaction-out
+wait 5
+assert mode move
+assert selected 0
+assert state pointer_consumed off
+assert state clipboard_empty on
+key press ctrl+shift+p
+wait 2
+assert overlay palette on
+assert state focus_scope on
+assert state focused_widget palette.field
+mouse move widget palette.field
+wait 2
+assert state focused_widget palette.field
+mouse down left
+wait 1
+assert state pointer_consumed on
+assert state pressed_widget palette.field
+assert state press_origin_widget palette.field
+assert state focused_widget palette.field
+assert state layer_depth 1
+mouse up left
+wait 1
+assert state pointer_consumed off
+type "settings"
+wait 2
+mouse move widget palette.row.0
+wait 2
+assert state pointer_valid on
+assert state hovered_widget palette.row.0
+assert state clip_active on
+assert state layer_depth 1
+assert state pointer_consumed off
+mouse click widget palette.row.0
+wait 3
+assert overlay palette off
+assert overlay settings on
+assert state focus_scope on
+assert state pointer_consumed off
+key press esc
+wait 2
+assert overlay settings off
+assert state focus_scope off
+clipboard set "yun clipboard"
+assert clipboard "yun clipboard"
+assert state clipboard_empty off
+clipboard clear
+assert clipboard ""
+assert state clipboard_empty on
+key press enter
+wait 2
+assert mode edit
+key press ctrl+a
+wait 1
+assert state selection_start 0
+assert state selection_text "# hello\n\nhello again\n\nhello once more\n"
+key press ctrl+c
+wait 1
+assert clipboard "# hello\n\nhello again\n\nhello once more\n"
+snapshot selection-clipboard
+quit

@@ -2,6 +2,7 @@ module yun::topbar;
 
 import raylib6::rl;
 import std::math;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -382,8 +383,8 @@ fn void TopBar.draw_horizontal_status(
 		self.counter_hit = layout.counts;
 
 		ui::ButtonStyle style = topbar_button_style();
-		RLVector2 mouse       = rl::get_mouse_position();
-		bool mouse_down       = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+		RLVector2 mouse       = input::mouse_position();
+		bool mouse_down       = input::mouse_button_down(rl::RLMouseButton.LEFT);
 		draw_zoom_controls(
 			layout.zoom_out,
 			layout.zoom_pct,
@@ -431,8 +432,8 @@ fn void TopBar.draw_vertical_status(
 {
 	VerticalGeometry geometry = vertical_geometry_for(bar);
 	float text_size           = geometry.text_size;
-	RLVector2 mouse           = rl::get_mouse_position();
-	bool mouse_down           = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse           = input::mouse_position();
+	bool mouse_down           = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::ButtonStyle style     = topbar_button_style();
 	@pool()
 	{

@@ -112,7 +112,8 @@ fn void Project.update(
 	if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT) && !blocked && !fold_gutter_clicked)
 	{
 		completion::completion_close();
-		int card_hit        = self.hit_test(world);
+		int card_hit = self.hit_test(world);
+		if (card_hit >= 0) self.pointer_press_card(card_hit, canvas);
 		bool modifier_click = !self.editing && (shift_down() || ctrl_down());
 		if (card_hit >= 0 && modifier_click)
 		{
@@ -485,15 +486,8 @@ fn void Project.update(
 
 	self.refresh_sleep(expand_rect(visible_world_rect(canvas.camera), DRAW_CULL_MARGIN), canvas.camera.zoom);
 	self.poll_external(rl::get_time());
+	if (self.drag_card || self.drag_cluster || self.resizing || self.selecting) ui::interaction_consume_pointer();
 	self.handle_keyboard(keymap, suppress_input, metrics, out_changed);
 	if (!self.content_bounds_valid) self.ensure_folder_bounds();
-}
-
-fn RLMouseCursor cursor_for_handle(int handle)
-{
-	if (handle == 0 || handle == 4) return rl::RLMouseCursor.RESIZE_NWSE;
-	if (handle == 2 || handle == 6) return rl::RLMouseCursor.RESIZE_NESW;
-	if (handle == 1 || handle == 5) return rl::RLMouseCursor.RESIZE_NS;
-	if (handle == 3 || handle == 7) return rl::RLMouseCursor.RESIZE_EW;
-	return rl::RLMouseCursor.DEFAULT;
+	self.register_pointer_target(canvas);
 }

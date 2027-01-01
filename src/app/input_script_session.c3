@@ -122,6 +122,8 @@ fn void input_script_begin(App* app, project::Project* project)
 	g_input_script.state.reset();
 	g_input_script.previous.reset();
 	g_input_script.bridge_mouse_set = false;
+	input::clipboard_reset();
+	input::clipboard_mock_set(true);
 	input::virtual_activate(false);
 	bool ok = true;
 	@pool()

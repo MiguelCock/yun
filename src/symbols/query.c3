@@ -68,17 +68,8 @@ fn void Symbols.ensure_index(&self, project::Project* project)
 fn void Symbols.release_focus(&self)
 {
 	if (self.focus_capture == 0) return;
-	ui::InteractionScope top = ui::interaction_focus_scope();
-	if (top == 0)
-	{
-		self.focus_capture = 0;
-		return;
-	}
-	if (top == self.focus_capture)
-	{
-		ui::interaction_focus_release(self.focus_capture);
-		self.focus_capture = 0;
-	}
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
 }
 
 fn void Symbols.show(&self, project::Project* project)
@@ -110,6 +101,7 @@ fn void Symbols.close(&self)
 {
 	self.open = false;
 	self.hold.stop();
+	ui::interaction_unregister_target_prefix("symbols");
 	self.release_focus();
 }
 

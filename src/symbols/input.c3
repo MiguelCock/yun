@@ -90,10 +90,10 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
+		String clip = input::clipboard_view();
+		if (clip.len > 0)
 		{
-			if (ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view()) > 0)
+			if (ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip) > 0)
 			{
 				self.dirty = true;
 			}
@@ -122,6 +122,7 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 		refiltered = true;
 	}
 	if (navigated || refiltered) self.ensure_visible(self.visible_rows());
+	self.register_targets();
 
 	if (!ui::interaction_pointer_valid()) return target;
 	if (ui::interaction_pointer_consumed()) return target;
@@ -130,7 +131,7 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 	ui::ScrollList list = self.list_scroll();
 	Rect bounds         = list.bounds;
 	bool scrolled       = false;
-	if (ui::interaction_point_in_rect(bounds, mouse))
+	if (ui::interaction_point_in_rect(bounds, mouse) && ui::interaction_point_in_clip(mouse))
 	{
 		int notches = (int)ui::interaction_wheel_move();
 		if (notches != 0)
@@ -139,6 +140,7 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 			self.scroll = list.scroll;
 			self.consumed = true;
 			scrolled = true;
+			self.register_targets();
 		}
 	}
 

@@ -9,6 +9,7 @@ import yun::commands;
 import yun::editor;
 import yun::findbar;
 import yun::hover;
+import yun::input;
 import yun::keymap;
 import yun::lsp;
 import yun::project;
@@ -331,7 +332,7 @@ fn HoverInfo compute_hover(project::Project* project, canvas::Canvas* canvas, ed
 		card.buffer.line_count(),
 		project.editor_bottom_reserve(project.focused, metrics, project.editing)
 	);
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	RLVector2 world = canvas.screen_to_world(mouse);
 	bool over_text  = world[0] >= text.x && world[0] <= text.x + text.width && world[1] >= text.y
 		&& world[1] <= text.y + text.height;

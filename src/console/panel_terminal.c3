@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math::geometry;
 import yun::commands;
 import yun::editor;
+import yun::input;
 import yun::keymap;
 import yun::ui;
 
@@ -103,7 +104,7 @@ fn String terminal_key_sequence(ConsoleTerminal* terminal, rl::RLKeyboardKey key
 
 fn void ConsolePanel.paste_terminal(&self, Console* console)
 {
-	String clip = rl::get_clipboard_text().str_view();
+	String clip = input::clipboard_view();
 	if (clip.len == 0) return;
 	if (console.terminal.bracketed_paste)
 	{

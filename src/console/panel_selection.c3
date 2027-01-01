@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::core::dstring;
 import std::math::geometry;
 import yun::editor;
+import yun::input;
 import yun::ui;
 
 fn usz console_offset_at_x(String text, float x, float char_width)
@@ -312,7 +313,7 @@ fn void ConsolePanel.copy_selection_or_all(&self, Console* console)
 		String selected = self.selection_text(console, tmem);
 		if (selected.len > 0)
 		{
-			rl::set_clipboard_text(selected.zstr_tcopy());
+			input::clipboard_set(selected);
 			return;
 		}
 	};
@@ -326,7 +327,7 @@ fn void ConsolePanel.copy_output(&self, Console* console)
 		@pool()
 		{
 			String text = console.terminal.copy_all_text(tmem);
-			rl::set_clipboard_text(text.zstr_tcopy());
+			input::clipboard_set(text);
 		};
 		return;
 	}
@@ -338,6 +339,6 @@ fn void ConsolePanel.copy_output(&self, Console* console)
 		out.append_string(line.text);
 		out.append_char('\n');
 	}
-	rl::set_clipboard_text(out.zstr_view());
+	input::clipboard_set(out.str_view());
 	out.free();
 }

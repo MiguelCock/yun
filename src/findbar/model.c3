@@ -68,17 +68,8 @@ fn ui::WidgetId FindBar.case_widget(&self)
 fn void FindBar.release_focus(&self)
 {
 	if (self.focus_capture == 0) return;
-	ui::InteractionScope top = ui::interaction_focus_scope();
-	if (top == 0)
-	{
-		self.focus_capture = 0;
-		return;
-	}
-	if (top == self.focus_capture)
-	{
-		ui::interaction_focus_release(self.focus_capture);
-		self.focus_capture = 0;
-	}
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
 }
 
 fn void FindBar.init(&self, Allocator allocator)
@@ -161,6 +152,7 @@ fn void FindBar.close(&self)
 	self.starts.clear();
 	self.total = 0;
 	self.current = 0;
+	ui::interaction_unregister_target_prefix("findbar");
 	self.release_focus();
 }
 

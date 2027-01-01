@@ -248,17 +248,8 @@ fn String Search.relative(&self, String path)
 fn void Search.release_focus(&self)
 {
 	if (self.focus_capture == 0) return;
-	ui::InteractionScope top = ui::interaction_focus_scope();
-	if (top == 0)
-	{
-		self.focus_capture = 0;
-		return;
-	}
-	if (top == self.focus_capture)
-	{
-		ui::interaction_focus_release(self.focus_capture);
-		self.focus_capture = 0;
-	}
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
 }
 
 fn void Search.show(&self)
@@ -302,6 +293,7 @@ fn void Search.close(&self)
 	self.cancel_run();
 	self.hold.stop();
 	self.open = false;
+	ui::interaction_unregister_target_prefix("search");
 	self.release_focus();
 }
 

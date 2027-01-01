@@ -279,6 +279,11 @@ fn void test_project_pointer_uses_interaction_context_and_capture()
 		p.update(&canvas, null, false, metrics, false, null);
 		assert(p.selected == 0 && p.drag_card);
 		assert(ui::interaction_pointer_captured_by(project_card_widget(0)));
+		assert(ui::interaction_press_origin() == project_card_widget(0));
+		assert(ui::interaction_focused() == project_card_widget(0));
+		assert(ui::interaction_hovered() == project_card_widget(0));
+		assert(ui::interaction_pointer_consumed());
+		assert(ui::interaction_widget_name(project_card_widget(0)).compare_to("canvas.card.0") == 0);
 
 		ui::InteractionInput move_in = ui::interaction_input({ 170.0f, 140.0f }, 3.0);
 		move_in.delta = { 20.0f, 30.0f };

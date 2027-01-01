@@ -72,6 +72,13 @@ fn bool input_script_assert_matches(Allocator allocator, VisualSnapshot* snap, I
 				return false;
 			}
 			return true;
+		case ASSERT_CLIPBOARD:
+			if (snap.clipboard.compare_to(cmd.text) != 0)
+			{
+				*error = string::format(allocator, "clipboard expected '%s', got '%s'", cmd.text, snap.clipboard);
+				return false;
+			}
+			return true;
 		case ASSERT_STATE:
 			return input_script_assert_state(allocator, snap, cmd, error);
 		default:

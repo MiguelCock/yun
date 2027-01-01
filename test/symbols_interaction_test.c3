@@ -3,6 +3,7 @@ module yun::symbols @test;
 import raylib6::rl;
 import std::collections::list;
 import std::math::geometry;
+import std::math::vector;
 import yun::config;
 import yun::input;
 import yun::keymap;
@@ -83,6 +84,11 @@ fn void test_symbols_layers_focus_outside_click_and_parked_pointer()
 		assert(!s.consumed);
 		assert(ui::interaction_hovered() == 0);
 		assert(!ui::interaction_pointer_consumed());
+		Rect target_bounds;
+		assert(ui::interaction_target_rect("symbols", &target_bounds));
+		assert(ui::interaction_target_rect("symbols.field", &target_bounds));
+		assert(ui::interaction_target_rect("symbols.list", &target_bounds));
+		assert(!ui::interaction_target_rect("symbols.row.0", &target_bounds));
 
 		symbols_add_symbols(&s, "a.c3", 3);
 		ui::ScrollList list = s.list_scroll();
@@ -94,6 +100,9 @@ fn void test_symbols_layers_focus_outside_click_and_parked_pointer()
 		assert(ui::interaction_is_hovered(s.row_widget(0)));
 		assert(ui::cursor_requested() == rl::RLMouseCursor.POINTING_HAND);
 		assert(!s.consumed);
+		Rect row_target;
+		assert(ui::interaction_target_rect("symbols.row.0", &row_target));
+		assert(row_target.x == row0.x && row_target.y == row0.y && row_target.height == row0.height);
 
 		ui::interaction_begin_frame(symbols_press_at(point[0], point[1], 3.0));
 		SymbolTarget target = s.update(&km, &p, 3.0);
@@ -125,11 +134,27 @@ fn void test_symbols_layers_focus_outside_click_and_parked_pointer()
 		assert(extra != 0);
 		s.close();
 		assert(!s.open);
-		assert(s.focus_capture != 0);
-		assert(ui::interaction_focus_scope() == extra);
-		ui::interaction_focus_release(extra);
-		s.close();
 		assert(s.focus_capture == 0);
+		assert(ui::interaction_focus_scope() == extra);
+		assert(ui::interaction_focused() == 0);
+		ui::interaction_focus_release(extra);
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
+		assert(!ui::interaction_target_rect("symbols", &target_bounds));
+		assert(!ui::interaction_target_rect("symbols.row.0", &target_bounds));
+
+		ui::interaction_focus_set(prior);
+		Symbols r;
+		r.init(mem);
+		r.auto_scan = true;
+		r.show(&p);
+		ui::WidgetId buried = ui::interaction_focus_capture_overlay();
+		assert(buried != 0);
+		r.destroy();
+		assert(ui::interaction_focus_scope() == buried);
+		assert(ui::interaction_focused() == 0);
+		ui::interaction_focus_release(buried);
+		assert(ui::interaction_focus_scope() == 0);
 		assert(ui::interaction_focused() == prior);
 	};
 }
@@ -199,11 +224,27 @@ fn void test_symbols_scrolled_clipped_rows_wheel_field_and_text()
 		assert(s.scroll == 5);
 		assert(s.consumed);
 		assert(ui::interaction_is_hovered(s.row_widget(5)));
+		assert(ui::interaction_is_pressed(s.row_widget(5)));
+		Rect row_target;
+		assert(ui::interaction_target_rect("symbols.row.5", &row_target));
+		assert(row_target.y == row.y);
+		assert(ui::interaction_widget_name(s.row_widget(5)).compare_to("symbols.row.5") == 0);
+		assert(ui::interaction_widget_name(s.field_widget()).compare_to("symbols.field") == 0);
 
 		s.scroll = 0;
 		s.selected = 0;
-		Rect first                       = s.list_scroll().row_rect(0);
-		RLVector2 slot0                  = { first.x + 12.0f, first.y + first.height * 0.5f };
+		Rect first                         = s.list_scroll().row_rect(0);
+		RLVector2 slot0                    = { first.x + 12.0f, first.y + first.height * 0.5f };
+		ui::InteractionInput clipped_wheel = ui::interaction_input(slot0, 4.5);
+		clipped_wheel.wheel_y = -1.0f;
+		ui::interaction_begin_frame(clipped_wheel);
+		ui::interaction_push_clip(
+			{ .x = list.bounds.x, .y = list.bounds.y, .width = 4.0f, .height = list.bounds.height }
+		);
+		s.update(&km, &p, 4.5);
+		assert(s.scroll == 0);
+		assert(!s.consumed);
+		ui::interaction_pop_clip();
 		ui::InteractionInput wheel_click = symbols_press_at(slot0[0], slot0[1], 5.0);
 		wheel_click.wheel_y = -1.0f;
 		ui::interaction_begin_frame(wheel_click);
@@ -216,8 +257,18 @@ fn void test_symbols_scrolled_clipped_rows_wheel_field_and_text()
 		assert(ui::cursor_requested() == rl::RLMouseCursor.POINTING_HAND);
 		assert(s.consumed);
 		assert(ui::interaction_pointer_consumed());
+		Rect wheel_target;
+		assert(ui::interaction_target_rect("symbols.row.3", &wheel_target));
+		assert(wheel_target.y == first.y);
+		Rect stale_target;
+		assert(!ui::interaction_target_rect("symbols.row.19", &stale_target));
 
 		s.matches.clear();
+		s.query[0] = 'z';
+		s.query[1] = 0;
+		s.query_len = 1;
+		s.dirty = true;
+		s.selected = 0;
 		int before = s.selected;
 		ui::interaction_begin_frame(symbols_press_at(slot0[0], slot0[1], 6.0));
 		target = s.update(&km, &p, 6.0);
@@ -225,7 +276,12 @@ fn void test_symbols_scrolled_clipped_rows_wheel_field_and_text()
 		assert(s.selected == before);
 		assert(s.open);
 		assert(s.consumed);
+		assert(s.matches.len() == 0);
+		assert(!ui::interaction_target_rect("symbols.row.0", &stale_target));
 
+		s.query[0] = 0;
+		s.query_len = 0;
+		s.dirty = true;
 		symbols_add_symbols(&s, "b.c3", 2);
 		assert(s.matches.len() == 22);
 		test_support::input_type_text("sym");

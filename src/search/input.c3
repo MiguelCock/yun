@@ -138,18 +138,18 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
+		String clip = input::clipboard_view();
+		if (clip.len > 0)
 		{
 			if (self.field == 0)
 			{
 				usz before = self.query_len;
-				(void)ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view());
+				(void)ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip);
 				if (self.query_len != before) self.schedule_restart(now);
 			}
 			else
 			{
-				(void)ui::field_text_paste_sz(&self.replacement[0], &self.replace_len, QUERY_MAX, clip.str_view());
+				(void)ui::field_text_paste_sz(&self.replacement[0], &self.replace_len, QUERY_MAX, clip);
 			}
 		}
 		while (input::char_pressed() != 0)
@@ -176,6 +176,7 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 		}
 	}
 
+	self.register_targets();
 	if (!ui::interaction_pointer_valid()) return target;
 	if (ui::interaction_pointer_consumed()) return target;
 	RLVector2 mouse   = ui::interaction_pointer();
@@ -189,7 +190,7 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	bool inside      = ui::interaction_point_in_rect(panel, mouse);
 	bool scrolled    = false;
 	Rect list_bounds = self.list_bounds();
-	if (ui::interaction_point_in_rect(list_bounds, mouse))
+	if (ui::interaction_point_in_rect(list_bounds, mouse) && ui::interaction_point_in_clip(mouse))
 	{
 		int notches = (int)ui::interaction_wheel_move();
 		if (notches != 0)
@@ -201,6 +202,7 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 			self.scroll = next;
 			self.consumed = true;
 			scrolled = true;
+			self.register_targets();
 		}
 	}
 

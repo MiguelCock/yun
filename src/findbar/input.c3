@@ -64,6 +64,37 @@ fn Rect FindBar.case_rect(&self, Rect card_rect, EditorMetrics metrics)
 	};
 }
 
+fn void FindBar.register_targets(&self, Rect card_rect, EditorMetrics metrics, RLCamera2D camera)
+{
+	ui::interaction_unregister_target_prefix("findbar");
+	if (card_rect.width <= 0.0f || card_rect.height <= 0.0f || self.vim_search) return;
+	ui::interaction_register_target(
+		self.widget,
+		"findbar",
+		ui::interaction_world_rect_to_screen(self.bar_rect(card_rect, metrics), camera)
+	);
+	ui::interaction_register_target(
+		self.query_widget(),
+		"findbar.query",
+		ui::interaction_world_rect_to_screen(self.query_rect(card_rect, metrics), camera)
+	);
+	ui::interaction_register_target(
+		self.replace_widget(),
+		"findbar.replace",
+		ui::interaction_world_rect_to_screen(self.replace_rect(card_rect, metrics), camera)
+	);
+	ui::interaction_register_target(
+		self.word_widget(),
+		"findbar.word",
+		ui::interaction_world_rect_to_screen(self.word_rect(card_rect, metrics), camera)
+	);
+	ui::interaction_register_target(
+		self.case_widget(),
+		"findbar.case",
+		ui::interaction_world_rect_to_screen(self.case_rect(card_rect, metrics), camera)
+	);
+}
+
 fn void FindBar.update_pointer(&self, Rect card_rect, EditorMetrics metrics, RLCamera2D camera)
 {
 	if (!ui::interaction_pointer_valid()) return;
@@ -219,8 +250,8 @@ fn int FindBar.update(
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip) (void)self.paste_text(clip.str_view());
+		String clip = input::clipboard_view();
+		if (clip.len > 0) (void)self.paste_text(clip);
 		while (input::char_pressed() != 0)
 		{
 		}
@@ -235,6 +266,7 @@ fn int FindBar.update(
 		}
 	}
 
+	self.register_targets(card_rect, metrics, camera);
 	self.update_pointer(card_rect, metrics, camera);
 	if (self.needs_search) self.research(table);
 	if (*out_reveal == 0 && self.total > 0) *out_reveal = self.current_start();

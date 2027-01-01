@@ -2,6 +2,7 @@ module yun::search @test;
 
 import raylib6::rl;
 import std::math::geometry;
+import std::math::vector;
 import yun::config;
 import yun::input;
 import yun::keymap;
@@ -71,6 +72,13 @@ fn void test_search_layers_focus_outside_click_and_parked_pointer()
 		assert(!s.consumed);
 		assert(ui::interaction_hovered() == 0);
 		assert(!ui::interaction_pointer_consumed());
+		Rect target;
+		assert(ui::interaction_target_rect("search", &target));
+		assert(ui::interaction_target_rect("search.query", &target));
+		assert(ui::interaction_target_rect("search.case", &target));
+		assert(ui::interaction_target_rect("search.word", &target));
+		assert(!ui::interaction_target_rect("search.replace", &target));
+		assert(!ui::interaction_target_rect("search.row.0", &target));
 
 		RLVector2 outside = { panel.x + panel.width + 12.0f, panel.y + panel.height * 0.5f };
 		ui::interaction_begin_frame(search_press_at(outside[0], outside[1], 2.0));
@@ -99,12 +107,14 @@ fn void test_search_layers_focus_outside_click_and_parked_pointer()
 		assert(extra != 0);
 		s.close();
 		assert(!s.open);
-		assert(s.focus_capture != 0);
-		assert(ui::interaction_focus_scope() == extra);
-		ui::interaction_focus_release(extra);
-		s.close();
 		assert(s.focus_capture == 0);
+		assert(ui::interaction_focus_scope() == extra);
+		assert(ui::interaction_focused() == 0);
+		ui::interaction_focus_release(extra);
+		assert(ui::interaction_focus_scope() == 0);
 		assert(ui::interaction_focused() == prior);
+		assert(!ui::interaction_target_rect("search", &target));
+		assert(!ui::interaction_target_rect("search.query", &target));
 
 		ui::interaction_focus_set(prior);
 		Search q;
@@ -113,6 +123,19 @@ fn void test_search_layers_focus_outside_click_and_parked_pointer()
 		assert(q.focus_capture != 0);
 		assert(ui::interaction_focused() == 0);
 		q.destroy();
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
+
+		ui::interaction_focus_set(prior);
+		Search r;
+		r.init(mem);
+		r.show();
+		ui::WidgetId buried = ui::interaction_focus_capture_overlay();
+		assert(buried != 0);
+		r.destroy();
+		assert(ui::interaction_focus_scope() == buried);
+		assert(ui::interaction_focused() == 0);
+		ui::interaction_focus_release(buried);
 		assert(ui::interaction_focus_scope() == 0);
 		assert(ui::interaction_focused() == prior);
 	};
@@ -141,7 +164,7 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		defer s.destroy();
 		s.show_replace();
 		search_add_group(&s, "a.c3", 1, 2);
-		search_add_group(&s, "b.c3", 20, 8);
+		search_add_group(&s, "b.c3", 20, 20);
 		Rect list = s.list_bounds();
 		assert(list.width > 0.0f && list.height > 100.0f);
 		float row_h    = 20.0f * ui::scale();
@@ -159,13 +182,26 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		assert(!s.consumed);
 		assert(!ui::interaction_pointer_consumed());
 		assert(ui::cursor_requested() == rl::RLMouseCursor.POINTING_HAND);
+		Rect target_bounds;
+		Rect row_target;
+		assert(ui::interaction_target_rect("search", &target_bounds));
+		assert(ui::interaction_target_rect("search.list", &target_bounds));
+		assert(ui::interaction_target_rect("search.replace", &target_bounds));
+		assert(ui::interaction_target_rect("search.row.0", &row_target));
+		assert(row_target.y == list.y + header_h);
+		assert(row_target.height == row_h);
+		assert(ui::interaction_widget_name(s.row_widget(0)).compare_to("search.row.0") == 0);
+		assert(ui::interaction_widget_name(s.query_widget()).compare_to("search.query") == 0);
+		Vec2 row_center;
+		assert(ui::interaction_target_center("search.row.0", &row_center));
 
-		ui::interaction_begin_frame(search_press_at(row0[0], row0[1], 2.0));
+		ui::interaction_begin_frame(search_press_at(row_center[0], row_center[1], 2.0));
 		SearchTarget target = s.update(&km, null, 2.0);
 		assert(target.valid && target.line == 1);
 		assert(s.selected == 0);
 		assert(s.consumed);
 		assert(ui::interaction_is_hovered(s.row_widget(0)));
+		assert(ui::interaction_is_pressed(s.row_widget(0)));
 		assert(ui::interaction_pointer_consumed());
 		assert(search_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
 
@@ -183,6 +219,8 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		target = s.update(&km, null, 4.0);
 		assert(target.valid && target.line == 20);
 		assert(s.selected == 2);
+		assert(ui::interaction_target_rect("search.row.2", &row_target));
+		assert(!ui::interaction_target_rect("search.row.0", &row_target));
 
 		s.scroll = 0;
 		s.selected = 0;
@@ -202,6 +240,17 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 
 		s.scroll = 0;
 		s.selected = 0;
+		ui::InteractionInput clipped_wheel = ui::interaction_input(row0, 6.5);
+		clipped_wheel.wheel_y = -1.0f;
+		ui::interaction_begin_frame(clipped_wheel);
+		ui::interaction_push_clip({ .x = list.x, .y = list.y, .width = 4.0f, .height = list.height });
+		s.update(&km, null, 6.5);
+		assert(s.scroll == 0);
+		assert(!s.consumed);
+		ui::interaction_pop_clip();
+
+		s.scroll = 0;
+		s.selected = 0;
 		ui::InteractionInput wheel_click = search_press_at(row0[0], row0[1], 7.0);
 		wheel_click.wheel_y = -1.0f;
 		ui::interaction_begin_frame(wheel_click);
@@ -215,12 +264,34 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		assert(s.consumed);
 		assert(ui::interaction_pointer_consumed());
 
+		s.scroll = 0;
+		s.selected = 0;
+		ui::InteractionInput end_wheel = ui::interaction_input(row0, 7.5);
+		end_wheel.wheel_y = -10.0f;
+		ui::interaction_begin_frame(end_wheel);
+		s.update(&km, null, 7.5);
+		int max_scroll      = s.max_scroll();
+		int visible_entries = s.entry_scroll().visible_rows();
+		assert(max_scroll > 0);
+		assert(s.scroll == max_scroll);
+		assert(s.entry_count() - s.scroll >= visible_entries);
+		assert(s.consumed);
+		assert(ui::interaction_pointer_consumed());
+		s.scroll = 0;
+
 		s.clear_results();
+		s.query[0] = 'z';
+		s.query[1] = 0;
+		s.query_len = 1;
+		s.scanning = false;
 		ui::interaction_begin_frame(search_press_at(row0[0], row0[1], 8.0));
 		target = s.update(&km, null, 8.0);
 		assert(!target.valid);
 		assert(s.open);
 		assert(s.consumed);
+		assert(!ui::interaction_target_rect("search.row.0", &row_target));
+		s.query[0] = 0;
+		s.query_len = 0;
 
 		Rect query   = s.query_rect();
 		Rect replace = s.replace_rect();
@@ -238,6 +309,7 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		s.update(&km, null, 10.0);
 		assert(s.case_sensitive);
 		assert(s.restart_pending);
+		assert(ui::interaction_is_pressed(s.case_widget()));
 		RLVector2 word_point = { word_rect.x + word_rect.width * 0.5f, word_rect.y + word_rect.height * 0.5f };
 		ui::interaction_begin_frame(search_press_at(word_point[0], word_point[1], 11.0));
 		s.update(&km, null, 11.0);
@@ -253,6 +325,13 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		ui::interaction_begin_frame_parked(13.0);
 		s.update(&km, null, 13.0);
 		assert(s.query_view().compare_to("abc") == 0);
+		assert(s.field == 0);
+		input::clipboard_mock_set(true);
+		input::clipboard_set("X");
+		test_support::input_press_key(rl::RLKeyboardKey.V, true);
+		ui::interaction_begin_frame_parked(14.0);
+		s.update(&km, null, 14.0);
+		assert(s.query_view().compare_to("abcX") == 0);
 		assert(s.field == 0);
 	};
 }

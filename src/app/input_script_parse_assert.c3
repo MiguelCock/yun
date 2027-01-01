@@ -132,6 +132,22 @@ fn String input_script_parse_assert(Allocator allocator, InputScript* script, St
 		};
 		input_script_command_push(script, assert_cmd);
 	}
+	else if (input_script_equals_ci(kind_token, "clipboard"))
+	{
+		usz rest_start = *pos;
+		while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t')) rest_start++;
+		String raw = input_script_trim(line[rest_start:line.len - rest_start]);
+		if (raw.len == 0) return "assert clipboard requires text";
+		String text  = "";
+		String error = "";
+		if (!input_script_parse_text_value(allocator, raw, &text, &error)) return error;
+		InputScriptCommand assert_cmd = {
+			.kind = ASSERT_CLIPBOARD,
+			.line = line_number,
+			.text = text,
+		};
+		input_script_command_push(script, assert_cmd);
+	}
 	else if (input_script_equals_ci(kind_token, "state"))
 	{
 		String key;
@@ -145,13 +161,7 @@ fn String input_script_parse_assert(Allocator allocator, InputScript* script, St
 		{
 			return "unknown state key";
 		}
-		if (input_script_equals_ci(
-			key,
-			"ai_ghost_text"
-		) || input_script_equals_ci(
-			key,
-			"ai_model"
-		) || input_script_equals_ci(key, "ai_variant") || input_script_equals_ci(key, "ai_mode"))
+		if (input_script_state_key_is_rest_text(key))
 		{
 			usz rest_start = *pos;
 			while (rest_start < line.len && (line[rest_start] == ' ' || line[rest_start] == '\t'))
@@ -214,7 +224,7 @@ fn String input_script_parse_assert(Allocator allocator, InputScript* script, St
 					return "state value must be an integer";
 				}
 			}
-			else if (input_script_equals_ci(key, "zoom"))
+			else if (input_script_state_key_is_float(key))
 			{
 				float parsed = 0.0f;
 				if (!input_script_parse_number_float(value, &parsed))
