@@ -257,34 +257,27 @@ fn Rect ai_panel_context_menu_rect(App* app, ai::AiPanel* panel, AiPanelLayout* 
 
 fn Rect ai_panel_menu_row_rect(Rect menu, int index)
 {
-	float row_h = ai_panel_pxf(24.0f);
-	float pad_y = ai_panel_pxf(4.0f);
-	return {
-		.x = menu.x + ai_panel_pxf(2.0f),
-		.y = menu.y + pad_y + (float)index * row_h,
-		.width = math::max(0.0f, menu.width - ai_panel_pxf(4.0f)),
-		.height = row_h,
-	};
+	return ui::menu_list_row_rect(menu, index, ai_panel_pxf(4.0f), ai_panel_pxf(24.0f), ai_panel_pxf(2.0f));
 }
 
 fn int ai_panel_chooser_visible_rows(int count)
 {
-	if (count <= 0) return 1;
-	return math::min(count, AI_PANEL_CHOOSER_MAX_VISIBLE);
+	return ui::overlay_visible_rows(count, AI_PANEL_CHOOSER_MAX_VISIBLE);
 }
 
 fn void ai_panel_chooser_sync_scroll(ai::AiPanel* panel, int count)
 {
 	if (!panel) return;
-	int visible = ai_panel_chooser_visible_rows(count);
-	panel.chooser_selected = math::clamp(panel.chooser_selected, 0, math::max(count - 1, 0));
-	if (panel.chooser_selected < panel.chooser_scroll) panel.chooser_scroll = panel.chooser_selected;
-	if (panel.chooser_selected >= panel.chooser_scroll + visible)
-	{
-		panel.chooser_scroll = panel.chooser_selected - visible + 1;
-	}
-	int max_scroll = math::max(count - visible, 0);
-	panel.chooser_scroll = math::clamp(panel.chooser_scroll, 0, max_scroll);
+	ui::OverlayList list = {
+		.row_height = ai_panel_pxf(30.0f),
+		.count = count,
+		.selected = panel.chooser_selected,
+		.scroll = panel.chooser_scroll,
+		.max_visible = AI_PANEL_CHOOSER_MAX_VISIBLE,
+	};
+	list.clamp();
+	panel.chooser_selected = list.selected;
+	panel.chooser_scroll = list.scroll;
 }
 
 fn float ai_panel_chooser_filter_height(ai::AiPanelChooserKind kind)
@@ -335,37 +328,66 @@ fn Rect ai_panel_chooser_row_rect(Rect popup, int visible_index, ai::AiPanelChoo
 	float title_h  = ai_panel_pxf(20.0f);
 	float filter_h = ai_panel_chooser_filter_height(kind);
 	float row_h    = ai_panel_pxf(30.0f);
-	return {
-		.x = popup.x + ai_panel_pxf(3.0f),
-		.y = popup.y + title_h + filter_h + (float)visible_index * row_h,
-		.width = math::max(0.0f, popup.width - ai_panel_pxf(6.0f)),
-		.height = row_h,
+	ui::OverlayList list = {
+		.viewport = {
+			.x = popup.x,
+			.y = popup.y + title_h + filter_h,
+			.width = popup.width,
+			.height = row_h,
+		},
+		.row_height = row_h,
+		.count = 1,
+		.max_visible = 1,
 	};
+	return list.row_rect(visible_index, ai_panel_pxf(3.0f));
+}
+
+fn ui::OverlayList ai_panel_chooser_overlay_list(Rect popup, ai::AiPanelChooserKind kind, int count)
+{
+	float title_h  = ai_panel_pxf(20.0f);
+	float filter_h = ai_panel_chooser_filter_height(kind);
+	float row_h    = ai_panel_pxf(30.0f);
+	int visible    = ai_panel_chooser_visible_rows(count);
+	ui::OverlayList list = ui::overlay_list(
+		{
+			.x = popup.x,
+			.y = popup.y + title_h + filter_h,
+			.width = popup.width,
+			.height = (float)visible * row_h,
+		},
+		row_h,
+		count,
+		AI_PANEL_CHOOSER_MAX_VISIBLE
+	);
+	return list;
 }
 
 fn void ai_panel_slash_sync_scroll(ai::AiPanel* panel, int count)
 {
 	if (!panel) return;
-	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
-	if (visible < 1) visible = 1;
-	if (panel.slash_selected < 0) panel.slash_selected = 0;
-	if (panel.slash_selected >= count) panel.slash_selected = count > 0 ? count - 1 : 0;
-	if (panel.slash_selected < panel.slash_scroll) panel.slash_scroll = panel.slash_selected;
-	if (panel.slash_selected >= panel.slash_scroll + visible)
-	{
-		panel.slash_scroll = panel.slash_selected - visible + 1;
-	}
-	int max_scroll = math::max(count - visible, 0);
-	panel.slash_scroll = math::clamp(panel.slash_scroll, 0, max_scroll);
+	ui::OverlayList list = {
+		.row_height = ai_panel_pxf(32.0f),
+		.count = count,
+		.selected = panel.slash_selected,
+		.scroll = panel.slash_scroll,
+		.max_visible = AI_PANEL_SLASH_MAX_VISIBLE,
+	};
+	list.clamp();
+	panel.slash_selected = list.selected;
+	panel.slash_scroll = list.scroll;
 }
 
 fn void ai_panel_slash_scroll_by(ai::AiPanel* panel, int count, int delta)
 {
 	if (!panel) return;
-	int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
-	if (visible < 1) visible = 1;
-	int max_scroll = math::max(count - visible, 0);
-	panel.slash_scroll = math::clamp(panel.slash_scroll + delta, 0, max_scroll);
+	ui::OverlayList list = {
+		.row_height = ai_panel_pxf(32.0f),
+		.count = count,
+		.scroll = panel.slash_scroll,
+		.max_visible = AI_PANEL_SLASH_MAX_VISIBLE,
+	};
+	list.scroll_view(delta);
+	panel.slash_scroll = list.scroll;
 }
 
 fn Rect ai_panel_slash_popup_rect(AiPanelLayout* layout, int count)
@@ -386,14 +408,37 @@ fn Rect ai_panel_slash_popup_rect(AiPanelLayout* layout, int count)
 	return { .x = x, .y = y, .width = width, .height = height };
 }
 
-fn Rect ai_panel_slash_row_rect(Rect popup, int visible_index)
+fn ui::OverlayList ai_panel_slash_overlay_list(Rect popup, int count)
 {
 	float row_h = ai_panel_pxf(32.0f);
 	float pad   = ai_panel_pxf(2.0f);
-	return {
-		.x = popup.x + pad,
-		.y = popup.y + pad + (float)visible_index * row_h,
-		.width = math::max(0.0f, popup.width - pad * 2.0f),
-		.height = row_h,
+	int visible = ui::overlay_visible_rows(count, AI_PANEL_SLASH_MAX_VISIBLE);
+	ui::OverlayList list = ui::overlay_list(
+		{
+			.x = popup.x,
+			.y = popup.y + pad,
+			.width = popup.width,
+			.height = (float)visible * row_h,
+		},
+		row_h,
+		count,
+		AI_PANEL_SLASH_MAX_VISIBLE
+	);
+	return list;
+}
+
+fn Rect ai_panel_slash_row_rect(Rect popup, int visible_index)
+{
+	ui::OverlayList list = {
+		.viewport = {
+			.x = popup.x,
+			.y = popup.y + ai_panel_pxf(2.0f),
+			.width = popup.width,
+			.height = ai_panel_pxf(32.0f),
+		},
+		.row_height = ai_panel_pxf(32.0f),
+		.count = 1,
+		.max_visible = 1,
 	};
+	return list.row_rect(visible_index, ai_panel_pxf(2.0f));
 }

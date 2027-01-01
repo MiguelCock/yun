@@ -221,7 +221,7 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 	float max_scroll = math::max(0.0f, total_h - lines_rect.height);
 	if (panel.transcript_scroll < 0.0f) panel.transcript_scroll = 0.0f;
 	if (panel.transcript_scroll > max_scroll) panel.transcript_scroll = max_scroll;
-	rl::begin_scissor_mode((int)lines_rect.x, (int)lines_rect.y, (int)lines_rect.width, (int)lines_rect.height);
+	ui::clip_draw_push(lines_rect);
 	float y = lines_rect.y - panel.transcript_scroll;
 	for (int i = 0; i < (int)lines.len(); i++)
 	{
@@ -235,7 +235,7 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 		if (y + line_h >= lines_rect.y) ui::text_draw(font, line.text, lines_rect.x, y, line.size, line.color);
 		y += line_h;
 	}
-	rl::end_scissor_mode();
+	ui::clip_draw_pop();
 	Rect track = {
 		.x = diff.x + diff.width - ai_panel_pxf(6.0f),
 		.y = lines_rect.y,

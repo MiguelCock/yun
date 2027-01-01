@@ -197,6 +197,7 @@ expected=(
 	interaction-hover
 	interaction-drag
 	ai-transcript-selection-light
+	component-states
 )
 
 for name in "${expected[@]}"; do
@@ -458,6 +459,10 @@ else:
     if drag_interaction.get("clip_active") is not True or drag_interaction.get("layer_depth", 0) < 1:
         print(f"interaction-drag must record active clip/layer: {drag_interaction!r}", file=sys.stderr)
         failed = True
+component_interaction = snapshot_named("component-states").get("interaction", {})
+if not isinstance(component_interaction, dict) or component_interaction.get("target_count", 0) < 1:
+    print(f"component-states must record semantic target registration: {component_interaction!r}", file=sys.stderr)
+    failed = True
 if failed:
     raise SystemExit(1)
 PY

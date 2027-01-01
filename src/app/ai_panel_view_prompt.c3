@@ -140,7 +140,7 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	usz sel_start = 0;
 	usz sel_end   = 0;
 	panel.prompt_selection(&sel_start, &sel_end);
-	rl::begin_scissor_mode((int)text_rect.x, (int)text_rect.y, (int)text_rect.width, (int)text_rect.height);
+	ui::clip_draw_push(text_rect);
 	int first = (int)panel.prompt_scroll;
 	for (int i = first; i < (int)spans.len() && i < first + visible + 1; i++)
 	{
@@ -199,7 +199,7 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 			}
 		}
 	}
-	rl::end_scissor_mode();
+	ui::clip_draw_pop();
 	spans.free();
 	(void)char_w;
 	(void)session;
@@ -207,21 +207,7 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 
 fn String ai_panel_loading_glyph(double now, bool reduced_motion)
 {
-	if (reduced_motion) return "...";
-	int frame = (int)(now * 6.0);
-	if (frame < 0) frame = 0;
-	switch (frame % 4)
-	{
-		case 0:
-			return "|";
-		case 1:
-			return "/";
-		case 2:
-			return "-";
-		case 3:
-			return "\\";
-	}
-	return "|";
+	return ui::state_loading_glyph_for(now, reduced_motion);
 }
 
 fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
@@ -270,7 +256,7 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	}
 	if (busy)
 	{
-		String glyph = ai_panel_loading_glyph(rl::get_time(), ui::reduced_motion());
+		String glyph = ui::state_loading_glyph(rl::get_time());
 		status = status.len > 0 ? string::format(tmem, "%s %s", glyph, status) : glyph;
 	}
 	if (status.len > 0)

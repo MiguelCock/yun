@@ -27,22 +27,12 @@ fn void ai_draw_button(RLFont font, Rect r, String label, bool enabled, bool sel
 	style.selected = ai_panel_alpha_color(style.selected);
 	style.toggled = ai_panel_alpha_color(style.toggled);
 	style.disabled = ai_panel_alpha_color(style.disabled);
-	ui::Control control = { .state = state };
-	float size          = text_size > 0.0f ? text_size : (float)ai_panel_tpx(12);
-	reason_draw_button(font, r, label, size, control, style);
-}
-
-fn void reason_draw_button(
-	RLFont font,
-	Rect r,
-	String label,
-	float text_size,
-	ui::Control control,
-	ui::ButtonStyle style
-)
-{
-	ui::button_draw(font, r, label, text_size, control.state, style);
-	if (control.state != ui::ControlState.DISABLED && ui::pointer_in(r, input::mouse_position()))
+	style.drag = ai_panel_alpha_color(style.drag);
+	style.error = ai_panel_alpha_color(style.error);
+	style.loading = ai_panel_alpha_color(style.loading);
+	float size = text_size > 0.0f ? text_size : (float)ai_panel_tpx(12);
+	ui::button_draw(font, r, label, size, state, style);
+	if (state != ui::ControlState.DISABLED && ui::pointer_in(r, input::mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 	}
@@ -319,11 +309,13 @@ fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::Ai
 	ui::rounded_rect(layout.chips, ui::row_radius(), ai_panel_alpha_color(t.panel_bg_alt));
 	if (session != null)
 	{
-		rl::begin_scissor_mode(
-			(int)layout.chips.x,
-			(int)layout.chips.y,
-			(int)layout.chips.width,
-			(int)ai_panel_pxf(19.0f)
+		ui::clip_draw_push(
+			{
+				.x = layout.chips.x,
+				.y = layout.chips.y,
+				.width = layout.chips.width,
+				.height = ai_panel_pxf(19.0f),
+			}
 		);
 		for (int i = 0; i < (int)session.chips.len(); i++)
 		{
@@ -340,7 +332,7 @@ fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::Ai
 				t.panel_dim
 			);
 		}
-		rl::end_scissor_mode();
+		ui::clip_draw_pop();
 	}
 	String[4] labels = { "+ File", "+ Selection", "+ Diagnostics", "+ Open" };
 	for (int i = 0; i < 4; i++)

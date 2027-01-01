@@ -5,22 +5,17 @@ import yun::ui;
 
 fn float clamp_list_scroll(float scroll, float content_height, float view)
 {
-	if (view <= 0.0f) return 0.0f;
-	float max_scroll = math::max(0.0f, content_height - view);
-	return math::clamp(scroll, 0.0f, max_scroll);
+	return ui::scroll_clamp(scroll, content_height, view);
 }
 
 fn float reveal_list_scroll(float scroll, float top, float bottom, float view)
 {
-	if (view <= 0.0f) return 0.0f;
-	if (top < scroll) return top;
-	if (bottom > scroll + view) return bottom - view;
-	return scroll;
+	return ui::scroll_reveal(scroll, top, bottom, view);
 }
 
 fn float scroll_list_by(float scroll, float wheel_delta, float step, float content_height, float view)
 {
-	return clamp_list_scroll(scroll - wheel_delta * step, content_height, view);
+	return ui::scroll_by_wheel(scroll, wheel_delta, step, content_height, view);
 }
 
 fn void Panel.clamp_selection(&self)

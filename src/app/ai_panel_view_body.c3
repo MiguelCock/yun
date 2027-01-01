@@ -198,7 +198,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 	if (panel.transcript_scroll > max_scroll) panel.transcript_scroll = max_scroll;
 	ui::SelectableTextState sel_state = ai_panel_transcript_state_from_panel(panel);
 	String plain_text                 = ui::selectable_text_layout_text(&text_layout);
-	rl::begin_scissor_mode((int)inner.x, (int)inner.y, (int)inner.width, (int)inner.height);
+	ui::clip_draw_push(inner);
 	for (sz i = 0; i < builder.lines.len() && i < text_layout.lines.len(); i++)
 	{
 		AiRichLine line                  = builder.lines.get(i);
@@ -313,7 +313,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 			}
 		}
 	}
-	rl::end_scissor_mode();
+	ui::clip_draw_pop();
 	Rect track = {
 		.x = body.x + body.width - ai_panel_pxf(6.0f),
 		.y = inner.y,

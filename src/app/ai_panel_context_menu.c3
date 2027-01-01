@@ -237,14 +237,13 @@ fn bool ai_panel_handle_context_menu_mouse(App* app, AiPanelLayout* layout, RLVe
 		}
 		return false;
 	}
-	for (int i = 0; i < spec.count; i++)
+	int row_index = ui::menu_list_row_at(menu, mouse, ai_panel_pxf(4.0f), ai_panel_pxf(24.0f), spec.count);
+	if (row_index >= 0)
 	{
-		Rect row = ai_panel_menu_row_rect(menu, i);
-		if (!ui::pointer_in(row, mouse)) continue;
-		if (spec.enabled[i]) panel.context_menu_selected = i;
+		if (spec.enabled[row_index]) panel.context_menu_selected = row_index;
 		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
-			if (spec.enabled[i]) (void)ai_panel_context_menu_activate(app, i, now);
+			if (spec.enabled[row_index]) (void)ai_panel_context_menu_activate(app, row_index, now);
 			return true;
 		}
 		return false;

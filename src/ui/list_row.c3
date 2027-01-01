@@ -11,9 +11,14 @@ struct ListRowStyle
 	RLColor pressed;
 	RLColor selected;
 	RLColor disabled;
+	RLColor drag;
+	RLColor error;
+	RLColor loading;
 	RLColor text;
 	RLColor text_selected;
 	RLColor text_disabled;
+	RLColor error_text;
+	RLColor loading_text;
 	RLColor meta;
 	float radius;
 	float padding_x;
@@ -32,9 +37,14 @@ fn ListRowStyle list_row_style()
 		.pressed = t.control_pressed,
 		.selected = t.list_selected,
 		.disabled = t.control_disabled,
+		.drag = t.control_pressed,
+		.error = t.control_bg,
+		.loading = t.control_bg,
 		.text = text,
 		.text_selected = selected_text,
 		.text_disabled = t.list_text_disabled,
+		.error_text = theme::ensure_contrast(t.diag_error, t.control_bg, 4.5f),
+		.loading_text = t.list_text_disabled,
 		.meta = t.panel_dim,
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
@@ -55,6 +65,12 @@ fn RLColor list_row_fill(ControlState state, ListRowStyle style)
 			return style.selected;
 		case ControlState.DISABLED:
 			return style.disabled;
+		case ControlState.DRAG:
+			return style.drag;
+		case ControlState.ERROR:
+			return style.error;
+		case ControlState.LOADING:
+			return style.loading;
 		case ControlState.NORMAL:
 		case ControlState.FOCUSED:
 			return style.normal;
@@ -63,9 +79,23 @@ fn RLColor list_row_fill(ControlState state, ListRowStyle style)
 
 fn RLColor list_row_text_color(ControlState state, ListRowStyle style)
 {
+	if (state == ControlState.ERROR) return style.error_text;
 	if (state == ControlState.DISABLED) return style.text_disabled;
+	if (state == ControlState.LOADING) return style.loading_text;
 	if (state == ControlState.SELECTED || state == ControlState.TOGGLED) return style.text_selected;
 	return style.text;
+}
+
+fn ControlState list_row_state(bool selected, bool hovered, bool pressed, bool enabled)
+{
+	if (selected) return ControlState.SELECTED;
+	return control_state_from(
+		{
+			.hovered = hovered,
+			.pressed = pressed,
+			.disabled = !enabled,
+		}
+	);
 }
 
 struct ListRowLeadingLayout

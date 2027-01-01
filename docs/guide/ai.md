@@ -685,7 +685,7 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 ghost text, streaming chat, a permission card, multi-file diff preview, slash
 autocomplete, panel context menus, the focus-mode panel inset, the searchable
 model chooser, rich Markdown/ANSI code/diff transcript formatting, and selected
-transcript text (80 total visual states, including #679 interaction states, the update notice,
+transcript text (81 total visual states, including #679 interaction states, #677 `component-states`, the update notice,
 `ai-resume-chooser`, `ai-transcript-selection`, and
 `ai-transcript-selection-light`). Rich bold spans use the
 bundled JetBrains Mono Bold face instead of a drawn offset copy. The

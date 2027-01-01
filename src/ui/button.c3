@@ -14,9 +14,14 @@ struct ButtonStyle
 	RLColor selected;
 	RLColor toggled;
 	RLColor disabled;
+	RLColor drag;
+	RLColor error;
+	RLColor loading;
 	RLColor text;
 	RLColor selected_text;
 	RLColor text_disabled;
+	RLColor error_text;
+	RLColor loading_text;
 	RLColor border;
 	bool border_enabled;
 	float radius;
@@ -39,9 +44,14 @@ fn ButtonStyle button_style()
 		.selected = t.control_selected,
 		.toggled = t.control_toggled,
 		.disabled = t.control_disabled,
+		.drag = t.control_pressed,
+		.error = t.control_bg,
+		.loading = t.control_bg,
 		.text = text,
 		.selected_text = selected_text,
 		.text_disabled = t.control_text_disabled,
+		.error_text = theme::ensure_contrast(t.diag_error, t.control_bg, 4.5f),
+		.loading_text = t.control_text_disabled,
 		.border = t.control_border,
 		.border_enabled = geometry.control_border,
 		.radius = row_radius(),
@@ -51,21 +61,35 @@ fn ButtonStyle button_style()
 
 fn RLColor button_fill(ControlState state, ButtonStyle style)
 {
-	return control_fill_full(
-		state,
-		style.normal,
-		style.hover,
-		style.pressed,
-		style.selected,
-		style.toggled,
-		style.disabled
-	);
+	switch (state)
+	{
+		case ControlState.HOVER:
+			return style.hover;
+		case ControlState.PRESSED:
+			return style.pressed;
+		case ControlState.SELECTED:
+			return style.selected;
+		case ControlState.TOGGLED:
+			return style.toggled;
+		case ControlState.DISABLED:
+			return style.disabled;
+		case ControlState.DRAG:
+			return style.drag;
+		case ControlState.ERROR:
+			return style.error;
+		case ControlState.LOADING:
+			return style.loading;
+		case ControlState.NORMAL:
+		case ControlState.FOCUSED:
+			return style.normal;
+	}
 }
 
 fn RLColor button_text_color(ControlState state, ButtonStyle style)
 {
+	if (state == ControlState.ERROR) return style.error_text;
 	if (state == ControlState.SELECTED || state == ControlState.TOGGLED) return style.selected_text;
-	return control_text(state, style.text, style.text_disabled);
+	return control_text(state, style.text, state == ControlState.LOADING ? style.loading_text : style.text_disabled);
 }
 
 fn void button_surface(Rect r, ControlState state, ButtonStyle style)

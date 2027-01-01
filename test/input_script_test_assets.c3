@@ -88,6 +88,63 @@ fn void test_input_script_interaction_asset_parses()
 	};
 }
 
+fn void test_input_script_components_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/components.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_row_target   = false;
+		bool saw_hover_state  = false;
+		bool saw_clip_state   = false;
+		bool saw_settings     = false;
+		bool saw_settings_off = false;
+		bool saw_second_hover = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.MOUSE_MOVE_WIDGET && cmd.name.compare_to("palette.row.0") == 0)
+			{
+				saw_row_target = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.MOUSE_MOVE_WIDGET && cmd.name.compare_to("palette.row.2") == 0)
+			{
+				saw_second_hover = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE)
+			{
+				if (cmd.name.compare_to("hovered_widget") == 0 && cmd.value.compare_to("palette.row.0") == 0)
+				{
+					saw_hover_state = true;
+				}
+				if (cmd.name.compare_to("hovered_widget") == 0 && cmd.value.compare_to("palette.row.2") == 0)
+				{
+					saw_second_hover = true;
+				}
+				if (cmd.name.compare_to("clip_active") == 0) saw_clip_state = true;
+			}
+			if (cmd.kind == InputScriptCommandKind.ASSERT_OVERLAY && cmd.name.compare_to("settings") == 0)
+			{
+				if (cmd.flag)
+				{
+					saw_settings = true;
+				}
+				else
+				{
+					saw_settings_off = true;
+				}
+			}
+		}
+		assert(saw_row_target && saw_hover_state && saw_clip_state);
+		assert(saw_settings && saw_settings_off && saw_second_hover);
+	};
+}
+
 fn void test_input_script_multi_select_asset_parses()
 {
 	@pool()

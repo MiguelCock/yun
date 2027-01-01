@@ -164,13 +164,12 @@ fn bool ai_panel_handle_chooser_mouse(App* app, AiPanelLayout* layout, RLVector2
 			if (input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
 			return false;
 		}
-		int visible = ai_panel_chooser_visible_rows(count);
-		for (int i = 0; i < visible; i++)
+		ui::OverlayList list = ai_panel_chooser_overlay_list(popup, kind, count);
+		list.selected = panel.chooser_selected;
+		list.scroll = panel.chooser_scroll;
+		int index = list.row_at(mouse, ai_panel_pxf(3.0f));
+		if (index >= 0)
 		{
-			int index = panel.chooser_scroll + i;
-			if (index >= count) break;
-			Rect row = ai_panel_chooser_row_rect(popup, i, kind);
-			if (!ui::pointer_in(row, mouse)) continue;
 			panel.chooser_selected = index;
 			if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 			{

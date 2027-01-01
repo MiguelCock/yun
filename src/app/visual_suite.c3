@@ -96,6 +96,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"interaction-hover",
 	"interaction-drag",
 	"ai-transcript-selection-light",
+	"component-states",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
