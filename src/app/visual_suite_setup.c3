@@ -1,5 +1,6 @@
 module yun;
 
+import raylib6::rl;
 import std::math::geometry;
 import std::os::env;
 import yun::console;
@@ -208,10 +209,62 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 		case 25:
 			visual_suite_show_grid(app, project, "diamonds");
 	}
+	if (!visual_suite_setup_topbar(app, project, state)) return false;
 	if (!visual_suite_setup_styles(app, project, state)) return false;
 	if (!visual_suite_setup_interaction(app, project, state)) return false;
 	if (!visual_suite_setup_ai(app, project, state)) return false;
 	if (!visual_suite_setup_showcase(app, project, state)) return false;
 	if (!visual_suite_setup_harness(app, project, state)) return false;
+	return true;
+}
+
+fn bool visual_suite_setup_topbar(App* app, project::Project* project, int state)
+{
+	if (state < 81 || state > 85) return true;
+	(void)project;
+	float screen_w = (float)rl::get_screen_width();
+	float screen_h = (float)rl::get_screen_height();
+	switch (state)
+	{
+		case 81:
+			{
+				Rect r = app.bar.button_rect_for(topbar::TopBarPosition.TOP, 7, screen_w, screen_h);
+				visual_suite_set_pointer({ r.x + r.width * 0.5f, r.y + r.height * 0.5f });
+			}
+		case 82:
+			{
+				*app.ui_mode = UiMode.TOP_BAR;
+				app.bar.selected = 1;
+			}
+		case 83:
+			{
+				Rect r = app.bar.button_rect_for(topbar::TopBarPosition.TOP, 2, screen_w, screen_h);
+				visual_suite_set_pointer({ r.x + r.width * 0.5f, r.y + r.height * 0.5f });
+				visual_suite_set_pointer_button(true, true);
+			}
+		case 84:
+			{
+				visual_suite_set_theme(app, "yun_light");
+				if (app.explorer)
+				{
+					app.explorer.set_open(app, true);
+					app.explorer.focused = false;
+					app.explorer.release_focus_targets();
+				}
+				*app.ui_mode = UiMode.TOP_BAR;
+				app.bar.selected = 7;
+			}
+		case 85:
+			{
+				app.config.settings.set_string(
+					settings::SettingId.APP_TOPBAR_POSITION,
+					"left",
+					settings::SettingLayer.GLOBAL
+				);
+				topbar::set_position(topbar::TopBarPosition.LEFT);
+				Rect r = app.bar.button_rect_for(topbar::TopBarPosition.LEFT, 7, screen_w, screen_h);
+				visual_suite_set_pointer({ r.x + r.width * 0.5f, r.y + r.height * 0.5f });
+			}
+	}
 	return true;
 }

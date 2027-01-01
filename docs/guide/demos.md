@@ -53,6 +53,6 @@ Themes and settings apply live across the whole interface.
 
 ## 09 · Chrome
 
-![Hovering top-bar labels](../screenshots/topbar.gif)
+![Hovering top-bar actions](../screenshots/topbar.gif)
 
-Hover labels, zoom controls, and a dockable top bar.
+Hover tooltips, zoom controls, and a dockable top bar.

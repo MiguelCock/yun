@@ -11,6 +11,7 @@ import yun::keymap;
 import yun::lsp;
 import yun::project;
 import yun::topbar;
+import yun::ui;
 
 fn void close_overlays(App* app)
 {
@@ -37,7 +38,7 @@ fn void close_overlays(App* app)
 fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer, double now)
 {
 	if (!app.bar) return false;
-	RLVector2 mouse   = input::mouse_position();
+	RLVector2 mouse   = ui::interaction_pointer();
 	int active_before = app.bar.active;
 	bool zoom_hold    = app.bar.zoom_repeat.direction != 0;
 	bool engaging     = zoom_hold || ((input::mouse_button_pressed(
@@ -45,7 +46,8 @@ fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer, double
 	) || input::mouse_button_released(
 		rl::RLMouseButton.LEFT
 	)) && (topbar::contains_screen(mouse) || active_before >= 0));
-	int cmd           = app.bar.update(mouse, project_open, has_buffer, now);
+	bool focused      = app.ui_mode != null && *app.ui_mode == UiMode.TOP_BAR;
+	int cmd           = app.bar.update(project_open, has_buffer, now, focused);
 	if (cmd >= 0)
 	{
 		run_command((commands::CommandId)cmd, app);

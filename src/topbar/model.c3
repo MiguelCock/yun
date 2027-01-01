@@ -12,7 +12,12 @@ const float BUTTON_GAP                 = 8.0f;
 const float PADDING_X                  = 8.0f;
 const float PADDING_Y                  = 5.0f;
 const int MAX_BAR_SLOTS                = 16;
-const float EXPAND_SECONDS             = 0.15f;
+const uint TOPBAR_PANEL_WIDGET         = 16000;
+const uint TOPBAR_ACTION_WIDGET_BASE   = 16010;
+const uint TOPBAR_ZOOM_OUT_WIDGET      = 16030;
+const uint TOPBAR_ZOOM_PCT_WIDGET      = 16031;
+const uint TOPBAR_ZOOM_IN_WIDGET       = 16032;
+const uint TOPBAR_COUNT_WIDGET         = 16040;
 const float ZOOM_BUTTON_WIDTH          = 22.0f;
 const float ZOOM_PCT_WIDTH             = 44.0f;
 const float ZOOM_CONTROL_GAP           = 2.0f;
@@ -60,6 +65,44 @@ fn TopBarPosition position_from_name(String name)
 	return TopBarPosition.TOP;
 }
 
+fn ui::WidgetId topbar_panel_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, TOPBAR_PANEL_WIDGET);
+}
+
+fn ui::WidgetId topbar_action_widget(usz index)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, TOPBAR_ACTION_WIDGET_BASE + (uint)index);
+}
+
+fn ui::WidgetId topbar_zoom_out_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, TOPBAR_ZOOM_OUT_WIDGET);
+}
+
+fn ui::WidgetId topbar_zoom_pct_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, TOPBAR_ZOOM_PCT_WIDGET);
+}
+
+fn ui::WidgetId topbar_zoom_in_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, TOPBAR_ZOOM_IN_WIDGET);
+}
+
+fn ui::WidgetId topbar_count_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, TOPBAR_COUNT_WIDGET);
+}
+
+fn bool topbar_owns_focus_widget(ui::WidgetId id)
+{
+	if (id == 0) return false;
+	if (ui::interaction_widget_layer(id) != (uint)ui::InteractionLayer.PANEL) return false;
+	uint local = ui::interaction_widget_local(id);
+	return local >= TOPBAR_ACTION_WIDGET_BASE && local < TOPBAR_ACTION_WIDGET_BASE + (uint)MAX_BAR_SLOTS;
+}
+
 struct TopBar
 {
 	int active;
@@ -71,6 +114,11 @@ struct TopBar
 	float zoom_label_width;
 	ui::HoldRepeat zoom_repeat;
 	float[MAX_BAR_SLOTS] expand;
+	bool[MAX_BAR_SLOTS] action_hovered;
+	bool[MAX_BAR_SLOTS] action_pressed;
+	ui::ControlState zoom_out_state;
+	ui::ControlState zoom_pct_state;
+	ui::ControlState zoom_in_state;
 }
 
 fn void TopBar.init(&self)
@@ -83,5 +131,13 @@ fn void TopBar.init(&self)
 	self.zoom_in_hit = { };
 	self.zoom_label_width = 0.0f;
 	self.zoom_repeat = ui::hold_repeat();
-	for (usz i = 0; i < MAX_BAR_SLOTS; i++) self.expand[i] = 0.0f;
+	self.zoom_out_state = ui::ControlState.NORMAL;
+	self.zoom_pct_state = ui::ControlState.NORMAL;
+	self.zoom_in_state = ui::ControlState.NORMAL;
+	for (usz i = 0; i < MAX_BAR_SLOTS; i++)
+	{
+		self.expand[i] = 0.0f;
+		self.action_hovered[i] = false;
+		self.action_pressed[i] = false;
+	}
 }

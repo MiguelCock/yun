@@ -198,6 +198,11 @@ expected=(
 	interaction-drag
 	ai-transcript-selection-light
 	component-states
+	topbar-hover
+	topbar-focus
+	topbar-pressed
+	topbar-selected
+	topbar-rail-hover
 )
 
 for name in "${expected[@]}"; do
@@ -462,6 +467,26 @@ else:
 component_interaction = snapshot_named("component-states").get("interaction", {})
 if not isinstance(component_interaction, dict) or component_interaction.get("target_count", 0) < 1:
     print(f"component-states must record semantic target registration: {component_interaction!r}", file=sys.stderr)
+    failed = True
+topbar_hover = snapshot_named("topbar-hover")
+if topbar_hover.get("interaction", {}).get("hovered_widget") != "topbar.action.7":
+    print(f"topbar-hover must record hovered_widget topbar.action.7: {topbar_hover.get('interaction')!r}", file=sys.stderr)
+    failed = True
+topbar_focus = snapshot_named("topbar-focus")
+if topbar_focus.get("ui_mode") != "topbar" or topbar_focus.get("interaction", {}).get("focused_widget") != "topbar.action.1":
+    print(f"topbar-focus must record topbar action focus: {topbar_focus.get('interaction')!r}", file=sys.stderr)
+    failed = True
+topbar_pressed = snapshot_named("topbar-pressed")
+if topbar_pressed.get("interaction", {}).get("pressed_widget") != "topbar.action.2":
+    print(f"topbar-pressed must record pressed_widget topbar.action.2: {topbar_pressed.get('interaction')!r}", file=sys.stderr)
+    failed = True
+topbar_selected = snapshot_named("topbar-selected")
+if topbar_selected.get("theme") != "yun_light" or topbar_selected.get("interaction", {}).get("focused_widget") != "topbar.action.7":
+    print(f"topbar-selected must record light topbar focus: {topbar_selected.get('interaction')!r}", file=sys.stderr)
+    failed = True
+topbar_rail = snapshot_named("topbar-rail-hover")
+if topbar_rail.get("topbar_position") != "left" or topbar_rail.get("interaction", {}).get("hovered_widget") != "topbar.action.7":
+    print(f"topbar-rail-hover must record left rail hover: {topbar_rail.get('interaction')!r}", file=sys.stderr)
     failed = True
 if failed:
     raise SystemExit(1)

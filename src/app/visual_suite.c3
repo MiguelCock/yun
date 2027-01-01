@@ -97,6 +97,11 @@ const String[] VISUAL_STATE_NAMES = {
 	"interaction-drag",
 	"ai-transcript-selection-light",
 	"component-states",
+	"topbar-hover",
+	"topbar-focus",
+	"topbar-pressed",
+	"topbar-selected",
+	"topbar-rail-hover",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;

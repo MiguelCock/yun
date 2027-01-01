@@ -5,7 +5,6 @@ import std::math;
 import yun::commands;
 import yun::icons;
 import yun::imports;
-import yun::input;
 import yun::skin;
 import yun::style;
 import yun::theme;
@@ -60,27 +59,83 @@ fn RLColor readable_text(
 	return style::style_contrast3(foreground, background_a, background_b, background_c, min_ratio);
 }
 
+fn String topbar_button_label(commands::CommandDef def)
+{
+	return def.bar_label.len > 0 ? def.bar_label : def.label;
+}
+
 fn ui::ButtonStyle topbar_button_style()
 {
 	ui::ButtonStyle style = ui::button_style();
 	Theme* t              = theme::current();
-	style.normal = t.topbar_button;
+	RLColor clear         = theme::with_alpha(t.topbar_bg, 0);
+	style.normal = clear;
 	style.hover = t.topbar_hover;
 	style.pressed = t.control_pressed;
-	style.selected = t.panel_selected;
+	style.selected = t.control_selected;
 	style.toggled = t.control_toggled;
-	style.disabled = t.control_disabled;
-	style.text = readable_text(t.topbar_text, style.normal, style.hover, style.pressed, 4.5f);
+	style.disabled = clear;
+	style.text = readable_text(t.topbar_text, t.topbar_bg, style.hover, style.pressed, 4.5f);
 	style.selected_text = readable_text(t.selection_text, style.selected, style.toggled, style.toggled, 4.5f);
-	style.text_disabled = readable_text(t.topbar_disabled, style.disabled, style.normal, style.normal, 3.0f);
+	style.text_disabled = readable_text(t.topbar_disabled, t.topbar_bg, style.disabled, style.disabled, 3.0f);
 	style.border = t.topbar_border;
 	return style;
 }
 
-fn void draw_topbar_button_chrome(Rect r, ui::ControlState state, ui::ButtonStyle style)
+fn RLColor topbar_state_background(ui::ControlState state, ui::ButtonStyle style)
+{
+	ui::ControlState filled = state == ui::ControlState.FOCUSED ? ui::ControlState.HOVER : state;
+	return ui::button_fill(filled, style);
+}
+
+fn RLColor topbar_contrast(RLColor fg, RLColor bg, float min_ratio)
+{
+	RLColor[1] backgrounds = { bg };
+	return theme::ensure_contrast_many(fg, backgrounds[0:1], min_ratio);
+}
+
+fn RLColor topbar_icon_color(ui::ControlState state, ui::ButtonStyle style)
+{
+	RLColor base = ui::button_text_color(state, style);
+	if (state == ui::ControlState.HOVER || state == ui::ControlState.FOCUSED)
+	{
+		return topbar_contrast(base, style.hover, 4.5f);
+	}
+	if (state == ui::ControlState.PRESSED)
+	{
+		return topbar_contrast(base, style.pressed, 4.5f);
+	}
+	if (state == ui::ControlState.DISABLED)
+	{
+		return topbar_contrast(base, theme::current().topbar_bg, 3.0f);
+	}
+	if (state == ui::ControlState.NORMAL)
+	{
+		return topbar_contrast(base, theme::current().topbar_bg, 4.5f);
+	}
+	return base;
+}
+
+fn void draw_topbar_action_chrome(
+	Rect button,
+	TopBarPosition position,
+	ui::ControlState state,
+	ui::ButtonStyle style,
+	bool focused
+)
+{
+	Rect backdrop = topbar_action_backdrop(button, position);
+	if (backdrop.width <= 0.0f || backdrop.height <= 0.0f) return;
+	bool circular = horizontal_position(position);
+	float radius  = topbar_action_backdrop_radius(backdrop);
+	ui::icon_button_surface(backdrop, radius, state, style, focused, circular);
+}
+
+fn void draw_topbar_zoom_chrome(Rect r, ui::ControlState state, ui::ButtonStyle style)
 {
 	if (r.width <= 0.0f || r.height <= 0.0f) return;
-	ui::button_surface(r, state, style);
+	float radius = math::min(r.width, r.height) * 0.5f;
+	ui::icon_button_surface(r, radius, state, style, false, false);
 }
 
 fn Rect zoom_pct_inner_rect(Rect pct)
@@ -115,17 +170,15 @@ fn void draw_text_centered(RLFont font, String text, Rect r, float text_size, RL
 	};
 }
 
-fn void topbar_zoom_tooltip(Rect r, RLVector2 mouse, commands::CommandId id)
-{
-	if (r.width <= 0.0f || r.height <= 0.0f || !ui::pointer_in(r, mouse)) return;
-	CommandDef def = commands::command_def(id);
-	ui::tooltip_shortcut(def.label, def.shortcut);
-}
-
 fn Rect topbar_icon_box(Rect button, TopBarPosition position)
 {
 	Rect box = icons::icon_box(button, 18);
-	if (!horizontal_position(position) && button.height > 0.0f)
+	if (horizontal_position(position) && button.width > ui::pxf(ICON_BUTTON_WIDTH) + 0.001f)
+	{
+		float center_x = button.x + ui::pxf(ICON_BUTTON_WIDTH) * 0.5f;
+		box.x = center_x - box.width * 0.5f;
+	}
+	else if (!horizontal_position(position) && button.height > 0.0f)
 	{
 		float max_size = math::max(1.0f, button.height - ui::pxf(2.0f));
 		if (box.width > max_size)
@@ -146,50 +199,27 @@ fn void draw_zoom_controls(
 	String zoom_text,
 	RLFont font,
 	float text_size,
-	RLVector2 mouse,
-	bool mouse_down,
+	ui::ControlState out_state,
+	ui::ControlState pct_state,
+	ui::ControlState in_state,
 	ui::ButtonStyle style
 )
 {
-	ui::ControlState out_state = out_rect.width > 0.0f && out_rect.height > 0.0f
-		? ui::control_state_full(out_rect, mouse, mouse_down, true, false, false, false)
-		: ui::ControlState.NORMAL;
-	ui::ControlState pct_state = pct_rect.width > 0.0f && pct_rect.height > 0.0f
-		? ui::control_state_full(pct_rect, mouse, mouse_down, true, false, false, false)
-		: ui::ControlState.NORMAL;
-	ui::ControlState in_state  = in_rect.width > 0.0f && in_rect.height > 0.0f
-		? ui::control_state_full(in_rect, mouse, mouse_down, true, false, false, false)
-		: ui::ControlState.NORMAL;
 	if (out_rect.width > 0.0f && out_rect.height > 0.0f)
 	{
-		draw_topbar_button_chrome(out_rect, out_state, style);
-		draw_text_centered(font, "-", out_rect, text_size, ui::button_text_color(out_state, style));
-		if (ui::pointer_in(out_rect, mouse))
-		{
-			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-			topbar_zoom_tooltip(out_rect, mouse, commands::CommandId.ZOOM_OUT);
-		}
+		draw_topbar_zoom_chrome(out_rect, out_state, style);
+		draw_text_centered(font, "-", out_rect, text_size, topbar_icon_color(out_state, style));
 	}
 	if (pct_rect.width > 0.0f && pct_rect.height > 0.0f)
 	{
-		draw_topbar_button_chrome(pct_rect, pct_state, style);
+		draw_topbar_zoom_chrome(pct_rect, pct_state, style);
 		Rect inner = zoom_pct_inner_rect(pct_rect);
-		draw_text_centered(font, zoom_text, inner, text_size, ui::button_text_color(pct_state, style));
-		if (ui::pointer_in(pct_rect, mouse))
-		{
-			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-			topbar_zoom_tooltip(pct_rect, mouse, commands::CommandId.ZOOM_RESET);
-		}
+		draw_text_centered(font, zoom_text, inner, text_size, topbar_icon_color(pct_state, style));
 	}
 	if (in_rect.width > 0.0f && in_rect.height > 0.0f)
 	{
-		draw_topbar_button_chrome(in_rect, in_state, style);
-		draw_text_centered(font, "+", in_rect, text_size, ui::button_text_color(in_state, style));
-		if (ui::pointer_in(in_rect, mouse))
-		{
-			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-			topbar_zoom_tooltip(in_rect, mouse, commands::CommandId.ZOOM_IN);
-		}
+		draw_topbar_zoom_chrome(in_rect, in_state, style);
+		draw_text_centered(font, "+", in_rect, text_size, topbar_icon_color(in_state, style));
 	}
 }
 
@@ -240,112 +270,71 @@ fn void TopBar.draw(
 		float zoom_size = status_text_size(g_position);
 		self.zoom_label_width = ui::measure_text(font, string::format(tmem, "%d%%", (int)(zoom * 100.0f)), zoom_size);
 	};
-	RLVector2 mouse       = input::mouse_position();
-	bool mouse_down       = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::ButtonStyle style = topbar_button_style();
-	self.update_expansion(mouse, focused);
-	for (usz i = 0; i < commands::bar_command_count(); i++)
+	usz total             = commands::bar_command_count();
+	if (total > MAX_BAR_SLOTS) total = MAX_BAR_SLOTS;
+	for (usz i = 0; i < total; i++)
 	{
 		CommandDef def = commands::bar_command(i);
 		bool enabled   = commands::command_enabled(def.id, has_project, has_buffer);
 		Rect r         = self.button_rect_for(g_position, i, screen_w, screen_h);
 		if (r.width <= 0.0f) continue;
-		bool hovered                  = ui::pointer_in(r, mouse);
 		bool arrow_button             = def.id == commands::CommandId.TOGGLE_ARROWS_OVERLAY;
-		bool ai_button                = def.id == commands::CommandId.AI_TOGGLE_PANEL;
 		imports::ArrowMode arrow_mode = arrow_button ? imports::mode() : imports::ArrowMode.OFF;
 		bool toggled                  = (arrow_button && arrow_mode != imports::ArrowMode.OFF) || command_toggled(
 			def.id,
 			ai_panel_visible,
 			explorer_visible
 		);
-		ui::ControlState state        = ui::control_state_full(r, mouse, mouse_down, enabled, false, false, toggled);
-		RLColor fill                  = ui::button_fill(state, style);
-		draw_topbar_button_chrome(r, state, style);
-		if (hovered && enabled) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-
-		RLColor arrow_color = arrow_mode == imports::ArrowMode.ALL || arrow_mode == imports::ArrowMode.ALL_ON_TOP
-			? theme::current().topbar_warning
-			: theme::current().card_focus;
-		if (arrow_mode != imports::ArrowMode.OFF)
-		{
-			arrow_color = theme::ensure_contrast(arrow_color, fill, 3.0f);
-		}
-		String label           = def.bar_label.len > 0 ? def.bar_label : def.label;
-		float button_text_size = (float)ui::tpx(15);
-		float icon_size        = icons::icon_size(18);
-		float gap              = (float)ui::px(6);
-		RLColor color          = ui::button_text_color(state, style);
+		bool action_focused           = focused && (int)i == self.selected && enabled;
+		ui::ControlState state = ui::control_state_from(
+			{
+				.hovered = self.action_hovered[i],
+				.pressed = self.action_pressed[i],
+				.focused = action_focused,
+				.toggled = toggled,
+				.disabled = !enabled,
+			}
+		);
+		draw_topbar_action_chrome(r, g_position, state, style, action_focused);
+		RLColor color = topbar_icon_color(state, style);
 		if (arrow_button && arrow_mode == imports::ArrowMode.OFF)
 		{
-			color = style.text_disabled;
+			color = topbar_contrast(style.text_disabled, topbar_state_background(state, style), 3.0f);
 		}
-		if (arrow_button && arrow_mode != imports::ArrowMode.OFF)
+		String label  = topbar_button_label(def);
+		float expand  = math::clamp(self.expand[i], 0.0f, 1.0f);
+		Rect icon_box = topbar_icon_box(r, g_position);
+		icons::draw(icon_for_command(def.id), icon_box, color);
+		if (!def.icon_only && horizontal_position(g_position) && expand > 0.02f)
 		{
-			rl::draw_circle(
-				(int)(r.x + r.width - (float)ui::px(6)),
-				(int)(r.y + (float)ui::px(6)),
-				(float)ui::px(2),
-				arrow_color
-			);
-		}
-		else if (ai_button && ai_panel_visible)
-		{
-			RLColor active_color = theme::ensure_contrast(theme::current().card_focus, fill, 3.0f);
-			rl::draw_circle(
-				(int)(r.x + r.width - (float)ui::px(6)),
-				(int)(r.y + (float)ui::px(6)),
-				(float)ui::px(2),
-				active_color
-			);
-		}
-		float expand = i < MAX_BAR_SLOTS ? ease_expand(self.expand[i]) : 0.0f;
-		if (def.icon_only || !horizontal_position(g_position))
-		{
-			icons::draw(icon_for_command(def.id), topbar_icon_box(r, g_position), color);
-			if (hovered) ui::tooltip_shortcut(
-				arrow_button ? string::format(tmem, "Connections: %s", imports::mode_name()) : def.label,
-				def.shortcut
-			);
-		}
-		else
-		{
-			RLVector2 size = ui::measure_text_size(font, label, button_text_size);
-			float start    = r.x + (r.width - icon_size) * 0.5f;
-			if (expand > 0.0f)
+			float button_text_size = (float)ui::tpx(15);
+			float gap              = (float)ui::px(6);
+			float label_x          = icon_box.x + icon_box.width + gap;
+			float max_w            = r.x + r.width - (float)ui::px(8) - label_x;
+			if (max_w > 0.0f)
 			{
-				float expanded_start = r.x + (float)ui::px(8);
-				start = start + (expanded_start - start) * expand;
+				String shown  = ui::elide_text(font, label, button_text_size, max_w);
+				RLColor faded = color;
+				faded.a = (char)((float)((int)color.a & 0xFF) * expand);
+				RLVector2 size = ui::measure_text_size(font, label, button_text_size);
+				ui::text_draw(font, shown, label_x, r.y + (r.height - size[1]) * 0.5f, button_text_size, faded);
 			}
-			icons::draw(
-				icon_for_command(def.id),
-				{ .x = start, .y = r.y + (r.height - icon_size) * 0.5f, .width = icon_size, .height = icon_size },
-				color
-			);
-			if (expand > 0.02f)
-			{
-				float label_x = start + icon_size + gap;
-				float max_w   = r.x + r.width - (float)ui::px(8) - label_x;
-				if (max_w > 0.0f)
-				{
-					String shown  = ui::elide_text(font, label, button_text_size, max_w);
-					RLColor faded = color;
-					faded.a = (char)((float)((int)color.a & 0xFF) * expand);
-					ui::text_draw(font, shown, label_x, r.y + (r.height - size[1]) * 0.5f, button_text_size, faded);
-				}
-			}
-			if (hovered) ui::tooltip_shortcut(label, def.shortcut);
 		}
-	}
-
-	if (focused && self.selected >= 0 && self.selected < (int)commands::bar_command_count() && button_enabled(
-		(usz)self.selected,
-		has_project,
-		has_buffer
-	))
-	{
-		Rect selected_rect = self.button_rect_for(g_position, (usz)self.selected, screen_w, screen_h);
-		if (selected_rect.width > 0.0f) ui::focus_ring(selected_rect);
+		if (toggled && enabled)
+		{
+			float cell_w = math::min(r.width, ui::pxf(ICON_BUTTON_WIDTH));
+			int dot_x    = (int)(r.x + cell_w - (float)ui::px(6));
+			int dot_y    = (int)(r.y + (float)ui::px(6));
+			RLColor dot  = theme::current().card_focus;
+			if (arrow_button && (arrow_mode == imports::ArrowMode.ALL || arrow_mode == imports::ArrowMode.ALL_ON_TOP))
+			{
+				dot = theme::current().topbar_warning;
+			}
+			RLColor fill = topbar_state_background(state, style);
+			dot = topbar_contrast(dot, fill, 3.0f);
+			rl::draw_circle(dot_x, dot_y, (float)ui::px(2), dot);
+		}
 	}
 
 	if (horizontal)

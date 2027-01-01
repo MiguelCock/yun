@@ -1,6 +1,7 @@
 module yun::ui;
 
 import raylib6::rl;
+import std::math;
 import std::math::geometry;
 import yun::skin;
 import yun::theme;
@@ -17,10 +18,29 @@ int g_cursor_priority      = -1;
 
 const double TOOLTIP_DELAY_SECONDS = 0.35;
 
+const int FOCUS_RING_CIRCLE_SEGMENTS = 32;
+
 fn void focus_ring(Rect r)
 {
+	focus_ring_radius(r, row_radius());
+}
+
+fn void focus_ring_radius(Rect r, float radius)
+{
 	Theme* t = theme::current();
-	rect_contrast_ring(r, row_radius(), 1.0f, 2.0f, t.focus_ring);
+	rect_contrast_ring(r, radius, 1.0f, 2.0f, t.focus_ring);
+}
+
+fn void focus_ring_circle(Rect r)
+{
+	float radius = math::min(r.width, r.height) * 0.5f;
+	if (radius <= 0.0f) return;
+	float cx     = r.x + r.width * 0.5f;
+	float cy     = r.y + r.height * 0.5f;
+	Theme* t     = theme::current();
+	RLColor halo = theme::with_alpha(theme::best_ink(t.focus_ring), 220);
+	rl::draw_ring_lines({ cx, cy }, radius + 1.0f, radius + 3.0f, 0.0f, 360.0f, FOCUS_RING_CIRCLE_SEGMENTS, halo);
+	rl::draw_ring_lines({ cx, cy }, radius, radius + 1.0f, 0.0f, 360.0f, FOCUS_RING_CIRCLE_SEGMENTS, t.focus_ring);
 }
 
 fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color)

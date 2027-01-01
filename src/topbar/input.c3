@@ -3,35 +3,103 @@ module yun::topbar;
 import raylib6::rl;
 import std::math::geometry;
 import yun::commands;
-import yun::input;
+import yun::imports;
 import yun::ui;
 
-fn void TopBar.update_expansion(&self, RLVector2 mouse, bool focused)
+fn void TopBar.clear_action_states(&self)
 {
-	float step = expand_step(rl::get_frame_time(), ui::reduced_motion());
-	usz count  = commands::bar_command_count();
-	for (usz i = 0; i < count && i < MAX_BAR_SLOTS; i++)
+	for (usz i = 0; i < MAX_BAR_SLOTS; i++)
 	{
-		Rect r = self.button_rect_for(g_position, i, (float)rl::get_screen_width(), (float)rl::get_screen_height());
-		if (r.width <= 0.0f)
+		self.action_hovered[i] = false;
+		self.action_pressed[i] = false;
+	}
+	self.zoom_out_state = ui::ControlState.NORMAL;
+	self.zoom_pct_state = ui::ControlState.NORMAL;
+	self.zoom_in_state = ui::ControlState.NORMAL;
+}
+
+fn ui::ControlState topbar_zoom_state(bool hovered, bool pointer_down)
+{
+	if (!hovered) return ui::ControlState.NORMAL;
+	return ui::control_state_from({ .hovered = true, .pressed = hovered && pointer_down });
+}
+
+fn void TopBar.update_zoom_targets(&self, bool pointer_down)
+{
+	if (self.zoom_out_hit.width > 0.0f && self.zoom_out_hit.height > 0.0f)
+	{
+		ui::WidgetId id = topbar_zoom_out_widget();
+		ui::interaction_register_target(id, "topbar.zoom.out", self.zoom_out_hit);
+		bool hovered = ui::interaction_hover(id, self.zoom_out_hit);
+		self.zoom_out_state = topbar_zoom_state(hovered, pointer_down);
+		if (hovered)
 		{
-			self.expand[i] = 0.0f;
-			continue;
-		}
-		bool hovered  = horizontal_position(g_position) && ui::pointer_in(r, mouse);
-		bool selected = focused && (int)i == self.selected;
-		float target  = (hovered || selected) ? 1.0f : 0.0f;
-		if (self.expand[i] < target)
-		{
-			self.expand[i] += step;
-			if (self.expand[i] > target) self.expand[i] = target;
-		}
-		else if (self.expand[i] > target)
-		{
-			self.expand[i] -= step;
-			if (self.expand[i] < target) self.expand[i] = target;
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+			commands::CommandDef def = commands::command_def(commands::CommandId.ZOOM_OUT);
+			ui::tooltip_shortcut(def.label, def.shortcut);
 		}
 	}
+	if (self.zoom_pct_hit.width > 0.0f && self.zoom_pct_hit.height > 0.0f)
+	{
+		ui::WidgetId id = topbar_zoom_pct_widget();
+		ui::interaction_register_target(id, "topbar.zoom.pct", self.zoom_pct_hit);
+		bool hovered = ui::interaction_hover(id, self.zoom_pct_hit);
+		self.zoom_pct_state = topbar_zoom_state(hovered, pointer_down);
+		if (hovered)
+		{
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+			commands::CommandDef def = commands::command_def(commands::CommandId.ZOOM_RESET);
+			ui::tooltip_shortcut(def.label, def.shortcut);
+		}
+	}
+	if (self.zoom_in_hit.width > 0.0f && self.zoom_in_hit.height > 0.0f)
+	{
+		ui::WidgetId id = topbar_zoom_in_widget();
+		ui::interaction_register_target(id, "topbar.zoom.in", self.zoom_in_hit);
+		bool hovered = ui::interaction_hover(id, self.zoom_in_hit);
+		self.zoom_in_state = topbar_zoom_state(hovered, pointer_down);
+		if (hovered)
+		{
+			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+			commands::CommandDef def = commands::command_def(commands::CommandId.ZOOM_IN);
+			ui::tooltip_shortcut(def.label, def.shortcut);
+		}
+	}
+}
+
+fn void TopBar.sync_interaction_focus(
+	&self,
+	bool focused,
+	bool has_project,
+	bool has_buffer,
+	float screen_w,
+	float screen_h,
+	usz total
+)
+{
+	if (ui::interaction_focus_scope() != 0) return;
+	ui::WidgetId focused_id = ui::interaction_focused();
+	if (focused)
+	{
+		bool valid = self.selected >= 0 && self.selected < (int)total && self.button_selectable_for(
+			g_position,
+			(usz)self.selected,
+			has_project,
+			has_buffer,
+			screen_w,
+			screen_h
+		);
+		if (valid)
+		{
+			ui::interaction_focus_set(topbar_action_widget((usz)self.selected));
+		}
+		else if (topbar_owns_focus_widget(focused_id))
+		{
+			ui::interaction_focus_clear();
+		}
+		return;
+	}
+	if (topbar_owns_focus_widget(focused_id)) ui::interaction_focus_clear();
 }
 
 fn int TopBar.hit_button(&self, RLVector2 screen, bool has_project, bool has_buffer)
@@ -219,37 +287,128 @@ fn int TopBar.zoom_update(&self, RLVector2 screen, bool mouse_pressed, bool mous
 	return -1;
 }
 
-fn int TopBar.update(&self, RLVector2 screen, bool has_project, bool has_buffer, double now)
+fn int TopBar.update(&self, bool has_project, bool has_buffer, double now, bool focused)
 {
-	if (!contains_screen(screen))
+	return self.update_for(
+		(float)rl::get_screen_width(),
+		(float)rl::get_screen_height(),
+		has_project,
+		has_buffer,
+		now,
+		focused
+	);
+}
+
+fn int TopBar.update_for(
+	&self,
+	float screen_w,
+	float screen_h,
+	bool has_project,
+	bool has_buffer,
+	double now,
+	bool focused
+)
+{
+	ui::WidgetId panel_id = topbar_panel_widget();
+	ui::interaction_push_layer(panel_id, (int)ui::InteractionLayer.PANEL);
+	defer ui::interaction_pop_layer();
+	self.clear_action_states();
+	Rect bar  = bar_rect_for(g_position, screen_w, screen_h);
+	usz total = commands::bar_command_count();
+	if (total > MAX_BAR_SLOTS) total = MAX_BAR_SLOTS;
+	ui::interaction_unregister_target_prefix("topbar.action.");
+	ui::interaction_unregister_target_prefix("topbar.zoom.");
+	ui::interaction_unregister_target("topbar.problems");
+	ui::interaction_register_target(panel_id, "topbar", bar);
+	for (usz i = 0; i < total; i++)
+	{
+		Rect r = self.button_rect_for(g_position, i, screen_w, screen_h);
+		if (r.width <= 0.0f) continue;
+		ui::interaction_register_target_indexed(topbar_action_widget(i), "topbar.action.", (int)i, r);
+		if (focused)
+		{
+			CommandDef def = commands::bar_command(i);
+			if (commands::command_enabled(def.id, has_project, has_buffer))
+			{
+				ui::interaction_focus_register(topbar_action_widget(i), (int)i);
+			}
+		}
+	}
+	self.sync_interaction_focus(focused, has_project, has_buffer, screen_w, screen_h, total);
+	if (self.counter_hit.width > 0.0f && self.counter_hit.height > 0.0f)
+	{
+		ui::interaction_register_target(topbar_count_widget(), "topbar.problems", self.counter_hit);
+	}
+	bool pointer_valid    = ui::interaction_pointer_valid();
+	bool pointer_down     = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
+	bool pointer_pressed  = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	bool pointer_released = ui::interaction_pointer_released(rl::RLMouseButton.LEFT);
+	RLVector2 pointer     = ui::interaction_pointer();
+	self.update_zoom_targets(pointer_down);
+	bool bar_active = pointer_valid && ui::interaction_pointer_over(bar);
+	if (!bar_active)
 	{
 		self.active = -1;
 		self.zoom_repeat.stop();
-		return -1;
 	}
-
-	bool mouse_pressed = input::mouse_button_pressed(rl::RLMouseButton.LEFT);
-	bool mouse_down    = input::mouse_button_down(rl::RLMouseButton.LEFT);
-	int zoom_cmd       = self.zoom_update(screen, mouse_pressed, mouse_down, now);
-	if (zoom_cmd >= 0) return zoom_cmd;
-	if (mouse_pressed && self.counter_hit.width > 0.0f && screen[0] >= self.counter_hit.x
-		&& screen[0] <= self.counter_hit.x + self.counter_hit.width
-		&& screen[1] >= self.counter_hit.y
-		&& screen[1] <= self.counter_hit.y + self.counter_hit.height)
+	else
 	{
-		return (int)commands::CommandId.PROBLEMS;
+		int zoom_cmd = self.zoom_update(pointer, pointer_pressed, pointer_down, now);
+		if (zoom_cmd >= 0)
+		{
+			ui::interaction_consume_pointer();
+			self.active = -1;
+			return zoom_cmd;
+		}
+		if (pointer_pressed && self.counter_hit.width > 0.0f && self.counter_hit.height > 0.0f
+			&& ui::interaction_pointer_in(
+			self.counter_hit
+		))
+		{
+			ui::interaction_consume_pointer();
+			self.active = -1;
+			return (int)commands::CommandId.PROBLEMS;
+		}
+		if (pointer_pressed) self.active = -1;
 	}
-
-	if (mouse_pressed)
+	int activated = -1;
+	for (usz i = 0; i < total; i++)
 	{
-		self.active = self.hit_button(screen, has_project, has_buffer);
+		CommandDef def = commands::bar_command(i);
+		Rect r         = self.button_rect_for(g_position, i, screen_w, screen_h);
+		if (r.width <= 0.0f) continue;
+		bool enabled                 = commands::command_enabled(def.id, has_project, has_buffer);
+		bool arrow_button            = def.id == commands::CommandId.TOGGLE_ARROWS_OVERLAY;
+		ui::ComponentOptions options = ui::component_options();
+		options.disabled = !enabled;
+		options.focusable = focused;
+		options.focus_order = (int)i;
+		options.tooltip = enabled ? def.label : "";
+		options.tooltip_shortcut = def.shortcut;
+		ui::WidgetId widget       = topbar_action_widget(i);
+		ui::ComponentState result = ui::component_update_for(ui::ComponentKind.BUTTON, widget, r, options);
+		self.action_hovered[i] = result.hovered;
+		self.action_pressed[i] = result.pressed;
+		if (result.pointer_pressed) self.active = (int)def.id;
+		if (result.hovered)
+		{
+			if (!enabled)
+			{
+				ui::tooltip_shortcut(def.label, def.shortcut);
+			}
+			else if (arrow_button)
+			{
+				ui::tooltip_shortcut(string::format(tmem, "Connections: %s", imports::mode_name()), def.shortcut);
+			}
+		}
+		if (enabled && result.activated)
+		{
+			bool keyboard_activation = focused && ui::interaction_focus_activation() == widget;
+			bool pointer_activation  = bar_active && self.active == (int)def.id;
+			if (keyboard_activation || pointer_activation) activated = (int)def.id;
+		}
 	}
-	if (input::mouse_button_released(rl::RLMouseButton.LEFT))
-	{
-		int index  = self.hit_button(screen, has_project, has_buffer);
-		int active = self.active;
-		self.active = -1;
-		if (index >= 0 && index == active) return index;
-	}
-	return -1;
+	if (bar_active && pointer_pressed && ui::interaction_pointer_over(bar)) ui::interaction_consume_pointer();
+	if (!bar_active || !pointer_down || pointer_released) self.active = -1;
+	return activated;
 }

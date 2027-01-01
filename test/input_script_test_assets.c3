@@ -250,6 +250,30 @@ fn void test_input_script_topbar_focus_asset_parses()
 			if (cmd.kind == InputScriptCommandKind.QUIT) saw_quit = true;
 		}
 		assert(saw_f6 && saw_tab && saw_topbar && saw_quit);
+		InputScriptParseResult actions = input_script_load(tmem, "test/input/topbar.input");
+		if (!actions.ok)
+		{
+			test_support::fail(actions.error);
+			return;
+		}
+		defer actions.script.destroy();
+		int seen = 0;
+		for (sz i = 0; i < actions.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = actions.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.MOUSE_MOVE_WIDGET && cmd.name.compare_to(
+				"topbar.action.1"
+			) == 0) seen |= 1;
+			if (cmd.kind == InputScriptCommandKind.MOUSE_MOVE_WIDGET && cmd.name.compare_to(
+				"topbar.action.10"
+			) == 0) seen |= 2;
+			if (cmd.kind == InputScriptCommandKind.MOUSE_DOWN) seen |= 4;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"focused_widget"
+			) == 0 && cmd.value.compare_to("none") == 0) seen |= 8;
+			if (cmd.kind == InputScriptCommandKind.QUIT) seen |= 16;
+		}
+		assert(seen == 31);
 	};
 }
 

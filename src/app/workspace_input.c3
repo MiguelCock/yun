@@ -201,10 +201,10 @@ macro void @workspace_input(s)
 
 	int bar_cmd = -1;
 	if (!s.diff_view.open && !s.conflict_view.open && !s.history_view.open) bar_cmd = s.bar.update(
-		s.mouse,
 		s.project_open,
 		has_buffer,
-		s.frame_now
+		s.frame_now,
+		s.ui_mode == UiMode.TOP_BAR
 	);
 	if (bar_cmd >= 0) run_command((commands::CommandId)bar_cmd, &s.app);
 
@@ -238,14 +238,18 @@ macro void @workspace_input(s)
 	}
 	else if (s.ui_mode == UiMode.TOP_BAR)
 	{
-		int bar_key_cmd = s.keymap.poll_exact(commands::CTX_TOP_BAR);
-		if (bar_key_cmd < 0 && input::key_pressed(rl::RLKeyboardKey.SPACE))
+		int bar_key_cmd = -1;
+		if (bar_cmd < 0)
 		{
-			bar_key_cmd = (int)commands::CommandId.TOPBAR_ACTIVATE;
-		}
-		if (bar_key_cmd < 0 && input::key_pressed(rl::RLKeyboardKey.TAB))
-		{
-			bar_key_cmd = (int)commands::CommandId.FOCUS_CANVAS;
+			bar_key_cmd = s.keymap.poll_exact(commands::CTX_TOP_BAR);
+			if (bar_key_cmd < 0 && input::key_pressed(rl::RLKeyboardKey.SPACE))
+			{
+				bar_key_cmd = (int)commands::CommandId.TOPBAR_ACTIVATE;
+			}
+			if (bar_key_cmd < 0 && input::key_pressed(rl::RLKeyboardKey.TAB))
+			{
+				bar_key_cmd = (int)commands::CommandId.FOCUS_CANVAS;
+			}
 		}
 		if (bar_key_cmd >= 0) run_command((commands::CommandId)bar_key_cmd, &s.app);
 		while (input::char_pressed() != 0)

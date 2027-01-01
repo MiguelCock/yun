@@ -97,9 +97,9 @@ the system `curl` executable is required for network access.
 
 Setting `app.animations` to `false` enables reduced motion: text carets stay
 steady, tooltips and notifications appear immediately, canvas motion snaps
-without inertia, the top bar expands instantly, and animated GIF skin surfaces
-stay on the first frame. Consistent overlay enter/exit animations are a deferred
-follow-up under #443.
+without inertia, top-bar hover/focus states apply immediately, and animated GIF
+skin surfaces stay on the first frame. Consistent overlay enter/exit animations
+are a deferred follow-up under #443.
 
 ## Keybindings
 
@@ -160,20 +160,26 @@ diagnostics to stderr.
 
 ## Top bar
 
-`app.topbar_position` can be `top`, `bottom`, `left`, or `right`. The top bar is
-icon-first: labels expand on hover or keyboard selection. When docked to `left`
-or `right`, it uses the same compact thickness as the top/bottom bar height and
-shows an icon-only rail with tooltips. It includes New, Open, Save, Search, Git,
-Console, Connections, Explorer, Arrows, Settings, and Agents actions. New File,
-Open, Search, Git, Console, Connections, and Explorer toggle their prompt,
-browser, search, panel, or docked tree closed when clicked again. The
-**Explorer** button (`Ctrl+Shift+E`) toggles the project tree panel beside the
-canvas and stays highlighted while it is open; the **Agents** button opens or
-closes the AI assistant panel (`Ctrl+Alt+A`), shows an active state while the
-panel is visible, and still opens the panel when AI is disabled so it can
-display the setup hint. Panels docked on the same side are mutually exclusive:
-opening Explorer closes the Git panel (and vice versa), and opening Connections
-closes the AI assistant panel (and vice versa).
+`app.topbar_position` can be `top`, `bottom`, `left`, or `right`. Top-bar
+actions are icon-only at rest in every dock position. Hover, focus, pressed, and
+active states use circular backdrops on the top/bottom bars and compact rounded
+capsules on the left/right rails, with theme-derived colors; keyboard focus also
+shows a focus ring. Hovering an action shows a tooltip with its label and
+shortcut, and active toggle actions keep an accent backdrop and indicator dot.
+Hover and focus never resize buttons or shift neighboring actions; optional
+expanded-label bar states render fixed-width icon-and-label buttons. When docked
+to `left` or `right`, the bar uses the same compact thickness as the top/bottom
+bar height and shows an icon-only rail with tooltips. It includes New, Open,
+Save, Search, Git, Console, Connections, Explorer, Arrows, Settings, and Agents
+actions. New File, Open, Search, Git, Console, Connections, and Explorer toggle
+their prompt, browser, search, panel, or docked tree closed when clicked again.
+The **Explorer** button (`Ctrl+Shift+E`) toggles the project tree panel beside
+the canvas and stays highlighted while it is open; the **Agents** button opens
+or closes the AI assistant panel (`Ctrl+Alt+A`), shows an active state while the
+panel is visible, and still opens the panel when AI is disabled so it can display
+the setup hint. Panels docked on the same side are mutually exclusive: opening
+Explorer closes the Git panel (and vice versa), and opening Connections closes
+the AI assistant panel (and vice versa).
 
 Press `F6` (the rebindable `focus_top_bar` command) to enter `TOP BAR` keyboard
 focus, move between actions with the arrow keys, activate with `Enter` or

@@ -107,6 +107,47 @@ fn void button_surface(Rect r, ControlState state, ButtonStyle style, bool focus
 	if (control_focus_visible(state, focused)) focus_ring(r);
 }
 
+fn void icon_button_surface(
+	Rect r,
+	float radius,
+	ControlState state,
+	ButtonStyle style,
+	bool focused = false,
+	bool circular = false
+)
+{
+	if (r.width <= 0.0f || r.height <= 0.0f) return;
+	ControlState filled = state == ControlState.FOCUSED ? ControlState.HOVER : state;
+	RLColor fill        = button_fill(filled, style);
+	if (fill[3] != 0)
+	{
+		if (circular)
+		{
+			rl::draw_circle_v(
+				{ r.x + r.width * 0.5f, r.y + r.height * 0.5f },
+				math::min(r.width, r.height) * 0.5f,
+				fill
+			);
+		}
+		else
+		{
+			rounded_rect(r, radius, fill);
+		}
+	}
+	if (state == ControlState.ERROR) rounded_rect_lines(r, radius, 1.0f, style.error_text);
+	if (control_focus_visible(state, focused))
+	{
+		if (circular)
+		{
+			focus_ring_circle(r);
+		}
+		else
+		{
+			focus_ring_radius(r, radius);
+		}
+	}
+}
+
 fn void button_draw(
 	RLFont font,
 	Rect r,
