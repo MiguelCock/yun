@@ -39,6 +39,8 @@ struct VulkanOffscreenState
 	VkPipeline pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
+	VkPipeline material_rounded_pipeline;
+	VkPipeline material_inner_shadow_pipeline;
 	VkPipelineLayout texture_pipeline_layout;
 	VkDescriptorSetLayout texture_set_layout;
 	VkDescriptorPool descriptor_pool;
@@ -88,10 +90,12 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 		state.pending_text_glyphs.free();
 		state.commands_initialized = false;
 	}
-	if (state.text_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
-	{
-		g_vk.destroy_pipeline(state.device, state.text_pipeline, null);
-	}
+	render_vulkan_destroy_material_pipelines(
+		state,
+		&state.material_rounded_pipeline,
+		&state.material_inner_shadow_pipeline
+	);
+	render_vulkan_destroy_pipeline_handle(state, &state.text_pipeline);
 	if (state.textured_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
 	{
 		g_vk.destroy_pipeline(state.device, state.textured_pipeline, null);
@@ -340,6 +344,7 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 		| RENDER_CAPABILITY_BUFFERS
 		| RENDER_CAPABILITY_SAMPLERS
 		| RENDER_CAPABILITY_INSTANCED_TEXT
+		| RENDER_CAPABILITY_MATERIALS
 		| RENDER_CAPABILITY_OFFLINE_SPIRV
 		| RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
 	if (windowed)
@@ -348,6 +353,7 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 			| RENDER_CAPABILITY_BUFFERS
 			| RENDER_CAPABILITY_SAMPLERS
 			| RENDER_CAPABILITY_INSTANCED_TEXT
+			| RENDER_CAPABILITY_MATERIALS
 			| RENDER_CAPABILITY_OFFLINE_SPIRV;
 		if (state.window.readback_available) mask |= RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
 	}
@@ -411,5 +417,11 @@ fn RenderBackendTable render_vulkan_backend_table()
 		.target_reconfigure = &render_vulkan_target_reconfigure,
 		.target_resize = &render_vulkan_target_resize,
 		.target_readback = &render_vulkan_target_readback,
+		.material_create = &render_vulkan_material_create,
+		.material_destroy = &render_vulkan_material_destroy,
+		.material_set_params = &render_vulkan_material_set_params,
+		.material_get_params = &render_vulkan_material_get_params,
+		.material_info = &render_vulkan_material_info,
+		.material_diagnostics = &render_vulkan_material_diagnostics,
 	};
 }

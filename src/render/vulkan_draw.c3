@@ -13,6 +13,8 @@ struct VulkanFrameTarget
 	VkPipeline pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
+	VkPipeline material_rounded_pipeline;
+	VkPipeline material_inner_shadow_pipeline;
 	int width;
 	int height;
 	bool has_depth;
@@ -28,6 +30,7 @@ struct VulkanFrameResources
 {
 	VkBuffer vertex_buffer;
 	VkDeviceMemory vertex_memory;
+	ulong material_draws;
 }
 
 fn bool render_vulkan_record_frame(
@@ -80,30 +83,24 @@ fn bool render_vulkan_record_frame(
 		.width = (float)target.width,
 		.height = (float)target.height,
 	};
-	Rect[RENDER_MAX_CLIPS] clips;
-	int clip_count    = 0;
-	Rect current_clip = base_clip;
+	(void)base_clip;
+	RenderClipStack clip_stack = { };
 	for (sz i = 0; i < commands.len(); i++)
 	{
 		RenderDrawCommand command = commands.get(i);
 		if (command.kind == RenderDrawCommandKind.CLIP_PUSH)
 		{
-			if (clip_count < RENDER_MAX_CLIPS)
-			{
-				current_clip = clip_count == 0
-					? command.rect
-					: render_vulkan_clip_intersection(clips[clip_count - 1], command.rect);
-				clips[clip_count] = current_clip;
-				clip_count++;
-			}
+			(void)render_clip_stack_push(&clip_stack, command.rect);
 			continue;
 		}
 		if (command.kind == RenderDrawCommandKind.CLIP_POP)
 		{
-			if (clip_count > 0) clip_count--;
-			current_clip = clip_count == 0 ? base_clip : clips[clip_count - 1];
+			(void)render_clip_stack_pop(&clip_stack);
 			continue;
 		}
+		Rect current_clip = render_clip_stack_depth(&clip_stack) == 0
+			? base_clip
+			: render_clip_stack_current(&clip_stack);
 		VkRect2D scissor;
 		if (!render_vulkan_clip_to_scissor(current_clip, target.width, target.height, &scissor))
 		{
@@ -124,8 +121,9 @@ fn bool render_vulkan_record_frame(
 			)) return false;
 			continue;
 		}
-		uint first_vertex           = (uint)vertices.len();
-		RenderTexture range_texture = 0;
+		uint first_vertex             = (uint)vertices.len();
+		RenderTexture range_texture   = 0;
+		RenderMaterial range_material = 0;
 		if (command.kind == RenderDrawCommandKind.TEXTURE)
 		{
 			if (command.texture == 0)
@@ -135,6 +133,42 @@ fn bool render_vulkan_record_frame(
 			}
 			range_texture = command.texture;
 			render_vulkan_add_textured_quad(&vertices, command.rect, target.width, target.height, command.color);
+		}
+		else if (command.kind == RenderDrawCommandKind.MATERIAL)
+		{
+			uint material_index;
+			if (!render_vulkan_lookup_material(&state.resources, command.material, &material_index))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid material handle in draw list");
+				return false;
+			}
+			VulkanMaterialSlot slot     = state.resources.materials[material_index];
+			RenderMaterialParams params = render_material_effective_params(slot.params);
+			if (!render_material_rect_visible(params, current_clip, target.width, target.height, true))
+			{
+				continue;
+			}
+			range_material = command.material;
+			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
+			{
+				range_texture = command.texture;
+				render_vulkan_add_textured_quad(&vertices, params.rect, target.width, target.height, command.color);
+			}
+			else if (slot.kind == RenderMaterialKind.INNER_SHADOW)
+			{
+				render_vulkan_add_rect(
+					&vertices,
+					params.rect,
+					target.width,
+					target.height,
+					{ (char)255, (char)255, (char)255, (char)255 }
+				);
+			}
+			else
+			{
+				render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan material kind is unsupported");
+				return false;
+			}
 		}
 		else if (command.kind == RenderDrawCommandKind.RECT || command.kind == RenderDrawCommandKind.ROUNDED_RECT)
 		{
@@ -165,11 +199,12 @@ fn bool render_vulkan_record_frame(
 		}
 		uint vertex_count = (uint)vertices.len() - first_vertex;
 		if (vertex_count == 0) continue;
+		if (command.kind == RenderDrawCommandKind.MATERIAL) resources.material_draws++;
 		if (range_texture != 0 && ranges.len() > 0)
 		{
 			sz last_index         = ranges.len() - 1;
 			VulkanDrawRange* last = ranges.get_ref(last_index);
-			if (!last.text && last.texture == range_texture && last.vertex_count > 0
+			if (!last.text && last.texture == range_texture && last.material == range_material && last.vertex_count > 0
 				&& last.first_vertex + last.vertex_count == first_vertex
 				&& render_vulkan_scissor_equal(
 				last.scissor,
@@ -186,28 +221,11 @@ fn bool render_vulkan_record_frame(
 				.vertex_count = vertex_count,
 				.scissor = scissor,
 				.texture = range_texture,
+				.material = range_material,
 			}
 		);
 	}
-	for (sz i = 0; i < ranges.len(); i++)
-	{
-		VulkanDrawRange range = ranges.get(i);
-		if (range.texture == 0) continue;
-		VkPipeline wanted = range.text ? target.text_pipeline : target.textured_pipeline;
-		if (wanted == (VkPipeline)0)
-		{
-			render_error_set(
-				error,
-				RenderErrorKind.UNSUPPORTED,
-				range.text ? "Vulkan text pipeline is unavailable" : "Vulkan textured pipeline is unavailable"
-			);
-			return false;
-		}
-		VkDescriptorSet set;
-		if (!render_vulkan_allocate_texture_descriptor(state, range.texture, &set, error)) return false;
-		range.descriptor_set = set;
-		ranges.set(i, range);
-	}
+	if (!render_vulkan_prepare_ranges(state, target, &ranges, error)) return false;
 	if (vertices.len() > 0)
 	{
 		ulong vertex_bytes = (ulong)vertices.len() * (ulong)VulkanVertex::size;
@@ -281,62 +299,7 @@ fn bool render_vulkan_record_frame(
 		.pClearValues = &clear_values[0],
 	};
 	g_vk.cmd_begin_render_pass(state.command_buffer, &pass_info, VkSubpassContents.INLINE);
-	if (ranges.len() > 0)
-	{
-		VkViewport viewport = {
-			.x = 0.0f,
-			.y = 0.0f,
-			.width = (float)target.width,
-			.height = (float)target.height,
-			.minDepth = 0.0f,
-			.maxDepth = 1.0f,
-		};
-		g_vk.cmd_set_viewport(state.command_buffer, 0, 1, &viewport);
-		VkBuffer[1] buffers     = { resources.vertex_buffer };
-		VkDeviceSize[1] offsets = { 0 };
-		g_vk.cmd_bind_vertex_buffers(state.command_buffer, 0, 1, &buffers[0], &offsets[0]);
-		VkPipeline bound_pipeline = (VkPipeline)0;
-		for (sz i = 0; i < ranges.len(); i++)
-		{
-			VulkanDrawRange range = ranges.get(i);
-			if (range.texture != 0)
-			{
-				VkPipeline wanted = range.text ? target.text_pipeline : target.textured_pipeline;
-				if (wanted == (VkPipeline)0)
-				{
-					render_error_set(
-						error,
-						RenderErrorKind.UNSUPPORTED,
-						range.text ? "Vulkan text pipeline is unavailable" : "Vulkan textured pipeline is unavailable"
-					);
-					return false;
-				}
-				if (bound_pipeline != wanted)
-				{
-					g_vk.cmd_bind_pipeline(state.command_buffer, VkPipelineBindPoint.GRAPHICS, wanted);
-					bound_pipeline = wanted;
-				}
-				VkDescriptorSet set = range.descriptor_set;
-				g_vk.cmd_bind_descriptor_sets(
-					state.command_buffer,
-					VkPipelineBindPoint.GRAPHICS,
-					state.texture_pipeline_layout,
-					0,
-					1,
-					&set,
-					0,
-					null
-				);
-			}
-			else if (bound_pipeline != target.pipeline)
-			{
-				g_vk.cmd_bind_pipeline(state.command_buffer, VkPipelineBindPoint.GRAPHICS, target.pipeline);
-				bound_pipeline = target.pipeline;
-			}
-			g_vk.cmd_set_scissor(state.command_buffer, 0, 1, &range.scissor);
-			g_vk.cmd_draw(state.command_buffer, range.vertex_count, 1, range.first_vertex, 0);
-		}
-	}
+	if (!render_vulkan_submit_ranges(state, target, &ranges, resources.vertex_buffer, error)) return false;
 	g_vk.cmd_end_render_pass(state.command_buffer);
 	if (readback != null)
 	{
@@ -441,6 +404,8 @@ fn bool render_vulkan_render_target_frame(
 		.pipeline = slot.pipeline,
 		.textured_pipeline = slot.textured_pipeline,
 		.text_pipeline = slot.text_pipeline,
+		.material_rounded_pipeline = slot.material_rounded_pipeline,
+		.material_inner_shadow_pipeline = slot.material_inner_shadow_pipeline,
 		.width = slot.desc.width,
 		.height = slot.desc.height,
 		.has_depth = slot.desc.depth_format == RenderPixelFormat.DEPTH24_STENCIL8,
@@ -477,6 +442,7 @@ fn bool render_vulkan_render_target_frame(
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan render target frame submission failed");
 		return false;
 	}
+	state.resources.material_draws += resources.material_draws;
 	slot.has_frame = true;
 	slot.frames++;
 	slot.layout = VkImageLayout.TRANSFER_SRC_OPTIMAL;

@@ -259,10 +259,13 @@ fn bool render_rl_begin_frame_target(void* ctx, RenderTarget target, RenderColor
 		render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid render target handle");
 		return false;
 	}
-	state.clip_count = 0;
+	render_clip_stack_reset(&state.clip_stack);
+	state.target_width = state.resources.targets[index].desc.width;
+	state.target_height = state.resources.targets[index].desc.height;
 	state.in_frame = true;
 	state.active_target = target;
 	state.in_texture_mode = true;
+	state.pending_material_draws = 0;
 	rl::begin_texture_mode(state.resources.targets[index].target);
 	rl::clear_background(clear);
 	state.resources.targets[index].frames++;

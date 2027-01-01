@@ -45,6 +45,11 @@ fn bool render_vulkan_submit(void* ctx, RenderDrawList* list, RenderError* error
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
+		if (command.kind == RenderDrawCommandKind.MATERIAL)
+		{
+			if (!render_vulkan_validate_material_draw(state, command, error)) return false;
+			continue;
+		}
 		if (command.kind != RenderDrawCommandKind.TEXTURE) continue;
 		uint index;
 		if (!render_vulkan_lookup_texture(&state.resources, command.texture, &index))
@@ -232,6 +237,8 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		.pipeline = state.pipeline,
 		.textured_pipeline = state.textured_pipeline,
 		.text_pipeline = state.text_pipeline,
+		.material_rounded_pipeline = state.material_rounded_pipeline,
+		.material_inner_shadow_pipeline = state.material_inner_shadow_pipeline,
 		.width = state.target_width,
 		.height = state.target_height,
 	};
@@ -267,5 +274,6 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan frame submission failed");
 		return false;
 	}
+	state.resources.material_draws += resources.material_draws;
 	return true;
 }

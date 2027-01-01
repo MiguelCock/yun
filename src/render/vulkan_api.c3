@@ -60,6 +60,7 @@ struct VulkanApi
 	VkCmdSetScissorFn cmd_set_scissor;
 	VkCmdBindVertexBuffersFn cmd_bind_vertex_buffers;
 	VkCmdDrawFn cmd_draw;
+	VkCmdPushConstantsFn cmd_push_constants;
 	VkCmdCopyImageToBufferFn cmd_copy_image_to_buffer;
 	VkCmdCopyBufferToImageFn cmd_copy_buffer_to_image;
 	VkCmdCopyBufferFn cmd_copy_buffer;
@@ -247,6 +248,8 @@ fn bool vulkan_api_resolve_device(VkDevice device, RenderError* error)
 	g_vk.cmd_bind_vertex_buffers = (VkCmdBindVertexBuffersFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdDraw");
 	g_vk.cmd_draw = (VkCmdDrawFn)proc;
+	proc = vulkan_device_proc(device, "vkCmdPushConstants");
+	g_vk.cmd_push_constants = (VkCmdPushConstantsFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdCopyImageToBuffer");
 	g_vk.cmd_copy_image_to_buffer = (VkCmdCopyImageToBufferFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdCopyBufferToImage");
@@ -317,6 +320,7 @@ fn bool vulkan_api_resolve_device(VkDevice device, RenderError* error)
 		|| g_vk.cmd_set_scissor == null
 		|| g_vk.cmd_bind_vertex_buffers == null
 		|| g_vk.cmd_draw == null
+		|| g_vk.cmd_push_constants == null
 		|| g_vk.cmd_copy_image_to_buffer == null
 		|| g_vk.cmd_copy_buffer_to_image == null
 		|| g_vk.cmd_copy_buffer == null

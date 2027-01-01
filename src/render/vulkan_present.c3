@@ -212,6 +212,8 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 			.pipeline = window.pipeline,
 			.textured_pipeline = window.textured_pipeline,
 			.text_pipeline = window.text_pipeline,
+			.material_rounded_pipeline = window.material_rounded_pipeline,
+			.material_inner_shadow_pipeline = window.material_inner_shadow_pipeline,
 			.width = window.extent_width,
 			.height = window.extent_height,
 		};
@@ -304,6 +306,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 			window.frames_presented++;
 			window.readback_frame_valid = window.readback_available;
 			if (recreate_after) window.recreate_pending = true;
+			state.resources.material_draws += resources.material_draws;
 			return true;
 		}
 		if (present_status == VulkanSwapchainStatus.RECREATE_NOW)
