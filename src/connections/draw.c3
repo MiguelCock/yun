@@ -4,7 +4,6 @@ import std::math;
 import yun::connection_details;
 import yun::icons;
 import yun::imports;
-import yun::input;
 import yun::language;
 import yun::project;
 import yun::symbols;
@@ -27,13 +26,11 @@ fn void Connections.draw(
 	self.refresh(project, index, symbols);
 	self.ensure_details(project, symbols);
 
-	float scale = ui::scale();
-	float text  = ui::text_scale();
-	Rect panel  = self.panel_rect();
-	panel.x += self.motion.offset(ui::pxf(12.0f));
+	float scale          = ui::scale();
+	float text           = ui::text_scale();
+	Rect panel           = self.content_panel_rect();
 	ui::PanelStyle style = ui::modal_style();
 	ui::panel_draw(panel, style);
-	self.hits.clear();
 	float list_w     = LIST_WIDTH * scale;
 	float icon_px    = icons::icon_size(20);
 	Rect header_rect = ui::panel_header_rect(panel, HEADER_HEIGHT * scale);
@@ -97,10 +94,8 @@ fn void Connections.draw(
 	ui::ScrollList list = scroll_list_for(panel, (int)self.rows.len(), self.scroll);
 	float row_h         = list.row_height;
 	int visible         = self.visible_rows();
-	int shown           = (int)self.rows.len() - self.scroll;
-	if (shown > visible) shown = visible;
-	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)list_w - 4, (int)((float)shown * row_h));
-	bool pressed               = input::mouse_button_down(rl::RLMouseButton.LEFT);
+	Rect list_clip      = self.list_clip_rect(panel);
+	rl::begin_scissor_mode((int)list_clip.x, (int)list_clip.y, (int)list_clip.width, (int)list_clip.height);
 	ui::ListRowStyle row_style = ui::list_row_style();
 	for (int slot = 0; slot < visible; slot++)
 	{
@@ -132,10 +127,12 @@ fn void Connections.draw(
 		}
 		ConnectionRow row = kind_row;
 		float y           = row_rect.y;
+		bool row_hovered  = row_index != self.selected && ui::interaction_is_hovered(connections_row_widget(row_index));
+		bool row_pressed  = row_hovered && ui::interaction_is_pressed(connections_row_widget(row_index));
 		ui::ControlState row_state = ui::control_state_from(
 			{
-				.hovered = row_index == self.hover && row_index != self.selected,
-				.pressed = row_index == self.hover && row_index != self.selected && pressed,
+				.hovered = row_hovered,
+				.pressed = row_pressed,
 				.selected = row_index == self.selected,
 			}
 		);
@@ -206,21 +203,13 @@ fn void Connections.draw(
 		list.draw_scrollbar(track);
 	}
 
-	float detail_left = panel.x + list_w + (float)ui::px(8);
-	float detail_w    = panel.width - list_w - (float)ui::px(16);
-	float detail_top  = list_y + (float)ui::px(8);
-	float detail_h    = panel.y + panel.height - detail_top - (float)ui::px(8);
-	Rect card = {
-		.x = detail_left - 4.0f,
-		.y = detail_top - 4.0f,
-		.width = detail_w + 8.0f,
-		.height = detail_h + 8.0f,
-	};
-	float card_radius    = card.width > 0.0f ? ui::row_radius() : 0.0f;
-	bool detail_active   = self.focused && self.focus_level == ConnectionFocusLevel.DETAIL;
-	float shadow_dx      = detail_active ? 4.0f : 3.0f;
-	float shadow_dy      = detail_active ? 5.0f : 4.0f;
-	RLColor shadow_color = theme::with_alpha(t.shadow, detail_active ? 195 : 150);
+	ConnectionDetailLayout layout = self.detail_layout(panel);
+	Rect card                     = layout.card;
+	float card_radius             = card.width > 0.0f ? ui::row_radius() : 0.0f;
+	bool detail_active            = self.focused && self.focus_level == ConnectionFocusLevel.DETAIL;
+	float shadow_dx               = detail_active ? 4.0f : 3.0f;
+	float shadow_dy               = detail_active ? 5.0f : 4.0f;
+	RLColor shadow_color          = theme::with_alpha(t.shadow, detail_active ? 195 : 150);
 	ui::rounded_rect(
 		{ .x = card.x + shadow_dx, .y = card.y + shadow_dy, .width = card.width, .height = card.height },
 		card_radius,
@@ -240,9 +229,9 @@ fn void Connections.draw(
 		},
 		focus_color
 	);
-	float detail_x      = detail_left + (float)ui::px(4);
-	float detail_y      = detail_top + (float)ui::px(4);
-	float inner_w       = detail_w - (float)ui::px(8);
+	float detail_x      = layout.detail_x;
+	float detail_y      = layout.detail_y;
+	float inner_w       = layout.inner_w;
 	ConnectionRow row   = self.rows.get((sz)self.selected);
 	RLColor title_color = row.incoming
 		? theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f)
@@ -273,8 +262,8 @@ fn void Connections.draw(
 		);
 	};
 	RLColor accent_color = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
-	float content_top    = detail_y + (float)ui::px(44);
-	float available_h    = card.y + card.height - content_top - (float)ui::px(8);
+	float content_top    = layout.content_top;
+	float available_h    = layout.available_h;
 
 	if (self.details.symbols.len() == 0)
 	{
@@ -311,7 +300,8 @@ fn void Connections.draw(
 	self.clamp_detail_scroll();
 	float content_h                   = self.detail_content_height(scale);
 	ui::ListRowStyle detail_row_style = ui::list_row_style();
-	rl::begin_scissor_mode((int)detail_x, (int)content_top, (int)inner_w, (int)available_h);
+	Rect detail_clip                  = self.detail_clip_rect(panel);
+	rl::begin_scissor_mode((int)detail_clip.x, (int)detail_clip.y, (int)detail_clip.width, (int)detail_clip.height);
 	float y              = content_top - self.detail_scroll * USAGE_ROW * scale;
 	int detail_row_index = 0;
 	for (sz i = 0; i < self.details.symbols.len(); i++)
@@ -319,12 +309,6 @@ fn void Connections.draw(
 		connection_details::DetailSymbol symbol = self.details.symbols.get(i);
 		if (!symbol.module_fallback)
 		{
-			Rect def_rect = {
-				.x = detail_x,
-				.y = y,
-				.width = inner_w - (float)ui::px(4),
-				.height = DETAIL_ROW * scale,
-			};
 			if (y + DETAIL_ROW * scale >= content_top && y <= content_top + available_h)
 			{
 				@pool()
@@ -372,18 +356,6 @@ fn void Connections.draw(
 						);
 					}
 				};
-				if (symbol.has_target && symbol.target_path.len > 0)
-				{
-					self.hits.push(
-						{
-							.rect = def_rect,
-							.path = symbol.target_path,
-							.line = symbol.line,
-							.column = symbol.column,
-							.detail_row = -1,
-						}
-					);
-				}
 			}
 			y += DETAIL_ROW * scale;
 		}
@@ -400,11 +372,14 @@ fn void Connections.draw(
 			};
 			if (y + USAGE_ROW * scale >= content_top && y <= content_top + available_h)
 			{
-				bool selected        = current_detail_row == self.detail_selected;
-				bool selected_active = selected && self.focused && self.focus_level == ConnectionFocusLevel.DETAIL;
-				bool hovered         = current_detail_row == self.detail_hover && !selected;
+				bool selected              = current_detail_row == self.detail_selected;
+				bool selected_active       = selected && self.focused
+					&& self.focus_level == ConnectionFocusLevel.DETAIL;
+				ui::WidgetId detail_widget = connections_detail_row_widget(current_detail_row);
+				bool hovered               = !selected && ui::interaction_is_hovered(detail_widget);
+				bool detail_pressed        = hovered && ui::interaction_is_pressed(detail_widget);
 				ui::ControlState detail_state = ui::control_state_from(
-					{ .hovered = hovered, .pressed = hovered && pressed, .selected = selected }
+					{ .hovered = hovered, .pressed = detail_pressed, .selected = selected }
 				);
 				RLColor detail_fill = ui::list_row_fill(detail_state, detail_row_style);
 				if (detail_fill[3] != 0) ui::row(usage_rect, detail_fill);
@@ -464,15 +439,6 @@ fn void Connections.draw(
 						t.panel_text
 					);
 				};
-				self.hits.push(
-					{
-						.rect = usage_rect,
-						.path = usage.source_path,
-						.line = usage.line,
-						.column = usage.column,
-						.detail_row = current_detail_row,
-					}
-				);
 			}
 			y += USAGE_ROW * scale;
 		}

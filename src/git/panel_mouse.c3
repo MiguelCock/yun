@@ -5,6 +5,238 @@ import std::math::geometry;
 import yun::canvas;
 import yun::input;
 import yun::ui;
+
+fn int git_scroll_row_at(ui::ScrollList list, RLVector2 point)
+{
+	if (!ui::interaction_point_in_clip(point)) return -1;
+	return list.row_at(point);
+}
+
+fn bool git_hover_enabled(ui::WidgetId id, Rect rect, bool enabled)
+{
+	if (!enabled) return false;
+	return ui::interaction_hover_cursor(id, rect, rl::RLMouseCursor.POINTING_HAND, 5);
+}
+
+fn bool git_hover_field(ui::WidgetId id, Rect rect)
+{
+	return ui::interaction_hover_cursor(id, rect, rl::RLMouseCursor.IBEAM, 4);
+}
+
+fn void git_consume_pointer_press()
+{
+	if (!ui::interaction_pointer_valid() || !ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT)) return;
+	if (ui::interaction_pointer_consumed()) return;
+	ui::interaction_consume_pointer();
+}
+
+fn void Panel.update_branch_modal(&self, State* git, Canvas* canvas, double now, bool focused)
+{
+	ui::interaction_push_layer(git_branch_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
+	defer ui::interaction_pop_layer();
+	bool escaped = focused && input::key_pressed(rl::RLKeyboardKey.ESCAPE);
+	if (focused) self.handle_branch_key(git, canvas, now);
+	if (escaped)
+	{
+		git_consume_pointer_press();
+		return;
+	}
+	if (!self.branch_open) return;
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	RLVector2 mouse        = ui::interaction_pointer();
+	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	if (self.branch_selected >= (int)git.branches.len())
+	{
+		self.branch_selected = (int)git.branches.len() - 1;
+	}
+	if (self.branch_selected < 0 && git.branches.len() > 0) self.branch_selected = 0;
+	ui::ScrollList list_scroll = self.branch_scroll_list(git, canvas);
+	list_scroll.clamp();
+	self.branch_scroll = list_scroll.scroll;
+	Rect modal = self.branch_modal_rect(canvas);
+	if (self.branch_create)
+	{
+		Rect field      = git_branch_field_rect(modal);
+		Rect create     = git_branch_create_rect(modal);
+		Rect cancel     = git_branch_cancel_rect(modal);
+		bool can_create = self.branch_input_len > 0 && !git.busy_or_refreshing();
+		if (!pointer_available) return;
+		git_hover_field(git_branch_field_widget(), field);
+		if (can_create) git_hover_enabled(git_branch_create_widget(), create, true);
+		git_hover_enabled(git_branch_cancel_widget(), cancel, true);
+		if (!left_pressed || ui::interaction_pointer_consumed()) return;
+		if (!ui::interaction_pointer_over(modal))
+		{
+			ui::interaction_consume_pointer();
+			self.close_branch_modal();
+			self.branch_input_clear();
+			return;
+		}
+		if (ui::interaction_press(git_branch_cancel_widget(), cancel))
+		{
+			self.branch_create = false;
+			self.branch_input_clear();
+			ui::interaction_focus_set(git_branch_modal_widget());
+		}
+		else if (can_create && ui::interaction_press(git_branch_create_widget(), create))
+		{
+			self.create_branch_from_input(git);
+		}
+		ui::interaction_consume_pointer();
+		return;
+	}
+	if (!pointer_available) return;
+	Rect list_rect     = self.branch_list_rect(canvas);
+	Rect switch_button = git_branch_switch_rect(modal);
+	Rect new_button    = git_branch_new_rect(modal);
+	bool can_switch    = self.branch_selected >= 0 && self.branch_selected < (int)git.branches.len()
+		&& !git.branches[self.branch_selected].current
+		&& !git.busy;
+	bool can_new       = !git.busy_or_refreshing();
+	if (can_switch) git_hover_enabled(git_branch_switch_widget(), switch_button, true);
+	if (can_new) git_hover_enabled(git_branch_new_widget(), new_button, true);
+	ui::interaction_push_clip(list_rect);
+	int hover_row = git_scroll_row_at(list_scroll, mouse);
+	if (hover_row >= 0)
+	{
+		ui::interaction_hover_cursor(
+			git_branch_row_widget(hover_row),
+			list_scroll.row_rect(hover_row),
+			rl::RLMouseCursor.POINTING_HAND,
+			5
+		);
+	}
+	ui::interaction_pop_clip();
+	bool scrolled = false;
+	float wheel   = ui::interaction_wheel_move();
+	if (wheel != 0.0f)
+	{
+		ui::interaction_push_clip(list_rect);
+		if (ui::interaction_pointer_over(list_rect))
+		{
+			int notches = (int)wheel;
+			if (notches != 0)
+			{
+				list_scroll.scroll_by(-notches * SCROLL_LINES);
+				self.branch_scroll = list_scroll.scroll;
+				scrolled = true;
+			}
+		}
+		ui::interaction_pop_clip();
+		if (scrolled)
+		{
+			list_scroll = self.branch_scroll_list(git, canvas);
+			list_scroll.clamp();
+			self.branch_scroll = list_scroll.scroll;
+			ui::interaction_push_clip(list_rect);
+			hover_row = git_scroll_row_at(list_scroll, mouse);
+			if (hover_row >= 0)
+			{
+				ui::interaction_hover_cursor(
+					git_branch_row_widget(hover_row),
+					list_scroll.row_rect(hover_row),
+					rl::RLMouseCursor.POINTING_HAND,
+					5
+				);
+			}
+			ui::interaction_pop_clip();
+		}
+	}
+	if (!left_pressed || ui::interaction_pointer_consumed())
+	{
+		if (scrolled && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
+		return;
+	}
+	if (!ui::interaction_pointer_over(modal))
+	{
+		ui::interaction_consume_pointer();
+		self.close_branch_modal();
+		self.branch_input_clear();
+		return;
+	}
+	ui::interaction_push_clip(list_rect);
+	int row          = git_scroll_row_at(list_scroll, mouse);
+	bool row_pressed = row >= 0 && ui::interaction_press(git_branch_row_widget(row), list_scroll.row_rect(row));
+	ui::interaction_pop_clip();
+	if (row_pressed)
+	{
+		self.branch_selected = row;
+	}
+	else if (can_switch && ui::interaction_press(git_branch_switch_widget(), switch_button))
+	{
+		self.switch_selected_branch(git);
+	}
+	else if (can_new && ui::interaction_press(git_branch_new_widget(), new_button))
+	{
+		self.branch_create = true;
+		self.branch_input_clear();
+		ui::interaction_focus_set(git_branch_field_widget());
+	}
+	ui::interaction_consume_pointer();
+}
+
+fn void Panel.update_error_modal(&self, Canvas* canvas, bool focused)
+{
+	ui::interaction_push_layer(git_error_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
+	defer ui::interaction_pop_layer();
+	bool escaped = focused && input::key_pressed(rl::RLKeyboardKey.ESCAPE);
+	if (escaped) self.close_error_modal();
+	if (!self.error_open)
+	{
+		if (escaped) git_consume_pointer_press();
+		return;
+	}
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	if (!pointer_available) return;
+	bool left_pressed = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	if (!left_pressed || ui::interaction_pointer_consumed()) return;
+	Rect panel = self.rect(canvas);
+	Rect modal = git_error_modal_rect(panel);
+	if (!ui::interaction_pointer_over(modal))
+	{
+		ui::interaction_consume_pointer();
+		self.close_error_modal();
+		return;
+	}
+	ui::interaction_consume_pointer();
+}
+
+fn void Panel.update_confirm_modal(&self, State* git, Canvas* canvas, double now, bool focused)
+{
+	ui::interaction_push_layer(git_confirm_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
+	defer ui::interaction_pop_layer();
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	if (focused) self.handle_confirm_key(git, now);
+	if (!self.confirm_open)
+	{
+		git_consume_pointer_press();
+		return;
+	}
+	if (!pointer_available) return;
+	Rect panel   = self.rect(canvas);
+	Rect modal   = git_confirm_modal_rect(panel);
+	Rect discard = git_confirm_discard_rect(modal);
+	Rect cancel  = git_confirm_cancel_rect(modal);
+	git_hover_enabled(git_confirm_discard_widget(), discard, true);
+	git_hover_enabled(git_confirm_cancel_widget(), cancel, true);
+	if (!left_pressed || ui::interaction_pointer_consumed()) return;
+	if (ui::interaction_press(git_confirm_discard_widget(), discard))
+	{
+		ui::interaction_consume_pointer();
+		self.confirm_discard(git, now);
+		return;
+	}
+	if (ui::interaction_press(git_confirm_cancel_widget(), cancel))
+	{
+		ui::interaction_consume_pointer();
+		self.close_confirm_modal();
+		self.confirm_row = -1;
+		return;
+	}
+	ui::interaction_consume_pointer();
+}
+
 fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused, bool editors_dirty)
 {
 	if (!self.visible) return false;
@@ -18,137 +250,33 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		self.rebuild(git);
 		self.ensure_visible(canvas);
 	}
-
-	Rect panel      = self.rect(canvas);
-	RLVector2 mouse = input::mouse_position();
-	bool inside     = ui::pointer_in(panel, mouse);
-	bool consumed   = inside;
-
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
+	ui::interaction_push_layer(git_panel_widget(), (int)ui::InteractionLayer.DOCK);
+	defer ui::interaction_pop_layer();
 	if (self.branch_open)
 	{
-		if (focused) self.handle_branch_key(git, canvas, now);
-		if (self.branch_selected >= (int)git.branches.len())
-		{
-			self.branch_selected = (int)git.branches.len() - 1;
-		}
-		if (self.branch_selected < 0 && git.branches.len() > 0) self.branch_selected = 0;
-		ui::ScrollList list_scroll = self.branch_scroll_list(git, canvas);
-		list_scroll.clamp();
-		self.branch_scroll = list_scroll.scroll;
-		Rect modal = self.branch_modal_rect(canvas);
-		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
-		{
-			if (!ui::pointer_in(modal, mouse))
-			{
-				self.branch_open = false;
-				self.branch_create = false;
-				return true;
-			}
-			if (self.branch_create)
-			{
-				Rect create = {
-					.x = modal.x + ui::pxf(14.0f),
-					.y = modal.y + modal.height - ui::pxf(34.0f),
-					.width = (modal.width - ui::pxf(36.0f)) / 2.0f,
-					.height = ui::pxf(24.0f),
-				};
-				Rect cancel = {
-					.x = create.x + create.width + ui::pxf(8.0f),
-					.y = create.y,
-					.width = create.width,
-					.height = create.height,
-				};
-				if (ui::pointer_in(create, mouse)) self.create_branch_from_input(git);
-				if (ui::pointer_in(cancel, mouse))
-				{
-					self.branch_create = false;
-					self.branch_input_clear();
-				}
-				return true;
-			}
-			Rect list = self.branch_list_rect(canvas);
-			if (ui::pointer_in(list, mouse))
-			{
-				int row = list_scroll.row_at(mouse);
-				if (row >= 0) self.branch_selected = row;
-				return true;
-			}
-			Rect switch_button = {
-				.x = modal.x + ui::pxf(14.0f),
-				.y = modal.y + modal.height - ui::pxf(34.0f),
-				.width = (modal.width - ui::pxf(36.0f)) / 2.0f,
-				.height = ui::pxf(24.0f),
-			};
-			Rect new_button = {
-				.x = switch_button.x + switch_button.width + ui::pxf(8.0f),
-				.y = switch_button.y,
-				.width = switch_button.width,
-				.height = switch_button.height,
-			};
-			if (ui::pointer_in(switch_button, mouse)) self.switch_selected_branch(git);
-			if (ui::pointer_in(new_button, mouse))
-			{
-				self.branch_create = true;
-				self.branch_input_clear();
-			}
-			return true;
-		}
+		self.update_branch_modal(git, canvas, now, focused);
+		self.register_targets(git, canvas);
 		return true;
 	}
-
 	if (self.error_open)
 	{
-		if (focused && rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE)) self.error_open = false;
-		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
-		{
-			Rect modal = {
-				.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
-				.y = panel.y + panel.height / 2.0f - ui::pxf(90.0f),
-				.width = ui::pxf(340.0f),
-				.height = ui::pxf(180.0f),
-			};
-			if (!ui::pointer_in(modal, mouse)) self.error_open = false;
-		}
+		self.update_error_modal(canvas, focused);
+		self.register_targets(git, canvas);
 		return true;
 	}
-
 	if (self.confirm_open)
 	{
-		if (focused) self.handle_confirm_key(git, now);
-		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
-		{
-			Rect modal = {
-				.x = panel.x + panel.width / 2.0f - ui::pxf(150.0f),
-				.y = panel.y + panel.height / 2.0f - ui::pxf(50.0f),
-				.width = ui::pxf(300.0f),
-				.height = ui::pxf(100.0f),
-			};
-			Rect discard = {
-				.x = modal.x + ui::pxf(16.0f),
-				.y = modal.y + modal.height - ui::pxf(36.0f),
-				.width = ui::pxf(110.0f),
-				.height = ui::pxf(24.0f),
-			};
-			Rect cancel = {
-				.x = modal.x + modal.width - ui::pxf(126.0f),
-				.y = discard.y,
-				.width = ui::pxf(110.0f),
-				.height = ui::pxf(24.0f),
-			};
-			if (ui::pointer_in(discard, mouse))
-			{
-				self.confirm_discard(git, now);
-				return true;
-			}
-			if (ui::pointer_in(cancel, mouse))
-			{
-				self.confirm_open = false;
-				self.confirm_row = -1;
-				return true;
-			}
-		}
-		return consumed;
+		self.update_confirm_modal(git, canvas, now, focused);
+		self.register_targets(git, canvas);
+		return true;
 	}
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	RLVector2 mouse        = ui::interaction_pointer();
+	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+
+	Rect panel  = self.rect(canvas);
+	bool inside = pointer_available && ui::interaction_pointer_over(panel);
 
 	if (focused)
 	{
@@ -156,161 +284,196 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		{
 			self.handle_commit_key(git);
 			self.ensure_visible(canvas);
+			self.register_targets(git, canvas);
 			return true;
 		}
 		self.handle_list_key(git, canvas, now);
 		self.ensure_visible(canvas);
-		if (self.leave_requested) return true;
+		if (self.leave_requested)
+		{
+			self.register_targets(git, canvas);
+			return true;
+		}
 	}
 
-	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
+	bool scrolled = false;
+	bool handled  = false;
+	if (pointer_available)
 	{
-		self.focus_requested = true;
-		Rect header = self.header_rect(canvas);
-		Rect refresh = {
-			.x = header.x + header.width - ui::pxf(64.0f),
-			.y = header.y + ui::pxf(5.0f),
-			.width = ui::pxf(56.0f),
-			.height = ui::pxf(20.0f),
-		};
-		if (ui::pointer_in(refresh, mouse))
-		{
-			git.refresh_now(now);
-			return true;
-		}
-		Rect branch = self.branch_rect(canvas);
-		if (ui::pointer_in(branch, mouse))
-		{
-			self.open_branch_picker(git);
-			return true;
-		}
-		Rect remote = self.remote_rect(canvas);
-		if (ui::pointer_in(remote, mouse))
-		{
-			float gap         = ui::pxf(4.0f);
-			float button_w    = (remote.width - ui::pxf(PAD) * 2.0f - gap * 3.0f) / 4.0f;
-			float x           = remote.x + ui::pxf(PAD);
-			Rect fetch_button = { .x = x, .y = remote.y + ui::pxf(2.0f), .width = button_w, .height = ui::pxf(21.0f) };
-			x += button_w + gap;
-			Rect pull_button = { .x = x, .y = fetch_button.y, .width = button_w, .height = fetch_button.height };
-			x += button_w + gap;
-			Rect push_button = { .x = x, .y = fetch_button.y, .width = button_w, .height = fetch_button.height };
-			x += button_w + gap;
-			Rect sync_button = { .x = x, .y = fetch_button.y, .width = button_w, .height = fetch_button.height };
-			if (self.can_remote(git) && ui::pointer_in(fetch_button, mouse)) (void)git.fetch();
-			if (self.can_pull(git) && ui::pointer_in(pull_button, mouse)) (void)git.pull();
-			if (self.can_push(git) && ui::pointer_in(push_button, mouse))
-			{
-				(void)git.push(self.needs_publish(git));
-			}
-			if (self.can_pull(git) && ui::pointer_in(sync_button, mouse)) self.start_sync(git);
-			return true;
-		}
-		Rect commit = self.commit_rect(canvas);
-		Rect message = {
-			.x = commit.x + ui::pxf(PAD),
-			.y = commit.y + ui::pxf(6.0f),
-			.width = commit.width - ui::pxf(PAD * 2.0f),
-			.height = ui::pxf(46.0f),
-		};
-		if (ui::pointer_in(message, mouse))
-		{
-			self.commit_focus = true;
-			return true;
-		}
-		float button_y = commit.y + ui::pxf(58.0f);
-		float button_w = (commit.width - ui::pxf(PAD * 2.0f) - ui::pxf(6.0f)) / 2.0f;
-		Rect commit_button = {
-			.x = commit.x + ui::pxf(PAD),
-			.y = button_y,
-			.width = button_w,
-			.height = ui::pxf(22.0f),
-		};
-		Rect amend_button = {
-			.x = commit_button.x + button_w + ui::pxf(6.0f),
-			.y = button_y,
-			.width = button_w,
-			.height = ui::pxf(22.0f),
-		};
-		float row2_y = button_y + ui::pxf(28.0f);
-		float third  = (commit.width - ui::pxf(PAD * 2.0f) - ui::pxf(12.0f)) / 3.0f;
-		Rect stage_all = {
-			.x = commit.x + ui::pxf(PAD),
-			.y = row2_y,
-			.width = third,
-			.height = ui::pxf(22.0f),
-		};
-		Rect unstage_all = {
-			.x = stage_all.x + third + ui::pxf(6.0f),
-			.y = row2_y,
-			.width = third,
-			.height = ui::pxf(22.0f),
-		};
-		Rect refresh_button = {
-			.x = unstage_all.x + third + ui::pxf(6.0f),
-			.y = row2_y,
-			.width = third,
-			.height = ui::pxf(22.0f),
-		};
-		if (ui::pointer_in(commit_button, mouse))
-		{
-			self.commit(git);
-			return true;
-		}
-		if (ui::pointer_in(amend_button, mouse))
-		{
-			self.amend(git);
-			return true;
-		}
-		if (ui::pointer_in(stage_all, mouse))
-		{
-			self.stage_all(git, now, false);
-			return true;
-		}
-		if (ui::pointer_in(unstage_all, mouse))
-		{
-			self.stage_all(git, now, true);
-			return true;
-		}
-		if (ui::pointer_in(refresh_button, mouse))
-		{
-			git.refresh_now(now);
-			return true;
-		}
+		Rect header      = self.header_rect(canvas);
+		Rect refresh     = git_refresh_button_rect(header);
+		Rect branch      = self.branch_rect(canvas);
+		Rect remote      = self.remote_rect(canvas);
+		bool can_remote  = self.can_remote(git);
+		bool can_pull    = self.can_pull(git);
+		bool can_push    = self.can_push(git);
+		Rect commit      = self.commit_rect(canvas);
+		Rect message     = git_commit_message_rect(commit);
+		Rect commit_b    = git_commit_button_rect(commit);
+		Rect amend_b     = git_amend_button_rect(commit);
+		Rect stage_all   = git_stage_all_rect(commit);
+		Rect unstage_all = git_unstage_all_rect(commit);
+		Rect refresh_b   = git_commit_refresh_rect(commit);
+		bool can_commit  = self.can_commit(git);
+		bool can_amend   = can_commit && git.has_status && !git.status.initial;
+		bool can_stage   = count_paths(git, false) > 0;
+		bool can_unstage = count_paths(git, true) > 0;
+		Rect list        = self.list_rect(canvas);
 
-		Rect list = self.list_rect(canvas);
-		if (git.error.kind != GitErrorKind.NONE && ui::pointer_in(
-			{ .x = list.x, .y = list.y + list.height - ui::pxf(20.0f), .width = list.width, .height = ui::pxf(20.0f) },
-			mouse
-		))
+		git_hover_enabled(git_header_refresh_widget(), refresh, true);
+		git_hover_enabled(git_branch_widget(), branch, true);
+		if (git.is_repo)
 		{
-			self.error_open = true;
-			return true;
+			if (can_remote) git_hover_enabled(git_remote_button_widget(0), git_remote_button_rect(remote, 0), true);
+			if (can_pull) git_hover_enabled(git_remote_button_widget(1), git_remote_button_rect(remote, 1), true);
+			if (can_push) git_hover_enabled(git_remote_button_widget(2), git_remote_button_rect(remote, 2), true);
+			if (can_pull) git_hover_enabled(git_remote_button_widget(3), git_remote_button_rect(remote, 3), true);
 		}
-		if (ui::pointer_in(list, mouse))
-		{
-			int row = self.list_scroll(canvas).row_at(mouse);
-			if (row >= 0 && row_is_file(self.rows[row].kind))
-			{
-				self.selected = row;
-				self.commit_focus = false;
-			}
-			return true;
-		}
-		return true;
-	}
+		git_hover_field(git_commit_message_widget(), message);
+		git_hover_enabled(git_commit_button_widget(), commit_b, can_commit);
+		git_hover_enabled(git_amend_button_widget(), amend_b, can_amend);
+		git_hover_enabled(git_stage_all_widget(), stage_all, can_stage);
+		git_hover_enabled(git_unstage_all_widget(), unstage_all, can_unstage);
+		git_hover_enabled(git_commit_refresh_widget(), refresh_b, true);
 
-	float wheel = input::mouse_wheel_move();
-	if (inside && wheel != 0.0f)
-	{
-		Rect list = self.list_rect(canvas);
-		if (ui::pointer_in(list, mouse))
+		float wheel = ui::interaction_wheel_move();
+		if (wheel != 0.0f)
 		{
-			ui::ScrollList list_scroll = self.list_scroll(canvas);
-			(void)list_scroll.handle_wheel(mouse, wheel, SCROLL_LINES);
-			self.scroll = list_scroll.scroll;
-			return true;
+			ui::interaction_push_clip(list);
+			if (ui::interaction_pointer_over(list))
+			{
+				int notches = (int)wheel;
+				if (notches != 0)
+				{
+					ui::ScrollList scroll = self.list_scroll(canvas);
+					scroll.scroll_by(-notches * SCROLL_LINES);
+					self.scroll = scroll.scroll;
+					scrolled = true;
+				}
+			}
+			ui::interaction_pop_clip();
 		}
+		ui::interaction_push_clip(list);
+		ui::ScrollList list_scroll = self.list_scroll(canvas);
+		int hover_row              = git_scroll_row_at(list_scroll, mouse);
+		if (hover_row >= 0 && row_is_file(self.rows[hover_row].kind))
+		{
+			ui::interaction_hover_cursor(
+				git_row_widget(hover_row),
+				list_scroll.row_rect(hover_row),
+				rl::RLMouseCursor.POINTING_HAND,
+				5
+			);
+		}
+		ui::interaction_pop_clip();
+
+		if (left_pressed && !ui::interaction_pointer_consumed())
+		{
+			if (inside) self.focus_requested = true;
+			if (ui::interaction_press(git_header_refresh_widget(), refresh))
+			{
+				git.refresh_now(now);
+				handled = true;
+			}
+			else if (ui::interaction_press(git_branch_widget(), branch))
+			{
+				self.open_branch_picker(git);
+				handled = true;
+			}
+			else if (git.is_repo && ui::interaction_pointer_over(remote))
+			{
+				if (can_remote && ui::interaction_press(git_remote_button_widget(0), git_remote_button_rect(remote, 0)))
+				{
+					(void)git.fetch();
+					handled = true;
+				}
+				else if (can_pull && ui::interaction_press(
+					git_remote_button_widget(1),
+					git_remote_button_rect(remote, 1)
+				))
+				{
+					(void)git.pull();
+					handled = true;
+				}
+				else if (can_push && ui::interaction_press(
+					git_remote_button_widget(2),
+					git_remote_button_rect(remote, 2)
+				))
+				{
+					(void)git.push(self.needs_publish(git));
+					handled = true;
+				}
+				else if (can_pull && ui::interaction_press(
+					git_remote_button_widget(3),
+					git_remote_button_rect(remote, 3)
+				))
+				{
+					self.start_sync(git);
+					handled = true;
+				}
+			}
+			else if (ui::interaction_press(git_commit_message_widget(), message))
+			{
+				self.commit_focus = true;
+				ui::interaction_focus_set(git_commit_message_widget());
+				handled = true;
+			}
+			else if (can_commit && ui::interaction_press(git_commit_button_widget(), commit_b))
+			{
+				self.commit(git);
+				handled = true;
+			}
+			else if (can_amend && ui::interaction_press(git_amend_button_widget(), amend_b))
+			{
+				self.amend(git);
+				handled = true;
+			}
+			else if (can_stage && ui::interaction_press(git_stage_all_widget(), stage_all))
+			{
+				self.stage_all(git, now, false);
+				handled = true;
+			}
+			else if (can_unstage && ui::interaction_press(git_unstage_all_widget(), unstage_all))
+			{
+				self.stage_all(git, now, true);
+				handled = true;
+			}
+			else if (ui::interaction_press(git_commit_refresh_widget(), refresh_b))
+			{
+				git.refresh_now(now);
+				handled = true;
+			}
+			else if (git.error.kind != GitErrorKind.NONE && ui::interaction_press(
+				git_error_banner_widget(),
+				git_error_banner_rect(list)
+			))
+			{
+				self.open_error_modal();
+				handled = true;
+			}
+			else
+			{
+				ui::interaction_push_clip(list);
+				ui::ScrollList scroll = self.list_scroll(canvas);
+				int hit               = git_scroll_row_at(scroll, mouse);
+				bool row_pressed      = false;
+				if (hit >= 0 && row_is_file(self.rows[hit].kind))
+				{
+					row_pressed = ui::interaction_press(git_row_widget(hit), scroll.row_rect(hit));
+				}
+				ui::interaction_pop_clip();
+				if (row_pressed)
+				{
+					self.selected = hit;
+					self.commit_focus = false;
+					ui::interaction_focus_set(git_row_widget(hit));
+					handled = true;
+				}
+			}
+			if (inside && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
+		}
+		if ((scrolled || handled) && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
 	}
-	return consumed;
+	self.register_targets(git, canvas);
+	return inside || scrolled || handled;
 }

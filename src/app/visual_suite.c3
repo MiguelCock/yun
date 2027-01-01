@@ -221,8 +221,7 @@ fn void visual_suite_close(App* app)
 	app.browser.open = false;
 	if (app.explorer)
 	{
-		app.explorer.open = false;
-		app.explorer.focused = false;
+		app.explorer.set_open(app, false);
 		app.explorer.selected_row = -1;
 	}
 	app.notifier.update(1000.0f);
