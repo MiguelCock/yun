@@ -144,6 +144,15 @@ fn bool render_vulkan_configure_target(void* ctx, int width, int height, RenderE
 		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "Vulkan backend is not initialized");
 		return false;
 	}
+	if (state.window.windowed)
+	{
+		render_error_set(
+			error,
+			RenderErrorKind.UNSUPPORTED,
+			"Vulkan offscreen targets are unavailable in windowed mode"
+		);
+		return false;
+	}
 	if (width <= 0 || height <= 0 || (uint)width > state.max_target_dimension
 		|| (uint)height > state.max_target_dimension)
 	{

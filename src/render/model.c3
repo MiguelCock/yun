@@ -41,6 +41,7 @@ const uint RENDER_CAPABILITY_INSTANCED_RECTS   = 1 << 3;
 const uint RENDER_CAPABILITY_INSTANCED_TEXT    = 1 << 4;
 const uint RENDER_CAPABILITY_OFFLINE_SPIRV     = 1 << 5;
 const uint RENDER_CAPABILITY_COMPUTE           = 1 << 6;
+const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
 
 struct RenderCapabilities
 {
@@ -59,6 +60,31 @@ struct RenderDeviceInfo
 	bool software;
 }
 
+struct RenderSurfaceInfo
+{
+	int width;
+	int height;
+	int logical_width;
+	int logical_height;
+	float scale;
+}
+
+struct RenderPresentationInfo
+{
+	bool windowed;
+	int width;
+	int height;
+	int logical_width;
+	int logical_height;
+	float scale;
+	uint swapchain_images;
+	ulong frames_presented;
+	ulong swapchain_recreations;
+	ulong out_of_date_count;
+	ulong suboptimal_count;
+	bool readback_available;
+}
+
 enum RenderErrorKind : int
 {
 	NONE,
@@ -72,6 +98,7 @@ enum RenderErrorKind : int
 	CLIP_OVERFLOW,
 	LIMIT,
 	BACKEND_FAILURE,
+	DEFERRED,
 }
 
 struct RenderError

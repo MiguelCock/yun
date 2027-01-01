@@ -22,14 +22,15 @@ Before adding a helper or parallel abstraction, check the standard library:
   - `std::math::linalg`: `LinearSystem` and solve/QR helpers.
   - `std::math::ease`: linear/smoothstep/cubic/quad/back/bounce/elastic/steps/
     cubic Bezier easing (use `@clamped` when inputs need clamping).
-- `std::gfx` (loader adoption landed in #686; window/input/surface adoption planned through #627): window creation, events/
+- `std::gfx` (loader adoption landed in #686; Vulkan window/surface subset landed in #688; full window/input/DPI adoption planned through #627): window creation, events/
   input, monitors/DPI, clipboard, cursor, drag-and-drop, X11/Wayland/Win32/
   macOS/WASM backends, OpenGL/EGL/Vulkan loaders, and native Vulkan/WGPU/Metal/
   DXGI surface/context helpers. It is a platform layer, not a 2D renderer;
   `yun::render` is the draw-resource/batch/text/clipping/material/capture
-  abstraction (#684 landed its core boundary and #686 uses the stdlib Vulkan
-  loader for the offscreen Vulkan slice; window/input and remaining resource/
-  text/material slices remain planned); see
+  abstraction (#684 landed its core boundary, #686 uses the stdlib Vulkan
+  loader for the offscreen Vulkan slice, and #688 uses `std::gfx` window/surface
+  helpers for the isolated Vulkan windowed smoke; full input/DPI adoption and
+  remaining resource/text/material slices remain planned); see
   [rendering backend decision](rendering-backend.md).
 - `lib/vulkan.c3l` (vendored from `c3lang/vendor`, pinned in `UPSTREAM.md`):
   Vulkan types, structs, constants, and API declarations used by `yun::render`;
