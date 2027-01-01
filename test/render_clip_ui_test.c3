@@ -32,7 +32,6 @@ fn void test_render_and_interaction_clip_stack_parity()
 		Rect expected = { .x = 50.0f, .y = 25.0f, .width = 50.0f, .height = 75.0f };
 		assert(render::render_clip_rects_equal(ui::interaction_clip(), expected));
 		assert(render::render_clip_rects_equal(render::render_clip_stack_current(&stack), expected));
-		assert(ui::interaction_clip() == ui::ui_draw_clip_current());
 		assert(ui::interaction_point_in_clip({ 75.0f, 50.0f }));
 		assert(render::render_clip_contains_point(expected, { 75.0f, 50.0f }));
 		assert(!ui::interaction_point_in_clip({ 25.0f, 50.0f }));
@@ -52,7 +51,7 @@ fn void test_render_and_interaction_clip_stack_parity()
 		ui::interaction_pop_clip();
 		assert(render::render_clip_stack_pop(&stack));
 		assert(render::render_clip_rects_equal(ui::interaction_clip(), first));
-		ui::ui_draw_clip_pop();
+		ui::interaction_pop_clip();
 		assert(render::render_clip_stack_pop(&stack));
 		assert(ui::interaction_clip_depth() == 0 && render::render_clip_stack_depth(&stack) == 0);
 		assert(render::render_clip_rects_equal(ui::interaction_clip(), render::render_clip_unbounded()));
@@ -75,6 +74,63 @@ fn void test_render_and_interaction_clip_stack_parity()
 		assert(!render::render_clip_stack_push(&stack, first));
 		for (int i = 0; i < render::RENDER_MAX_CLIPS; i++) ui::interaction_pop_clip();
 		render::render_clip_stack_reset(&stack);
+	};
+}
+
+fn void test_render_draw_clip_stack_delegates_to_shared_render_clip()
+{
+	defer test_support::reset_ui();
+	@pool()
+	{
+		ui::clip_draw_reset();
+		render::RenderClipStack stack;
+		render::render_clip_stack_reset(&stack);
+		Rect first = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 80.0f };
+		ui::clip_draw_push(first);
+		assert(render::render_clip_stack_push(&stack, first));
+		assert(ui::clip_draw_depth() == 1 && render::render_clip_stack_depth(&stack) == 1);
+		assert(render::render_clip_rects_equal(ui::clip_draw_current(), render::render_clip_stack_current(&stack)));
+		Rect second = { .x = 50.0f, .y = 30.0f, .width = 100.0f, .height = 40.0f };
+		ui::clip_draw_push(second);
+		assert(render::render_clip_stack_push(&stack, second));
+		Rect nested = { .x = 50.0f, .y = 30.0f, .width = 60.0f, .height = 40.0f };
+		assert(render::render_clip_rects_equal(ui::clip_draw_current(), nested));
+		assert(render::render_clip_rects_equal(render::render_clip_stack_current(&stack), nested));
+		Rect disjoint = { .x = 120.0f, .y = 100.0f, .width = 20.0f, .height = 20.0f };
+		ui::clip_draw_push(disjoint);
+		assert(render::render_clip_stack_push(&stack, disjoint));
+		assert(ui::clip_draw_depth() == 3 && render::render_clip_stack_depth(&stack) == 3);
+		assert(render::render_clip_rects_equal(ui::clip_draw_current(), render::render_clip_empty()));
+		assert(render::render_clip_rects_equal(ui::clip_draw_current(), render::render_clip_stack_current(&stack)));
+		ui::clip_draw_pop();
+		assert(render::render_clip_stack_pop(&stack));
+		assert(render::render_clip_rects_equal(ui::clip_draw_current(), nested));
+		ui::clip_draw_pop();
+		assert(render::render_clip_stack_pop(&stack));
+		ui::clip_draw_pop();
+		assert(render::render_clip_stack_pop(&stack));
+		ui::clip_draw_pop();
+		assert(ui::clip_draw_depth() == 0 && render::render_clip_stack_depth(&stack) == 0);
+		assert(render::render_clip_rects_equal(ui::clip_draw_current(), render::render_clip_empty()));
+
+		for (int i = 0; i < ui::CLIP_DRAW_MAX; i++)
+		{
+			Rect clip = {
+				.x = (float)i,
+				.y = (float)i,
+				.width = 100.0f - (float)i,
+				.height = 100.0f - (float)i,
+			};
+			ui::clip_draw_push(clip);
+			assert(render::render_clip_stack_push(&stack, clip));
+		}
+		ui::clip_draw_push(disjoint);
+		assert(render::render_clip_stack_depth(&stack) == ui::CLIP_DRAW_MAX);
+		assert(ui::clip_draw_depth() == ui::CLIP_DRAW_MAX + 1);
+		assert(render::render_clip_rects_equal(ui::clip_draw_current(), render::render_clip_stack_current(&stack)));
+		ui::clip_draw_reset();
+		render::render_clip_stack_reset(&stack);
+		assert(ui::clip_draw_depth() == 0 && render::render_clip_stack_depth(&stack) == 0);
 	};
 }
 

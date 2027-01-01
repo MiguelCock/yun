@@ -122,21 +122,6 @@ fn bool interaction_point_in_clip(Vec2 point)
 	return render::render_clip_contains_point(render::render_clip_stack_current(&g_interaction.clip_stack), point);
 }
 
-fn void ui_draw_clip_push(Rect rect)
-{
-	interaction_push_clip(rect);
-}
-
-fn void ui_draw_clip_pop()
-{
-	interaction_pop_clip();
-}
-
-fn Rect ui_draw_clip_current()
-{
-	return interaction_clip();
-}
-
 fn bool interaction_pointer_over(Rect rect)
 {
 	if (!g_interaction.input.pointer_valid) return false;

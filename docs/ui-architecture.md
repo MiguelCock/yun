@@ -4,14 +4,25 @@ Status: #675 interaction foundation followed by the #689 settings panel and
 skin image picker migration, the #699 search, symbols, problems, and find bar
 migration, the #700 Git, Connections, and Explorer migration, the #705
 console/terminal panel migration, the #679 deterministic interaction harness,
-and the #676 selectable/copyable text primitive with its AI
-transcript/Markdown preview migrations. The shared interaction core,
-deterministic pointer/focus state, initial Menu, Palette, project canvas
-drag/selection, canvas camera pan, settings panel, image-picker, search,
-symbols, problems, find-bar, Git, Connections, Explorer, and console/terminal
-panel migrations are in the tree, along with semantic targeting,
-deterministic clipboard mocking, interaction/selection/scroll snapshot fields,
-and focused interaction/visual-state coverage. New interaction code uses `std::math`
+the #676 selectable/copyable text primitive with its AI transcript/Markdown
+preview migrations, and the #677 lean shared component/layout layer. The shared
+interaction core, deterministic pointer/focus state, initial Menu, Palette,
+project canvas drag/selection, canvas camera pan, settings panel, image-picker,
+search, symbols, problems, find-bar, Git, Connections, Explorer, and
+console/terminal panel migrations are in the tree, along with semantic
+targeting, deterministic clipboard mocking,
+interaction/selection/scroll snapshot fields, and focused interaction/
+visual-state coverage. #677 adds layout helpers (insets/content bounds, scroll
+clamp/reveal/wheel, nested draw-clip stack, UTF-8 start/middle/end elision), the
+component state model (including drag/error/loading), a component update
+contract with an accurate descriptor registry, overlay/chooser lists, shared
+menu items, and unified focus/error/contrast handling for buttons, chips, list
+rows, menu items, text fields, and loading glyphs. Representative migrations
+cover settings dropdown/list scroll/key chips, palette rows/targets, menu and
+context-menu rows, and AI chooser/slash/context-menu/loading controls, with
+independent geometry/behavior/parity tests and the `component-states` visual
+state. Unused test-only first-pass modules were removed rather than retained as
+dead APIs. New interaction code uses `std::math`
 (`Vec2`, `Rect`, geometry helpers, and scalar math) instead of duplicating
 geometry/math types; the planned #626/#627 platform boundary reuses `std::gfx`
 for window/input/surface ownership rather than adding a second window API. The
@@ -186,11 +197,11 @@ The shared core lives in `src/ui/`:
 
 | Surface | Migration |
 | --- | --- |
-| Menu (`src/menu.c3`) | Uses interaction pointer/pressed/over panel checks, pushes a `POPUP` layer, consumes outside/inside clicks, releases focus capture on every close path, and uses `defer` layer pop. Keyboard navigation and context/color-swatch rows are unchanged. |
-| Palette (`src/palette/{model,update,draw}.c3`) | Uses interaction pointer, `OVERLAY` layer, press consumption, focus capture/restore, clipped/scrolled `row_at` with `list_bounds`, update-phase target registration/hover, and a dedicated focused `palette.field` widget; field/row presses use `interaction_press`, and draw only styles the resolved hover/pressed state. Deterministic visual mode cannot hover rows from physical pointer drift. |
+| Menu (`src/menu.c3`) | Uses interaction pointer/pressed/over panel checks, pushes a `POPUP` layer, consumes outside/inside clicks, releases focus capture on every close path, and uses `defer` layer pop. #677 routes row geometry/hit testing and row drawing through shared `ui::menu_list_*`/`ui::menu_item_draw` helpers with inset-aware horizontal hit testing and shared `menu_item_state` precedence (including focused/disabled); context-menu rows in the AI panel use the same helpers, while keyboard navigation and color-swatch rows are unchanged. |
+| Palette (`src/palette/{model,update,draw}.c3`) | Uses interaction pointer, `OVERLAY` layer, press consumption, focus capture/restore, clipped/scrolled `row_at` with `list_bounds`, update-phase target registration/hover, and a dedicated focused `palette.field` widget; field/row presses use `interaction_press`, and draw only styles the resolved hover/pressed state. #677 routes list bounds/row hits/targets through `ui::OverlayList`, drives update-phase row hover/press/focus through `component_update_for(ComponentKind.LIST_ROW, ...)`, and uses `list_row_state` strict disabled>loading>error>drag>pressed>hover>selected precedence. Deterministic visual mode cannot hover rows from physical pointer drift. |
 | Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press/focus/consumption for card/folder interactions, stable canvas widget IDs with `canvas.card.<index>` targets, and capture ownership for card drag, folder drag, resize, and editor text-selection drag; active drags keep consuming pointer frames until release. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
 | Canvas camera pan/zoom (`src/canvas/camera.c3`) | Uses interaction pointer/delta/wheel/button queries, honors pointer consumption (so a handled card click cannot also start a canvas pan), and captures camera drags until release/cancel. |
-| Settings panel and skin image picker (`src/settings_panel/*.c3`, `src/image_picker/*.c3`) | Settings pushes an explicit `PANEL` layer with stable widget IDs for pages, scope buttons, key filters, search field, and rows (key-chip presses reuse the command row ID and chip rect); pointer hover/press and draw-time hover/pressed states come from the interaction core, and row hits use the shared `list_bounds` clip with scrolled geometry. The theme/setting dropdown pushes `POPUP` and the skin image picker pushes `OVERLAY`; both push list clips for clipped row hits, ignore pointer input already consumed by a higher layer, consume presses inside/outside so lower layers cannot reuse them, and close on outside click without closing the settings panel. Opening the panel, dropdown, or picker captures nested focus scopes and close/destroy tears them down in stack order (LIFO, including reverse-order nested captures) while restoring focus; focus capture also cancels lower-layer pointer captures and press origins (the panel currently has no slider drag interaction). Keyboard shortcuts, keymap capture, query/text editing, and skin drop handling remain in their existing paths. |
+| Settings panel and skin image picker (`src/settings_panel/*.c3`, `src/image_picker/*.c3`) | Settings pushes an explicit `PANEL` layer with stable widget IDs for pages, scope buttons, key filters, search field, and rows (key-chip presses reuse the command row ID and chip rect); pointer hover/press and draw-time hover/pressed states come from the interaction core, and row hits use the shared `list_bounds` clip with scrolled geometry. #677 routes pixel list scrolling through `ui::scroll_*`, dropdown geometry/scroll/hit/draw through `ui::OverlayList` with matching 3 px inset hit/draw geometry and `component_update_for(ComponentKind.CHOOSER_ROW, ...)` update routing, list/dropdown draw clipping through the nested `ui::clip_draw_push/pop` stack, and key-chip surfaces through `ui::chip_surface`. The theme/setting dropdown pushes `POPUP` and the skin image picker pushes `OVERLAY`; both push list clips for clipped row hits, ignore pointer input already consumed by a higher layer, consume presses inside/outside so lower layers cannot reuse them, and close on outside click without closing the settings panel. Opening the panel, dropdown, or picker captures nested focus scopes and close/destroy tears them down in stack order (LIFO, including reverse-order nested captures) while restoring focus; focus capture also cancels lower-layer pointer captures and press origins (the panel currently has no slider drag interaction). Keyboard shortcuts, keymap capture, query/text editing, and skin drop handling remain in their existing paths. |
 | Search, symbols, problems, and find bar (`src/search/*.c3`, `src/symbols/*.c3`, `src/problems/*.c3`, `src/findbar/*.c3`) | Search, symbols, and problems push explicit `OVERLAY` layers with stable widget IDs for fields/chips/rows. Result rows are hit-tested through shared list clips and scrolled geometry (including wheel scrolling), hover/press/outside-click/wheel events route through interaction pointer APIs, presses are consumed so lower layers cannot reuse them, and show/close/destroy capture and release focus scopes, and close/destroy release their own scope even when it is buried (saved focus transfers to scopes above for later LIFO restoration). Update phase registers semantic targets (`search`, `symbols`, `problems`, `findbar` panels/lists/fields/chips and fully visible rows) cleared on close. Find bar pushes a `PANEL` layer, captures focus on open, maps card-space query/replacement fields and Case/Word chips to screen-space interaction widgets, consumes outside presses, and restores focus on close/destroy. Draw-time hover/pressed states come from the interaction core; keyboard shortcuts, query editing, find/replace navigation, Vim search, text input, and shared `input::clipboard_view` paste paths are unchanged. |
 | Console/terminal panel (`src/console/panel*.c3`, `src/console/manager.c3`, `src/app/workspace_input.c3`, `src/app/commands_console.c3`) | Pushes an explicit `PANEL` layer with stable widget IDs for the panel/header, session tabs and close/new-tab controls, path bar, find field, Run/Kill/Clear/Copy buttons, output/terminal grid, input field, resize grab, and visible rows. Output and terminal history use shared `ui::ScrollList` geometry and ambient/clip-aware bounds for wheel/row/cell hit tests; hover pushes the output/terminal clip, while wheel/press routing checks the owning rect, active clip, and list bounds. Wheel scrolling runs before same-frame hover/click selection and consumes handled/outside presses. Selection drag, resize drag, and double-click word selection use pointer capture and shared `interaction_click_count`; focus is captured before pointer capture on unfocused panels, click tracking resets on session switches, and terminal mode omits hidden input/button targets and focuses `console.terminal`. Copy/paste use shared clipboard wrappers and keyboard reads use `input::` wrappers. Open/focus captures a focus scope with input/path/find focus widgets (terminal widget in terminal mode) and close/leave/destroy releases it (including buried/reverse-order teardown), outside clicks consume and leave console focus, and update-phase registration prioritizes core panel controls before bounded visible tab/row targets (`console.*`, including `console.find` only while open, cleared on close/deactivate/destroy; terminal mode omits hidden input/buttons). Draw-time hover/pressed button/tab states come from resolved interaction state; keyboard shortcuts, terminal input/alt-screen, PTY lifecycle, run profiles, cwd editing, find, clear, and session controls are unchanged. Intentional behavior changes from the interaction migration: selection drags clamp to the last visible row, and clicks in unused space below the last output row no longer start a selection. |
 | Git, Connections, and Explorer (`src/git/*.c3`, `src/connections/*.c3`, `src/app/explorer*.c3`) | Git/Connections/Explorer push explicit `DOCK` layers with stable widget IDs and refreshed semantic targets (`git.*`, `connections*`, `explorer.*`) over visible rows/controls; Connections consistently uses motion-offset `content_panel_rect` for list/detail scroll, row/definition hits, targets, and draw, and clips detail hit/target rects to `detail_clip_rect`. Git modals (branch picker, error, discard confirm) push `OVERLAY`, ConflictView abort confirm pushes `POPUP`, and Diff/Conflict/History views push `OVERLAY`. Modal pointer availability is evaluated after the modal layer is pushed (not at the dock layer), so lower-layer consumption can be overridden while same- or higher-layer consumption blocks modal input; only the active modal surface registers targets (base panel/button/row targets are absent while a modal is open), and `git.remote.*` targets are registered only when `is_repo`. Git panel target cleanup is scoped to panel target names so active Diff/Conflict/History targets survive panel close/destroy. Pointer hover/press/click and wheel scroll route through shared pointer/clip/consumption APIs using shared list/detail clip geometry (`list_clip_rect`, `detail_clip_rect`, view body rects) for hits and draw; settings/buttons/rows style resolved hover/pressed state in draw (no draw-time polling), outside clicks on modals consume the press, ESC modal dismissal consumes the same-frame press so it cannot fall through, higher-layer consumption blocks outside dismissal, and focus capture/restoration covers open/close/destroy including nested Git branch/confirm and Conflict abort scopes released in LIFO order (including buried-scope release via the shared focus core). HistoryView intentionally adds mouse commit/file selection and double-click-to-open-diff alongside its keyboard paths. Existing keyboard shortcuts, keymaps, query/text editing, staging/commit/diff/conflict/branch actions, caching, and Explorer selection/open/close behavior remain unchanged. |
@@ -202,7 +213,10 @@ covered), plus editor/model internals. They continue to work through existing
 keymaps/input wrappers and should be migrated in follow-up slices using the
 same rules; #679 routed legacy pointer reads through `input::`
 wrappers and new shared UI code must not add new direct raylib hit tests or
-focus flags.
+focus flags. #677 migrated AI panel popup geometry/rows, loading glyph
+(`loading_glyph_for`/`loading_glyph` in `motion.c3`), nested scissor clips, and
+shared button/chip drawing to shared component helpers; remaining AI
+prompt/transcript rendering stays custom.
 
 ## Selectable and copyable text (#676)
 
@@ -300,6 +314,195 @@ details, Search/Problems/Symbols result text, Console selection migration, and
 Settings details/help batches. Add selection to these through
 `selectable_text_layout` + `selectable_text_input` rather than re-implementing
 geometry; keep editor/Vim copy semantics unchanged.
+
+## Shared components and layout (#677)
+
+The #677 layer is a lean shared layer in `src/ui/` over the #675 interaction
+core. It covers reusable layout/scroll/clip/elision helpers, the component state
+contract with a registry that drives real capability/state masking, overlay
+lists, menu items, shared control surfaces, and shared loading glyphs. Custom
+surfaces (scrollable AI tabs, settings key cards, pickers, modals, prompt/
+transcript, cards/folders/canvas/editor) stay specialized and are not forced
+through generic widgets.
+
+### Layout and text helpers (`src/ui/layout_box.c3`, `layout.c3`, `scroll_list.c3`)
+
+- `Insets` (`insets_all`, `insets_xy`, `insets_sides`) and `rect_content`/
+  `rect_inset_sides` define padding/content bounds without hard-coded colors;
+  `ai_inset_rect` in `src/app/ai_panel_draw_layout.c3` delegates to
+  `rect_inset_sides`.
+- Pure `scroll_clamp`, `scroll_by_wheel`, and `scroll_reveal` are used by
+  settings list scrolling; `OverlayList` in `chooser.c3` owns row-based
+  overlay/dropdown/chooser geometry, clamp/reveal, fractional-wheel
+  accumulation, clip-aware hit testing, semantic target registration, and
+  scrollbar drawing.
+- `clip_draw_push`/`clip_draw_pop` maintain a bounded 8-entry nested draw
+  scissor wrapper around the shared `yun::render` `RenderClipStack` (#692):
+  pushes/intersections, canonical empty fallback, current clip, and reset
+  delegate to `render_clip_stack_*` so draw and interaction/hit-test clips
+  share one semantic source of truth, while the draw wrapper retains its
+  `CLIP_DRAW_MAX` = 8 cap and overflow depth accounting so paired pops stay
+  balanced and #677 tests remain stable. Each effective push reapplies the
+  scissor, pop restores the previous clip or ends the scissor, and
+  `clip_draw_reset` (called by `ui::reset`/`test_support::reset_ui`) ends an
+  active scissor and clears the stack. It guards raylib scissor calls when no
+  window exists for tests. `clip_draw_depth` includes overflow and
+  `clip_draw_current` exposes the top stored clip (or the canonical empty
+  fallback at depth zero) for tests; settings, AI panel, and component
+  showcase use it for draw clipping.
+- `TextElideMode` and `elide_text_mode` implement UTF-8-safe end/start/middle
+  elision; `ui::elide_text` delegates to the END path so all existing UI text
+  elision uses the shared implementation. Tests use deterministic synthetic
+  glyph metrics to verify START/MIDDLE/END output stays within the requested
+  width and preserves UTF-8 boundaries.
+- Existing `layout.c3` header/footer/popover/panel helpers, `scroll_list.c3`
+  integer-row lists/hold-repeat, and `overlay.c3` tooltip placement
+  (`tooltip_rect_for_anchor`) remain the shared bases for those surfaces.
+
+### Component state contract and registry (`controls.c3`, `component.c3`, `component_registry.c3`)
+
+- `ControlState` covers `NORMAL`, `HOVER`, `PRESSED`, `FOCUSED`, `SELECTED`,
+  `TOGGLED`, `DISABLED`, `DRAG`, `ERROR`, and `LOADING`; precedence is disabled >
+  loading > error > drag > pressed > hover > selected > toggled > focused >
+  normal. Legacy `Control`/`ControlInput`/`ControlFlags` carry the flags.
+  `ButtonStyle`/`ChipStyle`/`ListRowStyle` provide drag/error/loading colors and
+  contrast-checked error/loading/selected text tokens; `TextFieldStyle` covers
+  background/border/focus/text/placeholder/caret/disabled rendering (no
+  drag/error/loading fields or states), and `MenuItemStyle` covers
+  normal/hover/pressed/selected/disabled/text/focus (no drag/error/loading
+  fields; its descriptor excludes those states).
+- `component_update(id, bounds, ComponentOptions)` is the shared interaction
+  binding for controls: it registers an optional semantic target and focus
+  order, records hover/press/click through `interaction_*`, consumes pointer
+  events as requested, captures pointer drags for draggable controls, focuses
+  focusable interactive controls on pointer press (disabled/loading controls do
+  not focus), requests cursors/tooltips, and handles keyboard Enter activation
+  for the focused widget. `ComponentState` exposes the resolved state plus
+  hovered/pressed/focused/selected/toggled/disabled/loading/error/dragging/
+  pointer-pressed/activated flags.
+- `component_update_for(kind, id, bounds, options)` reads the component
+  descriptor and applies its real capabilities/state mask before updating:
+  non-focusable kinds cannot register focus, non-togglable kinds ignore
+  `toggled`, and unsupported selected/disabled/drag/error/loading flags are
+  cleared. Production palette rows call it with `LIST_ROW` and settings
+  dropdown rows with `CHOOSER_ROW`.
+- `component_registry.c3` exposes the compact descriptor policy table
+  (`ComponentKind`, `ComponentDescriptor`, `COMPONENT_DESCRIPTORS`,
+  `component_descriptor`) for the interactive control kinds `BUTTON`, `CHIP`,
+  `LIST_ROW`, `CHOOSER_ROW`, `MENU_ITEM`, and `TEXT_FIELD`: only fields
+  consumed by `component_update_for` are stored (`kind`, `focusable`,
+  `togglable`, supported state mask). Chooser rows are non-focusable and do not
+  advertise focus/drag; list rows do not advertise toggled; menu items advertise
+  only rest/hover/pressed/focused/selected/disabled; text fields advertise the
+  base states. Tests check descriptor policies and state-mask consistency.
+
+### Shared components and surfaces
+
+| Module | Contract |
+| --- | --- |
+| `button.c3`, `chip.c3`, `list_row.c3`, `menu_item.c3` | Shared controls support hover/pressed/focused/selected/toggled/disabled/drag/error/loading where modeled, draw error borders and consistently contrast-checked loading/error/selected text, and accept an explicit `focused` flag. `control_focus_visible(state, focused)` draws rings whenever focused (or state FOCUSED) unless disabled, independent of state precedence; `button`/`chip`/`list_row` pass `Control.focused`. Menu items use `menu_item_state` precedence (disabled > pressed > hover > selected > focused > normal) and inset-aware row hit testing. |
+| `chooser.c3` | `OverlayList` shared overlay/dropdown/chooser row geometry, clamp/reveal, fractional-wheel accumulation (only consumes full notches), clip-aware hit testing, target registration, and scrollbar drawing. `handle_wheel` is used by the settings dropdown (persisted `dropdown_wheel_accum`) and AI chooser/slash popups (`chooser_wheel_accum`/`slash_wheel_accum`), so fractional trackpad input accumulates across frames instead of truncating per frame. |
+| `text_field.c3` | Shared single-line text-field chrome, caret/scroll/clipping/placeholder rendering and disabled/focused states used by palette, settings, findbar, search, symbols, git branch rename, and AI tab rename; callers own text input, and no separate selection/edit/clipboard implementation is kept. |
+| `motion.c3`, `primitives.c3` | Reduced-motion-aware `loading_glyph_for`/`loading_glyph` used by the AI panel, plus existing `empty_state`/`empty_state_styled`/`loading_state` for empty/loading/error styling. |
+
+Contrast tests loop every built-in theme and all four skin presets
+(`classic`, `paper`, `blueprint`, `terminal`) and check actual style coverage:
+error/selected/toggled text >= 4.5:1 and loading text >= 3.2:1 against its fill
+for the button, chip, and list-row styles (including error-border tokens);
+menu-item selected text vs selected fill, menu text vs hover fill, and
+text-field text/caret vs background >= 4.5:1 plus placeholder vs background
+>= 3.2:1. Text fields and menu items do not claim drag/error/loading style
+states. Disabled text remains intentionally subdued. DPI/UI-scale tests check
+shared style padding/radius/spacing scaling; `component-states` is captured at
+the default theme/preset and 100% UI scale, while existing
+`interaction-scale-125` and `interaction-menu-light` cover scale and
+light-theme interaction states.
+
+Component drawing uses existing `src/ui/` primitives and raylib remains the
+compatibility renderer until #627 M3; no new direct raylib draw/input loops were
+added to feature modules for migrated controls. Existing overlay animation,
+themes, skins, cards/folders, canvas grid/arrows, minimap, and editor content
+remain out of scope for generic widgets. Custom-drawn exceptions stay explicit:
+cards/folders/canvas grid/arrows/minimap/editor content, style preset motifs,
+editor/terminal rendering, AI prompt/transcript, scrollable AI tabs, settings
+key cards, pickers/modals, and the remaining panel/overlay surfaces listed in
+the migration map. search/symbols/problems/findbar (#699),
+Git/Connections/Explorer (#700), and console/terminal (#705) were migrated
+separately and are not part of #677's component migration.
+
+### Migrated surfaces and parity coverage
+
+- Settings panel (`src/settings_panel/{dropdown,selection,draw,draw_keys,draw_skin}.c3`):
+  dropdown visible rows/clamp/scroll/row rects/hit testing/scrollbar and draw
+  clipping use `OverlayList`, the nested draw-clip stack, and
+  `component_update_for(ComponentKind.CHOOSER_ROW, ...)`; hit testing and
+  drawing share the 3 px horizontal row inset. Pixel list scrolling uses
+  `scroll_clamp`/`scroll_reveal`/`scroll_by_wheel`; dropdown wheel input uses
+  `OverlayList.handle_wheel` with persisted fractional accumulation; key-chip
+  chrome uses `chip_surface`. Keyboard navigation, focus capture, outside-click
+  consumption, and popup ordering are unchanged.
+- Palette (`src/palette/{update,draw}.c3`): list bounds, row hit testing, row
+  rects, semantic row targets, and target prefixes use `OverlayList`;
+  update-phase row hover/press uses
+  `component_update_for(ComponentKind.LIST_ROW, ...)`; draw state uses strict
+  `list_row_state` precedence; keyboard text/paste reads use `input::` wrappers.
+  Existing `palette.row.*` target names/ids and golden visuals are preserved.
+- Menu and AI context menu (`src/menu.c3`, `src/menu_draw.c3`,
+  `src/app/ai_panel_{context_menu,view_popups,draw_geometry}.c3`): row geometry,
+  inset-aware hit testing, and row drawing use `menu_list_row_rect`/
+  `menu_list_row_at`/`menu_item_draw`; drawing uses `menu_item_state` so a
+  selected disabled row draws disabled. Menu selection, disabled-row skipping,
+  color swatches, and `menu.row.*` targets are unchanged.
+- AI panel popups (`src/app/ai_panel_{draw_geometry,chooser,slash,context_menu,view_popups,view_body,view_prompt,draw}.c3`):
+  chooser/slash runtime rows, scrollbar/hit testing, and fractional wheel
+  accumulation use `OverlayList.handle_wheel` with persisted per-popup
+  accumulation; context-menu rows use shared menu-item drawing/hit testing;
+  scissor clips use the nested `clip_draw_push/pop` stack; loading glyph uses
+  `loading_glyph_for`/`loading_glyph`; shared button/chip drawing handles
+  header/send/stop/retry/chips. AI prompt/transcript rendering and input
+  routing stay specialized.
+
+Parity evidence: migrator tests pin production wrappers to independent,
+hardcoded legacy formulas/insets/stride rather than recomputing through the same
+shared helper: `test/settings_panel_test_components.c3` checks explicit
+dropdown clamp examples, visible/row height/strides (28 px row, 4 px padding,
+3 px hit/draw inset), and clipping; `test/palette_components_test.c3` checks
+explicit list bounds/row offsets/target rects and strict state precedence;
+`test/menu_components_test.c3` checks explicit row geometry, horizontal inset
+rejection, color mapping, and state precedence;
+`test/ai_panel_components_test.c3` checks explicit chooser/slash/menu row
+coordinates, insets, hit acceptance/rejection, independent clamp formulas, and
+loading glyph; existing menu/palette/settings/AI tests and golden visual states
+remain the integration gate. `test/input/components.input` exercises palette row
+targeting/hover/clip, settings transition, and a second palette row hover end
+to end.
+
+Component tests: `test/ui_components_layout_test.c3` (insets/content bounds,
+scroll helpers, nested clip intersection/depth/overflow/reset, synthetic-metric
+START/MIDDLE/END elision with exact multibyte UTF-8 outputs and width checks,
+tooltip placement, loading glyph/reduced motion, DPI scaling),
+`test/ui_components_test.c3` (registry policy/state-mask consistency,
+`component_update_for` masking, extended state precedence, focus ring visibility
+helper, actual style contrast across all themes/presets, UI-scale style checks),
+`test/ui_components_interaction_test.c3` (component hover/press/click/keyboard/
+focus/drag/error/loading/clip/target flows, click-to-focus policy including
+non-focusable/disabled cases, buried focus-scope release, `OverlayList`
+geometry/fractional wheel/targets, menu item geometry/inset/state). Settings and
+AI component tests also cover fractional wheel accumulation through the
+production dropdown/chooser/slash paths. Text-field selection/edit/clipboard
+helpers were removed after review because no production field used them;
+`text_field.c3` remains shared rendering/input chrome.
+
+Visual state: `component-states` is appended at index 80 (81 states total)
+and draws the shared component showcase with semantic target
+`component.showcase`: buttons (all 10 states plus hover+focused and
+selected+focused), chips (all 10 states plus focus combos), list rows (all 9
+supported states plus selected+focused), menu items (rest/hover/pressed/focused/
+selected/selected+focused/disabled), chooser/overlay list with scrollbar, active
+and disabled text fields, shared empty/loading/error views, tooltip placement,
+and nested draw clip plus scroll-area clipping. The 80 pre-#677 states and their
+goldens remain unchanged; only the manifest plus the `component-states` PNG
+and snapshot were added/updated in `test/visual/golden/linux-x64/`.
 
 ## Rules for new UI code
 
@@ -427,7 +630,7 @@ targets.
 ### Visual states and regression coverage
 
 - Visual states 72-78 and #676 `ai-transcript-selection-light` at index 79
-  extend the 80-state suite with `interaction-menu`
+  extend the suite with `interaction-menu`
   (selected + disabled rows), `interaction-menu-light` (light theme),
   `interaction-palette-disabled` (no focused buffer showing disabled commands),
   `interaction-palette-empty` (light-theme empty/error state),
@@ -440,7 +643,12 @@ targets.
   recording `canvas.card.0` focus/press/press-origin/capture plus consumed
   pointer, active clip/layer; `visual_suite_set_pointer_button` supplies the
   one-shot press/held state), and #676 `ai-transcript-selection-light` (selected
-  transcript text in the light theme). All visual states run reduced motion
+  transcript text in the light theme). #677 appends `component-states` at index
+  80 for 81 states total, covering shared button/chip/list-row/menu-item states
+  and explicit focus rings, overlay/chooser scrolling, active/disabled text
+  fields, shared empty/loading/error views, tooltip placement, and nested
+  clip/scroll clipping with semantic target `component.showcase` at the default
+  theme/preset and 100% UI scale; existing states/goldens are unchanged. All visual states run reduced motion
   (`app.animations = false`, enforced by snapshot validation); this suite now
   provides representative theme, UI-scale, hover, focus, press, capture,
   consumption, disabled, and empty-state captures.
@@ -579,17 +787,32 @@ targets.
   and `test/project_preview_selection_test.c3` cover Markdown preview layout/
   copy, hit testing, drag/double-click selection, keyboard copy, click-to-edit,
   and preview focus handling.
+- `test/ui_components_layout_test.c3`, `test/ui_components_test.c3`,
+  `test/ui_components_interaction_test.c3`,
+  `test/palette_components_test.c3`, `test/menu_components_test.c3`,
+  `test/settings_panel_test_components.c3`, and
+  `test/ai_panel_components_test.c3` cover the #677 layout/component state
+  contracts, registry capability masking, contrast across all themes/presets,
+  focus ring/click-focus policy, nested clip stack, fractional wheel handling,
+  hit/scroll/clip/focus/keyboard/drag behavior, and migrated-surface
+  geometry/behavior parity against independent expected values.
 - Existing input scripts and visual-suite captures remain the integration
-  gate. In particular `test/input/basic.input`, `multi_select.input`, visual
-  states `menu-image`/`palette-image`, `ai-transcript-selection`/
-  `ai-transcript-selection-light`, and the 80-state visual suite should be run
-  on any interaction or selectable-text change.
+  gate. In particular `test/input/basic.input`, `multi_select.input`,
+  `components.input`, `interaction.input`, visual states
+  `menu-image`/`palette-image`, `component-states`,
+  `ai-transcript-selection`/`ai-transcript-selection-light`, and the 81-state
+  visual suite should be run on any interaction, component, or selectable-text
+  change.
 - Follow-ups: migrate the remaining selectable-text surfaces listed above
   (Git views, Connections details, Search/Problems/Symbols results, Console
-  selection, Settings details/help), #677 shared interactive
-  components/layout, #678 semantics/accessibility/inspector, and #626/#627
-  backend abstraction/rendering boundary; the #679 deterministic interaction
-  harness and visual-state coverage are implemented above.
+  selection, Settings details/help); continue migrating remaining feature
+  panels/overlays to the shared component contracts and interaction core
+  (#699 search/symbols/problems/findbar, #700 Git/Connections/Explorer, and
+  #705 console/terminal panel are already migrated with their own interaction
+  tests); #678 semantics/accessibility/inspector; and #626/#627 backend
+  abstraction/rendering boundary. #677 shared components/layout, #679
+  deterministic interaction harness, and visual-state coverage are implemented
+  above.
 
 ## Follow-up migration map
 

@@ -218,14 +218,15 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 	}
 
-	float list_y           =  panel.y + (float)ui::px(PADDING + ROW_HEIGHT + 6);
-	int hover_row          = -1;
-	bool pointer_available =  ui::interaction_pointer_valid() && ui::interaction_pointer_over(panel);
+	ui::OverlayList overlay =  self.overlay_list(panel);
+	float list_y            =  overlay.viewport.y;
+	int hover_row           = -1;
+	bool pointer_available  =  ui::interaction_pointer_valid() && ui::interaction_pointer_over(panel);
 	if (pointer_available)
 	{
-		ui::interaction_push_clip(self.list_bounds(panel));
-		hover_row = self.row_at(panel, mouse);
-		ui::interaction_pop_clip();
+		overlay.push_clip();
+		hover_row = overlay.row_at(mouse, 0.0f);
+		overlay.pop_clip();
 	}
 	bool pressed = ui::interaction_pointer_valid() && ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	if (self.results.len() == 0)
@@ -249,18 +250,6 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 
 	String query               = self.query_view();
 	ui::ListRowStyle row_style = palette_row_style();
-	float row_h                = (float)ui::px(ROW_HEIGHT);
-	ui::ScrollList list = {
-		.bounds = {
-			.x = panel.x + 2.0f,
-			.y = list_y,
-			.width = panel.width - 4.0f,
-			.height = (float)MAX_VISIBLE_ROWS * row_h,
-		},
-		.row_height = row_h,
-		.row_count = (int)self.results.len(),
-		.scroll = self.scroll,
-	};
 	for (int slot = 0; slot < MAX_VISIBLE_ROWS; slot++)
 	{
 		int index = self.scroll + slot;
@@ -268,22 +257,14 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		int id        = self.results[index];
 		String label  = self.label_of(id);
 		bool enabled  = self.enabled_of(id, has_project, has_buffer);
-		Rect row_rect = list.row_rect(index);
-		ui::ControlState state;
-		if (index == self.selected)
-		{
-			state = ui::ControlState.SELECTED;
-		}
-		else
-		{
-			state = ui::control_state_from(
-				{
-					.hovered = index == hover_row,
-					.pressed = index == hover_row && pressed,
-					.disabled = !enabled,
-				}
-			);
-		}
+		Rect row_rect = overlay.row_rect(slot, 0.0f);
+		bool selected = index == self.selected;
+		ui::ControlState state = ui::list_row_state(
+			selected,
+			!selected && index == hover_row,
+			!selected && index == hover_row && pressed,
+			enabled
+		);
 		if (index == hover_row && enabled)
 		{
 			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);

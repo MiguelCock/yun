@@ -100,6 +100,17 @@ fn Rect clamp_tooltip(Rect tip, RLVector2 anchor, float screen_w, float screen_h
 	return tip;
 }
 
+fn Rect tooltip_rect_for_anchor(RLVector2 anchor, float width, float height, float screen_w, float screen_h)
+{
+	Rect tip = {
+		.x = anchor[0] + pxf(14.0f),
+		.y = anchor[1] + pxf(20.0f),
+		.width = width,
+		.height = height,
+	};
+	return clamp_tooltip(tip, anchor, screen_w, screen_h);
+}
+
 fn void draw_tooltip(RLFont font)
 {
 	if (!g_tooltip_active) return;
@@ -115,13 +126,13 @@ fn void draw_tooltip(RLFont font)
 		: 0.0f;
 	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
 	float height     = size + pxf(8.0f);
-	Rect tip = {
-		.x = g_tooltip_anchor[0] + pxf(14.0f),
-		.y = g_tooltip_anchor[1] + pxf(20.0f),
-		.width = width,
-		.height = height,
-	};
-	tip = clamp_tooltip(tip, g_tooltip_anchor, (float)rl::get_screen_width(), (float)rl::get_screen_height());
+	Rect tip = tooltip_rect_for_anchor(
+		g_tooltip_anchor,
+		width,
+		height,
+		(float)rl::get_screen_width(),
+		(float)rl::get_screen_height()
+	);
 	Theme* t         = theme::current();
 	PanelStyle style = tooltip_style();
 	panel_draw(tip, style);

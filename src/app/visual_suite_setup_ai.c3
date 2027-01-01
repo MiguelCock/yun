@@ -189,6 +189,7 @@ fn bool visual_suite_setup_ai(App* app, project::Project* project, int state)
 			ai::ai_panel_chooser_filter_insert_text(app.ai_panel, app.ai_panel.allocator, "deepseek");
 			app.ai_panel.chooser_selected = 0;
 			app.ai_panel.chooser_scroll = 0;
+			app.ai_panel.chooser_wheel_accum = 0.0f;
 		case 61:
 			ai_panel_visual_setup(app, 6);
 			if (!app.ai_panel) return false;
@@ -215,6 +216,7 @@ fn bool visual_suite_setup_ai(App* app, project::Project* project, int state)
 				if (!panel.chooser_open || panel.chooser_kind != ai::AiPanelChooserKind.RESUME) return false;
 				panel.chooser_selected = 0;
 				panel.chooser_scroll = 0;
+				panel.chooser_wheel_accum = 0.0f;
 			}
 		case 71:
 			ai_panel_visual_setup(app, 6);

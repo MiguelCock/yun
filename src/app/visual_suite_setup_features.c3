@@ -257,6 +257,14 @@ fn bool visual_suite_setup_harness(App* app, project::Project* project, int stat
 				visual_suite_set_pointer(ui::interaction_world_to_screen(title_world, app.canvas.camera));
 				visual_suite_set_pointer_button(true, true);
 			}
+		case 80:
+			{
+				ui::interaction_register_target(
+					ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 8800),
+					"component.showcase",
+					visual_suite_component_panel_rect()
+				);
+			}
 	}
 	return true;
 }

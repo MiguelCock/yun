@@ -103,7 +103,7 @@ inventory aid, not a target metric.
 | C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
 | Clipboard/files | UI clipboard reads/writes route through `input::clipboard_get/set/view` (`src/input/clipboard.c3`, with deterministic mock mode); raylib clipboard remains only in the real-window backend path; raylib directory listing for fonts/imports; raylib dropped-file events | No direct raylib clipboard calls in UI code; directory and dropped-file APIs are raylib-specific |
 | Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to raylib; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
-| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 80 visual states + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
+| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 81 deterministic visual states (including #677 `component-states`) + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
 | Performance harness | `--benchmark=N --benchmark-frames=N` measures capped frame wall time; `@benchmark` covers micro paths; `docs/contributing/benchmarking.md` documents O2 runs and caveats | Existing 0.6.0 baseline in `docs/contributing/performance-baseline.md`; no draw-call/batch/VRAM counters yet |
 
 ### Frame and ownership map
@@ -369,9 +369,9 @@ Planned next slices add:
   the isolated Vulkan smoke path; windowing/input/monitor/clipboard/cursor/GPU-
   loader APIs stay in `std::gfx`; no duplicate `RenderWindow`/
   `RenderInputEvent` API. The shared clip stack is in place for UI draw clip
-  helpers; PR #707's nested `clip_draw_push`/`clip_draw_pop` in
-  `src/ui/layout_box.c3` should delegate to the shared render clip stack once
-  merged (this branch does not edit `layout_box.c3`).
+  helpers; #677's nested `clip_draw_push`/`clip_draw_pop` in
+  `src/ui/layout_box.c3` now delegates to the shared render clip stack with
+  its bounded draw-cap/overflow wrapper preserved.
 
 ### Core handles, capabilities, and backend table
 
@@ -880,11 +880,14 @@ without changing production skin/UI draw paths:
   components resolve to `1.0` so zero-initialized transforms are identity).
   Draw-list clip commands, `interaction_push_clip`/`interaction_pop_clip`/
   `interaction_clip`/frame peak snapshots, and both real adapters use the same
-  stack and scissor conversion; the small UI bridge
-  `ui_draw_clip_push`/`ui_draw_clip_pop`/`ui_draw_clip_current` lives in
-  `src/ui/interaction_pointer.c3`. PR #707's `clip_draw_push`/`pop` helpers
-  should delegate to this shared stack when merged; this slice avoids
-  `src/ui/layout_box.c3` and notes the expected docs merge coordination.
+  stack and scissor conversion. `src/ui/layout_box.c3`'s #677
+  `clip_draw_push`/`clip_draw_pop` wrapper now delegates intersection,
+  current, empty-fallback, and reset semantics to `yun::render::RenderClipStack`
+  while retaining its bounded 8-entry draw cap/overflow accounting and raylib
+  scissor application; the interaction hit-test stack uses a separate
+  `RenderClipStack` instance with the same shared rules. `CLIP_DRAW_MAX` is
+  limited in the wrapper to preserve #677 behavior, and `render_clip_stack_push`
+  remains the single intersection/empty-fallback implementation.
   `render_draw_list_clip_diagnostics` exposes depth/current/empty/counters, and
   `NULL_TEST` copies those diagnostics deterministically. Adapters skip
   draw commands when the current clip is empty or outside the target, and apply
@@ -949,8 +952,9 @@ without changing production skin/UI draw paths:
   inner shadow pixels (`smoke_materials.c3`), and `--render-smoke=opengl` does
   the same through `smoke_opengl_material.c3`. Compatibility/material pixel
   tests skip explicitly when no display is available. Production skin/UI draw
-  and visual goldens are unchanged; blur/glass (#629), the UI transform stack,
-  PR #707 draw-clip delegation, and M3 surface migration remain planned.
+  and visual goldens are unchanged (80 pre-#677 goldens plus #677
+  `component-states`, 81 total, with no #692 golden changes); blur/glass
+  (#629), the UI transform stack, and M3 surface migration remain planned.
 
 Coverage lives in `test/render_clip_test.c3`, `test/render_clip_ui_test.c3`,
 `test/render_material_test.c3`, `test/render_material_vulkan_test.c3`,
@@ -1272,7 +1276,9 @@ are available, but the test interface is backend-neutral.
   #691 keeps UI selection/layout untouched, so adopting the renderer seam in
   `src/ui/selectable_text*` remains a follow-up migration.
 - Shared interactive components (#677) build on the #675 context and
-  `yun::render` primitives; accessibility/semantics (#678) attach stable IDs/roles to the
+  `yun::render` primitives; the lean shared layer provides layout/scroll/clip/elision
+  helpers, the component state contract and accurate registry, and shared
+  button/chip/list-row/menu-item/overlay-list/text-field/loading-glyph pieces; accessibility/semantics (#678) attach stable IDs/roles to the
   same interaction tree; deterministic capture tests (#679) drive `input`
   snapshots and offscreen `yun::render` targets.
 - Existing migrated surfaces keep their behavior under the raylib/OpenGL
@@ -1383,7 +1389,7 @@ implementation for a bounded scene, and records what is missing before parity:
   automatically; the BamboUI comparison shows they require independent
   multi-pass/effect infrastructure (barriers, backdrop captures, mip maps,
   shader variants) comparable to the Vulkan/#629 work.
-- **Parity/performance:** no 80-state visual-suite capture, semantic snapshot
+- **Parity/performance:** no full visual-suite capture, semantic snapshot
   comparison, input-script run, benchmark, batch/draw-call count, GPU timing,
   or device-loss/fallback exercise was performed. The 81 prototype checks are a
   smoke suite, not a parity or performance gate.
@@ -1477,7 +1483,7 @@ remain the only shipped GPU API bindings.
 | Headless CI | **Incomplete** | Offscreen readback verified on local discrete Vulkan; no software adapter tested/installed; no CI package or pinned binary strategy; prototype script explicitly skips when library/adapter is unavailable |
 | Shader tooling | **Partial** | Three runtime WGSL shaders compile in-process with no tool/network; SPIR-V path untested; no offline WGSL compiler (`tint`/`naga`) installed or wired; dual WGSL vs Vulkan SPIR-V material maintenance unresolved |
 | Build/packaging cost | **Fails cost bar** | +7.78 MB shared runtime or +13.88 MB static binary (vs 0.41 MB C3 baseline) per platform; 47.7 MB local static archive; 30–114 MB C3 vendor package or 26 MB–110 MB Dawn archives; no CI baseline |
-| Performance/parity | **Unmet** | No 80-state visual parity, semantic snapshots, benchmarks, or batch/draw-call/GPU measurements; prototype rebuilds vertex buffers per command |
+| Performance/parity | **Unmet** | No full visual-suite parity, semantic snapshots, benchmarks, or batch/draw-call/GPU measurements; prototype rebuilds vertex buffers per command |
 | Maintenance/risk | **Fails gate** | v29 `TimedWaitAny` panic, ABI churn, hand-written binding subset, placeholder `NULL_TEST` tag/kind, no owner/upgrade plan, device-loss/fallback untested |
 | Product fit | **Fails gate** | No clear need beyond Vulkan-first + OpenGL fallback; WebGPU does not remove Metal/MoltenVK decision unless adopted as the primary renderer, which costs/risks do not justify now |
 
@@ -1532,7 +1538,7 @@ promotion.
   startup, memory) and its caveats; `docs/contributing/benchmarking.md` defines
   the reproducible O2 workflow. Current 0.7.2 measurements should be captured
   with the same commands before #627 lands and again after.
-- Visual baseline: 80 deterministic states in `VISUAL_STATE_NAMES` /
+- Visual baseline: 81 deterministic states in `VISUAL_STATE_NAMES` /
   `scripts/visual-check.sh`, manifest + semantic snapshots, Linux software-GL
   goldens under `test/visual/golden/linux-x64/` compared with perceptual
   tolerance (`--channel-tolerance 3`, `--max-diff-ratio 0.001`).
@@ -1546,14 +1552,14 @@ promotion.
   counter queries are available.
 - Memory: process RSS, texture/atlas budget bytes (`src/skin/budget.c3`),
   backend object counts, and startup-to-first-frame time.
-- Correctness: visual-suite manifest/semantic snapshot parity, 80-state PNG
+- Correctness: visual-suite manifest/semantic snapshot parity, 81-state PNG
   golden comparison (or explicit per-backend golden policy), input-script
   assertions, and fallback-switch results (`auto`, `vulkan`, `opengl`, forced
   failure/missing driver).
 
 ### Visual-equivalence and fallback validation
 
-1. **Compatibility reference:** run the existing 80-state visual suite against
+1. **Compatibility reference:** run the existing 81-state visual suite against
    the raylib/OpenGL backend and keep its Linux software-GL goldens as the
    reference while surfaces move to `yun::render`.
 2. **Recording/null testing:** #627 adds a `NULL_TEST` backend plus unit tests
@@ -1581,8 +1587,8 @@ promotion.
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
 | M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`; M1c (#688) landed the thin `std::gfx` window/surface adapter, `GfxWindow.create_vulkan_surface`, Vulkan swapchain/presentation with resize/out-of-date/suboptimal recreation and readback, and isolated `--render-smoke=vulkan`. Remaining M1 work is full window/input/DPI normalization and UI/surface migration; unit tests cover the non-window/error paths and the windowed smoke covers display validation |
-| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. M2c clip/materials landed in #692: shared `RenderClipStack` (draw lists + interaction + adapters + diagnostics/DPI/transforms), built-in rounded-surface-clip/inner-shadow materials ported to offline SPIR-V and compatibility GLSL, NULL/OpenGL/Vulkan adapters, pixel tests, and smoke checks. Remaining M2 work is mod draw API adaptation, UI draw-clip delegation/transform consumer migration, and input/window services behind `std::gfx` |
-| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 80 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
+| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. M2c clip/materials landed in #692: shared `RenderClipStack` (draw lists + interaction + `layout_box` draw clips + adapters + diagnostics/DPI/transforms), built-in rounded-surface-clip/inner-shadow materials ported to offline SPIR-V and compatibility GLSL, NULL/OpenGL/Vulkan adapters, pixel tests, and smoke checks. Remaining M2 work is mod draw API adaptation, UI transform consumer migration, and input/window services behind `std::gfx` |
+| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 81 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (complete, research-only) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (81 checks passing on Linux Vulkan) and retained it as archived evidence under the documented cleanup trigger; recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
 | Advanced UI materials | #629 | Blur/glass/offscreen scene materials layered on render targets/shader pipelines after M2/M3; track effect-budget and fallback behavior |

@@ -127,14 +127,17 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 		);
 		return;
 	}
-	int visible      = ai_panel_chooser_visible_rows(count);
+	ui::OverlayList list = ai_panel_chooser_overlay_list(popup, kind, count);
+	list.selected = panel.chooser_selected;
+	list.scroll = panel.chooser_scroll;
+	int visible      = list.visible_count();
 	float label_size = (float)ai_panel_tpx(11);
 	float desc_size  = (float)ai_panel_tpx(10);
 	for (int i = 0; i < visible; i++)
 	{
 		int index = panel.chooser_scroll + i;
 		if (index >= count) break;
-		Rect row    = ai_panel_chooser_row_rect(popup, i, kind);
+		Rect row    = list.row_rect(i, ai_panel_pxf(3.0f));
 		bool chosen = index == panel.chooser_selected;
 		if (chosen)
 		{
@@ -174,23 +177,13 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	if (count > visible)
 	{
 		float row_h = ai_panel_pxf(30.0f);
-		float top   = ai_panel_chooser_row_rect(popup, 0, kind).y;
 		Rect track = {
 			.x = popup.x + popup.width - ai_panel_pxf(5.0f),
-			.y = top,
+			.y = list.viewport.y,
 			.width = ai_panel_pxf(3.0f),
 			.height = (float)visible * row_h,
 		};
-		ui::draw_scrollbar(
-			track,
-			(float)count * row_h,
-			(float)visible * row_h,
-			(float)panel.chooser_scroll * row_h,
-			false,
-			t.panel_dim,
-			t.panel_text,
-			t.panel_text
-		);
+		list.draw_scrollbar(track, t.panel_dim, t.panel_text, t.panel_text);
 	}
 }
 
@@ -208,25 +201,36 @@ fn void ai_panel_draw_context_menu_popup(App* app, AiPanelLayout* layout, RLFont
 	ui::panel_draw(menu, style);
 	float pad_x      = ai_panel_pxf(10.0f);
 	float label_size = (float)ai_panel_tpx(11);
+	ui::MenuItemStyle item_style = {
+		.normal_fill = { 0, 0, 0, 0 },
+		.hover_fill = ai_panel_alpha_color(t.panel_selected),
+		.pressed_fill = ai_panel_alpha_color(t.panel_selected),
+		.selected_fill = ai_panel_alpha_color(t.panel_selected),
+		.disabled_fill = { 0, 0, 0, 0 },
+		.text = t.panel_text,
+		.selected_text = theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f),
+		.disabled_text = t.panel_disabled,
+		.focus = t.focus_ring,
+		.radius = ui::row_radius(),
+	};
 	for (int i = 0; i < spec.count; i++)
 	{
-		Rect row      = ai_panel_menu_row_rect(menu, i);
-		bool selected = i == panel.context_menu_selected && spec.enabled[i];
-		if (selected)
-		{
-			ui::row(row, ai_panel_alpha_color(t.panel_selected));
-		}
-		RLColor color = spec.enabled[i]
-			? (selected ? theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f) : t.panel_text)
-			: t.panel_disabled;
-		ui::text_draw_elided(
-			font,
-			spec.labels[i],
+		Rect row               = ai_panel_menu_row_rect(menu, i);
+		bool selected          = i == panel.context_menu_selected;
+		ui::ControlState state = ui::menu_item_state(selected, false, false, spec.enabled[i]);
+		Vec2 label_pos = {
 			row.x + pad_x,
 			row.y + (row.height - label_size) * 0.5f,
-			label_size,
+		};
+		ui::menu_item_draw(
+			font,
+			row,
+			label_pos,
 			row.width - pad_x * 2.0f,
-			color
+			spec.labels[i],
+			label_size,
+			state,
+			item_style
 		);
 	}
 }
@@ -266,7 +270,10 @@ fn void ai_panel_draw_slash_popup(
 	style.fill = ai_panel_alpha_color(t.panel_bg_alt);
 	style.shadow_enabled = true;
 	ui::panel_draw(popup, style);
-	int visible     = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
+	ui::OverlayList list = ai_panel_slash_overlay_list(popup, count);
+	list.selected = panel.slash_selected;
+	list.scroll = panel.slash_scroll;
+	int visible     = list.visible_count();
 	int first       = panel.slash_scroll;
 	float pad_x     = ai_panel_pxf(6.0f);
 	float name_size = (float)ai_panel_tpx(11);
@@ -276,7 +283,7 @@ fn void ai_panel_draw_slash_popup(
 		int index = first + i;
 		if (index >= count) break;
 		AiSlashMatch match = matches[index];
-		Rect row           = ai_panel_slash_row_rect(popup, i);
+		Rect row           = list.row_rect(i, ai_panel_pxf(2.0f));
 		bool chosen        = index == panel.slash_selected;
 		if (chosen) ui::row(row, ai_panel_alpha_color(t.panel_selected));
 		RLColor name_color = chosen ? theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f) : t.panel_text;
@@ -314,20 +321,11 @@ fn void ai_panel_draw_slash_popup(
 		float row_h = ai_panel_pxf(32.0f);
 		Rect track = {
 			.x = popup.x + popup.width - ai_panel_pxf(5.0f),
-			.y = popup.y + ai_panel_pxf(2.0f),
+			.y = list.viewport.y,
 			.width = ai_panel_pxf(3.0f),
 			.height = (float)visible * row_h,
 		};
-		ui::draw_scrollbar(
-			track,
-			(float)count * row_h,
-			(float)visible * row_h,
-			(float)panel.slash_scroll * row_h,
-			false,
-			t.panel_dim,
-			t.panel_text,
-			t.panel_text
-		);
+		list.draw_scrollbar(track, t.panel_dim, t.panel_text, t.panel_text);
 	}
 }
 

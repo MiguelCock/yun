@@ -81,6 +81,8 @@ fn void AiPanel.close_popups(&self)
 	self.chooser_session_index = -1;
 	self.chooser_selected = 0;
 	self.chooser_scroll = 0;
+	self.chooser_wheel_accum = 0.0f;
+	self.slash_wheel_accum = 0.0f;
 	ai_str_clear(&self.chooser_filter, self.allocator);
 	self.cancel_rename();
 }
@@ -325,6 +327,7 @@ fn int AiPanel.new_session(&self, AiRuntimeConfig* config, AiPanelMode mode, Str
 	self.clear_transcript_selection();
 	self.slash_selected = 0;
 	self.slash_scroll = 0;
+	self.slash_wheel_accum = 0.0f;
 	self.slash_dismissed = false;
 	self.persist_dirty = true;
 	return self.selected_session;

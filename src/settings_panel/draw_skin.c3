@@ -152,7 +152,7 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 	}
 	bool mouse_down = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	bool clipped    = clip.height > 0.0f;
-	if (clipped) rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
+	if (clipped) ui::clip_draw_push(clip);
 	for (int index = 0; index < (int)self.rows.len(); index++)
 	{
 		Row row          = self.rows[index];
@@ -186,5 +186,5 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 			if (line_y >= top && line_y <= limit) draw_section_divider(panel, line_y);
 		}
 	}
-	if (clipped) rl::end_scissor_mode();
+	if (clipped) ui::clip_draw_pop();
 }

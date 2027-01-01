@@ -60,6 +60,7 @@ fn bool ai_panel_handle_chooser_key(App* app, double now)
 		{
 			panel.chooser_selected = 0;
 			panel.chooser_scroll = 0;
+			panel.chooser_wheel_accum = 0.0f;
 			ai_panel_drain_chars();
 			return true;
 		}
@@ -154,7 +155,7 @@ fn bool ai_panel_handle_chooser_mouse(App* app, AiPanelLayout* layout, RLVector2
 	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f && ui::pointer_in(popup, mouse) && count > 0)
 	{
-		ai_panel_chooser_move(app, wheel > 0.0f ? -1 : 1);
+		(void)ai_panel_chooser_wheel(panel, popup, kind, count, mouse, wheel);
 		return true;
 	}
 	if (ui::pointer_in(popup, mouse))
@@ -164,13 +165,12 @@ fn bool ai_panel_handle_chooser_mouse(App* app, AiPanelLayout* layout, RLVector2
 			if (input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return true;
 			return false;
 		}
-		int visible = ai_panel_chooser_visible_rows(count);
-		for (int i = 0; i < visible; i++)
+		ui::OverlayList list = ai_panel_chooser_overlay_list(popup, kind, count);
+		list.selected = panel.chooser_selected;
+		list.scroll = panel.chooser_scroll;
+		int index = list.row_at(mouse, ai_panel_pxf(3.0f));
+		if (index >= 0)
 		{
-			int index = panel.chooser_scroll + i;
-			if (index >= count) break;
-			Rect row = ai_panel_chooser_row_rect(popup, i, kind);
-			if (!ui::pointer_in(row, mouse)) continue;
 			panel.chooser_selected = index;
 			if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 			{
