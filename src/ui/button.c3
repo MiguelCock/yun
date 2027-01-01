@@ -107,6 +107,82 @@ fn void button_surface(Rect r, ControlState state, ButtonStyle style, bool focus
 	if (control_focus_visible(state, focused)) focus_ring(r);
 }
 
+struct IconButtonPaint
+{
+	bool valid;
+	bool circular;
+	float radius;
+	float circle_radius;
+	RLColor fill;
+	bool draw_fill;
+	bool draw_error_border;
+	RLColor error_color;
+	bool draw_focus_ring;
+	float focus_radius;
+}
+
+fn IconButtonPaint icon_button_paint(
+	Rect r,
+	float radius,
+	ControlState state,
+	ButtonStyle style,
+	bool focused = false,
+	bool circular = false
+)
+{
+	IconButtonPaint paint = { };
+	if (r.width <= 0.0f || r.height <= 0.0f) return paint;
+	ControlState filled = state == ControlState.FOCUSED ? ControlState.HOVER : state;
+	paint.valid = true;
+	paint.circular = circular;
+	paint.radius = radius;
+	paint.circle_radius = math::min(r.width, r.height) * 0.5f;
+	paint.fill = button_fill(filled, style);
+	paint.draw_fill = paint.fill[3] != 0;
+	paint.draw_error_border = state == ControlState.ERROR;
+	paint.error_color = style.error_text;
+	paint.draw_focus_ring = control_focus_visible(state, focused);
+	paint.focus_radius = radius;
+	return paint;
+}
+
+fn void icon_button_surface(
+	Rect r,
+	float radius,
+	ControlState state,
+	ButtonStyle style,
+	bool focused = false,
+	bool circular = false
+)
+{
+	if (!rl::is_window_ready()) return;
+	IconButtonPaint paint = icon_button_paint(r, radius, state, style, focused, circular);
+	if (!paint.valid) return;
+	if (paint.draw_fill)
+	{
+		if (paint.circular)
+		{
+			rl::draw_circle_v({ r.x + r.width * 0.5f, r.y + r.height * 0.5f }, paint.circle_radius, paint.fill);
+		}
+		else
+		{
+			rounded_rect(r, paint.radius, paint.fill);
+		}
+	}
+	if (paint.draw_error_border) rounded_rect_lines(r, paint.radius, 1.0f, paint.error_color);
+	if (paint.draw_focus_ring)
+	{
+		if (paint.circular)
+		{
+			focus_ring_circle(r);
+		}
+		else
+		{
+			focus_ring_radius(r, paint.focus_radius);
+		}
+	}
+}
+
 fn void button_draw(
 	RLFont font,
 	Rect r,

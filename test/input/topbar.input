@@ -1,0 +1,98 @@
+# Deterministic top-bar interaction scenario: semantic action targeting,
+# hover/press/focus states, focus restoration, activation, overlay Enter
+# suppression (Browser/Name Prompt), and F6 focus under an Explorer scope.
+# Uses a copy of test/input/find_replace_fixture (playback suppresses workspace writes):
+#   env HOME=/tmp/yun-topbar-home XDG_CONFIG_HOME=/tmp/yun-topbar-config \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun test/input/find_replace_fixture \
+#       --input-script=test/input/topbar.input --input-script-out=/tmp/yun-topbar-out
+wait 5
+assert mode move
+mouse move widget topbar.action.1
+wait 2
+assert state pointer_valid on
+assert state hovered_widget topbar.action.1
+assert state focused_widget none
+mouse down left
+wait 1
+assert state pressed_widget topbar.action.1
+assert state press_origin_widget topbar.action.1
+assert state pointer_consumed on
+mouse move 100 200
+wait 1
+assert state hovered_widget none
+mouse up left
+wait 2
+assert state pressed_widget none
+assert overlay browser off
+key press f6
+wait 1
+assert mode topbar
+assert state focused_widget topbar.action.0
+key press right
+wait 1
+assert state focused_widget topbar.action.1
+key press esc
+wait 1
+assert mode move
+assert state focused_widget none
+mouse click widget topbar.action.10
+wait 3
+assert overlay ai-panel on
+mouse move 445 17
+wait 1
+mouse click left
+wait 3
+assert overlay ai-panel off
+key press f6
+wait 1
+assert mode topbar
+assert state focused_widget topbar.action.1
+key press enter
+wait 2
+assert overlay browser on
+key press down
+wait 1
+key press enter
+wait 2
+assert overlay browser on
+key press esc
+wait 2
+assert overlay browser off
+assert mode topbar
+key press esc
+wait 1
+assert mode move
+assert state focused_widget none
+key press f6
+wait 1
+assert mode topbar
+key press left
+wait 1
+assert state focused_widget topbar.action.0
+key press enter
+wait 2
+key press enter
+wait 2
+assert state last_notification Invalid name
+key press esc
+wait 1
+key press esc
+wait 1
+assert mode move
+assert state focused_widget none
+mouse click widget topbar.action.7
+wait 3
+key press esc
+wait 1
+key press f6
+wait 2
+assert mode topbar
+assert state focus_scope on
+assert state focused_widget topbar.action.0
+key press esc
+wait 1
+assert mode move
+assert state focused_widget none
+mouse click widget topbar.action.7
+wait 3
+quit

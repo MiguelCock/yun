@@ -53,6 +53,7 @@ Themes and settings apply live across the whole interface.
 
 ## 09 · Chrome
 
-![Hovering top-bar labels](../screenshots/topbar.gif)
+![Earlier top-bar demo with expanded labels](../screenshots/topbar.gif)
 
-Hover labels, zoom controls, and a dockable top bar.
+Zoom controls and a dockable top bar. This recording predates the current
+icon-only top bar, which uses tooltip labels instead of expanding labels.

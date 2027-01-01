@@ -20,6 +20,7 @@ macro void @frame_begin(s)
 	s.frame_count++;
 	s.panel_key_consumed = false;
 	ui::reset_cursor();
+	s.bar.begin_frame();
 	s.console = s.console_manager.active_console();
 	s.console_panel = s.console_manager.active_panel();
 	s.app.console = s.console;

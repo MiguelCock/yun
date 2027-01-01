@@ -1,6 +1,7 @@
 module yun::ui;
 
 import raylib6::rl;
+import std::math;
 import std::math::geometry;
 import yun::skin;
 import yun::theme;
@@ -17,10 +18,99 @@ int g_cursor_priority      = -1;
 
 const double TOOLTIP_DELAY_SECONDS = 0.35;
 
+const int FOCUS_RING_CIRCLE_SEGMENTS = 32;
+
+struct FocusRingCircleGeometry
+{
+	bool valid;
+	RLVector2 center;
+	float radius;
+	float color_inner;
+	float color_outer;
+	float halo_inner;
+	float halo_outer;
+}
+
+fn FocusRingCircleGeometry focus_ring_circle_geometry(Rect r)
+{
+	FocusRingCircleGeometry geometry = { };
+	if (r.width <= 0.0f || r.height <= 0.0f) return geometry;
+	float radius = math::min(r.width, r.height) * 0.5f;
+	if (radius <= 0.0f) return geometry;
+	geometry.valid = true;
+	geometry.center = { r.x + r.width * 0.5f, r.y + r.height * 0.5f };
+	geometry.radius = radius;
+	geometry.color_inner = radius;
+	geometry.color_outer = radius + 1.0f;
+	geometry.halo_inner = radius + 1.0f;
+	geometry.halo_outer = radius + 3.0f;
+	return geometry;
+}
+
 fn void focus_ring(Rect r)
 {
+	focus_ring_radius(r, row_radius());
+}
+
+struct FocusRingRadiusGeometry
+{
+	bool valid;
+	Rect rect;
+	float radius;
+	float inner;
+	float outer;
+	RLColor color;
+	RLColor halo;
+}
+
+fn FocusRingRadiusGeometry focus_ring_radius_geometry(Rect r, float radius)
+{
+	FocusRingRadiusGeometry geometry = { };
+	if (r.width <= 0.0f || r.height <= 0.0f) return geometry;
 	Theme* t = theme::current();
-	rect_contrast_ring(r, row_radius(), 1.0f, 2.0f, t.focus_ring);
+	geometry.valid = true;
+	geometry.rect = r;
+	geometry.radius = radius;
+	geometry.inner = 1.0f;
+	geometry.outer = 2.0f;
+	geometry.color = t.focus_ring;
+	geometry.halo = theme::with_alpha(theme::best_ink(t.focus_ring), 220);
+	return geometry;
+}
+
+fn void focus_ring_radius(Rect r, float radius)
+{
+	if (!rl::is_window_ready()) return;
+	FocusRingRadiusGeometry geometry = focus_ring_radius_geometry(r, radius);
+	if (!geometry.valid) return;
+	rect_contrast_ring(geometry.rect, geometry.radius, geometry.inner, geometry.outer, geometry.color);
+}
+
+fn void focus_ring_circle(Rect r)
+{
+	if (!rl::is_window_ready()) return;
+	FocusRingCircleGeometry geometry = focus_ring_circle_geometry(r);
+	if (!geometry.valid) return;
+	Theme* t     = theme::current();
+	RLColor halo = theme::with_alpha(theme::best_ink(t.focus_ring), 220);
+	rl::draw_ring_lines(
+		geometry.center,
+		geometry.halo_inner,
+		geometry.halo_outer,
+		0.0f,
+		360.0f,
+		FOCUS_RING_CIRCLE_SEGMENTS,
+		halo
+	);
+	rl::draw_ring_lines(
+		geometry.center,
+		geometry.color_inner,
+		geometry.color_outer,
+		0.0f,
+		360.0f,
+		FOCUS_RING_CIRCLE_SEGMENTS,
+		t.focus_ring
+	);
 }
 
 fn void rect_contrast_ring(Rect r, float radius, float inner, float outer, RLColor color)

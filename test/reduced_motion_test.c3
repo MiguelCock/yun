@@ -7,7 +7,6 @@ import yun::notify;
 import yun::project;
 import yun::skin;
 import yun::test_support;
-import yun::topbar;
 import yun::ui;
 
 fn void test_caret_blink_and_reduced_motion()
@@ -145,20 +144,6 @@ fn void test_skin_animated_frame_reduced_motion()
 	assert(skin::animated_frame(0.30, 1, 4.0f, 1.0f, false) == 0);
 	assert(skin::animated_frame(0.30, 4, 0.0f, 1.0f, false) == 0);
 	assert(skin::animated_frame(0.30, 4, 4.0f, 0.0f, false) == 0);
-}
-
-fn void test_topbar_expand_step_reduced_motion()
-{
-	test_support::reset_ui();
-	defer test_support::reset_ui();
-
-	ui::set_animations(true);
-	assert(math::is_approx(topbar::expand_step(0.015f, ui::reduced_motion()), 0.1f, 0.0001f));
-	assert(math::is_approx(topbar::expand_step(0.15f, ui::reduced_motion()), 1.0f, 0.0001f));
-
-	ui::set_animations(false);
-	assert(topbar::expand_step(0.0f, ui::reduced_motion()) == 1.0f);
-	assert(topbar::expand_step(0.015f, ui::reduced_motion()) == 1.0f);
 }
 
 fn void test_notifications_appear_immediately_under_reduced_motion()

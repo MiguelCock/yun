@@ -18,7 +18,7 @@ macro void @overlay_dispatch(s)
 	ai_panel_pump_events(&s.app, s.frame_now);
 	if (s.browser.open)
 	{
-		if (!poll_overlay_topbar(&s.app, s.project_open, has_focused_buffer(&s.project), s.frame_now))
+		if (!poll_overlay_topbar(s))
 		{
 			if (s.browser.update(&s.keymap, s.frame_now))
 			{
@@ -119,7 +119,7 @@ macro void @overlay_dispatch(s)
 	}
 	else if (s.name_prompt.open)
 	{
-		if (!poll_overlay_topbar(&s.app, s.project_open, has_focused_buffer(&s.project), s.frame_now))
+		if (!poll_overlay_topbar(s))
 		{
 			if (s.name_prompt.update(&s.keymap))
 			{
