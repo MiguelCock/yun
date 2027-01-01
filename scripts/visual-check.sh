@@ -116,6 +116,26 @@ if ! (cd "$root" && env \
 	exit 1
 fi
 
+mkdir -p "$base/input-home" "$base/input-config"
+cp -R "$root/test/input/find_replace_fixture" "$base/topbar-fixture"
+if ! (cd "$root" && env \
+	HOME="$base/input-home" \
+	XDG_CONFIG_HOME="$base/input-config" \
+	ENV=/dev/null \
+	PS1='$ ' \
+	LANG=C \
+	LC_ALL=C \
+	TZ=UTC \
+	GIT_CONFIG_NOSYSTEM=1 \
+	GIT_CONFIG_GLOBAL=/dev/null \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	"$root/build/yun" "$base/topbar-fixture" \
+		--input-script="$root/test/input/topbar.input" \
+		--input-script-out="$base/topbar-input-out" >"$base/topbar-input.log" 2>&1); then
+	cat "$base/topbar-input.log" >&2
+	exit 1
+fi
+
 expected=(
 	canvas
 	settings
@@ -481,8 +501,8 @@ if topbar_pressed.get("interaction", {}).get("pressed_widget") != "topbar.action
     print(f"topbar-pressed must record pressed_widget topbar.action.2: {topbar_pressed.get('interaction')!r}", file=sys.stderr)
     failed = True
 topbar_selected = snapshot_named("topbar-selected")
-if topbar_selected.get("theme") != "yun_light" or topbar_selected.get("interaction", {}).get("focused_widget") != "topbar.action.7":
-    print(f"topbar-selected must record light topbar focus: {topbar_selected.get('interaction')!r}", file=sys.stderr)
+if topbar_selected.get("theme") != "yun_light" or topbar_selected.get("interaction", {}).get("focused_widget") != "topbar.action.7" or topbar_selected.get("features", {}).get("explorer_open") is not True or topbar_selected.get("interaction", {}).get("focus_scope") is not True:
+    print(f"topbar-selected must record light active+focus topbar state: {topbar_selected.get('interaction')!r} features={topbar_selected.get('features')!r}", file=sys.stderr)
     failed = True
 topbar_rail = snapshot_named("topbar-rail-hover")
 if topbar_rail.get("topbar_position") != "left" or topbar_rail.get("interaction", {}).get("hovered_widget") != "topbar.action.7":

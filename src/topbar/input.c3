@@ -69,7 +69,6 @@ fn void TopBar.update_zoom_targets(&self, bool pointer_down)
 
 fn void TopBar.sync_interaction_focus(
 	&self,
-	bool focused,
 	bool has_project,
 	bool has_buffer,
 	float screen_w,
@@ -77,29 +76,23 @@ fn void TopBar.sync_interaction_focus(
 	usz total
 )
 {
-	if (ui::interaction_focus_scope() != 0) return;
 	ui::WidgetId focused_id = ui::interaction_focused();
-	if (focused)
+	bool valid              = self.selected >= 0 && self.selected < (int)total && self.button_selectable_for(
+		g_position,
+		(usz)self.selected,
+		has_project,
+		has_buffer,
+		screen_w,
+		screen_h
+	);
+	if (valid)
 	{
-		bool valid = self.selected >= 0 && self.selected < (int)total && self.button_selectable_for(
-			g_position,
-			(usz)self.selected,
-			has_project,
-			has_buffer,
-			screen_w,
-			screen_h
-		);
-		if (valid)
-		{
-			ui::interaction_focus_set(topbar_action_widget((usz)self.selected));
-		}
-		else if (topbar_owns_focus_widget(focused_id))
-		{
-			ui::interaction_focus_clear();
-		}
-		return;
+		ui::interaction_focus_set(topbar_action_widget((usz)self.selected));
 	}
-	if (topbar_owns_focus_widget(focused_id)) ui::interaction_focus_clear();
+	else if (topbar_owns_focus_widget(focused_id))
+	{
+		ui::interaction_focus_clear();
+	}
 }
 
 fn int TopBar.hit_button(&self, RLVector2 screen, bool has_project, bool has_buffer)
@@ -287,6 +280,61 @@ fn int TopBar.zoom_update(&self, RLVector2 screen, bool mouse_pressed, bool mous
 	return -1;
 }
 
+fn int TopBar.update_frame(
+	&self,
+	float screen_w,
+	float screen_h,
+	TopBarFrame frame,
+	double now,
+	bool focused,
+	bool allow_keyboard = true
+)
+{
+	self.update_status_layout(frame, screen_w, screen_h);
+	int result = self.update_interaction(
+		screen_w,
+		screen_h,
+		frame.has_project,
+		frame.has_buffer,
+		now,
+		focused,
+		allow_keyboard
+	);
+	self.updated_this_frame = true;
+	return result;
+}
+
+fn int TopBar.update_frame_screen(&self, TopBarFrame frame, double now, bool focused, bool allow_keyboard = true)
+{
+	return self.update_frame(
+		(float)rl::get_screen_width(),
+		(float)rl::get_screen_height(),
+		frame,
+		now,
+		focused,
+		allow_keyboard
+	);
+}
+
+fn int TopBar.update_for(
+	&self,
+	float screen_w,
+	float screen_h,
+	bool has_project,
+	bool has_buffer,
+	double now,
+	bool focused,
+	bool allow_keyboard = true
+)
+{
+	TopBarFrame frame = {
+		.has_project = has_project,
+		.has_buffer = has_buffer,
+		.zoom = 1.0f,
+	};
+	return self.update_frame(screen_w, screen_h, frame, now, focused, allow_keyboard);
+}
+
 fn int TopBar.update(&self, bool has_project, bool has_buffer, double now, bool focused)
 {
 	return self.update_for(
@@ -299,42 +347,40 @@ fn int TopBar.update(&self, bool has_project, bool has_buffer, double now, bool 
 	);
 }
 
-fn int TopBar.update_for(
+fn int TopBar.update_interaction(
 	&self,
 	float screen_w,
 	float screen_h,
 	bool has_project,
 	bool has_buffer,
 	double now,
-	bool focused
+	bool focused,
+	bool allow_keyboard
 )
 {
 	ui::WidgetId panel_id = topbar_panel_widget();
 	ui::interaction_push_layer(panel_id, (int)ui::InteractionLayer.PANEL);
 	defer ui::interaction_pop_layer();
 	self.clear_action_states();
-	Rect bar  = bar_rect_for(g_position, screen_w, screen_h);
-	usz total = commands::bar_command_count();
+	bool keyboard_active = focused && allow_keyboard;
+	if (keyboard_active && self.focus_scope == 0)
+	{
+		self.focus_scope = ui::interaction_focus_capture_overlay();
+	}
+	if (!focused && self.focus_scope != 0) self.release_focus_scope();
+	bool own_scope = keyboard_active && self.owns_focus_scope();
+	Rect bar       = bar_rect_for(g_position, screen_w, screen_h);
+	usz total      = commands::bar_command_count();
 	if (total > MAX_BAR_SLOTS) total = MAX_BAR_SLOTS;
-	ui::interaction_unregister_target_prefix("topbar.action.");
-	ui::interaction_unregister_target_prefix("topbar.zoom.");
-	ui::interaction_unregister_target("topbar.problems");
+	ui::interaction_unregister_target_prefix("topbar");
 	ui::interaction_register_target(panel_id, "topbar", bar);
 	for (usz i = 0; i < total; i++)
 	{
 		Rect r = self.button_rect_for(g_position, i, screen_w, screen_h);
 		if (r.width <= 0.0f) continue;
 		ui::interaction_register_target_indexed(topbar_action_widget(i), "topbar.action.", (int)i, r);
-		if (focused)
-		{
-			CommandDef def = commands::bar_command(i);
-			if (commands::command_enabled(def.id, has_project, has_buffer))
-			{
-				ui::interaction_focus_register(topbar_action_widget(i), (int)i);
-			}
-		}
 	}
-	self.sync_interaction_focus(focused, has_project, has_buffer, screen_w, screen_h, total);
+	if (own_scope) self.sync_interaction_focus(has_project, has_buffer, screen_w, screen_h, total);
 	if (self.counter_hit.width > 0.0f && self.counter_hit.height > 0.0f)
 	{
 		ui::interaction_register_target(topbar_count_widget(), "topbar.problems", self.counter_hit);
@@ -381,7 +427,7 @@ fn int TopBar.update_for(
 		bool arrow_button            = def.id == commands::CommandId.TOGGLE_ARROWS_OVERLAY;
 		ui::ComponentOptions options = ui::component_options();
 		options.disabled = !enabled;
-		options.focusable = focused;
+		options.focusable = own_scope;
 		options.focus_order = (int)i;
 		options.tooltip = enabled ? def.label : "";
 		options.tooltip_shortcut = def.shortcut;
@@ -403,7 +449,7 @@ fn int TopBar.update_for(
 		}
 		if (enabled && result.activated)
 		{
-			bool keyboard_activation = focused && ui::interaction_focus_activation() == widget;
+			bool keyboard_activation = own_scope && ui::interaction_focus_activation() == widget;
 			bool pointer_activation  = bar_active && self.active == (int)def.id;
 			if (keyboard_activation || pointer_activation) activated = (int)def.id;
 		}

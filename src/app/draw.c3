@@ -20,6 +20,114 @@ import yun::update;
 import yun::vim;
 import std::math::geometry;
 
+fn topbar::TopBarFrame topbar_frame_for_shell(Shell* s)
+{
+	topbar::TopBarFrame frame = {
+		.has_project = s.project_open,
+		.has_buffer = has_focused_buffer(&s.project),
+		.zoom = s.canvas.camera.zoom,
+		.font = s.font,
+	};
+	if (s.project_open)
+	{
+		frame.project_name = rl::get_file_name((ZString)s.project.root.ptr).str_view();
+		frame.mode = "-- MOVE --";
+		if (s.ui_mode == UiMode.EDIT)
+		{
+			if (editor::settings().vim_mode)
+			{
+				switch (s.project.vim_state.mode)
+				{
+					case vim::Mode.NORMAL:
+						frame.mode = "-- NORMAL --";
+					case vim::Mode.INSERT:
+						frame.mode = "-- INSERT --";
+					case vim::Mode.VISUAL:
+						frame.mode = "-- VISUAL --";
+					case vim::Mode.VISUAL_LINE:
+						frame.mode = "-- VISUAL LINE --";
+					case vim::Mode.REPLACE:
+						frame.mode = "-- REPLACE --";
+				}
+			}
+			else
+			{
+				frame.mode = "-- EDIT --";
+			}
+		}
+		else if (s.ui_mode == UiMode.TOP_BAR)
+		{
+			frame.mode = "-- TOP BAR --";
+		}
+		else if (s.ui_mode == UiMode.CONSOLE)
+		{
+			frame.mode = "-- CONSOLE --";
+		}
+		else if (s.ui_mode == UiMode.SCM)
+		{
+			frame.mode = "-- SOURCE CONTROL --";
+		}
+		else if (s.ui_mode == UiMode.DIFF)
+		{
+			frame.mode = "-- DIFF --";
+		}
+		else if (s.ui_mode == UiMode.CONFLICT)
+		{
+			frame.mode = "-- CONFLICT --";
+		}
+		else if (s.ui_mode == UiMode.HISTORY)
+		{
+			frame.mode = "-- HISTORY --";
+		}
+		else if (s.project.grabbing)
+		{
+			frame.mode = "-- GRAB --";
+		}
+		if (s.project.current_folder != project::ROOT_FOLDER && s.project.current_folder < (int)s.project.folders.len())
+		{
+			String fp        = (String)s.project.folders[s.project.current_folder].path;
+			String root_path = (String)s.project.root;
+			if (fp.len > root_path.len + 1 && fp[0:root_path.len].compare_to(
+				root_path
+			) == 0 && (fp[root_path.len] == '/' || fp[root_path.len] == '\\'))
+			{
+				frame.folder = fp[root_path.len + 1..];
+			}
+			else
+			{
+				frame.folder = fp;
+			}
+		}
+		if (s.project.selected_cluster >= 0 && s.project.selected_cluster < (int)s.project.folders.len())
+		{
+			String fp = (String)s.project.folders[s.project.selected_cluster].path;
+			frame.selection = rl::get_file_name((ZString)fp.ptr).str_view();
+		}
+		else if (s.project.selected >= 0 && s.project.selected < (int)s.project.cards.len())
+		{
+			frame.selection = s.project.cards[s.project.selected].name;
+		}
+		else if (!s.project.has_explicit_empty_selection() && s.project.focused >= 0
+			&& s.project.focused < (int)s.project.cards.len())
+		{
+			frame.selection = s.project.cards[s.project.focused].name;
+		}
+		if (frame.selection.len > 0 && frame.folder.len > 0 && frame.folder.compare_to(frame.selection) == 0)
+		{
+			frame.selection = "";
+		}
+	}
+	int lsp_errors   = 0;
+	int lsp_warnings = 0;
+	int lsp_infos    = 0;
+	int lsp_hints    = 0;
+	lsp::lsp_diagnostic_counts(&lsp_errors, &lsp_warnings, &lsp_infos, &lsp_hints);
+	frame.lsp_status = s.lsp.status_text();
+	frame.errors = lsp_errors;
+	frame.warnings = lsp_warnings;
+	return frame;
+}
+
 <* Runs the single draw-block body and overlay draw order inline. *>
 macro void @draw_frame(s)
 {
@@ -173,122 +281,10 @@ macro void @draw_frame(s)
 			);
 		}
 	}
-	String project_name = "";
-	if (s.project_open) project_name = rl::get_file_name((ZString)s.project.root.ptr).str_view();
-	String mode_label      = "";
-	String folder_label    = "";
-	String selection_label = "";
-	if (s.project_open)
-	{
-		mode_label = "-- MOVE --";
-		if (s.ui_mode == UiMode.EDIT)
-		{
-			if (editor::settings().vim_mode)
-			{
-				switch (s.project.vim_state.mode)
-				{
-					case vim::Mode.NORMAL:
-						mode_label = "-- NORMAL --";
-					case vim::Mode.INSERT:
-						mode_label = "-- INSERT --";
-					case vim::Mode.VISUAL:
-						mode_label = "-- VISUAL --";
-					case vim::Mode.VISUAL_LINE:
-						mode_label = "-- VISUAL LINE --";
-					case vim::Mode.REPLACE:
-						mode_label = "-- REPLACE --";
-				}
-			}
-			else
-			{
-				mode_label = "-- EDIT --";
-			}
-		}
-		else if (s.ui_mode == UiMode.TOP_BAR)
-		{
-			mode_label = "-- TOP BAR --";
-		}
-		else if (s.ui_mode == UiMode.CONSOLE)
-		{
-			mode_label = "-- CONSOLE --";
-		}
-		else if (s.ui_mode == UiMode.SCM)
-		{
-			mode_label = "-- SOURCE CONTROL --";
-		}
-		else if (s.ui_mode == UiMode.DIFF)
-		{
-			mode_label = "-- DIFF --";
-		}
-		else if (s.ui_mode == UiMode.CONFLICT)
-		{
-			mode_label = "-- CONFLICT --";
-		}
-		else if (s.ui_mode == UiMode.HISTORY)
-		{
-			mode_label = "-- HISTORY --";
-		}
-		else if (s.project.grabbing)
-		{
-			mode_label = "-- GRAB --";
-		}
-		if (s.project.current_folder != project::ROOT_FOLDER && s.project.current_folder < (int)s.project.folders.len())
-		{
-			String fp        = (String)s.project.folders[s.project.current_folder].path;
-			String root_path = (String)s.project.root;
-			if (fp.len > root_path.len + 1 && fp[0:root_path.len].compare_to(
-				root_path
-			) == 0 && (fp[root_path.len] == '/' || fp[root_path.len] == '\\'))
-			{
-				folder_label = fp[root_path.len + 1..];
-			}
-			else
-			{
-				folder_label = fp;
-			}
-		}
-		if (s.project.selected_cluster >= 0 && s.project.selected_cluster < (int)s.project.folders.len())
-		{
-			String fp = (String)s.project.folders[s.project.selected_cluster].path;
-			selection_label = rl::get_file_name((ZString)fp.ptr).str_view();
-		}
-		else if (s.project.selected >= 0 && s.project.selected < (int)s.project.cards.len())
-		{
-			selection_label = s.project.cards[s.project.selected].name;
-		}
-		else if (!s.project.has_explicit_empty_selection() && s.project.focused >= 0
-			&& s.project.focused < (int)s.project.cards.len())
-		{
-			selection_label = s.project.cards[s.project.focused].name;
-		}
-		if (selection_label.len > 0 && folder_label.len > 0 && folder_label.compare_to(selection_label) == 0)
-		{
-			selection_label = "";
-		}
-	}
-	int lsp_errors   = 0;
-	int lsp_warnings = 0;
-	int lsp_infos    = 0;
-	int lsp_hints    = 0;
-	lsp::lsp_diagnostic_counts(&lsp_errors, &lsp_warnings, &lsp_infos, &lsp_hints);
 	@pool()
 	{
-		s.bar.draw(
-			s.project_open,
-			has_focused_buffer(&s.project),
-			project_name,
-			mode_label,
-			folder_label,
-			selection_label,
-			s.canvas.camera.zoom,
-			s.lsp.status_text(),
-			lsp_errors,
-			lsp_warnings,
-			s.font,
-			s.ui_mode == UiMode.TOP_BAR,
-			s.ai_panel.visible,
-			s.explorer.open
-		);
+		topbar::TopBarFrame frame = topbar_frame_for_shell(s);
+		s.bar.draw(frame, s.ui_mode == UiMode.TOP_BAR, s.ai_panel.visible, s.explorer.open);
 	};
 	s.connections.draw(s.font, &s.project, &s.import_index, &s.symbols);
 	s.explorer.draw(&s.app, s.font);
@@ -340,6 +336,7 @@ macro void @draw_frame(s)
 	if (s.opening) draw_loading(s.open_job, s.font);
 	@draw_diagnostics(s);
 	ui::draw_tooltip(s.font);
+	s.bar.finish_frame();
 	if (s.matrix_dir.len > 0)
 	{
 		ui_matrix_tick(&s.app, &s.project);

@@ -2,7 +2,6 @@ module yun::topbar;
 
 import raylib6::rl;
 import std::math;
-import yun::theme;
 import yun::ui;
 
 struct HorizontalStatusInput
@@ -337,152 +336,115 @@ fn VerticalStatusLayout layout_vertical_status(VerticalStatusInput input)
 	return layout;
 }
 
-fn void TopBar.draw_horizontal_status(
+fn void TopBar.apply_status_layout(
 	&self,
-	bool has_project,
-	String project_name,
-	String mode,
-	String folder,
-	String selection,
-	float zoom,
-	String lsp_status,
-	int errors,
-	int warnings,
-	RLFont font,
-	Rect bar
+	Rect bar,
+	float text_size,
+	TopBarStatusWidths widths,
+	float screen_w,
+	float screen_h
 )
 {
-	float text_size = (float)ui::tpx(16);
-	float left_x    = self.status_start_for(
-		(float)rl::get_screen_width(),
-		(float)rl::get_screen_height()
-	) + ui::pxf(12.0f);
-	@pool()
+	self.zoom_label_width = widths.zoom;
+	self.status_geometry = { .text_size = text_size };
+	self.status_layout_valid = false;
+	self.status_horizontal = false;
+	self.counter_hit = { };
+	self.zoom_out_hit = { };
+	self.zoom_pct_hit = { };
+	self.zoom_in_hit = { };
+	if (bar.width <= 0.0f || bar.height <= 0.0f) return;
+	if (horizontal_position(g_position))
 	{
-		String zoom_text = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
-		String counts    = errors > 0 || warnings > 0 ? string::format(tmem, "E%d W%d", errors, warnings) : "";
+		float left_x = self.status_start_for(screen_w, screen_h) + ui::pxf(12.0f);
 		HorizontalStatusInput input = {
 			.bar = bar,
 			.left_x = left_x,
-			.project_width = has_project ? ui::measure_text(font, project_name, text_size) : 0.0f,
-			.mode_width = ui::measure_text(font, mode, text_size),
-			.folder_width = ui::measure_text(font, folder, text_size),
-			.selection_width = ui::measure_text(font, selection, text_size),
-			.zoom_label_width = ui::measure_text(font, zoom_text, text_size),
-			.lsp_width = ui::measure_text(font, lsp_status, text_size),
-			.counts_width = counts.len > 0 ? ui::measure_text(font, counts, text_size) : 0.0f,
-			.has_project = has_project,
-			.has_counts = counts.len > 0,
+			.project_width = widths.has_project ? widths.project : 0.0f,
+			.mode_width = widths.mode,
+			.folder_width = widths.folder,
+			.selection_width = widths.selection,
+			.zoom_label_width = widths.zoom,
+			.lsp_width = widths.lsp,
+			.counts_width = widths.has_counts ? widths.counts : 0.0f,
+			.has_project = widths.has_project,
+			.has_counts = widths.has_counts,
 		};
-		self.zoom_label_width = input.zoom_label_width;
 		HorizontalStatusLayout layout = layout_horizontal_status(input);
 		self.zoom_out_hit = layout.zoom_out;
 		self.zoom_pct_hit = layout.zoom_pct;
 		self.zoom_in_hit = layout.zoom_in;
 		self.counter_hit = layout.counts;
-
-		ui::ButtonStyle style = topbar_button_style();
-		draw_zoom_controls(
-			layout.zoom_out,
-			layout.zoom_pct,
-			layout.zoom_in,
-			zoom_text,
-			font,
-			text_size,
-			self.zoom_out_state,
-			self.zoom_pct_state,
-			self.zoom_in_state,
-			style
-		);
-
-		draw_text_centered(font, project_name, layout.project, text_size, theme::current().topbar_name);
-		draw_text_centered(font, mode, layout.mode, text_size, theme::current().topbar_name);
-		draw_text_centered(font, folder, layout.folder, text_size, theme::current().topbar_disabled);
-		draw_text_centered(font, selection, layout.selection, text_size, theme::current().topbar_disabled);
-		draw_text_centered(font, lsp_status, layout.lsp, text_size, theme::current().topbar_disabled);
-		if (counts.len > 0)
-		{
-			draw_text_centered(
-				font,
-				counts,
-				layout.counts,
-				text_size,
-				errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
-			);
-		}
+		self.status_geometry = {
+			.project = layout.project,
+			.mode = layout.mode,
+			.folder = layout.folder,
+			.selection = layout.selection,
+			.lsp = layout.lsp,
+			.counts = layout.counts,
+			.text_size = text_size,
+		};
+		self.status_layout_valid = true;
+		self.status_horizontal = true;
+		return;
+	}
+	if (bar.width < ui::pxf(120.0f)) return;
+	VerticalGeometry geometry = vertical_geometry_for(bar);
+	VerticalStatusInput input = {
+		.bar = bar,
+		.padding_y = geometry.pad_y,
+		.top_y = geometry.status_top,
+		.row_height = geometry.row_height,
+		.project_width = widths.has_project ? widths.project : 0.0f,
+		.mode_width = widths.mode,
+		.folder_width = widths.folder,
+		.selection_width = widths.selection,
+		.zoom_width = widths.zoom,
+		.lsp_width = widths.lsp,
+		.counts_width = widths.has_counts ? widths.counts : 0.0f,
+		.has_project = widths.has_project,
+		.has_counts = widths.has_counts,
 	};
+	VerticalStatusLayout layout = layout_vertical_status(input);
+	self.counter_hit = layout.counts;
+	self.zoom_out_hit = layout.zoom_out;
+	self.zoom_pct_hit = layout.zoom_pct;
+	self.zoom_in_hit = layout.zoom_in;
+	self.status_geometry = {
+		.project = layout.project,
+		.mode = layout.mode,
+		.folder = layout.folder,
+		.selection = layout.selection,
+		.lsp = layout.lsp,
+		.counts = layout.counts,
+		.text_size = geometry.text_size,
+	};
+	self.status_layout_valid = true;
 }
 
-fn void TopBar.draw_vertical_status(
-	&self,
-	bool has_project,
-	String project_name,
-	String mode,
-	String folder,
-	String selection,
-	float zoom,
-	String lsp_status,
-	int errors,
-	int warnings,
-	RLFont font,
-	Rect bar
-)
+fn void TopBar.update_status_layout(&self, TopBarFrame frame, float screen_w, float screen_h)
 {
-	VerticalGeometry geometry = vertical_geometry_for(bar);
-	float text_size           = geometry.text_size;
-	ui::ButtonStyle style     = topbar_button_style();
+	Rect bar        = bar_rect_for(g_position, screen_w, screen_h);
+	float text_size = horizontal_position(g_position)
+		? status_text_size(g_position)
+		: vertical_geometry_for(bar).text_size;
 	@pool()
 	{
-		String zoom_text = string::format(tmem, "%d%%", (int)(zoom * 100.0f));
-		String counts    = errors > 0 || warnings > 0 ? string::format(tmem, "E%d W%d", errors, warnings) : "";
-		float zoom_width = ui::measure_text(font, zoom_text, text_size);
-		self.zoom_label_width = zoom_width;
-		VerticalStatusInput input = {
-			.bar = bar,
-			.padding_y = geometry.pad_y,
-			.top_y = geometry.status_top,
-			.row_height = geometry.row_height,
-			.project_width = has_project ? ui::measure_text(font, project_name, text_size) : 0.0f,
-			.mode_width = ui::measure_text(font, mode, text_size),
-			.folder_width = ui::measure_text(font, folder, text_size),
-			.selection_width = ui::measure_text(font, selection, text_size),
-			.zoom_width = zoom_width,
-			.lsp_width = ui::measure_text(font, lsp_status, text_size),
-			.counts_width = counts.len > 0 ? ui::measure_text(font, counts, text_size) : 0.0f,
-			.has_project = has_project,
+		String zoom_text = string::format(tmem, "%d%%", (int)(frame.zoom * 100.0f));
+		String counts    = frame.errors > 0 || frame.warnings > 0
+			? string::format(tmem, "E%d W%d", frame.errors, frame.warnings)
+			: "";
+		TopBarStatusWidths widths = {
+			.has_project = frame.has_project,
 			.has_counts = counts.len > 0,
+			.project = frame.has_project ? ui::measure_text(frame.font, frame.project_name, text_size) : 0.0f,
+			.mode = ui::measure_text(frame.font, frame.mode, text_size),
+			.folder = ui::measure_text(frame.font, frame.folder, text_size),
+			.selection = ui::measure_text(frame.font, frame.selection, text_size),
+			.zoom = ui::measure_text(frame.font, zoom_text, text_size),
+			.lsp = ui::measure_text(frame.font, frame.lsp_status, text_size),
+			.counts = counts.len > 0 ? ui::measure_text(frame.font, counts, text_size) : 0.0f,
 		};
-		VerticalStatusLayout layout = layout_vertical_status(input);
-		self.counter_hit = layout.counts;
-		self.zoom_out_hit = layout.zoom_out;
-		self.zoom_pct_hit = layout.zoom_pct;
-		self.zoom_in_hit = layout.zoom_in;
-		draw_text_centered(font, project_name, layout.project, text_size, theme::current().topbar_name);
-		draw_text_centered(font, mode, layout.mode, text_size, theme::current().topbar_name);
-		draw_text_centered(font, folder, layout.folder, text_size, theme::current().topbar_disabled);
-		draw_text_centered(font, selection, layout.selection, text_size, theme::current().topbar_disabled);
-		draw_zoom_controls(
-			layout.zoom_out,
-			layout.zoom_pct,
-			layout.zoom_in,
-			zoom_text,
-			font,
-			text_size,
-			self.zoom_out_state,
-			self.zoom_pct_state,
-			self.zoom_in_state,
-			style
-		);
-		draw_text_centered(font, lsp_status, layout.lsp, text_size, theme::current().topbar_disabled);
-		if (counts.len > 0)
-		{
-			draw_text_centered(
-				font,
-				counts,
-				layout.counts,
-				text_size,
-				errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
-			);
-		}
+		self.apply_status_layout(bar, text_size, widths, screen_w, screen_h);
 	};
 }

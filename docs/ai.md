@@ -2080,12 +2080,13 @@ Not implemented yet (remaining follow-ups):
   agent on `PATH` to open `/resume`, choose the persisted session, and verify
   `session/load` connection/config-option update (`resume-chooser`/`resumed`
   snapshots).
-- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615/#676/#679): asserts 80
-  visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615/#676/#677/#679/#624):
+  asserts 86 visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
   `ai-focus-resize`, #615 `ai-resume-chooser` (index 70),
   `ai-transcript-selection` (index 71), #679 interaction states (indices 72-78),
-  and `ai-transcript-selection-light` (index 79);
+  #676 `ai-transcript-selection-light` (index 79), #677 `component-states`
+  (index 80), and #624 top-bar states (indices 81-85);
   `test/visual_suite_test.c3` snapshot JSON validates
   `overlays.ai_panel`, every `ai_panel` object field (including `slash_open`,
   `chooser_open`, `context_menu_open`, `renaming`, `model`, `variant`), and

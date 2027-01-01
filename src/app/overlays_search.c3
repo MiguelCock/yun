@@ -11,7 +11,7 @@ import yun::symbols;
 macro void @overlay_dispatch_search(s)
 {
 	{
-		if (!poll_overlay_topbar(&s.app, s.project_open, has_focused_buffer(&s.project), s.frame_now))
+		if (!poll_overlay_topbar(s))
 		{
 			double search_now           = s.frame_now;
 			search::SearchTarget target = s.search.update(&s.keymap, &s.project, search_now);

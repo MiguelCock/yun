@@ -142,7 +142,6 @@ macro void @workspace_input(s)
 	s.over_top = s.diff_view.open || topbar::contains_screen(
 		s.mouse
 	) || over_update || over_explorer || over_connections || over_console || over_git || over_ai;
-	bool has_buffer = has_focused_buffer(&s.project);
 
 	if (s.console_panel.leave_requested)
 	{
@@ -200,12 +199,14 @@ macro void @workspace_input(s)
 	if (key_cmd >= 0) run_command((commands::CommandId)key_cmd, &s.app);
 
 	int bar_cmd = -1;
-	if (!s.diff_view.open && !s.conflict_view.open && !s.history_view.open) bar_cmd = s.bar.update(
-		s.project_open,
-		has_buffer,
-		s.frame_now,
-		s.ui_mode == UiMode.TOP_BAR
-	);
+	if (!s.diff_view.open && !s.conflict_view.open && !s.history_view.open)
+	{
+		@pool()
+		{
+			topbar::TopBarFrame frame = topbar_frame_for_shell(s);
+			bar_cmd = s.bar.update_frame_screen(frame, s.frame_now, s.ui_mode == UiMode.TOP_BAR);
+		};
+	}
 	if (bar_cmd >= 0) run_command((commands::CommandId)bar_cmd, &s.app);
 
 	if (s.explorer.open && s.explorer.focused)

@@ -161,15 +161,15 @@ diagnostics to stderr.
 ## Top bar
 
 `app.topbar_position` can be `top`, `bottom`, `left`, or `right`. Top-bar
-actions are icon-only at rest in every dock position. Hover, focus, pressed, and
-active states use circular backdrops on the top/bottom bars and compact rounded
+actions are icon-only in every dock position. Hover, focus, pressed, and active
+states use circular backdrops on the top/bottom bars and compact rounded
 capsules on the left/right rails, with theme-derived colors; keyboard focus also
 shows a focus ring. Hovering an action shows a tooltip with its label and
-shortcut, and active toggle actions keep an accent backdrop and indicator dot.
-Hover and focus never resize buttons or shift neighboring actions; optional
-expanded-label bar states render fixed-width icon-and-label buttons. When docked
-to `left` or `right`, the bar uses the same compact thickness as the top/bottom
-bar height and shows an icon-only rail with tooltips. It includes New, Open,
+shortcut, and active toggle actions keep an accent backdrop and indicator dot
+clear of the focus ring. Hover and focus never resize buttons, expand labels, or
+shift neighboring actions. When docked to `left` or `right`, the bar uses the
+same compact thickness as the top/bottom bar height and shows an icon-only rail
+with tooltips. It includes New, Open,
 Save, Search, Git, Console, Connections, Explorer, Arrows, Settings, and Agents
 actions. New File, Open, Search, Git, Console, Connections, and Explorer toggle
 their prompt, browser, search, panel, or docked tree closed when clicked again.

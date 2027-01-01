@@ -12,6 +12,7 @@ import yun::prompt;
 import yun::search;
 import yun::test_support;
 import yun::topbar;
+import yun::ui;
 
 fn void test_topbar_focus_mode_command_transitions()
 {
@@ -255,5 +256,112 @@ fn void test_topbar_overlay_toggle_commands()
 		search.open = true;
 		run_command(commands::CommandId.SEARCH_REPLACE_PROJECT, &app);
 		assert(!search.open);
+	};
+}
+
+fn void test_topbar_overlay_poll_suppresses_keyboard_activation()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_topbar();
+		defer test_support::reset_topbar();
+		Shell s = { };
+		s.project.init(tmem);
+		defer s.project.destroy();
+		s.canvas.init();
+		s.bar.init();
+		s.browser.init(tmem);
+		defer s.browser.destroy();
+		s.name_prompt.init();
+		s.project_open = true;
+		s.ui_mode = UiMode.TOP_BAR;
+		s.app = {
+			.project = &s.project,
+			.canvas = &s.canvas,
+			.browser = &s.browser,
+			.notifier = &s.notifier,
+			.name_prompt = &s.name_prompt,
+			.project_open = &s.project_open,
+			.pending_kind = &s.pending_kind,
+			.pending_parent = &s.pending_parent,
+			.pending_world = &s.pending_world,
+			.ui_mode = &s.ui_mode,
+			.bar = &s.bar,
+		};
+
+		s.browser.open = true;
+		s.bar.selected = 1;
+		ui::InteractionInput browser_input = ui::interaction_input({ -200.0f, -200.0f }, 1.0);
+		browser_input.enter_pressed = true;
+		ui::interaction_begin_frame(browser_input);
+		assert(!poll_overlay_topbar(&s));
+		assert(s.browser.open);
+		assert(s.bar.focus_scope == 0);
+		assert(ui::interaction_focused() == 0);
+		s.browser.close();
+
+		s.name_prompt.open_with("New file", "");
+		s.pending_kind = 0;
+		s.bar.selected = 0;
+		ui::InteractionInput prompt_input = ui::interaction_input({ -200.0f, -200.0f }, 2.0);
+		prompt_input.enter_pressed = true;
+		ui::interaction_begin_frame(prompt_input);
+		assert(!poll_overlay_topbar(&s));
+		assert(s.name_prompt.open);
+		assert(s.bar.focus_scope == 0);
+		assert(ui::interaction_focused() == 0);
+	};
+}
+
+fn void test_topbar_f6_activates_under_explorer_focus_scope()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_topbar();
+		defer test_support::reset_topbar();
+		Project project;
+		project.init(tmem);
+		defer project.destroy();
+		Canvas canvas = { };
+		canvas.init();
+		UiMode mode = UiMode.MOVE;
+		Explorer explorer;
+		explorer.init(tmem);
+		defer explorer.destroy();
+		App app = {
+			.project = &project,
+			.canvas = &canvas,
+			.ui_mode = &mode,
+			.explorer = &explorer,
+		};
+		explorer.set_open(&app, true);
+		explorer.focused = false;
+		assert(explorer.focus_capture != 0);
+		assert(ui::interaction_focus_scope() == explorer.focus_capture);
+
+		mode = UiMode.TOP_BAR;
+		topbar::TopBar bar;
+		bar.init();
+		bar.selected = 1;
+		topbar::TopBarFrame frame  = { .has_project = true, .has_buffer = true, .zoom = 1.0f };
+		ui::InteractionInput input = ui::interaction_input({ -200.0f, -200.0f }, 1.0);
+		input.enter_pressed = true;
+		ui::interaction_begin_frame(input);
+		assert(bar.update_frame(1280.0f, 720.0f, frame, 1.0, true, true) == (int)commands::CommandId.OPEN);
+		assert(bar.focus_scope != 0 && bar.focus_scope != explorer.focus_capture);
+		assert(ui::interaction_focus_scope() == bar.focus_scope);
+		assert(ui::interaction_focused() == topbar::topbar_action_widget(1));
+
+		ui::InteractionInput leave = ui::interaction_input({ -200.0f, -200.0f }, 2.0);
+		ui::interaction_begin_frame(leave);
+		assert(bar.update_frame(1280.0f, 720.0f, frame, 2.0, false, true) == -1);
+		assert(bar.focus_scope == 0);
+		assert(ui::interaction_focus_scope() == explorer.focus_capture);
+		assert(ui::interaction_focused() == 0);
+		explorer.release_focus_targets();
 	};
 }

@@ -1,5 +1,6 @@
 module yun::topbar;
 
+import raylib6::rl;
 import std::math::geometry;
 import yun::ui;
 
@@ -103,6 +104,45 @@ fn bool topbar_owns_focus_widget(ui::WidgetId id)
 	return local >= TOPBAR_ACTION_WIDGET_BASE && local < TOPBAR_ACTION_WIDGET_BASE + (uint)MAX_BAR_SLOTS;
 }
 
+struct TopBarFrame
+{
+	bool has_project;
+	bool has_buffer;
+	String project_name;
+	String mode;
+	String folder;
+	String selection;
+	float zoom;
+	String lsp_status;
+	int errors;
+	int warnings;
+	RLFont font;
+}
+
+struct TopBarStatusGeometry
+{
+	Rect project;
+	Rect mode;
+	Rect folder;
+	Rect selection;
+	Rect lsp;
+	Rect counts;
+	float text_size;
+}
+
+struct TopBarStatusWidths
+{
+	bool has_project;
+	bool has_counts;
+	float project;
+	float mode;
+	float folder;
+	float selection;
+	float zoom;
+	float lsp;
+	float counts;
+}
+
 struct TopBar
 {
 	int active;
@@ -119,6 +159,11 @@ struct TopBar
 	ui::ControlState zoom_out_state;
 	ui::ControlState zoom_pct_state;
 	ui::ControlState zoom_in_state;
+	ui::InteractionScope focus_scope;
+	bool updated_this_frame;
+	TopBarStatusGeometry status_geometry;
+	bool status_layout_valid;
+	bool status_horizontal;
 }
 
 fn void TopBar.init(&self)
@@ -134,10 +179,42 @@ fn void TopBar.init(&self)
 	self.zoom_out_state = ui::ControlState.NORMAL;
 	self.zoom_pct_state = ui::ControlState.NORMAL;
 	self.zoom_in_state = ui::ControlState.NORMAL;
+	self.focus_scope = 0;
+	self.updated_this_frame = false;
+	self.status_geometry = { };
+	self.status_layout_valid = false;
+	self.status_horizontal = false;
 	for (usz i = 0; i < MAX_BAR_SLOTS; i++)
 	{
 		self.expand[i] = 0.0f;
 		self.action_hovered[i] = false;
 		self.action_pressed[i] = false;
 	}
+}
+
+fn bool TopBar.owns_focus_scope(&self)
+{
+	return self.focus_scope != 0 && ui::interaction_focus_scope() == self.focus_scope;
+}
+
+fn void TopBar.release_focus_scope(&self)
+{
+	if (self.focus_scope == 0) return;
+	ui::interaction_focus_release(self.focus_scope);
+	self.focus_scope = 0;
+}
+
+fn void TopBar.begin_frame(&self)
+{
+	self.updated_this_frame = false;
+	self.clear_action_states();
+}
+
+fn void TopBar.finish_frame(&self)
+{
+	if (self.updated_this_frame) return;
+	self.clear_action_states();
+	self.active = -1;
+	self.zoom_repeat.stop();
+	ui::interaction_unregister_target_prefix("topbar");
 }

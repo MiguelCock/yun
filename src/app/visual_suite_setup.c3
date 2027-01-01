@@ -249,7 +249,6 @@ fn bool visual_suite_setup_topbar(App* app, project::Project* project, int state
 				{
 					app.explorer.set_open(app, true);
 					app.explorer.focused = false;
-					app.explorer.release_focus_targets();
 				}
 				*app.ui_mode = UiMode.TOP_BAR;
 				app.bar.selected = 7;

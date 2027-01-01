@@ -223,28 +223,106 @@ fn void draw_zoom_controls(
 	}
 }
 
-fn void TopBar.draw(
-	&self,
-	bool has_project,
-	bool has_buffer,
-	String project_name,
-	String mode,
-	String folder,
-	String selection,
-	float zoom,
-	String lsp_status,
-	int errors,
-	int warnings,
-	RLFont font,
-	bool focused,
-	bool ai_panel_visible,
-	bool explorer_visible
-)
+fn RLColor topbar_active_dot_color(commands::CommandId id, imports::ArrowMode arrow_mode)
+{
+	Theme* t    = theme::current();
+	RLColor dot = t.card_focus;
+	if (id == commands::CommandId.TOGGLE_ARROWS_OVERLAY
+		&& (arrow_mode == imports::ArrowMode.ALL || arrow_mode == imports::ArrowMode.ALL_ON_TOP))
+	{
+		dot = t.topbar_warning;
+	}
+	return topbar_contrast(dot, t.topbar_bg, 3.0f);
+}
+
+fn void TopBar.draw_status(&self, TopBarFrame frame)
+{
+	if (!self.status_layout_valid) return;
+	float text_size = self.status_geometry.text_size;
+	@pool()
+	{
+		String zoom_text      = string::format(tmem, "%d%%", (int)(frame.zoom * 100.0f));
+		String counts         = frame.errors > 0 || frame.warnings > 0
+			? string::format(tmem, "E%d W%d", frame.errors, frame.warnings)
+			: "";
+		ui::ButtonStyle style = topbar_button_style();
+		if (self.status_horizontal)
+		{
+			draw_zoom_controls(
+				self.zoom_out_hit,
+				self.zoom_pct_hit,
+				self.zoom_in_hit,
+				zoom_text,
+				frame.font,
+				text_size,
+				self.zoom_out_state,
+				self.zoom_pct_state,
+				self.zoom_in_state,
+				style
+			);
+		}
+		draw_text_centered(
+			frame.font,
+			frame.project_name,
+			self.status_geometry.project,
+			text_size,
+			theme::current().topbar_name
+		);
+		draw_text_centered(frame.font, frame.mode, self.status_geometry.mode, text_size, theme::current().topbar_name);
+		draw_text_centered(
+			frame.font,
+			frame.folder,
+			self.status_geometry.folder,
+			text_size,
+			theme::current().topbar_disabled
+		);
+		draw_text_centered(
+			frame.font,
+			frame.selection,
+			self.status_geometry.selection,
+			text_size,
+			theme::current().topbar_disabled
+		);
+		if (!self.status_horizontal)
+		{
+			draw_zoom_controls(
+				self.zoom_out_hit,
+				self.zoom_pct_hit,
+				self.zoom_in_hit,
+				zoom_text,
+				frame.font,
+				text_size,
+				self.zoom_out_state,
+				self.zoom_pct_state,
+				self.zoom_in_state,
+				style
+			);
+		}
+		draw_text_centered(
+			frame.font,
+			frame.lsp_status,
+			self.status_geometry.lsp,
+			text_size,
+			theme::current().topbar_disabled
+		);
+		if (counts.len > 0)
+		{
+			draw_text_centered(
+				frame.font,
+				counts,
+				self.status_geometry.counts,
+				text_size,
+				frame.errors > 0 ? theme::current().topbar_error : theme::current().topbar_warning
+			);
+		}
+	};
+}
+
+fn void TopBar.draw(&self, TopBarFrame frame, bool focused, bool ai_panel_visible, bool explorer_visible)
 {
 	Rect bar              = bar_rect();
 	float screen_w        = (float)rl::get_screen_width();
 	float screen_h        = (float)rl::get_screen_height();
-	bool horizontal       = horizontal_position(g_position);
 	RLColor topbar_fill   = theme::current().topbar_bg;
 	RLColor topbar_border = theme::current().topbar_border;
 	ui::surface_draw(bar, topbar_fill, 0.0f, skin::SurfaceId.TOPBAR);
@@ -264,19 +342,14 @@ fn void TopBar.draw(
 	{
 		rl::draw_line((int)bar.x, 0, (int)bar.x, (int)screen_h, topbar_border);
 	}
-
-	@pool()
-	{
-		float zoom_size = status_text_size(g_position);
-		self.zoom_label_width = ui::measure_text(font, string::format(tmem, "%d%%", (int)(zoom * 100.0f)), zoom_size);
-	};
+	if (!self.updated_this_frame) self.update_status_layout(frame, screen_w, screen_h);
 	ui::ButtonStyle style = topbar_button_style();
 	usz total             = commands::bar_command_count();
 	if (total > MAX_BAR_SLOTS) total = MAX_BAR_SLOTS;
 	for (usz i = 0; i < total; i++)
 	{
 		CommandDef def = commands::bar_command(i);
-		bool enabled   = commands::command_enabled(def.id, has_project, has_buffer);
+		bool enabled   = commands::command_enabled(def.id, frame.has_project, frame.has_buffer);
 		Rect r         = self.button_rect_for(g_position, i, screen_w, screen_h);
 		if (r.width <= 0.0f) continue;
 		bool arrow_button             = def.id == commands::CommandId.TOGGLE_ARROWS_OVERLAY;
@@ -314,66 +387,23 @@ fn void TopBar.draw(
 			float max_w            = r.x + r.width - (float)ui::px(8) - label_x;
 			if (max_w > 0.0f)
 			{
-				String shown  = ui::elide_text(font, label, button_text_size, max_w);
+				String shown  = ui::elide_text(frame.font, label, button_text_size, max_w);
 				RLColor faded = color;
 				faded.a = (char)((float)((int)color.a & 0xFF) * expand);
-				RLVector2 size = ui::measure_text_size(font, label, button_text_size);
-				ui::text_draw(font, shown, label_x, r.y + (r.height - size[1]) * 0.5f, button_text_size, faded);
+				RLVector2 size = ui::measure_text_size(frame.font, label, button_text_size);
+				ui::text_draw(frame.font, shown, label_x, r.y + (r.height - size[1]) * 0.5f, button_text_size, faded);
 			}
 		}
 		if (toggled && enabled)
 		{
-			float cell_w = math::min(r.width, ui::pxf(ICON_BUTTON_WIDTH));
-			int dot_x    = (int)(r.x + cell_w - (float)ui::px(6));
-			int dot_y    = (int)(r.y + (float)ui::px(6));
-			RLColor dot  = theme::current().card_focus;
-			if (arrow_button && (arrow_mode == imports::ArrowMode.ALL || arrow_mode == imports::ArrowMode.ALL_ON_TOP))
-			{
-				dot = theme::current().topbar_warning;
-			}
-			RLColor fill = topbar_state_background(state, style);
-			dot = topbar_contrast(dot, fill, 3.0f);
-			rl::draw_circle(dot_x, dot_y, (float)ui::px(2), dot);
+			Rect backdrop       = topbar_action_backdrop(r, g_position);
+			TopBarActiveDot dot = topbar_active_dot_geometry(r, g_position, backdrop);
+			if (dot.radius > 0.0f) rl::draw_circle_v(
+				dot.center,
+				dot.radius,
+				topbar_active_dot_color(def.id, arrow_mode)
+			);
 		}
 	}
-
-	if (horizontal)
-	{
-		self.draw_horizontal_status(
-			has_project,
-			project_name,
-			mode,
-			folder,
-			selection,
-			zoom,
-			lsp_status,
-			errors,
-			warnings,
-			font,
-			bar
-		);
-	}
-	else if (bar.width >= ui::pxf(120.0f))
-	{
-		self.draw_vertical_status(
-			has_project,
-			project_name,
-			mode,
-			folder,
-			selection,
-			zoom,
-			lsp_status,
-			errors,
-			warnings,
-			font,
-			bar
-		);
-	}
-	else
-	{
-		self.counter_hit = { };
-		self.zoom_out_hit = { };
-		self.zoom_pct_hit = { };
-		self.zoom_in_hit = { };
-	}
+	self.draw_status(frame);
 }

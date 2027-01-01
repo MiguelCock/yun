@@ -30,7 +30,7 @@
     "captured_widget": "none",
     "press_origin_widget": "none",
     "pointer_consumed": false,
-    "focus_scope": false,
+    "focus_scope": true,
     "clip_active": true,
     "clip_x": 260.000,
     "clip_y": 34.000,
