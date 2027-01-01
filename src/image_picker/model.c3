@@ -65,6 +65,8 @@ struct ImagePicker
 	ui::HoldRepeat hold;
 	int last_click_row;
 	double last_click_at;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
 }
 
 fn void ImagePicker.init(&self, Allocator allocator)
@@ -81,6 +83,8 @@ fn void ImagePicker.init(&self, Allocator allocator)
 	self.hold = ui::hold_repeat();
 	self.last_click_row = -1;
 	self.last_click_at = 0.0;
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 1);
+	self.focus_capture = 0;
 }
 
 fn void ImagePicker.preview_clear(&self)
@@ -92,6 +96,7 @@ fn void ImagePicker.preview_clear(&self)
 
 fn void ImagePicker.destroy(&self)
 {
+	self.release_focus();
 	self.preview_clear();
 	if (self.dir.len) self.dir.free(self.allocator);
 	if (self.result.len) self.result.free(self.allocator);
