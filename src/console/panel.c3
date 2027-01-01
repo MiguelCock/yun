@@ -1,6 +1,5 @@
 module yun::console;
 
-import raylib6::rl;
 import std::math::geometry;
 import yun::editor;
 import yun::ui;
@@ -63,8 +62,11 @@ struct ConsolePanel
 	sz sel_cursor_line;
 	usz sel_cursor_offset;
 	sz sel_first_line;
-	double last_click_time;
-	RLVector2 last_click_pos;
+	bool leave_requested;
+	bool consumed;
+	ui::InteractionScope focus_capture;
+	bool targets_registered;
+	bool terminal_mode;
 	int wheel_lines;
 	bool completion_enabled;
 	bool completion_active;
@@ -109,8 +111,11 @@ fn void ConsolePanel.init(&self)
 	self.sel_cursor_line = 0;
 	self.sel_cursor_offset = 0;
 	self.sel_first_line = 0;
-	self.last_click_time = -1.0;
-	self.last_click_pos = { 0.0f, 0.0f };
+	self.leave_requested = false;
+	self.consumed = false;
+	self.focus_capture = 0;
+	self.targets_registered = false;
+	self.terminal_mode = false;
 	self.wheel_lines = 3;
 	self.completion_enabled = true;
 	self.completion_active = false;
@@ -131,6 +136,11 @@ fn void ConsolePanel.init(&self)
 	self.path_cursor = 0;
 }
 
+fn void console_reset_click_tracking()
+{
+	(void)ui::interaction_click_count(0, { 0.0f, 0.0f }, -1.0);
+}
+
 fn void ConsolePanel.open(&self)
 {
 	self.visible = true;
@@ -138,6 +148,10 @@ fn void ConsolePanel.open(&self)
 	self.pinned = self.auto_scroll;
 	self.resizing = false;
 	self.exit_requested = false;
+	self.leave_requested = false;
+	self.consumed = false;
+	console_reset_click_tracking();
+	self.capture_focus();
 }
 
 fn void ConsolePanel.close(&self)
@@ -151,6 +165,86 @@ fn void ConsolePanel.close(&self)
 	self.find_dirty = false;
 	self.path_editing = false;
 	self.path_select_all = false;
+	self.leave_requested = false;
+	self.consumed = false;
+	self.deactivate_interaction();
+}
+
+fn void ConsolePanel.destroy(&self)
+{
+	self.close();
+}
+
+fn void ConsolePanel.capture_focus(&self)
+{
+	if (!self.visible) return;
+	if (self.focus_capture == 0)
+	{
+		self.focus_capture = ui::interaction_focus_capture_overlay();
+	}
+	self.sync_focus_widget();
+}
+
+fn void ConsolePanel.release_focus(&self)
+{
+	if (self.focus_capture == 0) return;
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
+}
+
+fn void ConsolePanel.sync_focus_widget(&self)
+{
+	if (self.focus_capture == 0) return;
+	if (ui::interaction_focus_scope() != self.focus_capture) return;
+	if (self.path_editing)
+	{
+		ui::interaction_focus_set(console_path_widget());
+	}
+	else if (self.find_open)
+	{
+		ui::interaction_focus_set(console_find_widget());
+	}
+	else if (self.terminal_mode)
+	{
+		ui::interaction_focus_set(console_terminal_widget());
+	}
+	else
+	{
+		ui::interaction_focus_set(console_input_widget());
+	}
+}
+
+fn void ConsolePanel.unregister_targets(&self)
+{
+	if (!self.targets_registered) return;
+	ui::interaction_unregister_target_prefix("console");
+	self.targets_registered = false;
+}
+
+fn void ConsolePanel.cancel_pointer_drag(&self)
+{
+	ui::WidgetId captured = ui::interaction_pointer_capture();
+	if (captured != 0
+		&& (captured == console_output_widget() || captured == console_terminal_widget()
+			|| captured == console_resize_widget()))
+	{
+		ui::interaction_release_pointer_capture();
+	}
+	self.selecting = false;
+	self.resizing = false;
+}
+
+fn void ConsolePanel.deactivate_interaction(&self)
+{
+	self.release_focus();
+	self.cancel_pointer_drag();
+	self.unregister_targets();
+	self.focus_requested = false;
+}
+
+fn ui::WidgetId ConsolePanel.selection_widget(&self, Console* console)
+{
+	return console.terminal_active ? console_terminal_widget() : console_output_widget();
 }
 
 fn void ConsolePanel.apply_settings(&self, ConsoleSettings settings)
