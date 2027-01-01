@@ -181,11 +181,80 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	}
 
 	self.register_targets();
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	Rect pointer_panel     = self.panel_rect();
+	pointer_panel.y -= self.motion_offset();
+	RLVector2 pointer =  ui::interaction_pointer();
+	int hover_row     = -1;
+	if (ui::semantic_pending_action_count() > 0)
+	{
+		if (pointer_available && ui::interaction_pointer_over(pointer_panel))
+		{
+			ui::OverlayList hover_list = self.overlay_list(pointer_panel);
+			hover_row = hover_list.row_at(pointer, 0.0f);
+		}
+		ui::OverlayList semantic_list = self.overlay_list(pointer_panel);
+		int semantic_visible          = semantic_list.visible_count();
+		for (int slot = 0; slot < semantic_visible; slot++)
+		{
+			int index = self.scroll + slot;
+			if (index < 0 || index >= (int)self.results.len()) break;
+			int id       = self.results[(sz)index];
+			String label = self.label_of(id);
+			String value = "";
+			String hint  = "";
+			if (id >= 0)
+			{
+				commands::CommandDef def = commands::command_def((commands::CommandId)id);
+				hint = def.description;
+				value = def.shortcut;
+			}
+			char[64] key_buf = { };
+			String key       = ui::semantic_format_index_key("palette.row.", index, &key_buf[0], 64);
+			uint action;
+			if (index == hover_row)
+			{
+				if (ui::semantic_take_action_identity(
+					palette_row_widget(index),
+					ui::SEMANTIC_ACTION_SELECT,
+					ui::SemanticRole.LIST_ITEM,
+					key,
+					label,
+					value,
+					hint,
+					&action
+				))
+				{
+					self.selected = index;
+					self.consumed = true;
+				}
+				continue;
+			}
+			if (!ui::semantic_take_action_identity(
+				palette_row_widget(index),
+				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT,
+				ui::SemanticRole.LIST_ITEM,
+				key,
+				label,
+				value,
+				hint,
+				&action
+			)) continue;
+			self.selected = index;
+			self.consumed = true;
+			if (action == ui::SEMANTIC_ACTION_SELECT) continue;
+			if (self.enabled_of(id, has_project, has_buffer))
+			{
+				self.hold.stop();
+				self.close();
+				return id;
+			}
+		}
+	}
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;
-	Rect panel = self.panel_rect();
-	panel.y -= self.motion_offset();
-	RLVector2 mouse = ui::interaction_pointer();
+	Rect panel      = pointer_panel;
+	RLVector2 mouse = pointer;
 	bool pressed    = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	if (!ui::interaction_pointer_over(panel))
 	{
@@ -203,11 +272,14 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	}
 	ui::OverlayList list = self.overlay_list(panel);
 	list.push_clip();
-	int row          = list.row_at(mouse, 0.0f);
-	bool row_pressed = false;
+	int row            =  list.row_at(mouse, 0.0f);
+	bool row_pressed   =  false;
+	bool row_activated =  false;
+	int row_id         = -1;
 	if (row >= 0)
 	{
-		int id                       = (int)self.results[row];
+		int id = (int)self.results[row];
+		row_id = id;
 		bool enabled                 = self.enabled_of(id, has_project, has_buffer);
 		Rect row_bounds              = list.row_rect(row - self.scroll, 0.0f);
 		ui::ComponentOptions options = ui::component_options();
@@ -216,6 +288,15 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		options.cursor = rl::RLMouseCursor.DEFAULT;
 		options.selected = row == self.selected;
 		options.disabled = !enabled;
+		options.label = self.label_of(id);
+		char[64] row_key_buf = { };
+		options.semantic_key = ui::semantic_format_index_key("palette.row.", row, &row_key_buf[0], 64);
+		if (id >= 0)
+		{
+			commands::CommandDef def = commands::command_def((commands::CommandId)id);
+			options.hint = def.description;
+			options.value = def.shortcut;
+		}
 		ui::ComponentState row_state = ui::component_update_for(
 			ui::ComponentKind.LIST_ROW,
 			palette_row_widget(row),
@@ -223,12 +304,19 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 			options
 		);
 		if (pressed) row_pressed = row_state.pointer_pressed;
+		row_activated = row_state.activated;
 	}
 	list.pop_clip();
 	if (pressed) ui::interaction_consume_pointer();
 	if (row >= 0)
 	{
 		self.selected = row;
+		if (row_activated && !pressed && self.enabled_of(row_id, has_project, has_buffer))
+		{
+			self.hold.stop();
+			self.close();
+			return row_id;
+		}
 		if (pressed)
 		{
 			self.hold.stop();

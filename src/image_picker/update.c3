@@ -144,8 +144,43 @@ fn PickerAction ImagePicker.update(&self)
 	while (rl::get_char_pressed() != 0)
 	{
 	}
-	double now             =  rl::get_time();
-	Rect panel             =  self.panel_rect();
+	double now = rl::get_time();
+	Rect panel = self.panel_rect();
+	if (ui::semantic_pending_action_count() > 0)
+	{
+		int semantic_count = (int)self.entries.len();
+		int semantic_last  = self.scroll + VISIBLE_ROWS;
+		if (semantic_last > semantic_count) semantic_last = semantic_count;
+		for (int index = self.scroll; index < semantic_last; index++)
+		{
+			Entry entry      = self.entries[(sz)index];
+			String label     = entry.parent ? ".." : file_name(entry.path);
+			String hint      = entry.parent ? "Parent folder" : (entry.dir ? "Folder" : "Image file");
+			char[64] key_buf = { };
+			String key       = ui::semantic_format_index_key("settings.image_picker.row.", index, &key_buf[0], 64);
+			uint action;
+			if (!ui::semantic_take_action_identity(
+				self.row_widget(index),
+				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT,
+				ui::SemanticRole.LIST_ITEM,
+				key,
+				label,
+				entry.path,
+				hint,
+				&action
+			)) continue;
+			self.consumed = true;
+			self.selected = index;
+			if (action == ui::SEMANTIC_ACTION_SELECT)
+			{
+				self.hold.stop();
+				self.sync_preview(now);
+				self.update_preview(now);
+				return PickerAction.NONE;
+			}
+			return self.activate_selected();
+		}
+	}
 	bool pointer_available =  ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
 	RLVector2 mouse        =  ui::interaction_pointer();
 	int hover_row          = -1;

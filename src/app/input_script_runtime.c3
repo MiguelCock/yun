@@ -177,6 +177,8 @@ fn bool input_script_execute_command(App* app, project::Project* project, InputS
 		case ASSERT_CONTENT:
 		case ASSERT_CLIPBOARD:
 			return input_script_run_assert(app, project, cmd);
+		case ASSERT_SEMANTIC:
+			return input_script_run_assert_semantic(app, cmd);
 		case WAIT:
 			g_input_script.wait_remaining = cmd.count;
 			return true;

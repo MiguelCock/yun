@@ -2,6 +2,7 @@ module yun::topbar;
 
 import raylib6::rl;
 import std::math::geometry;
+import yun::commands;
 import yun::ui;
 
 const float TOP_BAR_HEIGHT             = 34.0f;
@@ -202,6 +203,49 @@ fn void TopBar.release_focus_scope(&self)
 	if (self.focus_scope == 0) return;
 	ui::interaction_focus_release(self.focus_scope);
 	self.focus_scope = 0;
+}
+
+fn int TopBar.take_semantic_action(&self)
+{
+	if (ui::semantic_pending_action_count() == 0) return -1;
+	uint mask = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS;
+	if (self.zoom_out_hit.width > 0.0f && ui::semantic_take_action_identity(
+		topbar_zoom_out_widget(),
+		mask,
+		ui::SemanticRole.BUTTON,
+		"topbar.zoom.out",
+		"Zoom out",
+		"",
+		""
+	)) return (int)commands::CommandId.ZOOM_OUT;
+	if (self.zoom_pct_hit.width > 0.0f && ui::semantic_take_action_identity(
+		topbar_zoom_pct_widget(),
+		mask,
+		ui::SemanticRole.BUTTON,
+		"topbar.zoom.pct",
+		"Zoom percentage",
+		"",
+		""
+	)) return (int)commands::CommandId.ZOOM_RESET;
+	if (self.zoom_in_hit.width > 0.0f && ui::semantic_take_action_identity(
+		topbar_zoom_in_widget(),
+		mask,
+		ui::SemanticRole.BUTTON,
+		"topbar.zoom.in",
+		"Zoom in",
+		"",
+		""
+	)) return (int)commands::CommandId.ZOOM_IN;
+	if (self.counter_hit.width > 0.0f && ui::semantic_take_action_identity(
+		topbar_count_widget(),
+		mask,
+		ui::SemanticRole.BUTTON,
+		"topbar.problems",
+		"Problems",
+		"",
+		""
+	)) return (int)commands::CommandId.PROBLEMS;
+	return -1;
 }
 
 fn void TopBar.begin_frame(&self)

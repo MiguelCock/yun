@@ -38,9 +38,18 @@ fn void Panel.update(
 
 	if (self.update_modal(keymap, config, project_open, project_root, notifier)) return;
 	if (self.update_skin_drop(config, project_open, project_root, notifier)) return;
-	if (self.update_keyboard(keymap, config, project_open, project_root, notifier)) return;
 	bool keys_page = self.page == settings::SettingPage.KEYS;
 	bool skin_page = self.page == settings::SettingPage.SKIN;
+	if (self.consume_semantic_actions(
+		keymap,
+		config,
+		project_open,
+		project_root,
+		notifier,
+		keys_page,
+		skin_page
+	)) return;
+	if (self.update_keyboard(keymap, config, project_open, project_root, notifier)) return;
 	self.update_mouse(keymap, config, project_open, project_root, notifier, keys_page, skin_page);
 }
 

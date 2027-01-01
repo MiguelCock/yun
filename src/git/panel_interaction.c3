@@ -204,6 +204,152 @@ fn void git_release_focus_scope(ui::InteractionScope* token)
 	*token = 0;
 }
 
+fn bool Panel.consume_error_semantic_action(&self, String message)
+{
+	if (ui::semantic_pending_action_count() == 0) return false;
+	return ui::semantic_take_action_identity(
+		git_error_modal_widget(),
+		ui::SEMANTIC_ACTION_DISMISS,
+		ui::SemanticRole.DIALOG,
+		"git.error_modal",
+		"Git error",
+		message,
+		"Dismiss to close the error dialog"
+	);
+}
+
+fn bool Panel.consume_modal_semantic_actions(&self, State* git, double now)
+{
+	if (ui::semantic_pending_action_count() == 0) return false;
+	if (self.branch_open)
+	{
+		if (self.branch_create)
+		{
+			if (ui::semantic_take_action_identity(
+				git_branch_create_widget(),
+				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS,
+				ui::SemanticRole.BUTTON,
+				"git.branch.create",
+				"Create branch",
+				self.branch_input_view(),
+				"Create the branch from the current HEAD"
+			))
+			{
+				if (self.branch_input_len > 0 && !git.busy_or_refreshing()) self.create_branch_from_input(git);
+				return true;
+			}
+			if (ui::semantic_take_action_identity(
+				git_branch_cancel_widget(),
+				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS,
+				ui::SemanticRole.BUTTON,
+				"git.branch.cancel",
+				"Cancel",
+				"",
+				"Return to branch list"
+			))
+			{
+				self.branch_create = false;
+				self.branch_input_clear();
+				ui::interaction_focus_set(git_branch_modal_widget());
+				return true;
+			}
+			return false;
+		}
+		int count = (int)git.branches.len();
+		for (int i = self.branch_scroll; i < count && i < 64; i++)
+		{
+			GitBranch branch = git.branches.get((sz)i);
+			char[64] key_buf = { };
+			String key       = ui::semantic_format_index_key("git.branch.row.", i, &key_buf[0], 64);
+			uint action;
+			if (!ui::semantic_take_action_identity(
+				git_branch_row_widget(i),
+				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT,
+				ui::SemanticRole.LIST_ITEM,
+				key,
+				branch.name,
+				branch.upstream,
+				branch.current ? "Current branch" : "Switch to branch",
+				&action
+			)) continue;
+			self.branch_selected = i;
+			if (action != ui::SEMANTIC_ACTION_SELECT) self.switch_selected_branch(git);
+			return true;
+		}
+		String selected_name = "";
+		bool can_switch      = false;
+		if (self.branch_selected >= 0 && self.branch_selected < count)
+		{
+			GitBranch selected_branch = git.branches.get((sz)self.branch_selected);
+			selected_name = selected_branch.name;
+			can_switch = !selected_branch.current && !git.busy;
+		}
+		if (ui::semantic_take_action_identity(
+			git_branch_switch_widget(),
+			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS,
+			ui::SemanticRole.BUTTON,
+			"git.branch.switch",
+			"Switch branch",
+			selected_name,
+			"Switch to the selected branch"
+		))
+		{
+			if (can_switch) self.switch_selected_branch(git);
+			return true;
+		}
+		if (ui::semantic_take_action_identity(
+			git_branch_new_widget(),
+			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS,
+			ui::SemanticRole.BUTTON,
+			"git.branch.new",
+			"New branch",
+			"",
+			"Create a new branch"
+		))
+		{
+			if (!git.busy_or_refreshing())
+			{
+				self.branch_create = true;
+				self.branch_input_clear();
+				ui::interaction_focus_set(git_branch_field_widget());
+			}
+			return true;
+		}
+		return false;
+	}
+	if (self.confirm_open)
+	{
+		if (ui::semantic_take_action_identity(
+			git_confirm_discard_widget(),
+			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS,
+			ui::SemanticRole.BUTTON,
+			"git.confirm.discard",
+			"Discard",
+			"",
+			"Discard the selected changes"
+		))
+		{
+			self.confirm_discard(git, now);
+			return true;
+		}
+		if (ui::semantic_take_action_identity(
+			git_confirm_cancel_widget(),
+			ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS,
+			ui::SemanticRole.BUTTON,
+			"git.confirm.cancel",
+			"Cancel",
+			"",
+			"Keep the selected changes"
+		))
+		{
+			self.close_confirm_modal();
+			self.confirm_row = -1;
+			return true;
+		}
+	}
+	return false;
+}
+
 fn void Panel.unregister_targets(&self)
 {
 	(void)self;

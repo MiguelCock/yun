@@ -42,6 +42,7 @@ fn void Panel.update_branch_modal(&self, State* git, Canvas* canvas, double now,
 		return;
 	}
 	if (!self.branch_open) return;
+	if (self.consume_modal_semantic_actions(git, now)) return;
 	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
 	RLVector2 mouse        = ui::interaction_pointer();
 	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
@@ -175,7 +176,7 @@ fn void Panel.update_branch_modal(&self, State* git, Canvas* canvas, double now,
 	ui::interaction_consume_pointer();
 }
 
-fn void Panel.update_error_modal(&self, Canvas* canvas, bool focused)
+fn void Panel.update_error_modal(&self, State* git, Canvas* canvas, bool focused)
 {
 	ui::interaction_push_layer(git_error_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
@@ -184,6 +185,11 @@ fn void Panel.update_error_modal(&self, Canvas* canvas, bool focused)
 	if (!self.error_open)
 	{
 		if (escaped) git_consume_pointer_press();
+		return;
+	}
+	if (self.consume_error_semantic_action(git.error.message))
+	{
+		self.close_error_modal();
 		return;
 	}
 	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
@@ -205,6 +211,7 @@ fn void Panel.update_confirm_modal(&self, State* git, Canvas* canvas, double now
 {
 	ui::interaction_push_layer(git_confirm_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
+	if (self.consume_modal_semantic_actions(git, now)) return;
 	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
 	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	if (focused) self.handle_confirm_key(git, now);
@@ -261,7 +268,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 	}
 	if (self.error_open)
 	{
-		self.update_error_modal(canvas, focused);
+		self.update_error_modal(git, canvas, focused);
 		self.register_targets(git, canvas);
 		return true;
 	}
