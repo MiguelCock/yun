@@ -164,9 +164,13 @@ The shared core lives in `src/ui/`:
   order; traversal wraps in explicit order and is reset per frame so hidden
   controls disappear from the order.
 - `interaction_focus_capture_overlay()` pushes a focus scope and remembers the
-  previous focused widget. `interaction_focus_release(token)` restores it and
-  removes registrations belonging to that scope. Nested captures restore in
-  LIFO order; Escape/overlay close can dismiss the top scope through
+  previous focused widget. `interaction_focus_release(token)` removes the
+  matching scope and all focus registrations belonging to it. Releasing the top
+  scope restores its saved focused widget; releasing a buried scope
+  (out-of-order close/destroy) leaves current focus unchanged and transfers its
+  saved focus to the next scope above it, so later LIFO releases still restore
+  the focus from before the removed scope. Nested captures restore in LIFO
+  order; Escape/overlay close can dismiss the top scope through
   `interaction_focus_handle_input`.
 - Menu and Palette capture focus on open and release it on every close path
   (including selection, outside click, Escape, and destroy). Existing keymap
@@ -183,7 +187,7 @@ The shared core lives in `src/ui/`:
 | Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press/focus/consumption for card/folder interactions, stable canvas widget IDs with `canvas.card.<index>` targets, and capture ownership for card drag, folder drag, resize, and editor text-selection drag; active drags keep consuming pointer frames until release. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
 | Canvas camera pan/zoom (`src/canvas/camera.c3`) | Uses interaction pointer/delta/wheel/button queries, honors pointer consumption (so a handled card click cannot also start a canvas pan), and captures camera drags until release/cancel. |
 | Settings panel and skin image picker (`src/settings_panel/*.c3`, `src/image_picker/*.c3`) | Settings pushes an explicit `PANEL` layer with stable widget IDs for pages, scope buttons, key filters, search field, and rows (key-chip presses reuse the command row ID and chip rect); pointer hover/press and draw-time hover/pressed states come from the interaction core, and row hits use the shared `list_bounds` clip with scrolled geometry. The theme/setting dropdown pushes `POPUP` and the skin image picker pushes `OVERLAY`; both push list clips for clipped row hits, ignore pointer input already consumed by a higher layer, consume presses inside/outside so lower layers cannot reuse them, and close on outside click without closing the settings panel. Opening the panel, dropdown, or picker captures nested focus scopes and close/destroy tears them down in stack order (LIFO, including reverse-order nested captures) while restoring focus; focus capture also cancels lower-layer pointer captures and press origins (the panel currently has no slider drag interaction). Keyboard shortcuts, keymap capture, query/text editing, and skin drop handling remain in their existing paths. |
-| Search, symbols, problems, and find bar (`src/search/*.c3`, `src/symbols/*.c3`, `src/problems/*.c3`, `src/findbar/*.c3`) | Search, symbols, and problems push explicit `OVERLAY` layers with stable widget IDs for fields/chips/rows. Result rows are hit-tested through shared list clips and scrolled geometry (including wheel scrolling), hover/press/outside-click/wheel events route through interaction pointer APIs, presses are consumed so lower layers cannot reuse them, and show/close/destroy capture and release focus scopes while rejected releases keep their handle for LIFO teardown. Update phase registers semantic targets (`search`, `symbols`, `problems`, `findbar` panels/lists/fields/chips and visible rows) cleared on close. Find bar pushes a `PANEL` layer, captures focus on open, maps card-space query/replacement fields and Case/Word chips to screen-space interaction widgets, consumes outside presses, and restores focus on close/destroy. Draw-time hover/pressed states come from the interaction core; keyboard shortcuts, query editing, find/replace navigation, Vim search, text input, and shared `input::clipboard_view` paste paths are unchanged. |
+| Search, symbols, problems, and find bar (`src/search/*.c3`, `src/symbols/*.c3`, `src/problems/*.c3`, `src/findbar/*.c3`) | Search, symbols, and problems push explicit `OVERLAY` layers with stable widget IDs for fields/chips/rows. Result rows are hit-tested through shared list clips and scrolled geometry (including wheel scrolling), hover/press/outside-click/wheel events route through interaction pointer APIs, presses are consumed so lower layers cannot reuse them, and show/close/destroy capture and release focus scopes, and close/destroy release their own scope even when it is buried (saved focus transfers to scopes above for later LIFO restoration). Update phase registers semantic targets (`search`, `symbols`, `problems`, `findbar` panels/lists/fields/chips and fully visible rows) cleared on close. Find bar pushes a `PANEL` layer, captures focus on open, maps card-space query/replacement fields and Case/Word chips to screen-space interaction widgets, consumes outside presses, and restores focus on close/destroy. Draw-time hover/pressed states come from the interaction core; keyboard shortcuts, query editing, find/replace navigation, Vim search, text input, and shared `input::clipboard_view` paste paths are unchanged. |
 | Deterministic visual capture | `@frame_prepare` starts parked virtual input and interaction frames for `--visual-suite` and `--ui-matrix` with virtual window focus and a mocked clipboard (#679); deterministic pointer coordinates are supplied only for states that request hover, and `visual_suite_set_pointer_button` supplies one-shot press plus held button state for drag coverage. Physical pointer/window-focus state cannot affect migrated surfaces, and #679 routes remaining legacy pointer reads through `input::` wrappers. The visual fixture display root masks the temporary project path in browser/image-picker and resume-chooser rows (`/yun/visual-fixture`) so repeated captures are byte-deterministic. |
 
 Remaining direct raylib/input hit tests live in the other panels/overlays
@@ -363,7 +367,9 @@ canvas/world scenarios; arbitrary tests can register their own targets.
   consumption and higher-layer override, hover/press/click/drag/capture
   transitions, deterministic hover exit, clip intersections, world/screen
   transforms and world clips, focus order/Tab/Shift+Tab/Escape/Enter, overlay
-  focus capture/restore/nesting, double-click counts, and cursor hover.
+  focus capture/restore/nesting, out-of-order release of a middle scope in a
+  three-scope chain with saved-focus inheritance and scope-owned focus-entry
+  cleanup, double-click counts, and cursor hover.
 - `test/menu_test.c3` verifies interaction hover/click/outside-close,
   `POPUP` consumption, and focus restoration;
   `test/palette_test.c3` verifies focus capture restore and scroll/clip-aware

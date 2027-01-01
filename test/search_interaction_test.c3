@@ -270,11 +270,14 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		end_wheel.wheel_y = -10.0f;
 		ui::interaction_begin_frame(end_wheel);
 		s.update(&km, null, 7.5);
-		int max_scroll      = s.max_scroll();
-		int visible_entries = s.entry_scroll().visible_rows();
+		int max_scroll = s.max_scroll();
 		assert(max_scroll > 0);
 		assert(s.scroll == max_scroll);
-		assert(s.entry_count() - s.scroll >= visible_entries);
+		Rect last_target;
+		assert(ui::interaction_target_rect("search.row.21", &last_target));
+		assert(last_target.y >= list.y && last_target.y + last_target.height <= list.y + list.height + 0.001f);
+		RLVector2 last_point = { list.x + 12.0f, last_target.y + row_h * 0.5f };
+		assert(s.row_at_mouse(last_point) == 21);
 		assert(s.consumed);
 		assert(ui::interaction_pointer_consumed());
 		s.scroll = 0;
@@ -333,5 +336,108 @@ fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
 		s.update(&km, null, 14.0);
 		assert(s.query_view().compare_to("abcX") == 0);
 		assert(s.field == 0);
+	};
+}
+
+fn void test_search_variable_height_end_scroll_and_full_targets()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Search s;
+		s.init(mem);
+		defer s.destroy();
+		s.show();
+		for (int i = 0; i < 12; i++) search_add_group(&s, "a.c3", 1, 1);
+		Rect list       = s.list_bounds();
+		float row_h     = 20.0f * ui::scale();
+		RLVector2 point = { list.x + 12.0f, list.y + row_h * 0.5f };
+		int max_scroll  = s.max_scroll();
+		assert(max_scroll > 0);
+
+		ui::InteractionInput end_wheel = ui::interaction_input(point, 1.0);
+		end_wheel.wheel_y = -100.0f;
+		ui::interaction_begin_frame(end_wheel);
+		s.update(&km, null, 1.0);
+		assert(s.scroll == max_scroll);
+
+		for (int sc = 0; sc <= max_scroll; sc++)
+		{
+			s.scroll = sc;
+			s.register_targets();
+			int visible_targets = 0;
+			for (int flat = 0; flat < 12; flat++)
+			{
+				String name = ui::interaction_widget_name(s.row_widget(flat));
+				if (name.len == 0) continue;
+				visible_targets++;
+				Rect target;
+				assert(ui::interaction_target_rect(name, &target));
+				assert(target.y >= list.y - 0.001f);
+				assert(target.y + target.height <= list.y + list.height + 0.001f);
+				assert(target.x >= list.x - 0.001f);
+				assert(target.x + target.width <= list.x + list.width + 0.001f);
+				Vec2 center;
+				assert(ui::interaction_target_center(name, &center));
+				assert(center[0] >= list.x && center[0] <= list.x + list.width);
+				assert(center[1] >= list.y && center[1] <= list.y + list.height);
+			}
+			assert(visible_targets > 0);
+		}
+		s.scroll = max_scroll;
+		s.register_targets();
+		Rect last_target;
+		assert(ui::interaction_target_rect("search.row.11", &last_target));
+		assert(!ui::interaction_target_rect("search.row.3", &last_target));
+		RLVector2 last_center;
+		assert(ui::interaction_target_center("search.row.11", &last_center));
+		assert(s.row_at_mouse(last_center) == 11);
+	};
+}
+
+fn void test_search_tab_replace_targets_immediate()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Search s;
+		s.init(mem);
+		defer s.destroy();
+		s.show();
+		assert(!s.replace_open);
+		test_support::input_press_key(rl::RLKeyboardKey.TAB);
+		ui::interaction_begin_frame_parked(1.0);
+		s.update(&km, null, 1.0);
+		assert(s.replace_open && s.field == 1);
+		Rect target;
+		assert(ui::interaction_target_rect("search.replace", &target));
+		Rect expected = s.replace_rect();
+		assert(target.x == expected.x && target.y == expected.y);
+		assert(target.width == expected.width && target.height == expected.height);
 	};
 }

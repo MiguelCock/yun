@@ -41,6 +41,7 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 		{
 			self.replace_open = true;
 			self.field = 1;
+			self.register_targets();
 		}
 		else
 		{

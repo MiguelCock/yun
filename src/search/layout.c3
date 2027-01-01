@@ -75,6 +75,8 @@ fn void Search.ensure_visible(&self)
 	if (ordinal < self.scroll) self.scroll = ordinal;
 	if (ordinal >= self.scroll + visible) self.scroll = ordinal - visible + 1;
 	if (self.scroll < 0) self.scroll = 0;
+	int max_scroll = self.max_scroll();
+	if (self.scroll > max_scroll) self.scroll = max_scroll;
 }
 
 fn Rect Search.panel_rect(&self)
@@ -201,7 +203,7 @@ fn void Search.register_targets(&self)
 		{
 			if (ordinal >= self.scroll)
 			{
-				if (y >= bottom) return;
+				if (y + row_h > bottom + 0.001f) return;
 				Rect row_rect = { .x = list.x, .y = y, .width = list.width, .height = row_h };
 				ui::interaction_register_target_indexed(self.row_widget(flat), "search.row.", flat, row_rect);
 				y += row_h;
@@ -212,20 +214,41 @@ fn void Search.register_targets(&self)
 	}
 }
 
-fn ui::ScrollList Search.entry_scroll(&self)
-{
-	return {
-		.bounds = self.list_bounds(),
-		.row_height = 20.0f * ui::scale(),
-		.row_count = self.entry_count(),
-		.scroll = self.scroll,
-	};
-}
-
 fn int Search.max_scroll(&self)
 {
-	ui::ScrollList list = self.entry_scroll();
-	return list.max_scroll();
+	Rect bounds  = self.list_bounds();
+	float view_h = bounds.height;
+	if (view_h <= 0.0f) return 0;
+	float s         = ui::scale();
+	float row_h     = 20.0f * s;
+	float header_h  = 22.0f * s;
+	float remaining = 0.0f;
+	int count       = 0;
+	for (sz g = 0; g < self.groups.len(); g++)
+	{
+		remaining += header_h;
+		count++;
+		for (sz m = 0; m < self.groups[g].matches.len(); m++)
+		{
+			remaining += row_h;
+			count++;
+		}
+	}
+	if (count == 0 || remaining <= view_h + 0.001f) return 0;
+	int ordinal = 0;
+	for (sz g = 0; g < self.groups.len(); g++)
+	{
+		remaining -= header_h;
+		ordinal++;
+		if (remaining <= view_h + 0.001f) return ordinal < count ? ordinal : count - 1;
+		for (sz m = 0; m < self.groups[g].matches.len(); m++)
+		{
+			remaining -= row_h;
+			ordinal++;
+			if (remaining <= view_h + 0.001f) return ordinal < count ? ordinal : count - 1;
+		}
+	}
+	return 0;
 }
 
 fn void Search.chip_rects(&self, Rect* case_rect, Rect* word_rect)

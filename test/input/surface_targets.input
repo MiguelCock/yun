@@ -43,6 +43,11 @@ assert state hovered_widget search.query
 mouse click widget search.case
 wait 1
 assert overlay search on
+key down tab
+mouse click widget search.replace
+key up tab
+wait 1
+assert overlay search on
 key press esc
 wait 1
 assert overlay search off
@@ -52,6 +57,9 @@ assert overlay symbols on
 mouse move widget symbols.field
 wait 1
 assert state hovered_widget symbols.field
+mouse click widget symbols.list
+wait 1
+assert overlay symbols on
 key press esc
 wait 1
 assert overlay symbols off
@@ -59,6 +67,9 @@ key press ctrl+shift+m
 wait 2
 assert overlay problems on
 mouse move widget problems
+wait 1
+assert overlay problems on
+mouse click widget problems.list
 wait 1
 assert overlay problems on
 key press esc
