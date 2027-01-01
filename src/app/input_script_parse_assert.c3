@@ -148,6 +148,33 @@ fn String input_script_parse_assert(Allocator allocator, InputScript* script, St
 		};
 		input_script_command_push(script, assert_cmd);
 	}
+	else if (input_script_equals_ci(kind_token, "semantic"))
+	{
+		String key;
+		String field;
+		String expected;
+		String extra;
+		if (!input_script_next_token(
+			line,
+			pos,
+			&key
+		) || !input_script_next_token(line, pos, &field) || !input_script_next_token(line, pos, &expected))
+		{
+			return "assert semantic requires a node key, field, and value";
+		}
+		if (input_script_next_token(line, pos, &extra))
+		{
+			return "assert semantic takes three arguments";
+		}
+		InputScriptCommand assert_cmd = {
+			.kind = ASSERT_SEMANTIC,
+			.line = line_number,
+			.name = key.copy(allocator),
+			.value = field.copy(allocator),
+			.text = expected.copy(allocator),
+		};
+		input_script_command_push(script, assert_cmd);
+	}
 	else if (input_script_equals_ci(kind_token, "state"))
 	{
 		String key;

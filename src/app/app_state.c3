@@ -130,6 +130,7 @@ struct Shell
 	bool selftest;
 	String visual_dir;
 	String matrix_dir;
+	String semantic_dump_path;
 	bool deterministic_mode;
 	bool benchmark_on;
 	bool benchmark_synthetic;

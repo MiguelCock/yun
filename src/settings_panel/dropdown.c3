@@ -323,6 +323,7 @@ fn void Panel.update_dropdown(
 		row_options.consume_pointer = false;
 		row_options.cursor = rl::RLMouseCursor.DEFAULT;
 		row_options.selected = hover == self.dropdown_selected;
+		row_options.label = dropdown_option_label(self.dropdown_id, options[hover]);
 		ui::ComponentState row_state = ui::component_update_for(
 			ui::ComponentKind.CHOOSER_ROW,
 			self.dropdown_row_widget(hover),

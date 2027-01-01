@@ -5,7 +5,8 @@ skin image picker migration, the #699 search, symbols, problems, and find bar
 migration, the #700 Git, Connections, and Explorer migration, the #705
 console/terminal panel migration, the #679 deterministic interaction harness,
 the #676 selectable/copyable text primitive with its AI transcript/Markdown
-preview migrations, and the #677 lean shared component/layout layer. The shared
+preview migrations, the #677 lean shared component/layout layer, and the #678
+semantic layer, inspector, and accessibility adapter boundary. The shared
 interaction core, deterministic pointer/focus state, initial Menu, Palette,
 project canvas drag/selection, canvas camera pan, settings panel, image-picker,
 search, symbols, problems, find-bar, Git, Connections, Explorer, and
@@ -499,6 +500,164 @@ and nested draw clip plus scroll-area clipping. The 80 pre-#677 states and their
 goldens remain unchanged; only the manifest plus the `component-states` PNG
 and snapshot were added/updated in `test/visual/golden/linux-x64/`.
 
+## Semantic layer, accessibility, and inspector (#678)
+
+### Semantic node contract (`src/ui/semantic_*.c3`)
+
+The semantic layer is a backend-neutral bounded registry in `yun::ui` layered
+over the interaction core, shared components, app surfaces, and selectable text.
+It lives in `semantic_model.c3` (roles/states/actions/options/node model),
+`semantic_text.c3` (sanitized/bounded fixed-string copying and fallback keys),
+`semantic_tree.c3` (registration/update/unregister/finalization/subtree states),
+`semantic_dump.c3` (deterministic JSON/text dump and tree signature), and
+`semantic_targets.c3` (target lookup/unregister slices shared with the
+interaction target registry). It does not own input or rendering.
+
+- Every node has a stable `WidgetId` identity, optional explicit key, role,
+  name, value, hint, state/action masks, logical `Rect` bounds, a `world_space`
+  flag, parent widget link, `order`, and optional `label_for`/`controls`
+  relationships. Keys and text are stored in fixed-size sanitized buffers
+  (ANSI/control stripping, invalid UTF-8 removal, bounded truncation); if no
+  target/explicit key exists, registration assigns a deterministic
+  `w:<layer>:<local>` fallback. Parent/child traversal is computed from parent
+  links and sorted by `(order, id)` so snapshots are deterministic independent
+  of draw order.
+- Roles: `root`, `panel`, `dialog`, `list`, `list_item`, `button`, `checkbox`,
+  `toggle`, `slider`, `tab`, `tab_list`, `menu`, `menu_item`, `text_field`,
+  `text`, `document`, `card`, `folder`, `editor`, `canvas`, `toolbar`, `status`,
+  `tree`, `tree_item`, `scroll_area`, `separator` (plus `none`/`count`).
+  States: `focused`, `hovered`, `pressed`, `selected`, `toggled`, `disabled`,
+  `expanded`, `editable`, `multiline`, `required`, `invalid`, `loading`,
+  `read_only`, `modal`, `inert`, `hidden`, `active`, `dragging`. Actions:
+  `activate`, `press`, `toggle`, `focus`, `copy`, `select`, `expand`,
+  `collapse`, `set_value`, `dismiss`.
+- Bounded pools: 384 nodes and 32 queued actions, with no per-frame heap
+  allocation in the semantic path. `semantic_begin_frame` (called from
+  `interaction_begin_frame`) drops per-frame nodes so closed surfaces disappear
+  deterministically; `ui::reset`/`interaction_reset` clears nodes and pending
+  actions; `interaction_unregister_target`/`_prefix` removes matching semantic
+  nodes so close/destroy paths clean up. Registration is update-by-id, so a
+  re-registered widget updates in place instead of duplicating.
+- `semantic_finalize` overlays live interaction state (`focused`, `hovered`,
+  `pressed`, dragging/capture) and treats blocking states (`disabled`, `inert`,
+  `hidden`, `loading`) as non-actionable: effective actions are masked to zero,
+  action dispatch rejects them, focus traversal skips them, and inspector
+  output reports `actionable: false` with empty `actions`. Nodes below an
+  exclusive overlay/modal are emitted as `inert` (or omitted) rather than left
+  actionable, and popup/dropdown open states mark their base panel subtree
+  inert.
+
+### Integration and emitted semantics
+
+- Shared components: `component_update`/`component_update_for` map
+  `ComponentKind` to roles/actions (`BUTTON`/`CHECKBOX`/`LIST_ITEM`/
+  `MENU_ITEM`/`TEXT_FIELD`), emit label/value/hint/parent/order/state/action
+  snapshots, clear focus actions for non-focusable kinds, clear toggle actions
+  for non-togglable kinds, and expose `ComponentOptions` semantic overrides for
+  production callers. Palette row updates pass command label/description/
+  shortcut. Shared buttons/chips/list rows/choosers/menu items/text fields and
+  the `component-states` showcase roles are covered by the component contract
+  and tests.
+- App collectors (`src/app/semantics*.c3`, invoked after update phases and before
+  drawing when input-script mode, `--semantic-dump`, an attached bridge consumer,
+  or F3 diagnostics needs the tree; tests call them directly) emit
+  representative custom-drawn UI without changing canvas/editor rendering or
+  input:
+  - Canvas/project: canvas region, visible folders/cards (bounded to 32/64,
+    selected/focused/expanded/invalid/inert states, path values, activate/press/
+    focus/copy), and focused open card editor/preview document with a bounded
+    sanitized source excerpt, editable/multiline/read-only states, focus/copy/
+    set_value actions. Canvas is `inert` whenever an exclusive overlay owns
+    input.
+  - Palette, menus, settings: dialog/list/field/tabs/scope toggles/key filters/
+    rows/dropdown popups with labels, query/value text, descriptions, selected/
+    focused/disabled/inert states, and actions. Settings base content becomes
+    inert while its dropdown or image picker is open; dropdown rows are active
+    children of the popup list.
+  - AI panel: panel, close/diff/tab/new-tab/chip/add-chip controls, prompt
+    text field (value exposed), transcript document (bounded sanitized value,
+    copy/focus, selection/focus state), diff document, selectors, send/stop/
+    retry/permission/diff footer buttons, status node, and context-menu/slash/
+    chooser popups. Opening a popup marks the base panel subtree inert; popup
+    rows are active. Permission titles/commands and diff titles are exposed as
+    text values/hints.
+  - Console/Git/Connections/Explorer plus search/symbols/problems/findbar/prompt
+    overlays: panel/dialog containers, text fields with current values, document
+    nodes with bounded sanitized output/terminal/details values, tabs/rows with
+    selected/focused/disabled/expanded/conflict states, and modal dialogs
+    (Git branch/error/confirm, search/symbols/problems/findbar etc.). Generic
+    target fallback emits remaining registered targets with friendly labels and
+    role/action heuristics, gated by the active surface prefix (so stale or
+    lower-layer targets are not exposed), skipping ids already emitted.
+- Focus and keyboard reachability stay on the existing interaction core:
+  `semantic_focus_order` returns actionable nodes exposing `focus` ordered by
+  `(order, id)`; `semantic_focus_next` updates `interaction_focus_set` with
+  wrap/backward traversal; shared components keep using
+  `interaction_focus_register`/`interaction_focus_handle_input` (Tab/Shift+Tab/
+  Enter) and their visible focus rings. Production keymaps and text editing
+  remain unchanged; semantics enriches and does not steal input. Semantic
+  action dispatch maps back into existing paths: `focus` sets interaction
+  focus, `copy` routes sanitized node values through the shared clipboard,
+  and `activate`/`press`/`toggle`/`select` queue bounded actions consumed by
+  `component_update`, palette row acceptance, and menu row acceptance rather
+  than adding a second input route. Remaining custom surfaces consume their
+  existing activation paths and action wiring can be extended as they migrate
+  (follow-up).
+- Readable/selectable text nodes expose sanitized bounded values (editor
+  excerpt, AI transcript/diff document, console output/terminal line,
+  connections details, Git commit message, fields/prompts); values are not
+  persisted and are bounded by the fixed node buffers.
+
+### Inspector and diagnostics
+
+- `--semantic-dump=<path>` writes an opt-in accessibility report JSON
+  (`accessibility_bridge_dump_json`) at session finish with platform, bridge
+  status/capabilities/revision/update counts and the semantic tree. It is
+  read-only and reduced-motion-safe (no animation/input side effects).
+- Deterministic input scripts: `snapshot <name>` also writes
+  `snapshots/<name>.semantic.json` (`ui::semantic_dump_json`) beside the
+  existing visual snapshot without changing the visual snapshot schema or
+  golden outputs. Scripts can assert semantics with
+  `assert semantic <key> <field> <value>` where field is one of `role`, `name`,
+  `value`, `hint`, `focused`, `disabled`, `selected`, `editable`, `actionable`,
+  `action`, `exists`, `count`, or `actionable_count` (for counts use any key,
+  e.g. `-`, with field `count`/`actionable_count`). `test/input/semantics.input`
+  is a keyboard-only palette/settings/editor scenario with semantic assertions
+  and sidecar snapshots.
+- F3 diagnostics shows semantic node/actionable counts and the bridge status;
+  the JSON/text dump APIs (`ui::semantic_dump_json`,
+  `ui::semantic_dump_text`) back tests and issue reports. The visual suite
+  remains 81 states with unchanged goldens and snapshots; semantic snapshots
+  are separate.
+
+### Accessibility bridge boundary (`src/accessibility/`)
+
+The first platform bridge path is an AccessKit-style adapter boundary with
+capability detection and graceful fallback:
+
+- `model.c3` defines platform/status/capability types and an
+  `AccessibilityAdapter` callback interface (`connect`/`disconnect`/`update`/
+  `announce`/`focus`) plus runtime capability detection. On Linux it checks
+  `NO_AT_BRIDGE` and AT-SPI session-bus presence (`DBUS_SESSION_BUS_ADDRESS` or
+  `XDG_RUNTIME_DIR/bus`); other platforms report `unsupported`.
+- `bridge.c3` owns the state machine (`disabled`, `unsupported`, `unavailable`,
+  `adapter-ready`, `connected`), publishes the semantic tree through the adapter
+  only when the deterministic tree signature changes (monotonic revision,
+  bounded update counts), forwards focus-change and announcement events, and
+  keeps the inspector working when no transport is available. No native
+  libraries are linked and no workflow/platform dependency is added.
+- Honest scope: the built-in Linux path is capability detection + adapter
+  boundary (`adapter-ready` when an AT-SPI session bus is detected, `unavailable`
+  without one); a real AT-SPI D-Bus transport is not yet implemented. macOS
+  AXUIElement and Windows UI Automation bridges are unsupported follow-ups, and
+  Yun does not claim complete screen-reader support. Tests use a deterministic
+  recording adapter to verify connect/failure fallback, revisioned updates,
+  focus/announcement forwarding, rejected updates, and dump JSON.
+- Follow-ups: implement the AT-SPI D-Bus transport behind this adapter
+  (runtime-detect, sanitizer-clean), add macOS/Windows adapters, wire live
+  screen-reader announcements and custom-surface action consumption, and
+  migrate remaining legacy panels/editor focus traversal into semantic order.
+
 ## Rules for new UI code
 
 1. Give every interactive widget a stable `WidgetId` and push an explicit layer
@@ -804,7 +963,9 @@ targets.
   panels/overlays to the shared component contracts and interaction core
   (#699 search/symbols/problems/findbar, #700 Git/Connections/Explorer, and
   #705 console/terminal panel are already migrated with their own interaction
-  tests); #678 semantics/accessibility/inspector; and #626/#627 backend
+  tests); #678 semantic layer/inspector/adapter boundary is implemented above
+  with real AT-SPI D-Bus transport, macOS/Windows bridges, and remaining
+  custom-surface action wiring as explicit follow-ups; and #626/#627 backend
   abstraction/rendering boundary. #677 shared components/layout, #679
   deterministic interaction harness, and visual-state coverage are implemented
   above.

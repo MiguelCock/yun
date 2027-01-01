@@ -247,6 +247,7 @@ fn void reset()
 	g_animations = true;
 	clipboard_reset();
 	clip_draw_reset();
+	semantic_reset();
 	interaction_reset();
 }
 

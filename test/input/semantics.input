@@ -1,0 +1,43 @@
+# Deterministic keyboard-only semantics scenario: palette, settings, canvas/floating
+# modal inert gating, editor document exposure, semantic assertions, and a semantic
+# snapshot sidecar (snapshots/<name>.semantic.json).
+# Uses test/input/find_replace_fixture directly (playback suppresses workspace writes):
+#   env HOME=/tmp/yun-semantics-home XDG_CONFIG_HOME=/tmp/yun-semantics-config \
+#     LIBGL_ALWAYS_SOFTWARE=1 ./build/yun test/input/find_replace_fixture \
+#       --input-script=test/input/semantics.input --input-script-out=/tmp/yun-semantics-out
+wait 5
+assert mode move
+key press ctrl+shift+p
+wait 2
+assert overlay palette on
+assert semantic palette role dialog
+assert semantic palette.field role text_field
+assert semantic palette.field focused on
+assert semantic palette.field editable on
+assert semantic palette.field action set_value
+assert semantic canvas.card.0 actionable off
+type "settings"
+wait 2
+assert semantic palette.row.0 role list_item
+assert semantic palette.row.0 action activate
+assert semantic palette.row.0 selected on
+key press enter
+wait 3
+assert overlay palette off
+assert overlay settings on
+assert semantic settings role dialog
+assert semantic settings.field role text_field
+assert semantic settings.field editable on
+assert semantic settings.field action set_value
+snapshot semantics-settings
+key press esc
+wait 2
+assert overlay settings off
+key press enter
+wait 2
+assert mode edit
+assert semantic canvas.editor.0 role editor
+assert semantic canvas.editor.0 editable on
+assert semantic canvas.editor.0 action copy
+snapshot semantics-keyboard
+quit

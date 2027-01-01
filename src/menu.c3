@@ -302,6 +302,18 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 			return chosen;
 		}
 	}
+	if (self.is_enabled(
+		self.selected
+	) && ui::semantic_take_action(
+		ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 1000u + (uint)self.selected),
+		ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+	))
+	{
+		self.consumed = true;
+		int chosen = self.selected;
+		self.close();
+		return chosen;
+	}
 
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;

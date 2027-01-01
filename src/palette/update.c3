@@ -181,6 +181,20 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	}
 
 	self.register_targets();
+	if (self.selected >= 0 && self.selected < (int)self.results.len() && ui::semantic_take_action(
+		palette_row_widget(self.selected),
+		ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS
+	))
+	{
+		self.consumed = true;
+		self.hold.stop();
+		int chosen = self.selected_command();
+		if (self.enabled_of(chosen, has_project, has_buffer))
+		{
+			self.close();
+			return chosen;
+		}
+	}
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;
 	Rect panel = self.panel_rect();
@@ -216,6 +230,13 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		options.cursor = rl::RLMouseCursor.DEFAULT;
 		options.selected = row == self.selected;
 		options.disabled = !enabled;
+		options.label = self.label_of(id);
+		if (id >= 0)
+		{
+			commands::CommandDef def = commands::command_def((commands::CommandId)id);
+			options.hint = def.description;
+			options.value = def.shortcut;
+		}
 		ui::ComponentState row_state = ui::component_update_for(
 			ui::ComponentKind.LIST_ROW,
 			palette_row_widget(row),
