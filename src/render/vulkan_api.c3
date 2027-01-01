@@ -61,6 +61,20 @@ struct VulkanApi
 	VkCmdBindVertexBuffersFn cmd_bind_vertex_buffers;
 	VkCmdDrawFn cmd_draw;
 	VkCmdCopyImageToBufferFn cmd_copy_image_to_buffer;
+	VkCmdCopyBufferToImageFn cmd_copy_buffer_to_image;
+	VkCmdCopyBufferFn cmd_copy_buffer;
+	VkCmdPipelineBarrierFn cmd_pipeline_barrier;
+	VkCmdBlitImageFn cmd_blit_image;
+	VkCreateSamplerFn create_sampler;
+	VkDestroySamplerFn destroy_sampler;
+	VkCreateDescriptorSetLayoutFn create_descriptor_set_layout;
+	VkDestroyDescriptorSetLayoutFn destroy_descriptor_set_layout;
+	VkCreateDescriptorPoolFn create_descriptor_pool;
+	VkDestroyDescriptorPoolFn destroy_descriptor_pool;
+	VkAllocateDescriptorSetsFn allocate_descriptor_sets;
+	VkUpdateDescriptorSetsFn update_descriptor_sets;
+	VkCmdBindDescriptorSetsFn cmd_bind_descriptor_sets;
+	VkResetDescriptorPoolFn reset_descriptor_pool;
 }
 
 VulkanApi g_vk;
@@ -235,6 +249,34 @@ fn bool vulkan_api_resolve_device(VkDevice device, RenderError* error)
 	g_vk.cmd_draw = (VkCmdDrawFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdCopyImageToBuffer");
 	g_vk.cmd_copy_image_to_buffer = (VkCmdCopyImageToBufferFn)proc;
+	proc = vulkan_device_proc(device, "vkCmdCopyBufferToImage");
+	g_vk.cmd_copy_buffer_to_image = (VkCmdCopyBufferToImageFn)proc;
+	proc = vulkan_device_proc(device, "vkCmdCopyBuffer");
+	g_vk.cmd_copy_buffer = (VkCmdCopyBufferFn)proc;
+	proc = vulkan_device_proc(device, "vkCmdPipelineBarrier");
+	g_vk.cmd_pipeline_barrier = (VkCmdPipelineBarrierFn)proc;
+	proc = vulkan_device_proc(device, "vkCmdBlitImage");
+	g_vk.cmd_blit_image = (VkCmdBlitImageFn)proc;
+	proc = vulkan_device_proc(device, "vkCreateSampler");
+	g_vk.create_sampler = (VkCreateSamplerFn)proc;
+	proc = vulkan_device_proc(device, "vkDestroySampler");
+	g_vk.destroy_sampler = (VkDestroySamplerFn)proc;
+	proc = vulkan_device_proc(device, "vkCreateDescriptorSetLayout");
+	g_vk.create_descriptor_set_layout = (VkCreateDescriptorSetLayoutFn)proc;
+	proc = vulkan_device_proc(device, "vkDestroyDescriptorSetLayout");
+	g_vk.destroy_descriptor_set_layout = (VkDestroyDescriptorSetLayoutFn)proc;
+	proc = vulkan_device_proc(device, "vkCreateDescriptorPool");
+	g_vk.create_descriptor_pool = (VkCreateDescriptorPoolFn)proc;
+	proc = vulkan_device_proc(device, "vkDestroyDescriptorPool");
+	g_vk.destroy_descriptor_pool = (VkDestroyDescriptorPoolFn)proc;
+	proc = vulkan_device_proc(device, "vkAllocateDescriptorSets");
+	g_vk.allocate_descriptor_sets = (VkAllocateDescriptorSetsFn)proc;
+	proc = vulkan_device_proc(device, "vkUpdateDescriptorSets");
+	g_vk.update_descriptor_sets = (VkUpdateDescriptorSetsFn)proc;
+	proc = vulkan_device_proc(device, "vkCmdBindDescriptorSets");
+	g_vk.cmd_bind_descriptor_sets = (VkCmdBindDescriptorSetsFn)proc;
+	proc = vulkan_device_proc(device, "vkResetDescriptorPool");
+	g_vk.reset_descriptor_pool = (VkResetDescriptorPoolFn)proc;
 	if (g_vk.destroy_device == null || g_vk.get_device_queue == null || g_vk.queue_submit == null
 		|| g_vk.queue_wait_idle == null
 		|| g_vk.device_wait_idle == null
@@ -275,7 +317,21 @@ fn bool vulkan_api_resolve_device(VkDevice device, RenderError* error)
 		|| g_vk.cmd_set_scissor == null
 		|| g_vk.cmd_bind_vertex_buffers == null
 		|| g_vk.cmd_draw == null
-		|| g_vk.cmd_copy_image_to_buffer == null)
+		|| g_vk.cmd_copy_image_to_buffer == null
+		|| g_vk.cmd_copy_buffer_to_image == null
+		|| g_vk.cmd_copy_buffer == null
+		|| g_vk.cmd_pipeline_barrier == null
+		|| g_vk.cmd_blit_image == null
+		|| g_vk.create_sampler == null
+		|| g_vk.destroy_sampler == null
+		|| g_vk.create_descriptor_set_layout == null
+		|| g_vk.destroy_descriptor_set_layout == null
+		|| g_vk.create_descriptor_pool == null
+		|| g_vk.destroy_descriptor_pool == null
+		|| g_vk.allocate_descriptor_sets == null
+		|| g_vk.update_descriptor_sets == null
+		|| g_vk.cmd_bind_descriptor_sets == null
+		|| g_vk.reset_descriptor_pool == null)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan device commands are missing");
 		return false;

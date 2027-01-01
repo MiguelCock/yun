@@ -76,7 +76,11 @@ fn bool render_vulkan_swapchain_create_targets(
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan swapchain render pass creation failed");
 		return false;
 	}
-	if (!render_vulkan_create_graphics_pipeline(state, window.render_pass, &window.pipeline, error))
+	if (!render_vulkan_create_graphics_pipeline(state, window.render_pass, false, &window.pipeline, error))
+	{
+		return false;
+	}
+	if (!render_vulkan_create_textured_pipeline(state, window.render_pass, false, &window.textured_pipeline, error))
 	{
 		return false;
 	}

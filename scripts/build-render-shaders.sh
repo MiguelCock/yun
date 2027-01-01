@@ -12,20 +12,33 @@ tmpdir="${TMPDIR:-/tmp}"
 tmp="$(mktemp -d "$tmpdir/yun-shaders.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-glslc -fshader-stage=vert "$root/src/render/shaders/rect.vert" -o "$tmp/rect.vert.spv"
-glslc -fshader-stage=frag "$root/src/render/shaders/rect.frag" -o "$tmp/rect.frag.spv"
+for name in rect.vert rect.frag texture.vert texture.frag; do
+	stage="${name##*.}"
+	glslc -fshader-stage="$stage" "$root/src/render/shaders/$name" -o "$tmp/$name.spv"
+done
 
-python3 - "$tmp/rect.vert.spv" "$tmp/rect.frag.spv" "$tmp/spv_shaders.c3" <<'PY'
+python3 - "$tmp" <<'PY'
 from pathlib import Path
 import struct
 import sys
 
-vert = Path(sys.argv[1]).read_bytes()
-frag = Path(sys.argv[2]).read_bytes()
-if len(vert) % 4 or len(frag) % 4:
-    raise SystemExit("SPIR-V size is not a multiple of 4")
-words_vert = struct.unpack(f"<{len(vert)//4}I", vert)
-words_frag = struct.unpack(f"<{len(frag)//4}I", frag)
+tmp = Path(sys.argv[1])
+outputs = [
+    (
+        "spv_shaders.c3",
+        [
+            ("RENDER_SPV_RECT_VERT", (tmp / "rect.vert.spv").read_bytes()),
+            ("RENDER_SPV_RECT_FRAG", (tmp / "rect.frag.spv").read_bytes()),
+        ],
+    ),
+    (
+        "spv_texture_shaders.c3",
+        [
+            ("RENDER_SPV_TEXTURE_VERT", (tmp / "texture.vert.spv").read_bytes()),
+            ("RENDER_SPV_TEXTURE_FRAG", (tmp / "texture.frag.spv").read_bytes()),
+        ],
+    ),
+]
 
 def fmt(name, words):
     lines = [f"const uint[] {name} = {{"]
@@ -34,19 +47,26 @@ def fmt(name, words):
     lines.append("};")
     return "\n".join(lines)
 
-out = "module yun::render;\n\n"
-out += fmt("RENDER_SPV_RECT_VERT", words_vert)
-out += "\n\n"
-out += fmt("RENDER_SPV_RECT_FRAG", words_frag)
-Path(sys.argv[3]).write_text(out)
+for filename, sources in outputs:
+    out = "module yun::render;\n\n"
+    for index, (name, data) in enumerate(sources):
+        if len(data) % 4:
+            raise SystemExit(f"{name} SPIR-V size is not a multiple of 4")
+        words = struct.unpack(f"<{len(data)//4}I", data)
+        if index:
+            out += "\n\n"
+        out += fmt(name, words)
+    (tmp / filename).write_text(out)
 PY
 
-target="$root/src/render/spv_shaders.c3"
-if [[ "$mode" == "--check" ]]; then
-	if ! cmp -s "$tmp/spv_shaders.c3" "$target"; then
-		echo "render shaders are out of date; run scripts/build-render-shaders.sh" >&2
-		exit 1
+for name in spv_shaders.c3 spv_texture_shaders.c3; do
+	target="$root/src/render/$name"
+	if [[ "$mode" == "--check" ]]; then
+		if ! cmp -s "$tmp/$name" "$target"; then
+			echo "render shaders are out of date; run scripts/build-render-shaders.sh" >&2
+			exit 1
+		fi
+	else
+		cp "$tmp/$name" "$target"
 	fi
-else
-	cp "$tmp/spv_shaders.c3" "$target"
-fi
+done

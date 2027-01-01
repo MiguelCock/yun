@@ -156,3 +156,76 @@ alias VkCmdCopyImageToBufferFn = fn void(
 	uint region_count,
 	VkBufferImageCopy* regions
 );
+alias VkCmdCopyBufferToImageFn = fn void(
+	VkCommandBuffer buffer,
+	VkBuffer src_buffer,
+	VkImage dst_image,
+	VkImageLayout dst_image_layout,
+	uint region_count,
+	VkBufferImageCopy* regions
+);
+alias VkCmdCopyBufferFn = fn void(
+	VkCommandBuffer buffer,
+	VkBuffer src_buffer,
+	VkBuffer dst_buffer,
+	uint region_count,
+	VkBufferCopy* regions
+);
+alias VkCmdBlitImageFn = fn void(
+	VkCommandBuffer buffer,
+	VkImage src_image,
+	VkImageLayout src_image_layout,
+	VkImage dst_image,
+	VkImageLayout dst_image_layout,
+	uint region_count,
+	VkImageBlit* regions,
+	VkFilter filter
+);
+alias VkCreateSamplerFn = fn VkResult(
+	VkDevice device,
+	VkSamplerCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkSampler* sampler
+);
+alias VkDestroySamplerFn = fn void(VkDevice device, VkSampler sampler, VkAllocationCallbacks* allocator);
+alias VkCreateDescriptorSetLayoutFn = fn VkResult(
+	VkDevice device,
+	VkDescriptorSetLayoutCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkDescriptorSetLayout* layout
+);
+alias VkDestroyDescriptorSetLayoutFn = fn void(
+	VkDevice device,
+	VkDescriptorSetLayout layout,
+	VkAllocationCallbacks* allocator
+);
+alias VkCreateDescriptorPoolFn = fn VkResult(
+	VkDevice device,
+	VkDescriptorPoolCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkDescriptorPool* pool
+);
+alias VkDestroyDescriptorPoolFn = fn void(VkDevice device, VkDescriptorPool pool, VkAllocationCallbacks* allocator);
+alias VkAllocateDescriptorSetsFn = fn VkResult(
+	VkDevice device,
+	VkDescriptorSetAllocateInfo* info,
+	VkDescriptorSet* sets
+);
+alias VkUpdateDescriptorSetsFn = fn void(
+	VkDevice device,
+	uint write_count,
+	VkWriteDescriptorSet* writes,
+	uint copy_count,
+	VkCopyDescriptorSet* copies
+);
+alias VkCmdBindDescriptorSetsFn = fn void(
+	VkCommandBuffer buffer,
+	VkPipelineBindPoint bind_point,
+	VkPipelineLayout layout,
+	uint first_set,
+	uint set_count,
+	VkDescriptorSet* sets,
+	uint dynamic_offset_count,
+	uint* dynamic_offsets
+);
+alias VkResetDescriptorPoolFn = fn VkResult(VkDevice device, VkDescriptorPool pool, VkDescriptorPoolResetFlags flags);
