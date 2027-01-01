@@ -211,6 +211,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 			.render_pass = window.render_pass,
 			.pipeline = window.pipeline,
 			.textured_pipeline = window.textured_pipeline,
+			.text_pipeline = window.text_pipeline,
 			.width = window.extent_width,
 			.height = window.extent_height,
 		};
@@ -226,7 +227,15 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		}
 		VulkanFrameResources resources;
 		window.readback_frame_valid = false;
-		if (!render_vulkan_record_frame(state, &state.pending_commands, target, readback_ptr, &resources, error))
+		if (!render_vulkan_record_frame(
+			state,
+			&state.pending_commands,
+			&state.pending_text_glyphs,
+			target,
+			readback_ptr,
+			&resources,
+			error
+		))
 		{
 			render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
 			if (error.kind == RenderErrorKind.BACKEND_FAILURE)

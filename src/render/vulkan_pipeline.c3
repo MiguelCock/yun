@@ -199,6 +199,7 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 	uint[] frag_code,
 	VkPipelineLayout layout,
 	bool has_depth,
+	bool alpha_blend,
 	VkPipeline* out_pipeline,
 	RenderError* error
 )
@@ -321,12 +322,12 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 		.alphaToOneEnable = 0,
 	};
 	VkPipelineColorBlendAttachmentState color_attachment = {
-		.blendEnable = 0,
-		.srcColorBlendFactor = VkBlendFactor.ONE,
-		.dstColorBlendFactor = VkBlendFactor.ZERO,
+		.blendEnable = alpha_blend ? 1 : 0,
+		.srcColorBlendFactor = alpha_blend ? VkBlendFactor.SRC_ALPHA : VkBlendFactor.ONE,
+		.dstColorBlendFactor = alpha_blend ? VkBlendFactor.ONE_MINUS_SRC_ALPHA : VkBlendFactor.ZERO,
 		.colorBlendOp = VkBlendOp.ADD,
 		.srcAlphaBlendFactor = VkBlendFactor.ONE,
-		.dstAlphaBlendFactor = VkBlendFactor.ZERO,
+		.dstAlphaBlendFactor = alpha_blend ? VkBlendFactor.ONE_MINUS_SRC_ALPHA : VkBlendFactor.ZERO,
 		.alphaBlendOp = VkBlendOp.ADD,
 		.colorWriteMask = RENDER_VK_COLOR_WRITE_ALL,
 	};
@@ -429,6 +430,7 @@ fn bool render_vulkan_create_graphics_pipeline(
 		frag_code,
 		state.pipeline_layout,
 		has_depth,
+		false,
 		out_pipeline,
 		error
 	);
@@ -452,6 +454,7 @@ fn bool render_vulkan_create_textured_pipeline(
 		frag_code,
 		state.texture_pipeline_layout,
 		has_depth,
+		false,
 		out_pipeline,
 		error
 	);
@@ -461,5 +464,12 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 {
 	if (!render_vulkan_create_pipeline_layout(state, error)) return false;
 	if (!render_vulkan_create_graphics_pipeline(state, state.renderPass, false, &state.pipeline, error)) return false;
-	return render_vulkan_create_textured_pipeline(state, state.renderPass, false, &state.textured_pipeline, error);
+	if (!render_vulkan_create_textured_pipeline(
+		state,
+		state.renderPass,
+		false,
+		&state.textured_pipeline,
+		error
+	)) return false;
+	return render_vulkan_create_text_pipeline(state, state.renderPass, false, &state.text_pipeline, error);
 }

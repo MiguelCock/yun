@@ -12,6 +12,7 @@ struct VulkanFrameTarget
 	VkRenderPass render_pass;
 	VkPipeline pipeline;
 	VkPipeline textured_pipeline;
+	VkPipeline text_pipeline;
 	int width;
 	int height;
 	bool has_depth;
@@ -32,6 +33,7 @@ struct VulkanFrameResources
 fn bool render_vulkan_record_frame(
 	VulkanOffscreenState* state,
 	List{RenderDrawCommand}* commands,
+	List{RenderTextGlyph}* text_glyphs,
 	VulkanFrameTarget target,
 	VulkanFrameReadback* readback,
 	VulkanFrameResources* resources,
@@ -105,6 +107,21 @@ fn bool render_vulkan_record_frame(
 		VkRect2D scissor;
 		if (!render_vulkan_clip_to_scissor(current_clip, target.width, target.height, &scissor))
 		{
+			continue;
+		}
+		if (command.kind == RenderDrawCommandKind.TEXT)
+		{
+			if (!render_vulkan_add_text_command(
+				state,
+				&vertices,
+				&ranges,
+				text_glyphs,
+				command,
+				target.width,
+				target.height,
+				scissor,
+				error
+			)) return false;
 			continue;
 		}
 		uint first_vertex           = (uint)vertices.len();
@@ -264,14 +281,20 @@ fn bool render_vulkan_record_frame(
 			VulkanDrawRange range = ranges.get(i);
 			if (range.texture != 0)
 			{
-				if (bound_pipeline != target.textured_pipeline)
+				VkPipeline wanted = range.text ? target.text_pipeline : target.textured_pipeline;
+				if (wanted == (VkPipeline)0)
 				{
-					g_vk.cmd_bind_pipeline(
-						state.command_buffer,
-						VkPipelineBindPoint.GRAPHICS,
-						target.textured_pipeline
+					render_error_set(
+						error,
+						RenderErrorKind.UNSUPPORTED,
+						range.text ? "Vulkan text pipeline is unavailable" : "Vulkan textured pipeline is unavailable"
 					);
-					bound_pipeline = target.textured_pipeline;
+					return false;
+				}
+				if (bound_pipeline != wanted)
+				{
+					g_vk.cmd_bind_pipeline(state.command_buffer, VkPipelineBindPoint.GRAPHICS, wanted);
+					bound_pipeline = wanted;
 				}
 				VkDescriptorSet set = range.descriptor_set;
 				g_vk.cmd_bind_descriptor_sets(
@@ -361,42 +384,6 @@ fn bool render_vulkan_record_frame(
 	return true;
 }
 
-fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawCommand}* commands, RenderError* error)
-{
-	VulkanFrameTarget target = {
-		.framebuffer = state.framebuffer,
-		.render_pass = state.renderPass,
-		.pipeline = state.pipeline,
-		.textured_pipeline = state.textured_pipeline,
-		.width = state.target_width,
-		.height = state.target_height,
-	};
-	VulkanFrameResources resources;
-	defer render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
-	if (!render_vulkan_record_frame(state, commands, target, null, &resources, error)) return false;
-	VkSubmitInfo submit_info = {
-		.sType = VkStructureType.SUBMIT_INFO,
-		.pNext = null,
-		.waitSemaphoreCount = 0,
-		.pWaitSemaphores = null,
-		.pWaitDstStageMask = null,
-		.commandBufferCount = 1,
-		.pCommandBuffers = &state.command_buffer,
-		.signalSemaphoreCount = 0,
-		.pSignalSemaphores = null,
-	};
-	if (g_vk.queue_submit(
-		state.queue,
-		1,
-		&submit_info,
-		(VkFence)0
-	) != VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != VkResult.SUCCESS)
-	{
-		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan frame submission failed");
-		return false;
-	}
-	return true;
-}
 fn bool render_vulkan_begin_frame_target(void* ctx, RenderTarget target, RenderColor clear, RenderError* error)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
@@ -413,6 +400,7 @@ fn bool render_vulkan_begin_frame_target(void* ctx, RenderTarget target, RenderC
 		return false;
 	}
 	state.pending_commands.clear();
+	state.pending_text_glyphs.clear();
 	state.clear_color = clear;
 	state.frame_submitted = false;
 	state.in_frame = true;
@@ -432,13 +420,22 @@ fn bool render_vulkan_render_target_frame(
 		.render_pass = slot.render_pass,
 		.pipeline = slot.pipeline,
 		.textured_pipeline = slot.textured_pipeline,
+		.text_pipeline = slot.text_pipeline,
 		.width = slot.desc.width,
 		.height = slot.desc.height,
 		.has_depth = slot.desc.depth_format == RenderPixelFormat.DEPTH24_STENCIL8,
 	};
 	VulkanFrameResources resources;
 	defer render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
-	if (!render_vulkan_record_frame(state, commands, target, null, &resources, error)) return false;
+	if (!render_vulkan_record_frame(
+		state,
+		commands,
+		&state.pending_text_glyphs,
+		target,
+		null,
+		&resources,
+		error
+	)) return false;
 	VkSubmitInfo submit_info = {
 		.sType = VkStructureType.SUBMIT_INFO,
 		.pNext = null,

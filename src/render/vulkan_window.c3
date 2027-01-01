@@ -11,6 +11,7 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 	render_error_clear(error);
 	*state = { };
 	state.pending_commands.init(mem);
+	state.pending_text_glyphs.init(mem);
 	state.commands_initialized = true;
 	if (!vulkan_api_begin_load(error))
 	{

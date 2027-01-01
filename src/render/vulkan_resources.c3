@@ -66,6 +66,7 @@ struct VulkanTargetSlot
 	VkFramebuffer framebuffer;
 	VkPipeline pipeline;
 	VkPipeline textured_pipeline;
+	VkPipeline text_pipeline;
 	VkImageLayout layout;
 	ulong frames;
 }

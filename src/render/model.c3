@@ -192,6 +192,7 @@ enum RenderDrawCommandKind : int
 	CLIP_PUSH,
 	CLIP_POP,
 	TEXTURE,
+	TEXT,
 }
 
 struct RenderDrawCommand
@@ -204,11 +205,18 @@ struct RenderDrawCommand
 	float radius;
 	float thickness;
 	RenderTexture texture;
+	RenderFont font;
+	int pixel_size;
+	int text_start;
+	int text_count;
+	float text_scale;
+	float text_rotation;
 }
 
 struct RenderDrawList
 {
 	List{RenderDrawCommand} commands;
+	List{RenderTextGlyph} text_glyphs;
 	RenderPipeline pipeline;
 	RenderTexture texture;
 	Rect[RENDER_MAX_CLIPS] clips;
