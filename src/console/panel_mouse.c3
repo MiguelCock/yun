@@ -28,16 +28,41 @@ fn void ConsolePanel.register_targets(&self, ConsoleManager* manager, Console* c
 {
 	ui::interaction_unregister_target_prefix("console");
 	self.targets_registered = true;
+	self.terminal_mode = console.terminal_active;
 	Rect panel = self.rect();
 	ui::interaction_register_target(console_panel_widget(), "console", panel);
 	ui::interaction_register_target(console_header_widget(), "console.header", self.header_rect());
+	if (self.find_open)
+	{
+		ui::interaction_register_target(console_find_widget(), "console.find", self.find_rect());
+	}
+	ui::interaction_register_target(console_path_widget(), "console.path", self.path_rect());
+	ui::interaction_register_target(console_resize_widget(), "console.resize", self.resize_rect());
+	if (!console.terminal_active)
+	{
+		ui::interaction_register_target(console_input_widget(), "console.input", self.input_rect());
+		for (int i = 0; i < BUTTON_COUNT; i++)
+		{
+			ConsoleButton button = (ConsoleButton)i;
+			ui::interaction_register_target(
+				console_button_widget(i),
+				console_button_target_name(button),
+				self.button_rect(button)
+			);
+		}
+		ui::interaction_register_target(console_output_widget(), "console.output", self.output_rect());
+	}
+	else
+	{
+		ui::interaction_register_target(console_terminal_widget(), "console.terminal", self.terminal_rect());
+	}
 	if (manager.sessions.len() > 1)
 	{
 		Rect header = self.header_rect();
-		for (int i = 0; i < (int)manager.sessions.len(); i++)
+		for (int i = 0; i < (int)manager.sessions.len() && i < CONSOLE_MAX_TAB_TARGETS; i++)
 		{
 			Rect tab = console_tab_rect(header, i);
-			if (!console_tab_fits(header, tab)) break;
+			if (!console_tab_fits(header, tab) || !console_target_room(2)) break;
 			ui::interaction_register_target_indexed(console_tab_widget(i), "console.tab.", i, tab);
 			ui::interaction_register_target_indexed(
 				console_tab_close_widget(i),
@@ -47,35 +72,19 @@ fn void ConsolePanel.register_targets(&self, ConsoleManager* manager, Console* c
 			);
 		}
 		Rect new_tab = console_new_tab_rect(manager, header);
-		if (console_tab_fits(header, new_tab))
+		if (console_tab_fits(header, new_tab) && console_target_room(1))
 		{
 			ui::interaction_register_target(console_new_tab_widget(), "console.new-tab", new_tab);
 		}
-	}
-	if (self.find_open)
-	{
-		ui::interaction_register_target(console_find_widget(), "console.find", self.find_rect());
-	}
-	ui::interaction_register_target(console_path_widget(), "console.path", self.path_rect());
-	ui::interaction_register_target(console_input_widget(), "console.input", self.input_rect());
-	ui::interaction_register_target(console_resize_widget(), "console.resize", self.resize_rect());
-	for (int i = 0; i < BUTTON_COUNT; i++)
-	{
-		ConsoleButton button = (ConsoleButton)i;
-		ui::interaction_register_target(
-			console_button_widget(i),
-			console_button_target_name(button),
-			self.button_rect(button)
-		);
 	}
 	if (console.terminal_active)
 	{
 		Rect area           = self.terminal_rect();
 		ui::ScrollList list = self.terminal_scroll_list(console, metrics);
-		ui::interaction_register_target(console_terminal_widget(), "console.terminal", area);
-		int visible = list.visible_rows();
+		int visible         = list.visible_rows();
 		for (int slot = 0; slot < visible; slot++)
 		{
+			if (!console_target_room(1)) break;
 			int line = list.scroll + slot;
 			if (line < 0 || line >= list.row_count) break;
 			Rect row_rect = list.row_rect(line);
@@ -86,10 +95,10 @@ fn void ConsolePanel.register_targets(&self, ConsoleManager* manager, Console* c
 	}
 	Rect output         = self.output_rect();
 	ui::ScrollList list = self.output_scroll_list(console, metrics);
-	ui::interaction_register_target(console_output_widget(), "console.output", output);
-	int visible = list.visible_rows();
+	int visible         = list.visible_rows();
 	for (int slot = 0; slot < visible; slot++)
 	{
+		if (!console_target_room(1)) break;
 		int line = list.scroll + slot;
 		if (line < 0 || line >= list.row_count) break;
 		Rect row_rect = list.row_rect(line);
@@ -331,15 +340,18 @@ fn void ConsolePanel.update_mouse(
 
 	if (pressed)
 	{
-		if (ui::interaction_press(console_path_widget(), self.path_rect()))
+		if (ui::interaction_pointer_in(self.path_rect()))
 		{
-			if (!self.path_editing) self.start_path_edit(console);
 			self.focus_requested = true;
 			self.capture_focus();
-			self.sync_focus_widget();
-			ui::interaction_consume_pointer();
-			self.consumed = true;
-			return;
+			if (ui::interaction_press(console_path_widget(), self.path_rect()))
+			{
+				if (!self.path_editing) self.start_path_edit(console);
+				self.sync_focus_widget();
+				ui::interaction_consume_pointer();
+				self.consumed = true;
+				return;
+			}
 		}
 		self.clear_path_edit();
 		console.clear_cwd_error();
@@ -356,14 +368,17 @@ fn void ConsolePanel.update_mouse(
 			}
 			return;
 		}
-		if (self.find_open && ui::interaction_press(console_find_widget(), self.find_rect()))
+		if (self.find_open && ui::interaction_pointer_in(self.find_rect()))
 		{
 			self.focus_requested = true;
 			self.capture_focus();
-			self.sync_focus_widget();
-			ui::interaction_consume_pointer();
-			self.consumed = true;
-			return;
+			if (ui::interaction_press(console_find_widget(), self.find_rect()))
+			{
+				self.sync_focus_widget();
+				ui::interaction_consume_pointer();
+				self.consumed = true;
+				return;
+			}
 		}
 		if (manager.sessions.len() > 1)
 		{
@@ -430,11 +445,13 @@ fn void ConsolePanel.update_mouse(
 		{
 			ConsoleButton button = (ConsoleButton)i;
 			if (!self.button_enabled(button, console)) continue;
-			if (ui::interaction_press(console_button_widget(i), self.button_rect(button)))
+			Rect button_rect = self.button_rect(button);
+			if (!ui::interaction_pointer_in(button_rect)) continue;
+			self.focus_requested = true;
+			self.capture_focus();
+			if (ui::interaction_press(console_button_widget(i), button_rect))
 			{
 				self.perform_button(button, console);
-				self.focus_requested = true;
-				self.capture_focus();
 				self.sync_focus_widget();
 				self.register_targets(manager, console, metrics);
 				ui::interaction_consume_pointer();
@@ -442,9 +459,11 @@ fn void ConsolePanel.update_mouse(
 				return;
 			}
 		}
-		if (output.contains_point_inclusive(mouse))
+		if (output.contains_point_inclusive(mouse) && ui::interaction_pointer_in(output))
 		{
 			ui::WidgetId select = self.selection_widget(console);
+			self.focus_requested = true;
+			self.capture_focus();
 			if (ui::interaction_press(select, output))
 			{
 				int clicks = ui::interaction_click_count(select, mouse, now);
@@ -457,8 +476,6 @@ fn void ConsolePanel.update_mouse(
 				{
 					ui::interaction_release_pointer_capture();
 				}
-				self.focus_requested = true;
-				self.capture_focus();
 				self.sync_focus_widget();
 				ui::interaction_consume_pointer();
 				self.consumed = true;

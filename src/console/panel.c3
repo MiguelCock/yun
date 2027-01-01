@@ -66,6 +66,7 @@ struct ConsolePanel
 	bool consumed;
 	ui::InteractionScope focus_capture;
 	bool targets_registered;
+	bool terminal_mode;
 	int wheel_lines;
 	bool completion_enabled;
 	bool completion_active;
@@ -114,6 +115,7 @@ fn void ConsolePanel.init(&self)
 	self.consumed = false;
 	self.focus_capture = 0;
 	self.targets_registered = false;
+	self.terminal_mode = false;
 	self.wheel_lines = 3;
 	self.completion_enabled = true;
 	self.completion_active = false;
@@ -134,6 +136,11 @@ fn void ConsolePanel.init(&self)
 	self.path_cursor = 0;
 }
 
+fn void console_reset_click_tracking()
+{
+	(void)ui::interaction_click_count(0, { 0.0f, 0.0f }, -1.0);
+}
+
 fn void ConsolePanel.open(&self)
 {
 	self.visible = true;
@@ -143,6 +150,7 @@ fn void ConsolePanel.open(&self)
 	self.exit_requested = false;
 	self.leave_requested = false;
 	self.consumed = false;
+	console_reset_click_tracking();
 	self.capture_focus();
 }
 
@@ -195,6 +203,10 @@ fn void ConsolePanel.sync_focus_widget(&self)
 	else if (self.find_open)
 	{
 		ui::interaction_focus_set(console_find_widget());
+	}
+	else if (self.terminal_mode)
+	{
+		ui::interaction_focus_set(console_terminal_widget());
 	}
 	else
 	{

@@ -91,6 +91,9 @@ accepted with `Right`/`End`/`Tab`.
   words.
 - `Esc` leaves console focus without closing the panel.
 
+Selection drags clamp to the last visible output or terminal row, and clicks
+in unused space below the last output row do not start a selection.
+
 ANSI colors from compilers and test runners are rendered. Output and history
 limits, panel height, auto-scroll, headers, clear-on-run, kill-on-close,
 notifications, and persistence are configurable under `console`.

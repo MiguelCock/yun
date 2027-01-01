@@ -87,6 +87,7 @@ fn void ConsoleManager.clear_sessions(&self)
 
 fn void ConsoleManager.sync_active_panel(&self)
 {
+	console_reset_click_tracking();
 	for (sz i = 0; i < self.sessions.len(); i++)
 	{
 		ConsoleSession* session = self.sessions[i];

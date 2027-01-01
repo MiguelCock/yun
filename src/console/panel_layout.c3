@@ -21,6 +21,12 @@ const uint CONSOLE_TERMINAL_WIDGET    = 15501;
 const uint CONSOLE_INPUT_WIDGET       = 15600;
 const uint CONSOLE_RESIZE_WIDGET      = 15700;
 const uint CONSOLE_ROW_WIDGET_BASE    = 40000;
+const int CONSOLE_MAX_TAB_TARGETS     = 16;
+
+fn bool console_target_room(int needed)
+{
+	return ui::interaction_target_count() + needed <= ui::INTERACTION_MAX_TARGETS;
+}
 
 fn ui::WidgetId console_panel_widget()
 {
