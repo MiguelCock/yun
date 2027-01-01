@@ -2,203 +2,157 @@ module yun::render;
 
 import vulkan;
 
-alias VkGetInstanceProcAddrFn = fn void*(vk::VkInstance instance, ZString name);
-alias VkGetDeviceProcAddrFn = fn void*(vk::VkDevice device, ZString name);
-alias VkCreateInstanceFn = fn vk::VkResult(
-	vk::VkInstanceCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkInstance* instance
+alias VkGetInstanceProcAddrFn = fn void*(VkInstance instance, ZString name);
+alias VkGetDeviceProcAddrFn = fn void*(VkDevice device, ZString name);
+alias VkCreateInstanceFn = fn VkResult(
+	VkInstanceCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkInstance* instance
 );
-alias VkDestroyInstanceFn = fn void(vk::VkInstance instance, vk::VkAllocationCallbacks* allocator);
-alias VkEnumeratePhysicalDevicesFn = fn vk::VkResult(
-	vk::VkInstance instance,
-	uint* count,
-	vk::VkPhysicalDevice* devices
-);
-alias VkGetPhysicalDevicePropertiesFn = fn void(
-	vk::VkPhysicalDevice physical_device,
-	vk::VkPhysicalDeviceProperties* props
-);
+alias VkDestroyInstanceFn = fn void(VkInstance instance, VkAllocationCallbacks* allocator);
+alias VkEnumeratePhysicalDevicesFn = fn VkResult(VkInstance instance, uint* count, VkPhysicalDevice* devices);
+alias VkGetPhysicalDevicePropertiesFn = fn void(VkPhysicalDevice physical_device, VkPhysicalDeviceProperties* props);
 alias VkGetPhysicalDeviceQueueFamilyPropertiesFn = fn void(
-	vk::VkPhysicalDevice physical_device,
+	VkPhysicalDevice physical_device,
 	uint* count,
-	vk::VkQueueFamilyProperties* properties
+	VkQueueFamilyProperties* properties
 );
 alias VkGetPhysicalDeviceMemoryPropertiesFn = fn void(
-	vk::VkPhysicalDevice physical_device,
-	vk::VkPhysicalDeviceMemoryProperties* properties
+	VkPhysicalDevice physical_device,
+	VkPhysicalDeviceMemoryProperties* properties
 );
-alias VkCreateDeviceFn = fn vk::VkResult(
-	vk::VkPhysicalDevice physical_device,
-	vk::VkDeviceCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkDevice* device
+alias VkCreateDeviceFn = fn VkResult(
+	VkPhysicalDevice physical_device,
+	VkDeviceCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkDevice* device
 );
-alias VkDestroyDeviceFn = fn void(vk::VkDevice device, vk::VkAllocationCallbacks* allocator);
-alias VkGetDeviceQueueFn = fn void(vk::VkDevice device, uint queue_family_index, uint queue_index, vk::VkQueue* queue);
-alias VkQueueSubmitFn = fn vk::VkResult(
-	vk::VkQueue queue,
-	uint submit_count,
-	vk::VkSubmitInfo* submits,
-	vk::VkFence fence
+alias VkDestroyDeviceFn = fn void(VkDevice device, VkAllocationCallbacks* allocator);
+alias VkGetDeviceQueueFn = fn void(VkDevice device, uint queue_family_index, uint queue_index, VkQueue* queue);
+alias VkQueueSubmitFn = fn VkResult(VkQueue queue, uint submit_count, VkSubmitInfo* submits, VkFence fence);
+alias VkQueueWaitIdleFn = fn VkResult(VkQueue queue);
+alias VkDeviceWaitIdleFn = fn VkResult(VkDevice device);
+alias VkCreateImageFn = fn VkResult(
+	VkDevice device,
+	VkImageCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkImage* image
 );
-alias VkQueueWaitIdleFn = fn vk::VkResult(vk::VkQueue queue);
-alias VkDeviceWaitIdleFn = fn vk::VkResult(vk::VkDevice device);
-alias VkCreateImageFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkImageCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkImage* image
+alias VkDestroyImageFn = fn void(VkDevice device, VkImage image, VkAllocationCallbacks* allocator);
+alias VkGetImageMemoryRequirementsFn = fn void(VkDevice device, VkImage image, VkMemoryRequirements* requirements);
+alias VkCreateImageViewFn = fn VkResult(
+	VkDevice device,
+	VkImageViewCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkImageView* view
 );
-alias VkDestroyImageFn = fn void(vk::VkDevice device, vk::VkImage image, vk::VkAllocationCallbacks* allocator);
-alias VkGetImageMemoryRequirementsFn = fn void(
-	vk::VkDevice device,
-	vk::VkImage image,
-	vk::VkMemoryRequirements* requirements
+alias VkDestroyImageViewFn = fn void(VkDevice device, VkImageView view, VkAllocationCallbacks* allocator);
+alias VkCreateBufferFn = fn VkResult(
+	VkDevice device,
+	VkBufferCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkBuffer* buffer
 );
-alias VkCreateImageViewFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkImageViewCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkImageView* view
+alias VkDestroyBufferFn = fn void(VkDevice device, VkBuffer buffer, VkAllocationCallbacks* allocator);
+alias VkGetBufferMemoryRequirementsFn = fn void(VkDevice device, VkBuffer buffer, VkMemoryRequirements* requirements);
+alias VkAllocateMemoryFn = fn VkResult(
+	VkDevice device,
+	VkMemoryAllocateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkDeviceMemory* memory
 );
-alias VkDestroyImageViewFn = fn void(vk::VkDevice device, vk::VkImageView view, vk::VkAllocationCallbacks* allocator);
-alias VkCreateBufferFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkBufferCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkBuffer* buffer
-);
-alias VkDestroyBufferFn = fn void(vk::VkDevice device, vk::VkBuffer buffer, vk::VkAllocationCallbacks* allocator);
-alias VkGetBufferMemoryRequirementsFn = fn void(
-	vk::VkDevice device,
-	vk::VkBuffer buffer,
-	vk::VkMemoryRequirements* requirements
-);
-alias VkAllocateMemoryFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkMemoryAllocateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkDeviceMemory* memory
-);
-alias VkFreeMemoryFn = fn void(vk::VkDevice device, vk::VkDeviceMemory memory, vk::VkAllocationCallbacks* allocator);
-alias VkBindImageMemoryFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkImage image,
-	vk::VkDeviceMemory memory,
-	vk::VkDeviceSize offset
-);
-alias VkBindBufferMemoryFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkBuffer buffer,
-	vk::VkDeviceMemory memory,
-	vk::VkDeviceSize offset
-);
-alias VkMapMemoryFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkDeviceMemory memory,
-	vk::VkDeviceSize offset,
-	vk::VkDeviceSize size,
-	vk::VkMemoryMapFlags flags,
+alias VkFreeMemoryFn = fn void(VkDevice device, VkDeviceMemory memory, VkAllocationCallbacks* allocator);
+alias VkBindImageMemoryFn = fn VkResult(VkDevice device, VkImage image, VkDeviceMemory memory, VkDeviceSize offset);
+alias VkBindBufferMemoryFn = fn VkResult(VkDevice device, VkBuffer buffer, VkDeviceMemory memory, VkDeviceSize offset);
+alias VkMapMemoryFn = fn VkResult(
+	VkDevice device,
+	VkDeviceMemory memory,
+	VkDeviceSize offset,
+	VkDeviceSize size,
+	VkMemoryMapFlags flags,
 	void** data
 );
-alias VkUnmapMemoryFn = fn void(vk::VkDevice device, vk::VkDeviceMemory memory);
-alias VkCreateRenderPassFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkRenderPassCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkRenderPass* pass
+alias VkUnmapMemoryFn = fn void(VkDevice device, VkDeviceMemory memory);
+alias VkCreateRenderPassFn = fn VkResult(
+	VkDevice device,
+	VkRenderPassCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkRenderPass* pass
 );
-alias VkDestroyRenderPassFn = fn void(vk::VkDevice device, vk::VkRenderPass pass, vk::VkAllocationCallbacks* allocator);
-alias VkCreateFramebufferFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkFramebufferCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkFramebuffer* fb
+alias VkDestroyRenderPassFn = fn void(VkDevice device, VkRenderPass pass, VkAllocationCallbacks* allocator);
+alias VkCreateFramebufferFn = fn VkResult(
+	VkDevice device,
+	VkFramebufferCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkFramebuffer* fb
 );
-alias VkDestroyFramebufferFn = fn void(vk::VkDevice device, vk::VkFramebuffer fb, vk::VkAllocationCallbacks* allocator);
-alias VkCreateShaderModuleFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkShaderModuleCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkShaderModule* out_module
+alias VkDestroyFramebufferFn = fn void(VkDevice device, VkFramebuffer fb, VkAllocationCallbacks* allocator);
+alias VkCreateShaderModuleFn = fn VkResult(
+	VkDevice device,
+	VkShaderModuleCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkShaderModule* out_module
 );
 alias VkDestroyShaderModuleFn = fn void(
-	vk::VkDevice device,
-	vk::VkShaderModule shader_module,
-	vk::VkAllocationCallbacks* allocator
+	VkDevice device,
+	VkShaderModule shader_module,
+	VkAllocationCallbacks* allocator
 );
-alias VkCreatePipelineLayoutFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkPipelineLayoutCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkPipelineLayout* layout
+alias VkCreatePipelineLayoutFn = fn VkResult(
+	VkDevice device,
+	VkPipelineLayoutCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkPipelineLayout* layout
 );
-alias VkDestroyPipelineLayoutFn = fn void(
-	vk::VkDevice device,
-	vk::VkPipelineLayout layout,
-	vk::VkAllocationCallbacks* allocator
-);
-alias VkCreateGraphicsPipelinesFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkPipelineCache cache,
+alias VkDestroyPipelineLayoutFn = fn void(VkDevice device, VkPipelineLayout layout, VkAllocationCallbacks* allocator);
+alias VkCreateGraphicsPipelinesFn = fn VkResult(
+	VkDevice device,
+	VkPipelineCache cache,
 	uint count,
-	vk::VkGraphicsPipelineCreateInfo* infos,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkPipeline* pipelines
+	VkGraphicsPipelineCreateInfo* infos,
+	VkAllocationCallbacks* allocator,
+	VkPipeline* pipelines
 );
-alias VkDestroyPipelineFn = fn void(vk::VkDevice device, vk::VkPipeline pipeline, vk::VkAllocationCallbacks* allocator);
-alias VkCreateCommandPoolFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkCommandPoolCreateInfo* info,
-	vk::VkAllocationCallbacks* allocator,
-	vk::VkCommandPool* pool
+alias VkDestroyPipelineFn = fn void(VkDevice device, VkPipeline pipeline, VkAllocationCallbacks* allocator);
+alias VkCreateCommandPoolFn = fn VkResult(
+	VkDevice device,
+	VkCommandPoolCreateInfo* info,
+	VkAllocationCallbacks* allocator,
+	VkCommandPool* pool
 );
-alias VkDestroyCommandPoolFn = fn void(
-	vk::VkDevice device,
-	vk::VkCommandPool pool,
-	vk::VkAllocationCallbacks* allocator
+alias VkDestroyCommandPoolFn = fn void(VkDevice device, VkCommandPool pool, VkAllocationCallbacks* allocator);
+alias VkAllocateCommandBuffersFn = fn VkResult(
+	VkDevice device,
+	VkCommandBufferAllocateInfo* info,
+	VkCommandBuffer* buffers
 );
-alias VkAllocateCommandBuffersFn = fn vk::VkResult(
-	vk::VkDevice device,
-	vk::VkCommandBufferAllocateInfo* info,
-	vk::VkCommandBuffer* buffers
-);
-alias VkResetCommandBufferFn = fn vk::VkResult(vk::VkCommandBuffer buffer, vk::VkCommandBufferResetFlags flags);
-alias VkBeginCommandBufferFn = fn vk::VkResult(vk::VkCommandBuffer buffer, vk::VkCommandBufferBeginInfo* info);
-alias VkEndCommandBufferFn = fn vk::VkResult(vk::VkCommandBuffer buffer);
-alias VkCmdBeginRenderPassFn = fn void(
-	vk::VkCommandBuffer buffer,
-	vk::VkRenderPassBeginInfo* info,
-	vk::VkSubpassContents contents
-);
-alias VkCmdEndRenderPassFn = fn void(vk::VkCommandBuffer buffer);
-alias VkCmdBindPipelineFn = fn void(
-	vk::VkCommandBuffer buffer,
-	vk::VkPipelineBindPoint bind_point,
-	vk::VkPipeline pipeline
-);
-alias VkCmdSetViewportFn = fn void(vk::VkCommandBuffer buffer, uint first, uint count, vk::VkViewport* viewports);
-alias VkCmdSetScissorFn = fn void(vk::VkCommandBuffer buffer, uint first, uint count, vk::VkRect2D* scissors);
+alias VkResetCommandBufferFn = fn VkResult(VkCommandBuffer buffer, VkCommandBufferResetFlags flags);
+alias VkBeginCommandBufferFn = fn VkResult(VkCommandBuffer buffer, VkCommandBufferBeginInfo* info);
+alias VkEndCommandBufferFn = fn VkResult(VkCommandBuffer buffer);
+alias VkCmdBeginRenderPassFn = fn void(VkCommandBuffer buffer, VkRenderPassBeginInfo* info, VkSubpassContents contents);
+alias VkCmdEndRenderPassFn = fn void(VkCommandBuffer buffer);
+alias VkCmdBindPipelineFn = fn void(VkCommandBuffer buffer, VkPipelineBindPoint bind_point, VkPipeline pipeline);
+alias VkCmdSetViewportFn = fn void(VkCommandBuffer buffer, uint first, uint count, VkViewport* viewports);
+alias VkCmdSetScissorFn = fn void(VkCommandBuffer buffer, uint first, uint count, VkRect2D* scissors);
 alias VkCmdBindVertexBuffersFn = fn void(
-	vk::VkCommandBuffer buffer,
+	VkCommandBuffer buffer,
 	uint first_binding,
 	uint binding_count,
-	vk::VkBuffer* buffers,
-	vk::VkDeviceSize* offsets
+	VkBuffer* buffers,
+	VkDeviceSize* offsets
 );
 alias VkCmdDrawFn = fn void(
-	vk::VkCommandBuffer buffer,
+	VkCommandBuffer buffer,
 	uint vertex_count,
 	uint instance_count,
 	uint first_vertex,
 	uint first_instance
 );
 alias VkCmdCopyImageToBufferFn = fn void(
-	vk::VkCommandBuffer buffer,
-	vk::VkImage image,
-	vk::VkImageLayout layout,
-	vk::VkBuffer dst_buffer,
+	VkCommandBuffer buffer,
+	VkImage image,
+	VkImageLayout layout,
+	VkBuffer dst_buffer,
 	uint region_count,
-	vk::VkBufferImageCopy* regions
+	VkBufferImageCopy* regions
 );

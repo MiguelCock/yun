@@ -4,24 +4,24 @@ import vulkan;
 
 fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderError* error)
 {
-	vk::VkAttachmentDescription attachment = {
+	VkAttachmentDescription attachment = {
 		.flags = 0,
-		.format = vk::VkFormat.R8G8B8A8_UNORM,
-		.samples = vk::VkSampleCountFlagBits.COUNT_1_BIT,
-		.loadOp = vk::VkAttachmentLoadOp.CLEAR,
-		.storeOp = vk::VkAttachmentStoreOp.STORE,
-		.stencilLoadOp = vk::VkAttachmentLoadOp.DONT_CARE,
-		.stencilStoreOp = vk::VkAttachmentStoreOp.DONT_CARE,
-		.initialLayout = vk::VkImageLayout.UNDEFINED,
-		.finalLayout = vk::VkImageLayout.TRANSFER_SRC_OPTIMAL,
+		.format = VkFormat.R8G8B8A8_UNORM,
+		.samples = VkSampleCountFlagBits.COUNT_1_BIT,
+		.loadOp = VkAttachmentLoadOp.CLEAR,
+		.storeOp = VkAttachmentStoreOp.STORE,
+		.stencilLoadOp = VkAttachmentLoadOp.DONT_CARE,
+		.stencilStoreOp = VkAttachmentStoreOp.DONT_CARE,
+		.initialLayout = VkImageLayout.UNDEFINED,
+		.finalLayout = VkImageLayout.TRANSFER_SRC_OPTIMAL,
 	};
-	vk::VkAttachmentReference color_reference = {
+	VkAttachmentReference color_reference = {
 		.attachment = 0,
-		.layout = vk::VkImageLayout.COLOR_ATTACHMENT_OPTIMAL,
+		.layout = VkImageLayout.COLOR_ATTACHMENT_OPTIMAL,
 	};
-	vk::VkSubpassDescription subpass = {
+	VkSubpassDescription subpass = {
 		.flags = 0,
-		.pipelineBindPoint = vk::VkPipelineBindPoint.GRAPHICS,
+		.pipelineBindPoint = VkPipelineBindPoint.GRAPHICS,
 		.inputAttachmentCount = 0,
 		.pInputAttachments = null,
 		.colorAttachmentCount = 1,
@@ -31,13 +31,13 @@ fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderErro
 		.preserveAttachmentCount = 0,
 		.pPreserveAttachments = null,
 	};
-	vk::VkSubpassDependency[2] dependencies = {
+	VkSubpassDependency[2] dependencies = {
 		{
 			.srcSubpass = vk::VK_SUBPASS_EXTERNAL,
 			.dstSubpass = 0,
 			.srcStageMask = RENDER_VK_STAGE_TOP,
 			.dstStageMask = RENDER_VK_STAGE_COLOR_OUTPUT,
-			.srcAccessMask = (vk::VkAccessFlags)0,
+			.srcAccessMask = (VkAccessFlags)0,
 			.dstAccessMask = RENDER_VK_ACCESS_COLOR_WRITE,
 			.dependencyFlags = 0,
 		},
@@ -51,8 +51,8 @@ fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderErro
 			.dependencyFlags = 0,
 		},
 	};
-	vk::VkRenderPassCreateInfo info = {
-		.sType = vk::VkStructureType.RENDER_PASS_CREATE_INFO,
+	VkRenderPassCreateInfo info = {
+		.sType = VkStructureType.RENDER_PASS_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.attachmentCount = 1,
@@ -62,10 +62,10 @@ fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderErro
 		.dependencyCount = 2,
 		.pDependencies = &dependencies[0],
 	};
-	vk::VkResult result = g_vk.create_render_pass(state.device, &info, null, &state.renderPass);
-	if (result != vk::VkResult.SUCCESS)
+	VkResult result = g_vk.create_render_pass(state.device, &info, null, &state.renderPass);
+	if (result != VkResult.SUCCESS)
 	{
-		state.renderPass = (vk::VkRenderPass)0;
+		state.renderPass = (VkRenderPass)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan render pass creation failed");
 		return false;
 	}
@@ -75,21 +75,21 @@ fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderErro
 fn bool render_vulkan_create_shader_module(
 	VulkanOffscreenState* state,
 	uint[] code,
-	vk::VkShaderModule* out_module,
+	VkShaderModule* out_module,
 	RenderError* error
 )
 {
-	vk::VkShaderModuleCreateInfo info = {
-		.sType = vk::VkStructureType.SHADER_MODULE_CREATE_INFO,
+	VkShaderModuleCreateInfo info = {
+		.sType = VkStructureType.SHADER_MODULE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.codeSize = (usz)code.len * 4,
 		.pCode = code.ptr,
 	};
-	vk::VkResult result = g_vk.create_shader_module(state.device, &info, null, out_module);
-	if (result != vk::VkResult.SUCCESS)
+	VkResult result = g_vk.create_shader_module(state.device, &info, null, out_module);
+	if (result != VkResult.SUCCESS)
 	{
-		*out_module = (vk::VkShaderModule)0;
+		*out_module = (VkShaderModule)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan shader module creation failed");
 		return false;
 	}
@@ -98,8 +98,8 @@ fn bool render_vulkan_create_shader_module(
 
 fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* error)
 {
-	vk::VkPipelineLayoutCreateInfo layout_info = {
-		.sType = vk::VkStructureType.PIPELINE_LAYOUT_CREATE_INFO,
+	VkPipelineLayoutCreateInfo layout_info = {
+		.sType = VkStructureType.PIPELINE_LAYOUT_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.setLayoutCount = 0,
@@ -107,63 +107,63 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		.pushConstantRangeCount = 0,
 		.pPushConstantRanges = null,
 	};
-	if (g_vk.create_pipeline_layout(state.device, &layout_info, null, &state.pipeline_layout) != vk::VkResult.SUCCESS)
+	if (g_vk.create_pipeline_layout(state.device, &layout_info, null, &state.pipeline_layout) != VkResult.SUCCESS)
 	{
-		state.pipeline_layout = (vk::VkPipelineLayout)0;
+		state.pipeline_layout = (VkPipelineLayout)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan pipeline layout creation failed");
 		return false;
 	}
 	uint[] vert_code = RENDER_SPV_RECT_VERT;
 	uint[] frag_code = RENDER_SPV_RECT_FRAG;
-	vk::VkShaderModule vert_module;
-	vk::VkShaderModule frag_module;
+	VkShaderModule vert_module;
+	VkShaderModule frag_module;
 	if (!render_vulkan_create_shader_module(state, vert_code, &vert_module, error)) return false;
 	if (!render_vulkan_create_shader_module(state, frag_code, &frag_module, error))
 	{
 		g_vk.destroy_shader_module(state.device, vert_module, null);
 		return false;
 	}
-	vk::VkPipelineShaderStageCreateInfo[2] stages = {
+	VkPipelineShaderStageCreateInfo[2] stages = {
 		{
-			.sType = vk::VkStructureType.PIPELINE_SHADER_STAGE_CREATE_INFO,
+			.sType = VkStructureType.PIPELINE_SHADER_STAGE_CREATE_INFO,
 			.pNext = null,
 			.flags = 0,
-			.stage = vk::VkShaderStageFlagBits.VERTEX_BIT,
+			.stage = VkShaderStageFlagBits.VERTEX_BIT,
 			.vkmodule = vert_module,
 			.pName = "main",
 			.pSpecializationInfo = null,
 		},
 		{
-			.sType = vk::VkStructureType.PIPELINE_SHADER_STAGE_CREATE_INFO,
+			.sType = VkStructureType.PIPELINE_SHADER_STAGE_CREATE_INFO,
 			.pNext = null,
 			.flags = 0,
-			.stage = vk::VkShaderStageFlagBits.FRAGMENT_BIT,
+			.stage = VkShaderStageFlagBits.FRAGMENT_BIT,
 			.vkmodule = frag_module,
 			.pName = "main",
 			.pSpecializationInfo = null,
 		},
 	};
-	vk::VkVertexInputBindingDescription binding = {
+	VkVertexInputBindingDescription binding = {
 		.binding = 0,
 		.stride = 24,
-		.inputRate = vk::VkVertexInputRate.VERTEX,
+		.inputRate = VkVertexInputRate.VERTEX,
 	};
-	vk::VkVertexInputAttributeDescription[2] attributes = {
+	VkVertexInputAttributeDescription[2] attributes = {
 		{
 			.location = 0,
 			.binding = 0,
-			.format = vk::VkFormat.R32G32_SFLOAT,
+			.format = VkFormat.R32G32_SFLOAT,
 			.offset = 0,
 		},
 		{
 			.location = 1,
 			.binding = 0,
-			.format = vk::VkFormat.R32G32B32A32_SFLOAT,
+			.format = VkFormat.R32G32B32A32_SFLOAT,
 			.offset = 8,
 		},
 	};
-	vk::VkPipelineVertexInputStateCreateInfo vertex_input = {
-		.sType = vk::VkStructureType.PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+	VkPipelineVertexInputStateCreateInfo vertex_input = {
+		.sType = VkStructureType.PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.vertexBindingDescriptionCount = 1,
@@ -171,14 +171,14 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		.vertexAttributeDescriptionCount = 2,
 		.pVertexAttributeDescriptions = &attributes[0],
 	};
-	vk::VkPipelineInputAssemblyStateCreateInfo input_assembly = {
-		.sType = vk::VkStructureType.PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+	VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+		.sType = VkStructureType.PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
-		.topology = vk::VkPrimitiveTopology.TRIANGLE_LIST,
+		.topology = VkPrimitiveTopology.TRIANGLE_LIST,
 		.primitiveRestartEnable = 0,
 	};
-	vk::VkViewport dummy_viewport = {
+	VkViewport dummy_viewport = {
 		.x = 0.0f,
 		.y = 0.0f,
 		.width = 1.0f,
@@ -186,12 +186,12 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		.minDepth = 0.0f,
 		.maxDepth = 1.0f,
 	};
-	vk::VkRect2D dummy_scissor = {
+	VkRect2D dummy_scissor = {
 		.offset = { 0, 0 },
 		.extent = { 1, 1 },
 	};
-	vk::VkPipelineViewportStateCreateInfo viewport_state = {
-		.sType = vk::VkStructureType.PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+	VkPipelineViewportStateCreateInfo viewport_state = {
+		.sType = VkStructureType.PIPELINE_VIEWPORT_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.viewportCount = 1,
@@ -199,62 +199,62 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		.scissorCount = 1,
 		.pScissors = &dummy_scissor,
 	};
-	vk::VkPipelineRasterizationStateCreateInfo rasterization = {
-		.sType = vk::VkStructureType.PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+	VkPipelineRasterizationStateCreateInfo rasterization = {
+		.sType = VkStructureType.PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.depthClampEnable = 0,
 		.rasterizerDiscardEnable = 0,
-		.polygonMode = vk::VkPolygonMode.FILL,
+		.polygonMode = VkPolygonMode.FILL,
 		.cullMode = RENDER_VK_CULL_NONE,
-		.frontFace = vk::VkFrontFace.COUNTER_CLOCKWISE,
+		.frontFace = VkFrontFace.COUNTER_CLOCKWISE,
 		.depthBiasEnable = 0,
 		.depthBiasConstantFactor = 0.0f,
 		.depthBiasClamp = 0.0f,
 		.depthBiasSlopeFactor = 0.0f,
 		.lineWidth = 1.0f,
 	};
-	vk::VkPipelineMultisampleStateCreateInfo multisample = {
-		.sType = vk::VkStructureType.PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+	VkPipelineMultisampleStateCreateInfo multisample = {
+		.sType = VkStructureType.PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
-		.rasterizationSamples = vk::VkSampleCountFlagBits.COUNT_1_BIT,
+		.rasterizationSamples = VkSampleCountFlagBits.COUNT_1_BIT,
 		.sampleShadingEnable = 0,
 		.minSampleShading = 0.0f,
 		.pSampleMask = null,
 		.alphaToCoverageEnable = 0,
 		.alphaToOneEnable = 0,
 	};
-	vk::VkPipelineColorBlendAttachmentState color_attachment = {
+	VkPipelineColorBlendAttachmentState color_attachment = {
 		.blendEnable = 0,
-		.srcColorBlendFactor = vk::VkBlendFactor.ONE,
-		.dstColorBlendFactor = vk::VkBlendFactor.ZERO,
-		.colorBlendOp = vk::VkBlendOp.ADD,
-		.srcAlphaBlendFactor = vk::VkBlendFactor.ONE,
-		.dstAlphaBlendFactor = vk::VkBlendFactor.ZERO,
-		.alphaBlendOp = vk::VkBlendOp.ADD,
+		.srcColorBlendFactor = VkBlendFactor.ONE,
+		.dstColorBlendFactor = VkBlendFactor.ZERO,
+		.colorBlendOp = VkBlendOp.ADD,
+		.srcAlphaBlendFactor = VkBlendFactor.ONE,
+		.dstAlphaBlendFactor = VkBlendFactor.ZERO,
+		.alphaBlendOp = VkBlendOp.ADD,
 		.colorWriteMask = RENDER_VK_COLOR_WRITE_ALL,
 	};
-	vk::VkPipelineColorBlendStateCreateInfo color_blend = {
-		.sType = vk::VkStructureType.PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+	VkPipelineColorBlendStateCreateInfo color_blend = {
+		.sType = VkStructureType.PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.logicOpEnable = 0,
-		.logicOp = vk::VkLogicOp.CLEAR,
+		.logicOp = VkLogicOp.CLEAR,
 		.attachmentCount = 1,
 		.pAttachments = &color_attachment,
 		.blendConstants = { 0.0f, 0.0f, 0.0f, 0.0f },
 	};
-	vk::VkDynamicState[2] dynamic_states = { vk::VkDynamicState.VIEWPORT, vk::VkDynamicState.SCISSOR };
-	vk::VkPipelineDynamicStateCreateInfo dynamic = {
-		.sType = vk::VkStructureType.PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+	VkDynamicState[2] dynamic_states = { VkDynamicState.VIEWPORT, VkDynamicState.SCISSOR };
+	VkPipelineDynamicStateCreateInfo dynamic = {
+		.sType = VkStructureType.PIPELINE_DYNAMIC_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.dynamicStateCount = 2,
 		.pDynamicStates = &dynamic_states[0],
 	};
-	vk::VkGraphicsPipelineCreateInfo pipeline_info = {
-		.sType = vk::VkStructureType.GRAPHICS_PIPELINE_CREATE_INFO,
+	VkGraphicsPipelineCreateInfo pipeline_info = {
+		.sType = VkStructureType.GRAPHICS_PIPELINE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.stageCount = 2,
@@ -271,12 +271,12 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		.layout = state.pipeline_layout,
 		.renderPass = state.renderPass,
 		.subpass = 0,
-		.basePipelineHandle = (vk::VkPipeline)0,
+		.basePipelineHandle = (VkPipeline)0,
 		.basePipelineIndex = -1,
 	};
-	vk::VkResult result = g_vk.create_graphics_pipelines(
+	VkResult result = g_vk.create_graphics_pipelines(
 		state.device,
-		(vk::VkPipelineCache)0,
+		(VkPipelineCache)0,
 		1,
 		&pipeline_info,
 		null,
@@ -284,9 +284,9 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 	);
 	g_vk.destroy_shader_module(state.device, vert_module, null);
 	g_vk.destroy_shader_module(state.device, frag_module, null);
-	if (result != vk::VkResult.SUCCESS)
+	if (result != VkResult.SUCCESS)
 	{
-		state.pipeline = (vk::VkPipeline)0;
+		state.pipeline = (VkPipeline)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan graphics pipeline creation failed");
 		return false;
 	}

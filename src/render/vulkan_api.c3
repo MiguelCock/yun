@@ -100,7 +100,7 @@ fn bool vulkan_api_begin_load(RenderError* error)
 		return false;
 	}
 	g_vk.get_instance_proc = (VkGetInstanceProcAddrFn)proc;
-	void* create_instance = g_vk.get_instance_proc((vk::VkInstance)0, "vkCreateInstance");
+	void* create_instance = g_vk.get_instance_proc((vulkan::vk::VkInstance)0, "vkCreateInstance");
 	if (create_instance == null)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "vkCreateInstance is missing");
@@ -111,7 +111,7 @@ fn bool vulkan_api_begin_load(RenderError* error)
 	return true;
 }
 
-fn bool vulkan_api_resolve_instance(vk::VkInstance instance, RenderError* error)
+fn bool vulkan_api_resolve_instance(vulkan::vk::VkInstance instance, RenderError* error)
 {
 	void* proc;
 	proc = g_vk.get_instance_proc(instance, "vkDestroyInstance");
@@ -141,12 +141,12 @@ fn bool vulkan_api_resolve_instance(vk::VkInstance instance, RenderError* error)
 	return true;
 }
 
-fn void* vulkan_device_proc(vk::VkDevice device, ZString name)
+fn void* vulkan_device_proc(VkDevice device, ZString name)
 {
 	return g_vk.get_device_proc(device, name);
 }
 
-fn bool vulkan_api_resolve_device(vk::VkDevice device, RenderError* error)
+fn bool vulkan_api_resolve_device(VkDevice device, RenderError* error)
 {
 	void* proc;
 	proc = vulkan_device_proc(device, "vkDestroyDevice");

@@ -72,23 +72,23 @@ fn bool render_vulkan_readback(
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "no Vulkan frame is available for readback");
 		return false;
 	}
-	if (g_vk.reset_command_buffer(state.command_buffer, (vk::VkCommandBufferResetFlags)0) != vk::VkResult.SUCCESS)
+	if (g_vk.reset_command_buffer(state.command_buffer, (VkCommandBufferResetFlags)0) != VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer reset failed");
 		return false;
 	}
-	vk::VkCommandBufferBeginInfo begin_info = {
-		.sType = vk::VkStructureType.COMMAND_BUFFER_BEGIN_INFO,
+	VkCommandBufferBeginInfo begin_info = {
+		.sType = VkStructureType.COMMAND_BUFFER_BEGIN_INFO,
 		.pNext = null,
 		.flags = RENDER_VK_COMMAND_BUFFER_ONE_TIME,
 		.pInheritanceInfo = null,
 	};
-	if (g_vk.begin_command_buffer(state.command_buffer, &begin_info) != vk::VkResult.SUCCESS)
+	if (g_vk.begin_command_buffer(state.command_buffer, &begin_info) != VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer begin failed");
 		return false;
 	}
-	vk::VkBufferImageCopy region = {
+	VkBufferImageCopy region = {
 		.bufferOffset = 0,
 		.bufferRowLength = 0,
 		.bufferImageHeight = 0,
@@ -108,18 +108,18 @@ fn bool render_vulkan_readback(
 	g_vk.cmd_copy_image_to_buffer(
 		state.command_buffer,
 		state.image,
-		vk::VkImageLayout.TRANSFER_SRC_OPTIMAL,
+		VkImageLayout.TRANSFER_SRC_OPTIMAL,
 		state.readback_buffer,
 		1,
 		&region
 	);
-	if (g_vk.end_command_buffer(state.command_buffer) != vk::VkResult.SUCCESS)
+	if (g_vk.end_command_buffer(state.command_buffer) != VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer end failed");
 		return false;
 	}
-	vk::VkSubmitInfo submit_info = {
-		.sType = vk::VkStructureType.SUBMIT_INFO,
+	VkSubmitInfo submit_info = {
+		.sType = VkStructureType.SUBMIT_INFO,
 		.pNext = null,
 		.waitSemaphoreCount = 0,
 		.pWaitSemaphores = null,
@@ -133,8 +133,8 @@ fn bool render_vulkan_readback(
 		state.queue,
 		1,
 		&submit_info,
-		(vk::VkFence)0
-	) != vk::VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != vk::VkResult.SUCCESS)
+		(VkFence)0
+	) != VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback submission failed");
 		return false;
@@ -146,9 +146,9 @@ fn bool render_vulkan_readback(
 		state.readback_memory,
 		0,
 		state.readback_size,
-		(vk::VkMemoryMapFlags)0,
+		(VkMemoryMapFlags)0,
 		&mapped
-	) != vk::VkResult.SUCCESS)
+	) != VkResult.SUCCESS)
 	{
 		alloc::free(allocator, pixels.ptr);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback memory map failed");
