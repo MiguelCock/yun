@@ -6,6 +6,7 @@ import yun::canvas;
 import yun::commands;
 import yun::context;
 import yun::editor;
+import yun::input;
 import yun::lsp;
 import yun::menu;
 import yun::notify;
@@ -112,10 +113,7 @@ fn void run_context_action(App* app, context::ContextAction action, int chosen)
 			{
 				if (app.context_card >= 0 && app.context_card < (int)project.cards.len())
 				{
-					@pool()
-					{
-						rl::set_clipboard_text(((String)project.cards[app.context_card].path).zstr_tcopy());
-					};
+					input::clipboard_set((String)project.cards[app.context_card].path);
 					notifier.push("Path copied");
 				}
 				break;

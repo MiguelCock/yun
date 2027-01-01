@@ -939,8 +939,7 @@ and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, `update-notice`
 at index 69, #615 `ai-resume-chooser` at index 70, and the AI panel UX
-follow-up `ai-transcript-selection` at index 71 and the #676 light-theme
-`ai-transcript-selection-light` at index 72 for 73 states total.
+follow-up `ai-transcript-selection` at index 71, #679 `interaction-menu`/`interaction-menu-light`/`interaction-palette-disabled`/`interaction-palette-empty`/`interaction-scale-125`/`interaction-hover`/`interaction-drag` at indices 72-78, and the #676 light-theme `ai-transcript-selection-light` at index 79 for 80 states total. The visual `ai-resume-chooser` state masks the temporary fixture project root in chooser rows (`/yun/visual-fixture`) so repeated captures are deterministic; browser/image-picker rows use the same display root.
 `test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
 skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
@@ -1113,8 +1112,8 @@ Transcript layout sanitizes every rich span through
 bytes. Selection state hashes the canonical layout; wrapping preserves leading/
 trailing whitespace and monotonic UTF-8 offsets; Up/Down non-extend selection
 collapses to start/end while out-of-range moves leave the selection intact.
-Clipboard copy returns whether the shared clipboard accepted the text (with a
-deterministic headless fallback).
+Clipboard copy returns whether the shared clipboard accepted the text (with
+deterministic mock/host-authoritative handling and a windowless fallback).
 
 ### ACP model, variant, and config options (#580)
 
@@ -1210,10 +1209,11 @@ focuses the panel and consumes the event):
   `ai.agent` and creates an agent tab, selecting Built-in model creates a
   `MODEL` tab.
 
-Clipboard is stored in `AiPanel.clipboard` (bounded 256 KiB) and mirrored to the
-system clipboard when the window is ready (`ai_panel_clipboard_store/read`),
-giving deterministic fallback in headless/tests while preserving real clipboard
-behavior. Menus/popups are modal while open (Up/Down repeat/Enter/Esc, clicks
+Clipboard is stored in `AiPanel.clipboard` (bounded 256 KiB) and mirrored into
+the shared input clipboard (`ai_panel_clipboard_store/read`), so host-window
+reads stay authoritative, deterministic scripts/visual captures use the
+clipboard mock, and windowless tests fall back to the panel's bounded in-memory
+copy. Menus/popups are modal while open (Up/Down repeat/Enter/Esc, clicks
 outside close and consume); opening other overlays/closing the panel clears
 menus, choosers, and in-progress rename. Popup geometry is clamped inside the
 panel and drawn above panel content.
@@ -1755,7 +1755,7 @@ Implemented by #588:
   and `ai-rich-transcript`; 66 states with the later #602 feature states, then
   69 with the theme-dropdown/far-zoom-icons/editing-ring-clip states, 70 with
   `update-notice`, 71 with #615 `ai-resume-chooser`, 72 with
-  `ai-transcript-selection`, and 73 with #676 `ai-transcript-selection-light`).
+  `ai-transcript-selection`, and 80 with the #679 interaction states and #676 `ai-transcript-selection-light`).
 
 Implemented by #592:
 
@@ -1783,7 +1783,7 @@ Implemented by #591:
   are drawn; copy transcript strips SGR to readable plain text. Incomplete
   streaming fences degrade to code blocks; dangerous links are blocked both at
   ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
-  renderer tests, `ai-rich-transcript` visual state (index 61; 73 total with later states),
+  renderer tests, `ai-rich-transcript` visual state (index 61; 80 total with later states),
   rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
   script playback; updated docs/counts.
 
@@ -1804,7 +1804,7 @@ Implemented by #669:
   selected-text extraction, and clearing on session switch, layout/content
   change, prompt click, or `Esc` (plain clicks still toggle collapsed activity).
   Added `ai_panel_selection.c3`, app geometry/copy tests, and the
-  `ai-transcript-selection` visual state (index 71; 73 states total with #676).
+  `ai-transcript-selection` visual state (index 71; 80 states total with #679 interaction states and #676 `ai-transcript-selection-light`). The #679 interaction states occupy indices 72-78.
 
 Implemented by #676:
 
@@ -1821,8 +1821,8 @@ Implemented by #676:
 - Prompt/field navigation reuses shared UTF-8/word/line primitives (including
   prompt `Home`/`End` logical-line moves; the dead text-field selection
   highlight field/path was removed); the UI policy and surface inventory live in
-  `docs/ui-architecture.md`. Added `ai-transcript-selection-light` (index 72;
-  73 states total), primitive/app interaction tests for UTF-8, wrapping
+  `docs/ui-architecture.md`. Added `ai-transcript-selection-light` (index 79;
+  80 states total), primitive/app interaction tests for UTF-8, wrapping
   (including leading/trailing/all-whitespace and monotonic ranges), hit mapping,
   drag/double/triple-click, keyboard selection and non-extend Up/Down collapse,
   clipping/scroll/DPI, always-on layout sanitization, deterministic headless
@@ -2080,12 +2080,13 @@ Not implemented yet (remaining follow-ups):
   agent on `PATH` to open `/resume`, choose the persisted session, and verify
   `session/load` connection/config-option update (`resume-chooser`/`resumed`
   snapshots).
-- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615/#676): asserts 73
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615/#676/#679): asserts 80
   visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
   `ai-focus-resize`, #615 `ai-resume-chooser` (index 70),
-  `ai-transcript-selection` (index 71), and `ai-transcript-selection-light`
-  (index 72); `test/visual_suite_test.c3` snapshot JSON validates
+  `ai-transcript-selection` (index 71), #679 interaction states (indices 72-78),
+  and `ai-transcript-selection-light` (index 79);
+  `test/visual_suite_test.c3` snapshot JSON validates
   `overlays.ai_panel`, every `ai_panel` object field (including `slash_open`,
   `chooser_open`, `context_menu_open`, `renaming`, `model`, `variant`), and
   conditional `ai_ghost` fields (`visible`, `text`, `cursor`);

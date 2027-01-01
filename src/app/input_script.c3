@@ -34,7 +34,11 @@ fn InputScriptParseResult input_script_parse(Allocator allocator, String source)
 			}
 			else if (command.compare_to("mouse") == 0)
 			{
-				error = input_script_parse_mouse(&script, line, &pos, line_number);
+				error = input_script_parse_mouse(allocator, &script, line, &pos, line_number);
+			}
+			else if (command.compare_to("clipboard") == 0)
+			{
+				error = input_script_parse_clipboard(allocator, &script, line, &pos, line_number);
 			}
 			else if (command.compare_to("wheel") == 0)
 			{

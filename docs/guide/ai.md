@@ -226,8 +226,9 @@ keeping panel focus).
 
 Menus and popups are modal while open (click outside or Esc closes them without
 affecting unrelated panel state); closing/hiding the panel clears them. Clipboard
-operations use the system clipboard when a window is available and the shared
-bounded clipboard fallback in headless/test runs.
+operations use the shared input clipboard: the host clipboard is authoritative
+in a real window, deterministic scripts/visual captures use the clipboard mock,
+and windowless tests use the bounded in-memory fallback.
 
 ## Sessions, threads, and selectors
 
@@ -684,7 +685,7 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 ghost text, streaming chat, a permission card, multi-file diff preview, slash
 autocomplete, panel context menus, the focus-mode panel inset, the searchable
 model chooser, rich Markdown/ANSI code/diff transcript formatting, and selected
-transcript text (73 total visual states, including the update notice,
+transcript text (80 total visual states, including #679 interaction states, the update notice,
 `ai-resume-chooser`, `ai-transcript-selection`, and
 `ai-transcript-selection-light`). Rich bold spans use the
 bundled JetBrains Mono Bold face instead of a drawn offset copy. The

@@ -3,6 +3,7 @@ module yun::problems;
 import raylib6::rl;
 import std::math;
 import yun::commands;
+import yun::input;
 import yun::keymap;
 
 fn int Problems.update(&self, keymap::Keymap* keymap, double now)
@@ -73,12 +74,12 @@ fn int Problems.update(&self, keymap::Keymap* keymap, double now)
 	}
 
 	Rect panel      = self.panel_rect();
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	bool inside     = mouse[0] >= panel.x && mouse[0] <= panel.x + panel.width && mouse[1] >= panel.y
 		&& mouse[1] <= panel.y + panel.height;
 	if (!inside)
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
 			self.open = false;
 			self.hold.stop();
@@ -89,7 +90,7 @@ fn int Problems.update(&self, keymap::Keymap* keymap, double now)
 	if (row >= 0 && !self.rows[row].header)
 	{
 		self.selected = row;
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
 			self.hold.stop();
 			int entry = self.rows[row].entry;

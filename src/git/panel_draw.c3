@@ -3,6 +3,7 @@ module yun::git;
 import raylib6::rl;
 import std::math;
 import yun::canvas;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -73,8 +74,8 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 	{
 		ui::ScrollList list_scroll = self.list_scroll(canvas);
 		int last                   = math::min(self.scroll + list_scroll.visible_rows(), (int)self.rows.len());
-		RLVector2 mouse            = rl::get_mouse_position();
-		bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+		RLVector2 mouse            = input::mouse_position();
+		bool mouse_down            = input::mouse_button_down(rl::RLMouseButton.LEFT);
 		ui::ListRowStyle row_style = ui::list_row_style();
 		for (int i = self.scroll; i < last; i++)
 		{

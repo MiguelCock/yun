@@ -77,6 +77,13 @@
     { "name": "update-notice", "index": 69, "image": "update-notice.png", "snapshot": "snapshots/update-notice.json" },
     { "name": "ai-resume-chooser", "index": 70, "image": "ai-resume-chooser.png", "snapshot": "snapshots/ai-resume-chooser.json" },
     { "name": "ai-transcript-selection", "index": 71, "image": "ai-transcript-selection.png", "snapshot": "snapshots/ai-transcript-selection.json" },
-    { "name": "ai-transcript-selection-light", "index": 72, "image": "ai-transcript-selection-light.png", "snapshot": "snapshots/ai-transcript-selection-light.json" }
+    { "name": "interaction-menu", "index": 72, "image": "interaction-menu.png", "snapshot": "snapshots/interaction-menu.json" },
+    { "name": "interaction-menu-light", "index": 73, "image": "interaction-menu-light.png", "snapshot": "snapshots/interaction-menu-light.json" },
+    { "name": "interaction-palette-disabled", "index": 74, "image": "interaction-palette-disabled.png", "snapshot": "snapshots/interaction-palette-disabled.json" },
+    { "name": "interaction-palette-empty", "index": 75, "image": "interaction-palette-empty.png", "snapshot": "snapshots/interaction-palette-empty.json" },
+    { "name": "interaction-scale-125", "index": 76, "image": "interaction-scale-125.png", "snapshot": "snapshots/interaction-scale-125.json" },
+    { "name": "interaction-hover", "index": 77, "image": "interaction-hover.png", "snapshot": "snapshots/interaction-hover.json" },
+    { "name": "interaction-drag", "index": 78, "image": "interaction-drag.png", "snapshot": "snapshots/interaction-drag.json" },
+    { "name": "ai-transcript-selection-light", "index": 79, "image": "ai-transcript-selection-light.png", "snapshot": "snapshots/ai-transcript-selection-light.json" }
   ]
 }

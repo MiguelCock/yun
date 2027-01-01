@@ -65,6 +65,7 @@ fn void interaction_consume_pointer()
 {
 	g_interaction.pointer_consumed = true;
 	g_interaction.consumed_order = interaction_layer_order();
+	g_interaction.frame_pointer_consumed = true;
 }
 
 fn void interaction_push_layer(WidgetId id, int order)
@@ -75,6 +76,11 @@ fn void interaction_push_layer(WidgetId id, int order)
 		.order = order,
 	};
 	g_interaction.layer_count++;
+	if (g_interaction.layer_count > g_interaction.frame_layer_depth)
+	{
+		g_interaction.frame_layer_depth = g_interaction.layer_count;
+		g_interaction.frame_layer_id = id;
+	}
 }
 
 fn void interaction_pop_layer()
@@ -98,6 +104,11 @@ fn void interaction_push_clip(Rect rect)
 	}
 	g_interaction.clips[g_interaction.clip_count] = clip;
 	g_interaction.clip_count++;
+	if (g_interaction.clip_count > g_interaction.frame_clip_depth)
+	{
+		g_interaction.frame_clip_depth = g_interaction.clip_count;
+		g_interaction.frame_clip = clip;
+	}
 }
 
 fn void interaction_pop_clip()
@@ -136,8 +147,21 @@ fn bool interaction_hover(WidgetId id, Rect bounds)
 	if (id == 0) return false;
 	if (g_interaction.captured != 0 && g_interaction.captured != id) return false;
 	if (!interaction_pointer_in(bounds)) return false;
-	if (g_interaction.hovered != 0 && g_interaction.hovered != id) return false;
+	int order = interaction_layer_order();
+	if (g_interaction.hovered == 0)
+	{
+		g_interaction.hovered = id;
+		g_interaction.hovered_order = order;
+		return true;
+	}
+	if (g_interaction.hovered == id)
+	{
+		if (order > g_interaction.hovered_order) g_interaction.hovered_order = order;
+		return true;
+	}
+	if (order <= g_interaction.hovered_order) return false;
 	g_interaction.hovered = id;
+	g_interaction.hovered_order = order;
 	return true;
 }
 
@@ -177,13 +201,25 @@ fn bool interaction_press(WidgetId id, Rect bounds, rl::RLMouseButton button = r
 		g_interaction.press_origin = id;
 		g_interaction.press_button = index;
 	}
-	g_interaction.hovered = id;
+	int order = interaction_layer_order();
+	if (g_interaction.hovered == 0 || g_interaction.hovered == id || order >= g_interaction.hovered_order)
+	{
+		g_interaction.hovered = id;
+		g_interaction.hovered_order = order;
+	}
 	return true;
 }
 
 fn WidgetId interaction_press_origin()
 {
 	return g_interaction.press_origin;
+}
+
+fn bool interaction_is_pressed(WidgetId id)
+{
+	if (id == 0 || g_interaction.press_origin != id) return false;
+	int index = g_interaction.press_button;
+	return index >= 0 && index < INTERACTION_BUTTON_COUNT && g_interaction.input.down[index];
 }
 
 fn WidgetId interaction_click_target()

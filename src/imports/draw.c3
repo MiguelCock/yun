@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::core::mem::alloc;
 import std::math;
 import yun::card;
+import yun::input;
 import yun::language;
 import yun::hover;
 import yun::project;
@@ -397,6 +398,6 @@ fn void ImportIndex.draw_tooltip(&self, project::Project* project, RLFont font)
 				group
 			);
 		}
-		hover::draw_hover(markdown, rl::get_mouse_position(), font);
+		hover::draw_hover(markdown, input::mouse_position(), font);
 	};
 }

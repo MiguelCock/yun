@@ -380,11 +380,34 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 	return true;
 }
 
+fn ui::WidgetId ai_panel_close_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 7601);
+}
+
+fn void ai_panel_clear_interaction_targets()
+{
+	ui::interaction_unregister_target_prefix("ai.");
+}
+
+fn void ai_panel_sync_interaction_targets(App* app)
+{
+	ai_panel_clear_interaction_targets();
+	if (!app || !app.ai_panel || !app.ai_panel.visible) return;
+	AiPanelLayout layout = ai_panel_layout(app);
+	if (layout.panel.width <= 1.0f || layout.panel.height <= 1.0f) return;
+	ui::interaction_push_layer(ai_panel_close_widget(), (int)ui::InteractionLayer.DOCK);
+	defer ui::interaction_pop_layer();
+	ui::interaction_register_target(ai_panel_close_widget(), "ai.close", layout.close_button);
+	(void)ui::interaction_hover(ai_panel_close_widget(), layout.close_button);
+}
+
 fn void ai_panel_update_dock(App* app, double now)
 {
 	if (!app || !app.ai_panel) return;
 	ai::AiPanel* panel = app.ai_panel;
 	panel.consumed = false;
+	ai_panel_sync_interaction_targets(app);
 	if (!panel.visible) return;
 	RLVector2 mouse = input::mouse_position();
 	if (!ai_panel_contains_screen(app, mouse)) return;
@@ -424,7 +447,12 @@ fn void ai_panel_update_focused(App* app, double now)
 	if (!app || !app.ai_panel) return;
 	ai::AiPanel* panel = app.ai_panel;
 	panel.consumed = false;
-	if (!panel.visible || !panel.focused) return;
+	if (!panel.visible || !panel.focused)
+	{
+		ai_panel_clear_interaction_targets();
+		return;
+	}
+	ai_panel_sync_interaction_targets(app);
 	if (ai_panel_handle_mouse(app, now)) panel.consumed = true;
 	if (!panel.visible || !panel.focused) return;
 	if (ai_panel_handle_keyboard(app, now)) panel.consumed = true;

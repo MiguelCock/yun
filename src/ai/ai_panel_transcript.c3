@@ -2,6 +2,7 @@ module yun::ai;
 
 import std::collections::list;
 import std::core::dstring;
+import yun::input;
 
 fn void AiPanel.clear_transcript_selection(&self)
 {
@@ -50,7 +51,11 @@ fn String ai_panel_bounded_copy(Allocator allocator, String text, usz max_bytes)
 fn void AiPanel.clipboard_set(&self, String text)
 {
 	ai_str_clear(&self.clipboard, self.allocator);
-	if (text.len > 0) self.clipboard = ai_panel_bounded_copy(self.allocator, text, 256 * 1024);
+	if (text.len > 0)
+	{
+		self.clipboard = ai_panel_bounded_copy(self.allocator, text, 256 * 1024);
+		input::clipboard_set(self.clipboard);
+	}
 }
 
 fn String AiPanel.transcript_copy_text(&self, Allocator allocator, bool last_message_only)

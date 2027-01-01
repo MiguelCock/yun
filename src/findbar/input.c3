@@ -122,8 +122,8 @@ fn int FindBar.update(
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip) (void)self.paste_text(clip.str_view());
+		String clip = input::clipboard_view();
+		if (clip.len > 0) (void)self.paste_text(clip);
 		while (input::char_pressed() != 0)
 		{
 		}

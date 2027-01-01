@@ -5,6 +5,7 @@ import std::math;
 import yun::commands;
 import yun::icons;
 import yun::imports;
+import yun::input;
 import yun::skin;
 import yun::style;
 import yun::theme;
@@ -239,8 +240,8 @@ fn void TopBar.draw(
 		float zoom_size = status_text_size(g_position);
 		self.zoom_label_width = ui::measure_text(font, string::format(tmem, "%d%%", (int)(zoom * 100.0f)), zoom_size);
 	};
-	RLVector2 mouse       = rl::get_mouse_position();
-	bool mouse_down       = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse       = input::mouse_position();
+	bool mouse_down       = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::ButtonStyle style = topbar_button_style();
 	self.update_expansion(mouse, focused);
 	for (usz i = 0; i < commands::bar_command_count(); i++)

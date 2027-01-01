@@ -13,6 +13,8 @@ fn bool input_script_assert_state(Allocator allocator, VisualSnapshot* snap, Inp
 	if (matched) return ok;
 	ok = input_script_assert_state_ai_ghost(allocator, snap, cmd, error, &matched);
 	if (matched) return ok;
+	ok = input_script_assert_state_interaction(allocator, snap, cmd, error, &matched);
+	if (matched) return ok;
 	if (input_script_equals_ci(cmd.name, "zoom"))
 	{
 		float expected = 0.0f;
