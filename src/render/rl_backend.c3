@@ -103,6 +103,7 @@ fn void render_rl_apply_clip(RenderRlState* state)
 
 fn void render_rl_draw_rounded_rect(Rect rect, float radius, int segments, RenderColor color)
 {
+	if (rect.width <= 0.0f || rect.height <= 0.0f) return;
 	float roundness = render_rl_roundness(rect, radius);
 	if (roundness <= 0.0f)
 	{
@@ -114,7 +115,7 @@ fn void render_rl_draw_rounded_rect(Rect rect, float radius, int segments, Rende
 
 fn void render_rl_draw_rect_lines(Rect rect, float radius, float thickness, int segments, RenderColor color)
 {
-	if (thickness <= 0.0f) return;
+	if (rect.width <= 0.0f || rect.height <= 0.0f || thickness <= 0.0f) return;
 	float roundness = render_rl_roundness(rect, radius);
 	if (roundness <= 0.0f)
 	{
@@ -197,7 +198,10 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 		switch (command.kind)
 		{
 			case RenderDrawCommandKind.RECT:
-				rl::draw_rectangle_rec(command.rect, color);
+				if (command.rect.width > 0.0f && command.rect.height > 0.0f)
+				{
+					rl::draw_rectangle_rec(command.rect, color);
+				}
 			case RenderDrawCommandKind.ROUNDED_RECT:
 				render_rl_draw_rounded_rect(command.rect, command.radius, command.segments, color);
 			case RenderDrawCommandKind.RECT_LINES:

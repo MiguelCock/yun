@@ -119,3 +119,55 @@ fn RenderTexture create_two_tone_texture(int width, int height, RenderColor left
 	}
 	return texture;
 }
+
+fn RenderTexture create_vertical_two_tone_texture(
+	int width,
+	int height,
+	RenderColor top,
+	RenderColor bottom,
+	RenderError* error
+)
+{
+	RenderTexture texture = render::render_texture_create(
+		{
+			.width = width,
+			.height = height,
+			.format = render::RenderPixelFormat.RGBA8,
+			.filter_linear = false,
+			.clamp_to_edge = true,
+			.mip_levels = 1,
+		},
+		error
+	);
+	if (texture == 0) return 0;
+	usz bytes     = (usz)width * (usz)height * 4;
+	char[] pixels = alloc::alloc_array(mem, char, (sz)bytes);
+	defer alloc::free(mem, pixels.ptr);
+	int split = height / 2;
+	for (int y = 0; y < height; y++)
+	{
+		for (int x = 0; x < width; x++)
+		{
+			usz offset    = ((usz)y * (usz)width + (usz)x) * 4;
+			RenderColor c = y < split ? top : bottom;
+			pixels[offset] = c[0];
+			pixels[offset + 1] = c[1];
+			pixels[offset + 2] = c[2];
+			pixels[offset + 3] = c[3];
+		}
+	}
+	render::RenderTextureUpload upload = {
+		.x = 0,
+		.y = 0,
+		.width = width,
+		.height = height,
+		.pixels = pixels.ptr,
+		.row_stride = (usz)width * 4,
+	};
+	if (!render::render_texture_upload(texture, upload, error))
+	{
+		(void)render::render_texture_destroy(texture);
+		return 0;
+	}
+	return texture;
+}

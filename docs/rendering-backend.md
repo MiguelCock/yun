@@ -1130,10 +1130,15 @@ top-bar baseline remains active):
   `draw_triangle`, `draw_texture_pro`, immediate default-white-texture
   `RL_QUADS` batches for `QUADS`/gradients); rounded rects receive the command's
   raw `segments` value so `0`/`<4` uses raylib's adaptive corner segmentation.
-  Exact parity with direct raylib rendering is covered by full-scene
-  target-readback comparison tests, including rotation, non-uniform scale,
-  nested transforms, mirrored shapes, negative-source texture flips, adaptive
-  segments, and text/material opacity/alpha. The transform stack uses
+  A full-scene target-readback comparison test checks parity with direct raylib
+  rendering for the standard untransformed primitive scene (rects, rounded
+  fills/outlines, thick lines/hairlines, circles/sectors/rings, triangles,
+  gradients, quads, a texture source region, a rotated texture, opacity, and
+  scissor clipping). Additional hardcoded-pixel readback tests cover draw-list
+  and camera transforms (translation/scale, rotation, non-uniform/nested),
+  mirrored shapes and mirrored `TRIANGLE` culling, negative source width/height
+  texture flips, adaptive rounded-rect segments, negative rect dimensions
+  staying clear, and text/material opacity/alpha. The transform stack uses
   `rlPushMatrix`/`rlMultMatrixf` with raylib's flat `MatrixToFloat` field order
   (`m0..m15`, column-major for `rlMultMatrixf`) and is released on submit
   failure/end frame; backface culling is disabled for the backend's submission
@@ -1173,16 +1178,20 @@ top-bar baseline remains active):
 - **Smokes/tests:** `--render-smoke=offscreen` adds offscreen primitive-family
   pixel checks (`smoke_primitives.c3`) in addition to material checks;
   `--render-smoke=opengl` adds OpenGL compatibility primitive readback checks;
-  `--render-smoke=vulkan` draws primitive shapes (including triangle-based,
-  hairline, circle-lines, rounded-outline LINES topology) in the windowed
-  scene and pixel-checks them to exercise the swapchain line pipeline. Coverage lives in
+  `--render-smoke=vulkan` adds a hairline and circle-lines (`LINES` topology) to
+  the windowed scene and pixel-checks those line primitives to exercise the
+  swapchain line pipeline (the windowed scene also draws its existing
+  circle/triangle shapes, line/rect outlines, text, and material; other
+  primitive-family pixel checks live in the offscreen and OpenGL smokes).
+  Coverage lives in
   `test/render_primitives_test.c3`, `test/render_primitives_geometry_test.c3`,
   `test/render_primitives_geometry_extra_test.c3`,
   `test/render_primitives_vulkan_test.c3`,
   `test/render_primitives_vulkan_extra_test.c3`,
   `test/render_primitives_opengl_test.c3`,
   `test/render_primitives_opengl_extra_test.c3`,
-  `test/render_primitives_validation_test.c3`, and the shared helper
+  `test/render_primitives_validation_test.c3`,
+  `test/render_primitives_parity_extra_test.c3`, and the shared helper
   `test/render_primitives_helpers.c3`; Vulkan tests skip explicitly with
   `[SKIP]` without a driver (including `VK_ICD_FILENAMES=/nonexistent`), and
   OpenGL tests skip explicitly without a display/context.

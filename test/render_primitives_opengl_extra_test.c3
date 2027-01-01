@@ -316,6 +316,36 @@ fn void test_render_primitives_opengl_adaptive_segments_texture_flip_text_materi
 		2.0f,
 		{ (char)255, (char)255, (char)255, (char)255 }
 	);
+	render_draw_list_rect(
+		&list,
+		{ .x = 112.0f, .y = 40.0f, .width = -12.0f, .height = 8.0f },
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
+	render_draw_list_rect(
+		&list,
+		{ .x = 112.0f, .y = 52.0f, .width = 12.0f, .height = -8.0f },
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
+	render_draw_list_rounded_rect_ex(
+		&list,
+		{ .x = 112.0f, .y = 40.0f, .width = -12.0f, .height = 8.0f },
+		3.0f,
+		4,
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
+	render_draw_list_rect_lines(
+		&list,
+		{ .x = 112.0f, .y = 40.0f, .width = -12.0f, .height = 8.0f },
+		2.0f,
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
+	render_draw_list_rounded_rect_lines(
+		&list,
+		{ .x = 112.0f, .y = 52.0f, .width = -12.0f, .height = 8.0f },
+		3.0f,
+		2.0f,
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
 	render_draw_list_set_opacity(&list, 0.5f);
 	assert(render_draw_text(
 		&list,
@@ -342,6 +372,17 @@ fn void test_render_primitives_opengl_adaptive_segments_texture_flip_text_materi
 	assert(render_target_readback(target, RenderPixelFormat.RGBA8, mem, &pixels, &error));
 	defer alloc::free(mem, pixels.ptr);
 	assert(pixels.len == 128 * 96 * 4);
+	assert(render_primitives_helpers::count_pixels_matching(
+		pixels,
+		128,
+		96,
+		96,
+		24,
+		128,
+		60,
+		{ (char)0, (char)0, (char)0, (char)255 },
+		0
+	) == 32 * 36);
 	RenderColor red  = { (char)255, (char)0, (char)0, (char)255 };
 	RenderColor blue = { (char)0, (char)0, (char)255, (char)255 };
 	int red0         = render_primitives_helpers::count_pixels_matching(pixels, 128, 96, 4, 4, 28, 20, red, 2);
