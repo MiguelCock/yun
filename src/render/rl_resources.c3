@@ -54,13 +54,26 @@ struct RenderRlTargetSlot
 	ulong frames;
 }
 
+struct RenderRlMaterialSlot
+{
+	uint generation;
+	bool in_use;
+	RenderMaterialKind kind;
+	RenderMaterialParams params;
+}
+
 struct RenderRlResources
 {
 	RenderRlTextureSlot[RENDER_RL_MAX_TEXTURES] textures;
 	RenderRlBufferSlot[RENDER_RL_MAX_BUFFERS] buffers;
 	RenderRlSamplerSlot[RENDER_RL_MAX_SAMPLERS] samplers;
 	RenderRlTargetSlot[RENDER_RL_MAX_TARGETS] targets;
+	RenderRlMaterialSlot[RENDER_MAX_MATERIALS] materials;
 	ulong uploads;
+	ulong material_created;
+	ulong material_destroyed;
+	ulong material_updates;
+	ulong material_draws;
 }
 
 fn bool render_rl_window_ready(RenderError* error)

@@ -48,6 +48,14 @@ struct VulkanBufferSlot
 	ulong writes;
 }
 
+struct VulkanMaterialSlot
+{
+	uint generation;
+	bool in_use;
+	RenderMaterialKind kind;
+	RenderMaterialParams params;
+}
+
 struct VulkanTargetSlot
 {
 	uint generation;
@@ -67,6 +75,8 @@ struct VulkanTargetSlot
 	VkPipeline pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
+	VkPipeline material_rounded_pipeline;
+	VkPipeline material_inner_shadow_pipeline;
 	VkImageLayout layout;
 	ulong frames;
 }
@@ -77,10 +87,15 @@ struct VulkanResources
 	VulkanSamplerSlot[VULKAN_MAX_SAMPLERS] samplers;
 	VulkanBufferSlot[VULKAN_MAX_BUFFERS] buffers;
 	VulkanTargetSlot[VULKAN_MAX_RENDER_TARGETS] targets;
+	VulkanMaterialSlot[RENDER_MAX_MATERIALS] materials;
 	ulong uploads;
 	ulong texture_readbacks;
 	ulong buffer_writes;
 	ulong target_readbacks;
+	ulong material_created;
+	ulong material_destroyed;
+	ulong material_updates;
+	ulong material_draws;
 }
 
 fn bool render_vulkan_lookup_texture(VulkanResources* resources, RenderTexture handle, uint* out_index)

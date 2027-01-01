@@ -7,12 +7,14 @@ const int RENDER_COMPAT_ROUNDED_SEGMENTS = 4;
 
 struct RenderRlState
 {
-	Rect[RENDER_MAX_CLIPS] clips;
-	int clip_count;
+	RenderClipStack clip_stack;
+	int target_width;
+	int target_height;
 	bool in_frame;
 	bool in_texture_mode;
 	RenderTarget active_target;
 	RenderRlResources resources;
+	RenderRlMaterials materials;
 }
 
 RenderRlState g_rl;
@@ -40,6 +42,7 @@ fn bool render_rl_init_windowed(void* ctx, void* window, RenderError* error)
 fn void render_rl_shutdown(void* ctx)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
+	render_rl_materials_cleanup(state);
 	render_rl_resources_cleanup(&state.resources);
 	*state = { };
 }
@@ -51,7 +54,8 @@ fn RenderDeviceInfo render_rl_device_info(void* ctx)
 	uint mask            = ready
 		? (RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
 			| RENDER_CAPABILITY_SAMPLERS
-			| RENDER_CAPABILITY_INSTANCED_TEXT)
+			| RENDER_CAPABILITY_INSTANCED_TEXT
+			| RENDER_CAPABILITY_MATERIALS)
 		: 0;
 	return {
 		.kind = RenderBackendKind.OPENGL,
@@ -75,31 +79,25 @@ fn float render_rl_roundness(Rect rect, float radius)
 	return math::clamp(radius / max, 0.0f, 1.0f);
 }
 
-fn void render_rl_push_clip(RenderRlState* state, Rect clip)
+fn bool render_rl_clip_scissor(RenderRlState* state, Rect clip, RenderClipScissor* out)
 {
-	if (state.clip_count >= RENDER_MAX_CLIPS) return;
-	state.clips[state.clip_count] = clip;
-	state.clip_count++;
-	float width  = math::max(clip.width, 0.0f);
-	float height = math::max(clip.height, 0.0f);
-	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)width, (int)height);
+	int width  = state.target_width > 0 ? state.target_width : (1 << 20);
+	int height = state.target_height > 0 ? state.target_height : (1 << 20);
+	return render_clip_to_scissor(clip, width, height, out);
 }
 
-fn void render_rl_pop_clip(RenderRlState* state)
+fn void render_rl_apply_clip(RenderRlState* state)
 {
-	if (state.clip_count <= 0) return;
-	state.clip_count--;
-	if (state.clip_count > 0)
-	{
-		Rect clip    = state.clips[state.clip_count - 1];
-		float width  = math::max(clip.width, 0.0f);
-		float height = math::max(clip.height, 0.0f);
-		rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)width, (int)height);
-	}
-	else
+	if (render_clip_stack_depth(&state.clip_stack) <= 0)
 	{
 		rl::end_scissor_mode();
+		return;
 	}
+	if (render_clip_stack_empty(&state.clip_stack)) return;
+	RenderClipScissor scissor;
+	Rect clip = render_clip_stack_current(&state.clip_stack);
+	if (!render_rl_clip_scissor(state, clip, &scissor)) return;
+	rl::begin_scissor_mode(scissor.x, scissor.y, scissor.width, scissor.height);
 }
 
 fn void render_rl_draw_rounded_rect(Rect rect, float radius, RenderColor color)
@@ -129,7 +127,9 @@ fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
-	state.clip_count = 0;
+	render_clip_stack_reset(&state.clip_stack);
+	state.target_width = rl::is_window_ready() ? rl::get_screen_width() : 0;
+	state.target_height = rl::is_window_ready() ? rl::get_screen_height() : 0;
 	state.in_frame = true;
 	state.active_target = 0;
 	state.in_texture_mode = false;
@@ -143,9 +143,25 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	render_error_clear(error);
 	if (!render_rl_validate_draw_textures(state, list, error)) return false;
 	if (!render_rl_validate_text(state, list, error)) return false;
+	if (!render_rl_validate_materials(state, list, error)) return false;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
+		if (command.kind == RenderDrawCommandKind.CLIP_PUSH)
+		{
+			(void)render_clip_stack_push(&state.clip_stack, command.rect);
+			render_rl_apply_clip(state);
+			continue;
+		}
+		if (command.kind == RenderDrawCommandKind.CLIP_POP)
+		{
+			(void)render_clip_stack_pop(&state.clip_stack);
+			render_rl_apply_clip(state);
+			continue;
+		}
+		if (render_clip_stack_empty(&state.clip_stack)) continue;
+		RenderClipScissor scissor;
+		if (!render_rl_clip_scissor(state, render_clip_stack_current(&state.clip_stack), &scissor)) continue;
 		switch (command.kind)
 		{
 			case RenderDrawCommandKind.RECT:
@@ -157,13 +173,14 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 			case RenderDrawCommandKind.LINE:
 				rl::draw_line_ex(command.a, command.b, command.thickness, command.color);
 			case RenderDrawCommandKind.CLIP_PUSH:
-				render_rl_push_clip(state, command.rect);
 			case RenderDrawCommandKind.CLIP_POP:
-				render_rl_pop_clip(state);
+				break;
 			case RenderDrawCommandKind.TEXTURE:
 				if (!render_rl_draw_texture(state, command, error)) return false;
 			case RenderDrawCommandKind.TEXT:
 				if (!render_rl_draw_text(state, list, command, error)) return false;
+			case RenderDrawCommandKind.MATERIAL:
+				if (!render_rl_draw_material(state, command, error)) return false;
 		}
 	}
 	return true;
@@ -173,8 +190,8 @@ fn bool render_rl_end_frame(void* ctx, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
-	if (state.clip_count > 0) rl::end_scissor_mode();
-	state.clip_count = 0;
+	if (render_clip_stack_depth(&state.clip_stack) > 0) rl::end_scissor_mode();
+	render_clip_stack_reset(&state.clip_stack);
 	render_rl_finish_target_frame(state);
 	state.in_frame = false;
 	return true;
@@ -264,5 +281,11 @@ fn RenderBackendTable render_rl_backend_table()
 		.target_reconfigure = &render_rl_target_reconfigure,
 		.target_resize = &render_rl_target_resize,
 		.target_readback = &render_rl_target_readback,
+		.material_create = &render_rl_material_create,
+		.material_destroy = &render_rl_material_destroy,
+		.material_set_params = &render_rl_material_set_params,
+		.material_get_params = &render_rl_material_get_params,
+		.material_info = &render_rl_material_info,
+		.material_diagnostics = &render_rl_material_diagnostics,
 	};
 }

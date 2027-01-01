@@ -74,6 +74,11 @@ fn int render_smoke_offscreen_main()
 		io::printn("render smoke: error: readback pixel check failed");
 		return 1;
 	}
+	if (!render_smoke_vulkan_material_checks(&error))
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
 	RenderDeviceInfo info = render_device_info();
 	io::printfn(
 		"render smoke: backend=%s offscreen=%dx%d software=%s pixels=ok",

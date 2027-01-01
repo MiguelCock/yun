@@ -307,6 +307,7 @@ fn int render_smoke_opengl_main()
 		return 1;
 	}
 	if (!render_smoke_opengl_text_checks(&error)) return 1;
+	if (!render_smoke_opengl_material_checks(&error)) return 1;
 	if (!render_texture_destroy(texture))
 	{
 		io::printn("render smoke: error: OpenGL texture destroy failed");

@@ -59,6 +59,12 @@ struct RenderBackendTable
 	RenderBackendTargetReconfigureFn target_reconfigure;
 	RenderBackendTargetResizeFn target_resize;
 	RenderBackendTargetReadbackFn target_readback;
+	RenderBackendMaterialCreateFn material_create;
+	RenderBackendMaterialDestroyFn material_destroy;
+	RenderBackendMaterialSetParamsFn material_set_params;
+	RenderBackendMaterialGetParamsFn material_get_params;
+	RenderBackendMaterialInfoFn material_info;
+	RenderBackendMaterialDiagnosticsFn material_diagnostics;
 }
 
 struct RenderState
@@ -361,7 +367,7 @@ fn bool render_submit_draw_list(RenderDrawList* list, RenderError* error)
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list is still recording");
 		return false;
 	}
-	if (list.clip_count != 0)
+	if (render_clip_stack_depth(&list.clip_stack) != 0)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced clips");
 		return false;
@@ -380,6 +386,27 @@ fn bool render_submit_draw_list(RenderDrawList* list, RenderError* error)
 				"invalid, stale, or foreign texture handle in draw list"
 			);
 			return false;
+		}
+		if (command.kind == RenderDrawCommandKind.MATERIAL)
+		{
+			if (!render_resource_handle_valid(command.material, RENDER_HANDLE_KIND_MATERIAL))
+			{
+				render_error_set(
+					error,
+					RenderErrorKind.INVALID_HANDLE,
+					"invalid, stale, or foreign material handle in draw list"
+				);
+				return false;
+			}
+			if (command.texture != 0 && !render_resource_handle_valid(command.texture, RENDER_HANDLE_KIND_TEXTURE))
+			{
+				render_error_set(
+					error,
+					RenderErrorKind.INVALID_HANDLE,
+					"invalid, stale, or foreign texture handle in material draw"
+				);
+				return false;
+			}
 		}
 	}
 	if (!render_text_validate_draw_list(list, error)) return false;

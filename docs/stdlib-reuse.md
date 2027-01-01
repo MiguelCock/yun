@@ -32,8 +32,9 @@ Before adding a helper or parallel abstraction, check the standard library:
   helpers for the isolated Vulkan windowed smoke, #690 landed backend-neutral
   resources/textures/render targets and the image/GIF upload seam, and #691
   landed backend-neutral font atlases/text draw commands using the CPU raylib
-  rasterizer behind the `yun::render` text layer; full input/DPI adoption and
-  remaining material/UI migration slices remain planned); see
+  rasterizer behind the `yun::render` text layer; #692 landed the shared clip
+  stack and built-in rounded-clip/inner-shadow materials, while full input/DPI
+  adoption and UI migration slices remain planned); see
   [rendering backend decision](rendering-backend.md).
 - `lib/vulkan.c3l` (vendored from `c3lang/vendor`, pinned in `UPSTREAM.md`):
   Vulkan types, structs, constants, and API declarations used by `yun::render`;
@@ -70,6 +71,13 @@ Before adding a helper or parallel abstraction, check the standard library:
   geometry and `std::math` trig; only `text_raster.c3` imports raylib for CPU
   glyph rasterization and `rl_text.c3` maps quads via raylib texture APIs at
   the compatibility adapter boundary.
+- #692 render clip and materials (`src/render/clip.c3`, `material.c3`, adapter
+  slices) use `std::math::geometry::Rect`, `Vec2`/`Vec4`, `Vec2.rotate`, and
+  scalar math helpers for shared clip intersection/empty fallback, camera/world
+  transforms, DPI scaling, material effective rects/colors, and diagnostics;
+  shader sources stay checked-in GLSL/SPIR-V rather than duplicating GLSL
+  strings in C3 (the compatibility GLSL is embedded by
+  `scripts/build-render-shaders.sh`).
 
 ## Intentionally custom / follow-ups
 
@@ -92,8 +100,9 @@ Before adding a helper or parallel abstraction, check the standard library:
 - `std::gfx` is not a 2D renderer (`GfxSurface` is a blit surface); keep
   renderer resources/batches/text/materials/render targets in `yun::render`
   (#684 landed the core boundary, #690 landed resources/textures/render
-  targets, and #691 landed fonts/glyph atlases/text draw commands; default
-  material/batch slices remain planned). The #691 text layer intentionally
+  targets, #691 landed fonts/glyph atlases/text draw commands, and #692 landed
+  the shared clip stack and built-in materials; batch/UI migration slices
+  remain planned). The #691 text layer intentionally
   isolates the raylib `LoadFontData` CPU rasterizer behind `text_raster.c3`
   while keeping its public API and adapters backend-neutral.
 - `yun::image::PreparedFrame` intentionally retains an `RLImage` backing field

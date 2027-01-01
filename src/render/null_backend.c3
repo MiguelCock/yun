@@ -18,6 +18,8 @@ struct RenderNullState
 	int target_height;
 	ulong text_commands;
 	ulong text_glyphs_submitted;
+	RenderClipDiagnostics clip_diagnostics;
+	RenderClipStack clip_stack;
 }
 
 RenderNullState g_null;
@@ -55,7 +57,8 @@ fn RenderDeviceInfo render_null_device_info(void* ctx)
 	RenderNullState* state = (RenderNullState*)ctx;
 	uint mask              = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
 		| RENDER_CAPABILITY_SAMPLERS
-		| RENDER_CAPABILITY_INSTANCED_TEXT;
+		| RENDER_CAPABILITY_INSTANCED_TEXT
+		| RENDER_CAPABILITY_MATERIALS;
 	if (state != null && state.windowed) mask |= RENDER_CAPABILITY_PRESENTATION;
 	return {
 		.kind = RenderBackendKind.NULL_TEST,
@@ -91,17 +94,70 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
-		if (command.kind != RenderDrawCommandKind.TEXTURE) continue;
-		uint index;
-		if (!render_null_lookup_texture(&state.resources, command.texture, &index))
+		if (command.kind == RenderDrawCommandKind.TEXTURE)
 		{
-			render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in draw list");
-			return false;
+			uint index;
+			if (!render_null_lookup_texture(&state.resources, command.texture, &index))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in draw list");
+				return false;
+			}
+			if ((state.resources.textures[index].usage & RENDER_TEXTURE_USAGE_SAMPLED) == 0)
+			{
+				render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture was not created for sampling");
+				return false;
+			}
 		}
-		if ((state.resources.textures[index].usage & RENDER_TEXTURE_USAGE_SAMPLED) == 0)
+		else if (command.kind == RenderDrawCommandKind.MATERIAL)
 		{
-			render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture was not created for sampling");
-			return false;
+			uint material_index;
+			if (!render_null_lookup_material(&state.resources, command.material, &material_index))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid material handle in draw list");
+				return false;
+			}
+			RenderNullMaterialSlot slot = state.resources.materials[material_index];
+			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
+			{
+				if (command.texture == 0)
+				{
+					render_error_set(
+						error,
+						RenderErrorKind.INVALID_ARGUMENT,
+						"rounded surface clip material requires a texture"
+					);
+					return false;
+				}
+				uint texture_index;
+				if (!render_null_lookup_texture(&state.resources, command.texture, &texture_index))
+				{
+					render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in material draw");
+					return false;
+				}
+				if ((state.resources.textures[texture_index].usage & RENDER_TEXTURE_USAGE_SAMPLED) == 0)
+				{
+					render_error_set(
+						error,
+						RenderErrorKind.UNSUPPORTED,
+						"material texture was not created for sampling"
+					);
+					return false;
+				}
+				if (state.resources.textures[texture_index].uploads == 0)
+				{
+					render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "material texture has no uploaded data");
+					return false;
+				}
+			}
+			else if (command.texture != 0)
+			{
+				render_error_set(
+					error,
+					RenderErrorKind.INVALID_ARGUMENT,
+					"inner shadow material does not take a texture"
+				);
+				return false;
+			}
 		}
 	}
 	if (!render_null_validate_text(state, list, error)) return false;
@@ -110,6 +166,8 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	{
 		state.text_glyphs.push(list.text_glyphs.get(i));
 	}
+	render_clip_diagnostics_fill(&list.clip_stack, &list.clip_diagnostics, &state.clip_diagnostics);
+	render_clip_stack_reset(&state.clip_stack);
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
@@ -118,6 +176,10 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 			command.text_start += glyph_base;
 			state.text_commands++;
 			state.text_glyphs_submitted += (ulong)command.text_count;
+		}
+		else if (command.kind == RenderDrawCommandKind.MATERIAL)
+		{
+			state.resources.material_draws++;
 		}
 		state.commands.push(command);
 	}
@@ -229,5 +291,11 @@ fn RenderBackendTable render_null_backend_table()
 		.target_reconfigure = &render_null_target_reconfigure,
 		.target_resize = &render_null_target_resize,
 		.target_readback = &render_null_target_readback,
+		.material_create = &render_null_material_create,
+		.material_destroy = &render_null_material_destroy,
+		.material_set_params = &render_null_material_set_params,
+		.material_get_params = &render_null_material_get_params,
+		.material_info = &render_null_material_info,
+		.material_diagnostics = &render_null_material_diagnostics,
 	};
 }
