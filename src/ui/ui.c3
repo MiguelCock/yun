@@ -189,19 +189,43 @@ fn void text_draw_ex_weight(
 			path = workspace_text_font_path(font);
 		}
 		int pixel_size   = draw_font.base_size > 0 ? draw_font.base_size : (int)math::round(draw_size);
-		bool exact_scale = draw_size > 0.0f && pixel_size > 0 && math::abs(draw_size - (float)pixel_size) <= 0.0001f;
-		if (path.len > 0 && exact_scale && !render::render_workspace_scaled_transform())
+		float text_scale = pixel_size > 0 ? draw_size / (float)pixel_size : 0.0f;
+		String content   = text.str_view();
+		bool ascii_only  = true;
+		for (usz i = 0; i < content.len; i++)
 		{
-			render::RenderFont render_font = render::render_workspace_font_lookup(path, false);
-			if (render_font != 0 && pixel_size <= render::RENDER_TEXT_MAX_PIXEL_SIZE)
+			if (((int)content[i] & 0xFF) > 126) ascii_only = false;
+		}
+		if (path.len > 0 && pixel_size > 0 && pixel_size <= render::RENDER_TEXT_MAX_PIXEL_SIZE && text_scale > 0.0f
+			&& !math::is_nan(
+			text_scale
+		) && !math::is_inf(text_scale))
+		{
+			render::RenderFont render_font = render::render_workspace_font_lookup(path, pixel_size);
+			bool scaled_transform          = render::render_workspace_scaled_transform();
+			bool compatible                = render_font != 0
+				&& (!scaled_transform || (ascii_only && render::render_workspace_font_raylib_layout(
+				render_font
+			)));
+			if (render_font == 0)
 			{
-				String content = text.str_view();
+				int glyph_padding = draw_font.glyph_padding;
+				render::render_workspace_font_request(
+					path,
+					pixel_size,
+					draw_font.texture.width,
+					draw_font.texture.height,
+					glyph_padding
+				);
+			}
+			if (compatible)
+			{
 				render::RenderTextDraw draw = {
 					.font = render_font,
 					.pixel_size = pixel_size,
 					.text = content,
 					.position = { position[0], position[1] },
-					.scale = 1.0f,
+					.scale = text_scale,
 					.rotation_radians = math::deg_to_rad(rotation),
 					.color = color,
 				};

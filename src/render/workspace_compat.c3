@@ -3,15 +3,11 @@ module yun::render;
 import raylib6::rl;
 import std::math::geometry;
 
-int g_workspace_compat_transforms;
 bool g_workspace_compat_scissor;
-bool g_workspace_compat_culling;
 
 fn void render_workspace_compat_push(RenderClipStack* clips, RenderTransformStack* transforms)
 {
-	g_workspace_compat_transforms = 0;
 	g_workspace_compat_scissor = false;
-	g_workspace_compat_culling = false;
 	if (!rl::is_window_ready()) return;
 	rl::end_scissor_mode();
 	if (clips != null && render_clip_stack_depth(clips) > 0)
@@ -39,7 +35,6 @@ fn void render_workspace_compat_push(RenderClipStack* clips, RenderTransformStac
 			float[16] matrix;
 			render_rl_transform_matrix(transforms.stack[i], &matrix);
 			rl::gl_mult_matrixf(&matrix[0]);
-			g_workspace_compat_transforms++;
 		}
 	}
 }
@@ -48,14 +43,11 @@ fn void render_workspace_compat_pop()
 {
 	if (!rl::is_window_ready())
 	{
-		g_workspace_compat_transforms = 0;
 		g_workspace_compat_scissor = false;
-		g_workspace_compat_culling = false;
 		return;
 	}
 	rl::gl_draw_render_batch_active();
 	rl::gl_load_identity();
-	g_workspace_compat_transforms = 0;
 	if (g_workspace_compat_scissor)
 	{
 		rl::end_scissor_mode();

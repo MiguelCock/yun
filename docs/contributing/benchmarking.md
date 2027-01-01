@@ -6,7 +6,10 @@ runs use `-O2` as well.
 
 - Microbenchmarks: `@benchmark` functions in `src/benchmarks.c3`.
 - Render benchmark: `--benchmark[=cards]` and `--benchmark-frames` in the app
-  loop, run against a synthetic canvas.
+  loop, run against a synthetic canvas. Add `--benchmark-uncapped` (or
+  `--benchmark-uncapped=cards`) to disable vsync/`SetTargetFPS` and report
+  uncapped wall time plus workspace draw recording/submission and flush
+  counters.
 - Build defaults to `O2` in `project.json`, matching release builds as of 0.7.0;
   benchmark runs still pass `-O2` explicitly.
 - Captured 0.6.0 numbers and hot-path findings:
@@ -36,6 +39,7 @@ Useful options and environment variables:
 | `--repeat N` | Run the microbenchmark binary `N` times (default 1). |
 | `--cards N` | Synthetic cards for the render benchmark (default 200). |
 | `--frames N` | Measured frames after 30 warmup frames (default 240). |
+| `--benchmark-uncapped[=N]` | Run the synthetic render benchmark without vsync or the 60 fps cap, and print draw record/submit, command/glyph, and workspace flush/legacy counters. |
 | `--no-build` | Reuse existing `build/benchmarkrun` and `build/yun`. |
 | `C3C=/path/to/c3c` | Use a specific compiler. CI pins 0.8.7. |
 
@@ -61,6 +65,10 @@ c3c benchmark -O2 --suppress-run
 c3c build -O2
 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./build/yun \
   --benchmark=200 --benchmark-frames=240
+
+# Uncapped CPU draw-path comparison (software GL):
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./build/yun \
+  --benchmark=200 --benchmark-frames=240 --benchmark-uncapped
 ```
 
 `c3c benchmark -O2` also runs the microbenchmarks directly. Use
@@ -94,13 +102,18 @@ matrix](../../CONTRIBUTING.md#verification-matrix)).
 
 ## Caveats
 
-- **The render benchmark is capped.** The default app loop is limited by vsync
-  and a 60 fps frame cap, and raylib's `WaitTime` busy-spins the last ~5% of each
-  frame (~0.8 ms). Averages/minima near 16.7 ms therefore hide sub-frame work
-  differences; compare `max` and over-16.7 ms counts with care, and use the
+- **The render benchmark is capped by default.** The default app loop is limited
+  by vsync and a 60 fps frame cap, and raylib's `WaitTime` busy-spins the last
+  ~5% of each frame (~0.8 ms). Averages/minima near 16.7 ms therefore hide
+  sub-frame work differences; compare `max` and over-16.7 ms counts with care,
+  and use `--benchmark-uncapped` (which disables both the cap and vsync), the
   microbenchmarks, F3 in-app timings, or the spin-free measurements in the
   [performance baseline](performance-baseline.md#43-spin-free-cpu-work-per-frame-gpu-display)
-  when the work is below the cap.
+  when the work is below the cap. Uncapped output reports `draw avg/min/max`
+  (including `record` and `submit` split), `commands/frame`, `glyphs/frame`,
+  `flushes/frame`, `legacy/frame`, and `submit_errors`; `legacy/frame` measures
+  explicit legacy-bridge blocks in the workspace (`skin` surfaces, markdown
+  preview, findbar/Vim bar, and other remaining islands).
 - **Software GL is not GPU performance.** CI uses Mesa llvmpipe under Xvfb.
   Rasterization dominates CPU and frame time, so CI numbers are useful for
   regressions in the same software stack, not as release GPU numbers.

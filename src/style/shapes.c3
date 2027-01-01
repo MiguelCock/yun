@@ -17,6 +17,18 @@ fn float s_roundness(Rect r, float radius)
 const int ROUNDED_SEGMENTS        = 4;
 const float SHADOW_FLAT_RADIUS_PX = 8.0f;
 
+fn void s_rect(Rect r, RLColor color)
+{
+	if (render::render_workspace_recording())
+	{
+		render::render_workspace_rect(r, color);
+	}
+	else
+	{
+		rl::draw_rectangle_rec(r, color);
+	}
+}
+
 fn void s_rounded_rect(Rect r, float radius, RLColor color)
 {
 	if (radius <= 0.0f)

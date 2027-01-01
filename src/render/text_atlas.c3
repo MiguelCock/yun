@@ -4,67 +4,11 @@ import std::collections::list;
 import std::core::mem;
 import std::core::mem::alloc;
 
-fn bool render_atlas_page_plan(
-	RenderFontPage* page,
-	int width,
-	int height,
-	int* out_shelf,
-	int* out_x,
-	int* out_y,
-	int* out_new_y
-)
-{
-	int pad     = page.padding > 0 ? page.padding : RENDER_TEXT_ATLAS_PADDING;
-	int spacing = pad > RENDER_TEXT_ATLAS_PADDING ? pad * 2 : pad;
-	for (sz i = 0; i < page.shelves.len(); i++)
-	{
-		RenderAtlasShelf shelf = page.shelves.get(i);
-		if (height <= shelf.height && shelf.cursor_x + width <= page.size - pad)
-		{
-			*out_shelf = (int)i;
-			*out_x = shelf.cursor_x;
-			*out_y = shelf.y;
-			*out_new_y = 0;
-			return true;
-		}
-	}
-	int next_y = pad;
-	if (page.shelves.len() > 0)
-	{
-		RenderAtlasShelf last = page.shelves.get(page.shelves.len() - 1);
-		next_y = last.y + last.height + spacing;
-	}
-	if (next_y + height > page.size - pad) return false;
-	*out_shelf = -1;
-	*out_x = pad;
-	*out_y = next_y;
-	*out_new_y = next_y;
-	return true;
-}
-
-fn void render_atlas_page_commit(RenderFontPage* page, int shelf_index, int x, int height, int width, int new_y)
-{
-	int pad     = page.padding > 0 ? page.padding : RENDER_TEXT_ATLAS_PADDING;
-	int spacing = pad > RENDER_TEXT_ATLAS_PADDING ? pad * 2 : pad;
-	if (shelf_index >= 0)
-	{
-		RenderAtlasShelf* shelf = page.shelves.get_ref(shelf_index);
-		shelf.cursor_x = x + width + spacing;
-		return;
-	}
-	page.shelves.push(
-		{
-			.y = new_y,
-			.height = height,
-			.cursor_x = x + width + spacing,
-		}
-	);
-}
-
 fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 {
-	int size         = slot.atlas_page_size;
-	usz page_bytes   = render_font_page_bytes(size);
+	int width        = slot.atlas_page_size;
+	int height       = slot.atlas_page_height;
+	usz page_bytes   = render_font_page_bytes(width, height);
 	usz needed_bytes = page_bytes * 2;
 	if (g_render_text_atlas_used > g_render_text_atlas_budget
 		|| needed_bytes > g_render_text_atlas_budget - g_render_text_atlas_used)
@@ -74,8 +18,8 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 	}
 	RenderTexture texture = render_texture_create(
 		{
-			.width = size,
-			.height = size,
+			.width = width,
+			.height = height,
 			.format = RenderPixelFormat.RGBA8,
 			.filter_linear = false,
 			.clamp_to_edge = true,
@@ -89,7 +33,8 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 	mem::set(pixels.ptr, 0, (sz)page_bytes);
 	RenderFontPage page = {
 		.texture = texture,
-		.size = size,
+		.width = width,
+		.height = height,
 		.padding = slot.atlas_padding,
 		.pixels = pixels,
 		.generation = 1,
@@ -99,10 +44,10 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 	RenderTextureUpload upload = {
 		.x = 0,
 		.y = 0,
-		.width = size,
-		.height = size,
+		.width = width,
+		.height = height,
 		.pixels = pixels.ptr,
-		.row_stride = (usz)size * 4,
+		.row_stride = (usz)width * 4,
 	};
 	if (!render_texture_upload(texture, upload, error))
 	{
@@ -120,16 +65,16 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 
 fn bool render_font_page_reset(RenderFontSlot* slot, RenderFontPage* page, RenderError* error)
 {
-	usz bytes    = render_font_page_bytes(page.size);
+	usz bytes    = render_font_page_bytes(page.width, page.height);
 	char[] zeros = alloc::alloc_array(mem, char, (sz)bytes);
 	mem::set(zeros.ptr, 0, (sz)bytes);
 	RenderTextureUpload upload = {
 		.x = 0,
 		.y = 0,
-		.width = page.size,
-		.height = page.size,
+		.width = page.width,
+		.height = page.height,
 		.pixels = zeros.ptr,
-		.row_stride = (usz)page.size * 4,
+		.row_stride = (usz)page.width * 4,
 	};
 	bool uploaded = render_texture_upload(page.texture, upload, error);
 	alloc::free(mem, zeros.ptr);
@@ -190,13 +135,14 @@ fn void render_font_zero_glyph_pixels(RenderFontPage* page, int x, int y, int wi
 {
 	for (int row = 0; row < height; row++)
 	{
-		usz offset = ((usz)(y + row) * (usz)page.size + (usz)x) * 4;
+		usz offset = ((usz)(y + row) * (usz)page.width + (usz)x) * 4;
 		mem::set(page.pixels.ptr + offset, 0, (sz)((usz)width * 4));
 	}
 }
 
 fn bool render_font_place_bitmap(
 	RenderFontSlot* slot,
+	int pixel_size,
 	int width,
 	int height,
 	char[] coverage,
@@ -207,8 +153,9 @@ fn bool render_font_place_bitmap(
 	ulong* out_generation
 )
 {
-	int usable = slot.atlas_page_size - slot.atlas_padding * 2;
-	if (width > usable || height > usable || coverage.len < (usz)(width * height))
+	int usable_w = slot.atlas_page_size - slot.atlas_padding * 2;
+	int usable_h = slot.atlas_page_height - slot.atlas_padding * 2;
+	if (width > usable_w || height > usable_h || coverage.len < (usz)(width * height))
 	{
 		render_error_set(error, RenderErrorKind.LIMIT, "glyph bitmap does not fit in the atlas page");
 		return false;
@@ -220,7 +167,16 @@ fn bool render_font_place_bitmap(
 	int new_y       =  0;
 	for (sz i = 0; i < slot.pages.len(); i++)
 	{
-		if (render_atlas_page_plan(slot.pages.get_ref(i), width, height, &shelf_index, &atlas_x, &atlas_y, &new_y))
+		if (render_atlas_page_plan(
+			slot.pages.get_ref(i),
+			width,
+			height,
+			pixel_size,
+			&shelf_index,
+			&atlas_x,
+			&atlas_y,
+			&new_y
+		))
 		{
 			page_index = (int)i;
 			break;
@@ -236,6 +192,7 @@ fn bool render_font_place_bitmap(
 				slot.pages.get_ref(page_index),
 				width,
 				height,
+				pixel_size,
 				&shelf_index,
 				&atlas_x,
 				&atlas_y,
@@ -257,6 +214,7 @@ fn bool render_font_place_bitmap(
 				slot.pages.get_ref(page_index),
 				width,
 				height,
+				pixel_size,
 				&shelf_index,
 				&atlas_x,
 				&atlas_y,
@@ -273,28 +231,28 @@ fn bool render_font_place_bitmap(
 	{
 		for (int col = 0; col < width; col++)
 		{
-			usz offset = ((usz)(atlas_y + row) * (usz)page.size + (usz)(atlas_x + col)) * 4;
+			usz offset = ((usz)(atlas_y + row) * (usz)page.width + (usz)(atlas_x + col)) * 4;
 			page.pixels[offset] = (char)255;
 			page.pixels[offset + 1] = (char)255;
 			page.pixels[offset + 2] = (char)255;
 			page.pixels[offset + 3] = coverage[(usz)row * (usz)width + (usz)col];
 		}
 	}
-	usz start = ((usz)atlas_y * (usz)page.size + (usz)atlas_x) * 4;
+	usz start = ((usz)atlas_y * (usz)page.width + (usz)atlas_x) * 4;
 	RenderTextureUpload upload = {
 		.x = atlas_x,
 		.y = atlas_y,
 		.width = width,
 		.height = height,
 		.pixels = page.pixels.ptr + start,
-		.row_stride = (usz)page.size * 4,
+		.row_stride = (usz)page.width * 4,
 	};
 	if (!render_texture_upload(page.texture, upload, error))
 	{
 		render_font_zero_glyph_pixels(page, atlas_x, atlas_y, width, height);
 		return false;
 	}
-	render_atlas_page_commit(page, shelf_index, atlas_x, height, width, new_y);
+	render_atlas_page_commit(page, shelf_index, atlas_x, pixel_size, width, new_y);
 	page.glyph_count++;
 	page.last_used = ++slot.tick;
 	slot.diagnostics.texture_uploads++;
@@ -396,12 +354,19 @@ fn bool render_font_resolve_glyph(
 	bool nonzero    = false;
 	if (has_bitmap)
 	{
-		for (usz i = 0; i < raster.coverage.len; i++)
+		if (slot.atlas_padding > RENDER_TEXT_ATLAS_PADDING)
 		{
-			if (raster.coverage[i] != 0)
+			nonzero = true;
+		}
+		else
+		{
+			for (usz i = 0; i < raster.coverage.len; i++)
 			{
-				nonzero = true;
-				break;
+				if (raster.coverage[i] != 0)
+				{
+					nonzero = true;
+					break;
+				}
 			}
 		}
 	}
@@ -413,6 +378,7 @@ fn bool render_font_resolve_glyph(
 		ulong generation;
 		if (!render_font_place_bitmap(
 			slot,
+			pixel_size,
 			raster.width,
 			raster.height,
 			raster.coverage,

@@ -193,9 +193,7 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 	}
 	if (role == FileRole.DOCUMENT)
 	{
-		render::render_workspace_legacy_begin();
 		icons::draw_builtin_file_icon(b, color);
-		render::render_workspace_legacy_end();
 		render::render_workspace_line(
 			{ b.x + b.width * 0.34f, b.y + b.height * 0.55f },
 			{ b.x + b.width * 0.66f, b.y + b.height * 0.55f },
@@ -274,7 +272,5 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 		);
 		return;
 	}
-	render::render_workspace_legacy_begin();
 	icons::draw_builtin_file_icon(b, color);
-	render::render_workspace_legacy_end();
 }

@@ -202,11 +202,94 @@ fn void test_workspace_text_padding_validation()
 	assert(workspace_null_init(&error));
 	RenderFont bad = render_font_load(
 		{
-			.atlas_page_size = RENDER_TEXT_MAX_ATLAS_PAGE_SIZE,
-			.atlas_padding = RENDER_TEXT_MAX_ATLAS_PAGE_SIZE / 4 + 1,
+			.atlas_page_size = 128,
+			.atlas_page_height = 128,
+			.atlas_padding = 64,
 		},
 		&error
 	);
 	assert(bad == 0);
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+}
+fn void test_workspace_unmatched_legacy_nested_and_flush_counters()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	assert(workspace_null_init(&error));
+	assert(render_workspace_begin({ 0, 0, 0, 255 }, &error));
+	render_workspace_legacy_end();
+	assert(render_workspace_recording());
+	assert(render_workspace_push_clip({ .x = 10.0f, .y = 20.0f, .width = 60.0f, .height = 40.0f }));
+	assert(render_workspace_push_transform(
+		{
+			.translation = { 4.0f, 6.0f },
+			.scale = { 2.0f, 2.0f },
+			.rotation_radians = 0.0f,
+		}
+	));
+	assert(render_workspace_scaled_transform());
+	render_workspace_legacy_begin();
+	assert(!render_workspace_recording());
+	render_workspace_legacy_end();
+	assert(render_workspace_recording());
+	render_workspace_legacy_begin();
+	render_workspace_legacy_begin();
+	assert(!render_workspace_recording());
+	render_workspace_legacy_end();
+	assert(!render_workspace_recording());
+	render_workspace_legacy_end();
+	assert(render_workspace_recording());
+	render_workspace_rect({ .x = 1.0f, .y = 2.0f, .width = 4.0f, .height = 5.0f }, { 255, 0, 0, 255 });
+	RenderWorkspaceDiagnostics before_flush = render_workspace_diagnostics();
+	assert(render_workspace_flush());
+	assert(render_workspace_recording());
+	assert(render_workspace_scaled_transform());
+	RenderWorkspaceDiagnostics after_flush = render_workspace_diagnostics();
+	assert(after_flush.flushes == before_flush.flushes + 1);
+	assert(after_flush.legacy_blocks == 2);
+	render_workspace_legacy_end();
+	assert(render_workspace_recording());
+	render_workspace_end();
+	RenderWorkspaceDiagnostics diag = render_workspace_diagnostics();
+	assert(diag.frames == 1);
+	assert(diag.flushes >= after_flush.flushes + 1);
+	assert(diag.legacy_blocks == 2);
+	assert(diag.submit_failures == 0);
+}
+
+fn void test_workspace_atlas_padding_uses_actual_page_dimensions()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	assert(workspace_null_init(&error));
+	RenderFont too_padded = render_font_load(
+		{
+			.atlas_page_size = 128,
+			.atlas_page_height = 64,
+			.atlas_padding = 32,
+		},
+		&error
+	);
+	assert(too_padded == 0);
+	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+	RenderFont rectangular = render_font_load(
+		{
+			.atlas_page_size = 128,
+			.atlas_page_height = 64,
+			.max_pages = 1,
+			.max_glyphs = 32,
+			.atlas_padding = 4,
+		},
+		&error
+	);
+	assert(rectangular != 0);
+	RenderGlyph glyph;
+	assert(render_font_glyph_ex(rectangular, 16, 'A', &glyph, &error));
+	assert(glyph.valid && glyph.atlas_x >= 4 && glyph.atlas_y >= 4);
+	RenderFontAtlasInfo info;
+	assert(render_font_atlas_info(rectangular, 0, &info, &error));
+	assert(info.width == 128 && info.height == 64);
+	assert(render_font_destroy(rectangular));
 }

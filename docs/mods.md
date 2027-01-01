@@ -164,6 +164,15 @@ Image paths are relative to the mod folder. Absolute paths, drive letters, and
 of crashing the host. Textures are cached per mod and released when the mod is
 unloaded.
 
+Texture upload is deferred so decoding and GPU resource creation stay outside
+the draw frame: the first `yun.draw.image`/`yun.draw.texture` call for an asset
+decodes and queues its pixels and returns normally, and the frame's
+`prepare_draw` step creates and uploads the `RenderTexture` before drawing
+starts. The first call therefore does not paint until the following frame. If
+decoding or texture creation/upload fails, the cached texture is marked failed;
+the next Lua access evicts it and raises `"could not load asset"`, and the
+following access retries from disk. A mod can hold up to 16 textures at once.
+
 Use `yun.set_overlay("below")` or `yun.set_overlay("above")` (the default) to
 choose whether the mod draws before or after the app UI. `yun.overlay()` returns
 the current layer.

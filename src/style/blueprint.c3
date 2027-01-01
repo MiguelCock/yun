@@ -467,12 +467,12 @@ fn void blueprint_panel_ornament(Rect r, float radius, bool modal)
 	float y0 = r.y + off;
 	float x1 = r.x + r.width - off;
 	float y1 = r.y + r.height - off;
-	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - len, .y = y0, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - thick, .y = y0, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - thick, .y = y1 - len, .width = thick, .height = len }, tick);
+	s_rect({ .x = x0, .y = y0, .width = len, .height = thick }, tick);
+	s_rect({ .x = x0, .y = y0, .width = thick, .height = len }, tick);
+	s_rect({ .x = x1 - len, .y = y0, .width = len, .height = thick }, tick);
+	s_rect({ .x = x1 - thick, .y = y0, .width = thick, .height = len }, tick);
+	s_rect({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
+	s_rect({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
+	s_rect({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
+	s_rect({ .x = x1 - thick, .y = y1 - len, .width = thick, .height = len }, tick);
 }

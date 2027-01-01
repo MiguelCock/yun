@@ -94,10 +94,18 @@ fn void render_rl_apply_clip(RenderRlState* state)
 		rl::end_scissor_mode();
 		return;
 	}
-	if (render_clip_stack_empty(&state.clip_stack)) return;
+	if (render_clip_stack_empty(&state.clip_stack))
+	{
+		rl::begin_scissor_mode(0, 0, 0, 0);
+		return;
+	}
 	RenderClipScissor scissor;
 	Rect clip = render_clip_stack_current(&state.clip_stack);
-	if (!render_rl_clip_scissor(state, clip, &scissor)) return;
+	if (!render_rl_clip_scissor(state, clip, &scissor))
+	{
+		rl::begin_scissor_mode(0, 0, 0, 0);
+		return;
+	}
 	rl::begin_scissor_mode(scissor.x, scissor.y, scissor.width, scissor.height);
 }
 
@@ -210,8 +218,6 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 			continue;
 		}
 		if (render_clip_stack_empty(&state.clip_stack)) continue;
-		RenderClipScissor scissor;
-		if (!render_rl_clip_scissor(state, render_clip_stack_current(&state.clip_stack), &scissor)) continue;
 		RenderColor color = render_color_with_opacity(command.color, command.opacity);
 		switch (command.kind)
 		{

@@ -27,6 +27,7 @@ struct RenderFontDesc
 	bool bold;
 	int default_pixel_size;
 	int atlas_page_size;
+	int atlas_page_height;
 	int max_pages;
 	int max_glyphs;
 	int atlas_padding;

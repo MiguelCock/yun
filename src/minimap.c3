@@ -235,9 +235,16 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
-	render::render_workspace_legacy_begin();
-	ui::panel_draw(panel, minimap_panel_style());
-	render::render_workspace_legacy_end();
+	if (skin::surface_ready(skin::SurfaceId.MINIMAP))
+	{
+		render::render_workspace_legacy_begin();
+		ui::panel_draw(panel, minimap_panel_style());
+		render::render_workspace_legacy_end();
+	}
+	else
+	{
+		ui::panel_draw(panel, minimap_panel_style());
+	}
 
 	for (sz i = 0; i < project.folders.len(); i++)
 	{
@@ -365,9 +372,16 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
-	render::render_workspace_legacy_begin();
-	ui::panel_draw(panel, minimap_panel_style());
-	render::render_workspace_legacy_end();
+	if (skin::surface_ready(skin::SurfaceId.MINIMAP))
+	{
+		render::render_workspace_legacy_begin();
+		ui::panel_draw(panel, minimap_panel_style());
+		render::render_workspace_legacy_end();
+	}
+	else
+	{
+		ui::panel_draw(panel, minimap_panel_style());
+	}
 	if (line_count == 0 || metrics.line_height <= 0.0f) return;
 
 	int rows = (int)panel.height;

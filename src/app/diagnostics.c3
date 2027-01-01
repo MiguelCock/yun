@@ -109,12 +109,35 @@ macro bool @frame_benchmark(s)
 		if (ms > s.bench_max) s.bench_max = ms;
 		if (ms < s.bench_min) s.bench_min = ms;
 		if (ms > 16.7) s.bench_over++;
+		s.bench_draw_sum += s.draw_ms;
+		if (s.draw_ms > s.bench_draw_max) s.bench_draw_max = s.draw_ms;
+		if (s.draw_ms < s.bench_draw_min) s.bench_draw_min = s.draw_ms;
+		s.bench_record_sum += s.draw_record_ms;
+		s.bench_submit_sum += s.draw_submit_ms;
+		render::RenderWorkspaceDiagnostics diag = render::render_workspace_diagnostics();
+		if (s.bench_samples > 0)
+		{
+			s.bench_flushes += diag.flushes - s.bench_last_flushes;
+			s.bench_legacy_blocks += diag.legacy_blocks - s.bench_last_legacy_blocks;
+			s.bench_submit_failures += diag.submit_failures - s.bench_last_submit_failures;
+			s.bench_commands += diag.commands - s.bench_last_commands;
+			s.bench_glyphs += diag.glyphs - s.bench_last_glyphs;
+		}
+		s.bench_last_flushes = diag.flushes;
+		s.bench_last_legacy_blocks = diag.legacy_blocks;
+		s.bench_last_submit_failures = diag.submit_failures;
+		s.bench_last_commands = diag.commands;
+		s.bench_last_glyphs = diag.glyphs;
 		s.bench_samples++;
 		if (s.bench_samples >= s.benchmark_frames)
 		{
-			double avg = s.bench_sum / (double)s.bench_samples;
+			double avg        = s.bench_sum / (double)s.bench_samples;
+			double draw_avg   = s.bench_draw_sum / (double)s.bench_samples;
+			double record_avg = s.bench_record_sum / (double)s.bench_samples;
+			double submit_avg = s.bench_submit_sum / (double)s.bench_samples;
+			double sampled    = s.bench_samples > 1 ? (double)(s.bench_samples - 1) : 1.0;
 			io::printfn(
-				"benchmark: %d cards | %d folders | %d frames | avg %.2f ms  min %.2f  max %.2f  | over 16.7ms: %d  (%.1f fps)",
+				"benchmark: %d cards | %d folders | %d frames | avg %.2f ms  min %.2f  max %.2f  | over 16.7ms: %d  (%.1f fps) | draw avg %.2f ms min %.2f max %.2f record %.2f submit %.2f | commands/frame %.1f glyphs/frame %.1f flushes/frame %.1f legacy/frame %.1f submit_errors %d",
 				(int)s.project.cards.len(),
 				(int)s.project.folders.len(),
 				(int)s.bench_samples,
@@ -122,7 +145,17 @@ macro bool @frame_benchmark(s)
 				s.bench_min,
 				s.bench_max,
 				(int)s.bench_over,
-				1000.0 / avg
+				1000.0 / avg,
+				draw_avg,
+				s.bench_draw_min,
+				s.bench_draw_max,
+				record_avg,
+				submit_avg,
+				(double)s.bench_commands / sampled,
+				(double)s.bench_glyphs / sampled,
+				(double)s.bench_flushes / sampled,
+				(double)s.bench_legacy_blocks / sampled,
+				(long)s.bench_submit_failures
 			);
 			return true;
 		}

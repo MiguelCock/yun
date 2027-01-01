@@ -51,6 +51,12 @@ fn void test_migrated_core_modules_have_no_direct_raylib_draw_calls()
 			"src/app/draw.c3",
 			"src/app/settings_fonts.c3",
 			"src/style/shapes.c3",
+			"src/style/blueprint.c3",
+			"src/style/classic.c3",
+			"src/style/paper.c3",
+			"src/style/paper_card.c3",
+			"src/style/paper_folder.c3",
+			"src/style/terminal_motifs.c3",
 		};
 		for (usz i = 0; i < source_files.len; i++)
 		{

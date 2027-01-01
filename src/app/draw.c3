@@ -9,6 +9,7 @@ import yun::completion;
 import yun::editor;
 import yun::git;
 import yun::hover;
+import yun::icons;
 import yun::imports;
 import yun::lsp;
 import yun::minimap;
@@ -134,6 +135,18 @@ fn topbar::TopBarFrame topbar_frame_for_shell(Shell* s)
 macro void @draw_frame(s)
 {
 	ui::prepare_workspace_text();
+	int icon_stamp = icons::workspace_icon_stamp();
+	if (s.project.cards_revision != s.icon_prepare_revision || icon_stamp != s.icon_prepare_stamp)
+	{
+		icons::prepare_workspace_ui_icons();
+		icons::prepare_folder_icons();
+		for (sz card_index = 0; card_index < s.project.cards.len(); card_index++)
+		{
+			icons::prepare_file_icon_path((String)s.project.cards[card_index].path);
+		}
+		s.icon_prepare_revision = s.project.cards_revision;
+		s.icon_prepare_stamp = icons::workspace_icon_stamp();
+	}
 	s.mods.prepare_draw();
 	render::RenderError workspace_error;
 	(void)render::render_workspace_begin(theme::current().window_bg, &workspace_error);
@@ -150,9 +163,12 @@ macro void @draw_frame(s)
 		};
 		skin::SurfaceId backdrop = skin::focus_backdrop_surface();
 		render::render_workspace_rounded_rect(screen, 0.0f, theme::current().window_bg);
-		render::render_workspace_legacy_begin();
-		(void)skin::draw_screen(backdrop, screen, 0.0f);
-		render::render_workspace_legacy_end();
+		if (skin::surface_ready(backdrop))
+		{
+			render::render_workspace_legacy_begin();
+			(void)skin::draw_screen(backdrop, screen, 0.0f);
+			render::render_workspace_legacy_end();
+		}
 	}
 	else
 	{
@@ -233,8 +249,12 @@ macro void @draw_frame(s)
 		minimap::draw(&s.project, &s.canvas);
 	}
 	s.mods.draw(mods::ModOverlay.BELOW);
+	double record_end = rl::get_time();
+	s.draw_record_ms = (record_end - draw_t0) * 1000.0;
 	render::render_workspace_end();
-	s.draw_ms += (rl::get_time() - draw_t0) * 1000.0;
+	double submit_end = rl::get_time();
+	s.draw_submit_ms = (submit_end - record_end) * 1000.0;
+	s.draw_ms += (submit_end - draw_t0) * 1000.0;
 	if (s.frame_now < s.font_indicator_until)
 	{
 		@pool()
@@ -345,9 +365,12 @@ macro void @draw_frame(s)
 		s.conflict_view.draw(&s.canvas);
 	};
 	s.notifier.draw();
-	(void)render::render_workspace_begin_no_clear(&workspace_error);
-	s.mods.draw(mods::ModOverlay.ABOVE);
-	render::render_workspace_end();
+	if (s.mods.has_drawable(mods::ModOverlay.ABOVE))
+	{
+		(void)render::render_workspace_begin_no_clear(&workspace_error);
+		s.mods.draw(mods::ModOverlay.ABOVE);
+		render::render_workspace_end();
+	}
 	if (g_visual.active && g_visual.state == 80) visual_suite_component_states_draw(s.font);
 	if (s.opening) draw_loading(s.open_job, s.font);
 	@draw_diagnostics(s);

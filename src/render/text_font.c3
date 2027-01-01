@@ -25,7 +25,8 @@ struct RenderAtlasShelf
 struct RenderFontPage
 {
 	RenderTexture texture;
-	int size;
+	int width;
+	int height;
 	int padding;
 	List{RenderAtlasShelf} shelves;
 	char[] pixels;
@@ -63,6 +64,7 @@ struct RenderFontSlot
 	RenderFontFaceMetrics face;
 	int default_pixel_size;
 	int atlas_page_size;
+	int atlas_page_height;
 	int max_pages;
 	int max_glyphs;
 	int atlas_padding;
@@ -77,15 +79,15 @@ RenderFontSlot[RENDER_MAX_FONTS] g_render_fonts;
 usz g_render_text_atlas_budget = RENDER_TEXT_ATLAS_BUDGET_BYTES;
 usz g_render_text_atlas_used;
 
-fn usz render_font_page_bytes(int size)
+fn usz render_font_page_bytes(int width, int height)
 {
-	return (usz)size * (usz)size * 4;
+	return (usz)width * (usz)height * 4;
 }
 
 fn usz render_font_slot_atlas_bytes(RenderFontSlot* slot)
 {
 	if (slot == null) return 0;
-	return (usz)slot.pages.len() * render_font_page_bytes(slot.atlas_page_size) * 2;
+	return (usz)slot.pages.len() * render_font_page_bytes(slot.atlas_page_size, slot.atlas_page_height) * 2;
 }
 
 fn int render_font_resolve_pixel_size(RenderFontSlot* slot, int pixel_size)
@@ -265,20 +267,22 @@ fn RenderFont render_font_load(RenderFontDesc desc, RenderError* error)
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font default pixel size is out of range");
 		return 0;
 	}
-	int page_size = desc.atlas_page_size;
-	if (page_size == 0) page_size = RENDER_TEXT_DEFAULT_ATLAS_PAGE;
-	if (page_size < RENDER_TEXT_MIN_ATLAS_PAGE_SIZE)
+	int page_width = desc.atlas_page_size;
+	if (page_width == 0) page_width = RENDER_TEXT_DEFAULT_ATLAS_PAGE;
+	int page_height = desc.atlas_page_height;
+	if (page_height == 0) page_height = page_width;
+	if (page_width < RENDER_TEXT_MIN_ATLAS_PAGE_SIZE || page_height < RENDER_TEXT_MIN_ATLAS_PAGE_SIZE)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font atlas page size is too small");
 		return 0;
 	}
-	if (page_size > RENDER_TEXT_MAX_ATLAS_PAGE_SIZE)
+	if (page_width > RENDER_TEXT_MAX_ATLAS_PAGE_SIZE || page_height > RENDER_TEXT_MAX_ATLAS_PAGE_SIZE)
 	{
 		render_error_set(error, RenderErrorKind.LIMIT, "font atlas page size exceeds the configured limit");
 		return 0;
 	}
 	RenderCapabilities caps = render_device_info().capabilities;
-	if (caps.max_texture_size > 0 && page_size > caps.max_texture_size)
+	if (caps.max_texture_size > 0 && (page_width > caps.max_texture_size || page_height > caps.max_texture_size))
 	{
 		render_error_set(error, RenderErrorKind.LIMIT, "font atlas page size exceeds the device texture limit");
 		return 0;
@@ -297,9 +301,10 @@ fn RenderFont render_font_load(RenderFontDesc desc, RenderError* error)
 	}
 	int atlas_padding = desc.atlas_padding;
 	if (atlas_padding <= 0) atlas_padding = RENDER_TEXT_ATLAS_PADDING;
-	if (atlas_padding > RENDER_TEXT_MAX_ATLAS_PAGE_SIZE / 4)
+	if (atlas_padding > RENDER_TEXT_MAX_ATLAS_PAGE_SIZE || atlas_padding * 2 >= page_width
+		|| atlas_padding * 2 >= page_height)
 	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font atlas padding is out of range");
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font atlas padding leaves no usable page");
 		return 0;
 	}
 	int max_glyphs = desc.max_glyphs;
@@ -334,7 +339,8 @@ fn RenderFont render_font_load(RenderFontDesc desc, RenderError* error)
 		slot.raster = raster;
 		slot.face = face;
 		slot.default_pixel_size = default_px;
-		slot.atlas_page_size = page_size;
+		slot.atlas_page_size = page_width;
+		slot.atlas_page_height = page_height;
 		slot.atlas_padding = atlas_padding;
 		slot.max_pages = max_pages;
 		slot.max_glyphs = max_glyphs;

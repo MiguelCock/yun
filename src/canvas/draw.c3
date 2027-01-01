@@ -43,9 +43,12 @@ fn void Canvas.draw(&self)
 		.height = (float)rl::get_screen_height(),
 	};
 	render::render_workspace_rounded_rect(screen, 0.0f, theme::current().window_bg);
-	render::render_workspace_legacy_begin();
-	(void)skin::draw_screen(skin::SurfaceId.APP, screen, 0.0f);
-	render::render_workspace_legacy_end();
+	if (skin::surface_ready(skin::SurfaceId.APP))
+	{
+		render::render_workspace_legacy_begin();
+		(void)skin::draw_screen(skin::SurfaceId.APP, screen, 0.0f);
+		render::render_workspace_legacy_end();
+	}
 	if (g_canvas_settings.grid && g_canvas_settings.grid_style == GridStyle.CROSSES)
 	{
 		self.draw_grid_crosses();

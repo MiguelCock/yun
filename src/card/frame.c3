@@ -35,7 +35,6 @@ fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool h
 	}
 	float size = math::min(icons::icon_size(18), math::min(button.width, button.height) * 0.84f);
 	if (size <= 0.0f) return;
-	render::render_workspace_legacy_begin();
 	icons::draw(
 		icon,
 		{
@@ -46,7 +45,6 @@ fn void draw_title_button(Rect button, icons::IconKind icon, bool active, bool h
 		},
 		card_ui_text(active)
 	);
-	render::render_workspace_legacy_end();
 }
 
 struct CardLeftBars

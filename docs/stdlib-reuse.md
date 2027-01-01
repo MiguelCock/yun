@@ -86,12 +86,13 @@ Before adding a helper or parallel abstraction, check the standard library:
   stay at the adapter boundary and only the compatibility adapter converts
   radians to raylib degrees. No duplicate matrix/vector primitives were added.
 - #715 workspace draw migration (`src/render/workspace*.c3`, migrated
-  canvas/project/card/imports/editor/minimap/mods/style callers) uses `Vec2`/
-  `Rect`/`std::math` geometry and reuses the #714 primitive builders, clip/
-  transform stacks, and camera helpers. Compatibility-bridge matrix calls and
-  raylib text/skin/icon legacy islands stay isolated in
-  `workspace_compat.c3`/`rl_*` adapters/legacy-bridge call sites; no new
-  geometry/vector math duplicates were added.
+  canvas/project/card/imports/editor/minimap/mods/icons/style callers) uses
+  `Vec2`/`Rect`/`std::math` geometry and reuses the #714 primitive builders,
+  clip/transform stacks, and camera helpers. Compatibility-bridge matrix calls
+  and the remaining raylib skin/markdown/findbar/Vim-bar/selectable-text
+  legacy islands (plus non-ASCII scaled/missing-face text fallback) stay
+  isolated in `workspace_compat.c3`/`rl_*` adapters/legacy-bridge call sites;
+  no new geometry/vector math duplicates were added.
 
 ## Intentionally custom / follow-ups
 

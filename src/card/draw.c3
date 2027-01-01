@@ -82,9 +82,7 @@ fn void draw_compact_language_icon(String path, FileRole role, Rect area, RLColo
 	if (box.width <= 0.0f || box.width * zoom < 2.0f) return;
 	if (role == FileRole.CODE)
 	{
-		render::render_workspace_legacy_begin();
 		(void)icons::draw_file(path, box, accent);
-		render::render_workspace_legacy_end();
 	}
 	else
 	{
@@ -174,9 +172,7 @@ fn void FileCard.draw(
 	{
 		if (role == FileRole.CODE)
 		{
-			render::render_workspace_legacy_begin();
 			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
-			render::render_workspace_legacy_end();
 		}
 		else
 		{
@@ -352,9 +348,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	{
 		if (role == FileRole.CODE)
 		{
-			render::render_workspace_legacy_begin();
 			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
-			render::render_workspace_legacy_end();
 		}
 		else
 		{

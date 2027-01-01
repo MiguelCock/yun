@@ -219,14 +219,8 @@ fn void terminal_panel_ornament(Rect r, float radius, bool modal)
 	float len    = 10.0f;
 	float thick  = 2.0f;
 	float off    = 7.0f;
-	rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = len, .height = thick }, mark);
-	rl::draw_rectangle_rec({ .x = r.x + off, .y = r.y + off, .width = thick, .height = len }, mark);
-	rl::draw_rectangle_rec(
-		{ .x = r.x + r.width - off - len, .y = r.y + r.height - off - thick, .width = len, .height = thick },
-		mark
-	);
-	rl::draw_rectangle_rec(
-		{ .x = r.x + r.width - off - thick, .y = r.y + r.height - off - len, .width = thick, .height = len },
-		mark
-	);
+	s_rect({ .x = r.x + off, .y = r.y + off, .width = len, .height = thick }, mark);
+	s_rect({ .x = r.x + off, .y = r.y + off, .width = thick, .height = len }, mark);
+	s_rect({ .x = r.x + r.width - off - len, .y = r.y + r.height - off - thick, .width = len, .height = thick }, mark);
+	s_rect({ .x = r.x + r.width - off - thick, .y = r.y + r.height - off - len, .width = thick, .height = len }, mark);
 }

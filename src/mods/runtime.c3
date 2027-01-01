@@ -279,11 +279,24 @@ fn ModTexture* texture_for(LuaState* l, ModRuntime* runtime, LuaMod* mod, int pa
 	String full = (String)resolved;
 	for (sz i = 0; i < mod.textures.len(); i++)
 	{
-		if (mod.textures[i].path.compare_to(full) == 0)
+		if (mod.textures[i].path.compare_to(full) != 0) continue;
+		full.free(runtime.host.allocator);
+		if (mod.textures[i].failed || (mod.textures[i].texture == 0 && mod.textures[i].pending_pixels.ptr == null))
 		{
-			full.free(runtime.host.allocator);
-			return &mod.textures[i];
+			if (mod.textures[i].texture != 0)
+			{
+				(void)render::render_texture_destroy(mod.textures[i].texture);
+			}
+			if (mod.textures[i].pending_pixels.ptr != null)
+			{
+				alloc::free(runtime.host.allocator, mod.textures[i].pending_pixels.ptr);
+			}
+			if (mod.textures[i].path.len > 0) mod.textures[i].path.free(runtime.host.allocator);
+			mod.textures.remove_at(i);
+			(void)lua::l_error(l, "could not load asset");
+			return null;
 		}
+		return &mod.textures[i];
 	}
 	if (mod.textures.len() >= (sz)MOD_MAX_TEXTURES)
 	{
@@ -355,11 +368,16 @@ fn void Mods.prepare_draw(&self)
 		for (sz i = 0; i < mod.textures.len(); i++)
 		{
 			ModTexture* entry = &mod.textures[i];
-			if (entry.texture != 0 || entry.pending_pixels.ptr == null) continue;
-			if (entry.width <= 0 || entry.height <= 0)
+			if (entry.texture != 0) continue;
+			if (entry.failed) continue;
+			if (entry.pending_pixels.ptr == null || entry.width <= 0 || entry.height <= 0)
 			{
-				alloc::free(self.allocator, entry.pending_pixels.ptr);
-				entry.pending_pixels = { };
+				if (entry.pending_pixels.ptr != null)
+				{
+					alloc::free(self.allocator, entry.pending_pixels.ptr);
+					entry.pending_pixels = { };
+				}
+				entry.failed = true;
 				continue;
 			}
 			render::RenderError error;
@@ -385,16 +403,25 @@ fn void Mods.prepare_draw(&self)
 					.pixels = entry.pending_pixels.ptr,
 					.row_stride = (usz)entry.width * 4,
 				};
-				uploaded = render::render_texture_upload(texture, upload, &error);
+				if (self.test_fail_texture_upload)
+				{
+					self.test_fail_texture_upload = false;
+					uploaded = false;
+				}
+				else
+				{
+					uploaded = render::render_texture_upload(texture, upload, &error);
+				}
 			}
-			if (!uploaded && texture != 0)
+			if (!uploaded)
 			{
-				(void)render::render_texture_destroy(texture);
+				if (texture != 0) (void)render::render_texture_destroy(texture);
 				texture = 0;
 			}
 			alloc::free(self.allocator, entry.pending_pixels.ptr);
 			entry.pending_pixels = { };
 			entry.texture = texture;
+			entry.failed = !uploaded;
 		}
 	}
 }

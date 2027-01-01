@@ -68,3 +68,23 @@ fn bool workspace_source_has_direct_raylib_draw(String text)
 	}
 	return false;
 }
+fn int workspace_pixel_difference_count(char[] a, char[] b)
+{
+	if (a.len != b.len) return -1;
+	int differing = 0;
+	for (usz i = 0; i < a.len; i++)
+	{
+		if (a[i] != b[i]) differing++;
+	}
+	return differing;
+}
+
+fn int workspace_nonzero_pixel_count(char[] pixels)
+{
+	int count = 0;
+	for (usz i = 0; i + 3 < pixels.len; i += 4)
+	{
+		if (pixels[i] != 0 || pixels[i + 1] != 0 || pixels[i + 2] != 0) count++;
+	}
+	return count;
+}

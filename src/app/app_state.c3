@@ -133,6 +133,7 @@ struct Shell
 	String semantic_dump_path;
 	bool deterministic_mode;
 	bool benchmark_on;
+	bool benchmark_uncapped;
 	bool benchmark_synthetic;
 	int benchmark_cards;
 	int benchmark_frames;
@@ -218,6 +219,8 @@ struct Shell
 	input::RepeatState move_repeat;
 	ulong last_git_error_revision;
 	ulong last_git_action_revision;
+	int icon_prepare_revision;
+	int icon_prepare_stamp;
 	double last_recovery_journal;
 	int last_mod_focus;
 	usz last_mod_anchor;
@@ -234,6 +237,21 @@ struct Shell
 	int bench_over;
 	int bench_samples;
 	int bench_warmup;
+	double bench_draw_sum;
+	double bench_draw_min;
+	double bench_draw_max;
+	double bench_record_sum;
+	double bench_submit_sum;
+	ulong bench_flushes;
+	ulong bench_legacy_blocks;
+	ulong bench_submit_failures;
+	ulong bench_commands;
+	ulong bench_glyphs;
+	ulong bench_last_flushes;
+	ulong bench_last_legacy_blocks;
+	ulong bench_last_submit_failures;
+	ulong bench_last_commands;
+	ulong bench_last_glyphs;
 
 	HoverInfo hover;
 	bool arrow_hovered;
@@ -242,6 +260,8 @@ struct Shell
 	double scan_ms;
 	double update_ms;
 	double draw_ms;
+	double draw_record_ms;
+	double draw_submit_ms;
 	float dt;
 	double frame_now;
 	RLVector2 mouse;

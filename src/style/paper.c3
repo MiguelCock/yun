@@ -213,5 +213,5 @@ fn void paper_panel_ornament(Rect r, float radius, bool modal)
 	float right = r.x + r.width - radius - 10.0f;
 	if (right <= left || r.height <= 8.0f) return;
 	RLColor rule = theme::with_alpha(theme::mix(t.panel_border, t.card_focus, 0.35f), modal ? 100 : 80);
-	rl::draw_rectangle_rec({ .x = left, .y = r.y + 5.0f, .width = right - left, .height = 1.0f }, rule);
+	s_rect({ .x = left, .y = r.y + 5.0f, .width = right - left, .height = 1.0f }, rule);
 }

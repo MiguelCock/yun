@@ -102,6 +102,69 @@ fn void test_workspace_opengl_primitives_clips_legacy_and_texture()
 	assert(render_workspace_helpers::workspace_pixel_near(pixels, width, height, 110, 10, { 255, 0, 255, 255 }, 2));
 }
 
+fn void test_workspace_opengl_legacy_island_preserves_clip_and_transform()
+{
+	render_shutdown();
+	defer render_shutdown();
+	if (!render_text_helpers::display_available())
+	{
+		test_support::skip("OpenGL workspace legacy bridge test requires a display");
+		return;
+	}
+	rl::set_trace_log_level(rl::RLTraceLogLevel.ERROR);
+	defer rl::set_trace_log_level(rl::RLTraceLogLevel.INFO);
+	rl::set_config_flags(rl::RLConfigFlag.WINDOW_HIDDEN);
+	rl::init_window(160, 120, "Yun Workspace Legacy Bridge OpenGL Test");
+	if (!rl::is_window_ready())
+	{
+		test_support::skip("OpenGL workspace legacy bridge window/context is unavailable");
+		return;
+	}
+	defer rl::close_window();
+	RenderError error;
+	assert(render_init("opengl", true, "", false, &error));
+	assert(render_workspace_begin({ 0, 0, 0, 255 }, &error));
+	assert(render_workspace_push_clip({ .x = 40.0f, .y = 10.0f, .width = 40.0f, .height = 40.0f }));
+	assert(render_workspace_push_transform(
+		{
+			.translation = { 40.0f, 10.0f },
+			.scale = { 2.0f, 2.0f },
+			.rotation_radians = 0.0f,
+		}
+	));
+	render_workspace_rect(
+		{ .x = 0.0f, .y = 0.0f, .width = 4.0f, .height = 4.0f },
+		{ (char)255, (char)0, (char)0, (char)255 }
+	);
+	render_workspace_legacy_begin();
+	rl::draw_rectangle_rec(
+		{ .x = 4.0f, .y = 0.0f, .width = 4.0f, .height = 4.0f },
+		{ (char)0, (char)0, (char)255, (char)255 }
+	);
+	render_workspace_legacy_end();
+	render_workspace_rect(
+		{ .x = 12.0f, .y = 0.0f, .width = 4.0f, .height = 4.0f },
+		{ (char)0, (char)255, (char)0, (char)255 }
+	);
+	render_workspace_rect(
+		{ .x = 30.0f, .y = 0.0f, .width = 4.0f, .height = 4.0f },
+		{ (char)255, (char)255, (char)0, (char)255 }
+	);
+	render_workspace_end();
+	RenderWorkspaceDiagnostics diag = render_workspace_diagnostics();
+	assert(diag.legacy_blocks == 1 && diag.submit_failures == 0);
+	char[] pixels;
+	int width;
+	int height;
+	assert(render_workspace_helpers::workspace_capture_screen(&pixels, &width, &height));
+	defer alloc::free(mem, pixels.ptr);
+	assert(width == 160 && height == 120);
+	assert(render_workspace_helpers::workspace_pixel_near(pixels, width, height, 42, 12, { 255, 0, 0, 255 }, 2));
+	assert(render_workspace_helpers::workspace_pixel_near(pixels, width, height, 50, 12, { 0, 0, 255, 255 }, 2));
+	assert(render_workspace_helpers::workspace_pixel_near(pixels, width, height, 66, 12, { 0, 255, 0, 255 }, 2));
+	assert(render_workspace_helpers::workspace_pixel_near(pixels, width, height, 100, 12, { 0, 0, 0, 255 }, 2));
+}
+
 fn void test_workspace_opengl_text_parity_with_raylib_padding()
 {
 	render_shutdown();

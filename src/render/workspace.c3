@@ -11,6 +11,8 @@ struct RenderWorkspaceDiagnostics
 	ulong flushes;
 	ulong legacy_blocks;
 	ulong submit_failures;
+	ulong commands;
+	ulong glyphs;
 	RenderError last_error;
 }
 
@@ -86,6 +88,8 @@ fn bool render_workspace_flush_internal(bool reopen)
 	RenderTransformStack transform_snapshot = list.transform_stack;
 	while (render_clip_stack_depth(&list.clip_stack) > 0) (void)render_draw_list_pop_clip(list);
 	while (render_transform_stack_depth(&list.transform_stack) > 0) (void)render_draw_list_pop_transform(list);
+	g_workspace_diag.commands += (ulong)list.commands.len();
+	g_workspace_diag.glyphs += (ulong)list.text_glyphs.len();
 	render_draw_list_end(list);
 	bool ok = true;
 	if (list.commands.len() > 0)
@@ -290,6 +294,21 @@ fn void render_workspace_circle_sector(
 	RenderDrawList* list = render_workspace_current_list();
 	if (list == null) return;
 	render_draw_list_circle_sector(list, center, radius, start_angle, end_angle, segments, color);
+}
+
+fn void render_workspace_ring_lines(
+	Vec2 center,
+	float inner_radius,
+	float outer_radius,
+	float start_angle,
+	float end_angle,
+	int segments,
+	RenderColor color
+)
+{
+	RenderDrawList* list = render_workspace_current_list();
+	if (list == null) return;
+	render_draw_list_ring_lines(list, center, inner_radius, outer_radius, start_angle, end_angle, segments, color);
 }
 
 fn void render_workspace_triangle(Vec2 a, Vec2 b, Vec2 c, RenderColor color)

@@ -372,16 +372,6 @@ fn String workspace_text_font_path(RLFont font)
 fn void prepare_workspace_text()
 {
 	if (!render::render_initialized() || render::render_frame_active()) return;
-	(void)render::render_workspace_font_preload(ui_font_face_path(false), false);
-	String bold_path = ui_font_face_path(true);
-	if (bold_path.compare_to(ui_font_face_path(false)) != 0)
-	{
-		(void)render::render_workspace_font_preload(bold_path, false);
-	}
-	for (int i = 0; i < MAX_WORKSPACE_TEXT_FONTS; i++)
-	{
-		if (!g_workspace_text_fonts[i].active) continue;
-		(void)render::render_workspace_font_preload(g_workspace_text_fonts[i].path, false);
-	}
+	render::render_workspace_font_process_requests();
 	(void)render::render_workspace_text_prewarm();
 }

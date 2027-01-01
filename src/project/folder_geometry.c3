@@ -53,9 +53,7 @@ fn void draw_folder_kind_icon(skin::FolderStyle style, bool open, Rect box, RLCo
 		);
 		return;
 	}
-	render::render_workspace_legacy_begin();
 	icons::draw_folder(open, box, color);
-	render::render_workspace_legacy_end();
 }
 
 struct FolderHeaderLayout

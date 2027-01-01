@@ -335,6 +335,18 @@ fn int api_draw_texture(LuaState* l)
 	return draw_texture_args(l);
 }
 
+fn bool Mods.has_drawable(&self, ModOverlay layer)
+{
+	if (!self.enabled || !self.allow_render || self.in_dispatch) return false;
+	for (sz m = 0; m < self.mods.len(); m++)
+	{
+		LuaMod* mod = self.mods[m];
+		if (!self.mod_ready(mod) || mod.overlay != layer) continue;
+		return true;
+	}
+	return false;
+}
+
 fn void Mods.draw(&self, ModOverlay layer)
 {
 	if (!self.enabled || !self.allow_render || self.in_dispatch) return;

@@ -88,6 +88,7 @@ fn void clear_ui_cache()
 		if (g_ui_loaded[i] && g_ui_textures[i].is_valid()) rl::unload_texture(g_ui_textures[i]);
 		g_ui_loaded[i] = false;
 	}
+	render_icon_cache_clear_group("codicons");
 }
 
 fn void clear_file_cache()
@@ -97,12 +98,15 @@ fn void clear_file_cache()
 		if (g_file_icons[i].valid && g_file_icons[i].texture.is_valid()) rl::unload_texture(g_file_icons[i].texture);
 	}
 	g_file_icons.clear();
+	render_icon_cache_clear_group("material");
+	render_icon_cache_clear_group("vscode");
 }
 
 fn void shutdown()
 {
 	clear_ui_cache();
 	clear_file_cache();
+	render_icon_cache_shutdown();
 	g_file_icons.free();
 	if (g_override_dir.len) g_override_dir.free(g_allocator);
 	g_override_dir = "";
