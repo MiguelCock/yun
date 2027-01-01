@@ -105,6 +105,8 @@ struct Symbols
 	double cache_dirty_at;
 	int revision;
 	ui::Motion motion;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
 }
 
 fn CardSymbols* Symbols.file_for_path(&self, String path)
@@ -186,6 +188,8 @@ fn void Symbols.init(&self, Allocator allocator)
 	self.cache_dirty = false;
 	self.cache_dirty_at = 0.0;
 	self.revision = 0;
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, SYMBOLS_PANEL_WIDGET);
+	self.focus_capture = 0;
 	self.results = null;
 	self.pool_ready = false;
 	self.init_pool();
@@ -193,6 +197,7 @@ fn void Symbols.init(&self, Allocator allocator)
 
 fn void Symbols.destroy(&self)
 {
+	if (self.open || self.focus_capture != 0) self.close();
 	if (self.pool_ready)
 	{
 		self.pool.destroy();

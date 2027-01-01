@@ -2,7 +2,6 @@ module yun::search;
 
 import raylib6::rl;
 import std::math::geometry;
-import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -62,27 +61,26 @@ fn void Search.draw(&self, RLFont font)
 		);
 	}
 
-	RLVector2 mouse = input::mouse_position();
-	bool pressed    = input::mouse_button_down(rl::RLMouseButton.LEFT);
+	bool mouse_down = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	Rect case_rect;
 	Rect word_rect;
 	self.chip_rects(&case_rect, &word_rect);
 	ui::ChipStyle chip_style = ui::chip_style();
 	chip_style.border_enabled = true;
-	bool case_over = ui::pointer_in(case_rect, mouse);
+	bool case_over = ui::interaction_is_hovered(self.case_widget());
 	ui::ControlState case_state = ui::control_state_from(
 		{
 			.hovered = case_over,
-			.pressed = case_over && pressed,
+			.pressed = case_over && mouse_down,
 			.toggled = self.case_sensitive,
 		}
 	);
 	ui::chip_draw(font, case_rect, "Case", 14.0f * ts, case_state, chip_style);
-	bool word_over = ui::pointer_in(word_rect, mouse);
+	bool word_over = ui::interaction_is_hovered(self.word_widget());
 	ui::ControlState word_state = ui::control_state_from(
 		{
 			.hovered = word_over,
-			.pressed = word_over && pressed,
+			.pressed = word_over && mouse_down,
 			.toggled = self.whole_word,
 		}
 	);
@@ -112,28 +110,19 @@ fn void Search.draw(&self, RLFont font)
 		ui::text_draw(font, status, panel.x + pad, status_y, 14.0f * ts, theme::current().panel_dim);
 	};
 
-	float list_y = self.list_y();
+	Rect list    = self.list_bounds();
+	float list_y = list.y;
+	float list_h = list.height;
 	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
-	float list_h = panel.y + panel.height - list_y - pad;
-	if (list_h < 0.0f) list_h = 0.0f;
-	float row_h    = 20.0f * s;
-	float header_h = 22.0f * s;
-	int hover_row  = self.row_at_mouse(mouse);
-	if (ui::pointer_in(field, mouse) || (self.replace_open && ui::pointer_in(replace_rect, mouse)))
-	{
-		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
-	}
-	else if (case_over || word_over || hover_row >= 0)
-	{
-		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-	}
+	float row_h                = 20.0f * s;
+	float header_h             = 22.0f * s;
 	ui::ListRowStyle row_style = ui::list_row_style();
 
 	int ordinal = 0;
 	int flat    = 0;
 	float y     = list_y;
 	bool done   = false;
-	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)panel.width - 4, (int)list_h);
+	rl::begin_scissor_mode((int)list.x, (int)list.y, (int)list.width, (int)list.height);
 	for (sz g = 0; g < self.groups.len() && !done; g++)
 	{
 		if (ordinal >= self.scroll)
@@ -152,10 +141,11 @@ fn void Search.draw(&self, RLFont font)
 			SearchMatch* match = &self.groups[g].matches[m];
 			if (ordinal >= self.scroll)
 			{
+				bool row_hovered = ui::interaction_is_hovered(self.row_widget(flat));
 				ui::ControlState row_state = ui::control_state_from(
 					{
-						.hovered = flat == hover_row && flat != self.selected,
-						.pressed = flat == hover_row && flat != self.selected && pressed,
+						.hovered = row_hovered && flat != self.selected,
+						.pressed = row_hovered && flat != self.selected && mouse_down,
 						.selected = flat == self.selected,
 					}
 				);
@@ -199,12 +189,7 @@ fn void Search.draw(&self, RLFont font)
 	rl::end_scissor_mode();
 	if (query.len > 0 && self.total_matches == 0 && !self.scanning)
 	{
-		ui::empty_state(
-			font,
-			{ .x = panel.x + 2.0f, .y = list_y, .width = panel.width - 4.0f, .height = list_h },
-			"No matches",
-			"Try a different query or toggle Case/Word"
-		);
+		ui::empty_state(font, list, "No matches", "Try a different query or toggle Case/Word");
 	}
 	int visible_rows = self.visible_rows();
 	if ((int)self.total_matches > visible_rows)

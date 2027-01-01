@@ -194,10 +194,31 @@ fn InteractionScope interaction_focus_capture_overlay()
 fn void interaction_focus_release(InteractionScope token)
 {
 	if (token == 0 || g_interaction.scope_count <= 0) return;
-	if (g_interaction.scopes[g_interaction.scope_count - 1].token != token) return;
-	InteractionScopeEntry entry = g_interaction.scopes[g_interaction.scope_count - 1];
-	g_interaction.scope_count--;
-	g_interaction.focused = entry.saved_focus;
+	int index = -1;
+	for (int i = 0; i < g_interaction.scope_count; i++)
+	{
+		if (g_interaction.scopes[i].token == token)
+		{
+			index = i;
+			break;
+		}
+	}
+	if (index < 0) return;
+	InteractionScopeEntry entry = g_interaction.scopes[index];
+	if (index == g_interaction.scope_count - 1)
+	{
+		g_interaction.scope_count--;
+		g_interaction.focused = entry.saved_focus;
+	}
+	else
+	{
+		g_interaction.scopes[index + 1].saved_focus = entry.saved_focus;
+		for (int i = index + 1; i < g_interaction.scope_count; i++)
+		{
+			g_interaction.scopes[i - 1] = g_interaction.scopes[i];
+		}
+		g_interaction.scope_count--;
+	}
 	int write = 0;
 	for (int i = 0; i < g_interaction.focus_count; i++)
 	{
