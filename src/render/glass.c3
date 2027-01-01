@@ -126,6 +126,19 @@ fn bool render_glass_supported()
 		g_glass.last_reason = "backend_unsupported";
 		return false;
 	}
+	if (!render_rl_glass_supported())
+	{
+		String reason = render_rl_glass_last_reason();
+		if (reason.len > 0)
+		{
+			g_glass.last_reason = reason;
+		}
+		else if (g_glass.last_reason.len == 0)
+		{
+			g_glass.last_reason = "unsupported";
+		}
+		return false;
+	}
 	uint mask     = render_device_info().capabilities.mask;
 	uint required = RENDER_CAPABILITY_GLASS | RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_MATERIALS;
 	if ((mask & required) != required)
@@ -133,12 +146,14 @@ fn bool render_glass_supported()
 		g_glass.last_reason = "capability_missing";
 		return false;
 	}
-	if (!render_rl_glass_supported())
-	{
-		if (g_glass.last_reason.len == 0) g_glass.last_reason = render_rl_glass_last_reason();
-		return false;
-	}
 	return true;
+}
+
+fn bool render_glass_note_fallback(String reason)
+{
+	g_glass.fallbacks++;
+	g_glass.last_reason = reason.len > 0 ? reason : "unsupported";
+	return false;
 }
 
 fn bool render_glass_draw(RenderGlassParams params, RenderError* error = null)
@@ -168,7 +183,8 @@ fn bool render_glass_draw(RenderGlassParams params, RenderError* error = null)
 	if (!render_rl_glass_draw(params, error))
 	{
 		g_glass.fallbacks++;
-		if (g_glass.last_reason.len == 0) g_glass.last_reason = "backdrop_unavailable";
+		String reason = render_rl_glass_last_reason();
+		g_glass.last_reason = reason.len > 0 ? reason : "backdrop_unavailable";
 		return false;
 	}
 	g_glass.frame_surfaces++;
@@ -179,8 +195,11 @@ fn bool render_glass_draw(RenderGlassParams params, RenderError* error = null)
 
 fn RenderGlassDiagnostics render_glass_diagnostics()
 {
+	String prior_reason = g_glass.last_reason;
+	bool supported      = render_glass_supported();
+	if (prior_reason.len > 0) g_glass.last_reason = prior_reason;
 	RenderGlassDiagnostics diagnostics = {
-		.supported = render_glass_supported(),
+		.supported = supported,
 		.frame_surfaces = g_glass.frame_surfaces,
 		.max_surfaces = RENDER_GLASS_MAX_SURFACES_PER_FRAME,
 		.surface_texture_size = RENDER_GLASS_SURFACE_TEXTURE_SIZE,

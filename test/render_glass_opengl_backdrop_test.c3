@@ -77,7 +77,7 @@ fn void test_render_glass_opengl_backdrop_capture_reuse_budget_and_fallback()
 	assert(render_glass_draw(offscreen, &error) == false);
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	RenderGlassDiagnostics offscreen_diag = render_glass_diagnostics();
-	assert(offscreen_diag.last_reason.compare_to("empty_rect") == 0 && offscreen_diag.fallbacks == 2);
+	assert(offscreen_diag.last_reason.compare_to("invalid_rect") == 0 && offscreen_diag.fallbacks == 2);
 	render_glass_begin_frame();
 	RenderGlassParams invalid = params;
 	invalid.blur_radius = RENDER_GLASS_MAX_BLUR_RADIUS + 1.0f;

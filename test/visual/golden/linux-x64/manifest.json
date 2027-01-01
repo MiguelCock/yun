@@ -94,6 +94,8 @@
     { "name": "glass-panel", "index": 86, "image": "glass-panel.png", "snapshot": "snapshots/glass-panel.json" },
     { "name": "glass-overlay", "index": 87, "image": "glass-overlay.png", "snapshot": "snapshots/glass-overlay.json" },
     { "name": "glass-panel-light", "index": 88, "image": "glass-panel-light.png", "snapshot": "snapshots/glass-panel-light.json" },
-    { "name": "glass-fallback", "index": 89, "image": "glass-fallback.png", "snapshot": "snapshots/glass-fallback.json" }
+    { "name": "glass-fallback", "index": 89, "image": "glass-fallback.png", "snapshot": "snapshots/glass-fallback.json" },
+    { "name": "glass-liquid", "index": 90, "image": "glass-liquid.png", "snapshot": "snapshots/glass-liquid.json" },
+    { "name": "glass-skin-dpi", "index": 91, "image": "glass-skin-dpi.png", "snapshot": "snapshots/glass-skin-dpi.json" }
   ]
 }

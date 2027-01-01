@@ -449,7 +449,7 @@ fn void bench_glass_surface_params_validate() @benchmark
 	for (int i = 0; i < 8; i++)
 	{
 		r.x = 20.0f + (float)(i % 4);
-		render::RenderGlassParams params = ui::glass_surface_params(r, 10.0f, ui::GlassMode.LIQUID);
+		render::RenderGlassParams params = ui::glass_surface_params(r, 10.0f, ui::GlassMode.LIQUID, t.panel_bg);
 		render::RenderError error;
 		if (render::render_glass_validate_params(params, &error)) total++;
 		render::RenderMaterialParams material = {

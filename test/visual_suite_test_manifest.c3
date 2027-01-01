@@ -8,8 +8,8 @@ fn void test_visual_manifest_metadata()
 {
 	@pool()
 	{
-		assert(VISUAL_STATE_COUNT == 90);
-		assert(VISUAL_STATE_NAMES.len == 90);
+		assert(VISUAL_STATE_COUNT == 92);
+		assert(VISUAL_STATE_NAMES.len == 92);
 		assert(VISUAL_STATE_NAMES[0].compare_to("canvas") == 0);
 		assert(VISUAL_STATE_NAMES[22].compare_to("wallpaper") == 0);
 		assert(VISUAL_STATE_NAMES[23].compare_to("grid-dots") == 0);
@@ -79,6 +79,8 @@ fn void test_visual_manifest_metadata()
 		assert(VISUAL_STATE_NAMES[87].compare_to("glass-overlay") == 0);
 		assert(VISUAL_STATE_NAMES[88].compare_to("glass-panel-light") == 0);
 		assert(VISUAL_STATE_NAMES[89].compare_to("glass-fallback") == 0);
+		assert(VISUAL_STATE_NAMES[90].compare_to("glass-liquid") == 0);
+		assert(VISUAL_STATE_NAMES[91].compare_to("glass-skin-dpi") == 0);
 		assert(VISUAL_WINDOW_WIDTH == 1280);
 		assert(VISUAL_WINDOW_HEIGHT == 720);
 		String manifest = visual_manifest_json(tmem);

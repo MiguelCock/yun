@@ -3,6 +3,7 @@ module yun::render_glass_helpers;
 import raylib6::rl;
 import std::core::mem;
 import std::core::mem::alloc;
+import std::math::geometry;
 import yun::render;
 import yun::render_text_helpers;
 import yun::test_support;
@@ -268,7 +269,9 @@ fn bool glass_opengl_render_material(
 	if (!render::render_begin_frame_target(target, clear, error)) return false;
 	if (!render::render_submit_draw_list(&list, error))
 	{
-		(void)render::render_end_frame(error);
+		RenderError saved = error != null ? *error : (RenderError) { };
+		(void)render::render_end_frame(null);
+		if (error != null) *error = saved;
 		return false;
 	}
 	if (!render::render_end_frame(error)) return false;
@@ -301,7 +304,9 @@ fn bool glass_render_material_offscreen(
 	if (!render::render_begin_frame(clear, error)) return false;
 	if (!render::render_submit_draw_list(&list, error))
 	{
-		(void)render::render_end_frame(error);
+		RenderError saved = error != null ? *error : (RenderError) { };
+		(void)render::render_end_frame(null);
+		if (error != null) *error = saved;
 		return false;
 	}
 	if (!render::render_end_frame(error)) return false;
@@ -318,8 +323,64 @@ fn bool glass_vulkan_begin(RenderError* error)
 			test_support::skip(error.message);
 			return false;
 		}
-		unreachable("unexpected Vulkan initialization failure");
+		test_support::fail("unexpected Vulkan initialization failure");
+		return false;
 	}
 	assert((render::render_device_info().capabilities.mask & render::RENDER_CAPABILITY_GLASS) != 0);
 	return true;
+}
+
+fn RLColor image_pixel(RLImage image, int x, int y)
+{
+	RLColor color = { 0, 0, 0, 0 };
+	if (image.data == null || image.width <= 0 || image.height <= 0 || x < 0 || y < 0 || x >= image.width
+		|| y >= image.height) return color;
+	usz index  = ((usz)y * (usz)image.width + (usz)x) * 4;
+	char* data = (char*)image.data;
+	for (int i = 0; i < 4; i++) color[i] = data[index + (usz)i];
+	return color;
+}
+
+fn bool color_near(RLColor actual, RLColor expected, int tolerance)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		int difference = ((int)actual[i] & 0xFF) - ((int)expected[i] & 0xFF);
+		if (difference < 0) difference = -difference;
+		if (difference > tolerance) return false;
+	}
+	return true;
+}
+
+fn RLImage capture_screen()
+{
+	rl::gl_draw_render_batch_active();
+	return rl::load_image_from_screen();
+}
+const RLColor GLASS_PIXEL_RED     = { (char)220, (char)20, (char)20, (char)255 };
+const RLColor GLASS_PIXEL_GREEN   = { (char)20, (char)220, (char)20, (char)255 };
+const RLColor GLASS_PIXEL_BLUE    = { (char)20, (char)20, (char)220, (char)255 };
+const RLColor GLASS_PIXEL_YELLOW  = { (char)220, (char)220, (char)20, (char)255 };
+const RLColor GLASS_PIXEL_CYAN    = { (char)20, (char)220, (char)220, (char)255 };
+const RLColor GLASS_PIXEL_MAGENTA = { (char)220, (char)20, (char)220, (char)255 };
+
+fn RenderGlassParams glass_pixel_params(Rect rect, float blur, float refraction, float edge)
+{
+	return {
+		.rect = rect,
+		.radius = 0.0f,
+		.blur_radius = blur,
+		.refraction = refraction,
+		.edge_highlight = edge,
+		.tint = { 0, 0, 0, 0 },
+		.edge_color = { 0, 0, 0, 0 },
+	};
+}
+
+fn void draw_quadrant_backdrop()
+{
+	rl::draw_rectangle_rec({ .x = 0.0f, .y = 0.0f, .width = 320.0f, .height = 240.0f }, GLASS_PIXEL_RED);
+	rl::draw_rectangle_rec({ .x = 320.0f, .y = 0.0f, .width = 320.0f, .height = 240.0f }, GLASS_PIXEL_GREEN);
+	rl::draw_rectangle_rec({ .x = 0.0f, .y = 240.0f, .width = 320.0f, .height = 240.0f }, GLASS_PIXEL_BLUE);
+	rl::draw_rectangle_rec({ .x = 320.0f, .y = 240.0f, .width = 320.0f, .height = 240.0f }, GLASS_PIXEL_YELLOW);
 }

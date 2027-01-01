@@ -107,6 +107,8 @@ const String[] VISUAL_STATE_NAMES = {
 	"glass-overlay",
 	"glass-panel-light",
 	"glass-fallback",
+	"glass-liquid",
+	"glass-skin-dpi",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -259,7 +261,9 @@ fn void visual_suite_close(App* app)
 	app.config.settings.set_string(settings::SettingId.CANVAS_CARD_LAYOUT, "deck", settings::SettingLayer.GLOBAL);
 	app.config.settings.set_bool(settings::SettingId.APP_UPDATES_ENABLED, false, settings::SettingLayer.GLOBAL);
 	app.config.settings.set_string(settings::SettingId.APP_GLASS, "off", settings::SettingLayer.GLOBAL);
+	app.config.settings.set_bool(settings::SettingId.APP_ANIMATIONS, false, settings::SettingLayer.GLOBAL);
 	ui::set_glass_mode(ui::GlassMode.OFF);
+	ui::set_animations(false);
 	render::render_glass_reset();
 	app.config.clear_update_state();
 	app.project.card_layout = project::CardLayout.DECK;

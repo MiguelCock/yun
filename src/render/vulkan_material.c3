@@ -14,6 +14,8 @@ struct VulkanMaterialPushConstants
 
 const uint VULKAN_MATERIAL_PUSH_CONSTANT_SIZE = 64;
 
+bool g_test_fail_vulkan_glass_pipeline;
+
 fn void render_vulkan_material_fill_constants(
 	RenderMaterialKind kind,
 	RenderMaterialParams params,
@@ -108,24 +110,29 @@ fn bool render_vulkan_create_material_pipelines(
 		render_vulkan_destroy_pipeline_handle(state, out_rounded);
 		return false;
 	}
-	uint[] glass_frag = alloc::alloc_array(mem, uint, (sz)RENDER_SPV_MATERIAL_GLASS_FRAG_WORDS);
-	defer alloc::free(mem, glass_frag.ptr);
-	render_spv_material_glass_frag_fill(glass_frag.ptr);
-	if (!render_vulkan_create_graphics_pipeline_with_shaders(
-		state,
-		render_pass,
-		RENDER_SPV_TEXTURE_VERT,
-		glass_frag,
-		state.texture_pipeline_layout,
-		has_depth,
-		true,
-		out_glass,
-		error
-	))
+	bool glass_ok = false;
+	if (!g_test_fail_vulkan_glass_pipeline)
 	{
-		render_vulkan_destroy_pipeline_handle(state, out_rounded);
-		render_vulkan_destroy_pipeline_handle(state, out_inner_shadow);
-		return false;
+		uint[] glass_frag = alloc::alloc_array(mem, uint, (sz)RENDER_SPV_MATERIAL_GLASS_FRAG_WORDS);
+		defer alloc::free(mem, glass_frag.ptr);
+		render_spv_material_glass_frag_fill(glass_frag.ptr);
+		glass_ok = render_vulkan_create_graphics_pipeline_with_shaders(
+			state,
+			render_pass,
+			RENDER_SPV_TEXTURE_VERT,
+			glass_frag,
+			state.texture_pipeline_layout,
+			has_depth,
+			true,
+			out_glass,
+			error
+		);
+	}
+	if (!glass_ok)
+	{
+		*out_glass = (VkPipeline)0;
+		state.resources.material_glass_failures++;
+		render_error_clear(error);
 	}
 	return true;
 }
@@ -301,5 +308,6 @@ fn RenderMaterialDiagnostics render_vulkan_material_diagnostics(void* ctx)
 		.destroyed = state.resources.material_destroyed,
 		.updates = state.resources.material_updates,
 		.draws = state.resources.material_draws,
+		.shader_failures = state.resources.material_glass_failures,
 	};
 }

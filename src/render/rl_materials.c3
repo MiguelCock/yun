@@ -7,6 +7,7 @@ struct RenderRlMaterials
 {
 	bool shaders_attempted;
 	bool shaders_loaded;
+	bool glass_loaded;
 	RLShader rounded_shader;
 	RLShader shadow_shader;
 	RLShader glass_shader;
@@ -63,20 +64,15 @@ fn bool render_rl_materials_ready(RenderRlState* state, RenderError* error)
 		ZString vs    = RENDER_RL_MATERIAL_VERT.zstr_tcopy();
 		ZString fs_rd = RENDER_RL_MATERIAL_ROUNDED_FRAG.zstr_tcopy();
 		ZString fs_sh = RENDER_RL_MATERIAL_INNER_SHADOW_FRAG.zstr_tcopy();
-		ZString fs_gl = RENDER_RL_MATERIAL_GLASS_FRAG.zstr_tcopy();
 		materials.rounded_shader = rl::load_shader_from_memory(vs, fs_rd);
 		materials.shadow_shader = rl::load_shader_from_memory(vs, fs_sh);
-		materials.glass_shader = rl::load_shader_from_memory(vs, fs_gl);
 	};
-	if (!materials.rounded_shader.is_valid() || !materials.shadow_shader.is_valid()
-		|| !materials.glass_shader.is_valid())
+	if (!materials.rounded_shader.is_valid() || !materials.shadow_shader.is_valid())
 	{
 		if (materials.rounded_shader.is_valid()) rl::unload_shader(materials.rounded_shader);
 		if (materials.shadow_shader.is_valid()) rl::unload_shader(materials.shadow_shader);
-		if (materials.glass_shader.is_valid()) rl::unload_shader(materials.glass_shader);
 		materials.rounded_shader = { };
 		materials.shadow_shader = { };
-		materials.glass_shader = { };
 		materials.shader_failures++;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "OpenGL material shader compilation failed");
 		return false;
@@ -90,14 +86,34 @@ fn bool render_rl_materials_ready(RenderRlState* state, RenderError* error)
 	materials.shadow_top_only = materials.shadow_shader.get_location("u_top_only");
 	materials.shadow_color = materials.shadow_shader.get_location("u_color");
 	materials.shadow_fade = materials.shadow_shader.get_location("u_fade");
-	materials.glass_rect = materials.glass_shader.get_location("u_rect");
-	materials.glass_radius = materials.glass_shader.get_location("u_radius");
-	materials.glass_top_only = materials.glass_shader.get_location("u_top_only");
-	materials.glass_color = materials.glass_shader.get_location("u_color");
-	materials.glass_blur = materials.glass_shader.get_location("u_blur");
-	materials.glass_refraction = materials.glass_shader.get_location("u_refraction");
-	materials.glass_edge = materials.glass_shader.get_location("u_edge");
-	materials.glass_edge_color = materials.glass_shader.get_location("u_edge_color");
+	materials.glass_loaded = false;
+	materials.glass_shader = { };
+	if (!g_test_fail_glass_shader)
+	{
+		@pool()
+		{
+			ZString vs    = RENDER_RL_MATERIAL_VERT.zstr_tcopy();
+			ZString fs_gl = RENDER_RL_MATERIAL_GLASS_FRAG.zstr_tcopy();
+			materials.glass_shader = rl::load_shader_from_memory(vs, fs_gl);
+		};
+	}
+	if (materials.glass_shader.is_valid())
+	{
+		materials.glass_rect = materials.glass_shader.get_location("u_rect");
+		materials.glass_radius = materials.glass_shader.get_location("u_radius");
+		materials.glass_top_only = materials.glass_shader.get_location("u_top_only");
+		materials.glass_color = materials.glass_shader.get_location("u_color");
+		materials.glass_blur = materials.glass_shader.get_location("u_blur");
+		materials.glass_refraction = materials.glass_shader.get_location("u_refraction");
+		materials.glass_edge = materials.glass_shader.get_location("u_edge");
+		materials.glass_edge_color = materials.glass_shader.get_location("u_edge_color");
+		materials.glass_loaded = true;
+	}
+	else
+	{
+		materials.glass_shader = { };
+		materials.shader_failures++;
+	}
 	materials.shader_loads++;
 	materials.shaders_loaded = true;
 	return true;
@@ -106,7 +122,7 @@ fn bool render_rl_materials_ready(RenderRlState* state, RenderError* error)
 fn void render_rl_materials_cleanup(RenderRlState* state)
 {
 	RenderRlMaterials* materials = &state.materials;
-	if (materials.shaders_loaded && rl::is_window_ready())
+	if (rl::is_window_ready())
 	{
 		if (materials.rounded_shader.is_valid()) rl::unload_shader(materials.rounded_shader);
 		if (materials.shadow_shader.is_valid()) rl::unload_shader(materials.shadow_shader);
@@ -115,6 +131,7 @@ fn void render_rl_materials_cleanup(RenderRlState* state)
 	materials.rounded_shader = { };
 	materials.shadow_shader = { };
 	materials.glass_shader = { };
+	materials.glass_loaded = false;
 	materials.shaders_loaded = false;
 	materials.shaders_attempted = false;
 }
@@ -237,6 +254,11 @@ fn bool render_rl_draw_material(RenderRlState* state, RenderDrawCommand command,
 	}
 	else if (slot.kind == RenderMaterialKind.GLASS_BACKDROP)
 	{
+		if (!materials.glass_loaded || !materials.glass_shader.is_valid())
+		{
+			render_error_set(error, RenderErrorKind.UNSUPPORTED, "OpenGL glass material shader is unavailable");
+			return false;
+		}
 		uint texture_index;
 		if (!render_rl_lookup_texture(&state.resources, command.texture, &texture_index))
 		{

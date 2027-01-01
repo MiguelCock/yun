@@ -8,13 +8,7 @@ import yun::skin;
 import yun::style;
 import yun::test_support;
 import yun::theme;
-
-const String[] GLASS_TEST_PRESETS = {
-	"classic",
-	"paper",
-	"blueprint",
-	"terminal",
-};
+import yun::ui_glass_helpers;
 
 fn void test_glass_mode_names_resolution_and_fallback()
 {
@@ -48,7 +42,8 @@ fn void test_glass_mode_names_resolution_and_fallback()
 
 	assert(glass_surface_supported(skin::SurfaceId.PANEL, 8.0f));
 	assert(glass_surface_supported(skin::SurfaceId.MENU, 6.0f));
-	assert(!glass_surface_supported(skin::SurfaceId.PANEL, 0.0f));
+	assert(!glass_surface_supported(skin::SurfaceId.PANEL, 0.5f));
+	assert(!glass_surface_supported(skin::SurfaceId.MENU, 0.0f));
 	assert(!glass_surface_supported(skin::SurfaceId.PANEL_HEADER, 8.0f));
 	assert(!glass_surface_supported(skin::SurfaceId.APP, 8.0f));
 	assert(!glass_surface_supported(skin::SurfaceId.TOPBAR, 8.0f));
@@ -58,6 +53,38 @@ fn void test_glass_mode_names_resolution_and_fallback()
 	assert(glass_mode() == GlassMode.OFF);
 }
 
+fn void test_glass_style_radius_subset_and_presets()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		for (usz pi = 0; pi < ui_glass_helpers::PRESETS.len; pi++)
+		{
+			skin::set_preset(ui_glass_helpers::PRESETS[pi], settings::SettingLayer.PROJECT);
+			style::sync_chrome();
+			style::StyleGeometry geometry = style::geometry();
+			bool rounded                  = geometry.panel_radius > 0.5f;
+			if (ui_glass_helpers::PRESETS[pi].compare_to(
+				"classic"
+			) == 0 || ui_glass_helpers::PRESETS[pi].compare_to("paper") == 0)
+			{
+				assert(rounded);
+				assert(glass_surface_supported(skin::SurfaceId.PANEL, geometry.panel_radius));
+			}
+			else
+			{
+				assert(!rounded);
+				assert(!glass_surface_supported(skin::SurfaceId.PANEL, geometry.panel_radius));
+			}
+		}
+	};
+}
+
 fn void test_glass_surface_params_tokens_and_validation()
 {
 	test_support::reset_ui();
@@ -65,12 +92,12 @@ fn void test_glass_surface_params_tokens_and_validation()
 	test_support::reset_theme();
 	defer test_support::reset_theme();
 	Theme* t = theme::current();
-	assert(((int)t.glass_tint[3] & 0xFF) >= 128);
+	assert(((int)t.glass_tint[3] & 0xFF) >= 200);
 	assert(((int)t.glass_tint[3] & 0xFF) <= 255);
 	assert(theme::contrast(t.glass_edge, t.panel_bg) >= 2.0f);
 	Rect r                            = { .x = 10.0f, .y = 20.0f, .width = 300.0f, .height = 200.0f };
-	render::RenderGlassParams frosted = glass_surface_params(r, 10.0f, GlassMode.FROSTED);
-	render::RenderGlassParams liquid  = glass_surface_params(r, 10.0f, GlassMode.LIQUID);
+	render::RenderGlassParams frosted = glass_surface_params(r, 10.0f, GlassMode.FROSTED, t.panel_bg);
+	render::RenderGlassParams liquid  = glass_surface_params(r, 10.0f, GlassMode.LIQUID, t.panel_bg);
 	assert(frosted.rect.x == 10.0f && frosted.rect.width == 300.0f && frosted.radius == 10.0f);
 	assert(frosted.blur_radius == 12.0f && frosted.refraction == 0.0f && frosted.edge_highlight > 0.0f);
 	assert(liquid.blur_radius >= frosted.blur_radius && liquid.refraction > 0.0f
@@ -106,6 +133,37 @@ fn void test_glass_surface_params_tokens_and_validation()
 	) && error.kind == render::RenderErrorKind.INVALID_ARGUMENT);
 }
 
+fn void test_glass_surface_fills_preserve_state_and_contrast()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		Theme* t                          = theme::current();
+		Rect r                            = { .x = 0.0f, .y = 0.0f, .width = 100.0f, .height = 80.0f };
+		render::RenderGlassParams panel   = glass_surface_params(r, 8.0f, GlassMode.FROSTED, t.panel_bg);
+		render::RenderGlassParams menu    = glass_surface_params(r, 8.0f, GlassMode.FROSTED, t.panel_bg_alt);
+		render::RenderGlassParams tooltip = glass_surface_params(r, 8.0f, GlassMode.FROSTED, t.tooltip_bg);
+		render::RenderGlassParams notice  = glass_surface_params(r, 8.0f, GlassMode.FROSTED, t.notice_bg);
+		RLColor ai_35                     = theme::with_alpha(t.panel_bg_alt, (char)(int)(255.0f * 0.35f));
+		RLColor ai_92                     = theme::with_alpha(t.panel_bg_alt, (char)(int)(255.0f * 0.92f));
+		render::RenderGlassParams ai_low  = glass_surface_params(r, 8.0f, GlassMode.FROSTED, ai_35);
+		render::RenderGlassParams ai_high = glass_surface_params(r, 8.0f, GlassMode.FROSTED, ai_92);
+		assert(!test_support::color_same_rgba(panel.tint, menu.tint));
+		assert(!test_support::color_same_rgba(panel.tint, tooltip.tint));
+		assert(!test_support::color_same_rgba(menu.tint, notice.tint));
+		assert(!test_support::color_same_rgba(ai_low.tint, ai_high.tint));
+		ui_glass_helpers::assert_contrast(t, t.panel_bg);
+		ui_glass_helpers::assert_contrast(t, t.panel_bg_alt);
+		ui_glass_helpers::assert_contrast(t, t.tooltip_bg);
+		ui_glass_helpers::assert_contrast(t, t.notice_bg);
+		ui_glass_helpers::assert_contrast(t, ai_35);
+		ui_glass_helpers::assert_contrast(t, ai_92);
+	};
+}
+
 fn void test_glass_contrast_across_themes_presets_and_skins()
 {
 	@pool()
@@ -116,26 +174,21 @@ fn void test_glass_contrast_across_themes_presets_and_skins()
 		defer test_support::reset_theme();
 		test_support::reset_skin(tmem);
 		defer skin::shutdown();
-		RLColor dark_backdrop  = { (char)8, (char)8, (char)12, (char)255 };
-		RLColor light_backdrop = { (char)248, (char)248, (char)252, (char)255 };
 		for (int ti = 0; ti < theme::count(); ti++)
 		{
 			theme::set_index(ti);
-			for (usz pi = 0; pi < GLASS_TEST_PRESETS.len; pi++)
+			for (usz pi = 0; pi < ui_glass_helpers::PRESETS.len; pi++)
 			{
-				skin::set_preset(GLASS_TEST_PRESETS[pi], settings::SettingLayer.PROJECT);
+				skin::set_preset(ui_glass_helpers::PRESETS[pi], settings::SettingLayer.PROJECT);
 				style::sync_chrome();
-				Theme* t                = theme::current();
-				RLColor dark_composite  = theme::blend(t.glass_tint, dark_backdrop);
-				RLColor light_composite = theme::blend(t.glass_tint, light_backdrop);
-				assert(theme::contrast(t.panel_text, dark_composite) >= 4.5f);
-				assert(theme::contrast(t.panel_text, light_composite) >= 4.5f);
-				assert(theme::contrast(t.panel_dim, dark_composite) >= 3.2f);
-				assert(theme::contrast(t.panel_dim, light_composite) >= 3.2f);
-				assert(theme::contrast(t.focus_ring, dark_composite) >= 3.0f);
-				assert(theme::contrast(t.focus_ring, light_composite) >= 3.0f);
-				assert(theme::contrast(t.glass_edge, dark_composite) >= 2.0f);
-				assert(theme::contrast(t.glass_edge, light_composite) >= 2.0f);
+				Theme* t = theme::current();
+				ui_glass_helpers::assert_contrast(t, t.panel_bg);
+				ui_glass_helpers::assert_contrast(t, t.panel_bg_alt);
+				ui_glass_helpers::assert_contrast(t, t.tooltip_bg);
+				ui_glass_helpers::assert_contrast(t, t.notice_bg);
+				ui_glass_helpers::assert_contrast(t, theme::with_alpha(t.panel_bg_alt, (char)(int)(255.0f * 0.35f)));
+				RLColor opaque_ai = theme::with_alpha(t.panel_bg_alt, (char)255);
+				ui_glass_helpers::assert_contrast(t, opaque_ai);
 			}
 		}
 	};

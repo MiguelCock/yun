@@ -98,29 +98,35 @@ fn bool glass_surface_supported(skin::SurfaceId surface, float radius)
 	return surface == skin::SurfaceId.PANEL || surface == skin::SurfaceId.MENU;
 }
 
-fn render::RenderGlassParams glass_surface_params(Rect r, float radius, GlassMode mode)
+fn render::RenderGlassParams glass_surface_params(Rect r, float radius, GlassMode mode, RLColor fill)
 {
-	Theme* t = theme::current();
+	Theme* t          = theme::current();
+	RLColor tint      = theme::glass_surface_tint(t, fill);
+	bool default_tint = tint[0] == t.glass_tint[0] && tint[1] == t.glass_tint[1] && tint[2] == t.glass_tint[2]
+		&& tint[3] == t.glass_tint[3];
+	RLColor edge      = default_tint ? t.glass_edge : theme::glass_edge_for_tint(t, tint);
 	return {
 		.rect = r,
 		.radius = radius,
 		.blur_radius = mode == GlassMode.LIQUID ? 16.0f : 12.0f,
 		.refraction = mode == GlassMode.LIQUID ? 4.0f : 0.0f,
 		.edge_highlight = mode == GlassMode.LIQUID ? 0.85f : 0.6f,
-		.tint = t.glass_tint,
-		.edge_color = t.glass_edge,
+		.tint = tint,
+		.edge_color = edge,
 	};
 }
 
 fn bool glass_try_surface(Rect r, float radius, skin::SurfaceId surface, RLColor fill)
 {
-	(void)fill;
 	if (!glass_surface_supported(surface, radius)) return false;
 	if (g_glass_mode == GlassMode.OFF) return false;
-	GlassResolution resolution = glass_resolve(g_glass_mode, reduced_motion(), render::render_glass_supported());
-	if (resolution.effective == GlassMode.OFF) return false;
+	if (g_glass_mode == GlassMode.LIQUID && reduced_motion())
+	{
+		render::render_glass_note_fallback("reduced_motion");
+		return false;
+	}
 	render::RenderError error;
-	render::RenderGlassParams params = glass_surface_params(r, radius, resolution.effective);
+	render::RenderGlassParams params = glass_surface_params(r, radius, g_glass_mode, fill);
 	if (!render::render_glass_draw(params, &error)) return false;
 	if (skin::surface_ready(surface)) skin::draw_screen(surface, r, radius);
 	return true;
@@ -137,7 +143,9 @@ fn GlassStatus glass_status()
 	status.effective = resolution.effective;
 	status.effective_name = glass_mode_name(resolution.effective);
 	status.reason = resolution.reason;
-	if (status.reason.len == 0 && diagnostics.last_reason.len > 0) status.reason = diagnostics.last_reason;
+	if (status.configured != GlassMode.OFF && (status.reason.len == 0 || status.reason.compare_to(
+		"unsupported"
+	) == 0) && diagnostics.last_reason.len > 0) status.reason = diagnostics.last_reason;
 	status.captured = diagnostics.captured_this_frame;
 	status.frame_surfaces = diagnostics.frame_surfaces;
 	status.max_surfaces = diagnostics.max_surfaces;

@@ -312,7 +312,7 @@ fn void test_render_glass_backdrop_fallback_budget_and_ui_status()
 	ui::set_glass_mode(ui::GlassMode.FROSTED);
 	ui::GlassStatus status = ui::glass_status();
 	assert(status.configured == ui::GlassMode.FROSTED && status.effective == ui::GlassMode.OFF);
-	assert(status.reason.compare_to("unsupported") == 0 && !status.supported);
+	assert(status.reason.compare_to("backend_unsupported") == 0 && !status.supported);
 	ui::set_glass_mode(ui::GlassMode.LIQUID);
 	ui::set_animations(false);
 	status = ui::glass_status();
@@ -320,7 +320,10 @@ fn void test_render_glass_backdrop_fallback_budget_and_ui_status()
 	assert(status.reason.compare_to("reduced_motion") == 0);
 	ui::set_animations(true);
 	status = ui::glass_status();
-	assert(status.effective == ui::GlassMode.OFF && status.reason.compare_to("unsupported") == 0);
+	assert(status.effective == ui::GlassMode.OFF && status.reason.compare_to("backend_unsupported") == 0);
+	assert(!render_glass_note_fallback("budget"));
+	diagnostics = render_glass_diagnostics();
+	assert(diagnostics.fallbacks == 2 && diagnostics.last_reason.compare_to("budget") == 0);
 	ui::set_glass_mode(ui::GlassMode.OFF);
 	status = ui::glass_status();
 	assert(status.configured == ui::GlassMode.OFF && status.effective == ui::GlassMode.OFF);

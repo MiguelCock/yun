@@ -164,7 +164,7 @@
     "frame_captures": 0,
     "frames_with_glass": 0,
     "surfaces_drawn": 0,
-    "fallbacks": 0,
+    "fallbacks": 31,
     "budget_rejections": 0,
     "backdrop_uploads": 0,
     "backdrop_bytes": 0,
