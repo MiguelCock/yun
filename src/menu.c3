@@ -335,7 +335,8 @@ fn int Menu.update(&self, keymap::Keymap* keymap)
 		mouse,
 		(float)ui::px(MENU_PADDING_Y),
 		(float)ui::px(MENU_ROW_HEIGHT),
-		self.rows()
+		self.rows(),
+		2.0f
 	);
 	if (row >= 0 && self.is_enabled(row)) self.selected = row;
 	if (pressed && row >= 0 && row < self.rows() && self.enabled[row])

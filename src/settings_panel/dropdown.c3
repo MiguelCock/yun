@@ -174,7 +174,7 @@ fn Rect Panel.dropdown_popup_rect(&self, int option_count)
 fn int Panel.dropdown_row_at(&self, RLVector2 mouse, Rect popup, int option_count)
 {
 	ui::OverlayList list = self.dropdown_overlay_list(popup, option_count);
-	return list.row_at(mouse, 0.0f);
+	return list.row_at(mouse, 3.0f);
 }
 
 fn void Panel.open_dropdown(&self, config::Config* config, int row_index)
@@ -302,22 +302,26 @@ fn void Panel.update_dropdown(
 	}
 	ui::OverlayList list = self.dropdown_overlay_list(popup, count);
 	list.push_clip();
-	hover = list.row_at(mouse, 0.0f);
+	hover = list.row_at(mouse, 3.0f);
+	bool row_pressed = false;
 	if (hover >= 0)
 	{
-		(void)ui::interaction_hover(self.dropdown_row_widget(hover), list.row_rect(hover - self.dropdown_scroll, 0.0f));
+		ui::ComponentOptions row_options = ui::component_options();
+		row_options.focusable = false;
+		row_options.consume_pointer = false;
+		row_options.cursor = rl::RLMouseCursor.DEFAULT;
+		row_options.selected = hover == self.dropdown_selected;
+		ui::ComponentState row_state = ui::component_update_for(
+			ui::ComponentKind.CHOOSER_ROW,
+			self.dropdown_row_widget(hover),
+			list.row_rect(hover - self.dropdown_scroll, 0.0f),
+			row_options
+		);
+		row_pressed = row_state.pointer_pressed;
 		self.dropdown_selected = hover;
 	}
 	if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
 	{
-		bool row_pressed = false;
-		if (hover >= 0)
-		{
-			row_pressed = ui::interaction_press(
-				self.dropdown_row_widget(hover),
-				list.row_rect(hover - self.dropdown_scroll, 0.0f)
-			);
-		}
 		ui::interaction_consume_pointer();
 		list.pop_clip();
 		if (row_pressed)

@@ -269,23 +269,7 @@ fn usz next_utf8(String text, usz i)
 
 fn String elide_text(RLFont font, String text, float size, float max_width)
 {
-	if (text.len == 0 || max_width <= 0.0f) return "";
-	if (measure_text(font, text, size) <= max_width) return text;
-
-	String ellipsis      = "...";
-	float ellipsis_width = measure_text(font, ellipsis, size);
-	if (max_width <= ellipsis_width) return "";
-
-	usz end       = 0;
-	usz last_good = 0;
-	while (end < text.len)
-	{
-		end = next_utf8(text, end);
-		if (measure_text(font, text[0:end], size) + ellipsis_width > max_width) break;
-		last_good = end;
-	}
-	if (last_good == 0) return "";
-	return string::format(tmem, "%s...", text[0:last_good]);
+	return elide_text_mode(font, text, size, max_width, TextElideMode.END);
 }
 
 fn RLFont font()

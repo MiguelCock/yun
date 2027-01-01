@@ -6,49 +6,89 @@ import yun::ai;
 import yun::test_support;
 import yun::ui;
 
-fn void test_ai_panel_shared_overlay_list_geometry_parity()
+fn void test_ai_panel_popup_geometry_insets_and_hits_are_pinned()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
-	Rect popup = { .x = 100.0f, .y = 80.0f, .width = 220.0f, .height = 260.0f };
+	Rect popup        = { .x = 100.0f, .y = 80.0f, .width = 220.0f, .height = 260.0f };
+	float popup_inset = ai_panel_pxf(3.0f);
+	float title_h     = ai_panel_pxf(20.0f);
+	float filter_h    = ai_panel_pxf(24.0f);
+	float row_h       = ai_panel_pxf(30.0f);
 	for (int count = 1; count <= 9; count++)
 	{
-		for (int slot = 0; slot < ai_panel_chooser_visible_rows(count); slot++)
+		int visible = count < AI_PANEL_CHOOSER_MAX_VISIBLE ? count : AI_PANEL_CHOOSER_MAX_VISIBLE;
+		if (visible < 1) visible = 1;
+		ui::OverlayList list = ai_panel_chooser_overlay_list(popup, AiPanelChooserKind.ACP_MODEL, count);
+		assert(list.viewport.x == 100.0f);
+		assert(list.viewport.y == 80.0f + title_h + filter_h);
+		assert(list.viewport.width == 220.0f);
+		assert(list.viewport.height == (float)visible * row_h);
+		for (int slot = 0; slot < visible; slot++)
 		{
-			Rect legacy          = ai_panel_chooser_row_rect(popup, slot, AiPanelChooserKind.ACP_MODEL);
-			ui::OverlayList list = ai_panel_chooser_overlay_list(popup, AiPanelChooserKind.ACP_MODEL, count);
-			Rect shared          = list.row_rect(slot, ai_panel_pxf(3.0f));
-			assert(legacy.x == shared.x && legacy.y == shared.y);
-			assert(legacy.width == shared.width && legacy.height == shared.height);
-			Rect legacy_slash          = ai_panel_slash_row_rect(popup, slot);
-			ui::OverlayList slash_list = ai_panel_slash_overlay_list(popup, count);
-			Rect shared_slash          = slash_list.row_rect(slot, ai_panel_pxf(2.0f));
-			assert(legacy_slash.x == shared_slash.x && legacy_slash.y == shared_slash.y);
-			assert(legacy_slash.width == shared_slash.width && legacy_slash.height == shared_slash.height);
+			float expected_y = popup.y + title_h + filter_h + (float)slot * row_h;
+			Rect helper_row  = ai_panel_chooser_row_rect(popup, slot, AiPanelChooserKind.ACP_MODEL);
+			Rect list_row    = list.row_rect(slot, popup_inset);
+			assert(helper_row.x == popup.x + popup_inset);
+			assert(helper_row.x == list_row.x);
+			assert(helper_row.y == expected_y && list_row.y == expected_y);
+			assert(helper_row.width == popup.width - popup_inset * 2.0f);
+			assert(helper_row.width == list_row.width);
+			assert(helper_row.height == row_h && list_row.height == row_h);
 		}
 	}
-	Rect menu   = { .x = 140.0f, .y = 90.0f, .width = 180.0f, .height = 240.0f };
-	Rect legacy = ai_panel_menu_row_rect(menu, 2);
-	Rect shared = ui::menu_list_row_rect(menu, 2, ai_panel_pxf(4.0f), ai_panel_pxf(24.0f), ai_panel_pxf(2.0f));
-	assert(legacy.x == shared.x && legacy.y == shared.y);
-	assert(legacy.width == shared.width && legacy.height == shared.height);
+	Rect unfiltered = ai_panel_chooser_row_rect(popup, 0, AiPanelChooserKind.CONTEXT);
+	assert(unfiltered.y == 80.0f + title_h);
+
+	for (int count = 1; count <= 9; count++)
+	{
+		int visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
+		if (visible < 1) visible = 1;
+		float slash_inset          = ai_panel_pxf(2.0f);
+		float slash_row_h          = ai_panel_pxf(32.0f);
+		float slash_pad            = ai_panel_pxf(2.0f);
+		ui::OverlayList slash_list = ai_panel_slash_overlay_list(popup, count);
+		assert(slash_list.viewport.x == 100.0f);
+		assert(slash_list.viewport.y == 80.0f + slash_pad);
+		assert(slash_list.viewport.width == 220.0f);
+		assert(slash_list.viewport.height == (float)visible * slash_row_h);
+		for (int slot = 0; slot < visible; slot++)
+		{
+			float expected_y = popup.y + slash_pad + (float)slot * slash_row_h;
+			Rect helper_row  = ai_panel_slash_row_rect(popup, slot);
+			Rect list_row    = slash_list.row_rect(slot, slash_inset);
+			assert(helper_row.x == popup.x + slash_inset && list_row.x == helper_row.x);
+			assert(helper_row.y == expected_y && list_row.y == expected_y);
+			assert(helper_row.width == popup.width - slash_inset * 2.0f);
+			assert(helper_row.width == list_row.width);
+			assert(helper_row.height == slash_row_h && list_row.height == slash_row_h);
+		}
+	}
+
+	Rect menu             = { .x = 140.0f, .y = 90.0f, .width = 180.0f, .height = 240.0f };
+	float menu_inset      = ai_panel_pxf(2.0f);
+	float menu_pad_y      = ai_panel_pxf(4.0f);
+	float menu_row_h      = ai_panel_pxf(24.0f);
+	Rect menu_row2        = ai_panel_menu_row_rect(menu, 2);
+	float expected_menu_y = 90.0f + menu_pad_y + 2.0f * menu_row_h;
+	assert(menu_row2.x == 140.0f + menu_inset);
+	assert(menu_row2.y == expected_menu_y);
+	assert(menu_row2.width == 180.0f - menu_inset * 2.0f);
+	assert(menu_row2.height == menu_row_h);
 	ui::interaction_reset();
-	ui::interaction_begin_frame(
-		ui::interaction_input(
-			{
-				menu.x + ai_panel_pxf(20.0f),
-				menu.y + ai_panel_pxf(4.0f) + ai_panel_pxf(24.0f) * 2.5f,
-			},
-			0.0
-		)
-	);
-	int row = ui::menu_list_row_at(menu, ui::interaction_pointer(), ai_panel_pxf(4.0f), ai_panel_pxf(24.0f), 5);
+	Vec2 center = { menu.x + ai_panel_pxf(20.0f), expected_menu_y + menu_row_h * 0.5f };
+	ui::interaction_begin_frame(ui::interaction_input(center, 0.0));
+	int row = ui::menu_list_row_at(menu, ui::interaction_pointer(), menu_pad_y, menu_row_h, 5, menu_inset);
 	assert(row == 2);
+	Vec2 left_edge = { menu.x + ai_panel_pxf(1.0f), expected_menu_y + menu_row_h * 0.5f };
+	assert(ui::menu_list_row_at(menu, left_edge, menu_pad_y, menu_row_h, 5, menu_inset) == -1);
+	Vec2 inner_edge = { menu.x + menu_inset + 0.25f, expected_menu_y + menu_row_h * 0.5f };
+	assert(ui::menu_list_row_at(menu, inner_edge, menu_pad_y, menu_row_h, 5, menu_inset) == 2);
 	Vec2 padding = { menu.x + 4.0f, menu.y + 1.0f };
-	assert(ui::menu_list_row_at(menu, padding, ai_panel_pxf(4.0f), ai_panel_pxf(24.0f), 5) == -1);
+	assert(ui::menu_list_row_at(menu, padding, menu_pad_y, menu_row_h, 5, menu_inset) == -1);
 }
 
-fn void test_ai_panel_sync_scroll_matches_overlay_list_clamp()
+fn void test_ai_panel_sync_scroll_matches_legacy_clamp()
 {
 	ai::AiPanel panel;
 	panel.init(tmem);
@@ -62,33 +102,67 @@ fn void test_ai_panel_sync_scroll_matches_overlay_list_clamp()
 				panel.chooser_selected = selected;
 				panel.chooser_scroll = scroll;
 				ai_panel_chooser_sync_scroll(&panel, count);
-				ui::OverlayList expected = {
-					.row_height = ai_panel_pxf(30.0f),
-					.count = count,
-					.selected = selected,
-					.scroll = scroll,
-					.max_visible = AI_PANEL_CHOOSER_MAX_VISIBLE,
-				};
-				expected.clamp();
-				assert(panel.chooser_selected == expected.selected);
-				assert(panel.chooser_scroll == expected.scroll);
+				int expected_selected = selected;
+				int expected_scroll   = scroll;
+				if (count <= 0)
+				{
+					expected_selected = 0;
+					expected_scroll = 0;
+				}
+				else
+				{
+					if (expected_selected < 0) expected_selected = 0;
+					if (expected_selected >= count) expected_selected = count - 1;
+					int expected_visible = count < AI_PANEL_CHOOSER_MAX_VISIBLE ? count : AI_PANEL_CHOOSER_MAX_VISIBLE;
+					if (expected_visible < 1) expected_visible = 1;
+					if (expected_selected < expected_scroll) expected_scroll = expected_selected;
+					if (expected_selected >= expected_scroll + expected_visible)
+					{
+						expected_scroll = expected_selected - expected_visible + 1;
+					}
+					int max_scroll = count - expected_visible;
+					if (max_scroll < 0) max_scroll = 0;
+					if (expected_scroll < 0) expected_scroll = 0;
+					if (expected_scroll > max_scroll) expected_scroll = max_scroll;
+				}
+				assert(panel.chooser_selected == expected_selected);
+				assert(panel.chooser_scroll == expected_scroll);
 
 				panel.slash_selected = selected;
 				panel.slash_scroll = scroll;
 				ai_panel_slash_sync_scroll(&panel, count);
-				ui::OverlayList slash_expected = {
-					.row_height = ai_panel_pxf(32.0f),
-					.count = count,
-					.selected = selected,
-					.scroll = scroll,
-					.max_visible = AI_PANEL_SLASH_MAX_VISIBLE,
-				};
-				slash_expected.clamp();
-				assert(panel.slash_selected == slash_expected.selected);
-				assert(panel.slash_scroll == slash_expected.scroll);
+				expected_selected = selected;
+				expected_scroll = scroll;
+				if (count <= 0)
+				{
+					expected_selected = 0;
+					expected_scroll = 0;
+				}
+				else
+				{
+					if (expected_selected < 0) expected_selected = 0;
+					if (expected_selected >= count) expected_selected = count - 1;
+					int expected_visible = count < AI_PANEL_SLASH_MAX_VISIBLE ? count : AI_PANEL_SLASH_MAX_VISIBLE;
+					if (expected_visible < 1) expected_visible = 1;
+					if (expected_selected < expected_scroll) expected_scroll = expected_selected;
+					if (expected_selected >= expected_scroll + expected_visible)
+					{
+						expected_scroll = expected_selected - expected_visible + 1;
+					}
+					int max_scroll = count - expected_visible;
+					if (max_scroll < 0) max_scroll = 0;
+					if (expected_scroll < 0) expected_scroll = 0;
+					if (expected_scroll > max_scroll) expected_scroll = max_scroll;
+				}
+				assert(panel.slash_selected == expected_selected);
+				assert(panel.slash_scroll == expected_scroll);
 			}
 		}
 	}
+	panel.chooser_selected = 11;
+	panel.chooser_scroll = 0;
+	ai_panel_chooser_sync_scroll(&panel, 12);
+	assert(panel.chooser_selected == 11 && panel.chooser_scroll == 6);
 	panel.slash_scroll = 1;
 	ai_panel_slash_scroll_by(&panel, 12, 3);
 	assert(panel.slash_scroll == 4);
@@ -98,12 +172,12 @@ fn void test_ai_panel_sync_scroll_matches_overlay_list_clamp()
 	assert(panel.slash_scroll == 6);
 }
 
-fn void test_ai_panel_loading_glyph_uses_shared_state_helper()
+fn void test_ai_panel_loading_glyph_uses_shared_motion_helper()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
-	assert(ai_panel_loading_glyph(0.0, true).compare_to(ui::state_loading_glyph_for(0.0, true)) == 0);
-	assert(ai_panel_loading_glyph(0.2, false).compare_to(ui::state_loading_glyph_for(0.2, false)) == 0);
+	assert(ai_panel_loading_glyph(0.0, true).compare_to(ui::loading_glyph_for(0.0, true)) == 0);
+	assert(ai_panel_loading_glyph(0.2, false).compare_to(ui::loading_glyph_for(0.2, false)) == 0);
 	assert(ai_panel_loading_glyph(0.4, false).compare_to("-") == 0);
 	assert(ai_panel_loading_glyph(2.0, false).compare_to("|") == 0);
 }

@@ -72,7 +72,6 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 	{
 		interaction_focus_register(id, options.focus_order);
 	}
-	bool focused       = id != 0 && interaction_focused_on(id);
 	bool pressed_event = false;
 	bool clicked       = false;
 	if (interactive && id != 0)
@@ -84,6 +83,7 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 			{
 				if (options.consume_pointer) interaction_consume_pointer();
 				if (options.draggable) interaction_capture_pointer(id, rl::RLMouseButton.LEFT);
+				if (options.focusable) interaction_focus_set(id);
 			}
 		}
 		clicked = interaction_click(id, bounds);
@@ -96,6 +96,7 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 			interaction_consume_pointer();
 		}
 	}
+	bool focused  = id != 0 && interaction_focused_on(id);
 	bool pressed  = id != 0 && interaction_is_pressed(id);
 	bool dragging = options.draggable && id != 0 && interaction_drag_active(id);
 	if (hovered && !options.disabled)
@@ -132,54 +133,15 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 	return result;
 }
 
-fn ComponentState component_static_state(ControlState state)
+fn ComponentState component_update_for(ComponentKind kind, WidgetId id, Rect bounds, ComponentOptions options)
 {
-	ComponentState result = { .state = state };
-	switch (state)
-	{
-		case ControlState.HOVER:
-			result.hovered = true;
-		case ControlState.PRESSED:
-			result.hovered = true;
-			result.pressed = true;
-		case ControlState.FOCUSED:
-			result.focused = true;
-		case ControlState.SELECTED:
-			result.selected = true;
-		case ControlState.TOGGLED:
-			result.toggled = true;
-		case ControlState.DISABLED:
-			result.disabled = true;
-		case ControlState.DRAG:
-			result.dragging = true;
-			result.pressed = true;
-		case ControlState.ERROR:
-			result.error = true;
-		case ControlState.LOADING:
-			result.loading = true;
-		case ControlState.NORMAL:
-			break;
-	}
-	return result;
-}
-
-fn void component_register_target(WidgetId id, String name, Rect bounds)
-{
-	interaction_register_target(id, name, bounds);
-}
-
-fn void component_unregister_target(String name)
-{
-	interaction_unregister_target(name);
-}
-
-fn void component_unregister_target_prefix(String prefix)
-{
-	interaction_unregister_target_prefix(prefix);
-}
-
-fn void component_focus_ring(Rect r, ComponentState state)
-{
-	if (!state.focused || state.disabled) return;
-	focus_ring(r);
+	ComponentDescriptor desc = component_descriptor(kind);
+	if (!desc.focusable) options.focusable = false;
+	if ((desc.states & COMPONENT_STATE_SELECTED) == 0) options.selected = false;
+	if (!desc.togglable || (desc.states & COMPONENT_STATE_TOGGLED) == 0) options.toggled = false;
+	if ((desc.states & COMPONENT_STATE_DISABLED) == 0) options.disabled = false;
+	if ((desc.states & COMPONENT_STATE_DRAG) == 0) options.draggable = false;
+	if ((desc.states & COMPONENT_STATE_ERROR) == 0) options.error = false;
+	if ((desc.states & COMPONENT_STATE_LOADING) == 0) options.loading = false;
+	return component_update(id, bounds, options);
 }

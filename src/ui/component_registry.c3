@@ -21,11 +21,8 @@ const uint COMPONENT_STATES_ALL     = COMPONENT_STATES_BASE | COMPONENT_STATE_SE
 enum ComponentKind : int
 {
 	BUTTON,
-	ICON_BUTTON,
 	CHIP,
-	TOGGLE,
 	LIST_ROW,
-	TAB,
 	CHOOSER_ROW,
 	MENU_ITEM,
 	TEXT_FIELD,
@@ -34,7 +31,6 @@ enum ComponentKind : int
 	EMPTY_STATE,
 	LOADING_STATE,
 	ERROR_STATE,
-	DIALOG,
 	COUNT,
 }
 
@@ -57,14 +53,7 @@ const ComponentDescriptor[] COMPONENT_DESCRIPTORS = {
 		.name = "button",
 		.layer = InteractionLayer.PANEL,
 		.focusable = true,
-		.states = COMPONENT_STATES_ALL,
-		.min_height = 24.0f,
-	},
-	{
-		.kind = ComponentKind.ICON_BUTTON,
-		.name = "icon-button",
-		.layer = InteractionLayer.PANEL,
-		.focusable = true,
+		.togglable = true,
 		.states = COMPONENT_STATES_ALL,
 		.min_height = 24.0f,
 	},
@@ -78,37 +67,22 @@ const ComponentDescriptor[] COMPONENT_DESCRIPTORS = {
 		.min_height = 22.0f,
 	},
 	{
-		.kind = ComponentKind.TOGGLE,
-		.name = "toggle",
-		.layer = InteractionLayer.PANEL,
-		.focusable = true,
-		.togglable = true,
-		.states = COMPONENT_STATES_ALL,
-		.min_height = 22.0f,
-	},
-	{
 		.kind = ComponentKind.LIST_ROW,
 		.name = "list-row",
 		.layer = InteractionLayer.PANEL,
 		.focusable = true,
-		.states = COMPONENT_STATES_ALL,
-		.min_height = 24.0f,
-	},
-	{
-		.kind = ComponentKind.TAB,
-		.name = "tab",
-		.layer = InteractionLayer.PANEL,
-		.focusable = true,
-		.states = COMPONENT_STATES_ALL,
+		.states = COMPONENT_STATES_BASE | COMPONENT_STATE_SELECTED | COMPONENT_STATE_DRAG | COMPONENT_STATE_ERROR
+			| COMPONENT_STATE_LOADING,
 		.min_height = 24.0f,
 	},
 	{
 		.kind = ComponentKind.CHOOSER_ROW,
 		.name = "chooser-row",
 		.layer = InteractionLayer.POPUP,
-		.focusable = true,
-		.editable = true,
-		.states = COMPONENT_STATES_ALL,
+		.states = COMPONENT_STATE_REST | COMPONENT_STATE_HOVER | COMPONENT_STATE_PRESSED | COMPONENT_STATE_SELECTED
+			| COMPONENT_STATE_DISABLED
+			| COMPONENT_STATE_ERROR
+			| COMPONENT_STATE_LOADING,
 		.min_height = 24.0f,
 	},
 	{
@@ -116,7 +90,7 @@ const ComponentDescriptor[] COMPONENT_DESCRIPTORS = {
 		.name = "menu-item",
 		.layer = InteractionLayer.POPUP,
 		.focusable = true,
-		.states = COMPONENT_STATES_ALL,
+		.states = COMPONENT_STATES_BASE | COMPONENT_STATE_SELECTED,
 		.min_height = 24.0f,
 	},
 	{
@@ -125,7 +99,7 @@ const ComponentDescriptor[] COMPONENT_DESCRIPTORS = {
 		.layer = InteractionLayer.PANEL,
 		.focusable = true,
 		.editable = true,
-		.states = COMPONENT_STATES_BASE | COMPONENT_STATE_SELECTED | COMPONENT_STATE_ERROR | COMPONENT_STATE_LOADING,
+		.states = COMPONENT_STATES_BASE,
 		.min_height = 28.0f,
 	},
 	{
@@ -162,14 +136,6 @@ const ComponentDescriptor[] COMPONENT_DESCRIPTORS = {
 		.name = "error-state",
 		.layer = InteractionLayer.PANEL,
 		.states = COMPONENT_STATE_ERROR,
-		.min_height = 0.0f,
-	},
-	{
-		.kind = ComponentKind.DIALOG,
-		.name = "dialog",
-		.layer = InteractionLayer.OVERLAY,
-		.focusable = true,
-		.states = COMPONENT_STATE_REST,
 		.min_height = 0.0f,
 	},
 };

@@ -130,3 +130,27 @@ fn bool caret_visible(double elapsed, int blink_ms)
 	if (reduced_motion()) return true;
 	return caret_blink_visible(elapsed, blink_ms);
 }
+
+fn String loading_glyph_for(double now, bool reduced)
+{
+	if (reduced) return "...";
+	int frame = (int)(now * 6.0);
+	if (frame < 0) frame = 0;
+	switch (frame % 4)
+	{
+		case 0:
+			return "|";
+		case 1:
+			return "/";
+		case 2:
+			return "-";
+		case 3:
+			return "\\";
+	}
+	return "|";
+}
+
+fn String loading_glyph(double now)
+{
+	return loading_glyph_for(now, reduced_motion());
+}

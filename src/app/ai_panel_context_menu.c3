@@ -237,7 +237,14 @@ fn bool ai_panel_handle_context_menu_mouse(App* app, AiPanelLayout* layout, RLVe
 		}
 		return false;
 	}
-	int row_index = ui::menu_list_row_at(menu, mouse, ai_panel_pxf(4.0f), ai_panel_pxf(24.0f), spec.count);
+	int row_index = ui::menu_list_row_at(
+		menu,
+		mouse,
+		ai_panel_pxf(4.0f),
+		ai_panel_pxf(24.0f),
+		spec.count,
+		ai_panel_pxf(2.0f)
+	);
 	if (row_index >= 0)
 	{
 		if (spec.enabled[row_index]) panel.context_menu_selected = row_index;

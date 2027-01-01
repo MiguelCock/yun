@@ -44,7 +44,7 @@ fn ListRowStyle list_row_style()
 		.text_selected = selected_text,
 		.text_disabled = t.list_text_disabled,
 		.error_text = theme::ensure_contrast(t.diag_error, t.control_bg, 4.5f),
-		.loading_text = t.list_text_disabled,
+		.loading_text = theme::ensure_contrast(t.panel_dim, t.control_bg, 3.2f),
 		.meta = t.panel_dim,
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
@@ -88,11 +88,11 @@ fn RLColor list_row_text_color(ControlState state, ListRowStyle style)
 
 fn ControlState list_row_state(bool selected, bool hovered, bool pressed, bool enabled)
 {
-	if (selected) return ControlState.SELECTED;
 	return control_state_from(
 		{
 			.hovered = hovered,
 			.pressed = pressed,
+			.selected = selected,
 			.disabled = !enabled,
 		}
 	);
@@ -139,12 +139,17 @@ fn void list_row_draw(
 	String meta,
 	float text_size,
 	ControlState state,
-	ListRowStyle style
+	ListRowStyle style,
+	bool focused = false
 )
 {
 	RLColor fill = list_row_fill(state, style);
 	if (fill[3] != 0) row(r, fill);
-	if (state == ControlState.FOCUSED) focus_ring(r);
+	if (state == ControlState.ERROR)
+	{
+		rounded_rect_lines(r, style.radius, 1.0f, style.error_text);
+	}
+	if (control_focus_visible(state, focused)) focus_ring(r);
 	@pool()
 	{
 		Rect inner   = rect_inset(r, style.padding_x, 0.0f);
@@ -199,6 +204,6 @@ fn bool list_row(
 {
 	bool clicked = control.update(r, input);
 	if (control.hovered && !control.disabled) request_cursor(RLMouseCursor.POINTING_HAND, 5);
-	list_row_draw(font, r, label, meta, text_size, control.state, style);
+	list_row_draw(font, r, label, meta, text_size, control.state, style, control.focused);
 	return clicked;
 }

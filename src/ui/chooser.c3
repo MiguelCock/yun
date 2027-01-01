@@ -20,6 +20,7 @@ struct OverlayList
 	int selected;
 	int scroll;
 	int max_visible;
+	float wheel_accum;
 }
 
 fn OverlayList overlay_list(Rect viewport, float row_height, int count, int max_visible)
@@ -145,8 +146,11 @@ fn bool OverlayList.handle_wheel(&self, Vec2 point, float wheel, int step = 3)
 	if (wheel == 0.0f) return false;
 	if (!self.viewport.contains_point_inclusive(point)) return false;
 	if (!interaction_point_in_clip(point)) return false;
-	int notches = (int)wheel;
-	if (notches != 0) self.scroll_by(-notches * step);
+	self.wheel_accum += wheel;
+	int notches = (int)self.wheel_accum;
+	if (notches == 0) return false;
+	self.wheel_accum -= (float)notches;
+	self.scroll_by(-notches * step);
 	return true;
 }
 

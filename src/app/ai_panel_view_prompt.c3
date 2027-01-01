@@ -207,7 +207,7 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 
 fn String ai_panel_loading_glyph(double now, bool reduced_motion)
 {
-	return ui::state_loading_glyph_for(now, reduced_motion);
+	return ui::loading_glyph_for(now, reduced_motion);
 }
 
 fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session, bool enabled)
@@ -256,7 +256,7 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	}
 	if (busy)
 	{
-		String glyph = ui::state_loading_glyph(rl::get_time());
+		String glyph = ui::loading_glyph(rl::get_time());
 		status = status.len > 0 ? string::format(tmem, "%s %s", glyph, status) : glyph;
 	}
 	if (status.len > 0)

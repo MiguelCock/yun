@@ -51,7 +51,7 @@ fn ButtonStyle button_style()
 		.selected_text = selected_text,
 		.text_disabled = t.control_text_disabled,
 		.error_text = theme::ensure_contrast(t.diag_error, t.control_bg, 4.5f),
-		.loading_text = t.control_text_disabled,
+		.loading_text = theme::ensure_contrast(t.panel_dim, t.control_bg, 3.2f),
 		.border = t.control_border,
 		.border_enabled = geometry.control_border,
 		.radius = row_radius(),
@@ -92,17 +92,32 @@ fn RLColor button_text_color(ControlState state, ButtonStyle style)
 	return control_text(state, style.text, state == ControlState.LOADING ? style.loading_text : style.text_disabled);
 }
 
-fn void button_surface(Rect r, ControlState state, ButtonStyle style)
+fn void button_surface(Rect r, ControlState state, ButtonStyle style, bool focused = false)
 {
 	RLColor fill = button_fill(state, style);
 	if (fill[3] != 0) rounded_rect(r, style.radius, fill);
-	if (style.border_enabled) rounded_rect_lines(r, style.radius, 1.0f, style.border);
-	if (state == ControlState.FOCUSED) focus_ring(r);
+	if (state == ControlState.ERROR)
+	{
+		rounded_rect_lines(r, style.radius, 1.0f, style.error_text);
+	}
+	else if (style.border_enabled)
+	{
+		rounded_rect_lines(r, style.radius, 1.0f, style.border);
+	}
+	if (control_focus_visible(state, focused)) focus_ring(r);
 }
 
-fn void button_draw(RLFont font, Rect r, String label, float text_size, ControlState state, ButtonStyle style)
+fn void button_draw(
+	RLFont font,
+	Rect r,
+	String label,
+	float text_size,
+	ControlState state,
+	ButtonStyle style,
+	bool focused = false
+)
 {
-	button_surface(r, state, style);
+	button_surface(r, state, style, focused);
 	@pool()
 	{
 		String shown = elide_text(font, label, text_size, r.width - style.padding_x * 2.0f);
@@ -133,7 +148,7 @@ fn bool button(
 {
 	bool clicked = control.update(r, input);
 	if (control.hovered && !control.disabled) request_cursor(RLMouseCursor.POINTING_HAND, 5);
-	button_draw(font, r, label, text_size, control.state, style);
+	button_draw(font, r, label, text_size, control.state, style, control.focused);
 	return clicked;
 }
 

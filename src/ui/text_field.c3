@@ -13,7 +13,6 @@ struct TextFieldStyle
 	RLColor text;
 	RLColor placeholder;
 	RLColor caret;
-	RLColor selection;
 	bool border_enabled;
 	float radius;
 	float padding_x;
@@ -31,7 +30,6 @@ fn TextFieldStyle text_field_style()
 		.text = theme::ensure_contrast(t.control_text, t.control_bg, 4.5f),
 		.placeholder = theme::ensure_contrast(t.panel_dim, t.control_bg, 3.2f),
 		.caret = theme::ensure_contrast(t.panel_caret, t.control_bg, 4.5f),
-		.selection = t.editor_selection,
 		.border_enabled = geometry.field_border,
 		.radius = row_radius(),
 		.padding_x = pxf(8.0f),
@@ -46,8 +44,6 @@ struct TextFieldView
 	usz caret;
 	float scroll;
 	bool active;
-	usz sel_anchor;
-	usz sel_cursor;
 }
 
 fn Rect text_field_inner_rect(Rect r, TextFieldStyle style)
@@ -114,20 +110,6 @@ fn void text_field_draw(
 	if (editing)
 	{
 		scroll = text_field_scroll(r, style, font, view.text, text_size, view.caret, scroll);
-	}
-	if (editing && view.sel_anchor != view.sel_cursor)
-	{
-		Rect highlight = text_field_selection_rect(
-			font,
-			r,
-			style,
-			view.text,
-			text_size,
-			view.sel_anchor,
-			view.sel_cursor,
-			scroll
-		);
-		if (highlight.width > 0.0f && highlight.height > 0.0f) rounded_rect(highlight, 0.0f, style.selection);
 	}
 	if (view.text.len == 0)
 	{

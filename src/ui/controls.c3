@@ -247,3 +247,8 @@ fn RLColor control_text(ControlState state, RLColor normal, RLColor disabled)
 {
 	return state == ControlState.DISABLED || state == ControlState.LOADING ? disabled : normal;
 }
+
+fn bool control_focus_visible(ControlState state, bool focused)
+{
+	return state != ControlState.DISABLED && (focused || state == ControlState.FOCUSED);
+}

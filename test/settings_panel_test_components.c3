@@ -8,11 +8,11 @@ import yun::settings;
 import yun::test_support;
 import yun::ui;
 
-fn void test_settings_scroll_helpers_match_shared_scroll_area()
+fn void test_settings_scroll_helpers_match_explicit_expectations()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
-	assert(clamp_list_scroll(40.0f, 500.0f, 200.0f) == ui::scroll_clamp(40.0f, 500.0f, 200.0f));
+	assert(clamp_list_scroll(40.0f, 500.0f, 200.0f) == 40.0f);
 	assert(clamp_list_scroll(-10.0f, 500.0f, 200.0f) == 0.0f);
 	assert(clamp_list_scroll(400.0f, 500.0f, 200.0f) == 300.0f);
 	assert(clamp_list_scroll(40.0f, 500.0f, 0.0f) == 0.0f);
@@ -23,14 +23,11 @@ fn void test_settings_scroll_helpers_match_shared_scroll_area()
 	assert(scroll_list_by(100.0f, -1.0f, 50.0f, 500.0f, 200.0f) == 150.0f);
 	assert(scroll_list_by(100.0f, 1.0f, 50.0f, 500.0f, 200.0f) == 50.0f);
 	assert(scroll_list_by(250.0f, -4.0f, 50.0f, 500.0f, 200.0f) == 300.0f);
-	ui::ScrollArea area = ui::scroll_area({ .height = 200.0f }, 500.0f, 100.0f, 50.0f);
-	area.scroll_by(-(-1.0f) * 50.0f);
-	assert(area.scroll == 150.0f);
 	assert(scroll_list_by(100.0f, 0.0f, 50.0f, 500.0f, 200.0f) == 100.0f);
 	assert(math::abs(scroll_list_by(100.0f, -4.0f, 50.0f, 500.0f, 200.0f) - 300.0f) < 0.001f);
 }
 
-fn void test_settings_dropdown_overlay_list_parity()
+fn void test_settings_dropdown_geometry_and_scroll_are_pinned()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
@@ -41,10 +38,14 @@ fn void test_settings_dropdown_overlay_list_parity()
 		Panel p;
 		p.init(tmem);
 		defer p.destroy();
+		assert(DROPDOWN_MAX_VISIBLE == 9 && DROPDOWN_PADDING == 4 && DROPDOWN_ROW_HEIGHT == 28);
 		for (int count = 0; count <= 14; count++)
 		{
-			int visible = p.dropdown_visible(count);
-			assert(visible == ui::overlay_visible_rows(count, DROPDOWN_MAX_VISIBLE));
+			int expected_visible = count < DROPDOWN_MAX_VISIBLE ? count : DROPDOWN_MAX_VISIBLE;
+			if (expected_visible < 1) expected_visible = 1;
+			p.dropdown_selected = 0;
+			p.dropdown_scroll = 0;
+			assert(p.dropdown_visible(count) == expected_visible);
 			for (int selected = -2; selected <= count + 2; selected++)
 			{
 				for (int scroll = -1; scroll <= count + 1; scroll++)
@@ -52,19 +53,82 @@ fn void test_settings_dropdown_overlay_list_parity()
 					p.dropdown_selected = selected;
 					p.dropdown_scroll = scroll;
 					p.dropdown_clamp(count);
-					ui::OverlayList list = {
-						.row_height = p.dropdown_row_height(),
-						.count = count,
-						.selected = selected,
-						.scroll = scroll,
-						.max_visible = DROPDOWN_MAX_VISIBLE,
-					};
-					list.clamp();
-					assert(p.dropdown_selected == list.selected);
-					assert(p.dropdown_scroll == list.scroll);
+					int expected_selected = selected;
+					int expected_scroll   = scroll;
+					if (count <= 0)
+					{
+						expected_selected = 0;
+						expected_scroll = 0;
+					}
+					else
+					{
+						if (expected_selected < 0) expected_selected = 0;
+						if (expected_selected >= count) expected_selected = count - 1;
+						int local_visible = count < DROPDOWN_MAX_VISIBLE ? count : DROPDOWN_MAX_VISIBLE;
+						if (local_visible < 1) local_visible = 1;
+						if (expected_selected < expected_scroll) expected_scroll = expected_selected;
+						if (expected_selected >= expected_scroll + local_visible)
+						{
+							expected_scroll = expected_selected - local_visible + 1;
+						}
+						int max_scroll = count - local_visible;
+						if (max_scroll < 0) max_scroll = 0;
+						if (expected_scroll < 0) expected_scroll = 0;
+						if (expected_scroll > max_scroll) expected_scroll = max_scroll;
+					}
+					assert(p.dropdown_selected == expected_selected);
+					assert(p.dropdown_scroll == expected_scroll);
 				}
 			}
 		}
+		p.dropdown_selected = 13;
+		p.dropdown_scroll = 0;
+		p.dropdown_clamp(14);
+		assert(p.dropdown_selected == 13 && p.dropdown_scroll == 5);
+		p.dropdown_selected = 4;
+		p.dropdown_scroll = 5;
+		p.dropdown_clamp(14);
+		assert(p.dropdown_selected == 4 && p.dropdown_scroll == 4);
+		p.dropdown_selected = 5;
+		p.dropdown_scroll = 7;
+		p.dropdown_clamp(0);
+		assert(p.dropdown_selected == 0 && p.dropdown_scroll == 0);
+
+		float row_h = (float)ui::px(DROPDOWN_ROW_HEIGHT);
+		float pad   = (float)ui::px(DROPDOWN_PADDING);
+		Rect popup  = { .x = 100.0f, .y = 80.0f, .width = (float)ui::px(280), .height = 300.0f };
+		int count   = 12;
+		int visible = count < DROPDOWN_MAX_VISIBLE ? count : DROPDOWN_MAX_VISIBLE;
+		if (visible < 1) visible = 1;
+		Rect bounds = p.dropdown_list_bounds(popup, count);
+		assert(bounds.x == 100.0f);
+		assert(bounds.y == 84.0f);
+		assert(bounds.width == (float)ui::px(280));
+		assert(bounds.height == (float)visible * row_h);
+		for (int slot = 0; slot < visible; slot++)
+		{
+			Rect row = p.dropdown_row_rect(popup, slot);
+			assert(row.x == 100.0f);
+			assert(row.y == 84.0f + (float)slot * row_h);
+			assert(row.width == (float)ui::px(280));
+			assert(row.height == row_h);
+		}
+		RLVector2 point = { 200.0f, 84.0f + row_h * 2.5f };
+		ui::interaction_reset();
+		ui::interaction_begin_frame(ui::interaction_input(point, 0.0));
+		assert(p.dropdown_row_at(point, popup, count) == 2);
+		ui::interaction_push_clip({ .x = 0.0f, .y = 0.0f, .width = 120.0f, .height = 400.0f });
+		assert(p.dropdown_row_at(point, popup, count) == -1);
+		ui::interaction_pop_clip();
+		RLVector2 padding_point = { 200.0f, 81.0f };
+		RLVector2 edge_point    = { 100.5f, 84.0f + row_h * 0.5f };
+		assert(p.dropdown_row_at(padding_point, popup, count) == -1);
+		assert(p.dropdown_row_at(edge_point, popup, count) == -1);
+		RLVector2 inner_point = { 104.0f, 84.0f + row_h * 0.5f };
+		assert(p.dropdown_row_at(inner_point, popup, count) == 0);
+		ui::interaction_begin_frame(ui::interaction_input({ 105.0f, 450.0f }, 0.0));
+		assert(p.dropdown_row_at({ 105.0f, 450.0f }, popup, count) == -1);
+
 		config::Config cfg;
 		cfg.init(tmem);
 		defer cfg.destroy();
@@ -75,34 +139,17 @@ fn void test_settings_dropdown_overlay_list_parity()
 		q.show_page(settings::SettingPage.APPEARANCE);
 		q.open_theme_dropdown(&cfg);
 		assert(q.dropdown_open);
-		String[] options     = settings::setting_options(settings::SettingId.APP_THEME);
-		int count            = (int)options.len;
-		Rect popup           = q.dropdown_popup_rect(count);
-		ui::OverlayList list = q.dropdown_overlay_list(popup, count);
-		assert(list.viewport.x == popup.x && list.viewport.y == popup.y + (float)ui::px(DROPDOWN_PADDING));
-		assert(list.viewport.width == popup.width);
-		assert(list.viewport.height == (float)list.visible_count() * q.dropdown_row_height());
-		for (int slot = 0; slot < list.visible_count(); slot++)
-		{
-			Rect expected = q.dropdown_row_rect(popup, slot);
-			Rect actual   = list.row_rect(slot, 0.0f);
-			assert(expected.x == actual.x && expected.y == actual.y);
-			assert(expected.width == actual.width && expected.height == actual.height);
-		}
-		RLVector2 point = {
-			popup.x + popup.width * 0.5f,
-			popup.y + (float)ui::px(DROPDOWN_PADDING) + q.dropdown_row_height() * 1.5f,
-		};
-		ui::interaction_reset();
-		ui::interaction_begin_frame(ui::interaction_input(point, 0.0));
-		assert(q.dropdown_row_at(point, popup, count) == 1);
-		assert(list.row_at(point, 0.0f) == 1);
-		ui::interaction_push_clip({ .x = popup.x - 100.0f, .y = popup.y, .width = 4.0f, .height = popup.height });
-		assert(q.dropdown_row_at(point, popup, count) == -1);
-		assert(list.row_at(point, 0.0f) == -1);
-		ui::interaction_pop_clip();
-		RLVector2 padding_point = { popup.x + 10.0f, popup.y + 1.0f };
-		assert(q.dropdown_row_at(padding_point, popup, count) == -1);
+		String[] options  = settings::setting_options(settings::SettingId.APP_THEME);
+		int theme_count   = (int)options.len;
+		Rect theme_popup  = q.dropdown_popup_rect(theme_count);
+		int theme_visible = theme_count < DROPDOWN_MAX_VISIBLE ? theme_count : DROPDOWN_MAX_VISIBLE;
+		if (theme_visible < 1) theme_visible = 1;
+		ui::OverlayList list = q.dropdown_overlay_list(theme_popup, theme_count);
+		assert(list.viewport.x == theme_popup.x);
+		assert(list.viewport.y == theme_popup.y + pad);
+		assert(list.viewport.width == theme_popup.width);
+		assert(list.viewport.height == (float)theme_visible * row_h);
+		assert(list.row_height == row_h && list.count == theme_count);
 		q.close();
 	};
 }

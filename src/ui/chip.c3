@@ -48,7 +48,7 @@ fn ChipStyle chip_style()
 		.selected_text = selected_text,
 		.text_disabled = t.control_text_disabled,
 		.error_text = theme::ensure_contrast(t.diag_error, t.control_bg, 4.5f),
-		.loading_text = t.control_text_disabled,
+		.loading_text = theme::ensure_contrast(t.panel_dim, t.control_bg, 3.2f),
 		.border = t.control_border,
 		.border_enabled = geometry.chip_border,
 		.radius = row_radius(),
@@ -93,17 +93,32 @@ fn RLColor chip_text_color(ControlState state, ChipStyle style)
 	return control_text(state, style.text, state == ControlState.LOADING ? style.loading_text : style.text_disabled);
 }
 
-fn void chip_surface(Rect r, ControlState state, ChipStyle style)
+fn void chip_surface(Rect r, ControlState state, ChipStyle style, bool focused = false)
 {
 	RLColor fill = chip_fill(state, style);
 	if (fill[3] != 0) rounded_rect(r, style.radius, fill);
-	if (style.border_enabled) rounded_rect_lines(r, style.radius, 1.0f, style.border);
-	if (state == ControlState.FOCUSED) focus_ring(r);
+	if (state == ControlState.ERROR)
+	{
+		rounded_rect_lines(r, style.radius, 1.0f, style.error_text);
+	}
+	else if (style.border_enabled)
+	{
+		rounded_rect_lines(r, style.radius, 1.0f, style.border);
+	}
+	if (control_focus_visible(state, focused)) focus_ring(r);
 }
 
-fn void chip_draw(RLFont font, Rect r, String label, float text_size, ControlState state, ChipStyle style)
+fn void chip_draw(
+	RLFont font,
+	Rect r,
+	String label,
+	float text_size,
+	ControlState state,
+	ChipStyle style,
+	bool focused = false
+)
 {
-	chip_surface(r, state, style);
+	chip_surface(r, state, style, focused);
 	RLColor color = chip_text_color(state, style);
 	@pool()
 	{
@@ -127,6 +142,6 @@ fn bool chip(RLFont font, Rect r, String label, float text_size, Control* contro
 {
 	bool clicked = control.update(r, input);
 	if (control.hovered && !control.disabled) request_cursor(RLMouseCursor.POINTING_HAND, 5);
-	chip_draw(font, r, label, text_size, control.state, style);
+	chip_draw(font, r, label, text_size, control.state, style, control.focused);
 	return clicked;
 }

@@ -85,9 +85,7 @@ fn void Menu.draw(&self)
 	for (int i = 0; i < self.rows(); i++)
 	{
 		Rect row               = ui::menu_list_row_rect(panel, i, pad_y, row_height, 2.0f);
-		ui::ControlState state = i == self.selected
-			? ui::ControlState.SELECTED
-			: (self.enabled[(sz)i] ? ui::ControlState.NORMAL : ui::ControlState.DISABLED);
+		ui::ControlState state = ui::menu_item_state(i == self.selected, false, false, self.enabled[(sz)i]);
 		Vec2 label_pos = {
 			panel.x + (float)ui::px(MENU_PADDING_X),
 			row.y + (float)ui::px(4),

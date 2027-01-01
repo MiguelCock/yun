@@ -207,15 +207,22 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	bool row_pressed = false;
 	if (row >= 0)
 	{
-		Rect row_bounds = list.row_rect(row - self.scroll, 0.0f);
-		if (pressed)
-		{
-			row_pressed = ui::interaction_press(palette_row_widget(row), row_bounds);
-		}
-		else
-		{
-			(void)ui::interaction_hover(palette_row_widget(row), row_bounds);
-		}
+		int id                       = (int)self.results[row];
+		bool enabled                 = self.enabled_of(id, has_project, has_buffer);
+		Rect row_bounds              = list.row_rect(row - self.scroll, 0.0f);
+		ui::ComponentOptions options = ui::component_options();
+		options.focusable = false;
+		options.consume_pointer = false;
+		options.cursor = rl::RLMouseCursor.DEFAULT;
+		options.selected = row == self.selected;
+		options.disabled = !enabled;
+		ui::ComponentState row_state = ui::component_update_for(
+			ui::ComponentKind.LIST_ROW,
+			palette_row_widget(row),
+			row_bounds,
+			options
+		);
+		if (pressed) row_pressed = row_state.pointer_pressed;
 	}
 	list.pop_clip();
 	if (pressed) ui::interaction_consume_pointer();

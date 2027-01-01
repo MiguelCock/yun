@@ -93,7 +93,7 @@ inventory aid, not a target metric.
 | C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
 | Clipboard/files | UI clipboard reads/writes route through `input::clipboard_get/set/view` (`src/input/clipboard.c3`, with deterministic mock mode); raylib clipboard remains only in the real-window backend path; raylib directory listing for fonts/imports; raylib dropped-file events | No direct raylib clipboard calls in UI code; directory and dropped-file APIs are raylib-specific |
 | Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to raylib; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
-| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 80 baseline visual states (81 current with #677 `component-states`) + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
+| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 81 deterministic visual states (including #677 `component-states`) + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
 | Performance harness | `--benchmark=N --benchmark-frames=N` measures capped frame wall time; `@benchmark` covers micro paths; `docs/contributing/benchmarking.md` documents O2 runs and caveats | Existing 0.6.0 baseline in `docs/contributing/performance-baseline.md`; no draw-call/batch/VRAM counters yet |
 
 ### Frame and ownership map
@@ -931,7 +931,9 @@ are available, but the test interface is backend-neutral.
 - Selectable/copyable text (#676) owns text layout/selection semantics and uses
   `yun::render` text/font APIs; it must not depend on Vulkan/GLSL specifics.
 - Shared interactive components (#677) build on the #675 context and
-  `yun::render` primitives; accessibility/semantics (#678) attach stable IDs/roles to the
+  `yun::render` primitives; the lean shared layer provides layout/scroll/clip/elision
+  helpers, the component state contract and accurate registry, and shared
+  button/chip/list-row/menu-item/overlay-list/text-field/loading-glyph pieces; accessibility/semantics (#678) attach stable IDs/roles to the
   same interaction tree; deterministic capture tests (#679) drive `input`
   snapshots and offscreen `yun::render` targets.
 - Existing migrated surfaces keep their behavior under the raylib/OpenGL

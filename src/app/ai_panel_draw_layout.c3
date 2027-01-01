@@ -164,12 +164,7 @@ fn Rect ai_panel_panel_rect(App* app)
 
 fn Rect ai_inset_rect(Rect r, float left, float top, float right, float bottom)
 {
-	return {
-		.x = r.x + left,
-		.y = r.y + top,
-		.width = math::max(0.0f, r.width - left - right),
-		.height = math::max(0.0f, r.height - top - bottom),
-	};
+	return ui::rect_inset_sides(r, left, top, right, bottom);
 }
 
 fn bool ai_panel_status_visible(ai::AiPanelSession* session, bool enabled)

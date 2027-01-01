@@ -258,10 +258,11 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		String label  = self.label_of(id);
 		bool enabled  = self.enabled_of(id, has_project, has_buffer);
 		Rect row_rect = overlay.row_rect(slot, 0.0f);
+		bool selected = index == self.selected;
 		ui::ControlState state = ui::list_row_state(
-			index == self.selected,
-			index == hover_row,
-			index == hover_row && pressed,
+			selected,
+			!selected && index == hover_row,
+			!selected && index == hover_row && pressed,
 			enabled
 		);
 		if (index == hover_row && enabled)

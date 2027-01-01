@@ -6,7 +6,7 @@ import yun::test_support;
 import yun::theme;
 import yun::ui;
 
-fn void test_menu_shared_item_geometry_hit_and_color_parity()
+fn void test_menu_shared_item_geometry_hit_inset_and_colors_are_pinned()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
@@ -31,12 +31,16 @@ fn void test_menu_shared_item_geometry_hit_and_color_parity()
 			assert(shared.y == y && shared.height == row_h);
 			assert(shared.width == panel.width - 4.0f);
 			Vec2 point = { panel.x + 8.0f, y + row_h * 0.5f };
-			assert(ui::menu_list_row_at(panel, point, pad_y, row_h, m.rows()) == i);
+			assert(ui::menu_list_row_at(panel, point, pad_y, row_h, m.rows(), 2.0f) == i);
 		}
+		Vec2 left_inside_panel = { panel.x + 1.0f, panel.y + pad_y + row_h * 0.5f };
+		assert(ui::menu_list_row_at(panel, left_inside_panel, pad_y, row_h, m.rows(), 2.0f) == -1);
+		Vec2 right_inside_panel = { panel.x + panel.width - 1.0f, panel.y + pad_y + row_h * 0.5f };
+		assert(ui::menu_list_row_at(panel, right_inside_panel, pad_y, row_h, m.rows(), 2.0f) == -1);
 		Vec2 padding_point = { panel.x + 8.0f, panel.y + 1.0f };
-		assert(ui::menu_list_row_at(panel, padding_point, pad_y, row_h, m.rows()) == -1);
+		assert(ui::menu_list_row_at(panel, padding_point, pad_y, row_h, m.rows(), 2.0f) == -1);
 		Vec2 below_point = { panel.x + 8.0f, panel.y + panel.height - 1.0f };
-		assert(ui::menu_list_row_at(panel, below_point, pad_y, row_h, m.rows()) == -1);
+		assert(ui::menu_list_row_at(panel, below_point, pad_y, row_h, m.rows(), 2.0f) == -1);
 
 		ui::MenuItemStyle style = {
 			.normal_fill = { 0, 0, 0, 0 },
@@ -67,7 +71,10 @@ fn void test_menu_shared_item_geometry_hit_and_color_parity()
 			menu_selected_text_color()
 		));
 		assert(ui::menu_item_state(true, false, false, true) == ui::ControlState.SELECTED);
+		assert(ui::menu_item_state(true, false, false, false) == ui::ControlState.DISABLED);
 		assert(ui::menu_item_state(false, false, false, false) == ui::ControlState.DISABLED);
+		assert(ui::menu_item_state(false, false, false, true, true) == ui::ControlState.FOCUSED);
+		assert(ui::menu_item_state(true, false, false, true, true) == ui::ControlState.SELECTED);
 		m.close();
 	};
 }

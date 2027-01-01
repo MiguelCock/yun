@@ -216,10 +216,8 @@ fn void ai_panel_draw_context_menu_popup(App* app, AiPanelLayout* layout, RLFont
 	for (int i = 0; i < spec.count; i++)
 	{
 		Rect row               = ai_panel_menu_row_rect(menu, i);
-		bool selected          = i == panel.context_menu_selected && spec.enabled[i];
-		ui::ControlState state = selected
-			? ui::ControlState.SELECTED
-			: (spec.enabled[i] ? ui::ControlState.NORMAL : ui::ControlState.DISABLED);
+		bool selected          = i == panel.context_menu_selected;
+		ui::ControlState state = ui::menu_item_state(selected, false, false, spec.enabled[i]);
 		Vec2 label_pos = {
 			row.x + pad_x,
 			row.y + (row.height - label_size) * 0.5f,

@@ -3,7 +3,6 @@ module yun;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
-import std::math::vector;
 import yun::skin;
 import yun::theme;
 import yun::ui;
@@ -18,23 +17,175 @@ fn void component_showcase_label(RLFont font, float x, float y, String label)
 	ui::text_draw(font, label, x, y, (float)ui::tpx(12), theme::current().panel_header);
 }
 
-fn void component_showcase_button_row(
-	RLFont font,
-	float x,
-	float y,
-	float total_width,
-	String[4] labels,
-	ui::ControlState[4] states
-)
+fn void component_showcase_button_grid(RLFont font, float x, float y, float total_width)
 {
-	float gap             = (float)ui::px(6);
-	float width           = (total_width - gap * 3.0f) / 4.0f;
 	ui::ButtonStyle style = ui::button_style();
-	for (int i = 0; i < 4; i++)
+	String[12] labels = {
+		"Rest",
+		"Hover",
+		"Pressed",
+		"Focused",
+		"Selected",
+		"Toggled",
+		"Disabled",
+		"Drag",
+		"Error",
+		"Loading",
+		"Hover+F",
+		"Selected+F",
+	};
+	ui::ControlState[12] states = {
+		ui::ControlState.NORMAL,
+		ui::ControlState.HOVER,
+		ui::ControlState.PRESSED,
+		ui::ControlState.FOCUSED,
+		ui::ControlState.SELECTED,
+		ui::ControlState.TOGGLED,
+		ui::ControlState.DISABLED,
+		ui::ControlState.DRAG,
+		ui::ControlState.ERROR,
+		ui::ControlState.LOADING,
+		ui::ControlState.HOVER,
+		ui::ControlState.SELECTED,
+	};
+	bool[12] focused = { false, false, false, false, false, false, false, false, false, false, true, true };
+	float gap        = (float)ui::px(6);
+	float width      = (total_width - gap * 3.0f) / 4.0f;
+	for (int i = 0; i < 12; i++)
 	{
-		Rect r = { .x = x + (float)i * (width + gap), .y = y, .width = width, .height = (float)ui::px(26) };
-		ui::button_draw(font, r, labels[i], (float)ui::tpx(11), states[i], style);
+		Rect r = {
+			.x = x + (float)(i % 4) * (width + gap),
+			.y = y + (float)(i / 4) * ((float)ui::px(24) + gap),
+			.width = width,
+			.height = (float)ui::px(24),
+		};
+		ui::button_draw(font, r, labels[i], (float)ui::tpx(10), states[i], style, focused[i]);
 	}
+}
+
+fn void component_showcase_chip_grid(RLFont font, float x, float y, float total_width)
+{
+	ui::ChipStyle style = ui::chip_style();
+	String[12] labels = {
+		"Rest",
+		"Hover",
+		"Pressed",
+		"Focused",
+		"Selected",
+		"Toggled",
+		"Disabled",
+		"Drag",
+		"Error",
+		"Loading",
+		"Hover+F",
+		"Selected+F",
+	};
+	ui::ControlState[12] states = {
+		ui::ControlState.NORMAL,
+		ui::ControlState.HOVER,
+		ui::ControlState.PRESSED,
+		ui::ControlState.FOCUSED,
+		ui::ControlState.SELECTED,
+		ui::ControlState.TOGGLED,
+		ui::ControlState.DISABLED,
+		ui::ControlState.DRAG,
+		ui::ControlState.ERROR,
+		ui::ControlState.LOADING,
+		ui::ControlState.HOVER,
+		ui::ControlState.SELECTED,
+	};
+	bool[12] focused = { false, false, false, false, false, false, false, false, false, false, true, true };
+	float gap        = (float)ui::px(6);
+	float width      = (total_width - gap * 3.0f) / 4.0f;
+	for (int i = 0; i < 12; i++)
+	{
+		Rect r = {
+			.x = x + (float)(i % 4) * (width + gap),
+			.y = y + (float)(i / 4) * ((float)ui::px(22) + gap),
+			.width = width,
+			.height = (float)ui::px(22),
+		};
+		ui::chip_draw(font, r, labels[i], (float)ui::tpx(10), states[i], style, focused[i]);
+	}
+}
+
+fn void component_showcase_list_rows(RLFont font, float x, float y, float total_width)
+{
+	ui::ListRowStyle style = ui::list_row_style();
+	String[10] labels = {
+		"Rest row",
+		"Hover row",
+		"Pressed row",
+		"Focused row",
+		"Selected row",
+		"Disabled row",
+		"Drag row",
+		"Error row",
+		"Loading row",
+		"Selected+F",
+	};
+	String[10] meta = { "rest", "hover", "press", "focus", "sel", "off", "drag", "error", "load", "sel+f" };
+	ui::ControlState[10] states = {
+		ui::ControlState.NORMAL,
+		ui::ControlState.HOVER,
+		ui::ControlState.PRESSED,
+		ui::ControlState.FOCUSED,
+		ui::ControlState.SELECTED,
+		ui::ControlState.DISABLED,
+		ui::ControlState.DRAG,
+		ui::ControlState.ERROR,
+		ui::ControlState.LOADING,
+		ui::ControlState.SELECTED,
+	};
+	bool[10] focused = { false, false, false, false, false, false, false, false, false, true };
+	float gap        = (float)ui::px(6);
+	float width      = (total_width - gap) * 0.5f;
+	float height     = (float)ui::px(22);
+	for (int i = 0; i < 10; i++)
+	{
+		Rect r = {
+			.x = x + (float)(i % 2) * (width + gap),
+			.y = y + (float)(i / 2) * (height + gap),
+			.width = width,
+			.height = height,
+		};
+		ui::list_row_draw(font, r, labels[i], meta[i], (float)ui::tpx(10), states[i], style, focused[i]);
+	}
+}
+
+fn void component_showcase_text_fields(RLFont font, float x, float y, float total_width)
+{
+	ui::TextFieldStyle style = ui::text_field_style();
+	float gap                = (float)ui::px(6);
+	float width              = (total_width - gap) * 0.5f;
+	float height             = (float)ui::px(28);
+	ui::TextFieldView active = {
+		.text = "Shared text field",
+		.placeholder = "Placeholder",
+		.caret = 17,
+		.scroll = 0.0f,
+		.active = true,
+	};
+	ui::text_field_draw(
+		font,
+		{ .x = x, .y = y, .width = width, .height = height },
+		active,
+		(float)ui::tpx(11),
+		ui::ControlState.FOCUSED,
+		style
+	);
+	ui::TextFieldView disabled = {
+		.placeholder = "Disabled field",
+		.active = false,
+	};
+	ui::text_field_draw(
+		font,
+		{ .x = x + width + gap, .y = y, .width = width, .height = height },
+		disabled,
+		(float)ui::tpx(11),
+		ui::ControlState.DISABLED,
+		style
+	);
 }
 
 fn void component_showcase_menu(RLFont font, Rect panel)
@@ -42,20 +193,35 @@ fn void component_showcase_menu(RLFont font, Rect panel)
 	Theme* t              = theme::current();
 	ui::PanelStyle pstyle = ui::panel_style_for(skin::SurfaceId.MENU);
 	pstyle.shadow_enabled = false;
+	ui::PanelStyle modal = ui::panel_style_for(skin::SurfaceId.PANEL);
+	modal.shadow_enabled = false;
+	rl::draw_rectangle_rec(panel, modal.fill);
 	ui::panel_draw(panel, pstyle);
 	ui::MenuItemStyle style = ui::menu_item_style();
 	style.selected_fill = ui::surface_overlay_fill(t.panel_selected, ui::SURFACE_SELECTED_ALPHA, skin::SurfaceId.MENU);
 	style.selected_text = theme::ensure_contrast(t.selection_text, t.panel_selected, 4.5f);
-	String[4] labels = { "Rest item", "Hover item", "Selected item", "Disabled item" };
-	ui::ControlState[4] states = {
+	String[7] labels = {
+		"Rest item",
+		"Hover item",
+		"Pressed item",
+		"Focused item",
+		"Selected item",
+		"Selected+F",
+		"Disabled item",
+	};
+	ui::ControlState[7] states = {
 		ui::ControlState.NORMAL,
 		ui::ControlState.HOVER,
+		ui::ControlState.PRESSED,
+		ui::ControlState.FOCUSED,
+		ui::ControlState.SELECTED,
 		ui::ControlState.SELECTED,
 		ui::ControlState.DISABLED,
 	};
-	for (int i = 0; i < 4; i++)
+	bool[7] focused = { false, false, false, false, false, true, false };
+	for (int i = 0; i < 7; i++)
 	{
-		Rect row       = ui::menu_list_row_rect(panel, i, (float)ui::px(4), (float)ui::px(24), 2.0f);
+		Rect row       = ui::menu_list_row_rect(panel, i, (float)ui::px(4), (float)ui::px(23), 2.0f);
 		Vec2 label_pos = { row.x + (float)ui::px(10), row.y + (float)ui::px(5) };
 		ui::menu_item_draw(
 			font,
@@ -63,9 +229,10 @@ fn void component_showcase_menu(RLFont font, Rect panel)
 			label_pos,
 			row.width - (float)ui::px(20),
 			labels[i],
-			(float)ui::tpx(11),
+			(float)ui::tpx(10),
 			states[i],
-			style
+			style,
+			focused[i]
 		);
 	}
 }
@@ -81,9 +248,9 @@ fn void component_showcase_chooser(RLFont font, Rect panel)
 		.x = panel.x + pad,
 		.y = panel.y + pad,
 		.width = panel.width - pad * 2.0f,
-		.height = (float)ui::px(24) * 3.0f,
+		.height = (float)ui::px(22) * 3.0f,
 	};
-	ui::OverlayList list = ui::overlay_list(viewport, (float)ui::px(24), 5, 3);
+	ui::OverlayList list = ui::overlay_list(viewport, (float)ui::px(22), 5, 3);
 	list.selected = 1;
 	list.scroll = 1;
 	ui::ListRowStyle style = ui::list_row_style();
@@ -95,7 +262,7 @@ fn void component_showcase_chooser(RLFont font, Rect panel)
 		@pool()
 		{
 			String label = string::format(tmem, "Chooser item %d", (long)index);
-			ui::list_row_draw(font, row, label, "", (float)ui::tpx(11), state, style);
+			ui::list_row_draw(font, row, label, "", (float)ui::tpx(10), state, style);
 		};
 	}
 	Rect track = {
@@ -107,65 +274,27 @@ fn void component_showcase_chooser(RLFont font, Rect panel)
 	list.draw_scrollbar(track, t.editor_scrollbar, t.panel_dim, t.panel_text);
 }
 
-fn void component_showcase_state_box(RLFont font, Rect box, ui::StateViewKind kind, String title, String hint)
+fn void component_showcase_state_box(RLFont font, Rect box, int kind, String title, String hint)
 {
-	ui::rounded_rect(box, ui::row_radius(), theme::current().panel_bg_alt);
-	ui::rounded_rect_lines(box, ui::row_radius(), 1.0f, theme::current().separator);
-	ui::state_view_draw(font, box, kind, title, hint, 0.0);
+	Theme* t = theme::current();
+	ui::rounded_rect(box, ui::row_radius(), t.panel_bg_alt);
+	ui::rounded_rect_lines(box, ui::row_radius(), 1.0f, t.separator);
+	if (kind == 0)
+	{
+		ui::empty_state(font, box, title, hint);
+	}
+	else if (kind == 1)
+	{
+		ui::loading_state(font, box, title);
+	}
+	else
+	{
+		RLColor error = theme::ensure_contrast(t.diag_error, t.panel_bg_alt, 4.5f);
+		ui::empty_state_styled(font, box, title, hint, error, t.panel_disabled);
+	}
 }
 
-fn void component_showcase_dialog(RLFont font, Rect area)
-{
-	Theme* t                = theme::current();
-	ui::DialogLayout dialog = ui::dialog_layout(area, 300.0f, 78.0f, 4.0f, 24.0f, 22.0f);
-	ui::PanelStyle style    = ui::modal_style();
-	style.shadow_enabled = false;
-	ui::panel_draw(dialog.panel, style);
-	ui::separator_h(
-		{
-			.x = dialog.header.x + 1.0f,
-			.y = dialog.header.y + dialog.header.height - 1.0f,
-			.width = math::max(0.0f, dialog.header.width - 2.0f),
-			.height = 1.0f,
-		}
-	);
-	ui::separator_h(
-		{
-			.x = dialog.footer.x + 1.0f,
-			.y = dialog.footer.y,
-			.width = math::max(0.0f, dialog.footer.width - 2.0f),
-			.height = 1.0f,
-		}
-	);
-	ui::text_draw(
-		font,
-		"Dialog title",
-		dialog.header.x + 8.0f,
-		dialog.header.y + 5.0f,
-		(float)ui::tpx(11),
-		t.header_text
-	);
-	ui::text_draw(
-		font,
-		"Dialog body content",
-		dialog.body.x + 8.0f,
-		dialog.body.y + 5.0f,
-		(float)ui::tpx(11),
-		t.panel_text
-	);
-	Rect cancel = {
-		.x = dialog.footer.x + dialog.footer.width - 132.0f,
-		.y = dialog.footer.y + 2.0f,
-		.width = 58.0f,
-		.height = 18.0f
-	};
-	Rect confirm           = { .x = cancel.x + 64.0f, .y = cancel.y, .width = 60.0f, .height = 18.0f };
-	ui::ButtonStyle button = ui::button_style();
-	ui::button_draw(font, cancel, "Cancel", (float)ui::tpx(10), ui::ControlState.NORMAL, button);
-	ui::button_draw(font, confirm, "Confirm", (float)ui::tpx(10), ui::ControlState.SELECTED, button);
-}
-
-fn void component_showcase_scroll_area(RLFont font, Rect area)
+fn void component_showcase_scroll_clip(RLFont font, Rect area)
 {
 	Theme* t = theme::current();
 	ui::rounded_rect(area, ui::row_radius(), t.panel_bg_alt);
@@ -177,27 +306,31 @@ fn void component_showcase_scroll_area(RLFont font, Rect area)
 		.width = area.width - pad * 2.0f,
 		.height = area.height - pad * 2.0f,
 	};
-	float row_h           = (float)ui::px(22);
-	ui::ScrollArea scroll = ui::scroll_area(viewport, row_h * 5.0f, row_h, row_h);
-	scroll.clamp();
+	float row_h     = (float)ui::px(22);
+	float content_h = row_h * 5.0f;
+	float scroll    = ui::scroll_clamp(row_h, content_h, viewport.height);
 	ui::clip_draw_push(viewport);
+	ui::clip_draw_push(
+		{ .x = viewport.x + 4.0f, .y = viewport.y, .width = viewport.width - 8.0f, .height = viewport.height }
+	);
 	ui::ListRowStyle style = ui::list_row_style();
 	for (int i = 0; i < 5; i++)
 	{
 		Rect row = {
-			.x = viewport.x + 2.0f,
-			.y = viewport.y + (float)i * row_h - scroll.scroll,
-			.width = viewport.width - 12.0f,
+			.x = viewport.x + 6.0f,
+			.y = viewport.y + (float)i * row_h - scroll,
+			.width = viewport.width - 16.0f,
 			.height = row_h,
 		};
 		if (row.y + row.height <= viewport.y || row.y >= viewport.y + viewport.height) continue;
-		ui::ControlState state = i == 2 ? ui::ControlState.SELECTED : ui::ControlState.NORMAL;
+		ui::ControlState state = i == 1 ? ui::ControlState.SELECTED : ui::ControlState.NORMAL;
 		@pool()
 		{
 			String label = string::format(tmem, "Scrolled row %d", (long)i);
-			ui::list_row_draw(font, row, label, "", (float)ui::tpx(11), state, style);
+			ui::list_row_draw(font, row, label, "", (float)ui::tpx(10), state, style);
 		};
 	}
+	ui::clip_draw_pop();
 	ui::clip_draw_pop();
 	Rect track = {
 		.x = viewport.x + viewport.width - 4.0f,
@@ -205,16 +338,7 @@ fn void component_showcase_scroll_area(RLFont font, Rect area)
 		.width = (float)ui::px(3),
 		.height = viewport.height,
 	};
-	ui::draw_scrollbar(
-		track,
-		scroll.content,
-		viewport.height,
-		scroll.scroll,
-		false,
-		t.editor_scrollbar,
-		t.panel_dim,
-		t.panel_text
-	);
+	ui::draw_scrollbar(track, content_h, viewport.height, scroll, false, t.editor_scrollbar, t.panel_dim, t.panel_text);
 }
 
 fn void visual_suite_component_states_draw(RLFont font)
@@ -241,167 +365,24 @@ fn void visual_suite_component_states_draw(RLFont font)
 	float right_w = 470.0f;
 	float y       = panel.y + 48.0f;
 
-	component_showcase_label(font, left_x, y, "Buttons");
+	component_showcase_label(font, left_x, y, "Buttons: states + focus");
 	y += 18.0f;
-	component_showcase_button_row(
-		font,
-		left_x,
-		y,
-		left_w,
-		{ "Rest", "Hover", "Pressed", "Focused" },
-		{
-			ui::ControlState.NORMAL,
-			ui::ControlState.HOVER,
-			ui::ControlState.PRESSED,
-			ui::ControlState.FOCUSED,
-		}
-	);
-	y += 32.0f;
-	component_showcase_button_row(
-		font,
-		left_x,
-		y,
-		left_w,
-		{ "Selected", "Disabled", "Error", "Loading" },
-		{
-			ui::ControlState.SELECTED,
-			ui::ControlState.DISABLED,
-			ui::ControlState.ERROR,
-			ui::ControlState.LOADING,
-		}
-	);
-	y += 42.0f;
+	component_showcase_button_grid(font, left_x, y, left_w);
+	y += (float)ui::px(24) * 3.0f + 20.0f;
 
-	component_showcase_label(font, left_x, y, "Icon buttons, chips, toggles");
+	component_showcase_label(font, left_x, y, "Chips: states + focus");
 	y += 18.0f;
-	ui::ButtonStyle button = ui::button_style();
-	ui::ControlState[4] icon_states = {
-		ui::ControlState.NORMAL,
-		ui::ControlState.HOVER,
-		ui::ControlState.FOCUSED,
-		ui::ControlState.DISABLED,
-	};
-	String[4] glyphs = { "+", "x", "?", "!" };
-	for (int i = 0; i < 4; i++)
-	{
-		Rect icon = {
-			.x = left_x + (float)i * 38.0f,
-			.y = y,
-			.width = (float)ui::px(28),
-			.height = (float)ui::px(24),
-		};
-		ui::icon_button_draw_glyph(
-			font,
-			icon,
-			glyphs[i],
-			(float)ui::tpx(12),
-			ui::component_static_state(icon_states[i]),
-			button
-		);
-	}
-	ui::ChipStyle chip = ui::chip_style();
-	ui::ControlState[3] chip_states = {
-		ui::ControlState.NORMAL,
-		ui::ControlState.TOGGLED,
-		ui::ControlState.DISABLED,
-	};
-	String[3] chip_labels = { "Rest", "Toggled", "Disabled" };
-	for (int i = 0; i < 3; i++)
-	{
-		Rect c = {
-			.x = left_x + 180.0f + (float)i * 98.0f,
-			.y = y,
-			.width = 90.0f,
-			.height = (float)ui::px(24),
-		};
-		ui::chip_draw(font, c, chip_labels[i], (float)ui::tpx(11), chip_states[i], chip);
-	}
-	y += 34.0f;
-	ui::ToggleStyle toggle = ui::toggle_style();
-	bool[4] toggle_on      = { false, true, true, true };
-	ui::ControlState[4] toggle_states = {
-		ui::ControlState.NORMAL,
-		ui::ControlState.NORMAL,
-		ui::ControlState.FOCUSED,
-		ui::ControlState.DISABLED,
-	};
-	String[4] toggle_labels = { "Off", "On", "Focus", "Disabled" };
-	for (int i = 0; i < 4; i++)
-	{
-		Rect toggle_bounds = {
-			.x = left_x + (float)i * 110.0f,
-			.y = y,
-			.width = (float)ui::px(34),
-			.height = (float)ui::px(22),
-		};
-		ui::toggle_draw(toggle_bounds, toggle_on[i], ui::component_static_state(toggle_states[i]), toggle);
-		ui::text_draw(
-			font,
-			toggle_labels[i],
-			toggle_bounds.x + (float)ui::px(38),
-			y + 3.0f,
-			(float)ui::tpx(11),
-			t.panel_dim
-		);
-	}
-	y += 34.0f;
-
-	component_showcase_label(font, left_x, y, "Tabs");
-	y += 18.0f;
-	Rect tab_bounds               = { .x = left_x, .y = y, .width = left_w, .height = (float)ui::px(26) };
-	ui::ComponentStyle tabs_style = ui::tab_style();
-	String[3] tab_labels          = { "Selected", "Rest", "Disabled" };
-	ui::ControlState[3] tab_states = {
-		ui::ControlState.SELECTED,
-		ui::ControlState.NORMAL,
-		ui::ControlState.DISABLED,
-	};
-	for (int i = 0; i < 3; i++)
-	{
-		Rect tab                 = ui::tab_rect(tab_bounds, i, 3, (float)ui::px(6));
-		ui::ComponentState state = ui::component_static_state(tab_states[i]);
-		if (i == 0) state.focused = true;
-		ui::tab_draw(font, tab, tab_labels[i], (float)ui::tpx(11), state, tabs_style);
-	}
-	y += 38.0f;
+	component_showcase_chip_grid(font, left_x, y, left_w);
+	y += (float)ui::px(22) * 3.0f + 20.0f;
 
 	component_showcase_label(font, left_x, y, "List rows");
 	y += 18.0f;
-	ui::ListRowStyle row_style = ui::list_row_style();
-	String[4] row_labels       = { "Rest row", "Hover row", "Selected row", "Disabled row" };
-	String[4] row_meta         = { "0", "1", "2", "3" };
-	ui::ControlState[4] row_states = {
-		ui::ControlState.NORMAL,
-		ui::ControlState.HOVER,
-		ui::ControlState.FOCUSED,
-		ui::ControlState.DISABLED,
-	};
-	for (int i = 0; i < 4; i++)
-	{
-		Rect row = {
-			.x = left_x + (float)(i % 2) * 239.0f,
-			.y = y + (float)(i / 2) * 28.0f,
-			.width = 231.0f,
-			.height = (float)ui::px(24),
-		};
-		ui::list_row_draw(font, row, row_labels[i], row_meta[i], (float)ui::tpx(11), row_states[i], row_style);
-	}
-	y += 62.0f;
+	component_showcase_list_rows(font, left_x, y, left_w);
+	y += ((float)ui::px(22) + 6.0f) * 5.0f + 12.0f;
 
-	component_showcase_label(font, left_x, y, "Text field selection");
+	component_showcase_label(font, left_x, y, "Text field");
 	y += 18.0f;
-	Rect field                     = { .x = left_x, .y = y, .width = left_w, .height = (float)ui::px(32) };
-	ui::TextFieldStyle field_style = ui::text_field_style();
-	ui::TextFieldView view = {
-		.text = "selectable field text",
-		.placeholder = "Placeholder",
-		.caret = 10,
-		.scroll = 0.0f,
-		.active = true,
-		.sel_anchor = 0,
-		.sel_cursor = 10,
-	};
-	ui::text_field_draw(font, field, view, (float)ui::tpx(13), ui::ControlState.FOCUSED, field_style);
+	component_showcase_text_fields(font, left_x, y, left_w);
 
 	float right_y = panel.y + 48.0f;
 	component_showcase_label(font, right_x, right_y, "Menu items");
@@ -410,59 +391,42 @@ fn void visual_suite_component_states_draw(RLFont font)
 		.x = right_x,
 		.y = right_y,
 		.width = 220.0f,
-		.height = (float)ui::px(4) * 2.0f + (float)ui::px(24) * 4.0f
+		.height = (float)ui::px(4) * 2.0f + (float)ui::px(23) * 7.0f,
 	};
 	component_showcase_menu(font, menu_panel);
+
 	component_showcase_label(font, right_x + 240.0f, right_y - 18.0f, "Chooser / overlay list");
 	Rect chooser_panel = {
 		.x = right_x + 240.0f,
 		.y = right_y,
 		.width = 230.0f,
-		.height = (float)ui::px(4) * 2.0f + (float)ui::px(24) * 3.0f,
+		.height = (float)ui::px(4) * 2.0f + (float)ui::px(22) * 3.0f,
 	};
 	component_showcase_chooser(font, chooser_panel);
-	right_y += 116.0f;
-
-	component_showcase_label(font, right_x, right_y, "Empty, loading, error views");
-	right_y += 18.0f;
-	float box_gap   = 10.0f;
-	float box_width = (right_w - box_gap * 2.0f) / 3.0f;
-	Rect empty_box  = { .x = right_x, .y = right_y, .width = box_width, .height = 98.0f };
-	Rect load_box = {
-		.x = right_x + box_width + box_gap,
-		.y = right_y,
-		.width = box_width,
-		.height = 98.0f,
+	float tooltip_y = right_y + chooser_panel.height + 12.0f;
+	component_showcase_label(font, right_x + 240.0f, tooltip_y, "Tooltip placement");
+	tooltip_y += 18.0f;
+	Rect anchor = {
+		.x = right_x + 240.0f,
+		.y = tooltip_y,
+		.width = 80.0f,
+		.height = 22.0f,
 	};
-	Rect error_box = {
-		.x = right_x + (box_width + box_gap) * 2.0f,
-		.y = right_y,
-		.width = box_width,
-		.height = 98.0f,
-	};
-	component_showcase_state_box(font, empty_box, ui::StateViewKind.EMPTY, "No results", "Try another search");
-	component_showcase_state_box(font, load_box, ui::StateViewKind.LOADING, "Loading items", "Please wait");
-	component_showcase_state_box(font, error_box, ui::StateViewKind.ERROR, "Load failed", "Check the source");
-	right_y += 126.0f;
-
-	component_showcase_label(font, right_x, right_y, "Tooltip placement");
-	right_y += 20.0f;
-	Rect anchor = { .x = right_x + 160.0f, .y = right_y, .width = 80.0f, .height = 22.0f };
-	ui::button_draw(font, anchor, "Hover me", (float)ui::tpx(11), ui::ControlState.HOVER, button);
+	ui::button_draw(font, anchor, "Hover me", (float)ui::tpx(10), ui::ControlState.HOVER, ui::button_style());
 	RLVector2 tip_anchor = { anchor.x + 20.0f, anchor.y + 18.0f };
 	Rect tip = ui::tooltip_rect_for_anchor(
 		tip_anchor,
-		250.0f,
-		30.0f,
+		150.0f,
+		28.0f,
 		panel.x + panel.width - 8.0f,
 		panel.y + panel.height - 8.0f
 	);
 	ui::panel_draw(tip, ui::tooltip_style());
-	ui::text_draw(font, "Tooltip style and placement", tip.x + 8.0f, tip.y + 8.0f, (float)ui::tpx(11), t.tooltip_text);
+	ui::text_draw(font, "Tooltip", tip.x + 7.0f, tip.y + 7.0f, (float)ui::tpx(10), t.tooltip_text);
 	Rect tip_chip = {
-		.x = tip.x + tip.width - 62.0f,
+		.x = tip.x + tip.width - 54.0f,
 		.y = tip.y + 5.0f,
-		.width = 54.0f,
+		.width = 48.0f,
 		.height = tip.height - 10.0f,
 	};
 	ui::rounded_rect(
@@ -470,13 +434,43 @@ fn void visual_suite_component_states_draw(RLFont font)
 		ui::row_radius(),
 		ui::surface_overlay_fill(t.tooltip_shortcut_bg, ui::SURFACE_TOOLTIP_CHIP_ALPHA, skin::SurfaceId.PANEL)
 	);
-	ui::text_draw(font, "Ctrl+K", tip_chip.x + 7.0f, tip_chip.y + 4.0f, (float)ui::tpx(10), t.tooltip_shortcut_text);
+	ui::text_draw(font, "Ctrl+K", tip_chip.x + 5.0f, tip_chip.y + 4.0f, (float)ui::tpx(9), t.tooltip_shortcut_text);
 
-	float bottom_y = panel.y + 488.0f;
-	component_showcase_label(font, left_x, bottom_y, "Dialog primitive");
-	component_showcase_label(font, right_x, bottom_y, "Scroll area clipping");
-	Rect dialog_area = { .x = left_x, .y = bottom_y + 18.0f, .width = left_w, .height = 86.0f };
-	component_showcase_dialog(font, dialog_area);
-	Rect scroll_area = { .x = right_x, .y = bottom_y + 18.0f, .width = right_w, .height = 86.0f };
-	component_showcase_scroll_area(font, scroll_area);
+	right_y = menu_panel.y + menu_panel.height + 16.0f;
+	component_showcase_label(font, right_x, right_y, "Empty, loading, error views");
+	right_y += 18.0f;
+	float box_gap   = 10.0f;
+	float box_width = (right_w - box_gap * 2.0f) / 3.0f;
+	float box_h     = 82.0f;
+	component_showcase_state_box(
+		font,
+		{ .x = right_x, .y = right_y, .width = box_width, .height = box_h },
+		0,
+		"No results",
+		"Try another search"
+	);
+	component_showcase_state_box(
+		font,
+		{ .x = right_x + box_width + box_gap, .y = right_y, .width = box_width, .height = box_h },
+		1,
+		"Loading items",
+		""
+	);
+	component_showcase_state_box(
+		font,
+		{ .x = right_x + (box_width + box_gap) * 2.0f, .y = right_y, .width = box_width, .height = box_h },
+		2,
+		"Load failed",
+		"Check the source"
+	);
+	right_y += box_h + 18.0f;
+	component_showcase_label(font, right_x, right_y, "Nested draw clip + scroll area");
+	right_y += 18.0f;
+	Rect scroll_area = {
+		.x = right_x,
+		.y = right_y,
+		.width = right_w,
+		.height = math::min(98.0f, panel.y + panel.height - 12.0f - right_y),
+	};
+	component_showcase_scroll_clip(font, scroll_area);
 }
