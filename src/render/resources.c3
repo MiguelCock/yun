@@ -21,6 +21,7 @@ alias RenderBackendTextureReadbackFn = fn bool(
 	char[]* out_pixels,
 	RenderError* error
 );
+alias RenderBackendTextureLiveFn = fn bool(void* ctx, RenderTexture texture);
 alias RenderBackendBufferCreateFn = fn RenderBuffer(void* ctx, RenderBufferDesc desc, RenderError* error);
 alias RenderBackendBufferDestroyFn = fn bool(void* ctx, RenderBuffer buffer);
 alias RenderBackendBufferWriteFn = fn bool(
@@ -226,6 +227,13 @@ fn bool render_buffer_handle_ready(RenderBuffer buffer, RenderError* error)
 		return false;
 	}
 	return true;
+}
+
+fn bool render_texture_live(RenderTexture texture)
+{
+	if (!g_render.initialized || texture == 0) return false;
+	if (!render_resource_handle_valid(texture, RENDER_HANDLE_KIND_TEXTURE)) return false;
+	return g_render.backend.texture_live(g_render.backend.ctx, texture);
 }
 
 fn RenderTexture render_texture_create(RenderTextureDesc desc, RenderError* error)

@@ -596,8 +596,15 @@ scope (`UNDEFINED` -> top/none, `TRANSFER_*` -> transfer read/write,
 `SHADER_READ_ONLY_OPTIMAL` -> fragment/shader-read, color/depth attachment
 layouts -> output/depth scopes, unknown layouts -> all-commands/memory
 read+write) instead of assuming transfer-read for every non-undefined layout.
-Vulkan record-frame failures after a render pass are avoided by validating
-readback state and allocating texture descriptor sets before beginning the pass;
+Vulkan textures track a resting layout in the resource slot: textures with
+`SAMPLED` rest in `SHADER_READ_ONLY_OPTIMAL`, otherwise textures with
+`TRANSFER_SRC` rest in `TRANSFER_SRC_OPTIMAL`, and `TRANSFER_DST`-only textures
+rest in `TRANSFER_DST_OPTIMAL`. Upload, mip-blit, readback, and re-upload
+transitions use the previous layout's scope and return to that resting layout,
+so transfer-only textures never transition into a shader-read layout without
+`SAMPLED` usage. Vulkan record-frame failures after a render pass are avoided
+by validating readback state and allocating texture descriptor sets before
+beginning the pass;
 host validation failures in the window path request swapchain recreation rather
 than marking device synchronization lost (only `BACKEND_FAILURE` marks sync
 lost). Vulkan's descriptor pool supports up to 64 textured draw ranges per
@@ -628,8 +635,10 @@ buffer roundtrip/zero-size bounds, colored+textured render-target
 readback/resize/unrendered-zero readback, usage/mip/target-format rejections,
 frame-active destroy rejection, and draw-handle validation when a display/GL
 context is available (it reports `unavailable` and exits nonzero otherwise).
-Existing `--render-smoke=offscreen` and `--render-smoke=vulkan` scenes are
-unchanged.
+Automated unit tests cover the OpenGL no-window `UNSUPPORTED` and invalid-handle
+paths only; the live OpenGL resource-policy checks above are part of that
+display-dependent `--render-smoke=opengl` manual smoke. Existing
+`--render-smoke=offscreen` and `--render-smoke=vulkan` scenes are unchanged.
 
 Still-image and GIF decoding stays in `yun::image` (`PreparedFrame`,
 `frame_view`, `prepare_frame`, `prepare_animation_frame`); `PreparedFrame`
@@ -640,8 +649,16 @@ seam is raylib-free. It uploads still/GIF frames through
 lifetimes and `TextureBudget` reservations backed by `src/skin/budget.c3`
 (frame limits reuse `frame_limit_for_budget`, including GIF frame caps and
 optional dimension limits), with explicit teardown/trim that destroys render
-textures and releases reserved bytes; failed uploads and post-shutdown teardown
-release budget/frames (tested). Production skin/UI draw code remains on the
+textures and releases reserved bytes. Stale or foreign handles (for example
+after renderer shutdown or a backend switch) are treated as already released
+for list/budget purposes because no live backend resource remains. A live
+destroy refused during an active frame (or otherwise refused) preserves frames,
+dimensions, and reserved budget; trim reports failure, load fails without
+overwriting live frames, and teardown keeps retryable state instead of zeroing
+and leaking budget. Failed texture creation/uploads (including partial
+multi-frame cleanup), the `RenderAssetOps` failure-injection seam, and
+post-shutdown teardown are covered in `test/skin_asset_upload_test.c3`.
+Production skin/UI draw code remains on the
 existing raylib `RLTexture2D` path (`src/skin/assets.c3` is unchanged) until M3.
 Coverage lives in `test/render_resources_test.c3`,
 `test/render_resource_policy_test.c3`,

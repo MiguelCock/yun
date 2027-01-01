@@ -4,6 +4,56 @@ import std::collections::list;
 import yun::image;
 import yun::render;
 
+alias RenderAssetTextureCreateFn = fn render::RenderTexture(render::RenderTextureDesc desc, render::RenderError* error);
+alias RenderAssetTextureUploadFn = fn bool(
+	render::RenderTexture texture,
+	render::RenderTextureUpload upload,
+	render::RenderError* error
+);
+alias RenderAssetTextureDestroyFn = fn bool(render::RenderTexture texture);
+alias RenderAssetTextureLiveFn = fn bool(render::RenderTexture texture);
+
+struct RenderAssetOps
+{
+	RenderAssetTextureCreateFn create_texture;
+	RenderAssetTextureUploadFn upload_texture;
+	RenderAssetTextureDestroyFn destroy_texture;
+	RenderAssetTextureLiveFn live_texture;
+}
+
+RenderAssetOps g_render_asset_ops;
+
+fn render::RenderTexture render_asset_texture_create(render::RenderTextureDesc desc, render::RenderError* error)
+{
+	if (g_render_asset_ops.create_texture != null) return g_render_asset_ops.create_texture(desc, error);
+	return render::render_texture_create(desc, error);
+}
+
+fn bool render_asset_texture_upload(
+	render::RenderTexture texture,
+	render::RenderTextureUpload upload,
+	render::RenderError* error
+)
+{
+	if (g_render_asset_ops.upload_texture != null)
+	{
+		return g_render_asset_ops.upload_texture(texture, upload, error);
+	}
+	return render::render_texture_upload(texture, upload, error);
+}
+
+fn bool render_asset_texture_destroy(render::RenderTexture texture)
+{
+	if (g_render_asset_ops.destroy_texture != null) return g_render_asset_ops.destroy_texture(texture);
+	return render::render_texture_destroy(texture);
+}
+
+fn bool render_asset_texture_live(render::RenderTexture texture)
+{
+	if (g_render_asset_ops.live_texture != null) return g_render_asset_ops.live_texture(texture);
+	return render::render_texture_live(texture);
+}
+
 struct RenderAsset
 {
 	List{RenderTexture} frames;
@@ -23,12 +73,14 @@ fn void render_asset_init(RenderAsset* asset, Allocator allocator)
 	asset.frames.init(allocator);
 }
 
-fn void render_asset_drop_last_frame(RenderAsset* asset, TextureBudget* budget)
+fn bool render_asset_drop_frame_at(RenderAsset* asset, sz index, TextureBudget* budget)
 {
-	sz last               = asset.frames.len() - 1;
-	RenderTexture texture = asset.frames[last];
-	if (render::render_initialized() && !render::render_texture_destroy(texture)) return;
-	asset.frames.remove_at(last);
+	render::RenderTexture texture = asset.frames[index];
+	if (render_asset_texture_live(texture))
+	{
+		if (!render_asset_texture_destroy(texture)) return false;
+	}
+	asset.frames.remove_at(index);
 	usz bytes = image::texture_memory_bytes(asset.frame_width, asset.frame_height);
 	if (bytes <= asset.texture_bytes)
 	{
@@ -39,25 +91,35 @@ fn void render_asset_drop_last_frame(RenderAsset* asset, TextureBudget* budget)
 		asset.texture_bytes = 0;
 	}
 	texture_budget_release(budget, bytes);
+	return true;
 }
 
-fn void render_asset_release_frames(RenderAsset* asset, TextureBudget* budget)
+fn bool render_asset_drop_last_frame(RenderAsset* asset, TextureBudget* budget)
 {
-	if (asset == null) return;
-	while (asset.frames.len() > 0)
+	if (asset.frames.len() == 0) return true;
+	return render_asset_drop_frame_at(asset, asset.frames.len() - 1, budget);
+}
+
+fn bool render_asset_release_frames(RenderAsset* asset, TextureBudget* budget)
+{
+	if (asset == null) return true;
+	bool all_released = true;
+	sz i              = asset.frames.len();
+	while (i > 0)
 	{
-		sz before = asset.frames.len();
-		render_asset_drop_last_frame(asset, budget);
-		if (asset.frames.len() == before) break;
+		i--;
+		if (!render_asset_drop_frame_at(asset, i, budget)) all_released = false;
 	}
+	if (asset.frames.len() == 0) asset.texture_bytes = 0;
 	asset.loaded_limit = (int)asset.frames.len();
 	asset.ok = asset.frames.len() > 0;
+	return all_released;
 }
 
 fn void render_asset_destroy(RenderAsset* asset, TextureBudget* budget)
 {
 	if (asset == null) return;
-	render_asset_release_frames(asset, budget);
+	if (!render_asset_release_frames(asset, budget) || asset.frames.len() > 0) return;
 	asset.frames.free();
 	*asset = { };
 }
@@ -67,13 +129,11 @@ fn bool render_asset_trim(RenderAsset* asset, int keep, TextureBudget* budget)
 	if (asset == null || keep < 0) return false;
 	while ((int)asset.frames.len() > keep)
 	{
-		sz before = asset.frames.len();
-		render_asset_drop_last_frame(asset, budget);
-		if (asset.frames.len() == before) break;
+		if (!render_asset_drop_last_frame(asset, budget)) break;
 	}
 	if (asset.loaded_limit > (int)asset.frames.len()) asset.loaded_limit = (int)asset.frames.len();
 	asset.ok = asset.frames.len() > 0;
-	return true;
+	return (int)asset.frames.len() <= keep;
 }
 
 fn bool render_asset_load(
@@ -82,7 +142,7 @@ fn bool render_asset_load(
 	TextureBudget* budget,
 	int max_dim,
 	int max_frames,
-	RenderError* error
+	render::RenderError* error
 )
 {
 	render::render_error_clear(error);
@@ -95,7 +155,20 @@ fn bool render_asset_load(
 		);
 		return false;
 	}
-	render_asset_release_frames(asset, budget);
+	if (!render_asset_release_frames(asset, budget))
+	{
+		render::RenderErrorKind kind = render::render_frame_active()
+			? render::RenderErrorKind.FRAME_ACTIVE
+			: render::RenderErrorKind.BACKEND_FAILURE;
+		render::render_error_set(
+			error,
+			kind,
+			kind == render::RenderErrorKind.FRAME_ACTIVE
+				? "cannot replace texture frames while a frame is active"
+				: "failed to release previous texture frames"
+		);
+		return false;
+	}
 	asset.attempted = true;
 	asset.frame_width = 0;
 	asset.frame_height = 0;
@@ -160,11 +233,15 @@ fn bool render_asset_load(
 		if (!texture_budget_reserve(budget, bytes))
 		{
 			frame.free();
+			if (asset.frames.len() == 0)
+			{
+				render::render_error_set(error, render::RenderErrorKind.LIMIT, "texture budget is exhausted");
+			}
 			break;
 		}
 		desc.width = frame.width;
 		desc.height = frame.height;
-		render::RenderTexture texture = render::render_texture_create(desc, error);
+		render::RenderTexture texture = render_asset_texture_create(desc, error);
 		bool uploaded                 = texture != 0;
 		if (uploaded)
 		{
@@ -176,13 +253,21 @@ fn bool render_asset_load(
 				.pixels = frame.pixels,
 				.row_stride = frame.row_stride,
 			};
-			uploaded = render::render_texture_upload(texture, upload, error);
-			if (!uploaded) render::render_texture_destroy(texture);
+			uploaded = render_asset_texture_upload(texture, upload, error);
 		}
 		frame.free();
 		if (!uploaded)
 		{
-			texture_budget_release(budget, bytes);
+			if (texture != 0)
+			{
+				asset.frames.push(texture);
+				asset.texture_bytes += bytes;
+				asset.loaded_limit++;
+			}
+			else
+			{
+				texture_budget_release(budget, bytes);
+			}
 			upload_failed = true;
 			break;
 		}
@@ -192,9 +277,11 @@ fn bool render_asset_load(
 	}
 	if (upload_failed)
 	{
-		render_asset_release_frames(asset, budget);
-		asset.frame_width = 0;
-		asset.frame_height = 0;
+		if (render_asset_release_frames(asset, budget))
+		{
+			asset.frame_width = 0;
+			asset.frame_height = 0;
+		}
 		return false;
 	}
 	asset.ok = asset.frames.len() > 0;
@@ -202,6 +289,7 @@ fn bool render_asset_load(
 	{
 		asset.frame_width = 0;
 		asset.frame_height = 0;
+		asset.texture_bytes = 0;
 	}
 	return asset.ok;
 }

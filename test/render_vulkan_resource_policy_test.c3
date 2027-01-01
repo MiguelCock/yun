@@ -1,5 +1,6 @@
 module yun::render @test;
 
+import vulkan;
 import std::core::mem;
 import std::core::mem::alloc;
 import std::math::geometry;
@@ -287,4 +288,111 @@ fn void test_render_vulkan_unrendered_target_readback_zeros()
 	for (int i = 0; i < (int)pixels.len; i++) assert(pixels[i] == 0);
 	alloc::free(mem, pixels.ptr);
 	assert(render_target_destroy(target));
+}
+
+fn void test_render_vulkan_texture_resting_layouts_roundtrip()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	if (!vulkan_policy_init(&error)) return;
+	uint transfer_usage = RENDER_TEXTURE_USAGE_TRANSFER_SRC | RENDER_TEXTURE_USAGE_TRANSFER_DST;
+	assert(render_vulkan_texture_rest_layout(transfer_usage) == VkImageLayout.TRANSFER_SRC_OPTIMAL);
+	assert(render_vulkan_texture_rest_layout(RENDER_TEXTURE_USAGE_TRANSFER_DST) == VkImageLayout.TRANSFER_DST_OPTIMAL);
+	assert(render_vulkan_texture_rest_layout(RENDER_TEXTURE_USAGE_TRANSFER_SRC) == VkImageLayout.TRANSFER_SRC_OPTIMAL);
+	assert(render_vulkan_texture_rest_layout(RENDER_TEXTURE_USAGE_SAMPLED) == VkImageLayout.SHADER_READ_ONLY_OPTIMAL);
+
+	char[16] pixels;
+	fill_policy_pixels(pixels[0:16], 2, 2, 7);
+	RenderTextureUpload upload = { .width = 2, .height = 2, .pixels = &pixels[0], .row_stride = 8 };
+	RenderTexture transfer = render_texture_create(
+		{ .width = 2, .height = 2, .format = RenderPixelFormat.RGBA8, .mip_levels = 1, .usage = transfer_usage },
+		&error
+	);
+	assert(transfer != 0);
+	uint transfer_index = render_handle_index(transfer);
+	assert(g_vulkan.resources.textures[transfer_index].layout == VkImageLayout.UNDEFINED);
+	assert(render_texture_upload(transfer, upload, &error));
+	assert(g_vulkan.resources.textures[transfer_index].layout == VkImageLayout.TRANSFER_SRC_OPTIMAL);
+	char[] readback;
+	assert(render_texture_readback(transfer, RenderPixelFormat.RGBA8, mem, &readback, &error));
+	assert(g_vulkan.resources.textures[transfer_index].layout == VkImageLayout.TRANSFER_SRC_OPTIMAL);
+	assert(readback.len == 16);
+	for (int i = 0; i < 16; i++) assert(readback[i] == pixels[i]);
+	alloc::free(mem, readback.ptr);
+
+	fill_policy_pixels(pixels[0:16], 2, 2, 31);
+	assert(render_texture_upload(transfer, upload, &error));
+	assert(g_vulkan.resources.textures[transfer_index].layout == VkImageLayout.TRANSFER_SRC_OPTIMAL);
+	char[4] patch = { (char)1, (char)2, (char)3, (char)255 };
+	assert(render_texture_upload(
+		transfer,
+		{ .x = 1, .y = 1, .width = 1, .height = 1, .pixels = &patch[0], .row_stride = 4 },
+		&error
+	));
+	assert(render_texture_readback(transfer, RenderPixelFormat.RGBA8, mem, &readback, &error));
+	assert((int)readback[0] == 31 && (int)readback[1] == 31);
+	assert((int)readback[(1 * 2 + 1) * 4] == 1 && (int)readback[(1 * 2 + 1) * 4 + 1] == 2);
+	assert((int)readback[(1 * 2 + 1) * 4 + 2] == 3 && (int)readback[(1 * 2 + 1) * 4 + 3] == 255);
+	alloc::free(mem, readback.ptr);
+	assert(render_texture_destroy(transfer));
+
+	RenderTexture mip_transfer = render_texture_create(
+		{ .width = 4, .height = 4, .format = RenderPixelFormat.RGBA8, .mip_levels = 2, .usage = transfer_usage },
+		&error
+	);
+	assert(mip_transfer != 0);
+	uint mip_index = render_handle_index(mip_transfer);
+	char[64] mip_pixels;
+	fill_policy_pixels(mip_pixels[0:64], 4, 4, 13);
+	RenderTextureUpload mip_upload = {
+		.width = 4,
+		.height = 4,
+		.pixels = &mip_pixels[0],
+		.row_stride = 16,
+	};
+	assert(render_texture_upload(mip_transfer, mip_upload, &error));
+	assert(g_vulkan.resources.textures[mip_index].layout == VkImageLayout.TRANSFER_SRC_OPTIMAL);
+	char[] mip_readback;
+	assert(render_texture_readback(mip_transfer, RenderPixelFormat.RGBA8, mem, &mip_readback, &error));
+	assert(mip_readback.len == 64 && (int)mip_readback[0] == 13);
+	alloc::free(mem, mip_readback.ptr);
+	assert(render_texture_upload(mip_transfer, mip_upload, &error));
+	assert(g_vulkan.resources.textures[mip_index].layout == VkImageLayout.TRANSFER_SRC_OPTIMAL);
+	assert(render_texture_destroy(mip_transfer));
+
+	RenderTexture sampled = render_texture_create(
+		{ .width = 2, .height = 2, .format = RenderPixelFormat.RGBA8, .mip_levels = 1 },
+		&error
+	);
+	assert(sampled != 0);
+	uint sampled_index = render_handle_index(sampled);
+	assert(render_texture_upload(sampled, upload, &error));
+	assert(g_vulkan.resources.textures[sampled_index].layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL);
+	char[] sampled_readback;
+	assert(render_texture_readback(sampled, RenderPixelFormat.RGBA8, mem, &sampled_readback, &error));
+	assert(g_vulkan.resources.textures[sampled_index].layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL);
+	alloc::free(mem, sampled_readback.ptr);
+	assert(render_texture_upload(sampled, upload, &error));
+	assert(g_vulkan.resources.textures[sampled_index].layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL);
+	assert(render_texture_destroy(sampled));
+
+	RenderTexture dst_only = render_texture_create(
+		{
+			.width = 2,
+			.height = 2,
+			.format = RenderPixelFormat.RGBA8,
+			.mip_levels = 1,
+			.usage = RENDER_TEXTURE_USAGE_TRANSFER_DST,
+		},
+		&error
+	);
+	assert(dst_only != 0);
+	uint dst_index = render_handle_index(dst_only);
+	assert(render_texture_upload(dst_only, upload, &error));
+	assert(g_vulkan.resources.textures[dst_index].layout == VkImageLayout.TRANSFER_DST_OPTIMAL);
+	fill_policy_pixels(pixels[0:16], 2, 2, 55);
+	assert(render_texture_upload(dst_only, upload, &error));
+	assert(g_vulkan.resources.textures[dst_index].layout == VkImageLayout.TRANSFER_DST_OPTIMAL);
+	assert(render_texture_destroy(dst_only));
 }

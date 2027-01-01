@@ -197,6 +197,7 @@ fn RenderBackendTable render_null_backend_table()
 		.texture_destroy = &render_null_texture_destroy,
 		.texture_upload = &render_null_texture_upload,
 		.texture_readback = &render_null_texture_readback,
+		.texture_live = &render_null_texture_live,
 		.buffer_create = &render_null_buffer_create,
 		.buffer_destroy = &render_null_buffer_destroy,
 		.buffer_write = &render_null_buffer_write,

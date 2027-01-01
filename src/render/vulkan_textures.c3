@@ -199,6 +199,7 @@ fn bool render_vulkan_texture_upload(void* ctx, RenderTexture texture, RenderTex
 		slot.width,
 		slot.height,
 		slot.mip_levels,
+		render_vulkan_texture_rest_layout(slot.usage),
 		slot.format,
 		upload.pixels,
 		upload.row_stride,
@@ -351,4 +352,10 @@ fn bool render_vulkan_allocate_texture_descriptor(
 	g_vk.update_descriptor_sets(state.device, 1, &write, 0, null);
 	*out_set = set;
 	return true;
+}
+fn bool render_vulkan_texture_live(void* ctx, RenderTexture texture)
+{
+	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	uint index;
+	return render_vulkan_lookup_texture(&state.resources, texture, &index);
 }

@@ -389,6 +389,7 @@ fn RenderBackendTable render_vulkan_backend_table()
 		.texture_destroy = &render_vulkan_texture_destroy,
 		.texture_upload = &render_vulkan_texture_upload,
 		.texture_readback = &render_vulkan_texture_readback,
+		.texture_live = &render_vulkan_texture_live,
 		.buffer_create = &render_vulkan_buffer_create,
 		.buffer_destroy = &render_vulkan_buffer_destroy,
 		.buffer_write = &render_vulkan_buffer_write,

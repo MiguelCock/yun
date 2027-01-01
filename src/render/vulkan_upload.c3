@@ -186,6 +186,13 @@ fn void render_vulkan_layout_src_scope(VkImageLayout layout, VkPipelineStageFlag
 	}
 }
 
+fn VkImageLayout render_vulkan_texture_rest_layout(uint usage)
+{
+	if ((usage & RENDER_TEXTURE_USAGE_SAMPLED) != 0) return VkImageLayout.SHADER_READ_ONLY_OPTIMAL;
+	if ((usage & RENDER_TEXTURE_USAGE_TRANSFER_SRC) != 0) return VkImageLayout.TRANSFER_SRC_OPTIMAL;
+	return VkImageLayout.TRANSFER_DST_OPTIMAL;
+}
+
 fn bool render_vulkan_upload_image(
 	VulkanOffscreenState* state,
 	VkImage image,
@@ -197,6 +204,7 @@ fn bool render_vulkan_upload_image(
 	int full_width,
 	int full_height,
 	int mip_levels,
+	VkImageLayout rest_layout,
 	RenderPixelFormat format,
 	void* pixels,
 	usz row_stride,
@@ -297,21 +305,21 @@ fn bool render_vulkan_upload_image(
 		1,
 		&region
 	);
-	render_vulkan_cmd_image_barrier(
-		state,
-		image,
-		RENDER_VK_ASPECT_COLOR,
-		VkImageLayout.TRANSFER_DST_OPTIMAL,
-		VkImageLayout.TRANSFER_SRC_OPTIMAL,
-		RENDER_VK_ACCESS_TRANSFER_WRITE,
-		RENDER_VK_ACCESS_TRANSFER_READ,
-		RENDER_VK_STAGE_TRANSFER,
-		RENDER_VK_STAGE_TRANSFER,
-		0,
-		1
-	);
 	if (mip_levels > 1)
 	{
+		render_vulkan_cmd_image_barrier(
+			state,
+			image,
+			RENDER_VK_ASPECT_COLOR,
+			VkImageLayout.TRANSFER_DST_OPTIMAL,
+			VkImageLayout.TRANSFER_SRC_OPTIMAL,
+			RENDER_VK_ACCESS_TRANSFER_WRITE,
+			RENDER_VK_ACCESS_TRANSFER_READ,
+			RENDER_VK_STAGE_TRANSFER,
+			RENDER_VK_STAGE_TRANSFER,
+			0,
+			1
+		);
 		for (int level = 1; level < mip_levels; level++)
 		{
 			int src_w = full_width >> (level - 1);
@@ -375,32 +383,37 @@ fn bool render_vulkan_upload_image(
 				1
 			);
 		}
-		render_vulkan_cmd_image_barrier(
-			state,
-			image,
-			RENDER_VK_ASPECT_COLOR,
-			VkImageLayout.TRANSFER_SRC_OPTIMAL,
-			VkImageLayout.SHADER_READ_ONLY_OPTIMAL,
-			RENDER_VK_ACCESS_TRANSFER_READ,
-			RENDER_VK_ACCESS_SHADER_READ,
-			RENDER_VK_STAGE_TRANSFER,
-			RENDER_VK_STAGE_FRAGMENT,
-			0,
-			(uint)mip_levels
-		);
+		if (rest_layout != VkImageLayout.TRANSFER_SRC_OPTIMAL)
+		{
+			bool shader_read = rest_layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL;
+			render_vulkan_cmd_image_barrier(
+				state,
+				image,
+				RENDER_VK_ASPECT_COLOR,
+				VkImageLayout.TRANSFER_SRC_OPTIMAL,
+				rest_layout,
+				RENDER_VK_ACCESS_TRANSFER_READ,
+				shader_read ? RENDER_VK_ACCESS_SHADER_READ : RENDER_VK_ACCESS_TRANSFER_WRITE,
+				RENDER_VK_STAGE_TRANSFER,
+				shader_read ? RENDER_VK_STAGE_FRAGMENT : RENDER_VK_STAGE_TRANSFER,
+				0,
+				(uint)mip_levels
+			);
+		}
 	}
-	else
+	else if (rest_layout != VkImageLayout.TRANSFER_DST_OPTIMAL)
 	{
+		bool shader_read = rest_layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL;
 		render_vulkan_cmd_image_barrier(
 			state,
 			image,
 			RENDER_VK_ASPECT_COLOR,
-			VkImageLayout.TRANSFER_SRC_OPTIMAL,
-			VkImageLayout.SHADER_READ_ONLY_OPTIMAL,
-			RENDER_VK_ACCESS_TRANSFER_READ,
-			RENDER_VK_ACCESS_SHADER_READ,
+			VkImageLayout.TRANSFER_DST_OPTIMAL,
+			rest_layout,
+			RENDER_VK_ACCESS_TRANSFER_WRITE,
+			shader_read ? RENDER_VK_ACCESS_SHADER_READ : RENDER_VK_ACCESS_TRANSFER_READ,
 			RENDER_VK_STAGE_TRANSFER,
-			RENDER_VK_STAGE_FRAGMENT,
+			shader_read ? RENDER_VK_STAGE_FRAGMENT : RENDER_VK_STAGE_TRANSFER,
 			0,
 			1
 		);
@@ -408,6 +421,6 @@ fn bool render_vulkan_upload_image(
 	bool ok = render_vulkan_end_transient(state, error);
 	render_vulkan_destroy_buffer_handles(state, &staging_buffer, &staging_memory);
 	if (!ok) return false;
-	*layout = VkImageLayout.SHADER_READ_ONLY_OPTIMAL;
+	*layout = rest_layout;
 	return true;
 }

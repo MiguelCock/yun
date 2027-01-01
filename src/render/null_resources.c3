@@ -282,3 +282,9 @@ fn bool render_null_texture_readback(
 	*out_pixels = out;
 	return true;
 }
+fn bool render_null_texture_live(void* ctx, RenderTexture texture)
+{
+	RenderNullResources* resources = &((RenderNullState*)ctx).resources;
+	uint index;
+	return render_null_lookup_texture(resources, texture, &index);
+}

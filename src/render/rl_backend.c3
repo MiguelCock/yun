@@ -248,6 +248,7 @@ fn RenderBackendTable render_rl_backend_table()
 		.texture_destroy = &render_rl_texture_destroy,
 		.texture_upload = &render_rl_texture_upload,
 		.texture_readback = &render_rl_texture_readback,
+		.texture_live = &render_rl_texture_live,
 		.buffer_create = &render_rl_buffer_create,
 		.buffer_destroy = &render_rl_buffer_destroy,
 		.buffer_write = &render_rl_buffer_write,

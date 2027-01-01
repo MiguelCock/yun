@@ -389,3 +389,9 @@ fn bool render_rl_sampler_destroy(void* ctx, RenderSampler sampler)
 	resources.samplers[index] = { };
 	return true;
 }
+fn bool render_rl_texture_live(void* ctx, RenderTexture texture)
+{
+	RenderRlResources* resources = &((RenderRlState*)ctx).resources;
+	uint index;
+	return render_rl_lookup_texture(resources, texture, &index);
+}

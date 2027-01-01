@@ -47,6 +47,7 @@ struct RenderBackendTable
 	RenderBackendTextureDestroyFn texture_destroy;
 	RenderBackendTextureUploadFn texture_upload;
 	RenderBackendTextureReadbackFn texture_readback;
+	RenderBackendTextureLiveFn texture_live;
 	RenderBackendBufferCreateFn buffer_create;
 	RenderBackendBufferDestroyFn buffer_destroy;
 	RenderBackendBufferWriteFn buffer_write;
@@ -279,6 +280,11 @@ fn void render_shutdown()
 fn bool render_initialized()
 {
 	return g_render.initialized;
+}
+
+fn bool render_frame_active()
+{
+	return g_render.initialized && g_render.in_frame;
 }
 
 fn RenderBackendKind render_backend_kind()
