@@ -97,46 +97,62 @@ fn void test_ai_panel_app_selection_mouse_drag_geometry()
 		AiPanelLayout layout = ai_panel_layout(&app);
 		RLFont font          = ui::font();
 		AiRichBuilder builder;
-		Rect inner           = ai_panel_transcript_build(&builder, &app, &layout, font, session);
+		ui::SelectableTextLayout text_layout;
+		Rect inner           = ai_panel_transcript_build_layout(&builder, &text_layout, &app, &layout, font, session);
 		assert(builder.lines.len() > 0);
-		sz line_index = 0;
-		bool found    = false;
-		for (sz li = 0; li < builder.lines.len(); li++)
-		{
-			AiRichLine line = builder.lines.get(li);
-			usz offset      = 0;
-			for (usz si = 0; si < line.span_count; si++)
-			{
-				usz idx = line.first_span + si;
-				if (idx >= (usz)builder.spans.len()) break;
-				AiRichSpan sp = builder.spans.get((sz)idx);
-				if (sp.text.contains("alpha"))
-				{
-					line_index = li;
-					found = true;
-					break;
-				}
-				offset += sp.text.len;
-			}
-			if (found) break;
-		}
-		assert(found);
-		float scroll = ai_panel_transcript_scroll_value(&builder, inner, &panel);
-		float y      = inner.y - scroll;
-		for (sz li = 0; li < line_index; li++) y += builder.lines.get(li).height;
-		AiRichLine line = builder.lines.get(line_index);
-		float char_w    = builder.base_char_w * builder.base_size / builder.base_size;
-		float x_start   = inner.x + line.x_offset + char_w * 6.0f;
-		float x_end     = inner.x + line.x_offset + char_w * 10.0f;
-		float mouse_y   = y + line.height * 0.5f;
+		String plain  = ui::selectable_text_layout_text(&text_layout);
+		int phrase_at = ai_panel_find_substring(plain, "beta");
+		assert(phrase_at >= 0);
+		float y_local       = 0.0f;
+		float h_local       = 0.0f;
+		float x_start_local = ui::selectable_text_x_for_offset(&text_layout, (usz)phrase_at, &y_local, &h_local);
+		float y_end_local   = 0.0f;
+		float h_end_local   = 0.0f;
+		float x_end_local = ui::selectable_text_x_for_offset(
+			&text_layout,
+			(usz)phrase_at + 4,
+			&y_end_local,
+			&h_end_local
+		);
+		float scroll  = ai_panel_transcript_scroll_value(&builder, inner, &panel);
+		float x_start = inner.x + x_start_local;
+		float x_end   = inner.x + x_end_local;
+		float mouse_y = inner.y - scroll + y_local + h_local * 0.5f;
+		ui::selectable_text_layout_destroy(&text_layout);
 		ai_rich_free(&builder);
-		assert(ai_panel_transcript_selection_start(&app, &layout, font, { x_start, mouse_y }));
+		input::InputState previous;
+		previous.reset();
+		input::InputState pressed;
+		pressed.reset();
+		assert(pressed.move_mouse(x_start, mouse_y));
+		assert(pressed.set_mouse_button(rl::RLMouseButton.LEFT, true));
+		input::InputSnapshot snapshot = input::input_snapshot_from_state(&pressed, &previous);
+		input::virtual_begin_frame(snapshot);
+		ui::interaction_begin_frame_from_input(1.0);
+		ui::SelectableTextPointerResult result = ai_panel_transcript_pointer_update(&app, &layout, font, 1.0);
+		assert(result.handled && result.started_drag);
 		assert(panel.transcript_selecting && !panel.transcript_has_selection);
-		assert(ai_panel_transcript_selection_update(&app, &layout, font, { x_end, mouse_y }));
+		input::InputState dragged;
+		dragged.reset();
+		assert(dragged.move_mouse(x_end, mouse_y));
+		assert(dragged.set_mouse_button(rl::RLMouseButton.LEFT, true));
+		snapshot = input::input_snapshot_from_state(&dragged, &pressed);
+		input::virtual_begin_frame(snapshot);
+		ui::interaction_begin_frame_from_input(1.1);
+		result = ai_panel_transcript_pointer_update(&app, &layout, font, 1.1);
+		assert(result.handled && result.selection_changed);
 		assert(panel.transcript_selection_dragging && panel.transcript_has_selection);
 		assert(ai_panel_transcript_selected_text(&app, tmem).compare_to("beta") == 0);
-		panel.transcript_selecting = false;
-		panel.transcript_selection_dragging = false;
+		input::InputState released;
+		released.reset();
+		assert(released.move_mouse(x_end, mouse_y));
+		snapshot = input::input_snapshot_from_state(&released, &dragged);
+		input::virtual_begin_frame(snapshot);
+		ui::interaction_begin_frame_from_input(1.2);
+		result = ai_panel_transcript_pointer_update(&app, &layout, font, 1.2);
+		assert(result.handled && !result.clicked);
+		assert(!panel.transcript_selecting && panel.transcript_has_selection);
+		assert(ai_panel_transcript_selected_text(&app, tmem).compare_to("beta") == 0);
 		panel.clear_transcript_selection();
 	};
 }
@@ -194,6 +210,7 @@ fn void test_ai_panel_app_selection_click_toggle_and_prompt_clear()
 		assert(pressed.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		input::InputSnapshot snapshot = input::input_snapshot_from_state(&pressed, &previous);
 		input::virtual_begin_frame(snapshot);
+		ui::interaction_begin_frame_from_input(1.0);
 		ai_panel_update_focused(&app, 1.0);
 		assert(panel.transcript_selecting && !panel.transcript_has_selection);
 		input::InputState released;
@@ -201,6 +218,7 @@ fn void test_ai_panel_app_selection_click_toggle_and_prompt_clear()
 		assert(released.move_mouse(mouse[0], mouse[1]));
 		snapshot = input::input_snapshot_from_state(&released, &pressed);
 		input::virtual_begin_frame(snapshot);
+		ui::interaction_begin_frame_from_input(1.1);
 		ai_panel_update_focused(&app, 1.1);
 		assert(!thought.collapsed);
 		assert(!panel.transcript_selecting && !panel.transcript_has_selection);
@@ -218,6 +236,7 @@ fn void test_ai_panel_app_selection_click_toggle_and_prompt_clear()
 		assert(prompt_pressed.set_mouse_button(rl::RLMouseButton.LEFT, true));
 		snapshot = input::input_snapshot_from_state(&prompt_pressed, &before_click);
 		input::virtual_begin_frame(snapshot);
+		ui::interaction_begin_frame_from_input(1.2);
 		ai_panel_update_focused(&app, 1.2);
 		assert(!panel.transcript_has_selection);
 	};

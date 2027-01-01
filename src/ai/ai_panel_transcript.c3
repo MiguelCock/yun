@@ -8,8 +8,14 @@ fn void AiPanel.clear_transcript_selection(&self)
 	self.transcript_selecting = false;
 	self.transcript_selection_dragging = false;
 	self.transcript_has_selection = false;
-	self.transcript_sel_anchor = { .line = 0, .offset = 0 };
-	self.transcript_sel_focus = { .line = 0, .offset = 0 };
+	self.transcript_text_focused = false;
+	self.transcript_sel_anchor = 0;
+	self.transcript_sel_focus = 0;
+	self.transcript_preferred_x = 0.0f;
+	self.transcript_has_preferred_x = false;
+	self.transcript_drag_x = 0.0f;
+	self.transcript_drag_y = 0.0f;
+	self.transcript_drag_moved = false;
 	self.transcript_selection_hash = 0;
 }
 

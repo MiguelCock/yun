@@ -10,26 +10,13 @@ fn void ai_panel_clipboard_store(ai::AiPanel* panel, String text)
 {
 	if (!panel || text.len == 0) return;
 	panel.clipboard_set(text);
-	if (rl::is_window_ready())
-	{
-		@pool()
-		{
-			rl::set_clipboard_text(panel.clipboard.zstr_tcopy());
-		};
-	}
+	ui::clipboard_copy_text(panel.clipboard);
 }
 
 fn String ai_panel_clipboard_read(Allocator allocator, ai::AiPanel* panel)
 {
-	if (panel && rl::is_window_ready())
-	{
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
-		{
-			String view = clip.str_view();
-			if (view.len > 0) return view.copy(allocator);
-		}
-	}
+	String clip = ui::clipboard_read_text(allocator);
+	if (clip.len > 0) return clip;
 	if (panel && panel.clipboard.len > 0) return panel.clipboard.copy(allocator);
 	return "";
 }

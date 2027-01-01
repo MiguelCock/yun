@@ -189,6 +189,7 @@ expected=(
 	update-notice
 	ai-resume-chooser
 	ai-transcript-selection
+	ai-transcript-selection-light
 )
 
 for name in "${expected[@]}"; do

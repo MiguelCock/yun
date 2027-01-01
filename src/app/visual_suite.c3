@@ -86,6 +86,7 @@ const String[] VISUAL_STATE_NAMES = {
 	"update-notice",
 	"ai-resume-chooser",
 	"ai-transcript-selection",
+	"ai-transcript-selection-light",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;

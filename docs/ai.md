@@ -116,7 +116,7 @@ runs at startup or while AI is disabled.
 | `src/app/ai_panel_rich_markdown.c3` | Rich inline Markdown parser/emitter and block marker helpers (fenced code, headings, thematic breaks, blockquotes, list markers, trimming). |
 | `src/app/ai_panel_rich_blocks.c3` | Rich code-block placement/emission with syntax highlighting and diff line styling, and the rich block text builder. |
 | `src/app/ai_panel_rich_transcript.c3` | Rich entry/transcript assembly (roles, labels, attachments, diff lines, truncation marker), display-line cleanup, and wrapped plain display lines. |
-| `src/app/ai_panel_selection.c3` | Transcript selection geometry/hash sync, mouse drag/selection updates, selected-span highlight rendering, selected-text copy, and phrase-selection test helpers. |
+| `src/app/ai_panel_selection.c3` | Transcript selection state/hash sync through the shared `yun::ui` selectable-text layout/hit-map/selection/copy primitive, pointer/keyboard updates, selected-text copy, and phrase-selection test helpers. |
 | `src/app/ai_panel_view_body.c3` | Panel body surface, empty/disabled/setup hints, and transcript scrolling/rendering/scrollbar/selection highlight. |
 | `src/app/ai_panel_view_approval.c3` | Permission approval card and proposal diff preview rendering/actions. |
 | `src/app/ai_panel_view_prompt.c3` | Prompt wrapping/offset/hit-testing/selection/caret rendering and footer/status/button rendering. |
@@ -939,7 +939,8 @@ and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, `update-notice`
 at index 69, #615 `ai-resume-chooser` at index 70, and the AI panel UX
-follow-up `ai-transcript-selection` at index 71 for 72 states total.
+follow-up `ai-transcript-selection` at index 71 and the #676 light-theme
+`ai-transcript-selection-light` at index 72 for 73 states total.
 `test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
 skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
@@ -1097,8 +1098,9 @@ wrap/elide inside the body instead of overflowing. Focus rings, permission
 card footers, diff footers, tab/chip hitboxes, prompt wrapping/selection/caret,
 and scrollbar tracks use the same layout rects for draw and input. Rich bold
 spans/headings draw once with the bundled JetBrains Mono Bold face through the
-weight-aware cached UI fonts. Transcript text can be drag-selected and
-highlighted against the rendered span geometry; `Ctrl+C`, the transcript
+weight-aware cached UI fonts. Transcript text uses the shared selectable-text layout/hit-map/selection
+primitive with drag, double-click word, triple-click line, Shift+click, and
+Shift+arrow/Home/End/Ctrl+A keyboard selection; `Ctrl+C`, the transcript
 `Copy selection` menu action, `Esc`, prompt clicks, session switches, and
 content/layout changes share the selection state.
 
@@ -1740,8 +1742,8 @@ Implemented by #588:
   `opencode acp` shim, docs, and AI visual goldens (62 states at that point with `ai-model-picker`
   and `ai-rich-transcript`; 66 states with the later #602 feature states, then
   69 with the theme-dropdown/far-zoom-icons/editing-ring-clip states, 70 with
-  `update-notice`, 71 with #615 `ai-resume-chooser`, and 72 with
-  `ai-transcript-selection`).
+  `update-notice`, 71 with #615 `ai-resume-chooser`, 72 with
+  `ai-transcript-selection`, and 73 with #676 `ai-transcript-selection-light`).
 
 Implemented by #592:
 
@@ -1769,7 +1771,7 @@ Implemented by #591:
   are drawn; copy transcript strips SGR to readable plain text. Incomplete
   streaming fences degrade to code blocks; dangerous links are blocked both at
   ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
-  renderer tests, `ai-rich-transcript` visual state (index 61; 72 total with later states),
+  renderer tests, `ai-rich-transcript` visual state (index 61; 73 total with later states),
   rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
   script playback; updated docs/counts.
 
@@ -1790,7 +1792,25 @@ Implemented by #669:
   selected-text extraction, and clearing on session switch, layout/content
   change, prompt click, or `Esc` (plain clicks still toggle collapsed activity).
   Added `ai_panel_selection.c3`, app geometry/copy tests, and the
-  `ai-transcript-selection` visual state (index 71; 72 states total).
+  `ai-transcript-selection` visual state (index 71; 73 states total with #676).
+
+Implemented by #676:
+
+- AI transcript selection now uses the shared `src/ui/` selectable-text
+  primitive (`text_selection.c3`, `selectable_text_layout.c3`,
+  `selectable_text_wrap.c3`, `selectable_text_selection.c3`,
+  `selectable_text_input.c3`, `selectable_text_draw.c3`): exact UTF-8
+  hit mapping/selection offsets over
+  wrapped styled transcript lines, mouse drag, double-click word, triple-click
+  line, Shift+click, Shift+arrows/Home/End, Ctrl+A, Ctrl+C, clipped
+  scroll-aware highlights, and shared clipboard store. Rich builder line
+  metadata and drawing order are preserved; duplicate line/offset selection
+  geometry was removed.
+- Prompt/field navigation reuses shared UTF-8/word/line primitives; the UI
+  policy and surface inventory live in `docs/ui-architecture.md`. Added
+  `ai-transcript-selection-light` (index 72; 73 states total), primitive/app
+  interaction tests for UTF-8, wrapping, hit mapping, drag/double/triple-click,
+  keyboard selection, clipping/scroll/DPI, and copy sanitization.
 
 Implemented by #671:
 
@@ -1999,7 +2019,8 @@ Not implemented yet (remaining follow-ups):
   permission fail-closed UI; missing curl/agent errors/redaction; chips add/
   remove/privacy filtering. #580 adds slash matching/navigation/builtin actions,
   prompt/transcript/session context menus with deterministic clipboard
-  cut/copy/paste/UTF-8/max-bytes, inline rename, selector right-click/open
+  cut/copy/paste/UTF-8/max-bytes, #676 transcript select/copy/paste/send,
+  inline rename, selector right-click/open
   choosers, safe session delete cancelling work/removing permissions/proposals,
   fake ACP config-option cycle/chooser/`set_config_option`/update/error routing,
   idle notification draining, focus-list resize/restore checks, and #591 rich
@@ -2037,11 +2058,12 @@ Not implemented yet (remaining follow-ups):
   agent on `PATH` to open `/resume`, choose the persisted session, and verify
   `session/load` connection/config-option update (`resume-chooser`/`resumed`
   snapshots).
-- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615): asserts 72
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615/#676): asserts 73
   visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
-  `ai-focus-resize`, #615 `ai-resume-chooser` (index 70), and
-  `ai-transcript-selection` (index 71); `test/visual_suite_test.c3` snapshot JSON validates
+  `ai-focus-resize`, #615 `ai-resume-chooser` (index 70),
+  `ai-transcript-selection` (index 71), and `ai-transcript-selection-light`
+  (index 72); `test/visual_suite_test.c3` snapshot JSON validates
   `overlays.ai_panel`, every `ai_panel` object field (including `slash_open`,
   `chooser_open`, `context_menu_open`, `renaming`, `model`, `variant`), and
   conditional `ai_ghost` fields (`visible`, `text`, `cursor`);

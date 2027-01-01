@@ -84,36 +84,22 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			panel.prompt_drag = false;
 		}
 	}
-	bool selection_handled = false;
-	if (panel.transcript_selecting)
+	if (!panel.show_diff && (panel.transcript_selecting || ui::interaction_pointer_pressed(
+		rl::RLMouseButton.LEFT
+	) || ui::interaction_pointer_released(rl::RLMouseButton.LEFT)))
 	{
-		if (input::mouse_button_down(rl::RLMouseButton.LEFT))
+		ui::SelectableTextPointerResult sel = ai_panel_transcript_pointer_update(app, &layout, font, now);
+		if (sel.handled)
 		{
-			(void)ai_panel_transcript_selection_update(app, &layout, font, mouse);
-			handled = true;
-			selection_handled = true;
-		}
-		else
-		{
-			(void)ai_panel_transcript_selection_update(app, &layout, font, mouse);
-			bool had_selection = panel.transcript_selection_dragging || panel.transcript_has_selection;
-			panel.transcript_selecting = false;
-			panel.transcript_selection_dragging = false;
-			if (!had_selection)
+			if (sel.clicked && inside_panel)
 			{
-				panel.clear_transcript_selection();
-				if (inside_panel && !panel.show_diff)
-				{
-					(void)ai_panel_toggle_entry_at(app, &layout, font, mouse);
-				}
+				(void)ai_panel_toggle_entry_at(app, &layout, font, mouse);
 			}
-			handled = true;
-			selection_handled = true;
+			return true;
 		}
 	}
 	if (!inside_panel)
 	{
-		if (selection_handled) return true;
 		if (panel.context_menu_open && (input::mouse_button_pressed(
 			rl::RLMouseButton.LEFT
 		) || input::mouse_button_pressed(rl::RLMouseButton.RIGHT)))
@@ -328,7 +314,6 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return true;
 	}
 	if (!enabled) return true;
-	if (!panel.show_diff && ai_panel_transcript_selection_start(app, &layout, font, mouse)) return true;
 	if (!panel.show_diff && ai_panel_toggle_entry_at(app, &layout, font, mouse)) return true;
 	if (ui::pointer_in(layout.send_button, mouse))
 	{

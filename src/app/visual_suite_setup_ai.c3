@@ -94,7 +94,7 @@ fn ai::AiHttpTransport visual_ai_http_transport()
 
 fn bool visual_suite_setup_ai(App* app, project::Project* project, int state)
 {
-	if (state < 53 || (state > 61 && state != 70 && state != 71)) return true;
+	if (state < 53 || (state > 61 && state != 70 && state != 71 && state != 72)) return true;
 	switch (state)
 	{
 		case 53:
@@ -217,6 +217,13 @@ fn bool visual_suite_setup_ai(App* app, project::Project* project, int state)
 				panel.chooser_scroll = 0;
 			}
 		case 71:
+			ai_panel_visual_setup(app, 6);
+			if (!app.ai_panel) return false;
+			app.ai_panel.transcript_scroll = 0.0f;
+			app.ai_panel.transcript_pinned = false;
+			if (!ai_panel_transcript_select_phrase(app, "Bold")) return false;
+		case 72:
+			visual_suite_set_theme(app, "yun_light");
 			ai_panel_visual_setup(app, 6);
 			if (!app.ai_panel) return false;
 			app.ai_panel.transcript_scroll = 0.0f;

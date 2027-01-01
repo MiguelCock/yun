@@ -44,6 +44,7 @@ struct TextFieldView
 	usz caret;
 	float scroll;
 	bool active;
+	TextSelection selection;
 }
 
 fn Rect text_field_inner_rect(Rect r, TextFieldStyle style)
@@ -120,6 +121,25 @@ fn void text_field_draw(
 	}
 	else if (editing)
 	{
+		if (text_selection_has(view.selection))
+		{
+			usz sel_start = 0;
+			usz sel_end   = 0;
+			text_selection_bounds(view.selection, &sel_start, &sel_end);
+			sel_start = text_utf8_align(view.text, sel_start);
+			sel_end = text_utf8_align(view.text, sel_end);
+			float x1 = text_caret_x(font, view.text, text_size, sel_start) - scroll;
+			float x2 = text_caret_x(font, view.text, text_size, sel_end) - scroll;
+			if (x1 < 0.0f) x1 = 0.0f;
+			if (x2 > inner.width) x2 = inner.width;
+			if (x2 > x1)
+			{
+				rl::draw_rectangle_rec(
+					{ .x = inner.x + x1, .y = inner.y, .width = x2 - x1, .height = inner.height },
+					theme::current().editor_selection
+				);
+			}
+		}
 		text_draw_in_rect(font, view.text, inner, inner.x - scroll, inner.y, text_size, text_color, camera);
 	}
 	else

@@ -1,13 +1,14 @@
 # UI interaction architecture
 
-Status: first slice of #675 implemented. The shared interaction core, deterministic
-pointer/focus state, and initial Menu, Palette, project canvas drag/selection,
-and camera-pan migrations are in the tree. New interaction code uses
-`std::math` (`Vec2`, `Rect`, geometry helpers, and scalar math) instead of
-duplicating geometry/math types; the planned #626/#627 platform boundary reuses
-`std::gfx` for window/input/surface ownership rather than adding a second
-window API. The remaining panels and overlays still own some local hit tests and
-direct input polling; see the migration map below and follow-ups #676-#679.
+Status: #675 interaction core and the #676 selectable/copyable text primitive
+are implemented. The shared interaction core, deterministic pointer/focus state,
+and initial Menu, Palette, project canvas drag/selection, and camera-pan
+migrations are in the tree. New interaction code uses `std::math` (`Vec2`,
+`Rect`, geometry helpers, and scalar math) instead of duplicating geometry/math
+types; the planned #626/#627 platform boundary reuses `std::gfx` for
+window/input/surface ownership rather than adding a second window API. The
+remaining panels and overlays still own some local hit tests and direct input
+polling; see the migration map below and follow-ups #677-#679.
 
 ## Problem
 
@@ -174,6 +175,91 @@ keymaps/input wrappers and should be migrated in follow-up slices using the same
 rules; new shared UI code must not add new direct raylib hit tests or focus
 flags.
 
+## Selectable and copyable text (#676)
+
+### Shared text layer
+
+The shared selectable-text slice lives in `src/ui/` and keeps the layout and
+selection model independent of raylib/OpenGL:
+
+- `text_selection.c3`: pure UTF-8 stepping/alignment, word and logical-line
+  navigation, `TextSelection` bounds/set helpers, and `text_plain_sanitize`
+  (ANSI escape, control, hidden/bidi, and invalid UTF-8 stripping with CRLF
+  normalization and tab expansion for plain-text copy).
+- `selectable_text_layout.c3` + `selectable_text_wrap.c3`: backend-neutral
+  styled/wrapped layout. Text runs are sanitized into one logical plain-text
+  buffer with style metadata per segment and wrapped visual lines (word wrap
+  with long-word splitting and explicit newlines).
+  `SelectableTextMetrics` carries an opaque `ctx` plus a
+  `measure(ctx, text, size, bold)` callback; the model never names a font or
+  renderer type. The layout supports both logical wrapped runs and pre-wrapped
+  visual lines so existing rich builders can keep their line metadata while
+  sharing hit mapping, copy, and selection geometry. Exact UTF-8 byte-offset
+  hit tests (`selectable_text_offset_at`,
+  `selectable_text_line_offset_at_x`, `selectable_text_line_for_offset`,
+  `selectable_text_x_for_offset`) account for line offsets and measured
+  prefixes; line heights drive vertical scrolling.
+- `selectable_text_selection.c3`: pure selection state (`SelectableTextState`)
+  with collapse/extend, word (double-click), line (triple-click), drag,
+  Shift+arrows, Shift+Home/End, Ctrl+A, visual-line up/down with preferred x,
+  capped selected-text extraction, and clipped selection rectangles. Selection
+  rectangles are intersected with both the owning view rect and the supplied
+  clip rect, so highlights cannot leak outside a scrolled panel or row even
+  when the caller already has a fixed viewport clip.
+- `selectable_text_input.c3`: #675 interaction adapter (raylib mouse/key enums
+  plus `yun::input` keyboard queries, no direct mouse polling). It uses shared
+  interaction hover/cursor/press/capture/click-count/consumption APIs for
+  hover I-beam cursors, drag capture, click-vs-drag detection, Shift+click,
+  double-click word, and triple-click line selection; clipboard copy runs
+  through the capped plain-text extractor and the shared clipboard store.
+- `selectable_text_draw.c3`: the font-metric/draw bridge. It maps UI font
+  metrics to `SelectableTextMetrics`, draws clipped selection rectangles, and
+  can draw a layout generically. This seam is the replacement point for the
+  planned `yun::render` text/font API; `text_selection.c3`,
+  `selectable_text_layout.c3`, `selectable_text_wrap.c3`, and
+  `selectable_text_selection.c3` do not import raylib.
+- `clipboard.c3`: shared clipboard store/read wrapper (`clipboard_copy_text`,
+  `clipboard_read_text`) around raylib until `std::gfx` owns clipboard; the AI
+  panel keeps its bounded in-memory fallback for deterministic tests and
+  stores through this helper.
+
+Editable inputs reuse the shared primitives where practical:
+`src/ui/text.c3` caret/UTF-8 helpers delegate to `text_selection.c3`,
+`TextFieldView` can render a `TextSelection` highlight clipped to the field, and
+the AI prompt's word/vertical/Home/End navigation uses the shared navigation
+functions while retaining its own editing/selection contract. Editor
+piece-table/Vim selection semantics stay in the editor.
+
+### UX policy
+
+Readable content text is selectable and copyable through the shared primitive,
+or explicitly classified as transient/decorative chrome. Selection must never
+be implemented by drawing a highlight from local span rectangles or by reading
+pointer coordinates without the shared clip/scroll geometry; copy must extract
+sanitized plain text (no ANSI/markup control bytes) through the shared clipboard
+path.
+
+Surface inventory (current slice):
+
+| Surface | Classification | Notes |
+| --- | --- | --- |
+| AI transcript (`src/app/ai_panel_view_body.c3`, `ai_panel_selection.c3`) | Selectable now | Uses shared layout/hit-map/selection/clipboard; drag, double-click word, triple-click line, Shift+arrows/Home/End, Ctrl+A, Ctrl+C, and transcript context-menu `Copy selection`. |
+| AI prompt (`src/app/ai_panel_prompt_input.c3`) | Editable; shared navigation | Word/line/vertical navigation reuses `text_selection.c3`; prompt editing/selection stays in the AI panel contract. |
+| Text fields (`src/ui/text_field.c3`) | Editable; shared primitives | Caret/UTF-8 helpers use shared primitives; `TextFieldView.selection` renders clipped selection highlights. |
+| Markdown preview (`src/markdown/`) | Follow-up selectable | Needs whitespace-preserving run text so copy/highlight offsets map back to document content without changing rendering. |
+| Git diff/conflict/history views (`src/git/`) | Follow-up selectable | Modal read-only code/content surfaces; migrate with the shared primitive and preserve hunk controls. |
+| Connections details, Search/Problems/Symbols results (`src/connections/`, `src/search/`, `src/problems/`, `src/symbols/`) | Follow-up selectable | Content rows/snippets currently own navigation/activation hit tests; add drag/copy without breaking row activation. |
+| Console output/terminal (`src/console/`) | Follow-up | Existing selection contract remains; migrate its geometry/highlight/copy path to the shared primitive in a later slice. |
+| Settings descriptions/help text (`src/settings_panel/`) | Follow-up selectable | Keep row click/keyboard activation; add copy/selection to details/help batches. |
+| Buttons, tabs, selectors, menu/palette/chooser rows, headers/footers, shortcut hints | Decorative/chrome | Activation labels and shortcut chrome; not selectable (row activation owns clicks). |
+| Tooltips, auto-dismiss notifications, status/top-bar labels, minimap/card titles, editor gutter, empty-state hints | Intentionally transient/decorative | Auto-dismissing or activation chrome; no selection state. Persistent detail views for these should migrate when added. |
+
+Remaining surface migrations are explicit follow-ups: Markdown preview, Git
+views, Connections details, Search/Problems/Symbols result text, Console
+selection migration, and Settings details/help batches. Add selection to these
+through `selectable_text_layout` + `selectable_text_input` rather than
+re-implementing geometry; keep editor/Vim copy semantics unchanged.
+
 ## Rules for new UI code
 
 1. Give every interactive widget a stable `WidgetId` and push an explicit layer
@@ -208,11 +294,22 @@ flags.
   click-through prevention and card drag capture lifecycle, and
   `test/project_test_editor_input.c3` drives editor pointer selection through
   an interaction frame.
+- `test/ui_selectable_text_test.c3` (with `test/ui_selectable_text_helpers.c3`)
+  covers UTF-8 navigation/word/line primitives, ANSI/control sanitization,
+  wrapped/styled layout hit mapping, selection moves, word/line/drag/Shift
+  selection, keyboard selection/copy results, clipped/scrolled selection
+  rectangles, and DPI/scaled metrics; `test/ai_panel_app_test_selectable_text.c3`
+  and `test/ai_panel_app_test_selection.c3` cover the migrated AI transcript
+  mouse/keyboard/context-menu copy path and non-ASCII double/triple-click
+  selection.
 - Existing input scripts and visual-suite captures remain the integration
   gate. In particular `test/input/basic.input`, `multi_select.input`, visual
-  states `menu-image`/`palette-image`, and the 72-state visual suite should be
-  run on any interaction change.
-- Follow-ups: #676 selectable/copyable text primitive, #677 shared interactive
+  states `menu-image`/`palette-image`, `ai-transcript-selection`/
+  `ai-transcript-selection-light`, and the 73-state visual suite should be run
+  on any interaction or selectable-text change.
+- Follow-ups: migrate the remaining selectable-text surfaces listed above
+  (Markdown preview, Git views, Connections details, Search/Problems/Symbols
+  results, Console selection, Settings details/help), #677 shared interactive
   components/layout, #678 semantics/accessibility/inspector, #679 deterministic
   interaction harness and visual-state coverage, and #626/#627 backend
   abstraction/rendering boundary.
