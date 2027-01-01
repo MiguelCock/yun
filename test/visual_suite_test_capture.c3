@@ -15,6 +15,7 @@ import yun::problems;
 import yun::project;
 import yun::search;
 import yun::settings_panel;
+import yun::skin;
 import yun::symbols;
 import yun::test_support;
 import yun::ui;
@@ -24,8 +25,12 @@ fn void test_visual_capture_snapshot_reports_real_interaction_state()
 {
 	@pool()
 	{
-		test_support::reset_all(tmem);
-		defer test_support::reset_all(tmem);
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		test_support::reset_theme();
+		test_support::reset_ui();
+		test_support::reset_topbar();
+		test_support::reset_canvas();
 		canvas::Canvas canvas;
 		canvas.init();
 		config::Config config;
