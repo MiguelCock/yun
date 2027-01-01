@@ -87,6 +87,10 @@ Before adding a helper or parallel abstraction, check the standard library:
   renderer resources/batches/text/materials/render targets in `yun::render`
   (#684 landed the core boundary and #690 landed resources/textures/render
   targets; text/material/batch slices remain planned).
+- `yun::image::PreparedFrame` intentionally retains an `RLImage` backing field
+  for zero-copy decode ownership/cleanup until the M3 image migration; this is
+  confined to the `yun::image` decode boundary. `src/skin/asset_upload.c3` uses
+  only `PreparedFrame` pixel views and stays raylib-free.
 
 ## Rules for new code
 

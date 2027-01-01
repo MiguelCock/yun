@@ -335,12 +335,18 @@ fn bool render_vulkan_target_build(
 		render_vulkan_target_slot_destroy(state, out_slot);
 		return false;
 	}
-	if (!render_vulkan_create_graphics_pipeline(state, out_slot.render_pass, &out_slot.pipeline, error))
+	if (!render_vulkan_create_graphics_pipeline(state, out_slot.render_pass, has_depth, &out_slot.pipeline, error))
 	{
 		render_vulkan_target_slot_destroy(state, out_slot);
 		return false;
 	}
-	if (!render_vulkan_create_textured_pipeline(state, out_slot.render_pass, &out_slot.textured_pipeline, error))
+	if (!render_vulkan_create_textured_pipeline(
+		state,
+		out_slot.render_pass,
+		has_depth,
+		&out_slot.textured_pipeline,
+		error
+	))
 	{
 		render_vulkan_target_slot_destroy(state, out_slot);
 		return false;
@@ -381,12 +387,13 @@ fn RenderTarget render_vulkan_target_create(void* ctx, RenderTargetDesc desc, Re
 	return 0;
 }
 
-fn void render_vulkan_target_destroy(void* ctx, RenderTarget target)
+fn bool render_vulkan_target_destroy(void* ctx, RenderTarget target)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	uint index;
-	if (!render_vulkan_lookup_target(&state.resources, target, &index)) return;
+	if (!render_vulkan_lookup_target(&state.resources, target, &index)) return false;
 	render_vulkan_target_slot_destroy(state, &state.resources.targets[index]);
+	return true;
 }
 
 fn bool render_vulkan_target_reconfigure(void* ctx, RenderTarget target, RenderTargetDesc desc, RenderError* error)

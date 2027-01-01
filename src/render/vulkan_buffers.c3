@@ -70,12 +70,13 @@ fn RenderBuffer render_vulkan_buffer_create(void* ctx, RenderBufferDesc desc, Re
 	return 0;
 }
 
-fn void render_vulkan_buffer_destroy(void* ctx, RenderBuffer buffer)
+fn bool render_vulkan_buffer_destroy(void* ctx, RenderBuffer buffer)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	uint index;
-	if (!render_vulkan_lookup_buffer(&state.resources, buffer, &index)) return;
+	if (!render_vulkan_lookup_buffer(&state.resources, buffer, &index)) return false;
 	render_vulkan_buffer_slot_destroy(state, &state.resources.buffers[index]);
+	return true;
 }
 
 fn bool render_vulkan_buffer_write(void* ctx, RenderBuffer buffer, usz offset, void* data, usz size, RenderError* error)

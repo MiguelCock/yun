@@ -22,7 +22,7 @@ alias RenderBackendTextureReadbackFn = fn bool(
 	RenderError* error
 );
 alias RenderBackendBufferCreateFn = fn RenderBuffer(void* ctx, RenderBufferDesc desc, RenderError* error);
-alias RenderBackendBufferDestroyFn = fn void(void* ctx, RenderBuffer buffer);
+alias RenderBackendBufferDestroyFn = fn bool(void* ctx, RenderBuffer buffer);
 alias RenderBackendBufferWriteFn = fn bool(
 	void* ctx,
 	RenderBuffer buffer,
@@ -39,9 +39,9 @@ alias RenderBackendBufferReadFn = fn bool(
 	RenderError* error
 );
 alias RenderBackendSamplerCreateFn = fn RenderSampler(void* ctx, RenderSamplerDesc desc, RenderError* error);
-alias RenderBackendSamplerDestroyFn = fn void(void* ctx, RenderSampler sampler);
+alias RenderBackendSamplerDestroyFn = fn bool(void* ctx, RenderSampler sampler);
 alias RenderBackendTargetCreateFn = fn RenderTarget(void* ctx, RenderTargetDesc desc, RenderError* error);
-alias RenderBackendTargetDestroyFn = fn void(void* ctx, RenderTarget target);
+alias RenderBackendTargetDestroyFn = fn bool(void* ctx, RenderTarget target);
 alias RenderBackendTargetReconfigureFn = fn bool(
 	void* ctx,
 	RenderTarget target,
@@ -177,7 +177,7 @@ fn bool render_normalize_texture_desc(RenderTextureDesc* desc, RenderError* erro
 
 fn bool render_check_texture_size(RenderTextureDesc desc, RenderError* error)
 {
-	RenderCapabilities caps = g_render.info.capabilities;
+	RenderCapabilities caps = render_device_info().capabilities;
 	if ((caps.mask & RENDER_CAPABILITY_TEXTURES) == 0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "textures are not supported by this backend");
@@ -232,16 +232,22 @@ fn RenderTexture render_texture_create(RenderTextureDesc desc, RenderError* erro
 {
 	render_error_clear(error);
 	if (!render_resource_ready(error)) return 0;
+	if (g_render.in_frame)
+	{
+		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "cannot create a texture while a frame is active");
+		return 0;
+	}
 	if (!render_normalize_texture_desc(&desc, error)) return 0;
 	if (!render_check_texture_size(desc, error)) return 0;
 	return g_render.backend.texture_create(g_render.backend.ctx, desc, error);
 }
 
-fn void render_texture_destroy(RenderTexture texture)
+fn bool render_texture_destroy(RenderTexture texture)
 {
-	if (!g_render.initialized || texture == 0) return;
-	if (!render_resource_handle_valid(texture, RENDER_HANDLE_KIND_TEXTURE)) return;
-	g_render.backend.texture_destroy(g_render.backend.ctx, texture);
+	if (!g_render.initialized || texture == 0) return false;
+	if (g_render.in_frame) return false;
+	if (!render_resource_handle_valid(texture, RENDER_HANDLE_KIND_TEXTURE)) return false;
+	return g_render.backend.texture_destroy(g_render.backend.ctx, texture);
 }
 
 fn bool render_texture_upload(RenderTexture texture, RenderTextureUpload upload, RenderError* error)
@@ -299,7 +305,13 @@ fn RenderSampler render_sampler_create(RenderSamplerDesc desc, RenderError* erro
 {
 	render_error_clear(error);
 	if (!render_resource_ready(error)) return 0;
-	if ((g_render.info.capabilities.mask & RENDER_CAPABILITY_SAMPLERS) == 0)
+	if (g_render.in_frame)
+	{
+		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "cannot create a sampler while a frame is active");
+		return 0;
+	}
+	RenderDeviceInfo info = render_device_info();
+	if ((info.capabilities.mask & RENDER_CAPABILITY_SAMPLERS) == 0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "samplers are not supported by this backend");
 		return 0;
@@ -307,18 +319,25 @@ fn RenderSampler render_sampler_create(RenderSamplerDesc desc, RenderError* erro
 	return g_render.backend.sampler_create(g_render.backend.ctx, desc, error);
 }
 
-fn void render_sampler_destroy(RenderSampler sampler)
+fn bool render_sampler_destroy(RenderSampler sampler)
 {
-	if (!g_render.initialized || sampler == 0) return;
-	if (!render_resource_handle_valid(sampler, RENDER_HANDLE_KIND_SAMPLER)) return;
-	g_render.backend.sampler_destroy(g_render.backend.ctx, sampler);
+	if (!g_render.initialized || sampler == 0) return false;
+	if (g_render.in_frame) return false;
+	if (!render_resource_handle_valid(sampler, RENDER_HANDLE_KIND_SAMPLER)) return false;
+	return g_render.backend.sampler_destroy(g_render.backend.ctx, sampler);
 }
 
 fn RenderBuffer render_buffer_create(RenderBufferDesc desc, RenderError* error)
 {
 	render_error_clear(error);
 	if (!render_resource_ready(error)) return 0;
-	if ((g_render.info.capabilities.mask & RENDER_CAPABILITY_BUFFERS) == 0)
+	if (g_render.in_frame)
+	{
+		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "cannot create a buffer while a frame is active");
+		return 0;
+	}
+	RenderDeviceInfo info = render_device_info();
+	if ((info.capabilities.mask & RENDER_CAPABILITY_BUFFERS) == 0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "buffers are not supported by this backend");
 		return 0;
@@ -328,7 +347,7 @@ fn RenderBuffer render_buffer_create(RenderBufferDesc desc, RenderError* error)
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "buffer size must be positive");
 		return 0;
 	}
-	if (desc.size > g_render.info.capabilities.max_buffer_size)
+	if (desc.size > info.capabilities.max_buffer_size)
 	{
 		render_error_set(error, RenderErrorKind.LIMIT, "buffer size exceeds the device limit");
 		return 0;
@@ -346,11 +365,12 @@ fn RenderBuffer render_buffer_create(RenderBufferDesc desc, RenderError* error)
 	return g_render.backend.buffer_create(g_render.backend.ctx, desc, error);
 }
 
-fn void render_buffer_destroy(RenderBuffer buffer)
+fn bool render_buffer_destroy(RenderBuffer buffer)
 {
-	if (!g_render.initialized || buffer == 0) return;
-	if (!render_resource_handle_valid(buffer, RENDER_HANDLE_KIND_BUFFER)) return;
-	g_render.backend.buffer_destroy(g_render.backend.ctx, buffer);
+	if (!g_render.initialized || buffer == 0) return false;
+	if (g_render.in_frame) return false;
+	if (!render_resource_handle_valid(buffer, RENDER_HANDLE_KIND_BUFFER)) return false;
+	return g_render.backend.buffer_destroy(g_render.backend.ctx, buffer);
 }
 
 fn bool render_buffer_write(RenderBuffer buffer, usz offset, void* data, usz size, RenderError* error)
@@ -362,8 +382,7 @@ fn bool render_buffer_write(RenderBuffer buffer, usz offset, void* data, usz siz
 		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "cannot write a buffer while a frame is active");
 		return false;
 	}
-	if (size == 0) return true;
-	if (data == null)
+	if (data == null && size > 0)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "buffer write data is required");
 		return false;

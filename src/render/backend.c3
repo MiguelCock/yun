@@ -20,7 +20,7 @@ alias RenderBackendReadbackFn = fn bool(
 	RenderError* error
 );
 alias RenderBackendTextureCreateFn = fn RenderTexture(void* ctx, RenderTextureDesc desc, RenderError* error);
-alias RenderBackendTextureDestroyFn = fn void(void* ctx, RenderTexture texture);
+alias RenderBackendTextureDestroyFn = fn bool(void* ctx, RenderTexture texture);
 alias RenderBackendTextureUploadFn = fn bool(
 	void* ctx,
 	RenderTexture texture,
@@ -304,7 +304,8 @@ fn String render_requested_backend_name()
 
 fn RenderDeviceInfo render_device_info()
 {
-	return g_render.info;
+	if (!g_render.initialized) return g_render.info;
+	return g_render.backend.device_info(g_render.backend.ctx);
 }
 
 fn ulong render_frames_rendered()
@@ -357,6 +358,22 @@ fn bool render_submit_draw_list(RenderDrawList* list, RenderError* error)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced clips");
 		return false;
+	}
+	for (sz i = 0; i < list.commands.len(); i++)
+	{
+		RenderDrawCommand command = list.commands.get(i);
+		if (command.kind == RenderDrawCommandKind.TEXTURE && !render_resource_handle_valid(
+			command.texture,
+			RENDER_HANDLE_KIND_TEXTURE
+		))
+		{
+			render_error_set(
+				error,
+				RenderErrorKind.INVALID_HANDLE,
+				"invalid, stale, or foreign texture handle in draw list"
+			);
+			return false;
+		}
 	}
 	return g_render.backend.submit(g_render.backend.ctx, list, error);
 }

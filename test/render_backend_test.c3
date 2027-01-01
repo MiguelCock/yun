@@ -355,13 +355,10 @@ fn void test_render_opengl_compatibility_adapter_info_and_limits()
 	RenderDeviceInfo info = render_device_info();
 	assert(info.kind == RenderBackendKind.OPENGL);
 	assert(info.name.len > 0);
-	assert((info.capabilities.mask & RENDER_CAPABILITY_TEXTURES) != 0);
-	assert((info.capabilities.mask & RENDER_CAPABILITY_RENDER_TARGETS) != 0);
-	assert((info.capabilities.mask & RENDER_CAPABILITY_BUFFERS) != 0);
-	assert((info.capabilities.mask & RENDER_CAPABILITY_SAMPLERS) != 0);
-	assert(info.capabilities.max_texture_size > 0);
-	assert(info.capabilities.max_render_targets > 0);
-	assert(info.capabilities.max_buffer_size > 0);
+	assert(info.capabilities.mask == 0);
+	assert(info.capabilities.max_texture_size == 0);
+	assert(info.capabilities.max_render_targets == 0);
+	assert(info.capabilities.max_buffer_size == 0);
 	assert(info.capabilities.prefers_fallback);
 	assert(!info.software);
 	assert(!render_configure_target(8, 8, &error));

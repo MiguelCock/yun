@@ -25,6 +25,7 @@ struct VulkanDrawRange
 	uint vertex_count;
 	VkRect2D scissor;
 	RenderTexture texture;
+	VkDescriptorSet descriptor_set;
 }
 
 fn float render_vulkan_byte_float(char value)

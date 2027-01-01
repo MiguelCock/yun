@@ -184,6 +184,15 @@ fn RenderTexture render_rl_texture_create(void* ctx, RenderTextureDesc desc, Ren
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "OpenGL compatibility texture format is unsupported");
 		return 0;
 	}
+	if (desc.mip_levels > 1)
+	{
+		render_error_set(
+			error,
+			RenderErrorKind.UNSUPPORTED,
+			"OpenGL compatibility textures do not support mip chains yet"
+		);
+		return 0;
+	}
 	int bpp = 0;
 	if (desc.format == RenderPixelFormat.RGBA8 || desc.format == RenderPixelFormat.BGRA8)
 	{
@@ -234,14 +243,15 @@ fn RenderTexture render_rl_texture_create(void* ctx, RenderTextureDesc desc, Ren
 	return 0;
 }
 
-fn void render_rl_texture_destroy(void* ctx, RenderTexture texture)
+fn bool render_rl_texture_destroy(void* ctx, RenderTexture texture)
 {
 	RenderRlResources* resources = &((RenderRlState*)ctx).resources;
 	uint index;
-	if (!render_rl_lookup_texture(resources, texture, &index)) return;
+	if (!render_rl_lookup_texture(resources, texture, &index)) return false;
 	RenderRlTextureSlot* slot = &resources.textures[index];
 	if (rl::is_window_ready() && slot.texture.is_valid()) rl::unload_texture(slot.texture);
 	*slot = { };
+	return true;
 }
 
 fn void render_rl_pack_upload_rows(RenderRlTextureSlot* slot, RenderTextureUpload upload, char[] out, usz row_bytes)
@@ -305,7 +315,6 @@ fn bool render_rl_texture_upload(void* ctx, RenderTexture texture, RenderTexture
 		{ .x = (float)upload.x, .y = (float)upload.y, .width = (float)upload.width, .height = (float)upload.height },
 		packed.ptr
 	);
-	if (slot.mip_levels > 1) rl::gen_texture_mipmaps(&slot.texture);
 	slot.uploads++;
 	resources.uploads++;
 	return true;
@@ -372,10 +381,11 @@ fn RenderSampler render_rl_sampler_create(void* ctx, RenderSamplerDesc desc, Ren
 	return 0;
 }
 
-fn void render_rl_sampler_destroy(void* ctx, RenderSampler sampler)
+fn bool render_rl_sampler_destroy(void* ctx, RenderSampler sampler)
 {
 	RenderRlResources* resources = &((RenderRlState*)ctx).resources;
 	uint index;
-	if (!render_rl_lookup_sampler(resources, sampler, &index)) return;
+	if (!render_rl_lookup_sampler(resources, sampler, &index)) return false;
 	resources.samplers[index] = { };
+	return true;
 }

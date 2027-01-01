@@ -146,6 +146,46 @@ fn void render_vulkan_cmd_image_barrier(
 	);
 }
 
+
+fn void render_vulkan_layout_src_scope(VkImageLayout layout, VkPipelineStageFlags* out_stage, VkAccessFlags* out_access)
+{
+	if (layout == VkImageLayout.UNDEFINED)
+	{
+		*out_stage = RENDER_VK_STAGE_TOP;
+		*out_access = RENDER_VK_ACCESS_NONE;
+	}
+	else if (layout == VkImageLayout.TRANSFER_DST_OPTIMAL)
+	{
+		*out_stage = RENDER_VK_STAGE_TRANSFER;
+		*out_access = RENDER_VK_ACCESS_TRANSFER_WRITE;
+	}
+	else if (layout == VkImageLayout.TRANSFER_SRC_OPTIMAL)
+	{
+		*out_stage = RENDER_VK_STAGE_TRANSFER;
+		*out_access = RENDER_VK_ACCESS_TRANSFER_READ;
+	}
+	else if (layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL)
+	{
+		*out_stage = RENDER_VK_STAGE_FRAGMENT;
+		*out_access = RENDER_VK_ACCESS_SHADER_READ;
+	}
+	else if (layout == VkImageLayout.COLOR_ATTACHMENT_OPTIMAL)
+	{
+		*out_stage = RENDER_VK_STAGE_COLOR_OUTPUT;
+		*out_access = RENDER_VK_ACCESS_COLOR_WRITE;
+	}
+	else if (layout == VkImageLayout.DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+	{
+		*out_stage = RENDER_VK_STAGE_EARLY_DEPTH | RENDER_VK_STAGE_LATE_DEPTH;
+		*out_access = RENDER_VK_ACCESS_DEPTH_WRITE;
+	}
+	else
+	{
+		*out_stage = RENDER_VK_STAGE_ALL_COMMANDS;
+		*out_access = RENDER_VK_ACCESS_MEMORY_READ | RENDER_VK_ACCESS_MEMORY_WRITE;
+	}
+}
+
 fn bool render_vulkan_upload_image(
 	VulkanOffscreenState* state,
 	VkImage image,
@@ -219,16 +259,19 @@ fn bool render_vulkan_upload_image(
 		RENDER_VK_ACCESS_HOST_WRITE,
 		RENDER_VK_ACCESS_TRANSFER_READ
 	);
-	VkImageLayout old_layout = *layout;
+	VkImageLayout old_layout       = *layout;
+	VkPipelineStageFlags src_stage = RENDER_VK_STAGE_TOP;
+	VkAccessFlags src_access       = RENDER_VK_ACCESS_NONE;
+	render_vulkan_layout_src_scope(old_layout, &src_stage, &src_access);
 	render_vulkan_cmd_image_barrier(
 		state,
 		image,
 		RENDER_VK_ASPECT_COLOR,
 		old_layout,
 		VkImageLayout.TRANSFER_DST_OPTIMAL,
-		old_layout == VkImageLayout.UNDEFINED ? RENDER_VK_ACCESS_NONE : RENDER_VK_ACCESS_TRANSFER_READ,
+		src_access,
 		RENDER_VK_ACCESS_TRANSFER_WRITE,
-		old_layout == VkImageLayout.UNDEFINED ? RENDER_VK_STAGE_TOP : RENDER_VK_STAGE_TRANSFER,
+		src_stage,
 		RENDER_VK_STAGE_TRANSFER,
 		0,
 		1

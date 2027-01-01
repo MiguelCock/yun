@@ -26,14 +26,15 @@ fn RenderBuffer render_null_buffer_create(void* ctx, RenderBufferDesc desc, Rend
 	return 0;
 }
 
-fn void render_null_buffer_destroy(void* ctx, RenderBuffer buffer)
+fn bool render_null_buffer_destroy(void* ctx, RenderBuffer buffer)
 {
 	RenderNullResources* resources = &((RenderNullState*)ctx).resources;
 	uint index;
-	if (!render_null_lookup_buffer(resources, buffer, &index)) return;
+	if (!render_null_lookup_buffer(resources, buffer, &index)) return false;
 	RenderNullBufferSlot* slot = &resources.buffers[index];
 	if (slot.data.ptr != null) alloc::free(mem, slot.data.ptr);
 	*slot = { };
+	return true;
 }
 
 fn bool render_null_buffer_write(void* ctx, RenderBuffer buffer, usz offset, void* data, usz size, RenderError* error)
@@ -97,12 +98,13 @@ fn RenderSampler render_null_sampler_create(void* ctx, RenderSamplerDesc desc, R
 	return 0;
 }
 
-fn void render_null_sampler_destroy(void* ctx, RenderSampler sampler)
+fn bool render_null_sampler_destroy(void* ctx, RenderSampler sampler)
 {
 	RenderNullResources* resources = &((RenderNullState*)ctx).resources;
 	uint index;
-	if (!render_null_lookup_sampler(resources, sampler, &index)) return;
+	if (!render_null_lookup_sampler(resources, sampler, &index)) return false;
 	resources.samplers[index] = { };
+	return true;
 }
 
 fn RenderTarget render_null_target_create(void* ctx, RenderTargetDesc desc, RenderError* error)
@@ -128,12 +130,13 @@ fn RenderTarget render_null_target_create(void* ctx, RenderTargetDesc desc, Rend
 	return 0;
 }
 
-fn void render_null_target_destroy(void* ctx, RenderTarget target)
+fn bool render_null_target_destroy(void* ctx, RenderTarget target)
 {
 	RenderNullResources* resources = &((RenderNullState*)ctx).resources;
 	uint index;
-	if (!render_null_lookup_target(resources, target, &index)) return;
+	if (!render_null_lookup_target(resources, target, &index)) return false;
 	resources.targets[index] = { };
+	return true;
 }
 
 fn bool render_null_target_reconfigure(void* ctx, RenderTarget target, RenderTargetDesc desc, RenderError* error)
@@ -199,7 +202,7 @@ fn bool render_null_target_readback(
 		out.ptr[i] = color[0];
 		out.ptr[i + 1] = color[1];
 		out.ptr[i + 2] = color[2];
-		out.ptr[i + 3] = slot.has_clear ? color[3] : (char)255;
+		out.ptr[i + 3] = color[3];
 	}
 	resources.target_readbacks++;
 	*out_pixels = out;

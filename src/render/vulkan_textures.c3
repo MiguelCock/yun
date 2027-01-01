@@ -26,7 +26,7 @@ fn RenderTexture render_vulkan_texture_create(void* ctx, RenderTextureDesc desc,
 	{
 		if (state.resources.textures[i].in_use) continue;
 		VkImageUsageFlags usage = (VkImageUsageFlags)0;
-		if ((desc.usage & RENDER_TEXTURE_USAGE_SAMPLED) != 0) usage |= RENDER_VK_IMAGE_USAGE_TEXTURE;
+		if ((desc.usage & RENDER_TEXTURE_USAGE_SAMPLED) != 0) usage |= RENDER_VK_IMAGE_USAGE_SAMPLED;
 		if ((desc.usage & RENDER_TEXTURE_USAGE_TRANSFER_SRC) != 0) usage |= RENDER_VK_IMAGE_USAGE_TRANSFER_SRC;
 		if ((desc.usage & RENDER_TEXTURE_USAGE_TRANSFER_DST) != 0) usage |= RENDER_VK_IMAGE_USAGE_TRANSFER_DST;
 		if ((desc.usage & RENDER_TEXTURE_USAGE_RENDER_TARGET) != 0) usage |= RENDER_VK_IMAGE_USAGE_COLOR_ATTACHMENT;
@@ -63,7 +63,7 @@ fn RenderTexture render_vulkan_texture_create(void* ctx, RenderTextureDesc desc,
 		{
 			slot.image = (VkImage)0;
 			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan texture image creation failed");
-			continue;
+			return 0;
 		}
 		VkMemoryRequirements requirements;
 		g_vk.get_image_memory_requirements(state.device, slot.image, &requirements);
@@ -145,12 +145,13 @@ fn RenderTexture render_vulkan_texture_create(void* ctx, RenderTextureDesc desc,
 	return 0;
 }
 
-fn void render_vulkan_texture_destroy(void* ctx, RenderTexture texture)
+fn bool render_vulkan_texture_destroy(void* ctx, RenderTexture texture)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	uint index;
-	if (!render_vulkan_lookup_texture(&state.resources, texture, &index)) return;
+	if (!render_vulkan_lookup_texture(&state.resources, texture, &index)) return false;
 	render_vulkan_texture_slot_destroy(state, &state.resources.textures[index]);
+	return true;
 }
 
 fn bool render_vulkan_texture_upload(void* ctx, RenderTexture texture, RenderTextureUpload upload, RenderError* error)
@@ -171,6 +172,15 @@ fn bool render_vulkan_texture_upload(void* ctx, RenderTexture texture, RenderTex
 	if ((slot.usage & RENDER_TEXTURE_USAGE_TRANSFER_DST) == 0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan texture was not created for uploads");
+		return false;
+	}
+	if (slot.mip_levels > 1 && (slot.usage & RENDER_TEXTURE_USAGE_TRANSFER_SRC) == 0)
+	{
+		render_error_set(
+			error,
+			RenderErrorKind.UNSUPPORTED,
+			"Vulkan texture mip generation requires transfer source usage"
+		);
 		return false;
 	}
 	if (upload.x > slot.width - upload.width || upload.y > slot.height - upload.height)
@@ -270,12 +280,13 @@ fn RenderSampler render_vulkan_sampler_create(void* ctx, RenderSamplerDesc desc,
 	return 0;
 }
 
-fn void render_vulkan_sampler_destroy(void* ctx, RenderSampler sampler)
+fn bool render_vulkan_sampler_destroy(void* ctx, RenderSampler sampler)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	uint index;
-	if (!render_vulkan_lookup_sampler(&state.resources, sampler, &index)) return;
+	if (!render_vulkan_lookup_sampler(&state.resources, sampler, &index)) return false;
 	render_vulkan_sampler_slot_destroy(state, &state.resources.samplers[index]);
+	return true;
 }
 
 fn bool render_vulkan_allocate_texture_descriptor(
@@ -292,6 +303,11 @@ fn bool render_vulkan_allocate_texture_descriptor(
 		return false;
 	}
 	VulkanTextureSlot* slot = &state.resources.textures[index];
+	if ((slot.usage & RENDER_TEXTURE_USAGE_SAMPLED) == 0)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan texture was not created for sampling");
+		return false;
+	}
 	if (!slot.has_upload || slot.layout != VkImageLayout.SHADER_READ_ONLY_OPTIMAL)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "texture has no uploaded data to sample");

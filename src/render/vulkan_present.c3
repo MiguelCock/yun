@@ -229,7 +229,14 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		if (!render_vulkan_record_frame(state, &state.pending_commands, target, readback_ptr, &resources, error))
 		{
 			render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
-			render_vulkan_window_mark_sync_lost(window);
+			if (error.kind == RenderErrorKind.BACKEND_FAILURE)
+			{
+				render_vulkan_window_mark_sync_lost(window);
+			}
+			else
+			{
+				render_vulkan_window_mark_recreate_needed(window);
+			}
 			return false;
 		}
 		VkSemaphore[1] wait_semaphores      = { window.image_available };

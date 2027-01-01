@@ -44,6 +44,19 @@ fn bool render_vulkan_record_frame(
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan frame target size is invalid");
 		return false;
 	}
+	if (readback != null)
+	{
+		if (readback.image == (VkImage)0 || readback.buffer == (VkBuffer)0)
+		{
+			render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan frame readback target is incomplete");
+			return false;
+		}
+		if (g_vk_wsi.cmd_pipeline_barrier == null)
+		{
+			render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan image barrier command is unavailable");
+			return false;
+		}
+	}
 	if (state.descriptor_pool != (VkDescriptorPool)0 && g_vk.reset_descriptor_pool(
 		state.device,
 		state.descriptor_pool,
@@ -144,6 +157,20 @@ fn bool render_vulkan_record_frame(
 			}
 		);
 	}
+	for (sz i = 0; i < ranges.len(); i++)
+	{
+		VulkanDrawRange range = ranges.get(i);
+		if (range.texture == 0) continue;
+		if (target.textured_pipeline == (VkPipeline)0)
+		{
+			render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan textured pipeline is unavailable");
+			return false;
+		}
+		VkDescriptorSet set;
+		if (!render_vulkan_allocate_texture_descriptor(state, range.texture, &set, error)) return false;
+		range.descriptor_set = set;
+		ranges.set(i, range);
+	}
 	if (vertices.len() > 0)
 	{
 		ulong vertex_bytes = (ulong)vertices.len() * (ulong)VulkanVertex::size;
@@ -237,13 +264,6 @@ fn bool render_vulkan_record_frame(
 			VulkanDrawRange range = ranges.get(i);
 			if (range.texture != 0)
 			{
-				if (target.textured_pipeline == (VkPipeline)0)
-				{
-					render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan textured pipeline is unavailable");
-					return false;
-				}
-				VkDescriptorSet set;
-				if (!render_vulkan_allocate_texture_descriptor(state, range.texture, &set, error)) return false;
 				if (bound_pipeline != target.textured_pipeline)
 				{
 					g_vk.cmd_bind_pipeline(
@@ -253,6 +273,7 @@ fn bool render_vulkan_record_frame(
 					);
 					bound_pipeline = target.textured_pipeline;
 				}
+				VkDescriptorSet set = range.descriptor_set;
 				g_vk.cmd_bind_descriptor_sets(
 					state.command_buffer,
 					VkPipelineBindPoint.GRAPHICS,
@@ -276,16 +297,6 @@ fn bool render_vulkan_record_frame(
 	g_vk.cmd_end_render_pass(state.command_buffer);
 	if (readback != null)
 	{
-		if (readback.image == (VkImage)0 || readback.buffer == (VkBuffer)0)
-		{
-			render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan frame readback target is incomplete");
-			return false;
-		}
-		if (g_vk_wsi.cmd_pipeline_barrier == null)
-		{
-			render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan image barrier command is unavailable");
-			return false;
-		}
 		VkBufferImageCopy region = {
 			.bufferOffset = 0,
 			.bufferRowLength = 0,

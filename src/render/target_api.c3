@@ -18,6 +18,11 @@ fn bool render_normalize_target_desc(RenderTargetDesc* desc, RenderError* error)
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "render target color format is invalid");
 		return false;
 	}
+	if (desc.color_format == RenderPixelFormat.R8 || desc.color_format == RenderPixelFormat.RGBA16F)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "render target color format is unsupported");
+		return false;
+	}
 	if (desc.depth_format != RenderPixelFormat.NONE && desc.depth_format != RenderPixelFormat.DEPTH24_STENCIL8)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "render target depth format is invalid");
@@ -34,7 +39,7 @@ fn bool render_normalize_target_desc(RenderTargetDesc* desc, RenderError* error)
 
 fn bool render_check_target_desc(RenderTargetDesc desc, RenderError* error)
 {
-	RenderCapabilities caps = g_render.info.capabilities;
+	RenderCapabilities caps = render_device_info().capabilities;
 	if ((caps.mask & RENDER_CAPABILITY_RENDER_TARGETS) == 0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "render targets are not supported by this backend");
@@ -63,16 +68,22 @@ fn RenderTarget render_target_create(RenderTargetDesc desc, RenderError* error)
 {
 	render_error_clear(error);
 	if (!render_resource_ready(error)) return 0;
+	if (g_render.in_frame)
+	{
+		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "cannot create a render target while a frame is active");
+		return 0;
+	}
 	if (!render_normalize_target_desc(&desc, error)) return 0;
 	if (!render_check_target_desc(desc, error)) return 0;
 	return g_render.backend.target_create(g_render.backend.ctx, desc, error);
 }
 
-fn void render_target_destroy(RenderTarget target)
+fn bool render_target_destroy(RenderTarget target)
 {
-	if (!g_render.initialized || target == 0) return;
-	if (!render_resource_handle_valid(target, RENDER_HANDLE_KIND_TARGET)) return;
-	g_render.backend.target_destroy(g_render.backend.ctx, target);
+	if (!g_render.initialized || target == 0) return false;
+	if (g_render.in_frame) return false;
+	if (!render_resource_handle_valid(target, RENDER_HANDLE_KIND_TARGET)) return false;
+	return g_render.backend.target_destroy(g_render.backend.ctx, target);
 }
 
 fn bool render_target_reconfigure(RenderTarget target, RenderTargetDesc desc, RenderError* error)
@@ -103,7 +114,7 @@ fn bool render_target_resize(RenderTarget target, int width, int height, RenderE
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "render target dimensions must be positive");
 		return false;
 	}
-	int limit = g_render.info.capabilities.max_texture_size;
+	int limit = render_device_info().capabilities.max_texture_size;
 	if (limit > 0 && (width > limit || height > limit))
 	{
 		render_error_set(error, RenderErrorKind.LIMIT, "render target dimensions exceed the device limit");

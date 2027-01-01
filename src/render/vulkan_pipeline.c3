@@ -198,6 +198,7 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 	uint[] vert_code,
 	uint[] frag_code,
 	VkPipelineLayout layout,
+	bool has_depth,
 	VkPipeline* out_pipeline,
 	RenderError* error
 )
@@ -347,6 +348,29 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 		.dynamicStateCount = 2,
 		.pDynamicStates = &dynamic_states[0],
 	};
+	VkStencilOpState stencil_default = {
+		.failOp = VkStencilOp.KEEP,
+		.passOp = VkStencilOp.KEEP,
+		.depthFailOp = VkStencilOp.KEEP,
+		.compareOp = VkCompareOp.ALWAYS,
+		.compareMask = 0xFF,
+		.writeMask = 0xFF,
+		.reference = 0,
+	};
+	VkPipelineDepthStencilStateCreateInfo depth_state = {
+		.sType = VkStructureType.PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.depthTestEnable = 1,
+		.depthWriteEnable = 1,
+		.depthCompareOp = VkCompareOp.LESS_OR_EQUAL,
+		.depthBoundsTestEnable = 0,
+		.stencilTestEnable = 0,
+		.front = stencil_default,
+		.back = stencil_default,
+		.minDepthBounds = 0.0f,
+		.maxDepthBounds = 1.0f,
+	};
 	VkGraphicsPipelineCreateInfo pipeline_info = {
 		.sType = VkStructureType.GRAPHICS_PIPELINE_CREATE_INFO,
 		.pNext = null,
@@ -359,7 +383,7 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 		.pViewportState = &viewport_state,
 		.pRasterizationState = &rasterization,
 		.pMultisampleState = &multisample,
-		.pDepthStencilState = null,
+		.pDepthStencilState = has_depth ? &depth_state : null,
 		.pColorBlendState = &color_blend,
 		.pDynamicState = &dynamic,
 		.layout = layout,
@@ -391,6 +415,7 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 fn bool render_vulkan_create_graphics_pipeline(
 	VulkanOffscreenState* state,
 	VkRenderPass render_pass,
+	bool has_depth,
 	VkPipeline* out_pipeline,
 	RenderError* error
 )
@@ -403,6 +428,7 @@ fn bool render_vulkan_create_graphics_pipeline(
 		vert_code,
 		frag_code,
 		state.pipeline_layout,
+		has_depth,
 		out_pipeline,
 		error
 	);
@@ -411,6 +437,7 @@ fn bool render_vulkan_create_graphics_pipeline(
 fn bool render_vulkan_create_textured_pipeline(
 	VulkanOffscreenState* state,
 	VkRenderPass render_pass,
+	bool has_depth,
 	VkPipeline* out_pipeline,
 	RenderError* error
 )
@@ -424,6 +451,7 @@ fn bool render_vulkan_create_textured_pipeline(
 		vert_code,
 		frag_code,
 		state.texture_pipeline_layout,
+		has_depth,
 		out_pipeline,
 		error
 	);
@@ -432,6 +460,6 @@ fn bool render_vulkan_create_textured_pipeline(
 fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* error)
 {
 	if (!render_vulkan_create_pipeline_layout(state, error)) return false;
-	if (!render_vulkan_create_graphics_pipeline(state, state.renderPass, &state.pipeline, error)) return false;
-	return render_vulkan_create_textured_pipeline(state, state.renderPass, &state.textured_pipeline, error);
+	if (!render_vulkan_create_graphics_pipeline(state, state.renderPass, false, &state.pipeline, error)) return false;
+	return render_vulkan_create_textured_pipeline(state, state.renderPass, false, &state.textured_pipeline, error);
 }

@@ -46,6 +46,18 @@ fn int render_smoke_opengl_main()
 		return 1;
 	}
 	defer render_shutdown();
+	RenderDeviceInfo initial_info = render_device_info();
+	uint resource_caps            = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS
+		| RENDER_CAPABILITY_BUFFERS
+		| RENDER_CAPABILITY_SAMPLERS;
+	if ((initial_info.capabilities.mask & resource_caps) != resource_caps
+		|| initial_info.capabilities.max_texture_size <= 0
+		|| initial_info.capabilities.max_render_targets <= 0
+		|| initial_info.capabilities.max_buffer_size == 0)
+	{
+		io::printn("render smoke: error: OpenGL capabilities were not reported after context creation");
+		return 1;
+	}
 
 	char[16] texture_pixels = {
 		(char)255,
@@ -177,6 +189,7 @@ fn int render_smoke_opengl_main()
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
+	if (!render_smoke_opengl_policy_checks(upload, buffer, target, &list, &error)) return 1;
 	render_draw_list_begin(&list, 0, 0);
 	render_draw_list_rect(&list, { .x = 0.0f, .y = 0.0f, .width = 16.0f, .height = 16.0f }, { 255, 255, 0, 255 });
 	render_draw_list_texture(
@@ -186,11 +199,19 @@ fn int render_smoke_opengl_main()
 		{ 255, 255, 255, 255 }
 	);
 	render_draw_list_end(&list);
-	if (!render_begin_frame_target(
-		target,
-		{ 10, 20, 30, 255 },
-		&error
-	) || !render_submit_draw_list(&list, &error) || !render_end_frame(&error))
+	if (!render_begin_frame_target(target, { 10, 20, 30, 255 }, &error) || !render_submit_draw_list(&list, &error))
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
+	if (render_target_destroy(
+		target
+	) || render_buffer_destroy(buffer) || render_sampler_destroy(sampler) || render_texture_destroy(texture))
+	{
+		io::printn("render smoke: error: OpenGL resource destroy was accepted during an active frame");
+		return 1;
+	}
+	if (!render_end_frame(&error))
 	{
 		io::printfn("render smoke: error: %s", error.message);
 		return 1;
@@ -285,10 +306,36 @@ fn int render_smoke_opengl_main()
 		io::printn("render smoke: error: OpenGL resized render target readback check failed");
 		return 1;
 	}
-	render_target_destroy(target);
-	render_buffer_destroy(buffer);
-	render_sampler_destroy(sampler);
-	render_texture_destroy(texture);
+	if (!render_texture_destroy(texture))
+	{
+		io::printn("render smoke: error: OpenGL texture destroy failed");
+		return 1;
+	}
+	render_draw_list_begin(&list, 0, 0);
+	render_draw_list_texture(
+		&list,
+		texture,
+		{ .x = 0.0f, .y = 0.0f, .width = 4.0f, .height = 4.0f },
+		{ 255, 255, 255, 255 }
+	);
+	render_draw_list_end(&list);
+	if (!render_begin_frame_target(
+		target,
+		{ 0, 0, 0, 255 },
+		&error
+	) || render_submit_draw_list(
+		&list,
+		&error
+	) || error.kind != RenderErrorKind.INVALID_HANDLE || !render_end_frame(&error))
+	{
+		io::printn("render smoke: error: OpenGL stale texture draw handle was not rejected at submit");
+		return 1;
+	}
+	if (!render_target_destroy(target) || !render_buffer_destroy(buffer) || !render_sampler_destroy(sampler))
+	{
+		io::printn("render smoke: error: OpenGL resource teardown failed");
+		return 1;
+	}
 	if (render_texture_upload(texture, upload, &error) || error.kind != RenderErrorKind.INVALID_HANDLE)
 	{
 		io::printn("render smoke: error: OpenGL stale texture handle was accepted");

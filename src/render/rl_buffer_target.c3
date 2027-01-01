@@ -41,15 +41,16 @@ fn RenderBuffer render_rl_buffer_create(void* ctx, RenderBufferDesc desc, Render
 	return 0;
 }
 
-fn void render_rl_buffer_destroy(void* ctx, RenderBuffer buffer)
+fn bool render_rl_buffer_destroy(void* ctx, RenderBuffer buffer)
 {
 	RenderRlResources* resources = &((RenderRlState*)ctx).resources;
 	uint index;
-	if (!render_rl_lookup_buffer(resources, buffer, &index)) return;
+	if (!render_rl_lookup_buffer(resources, buffer, &index)) return false;
 	RenderRlBufferSlot* slot = &resources.buffers[index];
 	if (slot.vbo_id != 0 && rl::is_window_ready()) rl::gl_unload_vertex_buffer(slot.vbo_id);
 	if (slot.data.ptr != null) alloc::free(mem, slot.data.ptr);
 	*slot = { };
+	return true;
 }
 
 fn bool render_rl_buffer_write(void* ctx, RenderBuffer buffer, usz offset, void* data, usz size, RenderError* error)
@@ -145,14 +146,15 @@ fn RenderTarget render_rl_target_create(void* ctx, RenderTargetDesc desc, Render
 	return 0;
 }
 
-fn void render_rl_target_destroy(void* ctx, RenderTarget target)
+fn bool render_rl_target_destroy(void* ctx, RenderTarget target)
 {
 	RenderRlResources* resources = &((RenderRlState*)ctx).resources;
 	uint index;
-	if (!render_rl_lookup_target(resources, target, &index)) return;
+	if (!render_rl_lookup_target(resources, target, &index)) return false;
 	RenderRlTargetSlot* slot = &resources.targets[index];
 	if (rl::is_window_ready() && slot.target.is_valid()) rl::unload_render_texture(slot.target);
 	*slot = { };
+	return true;
 }
 
 fn bool render_rl_target_reconfigure(void* ctx, RenderTarget target, RenderTargetDesc desc, RenderError* error)
@@ -171,6 +173,7 @@ fn bool render_rl_target_reconfigure(void* ctx, RenderTarget target, RenderTarge
 	rl::unload_render_texture(resources.targets[index].target);
 	resources.targets[index].target = replacement;
 	resources.targets[index].desc = desc;
+	resources.targets[index].frames = 0;
 	return true;
 }
 
@@ -216,7 +219,15 @@ fn bool render_rl_target_readback(
 		return false;
 	}
 	RenderRlTargetSlot* slot = &resources.targets[index];
-	RLImage image            = rl::load_image_from_texture(slot.target.texture);
+	if (slot.frames == 0)
+	{
+		usz count  = (usz)slot.desc.width * (usz)slot.desc.height * 4;
+		char[] out = alloc::alloc_array(allocator, char, (sz)count);
+		mem::set(out.ptr, 0, (sz)count);
+		*out_pixels = out;
+		return true;
+	}
+	RLImage image = rl::load_image_from_texture(slot.target.texture);
 	if (!image.is_valid())
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "OpenGL render target readback failed");
@@ -241,6 +252,7 @@ fn bool render_rl_target_readback(
 fn bool render_rl_begin_frame_target(void* ctx, RenderTarget target, RenderColor clear, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
+	if (!render_rl_window_ready(error)) return false;
 	uint index;
 	if (!render_rl_lookup_target(&state.resources, target, &index))
 	{
@@ -275,6 +287,11 @@ fn bool render_rl_draw_texture(RenderRlState* state, RenderDrawCommand command, 
 		render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in draw list");
 		return false;
 	}
+	if ((state.resources.textures[index].usage & RENDER_TEXTURE_USAGE_SAMPLED) == 0)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture was not created for sampling");
+		return false;
+	}
 	RLTexture2D texture = state.resources.textures[index].texture;
 	if (!texture.is_valid())
 	{
@@ -283,5 +300,25 @@ fn bool render_rl_draw_texture(RenderRlState* state, RenderDrawCommand command, 
 	}
 	Rect source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
 	rl::draw_texture_pro(texture, source, command.rect, { 0.0f, 0.0f }, 0.0f, command.color);
+	return true;
+}
+fn bool render_rl_validate_draw_textures(RenderRlState* state, RenderDrawList* list, RenderError* error)
+{
+	for (sz i = 0; i < list.commands.len(); i++)
+	{
+		RenderDrawCommand command = list.commands.get(i);
+		if (command.kind != RenderDrawCommandKind.TEXTURE) continue;
+		uint index;
+		if (!render_rl_lookup_texture(&state.resources, command.texture, &index))
+		{
+			render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in draw list");
+			return false;
+		}
+		if ((state.resources.textures[index].usage & RENDER_TEXTURE_USAGE_SAMPLED) == 0)
+		{
+			render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture was not created for sampling");
+			return false;
+		}
+	}
 	return true;
 }

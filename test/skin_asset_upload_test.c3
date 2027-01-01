@@ -183,3 +183,38 @@ fn void test_render_asset_budget_max_frames_max_dim_and_errors()
 		assert(error.kind == render::RenderErrorKind.INVALID_ARGUMENT);
 	};
 }
+
+fn void test_render_asset_cleanup_after_renderer_shutdown()
+{
+	render::render_shutdown();
+	render::RenderError error;
+	assert(render::render_init("null-test", true, "", false, &error));
+	@pool()
+	{
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "skin-render-asset-cleanup");
+		defer test_support::temp_dir_cleanup(&tmp);
+		Path png = tmp.write_small_png(tmem);
+		TextureBudget budget;
+		texture_budget_init(&budget, 1024);
+		RenderAsset loaded;
+		render_asset_init(&loaded, mem);
+		assert(render_asset_load(&loaded, (String)png, &budget, 64, 0, &error));
+		RenderTexture handle = loaded.frames[0];
+		assert(budget.used == 16);
+		render::render_shutdown();
+		render_asset_destroy(&loaded, &budget);
+		assert(budget.used == 0 && loaded.frames.len() == 0);
+
+		assert(render::render_init("null-test", true, "", false, &error));
+		RenderAsset failed;
+		render_asset_init(&failed, mem);
+		defer render_asset_destroy(&failed, &budget);
+		render::render_shutdown();
+		assert(!render_asset_load(&failed, (String)png, &budget, 64, 0, &error));
+		assert(error.kind == render::RenderErrorKind.NOT_INITIALIZED);
+		assert(!failed.ok && failed.frames.len() == 0 && budget.used == 0);
+		char[] pixels;
+		assert(!render::render_texture_readback(handle, render::RenderPixelFormat.RGBA8, mem, &pixels, &error));
+	};
+	render::render_shutdown();
+}

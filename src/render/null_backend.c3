@@ -83,6 +83,22 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	render_error_clear(error);
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
+		RenderDrawCommand command = list.commands.get(i);
+		if (command.kind != RenderDrawCommandKind.TEXTURE) continue;
+		uint index;
+		if (!render_null_lookup_texture(&state.resources, command.texture, &index))
+		{
+			render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle in draw list");
+			return false;
+		}
+		if ((state.resources.textures[index].usage & RENDER_TEXTURE_USAGE_SAMPLED) == 0)
+		{
+			render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture was not created for sampling");
+			return false;
+		}
+	}
+	for (sz i = 0; i < list.commands.len(); i++)
+	{
 		state.commands.push(list.commands.get(i));
 	}
 	return true;

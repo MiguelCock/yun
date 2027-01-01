@@ -57,19 +57,22 @@ fn bool render_vulkan_readback_image(
 		render_vulkan_destroy_buffer_handles(state, &readback_buffer, &readback_memory);
 		return false;
 	}
-	VkImageLayout old_layout  = *layout;
-	VkImageLayout next_layout = (layout != null && *layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL)
+	VkImageLayout old_layout       = *layout;
+	VkImageLayout next_layout      = (*layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL)
 		? VkImageLayout.SHADER_READ_ONLY_OPTIMAL
 		: VkImageLayout.TRANSFER_SRC_OPTIMAL;
+	VkPipelineStageFlags src_stage = RENDER_VK_STAGE_TOP;
+	VkAccessFlags src_access       = RENDER_VK_ACCESS_NONE;
+	render_vulkan_layout_src_scope(old_layout, &src_stage, &src_access);
 	render_vulkan_cmd_image_barrier(
 		state,
 		image,
 		RENDER_VK_ASPECT_COLOR,
 		old_layout,
 		VkImageLayout.TRANSFER_SRC_OPTIMAL,
-		old_layout == VkImageLayout.UNDEFINED ? RENDER_VK_ACCESS_NONE : RENDER_VK_ACCESS_TRANSFER_READ,
+		src_access,
 		RENDER_VK_ACCESS_TRANSFER_READ,
-		old_layout == VkImageLayout.UNDEFINED ? RENDER_VK_STAGE_TOP : RENDER_VK_STAGE_TRANSFER,
+		src_stage,
 		RENDER_VK_STAGE_TRANSFER,
 		0,
 		1
@@ -95,6 +98,7 @@ fn bool render_vulkan_readback_image(
 		1,
 		&region
 	);
+	bool shader_read = next_layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL;
 	render_vulkan_cmd_image_barrier(
 		state,
 		image,
@@ -102,9 +106,9 @@ fn bool render_vulkan_readback_image(
 		VkImageLayout.TRANSFER_SRC_OPTIMAL,
 		next_layout,
 		RENDER_VK_ACCESS_TRANSFER_READ,
-		next_layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL ? RENDER_VK_ACCESS_SHADER_READ : RENDER_VK_ACCESS_NONE,
+		shader_read ? RENDER_VK_ACCESS_SHADER_READ : RENDER_VK_ACCESS_TRANSFER_READ,
 		RENDER_VK_STAGE_TRANSFER,
-		next_layout == VkImageLayout.SHADER_READ_ONLY_OPTIMAL ? RENDER_VK_STAGE_FRAGMENT : RENDER_VK_STAGE_BOTTOM,
+		shader_read ? RENDER_VK_STAGE_FRAGMENT : RENDER_VK_STAGE_TRANSFER,
 		0,
 		1
 	);

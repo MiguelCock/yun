@@ -170,14 +170,15 @@ fn RenderTexture render_null_texture_create(void* ctx, RenderTextureDesc desc, R
 	return 0;
 }
 
-fn void render_null_texture_destroy(void* ctx, RenderTexture texture)
+fn bool render_null_texture_destroy(void* ctx, RenderTexture texture)
 {
 	RenderNullResources* resources = &((RenderNullState*)ctx).resources;
 	uint index;
-	if (!render_null_lookup_texture(resources, texture, &index)) return;
+	if (!render_null_lookup_texture(resources, texture, &index)) return false;
 	RenderNullTextureSlot* slot = &resources.textures[index];
 	if (slot.pixels.ptr != null) alloc::free(mem, slot.pixels.ptr);
 	*slot = { };
+	return true;
 }
 
 fn bool render_null_texture_upload(void* ctx, RenderTexture texture, RenderTextureUpload upload, RenderError* error)
@@ -193,6 +194,11 @@ fn bool render_null_texture_upload(void* ctx, RenderTexture texture, RenderTextu
 	if ((slot.usage & RENDER_TEXTURE_USAGE_TRANSFER_DST) == 0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture was not created for uploads");
+		return false;
+	}
+	if (slot.mip_levels > 1 && (slot.usage & RENDER_TEXTURE_USAGE_TRANSFER_SRC) == 0)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture mip generation requires transfer source usage");
 		return false;
 	}
 	if (upload.x > slot.width - upload.width || upload.y > slot.height - upload.height)

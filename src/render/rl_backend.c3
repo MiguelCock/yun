@@ -47,16 +47,20 @@ fn void render_rl_shutdown(void* ctx)
 fn RenderDeviceInfo render_rl_device_info(void* ctx)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
+	bool ready           = rl::is_window_ready();
+	uint mask            = ready
+		? (RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
+			| RENDER_CAPABILITY_SAMPLERS)
+		: 0;
 	return {
 		.kind = RenderBackendKind.OPENGL,
 		.name = state != null ? "raylib/OpenGL compatibility" : "raylib/OpenGL",
 		.api_version = "raylib 6 / OpenGL",
 		.capabilities = {
-			.mask = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
-				| RENDER_CAPABILITY_SAMPLERS,
-			.max_texture_size = RENDER_RL_MAX_TEXTURE_SIZE,
-			.max_render_targets = RENDER_RL_MAX_TARGETS,
-			.max_buffer_size = RENDER_RL_MAX_BUFFER_SIZE,
+			.mask = mask,
+			.max_texture_size = ready ? RENDER_RL_MAX_TEXTURE_SIZE : 0,
+			.max_render_targets = ready ? RENDER_RL_MAX_TARGETS : 0,
+			.max_buffer_size = ready ? RENDER_RL_MAX_BUFFER_SIZE : 0,
 			.prefers_fallback = true,
 		},
 		.software = false,
@@ -136,6 +140,7 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
+	if (!render_rl_validate_draw_textures(state, list, error)) return false;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);

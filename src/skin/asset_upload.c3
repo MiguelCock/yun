@@ -23,18 +23,35 @@ fn void render_asset_init(RenderAsset* asset, Allocator allocator)
 	asset.frames.init(allocator);
 }
 
+fn void render_asset_drop_last_frame(RenderAsset* asset, TextureBudget* budget)
+{
+	sz last               = asset.frames.len() - 1;
+	RenderTexture texture = asset.frames[last];
+	if (render::render_initialized() && !render::render_texture_destroy(texture)) return;
+	asset.frames.remove_at(last);
+	usz bytes = image::texture_memory_bytes(asset.frame_width, asset.frame_height);
+	if (bytes <= asset.texture_bytes)
+	{
+		asset.texture_bytes -= bytes;
+	}
+	else
+	{
+		asset.texture_bytes = 0;
+	}
+	texture_budget_release(budget, bytes);
+}
+
 fn void render_asset_release_frames(RenderAsset* asset, TextureBudget* budget)
 {
 	if (asset == null) return;
-	for (sz i = 0; i < asset.frames.len(); i++)
+	while (asset.frames.len() > 0)
 	{
-		render::render_texture_destroy(asset.frames[i]);
+		sz before = asset.frames.len();
+		render_asset_drop_last_frame(asset, budget);
+		if (asset.frames.len() == before) break;
 	}
-	if (asset.texture_bytes > 0) texture_budget_release(budget, asset.texture_bytes);
-	asset.frames.clear();
-	asset.texture_bytes = 0;
-	asset.loaded_limit = 0;
-	asset.ok = false;
+	asset.loaded_limit = (int)asset.frames.len();
+	asset.ok = asset.frames.len() > 0;
 }
 
 fn void render_asset_destroy(RenderAsset* asset, TextureBudget* budget)
@@ -50,21 +67,11 @@ fn bool render_asset_trim(RenderAsset* asset, int keep, TextureBudget* budget)
 	if (asset == null || keep < 0) return false;
 	while ((int)asset.frames.len() > keep)
 	{
-		sz last = asset.frames.len() - 1;
-		render::render_texture_destroy(asset.frames[last]);
-		asset.frames.remove_at(last);
-		usz bytes = image::texture_memory_bytes(asset.frame_width, asset.frame_height);
-		if (bytes <= asset.texture_bytes)
-		{
-			asset.texture_bytes -= bytes;
-		}
-		else
-		{
-			asset.texture_bytes = 0;
-		}
-		texture_budget_release(budget, bytes);
+		sz before = asset.frames.len();
+		render_asset_drop_last_frame(asset, budget);
+		if (asset.frames.len() == before) break;
 	}
-	if (asset.loaded_limit > keep) asset.loaded_limit = keep;
+	if (asset.loaded_limit > (int)asset.frames.len()) asset.loaded_limit = (int)asset.frames.len();
 	asset.ok = asset.frames.len() > 0;
 	return true;
 }
