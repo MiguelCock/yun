@@ -6,6 +6,29 @@ import yun::commands;
 import yun::theme;
 import yun::ui;
 
+fn ui::ControlState symbols_row_state(bool selected, bool hovered, bool pressed)
+{
+	return ui::control_state_from(
+		{
+			.hovered = hovered && !selected,
+			.pressed = pressed && hovered && !selected,
+			.selected = selected,
+		}
+	);
+}
+
+fn RLColor symbols_row_text_color(ui::ControlState state, ui::ListRowStyle style)
+{
+	return ui::list_row_text_color(state, style);
+}
+
+fn RLColor symbols_row_meta_color(ui::ControlState state, ui::ListRowStyle style)
+{
+	if (state == ui::ControlState.DISABLED) return style.text_disabled;
+	if (state == ui::ControlState.SELECTED || state == ui::ControlState.TOGGLED) return style.text_selected;
+	return style.meta;
+}
+
 fn void Symbols.draw(&self, RLFont font)
 {
 	if (!self.open)
@@ -60,22 +83,16 @@ fn void Symbols.draw(&self, RLFont font)
 	if (shown > (int)self.matches.len()) shown = (int)self.matches.len();
 	for (int i = self.scroll; i < shown; i++)
 	{
-		SymbolRef ref     = self.matches[(sz)i];
-		CardSymbols* file = &self.files[(sz)ref.file];
-		Symbol* symbol    = &file.symbols[(sz)ref.index];
-		Rect row_rect     = list.row_rect(i);
-		float y           = row_rect.y;
-		bool row_hovered  = ui::interaction_is_hovered(self.row_widget(i));
-		ui::ControlState row_state = ui::control_state_from(
-			{
-				.hovered = row_hovered && i != self.selected,
-				.pressed = row_hovered && i != self.selected && mouse_down,
-				.selected = i == self.selected,
-			}
-		);
-		RLColor row_fill = ui::list_row_fill(row_state, row_style);
+		SymbolRef ref              = self.matches[(sz)i];
+		CardSymbols* file          = &self.files[(sz)ref.file];
+		Symbol* symbol             = &file.symbols[(sz)ref.index];
+		Rect row_rect              = list.row_rect(i);
+		float y                    = row_rect.y;
+		bool row_hovered           = ui::interaction_is_hovered(self.row_widget(i));
+		ui::ControlState row_state = symbols_row_state(i == self.selected, row_hovered, mouse_down);
+		RLColor row_fill           = ui::list_row_fill(row_state, row_style);
 		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
-		RLColor row_text = ui::list_row_text_color(row_state, row_style);
+		RLColor row_text = symbols_row_text_color(row_state, row_style);
 
 		float x         = panel.x + pad;
 		float name_size = ui::type_body();
@@ -109,7 +126,7 @@ fn void Symbols.draw(&self, RLFont font)
 				panel.x + panel.width - pad - right_w,
 				ui::text_center_y(row_rect, meta_size),
 				meta_size,
-				row_state == ui::ControlState.SELECTED ? row_text : theme::current().panel_dim
+				symbols_row_meta_color(row_state, row_style)
 			);
 		};
 	}

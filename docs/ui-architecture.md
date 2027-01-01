@@ -789,27 +789,36 @@ The pass defines shared semantic tokens in `src/ui/primitives.c3` and
 
 | Token group | Values / helpers |
 | --- | --- |
-| Spacing | `SPACE_2/4/6/8/10/12/16`; `PANEL_PAD=10`, `CONTROL_PAD_X=8`, `CONTROL_PAD_Y=4`, `ROW_PAD_X=8`, `ROW_GAP=8`, `HEADER_PAD_X=10`; `panel_insets()`, `control_insets()`, `row_insets()`, `text_center_y()` in `layout_box.c3`. |
+| Spacing | `SPACE_2/4/6/8/10/12/16`; `PANEL_PAD=10`, `CONTROL_PAD_X=8`, `CONTROL_PAD_Y=4`, `ROW_PAD_X=8`, `ROW_GAP=8`, `HEADER_PAD_X=10`; `panel_insets()`, `control_insets()`, `row_insets()`, `text_center_y()` in `layout_box.c3` (used by shared button/chip/text-field/list-row padding and panel header/footer helpers). |
 | Typography | `TYPE_MICRO=10`, `TYPE_CAPTION=11`, `TYPE_SMALL=12`, `TYPE_BODY=13`, `TYPE_LABEL=14`, `TYPE_TITLE=16`, `TYPE_HEADING=18`; `type_micro()` ... `type_heading()` route through `tpx`, so UI scale/font size/DPI and exact-pixel font atlases keep working. |
 | Radii / borders / focus | Style-profile radii stay authoritative (`row_radius`, `style_panel_radius`, `style_card_radius`); `BORDER_HAIRLINE=1`, `BORDER_STRONG=1.5`, `FOCUS_RING_WIDTH=1`, `FOCUS_RING_HALO_WIDTH=2` replace duplicated raw strokes in shared controls and focus rings. |
 | Icons | `ICON_CHEVRON=10`, `ICON_INLINE=14`, `ICON_BODY=16`, `ICON_ACTION=18`; call sites still pass through `icons::icon_size`/`icon_stroke` for minimum optical sizing. |
-| Elevation | `PanelElevation.LOW/MEDIUM/HIGH`, `PanelElevationStyle` (`dx/dy/spread/min_alpha`), `panel_elevation_style()`, `ELEVATION_MIN_ALPHA=50`; `panel_shadow_styled()` now delegates to the shared down/right `style::soft_shadow` with theme shadow tokens. Panels/menus use LOW and modals/overlays MEDIUM; tooltips remain border-only. |
+| Elevation | `PanelElevation.LOW/MEDIUM`, `PanelElevationStyle` (`dx/dy/spread/min_alpha`), `panel_elevation_style()`, `ELEVATION_MIN_ALPHA=50`; `panel_shadow_layer()` computes the three shared down/right layers (`style::shadow_layer_rect`/right/bottom strips, flat small-radius fallback) and `panel_shadow_styled()` draws them with theme shadow tokens. Panels/menus use LOW and modals/overlays MEDIUM; tooltips remain border-only. |
 | State surfaces | Existing semantic `Theme` tokens remain the single source (`control_*`, `list_*`, `chip_bg`, `focus_ring`, `panel_*`, `header_*`, `separator`, `shadow`, `tooltip_*`), synchronized by `style_prepare_chrome` and `style_prepare_content_theme` for every theme/preset/skin. No parallel theme system or hard-coded theme colors were added. |
 
 Applied surfaces: Settings modal (sidebar/title/search/rows/keys/skin/dropdowns
-and footer now share the type scale and alignment while layout/hit geometry is
-unchanged), Git/Connections/Explorer/Console/Search/Symbols/Problems/Findbar,
+and footer now share the type scale and alignment; events/actions/order and
+shortcuts are unchanged, while text-derived Settings filter and key-chip hit
+rects now follow the smaller `type_body`/`type_small` tokens and are pinned by
+tests), Git/Connections/Explorer/Console/Search/Symbols/Problems/Findbar,
 Palette/Menu/context menus/dropdown/chooser rows, AI panel (tokens keep the
-configurable AI font scaling; selected tabs use an accent underline instead of a
-full focus outline; panel/body borders use hairline tokens), top bar status and
-expanded-label chrome, image picker/browser/update notice, and shared
-button/chip/list-row/menu-item/text-field surfaces. Connections rows/detail cards
-now draw the selection bar always, focus borders only on the focused list/detail
-level, and shared directional LOW elevation for the detail card. Search/Symbols
-selected rows use `list_row_text_color`; Search/Symbols/Problems rows center on
-their row geometry. Git and Explorer are flush, square docked panels and the
-full-width console uses square docked corners, matching their screen-edge
-placement.
+configurable AI font scaling; selected tabs use an accent underline contrasted
+against the composited selected-tab fill instead of a full focus outline;
+panel/body borders use hairline tokens), top bar status and expanded-label
+chrome, image picker/browser/update notice, diagnostics/loading overlays, hover/
+completion text sizes, problems tooltip line height, and shared
+button/chip/list-row/menu-item/text-field surfaces. Menu width is measured with
+the same `ui::type_label()` used for drawing. Connections rows/detail cards now
+draw the selection bar always, focus borders only on the focused list/detail
+level (`BORDER_STRONG` when focused, hairline when unfocused), and shared
+directional LOW elevation for the detail card; row/detail title/meta colors are
+contrasted against the actual row/card fill. Search/Symbols selected rows use
+`list_row_text_color` and route selected/hover/pressed state through tested
+helpers; Search/Symbols/Problems rows center on their row geometry. Explorer
+active-canvas files without an Explorer row selection use the same selected fill,
+text, and icon colors as selected rows. Git and Explorer are flush, square
+docked panels and the full-width console uses square docked corners, matching
+their screen-edge placement.
 
 ### Intentional exceptions and follow-ups
 
@@ -819,10 +828,16 @@ placement.
   `blueprint`, `terminal`): Blueprint/Terminal intentionally use square corners
   and heavier/directional shadows; light direction remains down/right. The #625
   pass does not replace style motifs or wallpapers.
-- Custom content/overlay surfaces (`hover`, `completion`, `prompt`, editor/
-  terminal glyphs, AI rich code/diff blocks) keep specialized metrics where
-  changing text size would alter content layout or editor parity; they already
-  use values on the shared scale or document their own layout contract.
+- Remaining raw typography metrics are explicit content/silhouette exceptions:
+  card title/body/badge text (`src/card/{title,draw}.c3`), folder/canvas labels
+  (`src/project/{draw,folder_geometry,folder_draw}.c3`), canvas import connector
+  labels (`src/imports/draw.c3`), editor/terminal glyphs, AI prompt/rich
+  transcript line heights and compact permission labels
+  (`src/app/ai_panel_{style,view_prompt,view_approval}.c3`), hover line height
+  (`HOVER_LINE_H * text_scale`; hover/completion text sizes use tokens), and
+  style motifs. These keep specialized layout/parity contracts; Settings filter
+  and key-chip hit rects intentionally follow the shared glyph scale rather than
+  legacy 14/15 px chip metrics.
 - Docked Git/Explorer/console panels intentionally keep square corners at
   screen edges; floating panels/menus/palette/modals use the style panel radius.
 - Disabled text remains intentionally subdued (contrast policy documented in
@@ -835,20 +850,25 @@ placement.
 `component-states` keeps its index/count and now includes a compact typography
 scale strip (micro through heading) in the left column next to the existing
 component state grids. The 86-state count is unchanged. Goldens refreshed for the
-intentional pass (43 states) include `settings`, `skin`, `theme-dropdown`, all
-panel captures (`panel-paper`/`panel-paper-light`/`panel-blueprint`/
-`panel-terminal`), `connections`/`connections-details`/`focus-connections`,
-`problems`, `search`, `symbols`, `findbar-panned`, `palette`/`palette-image`/
-`interaction-palette-*`, `browser`, `image-picker`, `update-notice`, `explorer`/
-`topbar-selected`/`topbar-labels`, `terminal`/`console`/`console-shell`,
-`menu-image`/`interaction-menu*`, all AI panel states (underline tab indicator,
-directional panel shadow), and `component-states`. Canvas/card/folder/style-only
-states stay byte-identical.
+intentional pass (45 states): `ai-chat-streaming`, `ai-context-menu`,
+`ai-diff-preview`, `ai-focus-resize`, `ai-model-picker`, `ai-permission`,
+`ai-resume-chooser`, `ai-rich-transcript`, `ai-slash-menu`,
+`ai-transcript-selection`, `ai-transcript-selection-light`, `browser`,
+`component-states`, `connections`, `connections-details`, `console`,
+`console-shell`, `explorer`, `findbar-panned`, `focus-connections`,
+`image-picker`, `interaction-hover`, `interaction-menu`,
+`interaction-menu-light`, `interaction-palette-disabled`,
+`interaction-palette-empty`, `interaction-scale-125`, `menu-image`,
+`notifications`, `palette`, `palette-image`, `panel-blueprint`, `panel-paper`,
+`panel-paper-light`, `panel-terminal`, `problems`, `search`, `settings`, `skin`,
+`symbols`, `terminal`, `theme-dropdown`, `topbar-labels`, `topbar-selected`,
+`update-notice`. Canvas/card/folder/style-only states stay byte-identical.
 Before/after review covered dark/light settings and dropdowns, Paper/Blueprint/
 Terminal panels, Connections list/detail focus, Explorer, console, AI
-streaming/permission, palette/menu disabled/light states, image picker/browser,
-update notice, scale-125, and `component-states`; repeated captures were checked
-for deterministic byte output.
+streaming/permission, palette/menu disabled/light states, narrowed menu width,
+notification toast, image picker/browser, update notice, scale-125, and
+`component-states`; repeated captures were checked for deterministic byte
+output.
 
 ## Rules for new UI code
 

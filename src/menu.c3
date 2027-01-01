@@ -170,19 +170,15 @@ fn int Menu.width(&self)
 		) + (count - 1) * ui::px(MENU_SWATCH_GAP)) + ui::px(MENU_PADDING_X) * 2;
 		if (row_width > width) width = row_width;
 	}
-	@pool()
+	for (sz i = 0; i < self.items.len(); i++)
 	{
-		for (sz i = 0; i < self.items.len(); i++)
-		{
-			int item_width = (int)ui::measure_text_ex(
-				ui::font(),
-				self.items[i].zstr_tcopy(),
-				(float)ui::tpx(16),
-				0.0f
-			)[0] + ui::px(MENU_PADDING_X) * 2;
-			if (item_width > width) width = item_width;
-		}
-	};
+		int item_width = (int)ui::measure_text(
+			ui::font(),
+			self.items[i],
+			ui::type_label()
+		) + ui::px(MENU_PADDING_X) * 2;
+		if (item_width > width) width = item_width;
+	}
 	return width;
 }
 

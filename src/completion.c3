@@ -347,13 +347,13 @@ fn void Completion.draw(
 		lsp::CompletionItem item = self.items[self.order[index]];
 		Rect row_rect            = list.row_rect(index);
 		ui::ControlState state   = index == self.selected ? ui::ControlState.SELECTED : ui::ControlState.NORMAL;
-		ui::list_row_draw(font, row_rect, "", "", (float)ui::tpx(15), state, row_style);
+		ui::list_row_draw(font, row_rect, "", "", ui::type_label(), state, row_style);
 		ui::text_draw(
 			font,
 			kind_label(item.kind),
 			panel.x + (float)ui::px(6),
 			row_rect.y + (float)ui::px(2),
-			(float)ui::tpx(13),
+			ui::type_body(),
 			theme::current().header_text
 		);
 		ui::text_draw(
@@ -361,7 +361,7 @@ fn void Completion.draw(
 			item.label,
 			panel.x + (float)ui::px(KIND_WIDTH),
 			row_rect.y + (float)ui::px(1),
-			(float)ui::tpx(15),
+			ui::type_label(),
 			ui::list_row_text_color(state, row_style)
 		);
 		if (item.detail.len > 0)
@@ -374,7 +374,7 @@ fn void Completion.draw(
 					detail,
 					panel.x + (float)ui::px(KIND_WIDTH) + (float)ui::px(120),
 					row_rect.y + (float)ui::px(3),
-					(float)ui::tpx(13),
+					ui::type_body(),
 					row_style.meta
 				);
 			};

@@ -8,6 +8,7 @@ import yun::index_cache;
 import yun::language;
 import yun::project;
 import yun::test_support;
+import yun::theme;
 import yun::ui;
 
 macro bool has_symbol(list, name)
@@ -313,4 +314,26 @@ fn void test_symbol_cache_rejects_inflated_record()
 		assert(!index.load_cache(&p));
 		assert(index.files.len() == 0);
 	};
+}
+fn void test_symbols_row_state_selected_meta_and_text()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	ui::ListRowStyle style = ui::list_row_style();
+	assert(symbols_row_state(false, false, false) == ui::ControlState.NORMAL);
+	assert(symbols_row_state(false, true, false) == ui::ControlState.HOVER);
+	assert(symbols_row_state(false, true, true) == ui::ControlState.PRESSED);
+	assert(symbols_row_state(true, false, false) == ui::ControlState.SELECTED);
+	assert(symbols_row_state(true, true, true) == ui::ControlState.SELECTED);
+	ui::ControlState selected = symbols_row_state(true, true, true);
+	assert(test_support::color_same_rgba(symbols_row_text_color(selected, style), style.text_selected));
+	assert(test_support::color_same_rgba(symbols_row_meta_color(selected, style), style.text_selected));
+	assert(test_support::color_same_rgba(symbols_row_meta_color(ui::ControlState.NORMAL, style), style.meta));
+	assert(test_support::color_same_rgba(
+		symbols_row_meta_color(ui::ControlState.DISABLED, style),
+		style.text_disabled
+	));
+	assert(theme::contrast(symbols_row_text_color(selected, style), style.selected) >= 4.5f);
 }

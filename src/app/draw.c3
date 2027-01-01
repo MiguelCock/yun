@@ -226,7 +226,7 @@ macro void @draw_frame(s)
 		@pool()
 		{
 			String label = string::format(tmem, "Font %d", (long)s.font_size);
-			float width  = ui::measure_text_ex(s.font, label.zstr_tcopy(), (float)ui::tpx(16), 0.0f)[0];
+			float width  = ui::measure_text(s.font, label, ui::type_title());
 			Rect content = topbar::content_rect();
 			Rect panel = {
 				.x = content.x + content.width / 2.0f - (width + (float)ui::px(24)) / 2.0f,
@@ -239,7 +239,7 @@ macro void @draw_frame(s)
 				s.font,
 				label.zstr_tcopy(),
 				{ panel.x + (float)ui::px(12), panel.y + (float)ui::px(7) },
-				(float)ui::tpx(16),
+				ui::type_title(),
 				0.0f,
 				theme::current().panel_text
 			);
@@ -295,7 +295,7 @@ macro void @draw_frame(s)
 	s.console_panel.focused = s.ui_mode == UiMode.CONSOLE;
 	@pool()
 	{
-		s.git_panel.draw(&s.git_state, &s.canvas, (float)ui::tpx(13));
+		s.git_panel.draw(&s.git_state, &s.canvas, ui::type_body());
 	};
 	@pool()
 	{

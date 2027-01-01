@@ -231,6 +231,12 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font)
 	);
 }
 
+fn RLColor ai_panel_tab_underline_color(RLColor selected_fill, Theme* t)
+{
+	RLColor backdrop = theme::blend(selected_fill, t.panel_bg);
+	return theme::ensure_contrast(t.focus_ring, backdrop, 3.0f);
+}
+
 fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 {
 	ai::AiPanel* panel         = app.ai_panel;
@@ -258,7 +264,7 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 		if (fill[3] != 0) ui::row(tab, fill);
 		if (selected)
 		{
-			RLColor ring  = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
+			RLColor ring  = ai_panel_tab_underline_color(fill, t);
 			float bar_pad = ai_panel_pxf(4.0f);
 			rl::draw_rectangle_rec(
 				{

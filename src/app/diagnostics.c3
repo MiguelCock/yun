@@ -30,7 +30,7 @@ macro void @draw_diagnostics(s)
 					s.font,
 					counter.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(54) },
-					(float)ui::tpx(14),
+					ui::type_label(),
 					0.0f,
 					theme::current().panel_dim
 				);
@@ -45,7 +45,7 @@ macro void @draw_diagnostics(s)
 					s.font,
 					cards_stat.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(94) },
-					(float)ui::tpx(14),
+					ui::type_label(),
 					0.0f,
 					theme::current().panel_dim
 				);
@@ -61,7 +61,7 @@ macro void @draw_diagnostics(s)
 					s.font,
 					perf.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(74) },
-					(float)ui::tpx(14),
+					ui::type_label(),
 					0.0f,
 					theme::current().panel_dim
 				);
@@ -76,7 +76,7 @@ macro void @draw_diagnostics(s)
 					s.font,
 					semantics.zstr_tcopy(),
 					{ content.x + (float)ui::px(10), content.y + (float)ui::px(114) },
-					(float)ui::tpx(14),
+					ui::type_label(),
 					0.0f,
 					theme::current().panel_dim
 				);

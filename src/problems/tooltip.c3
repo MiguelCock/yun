@@ -69,8 +69,7 @@ fn void draw_tooltip(String message, RLVector2 screen_pos, RLFont font)
 	@pool()
 	{
 		float s      = ui::scale();
-		float ts     = ui::text_scale();
-		float line_h = 18.0f * ts;
+		float line_h = ui::type_heading();
 		List{String} lines;
 		lines.init(tmem);
 		wrap_text(tmem, font, 420.0f * s, message, &lines);

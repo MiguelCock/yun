@@ -55,7 +55,7 @@ fn ButtonStyle button_style()
 		.border = t.control_border,
 		.border_enabled = geometry.control_border,
 		.radius = row_radius(),
-		.padding_x = pxf((float)CONTROL_PAD_X),
+		.padding_x = control_insets().left,
 	};
 }
 

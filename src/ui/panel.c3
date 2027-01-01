@@ -10,7 +10,6 @@ enum PanelElevation : int
 {
 	LOW,
 	MEDIUM,
-	HIGH,
 }
 
 struct PanelElevationStyle
@@ -19,6 +18,16 @@ struct PanelElevationStyle
 	float dy;
 	float spread;
 	int min_alpha;
+}
+
+struct PanelShadowLayer
+{
+	Rect rect;
+	Rect right;
+	Rect bottom;
+	RLColor color;
+	float radius;
+	bool flat;
 }
 
 const int ELEVATION_MIN_ALPHA = 50;
@@ -54,13 +63,6 @@ fn PanelElevationStyle panel_elevation_style(PanelElevation level)
 				.dx = pxf(1.5f),
 				.dy = pxf(2.5f),
 				.spread = pxf(3.0f),
-				.min_alpha = ELEVATION_MIN_ALPHA,
-			};
-		case PanelElevation.HIGH:
-			return {
-				.dx = pxf(2.0f),
-				.dy = pxf(4.0f),
-				.spread = pxf(4.0f),
 				.min_alpha = ELEVATION_MIN_ALPHA,
 			};
 	}
@@ -119,14 +121,50 @@ fn PanelStyle tooltip_style()
 	return style;
 }
 
-fn void panel_shadow_styled(Rect r, float radius, RLColor shadow, PanelElevation level = PanelElevation.LOW)
+fn PanelShadowLayer panel_shadow_layer(
+	Rect r,
+	float radius,
+	RLColor shadow,
+	PanelElevation level = PanelElevation.LOW,
+	int layer = 1
+)
 {
 	PanelElevationStyle elevation = panel_elevation_style(level);
-	int alpha                     = (int)shadow[3] & 0xFF;
-	if (alpha < elevation.min_alpha) alpha = elevation.min_alpha;
+	int base_alpha                = (int)shadow[3] & 0xFF;
+	if (base_alpha < elevation.min_alpha) base_alpha = elevation.min_alpha;
+	if (base_alpha > 255) base_alpha = 255;
+	float expand = elevation.spread * (float)(layer - 1) * 0.5f;
+	float scale  = layer == 1 ? 0.62f : (layer == 2 ? 0.38f : 0.24f);
+	int alpha    = (int)((float)base_alpha * scale);
 	if (alpha > 255) alpha = 255;
-	shadow[3] = (char)alpha;
-	style::soft_shadow(r, radius, radius, elevation.dx, elevation.dy, elevation.spread, shadow);
+	PanelShadowLayer out = {
+		.rect = style::shadow_layer_rect(r, elevation.dx, elevation.dy, expand),
+		.right = style::shadow_right_strip(r, elevation.dx, elevation.dy, expand),
+		.bottom = style::shadow_bottom_strip(r, elevation.dx, elevation.dy, expand),
+		.color = shadow,
+		.radius = radius + expand,
+		.flat = radius <= 0.0f || radius <= style::SHADOW_FLAT_RADIUS_PX,
+	};
+	out.color[3] = (char)alpha;
+	return out;
+}
+
+fn void panel_shadow_styled(Rect r, float radius, RLColor shadow, PanelElevation level = PanelElevation.LOW)
+{
+	if (!rl::is_window_ready()) return;
+	for (int layer = 3; layer >= 1; layer--)
+	{
+		PanelShadowLayer out = panel_shadow_layer(r, radius, shadow, level, layer);
+		if (out.flat)
+		{
+			rl::draw_rectangle_rec(out.right, out.color);
+			rl::draw_rectangle_rec(out.bottom, out.color);
+		}
+		else
+		{
+			rounded_rect(out.rect, out.radius, out.color);
+		}
+	}
 }
 
 fn void docked_arc_border(

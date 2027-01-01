@@ -32,8 +32,8 @@ fn TextFieldStyle text_field_style()
 		.caret = theme::ensure_contrast(t.panel_caret, t.control_bg, 4.5f),
 		.border_enabled = geometry.field_border,
 		.radius = row_radius(),
-		.padding_x = pxf((float)CONTROL_PAD_X),
-		.padding_y = pxf((float)CONTROL_PAD_Y),
+		.padding_x = control_insets().left,
+		.padding_y = control_insets().top,
 	};
 }
 

@@ -91,14 +91,33 @@ fn void test_visual_system_focus_ring_and_elevation_tokens()
 	assert(tip.elevation == PanelElevation.LOW && !tip.shadow_enabled);
 	PanelElevationStyle low    = panel_elevation_style(PanelElevation.LOW);
 	PanelElevationStyle medium = panel_elevation_style(PanelElevation.MEDIUM);
-	PanelElevationStyle high   = panel_elevation_style(PanelElevation.HIGH);
 	assert(low.dx > 0.0f && low.dy > 0.0f && low.spread > 0.0f);
-	assert(low.dy >= low.dx && medium.dy > low.dy && high.dy > medium.dy);
-	assert(medium.spread > low.spread && high.spread > medium.spread);
+	assert(low.dy >= low.dx && medium.dy > low.dy && medium.dx > low.dx);
+	assert(medium.spread > low.spread);
 	assert(low.min_alpha == ELEVATION_MIN_ALPHA && medium.min_alpha == ELEVATION_MIN_ALPHA);
-	Rect layer = style::shadow_layer_rect(r, low.dx, low.dy, low.spread);
-	assert(layer.x >= r.x && layer.y >= r.y);
-	assert(layer.width == r.width + low.spread && layer.height == r.height + low.spread);
+	RLColor shadow                = { 20, 24, 30, 0 };
+	RLColor expected_panel_shadow = theme::current().shadow;
+	for (int layer = 1; layer <= 3; layer++)
+	{
+		PanelShadowLayer low_layer = panel_shadow_layer(r, 0.0f, shadow, PanelElevation.LOW, layer);
+		assert(low_layer.flat);
+		float expand = low.spread * (float)(layer - 1) * 0.5f;
+		assert(low_layer.rect.x == r.x + low.dx && low_layer.rect.y == r.y + low.dy);
+		assert(low_layer.rect.width == r.width + expand && low_layer.rect.height == r.height + expand);
+		assert(low_layer.right.x == r.x + r.width && low_layer.right.y == r.y + low.dy);
+		assert(low_layer.bottom.x == r.x + low.dx && low_layer.bottom.y == r.y + r.height);
+		assert(low_layer.right.x >= r.x + r.width && low_layer.bottom.y >= r.y + r.height);
+		float scale = layer == 1 ? 0.62f : (layer == 2 ? 0.38f : 0.24f);
+		assert(((int)low_layer.color[3] & 0xFF) == (int)((float)ELEVATION_MIN_ALPHA * scale));
+		PanelShadowLayer medium_layer = panel_shadow_layer(r, 0.0f, shadow, PanelElevation.MEDIUM, layer);
+		assert(medium_layer.rect.x > low_layer.rect.x && medium_layer.rect.y > low_layer.rect.y);
+		assert(medium_layer.rect.width > low_layer.rect.width || layer == 1);
+	}
+	PanelShadowLayer rounded = panel_shadow_layer(r, 12.0f, shadow, PanelElevation.LOW, 2);
+	assert(!rounded.flat && rounded.radius == 12.0f + low.spread * 0.5f);
+	PanelShadowLayer floor = panel_shadow_layer(r, 0.0f, expected_panel_shadow, PanelElevation.LOW, 1);
+	assert(((int)floor.color[3] & 0xFF) >= (int)((float)ELEVATION_MIN_ALPHA * 0.62f));
+	panel_shadow_styled(r, 0.0f, shadow, PanelElevation.LOW);
 }
 
 fn void test_visual_system_component_metrics_and_radii()

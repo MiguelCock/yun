@@ -1,11 +1,14 @@
 module yun @test;
 
+import raylib6::rl;
 import std::io::path;
 import yun::canvas;
 import yun::card;
 import yun::editor;
 import yun::project;
 import yun::test_support;
+import yun::theme;
+import yun::ui;
 
 fn void test_explorer_rows_collapse_navigation_and_activation()
 {
@@ -158,4 +161,38 @@ fn void test_explorer_rows_refresh_after_folder_and_card_changes()
 		assert(explorer.rows.len() == 2);
 		assert(explorer.rows[0].kind == ExplorerRowKind.FOLDER && explorer.rows[1].kind == ExplorerRowKind.FILE);
 	};
+}
+fn void test_explorer_row_styling_active_canvas_without_row_selection()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	String[2] themes = { "yun_dark", "yun_light" };
+	for (usz ti = 0; ti < themes.len; ti++)
+	{
+		assert(theme::set_by_name(themes[ti]));
+		Theme* t                      = theme::current();
+		ui::ListRowStyle row_style    = ui::list_row_style();
+		ui::ControlState normal       = explorer_row_state(false, false, false);
+		ui::ControlState selected     = explorer_row_state(true, false, false);
+		ui::ControlState canvas       = explorer_row_state(false, false, true);
+		ui::ControlState hovered      = explorer_row_state(false, true, false);
+		ui::ControlState active_hover = explorer_row_state(false, true, true);
+		assert(normal == ui::ControlState.NORMAL);
+		assert(selected == ui::ControlState.SELECTED);
+		assert(canvas == ui::ControlState.SELECTED);
+		assert(active_hover == ui::ControlState.SELECTED);
+		assert(hovered == ui::ControlState.HOVER);
+		assert(test_support::color_same_rgba(explorer_row_fill(canvas, row_style), row_style.selected));
+		assert(test_support::color_same_rgba(explorer_row_fill(hovered, row_style), row_style.hover));
+		RLColor canvas_text = explorer_row_text_color(canvas, row_style);
+		RLColor normal_text = explorer_row_text_color(normal, row_style);
+		assert(test_support::color_same_rgba(canvas_text, row_style.text_selected));
+		assert(test_support::color_same_rgba(normal_text, row_style.text));
+		assert(theme::contrast(canvas_text, row_style.selected) >= 4.5f);
+		assert(test_support::color_same_rgba(explorer_row_icon_color(canvas, row_style, t), canvas_text));
+		assert(test_support::color_same_rgba(explorer_row_icon_color(normal, row_style, t), t.icon_tint));
+		assert(test_support::color_same_rgba(explorer_row_icon_color(hovered, row_style, t), row_style.text));
+	}
 }

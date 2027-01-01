@@ -47,7 +47,7 @@ fn ListRowStyle list_row_style()
 		.loading_text = theme::ensure_contrast(t.panel_dim, t.control_bg, 3.2f),
 		.meta = t.panel_dim,
 		.radius = row_radius(),
-		.padding_x = pxf((float)ROW_PAD_X),
+		.padding_x = row_insets().left,
 		.gap = pxf((float)ROW_GAP),
 	};
 }

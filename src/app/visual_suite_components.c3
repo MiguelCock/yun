@@ -14,7 +14,7 @@ fn Rect visual_suite_component_panel_rect()
 
 fn void component_showcase_label(RLFont font, float x, float y, String label)
 {
-	ui::text_draw(font, label, x, y, (float)ui::tpx(12), theme::current().panel_header);
+	ui::text_draw(font, label, x, y, ui::type_small(), theme::current().panel_header);
 }
 
 fn void component_showcase_button_grid(RLFont font, float x, float y, float total_width)
@@ -59,7 +59,7 @@ fn void component_showcase_button_grid(RLFont font, float x, float y, float tota
 			.width = width,
 			.height = (float)ui::px(24),
 		};
-		ui::button_draw(font, r, labels[i], (float)ui::tpx(10), states[i], style, focused[i]);
+		ui::button_draw(font, r, labels[i], ui::type_micro(), states[i], style, focused[i]);
 	}
 }
 
@@ -105,7 +105,7 @@ fn void component_showcase_chip_grid(RLFont font, float x, float y, float total_
 			.width = width,
 			.height = (float)ui::px(22),
 		};
-		ui::chip_draw(font, r, labels[i], (float)ui::tpx(10), states[i], style, focused[i]);
+		ui::chip_draw(font, r, labels[i], ui::type_micro(), states[i], style, focused[i]);
 	}
 }
 
@@ -149,7 +149,7 @@ fn void component_showcase_list_rows(RLFont font, float x, float y, float total_
 			.width = width,
 			.height = height,
 		};
-		ui::list_row_draw(font, r, labels[i], meta[i], (float)ui::tpx(10), states[i], style, focused[i]);
+		ui::list_row_draw(font, r, labels[i], meta[i], ui::type_micro(), states[i], style, focused[i]);
 	}
 }
 
@@ -170,7 +170,7 @@ fn void component_showcase_text_fields(RLFont font, float x, float y, float tota
 		font,
 		{ .x = x, .y = y, .width = width, .height = height },
 		active,
-		(float)ui::tpx(11),
+		ui::type_caption(),
 		ui::ControlState.FOCUSED,
 		style
 	);
@@ -182,7 +182,7 @@ fn void component_showcase_text_fields(RLFont font, float x, float y, float tota
 		font,
 		{ .x = x + width + gap, .y = y, .width = width, .height = height },
 		disabled,
-		(float)ui::tpx(11),
+		ui::type_caption(),
 		ui::ControlState.DISABLED,
 		style
 	);
@@ -229,7 +229,7 @@ fn void component_showcase_menu(RLFont font, Rect panel)
 			label_pos,
 			row.width - (float)ui::px(20),
 			labels[i],
-			(float)ui::tpx(10),
+			ui::type_micro(),
 			states[i],
 			style,
 			focused[i]
@@ -262,7 +262,7 @@ fn void component_showcase_chooser(RLFont font, Rect panel)
 		@pool()
 		{
 			String label = string::format(tmem, "Chooser item %d", (long)index);
-			ui::list_row_draw(font, row, label, "", (float)ui::tpx(10), state, style);
+			ui::list_row_draw(font, row, label, "", ui::type_micro(), state, style);
 		};
 	}
 	Rect track = {
@@ -327,7 +327,7 @@ fn void component_showcase_scroll_clip(RLFont font, Rect area)
 		@pool()
 		{
 			String label = string::format(tmem, "Scrolled row %d", (long)i);
-			ui::list_row_draw(font, row, label, "", (float)ui::tpx(10), state, style);
+			ui::list_row_draw(font, row, label, "", ui::type_micro(), state, style);
 		};
 	}
 	ui::clip_draw_pop();
@@ -350,14 +350,7 @@ fn void visual_suite_component_states_draw(RLFont font)
 	Rect header = ui::panel_header_rect(panel, 34.0f);
 	ui::panel_header_surface(header, ui::modal_style());
 	ui::separator_h({ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f });
-	ui::text_draw(
-		font,
-		"Shared components (#677)",
-		header.x + 12.0f,
-		header.y + 9.0f,
-		(float)ui::tpx(13),
-		t.header_text
-	);
+	ui::text_draw(font, "Shared components (#677)", header.x + 12.0f, header.y + 9.0f, ui::type_body(), t.header_text);
 
 	float left_x  = panel.x + 20.0f;
 	float left_w  = 470.0f;
@@ -412,7 +405,7 @@ fn void visual_suite_component_states_draw(RLFont font)
 		.width = 80.0f,
 		.height = 22.0f,
 	};
-	ui::button_draw(font, anchor, "Hover me", (float)ui::tpx(10), ui::ControlState.HOVER, ui::button_style());
+	ui::button_draw(font, anchor, "Hover me", ui::type_micro(), ui::ControlState.HOVER, ui::button_style());
 	RLVector2 tip_anchor = { anchor.x + 20.0f, anchor.y + 18.0f };
 	Rect tip = ui::tooltip_rect_for_anchor(
 		tip_anchor,
@@ -422,7 +415,7 @@ fn void visual_suite_component_states_draw(RLFont font)
 		panel.y + panel.height - 8.0f
 	);
 	ui::panel_draw(tip, ui::tooltip_style());
-	ui::text_draw(font, "Tooltip", tip.x + 7.0f, tip.y + 7.0f, (float)ui::tpx(10), t.tooltip_text);
+	ui::text_draw(font, "Tooltip", tip.x + 7.0f, tip.y + 7.0f, ui::type_micro(), t.tooltip_text);
 	Rect tip_chip = {
 		.x = tip.x + tip.width - 54.0f,
 		.y = tip.y + 5.0f,
@@ -434,7 +427,7 @@ fn void visual_suite_component_states_draw(RLFont font)
 		ui::row_radius(),
 		ui::surface_overlay_fill(t.tooltip_shortcut_bg, ui::SURFACE_TOOLTIP_CHIP_ALPHA, skin::SurfaceId.PANEL)
 	);
-	ui::text_draw(font, "Ctrl+K", tip_chip.x + 5.0f, tip_chip.y + 4.0f, (float)ui::tpx(9), t.tooltip_shortcut_text);
+	ui::text_draw(font, "Ctrl+K", tip_chip.x + 5.0f, tip_chip.y + 4.0f, ui::type_micro(), t.tooltip_shortcut_text);
 
 	right_y = menu_panel.y + menu_panel.height + 16.0f;
 	component_showcase_label(font, right_x, right_y, "Empty, loading, error views");

@@ -74,7 +74,7 @@ fn void panel_header_draw(RLFont font, Rect header, String title, float text_siz
 		{ .x = header.x, .y = header.y + header.height - sep_h, .width = header.width, .height = sep_h },
 		separator
 	);
-	float pad = pxf((float)HEADER_PAD_X);
+	float pad = panel_insets().left;
 	@pool()
 	{
 		String shown = elide_text(font, title, text_size, header.width - pad * 2.0f);
@@ -166,7 +166,7 @@ fn void footer_draw(RLFont font, Rect footer, String hint, float text_size)
 		separator
 	);
 	if (hint.len == 0) return;
-	float pad = pxf((float)HEADER_PAD_X);
+	float pad = panel_insets().left;
 	@pool()
 	{
 		String shown = elide_text(font, hint, text_size, footer.width - pad * 2.0f);

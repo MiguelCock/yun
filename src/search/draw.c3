@@ -5,6 +5,22 @@ import std::math::geometry;
 import yun::theme;
 import yun::ui;
 
+fn ui::ControlState search_row_state(bool selected, bool hovered, bool pressed)
+{
+	return ui::control_state_from(
+		{
+			.hovered = hovered && !selected,
+			.pressed = pressed && hovered && !selected,
+			.selected = selected,
+		}
+	);
+}
+
+fn RLColor search_row_text_color(ui::ControlState state, ui::ListRowStyle style)
+{
+	return ui::list_row_text_color(state, style);
+}
+
 fn void Search.draw(&self, RLFont font)
 {
 	if (!self.open) return;
@@ -140,14 +156,8 @@ fn void Search.draw(&self, RLFont font)
 			SearchMatch* match = &self.groups[g].matches[m];
 			if (ordinal >= self.scroll)
 			{
-				bool row_hovered = ui::interaction_is_hovered(self.row_widget(flat));
-				ui::ControlState row_state = ui::control_state_from(
-					{
-						.hovered = row_hovered && flat != self.selected,
-						.pressed = row_hovered && flat != self.selected && mouse_down,
-						.selected = flat == self.selected,
-					}
-				);
+				bool row_hovered           = ui::interaction_is_hovered(self.row_widget(flat));
+				ui::ControlState row_state = search_row_state(flat == self.selected, row_hovered, mouse_down);
 				Rect row_rect = {
 					.x = panel.x + 2.0f,
 					.y = y,
@@ -171,7 +181,7 @@ fn void Search.draw(&self, RLFont font)
 						panel.x + pad + ui::pxf((float)ui::SPACE_12),
 						ui::text_center_y(row_rect, ui::type_body()),
 						ui::type_body(),
-						ui::list_row_text_color(row_state, row_style)
+						search_row_text_color(row_state, row_style)
 					);
 				};
 				y += row_h;
