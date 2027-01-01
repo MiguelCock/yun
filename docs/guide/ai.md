@@ -213,15 +213,20 @@ triple-click a line; the selected range stays highlighted while scrolling
 and is available through the transcript menu's **Copy selection** action.
 Click once in the transcript and use `Shift+Left/Right/Up/Down/Home/End` or
 `Ctrl+A` to extend/select with the keyboard, then `Ctrl+C` to copy sanitized
-plain text. A plain click on a collapsed activity summary still toggles it
-instead of selecting. Selection clears on session switch, transcript content
-or layout changes, clicking the prompt, or pressing `Esc` (the first `Esc` clears
-selection while keeping panel focus).
+plain text. `Up`/`Down` without `Shift` collapse a selection to its start/end
+(or leave it unchanged at the first/last line). A plain click on a collapsed
+activity summary still toggles it instead of selecting, and plain transcript
+clicks do not keep keyboard selection focus. Menus, choosers, slash
+suggestions, selectors, and session rename fields receive clicks before
+transcript selection; clicking chrome, the prompt, typing, or pressing `Esc`
+returns keyboard focus to the prompt. Selection clears on session switch,
+transcript content or layout changes, clicking the prompt, or pressing `Esc`
+(the first `Esc` clears selection while keeping panel focus).
 
 Menus and popups are modal while open (click outside or Esc closes them without
 affecting unrelated panel state); closing/hiding the panel clears them. Clipboard
-operations use the system clipboard when a window is available and a bounded
-in-panel fallback for deterministic headless/test behavior.
+operations use the system clipboard when a window is available and the shared
+bounded clipboard fallback in headless/test runs.
 
 ## Sessions, threads, and selectors
 

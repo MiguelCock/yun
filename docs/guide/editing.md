@@ -88,6 +88,14 @@ Markdown cards can switch between source and a rendered preview with
 supports headings, lists, tables, fenced code, blockquotes, links, and inline
 emphasis.
 
+Preview text is selectable and copyable: drag over rendered text, double-click a
+word, triple-click a line, Shift-click or use Shift+arrows/Home/End to extend,
+`Ctrl+A` to select all, and `Ctrl+C` to copy sanitized plain text (with spaces
+and list/code indentation reconstructed). `Esc` clears a preview selection.
+Clicking without dragging returns to the source editor at the clicked block
+after the double-click interval, so double/triple-click selection and drag
+selection can begin in the preview; the wheel scrolls the preview independently.
+
 ## AI inline completion
 
 Enable AI (`ai.enabled`) and inline completion (`ai.inline_completion`) in

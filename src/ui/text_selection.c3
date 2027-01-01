@@ -363,14 +363,12 @@ fn bool text_codepoint_control(int cp)
 }
 
 <*
- Strips ANSI escapes, control/bidi characters, and invalid UTF-8 while normalizing newlines and tabs for plain-text
- display and copy. Returns an allocator-owned copy, or "" for empty input.
+ Appends plain text with ANSI escapes, control/bidi characters, and invalid UTF-8 stripped while normalizing
+ newlines and tabs for display and copy.
 *>
-fn String text_plain_sanitize(Allocator allocator, String text)
+fn void text_plain_sanitize_append(DString* out, String text)
 {
-	if (text.len == 0) return "";
-	DString out;
-	out.init(allocator, (sz)text.len);
+	if (text.len == 0) return;
 	usz i = 0;
 	while (i < text.len)
 	{
@@ -415,6 +413,18 @@ fn String text_plain_sanitize(Allocator allocator, String text)
 		if (text_codepoint_hidden(cp)) continue;
 		out.append_bytes(text[start:i - start]);
 	}
+}
+
+<*
+ Strips ANSI escapes, control/bidi characters, and invalid UTF-8 while normalizing newlines and tabs for plain-text
+ display and copy. Returns an allocator-owned copy, or "" for empty input.
+*>
+fn String text_plain_sanitize(Allocator allocator, String text)
+{
+	if (text.len == 0) return "";
+	DString out;
+	out.init(allocator, (sz)text.len);
+	text_plain_sanitize_append(&out, text);
 	if (out.len() == 0)
 	{
 		out.free();

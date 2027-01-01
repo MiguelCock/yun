@@ -225,11 +225,7 @@ fn bool selectable_text_copy_to_clipboard(SelectableTextLayout* layout, Selectab
 	@pool()
 	{
 		String text = selectable_text_copy_selection(layout, state, tmem);
-		if (text.len > 0)
-		{
-			clipboard_copy_text(text);
-			copied = true;
-		}
+		if (text.len > 0) copied = clipboard_copy_text(text);
 	};
 	return copied;
 }

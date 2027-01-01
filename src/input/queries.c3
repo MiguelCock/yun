@@ -132,3 +132,21 @@ fn bool window_focused()
 	if (g_virtual_active) return true;
 	return rl::is_window_focused();
 }
+
+fn bool any_key_pressed()
+{
+	if (g_virtual_active)
+	{
+		if (g_virtual_text_cursor < g_virtual_frame.text_count) return true;
+		for (int i = 1; i < INPUT_KEY_COUNT; i++)
+		{
+			if (g_virtual_frame.keys_pressed[i]) return true;
+		}
+		return false;
+	}
+	for (int i = 1; i < INPUT_KEY_COUNT; i++)
+	{
+		if (rl::is_key_pressed((rl::RLKeyboardKey)i)) return true;
+	}
+	return false;
+}

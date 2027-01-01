@@ -34,6 +34,15 @@ fn ui::SelectableTextRun[] single_run(ui::SelectableTextRun* run, String text, u
 	return run[0:1];
 }
 
+fn void build_text_layout(ui::SelectableTextLayout* layout, String text, float max_width = 100000.0f, bool wrap = true)
+{
+	ui::selectable_text_layout_init(layout, tmem, fixed_metrics(), max_width, 10.0f, 1.25f, 0.0f, wrap);
+	ui::SelectableTextRun[1] runs = {
+		{ .text = text, .style = test_style(10.0f) },
+	};
+	ui::selectable_text_layout_build_runs(layout, runs[0:1]);
+}
+
 fn ui::InteractionInput pointer_frame(
 	Vec2 pointer,
 	bool down,

@@ -61,7 +61,6 @@ struct SelectableTextLayout
 	float min_line_height;
 	float height;
 	bool wrap;
-	bool sanitize;
 }
 
 fn void selectable_text_layout_init(
@@ -72,8 +71,7 @@ fn void selectable_text_layout_init(
 	float default_size = 13.0f,
 	float line_height_factor = 1.25f,
 	float min_line_height = 0.0f,
-	bool wrap = true,
-	bool sanitize = true
+	bool wrap = true
 )
 {
 	*layout = { };
@@ -85,7 +83,6 @@ fn void selectable_text_layout_init(
 	layout.min_line_height = min_line_height;
 	layout.height = 0.0f;
 	layout.wrap = wrap;
-	layout.sanitize = sanitize;
 	layout.buffer.init(allocator, 64);
 	layout.segments.init(allocator);
 	layout.lines.init(allocator);
@@ -128,12 +125,12 @@ fn float selectable_text_layout_line_height(SelectableTextLayout* layout, float 
 	return h;
 }
 
-fn void selectable_text_layout_add_line(
+fn void selectable_text_layout_add_line_at(
 	SelectableTextLayout* layout,
 	float x_offset,
+	float y,
 	float height,
-	SelectableTextRun[] runs,
-	bool sanitize = true
+	SelectableTextRun[] runs
 )
 {
 	if (layout.lines.len() > 0) layout.buffer.append_char('\n');
@@ -144,17 +141,18 @@ fn void selectable_text_layout_add_line(
 	{
 		SelectableTextRun run = runs[i];
 		if (run.text.len == 0) continue;
-		String safe = sanitize ? text_plain_sanitize(layout.allocator, run.text) : run.text;
-		if (safe.len == 0) continue;
 		SelectableTextStyle style = run.style;
 		if (style.size <= 0.0f) style.size = layout.default_size;
 		usz start = (usz)layout.buffer.len();
-		layout.buffer.append_bytes(safe);
-		float width = selectable_text_layout_measure(layout, safe, style.size, style.bold);
+		text_plain_sanitize_append(&layout.buffer, run.text);
+		usz len = (usz)layout.buffer.len() - start;
+		if (len == 0) continue;
+		String clean = layout.buffer.str_view()[start:len];
+		float width  = selectable_text_layout_measure(layout, clean, style.size, style.bold);
 		layout.segments.push(
 			{
 				.start = start,
-				.len = safe.len,
+				.len = len,
 				.style = style,
 				.x = cx,
 				.width = width,
@@ -162,7 +160,6 @@ fn void selectable_text_layout_add_line(
 		);
 		cx += width;
 		if (style.size > max_size) max_size = style.size;
-		if (sanitize) safe.free(layout.allocator);
 	}
 	if (height <= 0.0f) height = selectable_text_layout_line_height(layout, max_size);
 	SelectableTextLine line = {
@@ -171,6 +168,7 @@ fn void selectable_text_layout_add_line(
 		.x_offset = x_offset,
 		.width = cx - x_offset,
 		.height = height,
+		.y = y,
 	};
 	if (line.segment_count > 0)
 	{
@@ -184,9 +182,18 @@ fn void selectable_text_layout_add_line(
 		line.start = (usz)layout.buffer.len();
 		line.end = line.start;
 	}
-	line.y = layout.height;
-	layout.height += height;
+	if (y + height > layout.height) layout.height = y + height;
 	layout.lines.push(line);
+}
+
+fn void selectable_text_layout_add_line(
+	SelectableTextLayout* layout,
+	float x_offset,
+	float height,
+	SelectableTextRun[] runs
+)
+{
+	selectable_text_layout_add_line_at(layout, x_offset, layout.height, height, runs);
 }
 
 fn String selectable_text_layout_text(SelectableTextLayout* layout)

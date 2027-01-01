@@ -84,9 +84,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			panel.prompt_drag = false;
 		}
 	}
-	if (!panel.show_diff && (panel.transcript_selecting || ui::interaction_pointer_pressed(
-		rl::RLMouseButton.LEFT
-	) || ui::interaction_pointer_released(rl::RLMouseButton.LEFT)))
+	if (panel.transcript_selecting)
 	{
 		ui::SelectableTextPointerResult sel = ai_panel_transcript_pointer_update(app, &layout, font, now);
 		if (sel.handled)
@@ -119,6 +117,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		}
 		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT) && panel.focused)
 		{
+			panel.transcript_text_focused = false;
 			panel.leave_focus();
 			return false;
 		}
@@ -156,6 +155,31 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return true;
 	}
 	if (ai_panel_handle_slash_mouse(app, &layout, mouse, now)) return true;
+	if (input::mouse_button_pressed(
+		rl::RLMouseButton.LEFT
+	) && !panel.show_diff && ui::pointer_in(ai_panel_transcript_inner(&layout), mouse))
+	{
+		int slash_count = 0;
+		usz slash_start = 0;
+		usz slash_end   = 0;
+		if (ai_panel_slash_visible(
+			app,
+			panel,
+			panel.active_session(),
+			panel.prompt,
+			panel.caret,
+			&slash_count,
+			&slash_start,
+			&slash_end
+		))
+		{
+			panel.slash_dismissed = true;
+			panel.slash_dismissed_start = slash_start;
+			panel.slash_selected = 0;
+			panel.slash_scroll = 0;
+			return true;
+		}
+	}
 	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
@@ -171,6 +195,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		handled = true;
 	}
 	if (!input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return handled;
+	panel.transcript_text_focused = false;
 	ai::AiPanelSession* session = panel.active_session();
 	if (ui::pointer_in(layout.close_button, mouse))
 	{
@@ -314,6 +339,18 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return true;
 	}
 	if (!enabled) return true;
+	if (!panel.show_diff)
+	{
+		ui::SelectableTextPointerResult sel = ai_panel_transcript_pointer_update(app, &layout, font, now);
+		if (sel.handled)
+		{
+			if (sel.clicked && inside_panel)
+			{
+				(void)ai_panel_toggle_entry_at(app, &layout, font, mouse);
+			}
+			return true;
+		}
+	}
 	if (!panel.show_diff && ai_panel_toggle_entry_at(app, &layout, font, mouse)) return true;
 	if (ui::pointer_in(layout.send_button, mouse))
 	{

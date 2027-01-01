@@ -39,7 +39,6 @@ fn void ai_panel_transcript_layout_build(ui::SelectableTextLayout* out, AiRichBu
 		b.base_size,
 		AI_RICH_LINE_FACTOR,
 		0.0f,
-		false,
 		false
 	);
 	List{ui::SelectableTextRun} runs;
@@ -64,7 +63,7 @@ fn void ai_panel_transcript_layout_build(ui::SelectableTextLayout* out, AiRichBu
 			};
 			runs.push({ .text = sp.text, .style = style });
 		}
-		ui::selectable_text_layout_add_line(out, line.x_offset, line.height, runs.array_view(), false);
+		ui::selectable_text_layout_add_line(out, line.x_offset, line.height, runs.array_view());
 	}
 }
 
@@ -214,7 +213,7 @@ fn ui::SelectableTextPointerResult ai_panel_transcript_pointer_update(
 	if (result.handled)
 	{
 		ai_panel_transcript_store_state(panel, &state);
-		panel.transcript_text_focused = true;
+		panel.transcript_text_focused = state.dragging || panel.transcript_has_selection;
 		panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
 	}
 	ui::selectable_text_layout_destroy(&text_layout);
@@ -226,6 +225,11 @@ fn bool ai_panel_transcript_handle_keyboard(App* app)
 {
 	if (!app || !app.ai_panel) return false;
 	ai::AiPanel* panel = app.ai_panel;
+	if (!app.ai || !app.ai.enabled())
+	{
+		panel.transcript_text_focused = false;
+		return false;
+	}
 	if (!panel.transcript_text_focused) return false;
 	ai::AiPanelSession* session = panel.active_session();
 	if (!session) return false;
@@ -242,6 +246,12 @@ fn bool ai_panel_transcript_handle_keyboard(App* app)
 		return false;
 	}
 	ai_panel_transcript_sync_selection(panel, &builder);
+	if (!panel.transcript_text_focused)
+	{
+		ui::selectable_text_layout_destroy(&text_layout);
+		ai_rich_free(&builder);
+		return false;
+	}
 	ui::SelectableTextState state      = ai_panel_transcript_state_from_panel(panel);
 	ui::SelectableTextKeyResult result = ui::selectable_text_handle_keyboard(&state, &text_layout, true, true);
 	if (!result.handled)
@@ -256,7 +266,7 @@ fn bool ai_panel_transcript_handle_keyboard(App* app)
 		if (text.len > 0) ai_panel_clipboard_store(panel, text);
 	}
 	ai_panel_transcript_store_state(panel, &state);
-	panel.transcript_text_focused = true;
+	panel.transcript_text_focused = panel.transcript_has_selection;
 	panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
 	ui::selectable_text_layout_destroy(&text_layout);
 	ai_rich_free(&builder);
@@ -327,30 +337,24 @@ fn bool ai_panel_transcript_select_phrase(App* app, String phrase)
 	AiRichBuilder builder;
 	ui::SelectableTextLayout text_layout;
 	ai_panel_transcript_build_layout(&builder, &text_layout, app, &layout, font, session);
-	for (sz li = 0; li < builder.lines.len() && li < text_layout.lines.len(); li++)
+	String plain_text = ui::selectable_text_layout_text(&text_layout);
+	for (sz li = 0; li < text_layout.lines.len(); li++)
 	{
-		AiRichLine line                  = builder.lines.get(li);
 		ui::SelectableTextLine text_line = text_layout.lines.get(li);
-		usz span_offset                  = 0;
-		for (usz si = 0; si < line.span_count; si++)
+		if (text_line.start > text_line.end || text_line.end > plain_text.len) continue;
+		String line_text = plain_text[text_line.start:text_line.end - text_line.start];
+		int found        = ai_panel_find_substring(line_text, phrase);
+		if (found >= 0)
 		{
-			usz index = line.first_span + si;
-			if (index >= (usz)builder.spans.len()) break;
-			AiRichSpan sp = builder.spans.get((sz)index);
-			int found     = ai_panel_find_substring(sp.text, phrase);
-			if (found >= 0)
-			{
-				panel.clear_transcript_selection();
-				panel.transcript_has_selection = true;
-				panel.transcript_text_focused = true;
-				panel.transcript_sel_anchor = text_line.start + span_offset + (usz)found;
-				panel.transcript_sel_focus = panel.transcript_sel_anchor + phrase.len;
-				panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
-				ui::selectable_text_layout_destroy(&text_layout);
-				ai_rich_free(&builder);
-				return true;
-			}
-			span_offset += sp.text.len;
+			panel.clear_transcript_selection();
+			panel.transcript_has_selection = true;
+			panel.transcript_text_focused = true;
+			panel.transcript_sel_anchor = text_line.start + (usz)found;
+			panel.transcript_sel_focus = panel.transcript_sel_anchor + phrase.len;
+			panel.transcript_selection_hash = ai_panel_transcript_signature(&builder);
+			ui::selectable_text_layout_destroy(&text_layout);
+			ai_rich_free(&builder);
+			return true;
 		}
 	}
 	ui::selectable_text_layout_destroy(&text_layout);

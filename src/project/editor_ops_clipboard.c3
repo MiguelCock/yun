@@ -5,19 +5,28 @@ import std::math;
 import yun::card;
 import yun::editor;
 import yun::lsp;
+import yun::markdown;
 import yun::text;
 
 fn bool Project.has_selection(&self)
 {
 	FileCard* card = self.focused_card();
-	if (!card || !card.buffer) return false;
+	if (!card) return false;
+	if (card.preview && card.view && markdown::view_selection_has(card.view)) return true;
+	if (!card.buffer) return false;
 	return editor::has_selection(card.selection_anchor, card.cursor);
 }
 
 fn void Project.select_all(&self)
 {
 	FileCard* card = self.focused_card();
-	if (!card || !card.buffer) return;
+	if (!card) return;
+	if (card.preview)
+	{
+		if (card.view) markdown::view_selection_select_all(card.view);
+		return;
+	}
+	if (!card.buffer) return;
 	card.selection_anchor = 0;
 	card.cursor = card.buffer.length();
 	usz line = card.buffer.line_of(card.cursor);
@@ -27,7 +36,12 @@ fn void Project.select_all(&self)
 fn String Project.copy_text(&self, Allocator allocator)
 {
 	FileCard* card = self.focused_card();
-	if (!card || !card.buffer) return "";
+	if (!card) return "";
+	if (card.preview && card.view && markdown::view_selection_has(card.view))
+	{
+		return markdown::view_selection_text(card.view, allocator);
+	}
+	if (!card.buffer) return "";
 	usz start = 0;
 	usz end   = 0;
 	editor::selection_range(card.selection_anchor, card.cursor, &start, &end);
@@ -73,6 +87,8 @@ fn bool Project.copy_selection(&self)
 	bool copied = false;
 	@pool()
 	{
+		FileCard* card = self.focused_card();
+		if (card && card.preview && !(card.view && markdown::view_selection_has(card.view))) return false;
 		String text = self.copy_text(tmem);
 		if (text.len > 0)
 		{

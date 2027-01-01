@@ -8,7 +8,9 @@ import yun::editor;
 import yun::input;
 import yun::keymap;
 import yun::lsp;
+import yun::markdown;
 import yun::text;
+import yun::ui;
 
 fn bool editor_command_is_move(commands::CommandId id)
 {
@@ -39,6 +41,42 @@ fn bool editor_keymap_pressed(keymap::Keymap* keymap, commands::CommandId id)
 	return keymap.pressed((int)id, commands::CTX_EDIT);
 }
 
+fn void Project.handle_preview_keyboard(&self, FileCard* card, keymap::Keymap* keymap)
+{
+	if (keymap.pressed((int)commands::CommandId.EXIT_EDITOR, commands::CTX_EDIT))
+	{
+		if (card && card.view && markdown::view_selection_has(card.view))
+		{
+			markdown::view_selection_clear(card.view);
+			return;
+		}
+		self.editor_exit();
+		return;
+	}
+	if (keymap.pressed((int)commands::CommandId.TOGGLE_PREVIEW, commands::CTX_EDIT))
+	{
+		if (self.focused >= 0) self.toggle_preview(self.focused);
+		return;
+	}
+	if (!card || !card.view) return;
+	ui::SelectableTextKeyResult result = markdown::view_selection_handle_keyboard(card.view);
+	if (result.handled)
+	{
+		if (result.copy) (void)self.copy_selection();
+		return;
+	}
+	if (keymap.pressed((int)commands::CommandId.COPY, commands::CTX_EDIT))
+	{
+		(void)self.copy_selection();
+		return;
+	}
+	if (keymap.pressed((int)commands::CommandId.SELECT_ALL, commands::CTX_EDIT))
+	{
+		markdown::view_selection_select_all(card.view);
+		return;
+	}
+}
+
 fn void Project.handle_keyboard(
 	&self,
 	keymap::Keymap* keymap,
@@ -54,6 +92,18 @@ fn void Project.handle_keyboard(
 	if (!card) return;
 
 	PieceTable* table = card.buffer;
+	if (card.preview && self.preview_click_index == self.focused && input::any_key_pressed())
+	{
+		self.finish_preview_click_pending(metrics);
+	}
+	if (card.preview)
+	{
+		self.handle_preview_keyboard(card, keymap);
+		while (input::char_pressed() != 0)
+		{
+		}
+		return;
+	}
 
 	if (completion::completion_is_open())
 	{

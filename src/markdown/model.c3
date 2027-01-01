@@ -134,6 +134,7 @@ struct View
 	float layout_font_size;
 	float layout_line_height;
 	bool dirty;
+	MdViewSelection selection;
 }
 
 fn bool is_markdown_path(String path)

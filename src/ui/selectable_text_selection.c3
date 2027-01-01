@@ -103,6 +103,37 @@ fn void selectable_text_state_move(
 	if (layout == null) return;
 	String text = layout.buffer.str_view();
 	usz focus   = text_utf8_align(text, state.selection.focus);
+	if (move == TextCaretMove.UP || move == TextCaretMove.DOWN)
+	{
+		sz line_index = selectable_text_line_for_offset(layout, focus);
+		if (line_index < 0) return;
+		sz target = line_index + (move == TextCaretMove.DOWN ? 1 : -1);
+		if (target < 0 || target >= layout.lines.len()) return;
+		if (!extend && text_selection_has(state.selection))
+		{
+			usz start = 0;
+			usz end   = 0;
+			text_selection_bounds(state.selection, &start, &end);
+			start = text_utf8_align(text, start);
+			end = text_utf8_align(text, end);
+			usz collapsed = move == TextCaretMove.DOWN ? end : start;
+			state.selection.anchor = collapsed;
+			state.selection.focus = collapsed;
+			state.has_preferred_x = false;
+			return;
+		}
+		if (!text_selection_has(state.selection)) state.selection.anchor = focus;
+		if (!state.has_preferred_x)
+		{
+			state.preferred_x = selectable_text_line_x_for_offset(layout, line_index, focus);
+			state.has_preferred_x = true;
+		}
+		usz next = selectable_text_line_offset_at_x(layout, target, state.preferred_x);
+		next = text_utf8_align(text, next);
+		state.selection.focus = next;
+		if (!extend) state.selection.anchor = next;
+		return;
+	}
 	if (!extend && text_selection_has(state.selection))
 	{
 		usz start = 0;
@@ -126,28 +157,8 @@ fn void selectable_text_state_move(
 			state.has_preferred_x = false;
 			return;
 		}
-		state.selection.anchor = start;
-		state.selection.focus = start;
-		focus = start;
 	}
 	if (!text_selection_has(state.selection)) state.selection.anchor = focus;
-	if (move == TextCaretMove.UP || move == TextCaretMove.DOWN)
-	{
-		sz line_index = selectable_text_line_for_offset(layout, focus);
-		if (line_index < 0) return;
-		if (!state.has_preferred_x)
-		{
-			state.preferred_x = selectable_text_line_x_for_offset(layout, line_index, focus);
-			state.has_preferred_x = true;
-		}
-		sz target = line_index + (move == TextCaretMove.DOWN ? 1 : -1);
-		if (target < 0 || target >= layout.lines.len()) return;
-		usz next = selectable_text_line_offset_at_x(layout, target, state.preferred_x);
-		next = text_utf8_align(text, next);
-		state.selection.focus = next;
-		if (!extend) state.selection.anchor = next;
-		return;
-	}
 	usz next = text_caret_move(text, focus, move);
 	state.selection.focus = next;
 	if (!extend) state.selection.anchor = next;

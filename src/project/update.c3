@@ -109,9 +109,12 @@ fn void Project.update(
 		}
 	}
 
+	self.update_preview_click_pending(rl::get_time(), metrics);
+
 	if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT) && !blocked && !fold_gutter_clicked)
 	{
 		completion::completion_close();
+		self.preview_click_index = -1;
 		int card_hit        = self.hit_test(world);
 		bool modifier_click = !self.editing && (shift_down() || ctrl_down());
 		if (card_hit >= 0 && modifier_click)
@@ -186,46 +189,7 @@ fn void Project.update(
 				editor::fold_sync_card(card, self.allocator);
 				if (card.preview)
 				{
-					if (card.buffer && card.view)
-					{
-						Rect area     = editor::inner_rect(card.rect, metrics);
-						float local_y = world[1] - area.y + card.preview_scroll;
-						usz offset    = markdown::view_block_offset_at(card.view, local_y);
-						if (offset > card.buffer.length()) offset = card.buffer.length();
-						card.preview = false;
-						card.cursor = offset;
-						card.selection_anchor = offset;
-						usz line = card.buffer.line_of(card.cursor);
-						card.preferred_column = editor::column_for_offset(card.buffer, line, card.cursor);
-						Rect text = editor::text_rect(
-							card.rect,
-							metrics,
-							card.buffer.line_count(),
-							self.editor_bottom_reserve(index, metrics, self.editing)
-						);
-						card.scroll = editor::scroll_to_reveal(
-							card.buffer,
-							metrics,
-							text.height,
-							card.cursor,
-							card.scroll,
-							card.folds
-						);
-						card.scroll_x = editor::scroll_x_to_reveal(
-							card.buffer,
-							metrics,
-							text.width,
-							card.cursor,
-							card.scroll_x,
-							lsp::lsp_inlay_hints_for((String)card.path)
-						);
-						if (card.history) card.history.break_coalescing();
-						self.last_input_time = rl::get_time();
-					}
-					else
-					{
-						card.preview = false;
-					}
+					self.preview_press(index, metrics, world, click_count, shift_down());
 				}
 				else if (card.buffer)
 				{
@@ -326,6 +290,8 @@ fn void Project.update(
 			}
 		}
 	}
+
+	self.update_preview_pointer(canvas, metrics, world);
 
 	if (self.selecting)
 	{

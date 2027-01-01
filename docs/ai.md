@@ -1102,7 +1102,19 @@ weight-aware cached UI fonts. Transcript text uses the shared selectable-text la
 primitive with drag, double-click word, triple-click line, Shift+click, and
 Shift+arrow/Home/End/Ctrl+A keyboard selection; `Ctrl+C`, the transcript
 `Copy selection` menu action, `Esc`, prompt clicks, session switches, and
-content/layout changes share the selection state.
+content/layout changes share the selection state. Menus, choosers, slash
+suggestions, selectors, and session rename fields handle pointer presses before
+transcript selection; plain collapsed clicks do not retain transcript keyboard
+focus, and prompt/chrome interactions or disabled AI clear that focus.
+
+Transcript layout sanitizes every rich span through
+`text_plain_sanitize_append` and pre-wrapped line builders always sanitize too
+(no bypass flag), so selected/copied text cannot contain ANSI/control/bidi
+bytes. Selection state hashes the canonical layout; wrapping preserves leading/
+trailing whitespace and monotonic UTF-8 offsets; Up/Down non-extend selection
+collapses to start/end while out-of-range moves leave the selection intact.
+Clipboard copy returns whether the shared clipboard accepted the text (with a
+deterministic headless fallback).
 
 ### ACP model, variant, and config options (#580)
 
@@ -1806,11 +1818,21 @@ Implemented by #676:
   scroll-aware highlights, and shared clipboard store. Rich builder line
   metadata and drawing order are preserved; duplicate line/offset selection
   geometry was removed.
-- Prompt/field navigation reuses shared UTF-8/word/line primitives; the UI
-  policy and surface inventory live in `docs/ui-architecture.md`. Added
-  `ai-transcript-selection-light` (index 72; 73 states total), primitive/app
-  interaction tests for UTF-8, wrapping, hit mapping, drag/double/triple-click,
-  keyboard selection, clipping/scroll/DPI, and copy sanitization.
+- Prompt/field navigation reuses shared UTF-8/word/line primitives (including
+  prompt `Home`/`End` logical-line moves; the dead text-field selection
+  highlight field/path was removed); the UI policy and surface inventory live in
+  `docs/ui-architecture.md`. Added `ai-transcript-selection-light` (index 72;
+  73 states total), primitive/app interaction tests for UTF-8, wrapping
+  (including leading/trailing/all-whitespace and monotonic ranges), hit mapping,
+  drag/double/triple-click, keyboard selection and non-extend Up/Down collapse,
+  clipping/scroll/DPI, always-on layout sanitization, deterministic headless
+  clipboard copy/read with success reporting, popup/menu/chooser/slash pointer
+  priority, focus blur/prompt keys, disabled-panel guards, and copy
+  sanitization. Also migrated the Markdown preview to a second readable surface
+  using the shared layout/selection/clipboard primitives (rendered runs sorted
+  into a whitespace-reconstructed layout, drag/double/triple/Shift-click,
+  keyboard selection/copy, clipped highlights, while plain clicks still return
+  to source at the clicked block).
 
 Implemented by #671:
 

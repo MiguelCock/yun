@@ -119,14 +119,13 @@ fn void selectable_text_layout_build_runs(SelectableTextLayout* layout, Selectab
 	{
 		SelectableTextRun run = runs[i];
 		if (run.text.len == 0) continue;
-		String safe = layout.sanitize ? text_plain_sanitize(layout.allocator, run.text) : run.text;
-		if (safe.len == 0) continue;
 		SelectableTextStyle style = run.style;
 		if (style.size <= 0.0f) style.size = layout.default_size;
 		usz start = (usz)layout.buffer.len();
-		layout.buffer.append_bytes(safe);
-		spans.push({ .start = start, .end = start + safe.len, .style = style });
-		if (layout.sanitize) safe.free(layout.allocator);
+		text_plain_sanitize_append(&layout.buffer, run.text);
+		usz end = (usz)layout.buffer.len();
+		if (end == start) continue;
+		spans.push({ .start = start, .end = end, .style = style });
 	}
 	String text = layout.buffer.str_view();
 	usz len     = text.len;
@@ -147,6 +146,11 @@ fn void selectable_text_layout_build_runs(SelectableTextLayout* layout, Selectab
 		{
 			selectable_wrap_flush(&state, para_start);
 		}
+		else if (!layout.wrap)
+		{
+			selectable_wrap_add_range(&state, &spans, para_start, para_end);
+			selectable_wrap_flush(&state, para_end);
+		}
 		else
 		{
 			usz t = para_start;
@@ -164,32 +168,36 @@ fn void selectable_text_layout_build_runs(SelectableTextLayout* layout, Selectab
 				}
 				if (space)
 				{
-					if (!layout.wrap)
+					float w = selectable_wrap_measure_range(layout, &spans, t, q);
+					if (layout.max_width <= 0.0f || state.width + w <= layout.max_width + 0.01f)
 					{
 						selectable_wrap_add_range(&state, &spans, t, q);
 					}
-					else if (state.has_content)
+					else
 					{
-						float w = selectable_wrap_measure_range(layout, &spans, t, q);
-						if (layout.max_width <= 0.0f || state.width + w <= layout.max_width + 0.01f)
+						usz c = t;
+						while (c < q)
 						{
-							selectable_wrap_add_range(&state, &spans, t, q);
-						}
-						else
-						{
-							selectable_wrap_flush(&state, t);
+							usz next = text_utf8_next(text, c);
+							float cw = selectable_wrap_measure_range(layout, &spans, c, next);
+							if (layout.max_width > 0.0f && state.has_content
+								&& state.width + cw > layout.max_width + 0.01f)
+							{
+								selectable_wrap_flush(&state, c);
+							}
+							selectable_wrap_add_range(&state, &spans, c, next);
+							c = next;
 						}
 					}
 				}
 				else
 				{
 					float w = selectable_wrap_measure_range(layout, &spans, t, q);
-					if (state.has_content && layout.wrap && layout.max_width > 0.0f
-						&& state.width + w > layout.max_width + 0.01f)
+					if (state.has_content && layout.max_width > 0.0f && state.width + w > layout.max_width + 0.01f)
 					{
 						selectable_wrap_flush(&state, t);
 					}
-					if (layout.wrap && layout.max_width > 0.0f && w > layout.max_width + 0.01f)
+					if (layout.max_width > 0.0f && w > layout.max_width + 0.01f)
 					{
 						usz c = t;
 						while (c < q)
