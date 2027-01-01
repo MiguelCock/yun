@@ -31,6 +31,8 @@ struct VulkanWindowState
 	VkPipeline pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
+	VkPipeline material_rounded_pipeline;
+	VkPipeline material_inner_shadow_pipeline;
 	VkSemaphore image_available;
 	VkSemaphore render_finished;
 	VkBuffer readback_buffer;
@@ -50,17 +52,14 @@ fn void render_vulkan_window_destroy_swapchain(VulkanOffscreenState* state)
 	{
 		(void)g_vk.device_wait_idle(state.device);
 	}
+	render_vulkan_destroy_material_pipelines(
+		state,
+		&window.material_rounded_pipeline,
+		&window.material_inner_shadow_pipeline
+	);
 	render_vulkan_destroy_pipeline_handle(state, &window.text_pipeline);
-	if (window.textured_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
-	{
-		g_vk.destroy_pipeline(state.device, window.textured_pipeline, null);
-	}
-	window.textured_pipeline = (VkPipeline)0;
-	if (window.pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
-	{
-		g_vk.destroy_pipeline(state.device, window.pipeline, null);
-	}
-	window.pipeline = (VkPipeline)0;
+	render_vulkan_destroy_pipeline_handle(state, &window.textured_pipeline);
+	render_vulkan_destroy_pipeline_handle(state, &window.pipeline);
 	for (uint i = 0; i < window.image_count && i < VULKAN_WINDOW_MAX_IMAGES; i++)
 	{
 		if (window.framebuffers[i] != (VkFramebuffer)0 && g_vk.destroy_framebuffer != null)

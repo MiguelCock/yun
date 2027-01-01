@@ -25,6 +25,7 @@ struct VulkanDrawRange
 	uint vertex_count;
 	VkRect2D scissor;
 	RenderTexture texture;
+	RenderMaterial material;
 	VkDescriptorSet descriptor_set;
 	bool text;
 }
@@ -213,28 +214,13 @@ fn void render_vulkan_add_rect_lines(
 	);
 }
 
-fn Rect render_vulkan_clip_intersection(Rect a, Rect b)
-{
-	Rect? overlap = a.intersection(b);
-	if (try result = overlap) return result;
-	return { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
-}
-
 fn bool render_vulkan_clip_to_scissor(Rect clip, int width, int height, VkRect2D* out)
 {
-	float left   = math::max(clip.x, 0.0f);
-	float top    = math::max(clip.y, 0.0f);
-	float right  = math::min(clip.x + clip.width, (float)width);
-	float bottom = math::min(clip.y + clip.height, (float)height);
-	if (right <= left || bottom <= top) return false;
-	int x0 = (int)left;
-	int y0 = (int)top;
-	int x1 = (int)right;
-	int y1 = (int)bottom;
-	if (x1 <= x0 || y1 <= y0) return false;
+	RenderClipScissor scissor;
+	if (!render_clip_to_scissor(clip, width, height, &scissor)) return false;
 	*out = {
-		.offset = { .x = x0, .y = y0 },
-		.extent = { .width = (uint)(x1 - x0), .height = (uint)(y1 - y0) },
+		.offset = { .x = scissor.x, .y = scissor.y },
+		.extent = { .width = (uint)scissor.width, .height = (uint)scissor.height },
 	};
 	return true;
 }

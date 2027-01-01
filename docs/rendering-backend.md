@@ -7,21 +7,24 @@ backend-neutral resources slice (buffers, textures, samplers, render targets,
 image/GIF upload seam, and textured-quad rendering) landed in #690, the
 #628 WebGPU feasibility gate completed as **keep as research** (isolated
 archived prototype under `spikes/webgpu/`; no production dependency or
-`--renderer=webgpu` path), and the M2b font atlas/backend-neutral text draw
-slice landed in #691. `src/render/` now contains backend-neutral core types,
-runtime selection, draw-list/clip/text recording, `NULL_TEST`, the
-raylib/OpenGL compatibility adapter (including resource and text mapping),
-offline SPIR-V shaders, a Vulkan offscreen RGBA8 target with pixel readback,
-resource-backed Vulkan/OpenGL render targets with resize and readback,
-textured-quad and alpha-blended text pipelines, and a thin `std::gfx` window
+`--renderer=webgpu` path), the M2b font atlas/backend-neutral text draw
+slice landed in #691, and the M2c shared clip stack and built-in material
+slice landed in #692. `src/render/` now contains backend-neutral core types,
+runtime selection, shared clip-stack/draw-list/text/material recording,
+`NULL_TEST`, the raylib/OpenGL compatibility adapter (including resource,
+clip, text, and material mapping), offline SPIR-V and compatibility GLSL
+shaders, a Vulkan offscreen RGBA8 target with pixel readback, resource-backed
+Vulkan/OpenGL render targets with resize and readback, textured-quad,
+material, and alpha-blended text pipelines, and a thin `std::gfx` window
 adapter plus Vulkan swapchain/presentation path with an isolated windowed smoke
 mode. Production draw and window ownership are still raylib/OpenGL; production
-UI/canvas/skin draw calls do not use the new resource or text APIs yet, and
-#676 selectable text keeps its raylib bridge until a later UI migration.
-Materials, full window/input/DPI migration, and production UI migration remain
-planned for later #627 slices; interface sketches below show the target shape.
-Parity gates and follow-up slices are tracked under #621, #627, and #629; the
-#628 WebGPU gate is recorded below as research-only.
+UI/canvas/skin draw calls do not use the new resource, text, clip, or material
+APIs yet, and #676 selectable text keeps its raylib bridge until a later UI
+migration. Full window/input/DPI migration, production UI migration, and
+blur/glass materials remain planned for later #627 slices; interface sketches
+below show the target shape. Parity gates and follow-up slices are tracked
+under #621, #627, and #629; the #628 WebGPU gate is recorded below as
+research-only.
 
 ## Decision
 
@@ -249,10 +252,10 @@ their names into the long-term backend-neutral geometry API.
 
 ## Backend-neutral C3 interfaces
 
-The landed #627 slices (#684, #686, #688, #690, #691) implement a subset of
-the target interfaces below in `src/render/`; material resources, full
-window/input/DPI normalization, and production UI migration remain planned for
-later #627 slices. File names and signatures may still change during the
+The landed #627 slices (#684, #686, #688, #690, #691, #692) implement a
+subset of the target interfaces below in `src/render/`; full window/input/DPI
+normalization, the UI transform stack, and production UI migration remain
+planned for later #627 slices. File names and signatures may still change during the
 vertical slice, but ownership boundaries and the capability list remain the
 contract for #627/#628/#675-#679.
 
@@ -261,30 +264,40 @@ contract for #627/#628/#675-#679.
 Current `src/render/` files:
 
 - `model.c3` - handles, capability bits (`TEXTURES`, `RENDER_TARGETS`,
-  `BUFFERS`, `SAMPLERS`, `PRESENTATION`, ...), formats (including `NONE` for
-  optional target depth), texture/buffer/sampler/render-target descriptors,
-  usage flags, colors/geometry aliases, errors, draw-list model, backend
-  selection enums, and `RenderSurfaceInfo`/`RenderPresentationInfo`.
+  `BUFFERS`, `SAMPLERS`, `MATERIALS`, `PRESENTATION`, ...), formats (including
+  `NONE` for optional target depth), texture/buffer/sampler/render-target and
+  material descriptors/params, `RenderTransform`, clip diagnostics, usage
+  flags, colors/geometry aliases, errors, draw-list model, backend selection
+  enums, and `RenderSurfaceInfo`/`RenderPresentationInfo`.
 - `backend.c3` - backend function table, runtime selection/fallback, and frame/
   target configuration dispatch.
+- `clip.c3` - shared backend-neutral clip stack/intersection/empty-fallback,
+  scissor conversion, DPI/physical scaling, and transform helpers used by
+  draw lists, interaction geometry, and adapters.
 - `resources.c3`, `target_api.c3` - generation/kind/backend-tagged handle
   encoding, argument/limit validation, and the public buffer/sampler/texture/
   render-target create, upload, write/readback, resize/reconfigure, destroy,
   and `render_begin_frame_target` API.
+- `material.c3` - generation/kind/backend-tagged `RenderMaterial` handles,
+  built-in `ROUNDED_SURFACE_CLIP`/`INNER_SHADOW` descriptors/validation,
+  parameter normalization/effective transforms/named setters, capability/
+  diagnostics dispatch.
 - `surface.c3` - windowed backend initialization, surface configuration and
   reconfiguration validation, and presentation diagnostics dispatch.
-- `draw.c3` - draw-list recording, clip-stack intersection, primitive commands,
-  and `render_draw_list_texture`.
-- `null_backend.c3`, `null_resources.c3`, `null_object_resources.c3` -
-  deterministic `NULL_TEST` command recorder, capability/limit tables, stored
-  texture/buffer pixels for deterministic readback, sampler/target tables,
+- `draw.c3` - draw-list recording, shared clip-stack push/pop/current and
+  diagnostics, primitive/texture commands, and material draw commands.
+- `null_backend.c3`, `null_resources.c3`, `null_object_resources.c3`,
+  `null_materials.c3` - deterministic `NULL_TEST` command recorder,
+  capability/limit tables, stored texture/buffer pixels for deterministic
+  readback, sampler/target/material tables, material/clip diagnostics,
   render-target clear/readback, and windowed lifecycle stub.
-- `rl_backend.c3`, `rl_resources.c3`, `rl_buffer_target.c3` - raylib/OpenGL
-  compatibility adapter for primitives/scissor clips plus raylib image/texture
-  creation/upload/readback, CPU-backed buffers with a VBO mirror, sampler
-  metadata, render-texture targets with per-frame rendering, resize, and
-  readback. Resource calls return structured `UNSUPPORTED` when no raylib
-  window/GL context is active.
+- `rl_backend.c3`, `rl_resources.c3`, `rl_buffer_target.c3`, `rl_materials.c3` -
+  raylib/OpenGL compatibility adapter for primitives/scissor clips plus raylib
+  image/texture creation/upload/readback, CPU-backed buffers with a VBO mirror,
+  sampler metadata, render-texture targets with per-frame rendering, resize,
+  readback, and lazy compatibility GLSL material shaders with uniform/draw
+  mapping and teardown. Resource/material calls return structured `UNSUPPORTED`
+  when no raylib window/GL context is active.
 - `platform.c3` - thin `std::gfx` adapter: `std::gfx::init("Yun", { .init_vulkan = true })`,
   window create/poll, close/Esc handling, pixel/logical size and scale queries,
   required Vulkan extension lookup, and `GfxWindow.create_vulkan_surface`.
@@ -295,9 +308,12 @@ Current `src/render/` files:
 - `vulkan_api.c3`, `vulkan_fns.c3`, `vulkan_flags.c3` - runtime Vulkan loader,
   dynamically resolved function table (including copy/barrier/sampler/
   descriptor entry points), and typed flag constants over the vendor bindings.
-- `vulkan_backend.c3`, `vulkan_pipeline.c3` - Vulkan device/queue lifecycle,
-  render pass, offline-SPIR-V color and textured pipelines, descriptor layout/
-  pool, and backend table wiring.
+- `vulkan_backend.c3`, `vulkan_pipeline.c3`, `vulkan_material.c3`,
+  `vulkan_material_draw.c3` - Vulkan device/queue lifecycle, render pass,
+  offline-SPIR-V color/textured/material pipelines with push-constant
+  parameter blocks and release-mode alpha blending, descriptor layout/pool,
+  material tables/validation, range preparation/submission, and backend table
+  wiring.
 - `vulkan_wsi.c3`, `vulkan_extensions.c3`, `vulkan_window.c3`,
   `vulkan_swapchain.c3`, `vulkan_swapchain_targets.c3`, `vulkan_present.c3` -
   window surface and swapchain WSI bindings/selection helpers, instance
@@ -329,27 +345,33 @@ Current `src/render/` files:
   `DrawTexturePro`, and Vulkan text pipeline creation/validation/glyph
   tessellation/batching with alpha-blended offline SPIR-V.
 - `spv_shaders.c3`, `spv_texture_shaders.c3`, `spv_text_shaders.c3`,
-  `shaders/{rect,texture}.{vert,frag}`, `shaders/text.frag` - generated
-  checked-in SPIR-V and GLSL sources rebuilt with
-  `scripts/build-render-shaders.sh [--check]`; the text pipeline shares the
-  texture vertex shader SPIR-V and uses `RENDER_SPV_TEXT_FRAG`.
-- `smoke.c3`, `smoke_opengl.c3`, `smoke_opengl_checks.c3`,
-  `smoke_opengl_text.c3` - isolated `--render-smoke=offscreen` Vulkan
-  pixel-check path, `--render-smoke=vulkan` windowed presentation path, and
-  `--render-smoke=opengl` raylib/OpenGL compatibility resource/readback,
-  usage/policy, and text pixel-readback smoke.
+  `spv_material_shaders.c3`, `spv_material_{rounded,inner_shadow}_*.c3`,
+  `rl_material_shaders.c3`, `shaders/{rect,texture}.{vert,frag}`,
+  `shaders/text.frag`, `shaders/material_{rounded,inner_shadow}.frag`,
+  `shaders/compat_material.vert`,
+  `shaders/compat_material_{rounded,inner_shadow}.frag` - generated
+  checked-in SPIR-V chunks and embedded compatibility GLSL sources rebuilt
+  with `scripts/build-render-shaders.sh [--check]`; Vulkan uses shared vertex
+  SPIR-V plus material fragment SPIR-V, and the compatibility backend embeds
+  the GLSL 330 shaders ported from the skin shader behavior.
+- `smoke.c3`, `smoke_materials.c3`, `smoke_opengl.c3`, `smoke_opengl_checks.c3`,
+  `smoke_opengl_text.c3`, `smoke_opengl_material.c3` - isolated
+  `--render-smoke=offscreen` Vulkan pixel-check path (including rounded clip
+  and inner shadow readback), `--render-smoke=vulkan` windowed presentation
+  path, and `--render-smoke=opengl` raylib/OpenGL compatibility
+  resource/readback, usage/policy, text, and material pixel-readback smoke.
 
 Planned next slices add:
 
-- `material.c3` - shader modules, pipelines, material parameter blocks, and
-  built-in material IDs (rounded clip, inner shadow; later blur/glass under
-  #629).
 - Full `std::gfx` input/DPI normalization into `yun::input`/`ui::interaction`,
   clipboard/cursor/drag-drop migration, and production window swap for later
   #627 slices. The M1c adapter already exposes the window/surface subset used by
   the isolated Vulkan smoke path; windowing/input/monitor/clipboard/cursor/GPU-
   loader APIs stay in `std::gfx`; no duplicate `RenderWindow`/
-  `RenderInputEvent` API.
+  `RenderInputEvent` API. The shared clip stack is in place for UI draw clip
+  helpers; #677's nested `clip_draw_push`/`clip_draw_pop` in
+  `src/ui/layout_box.c3` now delegates to the shared render clip stack with
+  its bounded draw-cap/overflow wrapper preserved.
 
 ### Core handles, capabilities, and backend table
 
@@ -396,6 +418,7 @@ const uint RENDER_CAPABILITY_COMPUTE           = 1 << 6;
 const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
 const uint RENDER_CAPABILITY_BUFFERS           = 1 << 8;
 const uint RENDER_CAPABILITY_SAMPLERS          = 1 << 9;
+const uint RENDER_CAPABILITY_MATERIALS         = 1 << 10;
 
 struct RenderCapabilities
 {
@@ -520,11 +543,16 @@ OpenGL compatibility adapter returns structured `UNSUPPORTED`;
 
 `--render-smoke=vulkan` runs in `render_smoke_main` before raylib/GLFW window
 creation, so no process creates both a `std::gfx` and a raylib window.
-`--render-smoke=offscreen` is unchanged, and unknown `--render-smoke*` values
-return an explicit usage error. The windowed smoke renders a deterministic
-clear/rect/clip/line/outline scene for a small time/frame budget (1.5 s or 2000
-frames) or until close/Esc, skipping frames while the window is minimized or
-smaller than 16x16 (including `RenderErrorKind.DEFERRED` from the backend). It
+`--render-smoke=offscreen` also runs rounded-clip/inner-shadow material pixel
+checks (`smoke_materials.c3`), and unknown `--render-smoke*` values return an
+explicit usage error. The windowed smoke renders a deterministic
+clear/rect/clip/line/outline/text plus proportional inner-shadow material scene
+for a small time/frame budget (1.5 s or 2000 frames) or until close/Esc,
+skipping frames while the window is minimized or smaller than 16x16 (including
+`RenderErrorKind.DEFERRED` from the backend). Its pixel check verifies the
+proportional material fade (top clear, bottom shadowed) when the window is at
+least 96x64; smaller windows skip only that material pixel assertion while
+still exercising the material pipeline. It
 verifies swapchain readback pixels when available; when the surface lacks
 `TRANSFER_SRC_BIT` or a supported 8-bit format, it renders and verifies the
 same scene through the offscreen Vulkan target and reports
@@ -661,8 +689,11 @@ frame-active destroy rejection, and draw-handle validation when a display/GL
 context is available (it reports `unavailable` and exits nonzero otherwise).
 Automated unit tests cover the OpenGL no-window `UNSUPPORTED` and invalid-handle
 paths only; the live OpenGL resource-policy checks above are part of that
-display-dependent `--render-smoke=opengl` manual smoke. Existing
-`--render-smoke=offscreen` and `--render-smoke=vulkan` scenes are unchanged.
+display-dependent `--render-smoke=opengl` manual smoke. All three smokes now
+exercise built-in materials: `--render-smoke=offscreen` and
+`--render-smoke=opengl` render/check rounded-clip and inner-shadow targets, and
+`--render-smoke=vulkan` draws and pixel-checks the proportional inner-shadow
+material in the windowed (or offscreen-fallback) scene.
 
 Still-image and GIF decoding stays in `yun::image` (`PreparedFrame`,
 `frame_view`, `prepare_frame`, `prepare_animation_frame`); `PreparedFrame`
@@ -843,6 +874,136 @@ Coverage lives in `test/render_text_font_test.c3`,
 `test/render_text_vulkan_extra_test.c3`, `test/render_text_opengl_test.c3`, and
 the shared helper `test/render_text_helpers.c3`.
 
+### Current M2c shared clip stack and built-in materials slice (#692)
+
+`yun::render` now exposes a shared clip stack and built-in material pipeline
+without changing production skin/UI draw paths:
+
+- `clip.c3` defines `RenderClipStack`, `RenderClipScissor`, `RenderTransform`,
+  intersection with explicit canonical empty fallback (`{0,0,0,0}`), sanitized
+  non-positive/non-finite pushes, unbounded current clip when depth is zero,
+  bounded depth (`RENDER_MAX_CLIPS` = 16), diagnostics counters, shared
+  clamping + floor-left/top/ceil-right/bottom `render_clip_to_scissor`, pure
+  DPI physical scaling helpers (`render_clip_to_physical`/`_xy`; adapters use
+  the caller/target-pixel contract and do not convert implicitly), and
+  point/rect transforms (zero scale components resolve to `1.0`; negative
+  scales are applied; zero-initialized transforms are identity).
+  Draw-list clip commands, `interaction_push_clip`/`interaction_pop_clip`/
+  `interaction_clip`/frame peak snapshots, and both real adapters use the same
+  stack and scissor conversion. `src/ui/layout_box.c3`'s #677
+  `clip_draw_push`/`clip_draw_pop` wrapper now delegates intersection,
+  current, empty-fallback, and reset semantics to `yun::render::RenderClipStack`
+  while retaining its bounded 8-entry draw cap/overflow accounting. Its raylib
+  `begin_scissor_mode` application also routes through the shared
+  `render_clip_to_scissor` clamping/empty conversion (using window width/height
+  and `(0,0,0,0)` for empty/out-of-window clips); the interaction hit-test
+  stack uses a separate `RenderClipStack` instance with the same shared rules. `CLIP_DRAW_MAX` is
+  limited in the wrapper to preserve #677 behavior, and `render_clip_stack_push`
+  remains the single intersection/empty-fallback implementation.
+  `render_draw_list_clip_diagnostics` exposes depth/current/empty/counters, and
+  `NULL_TEST` copies those diagnostics deterministically. Adapters skip
+  draw commands when the current clip is empty or outside the target, and apply
+  scissor consistently to rects, rounded rects, lines, textures, text, and
+  materials.
+- `material.c3` defines `RenderMaterial` handles (generation/kind/backend-tagged
+  `RENDER_HANDLE_KIND_MATERIAL`, table cap `RENDER_MAX_MATERIALS` = 16), built-in
+  `RenderMaterialKind` (`ROUNDED_SURFACE_CLIP`, `INNER_SHADOW`), and
+  `RenderMaterialParams` (rect, radius, clip mode, color, fade, transform).
+  `render_material_create`/`destroy`/`set_params`/`get_params`/`get_info`/
+  `effective`/`diagnostics` and named `render_material_set_vec4` (`rect`,
+  normalized `color`) and `render_material_set_float` (`radius`, `fade`,
+  `clip_mode`/`top_only`, `translation_x/y`, `scale_x/y`, `rotation_radians`)
+  APIs validate finite values, kinds, clip modes, and handles; negative/NaN
+  rect/radius/fade components return `INVALID_ARGUMENT`, unknown/future kinds
+  and nonzero material rotation transforms return `UNSUPPORTED`, and
+  rounded materials created with all-zero color use the zero-form default of
+  opaque white only at creation; an explicit transparent-black `color` passed
+  through `set_params` or `set_vec4("color", ...)` is preserved and renders
+  transparent.
+  Frame-active create/update (`set_params`/`set_vec4`/`set_float`) return
+  `FRAME_ACTIVE` errors; frame-active `render_material_destroy` returns `false`
+  without an error out-parameter. Stale/foreign/wrong-kind handles return
+  `INVALID_HANDLE`, and table exhaustion returns `LIMIT`. Material transforms
+  accept translation and scale (including negative scale components, which are
+  applied through `render_transform_rect`; zero scale components normalize to
+  `1.0`), producing an effective axis-aligned rect with radius and inner-shadow
+  `fade` scaled by `min(|scale_x|, |scale_y|)`; nonzero rotation is explicitly
+  unsupported. `render_material_diagnostics` reports
+  active/capacity/created/destroyed/updates/draws and compatibility shader
+  loads/failures; `draws` counts material commands rasterized in successfully
+  completed frames (positive effective rect intersecting the active clip and
+  target bounds, after validation/preparation and frame submission succeed) so
+  NULL_TEST, OpenGL, and Vulkan agree for clipped/zero-size/failed draws.
+  `render_draw_list_material`,
+  `render_draw_list_material_texture`, and `render_draw_list_material_rect`
+  record `RenderDrawCommandKind.MATERIAL` commands; rounded clip requires a
+  sampled, uploaded texture, while inner shadow takes no texture.
+- The existing skin shaders (`src/skin/lifecycle.c3`/`draw.c3`) are ported
+  faithfully (rect/rounded silhouette discard, full/top-only/bottom-only
+  clipping, texture*tint*material color for rounded, right/bottom edge fade
+  for inner shadow; the existing hard-edged discard is preserved and analytic
+  anti-aliasing remains a follow-up) into `shaders/material_rounded.frag` and
+  `shaders/material_inner_shadow.frag` for offline Vulkan SPIR-V, and into
+  `shaders/compat_material.vert`/`compat_material_rounded.frag`/
+  `compat_material_inner_shadow.frag` for OpenGL compatibility.
+  `scripts/build-render-shaders.sh` deterministically compiles with `glslc`,
+  splits the checked-in SPIR-V arrays into bounded chunk files
+  (`spv_material_*` plus `spv_material_shaders.c3` fill helpers), embeds the
+  compatibility GLSL in `rl_material_shaders.c3`, and `--check` verifies all
+  generated files and stale chunks. Runtime never invokes `glslc` or any
+  external shader compiler; OpenGL driver compilation matches the existing
+  raylib skin shader path.
+- Vulkan adds `VkCmdPushConstants` runtime resolution, a 48-byte fragment
+  push-constant material block (`rect`/`color`/`params`), material pipelines
+  on offscreen, render-target, and swapchain render passes, alpha blending,
+  submit validation (handles, required/forbidden texture, sampled+uploaded
+  state), descriptor allocation/batching, scissor clipping, target
+  resize/reconfigure pipeline recreation, and cleanup. Rounded silhouette,
+  clip-mode, clip-scissor, inner-shadow gradient, render-target resize, and
+  stale-handle pixel tests pass on offscreen Vulkan; tests skip explicitly with
+  `[SKIP]` when no Vulkan driver/device is available (including
+  `VK_ICD_FILENAMES=/nonexistent`).
+- The raylib/OpenGL compatibility adapter lazily loads the compatibility
+  material shaders on first use (once per renderer lifetime), maps material
+  params to `u_rect`/`u_radius`/`u_top_only`/`u_color`/`u_fade` and
+  `draw_texture_pro`/`draw_rectangle_rec`, applies scissor clips, validates
+  texture constraints, tracks shader load/failure diagnostics, unloads shaders
+  when the context is alive, and returns structured `UNSUPPORTED`/capability 0
+  before a window exists. `NULL_TEST` records MATERIAL commands/material slots,
+  validates handles/textures/uploads, and exposes deterministic material and
+  clip diagnostics.
+- Multi-submit material diagnostics are aligned across adapters: each
+  successfully submitted draw list adds its visible material draws to the
+  frame pending count; a failed submission contributes zero and preserves
+  earlier successful submissions; `end_frame` commits the pending count only
+  for a completed frame. Vulkan accepts one successful draw list per frame
+  (later submits return `UNSUPPORTED` without discarding the first); NULL_TEST
+  and OpenGL accumulate multiple successful submissions in one frame.
+- `--render-smoke=offscreen` renders/checks rounded surface clip and
+  inner shadow pixels (`smoke_materials.c3`), `--render-smoke=opengl` does the
+  same through `smoke_opengl_material.c3`, and `--render-smoke=vulkan` draws
+  and pixel-checks a proportional inner-shadow material in its windowed (or
+  offscreen-fallback) scene (material pixel check skipped below a 96x64
+  window). Compatibility/material pixel tests skip explicitly when no display
+  is available. Production skin/UI draw
+  and visual goldens are unchanged (80 pre-#677 goldens plus #677
+  `component-states`, 81 total, with no #692 golden changes); blur/glass
+  (#629), the UI transform stack, and M3 surface migration remain planned.
+
+Coverage lives in `test/render_clip_test.c3`, `test/render_clip_ui_test.c3`,
+`test/render_material_test.c3`, `test/render_material_vulkan_test.c3`,
+`test/render_material_vulkan_extra_test.c3`,
+`test/render_material_opengl_test.c3`,
+`test/render_material_opengl_extra_test.c3`,
+`test/render_material_diagnostics_test.c3`, and the shared helper
+`test/render_material_helpers.c3`. Material tests cover explicit transparent
+black defaults/updates and rendered alpha, translation/scale rect/radius/fade
+transforms, textured gradient/UV orientation with tint/material-color
+multiplication, inner-shadow top/bottom clip modes, OpenGL clip modes and
+inner-shadow scissor clipping, caller-converted DPI/physical clip contract, and
+cross-backend diagnostics parity for valid, clipped, zero-size, and failed
+draws.
+
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
 Windowing, monitors, clipboard/cursor/drag-drop, event polling, and GPU library/
@@ -885,7 +1046,7 @@ Window/framebuffer metrics are passed to `yun::render` through a small
 `RenderSurfaceInfo` value; no `RenderWindow`/`RenderInputEvent` abstraction
 should duplicate `std::gfx`.
 
-### Resources, textures, render targets, and batches (M2a resources landed in #690; M2b text landed in #691; materials/batches planned)
+### Resources, textures, render targets, and batches (M2a resources landed in #690; M2b text landed in #691; M2c materials landed in #692; batching/UI migration planned)
 
 ```c3
 enum RenderBufferKind : int { VERTEX, INDEX, UNIFORM, STORAGE, INSTANCE }
@@ -973,7 +1134,7 @@ void render_draw_list_begin(RenderDrawList* list, RenderPipeline pipeline, Rende
 void render_draw_list_submit(RenderDrawList* list);
 ```
 
-### Text/font atlas and images (M2b text landed in #691; materials/UI migration planned)
+### Text/font atlas and images (M2b text landed in #691; M2c materials landed in #692; UI migration planned)
 
 ```c3
 struct RenderFontDesc
@@ -1056,56 +1217,82 @@ animated skins remain bounded by `src/skin/budget.c3`. No UI code should call
 raylib or GPU APIs directly once a surface is migrated; production UI text still
 uses the raylib path until that migration adopts the #691 seam.
 
-### Transforms, clipping, and materials (planned)
+### Transforms, clipping, and materials (M2c clip stack and built-in materials landed in #692; UI transform/consumer migration planned)
 
 ```c3
-import std::math;
-import std::math::geometry;
-import std::math::vector;
-
 struct RenderTransform
 {
 	Vec2 translation;     // std::math::vector; matches RLVector2 at adapter boundary
-	Vec2 scale;
+	Vec2 scale;           // zero components normalize to 1.0
 	float rotation_radians;
-};
-
-struct RenderClip
-{
-	Rect rect; // std::math::geometry::Rect; logical screen or transformed world coords
-	bool enabled;
-};
-
-void render_push_transform(RenderTransform transform);
-void render_pop_transform();
-void render_push_clip(RenderClip clip);
-void render_pop_clip();
-RenderClip render_current_clip();
-
-// Built-in materials for effects currently implemented by raylib GLSL.
-enum RenderBuiltinMaterial : int
-{
-	NONE,
-	ROUNDED_SURFACE_CLIP,
-	INNER_SHADOW,
-	// later under #629: BLUR_BACKDROP, GLASS
 }
-RenderMaterial render_material_create(RenderMaterialDesc desc, RenderError* error);
-void        render_material_set_vec4(RenderMaterial material, String name, Vec4 value);
-void        render_material_set_float(RenderMaterial material, String name, float value);
-void        render_material_bind(RenderMaterial material);
+
+struct RenderClipStack
+{
+	Rect[RENDER_MAX_CLIPS] rects;
+	int count;
+}
+
+struct RenderClipScissor { int x; int y; int width; int height; }
+
+struct RenderMaterialDesc
+{
+	RenderMaterialKind kind; // NONE, ROUNDED_SURFACE_CLIP, INNER_SHADOW
+	RenderMaterialParams params;
+}
+
+struct RenderMaterialParams
+{
+	Rect rect;
+	float radius;
+	RenderMaterialClipMode clip_mode; // FULL, TOP_ONLY, BOTTOM_ONLY
+	RenderColor color;
+	float fade;
+	RenderTransform transform;
+}
+
+Rect render_clip_intersection(Rect a, Rect b);
+bool render_clip_to_scissor(Rect clip, int target_width, int target_height, RenderClipScissor* out);
+bool render_clip_stack_push(RenderClipStack* stack, Rect rect);
+bool render_clip_stack_pop(RenderClipStack* stack);
+Rect render_clip_stack_current(RenderClipStack* stack);
+Rect render_transform_rect(Rect rect, RenderTransform transform);
+
+RenderMaterial render_material_create(RenderMaterialDesc desc, RenderError* error); // 0 on error
+bool           render_material_destroy(RenderMaterial material);
+bool           render_material_set_params(RenderMaterial material, RenderMaterialParams params, RenderError* error);
+bool           render_material_get_params(RenderMaterial material, RenderMaterialParams* out, RenderError* error);
+bool           render_material_set_vec4(RenderMaterial material, String name, Vec4 value, RenderError* error = null);
+bool           render_material_set_float(RenderMaterial material, String name, float value, RenderError* error = null);
+void           render_draw_list_material(RenderDrawList* list, RenderMaterial material, RenderTexture texture, RenderColor tint);
 ```
 
 Transforms, clips, and vertices use `std::math` types (`Vec2`/`Vec3`/`Vec4`,
 `Rect`, `Mat4`/`Quat` where 3D projection or rotation is needed) rather than
-parallel geometry types. The clip stack is shared by drawing and hit-testing in
-the UI/interaction layers: screen-space rects intersect in logical coordinates;
-world-space clips are transformed through the camera/transform. Materials carry
-typed parameter blocks; Vulkan uses offline SPIR-V, OpenGL uses the
-compatibility GLSL shaders. Existing shader effects (`skin::draw_screen` rounded
-clip and inner shadow) become built-in materials, not raw GLSL in UI modules.
-Blur/glass/offscreen scenes are deferred to #629 until render targets and the
-Vulkan backend exist.
+parallel geometry types. The shared clip stack is used by draw lists, the
+interaction hit-testing stack, and both adapters: screen-space rects intersect
+in logical coordinates, world-space clips are transformed through the shared
+`RenderTransform` math. Draw-list geometry and clip-stack rectangles are in
+caller/target pixels: adapters pass the current clip through the shared
+`render_clip_to_scissor` clipping conversion against target pixel dimensions
+and do not implicitly apply DPI scaling. When callers author logical UI
+coordinates at a non-1 DPI scale, convert clip rectangles with the pure
+`render_clip_to_physical`/`render_clip_to_physical_xy` helpers (and scale
+geometry) before recording/submitting; this explicit target-pixel contract is
+covered by clip helper tests. `render_clip_to_scissor` clamps to target bounds
+and uses floor for left/top plus ceil for right/bottom so fractional clips
+conservatively cover partially covered edge pixels consistently across render
+adapters and UI draw clipping (this can expand a fractional clip by up to 1 px
+per edge versus truncation; all 81 visual goldens remain unchanged). Materials
+carry typed parameter blocks;
+Vulkan uses offline SPIR-V with fragment push constants, OpenGL uses the
+compatibility GLSL shaders, and `NULL_TEST` records deterministic material and
+clip diagnostics. The built-ins port the existing skin shader effects
+(`skin::draw_screen` rounded clip and `skin::draw_world_inner_shadow` inner
+shadow from `src/skin/lifecycle.c3`/`src/skin/draw.c3`) into the render
+boundary, while production skin drawing stays unchanged until M3. Material rotation
+transforms are explicitly unsupported (translation/scale are supported);
+blur/glass/offscreen scenes are deferred to #629.
 
 ### Frame lifecycle (planned)
 
@@ -1242,9 +1429,11 @@ implementation for a bounded scene, and records what is missing before parity:
   extensions, not the production API. Rounded rectangles are drawn as plain
   rectangles (no SDF/analytic AA), lines have no caps/joins, and each command
   creates a vertex buffer (no batching/instancing, uniforms, or material blocks).
-  Clip/scissor conversion matches production Vulkan's non-negative floor
-  boundaries and zero/non-positive line/`RECT_LINES` thickness is skipped (tests
-  cover fractional clips and zero-thickness lines).
+  Clip/scissor conversion used the then-current non-negative truncation
+  boundaries of production Vulkan (the shared render conversion now floors
+  left/top and ceils right/bottom for fractional coverage), and
+  zero/non-positive line/`RECT_LINES` thickness is skipped (tests cover
+  fractional clips and zero-thickness lines).
 - **Resources:** public buffer and sampler resources return `UNSUPPORTED`
   (capability bits not advertised); textures reject mip levels > 1; render
   targets support RGBA8 color with no depth attachment, no MSAA, no
@@ -1455,7 +1644,7 @@ promotion.
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
 | M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`; M1c (#688) landed the thin `std::gfx` window/surface adapter, `GfxWindow.create_vulkan_surface`, Vulkan swapchain/presentation with resize/out-of-date/suboptimal recreation and readback, and isolated `--render-smoke=vulkan`. Remaining M1 work is full window/input/DPI normalization and UI/surface migration; unit tests cover the non-window/error paths and the windowed smoke covers display validation |
-| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. Remaining M2c work is the clip stack shared with interaction (backend clip scissor exists; UI interaction clip sharing remains), built-in rounded-clip/inner-shadow materials ported to SPIR-V/GLSL, mod draw API adaptation, and input/window services behind `std::gfx` |
+| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. M2c clip/materials landed in #692: shared `RenderClipStack` (draw lists + interaction + `layout_box` draw clips + adapters + diagnostics/DPI/transforms), built-in rounded-surface-clip/inner-shadow materials ported to offline SPIR-V and compatibility GLSL, NULL/OpenGL/Vulkan adapters, pixel tests, and smoke checks. Remaining M2 work is mod draw API adaptation, UI transform consumer migration, and input/window services behind `std::gfx` |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 81 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (complete, research-only) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (81 checks passing on Linux Vulkan) and retained it as archived evidence under the documented cleanup trigger; recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
@@ -1477,10 +1666,11 @@ Suggested implementation slices for #627 to keep PRs reviewable:
    input normalization remain planned behind the same `yun::input`/
    `ui::interaction` seam.
 3. (#690 landed resources/textures/render targets/image-GIF seam as M2a;
-   #691 landed font atlas/text draw commands as M2b) Port grid crosses/editor
-   placeholders off raw rlgl or through the adapter; add material interfaces and
-   port skin shaders to offline SPIR-V; migrate UI text consumers to the
-   renderer seam and share clip state with interaction.
+   #691 landed font atlas/text draw commands as M2b; #692 landed the shared
+   clip stack and built-in rounded-clip/inner-shadow materials) Port grid
+   crosses/editor placeholders off raw rlgl or through the adapter; migrate UI
+   text consumers to the renderer seam and adopt shared clip helpers in UI draw
+   code.
 4. Migrate UI panels/overlays/canvas in vertical slices; each slice must pass
    selftest, visual suite, input scripts, sanitizer when ownership changes, and
    benchmark comparison; remove direct raylib imports only when all code in the

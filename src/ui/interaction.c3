@@ -5,6 +5,7 @@ import std::math;
 import std::math::geometry;
 import std::math::vector;
 import yun::input;
+import yun::render;
 
 alias WidgetId = ulong;
 
@@ -19,7 +20,6 @@ enum InteractionLayer : uint
 }
 
 const int INTERACTION_BUTTON_COUNT            = 3;
-const int INTERACTION_MAX_CLIPS               = 16;
 const int INTERACTION_MAX_LAYERS              = 32;
 const int INTERACTION_MAX_FOCUS               = 128;
 const int INTERACTION_MAX_SCOPES              = 32;
@@ -89,8 +89,7 @@ struct InteractionState
 	double last_click_time;
 	Vec2 last_click_pos;
 	int last_click_count;
-	int clip_count;
-	Rect[INTERACTION_MAX_CLIPS] clips;
+	render::RenderClipStack clip_stack;
 	int layer_count;
 	InteractionLayerEntry[INTERACTION_MAX_LAYERS] layers;
 	WidgetId focused;
@@ -329,7 +328,7 @@ fn int interaction_layer_depth()
 
 fn int interaction_clip_depth()
 {
-	return g_interaction.clip_count;
+	return render::render_clip_stack_depth(&g_interaction.clip_stack);
 }
 
 fn int interaction_frame_layer_depth()
@@ -364,9 +363,7 @@ fn bool interaction_point_in_rect(Rect r, Vec2 point)
 
 fn Rect interaction_rect_intersect(Rect a, Rect b)
 {
-	Rect? overlap = a.intersection(b);
-	if (try result = overlap) return result;
-	return { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
+	return render::render_clip_intersection(a, b);
 }
 
 fn int interaction_layer_order()
@@ -388,7 +385,7 @@ fn void interaction_begin_frame(InteractionInput input)
 	g_interaction.consumed_order = 0;
 	g_interaction.hovered = 0;
 	g_interaction.hovered_order = INTERACTION_DEFAULT_ORDER;
-	g_interaction.clip_count = 0;
+	render::render_clip_stack_reset(&g_interaction.clip_stack);
 	g_interaction.layer_count = 0;
 	g_interaction.focus_count = 0;
 	g_interaction.click_target = 0;

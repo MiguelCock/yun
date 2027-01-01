@@ -337,15 +337,21 @@ through generic widgets.
   overlay/dropdown/chooser geometry, clamp/reveal, fractional-wheel
   accumulation, clip-aware hit testing, semantic target registration, and
   scrollbar drawing.
-- `clip_draw_push`/`clip_draw_pop` maintain a bounded 8-entry nested scissor
-  stack: each push intersects with the previous clip, reapplies the effective
-  rectangle, and pop restores the previous clip or ends the scissor; pushes
-  beyond 8 track overflow depth so paired pops stay balanced, and
+- `clip_draw_push`/`clip_draw_pop` maintain a bounded 8-entry nested draw
+  scissor wrapper around the shared `yun::render` `RenderClipStack` (#692):
+  pushes/intersections, canonical empty fallback, current clip, reset, and
+  raylib scissor conversion (`render_clip_to_scissor` clamping/empty handling)
+  delegate to `yun::render` so draw and interaction/hit-test clips share one
+  semantic source of truth, while the draw wrapper retains its `CLIP_DRAW_MAX`
+  = 8 cap and overflow depth accounting so paired pops stay balanced and #677
+  tests remain stable. Each effective push reapplies the scissor, pop restores
+  the previous clip or ends the scissor, and
   `clip_draw_reset` (called by `ui::reset`/`test_support::reset_ui`) ends an
   active scissor and clears the stack. It guards raylib scissor calls when no
   window exists for tests. `clip_draw_depth` includes overflow and
-  `clip_draw_current` exposes the top stored clip for tests; settings, AI
-  panel, and component showcase use it for draw clipping.
+  `clip_draw_current` exposes the top stored clip (or the canonical empty
+  fallback at depth zero) for tests; settings, AI panel, and component
+  showcase use it for draw clipping.
 - `TextElideMode` and `elide_text_mode` implement UTF-8-safe end/start/middle
   elision; `ui::elide_text` delegates to the END path so all existing UI text
   elision uses the shared implementation. Tests use deterministic synthetic

@@ -2,6 +2,7 @@ module yun::ui;
 
 import raylib6::rl;
 import std::math;
+import yun::render;
 
 struct Insets
 {
@@ -68,44 +69,31 @@ fn float scroll_reveal(float scroll, float top, float bottom, float view)
 
 const int CLIP_DRAW_MAX = 8;
 
-Rect[CLIP_DRAW_MAX] g_clip_draw_rects;
-int g_clip_draw_count;
+render::RenderClipStack g_clip_draw_stack;
 int g_clip_draw_overflow;
-
-fn Rect clip_draw_intersect(Rect a, Rect b)
-{
-	float x1 = math::max(a.x, b.x);
-	float y1 = math::max(a.y, b.y);
-	float x2 = math::min(a.x + a.width, b.x + b.width);
-	float y2 = math::min(a.y + a.height, b.y + b.height);
-	return {
-		.x = x1,
-		.y = y1,
-		.width = math::max(0.0f, x2 - x1),
-		.height = math::max(0.0f, y2 - y1),
-	};
-}
 
 fn void clip_draw_apply(Rect r)
 {
-	if (rl::is_window_ready()) rl::begin_scissor_mode((int)r.x, (int)r.y, (int)r.width, (int)r.height);
+	if (!rl::is_window_ready()) return;
+	render::RenderClipScissor scissor;
+	if (!render::render_clip_to_scissor(r, rl::get_screen_width(), rl::get_screen_height(), &scissor))
+	{
+		rl::begin_scissor_mode(0, 0, 0, 0);
+		return;
+	}
+	rl::begin_scissor_mode(scissor.x, scissor.y, scissor.width, scissor.height);
 }
 
 fn void clip_draw_push(Rect r)
 {
-	if (g_clip_draw_count >= CLIP_DRAW_MAX)
+	if (render::render_clip_stack_depth(
+		&g_clip_draw_stack
+	) >= CLIP_DRAW_MAX || !render::render_clip_stack_push(&g_clip_draw_stack, r))
 	{
 		g_clip_draw_overflow++;
 		return;
 	}
-	Rect clip = r;
-	if (g_clip_draw_count > 0)
-	{
-		clip = clip_draw_intersect(g_clip_draw_rects[g_clip_draw_count - 1], clip);
-	}
-	g_clip_draw_rects[g_clip_draw_count] = clip;
-	g_clip_draw_count++;
-	clip_draw_apply(clip);
+	clip_draw_apply(render::render_clip_stack_current(&g_clip_draw_stack));
 }
 
 fn void clip_draw_pop()
@@ -115,11 +103,10 @@ fn void clip_draw_pop()
 		g_clip_draw_overflow--;
 		return;
 	}
-	if (g_clip_draw_count <= 0) return;
-	g_clip_draw_count--;
-	if (g_clip_draw_count > 0)
+	if (!render::render_clip_stack_pop(&g_clip_draw_stack)) return;
+	if (render::render_clip_stack_depth(&g_clip_draw_stack) > 0)
 	{
-		clip_draw_apply(g_clip_draw_rects[g_clip_draw_count - 1]);
+		clip_draw_apply(render::render_clip_stack_current(&g_clip_draw_stack));
 	}
 	else if (rl::is_window_ready())
 	{
@@ -129,20 +116,23 @@ fn void clip_draw_pop()
 
 fn void clip_draw_reset()
 {
-	if (g_clip_draw_count > 0 && rl::is_window_ready()) rl::end_scissor_mode();
-	g_clip_draw_count = 0;
+	if (render::render_clip_stack_depth(&g_clip_draw_stack) > 0 && rl::is_window_ready())
+	{
+		rl::end_scissor_mode();
+	}
+	render::render_clip_stack_reset(&g_clip_draw_stack);
 	g_clip_draw_overflow = 0;
 }
 
 fn int clip_draw_depth()
 {
-	return g_clip_draw_count + g_clip_draw_overflow;
+	return render::render_clip_stack_depth(&g_clip_draw_stack) + g_clip_draw_overflow;
 }
 
 fn Rect clip_draw_current()
 {
-	if (g_clip_draw_count <= 0) return { };
-	return g_clip_draw_rects[g_clip_draw_count - 1];
+	if (render::render_clip_stack_depth(&g_clip_draw_stack) <= 0) return render::render_clip_empty();
+	return render::render_clip_stack_current(&g_clip_draw_stack);
 }
 
 enum TextElideMode : int
