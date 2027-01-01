@@ -3,12 +3,15 @@ module yun::render;
 import std::os::env;
 
 alias RenderBackendInitFn = fn bool(void* ctx, RenderError* error);
+alias RenderBackendInitWindowedFn = fn bool(void* ctx, void* window, RenderError* error);
 alias RenderBackendShutdownFn = fn void(void* ctx);
 alias RenderBackendInfoFn = fn RenderDeviceInfo(void* ctx);
 alias RenderBackendBeginFrameFn = fn bool(void* ctx, RenderColor clear, RenderError* error);
 alias RenderBackendSubmitFn = fn bool(void* ctx, RenderDrawList* list, RenderError* error);
 alias RenderBackendEndFrameFn = fn bool(void* ctx, RenderError* error);
 alias RenderBackendConfigureTargetFn = fn bool(void* ctx, int width, int height, RenderError* error);
+alias RenderBackendConfigureSurfaceFn = fn bool(void* ctx, RenderSurfaceInfo info, RenderError* error);
+alias RenderBackendPresentationInfoFn = fn RenderPresentationInfo(void* ctx);
 alias RenderBackendReadbackFn = fn bool(
 	void* ctx,
 	RenderPixelFormat format,
@@ -29,12 +32,15 @@ struct RenderBackendTable
 {
 	void* ctx;
 	RenderBackendInitFn init;
+	RenderBackendInitWindowedFn init_windowed;
 	RenderBackendShutdownFn shutdown;
 	RenderBackendInfoFn device_info;
 	RenderBackendBeginFrameFn begin_frame;
 	RenderBackendSubmitFn submit;
 	RenderBackendEndFrameFn end_frame;
 	RenderBackendConfigureTargetFn configure_target;
+	RenderBackendConfigureSurfaceFn configure_surface;
+	RenderBackendPresentationInfoFn presentation_info;
 	RenderBackendReadbackFn readback;
 	RenderBackendTextureCreateFn texture_create;
 	RenderBackendTextureDestroyFn texture_destroy;

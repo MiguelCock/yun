@@ -1,7 +1,16 @@
 module yun::render;
 
 import std::core::mem::alloc;
+import std::gfx;
 import std::io;
+import std::math;
+import std::thread;
+import std::time;
+import std::time::clock;
+
+const long RENDER_SMOKE_WINDOW_TIME_MS      = 1500;
+const int RENDER_SMOKE_WINDOW_MAX_FRAMES    = 2000;
+const int RENDER_SMOKE_WINDOW_MIN_DIMENSION = 16;
 
 fn int render_smoke_offscreen_main()
 {
@@ -72,6 +81,281 @@ fn int render_smoke_offscreen_main()
 		64,
 		48,
 		info.software ? "yes" : "no"
+	);
+	return 0;
+}
+
+fn void render_smoke_window_scene(RenderDrawList* list, int width, int height)
+{
+	float w              = (float)width;
+	float h              = (float)height;
+	float line_thickness = math::max(1.0f, h * 0.03f);
+	render_draw_list_begin(list, 0, 0);
+	render_draw_list_rect(list, { .x = 0.0f, .y = 0.0f, .width = w * 0.25f, .height = h * 0.25f }, { 255, 0, 0, 255 });
+	render_draw_list_push_clip(list, { .x = w * 0.25f, .y = h * 0.125f, .width = w * 0.25f, .height = h * 0.25f });
+	render_draw_list_rect(
+		list,
+		{ .x = w * 0.375f, .y = h * 0.125f, .width = w * 0.25f, .height = h * 0.25f },
+		{ 0, 255, 0, 255 }
+	);
+	render_draw_list_pop_clip(list);
+	render_draw_list_line(list, { w * 0.5f, h * 0.75f }, { w * 0.75f, h * 0.75f }, line_thickness, { 0, 0, 255, 255 });
+	render_draw_list_rect_lines(
+		list,
+		{ .x = w * 0.125f, .y = h * 0.625f, .width = w * 0.25f, .height = h * 0.25f },
+		3.0f,
+		{ 255, 255, 0, 255 }
+	);
+	render_draw_list_end(list);
+}
+
+fn bool render_smoke_window_pixel_matches(char[] pixels, int width, int x, int y, RenderColor expected, int tolerance)
+{
+	if (width <= 0 || x < 0 || y < 0) return false;
+	sz index = ((sz)y * (sz)width + (sz)x) * 4;
+	if (index + 3 >= pixels.len) return false;
+	for (int channel = 0; channel < 4; channel++)
+	{
+		int actual = (int)pixels[index + (sz)channel] & 0xFF;
+		int wanted = (int)expected[channel] & 0xFF;
+		int diff   = actual - wanted;
+		if (diff < 0) diff = -diff;
+		if (diff > tolerance) return false;
+	}
+	return true;
+}
+
+fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
+{
+	if (width < 16 || height < 16) return false;
+	const int TOLERANCE = 2;
+	if (!render_smoke_window_pixel_matches(
+		pixels,
+		width,
+		width - 2,
+		height - 2,
+		{ 10, 20, 30, 255 },
+		TOLERANCE
+	)) return false;
+	if (!render_smoke_window_pixel_matches(
+		pixels,
+		width,
+		width / 8,
+		height / 8,
+		{ 255, 0, 0, 255 },
+		TOLERANCE
+	)) return false;
+	if (!render_smoke_window_pixel_matches(
+		pixels,
+		width,
+		(width * 7) / 16,
+		height / 4,
+		{ 0, 255, 0, 255 },
+		TOLERANCE
+	)) return false;
+	if (!render_smoke_window_pixel_matches(
+		pixels,
+		width,
+		(width * 9) / 16,
+		height / 4,
+		{ 10, 20, 30, 255 },
+		TOLERANCE
+	)) return false;
+	if (!render_smoke_window_pixel_matches(
+		pixels,
+		width,
+		(width * 5) / 8,
+		(int)((float)height * 0.75f),
+		{ 0, 0, 255, 255 },
+		TOLERANCE
+	)) return false;
+	if (!render_smoke_window_pixel_matches(
+		pixels,
+		width,
+		width / 4,
+		(int)((float)height * 0.625f) + 1,
+		{ 255, 255, 0, 255 },
+		TOLERANCE
+	)) return false;
+	return true;
+}
+
+fn void render_smoke_surface_changed(void* userdata, RenderSurfaceInfo info)
+{
+	if (userdata == null) return;
+	*((RenderSurfaceInfo*)userdata) = info;
+}
+
+fn bool render_smoke_verify_offscreen_scene(RenderError* error)
+{
+	if (!render_init_kind(RenderBackendKind.VULKAN, error)) return false;
+	defer render_shutdown();
+	if (!render_configure_target(320, 240, error)) return false;
+	RenderDrawList list;
+	render_draw_list_init(&list, mem);
+	defer render_draw_list_destroy(&list);
+	render_smoke_window_scene(&list, 320, 240);
+	if (!render_begin_frame(
+		{ 10, 20, 30, 255 },
+		error
+	) || !render_submit_draw_list(&list, error) || !render_end_frame(error)) return false;
+	char[] pixels;
+	if (!render_read_pixels(RenderPixelFormat.RGBA8, mem, &pixels, error)) return false;
+	defer alloc::free(mem, pixels.ptr);
+	if (!render_smoke_window_check_pixels(pixels, 320, 240))
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "windowed smoke offscreen scene pixel check failed");
+		return false;
+	}
+	return true;
+}
+
+fn int render_smoke_windowed_main()
+{
+	RenderError error;
+	if (!render_platform_init(&error))
+	{
+		io::printfn("render smoke: unavailable: %s", error.message);
+		return 1;
+	}
+	defer render_platform_shutdown();
+	GfxWindow* window;
+	if (!render_platform_create_window(&window, "Yun Vulkan Smoke", 320, 240, &error))
+	{
+		io::printfn("render smoke: unavailable: %s", error.message);
+		return 1;
+	}
+	defer render_platform_destroy_window(window);
+	if (!render_init_kind_windowed(RenderBackendKind.VULKAN, (void*)window, &error))
+	{
+		if (error.kind == RenderErrorKind.UNSUPPORTED)
+		{
+			io::printfn("render smoke: unavailable: %s", error.message);
+		}
+		else
+		{
+			io::printfn("render smoke: error: %s", error.message);
+		}
+		return 1;
+	}
+	defer render_shutdown();
+	RenderDrawList list;
+	render_draw_list_init(&list, mem);
+	defer render_draw_list_destroy(&list);
+	RenderSurfaceInfo surface;
+	if (!render_platform_query_surface((void*)window, &surface, &error))
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
+	Clock start = clock::now();
+	int frames  = 0;
+	while (frames < RENDER_SMOKE_WINDOW_MAX_FRAMES && (clock::now() - start).to_ms() < RENDER_SMOKE_WINDOW_TIME_MS)
+	{
+		RenderPlatformEventState events;
+		RenderSurfaceInfo observed_surface = surface;
+		if (!render_platform_poll(window, &events, &render_smoke_surface_changed, &observed_surface, &error))
+		{
+			io::printfn("render smoke: error: %s", error.message);
+			return 1;
+		}
+		if (events.should_close) break;
+		surface = events.surface_changed ? observed_surface : events.surface;
+		if (surface.width < RENDER_SMOKE_WINDOW_MIN_DIMENSION || surface.height < RENDER_SMOKE_WINDOW_MIN_DIMENSION)
+		{
+			thread::sleep_ms(5);
+			continue;
+		}
+		if (!render_configure_surface(surface, &error))
+		{
+			io::printfn("render smoke: error: %s", error.message);
+			return 1;
+		}
+		RenderPresentationInfo current = render_presentation_info();
+		render_smoke_window_scene(&list, current.width, current.height);
+		if (!render_begin_frame({ 10, 20, 30, 255 }, &error) || !render_submit_draw_list(&list, &error))
+		{
+			io::printfn("render smoke: error: %s", error.message);
+			return 1;
+		}
+		if (!render_end_frame(&error))
+		{
+			if (error.kind == RenderErrorKind.DEFERRED) continue;
+			io::printfn("render smoke: error: %s", error.message);
+			return 1;
+		}
+		frames++;
+	}
+	RenderPresentationInfo info = render_presentation_info();
+	RenderDeviceInfo device     = render_device_info();
+	String backend_name         = render_backend_name();
+	if (!info.windowed || info.frames_presented == 0 || info.width <= 0 || info.height <= 0
+		|| info.swapchain_images == 0)
+	{
+		io::printfn(
+			"render smoke: error: no frame was presented (presented=%d images=%d rendered=%d)",
+			info.frames_presented,
+			info.swapchain_images,
+			frames
+		);
+		return 1;
+	}
+	bool window_pixels_checked = false;
+	if (info.readback_available)
+	{
+		char[] pixels;
+		if (!render_read_pixels(RenderPixelFormat.RGBA8, mem, &pixels, &error))
+		{
+			if (error.kind != RenderErrorKind.INVALID_ARGUMENT)
+			{
+				io::printfn("render smoke: error: %s", error.message);
+				return 1;
+			}
+		}
+		else
+		{
+			bool matches = render_smoke_window_check_pixels(pixels, info.width, info.height);
+			alloc::free(mem, pixels.ptr);
+			if (!matches)
+			{
+				io::printfn(
+					"render smoke: error: windowed readback pixel check failed (%dx%d)",
+					info.width,
+					info.height
+				);
+				return 1;
+			}
+			window_pixels_checked = true;
+		}
+	}
+	bool offscreen_pixels_checked = false;
+	if (!window_pixels_checked)
+	{
+		render_shutdown();
+		if (!render_smoke_verify_offscreen_scene(&error))
+		{
+			io::printfn("render smoke: error: %s", error.message);
+			return 1;
+		}
+		offscreen_pixels_checked = true;
+	}
+	String readback_mode = window_pixels_checked ? "ok" : (offscreen_pixels_checked ? "offscreen-only" : "unavailable");
+	io::printfn(
+		"render smoke: backend=%s window=%dx%d logical=%dx%d scale=%.2f frames=%d presented=%d images=%d recreations=%d out_of_date=%d suboptimal=%d readback=%s software=%s",
+		backend_name,
+		info.width,
+		info.height,
+		info.logical_width,
+		info.logical_height,
+		info.scale,
+		frames,
+		info.frames_presented,
+		info.swapchain_images,
+		info.swapchain_recreations,
+		info.out_of_date_count,
+		info.suboptimal_count,
+		readback_mode,
+		device.software ? "yes" : "no"
 	);
 	return 0;
 }

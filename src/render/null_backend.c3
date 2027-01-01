@@ -19,9 +19,12 @@ struct RenderNullState
 	List{RenderDrawCommand} commands;
 	RenderNullTextureSlot[RENDER_NULL_MAX_TEXTURES] textures;
 	RenderColor clear_color;
+	RenderSurfaceInfo surface;
 	ulong uploads;
+	ulong frames_presented;
 	bool in_frame;
 	bool target_configured;
+	bool windowed;
 	int target_width;
 	int target_height;
 }
@@ -35,6 +38,15 @@ fn bool render_null_init(void* ctx, RenderError* error)
 	render_error_clear(error);
 	*state = { };
 	state.commands.init(mem);
+	return true;
+}
+
+fn bool render_null_init_windowed(void* ctx, void* window, RenderError* error)
+{
+	(void)window;
+	if (!render_null_init(ctx, error)) return false;
+	RenderNullState* state = (RenderNullState*)ctx;
+	state.windowed = true;
 	return true;
 }
 
@@ -53,7 +65,7 @@ fn RenderDeviceInfo render_null_device_info(void* ctx)
 		.name = state != null ? "null-test recorder" : "null-test",
 		.api_version = "null",
 		.capabilities = {
-			.mask = 0,
+			.mask = state != null && state.windowed ? RENDER_CAPABILITY_PRESENTATION : 0,
 			.max_texture_size = 0,
 			.max_render_targets = 0,
 			.prefers_fallback = false,
@@ -88,6 +100,7 @@ fn bool render_null_end_frame(void* ctx, RenderError* error)
 	RenderNullState* state = (RenderNullState*)ctx;
 	render_error_clear(error);
 	state.in_frame = false;
+	if (state.windowed) state.frames_presented++;
 	return true;
 }
 
@@ -95,10 +108,46 @@ fn bool render_null_configure_target(void* ctx, int width, int height, RenderErr
 {
 	RenderNullState* state = (RenderNullState*)ctx;
 	render_error_clear(error);
+	if (state.windowed)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "null-test backend was initialized for a window");
+		return false;
+	}
 	state.target_width = width;
 	state.target_height = height;
 	state.target_configured = true;
 	return true;
+}
+
+fn bool render_null_configure_surface(void* ctx, RenderSurfaceInfo info, RenderError* error)
+{
+	RenderNullState* state = (RenderNullState*)ctx;
+	render_error_clear(error);
+	if (!state.windowed)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "null-test backend was not initialized for a window");
+		return false;
+	}
+	state.surface = info;
+	state.target_width = info.width;
+	state.target_height = info.height;
+	state.target_configured = true;
+	return true;
+}
+
+fn RenderPresentationInfo render_null_presentation_info(void* ctx)
+{
+	RenderNullState* state = (RenderNullState*)ctx;
+	return {
+		.windowed = state.windowed,
+		.width = state.surface.width,
+		.height = state.surface.height,
+		.logical_width = state.surface.logical_width,
+		.logical_height = state.surface.logical_height,
+		.scale = state.surface.scale,
+		.swapchain_images = 0,
+		.frames_presented = state.frames_presented,
+	};
 }
 
 fn bool render_null_readback(
@@ -190,12 +239,15 @@ fn RenderBackendTable render_null_backend_table()
 	return {
 		.ctx = &g_null,
 		.init = &render_null_init,
+		.init_windowed = &render_null_init_windowed,
 		.shutdown = &render_null_shutdown,
 		.device_info = &render_null_device_info,
 		.begin_frame = &render_null_begin_frame,
 		.submit = &render_null_submit,
 		.end_frame = &render_null_end_frame,
 		.configure_target = &render_null_configure_target,
+		.configure_surface = &render_null_configure_surface,
+		.presentation_info = &render_null_presentation_info,
 		.readback = &render_null_readback,
 		.texture_create = &render_null_texture_create,
 		.texture_destroy = &render_null_texture_destroy,

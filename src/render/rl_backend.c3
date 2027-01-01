@@ -22,6 +22,18 @@ fn bool render_rl_init(void* ctx, RenderError* error)
 	return true;
 }
 
+fn bool render_rl_init_windowed(void* ctx, void* window, RenderError* error)
+{
+	(void)ctx;
+	(void)window;
+	render_error_set(
+		error,
+		RenderErrorKind.UNSUPPORTED,
+		"compatibility adapter does not support windowed surfaces yet"
+	);
+	return false;
+}
+
 fn void render_rl_shutdown(void* ctx)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
@@ -162,6 +174,24 @@ fn bool render_rl_configure_target(void* ctx, int width, int height, RenderError
 	return false;
 }
 
+fn bool render_rl_configure_surface(void* ctx, RenderSurfaceInfo info, RenderError* error)
+{
+	(void)ctx;
+	(void)info;
+	render_error_set(
+		error,
+		RenderErrorKind.UNSUPPORTED,
+		"compatibility adapter does not support windowed surfaces yet"
+	);
+	return false;
+}
+
+fn RenderPresentationInfo render_rl_presentation_info(void* ctx)
+{
+	(void)ctx;
+	return { };
+}
+
 fn bool render_rl_readback(
 	void* ctx,
 	RenderPixelFormat format,
@@ -210,12 +240,15 @@ fn RenderBackendTable render_rl_backend_table()
 	return {
 		.ctx = &g_rl,
 		.init = &render_rl_init,
+		.init_windowed = &render_rl_init_windowed,
 		.shutdown = &render_rl_shutdown,
 		.device_info = &render_rl_device_info,
 		.begin_frame = &render_rl_begin_frame,
 		.submit = &render_rl_submit,
 		.end_frame = &render_rl_end_frame,
 		.configure_target = &render_rl_configure_target,
+		.configure_surface = &render_rl_configure_surface,
+		.presentation_info = &render_rl_presentation_info,
 		.readback = &render_rl_readback,
 		.texture_create = &render_rl_texture_create,
 		.texture_destroy = &render_rl_texture_destroy,

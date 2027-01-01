@@ -96,7 +96,7 @@ fn bool render_vulkan_create_shader_module(
 	return true;
 }
 
-fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* error)
+fn bool render_vulkan_create_pipeline_layout(VulkanOffscreenState* state, RenderError* error)
 {
 	VkPipelineLayoutCreateInfo layout_info = {
 		.sType = VkStructureType.PIPELINE_LAYOUT_CREATE_INFO,
@@ -113,6 +113,17 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan pipeline layout creation failed");
 		return false;
 	}
+	return true;
+}
+
+fn bool render_vulkan_create_graphics_pipeline(
+	VulkanOffscreenState* state,
+	VkRenderPass render_pass,
+	VkPipeline* out_pipeline,
+	RenderError* error
+)
+{
+	*out_pipeline = (VkPipeline)0;
 	uint[] vert_code = RENDER_SPV_RECT_VERT;
 	uint[] frag_code = RENDER_SPV_RECT_FRAG;
 	VkShaderModule vert_module;
@@ -269,26 +280,33 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		.pColorBlendState = &color_blend,
 		.pDynamicState = &dynamic,
 		.layout = state.pipeline_layout,
-		.renderPass = state.renderPass,
+		.renderPass = render_pass,
 		.subpass = 0,
 		.basePipelineHandle = (VkPipeline)0,
 		.basePipelineIndex = -1,
 	};
+	VkPipeline pipeline;
 	VkResult result = g_vk.create_graphics_pipelines(
 		state.device,
 		(VkPipelineCache)0,
 		1,
 		&pipeline_info,
 		null,
-		&state.pipeline
+		&pipeline
 	);
 	g_vk.destroy_shader_module(state.device, vert_module, null);
 	g_vk.destroy_shader_module(state.device, frag_module, null);
 	if (result != VkResult.SUCCESS)
 	{
-		state.pipeline = (VkPipeline)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan graphics pipeline creation failed");
 		return false;
 	}
+	*out_pipeline = pipeline;
 	return true;
+}
+
+fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* error)
+{
+	if (!render_vulkan_create_pipeline_layout(state, error)) return false;
+	return render_vulkan_create_graphics_pipeline(state, state.renderPass, &state.pipeline, error);
 }

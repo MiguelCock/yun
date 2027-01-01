@@ -1,14 +1,17 @@
 # Rendering backend decision and migration plan
 
-Status: #626 decision spike complete; #627 M1a boundary slice landed in #684 and
-the runtime-loaded Vulkan offscreen slice landed in #686. `src/render/` now
+Status: #626 decision spike complete; #627 M1a boundary slice landed in #684,
+the runtime-loaded Vulkan offscreen slice landed in #686, and the `std::gfx`
+Vulkan window/swapchain/presentation slice landed in #688. `src/render/` now
 contains backend-neutral core types, runtime selection, draw-list/clip
 recording, `NULL_TEST`, the raylib/OpenGL compatibility adapter, offline SPIR-V
-shaders, and a Vulkan offscreen RGBA8 target with pixel readback. Production
-draw and window ownership are still raylib/OpenGL. The `std::gfx` window/
-swapchain adapter and production UI migration remain planned for later #627
-slices; interface sketches below show the target shape. Parity gates and
-follow-up slices are tracked under #621, #627, #628, and #629.
+shaders, a Vulkan offscreen RGBA8 target with pixel readback, and a thin
+`std::gfx` window adapter plus Vulkan swapchain/presentation path with an
+isolated windowed smoke mode. Production draw and window ownership are still
+raylib/OpenGL. Textures/fonts/materials, full window/input/DPI migration, and
+production UI migration remain planned for later #627 slices; interface
+sketches below show the target shape. Parity gates and follow-up slices are
+tracked under #621, #627, #628, and #629.
 
 ## Decision
 
@@ -231,27 +234,34 @@ their names into the long-term backend-neutral geometry API.
 
 ## Backend-neutral C3 interfaces
 
-The landed #627 slices (#684, #686) implement a subset of the target interfaces
-below in `src/render/`; `std::gfx` window/swapchain integration, texture/font/
-material resources, and production UI migration remain planned for later #627
-slices. File names and signatures may still change during the vertical slice,
-but ownership boundaries and the capability list remain the contract for
-#627/#628/#675-#679.
+The landed #627 slices (#684, #686, #688) implement a subset of the target
+interfaces below in `src/render/`; texture/font/material resources, full
+window/input/DPI normalization, and production UI migration remain planned for
+later #627 slices. File names and signatures may still change during the
+vertical slice, but ownership boundaries and the capability list remain the
+contract for #627/#628/#675-#679.
 
 ### Module split
 
 Current `src/render/` files:
 
-- `model.c3` - handles, capability bits, formats, colors/geometry aliases,
-  errors, draw-list model, and backend selection enums.
+- `model.c3` - handles, capability bits (including
+  `RENDER_CAPABILITY_PRESENTATION`), formats, colors/geometry aliases, errors,
+  draw-list model, backend selection enums, and `RenderSurfaceInfo`/
+  `RenderPresentationInfo`.
 - `backend.c3` - backend function table, runtime selection/fallback, frame and
   texture dispatch.
+- `surface.c3` - windowed backend initialization, surface configuration and
+  reconfiguration validation, and presentation diagnostics dispatch.
 - `draw.c3` - draw-list recording, clip-stack intersection, and primitive
   commands.
 - `null_backend.c3` - deterministic `NULL_TEST` command recorder and
-  generation-tagged texture-handle table.
+  generation-tagged texture-handle table, including a windowed lifecycle stub.
 - `rl_backend.c3` - raylib/OpenGL compatibility adapter for minimal primitives
   and scissor clips.
+- `platform.c3` - thin `std::gfx` adapter: `std::gfx::init("Yun", { .init_vulkan = true })`,
+  window create/poll, close/Esc handling, pixel/logical size and scale queries,
+  required Vulkan extension lookup, and `GfxWindow.create_vulkan_surface`.
 - `lib/vulkan.c3l` - vendored `c3lang/vendor` Vulkan bindings (types, structs,
   constants, and API declarations; upstream pinned in `UPSTREAM.md`). The local
   `manifest.json` removes `linked-libraries` so runtime loading remains required
@@ -261,27 +271,38 @@ Current `src/render/` files:
   bindings.
 - `vulkan_backend.c3`, `vulkan_pipeline.c3` - Vulkan device/queue lifecycle,
   render pass, offline-SPIR-V pipeline, and backend table wiring.
-- `vulkan_target.c3`, `vulkan_draw.c3`, `vulkan_offscreen.c3` - offscreen RGBA8
-  target/readback buffers, CPU quad/line geometry and scissor mapping, frame
-  submit/readback lifecycle.
+- `vulkan_wsi.c3`, `vulkan_extensions.c3`, `vulkan_window.c3`,
+  `vulkan_swapchain.c3`, `vulkan_swapchain_targets.c3`, `vulkan_present.c3` -
+  window surface and swapchain WSI bindings/selection helpers, instance
+  extension filtering/enumeration, windowed instance/device setup, swapchain
+  images/views, render pass/pipeline/framebuffers/semaphores,
+  acquire/submit/present, resize/out-of-date/suboptimal recreation, optional
+  swapchain readback conversion, and structured surface/swapchain/device
+  diagnostics.
+- `vulkan_target.c3`, `vulkan_draw.c3`, `vulkan_geometry.c3`,
+  `vulkan_offscreen.c3` - offscreen RGBA8 target/readback buffers, shared CPU
+  quad/line geometry and scissor mapping, frame recording/submission/
+  presentation/readback lifecycle.
 - `spv_shaders.c3`, `shaders/rect.{vert,frag}` - generated checked-in SPIR-V
   and GLSL sources rebuilt with `scripts/build-render-shaders.sh [--check]`.
-- `smoke.c3` - isolated `--render-smoke=offscreen` Vulkan pixel-check path.
+- `smoke.c3` - isolated `--render-smoke=offscreen` Vulkan pixel-check path and
+  `--render-smoke=vulkan` windowed presentation path.
 
 Planned next slices add:
 
 - `resources.c3` - production buffers, textures, samplers, render targets,
-  uploads and readback beyond the current offscreen target helpers.
+  uploads and readback beyond the current offscreen/window target helpers.
 - `text.c3` - font objects, glyph coverage/atlas pages, shaping/measurement
   hooks, and text draw commands.
 - `material.c3` - shader modules, pipelines, material parameter blocks, and
   built-in material IDs (rounded clip, inner shadow; later blur/glass under
   #629).
-- `platform.c3` - thin `std::gfx` adapter: event normalization into
-  `yun::input`/`ui::interaction`, DPI/surface metrics, swapchain presentation
-  hooks, and deterministic offscreen capture hooks. Windowing/input/monitor/
-  clipboard/cursor/GPU-loader APIs stay in `std::gfx`; no duplicate
-  `RenderWindow`/`RenderInputEvent` API.
+- Full `std::gfx` input/DPI normalization into `yun::input`/`ui::interaction`,
+  clipboard/cursor/drag-drop migration, and production window swap for later
+  #627 slices. The M1c adapter already exposes the window/surface subset used by
+  the isolated Vulkan smoke path; windowing/input/monitor/clipboard/cursor/GPU-
+  loader APIs stay in `std::gfx`; no duplicate `RenderWindow`/
+  `RenderInputEvent` API.
 
 ### Core handles, capabilities, and backend table
 
@@ -324,6 +345,7 @@ const uint RENDER_CAPABILITY_INSTANCED_RECTS   = 1 << 3;
 const uint RENDER_CAPABILITY_INSTANCED_TEXT    = 1 << 4;
 const uint RENDER_CAPABILITY_OFFLINE_SPIRV     = 1 << 5;
 const uint RENDER_CAPABILITY_COMPUTE           = 1 << 6;
+const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
 
 struct RenderCapabilities
 {
@@ -350,10 +372,12 @@ Runtime selection is `--renderer=auto|vulkan|opengl|null-test` with
 deterministic recording backend. Selection failure returns a structured error;
 `auto` currently resolves to the raylib/OpenGL compatibility backend, and normal
 app `--renderer=vulkan` still returns a structured unsupported error until the
-window/surface and UI migration slices. The Vulkan backend initializes through
-`render_init_kind(RenderBackendKind.VULKAN)` and the isolated
-`--render-smoke=offscreen` mode. There is no implicit network or runtime shader
-compiler dependency; SPIR-V is generated offline and checked in.
+UI migration slices. The Vulkan backend initializes through
+`render_init_kind(RenderBackendKind.VULKAN)` for the isolated
+`--render-smoke=offscreen` mode, and through `render_init_kind_windowed` /
+`render_configure_surface` / `render_presentation_info` for the isolated
+`--render-smoke=vulkan` windowed smoke mode. There is no implicit network or
+runtime shader compiler dependency; SPIR-V is generated offline and checked in.
 
 ### Current M1a boundary slice (#684)
 
@@ -396,21 +420,106 @@ runtime and normal builds never invoke a shader compiler, and
 Adding that check to CI/pre-push is a follow-up coordinated with release/CI
 ownership.
 
-### Platform, window, input, and DPI boundary (`std::gfx`-backed; planned adapter)
+### Current M1c Vulkan window presentation slice (#688)
+
+`src/render/platform.c3` is the thin `std::gfx` adapter. It initializes
+`std::gfx` with `.init_vulkan = true`, creates a resizable `GfxWindow`, handles
+close/Esc and resize/pixel-size/scale queries, exposes
+`std::gfx::get_required_vulkan_extensions()`, and creates the Vulkan surface
+with `GfxWindow.create_vulkan_surface`. `render_platform_poll` maps
+`WINDOW_RESIZED`/`SCALE_UPDATED` into a surface-change event state with a
+surface-changed callback seam, reports zero size while minimized, and
+`render_platform_shutdown` unloads the stdlib Vulkan handle before finalizing
+`std::gfx`. `render_init_kind_windowed` determines the platform surface
+extension matching the active `std::gfx` window backend (Xlib or Wayland on
+Linux, Win32 on Windows, Metal on macOS), queries available instance extensions
+dynamically (including more than 64 extensions), and requests only
+`VK_KHR_surface` plus that active extension; a missing active extension
+returns a structured `UNSUPPORTED` diagnostic. It creates the surface, selects
+a graphics+presentation queue family and a `VK_KHR_swapchain` device, and
+builds swapchain images/image views, a compatible render pass/pipeline (reusing
+the existing offline-SPIR-V rect shader), per-image framebuffers, and
+image-available/render-finished semaphores. Rejected surface formats
+(rank-0/unsupported and `VK_FORMAT_UNDEFINED`) are skipped rather than selected.
+
+`render_end_frame` refreshes the current platform pixel size before
+recreation/acquire, acquires an image, records the shared draw-list
+geometry/clip pipeline, submits with the image-available semaphore, presents
+with the render-finished semaphore, and waits for the queue so frames remain
+deterministic. Resize and `VK_ERROR_OUT_OF_DATE_KHR`/`VK_SUBOPTIMAL_KHR`
+recreate the swapchain and resources using the latest platform pixel size and
+chosen extent; minimized/transient zero-size windows defer recreation with
+`RenderErrorKind.DEFERRED` (not counted as a presented frame, retaining any
+previous valid readback) instead of reporting a successful frame. Failed
+swapchain recreation keeps `recreate_pending` set so `render_begin_frame` and
+the next frame/configure call retry instead of returning a misleading
+not-configured error; mid-frame acquire/record/submit/wait errors mark
+synchronization state lost and force a clean swapchain/semaphore recreation
+before the next presentation. Structured errors cover
+surface/queue/device/swapchain failures and surface/device loss. When the
+surface supports `TRANSFER_SRC_BIT` and an RGBA8/BGRA8 UNORM or sRGB format, a
+readback buffer is copied before the present layout transition so
+`render_read_pixels` returns RGBA8 pixels (BGRA swizzle and sRGB decode are
+handled). `NULL_TEST` implements the same windowed API as a recording stub; the
+OpenGL compatibility adapter returns structured `UNSUPPORTED`;
+`render_configure_target` is rejected in windowed mode.
+
+`--render-smoke=vulkan` runs in `render_smoke_main` before raylib/GLFW window
+creation, so no process creates both a `std::gfx` and a raylib window.
+`--render-smoke=offscreen` is unchanged, and unknown `--render-smoke*` values
+return an explicit usage error. The windowed smoke renders a deterministic
+clear/rect/clip/line/outline scene for a small time/frame budget (1.5 s or 2000
+frames) or until close/Esc, skipping frames while the window is minimized or
+smaller than 16x16 (including `RenderErrorKind.DEFERRED` from the backend). It
+verifies swapchain readback pixels when available; when the surface lacks
+`TRANSFER_SRC_BIT` or a supported 8-bit format, it renders and verifies the
+same scene through the offscreen Vulkan target and reports
+`readback=offscreen-only`. In that fallback it validates only window-level
+presentation diagnostics (windowed state, positive surface size, at least one
+presented frame, and non-zero swapchain image count), not the pixel contents of
+the presented swapchain images. It exits nonzero with an explicit diagnostic
+when no display, Vulkan loader, surface extension, or device/swapchain is
+available; it never silently passes. Manual check: run
+`./build/yun --render-smoke=vulkan` on a desktop session (or force X11/XWayland
+with `env -u WAYLAND_DISPLAY`), resize the window during the run to exercise
+swapchain recreation, and close/Esc to exit early. Headless CI can run
+`./build/yun --render-smoke=offscreen`; `--render-smoke=vulkan` requires a
+display/swapchain and reports `unavailable` without one.
+
+Cross-platform policy: the adapter and WSI code use portable `std::gfx` and
+Vulkan bindings on Linux, Windows, and macOS. On macOS this path requires a
+Vulkan runtime able to provide `VK_KHR_surface`/`VK_EXT_metal_surface` (for
+example MoltenVK); a missing loader/MoltenVK/surface returns structured
+`UNSUPPORTED` diagnostics, while the normal app remains on the raylib/OpenGL
+fallback. Normal app `--renderer=vulkan` stays a structured unsupported error
+until later UI migration. `test/render_window_test.c3` and
+`test/render_window_state_test.c3` cover platform helpers/errors and resize/
+scale event mapping, active-backend WSI extension matching and mismatch
+rejection, extension filtering over 64+ properties, WSI/format/classification/
+readback conversion, synchronization-loss and failed-recreation pending state,
+deferred zero-size frame state, `NULL_TEST` windowed lifecycle and API
+validation, OpenGL windowed rejection, and Vulkan offscreen rejection of
+window-surface calls.
+
+### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
 Windowing, monitors, clipboard/cursor/drag-drop, event polling, and GPU library/
 surface connection are owned by `std::gfx` (see the standard-library section
-above), not duplicated in `yun::render`. The planned integration is a thin
-adapter:
+above), not duplicated in `yun::render`. The M1c adapter (`platform.c3`) landed
+the window/surface subset used by the isolated Vulkan windowed smoke path; full
+event/input/DPI normalization and production window replacement remain planned:
 
-- Initialize `std::gfx::init("Yun", ...)` with the OpenGL/EGL/Vulkan options
-  needed by the selected backend; create one `GfxWindow` with the appropriate
-  `GfxWindowFlags`.
-- Poll `std::gfx::poll(window)`/events each frame and normalize
-  `GfxEvent`/`GfxKey`/`GfxMouseButton`/mouse motion/scroll/key-char/focus/drop/
-  scale events into `yun::input` snapshots and `ui::interaction` input. The
-  existing deterministic virtual input and input-script paths continue to feed
-  the same normalized seam.
+- Initialize `std::gfx::init("Yun", { .init_vulkan = true })` for the Vulkan
+  window path; the M1c adapter creates one `GfxWindow` with `create_window`,
+  sets Escape as the exit key, and polls `std::gfx::poll(window)`. Close and Esc
+  map to the smoke close path; `WINDOW_RESIZED`/`SCALE_UPDATED` map to event
+  state and a surface-changed callback; `get_size`/`get_size_in_pixels` feed
+  `RenderSurfaceInfo` (pixel/logical dimensions and scale); resize/scale changes
+  are re-applied through `render_configure_surface`.
+- Future slices normalize `GfxEvent`/`GfxKey`/`GfxMouseButton`/mouse motion/
+  scroll/key-char/focus/drop/scale events into `yun::input` snapshots and
+  `ui::interaction` input. The existing deterministic virtual input and
+  input-script paths continue to feed the same normalized seam.
 - Feed `GfxWindow.get_size`, `get_size_in_pixels`, `GfxMonitor.scale`,
   `pixel_ratio`, and `SCALE_UPDATED` into `ui::set_dpi`/logical layout so the
   exact-pixel font atlas and `px`/`tpx` scaling stay consistent.
@@ -420,8 +529,10 @@ adapter:
 - Create presentation surfaces through the backend-specific `std::gfx` helper
   (`GfxWindow.create_vulkan_surface`, `create_wgpu_surface` with `WGPU`,
   `create_metal_layer`, OpenGL/EGL context or DirectX swapchain) and let the
-  renderer adapter bind its surface/context. `render_end_frame` submits; the
-  window/swapchain adapter presents.
+  renderer adapter bind its surface/context. The M1c Vulkan path calls
+  `std::gfx::get_required_vulkan_extensions()` for instance creation and
+  `GfxWindow.create_vulkan_surface` for the surface; `render_end_frame` submits
+  and presents through the window swapchain adapter.
 
 Compatibility-bridge contract (planned): the current raylib/GLFW path keeps its
 window until `std::gfx` event/DPI/clipboard/drop/cursor parity and an OpenGL
@@ -621,6 +732,11 @@ bool render_end_frame(RenderError* error); // submit; present via std::gfx windo
 ```
 
 - **DPI/framebuffer resolution:** renderer resources/fonts use exact pixel sizes; `std::gfx` monitors/DPI events feed logical layout and `ui::set_dpi`, while render targets use physical pixels. The renderer does not reimplement monitor discovery.
+- **Windowed M1c path:** the isolated smoke uses
+  `render_init_kind_windowed(RenderBackendKind.VULKAN, window, ...)`,
+  `render_configure_surface(RenderSurfaceInfo, ...)`, and `render_end_frame`
+  (acquire/submit/present); `render_presentation_info` reports swapchain
+  diagnostics. Full production frame migration remains later work.
 
 For deterministic tests and CI, `NULL_TEST` records commands
 without a GPU; an offscreen render target provides pixel capture for visual
@@ -724,7 +840,7 @@ WebGPU is closed with the findings recorded.
 | Milestone | Owner issue(s) | Deliverable / exit criteria |
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
-| M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`. Remaining M1 work is `std::gfx` window/input/surface adapter + swapchain/presentation, `GfxWindow.create_vulkan_surface`, runtime selection for the app smoke window, and visible grid/rect parity; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `yun::render`/`std::gfx` consumers |
+| M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`; M1c (#688) landed the thin `std::gfx` window/surface adapter, `GfxWindow.create_vulkan_surface`, Vulkan swapchain/presentation with resize/out-of-date/suboptimal recreation and readback, and isolated `--render-smoke=vulkan`. Remaining M1 work is full window/input/DPI normalization and UI/surface migration; unit tests cover the non-window/error paths and the windowed smoke covers display validation |
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | Texture/image/GIF uploads, font atlas pages, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V for Vulkan and GLSL for fallback; offscreen capture target; mod draw API adapted; input/window services moved behind `std::gfx`; PNG/GIF parity |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 72 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
@@ -733,17 +849,19 @@ WebGPU is closed with the findings recorded.
 
 Suggested implementation slices for #627 to keep PRs reviewable:
 
-1. (Landed partial in #684) Add `src/render/` core types/backend selection +
-   raylib adapter + `NULL_TEST` recording backend; compile with no visual
-   change. The first M1a slice landed those pieces; the thin `std::gfx`
-   platform adapter (window/events/GPU loader/surface) remains for the next
-   slice.
-2. (Landed partial in #686) Use `std::gfx::load_vulkan()` and runtime function
+1. (Landed partial in #684, #688) Add `src/render/` core types/backend
+   selection + raylib adapter + `NULL_TEST` recording backend; compile with no
+   visual change. The first M1a slice landed those pieces; #688 landed the thin
+   `std::gfx` window/surface adapter (full event/input/DPI normalization remains
+   for later slices).
+2. (Landed in #686/#688) Use `std::gfx::load_vulkan()` and runtime function
    resolution for a Vulkan instance/device/offscreen target and clear/rect/
-   line/clip batch with readback and `--render-smoke=offscreen`; next add
+   line/clip batch with readback and `--render-smoke=offscreen`; #688 adds
    `std::gfx::init`/`create_window`/`poll`, `GfxWindow.create_vulkan_surface`,
-   swapchain/presentation, and runtime selection. Keep raylib/GLFW fallback
-   window normalization behind the same `yun::input`/`ui::interaction` seam.
+   swapchain/presentation, resize/out-of-date/suboptimal recreation, and the
+   isolated `--render-smoke=vulkan` path. Runtime app selection and full window/
+   input normalization remain planned behind the same `yun::input`/
+   `ui::interaction` seam.
 3. Add texture/image/GIF surface upload and font atlas/text batches; port grid
    crosses/editor placeholders off raw rlgl or through the adapter; add clip
    stack/material interfaces and port skin shaders to offline SPIR-V.
@@ -767,10 +885,11 @@ Coordination with the UI foundation:
 - **`std::gfx` maturity and feature matrix:** the stdlib describes `std::gfx` as
   largely experimental until 0.8.6. It is feature-gated (`GFX_ENABLED`,
   `WAYLAND`, `NO_X11`, `WGPU`) and platform backends differ in event/DPI/
-  clipboard/cursor/drop details; prove parity on Linux X11/Wayland, Windows, and
-  macOS before relying on it as the only window provider, and keep the raylib/
-  GLFW fallback window until then. Do not run both window systems in one
-  process.
+  clipboard/cursor/drop details; the M1c window/surface subset is exercised on
+  Linux X11/Wayland by `--render-smoke=vulkan`, but prove full event/DPI/
+  clipboard/cursor/drop parity on Linux X11/Wayland, Windows, and macOS before
+  relying on it as the only window provider, and keep the raylib/GLFW fallback
+  window until then. Do not run both window systems in one process.
 - **macOS/Metal:** raylib's packed library has no `macos-x64` archive and
   MoltenVK vs. native Metal/WebGPU is unresolved; keep OpenGL/raylib fallback
   on macOS until #628 or a dedicated Metal investigation. `std::gfx` supplies
