@@ -50,10 +50,6 @@ fn void AiPanel.clipboard_set(&self, String text)
 		self.clipboard = ai_panel_bounded_copy(self.allocator, text, 256 * 1024);
 		input::clipboard_set(self.clipboard);
 	}
-	else
-	{
-		input::clipboard_reset();
-	}
 }
 
 fn String AiPanel.transcript_copy_text(&self, Allocator allocator, bool last_message_only)

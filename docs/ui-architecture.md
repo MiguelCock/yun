@@ -219,35 +219,52 @@ direct raylib hit tests or focus flags.
 `interaction_widget_name`). Targets associate a stable `WidgetId` with a
 semantic name and the current logical `Rect`; they persist across frames until
 updated or unregistered and reset with `ui::interaction_reset()`.
-`Palette.update` registers `palette`, `palette.field`, `palette.list`, and
-visible `palette.row.<index>` targets; `menu_register_targets`
-(`src/menu_targets.c3`) registers `menu`, `menu.row.<index>`, and color
-`menu.swatch.<index>` targets for `Menu.update`; both unregister their prefixes
-on close. Input scripts can target these controls without
-hard-coded screen coordinates while coordinate targeting remains for
-canvas/world scenarios; arbitrary tests can register their own targets.
+`Palette.update` clears `palette.row.*` and re-registers `palette`,
+`palette.field`, `palette.list`, and the currently visible
+`palette.row.<index>` targets after filtering/scrolling; `menu_register_targets`
+(`src/menu_targets.c3`) clears `menu.row.*`/`menu.swatch.*` and re-registers
+`menu`, `menu.row.<index>`, and color `menu.swatch.<index>` targets for each
+`Menu.update`; both unregister their prefixes on close. The AI panel registers
+`ai.close` while visible and records the close-button hover through
+`interaction_hover`; Palette records hovered visible rows through the same API.
+Input scripts can target these controls without hard-coded screen coordinates
+while coordinate targeting remains for canvas/world scenarios; arbitrary tests
+can register their own targets.
 
 ### Input scripts and clipboard
 
 - `src/input/clipboard.c3` provides a deterministic in-memory clipboard with
   mock mode (`clipboard_set`/`clipboard_get`/`clipboard_view`/`clipboard_equals`,
-  `clipboard_mock_set`, `clipboard_mocked`, `clipboard_reset`). When mocked or in
-  a virtual input frame, reads/writes stay in memory; otherwise the app mirrors
-  to and reads from the system clipboard when a raylib window is ready. All UI
-  clipboard sites use these helpers instead of calling raylib clipboard
-  directly.
+  `clipboard_clear` clears the payload while preserving mock mode,
+  `clipboard_mock_set`/`clipboard_mocked`, and `clipboard_reset` clears both
+  payload and mock mode). When mocked or in a virtual input frame, reads/writes
+  stay in memory; otherwise the app mirrors to the system clipboard when a
+  raylib window is ready and treats the host clipboard as authoritative on reads
+  (including an empty host clipboard, so stale mirrored text is not resurrected).
+  All UI clipboard sites use these helpers instead of calling raylib clipboard
+  directly. `visual_suite_close` and `test_support::reset_ui` reset clipboard
+  state consistently (visual close restores mocked mode for deterministic
+  captures); `AiPanel.clipboard_set("")` clears only the panel's fallback field
+  and does not clear the global/system clipboard.
 - Input scripts add `mouse move widget <name>`,
   `mouse click widget <name> [left|right|middle]`, `clipboard set <text>`,
   `clipboard clear`, and `assert clipboard <text>`. `mouse click widget`
   resolves the target center at runtime (unknown targets fail the script line).
-- Snapshot JSON also records `ui_scale` and `reduced_motion` (all visual
-  captures use `app.animations = false`; `interaction-scale-125` records
-  `ui_scale = 1.25`) and always records `interaction` (`pointer_valid`, `pointer_x/y`,
-  `focused_widget`, `hovered_widget`, `pressed_widget`, `captured_widget`,
-  `press_origin_widget`, `pointer_consumed`, `focus_scope`, `clip_*`,
-  `layer_depth`, `target_count`), `selection` (`anchor`, `cursor`, `start`,
-  `end`, `text`), `scroll` (palette/menu/settings selection/scroll), `clipboard`,
-  and `last_notification`. Scripts assert these through `assert state` keys
+- Snapshot JSON records `ui_scale` and `reduced_motion`. Deterministic config
+  overrides (including `app.animations = false`) are re-applied after
+  `finish_open` loads project config, so all visual captures report
+  `reduced_motion = true`; `interaction-scale-125` records `ui_scale = 1.25`.
+  `interaction` fields distinguish per-frame current observations from retained
+  peak-per-frame summary: `focused_widget`, `hovered_widget`, `pressed_widget`,
+  `captured_widget`, `press_origin_widget`, `pointer_valid`, `pointer_x/y`, and
+  `target_count` reflect the current frame/registry; `pointer_consumed`,
+  `layer_depth`, `clip_active`, and `clip_x/y/width/height` are peak values
+  recorded while update/draw stacks are active and retained after layers/clips
+  pop (reset at the next `interaction_begin_frame`), with clip geometry from the
+  deepest clip pushed that frame. Snapshots also record `selection` (`anchor`,
+  `cursor`, `start`, `end`, `text` clamped to buffer bounds, capped at 255 bytes
+  on a UTF-8 boundary), `scroll` (palette/menu/settings selection/scroll),
+  `clipboard`, and `last_notification`. Scripts assert these through `assert state` keys
   (`focused_widget`, `hovered_widget`, `pressed_widget`, `captured_widget`,
   `press_origin_widget`, `pointer_valid`, `pointer_consumed`, `focus_scope`,
   `clip_active`, `clip_x/y/width/height`, `layer_depth`, `target_count`,
@@ -262,12 +279,13 @@ canvas/world scenarios; arbitrary tests can register their own targets.
   (selected + disabled rows), `interaction-menu-light` (light theme),
   `interaction-palette-disabled` (no focused buffer showing disabled commands),
   `interaction-palette-empty` (light-theme empty/error state),
-  `interaction-scale-125` (1.25 UI scale; scale is reset by
+  `interaction-scale-125` (1.25 UI scale with deterministic pointer hover over
+  `palette.row.0`, recording active clip/layer state; scale is reset by
   `visual_suite_close`), and `interaction-hover` (AI panel close button hover via
-  deterministic virtual pointer). All visual states run reduced motion
-  (`app.animations = false`) except motion-specific unit tests; this suite now
-  provides representative theme, UI-scale, hover, disabled, and empty-state
-  captures.
+  deterministic virtual pointer, reporting `hovered_widget = "ai.close"`). All
+  visual states run reduced motion (`app.animations = false`, enforced by
+  snapshot validation); this suite now provides representative theme, UI-scale,
+  hover, disabled, and empty-state captures.
 - Deterministic captures ignore physical pointer/window-focus state: UI pointer
   reads go through `input::mouse_position`/`mouse_button_*`/`mouse_wheel_move`,
   the parked visual input snapshot drives them (and virtual window focus), and
@@ -277,18 +295,29 @@ canvas/world scenarios; arbitrary tests can register their own targets.
   panel hover paths (settings and image picker are migrated via #689).
 - `scripts/visual-check.sh` validates manifest entries (index/image/snapshot),
   PNG headers/dimensions, snapshot identity and required
-  ui_scale/reduced_motion/interaction/selection/scroll fields; semantic snapshots are compared by
-  `scripts/visual-compare.py` (new fields update all golden snapshots
-  intentionally, while existing PNGs remain unchanged).
-- `test/ui_interaction_suite_test.c3` is the focused interaction suite covering
-  semantic target registration/lookup/prefix removal, parked virtual-frame and
-  deterministic-pointer isolation, pointer-hover drift regressions for Menu and
-  Palette, overlay focus capture/click-through/Escape restoration, drag capture
-  release/cancel, disabled controls/menu rows/palette commands, scroll/clip/
-  wheel geometry, deterministic selection copy/cut/paste through the clipboard
-  mock, and input-script semantic/clipboard/state assertions.
-  `test/input/interaction.input` exercises the end-to-end script flow; `input_test.c3`
-  covers virtual parked frames and clipboard mock semantics.
+  ui_scale/reduced_motion/interaction/selection/scroll fields with type/range
+  checks, enforces `reduced_motion = true`, and asserts representative real
+  captures report nonzero interaction state (`interaction-hover` reports
+  `hovered_widget = "ai.close"`, `interaction-scale-125` reports
+  `clip_active`/`layer_depth`/`palette.row.0` hover, and `interaction-menu`
+  reports peak layer depth). Semantic snapshots and PNG goldens were refreshed
+  for the reduced-motion config fix and new schema fields; `scripts/visual-compare.py`
+  still gates perceptual diffs.
+- `test/ui_interaction_suite_test.c3` and `test/ui_interaction_suite_harness_test.c3`
+  are the focused interaction suites covering semantic target
+  registration/lookup/prefix removal and stale-row refresh across filter/scroll/
+  reopen, parked virtual-frame and deterministic-pointer isolation for Menu,
+  Palette, settings panel (#689), and legacy prompt paths, pointer-hover drift
+  regressions, retained frame-summary peak clip/layer/consumption state, overlay
+  focus capture/click-through/Escape restoration, drag capture release/cancel,
+  disabled controls/menu rows/palette commands, scroll/clip/wheel geometry,
+  deterministic selection copy/cut/paste through the clipboard mock, snapshot
+  selection clamping/UTF-8 truncation, AI panel empty-clipboard semantics, and
+  input-script semantic/clipboard/state assertions. `test/visual_suite_test_capture.c3`
+  drives `visual_capture_snapshot` from a real interaction frame and verifies
+  nonzero widget/clip/layer/pointer fields; `test/input/interaction.input`
+  exercises the end-to-end script flow; `input_test.c3` covers virtual parked
+  frames and clipboard mock/reset/host-empty semantics.
 - Manual review remains required for new/changed capture states (hover,
   disabled/empty contrast, scale clipping/alignment, light-theme readability);
   visual goldens are not a substitute for checking layout and legibility.

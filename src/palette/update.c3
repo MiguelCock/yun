@@ -71,6 +71,7 @@ fn void Palette.register_targets(&self)
 {
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion_offset();
+	ui::interaction_unregister_target_prefix("palette.row.");
 	ui::interaction_register_target(self.widget, "palette", panel);
 	ui::interaction_register_target(self.widget, "palette.field", self.field_rect());
 	ui::interaction_register_target(self.widget, "palette.list", self.list_bounds(panel));
@@ -97,7 +98,6 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	self.consumed = false;
 	ui::interaction_push_layer(self.widget, (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
-	self.register_targets();
 
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_PALETTE))
 	{
@@ -182,6 +182,7 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		}
 	}
 
+	self.register_targets();
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;
 	Rect panel = self.panel_rect();

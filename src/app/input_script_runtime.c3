@@ -162,7 +162,7 @@ fn bool input_script_execute_command(App* app, project::Project* project, InputS
 			input::clipboard_set(cmd.text);
 			return true;
 		case CLIPBOARD_CLEAR:
-			input::clipboard_reset();
+			input::clipboard_clear();
 			return true;
 		case SNAPSHOT:
 			if (!input_script_write_snapshot(app, project, cmd)) return false;

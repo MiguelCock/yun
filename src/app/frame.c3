@@ -264,6 +264,10 @@ macro void @frame_open_flow(s, args)
 			s.app.suppress_workspace_save = s.input_script_mode;
 			s.console_manager.reset((String)s.project.root);
 			finish_open(&s.project, &s.canvas, &s.config, &s.keymap, &s.notifier, &s.console_manager);
+			if (s.deterministic_mode)
+			{
+				prepare_deterministic_config(&s.config, (String)s.project.root, s.input_script_mode);
+			}
 			s.mods.ensure_loaded(&s.project, true);
 			s.mods.dispatch_startup();
 			s.git_state.set_project((String)s.project.root);

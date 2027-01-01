@@ -939,7 +939,7 @@ and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, `update-notice`
 at index 69, #615 `ai-resume-chooser` at index 70, and the AI panel UX
-follow-up `ai-transcript-selection` at index 71 for 72 states total.
+follow-up `ai-transcript-selection` at index 71, and #679 `interaction-menu`/`interaction-menu-light`/`interaction-palette-disabled`/`interaction-palette-empty`/`interaction-scale-125`/`interaction-hover` at indices 72-77 for 78 states total.
 `test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
 skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
@@ -1740,8 +1740,8 @@ Implemented by #588:
   `opencode acp` shim, docs, and AI visual goldens (62 states at that point with `ai-model-picker`
   and `ai-rich-transcript`; 66 states with the later #602 feature states, then
   69 with the theme-dropdown/far-zoom-icons/editing-ring-clip states, 70 with
-  `update-notice`, 71 with #615 `ai-resume-chooser`, and 72 with
-  `ai-transcript-selection`).
+  `update-notice`, 71 with #615 `ai-resume-chooser`, 72 with
+  `ai-transcript-selection`, and 78 with the #679 interaction states).
 
 Implemented by #592:
 
@@ -1769,7 +1769,7 @@ Implemented by #591:
   are drawn; copy transcript strips SGR to readable plain text. Incomplete
   streaming fences degrade to code blocks; dangerous links are blocked both at
   ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
-  renderer tests, `ai-rich-transcript` visual state (index 61; 72 total with later states),
+  renderer tests, `ai-rich-transcript` visual state (index 61; 78 total with later states),
   rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
   script playback; updated docs/counts.
 
@@ -1790,7 +1790,7 @@ Implemented by #669:
   selected-text extraction, and clearing on session switch, layout/content
   change, prompt click, or `Esc` (plain clicks still toggle collapsed activity).
   Added `ai_panel_selection.c3`, app geometry/copy tests, and the
-  `ai-transcript-selection` visual state (index 71; 72 states total).
+  `ai-transcript-selection` visual state (index 71; 78 states total including #679 interaction states).
 
 Implemented by #671:
 
@@ -2037,7 +2037,7 @@ Not implemented yet (remaining follow-ups):
   agent on `PATH` to open `/resume`, choose the persisted session, and verify
   `session/load` connection/config-option update (`resume-chooser`/`resumed`
   snapshots).
-- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615): asserts 72
+- `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615/#679): asserts 78
   visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
   `ai-focus-resize`, #615 `ai-resume-chooser` (index 70), and

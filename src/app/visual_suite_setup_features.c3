@@ -10,6 +10,7 @@ import yun::find;
 import yun::imports;
 import yun::project;
 import yun::settings;
+import yun::ui;
 import yun::update;
 
 fn bool visual_suite_setup_interaction(App* app, project::Project* project, int state)
@@ -206,6 +207,9 @@ fn bool visual_suite_setup_harness(App* app, project::Project* project, int stat
 				(void)app.palette.paste_text("open");
 				app.palette.filter();
 				if (!app.palette.open) return false;
+				Rect panel = app.palette.panel_rect();
+				Rect list  = app.palette.list_bounds(panel);
+				visual_suite_set_pointer({ list.x + 12.0f, list.y + (float)ui::px(13) });
 			}
 		case 77:
 			{

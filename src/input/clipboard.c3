@@ -13,10 +13,16 @@ struct VirtualClipboard
 
 VirtualClipboard g_clipboard;
 
-fn void clipboard_reset()
+fn void clipboard_clear()
 {
 	g_clipboard.len = 0;
 	g_clipboard.data[0] = 0;
+}
+
+fn void clipboard_reset()
+{
+	clipboard_clear();
+	g_clipboard.mock = false;
 }
 
 fn void clipboard_mock_set(bool enabled)
@@ -37,14 +43,29 @@ fn void clipboard_store_internal(String text)
 	g_clipboard.data[count] = 0;
 }
 
+fn void clipboard_apply_system(bool available, String text)
+{
+	if (available && text.len > 0)
+	{
+		clipboard_store_internal(text);
+	}
+	else
+	{
+		clipboard_clear();
+	}
+}
+
 fn void clipboard_sync_from_system()
 {
 	if (g_clipboard.mock || virtual_active() || !rl::is_window_ready()) return;
 	ZString clip = rl::get_clipboard_text();
-	if (!clip) return;
+	if (!clip)
+	{
+		clipboard_clear();
+		return;
+	}
 	String view = clip.str_view();
-	if (view.len == 0) return;
-	clipboard_store_internal(view);
+	clipboard_apply_system(view.len > 0, view);
 }
 
 fn String clipboard_view()
@@ -75,11 +96,11 @@ fn String clipboard_get(Allocator allocator)
 	if (!g_clipboard.mock && !virtual_active() && rl::is_window_ready())
 	{
 		ZString clip = rl::get_clipboard_text();
-		if (clip)
-		{
-			String view = clip.str_view();
-			if (view.len > 0) return view.copy(allocator);
-		}
+		if (!clip) return "";
+		String view = clip.str_view();
+		if (view.len == 0) return "";
+		clipboard_apply_system(true, view);
+		return view.copy(allocator);
 	}
 	if (g_clipboard.len <= 0) return "";
 	return ((String)g_clipboard.data[0:(usz)g_clipboard.len]).copy(allocator);

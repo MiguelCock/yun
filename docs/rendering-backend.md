@@ -84,9 +84,9 @@ inventory aid, not a target metric.
 | Images/GIFs | `yun::image` wraps raylib still/animated image loading with `stb` JPEG fallback; `src/skin/assets.c3` uploads frames under a 128 MiB texture budget; icons, image picker previews, mod textures | `load_image`/`load_image_anim`/`load_texture_from_image`/`unload_*`; GIF frames are separate `RLTexture2D` frames |
 | Input/window | Window init/config flags/DPI/monitors in `src/main.c3` and `src/app/settings_fonts.c3`; `src/input/queries.c3` exposes virtual snapshots for scripts/tests; most surfaces still call raylib input directly | 320 direct input-query calls across 48 files (50 `get_mouse_position`, 161 `is_key_*`, 61 `is_mouse_*`, 36 `get_char_pressed`); 160 screen/window/monitor/DPI calls across 45 files |
 | C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
-| Clipboard/files | `get_clipboard_text`/`set_clipboard_text` in text fields, prompt, search, AI panel, context actions; raylib directory listing for fonts/imports; raylib dropped-file events | 26 clipboard calls in 16 files; directory and dropped-file APIs are raylib-specific |
+| Clipboard/files | UI clipboard reads/writes route through `input::clipboard_get/set/view` (`src/input/clipboard.c3`, with deterministic mock mode); raylib clipboard remains only in the real-window backend path; raylib directory listing for fonts/imports; raylib dropped-file events | No direct raylib clipboard calls in UI code; directory and dropped-file APIs are raylib-specific |
 | Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to raylib; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
-| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 72 visual states + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
+| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 78 visual states + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
 | Performance harness | `--benchmark=N --benchmark-frames=N` measures capped frame wall time; `@benchmark` covers micro paths; `docs/contributing/benchmarking.md` documents O2 runs and caveats | Existing 0.6.0 baseline in `docs/contributing/performance-baseline.md`; no draw-call/batch/VRAM counters yet |
 
 ### Frame and ownership map
@@ -676,7 +676,7 @@ WebGPU is closed with the findings recorded.
   startup, memory) and its caveats; `docs/contributing/benchmarking.md` defines
   the reproducible O2 workflow. Current 0.7.2 measurements should be captured
   with the same commands before #627 lands and again after.
-- Visual baseline: 72 deterministic states in `VISUAL_STATE_NAMES` /
+- Visual baseline: 78 deterministic states in `VISUAL_STATE_NAMES` /
   `scripts/visual-check.sh`, manifest + semantic snapshots, Linux software-GL
   goldens under `test/visual/golden/linux-x64/` compared with perceptual
   tolerance (`--channel-tolerance 3`, `--max-diff-ratio 0.001`).
@@ -690,14 +690,14 @@ WebGPU is closed with the findings recorded.
   counter queries are available.
 - Memory: process RSS, texture/atlas budget bytes (`src/skin/budget.c3`),
   backend object counts, and startup-to-first-frame time.
-- Correctness: visual-suite manifest/semantic snapshot parity, 72-state PNG
+- Correctness: visual-suite manifest/semantic snapshot parity, 78-state PNG
   golden comparison (or explicit per-backend golden policy), input-script
   assertions, and fallback-switch results (`auto`, `vulkan`, `opengl`, forced
   failure/missing driver).
 
 ### Visual-equivalence and fallback validation
 
-1. **Compatibility reference:** run the existing 72-state visual suite against
+1. **Compatibility reference:** run the existing 78-state visual suite against
    the raylib/OpenGL backend and keep its Linux software-GL goldens as the
    reference while surfaces move to `yun::render`.
 2. **Recording/null testing:** #627 adds a `NULL_TEST` backend plus unit tests
@@ -726,7 +726,7 @@ WebGPU is closed with the findings recorded.
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
 | M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`. Remaining M1 work is `std::gfx` window/input/surface adapter + swapchain/presentation, `GfxWindow.create_vulkan_surface`, runtime selection for the app smoke window, and visible grid/rect parity; unit tests, selftest, visual parity for migrated slice; no direct raylib calls in new `yun::render`/`std::gfx` consumers |
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | Texture/image/GIF uploads, font atlas pages, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V for Vulkan and GLSL for fallback; offscreen capture target; mod draw API adapted; input/window services moved behind `std::gfx`; PNG/GIF parity |
-| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 72 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
+| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 78 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (gated) | Evaluate against the criteria table above; proceed only with explicit gate approval; otherwise record rejection |
 | Advanced UI materials | #629 | Blur/glass/offscreen scene materials layered on render targets/shader pipelines after M2/M3; track effect-budget and fallback behavior |

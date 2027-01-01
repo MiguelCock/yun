@@ -131,6 +131,7 @@ fn String git_output(Allocator allocator, Path root, String[] args)
 
 fn void reset_ui()
 {
+	input::clipboard_reset();
 	ui::reset();
 }
 
@@ -220,8 +221,6 @@ fn void reset_workspace()
 *>
 fn void reset_all(Allocator allocator)
 {
-	input::clipboard_mock_set(false);
-	input::clipboard_reset();
 	reset_ui();
 	reset_theme();
 	reset_skin(allocator);

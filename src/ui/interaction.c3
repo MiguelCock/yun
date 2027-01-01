@@ -100,6 +100,11 @@ struct InteractionState
 	ulong next_scope_token;
 	int target_count;
 	InteractionTarget[INTERACTION_MAX_TARGETS] targets;
+	int frame_layer_depth;
+	WidgetId frame_layer_id;
+	int frame_clip_depth;
+	Rect frame_clip;
+	bool frame_pointer_consumed;
 }
 
 InteractionState g_interaction;
@@ -358,6 +363,31 @@ fn int interaction_clip_depth()
 	return g_interaction.clip_count;
 }
 
+fn int interaction_frame_layer_depth()
+{
+	return g_interaction.frame_layer_depth;
+}
+
+fn WidgetId interaction_frame_layer_id()
+{
+	return g_interaction.frame_layer_id;
+}
+
+fn int interaction_frame_clip_depth()
+{
+	return g_interaction.frame_clip_depth;
+}
+
+fn Rect interaction_frame_clip()
+{
+	return g_interaction.frame_clip;
+}
+
+fn bool interaction_frame_pointer_consumed()
+{
+	return g_interaction.frame_pointer_consumed;
+}
+
 fn bool interaction_point_in_rect(Rect r, Vec2 point)
 {
 	return r.contains_point_inclusive(point);
@@ -392,6 +422,11 @@ fn void interaction_begin_frame(InteractionInput input)
 	g_interaction.focus_count = 0;
 	g_interaction.click_target = 0;
 	g_interaction.press_origin = 0;
+	g_interaction.frame_layer_depth = 0;
+	g_interaction.frame_layer_id = 0;
+	g_interaction.frame_clip_depth = 0;
+	g_interaction.frame_clip = { };
+	g_interaction.frame_pointer_consumed = false;
 
 	if (old_press != 0 && old_press_button >= 0 && old_press_button < INTERACTION_BUTTON_COUNT)
 	{

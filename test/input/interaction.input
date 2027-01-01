@@ -15,15 +15,23 @@ assert overlay palette on
 assert state focus_scope on
 type "settings"
 wait 2
+mouse move widget palette.row.0
+wait 2
+assert state pointer_valid on
+assert state hovered_widget palette.row.0
+assert state clip_active on
+assert state layer_depth 1
+assert state pointer_consumed off
 mouse click widget palette.row.0
 wait 3
 assert overlay palette off
 assert overlay settings on
-assert state focus_scope off
+assert state focus_scope on
 assert state pointer_consumed off
 key press esc
 wait 2
 assert overlay settings off
+assert state focus_scope off
 clipboard set "yun clipboard"
 assert clipboard "yun clipboard"
 assert state clipboard_empty off

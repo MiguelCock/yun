@@ -370,8 +370,8 @@ fn void test_selection_clipboard_copy_cut_paste_deterministic()
 	defer test_support::reset_ui();
 	@pool()
 	{
-		input::clipboard_mock_set(true);
 		input::clipboard_reset();
+		input::clipboard_mock_set(true);
 		test_support::TempDir tmp = test_support::temp_dir(tmem, "interaction-clipboard");
 		defer test_support::temp_dir_cleanup(&tmp);
 		project::Project p;
@@ -399,10 +399,9 @@ fn void test_selection_clipboard_copy_cut_paste_deterministic()
 		card.cursor = 0;
 		assert(p.paste_clipboard(3.0));
 		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("Xalpha\nbeta\ngamma\n") == 0);
-		input::clipboard_reset();
+		input::clipboard_clear();
 		assert(input::clipboard_empty());
 		assert(!p.paste_clipboard(4.0));
-		input::clipboard_mock_set(false);
 		input::clipboard_reset();
 	};
 }

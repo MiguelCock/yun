@@ -127,6 +127,49 @@ fn menu::Menu* visual_active_menu(App* app)
 	return null;
 }
 
+fn void visual_snapshot_copy_selection(PieceTable* table, usz anchor, usz cursor, VisualSnapshot* snap)
+{
+	usz len = table.length();
+	if (anchor > len) anchor = len;
+	if (cursor > len) cursor = len;
+	usz start = anchor <= cursor ? anchor : cursor;
+	usz end   = anchor <= cursor ? cursor : anchor;
+	snap.selection_anchor = (int)anchor;
+	snap.selection_cursor = (int)cursor;
+	snap.selection_start = (int)start;
+	snap.selection_end = (int)end;
+	snap.selection_text_len = 0;
+	if (end <= start) return;
+	usz copy_len = end - start;
+	if (copy_len > 255) copy_len = 255;
+	if (copy_len == 0) return;
+	table.copy_into(start, copy_len, &snap.selection_text[0]);
+	while (copy_len > 0)
+	{
+		int last = (int)snap.selection_text[copy_len - 1] & 0xFF;
+		if ((last & 0x80) == 0) break;
+		usz seq_start = copy_len - 1;
+		while (seq_start > 0 && (((int)snap.selection_text[seq_start] & 0xC0) == 0x80)) seq_start--;
+		int lead = (int)snap.selection_text[seq_start] & 0xFF;
+		usz need = 1;
+		if ((lead & 0xE0) == 0xC0)
+		{
+			need = 2;
+		}
+		else if ((lead & 0xF0) == 0xE0)
+		{
+			need = 3;
+		}
+		else if ((lead & 0xF8) == 0xF0)
+		{
+			need = 4;
+		}
+		if (seq_start + need <= copy_len) break;
+		copy_len = seq_start;
+	}
+	snap.selection_text_len = (int)copy_len;
+}
+
 fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, String name, int index)
 {
 	VisualSnapshot snap = { };
@@ -189,18 +232,18 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 	Vec2 pointer = ui::interaction_pointer();
 	snap.pointer_x = pointer[0];
 	snap.pointer_y = pointer[1];
-	snap.pointer_consumed = ui::interaction_pointer_consumed();
+	snap.pointer_consumed = ui::interaction_frame_pointer_consumed();
 	snap.focus_scope_active = ui::interaction_focus_scope() != 0;
-	snap.clip_active = ui::interaction_clip_depth() > 0;
+	snap.clip_active = ui::interaction_frame_clip_depth() > 0;
 	if (snap.clip_active)
 	{
-		Rect clip = ui::interaction_clip();
+		Rect clip = ui::interaction_frame_clip();
 		snap.clip_x = clip.x;
 		snap.clip_y = clip.y;
 		snap.clip_width = clip.width;
 		snap.clip_height = clip.height;
 	}
-	snap.layer_depth = ui::interaction_layer_depth();
+	snap.layer_depth = ui::interaction_frame_layer_depth();
 	snap.target_count = ui::interaction_target_count();
 	snap.palette_scroll = app.palette.scroll;
 	snap.palette_selected = app.palette.selected;
@@ -314,25 +357,7 @@ fn VisualSnapshot visual_capture_snapshot(App* app, project::Project* project, S
 			usz copy_len      = table.length() > 255 ? 255 : table.length();
 			table.copy_into(0, copy_len, &snap.vim_text[0]);
 			snap.vim_text_len = (int)copy_len;
-			snap.selection_anchor = (int)focused_card.selection_anchor;
-			snap.selection_cursor = (int)focused_card.cursor;
-			snap.selection_start = snap.selection_anchor <= snap.selection_cursor
-				? snap.selection_anchor
-				: snap.selection_cursor;
-			snap.selection_end = snap.selection_anchor <= snap.selection_cursor
-				? snap.selection_cursor
-				: snap.selection_anchor;
-			if (snap.selection_start < snap.selection_end)
-			{
-				usz len = (usz)(snap.selection_end - snap.selection_start);
-				if (len > 255) len = 255;
-				if ((usz)snap.selection_start + len > table.length()) len = table.length() - (usz)snap.selection_start;
-				if (len > 0)
-				{
-					table.copy_into((usz)snap.selection_start, len, &snap.selection_text[0]);
-					snap.selection_text_len = (int)len;
-				}
-			}
+			visual_snapshot_copy_selection(table, focused_card.selection_anchor, focused_card.cursor, &snap);
 		}
 	}
 	snap.findbar_open = app.find_bar != null && app.find_bar.open;

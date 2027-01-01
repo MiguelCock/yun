@@ -65,6 +65,7 @@ fn void interaction_consume_pointer()
 {
 	g_interaction.pointer_consumed = true;
 	g_interaction.consumed_order = interaction_layer_order();
+	g_interaction.frame_pointer_consumed = true;
 }
 
 fn void interaction_push_layer(WidgetId id, int order)
@@ -75,6 +76,11 @@ fn void interaction_push_layer(WidgetId id, int order)
 		.order = order,
 	};
 	g_interaction.layer_count++;
+	if (g_interaction.layer_count >= g_interaction.frame_layer_depth)
+	{
+		g_interaction.frame_layer_depth = g_interaction.layer_count;
+		g_interaction.frame_layer_id = id;
+	}
 }
 
 fn void interaction_pop_layer()
@@ -98,6 +104,11 @@ fn void interaction_push_clip(Rect rect)
 	}
 	g_interaction.clips[g_interaction.clip_count] = clip;
 	g_interaction.clip_count++;
+	if (g_interaction.clip_count >= g_interaction.frame_clip_depth)
+	{
+		g_interaction.frame_clip_depth = g_interaction.clip_count;
+		g_interaction.frame_clip = clip;
+	}
 }
 
 fn void interaction_pop_clip()

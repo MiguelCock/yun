@@ -264,17 +264,23 @@ fn void test_virtual_parked_frame_and_clipboard_mock()
 
 	clipboard_mock_set(true);
 	clipboard_reset();
-	assert(clipboard_mocked() && clipboard_empty());
+	assert(!clipboard_mocked() && clipboard_empty());
+	clipboard_mock_set(true);
 	clipboard_set("alpha");
-	assert(clipboard_view().compare_to("alpha") == 0);
+	assert(clipboard_mocked() && clipboard_view().compare_to("alpha") == 0);
 	assert(clipboard_equals("alpha"));
 	@pool()
 	{
 		String copied = clipboard_get(tmem);
 		assert(copied.compare_to("alpha") == 0);
 	};
-	clipboard_set("");
+	clipboard_clear();
+	assert(clipboard_mocked() && clipboard_empty());
+	clipboard_set("stale");
+	clipboard_apply_system(false, "");
 	assert(clipboard_empty());
-	clipboard_mock_set(false);
+	clipboard_apply_system(true, "fresh");
+	assert(clipboard_view().compare_to("fresh") == 0);
 	clipboard_reset();
+	assert(!clipboard_mocked() && clipboard_empty());
 }

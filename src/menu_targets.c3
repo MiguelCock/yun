@@ -6,6 +6,8 @@ import yun::ui;
 
 fn void menu_register_targets(Menu* menu, Rect panel)
 {
+	ui::interaction_unregister_target_prefix("menu.row.");
+	ui::interaction_unregister_target_prefix("menu.swatch.");
 	ui::interaction_register_target(ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 999), "menu", panel);
 	ui::interaction_register_panel_rows(
 		(uint)ui::InteractionLayer.POPUP,
