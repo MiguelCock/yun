@@ -37,6 +37,7 @@ struct VulkanOffscreenState
 	VkPipeline pipeline;
 	VkCommandPool commandPool;
 	VkCommandBuffer command_buffer;
+	VulkanWindowState window;
 }
 
 VulkanOffscreenState g_vulkan;
@@ -68,6 +69,7 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 		(void)g_vk.device_wait_idle(state.device);
 	}
 	render_vulkan_destroy_target(state);
+	render_vulkan_window_cleanup(state);
 	if (state.commands_initialized)
 	{
 		state.pending_commands.free();
@@ -287,12 +289,19 @@ fn void render_vulkan_shutdown(void* ctx)
 fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
+	bool windowed               = state != null && state.window.windowed;
+	uint mask                   = RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
+	if (windowed)
+	{
+		mask = RENDER_CAPABILITY_PRESENTATION;
+		if (state.window.readback_available) mask |= RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
+	}
 	return {
 		.kind = RenderBackendKind.VULKAN,
-		.name = "Vulkan offscreen",
+		.name = windowed ? "Vulkan windowed" : "Vulkan offscreen",
 		.api_version = "Vulkan 1.0",
 		.capabilities = {
-			.mask = RENDER_CAPABILITY_OFFSCREEN_CAPTURE,
+			.mask = mask,
 			.max_texture_size = 0,
 			.max_render_targets = 0,
 			.prefers_fallback = false,
@@ -306,12 +315,15 @@ fn RenderBackendTable render_vulkan_backend_table()
 	return {
 		.ctx = &g_vulkan,
 		.init = &render_vulkan_init,
+		.init_windowed = &render_vulkan_init_windowed,
 		.shutdown = &render_vulkan_shutdown,
 		.device_info = &render_vulkan_device_info,
 		.begin_frame = &render_vulkan_begin_frame,
 		.submit = &render_vulkan_submit,
 		.end_frame = &render_vulkan_end_frame,
 		.configure_target = &render_vulkan_configure_target,
+		.configure_surface = &render_vulkan_configure_surface,
+		.presentation_info = &render_vulkan_presentation_info,
 		.readback = &render_vulkan_readback,
 		.texture_create = &render_vulkan_texture_create,
 		.texture_destroy = &render_vulkan_texture_destroy,
