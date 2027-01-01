@@ -28,6 +28,7 @@ struct VulkanDrawRange
 	RenderMaterial material;
 	VkDescriptorSet descriptor_set;
 	bool text;
+	bool lines;
 }
 
 fn float render_vulkan_byte_float(char value)

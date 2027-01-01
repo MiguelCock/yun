@@ -3,6 +3,7 @@ module yun::render;
 import raylib6::rl;
 import std::core::mem;
 import std::core::mem::alloc;
+import std::math;
 import std::math::geometry;
 
 fn RenderBuffer render_rl_buffer_create(void* ctx, RenderBufferDesc desc, RenderError* error)
@@ -301,8 +302,13 @@ fn bool render_rl_draw_texture(RenderRlState* state, RenderDrawCommand command, 
 		render_error_set(error, RenderErrorKind.INVALID_HANDLE, "texture handle in draw list is not valid");
 		return false;
 	}
-	Rect source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
-	rl::draw_texture_pro(texture, source, command.rect, { 0.0f, 0.0f }, 0.0f, command.color);
+	Rect source = command.source;
+	if (source.x == 0.0f && source.y == 0.0f && source.width == 0.0f && source.height == 0.0f)
+	{
+		source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+	}
+	RenderColor tint = render_color_with_opacity(command.color, command.opacity);
+	rl::draw_texture_pro(texture, source, command.rect, command.origin, math::rad_to_deg(command.rotation), tint);
 	return true;
 }
 fn bool render_rl_validate_draw_textures(RenderRlState* state, RenderDrawList* list, RenderError* error)

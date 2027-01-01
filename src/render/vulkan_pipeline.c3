@@ -4,76 +4,6 @@ import vulkan;
 
 const uint RENDER_VULKAN_DESCRIPTOR_MAX_SETS = 64;
 
-fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderError* error)
-{
-	VkAttachmentDescription attachment = {
-		.flags = 0,
-		.format = VkFormat.R8G8B8A8_UNORM,
-		.samples = VkSampleCountFlagBits.COUNT_1_BIT,
-		.loadOp = VkAttachmentLoadOp.CLEAR,
-		.storeOp = VkAttachmentStoreOp.STORE,
-		.stencilLoadOp = VkAttachmentLoadOp.DONT_CARE,
-		.stencilStoreOp = VkAttachmentStoreOp.DONT_CARE,
-		.initialLayout = VkImageLayout.UNDEFINED,
-		.finalLayout = VkImageLayout.TRANSFER_SRC_OPTIMAL,
-	};
-	VkAttachmentReference color_reference = {
-		.attachment = 0,
-		.layout = VkImageLayout.COLOR_ATTACHMENT_OPTIMAL,
-	};
-	VkSubpassDescription subpass = {
-		.flags = 0,
-		.pipelineBindPoint = VkPipelineBindPoint.GRAPHICS,
-		.inputAttachmentCount = 0,
-		.pInputAttachments = null,
-		.colorAttachmentCount = 1,
-		.pColorAttachments = &color_reference,
-		.pResolveAttachments = null,
-		.pDepthStencilAttachment = null,
-		.preserveAttachmentCount = 0,
-		.pPreserveAttachments = null,
-	};
-	VkSubpassDependency[2] dependencies = {
-		{
-			.srcSubpass = vk::VK_SUBPASS_EXTERNAL,
-			.dstSubpass = 0,
-			.srcStageMask = RENDER_VK_STAGE_TOP,
-			.dstStageMask = RENDER_VK_STAGE_COLOR_OUTPUT,
-			.srcAccessMask = (VkAccessFlags)0,
-			.dstAccessMask = RENDER_VK_ACCESS_COLOR_WRITE,
-			.dependencyFlags = 0,
-		},
-		{
-			.srcSubpass = 0,
-			.dstSubpass = vk::VK_SUBPASS_EXTERNAL,
-			.srcStageMask = RENDER_VK_STAGE_COLOR_OUTPUT,
-			.dstStageMask = RENDER_VK_STAGE_TRANSFER,
-			.srcAccessMask = RENDER_VK_ACCESS_COLOR_WRITE,
-			.dstAccessMask = RENDER_VK_ACCESS_TRANSFER_READ,
-			.dependencyFlags = 0,
-		},
-	};
-	VkRenderPassCreateInfo info = {
-		.sType = VkStructureType.RENDER_PASS_CREATE_INFO,
-		.pNext = null,
-		.flags = 0,
-		.attachmentCount = 1,
-		.pAttachments = &attachment,
-		.subpassCount = 1,
-		.pSubpasses = &subpass,
-		.dependencyCount = 2,
-		.pDependencies = &dependencies[0],
-	};
-	VkResult result = g_vk.create_render_pass(state.device, &info, null, &state.renderPass);
-	if (result != VkResult.SUCCESS)
-	{
-		state.renderPass = (VkRenderPass)0;
-		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan render pass creation failed");
-		return false;
-	}
-	return true;
-}
-
 fn bool render_vulkan_create_shader_module(
 	VulkanOffscreenState* state,
 	uint[] code,
@@ -202,7 +132,7 @@ fn bool render_vulkan_create_texture_layouts(VulkanOffscreenState* state, Render
 	return true;
 }
 
-fn bool render_vulkan_create_graphics_pipeline_with_shaders(
+fn bool render_vulkan_create_graphics_pipeline_with_shaders_topology(
 	VulkanOffscreenState* state,
 	VkRenderPass render_pass,
 	uint[] vert_code,
@@ -210,6 +140,7 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 	VkPipelineLayout layout,
 	bool has_depth,
 	bool alpha_blend,
+	VkPrimitiveTopology topology,
 	VkPipeline* out_pipeline,
 	RenderError* error
 )
@@ -281,7 +212,7 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 		.sType = VkStructureType.PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
-		.topology = VkPrimitiveTopology.TRIANGLE_LIST,
+		.topology = topology,
 		.primitiveRestartEnable = 0,
 	};
 	VkViewport dummy_viewport = {
@@ -423,6 +354,32 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders(
 	return true;
 }
 
+fn bool render_vulkan_create_graphics_pipeline_with_shaders(
+	VulkanOffscreenState* state,
+	VkRenderPass render_pass,
+	uint[] vert_code,
+	uint[] frag_code,
+	VkPipelineLayout layout,
+	bool has_depth,
+	bool alpha_blend,
+	VkPipeline* out_pipeline,
+	RenderError* error
+)
+{
+	return render_vulkan_create_graphics_pipeline_with_shaders_topology(
+		state,
+		render_pass,
+		vert_code,
+		frag_code,
+		layout,
+		has_depth,
+		alpha_blend,
+		VkPrimitiveTopology.TRIANGLE_LIST,
+		out_pipeline,
+		error
+	);
+}
+
 fn bool render_vulkan_create_graphics_pipeline(
 	VulkanOffscreenState* state,
 	VkRenderPass render_pass,
@@ -440,7 +397,31 @@ fn bool render_vulkan_create_graphics_pipeline(
 		frag_code,
 		state.pipeline_layout,
 		has_depth,
-		false,
+		true,
+		out_pipeline,
+		error
+	);
+}
+
+fn bool render_vulkan_create_line_pipeline(
+	VulkanOffscreenState* state,
+	VkRenderPass render_pass,
+	bool has_depth,
+	VkPipeline* out_pipeline,
+	RenderError* error
+)
+{
+	uint[] vert_code = RENDER_SPV_RECT_VERT;
+	uint[] frag_code = RENDER_SPV_RECT_FRAG;
+	return render_vulkan_create_graphics_pipeline_with_shaders_topology(
+		state,
+		render_pass,
+		vert_code,
+		frag_code,
+		state.pipeline_layout,
+		has_depth,
+		true,
+		VkPrimitiveTopology.LINE_LIST,
 		out_pipeline,
 		error
 	);
@@ -464,7 +445,7 @@ fn bool render_vulkan_create_textured_pipeline(
 		frag_code,
 		state.texture_pipeline_layout,
 		has_depth,
-		false,
+		true,
 		out_pipeline,
 		error
 	);
@@ -474,6 +455,7 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 {
 	if (!render_vulkan_create_pipeline_layout(state, error)) return false;
 	if (!render_vulkan_create_graphics_pipeline(state, state.renderPass, false, &state.pipeline, error)) return false;
+	if (!render_vulkan_create_line_pipeline(state, state.renderPass, false, &state.line_pipeline, error)) return false;
 	if (!render_vulkan_create_textured_pipeline(
 		state,
 		state.renderPass,

@@ -7,6 +7,7 @@ struct RenderNullState
 {
 	List{RenderDrawCommand} commands;
 	List{RenderTextGlyph} text_glyphs;
+	List{RenderQuad} quads;
 	RenderNullResources resources;
 	RenderColor clear_color;
 	RenderSurfaceInfo surface;
@@ -21,7 +22,12 @@ struct RenderNullState
 	ulong text_glyphs_submitted;
 	RenderClipDiagnostics clip_diagnostics;
 	RenderClipStack clip_stack;
+	RenderTransformDiagnostics transform_diagnostics;
+	RenderTransformStack transform_stack;
 	ulong pending_material_draws;
+	ulong quad_batches;
+	ulong quads_submitted;
+	ulong transform_commands;
 }
 
 RenderNullState g_null;
@@ -33,6 +39,7 @@ fn bool render_null_init(void* ctx, RenderError* error)
 	*state = { };
 	state.commands.init(mem);
 	state.text_glyphs.init(mem);
+	state.quads.init(mem);
 	return true;
 }
 
@@ -51,6 +58,7 @@ fn void render_null_shutdown(void* ctx)
 	render_null_reset_resources(&state.resources);
 	state.commands.free();
 	state.text_glyphs.free();
+	state.quads.free();
 	*state = { };
 }
 
@@ -60,7 +68,8 @@ fn RenderDeviceInfo render_null_device_info(void* ctx)
 	uint mask              = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
 		| RENDER_CAPABILITY_SAMPLERS
 		| RENDER_CAPABILITY_INSTANCED_TEXT
-		| RENDER_CAPABILITY_MATERIALS;
+		| RENDER_CAPABILITY_MATERIALS
+		| RENDER_CAPABILITY_PRIMITIVES;
 	if (state != null && state.windowed) mask |= RENDER_CAPABILITY_PRESENTATION;
 	return {
 		.kind = RenderBackendKind.NULL_TEST,
@@ -83,6 +92,8 @@ fn bool render_null_begin_frame(void* ctx, RenderColor clear, RenderError* error
 	render_error_clear(error);
 	state.commands.clear();
 	state.text_glyphs.clear();
+	state.quads.clear();
+	render_transform_stack_reset(&state.transform_stack);
 	state.clear_color = clear;
 	state.in_frame = true;
 	state.active_target = 0;
@@ -97,7 +108,16 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
-		if (command.kind == RenderDrawCommandKind.TEXTURE)
+		if (command.kind == RenderDrawCommandKind.QUADS)
+		{
+			if (command.quad_start < 0 || command.quad_count < 0 || command.quad_start > (int)list.quads.len()
+				|| command.quad_count > (int)list.quads.len() - command.quad_start)
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "quad range in draw list is invalid");
+				return false;
+			}
+		}
+		else if (command.kind == RenderDrawCommandKind.TEXTURE)
 		{
 			uint index;
 			if (!render_null_lookup_texture(&state.resources, command.texture, &index))
@@ -169,8 +189,15 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	{
 		state.text_glyphs.push(list.text_glyphs.get(i));
 	}
+	int quad_base = (int)state.quads.len();
+	for (sz i = 0; i < list.quads.len(); i++)
+	{
+		state.quads.push(list.quads.get(i));
+	}
 	render_clip_diagnostics_fill(&list.clip_stack, &list.clip_diagnostics, &state.clip_diagnostics);
+	render_transform_diagnostics_fill(&list.transform_stack, &list.transform_diagnostics, &state.transform_diagnostics);
 	render_clip_stack_reset(&state.clip_stack);
+	render_transform_stack_reset(&state.transform_stack);
 	bool has_target_bounds = state.target_width > 0 && state.target_height > 0;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
@@ -182,6 +209,22 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 		else if (command.kind == RenderDrawCommandKind.CLIP_POP)
 		{
 			(void)render_clip_stack_pop(&state.clip_stack);
+		}
+		else if (command.kind == RenderDrawCommandKind.QUADS)
+		{
+			command.quad_start += quad_base;
+			state.quad_batches++;
+			state.quads_submitted += (ulong)command.quad_count;
+		}
+		else if (command.kind == RenderDrawCommandKind.TRANSFORM_PUSH)
+		{
+			(void)render_transform_stack_push(&state.transform_stack, command.transform);
+			state.transform_commands++;
+		}
+		else if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
+		{
+			(void)render_transform_stack_pop(&state.transform_stack);
+			state.transform_commands++;
 		}
 		else if (command.kind == RenderDrawCommandKind.TEXT)
 		{

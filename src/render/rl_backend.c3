@@ -8,6 +8,7 @@ const int RENDER_COMPAT_ROUNDED_SEGMENTS = 4;
 struct RenderRlState
 {
 	RenderClipStack clip_stack;
+	RenderTransformStack transform_stack;
 	int target_width;
 	int target_height;
 	bool in_frame;
@@ -56,7 +57,8 @@ fn RenderDeviceInfo render_rl_device_info(void* ctx)
 		? (RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
 			| RENDER_CAPABILITY_SAMPLERS
 			| RENDER_CAPABILITY_INSTANCED_TEXT
-			| RENDER_CAPABILITY_MATERIALS)
+			| RENDER_CAPABILITY_MATERIALS
+			| RENDER_CAPABILITY_PRIMITIVES)
 		: 0;
 	return {
 		.kind = RenderBackendKind.OPENGL,
@@ -101,7 +103,7 @@ fn void render_rl_apply_clip(RenderRlState* state)
 	rl::begin_scissor_mode(scissor.x, scissor.y, scissor.width, scissor.height);
 }
 
-fn void render_rl_draw_rounded_rect(Rect rect, float radius, RenderColor color)
+fn void render_rl_draw_rounded_rect(Rect rect, float radius, int segments, RenderColor color)
 {
 	float roundness = render_rl_roundness(rect, radius);
 	if (roundness <= 0.0f)
@@ -109,10 +111,11 @@ fn void render_rl_draw_rounded_rect(Rect rect, float radius, RenderColor color)
 		rl::draw_rectangle_rec(rect, color);
 		return;
 	}
-	rl::draw_rectangle_rounded(rect, roundness, RENDER_COMPAT_ROUNDED_SEGMENTS, color);
+	int seg = segments >= 4 ? segments : RENDER_COMPAT_ROUNDED_SEGMENTS;
+	rl::draw_rectangle_rounded(rect, roundness, seg, color);
 }
 
-fn void render_rl_draw_rect_lines(Rect rect, float radius, float thickness, RenderColor color)
+fn void render_rl_draw_rect_lines(Rect rect, float radius, float thickness, int segments, RenderColor color)
 {
 	if (thickness <= 0.0f) return;
 	float roundness = render_rl_roundness(rect, radius);
@@ -121,7 +124,8 @@ fn void render_rl_draw_rect_lines(Rect rect, float radius, float thickness, Rend
 		rl::draw_rectangle_lines_ex(rect, thickness, color);
 		return;
 	}
-	rl::draw_rectangle_rounded_lines_ex(rect, roundness, RENDER_COMPAT_ROUNDED_SEGMENTS, thickness, color);
+	int seg = segments >= 4 ? segments : RENDER_COMPAT_ROUNDED_SEGMENTS;
+	rl::draw_rectangle_rounded_lines_ex(rect, roundness, seg, thickness, color);
 }
 
 fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
@@ -129,6 +133,7 @@ fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
 	render_clip_stack_reset(&state.clip_stack);
+	render_transform_stack_reset(&state.transform_stack);
 	state.target_width = rl::is_window_ready() ? rl::get_screen_width() : 0;
 	state.target_height = rl::is_window_ready() ? rl::get_screen_height() : 0;
 	state.in_frame = true;
@@ -141,6 +146,7 @@ fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
 
 fn bool render_rl_submit_fail(RenderRlState* state, ulong pending_before)
 {
+	render_rl_release_transforms(state);
 	state.pending_material_draws = pending_before;
 	return false;
 }
@@ -153,6 +159,7 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	if (!render_rl_validate_draw_textures(state, list, error)) return render_rl_submit_fail(state, pending_before);
 	if (!render_rl_validate_text(state, list, error)) return render_rl_submit_fail(state, pending_before);
 	if (!render_rl_validate_materials(state, list, error)) return render_rl_submit_fail(state, pending_before);
+	if (!render_rl_validate_primitives(list, error)) return render_rl_submit_fail(state, pending_before);
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
@@ -168,21 +175,42 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 			render_rl_apply_clip(state);
 			continue;
 		}
+		if (command.kind == RenderDrawCommandKind.TRANSFORM_PUSH)
+		{
+			if (!render_rl_push_transform(state, command.transform))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "OpenGL draw-list transform is invalid");
+				return render_rl_submit_fail(state, pending_before);
+			}
+			continue;
+		}
+		if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
+		{
+			if (!render_rl_pop_transform(state))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "OpenGL draw-list transform is unbalanced");
+				return render_rl_submit_fail(state, pending_before);
+			}
+			continue;
+		}
 		if (render_clip_stack_empty(&state.clip_stack)) continue;
 		RenderClipScissor scissor;
 		if (!render_rl_clip_scissor(state, render_clip_stack_current(&state.clip_stack), &scissor)) continue;
+		RenderColor color = render_color_with_opacity(command.color, command.opacity);
 		switch (command.kind)
 		{
 			case RenderDrawCommandKind.RECT:
-				rl::draw_rectangle_rec(command.rect, command.color);
+				rl::draw_rectangle_rec(command.rect, color);
 			case RenderDrawCommandKind.ROUNDED_RECT:
-				render_rl_draw_rounded_rect(command.rect, command.radius, command.color);
+				render_rl_draw_rounded_rect(command.rect, command.radius, command.segments, color);
 			case RenderDrawCommandKind.RECT_LINES:
-				render_rl_draw_rect_lines(command.rect, command.radius, command.thickness, command.color);
+				render_rl_draw_rect_lines(command.rect, command.radius, command.thickness, command.segments, color);
 			case RenderDrawCommandKind.LINE:
-				rl::draw_line_ex(command.a, command.b, command.thickness, command.color);
+				rl::draw_line_ex(command.a, command.b, command.thickness, color);
 			case RenderDrawCommandKind.CLIP_PUSH:
 			case RenderDrawCommandKind.CLIP_POP:
+			case RenderDrawCommandKind.TRANSFORM_PUSH:
+			case RenderDrawCommandKind.TRANSFORM_POP:
 				break;
 			case RenderDrawCommandKind.TEXTURE:
 				if (!render_rl_draw_texture(state, command, error)) return render_rl_submit_fail(state, pending_before);
@@ -199,6 +227,20 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 					command,
 					error
 				)) return render_rl_submit_fail(state, pending_before);
+			case RenderDrawCommandKind.HAIRLINE:
+			case RenderDrawCommandKind.CIRCLE:
+			case RenderDrawCommandKind.CIRCLE_SECTOR:
+			case RenderDrawCommandKind.CIRCLE_LINES:
+			case RenderDrawCommandKind.RING:
+			case RenderDrawCommandKind.RING_LINES:
+			case RenderDrawCommandKind.TRIANGLE:
+			case RenderDrawCommandKind.QUADS:
+				if (!render_rl_draw_primitive(
+					state,
+					list,
+					command,
+					error
+				)) return render_rl_submit_fail(state, pending_before);
 		}
 	}
 	return true;
@@ -208,6 +250,7 @@ fn bool render_rl_end_frame(void* ctx, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
+	render_rl_release_transforms(state);
 	if (render_clip_stack_depth(&state.clip_stack) > 0) rl::end_scissor_mode();
 	render_clip_stack_reset(&state.clip_stack);
 	state.resources.material_draws += state.pending_material_draws;

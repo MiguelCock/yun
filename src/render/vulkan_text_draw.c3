@@ -2,6 +2,7 @@ module yun::render;
 
 import vulkan;
 import std::collections::list;
+import std::math::vector;
 
 fn bool render_vulkan_validate_text_draw_list(VulkanOffscreenState* state, RenderDrawList* list, RenderError* error)
 {
@@ -43,6 +44,7 @@ fn bool render_vulkan_add_text_command(
 	int width,
 	int height,
 	VkRect2D scissor,
+	RenderTransformStack* transforms,
 	RenderError* error
 )
 {
@@ -72,6 +74,7 @@ fn bool render_vulkan_add_text_command(
 			active_texture = last.texture;
 		}
 	}
+	RenderColor tint = render_color_with_opacity(command.color, command.opacity);
 	for (int g = 0; g < command.text_count; g++)
 	{
 		RenderTextGlyph glyph = glyphs.get((sz)(command.text_start + g));
@@ -118,43 +121,22 @@ fn bool render_vulkan_add_text_command(
 		float v0    = glyph.src.y * inv_h;
 		float u1    = (glyph.src.x + glyph.src.width) * inv_w;
 		float v1    = (glyph.src.y + glyph.src.height) * inv_h;
-		VulkanVertex a = render_vulkan_textured_vertex(
-			glyph.corners[0][0],
-			glyph.corners[0][1],
-			u0,
-			v0,
-			width,
-			height,
-			command.color
-		);
-		VulkanVertex b = render_vulkan_textured_vertex(
-			glyph.corners[1][0],
-			glyph.corners[1][1],
-			u1,
-			v0,
-			width,
-			height,
-			command.color
-		);
-		VulkanVertex c = render_vulkan_textured_vertex(
-			glyph.corners[2][0],
-			glyph.corners[2][1],
-			u1,
-			v1,
-			width,
-			height,
-			command.color
-		);
-		VulkanVertex d = render_vulkan_textured_vertex(
-			glyph.corners[3][0],
-			glyph.corners[3][1],
-			u0,
-			v1,
-			width,
-			height,
-			command.color
-		);
-		uint first = (uint)vertices.len();
+		Vec2 c0     = glyph.corners[0];
+		Vec2 c1     = glyph.corners[1];
+		Vec2 c2     = glyph.corners[2];
+		Vec2 c3     = glyph.corners[3];
+		if (transforms != null)
+		{
+			c0 = render_transform_stack_point(transforms, c0);
+			c1 = render_transform_stack_point(transforms, c1);
+			c2 = render_transform_stack_point(transforms, c2);
+			c3 = render_transform_stack_point(transforms, c3);
+		}
+		VulkanVertex a = render_vulkan_textured_vertex(c0[0], c0[1], u0, v0, width, height, tint);
+		VulkanVertex b = render_vulkan_textured_vertex(c1[0], c1[1], u1, v0, width, height, tint);
+		VulkanVertex c = render_vulkan_textured_vertex(c2[0], c2[1], u1, v1, width, height, tint);
+		VulkanVertex d = render_vulkan_textured_vertex(c3[0], c3[1], u0, v1, width, height, tint);
+		uint first     = (uint)vertices.len();
 		render_vulkan_add_triangle(vertices, a, b, c);
 		render_vulkan_add_triangle(vertices, a, c, d);
 		ranges.get_ref(active_range).vertex_count += (uint)vertices.len() - first;

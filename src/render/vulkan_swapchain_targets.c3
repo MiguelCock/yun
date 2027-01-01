@@ -80,6 +80,10 @@ fn bool render_vulkan_swapchain_create_targets(
 	{
 		return false;
 	}
+	if (!render_vulkan_create_line_pipeline(state, window.render_pass, false, &window.line_pipeline, error))
+	{
+		return false;
+	}
 	if (!render_vulkan_create_textured_pipeline(state, window.render_pass, false, &window.textured_pipeline, error))
 	{
 		return false;

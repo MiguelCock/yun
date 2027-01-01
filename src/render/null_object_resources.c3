@@ -222,9 +222,11 @@ fn bool render_null_begin_frame_target(void* ctx, RenderTarget target, RenderCol
 	state.target_width = slot.desc.width;
 	state.target_height = slot.desc.height;
 	render_clip_stack_reset(&state.clip_stack);
+	render_transform_stack_reset(&state.transform_stack);
 	state.pending_material_draws = 0;
 	state.commands.clear();
 	state.text_glyphs.clear();
+	state.quads.clear();
 	state.clear_color = clear;
 	state.in_frame = true;
 	state.active_target = target;

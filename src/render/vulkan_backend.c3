@@ -11,6 +11,7 @@ struct VulkanOffscreenState
 {
 	List{RenderDrawCommand} pending_commands;
 	List{RenderTextGlyph} pending_text_glyphs;
+	List{RenderQuad} pending_quads;
 	bool commands_initialized;
 	bool in_frame;
 	bool frame_submitted;
@@ -37,6 +38,7 @@ struct VulkanOffscreenState
 	VkFramebuffer framebuffer;
 	VkPipelineLayout pipeline_layout;
 	VkPipeline pipeline;
+	VkPipeline line_pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
@@ -88,6 +90,7 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 	{
 		state.pending_commands.free();
 		state.pending_text_glyphs.free();
+		state.pending_quads.free();
 		state.commands_initialized = false;
 	}
 	render_vulkan_destroy_material_pipelines(
@@ -95,6 +98,7 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 		&state.material_rounded_pipeline,
 		&state.material_inner_shadow_pipeline
 	);
+	render_vulkan_destroy_pipeline_handle(state, &state.line_pipeline);
 	render_vulkan_destroy_pipeline_handle(state, &state.text_pipeline);
 	if (state.textured_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
 	{
@@ -158,6 +162,7 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 	*state = { };
 	state.pending_commands.init(mem);
 	state.pending_text_glyphs.init(mem);
+	state.pending_quads.init(mem);
 	state.commands_initialized = true;
 	if (!vulkan_api_begin_load(error))
 	{
@@ -346,7 +351,8 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 		| RENDER_CAPABILITY_INSTANCED_TEXT
 		| RENDER_CAPABILITY_MATERIALS
 		| RENDER_CAPABILITY_OFFLINE_SPIRV
-		| RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
+		| RENDER_CAPABILITY_OFFSCREEN_CAPTURE
+		| RENDER_CAPABILITY_PRIMITIVES;
 	if (windowed)
 	{
 		mask = RENDER_CAPABILITY_PRESENTATION | RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS
@@ -354,7 +360,8 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 			| RENDER_CAPABILITY_SAMPLERS
 			| RENDER_CAPABILITY_INSTANCED_TEXT
 			| RENDER_CAPABILITY_MATERIALS
-			| RENDER_CAPABILITY_OFFLINE_SPIRV;
+			| RENDER_CAPABILITY_OFFLINE_SPIRV
+			| RENDER_CAPABILITY_PRIMITIVES;
 		if (state.window.readback_available) mask |= RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
 	}
 	String name = "Vulkan";

@@ -73,6 +73,7 @@ struct VulkanTargetSlot
 	VkRenderPass render_pass;
 	VkFramebuffer framebuffer;
 	VkPipeline pipeline;
+	VkPipeline line_pipeline;
 	VkPipeline textured_pipeline;
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
