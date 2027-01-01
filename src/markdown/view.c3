@@ -18,6 +18,7 @@ fn View* view_create(Allocator allocator)
 	view.code_spans.init(allocator);
 	view.doc_table_id = 0;
 	view.doc_edit_count = 0;
+	view.selection = (MdViewSelection) { };
 	view.layout_width = -1.0f;
 	view.layout_char_width = 0.0f;
 	view.layout_font_size = 0.0f;
@@ -34,6 +35,7 @@ fn void view_mark_dirty(View* view)
 fn void view_destroy(View* view, Allocator allocator)
 {
 	if (!view) return;
+	view_selection_reset(view);
 	if (view.doc) free_document(view.doc, allocator);
 	if (view.layout) free_layout(view.layout, allocator);
 	view.code_spans.free();
@@ -52,6 +54,7 @@ fn void view_ensure(View* view, PieceTable* table, float width, float char_width
 
 	if (!table)
 	{
+		view_selection_reset(view);
 		if (view.doc) free_document(view.doc, view.allocator);
 		if (view.layout) free_layout(view.layout, view.allocator);
 		view.doc = null;
@@ -80,6 +83,7 @@ fn void view_ensure(View* view, PieceTable* table, float width, float char_width
 
 	if (rebuilt_doc || !same_params || view.layout == null)
 	{
+		view_selection_reset(view);
 		if (view.layout) free_layout(view.layout, view.allocator);
 		view.layout = layout(view.allocator, view.doc, width, char_width, font_size, line_height);
 		view.layout_width = width;
@@ -269,6 +273,8 @@ fn float view_draw(
 			rl::draw_rectangle_rec(rr, rect_color(r.kind));
 		}
 	}
+
+	view_selection_draw(view, area, scroll);
 
 	sz run_first = 0;
 	if (l.runs_sorted)

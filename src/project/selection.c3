@@ -25,6 +25,23 @@ fn FileCard* Project.focused_card(&self)
 	return &self.cards[self.focused];
 }
 
+fn bool Project.focused_preview_active(&self)
+{
+	if (self.focused < 0 || self.focused >= (int)self.cards.len()) return false;
+	return self.cards[self.focused].preview;
+}
+
+fn int Project.focus_preserve_source_selection(&self, int index)
+{
+	if (index < 0 || index >= (int)self.cards.len()) return self.focused;
+	self.focused = index;
+	self.selected = index;
+	self.selected_cluster = -1;
+	self.selection_group.clear();
+	self.selection_cleared = false;
+	return index;
+}
+
 fn int Project.next_visible_card(&self, int from, int dir)
 {
 	int count = (int)self.cards.len();

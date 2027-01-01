@@ -175,7 +175,7 @@ fn void test_ai_panel_app_context_menus_clipboard_rename_and_actions()
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.PROMPT, 0, 100.0f, 100.0f);
 		assert(ai_panel_context_menu_activate(&app, 2, 2.3));
 		assert(panel.prompt.compare_to("h\xC3\xA9llo") == 0);
-		panel.clipboard_set("A\x1b[31mB\x1b[0mC");
+		ai_panel_clipboard_store(&panel, "A\x1b[31mB\x1b[0mC");
 		panel.prompt_clear();
 		ai_panel_open_context_menu(&app, ai::AiPanelMenuTarget.PROMPT, 0, 100.0f, 100.0f);
 		assert(ai_panel_context_menu_activate(&app, 2, 2.4));
@@ -196,7 +196,7 @@ fn void test_ai_panel_app_context_menus_clipboard_rename_and_actions()
 			big,
 			"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 		);
-		panel.clipboard_set(big);
+		ai_panel_clipboard_store(&panel, big);
 		panel.prompt_set("x");
 		panel.caret = 1;
 		panel.anchor = 1;
