@@ -85,23 +85,6 @@ fn bool semantic_pending_valid_for_node(SemanticPendingAction* pending, Semantic
 	return (semantic_effective_actions(node) & pending.action) != 0;
 }
 
-fn void semantic_pending_prune()
-{
-	int write = 0;
-	for (int i = 0; i < g_semantic_pending_count; i++)
-	{
-		SemanticPendingAction pending = g_semantic_pending[i];
-		if (pending.frame < g_semantic_frame) continue;
-		int index          = semantic_node_index(pending.id);
-		SemanticNode* node = index >= 0 ? &g_semantic_nodes[index] : null;
-		if (!semantic_pending_valid_for_node(&pending, node)) continue;
-		if (write != i) g_semantic_pending[write] = pending;
-		write++;
-	}
-	for (int i = write; i < g_semantic_pending_count; i++) g_semantic_pending[i] = { };
-	g_semantic_pending_count = write;
-}
-
 fn bool semantic_action_validate(SemanticNode* node, uint action)
 {
 	if (!semantic_node_actionable(node)) return false;

@@ -93,6 +93,7 @@ struct InteractionState
 	int layer_count;
 	InteractionLayerEntry[INTERACTION_MAX_LAYERS] layers;
 	WidgetId focused;
+	bool semantic_focus;
 	int focus_count;
 	InteractionFocusEntry[INTERACTION_MAX_FOCUS] focus_entries;
 	int scope_count;

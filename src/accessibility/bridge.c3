@@ -137,15 +137,39 @@ fn void accessibility_bridge_set_enabled(bool enabled)
 {
 	if (!g_accessibility.initialized) accessibility_bridge_reset();
 	g_accessibility.enabled = enabled;
-	if (!enabled && g_accessibility.adapter_connected && g_accessibility.adapter.disconnect != null)
-	{
-		g_accessibility.adapter.disconnect(g_accessibility.adapter.ctx);
-		g_accessibility.adapter_connected = false;
-	}
 	if (!enabled)
 	{
+		if (g_accessibility.adapter_connected && g_accessibility.adapter.disconnect != null)
+		{
+			g_accessibility.adapter.disconnect(g_accessibility.adapter.ctx);
+		}
+		g_accessibility.adapter_connected = false;
 		g_accessibility.has_published = false;
 		g_accessibility.published_signature = 0;
+		accessibility_bridge_refresh_state();
+		return;
+	}
+	if (g_accessibility.adapter_connected)
+	{
+		g_accessibility.status = AccessibilityBridgeStatus.CONNECTED;
+		accessibility_bridge_detail_set("adapter connected");
+		return;
+	}
+	if (g_accessibility.adapter.connect != null)
+	{
+		AccessibilityCapabilities caps = accessibility_bridge_capabilities();
+		if (g_accessibility.adapter.connect(g_accessibility.adapter.ctx, caps))
+		{
+			g_accessibility.adapter_connected = true;
+			g_accessibility.status = AccessibilityBridgeStatus.CONNECTED;
+			accessibility_bridge_detail_set("adapter connected");
+			return;
+		}
+		g_accessibility.has_published = false;
+		g_accessibility.published_signature = 0;
+		g_accessibility.status = AccessibilityBridgeStatus.UNAVAILABLE;
+		accessibility_bridge_detail_set("adapter connect failed; fallback to inspector");
+		return;
 	}
 	accessibility_bridge_refresh_state();
 }

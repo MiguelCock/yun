@@ -223,6 +223,17 @@ fn void test_semantic_pending_actions_expire_and_reject_stale_identity()
 	assert(semantic_pending_action_count() == 1);
 	interaction_begin_frame(interaction_input({ -100.0f, -100.0f }, 4.0));
 	semantic_finalize();
+	assert(semantic_pending_action_count() == 1);
+	state = component_update_for(ComponentKind.BUTTON, id, bounds, changed);
+	assert(state.activated);
+	assert(semantic_pending_action_count() == 0);
+
+	assert(semantic_perform_action(id, SEMANTIC_ACTION_ACTIVATE));
+	assert(semantic_pending_action_count() == 1);
+	interaction_begin_frame(interaction_input({ -100.0f, -100.0f }, 5.0));
+	semantic_finalize();
+	assert(semantic_pending_action_count() == 1);
+	interaction_begin_frame(interaction_input({ -100.0f, -100.0f }, 6.0));
 	assert(semantic_pending_action_count() == 0);
 	state = component_update_for(ComponentKind.BUTTON, id, bounds, changed);
 	assert(!state.activated);

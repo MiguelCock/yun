@@ -118,5 +118,4 @@ fn void semantic_finalize()
 			}
 		}
 	}
-	semantic_pending_prune();
 }

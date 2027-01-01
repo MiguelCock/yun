@@ -42,7 +42,7 @@ fn void semantic_focus_apply(WidgetId id)
 	{
 		interaction_focus_register(id, order);
 	}
-	interaction_focus_set(id);
+	interaction_focus_set_semantic(id);
 }
 
 fn int semantic_focus_order(WidgetId* out, int max_out)

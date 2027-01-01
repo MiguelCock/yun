@@ -1,5 +1,6 @@
 module yun @test;
 
+import std::io::path;
 import std::math::geometry;
 import yun::test_support;
 import yun::ui;
@@ -99,5 +100,37 @@ fn void test_semantic_script_assertions_and_asset()
 			if (asset.script.commands[i].kind == InputScriptCommandKind.SNAPSHOT) saw_snapshot = true;
 		}
 		assert(semantic_asserts >= 8 && saw_snapshot);
+	};
+}
+
+fn void test_semantic_dump_cli_option_and_file_write()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		Shell shell   = { };
+		String[] args = { "yun", "--semantic-dump=/tmp/yun-semantic-dump.json" };
+		assert(cli_preparse(args, &shell));
+		assert(shell.semantic_dump_path.compare_to("/tmp/yun-semantic-dump.json") == 0);
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "semantics-cli-dump");
+		defer test_support::temp_dir_cleanup(&tmp);
+		String path     = string::format(tmem, "%s/semantic-dump.json", (String)tmp.path);
+		ui::WidgetId id = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 950);
+		ui::SemanticOptions options = ui::semantic_node_options(
+			id,
+			ui::SemanticRole.BUTTON,
+			"Dump node",
+			{ .x = 4.0f, .y = 6.0f, .width = 80.0f, .height = 24.0f }
+		);
+		options.key = "semantic.dump.node";
+		options.actions = ui::SEMANTIC_ACTION_ACTIVATE;
+		assert(ui::semantic_register(options));
+		assert(semantics_write_dump_file(path));
+		String data = (String)test_support::read_file(tmem, (Path)path);
+		assert(data.contains("\"platform\""));
+		assert(data.contains("\"status\""));
+		assert(data.contains("\"tree\""));
+		assert(data.contains("semantic.dump.node"));
 	};
 }

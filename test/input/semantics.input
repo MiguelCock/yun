@@ -28,7 +28,7 @@ assert overlay settings on
 assert semantic settings role dialog
 assert semantic settings.field role text_field
 assert semantic settings.field editable on
-assert semantic settings.field action set_value
+assert semantic settings.field action press
 assert semantic settings.page.0 action focus
 assert semantic missing exists off
 assert semantic missing exists false

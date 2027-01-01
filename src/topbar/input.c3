@@ -77,7 +77,7 @@ fn void TopBar.sync_interaction_focus(
 )
 {
 	ui::WidgetId focused_id = ui::interaction_focused();
-	if (topbar_owns_focus_widget(focused_id))
+	if (topbar_owns_focus_widget(focused_id) && ui::interaction_take_semantic_focus())
 	{
 		uint local = ui::interaction_widget_local(focused_id);
 		int index  = (int)(local - TOPBAR_ACTION_WIDGET_BASE);

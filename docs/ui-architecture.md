@@ -558,8 +558,10 @@ It does not own input or rendering.
   bridge consumer, or F3) and may use temporary pool allocators for bounded
   formatting/excerpts; JSON/text/accessibility dumps allocate when requested.
   `semantic_begin_frame` (called from `interaction_begin_frame`) drops
-  per-frame nodes and expires queued actions older than the one-frame delivery
-  window; `ui::reset`/`interaction_reset` clears nodes/pending; target
+  per-frame nodes and expires queued actions at the next frame begin after the
+  one-frame delivery window; `semantic_finalize`, bridge sync, and dumps do not
+  prune queued actions, so a consumer later in the delivery frame still
+  receives them. `ui::reset`/`interaction_reset` clears nodes/pending; target
   unregister/prefix removes matching nodes (target refreshes do not cancel
   queued actions, which are validated at dispatch instead). Registration is
   update-by-id.
@@ -582,11 +584,15 @@ It does not own input or rendering.
   `MENU_ITEM`/`TEXT_FIELD`), emit label/value/hint/parent/order/state/action
   snapshots, clear focus actions for non-focusable kinds, clear toggle actions
   for non-togglable kinds, and expose `ComponentOptions` semantic overrides
-  (including explicit zero-action masks) for production callers. Palette row
-  updates pass command label/description/shortcut. Shared buttons/chips/list
-  rows/choosers/menu items/text fields are covered by the component contract
-  and tests; the visual `component-states` showcase is a draw-only style fixture
-  (no semantic nodes are emitted for it).
+  (`semantic_key` for identity keys without a hover target, label/value/hint/
+  role/actions/parent/order, and explicit zero-action masks) for production
+  callers. Palette row updates pass command label/description/shortcut.
+  Palette/dropdown hovered-row `component_update_for` calls use the collector's
+  indexed identity key so queued row actions consume through the component
+  activated path, while non-hovered rows use the visible-row identity loop.
+  Shared buttons/chips/list rows/choosers/menu items/text fields are covered by
+  the component contract and tests; the visual `component-states` showcase is a
+  draw-only style fixture (no semantic nodes are emitted for it).
 - App collectors (`src/app/semantics*.c3`, invoked after update phases and before
   drawing only when input-script mode, `--semantic-dump`, an attached bridge
   consumer, or F3 diagnostics needs the tree; tests call them directly) emit
@@ -605,7 +611,11 @@ It does not own input or rendering.
     actions. Settings base content becomes inert while its dropdown/image picker
     is open; the settings dialog root stays active and popup rows are active
     children. Settings tabs/scopes/filters/rows/dropdown/picker rows expose
-    focus actions where focusable.
+    focus actions where focusable. Tab select activates the page, scope/filter
+    actions switch scope/filter, field press focuses the query field, settings
+    rows expose activate/press/select/focus (INT/FLOAT activation steps the
+    value) without advertising unsupported set_value, and image-picker rows
+    consume select (selection/preview) and activate/press (navigate/choose).
   - AI panel: panel, close/diff/tab/new-tab/chip/add-chip controls, prompt text
     field (value exposed), transcript document (bounded sanitized value,
     copy/focus, selection state), diff document, selectors, send/stop/retry/
@@ -621,21 +631,28 @@ It does not own input or rendering.
     `topbar.problems` controls. Semantic activation on top bar actions is
     honored by `TopBar.update_interaction` (returns the command id), and
     zoom/counter controls consume identity-validated semantic actions. Top bar
-    focus sync preserves an interaction focus set on an action widget; its
-    status text remains non-interactive custom draw. Generic target fallback
-    allows the `topbar` prefix as a safety net for remaining top bar targets.
+    focus sync preserves a semantically focused action widget once and adopts
+    it as `TopBar.selected`, while generic focus traversal remains
+    selected-driven; its status text remains non-interactive custom draw.
+    Generic target fallback allows the `topbar` prefix as a safety net for
+    remaining top bar targets.
   - Console/Git/Connections/Explorer plus search/symbols/problems/findbar/prompt
     overlays: panel/dialog containers, text fields with current values, document
     nodes with owned/sanitized bounded output/terminal/details values (owned
     fixed buffers, not closed temp-pool strings), explicit search list/rows
-    with preview/path/selected state and symbols list/rows, connections/explorer
-    list nodes using the real interaction widget IDs, rows with
-    selected/disabled/expanded/conflict states, and modal dialogs (Git branch/
-    error/confirm, search/symbols/problems/findbar etc.). Git modals inert the
-    whole workspace background (canvas/cards/editor/console/Connections/
-    Explorer). Generic target fallback emits remaining registered targets with
-    friendly labels and role/action heuristics, gated by the active surface
-    prefix, skipping already-emitted IDs/keys.
+    with preview/path/selected state (starting from the visible scroll window
+    without scanning all preceding matches each frame) and symbols list/rows,
+    connections/explorer list nodes using the real interaction widget IDs, rows
+    with selected/disabled/expanded/conflict states, and modal dialogs (Git
+    branch/error/confirm, search/symbols/problems/findbar etc.). Git modal
+    controls are explicit children of the active dialog (branch list/rows/
+    switch/new or create/cancel field/buttons, discard/cancel, error dialog
+    dismiss) with focus actions and queued-action dispatch in the Git modal
+    update path; Git modals inert the whole workspace background (canvas/
+    cards/editor/console/Connections/Explorer). Generic target fallback emits
+    remaining registered targets with friendly labels and role/action
+    heuristics, gated by the active surface prefix, skipping already-emitted
+    IDs/keys.
 - Focus and keyboard reachability stay on the existing interaction core:
   `semantic_focus_order` returns actionable nodes exposing `focus` ordered by
   `(order, id)`, restricted to the current `interaction_focus_scope()` (nodes
@@ -650,14 +667,15 @@ It does not own input or rendering.
   Semantic action dispatch maps back into existing paths: `focus` sets
   interaction focus (scope/entries aware), `copy` routes sanitized node values
   through shared clipboard, and `activate`/`press`/`toggle`/`select` queue
-  bounded actions that expire after one delivery frame and carry the node key
+  bounded actions that deliver for one frame (expiring only at the following
+  frame begin, not during finalize/dump/bridge sync) and carry the node key
   plus identity hash. Dispatch validates key/identity/actionability at the
   current node (or caller-supplied current row identity) and drops stale queued
   actions; shared components, palette rows, menu rows/swatches, settings
-  panel controls/rows/dropdown/picker rows, top bar actions/zoom/counter, and
-  `component_update_for` activation are wired to existing command/input paths.
-  Remaining custom surfaces keep existing activation paths and do not yet
-  consume queued semantic actions (explicit follow-up).
+  panel controls/rows/dropdown/picker rows, top bar actions/zoom/counter, Git
+  modal controls, and `component_update_for` activation are wired to existing
+  command/input paths. Remaining custom surfaces keep existing activation paths
+  and do not yet consume queued semantic actions (explicit follow-up).
 - Readable/selectable text nodes expose sanitized bounded values (editor
   excerpt, AI transcript/diff document, console output/terminal line,
   connections details, Git commit message, fields/prompts); values are not
@@ -685,7 +703,10 @@ It does not own input or rendering.
   `action`, `exists`, `count`, or `actionable_count` (for counts use any key,
   e.g. `-`; `exists` accepts the same on/off/true/false boolean forms everywhere).
   `test/input/semantics.input` is a keyboard-only palette/settings/editor
-  scenario with semantic assertions and sidecar snapshots.
+  scenario with semantic assertions and sidecar snapshots. `scripts/visual-check.sh`
+  replays both `test/input/topbar.input` and `test/input/semantics.input` in
+  isolated environments, checks the semantic sidecars, and runs a
+  `--selftest --semantic-dump=<path>` smoke that validates the CLI dump file.
 - F3 diagnostics shows semantic node/actionable counts and the bridge status;
   JSON/text dump APIs (`ui::semantic_dump_json`, `ui::semantic_dump_text`) back
   tests and issue reports (text dump quotes/escapes key/name/value/hint/control
@@ -707,24 +728,27 @@ capability detection and graceful fallback:
   false because no D-Bus transport is implemented); `native_transport` only
   reports true for a connected adapter.
 - `bridge.c3` owns the state machine (`disabled`, `unsupported`, `unavailable`,
-  `adapter-ready`, `connected`), publishes the semantic tree through the adapter
-  only when the deterministic tree signature changes (monotonic revision,
-  bounded update counts), forwards focus-change and announcement events, and
-  keeps the inspector working when no transport is available. Connecting or
+  `connected`), publishes the semantic tree through the adapter only when the
+  deterministic tree signature changes (monotonic revision, bounded update
+  counts), forwards focus-change and announcement events, and keeps the
+  inspector working when no transport is available. Connecting or
   reconnecting/clearing an adapter resets published state so the current
-  unchanged tree is sent to the new adapter; failed `update` calls are counted
-  and retried rather than marked published. Dump JSON escapes adapter/detail
+  unchanged tree is sent to the new adapter; disabling disconnects the adapter
+  and enabling reconnects the stored adapter (recording connect failure as
+  unavailable with inspector fallback); failed `update` calls are counted and
+  retried rather than marked published. Dump JSON escapes adapter/detail
   strings and reports actual capabilities. No native libraries are linked and no
   workflow/platform dependency is added.
 - Honest scope: the built-in Linux path is capability detection + adapter
   boundary; a detected AT-SPI session bus reports `unavailable` with a detail
-  that D-Bus transport is not implemented (never `adapter-ready` from env alone),
-  and `session_bus`/`atspi` capabilities stay distinct. macOS AXUIElement and
+  that D-Bus transport is not implemented, and `session_bus`/`atspi`
+  capabilities stay distinct. macOS AXUIElement and
   Windows UI Automation bridges are unsupported follow-ups, and Yun does not
   claim complete screen-reader support. Tests use deterministic injected
   environments and a recording adapter to verify connect/failure fallback,
-  reconnect initial publish, failed-update retry, revisioned updates,
-  focus/announcement forwarding, JSON escaping, and dump capabilities.
+  reconnect initial publish, enable-after-disable reconnection/failure,
+  failed-update retry, revisioned updates, focus/announcement forwarding, JSON
+  escaping, and dump capabilities.
 - Follow-ups: implement the AT-SPI D-Bus transport behind this adapter
   (runtime-detect, sanitizer-clean), add macOS/Windows adapters, wire live
   screen-reader announcements and custom-surface action consumption, emit the
@@ -1037,7 +1061,17 @@ targets.
   `menu-image`/`palette-image`, `component-states`, `topbar-*`, and
   `ai-transcript-selection`/`ai-transcript-selection-light`, and the 86-state
   visual suite should be run on any interaction, component, top-bar, or
-  selectable-text change. `test/topbar_test_interaction.c3` covers top-bar
+  selectable-text change. Semantic tests live in `test/ui_semantics_test.c3`,
+  `test/ui_semantics_text_test.c3`, `test/ui_semantics_contract_test.c3`,
+  `test/ui_semantics_app_test.c3`, `test/ui_semantics_app_actions_test.c3`,
+  `test/ui_semantics_app_surfaces_test.c3`,
+  `test/ui_semantics_settings_actions_test.c3`,
+  `test/ui_semantics_git_actions_test.c3`, `test/ui_semantics_bridge_test.c3`
+  (with `ui_semantics_bridge_helpers.c3`), `test/ui_semantics_script_test.c3`,
+  and helper module `test/ui_semantics_test_helpers.c3`; they cover semantics,
+  settings/picker/Git-modal dispatch, hovered-row component activation, bridge
+  reconnect, search visible-window traversal, focus-mode folder hiding, and
+  `--semantic-dump` CLI/file output. `test/topbar_test_interaction.c3` covers top-bar
   backdrop geometry/hitboxes in all dock positions/scales, interaction
   hover/press/click/targets, disabled states, tooltips and dynamic arrow labels,
   keyboard focus order/Enter activation/overlay focus restoration, dedicated

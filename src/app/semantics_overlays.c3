@@ -88,55 +88,78 @@ fn void semantics_collect_search(App* app)
 	list.parent = panel_id;
 	list.order = 5;
 	(void)ui::semantic_register(list);
+	int scroll        = search.scroll > 0 ? search.scroll : 0;
+	sz start_group    = search.groups.len();
+	int start_match   = 0;
+	bool start_header = false;
+	int ordinal       = 0;
+	int flat_base     = 0;
+	for (sz g = 0; g < search.groups.len(); g++)
+	{
+		int match_count = (int)search.groups[g].matches.len();
+		if (scroll <= ordinal)
+		{
+			start_group = g;
+			start_match = 0;
+			start_header = true;
+			break;
+		}
+		int first_match = ordinal + 1;
+		if (scroll < first_match + match_count)
+		{
+			start_group = g;
+			start_match = scroll - first_match;
+			start_header = false;
+			break;
+		}
+		ordinal += 1 + match_count;
+		flat_base += match_count;
+	}
 	float s        = ui::scale();
 	float row_h    = 20.0f * s;
 	float header_h = 22.0f * s;
 	float y        = list_bounds.y;
 	float bottom   = list_bounds.y + list_bounds.height;
-	int ordinal    = 0;
-	int flat       = 0;
 	bool done      = false;
-	for (sz g = 0; g < search.groups.len() && !done; g++)
+	for (sz g = start_group; g < search.groups.len() && !done; g++)
 	{
-		if (ordinal >= search.scroll)
+		bool first_group = g == start_group;
+		if (!first_group || start_header)
 		{
 			y += header_h;
 			if (y >= bottom) break;
 		}
-		ordinal++;
 		sz match_count = search.groups[g].matches.len();
-		for (sz m = 0; m < match_count; m++)
+		sz first_match = first_group ? (sz)start_match : 0;
+		for (sz m = first_match; m < match_count; m++)
 		{
-			if (ordinal >= search.scroll)
+			if (y + row_h > bottom + 0.001f)
 			{
-				if (y + row_h > bottom + 0.001f)
-				{
-					done = true;
-					break;
-				}
-				search::SearchMatch match = search.groups[g].matches[m];
-				Rect row_rect             = { .x = list_bounds.x, .y = y, .width = list_bounds.width, .height = row_h };
-				ui::SemanticOptions row = ui::semantic_node_options(
-					search.row_widget(flat),
-					ui::SemanticRole.LIST_ITEM,
-					match.preview,
-					row_rect
-				);
-				char[64] key_buf = { };
-				row.key = semantics_index_key("search.row.", flat, &key_buf[0], 64);
-				row.parent = list_id;
-				row.order = 20 + flat;
-				row.value = search.groups[g].path;
-				row.hint = string::format(tmem, "%d:%d", (long)(match.line + 1), (long)(match.column + 1));
-				if (flat == search.selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
-				row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
-					| ui::SEMANTIC_ACTION_FOCUS;
-				(void)ui::semantic_register(row);
-				y += row_h;
+				done = true;
+				break;
 			}
-			ordinal++;
-			flat++;
+			int flat                  = flat_base + (int)m;
+			search::SearchMatch match = search.groups[g].matches[m];
+			Rect row_rect             = { .x = list_bounds.x, .y = y, .width = list_bounds.width, .height = row_h };
+			ui::SemanticOptions row = ui::semantic_node_options(
+				search.row_widget(flat),
+				ui::SemanticRole.LIST_ITEM,
+				match.preview,
+				row_rect
+			);
+			char[64] key_buf = { };
+			row.key = semantics_index_key("search.row.", flat, &key_buf[0], 64);
+			row.parent = list_id;
+			row.order = 20 + flat;
+			row.value = search.groups[g].path;
+			row.hint = string::format(tmem, "%d:%d", (long)(match.line + 1), (long)(match.column + 1));
+			if (flat == search.selected) row.states |= ui::SEMANTIC_STATE_SELECTED;
+			row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+				| ui::SEMANTIC_ACTION_FOCUS;
+			(void)ui::semantic_register(row);
+			y += row_h;
 		}
+		flat_base += (int)match_count;
 	}
 }
 

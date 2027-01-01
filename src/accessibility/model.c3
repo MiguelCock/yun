@@ -17,7 +17,6 @@ enum AccessibilityBridgeStatus : int
 	DISABLED,
 	UNSUPPORTED,
 	UNAVAILABLE,
-	ADAPTER_READY,
 	CONNECTED,
 }
 
@@ -108,8 +107,6 @@ fn String accessibility_bridge_status_name(AccessibilityBridgeStatus status)
 			return "unsupported";
 		case AccessibilityBridgeStatus.UNAVAILABLE:
 			return "unavailable";
-		case AccessibilityBridgeStatus.ADAPTER_READY:
-			return "adapter-ready";
 		case AccessibilityBridgeStatus.CONNECTED:
 			return "connected";
 	}

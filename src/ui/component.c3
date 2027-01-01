@@ -16,6 +16,7 @@ struct ComponentOptions
 	int focus_order;
 	RLMouseCursor cursor;
 	String target;
+	String semantic_key;
 	String tooltip;
 	String tooltip_shortcut;
 	String label;
@@ -151,7 +152,7 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 			.states = states,
 			.actions = actions,
 			.bounds = bounds,
-			.key = options.target,
+			.key = options.semantic_key.len > 0 ? options.semantic_key : options.target,
 			.name = options.label,
 			.value = options.value,
 			.hint = options.hint.len > 0 ? options.hint : options.tooltip,

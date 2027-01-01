@@ -39,6 +39,9 @@ fn void test_semantics_app_canvas_cards_editor_snapshot()
 		String content = "module demo;\n\nfn int answer()\n{\n\treturn 42;\n}\n";
 		int index      = test_support::project_add_file(&project, &tmp, "src/demo.c3", content);
 		assert(index == 0);
+		String folder_path = string::format(tmem, "%s/src", (String)tmp.path);
+		int folder         = project.add_folder(folder_path, project::ROOT_FOLDER);
+		project.cards[index].folder = folder;
 		project.cards[index].open = true;
 		project.cards[index].rect = { 100.0f, 80.0f, 420.0f, 260.0f };
 		editor::ensure_buffer(&project.cards[index], project.allocator);
@@ -105,17 +108,16 @@ fn void test_semantics_app_canvas_cards_editor_snapshot()
 
 		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 1.7));
 		ui::interaction_focus_set(project::project_card_widget(0));
-		if (project.folders.len() > 0)
-		{
-			semantics_collect_app(&app);
-			assert(ui::semantic_find_key("canvas.folder.0", null));
-			project.focus_card = 0;
-			semantics_collect_app(&app);
-			assert(!ui::semantic_find_key("canvas.folder.0", null));
-			assert(ui::semantic_find_key("canvas.card.0", &node));
-			assert(ui::semantic_node_actionable(&node));
-			project.focus_card = -1;
-		}
+		semantics_collect_app(&app);
+		assert(ui::semantic_find_key("canvas.folder.0", &node));
+		assert(node.role == ui::SemanticRole.FOLDER);
+		project.focus_card = 0;
+		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 1.8));
+		semantics_collect_app(&app);
+		assert(!ui::semantic_find_key("canvas.folder.0", null));
+		assert(ui::semantic_find_key("canvas.card.0", &node));
+		assert(ui::semantic_node_actionable(&node));
+		project.focus_card = -1;
 
 		palette::Palette palette_panel;
 		palette_panel.init(tmem);

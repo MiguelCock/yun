@@ -303,10 +303,18 @@ fn void Panel.update_dropdown(
 		self.accept_dropdown(config, project_open, project_root);
 		return;
 	}
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	RLVector2 mouse        = ui::interaction_pointer();
+	float wheel            = ui::interaction_wheel_move();
 	if (ui::semantic_pending_action_count() > 0)
 	{
-		ui::OverlayList semantic_overlay = self.dropdown_overlay_list(popup, count);
-		int semantic_visible             = semantic_overlay.visible_count();
+		ui::OverlayList semantic_overlay =  self.dropdown_overlay_list(popup, count);
+		int hover_row                    = -1;
+		if (pointer_available && wheel == 0.0f)
+		{
+			hover_row = semantic_overlay.row_at(mouse, 3.0f);
+		}
+		int semantic_visible = semantic_overlay.visible_count();
 		for (int slot = 0; slot < semantic_visible; slot++)
 		{
 			int index = semantic_overlay.scroll + slot;
@@ -315,6 +323,25 @@ fn void Panel.update_dropdown(
 			char[64] key_buf = { };
 			String key       = ui::semantic_format_index_key("settings.dropdown.row.", index, &key_buf[0], 64);
 			uint action;
+			if (index == hover_row)
+			{
+				if (ui::semantic_take_action_identity(
+					self.dropdown_row_widget(index),
+					ui::SEMANTIC_ACTION_SELECT,
+					ui::SemanticRole.LIST_ITEM,
+					key,
+					label,
+					"",
+					"",
+					&action
+				))
+				{
+					self.consumed = true;
+					self.dropdown_selected = index;
+					self.dropdown_clamp(count);
+				}
+				continue;
+			}
 			if (!ui::semantic_take_action_identity(
 				self.dropdown_row_widget(index),
 				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT,
@@ -333,11 +360,8 @@ fn void Panel.update_dropdown(
 			return;
 		}
 	}
-	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
 	if (!pointer_available) return;
-	RLVector2 mouse =  ui::interaction_pointer();
-	float wheel     =  ui::interaction_wheel_move();
-	int hover       = -1;
+	int hover = -1;
 	if (wheel != 0.0f && ui::interaction_pointer_over(popup))
 	{
 		(void)self.dropdown_wheel(popup, count, mouse, wheel);
@@ -354,6 +378,8 @@ fn void Panel.update_dropdown(
 		row_options.cursor = rl::RLMouseCursor.DEFAULT;
 		row_options.selected = hover == self.dropdown_selected;
 		row_options.label = dropdown_option_label(self.dropdown_id, options[hover]);
+		char[64] row_key_buf = { };
+		row_options.semantic_key = ui::semantic_format_index_key("settings.dropdown.row.", hover, &row_key_buf[0], 64);
 		ui::ComponentState row_state = ui::component_update_for(
 			ui::ComponentKind.CHOOSER_ROW,
 			self.dropdown_row_widget(hover),

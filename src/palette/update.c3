@@ -181,11 +181,19 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	}
 
 	self.register_targets();
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	Rect pointer_panel     = self.panel_rect();
+	pointer_panel.y -= self.motion_offset();
+	RLVector2 pointer =  ui::interaction_pointer();
+	int hover_row     = -1;
 	if (ui::semantic_pending_action_count() > 0)
 	{
-		Rect semantic_panel = self.panel_rect();
-		semantic_panel.y -= self.motion_offset();
-		ui::OverlayList semantic_list = self.overlay_list(semantic_panel);
+		if (pointer_available && ui::interaction_pointer_over(pointer_panel))
+		{
+			ui::OverlayList hover_list = self.overlay_list(pointer_panel);
+			hover_row = hover_list.row_at(pointer, 0.0f);
+		}
+		ui::OverlayList semantic_list = self.overlay_list(pointer_panel);
 		int semantic_visible          = semantic_list.visible_count();
 		for (int slot = 0; slot < semantic_visible; slot++)
 		{
@@ -204,6 +212,24 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 			char[64] key_buf = { };
 			String key       = ui::semantic_format_index_key("palette.row.", index, &key_buf[0], 64);
 			uint action;
+			if (index == hover_row)
+			{
+				if (ui::semantic_take_action_identity(
+					palette_row_widget(index),
+					ui::SEMANTIC_ACTION_SELECT,
+					ui::SemanticRole.LIST_ITEM,
+					key,
+					label,
+					value,
+					hint,
+					&action
+				))
+				{
+					self.selected = index;
+					self.consumed = true;
+				}
+				continue;
+			}
 			if (!ui::semantic_take_action_identity(
 				palette_row_widget(index),
 				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT,
@@ -227,9 +253,8 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	}
 	if (!ui::interaction_pointer_valid()) return -1;
 	if (ui::interaction_pointer_consumed()) return -1;
-	Rect panel = self.panel_rect();
-	panel.y -= self.motion_offset();
-	RLVector2 mouse = ui::interaction_pointer();
+	Rect panel      = pointer_panel;
+	RLVector2 mouse = pointer;
 	bool pressed    = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	if (!ui::interaction_pointer_over(panel))
 	{
@@ -264,6 +289,8 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 		options.selected = row == self.selected;
 		options.disabled = !enabled;
 		options.label = self.label_of(id);
+		char[64] row_key_buf = { };
+		options.semantic_key = ui::semantic_format_index_key("palette.row.", row, &row_key_buf[0], 64);
 		if (id >= 0)
 		{
 			commands::CommandDef def = commands::command_def((commands::CommandId)id);

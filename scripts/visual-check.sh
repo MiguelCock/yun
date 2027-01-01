@@ -136,6 +136,70 @@ if ! (cd "$root" && env \
 	exit 1
 fi
 
+mkdir -p "$base/semantics-home" "$base/semantics-config"
+cp -R "$root/test/input/find_replace_fixture" "$base/semantics-fixture"
+if ! (cd "$root" && env \
+	HOME="$base/semantics-home" \
+	XDG_CONFIG_HOME="$base/semantics-config" \
+	ENV=/dev/null \
+	PS1='$ ' \
+	LANG=C \
+	LC_ALL=C \
+	TZ=UTC \
+	GIT_CONFIG_NOSYSTEM=1 \
+	GIT_CONFIG_GLOBAL=/dev/null \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	"$root/build/yun" "$base/semantics-fixture" \
+		--input-script="$root/test/input/semantics.input" \
+		--input-script-out="$base/semantics-input-out" >"$base/semantics-input.log" 2>&1); then
+	cat "$base/semantics-input.log" >&2
+	exit 1
+fi
+if [[ ! -s "$base/semantics-input-out/snapshots/semantics-settings.semantic.json" \
+	|| ! -s "$base/semantics-input-out/snapshots/semantics-keyboard.semantic.json" ]]; then
+	cat "$base/semantics-input.log" >&2
+	echo "missing semantics.input semantic snapshot sidecars" >&2
+	exit 1
+fi
+
+mkdir -p "$base/dump-home" "$base/dump-config"
+if ! (cd "$root" && env \
+	HOME="$base/dump-home" \
+	XDG_CONFIG_HOME="$base/dump-config" \
+	ENV=/dev/null \
+	PS1='$ ' \
+	LANG=C \
+	LC_ALL=C \
+	TZ=UTC \
+	GIT_CONFIG_NOSYSTEM=1 \
+	GIT_CONFIG_GLOBAL=/dev/null \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	"$root/build/yun" "$project" \
+		--selftest \
+		--semantic-dump="$base/semantic-dump.json" >"$base/semantic-dump.log" 2>&1); then
+	cat "$base/semantic-dump.log" >&2
+	exit 1
+fi
+python3 - "$base/semantic-dump.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    data = json.loads(path.read_text(encoding="utf-8"))
+except (OSError, json.JSONDecodeError) as exc:
+    print(f"invalid --semantic-dump output: {exc}", file=sys.stderr)
+    raise SystemExit(1)
+if not isinstance(data, dict) or "platform" not in data or "status" not in data:
+    print("--semantic-dump output missing platform/status", file=sys.stderr)
+    raise SystemExit(1)
+tree = data.get("tree")
+if not isinstance(tree, dict) or not isinstance(tree.get("nodes"), list):
+    print("--semantic-dump output missing semantic tree nodes", file=sys.stderr)
+    raise SystemExit(1)
+PY
+
 expected=(
 	canvas
 	settings

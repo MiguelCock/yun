@@ -111,7 +111,7 @@ fn bool Panel.consume_semantic_actions(
 		))
 		{
 			self.consumed = true;
-			if (action != ui::SEMANTIC_ACTION_SELECT) self.set_page((settings::SettingPage)page);
+			self.set_page((settings::SettingPage)page);
 			return true;
 		}
 	}
@@ -146,7 +146,7 @@ fn bool Panel.consume_semantic_actions(
 		uint action;
 		if (ui::semantic_take_action_identity(
 			self.field_widget(),
-			ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SET_VALUE,
+			ui::SEMANTIC_ACTION_PRESS,
 			ui::SemanticRole.TEXT_FIELD,
 			"settings.field",
 			"Search settings and commands",
@@ -156,6 +156,7 @@ fn bool Panel.consume_semantic_actions(
 		))
 		{
 			self.consumed = true;
+			ui::interaction_focus_set(self.field_widget());
 			return true;
 		}
 	}
@@ -209,7 +210,6 @@ fn bool Panel.consume_semantic_actions(
 			if (ui::semantic_take_action_identity(
 				row_id,
 				ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
-					| ui::SEMANTIC_ACTION_SET_VALUE
 					| ui::SEMANTIC_ACTION_TOGGLE,
 				ui::SemanticRole.LIST_ITEM,
 				key,
@@ -236,7 +236,17 @@ fn bool Panel.consume_semantic_actions(
 	switch (row.kind)
 	{
 		case RowKind.SETTING:
-			self.activate_setting(config, project_open, project_root);
+			{
+				settings::SettingKind kind = settings::spec(row.setting).kind;
+				if (kind == settings::SettingKind.INT || kind == settings::SettingKind.FLOAT)
+				{
+					self.change_selected(config, 1, project_open, project_root);
+				}
+				else
+				{
+					self.activate_setting(config, project_open, project_root);
+				}
+			}
 		case RowKind.COMMAND:
 			self.start_capture(row.command);
 		case RowKind.ACTION:

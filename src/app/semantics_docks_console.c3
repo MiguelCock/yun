@@ -118,6 +118,30 @@ fn void semantics_collect_console(App* app)
 	(void)ui::semantic_register(terminal);
 }
 
+fn void semantics_emit_git_button(
+	ui::WidgetId id,
+	String key,
+	String name,
+	String hint,
+	ui::WidgetId parent,
+	int order,
+	bool disabled,
+	String value = ""
+)
+{
+	Rect bounds;
+	if (!semantics_target_rect(key, &bounds)) return;
+	ui::SemanticOptions button = ui::semantic_node_options(id, ui::SemanticRole.BUTTON, name, bounds);
+	button.key = key;
+	button.parent = parent;
+	button.order = order;
+	button.value = value;
+	button.hint = hint;
+	if (disabled) button.states |= ui::SEMANTIC_STATE_DISABLED;
+	button.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS;
+	(void)ui::semantic_register(button);
+}
+
 fn void semantics_collect_git(App* app)
 {
 	if (!app.git_panel || !app.git_panel.visible || !app.git || !app.canvas) return;
@@ -181,7 +205,8 @@ fn void semantics_collect_git(App* app)
 				dialog.value = app.git.error.message;
 				dialog.states |= ui::SEMANTIC_STATE_INVALID;
 			}
-			dialog.actions = 0;
+			dialog.actions = panel.error_open ? ui::SEMANTIC_ACTION_DISMISS : 0;
+			if (panel.error_open) dialog.hint = "Dismiss to close the error dialog";
 			(void)ui::semantic_register(dialog);
 			if (panel.branch_open && panel.branch_create)
 			{
@@ -199,12 +224,49 @@ fn void semantics_collect_git(App* app)
 						10,
 						true,
 						false,
-						ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE
+						ui::SEMANTIC_ACTION_FOCUS
 					);
 				}
+				bool can_create = panel.branch_input_len > 0 && !app.git.busy_or_refreshing();
+				semantics_emit_git_button(
+					git::git_branch_create_widget(),
+					"git.branch.create",
+					"Create branch",
+					"Create the branch from the current HEAD",
+					modal_id,
+					20,
+					!can_create,
+					panel.branch_input_view()
+				);
+				semantics_emit_git_button(
+					git::git_branch_cancel_widget(),
+					"git.branch.cancel",
+					"Cancel",
+					"Return to branch list",
+					modal_id,
+					21,
+					false
+				);
 			}
 			else if (panel.branch_open)
 			{
+				Rect list_rect;
+				ui::WidgetId list_parent = modal_id;
+				if (semantics_target_rect("git.branch.list", &list_rect))
+				{
+					ui::SemanticOptions list = ui::semantic_node_options(
+						git::git_branch_list_widget(),
+						ui::SemanticRole.LIST,
+						"Branches",
+						list_rect
+					);
+					list.key = "git.branch.list";
+					list.parent = modal_id;
+					list.order = 5;
+					list.actions = 0;
+					(void)ui::semantic_register(list);
+					list_parent = git::git_branch_list_widget();
+				}
 				int count = (int)app.git.branches.len();
 				for (int i = panel.branch_scroll; i < count && i < 64; i++)
 				{
@@ -217,13 +279,63 @@ fn void semantics_collect_git(App* app)
 						branch.name,
 						row_rect
 					);
-					row.parent = modal_id;
+					row.parent = list_parent;
 					row.order = 20 + i;
 					row.value = branch.upstream;
+					row.hint = branch.current ? "Current branch" : "Switch to branch";
 					row.states = branch.current || i == panel.branch_selected ? ui::SEMANTIC_STATE_SELECTED : 0;
-					row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT;
+					row.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
+						| ui::SEMANTIC_ACTION_FOCUS;
 					(void)ui::semantic_register(row);
 				}
+				String selected_name = "";
+				bool can_switch      = false;
+				if (panel.branch_selected >= 0 && panel.branch_selected < count)
+				{
+					git::GitBranch selected_branch = app.git.branches.get((sz)panel.branch_selected);
+					selected_name = selected_branch.name;
+					can_switch = !selected_branch.current && !app.git.busy;
+				}
+				semantics_emit_git_button(
+					git::git_branch_switch_widget(),
+					"git.branch.switch",
+					"Switch branch",
+					"Switch to the selected branch",
+					modal_id,
+					100,
+					!can_switch,
+					selected_name
+				);
+				semantics_emit_git_button(
+					git::git_branch_new_widget(),
+					"git.branch.new",
+					"New branch",
+					"Create a new branch",
+					modal_id,
+					101,
+					app.git.busy_or_refreshing()
+				);
+			}
+			else if (panel.confirm_open)
+			{
+				semantics_emit_git_button(
+					git::git_confirm_discard_widget(),
+					"git.confirm.discard",
+					"Discard",
+					"Discard the selected changes",
+					modal_id,
+					20,
+					false
+				);
+				semantics_emit_git_button(
+					git::git_confirm_cancel_widget(),
+					"git.confirm.cancel",
+					"Cancel",
+					"Keep the selected changes",
+					modal_id,
+					21,
+					false
+				);
 			}
 		}
 		return;

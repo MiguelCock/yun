@@ -128,7 +128,7 @@ fn void semantics_collect_settings(App* app)
 	field.hint = "Search settings and commands";
 	field.states = ui::SEMANTIC_STATE_EDITABLE;
 	if (base_inert) field.states |= ui::SEMANTIC_STATE_INERT;
-	field.actions = ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_SET_VALUE | ui::SEMANTIC_ACTION_PRESS;
+	field.actions = ui::SEMANTIC_ACTION_FOCUS | ui::SEMANTIC_ACTION_PRESS;
 	(void)ui::semantic_register(field);
 	if (panel.page == settings::SettingPage.KEYS && panel.keymap != null)
 	{
@@ -147,6 +147,7 @@ fn void semantics_collect_settings(App* app)
 			filter.states = i == (int)panel.key_filter ? ui::SEMANTIC_STATE_SELECTED | ui::SEMANTIC_STATE_TOGGLED : 0;
 			if (base_inert) filter.states |= ui::SEMANTIC_STATE_INERT;
 			filter.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_TOGGLE
+				| ui::SEMANTIC_ACTION_SELECT
 				| ui::SEMANTIC_ACTION_FOCUS;
 			(void)ui::semantic_register(filter);
 		}
@@ -182,7 +183,6 @@ fn void semantics_collect_settings(App* app)
 			if (index == panel.selected) options.states |= ui::SEMANTIC_STATE_SELECTED;
 			if (base_inert) options.states |= ui::SEMANTIC_STATE_INERT;
 			options.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_SELECT
-				| ui::SEMANTIC_ACTION_SET_VALUE
 				| ui::SEMANTIC_ACTION_FOCUS;
 			(void)ui::semantic_register(options);
 			emitted++;

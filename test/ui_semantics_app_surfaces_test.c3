@@ -10,6 +10,8 @@ import yun::config;
 import yun::connections;
 import yun::console;
 import yun::editor;
+import yun::keymap;
+import yun::palette;
 import yun::project;
 import yun::search;
 import yun::settings;
@@ -96,6 +98,69 @@ fn void test_semantics_search_symbols_and_list_keys()
 		assert(node.role == ui::SemanticRole.LIST_ITEM);
 		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to("answer") == 0);
 		test_semantics_helpers::assert_unique_semantic_keys(tmem);
+	};
+}
+
+fn void test_semantics_search_scrolled_visible_window()
+{
+	@pool()
+	{
+		semantics_surfaces_reset();
+		defer test_support::reset_ui();
+		test_support::reset_search();
+		search::Search search = { };
+		search.allocator = tmem;
+		search.open = true;
+		search.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 11001u);
+		search.groups.init(tmem);
+		search.group_index.init(tmem);
+		for (int g = 0; g < 2; g++)
+		{
+			search::SearchGroup group = {
+				.path = string::format(tmem, "src/g%d.c3", g),
+			};
+			group.matches.init(tmem);
+			for (int m = 0; m < 4; m++)
+			{
+				group.matches.push(
+					{
+						.line = (usz)m,
+						.column = 0,
+						.preview = string::format(tmem, "g%dm%d", g, m),
+					}
+				);
+			}
+			search.groups.push(group);
+		}
+		search.total_matches = 8;
+		search.selected = 4;
+		search.scroll = 4;
+		bool project_open = true;
+		UiMode mode       = UiMode.MOVE;
+		App app = {
+			.search = &search,
+			.project_open = &project_open,
+			.ui_mode = &mode,
+		};
+		semantics_collect_app(&app);
+		ui::SemanticNode node;
+		assert(!ui::semantic_find_key("search.row.2", null));
+		assert(ui::semantic_find_key("search.row.3", &node));
+		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to("g0m3") == 0);
+		assert(ui::semantic_find_key("search.row.4", &node));
+		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to("g1m0") == 0);
+		assert((node.states & ui::SEMANTIC_STATE_SELECTED) != 0);
+		assert(ui::semantic_find_key("search.row.7", &node));
+		test_semantics_helpers::assert_unique_semantic_keys(tmem);
+
+		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 2.0));
+		search.scroll = 6;
+		semantics_collect_app(&app);
+		assert(!ui::semantic_find_key("search.row.3", null));
+		assert(ui::semantic_find_key("search.row.4", &node));
+		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to("g1m0") == 0);
+		assert(ui::semantic_find_key("search.row.7", &node));
+		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to("g1m3") == 0);
 	};
 }
 
@@ -268,11 +333,73 @@ fn void test_semantics_topbar_controls_and_actions()
 		assert(ui::semantic_find_key(action_key, &node));
 		assert((node.actions & ui::SEMANTIC_ACTION_FOCUS) != 0);
 		ui::WidgetId target_widget = topbar::topbar_action_widget((usz)target_index);
-		ui::interaction_focus_set(target_widget);
+		assert(ui::semantic_perform_action_key(action_key, ui::SEMANTIC_ACTION_FOCUS));
+		assert(ui::interaction_focused() == target_widget);
 		ui::interaction_begin_frame_parked(6.0);
 		(void)bar.update_frame(1280.0f, 720.0f, frame, 6.0, true, true);
 		assert(bar.selected == target_index);
 		assert(ui::interaction_focused() == target_widget);
+	};
+}
+
+fn void test_semantics_palette_hovered_row_component_activation()
+{
+	@pool()
+	{
+		semantics_surfaces_reset();
+		ui::set_animations(false);
+		defer test_support::reset_ui();
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		palette::Palette palette_panel;
+		palette_panel.init(tmem);
+		defer palette_panel.destroy();
+		palette_panel.show();
+		palette_panel.filter();
+		bool project_open = true;
+		UiMode mode       = UiMode.MOVE;
+		App app = {
+			.palette = &palette_panel,
+			.project_open = &project_open,
+			.ui_mode = &mode,
+		};
+		semantics_collect_app(&app);
+		int visible = (int)palette_panel.results.len();
+		if (visible > palette::MAX_VISIBLE_ROWS) visible = palette::MAX_VISIBLE_ROWS;
+		int target = -1;
+		for (int i = 0; i < visible; i++)
+		{
+			int id = palette_panel.results[(sz)i];
+			if (palette_panel.enabled_of(id, true, true))
+			{
+				target = i;
+				break;
+			}
+		}
+		assert(target >= 0);
+		int target_id    = palette_panel.results[(sz)target];
+		char[64] key_buf = { };
+		String key       = ui::semantic_format_index_key("palette.row.", target, &key_buf[0], 64);
+		assert(ui::semantic_perform_action_key(key, ui::SEMANTIC_ACTION_ACTIVATE));
+		assert(ui::semantic_pending_action_count() == 1);
+		Rect panel = palette_panel.panel_rect();
+		panel.y -= palette_panel.motion_offset();
+		Rect row_rect = palette_panel.row_bounds(panel, target);
+		RLVector2 pointer = {
+			row_rect.x + row_rect.width * 0.5f,
+			row_rect.y + row_rect.height * 0.5f,
+		};
+		ui::interaction_begin_frame(ui::interaction_input(pointer, 2.0));
+		int chosen = palette_panel.update(&km, true, true, 2.0);
+		assert(chosen == target_id);
+		assert(!palette_panel.open);
+		assert(ui::semantic_pending_action_count() == 0);
 	};
 }
 
