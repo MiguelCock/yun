@@ -1,5 +1,7 @@
 module yun::render;
 
+import vulkan;
+
 import std::collections::list;
 
 const uint VULKAN_OFFSCREEN_MAX_DIMENSION = 8192;
@@ -17,40 +19,40 @@ struct VulkanOffscreenState
 	int target_width;
 	int target_height;
 	RenderColor clear_color;
-	VulkanInstance instance;
-	VulkanPhysicalDevice physical_device;
-	VulkanDevice device;
-	VulkanQueue queue;
+	vk::VkInstance instance;
+	vk::VkPhysicalDevice physical_device;
+	vk::VkDevice device;
+	vk::VkQueue queue;
 	uint queue_family;
-	VulkanPhysicalDeviceMemoryProperties memory_properties;
-	VulkanImage image;
-	VulkanImageView image_view;
-	VulkanDeviceMemory image_memory;
-	VulkanBuffer readback_buffer;
-	VulkanDeviceMemory readback_memory;
+	vk::VkPhysicalDeviceMemoryProperties memory_properties;
+	vk::VkImage image;
+	vk::VkImageView image_view;
+	vk::VkDeviceMemory image_memory;
+	vk::VkBuffer readback_buffer;
+	vk::VkDeviceMemory readback_memory;
 	ulong readback_size;
-	VulkanRenderPass render_pass;
-	VulkanFramebuffer framebuffer;
-	VulkanPipelineLayout pipeline_layout;
-	VulkanPipeline pipeline;
-	VulkanCommandPool command_pool;
-	VulkanCommandBuffer command_buffer;
+	vk::VkRenderPass renderPass;
+	vk::VkFramebuffer framebuffer;
+	vk::VkPipelineLayout pipeline_layout;
+	vk::VkPipeline pipeline;
+	vk::VkCommandPool commandPool;
+	vk::VkCommandBuffer command_buffer;
 }
 
 VulkanOffscreenState g_vulkan;
 
-fn bool render_vulkan_find_queue_family(VulkanPhysicalDevice device, uint* out_family)
+fn bool render_vulkan_find_queue_family(vk::VkPhysicalDevice device, uint* out_family)
 {
 	uint count = 0;
 	g_vk.get_physical_device_queue_family_properties(device, &count, null);
 	if (count == 0) return false;
 	uint limit = count < 16 ? count : 16;
-	VulkanQueueFamilyProperties[16] properties;
+	vk::VkQueueFamilyProperties[16] properties;
 	count = limit;
 	g_vk.get_physical_device_queue_family_properties(device, &count, &properties[0]);
 	for (uint i = 0; i < count; i++)
 	{
-		if ((properties[i].queue_flags & VK_QUEUE_GRAPHICS_BIT) != 0 && properties[i].queue_count > 0)
+		if ((properties[i].queueFlags & RENDER_VK_QUEUE_GRAPHICS) != 0 && properties[i].queueCount > 0)
 		{
 			*out_family = i;
 			return true;
@@ -61,7 +63,7 @@ fn bool render_vulkan_find_queue_family(VulkanPhysicalDevice device, uint* out_f
 
 fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 {
-	if (state.device != null && g_vk.device_wait_idle != null)
+	if (state.device != (vk::VkDevice)0 && g_vk.device_wait_idle != null)
 	{
 		(void)g_vk.device_wait_idle(state.device);
 	}
@@ -71,27 +73,27 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 		state.pending_commands.free();
 		state.commands_initialized = false;
 	}
-	if (state.pipeline != 0 && g_vk.destroy_pipeline != null)
+	if (state.pipeline != (vk::VkPipeline)0 && g_vk.destroy_pipeline != null)
 	{
 		g_vk.destroy_pipeline(state.device, state.pipeline, null);
 	}
-	if (state.pipeline_layout != 0 && g_vk.destroy_pipeline_layout != null)
+	if (state.pipeline_layout != (vk::VkPipelineLayout)0 && g_vk.destroy_pipeline_layout != null)
 	{
 		g_vk.destroy_pipeline_layout(state.device, state.pipeline_layout, null);
 	}
-	if (state.render_pass != 0 && g_vk.destroy_render_pass != null)
+	if (state.renderPass != (vk::VkRenderPass)0 && g_vk.destroy_render_pass != null)
 	{
-		g_vk.destroy_render_pass(state.device, state.render_pass, null);
+		g_vk.destroy_render_pass(state.device, state.renderPass, null);
 	}
-	if (state.command_pool != 0 && g_vk.destroy_command_pool != null)
+	if (state.commandPool != (vk::VkCommandPool)0 && g_vk.destroy_command_pool != null)
 	{
-		g_vk.destroy_command_pool(state.device, state.command_pool, null);
+		g_vk.destroy_command_pool(state.device, state.commandPool, null);
 	}
-	if (state.device != null && g_vk.destroy_device != null)
+	if (state.device != (vk::VkDevice)0 && g_vk.destroy_device != null)
 	{
 		g_vk.destroy_device(state.device, null);
 	}
-	if (state.instance != null && g_vk.destroy_instance != null)
+	if (state.instance != (vk::VkInstance)0 && g_vk.destroy_instance != null)
 	{
 		g_vk.destroy_instance(state.instance, null);
 	}
@@ -111,30 +113,32 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	VulkanApplicationInfo application = {
-		.s_type = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-		.p_next = null,
-		.application_name = "Yun",
-		.application_version = 1,
-		.engine_name = "Yun",
-		.engine_version = 1,
-		.api_version = 0x00400000,
+	vk::VkApplicationInfo application = {
+		.sType = vk::VkStructureType.APPLICATION_INFO,
+		.pNext = null,
+		.pApplicationName = "Yun",
+		.applicationVersion = 1,
+		.pEngineName = "Yun",
+		.engineVersion = 1,
+		.apiVersion = 0x00400000,
 	};
-	VulkanInstanceCreateInfo instance_info = {
-		.s_type = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-		.p_next = null,
+	vk::VkInstanceCreateInfo instance_info = {
+		.sType = vk::VkStructureType.INSTANCE_CREATE_INFO,
+		.pNext = null,
 		.flags = 0,
-		.application_info = &application,
-		.enabled_layer_count = 0,
-		.enabled_layer_names = null,
-		.enabled_extension_count = 0,
-		.enabled_extension_names = null,
+		.pApplicationInfo = &application,
+		.enabledLayerCount = 0,
+		.ppEnabledLayerNames = null,
+		.enabledExtensionCount = 0,
+		.ppEnabledExtensionNames = null,
 	};
-	VulkanResult instance_result = g_vk.create_instance(&instance_info, null, &state.instance);
-	if (instance_result != VK_SUCCESS)
+	vk::VkResult instance_result = g_vk.create_instance(&instance_info, null, &state.instance);
+	if (instance_result != vk::VkResult.SUCCESS)
 	{
-		state.instance = null;
-		bool unavailable = instance_result == -9 || instance_result == -3 || instance_result == -7;
+		state.instance = (vk::VkInstance)0;
+		bool unavailable = instance_result == vk::VkResult.ERROR_INCOMPATIBLE_DRIVER
+			|| instance_result == vk::VkResult.ERROR_INITIALIZATION_FAILED
+			|| instance_result == vk::VkResult.ERROR_EXTENSION_NOT_PRESENT;
 		render_error_set(
 			error,
 			unavailable ? RenderErrorKind.UNSUPPORTED : RenderErrorKind.BACKEND_FAILURE,
@@ -149,8 +153,8 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 		return false;
 	}
 	uint device_count        = 0;
-	VulkanResult enum_result = g_vk.enumerate_physical_devices(state.instance, &device_count, null);
-	if (enum_result != VK_SUCCESS)
+	vk::VkResult enum_result = g_vk.enumerate_physical_devices(state.instance, &device_count, null);
+	if (enum_result != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan physical device enumeration failed");
 		render_vulkan_cleanup(state);
@@ -162,17 +166,17 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	VulkanPhysicalDevice[8] devices;
+	vk::VkPhysicalDevice[8] devices;
 	uint limit = device_count < 8 ? device_count : 8;
 	device_count = limit;
-	VulkanResult enumerate_result = g_vk.enumerate_physical_devices(state.instance, &device_count, &devices[0]);
-	if (enumerate_result != VK_SUCCESS && enumerate_result != 5)
+	vk::VkResult enumerate_result = g_vk.enumerate_physical_devices(state.instance, &device_count, &devices[0]);
+	if (enumerate_result != vk::VkResult.SUCCESS && enumerate_result != vk::VkResult.INCOMPLETE)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan physical device enumeration failed");
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	VulkanPhysicalDevice chosen = null;
+	vk::VkPhysicalDevice chosen = (vk::VkPhysicalDevice)0;
 	uint chosen_family          = 0;
 	bool chosen_software        = false;
 	uint chosen_max_dimension   = 0;
@@ -180,19 +184,19 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 	{
 		uint family;
 		if (!render_vulkan_find_queue_family(devices[i], &family)) continue;
-		VulkanPhysicalDeviceProperties properties;
+		vk::VkPhysicalDeviceProperties properties;
 		g_vk.get_physical_device_properties(devices[i], &properties);
-		bool software = properties.device_type == VK_PHYSICAL_DEVICE_TYPE_CPU;
-		if (chosen == null || (!software && chosen_software))
+		bool software = properties.deviceType == vk::VkPhysicalDeviceType.CPU;
+		if (chosen == (vk::VkPhysicalDevice)0 || (!software && chosen_software))
 		{
 			chosen = devices[i];
 			chosen_family = family;
 			chosen_software = software;
-			chosen_max_dimension = properties.max_image_dimension_2d;
+			chosen_max_dimension = properties.limits.maxImageDimension2D;
 			if (!software) break;
 		}
 	}
-	if (chosen == null)
+	if (chosen == (vk::VkPhysicalDevice)0)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "no Vulkan device with a graphics queue is available");
 		render_vulkan_cleanup(state);
@@ -206,29 +210,29 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 	state.max_target_dimension = target_limit;
 	g_vk.get_physical_device_memory_properties(chosen, &state.memory_properties);
 	float priority = 1.0f;
-	VulkanDeviceQueueCreateInfo queue_info = {
-		.s_type = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-		.p_next = null,
+	vk::VkDeviceQueueCreateInfo queue_info = {
+		.sType = vk::VkStructureType.DEVICE_QUEUE_CREATE_INFO,
+		.pNext = null,
 		.flags = 0,
-		.queue_family_index = chosen_family,
-		.queue_count = 1,
-		.queue_priorities = &priority,
+		.queueFamilyIndex = chosen_family,
+		.queueCount = 1,
+		.pQueuePriorities = &priority,
 	};
-	VulkanDeviceCreateInfo device_info = {
-		.s_type = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-		.p_next = null,
+	vk::VkDeviceCreateInfo device_info = {
+		.sType = vk::VkStructureType.DEVICE_CREATE_INFO,
+		.pNext = null,
 		.flags = 0,
-		.queue_create_info_count = 1,
-		.queue_create_infos = &queue_info,
-		.enabled_layer_count = 0,
-		.enabled_layer_names = null,
-		.enabled_extension_count = 0,
-		.enabled_extension_names = null,
-		.enabled_features = null,
+		.queueCreateInfoCount = 1,
+		.pQueueCreateInfos = &queue_info,
+		.enabledLayerCount = 0,
+		.ppEnabledLayerNames = null,
+		.enabledExtensionCount = 0,
+		.ppEnabledExtensionNames = null,
+		.pEnabledFeatures = null,
 	};
-	if (g_vk.create_device(chosen, &device_info, null, &state.device) != VK_SUCCESS)
+	if (g_vk.create_device(chosen, &device_info, null, &state.device) != vk::VkResult.SUCCESS)
 	{
-		state.device = null;
+		state.device = (vk::VkDevice)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan logical device creation failed");
 		render_vulkan_cleanup(state);
 		return false;
@@ -244,29 +248,29 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	VulkanCommandPoolCreateInfo pool_info = {
-		.s_type = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-		.p_next = null,
-		.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
-		.queue_family_index = chosen_family,
+	vk::VkCommandPoolCreateInfo pool_info = {
+		.sType = vk::VkStructureType.COMMAND_POOL_CREATE_INFO,
+		.pNext = null,
+		.flags = RENDER_VK_COMMAND_POOL_RESET,
+		.queueFamilyIndex = chosen_family,
 	};
-	if (g_vk.create_command_pool(state.device, &pool_info, null, &state.command_pool) != VK_SUCCESS)
+	if (g_vk.create_command_pool(state.device, &pool_info, null, &state.commandPool) != vk::VkResult.SUCCESS)
 	{
-		state.command_pool = 0;
+		state.commandPool = (vk::VkCommandPool)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan command pool creation failed");
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	VulkanCommandBufferAllocateInfo allocate_info = {
-		.s_type = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-		.p_next = null,
-		.command_pool = state.command_pool,
-		.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-		.command_buffer_count = 1,
+	vk::VkCommandBufferAllocateInfo allocate_info = {
+		.sType = vk::VkStructureType.COMMAND_BUFFER_ALLOCATE_INFO,
+		.pNext = null,
+		.commandPool = state.commandPool,
+		.level = vk::VkCommandBufferLevel.PRIMARY,
+		.commandBufferCount = 1,
 	};
-	if (g_vk.allocate_command_buffers(state.device, &allocate_info, &state.command_buffer) != VK_SUCCESS)
+	if (g_vk.allocate_command_buffers(state.device, &allocate_info, &state.command_buffer) != vk::VkResult.SUCCESS)
 	{
-		state.command_buffer = null;
+		state.command_buffer = (vk::VkCommandBuffer)0;
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan command buffer allocation failed");
 		render_vulkan_cleanup(state);
 		return false;

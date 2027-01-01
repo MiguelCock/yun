@@ -31,6 +31,10 @@ Before adding a helper or parallel abstraction, check the standard library:
   loader for the offscreen Vulkan slice; window/input and remaining resource/
   text/material slices remain planned); see
   [rendering backend decision](rendering-backend.md).
+- `lib/vulkan.c3l` (vendored from `c3lang/vendor`, pinned in `UPSTREAM.md`):
+  Vulkan types, structs, constants, and API declarations used by `yun::render`;
+  its local manifest removes `linked-libraries` so Yun keeps runtime Vulkan
+  loading and fallback without a build-time/link-time Vulkan dependency.
 - Already-used standard modules: `std::collections` (`List`, `Map`, `Deque`,
   `HashMap`, `Object`, `BitSet`, ...), `std::io`/`std::io::file`/`path`,
   `std::encoding` (`json`, `csv`, `ini`, `regex`, `xml`, base/hex), `std::os`

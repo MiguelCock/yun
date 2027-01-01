@@ -1,5 +1,7 @@
 module yun::render;
 
+import vulkan;
+
 import std::core::mem;
 import std::core::mem::alloc;
 
@@ -70,34 +72,34 @@ fn bool render_vulkan_readback(
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "no Vulkan frame is available for readback");
 		return false;
 	}
-	if (g_vk.reset_command_buffer(state.command_buffer, 0) != VK_SUCCESS)
+	if (g_vk.reset_command_buffer(state.command_buffer, (vk::VkCommandBufferResetFlags)0) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer reset failed");
 		return false;
 	}
-	VulkanCommandBufferBeginInfo begin_info = {
-		.s_type = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-		.p_next = null,
-		.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-		.inheritance_info = null,
+	vk::VkCommandBufferBeginInfo begin_info = {
+		.sType = vk::VkStructureType.COMMAND_BUFFER_BEGIN_INFO,
+		.pNext = null,
+		.flags = RENDER_VK_COMMAND_BUFFER_ONE_TIME,
+		.pInheritanceInfo = null,
 	};
-	if (g_vk.begin_command_buffer(state.command_buffer, &begin_info) != VK_SUCCESS)
+	if (g_vk.begin_command_buffer(state.command_buffer, &begin_info) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer begin failed");
 		return false;
 	}
-	VulkanBufferImageCopy region = {
-		.buffer_offset = 0,
-		.buffer_row_length = 0,
-		.buffer_image_height = 0,
-		.image_subresource = {
-			.aspect_mask = VK_IMAGE_ASPECT_COLOR_BIT,
-			.mip_level = 0,
-			.base_array_layer = 0,
-			.layer_count = 1,
+	vk::VkBufferImageCopy region = {
+		.bufferOffset = 0,
+		.bufferRowLength = 0,
+		.bufferImageHeight = 0,
+		.imageSubresource = {
+			.aspectMask = RENDER_VK_ASPECT_COLOR,
+			.mipLevel = 0,
+			.baseArrayLayer = 0,
+			.layerCount = 1,
 		},
-		.image_offset = { .x = 0, .y = 0, .z = 0 },
-		.image_extent = {
+		.imageOffset = { .x = 0, .y = 0, .z = 0 },
+		.imageExtent = {
 			.width = (uint)state.target_width,
 			.height = (uint)state.target_height,
 			.depth = 1,
@@ -106,40 +108,47 @@ fn bool render_vulkan_readback(
 	g_vk.cmd_copy_image_to_buffer(
 		state.command_buffer,
 		state.image,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		vk::VkImageLayout.TRANSFER_SRC_OPTIMAL,
 		state.readback_buffer,
 		1,
 		&region
 	);
-	if (g_vk.end_command_buffer(state.command_buffer) != VK_SUCCESS)
+	if (g_vk.end_command_buffer(state.command_buffer) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback command buffer end failed");
 		return false;
 	}
-	VulkanSubmitInfo submit_info = {
-		.s_type = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-		.p_next = null,
-		.wait_semaphore_count = 0,
-		.wait_semaphores = null,
-		.wait_dst_stage_mask = null,
-		.command_buffer_count = 1,
-		.command_buffers = &state.command_buffer,
-		.signal_semaphore_count = 0,
-		.signal_semaphores = null,
+	vk::VkSubmitInfo submit_info = {
+		.sType = vk::VkStructureType.SUBMIT_INFO,
+		.pNext = null,
+		.waitSemaphoreCount = 0,
+		.pWaitSemaphores = null,
+		.pWaitDstStageMask = null,
+		.commandBufferCount = 1,
+		.pCommandBuffers = &state.command_buffer,
+		.signalSemaphoreCount = 0,
+		.pSignalSemaphores = null,
 	};
 	if (g_vk.queue_submit(
 		state.queue,
 		1,
 		&submit_info,
-		0
-	) != VK_SUCCESS || g_vk.queue_wait_idle(state.queue) != VK_SUCCESS)
+		(vk::VkFence)0
+	) != vk::VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback submission failed");
 		return false;
 	}
 	char[] pixels = alloc::alloc_array(allocator, char, (sz)state.readback_size);
 	void* mapped;
-	if (g_vk.map_memory(state.device, state.readback_memory, 0, state.readback_size, 0, &mapped) != VK_SUCCESS)
+	if (g_vk.map_memory(
+		state.device,
+		state.readback_memory,
+		0,
+		state.readback_size,
+		(vk::VkMemoryMapFlags)0,
+		&mapped
+	) != vk::VkResult.SUCCESS)
 	{
 		alloc::free(allocator, pixels.ptr);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan readback memory map failed");

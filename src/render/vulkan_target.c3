@@ -1,5 +1,7 @@
 module yun::render;
 
+import vulkan;
+
 fn bool render_vulkan_find_memory_type(
 	VulkanOffscreenState* state,
 	uint type_bits,
@@ -7,10 +9,10 @@ fn bool render_vulkan_find_memory_type(
 	uint* out_index
 )
 {
-	for (uint i = 0; i < state.memory_properties.memory_type_count; i++)
+	for (uint i = 0; i < state.memory_properties.memoryTypeCount; i++)
 	{
 		if ((type_bits & (((uint)1) << i)) == 0) continue;
-		if ((state.memory_properties.memory_types[i].property_flags & required_flags) != required_flags)
+		if ((state.memory_properties.memoryTypes[i].propertyFlags & required_flags) != required_flags)
 		{
 			continue;
 		}
@@ -22,20 +24,20 @@ fn bool render_vulkan_find_memory_type(
 
 fn void render_vulkan_destroy_buffer_handles(
 	VulkanOffscreenState* state,
-	VulkanBuffer* buffer,
-	VulkanDeviceMemory* memory
+	vk::VkBuffer* buffer,
+	vk::VkDeviceMemory* memory
 )
 {
-	if (*buffer != 0 && g_vk.destroy_buffer != null)
+	if (*buffer != (vk::VkBuffer)0 && g_vk.destroy_buffer != null)
 	{
 		g_vk.destroy_buffer(state.device, *buffer, null);
 	}
-	if (*memory != 0 && g_vk.free_memory != null)
+	if (*memory != (vk::VkDeviceMemory)0 && g_vk.free_memory != null)
 	{
 		g_vk.free_memory(state.device, *memory, null);
 	}
-	*buffer = 0;
-	*memory = 0;
+	*buffer = (vk::VkBuffer)0;
+	*memory = (vk::VkDeviceMemory)0;
 }
 
 fn bool render_vulkan_create_buffer(
@@ -43,52 +45,52 @@ fn bool render_vulkan_create_buffer(
 	ulong size,
 	uint usage,
 	uint memory_flags,
-	VulkanBuffer* out_buffer,
-	VulkanDeviceMemory* out_memory,
+	vk::VkBuffer* out_buffer,
+	vk::VkDeviceMemory* out_memory,
 	RenderError* error
 )
 {
-	*out_buffer = 0;
-	*out_memory = 0;
-	VulkanBufferCreateInfo info = {
-		.s_type = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-		.p_next = null,
+	*out_buffer = (vk::VkBuffer)0;
+	*out_memory = (vk::VkDeviceMemory)0;
+	vk::VkBufferCreateInfo info = {
+		.sType = vk::VkStructureType.BUFFER_CREATE_INFO,
+		.pNext = null,
 		.flags = 0,
 		.size = size,
 		.usage = usage,
-		.sharing_mode = VK_SHARING_MODE_EXCLUSIVE,
-		.queue_family_index_count = 0,
-		.queue_family_indices = null,
+		.sharingMode = vk::VkSharingMode.EXCLUSIVE,
+		.queueFamilyIndexCount = 0,
+		.pQueueFamilyIndices = null,
 	};
-	VulkanBuffer buffer;
-	if (g_vk.create_buffer(state.device, &info, null, &buffer) != VK_SUCCESS)
+	vk::VkBuffer buffer;
+	if (g_vk.create_buffer(state.device, &info, null, &buffer) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan buffer creation failed");
 		return false;
 	}
-	VulkanMemoryRequirements requirements;
+	vk::VkMemoryRequirements requirements;
 	g_vk.get_buffer_memory_requirements(state.device, buffer, &requirements);
 	uint type_index;
-	if (!render_vulkan_find_memory_type(state, requirements.memory_type_bits, memory_flags, &type_index))
+	if (!render_vulkan_find_memory_type(state, requirements.memoryTypeBits, memory_flags, &type_index))
 	{
 		g_vk.destroy_buffer(state.device, buffer, null);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan buffer memory type is unavailable");
 		return false;
 	}
-	VulkanMemoryAllocateInfo allocate_info = {
-		.s_type = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-		.p_next = null,
-		.allocation_size = requirements.size,
-		.memory_type_index = type_index,
+	vk::VkMemoryAllocateInfo allocate_info = {
+		.sType = vk::VkStructureType.MEMORY_ALLOCATE_INFO,
+		.pNext = null,
+		.allocationSize = requirements.size,
+		.memoryTypeIndex = type_index,
 	};
-	VulkanDeviceMemory memory;
-	if (g_vk.allocate_memory(state.device, &allocate_info, null, &memory) != VK_SUCCESS)
+	vk::VkDeviceMemory memory;
+	if (g_vk.allocate_memory(state.device, &allocate_info, null, &memory) != vk::VkResult.SUCCESS)
 	{
 		g_vk.destroy_buffer(state.device, buffer, null);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan buffer memory allocation failed");
 		return false;
 	}
-	if (g_vk.bind_buffer_memory(state.device, buffer, memory, 0) != VK_SUCCESS)
+	if (g_vk.bind_buffer_memory(state.device, buffer, memory, 0) != vk::VkResult.SUCCESS)
 	{
 		g_vk.free_memory(state.device, memory, null);
 		g_vk.destroy_buffer(state.device, buffer, null);
@@ -102,36 +104,36 @@ fn bool render_vulkan_create_buffer(
 
 fn void render_vulkan_destroy_target(VulkanOffscreenState* state)
 {
-	if (state.readback_buffer != 0 && g_vk.destroy_buffer != null)
+	if (state.readback_buffer != (vk::VkBuffer)0 && g_vk.destroy_buffer != null)
 	{
 		g_vk.destroy_buffer(state.device, state.readback_buffer, null);
 	}
-	if (state.readback_memory != 0 && g_vk.free_memory != null)
+	if (state.readback_memory != (vk::VkDeviceMemory)0 && g_vk.free_memory != null)
 	{
 		g_vk.free_memory(state.device, state.readback_memory, null);
 	}
-	if (state.framebuffer != 0 && g_vk.destroy_framebuffer != null)
+	if (state.framebuffer != (vk::VkFramebuffer)0 && g_vk.destroy_framebuffer != null)
 	{
 		g_vk.destroy_framebuffer(state.device, state.framebuffer, null);
 	}
-	if (state.image_view != 0 && g_vk.destroy_image_view != null)
+	if (state.image_view != (vk::VkImageView)0 && g_vk.destroy_image_view != null)
 	{
 		g_vk.destroy_image_view(state.device, state.image_view, null);
 	}
-	if (state.image != 0 && g_vk.destroy_image != null)
+	if (state.image != (vk::VkImage)0 && g_vk.destroy_image != null)
 	{
 		g_vk.destroy_image(state.device, state.image, null);
 	}
-	if (state.image_memory != 0 && g_vk.free_memory != null)
+	if (state.image_memory != (vk::VkDeviceMemory)0 && g_vk.free_memory != null)
 	{
 		g_vk.free_memory(state.device, state.image_memory, null);
 	}
-	state.readback_buffer = 0;
-	state.readback_memory = 0;
-	state.framebuffer = 0;
-	state.image_view = 0;
-	state.image = 0;
-	state.image_memory = 0;
+	state.readback_buffer = (vk::VkBuffer)0;
+	state.readback_memory = (vk::VkDeviceMemory)0;
+	state.framebuffer = (vk::VkFramebuffer)0;
+	state.image_view = (vk::VkImageView)0;
+	state.image = (vk::VkImage)0;
+	state.image_memory = (vk::VkDeviceMemory)0;
 	state.readback_size = 0;
 	state.target_configured = false;
 	state.has_frame = false;
@@ -141,7 +143,7 @@ fn bool render_vulkan_configure_target(void* ctx, int width, int height, RenderE
 {
 	VulkanOffscreenState* state = (VulkanOffscreenState*)ctx;
 	render_error_clear(error);
-	if (state.device == null)
+	if (state.device == (vk::VkDevice)0)
 	{
 		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "Vulkan backend is not initialized");
 		return false;
@@ -156,105 +158,105 @@ fn bool render_vulkan_configure_target(void* ctx, int width, int height, RenderE
 	state.target_width = width;
 	state.target_height = height;
 	state.readback_size = (ulong)width * (ulong)height * 4;
-	VulkanImageCreateInfo image_info = {
-		.s_type = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-		.p_next = null,
+	vk::VkImageCreateInfo image_info = {
+		.sType = vk::VkStructureType.IMAGE_CREATE_INFO,
+		.pNext = null,
 		.flags = 0,
-		.image_type = VK_IMAGE_TYPE_2D,
-		.format = VK_FORMAT_R8G8B8A8_UNORM,
+		.imageType = vk::VkImageType.TYPE_2D,
+		.format = vk::VkFormat.R8G8B8A8_UNORM,
 		.extent = { .width = (uint)width, .height = (uint)height, .depth = 1 },
-		.mip_levels = 1,
-		.array_layers = 1,
-		.samples = VK_SAMPLE_COUNT_1_BIT,
-		.tiling = VK_IMAGE_TILING_OPTIMAL,
-		.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-		.sharing_mode = VK_SHARING_MODE_EXCLUSIVE,
-		.queue_family_index_count = 0,
-		.queue_family_indices = null,
-		.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED,
+		.mipLevels = 1,
+		.arrayLayers = 1,
+		.samples = vk::VkSampleCountFlagBits.COUNT_1_BIT,
+		.tiling = vk::VkImageTiling.OPTIMAL,
+		.usage = RENDER_VK_IMAGE_USAGE_TARGET,
+		.sharingMode = vk::VkSharingMode.EXCLUSIVE,
+		.queueFamilyIndexCount = 0,
+		.pQueueFamilyIndices = null,
+		.initialLayout = vk::VkImageLayout.UNDEFINED,
 	};
-	if (g_vk.create_image(state.device, &image_info, null, &state.image) != VK_SUCCESS)
+	if (g_vk.create_image(state.device, &image_info, null, &state.image) != vk::VkResult.SUCCESS)
 	{
-		state.image = 0;
+		state.image = (vk::VkImage)0;
 		render_vulkan_destroy_target(state);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan target image creation failed");
 		return false;
 	}
-	VulkanMemoryRequirements requirements;
+	vk::VkMemoryRequirements requirements;
 	g_vk.get_image_memory_requirements(state.device, state.image, &requirements);
 	uint type_index;
 	if (!render_vulkan_find_memory_type(
 		state,
-		requirements.memory_type_bits,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+		requirements.memoryTypeBits,
+		RENDER_VK_MEMORY_DEVICE_LOCAL,
 		&type_index
-	) && !render_vulkan_find_memory_type(state, requirements.memory_type_bits, 0, &type_index))
+	) && !render_vulkan_find_memory_type(state, requirements.memoryTypeBits, (vk::VkMemoryPropertyFlags)0, &type_index))
 	{
 		render_vulkan_destroy_target(state);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan target memory type is unavailable");
 		return false;
 	}
-	VulkanMemoryAllocateInfo allocate_info = {
-		.s_type = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-		.p_next = null,
-		.allocation_size = requirements.size,
-		.memory_type_index = type_index,
+	vk::VkMemoryAllocateInfo allocate_info = {
+		.sType = vk::VkStructureType.MEMORY_ALLOCATE_INFO,
+		.pNext = null,
+		.allocationSize = requirements.size,
+		.memoryTypeIndex = type_index,
 	};
-	if (g_vk.allocate_memory(state.device, &allocate_info, null, &state.image_memory) != VK_SUCCESS)
+	if (g_vk.allocate_memory(state.device, &allocate_info, null, &state.image_memory) != vk::VkResult.SUCCESS)
 	{
-		state.image_memory = 0;
+		state.image_memory = (vk::VkDeviceMemory)0;
 		render_vulkan_destroy_target(state);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan target memory allocation failed");
 		return false;
 	}
-	if (g_vk.bind_image_memory(state.device, state.image, state.image_memory, 0) != VK_SUCCESS)
+	if (g_vk.bind_image_memory(state.device, state.image, state.image_memory, 0) != vk::VkResult.SUCCESS)
 	{
 		render_vulkan_destroy_target(state);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan target memory bind failed");
 		return false;
 	}
-	VulkanImageViewCreateInfo view_info = {
-		.s_type = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-		.p_next = null,
+	vk::VkImageViewCreateInfo view_info = {
+		.sType = vk::VkStructureType.IMAGE_VIEW_CREATE_INFO,
+		.pNext = null,
 		.flags = 0,
 		.image = state.image,
-		.view_type = VK_IMAGE_VIEW_TYPE_2D,
-		.format = VK_FORMAT_R8G8B8A8_UNORM,
+		.viewType = vk::VkImageViewType.TYPE_2D,
+		.format = vk::VkFormat.R8G8B8A8_UNORM,
 		.components = {
-			.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-			.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-			.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-			.a = VK_COMPONENT_SWIZZLE_IDENTITY,
+			.r = vk::VkComponentSwizzle.IDENTITY,
+			.g = vk::VkComponentSwizzle.IDENTITY,
+			.b = vk::VkComponentSwizzle.IDENTITY,
+			.a = vk::VkComponentSwizzle.IDENTITY,
 		},
-		.subresource_range = {
-			.aspect_mask = VK_IMAGE_ASPECT_COLOR_BIT,
-			.base_mip_level = 0,
-			.level_count = 1,
-			.base_array_layer = 0,
-			.layer_count = 1,
+		.subresourceRange = {
+			.aspectMask = RENDER_VK_ASPECT_COLOR,
+			.baseMipLevel = 0,
+			.levelCount = 1,
+			.baseArrayLayer = 0,
+			.layerCount = 1,
 		},
 	};
-	if (g_vk.create_image_view(state.device, &view_info, null, &state.image_view) != VK_SUCCESS)
+	if (g_vk.create_image_view(state.device, &view_info, null, &state.image_view) != vk::VkResult.SUCCESS)
 	{
-		state.image_view = 0;
+		state.image_view = (vk::VkImageView)0;
 		render_vulkan_destroy_target(state);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan target image view creation failed");
 		return false;
 	}
-	VulkanFramebufferCreateInfo framebuffer_info = {
-		.s_type = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
-		.p_next = null,
+	vk::VkFramebufferCreateInfo framebuffer_info = {
+		.sType = vk::VkStructureType.FRAMEBUFFER_CREATE_INFO,
+		.pNext = null,
 		.flags = 0,
-		.render_pass = state.render_pass,
-		.attachment_count = 1,
-		.attachments = &state.image_view,
+		.renderPass = state.renderPass,
+		.attachmentCount = 1,
+		.pAttachments = &state.image_view,
 		.width = (uint)width,
 		.height = (uint)height,
 		.layers = 1,
 	};
-	if (g_vk.create_framebuffer(state.device, &framebuffer_info, null, &state.framebuffer) != VK_SUCCESS)
+	if (g_vk.create_framebuffer(state.device, &framebuffer_info, null, &state.framebuffer) != vk::VkResult.SUCCESS)
 	{
-		state.framebuffer = 0;
+		state.framebuffer = (vk::VkFramebuffer)0;
 		render_vulkan_destroy_target(state);
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan target framebuffer creation failed");
 		return false;
@@ -262,8 +264,8 @@ fn bool render_vulkan_configure_target(void* ctx, int width, int height, RenderE
 	if (!render_vulkan_create_buffer(
 		state,
 		state.readback_size,
-		VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+		RENDER_VK_BUFFER_USAGE_TRANSFER_DST,
+		RENDER_VK_MEMORY_HOST_VISIBLE,
 		&state.readback_buffer,
 		&state.readback_memory,
 		error

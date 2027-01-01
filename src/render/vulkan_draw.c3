@@ -1,5 +1,7 @@
 module yun::render;
 
+import vulkan;
+
 import std::collections::list;
 import std::core::mem;
 import std::math;
@@ -20,7 +22,7 @@ struct VulkanDrawRange
 {
 	uint first_vertex;
 	uint vertex_count;
-	VulkanRect2D scissor;
+	vk::VkRect2D scissor;
 }
 
 fn float render_vulkan_byte_float(char value)
@@ -148,7 +150,7 @@ fn Rect render_vulkan_clip_intersection(Rect a, Rect b)
 	return { .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 0.0f };
 }
 
-fn bool render_vulkan_clip_to_scissor(Rect clip, int width, int height, VulkanRect2D* out)
+fn bool render_vulkan_clip_to_scissor(Rect clip, int width, int height, vk::VkRect2D* out)
 {
 	float left   = math::max(clip.x, 0.0f);
 	float top    = math::max(clip.y, 0.0f);
@@ -175,8 +177,8 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 	List{VulkanDrawRange} ranges;
 	ranges.init(mem);
 	defer ranges.free();
-	VulkanBuffer vertex_buffer       = 0;
-	VulkanDeviceMemory vertex_memory = 0;
+	vk::VkBuffer vertex_buffer       = (vk::VkBuffer)0;
+	vk::VkDeviceMemory vertex_memory = (vk::VkDeviceMemory)0;
 	defer render_vulkan_destroy_buffer_handles(state, &vertex_buffer, &vertex_memory);
 	Rect base_clip = {
 		.x = 0.0f,
@@ -208,7 +210,7 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 			current_clip = clip_count == 0 ? base_clip : clips[clip_count - 1];
 			continue;
 		}
-		VulkanRect2D scissor;
+		vk::VkRect2D scissor;
 		if (!render_vulkan_clip_to_scissor(current_clip, state.target_width, state.target_height, &scissor)) continue;
 		uint first_vertex = (uint)vertices.len();
 		if (command.kind == RenderDrawCommandKind.RECT || command.kind == RenderDrawCommandKind.ROUNDED_RECT)
@@ -239,14 +241,21 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		if (!render_vulkan_create_buffer(
 			state,
 			vertex_bytes,
-			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+			RENDER_VK_BUFFER_USAGE_VERTEX,
+			RENDER_VK_MEMORY_HOST_VISIBLE,
 			&vertex_buffer,
 			&vertex_memory,
 			error
 		)) return false;
 		void* mapped;
-		if (g_vk.map_memory(state.device, vertex_memory, 0, vertex_bytes, 0, &mapped) != VK_SUCCESS)
+		if (g_vk.map_memory(
+			state.device,
+			vertex_memory,
+			0,
+			vertex_bytes,
+			(vk::VkMemoryMapFlags)0,
+			&mapped
+		) != vk::VkResult.SUCCESS)
 		{
 			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan vertex buffer map failed");
 			return false;
@@ -254,57 +263,59 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		mem::copy(mapped, vertices.entries, (sz)vertex_bytes);
 		g_vk.unmap_memory(state.device, vertex_memory);
 	}
-	if (g_vk.reset_command_buffer(state.command_buffer, 0) != VK_SUCCESS)
+	if (g_vk.reset_command_buffer(state.command_buffer, (vk::VkCommandBufferResetFlags)0) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan command buffer reset failed");
 		return false;
 	}
-	VulkanCommandBufferBeginInfo begin_info = {
-		.s_type = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-		.p_next = null,
-		.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-		.inheritance_info = null,
+	vk::VkCommandBufferBeginInfo begin_info = {
+		.sType = vk::VkStructureType.COMMAND_BUFFER_BEGIN_INFO,
+		.pNext = null,
+		.flags = RENDER_VK_COMMAND_BUFFER_ONE_TIME,
+		.pInheritanceInfo = null,
 	};
-	if (g_vk.begin_command_buffer(state.command_buffer, &begin_info) != VK_SUCCESS)
+	if (g_vk.begin_command_buffer(state.command_buffer, &begin_info) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan command buffer begin failed");
 		return false;
 	}
-	VulkanClearValue clear_value = {
+	vk::VkClearValue clear_value = {
 		.color = {
-			render_vulkan_byte_float(state.clear_color[0]),
-			render_vulkan_byte_float(state.clear_color[1]),
-			render_vulkan_byte_float(state.clear_color[2]),
-			render_vulkan_byte_float(state.clear_color[3]),
+			.float32 = {
+				render_vulkan_byte_float(state.clear_color[0]),
+				render_vulkan_byte_float(state.clear_color[1]),
+				render_vulkan_byte_float(state.clear_color[2]),
+				render_vulkan_byte_float(state.clear_color[3]),
+			},
 		},
 	};
-	VulkanRenderPassBeginInfo pass_info = {
-		.s_type = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-		.p_next = null,
-		.render_pass = state.render_pass,
+	vk::VkRenderPassBeginInfo pass_info = {
+		.sType = vk::VkStructureType.RENDER_PASS_BEGIN_INFO,
+		.pNext = null,
+		.renderPass = state.renderPass,
 		.framebuffer = state.framebuffer,
-		.render_area = {
+		.renderArea = {
 			.offset = { .x = 0, .y = 0 },
 			.extent = { .width = (uint)state.target_width, .height = (uint)state.target_height },
 		},
-		.clear_value_count = 1,
-		.clear_values = &clear_value,
+		.clearValueCount = 1,
+		.pClearValues = &clear_value,
 	};
-	g_vk.cmd_begin_render_pass(state.command_buffer, &pass_info, VK_SUBPASS_CONTENTS_INLINE);
+	g_vk.cmd_begin_render_pass(state.command_buffer, &pass_info, vk::VkSubpassContents.INLINE);
 	if (ranges.len() > 0)
 	{
-		g_vk.cmd_bind_pipeline(state.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, state.pipeline);
-		VulkanViewport viewport = {
+		g_vk.cmd_bind_pipeline(state.command_buffer, vk::VkPipelineBindPoint.GRAPHICS, state.pipeline);
+		vk::VkViewport viewport = {
 			.x = 0.0f,
 			.y = 0.0f,
 			.width = (float)state.target_width,
 			.height = (float)state.target_height,
-			.min_depth = 0.0f,
-			.max_depth = 1.0f,
+			.minDepth = 0.0f,
+			.maxDepth = 1.0f,
 		};
 		g_vk.cmd_set_viewport(state.command_buffer, 0, 1, &viewport);
-		VulkanBuffer[1] buffers = { vertex_buffer };
-		ulong[1] offsets        = { 0 };
+		vk::VkBuffer[1] buffers     = { vertex_buffer };
+		vk::VkDeviceSize[1] offsets = { 0 };
 		g_vk.cmd_bind_vertex_buffers(state.command_buffer, 0, 1, &buffers[0], &offsets[0]);
 		for (sz i = 0; i < ranges.len(); i++)
 		{
@@ -314,28 +325,28 @@ fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawC
 		}
 	}
 	g_vk.cmd_end_render_pass(state.command_buffer);
-	if (g_vk.end_command_buffer(state.command_buffer) != VK_SUCCESS)
+	if (g_vk.end_command_buffer(state.command_buffer) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan command buffer end failed");
 		return false;
 	}
-	VulkanSubmitInfo submit_info = {
-		.s_type = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-		.p_next = null,
-		.wait_semaphore_count = 0,
-		.wait_semaphores = null,
-		.wait_dst_stage_mask = null,
-		.command_buffer_count = 1,
-		.command_buffers = &state.command_buffer,
-		.signal_semaphore_count = 0,
-		.signal_semaphores = null,
+	vk::VkSubmitInfo submit_info = {
+		.sType = vk::VkStructureType.SUBMIT_INFO,
+		.pNext = null,
+		.waitSemaphoreCount = 0,
+		.pWaitSemaphores = null,
+		.pWaitDstStageMask = null,
+		.commandBufferCount = 1,
+		.pCommandBuffers = &state.command_buffer,
+		.signalSemaphoreCount = 0,
+		.pSignalSemaphores = null,
 	};
 	if (g_vk.queue_submit(
 		state.queue,
 		1,
 		&submit_info,
-		0
-	) != VK_SUCCESS || g_vk.queue_wait_idle(state.queue) != VK_SUCCESS)
+		(vk::VkFence)0
+	) != vk::VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != vk::VkResult.SUCCESS)
 	{
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan frame submission failed");
 		return false;

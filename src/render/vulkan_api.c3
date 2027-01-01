@@ -3,208 +3,64 @@ module yun::render;
 import std::gfx;
 import std::os;
 import std::os::env;
-
-alias VulkanGetInstanceProcAddrFn = fn void*(void* instance, ZString name);
-alias VulkanGetDeviceProcAddrFn = fn void*(void* device, ZString name);
-alias VulkanCreateInstanceFn = fn int(VulkanInstanceCreateInfo* info, void* allocator, void** instance);
-alias VulkanDestroyInstanceFn = fn void(void* instance, void* allocator);
-alias VulkanEnumeratePhysicalDevicesFn = fn int(void* instance, uint* count, void** devices);
-alias VulkanGetPhysicalDevicePropertiesFn = fn void(void* physical_device, VulkanPhysicalDeviceProperties* props);
-alias VulkanGetPhysicalDeviceQueueFamilyPropertiesFn = fn void(
-	void* physical_device,
-	uint* count,
-	VulkanQueueFamilyProperties* properties
-);
-alias VulkanGetPhysicalDeviceMemoryPropertiesFn = fn void(
-	void* physical_device,
-	VulkanPhysicalDeviceMemoryProperties* properties
-);
-alias VulkanCreateDeviceFn = fn int(
-	void* physical_device,
-	VulkanDeviceCreateInfo* info,
-	void* allocator,
-	void** device
-);
-alias VulkanDestroyDeviceFn = fn void(void* device, void* allocator);
-alias VulkanGetDeviceQueueFn = fn void(void* device, uint queue_family_index, uint queue_index, void** queue);
-alias VulkanQueueSubmitFn = fn int(void* queue, uint submit_count, VulkanSubmitInfo* submits, ulong fence);
-alias VulkanQueueWaitIdleFn = fn int(void* queue);
-alias VulkanDeviceWaitIdleFn = fn int(void* device);
-alias VulkanCreateImageFn = fn int(void* device, VulkanImageCreateInfo* info, void* allocator, VulkanImage* image);
-alias VulkanDestroyImageFn = fn void(void* device, VulkanImage image, void* allocator);
-alias VulkanGetImageMemoryRequirementsFn = fn void(
-	void* device,
-	VulkanImage image,
-	VulkanMemoryRequirements* requirements
-);
-alias VulkanCreateImageViewFn = fn int(
-	void* device,
-	VulkanImageViewCreateInfo* info,
-	void* allocator,
-	VulkanImageView* view
-);
-alias VulkanDestroyImageViewFn = fn void(void* device, VulkanImageView view, void* allocator);
-alias VulkanCreateBufferFn = fn int(void* device, VulkanBufferCreateInfo* info, void* allocator, VulkanBuffer* buffer);
-alias VulkanDestroyBufferFn = fn void(void* device, VulkanBuffer buffer, void* allocator);
-alias VulkanGetBufferMemoryRequirementsFn = fn void(
-	void* device,
-	VulkanBuffer buffer,
-	VulkanMemoryRequirements* requirements
-);
-alias VulkanAllocateMemoryFn = fn int(
-	void* device,
-	VulkanMemoryAllocateInfo* info,
-	void* allocator,
-	VulkanDeviceMemory* memory
-);
-alias VulkanFreeMemoryFn = fn void(void* device, VulkanDeviceMemory memory, void* allocator);
-alias VulkanBindImageMemoryFn = fn int(void* device, VulkanImage image, VulkanDeviceMemory memory, ulong offset);
-alias VulkanBindBufferMemoryFn = fn int(void* device, VulkanBuffer buffer, VulkanDeviceMemory memory, ulong offset);
-alias VulkanMapMemoryFn = fn int(
-	void* device,
-	VulkanDeviceMemory memory,
-	ulong offset,
-	ulong size,
-	uint flags,
-	void** data
-);
-alias VulkanUnmapMemoryFn = fn void(void* device, VulkanDeviceMemory memory);
-alias VulkanCreateRenderPassFn = fn int(
-	void* device,
-	VulkanRenderPassCreateInfo* info,
-	void* allocator,
-	VulkanRenderPass* pass
-);
-alias VulkanDestroyRenderPassFn = fn void(void* device, VulkanRenderPass pass, void* allocator);
-alias VulkanCreateFramebufferFn = fn int(
-	void* device,
-	VulkanFramebufferCreateInfo* info,
-	void* allocator,
-	VulkanFramebuffer* fb
-);
-alias VulkanDestroyFramebufferFn = fn void(void* device, VulkanFramebuffer fb, void* allocator);
-alias VulkanCreateShaderModuleFn = fn int(
-	void* device,
-	VulkanShaderModuleCreateInfo* info,
-	void* allocator,
-	VulkanShaderModule* out_module
-);
-alias VulkanDestroyShaderModuleFn = fn void(void* device, VulkanShaderModule shader_module, void* allocator);
-alias VulkanCreatePipelineLayoutFn = fn int(
-	void* device,
-	VulkanPipelineLayoutCreateInfo* info,
-	void* allocator,
-	VulkanPipelineLayout* layout
-);
-alias VulkanDestroyPipelineLayoutFn = fn void(void* device, VulkanPipelineLayout layout, void* allocator);
-alias VulkanCreateGraphicsPipelinesFn = fn int(
-	void* device,
-	ulong cache,
-	uint count,
-	VulkanGraphicsPipelineCreateInfo* infos,
-	void* allocator,
-	VulkanPipeline* pipelines
-);
-alias VulkanDestroyPipelineFn = fn void(void* device, VulkanPipeline pipeline, void* allocator);
-alias VulkanCreateCommandPoolFn = fn int(
-	void* device,
-	VulkanCommandPoolCreateInfo* info,
-	void* allocator,
-	VulkanCommandPool* pool
-);
-alias VulkanDestroyCommandPoolFn = fn void(void* device, VulkanCommandPool pool, void* allocator);
-alias VulkanAllocateCommandBuffersFn = fn int(
-	void* device,
-	VulkanCommandBufferAllocateInfo* info,
-	VulkanCommandBuffer* buffers
-);
-alias VulkanResetCommandBufferFn = fn int(VulkanCommandBuffer buffer, uint flags);
-alias VulkanBeginCommandBufferFn = fn int(VulkanCommandBuffer buffer, VulkanCommandBufferBeginInfo* info);
-alias VulkanEndCommandBufferFn = fn int(VulkanCommandBuffer buffer);
-alias VulkanCmdBeginRenderPassFn = fn void(VulkanCommandBuffer buffer, VulkanRenderPassBeginInfo* info, int contents);
-alias VulkanCmdEndRenderPassFn = fn void(VulkanCommandBuffer buffer);
-alias VulkanCmdBindPipelineFn = fn void(VulkanCommandBuffer buffer, int bind_point, VulkanPipeline pipeline);
-alias VulkanCmdSetViewportFn = fn void(VulkanCommandBuffer buffer, uint first, uint count, VulkanViewport* viewports);
-alias VulkanCmdSetScissorFn = fn void(VulkanCommandBuffer buffer, uint first, uint count, VulkanRect2D* scissors);
-alias VulkanCmdBindVertexBuffersFn = fn void(
-	VulkanCommandBuffer buffer,
-	uint first_binding,
-	uint binding_count,
-	VulkanBuffer* buffers,
-	ulong* offsets
-);
-alias VulkanCmdDrawFn = fn void(
-	VulkanCommandBuffer buffer,
-	uint vertex_count,
-	uint instance_count,
-	uint first_vertex,
-	uint first_instance
-);
-alias VulkanCmdCopyImageToBufferFn = fn void(
-	VulkanCommandBuffer buffer,
-	VulkanImage image,
-	int layout,
-	VulkanBuffer dst_buffer,
-	uint region_count,
-	VulkanBufferImageCopy* regions
-);
+import vulkan;
 
 struct VulkanApi
 {
 	std::os::DylibHandle library;
 	bool gfx_loaded;
-	VulkanGetInstanceProcAddrFn get_instance_proc;
-	VulkanGetDeviceProcAddrFn get_device_proc;
-	VulkanCreateInstanceFn create_instance;
-	VulkanDestroyInstanceFn destroy_instance;
-	VulkanEnumeratePhysicalDevicesFn enumerate_physical_devices;
-	VulkanGetPhysicalDevicePropertiesFn get_physical_device_properties;
-	VulkanGetPhysicalDeviceQueueFamilyPropertiesFn get_physical_device_queue_family_properties;
-	VulkanGetPhysicalDeviceMemoryPropertiesFn get_physical_device_memory_properties;
-	VulkanCreateDeviceFn create_device;
-	VulkanDestroyDeviceFn destroy_device;
-	VulkanGetDeviceQueueFn get_device_queue;
-	VulkanQueueSubmitFn queue_submit;
-	VulkanQueueWaitIdleFn queue_wait_idle;
-	VulkanDeviceWaitIdleFn device_wait_idle;
-	VulkanCreateImageFn create_image;
-	VulkanDestroyImageFn destroy_image;
-	VulkanGetImageMemoryRequirementsFn get_image_memory_requirements;
-	VulkanCreateImageViewFn create_image_view;
-	VulkanDestroyImageViewFn destroy_image_view;
-	VulkanCreateBufferFn create_buffer;
-	VulkanDestroyBufferFn destroy_buffer;
-	VulkanGetBufferMemoryRequirementsFn get_buffer_memory_requirements;
-	VulkanAllocateMemoryFn allocate_memory;
-	VulkanFreeMemoryFn free_memory;
-	VulkanBindImageMemoryFn bind_image_memory;
-	VulkanBindBufferMemoryFn bind_buffer_memory;
-	VulkanMapMemoryFn map_memory;
-	VulkanUnmapMemoryFn unmap_memory;
-	VulkanCreateRenderPassFn create_render_pass;
-	VulkanDestroyRenderPassFn destroy_render_pass;
-	VulkanCreateFramebufferFn create_framebuffer;
-	VulkanDestroyFramebufferFn destroy_framebuffer;
-	VulkanCreateShaderModuleFn create_shader_module;
-	VulkanDestroyShaderModuleFn destroy_shader_module;
-	VulkanCreatePipelineLayoutFn create_pipeline_layout;
-	VulkanDestroyPipelineLayoutFn destroy_pipeline_layout;
-	VulkanCreateGraphicsPipelinesFn create_graphics_pipelines;
-	VulkanDestroyPipelineFn destroy_pipeline;
-	VulkanCreateCommandPoolFn create_command_pool;
-	VulkanDestroyCommandPoolFn destroy_command_pool;
-	VulkanAllocateCommandBuffersFn allocate_command_buffers;
-	VulkanResetCommandBufferFn reset_command_buffer;
-	VulkanBeginCommandBufferFn begin_command_buffer;
-	VulkanEndCommandBufferFn end_command_buffer;
-	VulkanCmdBeginRenderPassFn cmd_begin_render_pass;
-	VulkanCmdEndRenderPassFn cmd_end_render_pass;
-	VulkanCmdBindPipelineFn cmd_bind_pipeline;
-	VulkanCmdSetViewportFn cmd_set_viewport;
-	VulkanCmdSetScissorFn cmd_set_scissor;
-	VulkanCmdBindVertexBuffersFn cmd_bind_vertex_buffers;
-	VulkanCmdDrawFn cmd_draw;
-	VulkanCmdCopyImageToBufferFn cmd_copy_image_to_buffer;
+	VkGetInstanceProcAddrFn get_instance_proc;
+	VkGetDeviceProcAddrFn get_device_proc;
+	VkCreateInstanceFn create_instance;
+	VkDestroyInstanceFn destroy_instance;
+	VkEnumeratePhysicalDevicesFn enumerate_physical_devices;
+	VkGetPhysicalDevicePropertiesFn get_physical_device_properties;
+	VkGetPhysicalDeviceQueueFamilyPropertiesFn get_physical_device_queue_family_properties;
+	VkGetPhysicalDeviceMemoryPropertiesFn get_physical_device_memory_properties;
+	VkCreateDeviceFn create_device;
+	VkDestroyDeviceFn destroy_device;
+	VkGetDeviceQueueFn get_device_queue;
+	VkQueueSubmitFn queue_submit;
+	VkQueueWaitIdleFn queue_wait_idle;
+	VkDeviceWaitIdleFn device_wait_idle;
+	VkCreateImageFn create_image;
+	VkDestroyImageFn destroy_image;
+	VkGetImageMemoryRequirementsFn get_image_memory_requirements;
+	VkCreateImageViewFn create_image_view;
+	VkDestroyImageViewFn destroy_image_view;
+	VkCreateBufferFn create_buffer;
+	VkDestroyBufferFn destroy_buffer;
+	VkGetBufferMemoryRequirementsFn get_buffer_memory_requirements;
+	VkAllocateMemoryFn allocate_memory;
+	VkFreeMemoryFn free_memory;
+	VkBindImageMemoryFn bind_image_memory;
+	VkBindBufferMemoryFn bind_buffer_memory;
+	VkMapMemoryFn map_memory;
+	VkUnmapMemoryFn unmap_memory;
+	VkCreateRenderPassFn create_render_pass;
+	VkDestroyRenderPassFn destroy_render_pass;
+	VkCreateFramebufferFn create_framebuffer;
+	VkDestroyFramebufferFn destroy_framebuffer;
+	VkCreateShaderModuleFn create_shader_module;
+	VkDestroyShaderModuleFn destroy_shader_module;
+	VkCreatePipelineLayoutFn create_pipeline_layout;
+	VkDestroyPipelineLayoutFn destroy_pipeline_layout;
+	VkCreateGraphicsPipelinesFn create_graphics_pipelines;
+	VkDestroyPipelineFn destroy_pipeline;
+	VkCreateCommandPoolFn create_command_pool;
+	VkDestroyCommandPoolFn destroy_command_pool;
+	VkAllocateCommandBuffersFn allocate_command_buffers;
+	VkResetCommandBufferFn reset_command_buffer;
+	VkBeginCommandBufferFn begin_command_buffer;
+	VkEndCommandBufferFn end_command_buffer;
+	VkCmdBeginRenderPassFn cmd_begin_render_pass;
+	VkCmdEndRenderPassFn cmd_end_render_pass;
+	VkCmdBindPipelineFn cmd_bind_pipeline;
+	VkCmdSetViewportFn cmd_set_viewport;
+	VkCmdSetScissorFn cmd_set_scissor;
+	VkCmdBindVertexBuffersFn cmd_bind_vertex_buffers;
+	VkCmdDrawFn cmd_draw;
+	VkCmdCopyImageToBufferFn cmd_copy_image_to_buffer;
 }
 
 VulkanApi g_vk;
@@ -243,35 +99,35 @@ fn bool vulkan_api_begin_load(RenderError* error)
 		vulkan_api_end_load();
 		return false;
 	}
-	g_vk.get_instance_proc = (VulkanGetInstanceProcAddrFn)proc;
-	void* create_instance = g_vk.get_instance_proc(null, "vkCreateInstance");
+	g_vk.get_instance_proc = (VkGetInstanceProcAddrFn)proc;
+	void* create_instance = g_vk.get_instance_proc((vk::VkInstance)0, "vkCreateInstance");
 	if (create_instance == null)
 	{
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "vkCreateInstance is missing");
 		vulkan_api_end_load();
 		return false;
 	}
-	g_vk.create_instance = (VulkanCreateInstanceFn)create_instance;
+	g_vk.create_instance = (VkCreateInstanceFn)create_instance;
 	return true;
 }
 
-fn bool vulkan_api_resolve_instance(VulkanInstance instance, RenderError* error)
+fn bool vulkan_api_resolve_instance(vk::VkInstance instance, RenderError* error)
 {
 	void* proc;
 	proc = g_vk.get_instance_proc(instance, "vkDestroyInstance");
-	g_vk.destroy_instance = (VulkanDestroyInstanceFn)proc;
+	g_vk.destroy_instance = (VkDestroyInstanceFn)proc;
 	proc = g_vk.get_instance_proc(instance, "vkEnumeratePhysicalDevices");
-	g_vk.enumerate_physical_devices = (VulkanEnumeratePhysicalDevicesFn)proc;
+	g_vk.enumerate_physical_devices = (VkEnumeratePhysicalDevicesFn)proc;
 	proc = g_vk.get_instance_proc(instance, "vkGetPhysicalDeviceProperties");
-	g_vk.get_physical_device_properties = (VulkanGetPhysicalDevicePropertiesFn)proc;
+	g_vk.get_physical_device_properties = (VkGetPhysicalDevicePropertiesFn)proc;
 	proc = g_vk.get_instance_proc(instance, "vkGetPhysicalDeviceQueueFamilyProperties");
-	g_vk.get_physical_device_queue_family_properties = (VulkanGetPhysicalDeviceQueueFamilyPropertiesFn)proc;
+	g_vk.get_physical_device_queue_family_properties = (VkGetPhysicalDeviceQueueFamilyPropertiesFn)proc;
 	proc = g_vk.get_instance_proc(instance, "vkGetPhysicalDeviceMemoryProperties");
-	g_vk.get_physical_device_memory_properties = (VulkanGetPhysicalDeviceMemoryPropertiesFn)proc;
+	g_vk.get_physical_device_memory_properties = (VkGetPhysicalDeviceMemoryPropertiesFn)proc;
 	proc = g_vk.get_instance_proc(instance, "vkCreateDevice");
-	g_vk.create_device = (VulkanCreateDeviceFn)proc;
+	g_vk.create_device = (VkCreateDeviceFn)proc;
 	proc = g_vk.get_instance_proc(instance, "vkGetDeviceProcAddr");
-	g_vk.get_device_proc = (VulkanGetDeviceProcAddrFn)proc;
+	g_vk.get_device_proc = (VkGetDeviceProcAddrFn)proc;
 	if (g_vk.destroy_instance == null || g_vk.enumerate_physical_devices == null
 		|| g_vk.get_physical_device_properties == null
 		|| g_vk.get_physical_device_queue_family_properties == null
@@ -285,100 +141,100 @@ fn bool vulkan_api_resolve_instance(VulkanInstance instance, RenderError* error)
 	return true;
 }
 
-fn void* vulkan_device_proc(VulkanDevice device, ZString name)
+fn void* vulkan_device_proc(vk::VkDevice device, ZString name)
 {
 	return g_vk.get_device_proc(device, name);
 }
 
-fn bool vulkan_api_resolve_device(VulkanDevice device, RenderError* error)
+fn bool vulkan_api_resolve_device(vk::VkDevice device, RenderError* error)
 {
 	void* proc;
 	proc = vulkan_device_proc(device, "vkDestroyDevice");
-	g_vk.destroy_device = (VulkanDestroyDeviceFn)proc;
+	g_vk.destroy_device = (VkDestroyDeviceFn)proc;
 	proc = vulkan_device_proc(device, "vkGetDeviceQueue");
-	g_vk.get_device_queue = (VulkanGetDeviceQueueFn)proc;
+	g_vk.get_device_queue = (VkGetDeviceQueueFn)proc;
 	proc = vulkan_device_proc(device, "vkQueueSubmit");
-	g_vk.queue_submit = (VulkanQueueSubmitFn)proc;
+	g_vk.queue_submit = (VkQueueSubmitFn)proc;
 	proc = vulkan_device_proc(device, "vkQueueWaitIdle");
-	g_vk.queue_wait_idle = (VulkanQueueWaitIdleFn)proc;
+	g_vk.queue_wait_idle = (VkQueueWaitIdleFn)proc;
 	proc = vulkan_device_proc(device, "vkDeviceWaitIdle");
-	g_vk.device_wait_idle = (VulkanDeviceWaitIdleFn)proc;
+	g_vk.device_wait_idle = (VkDeviceWaitIdleFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateImage");
-	g_vk.create_image = (VulkanCreateImageFn)proc;
+	g_vk.create_image = (VkCreateImageFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyImage");
-	g_vk.destroy_image = (VulkanDestroyImageFn)proc;
+	g_vk.destroy_image = (VkDestroyImageFn)proc;
 	proc = vulkan_device_proc(device, "vkGetImageMemoryRequirements");
-	g_vk.get_image_memory_requirements = (VulkanGetImageMemoryRequirementsFn)proc;
+	g_vk.get_image_memory_requirements = (VkGetImageMemoryRequirementsFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateImageView");
-	g_vk.create_image_view = (VulkanCreateImageViewFn)proc;
+	g_vk.create_image_view = (VkCreateImageViewFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyImageView");
-	g_vk.destroy_image_view = (VulkanDestroyImageViewFn)proc;
+	g_vk.destroy_image_view = (VkDestroyImageViewFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateBuffer");
-	g_vk.create_buffer = (VulkanCreateBufferFn)proc;
+	g_vk.create_buffer = (VkCreateBufferFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyBuffer");
-	g_vk.destroy_buffer = (VulkanDestroyBufferFn)proc;
+	g_vk.destroy_buffer = (VkDestroyBufferFn)proc;
 	proc = vulkan_device_proc(device, "vkGetBufferMemoryRequirements");
-	g_vk.get_buffer_memory_requirements = (VulkanGetBufferMemoryRequirementsFn)proc;
+	g_vk.get_buffer_memory_requirements = (VkGetBufferMemoryRequirementsFn)proc;
 	proc = vulkan_device_proc(device, "vkAllocateMemory");
-	g_vk.allocate_memory = (VulkanAllocateMemoryFn)proc;
+	g_vk.allocate_memory = (VkAllocateMemoryFn)proc;
 	proc = vulkan_device_proc(device, "vkFreeMemory");
-	g_vk.free_memory = (VulkanFreeMemoryFn)proc;
+	g_vk.free_memory = (VkFreeMemoryFn)proc;
 	proc = vulkan_device_proc(device, "vkBindImageMemory");
-	g_vk.bind_image_memory = (VulkanBindImageMemoryFn)proc;
+	g_vk.bind_image_memory = (VkBindImageMemoryFn)proc;
 	proc = vulkan_device_proc(device, "vkBindBufferMemory");
-	g_vk.bind_buffer_memory = (VulkanBindBufferMemoryFn)proc;
+	g_vk.bind_buffer_memory = (VkBindBufferMemoryFn)proc;
 	proc = vulkan_device_proc(device, "vkMapMemory");
-	g_vk.map_memory = (VulkanMapMemoryFn)proc;
+	g_vk.map_memory = (VkMapMemoryFn)proc;
 	proc = vulkan_device_proc(device, "vkUnmapMemory");
-	g_vk.unmap_memory = (VulkanUnmapMemoryFn)proc;
+	g_vk.unmap_memory = (VkUnmapMemoryFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateRenderPass");
-	g_vk.create_render_pass = (VulkanCreateRenderPassFn)proc;
+	g_vk.create_render_pass = (VkCreateRenderPassFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyRenderPass");
-	g_vk.destroy_render_pass = (VulkanDestroyRenderPassFn)proc;
+	g_vk.destroy_render_pass = (VkDestroyRenderPassFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateFramebuffer");
-	g_vk.create_framebuffer = (VulkanCreateFramebufferFn)proc;
+	g_vk.create_framebuffer = (VkCreateFramebufferFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyFramebuffer");
-	g_vk.destroy_framebuffer = (VulkanDestroyFramebufferFn)proc;
+	g_vk.destroy_framebuffer = (VkDestroyFramebufferFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateShaderModule");
-	g_vk.create_shader_module = (VulkanCreateShaderModuleFn)proc;
+	g_vk.create_shader_module = (VkCreateShaderModuleFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyShaderModule");
-	g_vk.destroy_shader_module = (VulkanDestroyShaderModuleFn)proc;
+	g_vk.destroy_shader_module = (VkDestroyShaderModuleFn)proc;
 	proc = vulkan_device_proc(device, "vkCreatePipelineLayout");
-	g_vk.create_pipeline_layout = (VulkanCreatePipelineLayoutFn)proc;
+	g_vk.create_pipeline_layout = (VkCreatePipelineLayoutFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyPipelineLayout");
-	g_vk.destroy_pipeline_layout = (VulkanDestroyPipelineLayoutFn)proc;
+	g_vk.destroy_pipeline_layout = (VkDestroyPipelineLayoutFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateGraphicsPipelines");
-	g_vk.create_graphics_pipelines = (VulkanCreateGraphicsPipelinesFn)proc;
+	g_vk.create_graphics_pipelines = (VkCreateGraphicsPipelinesFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyPipeline");
-	g_vk.destroy_pipeline = (VulkanDestroyPipelineFn)proc;
+	g_vk.destroy_pipeline = (VkDestroyPipelineFn)proc;
 	proc = vulkan_device_proc(device, "vkCreateCommandPool");
-	g_vk.create_command_pool = (VulkanCreateCommandPoolFn)proc;
+	g_vk.create_command_pool = (VkCreateCommandPoolFn)proc;
 	proc = vulkan_device_proc(device, "vkDestroyCommandPool");
-	g_vk.destroy_command_pool = (VulkanDestroyCommandPoolFn)proc;
+	g_vk.destroy_command_pool = (VkDestroyCommandPoolFn)proc;
 	proc = vulkan_device_proc(device, "vkAllocateCommandBuffers");
-	g_vk.allocate_command_buffers = (VulkanAllocateCommandBuffersFn)proc;
+	g_vk.allocate_command_buffers = (VkAllocateCommandBuffersFn)proc;
 	proc = vulkan_device_proc(device, "vkResetCommandBuffer");
-	g_vk.reset_command_buffer = (VulkanResetCommandBufferFn)proc;
+	g_vk.reset_command_buffer = (VkResetCommandBufferFn)proc;
 	proc = vulkan_device_proc(device, "vkBeginCommandBuffer");
-	g_vk.begin_command_buffer = (VulkanBeginCommandBufferFn)proc;
+	g_vk.begin_command_buffer = (VkBeginCommandBufferFn)proc;
 	proc = vulkan_device_proc(device, "vkEndCommandBuffer");
-	g_vk.end_command_buffer = (VulkanEndCommandBufferFn)proc;
+	g_vk.end_command_buffer = (VkEndCommandBufferFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdBeginRenderPass");
-	g_vk.cmd_begin_render_pass = (VulkanCmdBeginRenderPassFn)proc;
+	g_vk.cmd_begin_render_pass = (VkCmdBeginRenderPassFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdEndRenderPass");
-	g_vk.cmd_end_render_pass = (VulkanCmdEndRenderPassFn)proc;
+	g_vk.cmd_end_render_pass = (VkCmdEndRenderPassFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdBindPipeline");
-	g_vk.cmd_bind_pipeline = (VulkanCmdBindPipelineFn)proc;
+	g_vk.cmd_bind_pipeline = (VkCmdBindPipelineFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdSetViewport");
-	g_vk.cmd_set_viewport = (VulkanCmdSetViewportFn)proc;
+	g_vk.cmd_set_viewport = (VkCmdSetViewportFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdSetScissor");
-	g_vk.cmd_set_scissor = (VulkanCmdSetScissorFn)proc;
+	g_vk.cmd_set_scissor = (VkCmdSetScissorFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdBindVertexBuffers");
-	g_vk.cmd_bind_vertex_buffers = (VulkanCmdBindVertexBuffersFn)proc;
+	g_vk.cmd_bind_vertex_buffers = (VkCmdBindVertexBuffersFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdDraw");
-	g_vk.cmd_draw = (VulkanCmdDrawFn)proc;
+	g_vk.cmd_draw = (VkCmdDrawFn)proc;
 	proc = vulkan_device_proc(device, "vkCmdCopyImageToBuffer");
-	g_vk.cmd_copy_image_to_buffer = (VulkanCmdCopyImageToBufferFn)proc;
+	g_vk.cmd_copy_image_to_buffer = (VkCmdCopyImageToBufferFn)proc;
 	if (g_vk.destroy_device == null || g_vk.get_device_queue == null || g_vk.queue_submit == null
 		|| g_vk.queue_wait_idle == null
 		|| g_vk.device_wait_idle == null

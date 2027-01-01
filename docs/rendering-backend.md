@@ -252,8 +252,13 @@ Current `src/render/` files:
   generation-tagged texture-handle table.
 - `rl_backend.c3` - raylib/OpenGL compatibility adapter for minimal primitives
   and scissor clips.
-- `vulkan_api.c3`, `vulkan_types.c3`, `vulkan_structs.c3` - runtime Vulkan
-  loader/function table and minimal C ABI types/structs.
+- `lib/vulkan.c3l` - vendored `c3lang/vendor` Vulkan bindings (types, structs,
+  constants, and API declarations; upstream pinned in `UPSTREAM.md`). The local
+  `manifest.json` removes `linked-libraries` so runtime loading remains required
+  and no Vulkan dev package is needed at build time.
+- `vulkan_api.c3`, `vulkan_fns.c3`, `vulkan_flags.c3` - runtime Vulkan loader,
+  dynamically resolved function table, and typed flag constants over the vendor
+  bindings.
 - `vulkan_backend.c3`, `vulkan_pipeline.c3` - Vulkan device/queue lifecycle,
   render pass, offline-SPIR-V pipeline, and backend table wiring.
 - `vulkan_target.c3`, `vulkan_draw.c3`, `vulkan_offscreen.c3` - offscreen RGBA8
@@ -366,9 +371,12 @@ and `YUN_DEBUG_UI=1` diagnostics report the selected backend.
 
 ### Current M1b Vulkan offscreen slice (#686)
 
-The Vulkan backend dynamically loads the platform Vulkan library through
-`std::gfx::load_vulkan()`/`unload_vulkan()` and resolves function pointers at
-runtime; it adds no link-time Vulkan dependency. It creates an instance,
+The Vulkan backend uses the vendored C3 Vulkan bindings in `lib/vulkan.c3l` for
+all Vulkan types, structs, constants, and declarations, dynamically loads the
+platform Vulkan library through `std::gfx::load_vulkan()`/`unload_vulkan()`, and
+resolves the required function pointers at runtime; it adds no link-time Vulkan
+dependency (the local vendor manifest patch is recorded in
+`lib/vulkan.c3l/UPSTREAM.md`). It creates an instance,
 chooses a graphics-capable physical device (preferring hardware over a CPU
 device), opens a logical device/queue, and reports structured unsupported/
 failure diagnostics when no loader or device is available. Target setup
