@@ -8,6 +8,7 @@ import yun::console;
 import yun::editor;
 import yun::git;
 import yun::imports;
+import yun::input;
 import yun::lsp;
 import yun::minimap;
 import yun::mods;
@@ -219,6 +220,8 @@ fn void reset_workspace()
 *>
 fn void reset_all(Allocator allocator)
 {
+	input::clipboard_mock_set(false);
+	input::clipboard_reset();
 	reset_ui();
 	reset_theme();
 	reset_skin(allocator);

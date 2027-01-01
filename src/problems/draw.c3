@@ -3,6 +3,7 @@ module yun::problems;
 import raylib6::rl;
 import std::math;
 import yun::icons;
+import yun::input;
 import yun::lsp;
 import yun::theme;
 import yun::ui;
@@ -100,9 +101,9 @@ fn void Problems.draw(&self, RLFont font)
 	int shown = (int)self.rows.len() - self.scroll;
 	if (shown > max_rows) shown = max_rows;
 	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)panel.width - 4, (int)((float)shown * row_h));
-	RLVector2 mouse        = rl::get_mouse_position();
+	RLVector2 mouse        = input::mouse_position();
 	int hover_row          = self.row_at(mouse);
-	bool pressed           = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	bool pressed           = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::ListRowStyle style = ui::list_row_style();
 	ui::ScrollList list = {
 		.bounds = {

@@ -48,6 +48,46 @@ fn void test_input_script_asset_parses()
 	};
 }
 
+fn void test_input_script_interaction_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/interaction.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_widget_target    = false;
+		bool saw_clipboard_set    = false;
+		bool saw_clipboard_clear  = false;
+		bool saw_assert_clipboard = false;
+		bool saw_selection_state  = false;
+		bool saw_focus_scope      = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.MOUSE_MOVE_WIDGET && cmd.name.compare_to(
+				"palette.row.0"
+			) == 0) saw_widget_target = true;
+			if (cmd.kind == InputScriptCommandKind.CLIPBOARD_SET && cmd.text.compare_to(
+				"yun clipboard"
+			) == 0) saw_clipboard_set = true;
+			if (cmd.kind == InputScriptCommandKind.CLIPBOARD_CLEAR) saw_clipboard_clear = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_CLIPBOARD) saw_assert_clipboard = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"selection_text"
+			) == 0) saw_selection_state = true;
+			if (cmd.kind == InputScriptCommandKind.ASSERT_STATE && cmd.name.compare_to(
+				"focus_scope"
+			) == 0) saw_focus_scope = true;
+		}
+		assert(saw_widget_target && saw_clipboard_set && saw_clipboard_clear && saw_assert_clipboard);
+		assert(saw_selection_state && saw_focus_scope);
+	};
+}
+
 fn void test_input_script_multi_select_asset_parses()
 {
 	@pool()

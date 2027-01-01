@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::core::ascii;
 import yun::commands;
 import yun::editor;
+import yun::input;
 import yun::keymap;
 import yun::ui;
 
@@ -31,7 +32,7 @@ fn void drain_chars()
 
 fn void ConsolePanel.paste(&self, Console* console)
 {
-	String clip = rl::get_clipboard_text().str_view();
+	String clip = input::clipboard_view();
 	usz end     = 0;
 	while (end < clip.len && clip[end] != '\n' && clip[end] != '\r') end++;
 	console.input.insert_string(clip[0:end]);
@@ -139,7 +140,7 @@ fn bool ConsolePanel.update_path_input(&self, Console* console, keymap::Keymap* 
 	}
 	if (keymap.pressed((int)commands::CommandId.CONSOLE_PASTE, commands::CTX_CONSOLE))
 	{
-		String clip = rl::get_clipboard_text().str_view();
+		String clip = input::clipboard_view();
 		usz end     = 0;
 		while (end < clip.len && clip[end] != '\n' && clip[end] != '\r') end++;
 		self.path_insert_string(clip[0:end]);
@@ -231,10 +232,10 @@ fn bool ConsolePanel.update_input(&self, Console* console, keymap::Keymap* keyma
 		}
 		if (ctrl && !super && rl::is_key_pressed(rl::RLKeyboardKey.V))
 		{
-			ZString clip = rl::get_clipboard_text();
-			if (clip)
+			String clip = input::clipboard_view();
+			if (clip.len > 0)
 			{
-				if (ui::field_text_paste(&self.find_query[0], &self.find_len, FIND_QUERY_MAX, clip.str_view()) > 0)
+				if (ui::field_text_paste(&self.find_query[0], &self.find_len, FIND_QUERY_MAX, clip) > 0)
 				{
 					self.find_dirty = true;
 				}

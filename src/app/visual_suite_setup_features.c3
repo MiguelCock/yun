@@ -163,6 +163,64 @@ fn bool visual_suite_setup_interaction(App* app, project::Project* project, int 
 	return true;
 }
 
+fn bool visual_suite_setup_harness(App* app, project::Project* project, int state)
+{
+	if (state < 72) return true;
+	switch (state)
+	{
+		case 72:
+			{
+				String[] items = { "Open File", "Unavailable action", "Rename", "Delete" };
+				bool[] enabled = { true, false, true, true };
+				app.context_menu.open_with({ 360.0f, 220.0f }, items, enabled);
+				if (!app.context_menu.open) return false;
+			}
+		case 73:
+			{
+				visual_suite_set_theme(app, "yun_light");
+				String[] items = { "Open File", "Unavailable action", "Rename", "Delete" };
+				bool[] enabled = { true, false, true, true };
+				app.context_menu.open_with({ 360.0f, 220.0f }, items, enabled);
+				app.context_menu.selected = 2;
+				if (!app.context_menu.open) return false;
+			}
+		case 74:
+			{
+				project.clear_selection_explicit();
+				app.palette.show();
+				app.palette.filter();
+				if (!app.palette.open) return false;
+			}
+		case 75:
+			{
+				visual_suite_set_theme(app, "yun_light");
+				app.palette.show();
+				(void)app.palette.paste_text("zzzz");
+				app.palette.filter();
+				if (!app.palette.open || app.palette.results.len() != 0) return false;
+			}
+		case 76:
+			{
+				visual_suite_apply_ui_scale(app, 1.25f);
+				app.palette.show();
+				(void)app.palette.paste_text("open");
+				app.palette.filter();
+				if (!app.palette.open) return false;
+			}
+		case 77:
+			{
+				ai_panel_visual_setup(app, 0);
+				if (!app.ai_panel || !app.ai_panel.visible) return false;
+				AiPanelLayout layout = ai_panel_layout(app);
+				Rect hover_rect      = layout.close_button;
+				visual_suite_set_pointer(
+					{ hover_rect.x + hover_rect.width * 0.5f, hover_rect.y + hover_rect.height * 0.5f }
+				);
+			}
+	}
+	return true;
+}
+
 fn bool visual_suite_setup_showcase(App* app, project::Project* project, int state)
 {
 	if (state < 62 || state > 69) return true;

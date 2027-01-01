@@ -2,6 +2,7 @@ module yun::symbols;
 
 import raylib6::rl;
 import yun::commands;
+import yun::input;
 import yun::keymap;
 import yun::project;
 import yun::ui;
@@ -81,10 +82,10 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
+		String clip = input::clipboard_view();
+		if (clip.len > 0)
 		{
-			if (ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view()) > 0)
+			if (ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip) > 0)
 			{
 				self.dirty = true;
 			}
@@ -108,8 +109,8 @@ fn SymbolTarget Symbols.update(&self, keymap::Keymap* keymap, project::Project* 
 
 	if (self.dirty) self.refilter();
 
-	RLVector2 mouse = rl::get_mouse_position();
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	RLVector2 mouse = input::mouse_position();
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		int row = self.row_at_mouse(mouse);
 		if (row >= 0)

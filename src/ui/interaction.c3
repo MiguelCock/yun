@@ -23,6 +23,8 @@ const int INTERACTION_MAX_CLIPS               = 16;
 const int INTERACTION_MAX_LAYERS              = 32;
 const int INTERACTION_MAX_FOCUS               = 128;
 const int INTERACTION_MAX_SCOPES              = 32;
+const int INTERACTION_MAX_TARGETS             = 128;
+const int INTERACTION_TARGET_NAME_MAX         = 48;
 const int INTERACTION_DEFAULT_ORDER           = 0;
 const double INTERACTION_DOUBLE_CLICK_SECONDS = 0.35;
 const float INTERACTION_DOUBLE_CLICK_DIST     = 6.0f;
@@ -63,6 +65,14 @@ struct InteractionScopeEntry
 	WidgetId saved_focus;
 }
 
+struct InteractionTarget
+{
+	WidgetId id;
+	Rect bounds;
+	char[INTERACTION_TARGET_NAME_MAX] name;
+	int name_len;
+}
+
 struct InteractionState
 {
 	InteractionInput input;
@@ -88,6 +98,8 @@ struct InteractionState
 	int scope_count;
 	InteractionScopeEntry[INTERACTION_MAX_SCOPES] scopes;
 	ulong next_scope_token;
+	int target_count;
+	InteractionTarget[INTERACTION_MAX_TARGETS] targets;
 }
 
 InteractionState g_interaction;
@@ -149,6 +161,201 @@ fn void InteractionInput.set_button(
 fn void interaction_reset()
 {
 	g_interaction = { };
+}
+
+fn bool interaction_target_name_matches(InteractionTarget* target, String name)
+{
+	return ((String)target.name[0:(usz)target.name_len]).compare_to(name) == 0;
+}
+
+fn void interaction_target_store_name(InteractionTarget* target, String name)
+{
+	int count = name.len < (usz)(INTERACTION_TARGET_NAME_MAX - 1) ? (int)name.len : INTERACTION_TARGET_NAME_MAX - 1;
+	for (int i = 0; i < count; i++) target.name[i] = name[(usz)i];
+	target.name_len = count;
+	target.name[count] = 0;
+}
+
+fn void interaction_register_target(WidgetId id, String name, Rect bounds)
+{
+	if (id == 0 || name.len == 0 || name.len >= (usz)INTERACTION_TARGET_NAME_MAX) return;
+	for (int i = 0; i < g_interaction.target_count; i++)
+	{
+		if (!interaction_target_name_matches(&g_interaction.targets[i], name)) continue;
+		g_interaction.targets[i].id = id;
+		g_interaction.targets[i].bounds = bounds;
+		return;
+	}
+	if (g_interaction.target_count >= INTERACTION_MAX_TARGETS) return;
+	InteractionTarget target = {
+		.id = id,
+		.bounds = bounds,
+	};
+	interaction_target_store_name(&target, name);
+	g_interaction.targets[g_interaction.target_count] = target;
+	g_interaction.target_count++;
+}
+
+fn void interaction_register_target_indexed(WidgetId id, String prefix, int index, Rect bounds)
+{
+	if (prefix.len == 0) return;
+	char[INTERACTION_TARGET_NAME_MAX] buffer = { };
+	int len                                  = 0;
+	usz max_prefix                           = (usz)(INTERACTION_TARGET_NAME_MAX - 12);
+	usz count                                = prefix.len < max_prefix ? prefix.len : max_prefix;
+	for (usz i = 0; i < count; i++)
+	{
+		buffer[len] = prefix[i];
+		len++;
+	}
+	char[12] digits = { };
+	int digits_len  = 0;
+	int value       = index < 0 ? -index : index;
+	if (value == 0)
+	{
+		digits[digits_len] = '0';
+		digits_len++;
+	}
+	while (value > 0 && digits_len < 10)
+	{
+		digits[digits_len] = (char)('0' + (value % 10));
+		digits_len++;
+		value /= 10;
+	}
+	if (index < 0 && len < INTERACTION_TARGET_NAME_MAX - 1)
+	{
+		buffer[len] = '-';
+		len++;
+	}
+	for (int i = digits_len; i > 0; i--)
+	{
+		if (len >= INTERACTION_TARGET_NAME_MAX - 1) break;
+		buffer[len] = digits[i - 1];
+		len++;
+	}
+	interaction_register_target(id, (String)buffer[0:(usz)len], bounds);
+}
+
+fn void interaction_register_panel_rows(
+	uint layer,
+	uint first_local,
+	String prefix,
+	Rect panel,
+	float inset_x,
+	float top_offset,
+	float row_height,
+	int first_index,
+	int count
+)
+{
+	if (count <= 0 || row_height <= 0.0f) return;
+	float width = panel.width - inset_x * 2.0f;
+	float x     = panel.x + inset_x;
+	float y     = panel.y + top_offset;
+	for (int slot = 0; slot < count; slot++)
+	{
+		int index = first_index + slot;
+		Rect row_rect = {
+			.x = x,
+			.y = y + (float)slot * row_height,
+			.width = width,
+			.height = row_height,
+		};
+		interaction_register_target_indexed(
+			interaction_widget_id(layer, first_local + (uint)index),
+			prefix,
+			index,
+			row_rect
+		);
+	}
+}
+
+fn void interaction_unregister_target(String name)
+{
+	for (int i = 0; i < g_interaction.target_count; i++)
+	{
+		if (!interaction_target_name_matches(&g_interaction.targets[i], name)) continue;
+		for (int j = i + 1; j < g_interaction.target_count; j++)
+		{
+			g_interaction.targets[j - 1] = g_interaction.targets[j];
+		}
+		g_interaction.target_count--;
+		return;
+	}
+}
+
+fn bool interaction_target_prefix_matches(InteractionTarget* target, String prefix)
+{
+	if (prefix.len == 0) return true;
+	if ((usz)target.name_len < prefix.len) return false;
+	return ((String)target.name[0:prefix.len]).compare_to(prefix) == 0;
+}
+
+fn void interaction_unregister_target_prefix(String prefix)
+{
+	int write = 0;
+	for (int i = 0; i < g_interaction.target_count; i++)
+	{
+		if (interaction_target_prefix_matches(&g_interaction.targets[i], prefix)) continue;
+		if (write != i) g_interaction.targets[write] = g_interaction.targets[i];
+		write++;
+	}
+	g_interaction.target_count = write;
+}
+
+fn bool interaction_target_find(String name, WidgetId* out_id, Rect* out_rect)
+{
+	for (int i = 0; i < g_interaction.target_count; i++)
+	{
+		InteractionTarget* target = &g_interaction.targets[i];
+		if (!interaction_target_name_matches(target, name)) continue;
+		if (out_id != null) *out_id = target.id;
+		if (out_rect != null) *out_rect = target.bounds;
+		return true;
+	}
+	return false;
+}
+
+fn bool interaction_target_rect(String name, Rect* out)
+{
+	return interaction_target_find(name, null, out);
+}
+
+fn bool interaction_target_center(String name, Vec2* out)
+{
+	Rect rect;
+	if (!interaction_target_find(name, null, &rect)) return false;
+	if (out != null)
+	{
+		*out = { rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f };
+	}
+	return true;
+}
+
+fn String interaction_widget_name(WidgetId id)
+{
+	if (id == 0) return "";
+	for (int i = 0; i < g_interaction.target_count; i++)
+	{
+		if (g_interaction.targets[i].id != id) continue;
+		return (String)g_interaction.targets[i].name[0:(usz)g_interaction.targets[i].name_len];
+	}
+	return "";
+}
+
+fn int interaction_target_count()
+{
+	return g_interaction.target_count;
+}
+
+fn int interaction_layer_depth()
+{
+	return g_interaction.layer_count;
+}
+
+fn int interaction_clip_depth()
+{
+	return g_interaction.clip_count;
 }
 
 fn bool interaction_point_in_rect(Rect r, Vec2 point)

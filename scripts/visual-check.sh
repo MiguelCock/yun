@@ -189,6 +189,12 @@ expected=(
 	update-notice
 	ai-resume-chooser
 	ai-transcript-selection
+	interaction-menu
+	interaction-menu-light
+	interaction-palette-disabled
+	interaction-palette-empty
+	interaction-scale-125
+	interaction-hover
 )
 
 for name in "${expected[@]}"; do
@@ -219,13 +225,62 @@ names = [state.get("name") for state in states if isinstance(state, dict)]
 if names != expected:
     print(f"manifest states mismatch: expected {expected}, got {names}", file=sys.stderr)
     failed = True
+for idx, state in enumerate(states):
+    if not isinstance(state, dict):
+        print(f"invalid manifest state entry at {idx}", file=sys.stderr)
+        failed = True
+        continue
+    if state.get("index") != idx:
+        print(f"manifest state index mismatch for {state.get('name')!r}: {state.get('index')!r}", file=sys.stderr)
+        failed = True
+    name = state.get("name")
+    if isinstance(name, str):
+        if state.get("image") != f"{name}.png":
+            print(f"manifest image mismatch for {name}: {state.get('image')!r}", file=sys.stderr)
+            failed = True
+        if state.get("snapshot") != f"snapshots/{name}.json":
+            print(f"manifest snapshot mismatch for {name}: {state.get('snapshot')!r}", file=sys.stderr)
+            failed = True
 window = manifest.get("window", {})
 width = window.get("width")
 height = window.get("height")
 if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
     print(f"invalid manifest window: {window!r}", file=sys.stderr)
     failed = True
-for name in expected:
+required_snapshot_keys = (
+    "name",
+    "index",
+    "theme",
+    "ui_scale",
+    "reduced_motion",
+    "interaction",
+    "selection",
+    "scroll",
+    "clipboard",
+)
+required_interaction_keys = (
+    "pointer_valid",
+    "pointer_x",
+    "pointer_y",
+    "focused_widget",
+    "hovered_widget",
+    "pressed_widget",
+    "captured_widget",
+    "pointer_consumed",
+    "focus_scope",
+    "clip_active",
+    "target_count",
+)
+required_selection_keys = ("anchor", "cursor", "start", "end", "text")
+required_scroll_keys = (
+    "palette",
+    "palette_selected",
+    "menu_selected",
+    "menu_selected_enabled",
+    "settings_px",
+    "settings_selected",
+)
+for idx, name in enumerate(expected):
     path = out / f"{name}.png"
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 24:
@@ -244,6 +299,51 @@ for name in expected:
         failed = True
     else:
         print(f"{name}: {png_width}x{png_height}")
+    snapshot_path = out / "snapshots" / f"{name}.json"
+    try:
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"invalid visual snapshot {snapshot_path}: {exc}", file=sys.stderr)
+        failed = True
+        continue
+    if not isinstance(snapshot, dict):
+        print(f"snapshot root is not an object: {snapshot_path}", file=sys.stderr)
+        failed = True
+        continue
+    missing = [key for key in required_snapshot_keys if key not in snapshot]
+    if missing:
+        print(f"snapshot {snapshot_path} missing keys: {missing}", file=sys.stderr)
+        failed = True
+    if snapshot.get("name") != name or snapshot.get("index") != idx:
+        print(f"snapshot identity mismatch: {snapshot_path}", file=sys.stderr)
+        failed = True
+    interaction = snapshot.get("interaction")
+    if not isinstance(interaction, dict):
+        print(f"snapshot missing interaction object: {snapshot_path}", file=sys.stderr)
+        failed = True
+    else:
+        missing = [key for key in required_interaction_keys if key not in interaction]
+        if missing:
+            print(f"snapshot interaction missing keys: {missing} ({snapshot_path})", file=sys.stderr)
+            failed = True
+    selection = snapshot.get("selection")
+    if not isinstance(selection, dict):
+        print(f"snapshot missing selection object: {snapshot_path}", file=sys.stderr)
+        failed = True
+    else:
+        missing = [key for key in required_selection_keys if key not in selection]
+        if missing:
+            print(f"snapshot selection missing keys: {missing} ({snapshot_path})", file=sys.stderr)
+            failed = True
+    scroll = snapshot.get("scroll")
+    if not isinstance(scroll, dict):
+        print(f"snapshot missing scroll object: {snapshot_path}", file=sys.stderr)
+        failed = True
+    else:
+        missing = [key for key in required_scroll_keys if key not in scroll]
+        if missing:
+            print(f"snapshot scroll missing keys: {missing} ({snapshot_path})", file=sys.stderr)
+            failed = True
 if failed:
     raise SystemExit(1)
 PY

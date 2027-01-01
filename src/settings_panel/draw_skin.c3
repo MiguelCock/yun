@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::core::dstring;
 import std::math;
 import yun::config;
+import yun::input;
 import yun::settings;
 import yun::skin;
 import yun::theme;
@@ -149,9 +150,9 @@ fn void Panel.draw_skin_page(&self, RLFont font, config::Config* config)
 		);
 		return;
 	}
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	int hover_row   = self.row_at(mouse);
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	bool mouse_down = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	bool clipped    = limit > top;
 	if (clipped) rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
 	for (int index = 0; index < (int)self.rows.len(); index++)

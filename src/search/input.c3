@@ -3,6 +3,7 @@ module yun::search;
 import raylib6::rl;
 import std::math::geometry;
 import yun::commands;
+import yun::input;
 import yun::keymap;
 import yun::project;
 import yun::ui;
@@ -129,18 +130,18 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
+		String clip = input::clipboard_view();
+		if (clip.len > 0)
 		{
 			if (self.field == 0)
 			{
 				usz before = self.query_len;
-				(void)ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view());
+				(void)ui::field_text_paste_sz(&self.query[0], &self.query_len, QUERY_MAX, clip);
 				if (self.query_len != before) self.schedule_restart(now);
 			}
 			else
 			{
-				(void)ui::field_text_paste_sz(&self.replacement[0], &self.replace_len, QUERY_MAX, clip.str_view());
+				(void)ui::field_text_paste_sz(&self.replacement[0], &self.replace_len, QUERY_MAX, clip);
 			}
 		}
 		while (rl::get_char_pressed() != 0)
@@ -168,7 +169,7 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	}
 
 	// Mouse: fields and chips.
-	RLVector2 mouse   = rl::get_mouse_position();
+	RLVector2 mouse   = input::mouse_position();
 	Rect query_rect   = self.query_rect();
 	Rect replace_rect = self.replace_rect();
 	Rect case_rect;
@@ -176,7 +177,7 @@ fn SearchTarget Search.update(&self, keymap::Keymap* keymap, project::Project* p
 	self.chip_rects(&case_rect, &word_rect);
 	bool case_over = ui::pointer_in(case_rect, mouse);
 	bool word_over = ui::pointer_in(word_rect, mouse);
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		if (ui::pointer_in(query_rect, mouse))
 		{

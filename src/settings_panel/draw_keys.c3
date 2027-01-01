@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::commands;
 import yun::config;
+import yun::input;
 import yun::keymap;
 import yun::settings;
 import yun::icons;
@@ -55,8 +56,8 @@ fn String Panel.key_empty_hint(&self)
 
 fn void Panel.draw_key_filters(&self, RLFont font)
 {
-	RLVector2 mouse = rl::get_mouse_position();
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse = input::mouse_position();
+	bool mouse_down = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	for (int i = 0; i < (int)KEY_FILTER_LABELS.len; i++)
 	{
 		Rect r                 = self.filter_rect(i);
@@ -196,8 +197,8 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 		return;
 	}
 
-	RLVector2 mouse = rl::get_mouse_position();
-	bool mouse_down = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse = input::mouse_position();
+	bool mouse_down = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	int hover       = self.row_at(mouse);
 	Theme* t        = theme::current();
 	rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));

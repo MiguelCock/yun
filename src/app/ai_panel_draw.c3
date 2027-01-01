@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import std::math::geometry;
 import yun::ai;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -12,8 +13,8 @@ fn void ai_draw_button(RLFont font, Rect r, String label, bool enabled, bool sel
 	if (r.width <= 0.0f || r.height <= 0.0f) return;
 	ui::ControlState state = ui::control_state_full(
 		r,
-		rl::get_mouse_position(),
-		rl::is_mouse_button_down(rl::RLMouseButton.LEFT),
+		input::mouse_position(),
+		input::mouse_button_down(rl::RLMouseButton.LEFT),
 		enabled,
 		false,
 		selected,
@@ -41,7 +42,7 @@ fn void reason_draw_button(
 )
 {
 	ui::button_draw(font, r, label, text_size, control.state, style);
-	if (control.state != ui::ControlState.DISABLED && ui::pointer_in(r, rl::get_mouse_position()))
+	if (control.state != ui::ControlState.DISABLED && ui::pointer_in(r, input::mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 	}
@@ -57,15 +58,15 @@ fn void ai_draw_chip_button(RLFont font, Rect r, String label, bool active, bool
 	style.disabled = ai_panel_alpha_color(style.disabled);
 	ui::ControlState state = ui::control_state_full(
 		r,
-		rl::get_mouse_position(),
-		rl::is_mouse_button_down(rl::RLMouseButton.LEFT),
+		input::mouse_position(),
+		input::mouse_button_down(rl::RLMouseButton.LEFT),
 		enabled,
 		false,
 		active,
 		active
 	);
 	ui::chip_draw(font, r, label, (float)ai_panel_tpx(11), state, style);
-	if (enabled && ui::pointer_in(r, rl::get_mouse_position()))
+	if (enabled && ui::pointer_in(r, input::mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 	}
@@ -151,7 +152,7 @@ fn void ai_draw_selector_label(RLFont font, Rect r, String label, bool enabled)
 {
 	if (r.width <= 0.0f || r.height <= 0.0f || label.len == 0) return;
 	Theme* t     = theme::current();
-	bool hover   = enabled && ui::pointer_in(r, rl::get_mouse_position());
+	bool hover   = enabled && ui::pointer_in(r, input::mouse_position());
 	float size   = (float)ai_panel_tpx(10);
 	float pad    = ai_panel_pxf(2.0f);
 	float max_w  = math::max(0.0f, r.width - pad * 2.0f);
@@ -256,8 +257,8 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 		bool selected               = i == panel.selected_session;
 		ui::ControlState state = ui::control_state_full(
 			tab,
-			rl::get_mouse_position(),
-			rl::is_mouse_button_down(rl::RLMouseButton.LEFT),
+			input::mouse_position(),
+			input::mouse_button_down(rl::RLMouseButton.LEFT),
 			true,
 			false,
 			selected,

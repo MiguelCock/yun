@@ -69,6 +69,7 @@ fn void Palette.close(&self)
 {
 	self.open = false;
 	self.hold.stop();
+	ui::interaction_unregister_target_prefix("palette");
 	if (self.focus_capture != 0)
 	{
 		ui::interaction_focus_release(self.focus_capture);

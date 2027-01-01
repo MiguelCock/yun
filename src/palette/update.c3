@@ -3,6 +3,7 @@ module yun::palette;
 import raylib6::rl;
 import std::math;
 import yun::commands;
+import yun::input;
 import yun::keymap;
 import yun::topbar;
 import yun::ui;
@@ -66,6 +67,29 @@ fn int Palette.row_at(&self, Rect panel, RLVector2 mouse)
 	return row;
 }
 
+fn void Palette.register_targets(&self)
+{
+	Rect panel = self.panel_rect();
+	panel.y -= self.motion_offset();
+	ui::interaction_register_target(self.widget, "palette", panel);
+	ui::interaction_register_target(self.widget, "palette.field", self.field_rect());
+	ui::interaction_register_target(self.widget, "palette.list", self.list_bounds(panel));
+	int count = (int)self.results.len() - self.scroll;
+	if (count > MAX_VISIBLE_ROWS) count = MAX_VISIBLE_ROWS;
+	if (count < 0) count = 0;
+	ui::interaction_register_panel_rows(
+		(uint)ui::InteractionLayer.OVERLAY,
+		2000,
+		"palette.row.",
+		panel,
+		2.0f,
+		(float)ui::px(PADDING + ROW_HEIGHT + 6),
+		(float)ui::px(ROW_HEIGHT),
+		self.scroll,
+		count
+	);
+}
+
 fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_buffer, double now)
 {
 	self.motion.update(self.open);
@@ -73,6 +97,7 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	self.consumed = false;
 	ui::interaction_push_layer(self.widget, (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
+	self.register_targets();
 
 	if (keymap.pressed((int)commands::CommandId.OVERLAY_CLOSE, commands::CTX_PALETTE))
 	{
@@ -89,8 +114,8 @@ fn int Palette.update(&self, keymap::Keymap* keymap, bool has_project, bool has_
 	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip) (void)self.paste_text(clip.str_view());
+		String clip = input::clipboard_view();
+		if (clip.len > 0) (void)self.paste_text(clip);
 		while (rl::get_char_pressed() != 0)
 		{
 		}

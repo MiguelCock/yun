@@ -72,7 +72,7 @@ fn bool Panel.update_modal(
 		)) || (shift_down() && rl::is_key_pressed(rl::RLKeyboardKey.INSERT));
 		if (paste)
 		{
-			String clip = rl::get_clipboard_text().str_view().trim();
+			String clip = input::clipboard_view().trim();
 			if (clip.len > 0)
 			{
 				self.skin_edit_len = 0;
@@ -137,8 +137,8 @@ fn bool Panel.update_modal(
 		}
 		if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 		{
-			ZString clip = rl::get_clipboard_text();
-			if (clip) (void)ui::field_text_paste(&self.edit_buf[0], &self.edit_len, EDIT_MAX, clip.str_view());
+			String clip = input::clipboard_view();
+			if (clip.len > 0) (void)ui::field_text_paste(&self.edit_buf[0], &self.edit_len, EDIT_MAX, clip);
 			while (input::char_pressed() != 0)
 			{
 			}
@@ -243,10 +243,10 @@ fn bool Panel.update_keyboard(
 	bool ctrl = ctrl_down();
 	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
-		ZString clip = rl::get_clipboard_text();
-		if (clip)
+		String clip = input::clipboard_view();
+		if (clip.len > 0)
 		{
-			if (ui::field_text_paste(&self.query[0], &self.query_len, QUERY_MAX, clip.str_view()) > 0) typed = true;
+			if (ui::field_text_paste(&self.query[0], &self.query_len, QUERY_MAX, clip) > 0) typed = true;
 		}
 		while (rl::get_char_pressed() != 0)
 		{

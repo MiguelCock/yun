@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::git;
 import yun::icons;
+import yun::input;
 import yun::skin;
 import yun::style;
 import yun::theme;
@@ -204,7 +205,7 @@ fn void FileCard.draw(
 	{
 		draw_compact_language_icon((String)self.path, role, card_body_icon_area(r, title), body_accent, zoom);
 	}
-	bool pressed = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	bool pressed = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	if (layout.preview_visible)
 	{
 		bool hovered = ui::pointer_in(layout.preview, mouse_world);

@@ -102,7 +102,7 @@ macro void @frame_prepare(s)
 	input_script_prepare_frame(&s.app, &s.project, s.dt);
 	if (s.visual_dir.len > 0 || s.matrix_dir.len > 0)
 	{
-		ui::interaction_begin_frame_parked(s.frame_now);
+		visual_suite_begin_input_frame(s.frame_now);
 	}
 	else
 	{

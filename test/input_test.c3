@@ -249,3 +249,32 @@ fn void test_virtual_backend_queries()
 	virtual_activate(false);
 	assert(!virtual_active());
 }
+
+fn void test_virtual_parked_frame_and_clipboard_mock()
+{
+	defer virtual_activate(false);
+	defer clipboard_mock_set(false);
+	virtual_begin_frame_parked();
+	assert(virtual_active());
+	assert(window_focused());
+	RLVector2 mouse = mouse_position();
+	assert(mouse[0] == -4096.0f && mouse[1] == -4096.0f);
+	assert(!mouse_button_down(rl::RLMouseButton.LEFT));
+	assert(char_pressed() == 0);
+
+	clipboard_mock_set(true);
+	clipboard_reset();
+	assert(clipboard_mocked() && clipboard_empty());
+	clipboard_set("alpha");
+	assert(clipboard_view().compare_to("alpha") == 0);
+	assert(clipboard_equals("alpha"));
+	@pool()
+	{
+		String copied = clipboard_get(tmem);
+		assert(copied.compare_to("alpha") == 0);
+	};
+	clipboard_set("");
+	assert(clipboard_empty());
+	clipboard_mock_set(false);
+	clipboard_reset();
+}

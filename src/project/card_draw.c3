@@ -9,6 +9,7 @@ import yun::card;
 import yun::editor;
 import yun::findbar;
 import yun::git;
+import yun::input;
 import yun::lsp;
 import yun::markdown;
 import yun::style;
@@ -34,7 +35,7 @@ fn void Project.draw_cards(
 	double elapsed        = rl::get_time() - self.last_input_time;
 	bool caret_on         = ui::caret_visible(elapsed, editor::settings().caret_blink_ms);
 	Rect visible          = expand_rect(visible_world_rect(camera), DRAW_CULL_MARGIN);
-	RLVector2 mouse_world = canvas::screen_to_world_camera(camera, rl::get_mouse_position());
+	RLVector2 mouse_world = canvas::screen_to_world_camera(camera, input::mouse_position());
 	style::begin_card_theme();
 	defer style::end_card_theme();
 

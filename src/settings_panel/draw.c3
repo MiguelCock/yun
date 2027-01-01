@@ -3,6 +3,7 @@ module yun::settings_panel;
 import raylib6::rl;
 import std::math;
 import yun::config;
+import yun::input;
 import yun::keymap;
 import yun::settings;
 import yun::icons;
@@ -17,8 +18,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	Rect panel                 = self.panel_rect();
 	Rect sidebar               = self.sidebar_rect();
 	Theme* t                   = theme::current();
-	RLVector2 mouse            = rl::get_mouse_position();
-	bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse            = input::mouse_position();
+	bool mouse_down            = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::PanelStyle modal_style = ui::modal_style();
 	ui::panel_draw_with_sidebar(outer, sidebar, modal_style);
 	float border_inset = ui::panel_border_inset();
@@ -317,7 +318,7 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 	float pad                  = (float)ui::px(DROPDOWN_PADDING);
 	float row_h                = self.dropdown_row_height();
 	int visible                = self.dropdown_visible(count);
-	RLVector2 mouse            = rl::get_mouse_position();
+	RLVector2 mouse            = input::mouse_position();
 	int hover                  = self.dropdown_row_at(mouse, popup, count);
 	ui::ListRowStyle row_style = ui::list_row_style();
 	rl::begin_scissor_mode(

@@ -7,6 +7,7 @@ import yun::card;
 import yun::commands;
 import yun::context;
 import yun::editor;
+import yun::input;
 import yun::project;
 import yun::settings;
 
@@ -229,10 +230,7 @@ fn void run_command_files(commands::CommandId id, App* app, project::Project* pr
 			{
 				int index = target_card_index(project);
 				if (index < 0) return;
-				@pool()
-				{
-					rl::set_clipboard_text(((String)project.cards[index].path).zstr_tcopy());
-				};
+				input::clipboard_set((String)project.cards[index].path);
 				app.notifier.push("Path copied");
 				return;
 			}

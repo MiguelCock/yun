@@ -3,6 +3,7 @@ module yun::git;
 import raylib6::rl;
 import std::math;
 import yun::canvas;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -14,12 +15,12 @@ fn void Panel.draw_branch(&self, State* git, Rect header, float text_size)
 		.width = header.width,
 		.height = ui::pxf(BRANCH_H),
 	};
-	RLVector2 mouse            = rl::get_mouse_position();
+	RLVector2 mouse            = input::mouse_position();
 	ui::ListRowStyle row_style = ui::list_row_style();
 	ui::ControlState state = ui::control_state_full(
 		row,
 		mouse,
-		rl::is_mouse_button_down(rl::RLMouseButton.LEFT),
+		input::mouse_button_down(rl::RLMouseButton.LEFT),
 		true,
 		false,
 		false,
@@ -149,7 +150,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			.active = true,
 		};
 		ui::text_field_draw(ui::font(), field, field_view, text_size, ui::ControlState.FOCUSED, field_style);
-		if (ui::pointer_in(field, rl::get_mouse_position()))
+		if (ui::pointer_in(field, input::mouse_position()))
 		{
 			ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 		}
@@ -185,8 +186,8 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 		}
 	}
 	int last                   = math::min(self.branch_scroll + branch_list.visible_rows(), (int)git.branches.len());
-	RLVector2 mouse            = rl::get_mouse_position();
-	bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse            = input::mouse_position();
+	bool mouse_down            = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	ui::ListRowStyle row_style = ui::list_row_style();
 	for (int i = self.branch_scroll; i < last; i++)
 	{

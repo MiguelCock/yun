@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::commands;
 import yun::config;
+import yun::input;
 import yun::keymap;
 import yun::notify;
 import yun::settings;
@@ -22,10 +23,10 @@ fn void Panel.update_mouse(
 {
 	Rect panel      = self.panel_rect();
 	Rect outer      = self.outer_rect();
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	if (!ui::pointer_in(outer, mouse))
 	{
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT)) self.open = false;
 		return;
 	}
 
@@ -41,7 +42,7 @@ fn void Panel.update_mouse(
 	if (keys_page && self.filter_at(mouse) >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 	if (ui::pointer_in(self.field_rect(), mouse)) ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		if (hover_page >= 0)
 		{
@@ -76,7 +77,7 @@ fn void Panel.update_mouse(
 		return;
 	}
 
-	float wheel = rl::get_mouse_wheel_move();
+	float wheel = input::mouse_wheel_move();
 	if (wheel > 0.0f || wheel < 0.0f)
 	{
 		self.scroll_px = scroll_list_by(
@@ -98,7 +99,7 @@ fn void Panel.update_mouse(
 			self.selected = row;
 			self.clamp_scroll();
 		}
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
 			if (keys_page)
 			{

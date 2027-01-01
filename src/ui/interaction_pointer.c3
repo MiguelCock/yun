@@ -186,6 +186,13 @@ fn WidgetId interaction_press_origin()
 	return g_interaction.press_origin;
 }
 
+fn bool interaction_is_pressed(WidgetId id)
+{
+	if (id == 0 || g_interaction.press_origin != id) return false;
+	int index = g_interaction.press_button;
+	return index >= 0 && index < INTERACTION_BUTTON_COUNT && g_interaction.input.down[index];
+}
+
 fn WidgetId interaction_click_target()
 {
 	return g_interaction.click_target;

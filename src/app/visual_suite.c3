@@ -7,7 +7,9 @@ import std::io::path;
 import yun::config;
 import yun::console;
 import yun::find;
+import yun::input;
 import yun::project;
+import yun::ui;
 import yun::settings;
 import yun::skin;
 import yun::theme;
@@ -86,6 +88,12 @@ const String[] VISUAL_STATE_NAMES = {
 	"update-notice",
 	"ai-resume-chooser",
 	"ai-transcript-selection",
+	"interaction-menu",
+	"interaction-menu-light",
+	"interaction-palette-disabled",
+	"interaction-palette-empty",
+	"interaction-scale-125",
+	"interaction-hover",
 };
 
 const int VISUAL_STATE_COUNT      = (int)VISUAL_STATE_NAMES.len;
@@ -149,6 +157,8 @@ fn int visual_suite_exit_code()
 
 fn void visual_suite_prepare_config(config::Config* config, String root)
 {
+	input::clipboard_mock_set(true);
+	input::clipboard_reset();
 	config.reset();
 	skin::reset();
 	if (root.len > 0) config.load_project(root);
@@ -181,6 +191,8 @@ fn void visual_suite_prepare_config(config::Config* config, String root)
 
 fn void visual_suite_close(App* app)
 {
+	visual_suite_reset_input();
+	visual_suite_apply_ui_scale(app, 1.0f);
 	ai_inline_reset(app);
 	if (app.ai && app.ai.enabled())
 	{
@@ -235,6 +247,7 @@ fn void visual_suite_close(App* app)
 	app.project.card_layout = project::CardLayout.DECK;
 	topbar::set_position(topbar::TopBarPosition.TOP);
 	*app.ui_mode = UiMode.MOVE;
+	ui::interaction_reset();
 }
 
 fn void visual_suite_fail(App* app, String message)

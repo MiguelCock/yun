@@ -20,6 +20,7 @@ fn void test_visual_snapshot_json_escapes_and_fields()
 		}
 		if (!visual_snapshot_check_basic_fields(parsed)) return;
 		if (!visual_snapshot_check_focus_and_overlays(parsed)) return;
+		if (!visual_snapshot_check_interaction_fields(parsed)) return;
 		if (!visual_snapshot_check_ai_panel(parsed)) return;
 		Object*? ai_ghost_opt = parsed.get("ai_ghost");
 		if (catch err = ai_ghost_opt)

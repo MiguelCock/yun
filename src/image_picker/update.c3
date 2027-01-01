@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import std::math::geometry;
 import yun::image;
+import yun::input;
 import yun::ui;
 
 fn Rect ImagePicker.panel_rect(&self)
@@ -104,12 +105,12 @@ fn PickerAction ImagePicker.update(&self)
 	}
 	double now      = rl::get_time();
 	Rect panel      = self.panel_rect();
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	int top         = (int)panel.y + ui::px(HEADER_HEIGHT) + ui::px(8);
 	int bottom      = (int)(panel.y + panel.height) - ui::px(FOOTER_HEIGHT);
 	int row_h       = ui::px(ROW_HEIGHT);
 	float rows_w    = list_width(panel);
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		self.consumed = true;
 		if (mouse[0] < panel.x || mouse[0] >= panel.x + panel.width || mouse[1] < panel.y
@@ -207,7 +208,7 @@ fn PickerAction ImagePicker.update(&self)
 		self.consumed = true;
 		self.move_selection((int)self.entries.len());
 	}
-	float wheel = rl::get_mouse_wheel_move();
+	float wheel = input::mouse_wheel_move();
 	if (wheel > 0.0f)
 	{
 		self.consumed = true;

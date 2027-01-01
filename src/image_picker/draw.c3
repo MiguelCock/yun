@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import std::math::geometry;
 import yun::icons;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -133,8 +134,8 @@ fn void ImagePicker.draw(&self)
 			theme::current().panel_dim
 		);
 	}
-	RLVector2 mouse =  rl::get_mouse_position();
-	bool mouse_down =  rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse =  input::mouse_position();
+	bool mouse_down =  input::mouse_button_down(rl::RLMouseButton.LEFT);
 	bool mouse_in   =  mouse[0] >= panel.x && mouse[0] < panel.x + rows_w + (float)ui::px(
 		10
 	) && mouse[1] >= (float)top && mouse[1] < (float)((int)(panel.y + panel.height) - ui::px(FOOTER_HEIGHT));
