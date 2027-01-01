@@ -9,26 +9,8 @@ import yun::ui;
 fn void ai_panel_prompt_word_left(ai::AiPanel* panel)
 {
 	if (panel.caret == 0) return;
-	usz pos = panel.caret;
-	while (pos > 0)
-	{
-		char c = panel.prompt[pos - 1];
-		if (c != ' ' && c != '\t' && c != '\n') break;
-		pos--;
-	}
-	while (pos > 0)
-	{
-		char c = panel.prompt[pos - 1];
-		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')
-		{
-			pos--;
-		}
-		else
-		{
-			break;
-		}
-	}
-	if (pos == panel.caret) pos = panel.caret > 0 ? panel.caret - 1 : 0;
+	usz pos = ui::text_word_left(panel.prompt, panel.caret);
+	if (pos == panel.caret) pos = ui::text_utf8_prev(panel.prompt, panel.caret);
 	panel.prompt_caret_to(pos, false);
 }
 
@@ -36,75 +18,55 @@ fn void ai_panel_prompt_word_right(ai::AiPanel* panel)
 {
 	usz len = panel.prompt.len;
 	if (panel.caret >= len) return;
-	usz pos = panel.caret;
-	while (pos < len)
-	{
-		char c = panel.prompt[pos];
-		if (c == ' ' || c == '\t' || c == '\n') break;
-		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')
-		{
-			pos++;
-		}
-		else
-		{
-			break;
-		}
-	}
-	while (pos < len)
-	{
-		char c = panel.prompt[pos];
-		if (c != ' ' && c != '\t' && c != '\n') break;
-		pos++;
-	}
-	if (pos == panel.caret) pos = panel.caret < len ? panel.caret + 1 : len;
+	usz pos = ui::text_word_right(panel.prompt, panel.caret);
+	if (pos == panel.caret) pos = ui::text_utf8_next(panel.prompt, panel.caret);
 	panel.prompt_caret_to(pos, false);
+}
+
+fn usz ai_panel_prompt_column_offset(String text, usz start, usz end, usz column)
+{
+	usz pos = start;
+	usz col = 0;
+	while (pos < end && col < column)
+	{
+		pos = ui::text_utf8_next(text, pos);
+		col++;
+	}
+	return pos > end ? end : pos;
 }
 
 fn bool ai_panel_prompt_move_vertical(ai::AiPanel* panel, bool down, bool select)
 {
 	String text    = panel.prompt;
 	usz caret      = panel.caret;
-	usz line_start = caret;
-	while (line_start > 0 && text[line_start - 1] != '\n') line_start--;
-	usz column = caret - line_start;
+	usz line_start = ui::text_line_start(text, caret);
+	usz column     = ui::text_utf8_count(text[line_start:caret - line_start]);
 	if (!down)
 	{
 		if (line_start == 0) return false;
 		usz prev_end   = line_start - 1;
-		usz prev_start = prev_end;
-		while (prev_start > 0 && text[prev_start - 1] != '\n') prev_start--;
-		usz prev_len = prev_end - prev_start;
-		usz target   = prev_start + math::min(column, prev_len);
+		usz prev_start = ui::text_line_start(text, prev_end);
+		usz target     = ai_panel_prompt_column_offset(text, prev_start, prev_end, column);
 		panel.prompt_caret_to(target, select);
 		return true;
 	}
-	usz line_end = caret;
-	while (line_end < text.len && text[line_end] != '\n') line_end++;
+	usz line_end = ui::text_line_end(text, caret);
 	if (line_end >= text.len) return false;
 	usz next_start = line_end + 1;
-	usz next_end   = next_start;
-	while (next_end < text.len && text[next_end] != '\n') next_end++;
-	usz target = next_start + math::min(column, next_end - next_start);
+	usz next_end   = ui::text_line_end(text, next_start);
+	usz target     = ai_panel_prompt_column_offset(text, next_start, next_end, column);
 	panel.prompt_caret_to(target, select);
 	return true;
 }
 
 fn bool ai_panel_prompt_on_first_line(ai::AiPanel* panel)
 {
-	for (usz i = 0; i < panel.caret && i < panel.prompt.len; i++)
-	{
-		if (panel.prompt[i] == '\n') return false;
-	}
-	return true;
+	return ui::text_line_start(panel.prompt, panel.caret) == 0;
 }
 
 fn bool ai_panel_prompt_on_last_line(ai::AiPanel* panel)
 {
-	for (usz i = panel.caret; i < panel.prompt.len; i++)
-	{
-		if (panel.prompt[i] == '\n') return false;
-	}
-	return true;
+	return ui::text_line_end(panel.prompt, panel.caret) >= panel.prompt.len;
 }
 
 fn bool ai_panel_handle_rename_key(App* app, double now)
@@ -200,7 +162,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	bool enabled       = app.ai && app.ai.enabled();
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
-		if (panel.transcript_has_selection || panel.transcript_selecting)
+		if (panel.transcript_has_selection || panel.transcript_selecting || panel.transcript_text_focused)
 		{
 			panel.clear_transcript_selection();
 			ai_panel_drain_chars();
@@ -241,14 +203,21 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (ctrl && shift && input::key_pressed(rl::RLKeyboardKey.R))
 	{
+		panel.transcript_text_focused = false;
 		panel.toggle_activity_expanded(panel.active_session());
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (!enabled)
 	{
+		panel.transcript_text_focused = false;
 		ai_panel_drain_chars();
 		return false;
+	}
+	if (ai_panel_transcript_handle_keyboard(app))
+	{
+		ai_panel_drain_chars();
+		return true;
 	}
 	int slash_count = 0;
 	usz slash_start = 0;
@@ -265,6 +234,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	);
 	if (slash_open && !ctrl && input::key_pressed(rl::RLKeyboardKey.UP))
 	{
+		panel.transcript_text_focused = false;
 		panel.slash_selected--;
 		if (panel.slash_selected < 0) panel.slash_selected = slash_count - 1;
 		ai_panel_slash_sync_scroll(panel, slash_count);
@@ -273,6 +243,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (slash_open && !ctrl && input::key_pressed(rl::RLKeyboardKey.DOWN))
 	{
+		panel.transcript_text_focused = false;
 		panel.slash_selected++;
 		if (panel.slash_selected >= slash_count) panel.slash_selected = 0;
 		ai_panel_slash_sync_scroll(panel, slash_count);
@@ -281,30 +252,35 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (slash_open && (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER)))
 	{
+		panel.transcript_text_focused = false;
 		(void)ai_panel_slash_activate(app, false, now);
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (shift && !ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
+		panel.transcript_text_focused = false;
 		(void)ai_panel_cycle_mode(app, now);
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (slash_open && !ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
+		panel.transcript_text_focused = false;
 		(void)ai_panel_slash_activate(app, true, now);
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
+		panel.transcript_text_focused = false;
 		panel.cycle_session(shift ? -1 : 1);
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (ctrl && shift && input::key_pressed(rl::RLKeyboardKey.D) && panel.proposals.len() > 0)
 	{
+		panel.transcript_text_focused = false;
 		ai_panel_open_latest_proposal(panel);
 		ai_panel_drain_chars();
 		return true;
@@ -313,6 +289,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 		rl::RLKeyboardKey.ONE
 	) || input::key_pressed(rl::RLKeyboardKey.KP_1)) && panel.permissions.len() > 0)
 	{
+		panel.transcript_text_focused = false;
 		(void)panel.respond_selected_permission(app.ai, ai::AiPermissionChoice.ALLOW_ONCE, (long)(now * 1000.0));
 		ai_panel_drain_chars();
 		return true;
@@ -321,6 +298,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 		rl::RLKeyboardKey.TWO
 	) || input::key_pressed(rl::RLKeyboardKey.KP_2)) && panel.permissions.len() > 0)
 	{
+		panel.transcript_text_focused = false;
 		(void)panel.respond_selected_permission(app.ai, ai::AiPermissionChoice.ALLOW_SESSION, (long)(now * 1000.0));
 		ai_panel_drain_chars();
 		return true;
@@ -329,12 +307,14 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 		rl::RLKeyboardKey.THREE
 	) || input::key_pressed(rl::RLKeyboardKey.KP_3)) && panel.permissions.len() > 0)
 	{
+		panel.transcript_text_focused = false;
 		(void)panel.respond_selected_permission(app.ai, ai::AiPermissionChoice.DENY, (long)(now * 1000.0));
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.ENTER) || input::key_pressed(rl::RLKeyboardKey.KP_ENTER))
 	{
+		panel.transcript_text_focused = false;
 		if (shift)
 		{
 			panel.prompt_insert_text("\n");
@@ -348,12 +328,14 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
+		panel.transcript_text_focused = false;
 		ai_panel_paste_binding(app);
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (shift && input::key_pressed(rl::RLKeyboardKey.INSERT))
 	{
+		panel.transcript_text_focused = false;
 		ai_panel_paste_binding(app);
 		ai_panel_drain_chars();
 		return true;
@@ -373,6 +355,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.X))
 	{
+		panel.transcript_text_focused = false;
 		ai_panel_copy_prompt(app, true);
 		ai_panel_drain_chars();
 		return true;
@@ -390,12 +373,14 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.BACKSPACE) || input::key_pressed_repeat(rl::RLKeyboardKey.BACKSPACE))
 	{
+		panel.transcript_text_focused = false;
 		panel.prompt_backspace();
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.DELETE) || input::key_pressed_repeat(rl::RLKeyboardKey.DELETE))
 	{
+		panel.transcript_text_focused = false;
 		panel.prompt_delete();
 		ai_panel_drain_chars();
 		return true;
@@ -428,13 +413,13 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.HOME))
 	{
-		panel.prompt_move_home(shift);
+		panel.prompt_caret_to(ui::text_line_start(panel.prompt, panel.caret), shift);
 		ai_panel_drain_chars();
 		return true;
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.END))
 	{
-		panel.prompt_move_end(shift);
+		panel.prompt_caret_to(ui::text_line_end(panel.prompt, panel.caret), shift);
 		ai_panel_drain_chars();
 		return true;
 	}
@@ -462,6 +447,7 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
+		panel.transcript_text_focused = false;
 		panel.prompt_insert_text("\t");
 		ai_panel_drain_chars();
 		return true;
@@ -476,7 +462,11 @@ fn bool ai_panel_handle_prompt_key(App* app, double now)
 			inserted = true;
 			codepoint = input::char_pressed();
 		}
-		if (inserted) return true;
+		if (inserted)
+		{
+			panel.transcript_text_focused = false;
+			return true;
+		}
 	}
 	return false;
 }

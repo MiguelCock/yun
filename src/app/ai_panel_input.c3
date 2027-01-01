@@ -84,36 +84,20 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 			panel.prompt_drag = false;
 		}
 	}
-	bool selection_handled = false;
 	if (panel.transcript_selecting)
 	{
-		if (input::mouse_button_down(rl::RLMouseButton.LEFT))
+		ui::SelectableTextPointerResult sel = ai_panel_transcript_pointer_update(app, &layout, font, now);
+		if (sel.handled)
 		{
-			(void)ai_panel_transcript_selection_update(app, &layout, font, mouse);
-			handled = true;
-			selection_handled = true;
-		}
-		else
-		{
-			(void)ai_panel_transcript_selection_update(app, &layout, font, mouse);
-			bool had_selection = panel.transcript_selection_dragging || panel.transcript_has_selection;
-			panel.transcript_selecting = false;
-			panel.transcript_selection_dragging = false;
-			if (!had_selection)
+			if (sel.clicked && inside_panel)
 			{
-				panel.clear_transcript_selection();
-				if (inside_panel && !panel.show_diff)
-				{
-					(void)ai_panel_toggle_entry_at(app, &layout, font, mouse);
-				}
+				(void)ai_panel_toggle_entry_at(app, &layout, font, mouse);
 			}
-			handled = true;
-			selection_handled = true;
+			return true;
 		}
 	}
 	if (!inside_panel)
 	{
-		if (selection_handled) return true;
 		if (panel.context_menu_open && (input::mouse_button_pressed(
 			rl::RLMouseButton.LEFT
 		) || input::mouse_button_pressed(rl::RLMouseButton.RIGHT)))
@@ -133,6 +117,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		}
 		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT) && panel.focused)
 		{
+			panel.transcript_text_focused = false;
 			panel.leave_focus();
 			return false;
 		}
@@ -170,6 +155,31 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return true;
 	}
 	if (ai_panel_handle_slash_mouse(app, &layout, mouse, now)) return true;
+	if (input::mouse_button_pressed(
+		rl::RLMouseButton.LEFT
+	) && !panel.show_diff && ui::pointer_in(ai_panel_transcript_inner(&layout), mouse))
+	{
+		int slash_count = 0;
+		usz slash_start = 0;
+		usz slash_end   = 0;
+		if (ai_panel_slash_visible(
+			app,
+			panel,
+			panel.active_session(),
+			panel.prompt,
+			panel.caret,
+			&slash_count,
+			&slash_start,
+			&slash_end
+		))
+		{
+			panel.slash_dismissed = true;
+			panel.slash_dismissed_start = slash_start;
+			panel.slash_selected = 0;
+			panel.slash_scroll = 0;
+			return true;
+		}
+	}
 	float wheel = input::mouse_wheel_move();
 	if (wheel != 0.0f)
 	{
@@ -185,6 +195,7 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		handled = true;
 	}
 	if (!input::mouse_button_pressed(rl::RLMouseButton.LEFT)) return handled;
+	panel.transcript_text_focused = false;
 	ai::AiPanelSession* session = panel.active_session();
 	if (ui::pointer_in(layout.close_button, mouse))
 	{
@@ -328,7 +339,18 @@ fn bool ai_panel_handle_mouse(App* app, double now)
 		return true;
 	}
 	if (!enabled) return true;
-	if (!panel.show_diff && ai_panel_transcript_selection_start(app, &layout, font, mouse)) return true;
+	if (!panel.show_diff)
+	{
+		ui::SelectableTextPointerResult sel = ai_panel_transcript_pointer_update(app, &layout, font, now);
+		if (sel.handled)
+		{
+			if (sel.clicked && inside_panel)
+			{
+				(void)ai_panel_toggle_entry_at(app, &layout, font, mouse);
+			}
+			return true;
+		}
+	}
 	if (!panel.show_diff && ai_panel_toggle_entry_at(app, &layout, font, mouse)) return true;
 	if (ui::pointer_in(layout.send_button, mouse))
 	{

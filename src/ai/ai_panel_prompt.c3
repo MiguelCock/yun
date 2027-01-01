@@ -223,22 +223,6 @@ fn void AiPanel.prompt_move_right(&self, bool select)
 	}
 }
 
-fn void AiPanel.prompt_move_home(&self, bool select)
-{
-	usz line_start = self.caret;
-	while (line_start > 0 && self.prompt[line_start - 1] != '\n') line_start--;
-	self.caret = line_start;
-	if (!select) self.anchor = line_start;
-}
-
-fn void AiPanel.prompt_move_end(&self, bool select)
-{
-	usz line_end = self.caret;
-	while (line_end < self.prompt.len && self.prompt[line_end] != '\n') line_end++;
-	self.caret = line_end;
-	if (!select) self.anchor = line_end;
-}
-
 fn void AiPanel.prompt_caret_to(&self, usz offset, bool select)
 {
 	offset = ai_utf8_align(self.prompt, offset);

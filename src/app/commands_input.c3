@@ -78,26 +78,29 @@ fn int keypad_zoom_command()
 fn void open_context_menu(App* app, context::ContextTarget target, int card, int folder, RLVector2 world, int offset)
 {
 	project::Project* project = app.project;
+	bool card_preview         = card >= 0 && card < (int)project.cards.len() && project.cards[card].preview;
 	app.context_card = card;
 	app.context_parent = folder;
 	app.context_target = target;
 	app.context_world = world;
-	app.context_offset = offset;
+	app.context_offset = card_preview ? -1 : offset;
 
 	bool card_open     = card >= 0 && project.cards[card].open;
 	bool card_missing  = card >= 0 && project.cards[card].missing;
-	bool editing       = offset >= 0 && card_open && card >= 0 && card == project.focused;
+	bool editing       = card_open && card >= 0 && card == project.focused && (offset >= 0 || card_preview);
 	bool has_selection = editing && project.has_selection();
+	bool can_define    = !card_preview && offset >= 0 && card_open && card >= 0 && card == project.focused;
 	app.context_item_count = context::build(
 		target,
 		card_open,
 		card_missing,
 		*app.project_open,
-		offset >= 0,
+		can_define,
 		editing,
 		has_selection,
 		project.focus_card >= 0,
-		app.context_items[0:context::CONTEXT_MAX_ITEMS]
+		app.context_items[0:context::CONTEXT_MAX_ITEMS],
+		card_preview
 	);
 	if (target == context::ContextTarget.CARD && card >= 0 && card < (int)project.cards.len())
 	{
@@ -180,8 +183,10 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 		target = context::ContextTarget.CLUSTER;
 	}
 
-	int offset = -1;
-	if (card >= 0 && project.cards[card].open && project.cards[card].buffer)
+	bool preview_card =  card >= 0 && card < (int)project.cards.len() && project.cards[card].open
+		&& project.cards[card].preview;
+	int offset        = -1;
+	if (!preview_card && card >= 0 && project.cards[card].open && project.cards[card].buffer)
 	{
 		FileCard* cc = &project.cards[card];
 		editor::fold_sync_card(cc, project.allocator);
@@ -202,7 +207,15 @@ fn void handle_right_click(App* app, project::Project* project, EditorMetrics me
 			);
 		}
 	}
-	if (offset >= 0 && card >= 0)
+	if (preview_card)
+	{
+		int index    = project.focus_preserve_source_selection(card);
+		FileCard* cc = &project.cards[index];
+		editor::ensure_buffer(cc, project.allocator);
+		*app.ui_mode = UiMode.EDIT;
+		*app.edit_grace_frames = 2;
+	}
+	else if (offset >= 0 && card >= 0)
 	{
 		int index    = project.focus(card);
 		FileCard* cc = &project.cards[index];

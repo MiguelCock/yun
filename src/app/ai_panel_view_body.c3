@@ -140,6 +140,8 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 	AiRichBuilder builder;
 	ai_rich_init(&builder, tmem, t, inner.width, base_size, char_w);
 	if (session != null) ai_panel_build_rich_transcript(&builder, app, session);
+	ui::SelectableTextLayout text_layout;
+	ai_panel_transcript_layout_build(&text_layout, &builder);
 	ai_panel_transcript_sync_selection(panel, &builder);
 	if (builder.lines.len() == 0)
 	{
@@ -180,6 +182,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 			}
 			ai_panel_draw_empty_state(font, body, title, hint, t.panel_dim, t.panel_disabled);
 		}
+		ui::selectable_text_layout_destroy(&text_layout);
 		ai_rich_free(&builder);
 		return;
 	}
@@ -193,16 +196,15 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 	if (panel.transcript_pinned) panel.transcript_scroll = max_scroll;
 	if (panel.transcript_scroll < 0.0f) panel.transcript_scroll = 0.0f;
 	if (panel.transcript_scroll > max_scroll) panel.transcript_scroll = max_scroll;
+	ui::SelectableTextState sel_state = ai_panel_transcript_state_from_panel(panel);
+	String plain_text                 = ui::selectable_text_layout_text(&text_layout);
 	rl::begin_scissor_mode((int)inner.x, (int)inner.y, (int)inner.width, (int)inner.height);
-	float y = inner.y - panel.transcript_scroll;
-	for (sz i = 0; i < builder.lines.len(); i++)
+	for (sz i = 0; i < builder.lines.len() && i < text_layout.lines.len(); i++)
 	{
-		AiRichLine line = builder.lines.get(i);
-		if (y + line.height <= inner.y)
-		{
-			y += line.height;
-			continue;
-		}
+		AiRichLine line                  = builder.lines.get(i);
+		ui::SelectableTextLine text_line = text_layout.lines.get(i);
+		float y                          = inner.y - panel.transcript_scroll + text_line.y;
+		if (y + line.height <= inner.y) continue;
 		if (y >= inner.y + inner.height) break;
 		if (line.rule)
 		{
@@ -215,7 +217,6 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 				},
 				t.panel_border
 			);
-			y += line.height;
 			continue;
 		}
 		if (line.has_bg)
@@ -251,68 +252,66 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 				line.bullet_color
 			);
 		}
-		float cx            = inner.x + line.x_offset;
-		usz line_byte_start = 0;
-		for (usz si = 0; si < line.span_count; si++)
+		for (usz si = 0; si < text_line.segment_count; si++)
 		{
-			usz index = line.first_span + si;
-			if (index >= (usz)builder.spans.len()) break;
-			AiRichSpan sp   = builder.spans.get((sz)index);
-			float char_w_sp = builder.base_char_w * sp.size / builder.base_size;
-			float span_w    = sp.bold
-				? ui::measure_text_bold(font, sp.text, sp.size)
-				: ui::measure_text(font, sp.text, sp.size);
-			if (span_w <= 0.0f) span_w = (float)ai_rich_columns(sp.text) * char_w_sp;
-			if (sp.has_bg)
-			{
-				rl::draw_rectangle_rec(
-					{
-						.x = cx - ai_panel_pxf(1.0f),
-						.y = y + ai_panel_pxf(1.0f),
-						.width = span_w + ai_panel_pxf(2.0f),
-						.height = math::max(0.0f, line.height - ai_panel_pxf(2.0f)),
-					},
-					ai_panel_alpha_color(sp.bg)
-				);
-			}
-			ai_panel_transcript_draw_span_selection(
-				panel,
-				i,
-				line_byte_start,
-				&sp,
-				cx,
-				y,
-				line.height,
-				font,
-				selection_color
+			usz index = text_line.first_segment + si;
+			if (index >= (usz)text_layout.segments.len()) break;
+			ui::SelectableTextSegment seg = text_layout.segments.get((sz)index);
+			if (!seg.style.has_bg) continue;
+			rl::draw_rectangle_rec(
+				{
+					.x = inner.x + seg.x - ai_panel_pxf(1.0f),
+					.y = y + ai_panel_pxf(1.0f),
+					.width = seg.width + ai_panel_pxf(2.0f),
+					.height = math::max(0.0f, line.height - ai_panel_pxf(2.0f)),
+				},
+				ai_panel_alpha_color(seg.style.bg)
 			);
-			float pad_y = (line.height - sp.size) * 0.5f;
+		}
+		Rect sel_rect;
+		if (ui::selectable_text_line_selection_rect(
+			&text_layout,
+			sel_state.selection,
+			i,
+			inner,
+			panel.transcript_scroll,
+			inner,
+			&sel_rect
+		))
+		{
+			rl::draw_rectangle_rec(sel_rect, selection_color);
+		}
+		for (usz si = 0; si < text_line.segment_count; si++)
+		{
+			usz index = text_line.first_segment + si;
+			if (index >= (usz)text_layout.segments.len()) break;
+			ui::SelectableTextSegment seg = text_layout.segments.get((sz)index);
+			float cx                      = inner.x + seg.x;
+			float pad_y                   = (line.height - seg.style.size) * 0.5f;
 			if (pad_y < 0.0f) pad_y = 0.0f;
-			float ty = y + pad_y;
-			if (sp.bold)
+			float ty    = y + pad_y;
+			String text = plain_text[seg.start:seg.len];
+			if (seg.style.bold)
 			{
-				ui::text_draw_bold(font, sp.text, cx, ty, sp.size, sp.fg);
+				ui::text_draw_bold(font, text, cx, ty, seg.style.size, seg.style.fg);
 			}
 			else
 			{
-				ui::text_draw(font, sp.text, cx, ty, sp.size, sp.fg);
+				ui::text_draw(font, text, cx, ty, seg.style.size, seg.style.fg);
 			}
-			if (sp.underline)
+			if (seg.style.underline)
 			{
 				rl::draw_rectangle_rec(
 					{
 						.x = cx,
-						.y = ty + sp.size + ai_panel_pxf(1.0f),
-						.width = span_w,
+						.y = ty + seg.style.size + ai_panel_pxf(1.0f),
+						.width = seg.width,
 						.height = ai_panel_pxf(1.0f),
 					},
-					sp.fg
+					seg.style.fg
 				);
 			}
-			cx += span_w;
-			line_byte_start += sp.text.len;
 		}
-		y += line.height;
 	}
 	rl::end_scissor_mode();
 	Rect track = {
@@ -322,5 +321,6 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 		.height = inner.height,
 	};
 	ui::draw_scrollbar(track, total_h, view_h, panel.transcript_scroll, false, t.panel_dim, t.panel_text, t.panel_text);
+	ui::selectable_text_layout_destroy(&text_layout);
 	ai_rich_free(&builder);
 }

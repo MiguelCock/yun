@@ -105,3 +105,33 @@ fn void test_editor_items_and_focus_exit()
 	assert(items[18].action == ContextAction.EXIT_FOCUS);
 	assert(command_for(ContextAction.EXIT_FOCUS) == (int)commands::CommandId.TOGGLE_FOCUS_MODE);
 }
+
+fn void test_preview_read_only_editor_items()
+{
+	ContextItem[CONTEXT_MAX_ITEMS] items;
+	usz count = build(
+		ContextTarget.CARD,
+		true,
+		false,
+		true,
+		false,
+		true,
+		true,
+		false,
+		items[0:CONTEXT_MAX_ITEMS],
+		true
+	);
+	assert(count == 18);
+	assert(items[9].action == ContextAction.UNDO && !items[9].enabled);
+	assert(items[10].action == ContextAction.REDO && !items[10].enabled);
+	assert(items[11].action == ContextAction.CUT && !items[11].enabled);
+	assert(items[12].action == ContextAction.COPY && items[12].enabled);
+	assert(items[13].action == ContextAction.PASTE && !items[13].enabled);
+	assert(items[14].action == ContextAction.SELECT_ALL && items[14].enabled);
+	assert(items[15].action == ContextAction.FIND && items[15].enabled);
+	assert(items[16].action == ContextAction.REPLACE && items[16].enabled);
+	assert(items[17].action == ContextAction.SAVE && items[17].enabled);
+	assert(items[6].action == ContextAction.GO_TO_DEFINITION && !items[6].enabled);
+	assert(items[7].action == ContextAction.REFERENCES && !items[7].enabled);
+	assert(items[8].action == ContextAction.CODE_ACTIONS && !items[8].enabled);
+}
