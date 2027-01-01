@@ -79,7 +79,7 @@ fn void test_render_text_draw_null_records_command_and_glyphs()
 	render_draw_list_begin(&list, 0, 0);
 	assert(render_draw_text(&list, 12345, 16, "A", 0.0f, 0.0f, color, &error) == false);
 	assert(error.kind == RenderErrorKind.INVALID_HANDLE);
-	assert(render_draw_text(&list, font, 0, "A", 0.0f, 0.0f, color, &error) == false);
+	assert(render_draw_text(&list, font, -1, "A", 0.0f, 0.0f, color, &error) == false);
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	assert(render_draw_text(&list, font, 16, "A", 0.0f, 0.0f, color, &error));
 	assert(render_draw_text_ex(
@@ -257,9 +257,10 @@ fn void test_render_text_draw_missing_glyph_newlines_and_combining()
 	render_draw_list_begin(&list, 0, 0);
 	assert(render_draw_text(&list, font, 16, "A\n中B", 5.0f, 7.0f, white, &error));
 	assert(render_draw_text(&list, font, 16, "e\u0301", 5.0f, 7.0f, white, &error));
+	assert(render_draw_text(&list, font, 16, "e\u0301x", 5.0f, 7.0f, white, &error));
 	render_draw_list_end(&list);
 
-	assert(list.commands.len() == 2);
+	assert(list.commands.len() == 3);
 	RenderDrawCommand multiline = list.commands.get(0);
 	assert(multiline.kind == RenderDrawCommandKind.TEXT);
 	assert(multiline.text_count == 3);
@@ -286,5 +287,86 @@ fn void test_render_text_draw_missing_glyph_newlines_and_combining()
 	float combining_width;
 	assert(render_font_measure(font, 16, "e\u0301", &combining_width, &measured_height, &error));
 	assert(math::abs(combining_command.rect.width - combining_width) < 0.001f);
+
+	RenderDrawCommand following_command = list.commands.get(2);
+	assert(following_command.kind == RenderDrawCommandKind.TEXT && following_command.text_count == 3);
+	float following_width;
+	assert(render_font_measure(font, 16, "e\u0301x", &following_width, &measured_height, &error));
+	assert(math::abs(following_command.rect.width - following_width) < 0.001f);
+	RenderTextGlyph e_glyph    = list.text_glyphs.get((sz)following_command.text_start);
+	RenderTextGlyph mark_glyph = list.text_glyphs.get((sz)(following_command.text_start + 1));
+	RenderTextGlyph x_glyph    = list.text_glyphs.get((sz)(following_command.text_start + 2));
+	assert(e_glyph.codepoint == 'e' && mark_glyph.codepoint == 0x301 && x_glyph.codepoint == 'x');
+	RenderGlyph e_metrics;
+	RenderGlyph mark_metrics;
+	RenderGlyph x_metrics;
+	assert(render_font_glyph_ex(font, 16, 'e', &e_metrics, &error));
+	assert(render_font_glyph_ex(font, 16, 0x301, &mark_metrics, &error));
+	assert(render_font_glyph_ex(font, 16, 'x', &x_metrics, &error));
+	float e_contribution    = e_metrics.advance > 0.0f
+		? e_metrics.advance
+		: e_metrics.bearing_x + (float)e_metrics.width;
+	float mark_contribution = mark_metrics.advance > 0.0f
+		? mark_metrics.advance
+		: mark_metrics.bearing_x + (float)mark_metrics.width;
+	assert(mark_metrics.advance <= 0.0f && mark_contribution < 0.0f);
+	float expected_mark_x = 5.0f + e_contribution + mark_metrics.bearing_x;
+	float expected_x_x    = 5.0f + e_contribution + mark_contribution + x_metrics.bearing_x;
+	assert(math::abs(mark_glyph.corners[0][0] - expected_mark_x) < 0.01f);
+	assert(math::abs(x_glyph.corners[0][0] - expected_x_x) < 0.01f);
+	assert(math::abs(x_glyph.corners[0][0] - 5.0f - e_contribution - mark_contribution - x_metrics.bearing_x) < 0.01f);
+	assert(math::abs(following_command.rect.width - (e_contribution + mark_contribution + x_metrics.advance)) < 0.01f);
+	assert(render_font_destroy(font));
+}
+
+fn void test_render_text_draw_empty_validation_and_zero_scale_semantics()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	assert(text_draw_init(&error));
+	RenderFont font = render_font_load({ .atlas_page_size = 128, .max_pages = 2, .max_glyphs = 128 }, &error);
+	assert(font != 0);
+	RenderDrawList list;
+	render_draw_list_init(&list, mem);
+	defer render_draw_list_destroy(&list);
+	RenderColor white = { 255, 255, 255, 255 };
+
+	render_draw_list_begin(&list, 0, 0);
+	assert(!render_draw_text(&list, 12345, 16, "", 0.0f, 0.0f, white, &error));
+	assert(error.kind == RenderErrorKind.INVALID_HANDLE);
+	assert(!render_draw_text(&list, font, RENDER_TEXT_MAX_PIXEL_SIZE + 1, "", 0.0f, 0.0f, white, &error));
+	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+	RenderTextDraw empty_draw = {
+		.font = font,
+		.pixel_size = 16,
+		.text = "",
+		.position = { 0.0f, 0.0f },
+		.scale = -1.0f,
+		.color = white,
+	};
+	assert(!render_draw_list_text_ex(&list, empty_draw, &error));
+	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+	empty_draw.scale = 0.0f;
+	assert(render_draw_list_text_ex(&list, empty_draw, &error));
+	assert(list.commands.len() == 0 && list.text_glyphs.len() == 0);
+	RenderTextDraw draw_zero = {
+		.font = font,
+		.pixel_size = 16,
+		.text = "A",
+		.position = { 0.0f, 0.0f },
+		.scale = 0.0f,
+		.color = white,
+	};
+	RenderTextDraw draw_one = draw_zero;
+	draw_one.scale = 1.0f;
+	assert(render_draw_list_text_ex(&list, draw_zero, &error));
+	assert(render_draw_list_text_ex(&list, draw_one, &error));
+	render_draw_list_end(&list);
+	assert(list.commands.len() == 2);
+	assert(list.commands.get(0).text_scale == 1.0f);
+	assert(list.commands.get(1).text_scale == 1.0f);
+	assert(list.commands.get(0).rect.width == list.commands.get(1).rect.width);
+	assert(list.commands.get(0).rect.height == list.commands.get(1).rect.height);
 	assert(render_font_destroy(font));
 }

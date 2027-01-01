@@ -24,23 +24,24 @@ fn bool render_font_metrics(RenderFont font, int pixel_size, RenderFontMetrics* 
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font metrics output is required");
 		return false;
 	}
+	pixel_size = render_font_resolve_pixel_size(slot, pixel_size);
 	if (pixel_size <= 0 || pixel_size > RENDER_TEXT_MAX_PIXEL_SIZE)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font pixel size is out of range");
 		return false;
 	}
-	float units  = slot.face.units_per_em > 0.0f ? slot.face.units_per_em : 1000.0f;
-	float scale  = (float)pixel_size / units;
+	float span = slot.face.ascender - slot.face.descender;
+	if (span <= 0.0f) span = slot.face.units_per_em > 0.0f ? slot.face.units_per_em : 1000.0f;
+	float scale  = (float)pixel_size / span;
 	float ascent = slot.face.ascender * scale;
-	if (ascent <= 0.0f) ascent = (float)pixel_size;
+	if (ascent < 0.0f) ascent = 0.0f;
+	if (ascent > (float)pixel_size) ascent = (float)pixel_size;
 	float descent = -slot.face.descender * scale;
 	if (descent < 0.0f) descent = 0.0f;
-	float line_height = (slot.face.ascender - slot.face.descender + slot.face.line_gap) * scale;
-	if (line_height <= 0.0f) line_height = (float)pixel_size;
 	*out = {
 		.ascent = ascent,
 		.descent = descent,
-		.line_height = line_height,
+		.line_height = (float)pixel_size + (float)RENDER_TEXT_LINE_SPACING,
 		.glyph_height = (float)pixel_size,
 	};
 	return true;
@@ -101,5 +102,23 @@ fn bool render_font_get_diagnostics(RenderFont font, RenderFontDiagnostics* out)
 	out.max_pages = slot.max_pages;
 	out.page_size = slot.atlas_page_size;
 	out.cached_glyphs = (int)slot.glyphs.len();
+	out.atlas_bytes = (ulong)render_font_slot_atlas_bytes(slot);
 	return true;
+}
+
+fn bool render_text_set_atlas_budget(usz bytes, RenderError* error)
+{
+	render_error_clear(error);
+	g_render_text_atlas_budget = bytes == 0 ? RENDER_TEXT_ATLAS_BUDGET_BYTES : bytes;
+	return true;
+}
+
+fn usz render_text_atlas_budget_bytes()
+{
+	return g_render_text_atlas_budget;
+}
+
+fn usz render_text_atlas_used_bytes()
+{
+	return g_render_text_atlas_used;
 }

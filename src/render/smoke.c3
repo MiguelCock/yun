@@ -85,7 +85,7 @@ fn int render_smoke_offscreen_main()
 	return 0;
 }
 
-fn void render_smoke_window_scene(RenderDrawList* list, int width, int height)
+fn void render_smoke_window_scene(RenderDrawList* list, RenderFont font, int width, int height)
 {
 	float w              = (float)width;
 	float h              = (float)height;
@@ -106,6 +106,7 @@ fn void render_smoke_window_scene(RenderDrawList* list, int width, int height)
 		3.0f,
 		{ 255, 255, 0, 255 }
 	);
+	render_draw_text(list, font, 16, "yun", w * 0.5f, h * 0.4f, { 255, 255, 255, 255 });
 	render_draw_list_end(list);
 }
 
@@ -177,6 +178,25 @@ fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
 		{ 255, 255, 0, 255 },
 		TOLERANCE
 	)) return false;
+	bool text_ink = false;
+	int text_x    = width / 2;
+	int text_y    = (int)((float)height * 0.4f);
+	for (int y = text_y; y < text_y + 20 && y < height && !text_ink; y++)
+	{
+		for (int x = text_x; x < text_x + 48 && x < width; x++)
+		{
+			sz index = ((sz)y * (sz)width + (sz)x) * 4;
+			int r    = (int)pixels[index] & 0xFF;
+			int g    = (int)pixels[index + 1] & 0xFF;
+			int b    = (int)pixels[index + 2] & 0xFF;
+			if (r > 120 && g > 120 && b > 120)
+			{
+				text_ink = true;
+				break;
+			}
+		}
+	}
+	if (!text_ink) return false;
 	return true;
 }
 
@@ -191,10 +211,15 @@ fn bool render_smoke_verify_offscreen_scene(RenderError* error)
 	if (!render_init_kind(RenderBackendKind.VULKAN, error)) return false;
 	defer render_shutdown();
 	if (!render_configure_target(320, 240, error)) return false;
+	RenderFont font = render_font_load({ .atlas_page_size = 128, .max_pages = 1, .max_glyphs = 32 }, error);
+	if (font == 0) return false;
+	defer render_font_destroy(font);
+	RenderGlyph glyph;
+	if (!render_font_glyph_ex(font, 16, 'y', &glyph, error)) return false;
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
-	render_smoke_window_scene(&list, 320, 240);
+	render_smoke_window_scene(&list, font, 320, 240);
 	if (!render_begin_frame(
 		{ 10, 20, 30, 255 },
 		error
@@ -239,6 +264,19 @@ fn int render_smoke_windowed_main()
 		return 1;
 	}
 	defer render_shutdown();
+	RenderFont font = render_font_load({ .atlas_page_size = 128, .max_pages = 1, .max_glyphs = 32 }, &error);
+	if (font == 0)
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
+	defer render_font_destroy(font);
+	RenderGlyph glyph;
+	if (!render_font_glyph_ex(font, 16, 'y', &glyph, &error))
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
@@ -272,7 +310,7 @@ fn int render_smoke_windowed_main()
 			return 1;
 		}
 		RenderPresentationInfo current = render_presentation_info();
-		render_smoke_window_scene(&list, current.width, current.height);
+		render_smoke_window_scene(&list, font, current.width, current.height);
 		if (!render_begin_frame({ 10, 20, 30, 255 }, &error) || !render_submit_draw_list(&list, &error))
 		{
 			io::printfn("render smoke: error: %s", error.message);

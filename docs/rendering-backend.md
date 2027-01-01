@@ -696,35 +696,62 @@ when no Vulkan driver/device is available (including
 text draw commands without changing production UI draw paths:
 
 - `RenderFont` handles are generation/kind/backend-tagged (`RENDER_HANDLE_KIND_FONT`)
-  and limited to `RENDER_MAX_FONTS` slots. `render_font_load(RenderFontDesc,
+  and limited to `RENDER_MAX_FONTS` (16) slots. `render_font_load(RenderFontDesc,
   RenderError*)` loads either the bundled `assets/fonts/JetBrainsMono-Regular.ttf`
   (or Bold with `desc.bold`) or an explicit TTF/OTF path (relative paths also
-  check the executable directory). Validation covers missing/invalid font files,
-  `default_pixel_size` (`1..512`, default 16), atlas page size (`32..2048`,
-  default 512, capped by device max texture size), `max_pages` (`1..8`,
-  default 4), and `max_glyphs` (`1..8192`, default 2048); malformed/oversized
-  descriptors return structured `INVALID_ARGUMENT`/`LIMIT`/`UNSUPPORTED`
-  errors. Fonts are destroyed with `render_font_destroy` (double-destroy,
-  stale, foreign, and frame-active destroy return `false`); `render_shutdown`
-  releases all fonts and their atlas textures. Handle lookups reject invalid,
-  stale, cross-backend, and wrong-kind handles with `INVALID_HANDLE` (or
-  `NOT_INITIALIZED` before init).
-- `RenderFontMetrics` reports TTF `hhea` ascent/descent/line height scaled to
-  the requested exact pixel size (`glyph_height == pixel_size`).
-  `render_font_measure`/`render_font_measure_scaled` match the existing UI
-  raylib 6 `MeasureTextEx` metric contract (including zero-advance combining
-  glyph overhang `offsetX + bitmap width`, newline line spacing of 2 px, and
-  missing-glyph fallback width). Glyph queries are exact-pixel:
+  check the executable directory). Descriptor fields accept `0` as the default:
+  `default_pixel_size` (`0` -> 16, valid `1..512`),
+  `atlas_page_size` (`0` -> 512, valid `32..2048`, also capped by the device
+  maximum texture size), `max_pages` (`0` -> 4, valid `1..8`), and
+  `max_glyphs` (`0` -> 2048, valid `1..8192`). Malformed descriptors, missing
+  or invalid font files, and limit violations return structured
+  `INVALID_ARGUMENT`/`LIMIT` errors; loading before init or while a frame is
+  active returns `NOT_INITIALIZED`/`FRAME_ACTIVE`. Fonts are destroyed with
+  `render_font_destroy` (double-destroy, stale, foreign, and frame-active
+  destroy return `false`); `render_shutdown` releases all fonts and their atlas
+  textures and resets the atlas budget/accounting to defaults. Handle lookups
+  reject invalid, stale, cross-backend, and wrong-kind handles with
+  `INVALID_HANDLE` (or `NOT_INITIALIZED` before init).
+- `RenderFontMetrics` scales the TTF `hhea` ascender/descender by
+  `pixel_size / (ascender - descender)` (falling back to units-per-em when the
+  span is non-positive), so `ascent + descent == pixel_size`,
+  `glyph_height == pixel_size`, and `line_height == pixel_size +
+  RENDER_TEXT_LINE_SPACING` (2 px). For bundled JetBrains Mono at 16 px this is
+  ascent `12.363636`, descent `3.636364`, line height `18.0`. `pixel_size == 0`
+  resolves to the font's configured `default_pixel_size` in metrics, glyph
+  queries, measurement, and draw; negative sizes or sizes above
+  `RENDER_TEXT_MAX_PIXEL_SIZE` (512) return `INVALID_ARGUMENT`.
+- `render_font_measure` is the physical exact-pixel measurement API: it matches
+  raylib 6 `MeasureTextEx(font, text, physical_px, 0)` at the same integer pixel
+  size (including the non-positive-advance glyph fallback
+  `bearing_x + bitmap width` in pen advancement and newline stepping of
+  `physical_px + 2` px).
+  `render_font_measure_scaled(font, physical_px, scale, ...)` applies a uniform
+  scale to widths and uses the same `pixel_size * scale + 2` line step as draw;
+  the 2 px line spacing is fixed, not scaled. `scale == 0` normalizes to `1.0`
+  in both measurement and draw, and negative scale returns `INVALID_ARGUMENT`.
+  Empty text returns `0 x 0` from measurement and records no draw command, but
+  handles, pixel size, and scale are validated first. Logical UI parity at
+  100%/125%/150% DPI is a separate seam: call
+  `render_font_measure_scaled(font, round(logical_size * render_scale),
+  1.0f / render_scale, ...)` (the `test/render_text_helpers.c3` callback does
+  this) so logical widths match `ui::measure_text_ex`; raw physical widths match
+  raylib `MeasureTextEx` at the scaled physical pixel size instead.
+- Glyph queries are exact-pixel:
   `render_font_glyph`/`render_font_glyph_ex(font, pixel_size, codepoint, ...)`,
   `render_font_atlas`, `render_font_atlas_info`, and
-  `render_font_diagnostics` expose deterministic glyph metrics, atlas
-  pages/rects, and counters.
-- UTF-8 decoding is strict and deterministic (`render_utf8_next`): ASCII and
-  1/2/3/4-byte sequences, combining marks as separate codepoints, malformed
-  bytes/truncated/overlong/surrogate/out-of-range sequences produce U+FFFD
-  without reading past the slice. Missing glyphs keep `missing=true` and
-  fall back to `'?'` when available; whitespace glyphs have no atlas entry
-  (`atlas_page = -1`) and keep their advance/bitmap dimensions.
+  `render_font_get_diagnostics` expose deterministic glyph metrics, atlas
+  pages/rects, and counters (including `atlas_bytes` for the font's accounted
+  atlas memory). UTF-8 decoding is strict and deterministic
+  (`render_utf8_next`): ASCII and 1/2/3/4-byte sequences, combining marks as
+  separate codepoints, malformed bytes/truncated/overlong/surrogate/out-of-range
+  sequences produce U+FFFD without reading past the slice. Missing glyphs keep
+  the requested codepoint, set `missing = true`, and fall back to `'?'` metrics
+  and atlas rectangle when available (otherwise an empty valid glyph). Space
+  advances without an atlas bitmap (`atlas_page = -1`); a tab resolves through
+  the missing/fallback path when `'?'` is available (`missing = true`, fallback
+  atlas rect) and is skipped during draw along with space. Missing fallback for
+  normal glyphs is drawn.
 - Glyph rasterization is isolated in `text_raster.c3` (raylib
   `LoadFontData` on CPU, no GPU state) and produces coverage bitmaps copied
   into backend-neutral RGBA8 atlas pages (white RGB, alpha coverage). Atlas
@@ -733,58 +760,84 @@ text draw commands without changing production UI draw paths:
   their zero-initialized buffer on creation and partial glyph rectangles via
   `render_texture_upload`. Shelf packing uses 1 px padding; glyphs exceeding
   the usable page size return `LIMIT`. Page allocation is bounded by
-  `max_pages`; when full, the least-recently-used page is reset, its cached
-  glyph entries are invalidated, its texture handle is reused, and its
-  generation increments (diagnostics track allocations/evictions/reuses and
-  uploads). The glyph cache is bounded by `max_glyphs` with oldest-entry
-  ejection. Recorded glyph quads capture the page generation so an evicted
-  page is rejected explicitly at submit (`INVALID_HANDLE`). Glyph queries that
-  need a fresh atlas upload while a frame is active return `FRAME_ACTIVE`.
+  `max_pages` plus a global aggregate atlas memory budget
+  (`RENDER_TEXT_ATLAS_BUDGET_BYTES`, 128 MiB by default, shared across all
+  fonts; each page accounts both its CPU RGBA8 pixel buffer and GPU RGBA8
+  texture, i.e. `page_size * page_size * 4 * 2` bytes). `render_text_set_atlas_budget`
+  overrides the budget (`0` restores the default) and
+  `render_text_atlas_budget_bytes`/`render_text_atlas_used_bytes` expose it;
+  exceeding it returns `LIMIT` without allocating a page, evicting glyph cache
+  entries, or consuming upload/allocation/eviction counters.
+  When a font's pages are full, the least-recently-used page is atomically
+  reset: a temporary zero buffer uploads first, and only after success are CPU
+  pixel data, shelves, glyph count, generation (64-bit `ulong`), cache entries,
+  and upload/eviction/reuse diagnostics updated. Failed uploads leave the page,
+  cache, generation, and diagnostics intact. The glyph cache is bounded by
+  `max_glyphs` with oldest-entry ejection; `glyph_rasterized` increments only
+  after a successful cache entry is committed with `raster.present`.
+  Recorded glyph quads capture the page generation so an evicted page is
+  rejected explicitly at submit (`INVALID_HANDLE`). Glyph queries that need a
+  fresh atlas upload while a frame is active return `FRAME_ACTIVE` without
+  mutating page/cache state.
 - `RenderDrawCommandKind.TEXT` records text bounds/color/font/pixel
   size/scale/rotation; resolved glyph quads live in `RenderDrawList.text_glyphs`
   with atlas texture handle, source rect, transformed corners, and page
   generation. `render_draw_list_text_ex`/`render_draw_text`/`render_draw_text_ex`
   support translation, uniform scale, rotation, clip-stack intersection (glyph
   records fully outside the active clip are dropped and backends apply the
-  scissor), missing-glyph fallback, and newline layout. `render_submit_draw_list`
-  validates font/texture handles, glyph ranges, and page generations before
-  backend submission. The #676 seam is `RenderFont` measurement + `RenderTextDraw`
-  layout/draw over physical pixel sizes from `ui::physical_text_px` at
-  100%/125%/150% DPI scale; #691 does not edit `src/ui/selectable_text*` or
-  production panels, so the existing raylib bridge stays until a later UI
-  migration.
+  scissor), missing-glyph fallback, and newline layout. Zero-advance glyphs
+  advance the pen by the same `bearing_x + width` contribution used by
+  measure. `render_submit_draw_list` validates font/texture handles, glyph
+  ranges, and page generations before backend submission. The #676 seam is
+  `RenderFont` physical measurement plus `render_font_measure_scaled` logical
+  measurement and `RenderTextDraw` layout/draw over physical pixel sizes from
+  `ui::physical_text_px` at 100%/125%/150% DPI scale; #691 does not edit
+  `src/ui/selectable_text*` or production panels, so the existing raylib bridge
+  stays until a later UI migration.
 - `NULL_TEST` records TEXT commands and glyph quads deterministically (with
-  cumulative `text_commands`/`text_glyphs_submitted` counters and atlas
+  cumulative `text_commands`/`text_glyphs_submitted` counters, glyph-range
+  rebasing across multiple draw-list submissions in one frame, and atlas
   texture readback) and supports repeated deterministic runs; tests cover
-  glyph coverage/missing fallback, UTF-8 boundaries, measurement parity with
-  the UI/raylib metrics at 100/125/150%, atlas page bounds/eviction/reuse,
+  glyph coverage/missing fallback, UTF-8 boundaries, physical measurement
+  parity with raylib `MeasureTextEx` and logical scaled measurement parity with
+  UI metrics at 100/125/150% DPI, zero-advance combining pen advancement,
+  atlas page bounds/eviction/reuse/atomic reset failure, aggregate budget
+  accounting/release, default pixel size zero forms, empty/scale-0 validation,
   stale handles, clip/transform/scaling, and NULL determinism.
 - The raylib/OpenGL compatibility adapter maps recorded glyph quads through
   `DrawTexturePro` using existing resource-table `RLTexture2D` handles and
   applies clip/scale/rotation/color without changing production callers;
   `--render-smoke=opengl` verifies atlas readback and text render-target pixels,
-  and `test/render_text_opengl_test.c3` covers readback/clip/stale handles and
-  explicit display skips (plus no-window `UNSUPPORTED` diagnostics).
+  and `test/render_text_opengl_test.c3` covers readback/clip/color/scale/
+  rotation/missing-fallback pixels/stale handles and explicit display skips
+  (plus no-window `UNSUPPORTED` diagnostics).
 - The Vulkan adapter adds an alpha-blended text pipeline using checked-in
   offline SPIR-V (`RENDER_SPV_TEXT_FRAG`, shared texture vertex shader) and the
   existing texture descriptor layout/pool. Glyph quads are batched into
-  contiguous same-atlas-page ranges, clipped by per-range scissor, and sampled
-  through `render_vulkan_allocate_texture_descriptor`; the 64-descriptor-per-
-  frame limit applies. Atlas textures upload through the M2a resource path, and
-  text renders into both offscreen and resource targets with RGBA8 readback;
-  pixel tests verify solid/antialiased coverage, clear color, clip scissor,
-  rotation/scaling, missing-glyph fallback, multi-page atlases, stale handles,
-  and clean teardown/recreation. Vulkan tests skip explicitly with
-  `[SKIP]` when no driver/device is available (including
-  `VK_ICD_FILENAMES=/nonexistent`) and no Vulkan link dependency is added.
-  NULL_TEST, Vulkan (offscreen/windowed), and OpenGL-with-context advertise
-  `RENDER_CAPABILITY_INSTANCED_TEXT` as the text capability bit.
+  contiguous same-texture/scissor ranges (merging consecutive text commands and
+  adjacent textured-quad commands), clipped by per-range scissor, and sampled
+  through `render_vulkan_allocate_texture_descriptor`; pipeline availability is
+  checked per selected text/textured pipeline, and the 64-descriptor-per-frame
+  limit applies to the merged ranges (more than 64 same-page text calls batch
+  into one range, while alternating pages past 64 ranges return `LIMIT`). Atlas
+  textures upload through the M2a resource path, and text renders into both
+  offscreen and resource targets with RGBA8 readback; pixel tests verify
+  solid/antialiased coverage, clear color, clip scissor, rotation direction and
+  size, scaling dimensions, missing-glyph fallback, multi-page atlases, stale
+  handles, and clean teardown/recreation. The windowed Vulkan `--render-smoke=vulkan`
+  scene draws text (`"yun"`) and checks text-ink pixels in windowed readback (or
+  an offscreen fallback scene when window readback is unavailable); Vulkan
+  tests skip explicitly with `[SKIP]` when no driver/device is available
+  (including `VK_ICD_FILENAMES=/nonexistent`) and no Vulkan link dependency is
+  added. NULL_TEST, Vulkan (offscreen/windowed), and OpenGL-with-context
+  advertise `RENDER_CAPABILITY_INSTANCED_TEXT` as the text capability bit.
 
 Coverage lives in `test/render_text_font_test.c3`,
 `test/render_text_utf8_measure_test.c3`, `test/render_text_atlas_test.c3`,
-`test/render_text_draw_test.c3`, `test/render_text_null_test.c3`,
-`test/render_text_vulkan_test.c3`, `test/render_text_opengl_test.c3`, and the
-shared helper `test/render_text_helpers.c3`.
+`test/render_text_memory_test.c3`, `test/render_text_draw_test.c3`,
+`test/render_text_null_test.c3`, `test/render_text_vulkan_test.c3`,
+`test/render_text_vulkan_extra_test.c3`, `test/render_text_opengl_test.c3`, and
+the shared helper `test/render_text_helpers.c3`.
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
@@ -979,6 +1032,10 @@ bool       render_font_measure_scaled(RenderFont font, int pixel_size, float sca
 RenderTexture render_font_atlas(RenderFont font, int page);
 bool       render_font_atlas_info(RenderFont font, int page, RenderFontAtlasInfo* out,
 				  RenderError* error);
+bool       render_font_get_diagnostics(RenderFont font, RenderFontDiagnostics* out);
+bool       render_text_set_atlas_budget(usz bytes, RenderError* error);
+usz        render_text_atlas_budget_bytes();
+usz        render_text_atlas_used_bytes();
 bool       render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, RenderError* error);
 bool       render_draw_text(RenderDrawList* list, RenderFont font, int pixel_size, String text,
 			    float x, float y, RenderColor color, RenderError* error = null);

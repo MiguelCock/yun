@@ -59,7 +59,15 @@ fn void render_atlas_page_commit(RenderFontPage* page, int shelf_index, int x, i
 
 fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 {
-	int size = slot.atlas_page_size;
+	int size         = slot.atlas_page_size;
+	usz page_bytes   = render_font_page_bytes(size);
+	usz needed_bytes = page_bytes * 2;
+	if (g_render_text_atlas_used > g_render_text_atlas_budget
+		|| needed_bytes > g_render_text_atlas_budget - g_render_text_atlas_used)
+	{
+		render_error_set(error, RenderErrorKind.LIMIT, "font atlas memory budget exceeded");
+		return false;
+	}
 	RenderTexture texture = render_texture_create(
 		{
 			.width = size,
@@ -73,9 +81,8 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 		error
 	);
 	if (texture == 0) return false;
-	usz bytes     = (usz)size * (usz)size * 4;
-	char[] pixels = alloc::alloc_array(mem, char, (sz)bytes);
-	mem::set(pixels.ptr, 0, (sz)bytes);
+	char[] pixels = alloc::alloc_array(mem, char, (sz)page_bytes);
+	mem::set(pixels.ptr, 0, (sz)page_bytes);
 	RenderFontPage page = {
 		.texture = texture,
 		.size = size,
@@ -100,6 +107,7 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 		return false;
 	}
 	slot.pages.push(page);
+	g_render_text_atlas_used += needed_bytes;
 	slot.diagnostics.page_allocations++;
 	slot.diagnostics.texture_uploads++;
 	return true;
@@ -107,17 +115,21 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 
 fn bool render_font_page_reset(RenderFontSlot* slot, RenderFontPage* page, RenderError* error)
 {
-	usz bytes = (usz)page.size * (usz)page.size * 4;
-	mem::set(page.pixels.ptr, 0, (sz)bytes);
+	usz bytes    = render_font_page_bytes(page.size);
+	char[] zeros = alloc::alloc_array(mem, char, (sz)bytes);
+	mem::set(zeros.ptr, 0, (sz)bytes);
 	RenderTextureUpload upload = {
 		.x = 0,
 		.y = 0,
 		.width = page.size,
 		.height = page.size,
-		.pixels = page.pixels.ptr,
+		.pixels = zeros.ptr,
 		.row_stride = (usz)page.size * 4,
 	};
-	if (!render_texture_upload(page.texture, upload, error)) return false;
+	bool uploaded = render_texture_upload(page.texture, upload, error);
+	alloc::free(mem, zeros.ptr);
+	if (!uploaded) return false;
+	mem::set(page.pixels.ptr, 0, (sz)bytes);
 	page.shelves.clear();
 	page.glyph_count = 0;
 	page.generation++;
@@ -232,8 +244,8 @@ fn bool render_font_place_bitmap(
 		else
 		{
 			page_index = render_font_pick_lru_page(slot);
-			render_font_remove_page_entries(slot, page_index);
 			if (!render_font_page_reset(slot, slot.pages.get_ref(page_index), error)) return false;
+			render_font_remove_page_entries(slot, page_index);
 			slot.diagnostics.page_evictions++;
 			slot.diagnostics.page_reuses++;
 			if (!render_atlas_page_plan(
@@ -325,6 +337,7 @@ fn bool render_font_resolve_glyph(
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "glyph output is required");
 		return false;
 	}
+	pixel_size = render_font_resolve_pixel_size(slot, pixel_size);
 	*out = { .codepoint = codepoint, .pixel_size = pixel_size };
 	if (pixel_size <= 0 || pixel_size > RENDER_TEXT_MAX_PIXEL_SIZE)
 	{
@@ -372,10 +385,8 @@ fn bool render_font_resolve_glyph(
 		render_font_fill_glyph_from_entry(entry, codepoint, pixel_size, missing, out);
 		return true;
 	}
-	if ((int)slot.glyphs.len() >= slot.max_glyphs) render_font_evict_oldest_glyph(slot);
 	RenderRasterGlyph raster;
 	if (!render_raster_glyph(&slot.raster, pixel_size, resolved, &raster, error)) return false;
-	slot.diagnostics.glyph_rasterized++;
 	bool has_bitmap = raster.present && raster.width > 0 && raster.height > 0 && raster.coverage.ptr != null;
 	bool nonzero    = false;
 	if (has_bitmap)
@@ -426,7 +437,9 @@ fn bool render_font_resolve_glyph(
 	};
 	bool raster_present = raster.present;
 	render_raster_glyph_free(&raster);
+	if ((int)slot.glyphs.len() >= slot.max_glyphs) render_font_evict_oldest_glyph(slot);
 	slot.glyphs.push(entry);
+	if (raster_present) slot.diagnostics.glyph_rasterized++;
 	if (missing) slot.diagnostics.missing_glyphs++;
 	render_font_fill_glyph_from_entry(entry, codepoint, pixel_size, missing, out);
 	if (!raster_present && !missing) out.missing = true;

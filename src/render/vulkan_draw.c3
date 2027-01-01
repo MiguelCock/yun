@@ -165,6 +165,21 @@ fn bool render_vulkan_record_frame(
 		}
 		uint vertex_count = (uint)vertices.len() - first_vertex;
 		if (vertex_count == 0) continue;
+		if (range_texture != 0 && ranges.len() > 0)
+		{
+			sz last_index         = ranges.len() - 1;
+			VulkanDrawRange* last = ranges.get_ref(last_index);
+			if (!last.text && last.texture == range_texture && last.vertex_count > 0
+				&& last.first_vertex + last.vertex_count == first_vertex
+				&& render_vulkan_scissor_equal(
+				last.scissor,
+				scissor
+			))
+			{
+				last.vertex_count += vertex_count;
+				continue;
+			}
+		}
 		ranges.push(
 			{
 				.first_vertex = first_vertex,
@@ -178,9 +193,14 @@ fn bool render_vulkan_record_frame(
 	{
 		VulkanDrawRange range = ranges.get(i);
 		if (range.texture == 0) continue;
-		if (target.textured_pipeline == (VkPipeline)0)
+		VkPipeline wanted = range.text ? target.text_pipeline : target.textured_pipeline;
+		if (wanted == (VkPipeline)0)
 		{
-			render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan textured pipeline is unavailable");
+			render_error_set(
+				error,
+				RenderErrorKind.UNSUPPORTED,
+				range.text ? "Vulkan text pipeline is unavailable" : "Vulkan textured pipeline is unavailable"
+			);
 			return false;
 		}
 		VkDescriptorSet set;

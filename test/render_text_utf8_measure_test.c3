@@ -61,6 +61,7 @@ fn void test_render_text_measure_parity_with_ui_font_metrics_at_dpi_scales()
 {
 	render_shutdown();
 	defer render_shutdown();
+	test_support::reset_ui();
 	defer test_support::reset_ui();
 	RenderError error;
 	assert(render_init("null-test", true, "", false, &error));
@@ -92,7 +93,67 @@ fn void test_render_text_measure_parity_with_ui_font_metrics_at_dpi_scales()
 		assert(render_text_helpers::render_measure_matches(font, &reference, "line one\nline two"));
 		assert(render_text_helpers::render_measure_matches(font, &reference, "missing 中?"));
 		assert(render_text_helpers::render_measure_matches(font, &reference, "e\u0301"));
+		assert(render_text_helpers::render_measure_matches(font, &reference, "e\u0301x"));
 		assert(render_text_helpers::render_measure_matches(font, &reference, "😀?"));
+	}
+	float[3] scales    = { 1.0f, 1.25f, 1.5f };
+	int[3] expected_px = { 16, 20, 24 };
+	for (int i = 0; i < 3; i++)
+	{
+		ui::set_dpi(scales[i], 1.0f);
+		assert(ui::physical_text_px(16.0f) == expected_px[i]);
+		render_text_helpers::RaylibMeasureFont reference;
+		assert(render_text_helpers::raylib_measure_font_init(&reference, expected_px[i]));
+		assert(render_text_helpers::render_logical_measure_matches(
+			font,
+			&reference,
+			"Hello, world!",
+			16.0f,
+			scales[i]
+		));
+		assert(render_text_helpers::render_logical_measure_matches(font, &reference, "AVWaTo iIl1|", 16.0f, scales[i]));
+		assert(render_text_helpers::render_logical_measure_matches(
+			font,
+			&reference,
+			"line one\nline two",
+			16.0f,
+			scales[i]
+		));
+		assert(render_text_helpers::render_logical_measure_matches(font, &reference, "e\u0301x", 16.0f, scales[i]));
+		float physical_width;
+		float physical_height;
+		float logical_width;
+		float logical_height;
+		assert(render_font_measure(font, expected_px[i], "Hello, world!", &physical_width, &physical_height, &error));
+		assert(render_font_measure_scaled(
+			font,
+			expected_px[i],
+			1.0f / scales[i],
+			"Hello, world!",
+			&logical_width,
+			&logical_height,
+			&error
+		));
+		assert(math::abs(logical_width * scales[i] - physical_width) < 0.001f);
+		float ui_width;
+		float ui_height;
+		assert(render_text_helpers::raylib_ui_measure_logical(
+			&reference,
+			"Hello, world!",
+			16.0f,
+			&ui_width,
+			&ui_height
+		));
+		assert(math::abs(ui_width - logical_width) < 0.001f);
+		if (scales[i] > 1.0f)
+		{
+			assert(math::abs(ui_width - physical_width) > 0.01f);
+		}
+		else
+		{
+			assert(math::abs(ui_width - physical_width) < 0.001f);
+		}
+		render_text_helpers::raylib_measure_font_destroy(&reference);
 	}
 	assert(render_font_destroy(font));
 }
@@ -131,12 +192,24 @@ fn void test_render_text_measure_empty_lines_and_scaled_errors()
 	assert(multi_width == long_line_width);
 	assert(multi_width > width);
 
-	assert(!render_font_measure(font, 0, "A", &width, &height, &error));
+	float default_width;
+	float default_height;
+	float explicit_width;
+	float explicit_height;
+	assert(render_font_measure(font, 0, "A", &default_width, &default_height, &error));
+	assert(render_font_measure(font, 16, "A", &explicit_width, &explicit_height, &error));
+	assert(default_width == explicit_width && default_height == explicit_height);
+	assert(!render_font_measure(font, -1, "A", &width, &height, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	assert(!render_font_measure(12345, 16, "A", &width, &height, &error));
 	assert(error.kind == RenderErrorKind.INVALID_HANDLE);
-	assert(!render_font_measure_scaled(font, 16, 0.0f, "A", &width, &height, &error));
-	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+	float scale_zero_width;
+	float scale_zero_height;
+	float scale_one_width;
+	float scale_one_height;
+	assert(render_font_measure_scaled(font, 16, 0.0f, "AB", &scale_zero_width, &scale_zero_height, &error));
+	assert(render_font_measure_scaled(font, 16, 1.0f, "AB", &scale_one_width, &scale_one_height, &error));
+	assert(scale_zero_width == scale_one_width && scale_zero_height == scale_one_height);
 	assert(!render_font_measure_scaled(font, 16, -1.0f, "A", &width, &height, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	RenderFontDiagnostics diag;
@@ -153,33 +226,55 @@ fn void test_render_text_selectable_seam_measure_contract()
 	assert(render_init("null-test", true, "", false, &error));
 	RenderFont font = render_font_load({ .atlas_page_size = 128, .max_pages = 2, .max_glyphs = 256 }, &error);
 	assert(font != 0);
-	@pool()
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	float[3] scales = { 1.0f, 1.25f, 1.5f };
+	for (int i = 0; i < 3; i++)
 	{
-		render_text_helpers::RenderTextUiMeasureContext ctx = { .font = font, .render_scale = 1.25f };
-		ui::SelectableTextLayout layout;
-		ui::selectable_text_layout_init(
-			&layout,
-			tmem,
-			{ .ctx = &ctx, .measure = &render_text_helpers::render_text_ui_measure_cb },
-			300.0f,
-			16.0f,
-			1.25f,
-			0.0f,
-			false
-		);
-		defer ui::selectable_text_layout_destroy(&layout);
-		ui::SelectableTextStyle style = { .fg = { 255, 255, 255, 255 }, .size = 16.0f };
-		ui::SelectableTextRun run     = { .text = "Hello seam", .style = style };
-		ui::SelectableTextRun[1] runs = { run };
-		ui::selectable_text_layout_add_line(&layout, 0.0f, 0.0f, runs[0:1]);
-		assert(layout.lines.len() == 1 && layout.segments.len() == 1);
-		float expected_width;
-		float expected_height;
-		assert(render_font_measure(font, 20, "Hello seam", &expected_width, &expected_height, &error));
-		ui::SelectableTextSegment segment = layout.segments.get(0);
-		assert(math::abs(segment.width - expected_width) < 0.001f);
-		float caret_x = ui::selectable_text_line_x_for_offset(&layout, 0, layout.lines.get(0).end);
-		assert(math::abs(caret_x - expected_width) < 0.001f);
-	};
+		ui::set_dpi(scales[i], 1.0f);
+		int px = ui::physical_text_px(16.0f);
+		render_text_helpers::RaylibMeasureFont reference;
+		assert(render_text_helpers::raylib_measure_font_init(&reference, px));
+		@pool()
+		{
+			render_text_helpers::RenderTextUiMeasureContext ctx = { .font = font, .render_scale = scales[i] };
+			ui::SelectableTextLayout layout;
+			ui::selectable_text_layout_init(
+				&layout,
+				tmem,
+				{ .ctx = &ctx, .measure = &render_text_helpers::render_text_ui_measure_cb },
+				300.0f,
+				16.0f,
+				1.25f,
+				0.0f,
+				false
+			);
+			defer ui::selectable_text_layout_destroy(&layout);
+			ui::SelectableTextStyle style = { .fg = { 255, 255, 255, 255 }, .size = 16.0f };
+			ui::SelectableTextRun run     = { .text = "Hello seam", .style = style };
+			ui::SelectableTextRun[1] runs = { run };
+			ui::selectable_text_layout_add_line(&layout, 0.0f, 0.0f, runs[0:1]);
+			assert(layout.lines.len() == 1 && layout.segments.len() == 1);
+			float expected_width;
+			float expected_height;
+			assert(render_text_helpers::raylib_ui_measure_logical(
+				&reference,
+				"Hello seam",
+				16.0f,
+				&expected_width,
+				&expected_height
+			));
+			ui::SelectableTextSegment segment = layout.segments.get(0);
+			assert(math::abs(segment.width - expected_width) < 0.01f);
+			float physical_width;
+			float physical_height;
+			assert(render_font_measure(font, px, "Hello seam", &physical_width, &physical_height, &error));
+			assert(math::abs(physical_width / scales[i] - expected_width) < 0.01f);
+			if (scales[i] > 1.0f) assert(math::abs(physical_width - expected_width) > 0.01f);
+			float caret_x = ui::selectable_text_line_x_for_offset(&layout, 0, layout.lines.get(0).end);
+			assert(math::abs(caret_x - expected_width) < 0.01f);
+		};
+		render_text_helpers::raylib_measure_font_destroy(&reference);
+	}
 	assert(render_font_destroy(font));
 }

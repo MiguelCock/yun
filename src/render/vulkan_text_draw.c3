@@ -59,6 +59,19 @@ fn bool render_vulkan_add_text_command(
 	}
 	sz active_range              = -1;
 	RenderTexture active_texture =  0;
+	if (ranges.len() > 0)
+	{
+		sz last_index        = ranges.len() - 1;
+		VulkanDrawRange last = ranges.get(last_index);
+		if (last.text && last.vertex_count > 0 && render_vulkan_scissor_equal(
+			last.scissor,
+			scissor
+		) && last.first_vertex + last.vertex_count == (uint)vertices.len())
+		{
+			active_range = last_index;
+			active_texture = last.texture;
+		}
+	}
 	for (int g = 0; g < command.text_count; g++)
 	{
 		RenderTextGlyph glyph = glyphs.get((sz)(command.text_start + g));

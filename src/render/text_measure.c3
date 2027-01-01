@@ -17,14 +17,16 @@ fn bool render_font_measure_impl(
 	RenderError* error
 )
 {
+	pixel_size = render_font_resolve_pixel_size(slot, pixel_size);
 	if (pixel_size <= 0 || pixel_size > RENDER_TEXT_MAX_PIXEL_SIZE)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font pixel size is out of range");
 		return false;
 	}
-	if (scale <= 0.0f)
+	if (scale == 0.0f) scale = 1.0f;
+	if (scale < 0.0f)
 	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "text scale must be positive");
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "text scale must not be negative");
 		return false;
 	}
 	slot.diagnostics.measure_calls++;

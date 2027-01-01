@@ -18,6 +18,7 @@ const int RENDER_TEXT_FALLBACK_CODEPOINT    = 0x3F;
 const int RENDER_TEXT_REPLACEMENT_CODEPOINT = 0xFFFD;
 const String RENDER_TEXT_BUNDLED_FONT       = "assets/fonts/JetBrainsMono-Regular.ttf";
 const String RENDER_TEXT_BUNDLED_BOLD_FONT  = "assets/fonts/JetBrainsMono-Bold.ttf";
+const usz RENDER_TEXT_ATLAS_BUDGET_BYTES    = 128 * 1024 * 1024;
 
 struct RenderFontDesc
 {
@@ -81,6 +82,7 @@ struct RenderFontDiagnostics
 	ulong measure_calls;
 	ulong text_commands;
 	ulong text_glyphs;
+	ulong atlas_bytes;
 }
 
 struct RenderTextDraw
@@ -99,7 +101,7 @@ struct RenderTextGlyph
 	RenderFont font;
 	RenderTexture texture;
 	int font_page;
-	uint page_generation;
+	ulong page_generation;
 	int codepoint;
 	int pixel_size;
 	bool missing;

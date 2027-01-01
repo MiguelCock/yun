@@ -3,6 +3,7 @@ module yun::render_text_helpers;
 import raylib6::rl;
 import std::core::mem;
 import std::math::geometry;
+import std::math::vector;
 import std::core::mem::alloc;
 import std::io::file;
 import std::os::env;
@@ -188,11 +189,201 @@ fn float render_text_ui_measure_cb(void* ctx, String text, float size, bool bold
 	(void)bold;
 	if (ctx == null) return 0.0f;
 	RenderTextUiMeasureContext* context = (RenderTextUiMeasureContext*)ctx;
-	int px                              = (int)math::round(size * context.render_scale);
+	if (context.render_scale <= 0.0f) return 0.0f;
+	int px = (int)math::round(size * context.render_scale);
 	if (px < 1) px = 1;
 	float width;
 	float height;
 	render::RenderError error;
-	if (!render::render_font_measure(context.font, px, text, &width, &height, &error)) return 0.0f;
+	if (!render::render_font_measure_scaled(
+		context.font,
+		px,
+		1.0f / context.render_scale,
+		text,
+		&width,
+		&height,
+		&error
+	)) return 0.0f;
 	return width;
+}
+
+fn bool raylib_ui_measure_logical(RaylibMeasureFont* self, String text, float font_size, float* width, float* height)
+{
+	if (self == null || width == null || height == null) return false;
+	RLFont font = {
+		.base_size = self.px,
+		.glyph_count = self.count,
+		.glyph_padding = 0,
+		.texture = { .id = 1 },
+		.recs = self.recs,
+		.glyphs = self.glyphs,
+	};
+	@pool()
+	{
+		ZString ztext          = text.zstr_tcopy();
+		rl::RLVector2 measured = ui::measure_text_ex(font, ztext, font_size, 0.0f);
+		*width = measured[0];
+		*height = measured[1];
+	};
+	return true;
+}
+
+fn bool render_logical_measure_matches(
+	render::RenderFont font,
+	RaylibMeasureFont* reference,
+	String text,
+	float logical_size,
+	float render_scale,
+	float tolerance = 0.01f
+)
+{
+	if (reference == null || render_scale <= 0.0f) return false;
+	int px = (int)math::round(logical_size * render_scale);
+	if (px != reference.px) return false;
+	float width;
+	float height;
+	render::RenderError error;
+	if (!render::render_font_measure_scaled(font, px, 1.0f / render_scale, text, &width, &height, &error))
+	{
+		return false;
+	}
+	float expected_width;
+	float expected_height;
+	if (!raylib_ui_measure_logical(reference, text, (float)px / render_scale, &expected_width, &expected_height))
+	{
+		return false;
+	}
+	float dw = width - expected_width;
+	float dh = height - expected_height;
+	if (dw < 0.0f) dw = -dw;
+	if (dh < 0.0f) dh = -dh;
+	return dw <= tolerance && dh <= tolerance;
+}
+
+fn bool render_text_capture_target(
+	render::RenderTarget target,
+	render::RenderColor clear,
+	render::RenderFont font,
+	int pixel_size,
+	String text,
+	Vec2 position,
+	float scale,
+	float rotation,
+	render::RenderColor color,
+	Allocator allocator,
+	char[]* out_pixels
+)
+{
+	render::RenderDrawList list;
+	render::render_draw_list_init(&list, mem);
+	render::render_draw_list_begin(&list, 0, 0);
+	render::RenderError error;
+	bool ok = render::render_draw_list_text_ex(
+		&list,
+		{
+			.font = font,
+			.pixel_size = pixel_size,
+			.text = text,
+			.position = position,
+			.scale = scale,
+			.rotation_radians = rotation,
+			.color = color,
+		},
+		&error
+	);
+	render::render_draw_list_end(&list);
+	if (ok) ok = render::render_begin_frame_target(target, clear, &error);
+	if (ok) ok = render::render_submit_draw_list(&list, &error);
+	if (ok) ok = render::render_end_frame(&error);
+	render::render_draw_list_destroy(&list);
+	if (!ok) return false;
+	return render::render_target_readback(target, render::RenderPixelFormat.RGBA8, allocator, out_pixels, &error);
+}
+
+fn bool render_text_capture_offscreen(
+	render::RenderColor clear,
+	render::RenderFont font,
+	int pixel_size,
+	String text,
+	Vec2 position,
+	float scale,
+	float rotation,
+	render::RenderColor color,
+	Allocator allocator,
+	char[]* out_pixels
+)
+{
+	render::RenderDrawList list;
+	render::render_draw_list_init(&list, mem);
+	render::render_draw_list_begin(&list, 0, 0);
+	render::RenderError error;
+	bool ok = render::render_draw_list_text_ex(
+		&list,
+		{
+			.font = font,
+			.pixel_size = pixel_size,
+			.text = text,
+			.position = position,
+			.scale = scale,
+			.rotation_radians = rotation,
+			.color = color,
+		},
+		&error
+	);
+	render::render_draw_list_end(&list);
+	if (ok) ok = render::render_begin_frame(clear, &error);
+	if (ok) ok = render::render_submit_draw_list(&list, &error);
+	if (ok) ok = render::render_end_frame(&error);
+	render::render_draw_list_destroy(&list);
+	if (!ok) return false;
+	return render::render_read_pixels(render::RenderPixelFormat.RGBA8, allocator, out_pixels, &error);
+}
+
+struct RenderTextInkBounds
+{
+	int min_x;
+	int min_y;
+	int max_x;
+	int max_y;
+	int count;
+	bool has_ink;
+}
+
+fn RenderTextInkBounds render_text_ink_bounds(char[] pixels, int width, int height, int threshold)
+{
+	RenderTextInkBounds bounds = {
+		.min_x = width,
+		.min_y = height,
+		.max_x = -1,
+		.max_y = -1,
+	};
+	for (int y = 0; y < height; y++)
+	{
+		for (int x = 0; x < width; x++)
+		{
+			usz index = ((usz)y * (usz)width + (usz)x) * 4;
+			int r     = (int)pixels[index] & 0xFF;
+			int g     = (int)pixels[index + 1] & 0xFF;
+			int b     = (int)pixels[index + 2] & 0xFF;
+			if (r <= threshold && g <= threshold && b <= threshold) continue;
+			if (x < bounds.min_x) bounds.min_x = x;
+			if (y < bounds.min_y) bounds.min_y = y;
+			if (x > bounds.max_x) bounds.max_x = x;
+			if (y > bounds.max_y) bounds.max_y = y;
+			bounds.count++;
+			bounds.has_ink = true;
+		}
+	}
+	return bounds;
+}
+
+fn bool render_text_pixel_colored(char[] pixels, int width, int x, int y, int threshold = 20)
+{
+	if (x < 0 || y < 0) return false;
+	usz index = ((usz)y * (usz)width + (usz)x) * 4;
+	if (index + 3 >= pixels.len) return false;
+	int r = (int)pixels[index] & 0xFF;
+	int g = (int)pixels[index + 1] & 0xFF;
+	int b = (int)pixels[index + 2] & 0xFF;
+	return r > threshold || g > threshold || b > threshold;
 }

@@ -38,10 +38,10 @@ fn bool render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, Rend
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list is not recording");
 		return false;
 	}
-	if (draw.text.len == 0) return true;
 	RenderFontSlot* slot = render_font_handle_slot(draw.font, error);
 	if (slot == null) return false;
-	if (draw.pixel_size <= 0 || draw.pixel_size > RENDER_TEXT_MAX_PIXEL_SIZE)
+	int pixel_size = render_font_resolve_pixel_size(slot, draw.pixel_size);
+	if (pixel_size <= 0 || pixel_size > RENDER_TEXT_MAX_PIXEL_SIZE)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font pixel size is out of range");
 		return false;
@@ -50,9 +50,10 @@ fn bool render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, Rend
 	if (scale == 0.0f) scale = 1.0f;
 	if (scale < 0.0f)
 	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "text scale must be positive");
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "text scale must not be negative");
 		return false;
 	}
+	if (draw.text.len == 0) return true;
 	sz start_glyph   = list.text_glyphs.len();
 	Rect clip        = render_draw_list_current_clip(list);
 	float sin_r      = math::sin(draw.rotation_radians);
@@ -74,17 +75,16 @@ fn bool render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, Rend
 			if (line_width > widest) widest = line_width;
 			line_width = 0.0f;
 			pen_x = 0.0f;
-			line_y += render_text_line_step(draw.pixel_size, scale);
+			line_y += render_text_line_step(pixel_size, scale);
 			continue;
 		}
 		if (codepoint == 0) continue;
 		RenderGlyph glyph;
-		if (!render_font_resolve_glyph(slot, draw.pixel_size, codepoint, &glyph, error))
+		if (!render_font_resolve_glyph(slot, pixel_size, codepoint, &glyph, error))
 		{
 			while (list.text_glyphs.len() > start_glyph) list.text_glyphs.remove_at(list.text_glyphs.len() - 1);
 			return false;
 		}
-		float advance      = glyph.advance * scale;
 		float contribution = glyph.advance > 0.0f ? glyph.advance : glyph.bearing_x + (float)glyph.width;
 		line_width += contribution * scale;
 		bool drawable = glyph.atlas_page >= 0 && glyph.width > 0 && glyph.height > 0
@@ -114,9 +114,9 @@ fn bool render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, Rend
 					.font = draw.font,
 					.texture = page.texture,
 					.font_page = glyph.atlas_page,
-					.page_generation = (uint)page.generation,
+					.page_generation = page.generation,
 					.codepoint = codepoint,
-					.pixel_size = draw.pixel_size,
+					.pixel_size = pixel_size,
 					.missing = glyph.missing,
 					.src = {
 						.x = (float)glyph.atlas_x,
@@ -138,17 +138,17 @@ fn bool render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, Rend
 				slot.diagnostics.text_glyphs++;
 			}
 		}
-		pen_x += advance;
+		pen_x += contribution * scale;
 	}
 	if (line_width > widest) widest = line_width;
-	float bounds_height = line_y + (float)draw.pixel_size * scale;
+	float bounds_height = line_y + (float)pixel_size * scale;
 	RenderDrawCommand command = {
 		.kind = RenderDrawCommandKind.TEXT,
 		.rect = { .x = origin_x, .y = origin_y, .width = widest, .height = bounds_height },
 		.a = draw.position,
 		.color = draw.color,
 		.font = draw.font,
-		.pixel_size = draw.pixel_size,
+		.pixel_size = pixel_size,
 		.text_start = (int)start_glyph,
 		.text_count = (int)(list.text_glyphs.len() - start_glyph),
 		.text_scale = scale,

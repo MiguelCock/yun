@@ -238,3 +238,9 @@ fn bool render_vulkan_clip_to_scissor(Rect clip, int width, int height, VkRect2D
 	};
 	return true;
 }
+
+fn bool render_vulkan_scissor_equal(VkRect2D a, VkRect2D b)
+{
+	return a.offset.x == b.offset.x && a.offset.y == b.offset.y && a.extent.width == b.extent.width
+		&& a.extent.height == b.extent.height;
+}

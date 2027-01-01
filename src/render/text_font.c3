@@ -72,6 +72,25 @@ struct RenderFontSlot
 }
 
 RenderFontSlot[RENDER_MAX_FONTS] g_render_fonts;
+usz g_render_text_atlas_budget = RENDER_TEXT_ATLAS_BUDGET_BYTES;
+usz g_render_text_atlas_used;
+
+fn usz render_font_page_bytes(int size)
+{
+	return (usz)size * (usz)size * 4;
+}
+
+fn usz render_font_slot_atlas_bytes(RenderFontSlot* slot)
+{
+	if (slot == null) return 0;
+	return (usz)slot.pages.len() * render_font_page_bytes(slot.atlas_page_size) * 2;
+}
+
+fn int render_font_resolve_pixel_size(RenderFontSlot* slot, int pixel_size)
+{
+	if (pixel_size == 0 && slot != null) return slot.default_pixel_size;
+	return pixel_size;
+}
 
 fn uint render_be16(char[] data, usz offset)
 {
@@ -150,6 +169,15 @@ fn bool render_font_parse_metrics(char[] data, RenderFontFaceMetrics* out)
 fn void render_font_slot_release(RenderFontSlot* slot, bool destroy_textures)
 {
 	if (slot == null || !slot.in_use) return;
+	usz atlas_bytes = render_font_slot_atlas_bytes(slot);
+	if (g_render_text_atlas_used >= atlas_bytes)
+	{
+		g_render_text_atlas_used -= atlas_bytes;
+	}
+	else
+	{
+		g_render_text_atlas_used = 0;
+	}
 	if (destroy_textures && g_render.initialized && !g_render.in_frame)
 	{
 		for (sz i = 0; i < slot.pages.len(); i++)
@@ -184,6 +212,8 @@ fn void render_fonts_shutdown()
 			g_render_fonts[i] = { };
 		}
 	}
+	g_render_text_atlas_used = 0;
+	g_render_text_atlas_budget = RENDER_TEXT_ATLAS_BUDGET_BYTES;
 }
 
 fn RenderFontSlot* render_font_lookup_slot(RenderFont font)

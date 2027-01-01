@@ -2,7 +2,9 @@ module yun::render @test;
 
 import std::core::mem;
 import std::core::mem::alloc;
+import std::collections::list;
 import std::io::path;
+import std::math;
 import yun::test_support;
 
 macro bool text_null_init(e)
@@ -80,6 +82,8 @@ fn void test_render_text_font_load_validation_and_errors()
 	invalid = render_font_load({ .max_glyphs = -1 }, &error);
 	assert(invalid == 0 && error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	invalid = render_font_load({ .default_pixel_size = RENDER_TEXT_MAX_PIXEL_SIZE + 1 }, &error);
+	assert(invalid == 0 && error.kind == RenderErrorKind.INVALID_ARGUMENT);
+	invalid = render_font_load({ .default_pixel_size = -1 }, &error);
 	assert(invalid == 0 && error.kind == RenderErrorKind.INVALID_ARGUMENT);
 
 	@pool()
@@ -177,13 +181,40 @@ fn void test_render_text_glyph_coverage_missing_and_metrics()
 
 	RenderFontMetrics metrics;
 	assert(render_font_metrics(font, 16, &metrics, &error));
-	assert(metrics.ascent > 0.0f && metrics.descent >= 0.0f);
-	assert(metrics.line_height > 0.0f && metrics.glyph_height == 16.0f);
+	assert(math::abs(metrics.ascent - 12.363636f) < 0.01f);
+	assert(math::abs(metrics.descent - 3.636364f) < 0.01f);
+	assert(math::abs(metrics.ascent + metrics.descent - 16.0f) < 0.001f);
+	assert(math::abs(metrics.line_height - 18.0f) < 0.001f);
+	assert(metrics.glyph_height == 16.0f);
+	RenderFontMetrics metrics20;
+	assert(render_font_metrics(font, 20, &metrics20, &error));
+	assert(math::abs(metrics20.ascent - 15.454545f) < 0.01f);
+	assert(math::abs(metrics20.descent - 4.545455f) < 0.01f);
+	assert(math::abs(metrics20.line_height - 22.0f) < 0.001f);
+	RenderFontMetrics metrics24;
+	assert(render_font_metrics(font, 24, &metrics24, &error));
+	assert(math::abs(metrics24.ascent - 18.545455f) < 0.01f);
+	assert(math::abs(metrics24.descent - 5.454545f) < 0.01f);
+	assert(math::abs(metrics24.line_height - 26.0f) < 0.001f);
+	assert(metrics24.glyph_height == 24.0f);
+	RenderFontMetrics metrics_default;
+	assert(render_font_metrics(font, 0, &metrics_default, &error));
+	assert(metrics_default.ascent == metrics.ascent && metrics_default.descent == metrics.descent);
+	assert(metrics_default.line_height == metrics.line_height && metrics_default.glyph_height == metrics.glyph_height);
+	float one_line_width;
+	float one_line_height;
+	float two_line_width;
+	float two_line_height;
+	assert(render_font_measure(font, 16, "A", &one_line_width, &one_line_height, &error));
+	assert(render_font_measure(font, 16, "A\nB", &two_line_width, &two_line_height, &error));
+	assert(one_line_height == 16.0f);
+	assert(two_line_height == 34.0f);
+	assert(two_line_height - one_line_height == metrics.line_height);
 	RenderFontMetrics metrics_large;
 	assert(render_font_metrics(font, 32, &metrics_large, &error));
 	assert(metrics_large.ascent > metrics.ascent);
 	assert(metrics_large.glyph_height == 32.0f);
-	assert(!render_font_metrics(font, 0, &metrics, &error));
+	assert(!render_font_metrics(font, -1, &metrics, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	assert(!render_font_metrics(font, RENDER_TEXT_MAX_PIXEL_SIZE + 1, &metrics, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
@@ -241,7 +272,11 @@ fn void test_render_text_glyph_coverage_missing_and_metrics()
 	RenderGlyph missing_handle;
 	assert(!render_font_glyph_ex(12345, 16, 'A', &missing_handle, &error));
 	assert(error.kind == RenderErrorKind.INVALID_HANDLE);
-	assert(!render_font_glyph_ex(font, 0, 'A', &missing_handle, &error));
+	RenderGlyph default_glyph;
+	assert(render_font_glyph_ex(font, 0, 'A', &default_glyph, &error));
+	assert(default_glyph.valid && default_glyph.pixel_size == 16);
+	assert(default_glyph.atlas_x == glyph_a.atlas_x && default_glyph.atlas_y == glyph_a.atlas_y);
+	assert(!render_font_glyph_ex(font, -1, 'A', &missing_handle, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	assert(!render_font_glyph_ex(font, RENDER_TEXT_MAX_PIXEL_SIZE + 1, 'A', &missing_handle, &error));
 	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
@@ -286,5 +321,64 @@ fn void test_render_text_font_glyph_nonzero_tile_and_pixels()
 		}
 	}
 	assert(saw_ink);
+	assert(render_font_destroy(font));
+}
+
+fn void test_render_text_default_pixel_size_zero_forms()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	assert(text_null_init(&error));
+	RenderFont font = render_font_load(
+		{ .default_pixel_size = 24, .atlas_page_size = 128, .max_pages = 2, .max_glyphs = 64 },
+		&error
+	);
+	assert(font != 0);
+	RenderGlyph glyph0;
+	RenderGlyph glyph24;
+	assert(render_font_glyph_ex(font, 0, 'A', &glyph0, &error));
+	assert(render_font_glyph_ex(font, 24, 'A', &glyph24, &error));
+	assert(glyph0.valid && glyph0.pixel_size == 24 && glyph24.pixel_size == 24);
+	assert(glyph0.advance == glyph24.advance && glyph0.width == glyph24.width && glyph0.height == glyph24.height);
+	assert(glyph0.atlas_x == glyph24.atlas_x && glyph0.atlas_y == glyph24.atlas_y);
+	RenderFontMetrics metrics0;
+	RenderFontMetrics metrics24;
+	assert(render_font_metrics(font, 0, &metrics0, &error));
+	assert(render_font_metrics(font, 24, &metrics24, &error));
+	assert(metrics0.ascent == metrics24.ascent && metrics0.descent == metrics24.descent);
+	assert(metrics0.line_height == 26.0f && metrics0.glyph_height == 24.0f);
+	float width0;
+	float height0;
+	float width24;
+	float height24;
+	assert(render_font_measure(font, 0, "Ab", &width0, &height0, &error));
+	assert(render_font_measure(font, 24, "Ab", &width24, &height24, &error));
+	assert(width0 == width24 && height0 == height24 && height0 == 24.0f);
+	float scaled0;
+	float scaled_height0;
+	float scaled24;
+	float scaled_height24;
+	assert(render_font_measure_scaled(font, 0, 2.0f, "Ab", &scaled0, &scaled_height0, &error));
+	assert(render_font_measure_scaled(font, 24, 2.0f, "Ab", &scaled24, &scaled_height24, &error));
+	assert(scaled0 == scaled24 && scaled_height0 == scaled_height24 && scaled_height0 == 48.0f);
+	RenderDrawList list;
+	render_draw_list_init(&list, mem);
+	defer render_draw_list_destroy(&list);
+	render_draw_list_begin(&list, 0, 0);
+	RenderTextDraw draw = {
+		.font = font,
+		.pixel_size = 0,
+		.text = "A",
+		.position = { 0.0f, 0.0f },
+		.scale = 1.0f,
+		.color = { 255, 255, 255, 255 },
+	};
+	assert(render_draw_list_text_ex(&list, draw, &error));
+	render_draw_list_end(&list);
+	assert(list.commands.len() == 1 && list.commands.get(0).pixel_size == 24);
+	assert(list.text_glyphs.len() == 1 && list.text_glyphs.get(0).pixel_size == 24);
+	assert(!render_font_glyph_ex(font, -1, 'A', &glyph0, &error));
+	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	assert(render_font_destroy(font));
 }

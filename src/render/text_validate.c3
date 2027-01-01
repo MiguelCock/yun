@@ -53,7 +53,7 @@ fn bool render_text_validate_draw_list(RenderDrawList* list, RenderError* error)
 					return false;
 				}
 				RenderFontPage* page = slot.pages.get_ref(glyph.font_page);
-				if ((uint)page.generation != glyph.page_generation || page.texture != glyph.texture)
+				if (page.generation != glyph.page_generation || page.texture != glyph.texture)
 				{
 					render_error_set(
 						error,

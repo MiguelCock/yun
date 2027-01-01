@@ -1,5 +1,6 @@
 module yun::render @test;
 
+import std::collections::list;
 import std::core::mem;
 import std::core::mem::alloc;
 import yun::render_text_helpers;
@@ -59,4 +60,47 @@ fn void test_render_text_null_deterministic_recording()
 	assert(a.diagnostics.text_commands == b.diagnostics.text_commands);
 	assert(a.diagnostics.text_glyphs == b.diagnostics.text_glyphs);
 	assert(a.diagnostics.cached_glyphs == b.diagnostics.cached_glyphs);
+}
+
+fn void test_render_text_null_multiple_draw_list_rebasing()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	assert(render_init("null-test", true, "", false, &error));
+	RenderFont font = render_font_load({ .atlas_page_size = 64, .max_pages = 1, .max_glyphs = 32 }, &error);
+	assert(font != 0);
+	RenderDrawList first;
+	RenderDrawList second;
+	render_draw_list_init(&first, mem);
+	render_draw_list_init(&second, mem);
+	defer render_draw_list_destroy(&first);
+	defer render_draw_list_destroy(&second);
+	render_draw_list_begin(&first, 0, 0);
+	assert(render_draw_text(&first, font, 16, "A", 0.0f, 0.0f, { 255, 255, 255, 255 }, &error));
+	render_draw_list_end(&first);
+	render_draw_list_begin(&second, 0, 0);
+	assert(render_draw_text(&second, font, 16, "BC", 0.0f, 0.0f, { 255, 255, 255, 255 }, &error));
+	render_draw_list_end(&second);
+	assert(render_begin_frame({ 0, 0, 0, 255 }, &error));
+	assert(render_submit_draw_list(&first, &error));
+	assert(render_submit_draw_list(&second, &error));
+	assert(render_end_frame(&error));
+	assert(g_null.commands.len() == 2);
+	assert(g_null.commands.get(0).text_start == 0 && g_null.commands.get(0).text_count == 1);
+	assert(g_null.commands.get(1).text_start == 1 && g_null.commands.get(1).text_count == 2);
+	assert(g_null.text_glyphs.len() == 3);
+	assert(g_null.text_glyphs.get(0).codepoint == 'A');
+	assert(g_null.text_glyphs.get(1).codepoint == 'B');
+	assert(g_null.text_glyphs.get(2).codepoint == 'C');
+	assert(g_null.text_commands == 2 && g_null.text_glyphs_submitted == 3);
+	assert(render_begin_frame({ 0, 0, 0, 255 }, &error));
+	assert(render_submit_draw_list(&second, &error));
+	assert(render_end_frame(&error));
+	assert(g_null.commands.len() == 1);
+	assert(g_null.commands.get(0).text_start == 0 && g_null.commands.get(0).text_count == 2);
+	assert(g_null.text_glyphs.len() == 2);
+	assert(g_null.text_glyphs.get(0).codepoint == 'B' && g_null.text_glyphs.get(1).codepoint == 'C');
+	assert(g_null.text_commands == 3 && g_null.text_glyphs_submitted == 5);
+	assert(render_font_destroy(font));
 }

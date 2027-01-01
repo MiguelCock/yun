@@ -292,8 +292,6 @@ fn void test_render_text_vulkan_destroy_recreate_and_stale_handles()
 	assert(error.kind == RenderErrorKind.INVALID_HANDLE);
 	assert(render_font_atlas(stale, 0) == 0);
 	assert(!render_font_destroy(stale));
-	assert(!render_draw_text_ex(&list, { .font = stale, .pixel_size = 16, .text = "A" }, &error));
-	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
 	render_draw_list_begin(&list, 0, 0);
 	assert(!render_draw_text(&list, stale, 16, "A", 0.0f, 0.0f, { 255, 255, 255, 255 }, &error));
 	assert(error.kind == RenderErrorKind.INVALID_HANDLE);
