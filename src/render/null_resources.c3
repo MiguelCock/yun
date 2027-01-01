@@ -53,16 +53,29 @@ struct RenderNullTargetSlot
 	ulong frames;
 }
 
+struct RenderNullMaterialSlot
+{
+	uint generation;
+	bool in_use;
+	RenderMaterialKind kind;
+	RenderMaterialParams params;
+}
+
 struct RenderNullResources
 {
 	RenderNullTextureSlot[RENDER_NULL_MAX_TEXTURES] textures;
 	RenderNullBufferSlot[RENDER_NULL_MAX_BUFFERS] buffers;
 	RenderNullSamplerSlot[RENDER_NULL_MAX_SAMPLERS] samplers;
 	RenderNullTargetSlot[RENDER_NULL_MAX_TARGETS] targets;
+	RenderNullMaterialSlot[RENDER_MAX_MATERIALS] materials;
 	ulong uploads;
 	ulong buffer_writes;
 	ulong texture_readbacks;
 	ulong target_readbacks;
+	ulong material_created;
+	ulong material_destroyed;
+	ulong material_updates;
+	ulong material_draws;
 }
 
 fn void render_null_reset_resources(RenderNullResources* resources)

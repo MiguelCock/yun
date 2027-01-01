@@ -8,14 +8,13 @@ fn void render_vulkan_target_slot_destroy(VulkanOffscreenState* state, VulkanTar
 	{
 		g_vk.destroy_pipeline(state.device, slot.pipeline, null);
 	}
-	if (slot.textured_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
-	{
-		g_vk.destroy_pipeline(state.device, slot.textured_pipeline, null);
-	}
-	if (slot.text_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
-	{
-		g_vk.destroy_pipeline(state.device, slot.text_pipeline, null);
-	}
+	render_vulkan_destroy_material_pipelines(
+		state,
+		&slot.material_rounded_pipeline,
+		&slot.material_inner_shadow_pipeline
+	);
+	render_vulkan_destroy_pipeline_handle(state, &slot.textured_pipeline);
+	render_vulkan_destroy_pipeline_handle(state, &slot.text_pipeline);
 	if (slot.framebuffer != (VkFramebuffer)0 && g_vk.destroy_framebuffer != null)
 	{
 		g_vk.destroy_framebuffer(state.device, slot.framebuffer, null);
@@ -356,6 +355,18 @@ fn bool render_vulkan_target_build(
 		return false;
 	}
 	if (!render_vulkan_create_text_pipeline(state, out_slot.render_pass, has_depth, &out_slot.text_pipeline, error))
+	{
+		render_vulkan_target_slot_destroy(state, out_slot);
+		return false;
+	}
+	if (!render_vulkan_create_material_pipelines(
+		state,
+		out_slot.render_pass,
+		has_depth,
+		&out_slot.material_rounded_pipeline,
+		&out_slot.material_inner_shadow_pipeline,
+		error
+	))
 	{
 		render_vulkan_target_slot_destroy(state, out_slot);
 		return false;

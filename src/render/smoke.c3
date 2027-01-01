@@ -74,6 +74,11 @@ fn int render_smoke_offscreen_main()
 		io::printn("render smoke: error: readback pixel check failed");
 		return 1;
 	}
+	if (!render_smoke_vulkan_material_checks(&error))
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
 	RenderDeviceInfo info = render_device_info();
 	io::printfn(
 		"render smoke: backend=%s offscreen=%dx%d software=%s pixels=ok",
@@ -85,11 +90,32 @@ fn int render_smoke_offscreen_main()
 	return 0;
 }
 
-fn void render_smoke_window_scene(RenderDrawList* list, RenderFont font, int width, int height)
+fn void render_smoke_window_scene(
+	RenderDrawList* list,
+	RenderFont font,
+	RenderMaterial shadow_material,
+	int width,
+	int height
+)
 {
 	float w              = (float)width;
 	float h              = (float)height;
 	float line_thickness = math::max(1.0f, h * 0.03f);
+	float shadow_x       = w * 0.62f;
+	float shadow_y       = h * 0.04f;
+	float shadow_w       = w * 0.25f;
+	float shadow_h       = h * 0.18f;
+	RenderError material_error;
+	(void)render_material_set_params(
+		shadow_material,
+		{
+			.rect = { .x = shadow_x, .y = shadow_y, .width = shadow_w, .height = shadow_h },
+			.radius = math::max(1.0f, math::min(shadow_w, shadow_h) * 0.2f),
+			.color = { 0, 0, 0, (char)200 },
+			.fade = math::max(4.0f, shadow_h * 0.4f),
+		},
+		&material_error
+	);
 	render_draw_list_begin(list, 0, 0);
 	render_draw_list_rect(list, { .x = 0.0f, .y = 0.0f, .width = w * 0.25f, .height = h * 0.25f }, { 255, 0, 0, 255 });
 	render_draw_list_push_clip(list, { .x = w * 0.25f, .y = h * 0.125f, .width = w * 0.25f, .height = h * 0.25f });
@@ -107,6 +133,7 @@ fn void render_smoke_window_scene(RenderDrawList* list, RenderFont font, int wid
 		{ 255, 255, 0, 255 }
 	);
 	render_draw_text(list, font, 16, "yun", w * 0.5f, h * 0.4f, { 255, 255, 255, 255 });
+	render_draw_list_material_rect(list, shadow_material, { 255, 255, 255, 255 });
 	render_draw_list_end(list);
 }
 
@@ -197,6 +224,31 @@ fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
 		}
 	}
 	if (!text_ink) return false;
+	if (width >= 96 && height >= 64)
+	{
+		float shadow_x = (float)width * 0.62f;
+		float shadow_y = (float)height * 0.04f;
+		float shadow_w = (float)width * 0.25f;
+		float shadow_h = (float)height * 0.18f;
+		int sx         = (int)(shadow_x + shadow_w * 0.5f);
+		int top_y      = (int)(shadow_y + math::max(1.0f, shadow_h * 0.08f));
+		int bottom_y   = (int)(shadow_y + shadow_h) - 2;
+		if (sx < 0 || sx >= width || top_y < 0 || top_y >= height || bottom_y < 0 || bottom_y >= height)
+		{
+			return false;
+		}
+		if (!render_smoke_window_pixel_matches(pixels, width, sx, top_y, { 10, 20, 30, 255 }, TOLERANCE))
+		{
+			return false;
+		}
+		sz bottom_index = ((sz)bottom_y * (sz)width + (sz)sx) * 4;
+		if (bottom_index + 3 >= pixels.len) return false;
+		int bottom_r = (int)pixels[bottom_index] & 0xFF;
+		int bottom_g = (int)pixels[bottom_index + 1] & 0xFF;
+		int bottom_b = (int)pixels[bottom_index + 2] & 0xFF;
+		int bottom_a = (int)pixels[bottom_index + 3] & 0xFF;
+		if (!(bottom_r <= 7 && bottom_g <= 14 && bottom_b <= 22 && bottom_a >= 250)) return false;
+	}
 	return true;
 }
 
@@ -216,10 +268,24 @@ fn bool render_smoke_verify_offscreen_scene(RenderError* error)
 	defer render_font_destroy(font);
 	RenderGlyph glyph;
 	if (!render_font_glyph_ex(font, 16, 'y', &glyph, error)) return false;
+	RenderMaterial shadow_material = render_material_create(
+		{
+			.kind = RenderMaterialKind.INNER_SHADOW,
+			.params = {
+				.rect = { .x = 200.0f, .y = 10.0f, .width = 80.0f, .height = 40.0f },
+				.radius = 8.0f,
+				.color = { 0, 0, 0, (char)180 },
+				.fade = 16.0f,
+			},
+		},
+		error
+	);
+	if (shadow_material == 0) return false;
+	defer render_material_destroy(shadow_material);
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
-	render_smoke_window_scene(&list, font, 320, 240);
+	render_smoke_window_scene(&list, font, shadow_material, 320, 240);
 	if (!render_begin_frame(
 		{ 10, 20, 30, 255 },
 		error
@@ -277,6 +343,24 @@ fn int render_smoke_windowed_main()
 		io::printfn("render smoke: error: %s", error.message);
 		return 1;
 	}
+	RenderMaterial shadow_material = render_material_create(
+		{
+			.kind = RenderMaterialKind.INNER_SHADOW,
+			.params = {
+				.rect = { .x = 200.0f, .y = 10.0f, .width = 80.0f, .height = 40.0f },
+				.radius = 8.0f,
+				.color = { 0, 0, 0, (char)180 },
+				.fade = 16.0f,
+			},
+		},
+		&error
+	);
+	if (shadow_material == 0)
+	{
+		io::printfn("render smoke: error: %s", error.message);
+		return 1;
+	}
+	defer render_material_destroy(shadow_material);
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
 	defer render_draw_list_destroy(&list);
@@ -310,7 +394,7 @@ fn int render_smoke_windowed_main()
 			return 1;
 		}
 		RenderPresentationInfo current = render_presentation_info();
-		render_smoke_window_scene(&list, font, current.width, current.height);
+		render_smoke_window_scene(&list, font, shadow_material, current.width, current.height);
 		if (!render_begin_frame({ 10, 20, 30, 255 }, &error) || !render_submit_draw_list(&list, &error))
 		{
 			io::printfn("render smoke: error: %s", error.message);

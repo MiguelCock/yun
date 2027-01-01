@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import std::math::geometry;
 import std::math::vector;
+import yun::render;
 
 fn bool interaction_pointer_valid()
 {
@@ -96,38 +97,29 @@ fn WidgetId interaction_layer()
 
 fn void interaction_push_clip(Rect rect)
 {
-	if (g_interaction.clip_count >= INTERACTION_MAX_CLIPS) return;
-	Rect clip = rect;
-	if (g_interaction.clip_count > 0)
+	if (!render::render_clip_stack_push(&g_interaction.clip_stack, rect)) return;
+	int depth = render::render_clip_stack_depth(&g_interaction.clip_stack);
+	if (depth > g_interaction.frame_clip_depth)
 	{
-		clip = interaction_rect_intersect(g_interaction.clips[g_interaction.clip_count - 1], clip);
-	}
-	g_interaction.clips[g_interaction.clip_count] = clip;
-	g_interaction.clip_count++;
-	if (g_interaction.clip_count > g_interaction.frame_clip_depth)
-	{
-		g_interaction.frame_clip_depth = g_interaction.clip_count;
-		g_interaction.frame_clip = clip;
+		g_interaction.frame_clip_depth = depth;
+		g_interaction.frame_clip = render::render_clip_stack_current(&g_interaction.clip_stack);
 	}
 }
 
 fn void interaction_pop_clip()
 {
-	if (g_interaction.clip_count > 0) g_interaction.clip_count--;
+	(void)render::render_clip_stack_pop(&g_interaction.clip_stack);
 }
 
 fn Rect interaction_clip()
 {
-	if (g_interaction.clip_count <= 0) return { .x = 0.0f, .y = 0.0f, .width = 1.0e9f, .height = 1.0e9f };
-	return g_interaction.clips[g_interaction.clip_count - 1];
+	return render::render_clip_stack_current(&g_interaction.clip_stack);
 }
 
 fn bool interaction_point_in_clip(Vec2 point)
 {
-	if (g_interaction.clip_count <= 0) return true;
-	Rect clip = g_interaction.clips[g_interaction.clip_count - 1];
-	if (clip.width <= 0.0f || clip.height <= 0.0f) return false;
-	return clip.contains_point_inclusive(point);
+	if (render::render_clip_stack_depth(&g_interaction.clip_stack) <= 0) return true;
+	return render::render_clip_contains_point(render::render_clip_stack_current(&g_interaction.clip_stack), point);
 }
 
 fn bool interaction_pointer_over(Rect rect)
@@ -287,11 +279,22 @@ fn bool interaction_drag_active(WidgetId id)
 	return index >= 0 && index < INTERACTION_BUTTON_COUNT && g_interaction.input.down[index];
 }
 
+fn render::RenderTransform interaction_camera_transform(RLCamera2D camera)
+{
+	float zoom          = camera.zoom != 0.0f ? camera.zoom : 1.0f;
+	float rad           = math::deg_to_rad(camera.rotation);
+	Vec2 scaled_target  = { camera.target[0] * zoom, camera.target[1] * zoom };
+	Vec2 rotated_target = scaled_target.rotate(rad);
+	return {
+		.translation = { camera.offset[0] - rotated_target[0], camera.offset[1] - rotated_target[1] },
+		.scale = { zoom, zoom },
+		.rotation_radians = rad,
+	};
+}
+
 fn Vec2 interaction_world_to_screen(Vec2 world, RLCamera2D camera)
 {
-	float zoom    = camera.zoom != 0.0f ? camera.zoom : 1.0f;
-	Vec2 relative = (world - camera.target).rotate(math::deg_to_rad(camera.rotation));
-	return relative * zoom + camera.offset;
+	return render::render_transform_point(interaction_camera_transform(camera), world);
 }
 
 fn Vec2 interaction_screen_to_world(Vec2 screen, RLCamera2D camera)
@@ -303,13 +306,7 @@ fn Vec2 interaction_screen_to_world(Vec2 screen, RLCamera2D camera)
 
 fn Rect interaction_world_rect_to_screen(Rect world, RLCamera2D camera)
 {
-	Vec2 p0  = interaction_world_to_screen({ world.x, world.y }, camera);
-	Vec2 p1  = interaction_world_to_screen({ world.x + world.width, world.y }, camera);
-	Vec2 p2  = interaction_world_to_screen({ world.x + world.width, world.y + world.height }, camera);
-	Vec2 p3  = interaction_world_to_screen({ world.x, world.y + world.height }, camera);
-	Vec2 min = math::min(math::min(p0, p1), math::min(p2, p3));
-	Vec2 max = math::max(math::max(p0, p1), math::max(p2, p3));
-	return { .x = min[0], .y = min[1], .width = max[0] - min[0], .height = max[1] - min[1] };
+	return render::render_transform_rect(world, interaction_camera_transform(camera));
 }
 
 fn Vec2 interaction_world_pointer(RLCamera2D camera)

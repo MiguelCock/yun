@@ -148,6 +148,14 @@ alias VkCmdDrawFn = fn void(
 	uint first_vertex,
 	uint first_instance
 );
+alias VkCmdPushConstantsFn = fn void(
+	VkCommandBuffer buffer,
+	VkPipelineLayout layout,
+	VkShaderStageFlags stage_flags,
+	uint offset,
+	uint size,
+	void* values
+);
 alias VkCmdCopyImageToBufferFn = fn void(
 	VkCommandBuffer buffer,
 	VkImage image,

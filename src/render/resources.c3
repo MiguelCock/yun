@@ -1,10 +1,11 @@
 module yun::render;
 
-const uint RENDER_HANDLE_KIND_TEXTURE = 1;
-const uint RENDER_HANDLE_KIND_BUFFER  = 2;
-const uint RENDER_HANDLE_KIND_SAMPLER = 3;
-const uint RENDER_HANDLE_KIND_TARGET  = 4;
-const uint RENDER_HANDLE_KIND_FONT    = 5;
+const uint RENDER_HANDLE_KIND_TEXTURE  = 1;
+const uint RENDER_HANDLE_KIND_BUFFER   = 2;
+const uint RENDER_HANDLE_KIND_SAMPLER  = 3;
+const uint RENDER_HANDLE_KIND_TARGET   = 4;
+const uint RENDER_HANDLE_KIND_FONT     = 5;
+const uint RENDER_HANDLE_KIND_MATERIAL = 6;
 
 const uint RENDER_BACKEND_TAG_NULL   = 1;
 const uint RENDER_BACKEND_TAG_OPENGL = 2;

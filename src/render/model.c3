@@ -15,7 +15,8 @@ alias RenderPipeline = RenderHandle;
 alias RenderMaterial = RenderHandle;
 alias RenderColor = char[<4>];
 
-const int RENDER_MAX_CLIPS = 16;
+const int RENDER_MAX_CLIPS     = 16;
+const int RENDER_MAX_MATERIALS = 16;
 
 enum RenderBackendKind : int
 {
@@ -45,6 +46,7 @@ const uint RENDER_CAPABILITY_COMPUTE           = 1 << 6;
 const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
 const uint RENDER_CAPABILITY_BUFFERS           = 1 << 8;
 const uint RENDER_CAPABILITY_SAMPLERS          = 1 << 9;
+const uint RENDER_CAPABILITY_MATERIALS         = 1 << 10;
 
 const uint RENDER_TEXTURE_USAGE_SAMPLED       = 1 << 0;
 const uint RENDER_TEXTURE_USAGE_TRANSFER_SRC  = 1 << 1;
@@ -183,6 +185,73 @@ struct RenderTargetDesc
 	int samples;
 }
 
+struct RenderTransform
+{
+	Vec2 translation;
+	Vec2 scale;
+	float rotation_radians;
+}
+
+struct RenderClipDiagnostics
+{
+	int depth;
+	Rect current;
+	bool empty;
+	ulong pushes;
+	ulong pops;
+	ulong intersections;
+	ulong empty_pushes;
+}
+
+enum RenderMaterialKind : int
+{
+	NONE,
+	ROUNDED_SURFACE_CLIP,
+	INNER_SHADOW,
+}
+
+enum RenderMaterialClipMode : int
+{
+	FULL,
+	TOP_ONLY,
+	BOTTOM_ONLY,
+}
+
+struct RenderMaterialParams
+{
+	Rect rect;
+	float radius;
+	RenderMaterialClipMode clip_mode;
+	RenderColor color;
+	float fade;
+	RenderTransform transform;
+}
+
+struct RenderMaterialDesc
+{
+	RenderMaterialKind kind;
+	RenderMaterialParams params;
+}
+
+struct RenderMaterialInfo
+{
+	RenderMaterialKind kind;
+	RenderMaterialParams params;
+	RenderBackendKind backend;
+}
+
+struct RenderMaterialDiagnostics
+{
+	int active;
+	int capacity;
+	ulong created;
+	ulong destroyed;
+	ulong updates;
+	ulong draws;
+	ulong shader_loads;
+	ulong shader_failures;
+}
+
 enum RenderDrawCommandKind : int
 {
 	RECT,
@@ -193,6 +262,7 @@ enum RenderDrawCommandKind : int
 	CLIP_POP,
 	TEXTURE,
 	TEXT,
+	MATERIAL,
 }
 
 struct RenderDrawCommand
@@ -205,6 +275,7 @@ struct RenderDrawCommand
 	float radius;
 	float thickness;
 	RenderTexture texture;
+	RenderMaterial material;
 	RenderFont font;
 	int pixel_size;
 	int text_start;
@@ -219,8 +290,8 @@ struct RenderDrawList
 	List{RenderTextGlyph} text_glyphs;
 	RenderPipeline pipeline;
 	RenderTexture texture;
-	Rect[RENDER_MAX_CLIPS] clips;
-	int clip_count;
+	RenderClipStack clip_stack;
+	RenderClipDiagnostics clip_diagnostics;
 	bool initialized;
 	bool recording;
 }

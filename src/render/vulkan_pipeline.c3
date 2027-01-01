@@ -100,14 +100,19 @@ fn bool render_vulkan_create_shader_module(
 
 fn bool render_vulkan_create_pipeline_layout(VulkanOffscreenState* state, RenderError* error)
 {
+	VkPushConstantRange push_range = {
+		.stageFlags = (VkShaderStageFlags)VkShaderStageFlagBits.FRAGMENT_BIT,
+		.offset = 0,
+		.size = VULKAN_MATERIAL_PUSH_CONSTANT_SIZE,
+	};
 	VkPipelineLayoutCreateInfo layout_info = {
 		.sType = VkStructureType.PIPELINE_LAYOUT_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.setLayoutCount = 0,
 		.pSetLayouts = null,
-		.pushConstantRangeCount = 0,
-		.pPushConstantRanges = null,
+		.pushConstantRangeCount = 1,
+		.pPushConstantRanges = &push_range,
 	};
 	if (g_vk.create_pipeline_layout(state.device, &layout_info, null, &state.pipeline_layout) != VkResult.SUCCESS)
 	{
@@ -165,14 +170,19 @@ fn bool render_vulkan_create_texture_layouts(VulkanOffscreenState* state, Render
 		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan texture descriptor pool creation failed");
 		return false;
 	}
+	VkPushConstantRange push_range = {
+		.stageFlags = (VkShaderStageFlags)VkShaderStageFlagBits.FRAGMENT_BIT,
+		.offset = 0,
+		.size = VULKAN_MATERIAL_PUSH_CONSTANT_SIZE,
+	};
 	VkPipelineLayoutCreateInfo layout_info = {
 		.sType = VkStructureType.PIPELINE_LAYOUT_CREATE_INFO,
 		.pNext = null,
 		.flags = 0,
 		.setLayoutCount = 1,
 		.pSetLayouts = &state.texture_set_layout,
-		.pushConstantRangeCount = 0,
-		.pPushConstantRanges = null,
+		.pushConstantRangeCount = 1,
+		.pPushConstantRanges = &push_range,
 	};
 	if (g_vk.create_pipeline_layout(
 		state.device,
@@ -471,5 +481,16 @@ fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* 
 		&state.textured_pipeline,
 		error
 	)) return false;
-	return render_vulkan_create_text_pipeline(state, state.renderPass, false, &state.text_pipeline, error);
+	if (!render_vulkan_create_text_pipeline(state, state.renderPass, false, &state.text_pipeline, error))
+	{
+		return false;
+	}
+	return render_vulkan_create_material_pipelines(
+		state,
+		state.renderPass,
+		false,
+		&state.material_rounded_pipeline,
+		&state.material_inner_shadow_pipeline,
+		error
+	);
 }
