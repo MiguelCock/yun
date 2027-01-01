@@ -27,6 +27,7 @@ enum RenderBackendKind : int
 
 enum RenderPixelFormat : int
 {
+	NONE,
 	RGBA8,
 	BGRA8,
 	R8,
@@ -42,12 +43,22 @@ const uint RENDER_CAPABILITY_INSTANCED_TEXT    = 1 << 4;
 const uint RENDER_CAPABILITY_OFFLINE_SPIRV     = 1 << 5;
 const uint RENDER_CAPABILITY_COMPUTE           = 1 << 6;
 const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
+const uint RENDER_CAPABILITY_BUFFERS           = 1 << 8;
+const uint RENDER_CAPABILITY_SAMPLERS          = 1 << 9;
+
+const uint RENDER_TEXTURE_USAGE_SAMPLED       = 1 << 0;
+const uint RENDER_TEXTURE_USAGE_TRANSFER_SRC  = 1 << 1;
+const uint RENDER_TEXTURE_USAGE_TRANSFER_DST  = 1 << 2;
+const uint RENDER_TEXTURE_USAGE_RENDER_TARGET = 1 << 3;
+const uint RENDER_TEXTURE_USAGE_DEFAULT       = RENDER_TEXTURE_USAGE_SAMPLED | RENDER_TEXTURE_USAGE_TRANSFER_SRC
+	| RENDER_TEXTURE_USAGE_TRANSFER_DST;
 
 struct RenderCapabilities
 {
 	uint mask;
 	int max_texture_size;
 	int max_render_targets;
+	usz max_buffer_size;
 	bool prefers_fallback;
 }
 
@@ -120,6 +131,8 @@ struct RenderTextureDesc
 	RenderPixelFormat format;
 	bool filter_linear;
 	bool clamp_to_edge;
+	int mip_levels;
+	uint usage;
 }
 
 struct RenderTextureUpload
@@ -132,6 +145,44 @@ struct RenderTextureUpload
 	usz row_stride;
 }
 
+enum RenderBufferKind : int
+{
+	VERTEX,
+	INDEX,
+	UNIFORM,
+	STORAGE,
+	INSTANCE,
+}
+
+enum RenderMemoryKind : int
+{
+	DEVICE,
+	HOST_VISIBLE,
+	HOST_READBACK,
+}
+
+struct RenderBufferDesc
+{
+	usz size;
+	RenderBufferKind kind;
+	RenderMemoryKind memory;
+}
+
+struct RenderSamplerDesc
+{
+	bool filter_linear;
+	bool clamp_to_edge;
+}
+
+struct RenderTargetDesc
+{
+	int width;
+	int height;
+	RenderPixelFormat color_format;
+	RenderPixelFormat depth_format;
+	int samples;
+}
+
 enum RenderDrawCommandKind : int
 {
 	RECT,
@@ -140,6 +191,7 @@ enum RenderDrawCommandKind : int
 	LINE,
 	CLIP_PUSH,
 	CLIP_POP,
+	TEXTURE,
 }
 
 struct RenderDrawCommand
@@ -151,6 +203,7 @@ struct RenderDrawCommand
 	RenderColor color;
 	float radius;
 	float thickness;
+	RenderTexture texture;
 }
 
 struct RenderDrawList

@@ -29,6 +29,7 @@ struct VulkanWindowState
 	VkFramebuffer[VULKAN_WINDOW_MAX_IMAGES] framebuffers;
 	VkRenderPass render_pass;
 	VkPipeline pipeline;
+	VkPipeline textured_pipeline;
 	VkSemaphore image_available;
 	VkSemaphore render_finished;
 	VkBuffer readback_buffer;
@@ -48,6 +49,11 @@ fn void render_vulkan_window_destroy_swapchain(VulkanOffscreenState* state)
 	{
 		(void)g_vk.device_wait_idle(state.device);
 	}
+	if (window.textured_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
+	{
+		g_vk.destroy_pipeline(state.device, window.textured_pipeline, null);
+	}
+	window.textured_pipeline = (VkPipeline)0;
 	if (window.pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
 	{
 		g_vk.destroy_pipeline(state.device, window.pipeline, null);

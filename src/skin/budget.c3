@@ -34,3 +34,41 @@ fn usz frames_memory_bytes(int width, int height, int frames)
 	if (frame_bytes == 0) return 0;
 	return frame_bytes * (usz)frames;
 }
+struct TextureBudget
+{
+	usz limit;
+	usz used;
+}
+
+fn void texture_budget_init(TextureBudget* budget, usz limit)
+{
+	if (budget == null) return;
+	budget.limit = limit;
+	budget.used = 0;
+}
+
+fn bool texture_budget_reserve(TextureBudget* budget, usz bytes)
+{
+	if (budget == null) return false;
+	if (budget.used > budget.limit) return false;
+	if (bytes > budget.limit - budget.used) return false;
+	budget.used += bytes;
+	return true;
+}
+
+fn void texture_budget_release(TextureBudget* budget, usz bytes)
+{
+	if (budget == null) return;
+	if (bytes >= budget.used)
+	{
+		budget.used = 0;
+		return;
+	}
+	budget.used -= bytes;
+}
+
+fn usz texture_budget_remaining(TextureBudget* budget)
+{
+	if (budget == null || budget.used >= budget.limit) return 0;
+	return budget.limit - budget.used;
+}
