@@ -2,6 +2,7 @@ module yun::mods;
 
 import lua54::lua;
 import raylib6::rl;
+import yun::input;
 
 fn int api_screen_size(LuaState* l)
 {
@@ -17,23 +18,23 @@ fn int api_mouse(LuaState* l)
 {
 	ModRuntime* runtime = current_runtime(l);
 	if (!mod_input_allowed(runtime)) return 0;
-	RLVector2 position = rl::get_mouse_position();
+	RLVector2 position = input::mouse_position();
 	lua::createtable(l, 0, 8);
 	lua::pushnumber(l, position[0]);
 	lua::setfield(l, -2, "x");
 	lua::pushnumber(l, position[1]);
 	lua::setfield(l, -2, "y");
-	lua::pushnumber(l, rl::get_mouse_wheel_move());
+	lua::pushnumber(l, input::mouse_wheel_move());
 	lua::setfield(l, -2, "wheel");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_down(rl::RLMouseButton.LEFT)));
+	lua::pushboolean(l, (int)(input::mouse_button_down(rl::RLMouseButton.LEFT)));
 	lua::setfield(l, -2, "left");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_down(rl::RLMouseButton.RIGHT)));
+	lua::pushboolean(l, (int)(input::mouse_button_down(rl::RLMouseButton.RIGHT)));
 	lua::setfield(l, -2, "right");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_down(rl::RLMouseButton.MIDDLE)));
+	lua::pushboolean(l, (int)(input::mouse_button_down(rl::RLMouseButton.MIDDLE)));
 	lua::setfield(l, -2, "middle");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)));
+	lua::pushboolean(l, (int)(input::mouse_button_pressed(rl::RLMouseButton.LEFT)));
 	lua::setfield(l, -2, "left_pressed");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_pressed(rl::RLMouseButton.RIGHT)));
+	lua::pushboolean(l, (int)(input::mouse_button_pressed(rl::RLMouseButton.RIGHT)));
 	lua::setfield(l, -2, "right_pressed");
 	return 1;
 }
@@ -119,21 +120,21 @@ fn int api_is_key_pressed(LuaState* l)
 fn void push_input_table(LuaState* l)
 {
 	lua::createtable(l, 0, 10);
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	lua::createtable(l, 0, 2);
 	lua::pushnumber(l, mouse[0]);
 	lua::setfield(l, -2, "x");
 	lua::pushnumber(l, mouse[1]);
 	lua::setfield(l, -2, "y");
 	lua::setfield(l, -2, "mouse");
-	lua::pushnumber(l, rl::get_mouse_wheel_move());
+	lua::pushnumber(l, input::mouse_wheel_move());
 	lua::setfield(l, -2, "wheel");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_down(rl::RLMouseButton.LEFT)));
+	lua::pushboolean(l, (int)(input::mouse_button_down(rl::RLMouseButton.LEFT)));
 	lua::setfield(l, -2, "left_down");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_down(rl::RLMouseButton.RIGHT)));
+	lua::pushboolean(l, (int)(input::mouse_button_down(rl::RLMouseButton.RIGHT)));
 	lua::setfield(l, -2, "right_down");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT)));
+	lua::pushboolean(l, (int)(input::mouse_button_pressed(rl::RLMouseButton.LEFT)));
 	lua::setfield(l, -2, "left_pressed");
-	lua::pushboolean(l, (int)(rl::is_mouse_button_pressed(rl::RLMouseButton.RIGHT)));
+	lua::pushboolean(l, (int)(input::mouse_button_pressed(rl::RLMouseButton.RIGHT)));
 	lua::setfield(l, -2, "right_pressed");
 }

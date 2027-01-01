@@ -2,6 +2,7 @@ module yun::ui;
 
 import raylib6::rl;
 import std::math;
+import yun::input;
 import yun::style;
 import yun::theme;
 
@@ -185,7 +186,7 @@ fn void draw_scrollbar(
 	float radius = math::min(row_radius(), math::min(track.width, track.height) * 0.5f);
 	rounded_rect(track, radius, track_color);
 	Rect thumb   = scrollbar_thumb(track, content, view, scroll, horizontal);
-	bool hovered = pointer_in(track, rl::get_mouse_position());
+	bool hovered = pointer_in(track, input::mouse_position());
 	rounded_rect(thumb, radius, hovered ? hover_color : thumb_color);
 }
 fn void empty_state_styled(RLFont font, Rect area, String title, String hint, RLColor title_color, RLColor hint_color)

@@ -10,6 +10,41 @@ import yun::notify;
 import yun::settings;
 import yun::test_support;
 
+fn void test_ai_panel_paste_uses_authoritative_host_clipboard()
+{
+	@pool()
+	{
+		defer test_support::reset_ui();
+		input::clipboard_reset();
+		input::virtual_activate(false);
+		AiPanel panel;
+		panel.init(mem);
+		defer panel.destroy();
+		panel.open();
+		assert(panel.new_session(null, AiPanelMode.MODEL, "Host paste") == 0);
+		notify::Notifier notifier;
+		notifier.init(mem);
+		defer notifier.destroy();
+		App app = { .notifier = &notifier, .ai_panel = &panel };
+		input::clipboard_host_test_set(true, true, true, "host prompt");
+		panel.clipboard_set("panel stale");
+		panel.prompt_clear();
+		ai_panel_paste_binding(&app);
+		assert(panel.prompt.compare_to("host prompt") == 0);
+
+		input::clipboard_host_test_set(true, true, false, "");
+		panel.prompt_clear();
+		assert(ai_panel_clipboard_read(tmem, &panel).len == 0);
+		ai_panel_paste_binding(&app);
+		assert(panel.prompt.len == 0);
+
+		input::clipboard_host_test_set(false, false, false, "");
+		assert(ai_panel_clipboard_read(tmem, &panel).compare_to("panel stale") == 0);
+		ai_panel_paste_binding(&app);
+		assert(panel.prompt.compare_to("panel stale") == 0);
+	};
+}
+
 fn void test_ai_panel_app_selection_copy_and_clear()
 {
 	@pool()

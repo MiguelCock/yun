@@ -3,6 +3,7 @@ module yun::prompt;
 import raylib6::rl;
 import std::math;
 import yun::commands;
+import yun::input;
 import yun::keymap;
 import yun::theme;
 import yun::ui;
@@ -86,10 +87,10 @@ fn bool Prompt.update(&self, keymap::Keymap* keymap)
 		self.open = false;
 		return false;
 	}
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		Rect panel      = self.panel_rect();
-		RLVector2 mouse = rl::get_mouse_position();
+		RLVector2 mouse = input::mouse_position();
 		if (!ui::pointer_in(panel, mouse))
 		{
 			self.open = false;
@@ -104,8 +105,8 @@ fn bool Prompt.update(&self, keymap::Keymap* keymap)
 	if (ctrl && rl::is_key_pressed(rl::RLKeyboardKey.V))
 	{
 		self.consumed = true;
-		ZString clip = rl::get_clipboard_text();
-		if (clip) (void)self.paste_text(clip.str_view());
+		String clip = input::clipboard_view();
+		if (clip.len > 0) (void)self.paste_text(clip);
 		while (rl::get_char_pressed() != 0)
 		{
 		}
@@ -161,7 +162,7 @@ fn void Prompt.draw(&self, RLFont font)
 		ui::control_state_from({ .focused = true }),
 		field_style
 	);
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	if (ui::pointer_in(field, mouse)) ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 
 	@pool()

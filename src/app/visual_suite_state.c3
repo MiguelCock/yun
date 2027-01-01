@@ -3,17 +3,21 @@ module yun;
 import raylib6::rl;
 import std::collections::list;
 import std::io::path;
+import std::math;
 import std::math::geometry;
+import std::math::vector;
 import yun::card;
 import yun::console;
 import yun::editor;
 import yun::find;
 import yun::findbar;
+import yun::input;
 import yun::project;
 import yun::settings;
 import yun::skin;
 import yun::symbols;
 import yun::theme;
+import yun::ui;
 
 fn void visual_suite_reset_baseline(App* app)
 {
@@ -122,10 +126,79 @@ fn void visual_suite_set_picker_display_root(App* app)
 	app.settings_panel.image_picker.dir = VISUAL_DISPLAY_ROOT.copy(app.settings_panel.image_picker.allocator);
 }
 
+bool g_visual_input_pointer;
+Vec2 g_visual_input_pointer_pos;
+bool g_visual_input_left_down;
+bool g_visual_input_left_pressed;
+
+fn void visual_suite_reset_input()
+{
+	g_visual_input_pointer = false;
+	g_visual_input_pointer_pos = { 0.0f, 0.0f };
+	g_visual_input_left_down = false;
+	g_visual_input_left_pressed = false;
+}
+
+fn void visual_suite_set_pointer_button(bool down, bool pressed)
+{
+	g_visual_input_left_down = down;
+	g_visual_input_left_pressed = down && pressed;
+}
+
 fn void visual_suite_park_pointer()
 {
 	void* window = visual_glfw_window();
-	if (window != null) visual_glfw_cursor(window, -4096.0, -4096.0);
+	if (window == null) return;
+	double x = g_visual_input_pointer ? (double)g_visual_input_pointer_pos[0] : -4096.0;
+	double y = g_visual_input_pointer ? (double)g_visual_input_pointer_pos[1] : -4096.0;
+	visual_glfw_cursor(window, x, y);
+}
+
+fn void visual_suite_set_pointer(Vec2 point)
+{
+	g_visual_input_pointer = true;
+	g_visual_input_pointer_pos = point;
+	visual_suite_park_pointer();
+}
+
+fn void visual_suite_apply_ui_scale(App* app, float scale)
+{
+	if (scale < 0.5f) scale = 0.5f;
+	if (scale > 2.0f) scale = 2.0f;
+	float current = ui::ui_scale();
+	app.config.settings.set_float(settings::SettingId.APP_UI_SCALE, (double)scale, settings::SettingLayer.GLOBAL);
+	if (current == scale) return;
+	float ratio = scale / current;
+	ui::set_ui_scale(scale);
+	app.project.scale_geometry(ratio);
+	app.canvas.camera.target = {
+		app.canvas.camera.target[0] * ratio,
+		app.canvas.camera.target[1] * ratio,
+	};
+	app.canvas.target.target = app.canvas.camera.target;
+	app.canvas.camera.offset = { app.canvas.usable_offset_x(), app.canvas.usable_offset_y() };
+	app.canvas.target.offset = app.canvas.camera.offset;
+}
+
+fn void visual_suite_begin_input_frame(double now)
+{
+	if (g_visual_input_pointer)
+	{
+		bool pressed = g_visual_input_left_down && g_visual_input_left_pressed;
+		g_visual_input_left_pressed = false;
+		input::InputSnapshot snapshot = { };
+		snapshot.mouse_x = g_visual_input_pointer_pos[0];
+		snapshot.mouse_y = g_visual_input_pointer_pos[1];
+		snapshot.mouse_down[(int)rl::RLMouseButton.LEFT] = g_visual_input_left_down;
+		snapshot.mouse_pressed[(int)rl::RLMouseButton.LEFT] = pressed;
+		input::virtual_begin_frame(snapshot);
+		ui::InteractionInput interaction = ui::interaction_input(g_visual_input_pointer_pos, now);
+		interaction.set_button(rl::RLMouseButton.LEFT, g_visual_input_left_down, pressed, false);
+		ui::interaction_begin_frame(interaction);
+		return;
+	}
+	input::virtual_begin_frame_parked();
+	ui::interaction_begin_frame_parked(now);
 }
 
 fn void visual_suite_fit_effective_cards(App* app, project::Project* project, float padding_px)

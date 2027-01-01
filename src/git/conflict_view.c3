@@ -6,6 +6,7 @@ import std::core::mem::alloc;
 import std::io::file;
 import std::math;
 import yun::canvas;
+import yun::input;
 import yun::ui;
 
 struct ConflictView
@@ -240,8 +241,8 @@ fn void ConflictView.update(&self, State* git, Canvas* canvas, double now)
 	}
 	if (rl::is_key_pressed(rl::RLKeyboardKey.S)) self.save(git);
 	if (rl::is_key_pressed(rl::RLKeyboardKey.A)) self.confirm_abort = true;
-	RLVector2 mouse = rl::get_mouse_position();
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	RLVector2 mouse = input::mouse_position();
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		Rect panel     = self.panel_rect(canvas);
 		float button_y = panel.y + panel.height - ui::pxf(64.0f);

@@ -254,8 +254,8 @@ fn bool CommandLine.update(&self, bool* submitted)
 	bool ctrl = input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
 	if (ctrl && input::key_pressed(rl::RLKeyboardKey.V))
 	{
-		ZString clip = rl::get_clipboard_text();
-		if (clip) self.paste_text(clip.str_view());
+		String clip = input::clipboard_view();
+		if (clip.len > 0) self.paste_text(clip);
 		while (input::char_pressed() != 0)
 		{
 		}

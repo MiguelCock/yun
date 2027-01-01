@@ -6,6 +6,7 @@ import std::math::geometry;
 import yun::canvas;
 import yun::card;
 import yun::editor;
+import yun::input;
 import yun::project;
 import yun::text;
 import yun::skin;
@@ -158,9 +159,9 @@ fn bool over_screen(project::Project* project, canvas::Canvas* canvas, RLVector2
 fn void update(project::Project* project, canvas::Canvas* canvas)
 {
 	if (!visible(project, canvas)) return;
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	if (!contains_screen(project, canvas, mouse)) return;
-	if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT)) return;
+	if (!input::mouse_button_down(rl::RLMouseButton.LEFT)) return;
 
 	Rect content;
 	if (!project.content_bounds(&content)) return;
@@ -404,9 +405,9 @@ fn void update_file(project::Project* project, editor::EditorMetrics metrics)
 	if (!file_visible(project)) return;
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	if (!panel_contains(panel, mouse)) return;
-	if (!rl::is_mouse_button_down(rl::RLMouseButton.LEFT)) return;
+	if (!input::mouse_button_down(rl::RLMouseButton.LEFT)) return;
 
 	card::FileCard* card = &project.cards[project.focus_card];
 	usz line_count       = card.buffer.line_count();

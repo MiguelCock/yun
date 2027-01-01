@@ -3,6 +3,7 @@ module yun::git;
 import raylib6::rl;
 import std::math::geometry;
 import yun::canvas;
+import yun::input;
 import yun::ui;
 fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused, bool editors_dirty)
 {
@@ -19,7 +20,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 	}
 
 	Rect panel      = self.rect(canvas);
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	bool inside     = ui::pointer_in(panel, mouse);
 	bool consumed   = inside;
 
@@ -35,7 +36,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		list_scroll.clamp();
 		self.branch_scroll = list_scroll.scroll;
 		Rect modal = self.branch_modal_rect(canvas);
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
 			if (!ui::pointer_in(modal, mouse))
 			{
@@ -98,7 +99,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 	if (self.error_open)
 	{
 		if (focused && rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE)) self.error_open = false;
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
 			Rect modal = {
 				.x = panel.x + panel.width / 2.0f - ui::pxf(170.0f),
@@ -114,7 +115,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 	if (self.confirm_open)
 	{
 		if (focused) self.handle_confirm_key(git, now);
-		if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 		{
 			Rect modal = {
 				.x = panel.x + panel.width / 2.0f - ui::pxf(150.0f),
@@ -162,7 +163,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		if (self.leave_requested) return true;
 	}
 
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		self.focus_requested = true;
 		Rect header = self.header_rect(canvas);
@@ -299,7 +300,7 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 		return true;
 	}
 
-	float wheel = rl::get_mouse_wheel_move();
+	float wheel = input::mouse_wheel_move();
 	if (inside && wheel != 0.0f)
 	{
 		Rect list = self.list_rect(canvas);

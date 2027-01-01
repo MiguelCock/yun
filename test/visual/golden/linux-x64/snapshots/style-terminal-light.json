@@ -13,11 +13,49 @@
   "selected_name": "demo.c3",
   "focused_name": "demo.c3",
   "zoom": 0.650,
+  "ui_scale": 1.000,
+  "reduced_motion": true,
   "focus": {
     "active": false,
     "card": -1,
     "card_name": ""
   },
+  "interaction": {
+    "pointer_valid": false,
+    "pointer_x": -4096.000,
+    "pointer_y": -4096.000,
+    "focused_widget": "none",
+    "hovered_widget": "none",
+    "pressed_widget": "none",
+    "captured_widget": "none",
+    "press_origin_widget": "none",
+    "pointer_consumed": false,
+    "focus_scope": false,
+    "clip_active": true,
+    "clip_x": 0.000,
+    "clip_y": 34.000,
+    "clip_width": 1280.000,
+    "clip_height": 686.000,
+    "layer_depth": 1,
+    "target_count": 0
+  },
+  "selection": {
+    "anchor": 0,
+    "cursor": 0,
+    "start": 0,
+    "end": 0,
+    "text": ""
+  },
+  "scroll": {
+    "palette": 0,
+    "palette_selected": 0,
+    "menu_selected": -1,
+    "menu_selected_enabled": false,
+    "settings_px": 0,
+    "settings_selected": 1
+  },
+  "clipboard": "",
+  "last_notification": "",
   "layout": {
     "card_layout": "deck",
     "cards_open": 1,

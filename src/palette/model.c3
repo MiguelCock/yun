@@ -30,6 +30,16 @@ struct Palette
 	ui::InteractionScope focus_capture;
 }
 
+fn ui::WidgetId palette_field_widget()
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 1);
+}
+
+fn ui::WidgetId palette_row_widget(int index)
+{
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 2000u + (uint)index);
+}
+
 fn void Palette.init(&self, Allocator allocator)
 {
 	self.allocator = allocator;
@@ -69,6 +79,7 @@ fn void Palette.close(&self)
 {
 	self.open = false;
 	self.hold.stop();
+	ui::interaction_unregister_target_prefix("palette");
 	if (self.focus_capture != 0)
 	{
 		ui::interaction_focus_release(self.focus_capture);

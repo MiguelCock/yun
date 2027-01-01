@@ -8,6 +8,7 @@ import yun::console;
 import yun::editor;
 import yun::git;
 import yun::imports;
+import yun::input;
 import yun::lsp;
 import yun::minimap;
 import yun::mods;
@@ -130,6 +131,7 @@ fn String git_output(Allocator allocator, Path root, String[] args)
 
 fn void reset_ui()
 {
+	input::clipboard_reset();
 	ui::reset();
 }
 

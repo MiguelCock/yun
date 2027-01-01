@@ -3,6 +3,7 @@ module yun::console;
 import raylib6::rl;
 import std::math;
 import yun::editor;
+import yun::input;
 import yun::topbar;
 import yun::ui;
 
@@ -24,7 +25,7 @@ fn void ConsolePanel.update_mouse(
 	Rect header = self.header_rect();
 	Rect output = console.terminal_active ? self.terminal_rect() : self.output_rect();
 
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	if (input::mouse_button_pressed(rl::RLMouseButton.LEFT))
 	{
 		if (ui::pointer_in(self.path_rect(), mouse))
 		{
@@ -117,7 +118,7 @@ fn void ConsolePanel.update_mouse(
 
 	if (self.selecting)
 	{
-		if (rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			self.update_selection(console, metrics, mouse);
 		}
@@ -129,7 +130,7 @@ fn void ConsolePanel.update_mouse(
 
 	if (self.resizing)
 	{
-		if (rl::is_mouse_button_down(rl::RLMouseButton.LEFT))
+		if (input::mouse_button_down(rl::RLMouseButton.LEFT))
 		{
 			Rect content       = topbar::content_rect();
 			float bottom_inset = topbar::position() == topbar::TopBarPosition.BOTTOM
@@ -149,7 +150,7 @@ fn void ConsolePanel.update_mouse(
 	if (mouse[0] >= output.x && mouse[0] <= output.x + output.width && mouse[1] >= output.y
 		&& mouse[1] <= output.y + output.height)
 	{
-		float wheel = rl::get_mouse_wheel_move();
+		float wheel = input::mouse_wheel_move();
 		if (wheel != 0.0f)
 		{
 			if (shift_down())

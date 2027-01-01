@@ -2,6 +2,7 @@ module yun::ui;
 
 import raylib6::rl;
 import std::math;
+import yun::input;
 import yun::style;
 import yun::theme;
 
@@ -117,7 +118,7 @@ fn void button_draw_enabled(RLFont font, Rect r, String label, float text_size, 
 	ButtonStyle style  = button_style();
 	ControlState state = control_state(r, enabled, false);
 	button_draw(font, r, label, text_size, state, style);
-	if (enabled && pointer_in(r, rl::get_mouse_position()))
+	if (enabled && pointer_in(r, input::mouse_position()))
 	{
 		request_cursor(RLMouseCursor.POINTING_HAND, 5);
 	}

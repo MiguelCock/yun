@@ -1,7 +1,7 @@
 module yun::vim;
 
-import raylib6::rl;
 import std::core::mem::alloc;
+import yun::input;
 
 fn String clipboard_get_stub(Allocator allocator)
 {
@@ -16,19 +16,12 @@ fn void clipboard_set_stub(String text)
 
 fn String clipboard_raylib_get(Allocator allocator)
 {
-	ZString clip = rl::get_clipboard_text();
-	if (!clip) return "";
-	String text = clip.str_view();
-	if (text.len == 0) return "";
-	return text.copy(allocator);
+	return input::clipboard_get(allocator);
 }
 
 fn void clipboard_raylib_set(String text)
 {
-	@pool()
-	{
-		rl::set_clipboard_text(text.zstr_tcopy());
-	};
+	input::clipboard_set(text);
 }
 
 fn void State.enable_clipboard(&self)

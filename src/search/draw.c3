@@ -2,6 +2,7 @@ module yun::search;
 
 import raylib6::rl;
 import std::math::geometry;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -61,8 +62,8 @@ fn void Search.draw(&self, RLFont font)
 		);
 	}
 
-	RLVector2 mouse = rl::get_mouse_position();
-	bool pressed    = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	RLVector2 mouse = input::mouse_position();
+	bool pressed    = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	Rect case_rect;
 	Rect word_rect;
 	self.chip_rects(&case_rect, &word_rect);

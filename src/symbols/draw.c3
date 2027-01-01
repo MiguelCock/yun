@@ -3,6 +3,7 @@ module yun::symbols;
 import raylib6::rl;
 import std::math::geometry;
 import yun::commands;
+import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -55,9 +56,9 @@ fn void Symbols.draw(&self, RLFont font)
 	float list_h        = list.bounds.height;
 	float row_h         = list.row_height;
 	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
-	RLVector2 mouse = rl::get_mouse_position();
+	RLVector2 mouse = input::mouse_position();
 	int hover_row   = self.row_at_mouse(mouse);
-	bool pressed    = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	bool pressed    = input::mouse_button_down(rl::RLMouseButton.LEFT);
 	if (hover_row >= 0)
 	{
 		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);

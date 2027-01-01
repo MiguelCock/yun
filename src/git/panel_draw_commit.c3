@@ -3,6 +3,7 @@ module yun::git;
 import raylib6::rl;
 import std::math::geometry;
 import yun::canvas;
+import yun::input;
 import yun::ui;
 
 fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
@@ -25,7 +26,7 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 	{
 		ui::focus_ring(message);
 	}
-	if (ui::pointer_in(message, rl::get_mouse_position()))
+	if (ui::pointer_in(message, input::mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 	}

@@ -3,6 +3,7 @@ module yun;
 import raylib6::rl;
 import std::io;
 import std::io::path;
+import yun::config;
 import yun::project;
 import yun::recovery;
 import yun::render;
@@ -104,6 +105,12 @@ fn void parse_cli_options(String[] args, Shell* s)
 	s.benchmark_frames = benchmark_frames;
 }
 
+fn void prepare_deterministic_config(config::Config* config, String root, bool input_script_mode)
+{
+	visual_suite_prepare_config(config, root);
+	if (input_script_mode) input_script_prepare_config(config);
+}
+
 <* Loads config, opens or builds the startup project, and applies initial settings. *>
 fn void startup_prepare_project(Shell* s, String[] args)
 {
@@ -123,8 +130,7 @@ fn void startup_prepare_project(Shell* s, String[] args)
 		{
 			if (s.deterministic_mode)
 			{
-				visual_suite_prepare_config(&s.config, (String)resolved);
-				if (s.input_script_mode) input_script_prepare_config(&s.config);
+				prepare_deterministic_config(&s.config, (String)resolved, s.input_script_mode);
 			}
 			else
 			{
@@ -156,8 +162,7 @@ fn void startup_prepare_project(Shell* s, String[] args)
 	{
 		if (s.deterministic_mode)
 		{
-			visual_suite_prepare_config(&s.config, "");
-			if (s.input_script_mode) input_script_prepare_config(&s.config);
+			prepare_deterministic_config(&s.config, "", s.input_script_mode);
 		}
 		else
 		{

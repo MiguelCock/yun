@@ -101,7 +101,7 @@ fn void notice_draw(config::Config* config, RLFont font)
 		NoticeLayout layout = notice_layout(font, config);
 		if (layout.panel.width <= 0.0f) return;
 		Theme* t                   = theme::current();
-		RLVector2 mouse            = rl::get_mouse_position();
+		RLVector2 mouse            = input::mouse_position();
 		bool down                  = input::mouse_button_down(rl::RLMouseButton.LEFT);
 		ui::PanelStyle panel_style = ui::panel_style();
 		panel_style.fill = t.panel_bg;
