@@ -2,6 +2,7 @@ module yun::render;
 
 import vulkan;
 
+import std::collections::list;
 import std::core::mem;
 import std::core::mem::alloc;
 
@@ -23,6 +24,7 @@ fn bool render_vulkan_begin_frame(void* ctx, RenderColor clear, RenderError* err
 		return false;
 	}
 	state.pending_commands.clear();
+	state.pending_text_glyphs.clear();
 	state.clear_color = clear;
 	state.frame_submitted = false;
 	state.has_frame = false;
@@ -55,6 +57,12 @@ fn bool render_vulkan_submit(void* ctx, RenderDrawList* list, RenderError* error
 			render_error_set(error, RenderErrorKind.UNSUPPORTED, "texture was not created for sampling");
 			return false;
 		}
+	}
+	if (!render_vulkan_validate_text_draw_list(state, list, error)) return false;
+	state.pending_text_glyphs.clear();
+	for (sz i = 0; i < list.text_glyphs.len(); i++)
+	{
+		state.pending_text_glyphs.push(list.text_glyphs.get(i));
 	}
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
@@ -95,6 +103,7 @@ fn bool render_vulkan_end_frame(void* ctx, RenderError* error)
 			: render_vulkan_render_frame(state, &state.pending_commands, error);
 	}
 	state.pending_commands.clear();
+	state.pending_text_glyphs.clear();
 	state.in_frame = false;
 	state.active_target = 0;
 	if (!ok) return false;
@@ -212,5 +221,51 @@ fn bool render_vulkan_readback(
 	mem::copy(pixels.ptr, mapped, (sz)state.readback_size);
 	g_vk.unmap_memory(state.device, state.readback_memory);
 	*out_pixels = pixels;
+	return true;
+}
+
+fn bool render_vulkan_render_frame(VulkanOffscreenState* state, List{RenderDrawCommand}* commands, RenderError* error)
+{
+	VulkanFrameTarget target = {
+		.framebuffer = state.framebuffer,
+		.render_pass = state.renderPass,
+		.pipeline = state.pipeline,
+		.textured_pipeline = state.textured_pipeline,
+		.text_pipeline = state.text_pipeline,
+		.width = state.target_width,
+		.height = state.target_height,
+	};
+	VulkanFrameResources resources;
+	defer render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
+	if (!render_vulkan_record_frame(
+		state,
+		commands,
+		&state.pending_text_glyphs,
+		target,
+		null,
+		&resources,
+		error
+	)) return false;
+	VkSubmitInfo submit_info = {
+		.sType = VkStructureType.SUBMIT_INFO,
+		.pNext = null,
+		.waitSemaphoreCount = 0,
+		.pWaitSemaphores = null,
+		.pWaitDstStageMask = null,
+		.commandBufferCount = 1,
+		.pCommandBuffers = &state.command_buffer,
+		.signalSemaphoreCount = 0,
+		.pSignalSemaphores = null,
+	};
+	if (g_vk.queue_submit(
+		state.queue,
+		1,
+		&submit_info,
+		(VkFence)0
+	) != VkResult.SUCCESS || g_vk.queue_wait_idle(state.queue) != VkResult.SUCCESS)
+	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan frame submission failed");
+		return false;
+	}
 	return true;
 }

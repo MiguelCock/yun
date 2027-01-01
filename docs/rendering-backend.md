@@ -4,19 +4,21 @@ Status: #626 decision spike complete; #627 M1a boundary slice landed in #684,
 the runtime-loaded Vulkan offscreen slice landed in #686, the `std::gfx`
 Vulkan window/swapchain/presentation slice landed in #688, the M2a
 backend-neutral resources slice (buffers, textures, samplers, render targets,
-image/GIF upload seam, and textured-quad rendering) landed in #690, and the
+image/GIF upload seam, and textured-quad rendering) landed in #690, the
 #628 WebGPU feasibility gate completed as **keep as research** (isolated
 archived prototype under `spikes/webgpu/`; no production dependency or
-`--renderer=webgpu` path). `src/render/`
-now contains backend-neutral core types, runtime selection, draw-list/clip
-recording, `NULL_TEST`, the raylib/OpenGL compatibility adapter (including
-resource mapping), offline SPIR-V shaders, a Vulkan offscreen RGBA8 target with
-pixel readback, resource-backed Vulkan/OpenGL render targets with resize and
-readback, a minimal textured-quad pipeline, and a thin `std::gfx` window adapter
-plus Vulkan swapchain/presentation path with an isolated windowed smoke mode.
-Production draw and window ownership are still raylib/OpenGL; production
-UI/canvas/skin draw calls do not use the new resource APIs yet. Fonts/text,
-materials, full window/input/DPI migration, and production UI migration remain
+`--renderer=webgpu` path), and the M2b font atlas/backend-neutral text draw
+slice landed in #691. `src/render/` now contains backend-neutral core types,
+runtime selection, draw-list/clip/text recording, `NULL_TEST`, the
+raylib/OpenGL compatibility adapter (including resource and text mapping),
+offline SPIR-V shaders, a Vulkan offscreen RGBA8 target with pixel readback,
+resource-backed Vulkan/OpenGL render targets with resize and readback,
+textured-quad and alpha-blended text pipelines, and a thin `std::gfx` window
+adapter plus Vulkan swapchain/presentation path with an isolated windowed smoke
+mode. Production draw and window ownership are still raylib/OpenGL; production
+UI/canvas/skin draw calls do not use the new resource or text APIs yet, and
+#676 selectable text keeps its raylib bridge until a later UI migration.
+Materials, full window/input/DPI migration, and production UI migration remain
 planned for later #627 slices; interface sketches below show the target shape.
 Parity gates and follow-up slices are tracked under #621, #627, and #629; the
 #628 WebGPU gate is recorded below as research-only.
@@ -92,7 +94,7 @@ inventory aid, not a target metric.
 | Camera/world | `rl::@mode2d` draw blocks and screen/world helpers | 2 mode2d blocks (`src/app/draw.c3`, `src/canvas/draw.c3`); 12 `get_world_to_screen2d`, 1 `get_screen_to_world2d` |
 | Immediate rlgl/GL | Raw quads/vertices, default white texture, viewport reset, batch flush | 24 `rl::gl_*` occurrences in 5 files (`src/canvas/grid.c3`, `src/editor/draw_overlays.c3`, `src/app/draw.c3`, `src/app/visual_suite.c3`, `src/app/ui_matrix.c3`) |
 | Shaders/materials | Inline GLSL 330 vertex/fragment sources loaded from memory in `src/skin/lifecycle.c3`; uniform updates in `src/skin/draw.c3` | 2 shader programs: rounded surface clip and inner shadow; shader mode begin/end and 8 shader-related `rl::` calls in 2 files |
-| Fonts/text | `ui::load_cached_font_weight`/`load_cached_font` exact-pixel raylib font atlas cache (64 entries), glyph codepoint ranges in `src/fonts.c3`, editor font and UI font metrics, plus the #676 shared selectable-text layout/selection model (`text_selection.c3`, `selectable_text_layout.c3`, `selectable_text_wrap.c3`, `selectable_text_selection.c3`, `clipboard.c3`) with a raylib font-metric/draw bridge (`selectable_text_draw.c3`) | `load_font_ex` with explicit glyph list; `ui::text_draw_ex`/`measure_text_ex`; backend-neutral selectable/copyable text model used by the AI transcript and Markdown preview; text/font resource slice still planned for `yun::render` |
+| Fonts/text | `ui::load_cached_font_weight`/`load_cached_font` exact-pixel raylib font atlas cache (64 entries), glyph codepoint ranges in `src/fonts.c3`, editor font and UI font metrics, plus the #676 shared selectable-text layout/selection model (`text_selection.c3`, `selectable_text_layout.c3`, `selectable_text_wrap.c3`, `selectable_text_selection.c3`, `clipboard.c3`) with a raylib font-metric/draw bridge (`selectable_text_draw.c3`). `yun::render` now owns `RenderFont` descriptors/load, exact-pixel cached glyph atlas pages, measurement, and text draw commands (`text_*.c3`) with NULL_TEST, OpenGL, and Vulkan adapters from #691; production UI text still uses the raylib path | `load_font_ex` with explicit glyph list; `ui::text_draw_ex`/`measure_text_ex`; backend-neutral selectable/copyable text model used by the AI transcript and Markdown preview; backend-neutral font/text API landed in #691, production UI migration is a follow-up |
 | Images/GIFs | `yun::image` wraps raylib still/animated image loading with `stb` JPEG fallback; `src/skin/assets.c3` uploads frames under a 128 MiB texture budget; icons, image picker previews, mod textures | `load_image`/`load_image_anim`/`load_texture_from_image`/`unload_*`; GIF frames are separate `RLTexture2D` frames |
 | Input/window | Window init/config flags/DPI/monitors in `src/main.c3` and `src/app/settings_fonts.c3`; `src/input/queries.c3` exposes virtual snapshots for scripts/tests; most surfaces still call raylib input directly | 320 direct input-query calls across 48 files (50 `get_mouse_position`, 161 `is_key_*`, 61 `is_mouse_*`, 36 `get_char_pressed`); 160 screen/window/monitor/DPI calls across 45 files |
 | C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
@@ -139,9 +141,9 @@ Key risks visible in the inventory:
 - The #676 shared selectable-text model (`src/ui/text_selection.c3`,
   `selectable_text_layout.c3`, `selectable_text_wrap.c3`,
   `selectable_text_selection.c3`, `selectable_text_input.c3`) already keeps
-  layout/selection/hit-test semantics backend-neutral; raylib still supplies
-  UI font metrics and glyph drawing until the `yun::render` text/font resource
-  slice owns that adapter.
+  layout/selection/hit-test semantics backend-neutral; #691 now provides the
+  `yun::render` `RenderFont`/measurement/draw seam, while production UI still
+  uses raylib font metrics and glyph drawing until the UI migration adopts it.
 - The visual harness has direct raylib/GLFW hooks and a 60 fps cap hides
   sub-frame work; both need backend-neutral capture and better metrics before
   backend parity claims.
@@ -247,8 +249,8 @@ their names into the long-term backend-neutral geometry API.
 
 ## Backend-neutral C3 interfaces
 
-The landed #627 slices (#684, #686, #688) implement a subset of the target
-interfaces below in `src/render/`; texture/font/material resources, full
+The landed #627 slices (#684, #686, #688, #690, #691) implement a subset of
+the target interfaces below in `src/render/`; material resources, full
 window/input/DPI normalization, and production UI migration remain planned for
 later #627 slices. File names and signatures may still change during the
 vertical slice, but ownership boundaries and the capability list remain the
@@ -314,18 +316,31 @@ Current `src/render/` files:
   buffers/barriers, image views/samplers/descriptors, host-visible and
   device-local buffers, render-target images/depth attachments/render pass/
   framebuffers/pipelines/resize, and readback conversions.
-- `spv_shaders.c3`, `spv_texture_shaders.c3`,
-  `shaders/{rect,texture}.{vert,frag}` - generated checked-in SPIR-V and GLSL
-  sources rebuilt with `scripts/build-render-shaders.sh [--check]`.
-- `smoke.c3`, `smoke_opengl.c3`, `smoke_opengl_checks.c3` - isolated
-  `--render-smoke=offscreen` Vulkan pixel-check path, `--render-smoke=vulkan`
-  windowed presentation path, and `--render-smoke=opengl` raylib/OpenGL
-  compatibility resource/readback and usage/policy smoke.
+- `text_model.c3`, `text_utf8.c3`, `text_raster.c3`, `text_font.c3`,
+  `text.c3`, `text_atlas.c3`, `text_measure.c3`, `text_draw.c3`,
+  `text_validate.c3` - backend-neutral `RenderFont` descriptors/table/handles,
+  strict UTF-8 decoding, CPU glyph rasterization isolation (raylib
+  `LoadFontData` behind the text layer), TTF/OTF metrics parsing, exact-pixel
+  glyph cache, bounded shelf-packed atlas pages with LRU eviction/reuse,
+  measurement/scaled measurement, #676 measurement/draw seam contract, and
+  text draw-list recording/validation.
+- `null_text.c3`, `rl_text.c3`, `vulkan_text.c3`, `vulkan_text_draw.c3` -
+  NULL_TEST text command/glyph recording, raylib/OpenGL glyph-quad mapping via
+  `DrawTexturePro`, and Vulkan text pipeline creation/validation/glyph
+  tessellation/batching with alpha-blended offline SPIR-V.
+- `spv_shaders.c3`, `spv_texture_shaders.c3`, `spv_text_shaders.c3`,
+  `shaders/{rect,texture}.{vert,frag}`, `shaders/text.frag` - generated
+  checked-in SPIR-V and GLSL sources rebuilt with
+  `scripts/build-render-shaders.sh [--check]`; the text pipeline shares the
+  texture vertex shader SPIR-V and uses `RENDER_SPV_TEXT_FRAG`.
+- `smoke.c3`, `smoke_opengl.c3`, `smoke_opengl_checks.c3`,
+  `smoke_opengl_text.c3` - isolated `--render-smoke=offscreen` Vulkan
+  pixel-check path, `--render-smoke=vulkan` windowed presentation path, and
+  `--render-smoke=opengl` raylib/OpenGL compatibility resource/readback,
+  usage/policy, and text pixel-readback smoke.
 
 Planned next slices add:
 
-- `text.c3` - font objects, glyph coverage/atlas pages, shaping/measurement
-  hooks, and text draw commands.
 - `material.c3` - shader modules, pipelines, material parameter blocks, and
   built-in material IDs (rounded clip, inner shadow; later blur/glass under
   #629).
@@ -679,6 +694,155 @@ when no Vulkan driver/device is available (including
 `VK_ICD_FILENAMES=/nonexistent`, which makes the smoke commands report
 `unavailable`).
 
+### Current M2b text slice (#691)
+
+`yun::render` now exposes backend-neutral fonts, exact-pixel glyph atlases, and
+text draw commands without changing production UI draw paths:
+
+- `RenderFont` handles are generation/kind/backend-tagged (`RENDER_HANDLE_KIND_FONT`)
+  and limited to `RENDER_MAX_FONTS` (16) slots. `render_font_load(RenderFontDesc,
+  RenderError*)` loads either the bundled `assets/fonts/JetBrainsMono-Regular.ttf`
+  (or Bold with `desc.bold`) or an explicit TTF/OTF path (relative paths also
+  check the executable directory). Descriptor fields accept `0` as the default:
+  `default_pixel_size` (`0` -> 16, valid `1..512`),
+  `atlas_page_size` (`0` -> 512, valid `32..2048`, also capped by the device
+  maximum texture size), `max_pages` (`0` -> 4, valid `1..8`), and
+  `max_glyphs` (`0` -> 2048, valid `1..8192`). Malformed descriptors, missing
+  or invalid font files, and limit violations return structured
+  `INVALID_ARGUMENT`/`LIMIT` errors; loading before init or while a frame is
+  active returns `NOT_INITIALIZED`/`FRAME_ACTIVE`. Fonts are destroyed with
+  `render_font_destroy` (double-destroy, stale, foreign, and frame-active
+  destroy return `false`); `render_shutdown` releases all fonts and their atlas
+  textures and resets the atlas budget/accounting to defaults. Handle lookups
+  reject invalid, stale, cross-backend, and wrong-kind handles with
+  `INVALID_HANDLE` (or `NOT_INITIALIZED` before init).
+- `RenderFontMetrics` scales the TTF `hhea` ascender/descender by
+  `pixel_size / (ascender - descender)` (falling back to units-per-em when the
+  span is non-positive), so `ascent + descent == pixel_size`,
+  `glyph_height == pixel_size`, and `line_height == pixel_size +
+  RENDER_TEXT_LINE_SPACING` (2 px). For bundled JetBrains Mono at 16 px this is
+  ascent `12.363636`, descent `3.636364`, line height `18.0`. `pixel_size == 0`
+  resolves to the font's configured `default_pixel_size` in metrics, glyph
+  queries, measurement, and draw; negative sizes or sizes above
+  `RENDER_TEXT_MAX_PIXEL_SIZE` (512) return `INVALID_ARGUMENT`.
+- `render_font_measure` is the physical exact-pixel measurement API: it matches
+  raylib 6 `MeasureTextEx(font, text, physical_px, 0)` at the same integer pixel
+  size (including the non-positive-advance glyph fallback
+  `bearing_x + bitmap width` in pen advancement and newline stepping of
+  `physical_px + 2` px).
+  `render_font_measure_scaled(font, physical_px, scale, ...)` applies a uniform
+  scale to widths and uses the same `pixel_size * scale + 2` line step as draw;
+  the 2 px line spacing is fixed, not scaled. `scale == 0` normalizes to `1.0`
+  in both measurement and draw, and negative scale returns `INVALID_ARGUMENT`.
+  Empty text returns `0 x 0` from measurement and records no draw command, but
+  handles, pixel size, and scale are validated first. Logical UI parity at
+  100%/125%/150% DPI is a separate seam: call
+  `render_font_measure_scaled(font, round(logical_size * render_scale),
+  1.0f / render_scale, ...)` (the `test/render_text_helpers.c3` callback does
+  this) so logical widths match `ui::measure_text_ex`; raw physical widths match
+  raylib `MeasureTextEx` at the scaled physical pixel size instead.
+- Glyph queries are exact-pixel:
+  `render_font_glyph`/`render_font_glyph_ex(font, pixel_size, codepoint, ...)`,
+  `render_font_atlas`, `render_font_atlas_info`, and
+  `render_font_get_diagnostics` expose deterministic glyph metrics, atlas
+  pages/rects, and counters (including `atlas_bytes` for the font's accounted
+  atlas memory). UTF-8 decoding is strict and deterministic
+  (`render_utf8_next`): ASCII and 1/2/3/4-byte sequences, combining marks as
+  separate codepoints, malformed bytes/truncated/overlong/surrogate/out-of-range
+  sequences produce U+FFFD without reading past the slice. Missing glyphs keep
+  the requested codepoint, set `missing = true`, and fall back to `'?'` metrics
+  and atlas rectangle when available (otherwise an empty valid glyph). Space
+  advances without an atlas bitmap (`atlas_page = -1`); a tab resolves through
+  the missing/fallback path when `'?'` is available (`missing = true`, fallback
+  atlas rect) and is skipped during draw along with space. Missing fallback for
+  normal glyphs is drawn.
+- Glyph rasterization is isolated in `text_raster.c3` (raylib
+  `LoadFontData` on CPU, no GPU state) and produces coverage bitmaps copied
+  into backend-neutral RGBA8 atlas pages (white RGB, alpha coverage). Atlas
+  pages are ordinary `RenderTexture` resources created with `SAMPLED |
+  TRANSFER_SRC | TRANSFER_DST` usage and nearest/clamp sampling; pages upload
+  their zero-initialized buffer on creation and partial glyph rectangles via
+  `render_texture_upload`. Shelf packing uses 1 px padding; glyphs exceeding
+  the usable page size return `LIMIT`. Page allocation is bounded by
+  `max_pages` plus a global aggregate atlas memory budget
+  (`RENDER_TEXT_ATLAS_BUDGET_BYTES`, 128 MiB by default, shared across all
+  fonts; each page accounts both its CPU RGBA8 pixel buffer and GPU RGBA8
+  texture, i.e. `page_size * page_size * 4 * 2` bytes). `render_text_set_atlas_budget`
+  overrides the budget (`0` restores the default) and
+  `render_text_atlas_budget_bytes`/`render_text_atlas_used_bytes` expose it;
+  exceeding it returns `LIMIT` without allocating a page, evicting glyph cache
+  entries, or consuming upload/allocation/eviction counters.
+  When a font's pages are full, the least-recently-used page is atomically
+  reset: a temporary zero buffer uploads first, and only after success are CPU
+  pixel data, shelves, glyph count, generation (64-bit `ulong`), cache entries,
+  and upload/eviction/reuse diagnostics updated. Failed uploads leave the page,
+  cache, generation, and diagnostics intact. The glyph cache is bounded by
+  `max_glyphs` with oldest-entry ejection; `glyph_rasterized` increments only
+  after a successful cache entry is committed with `raster.present`.
+  Recorded glyph quads capture the page generation so an evicted page is
+  rejected explicitly at submit (`INVALID_HANDLE`). Glyph queries that need a
+  fresh atlas upload while a frame is active return `FRAME_ACTIVE` without
+  mutating page/cache state.
+- `RenderDrawCommandKind.TEXT` records text bounds/color/font/pixel
+  size/scale/rotation; resolved glyph quads live in `RenderDrawList.text_glyphs`
+  with atlas texture handle, source rect, transformed corners, and page
+  generation. `render_draw_list_text_ex`/`render_draw_text`/`render_draw_text_ex`
+  support translation, uniform scale, rotation, clip-stack intersection (glyph
+  records fully outside the active clip are dropped and backends apply the
+  scissor), missing-glyph fallback, and newline layout. Zero-advance glyphs
+  advance the pen by the same `bearing_x + width` contribution used by
+  measure. `render_submit_draw_list` validates font/texture handles, glyph
+  ranges, and page generations before backend submission. The #676 seam is
+  `RenderFont` physical measurement plus `render_font_measure_scaled` logical
+  measurement and `RenderTextDraw` layout/draw over physical pixel sizes from
+  `ui::physical_text_px` at 100%/125%/150% DPI scale; #691 does not edit
+  `src/ui/selectable_text*` or production panels, so the existing raylib bridge
+  stays until a later UI migration.
+- `NULL_TEST` records TEXT commands and glyph quads deterministically (with
+  cumulative `text_commands`/`text_glyphs_submitted` counters, glyph-range
+  rebasing across multiple draw-list submissions in one frame, and atlas
+  texture readback) and supports repeated deterministic runs; tests cover
+  glyph coverage/missing fallback, UTF-8 boundaries, physical measurement
+  parity with raylib `MeasureTextEx` and logical scaled measurement parity with
+  UI metrics at 100/125/150% DPI, zero-advance combining pen advancement,
+  atlas page bounds/eviction/reuse/atomic reset failure, aggregate budget
+  accounting/release, default pixel size zero forms, empty/scale-0 validation,
+  stale handles, clip/transform/scaling, and NULL determinism.
+- The raylib/OpenGL compatibility adapter maps recorded glyph quads through
+  `DrawTexturePro` using existing resource-table `RLTexture2D` handles and
+  applies clip/scale/rotation/color without changing production callers;
+  `--render-smoke=opengl` verifies atlas readback and text render-target pixels,
+  and `test/render_text_opengl_test.c3` covers readback/clip/color/scale/
+  rotation/missing-fallback pixels/stale handles and explicit display skips
+  (plus no-window `UNSUPPORTED` diagnostics).
+- The Vulkan adapter adds an alpha-blended text pipeline using checked-in
+  offline SPIR-V (`RENDER_SPV_TEXT_FRAG`, shared texture vertex shader) and the
+  existing texture descriptor layout/pool. Glyph quads are batched into
+  contiguous same-texture/scissor ranges (merging consecutive text commands and
+  adjacent textured-quad commands), clipped by per-range scissor, and sampled
+  through `render_vulkan_allocate_texture_descriptor`; pipeline availability is
+  checked per selected text/textured pipeline, and the 64-descriptor-per-frame
+  limit applies to the merged ranges (more than 64 same-page text calls batch
+  into one range, while alternating pages past 64 ranges return `LIMIT`). Atlas
+  textures upload through the M2a resource path, and text renders into both
+  offscreen and resource targets with RGBA8 readback; pixel tests verify
+  solid/antialiased coverage, clear color, clip scissor, rotation direction and
+  size, scaling dimensions, missing-glyph fallback, multi-page atlases, stale
+  handles, and clean teardown/recreation. The windowed Vulkan `--render-smoke=vulkan`
+  scene draws text (`"yun"`) and checks text-ink pixels in windowed readback (or
+  an offscreen fallback scene when window readback is unavailable); Vulkan
+  tests skip explicitly with `[SKIP]` when no driver/device is available
+  (including `VK_ICD_FILENAMES=/nonexistent`) and no Vulkan link dependency is
+  added. NULL_TEST, Vulkan (offscreen/windowed), and OpenGL-with-context
+  advertise `RENDER_CAPABILITY_INSTANCED_TEXT` as the text capability bit.
+
+Coverage lives in `test/render_text_font_test.c3`,
+`test/render_text_utf8_measure_test.c3`, `test/render_text_atlas_test.c3`,
+`test/render_text_memory_test.c3`, `test/render_text_draw_test.c3`,
+`test/render_text_null_test.c3`, `test/render_text_vulkan_test.c3`,
+`test/render_text_vulkan_extra_test.c3`, `test/render_text_opengl_test.c3`, and
+the shared helper `test/render_text_helpers.c3`.
+
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
 Windowing, monitors, clipboard/cursor/drag-drop, event polling, and GPU library/
@@ -721,7 +885,7 @@ Window/framebuffer metrics are passed to `yun::render` through a small
 `RenderSurfaceInfo` value; no `RenderWindow`/`RenderInputEvent` abstraction
 should duplicate `std::gfx`.
 
-### Resources, textures, render targets, and batches (M2a resources landed in #690; batches planned)
+### Resources, textures, render targets, and batches (M2a resources landed in #690; M2b text landed in #691; materials/batches planned)
 
 ```c3
 enum RenderBufferKind : int { VERTEX, INDEX, UNIFORM, STORAGE, INSTANCE }
@@ -809,47 +973,88 @@ void render_draw_list_begin(RenderDrawList* list, RenderPipeline pipeline, Rende
 void render_draw_list_submit(RenderDrawList* list);
 ```
 
-### Text/font atlas and images (planned)
+### Text/font atlas and images (M2b text landed in #691; materials/UI migration planned)
 
 ```c3
+struct RenderFontDesc
+{
+	String path;          // empty -> bundled JetBrains Mono (regular or bold)
+	bool bold;
+	int default_pixel_size;
+	int atlas_page_size;
+	int max_pages;
+	int max_glyphs;
+}
+
 struct RenderFontMetrics
 {
 	float ascent;
 	float descent;
 	float line_height;
 	float glyph_height;
-};
+}
 
 struct RenderGlyph
 {
 	int codepoint;
+	int pixel_size;
 	float advance;
 	float bearing_x;
 	float bearing_y;
+	int atlas_page;
 	int atlas_x;
 	int atlas_y;
 	int width;
 	int height;
 	bool missing;
-};
+	bool valid;
+}
+
+struct RenderTextDraw
+{
+	RenderFont font;
+	int pixel_size;
+	String text;
+	Vec2 position;
+	float scale;
+	float rotation_radians;
+	RenderColor color;
+}
 
 RenderFont render_font_load(RenderFontDesc desc, RenderError* error);
-void    render_font_destroy(RenderFont font);
-int     render_font_has_glyph(RenderFont font, int codepoint);
+bool       render_font_destroy(RenderFont font);
+int        render_font_has_glyph(RenderFont font, int codepoint);
+bool       render_font_glyph_ex(RenderFont font, int pixel_size, int codepoint,
+				RenderGlyph* out, RenderError* error);
 RenderGlyph render_font_glyph(RenderFont font, int pixel_size, int codepoint);
-bool    render_font_measure(RenderFont font, int pixel_size, String text, float* width, float* height);
+bool       render_font_metrics(RenderFont font, int pixel_size, RenderFontMetrics* out,
+			       RenderError* error);
+bool       render_font_measure(RenderFont font, int pixel_size, String text,
+			       float* width, float* height, RenderError* error);
+bool       render_font_measure_scaled(RenderFont font, int pixel_size, float scale,
+				      String text, float* width, float* height, RenderError* error);
 RenderTexture render_font_atlas(RenderFont font, int page);
-void    render_draw_text(RenderDrawList* list, RenderFont font, int pixel_size, String text,
-		      float x, float y, RenderColor color);
+bool       render_font_atlas_info(RenderFont font, int page, RenderFontAtlasInfo* out,
+				  RenderError* error);
+bool       render_font_get_diagnostics(RenderFont font, RenderFontDiagnostics* out);
+bool       render_text_set_atlas_budget(usz bytes, RenderError* error);
+usz        render_text_atlas_budget_bytes();
+usz        render_text_atlas_used_bytes();
+bool       render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, RenderError* error);
+bool       render_draw_text(RenderDrawList* list, RenderFont font, int pixel_size, String text,
+			    float x, float y, RenderColor color, RenderError* error = null);
 ```
 
-Fonts own atlas pages and glyph coverage queries; rasterization can stay on
-CPU (FreeType/stb or the current raylib path) behind `RenderFont`, and shaping/
-selection metadata belongs to the text layer (#676). Still-image and GIF
-decoding stays in `yun::image` (including `stb` JPEG fallback) and uploads into
-`RenderTexture`; frame arrays for animated skins remain bounded by
-`src/skin/budget.c3`. No UI code should call raylib or GPU APIs directly once a
-surface is migrated.
+Fonts own bounded exact-pixel glyph cache/atlas pages and coverage queries;
+rasterization stays on CPU (raylib `LoadFontData` isolated in
+`src/render/text_raster.c3`) behind `RenderFont`, while layout/selection
+semantics belong to `yun::ui` (#676). Glyph atlas textures are ordinary
+`RenderTexture` resources, so upload/destroy lifetimes follow the render
+resource rules. Still-image and GIF decoding stays in `yun::image` (including
+`stb` JPEG fallback) and uploads into `RenderTexture`; frame arrays for
+animated skins remain bounded by `src/skin/budget.c3`. No UI code should call
+raylib or GPU APIs directly once a surface is migrated; production UI text still
+uses the raylib path until that migration adopts the #691 seam.
 
 ### Transforms, clipping, and materials (planned)
 
@@ -934,7 +1139,10 @@ are available, but the test interface is backend-neutral.
   normalized pointer/key/text/wheel/focus/drop events and cursor/clipboard
   services.
 - Selectable/copyable text (#676) owns text layout/selection semantics and uses
-  `yun::render` text/font APIs; it must not depend on Vulkan/GLSL specifics.
+  the `yun::render` text/font APIs landed in #691 (`render_font_measure`,
+  glyph queries, `RenderTextDraw`); it must not depend on Vulkan/GLSL specifics.
+  #691 keeps UI selection/layout untouched, so adopting the renderer seam in
+  `src/ui/selectable_text*` remains a follow-up migration.
 - Shared interactive components (#677) build on the #675 context and
   `yun::render` primitives; accessibility/semantics (#678) attach stable IDs/roles to the
   same interaction tree; deterministic capture tests (#679) drive `input`
@@ -1245,7 +1453,7 @@ promotion.
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
 | M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`; M1c (#688) landed the thin `std::gfx` window/surface adapter, `GfxWindow.create_vulkan_surface`, Vulkan swapchain/presentation with resize/out-of-date/suboptimal recreation and readback, and isolated `--render-smoke=vulkan`. Remaining M1 work is full window/input/DPI normalization and UI/surface migration; unit tests cover the non-window/error paths and the windowed smoke covers display validation |
-| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback; remaining M2b/M2c work is font atlas pages/text commands, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V/GLSL, mod draw API adaptation, and input/window services behind `std::gfx` |
+| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. Remaining M2c work is the clip stack shared with interaction (backend clip scissor exists; UI interaction clip sharing remains), built-in rounded-clip/inner-shadow materials ported to SPIR-V/GLSL, mod draw API adaptation, and input/window services behind `std::gfx` |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 80 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (complete, research-only) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (81 checks passing on Linux Vulkan) and retained it as archived evidence under the documented cleanup trigger; recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
@@ -1266,10 +1474,11 @@ Suggested implementation slices for #627 to keep PRs reviewable:
    isolated `--render-smoke=vulkan` path. Runtime app selection and full window/
    input normalization remain planned behind the same `yun::input`/
    `ui::interaction` seam.
-3. (#690 landed resources/textures/render targets/image-GIF seam as M2a) Add
-   font atlas/text batches; port grid crosses/editor placeholders off raw rlgl
-   or through the adapter; add clip stack/material interfaces and port skin
-   shaders to offline SPIR-V.
+3. (#690 landed resources/textures/render targets/image-GIF seam as M2a;
+   #691 landed font atlas/text draw commands as M2b) Port grid crosses/editor
+   placeholders off raw rlgl or through the adapter; add material interfaces and
+   port skin shaders to offline SPIR-V; migrate UI text consumers to the
+   renderer seam and share clip state with interaction.
 4. Migrate UI panels/overlays/canvas in vertical slices; each slice must pass
    selftest, visual suite, input scripts, sanitizer when ownership changes, and
    benchmark comparison; remove direct raylib imports only when all code in the
@@ -1312,8 +1521,9 @@ Coordination with the UI foundation:
 - **Rasterization parity:** raylib's shapes/fonts/scissors and a Vulkan batched
   SDF/tessellation renderer will differ at edges; define explicit tolerances
   and per-backend goldens rather than chasing byte-identical images.
-- **Text stack:** current glyph-atlas text has no shaping/RTL/IME or selection;
-  #676 should not be coupled to a renderer backend, and a future shaping stack
+- **Text stack:** current glyph-atlas text (including the #691 renderer text
+  layer) has no shaping/RTL/IME or production UI migration; #676 owns selection
+  and stays decoupled from the renderer backend. A future shaping stack
   (e.g. HarfBuzz/ICU-like capability) needs its own evaluation if required.
 - **Raw immediate paths:** grid crosses and editor placeholders use rlgl quads;
   they must be expressed as batched geometry in `yun::render` rather than special-case

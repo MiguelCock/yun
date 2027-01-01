@@ -50,7 +50,8 @@ fn RenderDeviceInfo render_rl_device_info(void* ctx)
 	bool ready           = rl::is_window_ready();
 	uint mask            = ready
 		? (RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
-			| RENDER_CAPABILITY_SAMPLERS)
+			| RENDER_CAPABILITY_SAMPLERS
+			| RENDER_CAPABILITY_INSTANCED_TEXT)
 		: 0;
 	return {
 		.kind = RenderBackendKind.OPENGL,
@@ -141,6 +142,7 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
 	if (!render_rl_validate_draw_textures(state, list, error)) return false;
+	if (!render_rl_validate_text(state, list, error)) return false;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
@@ -160,6 +162,8 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 				render_rl_pop_clip(state);
 			case RenderDrawCommandKind.TEXTURE:
 				if (!render_rl_draw_texture(state, command, error)) return false;
+			case RenderDrawCommandKind.TEXT:
+				if (!render_rl_draw_text(state, list, command, error)) return false;
 		}
 	}
 	return true;

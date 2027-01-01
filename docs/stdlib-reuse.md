@@ -29,9 +29,11 @@ Before adding a helper or parallel abstraction, check the standard library:
   `yun::render` is the draw-resource/batch/text/clipping/material/capture
   abstraction (#684 landed its core boundary, #686 uses the stdlib Vulkan
   loader for the offscreen Vulkan slice, #688 uses `std::gfx` window/surface
-  helpers for the isolated Vulkan windowed smoke, and #690 landed backend-neutral
-  resources/textures/render targets and the image/GIF upload seam; full
-  input/DPI adoption and remaining text/material slices remain planned); see
+  helpers for the isolated Vulkan windowed smoke, #690 landed backend-neutral
+  resources/textures/render targets and the image/GIF upload seam, and #691
+  landed backend-neutral font atlases/text draw commands using the CPU raylib
+  rasterizer behind the `yun::render` text layer; full input/DPI adoption and
+  remaining material/UI migration slices remain planned); see
   [rendering backend decision](rendering-backend.md).
 - `lib/vulkan.c3l` (vendored from `c3lang/vendor`, pinned in `UPSTREAM.md`):
   Vulkan types, structs, constants, and API declarations used by `yun::render`;
@@ -64,6 +66,10 @@ Before adding a helper or parallel abstraction, check the standard library:
 - #675 interaction code (`src/ui/interaction*.c3`) uses `std::math` `Vec2`,
   `Rect` geometry methods, `Vec2.rotate`, `math::deg_to_rad`, and
   `distance_sq`; see [UI interaction architecture](ui-architecture.md).
+- #691 render text (`src/render/text_*.c3`, `text_draw.c3`) uses `Vec2`/`Rect`
+  geometry and `std::math` trig; only `text_raster.c3` imports raylib for CPU
+  glyph rasterization and `rl_text.c3` maps quads via raylib texture APIs at
+  the compatibility adapter boundary.
 
 ## Intentionally custom / follow-ups
 
@@ -85,8 +91,11 @@ Before adding a helper or parallel abstraction, check the standard library:
   duplicate matrix/quaternion helpers in the meantime.
 - `std::gfx` is not a 2D renderer (`GfxSurface` is a blit surface); keep
   renderer resources/batches/text/materials/render targets in `yun::render`
-  (#684 landed the core boundary and #690 landed resources/textures/render
-  targets; text/material/batch slices remain planned).
+  (#684 landed the core boundary, #690 landed resources/textures/render
+  targets, and #691 landed fonts/glyph atlases/text draw commands; default
+  material/batch slices remain planned). The #691 text layer intentionally
+  isolates the raylib `LoadFontData` CPU rasterizer behind `text_raster.c3`
+  while keeping its public API and adapters backend-neutral.
 - `yun::image::PreparedFrame` intentionally retains an `RLImage` backing field
   for zero-copy decode ownership/cleanup until the M3 image migration; this is
   confined to the `yun::image` decode boundary. `src/skin/asset_upload.c3` uses

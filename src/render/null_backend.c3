@@ -5,6 +5,7 @@ import std::collections::list;
 struct RenderNullState
 {
 	List{RenderDrawCommand} commands;
+	List{RenderTextGlyph} text_glyphs;
 	RenderNullResources resources;
 	RenderColor clear_color;
 	RenderSurfaceInfo surface;
@@ -15,6 +16,8 @@ struct RenderNullState
 	bool windowed;
 	int target_width;
 	int target_height;
+	ulong text_commands;
+	ulong text_glyphs_submitted;
 }
 
 RenderNullState g_null;
@@ -25,6 +28,7 @@ fn bool render_null_init(void* ctx, RenderError* error)
 	render_error_clear(error);
 	*state = { };
 	state.commands.init(mem);
+	state.text_glyphs.init(mem);
 	return true;
 }
 
@@ -42,6 +46,7 @@ fn void render_null_shutdown(void* ctx)
 	RenderNullState* state = (RenderNullState*)ctx;
 	render_null_reset_resources(&state.resources);
 	state.commands.free();
+	state.text_glyphs.free();
 	*state = { };
 }
 
@@ -49,7 +54,8 @@ fn RenderDeviceInfo render_null_device_info(void* ctx)
 {
 	RenderNullState* state = (RenderNullState*)ctx;
 	uint mask              = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS | RENDER_CAPABILITY_BUFFERS
-		| RENDER_CAPABILITY_SAMPLERS;
+		| RENDER_CAPABILITY_SAMPLERS
+		| RENDER_CAPABILITY_INSTANCED_TEXT;
 	if (state != null && state.windowed) mask |= RENDER_CAPABILITY_PRESENTATION;
 	return {
 		.kind = RenderBackendKind.NULL_TEST,
@@ -71,6 +77,7 @@ fn bool render_null_begin_frame(void* ctx, RenderColor clear, RenderError* error
 	RenderNullState* state = (RenderNullState*)ctx;
 	render_error_clear(error);
 	state.commands.clear();
+	state.text_glyphs.clear();
 	state.clear_color = clear;
 	state.in_frame = true;
 	state.active_target = 0;
@@ -97,9 +104,22 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 			return false;
 		}
 	}
+	if (!render_null_validate_text(state, list, error)) return false;
+	int glyph_base = (int)state.text_glyphs.len();
+	for (sz i = 0; i < list.text_glyphs.len(); i++)
+	{
+		state.text_glyphs.push(list.text_glyphs.get(i));
+	}
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
-		state.commands.push(list.commands.get(i));
+		RenderDrawCommand command = list.commands.get(i);
+		if (command.kind == RenderDrawCommandKind.TEXT)
+		{
+			command.text_start += glyph_base;
+			state.text_commands++;
+			state.text_glyphs_submitted += (ulong)command.text_count;
+		}
+		state.commands.push(command);
 	}
 	return true;
 }

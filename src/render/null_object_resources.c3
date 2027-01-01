@@ -219,6 +219,7 @@ fn bool render_null_begin_frame_target(void* ctx, RenderTarget target, RenderCol
 		return false;
 	}
 	state.commands.clear();
+	state.text_glyphs.clear();
 	state.clear_color = clear;
 	state.in_frame = true;
 	state.active_target = target;

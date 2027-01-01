@@ -270,6 +270,7 @@ fn bool render_init_from_args(String[] args, RenderError* error)
 
 fn void render_shutdown()
 {
+	render_fonts_shutdown();
 	if (g_render.initialized && g_render.backend.shutdown != null)
 	{
 		g_render.backend.shutdown(g_render.backend.ctx);
@@ -381,6 +382,7 @@ fn bool render_submit_draw_list(RenderDrawList* list, RenderError* error)
 			return false;
 		}
 	}
+	if (!render_text_validate_draw_list(list, error)) return false;
 	return g_render.backend.submit(g_render.backend.ctx, list, error);
 }
 
