@@ -98,6 +98,7 @@ enum RenderErrorKind : int
 	CLIP_OVERFLOW,
 	LIMIT,
 	BACKEND_FAILURE,
+	DEFERRED,
 }
 
 struct RenderError

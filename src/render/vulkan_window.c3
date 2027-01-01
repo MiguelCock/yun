@@ -3,6 +3,7 @@ module yun::render;
 import vulkan;
 
 import std::collections::list;
+import std::core::mem::alloc;
 
 fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 {
@@ -16,38 +17,38 @@ fn bool render_vulkan_init_windowed(void* ctx, void* window, RenderError* error)
 		render_vulkan_cleanup(state);
 		return false;
 	}
-	String[] required = render_platform_vulkan_extensions();
-	if (required.len == 0)
-	{
-		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan surface extensions are unavailable");
-		render_vulkan_cleanup(state);
-		return false;
-	}
-	if (required.len > 8)
-	{
-		render_error_set(error, RenderErrorKind.LIMIT, "too many Vulkan surface extensions are required");
-		render_vulkan_cleanup(state);
-		return false;
-	}
-	VkExtensionProperties[64] extension_properties;
-	uint extension_property_count = 0;
-	if (!render_vulkan_query_instance_extensions(extension_properties[0:64], &extension_property_count, error))
-	{
-		render_vulkan_cleanup(state);
-		return false;
-	}
-	String[64] available_extensions;
-	for (uint i = 0; i < extension_property_count; i++)
-	{
-		available_extensions[i] = render_vulkan_extension_property_name(&extension_properties[i]);
-	}
-	String[8] filtered_extensions;
-	uint filtered_count = render_vulkan_filter_instance_extensions(
-		required,
-		available_extensions[0:extension_property_count],
-		filtered_extensions[0:8]
+	String[] platform_required = render_platform_vulkan_extensions();
+	String active_extension    = render_platform_active_vulkan_extension(window);
+	String[2] required_names;
+	uint required_count = render_vulkan_build_required_extensions(
+		platform_required,
+		active_extension,
+		required_names[0:2]
 	);
-	if (!render_vulkan_instance_extensions_valid(required, filtered_extensions[0:filtered_count]))
+	if (required_count == 0)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "active Vulkan window surface extension is unavailable");
+		render_vulkan_cleanup(state);
+		return false;
+	}
+	String[] required = required_names[0:required_count];
+	VkExtensionProperties[] extension_properties;
+	if (!render_vulkan_query_instance_extensions(mem, &extension_properties, error))
+	{
+		render_vulkan_cleanup(state);
+		return false;
+	}
+	String[2] filtered_extensions;
+	uint filtered_count = render_vulkan_filter_extensions_from_properties(
+		required,
+		extension_properties,
+		filtered_extensions[0:2]
+	);
+	if (extension_properties.ptr != null) alloc::free(mem, extension_properties.ptr);
+	if (filtered_count != required_count || !render_vulkan_instance_extensions_valid(
+		required,
+		filtered_extensions[0:filtered_count]
+	))
 	{
 		render_error_set(
 			error,

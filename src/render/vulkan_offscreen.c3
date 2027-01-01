@@ -11,7 +11,7 @@ fn bool render_vulkan_begin_frame(void* ctx, RenderColor clear, RenderError* err
 	render_error_clear(error);
 	if (state.window.windowed)
 	{
-		if (!state.window.swapchain_ready)
+		if (!render_vulkan_window_ready_for_frame(&state.window))
 		{
 			render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan window swapchain is not configured");
 			return false;

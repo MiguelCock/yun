@@ -124,53 +124,58 @@ fn void test_render_vulkan_wsi_selection_helpers()
 	};
 	assert(!render_vulkan_select_surface_format(unsupported_formats[0:2], &index));
 
-	String[3] required_extensions = {
+	String[3] platform_required = {
 		"VK_KHR_surface",
 		"VK_KHR_xlib_surface",
 		"VK_KHR_wayland_surface",
 	};
-	String[2] available_extensions = { "VK_KHR_surface", "VK_KHR_wayland_surface" };
-	String[8] filtered_extensions;
-	uint filtered_count = render_vulkan_filter_instance_extensions(
-		required_extensions[0:3],
-		available_extensions[0:2],
-		filtered_extensions[0:8]
+	String[2] required_names;
+	uint required_count = render_vulkan_build_required_extensions(
+		platform_required[0:3],
+		"VK_KHR_wayland_surface",
+		required_names[0:2]
 	);
-	assert(filtered_count == 2);
-	assert(filtered_extensions[0].compare_to("VK_KHR_surface") == 0);
-	assert(filtered_extensions[1].compare_to("VK_KHR_wayland_surface") == 0);
-	assert(render_vulkan_instance_extensions_valid(required_extensions[0:3], filtered_extensions[0:filtered_count]));
-	String[2] surface_only_available = { "VK_KHR_surface", "VK_OTHER_extension" };
-	filtered_count = render_vulkan_filter_instance_extensions(
-		required_extensions[0:3],
-		surface_only_available[0:2],
-		filtered_extensions[0:8]
+	assert(required_count == 2);
+	assert(required_names[0].compare_to("VK_KHR_surface") == 0);
+	assert(required_names[1].compare_to("VK_KHR_wayland_surface") == 0);
+	required_count = render_vulkan_build_required_extensions(
+		platform_required[0:3],
+		"VK_KHR_xlib_surface",
+		required_names[0:2]
 	);
-	assert(filtered_count == 1);
-	assert(!render_vulkan_instance_extensions_valid(required_extensions[0:3], filtered_extensions[0:filtered_count]));
-	filtered_count = render_vulkan_filter_instance_extensions(
-		required_extensions[0:3],
-		available_extensions[0:0],
-		filtered_extensions[0:8]
-	);
-	assert(filtered_count == 0);
-	assert(!render_vulkan_instance_extensions_valid(required_extensions[0:3], filtered_extensions[0:0]));
-	String[2] windows_required  = { "VK_KHR_surface", "VK_KHR_win32_surface" };
-	String[2] windows_available = { "VK_KHR_surface", "VK_KHR_win32_surface" };
-	filtered_count = render_vulkan_filter_instance_extensions(
-		windows_required[0:2],
-		windows_available[0:2],
-		filtered_extensions[0:8]
-	);
-	assert(filtered_count == 2);
-	assert(render_vulkan_instance_extensions_valid(windows_required[0:2], filtered_extensions[0:filtered_count]));
-	String[1] surface_only = { "VK_KHR_surface" };
-	assert(render_vulkan_instance_extensions_valid(surface_only[0:1], surface_only[0:1]));
-	assert(render_vulkan_filter_instance_extensions(
-		required_extensions[0:3],
-		available_extensions[0:2],
-		filtered_extensions[0:0]
+	assert(required_count == 2);
+	assert(required_names[1].compare_to("VK_KHR_xlib_surface") == 0);
+	assert(render_vulkan_build_required_extensions(
+		platform_required[0:3],
+		"VK_KHR_win32_surface",
+		required_names[0:2]
 	) == 0);
+	String[2] xlib_only_required = { "VK_KHR_surface", "VK_KHR_xlib_surface" };
+	assert(render_vulkan_build_required_extensions(
+		xlib_only_required[0:2],
+		"VK_KHR_wayland_surface",
+		required_names[0:2]
+	) == 0);
+	String[1] surface_only = { "VK_KHR_surface" };
+	String[1] surface_only_out;
+	assert(render_vulkan_build_required_extensions(surface_only[0:1], "VK_KHR_surface", surface_only_out[0:1]) == 1);
+	assert(surface_only_out[0].compare_to("VK_KHR_surface") == 0);
+	assert(render_vulkan_build_required_extensions(platform_required[0:3], "", required_names[0:2]) == 0);
+	assert(render_vulkan_build_required_extensions(
+		platform_required[0:3],
+		"VK_KHR_wayland_surface",
+		required_names[0:0]
+	) == 0);
+
+	String[2] active_wayland = { "VK_KHR_surface", "VK_KHR_wayland_surface" };
+	String[2] same_wayland   = { "VK_KHR_surface", "VK_KHR_wayland_surface" };
+	String[2] wrong_xlib     = { "VK_KHR_surface", "VK_KHR_xlib_surface" };
+	assert(render_vulkan_instance_extensions_valid(active_wayland[0:2], same_wayland[0:2]));
+	assert(!render_vulkan_instance_extensions_valid(active_wayland[0:2], wrong_xlib[0:2]));
+	assert(!render_vulkan_instance_extensions_valid(active_wayland[0:2], surface_only[0:1]));
+	assert(render_vulkan_instance_extensions_valid(surface_only[0:1], surface_only[0:1]));
+	assert(!render_vulkan_instance_extensions_valid(surface_only[0:0], surface_only[0:1]));
+	assert(!render_vulkan_instance_extensions_valid(active_wayland[0:2], active_wayland[0:0]));
 
 	VkExtensionProperties property = { };
 	String property_name           = "VK_KHR_surface";

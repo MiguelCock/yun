@@ -203,3 +203,44 @@ fn String[] render_platform_vulkan_extensions()
 {
 	return std::gfx::get_required_vulkan_extensions();
 }
+
+fn String render_platform_active_vulkan_extension(void* window)
+{
+	$if env::WIN32:
+		(void)window;
+		return "VK_KHR_win32_surface";
+	$else
+		$if env::DARWIN:
+			(void)window;
+			return "VK_EXT_metal_surface";
+		$else
+			$if env::LINUX || env::BSD_FAMILY:
+				$if $feat(WAYLAND) && !$feat(NO_X11):
+					if (window != null)
+					{
+						GfxWindowSrc* src = ((GfxWindow*)window).get_src();
+						if (src.surface != null) return "VK_KHR_wayland_surface";
+						if (src.window != 0) return "VK_KHR_xlib_surface";
+					}
+					return "";
+				$else
+					$if $feat(WAYLAND):
+						(void)window;
+						return "VK_KHR_wayland_surface";
+					$else
+						$if !$feat(NO_X11):
+							(void)window;
+							return "VK_KHR_xlib_surface";
+						$else
+							(void)window;
+							return "VK_KHR_surface";
+						$endif
+					$endif
+				$endif
+			$else
+				(void)window;
+				return "VK_KHR_surface";
+			$endif
+		$endif
+	$endif
+}

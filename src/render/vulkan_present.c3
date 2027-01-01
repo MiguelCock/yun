@@ -108,7 +108,6 @@ fn bool render_vulkan_window_readback(
 fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError* error)
 {
 	VulkanWindowState* window = &state.window;
-	window.readback_frame_valid = false;
 	if (!window.windowed)
 	{
 		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "Vulkan window backend is not initialized");
@@ -119,8 +118,8 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 	{
 		if (current.width <= 0 || current.height <= 0)
 		{
-			window.recreate_pending = true;
-			return true;
+			render_vulkan_window_defer_frame(window);
+			return render_vulkan_window_frame_deferred(error);
 		}
 		if (window.width != current.width || window.height != current.height)
 		{
@@ -135,7 +134,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 	if (window.recreate_pending || window.sync_lost || !window.swapchain_ready)
 	{
 		VulkanWindowRecreateStatus status = render_vulkan_window_recreate_swapchain(state, error);
-		if (status == VulkanWindowRecreateStatus.DEFERRED) return true;
+		if (status == VulkanWindowRecreateStatus.DEFERRED) return render_vulkan_window_frame_deferred(error);
 		if (status == VulkanWindowRecreateStatus.FAILED) return false;
 	}
 	for (int attempt = 0; attempt < RENDER_VULKAN_PRESENT_MAX_ATTEMPTS; attempt++)
@@ -154,7 +153,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		{
 			window.out_of_date_count++;
 			VulkanWindowRecreateStatus status = render_vulkan_window_recreate_swapchain(state, error);
-			if (status == VulkanWindowRecreateStatus.DEFERRED) return true;
+			if (status == VulkanWindowRecreateStatus.DEFERRED) return render_vulkan_window_frame_deferred(error);
 			if (status == VulkanWindowRecreateStatus.FAILED) return false;
 			continue;
 		}
@@ -225,6 +224,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 			readback_ptr = &readback;
 		}
 		VulkanFrameResources resources;
+		window.readback_frame_valid = false;
 		if (!render_vulkan_record_frame(state, &state.pending_commands, target, readback_ptr, &resources, error))
 		{
 			render_vulkan_destroy_buffer_handles(state, &resources.vertex_buffer, &resources.vertex_memory);
@@ -293,7 +293,7 @@ fn bool render_vulkan_window_end_frame(VulkanOffscreenState* state, RenderError*
 		{
 			window.out_of_date_count++;
 			VulkanWindowRecreateStatus status = render_vulkan_window_recreate_swapchain(state, error);
-			if (status == VulkanWindowRecreateStatus.DEFERRED) return true;
+			if (status == VulkanWindowRecreateStatus.DEFERRED) return render_vulkan_window_frame_deferred(error);
 			if (status == VulkanWindowRecreateStatus.FAILED) return false;
 			continue;
 		}

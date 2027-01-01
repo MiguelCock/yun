@@ -2,6 +2,8 @@ module yun::render;
 
 import vulkan;
 
+import std::core::mem::alloc;
+
 alias VkEnumerateInstanceExtensionPropertiesFn = fn VkResult(
 	ZString layer_name,
 	uint* count,
@@ -17,32 +19,28 @@ fn bool render_vulkan_extension_list_contains(String[] names, String target)
 	return false;
 }
 
-fn uint render_vulkan_filter_instance_extensions(String[] required, String[] available, String[] out_names)
+fn uint render_vulkan_build_required_extensions(String[] platform_required, String active_extension, String[] out_names)
 {
-	uint count    = 0;
-	uint capacity = (uint)out_names.len;
-	if (capacity == 0) return 0;
-	for (usz i = 0; i < required.len && count < capacity; i++)
-	{
-		if (!render_vulkan_extension_list_contains(available, required[i])) continue;
-		out_names[count] = required[i];
-		count++;
-	}
-	return count;
+	if (out_names.len == 0 || active_extension.len == 0) return 0;
+	if (!render_vulkan_extension_list_contains(platform_required, "VK_KHR_surface")) return 0;
+	if (!render_vulkan_extension_list_contains(platform_required, active_extension)) return 0;
+	out_names[0] = "VK_KHR_surface";
+	if (active_extension.compare_to("VK_KHR_surface") == 0) return 1;
+	if (out_names.len < 2) return 0;
+	out_names[1] = active_extension;
+	return 2;
 }
 
 fn bool render_vulkan_instance_extensions_valid(String[] required, String[] filtered)
 {
-	if (filtered.len == 0) return false;
+	if (required.len == 0 || filtered.len < required.len) return false;
+	if (!render_vulkan_extension_list_contains(required, "VK_KHR_surface")) return false;
 	if (!render_vulkan_extension_list_contains(filtered, "VK_KHR_surface")) return false;
-	bool requires_platform_surface = false;
 	for (usz i = 0; i < required.len; i++)
 	{
-		if (required[i].compare_to("VK_KHR_surface") == 0) continue;
-		requires_platform_surface = true;
-		if (render_vulkan_extension_list_contains(filtered, required[i])) return true;
+		if (!render_vulkan_extension_list_contains(filtered, required[i])) return false;
 	}
-	return !requires_platform_surface;
+	return true;
 }
 
 fn String render_vulkan_extension_property_name(VkExtensionProperties* property)
@@ -52,18 +50,45 @@ fn String render_vulkan_extension_property_name(VkExtensionProperties* property)
 	return name.str_view();
 }
 
+fn uint render_vulkan_filter_extensions_from_properties(
+	String[] required,
+	VkExtensionProperties[] properties,
+	String[] out_names
+)
+{
+	uint count    = 0;
+	uint capacity = (uint)out_names.len;
+	for (usz r = 0; r < required.len; r++)
+	{
+		bool found = false;
+		for (usz i = 0; i < properties.len; i++)
+		{
+			String name = render_vulkan_extension_property_name(&properties[i]);
+			if (name.compare_to(required[r]) == 0)
+			{
+				found = true;
+				break;
+			}
+		}
+		if (!found) continue;
+		if (count < capacity) out_names[count] = required[r];
+		count++;
+	}
+	return count;
+}
+
 fn bool render_vulkan_query_instance_extensions(
-	VkExtensionProperties[] out_properties,
-	uint* out_count,
+	Allocator allocator,
+	VkExtensionProperties[]* out_properties,
 	RenderError* error
 )
 {
-	if (out_count == null)
+	if (out_properties == null)
 	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "extension count output is required");
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "extension properties output is required");
 		return false;
 	}
-	*out_count = 0;
+	*out_properties = { };
 	void* proc = g_vk.get_instance_proc((VkInstance)0, "vkEnumerateInstanceExtensionProperties");
 	if (proc == null)
 	{
@@ -71,27 +96,44 @@ fn bool render_vulkan_query_instance_extensions(
 		return false;
 	}
 	VkEnumerateInstanceExtensionPropertiesFn enumerate = (VkEnumerateInstanceExtensionPropertiesFn)proc;
-	uint count                                         = 0;
-	VkResult result                                    = enumerate(null, &count, null);
-	if (result != VkResult.SUCCESS)
+	VkExtensionProperties[] properties                 = { };
+	uint capacity                                      = 0;
+	for (int attempt = 0; attempt < 4; attempt++)
 	{
-		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan instance extension enumeration failed");
-		return false;
+		uint count      = 0;
+		VkResult result = enumerate(null, &count, null);
+		if (result != VkResult.SUCCESS)
+		{
+			if (properties.ptr != null) alloc::free(allocator, properties.ptr);
+			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan instance extension enumeration failed");
+			return false;
+		}
+		if (count == 0)
+		{
+			if (properties.ptr != null) alloc::free(allocator, properties.ptr);
+			return true;
+		}
+		if (count > capacity)
+		{
+			if (properties.ptr != null) alloc::free(allocator, properties.ptr);
+			properties = alloc::alloc_array(allocator, VkExtensionProperties, (sz)count);
+			capacity = count;
+		}
+		uint written = capacity;
+		result = enumerate(null, &written, properties.ptr);
+		if (result == VkResult.SUCCESS)
+		{
+			*out_properties = properties[0:(sz)written];
+			return true;
+		}
+		if (result != VkResult.INCOMPLETE)
+		{
+			alloc::free(allocator, properties.ptr);
+			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan instance extension enumeration failed");
+			return false;
+		}
 	}
-	if (count == 0) return true;
-	uint capacity = (uint)out_properties.len;
-	if (capacity == 0)
-	{
-		render_error_set(error, RenderErrorKind.LIMIT, "Vulkan instance extension buffer is empty");
-		return false;
-	}
-	if (count > capacity) count = capacity;
-	result = enumerate(null, &count, &out_properties[0]);
-	if (result != VkResult.SUCCESS && result != VkResult.INCOMPLETE)
-	{
-		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan instance extension enumeration failed");
-		return false;
-	}
-	*out_count = count;
-	return true;
+	if (properties.ptr != null) alloc::free(allocator, properties.ptr);
+	render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan instance extension enumeration kept changing");
+	return false;
 }

@@ -123,6 +123,31 @@ fn void render_vulkan_window_mark_sync_lost(VulkanWindowState* window)
 	window.readback_frame_valid = false;
 }
 
+fn void render_vulkan_window_mark_recreate_needed(VulkanWindowState* window)
+{
+	if (window == null) return;
+	window.recreate_pending = true;
+	window.readback_frame_valid = false;
+}
+
+fn void render_vulkan_window_defer_frame(VulkanWindowState* window)
+{
+	if (window == null) return;
+	window.recreate_pending = true;
+}
+
+fn bool render_vulkan_window_ready_for_frame(VulkanWindowState* window)
+{
+	if (window == null) return false;
+	return window.swapchain_ready || window.recreate_pending || window.sync_lost;
+}
+
+fn bool render_vulkan_window_frame_deferred(RenderError* error)
+{
+	render_error_set(error, RenderErrorKind.DEFERRED, "Vulkan window frame is deferred");
+	return false;
+}
+
 fn bool render_vulkan_window_needs_recreate(VulkanWindowState* window, RenderSurfaceInfo* info)
 {
 	if (window == null) return true;
@@ -140,7 +165,7 @@ fn bool render_vulkan_window_query_platform_surface(VulkanOffscreenState* state,
 	return render_platform_query_surface(window.platform_window, out, &probe_error);
 }
 
-fn bool render_vulkan_window_create_swapchain_resources(
+fn bool render_vulkan_window_create_swapchain_resources_internal(
 	VulkanOffscreenState* state,
 	int width,
 	int height,
@@ -390,6 +415,21 @@ fn bool render_vulkan_window_create_swapchain_resources(
 	return true;
 }
 
+fn bool render_vulkan_window_create_swapchain_resources(
+	VulkanOffscreenState* state,
+	int width,
+	int height,
+	RenderError* error
+)
+{
+	if (!render_vulkan_window_create_swapchain_resources_internal(state, width, height, error))
+	{
+		render_vulkan_window_mark_recreate_needed(&state.window);
+		return false;
+	}
+	return true;
+}
+
 fn bool render_vulkan_window_apply_surface(VulkanOffscreenState* state, RenderSurfaceInfo info, RenderError* error)
 {
 	VulkanWindowState* window = &state.window;
@@ -437,6 +477,7 @@ fn VulkanWindowRecreateStatus render_vulkan_window_recreate_swapchain(VulkanOffs
 	}
 	if (window.width <= 0 || window.height <= 0)
 	{
+		render_vulkan_window_mark_recreate_needed(window);
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan window surface is not configured");
 		return VulkanWindowRecreateStatus.FAILED;
 	}

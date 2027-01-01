@@ -273,11 +273,14 @@ fn int render_smoke_windowed_main()
 		}
 		RenderPresentationInfo current = render_presentation_info();
 		render_smoke_window_scene(&list, current.width, current.height);
-		if (!render_begin_frame(
-			{ 10, 20, 30, 255 },
-			&error
-		) || !render_submit_draw_list(&list, &error) || !render_end_frame(&error))
+		if (!render_begin_frame({ 10, 20, 30, 255 }, &error) || !render_submit_draw_list(&list, &error))
 		{
+			io::printfn("render smoke: error: %s", error.message);
+			return 1;
+		}
+		if (!render_end_frame(&error))
+		{
+			if (error.kind == RenderErrorKind.DEFERRED) continue;
 			io::printfn("render smoke: error: %s", error.message);
 			return 1;
 		}
@@ -286,11 +289,13 @@ fn int render_smoke_windowed_main()
 	RenderPresentationInfo info = render_presentation_info();
 	RenderDeviceInfo device     = render_device_info();
 	String backend_name         = render_backend_name();
-	if (!info.windowed || info.frames_presented == 0 || info.width <= 0 || info.height <= 0)
+	if (!info.windowed || info.frames_presented == 0 || info.width <= 0 || info.height <= 0
+		|| info.swapchain_images == 0)
 	{
 		io::printfn(
-			"render smoke: error: no frame was presented (presented=%d rendered=%d)",
+			"render smoke: error: no frame was presented (presented=%d images=%d rendered=%d)",
 			info.frames_presented,
+			info.swapchain_images,
 			frames
 		);
 		return 1;
@@ -301,15 +306,26 @@ fn int render_smoke_windowed_main()
 		char[] pixels;
 		if (!render_read_pixels(RenderPixelFormat.RGBA8, mem, &pixels, &error))
 		{
-			io::printfn("render smoke: error: %s", error.message);
-			return 1;
+			if (error.kind != RenderErrorKind.INVALID_ARGUMENT)
+			{
+				io::printfn("render smoke: error: %s", error.message);
+				return 1;
+			}
 		}
-		defer alloc::free(mem, pixels.ptr);
-		window_pixels_checked = true;
-		if (!render_smoke_window_check_pixels(pixels, info.width, info.height))
+		else
 		{
-			io::printfn("render smoke: error: windowed readback pixel check failed (%dx%d)", info.width, info.height);
-			return 1;
+			bool matches = render_smoke_window_check_pixels(pixels, info.width, info.height);
+			alloc::free(mem, pixels.ptr);
+			if (!matches)
+			{
+				io::printfn(
+					"render smoke: error: windowed readback pixel check failed (%dx%d)",
+					info.width,
+					info.height
+				);
+				return 1;
+			}
+			window_pixels_checked = true;
 		}
 	}
 	bool offscreen_pixels_checked = false;
