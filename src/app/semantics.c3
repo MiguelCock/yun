@@ -133,7 +133,9 @@ fn bool semantics_surface_prefix_allowed(SemanticSurface surface, String name)
 				"console"
 			) || name.starts_with(
 				"git."
-			) || name.starts_with("connections") || name.starts_with("explorer") || name.starts_with("canvas.card.");
+			) || name.starts_with(
+				"connections"
+			) || name.starts_with("explorer") || name.starts_with("canvas.card.") || name.starts_with("topbar");
 		case SemanticSurface.SETTINGS:
 		case SemanticSurface.BROWSER:
 		case SemanticSurface.PROMPT:
@@ -143,6 +145,12 @@ fn bool semantics_surface_prefix_allowed(SemanticSurface surface, String name)
 
 fn String semantic_target_friendly_name(String name)
 {
+	if (name.compare_to("topbar") == 0) return "Top bar";
+	if (name.starts_with("topbar.action.")) return "Top bar action";
+	if (name.compare_to("topbar.zoom.out") == 0) return "Zoom out";
+	if (name.compare_to("topbar.zoom.pct") == 0) return "Zoom percentage";
+	if (name.compare_to("topbar.zoom.in") == 0) return "Zoom in";
+	if (name.compare_to("topbar.problems") == 0) return "Problems";
 	if (name.compare_to("console") == 0) return "Console";
 	if (name.compare_to("console.header") == 0) return "Console header";
 	if (name.compare_to("console.run") == 0) return "Run";
@@ -226,6 +234,7 @@ fn String semantic_target_friendly_name(String name)
 
 fn SemanticRole semantic_target_role(String name)
 {
+	if (name.compare_to("topbar") == 0) return SemanticRole.TOOLBAR;
 	if (name.ends_with(
 		".list"
 	) || name.compare_to(
@@ -287,6 +296,62 @@ fn SemanticRole semantic_target_role(String name)
 	return SemanticRole.BUTTON;
 }
 
+fn void semantics_emit_topbar_control(ui::WidgetId id, String key, String name, ui::WidgetId parent, int order)
+{
+	Rect bounds;
+	if (!semantics_target_rect(key, &bounds)) return;
+	ui::SemanticOptions options = ui::semantic_node_options(id, ui::SemanticRole.BUTTON, name, bounds);
+	options.key = key;
+	options.parent = parent;
+	options.order = order;
+	options.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS;
+	(void)ui::semantic_register(options);
+}
+
+fn void semantics_collect_topbar(App* app)
+{
+	Rect bar;
+	if (!semantics_target_rect("topbar", &bar)) return;
+	ui::WidgetId panel_id     = topbar::topbar_panel_widget();
+	ui::SemanticOptions panel = ui::semantic_node_options(panel_id, ui::SemanticRole.TOOLBAR, "Top bar", bar);
+	panel.key = "topbar";
+	panel.parent = semantic_app_widget(SEMANTIC_APP_ROOT_LOCAL);
+	panel.order = 5;
+	panel.hint = "Application toolbar";
+	panel.actions = 0;
+	(void)ui::semantic_register(panel);
+	usz count = commands::bar_command_count();
+	if (count > 16) count = 16;
+	for (usz i = 0; i < count; i++)
+	{
+		ui::WidgetId id = topbar::topbar_action_widget(i);
+		if (ui::semantic_find(id, null)) continue;
+		Rect bounds;
+		if (!semantics_indexed_target_rect("topbar.action.", (int)i, &bounds)) continue;
+		commands::CommandDef def    = commands::bar_command(i);
+		ui::SemanticOptions options = ui::semantic_node_options(id, ui::SemanticRole.BUTTON, def.label, bounds);
+		char[64] key_buf            = { };
+		options.key = ui::semantic_format_index_key("topbar.action.", (int)i, &key_buf[0], 64);
+		options.parent = panel_id;
+		options.order = 100 + (int)i;
+		options.value = def.shortcut;
+		options.hint = def.description;
+		options.actions = ui::SEMANTIC_ACTION_ACTIVATE | ui::SEMANTIC_ACTION_PRESS | ui::SEMANTIC_ACTION_FOCUS;
+		(void)ui::semantic_register(options);
+	}
+	semantics_emit_topbar_control(topbar::topbar_zoom_out_widget(), "topbar.zoom.out", "Zoom out", panel_id, 200);
+	semantics_emit_topbar_control(
+		topbar::topbar_zoom_pct_widget(),
+		"topbar.zoom.pct",
+		"Zoom percentage",
+		panel_id,
+		201
+	);
+	semantics_emit_topbar_control(topbar::topbar_zoom_in_widget(), "topbar.zoom.in", "Zoom in", panel_id, 202);
+	semantics_emit_topbar_control(topbar::topbar_count_widget(), "topbar.problems", "Problems", panel_id, 203);
+	(void)app;
+}
+
 fn void semantics_emit_generic_targets(App* app, SemanticSurface surface)
 {
 	int count = ui::interaction_target_count();
@@ -333,6 +398,7 @@ fn void semantics_collect_app(App* app)
 	root.actions = 0;
 	root.states = ui::SEMANTIC_STATE_ACTIVE;
 	(void)ui::semantic_register(root);
+	if (surface == SemanticSurface.WORKSPACE) semantics_collect_topbar(app);
 	semantics_collect_canvas(app, surface);
 	if (surface == SemanticSurface.PALETTE) semantics_collect_palette(app);
 	if (surface == SemanticSurface.MENU) semantics_collect_menu(app);

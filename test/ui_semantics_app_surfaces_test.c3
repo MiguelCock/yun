@@ -1,9 +1,11 @@
 module yun @test;
 
+import raylib6::rl;
 import std::collections::object;
 import std::encoding::json;
 import std::math::geometry;
 import yun::canvas;
+import yun::commands;
 import yun::config;
 import yun::connections;
 import yun::console;
@@ -16,6 +18,7 @@ import yun::symbols;
 import yun::test_semantics_helpers;
 import yun::test_support;
 import yun::topbar;
+import yun::topbar_test_helpers;
 import yun::ui;
 
 macro void semantics_surfaces_reset()
@@ -180,6 +183,96 @@ fn void test_semantics_connections_explorer_and_console_values()
 		assert(ui::semantic_find_key("console.input", &node));
 		assert((node.states & ui::SEMANTIC_STATE_MULTILINE) == 0);
 		test_semantics_helpers::assert_unique_semantic_keys(tmem);
+	};
+}
+
+fn void test_semantics_topbar_controls_and_actions()
+{
+	@pool()
+	{
+		semantics_surfaces_reset();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		topbar::TopBar bar;
+		bar.init();
+		RLGlyphInfo[128] glyphs   = { };
+		RLFont font               = topbar_test_helpers::topbar_test_font(&glyphs[0]);
+		topbar::TopBarFrame frame = topbar_test_helpers::topbar_test_frame(font, 1.0f, true);
+		assert(bar.update_frame(1280.0f, 720.0f, frame, 1.0, false, false) == -1);
+		bool project_open = true;
+		UiMode mode       = UiMode.MOVE;
+		App app = {
+			.bar = &bar,
+			.project_open = &project_open,
+			.ui_mode = &mode,
+		};
+		semantics_collect_app(&app);
+		ui::SemanticNode node;
+		assert(ui::semantic_find_key("topbar", &node));
+		assert(node.role == ui::SemanticRole.TOOLBAR);
+		assert(node.id == topbar::topbar_panel_widget());
+		assert(ui::semantic_find_key("topbar.action.0", &node));
+		commands::CommandDef first_def = commands::bar_command(0);
+		assert(node.role == ui::SemanticRole.BUTTON);
+		assert(node.parent == topbar::topbar_panel_widget());
+		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to(first_def.label) == 0);
+		assert(ui::semantic_node_text(&node.value[0], node.value_len).compare_to(first_def.shortcut) == 0);
+		assert((node.actions & ui::SEMANTIC_ACTION_ACTIVATE) != 0);
+		assert(ui::semantic_find_key("topbar.zoom.out", &node));
+		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to("Zoom out") == 0);
+		assert((node.actions & ui::SEMANTIC_ACTION_ACTIVATE) != 0);
+		assert((node.actions & ui::SEMANTIC_ACTION_FOCUS) == 0);
+		assert(ui::semantic_find_key("topbar.zoom.pct", &node));
+		assert(ui::semantic_find_key("topbar.zoom.in", &node));
+		assert(ui::semantic_find_key("topbar.problems", &node));
+		assert(ui::semantic_node_text(&node.name[0], node.name_len).compare_to("Problems") == 0);
+		test_semantics_helpers::assert_unique_semantic_keys(tmem);
+
+		int target_index         = -1;
+		commands::CommandDef def =  { };
+		for (usz i = 0; i < commands::bar_command_count() && i < 16; i++)
+		{
+			commands::CommandDef candidate = commands::bar_command(i);
+			if (!commands::command_enabled(candidate.id, true, true)) continue;
+			target_index = (int)i;
+			def = candidate;
+			break;
+		}
+		assert(target_index >= 0);
+		char[64] key_buf  = { };
+		String action_key = ui::semantic_format_index_key("topbar.action.", target_index, &key_buf[0], 64);
+		assert(ui::semantic_perform_action_key(action_key, ui::SEMANTIC_ACTION_ACTIVATE));
+		assert(ui::semantic_pending_action_count() == 1);
+		ui::interaction_begin_frame_parked(2.0);
+		int command = bar.update_frame(1280.0f, 720.0f, frame, 2.0, false, false);
+		assert(command == (int)def.id);
+		assert(ui::semantic_pending_action_count() == 0);
+
+		semantics_collect_app(&app);
+		assert(ui::semantic_perform_action_key("topbar.zoom.in", ui::SEMANTIC_ACTION_ACTIVATE));
+		ui::interaction_begin_frame_parked(3.0);
+		command = bar.update_frame(1280.0f, 720.0f, frame, 3.0, false, false);
+		assert(command == (int)commands::CommandId.ZOOM_IN);
+		assert(ui::semantic_pending_action_count() == 0);
+
+		semantics_collect_app(&app);
+		assert(ui::semantic_perform_action_key("topbar.problems", ui::SEMANTIC_ACTION_ACTIVATE));
+		ui::interaction_begin_frame_parked(4.0);
+		command = bar.update_frame(1280.0f, 720.0f, frame, 4.0, false, false);
+		assert(command == (int)commands::CommandId.PROBLEMS);
+		assert(ui::semantic_pending_action_count() == 0);
+
+		ui::interaction_begin_frame_parked(5.0);
+		(void)bar.update_frame(1280.0f, 720.0f, frame, 5.0, true, true);
+		semantics_collect_app(&app);
+		assert(ui::semantic_find_key(action_key, &node));
+		assert((node.actions & ui::SEMANTIC_ACTION_FOCUS) != 0);
+		ui::WidgetId target_widget = topbar::topbar_action_widget((usz)target_index);
+		ui::interaction_focus_set(target_widget);
+		ui::interaction_begin_frame_parked(6.0);
+		(void)bar.update_frame(1280.0f, 720.0f, frame, 6.0, true, true);
+		assert(bar.selected == target_index);
+		assert(ui::interaction_focused() == target_widget);
 	};
 }
 

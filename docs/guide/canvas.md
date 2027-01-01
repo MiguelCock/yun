@@ -23,8 +23,9 @@ The top bar shows the current mode:
 - `EDIT` — type in the focused file.
 - `TOP BAR` — navigate the top bar with the keyboard after **Focus Top Bar**
   (`F6`): move with the arrow keys, activate with `Enter` or `Space`, and
-  return to `MOVE` with `Esc` or `Tab`. Mouse top-bar controls work without
-  entering this mode.
+  return to `MOVE` with `Esc` or `Tab`. The focused action shows a focus ring
+  and backdrop, and hovering an action shows its label/shortcut tooltip. Mouse
+  top-bar controls work without entering this mode.
 - `GRAB` — move the selected card or cluster.
 
 ## Camera modes

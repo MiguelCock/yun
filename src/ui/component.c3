@@ -56,6 +56,7 @@ struct ComponentState
 	bool dragging;
 	bool pointer_pressed;
 	bool activated;
+	bool semantic_activated;
 }
 
 fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions options)
@@ -163,6 +164,7 @@ fn ComponentState component_update(WidgetId id, Rect bounds, ComponentOptions op
 		SEMANTIC_ACTION_ACTIVATE | SEMANTIC_ACTION_PRESS | SEMANTIC_ACTION_TOGGLE | SEMANTIC_ACTION_SELECT
 	);
 	if (semantic_activate && options.focusable) interaction_focus_set(id);
+	result.semantic_activated = semantic_activate;
 	result.activated = interactive && (clicked || keyboard_activate || semantic_activate);
 	result.state = control_state_from(
 		{
