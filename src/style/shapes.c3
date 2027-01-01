@@ -3,6 +3,7 @@ module yun::style;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import yun::render;
 import yun::skin;
 import yun::theme;
 
@@ -16,24 +17,29 @@ fn float s_roundness(Rect r, float radius)
 const int ROUNDED_SEGMENTS        = 4;
 const float SHADOW_FLAT_RADIUS_PX = 8.0f;
 
+fn void s_rect(Rect r, RLColor color)
+{
+	render::render_workspace_rect_compat(r, color);
+}
+
 fn void s_rounded_rect(Rect r, float radius, RLColor color)
 {
 	if (radius <= 0.0f)
 	{
-		rl::draw_rectangle_rec(r, color);
+		render::render_workspace_rect(r, color);
 		return;
 	}
-	rl::draw_rectangle_rounded(r, s_roundness(r, radius), ROUNDED_SEGMENTS, color);
+	render::render_workspace_rounded_rect_ex(r, radius, ROUNDED_SEGMENTS, color);
 }
 
 fn void s_rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 {
 	if (radius <= 0.0f)
 	{
-		rl::draw_rectangle_lines_ex(r, thickness, color);
+		render::render_workspace_rect_lines(r, thickness, color);
 		return;
 	}
-	rl::draw_rectangle_rounded_lines_ex(r, s_roundness(r, radius), ROUNDED_SEGMENTS, thickness, color);
+	render::render_workspace_rounded_rect_lines_ex(r, radius, thickness, ROUNDED_SEGMENTS, color);
 }
 
 fn float card_border_thickness(CardFrame* f, float base_px)
@@ -108,8 +114,8 @@ fn void soft_shadow(
 		shade[3] = (char)alpha;
 		if (flat)
 		{
-			rl::draw_rectangle_rec(shadow_right_strip(r, offset_x, offset_y, expand), shade);
-			rl::draw_rectangle_rec(shadow_bottom_strip(r, offset_x, offset_y, expand), shade);
+			render::render_workspace_rect(shadow_right_strip(r, offset_x, offset_y, expand), shade);
+			render::render_workspace_rect(shadow_bottom_strip(r, offset_x, offset_y, expand), shade);
 		}
 		else
 		{
@@ -123,14 +129,34 @@ fn void s_rounded_top(Rect r, float radius, RLColor color)
 	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
 	if (rad <= 0.5f)
 	{
-		rl::draw_rectangle_rec(r, color);
+		render::render_workspace_rect(r, color);
 		return;
 	}
-	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
-	rl::draw_rectangle_rec({ .x = r.x, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
-	rl::draw_rectangle_rec({ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
-	rl::draw_circle_sector({ r.x + rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
-	rl::draw_circle_sector({ r.x + r.width - rad, r.y + rad }, rad, 180.0f, 360.0f, ROUNDED_SEGMENTS, color);
+	render::render_workspace_rect(
+		{ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height },
+		color
+	);
+	render::render_workspace_rect({ .x = r.x, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
+	render::render_workspace_rect(
+		{ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad },
+		color
+	);
+	render::render_workspace_circle_sector(
+		{ r.x + rad, r.y + rad },
+		rad,
+		math::PI,
+		math::PI * 2.0f,
+		ROUNDED_SEGMENTS,
+		color
+	);
+	render::render_workspace_circle_sector(
+		{ r.x + r.width - rad, r.y + rad },
+		rad,
+		math::PI,
+		math::PI * 2.0f,
+		ROUNDED_SEGMENTS,
+		color
+	);
 }
 
 fn CardFold card_fold_for(CardFrame* f, float preferred_px)
@@ -197,7 +223,7 @@ fn RLColor card_fold_fill(CardFrame* f, RLColor color, int solid_alpha, int imag
 fn void card_fold_triangle(Rect ear, RLColor color)
 {
 	if (ear.width <= 0.0f || ear.height <= 0.0f) return;
-	rl::draw_triangle(
+	render::render_workspace_triangle(
 		{ ear.x, ear.y + ear.height },
 		{ ear.x + ear.width, ear.y },
 		{ ear.x + ear.width, ear.y + ear.height },
@@ -212,7 +238,7 @@ fn void card_fold_crease_offset(Rect ear, float offset, float thickness, RLColor
 	float y0 = ear.y + ear.height - offset;
 	float x1 = ear.x + ear.width - offset;
 	float y1 = ear.y - offset;
-	rl::draw_line_ex({ x0, y0 }, { x1, y1 }, thickness, color);
+	render::render_workspace_line({ x0, y0 }, { x1, y1 }, thickness, color);
 }
 
 fn void card_fold_crease(Rect ear, float thickness, RLColor color)
@@ -223,9 +249,9 @@ fn void card_fold_crease(Rect ear, float thickness, RLColor color)
 fn void card_fold_round_line(RLVector2 a, RLVector2 b, float thickness, RLColor color)
 {
 	if (thickness <= 0.0f) return;
-	rl::draw_line_ex(a, b, thickness, color);
-	rl::draw_circle_v(a, thickness * 0.5f, color);
-	rl::draw_circle_v(b, thickness * 0.5f, color);
+	render::render_workspace_line(a, b, thickness, color);
+	render::render_workspace_circle(a, thickness * 0.5f, color);
+	render::render_workspace_circle(b, thickness * 0.5f, color);
 }
 
 fn void card_closed_back(CardFrame* f)

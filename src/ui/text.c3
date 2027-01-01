@@ -1,7 +1,9 @@
 module yun::ui;
 
 import raylib6::rl;
+import std::math;
 import std::math::geometry;
+import yun::render;
 
 fn usz prev_utf8(String text, usz i)
 {
@@ -279,4 +281,97 @@ fn usz utf8_prefix_len(String text, usz max_bytes)
 	usz end = max_bytes;
 	while (end > 0 && (((int)text[end] & 0xC0) == 0x80)) end--;
 	return end;
+}
+
+const int MAX_WORKSPACE_TEXT_FONTS = 16;
+
+struct UiWorkspaceTextFont
+{
+	uint texture_id;
+	String path;
+	bool bold;
+	bool active;
+}
+
+UiWorkspaceTextFont[MAX_WORKSPACE_TEXT_FONTS] g_workspace_text_fonts;
+
+fn String ui_font_face_path(bool bold)
+{
+	String family = (String)g_ui_font_family[0:g_ui_font_family_len];
+	bool bundled  = family.len == 0 || family.compare_to("JetBrains Mono") == 0;
+	if (!bundled && g_ui_font_source != null)
+	{
+		String path = g_ui_font_source.path_for(family);
+		if (path.len > 0) return path;
+	}
+	if (bold && bundled) return UI_BUNDLED_BOLD_FONT;
+	return UI_BUNDLED_FONT;
+}
+
+fn void register_workspace_text_font(RLFont font, String path, bool bold = false)
+{
+	if (font.texture.id == 0 || path.len == 0) return;
+	for (int i = 0; i < MAX_WORKSPACE_TEXT_FONTS; i++)
+	{
+		if (!g_workspace_text_fonts[i].active) continue;
+		if (g_workspace_text_fonts[i].texture_id == font.texture.id)
+		{
+			if (g_workspace_text_fonts[i].path.len > 0) g_workspace_text_fonts[i].path.free(mem);
+			g_workspace_text_fonts[i].path = path.copy(mem);
+			g_workspace_text_fonts[i].bold = bold;
+			return;
+		}
+	}
+	for (int i = 0; i < MAX_WORKSPACE_TEXT_FONTS; i++)
+	{
+		if (g_workspace_text_fonts[i].active) continue;
+		g_workspace_text_fonts[i] = {
+			.texture_id = font.texture.id,
+			.path = path.copy(mem),
+			.bold = bold,
+			.active = true,
+		};
+		return;
+	}
+}
+
+fn void unregister_workspace_text_font(RLFont font)
+{
+	if (font.texture.id == 0) return;
+	for (int i = 0; i < MAX_WORKSPACE_TEXT_FONTS; i++)
+	{
+		if (!g_workspace_text_fonts[i].active) continue;
+		if (g_workspace_text_fonts[i].texture_id != font.texture.id) continue;
+		if (g_workspace_text_fonts[i].path.len > 0) g_workspace_text_fonts[i].path.free(mem);
+		g_workspace_text_fonts[i] = { };
+		return;
+	}
+}
+
+fn void clear_workspace_text_fonts()
+{
+	for (int i = 0; i < MAX_WORKSPACE_TEXT_FONTS; i++)
+	{
+		if (!g_workspace_text_fonts[i].active) continue;
+		if (g_workspace_text_fonts[i].path.len > 0) g_workspace_text_fonts[i].path.free(mem);
+		g_workspace_text_fonts[i] = { };
+	}
+}
+
+fn String workspace_text_font_path(RLFont font)
+{
+	if (font.texture.id == 0) return "";
+	for (int i = 0; i < MAX_WORKSPACE_TEXT_FONTS; i++)
+	{
+		if (!g_workspace_text_fonts[i].active) continue;
+		if (g_workspace_text_fonts[i].texture_id == font.texture.id) return g_workspace_text_fonts[i].path;
+	}
+	return "";
+}
+
+fn void prepare_workspace_text()
+{
+	if (!render::render_initialized() || render::render_frame_active()) return;
+	render::render_workspace_font_process_requests();
+	(void)render::render_workspace_text_prewarm();
 }

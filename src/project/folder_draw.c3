@@ -6,8 +6,30 @@ import std::math;
 import yun::card;
 import yun::skin;
 import yun::style;
+import yun::render;
 import yun::theme;
 import yun::ui;
+
+fn void folder_world_image(skin::SurfaceId id, Rect dest, float zoom, float radius)
+{
+	render::render_workspace_legacy_begin();
+	(void)skin::draw_world(id, dest, zoom, radius);
+	render::render_workspace_legacy_end();
+}
+
+fn void folder_world_top_image(skin::SurfaceId id, Rect dest, float zoom, float radius)
+{
+	render::render_workspace_legacy_begin();
+	(void)skin::draw_world_top(id, dest, zoom, radius);
+	render::render_workspace_legacy_end();
+}
+
+fn void folder_world_inner_shadow(Rect dest, float zoom, float radius, int clip_mode, RLColor color, float fade)
+{
+	render::render_workspace_legacy_begin();
+	skin::draw_world_inner_shadow(dest, zoom, radius, clip_mode, color, fade);
+	render::render_workspace_legacy_end();
+}
 
 fn style::FolderLook folder_look_for_color(card::ColorTag color)
 {
@@ -59,11 +81,11 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		}
 		if (show_images)
 		{
-			skin::draw_world(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
+			folder_world_image(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
 		}
 		if (shadow.has_body)
 		{
-			skin::draw_world_inner_shadow(surface.body, zoom, surface.body_radius, 0, inner_shadow, inner_fade);
+			folder_world_inner_shadow(surface.body, zoom, surface.body_radius, 0, inner_shadow, inner_fade);
 		}
 		if (look.border_enabled && g.body.width > 0.0f && g.body.height > 0.0f)
 		{
@@ -87,11 +109,11 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		draw_folder_tab(surface.title, radius, look.panel);
 		if (show_images)
 		{
-			skin::draw_world_top(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
+			folder_world_top_image(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
 		}
 		if (shadow.has_header)
 		{
-			skin::draw_world_inner_shadow(surface.title, zoom, surface.title_radius, 1, inner_shadow, inner_fade);
+			folder_world_inner_shadow(surface.title, zoom, surface.title_radius, 1, inner_shadow, inner_fade);
 		}
 	}
 	else
@@ -134,11 +156,11 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		}
 		if (show_images)
 		{
-			skin::draw_world(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
+			folder_world_image(skin::SurfaceId.FOLDER, surface.body, zoom, surface.body_radius);
 		}
 		if (shadow.has_body)
 		{
-			skin::draw_world_inner_shadow(surface.body, zoom, surface.body_radius, 0, inner_shadow, inner_fade);
+			folder_world_inner_shadow(surface.body, zoom, surface.body_radius, 0, inner_shadow, inner_fade);
 		}
 		style::FolderMotif motif = {
 			.bounds = bounds,
@@ -158,11 +180,11 @@ fn void Project.draw_cluster_at(&self, int index, Rect bounds, float zoom)
 		draw_folder_tab(surface.title, radius, look.panel);
 		if (show_images)
 		{
-			skin::draw_world_top(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
+			folder_world_top_image(skin::SurfaceId.FOLDER_TITLE, surface.title, zoom, surface.title_radius);
 		}
 		if (shadow.has_header)
 		{
-			skin::draw_world_inner_shadow(surface.title, zoom, surface.title_radius, 1, inner_shadow, inner_fade);
+			folder_world_inner_shadow(surface.title, zoom, surface.title_radius, 1, inner_shadow, inner_fade);
 		}
 		if (look.border_enabled && bounds.width > 0.0f && bounds.height > 0.0f)
 		{
@@ -217,8 +239,8 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 		float bottom    = g.front.y + g.front.height;
 		float left_top  = g.front.y + math::min(ui::pxf(2.0f), g.front.height * 0.25f);
 		float right_top = g.front.y + math::min(ui::pxf(10.0f), g.front.height * 0.5f);
-		rl::draw_triangle({ left, left_top }, { right, right_top }, { right, bottom }, look.front);
-		rl::draw_triangle({ left, left_top }, { right, bottom }, { left, bottom }, look.front);
+		render::render_workspace_triangle({ left, left_top }, { right, right_top }, { right, bottom }, look.front);
+		render::render_workspace_triangle({ left, left_top }, { right, bottom }, { left, bottom }, look.front);
 	}
 	else if (look.rails)
 	{
@@ -253,7 +275,7 @@ fn void Project.draw_folder_front_at(&self, int index, Rect bounds, float zoom)
 			float right     = g.front.x + g.front.width;
 			float left_top  = g.front.y + math::min(ui::pxf(2.0f), g.front.height * 0.25f);
 			float right_top = g.front.y + math::min(ui::pxf(10.0f), g.front.height * 0.5f);
-			rl::draw_line_ex(
+			render::render_workspace_line(
 				{ left, left_top },
 				{ right, right_top },
 				1.0f * px,
@@ -310,7 +332,7 @@ fn void draw_folder_outline_polygon(FolderOutline* outline, float thickness, RLC
 	{
 		RLVector2 a = outline.points[i];
 		RLVector2 b = outline.points[(i + 1) % outline.count];
-		rl::draw_line_ex(a, b, thickness, color);
+		render::render_workspace_line(a, b, thickness, color);
 	}
 }
 

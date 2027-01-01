@@ -69,15 +69,33 @@ fn bool render_rl_draw_text(RenderRlState* state, RenderDrawList* list, RenderDr
 		if (glyph.width <= 0.0f || glyph.height <= 0.0f) continue;
 		RLTexture2D texture;
 		if (!render_rl_texture_for_glyph(state, glyph.texture, &texture, error)) return false;
-		Rect dest = {
-			.x = glyph.corners[0][0],
-			.y = glyph.corners[0][1],
-			.width = glyph.width,
-			.height = glyph.height,
-		};
+		RenderFontSlot* slot = render_font_lookup_slot(glyph.font);
+		bool padded          = slot != null && slot.atlas_padding > RENDER_TEXT_ATLAS_PADDING;
+		Rect dest;
+		Rect src;
+		if (padded)
+		{
+			dest = {
+				.x = glyph.draw_corners[0][0],
+				.y = glyph.draw_corners[0][1],
+				.width = glyph.draw_width,
+				.height = glyph.draw_height,
+			};
+			src = glyph.draw_src;
+		}
+		else
+		{
+			dest = {
+				.x = glyph.corners[0][0],
+				.y = glyph.corners[0][1],
+				.width = glyph.width,
+				.height = glyph.height,
+			};
+			src = glyph.src;
+		}
 		float rotation   = math::rad_to_deg(glyph.rotation);
 		RenderColor tint = render_color_with_opacity(command.color, command.opacity);
-		rl::draw_texture_pro(texture, glyph.src, dest, { 0.0f, 0.0f }, rotation, tint);
+		rl::draw_texture_pro(texture, src, dest, { 0.0f, 0.0f }, rotation, tint);
 	}
 	return true;
 }

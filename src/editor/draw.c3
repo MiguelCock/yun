@@ -6,12 +6,20 @@ import std::math;
 import yun::card;
 import yun::highlight;
 import yun::lsp;
+import yun::render;
 import yun::text;
+import yun::ui;
 
 fn void apply_scissor(Rect area, RLCamera2D camera)
 {
 	Rect screen = world_rect_to_screen(area, camera);
-	rl::begin_scissor_mode((int)screen.x, (int)screen.y, (int)screen.width, (int)screen.height);
+	Rect clip = {
+		.x = (float)(int)screen.x,
+		.y = (float)(int)screen.y,
+		.width = (float)(int)screen.width,
+		.height = (float)(int)screen.height,
+	};
+	render::render_workspace_push_clip(clip);
 }
 
 fn void draw_folded_placeholder(
@@ -39,7 +47,7 @@ fn void draw_folded_placeholder(
 	@pool()
 	{
 		String label = string::format(tmem, "... %d lines", (long)(range.end_line - range.start_line));
-		rl::draw_text_ex(font, label.zstr_tcopy(), { x, y }, font_size, 0.0f, color);
+		ui::text_draw_ex(font, label.zstr_tcopy(), { x, y }, font_size, 0.0f, color);
 	};
 }
 
@@ -71,7 +79,7 @@ fn void draw_text(
 			{
 				String vis = expand_tabs(text, tab_columns(), tmem);
 				float y    = area.y + (float)row * metrics.line_height - scroll_y;
-				rl::draw_text_ex(font, vis.zstr_tcopy(), { area.x - scroll_x, y }, font_size, 0.0f, color);
+				ui::text_draw_ex(font, vis.zstr_tcopy(), { area.x - scroll_x, y }, font_size, 0.0f, color);
 			}
 			if (folds)
 			{
@@ -97,7 +105,7 @@ fn void draw_text(
 			}
 		}
 	};
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }
 
 fn void draw_span_text(
@@ -120,13 +128,13 @@ fn void draw_span_text(
 	{
 		String span = text[start:end - start];
 		String vis  = expand_tabs(span, tabs, allocator);
-		rl::draw_text_ex(font, vis.zstr_tcopy(), { x, y }, font_size, 0.0f, color);
+		ui::text_draw_ex(font, vis.zstr_tcopy(), { x, y }, font_size, 0.0f, color);
 	}
 	else
 	{
 		char saved = raw[end];
 		raw[end] = 0;
-		rl::draw_text_ex(font, (ZString)&raw[start], { x, y }, font_size, 0.0f, color);
+		ui::text_draw_ex(font, (ZString)&raw[start], { x, y }, font_size, 0.0f, color);
 		raw[end] = saved;
 	}
 }
@@ -290,7 +298,7 @@ fn void draw_text_highlighted(
 						area.x + (float)hint_col * metrics.char_width - scroll_x,
 						y,
 					};
-					rl::draw_text_ex(
+					ui::text_draw_ex(
 						font,
 						hint.label.zstr_tcopy(),
 						hint_at,
@@ -325,5 +333,5 @@ fn void draw_text_highlighted(
 		}
 		runs.free();
 	};
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }

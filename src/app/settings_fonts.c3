@@ -19,14 +19,22 @@ fn RLFont finish_font(RLFont font)
 
 fn RLFont load_bundled_font(int size)
 {
-	if (file::exists(FONT_PATH)) return finish_font(ui::load_font_with_supported_glyphs(FONT_PATH, size));
+	RLFont font = { };
+	if (file::exists(FONT_PATH))
+	{
+		font = finish_font(ui::load_font_with_supported_glyphs(FONT_PATH, size));
+		ui::register_workspace_text_font(font, FONT_PATH, false);
+		return font;
+	}
 	@pool()
 	{
 		String exe    = rl::get_application_directory().str_view();
 		String joined = string::format(tmem, "%s%s", exe, FONT_PATH);
-		if (file::exists(joined)) return finish_font(ui::load_font_with_supported_glyphs((ZString)joined.ptr, size));
+		if (file::exists(joined)) font = finish_font(ui::load_font_with_supported_glyphs((ZString)joined.ptr, size));
 	};
-	return finish_font(ui::load_font_with_supported_glyphs(FONT_PATH, size));
+	if (font.texture.id == 0) font = finish_font(ui::load_font_with_supported_glyphs(FONT_PATH, size));
+	ui::register_workspace_text_font(font, FONT_PATH, false);
+	return font;
 }
 
 fn RLFont load_editor_font(fonts::Fonts* fonts, String family, int size)
@@ -36,10 +44,13 @@ fn RLFont load_editor_font(fonts::Fonts* fonts, String family, int size)
 		String path = fonts.path_for(family);
 		if (path.len > 0 && file::exists(path))
 		{
+			RLFont font = { };
 			@pool()
 			{
-				return finish_font(ui::load_font_with_supported_glyphs(path.zstr_tcopy(), size));
+				font = finish_font(ui::load_font_with_supported_glyphs(path.zstr_tcopy(), size));
 			};
+			ui::register_workspace_text_font(font, path, false);
+			return font;
 		}
 	}
 	return load_bundled_font(size);
@@ -54,6 +65,7 @@ fn void reload_editor_font(
 	editor::EditorMetrics* metrics
 )
 {
+	ui::unregister_workspace_text_font(*font);
 	rl::unload_font(*font);
 	*font = load_editor_font(fonts, family, atlas_size);
 	*metrics = editor::metrics_for_font(*font, draw_size);

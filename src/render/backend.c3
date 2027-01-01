@@ -7,6 +7,7 @@ alias RenderBackendInitWindowedFn = fn bool(void* ctx, void* window, RenderError
 alias RenderBackendShutdownFn = fn void(void* ctx);
 alias RenderBackendInfoFn = fn RenderDeviceInfo(void* ctx);
 alias RenderBackendBeginFrameFn = fn bool(void* ctx, RenderColor clear, RenderError* error);
+alias RenderBackendBeginFrameNoClearFn = fn bool(void* ctx, RenderError* error);
 alias RenderBackendSubmitFn = fn bool(void* ctx, RenderDrawList* list, RenderError* error);
 alias RenderBackendEndFrameFn = fn bool(void* ctx, RenderError* error);
 alias RenderBackendConfigureTargetFn = fn bool(void* ctx, int width, int height, RenderError* error);
@@ -36,6 +37,7 @@ struct RenderBackendTable
 	RenderBackendShutdownFn shutdown;
 	RenderBackendInfoFn device_info;
 	RenderBackendBeginFrameFn begin_frame;
+	RenderBackendBeginFrameNoClearFn begin_frame_no_clear;
 	RenderBackendBeginFrameTargetFn begin_frame_target;
 	RenderBackendSubmitFn submit;
 	RenderBackendEndFrameFn end_frame;
@@ -276,6 +278,7 @@ fn bool render_init_from_args(String[] args, RenderError* error)
 
 fn void render_shutdown()
 {
+	render_workspace_shutdown();
 	render_fonts_shutdown();
 	if (g_render.initialized && g_render.backend.shutdown != null)
 	{
@@ -341,6 +344,29 @@ fn bool render_begin_frame(RenderColor clear, RenderError* error)
 		return false;
 	}
 	if (!g_render.backend.begin_frame(g_render.backend.ctx, clear, error)) return false;
+	g_render.in_frame = true;
+	return true;
+}
+
+fn bool render_begin_frame_no_clear(RenderError* error)
+{
+	render_error_clear(error);
+	if (!g_render.initialized)
+	{
+		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "renderer is not initialized");
+		return false;
+	}
+	if (g_render.in_frame)
+	{
+		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "a render frame is already active");
+		return false;
+	}
+	if (g_render.backend.begin_frame_no_clear == null)
+	{
+		render_error_set(error, RenderErrorKind.UNSUPPORTED, "backend does not support no-clear frames");
+		return false;
+	}
+	if (!g_render.backend.begin_frame_no_clear(g_render.backend.ctx, error)) return false;
 	g_render.in_frame = true;
 	return true;
 }

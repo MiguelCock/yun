@@ -3,6 +3,7 @@ module yun::card;
 import raylib6::rl;
 import std::math;
 import yun::icons;
+import yun::render;
 import yun::style;
 import yun::ui;
 

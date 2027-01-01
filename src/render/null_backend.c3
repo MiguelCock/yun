@@ -10,6 +10,7 @@ struct RenderNullState
 	List{RenderQuad} quads;
 	RenderNullResources resources;
 	RenderColor clear_color;
+	bool frame_cleared;
 	RenderSurfaceInfo surface;
 	RenderTarget active_target;
 	ulong frames_presented;
@@ -87,19 +88,32 @@ fn RenderDeviceInfo render_null_device_info(void* ctx)
 	};
 }
 
-fn bool render_null_begin_frame(void* ctx, RenderColor clear, RenderError* error)
+fn bool render_null_begin_frame_impl(RenderNullState* state, RenderColor clear, bool clear_target)
 {
-	RenderNullState* state = (RenderNullState*)ctx;
-	render_error_clear(error);
 	state.commands.clear();
 	state.text_glyphs.clear();
 	state.quads.clear();
 	render_transform_stack_reset(&state.transform_stack);
 	state.clear_color = clear;
+	state.frame_cleared = clear_target;
 	state.in_frame = true;
 	state.active_target = 0;
 	state.pending_material_draws = 0;
 	return true;
+}
+
+fn bool render_null_begin_frame(void* ctx, RenderColor clear, RenderError* error)
+{
+	RenderNullState* state = (RenderNullState*)ctx;
+	render_error_clear(error);
+	return render_null_begin_frame_impl(state, clear, true);
+}
+
+fn bool render_null_begin_frame_no_clear(void* ctx, RenderError* error)
+{
+	RenderNullState* state = (RenderNullState*)ctx;
+	render_error_clear(error);
+	return render_null_begin_frame_impl(state, { 0, 0, 0, 0 }, false);
 }
 
 fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
@@ -358,6 +372,7 @@ fn RenderBackendTable render_null_backend_table()
 		.shutdown = &render_null_shutdown,
 		.device_info = &render_null_device_info,
 		.begin_frame = &render_null_begin_frame,
+		.begin_frame_no_clear = &render_null_begin_frame_no_clear,
 		.begin_frame_target = &render_null_begin_frame_target,
 		.submit = &render_null_submit,
 		.end_frame = &render_null_end_frame,

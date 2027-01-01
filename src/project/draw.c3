@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::canvas;
 import yun::card;
+import yun::render;
 import yun::theme;
 import yun::ui;
 
@@ -36,10 +37,15 @@ fn void Project.draw_snap_guides(&self, RLCamera2D camera)
 	float thickness = card::screen_thickness(1.0f, camera.zoom);
 	RLColor base    = theme::current().card_focus;
 	RLColor guide   = { base[0], base[1], base[2], 150 };
-	rl::draw_line_ex({ r.x, view.y }, { r.x, view.y + view.height }, thickness, guide);
-	rl::draw_line_ex({ r.x + r.width, view.y }, { r.x + r.width, view.y + view.height }, thickness, guide);
-	rl::draw_line_ex({ view.x, r.y }, { view.x + view.width, r.y }, thickness, guide);
-	rl::draw_line_ex({ view.x, r.y + r.height }, { view.x + view.width, r.y + r.height }, thickness, guide);
+	render::render_workspace_line({ r.x, view.y }, { r.x, view.y + view.height }, thickness, guide);
+	render::render_workspace_line({ r.x + r.width, view.y }, { r.x + r.width, view.y + view.height }, thickness, guide);
+	render::render_workspace_line({ view.x, r.y }, { view.x + view.width, r.y }, thickness, guide);
+	render::render_workspace_line(
+		{ view.x, r.y + r.height },
+		{ view.x + view.width, r.y + r.height },
+		thickness,
+		guide
+	);
 }
 
 fn void Project.draw_drop_target(&self, RLCamera2D camera)

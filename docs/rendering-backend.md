@@ -9,9 +9,10 @@ image/GIF upload seam, and textured-quad rendering) landed in #690, the
 archived prototype under `spikes/webgpu/`; no production dependency or
 `--renderer=webgpu` path), the M2b font atlas/backend-neutral text draw
 slice landed in #691, the M2c shared clip stack and built-in material slice
-landed in #692, the M3a backend-neutral 2D primitive API and adapters
-landed in #714, and the opt-in glass/backdrop material slice landed in #629.
-`src/render/` now contains backend-neutral core types,
+landed in #692, the M3a backend-neutral 2D primitive API and adapters landed
+in #714, the M3b core workspace draw migration landed in #715, and the opt-in
+glass/backdrop material slice landed in #629. `src/render/` now contains
+backend-neutral core types,
 runtime selection, shared clip/transform stacks, draw-list/text/material/
 primitive recording and CPU geometry tessellation, `NULL_TEST`, the
 raylib/OpenGL compatibility adapter (including resource, clip, text, material,
@@ -22,17 +23,23 @@ triangle/line, material/glass, and alpha-blended text pipelines, the bounded
 glass backdrop primitive used by shared UI surfaces, and a thin
 `std::gfx` window adapter plus Vulkan swapchain/presentation path with an
 isolated windowed smoke mode. Production draw and window ownership are still
-raylib/OpenGL; production UI/canvas/skin draw calls do not use the new
-resource, text, clip, material, or primitive APIs yet, and #676 selectable
-text keeps its raylib bridge until a later UI migration. #629 adds opt-in
-glass materials through `ui::surface`/`panel` (`app.glass`, default `off`)
-and the `GLASS_BACKDROP` draw-list material plus OpenGL compatibility
-backdrop capture; cards/folders, windowed Vulkan production backdrop capture,
-and full UI migration remain follow-ups. Full window/input/DPI migration and
-production UI migration remain planned for later #627 slices; interface
-sketches below show the target shape. Parity gates and follow-up slices are
-tracked under #621, #627, and #629; the #628 WebGPU gate is recorded below as
-research-only.
+raylib/OpenGL. Core workspace drawing (background/grid, imports, folders,
+cards, editor, minimap, mods, workspace font/text, icons, and card/folder/style
+shapes) records through the `yun::render` workspace context added in #715.
+UI panels/overlays/chrome, skin wallpapers/shaders, markdown preview,
+findbar/Vim bar, minimap panel chrome when a `MINIMAP` skin surface is ready,
+and #676 selectable text keep the raylib/legacy bridge until #716/later slices.
+#629 adds opt-in glass materials through `ui::surface`/`panel` (`app.glass`,
+default `off`) and the `GLASS_BACKDROP` draw-list material plus OpenGL
+compatibility backdrop capture; cards/folders, windowed Vulkan production
+backdrop capture, and full UI migration remain follow-ups. Full window/input/
+DPI migration and production UI migration remain planned for later #627
+slices; interface sketches below show the target shape. Parity gates and
+follow-up slices are tracked under #621, #627, and #629; the #628 WebGPU gate
+is recorded below as research-only. #715 migrates core workspace draw paths to
+the shared workspace recording context while preserving the OpenGL/raylib
+default and the unchanged pre-existing 86-state visual baseline (92 states
+after #629's six opt-in glass states; the original 86 remain unchanged).
 
 ## Decision
 
@@ -90,10 +97,12 @@ Out of scope for #626:
 
 ## Current rendering inventory
 
-Counts below are a static baseline from commit `de1df6d` (the start of the
-#626/#675 spike). Refresh them with the same grep commands as code moves; they
-include declarations of input/event types as well as draw calls, so they are an
-inventory aid, not a target metric.
+Counts below are the frozen static baseline from commit `de1df6d` (the start of
+the #626/#675 spike); later rows note #715 ownership where it changed. Refresh
+them with the same grep commands as code moves; they include declarations of
+input/event types as well as draw calls, so they are an inventory aid, not a
+target metric. The current #715 draw/ownership map is in the M3b section and
+the frame map below.
 
 | Area | Current implementation | Baseline |
 | --- | --- | --- |
@@ -105,14 +114,14 @@ inventory aid, not a target metric.
 | Camera/world | `rl::@mode2d` draw blocks and screen/world helpers | 2 mode2d blocks (`src/app/draw.c3`, `src/canvas/draw.c3`); 12 `get_world_to_screen2d`, 1 `get_screen_to_world2d` |
 | Immediate rlgl/GL | Raw quads/vertices, default white texture, viewport reset, batch flush | 24 `rl::gl_*` occurrences in 5 files (`src/canvas/grid.c3`, `src/editor/draw_overlays.c3`, `src/app/draw.c3`, `src/app/visual_suite.c3`, `src/app/ui_matrix.c3`) |
 | Shaders/materials | Inline GLSL 330 vertex/fragment sources loaded from memory in `src/skin/lifecycle.c3`; uniform updates in `src/skin/draw.c3` | 2 shader programs: rounded surface clip and inner shadow; shader mode begin/end and 8 shader-related `rl::` calls in 2 files |
-| Fonts/text | `ui::load_cached_font_weight`/`load_cached_font` exact-pixel raylib font atlas cache (64 entries), glyph codepoint ranges in `src/fonts.c3`, editor font and UI font metrics, plus the #676 shared selectable-text layout/selection model (`text_selection.c3`, `selectable_text_layout.c3`, `selectable_text_wrap.c3`, `selectable_text_selection.c3`, `clipboard.c3`) with a raylib font-metric/draw bridge (`selectable_text_draw.c3`). `yun::render` now owns `RenderFont` descriptors/load, exact-pixel cached glyph atlas pages, measurement, and text draw commands (`text_*.c3`) with NULL_TEST, OpenGL, and Vulkan adapters from #691; production UI text still uses the raylib path | `load_font_ex` with explicit glyph list; `ui::text_draw_ex`/`measure_text_ex`; backend-neutral selectable/copyable text model used by the AI transcript and Markdown preview; backend-neutral font/text API landed in #691, production UI migration is a follow-up |
-| Images/GIFs | `yun::image` wraps raylib still/animated image loading with `stb` JPEG fallback; `src/skin/assets.c3` uploads frames under a 128 MiB texture budget; icons, image picker previews, mod textures | `load_image`/`load_image_anim`/`load_texture_from_image`/`unload_*`; GIF frames are separate `RLTexture2D` frames |
+| Fonts/text | `ui::load_cached_font_weight`/`load_cached_font` exact-pixel raylib font atlas cache (64 entries), glyph codepoint ranges in `src/fonts.c3`, editor font and UI font metrics, plus the #676 shared selectable-text layout/selection model (`text_selection.c3`, `selectable_text_layout.c3`, `selectable_text_wrap.c3`, `selectable_text_selection.c3`, `clipboard.c3`) with a raylib font-metric/draw bridge (`selectable_text_draw.c3`). `yun::render` owns `RenderFont` descriptors/load, rectangular exact-pixel cached glyph atlas pages, measurement, and text draw commands (`text_*.c3`) with NULL_TEST, OpenGL, and Vulkan adapters from #691. #715 routes core workspace and UI text through per-`(path,pixel_size)` `RenderFont` faces with raylib-compatible fixed-row TTF atlas layout, ASCII prewarm, and DPI/scaled ASCII support; non-ASCII scaled text, missing/invalid faces, and non-default-padding faces fall back to the legacy bridge, while top-level UI panels/overlays/chrome and selectable text still draw through raylib directly | `load_font_ex` with explicit glyph list; `ui::text_draw_ex`/`measure_text_ex`; backend-neutral selectable/copyable text model used by the AI transcript and Markdown preview; backend-neutral font/text API landed in #691, production UI/overlay migration is a follow-up |
+| Images/GIFs | `yun::image` wraps raylib still/animated image loading with `stb` JPEG fallback; `src/skin/assets.c3` uploads frames under a 128 MiB texture budget; #715 decodes icons through `yun::image` into a bounded `RenderTexture` cache preloaded before the frame; image picker previews remain raylib textures; mod textures decode synchronously in `on_draw` to RGBA pixels and upload deferred `RenderTexture` handles outside the frame | `load_image`/`load_image_anim`/`load_texture_from_image`/`unload_*`; GIF frames are separate `RLTexture2D` frames |
 | Input/window | Window init/config flags/DPI/monitors in `src/main.c3` and `src/app/settings_fonts.c3`; `src/input/queries.c3` exposes virtual snapshots for scripts/tests; most surfaces still call raylib input directly | 320 direct input-query calls across 48 files (50 `get_mouse_position`, 161 `is_key_*`, 61 `is_mouse_*`, 36 `get_char_pressed`); 160 screen/window/monitor/DPI calls across 45 files |
 | C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
 | Clipboard/files | UI clipboard reads/writes route through `input::clipboard_get/set/view` (`src/input/clipboard.c3`, with deterministic mock mode); raylib clipboard remains only in the real-window backend path; raylib directory listing for fonts/imports; raylib dropped-file events | No direct raylib clipboard calls in UI code; directory and dropped-file APIs are raylib-specific |
-| Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to raylib; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
+| Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to the `yun::render` workspace context with deferred `RenderTexture` uploads; decoding is synchronous in `on_draw` with explicit cleanup before every Lua error path; failed GPU create/upload marks the texture failed, the next Lua asset access evicts it and raises `"could not load asset"`, and a later access retries; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
 | Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 92 deterministic visual states (86 pre-#629 states including #677 `component-states` and #624 top-bar states, plus #629 `glass-panel`/`glass-overlay`/`glass-panel-light`/`glass-fallback`/`glass-liquid`/`glass-skin-dpi`) + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
-| Performance harness | `--benchmark=N --benchmark-frames=N` measures capped frame wall time; `@benchmark` covers micro paths; `docs/contributing/benchmarking.md` documents O2 runs and caveats | Existing 0.6.0 baseline in `docs/contributing/performance-baseline.md`; no draw-call/batch/VRAM counters yet |
+| Performance harness | `--benchmark=N --benchmark-frames=N` measures capped frame wall time; `--benchmark-uncapped[=N]` disables vsync/fps cap and reports draw record/submit, command/glyph, and workspace flush/legacy/submit-error counters; `--benchmark-panel` opens Settings for glass panel comparisons; `@benchmark` covers micro paths; `docs/contributing/benchmarking.md` documents O2 runs and caveats | Existing 0.6.0 baseline in `docs/contributing/performance-baseline.md`; workspace command/flush counters added in #715 |
 
 ### Frame and ownership map
 
@@ -122,25 +131,41 @@ inventory aid, not a target metric.
 2. The frame phases in `src/app/frame.c3` prepare input/time/DPI and sync
    models; `src/app/overlays.c3` routes input through an exclusive overlay
    chain, then workspace input/update runs.
-3. One `rl::@drawing()` block runs `@draw_frame` in `src/app/draw.c3`:
-   - canvas surface/background and camera pass (`rl::@mode2d`),
-   - folders, imports, cards, folder fronts, selection rings, drop target,
-     marquee,
-   - minimap, follow labels, mods `BELOW`,
-   - top bar, Connections, Explorer, console, Git, AI panel, update notice,
-     menus, prompts, palette, settings, search/symbols/definition menus,
-     history/diff/conflict views, notifier, mods `ABOVE`, diagnostics, tooltip,
-     visual-suite/ui-matrix tick.
+3. One `rl::@drawing()` block runs `@draw_frame` in `src/app/draw.c3`.
+   `@draw_frame` prewarms workspace text, flushes deferred icon-cache
+   destroys, reprepares the icon `RenderTexture` cache when cards/theme change,
+   uploads deferred mod textures, then opens a workspace render span
+   (`render_workspace_begin`) for:
+   - canvas surface/background, focus backdrop, and camera-pushed world
+     (folders, imports, cards, folder fronts, selection rings, drop target,
+     marquee, minimap, follow labels, mods `BELOW`),
+   - recorded text/icons/style shapes and explicit legacy islands (skin
+     world/backdrop images and shaders, markdown preview, findbar/Vim bar,
+     minimap panel when a `MINIMAP` skin surface is ready, non-ASCII scaled or
+     missing-face text fallback),
+   then flushes/ends the workspace span. Screen-space UI/panels/overlays
+   (top bar, Connections, Explorer, console, Git, AI panel, update notice,
+   menus, prompts, palette, settings, search/symbols/definition menus,
+   history/diff/conflict views, notifier) draw directly through raylib.
+   Only when `Mods.has_drawable(ABOVE)` is true does it open a second
+   no-clear workspace span for mods `ABOVE`; diagnostics, tooltip, and
+   visual-suite/ui-matrix tick follow.
 4. Screen-space UI draws through `yun::ui` primitives/surfaces, but many modules
-   also call raylib draw functions directly. Clipping is a manual raylib scissor
-   stack, not shared with hit testing.
-5. `src/input/queries.c3` already provides a virtual-input seam for input
-   scripts and tests, but direct raylib input polling bypasses it in many
-   surfaces. `src/app/visual_suite.c3` and `src/app/ui_matrix.c3` import raylib
-   plus direct GLFW symbols for capture/pointer parking; `src/app/input_script_runtime.c3`
+   still call raylib draw functions directly. Inside the workspace span clip and
+   transform state use the shared `yun::render` stacks (and are bridged to
+   raylib scissor/matrix during legacy islands); UI panels and legacy scenes
+   still use manual raylib scissor pairs.
+5. `src/input/queries.c3` provides a virtual-input seam for input scripts and
+   tests, but direct raylib input polling bypasses it in many surfaces.
+   `src/app/visual_suite.c3` and `src/app/ui_matrix.c3` import raylib plus direct
+   GLFW symbols for capture/pointer parking; `src/app/input_script_runtime.c3`
    uses direct GLFW injection to bridge virtual snapshots back into raylib.
-6. `src/mods/draw.c3` and `src/mods/input.c3` expose the same raylib primitives
-   and input state to sandboxed Lua mods; the mod API must remain stable and
+6. `src/mods/draw.c3`, `src/mods/textures.c3`, and `src/mods/input.c3` expose
+   the workspace render primitives (`yun.draw.*` records into the workspace
+   context; image decoding is synchronous in `on_draw`, GPU uploads are deferred
+   to `Mods.prepare_draw`, and failed uploads evict/retry) and raylib input
+   state to sandboxed Lua mods; decoded images/frames are freed on all error
+   paths before `lua::l_error`; the mod API must remain stable and
    capability-gated across backends.
 
 Key risks visible in the inventory:
@@ -151,13 +176,16 @@ Key risks visible in the inventory:
   clipping semantics must be explicit in the new API.
 - The #676 shared selectable-text model (`src/ui/text_selection.c3`,
   `selectable_text_layout.c3`, `selectable_text_wrap.c3`,
-  `selectable_text_selection.c3`, `selectable_text_input.c3`) already keeps
-  layout/selection/hit-test semantics backend-neutral; #691 now provides the
-  `yun::render` `RenderFont`/measurement/draw seam, while production UI still
-  uses raylib font metrics and glyph drawing until the UI migration adopts it.
-- The visual harness has direct raylib/GLFW hooks and a 60 fps cap hides
-  sub-frame work; both need backend-neutral capture and better metrics before
-  backend parity claims.
+  `selectable_text_selection.c3`, `selectable_text_input.c3`) keeps
+  layout/selection/hit-test semantics backend-neutral; #691 provides the
+  `yun::render` `RenderFont`/measurement/draw seam, and #715 routes core
+  workspace/UI text through it when parity-safe, while production selectable
+  text and top-level UI panels still use raylib font metrics and glyph drawing
+  until the UI migration adopts it.
+- The visual harness has direct raylib/GLFW hooks and the default 60 fps cap
+  hides sub-frame work; #715 adds `--benchmark-uncapped` plus workspace
+  command/flush counters for CPU draw comparisons, but backend-neutral capture
+  and broader metrics remain needed before backend parity claims.
 
 ## Reference evaluation
 
@@ -361,13 +389,24 @@ Current `src/render/` files:
   device-local buffers, render-target images/depth attachments/render pass/
   framebuffers/pipelines/resize, and readback conversions.
 - `text_model.c3`, `text_utf8.c3`, `text_raster.c3`, `text_font.c3`,
-  `text.c3`, `text_atlas.c3`, `text_measure.c3`, `text_draw.c3`,
-  `text_validate.c3` - backend-neutral `RenderFont` descriptors/table/handles,
-  strict UTF-8 decoding, CPU glyph rasterization isolation (raylib
-  `LoadFontData` behind the text layer), TTF/OTF metrics parsing, exact-pixel
-  glyph cache, bounded shelf-packed atlas pages with LRU eviction/reuse,
+  `text.c3`, `text_atlas.c3`, `text_atlas_pack.c3`, `text_measure.c3`,
+  `text_draw.c3`, `text_validate.c3` - backend-neutral `RenderFont`
+  descriptors/table/handles, strict UTF-8 decoding, CPU glyph rasterization
+  isolation (raylib `LoadFontData` behind the text layer), TTF/OTF metrics
+  parsing, exact-pixel glyph cache, rectangular atlas pages with shelf packing
+  or raylib-compatible fixed-row TTF packing, LRU eviction/reuse,
   measurement/scaled measurement, #676 measurement/draw seam contract, and
   text draw-list recording/validation.
+- `workspace.c3`, `workspace_compat.c3`, `workspace_font.c3` - #715 workspace
+  render context (begin/flush/end/no-clear, camera/transform/clip capture,
+  primitive/text wrappers, diagnostics), explicit raylib legacy-island bridge
+  (flush/suspend, scissor/modelview matrix application, and
+  `render_workspace_rect_compat` for style panel ornaments outside the
+  workspace), and bounded per-`(path,pixel_size)` workspace `RenderFont`
+  face/request/warm caches with raylib-layout prewarm, LRU eviction before
+  load/restore-on-failure, and retained failed warm retries.
+  `src/icons/render_cache.c3` caches preloaded icon/logo textures as workspace
+  `RenderTexture` handles with pre-eviction and deferred active-frame destroys.
 - `null_text.c3`, `rl_text.c3`, `vulkan_text.c3`, `vulkan_text_draw.c3` -
   NULL_TEST text command/glyph recording, raylib/OpenGL glyph-quad mapping via
   `DrawTexturePro`, and Vulkan text pipeline creation/validation/glyph
@@ -1213,6 +1252,175 @@ top-bar baseline remains active):
   `[SKIP]` without a driver (including `VK_ICD_FILENAMES=/nonexistent`), and
   OpenGL tests skip explicitly without a display/context.
 
+### Current M3b core workspace draw migration slice (#715)
+
+`@draw_frame` now owns a backend-neutral workspace render context and core
+workspace draw paths record through it instead of calling raylib directly. The
+OpenGL/raylib compatibility backend stays the production default and the
+86 pre-existing visual golden states are unchanged (#715 changes no goldens
+and adds no new visual states; the merged suite has 92 states with #629's six
+opt-in glass states).
+
+- **Workspace context (`src/render/workspace.c3`):** global `RenderDrawList`
+  recording with `render_workspace_begin`, `render_workspace_begin_no_clear`,
+  `render_workspace_flush`, `render_workspace_end`, and
+  `render_workspace_shutdown` (wired into `render_shutdown`); wrappers for rects,
+  rounded rects/outlines, rect outlines, thick lines, circles/outlines/sectors,
+  ring lines, triangles, quads, texture regions, and text;
+  camera/transform/clip stack push/pop;
+  `render_workspace_recording`/`frame_active`/`scaled_transform`; diagnostics
+  (`frames`, `flushes`, `legacy_blocks`, `submit_failures`, `commands`, `glyphs`,
+  `last_error`). Flushing snapshots and reopens active clips/transforms around
+  the submission so a legacy island or frame span does not drop state, and
+  `render_workspace_end` balances open stacks. `render_begin_frame_no_clear`
+  supports the conditional mods-ABOVE span after UI drawing without clearing the
+  frame (`NULL_TEST` and OpenGL implemented; Vulkan omits the entry and reports
+  structured `UNSUPPORTED`); `@draw_frame` only opens that span when
+  `Mods.has_drawable(ModOverlay.ABOVE)` is true.
+- **Migrated core modules:** `src/canvas/{draw,grid}.c3`,
+  `src/project/{draw,folder_draw,folder_geometry,card_draw}.c3`,
+  `src/card/{draw,frame,resize,roles,surface}.c3`, `src/imports/draw.c3`,
+  `src/editor/{draw,draw_chrome,draw_overlays,inline}.c3`, `src/minimap.c3`,
+  `src/mods/{draw,mods,runtime,textures}.c3`,
+  `src/icons/{draw,builtin,model,render_cache}.c3`, workspace orchestration in
+  `src/app/draw.c3` (frame begin/end, focus backdrop, camera push, mods
+  BELOW/ABOVE spans, text/icon prewarm and pending icon-destroy flush),
+  `src/app/settings_fonts.c3` font registration, workspace card/folder/style
+  motif/frame/cover/shape paths in `src/style/*.c3` (panel ornaments use
+  `style::s_rect`, which routes through
+  `render::render_workspace_rect_compat` so workspace recording stays in
+  `yun::render` and non-workspace UI panels use the legacy boundary), and narrow
+  workspace-recording seams in `src/ui/primitives.c3` (`rounded_rect`,
+  `rounded_rect_lines`, `rounded_top`, `rounded_bottom`) and
+  `src/ui/{ui,text}.c3` text drawing/workspace font registry. Migrated core
+  modules contain no direct `rl::draw_*`/`rl::gl_*`/scissor/per-mode draw calls;
+  a source-check test enforces this across canvas/project/card/imports/editor,
+  minimap, mods, app draw/settings fonts, and style modules. The `icons` module
+  keeps a small `rl::` fallback in its helper wrappers for calls outside an
+  active workspace and for preloaded-cache misses.
+- **Camera/transform parity:** workspace camera/transform commands use the
+  compatibility adapter's GPU matrix path (flush batch, `glLoadIdentity`, then
+  `glMultMatrixf` per stacked transform), matching raylib 6 `BeginMode2D`
+  behavior instead of CPU vertex transforms so skin shaders and legacy islands
+  keep the same world-space shading/clip results.
+- **Legacy compatibility bridge (`src/render/workspace_compat.c3`):** explicit
+  legacy islands call `render_workspace_legacy_begin/end`, which flushes
+  recorded commands, suspends workspace recording, applies the active clip
+  stack as raylib scissor state and the transform stack as the GPU matrix, then
+  resumes recording. Legacy nesting is tracked; unmatched state is cleaned up
+  on end/shutdown. Remaining islands are skin world/backdrop images and shader
+  paths, markdown preview, findbar/Vim bar, minimap panel chrome when a
+  `MINIMAP` skin surface is ready, selectable text, and text/icon fallback
+  cases. Skin world/backdrop and minimap spans are only opened when the
+  corresponding skin surface is ready; unfilled style/skin draws record natively.
+  Style modules contain no direct raylib draw calls: `style::s_rect` uses the
+  compat helper in `workspace_compat.c3` for the non-workspace panel-ornament
+  fallback, while all other style shape helpers record through `yun::render`.
+- **Text/font bridge (`src/render/workspace_font.c3`, `src/ui/{ui,text}.c3`):**
+  registers UI/editor `RLFont` faces by texture id/path and caches bounded
+  `RenderFont` faces per `(path, pixel_size)` (16 faces, 16 pending requests,
+  bounded LRU) created before the frame from `ui::prepare_workspace_text`.
+  Face creation validates the TTF path/metrics before touching the cache, frees
+  an empty/LRU slot before loading the new `RenderFont` (with restore of the
+  evicted face if load or ASCII prewarm fails), and never caches a failed
+  prewarm. Slot indices are stable/non-compacted; eviction removes only the
+  dropped slot's warm entries so queued warmth cannot alias a new face. UI text
+  selects physical pixel sizes from the raylib UI font cache and draws through
+  `RenderFont` with logical `scale = draw_size / pixel_size` (including
+  125/150/200% DPI), using raylib-compatible atlas page dimensions from the
+  raylib font texture, fixed-row TTF packing with `glyphPadding=4` expansion,
+  and ASCII prewarm order `32..126`. Both unscaled and scaled UI text require a
+  layout-compatible face with default `glyphPadding=4`; non-default-padding
+  faces are rejected at request time, and non-ASCII scaled text, missing/invalid
+  or unsupported faces, or exhausted atlas pages fall back through the legacy
+  bridge to raylib. When a text draw falls back (including after atlas page
+  reuse evicts ASCII glyphs during a frame), all printable codepoints are
+  queued for outside-frame prewarm; failed prewarm entries are retained for
+  retry instead of being dropped, so ASCII glyphs recover on the next prepared
+  frame. `RenderFont` gained rectangular atlas pages, actual-dimension padding
+  validation (`padding*2 < width/height`), and TTF fixed-row packing plus
+  zero-coverage glyph placement to match raylib pixels exactly for unscaled and
+  scaled ASCII (pixel-parity tests cover both). Layout/measurement still uses
+  raylib font metrics; `FONT_GLYPH_RANGES` lists the 1362 codepoints raylib
+  preloads, while `RenderFont` resolves any glyph present in the TTF lazily,
+  which is why scaled non-ASCII stays on the raylib path.
+- **Icons:** `src/icons/render_cache.c3` preloads codicon, folder, and visible
+  card file icons into a bounded 64-entry workspace `RenderTexture` cache
+  before the frame (`@draw_frame` flushes pending destroys and reprepares when
+  `cards_revision` or the icon theme/generation stamp changes; theme changes
+  clear groups). Preparing a new icon selects/frees an empty or LRU entry before
+  creating/uploading its texture so a full cache/table evicts instead of
+  failing silently, and create/upload failure leaves the entry inactive with no
+  leaked handle. Dropping a cached icon during an active render frame defers
+  `render_texture_destroy` into a bounded pending queue flushed before the next
+  frame or shutdown instead of clearing the entry and leaking its handle. Icon
+  drawing records workspace primitives/textured quads, with `rl::` texture
+  fallback only for cache misses or unsupported cases; UI/file-icon source PNGs
+  decode through `yun::image` and upload as `RenderTexture` resources. The
+  OpenGL compatibility resource table provides 256 texture slots (raised from
+  64) so the 64-entry icon cache, workspace font atlas pages, glass/UI scratch
+  resources, and at least the documented 16 textures per mod fit together;
+  probing/limited backends retain their own 64-slot caps.
+- **Mods (`src/mods/textures.c3`):** mod textures no longer hold `RLTexture2D`;
+  `ModTexture` stores decoded RGBA pixels + dimensions, `Mods.prepare_draw`
+  creates/uploads `RenderTexture` handles outside the frame, draw calls record
+  through workspace wrappers, and destroy frees pending pixels/
+  `render_texture_destroy` resources. Image decoding runs synchronously in the
+  Lua draw callback on first use; decoded images and prepared frames are freed
+  explicitly on every error path before `lua::l_error` (no defer relying on
+  non-local exits). BELOW draws in the main workspace span; ABOVE draws in the
+  no-clear workspace span after UI panels only when drawable. GPU create/upload
+  failures mark the texture failed; the next Lua asset access evicts it and
+  raises `"could not load asset"`, and a subsequent access retries. The
+  256-slot OpenGL texture table keeps the 16-textures-per-mod budget available
+  after icon/font preloads, while full-table create failure is handled through
+  the same failed/evict/retry path.
+- **Remaining direct raylib/legacy sites (explicit M3c/#716 and follow-up
+  surface):** UI panels/overlays/chrome/console/AI/Git/Connections/
+  Explorer/settings/topbar, selectable/copyable text, `skin/*` wallpaper/shader
+  uploads and materials, markdown preview, findbar/Vim bar, minimap panel
+  chrome when the `MINIMAP` skin surface is ready remain direct raylib or run
+  through the legacy bridge inside the workspace context; style
+  `*_panel_ornament` helpers record through `style::s_rect` while a workspace
+  is recording and use the `workspace_compat` rect fallback for non-workspace
+  panels (style files have no direct raylib draw calls). `src/ui/text.c3` still owns raylib text
+  measurement/caret helpers and the workspace text fallback; input/window/DPI
+  ownership remains unchanged (#702); normal `--renderer=vulkan` stays
+  structured unsupported.
+- **Tests and verification:** `test/render_workspace_test.c3` covers NULL_TEST
+  recording/flush/reopen/clip/transform balance, no-clear frame behavior,
+  scaled-transform detection, legacy block suspension/diagnostics, text padding
+  fields, actual-page padding/rectangular-page validation, submit errors, and
+  diagnostics; `test/render_workspace_font_test.c3` covers the 16-face bounded
+  LRU, eviction-before-load at the RenderFont table limit, stable warm-face
+  indices, missing-path no-evict, failed prewarm restore/no-cache, and ASCII
+  eviction requeue/outside-frame recovery; `test/ui_workspace_text_test.c3`
+  covers warm-up fallback, DPI 2.0 parity, scaled ASCII parity, non-ASCII
+  scaled fallback, missing custom faces, real non-default-padding fallback, a
+  real default-padding custom face, and workspace font path cleanup;
+  `test/render_workspace_opengl_test.c3` checks OpenGL pixel readback for
+  workspace primitives, transforms, clips, textures, legacy bridge, mod
+  textures/ABOVE no-clear, and exact raylib text parity with padding;
+  `test/icons_render_cache_test.c3` covers 64-entry icon eviction on a full
+  64-slot null table and deferred active-frame group-clear destroy/flush;
+  `test/mods_texture_test.c3`/`test/mods_texture_opengl_test.c3` cover deferred
+  uploads, create/upload failure eviction/retry, packed OpenGL texture drawing,
+  ABOVE no-clear, and 16 mod textures alongside 80 occupied shared-table slots;
+  `test/render_workspace_source_test.c3` self-checks its detector and scans
+  non-empty migrated core/mods/style files for direct raylib draw calls.
+  `test_support::fail` uses a real panic/abort caught by the test runner (not
+  fast-mode-elided `unreachable`), so the source-check failure is observed in
+  both debug and O2 test runs. Existing
+  geometry/LOD/occlusion/focus/DPI/reduced-motion tests and the 92-state visual
+  suite/input scripts remain regression gates; the #715 branch matches the
+  original 86 goldens with zero differing pixels alongside #629's unchanged
+  glass goldens. `--render-smoke=offscreen`,
+  `--render-smoke=vulkan`, and `--render-smoke=opengl` are unchanged baseline
+  smokes (offscreen/OpenGL/windowed Vulkan primitive/text/material checks);
+  Vulkan production workspace rendering stays behind the unsupported normal-app
+  guard until #627 M4. `--benchmark-uncapped` reports workspace draw/submit and
+  flush/legacy counters for honest CPU draw comparisons (the default 60 fps cap
+  otherwise hides sub-frame work).
 ### Current glass/backdrop materials slice (#629)
 
 `yun::render` provides an opt-in glass backdrop path layered on the #692
@@ -1389,6 +1597,8 @@ baseline:
   default render benchmark stays at ~16.66 ms/frame (~60 fps) and the off path
   is unchanged. See `docs/ui-architecture.md`
   for the UI setting, tokens, contrast policy, and visual-state checks.
+
+
 
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
@@ -1600,8 +1810,13 @@ semantics belong to `yun::ui` (#676). Glyph atlas textures are ordinary
 resource rules. Still-image and GIF decoding stays in `yun::image` (including
 `stb` JPEG fallback) and uploads into `RenderTexture`; frame arrays for
 animated skins remain bounded by `src/skin/budget.c3`. No UI code should call
-raylib or GPU APIs directly once a surface is migrated; production UI text still
-uses the raylib path until that migration adopts the #691 seam.
+raylib or GPU APIs directly once a surface is migrated; core workspace and UI
+text use the #691 `RenderFont` seam with per-size raylib-layout faces and
+ASCII prewarm (#715), with bounded LRU face eviction/recovery and retained
+warm retries, falling back to raylib for scaled non-ASCII text, missing/invalid
+faces, non-default font padding, and unsupported layout faces, while top-level
+UI panels/overlays and selectable text still use the raylib path until their
+migration adopts the seam.
 
 ### Transforms, clipping, and materials (M2c clip stack and built-in materials landed in #692; UI transform/consumer migration planned)
 
@@ -1696,7 +1911,9 @@ bool render_end_frame(RenderError* error); // submit; present via std::gfx windo
   `render_init_kind_windowed(RenderBackendKind.VULKAN, window, ...)`,
   `render_configure_surface(RenderSurfaceInfo, ...)`, and `render_end_frame`
   (acquire/submit/present); `render_presentation_info` reports swapchain
-  diagnostics. Full production frame migration remains later work.
+  diagnostics. Core workspace frame recording and workspace/UI text, icon,
+  minimap, and style migrations landed in #715; full window/input and
+  UI/overlay migration remain later work (#702/#716).
 
 For deterministic tests and CI, `NULL_TEST` records commands
 without a GPU; an offscreen render target provides pixel capture for visual
@@ -2034,7 +2251,7 @@ promotion.
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
 | M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`; M1c (#688) landed the thin `std::gfx` window/surface adapter, `GfxWindow.create_vulkan_surface`, Vulkan swapchain/presentation with resize/out-of-date/suboptimal recreation and readback, and isolated `--render-smoke=vulkan`. Remaining M1 work is full window/input/DPI normalization and UI/surface migration; unit tests cover the non-window/error paths and the windowed smoke covers display validation |
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback. M2b text landed in #691: `RenderFont`, bounded exact-pixel glyph atlas pages, measurement, text draw commands, NULL_TEST/OpenGL/Vulkan parity and readback. M2c clip/materials landed in #692: shared `RenderClipStack` (draw lists + interaction + `layout_box` draw clips + adapters + diagnostics/DPI/transforms), built-in rounded-surface-clip/inner-shadow materials ported to offline SPIR-V and compatibility GLSL, NULL/OpenGL/Vulkan adapters, pixel tests, and smoke checks. Remaining M2 work is mod draw API adaptation, UI transform consumer migration, and input/window services behind `std::gfx` |
-| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 92 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
+| M3: Surface migration | #627, #675-#679 | M3b core workspace migration landed in #715: canvas/grid, project/folders/cards, card/editor/imports/minimap/mods, workspace text (per-size `RenderFont`, DPI/scaled ASCII), icons (preloaded `RenderTexture` cache), workspace card/folder/style ornament paths, and conditional ABOVE mod span record through `yun::render` workspace context with legacy bridge for skin wallpapers/shaders, markdown preview, findbar/Vim bar, minimap panel with skin, non-ASCII scaled/missing-face text, and selectable text; 86-state goldens unchanged; remaining UI panels/overlays/chrome/skin/selectable text is #716/later. Migrate remaining surfaces in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 92 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (complete, research-only) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (81 checks passing on Linux Vulkan) and retained it as archived evidence under the documented cleanup trigger; recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
 | Advanced UI materials | #629 | Landed opt-in glass/backdrop slice: `GLASS_BACKDROP` material + bounded 5-tap blur/refraction/edge shader (offline SPIR-V + compatibility GLSL), `RENDER_CAPABILITY_GLASS`, OpenGL compatibility backdrop capture with bounded capture/downsample/CPU pre-blur/upload reuse, `app.glass` frosted/liquid modes, automatic fallback, six visual states, tests, smokes, contrast/limits docs; cards/folders + windowed Vulkan backdrop capture remain M3 follow-ups |

@@ -3,6 +3,7 @@ module yun::style;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import yun::render;
 import yun::skin;
 import yun::theme;
 
@@ -168,14 +169,14 @@ fn void blueprint_corner_ticks(Rect r, float inset, float length, float thicknes
 	float y0 = r.y + inset;
 	float x1 = r.x + r.width - inset;
 	float y1 = r.y + r.height - inset;
-	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = len, .height = thickness }, color);
-	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = thickness, .height = len }, color);
-	rl::draw_rectangle_rec({ .x = x1 - len, .y = y0, .width = len, .height = thickness }, color);
-	rl::draw_rectangle_rec({ .x = x1 - thickness, .y = y0, .width = thickness, .height = len }, color);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thickness, .width = len, .height = thickness }, color);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thickness, .height = len }, color);
-	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thickness, .width = len, .height = thickness }, color);
-	rl::draw_rectangle_rec({ .x = x1 - thickness, .y = y1 - len, .width = thickness, .height = len }, color);
+	render::render_workspace_rect({ .x = x0, .y = y0, .width = len, .height = thickness }, color);
+	render::render_workspace_rect({ .x = x0, .y = y0, .width = thickness, .height = len }, color);
+	render::render_workspace_rect({ .x = x1 - len, .y = y0, .width = len, .height = thickness }, color);
+	render::render_workspace_rect({ .x = x1 - thickness, .y = y0, .width = thickness, .height = len }, color);
+	render::render_workspace_rect({ .x = x0, .y = y1 - thickness, .width = len, .height = thickness }, color);
+	render::render_workspace_rect({ .x = x0, .y = y1 - len, .width = thickness, .height = len }, color);
+	render::render_workspace_rect({ .x = x1 - len, .y = y1 - thickness, .width = len, .height = thickness }, color);
+	render::render_workspace_rect({ .x = x1 - thickness, .y = y1 - len, .width = thickness, .height = len }, color);
 }
 
 fn void blueprint_draft_grid(Rect area, float px, float step, RLColor color)
@@ -191,11 +192,11 @@ fn void blueprint_draft_grid(Rect area, float px, float step, RLColor color)
 	if (x1 <= x0 || y1 <= y0) return;
 	for (float x = x0 + spacing; x < x1 - 0.5f * px; x += spacing)
 	{
-		rl::draw_rectangle_rec({ .x = x, .y = y0, .width = 1.0f * px, .height = y1 - y0 }, color);
+		render::render_workspace_rect({ .x = x, .y = y0, .width = 1.0f * px, .height = y1 - y0 }, color);
 	}
 	for (float y = y0 + spacing; y < y1 - 0.5f * px; y += spacing)
 	{
-		rl::draw_rectangle_rec({ .x = x0, .y = y, .width = x1 - x0, .height = 1.0f * px }, color);
+		render::render_workspace_rect({ .x = x0, .y = y, .width = x1 - x0, .height = 1.0f * px }, color);
 	}
 }
 
@@ -206,11 +207,11 @@ fn void blueprint_card_frame(CardFrame* f)
 	if (!f.has_images)
 	{
 		s_rounded_rect(f.rect, f.radius, f.body);
-		rl::draw_rectangle_rec(f.title, f.title_fill);
+		render::render_workspace_rect(f.title, f.title_fill);
 	}
 	float rule_inset = 6.0f * px;
 	float rule_h     = title_rule_thickness(f, 1.0f);
-	rl::draw_rectangle_rec(
+	render::render_workspace_rect(
 		{
 			.x = f.rect.x + rule_inset,
 			.y = f.title.y + f.title.height - rule_h,
@@ -245,7 +246,7 @@ fn void blueprint_card_fold(CardFrame* f)
 		float guide_right = body.x + body.width - fold.size;
 		if (guide_right > guide_left + 8.0f * px)
 		{
-			rl::draw_line_ex(
+			render::render_workspace_line(
 				{ guide_left, mid_y },
 				{ guide_right, mid_y },
 				1.0f * px,
@@ -259,14 +260,14 @@ fn void blueprint_card_fold(CardFrame* f)
 	if (hatch > 1.5f * px)
 	{
 		RLColor grid = theme::with_alpha(look.ornament, 80);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ fold.ear.x + hatch, fold.ear.y + fold.ear.height },
 			{ fold.ear.x + fold.ear.width, fold.ear.y + hatch },
 			1.0f * px,
 			grid
 		);
 		float hatch2 = fold.size * 0.68f;
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ fold.ear.x + hatch2, fold.ear.y + fold.ear.height },
 			{ fold.ear.x + fold.ear.width, fold.ear.y + hatch2 },
 			1.0f * px,
@@ -298,7 +299,7 @@ fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 		return;
 	}
 	Rect cover = { .x = f.rect.x, .y = body_y, .width = f.rect.width, .height = body_h };
-	if (card_cover_body_fill_allowed(f)) rl::draw_rectangle_rec(cover, look.cover_bg);
+	if (card_cover_body_fill_allowed(f)) render::render_workspace_rect(cover, look.cover_bg);
 	blueprint_draft_grid(cover, px, 22.0f, theme::with_alpha(look.ornament, 22));
 	blueprint_corner_ticks(cover, 6.0f * px, 7.0f * px, 1.5f * px, theme::with_alpha(look.ornament, 150));
 	float inset = 7.0f * px;
@@ -314,16 +315,16 @@ fn void blueprint_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	RLColor rule = theme::with_alpha(look.ornament_soft, 190);
 	if (block.width > 0.0f && block.height > 0.0f)
 	{
-		rl::draw_rectangle_rec(block, theme::with_alpha(look.title, 140));
-		rl::draw_rectangle_lines_ex(block, 1.0f * px, rule);
+		render::render_workspace_rect(block, theme::with_alpha(look.title, 140));
+		render::render_workspace_rect_lines(block, 1.0f * px, rule);
 		float split_x = block.x + block.width * 0.56f;
-		rl::draw_line_ex({ split_x, block.y }, { split_x, block.y + block.height }, 1.0f * px, rule);
+		render::render_workspace_line({ split_x, block.y }, { split_x, block.y + block.height }, 1.0f * px, rule);
 		if (block.height > 10.0f * px)
 		{
 			RLColor soft = theme::with_alpha(look.ornament_soft, 140);
 			float mid_y  = block.y + block.height * 0.5f;
-			rl::draw_line_ex({ block.x, mid_y }, { split_x, mid_y }, 1.0f * px, soft);
-			rl::draw_line_ex({ split_x, mid_y }, { block.x + block.width, mid_y }, 1.0f * px, soft);
+			render::render_workspace_line({ block.x, mid_y }, { split_x, mid_y }, 1.0f * px, soft);
+			render::render_workspace_line({ split_x, mid_y }, { block.x + block.width, mid_y }, 1.0f * px, soft);
 		}
 	}
 	float top        = cover.y + inset;
@@ -442,10 +443,10 @@ fn void blueprint_folder_motif(FolderMotif* m)
 		theme::ensure_contrast(m.look.accent, style_effective(m.look.body, base), 3.0f),
 		210
 	);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - thick, .y = y1 - len, .width = thick, .height = len }, tick);
+	render::render_workspace_rect({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
+	render::render_workspace_rect({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
+	render::render_workspace_rect({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
+	render::render_workspace_rect({ .x = x1 - thick, .y = y1 - len, .width = thick, .height = len }, tick);
 }
 
 fn void blueprint_panel_ornament(Rect r, float radius, bool modal)
@@ -466,12 +467,12 @@ fn void blueprint_panel_ornament(Rect r, float radius, bool modal)
 	float y0 = r.y + off;
 	float x1 = r.x + r.width - off;
 	float y1 = r.y + r.height - off;
-	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x0, .y = y0, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - len, .y = y0, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - thick, .y = y0, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
-	rl::draw_rectangle_rec({ .x = x1 - thick, .y = y1 - len, .width = thick, .height = len }, tick);
+	s_rect({ .x = x0, .y = y0, .width = len, .height = thick }, tick);
+	s_rect({ .x = x0, .y = y0, .width = thick, .height = len }, tick);
+	s_rect({ .x = x1 - len, .y = y0, .width = len, .height = thick }, tick);
+	s_rect({ .x = x1 - thick, .y = y0, .width = thick, .height = len }, tick);
+	s_rect({ .x = x0, .y = y1 - thick, .width = len, .height = thick }, tick);
+	s_rect({ .x = x0, .y = y1 - len, .width = thick, .height = len }, tick);
+	s_rect({ .x = x1 - len, .y = y1 - thick, .width = len, .height = thick }, tick);
+	s_rect({ .x = x1 - thick, .y = y1 - len, .width = thick, .height = len }, tick);
 }

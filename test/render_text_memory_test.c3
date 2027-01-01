@@ -107,7 +107,7 @@ fn void test_render_text_atlas_frame_active_preserves_eviction_state()
 		int x                = 0;
 		int y                = 0;
 		int new_y            = 0;
-		bool fits            = render_atlas_page_plan(page, width, height, &shelf_index, &x, &y, &new_y);
+		bool fits            = render_atlas_page_plan(page, width, height, 16, &shelf_index, &x, &y, &new_y);
 		if (!fits)
 		{
 			candidate_cp = cp;

@@ -3,10 +3,13 @@ module yun::mods;
 import lua54::lua;
 import raylib6::rl;
 import std::collections::list;
+import std::core::mem;
+import std::core::mem::alloc;
 import std::io;
 import std::io::path;
 import std::math;
 import yun::notify;
+import yun::render;
 import yun::ui;
 
 fn bool require_render(LuaState* l)
@@ -139,56 +142,6 @@ fn bool valid_asset_path(String path)
 	return true;
 }
 
-fn RLTexture2D* texture_for(LuaState* l, ModRuntime* runtime, LuaMod* mod, int path_index)
-{
-	String requested = lua_string(l, path_index, "asset path must be a string");
-	if (!valid_asset_path(requested))
-	{
-		(void)lua::l_error(l, "asset path must stay inside the mod folder");
-		return null;
-	}
-	Path? resolved = ((Path)mod.dir).append(runtime.host.allocator, requested);
-	if (catch err = resolved)
-	{
-		(void)lua::l_error(l, "invalid asset path");
-		return null;
-	}
-	String full = (String)resolved;
-	for (sz i = 0; i < mod.textures.len(); i++)
-	{
-		if (mod.textures[i].path.compare_to(full) == 0)
-		{
-			full.free(runtime.host.allocator);
-			return &mod.textures[i].texture;
-		}
-	}
-	if (mod.textures.len() >= (sz)MOD_MAX_TEXTURES)
-	{
-		full.free(runtime.host.allocator);
-		(void)lua::l_error(l, "too many mod textures");
-		return null;
-	}
-	if (!path::is_file((Path)full))
-	{
-		full.free(runtime.host.allocator);
-		(void)lua::l_error(l, "asset not found");
-		return null;
-	}
-	@pool()
-	{
-		RLTexture2D texture = rl::load_texture(full.zstr_tcopy());
-		if (!texture.is_valid())
-		{
-			full.free(runtime.host.allocator);
-			(void)lua::l_error(l, "could not load asset");
-			return null;
-		}
-		texture.set_filter(RLTextureFilter.BILINEAR);
-		mod.textures.push({ .path = full, .texture = texture });
-	};
-	return &mod.textures[mod.textures.len() - 1].texture;
-}
-
 fn Rect rect_args(LuaState* l, bool* ok)
 {
 	*ok = false;
@@ -220,7 +173,10 @@ fn int api_draw_clear(LuaState* l)
 {
 	if (!require_render(l)) return 0;
 	RLColor color = color_arg(l, 1);
-	rl::draw_rectangle(0, 0, rl::get_screen_width(), rl::get_screen_height(), color);
+	render::render_workspace_rect(
+		{ .x = 0.0f, .y = 0.0f, .width = (float)rl::get_screen_width(), .height = (float)rl::get_screen_height() },
+		color
+	);
 	return 0;
 }
 
@@ -234,11 +190,11 @@ fn int api_draw_rect(LuaState* l)
 	bool filled   = lua::gettop(l) >= 6 ? lua::toboolean(l, 6) != 0 : true;
 	if (filled)
 	{
-		rl::draw_rectangle_rec(rect, color);
+		render::render_workspace_rect(rect, color);
 	}
 	else
 	{
-		rl::draw_rectangle_lines_ex(rect, 1.0f, color);
+		render::render_workspace_rect_lines(rect, 1.0f, color);
 	}
 	return 0;
 }
@@ -253,7 +209,7 @@ fn int api_draw_rect_lines(LuaState* l)
 	double thickness = 1.0;
 	if (lua::gettop(l) >= 6 && !lua_number(l, 6, "thickness must be a number", &thickness)) return 0;
 	float line = math::max(0.1f, clamp_coordinate(thickness));
-	rl::draw_rectangle_lines_ex(rect, line, color);
+	render::render_workspace_rect_lines(rect, line, color);
 	return 0;
 }
 
@@ -269,7 +225,7 @@ fn int api_draw_line(LuaState* l)
 	double thickness = 1.0;
 	if (lua::gettop(l) >= 6 && !lua_number(l, 6, "thickness must be a number", &thickness)) return 0;
 	float line = math::max(0.1f, clamp_coordinate(thickness));
-	rl::draw_line_ex(
+	render::render_workspace_line(
 		{ clamp_coordinate(x1), clamp_coordinate(y1) },
 		{ clamp_coordinate(x2), clamp_coordinate(y2) },
 		line,
@@ -290,11 +246,11 @@ fn int api_draw_circle(LuaState* l)
 	float r       = math::max(0.0f, clamp_coordinate(radius));
 	if (filled)
 	{
-		rl::draw_circle_v({ clamp_coordinate(x), clamp_coordinate(y) }, r, color);
+		render::render_workspace_circle({ clamp_coordinate(x), clamp_coordinate(y) }, r, color);
 	}
 	else
 	{
-		rl::draw_circle_lines_v({ clamp_coordinate(x), clamp_coordinate(y) }, r, color);
+		render::render_workspace_circle_lines({ clamp_coordinate(x), clamp_coordinate(y) }, r, color);
 	}
 	return 0;
 }
@@ -340,8 +296,8 @@ fn int draw_texture_args(LuaState* l)
 	ModRuntime* runtime = current_runtime(l);
 	LuaMod* mod         = runtime_mod(runtime);
 	if (!mod) return 0;
-	RLTexture2D* texture = texture_for(l, runtime, mod, 1);
-	if (!texture) return 0;
+	ModTexture* entry = texture_for(l, runtime, mod, 1);
+	if (!entry) return 0;
 	double x, y, w, h;
 	if (!lua_number(l, 2, "x must be a number", &x)) return 0;
 	if (!lua_number(l, 3, "y must be a number", &y)) return 0;
@@ -356,14 +312,17 @@ fn int draw_texture_args(LuaState* l)
 		.height = clamp_coordinate(h),
 	};
 	if (dest.width <= 0.0f || dest.height <= 0.0f) return 0;
-	rl::draw_texture_pro(
-		*texture,
-		{ .x = 0.0f, .y = 0.0f, .width = (float)texture.width, .height = (float)texture.height },
-		dest,
-		{ 0.0f, 0.0f },
-		0.0f,
-		tint
-	);
+	if (entry.texture != 0 && entry.width > 0 && entry.height > 0)
+	{
+		render::render_workspace_texture_pro(
+			entry.texture,
+			{ .x = 0.0f, .y = 0.0f, .width = (float)entry.width, .height = (float)entry.height },
+			dest,
+			{ 0.0f, 0.0f },
+			0.0f,
+			tint
+		);
+	}
 	return 0;
 }
 
@@ -376,9 +335,22 @@ fn int api_draw_texture(LuaState* l)
 	return draw_texture_args(l);
 }
 
+fn bool Mods.has_drawable(&self, ModOverlay layer)
+{
+	if (!self.enabled || !self.allow_render || self.in_dispatch) return false;
+	for (sz m = 0; m < self.mods.len(); m++)
+	{
+		LuaMod* mod = self.mods[m];
+		if (!self.mod_ready(mod) || mod.overlay != layer) continue;
+		return true;
+	}
+	return false;
+}
+
 fn void Mods.draw(&self, ModOverlay layer)
 {
 	if (!self.enabled || !self.allow_render || self.in_dispatch) return;
+	if (!render::render_frame_active()) self.prepare_draw();
 	self.in_dispatch = true;
 	defer self.in_dispatch = false;
 	for (sz m = 0; m < self.mods.len(); m++)

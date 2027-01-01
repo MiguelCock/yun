@@ -79,8 +79,8 @@ fn bool render_font_atlas_info(RenderFont font, int page, RenderFontAtlasInfo* o
 	RenderFontPage* entry = slot.pages.get_ref(page);
 	*out = {
 		.page = page,
-		.width = entry.size,
-		.height = entry.size,
+		.width = entry.width,
+		.height = entry.height,
 		.texture = entry.texture,
 		.glyphs = entry.glyph_count,
 		.generation = entry.generation,

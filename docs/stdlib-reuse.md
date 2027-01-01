@@ -85,6 +85,14 @@ Before adding a helper or parallel abstraction, check the standard library:
   curves, rings, lines, quads, texture corner/UV math); raylib/Vulkan calls
   stay at the adapter boundary and only the compatibility adapter converts
   radians to raylib degrees. No duplicate matrix/vector primitives were added.
+- #715 workspace draw migration (`src/render/workspace*.c3`, migrated
+  canvas/project/card/imports/editor/minimap/mods/icons/style callers) uses
+  `Vec2`/`Rect`/`std::math` geometry and reuses the #714 primitive builders,
+  clip/transform stacks, and camera helpers. Compatibility-bridge matrix calls
+  and the remaining raylib skin/markdown/findbar/Vim-bar/selectable-text
+  legacy islands (plus non-ASCII scaled/missing-face text fallback) stay
+  isolated in `workspace_compat.c3`/`rl_*` adapters/legacy-bridge call sites;
+  no new geometry/vector math duplicates were added.
 
 ## Intentionally custom / follow-ups
 
@@ -107,9 +115,9 @@ Before adding a helper or parallel abstraction, check the standard library:
 - `std::gfx` is not a 2D renderer (`GfxSurface` is a blit surface); keep
   renderer resources/batches/text/materials/render targets in `yun::render`
   (#684 landed the core boundary, #690 landed resources/textures/render
-  targets, #691 landed fonts/glyph atlases/text draw commands, and #692 landed
-  the shared clip stack and built-in materials; batch/UI migration slices
-  remain planned). The #691 text layer intentionally
+  targets, #691 landed fonts/glyph atlases/text draw commands, #692 landed
+  the shared clip stack and built-in materials, and #715 landed the core
+  workspace draw migration; UI/overlay migration slices remain planned). The #691 text layer intentionally
   isolates the raylib `LoadFontData` CPU rasterizer behind `text_raster.c3`
   while keeping its public API and adapters backend-neutral.
 - `yun::image::PreparedFrame` intentionally retains an `RLImage` backing field

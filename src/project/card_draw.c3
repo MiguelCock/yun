@@ -12,6 +12,7 @@ import yun::git;
 import yun::input;
 import yun::lsp;
 import yun::markdown;
+import yun::render;
 import yun::style;
 import yun::theme;
 import yun::ui;
@@ -206,6 +207,7 @@ fn void Project.draw_cards(
 				float max = 0.0f;
 				if (card.buffer && card.view)
 				{
+					render::render_workspace_legacy_begin();
 					max = markdown::view_draw(
 						card.view,
 						card.buffer,
@@ -218,6 +220,7 @@ fn void Project.draw_cards(
 						metrics.line_height,
 						card.highlight
 					);
+					render::render_workspace_legacy_end();
 					card.preview_scroll = math::min(card.preview_scroll, max);
 					editor::draw_scrollbar(
 						area,
@@ -390,10 +393,17 @@ fn void Project.draw_cards(
 				);
 			}
 			editor::draw_scrollbar(text, content_height, card.scroll, camera, ui::style_editor_scrollbar());
-			if (is_editing && find_bar) find_bar.draw(card.rect, metrics, font, camera);
+			if (is_editing && find_bar)
+			{
+				render::render_workspace_legacy_begin();
+				find_bar.draw(card.rect, metrics, font, camera);
+				render::render_workspace_legacy_end();
+			}
 			if (show_vim_bar)
 			{
+				render::render_workspace_legacy_begin();
 				vim_bar::draw(font, card.rect, metrics, camera, &self.vim_state, vim_cmd, find_bar);
+				render::render_workspace_legacy_end();
 			}
 			if (is_focused && self.focus_card < 0) card.draw_handles(camera, theme::current().editor_handle);
 		}

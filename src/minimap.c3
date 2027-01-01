@@ -8,6 +8,7 @@ import yun::card;
 import yun::editor;
 import yun::input;
 import yun::project;
+import yun::render;
 import yun::text;
 import yun::skin;
 import yun::theme;
@@ -234,12 +235,21 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
-	ui::panel_draw(panel, minimap_panel_style());
+	if (skin::surface_ready(skin::SurfaceId.MINIMAP))
+	{
+		render::render_workspace_legacy_begin();
+		ui::panel_draw(panel, minimap_panel_style());
+		render::render_workspace_legacy_end();
+	}
+	else
+	{
+		ui::panel_draw(panel, minimap_panel_style());
+	}
 
 	for (sz i = 0; i < project.folders.len(); i++)
 	{
 		if (!project.cluster_visible((int)i)) continue;
-		rl::draw_rectangle_rec(
+		render::render_workspace_rect(
 			to_minimap_rect(project.cluster_visual_bounds((int)i), content, panel),
 			theme::current().minimap_cluster
 		);
@@ -248,7 +258,10 @@ fn void draw(project::Project* project, canvas::Canvas* canvas)
 	for (sz i = 0; i < project.cards.len(); i++)
 	{
 		if (!project.card_visible((int)i)) continue;
-		rl::draw_rectangle_rec(minimap_card_block(&project.cards[i], content, panel), theme::current().minimap_card);
+		render::render_workspace_rect(
+			minimap_card_block(&project.cards[i], content, panel),
+			theme::current().minimap_card
+		);
 	}
 
 	Rect viewport = to_minimap_rect(canvas.visible_world_rect(), content, panel);
@@ -359,7 +372,16 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 
 	Rect panel = minimap_panel(rl::get_screen_width(), rl::get_screen_height());
 	if (panel.width <= 0.0f || panel.height <= 0.0f) return;
-	ui::panel_draw(panel, minimap_panel_style());
+	if (skin::surface_ready(skin::SurfaceId.MINIMAP))
+	{
+		render::render_workspace_legacy_begin();
+		ui::panel_draw(panel, minimap_panel_style());
+		render::render_workspace_legacy_end();
+	}
+	else
+	{
+		ui::panel_draw(panel, minimap_panel_style());
+	}
 	if (line_count == 0 || metrics.line_height <= 0.0f) return;
 
 	int rows = (int)panel.height;
@@ -385,7 +407,7 @@ fn void draw_file(project::Project* project, editor::EditorMetrics metrics)
 		float frac = (float)max_len / (float)FILE_MINIMAP_REF_COLS;
 		if (frac > 1.0f) frac = 1.0f;
 		Rect bar = { .x = bar_x, .y = panel.y + (float)row, .width = bar_w * frac, .height = 1.0f };
-		rl::draw_rectangle_rec(bar, theme::current().minimap_card);
+		render::render_workspace_rect(bar, theme::current().minimap_card);
 	}
 
 	Rect text = editor::text_rect(

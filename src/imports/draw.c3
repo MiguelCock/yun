@@ -8,6 +8,7 @@ import yun::input;
 import yun::language;
 import yun::hover;
 import yun::project;
+import yun::render;
 import yun::theme;
 import yun::ui;
 
@@ -25,15 +26,15 @@ fn void draw_arrowhead(RLVector2 from, RLVector2 tip, float thick, float zoom, R
 	RLVector2 perp  = { -uy, ux };
 	RLVector2 left  = { base[0] + perp[0] * half, base[1] + perp[1] * half };
 	RLVector2 right = { base[0] - perp[0] * half, base[1] - perp[1] * half };
-	rl::draw_line_ex(tip, left, thick, color);
-	rl::draw_line_ex(tip, right, thick, color);
+	render::render_workspace_line(tip, left, thick, color);
+	render::render_workspace_line(tip, right, thick, color);
 }
 
 fn void draw_styled_line(RLVector2 p1, RLVector2 p2, float thick, float zoom, ArrowStyle style, RLColor color)
 {
 	if (style == ArrowStyle.SOLID)
 	{
-		rl::draw_line_ex(p1, p2, thick, color);
+		render::render_workspace_line(p1, p2, thick, color);
 		return;
 	}
 	float dx  = p2[0] - p1[0];
@@ -60,7 +61,7 @@ fn void draw_styled_line(RLVector2 p1, RLVector2 p2, float thick, float zoom, Ar
 		float end = math::min(pos + segment, len);
 		if (on)
 		{
-			rl::draw_line_ex(
+			render::render_workspace_line(
 				{ p1[0] + dx * pos / len, p1[1] + dy * pos / len },
 				{ p1[0] + dx * end / len, p1[1] + dy * end / len },
 				thick,
@@ -134,7 +135,7 @@ fn void draw_edge(
 	float joint_radius = thick * 0.5f;
 	for (int i = 1; i < route.count - 1; i++)
 	{
-		rl::draw_circle_v(route.points[(usz)i], joint_radius, color);
+		render::render_workspace_circle(route.points[(usz)i], joint_radius, color);
 	}
 	draw_arrowhead(route.points[(usz)route.count - 2], route.points[(usz)route.count - 1], thick, zoom, color);
 
@@ -164,9 +165,15 @@ fn void ImportIndex.clear_hover(&self)
 fn void draw_ring_in_clip(Rect r, float radius, float inner, float outer, RLColor accent, Rect clip)
 {
 	if (clip.width <= 0.0f || clip.height <= 0.0f) return;
-	rl::begin_scissor_mode((int)clip.x, (int)clip.y, (int)clip.width, (int)clip.height);
+	Rect scissor = {
+		.x = (float)(int)clip.x,
+		.y = (float)(int)clip.y,
+		.width = (float)(int)clip.width,
+		.height = (float)(int)clip.height,
+	};
+	render::render_workspace_push_clip(scissor);
 	ui::rect_contrast_ring(r, radius, inner, outer, accent);
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }
 
 fn void ImportIndex.draw_connected_card_rings(&self, project::Project* project, RLCamera2D camera)

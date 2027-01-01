@@ -24,12 +24,14 @@ fn int main(String[] args)
 	RLConfigFlag window_flags = (RLConfigFlag)(rl::RLConfigFlag.WINDOW_RESIZABLE | rl::RLConfigFlag.VSYNC_HINT
 		| rl::RLConfigFlag.WINDOW_HIGHDPI);
 	if (s.visual_window) window_flags = (RLConfigFlag)rl::RLConfigFlag.VSYNC_HINT;
+	if (s.benchmark_uncapped) window_flags = (RLConfigFlag)rl::RLConfigFlag.WINDOW_RESIZABLE;
 	rl::set_config_flags(window_flags);
 	rl::init_window(VISUAL_WINDOW_WIDTH, VISUAL_WINDOW_HEIGHT, "Yun");
 	defer rl::close_window();
 	defer ui::clear_font_cache();
+	defer ui::clear_workspace_text_fonts();
 	defer render::render_shutdown();
-	rl::set_target_fps(60);
+	rl::set_target_fps(s.benchmark_uncapped ? 0 : 60);
 	rl::set_exit_key(rl::RLKeyboardKey.NONE);
 
 	s.font = load_bundled_font(16);
@@ -214,6 +216,7 @@ fn int main(String[] args)
 	s.matrix_dir = "";
 	s.deterministic_mode = false;
 	s.benchmark_on = false;
+	s.benchmark_uncapped = false;
 	s.benchmark_synthetic = false;
 	s.benchmark_cards = 0;
 	s.benchmark_frames = 240;
@@ -241,6 +244,8 @@ fn int main(String[] args)
 	s.move_repeat = { };
 	s.last_git_error_revision = 0;
 	s.last_git_action_revision = 0;
+	s.icon_prepare_revision = -1;
+	s.icon_prepare_stamp = -1;
 	s.last_recovery_journal = 0.0;
 	s.last_mod_focus = -1;
 	s.last_mod_anchor = 0;
@@ -258,6 +263,21 @@ fn int main(String[] args)
 	s.bench_over = 0;
 	s.bench_samples = 0;
 	s.bench_warmup = 30;
+	s.bench_draw_sum = 0.0;
+	s.bench_draw_min = 1.0e30;
+	s.bench_draw_max = 0.0;
+	s.bench_record_sum = 0.0;
+	s.bench_submit_sum = 0.0;
+	s.bench_flushes = 0;
+	s.bench_legacy_blocks = 0;
+	s.bench_submit_failures = 0;
+	s.bench_commands = 0;
+	s.bench_glyphs = 0;
+	s.bench_last_flushes = 0;
+	s.bench_last_legacy_blocks = 0;
+	s.bench_last_submit_failures = 0;
+	s.bench_last_commands = 0;
+	s.bench_last_glyphs = 0;
 
 	while (!rl::window_should_close() && !s.quit_requested)
 	{

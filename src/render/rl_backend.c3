@@ -96,10 +96,18 @@ fn void render_rl_apply_clip(RenderRlState* state)
 		rl::end_scissor_mode();
 		return;
 	}
-	if (render_clip_stack_empty(&state.clip_stack)) return;
+	if (render_clip_stack_empty(&state.clip_stack))
+	{
+		rl::begin_scissor_mode(0, 0, 0, 0);
+		return;
+	}
 	RenderClipScissor scissor;
 	Rect clip = render_clip_stack_current(&state.clip_stack);
-	if (!render_rl_clip_scissor(state, clip, &scissor)) return;
+	if (!render_rl_clip_scissor(state, clip, &scissor))
+	{
+		rl::begin_scissor_mode(0, 0, 0, 0);
+		return;
+	}
 	rl::begin_scissor_mode(scissor.x, scissor.y, scissor.width, scissor.height);
 }
 
@@ -127,21 +135,39 @@ fn void render_rl_draw_rect_lines(Rect rect, float radius, float thickness, int 
 	rl::draw_rectangle_rounded_lines_ex(rect, roundness, segments, thickness, color);
 }
 
-fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
+fn bool render_rl_begin_frame_impl(void* ctx, RenderColor clear, bool clear_target, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
 	render_error_clear(error);
 	render_clip_stack_reset(&state.clip_stack);
 	render_transform_stack_reset(&state.transform_stack);
-	if (rl::is_window_ready()) rl::gl_disable_backface_culling();
+	if (rl::is_window_ready())
+	{
+		rl::end_scissor_mode();
+		int render_w = rl::get_render_width();
+		int render_h = rl::get_render_height();
+		if (render_w > 0 && render_h > 0) rl::gl_viewport(0, 0, render_w, render_h);
+		rl::gl_load_identity();
+		rl::gl_disable_backface_culling();
+	}
 	state.target_width = rl::is_window_ready() ? rl::get_screen_width() : 0;
 	state.target_height = rl::is_window_ready() ? rl::get_screen_height() : 0;
 	state.in_frame = true;
 	state.active_target = 0;
 	state.in_texture_mode = false;
 	state.pending_material_draws = 0;
-	rl::clear_background(clear);
+	if (clear_target) rl::clear_background(clear);
 	return true;
+}
+
+fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
+{
+	return render_rl_begin_frame_impl(ctx, clear, true, error);
+}
+
+fn bool render_rl_begin_frame_no_clear(void* ctx, RenderError* error)
+{
+	return render_rl_begin_frame_impl(ctx, { 0, 0, 0, 0 }, false, error);
 }
 
 fn bool render_rl_submit_fail(RenderRlState* state, ulong pending_before)
@@ -194,8 +220,6 @@ fn bool render_rl_submit(void* ctx, RenderDrawList* list, RenderError* error)
 			continue;
 		}
 		if (render_clip_stack_empty(&state.clip_stack)) continue;
-		RenderClipScissor scissor;
-		if (!render_rl_clip_scissor(state, render_clip_stack_current(&state.clip_stack), &scissor)) continue;
 		RenderColor color = render_color_with_opacity(command.color, command.opacity);
 		switch (command.kind)
 		{
@@ -329,6 +353,7 @@ fn RenderBackendTable render_rl_backend_table()
 		.shutdown = &render_rl_shutdown,
 		.device_info = &render_rl_device_info,
 		.begin_frame = &render_rl_begin_frame,
+		.begin_frame_no_clear = &render_rl_begin_frame_no_clear,
 		.begin_frame_target = &render_rl_begin_frame_target,
 		.submit = &render_rl_submit,
 		.end_frame = &render_rl_end_frame,

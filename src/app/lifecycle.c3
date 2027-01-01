@@ -45,6 +45,7 @@ fn bool cli_preparse(String[] args, Shell* s)
 		{
 			s.semantic_dump_path = args[i][16..];
 		}
+		if (args[i].starts_with("--benchmark-uncapped")) s.benchmark_uncapped = true;
 	}
 	if (input_script_mode && visual_mode_arg)
 	{
@@ -64,13 +65,14 @@ fn bool cli_preparse(String[] args, Shell* s)
 <* Parses the post-bootstrap CLI options into the Shell state. *>
 fn void parse_cli_options(String[] args, Shell* s)
 {
-	bool selftest        = false;
-	String visual_dir    = "";
-	String matrix_dir    = "";
-	bool benchmark_on    = false;
-	bool benchmark_panel = false;
-	int benchmark_cards  = 0;
-	int benchmark_frames = 240;
+	bool selftest           = false;
+	String visual_dir       = "";
+	String matrix_dir       = "";
+	bool benchmark_on       = false;
+	bool benchmark_panel    = false;
+	bool benchmark_uncapped = false;
+	int benchmark_cards     = 0;
+	int benchmark_frames    = 240;
 	for (usz i = 1; i < args.len; i++)
 	{
 		String arg = args[i];
@@ -95,6 +97,18 @@ fn void parse_cli_options(String[] args, Shell* s)
 			benchmark_on = true;
 			benchmark_frames = parse_int(arg[19..]);
 		}
+		else if (arg.starts_with("--benchmark-uncapped="))
+		{
+			benchmark_on = true;
+			benchmark_uncapped = true;
+			benchmark_cards = parse_int(arg[21..]);
+		}
+		else if (arg.compare_to("--benchmark-uncapped") == 0)
+		{
+			benchmark_on = true;
+			benchmark_uncapped = true;
+			if (benchmark_cards == 0) benchmark_cards = 200;
+		}
 		else if (arg.compare_to("--benchmark") == 0)
 		{
 			benchmark_on = true;
@@ -111,6 +125,7 @@ fn void parse_cli_options(String[] args, Shell* s)
 	s.matrix_dir = matrix_dir;
 	s.benchmark_on = benchmark_on;
 	s.benchmark_panel = benchmark_panel;
+	s.benchmark_uncapped = benchmark_uncapped;
 	s.benchmark_cards = benchmark_cards;
 	s.benchmark_frames = benchmark_frames;
 }

@@ -101,7 +101,7 @@ fn CInt fcntl_fd(CInt fd, CInt cmd, CInt arg)
 fn TempDir temp_dir(Allocator allocator, String prefix = "yun-test")
 {
 	Path? base_opt = path::temp_directory(tmem);
-	if (catch err = base_opt) unreachable("test setup: system temp directory unavailable");
+	if (catch err = base_opt) abort("test setup: system temp directory unavailable");
 	Path base = base_opt;
 	for (int attempt = 0; attempt < 16; attempt++)
 	{
@@ -116,15 +116,15 @@ fn TempDir temp_dir(Allocator allocator, String prefix = "yun-test")
 			(long)g_temp_counter
 		);
 		Path? candidate_opt = base.append(tmem, name);
-		if (catch err = candidate_opt) unreachable("test setup: temp path too long for %s", prefix);
+		if (catch err = candidate_opt) abort("test setup: temp path too long for %s", prefix);
 		Path candidate = candidate_opt;
 		bool? made     = path::mkdir(candidate, recursive: true);
-		if (catch err = made) unreachable("test setup: could not create temp directory %s", (String)candidate);
+		if (catch err = made) abort("test setup: could not create temp directory %s", (String)candidate);
 		if (!(bool)made) continue;
 		Path owned = (Path)((String)candidate).copy(allocator);
 		return { .path = owned, .allocator = allocator, .active = true };
 	}
-	unreachable("test setup: could not create a unique temp directory for %s", prefix);
+	abort("test setup: could not create a unique temp directory for %s", prefix);
 	return { };
 }
 
@@ -143,7 +143,7 @@ fn void temp_dir_cleanup(TempDir* dir)
 fn Path join_path(Allocator allocator, Path base, String relative)
 {
 	Path? joined = base.append(allocator, relative);
-	if (catch err = joined) unreachable("test setup: invalid path %s + %s", (String)base, relative);
+	if (catch err = joined) abort("test setup: invalid path %s + %s", (String)base, relative);
 	Path result = joined;
 	return result;
 }
@@ -160,7 +160,7 @@ fn Path TempDir.make_dir(&self, Allocator allocator, String relative)
 	if (catch err = path::mkdir(
 		full,
 		recursive: true
-	)) unreachable("test setup: could not create directory %s", (String)full);
+	)) abort("test setup: could not create directory %s", (String)full);
 	assert(path::is_dir(full), "test setup: directory was not created: %s", (String)full);
 	return full;
 }
@@ -180,11 +180,11 @@ fn Path TempDir.write_bytes(&self, Allocator allocator, String relative, char[] 
 			if (catch err = path::mkdir(
 				parent,
 				recursive: true
-			)) unreachable("test setup: could not create directory %s", (String)parent);
+			)) abort("test setup: could not create directory %s", (String)parent);
 			assert(path::is_dir(parent), "test setup: directory was not created: %s", (String)parent);
 		}
 	}
-	if (catch err = file::save(full, content)) unreachable("test setup: could not write %s", (String)full);
+	if (catch err = file::save(full, content)) abort("test setup: could not write %s", (String)full);
 	return full;
 }
 
@@ -196,7 +196,7 @@ fn Path TempDir.write_text(&self, Allocator allocator, String relative, String c
 fn char[] read_file(Allocator allocator, Path path)
 {
 	char[]? data = file::load(allocator, (String)path);
-	if (catch err = data) unreachable("test setup: could not read %s", (String)path);
+	if (catch err = data) abort("test setup: could not read %s", (String)path);
 	char[] result = data;
 	return result;
 }
@@ -304,7 +304,7 @@ fn void input_type_text(String text)
 *>
 fn void fail(String message)
 {
-	unreachable("%s", message);
+	abort("%s", message);
 }
 
 fn void require(bool condition, String message)
@@ -365,7 +365,7 @@ fn bool tool_available(String name)
 
 fn void require_tool(String name)
 {
-	if (!tool_available(name)) unreachable("test setup: required tool '%s' is not available", name);
+	if (!tool_available(name)) abort("test setup: required tool '%s' is not available", name);
 }
 
 <*
@@ -374,7 +374,7 @@ fn void require_tool(String name)
 fn Path TempDir.write_small_png(&self, Allocator allocator, String name = "tiny.png")
 {
 	char[]? bytes = base64::decode(tmem, (char[])TINY_PNG_BASE64);
-	if (catch err = bytes) unreachable("test setup: invalid embedded PNG fixture");
+	if (catch err = bytes) abort("test setup: invalid embedded PNG fixture");
 	char[] data = bytes;
 	return self.write_bytes(allocator, name, data);
 }
@@ -385,7 +385,7 @@ fn Path TempDir.write_small_png(&self, Allocator allocator, String name = "tiny.
 fn Path TempDir.write_small_jpeg(&self, Allocator allocator, String name = "tiny.jpg")
 {
 	char[]? bytes = base64::decode(tmem, (char[])TINY_JPEG_BASE64);
-	if (catch err = bytes) unreachable("test setup: invalid embedded JPEG fixture");
+	if (catch err = bytes) abort("test setup: invalid embedded JPEG fixture");
 	char[] data = bytes;
 	return self.write_bytes(allocator, name, data);
 }

@@ -1,24 +1,27 @@
 module yun;
 
 import raylib6::rl;
+import std::math;
+import std::math::geometry;
 import yun::canvas;
 import yun::card;
 import yun::completion;
 import yun::editor;
 import yun::git;
 import yun::hover;
+import yun::icons;
 import yun::imports;
 import yun::lsp;
 import yun::minimap;
 import yun::mods;
 import yun::problems;
+import yun::render;
 import yun::skin;
 import yun::theme;
 import yun::topbar;
 import yun::ui;
 import yun::update;
 import yun::vim;
-import std::math::geometry;
 
 fn topbar::TopBarFrame topbar_frame_for_shell(Shell* s)
 {
@@ -131,10 +134,23 @@ fn topbar::TopBarFrame topbar_frame_for_shell(Shell* s)
 <* Runs the single draw-block body and overlay draw order inline. *>
 macro void @draw_frame(s)
 {
-	rl::end_scissor_mode();
-	int render_w = rl::get_render_width();
-	int render_h = rl::get_render_height();
-	if (render_w > 0 && render_h > 0) rl::gl_viewport(0, 0, render_w, render_h);
+	ui::prepare_workspace_text();
+	icons::render_icon_cache_flush_pending();
+	int icon_stamp = icons::workspace_icon_stamp();
+	if (s.project.cards_revision != s.icon_prepare_revision || icon_stamp != s.icon_prepare_stamp)
+	{
+		icons::prepare_workspace_ui_icons();
+		icons::prepare_folder_icons();
+		for (sz card_index = 0; card_index < s.project.cards.len(); card_index++)
+		{
+			icons::prepare_file_icon_path((String)s.project.cards[card_index].path);
+		}
+		s.icon_prepare_revision = s.project.cards_revision;
+		s.icon_prepare_stamp = icons::workspace_icon_stamp();
+	}
+	s.mods.prepare_draw();
+	render::RenderError workspace_error;
+	(void)render::render_workspace_begin(theme::current().window_bg, &workspace_error);
 	bool focus_active             = s.project.focus_card >= 0;
 	git::GitStatus* git_status    = s.git_state.has_status ? &s.git_state.status : null;
 	editor::InlineGhostView ghost = ai_inline_ghost_view(&s.app, &s.project);
@@ -147,14 +163,27 @@ macro void @draw_frame(s)
 			.height = (float)rl::get_screen_height(),
 		};
 		skin::SurfaceId backdrop = skin::focus_backdrop_surface();
-		ui::surface_draw(screen, theme::current().window_bg, 0.0f, backdrop);
+		render::render_workspace_rounded_rect(screen, 0.0f, theme::current().window_bg);
+		if (skin::surface_ready(backdrop))
+		{
+			render::render_workspace_legacy_begin();
+			(void)skin::draw_screen(backdrop, screen, 0.0f);
+			render::render_workspace_legacy_end();
+		}
 	}
 	else
 	{
 		s.canvas.draw();
 	}
 	double draw_t0 = rl::get_time();
-	rl::@mode2d(s.canvas.camera)
+	RenderCamera2D render_camera = {
+		.offset = s.canvas.camera.offset,
+		.target = s.canvas.camera.target,
+		.rotation_radians = math::deg_to_rad(s.canvas.camera.rotation),
+		.zoom = s.canvas.camera.zoom,
+	};
+	render::render_workspace_push_camera(render_camera);
+
 	{
 		if (focus_active)
 		{
@@ -200,7 +229,8 @@ macro void @draw_frame(s)
 			s.project.draw_drop_target(s.canvas.camera);
 		}
 		s.project.draw_marquee(s.canvas.camera);
-	};
+	}
+	render::render_workspace_pop_transform();
 	s.project.draw_drop_target_label(s.canvas.camera, s.font);
 	if (!focus_active && s.ui_mode == UiMode.MOVE && s.canvas.camera_mode == canvas::CameraMode.FREE && !s.palette.open
 		&& !s.settings_panel.open
@@ -220,7 +250,12 @@ macro void @draw_frame(s)
 		minimap::draw(&s.project, &s.canvas);
 	}
 	s.mods.draw(mods::ModOverlay.BELOW);
-	s.draw_ms += (rl::get_time() - draw_t0) * 1000.0;
+	double record_end = rl::get_time();
+	s.draw_record_ms = (record_end - draw_t0) * 1000.0;
+	render::render_workspace_end();
+	double submit_end = rl::get_time();
+	s.draw_submit_ms = (submit_end - record_end) * 1000.0;
+	s.draw_ms += (submit_end - draw_t0) * 1000.0;
 	if (s.frame_now < s.font_indicator_until)
 	{
 		@pool()
@@ -331,7 +366,12 @@ macro void @draw_frame(s)
 		s.conflict_view.draw(&s.canvas);
 	};
 	s.notifier.draw();
-	s.mods.draw(mods::ModOverlay.ABOVE);
+	if (s.mods.has_drawable(mods::ModOverlay.ABOVE))
+	{
+		(void)render::render_workspace_begin_no_clear(&workspace_error);
+		s.mods.draw(mods::ModOverlay.ABOVE);
+		render::render_workspace_end();
+	}
 	if (g_visual.active && g_visual.state == 80) visual_suite_component_states_draw(s.font);
 	if (s.opening) draw_loading(s.open_job, s.font);
 	@draw_diagnostics(s);

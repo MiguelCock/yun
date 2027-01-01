@@ -4,7 +4,9 @@ import raylib6::rl;
 import std::math::geometry;
 import yun::card;
 import yun::lsp;
+import yun::render;
 import yun::text;
+import yun::ui;
 
 struct InlineGhostView
 {
@@ -129,7 +131,7 @@ fn void draw_inline_ghost(
 				float w    = (float)text_columns(vis) * metrics.char_width;
 				if (x + w >= area.x && x <= area.x + area.width)
 				{
-					rl::draw_text_ex(font, vis.zstr_tcopy(), { x, y }, font_size, 0.0f, color);
+					ui::text_draw_ex(font, vis.zstr_tcopy(), { x, y }, font_size, 0.0f, color);
 				}
 			}
 			line++;
@@ -137,5 +139,5 @@ fn void draw_inline_ghost(
 			pos = end + 1;
 		}
 	};
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }

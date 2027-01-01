@@ -2,8 +2,30 @@ module yun::card;
 
 import raylib6::rl;
 import std::math;
+import yun::render;
 import yun::skin;
 import yun::ui;
+
+fn void card_world_image(skin::SurfaceId id, Rect dest, float zoom, float radius)
+{
+	render::render_workspace_legacy_begin();
+	(void)skin::draw_world(id, dest, zoom, radius);
+	render::render_workspace_legacy_end();
+}
+
+fn void card_world_top_image(skin::SurfaceId id, Rect dest, float zoom, float radius)
+{
+	render::render_workspace_legacy_begin();
+	(void)skin::draw_world_top(id, dest, zoom, radius);
+	render::render_workspace_legacy_end();
+}
+
+fn void card_world_bottom_image(skin::SurfaceId id, Rect dest, float zoom, float radius)
+{
+	render::render_workspace_legacy_begin();
+	(void)skin::draw_world_bottom(id, dest, zoom, radius);
+	render::render_workspace_legacy_end();
+}
 
 struct CardSurfacePlan
 {
@@ -81,14 +103,14 @@ fn void draw_card_surface_base(
 	ui::rounded_rect(r, radius, body_fill);
 	if (plan.card_base)
 	{
-		skin::draw_world(skin::SurfaceId.CARD, r, z, card_surface_clip_radius(r, base_radius, z));
+		card_world_image(skin::SurfaceId.CARD, r, z, card_surface_clip_radius(r, base_radius, z));
 	}
 	if (plan.closed_body)
 	{
 		Rect body = card_closed_body_rect(r, title);
 		if (body.width > 0.0f && body.height > 0.0f)
 		{
-			skin::draw_world_bottom(
+			card_world_bottom_image(
 				skin::SurfaceId.CLOSED_CARD,
 				body,
 				z,
@@ -101,7 +123,7 @@ fn void draw_card_surface_base(
 		ui::rounded_top(title, radius, title_fill);
 		if (plan.card_title)
 		{
-			skin::draw_world_top(
+			card_world_top_image(
 				skin::SurfaceId.CARD_TITLE,
 				title,
 				z,
@@ -122,7 +144,7 @@ fn void draw_editor_surface(Rect area, float zoom, bool open, bool selected)
 	CardSurfacePlan plan = card_surface_plan(open, selected);
 	if (!plan.editor_body) return;
 	if (area.width <= 0.0f || area.height <= 0.0f) return;
-	skin::draw_world_bottom(
+	card_world_bottom_image(
 		skin::SurfaceId.CARD_EDITOR,
 		area,
 		zoom,

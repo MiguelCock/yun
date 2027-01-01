@@ -4,7 +4,7 @@ import raylib6::rl;
 import std::core::mem;
 import std::core::mem::alloc;
 
-const int RENDER_RL_MAX_TEXTURES     = 64;
+const int RENDER_RL_MAX_TEXTURES     = 256;
 const int RENDER_RL_MAX_BUFFERS      = 32;
 const int RENDER_RL_MAX_SAMPLERS     = 32;
 const int RENDER_RL_MAX_TARGETS      = 16;

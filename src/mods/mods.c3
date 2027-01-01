@@ -6,6 +6,7 @@ import std::collections::list;
 import yun::config;
 import yun::notify;
 import yun::project;
+import yun::render;
 
 const int MOD_API_VERSION              =  1;
 const int MOD_FAILURE_LIMIT            =  3;
@@ -67,7 +68,11 @@ struct ModRuntime
 struct ModTexture
 {
 	String path;
-	RLTexture2D texture;
+	RenderTexture texture;
+	char[] pending_pixels;
+	int width;
+	int height;
+	bool failed;
 }
 
 struct ModHandler
@@ -122,6 +127,7 @@ struct Mods
 {
 	Allocator allocator;
 	ModsHost host;
+	bool test_fail_texture_upload;
 	List{LuaMod*} mods;
 	List{ModCommand} commands;
 	List{ModMenuItem} menu_items;
@@ -149,6 +155,7 @@ fn void Mods.init(&self, Allocator allocator, ModsHost host)
 {
 	self.allocator = allocator;
 	self.host = host;
+	self.test_fail_texture_upload = false;
 	self.mods.init(allocator);
 	self.commands.init(allocator);
 	self.menu_items.init(allocator);

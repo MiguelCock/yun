@@ -4,7 +4,9 @@ import libc;
 import lua54::lua;
 import raylib6::rl;
 import std::core::mem;
+import std::core::mem::alloc;
 import std::io;
+import yun::render;
 
 fn void* mod_alloc(void* ud, void* ptr, usz osize, usz nsize)
 {
@@ -230,7 +232,11 @@ fn void LuaMod.destroy(&self, Mods* owner)
 	{
 		for (sz i = 0; i < self.textures.len(); i++)
 		{
-			if (self.textures[i].texture.is_valid()) rl::unload_texture(self.textures[i].texture);
+			if (self.textures[i].texture != 0) (void)render::render_texture_destroy(self.textures[i].texture);
+			if (self.textures[i].pending_pixels.ptr != null)
+			{
+				alloc::free(owner.allocator, self.textures[i].pending_pixels.ptr);
+			}
 			if (self.textures[i].path.len) self.textures[i].path.free(owner.allocator);
 		}
 		lua::sethook(self.state, null, 0, 0);

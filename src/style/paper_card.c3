@@ -3,6 +3,7 @@ module yun::style;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import yun::render;
 import yun::theme;
 
 fn void paper_card_frame(CardFrame* f)
@@ -24,7 +25,7 @@ fn void paper_card_frame(CardFrame* f)
 		float right  = f.rect.x + f.rect.width - fold.size;
 		if (right > left + 12.0f * px)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = left,
 					.y = bottom - 4.0f * px,
@@ -33,7 +34,7 @@ fn void paper_card_frame(CardFrame* f)
 				},
 				theme::with_alpha(look.ornament_soft, 130)
 			);
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = left + 4.0f * px,
 					.y = bottom - 2.0f * px,
@@ -48,7 +49,7 @@ fn void paper_card_frame(CardFrame* f)
 		float lower  = bottom - fold.size;
 		if (lower > top + 8.0f * px)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = edge_x,
 					.y = top,
@@ -60,7 +61,7 @@ fn void paper_card_frame(CardFrame* f)
 		}
 	}
 	float rule_h = title_rule_thickness(f, 2.0f);
-	rl::draw_rectangle_rec(
+	render::render_workspace_rect(
 		{
 			.x = f.rect.x,
 			.y = f.title.y + f.title.height - rule_h,
@@ -83,7 +84,7 @@ fn void paper_card_frame(CardFrame* f)
 	};
 	RLColor tape_fill = theme::with_alpha(theme::mix(look.title, base.palette_yellow, dark ? 0.30f : 0.35f), 190);
 	s_rounded_rect(tape, 1.0f * f.px, tape_fill);
-	rl::draw_rectangle_rec(
+	render::render_workspace_rect(
 		{
 			.x = tape.x + 2.0f * f.px,
 			.y = tape.y + tape.height - 1.5f * f.px,
@@ -128,12 +129,12 @@ fn void paper_cover_rules(CardFrame* f, CardLook look, float top, float bottom, 
 	float gap = 14.0f * px;
 	for (float y = top; y < bottom; y += gap)
 	{
-		rl::draw_line_ex({ left, y }, { rule_right, y }, 1.0f * px, look.ornament_soft);
+		render::render_workspace_line({ left, y }, { rule_right, y }, 1.0f * px, look.ornament_soft);
 	}
 	float margin_x = f.rect.x + 26.0f * px;
 	if (margin_x < rule_right - 6.0f * px)
 	{
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ margin_x, top - 4.0f * px },
 			{ margin_x, bottom },
 			1.0f * px,
@@ -157,20 +158,20 @@ fn void paper_cover_secret(CardFrame* f, CardLook look)
 	float right  = f.rect.x + f.rect.width - tuck;
 	float flap_y = body_y + body_h * 0.24f;
 	RLColor fold = theme::with_alpha(theme::mix(look.role_secret, look.body, 0.35f), 130);
-	rl::draw_line_ex({ left, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
-	rl::draw_line_ex({ right, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
-	rl::draw_circle_v(
+	render::render_workspace_line({ left, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
+	render::render_workspace_line({ right, flap_y }, { cx, cy - radius * 0.45f }, 1.25f * px, fold);
+	render::render_workspace_circle(
 		{ cx + 1.2f * px, cy + 1.6f * px },
 		radius,
 		theme::with_alpha(theme::mix(base.shadow, look.role_secret, 0.25f), 90)
 	);
-	rl::draw_circle_v({ cx, cy }, radius, look.role_secret);
+	render::render_workspace_circle({ cx, cy }, radius, look.role_secret);
 	RLColor inner = theme::with_alpha(
 		theme::ensure_contrast(theme::mix(base.palette_yellow, base.card_body, 0.35f), look.role_secret, 3.0f),
 		230
 	);
-	rl::draw_circle_lines_v({ cx, cy }, radius * 0.68f, inner);
-	rl::draw_circle_v({ cx, cy }, radius * 0.18f, inner);
+	render::render_workspace_circle_lines({ cx, cy }, radius * 0.68f, inner);
+	render::render_workspace_circle({ cx, cy }, radius * 0.18f, inner);
 }
 
 fn void paper_cover_image(CardFrame* f)
@@ -205,21 +206,21 @@ fn void paper_cover_image(CardFrame* f)
 		.height = frame.height - pad * 2.0f,
 	};
 	if (photo.width <= 4.0f * px || photo.height <= 4.0f * px) return;
-	rl::draw_rectangle_rec(photo, photo_bg);
+	render::render_workspace_rect(photo, photo_bg);
 	float base_y = photo.y + photo.height;
-	rl::draw_triangle(
+	render::render_workspace_triangle(
 		{ photo.x, base_y },
 		{ photo.x + photo.width * 0.36f, base_y - photo.height * 0.42f },
 		{ photo.x + photo.width * 0.68f, base_y },
 		style_polar_surface(base, photo_bg, base.palette_teal, dark ? 0.45f : 0.35f)
 	);
-	rl::draw_triangle(
+	render::render_workspace_triangle(
 		{ photo.x + photo.width * 0.42f, base_y },
 		{ photo.x + photo.width * 0.76f, base_y - photo.height * 0.25f },
 		{ photo.x + photo.width, base_y },
 		style_polar_surface(base, photo_bg, base.palette_blue, dark ? 0.55f : 0.50f)
 	);
-	rl::draw_circle_v(
+	render::render_workspace_circle(
 		{ photo.x + photo.width * 0.76f, photo.y + photo.height * 0.30f },
 		math::min(photo.width, photo.height) * 0.10f,
 		theme::mix(base.palette_yellow, base.palette_peach, 0.35f)
@@ -277,7 +278,7 @@ fn void paper_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 		float config_fold = math::min(14.0f * px, body_h * 0.22f);
 		if (config_fold >= 2.0f * px)
 		{
-			rl::draw_triangle(
+			render::render_workspace_triangle(
 				{ f.rect.x + f.rect.width - config_fold, body_y },
 				{ f.rect.x + f.rect.width, body_y },
 				{ f.rect.x + f.rect.width, body_y + config_fold },
