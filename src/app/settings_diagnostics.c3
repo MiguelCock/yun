@@ -27,7 +27,7 @@ fn void log_render_diagnostics(bool selftest)
 	String software               = info.software ? "yes" : "no";
 	String fallback               = info.capabilities.prefers_fallback ? "yes" : "no";
 	io::printfn(
-		"yun render: backend=%s requested=%s name=\"%s\" api=\"%s\" software=%s caps=0x%x max_texture=%d max_targets=%d prefers_fallback=%s",
+		"yun render: backend=%s requested=%s name=\"%s\" api=\"%s\" software=%s caps=0x%x max_texture=%d max_targets=%d max_buffer=%d prefers_fallback=%s",
 		render::render_backend_name(),
 		render::render_requested_backend_name(),
 		info.name,
@@ -36,6 +36,7 @@ fn void log_render_diagnostics(bool selftest)
 		info.capabilities.mask,
 		info.capabilities.max_texture_size,
 		info.capabilities.max_render_targets,
+		(int)info.capabilities.max_buffer_size,
 		fallback
 	);
 }

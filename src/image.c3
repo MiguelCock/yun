@@ -185,6 +185,77 @@ fn void DecodedAnimation.free(&self)
 	if (self.image.data != null) rl::unload_image(self.image);
 }
 
+struct PreparedFrame
+{
+	int width;
+	int height;
+	char* pixels;
+	usz row_stride;
+	RLImage backing;
+	bool owned;
+}
+
+fn void PreparedFrame.free(&self)
+{
+	if (self.owned && self.backing.data != null) rl::unload_image(self.backing);
+}
+
+fn RLImage frame_view(RLImage image, int index)
+{
+	int frame_bytes = rl::get_pixel_data_size(image.width, image.height, image.format);
+	return {
+		.data = (char*)image.data + (usz)index * (usz)frame_bytes,
+		.width = image.width,
+		.height = image.height,
+		.mipmaps = 1,
+		.format = image.format,
+	};
+}
+
+fn PreparedFrame? prepare_frame(RLImage frame, int max_dim)
+{
+	bool copied = false;
+	if (frame.format != rl::RLPixelFormat.UNCOMPRESSED_R8G8B8A8)
+	{
+		frame = rl::image_copy(frame);
+		copied = true;
+		rl::image_format(&frame, rl::RLPixelFormat.UNCOMPRESSED_R8G8B8A8);
+	}
+	if (max_dim > 0 && (frame.width > max_dim || frame.height > max_dim))
+	{
+		if (!copied)
+		{
+			frame = rl::image_copy(frame);
+			copied = true;
+		}
+		int width  = 0;
+		int height = 0;
+		scaled_dimensions(frame.width, frame.height, max_dim, &width, &height);
+		rl::image_resize(&frame, width, height);
+	}
+	if (frame.data == null || frame.width <= 0 || frame.height <= 0)
+	{
+		if (copied) rl::unload_image(frame);
+		return IMAGE_FAILED~;
+	}
+	return {
+		.width = frame.width,
+		.height = frame.height,
+		.pixels = (char*)frame.data,
+		.row_stride = (usz)frame.width * 4,
+		.backing = frame,
+		.owned = copied,
+	};
+}
+
+fn PreparedFrame? prepare_animation_frame(DecodedAnimation* animation, int index, int max_dim)
+{
+	if (animation == null || index < 0 || index >= animation.frames) return IMAGE_FAILED~;
+	RLImage view = frame_view(animation.image, index);
+	return prepare_frame(view, max_dim);
+}
+
+
 struct ThumbnailSize
 {
 	int source_width;

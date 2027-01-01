@@ -257,13 +257,20 @@ fn int render_smoke_main(String[] args)
 		{
 			mode = 2;
 		}
+		else if (arg.compare_to("--render-smoke=opengl") == 0)
+		{
+			mode = 3;
+		}
 		else if (arg.starts_with("--render-smoke"))
 		{
-			io::printn("render smoke: error: expected --render-smoke=offscreen or --render-smoke=vulkan");
+			io::printn(
+				"render smoke: error: expected --render-smoke=offscreen, --render-smoke=vulkan, or --render-smoke=opengl"
+			);
 			return 1;
 		}
 	}
 	if (mode == 0) return -1;
 	if (mode == 1) return render::render_smoke_offscreen_main();
+	if (mode == 3) return render::render_smoke_opengl_main();
 	return render::render_smoke_windowed_main();
 }

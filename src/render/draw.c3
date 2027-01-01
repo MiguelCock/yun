@@ -85,6 +85,19 @@ fn void render_draw_list_line(RenderDrawList* list, Vec2 start, Vec2 end, float 
 	);
 }
 
+fn void render_draw_list_texture(RenderDrawList* list, RenderTexture texture, Rect rect, RenderColor tint)
+{
+	render_draw_list_append(
+		list,
+		{
+			.kind = RenderDrawCommandKind.TEXTURE,
+			.rect = rect,
+			.color = tint,
+			.texture = texture,
+		}
+	);
+}
+
 fn bool render_draw_list_push_clip(RenderDrawList* list, Rect clip)
 {
 	if (list == null || !list.initialized || !list.recording) return false;

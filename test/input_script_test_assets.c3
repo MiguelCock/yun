@@ -376,6 +376,45 @@ fn void test_input_script_vim_bar_asset_parses()
 	};
 }
 
+fn void test_input_script_surface_targets_asset_parses()
+{
+	@pool()
+	{
+		InputScriptParseResult parsed = input_script_load(tmem, "test/input/surface_targets.input");
+		if (!parsed.ok)
+		{
+			test_support::fail(parsed.error);
+			return;
+		}
+		defer parsed.script.destroy();
+		bool saw_findbar_query  = false;
+		bool saw_findbar_word   = false;
+		bool saw_search_query   = false;
+		bool saw_search_replace = false;
+		bool saw_symbols_field  = false;
+		bool saw_symbols_click  = false;
+		bool saw_problems       = false;
+		bool saw_problems_click = false;
+		for (sz i = 0; i < parsed.script.commands.len(); i++)
+		{
+			InputScriptCommand cmd = parsed.script.commands[i];
+			if (cmd.kind == InputScriptCommandKind.MOUSE_MOVE_WIDGET)
+			{
+				if (cmd.name.compare_to("findbar.query") == 0) saw_findbar_query = true;
+				if (cmd.name.compare_to("findbar.word") == 0) saw_findbar_word = true;
+				if (cmd.name.compare_to("search.query") == 0) saw_search_query = true;
+				if (cmd.name.compare_to("search.replace") == 0) saw_search_replace = true;
+				if (cmd.name.compare_to("symbols.field") == 0) saw_symbols_field = true;
+				if (cmd.name.compare_to("symbols.list") == 0) saw_symbols_click = true;
+				if (cmd.name.compare_to("problems") == 0) saw_problems = true;
+				if (cmd.name.compare_to("problems.list") == 0) saw_problems_click = true;
+			}
+		}
+		assert(saw_findbar_query && saw_findbar_word && saw_search_query && saw_search_replace);
+		assert(saw_symbols_field && saw_symbols_click && saw_problems && saw_problems_click);
+	};
+}
+
 fn void test_input_script_ai_panel_fixture()
 {
 	@pool()

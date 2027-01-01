@@ -139,7 +139,7 @@ fn void test_render_vulkan_clear_only_reconfigure_and_limits()
 	assert(error.kind == RenderErrorKind.UNSUPPORTED);
 	assert(unsupported.len == 0);
 	RenderTexture texture = render_texture_create(
-		{ .width = 8, .height = 8, .format = RenderPixelFormat.RGBA8 },
+		{ .width = 8, .height = 8, .format = RenderPixelFormat.RGBA16F },
 		&error
 	);
 	assert(texture == 0 && error.kind == RenderErrorKind.UNSUPPORTED);

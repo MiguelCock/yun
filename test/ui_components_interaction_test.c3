@@ -337,3 +337,36 @@ fn void test_menu_item_geometry_states_and_draw_layout()
 	assert(menu_item_fill(ControlState.NORMAL, custom)[0] == 1);
 	assert(menu_item_fill(ControlState.FOCUSED, custom)[0] == 9);
 }
+
+fn void test_component_focus_survives_buried_scope_release()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	interaction_reset();
+	WidgetId a               = interaction_widget_id((uint)InteractionLayer.PANEL, 801);
+	WidgetId b               = interaction_widget_id((uint)InteractionLayer.PANEL, 802);
+	WidgetId c               = interaction_widget_id((uint)InteractionLayer.PANEL, 803);
+	Rect bounds              = { .x = 0.0f, .y = 0.0f, .width = 40.0f, .height = 20.0f };
+	ComponentOptions options = component_options();
+	options.focusable = true;
+	interaction_begin_frame(interaction_input({ -100.0f, -100.0f }, 1.0));
+	component_update(a, bounds, options);
+	interaction_focus_set(a);
+	InteractionScope outer = interaction_focus_capture_overlay();
+	assert(interaction_focused() == 0);
+	interaction_begin_frame(interaction_input({ -100.0f, -100.0f }, 2.0));
+	component_update(b, bounds, options);
+	assert(interaction_focus_next(false) == b);
+	InteractionScope inner = interaction_focus_capture_overlay();
+	assert(interaction_focused() == 0);
+	interaction_begin_frame(interaction_input({ -100.0f, -100.0f }, 3.0));
+	component_update(c, bounds, options);
+	assert(interaction_focus_next(false) == c);
+	interaction_focus_release(outer);
+	assert(interaction_focused_on(c));
+	interaction_focus_release(inner);
+	assert(interaction_focused_on(a));
+	interaction_begin_frame(interaction_input({ -100.0f, -100.0f }, 4.0));
+	ComponentState state = component_update(a, bounds, options);
+	assert(state.focused);
+}

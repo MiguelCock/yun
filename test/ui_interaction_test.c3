@@ -246,6 +246,65 @@ fn void test_interaction_focus_order_capture_and_restore()
 	interaction_focus_release(dismiss_scope);
 }
 
+fn void test_interaction_focus_buried_release_preserves_scope_chain()
+{
+	interaction_reset();
+	WidgetId a = interaction_widget_id((uint)InteractionLayer.PANEL, 31);
+	WidgetId b = interaction_widget_id((uint)InteractionLayer.PANEL, 32);
+	WidgetId c = interaction_widget_id((uint)InteractionLayer.PANEL, 33);
+	interaction_focus_set(a);
+	WidgetId outer = interaction_focus_capture_overlay();
+	interaction_focus_set(b);
+	WidgetId inner = interaction_focus_capture_overlay();
+	assert(outer != inner && interaction_focus_scope() == inner);
+	interaction_focus_release(outer);
+	assert(interaction_focus_scope() == inner);
+	assert(interaction_focused() == 0);
+	interaction_focus_release(inner);
+	assert(interaction_focus_scope() == 0);
+	assert(interaction_focused() == a);
+
+	interaction_begin_frame(interaction_input({ 0.0f, 0.0f }, 0.0));
+	WidgetId focus_outer = interaction_widget_id((uint)InteractionLayer.PANEL, 41);
+	WidgetId focus_mid   = interaction_widget_id((uint)InteractionLayer.PANEL, 42);
+	WidgetId focus_inner = interaction_widget_id((uint)InteractionLayer.PANEL, 43);
+	WidgetId w_outer     = interaction_widget_id((uint)InteractionLayer.PANEL, 51);
+	WidgetId w_mid       = interaction_widget_id((uint)InteractionLayer.PANEL, 52);
+	WidgetId w_inner     = interaction_widget_id((uint)InteractionLayer.PANEL, 53);
+	interaction_focus_set(focus_outer);
+	WidgetId scope_outer = interaction_focus_capture_overlay();
+	interaction_focus_register(w_outer, 1);
+	interaction_focus_set(focus_mid);
+	WidgetId scope_mid = interaction_focus_capture_overlay();
+	interaction_focus_register(w_mid, 1);
+	interaction_focus_set(focus_inner);
+	WidgetId scope_inner = interaction_focus_capture_overlay();
+	interaction_focus_register(w_inner, 1);
+	assert(interaction_focus_scope() == scope_inner);
+	assert(interaction_focus_next() == w_inner);
+	interaction_focus_set(c);
+	interaction_focus_release(scope_mid);
+	assert(interaction_focus_scope() == scope_inner);
+	assert(interaction_focused() == c);
+	assert(interaction_focus_next() == w_inner);
+	interaction_focus_release(scope_inner);
+	assert(interaction_focus_scope() == scope_outer);
+	assert(interaction_focused() == focus_mid);
+	assert(interaction_focus_next() == w_outer);
+	interaction_focus_release(scope_outer);
+	assert(interaction_focus_scope() == 0);
+	assert(interaction_focused() == focus_outer);
+
+	interaction_focus_set(a);
+	WidgetId outer2 = interaction_focus_capture_overlay();
+	WidgetId inner2 = interaction_focus_capture_overlay();
+	interaction_focus_release(outer2);
+	assert(interaction_focus_scope() == inner2);
+	interaction_focus_release(inner2);
+	assert(interaction_focus_scope() == 0);
+	assert(interaction_focused() == a);
+}
+
 fn void test_interaction_click_count_and_cursor_hover()
 {
 	interaction_reset();
