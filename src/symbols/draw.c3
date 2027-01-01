@@ -3,7 +3,6 @@ module yun::symbols;
 import raylib6::rl;
 import std::math::geometry;
 import yun::commands;
-import yun::input;
 import yun::theme;
 import yun::ui;
 
@@ -35,7 +34,7 @@ fn void Symbols.draw(&self, RLFont font)
 	view.active = query.len > 0;
 	float pad     = 10.0f * s;
 	float field_h = 30.0f * s;
-	Rect field    = { .x = panel.x + pad, .y = panel.y + pad, .width = panel.width - pad * 2.0f, .height = field_h };
+	Rect field    = self.field_rect_for(panel);
 	ui::text_field_draw(font, field, view, 15.0f * ts, ui::ControlState.FOCUSED, field_style);
 
 	@pool()
@@ -54,21 +53,10 @@ fn void Symbols.draw(&self, RLFont font)
 	ui::ScrollList list = scroll_list_for(panel, (int)self.matches.len(), self.scroll);
 	float list_y        = list.bounds.y;
 	float list_h        = list.bounds.height;
-	float row_h         = list.row_height;
 	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
-	RLVector2 mouse = input::mouse_position();
-	int hover_row   = self.row_at_mouse(mouse);
-	bool pressed    = input::mouse_button_down(rl::RLMouseButton.LEFT);
-	if (hover_row >= 0)
-	{
-		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
-	}
-	else if (ui::pointer_in(field, mouse))
-	{
-		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
-	}
+	bool mouse_down            = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	ui::ListRowStyle row_style = ui::list_row_style();
-	rl::begin_scissor_mode((int)panel.x + 2, (int)list_y, (int)panel.width - 4, (int)list_h);
+	rl::begin_scissor_mode((int)list.bounds.x, (int)list.bounds.y, (int)list.bounds.width, (int)list.bounds.height);
 	int shown = self.scroll + MAX_VISIBLE_ROWS;
 	if (shown > (int)self.matches.len()) shown = (int)self.matches.len();
 	for (int i = self.scroll; i < shown; i++)
@@ -78,10 +66,11 @@ fn void Symbols.draw(&self, RLFont font)
 		Symbol* symbol    = &file.symbols[(sz)ref.index];
 		Rect row_rect     = list.row_rect(i);
 		float y           = row_rect.y;
+		bool row_hovered  = ui::interaction_is_hovered(self.row_widget(i));
 		ui::ControlState row_state = ui::control_state_from(
 			{
-				.hovered = i == hover_row && i != self.selected,
-				.pressed = i == hover_row && i != self.selected && pressed,
+				.hovered = row_hovered && i != self.selected,
+				.pressed = row_hovered && i != self.selected && mouse_down,
 				.selected = i == self.selected,
 			}
 		);

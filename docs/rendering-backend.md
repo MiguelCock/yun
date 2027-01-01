@@ -1,17 +1,21 @@
 # Rendering backend decision and migration plan
 
 Status: #626 decision spike complete; #627 M1a boundary slice landed in #684,
-the runtime-loaded Vulkan offscreen slice landed in #686, and the `std::gfx`
-Vulkan window/swapchain/presentation slice landed in #688. `src/render/` now
-contains backend-neutral core types, runtime selection, draw-list/clip
-recording, `NULL_TEST`, the raylib/OpenGL compatibility adapter, offline SPIR-V
-shaders, a Vulkan offscreen RGBA8 target with pixel readback, and a thin
-`std::gfx` window adapter plus Vulkan swapchain/presentation path with an
-isolated windowed smoke mode. Production draw and window ownership are still
-raylib/OpenGL. Textures/fonts/materials, full window/input/DPI migration, and
-production UI migration remain planned for later #627 slices; interface
-sketches below show the target shape. Parity gates and follow-up slices are
-tracked under #621, #627, #628, and #629.
+the runtime-loaded Vulkan offscreen slice landed in #686, the `std::gfx`
+Vulkan window/swapchain/presentation slice landed in #688, and the M2a
+backend-neutral resources slice (buffers, textures, samplers, render targets,
+image/GIF upload seam, and textured-quad rendering) landed in #690. `src/render/`
+now contains backend-neutral core types, runtime selection, draw-list/clip
+recording, `NULL_TEST`, the raylib/OpenGL compatibility adapter (including
+resource mapping), offline SPIR-V shaders, a Vulkan offscreen RGBA8 target with
+pixel readback, resource-backed Vulkan/OpenGL render targets with resize and
+readback, a minimal textured-quad pipeline, and a thin `std::gfx` window adapter
+plus Vulkan swapchain/presentation path with an isolated windowed smoke mode.
+Production draw and window ownership are still raylib/OpenGL; production
+UI/canvas/skin draw calls do not use the new resource APIs yet. Fonts/text,
+materials, full window/input/DPI migration, and production UI migration remain
+planned for later #627 slices; interface sketches below show the target shape.
+Parity gates and follow-up slices are tracked under #621, #627, #628, and #629.
 
 ## Decision
 
@@ -83,13 +87,13 @@ inventory aid, not a target metric.
 | Camera/world | `rl::@mode2d` draw blocks and screen/world helpers | 2 mode2d blocks (`src/app/draw.c3`, `src/canvas/draw.c3`); 12 `get_world_to_screen2d`, 1 `get_screen_to_world2d` |
 | Immediate rlgl/GL | Raw quads/vertices, default white texture, viewport reset, batch flush | 24 `rl::gl_*` occurrences in 5 files (`src/canvas/grid.c3`, `src/editor/draw_overlays.c3`, `src/app/draw.c3`, `src/app/visual_suite.c3`, `src/app/ui_matrix.c3`) |
 | Shaders/materials | Inline GLSL 330 vertex/fragment sources loaded from memory in `src/skin/lifecycle.c3`; uniform updates in `src/skin/draw.c3` | 2 shader programs: rounded surface clip and inner shadow; shader mode begin/end and 8 shader-related `rl::` calls in 2 files |
-| Fonts/text | `ui::load_cached_font_weight`/`load_cached_font` exact-pixel raylib font atlas cache (64 entries), glyph codepoint ranges in `src/fonts.c3`, editor font and UI font metrics | `load_font_ex` with explicit glyph list; `ui::text_draw_ex`/`measure_text_ex`; no selectable/copyable text primitive |
+| Fonts/text | `ui::load_cached_font_weight`/`load_cached_font` exact-pixel raylib font atlas cache (64 entries), glyph codepoint ranges in `src/fonts.c3`, editor font and UI font metrics, plus the #676 shared selectable-text layout/selection model (`text_selection.c3`, `selectable_text_layout.c3`, `selectable_text_wrap.c3`, `selectable_text_selection.c3`, `clipboard.c3`) with a raylib font-metric/draw bridge (`selectable_text_draw.c3`) | `load_font_ex` with explicit glyph list; `ui::text_draw_ex`/`measure_text_ex`; backend-neutral selectable/copyable text model used by the AI transcript and Markdown preview; text/font resource slice still planned for `yun::render` |
 | Images/GIFs | `yun::image` wraps raylib still/animated image loading with `stb` JPEG fallback; `src/skin/assets.c3` uploads frames under a 128 MiB texture budget; icons, image picker previews, mod textures | `load_image`/`load_image_anim`/`load_texture_from_image`/`unload_*`; GIF frames are separate `RLTexture2D` frames |
 | Input/window | Window init/config flags/DPI/monitors in `src/main.c3` and `src/app/settings_fonts.c3`; `src/input/queries.c3` exposes virtual snapshots for scripts/tests; most surfaces still call raylib input directly | 320 direct input-query calls across 48 files (50 `get_mouse_position`, 161 `is_key_*`, 61 `is_mouse_*`, 36 `get_char_pressed`); 160 screen/window/monitor/DPI calls across 45 files |
 | C3 stdlib reuse | `std::math` and `std::math::geometry` (`Rect`) are imported across the repo; `std::gfx`, `std::math::vector`/`matrix`/`quaternion`/`ease`/`linalg` are not yet used by production UI/backend code | Plan: `std::gfx` owns platform windows/input/monitors/GPU loaders/surfaces; `std::math` owns geometry/vector/transform/easing math; `yun::render` owns only the draw pipeline |
 | Clipboard/files | UI clipboard reads/writes route through `input::clipboard_get/set/view` (`src/input/clipboard.c3`, with deterministic mock mode); raylib clipboard remains only in the real-window backend path; raylib directory listing for fonts/imports; raylib dropped-file events | No direct raylib clipboard calls in UI code; directory and dropped-file APIs are raylib-specific |
 | Mods | Lua `yun.draw.*` maps `clear/rect/rect_lines/line/circle/text/image/texture` to raylib; `yun.input`/event tables map to raylib input | 8 draw entry points, 16-texture cap, 4,096 primitive/frame draw budget |
-| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 79 visual states + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
+| Visual/headless capture | `--visual-suite`, `--ui-matrix`, and `--input-script` drive deterministic fixtures and semantic snapshots; capture forces a raylib batch flush then `rl::take_screenshot`; pointer parking uses a direct GLFW cursor hook; input scripts inject GLFW events | 80 visual states + manifest + semantic snapshots under `test/visual/golden/linux-x64/`; CI uses Xvfb + Mesa software GL; no offscreen render-target capture path owned by a backend interface |
 | Performance harness | `--benchmark=N --benchmark-frames=N` measures capped frame wall time; `@benchmark` covers micro paths; `docs/contributing/benchmarking.md` documents O2 runs and caveats | Existing 0.6.0 baseline in `docs/contributing/performance-baseline.md`; no draw-call/batch/VRAM counters yet |
 
 ### Frame and ownership map
@@ -127,8 +131,12 @@ Key risks visible in the inventory:
   must not start by rewriting editor screens.
 - Raw rlgl quads and scissor pairs assume raylib batch state; batching and
   clipping semantics must be explicit in the new API.
-- Text is currently bitmap-font drawing with no selection model; #676 needs a
-  selectable/copyable text model that does not bake selection into one backend.
+- The #676 shared selectable-text model (`src/ui/text_selection.c3`,
+  `selectable_text_layout.c3`, `selectable_text_wrap.c3`,
+  `selectable_text_selection.c3`, `selectable_text_input.c3`) already keeps
+  layout/selection/hit-test semantics backend-neutral; raylib still supplies
+  UI font metrics and glyph drawing until the `yun::render` text/font resource
+  slice owns that adapter.
 - The visual harness has direct raylib/GLFW hooks and a 60 fps cap hides
   sub-frame work; both need backend-neutral capture and better metrics before
   backend parity claims.
@@ -245,20 +253,31 @@ contract for #627/#628/#675-#679.
 
 Current `src/render/` files:
 
-- `model.c3` - handles, capability bits (including
-  `RENDER_CAPABILITY_PRESENTATION`), formats, colors/geometry aliases, errors,
-  draw-list model, backend selection enums, and `RenderSurfaceInfo`/
-  `RenderPresentationInfo`.
-- `backend.c3` - backend function table, runtime selection/fallback, frame and
-  texture dispatch.
+- `model.c3` - handles, capability bits (`TEXTURES`, `RENDER_TARGETS`,
+  `BUFFERS`, `SAMPLERS`, `PRESENTATION`, ...), formats (including `NONE` for
+  optional target depth), texture/buffer/sampler/render-target descriptors,
+  usage flags, colors/geometry aliases, errors, draw-list model, backend
+  selection enums, and `RenderSurfaceInfo`/`RenderPresentationInfo`.
+- `backend.c3` - backend function table, runtime selection/fallback, and frame/
+  target configuration dispatch.
+- `resources.c3`, `target_api.c3` - generation/kind/backend-tagged handle
+  encoding, argument/limit validation, and the public buffer/sampler/texture/
+  render-target create, upload, write/readback, resize/reconfigure, destroy,
+  and `render_begin_frame_target` API.
 - `surface.c3` - windowed backend initialization, surface configuration and
   reconfiguration validation, and presentation diagnostics dispatch.
-- `draw.c3` - draw-list recording, clip-stack intersection, and primitive
-  commands.
-- `null_backend.c3` - deterministic `NULL_TEST` command recorder and
-  generation-tagged texture-handle table, including a windowed lifecycle stub.
-- `rl_backend.c3` - raylib/OpenGL compatibility adapter for minimal primitives
-  and scissor clips.
+- `draw.c3` - draw-list recording, clip-stack intersection, primitive commands,
+  and `render_draw_list_texture`.
+- `null_backend.c3`, `null_resources.c3`, `null_object_resources.c3` -
+  deterministic `NULL_TEST` command recorder, capability/limit tables, stored
+  texture/buffer pixels for deterministic readback, sampler/target tables,
+  render-target clear/readback, and windowed lifecycle stub.
+- `rl_backend.c3`, `rl_resources.c3`, `rl_buffer_target.c3` - raylib/OpenGL
+  compatibility adapter for primitives/scissor clips plus raylib image/texture
+  creation/upload/readback, CPU-backed buffers with a VBO mirror, sampler
+  metadata, render-texture targets with per-frame rendering, resize, and
+  readback. Resource calls return structured `UNSUPPORTED` when no raylib
+  window/GL context is active.
 - `platform.c3` - thin `std::gfx` adapter: `std::gfx::init("Yun", { .init_vulkan = true })`,
   window create/poll, close/Esc handling, pixel/logical size and scale queries,
   required Vulkan extension lookup, and `GfxWindow.create_vulkan_surface`.
@@ -267,31 +286,39 @@ Current `src/render/` files:
   `manifest.json` removes `linked-libraries` so runtime loading remains required
   and no Vulkan dev package is needed at build time.
 - `vulkan_api.c3`, `vulkan_fns.c3`, `vulkan_flags.c3` - runtime Vulkan loader,
-  dynamically resolved function table, and typed flag constants over the vendor
-  bindings.
+  dynamically resolved function table (including copy/barrier/sampler/
+  descriptor entry points), and typed flag constants over the vendor bindings.
 - `vulkan_backend.c3`, `vulkan_pipeline.c3` - Vulkan device/queue lifecycle,
-  render pass, offline-SPIR-V pipeline, and backend table wiring.
+  render pass, offline-SPIR-V color and textured pipelines, descriptor layout/
+  pool, and backend table wiring.
 - `vulkan_wsi.c3`, `vulkan_extensions.c3`, `vulkan_window.c3`,
   `vulkan_swapchain.c3`, `vulkan_swapchain_targets.c3`, `vulkan_present.c3` -
   window surface and swapchain WSI bindings/selection helpers, instance
   extension filtering/enumeration, windowed instance/device setup, swapchain
-  images/views, render pass/pipeline/framebuffers/semaphores,
+  images/views, render pass/pipelines/framebuffers/semaphores,
   acquire/submit/present, resize/out-of-date/suboptimal recreation, optional
   swapchain readback conversion, and structured surface/swapchain/device
   diagnostics.
 - `vulkan_target.c3`, `vulkan_draw.c3`, `vulkan_geometry.c3`,
   `vulkan_offscreen.c3` - offscreen RGBA8 target/readback buffers, shared CPU
-  quad/line geometry and scissor mapping, frame recording/submission/
-  presentation/readback lifecycle.
-- `spv_shaders.c3`, `shaders/rect.{vert,frag}` - generated checked-in SPIR-V
-  and GLSL sources rebuilt with `scripts/build-render-shaders.sh [--check]`.
-- `smoke.c3` - isolated `--render-smoke=offscreen` Vulkan pixel-check path and
-  `--render-smoke=vulkan` windowed presentation path.
+  quad/line/textured geometry and scissor mapping, frame recording/submission/
+  presentation/readback lifecycle, and target-frame submission.
+- `vulkan_resources.c3`, `vulkan_textures.c3`, `vulkan_buffers.c3`,
+  `vulkan_target_resources.c3`, `vulkan_upload.c3`, `vulkan_readback.c3` -
+  Vulkan resource tables/cleanup, image creation and mip upload via staging
+  buffers/barriers, image views/samplers/descriptors, host-visible and
+  device-local buffers, render-target images/depth attachments/render pass/
+  framebuffers/pipelines/resize, and readback conversions.
+- `spv_shaders.c3`, `spv_texture_shaders.c3`,
+  `shaders/{rect,texture}.{vert,frag}` - generated checked-in SPIR-V and GLSL
+  sources rebuilt with `scripts/build-render-shaders.sh [--check]`.
+- `smoke.c3`, `smoke_opengl.c3`, `smoke_opengl_checks.c3` - isolated
+  `--render-smoke=offscreen` Vulkan pixel-check path, `--render-smoke=vulkan`
+  windowed presentation path, and `--render-smoke=opengl` raylib/OpenGL
+  compatibility resource/readback and usage/policy smoke.
 
 Planned next slices add:
 
-- `resources.c3` - production buffers, textures, samplers, render targets,
-  uploads and readback beyond the current offscreen/window target helpers.
 - `text.c3` - font objects, glyph coverage/atlas pages, shaping/measurement
   hooks, and text draw commands.
 - `material.c3` - shader modules, pipelines, material parameter blocks, and
@@ -330,6 +357,7 @@ enum RenderBackendKind : int
 
 enum RenderPixelFormat : int
 {
+	NONE, // optional/no target depth or unset descriptor format
 	RGBA8,
 	BGRA8,
 	R8,
@@ -346,12 +374,15 @@ const uint RENDER_CAPABILITY_INSTANCED_TEXT    = 1 << 4;
 const uint RENDER_CAPABILITY_OFFLINE_SPIRV     = 1 << 5;
 const uint RENDER_CAPABILITY_COMPUTE           = 1 << 6;
 const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
+const uint RENDER_CAPABILITY_BUFFERS           = 1 << 8;
+const uint RENDER_CAPABILITY_SAMPLERS          = 1 << 9;
 
 struct RenderCapabilities
 {
 	uint mask;
 	int max_texture_size;
 	int max_render_targets;
+	usz max_buffer_size;
 	bool prefers_fallback;
 }
 
@@ -389,9 +420,11 @@ clip-pop commands; nested clips intersect through `Rect.intersection` with an
 explicit zero-size fallback. `NULL_TEST` records frame clear/command data and
 owns generation-tagged texture handles that reject invalid or stale handles
 safely. The raylib/OpenGL adapter maps the same minimal draw/clip commands to
-raylib calls, advertises no capability bits until resource operations land, and
-rejects texture resource operations as unsupported until the next slice. Production `@draw_frame`/window ownership is unchanged; selftest
-and `YUN_DEBUG_UI=1` diagnostics report the selected backend.
+raylib calls; the M1a slice advertised no resource capability bits, and M2a
+(#690, below) later added resource support with capabilities reported only
+while a raylib window/GL context is active. Production `@draw_frame`/window
+ownership is unchanged; selftest and `YUN_DEBUG_UI=1` diagnostics report the
+selected backend.
 
 ### Current M1b Vulkan offscreen slice (#686)
 
@@ -409,9 +442,10 @@ framebuffer, and host-visible readback buffer; `render_read_pixels` copies the
 rendered image back through a transfer command buffer and returns RGBA8 bytes.
 `RenderDrawList` rect, rounded-rect (currently rendered as a rect), rect-outline,
 line, and clip commands are tessellated into vertex-colored triangles and
-submitted with dynamic viewport/scissor state. The backend advertises
-`RENDER_CAPABILITY_OFFSCREEN_CAPTURE` only; texture resource operations remain
-unsupported. `--render-smoke=offscreen` runs before raylib window creation,
+submitted with dynamic viewport/scissor state. The M1b slice advertised
+`RENDER_CAPABILITY_OFFSCREEN_CAPTURE` only; M2a (#690, below) adds texture/
+buffer/sampler/render-target resources and texture-quad pipelines.
+`--render-smoke=offscreen` runs before raylib window creation,
 renders a deterministic clear/rect/clip scene, validates readback pixels, and
 exits without opening a window. Normal `@draw_frame`/window ownership is
 unchanged. Shader regeneration requires `glslc` only when changing GLSL sources;
@@ -501,6 +535,145 @@ deferred zero-size frame state, `NULL_TEST` windowed lifecycle and API
 validation, OpenGL windowed rejection, and Vulkan offscreen rejection of
 window-surface calls.
 
+### Current M2a resources slice (#690)
+
+`yun::render` now exposes backend-neutral resource handles and descriptors:
+`RenderBuffer` (`RenderBufferDesc`: size/kind/memory for vertex, index, uniform,
+storage, instance buffers), `RenderSampler` (`RenderSamplerDesc`:
+filter/wrap), `RenderTexture` (`RenderTextureDesc`: dimensions, pixel format,
+filter/wrap, mip levels, usage flags; `RenderTextureUpload` with subrect/stride),
+and `RenderTarget` (`RenderTargetDesc`: dimensions, color/depth format,
+samples). Handles encode resource kind, backend tag, generation, and slot
+index, so invalid, duplicate-destroyed, stale-after-shutdown/reuse, wrong-type,
+and foreign-backend handles are rejected with `INVALID_HANDLE`; `destroy`
+functions return `bool` and are no-ops returning `false` for invalid/stale/
+foreign handles or while a frame is active (`true` only when an owned resource
+was released). Resource creation/upload/readback/reconfigure are rejected while
+a frame is active (`FRAME_ACTIVE`), matching destroy's frame-active rejection.
+Limits are enforced from live device capabilities: texture/target dimensions
+against `max_texture_size`, buffer sizes against `max_buffer_size`, table
+exhaustion with `LIMIT`, and unsupported formats/usages/features with
+structured `UNSUPPORTED` errors. `RenderDeviceInfo` reports capability bits for
+buffers/samplers and real per-backend limits; capabilities are queried live
+from the backend, so the OpenGL compatibility adapter reports resource bits and
+limits only while its raylib window/GL context is active (normal app startup
+occurs before `rl::init_window`, so probes before the window show zero resource
+capability bits; after window creation they become available). `NULL_TEST`
+reports deterministic tables/capabilities, and Vulkan reports the adapter name
+and device max 2D image dimension (capped to 8192).
+
+Format support is exact: all backends support `RGBA8`, `BGRA8`, and `R8`
+textures; `RGBA16F` resources are explicitly unsupported. Render-target color
+is `RGBA8`/`BGRA8` on `NULL_TEST` and Vulkan and `RGBA8` only on the OpenGL
+compatibility adapter (`R8`/`RGBA16F` targets are rejected with `UNSUPPORTED`).
+Optional target depth is `NONE` or `DEPTH24_STENCIL8`; multisampled targets
+(`samples != 1`) are unsupported. Vulkan depth render targets create both
+color and textured pipelines with a valid `VkPipelineDepthStencilStateCreateInfo`
+(depth test/write enabled, `LESS_OR_EQUAL`, stencil disabled) and clear both
+color and depth attachments; OpenGL compatibility render textures include a
+raylib depth attachment. Readback currently outputs `RGBA8` on all backends;
+readback before the first rendered target frame returns zeroed pixels on
+`NULL_TEST`, Vulkan, and OpenGL (OpenGL tracks `frames` and short-circuits
+unrendered readback).
+
+Texture usage is enforced consistently rather than silently expanded:
+`RenderTextureDesc.usage == 0` defaults to
+`SAMPLED | TRANSFER_SRC | TRANSFER_DST`; unknown bits are rejected. Vulkan maps
+usage bits exactly to `VkImageUsageFlags` (no hidden transfer bits). Upload
+requires `TRANSFER_DST`; upload with `mip_levels > 1` additionally requires
+`TRANSFER_SRC` (Vulkan regenerates the full linear mip chain from the base
+level on every upload, including partial/re-upload; `NULL_TEST` records mip
+metadata only; OpenGL compatibility rejects `mip_levels > 1` with `UNSUPPORTED`
+because raylib mip generation cannot honor an explicit level count). Readback
+requires `TRANSFER_SRC`; sampling via `RenderDrawCommandKind.TEXTURE` requires
+`SAMPLED`. `RENDER_TEXTURE_USAGE_RENDER_TARGET` reserves color-attachment usage
+for future render-to-texture work. Draw-list texture handles are validated
+consistently at `render_submit_draw_list`: static kind/backend/generation
+checks happen in the front end before backend submission, and each backend
+validates the active slot and `SAMPLED` usage at submit time (NULL rejects
+deterministically before recording any command; OpenGL validates before
+drawing; Vulkan validates before queuing commands). `render_draw_list_texture`
+only records; errors surface at submit.
+
+Source/readback barriers use the previous image layout's real stage/access
+scope (`UNDEFINED` -> top/none, `TRANSFER_*` -> transfer read/write,
+`SHADER_READ_ONLY_OPTIMAL` -> fragment/shader-read, color/depth attachment
+layouts -> output/depth scopes, unknown layouts -> all-commands/memory
+read+write) instead of assuming transfer-read for every non-undefined layout.
+Vulkan textures track a resting layout in the resource slot: textures with
+`SAMPLED` rest in `SHADER_READ_ONLY_OPTIMAL`, otherwise textures with
+`TRANSFER_SRC` rest in `TRANSFER_SRC_OPTIMAL`, and `TRANSFER_DST`-only textures
+rest in `TRANSFER_DST_OPTIMAL`. Upload, mip-blit, readback, and re-upload
+transitions use the previous layout's scope and return to that resting layout,
+so transfer-only textures never transition into a shader-read layout without
+`SAMPLED` usage. Vulkan record-frame failures after a render pass are avoided
+by validating readback state and allocating texture descriptor sets before
+beginning the pass;
+host validation failures in the window path request swapchain recreation rather
+than marking device synchronization lost (only `BACKEND_FAILURE` marks sync
+lost). Vulkan's descriptor pool supports up to 64 textured draw ranges per
+frame; exceeding it fails with `LIMIT`.
+
+`NULL_TEST` records resource tables deterministically, stores uploaded
+texture/buffer bytes for deterministic readback, simulates render-target clears
+for `render_target_readback`, and supports target resize/reconfigure with
+boundary failures. The raylib/OpenGL compatibility adapter maps textures to
+`RLTexture2D` (image creation, subrect upload, readback, BGRA8 conversion),
+buffers to CPU-backed storage with an rlgl VBO mirror for vertex/instance kinds,
+samplers to recorded parameters, and render targets to `RLRenderTexture2D` with
+`begin_texture_mode`/`end_texture_mode` rendering, vertical flip on readback,
+and unload/recreate on resize; operations without an active raylib window/GL
+context return structured `UNSUPPORTED` errors and capabilities are live only
+while the context exists. The Vulkan adapter uses the vendored bindings and
+runtime function table for exact-usage image creation, staging-buffer upload
+with previous-layout barriers, full mip-chain generation via linear blits,
+image views and samplers/descriptors, host-visible and device-local buffers
+with staging transfers, render-target images/depth attachments/render passes/
+framebuffers/pipelines with depth state and safe reconfigure, and RGBA8
+readback; it adds no Vulkan link dependency. `RenderDrawCommandKind.TEXTURE` and
+`render_draw_list_texture` render a full-texture quad through an offline-SPIR-V
+textured pipeline/descriptor set on Vulkan, `draw_texture_pro` on the
+compatibility adapter, and recorded commands on `NULL_TEST`.
+`--render-smoke=opengl` verifies live capabilities, texture upload/readback,
+buffer roundtrip/zero-size bounds, colored+textured render-target
+readback/resize/unrendered-zero readback, usage/mip/target-format rejections,
+frame-active destroy rejection, and draw-handle validation when a display/GL
+context is available (it reports `unavailable` and exits nonzero otherwise).
+Automated unit tests cover the OpenGL no-window `UNSUPPORTED` and invalid-handle
+paths only; the live OpenGL resource-policy checks above are part of that
+display-dependent `--render-smoke=opengl` manual smoke. Existing
+`--render-smoke=offscreen` and `--render-smoke=vulkan` scenes are unchanged.
+
+Still-image and GIF decoding stays in `yun::image` (`PreparedFrame`,
+`frame_view`, `prepare_frame`, `prepare_animation_frame`); `PreparedFrame`
+retains its `RLImage` backing for decode ownership at the `yun::image` boundary
+(recorded in `docs/stdlib-reuse.md`), while the new `src/skin/asset_upload.c3`
+seam is raylib-free. It uploads still/GIF frames through
+`render_texture_create`/`render_texture_upload` with per-asset `RenderAsset`
+lifetimes and `TextureBudget` reservations backed by `src/skin/budget.c3`
+(frame limits reuse `frame_limit_for_budget`, including GIF frame caps and
+optional dimension limits), with explicit teardown/trim that destroys render
+textures and releases reserved bytes. Stale or foreign handles (for example
+after renderer shutdown or a backend switch) are treated as already released
+for list/budget purposes because no live backend resource remains. A live
+destroy refused during an active frame (or otherwise refused) preserves frames,
+dimensions, and reserved budget; trim reports failure, load fails without
+overwriting live frames, and teardown keeps retryable state instead of zeroing
+and leaking budget. Failed texture creation/uploads (including partial
+multi-frame cleanup), the `RenderAssetOps` failure-injection seam, and
+post-shutdown teardown are covered in `test/skin_asset_upload_test.c3`.
+Production skin/UI draw code remains on the
+existing raylib `RLTexture2D` path (`src/skin/assets.c3` is unchanged) until M3.
+Coverage lives in `test/render_resources_test.c3`,
+`test/render_resource_policy_test.c3`,
+`test/render_vulkan_resources_test.c3`,
+`test/render_vulkan_resource_policy_test.c3`,
+`test/render_vulkan_resource_limits_test.c3`, and
+`test/skin_asset_upload_test.c3`; Vulkan tests skip with an explicit diagnostic
+when no Vulkan driver/device is available (including
+`VK_ICD_FILENAMES=/nonexistent`, which makes the smoke commands report
+`unavailable`).
+
 ### Platform, window, input, and DPI boundary (`std::gfx`-backed; M1c adapter subset landed)
 
 Windowing, monitors, clipboard/cursor/drag-drop, event polling, and GPU library/
@@ -543,26 +716,27 @@ Window/framebuffer metrics are passed to `yun::render` through a small
 `RenderSurfaceInfo` value; no `RenderWindow`/`RenderInputEvent` abstraction
 should duplicate `std::gfx`.
 
-### Resources, textures, render targets, and batches (planned)
+### Resources, textures, render targets, and batches (M2a resources landed in #690; batches planned)
 
 ```c3
+enum RenderBufferKind : int { VERTEX, INDEX, UNIFORM, STORAGE, INSTANCE }
+enum RenderMemoryKind : int { DEVICE, HOST_VISIBLE, HOST_READBACK }
+
+struct RenderBufferDesc { usz size; RenderBufferKind kind; RenderMemoryKind memory; }
+struct RenderSamplerDesc { bool filter_linear; bool clamp_to_edge; }
+
 struct RenderTextureDesc
 {
 	int width;
 	int height;
-	int mip_levels;
 	RenderPixelFormat format;
-	bool render_target;
 	bool filter_linear;
 	bool clamp_to_edge;
+	int mip_levels;
+	uint usage;
 }
 
-struct RenderBufferDesc
-{
-	usz size;
-	RenderBufferKind kind; // vertices, indices, uniforms, instances
-	RenderMemoryKind memory;
-}
+struct RenderTextureUpload { int x; int y; int width; int height; void* pixels; usz row_stride; }
 
 struct RenderTargetDesc
 {
@@ -571,29 +745,30 @@ struct RenderTargetDesc
 	RenderPixelFormat color_format;
 	RenderPixelFormat depth_format;
 	int samples;
-};
+}
 
-struct RenderTextureUpload
-{
-	int x;
-	int y;
-	int width;
-	int height;
-	void* pixels;
-	usz row_stride;
-};
+RenderBuffer  render_buffer_create(RenderBufferDesc desc, RenderError* error);
+bool          render_buffer_destroy(RenderBuffer buffer);
+bool          render_buffer_write(RenderBuffer buffer, usz offset, void* data, usz size, RenderError* error);
+bool          render_buffer_read(RenderBuffer buffer, Allocator allocator, char[]* out_data, RenderError* error);
 
-RenderBuffer       render_buffer_create(RenderBufferDesc desc, RenderError* error);
-void            render_buffer_destroy(RenderBuffer buffer);
-void            render_buffer_write(RenderBuffer buffer, usz offset, const void* data, usz size);
+RenderSampler render_sampler_create(RenderSamplerDesc desc, RenderError* error);
+bool          render_sampler_destroy(RenderSampler sampler);
 
-RenderTexture      render_texture_create(RenderTextureDesc desc, RenderError* error);
-void            render_texture_destroy(RenderTexture texture);
-void            render_texture_upload(RenderTexture texture, RenderTextureUpload upload);
-RenderTarget render_render_target_create(RenderTargetDesc desc, RenderError* error);
-void            render_render_target_destroy(RenderTarget target);
-bool            render_render_target_readback(RenderTarget target, RenderPixelFormat format,
-					   Allocator allocator, byte[]* pixels, RenderError* error);
+RenderTexture render_texture_create(RenderTextureDesc desc, RenderError* error);
+bool          render_texture_destroy(RenderTexture texture);
+bool          render_texture_upload(RenderTexture texture, RenderTextureUpload upload, RenderError* error);
+bool          render_texture_readback(RenderTexture texture, RenderPixelFormat format, Allocator allocator,
+				      char[]* out_pixels, RenderError* error);
+
+RenderTarget  render_target_create(RenderTargetDesc desc, RenderError* error);
+bool          render_target_destroy(RenderTarget target);
+bool          render_target_reconfigure(RenderTarget target, RenderTargetDesc desc, RenderError* error);
+bool          render_target_resize(RenderTarget target, int width, int height, RenderError* error);
+bool          render_target_readback(RenderTarget target, RenderPixelFormat format, Allocator allocator,
+				     char[]* out_pixels, RenderError* error);
+bool          render_begin_frame_target(RenderTarget target, RenderColor clear, RenderError* error);
+void          render_draw_list_texture(RenderDrawList* list, RenderTexture texture, Rect rect, RenderColor tint);
 ```
 
 `RenderBatch` is the unit between UI draw recording and backend submission: one
@@ -792,7 +967,7 @@ WebGPU is closed with the findings recorded.
   startup, memory) and its caveats; `docs/contributing/benchmarking.md` defines
   the reproducible O2 workflow. Current 0.7.2 measurements should be captured
   with the same commands before #627 lands and again after.
-- Visual baseline: 79 deterministic states in `VISUAL_STATE_NAMES` /
+- Visual baseline: 80 deterministic states in `VISUAL_STATE_NAMES` /
   `scripts/visual-check.sh`, manifest + semantic snapshots, Linux software-GL
   goldens under `test/visual/golden/linux-x64/` compared with perceptual
   tolerance (`--channel-tolerance 3`, `--max-diff-ratio 0.001`).
@@ -806,14 +981,14 @@ WebGPU is closed with the findings recorded.
   counter queries are available.
 - Memory: process RSS, texture/atlas budget bytes (`src/skin/budget.c3`),
   backend object counts, and startup-to-first-frame time.
-- Correctness: visual-suite manifest/semantic snapshot parity, 79-state PNG
+- Correctness: visual-suite manifest/semantic snapshot parity, 80-state PNG
   golden comparison (or explicit per-backend golden policy), input-script
   assertions, and fallback-switch results (`auto`, `vulkan`, `opengl`, forced
   failure/missing driver).
 
 ### Visual-equivalence and fallback validation
 
-1. **Compatibility reference:** run the existing 79-state visual suite against
+1. **Compatibility reference:** run the existing 80-state visual suite against
    the raylib/OpenGL backend and keep its Linux software-GL goldens as the
    reference while surfaces move to `yun::render`.
 2. **Recording/null testing:** #627 adds a `NULL_TEST` backend plus unit tests
@@ -841,8 +1016,8 @@ WebGPU is closed with the findings recorded.
 | --- | --- | --- |
 | M0: Decision spike | #626 | This document, inventory, reference evaluation, planned API, baseline/strategy, follow-up breakdown; no production rendering changes |
 | M1: Boundary + vertical slice | #627 | M1a (#684) landed core types/selection/draw-list/clip recording/`NULL_TEST`/minimal raylib adapter; M1b (#686) landed runtime-loaded Vulkan offscreen target, offline SPIR-V rect/line/clip pipeline, readback pixels, and `--render-smoke=offscreen`; M1c (#688) landed the thin `std::gfx` window/surface adapter, `GfxWindow.create_vulkan_surface`, Vulkan swapchain/presentation with resize/out-of-date/suboptimal recreation and readback, and isolated `--render-smoke=vulkan`. Remaining M1 work is full window/input/DPI normalization and UI/surface migration; unit tests cover the non-window/error paths and the windowed smoke covers display validation |
-| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | Texture/image/GIF uploads, font atlas pages, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V for Vulkan and GLSL for fallback; offscreen capture target; mod draw API adapted; input/window services moved behind `std::gfx`; PNG/GIF parity |
-| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 79 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
+| M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback; remaining M2b/M2c work is font atlas pages/text commands, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V/GLSL, mod draw API adaptation, and input/window services behind `std::gfx` |
+| M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 80 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
 | WebGPU feasibility | #628 (gated) | Evaluate against the criteria table above; proceed only with explicit gate approval; otherwise record rejection |
 | Advanced UI materials | #629 | Blur/glass/offscreen scene materials layered on render targets/shader pipelines after M2/M3; track effect-budget and fallback behavior |
@@ -862,9 +1037,10 @@ Suggested implementation slices for #627 to keep PRs reviewable:
    isolated `--render-smoke=vulkan` path. Runtime app selection and full window/
    input normalization remain planned behind the same `yun::input`/
    `ui::interaction` seam.
-3. Add texture/image/GIF surface upload and font atlas/text batches; port grid
-   crosses/editor placeholders off raw rlgl or through the adapter; add clip
-   stack/material interfaces and port skin shaders to offline SPIR-V.
+3. (#690 landed resources/textures/render targets/image-GIF seam as M2a) Add
+   font atlas/text batches; port grid crosses/editor placeholders off raw rlgl
+   or through the adapter; add clip stack/material interfaces and port skin
+   shaders to offline SPIR-V.
 4. Migrate UI panels/overlays/canvas in vertical slices; each slice must pass
    selftest, visual suite, input scripts, sanitizer when ownership changes, and
    benchmark comparison; remove direct raylib imports only when all code in the

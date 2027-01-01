@@ -58,7 +58,8 @@ fn usz build(
 	bool editing,
 	bool has_selection,
 	bool focus_mode,
-	ContextItem[] out
+	ContextItem[] out,
+	bool read_only = false
 )
 {
 	usz count = 0;
@@ -101,15 +102,19 @@ fn usz build(
 			count++;
 			if (editing)
 			{
-				out[count] = { .label = "Undo", .action = ContextAction.UNDO, .enabled = true };
+				out[count] = { .label = "Undo", .action = ContextAction.UNDO, .enabled = !read_only };
 				count++;
-				out[count] = { .label = "Redo", .action = ContextAction.REDO, .enabled = true };
+				out[count] = { .label = "Redo", .action = ContextAction.REDO, .enabled = !read_only };
 				count++;
-				out[count] = { .label = "Cut", .action = ContextAction.CUT, .enabled = has_selection };
+				out[count] = {
+					.label = "Cut",
+					.action = ContextAction.CUT,
+					.enabled = has_selection && !read_only,
+				};
 				count++;
 				out[count] = { .label = "Copy", .action = ContextAction.COPY, .enabled = has_selection };
 				count++;
-				out[count] = { .label = "Paste", .action = ContextAction.PASTE, .enabled = true };
+				out[count] = { .label = "Paste", .action = ContextAction.PASTE, .enabled = !read_only };
 				count++;
 				out[count] = { .label = "Select All", .action = ContextAction.SELECT_ALL, .enabled = true };
 				count++;

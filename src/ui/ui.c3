@@ -245,6 +245,7 @@ fn void reset()
 	g_cursor = RLMouseCursor.DEFAULT;
 	g_cursor_priority = -1;
 	g_animations = true;
+	clipboard_reset();
 	interaction_reset();
 }
 

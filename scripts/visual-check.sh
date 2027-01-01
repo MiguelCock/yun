@@ -196,6 +196,7 @@ expected=(
 	interaction-scale-125
 	interaction-hover
 	interaction-drag
+	ai-transcript-selection-light
 )
 
 for name in "${expected[@]}"; do

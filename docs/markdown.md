@@ -18,8 +18,21 @@ The preview is off by default. It is only available for Markdown cards.
 ## Interaction
 
 - The wheel scrolls the preview independently of the source scroll position.
-- **Clicking the preview returns to the source editor** and places the caret at
-  the start of the block you clicked.
+- Rendered preview text is selectable and copyable: drag to select, double-click
+  a word, triple-click a line, Shift-click or Shift+arrows/Home/End to extend,
+  `Ctrl+A` to select all, and `Ctrl+C` to copy sanitized plain rendered text with
+  reconstructed spaces/indentation. The selection highlight is clipped to the
+  preview and cleared by `Esc` or when the layout/content changes.
+- **A plain click returns to the source editor** and places the caret at the
+  start of the block you clicked. Conversion waits for the double-click interval
+  so double/triple-click selection and dragging can start in the preview; a drag
+  selection keeps the preview open.
+- The preview is read-only while focused. Copy, Select All, Find/Replace
+  (find navigation; replacements are ignored), and Save remain available, while
+  Cut, Paste, Undo, Redo, cursor edits, fold/LSP mutation commands, and other
+  source-mutating editor commands are blocked. Right-clicking the preview keeps
+  the source cursor/selection untouched and disables source-editing context
+  actions. Copy uses the shared clipboard path/fallback.
 - Card resize and the editor font size both reflow the preview.
 
 ## What is rendered
@@ -45,6 +58,6 @@ JetBrains Mono Regular, so bold is drawn twice with a 1px offset).
 ## Persistence
 
 The per-card preview flag is stored in `.yun/workspace.json`. The current
-workspace format is version 5; v3/v4 workspaces migrate once and are re-laid out
+workspace format is version 6; earlier workspaces migrate and re-layout
 automatically. Use **Project Data** from the command palette to inspect or reset
 `.yun` without leaving Yun.

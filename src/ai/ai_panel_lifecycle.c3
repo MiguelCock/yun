@@ -27,8 +27,9 @@ fn void AiPanel.init(&self, Allocator allocator)
 	self.transcript_selecting = false;
 	self.transcript_selection_dragging = false;
 	self.transcript_has_selection = false;
-	self.transcript_sel_anchor = { .line = 0, .offset = 0 };
-	self.transcript_sel_focus = { .line = 0, .offset = 0 };
+	self.transcript_text_focused = false;
+	self.transcript_sel_anchor = 0;
+	self.transcript_sel_focus = 0;
 	self.transcript_selection_hash = 0;
 	self.prompt_scroll = 0.0f;
 	self.history_cursor = -1;

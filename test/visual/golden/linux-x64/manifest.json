@@ -83,6 +83,7 @@
     { "name": "interaction-palette-empty", "index": 75, "image": "interaction-palette-empty.png", "snapshot": "snapshots/interaction-palette-empty.json" },
     { "name": "interaction-scale-125", "index": 76, "image": "interaction-scale-125.png", "snapshot": "snapshots/interaction-scale-125.json" },
     { "name": "interaction-hover", "index": 77, "image": "interaction-hover.png", "snapshot": "snapshots/interaction-hover.json" },
-    { "name": "interaction-drag", "index": 78, "image": "interaction-drag.png", "snapshot": "snapshots/interaction-drag.json" }
+    { "name": "interaction-drag", "index": 78, "image": "interaction-drag.png", "snapshot": "snapshots/interaction-drag.json" },
+    { "name": "ai-transcript-selection-light", "index": 79, "image": "ai-transcript-selection-light.png", "snapshot": "snapshots/ai-transcript-selection-light.json" }
   ]
 }

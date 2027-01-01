@@ -112,7 +112,12 @@ fn MdLayout* layout(
 							String marker = string::format(tmem, "%d.", block.index);
 							String owned  = marker.copy(allocator);
 							out.owned_text.push(owned);
+							sz before = out.runs.len();
 							add_run(out, owned, indent - LIST_INDENT + 2.0f, y, font_size, MdStyle.TEXT, false);
+							if (out.runs.len() > before)
+							{
+								out.runs[out.runs.len() - 1].list_marker = true;
+							}
 						};
 					}
 					else

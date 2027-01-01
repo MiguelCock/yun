@@ -60,7 +60,7 @@ fn FileCard* Project.focused_editable_card(&self)
 {
 	if (self.focused < 0 || self.focused >= (int)self.cards.len()) return null;
 	FileCard* card = &self.cards[self.focused];
-	if (!card.open) return null;
+	if (!card.open || card.preview) return null;
 	editor::ensure_buffer(card, self.allocator);
 	if (!card.buffer) return null;
 	return card;
@@ -140,6 +140,7 @@ fn bool Project.apply_formatting(&self, String path, List{lsp::FormattingEdit}* 
 	int index = self.find_card(path);
 	if (index < 0) return false;
 	FileCard* card = &self.cards[index];
+	if (index == self.focused && card.preview) return false;
 	editor::ensure_buffer(card, self.allocator);
 	if (!card.buffer || !card.history) return false;
 
@@ -186,7 +187,9 @@ fn bool Project.apply_workspace_edit(&self, lsp::WorkspaceEdit* edit, double now
 	for (sz f = 0; f < edit.files.len(); f++)
 	{
 		lsp::WorkspaceFileEdit* file = &edit.files[f];
-		if (self.find_card(file.path) < 0) return false;
+		int index                    = self.find_card(file.path);
+		if (index < 0) return false;
+		if (index == self.focused && self.cards[index].preview) return false;
 	}
 
 	bool applied = false;

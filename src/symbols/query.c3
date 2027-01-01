@@ -3,6 +3,7 @@ module yun::symbols;
 import std::math;
 import yun::commands;
 import yun::project;
+import yun::ui;
 
 fn void Symbols.refilter(&self)
 {
@@ -64,6 +65,13 @@ fn void Symbols.ensure_index(&self, project::Project* project)
 	}
 }
 
+fn void Symbols.release_focus(&self)
+{
+	if (self.focus_capture == 0) return;
+	ui::interaction_focus_release(self.focus_capture);
+	self.focus_capture = 0;
+}
+
 fn void Symbols.show(&self, project::Project* project)
 {
 	self.open = true;
@@ -82,12 +90,19 @@ fn void Symbols.show(&self, project::Project* project)
 	{
 		self.start_scan(project);
 	}
+	self.release_focus();
+	if (self.focus_capture == 0)
+	{
+		self.focus_capture = ui::interaction_focus_capture_overlay();
+	}
 }
 
 fn void Symbols.close(&self)
 {
 	self.open = false;
 	self.hold.stop();
+	ui::interaction_unregister_target_prefix("symbols");
+	self.release_focus();
 }
 
 fn void Symbols.move_selection(&self, int delta)

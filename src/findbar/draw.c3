@@ -10,11 +10,26 @@ import yun::text;
 import yun::theme;
 import yun::ui;
 
-fn void draw_field(RLFont font, Rect field, String text, bool active, RLCamera2D* camera)
+fn void draw_field(RLFont font, Rect field, String text, bool active, ui::WidgetId widget, RLCamera2D* camera)
 {
 	ui::TextFieldStyle style = ui::text_field_style();
 	style.padding_x = (float)ui::px(4);
 	style.padding_y = (float)ui::px(3);
+	ui::ControlState state;
+	if (active)
+	{
+		state = ui::ControlState.FOCUSED;
+	}
+	else
+	{
+		bool hovered = ui::interaction_is_hovered(widget);
+		state = ui::control_state_from(
+			{
+				.hovered = hovered,
+				.pressed = hovered && ui::interaction_pointer_down(rl::RLMouseButton.LEFT),
+			}
+		);
+	}
 	ui::text_field_draw(
 		font,
 		field,
@@ -26,17 +41,26 @@ fn void draw_field(RLFont font, Rect field, String text, bool active, RLCamera2D
 			.active = active,
 		},
 		(float)ui::tpx(15),
-		ui::control_state_from({ .focused = active }),
+		state,
 		style,
 		camera
 	);
 }
 
-fn void draw_chip(RLFont font, Rect chip, String label, bool toggled)
+fn void draw_chip(RLFont font, Rect chip, String label, bool toggled, ui::WidgetId widget)
 {
 	ui::ChipStyle style = ui::chip_style();
 	style.padding_x = 0.0f;
-	ui::chip_draw(font, chip, label, (float)ui::tpx(13), ui::control_state_from({ .toggled = toggled }), style);
+	bool hovered = ui::interaction_is_hovered(widget);
+	bool pressed = hovered && ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
+	ui::ControlState state = ui::control_state_from(
+		{
+			.hovered = hovered,
+			.pressed = pressed,
+			.toggled = toggled,
+		}
+	);
+	ui::chip_draw(font, chip, label, (float)ui::tpx(13), state, style);
 }
 
 fn void FindBar.draw_matches(
@@ -82,25 +106,23 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 	bar_style.radius = 0.0f;
 	ui::panel_header_draw(font, bar, "", (float)ui::tpx(13), bar_style);
 
-	float x      = bar.x + (float)ui::px(PADDING);
-	float y      = bar.y + (float)ui::px(PADDING) - (float)ui::px(2);
-	float height = (float)ui::px(ROW_HEIGHT);
-
-	Rect query_field = { .x = x, .y = y, .width = (float)ui::px(150), .height = height };
-	draw_field(font, query_field, self.query_view(), self.field == find::FindField.QUERY, &camera);
-	x += query_field.width + (float)ui::px(6);
-
-	Rect replace_field = { .x = x, .y = y, .width = (float)ui::px(150), .height = height };
-	draw_field(font, replace_field, self.replace_view(), self.field == find::FindField.REPLACE, &camera);
-	x += replace_field.width + (float)ui::px(8);
-
-	Rect word_chip = { .x = x, .y = y, .width = (float)ui::px(52), .height = height };
-	draw_chip(font, word_chip, "Word", self.whole_word);
-	x += word_chip.width + (float)ui::px(4);
-
-	Rect case_chip = { .x = x, .y = y, .width = (float)ui::px(44), .height = height };
-	draw_chip(font, case_chip, "Case", self.case_sensitive);
-	x += case_chip.width + (float)ui::px(8);
+	Rect query_field   = self.query_rect(card_rect, metrics);
+	Rect replace_field = self.replace_rect(card_rect, metrics);
+	Rect word_chip     = self.word_rect(card_rect, metrics);
+	Rect case_chip     = self.case_rect(card_rect, metrics);
+	float x            = case_chip.x + case_chip.width + (float)ui::px(8);
+	float y            = query_field.y;
+	draw_field(font, query_field, self.query_view(), self.field == find::FindField.QUERY, self.query_widget(), &camera);
+	draw_field(
+		font,
+		replace_field,
+		self.replace_view(),
+		self.field == find::FindField.REPLACE,
+		self.replace_widget(),
+		&camera
+	);
+	draw_chip(font, word_chip, "Word", self.whole_word, self.word_widget());
+	draw_chip(font, case_chip, "Case", self.case_sensitive, self.case_widget());
 
 	@pool()
 	{

@@ -225,6 +225,24 @@ snapshot transcript-menu
 key press esc
 wait 1
 assert state ai_context_menu_open off
+# Select/copy the transcript, paste it into the prompt, and send it.
+mouse move 1000 300
+mouse click left
+wait 2
+key press ctrl+a
+wait 1
+key press ctrl+c
+wait 1
+mouse move 1000 640
+mouse click left
+wait 2
+key press ctrl+v
+wait 2
+key press enter
+wait 60
+assert state ai_streaming off
+assert state ai_entries 6
+snapshot transcript-copy-paste
 # Session tab context menu: rename inline.
 mouse move 950 85
 mouse click right

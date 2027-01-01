@@ -20,7 +20,7 @@ alias RenderBackendReadbackFn = fn bool(
 	RenderError* error
 );
 alias RenderBackendTextureCreateFn = fn RenderTexture(void* ctx, RenderTextureDesc desc, RenderError* error);
-alias RenderBackendTextureDestroyFn = fn void(void* ctx, RenderTexture texture);
+alias RenderBackendTextureDestroyFn = fn bool(void* ctx, RenderTexture texture);
 alias RenderBackendTextureUploadFn = fn bool(
 	void* ctx,
 	RenderTexture texture,
@@ -36,6 +36,7 @@ struct RenderBackendTable
 	RenderBackendShutdownFn shutdown;
 	RenderBackendInfoFn device_info;
 	RenderBackendBeginFrameFn begin_frame;
+	RenderBackendBeginFrameTargetFn begin_frame_target;
 	RenderBackendSubmitFn submit;
 	RenderBackendEndFrameFn end_frame;
 	RenderBackendConfigureTargetFn configure_target;
@@ -45,6 +46,19 @@ struct RenderBackendTable
 	RenderBackendTextureCreateFn texture_create;
 	RenderBackendTextureDestroyFn texture_destroy;
 	RenderBackendTextureUploadFn texture_upload;
+	RenderBackendTextureReadbackFn texture_readback;
+	RenderBackendTextureLiveFn texture_live;
+	RenderBackendBufferCreateFn buffer_create;
+	RenderBackendBufferDestroyFn buffer_destroy;
+	RenderBackendBufferWriteFn buffer_write;
+	RenderBackendBufferReadFn buffer_read;
+	RenderBackendSamplerCreateFn sampler_create;
+	RenderBackendSamplerDestroyFn sampler_destroy;
+	RenderBackendTargetCreateFn target_create;
+	RenderBackendTargetDestroyFn target_destroy;
+	RenderBackendTargetReconfigureFn target_reconfigure;
+	RenderBackendTargetResizeFn target_resize;
+	RenderBackendTargetReadbackFn target_readback;
 }
 
 struct RenderState
@@ -268,6 +282,11 @@ fn bool render_initialized()
 	return g_render.initialized;
 }
 
+fn bool render_frame_active()
+{
+	return g_render.initialized && g_render.in_frame;
+}
+
 fn RenderBackendKind render_backend_kind()
 {
 	return g_render.kind;
@@ -291,7 +310,8 @@ fn String render_requested_backend_name()
 
 fn RenderDeviceInfo render_device_info()
 {
-	return g_render.info;
+	if (!g_render.initialized) return g_render.info;
+	return g_render.backend.device_info(g_render.backend.ctx);
 }
 
 fn ulong render_frames_rendered()
@@ -344,6 +364,22 @@ fn bool render_submit_draw_list(RenderDrawList* list, RenderError* error)
 	{
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced clips");
 		return false;
+	}
+	for (sz i = 0; i < list.commands.len(); i++)
+	{
+		RenderDrawCommand command = list.commands.get(i);
+		if (command.kind == RenderDrawCommandKind.TEXTURE && !render_resource_handle_valid(
+			command.texture,
+			RENDER_HANDLE_KIND_TEXTURE
+		))
+		{
+			render_error_set(
+				error,
+				RenderErrorKind.INVALID_HANDLE,
+				"invalid, stale, or foreign texture handle in draw list"
+			);
+			return false;
+		}
 	}
 	return g_render.backend.submit(g_render.backend.ctx, list, error);
 }
@@ -409,47 +445,4 @@ fn bool render_read_pixels(RenderPixelFormat format, Allocator allocator, char[]
 		return false;
 	}
 	return g_render.backend.readback(g_render.backend.ctx, format, allocator, out_pixels, error);
-}
-
-fn RenderTexture render_texture_create(RenderTextureDesc desc, RenderError* error)
-{
-	render_error_clear(error);
-	if (!g_render.initialized)
-	{
-		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "renderer is not initialized");
-		return 0;
-	}
-	if (desc.width <= 0 || desc.height <= 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "texture dimensions must be positive");
-		return 0;
-	}
-	return g_render.backend.texture_create(g_render.backend.ctx, desc, error);
-}
-
-fn void render_texture_destroy(RenderTexture texture)
-{
-	if (!g_render.initialized || texture == 0) return;
-	g_render.backend.texture_destroy(g_render.backend.ctx, texture);
-}
-
-fn bool render_texture_upload(RenderTexture texture, RenderTextureUpload upload, RenderError* error)
-{
-	render_error_clear(error);
-	if (!g_render.initialized)
-	{
-		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "renderer is not initialized");
-		return false;
-	}
-	if (texture == 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid texture handle");
-		return false;
-	}
-	if (upload.width <= 0 || upload.height <= 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "texture upload dimensions must be positive");
-		return false;
-	}
-	return g_render.backend.texture_upload(g_render.backend.ctx, texture, upload, error);
 }

@@ -5,31 +5,17 @@ import std::math::geometry;
 
 fn usz prev_utf8(String text, usz i)
 {
-	if (i == 0 || text.len == 0) return 0;
-	if (i > text.len) i = text.len;
-	i--;
-	while (i > 0 && ((int)text[i] & 0xC0) == 0x80) i--;
-	return i;
+	return text_utf8_prev(text, i);
 }
 
 fn usz utf8_caret_index(String text, usz i)
 {
-	if (text.len == 0 || i == 0) return 0;
-	if (i >= text.len) return text.len;
-	while (i > 0 && ((int)text[i] & 0xC0) == 0x80) i--;
-	return i;
+	return text_utf8_align(text, i);
 }
 
 fn usz utf8_count(String text)
 {
-	usz count = 0;
-	usz i     = 0;
-	while (i < text.len)
-	{
-		i = next_utf8(text, i);
-		count++;
-	}
-	return count;
+	return text_utf8_count(text);
 }
 
 fn RLVector2 measure_text_size(RLFont font, String text, float size)
@@ -64,7 +50,7 @@ fn usz text_caret_index_at_x(RLFont font, String text, float size, float x)
 	float prev = 0.0f;
 	while (index < text.len)
 	{
-		usz next     = next_utf8(text, index);
+		usz next     = text_utf8_next(text, index);
 		float next_x = measure_text(font, text[0:next], size);
 		if (x < next_x)
 		{

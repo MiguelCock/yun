@@ -207,18 +207,28 @@ Right-click inside the panel works even while unfocused and focuses the panel:
   hover/click/wheel and a scrollbar/count are supported. The current option is
   highlighted; selector clicks no longer cycle one-by-one.
 
-Drag across rendered transcript text to select it; the selected range stays
-highlighted while scrolling (clipped to the body), copies with `Ctrl+C` when the
-prompt has no selection, and is available through the transcript menu's **Copy
-selection** action. A plain click on a collapsed activity summary still toggles
-it instead of selecting. Selection clears on session switch, transcript content
-or layout changes, clicking the prompt, or pressing `Esc` (the first `Esc` clears
-selection while keeping panel focus).
+Drag across rendered transcript text to select it, double-click a word, or
+triple-click a line; the selected range stays highlighted while scrolling
+(clipped to the body), copies with `Ctrl+C` when the prompt has no selection,
+and is available through the transcript menu's **Copy selection** action.
+Start a selection with drag, double-click, triple-click, `Shift+click`, or
+`Ctrl+A`; once text is selected, use `Shift+Left/Right/Up/Down/Home/End` to
+extend it and `Ctrl+C` to copy sanitized plain text. `Up`/`Down` without
+`Shift` collapse a selection to its start/end (or leave it unchanged at the
+first/last line). A plain click on a collapsed activity summary still toggles
+it instead of selecting, and plain transcript clicks do not retain keyboard
+selection focus. Menus, choosers, slash suggestions, selectors, and session
+rename fields receive clicks before transcript selection; clicking chrome, the
+prompt, typing, or pressing `Esc` returns keyboard focus to the prompt.
+Selection clears on session switch, transcript content or layout changes,
+clicking the prompt, or pressing `Esc` (the first `Esc` clears selection while
+keeping panel focus).
 
 Menus and popups are modal while open (click outside or Esc closes them without
 affecting unrelated panel state); closing/hiding the panel clears them. Clipboard
-operations use the system clipboard when a window is available and a bounded
-in-panel fallback for deterministic headless/test behavior.
+operations use the shared input clipboard: the host clipboard is authoritative
+in a real window, deterministic scripts/visual captures use the clipboard mock,
+and windowless tests use the bounded in-memory fallback.
 
 ## Sessions, threads, and selectors
 
@@ -658,7 +668,8 @@ from the repo root with an isolated `HOME` and `XDG_CONFIG_HOME`, a copy of
 on `PATH` (fake `curl`) exercises opening the panel, a model chat reply, a quick
 Fix proposal, apply/undo, Agent mode ACP `configOptions`/available commands,
 slash autocomplete, model/variant choosers, right-click selectors/context menus,
-inline rename, `/new`, delete, and close; it includes a deterministic fake ACP
+transcript select/copy/paste/send, inline rename, `/new`, delete, and close; it
+includes a deterministic fake ACP
 agent (`test/input/ai_panel_fixture/bin/fake-acp`) and snapshots semantic
 `ai_panel` fields (`slash_open`, `chooser_open`, `context_menu_open`,
 `renaming`, `model`, `variant`). `test/input/ai_panel_persist.input` with
@@ -674,7 +685,8 @@ accept/undo. Visual states `ai-ghost` (index 53), `ai-chat-streaming`,
 ghost text, streaming chat, a permission card, multi-file diff preview, slash
 autocomplete, panel context menus, the focus-mode panel inset, the searchable
 model chooser, rich Markdown/ANSI code/diff transcript formatting, and selected
-transcript text (79 total visual states, including #679 interaction states, the update notice,
-`ai-resume-chooser`, and `ai-transcript-selection`). Rich bold spans use the
+transcript text (80 total visual states, including #679 interaction states, the update notice,
+`ai-resume-chooser`, `ai-transcript-selection`, and
+`ai-transcript-selection-light`). Rich bold spans use the
 bundled JetBrains Mono Bold face instead of a drawn offset copy. The
 deterministic fake ACP reply also includes Markdown and SGR output.
