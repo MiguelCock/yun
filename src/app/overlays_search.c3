@@ -121,7 +121,10 @@ macro void @overlay_dispatch_find_bar(s)
 				&jumped,
 				&card.cursor,
 				&card.selection_anchor,
-				&s.project.vim_state
+				&s.project.vim_state,
+				s.canvas.camera,
+				card.rect,
+				s.metrics
 			);
 			if (replaced)
 			{

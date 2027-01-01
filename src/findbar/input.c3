@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::commands;
 import yun::editor;
+import yun::find;
 import yun::input;
 import yun::keymap;
 import yun::text;
@@ -21,6 +22,101 @@ fn Rect FindBar.bar_rect(&self, Rect card_rect, EditorMetrics metrics)
 	};
 }
 
+fn Rect FindBar.query_rect(&self, Rect card_rect, EditorMetrics metrics)
+{
+	Rect bar = self.bar_rect(card_rect, metrics);
+	float x  = bar.x + (float)ui::px(PADDING);
+	float y  = bar.y + (float)ui::px(PADDING) - (float)ui::px(2);
+	float h  = (float)ui::px(ROW_HEIGHT);
+	return { .x = x, .y = y, .width = (float)ui::px(150), .height = h };
+}
+
+fn Rect FindBar.replace_rect(&self, Rect card_rect, EditorMetrics metrics)
+{
+	Rect query = self.query_rect(card_rect, metrics);
+	return {
+		.x = query.x + query.width + (float)ui::px(6),
+		.y = query.y,
+		.width = (float)ui::px(150),
+		.height = query.height,
+	};
+}
+
+fn Rect FindBar.word_rect(&self, Rect card_rect, EditorMetrics metrics)
+{
+	Rect replace = self.replace_rect(card_rect, metrics);
+	return {
+		.x = replace.x + replace.width + (float)ui::px(8),
+		.y = replace.y,
+		.width = (float)ui::px(52),
+		.height = replace.height,
+	};
+}
+
+fn Rect FindBar.case_rect(&self, Rect card_rect, EditorMetrics metrics)
+{
+	Rect word = self.word_rect(card_rect, metrics);
+	return {
+		.x = word.x + word.width + (float)ui::px(4),
+		.y = word.y,
+		.width = (float)ui::px(44),
+		.height = word.height,
+	};
+}
+
+fn void FindBar.update_pointer(&self, Rect card_rect, EditorMetrics metrics, RLCamera2D camera)
+{
+	if (!ui::interaction_pointer_valid()) return;
+	if (ui::interaction_pointer_consumed()) return;
+	bool pressed = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	if (card_rect.width <= 0.0f || card_rect.height <= 0.0f || self.vim_search)
+	{
+		if (pressed)
+		{
+			self.consumed = true;
+			ui::interaction_consume_pointer();
+		}
+		return;
+	}
+	Rect query   = ui::interaction_world_rect_to_screen(self.query_rect(card_rect, metrics), camera);
+	Rect replace = ui::interaction_world_rect_to_screen(self.replace_rect(card_rect, metrics), camera);
+	Rect word    = ui::interaction_world_rect_to_screen(self.word_rect(card_rect, metrics), camera);
+	Rect case_r  = ui::interaction_world_rect_to_screen(self.case_rect(card_rect, metrics), camera);
+	(void)ui::interaction_hover_cursor(self.query_widget(), query, rl::RLMouseCursor.IBEAM, 4);
+	(void)ui::interaction_hover_cursor(self.replace_widget(), replace, rl::RLMouseCursor.IBEAM, 4);
+	(void)ui::interaction_hover_cursor(self.word_widget(), word, rl::RLMouseCursor.POINTING_HAND, 5);
+	(void)ui::interaction_hover_cursor(self.case_widget(), case_r, rl::RLMouseCursor.POINTING_HAND, 5);
+	if (!pressed) return;
+	self.consumed = true;
+	if (ui::interaction_press(self.query_widget(), query))
+	{
+		self.field = find::FindField.QUERY;
+		ui::interaction_consume_pointer();
+		return;
+	}
+	if (ui::interaction_press(self.replace_widget(), replace))
+	{
+		self.field = find::FindField.REPLACE;
+		ui::interaction_consume_pointer();
+		return;
+	}
+	if (ui::interaction_press(self.word_widget(), word))
+	{
+		self.whole_word = !self.whole_word;
+		self.needs_search = true;
+		ui::interaction_consume_pointer();
+		return;
+	}
+	if (ui::interaction_press(self.case_widget(), case_r))
+	{
+		self.case_sensitive = !self.case_sensitive;
+		self.needs_search = true;
+		ui::interaction_consume_pointer();
+		return;
+	}
+	ui::interaction_consume_pointer();
+}
+
 fn int FindBar.update(
 	&self,
 	keymap::Keymap* keymap,
@@ -32,7 +128,10 @@ fn int FindBar.update(
 	bool* out_jumped,
 	usz* cursor = null,
 	usz* selection_anchor = null,
-	vim::State* vim_state = null
+	vim::State* vim_state = null,
+	RLCamera2D camera = { },
+	Rect card_rect = { },
+	EditorMetrics metrics = { }
 )
 {
 	*out_reveal = 0;
@@ -40,6 +139,8 @@ fn int FindBar.update(
 	*out_jumped = false;
 	if (!self.open) return 0;
 	self.consumed = false;
+	ui::interaction_push_layer(self.widget, (int)ui::InteractionLayer.PANEL);
+	defer ui::interaction_pop_layer();
 	if (content_changed) self.needs_search = true;
 
 	bool ctrl  = input::key_down(rl::RLKeyboardKey.LEFT_CONTROL) || input::key_down(rl::RLKeyboardKey.RIGHT_CONTROL);
@@ -134,6 +235,7 @@ fn int FindBar.update(
 		}
 	}
 
+	self.update_pointer(card_rect, metrics, camera);
 	if (self.needs_search) self.research(table);
 	if (*out_reveal == 0 && self.total > 0) *out_reveal = self.current_start();
 	return 1;

@@ -38,6 +38,8 @@ struct Problems
 	bool consumed;
 	ui::HoldRepeat hold;
 	ui::Motion motion;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
 }
 
 fn void Problems.init(&self, Allocator allocator)
@@ -50,6 +52,8 @@ fn void Problems.init(&self, Allocator allocator)
 	self.scroll = 0;
 	self.consumed = false;
 	self.hold = ui::hold_repeat();
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, PROBLEMS_PANEL_WIDGET);
+	self.focus_capture = 0;
 }
 
 fn void Problems.free_contents(&self)
@@ -109,10 +113,32 @@ fn void Problems.show(&self)
 	self.scroll = 0;
 	self.hold.stop();
 	self.open = true;
+	self.release_focus();
+	if (self.focus_capture == 0)
+	{
+		self.focus_capture = ui::interaction_focus_capture_overlay();
+	}
+}
+
+fn void Problems.release_focus(&self)
+{
+	if (self.focus_capture == 0) return;
+	ui::InteractionScope top = ui::interaction_focus_scope();
+	if (top == 0)
+	{
+		self.focus_capture = 0;
+		return;
+	}
+	if (top == self.focus_capture)
+	{
+		ui::interaction_focus_release(self.focus_capture);
+		self.focus_capture = 0;
+	}
 }
 
 fn void Problems.destroy(&self)
 {
+	if (self.open || self.focus_capture != 0) self.close();
 	self.free_contents();
 	self.entries.free();
 	self.rows.free();
@@ -122,6 +148,7 @@ fn void Problems.close(&self)
 {
 	self.open = false;
 	self.hold.stop();
+	self.release_focus();
 }
 
 fn int Problems.first_selectable(&self)

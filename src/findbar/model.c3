@@ -4,10 +4,15 @@ import std::collections::list;
 import yun::find;
 import yun::ui;
 
-const int FIELD_MAX  = 64;
-const int BAR_HEIGHT = 34;
-const int ROW_HEIGHT = 24;
-const int PADDING    = 6;
+const int FIELD_MAX               = 64;
+const int BAR_HEIGHT              = 34;
+const int ROW_HEIGHT              = 24;
+const int PADDING                 = 6;
+const uint FINDBAR_PANEL_WIDGET   = 14000;
+const uint FINDBAR_QUERY_WIDGET   = 14100;
+const uint FINDBAR_REPLACE_WIDGET = 14101;
+const uint FINDBAR_WORD_WIDGET    = 14200;
+const uint FINDBAR_CASE_WIDGET    = 14201;
 
 struct FindBar
 {
@@ -32,6 +37,48 @@ struct FindBar
 	char[FIELD_MAX + 1] saved_query;
 	int saved_query_len;
 	bool saved_backward;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
+}
+
+fn ui::WidgetId FindBar.query_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, FINDBAR_QUERY_WIDGET);
+}
+
+fn ui::WidgetId FindBar.replace_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, FINDBAR_REPLACE_WIDGET);
+}
+
+fn ui::WidgetId FindBar.word_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, FINDBAR_WORD_WIDGET);
+}
+
+fn ui::WidgetId FindBar.case_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, FINDBAR_CASE_WIDGET);
+}
+
+fn void FindBar.release_focus(&self)
+{
+	if (self.focus_capture == 0) return;
+	ui::InteractionScope top = ui::interaction_focus_scope();
+	if (top == 0)
+	{
+		self.focus_capture = 0;
+		return;
+	}
+	if (top == self.focus_capture)
+	{
+		ui::interaction_focus_release(self.focus_capture);
+		self.focus_capture = 0;
+	}
 }
 
 fn void FindBar.init(&self, Allocator allocator)
@@ -57,11 +104,23 @@ fn void FindBar.init(&self, Allocator allocator)
 	self.saved_query_len = 0;
 	self.saved_query[0] = 0;
 	self.saved_backward = false;
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, FINDBAR_PANEL_WIDGET);
+	self.focus_capture = 0;
 }
 
 fn void FindBar.destroy(&self)
 {
+	if (self.open || self.focus_capture != 0) self.close();
 	self.starts.free();
+}
+
+fn void FindBar.capture_focus(&self)
+{
+	self.release_focus();
+	if (self.focus_capture == 0)
+	{
+		self.focus_capture = ui::interaction_focus_capture_overlay();
+	}
 }
 
 fn void FindBar.open_for(&self, find::FindField field)
@@ -71,6 +130,7 @@ fn void FindBar.open_for(&self, find::FindField field)
 	self.needs_search = true;
 	self.backward = false;
 	self.vim_search = false;
+	self.capture_focus();
 }
 
 fn void FindBar.open_for_direction(&self, find::FindField field, bool backward)
@@ -83,6 +143,7 @@ fn void FindBar.open_for_direction(&self, find::FindField field, bool backward)
 	self.needs_search = true;
 	self.backward = backward;
 	self.vim_search = true;
+	self.capture_focus();
 }
 
 fn void FindBar.cancel_vim_search(&self)
@@ -100,6 +161,7 @@ fn void FindBar.close(&self)
 	self.starts.clear();
 	self.total = 0;
 	self.current = 0;
+	self.release_focus();
 }
 
 fn String FindBar.query_view(&self)

@@ -1,0 +1,258 @@
+module yun::search @test;
+
+import raylib6::rl;
+import std::math::geometry;
+import yun::config;
+import yun::input;
+import yun::keymap;
+import yun::test_support;
+import yun::ui;
+
+macro bool search_consumed_in_layer(layer, order)
+{
+	ui::interaction_push_layer(ui::interaction_widget_id((uint)layer, 99000), order);
+	bool result = ui::interaction_pointer_consumed();
+	ui::interaction_pop_layer();
+	return result;
+}
+
+macro ui::InteractionInput search_press_at(x, y, now)
+{
+	ui::InteractionInput input = ui::interaction_input({ x, y }, now);
+	input.set_button(rl::RLMouseButton.LEFT, true, true, false);
+	return input;
+}
+
+macro void search_add_group(s, path, first_line, count)
+{
+	SearchGroup group;
+	group.path = path.copy((*s).allocator);
+	group.matches.init((*s).allocator);
+	for (int i = 0; i < count; i++)
+	{
+		group.matches.push({ .line = (usz)(first_line + i), .column = 0, .preview = "" });
+	}
+	(*s).groups.push(group);
+	(*s).total_matches += (usz)count;
+}
+
+fn void test_search_layers_focus_outside_click_and_parked_pointer()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		ui::WidgetId prior = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 77);
+		ui::interaction_focus_set(prior);
+		Search s;
+		s.init(mem);
+		defer s.destroy();
+		s.show();
+		assert(s.open);
+		assert(s.focus_capture != 0);
+		assert(ui::interaction_focused() == 0);
+		Rect panel = s.panel_rect();
+		assert(panel.width > 0.0f && panel.height > 0.0f);
+
+		ui::interaction_begin_frame_parked(1.0);
+		s.update(&km, null, 1.0);
+		assert(s.open);
+		assert(!s.consumed);
+		assert(ui::interaction_hovered() == 0);
+		assert(!ui::interaction_pointer_consumed());
+
+		RLVector2 outside = { panel.x + panel.width + 12.0f, panel.y + panel.height * 0.5f };
+		ui::interaction_begin_frame(search_press_at(outside[0], outside[1], 2.0));
+		s.update(&km, null, 2.0);
+		assert(s.open);
+		assert(s.consumed);
+		assert(ui::interaction_pointer_consumed());
+		assert(search_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!search_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
+
+		ui::interaction_begin_frame(search_press_at(outside[0], outside[1], 3.0));
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 501),
+			(int)ui::InteractionLayer.POPUP
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
+		s.update(&km, null, 3.0);
+		assert(s.open);
+		assert(!s.consumed);
+		assert(search_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!search_consumed_in_layer(ui::InteractionLayer.TOOLTIP, (int)ui::InteractionLayer.TOOLTIP));
+
+		ui::interaction_focus_set(ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 77));
+		ui::WidgetId extra = ui::interaction_focus_capture_overlay();
+		assert(extra != 0);
+		s.close();
+		assert(!s.open);
+		assert(s.focus_capture != 0);
+		assert(ui::interaction_focus_scope() == extra);
+		ui::interaction_focus_release(extra);
+		s.close();
+		assert(s.focus_capture == 0);
+		assert(ui::interaction_focused() == prior);
+
+		ui::interaction_focus_set(prior);
+		Search q;
+		q.init(mem);
+		q.show();
+		assert(q.focus_capture != 0);
+		assert(ui::interaction_focused() == 0);
+		q.destroy();
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
+	};
+}
+
+fn void test_search_scrolled_clipped_rows_hover_wheel_and_fields()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		defer input::virtual_activate(false);
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+
+		Search s;
+		s.init(mem);
+		defer s.destroy();
+		s.show_replace();
+		search_add_group(&s, "a.c3", 1, 2);
+		search_add_group(&s, "b.c3", 20, 8);
+		Rect list = s.list_bounds();
+		assert(list.width > 0.0f && list.height > 100.0f);
+		float row_h    = 20.0f * ui::scale();
+		float header_h = 22.0f * ui::scale();
+		RLVector2 row0 = { list.x + 12.0f, list.y + header_h + row_h * 0.5f };
+		assert(s.row_at_mouse(row0) == 0);
+		Rect hit_rect;
+		assert(s.row_at_point(row0, &hit_rect) == 0);
+		assert(hit_rect.width > 0.0f && hit_rect.height > 0.0f);
+
+		ui::reset_cursor();
+		ui::interaction_begin_frame(ui::interaction_input(row0, 1.0));
+		s.update(&km, null, 1.0);
+		assert(ui::interaction_is_hovered(s.row_widget(0)));
+		assert(!s.consumed);
+		assert(!ui::interaction_pointer_consumed());
+		assert(ui::cursor_requested() == rl::RLMouseCursor.POINTING_HAND);
+
+		ui::interaction_begin_frame(search_press_at(row0[0], row0[1], 2.0));
+		SearchTarget target = s.update(&km, null, 2.0);
+		assert(target.valid && target.line == 1);
+		assert(s.selected == 0);
+		assert(s.consumed);
+		assert(ui::interaction_is_hovered(s.row_widget(0)));
+		assert(ui::interaction_pointer_consumed());
+		assert(search_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+
+		RLVector2 header_point = { list.x + 12.0f, list.y + header_h * 0.5f };
+		ui::interaction_begin_frame(search_press_at(header_point[0], header_point[1], 3.0));
+		target = s.update(&km, null, 3.0);
+		assert(!target.valid);
+		assert(s.selected == 0);
+		assert(s.open);
+		assert(s.consumed);
+
+		s.scroll = 3;
+		RLVector2 scrolled_row = { list.x + 12.0f, list.y + header_h + row_h * 0.5f };
+		ui::interaction_begin_frame(search_press_at(scrolled_row[0], scrolled_row[1], 4.0));
+		target = s.update(&km, null, 4.0);
+		assert(target.valid && target.line == 20);
+		assert(s.selected == 2);
+
+		s.scroll = 0;
+		s.selected = 0;
+		ui::interaction_begin_frame(ui::interaction_input(row0, 5.0));
+		ui::interaction_push_clip({ .x = list.x, .y = list.y, .width = 4.0f, .height = list.height });
+		assert(s.row_at_mouse(row0) == -1);
+		ui::interaction_pop_clip();
+		assert(s.row_at_mouse(row0) == 0);
+
+		ui::interaction_begin_frame(search_press_at(row0[0], row0[1], 6.0));
+		ui::interaction_push_clip({ .x = list.x, .y = list.y, .width = 4.0f, .height = list.height });
+		target = s.update(&km, null, 6.0);
+		assert(!target.valid);
+		assert(s.selected == 0);
+		assert(s.consumed);
+		ui::interaction_pop_clip();
+
+		s.scroll = 0;
+		s.selected = 0;
+		ui::InteractionInput wheel_click = search_press_at(row0[0], row0[1], 7.0);
+		wheel_click.wheel_y = -1.0f;
+		ui::interaction_begin_frame(wheel_click);
+		ui::reset_cursor();
+		target = s.update(&km, null, 7.0);
+		assert(s.scroll == 3);
+		assert(s.selected == 2);
+		assert(target.valid && target.line == 20);
+		assert(ui::interaction_is_hovered(s.row_widget(2)));
+		assert(ui::cursor_requested() == rl::RLMouseCursor.POINTING_HAND);
+		assert(s.consumed);
+		assert(ui::interaction_pointer_consumed());
+
+		s.clear_results();
+		ui::interaction_begin_frame(search_press_at(row0[0], row0[1], 8.0));
+		target = s.update(&km, null, 8.0);
+		assert(!target.valid);
+		assert(s.open);
+		assert(s.consumed);
+
+		Rect query   = s.query_rect();
+		Rect replace = s.replace_rect();
+		Rect case_rect;
+		Rect word_rect;
+		s.chip_rects(&case_rect, &word_rect);
+		assert(query.width > 0.0f && replace.width > 0.0f);
+		RLVector2 replace_point = { replace.x + 8.0f, replace.y + replace.height * 0.5f };
+		ui::interaction_begin_frame(search_press_at(replace_point[0], replace_point[1], 9.0));
+		s.update(&km, null, 9.0);
+		assert(s.field == 1);
+		assert(s.consumed);
+		RLVector2 case_point = { case_rect.x + case_rect.width * 0.5f, case_rect.y + case_rect.height * 0.5f };
+		ui::interaction_begin_frame(search_press_at(case_point[0], case_point[1], 10.0));
+		s.update(&km, null, 10.0);
+		assert(s.case_sensitive);
+		assert(s.restart_pending);
+		RLVector2 word_point = { word_rect.x + word_rect.width * 0.5f, word_rect.y + word_rect.height * 0.5f };
+		ui::interaction_begin_frame(search_press_at(word_point[0], word_point[1], 11.0));
+		s.update(&km, null, 11.0);
+		assert(s.whole_word);
+		assert(s.consumed);
+
+		Rect query2           = s.query_rect();
+		RLVector2 query_point = { query2.x + 8.0f, query2.y + query2.height * 0.5f };
+		ui::interaction_begin_frame(search_press_at(query_point[0], query_point[1], 12.0));
+		s.update(&km, null, 12.0);
+		assert(s.field == 0);
+		test_support::input_type_text("abc");
+		ui::interaction_begin_frame_parked(13.0);
+		s.update(&km, null, 13.0);
+		assert(s.query_view().compare_to("abc") == 0);
+		assert(s.field == 0);
+	};
+}

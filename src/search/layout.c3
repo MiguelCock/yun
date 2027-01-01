@@ -5,6 +5,44 @@ import std::math::geometry;
 import yun::topbar;
 import yun::ui;
 
+const uint SEARCH_PANEL_WIDGET    = 11000;
+const uint SEARCH_QUERY_WIDGET    = 11100;
+const uint SEARCH_REPLACE_WIDGET  = 11101;
+const uint SEARCH_CASE_WIDGET     = 11200;
+const uint SEARCH_WORD_WIDGET     = 11201;
+const uint SEARCH_ROW_WIDGET_BASE = 21000;
+
+fn ui::WidgetId Search.query_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, SEARCH_QUERY_WIDGET);
+}
+
+fn ui::WidgetId Search.replace_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, SEARCH_REPLACE_WIDGET);
+}
+
+fn ui::WidgetId Search.case_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, SEARCH_CASE_WIDGET);
+}
+
+fn ui::WidgetId Search.word_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, SEARCH_WORD_WIDGET);
+}
+
+fn ui::WidgetId Search.row_widget(&self, int index)
+{
+	(void)self;
+	if (index < 0) return 0;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, SEARCH_ROW_WIDGET_BASE + (uint)index);
+}
+
 fn float Search.list_y(&self)
 {
 	float s    = ui::scale();
@@ -39,36 +77,15 @@ fn void Search.ensure_visible(&self)
 	if (self.scroll < 0) self.scroll = 0;
 }
 
-fn int Search.row_at_mouse(&self, RLVector2 mouse)
-{
-	float s      = ui::scale();
-	Rect panel   = self.panel_rect();
-	float list_y = self.list_y();
-	if (mouse[1] < list_y) return -1;
-	float row_h    = 20.0f * s;
-	float header_h = 22.0f * s;
-	float y        = list_y;
-	int flat       = 0;
-	for (sz g = 0; g < self.groups.len(); g++)
-	{
-		y += header_h;
-		for (sz m = 0; m < self.groups[g].matches.len(); m++)
-		{
-			if (mouse[1] >= y && mouse[1] < y + row_h) return flat;
-			y += row_h;
-			flat++;
-		}
-	}
-	return -1;
-}
-
 fn Rect Search.panel_rect(&self)
 {
 	float s      = ui::scale();
-	Rect content = topbar::content_rect();
 	float width  = 780.0f * s;
-	if (width > content.width - 24.0f) width = content.width - 24.0f;
 	float height = 460.0f * s;
+	Rect content = topbar::content_rect();
+	if (content.width <= 0.0f) content.width = width + 24.0f;
+	if (content.height <= 0.0f) content.height = height + TOP_MARGIN + 24.0f;
+	if (width > content.width - 24.0f) width = content.width - 24.0f;
 	if (height > content.height - TOP_MARGIN - 24.0f) height = content.height - TOP_MARGIN - 24.0f;
 	if (height < 120.0f) height = 120.0f;
 	return {
@@ -77,6 +94,80 @@ fn Rect Search.panel_rect(&self)
 		.width = width,
 		.height = height
 	};
+}
+
+fn Rect Search.list_bounds(&self)
+{
+	Rect panel   = self.panel_rect();
+	float pad    = 10.0f * ui::scale();
+	float list_y = self.list_y();
+	float height = panel.y + panel.height - list_y - pad;
+	if (height < 0.0f) height = 0.0f;
+	return {
+		.x = panel.x + 2.0f,
+		.y = list_y,
+		.width = panel.width - 4.0f,
+		.height = height,
+	};
+}
+
+fn int Search.row_at_mouse(&self, RLVector2 mouse)
+{
+	Rect unused;
+	return self.row_at_point(mouse, &unused);
+}
+
+fn int Search.row_at_point(&self, RLVector2 point, Rect* out_rect)
+{
+	*out_rect = { };
+	if (!ui::interaction_point_in_clip(point)) return -1;
+	Rect bounds = self.list_bounds();
+	if (!ui::interaction_point_in_rect(bounds, point)) return -1;
+	float s        = ui::scale();
+	float row_h    = 20.0f * s;
+	float header_h = 22.0f * s;
+	float y        = bounds.y;
+	float bottom   = bounds.y + bounds.height;
+	int ordinal    = 0;
+	int flat       = 0;
+	for (sz g = 0; g < self.groups.len(); g++)
+	{
+		if (ordinal >= self.scroll)
+		{
+			y += header_h;
+			if (y > bottom) return -1;
+		}
+		ordinal++;
+		for (sz m = 0; m < self.groups[g].matches.len(); m++)
+		{
+			if (ordinal >= self.scroll)
+			{
+				if (point[1] >= y && point[1] < y + row_h)
+				{
+					*out_rect = { .x = bounds.x, .y = y, .width = bounds.width, .height = row_h };
+					return flat;
+				}
+				y += row_h;
+				if (y > bottom) return -1;
+			}
+			ordinal++;
+			flat++;
+		}
+	}
+	return -1;
+}
+
+fn int Search.entry_count(&self)
+{
+	int count = (int)self.groups.len();
+	for (sz g = 0; g < self.groups.len(); g++) count += (int)self.groups[g].matches.len();
+	return count;
+}
+
+fn int Search.max_scroll(&self)
+{
+	int count = self.entry_count();
+	return count > 0 ? count - 1 : 0;
 }
 
 fn void Search.chip_rects(&self, Rect* case_rect, Rect* word_rect)

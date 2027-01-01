@@ -1,9 +1,11 @@
 # UI interaction architecture
 
 Status: first slice of #675 implemented, followed by the #689 settings panel
-and skin image picker migration. The shared interaction core, deterministic
-pointer/focus state, and initial Menu, Palette, project canvas drag/selection,
-canvas camera pan, settings panel, and image-picker migrations are in the tree.
+and skin image picker migration and the #699 search, symbols, problems, and
+find bar migration. The shared interaction core, deterministic pointer/focus
+state, and initial Menu, Palette, project canvas drag/selection, canvas camera
+pan, settings panel, image-picker, search, symbols, problems, and find-bar
+migrations are in the tree.
 New interaction code uses `std::math` (`Vec2`, `Rect`, geometry helpers, and
 scalar math) instead of duplicating geometry/math types; the planned #626/#627
 platform boundary reuses `std::gfx` for window/input/surface ownership rather
@@ -167,15 +169,15 @@ The shared core lives in `src/ui/`:
 | Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press consumption for card/folder interactions, stable canvas widget IDs, and capture ownership for card drag, folder drag, resize, and editor text-selection drag. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
 | Canvas camera pan/zoom (`src/canvas/camera.c3`) | Uses interaction pointer/delta/wheel/button queries, honors pointer consumption (so a handled card click cannot also start a canvas pan), and captures camera drags until release/cancel. |
 | Settings panel and skin image picker (`src/settings_panel/*.c3`, `src/image_picker/*.c3`) | Settings pushes an explicit `PANEL` layer with stable widget IDs for pages, scope buttons, key filters, search field, and rows (key-chip presses reuse the command row ID and chip rect); pointer hover/press and draw-time hover/pressed states come from the interaction core, and row hits use the shared `list_bounds` clip with scrolled geometry. The theme/setting dropdown pushes `POPUP` and the skin image picker pushes `OVERLAY`; both push list clips for clipped row hits, ignore pointer input already consumed by a higher layer, consume presses inside/outside so lower layers cannot reuse them, and close on outside click without closing the settings panel. Opening the panel, dropdown, or picker captures nested focus scopes and close/destroy tears them down in stack order (LIFO, including reverse-order nested captures) while restoring focus; focus capture also cancels lower-layer pointer captures and press origins (the panel currently has no slider drag interaction). Keyboard shortcuts, keymap capture, query/text editing, and skin drop handling remain in their existing paths. |
+| Search, symbols, problems, and find bar (`src/search/*.c3`, `src/symbols/*.c3`, `src/problems/*.c3`, `src/findbar/*.c3`) | Search, symbols, and problems push explicit `OVERLAY` layers with stable widget IDs for fields/chips/rows. Result rows are hit-tested through shared list clips and scrolled geometry (including wheel scrolling), hover/press/outside-click/wheel events route through interaction pointer APIs, presses are consumed so lower layers cannot reuse them, and show/close/destroy capture and release focus scopes while rejected releases keep their handle for LIFO teardown. Find bar pushes a `PANEL` layer, captures focus on open, maps card-space query/replacement fields and Case/Word chips to screen-space interaction widgets, consumes outside presses, and restores focus on close/destroy. Draw-time hover/pressed states come from the interaction core; keyboard shortcuts, query editing, find/replace navigation, Vim search, and text input paths are unchanged. |
 | Deterministic visual capture | `@frame_prepare` starts parked interaction frames for `--visual-suite` and `--ui-matrix`; physical pointer events cannot affect migrated surfaces. |
 
 Remaining direct raylib/input hit tests live in the other panels/overlays
-(problems, search, symbols, connections, git, console, topbar, AI panel,
-prompt, browser, other menus' call sites through `Menu` are covered), plus
-editor/model internals. They continue to work through existing
-keymaps/input wrappers and should be migrated in follow-up slices using the same
-rules; new shared UI code must not add new direct raylib hit tests or focus
-flags.
+(connections, git, console, topbar, AI panel, prompt, browser, other menus'
+call sites through `Menu` are covered), plus editor/model internals. They
+continue to work through existing keymaps/input wrappers and should be migrated
+in follow-up slices using the same rules; new shared UI code must not add new
+direct raylib hit tests or focus flags.
 
 ## Rules for new UI code
 
@@ -219,7 +221,14 @@ flags.
   `test/project_test_selection_pointer.c3` verifies canvas
   click-through prevention and card drag capture lifecycle, and
   `test/project_test_editor_input.c3` drives editor pointer selection through
-  an interaction frame.
+  an interaction frame. `test/search_interaction_test.c3`,
+  `test/symbols_interaction_test.c3`, and `test/problems_interaction_test.c3`
+  cover overlay layers, click-through prevention, hover/press/outside-click
+  routing, clipped/scrolled row hits, wheel-plus-click same-frame routing,
+  empty/error result states, focus capture/restoration, and text-input field
+  preservation; `test/findbar_interaction_test.c3` covers panel-layer
+  field/chip clicks, outside-click consumption, focus restoration, and text
+  input preservation.
 - Existing input scripts and visual-suite captures remain the integration
   gate. In particular `test/input/basic.input`, `multi_select.input`, visual
   states `menu-image`/`palette-image`, and the 72-state visual suite should be
@@ -232,8 +241,8 @@ flags.
 ## Follow-up migration map
 
 1. Migrate the remaining overlays/panels to interaction pointer/layer/clip/press
-   ownership in small vertical slices (problems/search/symbols,
-   connections, git views, console/terminal, topbar, AI panel, prompt/browser).
+   ownership in small vertical slices (connections, git views,
+   console/terminal, topbar, AI panel, prompt/browser).
 2. Replace per-panel focus flags/double-click timers with shared focus scopes
    and click counting where behavior is equivalent; keep editor text selection
    and Vim input semantics in the editor.
