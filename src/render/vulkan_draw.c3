@@ -106,12 +106,20 @@ fn bool render_vulkan_record_frame(
 		}
 		if (command.kind == RenderDrawCommandKind.TRANSFORM_PUSH)
 		{
-			(void)render_transform_stack_push(&transform_stack, command.transform);
+			if (!render_transform_stack_push(&transform_stack, command.transform))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan draw-list transform is invalid");
+				return false;
+			}
 			continue;
 		}
 		if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
 		{
-			(void)render_transform_stack_pop(&transform_stack);
+			if (!render_transform_stack_pop(&transform_stack))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "Vulkan draw-list transforms are unbalanced");
+				return false;
+			}
 			continue;
 		}
 		Rect current_clip = render_clip_stack_depth(&clip_stack) == 0

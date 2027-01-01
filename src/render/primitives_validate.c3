@@ -1,5 +1,46 @@
 module yun::render;
 
+import std::collections::list;
+
+fn bool render_validate_transform_commands(List{RenderDrawCommand}* commands, RenderError* error)
+{
+	if (commands == null) return true;
+	int depth = 0;
+	for (sz i = 0; i < commands.len(); i++)
+	{
+		RenderDrawCommand command = commands.get(i);
+		if (command.kind == RenderDrawCommandKind.TRANSFORM_PUSH)
+		{
+			if (!render_transform_is_finite(command.transform))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has a non-finite transform");
+				return false;
+			}
+			if (depth >= RENDER_MAX_TRANSFORMS)
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list transform stack overflow");
+				return false;
+			}
+			depth++;
+		}
+		else if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
+		{
+			if (depth <= 0)
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced transforms");
+				return false;
+			}
+			depth--;
+		}
+	}
+	if (depth != 0)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced transforms");
+		return false;
+	}
+	return true;
+}
+
 fn bool render_validate_draw_list_commands(RenderDrawList* list, RenderError* error)
 {
 	if (render_clip_stack_depth(&list.clip_stack) != 0)
@@ -12,6 +53,7 @@ fn bool render_validate_draw_list_commands(RenderDrawList* list, RenderError* er
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced transforms");
 		return false;
 	}
+	if (!render_validate_transform_commands(&list.commands, error)) return false;
 	int transform_depth = 0;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
@@ -24,11 +66,6 @@ fn bool render_validate_draw_list_commands(RenderDrawList* list, RenderError* er
 		if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
 		{
 			transform_depth--;
-			if (transform_depth < 0)
-			{
-				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced transforms");
-				return false;
-			}
 			continue;
 		}
 		if (command.kind == RenderDrawCommandKind.QUADS)
@@ -83,11 +120,6 @@ fn bool render_validate_draw_list_commands(RenderDrawList* list, RenderError* er
 				return false;
 			}
 		}
-	}
-	if (transform_depth != 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "draw list has unbalanced transforms");
-		return false;
 	}
 	return true;
 }

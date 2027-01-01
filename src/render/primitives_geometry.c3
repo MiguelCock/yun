@@ -213,8 +213,8 @@ fn void render_geometry_line(
 	Vec2 strip1 = { start[0] + radius[0], start[1] + radius[1] };
 	Vec2 strip2 = { end[0] - radius[0], end[1] - radius[1] };
 	Vec2 strip3 = { end[0] + radius[0], end[1] + radius[1] };
-	render_geometry_triangle(geometry, transforms, strip0, strip1, strip2, color);
-	render_geometry_triangle(geometry, transforms, strip1, strip2, strip3, color);
+	render_geometry_triangle(geometry, transforms, strip2, strip0, strip1, color);
+	render_geometry_triangle(geometry, transforms, strip3, strip2, strip1, color);
 }
 
 fn void render_geometry_line_pair(
@@ -250,6 +250,7 @@ fn RenderPrimitiveTopology render_primitive_tessellate(
 			geometry.topology = RenderPrimitiveTopology.TRIANGLES;
 			render_geometry_rounded_rect(geometry, transforms, command.rect, command.radius, command.segments, color);
 		case RenderDrawCommandKind.RECT_LINES:
+			geometry.topology = RenderPrimitiveTopology.TRIANGLES;
 			render_geometry_rounded_rect_lines(
 				geometry,
 				transforms,

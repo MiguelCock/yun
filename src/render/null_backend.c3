@@ -105,6 +105,7 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 {
 	RenderNullState* state = (RenderNullState*)ctx;
 	render_error_clear(error);
+	if (!render_validate_transform_commands(&list.commands, error)) return false;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
@@ -218,12 +219,24 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 		}
 		else if (command.kind == RenderDrawCommandKind.TRANSFORM_PUSH)
 		{
-			(void)render_transform_stack_push(&state.transform_stack, command.transform);
+			if (!render_transform_stack_push(&state.transform_stack, command.transform))
+			{
+				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "null-test draw-list transform is invalid");
+				return false;
+			}
 			state.transform_commands++;
 		}
 		else if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
 		{
-			(void)render_transform_stack_pop(&state.transform_stack);
+			if (!render_transform_stack_pop(&state.transform_stack))
+			{
+				render_error_set(
+					error,
+					RenderErrorKind.INVALID_ARGUMENT,
+					"null-test draw-list transforms are unbalanced"
+				);
+				return false;
+			}
 			state.transform_commands++;
 		}
 		else if (command.kind == RenderDrawCommandKind.TEXT)

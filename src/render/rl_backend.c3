@@ -3,8 +3,6 @@ module yun::render;
 import raylib6::rl;
 import std::math;
 
-const int RENDER_COMPAT_ROUNDED_SEGMENTS = 4;
-
 struct RenderRlState
 {
 	RenderClipStack clip_stack;
@@ -111,8 +109,7 @@ fn void render_rl_draw_rounded_rect(Rect rect, float radius, int segments, Rende
 		rl::draw_rectangle_rec(rect, color);
 		return;
 	}
-	int seg = segments >= 4 ? segments : RENDER_COMPAT_ROUNDED_SEGMENTS;
-	rl::draw_rectangle_rounded(rect, roundness, seg, color);
+	rl::draw_rectangle_rounded(rect, roundness, segments, color);
 }
 
 fn void render_rl_draw_rect_lines(Rect rect, float radius, float thickness, int segments, RenderColor color)
@@ -124,8 +121,7 @@ fn void render_rl_draw_rect_lines(Rect rect, float radius, float thickness, int 
 		rl::draw_rectangle_lines_ex(rect, thickness, color);
 		return;
 	}
-	int seg = segments >= 4 ? segments : RENDER_COMPAT_ROUNDED_SEGMENTS;
-	rl::draw_rectangle_rounded_lines_ex(rect, roundness, seg, thickness, color);
+	rl::draw_rectangle_rounded_lines_ex(rect, roundness, segments, thickness, color);
 }
 
 fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
@@ -134,6 +130,7 @@ fn bool render_rl_begin_frame(void* ctx, RenderColor clear, RenderError* error)
 	render_error_clear(error);
 	render_clip_stack_reset(&state.clip_stack);
 	render_transform_stack_reset(&state.transform_stack);
+	if (rl::is_window_ready()) rl::gl_disable_backface_culling();
 	state.target_width = rl::is_window_ready() ? rl::get_screen_width() : 0;
 	state.target_height = rl::is_window_ready() ? rl::get_screen_height() : 0;
 	state.in_frame = true;
@@ -253,9 +250,14 @@ fn bool render_rl_end_frame(void* ctx, RenderError* error)
 	render_rl_release_transforms(state);
 	if (render_clip_stack_depth(&state.clip_stack) > 0) rl::end_scissor_mode();
 	render_clip_stack_reset(&state.clip_stack);
+	render_rl_finish_target_frame(state);
+	if (rl::is_window_ready())
+	{
+		rl::gl_draw_render_batch_active();
+		rl::gl_enable_backface_culling();
+	}
 	state.resources.material_draws += state.pending_material_draws;
 	state.pending_material_draws = 0;
-	render_rl_finish_target_frame(state);
 	state.in_frame = false;
 	return true;
 }

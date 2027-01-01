@@ -292,4 +292,52 @@ fn void render_smoke_window_primitives(RenderDrawList* list, int width, int heig
 		{ (float)width * 0.84f, (float)height * 0.60f },
 		{ (char)160, (char)80, (char)255, (char)255 }
 	);
+	render_draw_list_hairline(
+		list,
+		{ (float)width * 0.76f, (float)height * 0.54f },
+		{ (float)width * 0.94f, (float)height * 0.54f },
+		{ (char)255, (char)0, (char)255, (char)255 }
+	);
+	render_draw_list_circle_lines(
+		list,
+		{ (float)width * 0.14f, (float)height * 0.5f },
+		r,
+		{ (char)0, (char)255, (char)255, (char)255 }
+	);
+}
+
+fn bool render_smoke_window_line_primitives_check(char[] pixels, int width, int height)
+{
+	if (width < 64 || height < 48) return true;
+	float r    = math::max(2.0f, (float)math::min(width, height) * 0.04f);
+	int hair_y = (int)((float)height * 0.54f);
+	int x0     = (int)((float)width * 0.75f);
+	int x1     = (int)((float)width * 0.95f);
+	int magenta = render_smoke_primitive_count_color(
+		pixels,
+		width,
+		height,
+		x0,
+		hair_y - 2,
+		x1,
+		hair_y + 3,
+		{ (char)255, (char)0, (char)255, (char)255 },
+		60
+	);
+	if (magenta < 2) return false;
+	int cx     = (int)((float)width * 0.14f);
+	int cy     = (int)((float)height * 0.5f);
+	int radius = (int)r + 3;
+	int cyan = render_smoke_primitive_count_color(
+		pixels,
+		width,
+		height,
+		cx - radius,
+		cy - radius,
+		cx + radius + 1,
+		cy + radius + 1,
+		{ (char)0, (char)255, (char)255, (char)255 },
+		60
+	);
+	return cyan >= 2;
 }

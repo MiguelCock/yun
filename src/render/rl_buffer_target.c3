@@ -268,6 +268,7 @@ fn bool render_rl_begin_frame_target(void* ctx, RenderTarget target, RenderColor
 	state.in_texture_mode = true;
 	state.pending_material_draws = 0;
 	rl::begin_texture_mode(state.resources.targets[index].target);
+	if (rl::is_window_ready()) rl::gl_disable_backface_culling();
 	rl::clear_background(clear);
 	state.resources.targets[index].frames++;
 	return true;

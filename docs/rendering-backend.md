@@ -443,6 +443,7 @@ const uint RENDER_CAPABILITY_PRESENTATION      = 1 << 7;
 const uint RENDER_CAPABILITY_BUFFERS           = 1 << 8;
 const uint RENDER_CAPABILITY_SAMPLERS          = 1 << 9;
 const uint RENDER_CAPABILITY_MATERIALS         = 1 << 10;
+const uint RENDER_CAPABILITY_PRIMITIVES        = 1 << 11;
 
 struct RenderCapabilities
 {
@@ -1038,7 +1039,7 @@ raylib/OpenGL compatibility adapter, and Vulkan without changing production
 draw paths or visual goldens (#714 adds no golden changes; #624's 86-state
 top-bar baseline remains active):
 
-- **Production inventory (refreshed on the #714 branch over 656cfc47):** 362
+- **Production inventory (refreshed on the #714 branch over 656cfc47):** 364
   `rl::draw_*`/`rl::gl_*` call sites across 25 symbols outside `src/render/`:
   `draw_rectangle_rec` 155, `draw_line_ex` 79, `draw_circle_v` 24,
   `draw_rectangle_lines_ex` 19, `draw_text_ex` 14, `gl_vertex2f` 8,
@@ -1075,10 +1076,15 @@ top-bar baseline remains active):
   adapter converts to raylib degrees. `TRIANGLE` follows raylib
   `DrawTriangle` winding/culling: vertices must be counter-clockwise in GL/NDC
   order (negative signed screen area), and back-facing triangles are skipped
-  by CPU tessellation while OpenGL/raylib naturally culls them. Segment
+  by CPU tessellation; the Vulkan adapter consumes the same tessellation, and
+  the OpenGL adapter disables raylib backface culling for its submission and
+  performs the same transformed-winding check before `draw_triangle`, so
+  mirrored transforms render consistently across CPU/Vulkan/OpenGL. Segment
   counts are capped at `RENDER_MAX_CURVE_SEGMENTS` (1024); `segments <= 0`
   selects raylib's adaptive computation for curves/rounded rects, while
-  rounded-rect builders default missing segments to 4.
+  rounded-rect builders default missing segments to 4. All curve/rounded fill
+  and thick-line triangles use raylib's winding order (negative signed screen
+  area).
 - **Transforms, camera, clip, opacity:** `RenderCamera2D` (offset, target,
   rotation_radians, zoom) + `render_camera_transform`,
   `render_camera_world_to_screen`, `render_camera_screen_to_world`, and
@@ -1089,14 +1095,17 @@ top-bar baseline remains active):
   `render_draw_list_transform_diagnostics`; pushed transforms compose in
   raylib modelview order (newest local transform applies first), non-finite
   transforms are rejected, overflow/invalid counters are tracked, and
-  `render_submit_draw_list` rejects unbalanced transforms. Clip rectangles
+  `render_submit_draw_list`/adapter validation rejects malformed transform
+  command streams (non-finite transforms, depth overflow, pop underflow, or
+  unbalanced frames) consistently on NULL_TEST, OpenGL, and Vulkan. Clip rectangles
   remain screen/target pixels (scissor is screen-space, independent of the
   transform stack), matching raylib scissor behavior; callers convert world
   clips with the camera helpers. `render_draw_list_set_opacity` (clamped 0..1,
   non-finite -> 0) multiplies alpha for primitive/texture/text colors and the
   rounded-material tint; material placement/color otherwise follows material
-  params, `MATERIAL` commands under a non-identity draw-list transform return
-  structured `UNSUPPORTED`, and inner-shadow material opacity is not modified.
+  params, `MATERIAL` commands under any active draw-list transform (including
+  an identity pushed frame) return structured `UNSUPPORTED`, and inner-shadow
+  material opacity is not modified.
 - **Sharing and geometry queries:** `primitives_geometry.c3`/
   `primitives_geometry_curves.c3` tessellate commands into
   `RenderPrimitiveVertex` lists (`Vec2` position/uv, `RenderColor`) using
@@ -1108,7 +1117,8 @@ top-bar baseline remains active):
   application match raylib conventions. Existing low-level rect/line/texture/
   text/material APIs and tests continue to work unchanged.
 - **`NULL_TEST`:** records commands plus `quads`/transform stream data,
-  validates quad ranges, transform balance, texture/material handles and
+  validates quad ranges, transform stream finiteness/balance/depth,
+  texture/material handles and
   material texture usage, rejects material under transforms consistently, and
   exposes deterministic `g_null.quads`, `quad_batches`, `quads_submitted`,
   `transform_commands`, and transform diagnostics for deterministic tests.
@@ -1118,19 +1128,27 @@ top-bar baseline remains active):
   `draw_rectangle_lines_ex`, `draw_line_ex`/`draw_line_v`, `draw_circle_v`,
   `draw_circle_lines_v`, `draw_circle_sector` degrees, `draw_ring[_lines]`,
   `draw_triangle`, `draw_texture_pro`, immediate default-white-texture
-  `RL_QUADS` batches for `QUADS`/gradients) and exact parity with direct
-  raylib rendering is covered by a full-scene target-readback comparison test.
-  The transform stack uses `rlPushMatrix`/`rlMultMatrixf` with raylib's
-  row-major/column-major matrix layout and is released on submit failure/end
-  frame; opacity folds into the primitive color. Render targets larger than the
+  `RL_QUADS` batches for `QUADS`/gradients); rounded rects receive the command's
+  raw `segments` value so `0`/`<4` uses raylib's adaptive corner segmentation.
+  Exact parity with direct raylib rendering is covered by full-scene
+  target-readback comparison tests, including rotation, non-uniform scale,
+  nested transforms, mirrored shapes, negative-source texture flips, adaptive
+  segments, and text/material opacity/alpha. The transform stack uses
+  `rlPushMatrix`/`rlMultMatrixf` with raylib's flat `MatrixToFloat` field order
+  (`m0..m15`, column-major for `rlMultMatrixf`) and is released on submit
+  failure/end frame; backface culling is disabled for the backend's submission
+  frame and restored on end frame, with explicit transformed winding checks for
+  `TRIANGLE`; opacity folds into the primitive color. Render targets larger than the
   hidden smoke window are avoided in smokes (compatibility targets work with an
   active window/context; no-window/no-display paths return/skip explicitly).
 - **Vulkan:** adds a runtime-loaded, offline-SPIR-V line pipeline
   (`VK_PRIMITIVE_TOPOLOGY_LINE_LIST`, reuses rect vertex/fragment shaders) for
   hairlines, circle/ring outlines, and rounded outlines with thickness <= 1,
   created/destroyed for offscreen, render-target, and swapchain render passes;
-  rect and textured pipelines now use alpha blending so opacity and translucent
-  tints match raylib. All primitive/texture geometry is CPU-tessellated by the
+  rect and textured pipelines now use `SRC_ALPHA`/`ONE_MINUS_SRC_ALPHA` alpha
+  blending for both color and destination alpha, matching raylib
+  `glBlendFunc` so opacity and translucent tints produce identical RGBA
+  readback. All primitive/texture geometry is CPU-tessellated by the
   shared module with the active transform stack and opacity, then emitted into
   one vertex buffer/ranges; contiguous untextured triangles or lines with the
   same scissor coalesce into ranges (as do same-texture quad ranges), while
@@ -1141,8 +1159,8 @@ top-bar baseline remains active):
   resize/recreation/cleanup paths dispose the line pipeline with the other
   pipelines; no new shader or Vulkan link dependency was added and
   `scripts/build-render-shaders.sh --check` passes with existing SPIR-V.
-- **Explicit limits/follow-ups:** draw-list transforms are unsupported for
-  `MATERIAL` commands (material transforms stay translation/scale params and
+- **Explicit limits/follow-ups:** draw-list transforms (including active
+  identity frames) are unsupported for `MATERIAL` commands (material transforms stay translation/scale params and
   rotation remains unsupported); material opacity is limited to rounded tint
   parameters; Vulkan line width is 1 px (thick lines are tessellated triangle
   strips), triangle winding follows raylib culling, `RenderQuad`/gradient
@@ -1155,12 +1173,16 @@ top-bar baseline remains active):
 - **Smokes/tests:** `--render-smoke=offscreen` adds offscreen primitive-family
   pixel checks (`smoke_primitives.c3`) in addition to material checks;
   `--render-smoke=opengl` adds OpenGL compatibility primitive readback checks;
-  `--render-smoke=vulkan` draws primitive shapes in the windowed scene to
-  exercise the swapchain line pipeline. Coverage lives in
+  `--render-smoke=vulkan` draws primitive shapes (including triangle-based,
+  hairline, circle-lines, rounded-outline LINES topology) in the windowed
+  scene and pixel-checks them to exercise the swapchain line pipeline. Coverage lives in
   `test/render_primitives_test.c3`, `test/render_primitives_geometry_test.c3`,
+  `test/render_primitives_geometry_extra_test.c3`,
   `test/render_primitives_vulkan_test.c3`,
   `test/render_primitives_vulkan_extra_test.c3`,
-  `test/render_primitives_opengl_test.c3`, and the shared helper
+  `test/render_primitives_opengl_test.c3`,
+  `test/render_primitives_opengl_extra_test.c3`,
+  `test/render_primitives_validation_test.c3`, and the shared helper
   `test/render_primitives_helpers.c3`; Vulkan tests skip explicitly with
   `[SKIP]` without a driver (including `VK_ICD_FILENAMES=/nonexistent`), and
   OpenGL tests skip explicitly without a display/context.

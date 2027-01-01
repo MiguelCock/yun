@@ -461,7 +461,7 @@ fn void test_render_primitives_vulkan_quads_opacity_transform_and_clip()
 	sz opacity_index  = ((sz)10 * 96 + 70) * 4;
 	int opacity_value = (int)pixels[opacity_index] & 0xFF;
 	int alpha_value   = (int)pixels[opacity_index + 3] & 0xFF;
-	assert(opacity_value >= 120 && opacity_value <= 132 && alpha_value >= 250);
+	assert(opacity_value >= 122 && opacity_value <= 132 && alpha_value >= 185 && alpha_value <= 198);
 	assert(render_material_helpers::pixel_matches(
 		pixels,
 		96,

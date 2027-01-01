@@ -43,6 +43,7 @@ fn bool render_vulkan_submit(void* ctx, RenderDrawList* list, RenderError* error
 		render_error_set(error, RenderErrorKind.UNSUPPORTED, "Vulkan backend supports one draw list per frame");
 		return false;
 	}
+	if (!render_validate_transform_commands(&list.commands, error)) return false;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);

@@ -241,3 +241,236 @@ fn void test_render_primitives_vulkan_render_target_and_text_integration()
 		160
 	) > 5);
 }
+
+fn void test_render_primitives_vulkan_transforms_mirror_and_degenerate_outlines()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	if (!prim_vx_init(&error)) return;
+	assert(render_configure_target(128, 96, &error));
+	RenderDrawList list;
+	render_draw_list_init(&list, mem);
+	defer render_draw_list_destroy(&list);
+	render_draw_list_begin(&list, 0, 0);
+	assert(render_draw_list_push_transform(
+		&list,
+		{
+			.translation = { 40.0f, 30.0f },
+			.scale = { 2.0f, 1.0f },
+			.rotation_radians = math::PI * 0.5f,
+		}
+	));
+	render_draw_list_rect(
+		&list,
+		{ .x = 0.0f, .y = 0.0f, .width = 10.0f, .height = 6.0f },
+		{ (char)255, (char)0, (char)0, (char)255 }
+	);
+	assert(render_draw_list_pop_transform(&list));
+	assert(render_draw_list_push_transform(
+		&list,
+		{ .translation = { 80.0f, 10.0f }, .scale = { 2.0f, 2.0f }, .rotation_radians = 0.0f }
+	));
+	assert(render_draw_list_push_transform(
+		&list,
+		{
+			.translation = { 2.0f, 3.0f },
+			.scale = { 1.0f, 1.0f },
+			.rotation_radians = math::PI * 0.5f,
+		}
+	));
+	render_draw_list_rect(
+		&list,
+		{ .x = 0.0f, .y = 0.0f, .width = 4.0f, .height = 2.0f },
+		{ (char)0, (char)0, (char)255, (char)255 }
+	);
+	assert(render_draw_list_pop_transform(&list));
+	assert(render_draw_list_pop_transform(&list));
+	assert(render_draw_list_push_transform(
+		&list,
+		{ .translation = { 20.0f, 80.0f }, .scale = { -2.0f, 1.0f }, .rotation_radians = 0.0f }
+	));
+	render_draw_list_rect(
+		&list,
+		{ .x = 0.0f, .y = 0.0f, .width = 8.0f, .height = 6.0f },
+		{ (char)0, (char)255, (char)0, (char)255 }
+	);
+	assert(render_draw_list_pop_transform(&list));
+	assert(render_draw_list_push_transform(
+		&list,
+		{ .translation = { 50.0f, 70.0f }, .scale = { -1.0f, 1.0f }, .rotation_radians = 0.0f }
+	));
+	render_draw_list_rounded_rect_ex(
+		&list,
+		{ .x = 0.0f, .y = 0.0f, .width = 20.0f, .height = 16.0f },
+		6.0f,
+		4,
+		{ (char)0, (char)255, (char)255, (char)255 }
+	);
+	assert(render_draw_list_pop_transform(&list));
+	assert(render_draw_list_push_transform(
+		&list,
+		{ .translation = { 100.0f, 75.0f }, .scale = { -1.0f, 1.0f }, .rotation_radians = 0.0f }
+	));
+	render_draw_list_circle(&list, { 10.0f, 0.0f }, 6.0f, { (char)255, (char)255, (char)0, (char)255 });
+	assert(render_draw_list_pop_transform(&list));
+	render_draw_list_rect_lines(
+		&list,
+		{ .x = 0.0f, .y = 0.0f, .width = 0.0f, .height = 10.0f },
+		2.0f,
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
+	render_draw_list_rounded_rect_lines(
+		&list,
+		{ .x = 0.0f, .y = 0.0f, .width = 10.0f, .height = 10.0f },
+		4.0f,
+		0.0f,
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
+	render_draw_list_end(&list);
+	assert(render_begin_frame({ 0, 0, 0, 255 }, &error));
+	assert(render_submit_draw_list(&list, &error));
+	assert(render_end_frame(&error));
+	char[] pixels;
+	assert(render_read_pixels(RenderPixelFormat.RGBA8, mem, &pixels, &error));
+	defer alloc::free(mem, pixels.ptr);
+	assert(pixels.len == 128 * 96 * 4);
+	assert(render_material_helpers::pixel_matches(
+		pixels,
+		128,
+		96,
+		37,
+		40,
+		{ (char)255, (char)0, (char)0, (char)255 },
+		2
+	));
+	assert(render_material_helpers::pixel_matches(
+		pixels,
+		128,
+		96,
+		42,
+		40,
+		{ (char)0, (char)0, (char)0, (char)255 },
+		2
+	));
+	assert(render_material_helpers::pixel_matches(
+		pixels,
+		128,
+		96,
+		82,
+		20,
+		{ (char)0, (char)0, (char)255, (char)255 },
+		2
+	));
+	assert(render_material_helpers::pixel_matches(
+		pixels,
+		128,
+		96,
+		12,
+		83,
+		{ (char)0, (char)255, (char)0, (char)255 },
+		2
+	));
+	assert(render_material_helpers::pixel_matches(
+		pixels,
+		128,
+		96,
+		40,
+		78,
+		{ (char)0, (char)255, (char)255, (char)255 },
+		2
+	));
+	assert(render_material_helpers::pixel_matches(
+		pixels,
+		128,
+		96,
+		90,
+		75,
+		{ (char)255, (char)255, (char)0, (char)255 },
+		2
+	));
+}
+
+fn void test_render_primitives_vulkan_alpha_and_malformed_transform_validation()
+{
+	render_shutdown();
+	defer render_shutdown();
+	RenderError error;
+	if (!prim_vx_init(&error)) return;
+	assert(render_configure_target(64, 48, &error));
+	RenderDrawList list;
+	render_draw_list_init(&list, mem);
+	defer render_draw_list_destroy(&list);
+	render_draw_list_begin(&list, 0, 0);
+	render_draw_list_set_opacity(&list, 0.5f);
+	render_draw_list_rect(
+		&list,
+		{ .x = 8.0f, .y = 8.0f, .width = 16.0f, .height = 16.0f },
+		{ (char)255, (char)255, (char)255, (char)255 }
+	);
+	render_draw_list_set_opacity(&list, 1.0f);
+	render_draw_list_rect(
+		&list,
+		{ .x = 32.0f, .y = 8.0f, .width = 16.0f, .height = 16.0f },
+		{ (char)255, (char)255, (char)255, (char)128 }
+	);
+	render_draw_list_end(&list);
+	assert(render_begin_frame({ 0, 0, 0, 255 }, &error));
+	assert(render_submit_draw_list(&list, &error));
+	assert(render_end_frame(&error));
+	char[] pixels;
+	assert(render_read_pixels(RenderPixelFormat.RGBA8, mem, &pixels, &error));
+	defer alloc::free(mem, pixels.ptr);
+	for (int i = 0; i < 2; i++)
+	{
+		int cx    = i == 0 ? 16 : 40;
+		usz index = ((usz)16 * 64 + (usz)cx) * 4;
+		for (int c = 0; c < 3; c++)
+		{
+			int rgb = (int)pixels[index + (usz)c] & 0xFF;
+			assert(rgb >= 125 && rgb <= 131);
+		}
+		int alpha = (int)pixels[index + 3] & 0xFF;
+		assert(alpha >= 187 && alpha <= 195);
+	}
+
+	float nan_value = math::sqrt(-1.0f);
+	for (int mode = 0; mode < 4; mode++)
+	{
+		render_draw_list_begin(&list, 0, 0);
+		render_draw_list_end(&list);
+		if (mode == 0)
+		{
+			list.commands.push(
+				{
+					.kind = RenderDrawCommandKind.TRANSFORM_PUSH,
+					.transform = { .translation = { nan_value, 0.0f } },
+				}
+			);
+			list.commands.push({ .kind = RenderDrawCommandKind.TRANSFORM_POP });
+		}
+		else if (mode == 1)
+		{
+			for (int i = 0; i < RENDER_MAX_TRANSFORMS + 1; i++)
+			{
+				list.commands.push({ .kind = RenderDrawCommandKind.TRANSFORM_PUSH });
+			}
+			for (int i = 0; i < RENDER_MAX_TRANSFORMS + 1; i++)
+			{
+				list.commands.push({ .kind = RenderDrawCommandKind.TRANSFORM_POP });
+			}
+		}
+		else if (mode == 2)
+		{
+			list.commands.push({ .kind = RenderDrawCommandKind.TRANSFORM_POP });
+		}
+		else
+		{
+			list.commands.push({ .kind = RenderDrawCommandKind.TRANSFORM_PUSH });
+		}
+		assert(render_begin_frame({ 0, 0, 0, 255 }, &error));
+		assert(!g_render.backend.submit(g_render.backend.ctx, &list, &error));
+		assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+		assert(render_end_frame(&error));
+	}
+}

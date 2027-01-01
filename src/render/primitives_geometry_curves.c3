@@ -75,7 +75,7 @@ fn void render_geometry_circle(
 	{
 		Vec2 p0 = render_curve_point(center, radius, (float)i * step);
 		Vec2 p1 = render_curve_point(center, radius, (float)(i + 1) * step);
-		render_geometry_triangle(geometry, transforms, center, p0, p1, color);
+		render_geometry_triangle(geometry, transforms, center, p1, p0, color);
 	}
 }
 
@@ -107,7 +107,7 @@ fn void render_geometry_circle_sector(
 		float angle = start + (float)i * step;
 		Vec2 p0     = render_curve_point(center, radius, angle);
 		Vec2 p1     = render_curve_point(center, radius, angle + step);
-		render_geometry_triangle(geometry, transforms, center, p0, p1, color);
+		render_geometry_triangle(geometry, transforms, center, p1, p0, color);
 	}
 }
 
@@ -330,7 +330,7 @@ fn void render_geometry_rounded_rect(
 			float a1 = a0 + step;
 			Vec2 p0  = render_curve_point(centers[k], radius, a0);
 			Vec2 p1  = render_curve_point(centers[k], radius, a1);
-			render_geometry_triangle(geometry, transforms, centers[k], p0, p1, color);
+			render_geometry_triangle(geometry, transforms, centers[k], p1, p0, color);
 		}
 	}
 	render_geometry_rect(
@@ -395,10 +395,10 @@ fn void render_geometry_rounded_rect_lines(
 	RenderColor color
 )
 {
+	geometry.topology = RenderPrimitiveTopology.TRIANGLES;
 	if (rect.width <= 0.0f || rect.height <= 0.0f || thickness <= 0.0f) return;
 	if (radius <= 0.0f)
 	{
-		geometry.topology = RenderPrimitiveTopology.TRIANGLES;
 		render_geometry_rect_lines(geometry, transforms, rect, thickness, color);
 		return;
 	}

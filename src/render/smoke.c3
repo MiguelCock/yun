@@ -253,9 +253,9 @@ fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
 		int bottom_g = (int)pixels[bottom_index + 1] & 0xFF;
 		int bottom_b = (int)pixels[bottom_index + 2] & 0xFF;
 		int bottom_a = (int)pixels[bottom_index + 3] & 0xFF;
-		if (!(bottom_r <= 7 && bottom_g <= 14 && bottom_b <= 22 && bottom_a >= 250)) return false;
+		if (!(bottom_r <= 7 && bottom_g <= 14 && bottom_b <= 22 && bottom_a >= 180)) return false;
 	}
-	return true;
+	return render_smoke_window_line_primitives_check(pixels, width, height);
 }
 
 fn void render_smoke_surface_changed(void* userdata, RenderSurfaceInfo info)

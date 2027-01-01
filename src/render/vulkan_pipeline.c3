@@ -267,7 +267,7 @@ fn bool render_vulkan_create_graphics_pipeline_with_shaders_topology(
 		.srcColorBlendFactor = alpha_blend ? VkBlendFactor.SRC_ALPHA : VkBlendFactor.ONE,
 		.dstColorBlendFactor = alpha_blend ? VkBlendFactor.ONE_MINUS_SRC_ALPHA : VkBlendFactor.ZERO,
 		.colorBlendOp = VkBlendOp.ADD,
-		.srcAlphaBlendFactor = VkBlendFactor.ONE,
+		.srcAlphaBlendFactor = alpha_blend ? VkBlendFactor.SRC_ALPHA : VkBlendFactor.ONE,
 		.dstAlphaBlendFactor = alpha_blend ? VkBlendFactor.ONE_MINUS_SRC_ALPHA : VkBlendFactor.ZERO,
 		.alphaBlendOp = VkBlendOp.ADD,
 		.colorWriteMask = RENDER_VK_COLOR_WRITE_ALL,

@@ -10,10 +10,10 @@ fn void render_rl_transform_matrix(RenderTransform transform, float[16]* out)
 	float s    = math::sin(transform.rotation_radians);
 	float[16] mat = {
 		c * scale[0],
-		-s * scale[1],
-		0.0f,
-		0.0f,
 		s * scale[0],
+		0.0f,
+		0.0f,
+		-s * scale[1],
 		c * scale[1],
 		0.0f,
 		0.0f,
@@ -58,29 +58,11 @@ fn void render_rl_release_transforms(RenderRlState* state)
 
 fn bool render_rl_validate_primitives(RenderDrawList* list, RenderError* error)
 {
-	int transform_depth = 0;
+	if (!render_validate_transform_commands(&list.commands, error)) return false;
 	for (sz i = 0; i < list.commands.len(); i++)
 	{
 		RenderDrawCommand command = list.commands.get(i);
-		if (command.kind == RenderDrawCommandKind.TRANSFORM_PUSH)
-		{
-			if (!render_transform_is_finite(command.transform) || transform_depth >= RENDER_MAX_TRANSFORMS)
-			{
-				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "OpenGL draw-list transform is invalid");
-				return false;
-			}
-			transform_depth++;
-		}
-		else if (command.kind == RenderDrawCommandKind.TRANSFORM_POP)
-		{
-			transform_depth--;
-			if (transform_depth < 0)
-			{
-				render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "OpenGL draw-list transforms are unbalanced");
-				return false;
-			}
-		}
-		else if (command.kind == RenderDrawCommandKind.QUADS)
+		if (command.kind == RenderDrawCommandKind.QUADS)
 		{
 			if (command.quad_start < 0 || command.quad_count < 0 || command.quad_start > (int)list.quads.len()
 				|| command.quad_count > (int)list.quads.len() - command.quad_start)
@@ -89,11 +71,6 @@ fn bool render_rl_validate_primitives(RenderDrawList* list, RenderError* error)
 				return false;
 			}
 		}
-	}
-	if (transform_depth != 0)
-	{
-		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "OpenGL draw-list transforms are unbalanced");
-		return false;
 	}
 	return true;
 }
@@ -125,7 +102,6 @@ fn bool render_rl_draw_primitive(
 	RenderError* error
 )
 {
-	(void)state;
 	RenderColor color = render_color_with_opacity(command.color, command.opacity);
 	switch (command.kind)
 	{
@@ -165,7 +141,17 @@ fn bool render_rl_draw_primitive(
 				color
 			);
 		case RenderDrawCommandKind.TRIANGLE:
-			rl::draw_triangle(command.a, command.b, command.c, color);
+			Vec2 a = command.a;
+			Vec2 b = command.b;
+			Vec2 c = command.c;
+			if (state != null)
+			{
+				a = render_transform_stack_point(&state.transform_stack, a);
+				b = render_transform_stack_point(&state.transform_stack, b);
+				c = render_transform_stack_point(&state.transform_stack, c);
+			}
+			float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+			if (area <= 0.0f) rl::draw_triangle(command.a, command.b, command.c, color);
 		case RenderDrawCommandKind.QUADS:
 			render_rl_draw_quads(list, command);
 		default:
