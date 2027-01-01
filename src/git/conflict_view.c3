@@ -232,7 +232,6 @@ fn void ConflictView.register_targets(&self, Canvas* canvas)
 	ui::interaction_unregister_target_prefix("git.conflict");
 	if (!self.open) return;
 	Rect panel = self.panel_rect(canvas);
-	ui::interaction_register_target(git_conflict_panel_widget(), "git.conflict", panel);
 	if (self.confirm_abort)
 	{
 		ui::interaction_register_target(
@@ -242,6 +241,7 @@ fn void ConflictView.register_targets(&self, Canvas* canvas)
 		);
 		return;
 	}
+	ui::interaction_register_target(git_conflict_panel_widget(), "git.conflict", panel);
 	if (self.blocks.len() == 0) return;
 	ui::interaction_register_target(
 		git_conflict_button_widget(0),
@@ -269,23 +269,18 @@ fn void ConflictView.update(&self, State* git, Canvas* canvas, double now)
 	ui::interaction_push_layer(git_conflict_panel_widget(), (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
 	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
-	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
-	{
-		if (self.confirm_abort)
-		{
-			self.confirm_abort = false;
-			git_release_focus_scope(&self.abort_focus_capture);
-		}
-		else
-		{
-			self.close_view();
-			return;
-		}
-	}
 	if (self.confirm_abort)
 	{
 		ui::interaction_push_layer(git_abort_modal_widget(), (int)ui::InteractionLayer.POPUP);
 		defer ui::interaction_pop_layer();
+		if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
+		{
+			self.confirm_abort = false;
+			git_release_focus_scope(&self.abort_focus_capture);
+			git_consume_pointer_press();
+			self.register_targets(canvas);
+			return;
+		}
 		if (input::key_pressed(rl::RLKeyboardKey.Y)) self.abort(git);
 		bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
 		if (pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
@@ -293,6 +288,12 @@ fn void ConflictView.update(&self, State* git, Canvas* canvas, double now)
 			ui::interaction_consume_pointer();
 		}
 		self.register_targets(canvas);
+		return;
+	}
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
+	{
+		self.close_view();
+		git_consume_pointer_press();
 		return;
 	}
 	if (self.blocks.len() == 0)

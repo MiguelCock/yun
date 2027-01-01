@@ -195,6 +195,7 @@ fn void DiffView.update(&self, State* git, Canvas* canvas, double now)
 	{
 		self.close();
 		git.clear_diff();
+		git_consume_pointer_press();
 		return;
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.TAB))

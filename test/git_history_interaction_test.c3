@@ -2,6 +2,7 @@ module yun::git @test;
 
 import raylib6::rl;
 import std::math::geometry;
+import std::thread;
 import yun::canvas;
 import yun::input;
 import yun::test_support;
@@ -20,6 +21,16 @@ macro ui::InteractionInput git_history_press_at(x, y, now)
 	ui::InteractionInput input = ui::interaction_input({ x, y }, now);
 	input.set_button(rl::RLMouseButton.LEFT, true, true, false);
 	return input;
+}
+
+macro bool git_history_wait_result(state)
+{
+	for (int i = 0; i < 5000 && state.in_flight_id != 0; i++)
+	{
+		(void)thread::sleep_ms(1);
+		state.pump();
+	}
+	return state.in_flight_id == 0;
 }
 
 fn void test_git_history_view_interaction_scroll_clip_and_focus()
@@ -140,8 +151,69 @@ fn void test_git_history_view_interaction_scroll_clip_and_focus()
 		assert(ui::interaction_target_rect("git.history.file.3", &found));
 		assert(!ui::interaction_target_rect("git.history.file.0", &found));
 
+		view.scroll = 0;
+		view.selected = 0;
+		view.file_focus = false;
+		RLVector2 blocked_point = {
+			list.x + list.width * 0.5f,
+			list.y + 2.0f * commit_row_h + commit_row_h * 0.5f,
+		};
+		ui::InteractionInput preconsumed = git_history_press_at(blocked_point[0], blocked_point[1], 6.1);
+		ui::interaction_begin_frame(preconsumed);
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 98130),
+			(int)ui::InteractionLayer.OVERLAY
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
+		view.update(&state, &canvas, 6.1);
+		assert(view.selected == 0);
+		assert(view.scroll == 0);
+		assert(!view.file_focus);
+		assert(ui::interaction_pointer_consumed());
+		assert(git_history_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!git_history_pointer_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
+
+		ui::InteractionInput lower = git_history_press_at(blocked_point[0], blocked_point[1], 6.2);
+		ui::interaction_begin_frame(lower);
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 98131),
+			(int)ui::InteractionLayer.CANVAS
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
+		view.update(&state, &canvas, 6.2);
+		assert(view.selected == 2);
+		assert(ui::interaction_pointer_consumed());
+		assert(git_history_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!git_history_pointer_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
+
+		state.is_repo = true;
+		state.repo_root = "/repo".copy(mem);
+		state.binary = "git".copy(mem);
+		files = view.files_rect(&canvas);
+		RLVector2 double_point = {
+			files.x + files.width * 0.5f,
+			files.y + 1.0f * file_row_h + file_row_h * 0.5f,
+		};
+		ui::InteractionInput single_click = git_history_press_at(double_point[0], double_point[1], 6.3);
+		ui::interaction_begin_frame(single_click);
+		view.update(&state, &canvas, 6.3);
+		assert(view.file_selected == 1);
+		assert(state.in_flight_id == 0 && !state.refreshing);
+		ui::InteractionInput double_click = git_history_press_at(double_point[0], double_point[1], 6.4);
+		ui::interaction_begin_frame(double_click);
+		view.update(&state, &canvas, 6.4);
+		assert(view.file_selected == 1);
+		assert(state.refreshing);
+		assert(state.in_flight_id != 0);
+		assert(state.in_flight_kind == GitRequestKind.DIFF);
+		assert(git_history_wait_result(&state));
+		assert(!state.refreshing);
+
 		test_support::input_press_key(rl::RLKeyboardKey.ESCAPE);
-		ui::interaction_begin_frame_parked(7.0);
+		ui::InteractionInput esc_click = git_history_press_at(double_point[0], double_point[1], 7.0);
+		ui::interaction_begin_frame(esc_click);
 		view.update(&state, &canvas, 7.0);
 		input::virtual_activate(false);
 		assert(!view.open);
@@ -149,6 +221,9 @@ fn void test_git_history_view_interaction_scroll_clip_and_focus()
 		assert(ui::interaction_focus_scope() == 0);
 		assert(ui::interaction_focused() == prior);
 		assert(!ui::interaction_target_rect("git.history", &found));
+		assert(ui::interaction_pointer_consumed());
+		assert(git_history_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!git_history_pointer_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
 
 		ui::interaction_focus_set(prior);
 		HistoryView destroyed;
@@ -161,5 +236,22 @@ fn void test_git_history_view_interaction_scroll_clip_and_focus()
 		assert(ui::interaction_focused() == prior);
 		assert(destroyed.focus_capture == 0);
 		assert(!ui::interaction_target_rect("git.history", &found));
+
+		ui::interaction_focus_set(prior);
+		HistoryView buried;
+		buried.init(mem);
+		buried.open_history(&state, "");
+		assert(buried.focus_capture != 0);
+		ui::InteractionScope outer_scope = ui::interaction_focus_capture_overlay();
+		assert(outer_scope != 0 && ui::interaction_focus_scope() == outer_scope);
+		buried.close_view();
+		assert(buried.focus_capture == 0);
+		assert(ui::interaction_focus_scope() == outer_scope);
+		assert(ui::interaction_focused() == 0);
+		assert(!ui::interaction_target_rect("git.history", &found));
+		ui::interaction_focus_release(outer_scope);
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
+		buried.destroy();
 	};
 }

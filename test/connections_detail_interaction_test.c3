@@ -189,5 +189,47 @@ fn void test_connections_detail_hits_clip_scroll_and_navigation()
 			string::format(tmem, "connections.detail.row.%d", (long)first_detail_row),
 			&found
 		));
+
+		conns.focused = true;
+		conns.detail_scroll = 0.9f;
+		ui::interaction_begin_frame_parked(8.0);
+		conns.update_input(&project, &index, &syms);
+		panel = conns.content_panel_rect();
+		detail_clip = conns.detail_clip_rect(panel);
+		float scale       =  ui::scale();
+		int partial_index = -1;
+		for (sz h = 0; h < conns.hits.len(); h++)
+		{
+			ConnectionHit hit = conns.hits.get(h);
+			assert(hit.rect.y >= detail_clip.y - 0.001f);
+			assert(hit.rect.y + hit.rect.height <= detail_clip.y + detail_clip.height + 0.001f);
+			float full_h = (hit.detail_row < 0 ? DETAIL_ROW : USAGE_ROW) * scale;
+			if (hit.rect.height < full_h - 0.01f)
+			{
+				partial_index = (int)h;
+				break;
+			}
+		}
+		assert(partial_index >= 0);
+		ConnectionHit partial = conns.hits.get((sz)partial_index);
+		assert(partial.rect.height > 0.0f);
+		String partial_name = partial.detail_row >= 0
+			? string::format(tmem, "connections.detail.row.%d", (long)partial.detail_row)
+			: string::format(tmem, "connections.detail.def.%d", (long)partial.symbol_index);
+		assert(ui::interaction_target_rect(partial_name, &found));
+		assert(found.x == partial.rect.x && found.y == partial.rect.y);
+		assert(found.width == partial.rect.width && found.height == partial.rect.height);
+		assert(found.y >= detail_clip.y && found.y + found.height <= detail_clip.y + detail_clip.height);
+		RLVector2 sliver = {
+			found.x + found.width * 0.5f,
+			found.y + found.height * 0.5f,
+		};
+		ui::interaction_begin_frame(ui::interaction_input(sliver, 8.5));
+		conns.update_input(&project, &index, &syms);
+		assert(ui::interaction_is_hovered(partial.widget));
+		RLVector2 above_clip = { found.x + found.width * 0.5f, detail_clip.y - 1.0f };
+		ui::interaction_begin_frame(ui::interaction_input(above_clip, 8.6));
+		conns.update_input(&project, &index, &syms);
+		assert(conns.detail_hover == -1);
 	};
 }

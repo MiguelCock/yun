@@ -23,20 +23,28 @@ fn bool git_hover_field(ui::WidgetId id, Rect rect)
 	return ui::interaction_hover_cursor(id, rect, rl::RLMouseCursor.IBEAM, 4);
 }
 
-fn void Panel.update_branch_modal(
-	&self,
-	State* git,
-	Canvas* canvas,
-	double now,
-	bool focused,
-	bool pointer_available,
-	RLVector2 mouse,
-	bool left_pressed
-)
+fn void git_consume_pointer_press()
+{
+	if (!ui::interaction_pointer_valid() || !ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT)) return;
+	if (ui::interaction_pointer_consumed()) return;
+	ui::interaction_consume_pointer();
+}
+
+fn void Panel.update_branch_modal(&self, State* git, Canvas* canvas, double now, bool focused)
 {
 	ui::interaction_push_layer(git_branch_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
+	bool escaped = focused && input::key_pressed(rl::RLKeyboardKey.ESCAPE);
 	if (focused) self.handle_branch_key(git, canvas, now);
+	if (escaped)
+	{
+		git_consume_pointer_press();
+		return;
+	}
+	if (!self.branch_open) return;
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	RLVector2 mouse        = ui::interaction_pointer();
+	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	if (self.branch_selected >= (int)git.branches.len())
 	{
 		self.branch_selected = (int)git.branches.len() - 1;
@@ -167,24 +175,23 @@ fn void Panel.update_branch_modal(
 	ui::interaction_consume_pointer();
 }
 
-fn void Panel.update_error_modal(
-	&self,
-	Canvas* canvas,
-	bool focused,
-	bool pointer_available,
-	RLVector2 mouse,
-	bool left_pressed
-)
+fn void Panel.update_error_modal(&self, Canvas* canvas, bool focused)
 {
 	ui::interaction_push_layer(git_error_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
-	if (focused && input::key_pressed(rl::RLKeyboardKey.ESCAPE)) self.close_error_modal();
-	if (!self.error_open) return;
+	bool escaped = focused && input::key_pressed(rl::RLKeyboardKey.ESCAPE);
+	if (escaped) self.close_error_modal();
+	if (!self.error_open)
+	{
+		if (escaped) git_consume_pointer_press();
+		return;
+	}
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
 	if (!pointer_available) return;
+	bool left_pressed = ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
+	if (!left_pressed || ui::interaction_pointer_consumed()) return;
 	Rect panel = self.rect(canvas);
 	Rect modal = git_error_modal_rect(panel);
-	(void)mouse;
-	if (!left_pressed || ui::interaction_pointer_consumed()) return;
 	if (!ui::interaction_pointer_over(modal))
 	{
 		ui::interaction_consume_pointer();
@@ -194,27 +201,23 @@ fn void Panel.update_error_modal(
 	ui::interaction_consume_pointer();
 }
 
-fn void Panel.update_confirm_modal(
-	&self,
-	State* git,
-	Canvas* canvas,
-	double now,
-	bool focused,
-	bool pointer_available,
-	RLVector2 mouse,
-	bool left_pressed
-)
+fn void Panel.update_confirm_modal(&self, State* git, Canvas* canvas, double now, bool focused)
 {
 	ui::interaction_push_layer(git_confirm_modal_widget(), (int)ui::InteractionLayer.OVERLAY);
 	defer ui::interaction_pop_layer();
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	if (focused) self.handle_confirm_key(git, now);
-	if (!self.confirm_open) return;
+	if (!self.confirm_open)
+	{
+		git_consume_pointer_press();
+		return;
+	}
 	if (!pointer_available) return;
 	Rect panel   = self.rect(canvas);
 	Rect modal   = git_confirm_modal_rect(panel);
 	Rect discard = git_confirm_discard_rect(modal);
 	Rect cancel  = git_confirm_cancel_rect(modal);
-	(void)mouse;
 	git_hover_enabled(git_confirm_discard_widget(), discard, true);
 	git_hover_enabled(git_confirm_cancel_widget(), cancel, true);
 	if (!left_pressed || ui::interaction_pointer_consumed()) return;
@@ -250,27 +253,27 @@ fn bool Panel.update(&self, State* git, Canvas* canvas, double now, bool focused
 	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 	ui::interaction_push_layer(git_panel_widget(), (int)ui::InteractionLayer.DOCK);
 	defer ui::interaction_pop_layer();
-	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
-	RLVector2 mouse        = ui::interaction_pointer();
-	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 	if (self.branch_open)
 	{
-		self.update_branch_modal(git, canvas, now, focused, pointer_available, mouse, left_pressed);
+		self.update_branch_modal(git, canvas, now, focused);
 		self.register_targets(git, canvas);
 		return true;
 	}
 	if (self.error_open)
 	{
-		self.update_error_modal(canvas, focused, pointer_available, mouse, left_pressed);
+		self.update_error_modal(canvas, focused);
 		self.register_targets(git, canvas);
 		return true;
 	}
 	if (self.confirm_open)
 	{
-		self.update_confirm_modal(git, canvas, now, focused, pointer_available, mouse, left_pressed);
+		self.update_confirm_modal(git, canvas, now, focused);
 		self.register_targets(git, canvas);
 		return true;
 	}
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	RLVector2 mouse        = ui::interaction_pointer();
+	bool left_pressed      = pointer_available && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT);
 
 	Rect panel  = self.rect(canvas);
 	bool inside = pointer_available && ui::interaction_pointer_over(panel);

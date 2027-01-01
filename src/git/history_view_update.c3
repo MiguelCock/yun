@@ -146,6 +146,7 @@ fn void HistoryView.update(&self, State* git, Canvas* canvas, double now)
 	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		self.close_view();
+		git_consume_pointer_press();
 		return;
 	}
 	if (input::key_pressed(rl::RLKeyboardKey.TAB)) self.file_focus = !self.file_focus;

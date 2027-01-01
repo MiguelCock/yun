@@ -126,11 +126,19 @@ fn Rect Connections.detail_clip_rect(&self, Rect panel)
 	};
 }
 
+fn Rect connections_clip_rect(Rect rect, Rect clip)
+{
+	Rect? overlap = rect.intersection(clip);
+	if (try result = overlap) return result;
+	return { };
+}
+
 fn void Connections.rebuild_hits(&self, Rect panel)
 {
 	self.hits.clear();
 	if (!self.selected_valid()) return;
 	ConnectionDetailLayout layout = self.detail_layout(panel);
+	Rect detail_clip              = self.detail_clip_rect(panel);
 	float scale                   = ui::scale();
 	float y                       = layout.content_top - self.detail_scroll * USAGE_ROW * scale;
 	int detail_row_index          = 0;
@@ -145,22 +153,20 @@ fn void Connections.rebuild_hits(&self, Rect panel)
 				.width = layout.inner_w - (float)ui::px(4),
 				.height = DETAIL_ROW * scale,
 			};
-			if (y + DETAIL_ROW * scale >= layout.content_top && y <= layout.content_top + layout.available_h)
+			Rect clipped = connections_clip_rect(def_rect, detail_clip);
+			if (clipped.width > 0.0f && clipped.height > 0.0f && symbol.has_target && symbol.target_path.len > 0)
 			{
-				if (symbol.has_target && symbol.target_path.len > 0)
-				{
-					self.hits.push(
-						{
-							.rect = def_rect,
-							.path = symbol.target_path,
-							.line = symbol.line,
-							.column = symbol.column,
-							.detail_row = -1,
-							.widget = connections_detail_def_widget((int)i),
-							.symbol_index = (int)i,
-						}
-					);
-				}
+				self.hits.push(
+					{
+						.rect = clipped,
+						.path = symbol.target_path,
+						.line = symbol.line,
+						.column = symbol.column,
+						.detail_row = -1,
+						.widget = connections_detail_def_widget((int)i),
+						.symbol_index = (int)i,
+					}
+				);
 			}
 			y += DETAIL_ROW * scale;
 		}
@@ -175,11 +181,12 @@ fn void Connections.rebuild_hits(&self, Rect panel)
 				.width = layout.inner_w - (float)ui::px(8),
 				.height = USAGE_ROW * scale,
 			};
-			if (y + USAGE_ROW * scale >= layout.content_top && y <= layout.content_top + layout.available_h)
+			Rect clipped = connections_clip_rect(usage_rect, detail_clip);
+			if (clipped.width > 0.0f && clipped.height > 0.0f)
 			{
 				self.hits.push(
 					{
-						.rect = usage_rect,
+						.rect = clipped,
 						.path = usage.source_path,
 						.line = usage.line,
 						.column = usage.column,

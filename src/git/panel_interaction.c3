@@ -207,44 +207,25 @@ fn void git_release_focus_scope(ui::InteractionScope* token)
 fn void Panel.unregister_targets(&self)
 {
 	(void)self;
-	ui::interaction_unregister_target_prefix("git.");
+	ui::interaction_unregister_target_prefix("git.row.");
+	ui::interaction_unregister_target_prefix("git.branch");
+	ui::interaction_unregister_target_prefix("git.remote.");
+	ui::interaction_unregister_target_prefix("git.commit");
+	ui::interaction_unregister_target_prefix("git.confirm");
+	ui::interaction_unregister_target_prefix("git.error");
+	ui::interaction_unregister_target("git.panel");
+	ui::interaction_unregister_target("git.refresh");
+	ui::interaction_unregister_target("git.amend");
+	ui::interaction_unregister_target("git.stage_all");
+	ui::interaction_unregister_target("git.unstage_all");
+	ui::interaction_unregister_target("git.list");
 }
 
 fn void Panel.register_targets(&self, State* git, Canvas* canvas)
 {
 	self.unregister_targets();
 	if (!self.visible) return;
-	Rect panel  = self.rect(canvas);
-	Rect header = self.header_rect(canvas);
-	ui::interaction_register_target(git_panel_widget(), "git.panel", panel);
-	ui::interaction_register_target(git_header_refresh_widget(), "git.refresh", git_refresh_button_rect(header));
-	ui::interaction_register_target(git_branch_widget(), "git.branch", self.branch_rect(canvas));
-	Rect remote = self.remote_rect(canvas);
-	ui::interaction_register_target(git_remote_button_widget(0), "git.remote.fetch", git_remote_button_rect(remote, 0));
-	ui::interaction_register_target(git_remote_button_widget(1), "git.remote.pull", git_remote_button_rect(remote, 1));
-	ui::interaction_register_target(git_remote_button_widget(2), "git.remote.push", git_remote_button_rect(remote, 2));
-	ui::interaction_register_target(git_remote_button_widget(3), "git.remote.sync", git_remote_button_rect(remote, 3));
-	Rect commit = self.commit_rect(canvas);
-	ui::interaction_register_target(git_commit_message_widget(), "git.commit_message", git_commit_message_rect(commit));
-	ui::interaction_register_target(git_commit_button_widget(), "git.commit", git_commit_button_rect(commit));
-	ui::interaction_register_target(git_amend_button_widget(), "git.amend", git_amend_button_rect(commit));
-	ui::interaction_register_target(git_stage_all_widget(), "git.stage_all", git_stage_all_rect(commit));
-	ui::interaction_register_target(git_unstage_all_widget(), "git.unstage_all", git_unstage_all_rect(commit));
-	ui::interaction_register_target(git_commit_refresh_widget(), "git.commit_refresh", git_commit_refresh_rect(commit));
-	Rect list = self.list_rect(canvas);
-	ui::interaction_register_target(git_list_widget(), "git.list", list);
-	ui::ScrollList list_scroll = self.list_scroll(canvas);
-	int first                  = self.scroll;
-	int last                   = math::min(first + list_scroll.visible_rows(), (int)self.rows.len());
-	for (int i = first; i < last; i++)
-	{
-		if (!row_is_file(self.rows[i].kind)) continue;
-		ui::interaction_register_target_indexed(git_row_widget(i), "git.row.", i, list_scroll.row_rect(i));
-	}
-	if (git.error.kind != GitErrorKind.NONE && git.is_repo)
-	{
-		ui::interaction_register_target(git_error_banner_widget(), "git.error_banner", git_error_banner_rect(list));
-	}
+	Rect panel = self.rect(canvas);
 	if (self.branch_open)
 	{
 		Rect modal = self.branch_modal_rect(canvas);
@@ -289,11 +270,13 @@ fn void Panel.register_targets(&self, State* git, Canvas* canvas)
 				);
 			}
 		}
+		return;
 	}
 	if (self.error_open)
 	{
 		Rect modal = git_error_modal_rect(panel);
 		ui::interaction_register_target(git_error_modal_widget(), "git.error_modal", modal);
+		return;
 	}
 	if (self.confirm_open)
 	{
@@ -309,5 +292,55 @@ fn void Panel.register_targets(&self, State* git, Canvas* canvas)
 			"git.confirm.cancel",
 			git_confirm_cancel_rect(modal)
 		);
+		return;
+	}
+	Rect header = self.header_rect(canvas);
+	ui::interaction_register_target(git_panel_widget(), "git.panel", panel);
+	ui::interaction_register_target(git_header_refresh_widget(), "git.refresh", git_refresh_button_rect(header));
+	ui::interaction_register_target(git_branch_widget(), "git.branch", self.branch_rect(canvas));
+	if (git.is_repo)
+	{
+		Rect remote = self.remote_rect(canvas);
+		ui::interaction_register_target(
+			git_remote_button_widget(0),
+			"git.remote.fetch",
+			git_remote_button_rect(remote, 0)
+		);
+		ui::interaction_register_target(
+			git_remote_button_widget(1),
+			"git.remote.pull",
+			git_remote_button_rect(remote, 1)
+		);
+		ui::interaction_register_target(
+			git_remote_button_widget(2),
+			"git.remote.push",
+			git_remote_button_rect(remote, 2)
+		);
+		ui::interaction_register_target(
+			git_remote_button_widget(3),
+			"git.remote.sync",
+			git_remote_button_rect(remote, 3)
+		);
+	}
+	Rect commit = self.commit_rect(canvas);
+	ui::interaction_register_target(git_commit_message_widget(), "git.commit_message", git_commit_message_rect(commit));
+	ui::interaction_register_target(git_commit_button_widget(), "git.commit", git_commit_button_rect(commit));
+	ui::interaction_register_target(git_amend_button_widget(), "git.amend", git_amend_button_rect(commit));
+	ui::interaction_register_target(git_stage_all_widget(), "git.stage_all", git_stage_all_rect(commit));
+	ui::interaction_register_target(git_unstage_all_widget(), "git.unstage_all", git_unstage_all_rect(commit));
+	ui::interaction_register_target(git_commit_refresh_widget(), "git.commit_refresh", git_commit_refresh_rect(commit));
+	Rect list = self.list_rect(canvas);
+	ui::interaction_register_target(git_list_widget(), "git.list", list);
+	ui::ScrollList list_scroll = self.list_scroll(canvas);
+	int first                  = self.scroll;
+	int last                   = math::min(first + list_scroll.visible_rows(), (int)self.rows.len());
+	for (int i = first; i < last; i++)
+	{
+		if (!row_is_file(self.rows[i].kind)) continue;
+		ui::interaction_register_target_indexed(git_row_widget(i), "git.row.", i, list_scroll.row_rect(i));
+	}
+	if (git.error.kind != GitErrorKind.NONE && git.is_repo)
+	{
+		ui::interaction_register_target(git_error_banner_widget(), "git.error_banner", git_error_banner_rect(list));
 	}
 }

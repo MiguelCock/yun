@@ -98,6 +98,41 @@ fn void test_connections_panel_interaction_scroll_clip_focus_and_empty_state()
 		Rect panel          = conns.content_panel_rect();
 		ui::ScrollList list = conns.list_scroll();
 		Rect row1           = list.row_rect(1);
+		conns.motion.value = 0.5f;
+		float offset = conns.motion.offset(ui::pxf(12.0f));
+		assert(offset > 0.0f);
+		ui::interaction_begin_frame_parked(1.5);
+		conns.update_input(&project, &index, &syms);
+		Rect shifted_panel = conns.content_panel_rect();
+		assert(shifted_panel.x == panel.x + offset);
+		ui::ScrollList shifted_list = conns.list_scroll();
+		Rect shifted_row1           = shifted_list.row_rect(1);
+		assert(shifted_list.bounds.x == shifted_panel.x + 2.0f);
+		assert(shifted_row1.x == list.row_rect(1).x + offset);
+		assert(ui::interaction_target_rect("connections.row.1", &found));
+		assert(found.x == shifted_row1.x && found.y == shifted_row1.y);
+		assert(found.width == shifted_row1.width && found.height == shifted_row1.height);
+		int selected_before_offset = conns.selected;
+		RLVector2 old_left = {
+			list.row_rect(1).x + 1.0f,
+			shifted_row1.y + shifted_row1.height * 0.5f,
+		};
+		ui::interaction_begin_frame(connections_press_at(old_left[0], old_left[1], 1.6));
+		conns.update_input(&project, &index, &syms);
+		assert(conns.selected == selected_before_offset);
+		RLVector2 shifted_point = {
+			shifted_row1.x + shifted_row1.width * 0.5f,
+			shifted_row1.y + shifted_row1.height * 0.5f,
+		};
+		ui::interaction_begin_frame(connections_press_at(shifted_point[0], shifted_point[1], 1.7));
+		conns.update_input(&project, &index, &syms);
+		assert(conns.selected == 1);
+		assert(ui::interaction_pointer_consumed());
+		conns.motion.value = 1.0f;
+		ui::interaction_begin_frame_parked(1.8);
+		conns.update_input(&project, &index, &syms);
+		list = conns.list_scroll();
+		row1 = list.row_rect(1);
 		RLVector2 row1_point = {
 			row1.x + row1.width * 0.5f,
 			row1.y + row1.height * 0.5f,
@@ -140,6 +175,20 @@ fn void test_connections_panel_interaction_scroll_clip_focus_and_empty_state()
 		assert(connections_pointer_consumed_in_layer(ui::InteractionLayer.DOCK, (int)ui::InteractionLayer.DOCK));
 		assert(!connections_pointer_consumed_in_layer(ui::InteractionLayer.TOOLTIP, (int)ui::InteractionLayer.TOOLTIP));
 
+		ui::InteractionInput lower_press = connections_press_at(row1_point[0], row1_point[1], 4.5);
+		ui::interaction_begin_frame(lower_press);
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 887),
+			(int)ui::InteractionLayer.CANVAS
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
+		conns.update_input(&project, &index, &syms);
+		assert(conns.selected == 1);
+		assert(ui::interaction_pointer_consumed());
+		assert(connections_pointer_consumed_in_layer(ui::InteractionLayer.DOCK, (int)ui::InteractionLayer.DOCK));
+		assert(!connections_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+
 		RLVector2 outside = { panel.x - 10.0f, panel.y + panel.height * 0.5f };
 		if (outside[0] < 0.0f) outside[0] = panel.x + panel.width + 10.0f;
 		ui::InteractionInput outside_press = connections_press_at(outside[0], outside[1], 5.0);
@@ -147,7 +196,7 @@ fn void test_connections_panel_interaction_scroll_clip_focus_and_empty_state()
 		conns.update_input(&project, &index, &syms);
 		assert(!conns.focused);
 		assert(!ui::interaction_pointer_consumed());
-		assert(conns.selected == 2);
+		assert(conns.selected == 1);
 
 		Rect list_rect = scroll_list_for(panel, (int)conns.rows.len(), 0).bounds;
 		conns.scroll = 0;

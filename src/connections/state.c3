@@ -24,7 +24,7 @@ fn ui::ScrollList scroll_list_for(Rect panel, int count, int scroll)
 
 fn ui::ScrollList Connections.list_scroll(&self)
 {
-	return scroll_list_for(self.panel_rect(), (int)self.rows.len(), self.scroll);
+	return scroll_list_for(self.content_panel_rect(), (int)self.rows.len(), self.scroll);
 }
 
 fn int Connections.visible_rows(&self)
@@ -80,7 +80,7 @@ fn usz Connections.member_buffer_length(&self, project::Project* project)
 fn float Connections.detail_available_height(&self)
 {
 	float scale       = ui::scale();
-	Rect panel        = self.panel_rect();
+	Rect panel        = self.content_panel_rect();
 	Rect body         = ui::panel_body_rect(panel, HEADER_HEIGHT * scale);
 	float detail_top  = body.y + (float)ui::px(8);
 	float detail_h    = panel.y + panel.height - detail_top - (float)ui::px(8);

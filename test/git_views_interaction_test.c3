@@ -79,6 +79,19 @@ fn void test_git_diff_view_interaction_focus_clip_and_wheel()
 		ui::interaction_pop_clip();
 		assert(view.scroll == 0);
 		view.scroll = scrolled;
+		ui::InteractionInput canvas_press = git_view_press_at(body_point[0], body_point[1], 3.5);
+		ui::interaction_begin_frame(canvas_press);
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 98110),
+			(int)ui::InteractionLayer.CANVAS
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
+		view.update(&state, &canvas, 3.5);
+		assert(view.open);
+		assert(ui::interaction_pointer_consumed());
+		assert(git_view_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!git_view_pointer_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
 		ui::InteractionInput press = git_view_press_at(body_point[0], body_point[1], 4.0);
 		ui::interaction_begin_frame(press);
 		view.update(&state, &canvas, 4.0);
@@ -97,7 +110,8 @@ fn void test_git_diff_view_interaction_focus_clip_and_wheel()
 		assert(git_view_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
 		assert(!git_view_pointer_consumed_in_layer(ui::InteractionLayer.TOOLTIP, (int)ui::InteractionLayer.TOOLTIP));
 		test_support::input_press_key(rl::RLKeyboardKey.ESCAPE);
-		ui::interaction_begin_frame_parked(6.0);
+		ui::InteractionInput esc_click = git_view_press_at(body_point[0], body_point[1], 6.0);
+		ui::interaction_begin_frame(esc_click);
 		view.update(&state, &canvas, 6.0);
 		input::virtual_activate(false);
 		assert(!view.open);
@@ -105,6 +119,27 @@ fn void test_git_diff_view_interaction_focus_clip_and_wheel()
 		assert(ui::interaction_focus_scope() == 0);
 		assert(ui::interaction_focused() == prior);
 		assert(!ui::interaction_target_rect("git.diff", &found));
+		assert(ui::interaction_pointer_consumed());
+		assert(git_view_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!git_view_pointer_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
+
+		ui::interaction_focus_set(prior);
+		state.diff.valid = true;
+		state.diff.exit_code = 0;
+		state.diff.output = diff_text.copy(mem);
+		state.diff_revision++;
+		assert(view.sync(&state));
+		assert(view.open && view.focus_capture != 0);
+		ui::InteractionScope outer_scope = ui::interaction_focus_capture_overlay();
+		assert(outer_scope != 0 && ui::interaction_focus_scope() == outer_scope);
+		view.close();
+		assert(view.focus_capture == 0);
+		assert(ui::interaction_focus_scope() == outer_scope);
+		assert(ui::interaction_focused() == 0);
+		assert(!ui::interaction_target_rect("git.diff", &found));
+		ui::interaction_focus_release(outer_scope);
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
 	};
 }
 
@@ -172,8 +207,17 @@ fn void test_git_conflict_view_interaction_buttons_focus_and_empty_state()
 		assert(view.choices.get(0) == ConflictChoice.CURRENT);
 		ui::InteractionInput incoming_press = git_view_press_at(incoming_point[0], incoming_point[1], 4.0);
 		ui::interaction_begin_frame(incoming_press);
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 98120),
+			(int)ui::InteractionLayer.CANVAS
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
 		view.update(&state, &canvas, 4.0);
 		assert(view.choices.get(0) == ConflictChoice.INCOMING);
+		assert(ui::interaction_pointer_consumed());
+		assert(git_view_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!git_view_pointer_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
 		RLVector2 outside = { panel.x - 8.0f, panel.y + panel.height * 0.5f };
 		if (outside[0] < 0.0f) outside[0] = panel.x + panel.width + 8.0f;
 		ui::InteractionInput outside_press = git_view_press_at(outside[0], outside[1], 5.0);
@@ -189,15 +233,29 @@ fn void test_git_conflict_view_interaction_buttons_focus_and_empty_state()
 		assert(view.abort_focus_capture != 0);
 		assert(ui::interaction_focus_scope() == view.abort_focus_capture);
 		assert(ui::interaction_target_rect("git.conflict.abort_modal", &found));
+		assert(!ui::interaction_target_rect("git.conflict", &found));
+		assert(!ui::interaction_target_rect("git.conflict.current", &found));
+		assert(!ui::interaction_target_rect("git.conflict.incoming", &found));
+		assert(!ui::interaction_target_rect("git.conflict.both", &found));
 		input::virtual_activate(false);
 		test_support::input_press_key(rl::RLKeyboardKey.ESCAPE);
-		ui::interaction_begin_frame_parked(7.0);
+		ui::InteractionInput abort_esc = git_view_press_at(current_point[0], current_point[1], 7.0);
+		ui::interaction_begin_frame(abort_esc);
 		view.update(&state, &canvas, 7.0);
 		input::virtual_activate(false);
 		assert(!view.confirm_abort);
 		assert(view.abort_focus_capture == 0);
 		assert(ui::interaction_focus_scope() == view.focus_capture);
 		assert(ui::interaction_focused() == 0);
+		assert(view.open);
+		assert(view.choices.get(0) == ConflictChoice.INCOMING);
+		assert(ui::interaction_pointer_consumed());
+		assert(git_view_pointer_consumed_in_layer(ui::InteractionLayer.POPUP, (int)ui::InteractionLayer.POPUP));
+		assert(git_view_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+		assert(!git_view_pointer_consumed_in_layer(ui::InteractionLayer.TOOLTIP, (int)ui::InteractionLayer.TOOLTIP));
+		assert(ui::interaction_target_rect("git.conflict", &found));
+		assert(ui::interaction_target_rect("git.conflict.current", &found));
+		assert(!ui::interaction_target_rect("git.conflict.abort_modal", &found));
 		test_support::input_press_key(rl::RLKeyboardKey.ESCAPE);
 		ui::interaction_begin_frame_parked(8.0);
 		view.update(&state, &canvas, 8.0);
@@ -241,6 +299,22 @@ fn void test_git_conflict_view_interaction_buttons_focus_and_empty_state()
 		empty_view.update(&state, &canvas, 12.0);
 		assert(ui::interaction_pointer_consumed());
 		empty_view.destroy();
+		assert(ui::interaction_focus_scope() == 0);
+		assert(ui::interaction_focused() == prior);
+
+		ui::interaction_focus_set(prior);
+		ConflictView buried;
+		buried.init(mem);
+		buried.open_file("conflict.txt", (String)conflict_path);
+		assert(buried.focus_capture != 0);
+		ui::InteractionScope outer_scope = ui::interaction_focus_capture_overlay();
+		assert(outer_scope != 0 && ui::interaction_focus_scope() == outer_scope);
+		buried.destroy();
+		assert(buried.focus_capture == 0 && buried.abort_focus_capture == 0);
+		assert(ui::interaction_focus_scope() == outer_scope);
+		assert(ui::interaction_focused() == 0);
+		assert(!ui::interaction_target_rect("git.conflict", &found));
+		ui::interaction_focus_release(outer_scope);
 		assert(ui::interaction_focus_scope() == 0);
 		assert(ui::interaction_focused() == prior);
 	};

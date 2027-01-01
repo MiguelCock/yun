@@ -214,6 +214,27 @@ fn void test_explorer_interaction_scroll_clip_hover_press_focus_and_empty_state(
 		assert(!explorer.focused);
 		assert(!ui::interaction_pointer_consumed());
 
+		explorer.scroll = 0;
+		explorer.focused = true;
+		ui::interaction_begin_frame_parked(12.5);
+		explorer.update_input(&app, { 0.0f, 0.0f }, 12.5);
+		RLVector2 lower_point = { };
+		assert(ui::interaction_target_center("explorer.row.1", &lower_point));
+		ui::InteractionInput lower_press = explorer_press_at(lower_point[0], lower_point[1], 12.6);
+		ui::interaction_begin_frame(lower_press);
+		ui::interaction_push_layer(
+			ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 776),
+			(int)ui::InteractionLayer.CANVAS
+		);
+		ui::interaction_consume_pointer();
+		ui::interaction_pop_layer();
+		explorer.update_input(&app, { 0.0f, 0.0f }, 12.6);
+		assert(explorer.selected_row == 1);
+		assert(project.selected == 1);
+		assert(ui::interaction_pointer_consumed());
+		assert(explorer_pointer_consumed_in_layer(ui::InteractionLayer.DOCK, (int)ui::InteractionLayer.DOCK));
+		assert(!explorer_pointer_consumed_in_layer(ui::InteractionLayer.OVERLAY, (int)ui::InteractionLayer.OVERLAY));
+
 		explorer.set_open(&app, false);
 		assert(!explorer.open);
 		assert(explorer.focus_capture == 0);
