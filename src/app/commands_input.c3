@@ -11,6 +11,7 @@ import yun::keymap;
 import yun::lsp;
 import yun::project;
 import yun::topbar;
+import yun::ui;
 
 fn void close_overlays(App* app)
 {
@@ -34,21 +35,27 @@ fn void close_overlays(App* app)
 	app.find_bar.close();
 }
 
-fn bool poll_overlay_topbar(App* app, bool project_open, bool has_buffer, double now)
+fn bool poll_overlay_topbar(Shell* s)
 {
-	if (!app.bar) return false;
-	RLVector2 mouse   = input::mouse_position();
-	int active_before = app.bar.active;
-	bool zoom_hold    = app.bar.zoom_repeat.direction != 0;
-	bool engaging     = zoom_hold || ((input::mouse_button_pressed(
+	if (!s.app.bar) return false;
+	RLVector2 mouse   =  ui::interaction_pointer();
+	int active_before =  s.app.bar.active;
+	bool zoom_hold    =  s.app.bar.zoom_repeat.direction != 0;
+	bool engaging     =  zoom_hold || ((input::mouse_button_pressed(
 		rl::RLMouseButton.LEFT
 	) || input::mouse_button_released(
 		rl::RLMouseButton.LEFT
 	)) && (topbar::contains_screen(mouse) || active_before >= 0));
-	int cmd           = app.bar.update(mouse, project_open, has_buffer, now);
+	bool focused      =  s.app.ui_mode != null && *s.app.ui_mode == UiMode.TOP_BAR;
+	int cmd           = -1;
+	@pool()
+	{
+		topbar::TopBarFrame frame = topbar_frame_for_shell(s);
+		cmd = s.app.bar.update_frame_screen(frame, s.frame_now, focused, false);
+	};
 	if (cmd >= 0)
 	{
-		run_command((commands::CommandId)cmd, app);
+		run_command((commands::CommandId)cmd, &s.app);
 		return true;
 	}
 	return engaging;

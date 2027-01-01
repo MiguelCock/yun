@@ -5,6 +5,7 @@ import std::math;
 import std::math::geometry;
 import yun::style;
 import yun::test_support;
+import yun::theme;
 
 fn void test_layout_insets_and_content_bounds()
 {
@@ -200,4 +201,50 @@ fn void test_loading_glyph_and_dpi_scaling()
 	ButtonStyle button = button_style();
 	assert(math::is_approx(button.padding_x, pxf(8.0f), 0.01f));
 	assert(button.border_enabled == style::geometry().control_border);
+}
+
+fn void test_icon_button_surface_and_focus_ring_helpers()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	Rect r        = { .x = 10.0f, .y = 20.0f, .width = 40.0f, .height = 24.0f };
+	ButtonStyle b = button_style();
+
+	IconButtonPaint normal = icon_button_paint(r, 6.0f, ControlState.NORMAL, b);
+	assert(normal.valid && !normal.circular && normal.radius == 6.0f);
+	assert(normal.circle_radius == 12.0f);
+	assert(test_support::color_same_rgba(normal.fill, b.normal));
+	assert(normal.draw_error_border == false && normal.draw_focus_ring == false);
+
+	IconButtonPaint error = icon_button_paint(r, 5.0f, ControlState.ERROR, b, true, false);
+	assert(error.valid && error.draw_error_border && error.error_color[0] == b.error_text[0]);
+	assert(error.draw_focus_ring && error.focus_radius == 5.0f);
+	assert(test_support::color_same_rgba(error.fill, b.error));
+
+	IconButtonPaint circular = icon_button_paint(r, 4.0f, ControlState.FOCUSED, b, true, true);
+	assert(circular.valid && circular.circular && circular.focus_radius == 4.0f);
+	assert(circular.draw_focus_ring && circular.circle_radius == 12.0f);
+
+	IconButtonPaint invalid = icon_button_paint({ }, 4.0f, ControlState.NORMAL, b);
+	assert(!invalid.valid);
+	icon_button_surface({ }, 4.0f, ControlState.NORMAL, b);
+	icon_button_surface(r, 4.0f, ControlState.ERROR, b, true, true);
+
+	FocusRingCircleGeometry cg = focus_ring_circle_geometry(r);
+	assert(cg.valid);
+	assert(cg.center[0] == 30.0f && cg.center[1] == 32.0f);
+	assert(cg.radius == 12.0f && cg.color_inner == 12.0f && cg.color_outer == 13.0f);
+	assert(cg.halo_inner == 13.0f && cg.halo_outer == 15.0f);
+	assert(!focus_ring_circle_geometry({ }).valid);
+	focus_ring_circle({ });
+
+	FocusRingRadiusGeometry rg = focus_ring_radius_geometry(r, 6.0f);
+	Theme* t                   = theme::current();
+	assert(rg.valid && rg.radius == 6.0f && rg.inner == 1.0f && rg.outer == 2.0f);
+	assert(test_support::color_same_rgba(rg.color, t.focus_ring));
+	assert(test_support::color_same_rgba(rg.halo, theme::with_alpha(theme::best_ink(t.focus_ring), 220)));
+	assert(!focus_ring_radius_geometry({ }, 6.0f).valid);
+	focus_ring_radius(r, 6.0f);
 }

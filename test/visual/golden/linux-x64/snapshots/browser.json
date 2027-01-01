@@ -36,8 +36,8 @@
     "clip_y": 0.000,
     "clip_width": 0.000,
     "clip_height": 0.000,
-    "layer_depth": 0,
-    "target_count": 0
+    "layer_depth": 1,
+    "target_count": 15
   },
   "selection": {
     "anchor": 0,

@@ -276,7 +276,7 @@ fn void test_next_utf8()
 	assert(ui::next_utf8(text, 3) == 6);
 }
 
-fn void test_animated_button_width()
+fn void test_explicit_label_width_expansion()
 {
 	test_support::reset_ui();
 	defer test_support::reset_ui();
@@ -364,18 +364,26 @@ fn void test_topbar_button_style_uses_resolved_tokens()
 	for (int i = 0; i < theme::count(); i++)
 	{
 		theme::set_index(i);
+		Theme* t              = theme::current();
 		ui::ButtonStyle base  = ui::button_style();
 		ui::ButtonStyle style = topbar_button_style();
 		assert(style.border_enabled == base.border_enabled);
 		assert(style.radius == base.radius);
 		assert(style.padding_x == base.padding_x);
-		assert(theme::contrast(style.text, style.normal) >= 4.5f);
+		assert(style.normal[3] == (char)0);
+		assert(style.disabled[3] == (char)0);
+		assert(test_support::color_same_rgba(style.hover, t.topbar_hover));
+		assert(test_support::color_same_rgba(style.pressed, t.control_pressed));
+		assert(test_support::color_same_rgba(style.selected, t.control_selected));
+		assert(test_support::color_same_rgba(style.toggled, t.control_toggled));
+		assert(theme::contrast(style.text, t.topbar_bg) >= 4.5f);
 		assert(theme::contrast(style.text, style.hover) >= 4.5f);
 		assert(theme::contrast(style.text, style.pressed) >= 4.5f);
 		assert(theme::contrast(style.selected_text, style.selected) >= 4.5f);
 		assert(theme::contrast(style.selected_text, style.toggled) >= 4.5f);
-		assert(theme::contrast(style.text_disabled, style.normal) >= 3.0f);
-		assert(theme::contrast(style.text_disabled, style.disabled) >= 2.2f);
+		assert(theme::contrast(style.text_disabled, t.topbar_bg) >= 3.0f);
+		assert(ui::button_fill(ui::ControlState.NORMAL, style)[3] == (char)0);
+		assert(ui::button_fill(ui::ControlState.DISABLED, style)[3] == (char)0);
 		assert(ui::button_text_color(ui::ControlState.TOGGLED, style)[0] == style.selected_text[0]);
 	}
 }

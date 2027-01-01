@@ -228,14 +228,71 @@ fn bool contains_screen(RLVector2 screen)
 	return ui::pointer_in(bar_rect(), screen);
 }
 
-fn float ease_expand(float t)
+fn Rect topbar_action_backdrop(Rect button, TopBarPosition position)
 {
-	return ui::ease_smoothstep(t);
+	if (button.width <= 0.0f || button.height <= 0.0f) return { };
+	if (!horizontal_position(position)) return button;
+	float cell_w = math::min(button.width, ui::pxf(ICON_BUTTON_WIDTH));
+	float size   = math::min(button.height, cell_w);
+	float cx     = button.x + cell_w * 0.5f;
+	float cy     = button.y + button.height * 0.5f;
+	return { .x = cx - size * 0.5f, .y = cy - size * 0.5f, .width = size, .height = size };
 }
 
-fn float expand_step(float dt, bool reduced_motion)
+fn float topbar_action_backdrop_radius(Rect backdrop)
 {
-	return reduced_motion ? 1.0f : dt / EXPAND_SECONDS;
+	return math::min(backdrop.width, backdrop.height) * 0.5f;
+}
+
+struct TopBarActiveDot
+{
+	RLVector2 center;
+	float radius;
+}
+
+fn float topbar_active_dot_radius()
+{
+	return ui::pxf(2.0f);
+}
+
+fn float topbar_point_distance(RLVector2 a, RLVector2 b)
+{
+	float dx = a[0] - b[0];
+	float dy = a[1] - b[1];
+	return math::sqrt(dx * dx + dy * dy);
+}
+
+fn TopBarActiveDot topbar_active_dot_geometry(Rect button, TopBarPosition position, Rect backdrop)
+{
+	TopBarActiveDot dot = { };
+	if (button.width <= 0.0f || button.height <= 0.0f || backdrop.width <= 0.0f) return dot;
+	float radius = topbar_active_dot_radius();
+	dot.radius = radius;
+	if (!horizontal_position(position))
+	{
+		dot.center = {
+			button.x + button.width + ui::pxf(5.0f),
+			button.y + ui::pxf(4.0f),
+		};
+		return dot;
+	}
+	float margin     = ui::pxf(0.5f);
+	float ring_outer = topbar_action_backdrop_radius(backdrop) + 3.0f;
+	float clearance  = ring_outer + radius + margin;
+	float cell_w     = math::min(button.width, ui::pxf(ICON_BUTTON_WIDTH));
+	RLVector2 center = { backdrop.x + backdrop.width * 0.5f, backdrop.y + backdrop.height * 0.5f };
+	RLVector2 corner = { button.x + cell_w - ui::pxf(2.0f), button.y + ui::pxf(2.0f) };
+	RLVector2 gap_far = {
+		button.x + button.width + ui::pxf(BUTTON_GAP) - radius - margin,
+		button.y + ui::pxf(2.0f),
+	};
+	if (topbar_point_distance(corner, center) >= clearance)
+	{
+		dot.center = corner;
+		return dot;
+	}
+	dot.center = gap_far;
+	return dot;
 }
 
 struct HorizontalButtonLayout
@@ -250,7 +307,8 @@ fn float TopBar.button_desired_width(&self, TopBarPosition position, usz index)
 	float collapsed = ui::pxf(ICON_BUTTON_WIDTH);
 	if (def.icon_only || !horizontal_position(position) || index >= MAX_BAR_SLOTS) return collapsed;
 	float expanded = ui::pxf(BUTTON_WIDTH);
-	return collapsed + (expanded - collapsed) * ease_expand(self.expand[index]);
+	float t        = math::clamp(self.expand[index], 0.0f, 1.0f);
+	return collapsed + (expanded - collapsed) * t;
 }
 
 fn HorizontalButtonLayout TopBar.horizontal_button_layout(
