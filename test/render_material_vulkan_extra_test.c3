@@ -1,6 +1,5 @@
 module yun::render @test;
 
-import std::collections::list;
 import std::core::mem;
 import std::core::mem::alloc;
 import std::math::geometry;

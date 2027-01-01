@@ -147,7 +147,6 @@ fn bool render_rl_validate_materials(RenderRlState* state, RenderDrawList* list,
 
 fn bool render_rl_draw_material(RenderRlState* state, RenderDrawCommand command, RenderError* error)
 {
-	if (!render_rl_materials_ready(state, error)) return false;
 	uint material_index;
 	if (!render_rl_lookup_material(&state.resources, command.material, &material_index))
 	{
@@ -165,6 +164,7 @@ fn bool render_rl_draw_material(RenderRlState* state, RenderDrawCommand command,
 		state.target_height,
 		has_target_bounds
 	)) return true;
+	if (!render_rl_materials_ready(state, error)) return false;
 	float[4] rect = { params.rect.x, params.rect.y, params.rect.width, params.rect.height };
 	float[4] color;
 	render_material_color_floats(params, &color);

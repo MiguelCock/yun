@@ -543,11 +543,16 @@ OpenGL compatibility adapter returns structured `UNSUPPORTED`;
 
 `--render-smoke=vulkan` runs in `render_smoke_main` before raylib/GLFW window
 creation, so no process creates both a `std::gfx` and a raylib window.
-`--render-smoke=offscreen` is unchanged, and unknown `--render-smoke*` values
-return an explicit usage error. The windowed smoke renders a deterministic
-clear/rect/clip/line/outline scene for a small time/frame budget (1.5 s or 2000
-frames) or until close/Esc, skipping frames while the window is minimized or
-smaller than 16x16 (including `RenderErrorKind.DEFERRED` from the backend). It
+`--render-smoke=offscreen` also runs rounded-clip/inner-shadow material pixel
+checks (`smoke_materials.c3`), and unknown `--render-smoke*` values return an
+explicit usage error. The windowed smoke renders a deterministic
+clear/rect/clip/line/outline/text plus proportional inner-shadow material scene
+for a small time/frame budget (1.5 s or 2000 frames) or until close/Esc,
+skipping frames while the window is minimized or smaller than 16x16 (including
+`RenderErrorKind.DEFERRED` from the backend). Its pixel check verifies the
+proportional material fade (top clear, bottom shadowed) when the window is at
+least 96x64; smaller windows skip only that material pixel assertion while
+still exercising the material pipeline. It
 verifies swapchain readback pixels when available; when the surface lacks
 `TRANSFER_SRC_BIT` or a supported 8-bit format, it renders and verifies the
 same scene through the offscreen Vulkan target and reports
@@ -684,8 +689,11 @@ frame-active destroy rejection, and draw-handle validation when a display/GL
 context is available (it reports `unavailable` and exits nonzero otherwise).
 Automated unit tests cover the OpenGL no-window `UNSUPPORTED` and invalid-handle
 paths only; the live OpenGL resource-policy checks above are part of that
-display-dependent `--render-smoke=opengl` manual smoke. Existing
-`--render-smoke=offscreen` and `--render-smoke=vulkan` scenes are unchanged.
+display-dependent `--render-smoke=opengl` manual smoke. All three smokes now
+exercise built-in materials: `--render-smoke=offscreen` and
+`--render-smoke=opengl` render/check rounded-clip and inner-shadow targets, and
+`--render-smoke=vulkan` draws and pixel-checks the proportional inner-shadow
+material in the windowed (or offscreen-fallback) scene.
 
 Still-image and GIF decoding stays in `yun::image` (`PreparedFrame`,
 `frame_view`, `prepare_frame`, `prepare_animation_frame`); `PreparedFrame`
@@ -964,10 +972,20 @@ without changing production skin/UI draw paths:
   before a window exists. `NULL_TEST` records MATERIAL commands/material slots,
   validates handles/textures/uploads, and exposes deterministic material and
   clip diagnostics.
-- `--render-smoke=offscreen` now also renders/checks rounded surface clip and
-  inner shadow pixels (`smoke_materials.c3`), and `--render-smoke=opengl` does
-  the same through `smoke_opengl_material.c3`. Compatibility/material pixel
-  tests skip explicitly when no display is available. Production skin/UI draw
+- Multi-submit material diagnostics are aligned across adapters: each
+  successfully submitted draw list adds its visible material draws to the
+  frame pending count; a failed submission contributes zero and preserves
+  earlier successful submissions; `end_frame` commits the pending count only
+  for a completed frame. Vulkan accepts one successful draw list per frame
+  (later submits return `UNSUPPORTED` without discarding the first); NULL_TEST
+  and OpenGL accumulate multiple successful submissions in one frame.
+- `--render-smoke=offscreen` renders/checks rounded surface clip and
+  inner shadow pixels (`smoke_materials.c3`), `--render-smoke=opengl` does the
+  same through `smoke_opengl_material.c3`, and `--render-smoke=vulkan` draws
+  and pixel-checks a proportional inner-shadow material in its windowed (or
+  offscreen-fallback) scene (material pixel check skipped below a 96x64
+  window). Compatibility/material pixel tests skip explicitly when no display
+  is available. Production skin/UI draw
   and visual goldens are unchanged (80 pre-#677 goldens plus #677
   `component-states`, 81 total, with no #692 golden changes); blur/glass
   (#629), the UI transform stack, and M3 surface migration remain planned.
@@ -1264,7 +1282,9 @@ geometry) before recording/submitting; this explicit target-pixel contract is
 covered by clip helper tests. `render_clip_to_scissor` clamps to target bounds
 and uses floor for left/top plus ceil for right/bottom so fractional clips
 conservatively cover partially covered edge pixels consistently across render
-adapters and UI draw clipping. Materials carry typed parameter blocks;
+adapters and UI draw clipping (this can expand a fractional clip by up to 1 px
+per edge versus truncation; all 81 visual goldens remain unchanged). Materials
+carry typed parameter blocks;
 Vulkan uses offline SPIR-V with fragment push constants, OpenGL uses the
 compatibility GLSL shaders, and `NULL_TEST` records deterministic material and
 clip diagnostics. The built-ins port the existing skin shader effects

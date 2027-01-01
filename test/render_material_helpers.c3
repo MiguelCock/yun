@@ -123,6 +123,9 @@ fn void material_diagnostics_scenario(bool use_target, render::RenderTarget targ
 	RenderDrawList list;
 	render::render_draw_list_init(&list, mem);
 	defer render::render_draw_list_destroy(&list);
+	RenderDrawList second;
+	render::render_draw_list_init(&second, mem);
+	defer render::render_draw_list_destroy(&second);
 	assert(render::render_material_diagnostics().draws == 0);
 
 	material_diagnostics_begin(use_target, target, clear);
@@ -187,6 +190,30 @@ fn void material_diagnostics_scenario(bool use_target, render::RenderTarget targ
 	assert(render::render_submit_draw_list(&list, &error));
 	material_diagnostics_end();
 	assert(render::render_material_diagnostics().draws == 2);
+
+	material_diagnostics_begin(use_target, target, clear);
+	render::render_draw_list_begin(&list, 0, 0);
+	render::render_draw_list_material_rect(&list, shadow, white);
+	render::render_draw_list_end(&list);
+	assert(render::render_submit_draw_list(&list, &error));
+	render::render_draw_list_begin(&second, 0, 0);
+	render::render_draw_list_material_rect(&second, rounded, white);
+	render::render_draw_list_end(&second);
+	assert(!render::render_submit_draw_list(&second, &error));
+	material_diagnostics_end();
+	assert(render::render_material_diagnostics().draws == 3);
+
+	material_diagnostics_begin(use_target, target, clear);
+	render::render_draw_list_begin(&second, 0, 0);
+	render::render_draw_list_material_rect(&second, rounded, white);
+	render::render_draw_list_end(&second);
+	assert(!render::render_submit_draw_list(&second, &error));
+	render::render_draw_list_begin(&list, 0, 0);
+	render::render_draw_list_material_rect(&list, shadow, white);
+	render::render_draw_list_end(&list);
+	assert(render::render_submit_draw_list(&list, &error));
+	material_diagnostics_end();
+	assert(render::render_material_diagnostics().draws == 4);
 
 	assert(render::render_material_destroy(rounded));
 	assert(render::render_material_destroy(shadow));

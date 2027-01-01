@@ -218,6 +218,11 @@ fn bool render_null_begin_frame_target(void* ctx, RenderTarget target, RenderCol
 		render_error_set(error, RenderErrorKind.INVALID_HANDLE, "invalid render target handle");
 		return false;
 	}
+	RenderNullTargetSlot* slot = &state.resources.targets[index];
+	state.target_width = slot.desc.width;
+	state.target_height = slot.desc.height;
+	render_clip_stack_reset(&state.clip_stack);
+	state.pending_material_draws = 0;
 	state.commands.clear();
 	state.text_glyphs.clear();
 	state.clear_color = clear;

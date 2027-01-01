@@ -101,6 +101,21 @@ fn void render_smoke_window_scene(
 	float w              = (float)width;
 	float h              = (float)height;
 	float line_thickness = math::max(1.0f, h * 0.03f);
+	float shadow_x       = w * 0.62f;
+	float shadow_y       = h * 0.04f;
+	float shadow_w       = w * 0.25f;
+	float shadow_h       = h * 0.18f;
+	RenderError material_error;
+	(void)render_material_set_params(
+		shadow_material,
+		{
+			.rect = { .x = shadow_x, .y = shadow_y, .width = shadow_w, .height = shadow_h },
+			.radius = math::max(1.0f, math::min(shadow_w, shadow_h) * 0.2f),
+			.color = { 0, 0, 0, (char)200 },
+			.fade = math::max(4.0f, shadow_h * 0.4f),
+		},
+		&material_error
+	);
 	render_draw_list_begin(list, 0, 0);
 	render_draw_list_rect(list, { .x = 0.0f, .y = 0.0f, .width = w * 0.25f, .height = h * 0.25f }, { 255, 0, 0, 255 });
 	render_draw_list_push_clip(list, { .x = w * 0.25f, .y = h * 0.125f, .width = w * 0.25f, .height = h * 0.25f });
@@ -209,6 +224,31 @@ fn bool render_smoke_window_check_pixels(char[] pixels, int width, int height)
 		}
 	}
 	if (!text_ink) return false;
+	if (width >= 96 && height >= 64)
+	{
+		float shadow_x = (float)width * 0.62f;
+		float shadow_y = (float)height * 0.04f;
+		float shadow_w = (float)width * 0.25f;
+		float shadow_h = (float)height * 0.18f;
+		int sx         = (int)(shadow_x + shadow_w * 0.5f);
+		int top_y      = (int)(shadow_y + math::max(1.0f, shadow_h * 0.08f));
+		int bottom_y   = (int)(shadow_y + shadow_h) - 2;
+		if (sx < 0 || sx >= width || top_y < 0 || top_y >= height || bottom_y < 0 || bottom_y >= height)
+		{
+			return false;
+		}
+		if (!render_smoke_window_pixel_matches(pixels, width, sx, top_y, { 10, 20, 30, 255 }, TOLERANCE))
+		{
+			return false;
+		}
+		sz bottom_index = ((sz)bottom_y * (sz)width + (sz)sx) * 4;
+		if (bottom_index + 3 >= pixels.len) return false;
+		int bottom_r = (int)pixels[bottom_index] & 0xFF;
+		int bottom_g = (int)pixels[bottom_index + 1] & 0xFF;
+		int bottom_b = (int)pixels[bottom_index + 2] & 0xFF;
+		int bottom_a = (int)pixels[bottom_index + 3] & 0xFF;
+		if (!(bottom_r <= 7 && bottom_g <= 14 && bottom_b <= 22 && bottom_a >= 250)) return false;
+	}
 	return true;
 }
 
