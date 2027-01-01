@@ -105,10 +105,16 @@ The shared core lives in `src/ui/`:
   the active clip intersection, ignoring consumption (for hover drawing/cursor
   affordances). `interaction_pointer_in(rect)` additionally rejects consumed
   pointers and is the default hit-test entry point.
-- `interaction_hover(id, bounds)` records the current hovered widget; only the
-  first eligible widget in a frame wins, captured widgets exclude other hover
-  targets, and hover state clears automatically when the pointer leaves, the
-  widget moves, or a frame no longer calls hover.
+- `interaction_hover(id, bounds)` records the current hovered widget with
+  layer-aware resolution: higher explicit layer orders replace a lower hovered
+  target regardless of call order, same-order first-wins prevents overlapping
+  siblings from stealing hover, captured widgets exclude other hover targets,
+  and hover state clears automatically when the pointer leaves, the widget
+  moves, or a frame no longer calls hover. Surface target registration and
+  hover calls run in update/layout (Palette, Menu, AI panel close target, and
+  Settings/image-picker paths), never in draw, so draw order cannot affect
+  hit resolution; the regression suite covers overlapping canvas/palette
+  layers and topmost-wins ordering.
 - `interaction_press(id, bounds, button)` records press-origin handoff;
   `interaction_click(id, bounds)` completes only when the release stays inside
   the same bounds and ownership was not lost. `interaction_click_count`
@@ -172,11 +178,11 @@ The shared core lives in `src/ui/`:
 | Surface | Migration |
 | --- | --- |
 | Menu (`src/menu.c3`) | Uses interaction pointer/pressed/over panel checks, pushes a `POPUP` layer, consumes outside/inside clicks, releases focus capture on every close path, and uses `defer` layer pop. Keyboard navigation and context/color-swatch rows are unchanged. |
-| Palette (`src/palette/{model,update,draw}.c3`) | Uses interaction pointer, `OVERLAY` layer, press consumption, focus capture/restore, clipped/scrolled `row_at` with `list_bounds`, and interaction pointer for draw-time hover/pressed state. Deterministic visual mode now cannot hover rows from physical pointer drift. |
-| Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press consumption for card/folder interactions, stable canvas widget IDs, and capture ownership for card drag, folder drag, resize, and editor text-selection drag. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
+| Palette (`src/palette/{model,update,draw}.c3`) | Uses interaction pointer, `OVERLAY` layer, press consumption, focus capture/restore, clipped/scrolled `row_at` with `list_bounds`, update-phase target registration/hover, and a dedicated focused `palette.field` widget; field/row presses use `interaction_press`, and draw only styles the resolved hover/pressed state. Deterministic visual mode cannot hover rows from physical pointer drift. |
+| Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press/focus/consumption for card/folder interactions, stable canvas widget IDs with `canvas.card.<index>` targets, and capture ownership for card drag, folder drag, resize, and editor text-selection drag; active drags keep consuming pointer frames until release. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
 | Canvas camera pan/zoom (`src/canvas/camera.c3`) | Uses interaction pointer/delta/wheel/button queries, honors pointer consumption (so a handled card click cannot also start a canvas pan), and captures camera drags until release/cancel. |
 | Settings panel and skin image picker (`src/settings_panel/*.c3`, `src/image_picker/*.c3`) | Settings pushes an explicit `PANEL` layer with stable widget IDs for pages, scope buttons, key filters, search field, and rows (key-chip presses reuse the command row ID and chip rect); pointer hover/press and draw-time hover/pressed states come from the interaction core, and row hits use the shared `list_bounds` clip with scrolled geometry. The theme/setting dropdown pushes `POPUP` and the skin image picker pushes `OVERLAY`; both push list clips for clipped row hits, ignore pointer input already consumed by a higher layer, consume presses inside/outside so lower layers cannot reuse them, and close on outside click without closing the settings panel. Opening the panel, dropdown, or picker captures nested focus scopes and close/destroy tears them down in stack order (LIFO, including reverse-order nested captures) while restoring focus; focus capture also cancels lower-layer pointer captures and press origins (the panel currently has no slider drag interaction). Keyboard shortcuts, keymap capture, query/text editing, and skin drop handling remain in their existing paths. |
-| Deterministic visual capture | `@frame_prepare` starts parked virtual input and interaction frames for `--visual-suite` and `--ui-matrix` with virtual window focus and a mocked clipboard (#679); deterministic pointer coordinates are supplied only for states that request hover. Physical pointer/window-focus state cannot affect migrated surfaces, and #679 routes remaining legacy pointer reads through `input::` wrappers. |
+| Deterministic visual capture | `@frame_prepare` starts parked virtual input and interaction frames for `--visual-suite` and `--ui-matrix` with virtual window focus and a mocked clipboard (#679); deterministic pointer coordinates are supplied only for states that request hover, and `visual_suite_set_pointer_button` supplies one-shot press plus held button state for drag coverage. Physical pointer/window-focus state cannot affect migrated surfaces, and #679 routes remaining legacy pointer reads through `input::` wrappers. The visual fixture display root masks the temporary project path in browser/image-picker and resume-chooser rows (`/yun/visual-fixture`) so repeated captures are byte-deterministic. |
 
 Remaining direct raylib/input hit tests live in the other panels/overlays
 (problems, search, symbols, connections, git, console, topbar, AI panel,
@@ -224,27 +230,40 @@ updated or unregistered and reset with `ui::interaction_reset()`.
 `palette.row.<index>` targets after filtering/scrolling; `menu_register_targets`
 (`src/menu_targets.c3`) clears `menu.row.*`/`menu.swatch.*` and re-registers
 `menu`, `menu.row.<index>`, and color `menu.swatch.<index>` targets for each
-`Menu.update`; both unregister their prefixes on close. The AI panel registers
-`ai.close` while visible and records the close-button hover through
-`interaction_hover`; Palette records hovered visible rows through the same API.
-Input scripts can target these controls without hard-coded screen coordinates
-while coordinate targeting remains for canvas/world scenarios; arbitrary tests
-can register their own targets.
+`Menu.update`; both unregister their prefixes on close. `Palette.update` also
+focuses `palette.field` and resolves hover/press in update phase (draw only
+styles the resolved row); the AI panel clears/registers `ai.close` and records
+its close-button hover in the update phase (`ai_panel_sync_interaction_targets`,
+cleared at the top of `@overlay_dispatch` when another overlay owns input);
+`Project.update` registers the active drag/hover card as
+`canvas.card.<index>`, records left press/focus on card clicks, and keeps
+pointer consumption active across drag maintenance frames. Input scripts can
+target these controls without hard-coded screen coordinates while coordinate
+targeting remains for canvas/world scenarios; arbitrary tests can register
+their own targets.
 
 ### Input scripts and clipboard
 
 - `src/input/clipboard.c3` provides a deterministic in-memory clipboard with
   mock mode (`clipboard_set`/`clipboard_get`/`clipboard_view`/`clipboard_equals`,
   `clipboard_clear` clears the payload while preserving mock mode,
-  `clipboard_mock_set`/`clipboard_mocked`, and `clipboard_reset` clears both
-  payload and mock mode). When mocked or in a virtual input frame, reads/writes
-  stay in memory; otherwise the app mirrors to the system clipboard when a
-  raylib window is ready and treats the host clipboard as authoritative on reads
-  (including an empty host clipboard, so stale mirrored text is not resurrected).
+  `clipboard_mock_set`/`clipboard_mocked`, and `clipboard_reset` clears payload,
+  mock mode, and any host test override). When mocked or in a virtual input
+  frame, reads/writes stay in memory. Otherwise, when a raylib window is ready,
+  the host clipboard is authoritative for reads: `clipboard_get` and
+  `clipboard_sync_from_system` replace the internal mirror with the host text
+  and clear it when the host clipboard is unavailable/empty (including a null
+  pointer), so stale mirrored text is never returned. With no raylib window
+  (headless/unit tests), the in-memory mirror remains the source;
+  `Project.read_clipboard` and `ai_panel_clipboard_read` use their cached
+  `Project.clipboard`/`AiPanel.clipboard` field as a fallback only in that
+  windowless mode after the shared mirror is empty, and never in mocked, virtual,
+  or real-window mode (a real empty host clipboard yields empty editor/AI paste).
+  `clipboard_host_test_set` is the deterministic host read/write test seam.
   All UI clipboard sites use these helpers instead of calling raylib clipboard
   directly. `visual_suite_close` and `test_support::reset_ui` reset clipboard
   state consistently (visual close restores mocked mode for deterministic
-  captures); `AiPanel.clipboard_set("")` clears only the panel's fallback field
+  captures); `AiPanel.clipboard_set("")` clears only the panel's cached field
   and does not clear the global/system clipboard.
 - Input scripts add `mouse move widget <name>`,
   `mouse click widget <name> [left|right|middle]`, `clipboard set <text>`,
@@ -257,14 +276,19 @@ can register their own targets.
   `interaction` fields distinguish per-frame current observations from retained
   peak-per-frame summary: `focused_widget`, `hovered_widget`, `pressed_widget`,
   `captured_widget`, `press_origin_widget`, `pointer_valid`, `pointer_x/y`, and
-  `target_count` reflect the current frame/registry; `pointer_consumed`,
+  `target_count` reflect the current frame/registry at capture, with nonzero
+  widget ids resolved through the target registry (`"none"` for zero,
+  `"unnamed"` for an unregistered id); `pointer_consumed`,
   `layer_depth`, `clip_active`, and `clip_x/y/width/height` are peak values
   recorded while update/draw stacks are active and retained after layers/clips
-  pop (reset at the next `interaction_begin_frame`), with clip geometry from the
-  deepest clip pushed that frame. Snapshots also record `selection` (`anchor`,
-  `cursor`, `start`, `end`, `text` clamped to buffer bounds, capped at 255 bytes
-  on a UTF-8 boundary), `scroll` (palette/menu/settings selection/scroll),
-  `clipboard`, and `last_notification`. Scripts assert these through `assert state` keys
+  pop (reset at the next `interaction_begin_frame`). Peak depth/geometry only
+  advance on a strictly deeper stack (`>`), so the first deepest layer/clip
+  wins and sibling same-depth stacks do not overwrite it; clip geometry is the
+  first clip at the deepest clip depth. Snapshots also record `selection`
+  (`anchor`, `cursor`, `start`, `end`, `text` clamped to buffer bounds, capped
+  at 255 bytes and repaired for leading/trailing incomplete UTF-8 sequences),
+  `scroll` (palette/menu/settings selection/scroll), `clipboard`, and
+  `last_notification`. Scripts assert these through `assert state` keys
   (`focused_widget`, `hovered_widget`, `pressed_widget`, `captured_widget`,
   `press_origin_widget`, `pointer_valid`, `pointer_consumed`, `focus_scope`,
   `clip_active`, `clip_x/y/width/height`, `layer_depth`, `target_count`,
@@ -275,17 +299,22 @@ can register their own targets.
 
 ### Visual states and regression coverage
 
-- Visual states 72-77 extend the 78-state suite with `interaction-menu`
+- Visual states 72-78 extend the 79-state suite with `interaction-menu`
   (selected + disabled rows), `interaction-menu-light` (light theme),
   `interaction-palette-disabled` (no focused buffer showing disabled commands),
   `interaction-palette-empty` (light-theme empty/error state),
   `interaction-scale-125` (1.25 UI scale with deterministic pointer hover over
-  `palette.row.0`, recording active clip/layer state; scale is reset by
-  `visual_suite_close`), and `interaction-hover` (AI panel close button hover via
-  deterministic virtual pointer, reporting `hovered_widget = "ai.close"`). All
-  visual states run reduced motion (`app.animations = false`, enforced by
-  snapshot validation); this suite now provides representative theme, UI-scale,
-  hover, disabled, and empty-state captures.
+  `palette.row.0` and `palette.field` focus, recording active clip/layer state;
+  scale is reset by `visual_suite_close`), `interaction-hover` (AI panel close
+  button hover via deterministic virtual pointer, reporting
+  `hovered_widget = "ai.close"`), and `interaction-drag` (one-shot virtual press
+  on the `README.md` card title followed by a held drag in the real update loop,
+  recording `canvas.card.0` focus/press/press-origin/capture plus consumed
+  pointer, active clip/layer; `visual_suite_set_pointer_button` supplies the
+  one-shot press/held state). All visual states run reduced motion
+  (`app.animations = false`, enforced by snapshot validation); this suite now
+  provides representative theme, UI-scale, hover, focus, press, capture,
+  consumption, disabled, and empty-state captures.
 - Deterministic captures ignore physical pointer/window-focus state: UI pointer
   reads go through `input::mouse_position`/`mouse_button_*`/`mouse_wheel_move`,
   the parked visual input snapshot drives them (and virtual window focus), and
@@ -299,21 +328,25 @@ can register their own targets.
   checks, enforces `reduced_motion = true`, and asserts representative real
   captures report nonzero interaction state (`interaction-hover` reports
   `hovered_widget = "ai.close"`, `interaction-scale-125` reports
-  `clip_active`/`layer_depth`/`palette.row.0` hover, and `interaction-menu`
-  reports peak layer depth). Semantic snapshots and PNG goldens were refreshed
-  for the reduced-motion config fix and new schema fields; `scripts/visual-compare.py`
-  still gates perceptual diffs.
+  `clip_active`/`layer_depth`/`palette.row.0` hover/`palette.field` focus,
+  `interaction-menu` reports peak layer depth, and `interaction-drag` reports
+  `canvas.card.0` focused/pressed/press-origin/captured fields plus
+  `pointer_consumed`, active clip, and layer depth). Semantic snapshots and PNG
+  goldens were refreshed for the reduced-motion config fix and schema/behavior
+  changes; `scripts/visual-compare.py` still gates perceptual diffs.
 - `test/ui_interaction_suite_test.c3` and `test/ui_interaction_suite_harness_test.c3`
   are the focused interaction suites covering semantic target
   registration/lookup/prefix removal and stale-row refresh across filter/scroll/
   reopen, parked virtual-frame and deterministic-pointer isolation for Menu,
   Palette, settings panel (#689), and legacy prompt paths, pointer-hover drift
-  regressions, retained frame-summary peak clip/layer/consumption state, overlay
-  focus capture/click-through/Escape restoration, drag capture release/cancel,
-  disabled controls/menu rows/palette commands, scroll/clip/wheel geometry,
-  deterministic selection copy/cut/paste through the clipboard mock, snapshot
-  selection clamping/UTF-8 truncation, AI panel empty-clipboard semantics, and
-  input-script semantic/clipboard/state assertions. `test/visual_suite_test_capture.c3`
+  regressions, layer-aware hover ordering and first-sibling peak clip/layer
+  retention, overlay focus capture/click-through/Escape restoration, drag
+  capture release/cancel, disabled controls/menu rows/palette commands,
+  scroll/clip/wheel geometry, deterministic selection copy/cut/paste through the
+  clipboard mock, host-authoritative editor/AI paste and mirror clearing,
+  snapshot selection clamping/leading+trailing UTF-8 repair, AI panel
+  empty-clipboard semantics, palette field focus/press state, and input-script
+  semantic/clipboard/state assertions. `test/visual_suite_test_capture.c3`
   drives `visual_capture_snapshot` from a real interaction frame and verifies
   nonzero widget/clip/layer/pointer fields; `test/input/interaction.input`
   exercises the end-to-end script flow; `input_test.c3` covers virtual parked
@@ -349,7 +382,7 @@ can register their own targets.
   provide the #679 harness coverage described above; existing input scripts and
   visual-suite captures remain the integration gate. In particular
   `test/input/basic.input`, `multi_select.input`, `interaction.input`, visual
-  states `menu-image`/`palette-image`, and the 78-state visual suite should be
+  states `menu-image`/`palette-image`, and the 79-state visual suite should be
   run on any interaction change.
 - Follow-ups: #676 selectable/copyable text primitive, #677 shared interactive
   components/layout, #678 semantics/accessibility/inspector, and #626/#627

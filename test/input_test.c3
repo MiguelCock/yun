@@ -252,8 +252,8 @@ fn void test_virtual_backend_queries()
 
 fn void test_virtual_parked_frame_and_clipboard_mock()
 {
+	defer clipboard_reset();
 	defer virtual_activate(false);
-	defer clipboard_mock_set(false);
 	virtual_begin_frame_parked();
 	assert(virtual_active());
 	assert(window_focused());
@@ -283,4 +283,36 @@ fn void test_virtual_parked_frame_and_clipboard_mock()
 	assert(clipboard_view().compare_to("fresh") == 0);
 	clipboard_reset();
 	assert(!clipboard_mocked() && clipboard_empty());
+
+	virtual_activate(false);
+	clipboard_host_test_set(true, true, true, "host");
+	assert(clipboard_host_authoritative());
+	assert(clipboard_view().compare_to("host") == 0);
+	clipboard_set("mirror");
+	assert(clipboard_mocked() == false);
+	assert(clipboard_host_authoritative());
+	clipboard_host_test_set(true, true, false, "");
+	@pool()
+	{
+		String copied = clipboard_get(tmem);
+		assert(copied.len == 0);
+	};
+	assert(clipboard_empty());
+	clipboard_host_test_set(true, true, true, "");
+	assert(clipboard_view().len == 0);
+	clipboard_host_test_set(true, true, true, "host2");
+	clipboard_set("mirror2");
+	assert(clipboard_view().compare_to("host2") == 0);
+	clipboard_host_test_set(true, true, false, "");
+	@pool()
+	{
+		assert(clipboard_get(tmem).len == 0);
+	};
+	clipboard_mock_set(true);
+	clipboard_set("mock");
+	assert(clipboard_view().compare_to("mock") == 0);
+	clipboard_host_test_set(true, true, true, "host3");
+	assert(clipboard_view().compare_to("mock") == 0);
+	clipboard_reset();
+	assert(!clipboard_mocked() && !clipboard_host_authoritative());
 }

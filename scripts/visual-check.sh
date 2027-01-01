@@ -195,6 +195,7 @@ expected=(
 	interaction-palette-empty
 	interaction-scale-125
 	interaction-hover
+	interaction-drag
 )
 
 for name in "${expected[@]}"; do
@@ -428,10 +429,34 @@ else:
     if scale_interaction.get("hovered_widget") != "palette.row.0":
         print(f"interaction-scale-125 must record palette row hover: {scale_interaction!r}", file=sys.stderr)
         failed = True
+    if scale_interaction.get("focused_widget") != "palette.field":
+        print(f"interaction-scale-125 must record palette field focus: {scale_interaction!r}", file=sys.stderr)
+        failed = True
 menu_interaction = snapshot_named("interaction-menu").get("interaction", {})
 if not isinstance(menu_interaction, dict) or menu_interaction.get("layer_depth", 0) < 1:
     print(f"interaction-menu must record peak layer depth: {menu_interaction!r}", file=sys.stderr)
     failed = True
+drag_interaction = snapshot_named("interaction-drag").get("interaction", {})
+if not isinstance(drag_interaction, dict):
+    failed = True
+else:
+    widget_fields = (
+        "focused_widget",
+        "pressed_widget",
+        "captured_widget",
+        "press_origin_widget",
+    )
+    for key in widget_fields:
+        value = drag_interaction.get(key)
+        if not isinstance(value, str) or not value.startswith("canvas.card."):
+            print(f"interaction-drag must record real {key}, got {value!r}", file=sys.stderr)
+            failed = True
+    if drag_interaction.get("pointer_consumed") is not True:
+        print(f"interaction-drag must record consumed pointer: {drag_interaction!r}", file=sys.stderr)
+        failed = True
+    if drag_interaction.get("clip_active") is not True or drag_interaction.get("layer_depth", 0) < 1:
+        print(f"interaction-drag must record active clip/layer: {drag_interaction!r}", file=sys.stderr)
+        failed = True
 if failed:
     raise SystemExit(1)
 PY

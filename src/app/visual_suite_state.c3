@@ -128,11 +128,21 @@ fn void visual_suite_set_picker_display_root(App* app)
 
 bool g_visual_input_pointer;
 Vec2 g_visual_input_pointer_pos;
+bool g_visual_input_left_down;
+bool g_visual_input_left_pressed;
 
 fn void visual_suite_reset_input()
 {
 	g_visual_input_pointer = false;
 	g_visual_input_pointer_pos = { 0.0f, 0.0f };
+	g_visual_input_left_down = false;
+	g_visual_input_left_pressed = false;
+}
+
+fn void visual_suite_set_pointer_button(bool down, bool pressed)
+{
+	g_visual_input_left_down = down;
+	g_visual_input_left_pressed = down && pressed;
 }
 
 fn void visual_suite_park_pointer()
@@ -174,11 +184,17 @@ fn void visual_suite_begin_input_frame(double now)
 {
 	if (g_visual_input_pointer)
 	{
+		bool pressed = g_visual_input_left_down && g_visual_input_left_pressed;
+		g_visual_input_left_pressed = false;
 		input::InputSnapshot snapshot = { };
 		snapshot.mouse_x = g_visual_input_pointer_pos[0];
 		snapshot.mouse_y = g_visual_input_pointer_pos[1];
+		snapshot.mouse_down[(int)rl::RLMouseButton.LEFT] = g_visual_input_left_down;
+		snapshot.mouse_pressed[(int)rl::RLMouseButton.LEFT] = pressed;
 		input::virtual_begin_frame(snapshot);
-		ui::interaction_begin_frame(ui::interaction_input(g_visual_input_pointer_pos, now));
+		ui::InteractionInput interaction = ui::interaction_input(g_visual_input_pointer_pos, now);
+		interaction.set_button(rl::RLMouseButton.LEFT, g_visual_input_left_down, pressed, false);
+		ui::interaction_begin_frame(interaction);
 		return;
 	}
 	input::virtual_begin_frame_parked();

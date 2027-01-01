@@ -269,7 +269,6 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 		String label  = self.label_of(id);
 		bool enabled  = self.enabled_of(id, has_project, has_buffer);
 		Rect row_rect = list.row_rect(index);
-		if (index == hover_row) (void)ui::interaction_hover(palette_row_widget(index), row_rect);
 		ui::ControlState state;
 		if (index == self.selected)
 		{

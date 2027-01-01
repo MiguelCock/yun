@@ -60,6 +60,146 @@ fn void test_interaction_frame_summary_retains_peak_state()
 	};
 }
 
+fn void test_peak_summary_keeps_first_sibling_clip_and_layer()
+{
+	defer test_support::reset_ui();
+	@pool()
+	{
+		ui::interaction_reset();
+		WidgetId first_layer  = ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 31);
+		WidgetId second_layer = ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 32);
+		Rect first_clip       = { .x = 10.0f, .y = 12.0f, .width = 40.0f, .height = 30.0f };
+		Rect second_clip      = { .x = 60.0f, .y = 70.0f, .width = 20.0f, .height = 15.0f };
+		ui::interaction_begin_frame(ui::interaction_input({ 20.0f, 20.0f }, 1.0));
+		ui::interaction_push_clip(first_clip);
+		ui::interaction_pop_clip();
+		ui::interaction_push_clip(second_clip);
+		ui::interaction_pop_clip();
+		assert(ui::interaction_frame_clip_depth() == 1);
+		Rect recorded = ui::interaction_frame_clip();
+		assert(recorded.x == 10.0f && recorded.y == 12.0f && recorded.width == 40.0f && recorded.height == 30.0f);
+
+		ui::interaction_push_layer(first_layer, (int)ui::InteractionLayer.CANVAS);
+		ui::interaction_pop_layer();
+		ui::interaction_push_layer(second_layer, (int)ui::InteractionLayer.CANVAS);
+		ui::interaction_pop_layer();
+		assert(ui::interaction_frame_layer_depth() == 1);
+		assert(ui::interaction_frame_layer_id() == first_layer);
+	};
+}
+
+fn void test_hover_resolution_is_layer_aware()
+{
+	defer test_support::reset_ui();
+	@pool()
+	{
+		ui::interaction_reset();
+		WidgetId low  = ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 1);
+		WidgetId high = ui::interaction_widget_id((uint)ui::InteractionLayer.POPUP, 2);
+		Rect bounds   = { .x = 10.0f, .y = 10.0f, .width = 80.0f, .height = 30.0f };
+		ui::interaction_begin_frame(ui::interaction_input({ 20.0f, 20.0f }, 1.0));
+		ui::interaction_push_layer(low, (int)ui::InteractionLayer.CANVAS);
+		assert(ui::interaction_hover(low, bounds));
+		ui::interaction_push_layer(high, (int)ui::InteractionLayer.POPUP);
+		assert(ui::interaction_hover(high, bounds));
+		assert(ui::interaction_hovered() == high);
+		ui::interaction_pop_layer();
+		assert(!ui::interaction_hover(low, bounds));
+		assert(ui::interaction_hovered() == high);
+		ui::interaction_pop_layer();
+
+		ui::interaction_begin_frame(ui::interaction_input({ 20.0f, 20.0f }, 2.0));
+		ui::interaction_push_layer(high, (int)ui::InteractionLayer.POPUP);
+		assert(ui::interaction_hover(high, bounds));
+		ui::interaction_pop_layer();
+		ui::interaction_push_layer(low, (int)ui::InteractionLayer.CANVAS);
+		assert(!ui::interaction_hover(low, bounds));
+		assert(ui::interaction_hovered() == high);
+		ui::interaction_pop_layer();
+	};
+}
+
+fn void test_palette_hover_overrides_canvas_regardless_of_call_order()
+{
+	defer input::virtual_activate(false);
+	defer visual_suite_reset_input();
+	defer test_support::reset_ui();
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		palette::Palette p;
+		p.init(tmem);
+		defer p.destroy();
+		ui::set_animations(false);
+		p.show();
+		p.filter();
+		Rect panel = p.panel_rect();
+		Rect list  = p.list_bounds(panel);
+		Vec2 point = { list.x + 12.0f, list.y + (float)ui::px(13) };
+		visual_suite_reset_input();
+		visual_suite_set_pointer(point);
+		visual_suite_begin_input_frame(1.0);
+		WidgetId canvas_widget = ui::interaction_widget_id((uint)ui::InteractionLayer.CANVAS, 5);
+		ui::interaction_push_layer(canvas_widget, (int)ui::InteractionLayer.CANVAS);
+		assert(ui::interaction_hover(canvas_widget, list));
+		ui::interaction_pop_layer();
+		(void)p.update(&km, true, true, 1.0);
+		assert(ui::interaction_hovered() == palette::palette_row_widget(0));
+		assert(ui::interaction_focused() == palette::palette_field_widget());
+		ui::interaction_push_layer(canvas_widget, (int)ui::InteractionLayer.CANVAS);
+		assert(!ui::interaction_hover(canvas_widget, list));
+		ui::interaction_pop_layer();
+		assert(ui::interaction_hovered() == palette::palette_row_widget(0));
+		p.close();
+	};
+}
+
+fn void test_palette_field_press_and_focus_are_reported()
+{
+	defer input::virtual_activate(false);
+	defer visual_suite_reset_input();
+	defer test_support::reset_ui();
+	@pool()
+	{
+		config::Config cfg;
+		cfg.init(tmem);
+		defer cfg.destroy();
+		cfg.reset();
+		keymap::Keymap km;
+		km.init(tmem);
+		defer km.destroy();
+		km.build(&cfg);
+		palette::Palette p;
+		p.init(tmem);
+		defer p.destroy();
+		ui::set_animations(false);
+		p.show();
+		p.filter();
+		Rect field = p.field_rect();
+		visual_suite_reset_input();
+		visual_suite_set_pointer({ field.x + field.width * 0.5f, field.y + field.height * 0.5f });
+		visual_suite_set_pointer_button(true, true);
+		visual_suite_begin_input_frame(1.0);
+		(void)p.update(&km, true, true, 1.0);
+		assert(ui::interaction_focused() == palette::palette_field_widget());
+		assert(ui::interaction_press_origin() == palette::palette_field_widget());
+		assert(ui::interaction_is_pressed(palette::palette_field_widget()));
+		assert(ui::interaction_pointer_consumed());
+		assert(ui::interaction_frame_layer_depth() == 1);
+		Rect target;
+		assert(ui::interaction_target_rect("palette.field", &target));
+		assert(ui::interaction_widget_name(palette::palette_field_widget()).compare_to("palette.field") == 0);
+		p.close();
+	};
+}
+
 fn void test_palette_and_menu_targets_refresh_without_stale_rows()
 {
 	defer input::virtual_activate(false);
@@ -239,6 +379,29 @@ fn void test_visual_snapshot_selection_clamping_and_utf8()
 		assert(odd_selected.selection_text_len % 2 == 0);
 		String odd_text = (String)odd_selected.selection_text[0:(usz)odd_selected.selection_text_len];
 		assert(input::input_text_validate(odd_text, null));
+
+		PieceTable inner;
+		inner.init_from_buffer(tmem, "a\xC3\xA9bc");
+		defer inner.destroy();
+		VisualSnapshot inner_selected = { };
+		visual_snapshot_copy_selection(&inner, 2, inner.length(), &inner_selected);
+		assert(inner_selected.selection_text_len == 2);
+		String inner_text = (String)inner_selected.selection_text[0:2];
+		assert(inner_text.compare_to("bc") == 0);
+		assert(input::input_text_validate(inner_text, null));
+		VisualSnapshot orphan = { };
+		visual_snapshot_copy_selection(&inner, 2, 3, &orphan);
+		assert(orphan.selection_text_len == 0);
+
+		PieceTable pair;
+		pair.init_from_buffer(tmem, "a\xC3\xA9\xC3\xA9");
+		defer pair.destroy();
+		VisualSnapshot pair_selected = { };
+		visual_snapshot_copy_selection(&pair, 2, pair.length(), &pair_selected);
+		assert(pair_selected.selection_text_len == 2);
+		String pair_text = (String)pair_selected.selection_text[0:2];
+		assert(pair_text.compare_to("\xC3\xA9") == 0);
+		assert(input::input_text_validate(pair_text, null));
 	};
 }
 

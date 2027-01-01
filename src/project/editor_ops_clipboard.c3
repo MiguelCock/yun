@@ -52,8 +52,8 @@ fn String Project.read_clipboard(&self, Allocator allocator)
 {
 	String text = input::clipboard_get(allocator);
 	if (text.len > 0) return text;
-	if (input::clipboard_mocked() || input::virtual_active()) return "";
-	if (self.clipboard.len > 0) return self.clipboard.copy(allocator);
+	if (input::clipboard_host_authoritative() || input::clipboard_mocked() || input::virtual_active()) return "";
+	if (!rl::is_window_ready() && self.clipboard.len > 0) return self.clipboard.copy(allocator);
 	return "";
 }
 

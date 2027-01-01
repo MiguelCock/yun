@@ -226,9 +226,6 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font)
 	RLColor title_color = theme::ensure_contrast(t.header_text, t.header_bg, 4.5f);
 	float title_room    = math::max(0.0f, layout.diff_button.x - layout.header.x - pad - ai_panel_pxf(4.0f));
 	ui::text_draw_elided(font, "AGENTS", layout.header.x + pad, title_y, title_size, title_room, title_color);
-	ui::WidgetId close_widget = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 7601);
-	ui::interaction_register_target(close_widget, "ai.close", layout.close_button);
-	(void)ui::interaction_hover(close_widget, layout.close_button);
 	ai_draw_button(font, layout.close_button, "x", true, false, (float)ai_panel_tpx(12));
 	bool has_proposals = app.ai_panel && app.ai_panel.proposals.len() > 0;
 	String diff_label  = has_proposals
@@ -355,7 +352,6 @@ fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::Ai
 
 fn void ai_panel_draw(App* app, RLFont font)
 {
-	ui::interaction_unregister_target_prefix("ai.");
 	if (!app || !app.ai_panel || !app.ai_panel.visible) return;
 	ai::AiPanel* panel = app.ai_panel;
 	ai_panel_style_apply(app);

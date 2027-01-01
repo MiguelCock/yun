@@ -24,7 +24,7 @@
     "pointer_valid": false,
     "pointer_x": -4096.000,
     "pointer_y": -4096.000,
-    "focused_widget": "none",
+    "focused_widget": "palette.field",
     "hovered_widget": "none",
     "pressed_widget": "none",
     "captured_widget": "none",

@@ -72,6 +72,12 @@ fn void test_interaction_semantic_targets_and_frame_isolation()
 		assert(ui::interaction_pointer_valid());
 		assert(ui::interaction_pointer()[0] == 50.0f && ui::interaction_pointer()[1] == 60.0f);
 		assert(input::mouse_position()[0] == 50.0f && input::mouse_position()[1] == 60.0f);
+		visual_suite_set_pointer_button(true, true);
+		visual_suite_begin_input_frame(3.0);
+		assert(ui::interaction_pointer_down(rl::RLMouseButton.LEFT));
+		assert(ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT));
+		assert(input::mouse_button_down(rl::RLMouseButton.LEFT));
+		assert(input::mouse_button_pressed(rl::RLMouseButton.LEFT));
 		visual_suite_reset_input();
 	};
 }
@@ -403,5 +409,47 @@ fn void test_selection_clipboard_copy_cut_paste_deterministic()
 		assert(input::clipboard_empty());
 		assert(!p.paste_clipboard(4.0));
 		input::clipboard_reset();
+	};
+}
+
+fn void test_editor_paste_uses_authoritative_host_clipboard()
+{
+	defer input::virtual_activate(false);
+	defer test_support::reset_ui();
+	@pool()
+	{
+		input::clipboard_reset();
+		input::virtual_activate(false);
+		test_support::TempDir tmp = test_support::temp_dir(tmem, "editor-host-clipboard");
+		defer test_support::temp_dir_cleanup(&tmp);
+		project::Project p;
+		int index = editor_test_helpers::open_editor_fixture(&p, &tmp, tmem, "host.c3", "alpha");
+		defer p.destroy();
+		FileCard* card = &p.cards[index];
+		input::clipboard_host_test_set(true, true, true, "host paste");
+		p.set_clipboard("cached");
+		assert(p.read_clipboard(tmem).compare_to("host paste") == 0);
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		assert(p.paste_clipboard(1.0));
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("host pastealpha") == 0);
+
+		input::clipboard_host_test_set(true, true, false, "");
+		assert(p.read_clipboard(tmem).len == 0);
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		assert(!p.paste_clipboard(2.0));
+		assert(p.clipboard.compare_to("cached") == 0);
+
+		input::clipboard_host_test_set(true, true, true, "external");
+		assert(p.read_clipboard(tmem).compare_to("external") == 0);
+		input::clipboard_host_test_set(true, true, false, "");
+		assert(p.read_clipboard(tmem).len == 0);
+		input::clipboard_host_test_set(false, false, false, "");
+		assert(p.read_clipboard(tmem).compare_to("cached") == 0);
+		card.cursor = 0;
+		card.selection_anchor = 0;
+		assert(p.paste_clipboard(3.0));
+		assert(card.buffer.slice(0, card.buffer.length(), tmem).compare_to("cachedhost pastealpha") == 0);
 	};
 }

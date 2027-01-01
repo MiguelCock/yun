@@ -14,6 +14,7 @@ import yun::recovery;
 <* Dispatches the exclusive overlay branch chain and workspace input/update inline. *>
 macro void @overlay_dispatch(s)
 {
+	ai_panel_clear_interaction_targets();
 	ai_panel_pump_events(&s.app, s.frame_now);
 	if (s.browser.open)
 	{

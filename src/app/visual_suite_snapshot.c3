@@ -144,6 +144,13 @@ fn void visual_snapshot_copy_selection(PieceTable* table, usz anchor, usz cursor
 	if (copy_len > 255) copy_len = 255;
 	if (copy_len == 0) return;
 	table.copy_into(start, copy_len, &snap.selection_text[0]);
+	usz skip = 0;
+	while (skip < copy_len && (((int)snap.selection_text[skip] & 0xC0) == 0x80)) skip++;
+	if (skip > 0)
+	{
+		for (usz i = skip; i < copy_len; i++) snap.selection_text[i - skip] = snap.selection_text[i];
+		copy_len -= skip;
+	}
 	while (copy_len > 0)
 	{
 		int last = (int)snap.selection_text[copy_len - 1] & 0xFF;

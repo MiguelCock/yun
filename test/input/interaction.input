@@ -13,6 +13,20 @@ key press ctrl+shift+p
 wait 2
 assert overlay palette on
 assert state focus_scope on
+assert state focused_widget palette.field
+mouse move widget palette.field
+wait 2
+assert state focused_widget palette.field
+mouse down left
+wait 1
+assert state pointer_consumed on
+assert state pressed_widget palette.field
+assert state press_origin_widget palette.field
+assert state focused_widget palette.field
+assert state layer_depth 1
+mouse up left
+wait 1
+assert state pointer_consumed off
 type "settings"
 wait 2
 mouse move widget palette.row.0

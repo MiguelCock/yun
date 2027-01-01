@@ -2,6 +2,7 @@ module yun;
 
 import raylib6::rl;
 import std::math::geometry;
+import std::math::vector;
 import std::os::env;
 import yun::card;
 import yun::console;
@@ -220,6 +221,41 @@ fn bool visual_suite_setup_harness(App* app, project::Project* project, int stat
 				visual_suite_set_pointer(
 					{ hover_rect.x + hover_rect.width * 0.5f, hover_rect.y + hover_rect.height * 0.5f }
 				);
+			}
+		case 78:
+			{
+				app.config.settings.set_string(
+					settings::SettingId.CANVAS_CARD_LAYOUT,
+					"grid",
+					settings::SettingLayer.GLOBAL
+				);
+				project.set_card_layout(project::CardLayout.GRID);
+				project.layout();
+				int index = visual_find_card(project, "README.md");
+				if (index < 0) index = visual_find_card(project, "demo.c3");
+				if (index < 0 && project.cards.len() > 0) index = 0;
+				if (index < 0) return false;
+				project.selected = index;
+				project.focused = -1;
+				editor::ensure_buffer(&project.cards[index], project.allocator);
+				Rect card = project.cards[index].effective_rect();
+				app.canvas.camera_manual = true;
+				app.canvas.free_camera();
+				app.canvas.camera.target = {
+					card.x + card.width * 0.5f,
+					card.y + card.height * 0.5f,
+				};
+				app.canvas.target.target = app.canvas.camera.target;
+				app.canvas.camera.zoom = 0.75f;
+				app.canvas.target.zoom = 0.75f;
+				app.canvas.camera.offset = {
+					app.canvas.usable_offset_x(),
+					app.canvas.usable_offset_y(),
+				};
+				app.canvas.target.offset = app.canvas.camera.offset;
+				Vec2 title_world = { card.x + card.width * 0.5f, card.y + 17.0f };
+				visual_suite_set_pointer(ui::interaction_world_to_screen(title_world, app.canvas.camera));
+				visual_suite_set_pointer_button(true, true);
 			}
 	}
 	return true;

@@ -82,6 +82,7 @@ struct InteractionState
 	int press_button;
 	WidgetId click_target;
 	WidgetId hovered;
+	int hovered_order;
 	WidgetId captured;
 	int capture_button;
 	WidgetId last_click_widget;
@@ -417,6 +418,7 @@ fn void interaction_begin_frame(InteractionInput input)
 	g_interaction.pointer_consumed = false;
 	g_interaction.consumed_order = 0;
 	g_interaction.hovered = 0;
+	g_interaction.hovered_order = INTERACTION_DEFAULT_ORDER;
 	g_interaction.clip_count = 0;
 	g_interaction.layer_count = 0;
 	g_interaction.focus_count = 0;
