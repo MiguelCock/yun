@@ -1,0 +1,294 @@
+module yun::render;
+
+import vulkan;
+
+fn bool render_vulkan_create_render_pass(VulkanOffscreenState* state, RenderError* error)
+{
+	VkAttachmentDescription attachment = {
+		.flags = 0,
+		.format = VkFormat.R8G8B8A8_UNORM,
+		.samples = VkSampleCountFlagBits.COUNT_1_BIT,
+		.loadOp = VkAttachmentLoadOp.CLEAR,
+		.storeOp = VkAttachmentStoreOp.STORE,
+		.stencilLoadOp = VkAttachmentLoadOp.DONT_CARE,
+		.stencilStoreOp = VkAttachmentStoreOp.DONT_CARE,
+		.initialLayout = VkImageLayout.UNDEFINED,
+		.finalLayout = VkImageLayout.TRANSFER_SRC_OPTIMAL,
+	};
+	VkAttachmentReference color_reference = {
+		.attachment = 0,
+		.layout = VkImageLayout.COLOR_ATTACHMENT_OPTIMAL,
+	};
+	VkSubpassDescription subpass = {
+		.flags = 0,
+		.pipelineBindPoint = VkPipelineBindPoint.GRAPHICS,
+		.inputAttachmentCount = 0,
+		.pInputAttachments = null,
+		.colorAttachmentCount = 1,
+		.pColorAttachments = &color_reference,
+		.pResolveAttachments = null,
+		.pDepthStencilAttachment = null,
+		.preserveAttachmentCount = 0,
+		.pPreserveAttachments = null,
+	};
+	VkSubpassDependency[2] dependencies = {
+		{
+			.srcSubpass = vk::VK_SUBPASS_EXTERNAL,
+			.dstSubpass = 0,
+			.srcStageMask = RENDER_VK_STAGE_TOP,
+			.dstStageMask = RENDER_VK_STAGE_COLOR_OUTPUT,
+			.srcAccessMask = (VkAccessFlags)0,
+			.dstAccessMask = RENDER_VK_ACCESS_COLOR_WRITE,
+			.dependencyFlags = 0,
+		},
+		{
+			.srcSubpass = 0,
+			.dstSubpass = vk::VK_SUBPASS_EXTERNAL,
+			.srcStageMask = RENDER_VK_STAGE_COLOR_OUTPUT,
+			.dstStageMask = RENDER_VK_STAGE_TRANSFER,
+			.srcAccessMask = RENDER_VK_ACCESS_COLOR_WRITE,
+			.dstAccessMask = RENDER_VK_ACCESS_TRANSFER_READ,
+			.dependencyFlags = 0,
+		},
+	};
+	VkRenderPassCreateInfo info = {
+		.sType = VkStructureType.RENDER_PASS_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.attachmentCount = 1,
+		.pAttachments = &attachment,
+		.subpassCount = 1,
+		.pSubpasses = &subpass,
+		.dependencyCount = 2,
+		.pDependencies = &dependencies[0],
+	};
+	VkResult result = g_vk.create_render_pass(state.device, &info, null, &state.renderPass);
+	if (result != VkResult.SUCCESS)
+	{
+		state.renderPass = (VkRenderPass)0;
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan render pass creation failed");
+		return false;
+	}
+	return true;
+}
+
+fn bool render_vulkan_create_shader_module(
+	VulkanOffscreenState* state,
+	uint[] code,
+	VkShaderModule* out_module,
+	RenderError* error
+)
+{
+	VkShaderModuleCreateInfo info = {
+		.sType = VkStructureType.SHADER_MODULE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.codeSize = (usz)code.len * 4,
+		.pCode = code.ptr,
+	};
+	VkResult result = g_vk.create_shader_module(state.device, &info, null, out_module);
+	if (result != VkResult.SUCCESS)
+	{
+		*out_module = (VkShaderModule)0;
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan shader module creation failed");
+		return false;
+	}
+	return true;
+}
+
+fn bool render_vulkan_create_pipeline(VulkanOffscreenState* state, RenderError* error)
+{
+	VkPipelineLayoutCreateInfo layout_info = {
+		.sType = VkStructureType.PIPELINE_LAYOUT_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.setLayoutCount = 0,
+		.pSetLayouts = null,
+		.pushConstantRangeCount = 0,
+		.pPushConstantRanges = null,
+	};
+	if (g_vk.create_pipeline_layout(state.device, &layout_info, null, &state.pipeline_layout) != VkResult.SUCCESS)
+	{
+		state.pipeline_layout = (VkPipelineLayout)0;
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan pipeline layout creation failed");
+		return false;
+	}
+	uint[] vert_code = RENDER_SPV_RECT_VERT;
+	uint[] frag_code = RENDER_SPV_RECT_FRAG;
+	VkShaderModule vert_module;
+	VkShaderModule frag_module;
+	if (!render_vulkan_create_shader_module(state, vert_code, &vert_module, error)) return false;
+	if (!render_vulkan_create_shader_module(state, frag_code, &frag_module, error))
+	{
+		g_vk.destroy_shader_module(state.device, vert_module, null);
+		return false;
+	}
+	VkPipelineShaderStageCreateInfo[2] stages = {
+		{
+			.sType = VkStructureType.PIPELINE_SHADER_STAGE_CREATE_INFO,
+			.pNext = null,
+			.flags = 0,
+			.stage = VkShaderStageFlagBits.VERTEX_BIT,
+			.vkmodule = vert_module,
+			.pName = "main",
+			.pSpecializationInfo = null,
+		},
+		{
+			.sType = VkStructureType.PIPELINE_SHADER_STAGE_CREATE_INFO,
+			.pNext = null,
+			.flags = 0,
+			.stage = VkShaderStageFlagBits.FRAGMENT_BIT,
+			.vkmodule = frag_module,
+			.pName = "main",
+			.pSpecializationInfo = null,
+		},
+	};
+	VkVertexInputBindingDescription binding = {
+		.binding = 0,
+		.stride = 24,
+		.inputRate = VkVertexInputRate.VERTEX,
+	};
+	VkVertexInputAttributeDescription[2] attributes = {
+		{
+			.location = 0,
+			.binding = 0,
+			.format = VkFormat.R32G32_SFLOAT,
+			.offset = 0,
+		},
+		{
+			.location = 1,
+			.binding = 0,
+			.format = VkFormat.R32G32B32A32_SFLOAT,
+			.offset = 8,
+		},
+	};
+	VkPipelineVertexInputStateCreateInfo vertex_input = {
+		.sType = VkStructureType.PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.vertexBindingDescriptionCount = 1,
+		.pVertexBindingDescriptions = &binding,
+		.vertexAttributeDescriptionCount = 2,
+		.pVertexAttributeDescriptions = &attributes[0],
+	};
+	VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+		.sType = VkStructureType.PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.topology = VkPrimitiveTopology.TRIANGLE_LIST,
+		.primitiveRestartEnable = 0,
+	};
+	VkViewport dummy_viewport = {
+		.x = 0.0f,
+		.y = 0.0f,
+		.width = 1.0f,
+		.height = 1.0f,
+		.minDepth = 0.0f,
+		.maxDepth = 1.0f,
+	};
+	VkRect2D dummy_scissor = {
+		.offset = { 0, 0 },
+		.extent = { 1, 1 },
+	};
+	VkPipelineViewportStateCreateInfo viewport_state = {
+		.sType = VkStructureType.PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.viewportCount = 1,
+		.pViewports = &dummy_viewport,
+		.scissorCount = 1,
+		.pScissors = &dummy_scissor,
+	};
+	VkPipelineRasterizationStateCreateInfo rasterization = {
+		.sType = VkStructureType.PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.depthClampEnable = 0,
+		.rasterizerDiscardEnable = 0,
+		.polygonMode = VkPolygonMode.FILL,
+		.cullMode = RENDER_VK_CULL_NONE,
+		.frontFace = VkFrontFace.COUNTER_CLOCKWISE,
+		.depthBiasEnable = 0,
+		.depthBiasConstantFactor = 0.0f,
+		.depthBiasClamp = 0.0f,
+		.depthBiasSlopeFactor = 0.0f,
+		.lineWidth = 1.0f,
+	};
+	VkPipelineMultisampleStateCreateInfo multisample = {
+		.sType = VkStructureType.PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.rasterizationSamples = VkSampleCountFlagBits.COUNT_1_BIT,
+		.sampleShadingEnable = 0,
+		.minSampleShading = 0.0f,
+		.pSampleMask = null,
+		.alphaToCoverageEnable = 0,
+		.alphaToOneEnable = 0,
+	};
+	VkPipelineColorBlendAttachmentState color_attachment = {
+		.blendEnable = 0,
+		.srcColorBlendFactor = VkBlendFactor.ONE,
+		.dstColorBlendFactor = VkBlendFactor.ZERO,
+		.colorBlendOp = VkBlendOp.ADD,
+		.srcAlphaBlendFactor = VkBlendFactor.ONE,
+		.dstAlphaBlendFactor = VkBlendFactor.ZERO,
+		.alphaBlendOp = VkBlendOp.ADD,
+		.colorWriteMask = RENDER_VK_COLOR_WRITE_ALL,
+	};
+	VkPipelineColorBlendStateCreateInfo color_blend = {
+		.sType = VkStructureType.PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.logicOpEnable = 0,
+		.logicOp = VkLogicOp.CLEAR,
+		.attachmentCount = 1,
+		.pAttachments = &color_attachment,
+		.blendConstants = { 0.0f, 0.0f, 0.0f, 0.0f },
+	};
+	VkDynamicState[2] dynamic_states = { VkDynamicState.VIEWPORT, VkDynamicState.SCISSOR };
+	VkPipelineDynamicStateCreateInfo dynamic = {
+		.sType = VkStructureType.PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.dynamicStateCount = 2,
+		.pDynamicStates = &dynamic_states[0],
+	};
+	VkGraphicsPipelineCreateInfo pipeline_info = {
+		.sType = VkStructureType.GRAPHICS_PIPELINE_CREATE_INFO,
+		.pNext = null,
+		.flags = 0,
+		.stageCount = 2,
+		.pStages = &stages[0],
+		.pVertexInputState = &vertex_input,
+		.pInputAssemblyState = &input_assembly,
+		.pTessellationState = null,
+		.pViewportState = &viewport_state,
+		.pRasterizationState = &rasterization,
+		.pMultisampleState = &multisample,
+		.pDepthStencilState = null,
+		.pColorBlendState = &color_blend,
+		.pDynamicState = &dynamic,
+		.layout = state.pipeline_layout,
+		.renderPass = state.renderPass,
+		.subpass = 0,
+		.basePipelineHandle = (VkPipeline)0,
+		.basePipelineIndex = -1,
+	};
+	VkResult result = g_vk.create_graphics_pipelines(
+		state.device,
+		(VkPipelineCache)0,
+		1,
+		&pipeline_info,
+		null,
+		&state.pipeline
+	);
+	g_vk.destroy_shader_module(state.device, vert_module, null);
+	g_vk.destroy_shader_module(state.device, frag_module, null);
+	if (result != VkResult.SUCCESS)
+	{
+		state.pipeline = (VkPipeline)0;
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "Vulkan graphics pipeline creation failed");
+		return false;
+	}
+	return true;
+}

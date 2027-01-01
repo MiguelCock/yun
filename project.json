@@ -9,7 +9,8 @@
   "dependencies": [
     "raylib6",
     "tree_sitter",
-    "lua54"
+    "lua54",
+    "vulkan"
   ],
   "authors": [
     "MiguelCock <macockc@outlook.com>"

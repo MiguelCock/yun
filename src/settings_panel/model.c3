@@ -164,6 +164,9 @@ struct Panel
 	settings::SettingId dropdown_id;
 	int dropdown_selected;
 	int dropdown_scroll;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
+	ui::InteractionScope dropdown_focus_capture;
 }
 
 fn bool matches(String section, String label, String key, String description, String query)
@@ -269,10 +272,19 @@ fn void Panel.init(&self, Allocator allocator)
 	self.dropdown_id = settings::SettingId.APP_THEME;
 	self.dropdown_selected = 0;
 	self.dropdown_scroll = 0;
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 1);
+	self.focus_capture = 0;
+	self.dropdown_focus_capture = 0;
 }
 
 fn void Panel.destroy(&self)
 {
+	if (self.open || self.focus_capture != 0 || self.dropdown_focus_capture != 0
+		|| self.image_picker.focus_capture != 0)
+	{
+		self.close();
+	}
+	self.close_dropdown();
 	self.image_picker.destroy();
 	self.rows.free();
 }
@@ -302,17 +314,52 @@ fn void Panel.show(&self)
 	self.skin_edit_len = 0;
 	self.skin_edit_buf[0] = 0;
 	self.image_picker.cancel();
-	self.dropdown_open = false;
+	self.close_dropdown();
+	self.release_focus_scopes();
 	self.dropdown_selected = 0;
 	self.dropdown_scroll = 0;
 	self.rebuild();
 	if (self.selected_row() < 0) self.move_selection(1);
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
 fn void Panel.set_sources(&self, keymap::Keymap* keymap, config::Config* config)
 {
 	self.keymap = keymap;
 	self.config = config;
+}
+
+fn void Panel.release_focus_scopes(&self)
+{
+	while (true)
+	{
+		ui::InteractionScope top = ui::interaction_focus_scope();
+		if (top == 0)
+		{
+			self.focus_capture = 0;
+			self.dropdown_focus_capture = 0;
+			self.image_picker.focus_capture = 0;
+			break;
+		}
+		if (self.image_picker.focus_capture != 0 && top == self.image_picker.focus_capture)
+		{
+			self.image_picker.release_focus();
+			continue;
+		}
+		if (self.dropdown_focus_capture != 0 && top == self.dropdown_focus_capture)
+		{
+			ui::interaction_focus_release(top);
+			self.dropdown_focus_capture = 0;
+			continue;
+		}
+		if (self.focus_capture != 0 && top == self.focus_capture)
+		{
+			ui::interaction_focus_release(top);
+			self.focus_capture = 0;
+			continue;
+		}
+		break;
+	}
 }
 
 fn void Panel.close(&self)
@@ -322,7 +369,8 @@ fn void Panel.close(&self)
 	self.capturing = false;
 	self.skin_editing = false;
 	self.image_picker.cancel();
-	self.dropdown_open = false;
+	self.close_dropdown();
+	self.release_focus_scopes();
 }
 
 fn String Panel.query_view(&self)

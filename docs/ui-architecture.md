@@ -1,16 +1,17 @@
 # UI interaction architecture
 
-Status: #675 interaction foundation and #679 deterministic interaction harness
-implemented. The shared interaction core, deterministic pointer/focus state,
-initial Menu, Palette, project canvas drag/selection, and camera-pan migrations,
-plus semantic targeting, deterministic clipboard mocking, interaction/selection/
-scroll snapshot fields, and focused interaction/visual-state coverage are in the
-tree. New interaction code uses `std::math` (`Vec2`, `Rect`, geometry helpers,
-and scalar math) instead of duplicating geometry/math types; the planned
-#626/#627 platform boundary reuses `std::gfx` for window/input/surface ownership
-rather than adding a second window API. The remaining panels and overlays still
-own some local hit tests and direct input polling; see the migration map below
-and follow-ups #676-#679.
+Status: #675 interaction foundation followed by the #689 settings panel and
+skin image picker migration, plus the #679 deterministic interaction harness.
+The shared interaction core, deterministic pointer/focus state, initial Menu,
+Palette, project canvas drag/selection, canvas camera pan, settings panel, and
+image-picker migrations are in the tree, along with semantic targeting,
+deterministic clipboard mocking, interaction/selection/scroll snapshot fields,
+and focused interaction/visual-state coverage. New interaction code uses
+`std::math` (`Vec2`, `Rect`, geometry helpers, and scalar math) instead of
+duplicating geometry/math types; the planned #626/#627 platform boundary reuses
+`std::gfx` for window/input/surface ownership rather than adding a second
+window API. The remaining panels and overlays still own some local hit tests
+and direct input polling; see the migration map below and follow-ups #676-#679.
 
 ## Problem
 
@@ -174,17 +175,18 @@ The shared core lives in `src/ui/`:
 | Palette (`src/palette/{model,update,draw}.c3`) | Uses interaction pointer, `OVERLAY` layer, press consumption, focus capture/restore, clipped/scrolled `row_at` with `list_bounds`, and interaction pointer for draw-time hover/pressed state. Deterministic visual mode now cannot hover rows from physical pointer drift. |
 | Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press consumption for card/folder interactions, stable canvas widget IDs, and capture ownership for card drag, folder drag, resize, and editor text-selection drag. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
 | Canvas camera pan/zoom (`src/canvas/camera.c3`) | Uses interaction pointer/delta/wheel/button queries, honors pointer consumption (so a handled card click cannot also start a canvas pan), and captures camera drags until release/cancel. |
-| Deterministic visual capture | `@frame_prepare` starts parked interaction frames for `--visual-suite` and `--ui-matrix`; physical pointer events cannot affect migrated surfaces. |
+| Settings panel and skin image picker (`src/settings_panel/*.c3`, `src/image_picker/*.c3`) | Settings pushes an explicit `PANEL` layer with stable widget IDs for pages, scope buttons, key filters, search field, and rows (key-chip presses reuse the command row ID and chip rect); pointer hover/press and draw-time hover/pressed states come from the interaction core, and row hits use the shared `list_bounds` clip with scrolled geometry. The theme/setting dropdown pushes `POPUP` and the skin image picker pushes `OVERLAY`; both push list clips for clipped row hits, ignore pointer input already consumed by a higher layer, consume presses inside/outside so lower layers cannot reuse them, and close on outside click without closing the settings panel. Opening the panel, dropdown, or picker captures nested focus scopes and close/destroy tears them down in stack order (LIFO, including reverse-order nested captures) while restoring focus; focus capture also cancels lower-layer pointer captures and press origins (the panel currently has no slider drag interaction). Keyboard shortcuts, keymap capture, query/text editing, and skin drop handling remain in their existing paths. |
+| Deterministic visual capture | `@frame_prepare` starts parked virtual input and interaction frames for `--visual-suite` and `--ui-matrix` with virtual window focus and a mocked clipboard (#679); deterministic pointer coordinates are supplied only for states that request hover. Physical pointer/window-focus state cannot affect migrated surfaces, and #679 routes remaining legacy pointer reads through `input::` wrappers. |
 
 Remaining direct raylib/input hit tests live in the other panels/overlays
-(settings, problems, search, symbols, connections, git, console, topbar, AI
-panel, image picker, prompt, browser, other menus' call sites through `Menu` are
-covered), plus editor/model internals. #679 routes their mouse position,
-button, and wheel reads through `input::` wrappers (`src/input/queries.c3`) so
-deterministic parked/virtual captures ignore physical pointer and focus state;
-their local hit tests, focus flags, and some direct keyboard polling still
-migrate in follow-up slices using the same rules. New shared UI code must not
-add new direct raylib hit tests or focus flags.
+(problems, search, symbols, connections, git, console, topbar, AI panel,
+prompt, browser, other menus' call sites through `Menu` are covered), plus
+editor/model internals. #679 routes their mouse position, button, and wheel
+reads through `input::` wrappers (`src/input/queries.c3`) so deterministic
+parked/virtual captures ignore physical pointer and focus state; their local
+hit tests, focus flags, and some direct keyboard polling still migrate in
+follow-up slices using the same rules. New shared UI code must not add new
+direct raylib hit tests or focus flags.
 
 ## Rules for new UI code
 
@@ -271,7 +273,8 @@ canvas/world scenarios; arbitrary tests can register their own targets.
   the parked visual input snapshot drives them (and virtual window focus), and
   `visual_suite_set_pointer` supplies hover coordinates only when a state asks
   for them. This prevents the previous local-pointer menu/palette
-  golden drift and fixes the same leak in legacy settings/panel hover paths.
+  golden drift and fixes the same leak in remaining non-interaction legacy
+  panel hover paths (settings and image picker are migrated via #689).
 - `scripts/visual-check.sh` validates manifest entries (index/image/snapshot),
   PNG headers/dimensions, snapshot identity and required
   ui_scale/reduced_motion/interaction/selection/scroll fields; semantic snapshots are compared by
@@ -300,7 +303,16 @@ canvas/world scenarios; arbitrary tests can register their own targets.
 - `test/menu_test.c3` verifies interaction hover/click/outside-close,
   `POPUP` consumption, and focus restoration;
   `test/palette_test.c3` verifies focus capture restore and scroll/clip-aware
-  row hits; `test/project_test_selection_pointer.c3` verifies canvas
+  row hits; `test/settings_panel_test_interaction.c3` verifies settings
+  click-through/layer consumption, parked-pointer determinism, scrolled/clipped
+  row hits, hover/press page/scope/filter routing, dropdown `POPUP` and image
+  picker `OVERLAY` outside-click consumption, nested focus restoration, and
+  focus capture cancelling lower-layer drag capture;
+  `test/settings_panel_test_interaction_modal.c3` covers higher-layer
+  pre-consumed pointer dismissal, lower-layer override, same-frame wheel
+  scrolling/click/cursor routing, scrolled-row `update` routing, and
+  reverse-order focus-scope teardown;
+  `test/project_test_selection_pointer.c3` verifies canvas
   click-through prevention and card drag capture lifecycle, and
   `test/project_test_editor_input.c3` drives editor pointer selection through
   an interaction frame.
@@ -311,16 +323,15 @@ canvas/world scenarios; arbitrary tests can register their own targets.
   states `menu-image`/`palette-image`, and the 78-state visual suite should be
   run on any interaction change.
 - Follow-ups: #676 selectable/copyable text primitive, #677 shared interactive
-  components/layout, #678 semantics/accessibility/inspector, #679 deterministic
-  interaction harness and visual-state coverage, and #626/#627 backend
-  abstraction/rendering boundary.
+  components/layout, #678 semantics/accessibility/inspector, and #626/#627
+  backend abstraction/rendering boundary; the #679 deterministic interaction
+  harness and visual-state coverage are implemented above.
 
 ## Follow-up migration map
 
 1. Migrate the remaining overlays/panels to interaction pointer/layer/clip/press
-   ownership in small vertical slices (settings panel, problems/search/symbols,
-   connections, git views, console/terminal, topbar, AI panel, prompt/browser/
-   image picker).
+   ownership in small vertical slices (problems/search/symbols,
+   connections, git views, console/terminal, topbar, AI panel, prompt/browser).
 2. Replace per-panel focus flags/double-click timers with shared focus scopes
    and click counting where behavior is equivalent; keep editor text selection
    and Vim input semantics in the editor.
