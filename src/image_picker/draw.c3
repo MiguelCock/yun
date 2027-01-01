@@ -133,25 +133,10 @@ fn void ImagePicker.draw(&self)
 			theme::current().panel_dim
 		);
 	}
-	RLVector2 mouse =  rl::get_mouse_position();
-	bool mouse_down =  rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
-	bool mouse_in   =  mouse[0] >= panel.x && mouse[0] < panel.x + rows_w + (float)ui::px(
-		10
-	) && mouse[1] >= (float)top && mouse[1] < (float)((int)(panel.y + panel.height) - ui::px(FOOTER_HEIGHT));
-	int hover_row   = -1;
-	if (mouse_in)
-	{
-		int candidate = self.scroll + (int)((mouse[1] - (float)top) / (float)row_h);
-		if (candidate >= 0 && candidate < (int)self.entries.len()) hover_row = candidate;
-	}
-	if (hover_row >= 0) ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
+	bool mouse_down            = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
+	Rect list                  = self.list_bounds(panel);
 	ui::ListRowStyle row_style = ui::list_row_style();
-	rl::begin_scissor_mode(
-		(int)panel.x + ui::px(4),
-		top,
-		(int)rows_w - ui::px(4),
-		(int)panel.height - ui::px(HEADER_HEIGHT) - ui::px(FOOTER_HEIGHT) - ui::px(8)
-	);
+	rl::begin_scissor_mode((int)list.x, (int)list.y, (int)list.width, (int)list.height);
 	for (int i = self.scroll; i < last; i++)
 	{
 		int row_y = top + (i - self.scroll) * row_h;
@@ -161,10 +146,11 @@ fn void ImagePicker.draw(&self)
 			.width = rows_w - (float)ui::px(8),
 			.height = (float)row_h,
 		};
+		bool hovered = ui::interaction_is_hovered(self.row_widget(i)) && i != self.selected;
 		ui::ControlState row_state = ui::control_state_from(
 			{
-				.hovered = i == hover_row && i != self.selected,
-				.pressed = i == hover_row && i != self.selected && mouse_down,
+				.hovered = hovered,
+				.pressed = hovered && mouse_down,
 				.selected = i == self.selected,
 			}
 		);

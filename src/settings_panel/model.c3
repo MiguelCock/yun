@@ -164,6 +164,9 @@ struct Panel
 	settings::SettingId dropdown_id;
 	int dropdown_selected;
 	int dropdown_scroll;
+	ui::WidgetId widget;
+	ui::InteractionScope focus_capture;
+	ui::InteractionScope dropdown_focus_capture;
 }
 
 fn bool matches(String section, String label, String key, String description, String query)
@@ -269,10 +272,15 @@ fn void Panel.init(&self, Allocator allocator)
 	self.dropdown_id = settings::SettingId.APP_THEME;
 	self.dropdown_selected = 0;
 	self.dropdown_scroll = 0;
+	self.widget = ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, 1);
+	self.focus_capture = 0;
+	self.dropdown_focus_capture = 0;
 }
 
 fn void Panel.destroy(&self)
 {
+	if (self.open || self.focus_capture != 0) self.close();
+	self.close_dropdown();
 	self.image_picker.destroy();
 	self.rows.free();
 }
@@ -302,11 +310,12 @@ fn void Panel.show(&self)
 	self.skin_edit_len = 0;
 	self.skin_edit_buf[0] = 0;
 	self.image_picker.cancel();
-	self.dropdown_open = false;
+	self.close_dropdown();
 	self.dropdown_selected = 0;
 	self.dropdown_scroll = 0;
 	self.rebuild();
 	if (self.selected_row() < 0) self.move_selection(1);
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
 fn void Panel.set_sources(&self, keymap::Keymap* keymap, config::Config* config)
@@ -322,7 +331,12 @@ fn void Panel.close(&self)
 	self.capturing = false;
 	self.skin_editing = false;
 	self.image_picker.cancel();
-	self.dropdown_open = false;
+	self.close_dropdown();
+	if (self.focus_capture != 0)
+	{
+		ui::interaction_focus_release(self.focus_capture);
+		self.focus_capture = 0;
+	}
 }
 
 fn String Panel.query_view(&self)

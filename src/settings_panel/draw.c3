@@ -17,8 +17,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	Rect panel                 = self.panel_rect();
 	Rect sidebar               = self.sidebar_rect();
 	Theme* t                   = theme::current();
-	RLVector2 mouse            = rl::get_mouse_position();
-	bool mouse_down            = rl::is_mouse_button_down(rl::RLMouseButton.LEFT);
+	bool mouse_down            = ui::interaction_pointer_down(rl::RLMouseButton.LEFT);
 	ui::PanelStyle modal_style = ui::modal_style();
 	ui::panel_draw_with_sidebar(outer, sidebar, modal_style);
 	float border_inset = ui::panel_border_inset();
@@ -45,7 +44,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	{
 		Rect pr                = self.page_rect(i);
 		bool active            = i == (int)self.page;
-		ui::ControlState state = ui::control_state_full(pr, mouse, mouse_down, true, false, active, false);
+		ui::ControlState state = panel_button_state(self.page_widget(i), true, active);
 		ui::ButtonStyle button = nav_button_style(active);
 		RLColor text_color     = ui::button_text_color(state, button);
 		ui::button_surface(pr, state, button);
@@ -70,30 +69,14 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		);
 	}
 
-	Rect global_scope           = self.scope_rect(false);
-	Rect project_scope          = self.scope_rect(true);
-	bool project_enabled        = project_open;
-	bool global_active          = self.scope == settings::SettingLayer.GLOBAL;
-	bool project_active         = self.scope == settings::SettingLayer.PROJECT;
-	ui::ButtonStyle scope_style = ui::button_style();
-	ui::ControlState global_state = ui::control_state_full(
-		global_scope,
-		mouse,
-		mouse_down,
-		true,
-		false,
-		global_active,
-		false
-	);
-	ui::ControlState project_state = ui::control_state_full(
-		project_scope,
-		mouse,
-		mouse_down,
-		project_enabled,
-		false,
-		project_active,
-		false
-	);
+	Rect global_scope              = self.scope_rect(false);
+	Rect project_scope             = self.scope_rect(true);
+	bool project_enabled           = project_open;
+	bool global_active             = self.scope == settings::SettingLayer.GLOBAL;
+	bool project_active            = self.scope == settings::SettingLayer.PROJECT;
+	ui::ButtonStyle scope_style    = ui::button_style();
+	ui::ControlState global_state  = panel_button_state(self.scope_widget(false), true, global_active);
+	ui::ControlState project_state = panel_button_state(self.scope_widget(true), project_enabled, project_active);
 	ui::button_surface(global_scope, global_state, scope_style);
 	ui::button_surface(project_scope, project_state, scope_style);
 	ui::text_draw(
@@ -137,11 +120,11 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	}
 	else
 	{
-		float top     = self.list_top();
-		float limit   = self.list_limit();
-		int hover_row = self.row_at(mouse);
-		bool clipped  = limit > top;
-		if (clipped) rl::begin_scissor_mode((int)panel.x, (int)top, (int)panel.width, (int)(limit - top));
+		Rect clip    = self.list_bounds();
+		float top    = clip.y;
+		float limit  = top + clip.height;
+		bool clipped = clip.height > 0.0f;
+		if (clipped) rl::begin_scissor_mode((int)clip.x, (int)top, (int)clip.width, (int)clip.height);
 		for (int index = 0; index < (int)self.rows.len(); index++)
 		{
 			Row row          = self.rows[index];
@@ -157,13 +140,14 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				else
 				{
 					bool selected = index == self.selected;
+					bool hovered  = ui::interaction_is_hovered(self.row_widget(index));
 					Rect row_rect = {
 						.x = panel.x + 2.0f,
 						.y = y,
 						.width = panel.width - 4.0f,
 						.height = row_height,
 					};
-					ui::ControlState row_state = row_control_state(selected, index == hover_row, mouse_down);
+					ui::ControlState row_state = row_control_state(selected, hovered, mouse_down);
 					draw_row_fill(row_rect, row_state);
 					if (row.kind == RowKind.SETTING)
 					{
@@ -311,21 +295,15 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 	if (count == 0) return;
 	self.dropdown_clamp(count);
 	Rect popup           = self.dropdown_popup_rect(count);
+	Rect list            = self.dropdown_list_bounds(popup, count);
 	Theme* t             = theme::current();
 	ui::PanelStyle style = ui::modal_style();
 	ui::panel_draw(popup, style);
 	float pad                  = (float)ui::px(DROPDOWN_PADDING);
 	float row_h                = self.dropdown_row_height();
 	int visible                = self.dropdown_visible(count);
-	RLVector2 mouse            = rl::get_mouse_position();
-	int hover                  = self.dropdown_row_at(mouse, popup, count);
 	ui::ListRowStyle row_style = ui::list_row_style();
-	rl::begin_scissor_mode(
-		(int)(popup.x + 2.0f),
-		(int)(popup.y + pad),
-		(int)(popup.width - 4.0f),
-		(int)((float)visible * row_h)
-	);
+	rl::begin_scissor_mode((int)list.x, (int)list.y, (int)list.width, (int)list.height);
 	for (int slot = 0; slot < visible; slot++)
 	{
 		int index = self.dropdown_scroll + slot;
@@ -337,7 +315,7 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 			.height = row_h,
 		};
 		bool selected          = index == self.dropdown_selected;
-		bool hovered           = index == hover && !selected;
+		bool hovered           = ui::interaction_is_hovered(self.dropdown_row_widget(index)) && !selected;
 		ui::ControlState state = ui::control_state_from({ .hovered = hovered, .pressed = false, .selected = selected });
 		RLColor fill           = ui::list_row_fill(state, row_style);
 		if (fill[3] != 0) ui::row(row, fill);

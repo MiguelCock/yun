@@ -8,9 +8,71 @@ import yun::settings;
 import yun::topbar;
 import yun::ui;
 
+const uint SETTINGS_PAGE_WIDGET_BASE   = 100;
+const uint SETTINGS_SCOPE_WIDGET_BASE  = 200;
+const uint SETTINGS_FILTER_WIDGET_BASE = 300;
+const uint SETTINGS_FIELD_WIDGET       = 400;
+const uint SETTINGS_SETTING_ROW_BASE   = 1000;
+const uint SETTINGS_COMMAND_ROW_BASE   = 200000;
+const uint SETTINGS_SKIN_ROW_BASE      = 300000;
+const uint SETTINGS_ACTION_ROW_BASE    = 400000;
+const uint SETTINGS_RESET_ROW_BASE     = 400100;
+
+fn ui::WidgetId Panel.page_widget(&self, int page)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, SETTINGS_PAGE_WIDGET_BASE + (uint)page);
+}
+
+fn ui::WidgetId Panel.scope_widget(&self, bool project)
+{
+	(void)self;
+	return ui::interaction_widget_id(
+		(uint)ui::InteractionLayer.PANEL,
+		SETTINGS_SCOPE_WIDGET_BASE + (project ? 1u : 0u)
+	);
+}
+
+fn ui::WidgetId Panel.filter_widget(&self, int filter)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, SETTINGS_FILTER_WIDGET_BASE + (uint)filter);
+}
+
+fn ui::WidgetId Panel.field_widget(&self)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, SETTINGS_FIELD_WIDGET);
+}
+
+fn ui::WidgetId Panel.row_widget(&self, int index)
+{
+	if (index < 0 || index >= (int)self.rows.len()) return 0;
+	Row row = self.rows[index];
+	uint local;
+	switch (row.kind)
+	{
+		case RowKind.HEADER:
+			return 0;
+		case RowKind.SETTING:
+			local = SETTINGS_SETTING_ROW_BASE + (uint)row.setting;
+		case RowKind.COMMAND:
+			local = SETTINGS_COMMAND_ROW_BASE + (uint)row.command;
+		case RowKind.SKIN:
+			local = SETTINGS_SKIN_ROW_BASE + (uint)row.skin;
+		case RowKind.ACTION:
+			local = SETTINGS_ACTION_ROW_BASE + (uint)row.page;
+		case RowKind.PAGE_RESET:
+			local = SETTINGS_RESET_ROW_BASE + (uint)row.page;
+	}
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.PANEL, local);
+}
+
 fn Rect Panel.outer_rect(&self)
 {
 	Rect content = topbar::content_rect();
+	if (content.width <= 0.0f) content.width = (float)ui::px(PANEL_WIDTH + 40);
+	if (content.height <= 0.0f) content.height = (float)ui::px(700 + 42);
 	float width  = math::min((float)ui::px(PANEL_WIDTH), content.width - (float)ui::px(40));
 	float y      = content.y + (float)ui::px(18);
 	float height = math::min((float)ui::px(700), content.y + content.height - y - (float)ui::px(24));
@@ -86,6 +148,34 @@ fn float Panel.list_limit(&self)
 	return panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
 }
 
+fn Rect Panel.list_bounds(&self)
+{
+	Rect panel   = self.panel_rect();
+	float top    = self.list_top();
+	float limit  = self.list_limit();
+	float height = limit > top ? limit - top : 0.0f;
+	return {
+		.x = panel.x,
+		.y = top,
+		.width = panel.width,
+		.height = height,
+	};
+}
+
+fn Rect Panel.row_hit_rect(&self, int index)
+{
+	if (self.page == settings::SettingPage.KEYS) return self.key_rect(index);
+	if (index < 0 || index >= (int)self.rows.len()) return { };
+	Rect panel = self.panel_rect();
+	Row row    = self.rows[index];
+	return {
+		.x = panel.x,
+		.y = self.list_top() + row.grid_y - self.scroll_px,
+		.width = panel.width,
+		.height = row_view_height(row.kind),
+	};
+}
+
 fn Rect Panel.scroll_track(&self)
 {
 	Rect panel  = self.panel_rect();
@@ -117,9 +207,10 @@ fn Rect Panel.filter_rect(&self, int filter)
 
 fn int Panel.filter_at(&self, RLVector2 mouse)
 {
+	if (!ui::interaction_point_in_clip(mouse)) return -1;
 	for (int i = 0; i < (int)KEY_FILTER_LABELS.len; i++)
 	{
-		if (ui::pointer_in(self.filter_rect(i), mouse)) return i;
+		if (ui::interaction_point_in_rect(self.filter_rect(i), mouse)) return i;
 	}
 	return -1;
 }
@@ -213,9 +304,10 @@ fn Rect Panel.page_rect(&self, int page)
 
 fn int Panel.page_at(&self, RLVector2 mouse)
 {
+	if (!ui::interaction_point_in_clip(mouse)) return -1;
 	for (int i = 0; i < (int)settings::SettingPage.COUNT; i++)
 	{
-		if (ui::pointer_in(self.page_rect(i), mouse)) return i;
+		if (ui::interaction_point_in_rect(self.page_rect(i), mouse)) return i;
 	}
 	return -1;
 }
@@ -232,32 +324,29 @@ fn void Panel.set_page(&self, settings::SettingPage page)
 	self.rebuild();
 }
 
-fn int Panel.key_row_at(&self, RLVector2 mouse)
-{
-	Rect panel  = self.panel_rect();
-	float top   = self.keys_list_top();
-	float limit = panel.y + panel.height - (float)ui::px(FOOTER_HEIGHT);
-	if (mouse[1] < top || mouse[1] > limit) return -1;
-	for (int i = 0; i < (int)self.rows.len(); i++)
-	{
-		if (self.rows[i].kind == RowKind.HEADER) continue;
-		if (ui::pointer_in(self.key_rect(i), mouse)) return i;
-	}
-	return -1;
-}
-
 fn int Panel.row_at(&self, RLVector2 mouse)
 {
-	Rect panel = self.panel_rect();
-	if (mouse[0] < panel.x || mouse[0] > panel.x + panel.width) return -1;
-	if (self.page == settings::SettingPage.KEYS) return self.key_row_at(mouse);
-	float top   = self.list_top();
-	float limit = self.list_limit();
-	if (mouse[1] < top || mouse[1] > limit) return -1;
+	return self.row_at_in_bounds(self.list_bounds(), mouse);
+}
+
+fn int Panel.row_at_in_bounds(&self, Rect bounds, RLVector2 mouse)
+{
+	if (!ui::interaction_point_in_clip(mouse)) return -1;
+	if (!ui::interaction_point_in_rect(bounds, mouse)) return -1;
+	if (self.page == settings::SettingPage.KEYS)
+	{
+		for (int i = 0; i < (int)self.rows.len(); i++)
+		{
+			if (self.rows[i].kind == RowKind.HEADER) continue;
+			if (ui::interaction_point_in_rect(self.key_rect(i), mouse)) return i;
+		}
+		return -1;
+	}
 	for (int i = 0; i < (int)self.rows.len(); i++)
 	{
-		float y = top + self.rows[i].grid_y - self.scroll_px;
-		float h = row_view_height(self.rows[i].kind);
+		Row row = self.rows[i];
+		float y = bounds.y + row.grid_y - self.scroll_px;
+		float h = row_view_height(row.kind);
 		if (mouse[1] >= y && mouse[1] < y + h) return i;
 	}
 	return -1;

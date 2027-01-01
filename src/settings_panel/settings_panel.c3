@@ -4,6 +4,7 @@ import yun::config;
 import yun::keymap;
 import yun::notify;
 import yun::settings;
+import yun::ui;
 
 fn void Panel.update(
 	&self,
@@ -16,6 +17,8 @@ fn void Panel.update(
 {
 	if (!self.open) return;
 	self.consumed = false;
+	ui::interaction_push_layer(self.widget, (int)ui::InteractionLayer.PANEL);
+	defer ui::interaction_pop_layer();
 	self.set_sources(keymap, config);
 	if (self.page == settings::SettingPage.KEYS)
 	{

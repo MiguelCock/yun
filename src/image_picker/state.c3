@@ -1,6 +1,22 @@
 module yun::image_picker;
 
 import std::io::path;
+import yun::ui;
+
+fn void ImagePicker.release_focus(&self)
+{
+	if (self.focus_capture != 0)
+	{
+		ui::interaction_focus_release(self.focus_capture);
+		self.focus_capture = 0;
+	}
+}
+
+fn ui::WidgetId ImagePicker.row_widget(&self, int index)
+{
+	(void)self;
+	return ui::interaction_widget_id((uint)ui::InteractionLayer.OVERLAY, 100 + (uint)index);
+}
 
 fn void ImagePicker.scan(&self)
 {
@@ -76,6 +92,7 @@ fn bool ImagePicker.open_at(&self, String dir)
 	if (!ok) ok = self.navigate(".");
 	if (!ok) return false;
 	self.open = true;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 	return true;
 }
 
@@ -153,6 +170,7 @@ fn PickerAction ImagePicker.activate_selected(&self)
 	self.preview_clear();
 	self.hold.stop();
 	self.open = false;
+	self.release_focus();
 	return PickerAction.SELECTED;
 }
 
@@ -160,6 +178,7 @@ fn void ImagePicker.cancel(&self)
 {
 	self.preview_clear();
 	self.open = false;
+	self.release_focus();
 	self.hold.stop();
 	self.clear_result();
 }

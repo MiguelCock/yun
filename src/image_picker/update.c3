@@ -8,11 +8,15 @@ import yun::ui;
 
 fn Rect ImagePicker.panel_rect(&self)
 {
-	int width  = math::min(ui::px(PICKER_WIDTH), rl::get_screen_width() - ui::px(40));
-	int height = math::min(ui::px(PICKER_HEIGHT), rl::get_screen_height() - ui::px(40));
+	int screen_w = rl::get_screen_width();
+	int screen_h = rl::get_screen_height();
+	if (screen_w <= 0) screen_w = ui::px(PICKER_WIDTH + 40);
+	if (screen_h <= 0) screen_h = ui::px(PICKER_HEIGHT + 40);
+	int width  = math::min(ui::px(PICKER_WIDTH), screen_w - ui::px(40));
+	int height = math::min(ui::px(PICKER_HEIGHT), screen_h - ui::px(40));
 	return {
-		.x = (float)((rl::get_screen_width() - width) / 2),
-		.y = (float)((rl::get_screen_height() - height) / 2),
+		.x = (float)((screen_w - width) / 2),
+		.y = (float)((screen_h - height) / 2),
 		.width = (float)width,
 		.height = (float)height,
 	};
@@ -28,6 +32,42 @@ fn float list_width(Rect panel)
 	float width = panel.width - (float)ui::px(20);
 	if (preview_visible(panel)) width -= (float)ui::px(PREVIEW_WIDTH) + (float)ui::px(PREVIEW_GAP);
 	return width;
+}
+
+fn Rect ImagePicker.list_bounds(&self, Rect panel)
+{
+	int top      = (int)panel.y + ui::px(HEADER_HEIGHT) + ui::px(8);
+	int bottom   = (int)(panel.y + panel.height) - ui::px(FOOTER_HEIGHT);
+	float rows_w = list_width(panel);
+	float height = bottom > top ? (float)(bottom - top) : 0.0f;
+	return {
+		.x = panel.x,
+		.y = (float)top,
+		.width = rows_w + (float)ui::px(10),
+		.height = height,
+	};
+}
+
+fn Rect ImagePicker.row_hit_rect(&self, Rect panel, int row)
+{
+	Rect bounds = self.list_bounds(panel);
+	float row_h = (float)ui::px(ROW_HEIGHT);
+	return {
+		.x = bounds.x,
+		.y = bounds.y + (float)(row - self.scroll) * row_h,
+		.width = bounds.width,
+		.height = row_h,
+	};
+}
+
+fn int ImagePicker.row_at(&self, Rect panel, RLVector2 mouse)
+{
+	if (!ui::interaction_point_in_clip(mouse)) return -1;
+	Rect bounds = self.list_bounds(panel);
+	if (!ui::interaction_point_in_rect(bounds, mouse)) return -1;
+	int row = self.scroll + (int)((mouse[1] - bounds.y) / (float)ui::px(ROW_HEIGHT));
+	if (row < 0 || row >= (int)self.entries.len()) return -1;
+	return row;
 }
 
 fn Rect preview_area(Rect panel)
@@ -99,43 +139,60 @@ fn PickerAction ImagePicker.update(&self)
 {
 	if (!self.open) return PickerAction.NONE;
 	self.consumed = false;
+	ui::interaction_push_layer(self.widget, (int)ui::InteractionLayer.OVERLAY);
+	defer ui::interaction_pop_layer();
 	while (rl::get_char_pressed() != 0)
 	{
 	}
-	double now      = rl::get_time();
-	Rect panel      = self.panel_rect();
-	RLVector2 mouse = rl::get_mouse_position();
-	int top         = (int)panel.y + ui::px(HEADER_HEIGHT) + ui::px(8);
-	int bottom      = (int)(panel.y + panel.height) - ui::px(FOOTER_HEIGHT);
-	int row_h       = ui::px(ROW_HEIGHT);
-	float rows_w    = list_width(panel);
-	if (rl::is_mouse_button_pressed(rl::RLMouseButton.LEFT))
+	double now         =  rl::get_time();
+	Rect panel         =  self.panel_rect();
+	bool pointer_valid =  ui::interaction_pointer_valid();
+	RLVector2 mouse    =  ui::interaction_pointer();
+	int hover_row      = -1;
+	if (pointer_valid)
+	{
+		ui::interaction_push_clip(self.list_bounds(panel));
+		hover_row = self.row_at(panel, mouse);
+		if (hover_row >= 0) (void)ui::interaction_hover_cursor(
+			self.row_widget(hover_row),
+			self.row_hit_rect(panel, hover_row),
+			rl::RLMouseCursor.POINTING_HAND,
+			5
+		);
+		ui::interaction_pop_clip();
+	}
+	if (pointer_valid && ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT))
 	{
 		self.consumed = true;
-		if (mouse[0] < panel.x || mouse[0] >= panel.x + panel.width || mouse[1] < panel.y
-			|| mouse[1] >= panel.y + panel.height)
+		if (!ui::interaction_point_in_rect(panel, mouse))
 		{
+			ui::interaction_consume_pointer();
 			self.cancel();
 			return PickerAction.CANCELLED;
 		}
-		if (mouse[0] < panel.x + rows_w + (float)ui::px(10) && mouse[1] >= (float)top && mouse[1] < (float)bottom)
+		bool pressed_row = false;
+		if (hover_row >= 0)
 		{
-			int row = self.scroll + (int)((mouse[1] - (float)top) / (float)row_h);
-			if (row >= 0 && row < (int)self.entries.len())
+			ui::interaction_push_clip(self.list_bounds(panel));
+			pressed_row = ui::interaction_press(self.row_widget(hover_row), self.row_hit_rect(panel, hover_row));
+			ui::interaction_pop_clip();
+		}
+		ui::interaction_consume_pointer();
+		if (pressed_row)
+		{
+			int row       = hover_row;
+			bool repeated = row == self.last_click_row && now - self.last_click_at < DOUBLE_CLICK;
+			self.selected = row;
+			self.last_click_row = row;
+			self.last_click_at = now;
+			Entry entry = self.entries[row];
+			if (entry.dir)
 			{
-				bool repeated = row == self.last_click_row && now - self.last_click_at < DOUBLE_CLICK;
-				self.selected = row;
-				self.last_click_row = row;
-				self.last_click_at = now;
-				Entry entry = self.entries[row];
-				if (entry.dir)
-				{
-					(void)self.activate_selected();
-				}
-				else if (repeated)
-				{
-					return self.activate_selected();
-				}
+				(void)self.activate_selected();
+			}
+			else if (repeated)
+			{
+				return self.activate_selected();
 			}
 		}
 	}
@@ -207,16 +264,13 @@ fn PickerAction ImagePicker.update(&self)
 		self.consumed = true;
 		self.move_selection((int)self.entries.len());
 	}
-	float wheel = rl::get_mouse_wheel_move();
-	if (wheel > 0.0f)
+	float wheel = ui::interaction_wheel_move();
+	if (wheel != 0.0f)
 	{
 		self.consumed = true;
-		self.move_selection(-1);
-	}
-	if (wheel < 0.0f)
-	{
-		self.consumed = true;
-		self.move_selection(1);
+		if (wheel > 0.0f) self.move_selection(-1);
+		if (wheel < 0.0f) self.move_selection(1);
+		ui::interaction_consume_pointer();
 	}
 	self.sync_preview(now);
 	self.update_preview(now);
