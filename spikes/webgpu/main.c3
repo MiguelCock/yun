@@ -437,8 +437,13 @@ fn int main()
 	RenderError error;
 	if (!render::render_init_kind(RenderBackendKind.NULL_TEST, &error))
 	{
-		io::printfn("webgpu-spike: unavailable: %s", error.message);
-		return 77;
+		if (error.kind == RenderErrorKind.UNSUPPORTED)
+		{
+			io::printfn("webgpu-spike: unavailable: %s", error.message);
+			return 77;
+		}
+		io::printfn("webgpu-spike: error: %s", error.message);
+		return 1;
 	}
 	defer render::render_shutdown();
 	RenderDeviceInfo info = render::render_device_info();
@@ -466,6 +471,7 @@ fn int main()
 	test_textured_quad(&stats);
 	test_text_atlas(&stats);
 	test_render_target(&stats);
+	test_clip_and_line_fidelity(&stats);
 	test_policy_and_gaps(&stats);
 	if (stats.failed != 0)
 	{

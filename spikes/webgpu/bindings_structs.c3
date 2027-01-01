@@ -1,3 +1,6 @@
+// Hand-written subset of the WebGPU native C ABI (webgpu.h, BSD-3-Clause,
+// Copyright 2019-2023 WebGPU-Native developers; wgpu-native 29.0.1.1).
+// See spikes/webgpu/README.md for provenance and license notes.
 module yun::render;
 
 struct WgpuTextureDescriptor

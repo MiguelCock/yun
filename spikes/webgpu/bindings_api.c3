@@ -1,3 +1,6 @@
+// Hand-written subset of the WebGPU native C ABI (webgpu.h, BSD-3-Clause,
+// Copyright 2019-2023 WebGPU-Native developers; wgpu-native 29.0.1.1).
+// See spikes/webgpu/README.md for provenance and license notes.
 module yun::render;
 
 const int WGPU_CALLBACK_MODE_WAIT_ANY_ONLY        = 1;
@@ -10,11 +13,12 @@ const int WGPU_INSTANCE_FEATURE_SHADER_SOURCE_SPIRV = 2;
 const int WGPU_STYPE_SHADER_SOURCE_SPIRV = 1;
 const int WGPU_STYPE_SHADER_SOURCE_WGSL  = 2;
 
-const int WGPU_REQUEST_ADAPTER_STATUS_SUCCESS = 1;
-const int WGPU_REQUEST_DEVICE_STATUS_SUCCESS  = 1;
-const int WGPU_MAP_ASYNC_STATUS_SUCCESS       = 1;
-const int WGPU_WAIT_STATUS_SUCCESS            = 1;
-const int WGPU_STATUS_SUCCESS                 = 1;
+const int WGPU_REQUEST_ADAPTER_STATUS_SUCCESS     = 1;
+const int WGPU_REQUEST_ADAPTER_STATUS_UNAVAILABLE = 3;
+const int WGPU_REQUEST_DEVICE_STATUS_SUCCESS      = 1;
+const int WGPU_MAP_ASYNC_STATUS_SUCCESS           = 1;
+const int WGPU_WAIT_STATUS_SUCCESS                = 1;
+const int WGPU_STATUS_SUCCESS                     = 1;
 
 const int WGPU_BACKEND_TYPE_UNDEFINED = 0;
 const int WGPU_BACKEND_TYPE_NULL      = 1;

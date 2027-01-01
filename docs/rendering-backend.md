@@ -6,7 +6,8 @@ Vulkan window/swapchain/presentation slice landed in #688, the M2a
 backend-neutral resources slice (buffers, textures, samplers, render targets,
 image/GIF upload seam, and textured-quad rendering) landed in #690, and the
 #628 WebGPU feasibility gate completed as **keep as research** (isolated
-prototype only; no production dependency or `--renderer=webgpu` path). `src/render/`
+archived prototype under `spikes/webgpu/`; no production dependency or
+`--renderer=webgpu` path). `src/render/`
 now contains backend-neutral core types, runtime selection, draw-list/clip
 recording, `NULL_TEST`, the raylib/OpenGL compatibility adapter (including
 resource mapping), offline SPIR-V shaders, a Vulkan offscreen RGBA8 target with
@@ -17,7 +18,8 @@ Production draw and window ownership are still raylib/OpenGL; production
 UI/canvas/skin draw calls do not use the new resource APIs yet. Fonts/text,
 materials, full window/input/DPI migration, and production UI migration remain
 planned for later #627 slices; interface sketches below show the target shape.
-Parity gates and follow-up slices are tracked under #621, #627, #628, and #629.
+Parity gates and follow-up slices are tracked under #621, #627, and #629; the
+#628 WebGPU gate is recorded below as research-only.
 
 ## Decision
 
@@ -968,17 +970,27 @@ prototype was built with `c3c compile -O2` against the unchanged production
 `src/render/{model,draw,backend,resources,target_api}.c3` front end, a backend
 table implementing the #626 function-pointer contract, and a minimal hand-written
 subset of the `webgpu.h` v29 C ABI (`spikes/webgpu/bindings_types.c3`,
-`bindings_structs.c3`, and `bindings_api.c3`, about 770 lines total). Because production has no WebGPU enum
+`bindings_structs.c3`, and `bindings_api.c3`, about 780 lines total; hand-written
+from the upstream `webgpu.h`, BSD-3-Clause, Copyright 2019-2023 WebGPU-Native
+developers, with provenance/license notes in the spike README and file headers).
+Because production has no WebGPU enum
 member or backend tag yet, the spike installs its backend through the
 `NULL_TEST` selection and handle tag as an explicit prototype-only placeholder;
 no production source was modified.
 
-- `spikes/webgpu/run.sh` passed **68 checks** on the final tree:
+- `spikes/webgpu/run.sh` passed **81 checks** on the final tree:
   offscreen clear, colored rectangles, grid lines (`RECT_LINES`/`LINE`),
   clip push/pop scissor, triangle (spike extension), RGBA8 texture upload +
   readback round trip, unclipped and clipped textured quads, R8 glyph atlas
   with sub-UV/tint glyph draws (spike extension), render-target create/resize/
-  readback, default-target resize, and explicit unsupported-resource errors.
+  readback, default-target resize, fractional clip floor boundaries, zero-thickness
+  line/`RECT_LINES` skip semantics, and explicit unsupported-resource errors.
+- Failure/availability paths are explicit and tested: `WGPU_SPIKE_FORCE_UNAVAILABLE=1`
+  returns 77 and `run.sh` reports `SKIPPED`; `WGPU_SPIKE_FORCE_BACKEND_FAILURE=1`
+  (post-device failure) exits nonzero and is never mapped to `SKIPPED`; custom
+  `WGPU_NATIVE_LIB_DIR` builds embed a RUNPATH for and prepend `LD_LIBRARY_PATH`,
+  require `WGPU_NATIVE_VERSION=29.x` when pkg-config metadata is for a different
+  directory, and reject mismatched versions; missing libraries skip explicitly.
 - Runtime WGSL compilation works with no external shader compiler: three WGSL
   shaders are compiled in-process by wgpu-native at backend init; no network or
   runtime tool dependency was needed. The prototype does not request or test
@@ -1020,6 +1032,9 @@ implementation for a bounded scene, and records what is missing before parity:
   extensions, not the production API. Rounded rectangles are drawn as plain
   rectangles (no SDF/analytic AA), lines have no caps/joins, and each command
   creates a vertex buffer (no batching/instancing, uniforms, or material blocks).
+  Clip/scissor conversion matches production Vulkan's non-negative floor
+  boundaries and zero/non-positive line/`RECT_LINES` thickness is skipped (tests
+  cover fractional clips and zero-thickness lines).
 - **Resources:** public buffer and sampler resources return `UNSUPPORTED`
   (capability bits not advertised); textures reject mip levels > 1; render
   targets support RGBA8 color with no depth attachment, no MSAA, no
@@ -1034,7 +1049,7 @@ implementation for a bounded scene, and records what is missing before parity:
   shader variants) comparable to the Vulkan/#629 work.
 - **Parity/performance:** no 80-state visual-suite capture, semantic snapshot
   comparison, input-script run, benchmark, batch/draw-call count, GPU timing,
-  or device-loss/fallback exercise was performed. The 68 prototype checks are a
+  or device-loss/fallback exercise was performed. The 81 prototype checks are a
   smoke suite, not a parity or performance gate.
 
 ### Implementation options and costs
@@ -1081,7 +1096,7 @@ remain the only shipped GPU API bindings.
   queries; pixel checks need a separate real renderer and platform skips.
   Takeaway: a WebGPU/pixel prototype does not validate interaction or
   accessibility; Yun must keep semantic/headless tests (#675-#679) separate
-  from backend pixel checks, and not treat the 68 spike checks as UI parity.
+  from backend pixel checks, and not treat the 81 spike checks as UI parity.
 - **Raven** (Apache-2.0, C11): native Win32/X11/Wayland/Cocoa windows, Vulkan
   loaded at runtime on Linux/Windows (no link-time Vulkan, headers fetched or
   SDK at configure), native Metal on macOS/iOS using runtime-compiled MSL
@@ -1164,10 +1179,12 @@ promotion.
    reference material path; evaluate WGSL runtime vs offline Tint/Naga only
    if a WebGPU or browser target is approved, and account for dual-source
    material maintenance (BamboUI/Raven demonstrate the cost).
-4. Prototype cleanup: keep `spikes/webgpu/` isolated as evidence while #628
-   is reviewed; delete it if the research path is closed, or promote it only
-   through a separately approved slice with the production renderer enum/tag
-   and no `NULL_TEST` placeholder.
+4. Prototype retention/cleanup: retain `spikes/webgpu/` as archived #628
+   evidence during #627/#629 work (not built by `project.json`/CI); remove it
+   when this decision is superseded by a new approved rendering decision or when
+   archived spike directories are retired; any reopening uses a separately
+   approved slice with the production renderer enum/tag, pinned library, and CI/
+   package plan.
 
 ## Baseline metrics and visual-equivalence strategy
 
@@ -1231,7 +1248,7 @@ promotion.
 | M2: Textures/text/materials/clip | #627, #629 (render-target prerequisite) | M2a resources landed in #690: backend-neutral buffers/textures/samplers/render targets, image/GIF budget-bounded upload seam, Vulkan/OpenGL/NULL_TEST adapters, and textured-quad readback; remaining M2b/M2c work is font atlas pages/text commands, clip stack shared with interaction, built-in rounded-clip/inner-shadow materials ported to SPIR-V/GLSL, mod draw API adaptation, and input/window services behind `std::gfx` |
 | M3: Surface migration | #627, #675-#679 | Migrate canvas/cards/folders/grid/imports/editor/panels/overlays/skins/mods in vertical slices; remove direct raylib/rlgl calls outside the compatibility backend/window adapter; run all 80 visual states + ui-matrix + input scripts on both backends; keep `--renderer=opengl` fallback |
 | M4: Vulkan rollout | #627 | Enable Vulkan default on Linux/Windows only after visual parity, fallback, and performance gates; validate Windows/Linux packages; resolve macOS path (fallback vs MoltenVK) after the gate; CI includes headless software-Vulkan smoke where available |
-| WebGPU feasibility | #628 (gated) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (68 checks passing on Linux Vulkan); recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
+| WebGPU feasibility | #628 (complete, research-only) | **Gate outcome: fail / keep as research.** Evaluated wgpu-native 29.0.1.1 vs Dawn vs `c3lang/webgpu`; built the isolated `spikes/webgpu/` prototype (81 checks passing on Linux Vulkan) and retained it as archived evidence under the documented cleanup trigger; recorded binary/build costs, prototype gaps, references, risks, fallback, and follow-ups in the WebGPU feasibility section above. No production dependency, renderer kind, `--renderer` value, or CI workflow change |
 | Advanced UI materials | #629 | Blur/glass/offscreen scene materials layered on render targets/shader pipelines after M2/M3; track effect-budget and fallback behavior |
 
 Suggested implementation slices for #627 to keep PRs reviewable:

@@ -2,6 +2,7 @@ module yun::render;
 
 import std::core::mem;
 import std::math::geometry;
+import std::os::env;
 
 const int WGPU_SPIKE_MAX_TEXTURES     = 32;
 const int WGPU_SPIKE_MAX_TARGETS      = 8;
@@ -89,6 +90,8 @@ struct WgpuState
 }
 
 WgpuState g_wgpu;
+char[256] g_wgpu_error_message;
+int g_wgpu_error_message_len;
 
 struct WgpuAsyncRequest
 {
@@ -115,9 +118,11 @@ fn int wgpu_copy_string_view(WgpuStringView view, char* out, int capacity)
 {
 	if (out == null || capacity <= 0) return 0;
 	if (view.data == null || view.length == 0 || view.length == ~(usz)0) return 0;
-	usz count = view.length;
-	while (count > 0 && view.data[count - 1] == 0) count--;
-	if (count > (usz)capacity) count = (usz)capacity;
+	usz count = 0;
+	while (count < view.length && count < (usz)capacity && view.data[count] != 0)
+	{
+		count++;
+	}
 	if (count > 0) mem::copy(out, view.data, (sz)count);
 	return (int)count;
 }
@@ -161,6 +166,16 @@ fn String wgpu_last_error_string()
 {
 	if (!g_wgpu.had_error) return "";
 	return wgpu_chars_to_string(&g_wgpu.last_error[0], g_wgpu.last_error_len);
+}
+
+fn String wgpu_store_error_message(char* data, int length)
+{
+	if (length <= 0) return "";
+	if (length > 255) length = 255;
+	mem::copy(&g_wgpu_error_message[0], data, (sz)length);
+	g_wgpu_error_message_len = length;
+	g_wgpu_error_message[length] = 0;
+	return wgpu_chars_to_string(&g_wgpu_error_message[0], length);
 }
 
 fn void wgpu_on_adapter_requested(
@@ -224,7 +239,7 @@ fn bool wgpu_init_device(RenderError* error)
 	WgpuInstance* instance = wgpu_create_instance(null);
 	if (instance == null)
 	{
-		render_error_set(error, RenderErrorKind.UNSUPPORTED, "wgpu-native instance creation failed");
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "wgpu-native instance creation failed");
 		return false;
 	}
 	g_wgpu.instance = instance;
@@ -240,21 +255,30 @@ fn bool wgpu_init_device(RenderError* error)
 		.userdata1 = &adapter_request,
 	};
 	wgpu_instance_request_adapter(instance, &options, adapter_callback);
-	if (!wgpu_pump_until(
-		&adapter_request.done
-	) || adapter_request.status != WGPU_REQUEST_ADAPTER_STATUS_SUCCESS || adapter_request.adapter == null)
+	if (!wgpu_pump_until(&adapter_request.done))
 	{
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "WebGPU adapter request did not complete");
+		return false;
+	}
+	if (adapter_request.status != WGPU_REQUEST_ADAPTER_STATUS_SUCCESS || adapter_request.adapter == null)
+	{
+		bool unavailable     = adapter_request.status == WGPU_REQUEST_ADAPTER_STATUS_UNAVAILABLE;
+		RenderErrorKind kind = unavailable ? RenderErrorKind.UNSUPPORTED : RenderErrorKind.BACKEND_FAILURE;
 		if (adapter_request.message_len > 0)
 		{
 			render_error_set(
 				error,
-				RenderErrorKind.UNSUPPORTED,
-				wgpu_chars_to_string(&adapter_request.message[0], adapter_request.message_len)
+				kind,
+				wgpu_store_error_message(&adapter_request.message[0], adapter_request.message_len)
 			);
+		}
+		else if (unavailable)
+		{
+			render_error_set(error, RenderErrorKind.UNSUPPORTED, "no WebGPU adapter available");
 		}
 		else
 		{
-			render_error_set(error, RenderErrorKind.UNSUPPORTED, "no WebGPU adapter available");
+			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "WebGPU adapter request failed");
 		}
 		return false;
 	}
@@ -299,11 +323,25 @@ fn bool wgpu_init_device(RenderError* error)
 		.userdata1 = &device_request,
 	};
 	wgpu_adapter_request_device(g_wgpu.adapter, &device_desc, device_callback);
-	if (!wgpu_pump_until(
-		&device_request.done
-	) || device_request.status != WGPU_REQUEST_DEVICE_STATUS_SUCCESS || device_request.device == null)
+	if (!wgpu_pump_until(&device_request.done))
 	{
-		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "WebGPU device request failed");
+		render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "WebGPU device request did not complete");
+		return false;
+	}
+	if (device_request.status != WGPU_REQUEST_DEVICE_STATUS_SUCCESS || device_request.device == null)
+	{
+		if (device_request.message_len > 0)
+		{
+			render_error_set(
+				error,
+				RenderErrorKind.BACKEND_FAILURE,
+				wgpu_store_error_message(&device_request.message[0], device_request.message_len)
+			);
+		}
+		else
+		{
+			render_error_set(error, RenderErrorKind.BACKEND_FAILURE, "WebGPU device request failed");
+		}
 		return false;
 	}
 	g_wgpu.device = device_request.device;
@@ -323,11 +361,44 @@ fn bool wgpu_init_device(RenderError* error)
 	return true;
 }
 
+fn bool wgpu_env_flag(String name)
+{
+	bool enabled = false;
+	@pool()
+	{
+		String? value = env::get_var(tmem, name);
+		if (try text = value)
+		{
+			enabled = text.len > 0 && text[0] != '0';
+		}
+	};
+	return enabled;
+}
+
 fn bool wgpu_state_init(RenderError* error)
 {
 	g_wgpu = { };
+	if (wgpu_env_flag((String)"WGPU_SPIKE_FORCE_UNAVAILABLE"))
+	{
+		render_error_set(
+			error,
+			RenderErrorKind.UNSUPPORTED,
+			"simulated unavailable WebGPU adapter (WGPU_SPIKE_FORCE_UNAVAILABLE)"
+		);
+		return false;
+	}
 	if (!wgpu_init_device(error))
 	{
+		wgpu_state_shutdown();
+		return false;
+	}
+	if (wgpu_env_flag((String)"WGPU_SPIKE_FORCE_BACKEND_FAILURE"))
+	{
+		render_error_set(
+			error,
+			RenderErrorKind.BACKEND_FAILURE,
+			"forced WebGPU backend failure (WGPU_SPIKE_FORCE_BACKEND_FAILURE)"
+		);
 		wgpu_state_shutdown();
 		return false;
 	}

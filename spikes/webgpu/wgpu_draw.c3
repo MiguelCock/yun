@@ -33,23 +33,17 @@ fn void wgpu_color_floats(RenderColor color, float* r, float* g, float* b, float
 
 fn WgpuScissor wgpu_make_scissor(Rect clip, int width, int height)
 {
-	float x0 = clip.x;
-	float y0 = clip.y;
-	float x1 = clip.x + clip.width;
-	float y1 = clip.y + clip.height;
-	if (x0 < 0.0f) x0 = 0.0f;
-	if (y0 < 0.0f) y0 = 0.0f;
-	if (x1 > (float)width) x1 = (float)width;
-	if (y1 > (float)height) y1 = (float)height;
-	if (x1 <= x0 || y1 <= y0) return { .valid = false };
-	int ix0 = (int)x0;
-	int iy0 = (int)y0;
-	int ix1 = (int)x1;
-	int iy1 = (int)y1;
-	if ((float)ix0 > x0 + 0.0001f) ix0++;
-	if ((float)iy0 > y0 + 0.0001f) iy0++;
-	if ((float)ix1 < x1 - 0.0001f) ix1++;
-	if ((float)iy1 < y1 - 0.0001f) iy1++;
+	float left   = clip.x > 0.0f ? clip.x : 0.0f;
+	float top    = clip.y > 0.0f ? clip.y : 0.0f;
+	float right  = clip.x + clip.width;
+	float bottom = clip.y + clip.height;
+	if (right > (float)width) right = (float)width;
+	if (bottom > (float)height) bottom = (float)height;
+	if (right <= left || bottom <= top) return { .valid = false };
+	int ix0 = (int)left;
+	int iy0 = (int)top;
+	int ix1 = (int)right;
+	int iy1 = (int)bottom;
 	if (ix1 <= ix0 || iy1 <= iy0) return { .valid = false };
 	return {
 		.x = (uint)ix0,
@@ -113,14 +107,14 @@ fn void wgpu_push_colored_line(
 	int height
 )
 {
+	if (thickness <= 0.0f) return;
 	float dx     = end[0] - start[0];
 	float dy     = end[1] - start[1];
 	float length = (float)std::math::sqrt(dx * dx + dy * dy);
-	if (length <= 0.00001f) return;
-	float half = thickness * 0.5f;
-	if (half <= 0.0f) half = 0.5f;
-	float nx = -dy / length * half;
-	float ny =  dx / length * half;
+	if (length <= 0.0001f) return;
+	float half =  thickness * 0.5f;
+	float nx   = -dy / length * half;
+	float ny   =  dx / length * half;
 	float r;
 	float g;
 	float b;
@@ -289,7 +283,9 @@ fn bool wgpu_submit_draw_list_impl(RenderDrawList* list, RenderError* error)
 		}
 		else if (command.kind == RenderDrawCommandKind.RECT_LINES)
 		{
-			float t = command.thickness;
+			if (command.rect.width <= 0.0f || command.rect.height <= 0.0f || command.thickness <= 0.0f) continue;
+			float max_thickness = command.rect.width < command.rect.height ? command.rect.width : command.rect.height;
+			float t             = command.thickness < max_thickness * 0.5f ? command.thickness : max_thickness * 0.5f;
 			if (t <= 0.0f) continue;
 			Rect top = { .x = command.rect.x, .y = command.rect.y, .width = command.rect.width, .height = t };
 			Rect bottom = {
@@ -298,12 +294,17 @@ fn bool wgpu_submit_draw_list_impl(RenderDrawList* list, RenderError* error)
 				.width = command.rect.width,
 				.height = t,
 			};
-			Rect left = { .x = command.rect.x, .y = command.rect.y, .width = t, .height = command.rect.height };
+			Rect left = {
+				.x = command.rect.x,
+				.y = command.rect.y + t,
+				.width = t,
+				.height = command.rect.height - t * 2.0f,
+			};
 			Rect right = {
 				.x = command.rect.x + command.rect.width - t,
-				.y = command.rect.y,
+				.y = command.rect.y + t,
 				.width = t,
-				.height = command.rect.height,
+				.height = command.rect.height - t * 2.0f,
 			};
 			wgpu_push_colored_rect(&colors, top, command.color, width, height);
 			wgpu_push_colored_rect(&colors, bottom, command.color, width, height);
