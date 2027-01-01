@@ -328,3 +328,8 @@ fn RLColor connections_selection_border(RLColor backdrop, Theme* t)
 {
 	return theme::ensure_contrast(t.focus_ring, backdrop, 3.0f);
 }
+
+fn RLColor connections_base_text_color(RLColor backdrop, Theme* t)
+{
+	return theme::ensure_contrast(t.panel_text, backdrop, 4.5f);
+}

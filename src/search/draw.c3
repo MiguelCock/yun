@@ -29,7 +29,7 @@ fn void Search.draw(&self, RLFont font)
 	Rect panel = self.panel_rect();
 	ui::popover_draw(panel);
 
-	float pad                      = ui::pxf((float)ui::SPACE_10);
+	float pad                      = ui::panel_insets().left;
 	Rect field                     = self.query_rect();
 	ui::TextFieldStyle field_style = ui::text_field_style();
 	field_style.padding_x = ui::pxf((float)ui::SPACE_6);

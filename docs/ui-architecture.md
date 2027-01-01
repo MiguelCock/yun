@@ -335,8 +335,9 @@ through generic widgets.
   `rect_inset_sides`.
 - Pure `scroll_clamp`, `scroll_by_wheel`, and `scroll_reveal` are used by
   settings list scrolling; #625 adds shared spacing/typography/border/focus/icon
-  tokens in `primitives.c3`, `panel_insets()`/`control_insets()`/`row_insets()`/
-  `text_center_y()` here, and panel elevation tokens in `panel.c3`;
+  tokens in `primitives.c3`, `panel_insets()`/`header_insets()`/
+  `control_insets()`/`row_insets()`/`text_center_y()` here, and panel elevation
+  tokens in `panel.c3`;
   `OverlayList` in `chooser.c3` owns row-based
   overlay/dropdown/chooser geometry, clamp/reveal, fractional-wheel
   accumulation, clip-aware hit testing, semantic target registration, and
@@ -789,7 +790,7 @@ The pass defines shared semantic tokens in `src/ui/primitives.c3` and
 
 | Token group | Values / helpers |
 | --- | --- |
-| Spacing | `SPACE_2/4/6/8/10/12/16`; `PANEL_PAD=10`, `CONTROL_PAD_X=8`, `CONTROL_PAD_Y=4`, `ROW_PAD_X=8`, `ROW_GAP=8`, `HEADER_PAD_X=10`; `panel_insets()`, `control_insets()`, `row_insets()`, `text_center_y()` in `layout_box.c3` (used by shared button/chip/text-field/list-row padding and panel header/footer helpers). |
+| Spacing | `SPACE_2/4/6/8/10/12/16`; `PANEL_PAD=10`, `CONTROL_PAD_X=8`, `CONTROL_PAD_Y=4`, `ROW_PAD_X=8`, `ROW_GAP=8`, `HEADER_PAD_X=10`; `panel_insets()`, `header_insets()`, `control_insets()`, `row_insets()`, `text_center_y()` in `layout_box.c3` (used by shared button/chip/text-field/list-row padding, panel header/footer/section padding, and search popover content padding). |
 | Typography | `TYPE_MICRO=10`, `TYPE_CAPTION=11`, `TYPE_SMALL=12`, `TYPE_BODY=13`, `TYPE_LABEL=14`, `TYPE_TITLE=16`, `TYPE_HEADING=18`; `type_micro()` ... `type_heading()` route through `tpx`, so UI scale/font size/DPI and exact-pixel font atlases keep working. |
 | Radii / borders / focus | Style-profile radii stay authoritative (`row_radius`, `style_panel_radius`, `style_card_radius`); `BORDER_HAIRLINE=1`, `BORDER_STRONG=1.5`, `FOCUS_RING_WIDTH=1`, `FOCUS_RING_HALO_WIDTH=2` replace duplicated raw strokes in shared controls and focus rings. |
 | Icons | `ICON_CHEVRON=10`, `ICON_INLINE=14`, `ICON_BODY=16`, `ICON_ACTION=18`; call sites still pass through `icons::icon_size`/`icon_stroke` for minimum optical sizing. |
@@ -808,11 +809,15 @@ panel/body borders use hairline tokens), top bar status and expanded-label
 chrome, image picker/browser/update notice, diagnostics/loading overlays, hover/
 completion text sizes, problems tooltip line height, and shared
 button/chip/list-row/menu-item/text-field surfaces. Menu width is measured with
-the same `ui::type_label()` used for drawing. Connections rows/detail cards now
-draw the selection bar always, focus borders only on the focused list/detail
-level (`BORDER_STRONG` when focused, hairline when unfocused), and shared
-directional LOW elevation for the detail card; row/detail title/meta colors are
-contrasted against the actual row/card fill. Search/Symbols selected rows use
+the same `ui::type_label()` used for drawing. Connections selected list/usage
+rows draw the selection bar without a border when unfocused; the list row adds a
+`BORDER_STRONG` focus border only when the list level is focused, the usage row
+adds it only when the detail level is focused, and the detail card keeps a
+hairline border when unfocused (`BORDER_STRONG` when detail-focused), with
+shared directional LOW elevation for the detail card; row/detail title/meta
+colors are contrasted against the actual row/card fill, and usage snippet base
+text stays `panel_text`-contrasted so the import accent remains reserved for
+emphasis. Search/Symbols selected rows use
 `list_row_text_color` and route selected/hover/pressed state through tested
 helpers; Search/Symbols/Problems rows center on their row geometry. Explorer
 active-canvas files without an Explorer row selection use the same selected fill,

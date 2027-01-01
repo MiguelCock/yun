@@ -30,9 +30,11 @@ fn void test_visual_system_spacing_and_typography_tokens()
 	assert(PANEL_PAD == SPACE_10 && CONTROL_PAD_X == SPACE_8 && CONTROL_PAD_Y == SPACE_4);
 	assert(ROW_PAD_X == SPACE_8 && ROW_GAP == SPACE_8 && HEADER_PAD_X == SPACE_10);
 	Insets panel   = panel_insets();
+	Insets header  = header_insets();
 	Insets control = control_insets();
 	Insets row     = row_insets();
 	assert(panel.left == pxf((float)PANEL_PAD) && panel.top == panel.left);
+	assert(header.left == pxf((float)HEADER_PAD_X) && header.top == header.left);
 	assert(control.left == pxf((float)CONTROL_PAD_X) && control.top == pxf((float)CONTROL_PAD_Y));
 	assert(row.left == pxf((float)ROW_PAD_X) && row.top == 0.0f);
 	Rect box = { .x = 10.0f, .y = 20.0f, .width = 100.0f, .height = 40.0f };

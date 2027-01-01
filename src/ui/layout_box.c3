@@ -49,6 +49,11 @@ fn Insets panel_insets()
 	return insets_all(pxf((float)PANEL_PAD));
 }
 
+fn Insets header_insets()
+{
+	return insets_all(pxf((float)HEADER_PAD_X));
+}
+
 fn Insets control_insets()
 {
 	return insets_xy(pxf((float)CONTROL_PAD_X), pxf((float)CONTROL_PAD_Y));

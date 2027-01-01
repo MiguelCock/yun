@@ -436,7 +436,7 @@ fn void Connections.draw(
 						usage.token_offset,
 						usage.token_len,
 						accent_color,
-						connections_title_color(false, detail_fill, t)
+						connections_base_text_color(detail_fill, t)
 					);
 				};
 			}

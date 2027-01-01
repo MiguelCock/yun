@@ -52,6 +52,12 @@ fn void test_connections_focus_and_selected_row_colors()
 				assert(theme::contrast(connections_title_color(false, detail_fill, t), detail_fill) >= 4.5f);
 				assert(theme::contrast(connections_meta_color(detail_fill, t, 3.2f), detail_fill) >= 3.2f);
 				assert(theme::contrast(connections_selection_border(detail_fill, t), detail_fill) >= 3.0f);
+				RLColor base_text = connections_base_text_color(detail_fill, t);
+				assert(test_support::color_same_rgba(
+					base_text,
+					theme::ensure_contrast(t.panel_text, detail_fill, 4.5f)
+				));
+				assert(theme::contrast(base_text, detail_fill) >= 4.5f);
 			}
 		}
 	};
