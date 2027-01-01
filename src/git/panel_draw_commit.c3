@@ -3,18 +3,12 @@ module yun::git;
 import raylib6::rl;
 import std::math::geometry;
 import yun::canvas;
-import yun::input;
 import yun::ui;
 
 fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 {
-	Rect commit = self.commit_rect(canvas);
-	Rect message = {
-		.x = commit.x + ui::pxf(PAD),
-		.y = commit.y + ui::pxf(6.0f),
-		.width = commit.width - ui::pxf(PAD * 2.0f),
-		.height = ui::pxf(46.0f),
-	};
+	Rect commit                    = self.commit_rect(canvas);
+	Rect message                   = git_commit_message_rect(commit);
 	ui::TextFieldStyle field_style = ui::text_field_style();
 	ui::rounded_rect(message, field_style.radius, field_style.bg);
 	if (field_style.border_enabled)
@@ -25,10 +19,6 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 	else if (self.commit_focus)
 	{
 		ui::focus_ring(message);
-	}
-	if (ui::pointer_in(message, input::mouse_position()))
-	{
-		ui::request_cursor(rl::RLMouseCursor.IBEAM, 4);
 	}
 
 	if (self.message_len == 0)
@@ -127,44 +117,20 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 		}
 	}
 
-	float button_y = commit.y + ui::pxf(58.0f);
-	float button_w = (commit.width - ui::pxf(PAD * 2.0f) - ui::pxf(6.0f)) / 2.0f;
-	Rect commit_button = {
-		.x = commit.x + ui::pxf(PAD),
-		.y = button_y,
-		.width = button_w,
-		.height = ui::pxf(22.0f),
-	};
-	Rect amend_button = {
-		.x = commit_button.x + button_w + ui::pxf(6.0f),
-		.y = button_y,
-		.width = button_w,
-		.height = ui::pxf(22.0f),
-	};
-	draw_button(commit_button, "Commit", self.can_commit(git), text_size);
-	draw_button(amend_button, "Amend", self.can_commit(git) && !git.status.initial, text_size);
-
-	float row2_y = button_y + ui::pxf(28.0f);
-	float third  = (commit.width - ui::pxf(PAD * 2.0f) - ui::pxf(12.0f)) / 3.0f;
-	Rect stage_all = {
-		.x = commit.x + ui::pxf(PAD),
-		.y = row2_y,
-		.width = third,
-		.height = ui::pxf(22.0f),
-	};
-	Rect unstage_all = {
-		.x = stage_all.x + third + ui::pxf(6.0f),
-		.y = row2_y,
-		.width = third,
-		.height = ui::pxf(22.0f),
-	};
-	Rect refresh = {
-		.x = unstage_all.x + third + ui::pxf(6.0f),
-		.y = row2_y,
-		.width = third,
-		.height = ui::pxf(22.0f),
-	};
-	draw_button(stage_all, "Stage All", count_paths(git, false) > 0, text_size);
-	draw_button(unstage_all, "Unstage", count_paths(git, true) > 0, text_size);
-	draw_button(refresh, "Refresh", true, text_size);
+	Rect commit_button = git_commit_button_rect(commit);
+	Rect amend_button  = git_amend_button_rect(commit);
+	draw_button(git_commit_button_widget(), commit_button, "Commit", self.can_commit(git), text_size);
+	draw_button(
+		git_amend_button_widget(),
+		amend_button,
+		"Amend",
+		self.can_commit(git) && !git.status.initial,
+		text_size
+	);
+	Rect stage_all   = git_stage_all_rect(commit);
+	Rect unstage_all = git_unstage_all_rect(commit);
+	Rect refresh     = git_commit_refresh_rect(commit);
+	draw_button(git_stage_all_widget(), stage_all, "Stage All", count_paths(git, false) > 0, text_size);
+	draw_button(git_unstage_all_widget(), unstage_all, "Unstage", count_paths(git, true) > 0, text_size);
+	draw_button(git_commit_refresh_widget(), refresh, "Refresh", true, text_size);
 }

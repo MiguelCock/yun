@@ -51,6 +51,7 @@ fn void Connections.reveal_selected(&self)
 
 fn int Connections.row_at(&self, RLVector2 mouse)
 {
+	if (!ui::interaction_point_in_clip(mouse)) return -1;
 	ui::ScrollList list = self.list_scroll();
 	return list.row_at(mouse);
 }

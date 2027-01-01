@@ -5,6 +5,7 @@ import std::math;
 import yun::canvas;
 import yun::input;
 import yun::ui;
+
 fn bool DiffView.sync(&self, State* git)
 {
 	if (git.diff_revision == self.diff_seen) return false;
@@ -20,6 +21,7 @@ fn bool DiffView.sync(&self, State* git)
 			: "Could not load diff.".copy(self.allocator);
 		self.rows.clear();
 		self.open = true;
+		if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 		self.scroll = 0;
 		self.h_scroll = 0.0f;
 		if (self.path.len > 0) self.path.free(self.allocator);
@@ -47,6 +49,7 @@ fn bool DiffView.sync(&self, State* git)
 	self.untracked = git.diff.untracked;
 	self.selected_hunk = 0;
 	self.open = true;
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 	self.scroll = 0;
 	self.h_scroll = 0.0f;
 	self.rebuild();
@@ -55,14 +58,8 @@ fn bool DiffView.sync(&self, State* git)
 
 fn Rect DiffView.rect(&self, Canvas* canvas)
 {
-	float width  = (float)rl::get_screen_width() * 0.94f;
-	float height = (float)rl::get_screen_height() * 0.9f;
-	return {
-		.x = ((float)rl::get_screen_width() - width) / 2.0f,
-		.y = ((float)rl::get_screen_height() - height) / 2.0f,
-		.width = width,
-		.height = height,
-	};
+	(void)canvas;
+	return git_overlay_rect();
 }
 
 fn float DiffView.line_height(&self)
@@ -70,12 +67,25 @@ fn float DiffView.line_height(&self)
 	return ui::tpxf(18.0f);
 }
 
-fn int DiffView.visible_rows(&self, Canvas* canvas)
+fn Rect DiffView.body_rect(&self, Canvas* canvas)
 {
 	Rect panel   = self.rect(canvas);
-	float body_h = panel.height - ui::pxf(76.0f);
-	int rows     = (int)(body_h / self.line_height());
-	return rows < 1 ? 1 : rows;
+	float header = ui::pxf(38.0f);
+	float footer = ui::pxf(38.0f);
+	Rect body = {
+		.x = panel.x,
+		.y = panel.y + header,
+		.width = panel.width,
+		.height = panel.height - header - footer,
+	};
+	float line_h = self.line_height();
+	if (body.height < line_h) body.height = line_h;
+	return body;
+}
+
+fn int DiffView.visible_rows(&self, Canvas* canvas)
+{
+	return math::max(1, (int)(self.body_rect(canvas).height / self.line_height()));
 }
 
 fn void DiffView.ensure_visible(&self, Canvas* canvas)
@@ -149,29 +159,56 @@ fn void DiffView.sync_patch(&self, State* git)
 	}
 }
 
+fn void DiffView.register_targets(&self, Canvas* canvas)
+{
+	ui::interaction_unregister_target_prefix("git.diff");
+	Rect panel = self.rect(canvas);
+	Rect body  = self.body_rect(canvas);
+	ui::interaction_register_target(git_diff_panel_widget(), "git.diff", panel);
+	ui::interaction_register_target(git_diff_body_widget(), "git.diff.body", body);
+	if (self.rows.len() == 0) return;
+	int visible  = self.visible_rows(canvas);
+	int last     = math::min(self.scroll + visible, (int)self.rows.len());
+	float line_h = self.line_height();
+	for (int i = self.scroll; i < last; i++)
+	{
+		Rect row = {
+			.x = body.x,
+			.y = body.y + (float)(i - self.scroll) * line_h,
+			.width = body.width,
+			.height = line_h,
+		};
+		ui::interaction_register_target_indexed(git_diff_row_widget(i), "git.diff.row.", i, row);
+	}
+}
+
 fn void DiffView.update(&self, State* git, Canvas* canvas, double now)
 {
+	(void)now;
 	if (!self.open) return;
 	self.close_requested = false;
 	self.sync_patch(git);
-	if (rl::is_key_pressed(rl::RLKeyboardKey.ESCAPE))
+	ui::interaction_push_layer(git_diff_panel_widget(), (int)ui::InteractionLayer.OVERLAY);
+	defer ui::interaction_pop_layer();
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
+	if (input::key_pressed(rl::RLKeyboardKey.ESCAPE))
 	{
 		self.close();
 		git.clear_diff();
 		return;
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.TAB))
+	if (input::key_pressed(rl::RLKeyboardKey.TAB))
 	{
 		self.mode = self.mode == DiffMode.INLINE ? DiffMode.SIDE_BY_SIDE : DiffMode.INLINE;
 		self.rebuild();
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT_BRACKET))
+	if (input::key_pressed(rl::RLKeyboardKey.LEFT_BRACKET))
 	{
 		self.selected_hunk--;
 		if (self.selected_hunk < 0) self.selected_hunk = 0;
 		self.scroll_to_hunk(canvas);
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT_BRACKET))
+	if (input::key_pressed(rl::RLKeyboardKey.RIGHT_BRACKET))
 	{
 		self.selected_hunk++;
 		if (self.selected_hunk >= (int)self.diff.hunks.len())
@@ -181,32 +218,47 @@ fn void DiffView.update(&self, State* git, Canvas* canvas, double now)
 		if (self.selected_hunk < 0) self.selected_hunk = 0;
 		self.scroll_to_hunk(canvas);
 	}
-	if (rl::is_key_pressed(rl::RLKeyboardKey.S) && !self.staged) self.request_patch(git);
-	if (rl::is_key_pressed(rl::RLKeyboardKey.U) && self.staged) self.request_patch(git);
+	if (input::key_pressed(rl::RLKeyboardKey.S) && !self.staged) self.request_patch(git);
+	if (input::key_pressed(rl::RLKeyboardKey.U) && self.staged) self.request_patch(git);
 	int visible = self.visible_rows(canvas);
-	if (rl::is_key_pressed(rl::RLKeyboardKey.UP)) self.scroll--;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.DOWN)) self.scroll++;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_UP)) self.scroll -= visible;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.PAGE_DOWN)) self.scroll += visible;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.HOME)) self.scroll = 0;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.END)) self.scroll = (int)self.rows.len() - visible;
-	if (rl::is_key_pressed(rl::RLKeyboardKey.LEFT)) self.h_scroll -= ui::pxf(40.0f);
-	if (rl::is_key_pressed(rl::RLKeyboardKey.RIGHT)) self.h_scroll += ui::pxf(40.0f);
-	float wheel = input::mouse_wheel_move();
-	if (wheel != 0.0f)
+	if (input::key_pressed(rl::RLKeyboardKey.UP)) self.scroll--;
+	if (input::key_pressed(rl::RLKeyboardKey.DOWN)) self.scroll++;
+	if (input::key_pressed(rl::RLKeyboardKey.PAGE_UP)) self.scroll -= visible;
+	if (input::key_pressed(rl::RLKeyboardKey.PAGE_DOWN)) self.scroll += visible;
+	if (input::key_pressed(rl::RLKeyboardKey.HOME)) self.scroll = 0;
+	if (input::key_pressed(rl::RLKeyboardKey.END)) self.scroll = (int)self.rows.len() - visible;
+	if (input::key_pressed(rl::RLKeyboardKey.LEFT)) self.h_scroll -= ui::pxf(40.0f);
+	if (input::key_pressed(rl::RLKeyboardKey.RIGHT)) self.h_scroll += ui::pxf(40.0f);
+	bool pointer_available = ui::interaction_pointer_valid() && !ui::interaction_pointer_consumed();
+	bool consumed          = false;
+	if (pointer_available)
 	{
-		if (rl::is_key_down(rl::RLKeyboardKey.LEFT_SHIFT) || rl::is_key_down(rl::RLKeyboardKey.RIGHT_SHIFT))
+		Rect body   = self.body_rect(canvas);
+		float wheel = ui::interaction_wheel_move();
+		if (wheel != 0.0f)
 		{
-			self.h_scroll -= wheel * ui::pxf(40.0f);
+			ui::interaction_push_clip(body);
+			if (ui::interaction_pointer_over(body))
+			{
+				if (input::key_down(rl::RLKeyboardKey.LEFT_SHIFT) || input::key_down(rl::RLKeyboardKey.RIGHT_SHIFT))
+				{
+					self.h_scroll -= wheel * ui::pxf(40.0f);
+				}
+				else
+				{
+					self.scroll -= (int)wheel * 3;
+				}
+				consumed = true;
+			}
+			ui::interaction_pop_clip();
 		}
-		else
-		{
-			self.scroll -= (int)wheel * 3;
-		}
+		if (ui::interaction_pointer_pressed(rl::RLMouseButton.LEFT)) consumed = true;
+		if (consumed && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
 	}
 	if (self.h_scroll < 0.0f) self.h_scroll = 0.0f;
 	float char_w     = ui::measure_text_ex(ui::font(), "M", (float)ui::tpx(14), 0.0f)[0];
 	float max_scroll = (float)self.max_columns * char_w;
 	if (self.h_scroll > max_scroll) self.h_scroll = max_scroll;
 	self.ensure_visible(canvas);
+	self.register_targets(canvas);
 }

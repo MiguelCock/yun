@@ -3,6 +3,7 @@ module yun::git;
 import std::collections::list;
 import std::core::mem::alloc;
 import std::math;
+import yun::ui;
 fn int Panel.message_prev(&self, int pos)
 {
 	if (pos <= 0) return 0;
@@ -341,11 +342,11 @@ fn void Panel.begin_discard(&self, State* git, double now)
 	self.confirm_row = self.selected;
 	if (!g_git_settings.confirm_discard)
 	{
-		self.confirm_open = true;
+		self.open_confirm_modal();
 		self.confirm_discard(git, now);
 		return;
 	}
-	self.confirm_open = true;
+	self.open_confirm_modal();
 }
 
 fn void Panel.confirm_discard(&self, State* git, double now)
@@ -353,7 +354,7 @@ fn void Panel.confirm_discard(&self, State* git, double now)
 	if (!self.confirm_open) return;
 	if (self.confirm_row < 0 || self.confirm_row >= (int)self.rows.len())
 	{
-		self.confirm_open = false;
+		self.close_confirm_modal();
 		return;
 	}
 	PanelRow row    = self.rows[self.confirm_row];
@@ -374,23 +375,22 @@ fn void Panel.confirm_discard(&self, State* git, double now)
 			};
 		}
 	}
-	self.confirm_open = false;
+	self.close_confirm_modal();
 	self.confirm_row = -1;
-	self.error_open = false;
+	if (self.error_open) self.close_error_modal();
 	git.mark_dirty(now);
 }
 
 fn void Panel.sync_actions(&self, State* git)
 {
-	if (git.error.kind == GitErrorKind.NONE) self.error_open = false;
+	if (git.error.kind == GitErrorKind.NONE && self.error_open) self.close_error_modal();
 	if (git.action_revision == self.action_seen) return;
 	self.action_seen = git.action_revision;
 	if (git.action.success && git.action.kind == GitRequestKind.COMMIT) self.clear_message();
 	if (git.action.success
 		&& (git.action.kind == GitRequestKind.BRANCH_SWITCH || git.action.kind == GitRequestKind.BRANCH_CREATE))
 	{
-		self.branch_open = false;
-		self.branch_create = false;
+		self.close_branch_modal();
 		self.branch_input_clear();
 	}
 }
@@ -399,6 +399,7 @@ fn void Panel.open_branch_picker(&self, State* git)
 {
 	self.branch_open = true;
 	self.branch_create = false;
+	if (self.branch_focus_capture == 0) self.branch_focus_capture = ui::interaction_focus_capture_overlay();
 	self.branch_input_len = 0;
 	self.branch_input[0] = 0;
 	self.branch_scroll = 0;

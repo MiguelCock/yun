@@ -74,6 +74,8 @@ struct ConnectionHit
 	usz line;
 	usz column;
 	int detail_row;
+	ui::WidgetId widget;
+	int symbol_index;
 }
 
 struct ConnectionDetailRow
@@ -148,6 +150,7 @@ struct Connections
 	List{ImporterBucket} importer_buckets;
 	HashMap{String, int} importer_index;
 	int importer_revision;
+	ui::InteractionScope focus_capture;
 }
 
 fn void Connections.init(&self, Allocator allocator)
@@ -190,6 +193,7 @@ fn void Connections.init(&self, Allocator allocator)
 	self.last_index_revision = -1;
 	self.last_symbols_revision = -1;
 	self.last_symbols_scanning = false;
+	self.focus_capture = 0;
 }
 
 fn void Connections.clear_rows(&self)
@@ -243,6 +247,7 @@ fn void Connections.clear_importer_cache(&self)
 
 fn void Connections.destroy(&self)
 {
+	self.release_focus_targets();
 	self.clear_member_cache();
 	self.member_cache.free();
 	self.clear_importer_cache();
@@ -266,6 +271,7 @@ fn void Connections.show(&self)
 	self.focus_level = ConnectionFocusLevel.MODULES;
 	self.select_resolved = true;
 	self.refresh_pending();
+	if (self.focus_capture == 0) self.focus_capture = ui::interaction_focus_capture_overlay();
 }
 
 fn void Connections.close(&self)
@@ -275,6 +281,8 @@ fn void Connections.close(&self)
 	self.hover = -1;
 	self.focus_level = ConnectionFocusLevel.MODULES;
 	self.detail_hover = -1;
+	self.release_focus_targets();
+	self.hits.clear();
 }
 
 fn void Connections.refresh_pending(&self)

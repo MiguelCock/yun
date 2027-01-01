@@ -1,12 +1,14 @@
 # UI interaction architecture
 
 Status: #675 interaction foundation followed by the #689 settings panel and
-skin image picker migration, plus the #679 deterministic interaction harness.
-The shared interaction core, deterministic pointer/focus state, initial Menu,
-Palette, project canvas drag/selection, canvas camera pan, settings panel, and
-image-picker migrations are in the tree, along with semantic targeting,
-deterministic clipboard mocking, interaction/selection/scroll snapshot fields,
-and focused interaction/visual-state coverage. New interaction code uses
+skin image picker migration, the #700 Git/Connections/Explorer migration, plus
+the #679 deterministic interaction harness. The shared interaction core,
+deterministic pointer/focus state, initial Menu, Palette, project canvas
+drag/selection, canvas camera pan, settings panel, image-picker, Git,
+Connections, and Explorer migrations are in the tree, along with semantic
+targeting, deterministic clipboard mocking, interaction/selection/scroll
+snapshot fields, and focused interaction/visual-state coverage. New
+interaction code uses
 `std::math` (`Vec2`, `Rect`, geometry helpers, and scalar math) instead of
 duplicating geometry/math types; the planned #626/#627 platform boundary reuses
 `std::gfx` for window/input/surface ownership rather than adding a second
@@ -182,17 +184,18 @@ The shared core lives in `src/ui/`:
 | Project canvas drag/selection (`src/project/{update,pointer}.c3`) | Uses interaction screen/world pointer, clipped canvas input in `workspace_update`, explicit press/focus/consumption for card/folder interactions, stable canvas widget IDs with `canvas.card.<index>` targets, and capture ownership for card drag, folder drag, resize, and editor text-selection drag; active drags keep consuming pointer frames until release. `edge_pan_during_drag` reads the interaction pointer. Existing hit-testing/grid logic is preserved. |
 | Canvas camera pan/zoom (`src/canvas/camera.c3`) | Uses interaction pointer/delta/wheel/button queries, honors pointer consumption (so a handled card click cannot also start a canvas pan), and captures camera drags until release/cancel. |
 | Settings panel and skin image picker (`src/settings_panel/*.c3`, `src/image_picker/*.c3`) | Settings pushes an explicit `PANEL` layer with stable widget IDs for pages, scope buttons, key filters, search field, and rows (key-chip presses reuse the command row ID and chip rect); pointer hover/press and draw-time hover/pressed states come from the interaction core, and row hits use the shared `list_bounds` clip with scrolled geometry. The theme/setting dropdown pushes `POPUP` and the skin image picker pushes `OVERLAY`; both push list clips for clipped row hits, ignore pointer input already consumed by a higher layer, consume presses inside/outside so lower layers cannot reuse them, and close on outside click without closing the settings panel. Opening the panel, dropdown, or picker captures nested focus scopes and close/destroy tears them down in stack order (LIFO, including reverse-order nested captures) while restoring focus; focus capture also cancels lower-layer pointer captures and press origins (the panel currently has no slider drag interaction). Keyboard shortcuts, keymap capture, query/text editing, and skin drop handling remain in their existing paths. |
+| Git, Connections, and Explorer (`src/git/*.c3`, `src/connections/*.c3`, `src/app/explorer*.c3`) | Git/Connections/Explorer push explicit `DOCK` layers with stable widget IDs and refreshed semantic targets (`git.*`, `connections*`, `explorer.*`) over visible rows/controls; Git modals (branch picker, error, discard confirm) push `OVERLAY`, ConflictView abort confirm pushes `POPUP`, and Diff/Conflict/History views push `OVERLAY`. Pointer hover/press/click and wheel scroll route through shared pointer/clip/consumption APIs using shared list/detail clip geometry (`list_clip_rect`, `detail_clip_rect`, view body rects) for hits and draw; settings/buttons/rows style resolved hover/pressed state in draw (no draw-time polling), outside clicks on modals consume the press, higher-layer consumption blocks outside dismissal, and focus capture/restoration covers open/close/destroy including nested Git branch/confirm and Conflict abort scopes released in LIFO order. Existing keyboard shortcuts, keymaps, query/text editing, staging/commit/diff/conflict/branch actions, caching, and Explorer selection/open/close behavior remain unchanged. |
 | Deterministic visual capture | `@frame_prepare` starts parked virtual input and interaction frames for `--visual-suite` and `--ui-matrix` with virtual window focus and a mocked clipboard (#679); deterministic pointer coordinates are supplied only for states that request hover, and `visual_suite_set_pointer_button` supplies one-shot press plus held button state for drag coverage. Physical pointer/window-focus state cannot affect migrated surfaces, and #679 routes remaining legacy pointer reads through `input::` wrappers. The visual fixture display root masks the temporary project path in browser/image-picker and resume-chooser rows (`/yun/visual-fixture`) so repeated captures are byte-deterministic. |
 
 Remaining direct raylib/input hit tests live in the other panels/overlays
-(problems, search, symbols, connections, git, console, topbar, AI panel,
-prompt, browser, other menus' call sites through `Menu` are covered), plus
-editor/model internals. #679 routes their mouse position, button, and wheel
-reads through `input::` wrappers (`src/input/queries.c3`) so deterministic
-parked/virtual captures ignore physical pointer and focus state; their local
-hit tests, focus flags, and some direct keyboard polling still migrate in
-follow-up slices using the same rules. New shared UI code must not add new
-direct raylib hit tests or focus flags.
+(problems, search, symbols, console, topbar, AI panel, prompt, browser, other
+menus' call sites through `Menu` are covered), plus editor/model internals.
+#679 routes their mouse position, button, and wheel reads through `input::`
+wrappers (`src/input/queries.c3`) so deterministic parked/virtual captures
+ignore physical pointer and focus state; their local hit tests, focus flags,
+and some direct keyboard polling still migrate in follow-up slices using the
+same rules. New shared UI code must not add new direct raylib hit tests or
+focus flags.
 
 ## Rules for new UI code
 
@@ -237,10 +240,16 @@ its close-button hover in the update phase (`ai_panel_sync_interaction_targets`,
 cleared at the top of `@overlay_dispatch` when another overlay owns input);
 `Project.update` registers the active drag/hover card as
 `canvas.card.<index>`, records left press/focus on card clicks, and keeps
-pointer consumption active across drag maintenance frames. Input scripts can
-target these controls without hard-coded screen coordinates while coordinate
-targeting remains for canvas/world scenarios; arbitrary tests can register
-their own targets.
+pointer consumption active across drag maintenance frames. #700 adds Git
+(`git.panel`, `git.refresh`, `git.branch`, remote/commit buttons, `git.list`,
+visible `git.row.<index>`, modals/branch rows/confirm controls), Connections
+(`connections`, `connections.list`, visible `connections.row.<index>`,
+`connections.detail`, visible detail row/definition targets), Explorer
+(`explorer`, `explorer.list`, visible `explorer.row.<index>`), and
+Diff/Conflict/History view targets, refreshed on scroll/selection/close.
+Input scripts can target these controls without hard-coded screen coordinates
+while coordinate targeting remains for canvas/world scenarios; arbitrary tests
+can register their own targets.
 
 ### Input scripts and clipboard
 
@@ -378,6 +387,20 @@ their own targets.
   click-through prevention and card drag capture lifecycle, and
   `test/project_test_editor_input.c3` drives editor pointer selection through
   an interaction frame.
+- `test/git_panel_interaction_test.c3`,
+  `test/git_panel_interaction_modal_test.c3`,
+  `test/git_views_interaction_test.c3`,
+  `test/git_history_interaction_test.c3`,
+  `test/connections_interaction_test.c3`,
+  `test/connections_detail_interaction_test.c3`, and
+  `test/explorer_interaction_test.c3` cover the #700 Git/Connections/Explorer
+  migration: hover/press/click routing, click-through/higher-layer precedence,
+  clipped/scrolled row and detail hits, same-frame wheel/click/cursor routing,
+  modal/overlay outside-click consumption, nested LIFO focus capture/restore,
+  empty/disabled/error states, and target refresh/unregistration;
+  `test/input/panel_targets.input` (parsed by
+  `test/panel_input_asset_test.c3`) exercises Explorer/Connections/Git
+  semantic widget targets end to end.
 - `test/ui_interaction_suite_test.c3` and `test/input/interaction.input`
   provide the #679 harness coverage described above; existing input scripts and
   visual-suite captures remain the integration gate. In particular
@@ -392,8 +415,9 @@ their own targets.
 ## Follow-up migration map
 
 1. Migrate the remaining overlays/panels to interaction pointer/layer/clip/press
-   ownership in small vertical slices (problems/search/symbols,
-   connections, git views, console/terminal, topbar, AI panel, prompt/browser).
+   ownership in small vertical slices (problems/search/symbols, console/terminal,
+   topbar, AI panel, prompt/browser; Git views, Connections, and Explorer landed
+   in #700).
 2. Replace per-panel focus flags/double-click timers with shared focus scopes
    and click counting where behavior is equivalent; keep editor text selection
    and Vim input semantics in the editor.
