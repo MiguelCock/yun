@@ -26,6 +26,7 @@ struct VulkanDrawRange
 	VkRect2D scissor;
 	RenderTexture texture;
 	VkDescriptorSet descriptor_set;
+	bool text;
 }
 
 fn float render_vulkan_byte_float(char value)
@@ -236,4 +237,10 @@ fn bool render_vulkan_clip_to_scissor(Rect clip, int width, int height, VkRect2D
 		.extent = { .width = (uint)(x1 - x0), .height = (uint)(y1 - y0) },
 	};
 	return true;
+}
+
+fn bool render_vulkan_scissor_equal(VkRect2D a, VkRect2D b)
+{
+	return a.offset.x == b.offset.x && a.offset.y == b.offset.y && a.extent.width == b.extent.width
+		&& a.extent.height == b.extent.height;
 }

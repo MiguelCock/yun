@@ -12,6 +12,10 @@ fn void render_vulkan_target_slot_destroy(VulkanOffscreenState* state, VulkanTar
 	{
 		g_vk.destroy_pipeline(state.device, slot.textured_pipeline, null);
 	}
+	if (slot.text_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
+	{
+		g_vk.destroy_pipeline(state.device, slot.text_pipeline, null);
+	}
 	if (slot.framebuffer != (VkFramebuffer)0 && g_vk.destroy_framebuffer != null)
 	{
 		g_vk.destroy_framebuffer(state.device, slot.framebuffer, null);
@@ -347,6 +351,11 @@ fn bool render_vulkan_target_build(
 		&out_slot.textured_pipeline,
 		error
 	))
+	{
+		render_vulkan_target_slot_destroy(state, out_slot);
+		return false;
+	}
+	if (!render_vulkan_create_text_pipeline(state, out_slot.render_pass, has_depth, &out_slot.text_pipeline, error))
 	{
 		render_vulkan_target_slot_destroy(state, out_slot);
 		return false;

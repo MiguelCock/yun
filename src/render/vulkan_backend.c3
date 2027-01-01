@@ -10,6 +10,7 @@ const uint VULKAN_OFFSCREEN_MAX_DIMENSION = 8192;
 struct VulkanOffscreenState
 {
 	List{RenderDrawCommand} pending_commands;
+	List{RenderTextGlyph} pending_text_glyphs;
 	bool commands_initialized;
 	bool in_frame;
 	bool frame_submitted;
@@ -37,6 +38,7 @@ struct VulkanOffscreenState
 	VkPipelineLayout pipeline_layout;
 	VkPipeline pipeline;
 	VkPipeline textured_pipeline;
+	VkPipeline text_pipeline;
 	VkPipelineLayout texture_pipeline_layout;
 	VkDescriptorSetLayout texture_set_layout;
 	VkDescriptorPool descriptor_pool;
@@ -83,7 +85,12 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 	if (state.commands_initialized)
 	{
 		state.pending_commands.free();
+		state.pending_text_glyphs.free();
 		state.commands_initialized = false;
+	}
+	if (state.text_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
+	{
+		g_vk.destroy_pipeline(state.device, state.text_pipeline, null);
 	}
 	if (state.textured_pipeline != (VkPipeline)0 && g_vk.destroy_pipeline != null)
 	{
@@ -146,6 +153,7 @@ fn bool render_vulkan_init(void* ctx, RenderError* error)
 	render_error_clear(error);
 	*state = { };
 	state.pending_commands.init(mem);
+	state.pending_text_glyphs.init(mem);
 	state.commands_initialized = true;
 	if (!vulkan_api_begin_load(error))
 	{
@@ -331,6 +339,7 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 	uint mask                   = RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS
 		| RENDER_CAPABILITY_BUFFERS
 		| RENDER_CAPABILITY_SAMPLERS
+		| RENDER_CAPABILITY_INSTANCED_TEXT
 		| RENDER_CAPABILITY_OFFLINE_SPIRV
 		| RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
 	if (windowed)
@@ -338,6 +347,7 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 		mask = RENDER_CAPABILITY_PRESENTATION | RENDER_CAPABILITY_TEXTURES | RENDER_CAPABILITY_RENDER_TARGETS
 			| RENDER_CAPABILITY_BUFFERS
 			| RENDER_CAPABILITY_SAMPLERS
+			| RENDER_CAPABILITY_INSTANCED_TEXT
 			| RENDER_CAPABILITY_OFFLINE_SPIRV;
 		if (state.window.readback_available) mask |= RENDER_CAPABILITY_OFFSCREEN_CAPTURE;
 	}

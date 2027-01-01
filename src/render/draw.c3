@@ -15,6 +15,7 @@ fn void render_draw_list_init(RenderDrawList* list, Allocator allocator)
 {
 	*list = { };
 	list.commands.init(allocator);
+	list.text_glyphs.init(allocator);
 	list.initialized = true;
 }
 
@@ -22,6 +23,7 @@ fn void render_draw_list_destroy(RenderDrawList* list)
 {
 	if (list == null || !list.initialized) return;
 	list.commands.free();
+	list.text_glyphs.free();
 	*list = { };
 }
 
@@ -29,6 +31,7 @@ fn void render_draw_list_begin(RenderDrawList* list, RenderPipeline pipeline, Re
 {
 	if (list == null || !list.initialized) return;
 	list.commands.clear();
+	list.text_glyphs.clear();
 	list.pipeline = pipeline;
 	list.texture = texture;
 	list.clip_count = 0;

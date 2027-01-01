@@ -12,7 +12,7 @@ tmpdir="${TMPDIR:-/tmp}"
 tmp="$(mktemp -d "$tmpdir/yun-shaders.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-for name in rect.vert rect.frag texture.vert texture.frag; do
+for name in rect.vert rect.frag texture.vert texture.frag text.frag; do
 	stage="${name##*.}"
 	glslc -fshader-stage="$stage" "$root/src/render/shaders/$name" -o "$tmp/$name.spv"
 done
@@ -38,6 +38,12 @@ outputs = [
             ("RENDER_SPV_TEXTURE_FRAG", (tmp / "texture.frag.spv").read_bytes()),
         ],
     ),
+    (
+        "spv_text_shaders.c3",
+        [
+            ("RENDER_SPV_TEXT_FRAG", (tmp / "text.frag.spv").read_bytes()),
+        ],
+    ),
 ]
 
 def fmt(name, words):
@@ -59,7 +65,7 @@ for filename, sources in outputs:
     (tmp / filename).write_text(out)
 PY
 
-for name in spv_shaders.c3 spv_texture_shaders.c3; do
+for name in spv_shaders.c3 spv_texture_shaders.c3 spv_text_shaders.c3; do
 	target="$root/src/render/$name"
 	if [[ "$mode" == "--check" ]]; then
 		if ! cmp -s "$tmp/$name" "$target"; then
