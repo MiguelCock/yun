@@ -43,6 +43,7 @@ struct VulkanOffscreenState
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
 	VkPipeline material_inner_shadow_pipeline;
+	VkPipeline material_glass_pipeline;
 	VkPipelineLayout texture_pipeline_layout;
 	VkDescriptorSetLayout texture_set_layout;
 	VkDescriptorPool descriptor_pool;
@@ -96,7 +97,8 @@ fn void render_vulkan_cleanup(VulkanOffscreenState* state)
 	render_vulkan_destroy_material_pipelines(
 		state,
 		&state.material_rounded_pipeline,
-		&state.material_inner_shadow_pipeline
+		&state.material_inner_shadow_pipeline,
+		&state.material_glass_pipeline
 	);
 	render_vulkan_destroy_pipeline_handle(state, &state.line_pipeline);
 	render_vulkan_destroy_pipeline_handle(state, &state.text_pipeline);
@@ -350,6 +352,7 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 		| RENDER_CAPABILITY_SAMPLERS
 		| RENDER_CAPABILITY_INSTANCED_TEXT
 		| RENDER_CAPABILITY_MATERIALS
+		| RENDER_CAPABILITY_GLASS
 		| RENDER_CAPABILITY_OFFLINE_SPIRV
 		| RENDER_CAPABILITY_OFFSCREEN_CAPTURE
 		| RENDER_CAPABILITY_PRIMITIVES;
@@ -360,6 +363,7 @@ fn RenderDeviceInfo render_vulkan_device_info(void* ctx)
 			| RENDER_CAPABILITY_SAMPLERS
 			| RENDER_CAPABILITY_INSTANCED_TEXT
 			| RENDER_CAPABILITY_MATERIALS
+			| RENDER_CAPABILITY_GLASS
 			| RENDER_CAPABILITY_OFFLINE_SPIRV
 			| RENDER_CAPABILITY_PRIMITIVES;
 		if (state.window.readback_available) mask |= RENDER_CAPABILITY_OFFSCREEN_CAPTURE;

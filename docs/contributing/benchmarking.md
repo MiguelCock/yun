@@ -71,6 +71,13 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./build/yun \
   --benchmark=200 --benchmark-frames=240 --benchmark-uncapped
 ```
 
+Add `--benchmark-panel` to the direct render benchmark command to open the
+Settings panel over the synthetic canvas. It is used to compare the opt-in
+glass material modes (`app.glass = "off"`, `"frosted"`, `"liquid"` in an
+isolated config) on the same scene; measure each mode over repeated runs
+because software GL and shared runners are noisy. Glass is opt-in and off by
+default, so the standard render benchmark baseline is unchanged.
+
 `c3c benchmark -O2` also runs the microbenchmarks directly. Use
 `--suppress-run` plus the binary when you want repeat runs without rebuilding.
 

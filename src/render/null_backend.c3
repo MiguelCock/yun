@@ -70,6 +70,7 @@ fn RenderDeviceInfo render_null_device_info(void* ctx)
 		| RENDER_CAPABILITY_SAMPLERS
 		| RENDER_CAPABILITY_INSTANCED_TEXT
 		| RENDER_CAPABILITY_MATERIALS
+		| RENDER_CAPABILITY_GLASS
 		| RENDER_CAPABILITY_PRIMITIVES;
 	if (state != null && state.windowed) mask |= RENDER_CAPABILITY_PRESENTATION;
 	return {
@@ -155,14 +156,16 @@ fn bool render_null_submit(void* ctx, RenderDrawList* list, RenderError* error)
 				return false;
 			}
 			RenderNullMaterialSlot slot = state.resources.materials[material_index];
-			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP)
+			if (slot.kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP || slot.kind == RenderMaterialKind.GLASS_BACKDROP)
 			{
 				if (command.texture == 0)
 				{
 					render_error_set(
 						error,
 						RenderErrorKind.INVALID_ARGUMENT,
-						"rounded surface clip material requires a texture"
+						slot.kind == RenderMaterialKind.GLASS_BACKDROP
+							? "glass backdrop material requires a texture"
+							: "rounded surface clip material requires a texture"
 					);
 					return false;
 				}

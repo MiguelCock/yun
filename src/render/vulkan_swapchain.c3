@@ -34,6 +34,7 @@ struct VulkanWindowState
 	VkPipeline text_pipeline;
 	VkPipeline material_rounded_pipeline;
 	VkPipeline material_inner_shadow_pipeline;
+	VkPipeline material_glass_pipeline;
 	VkSemaphore image_available;
 	VkSemaphore render_finished;
 	VkBuffer readback_buffer;
@@ -56,7 +57,8 @@ fn void render_vulkan_window_destroy_swapchain(VulkanOffscreenState* state)
 	render_vulkan_destroy_material_pipelines(
 		state,
 		&window.material_rounded_pipeline,
-		&window.material_inner_shadow_pipeline
+		&window.material_inner_shadow_pipeline,
+		&window.material_glass_pipeline
 	);
 	render_vulkan_destroy_pipeline_handle(state, &window.text_pipeline);
 	render_vulkan_destroy_pipeline_handle(state, &window.line_pipeline);

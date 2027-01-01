@@ -53,6 +53,7 @@ fn RLColor surface_base(RLColor fill, skin::SurfaceId surface)
 
 fn void surface_draw(Rect r, RLColor fill, float radius, skin::SurfaceId surface)
 {
+	if (glass_try_surface(r, radius, surface, fill)) return;
 	rounded_rect(r, radius, surface_base(fill, surface));
 	skin::draw_screen(surface, r, radius);
 }

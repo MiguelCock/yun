@@ -322,6 +322,7 @@ fn bool render_vulkan_target_build(
 		has_depth,
 		&out_slot.material_rounded_pipeline,
 		&out_slot.material_inner_shadow_pipeline,
+		&out_slot.material_glass_pipeline,
 		error
 	))
 	{

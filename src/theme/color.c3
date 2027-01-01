@@ -80,6 +80,133 @@ fn RLColor ensure_contrast(RLColor fg, RLColor bg, float min_ratio)
 	return target;
 }
 
+fn RLColor glass_extreme_color(bool light)
+{
+	return light ? (RLColor) { (char)255, (char)255, (char)255, (char)255 } : (RLColor) { 0, 0, 0, (char)255 };
+}
+
+fn float glass_interval_contrast(RLColor fg, RLColor low, RLColor high)
+{
+	float lf = luminance(fg);
+	float ll = luminance(low);
+	float lh = luminance(high);
+	if (lf >= lh) return contrast(fg, high);
+	if (lf <= ll) return contrast(fg, low);
+	return 1.0f;
+}
+
+fn float glass_tint_min_contrast(RLColor fg, RLColor tint)
+{
+	RLColor low  = blend(tint, { 0, 0, 0, (char)255 });
+	RLColor high = blend(tint, { (char)255, (char)255, (char)255, (char)255 });
+	return glass_interval_contrast(fg, low, high);
+}
+
+fn float glass_selection_min_contrast(Theme* t, RLColor tint)
+{
+	RLColor low      = blend(tint, { 0, 0, 0, (char)255 });
+	RLColor high     = blend(tint, { (char)255, (char)255, (char)255, (char)255 });
+	RLColor selected = with_alpha(t.panel_selected, (char)190);
+	RLColor low_sel  = blend(selected, low);
+	RLColor high_sel = blend(selected, high);
+	float alpha_sel  = glass_interval_contrast(t.selection_text, low_sel, high_sel);
+	float opaque     = contrast(t.selection_text, t.panel_selected);
+	return alpha_sel < opaque ? alpha_sel : opaque;
+}
+
+fn float glass_tint_floor_score(Theme* t, RLColor tint)
+{
+	float score = glass_tint_min_contrast(t.panel_text, tint) / 4.5f;
+	float value = glass_tint_min_contrast(t.panel_dim, tint) / 3.2f;
+	if (value < score) score = value;
+	value = glass_tint_min_contrast(t.focus_ring, tint) / 3.0f;
+	if (value < score) score = value;
+	value = glass_tint_min_contrast(t.panel_header, tint) / 4.5f;
+	if (value < score) score = value;
+	value = glass_tint_min_contrast(t.panel_disabled, tint) / 2.2f;
+	if (value < score) score = value;
+	value = glass_selection_min_contrast(t, tint) / 4.5f;
+	if (value < score) score = value;
+	return score;
+}
+
+fn RLColor glass_tint_choose(Theme* t, RLColor base, int start_alpha)
+{
+	RLColor extreme = glass_extreme_color(t.light);
+	if (start_alpha < GLASS_TINT_MIN_ALPHA) start_alpha = GLASS_TINT_MIN_ALPHA;
+	if (start_alpha > 255) start_alpha = 255;
+	RLColor best     = with_alpha(extreme, (char)255);
+	float best_score = glass_tint_floor_score(t, best);
+	for (int alpha = start_alpha; alpha <= 255; alpha++)
+	{
+		for (int step = 0; step <= 16; step++)
+		{
+			RLColor color = mix(base, extreme, (float)step / 16.0f);
+			RLColor tint  = with_alpha(color, (char)alpha);
+			float score   = glass_tint_floor_score(t, tint);
+			if (score >= 1.0f) return tint;
+			if (score > best_score)
+			{
+				best_score = score;
+				best = tint;
+			}
+		}
+	}
+	return best;
+}
+
+fn RLColor glass_tint_for_color(Theme* t, RLColor color, int start_alpha)
+{
+	if (start_alpha < GLASS_TINT_MIN_ALPHA) start_alpha = GLASS_TINT_MIN_ALPHA;
+	if (start_alpha > 255) start_alpha = 255;
+	for (int alpha = start_alpha; alpha <= 255; alpha++)
+	{
+		RLColor tint = with_alpha(color, (char)alpha);
+		if (glass_tint_floor_score(t, tint) >= 1.0f) return tint;
+	}
+	return glass_tint_choose(t, color, start_alpha);
+}
+
+fn RLColor glass_edge_for_tint(Theme* t, RLColor tint)
+{
+	RLColor base   = blend(t.panel_bg, t.window_bg);
+	RLColor seed   = mix(base, t.panel_text, 0.45f);
+	RLColor target = t.light ? (RLColor) { 12, 14, 18, 255 } : (RLColor) { 250, 252, 255, 255 };
+	for (int i = 0; i <= 32; i++)
+	{
+		RLColor candidate = i == 0 ? seed : mix(seed, target, (float)i / 32.0f);
+		candidate[3] = 255;
+		if (glass_tint_min_contrast(candidate, tint) >= 2.0f) return candidate;
+	}
+	target[3] = 255;
+	return target;
+}
+
+fn char glass_shift_byte(char value, int delta)
+{
+	int out = color_byte(value) + delta;
+	if (out < 0) out = 0;
+	if (out > 255) out = 255;
+	return (char)out;
+}
+
+fn RLColor glass_surface_tint(Theme* t, RLColor fill)
+{
+	if (t.panel_bg[0] == fill[0] && t.panel_bg[1] == fill[1] && t.panel_bg[2] == fill[2]
+		&& t.panel_bg[3] == fill[3]) return t.glass_tint;
+	RLColor panel_base   = blend(t.panel_bg, t.window_bg);
+	RLColor surface_base = blend(fill, t.window_bg);
+	RLColor color = {
+		glass_shift_byte(t.glass_tint[0], color_byte(surface_base[0]) - color_byte(panel_base[0])),
+		glass_shift_byte(t.glass_tint[1], color_byte(surface_base[1]) - color_byte(panel_base[1])),
+		glass_shift_byte(t.glass_tint[2], color_byte(surface_base[2]) - color_byte(panel_base[2])),
+		(char)255,
+	};
+	int fill_alpha  = color_byte(fill[3]);
+	int start_alpha = (color_byte(t.glass_tint[3]) * fill_alpha + 127) / 255;
+	return glass_tint_for_color(t, color, start_alpha);
+}
+
 fn RLColor ensure_contrast_many(RLColor fg, RLColor[] backgrounds, float min_ratio)
 {
 	if (backgrounds.len == 0) return { fg[0], fg[1], fg[2], 255 };

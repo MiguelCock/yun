@@ -12,8 +12,10 @@ import yun::imports;
 import yun::language;
 import yun::markdown;
 import yun::project;
+import yun::render;
 import yun::skin;
 import yun::text;
+import yun::theme;
 import yun::ui;
 
 const int BENCH_CARDS              = 200;
@@ -437,4 +439,29 @@ fn void bench_markdown_relayout() @benchmark
 	ensure_bench_markdown();
 	g_bench_markdown_width = g_bench_markdown_width == 420.0f ? 424.0f : 420.0f;
 	markdown::view_ensure(g_bench_markdown_view, &g_bench_markdown_table, g_bench_markdown_width, 8.0f, 16.0f, 20.0f);
+}
+
+fn void bench_glass_surface_params_validate() @benchmark
+{
+	Theme* t  = theme::current();
+	Rect r    = { .x = 20.0f, .y = 30.0f, .width = 420.0f, .height = 260.0f };
+	int total = 0;
+	for (int i = 0; i < 8; i++)
+	{
+		r.x = 20.0f + (float)(i % 4);
+		render::RenderGlassParams params = ui::glass_surface_params(r, 10.0f, ui::GlassMode.LIQUID, t.panel_bg);
+		render::RenderError error;
+		if (render::render_glass_validate_params(params, &error)) total++;
+		render::RenderMaterialParams material = {
+			.rect = r,
+			.radius = 10.0f,
+			.color = t.glass_tint,
+			.edge_color = t.glass_edge,
+			.blur_radius = 12.0f,
+			.refraction = 4.0f,
+			.edge_highlight = 0.6f,
+		};
+		if (render::render_material_params_valid(render::RenderMaterialKind.GLASS_BACKDROP, material)) total++;
+	}
+	g_bench_counter += total;
 }

@@ -287,6 +287,12 @@ expected=(
 	topbar-pressed
 	topbar-selected
 	topbar-rail-hover
+	glass-panel
+	glass-overlay
+	glass-panel-light
+	glass-fallback
+	glass-liquid
+	glass-skin-dpi
 )
 
 for name in "${expected[@]}"; do
@@ -429,8 +435,9 @@ for idx, name in enumerate(expected):
         print(f"invalid snapshot ui_scale: {ui_scale!r} ({snapshot_path})", file=sys.stderr)
         failed = True
     reduced_motion = snapshot.get("reduced_motion")
-    if not isinstance(reduced_motion, bool) or not reduced_motion:
-        print(f"visual snapshot must report reduced_motion=true: {reduced_motion!r} ({snapshot_path})", file=sys.stderr)
+    expected_reduced = name != "glass-liquid"
+    if not isinstance(reduced_motion, bool) or reduced_motion != expected_reduced:
+        print(f"visual snapshot must report reduced_motion={str(expected_reduced).lower()}: {reduced_motion!r} ({snapshot_path})", file=sys.stderr)
         failed = True
     if not isinstance(snapshot.get("clipboard"), str) or not isinstance(snapshot.get("last_notification"), str):
         print(f"snapshot clipboard/last_notification must be strings: {snapshot_path}", file=sys.stderr)
@@ -571,6 +578,65 @@ if topbar_selected.get("theme") != "yun_light" or topbar_selected.get("interacti
 topbar_rail = snapshot_named("topbar-rail-hover")
 if topbar_rail.get("topbar_position") != "left" or topbar_rail.get("interaction", {}).get("hovered_widget") != "topbar.action.7":
     print(f"topbar-rail-hover must record left rail hover: {topbar_rail.get('interaction')!r}", file=sys.stderr)
+    failed = True
+for glass_name in ("glass-panel", "glass-overlay", "glass-panel-light", "glass-skin-dpi"):
+    glass = snapshot_named(glass_name).get("glass")
+    if not isinstance(glass, dict):
+        print(f"{glass_name} must record a glass snapshot object", file=sys.stderr)
+        failed = True
+        continue
+    if glass.get("configured") != "frosted" or glass.get("effective") != "frosted" or glass.get("reason") != "":
+        print(f"{glass_name} must record effective frosted glass: {glass!r}", file=sys.stderr)
+        failed = True
+    if glass.get("supported") is not True or glass.get("frame_captures", 0) < 1 or glass.get("surfaces_drawn", 0) < 1 or glass.get("shader_failures") != 0 or glass.get("budget_rejections") != 0:
+        print(f"{glass_name} must record active bounded glass drawing: {glass!r}", file=sys.stderr)
+        failed = True
+glass_light = snapshot_named("glass-panel-light")
+if glass_light.get("theme") != "yun_light":
+    print(f"glass-panel-light must use yun_light theme: {glass_light.get('theme')!r}", file=sys.stderr)
+    failed = True
+glass_skin = snapshot_named("glass-skin-dpi")
+if glass_skin.get("ui_scale") != 1.25 or glass_skin.get("skin", {}).get("surface_images", {}).get("panel") is not True:
+    print(f"glass-skin-dpi must record 125% scale and panel skin image: {glass_skin.get('ui_scale')!r} {glass_skin.get('skin')!r}", file=sys.stderr)
+    failed = True
+glass_fallback = snapshot_named("glass-fallback")
+if glass_fallback.get("theme") != "yun_dark":
+    print(f"glass-fallback must use yun_dark theme: {glass_fallback.get('theme')!r}", file=sys.stderr)
+    failed = True
+glass_object = glass_fallback.get("glass")
+if not isinstance(glass_object, dict):
+    print("glass-fallback must record a glass snapshot object", file=sys.stderr)
+    failed = True
+elif (
+    glass_object.get("configured") != "liquid"
+    or glass_object.get("effective") != "off"
+    or glass_object.get("reason") != "reduced_motion"
+    or glass_object.get("surfaces_drawn") != 0
+    or glass_object.get("frame_captures") != 0
+    or glass_object.get("fallbacks", 0) < 1
+):
+    print(f"glass-fallback must record counted reduced-motion fallback: {glass_object!r}", file=sys.stderr)
+    failed = True
+glass_liquid = snapshot_named("glass-liquid")
+if glass_liquid.get("reduced_motion") is not False:
+    print(f"glass-liquid must record non-reduced-motion capture: {glass_liquid.get('reduced_motion')!r}", file=sys.stderr)
+    failed = True
+glass_liquid_object = glass_liquid.get("glass")
+if not isinstance(glass_liquid_object, dict):
+    print("glass-liquid must record a glass snapshot object", file=sys.stderr)
+    failed = True
+elif (
+    glass_liquid_object.get("configured") != "liquid"
+    or glass_liquid_object.get("effective") != "liquid"
+    or glass_liquid_object.get("reason") != ""
+    or glass_liquid_object.get("supported") is not True
+    or glass_liquid_object.get("surface_texture_size", 0) != 128
+    or glass_liquid_object.get("frame_captures", 0) < 1
+    or glass_liquid_object.get("surfaces_drawn", 0) < 1
+    or glass_liquid_object.get("shader_failures") != 0
+    or glass_liquid_object.get("budget_rejections") != 0
+):
+    print(f"glass-liquid must record active liquid glass: {glass_liquid_object!r}", file=sys.stderr)
     failed = True
 if failed:
     raise SystemExit(1)

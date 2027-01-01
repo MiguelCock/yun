@@ -34,6 +34,15 @@ Theme base_active;
 int active_index  = 0;
 bool active_ready = false;
 
+const int GLASS_TINT_MIN_ALPHA = 200;
+
+fn void prepare_glass_tokens(Theme* t)
+{
+	RLColor base = blend(t.panel_bg, t.window_bg);
+	t.glass_tint = glass_tint_choose(t, base, GLASS_TINT_MIN_ALPHA);
+	t.glass_edge = glass_edge_for_tint(t, t.glass_tint);
+}
+
 fn Theme theme_build(ThemeSpec spec)
 {
 	Theme t;
@@ -179,6 +188,7 @@ fn Theme theme_build(ThemeSpec spec)
 	t.list_text_disabled = t.panel_disabled;
 	t.chip_bg = t.findbar_chip;
 	t.shadow = with_alpha(spec.shadow, spec.light ? 45 : 80);
+	prepare_glass_tokens(&t);
 
 	t.syn_keyword = spec.syn_keyword;
 	t.syn_string = spec.syn_string;

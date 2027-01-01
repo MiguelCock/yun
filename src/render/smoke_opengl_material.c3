@@ -174,12 +174,66 @@ fn bool render_smoke_opengl_material_checks(RenderError* error)
 		&& (((int)shadow_pixels[center_index]) & 0xFF) == 255;
 	alloc::free(mem, shadow_pixels.ptr);
 	if (!ok) io::printn("render smoke: error: OpenGL inner shadow pixel check failed");
+	RenderTexture split  = 0;
+	RenderMaterial glass = 0;
+	if (ok)
+	{
+		split = render_smoke_create_split_texture(error);
+		if (split == 0) ok = false;
+	}
+	if (ok)
+	{
+		glass = render_material_create(
+			{
+				.kind = RenderMaterialKind.GLASS_BACKDROP,
+				.params = {
+					.rect = { .x = 8.0f, .y = 8.0f, .width = 48.0f, .height = 32.0f },
+					.radius = 0.0f,
+					.color = { (char)20, (char)20, (char)28, (char)32 },
+					.edge_color = { (char)220, (char)230, (char)255, (char)255 },
+					.blur_radius = 8.0f,
+					.refraction = 2.0f,
+					.edge_highlight = 0.5f,
+				},
+			},
+			error
+		);
+		if (glass == 0) ok = false;
+	}
+	if (ok)
+	{
+		render_draw_list_begin(&list, 0, 0);
+		render_draw_list_material_texture(&list, glass, split, white);
+		render_draw_list_end(&list);
+		ok = render_begin_frame_target(
+			target,
+			{ 0, 0, 0, 255 },
+			error
+		) && render_submit_draw_list(&list, error) && render_end_frame(error);
+	}
+	if (ok)
+	{
+		char[] glass_pixels;
+		ok = render_target_readback(target, RenderPixelFormat.RGBA8, mem, &glass_pixels, error);
+		if (ok)
+		{
+			int left    = (int)glass_pixels[((usz)24 * 64 + 30) * 4] & 0xFF;
+			int right   = (int)glass_pixels[((usz)24 * 64 + 34) * 4 + 2] & 0xFF;
+			int left_b  = (int)glass_pixels[((usz)24 * 64 + 30) * 4 + 2] & 0xFF;
+			int right_r = (int)glass_pixels[((usz)24 * 64 + 34) * 4] & 0xFF;
+			ok = left > left_b + 20 && right > right_r + 20;
+			alloc::free(mem, glass_pixels.ptr);
+		}
+	}
+	if (!ok) io::printn("render smoke: error: OpenGL glass pixel check failed");
 	RenderMaterialDiagnostics diagnostics = render_material_diagnostics();
-	if (ok && (diagnostics.draws != 2 || diagnostics.shader_loads != 1 || diagnostics.shader_failures != 0))
+	if (ok && (diagnostics.draws != 3 || diagnostics.shader_loads != 1 || diagnostics.shader_failures != 0))
 	{
 		io::printn("render smoke: error: OpenGL material diagnostics mismatch");
 		ok = false;
 	}
+	if (glass != 0) (void)render_material_destroy(glass);
+	if (split != 0) (void)render_texture_destroy(split);
 	if (!render_material_destroy(
 		rounded
 	) || !render_material_destroy(shadow) || !render_texture_destroy(texture) || !render_target_destroy(target))

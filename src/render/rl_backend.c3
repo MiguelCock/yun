@@ -42,6 +42,7 @@ fn bool render_rl_init_windowed(void* ctx, void* window, RenderError* error)
 fn void render_rl_shutdown(void* ctx)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
+	render_rl_glass_reset();
 	render_rl_materials_cleanup(state);
 	render_rl_resources_cleanup(&state.resources);
 	*state = { };
@@ -56,6 +57,7 @@ fn RenderDeviceInfo render_rl_device_info(void* ctx)
 			| RENDER_CAPABILITY_SAMPLERS
 			| RENDER_CAPABILITY_INSTANCED_TEXT
 			| RENDER_CAPABILITY_MATERIALS
+			| RENDER_CAPABILITY_GLASS
 			| RENDER_CAPABILITY_PRIMITIVES)
 		: 0;
 	return {

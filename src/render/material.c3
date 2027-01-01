@@ -32,7 +32,8 @@ fn bool render_material_color_is_zero(RenderColor color)
 
 fn bool render_material_kind_valid(RenderMaterialKind kind)
 {
-	return kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP || kind == RenderMaterialKind.INNER_SHADOW;
+	return kind == RenderMaterialKind.ROUNDED_SURFACE_CLIP || kind == RenderMaterialKind.INNER_SHADOW
+		|| kind == RenderMaterialKind.GLASS_BACKDROP;
 }
 
 fn bool render_material_params_normalize(RenderMaterialKind kind, RenderMaterialParams* params, RenderError* error)
@@ -74,6 +75,39 @@ fn bool render_material_params_normalize(RenderMaterialKind kind, RenderMaterial
 		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "material fade is invalid");
 		return false;
 	}
+	if (!math::is_finite(p.blur_radius) || p.blur_radius < 0.0f)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "material blur radius is invalid");
+		return false;
+	}
+	if (!math::is_finite(p.refraction) || p.refraction < 0.0f)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "material refraction is invalid");
+		return false;
+	}
+	if (!math::is_finite(p.edge_highlight) || p.edge_highlight < 0.0f)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "material edge highlight is invalid");
+		return false;
+	}
+	if (kind == RenderMaterialKind.GLASS_BACKDROP)
+	{
+		if (p.blur_radius > RENDER_GLASS_MAX_BLUR_RADIUS)
+		{
+			render_error_set(error, RenderErrorKind.LIMIT, "material glass blur radius exceeds the limit");
+			return false;
+		}
+		if (p.refraction > RENDER_GLASS_MAX_REFRACTION)
+		{
+			render_error_set(error, RenderErrorKind.LIMIT, "material glass refraction exceeds the limit");
+			return false;
+		}
+		if (p.edge_highlight > 1.0f)
+		{
+			render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "material edge highlight must be in 0..1");
+			return false;
+		}
+	}
 	if ((int)p.clip_mode < (int)RenderMaterialClipMode.FULL
 		|| (int)p.clip_mode > (int)RenderMaterialClipMode.BOTTOM_ONLY)
 	{
@@ -108,6 +142,9 @@ fn RenderMaterialParams render_material_effective_params(RenderMaterialParams pa
 	effective.rect = render_transform_rect(params.rect, params.transform);
 	effective.radius = params.radius * min_scale;
 	effective.fade = params.fade * min_scale;
+	effective.blur_radius = params.blur_radius * min_scale;
+	effective.refraction = params.refraction * min_scale;
+	effective.edge_highlight = params.edge_highlight;
 	effective.transform = render_transform_identity();
 	return effective;
 }
@@ -242,6 +279,11 @@ fn RenderMaterialDiagnostics render_material_diagnostics()
 	return diagnostics;
 }
 
+fn bool render_material_params_valid(RenderMaterialKind kind, RenderMaterialParams params)
+{
+	return render_material_params_normalize(kind, &params, null);
+}
+
 fn char render_material_color_byte(float value)
 {
 	return (char)(int)math::round(value * 255.0f);
@@ -274,6 +316,27 @@ fn bool render_material_set_vec4(RenderMaterial material, String name, Vec4 valu
 			}
 		}
 		params.color = {
+			render_material_color_byte(value[0]),
+			render_material_color_byte(value[1]),
+			render_material_color_byte(value[2]),
+			render_material_color_byte(value[3]),
+		};
+	}
+	else if (name.compare_to("edge_color") == 0)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			if (!math::is_finite(value[i]) || value[i] < 0.0f || value[i] > 1.0f)
+			{
+				render_error_set(
+					error,
+					RenderErrorKind.INVALID_ARGUMENT,
+					"material edge color components must be in 0..1"
+				);
+				return false;
+			}
+		}
+		params.edge_color = {
 			render_material_color_byte(value[0]),
 			render_material_color_byte(value[1]),
 			render_material_color_byte(value[2]),
@@ -313,6 +376,27 @@ fn bool render_material_set_float(RenderMaterial material, String name, float va
 	else if (name.compare_to("fade") == 0)
 	{
 		params.fade = value;
+	}
+	else if (name.compare_to("blur_radius") == 0)
+	{
+		params.blur_radius = value;
+	}
+	else if (name.compare_to("refraction") == 0)
+	{
+		params.refraction = value;
+	}
+	else if (name.compare_to("edge_highlight") == 0)
+	{
+		params.edge_highlight = value;
+	}
+	else if (name.compare_to("tint_strength") == 0)
+	{
+		if (value < 0.0f || value > 1.0f)
+		{
+			render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "material tint strength must be in 0..1");
+			return false;
+		}
+		params.color[3] = render_material_color_byte(value);
 	}
 	else if (name.compare_to("clip_mode") == 0 || name.compare_to("top_only") == 0)
 	{

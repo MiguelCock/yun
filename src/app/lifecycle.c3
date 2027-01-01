@@ -69,6 +69,7 @@ fn void parse_cli_options(String[] args, Shell* s)
 	String visual_dir       = "";
 	String matrix_dir       = "";
 	bool benchmark_on       = false;
+	bool benchmark_panel    = false;
 	bool benchmark_uncapped = false;
 	int benchmark_cards     = 0;
 	int benchmark_frames    = 240;
@@ -78,6 +79,10 @@ fn void parse_cli_options(String[] args, Shell* s)
 		if (arg.compare_to("--selftest") == 0)
 		{
 			selftest = true;
+		}
+		else if (arg.compare_to("--benchmark-panel") == 0)
+		{
+			benchmark_panel = true;
 		}
 		else if (arg.starts_with("--visual-suite="))
 		{
@@ -119,6 +124,7 @@ fn void parse_cli_options(String[] args, Shell* s)
 	s.visual_dir = visual_dir;
 	s.matrix_dir = matrix_dir;
 	s.benchmark_on = benchmark_on;
+	s.benchmark_panel = benchmark_panel;
 	s.benchmark_uncapped = benchmark_uncapped;
 	s.benchmark_cards = benchmark_cards;
 	s.benchmark_frames = benchmark_frames;
@@ -229,6 +235,7 @@ fn void startup_prepare_project(Shell* s, String[] args)
 			s.canvas.target.target = s.canvas.camera.target;
 			s.canvas.camera.zoom = 0.5f;
 			s.canvas.target.zoom = 0.5f;
+			if (s.benchmark_panel) s.settings_panel.show();
 		}
 	}
 }

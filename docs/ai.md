@@ -939,7 +939,7 @@ and #602 adds the feature states `color-tags`/`explorer`/`folded-code`/
 `arrows-overlay` at indices 62-65, the UI refinements `theme-dropdown`,
 `far-zoom-icons`, and `editing-ring-clip` at indices 66-68, `update-notice`
 at index 69, #615 `ai-resume-chooser` at index 70, and the AI panel UX
-follow-up `ai-transcript-selection` at index 71, #679 `interaction-menu`/`interaction-menu-light`/`interaction-palette-disabled`/`interaction-palette-empty`/`interaction-scale-125`/`interaction-hover`/`interaction-drag` at indices 72-78, and the #676 light-theme `ai-transcript-selection-light` at index 79, and #677 `component-states` at index 80, plus #624 `topbar-hover`/`topbar-focus`/`topbar-pressed`/`topbar-selected`/`topbar-rail-hover` at indices 81-85 for 86 states total. The visual `ai-resume-chooser` state masks the temporary fixture project root in chooser rows (`/yun/visual-fixture`) so repeated captures are deterministic; browser/image-picker rows use the same display root.
+follow-up `ai-transcript-selection` at index 71, #679 `interaction-menu`/`interaction-menu-light`/`interaction-palette-disabled`/`interaction-palette-empty`/`interaction-scale-125`/`interaction-hover`/`interaction-drag` at indices 72-78, and the #676 light-theme `ai-transcript-selection-light` at index 79, and #677 `component-states` at index 80, plus #624 `topbar-hover`/`topbar-focus`/`topbar-pressed`/`topbar-selected`/`topbar-rail-hover` at indices 81-85 for 86 pre-#629 states total (92 with the #629 glass/fallback/liquid/skin-dpi states). The visual `ai-resume-chooser` state masks the temporary fixture project root in chooser rows (`/yun/visual-fixture`) so repeated captures are deterministic; browser/image-picker rows use the same display root.
 `test/ai_inline_test.c3` and its `test/ai_inline_test_*.c3` slices cover
 skip/budget/UTF-8/normalize/geometry, state
 machine/debounce/cancel/stale generations, errors/timeout/limits, context
@@ -1783,7 +1783,7 @@ Implemented by #591:
   are drawn; copy transcript strips SGR to readable plain text. Incomplete
   streaming fences degrade to code blocks; dangerous links are blocked both at
   ingest/finalize and during streaming rendering. Added sanitizer/SGR/stream/
-  renderer tests, `ai-rich-transcript` visual state (index 61; 86 total with later states),
+  renderer tests, `ai-rich-transcript` visual state (index 61; 92 total with later states including #629 glass/fallback/liquid/skin-dpi),
   rich Markdown/ANSI fake-ACP fixture reply and tool output, and deterministic
   script playback; updated docs/counts.
 
@@ -1804,7 +1804,7 @@ Implemented by #669:
   selected-text extraction, and clearing on session switch, layout/content
   change, prompt click, or `Esc` (plain clicks still toggle collapsed activity).
   Added `ai_panel_selection.c3`, app geometry/copy tests, and the
-  `ai-transcript-selection` visual state (index 71; 86 states total with #679 interaction states, #676 `ai-transcript-selection-light`, #677 `component-states`, and #624 top-bar states). The #679 interaction states occupy indices 72-78, #676/#677 occupy 79-80, and #624 occupies 81-85.
+  `ai-transcript-selection` visual state (index 71; 92 states total (86 pre-#629) with #679 interaction states, #676 `ai-transcript-selection-light`, #677 `component-states`, and #624 top-bar states). The #679 interaction states occupy indices 72-78, #676/#677 occupy 79-80, and #624 occupies 81-85.
 
 Implemented by #676:
 
@@ -1822,7 +1822,7 @@ Implemented by #676:
   prompt `Home`/`End` logical-line moves; the dead text-field selection
   highlight field/path was removed); the UI policy and surface inventory live in
   `docs/ui-architecture.md`. Added `ai-transcript-selection-light` (index 79;
-  86 states total with #677 and #624), primitive/app interaction tests for UTF-8, wrapping
+  92 states total (86 pre-#629) with #677, #624, and #629 glass/fallback/liquid/skin-dpi states), primitive/app interaction tests for UTF-8, wrapping
   (including leading/trailing/all-whitespace and monotonic ranges), hit mapping,
   drag/double/triple-click, keyboard selection and non-extend Up/Down collapse,
   clipping/scroll/DPI, always-on layout sanitization, deterministic headless
@@ -2081,7 +2081,7 @@ Not implemented yet (remaining follow-ups):
   `session/load` connection/config-option update (`resume-chooser`/`resumed`
   snapshots).
 - `test/visual_suite_test_manifest.c3` (#547/#548/#580/#591/#592/#615/#676/#677/#679/#624):
-  asserts 86 visual states including `ai-ghost` (index 53), `ai-chat-streaming`,
+  asserts 92 visual states including `ai-ghost` (index 53) and #629 glass/fallback/liquid/skin-dpi states, `ai-chat-streaming`,
   `ai-permission`, `ai-diff-preview`, `ai-slash-menu`, `ai-context-menu`,
   `ai-focus-resize`, #615 `ai-resume-chooser` (index 70),
   `ai-transcript-selection` (index 71), #679 interaction states (indices 72-78),

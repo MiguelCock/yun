@@ -5,6 +5,7 @@ layout(push_constant) uniform MaterialParams
 	vec4 u_rect;
 	vec4 u_color;
 	vec4 u_params;
+	vec4 u_extra;
 } material;
 
 layout(location = 0) out vec4 out_color;

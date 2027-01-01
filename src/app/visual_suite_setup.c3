@@ -215,6 +215,7 @@ fn bool visual_suite_setup(App* app, project::Project* project, int state)
 	if (!visual_suite_setup_ai(app, project, state)) return false;
 	if (!visual_suite_setup_showcase(app, project, state)) return false;
 	if (!visual_suite_setup_harness(app, project, state)) return false;
+	if (!visual_suite_setup_glass(app, project, state)) return false;
 	return true;
 }
 
