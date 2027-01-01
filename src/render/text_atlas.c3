@@ -14,10 +14,12 @@ fn bool render_atlas_page_plan(
 	int* out_new_y
 )
 {
+	int pad     = page.padding > 0 ? page.padding : RENDER_TEXT_ATLAS_PADDING;
+	int spacing = pad > RENDER_TEXT_ATLAS_PADDING ? pad * 2 : pad;
 	for (sz i = 0; i < page.shelves.len(); i++)
 	{
 		RenderAtlasShelf shelf = page.shelves.get(i);
-		if (height <= shelf.height && shelf.cursor_x + width <= page.size - RENDER_TEXT_ATLAS_PADDING)
+		if (height <= shelf.height && shelf.cursor_x + width <= page.size - pad)
 		{
 			*out_shelf = (int)i;
 			*out_x = shelf.cursor_x;
@@ -26,15 +28,15 @@ fn bool render_atlas_page_plan(
 			return true;
 		}
 	}
-	int next_y = RENDER_TEXT_ATLAS_PADDING;
+	int next_y = pad;
 	if (page.shelves.len() > 0)
 	{
 		RenderAtlasShelf last = page.shelves.get(page.shelves.len() - 1);
-		next_y = last.y + last.height + RENDER_TEXT_ATLAS_PADDING;
+		next_y = last.y + last.height + spacing;
 	}
-	if (next_y + height > page.size - RENDER_TEXT_ATLAS_PADDING) return false;
+	if (next_y + height > page.size - pad) return false;
 	*out_shelf = -1;
-	*out_x = RENDER_TEXT_ATLAS_PADDING;
+	*out_x = pad;
 	*out_y = next_y;
 	*out_new_y = next_y;
 	return true;
@@ -42,17 +44,19 @@ fn bool render_atlas_page_plan(
 
 fn void render_atlas_page_commit(RenderFontPage* page, int shelf_index, int x, int height, int width, int new_y)
 {
+	int pad     = page.padding > 0 ? page.padding : RENDER_TEXT_ATLAS_PADDING;
+	int spacing = pad > RENDER_TEXT_ATLAS_PADDING ? pad * 2 : pad;
 	if (shelf_index >= 0)
 	{
 		RenderAtlasShelf* shelf = page.shelves.get_ref(shelf_index);
-		shelf.cursor_x = x + width + RENDER_TEXT_ATLAS_PADDING;
+		shelf.cursor_x = x + width + spacing;
 		return;
 	}
 	page.shelves.push(
 		{
 			.y = new_y,
 			.height = height,
-			.cursor_x = x + width + RENDER_TEXT_ATLAS_PADDING,
+			.cursor_x = x + width + spacing,
 		}
 	);
 }
@@ -86,6 +90,7 @@ fn bool render_font_page_create(RenderFontSlot* slot, RenderError* error)
 	RenderFontPage page = {
 		.texture = texture,
 		.size = size,
+		.padding = slot.atlas_padding,
 		.pixels = pixels,
 		.generation = 1,
 		.last_used = ++slot.tick,
@@ -202,7 +207,7 @@ fn bool render_font_place_bitmap(
 	ulong* out_generation
 )
 {
-	int usable = slot.atlas_page_size - RENDER_TEXT_ATLAS_PADDING * 2;
+	int usable = slot.atlas_page_size - slot.atlas_padding * 2;
 	if (width > usable || height > usable || coverage.len < (usz)(width * height))
 	{
 		render_error_set(error, RenderErrorKind.LIMIT, "glyph bitmap does not fit in the atlas page");

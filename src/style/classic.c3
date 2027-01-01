@@ -3,6 +3,7 @@ module yun::style;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import yun::render;
 import yun::skin;
 import yun::theme;
 
@@ -188,14 +189,14 @@ fn void classic_card_frame(CardFrame* f)
 		for (int i = 1; i < 4; i++)
 		{
 			float x = f.rect.x + f.rect.width * (float)i * 0.25f;
-			rl::draw_rectangle_rec({ .x = x, .y = top, .width = 1.0f * f.px, .height = body_h }, grid);
+			render::render_workspace_rect({ .x = x, .y = top, .width = 1.0f * f.px, .height = body_h }, grid);
 		}
 	}
 	float rule_w = math::max(0.0f, f.rect.width - 20.0f * f.px);
 	if (rule_w > 0.0f)
 	{
 		float rule_h = title_rule_thickness(f, 1.0f);
-		rl::draw_rectangle_rec(
+		render::render_workspace_rect(
 			{
 				.x = f.rect.x + 10.0f * f.px,
 				.y = f.title.y + f.title.height - rule_h,
@@ -213,7 +214,7 @@ fn void classic_card_frame(CardFrame* f)
 		float right  = f.rect.x + f.rect.width - fold.size;
 		if (right > left + 8.0f * px)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = left,
 					.y = bottom - 3.0f * px,
@@ -261,7 +262,7 @@ fn void classic_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	float rule_w = math::max(0.0f, f.rect.width - inset * 2.0f);
 	if (rule_w <= 0.0f) return;
 	float rule_y = body_y + math::min(14.0f * f.px, body_h * 0.24f);
-	rl::draw_rectangle_rec(
+	render::render_workspace_rect(
 		{ .x = f.rect.x + inset, .y = rule_y, .width = rule_w, .height = 1.0f * f.px },
 		look.ornament_soft
 	);
@@ -290,7 +291,7 @@ fn void classic_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 		float w = math::min(widths[i], max_w);
 		if (w > 0.0f)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{ .x = left_x, .y = ly, .width = w, .height = line_h },
 				theme::with_alpha(look.ornament_soft, (char)(150 - i * 40))
 			);
@@ -351,7 +352,7 @@ fn void classic_folder_motif(FolderMotif* m)
 	float h = 2.0f * m.px;
 	float x = m.bounds.x + (m.bounds.width - w) * 0.5f;
 	float y = m.bounds.y + m.bounds.height - 15.0f * m.px;
-	rl::draw_rectangle_rec({ .x = x, .y = y, .width = w, .height = h }, m.look.accent);
+	render::render_workspace_rect({ .x = x, .y = y, .width = w, .height = h }, m.look.accent);
 }
 
 fn void classic_panel_ornament(Rect r, float radius, bool modal)

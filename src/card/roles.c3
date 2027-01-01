@@ -5,6 +5,7 @@ import std::math;
 import yun::icons;
 import yun::image;
 import yun::language;
+import yun::render;
 import yun::style;
 import yun::theme;
 
@@ -154,52 +155,54 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 	fill.a = 75;
 	if (role == FileRole.SECRET)
 	{
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.32f, b.y + b.height * 0.46f },
 			{ b.x + b.width * 0.32f, b.y + b.height * 0.34f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.68f, b.y + b.height * 0.46f },
 			{ b.x + b.width * 0.68f, b.y + b.height * 0.34f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.32f, b.y + b.height * 0.34f },
 			{ b.x + b.width * 0.5f, b.y + b.height * 0.22f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.5f, b.y + b.height * 0.22f },
 			{ b.x + b.width * 0.68f, b.y + b.height * 0.34f },
 			stroke,
 			color
 		);
-		rl::draw_rectangle_rec(
+		render::render_workspace_rect(
 			{ b.x + b.width * 0.22f, b.y + b.height * 0.44f, b.width * 0.56f, b.height * 0.40f },
 			fill
 		);
-		rl::draw_rectangle_lines_ex(
+		render::render_workspace_rect_lines(
 			{ b.x + b.width * 0.22f, b.y + b.height * 0.44f, b.width * 0.56f, b.height * 0.40f },
 			stroke,
 			color
 		);
-		rl::draw_circle_v({ b.x + b.width * 0.5f, b.y + b.height * 0.64f }, stroke * 0.75f, color);
+		render::render_workspace_circle({ b.x + b.width * 0.5f, b.y + b.height * 0.64f }, stroke * 0.75f, color);
 		return;
 	}
 	if (role == FileRole.DOCUMENT)
 	{
+		render::render_workspace_legacy_begin();
 		icons::draw_builtin_file_icon(b, color);
-		rl::draw_line_ex(
+		render::render_workspace_legacy_end();
+		render::render_workspace_line(
 			{ b.x + b.width * 0.34f, b.y + b.height * 0.55f },
 			{ b.x + b.width * 0.66f, b.y + b.height * 0.55f },
 			stroke * 0.75f,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.34f, b.y + b.height * 0.68f },
 			{ b.x + b.width * 0.60f, b.y + b.height * 0.68f },
 			stroke * 0.75f,
@@ -209,22 +212,22 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 	}
 	if (role == FileRole.IMAGE)
 	{
-		rl::draw_rectangle_rec(
+		render::render_workspace_rect(
 			{ b.x + b.width * 0.12f, b.y + b.height * 0.18f, b.width * 0.76f, b.height * 0.64f },
 			fill
 		);
-		rl::draw_rectangle_lines_ex(
+		render::render_workspace_rect_lines(
 			{ b.x + b.width * 0.12f, b.y + b.height * 0.18f, b.width * 0.76f, b.height * 0.64f },
 			stroke,
 			color
 		);
-		rl::draw_triangle(
+		render::render_workspace_triangle(
 			{ b.x + b.width * 0.22f, b.y + b.height * 0.72f },
 			{ b.x + b.width * 0.42f, b.y + b.height * 0.44f },
 			{ b.x + b.width * 0.62f, b.y + b.height * 0.72f },
 			color
 		);
-		rl::draw_circle_v({ b.x + b.width * 0.68f, b.y + b.height * 0.36f }, stroke * 1.1f, color);
+		render::render_workspace_circle({ b.x + b.width * 0.68f, b.y + b.height * 0.36f }, stroke * 1.1f, color);
 		return;
 	}
 	if (role == FileRole.CONFIG)
@@ -232,33 +235,38 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 		for (int i = 0; i < 3; i++)
 		{
 			float y = b.y + b.height * (0.26f + (float)i * 0.24f);
-			rl::draw_line_ex({ b.x + b.width * 0.18f, y }, { b.x + b.width * 0.82f, y }, stroke * 0.85f, color);
+			render::render_workspace_line(
+				{ b.x + b.width * 0.18f, y },
+				{ b.x + b.width * 0.82f, y },
+				stroke * 0.85f,
+				color
+			);
 			float kx = b.x + b.width * (i == 1 ? 0.68f : 0.36f);
-			rl::draw_rectangle_rec({ kx - stroke, y - stroke, stroke * 2.0f, stroke * 2.0f }, color);
+			render::render_workspace_rect({ kx - stroke, y - stroke, stroke * 2.0f, stroke * 2.0f }, color);
 		}
 		return;
 	}
 	if (role == FileRole.CODE)
 	{
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.40f, b.y + b.height * 0.28f },
 			{ b.x + b.width * 0.18f, b.y + b.height * 0.5f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.18f, b.y + b.height * 0.5f },
 			{ b.x + b.width * 0.40f, b.y + b.height * 0.72f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.60f, b.y + b.height * 0.28f },
 			{ b.x + b.width * 0.82f, b.y + b.height * 0.5f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ b.x + b.width * 0.82f, b.y + b.height * 0.5f },
 			{ b.x + b.width * 0.60f, b.y + b.height * 0.72f },
 			stroke,
@@ -266,5 +274,7 @@ fn void draw_role_glyph(FileRole role, Rect b, RLColor color)
 		);
 		return;
 	}
+	render::render_workspace_legacy_begin();
 	icons::draw_builtin_file_icon(b, color);
+	render::render_workspace_legacy_end();
 }

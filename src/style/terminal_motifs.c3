@@ -3,6 +3,7 @@ module yun::style;
 import raylib6::rl;
 import std::math;
 import std::math::geometry;
+import yun::render;
 import yun::theme;
 
 fn void terminal_card_frame(CardFrame* f)
@@ -19,7 +20,7 @@ fn void terminal_card_frame(CardFrame* f)
 	if (body_h > 0.0f && f.rect.width > 0.0f)
 	{
 		float rule_h = title_rule_thickness(f, 1.0f);
-		rl::draw_rectangle_rec(
+		render::render_workspace_rect(
 			{
 				.x = f.rect.x,
 				.y = body_y - rule_h,
@@ -48,7 +49,7 @@ fn void terminal_card_frame(CardFrame* f)
 		float right  = f.rect.x + f.rect.width - fold.size;
 		if (right > left + 8.0f * px)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = left,
 					.y = bottom,
@@ -63,7 +64,7 @@ fn void terminal_card_frame(CardFrame* f)
 		float edge_x = f.rect.x + f.rect.width - 2.0f * px;
 		if (lower > top + 8.0f * px)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = edge_x,
 					.y = top,
@@ -104,7 +105,7 @@ fn void terminal_card_fold(CardFrame* f)
 		float x1 = fold.ear.x + fold.size;
 		if (x1 > x0 + 2.0f * px && y > fold.ear.y && y < fold.ear.y + fold.ear.height)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = x0 + 1.0f * px,
 					.y = y,
@@ -146,7 +147,7 @@ fn void terminal_card_cover(CardFrame* f, Rect* glyph, bool* draw_glyph)
 	int scan = 0;
 	for (float sy = screen.y + 5.0f * f.px; sy < screen.y + screen.height - 1.0f * f.px && scan < 24; sy += 6.0f * f.px)
 	{
-		rl::draw_rectangle_rec(
+		render::render_workspace_rect(
 			{
 				.x = screen.x + 2.0f * f.px,
 				.y = sy,
@@ -187,7 +188,7 @@ fn void terminal_folder_motif(FolderMotif* m)
 		int lines     = 0;
 		for (float y = area.y + (float)(10.0f * px); y < y_end && lines < 5; y += step)
 		{
-			rl::draw_rectangle_rec(
+			render::render_workspace_rect(
 				{
 					.x = area.x + inset_x,
 					.y = y,
@@ -205,7 +206,7 @@ fn void terminal_folder_motif(FolderMotif* m)
 	float led_y = m.bounds.y + m.bounds.height - (float)(8.0f * px) - led;
 	if (led_x + led <= m.bounds.x + m.bounds.width && led_y >= m.bounds.y)
 	{
-		rl::draw_rectangle_rec({ .x = led_x, .y = led_y, .width = led, .height = led }, look.led);
+		render::render_workspace_rect({ .x = led_x, .y = led_y, .width = led, .height = led }, look.led);
 	}
 }
 

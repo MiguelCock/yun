@@ -26,6 +26,7 @@ struct RenderFontPage
 {
 	RenderTexture texture;
 	int size;
+	int padding;
 	List{RenderAtlasShelf} shelves;
 	char[] pixels;
 	int glyph_count;
@@ -64,6 +65,7 @@ struct RenderFontSlot
 	int atlas_page_size;
 	int max_pages;
 	int max_glyphs;
+	int atlas_padding;
 	List{RenderFontPage} pages;
 	List{RenderGlyphCacheEntry} glyphs;
 	List{RenderCoverageEntry} coverage;
@@ -293,6 +295,13 @@ fn RenderFont render_font_load(RenderFontDesc desc, RenderError* error)
 		render_error_set(error, RenderErrorKind.LIMIT, "font atlas page limit exceeds the configured maximum");
 		return 0;
 	}
+	int atlas_padding = desc.atlas_padding;
+	if (atlas_padding <= 0) atlas_padding = RENDER_TEXT_ATLAS_PADDING;
+	if (atlas_padding > RENDER_TEXT_MAX_ATLAS_PAGE_SIZE / 4)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "font atlas padding is out of range");
+		return 0;
+	}
 	int max_glyphs = desc.max_glyphs;
 	if (max_glyphs == 0) max_glyphs = RENDER_TEXT_DEFAULT_MAX_GLYPHS;
 	if (max_glyphs < 0)
@@ -326,6 +335,7 @@ fn RenderFont render_font_load(RenderFontDesc desc, RenderError* error)
 		slot.face = face;
 		slot.default_pixel_size = default_px;
 		slot.atlas_page_size = page_size;
+		slot.atlas_padding = atlas_padding;
 		slot.max_pages = max_pages;
 		slot.max_glyphs = max_glyphs;
 		slot.generation = render_next_resource_generation();

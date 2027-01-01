@@ -6,6 +6,7 @@ import std::collections::list;
 import yun::config;
 import yun::notify;
 import yun::project;
+import yun::render;
 
 const int MOD_API_VERSION              =  1;
 const int MOD_FAILURE_LIMIT            =  3;
@@ -67,7 +68,10 @@ struct ModRuntime
 struct ModTexture
 {
 	String path;
-	RLTexture2D texture;
+	RenderTexture texture;
+	char[] pending_pixels;
+	int width;
+	int height;
 }
 
 struct ModHandler

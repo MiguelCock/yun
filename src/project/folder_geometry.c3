@@ -3,6 +3,7 @@ module yun::project;
 import raylib6::rl;
 import std::math;
 import yun::icons;
+import yun::render;
 import yun::skin;
 import yun::style;
 import yun::ui;
@@ -12,18 +13,18 @@ fn void draw_folder_kind_icon(skin::FolderStyle style, bool open, Rect box, RLCo
 	if (style == skin::FolderStyle.TRAY)
 	{
 		float stroke = icons::icon_stroke(box.width);
-		rl::draw_rectangle_lines_ex(
+		render::render_workspace_rect_lines(
 			{ box.x + box.width * 0.10f, box.y + box.height * 0.24f, box.width * 0.80f, box.height * 0.58f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ box.x + box.width * 0.24f, box.y + box.height * 0.42f },
 			{ box.x + box.width * 0.76f, box.y + box.height * 0.42f },
 			stroke * 0.8f,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ box.x + box.width * 0.14f, box.y + box.height * 0.74f },
 			{ box.x + box.width * 0.86f, box.y + box.height * 0.74f },
 			stroke,
@@ -34,25 +35,27 @@ fn void draw_folder_kind_icon(skin::FolderStyle style, bool open, Rect box, RLCo
 	if (style == skin::FolderStyle.BOX)
 	{
 		float stroke = icons::icon_stroke(box.width);
-		rl::draw_rectangle_lines_ex(
+		render::render_workspace_rect_lines(
 			{ box.x + box.width * 0.12f, box.y + box.height * 0.22f, box.width * 0.76f, box.height * 0.62f },
 			stroke,
 			color
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ box.x + box.width * 0.12f, box.y + box.height * 0.40f },
 			{ box.x + box.width * 0.88f, box.y + box.height * 0.40f },
 			stroke,
 			color
 		);
-		rl::draw_rectangle_lines_ex(
+		render::render_workspace_rect_lines(
 			{ box.x + box.width * 0.34f, box.y + box.height * 0.48f, box.width * 0.32f, box.height * 0.16f },
 			stroke * 0.75f,
 			color
 		);
 		return;
 	}
+	render::render_workspace_legacy_begin();
 	icons::draw_folder(open, box, color);
+	render::render_workspace_legacy_end();
 }
 
 struct FolderHeaderLayout

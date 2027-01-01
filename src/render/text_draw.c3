@@ -139,6 +139,67 @@ fn bool render_draw_list_text_ex(RenderDrawList* list, RenderTextDraw draw, Rend
 				record.corners[1] = corners[1];
 				record.corners[2] = corners[2];
 				record.corners[3] = corners[3];
+				int pad          = slot.atlas_padding;
+				float pad_scaled = (float)pad * scale;
+				float draw_w     = ((float)glyph.width + (float)pad * 2.0f) * scale;
+				float draw_h     = ((float)glyph.height + (float)pad * 2.0f) * scale;
+				record.draw_src = {
+					.x = (float)glyph.atlas_x - (float)pad,
+					.y = (float)glyph.atlas_y - (float)pad,
+					.width = (float)glyph.width + (float)pad * 2.0f,
+					.height = (float)glyph.height + (float)pad * 2.0f,
+				};
+				bool identity_rotation = sin_r == 0.0f && cos_r == 1.0f;
+				if (identity_rotation)
+				{
+					float base_x = origin_x + pen_x;
+					float base_y = origin_y + line_y;
+					float draw_x = base_x + (float)glyph.bearing_x * scale - pad_scaled;
+					float draw_y = base_y + (float)glyph.bearing_y * scale - pad_scaled;
+					record.draw_corners[0] = { draw_x, draw_y };
+					record.draw_corners[1] = { draw_x + draw_w, draw_y };
+					record.draw_corners[2] = { draw_x + draw_w, draw_y + draw_h };
+					record.draw_corners[3] = { draw_x, draw_y + draw_h };
+				}
+				else
+				{
+					float draw_local_x = local_x - pad_scaled;
+					float draw_local_y = local_y - pad_scaled;
+					record.draw_corners[0] = render_text_transform_point(
+						origin_x,
+						origin_y,
+						cos_r,
+						sin_r,
+						draw_local_x,
+						draw_local_y
+					);
+					record.draw_corners[1] = render_text_transform_point(
+						origin_x,
+						origin_y,
+						cos_r,
+						sin_r,
+						draw_local_x + draw_w,
+						draw_local_y
+					);
+					record.draw_corners[2] = render_text_transform_point(
+						origin_x,
+						origin_y,
+						cos_r,
+						sin_r,
+						draw_local_x + draw_w,
+						draw_local_y + draw_h
+					);
+					record.draw_corners[3] = render_text_transform_point(
+						origin_x,
+						origin_y,
+						cos_r,
+						sin_r,
+						draw_local_x,
+						draw_local_y + draw_h
+					);
+				}
+				record.draw_width = draw_w;
+				record.draw_height = draw_h;
 				list.text_glyphs.push(record);
 				slot.diagnostics.text_glyphs++;
 			}

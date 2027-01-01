@@ -14,6 +14,7 @@ const int RENDER_TEXT_DEFAULT_MAX_GLYPHS    = 2048;
 const int RENDER_TEXT_MAX_GLYPHS            = 8192;
 const int RENDER_TEXT_LINE_SPACING          = 2;
 const int RENDER_TEXT_ATLAS_PADDING         = 1;
+const int RENDER_TEXT_TTF_PADDING           = 4;
 const int RENDER_TEXT_FALLBACK_CODEPOINT    = 0x3F;
 const int RENDER_TEXT_REPLACEMENT_CODEPOINT = 0xFFFD;
 const String RENDER_TEXT_BUNDLED_FONT       = "assets/fonts/JetBrainsMono-Regular.ttf";
@@ -28,6 +29,7 @@ struct RenderFontDesc
 	int atlas_page_size;
 	int max_pages;
 	int max_glyphs;
+	int atlas_padding;
 }
 
 struct RenderFontMetrics
@@ -112,4 +114,8 @@ struct RenderTextGlyph
 	float height;
 	float rotation;
 	Vec2[4] corners;
+	Rect draw_src;
+	Vec2[4] draw_corners;
+	float draw_width;
+	float draw_height;
 }

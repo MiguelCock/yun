@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::io::file;
 import std::math;
 import yun::fonts;
+import yun::render;
 
 const int BASE_SIZE               = 16;
 const int ROUNDED_SEGMENTS        = 4;
@@ -170,7 +171,57 @@ fn void text_draw_ex_weight(
 )
 {
 	if (!text) return;
-	if (g_ui_font_cache_active && size > 0.0f && is_ui_font(font))
+	bool ui_cached = g_ui_font_cache_active && size > 0.0f && is_ui_font(font);
+	if (render::render_workspace_recording())
+	{
+		RLFont draw_font = font;
+		float draw_size  = size;
+		String path      = "";
+		if (ui_cached)
+		{
+			int px = physical_text_px(size);
+			draw_font = load_cached_font_weight(px, bold);
+			draw_size = (float)px / g_render_scale;
+			path = ui_font_face_path(bold);
+		}
+		else
+		{
+			path = workspace_text_font_path(font);
+		}
+		int pixel_size   = draw_font.base_size > 0 ? draw_font.base_size : (int)math::round(draw_size);
+		bool exact_scale = draw_size > 0.0f && pixel_size > 0 && math::abs(draw_size - (float)pixel_size) <= 0.0001f;
+		if (path.len > 0 && exact_scale && !render::render_workspace_scaled_transform())
+		{
+			render::RenderFont render_font = render::render_workspace_font_lookup(path, false);
+			if (render_font != 0 && pixel_size <= render::RENDER_TEXT_MAX_PIXEL_SIZE)
+			{
+				String content = text.str_view();
+				render::RenderTextDraw draw = {
+					.font = render_font,
+					.pixel_size = pixel_size,
+					.text = content,
+					.position = { position[0], position[1] },
+					.scale = 1.0f,
+					.rotation_radians = math::deg_to_rad(rotation),
+					.color = color,
+				};
+				if (render::render_workspace_text(draw)) return;
+				render::render_workspace_text_queue_warm(render_font, pixel_size, content);
+			}
+		}
+		render::render_workspace_legacy_begin();
+		if (ui_cached)
+		{
+			rl::draw_text_ex(draw_font, text, position, draw_size, rotation, color);
+		}
+		else
+		{
+			rl::draw_text_ex(font, text, position, size, rotation, color);
+		}
+		render::render_workspace_legacy_end();
+		return;
+	}
+	if (ui_cached)
 	{
 		int px           = physical_text_px(size);
 		RLFont draw_font = load_cached_font_weight(px, bold);
@@ -225,6 +276,7 @@ fn float measure_text_bold(RLFont font, String text, float size)
 fn void reset()
 {
 	clear_font_cache();
+	clear_workspace_text_fonts();
 	g_ui_font_cache_active = false;
 	g_ui_font_source = null;
 	g_ui_font_family_len = 0;

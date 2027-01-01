@@ -4,6 +4,7 @@ import raylib6::rl;
 import std::math;
 import yun::git;
 import yun::icons;
+import yun::render;
 import yun::input;
 import yun::skin;
 import yun::style;
@@ -81,7 +82,9 @@ fn void draw_compact_language_icon(String path, FileRole role, Rect area, RLColo
 	if (box.width <= 0.0f || box.width * zoom < 2.0f) return;
 	if (role == FileRole.CODE)
 	{
+		render::render_workspace_legacy_begin();
 		(void)icons::draw_file(path, box, accent);
+		render::render_workspace_legacy_end();
 	}
 	else
 	{
@@ -159,19 +162,21 @@ fn void FileCard.draw(
 	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
 	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
 	CardLeftBars bars = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
-	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
+	if (bars.spine_visible) render::render_workspace_rect(bars.spine, title_accent);
 	RLColor git_body_color = title_accent;
 	if (git_entry)
 	{
 		git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
 	}
-	if (bars.git_visible) rl::draw_rectangle_rec(bars.git, git_body_color);
+	if (bars.git_visible) render::render_workspace_rect(bars.git, git_body_color);
 	bool show_label = card_title_show_label(layout, zoom);
 	if (show_label && layout.icon_visible)
 	{
 		if (role == FileRole.CODE)
 		{
+			render::render_workspace_legacy_begin();
 			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
+			render::render_workspace_legacy_end();
 		}
 		else
 		{
@@ -215,7 +220,11 @@ fn void FileCard.draw(
 	{
 		float cx = layout.dirty.x + layout.dirty.width * 0.5f;
 		float cy = layout.dirty.y + layout.dirty.height * 0.5f;
-		rl::draw_circle_v({ cx, cy }, math::min(layout.dirty.width, layout.dirty.height) * 0.38f, look.dirty);
+		render::render_workspace_circle(
+			{ cx, cy },
+			math::min(layout.dirty.width, layout.dirty.height) * 0.38f,
+			look.dirty
+		);
 	}
 	if (git_entry && layout.badge_visible)
 	{
@@ -328,7 +337,7 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	float bar_x       = layout.content.width > 0.0f ? layout.content.x : r.x;
 	float bar_size    = math::min(ui::pxf(3.0f), math::max(0.0f, r.width * 0.1f));
 	CardLeftBars bars = card_left_bars(r, title.height, frame.radius, bar_x, bar_size, look.has_spine, has_git);
-	if (bars.spine_visible) rl::draw_rectangle_rec(bars.spine, title_accent);
+	if (bars.spine_visible) render::render_workspace_rect(bars.spine, title_accent);
 	if (bars.git_visible)
 	{
 		RLColor git_body_color = title_accent;
@@ -336,14 +345,16 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 		{
 			git_body_color = theme::ensure_contrast(git::entry_color(git_entry), body_bg, 3.0f);
 		}
-		rl::draw_rectangle_rec(bars.git, git_body_color);
+		render::render_workspace_rect(bars.git, git_body_color);
 	}
 	bool show_label = card_title_show_label(layout, zoom);
 	if (show_label && layout.icon_visible)
 	{
 		if (role == FileRole.CODE)
 		{
+			render::render_workspace_legacy_begin();
 			(void)icons::draw_file((String)self.path, layout.icon, title_accent);
+			render::render_workspace_legacy_end();
 		}
 		else
 		{
@@ -374,7 +385,11 @@ fn void FileCard.draw_lod_title(&self, RLFont font, float zoom, bool selected, g
 	{
 		float cx = layout.dirty.x + layout.dirty.width * 0.5f;
 		float cy = layout.dirty.y + layout.dirty.height * 0.5f;
-		rl::draw_circle_v({ cx, cy }, math::min(layout.dirty.width, layout.dirty.height) * 0.38f, look.dirty);
+		render::render_workspace_circle(
+			{ cx, cy },
+			math::min(layout.dirty.width, layout.dirty.height) * 0.38f,
+			look.dirty
+		);
 	}
 	if (git_entry && layout.badge_visible)
 	{

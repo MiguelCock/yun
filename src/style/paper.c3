@@ -2,6 +2,7 @@ module yun::style;
 
 import raylib6::rl;
 import std::math::geometry;
+import yun::render;
 import yun::theme;
 
 fn void paper_profile_theme(Theme* base, Theme* out)

@@ -3,6 +3,7 @@ module yun::editor;
 import raylib6::rl;
 import std::math;
 import yun::card;
+import yun::render;
 import yun::text;
 import yun::theme;
 import yun::ui;
@@ -55,19 +56,39 @@ fn void draw_gutter(
 				if (folded)
 				{
 					// right-pointing chevron for a collapsed fold
-					rl::draw_line_ex({ cx - s * 0.75f, cy - s }, { cx + s * 0.75f, cy }, thick, marker_color);
-					rl::draw_line_ex({ cx + s * 0.75f, cy }, { cx - s * 0.75f, cy + s }, thick, marker_color);
+					render::render_workspace_line(
+						{ cx - s * 0.75f, cy - s },
+						{ cx + s * 0.75f, cy },
+						thick,
+						marker_color
+					);
+					render::render_workspace_line(
+						{ cx + s * 0.75f, cy },
+						{ cx - s * 0.75f, cy + s },
+						thick,
+						marker_color
+					);
 				}
 				else
 				{
-					rl::draw_line_ex({ cx - s, cy - s * 0.6f }, { cx, cy + s * 0.6f }, thick, marker_color);
-					rl::draw_line_ex({ cx, cy + s * 0.6f }, { cx + s, cy - s * 0.6f }, thick, marker_color);
+					render::render_workspace_line(
+						{ cx - s, cy - s * 0.6f },
+						{ cx, cy + s * 0.6f },
+						thick,
+						marker_color
+					);
+					render::render_workspace_line(
+						{ cx, cy + s * 0.6f },
+						{ cx + s, cy - s * 0.6f },
+						thick,
+						marker_color
+					);
 				}
 			}
 		}
-		rl::draw_text_ex(font, (ZString)&buffer[0], { x, y }, font_size, 0.0f, text_color);
+		ui::text_draw_ex(font, (ZString)&buffer[0], { x, y }, font_size, 0.0f, text_color);
 	}
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }
 
 fn void draw_gutter_separator(Rect area, RLCamera2D camera, RLColor color)
@@ -82,8 +103,8 @@ fn void draw_gutter_separator(Rect area, RLCamera2D camera, RLColor color)
 		.height = area.height,
 	};
 	apply_scissor(area, camera);
-	rl::draw_rectangle_rec(line, color);
-	rl::end_scissor_mode();
+	render::render_workspace_rect(line, color);
+	render::render_workspace_pop_clip();
 }
 
 fn void draw_scrollbar(Rect area, float content_height, float scroll_y, RLCamera2D camera, RLColor color)
@@ -91,5 +112,5 @@ fn void draw_scrollbar(Rect area, float content_height, float scroll_y, RLCamera
 	if (content_height <= area.height) return;
 	apply_scissor(area, camera);
 	ui::rounded_rect(scrollbar_thumb(area, content_height, scroll_y), ui::row_radius(), color);
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }

@@ -3,6 +3,7 @@ module yun::ui;
 import raylib6::rl;
 import std::math;
 import yun::input;
+import yun::render;
 import yun::style;
 import yun::theme;
 
@@ -82,6 +83,16 @@ fn float roundness_for(Rect r, float radius)
 
 fn void rounded_rect(Rect r, float radius, RLColor color)
 {
+	if (render::render_workspace_recording())
+	{
+		if (radius <= 0.0f)
+		{
+			render::render_workspace_rect(r, color);
+			return;
+		}
+		render::render_workspace_rounded_rect_ex(r, radius, ROUNDED_SEGMENTS, color);
+		return;
+	}
 	if (radius <= 0.0f)
 	{
 		rl::draw_rectangle_rec(r, color);
@@ -92,6 +103,16 @@ fn void rounded_rect(Rect r, float radius, RLColor color)
 
 fn void rounded_rect_lines(Rect r, float radius, float thickness, RLColor color)
 {
+	if (render::render_workspace_recording())
+	{
+		if (radius <= 0.0f)
+		{
+			render::render_workspace_rect_lines(r, thickness, color);
+			return;
+		}
+		render::render_workspace_rounded_rect_lines_ex(r, radius, thickness, ROUNDED_SEGMENTS, color);
+		return;
+	}
 	if (radius <= 0.0f)
 	{
 		rl::draw_rectangle_lines_ex(r, thickness, color);
@@ -184,7 +205,41 @@ fn void rounded_top(Rect r, float radius, RLColor color)
 	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
 	if (rad <= 0.5f)
 	{
+		if (render::render_workspace_recording())
+		{
+			render::render_workspace_rect(r, color);
+			return;
+		}
 		rl::draw_rectangle_rec(r, color);
+		return;
+	}
+	if (render::render_workspace_recording())
+	{
+		render::render_workspace_rect(
+			{ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height },
+			color
+		);
+		render::render_workspace_rect({ .x = r.x, .y = r.y + rad, .width = rad, .height = r.height - rad }, color);
+		render::render_workspace_rect(
+			{ .x = r.x + r.width - rad, .y = r.y + rad, .width = rad, .height = r.height - rad },
+			color
+		);
+		render::render_workspace_circle_sector(
+			{ r.x + rad, r.y + rad },
+			rad,
+			math::PI,
+			math::PI * 2.0f,
+			ROUNDED_SEGMENTS,
+			color
+		);
+		render::render_workspace_circle_sector(
+			{ r.x + r.width - rad, r.y + rad },
+			rad,
+			math::PI,
+			math::PI * 2.0f,
+			ROUNDED_SEGMENTS,
+			color
+		);
 		return;
 	}
 	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);
@@ -199,7 +254,41 @@ fn void rounded_bottom(Rect r, float radius, RLColor color)
 	float rad = math::min(radius, math::min(r.width * 0.5f, r.height));
 	if (rad <= 0.5f)
 	{
+		if (render::render_workspace_recording())
+		{
+			render::render_workspace_rect(r, color);
+			return;
+		}
 		rl::draw_rectangle_rec(r, color);
+		return;
+	}
+	if (render::render_workspace_recording())
+	{
+		render::render_workspace_rect(
+			{ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height },
+			color
+		);
+		render::render_workspace_rect({ .x = r.x, .y = r.y, .width = rad, .height = r.height - rad }, color);
+		render::render_workspace_rect(
+			{ .x = r.x + r.width - rad, .y = r.y, .width = rad, .height = r.height - rad },
+			color
+		);
+		render::render_workspace_circle_sector(
+			{ r.x + rad, r.y + r.height - rad },
+			rad,
+			0.0f,
+			math::PI,
+			ROUNDED_SEGMENTS,
+			color
+		);
+		render::render_workspace_circle_sector(
+			{ r.x + r.width - rad, r.y + r.height - rad },
+			rad,
+			0.0f,
+			math::PI,
+			ROUNDED_SEGMENTS,
+			color
+		);
 		return;
 	}
 	rl::draw_rectangle_rec({ .x = r.x + rad, .y = r.y, .width = r.width - rad * 2.0f, .height = r.height }, color);

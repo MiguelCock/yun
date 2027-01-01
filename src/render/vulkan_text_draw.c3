@@ -2,6 +2,7 @@ module yun::render;
 
 import vulkan;
 import std::collections::list;
+import std::math::geometry;
 import std::math::vector;
 
 fn bool render_vulkan_validate_text_draw_list(VulkanOffscreenState* state, RenderDrawList* list, RenderError* error)
@@ -115,16 +116,19 @@ fn bool render_vulkan_add_text_command(
 			active_range = ranges.len() - 1;
 			active_texture = glyph.texture;
 		}
-		float inv_w = 1.0f / (float)glyph.texture_width;
-		float inv_h = 1.0f / (float)glyph.texture_height;
-		float u0    = glyph.src.x * inv_w;
-		float v0    = glyph.src.y * inv_h;
-		float u1    = (glyph.src.x + glyph.src.width) * inv_w;
-		float v1    = (glyph.src.y + glyph.src.height) * inv_h;
-		Vec2 c0     = glyph.corners[0];
-		Vec2 c1     = glyph.corners[1];
-		Vec2 c2     = glyph.corners[2];
-		Vec2 c3     = glyph.corners[3];
+		RenderFontSlot* font_slot = render_font_lookup_slot(glyph.font);
+		bool padded               = font_slot != null && font_slot.atlas_padding > RENDER_TEXT_ATLAS_PADDING;
+		Rect src_rect             = padded ? glyph.draw_src : glyph.src;
+		float inv_w               = 1.0f / (float)glyph.texture_width;
+		float inv_h               = 1.0f / (float)glyph.texture_height;
+		float u0                  = src_rect.x * inv_w;
+		float v0                  = src_rect.y * inv_h;
+		float u1                  = (src_rect.x + src_rect.width) * inv_w;
+		float v1                  = (src_rect.y + src_rect.height) * inv_h;
+		Vec2 c0                   = padded ? glyph.draw_corners[0] : glyph.corners[0];
+		Vec2 c1                   = padded ? glyph.draw_corners[1] : glyph.corners[1];
+		Vec2 c2                   = padded ? glyph.draw_corners[2] : glyph.corners[2];
+		Vec2 c3                   = padded ? glyph.draw_corners[3] : glyph.corners[3];
 		if (transforms != null)
 		{
 			c0 = render_transform_stack_point(transforms, c0);

@@ -1,9 +1,11 @@
 module yun::editor;
 
 import raylib6::rl;
+import std::collections::list;
 import std::math;
 import yun::card;
 import yun::lsp;
+import yun::render;
 import yun::text;
 import yun::theme;
 
@@ -24,10 +26,9 @@ fn void draw_placeholder(Rect area, EditorMetrics metrics, RLCamera2D camera, RL
 	int lines = (int)(area.height / metrics.line_height);
 	int x0    = (int)area.x;
 	int h     = (int)(metrics.line_height * 0.5f);
-	rl::gl_set_texture(rl::gl_get_texture_id_default());
-	rl::gl_begin(rl::RL_QUADS);
-	rl::gl_color4ub(color[0], color[1], color[2], color[3]);
-	rl::gl_tex_coord2f(0.5f, 0.5f);
+	List{RenderQuad} quads;
+	quads.init(tmem);
+	defer quads.free();
 	for (int i = 0; i < lines; i++)
 	{
 		float y     = area.y + (float)i * metrics.line_height + metrics.line_height * 0.25f;
@@ -36,12 +37,15 @@ fn void draw_placeholder(Rect area, EditorMetrics metrics, RLCamera2D camera, RL
 		float y1    = (float)((int)y + h);
 		float x1    = (float)(x0 + (int)width);
 		float fx0   = (float)x0;
-		rl::gl_vertex2f(fx0, y0);
-		rl::gl_vertex2f(fx0, y1);
-		rl::gl_vertex2f(x1, y1);
-		rl::gl_vertex2f(x1, y0);
+		RenderQuad quad;
+		quad.positions[0] = { fx0, y0 };
+		quad.positions[1] = { fx0, y1 };
+		quad.positions[2] = { x1, y1 };
+		quad.positions[3] = { x1, y0 };
+		for (int c = 0; c < 4; c++) quad.colors[c] = color;
+		quads.push(quad);
 	}
-	rl::gl_end();
+	render::render_workspace_quads(quads.array_view());
 }
 
 fn void draw_matches(
@@ -74,9 +78,9 @@ fn void draw_matches(
 		usz row = folds ? folds.visible_line_for(line_count, line) : line;
 		if (row < range.first || row >= range.last) continue;
 		Rect r = match_rect(table, area, scroll_y, scroll_x, metrics, start, start + query_len, hints, folds);
-		rl::draw_rectangle_rec(r, i == current ? selected : normal);
+		render::render_workspace_rect(r, i == current ? selected : normal);
 	}
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }
 
 fn void draw_selection(
@@ -112,9 +116,9 @@ fn void draw_selection(
 		usz end_col    = visual_column_for_offset(table, line, e, hints);
 		Rect r         = selection_rect_for_line(start_col, end_col, row, area, scroll_y, scroll_x, metrics);
 		if (end > line_end) r.width = area.x + area.width - r.x;
-		rl::draw_rectangle_rec(r, color);
+		render::render_workspace_rect(r, color);
 	}
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }
 
 fn RLColor diagnostic_color(int severity)
@@ -146,7 +150,7 @@ fn void draw_squiggle(float x0, float x1, float y, float zoom, RLColor color)
 		if (next > x1) next = x1;
 		float ay = y + (up ? -amplitude : amplitude);
 		float by = y + (up ? amplitude : -amplitude);
-		rl::draw_line_ex({ x, ay }, { next, by }, thickness, color);
+		render::render_workspace_line({ x, ay }, { next, by }, thickness, color);
 		x = next;
 		up = !up;
 	}
@@ -211,7 +215,7 @@ fn void draw_diagnostics(
 			segments++;
 		}
 	}
-	rl::end_scissor_mode();
+	render::render_workspace_pop_clip();
 }
 
 fn void draw_caret(
@@ -228,8 +232,8 @@ fn void draw_caret(
 )
 {
 	apply_scissor(area, camera);
-	rl::draw_rectangle_rec(caret_rect(table, area, scroll_y, scroll_x, metrics, cursor, hints, folds), color);
-	rl::end_scissor_mode();
+	render::render_workspace_rect(caret_rect(table, area, scroll_y, scroll_x, metrics, cursor, hints, folds), color);
+	render::render_workspace_pop_clip();
 }
 
 fn void draw_current_line(
@@ -244,8 +248,8 @@ fn void draw_current_line(
 )
 {
 	apply_scissor(area, camera);
-	rl::draw_rectangle_rec(current_line_rect(table, area, scroll_y, metrics, cursor, folds), color);
-	rl::end_scissor_mode();
+	render::render_workspace_rect(current_line_rect(table, area, scroll_y, metrics, cursor, folds), color);
+	render::render_workspace_pop_clip();
 }
 
 fn void draw_line_highlight(
@@ -267,6 +271,6 @@ fn void draw_line_highlight(
 		.width = area.width,
 		.height = metrics.line_height,
 	};
-	rl::draw_rectangle_rec(r, color);
-	rl::end_scissor_mode();
+	render::render_workspace_rect(r, color);
+	render::render_workspace_pop_clip();
 }

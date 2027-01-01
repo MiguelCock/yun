@@ -2,6 +2,7 @@ module yun::style;
 
 import raylib6::rl;
 import std::math::geometry;
+import yun::render;
 import yun::skin;
 import yun::theme;
 
@@ -119,7 +120,7 @@ fn void paper_sheets_stack(FolderMotif* m)
 		s_rounded_rect(page, 1.0f * px, fill);
 		if (j == 0)
 		{
-			rl::draw_line_ex(
+			render::render_workspace_line(
 				{ x + 6.0f * px, y + 6.0f * px },
 				{ x + sheet_w - 6.0f * px, y + 6.0f * px },
 				1.0f * px,
@@ -136,13 +137,13 @@ fn void paper_folder_front_motif(FolderMotif* m)
 	if (look.rails)
 	{
 		float top = m.bounds.y + m.bounds.height - 28.0f;
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ m.bounds.x + 10.0f, top + 3.0f },
 			{ m.bounds.x + m.bounds.width - 10.0f, top + 3.0f },
 			1.0f * px,
 			theme::with_alpha(look.highlight, 110)
 		);
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ m.bounds.x + 14.0f, top + 18.0f },
 			{ m.bounds.x + m.bounds.width - 14.0f, top + 18.0f },
 			1.0f * px,
@@ -153,7 +154,7 @@ fn void paper_folder_front_motif(FolderMotif* m)
 	if (look.lid)
 	{
 		float top = m.bounds.y + m.bounds.height - 30.0f;
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ m.bounds.x + 10.0f, top + 2.0f },
 			{ m.bounds.x + m.bounds.width - 10.0f, top + 2.0f },
 			1.0f * px,
@@ -165,7 +166,7 @@ fn void paper_folder_front_motif(FolderMotif* m)
 	float right = m.bounds.x + m.bounds.width - 16.0f * px;
 	if (right <= left) return;
 	float y = m.bounds.y + m.bounds.height - 19.0f;
-	rl::draw_line_ex({ left, y }, { right, y }, 1.0f * px, theme::with_alpha(look.border, 90));
+	render::render_workspace_line({ left, y }, { right, y }, 1.0f * px, theme::with_alpha(look.border, 90));
 }
 
 fn void paper_folder_motif(FolderMotif* m)
@@ -187,8 +188,13 @@ fn void paper_folder_motif(FolderMotif* m)
 			float inset   = 10.0f * px;
 			float y1      = area.y + area.height * 0.34f;
 			float y2      = area.y + area.height * 0.66f;
-			rl::draw_line_ex({ area.x + inset, y1 }, { area.x + area.width - inset, y1 }, 1.0f * px, grain);
-			rl::draw_line_ex(
+			render::render_workspace_line(
+				{ area.x + inset, y1 },
+				{ area.x + area.width - inset, y1 },
+				1.0f * px,
+				grain
+			);
+			render::render_workspace_line(
 				{ area.x + inset * 1.6f, y2 },
 				{ area.x + area.width - inset * 1.6f, y2 },
 				1.0f * px,
@@ -199,7 +205,7 @@ fn void paper_folder_motif(FolderMotif* m)
 	else if (look.lid && !m.collapsed && m.well.width > 20.0f * px && m.well.height > 12.0f * px)
 	{
 		float y = m.well.y + m.well.height * 0.20f;
-		rl::draw_line_ex(
+		render::render_workspace_line(
 			{ m.well.x + 8.0f * px, y },
 			{ m.well.x + m.well.width - 8.0f * px, y },
 			1.0f * px,

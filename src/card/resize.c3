@@ -3,6 +3,7 @@ module yun::card;
 import raylib6::rl;
 import std::math::geometry;
 import yun::canvas;
+import yun::render;
 
 fn void FileCard.handle_points(&self, RLVector2[8]* points)
 {
@@ -126,6 +127,6 @@ fn void FileCard.draw_handles(&self, RLCamera2D camera, RLColor color)
 			.width = half * 2.0f,
 			.height = half * 2.0f
 		};
-		rl::draw_rectangle_rec(square, color);
+		render::render_workspace_rect(square, color);
 	}
 }

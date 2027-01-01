@@ -29,31 +29,37 @@ fn void render_rl_transform_matrix(RenderTransform transform, float[16]* out)
 	*out = mat;
 }
 
+fn void render_rl_apply_transform_stack(RenderRlState* state)
+{
+	rl::gl_draw_render_batch_active();
+	rl::gl_load_identity();
+	for (int i = 0; i < state.transform_stack.count; i++)
+	{
+		float[16] matrix;
+		render_rl_transform_matrix(state.transform_stack.stack[i], &matrix);
+		rl::gl_mult_matrixf(&matrix[0]);
+	}
+}
+
 fn bool render_rl_push_transform(RenderRlState* state, RenderTransform transform)
 {
 	if (!render_transform_stack_push(&state.transform_stack, transform)) return false;
-	float[16] matrix;
-	render_rl_transform_matrix(transform, &matrix);
-	rl::gl_push_matrix();
-	rl::gl_mult_matrixf(&matrix[0]);
+	render_rl_apply_transform_stack(state);
 	return true;
 }
 
 fn bool render_rl_pop_transform(RenderRlState* state)
 {
 	if (!render_transform_stack_pop(&state.transform_stack)) return false;
-	rl::gl_pop_matrix();
+	render_rl_apply_transform_stack(state);
 	return true;
 }
 
 fn void render_rl_release_transforms(RenderRlState* state)
 {
-	while (render_transform_stack_depth(&state.transform_stack) > 0)
-	{
-		(void)render_transform_stack_pop(&state.transform_stack);
-		rl::gl_pop_matrix();
-	}
 	render_transform_stack_reset(&state.transform_stack);
+	rl::gl_draw_render_batch_active();
+	rl::gl_load_identity();
 }
 
 fn bool render_rl_validate_primitives(RenderDrawList* list, RenderError* error)

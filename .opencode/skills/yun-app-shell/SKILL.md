@@ -23,12 +23,12 @@ Current loop order (do not reorder casually):
 5. Overlays (exclusive `else if` chain): browser -> palette -> settings -> problems -> definition menu -> vim command -> name prompt -> close/recovery/delete/reload/theme/profile/context menus -> search -> symbols -> find bar, then workspace.
 6. Workspace input/update: edit grace, mouse/world, diff/conflict/history, console panel/manager, git panel, topbar, import hover, `project.update`, follow/layout, focus transitions, mods selection events, imports pump, `canvas.update`.
 7. LSP drain: formatting, completion poll, hover, definition, references, rename, code actions, document/workspace symbols, semantic tokens, signature help; then `notifier.update`, `mods.frame`.
-8. Draw: exactly one `rl::@drawing()`; background/focus backdrop, `@mode2d` world, screen UI, tooltip, `visual_suite_tick`.
+8. Draw: exactly one `rl::@drawing()`; `@draw_frame` calls `ui::prepare_workspace_text()`/`s.mods.prepare_draw()`, opens a workspace render span (`render_workspace_begin`) for background/focus backdrop, camera-pushed world (folders/cards/imports/editor/minimap/mods BELOW) and legacy islands, ends it, draws screen UI/panels/overlays, then opens a no-clear workspace span for mods ABOVE, followed by tooltip and `visual_suite_tick`.
 9. Profiling/benchmark sampling; after the loop end focus and save workspace/recovery/caches.
 
 - Overlays call `poll_global` when they did not consume input; keep that pattern so global shortcuts keep working.
 - Overlay/panel pointer routing follows the #675 interaction core (`docs/ui-architecture.md`): explicit layers/clips, pointer consumption, drag capture, and focus capture/release on open/close. Keep frame phase order and the single draw block unchanged.
-- Draw app and editor content inside the existing drawing block; never open a second begin/end pair.
+- Draw app and editor content inside the existing drawing block; never open a second raylib begin/end pair. Core workspace paths record through `render::render_workspace_*`; legacy islands (skin world/materials, icons, markdown preview, findbar/Vim bar, minimap panel chrome, style panel ornaments) use `render_workspace_legacy_begin/end` around raylib draws so clips/transforms are bridged; UI panels/overlays remain direct raylib until #716. Existing workspace core modules must stay free of direct `rl::draw_*`/`rl::gl_*` (enforced by `test/render_workspace_source_test.c3`).
 - Frame/update/render/input/overlay changes are behaviorally sensitive; follow [yun-safe-refactor](../yun-safe-refactor/SKILL.md) if moving code and [yun-performance](../yun-performance/SKILL.md) for frame/perf work.
 
 ## `run_command` and new features
