@@ -61,7 +61,7 @@ fn void Panel.draw_key_filters(&self, RLFont font)
 		bool active            = (int)self.key_filter == i;
 		ui::ControlState state = panel_button_state(self.filter_widget(i), true, active);
 		ui::ChipStyle style    = key_filter_chip_style(active);
-		ui::chip_draw(font, r, key_filter_label((KeyFilter)i), (float)ui::tpx(14), state, style);
+		ui::chip_draw(font, r, key_filter_label((KeyFilter)i), ui::type_body(), state, style);
 	}
 }
 
@@ -96,9 +96,9 @@ fn void Panel.draw_key_card(
 	RLColor secondary = key_card_secondary_color(state, card_fill, t);
 
 	String source        = self.binding_source(id, config);
-	float source_size    = (float)ui::tpx(13);
+	float source_size    = ui::type_caption();
 	float source_width   = ui::measure_text(font, source, source_size);
-	float pad            = (float)ui::px(10);
+	float pad            = (float)ui::px(ui::SPACE_10);
 	RLColor source_color = key_card_source_color(state, card_fill, source, t);
 	ui::text_draw(
 		font,
@@ -112,17 +112,17 @@ fn void Panel.draw_key_card(
 		font,
 		commands::command_def(id).label,
 		card.x + pad,
-		card.y + (float)ui::px(5),
-		(float)ui::tpx(19),
-		card.width - pad * 2.0f - source_width - (float)ui::px(8),
+		card.y + (float)ui::px(ui::SPACE_8),
+		ui::type_body(),
+		card.width - pad * 2.0f - source_width - (float)ui::px(ui::SPACE_8),
 		primary
 	);
 	ui::text_draw_elided(
 		font,
 		commands::command_description(id),
 		card.x + pad,
-		card.y + (float)ui::px(26),
-		(float)ui::tpx(14),
+		card.y + (float)ui::px(27),
+		ui::type_small(),
 		card.width - pad * 2.0f,
 		secondary
 	);
@@ -132,22 +132,23 @@ fn void Panel.draw_key_card(
 	bool unbound             = !capturing && keymap != null && keymap.shortcut(id).len == 0;
 	ui::ChipStyle chip_style = ui::chip_style();
 	ui::chip_surface(chip, ui::ControlState.NORMAL, chip_style);
-	RLColor chip_text = capturing
+	RLColor chip_text    = capturing
 		? theme::ensure_contrast(t.panel_match, chip_style.bg, 4.5f)
 		: (unbound ? theme::ensure_contrast(t.panel_dim, chip_style.bg, 4.5f) : chip_style.text);
+	float chip_text_size = ui::type_small();
 	ui::text_draw(
 		font,
 		self.key_chip_text(id, keymap),
-		chip.x + (float)ui::px(8),
-		chip.y + (chip.height - (float)ui::tpx(15)) * 0.5f,
-		(float)ui::tpx(15),
+		chip.x + (float)ui::px(ui::SPACE_8),
+		chip.y + (chip.height - chip_text_size) * 0.5f,
+		chip_text_size,
 		chip_text
 	);
 
 	if (self.command_conflict(id))
 	{
 		String marker     = "conflict";
-		float marker_size = (float)ui::tpx(12);
+		float marker_size = ui::type_caption();
 		float marker_w    = ui::measure_text(font, marker, marker_size);
 		ui::text_draw(
 			font,
@@ -225,9 +226,9 @@ fn void Panel.draw_key_grid(&self, RLFont font, keymap::Keymap* keymap, config::
 					ui::text_draw(
 						font,
 						"Reset all keybindings in this scope",
-						r.x + (float)ui::px(10),
-						r.y + (float)ui::px(9),
-						(float)ui::tpx(17),
+						r.x + (float)ui::px(ui::SPACE_10),
+						ui::text_center_y(r, ui::type_body()),
+						ui::type_body(),
 						key_card_text_color(state, fill, t)
 					);
 				}

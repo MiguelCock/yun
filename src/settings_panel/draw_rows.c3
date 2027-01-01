@@ -33,17 +33,17 @@ fn void Panel.draw_setting_row(
 	ui::text_draw(
 		font,
 		spec.label,
-		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-		y + (float)ui::px(5),
-		(float)ui::tpx(19),
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(ui::SPACE_4),
+		y + (float)ui::px(ui::SPACE_8),
+		ui::type_label(),
 		label_color
 	);
 	ui::text_draw(
 		font,
 		spec.description,
-		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-		y + (float)ui::px(25),
-		(float)ui::tpx(14),
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(ui::SPACE_4),
+		y + (float)ui::px(27),
+		ui::type_small(),
 		description_color
 	);
 
@@ -55,7 +55,7 @@ fn void Panel.draw_setting_row(
 		settings::SettingLayer src = config.settings.source(row.setting);
 		if (src == settings::SettingLayer.GLOBAL) source = "global";
 		if (src == settings::SettingLayer.PROJECT) source = "project";
-		float source_size = (float)ui::tpx(15);
+		float source_size = ui::type_caption();
 		float source_w    = ui::measure_text(font, source, source_size);
 		RLColor source_color = settings_row_color(
 			row_state,
@@ -78,7 +78,7 @@ fn void Panel.draw_setting_row(
 		{
 			append_value(&value_text, config.settings.effective(row.setting), spec.kind);
 		}
-		float value_size   = (float)ui::tpx(20);
+		float value_size   = ui::type_label();
 		String value_show  = value_text.str_view();
 		float chevron_slot = is_enum ? (float)ui::px(18) : 0.0f;
 		float value_right  = panel.x + panel.width - (float)ui::px(PADDING) - chevron_slot;
@@ -100,7 +100,7 @@ fn void Panel.draw_setting_row(
 			source_x = value_x - (float)ui::px(44) - source_w - (float)ui::px(8);
 		}
 		if (source_x < panel.x + (float)ui::px(150)) source_x = panel.x + (float)ui::px(150);
-		ui::text_draw(font, source, source_x, y + (float)ui::px(11), source_size, source_color);
+		ui::text_draw(font, source, source_x, y + (float)ui::px(ui::SPACE_10), source_size, source_color);
 		if (is_theme)
 		{
 			String raw = config.settings.get_string(row.setting);
@@ -111,7 +111,7 @@ fn void Panel.draw_setting_row(
 				float sw_size = (float)ui::px(8);
 				float sw_gap  = (float)ui::px(3);
 				float sw_x    = value_x - sw_size * 3.0f - sw_gap * 2.0f - (float)ui::px(8);
-				float sw_y    = y + (float)ui::px(16);
+				float sw_y    = y + (float)ui::px(17);
 				ui::rounded_rect(
 					{ .x = sw_x, .y = sw_y, .width = sw_size, .height = sw_size },
 					(float)ui::px(2),
@@ -134,10 +134,10 @@ fn void Panel.draw_setting_row(
 			selected ? t.selection_text : t.panel_dim,
 			selected ? 4.5f : 3.2f
 		);
-		ui::text_draw(font, value_show, value_x, y + (float)ui::px(6), value_size, value_color);
+		ui::text_draw(font, value_show, value_x, y + (float)ui::px(ui::SPACE_8), value_size, value_color);
 		if (is_enum)
 		{
-			float icon_size = math::min(icons::icon_size(16), (float)ui::px(16));
+			float icon_size = icons::icon_size(ui::ICON_INLINE);
 			icons::draw(
 				icons::IconKind.CHEVRON_DOWN,
 				{
@@ -171,9 +171,9 @@ fn void Panel.draw_command_row(
 	ui::text_draw(
 		font,
 		commands::command_def(id).label,
-		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-		y + (float)ui::px(9),
-		(float)ui::tpx(20),
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(ui::SPACE_4),
+		y + (float)ui::px(ui::SPACE_8),
+		ui::type_label(),
 		label_color
 	);
 
@@ -188,7 +188,7 @@ fn void Panel.draw_command_row(
 		{
 			source = layer == settings::SettingLayer.PROJECT ? "project" : "global";
 		}
-		float source_size = (float)ui::tpx(15);
+		float source_size = ui::type_caption();
 		float source_w    = ui::measure_text(font, source, source_size);
 		RLColor source_color = settings_row_color(
 			row_state,
@@ -198,15 +198,15 @@ fn void Panel.draw_command_row(
 		ui::text_draw(
 			font,
 			source,
-			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(8),
-			y + (float)ui::px(11),
+			panel.x + panel.width - (float)ui::px(210) - source_w - (float)ui::px(ui::SPACE_8),
+			y + (float)ui::px(ui::SPACE_10),
 			source_size,
 			source_color
 		);
 
 		String text = capturing ? "Press a chord..." : keymap.shortcut(id);
 		if (text.len == 0) text = "(unbound)";
-		float value_size = (float)ui::tpx(20);
+		float value_size = ui::type_label();
 		float value_w    = ui::measure_text(font, text, value_size);
 		RLColor color = settings_row_color(
 			row_state,
@@ -218,7 +218,7 @@ fn void Panel.draw_command_row(
 			font,
 			text,
 			panel.x + panel.width - (float)ui::px(PADDING) - value_w,
-			y + (float)ui::px(9),
+			y + (float)ui::px(ui::SPACE_8),
 			value_size,
 			color
 		);

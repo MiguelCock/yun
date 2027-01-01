@@ -63,7 +63,7 @@ fn Rect ai_panel_tab_rect(Rect tabs, Rect tab_new, int index, int count, int fir
 fn Rect ai_panel_chip_rect(Rect chips, RLFont font, ai::AiPanelSession* session, int index)
 {
 	if (!session || index < 0 || index >= (int)session.chips.len()) return { };
-	float size = (float)ai_panel_tpx(11);
+	float size = (float)ai_panel_tpx(ui::TYPE_CAPTION);
 	float pad  = ai_panel_pxf(5.0f);
 	float gap  = ai_panel_pxf(3.0f);
 	float x    = chips.x;
@@ -125,7 +125,7 @@ fn void ai_panel_layout_selector_slots(
 	}
 	if (count <= 0 || left_width <= 0.0f) return;
 	RLFont font      = ui::font();
-	float label_size = (float)ai_panel_tpx(10);
+	float label_size = (float)ai_panel_tpx(ui::TYPE_MICRO);
 	float pad        = ai_panel_pxf(2.0f);
 	float dots_w     = ui::measure_text(font, "...", label_size);
 	if (dots_w <= 0.0f) dots_w = label_size * 1.8f;
@@ -229,7 +229,7 @@ fn Rect ai_panel_context_menu_rect(App* app, ai::AiPanel* panel, AiPanelLayout* 
 	float row_h      = ai_panel_pxf(24.0f);
 	float pad_x      = ai_panel_pxf(10.0f);
 	float pad_y      = ai_panel_pxf(4.0f);
-	float label_size = (float)ai_panel_tpx(11);
+	float label_size = (float)ai_panel_tpx(ui::TYPE_CAPTION);
 	float width      = ai_panel_pxf(140.0f);
 	RLFont font      = ui::font();
 	for (int i = 0; i < spec.count; i++)

@@ -69,12 +69,12 @@ fn void panel_header_draw(RLFont font, Rect header, String title, float text_siz
 	if (header.height <= 0.0f || header.width <= 0.0f) return;
 	panel_header_surface(header, style);
 	RLColor separator = style.separator;
-	float sep_h       = 1.0f;
+	float sep_h       = BORDER_HAIRLINE;
 	rl::draw_rectangle_rec(
 		{ .x = header.x, .y = header.y + header.height - sep_h, .width = header.width, .height = sep_h },
 		separator
 	);
-	float pad = pxf(10.0f);
+	float pad = pxf((float)HEADER_PAD_X);
 	@pool()
 	{
 		String shown = elide_text(font, title, text_size, header.width - pad * 2.0f);
@@ -161,9 +161,12 @@ fn void footer_draw(RLFont font, Rect footer, String hint, float text_size)
 {
 	if (footer.height <= 0.0f || footer.width <= 0.0f) return;
 	RLColor separator = theme::current().separator;
-	rl::draw_rectangle_rec({ .x = footer.x, .y = footer.y, .width = footer.width, .height = 1.0f }, separator);
+	rl::draw_rectangle_rec(
+		{ .x = footer.x, .y = footer.y, .width = footer.width, .height = BORDER_HAIRLINE },
+		separator
+	);
 	if (hint.len == 0) return;
-	float pad = pxf(10.0f);
+	float pad = pxf((float)HEADER_PAD_X);
 	@pool()
 	{
 		String shown = elide_text(font, hint, text_size, footer.width - pad * 2.0f);
@@ -191,7 +194,7 @@ fn Rect section_rect(Rect area, float height)
 
 fn void section_draw(RLFont font, Rect r, String label, int count, float text_size)
 {
-	float pad = pxf(10.0f);
+	float pad = pxf((float)HEADER_PAD_X);
 	@pool()
 	{
 		float count_w      = 0.0f;

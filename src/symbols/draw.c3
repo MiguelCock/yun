@@ -16,15 +16,14 @@ fn void Symbols.draw(&self, RLFont font)
 	self.motion.update(true);
 
 	float s    = ui::scale();
-	float ts   = ui::text_scale();
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion.offset(ui::pxf(8.0f));
 	ui::popover_draw(panel);
 
 	String query                   = self.query_view();
 	ui::TextFieldStyle field_style = ui::text_field_style();
-	field_style.padding_x = 6.0f * s;
-	field_style.padding_y = 7.0f * s;
+	field_style.padding_x = ui::pxf((float)ui::SPACE_6);
+	field_style.padding_y = ui::pxf((float)ui::SPACE_8);
 	ui::TextFieldView view = {
 		.text = query,
 		.placeholder = "Go to symbol...",
@@ -35,7 +34,7 @@ fn void Symbols.draw(&self, RLFont font)
 	float pad     = 10.0f * s;
 	float field_h = 30.0f * s;
 	Rect field    = self.field_rect_for(panel);
-	ui::text_field_draw(font, field, view, 15.0f * ts, ui::ControlState.FOCUSED, field_style);
+	ui::text_field_draw(font, field, view, ui::type_label(), ui::ControlState.FOCUSED, field_style);
 
 	@pool()
 	{
@@ -45,7 +44,7 @@ fn void Symbols.draw(&self, RLFont font)
 			status,
 			panel.x + pad,
 			field.y + field_h + 6.0f * s,
-			13.0f * ts,
+			ui::type_small(),
 			theme::current().panel_dim
 		);
 	};
@@ -76,9 +75,13 @@ fn void Symbols.draw(&self, RLFont font)
 		);
 		RLColor row_fill = ui::list_row_fill(row_state, row_style);
 		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
+		RLColor row_text = ui::list_row_text_color(row_state, row_style);
 
-		float x = panel.x + pad;
-		ui::text_draw(font, symbol.name, x, y + 3.0f * s, 15.0f * ts, theme::current().panel_text);
+		float x         = panel.x + pad;
+		float name_size = ui::type_body();
+		float meta_size = ui::type_caption();
+		float name_y    = ui::text_center_y(row_rect, name_size);
+		ui::text_draw(font, symbol.name, x, name_y, name_size, row_text);
 
 		if (query.len > 0)
 		{
@@ -90,8 +93,8 @@ fn void Symbols.draw(&self, RLFont font)
 				{
 					usz pos = positions[p];
 					if (pos >= symbol.name.len) break;
-					float mx = x + ui::measure_text(font, symbol.name[0:pos], 15.0f * ts);
-					ui::text_draw(font, symbol.name[pos:1], mx, y + 3.0f * s, 15.0f * ts, theme::current().panel_match);
+					float mx = x + ui::measure_text(font, symbol.name[0:pos], name_size);
+					ui::text_draw(font, symbol.name[pos:1], mx, name_y, name_size, theme::current().panel_match);
 				}
 			}
 		}
@@ -99,14 +102,14 @@ fn void Symbols.draw(&self, RLFont font)
 		@pool()
 		{
 			String right  = string::format(tmem, "%s  %s", kind_label(symbol.kind), self.relative(file.path));
-			float right_w = ui::measure_text(font, right, 13.0f * ts);
+			float right_w = ui::measure_text(font, right, meta_size);
 			ui::text_draw(
 				font,
 				right,
 				panel.x + panel.width - pad - right_w,
-				y + 4.0f * s,
-				13.0f * ts,
-				theme::current().panel_dim
+				ui::text_center_y(row_rect, meta_size),
+				meta_size,
+				row_state == ui::ControlState.SELECTED ? row_text : theme::current().panel_dim
 			);
 		};
 	}

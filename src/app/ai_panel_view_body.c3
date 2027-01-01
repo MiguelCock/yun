@@ -13,7 +13,7 @@ fn void ai_panel_draw_body_surface(Rect body)
 	if (body.width <= 0.0f || body.height <= 0.0f) return;
 	Theme* t = theme::current();
 	ui::rounded_rect(body, ui::row_radius(), ai_panel_alpha_color(t.panel_bg_alt));
-	ui::rounded_rect_lines(body, ui::row_radius(), 1.0f, t.separator);
+	ui::rounded_rect_lines(body, ui::row_radius(), ui::BORDER_HAIRLINE, t.separator);
 }
 
 fn void ai_panel_draw_empty_state(
@@ -28,9 +28,9 @@ fn void ai_panel_draw_empty_state(
 	if (area.width <= ai_panel_pxf(12.0f) || area.height <= 0.0f) return;
 	float pad        = ai_panel_pxf(8.0f);
 	float width      = math::max(1.0f, area.width - pad * 2.0f);
-	float title_size = (float)ai_panel_tpx(14);
-	float hint_size  = (float)ai_panel_tpx(11);
-	float line_h     = (float)ai_panel_tpx(14);
+	float title_size = (float)ai_panel_tpx(ui::TYPE_LABEL);
+	float hint_size  = (float)ai_panel_tpx(ui::TYPE_CAPTION);
+	float line_h     = (float)ai_panel_tpx(ui::TYPE_LABEL);
 	float gap        = ai_panel_pxf(4.0f);
 	List{AiLineSpan} spans;
 	spans.init(tmem);
@@ -135,7 +135,7 @@ fn void ai_panel_draw_transcript(App* app, AiPanelLayout* layout, RLFont font, a
 	Rect body               = layout.body;
 	ai::AiPanel* panel      = app.ai_panel;
 	Rect inner              = ai_panel_transcript_inner(layout);
-	float base_size         = (float)ai_panel_tpx(13);
+	float base_size         = (float)ai_panel_tpx(ui::TYPE_BODY);
 	float char_w            = ai_panel_char_width(font, base_size);
 	AiRichBuilder builder;
 	ai_rich_init(&builder, tmem, t, inner.width, base_size, char_w);

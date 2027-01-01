@@ -108,7 +108,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 	ui::PanelStyle style = ui::modal_style();
 	ui::panel_draw(panel, style);
 
-	float text_size = (float)ui::tpx(14);
+	float text_size = (float)ui::tpx(ui::TYPE_LABEL);
 	float char_w    = ui::measure_text_ex(ui::font(), "M", text_size, 0.0f)[0];
 	float line_h    = self.line_height();
 	float header_h  = ui::pxf(38.0f);
@@ -131,17 +131,17 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			ui::font(),
 			title.zstr_tcopy(),
 			{ header.x + ui::pxf(12.0f), header.y + ui::pxf(9.0f) },
-			(float)ui::tpx(16),
+			(float)ui::tpx(ui::TYPE_TITLE),
 			0.0f,
 			style.header_text
 		);
 		String stats  = string::format(tmem, "+%d  -%d", (long)self.diff.additions, (long)self.diff.deletions);
-		float stats_w = ui::measure_text_ex(ui::font(), stats.zstr_tcopy(), (float)ui::tpx(13), 0.0f)[0];
+		float stats_w = ui::measure_text_ex(ui::font(), stats.zstr_tcopy(), (float)ui::tpx(ui::TYPE_BODY), 0.0f)[0];
 		ui::text_draw_ex(
 			ui::font(),
 			stats.zstr_tcopy(),
 			{ header.x + header.width - stats_w - ui::pxf(14.0f), header.y + ui::pxf(12.0f) },
-			(float)ui::tpx(13),
+			(float)ui::tpx(ui::TYPE_BODY),
 			0.0f,
 			t.panel_dim
 		);
@@ -165,7 +165,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			body.x + ui::pxf(16.0f),
 			body.y + ui::pxf(16.0f),
 			self.error,
-			(float)ui::tpx(13),
+			(float)ui::tpx(ui::TYPE_BODY),
 			theme::current().git_conflict
 		);
 	}
@@ -175,7 +175,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			body.x + ui::pxf(16.0f),
 			body.y + ui::pxf(16.0f),
 			"Binary file",
-			(float)ui::tpx(13),
+			(float)ui::tpx(ui::TYPE_BODY),
 			theme::current().panel_dim
 		);
 	}
@@ -185,7 +185,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			body.x + ui::pxf(16.0f),
 			body.y + ui::pxf(16.0f),
 			"No changes",
-			(float)ui::tpx(13),
+			(float)ui::tpx(ui::TYPE_BODY),
 			theme::current().panel_dim
 		);
 	}
@@ -222,7 +222,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					body.x + ui::pxf(10.0f),
 					y + ui::pxf(2.0f),
 					row.header_text,
-					(float)ui::tpx(13),
+					(float)ui::tpx(ui::TYPE_BODY),
 					hunk_selected ? t.selection_text : t.panel_header
 				);
 				if (hunk_selected && !self.untracked && self.rev.len == 0 && self.error.len == 0)
@@ -233,12 +233,17 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					String hint        = self.staged ? "U: unstage hunk" : "S: stage hunk";
 					@pool()
 					{
-						float width = ui::measure_text_ex(ui::font(), hint.zstr_tcopy(), (float)ui::tpx(11), 0.0f)[0];
+						float width = ui::measure_text_ex(
+							ui::font(),
+							hint.zstr_tcopy(),
+							(float)ui::tpx(ui::TYPE_CAPTION),
+							0.0f
+						)[0];
 						ui::text_draw_ex(
 							ui::font(),
 							hint.zstr_tcopy(),
 							{ body.x + body.width - width - ui::pxf(10.0f), y + ui::pxf(3.0f) },
-							(float)ui::tpx(11),
+							(float)ui::tpx(ui::TYPE_CAPTION),
 							0.0f,
 							hint_color
 						);
@@ -267,7 +272,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					gutter,
 					y + ui::pxf(1.0f),
 					row.left_no,
-					(float)ui::tpx(13),
+					(float)ui::tpx(ui::TYPE_BODY),
 					theme::current().panel_dim
 				);
 				if (row.left_kind == DiffLineKind.ADD)
@@ -301,7 +306,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					gutter,
 					y + ui::pxf(1.0f),
 					row.left_no,
-					(float)ui::tpx(13),
+					(float)ui::tpx(ui::TYPE_BODY),
 					theme::current().panel_dim
 				);
 			}
@@ -312,7 +317,7 @@ fn void DiffView.draw(&self, Canvas* canvas)
 					gutter,
 					y + ui::pxf(1.0f),
 					row.right_no,
-					(float)ui::tpx(13),
+					(float)ui::tpx(ui::TYPE_BODY),
 					theme::current().panel_dim
 				);
 			}
@@ -445,19 +450,19 @@ fn void DiffView.draw(&self, Canvas* canvas)
 			ui::font(),
 			hint.zstr_tcopy(),
 			{ footer.x + ui::pxf(12.0f), footer.y + ui::pxf(12.0f) },
-			(float)ui::tpx(13),
+			(float)ui::tpx(ui::TYPE_BODY),
 			0.0f,
 			t.panel_dim
 		);
 		if (self.diff.truncated)
 		{
 			String truncated = "truncated";
-			float w          = ui::measure_text_ex(ui::font(), truncated.zstr_tcopy(), (float)ui::tpx(13), 0.0f)[0];
+			float w          = ui::measure_text(ui::font(), truncated, (float)ui::tpx(ui::TYPE_BODY));
 			ui::text_draw_ex(
 				ui::font(),
 				truncated.zstr_tcopy(),
 				{ footer.x + footer.width - w - ui::pxf(12.0f), footer.y + ui::pxf(12.0f) },
-				(float)ui::tpx(13),
+				(float)ui::tpx(ui::TYPE_BODY),
 				0.0f,
 				t.panel_disabled
 			);

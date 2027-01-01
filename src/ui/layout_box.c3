@@ -44,6 +44,27 @@ fn Rect rect_inset_sides(Rect r, float left, float top, float right, float botto
 	return rect_content(r, insets_sides(left, top, right, bottom));
 }
 
+fn Insets panel_insets()
+{
+	return insets_all(pxf((float)PANEL_PAD));
+}
+
+fn Insets control_insets()
+{
+	return insets_xy(pxf((float)CONTROL_PAD_X), pxf((float)CONTROL_PAD_Y));
+}
+
+fn Insets row_insets()
+{
+	return insets_xy(pxf((float)ROW_PAD_X), 0.0f);
+}
+
+fn float text_center_y(Rect r, float text_size)
+{
+	float offset = (r.height - text_size) * 0.5f;
+	return r.y + (offset > 0.0f ? offset : 0.0f);
+}
+
 fn float scroll_clamp(float scroll, float content, float view)
 {
 	if (view <= 0.0f) return 0.0f;

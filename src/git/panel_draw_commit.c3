@@ -14,7 +14,7 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 	if (field_style.border_enabled)
 	{
 		RLColor border = self.commit_focus ? field_style.focus_border : field_style.border;
-		ui::rounded_rect_lines(message, field_style.radius, 1.0f, border);
+		ui::rounded_rect_lines(message, field_style.radius, ui::BORDER_HAIRLINE, border);
 	}
 	else if (self.commit_focus)
 	{
@@ -50,7 +50,7 @@ fn void Panel.draw_commit(&self, State* git, Canvas* canvas, float text_size)
 			if (line >= self.commit_scroll && line < self.commit_scroll + 3)
 			{
 				float base_y  = message.y + ui::pxf(5.0f);
-				float line_y  = (float)(line - self.commit_scroll) * (float)ui::tpx(15);
+				float line_y  = (float)(line - self.commit_scroll) * ui::type_label();
 				int y         = (int)(base_y + line_y);
 				String text   = (String)self.message[line_start:i - line_start];
 				int sel_start = 0;

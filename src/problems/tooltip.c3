@@ -9,7 +9,7 @@ import yun::ui;
 
 fn float text_width(RLFont font, String text)
 {
-	return ui::measure_text(font, text, 14.0f * ui::text_scale());
+	return ui::measure_text(font, text, ui::type_label());
 }
 
 fn void wrap_text(Allocator allocator, RLFont font, float max_width, String text, List{String}* out)
@@ -106,7 +106,7 @@ fn void draw_tooltip(String message, RLVector2 screen_pos, RLFont font)
 				lines[(sz)i],
 				panel.x + 8.0f * s,
 				panel.y + 6.0f * s + (float)i * line_h,
-				14.0f * ts,
+				ui::type_label(),
 				theme::current().tooltip_text
 			);
 		}

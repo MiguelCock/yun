@@ -257,7 +257,7 @@ fn void DiffView.update(&self, State* git, Canvas* canvas, double now)
 		if (consumed && !ui::interaction_pointer_consumed()) ui::interaction_consume_pointer();
 	}
 	if (self.h_scroll < 0.0f) self.h_scroll = 0.0f;
-	float char_w     = ui::measure_text_ex(ui::font(), "M", (float)ui::tpx(14), 0.0f)[0];
+	float char_w     = ui::measure_text_ex(ui::font(), "M", (float)ui::tpx(ui::TYPE_LABEL), 0.0f)[0];
 	float max_scroll = (float)self.max_columns * char_w;
 	if (self.h_scroll > max_scroll) self.h_scroll = max_scroll;
 	self.ensure_visible(canvas);

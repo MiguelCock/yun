@@ -6,6 +6,23 @@ import yun::skin;
 import yun::style;
 import yun::theme;
 
+enum PanelElevation : int
+{
+	LOW,
+	MEDIUM,
+	HIGH,
+}
+
+struct PanelElevationStyle
+{
+	float dx;
+	float dy;
+	float spread;
+	int min_alpha;
+}
+
+const int ELEVATION_MIN_ALPHA = 50;
+
 struct PanelStyle
 {
 	RLColor fill;
@@ -16,8 +33,37 @@ struct PanelStyle
 	RLColor shadow;
 	float radius;
 	skin::SurfaceId surface;
+	PanelElevation elevation;
 	bool shadow_enabled;
 	bool docked_bottom;
+}
+
+fn PanelElevationStyle panel_elevation_style(PanelElevation level)
+{
+	switch (level)
+	{
+		case PanelElevation.LOW:
+			return {
+				.dx = pxf(1.0f),
+				.dy = pxf(1.5f),
+				.spread = pxf(2.0f),
+				.min_alpha = ELEVATION_MIN_ALPHA,
+			};
+		case PanelElevation.MEDIUM:
+			return {
+				.dx = pxf(1.5f),
+				.dy = pxf(2.5f),
+				.spread = pxf(3.0f),
+				.min_alpha = ELEVATION_MIN_ALPHA,
+			};
+		case PanelElevation.HIGH:
+			return {
+				.dx = pxf(2.0f),
+				.dy = pxf(4.0f),
+				.spread = pxf(4.0f),
+				.min_alpha = ELEVATION_MIN_ALPHA,
+			};
+	}
 }
 
 fn PanelStyle panel_style()
@@ -33,6 +79,7 @@ fn PanelStyle panel_style()
 		.shadow = t.shadow,
 		.radius = style_panel_radius(),
 		.surface = skin::SurfaceId.PANEL,
+		.elevation = PanelElevation.LOW,
 		.shadow_enabled = false,
 		.docked_bottom = false,
 	};
@@ -54,6 +101,7 @@ fn PanelStyle panel_style_for(skin::SurfaceId surface)
 fn PanelStyle modal_style()
 {
 	PanelStyle style = panel_style();
+	style.elevation = PanelElevation.MEDIUM;
 	style.shadow_enabled = true;
 	return style;
 }
@@ -71,25 +119,14 @@ fn PanelStyle tooltip_style()
 	return style;
 }
 
-fn void panel_shadow_styled(Rect r, float radius, RLColor shadow)
+fn void panel_shadow_styled(Rect r, float radius, RLColor shadow, PanelElevation level = PanelElevation.LOW)
 {
-	int base_alpha = (int)shadow.a & 0xFF;
-	for (int i = 3; i >= 1; i--)
-	{
-		float offset  = pxf((float)i);
-		RLColor color = shadow;
-		color[3] = (char)(base_alpha * i / 3);
-		rounded_rect(
-			{
-				.x = r.x - offset,
-				.y = r.y - offset,
-				.width = r.width + offset * 2.0f,
-				.height = r.height + offset * 2.0f,
-			},
-			radius,
-			color
-		);
-	}
+	PanelElevationStyle elevation = panel_elevation_style(level);
+	int alpha                     = (int)shadow[3] & 0xFF;
+	if (alpha < elevation.min_alpha) alpha = elevation.min_alpha;
+	if (alpha > 255) alpha = 255;
+	shadow[3] = (char)alpha;
+	style::soft_shadow(r, radius, radius, elevation.dx, elevation.dy, elevation.spread, shadow);
 }
 
 fn void docked_arc_border(
@@ -186,11 +223,7 @@ fn void panel_sidebar_surface(Rect sidebar, Rect panel, PanelStyle style)
 fn void panel_shadow_draw(Rect r, PanelStyle style)
 {
 	if (!style.shadow_enabled) return;
-	RLColor shadow = style.shadow;
-	int alpha      = ((int)shadow[3] & 0xFF);
-	if (alpha < 50) alpha = 50;
-	shadow[3] = (char)alpha;
-	panel_shadow_styled(r, style.radius, shadow);
+	panel_shadow_styled(r, style.radius, style.shadow, style.elevation);
 }
 
 fn void panel_border_draw(Rect r, PanelStyle style)

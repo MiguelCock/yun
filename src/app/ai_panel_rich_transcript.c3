@@ -74,7 +74,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 	RLColor label_fg = t.panel_dim;
 	String label     = "";
 	bool has_label   = true;
-	float base_size  = (float)ai_panel_tpx(13);
+	float base_size  = (float)ai_panel_tpx(ui::TYPE_BODY);
 	if (entry.kind == ai::AiPanelEntryKind.USER)
 	{
 		label = "You";
@@ -134,7 +134,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 		AiRichStyle summary_style = ai_rich_make_style(
 			t,
 			label_fg,
-			(float)ai_panel_tpx(11),
+			(float)ai_panel_tpx(ui::TYPE_CAPTION),
 			false,
 			false,
 			null,
@@ -155,7 +155,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 		AiRichStyle label_style = ai_rich_make_style(
 			t,
 			label_fg,
-			(float)ai_panel_tpx(11),
+			(float)ai_panel_tpx(ui::TYPE_CAPTION),
 			false,
 			false,
 			null,
@@ -172,7 +172,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 			AiRichStyle small = ai_rich_make_style(
 				t,
 				t.panel_dim,
-				(float)ai_panel_tpx(11),
+				(float)ai_panel_tpx(ui::TYPE_CAPTION),
 				false,
 				false,
 				null,
@@ -187,7 +187,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 			AiRichStyle cmd = ai_rich_make_style(
 				t,
 				t.panel_dim,
-				(float)ai_panel_tpx(12),
+				(float)ai_panel_tpx(ui::TYPE_SMALL),
 				false,
 				false,
 				null,
@@ -207,7 +207,7 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 		AiRichStyle small = ai_rich_make_style(
 			t,
 			t.panel_dim,
-			(float)ai_panel_tpx(11),
+			(float)ai_panel_tpx(ui::TYPE_CAPTION),
 			false,
 			false,
 			null,
@@ -237,8 +237,17 @@ fn void ai_rich_build_entry(AiRichBuilder* b, ai::AiPanelEntry* entry)
 				line_bg = theme::mix(code_bg, t.diag_error, 0.16f);
 				fg = t.diag_error;
 			}
-			String text       = string::format(tmem, "%s%s", prefix, dl.text);
-			AiRichStyle style = ai_rich_make_style(t, fg, (float)ai_panel_tpx(12), false, false, null, true, line_bg);
+			String text = string::format(tmem, "%s%s", prefix, dl.text);
+			AiRichStyle style = ai_rich_make_style(
+				t,
+				fg,
+				(float)ai_panel_tpx(ui::TYPE_SMALL),
+				false,
+				false,
+				null,
+				true,
+				line_bg
+			);
 			AiRichFlow flow = {
 				.first_x = ai_panel_pxf(6.0f),
 				.next_x = ai_panel_pxf(6.0f),
@@ -274,7 +283,7 @@ fn void ai_panel_build_rich_transcript(AiRichBuilder* b, App* app, ai::AiPanelSe
 		AiRichStyle style = ai_rich_make_style(
 			b.t,
 			b.t.panel_dim,
-			(float)ai_panel_tpx(11),
+			(float)ai_panel_tpx(ui::TYPE_CAPTION),
 			false,
 			false,
 			null,

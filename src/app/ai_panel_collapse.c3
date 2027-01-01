@@ -20,7 +20,7 @@ fn bool ai_panel_toggle_entry_at(App* app, AiPanelLayout* layout, RLFont font, R
 		ai_panel_pxf(4.0f)
 	);
 	if (!ui::pointer_in(inner, mouse)) return false;
-	float base_size = (float)ai_panel_tpx(13);
+	float base_size = (float)ai_panel_tpx(ui::TYPE_BODY);
 	float char_w    = ai_panel_char_width(font, base_size);
 	AiRichBuilder builder;
 	ai_rich_init(&builder, tmem, theme::current(), inner.width, base_size, char_w);

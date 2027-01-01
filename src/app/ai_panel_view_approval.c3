@@ -25,8 +25,8 @@ fn void ai_panel_draw_permission(App* app, AiPanelLayout* layout, RLFont font)
 	ui::panel_draw(card, style);
 	float pad           = ai_panel_pxf(7.0f);
 	float y             = card.y + ai_panel_pxf(5.0f);
-	float size          = (float)ai_panel_tpx(12);
-	float small         = (float)ai_panel_tpx(11);
+	float size          = (float)ai_panel_tpx(ui::TYPE_SMALL);
+	float small         = (float)ai_panel_tpx(ui::TYPE_CAPTION);
 	RLColor title_color = theme::ensure_contrast(t.diag_warning, card.y > 0.0f ? t.panel_bg_alt : t.panel_bg, 4.5f);
 	String raw_title    = request.title.len > 0
 		? request.title
@@ -156,8 +156,8 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 	}
 	if (panel.selected_file < 0 || panel.selected_file >= (int)proposal.files.len()) panel.selected_file = 0;
 	float pad        = ai_panel_pxf(5.0f);
-	float title_size = (float)ai_panel_tpx(12);
-	float small      = (float)ai_panel_tpx(11);
+	float title_size = (float)ai_panel_tpx(ui::TYPE_SMALL);
+	float small      = (float)ai_panel_tpx(ui::TYPE_CAPTION);
 	String raw_title = proposal.title.len > 0 ? proposal.title : "Proposed changes";
 	String title     = ai_panel_sanitize_line(tmem, raw_title);
 	String status    = "PENDING";
@@ -215,8 +215,8 @@ fn void ai_panel_draw_diff(App* app, AiPanelLayout* layout, RLFont font)
 	);
 	List{AiDisplayLine} lines;
 	lines.init(tmem);
-	ai_panel_append_diff_lines(app, file, font, (float)ai_panel_tpx(12), lines_rect.width, &lines);
-	float line_h     = (float)ai_panel_tpx(14);
+	ai_panel_append_diff_lines(app, file, font, (float)ai_panel_tpx(ui::TYPE_SMALL), lines_rect.width, &lines);
+	float line_h     = (float)ai_panel_tpx(ui::TYPE_LABEL);
 	float total_h    = (float)lines.len() * line_h;
 	float max_scroll = math::max(0.0f, total_h - lines_rect.height);
 	if (panel.transcript_scroll < 0.0f) panel.transcript_scroll = 0.0f;

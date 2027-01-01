@@ -88,7 +88,7 @@ fn void Menu.draw(&self)
 		ui::ControlState state = ui::menu_item_state(i == self.selected, false, false, self.enabled[(sz)i]);
 		Vec2 label_pos = {
 			panel.x + (float)ui::px(MENU_PADDING_X),
-			row.y + (float)ui::px(4),
+			ui::text_center_y(row, ui::type_label()),
 		};
 		float label_max_width = row.x + row.width - label_pos[0];
 		ui::menu_item_draw(
@@ -97,7 +97,7 @@ fn void Menu.draw(&self)
 			label_pos,
 			label_max_width,
 			self.items[(sz)i],
-			(float)ui::tpx(16),
+			ui::type_label(),
 			state,
 			item_style
 		);
@@ -112,7 +112,7 @@ fn void Menu.draw(&self)
 				.x = panel.x + ui::pxf((float)MENU_PADDING_X),
 				.y = sep_y,
 				.width = math::max(0.0f, panel.width - ui::pxf((float)MENU_PADDING_X) * 2.0f),
-				.height = ui::pxf(1.0f),
+				.height = ui::pxf(ui::BORDER_HAIRLINE),
 			},
 			theme::with_alpha(t.panel_text, 55)
 		);

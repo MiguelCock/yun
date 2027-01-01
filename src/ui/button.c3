@@ -55,7 +55,7 @@ fn ButtonStyle button_style()
 		.border = t.control_border,
 		.border_enabled = geometry.control_border,
 		.radius = row_radius(),
-		.padding_x = pxf(8.0f),
+		.padding_x = pxf((float)CONTROL_PAD_X),
 	};
 }
 
@@ -98,11 +98,11 @@ fn void button_surface(Rect r, ControlState state, ButtonStyle style, bool focus
 	if (fill[3] != 0) rounded_rect(r, style.radius, fill);
 	if (state == ControlState.ERROR)
 	{
-		rounded_rect_lines(r, style.radius, 1.0f, style.error_text);
+		rounded_rect_lines(r, style.radius, BORDER_HAIRLINE, style.error_text);
 	}
 	else if (style.border_enabled)
 	{
-		rounded_rect_lines(r, style.radius, 1.0f, style.border);
+		rounded_rect_lines(r, style.radius, BORDER_HAIRLINE, style.border);
 	}
 	if (control_focus_visible(state, focused)) focus_ring(r);
 }
@@ -169,7 +169,7 @@ fn void icon_button_surface(
 			rounded_rect(r, paint.radius, paint.fill);
 		}
 	}
-	if (paint.draw_error_border) rounded_rect_lines(r, paint.radius, 1.0f, paint.error_color);
+	if (paint.draw_error_border) rounded_rect_lines(r, paint.radius, BORDER_HAIRLINE, paint.error_color);
 	if (paint.draw_focus_ring)
 	{
 		if (paint.circular)

@@ -12,7 +12,7 @@ fn bool horizontal_position(TopBarPosition position)
 
 fn float status_text_size(TopBarPosition position)
 {
-	return (float)ui::tpx(horizontal_position(position) ? 16 : 14);
+	return horizontal_position(position) ? ui::type_title() : ui::type_label();
 }
 
 fn float thickness_for(TopBarPosition position)
@@ -184,7 +184,7 @@ fn VerticalGeometry vertical_geometry_for(Rect bar)
 	usz count = commands::bar_command_count();
 	if (count > MAX_BAR_SLOTS) count = MAX_BAR_SLOTS;
 	float n                  = (float)count;
-	float text_size          = (float)ui::tpx(14);
+	float text_size          = ui::type_label();
 	float pad_y_desired      = ui::pxf(PADDING_Y);
 	float pad_y_min          = ui::pxf(VERTICAL_MIN_PAD_Y);
 	float button_h_desired   = ui::pxf(BUTTON_HEIGHT);

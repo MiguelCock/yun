@@ -88,7 +88,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 		ui::font(),
 		self.branch_create ? "New branch" : "Switch branch",
 		{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(10.0f) },
-		(float)ui::tpx(15),
+		ui::type_title(),
 		0.0f,
 		theme::current().panel_text
 	);
@@ -98,7 +98,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			ui::font(),
 			self.branch_warning.zstr_tcopy(),
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(30.0f) },
-			(float)ui::tpx(11),
+			ui::type_caption(),
 			0.0f,
 			theme::current().git_conflict
 		);
@@ -114,7 +114,7 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 				ui::font(),
 				hint.zstr_tcopy(),
 				{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(34.0f) },
-				(float)ui::tpx(12),
+				ui::type_small(),
 				0.0f,
 				theme::current().panel_dim
 			);
@@ -138,9 +138,9 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			create,
 			"Create",
 			self.branch_input_len > 0 && !git.busy_or_refreshing(),
-			(float)ui::tpx(12)
+			ui::type_small()
 		);
-		draw_button(git_branch_cancel_widget(), cancel, "Cancel", true, (float)ui::tpx(12));
+		draw_button(git_branch_cancel_widget(), cancel, "Cancel", true, ui::type_small());
 		return;
 	}
 
@@ -189,20 +189,20 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 			branch.current ? "*" : " ",
 			leading.leading.x,
 			leading.leading.y,
-			(float)ui::tpx(13),
+			ui::type_body(),
 			row_style.meta
 		);
-		ui::text_draw(ui::font(), branch.name, leading.label.x, leading.label.y, (float)ui::tpx(13), name_color);
+		ui::text_draw(ui::font(), branch.name, leading.label.x, leading.label.y, ui::type_body(), name_color);
 		if (branch.upstream.len > 0)
 		{
 			@pool()
 			{
-				float width = ui::measure_text(ui::font(), branch.upstream, (float)ui::tpx(11));
+				float width = ui::measure_text(ui::font(), branch.upstream, ui::type_caption());
 				ui::text_draw_ex(
 					ui::font(),
 					branch.upstream.zstr_tcopy(),
 					{ row.x + row.width - width - ui::pxf(10.0f), row.y + ui::pxf(4.0f) },
-					(float)ui::tpx(11),
+					ui::type_caption(),
 					0.0f,
 					row_style.meta
 				);
@@ -216,6 +216,6 @@ fn void Panel.draw_branch_picker(&self, State* git, Canvas* canvas, float text_s
 	bool can_switch    = self.branch_selected >= 0 && self.branch_selected < (int)git.branches.len()
 		&& !git.branches[self.branch_selected].current
 		&& !git.busy;
-	draw_button(git_branch_switch_widget(), switch_button, "Switch", can_switch, (float)ui::tpx(12));
-	draw_button(git_branch_new_widget(), new_button, "New", !git.busy_or_refreshing(), (float)ui::tpx(12));
+	draw_button(git_branch_switch_widget(), switch_button, "Switch", can_switch, ui::type_small());
+	draw_button(git_branch_new_widget(), new_button, "New", !git.busy_or_refreshing(), ui::type_small());
 }

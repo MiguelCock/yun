@@ -32,14 +32,18 @@ fn void test_icon_optical_size_and_stroke()
 	defer test_support::reset_ui();
 	ui::set_ui_scale(0.85f);
 	ui::set_dpi(1.0f, 1.0f);
-	float px = icon_size(16);
+	float px = icon_size(ui::ICON_BODY);
 	assert(px >= 15.0f);
-	assert(icon_size(18) >= 15.0f);
-	assert(icon_size(20) > px);
+	assert(icon_size(ui::ICON_ACTION) >= 15.0f);
+	assert(icon_size(ui::ICON_ACTION) > px);
+	assert(icon_size(ui::ICON_INLINE) > 0.0f && icon_size(ui::ICON_INLINE) < px);
+	assert(icon_size(ui::ICON_CHEVRON) < icon_size(ui::ICON_INLINE));
 	assert(icon_stroke(14.0f) >= 1.5f);
 	assert(icon_stroke(20.0f) > icon_stroke(14.0f));
 	ui::set_ui_scale(1.0f);
-	assert(icon_size(16) == 16.0f);
+	assert(icon_size(ui::ICON_BODY) == 16.0f);
+	assert(icon_size(ui::ICON_ACTION) == 18.0f);
+	assert(icon_size(ui::ICON_INLINE) == 14.0f);
 	assert(icon_stroke(16.0f) >= 1.5f);
 }
 

@@ -473,4 +473,25 @@ fn void visual_suite_component_states_draw(RLFont font)
 		.height = math::min(98.0f, panel.y + panel.height - 12.0f - right_y),
 	};
 	component_showcase_scroll_clip(font, scroll_area);
+
+	float type_y = panel.y + panel.height - 92.0f;
+	component_showcase_label(font, left_x, type_y, "Typography scale: micro 10 to heading 18");
+	type_y += 24.0f;
+	String[7] samples = { "Micro", "Caption", "Small", "Body", "Label", "Title", "Heading" };
+	float[7] sizes = {
+		ui::type_micro(),
+		ui::type_caption(),
+		ui::type_small(),
+		ui::type_body(),
+		ui::type_label(),
+		ui::type_title(),
+		ui::type_heading(),
+	};
+	float sample_x = left_x;
+	for (int i = 0; i < 7; i++)
+	{
+		float sample_y = ui::text_center_y({ .y = type_y, .height = ui::type_heading() }, sizes[i]);
+		ui::text_draw(font, samples[i], sample_x, sample_y, sizes[i], t.panel_text);
+		sample_x += ui::measure_text(font, samples[i], sizes[i]) + ui::pxf((float)ui::SPACE_8);
+	}
 }

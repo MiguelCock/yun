@@ -52,7 +52,7 @@ fn ChipStyle chip_style()
 		.border = t.control_border,
 		.border_enabled = geometry.chip_border,
 		.radius = row_radius(),
-		.padding_x = pxf(8.0f),
+		.padding_x = pxf((float)CONTROL_PAD_X),
 	};
 }
 
@@ -99,11 +99,11 @@ fn void chip_surface(Rect r, ControlState state, ChipStyle style, bool focused =
 	if (fill[3] != 0) rounded_rect(r, style.radius, fill);
 	if (state == ControlState.ERROR)
 	{
-		rounded_rect_lines(r, style.radius, 1.0f, style.error_text);
+		rounded_rect_lines(r, style.radius, BORDER_HAIRLINE, style.error_text);
 	}
 	else if (style.border_enabled)
 	{
-		rounded_rect_lines(r, style.radius, 1.0f, style.border);
+		rounded_rect_lines(r, style.radius, BORDER_HAIRLINE, style.border);
 	}
 	if (control_focus_visible(state, focused)) focus_ring(r);
 }
