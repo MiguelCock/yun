@@ -29,7 +29,7 @@ fn void draw_conflict_pane(
 		ui::font(),
 		label.zstr_tcopy(),
 		{ rect.x + ui::pxf(10.0f), rect.y + ui::pxf(8.0f) },
-		(float)ui::tpx(12),
+		(float)ui::tpx(ui::TYPE_SMALL),
 		0.0f,
 		t.panel_header
 	);
@@ -139,7 +139,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			ui::font(),
 			title.zstr_tcopy(),
 			{ header.x + ui::pxf(14.0f), header.y + ui::pxf(11.0f) },
-			(float)ui::tpx(15),
+			(float)ui::tpx(ui::TYPE_TITLE),
 			0.0f,
 			style.header_text
 		);
@@ -155,7 +155,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			ui::font(),
 			self.error.zstr_tcopy(),
 			{ panel.x + ui::pxf(16.0f), header.y + header.height + ui::pxf(12.0f) },
-			(float)ui::tpx(13),
+			(float)ui::tpx(ui::TYPE_BODY),
 			0.0f,
 			t.git_conflict
 		);
@@ -166,7 +166,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			ui::font(),
 			"Esc: close",
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
-			(float)ui::tpx(12),
+			(float)ui::tpx(ui::TYPE_SMALL),
 			0.0f,
 			t.panel_dim
 		);
@@ -189,7 +189,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		block.ours,
 		choice == ConflictChoice.CURRENT || choice == ConflictChoice.BOTH,
 		t.git_added,
-		(float)ui::tpx(12),
+		(float)ui::tpx(ui::TYPE_SMALL),
 		self.path_rel,
 		block.ours_line
 	);
@@ -199,7 +199,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		block.base,
 		false,
 		t.separator,
-		(float)ui::tpx(12),
+		(float)ui::tpx(ui::TYPE_SMALL),
 		self.path_rel,
 		block.ours_line
 	);
@@ -209,7 +209,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 		block.theirs,
 		choice == ConflictChoice.INCOMING || choice == ConflictChoice.BOTH,
 		t.git_deleted,
-		(float)ui::tpx(12),
+		(float)ui::tpx(ui::TYPE_SMALL),
 		self.path_rel,
 		block.theirs_line
 	);
@@ -217,9 +217,15 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 	Rect current_button  = git_conflict_button_rect(panel, 0);
 	Rect incoming_button = git_conflict_button_rect(panel, 1);
 	Rect both_button     = git_conflict_button_rect(panel, 2);
-	draw_button(git_conflict_button_widget(0), current_button, "Use Current (1)", true, (float)ui::tpx(12));
-	draw_button(git_conflict_button_widget(1), incoming_button, "Use Incoming (2)", true, (float)ui::tpx(12));
-	draw_button(git_conflict_button_widget(2), both_button, "Use Both (3)", true, (float)ui::tpx(12));
+	draw_button(git_conflict_button_widget(0), current_button, "Use Current (1)", true, (float)ui::tpx(ui::TYPE_SMALL));
+	draw_button(
+		git_conflict_button_widget(1),
+		incoming_button,
+		"Use Incoming (2)",
+		true,
+		(float)ui::tpx(ui::TYPE_SMALL)
+	);
+	draw_button(git_conflict_button_widget(2), both_button, "Use Both (3)", true, (float)ui::tpx(ui::TYPE_SMALL));
 
 	@pool()
 	{
@@ -228,7 +234,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			ui::font(),
 			hint.zstr_tcopy(),
 			{ panel.x + ui::pxf(16.0f), panel.y + panel.height - ui::pxf(28.0f) },
-			(float)ui::tpx(12),
+			(float)ui::tpx(ui::TYPE_SMALL),
 			0.0f,
 			t.panel_dim
 		);
@@ -243,7 +249,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			ui::font(),
 			"Abort the merge?",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(18.0f) },
-			(float)ui::tpx(15),
+			(float)ui::tpx(ui::TYPE_TITLE),
 			0.0f,
 			t.panel_text
 		);
@@ -251,7 +257,7 @@ fn void ConflictView.draw(&self, Canvas* canvas)
 			ui::font(),
 			"Y: abort merge    Esc: cancel",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(48.0f) },
-			(float)ui::tpx(12),
+			(float)ui::tpx(ui::TYPE_SMALL),
 			0.0f,
 			t.panel_dim
 		);

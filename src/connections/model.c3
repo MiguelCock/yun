@@ -9,6 +9,7 @@ import yun::connection_details;
 import yun::highlight;
 import yun::imports;
 import yun::language;
+import yun::theme;
 import yun::ui;
 
 const float PANEL_WIDTH   = 680.0f;
@@ -294,4 +295,41 @@ fn void Connections.refresh_pending(&self)
 	self.last_index_revision = -1;
 	self.last_symbols_revision = -1;
 	self.last_symbols_scanning = false;
+}
+fn bool connections_row_focus_border_visible(bool focused, ConnectionFocusLevel level)
+{
+	return focused && level == ConnectionFocusLevel.MODULES;
+}
+
+fn bool connections_detail_focus_border_visible(bool focused, ConnectionFocusLevel level)
+{
+	return focused && level == ConnectionFocusLevel.DETAIL;
+}
+
+fn float connections_focus_border_width(bool active)
+{
+	return active ? ui::BORDER_STRONG : ui::BORDER_HAIRLINE;
+}
+
+fn RLColor connections_title_color(bool incoming, RLColor backdrop, Theme* t)
+{
+	RLColor base = incoming
+		? theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f)
+		: theme::ensure_contrast(t.import_solid, t.panel_bg, 3.0f);
+	return theme::ensure_contrast(base, backdrop, 4.5f);
+}
+
+fn RLColor connections_meta_color(RLColor backdrop, Theme* t, float min_ratio)
+{
+	return theme::ensure_contrast(t.panel_dim, backdrop, min_ratio);
+}
+
+fn RLColor connections_selection_border(RLColor backdrop, Theme* t)
+{
+	return theme::ensure_contrast(t.focus_ring, backdrop, 3.0f);
+}
+
+fn RLColor connections_base_text_color(RLColor backdrop, Theme* t)
+{
+	return theme::ensure_contrast(t.panel_text, backdrop, 4.5f);
 }

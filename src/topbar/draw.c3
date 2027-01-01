@@ -172,7 +172,7 @@ fn void draw_text_centered(RLFont font, String text, Rect r, float text_size, RL
 
 fn Rect topbar_icon_box(Rect button, TopBarPosition position)
 {
-	Rect box = icons::icon_box(button, 18);
+	Rect box = icons::icon_box(button, ui::ICON_ACTION);
 	if (horizontal_position(position) && button.width > ui::pxf(ICON_BUTTON_WIDTH) + 0.001f)
 	{
 		float center_x = button.x + ui::pxf(ICON_BUTTON_WIDTH) * 0.5f;
@@ -381,10 +381,10 @@ fn void TopBar.draw(&self, TopBarFrame frame, bool focused, bool ai_panel_visibl
 		icons::draw(icon_for_command(def.id), icon_box, color);
 		if (!def.icon_only && horizontal_position(g_position) && expand > 0.02f)
 		{
-			float button_text_size = (float)ui::tpx(15);
-			float gap              = (float)ui::px(6);
+			float button_text_size = ui::type_label();
+			float gap              = (float)ui::px(ui::SPACE_6);
 			float label_x          = icon_box.x + icon_box.width + gap;
-			float max_w            = r.x + r.width - (float)ui::px(8) - label_x;
+			float max_w            = r.x + r.width - (float)ui::px(ui::SPACE_8) - label_x;
 			if (max_w > 0.0f)
 			{
 				String shown  = ui::elide_text(frame.font, label, button_text_size, max_w);

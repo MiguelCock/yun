@@ -55,10 +55,10 @@ fn NoticeLayout notice_layout(RLFont font, config::Config* config)
 	layout.title = notice_title(config.update_available_version);
 	layout.link_label = "Release notes";
 	layout.dismiss_label = "Dismiss";
-	layout.title_size = (float)ui::tpx(14);
-	layout.button_size = (float)ui::tpx(13);
-	layout.padding = ui::pxf(12.0f);
-	layout.gap = ui::pxf(8.0f);
+	layout.title_size = ui::type_label();
+	layout.button_size = ui::type_body();
+	layout.padding = ui::pxf((float)ui::SPACE_12);
+	layout.gap = ui::pxf((float)ui::SPACE_8);
 	float title_w   = ui::measure_text(font, layout.title, layout.title_size);
 	float link_w    = ui::measure_text(font, layout.link_label, layout.button_size) + ui::pxf(16.0f);
 	float dismiss_w = ui::measure_text(font, layout.dismiss_label, layout.button_size) + ui::pxf(16.0f);

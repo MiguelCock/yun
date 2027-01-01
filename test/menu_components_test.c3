@@ -1,5 +1,6 @@
 module yun::menu @test;
 
+import raylib6::rl;
 import std::math::geometry;
 import std::math::vector;
 import yun::test_support;
@@ -75,6 +76,46 @@ fn void test_menu_shared_item_geometry_hit_inset_and_colors_are_pinned()
 		assert(ui::menu_item_state(false, false, false, false) == ui::ControlState.DISABLED);
 		assert(ui::menu_item_state(false, false, false, true, true) == ui::ControlState.FOCUSED);
 		assert(ui::menu_item_state(true, false, false, true, true) == ui::ControlState.SELECTED);
+		m.close();
+	};
+}
+fn void test_menu_width_uses_shared_type_label_size()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	RLGlyphInfo[128] glyphs;
+	for (int i = 0; i < 128; i++)
+	{
+		glyphs[i].value = i;
+		glyphs[i].advance_x = 10;
+	}
+	RLFont metrics = {
+		.base_size = 10,
+		.glyph_count = 128,
+		.texture = { .id = 1, .width = 128, .height = 128 },
+		.glyphs = &glyphs[0],
+	};
+	ui::set_font(metrics, 16);
+	ui::set_ui_scale(1.0f);
+	ui::set_dpi(1.0f, 1.0f);
+	@pool()
+	{
+		Menu m;
+		m.init(tmem);
+		defer m.destroy();
+		String[1] items = { "Command Palette" };
+		m.open_at({ 10.0f, 10.0f }, items[..]);
+		int label_width = (int)ui::measure_text(ui::font(), items[0], ui::type_label());
+		int expected    = label_width + ui::px(MENU_PADDING_X) * 2;
+		int stale       = (int)ui::measure_text_ex(
+			ui::font(),
+			items[0].zstr_tcopy(),
+			(float)ui::tpx(16),
+			0.0f
+		)[0] + ui::px(MENU_PADDING_X) * 2;
+		assert(expected > ui::px(MENU_MIN_WIDTH));
+		assert(stale != expected);
+		assert(m.width() == expected);
 		m.close();
 	};
 }

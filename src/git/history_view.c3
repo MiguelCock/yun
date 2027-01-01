@@ -140,7 +140,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			ui::font(),
 			title.zstr_tcopy(),
 			{ header.x + ui::pxf(14.0f), header.y + ui::pxf(11.0f) },
-			(float)ui::tpx(15),
+			(float)ui::tpx(ui::TYPE_TITLE),
 			0.0f,
 			style.header_text
 		);
@@ -193,7 +193,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 					ui::font(),
 					short_hash.zstr_tcopy(),
 					{ list.x + ui::pxf(10.0f), y + ui::pxf(2.0f) },
-					(float)ui::tpx(11),
+					(float)ui::tpx(ui::TYPE_CAPTION),
 					0.0f,
 					selected_row ? t.selection_text : t.git_renamed
 				);
@@ -202,7 +202,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 					ui::font(),
 					meta.zstr_tcopy(),
 					{ list.x + ui::pxf(68.0f), y + ui::pxf(2.0f) },
-					(float)ui::tpx(11),
+					(float)ui::tpx(ui::TYPE_CAPTION),
 					0.0f,
 					selected_row ? t.selection_text : t.panel_text
 				);
@@ -221,7 +221,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				ui::font(),
 				meta.zstr_tcopy(),
 				{ details.x + ui::pxf(12.0f), details.y + ui::pxf(8.0f) },
-				(float)ui::tpx(12),
+				(float)ui::tpx(ui::TYPE_SMALL),
 				0.0f,
 				t.panel_dim
 			);
@@ -229,7 +229,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				ui::font(),
 				commit.subject.zstr_tcopy(),
 				{ details.x + ui::pxf(12.0f), details.y + ui::pxf(28.0f) },
-				(float)ui::tpx(13),
+				(float)ui::tpx(ui::TYPE_BODY),
 				0.0f,
 				t.panel_text
 			);
@@ -239,7 +239,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 			ui::font(),
 			"Changed files",
 			{ details.x + ui::pxf(12.0f), files_y },
-			(float)ui::tpx(12),
+			(float)ui::tpx(ui::TYPE_SMALL),
 			0.0f,
 			t.panel_header
 		);
@@ -275,7 +275,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 				ui::font(),
 				(ZString)&badge[0],
 				{ details.x + ui::pxf(12.0f), y + ui::pxf(2.0f) },
-				(float)ui::tpx(12),
+				(float)ui::tpx(ui::TYPE_SMALL),
 				0.0f,
 				selected_file ? t.selection_text : t.git_modified
 			);
@@ -285,7 +285,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 					ui::font(),
 					file.path.zstr_tcopy(),
 					{ details.x + ui::pxf(28.0f), y + ui::pxf(2.0f) },
-					(float)ui::tpx(12),
+					(float)ui::tpx(ui::TYPE_SMALL),
 					0.0f,
 					selected_file ? t.selection_text : t.panel_text
 				);
@@ -299,7 +299,7 @@ fn void HistoryView.draw(&self, State* git, Canvas* canvas)
 		ui::font(),
 		footer,
 		"Up/Down: commit    Tab: files    Enter: open diff    R: refresh    Esc: close",
-		(float)ui::tpx(12)
+		(float)ui::tpx(ui::TYPE_SMALL)
 	);
 }
 
@@ -309,7 +309,7 @@ fn void draw_branch_text(Rect area, String text, RLColor color)
 		ui::font(),
 		text.zstr_tcopy(),
 		{ area.x + ui::pxf(12.0f), area.y + ui::pxf(10.0f) },
-		(float)ui::tpx(13),
+		(float)ui::tpx(ui::TYPE_BODY),
 		0.0f,
 		color
 	);

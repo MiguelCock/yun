@@ -6,6 +6,32 @@ import yun::skin;
 import yun::style;
 import yun::theme;
 
+enum PanelElevation : int
+{
+	LOW,
+	MEDIUM,
+}
+
+struct PanelElevationStyle
+{
+	float dx;
+	float dy;
+	float spread;
+	int min_alpha;
+}
+
+struct PanelShadowLayer
+{
+	Rect rect;
+	Rect right;
+	Rect bottom;
+	RLColor color;
+	float radius;
+	bool flat;
+}
+
+const int ELEVATION_MIN_ALPHA = 50;
+
 struct PanelStyle
 {
 	RLColor fill;
@@ -16,8 +42,30 @@ struct PanelStyle
 	RLColor shadow;
 	float radius;
 	skin::SurfaceId surface;
+	PanelElevation elevation;
 	bool shadow_enabled;
 	bool docked_bottom;
+}
+
+fn PanelElevationStyle panel_elevation_style(PanelElevation level)
+{
+	switch (level)
+	{
+		case PanelElevation.LOW:
+			return {
+				.dx = pxf(1.0f),
+				.dy = pxf(1.5f),
+				.spread = pxf(2.0f),
+				.min_alpha = ELEVATION_MIN_ALPHA,
+			};
+		case PanelElevation.MEDIUM:
+			return {
+				.dx = pxf(1.5f),
+				.dy = pxf(2.5f),
+				.spread = pxf(3.0f),
+				.min_alpha = ELEVATION_MIN_ALPHA,
+			};
+	}
 }
 
 fn PanelStyle panel_style()
@@ -33,6 +81,7 @@ fn PanelStyle panel_style()
 		.shadow = t.shadow,
 		.radius = style_panel_radius(),
 		.surface = skin::SurfaceId.PANEL,
+		.elevation = PanelElevation.LOW,
 		.shadow_enabled = false,
 		.docked_bottom = false,
 	};
@@ -54,6 +103,7 @@ fn PanelStyle panel_style_for(skin::SurfaceId surface)
 fn PanelStyle modal_style()
 {
 	PanelStyle style = panel_style();
+	style.elevation = PanelElevation.MEDIUM;
 	style.shadow_enabled = true;
 	return style;
 }
@@ -71,24 +121,49 @@ fn PanelStyle tooltip_style()
 	return style;
 }
 
-fn void panel_shadow_styled(Rect r, float radius, RLColor shadow)
+fn PanelShadowLayer panel_shadow_layer(
+	Rect r,
+	float radius,
+	RLColor shadow,
+	PanelElevation level = PanelElevation.LOW,
+	int layer = 1
+)
 {
-	int base_alpha = (int)shadow.a & 0xFF;
-	for (int i = 3; i >= 1; i--)
+	PanelElevationStyle elevation = panel_elevation_style(level);
+	int base_alpha                = (int)shadow[3] & 0xFF;
+	if (base_alpha < elevation.min_alpha) base_alpha = elevation.min_alpha;
+	if (base_alpha > 255) base_alpha = 255;
+	float expand = elevation.spread * (float)(layer - 1) * 0.5f;
+	float scale  = layer == 1 ? 0.62f : (layer == 2 ? 0.38f : 0.24f);
+	int alpha    = (int)((float)base_alpha * scale);
+	if (alpha > 255) alpha = 255;
+	PanelShadowLayer out = {
+		.rect = style::shadow_layer_rect(r, elevation.dx, elevation.dy, expand),
+		.right = style::shadow_right_strip(r, elevation.dx, elevation.dy, expand),
+		.bottom = style::shadow_bottom_strip(r, elevation.dx, elevation.dy, expand),
+		.color = shadow,
+		.radius = radius + expand,
+		.flat = radius <= 0.0f || radius <= style::SHADOW_FLAT_RADIUS_PX,
+	};
+	out.color[3] = (char)alpha;
+	return out;
+}
+
+fn void panel_shadow_styled(Rect r, float radius, RLColor shadow, PanelElevation level = PanelElevation.LOW)
+{
+	if (!rl::is_window_ready()) return;
+	for (int layer = 3; layer >= 1; layer--)
 	{
-		float offset  = pxf((float)i);
-		RLColor color = shadow;
-		color[3] = (char)(base_alpha * i / 3);
-		rounded_rect(
-			{
-				.x = r.x - offset,
-				.y = r.y - offset,
-				.width = r.width + offset * 2.0f,
-				.height = r.height + offset * 2.0f,
-			},
-			radius,
-			color
-		);
+		PanelShadowLayer out = panel_shadow_layer(r, radius, shadow, level, layer);
+		if (out.flat)
+		{
+			rl::draw_rectangle_rec(out.right, out.color);
+			rl::draw_rectangle_rec(out.bottom, out.color);
+		}
+		else
+		{
+			rounded_rect(out.rect, out.radius, out.color);
+		}
 	}
 }
 
@@ -186,11 +261,7 @@ fn void panel_sidebar_surface(Rect sidebar, Rect panel, PanelStyle style)
 fn void panel_shadow_draw(Rect r, PanelStyle style)
 {
 	if (!style.shadow_enabled) return;
-	RLColor shadow = style.shadow;
-	int alpha      = ((int)shadow[3] & 0xFF);
-	if (alpha < 50) alpha = 50;
-	shadow[3] = (char)alpha;
-	panel_shadow_styled(r, style.radius, shadow);
+	panel_shadow_styled(r, style.radius, style.shadow, style.elevation);
 }
 
 fn void panel_border_draw(Rect r, PanelStyle style)

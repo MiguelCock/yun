@@ -143,17 +143,17 @@ fn void draw_section_header(RLFont font, Rect header, String label, icons::IconK
 {
 	Theme* t        = theme::current();
 	RLColor color   = section_header_color(t);
-	float text_size = (float)ui::tpx(22);
-	float icon_size = icons::icon_size(20);
-	float pad_x     = (float)ui::px(show_icon ? 12 : 4);
+	float text_size = ui::type_label();
+	float icon_size = icons::icon_size(ui::ICON_BODY);
+	float pad_x     = (float)ui::px(show_icon ? ui::SPACE_12 : ui::SPACE_4);
 	float text_x    = header.x + pad_x;
 	if (show_icon)
 	{
 		float icon_y = header.y + (header.height - icon_size) * 0.5f;
 		icons::draw(icon, { .x = header.x + pad_x, .y = icon_y, .width = icon_size, .height = icon_size }, color);
-		text_x += icon_size + (float)ui::px(8);
+		text_x += icon_size + (float)ui::px(ui::SPACE_8);
 	}
-	float text_y = header.y + (header.height - text_size) * 0.5f - ui::pxf(1.0f);
+	float text_y = ui::text_center_y(header, text_size) - ui::pxf(0.5f);
 	ui::text_draw(font, label, text_x, text_y, text_size, color);
 }
 

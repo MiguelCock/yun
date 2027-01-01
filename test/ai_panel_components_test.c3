@@ -1,9 +1,14 @@
 module yun @test;
 
+import raylib6::rl;
 import std::math::geometry;
 import std::math::vector;
 import yun::ai;
+import yun::settings;
+import yun::skin;
+import yun::style;
 import yun::test_support;
+import yun::theme;
 import yun::ui;
 
 fn void test_ai_panel_popup_geometry_insets_and_hits_are_pinned()
@@ -221,4 +226,53 @@ fn void test_ai_panel_fractional_wheel_uses_overlay_list()
 	assert(panel.slash_scroll == 0 && panel.slash_selected == 0);
 	assert(ai_panel_slash_wheel(&panel, popup, count, slash_point, -0.3f));
 	assert(panel.slash_scroll == 1 && panel.slash_selected == 0);
+}
+fn void test_ai_tab_underline_contrast_across_themes_and_presets()
+{
+	@pool()
+	{
+		test_support::reset_ui();
+		defer test_support::reset_ui();
+		test_support::reset_theme();
+		defer test_support::reset_theme();
+		test_support::reset_skin(tmem);
+		defer skin::shutdown();
+		ai_panel_style_reset();
+		String[4] presets  = { "classic", "paper", "blueprint", "terminal" };
+		float[3] opacities = { 0.35f, 0.6f, 1.0f };
+		for (int ti = 0; ti < theme::count(); ti++)
+		{
+			theme::set_index(ti);
+			for (usz pi = 0; pi < presets.len; pi++)
+			{
+				skin::set_preset(presets[pi], settings::SettingLayer.PROJECT);
+				style::sync_chrome();
+				Theme* t                   = theme::current();
+				ui::ListRowStyle row_style = ui::list_row_style();
+				RLColor selected           = ui::list_row_fill(ui::ControlState.SELECTED, row_style);
+				RLColor selected_alpha     = ai_panel_alpha_color(selected);
+				RLColor ring               = ai_panel_tab_underline_color(selected_alpha, t);
+				RLColor backdrop           = theme::blend(selected_alpha, t.panel_bg);
+				assert(theme::contrast(ring, backdrop) >= 3.0f);
+				for (usz oi = 0; oi < opacities.len; oi++)
+				{
+					g_ai_panel_style_opacity = opacities[oi];
+					RLColor faded          = ai_panel_alpha_color(selected);
+					RLColor faded_ring     = ai_panel_tab_underline_color(faded, t);
+					RLColor faded_backdrop = theme::blend(faded, t.panel_bg);
+					assert(theme::contrast(faded_ring, faded_backdrop) >= 3.0f);
+				}
+				ai_panel_style_reset();
+			}
+		}
+		assert(theme::set_by_name("yun_light"));
+		skin::set_preset("classic", settings::SettingLayer.PROJECT);
+		style::sync_chrome();
+		Theme* light          = theme::current();
+		ui::ListRowStyle lrow = ui::list_row_style();
+		RLColor lfill         = ai_panel_alpha_color(ui::list_row_fill(ui::ControlState.SELECTED, lrow));
+		RLColor lring         = ai_panel_tab_underline_color(lfill, light);
+		RLColor lbackdrop     = theme::blend(lfill, light.panel_bg);
+		assert(theme::contrast(lring, lbackdrop) >= 3.0f);
+	};
 }

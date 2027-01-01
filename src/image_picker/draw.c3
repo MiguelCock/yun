@@ -22,10 +22,10 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 	switch (self.preview.kind)
 	{
 		case PreviewKind.EMPTY:
-			ui::text_draw(font, "Select a file", inner.x, inner.y, (float)ui::tpx(15), t.panel_dim);
+			ui::text_draw(font, "Select a file", inner.x, inner.y, ui::type_body(), t.panel_dim);
 		case PreviewKind.PARENT:
-			ui::text_draw(font, "..", inner.x, inner.y, (float)ui::tpx(24), t.panel_text);
-			ui::text_draw(font, "Parent folder", inner.x, inner.y + (float)ui::px(34), (float)ui::tpx(14), t.panel_dim);
+			ui::text_draw(font, "..", inner.x, inner.y, ui::type_heading(), t.panel_text);
+			ui::text_draw(font, "Parent folder", inner.x, inner.y + (float)ui::px(34), ui::type_small(), t.panel_dim);
 		case PreviewKind.FOLDER:
 			icons::draw_folder(
 				false,
@@ -42,20 +42,20 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 				file_name(self.preview.path),
 				inner.x,
 				inner.y + (float)ui::px(50),
-				(float)ui::tpx(16),
+				ui::type_label(),
 				t.panel_text
 			);
-			ui::text_draw(font, "Folder", inner.x, inner.y + (float)ui::px(74), (float)ui::tpx(14), t.panel_dim);
+			ui::text_draw(font, "Folder", inner.x, inner.y + (float)ui::px(74), ui::type_small(), t.panel_dim);
 		case PreviewKind.LOADING:
-			ui::text_draw(font, "Loading preview…", inner.x, inner.y, (float)ui::tpx(15), t.panel_dim);
+			ui::text_draw(font, "Loading preview…", inner.x, inner.y, ui::type_body(), t.panel_dim);
 		case PreviewKind.FAILED:
-			ui::text_draw(font, "No preview", inner.x, inner.y, (float)ui::tpx(16), t.panel_text);
+			ui::text_draw(font, "No preview", inner.x, inner.y, ui::type_label(), t.panel_text);
 			ui::text_draw(
 				font,
 				"Unsupported or unreadable image",
 				inner.x,
 				inner.y + (float)ui::px(24),
-				(float)ui::tpx(14),
+				ui::type_small(),
 				t.panel_dim
 			);
 		case PreviewKind.IMAGE:
@@ -94,11 +94,11 @@ fn void ImagePicker.draw_preview(&self, Rect panel, RLFont font)
 				rl::WHITE
 			);
 			float info_y = inner.y + inner.height - (float)ui::px(44);
-			ui::text_draw(font, file_name(self.preview.path), inner.x, info_y, (float)ui::tpx(14), t.panel_text);
+			ui::text_draw(font, file_name(self.preview.path), inner.x, info_y, ui::type_label(), t.panel_text);
 			@pool()
 			{
 				String size = string::format(tmem, "%dx%d", self.preview.width, self.preview.height);
-				ui::text_draw(font, size, inner.x, info_y + (float)ui::px(18), (float)ui::tpx(13), t.panel_dim);
+				ui::text_draw(font, size, inner.x, info_y + (float)ui::px(18), ui::type_caption(), t.panel_dim);
 			};
 	}
 }
@@ -114,8 +114,8 @@ fn void ImagePicker.draw(&self)
 	@pool()
 	{
 		String title = self.dir.len > 0 ? self.dir : "Select an image";
-		String shown = ui::elide_text(font, title, (float)ui::tpx(16), list_width(panel) - (float)ui::px(20));
-		ui::panel_header_draw(font, header, shown, (float)ui::tpx(16), style);
+		String shown = ui::elide_text(font, title, ui::type_label(), list_width(panel) - (float)ui::px(20));
+		ui::panel_header_draw(font, header, shown, ui::type_label(), style);
 	};
 
 	int top      = (int)panel.y + ui::px(HEADER_HEIGHT) + ui::px(8);
@@ -129,7 +129,7 @@ fn void ImagePicker.draw(&self)
 			"No images or folders here",
 			panel.x + (float)ui::px(12),
 			(float)top,
-			(float)ui::tpx(16),
+			ui::type_body(),
 			theme::current().panel_dim
 		);
 	}
@@ -160,8 +160,8 @@ fn void ImagePicker.draw(&self)
 		ui::ListRowLeadingLayout leading = ui::list_row_leading_layout(
 			row_rect,
 			(float)ui::px(6),
-			(float)ui::px(2),
-			(float)ui::px(16),
+			(float)ui::px(4),
+			icons::icon_size(ui::ICON_BODY),
 			(float)ui::px(8),
 			(float)ui::px(4),
 			true
@@ -176,8 +176,8 @@ fn void ImagePicker.draw(&self)
 			leading = ui::list_row_leading_layout(
 				row_rect,
 				(float)ui::px(6),
-				(float)ui::px(2),
-				(float)ui::px(16),
+				(float)ui::px(4),
+				icons::icon_size(ui::ICON_BODY),
 				(float)ui::px(8),
 				(float)ui::px(4),
 				false
@@ -187,8 +187,8 @@ fn void ImagePicker.draw(&self)
 			font,
 			entry.parent ? ".." : file_name(entry.path),
 			leading.label.x,
-			leading.label.y,
-			(float)ui::tpx(16),
+			ui::text_center_y(row_rect, ui::type_label()),
+			ui::type_label(),
 			ui::list_row_text_color(row_state, row_style)
 		);
 	}
@@ -199,6 +199,6 @@ fn void ImagePicker.draw(&self)
 		font,
 		ui::footer_rect(panel, (float)ui::px(FOOTER_HEIGHT)),
 		"Enter/double-click: select    Backspace/..: up    Esc: cancel",
-		(float)ui::tpx(14)
+		ui::type_small()
 	);
 }

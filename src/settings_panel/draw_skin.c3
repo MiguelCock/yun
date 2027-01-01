@@ -32,18 +32,18 @@ fn void Panel.draw_skin_row(
 	ui::text_draw_elided(
 		font,
 		label,
-		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-		y + (float)ui::px(5),
-		(float)ui::tpx(19),
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(ui::SPACE_4),
+		y + (float)ui::px(ui::SPACE_8),
+		ui::type_label(),
 		panel.width - (float)ui::px(320),
 		label_color
 	);
 	ui::text_draw_elided(
 		font,
 		skin_item_description(item),
-		panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-		y + (float)ui::px(25),
-		(float)ui::tpx(14),
+		panel.x + (float)ui::px(PADDING) + (float)ui::px(ui::SPACE_4),
+		y + (float)ui::px(27),
+		ui::type_small(),
 		panel.width - (float)ui::px(320),
 		description_color
 	);
@@ -53,7 +53,7 @@ fn void Panel.draw_skin_row(
 	{
 		settings::SettingLayer source = self.skin_source(item, config);
 		String source_text            = skin::source_label(source);
-		float source_size             = (float)ui::tpx(15);
+		float source_size             = ui::type_caption();
 		float source_width            = ui::measure_text(font, source_text, source_size);
 		RLColor source_base           = selected
 			? t.selection_text
@@ -62,8 +62,8 @@ fn void Panel.draw_skin_row(
 		ui::text_draw(
 			font,
 			source_text,
-			panel.x + panel.width - (float)ui::px(260) - source_width - (float)ui::px(8),
-			y + (float)ui::px(11),
+			panel.x + panel.width - (float)ui::px(260) - source_width - (float)ui::px(ui::SPACE_8),
+			y + (float)ui::px(ui::SPACE_10),
 			source_size,
 			source_color
 		);
@@ -82,7 +82,7 @@ fn void Panel.draw_skin_row(
 		{
 			self.skin_value_text(&value_text, item, config);
 		}
-		float value_size = (float)ui::tpx(20);
+		float value_size = ui::type_label();
 		RLColor value_color = settings_row_color(
 			row_state,
 			selected ? t.selection_text : t.panel_dim,
@@ -98,7 +98,7 @@ fn void Panel.draw_skin_row(
 				font,
 				value_text.str_view(),
 				panel.x + panel.width - (float)ui::px(PADDING) - (float)ui::px(240),
-				y + (float)ui::px(6),
+				y + (float)ui::px(ui::SPACE_8),
 				value_size,
 				(float)ui::px(240),
 				value_color
@@ -111,7 +111,7 @@ fn void Panel.draw_skin_row(
 				font,
 				value_text.str_view(),
 				panel.x + panel.width - (float)ui::px(PADDING) - width,
-				y + (float)ui::px(6),
+				y + (float)ui::px(ui::SPACE_8),
 				value_size,
 				value_color
 			);

@@ -319,7 +319,7 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 		ui::font(),
 		ui::panel_header_rect(panel, (float)ui::px(28)),
 		(String)self.dir,
-		(float)ui::tpx(16),
+		ui::type_label(),
 		style
 	);
 
@@ -348,8 +348,8 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 		ui::ListRowLeadingLayout leading = ui::list_row_leading_layout(
 			row_rect,
 			(float)ui::px(6),
-			(float)ui::px(2),
-			(float)ui::px(16),
+			(float)ui::px(4),
+			icons::icon_size(ui::ICON_BODY),
 			(float)ui::px(8),
 			(float)ui::px(4),
 			true
@@ -362,8 +362,8 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 			leading = ui::list_row_leading_layout(
 				row_rect,
 				(float)ui::px(6),
-				(float)ui::px(2),
-				(float)ui::px(16),
+				(float)ui::px(4),
+				icons::icon_size(ui::ICON_BODY),
 				(float)ui::px(8),
 				(float)ui::px(4),
 				false
@@ -373,8 +373,8 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 			ui::font(),
 			label,
 			leading.label.x,
-			leading.label.y,
-			(float)ui::tpx(16),
+			ui::text_center_y(row_rect, ui::type_label()),
+			ui::type_label(),
 			ui::list_row_text_color(row_state, row_style)
 		);
 		if (i >= 2)
@@ -390,7 +390,7 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 						ui::font(),
 						(ZString)&text[0],
 						{ panel.x + panel.width - (float)ui::px(28), row_rect.y + (float)ui::px(2) },
-						(float)ui::tpx(14),
+						ui::type_small(),
 						0.0f,
 						git::entry_color(entry)
 					);
@@ -413,6 +413,6 @@ fn void Browser.draw(&self, git::GitStatus* git_status)
 		ui::font(),
 		ui::footer_rect(panel, (float)ui::px(28)),
 		"Enter: open/select    Backspace: up    Esc: cancel",
-		(float)ui::tpx(14)
+		ui::type_small()
 	);
 }

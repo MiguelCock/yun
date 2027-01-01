@@ -32,8 +32,8 @@ fn TextFieldStyle text_field_style()
 		.caret = theme::ensure_contrast(t.panel_caret, t.control_bg, 4.5f),
 		.border_enabled = geometry.field_border,
 		.radius = row_radius(),
-		.padding_x = pxf(8.0f),
-		.padding_y = pxf(4.0f),
+		.padding_x = control_insets().left,
+		.padding_y = control_insets().top,
 	};
 }
 
@@ -97,7 +97,7 @@ fn void text_field_draw(
 		RLColor border = style.border;
 		if (state == ControlState.FOCUSED || view.active) border = style.focus_border;
 		if (state == ControlState.DISABLED) border = style.border;
-		rounded_rect_lines(r, style.radius, 1.0f, border);
+		rounded_rect_lines(r, style.radius, BORDER_HAIRLINE, border);
 	}
 	else if (state == ControlState.FOCUSED || view.active)
 	{

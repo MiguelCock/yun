@@ -27,25 +27,25 @@ fn void Connections.draw(
 	self.ensure_details(project, symbols);
 
 	float scale          = ui::scale();
-	float text           = ui::text_scale();
 	Rect panel           = self.content_panel_rect();
 	ui::PanelStyle style = ui::modal_style();
 	ui::panel_draw(panel, style);
 	float list_w     = LIST_WIDTH * scale;
-	float icon_px    = icons::icon_size(20);
+	float icon_px    = icons::icon_size(ui::ICON_ACTION);
 	Rect header_rect = ui::panel_header_rect(panel, HEADER_HEIGHT * scale);
 	Rect body        = ui::panel_body_rect(panel, HEADER_HEIGHT * scale);
 	float list_y     = body.y;
 	ui::panel_header_surface(header_rect, style);
 	ui::HeaderIconLayout header_layout = ui::header_icon_layout(
 		header_rect,
-		(float)ui::px(12),
-		(float)ui::px(9),
+		(float)ui::px(ui::SPACE_12),
+		(float)ui::px(ui::SPACE_8),
 		icon_px,
-		(float)ui::px(6)
+		(float)ui::px(ui::SPACE_8)
 	);
 	Theme* t = theme::current();
-	icons::draw(icons::IconKind.CONNECTIONS, header_layout.icon, t.panel_header);
+	icons::draw(icons::IconKind.CONNECTIONS, header_layout.icon, style.header_text);
+	float header_size = ui::type_label();
 	@pool()
 	{
 		String title = self.active_label.len > 0
@@ -53,19 +53,19 @@ fn void Connections.draw(
 			: "Connections".copy(tmem);
 		ui::text_draw(
 			font,
-			ui::elide_text(font, title, 17.0f * text, header_layout.title.width),
+			ui::elide_text(font, title, header_size, header_layout.title.width),
 			header_layout.title.x,
-			header_layout.title.y,
-			17.0f * text,
-			t.panel_text
+			ui::text_center_y(header_layout.title, header_size),
+			header_size,
+			style.header_text
 		);
 	};
 	ui::separator_h(
 		{
 			.x = header_rect.x + 2.0f,
-			.y = header_rect.y + header_rect.height - 1.0f,
+			.y = header_rect.y + header_rect.height - ui::BORDER_HAIRLINE,
 			.width = header_rect.width - 4.0f,
-			.height = 1.0f,
+			.height = ui::BORDER_HAIRLINE,
 		}
 	);
 	ui::separator_v({ .x = panel.x + list_w, .y = list_y, .width = 1.0f, .height = body.height });
@@ -118,9 +118,9 @@ fn void Connections.draw(
 			ui::text_draw(
 				font,
 				kind_row.title,
-				row_rect.x + (float)ui::px(12),
-				row_rect.y + (float)ui::px(12),
-				12.0f * text,
+				row_rect.x + (float)ui::px(ui::SPACE_12),
+				row_rect.y + (float)ui::px(ui::SPACE_12),
+				ui::type_small(),
 				section_color
 			);
 			continue;
@@ -140,54 +140,53 @@ fn void Connections.draw(
 		if (row_fill[3] != 0) ui::row(row_rect, row_fill);
 		if (row_index == self.selected)
 		{
-			RLColor border = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
-			if (self.focused && self.focus_level == ConnectionFocusLevel.DETAIL)
+			RLColor border = connections_selection_border(row_fill, t);
+			bool row_focus = connections_row_focus_border_visible(self.focused, self.focus_level);
+			if (row_focus)
 			{
-				border = theme::mix(border, t.panel_border, 0.45f);
+				ui::rounded_rect_lines(
+					{
+						.x = row_rect.x + 3.0f,
+						.y = row_rect.y + 3.0f,
+						.width = row_rect.width - 6.0f,
+						.height = row_rect.height - 6.0f,
+					},
+					ui::row_radius(),
+					connections_focus_border_width(row_focus),
+					border
+				);
 			}
-			ui::rounded_rect_lines(
-				{
-					.x = row_rect.x + 3.0f,
-					.y = row_rect.y + 3.0f,
-					.width = row_rect.width - 6.0f,
-					.height = row_rect.height - 6.0f
-				},
-				ui::row_radius(),
-				1.5f,
-				border
-			);
 			rl::draw_rectangle_rec(
 				{
 					.x = row_rect.x + 3.0f,
-					.y = row_rect.y + 8.0f,
-					.width = 3.0f,
-					.height = row_rect.height - 16.0f,
+					.y = row_rect.y + ui::pxf((float)ui::SPACE_8),
+					.width = ui::pxf(2.0f),
+					.height = row_rect.height - ui::pxf((float)ui::SPACE_16),
 				},
 				border
 			);
 		}
-		RLColor title_color = row.incoming
-			? theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f)
-			: theme::ensure_contrast(t.import_solid, t.panel_bg, 3.0f);
-		float x             = row_rect.x + (float)ui::px(14);
-		float max_x         = row_rect.x + list_w - (float)ui::px(12);
+		RLColor title_color    = connections_title_color(row.incoming, row_fill, t);
+		RLColor subtitle_color = connections_meta_color(row_fill, t, 3.2f);
+		float x                = row_rect.x + (float)ui::px(14);
+		float max_x            = row_rect.x + list_w - (float)ui::px(ui::SPACE_12);
 		@pool()
 		{
 			ui::text_draw(
 				font,
-				ui::elide_text(font, row.title, 15.0f * text, max_x - x),
+				ui::elide_text(font, row.title, ui::type_body(), max_x - x),
 				x,
-				y + (float)ui::px(5),
-				15.0f * text,
+				y + (float)ui::px(7),
+				ui::type_body(),
 				title_color
 			);
 			ui::text_draw(
 				font,
-				ui::elide_text(font, row.subtitle, 12.0f * text, max_x - x),
+				ui::elide_text(font, row.subtitle, ui::type_caption(), max_x - x),
 				x,
 				y + (float)ui::px(25),
-				12.0f * text,
-				t.panel_dim
+				ui::type_caption(),
+				subtitle_color
 			);
 		};
 	}
@@ -206,44 +205,39 @@ fn void Connections.draw(
 	ConnectionDetailLayout layout = self.detail_layout(panel);
 	Rect card                     = layout.card;
 	float card_radius             = card.width > 0.0f ? ui::row_radius() : 0.0f;
-	bool detail_active            = self.focused && self.focus_level == ConnectionFocusLevel.DETAIL;
-	float shadow_dx               = detail_active ? 4.0f : 3.0f;
-	float shadow_dy               = detail_active ? 5.0f : 4.0f;
-	RLColor shadow_color          = theme::with_alpha(t.shadow, detail_active ? 195 : 150);
-	ui::rounded_rect(
-		{ .x = card.x + shadow_dx, .y = card.y + shadow_dy, .width = card.width, .height = card.height },
-		card_radius,
-		shadow_color
-	);
-	RLColor card_fill = theme::mix(t.panel_bg_alt, t.panel_bg, 0.35f);
+	bool detail_active            = connections_detail_focus_border_visible(self.focused, self.focus_level);
+	RLColor card_fill             = theme::mix(t.panel_bg_alt, t.panel_bg, 0.35f);
+	ui::panel_shadow_styled(card, card_radius, t.shadow, ui::PanelElevation.LOW);
 	ui::rounded_rect(card, card_radius, card_fill);
-	RLColor focus_color = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
-	RLColor card_border = detail_active ? focus_color : theme::mix(focus_color, t.panel_border, 0.55f);
-	ui::rounded_rect_lines(card, card_radius, detail_active ? 1.8f : 1.3f, card_border);
-	rl::draw_rectangle_rec(
-		{
-			.x = card.x + 3.0f,
-			.y = card.y + 9.0f,
-			.width = 3.0f,
-			.height = math::max(0.0f, card.height - 18.0f),
-		},
-		focus_color
-	);
+	RLColor focus_color = connections_selection_border(card_fill, t);
+	RLColor card_border = detail_active ? focus_color : t.panel_border;
+	ui::rounded_rect_lines(card, card_radius, connections_focus_border_width(detail_active), card_border);
+	if (detail_active)
+	{
+		rl::draw_rectangle_rec(
+			{
+				.x = card.x + 3.0f,
+				.y = card.y + ui::pxf(9.0f),
+				.width = ui::pxf(2.0f),
+				.height = math::max(0.0f, card.height - ui::pxf(18.0f)),
+			},
+			focus_color
+		);
+	}
 	float detail_x      = layout.detail_x;
 	float detail_y      = layout.detail_y;
 	float inner_w       = layout.inner_w;
 	ConnectionRow row   = self.rows.get((sz)self.selected);
-	RLColor title_color = row.incoming
-		? theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f)
-		: theme::ensure_contrast(t.import_solid, t.panel_bg, 3.0f);
+	RLColor title_color = connections_title_color(row.incoming, card_fill, t);
+	RLColor detail_dim  = connections_meta_color(card_fill, t, 3.2f);
 	@pool()
 	{
 		ui::text_draw(
 			font,
-			ui::elide_text(font, row.title, 17.0f * text, inner_w),
+			ui::elide_text(font, row.title, ui::type_title(), inner_w),
 			detail_x,
 			detail_y,
-			17.0f * text,
+			ui::type_title(),
 			title_color
 		);
 		String subtitle = string::format(
@@ -254,14 +248,14 @@ fn void Connections.draw(
 		);
 		ui::text_draw(
 			font,
-			ui::elide_text(font, subtitle, 12.0f * text, inner_w),
+			ui::elide_text(font, subtitle, ui::type_small(), inner_w),
 			detail_x,
 			detail_y + (float)ui::px(23),
-			12.0f * text,
-			t.panel_dim
+			ui::type_small(),
+			detail_dim
 		);
 	};
-	RLColor accent_color = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
+	RLColor accent_color = connections_selection_border(card_fill, t);
 	float content_top    = layout.content_top;
 	float available_h    = layout.available_h;
 
@@ -317,27 +311,27 @@ fn void Connections.draw(
 					ui::text_draw(
 						font,
 						kind_text,
-						detail_x + (float)ui::px(4),
+						detail_x + (float)ui::px(ui::SPACE_4),
 						y + (float)ui::px(5),
-						11.0f * text,
-						t.panel_dim
+						ui::type_caption(),
+						detail_dim
 					);
-					float kind_w   = ui::measure_text_ex(font, kind_text.zstr_tcopy(), 11.0f * text, 0.0f)[0];
+					float kind_w   = ui::measure_text_ex(font, kind_text.zstr_tcopy(), ui::type_caption(), 0.0f)[0];
 					String display = symbol.alias_name.len > 0
 						? string::format(tmem, "%s as %s", symbol.name, symbol.alias_name)
 						: symbol.name;
-					float name_x   = detail_x + (float)ui::px(8) + kind_w;
+					float name_x   = detail_x + (float)ui::px(ui::SPACE_8) + kind_w;
 					ui::text_draw(
 						font,
 						ui::elide_text(
 							font,
 							display,
-							15.0f * text,
+							ui::type_body(),
 							math::max(0.0f, inner_w - (name_x - detail_x) - (float)ui::px(70))
 						),
 						name_x,
 						y + (float)ui::px(1),
-						15.0f * text,
+						ui::type_body(),
 						accent_color
 					);
 					String where = symbol.has_target
@@ -345,14 +339,14 @@ fn void Connections.draw(
 						: "";
 					if (where.len > 0)
 					{
-						float where_w = ui::measure_text_ex(font, where.zstr_tcopy(), 13.0f * text, 0.0f)[0];
+						float where_w = ui::measure_text_ex(font, where.zstr_tcopy(), ui::type_caption(), 0.0f)[0];
 						ui::text_draw(
 							font,
 							where,
-							detail_x + inner_w - where_w - (float)ui::px(6),
+							detail_x + inner_w - where_w - (float)ui::px(ui::SPACE_6),
 							y + (float)ui::px(4),
-							13.0f * text,
-							t.panel_dim
+							ui::type_caption(),
+							detail_dim
 						);
 					}
 				};
@@ -373,8 +367,10 @@ fn void Connections.draw(
 			if (y + USAGE_ROW * scale >= content_top && y <= content_top + available_h)
 			{
 				bool selected              = current_detail_row == self.detail_selected;
-				bool selected_active       = selected && self.focused
-					&& self.focus_level == ConnectionFocusLevel.DETAIL;
+				bool selected_active       = selected && connections_detail_focus_border_visible(
+					self.focused,
+					self.focus_level
+				);
 				ui::WidgetId detail_widget = connections_detail_row_widget(current_detail_row);
 				bool hovered               = !selected && ui::interaction_is_hovered(detail_widget);
 				bool detail_pressed        = hovered && ui::interaction_is_pressed(detail_widget);
@@ -385,23 +381,26 @@ fn void Connections.draw(
 				if (detail_fill[3] != 0) ui::row(usage_rect, detail_fill);
 				if (selected)
 				{
-					RLColor row_border = selected_active ? focus_color : theme::mix(focus_color, t.panel_border, 0.55f);
-					ui::rounded_rect_lines(
-						{
-							.x = usage_rect.x + 1.0f,
-							.y = usage_rect.y + 2.0f,
-							.width = usage_rect.width - 2.0f,
-							.height = usage_rect.height - 4.0f,
-						},
-						ui::row_radius(),
-						1.5f,
-						row_border
-					);
+					RLColor row_border = selected_active ? focus_color : connections_selection_border(detail_fill, t);
+					if (selected_active)
+					{
+						ui::rounded_rect_lines(
+							{
+								.x = usage_rect.x + 1.0f,
+								.y = usage_rect.y + 2.0f,
+								.width = usage_rect.width - 2.0f,
+								.height = usage_rect.height - 4.0f,
+							},
+							ui::row_radius(),
+							connections_focus_border_width(selected_active),
+							row_border
+						);
+					}
 					rl::draw_rectangle_rec(
 						{
 							.x = usage_rect.x + 1.0f,
 							.y = usage_rect.y + 5.0f,
-							.width = 3.0f,
+							.width = ui::pxf(2.0f),
 							.height = usage_rect.height - 10.0f,
 						},
 						row_border
@@ -409,16 +408,17 @@ fn void Connections.draw(
 				}
 				@pool()
 				{
-					String loc = string::format(tmem, "%d:%d", (long)(usage.line + 1), (long)(usage.column + 1));
+					String loc     = string::format(tmem, "%d:%d", (long)(usage.line + 1), (long)(usage.column + 1));
+					float loc_size = ui::type_small();
 					ui::text_draw(
 						font,
 						loc,
-						detail_x + (float)ui::px(12),
+						detail_x + (float)ui::px(ui::SPACE_12),
 						y + (float)ui::px(3),
-						13.0f * text,
-						t.panel_dim
+						loc_size,
+						connections_meta_color(detail_fill, t, 3.2f)
 					);
-					float loc_w             = ui::measure_text_ex(font, loc.zstr_tcopy(), 13.0f * text, 0.0f)[0];
+					float loc_w             = ui::measure_text_ex(font, loc.zstr_tcopy(), loc_size, 0.0f)[0];
 					String emphasis         = symbol.alias_name.len > 0 ? symbol.alias_name : symbol.name;
 					language::Language lang = usage.source_path.len > 0
 						? language::language_for_path(usage.source_path)
@@ -428,15 +428,15 @@ fn void Connections.draw(
 						font,
 						snippet_x,
 						y + (float)ui::px(3),
-						12.0f * text,
-						detail_x + inner_w - (float)ui::px(4) - snippet_x,
+						ui::type_small(),
+						detail_x + inner_w - (float)ui::px(ui::SPACE_4) - snippet_x,
 						usage.preview,
 						self.snippet_spans(lang, usage.preview),
 						emphasis,
 						usage.token_offset,
 						usage.token_len,
 						accent_color,
-						t.panel_text
+						connections_base_text_color(detail_fill, t)
 					);
 				};
 			}

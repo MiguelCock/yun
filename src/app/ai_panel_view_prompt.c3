@@ -21,7 +21,7 @@ fn Rect ai_panel_prompt_text_rect(AiPanelLayout* layout)
 
 fn void ai_prompt_wrap(Rect text_rect, RLFont font, String text, List{AiLineSpan}* spans)
 {
-	float size   = (float)ai_panel_tpx(13);
+	float size   = (float)ai_panel_tpx(ui::TYPE_BODY);
 	float char_w = ai_panel_char_width(font, size);
 	int cols     = ai_panel_cols_for(text_rect.width, char_w);
 	ai_wrap_spans(tmem, text, cols, spans);
@@ -41,7 +41,7 @@ fn usz ai_panel_prompt_offset_at(App* app, AiPanelLayout* layout, RLFont font, R
 {
 	ai::AiPanel* panel = app.ai_panel;
 	Rect input         = ai_panel_prompt_text_rect(layout);
-	float size         = (float)ai_panel_tpx(13);
+	float size         = (float)ai_panel_tpx(ui::TYPE_BODY);
 	float line_h       = (float)ai_panel_tpx(15);
 	float char_w       = ai_panel_char_width(font, size);
 	List{AiLineSpan} spans;
@@ -80,13 +80,13 @@ fn void ai_panel_draw_prompt(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	if (style.border_enabled)
 	{
 		RLColor border = enabled && panel.focused ? style.focus_border : style.border;
-		ui::rounded_rect_lines(input, style.radius, 1.0f, border);
+		ui::rounded_rect_lines(input, style.radius, ui::BORDER_HAIRLINE, border);
 	}
 	else if (enabled && panel.focused)
 	{
 		ui::focus_ring(input);
 	}
-	float size     = (float)ai_panel_tpx(13);
+	float size     = (float)ai_panel_tpx(ui::TYPE_BODY);
 	float line_h   = (float)ai_panel_tpx(15);
 	float char_w   = ai_panel_char_width(font, size);
 	Rect text_rect = ai_panel_prompt_text_rect(layout);
@@ -219,7 +219,7 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	{
 		ai_panel_draw_prompt(app, layout, font, session, enabled);
 		ai_panel_draw_selectors(app, layout, font, session, enabled);
-		float button_size = (float)ai_panel_tpx(11);
+		float button_size = (float)ai_panel_tpx(ui::TYPE_CAPTION);
 		ai_draw_button(font, layout.send_button, "Send", enabled && session != null && !busy, false, button_size);
 		ai_draw_button(font, layout.stop_button, "Stop", enabled && session != null, false, button_size);
 		ai_draw_button(
@@ -262,7 +262,7 @@ fn void ai_panel_draw_footer(App* app, AiPanelLayout* layout, RLFont font, ai::A
 	if (status.len > 0)
 	{
 		String safe_status = ai_panel_sanitize_line(tmem, status);
-		float status_size  = (float)ai_panel_tpx(10);
+		float status_size  = (float)ai_panel_tpx(ui::TYPE_MICRO);
 		ui::text_draw_elided(
 			font,
 			safe_status,

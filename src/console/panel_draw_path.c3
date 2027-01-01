@@ -10,8 +10,8 @@ fn void ConsolePanel.draw_path_bar(&self, Console* console, RLFont font)
 	Rect field = self.path_field_rect();
 	if (field.height < 1.0f) return;
 	ui::TextFieldStyle style = ui::text_field_style();
-	style.padding_x = ui::pxf(6.0f);
-	style.padding_y = ui::pxf(2.0f);
+	style.padding_x = ui::pxf((float)ui::SPACE_6);
+	style.padding_y = ui::pxf((float)ui::SPACE_2);
 	RLColor bg = style.bg;
 	ui::rounded_rect(field, style.radius, bg);
 	if (self.path_editing)
@@ -29,7 +29,7 @@ fn void ConsolePanel.draw_path_bar(&self, Console* console, RLFont font)
 	{
 		ui::rounded_rect_lines(field, style.radius, 1.0f, style.border);
 	}
-	float text_size = (float)ui::tpx(12);
+	float text_size = ui::type_small();
 	float pad       = style.padding_x;
 	float inner_w   = field.width - pad * 2.0f;
 	if (inner_w <= 0.0f) return;

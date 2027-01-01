@@ -74,7 +74,7 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 		heading,
 		popup.x + pad_x,
 		popup.y + ai_panel_pxf(4.0f),
-		(float)ai_panel_tpx(11),
+		(float)ai_panel_tpx(ui::TYPE_CAPTION),
 		popup.width - pad_x * 2.0f,
 		theme::ensure_contrast(t.panel_header, t.panel_bg_alt, 3.0f)
 	);
@@ -82,8 +82,8 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	{
 		Rect field = ai_panel_chooser_filter_rect(popup, kind);
 		ui::rounded_rect(field, ui::row_radius(), ai_panel_alpha_color(t.panel_field));
-		ui::rounded_rect_lines(field, ui::row_radius(), 1.0f, t.separator);
-		float size      = (float)ai_panel_tpx(11);
+		ui::rounded_rect_lines(field, ui::row_radius(), ui::BORDER_HAIRLINE, t.separator);
+		float size      = (float)ai_panel_tpx(ui::TYPE_CAPTION);
 		float tx        = field.x + ai_panel_pxf(6.0f);
 		float ty        = field.y + (field.height - size) * 0.5f;
 		float max_w     = math::max(0.0f, field.width - ai_panel_pxf(12.0f));
@@ -121,7 +121,7 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 			empty_label,
 			row.x + pad_x,
 			row.y + ai_panel_pxf(8.0f),
-			(float)ai_panel_tpx(11),
+			(float)ai_panel_tpx(ui::TYPE_CAPTION),
 			row.width - pad_x * 2.0f,
 			t.panel_dim
 		);
@@ -131,8 +131,8 @@ fn void ai_panel_draw_chooser_popup(App* app, AiPanelLayout* layout, RLFont font
 	list.selected = panel.chooser_selected;
 	list.scroll = panel.chooser_scroll;
 	int visible      = list.visible_count();
-	float label_size = (float)ai_panel_tpx(11);
-	float desc_size  = (float)ai_panel_tpx(10);
+	float label_size = (float)ai_panel_tpx(ui::TYPE_CAPTION);
+	float desc_size  = (float)ai_panel_tpx(ui::TYPE_MICRO);
 	for (int i = 0; i < visible; i++)
 	{
 		int index = panel.chooser_scroll + i;
@@ -200,7 +200,7 @@ fn void ai_panel_draw_context_menu_popup(App* app, AiPanelLayout* layout, RLFont
 	style.shadow_enabled = true;
 	ui::panel_draw(menu, style);
 	float pad_x      = ai_panel_pxf(10.0f);
-	float label_size = (float)ai_panel_tpx(11);
+	float label_size = (float)ai_panel_tpx(ui::TYPE_CAPTION);
 	ui::MenuItemStyle item_style = {
 		.normal_fill = { 0, 0, 0, 0 },
 		.hover_fill = ai_panel_alpha_color(t.panel_selected),
@@ -276,8 +276,8 @@ fn void ai_panel_draw_slash_popup(
 	int visible     = list.visible_count();
 	int first       = panel.slash_scroll;
 	float pad_x     = ai_panel_pxf(6.0f);
-	float name_size = (float)ai_panel_tpx(11);
-	float desc_size = (float)ai_panel_tpx(10);
+	float name_size = (float)ai_panel_tpx(ui::TYPE_CAPTION);
+	float desc_size = (float)ai_panel_tpx(ui::TYPE_MICRO);
 	for (int i = 0; i < visible; i++)
 	{
 		int index = first + i;

@@ -6,6 +6,73 @@ import yun::input;
 import yun::style;
 import yun::theme;
 
+const int SPACE_2       = 2;
+const int SPACE_4       = 4;
+const int SPACE_6       = 6;
+const int SPACE_8       = 8;
+const int SPACE_10      = 10;
+const int SPACE_12      = 12;
+const int SPACE_16      = 16;
+const int PANEL_PAD     = SPACE_10;
+const int CONTROL_PAD_X = SPACE_8;
+const int CONTROL_PAD_Y = SPACE_4;
+const int ROW_PAD_X     = SPACE_8;
+const int ROW_GAP       = SPACE_8;
+const int HEADER_PAD_X  = SPACE_10;
+
+const int TYPE_MICRO   = 10;
+const int TYPE_CAPTION = 11;
+const int TYPE_SMALL   = 12;
+const int TYPE_BODY    = 13;
+const int TYPE_LABEL   = 14;
+const int TYPE_TITLE   = 16;
+const int TYPE_HEADING = 18;
+
+const float BORDER_HAIRLINE       = 1.0f;
+const float BORDER_STRONG         = 1.5f;
+const float FOCUS_RING_WIDTH      = 1.0f;
+const float FOCUS_RING_HALO_WIDTH = 2.0f;
+
+const int ICON_CHEVRON = 10;
+const int ICON_INLINE  = 14;
+const int ICON_BODY    = 16;
+const int ICON_ACTION  = 18;
+
+fn float type_micro()
+{
+	return (float)tpx(TYPE_MICRO);
+}
+
+fn float type_caption()
+{
+	return (float)tpx(TYPE_CAPTION);
+}
+
+fn float type_small()
+{
+	return (float)tpx(TYPE_SMALL);
+}
+
+fn float type_body()
+{
+	return (float)tpx(TYPE_BODY);
+}
+
+fn float type_label()
+{
+	return (float)tpx(TYPE_LABEL);
+}
+
+fn float type_title()
+{
+	return (float)tpx(TYPE_TITLE);
+}
+
+fn float type_heading()
+{
+	return (float)tpx(TYPE_HEADING);
+}
+
 fn float roundness_for(Rect r, float radius)
 {
 	float max = math::min(r.width, r.height) * 0.5f;
@@ -191,9 +258,9 @@ fn void draw_scrollbar(
 }
 fn void empty_state_styled(RLFont font, Rect area, String title, String hint, RLColor title_color, RLColor hint_color)
 {
-	float title_size = (float)tpx(16);
-	float hint_size  = (float)tpx(13);
-	float gap        = pxf(6.0f);
+	float title_size = type_title();
+	float hint_size  = type_body();
+	float gap        = pxf((float)SPACE_6);
 	float height     = title_size + (hint.len > 0 ? gap + hint_size : 0.0f);
 	float y          = area.y + (area.height - height) * 0.5f;
 	@pool()

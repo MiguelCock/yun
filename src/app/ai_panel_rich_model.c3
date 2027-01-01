@@ -13,7 +13,7 @@ fn String ai_panel_sanitize_line(Allocator allocator, String line)
 
 fn float ai_panel_scroll_step()
 {
-	return (float)ai_panel_tpx(16);
+	return (float)ai_panel_tpx(ui::TYPE_TITLE);
 }
 
 const float[] AI_RICH_HEADING_SCALE = { 1.5f, 1.34f, 1.22f, 1.12f, 1.06f, 1.0f };

@@ -135,8 +135,8 @@ fn void Prompt.draw(&self, RLFont font)
 
 	Rect panel      = self.panel_rect();
 	float pad       = (float)ui::px(12);
-	float text_size = (float)ui::tpx(16);
-	float hint_size = (float)ui::tpx(14);
+	float text_size = ui::type_title();
+	float hint_size = ui::type_label();
 	ui::modal_panel(panel);
 
 	Rect field = {

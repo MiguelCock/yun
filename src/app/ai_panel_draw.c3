@@ -30,7 +30,7 @@ fn void ai_draw_button(RLFont font, Rect r, String label, bool enabled, bool sel
 	style.drag = ai_panel_alpha_color(style.drag);
 	style.error = ai_panel_alpha_color(style.error);
 	style.loading = ai_panel_alpha_color(style.loading);
-	float size = text_size > 0.0f ? text_size : (float)ai_panel_tpx(12);
+	float size = text_size > 0.0f ? text_size : (float)ai_panel_tpx(ui::TYPE_SMALL);
 	ui::button_draw(font, r, label, size, state, style);
 	if (state != ui::ControlState.DISABLED && ui::pointer_in(r, input::mouse_position()))
 	{
@@ -55,7 +55,7 @@ fn void ai_draw_chip_button(RLFont font, Rect r, String label, bool active, bool
 		active,
 		active
 	);
-	ui::chip_draw(font, r, label, (float)ai_panel_tpx(11), state, style);
+	ui::chip_draw(font, r, label, (float)ai_panel_tpx(ui::TYPE_CAPTION), state, style);
 	if (enabled && ui::pointer_in(r, input::mouse_position()))
 	{
 		ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
@@ -143,7 +143,7 @@ fn void ai_draw_selector_label(RLFont font, Rect r, String label, bool enabled)
 	if (r.width <= 0.0f || r.height <= 0.0f || label.len == 0) return;
 	Theme* t     = theme::current();
 	bool hover   = enabled && ui::pointer_in(r, input::mouse_position());
-	float size   = (float)ai_panel_tpx(10);
+	float size   = (float)ai_panel_tpx(ui::TYPE_MICRO);
 	float pad    = ai_panel_pxf(2.0f);
 	float max_w  = math::max(0.0f, r.width - pad * 2.0f);
 	float dots_w = ui::measure_text(font, "...", size);
@@ -210,13 +210,13 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font)
 		},
 		style.separator
 	);
-	float title_size    = (float)ai_panel_tpx(13);
+	float title_size    = (float)ai_panel_tpx(ui::TYPE_BODY);
 	float pad           = ai_panel_pxf(6.0f);
 	float title_y       = layout.header.y + (layout.header.height - title_size) * 0.5f;
 	RLColor title_color = theme::ensure_contrast(t.header_text, t.header_bg, 4.5f);
 	float title_room    = math::max(0.0f, layout.diff_button.x - layout.header.x - pad - ai_panel_pxf(4.0f));
 	ui::text_draw_elided(font, "AGENTS", layout.header.x + pad, title_y, title_size, title_room, title_color);
-	ai_draw_button(font, layout.close_button, "x", true, false, (float)ai_panel_tpx(12));
+	ai_draw_button(font, layout.close_button, "x", true, false, (float)ai_panel_tpx(ui::TYPE_SMALL));
 	bool has_proposals = app.ai_panel && app.ai_panel.proposals.len() > 0;
 	String diff_label  = has_proposals
 		? string::format(tmem, "Diff %d", (long)(app.ai_panel ? app.ai_panel.proposals.len() : 0))
@@ -227,8 +227,14 @@ fn void ai_panel_draw_header(App* app, AiPanelLayout* layout, RLFont font)
 		diff_label,
 		has_proposals && app.ai && app.ai.enabled(),
 		app.ai_panel && app.ai_panel.show_diff,
-		(float)ai_panel_tpx(11)
+		(float)ai_panel_tpx(ui::TYPE_CAPTION)
 	);
+}
+
+fn RLColor ai_panel_tab_underline_color(RLColor selected_fill, Theme* t)
+{
+	RLColor backdrop = theme::blend(selected_fill, t.panel_bg);
+	return theme::ensure_contrast(t.focus_ring, backdrop, 3.0f);
 }
 
 fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
@@ -258,8 +264,17 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 		if (fill[3] != 0) ui::row(tab, fill);
 		if (selected)
 		{
-			RLColor ring = theme::ensure_contrast(t.focus_ring, t.panel_bg, 3.0f);
-			ui::rounded_rect_lines(tab, ui::row_radius(), 1.0f, ring);
+			RLColor ring  = ai_panel_tab_underline_color(fill, t);
+			float bar_pad = ai_panel_pxf(4.0f);
+			rl::draw_rectangle_rec(
+				{
+					.x = tab.x + bar_pad,
+					.y = tab.y + tab.height - ai_panel_pxf(2.0f),
+					.width = math::max(0.0f, tab.width - bar_pad * 2.0f),
+					.height = ai_panel_pxf(2.0f),
+				},
+				ring
+			);
 		}
 		String raw_title = session ? session.title : "";
 		if (panel.renaming && session != null && i == panel.rename_session_index)
@@ -282,7 +297,7 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 					.height = math::max(0.0f, tab.height - 2.0f),
 				},
 				view,
-				(float)ai_panel_tpx(11),
+				(float)ai_panel_tpx(ui::TYPE_CAPTION),
 				ui::ControlState.FOCUSED,
 				field_style
 			);
@@ -295,12 +310,12 @@ fn void ai_panel_draw_tabs(App* app, AiPanelLayout* layout, RLFont font)
 			title,
 			tab.x + ai_panel_pxf(5.0f),
 			tab.y + ai_panel_pxf(4.0f),
-			(float)ai_panel_tpx(11),
+			(float)ai_panel_tpx(ui::TYPE_CAPTION),
 			tab.width - ai_panel_pxf(10.0f),
 			color
 		);
 	}
-	ai_draw_button(font, layout.tab_new, "+", app.ai && app.ai.enabled(), false, (float)ai_panel_tpx(11));
+	ai_draw_button(font, layout.tab_new, "+", app.ai && app.ai.enabled(), false, (float)ai_panel_tpx(ui::TYPE_CAPTION));
 }
 
 fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::AiPanelSession* session)
@@ -327,7 +342,7 @@ fn void ai_panel_draw_chips(App* app, AiPanelLayout* layout, RLFont font, ai::Ai
 				"x",
 				chip.x + chip.width - ai_panel_pxf(12.0f),
 				chip.y + ai_panel_pxf(4.0f),
-				(float)ai_panel_tpx(11),
+				(float)ai_panel_tpx(ui::TYPE_CAPTION),
 				ai_panel_pxf(10.0f),
 				t.panel_dim
 			);
@@ -357,7 +372,7 @@ fn void ai_panel_draw(App* app, RLFont font)
 		ui::panel_draw(layout.panel, style);
 		if (panel.focused)
 		{
-			ui::rounded_rect_lines(layout.panel, style.radius, 1.0f, t.focus_ring);
+			ui::rounded_rect_lines(layout.panel, style.radius, ui::BORDER_HAIRLINE, t.focus_ring);
 		}
 		ai::AiPanelSession* session = panel.active_session();
 		bool enabled                = app.ai != null && app.ai.enabled();

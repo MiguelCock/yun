@@ -124,7 +124,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 			font,
 			title.zstr_tcopy(),
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(20) },
-			(float)ui::tpx(18),
+			ui::type_heading(),
 			0.0f,
 			theme::current().loading_title
 		);
@@ -132,7 +132,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 			font,
 			status.zstr_tcopy(),
 			{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(48) },
-			(float)ui::tpx(14),
+			ui::type_label(),
 			0.0f,
 			theme::current().loading_status
 		);
@@ -142,7 +142,7 @@ fn void draw_loading(project::OpenJob* job, RLFont font)
 				font,
 				"Esc to cancel",
 				{ panel.x + (float)ui::px(20), panel.y + (float)ui::px(70) },
-				(float)ui::tpx(14),
+				ui::type_caption(),
 				0.0f,
 				theme::current().loading_hint
 			);

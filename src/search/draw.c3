@@ -5,20 +5,35 @@ import std::math::geometry;
 import yun::theme;
 import yun::ui;
 
+fn ui::ControlState search_row_state(bool selected, bool hovered, bool pressed)
+{
+	return ui::control_state_from(
+		{
+			.hovered = hovered && !selected,
+			.pressed = pressed && hovered && !selected,
+			.selected = selected,
+		}
+	);
+}
+
+fn RLColor search_row_text_color(ui::ControlState state, ui::ListRowStyle style)
+{
+	return ui::list_row_text_color(state, style);
+}
+
 fn void Search.draw(&self, RLFont font)
 {
 	if (!self.open) return;
 
 	float s    = ui::scale();
-	float ts   = ui::text_scale();
 	Rect panel = self.panel_rect();
 	ui::popover_draw(panel);
 
-	float pad                      = 10.0f * s;
+	float pad                      = ui::panel_insets().left;
 	Rect field                     = self.query_rect();
 	ui::TextFieldStyle field_style = ui::text_field_style();
-	field_style.padding_x = 6.0f * s;
-	field_style.padding_y = 7.0f * s;
+	field_style.padding_x = ui::pxf((float)ui::SPACE_6);
+	field_style.padding_y = ui::pxf((float)ui::SPACE_8);
 	String query       = self.query_view();
 	bool query_focused = self.field == 0;
 	ui::TextFieldView query_view = {
@@ -32,7 +47,7 @@ fn void Search.draw(&self, RLFont font)
 		font,
 		field,
 		query_view,
-		15.0f * ts,
+		ui::type_label(),
 		query_focused ? ui::ControlState.FOCUSED : ui::ControlState.NORMAL,
 		field_style
 	);
@@ -55,7 +70,7 @@ fn void Search.draw(&self, RLFont font)
 			font,
 			replace_rect,
 			replace_view,
-			15.0f * ts,
+			ui::type_label(),
 			replace_focused ? ui::ControlState.FOCUSED : ui::ControlState.NORMAL,
 			replace_style
 		);
@@ -75,7 +90,7 @@ fn void Search.draw(&self, RLFont font)
 			.toggled = self.case_sensitive,
 		}
 	);
-	ui::chip_draw(font, case_rect, "Case", 14.0f * ts, case_state, chip_style);
+	ui::chip_draw(font, case_rect, "Case", ui::type_body(), case_state, chip_style);
 	bool word_over = ui::interaction_is_hovered(self.word_widget());
 	ui::ControlState word_state = ui::control_state_from(
 		{
@@ -84,7 +99,7 @@ fn void Search.draw(&self, RLFont font)
 			.toggled = self.whole_word,
 		}
 	);
-	ui::chip_draw(font, word_rect, "Word", 14.0f * ts, word_state, chip_style);
+	ui::chip_draw(font, word_rect, "Word", ui::type_body(), word_state, chip_style);
 
 	float status_y = case_rect.y + case_rect.height + 6.0f * s;
 	@pool()
@@ -107,7 +122,7 @@ fn void Search.draw(&self, RLFont font)
 		{
 			status = string::format(tmem, "%d matches in %d files", (long)self.total_matches, (long)self.groups.len());
 		}
-		ui::text_draw(font, status, panel.x + pad, status_y, 14.0f * ts, theme::current().panel_dim);
+		ui::text_draw(font, status, panel.x + pad, status_y, ui::type_small(), theme::current().panel_dim);
 	};
 
 	Rect list    = self.list_bounds();
@@ -131,7 +146,7 @@ fn void Search.draw(&self, RLFont font)
 				{ .x = panel.x, .y = y, .width = panel.width, .height = header_h },
 				header_h
 			);
-			ui::section_draw(font, header_rect, self.relative(self.groups[g].path), -1, 14.0f * ts);
+			ui::section_draw(font, header_rect, self.relative(self.groups[g].path), -1, ui::type_small());
 			y += header_h;
 			if (y > panel.y + panel.height) break;
 		}
@@ -141,14 +156,8 @@ fn void Search.draw(&self, RLFont font)
 			SearchMatch* match = &self.groups[g].matches[m];
 			if (ordinal >= self.scroll)
 			{
-				bool row_hovered = ui::interaction_is_hovered(self.row_widget(flat));
-				ui::ControlState row_state = ui::control_state_from(
-					{
-						.hovered = row_hovered && flat != self.selected,
-						.pressed = row_hovered && flat != self.selected && mouse_down,
-						.selected = flat == self.selected,
-					}
-				);
+				bool row_hovered           = ui::interaction_is_hovered(self.row_widget(flat));
+				ui::ControlState row_state = search_row_state(flat == self.selected, row_hovered, mouse_down);
 				Rect row_rect = {
 					.x = panel.x + 2.0f,
 					.y = y,
@@ -169,10 +178,10 @@ fn void Search.draw(&self, RLFont font)
 					ui::text_draw(
 						font,
 						label,
-						panel.x + pad + 12.0f * s,
-						y + 2.0f * s,
-						14.0f * ts,
-						theme::current().list_text
+						panel.x + pad + ui::pxf((float)ui::SPACE_12),
+						ui::text_center_y(row_rect, ui::type_body()),
+						ui::type_body(),
+						search_row_text_color(row_state, row_style)
 					);
 				};
 				y += row_h;

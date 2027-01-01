@@ -55,6 +55,7 @@ fn void ConsolePanel.draw(
 
 	ui::PanelStyle panel_style = ui::panel_style_for(skin::SurfaceId.CONSOLE);
 	panel_style.docked_bottom = true;
+	panel_style.radius = 0.0f;
 	panel_style.border = self.focused ? theme::current().focus_ring : panel_style.border;
 	ui::panel_draw(panel, panel_style);
 	rl::draw_rectangle_rec(
@@ -66,9 +67,16 @@ fn void ConsolePanel.draw(
 		},
 		theme::current().panel_dim
 	);
-	ui::separator_h({ .x = header.x, .y = header.y + header.height - 1.0f, .width = header.width, .height = 1.0f });
+	ui::separator_h(
+		{
+			.x = header.x,
+			.y = header.y + header.height - ui::BORDER_HAIRLINE,
+			.width = header.width,
+			.height = ui::BORDER_HAIRLINE,
+		}
+	);
 
-	float title_size = (float)ui::tpx(14);
+	float title_size = ui::type_label();
 	if (manager.sessions.len() <= 1)
 	{
 		ui::text_draw_ex(
@@ -82,7 +90,7 @@ fn void ConsolePanel.draw(
 	}
 	else
 	{
-		float tab_size            = (float)ui::tpx(12);
+		float tab_size            = ui::type_small();
 		ui::ButtonStyle tab_style = ui::button_style();
 		for (int i = 0; i < (int)manager.sessions.len(); i++)
 		{
@@ -129,7 +137,7 @@ fn void ConsolePanel.draw(
 		}
 	}
 
-	float status_size    = (float)ui::tpx(13);
+	float status_size    = ui::type_small();
 	RLColor status_color = theme::current().panel_dim;
 	if (console.runner.status == ConsoleStatus.RUNNING || console.runner.status == ConsoleStatus.KILLING)
 	{
@@ -170,14 +178,14 @@ fn void ConsolePanel.draw(
 		ui::rounded_rect(field, field_style.radius, field_style.bg);
 		if (field_style.border_enabled)
 		{
-			ui::rounded_rect_lines(field, field_style.radius, 1.0f, field_style.focus_border);
+			ui::rounded_rect_lines(field, field_style.radius, ui::BORDER_HAIRLINE, field_style.focus_border);
 		}
 		else
 		{
 			ui::focus_ring(field);
 		}
 		String query    = self.find_query_view();
-		float text_size = (float)ui::tpx(13);
+		float text_size = ui::type_small();
 		float pad       = field_style.padding_x;
 		String result   = "0/0";
 		@pool()
@@ -362,7 +370,7 @@ fn void ConsolePanel.draw(
 		ui::rounded_rect_lines(
 			input,
 			input_style.radius,
-			1.0f,
+			ui::BORDER_HAIRLINE,
 			self.focused ? input_style.focus_border : input_style.border
 		);
 	}
@@ -370,7 +378,7 @@ fn void ConsolePanel.draw(
 	{
 		ui::focus_ring(input);
 	}
-	float prompt_size = (float)ui::tpx(14);
+	float prompt_size = ui::type_body();
 	ui::text_draw_ex(
 		font,
 		">",
@@ -429,6 +437,6 @@ fn void ConsolePanel.draw(
 		bool enabled           = self.button_enabled(button, console);
 		ui::ButtonStyle style  = ui::button_style();
 		ui::ControlState state = console_control_state(console_button_widget(i), enabled, false);
-		ui::button_draw(font, r, button_label(button), (float)ui::tpx(13), state, style);
+		ui::button_draw(font, r, button_label(button), ui::type_body(), state, style);
 	}
 }

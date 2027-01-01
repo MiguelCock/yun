@@ -35,12 +35,12 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 	style.radius = 0.0f;
 	if (self.focused) style.border = theme::current().focus_ring;
 	ui::panel_draw(panel, style);
-	ui::panel_header_draw(ui::font(), header, "SOURCE CONTROL", (float)ui::tpx(14), style);
+	ui::panel_header_draw(ui::font(), header, "SOURCE CONTROL", ui::type_label(), style);
 
 	Rect refresh = git_refresh_button_rect(header);
-	draw_button(git_header_refresh_widget(), refresh, "Refresh", true, (float)ui::tpx(12));
+	draw_button(git_header_refresh_widget(), refresh, "Refresh", true, ui::type_small());
 
-	self.draw_branch(git, header, (float)ui::tpx(13));
+	self.draw_branch(git, header, ui::type_body());
 
 	Rect remote = self.remote_rect(canvas);
 	if (git.is_repo)
@@ -51,28 +51,28 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			git_remote_button_rect(remote, 0),
 			"Fetch",
 			self.can_remote(git),
-			(float)ui::tpx(11)
+			ui::type_caption()
 		);
 		draw_button(
 			git_remote_button_widget(1),
 			git_remote_button_rect(remote, 1),
 			"Pull",
 			self.can_pull(git),
-			(float)ui::tpx(11)
+			ui::type_caption()
 		);
 		draw_button(
 			git_remote_button_widget(2),
 			git_remote_button_rect(remote, 2),
 			upstream ? "Publish" : "Push",
 			self.can_push(git),
-			(float)ui::tpx(11)
+			ui::type_caption()
 		);
 		draw_button(
 			git_remote_button_widget(3),
 			git_remote_button_rect(remote, 3),
 			git.sync_pending ? "Syncing" : "Sync",
 			self.can_pull(git),
-			(float)ui::tpx(11)
+			ui::type_caption()
 		);
 	}
 
@@ -106,13 +106,13 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				switch (current.kind)
 				{
 					case PanelRowKind.CONFLICT_HEADER:
-						ui::section_draw(ui::font(), section, "Merge Changes", self.conflicts, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Merge Changes", self.conflicts, ui::type_small());
 					case PanelRowKind.STAGED_HEADER:
-						ui::section_draw(ui::font(), section, "Staged Changes", self.staged, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Staged Changes", self.staged, ui::type_small());
 					case PanelRowKind.CHANGES_HEADER:
-						ui::section_draw(ui::font(), section, "Changes", self.changes, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Changes", self.changes, ui::type_small());
 					case PanelRowKind.UNTRACKED_HEADER:
-						ui::section_draw(ui::font(), section, "Untracked", self.untracked, (float)ui::tpx(12));
+						ui::section_draw(ui::font(), section, "Untracked", self.untracked, ui::type_small());
 					case PanelRowKind.FILE_CONFLICT:
 					case PanelRowKind.FILE_STAGED:
 					case PanelRowKind.FILE_UNSTAGED:
@@ -153,7 +153,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				ui::font(),
 				(ZString)&letter[0],
 				{ leading.leading.x, leading.leading.y },
-				(float)ui::tpx(13),
+				ui::type_body(),
 				0.0f,
 				entry_color(entry)
 			);
@@ -162,7 +162,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 				entry.path,
 				leading.label.x,
 				leading.label.y,
-				(float)ui::tpx(13),
+				ui::type_body(),
 				ui::list_row_text_color(state, row_style)
 			);
 		}
@@ -195,13 +195,13 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			ui::font(),
 			git.error.message.zstr_tcopy(),
 			{ panel.x + ui::pxf(PAD), list.y + list.height - ui::pxf(18.0f) },
-			(float)ui::tpx(12),
+			ui::type_small(),
 			0.0f,
 			theme::current().git_conflict
 		);
 	}
 
-	self.draw_commit(git, canvas, (float)ui::tpx(13));
+	self.draw_commit(git, canvas, ui::type_body());
 
 	if (self.confirm_open)
 	{
@@ -212,7 +212,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			ui::font(),
 			"Discard changes?",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(16.0f) },
-			(float)ui::tpx(15),
+			ui::type_title(),
 			0.0f,
 			theme::current().panel_text
 		);
@@ -220,14 +220,14 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			ui::font(),
 			"This cannot be undone.",
 			{ modal.x + ui::pxf(16.0f), modal.y + ui::pxf(38.0f) },
-			(float)ui::tpx(12),
+			ui::type_small(),
 			0.0f,
 			theme::current().panel_dim
 		);
 		Rect discard = git_confirm_discard_rect(modal);
 		Rect cancel  = git_confirm_cancel_rect(modal);
-		draw_button(git_confirm_discard_widget(), discard, "Discard", true, (float)ui::tpx(12));
-		draw_button(git_confirm_cancel_widget(), cancel, "Cancel", true, (float)ui::tpx(12));
+		draw_button(git_confirm_discard_widget(), discard, "Discard", true, ui::type_small());
+		draw_button(git_confirm_cancel_widget(), cancel, "Cancel", true, ui::type_small());
 	}
 
 	if (self.error_open)
@@ -239,7 +239,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			ui::font(),
 			git.error.message.zstr_tcopy(),
 			{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(12.0f) },
-			(float)ui::tpx(14),
+			ui::type_label(),
 			0.0f,
 			theme::current().panel_text
 		);
@@ -258,7 +258,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 						ui::font(),
 						row.zstr_tcopy(),
 						{ modal.x + ui::pxf(14.0f), modal.y + ui::pxf(38.0f + (float)line * 17.0f) },
-						(float)ui::tpx(12),
+						ui::type_small(),
 						0.0f,
 						theme::current().panel_dim
 					);
@@ -271,7 +271,7 @@ fn void Panel.draw(&self, State* git, Canvas* canvas, float text_size)
 			ui::font(),
 			"Esc: close",
 			{ modal.x + modal.width - ui::pxf(70.0f), modal.y + modal.height - ui::pxf(24.0f) },
-			(float)ui::tpx(11),
+			ui::type_caption(),
 			0.0f,
 			theme::current().panel_disabled
 		);

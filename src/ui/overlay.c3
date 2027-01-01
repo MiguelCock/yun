@@ -41,9 +41,9 @@ fn FocusRingCircleGeometry focus_ring_circle_geometry(Rect r)
 	geometry.center = { r.x + r.width * 0.5f, r.y + r.height * 0.5f };
 	geometry.radius = radius;
 	geometry.color_inner = radius;
-	geometry.color_outer = radius + 1.0f;
-	geometry.halo_inner = radius + 1.0f;
-	geometry.halo_outer = radius + 3.0f;
+	geometry.color_outer = radius + FOCUS_RING_WIDTH;
+	geometry.halo_inner = radius + FOCUS_RING_WIDTH;
+	geometry.halo_outer = geometry.halo_inner + FOCUS_RING_HALO_WIDTH;
 	return geometry;
 }
 
@@ -71,8 +71,8 @@ fn FocusRingRadiusGeometry focus_ring_radius_geometry(Rect r, float radius)
 	geometry.valid = true;
 	geometry.rect = r;
 	geometry.radius = radius;
-	geometry.inner = 1.0f;
-	geometry.outer = 2.0f;
+	geometry.inner = FOCUS_RING_WIDTH;
+	geometry.outer = FOCUS_RING_HALO_WIDTH;
 	geometry.color = t.focus_ring;
 	geometry.halo = theme::with_alpha(theme::best_ink(t.focus_ring), 220);
 	return geometry;
@@ -205,17 +205,17 @@ fn void draw_tooltip(RLFont font)
 {
 	if (!g_tooltip_active) return;
 	if (!tooltip_ready(g_tooltip_since, rl::get_time())) return;
-	float size       = (float)tpx(13);
-	float pad        = pxf(8.0f);
-	float gap        = pxf(8.0f);
-	float chip_size  = (float)tpx(11);
+	float size       = type_body();
+	float pad        = pxf((float)SPACE_8);
+	float gap        = pxf((float)SPACE_8);
+	float chip_size  = type_caption();
 	float chip_pad   = pxf(5.0f);
 	float text_width = measure_text_ex(font, (ZString)g_tooltip.ptr, size, 0.0f)[0];
 	float chip_width = g_tooltip_shortcut.len > 0
 		? measure_text_ex(font, (ZString)g_tooltip_shortcut.ptr, chip_size, 0.0f)[0] + chip_pad * 2.0f
 		: 0.0f;
 	float width      = pad * 2.0f + text_width + (chip_width > 0.0f ? gap + chip_width : 0.0f);
-	float height     = size + pxf(8.0f);
+	float height     = size + pxf((float)SPACE_8);
 	Rect tip = tooltip_rect_for_anchor(
 		g_tooltip_anchor,
 		width,

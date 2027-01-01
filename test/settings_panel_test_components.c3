@@ -208,3 +208,54 @@ fn void test_settings_dropdown_fractional_wheel_accumulates()
 		q.close();
 	};
 }
+fn void test_settings_filter_and_key_chip_hit_rects_follow_tokens()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_topbar();
+	defer test_support::reset_topbar();
+	@pool()
+	{
+		Panel p;
+		p.init(tmem);
+		defer p.destroy();
+		p.show();
+		p.set_page(settings::SettingPage.KEYS);
+		float filter_size = ui::type_body();
+		ui::interaction_reset();
+		ui::interaction_begin_frame(ui::interaction_input({ -100.0f, -100.0f }, 0.0));
+		for (int i = 0; i < (int)KEY_FILTER_LABELS.len; i++)
+		{
+			Rect r         = p.filter_rect(i);
+			float expected = ui::measure_text(ui::font(), KEY_FILTER_LABELS[i], filter_size) + (float)ui::px(20);
+			assert(r.height == (float)ui::px(KEY_FILTER_HEIGHT));
+			assert(r.width == expected);
+			RLVector2 point = { r.x + 2.0f, r.y + r.height * 0.5f };
+			assert(p.filter_at(point) == i);
+		}
+		int command_row = -1;
+		for (int i = 0; i < (int)p.rows.len(); i++)
+		{
+			if (p.rows[i].kind == RowKind.COMMAND)
+			{
+				command_row = i;
+				break;
+			}
+		}
+		assert(command_row >= 0);
+		Rect card        = p.key_rect(command_row);
+		Rect chip        = p.key_chip_rect(command_row, null);
+		float chip_size  = ui::type_small();
+		String chord     = p.key_chip_text(p.rows[command_row].command, null);
+		float expected_w = ui::measure_text(ui::font(), chord, chip_size) + (float)ui::px(16);
+		if (expected_w < (float)ui::px(54)) expected_w = (float)ui::px(54);
+		float max_w = card.width - (float)ui::px(20);
+		if (expected_w > max_w) expected_w = max_w;
+		assert(card.height == (float)ui::px(CARD_HEIGHT));
+		assert(chip.x == card.x + (float)ui::px(10));
+		assert(chip.y == card.y + (float)ui::px(44));
+		assert(chip.width == expected_w);
+		assert(chip.height == (float)ui::px(KEY_CHIP_HEIGHT));
+		p.close();
+	};
+}

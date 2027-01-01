@@ -22,7 +22,7 @@ fn Rect ai_panel_transcript_build(
 )
 {
 	Rect inner      = ai_panel_transcript_inner(layout);
-	float base_size = (float)ai_panel_tpx(13);
+	float base_size = (float)ai_panel_tpx(ui::TYPE_BODY);
 	float char_w    = ai_panel_char_width(font, base_size);
 	ai_rich_init(b, tmem, theme::current(), inner.width, base_size, char_w);
 	if (session != null) ai_panel_build_rich_transcript(b, app, session);

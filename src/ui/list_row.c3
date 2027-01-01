@@ -47,8 +47,8 @@ fn ListRowStyle list_row_style()
 		.loading_text = theme::ensure_contrast(t.panel_dim, t.control_bg, 3.2f),
 		.meta = t.panel_dim,
 		.radius = row_radius(),
-		.padding_x = pxf(8.0f),
-		.gap = pxf(8.0f),
+		.padding_x = row_insets().left,
+		.gap = pxf((float)ROW_GAP),
 	};
 }
 
@@ -147,7 +147,7 @@ fn void list_row_draw(
 	if (fill[3] != 0) row(r, fill);
 	if (state == ControlState.ERROR)
 	{
-		rounded_rect_lines(r, style.radius, 1.0f, style.error_text);
+		rounded_rect_lines(r, style.radius, BORDER_HAIRLINE, style.error_text);
 	}
 	if (control_focus_visible(state, focused)) focus_ring(r);
 	@pool()

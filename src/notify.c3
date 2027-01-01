@@ -86,13 +86,13 @@ fn void Notifier.draw(&self)
 	{
 		@pool()
 		{
-			float size           = (float)ui::tpx(NOTICE_HEIGHT - 8);
+			float size           = ui::type_label();
 			float width          = ui::measure_text_ex(
 				ui::font(),
 				notice.text.zstr_tcopy(),
 				size,
 				0.0f
-			)[0] + (float)ui::px(16);
+			)[0] + (float)ui::px(ui::SPACE_16);
 			float x              = right
 				? content.x + content.width - width - (float)margin
 				: content.x + (float)margin;
@@ -105,7 +105,7 @@ fn void Notifier.draw(&self)
 			ui::text_draw_ex(
 				ui::font(),
 				notice.text.zstr_tcopy(),
-				{ x + (float)ui::px(8), (float)(y + ui::px(4)) },
+				{ x + (float)ui::px(ui::SPACE_8), ui::text_center_y({ .y = y, .height = (float)height }, size) },
 				size,
 				0.0f,
 				t.notice_text

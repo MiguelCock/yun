@@ -5,8 +5,7 @@ skin image picker migration, the #699 search, symbols, problems, and find bar
 migration, the #700 Git, Connections, and Explorer migration, the #705
 console/terminal panel migration, the #679 deterministic interaction harness,
 the #676 selectable/copyable text primitive with its AI transcript/Markdown
-preview migrations, the #677 lean shared component/layout layer, and the #678
-semantic layer, inspector, and accessibility adapter boundary. The shared
+preview migrations, the #677 lean shared component/layout layer, the #678 semantic layer, inspector, and accessibility adapter boundary, and the #625 minimal modern visual-system token pass. The shared
 interaction core, deterministic pointer/focus state, initial Menu, Palette,
 project canvas drag/selection, canvas camera pan, settings panel, image-picker,
 search, symbols, problems, find-bar, Git, Connections, Explorer, and
@@ -335,7 +334,11 @@ through generic widgets.
   `ai_inset_rect` in `src/app/ai_panel_draw_layout.c3` delegates to
   `rect_inset_sides`.
 - Pure `scroll_clamp`, `scroll_by_wheel`, and `scroll_reveal` are used by
-  settings list scrolling; `OverlayList` in `chooser.c3` owns row-based
+  settings list scrolling; #625 adds shared spacing/typography/border/focus/icon
+  tokens in `primitives.c3`, `panel_insets()`/`header_insets()`/
+  `control_insets()`/`row_insets()`/`text_center_y()` here, and panel elevation
+  tokens in `panel.c3`;
+  `OverlayList` in `chooser.c3` owns row-based
   overlay/dropdown/chooser geometry, clamp/reveal, fractional-wheel
   accumulation, clip-aware hit testing, semantic target registration, and
   scrollbar drawing.
@@ -503,7 +506,10 @@ states plus hover+focused and selected+focused), chips (all 10 states plus focus
 combos), list rows (all 9 supported states plus selected+focused), menu items
 (rest/hover/pressed/focused/selected/selected+focused/disabled), chooser/overlay
 list with scrollbar, active and disabled text fields, shared empty/loading/error
-views, tooltip placement, and nested draw clip plus scroll-area clipping. #624
+views, tooltip placement, and nested draw clip plus scroll-area clipping. #625
+adds a compact typography-scale strip (micro through heading) and refreshes
+shared surface spacing/border/elevation styling while keeping the state count
+unchanged. #624
 appends top-bar states at indices 81-85 for hover, focus, pressed, selected
 (light + active Explorer), and left-rail hover coverage, bringing the suite to
 86 states; the pre-existing states refresh their top-bar chrome intentionally
@@ -759,6 +765,116 @@ capability detection and graceful fallback:
   interaction targets, and the shared component DPI/contrast tests remain the
   rendering/accessibility gate.
 
+## Minimal visual system (#625)
+
+### Audit findings and applied pass
+
+The pre-#625 audit found mixed scales rather than isolated bugs: Settings used
+18-22 px headings/values next to 10-15 px panel text in AI/console/Git and 14-18 px
+overlay titles (Problems 18, Connections 17, Search/Symbols 15, Palette/Menu 16);
+row text ranged from 13 px to 20 px. Spacing/insets varied between 4, 6, 8, 10,
+12, and 14 px with panel headers at 10 px and list rows/chips at 8 px. Shared
+radii already followed the style profile (`row_radius` for controls/rows/fields,
+`style_panel_radius` for overlays), but docked Git/Explorer/console panels mixed
+profile-rounded corners with flush edges. Border/focus weights were duplicated
+as raw 1.0/1.3/1.5/1.8 values. `panel_shadow_styled` expanded every soft-shadow
+layer equally on all four sides, which contradicted the documented one-light
+direction (down/right) and made floating panels look haloed. Selected-state
+contrast was inconsistent in Search/Symbols (selected rows kept unselected text
+colors), Connections always painted focus-colored borders/bars regardless of
+focus level, and selected AI tabs used a full focus-colored outline instead of a
+selection indicator. Icon boxes mixed 16/18/20 px call sites.
+
+The pass defines shared semantic tokens in `src/ui/primitives.c3` and
+`src/ui/panel.c3`, then applies them through existing `yun::ui`/style/theme APIs:
+
+| Token group | Values / helpers |
+| --- | --- |
+| Spacing | `SPACE_2/4/6/8/10/12/16`; `PANEL_PAD=10`, `CONTROL_PAD_X=8`, `CONTROL_PAD_Y=4`, `ROW_PAD_X=8`, `ROW_GAP=8`, `HEADER_PAD_X=10`; `panel_insets()`, `header_insets()`, `control_insets()`, `row_insets()`, `text_center_y()` in `layout_box.c3` (used by shared button/chip/text-field/list-row padding, panel header/footer/section padding, and search popover content padding). |
+| Typography | `TYPE_MICRO=10`, `TYPE_CAPTION=11`, `TYPE_SMALL=12`, `TYPE_BODY=13`, `TYPE_LABEL=14`, `TYPE_TITLE=16`, `TYPE_HEADING=18`; `type_micro()` ... `type_heading()` route through `tpx`, so UI scale/font size/DPI and exact-pixel font atlases keep working. |
+| Radii / borders / focus | Style-profile radii stay authoritative (`row_radius`, `style_panel_radius`, `style_card_radius`); `BORDER_HAIRLINE=1`, `BORDER_STRONG=1.5`, `FOCUS_RING_WIDTH=1`, `FOCUS_RING_HALO_WIDTH=2` replace duplicated raw strokes in shared controls and focus rings. |
+| Icons | `ICON_CHEVRON=10`, `ICON_INLINE=14`, `ICON_BODY=16`, `ICON_ACTION=18`; call sites still pass through `icons::icon_size`/`icon_stroke` for minimum optical sizing. |
+| Elevation | `PanelElevation.LOW/MEDIUM`, `PanelElevationStyle` (`dx/dy/spread/min_alpha`), `panel_elevation_style()`, `ELEVATION_MIN_ALPHA=50`; `panel_shadow_layer()` computes the three shared down/right layers (`style::shadow_layer_rect`/right/bottom strips, flat small-radius fallback) and `panel_shadow_styled()` draws them with theme shadow tokens. Panels/menus use LOW and modals/overlays MEDIUM; tooltips remain border-only. |
+| State surfaces | Existing semantic `Theme` tokens remain the single source (`control_*`, `list_*`, `chip_bg`, `focus_ring`, `panel_*`, `header_*`, `separator`, `shadow`, `tooltip_*`), synchronized by `style_prepare_chrome` and `style_prepare_content_theme` for every theme/preset/skin. No parallel theme system or hard-coded theme colors were added. |
+
+Applied surfaces: Settings modal (sidebar/title/search/rows/keys/skin/dropdowns
+and footer now share the type scale and alignment; events/actions/order and
+shortcuts are unchanged, while text-derived Settings filter and key-chip hit
+rects now follow the smaller `type_body`/`type_small` tokens and are pinned by
+tests), Git/Connections/Explorer/Console/Search/Symbols/Problems/Findbar,
+Palette/Menu/context menus/dropdown/chooser rows, AI panel (tokens keep the
+configurable AI font scaling; selected tabs use an accent underline contrasted
+against the composited selected-tab fill instead of a full focus outline;
+panel/body borders use hairline tokens), top bar status and expanded-label
+chrome, image picker/browser/update notice, diagnostics/loading overlays, hover/
+completion text sizes, problems tooltip line height, and shared
+button/chip/list-row/menu-item/text-field surfaces. Menu width is measured with
+the same `ui::type_label()` used for drawing. Connections selected list/usage
+rows draw the selection bar without a border when unfocused; the list row adds a
+`BORDER_STRONG` focus border only when the list level is focused, the usage row
+adds it only when the detail level is focused, and the detail card keeps a
+hairline border when unfocused (`BORDER_STRONG` when detail-focused), with
+shared directional LOW elevation for the detail card; row/detail title/meta
+colors are contrasted against the actual row/card fill, and usage snippet base
+text stays `panel_text`-contrasted so the import accent remains reserved for
+emphasis. Search/Symbols selected rows use
+`list_row_text_color` and route selected/hover/pressed state through tested
+helpers; Search/Symbols/Problems rows center on their row geometry. Explorer
+active-canvas files without an Explorer row selection use the same selected fill,
+text, and icon colors as selected rows. Git and Explorer are flush, square
+docked panels and the full-width console uses square docked corners, matching
+their screen-edge placement.
+
+### Intentional exceptions and follow-ups
+
+- Cards, folders, canvas grid/arrows, minimap, editor content, terminal grid,
+  rich AI transcript/prompt rendering, and style motifs remain custom-drawn.
+  Card/folder radii, borders, and shadows stay style-owned (`classic`, `paper`,
+  `blueprint`, `terminal`): Blueprint/Terminal intentionally use square corners
+  and heavier/directional shadows; light direction remains down/right. The #625
+  pass does not replace style motifs or wallpapers.
+- Remaining raw typography metrics are explicit content/silhouette exceptions:
+  card title/body/badge text (`src/card/{title,draw}.c3`), folder/canvas labels
+  (`src/project/{draw,folder_geometry,folder_draw}.c3`), canvas import connector
+  labels (`src/imports/draw.c3`), editor/terminal glyphs, AI prompt/rich
+  transcript line heights and compact permission labels
+  (`src/app/ai_panel_{style,view_prompt,view_approval}.c3`), hover line height
+  (`HOVER_LINE_H * text_scale`; hover/completion text sizes use tokens), and
+  style motifs. These keep specialized layout/parity contracts; Settings filter
+  and key-chip hit rects intentionally follow the shared glyph scale rather than
+  legacy 14/15 px chip metrics.
+- Docked Git/Explorer/console panels intentionally keep square corners at
+  screen edges; floating panels/menus/palette/modals use the style panel radius.
+- Disabled text remains intentionally subdued (contrast policy documented in
+  `yun-ui-components`); error/loading/focus states keep their existing
+  contrast floors. Consistent overlay enter/exit animation remains deferred
+  under #443; Vulkan/WebGPU/blur materials remain out of scope for #621/#627/#629.
+
+### Visual verification notes
+
+`component-states` keeps its index/count and now includes a compact typography
+scale strip (micro through heading) in the left column next to the existing
+component state grids. The 86-state count is unchanged. Goldens refreshed for the
+intentional pass (45 states): `ai-chat-streaming`, `ai-context-menu`,
+`ai-diff-preview`, `ai-focus-resize`, `ai-model-picker`, `ai-permission`,
+`ai-resume-chooser`, `ai-rich-transcript`, `ai-slash-menu`,
+`ai-transcript-selection`, `ai-transcript-selection-light`, `browser`,
+`component-states`, `connections`, `connections-details`, `console`,
+`console-shell`, `explorer`, `findbar-panned`, `focus-connections`,
+`image-picker`, `interaction-hover`, `interaction-menu`,
+`interaction-menu-light`, `interaction-palette-disabled`,
+`interaction-palette-empty`, `interaction-scale-125`, `menu-image`,
+`notifications`, `palette`, `palette-image`, `panel-blueprint`, `panel-paper`,
+`panel-paper-light`, `panel-terminal`, `problems`, `search`, `settings`, `skin`,
+`symbols`, `terminal`, `theme-dropdown`, `topbar-labels`, `topbar-selected`,
+`update-notice`. Canvas/card/folder/style-only states stay byte-identical.
+Before/after review covered dark/light settings and dropdowns, Paper/Blueprint/
+Terminal panels, Connections list/detail focus, Explorer, console, AI
+streaming/permission, palette/menu disabled/light states, narrowed menu width,
+notification toast, image picker/browser, update notice, scale-125, and
+`component-states`; repeated captures were checked for deterministic byte
+output.
+
 ## Rules for new UI code
 
 1. Give every interactive widget a stable `WidgetId` and push an explicit layer
@@ -772,9 +888,10 @@ capability detection and graceful fallback:
    when an overlay closes; release focus capture on every close/destroy path.
 5. Capture pointer drags and release them on completion/cancel; opening a modal
    overlay/context cancels lower-layer captures via focus capture.
-6. Use shared `ui::` control/row/surface helpers for visual states; keep hover,
-   pressed, selected, focused, and disabled states consistent with existing
-   themes/skins.
+6. Use shared `ui::` control/row/surface helpers for visual states and the #625
+   spacing/typography/border/focus/icon/elevation tokens instead of new raw
+   metrics; keep hover, pressed, selected, focused, and disabled states
+   consistent with existing themes/skins.
 7. Add pure deterministic tests for new routing/state transitions and refresh
    visual states/goldens when drawing changes. Do not rely on physical pointer
    position in visual captures.

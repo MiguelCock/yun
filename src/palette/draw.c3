@@ -23,13 +23,13 @@ fn void draw_run(RLFont font, String text, float x, float y, RLColor color)
 	@pool()
 	{
 		ZString z = text.zstr_tcopy();
-		ui::text_draw_ex(font, z, { x, y }, (float)ui::tpx(16), 0.0f, color);
+		ui::text_draw_ex(font, z, { x, y }, ui::type_label(), 0.0f, color);
 	};
 }
 
 fn float measure_width(RLFont font, String text)
 {
-	return ui::measure_text(font, text, (float)ui::tpx(16));
+	return ui::measure_text(font, text, ui::type_label());
 }
 
 fn float draw_label(RLFont font, String label, String query, float x, float y, RLColor color, RLColor match_color)
@@ -120,7 +120,7 @@ fn PaletteEmptyColors palette_empty_state_colors()
 fn ui::TextFieldStyle palette_field_style()
 {
 	ui::TextFieldStyle style = ui::text_field_style();
-	style.padding_x = (float)ui::px(8);
+	style.padding_x = (float)ui::px(ui::CONTROL_PAD_X);
 	style.padding_y = (float)ui::px(5);
 	if (!palette_has_backdrop_image()) return style;
 	style.bg = ui::surface_with_alpha(style.bg, ui::SURFACE_CONTROL_ALPHA);
@@ -208,7 +208,7 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 			.scroll = 0.0f,
 			.active = true,
 		},
-		(float)ui::tpx(16),
+		ui::type_label(),
 		ui::control_state_from({ .focused = true }),
 		field_style
 	);
@@ -270,15 +270,15 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 			ui::request_cursor(rl::RLMouseCursor.POINTING_HAND, 5);
 		}
 		skin::SurfaceBackdrop row_backdrop = palette_row_backdrop(state, row_style);
-		ui::list_row_draw(font, row_rect, "", "", (float)ui::tpx(16), state, row_style);
+		ui::list_row_draw(font, row_rect, "", "", ui::type_label(), state, row_style);
 		RLColor label_color = palette_label_color(enabled, state, row_style, row_backdrop);
 		RLColor match_color = palette_match_color(row_backdrop);
 		draw_label(
 			font,
 			label,
 			query,
-			panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-			row_rect.y + (float)ui::px(5),
+			panel.x + (float)ui::px(PADDING) + (float)ui::px(ui::SPACE_4),
+			ui::text_center_y(row_rect, ui::type_label()),
 			label_color,
 			match_color
 		);
@@ -289,12 +289,15 @@ fn void Palette.draw(&self, bool has_project, bool has_buffer, keymap::Keymap* k
 			@pool()
 			{
 				ZString z      = shortcut.zstr_tcopy();
-				RLVector2 size = ui::measure_text_ex(font, z, (float)ui::tpx(14), 0.0f);
+				RLVector2 size = ui::measure_text_ex(font, z, ui::type_small(), 0.0f);
 				ui::text_draw_ex(
 					font,
 					z,
-					{ panel.x + panel.width - (float)ui::px(PADDING) - size[0], row_rect.y + (float)ui::px(6) },
-					(float)ui::tpx(14),
+					{
+						panel.x + panel.width - (float)ui::px(PADDING) - size[0],
+						ui::text_center_y(row_rect, ui::type_small()),
+					},
+					ui::type_small(),
 					0.0f,
 					shortcut_color
 				);

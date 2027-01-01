@@ -47,22 +47,21 @@ fn void Problems.draw(&self, RLFont font)
 	self.motion.update(true);
 
 	float s    = ui::scale();
-	float ts   = ui::text_scale();
 	Rect panel = self.panel_rect();
 	panel.y -= self.motion.offset(ui::pxf(8.0f));
 	ui::PanelStyle panel_style = ui::modal_style();
 	ui::panel_draw(panel, panel_style);
 
-	float icon_px    = icons::icon_size(20);
+	float icon_px    = icons::icon_size(ui::ICON_ACTION);
 	float list_y     = panel.y + (float)PADDING * s + TITLE_HEIGHT * s;
 	Rect header_rect = ui::panel_header_rect(panel, list_y - panel.y);
 	ui::panel_header_surface(header_rect, panel_style);
 	ui::HeaderIconLayout header_layout = ui::header_icon_layout(
 		header_rect,
 		(float)PADDING * s,
-		(float)PADDING * s,
+		(float)ui::px(ui::SPACE_8),
 		icon_px,
-		(float)ui::px(6)
+		(float)ui::px(ui::SPACE_6)
 	);
 	icons::draw(icons::IconKind.PROBLEMS, header_layout.icon, theme::current().header_text);
 	@pool()
@@ -72,9 +71,9 @@ fn void Problems.draw(&self, RLFont font)
 			font,
 			title,
 			header_layout.title.x,
-			header_layout.title.y,
-			18.0f * ts,
-			theme::current().panel_text
+			ui::text_center_y(header_layout.title, ui::type_title()),
+			ui::type_title(),
+			theme::current().header_text
 		);
 	};
 	ui::separator_h({ .x = panel.x + 2.0f, .y = list_y - 1.0f, .width = panel.width - 4.0f, .height = 1.0f });
@@ -131,7 +130,7 @@ fn void Problems.draw(&self, RLFont font)
 				},
 				row.label,
 				-1,
-				15.0f * ts
+				ui::type_small()
 			);
 			continue;
 		}
@@ -145,7 +144,7 @@ fn void Problems.draw(&self, RLFont font)
 					.pressed = hovered && mouse_down,
 				}
 			);
-		ui::list_row_draw(font, row_rect, "", "", 16.0f * ts, state, style);
+		ui::list_row_draw(font, row_rect, "", "", ui::type_body(), state, style);
 		ProblemEntry* entry = self.entry_at(row.entry);
 		if (!entry) continue;
 		@pool()
@@ -161,9 +160,9 @@ fn void Problems.draw(&self, RLFont font)
 			ui::text_draw(
 				font,
 				label,
-				panel.x + (float)PADDING * s + 16.0f * s,
-				row_rect.y + 3.0f * s,
-				16.0f * ts,
+				panel.x + (float)PADDING * s + ui::pxf((float)ui::SPACE_16),
+				ui::text_center_y(row_rect, ui::type_body()),
+				ui::type_body(),
 				ui::list_row_text_color(state, style)
 			);
 		};

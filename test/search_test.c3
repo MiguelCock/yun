@@ -9,6 +9,7 @@ import yun::input;
 import yun::keymap;
 import yun::project;
 import yun::test_support;
+import yun::theme;
 import yun::ui;
 
 fn void test_search_query_buffer_max_fill()
@@ -248,4 +249,21 @@ fn void test_replace_keeps_open_file_dirty()
 
 		s.destroy();
 	};
+}
+fn void test_search_row_state_selected_text_and_hover()
+{
+	test_support::reset_ui();
+	defer test_support::reset_ui();
+	test_support::reset_theme();
+	defer test_support::reset_theme();
+	ui::ListRowStyle style = ui::list_row_style();
+	assert(search_row_state(false, false, false) == ui::ControlState.NORMAL);
+	assert(search_row_state(false, true, false) == ui::ControlState.HOVER);
+	assert(search_row_state(false, true, true) == ui::ControlState.PRESSED);
+	assert(search_row_state(true, false, false) == ui::ControlState.SELECTED);
+	assert(search_row_state(true, true, true) == ui::ControlState.SELECTED);
+	ui::ControlState selected = search_row_state(true, true, true);
+	assert(test_support::color_same_rgba(search_row_text_color(selected, style), style.text_selected));
+	assert(test_support::color_same_rgba(search_row_text_color(ui::ControlState.NORMAL, style), style.text));
+	assert(theme::contrast(search_row_text_color(selected, style), style.selected) >= 4.5f);
 }

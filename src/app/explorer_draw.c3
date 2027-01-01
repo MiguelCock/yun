@@ -8,6 +8,31 @@ import yun::project;
 import yun::theme;
 import yun::ui;
 
+fn ui::ControlState explorer_row_state(bool selected, bool hovered, bool is_canvas)
+{
+	bool active = selected || is_canvas;
+	return ui::list_row_state(active, hovered && !active, false, true);
+}
+
+fn RLColor explorer_row_fill(ui::ControlState state, ui::ListRowStyle style)
+{
+	return ui::list_row_fill(state, style);
+}
+
+fn RLColor explorer_row_text_color(ui::ControlState state, ui::ListRowStyle style)
+{
+	return ui::list_row_text_color(state, style);
+}
+
+fn RLColor explorer_row_icon_color(ui::ControlState state, ui::ListRowStyle style, Theme* t)
+{
+	if (state == ui::ControlState.SELECTED || state == ui::ControlState.HOVER)
+	{
+		return ui::list_row_text_color(state, style);
+	}
+	return t.icon_tint;
+}
+
 fn void Explorer.draw(&self, App* app, RLFont font)
 {
 	if (!self.open) return;
@@ -16,39 +41,42 @@ fn void Explorer.draw(&self, App* app, RLFont font)
 	self.scroll = list.scroll;
 	Rect panel           = self.panel_rect();
 	ui::PanelStyle style = ui::panel_style();
+	style.radius = 0.0f;
 	ui::panel_draw(panel, style);
 	float scale = ui::scale();
-	float ts    = ui::text_scale();
 	Rect header = ui::panel_header_rect(panel, EXPLORER_HEADER_HEIGHT * scale);
 	ui::panel_header_surface(header, style);
+	float header_icon = icons::icon_size(ui::ICON_BODY);
 	icons::draw(
 		icons::IconKind.EXPLORER,
 		{
-			.x = header.x + ui::pxf(10.0f),
-			.y = header.y + (header.height - ui::pxf(16.0f)) * 0.5f,
-			.width = ui::pxf(16.0f),
-			.height = ui::pxf(16.0f)
+			.x = header.x + ui::pxf((float)ui::SPACE_10),
+			.y = header.y + (header.height - header_icon) * 0.5f,
+			.width = header_icon,
+			.height = header_icon
 		},
 		theme::current().panel_header
 	);
 	@pool()
 	{
-		String title = string::format(tmem, "Explorer (%d)", (long)project.cards.len());
+		String title     = string::format(tmem, "Explorer (%d)", (long)project.cards.len());
+		float title_size = ui::type_label();
+		float title_x    = header.x + ui::pxf((float)ui::HEADER_PAD_X) + header_icon + ui::pxf((float)ui::SPACE_8);
 		ui::text_draw(
 			font,
 			title,
-			header.x + ui::pxf(34.0f),
-			header.y + (header.height - 14.0f * ts) * 0.5f,
-			14.0f * ts,
+			title_x,
+			ui::text_center_y(header, title_size),
+			title_size,
 			theme::current().panel_header
 		);
 	};
 	ui::separator_h(
 		{
 			.x = header.x + 2.0f,
-			.y = header.y + header.height - 1.0f,
+			.y = header.y + header.height - ui::BORDER_HAIRLINE,
 			.width = header.width - 4.0f,
-			.height = 1.0f,
+			.height = ui::BORDER_HAIRLINE,
 		}
 	);
 	Rect list_area = list.bounds;
@@ -60,30 +88,29 @@ fn void Explorer.draw(&self, App* app, RLFont font)
 	}
 	int visible = list.visible_rows();
 	rl::begin_scissor_mode((int)list_area.x, (int)list_area.y, (int)list_area.width, (int)list_area.height);
-	Theme* t = theme::current();
+	Theme* t                   = theme::current();
+	ui::ListRowStyle row_style = ui::list_row_style();
 	for (int slot = 0; slot < visible; slot++)
 	{
 		int row_index = list.scroll + slot;
 		if (row_index >= (int)self.rows.len()) break;
-		ExplorerRow row = self.rows[(sz)row_index];
-		Rect row_rect   = list.row_rect(row_index);
-		bool selected   = row_index == self.selected_row;
-		bool hovered    = ui::interaction_is_hovered(explorer_row_widget(row_index));
-		bool is_canvas  = row.kind == ExplorerRowKind.FILE
+		ExplorerRow row            = self.rows[(sz)row_index];
+		Rect row_rect              = list.row_rect(row_index);
+		bool selected              = row_index == self.selected_row;
+		bool hovered               = ui::interaction_is_hovered(explorer_row_widget(row_index));
+		bool is_canvas             = row.kind == ExplorerRowKind.FILE
 			&& (row.index == project.selected || row.index == project.focused);
-		RLColor row_bg  = selected
-			? t.panel_selected
-			: (hovered ? t.control_hover : (is_canvas ? t.control_hover : (RLColor) { }));
-		if (row_bg[3] != 0)
-		{
-			RLColor fill = row_bg;
-			if (selected) fill = t.panel_selected;
-			ui::row(row_rect, fill);
-		}
-		RLColor text_color = selected ? t.selection_text : t.panel_text;
-		float base_x       = row_rect.x + ui::pxf(5.0f) + (float)row.depth * ui::pxf(EXPLORER_INDENT);
-		float icon_size    = icons::icon_size(16);
-		float row_mid_y    = row_rect.y + (row_rect.height - icon_size) * 0.5f;
+		bool active                = selected || is_canvas;
+		ui::ControlState row_state = explorer_row_state(selected, hovered, is_canvas);
+		RLColor row_bg             = explorer_row_fill(row_state, row_style);
+		if (row_bg[3] != 0) ui::row(row_rect, row_bg);
+		RLColor text_color  = explorer_row_text_color(row_state, row_style);
+		RLColor icon_base   = explorer_row_icon_color(row_state, row_style, t);
+		RLColor dot_bg      = active ? row_bg : t.panel_bg;
+		float base_x        = row_rect.x + ui::pxf(5.0f) + (float)row.depth * ui::pxf(EXPLORER_INDENT);
+		float icon_size     = icons::icon_size(ui::ICON_BODY);
+		float row_text_size = ui::type_body();
+		float row_mid_y     = row_rect.y + (row_rect.height - icon_size) * 0.5f;
 		if (row.kind == ExplorerRowKind.FOLDER)
 		{
 			Rect chev = explorer_disclosure_rect(row_rect, row);
@@ -94,8 +121,8 @@ fn void Explorer.draw(&self, App* app, RLFont font)
 					{
 						.x = chev.x + ui::pxf(3.0f),
 						.y = chev.y + ui::pxf(3.0f),
-						.width = ui::pxf(10.0f),
-						.height = ui::pxf(10.0f)
+						.width = ui::pxf((float)ui::ICON_CHEVRON),
+						.height = ui::pxf((float)ui::ICON_CHEVRON)
 					},
 					selected ? text_color : t.panel_dim
 				);
@@ -108,31 +135,27 @@ fn void Explorer.draw(&self, App* app, RLFont font)
 			};
 			card::ColorTag tag = project.folders[(sz)row.index].color;
 			RLColor icon_color = tag != card::ColorTag.NONE
-				? theme::ensure_contrast(card::color_tag_color(tag), selected ? t.panel_selected : t.panel_bg, 2.5f)
-				: (selected ? text_color : t.icon_tint);
+				? theme::ensure_contrast(card::color_tag_color(tag), dot_bg, 2.5f)
+				: icon_base;
 			icons::draw_folder(row.expanded, folder_icon, icon_color);
 			String name  = rl::get_file_name((ZString)project.folders[(sz)row.index].path.ptr).str_view();
 			float text_x = base_x + ui::pxf(18.0f) + icon_size + ui::pxf(6.0f);
 			float max_w  = list_area.x + list_area.width - ui::pxf(14.0f) - text_x;
 			if (max_w > 0.0f)
 			{
-				String shown = ui::elide_text(font, name, 13.0f * ts, max_w);
+				String shown = ui::elide_text(font, name, row_text_size, max_w);
 				if (shown.len > 0) ui::text_draw(
 					font,
 					shown,
 					text_x,
-					row_rect.y + (row_rect.height - 13.0f * ts) * 0.5f,
-					13.0f * ts,
+					ui::text_center_y(row_rect, row_text_size),
+					row_text_size,
 					text_color
 				);
 			}
 			if (tag != card::ColorTag.NONE)
 			{
-				RLColor dot_color = theme::ensure_contrast(
-					card::color_tag_color(tag),
-					selected ? t.panel_selected : t.panel_bg,
-					2.0f
-				);
+				RLColor dot_color = theme::ensure_contrast(card::color_tag_color(tag), dot_bg, 2.0f);
 				rl::draw_circle_v(
 					{ list_area.x + list_area.width - ui::pxf(10.0f), row_rect.y + row_rect.height * 0.5f },
 					ui::pxf(3.2f),
@@ -147,21 +170,21 @@ fn void Explorer.draw(&self, App* app, RLFont font)
 			FileCard* fc       = &project.cards[(sz)row.index];
 			card::ColorTag tag = fc.color;
 			RLColor icon_color = tag != card::ColorTag.NONE
-				? theme::ensure_contrast(card::color_tag_color(tag), selected ? t.panel_selected : t.panel_bg, 2.5f)
-				: (selected ? text_color : t.icon_tint);
+				? theme::ensure_contrast(card::color_tag_color(tag), dot_bg, 2.5f)
+				: icon_base;
 			(void)icons::draw_file((String)fc.path, file_icon, icon_color);
 			float text_x = base_x + ui::pxf(18.0f) + icon_size + ui::pxf(6.0f);
 			float max_w  = list_area.x + list_area.width - ui::pxf(14.0f) - text_x;
 			if (max_w > 0.0f)
 			{
-				String shown = ui::elide_text(font, fc.name, 13.0f * ts, max_w);
+				String shown = ui::elide_text(font, fc.name, row_text_size, max_w);
 				if (shown.len > 0) ui::text_draw(
 					font,
 					shown,
 					text_x,
-					row_rect.y + (row_rect.height - 13.0f * ts) * 0.5f,
-					13.0f * ts,
-					fc.missing ? t.panel_dim : text_color
+					ui::text_center_y(row_rect, row_text_size),
+					row_text_size,
+					fc.missing ? (active ? theme::ensure_contrast(t.panel_dim, row_bg, 3.2f) : t.panel_dim) : text_color
 				);
 			}
 			if (fc.dirty)
@@ -169,16 +192,12 @@ fn void Explorer.draw(&self, App* app, RLFont font)
 				rl::draw_circle_v(
 					{ list_area.x + list_area.width - ui::pxf(10.0f), row_rect.y + row_rect.height * 0.5f },
 					ui::pxf(2.5f),
-					theme::ensure_contrast(t.card_dirty, selected ? t.panel_selected : t.panel_bg, 2.0f)
+					theme::ensure_contrast(t.card_dirty, dot_bg, 2.0f)
 				);
 			}
 			else if (tag != card::ColorTag.NONE)
 			{
-				RLColor dot_color = theme::ensure_contrast(
-					card::color_tag_color(tag),
-					selected ? t.panel_selected : t.panel_bg,
-					2.0f
-				);
+				RLColor dot_color = theme::ensure_contrast(card::color_tag_color(tag), dot_bg, 2.0f);
 				rl::draw_circle_v(
 					{ list_area.x + list_area.width - ui::pxf(10.0f), row_rect.y + row_rect.height * 0.5f },
 					ui::pxf(3.2f),

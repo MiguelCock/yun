@@ -30,15 +30,23 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		}
 	);
 
+	float title_size = ui::type_heading();
 	ui::HeaderIconLayout title_layout = ui::header_icon_layout(
 		sidebar,
 		(float)ui::px(PADDING),
 		(float)ui::px(12),
-		icons::icon_size(20),
-		(float)ui::px(8)
+		icons::icon_size(ui::ICON_ACTION),
+		(float)ui::px(ui::SPACE_8)
 	);
 	icons::draw(icons::IconKind.SETTINGS, title_layout.icon, t.header_text);
-	ui::text_draw(font, "Settings", title_layout.title.x, title_layout.title.y, (float)ui::tpx(22), t.header_text);
+	ui::text_draw(
+		font,
+		"Settings",
+		title_layout.title.x,
+		ui::text_center_y(title_layout.icon, title_size),
+		title_size,
+		t.header_text
+	);
 
 	for (int i = 0; i < (int)settings::SettingPage.COUNT; i++)
 	{
@@ -48,11 +56,13 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		ui::ButtonStyle button = nav_button_style(active);
 		RLColor text_color     = ui::button_text_color(state, button);
 		ui::button_surface(pr, state, button);
-		float icon_size = icons::icon_size(18);
+		float icon_size  = icons::icon_size(ui::ICON_BODY);
+		float label_size = ui::type_body();
+		float icon_x     = pr.x + (float)ui::px(ui::SPACE_8);
 		icons::draw(
 			page_icon((settings::SettingPage)i),
 			{
-				.x = pr.x + (float)ui::px(6),
+				.x = icon_x,
 				.y = pr.y + (pr.height - icon_size) * 0.5f,
 				.width = icon_size,
 				.height = icon_size,
@@ -62,9 +72,9 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		ui::text_draw(
 			font,
 			settings::page_label((settings::SettingPage)i),
-			pr.x + (float)ui::px(6) + icon_size + (float)ui::px(6),
-			pr.y + (float)ui::px(5),
-			(float)ui::tpx(18),
+			icon_x + icon_size + (float)ui::px(ui::SPACE_8),
+			ui::text_center_y(pr, label_size),
+			label_size,
 			text_color
 		);
 	}
@@ -79,27 +89,28 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 	ui::ControlState project_state = panel_button_state(self.scope_widget(true), project_enabled, project_active);
 	ui::button_surface(global_scope, global_state, scope_style);
 	ui::button_surface(project_scope, project_state, scope_style);
+	float scope_size = ui::type_body();
 	ui::text_draw(
 		font,
 		"Global",
-		global_scope.x + (float)ui::px(12),
-		global_scope.y + (float)ui::px(6),
-		(float)ui::tpx(16),
+		global_scope.x + (float)ui::px(ui::SPACE_12),
+		ui::text_center_y(global_scope, scope_size),
+		scope_size,
 		ui::button_text_color(global_state, scope_style)
 	);
 	ui::text_draw(
 		font,
 		"Project",
-		project_scope.x + (float)ui::px(12),
-		project_scope.y + (float)ui::px(6),
-		(float)ui::tpx(16),
+		project_scope.x + (float)ui::px(ui::SPACE_12),
+		ui::text_center_y(project_scope, scope_size),
+		scope_size,
 		ui::button_text_color(project_state, scope_style)
 	);
 
 	Rect field               = self.field_rect();
 	ui::TextFieldStyle style = ui::text_field_style();
-	style.padding_x = (float)ui::px(8);
-	style.padding_y = (float)ui::px(8);
+	style.padding_x = (float)ui::px(ui::SPACE_10);
+	style.padding_y = (float)ui::px(ui::SPACE_10);
 	ui::TextFieldView view = {
 		.text = self.query_view(),
 		.placeholder = "Search settings and commands",
@@ -107,7 +118,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		.scroll = 0.0f,
 		.active = true,
 	};
-	ui::text_field_draw(font, field, view, (float)ui::tpx(20), ui::ControlState.FOCUSED, style);
+	ui::text_field_draw(font, field, view, ui::type_label(), ui::ControlState.FOCUSED, style);
 
 	if (self.page == settings::SettingPage.KEYS)
 	{
@@ -168,8 +179,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 							font,
 							"Reset all keybindings (scope)",
 							panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-							y + (float)ui::px(9),
-							(float)ui::tpx(20),
+							ui::text_center_y({ .y = y, .height = row_height }, ui::type_body()),
+							ui::type_body(),
 							action_color
 						);
 					}
@@ -187,8 +198,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 								font,
 								label,
 								panel.x + (float)ui::px(PADDING) + (float)ui::px(4),
-								y + (float)ui::px(9),
-								(float)ui::tpx(20),
+								ui::text_center_y({ .y = y, .height = row_height }, ui::type_body()),
+								ui::type_body(),
 								action_color
 							);
 						};
@@ -224,8 +235,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				font,
 				"Enter: edit/toggle   Del: reset   Tab: scope",
 				panel.x + (float)ui::px(PADDING),
-				footer.y + (float)ui::px(10),
-				(float)ui::tpx(18),
+				footer.y + (float)ui::px(ui::SPACE_10),
+				ui::type_small(),
 				t.panel_dim
 			);
 		}
@@ -235,8 +246,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				font,
 				"Arrows: navigate   Enter: capture   Del: unbind   Backspace: reset",
 				panel.x + (float)ui::px(PADDING),
-				footer.y + (float)ui::px(10),
-				(float)ui::tpx(18),
+				footer.y + (float)ui::px(ui::SPACE_10),
+				ui::type_small(),
 				t.panel_dim
 			);
 		}
@@ -246,8 +257,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				font,
 				"Enter: reset all keybindings in this scope",
 				panel.x + (float)ui::px(PADDING),
-				footer.y + (float)ui::px(10),
-				(float)ui::tpx(18),
+				footer.y + (float)ui::px(ui::SPACE_10),
+				ui::type_small(),
 				t.panel_dim
 			);
 		}
@@ -257,8 +268,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				font,
 				"Enter: edit/cycle   Del: clear   Tab: scope   Arrows: navigate",
 				panel.x + (float)ui::px(PADDING),
-				footer.y + (float)ui::px(10),
-				(float)ui::tpx(18),
+				footer.y + (float)ui::px(ui::SPACE_10),
+				ui::type_small(),
 				t.panel_dim
 			);
 		}
@@ -268,8 +279,8 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 				font,
 				"Enter: reset this page to defaults",
 				panel.x + (float)ui::px(PADDING),
-				footer.y + (float)ui::px(10),
-				(float)ui::tpx(18),
+				footer.y + (float)ui::px(ui::SPACE_10),
+				ui::type_small(),
 				t.panel_dim
 			);
 		}
@@ -279,7 +290,7 @@ fn void Panel.draw(&self, RLFont font, bool project_open, keymap::Keymap* keymap
 		self.capturing ? "Press a chord   Esc: cancel" : "Enter: activate   Tab: scope   Esc: close",
 		panel.x + (float)ui::px(PADDING),
 		footer.y + (float)ui::px(34),
-		(float)ui::tpx(15),
+		ui::type_caption(),
 		t.panel_dim
 	);
 	self.image_picker.draw();
@@ -319,8 +330,8 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 			selected ? t.panel_selected : t.panel_bg_alt,
 			4.5f
 		);
-		float x         = row.x + (float)ui::px(10);
-		float text_size = (float)ui::tpx(17);
+		float x         = row.x + (float)ui::px(ui::SPACE_10);
+		float text_size = ui::type_body();
 		if (self.dropdown_id == settings::SettingId.APP_THEME)
 		{
 			int ti = theme::index_of(options[(sz)index]);
@@ -354,7 +365,7 @@ fn void Panel.draw_dropdown(&self, RLFont font, config::Config* config)
 			x,
 			row.y + (row_h - text_size) * 0.5f,
 			text_size,
-			row.x + row.width - x - (float)ui::px(10),
+			row.x + row.width - x - (float)ui::px(ui::SPACE_10),
 			text_color
 		);
 	}

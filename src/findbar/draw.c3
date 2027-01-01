@@ -13,8 +13,8 @@ import yun::ui;
 fn void draw_field(RLFont font, Rect field, String text, bool active, ui::WidgetId widget, RLCamera2D* camera)
 {
 	ui::TextFieldStyle style = ui::text_field_style();
-	style.padding_x = (float)ui::px(4);
-	style.padding_y = (float)ui::px(3);
+	style.padding_x = (float)ui::px(ui::SPACE_4);
+	style.padding_y = (float)ui::px(ui::SPACE_2);
 	ui::ControlState state;
 	if (active)
 	{
@@ -40,7 +40,7 @@ fn void draw_field(RLFont font, Rect field, String text, bool active, ui::Widget
 			.scroll = 0.0f,
 			.active = active,
 		},
-		(float)ui::tpx(15),
+		ui::type_label(),
 		state,
 		style,
 		camera
@@ -60,7 +60,7 @@ fn void draw_chip(RLFont font, Rect chip, String label, bool toggled, ui::Widget
 			.toggled = toggled,
 		}
 	);
-	ui::chip_draw(font, chip, label, (float)ui::tpx(13), state, style);
+	ui::chip_draw(font, chip, label, ui::type_body(), state, style);
 }
 
 fn void FindBar.draw_matches(
@@ -104,7 +104,7 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 	Rect bar                 = self.bar_rect(card_rect, metrics);
 	ui::PanelStyle bar_style = ui::panel_style();
 	bar_style.radius = 0.0f;
-	ui::panel_header_draw(font, bar, "", (float)ui::tpx(13), bar_style);
+	ui::panel_header_draw(font, bar, "", ui::type_body(), bar_style);
 
 	Rect query_field   = self.query_rect(card_rect, metrics);
 	Rect replace_field = self.replace_rect(card_rect, metrics);
@@ -132,8 +132,8 @@ fn void FindBar.draw(&self, Rect card_rect, EditorMetrics metrics, RLFont font, 
 		ui::text_draw_ex(
 			font,
 			(ZString)count.ptr,
-			{ x, y + (float)ui::px(4) },
-			(float)ui::tpx(14),
+			{ x, ui::text_center_y(query_field, ui::type_small()) },
+			ui::type_small(),
 			0.0f,
 			theme::current().panel_dim
 		);

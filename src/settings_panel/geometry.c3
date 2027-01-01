@@ -195,7 +195,7 @@ fn Rect Panel.filter_rect(&self, int filter)
 	float x    = panel.x + (float)ui::px(PADDING);
 	float y    = self.list_y();
 	float gap  = (float)ui::px(6);
-	float size = (float)ui::tpx(14);
+	float size = ui::type_body();
 	for (int i = 0; i < filter; i++)
 	{
 		float width = ui::measure_text(ui::font(), KEY_FILTER_LABELS[i], size) + (float)ui::px(20);
@@ -265,7 +265,7 @@ fn Rect Panel.key_chip_rect(&self, int index, keymap::Keymap* keymap)
 	if (index < 0 || index >= (int)self.rows.len()) return card;
 	if (self.rows[index].kind != RowKind.COMMAND) return card;
 	String text = self.key_chip_text(self.rows[index].command, keymap);
-	float size  = (float)ui::tpx(15);
+	float size  = ui::type_small();
 	float width = ui::measure_text(ui::font(), text, size) + (float)ui::px(16);
 	if (width < (float)ui::px(54)) width = (float)ui::px(54);
 	float max_width = card.width - (float)ui::px(20);
