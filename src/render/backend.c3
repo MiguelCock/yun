@@ -8,6 +8,14 @@ alias RenderBackendInfoFn = fn RenderDeviceInfo(void* ctx);
 alias RenderBackendBeginFrameFn = fn bool(void* ctx, RenderColor clear, RenderError* error);
 alias RenderBackendSubmitFn = fn bool(void* ctx, RenderDrawList* list, RenderError* error);
 alias RenderBackendEndFrameFn = fn bool(void* ctx, RenderError* error);
+alias RenderBackendConfigureTargetFn = fn bool(void* ctx, int width, int height, RenderError* error);
+alias RenderBackendReadbackFn = fn bool(
+	void* ctx,
+	RenderPixelFormat format,
+	Allocator allocator,
+	char[]* out_pixels,
+	RenderError* error
+);
 alias RenderBackendTextureCreateFn = fn RenderTexture(void* ctx, RenderTextureDesc desc, RenderError* error);
 alias RenderBackendTextureDestroyFn = fn void(void* ctx, RenderTexture texture);
 alias RenderBackendTextureUploadFn = fn bool(
@@ -26,6 +34,8 @@ struct RenderBackendTable
 	RenderBackendBeginFrameFn begin_frame;
 	RenderBackendSubmitFn submit;
 	RenderBackendEndFrameFn end_frame;
+	RenderBackendConfigureTargetFn configure_target;
+	RenderBackendReadbackFn readback;
 	RenderBackendTextureCreateFn texture_create;
 	RenderBackendTextureDestroyFn texture_destroy;
 	RenderBackendTextureUploadFn texture_upload;
@@ -161,28 +171,31 @@ fn bool render_select(
 	return render_resolve_selection(requested, out, error);
 }
 
-fn bool render_init(String cli_value, bool cli_set, String env_value, bool env_set, RenderError* error)
+fn bool render_init_kind(RenderBackendKind kind, RenderError* error)
 {
-	RenderSelection selection;
-	if (!render_select(cli_value, cli_set, env_value, env_set, &selection, error)) return false;
+	render_error_clear(error);
+	if (kind != RenderBackendKind.OPENGL && kind != RenderBackendKind.NULL_TEST && kind != RenderBackendKind.VULKAN)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_BACKEND, "renderer backend is not available");
+		return false;
+	}
 	if (g_render.initialized) render_shutdown();
 	RenderBackendTable table;
-	if (selection.resolved == RenderBackendKind.NULL_TEST)
+	if (kind == RenderBackendKind.NULL_TEST)
 	{
 		table = render_null_backend_table();
 	}
-	else if (selection.resolved == RenderBackendKind.OPENGL)
+	else if (kind == RenderBackendKind.OPENGL)
 	{
 		table = render_rl_backend_table();
 	}
 	else
 	{
-		render_error_set(error, RenderErrorKind.INVALID_BACKEND, "renderer backend is not available");
-		return false;
+		table = render_vulkan_backend_table();
 	}
 	g_render = { };
-	g_render.requested = selection.requested;
-	g_render.kind = selection.resolved;
+	g_render.requested = kind;
+	g_render.kind = kind;
 	g_render.backend = table;
 	if (!g_render.backend.init(g_render.backend.ctx, error))
 	{
@@ -191,6 +204,15 @@ fn bool render_init(String cli_value, bool cli_set, String env_value, bool env_s
 	}
 	g_render.info = g_render.backend.device_info(g_render.backend.ctx);
 	g_render.initialized = true;
+	return true;
+}
+
+fn bool render_init(String cli_value, bool cli_set, String env_value, bool env_set, RenderError* error)
+{
+	RenderSelection selection;
+	if (!render_select(cli_value, cli_set, env_value, env_set, &selection, error)) return false;
+	if (!render_init_kind(selection.resolved, error)) return false;
+	g_render.requested = selection.requested;
 	return true;
 }
 
@@ -333,10 +355,54 @@ fn bool render_end_frame(RenderError* error)
 		render_error_set(error, RenderErrorKind.NOT_IN_FRAME, "no render frame is active");
 		return false;
 	}
-	if (!g_render.backend.end_frame(g_render.backend.ctx, error)) return false;
+	bool ok = g_render.backend.end_frame(g_render.backend.ctx, error);
 	g_render.in_frame = false;
+	if (!ok) return false;
 	g_render.frames_rendered++;
 	return true;
+}
+
+fn bool render_configure_target(int width, int height, RenderError* error)
+{
+	render_error_clear(error);
+	if (!g_render.initialized)
+	{
+		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "renderer is not initialized");
+		return false;
+	}
+	if (width <= 0 || height <= 0)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "target dimensions must be positive");
+		return false;
+	}
+	if (g_render.in_frame)
+	{
+		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "cannot configure target while a frame is active");
+		return false;
+	}
+	return g_render.backend.configure_target(g_render.backend.ctx, width, height, error);
+}
+
+fn bool render_read_pixels(RenderPixelFormat format, Allocator allocator, char[]* out_pixels, RenderError* error)
+{
+	render_error_clear(error);
+	if (out_pixels == null)
+	{
+		render_error_set(error, RenderErrorKind.INVALID_ARGUMENT, "output pixel slice is required");
+		return false;
+	}
+	*out_pixels = { };
+	if (!g_render.initialized)
+	{
+		render_error_set(error, RenderErrorKind.NOT_INITIALIZED, "renderer is not initialized");
+		return false;
+	}
+	if (g_render.in_frame)
+	{
+		render_error_set(error, RenderErrorKind.FRAME_ACTIVE, "cannot read pixels while a frame is active");
+		return false;
+	}
+	return g_render.backend.readback(g_render.backend.ctx, format, allocator, out_pixels, error);
 }
 
 fn RenderTexture render_texture_create(RenderTextureDesc desc, RenderError* error)

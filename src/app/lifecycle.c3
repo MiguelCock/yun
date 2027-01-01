@@ -238,3 +238,22 @@ fn bool render_startup(String[] args)
 	}
 	return true;
 }
+fn int render_smoke_main(String[] args)
+{
+	bool requested = false;
+	for (usz i = 1; i < args.len; i++)
+	{
+		String arg = args[i];
+		if (arg.compare_to("--render-smoke=offscreen") == 0)
+		{
+			requested = true;
+		}
+		else if (arg.starts_with("--render-smoke"))
+		{
+			io::printn("render smoke: error: expected --render-smoke=offscreen");
+			return 1;
+		}
+	}
+	if (!requested) return -1;
+	return render::render_smoke_offscreen_main();
+}

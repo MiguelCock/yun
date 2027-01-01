@@ -148,6 +148,36 @@ fn bool render_rl_end_frame(void* ctx, RenderError* error)
 	return true;
 }
 
+fn bool render_rl_configure_target(void* ctx, int width, int height, RenderError* error)
+{
+	RenderRlState* state = (RenderRlState*)ctx;
+	(void)state;
+	(void)width;
+	(void)height;
+	render_error_set(
+		error,
+		RenderErrorKind.UNSUPPORTED,
+		"compatibility adapter does not support offscreen targets yet"
+	);
+	return false;
+}
+
+fn bool render_rl_readback(
+	void* ctx,
+	RenderPixelFormat format,
+	Allocator allocator,
+	char[]* out_pixels,
+	RenderError* error
+)
+{
+	(void)ctx;
+	(void)format;
+	(void)allocator;
+	(void)out_pixels;
+	render_error_set(error, RenderErrorKind.UNSUPPORTED, "compatibility adapter does not support pixel readback yet");
+	return false;
+}
+
 fn RenderTexture render_rl_texture_create(void* ctx, RenderTextureDesc desc, RenderError* error)
 {
 	RenderRlState* state = (RenderRlState*)ctx;
@@ -185,6 +215,8 @@ fn RenderBackendTable render_rl_backend_table()
 		.begin_frame = &render_rl_begin_frame,
 		.submit = &render_rl_submit,
 		.end_frame = &render_rl_end_frame,
+		.configure_target = &render_rl_configure_target,
+		.readback = &render_rl_readback,
 		.texture_create = &render_rl_texture_create,
 		.texture_destroy = &render_rl_texture_destroy,
 		.texture_upload = &render_rl_texture_upload,

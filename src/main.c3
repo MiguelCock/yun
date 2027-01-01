@@ -16,6 +16,8 @@ fn int main(String[] args)
 {
 	Shell s = { };
 	if (!cli_preparse(args, &s)) return 1;
+	int smoke_exit = render_smoke_main(args);
+	if (smoke_exit >= 0) return smoke_exit;
 	if (!render_startup(args)) return 1;
 	RLConfigFlag window_flags = (RLConfigFlag)(rl::RLConfigFlag.WINDOW_RESIZABLE | rl::RLConfigFlag.VSYNC_HINT
 		| rl::RLConfigFlag.WINDOW_HIGHDPI);

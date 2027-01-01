@@ -212,6 +212,14 @@ fn void test_render_texture_handles_and_invalid_states()
 	);
 	assert(texture == 0 && error.kind == RenderErrorKind.NOT_INITIALIZED);
 	assert(render_init("null-test", true, "", false, &error));
+	assert(!render_configure_target(0, 8, &error));
+	assert(error.kind == RenderErrorKind.INVALID_ARGUMENT);
+	assert(render_configure_target(32, 24, &error));
+	assert(g_null.target_configured && g_null.target_width == 32 && g_null.target_height == 24);
+	char[] no_pixels;
+	assert(!render_read_pixels(RenderPixelFormat.RGBA8, mem, &no_pixels, &error));
+	assert(error.kind == RenderErrorKind.UNSUPPORTED);
+	assert(no_pixels.len == 0);
 
 	RenderDrawList list;
 	render_draw_list_init(&list, mem);
@@ -346,6 +354,11 @@ fn void test_render_opengl_compatibility_adapter_info_and_limits()
 	assert(info.capabilities.max_render_targets == 0);
 	assert(info.capabilities.prefers_fallback);
 	assert(!info.software);
+	assert(!render_configure_target(8, 8, &error));
+	assert(error.kind == RenderErrorKind.UNSUPPORTED);
+	char[] no_pixels;
+	assert(!render_read_pixels(RenderPixelFormat.RGBA8, mem, &no_pixels, &error));
+	assert(error.kind == RenderErrorKind.UNSUPPORTED);
 	RenderTexture texture = render_texture_create(
 		{ .width = 8, .height = 8, .format = RenderPixelFormat.RGBA8 },
 		&error

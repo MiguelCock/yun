@@ -71,6 +71,7 @@ enum RenderErrorKind : int
 	INVALID_HANDLE,
 	CLIP_OVERFLOW,
 	LIMIT,
+	BACKEND_FAILURE,
 }
 
 struct RenderError

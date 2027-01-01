@@ -21,6 +21,9 @@ struct RenderNullState
 	RenderColor clear_color;
 	ulong uploads;
 	bool in_frame;
+	bool target_configured;
+	int target_width;
+	int target_height;
 }
 
 RenderNullState g_null;
@@ -86,6 +89,32 @@ fn bool render_null_end_frame(void* ctx, RenderError* error)
 	render_error_clear(error);
 	state.in_frame = false;
 	return true;
+}
+
+fn bool render_null_configure_target(void* ctx, int width, int height, RenderError* error)
+{
+	RenderNullState* state = (RenderNullState*)ctx;
+	render_error_clear(error);
+	state.target_width = width;
+	state.target_height = height;
+	state.target_configured = true;
+	return true;
+}
+
+fn bool render_null_readback(
+	void* ctx,
+	RenderPixelFormat format,
+	Allocator allocator,
+	char[]* out_pixels,
+	RenderError* error
+)
+{
+	(void)ctx;
+	(void)format;
+	(void)allocator;
+	(void)out_pixels;
+	render_error_set(error, RenderErrorKind.UNSUPPORTED, "null-test backend does not capture pixels");
+	return false;
 }
 
 fn RenderTexture render_null_texture_handle(uint index, uint generation)
@@ -166,6 +195,8 @@ fn RenderBackendTable render_null_backend_table()
 		.begin_frame = &render_null_begin_frame,
 		.submit = &render_null_submit,
 		.end_frame = &render_null_end_frame,
+		.configure_target = &render_null_configure_target,
+		.readback = &render_null_readback,
 		.texture_create = &render_null_texture_create,
 		.texture_destroy = &render_null_texture_destroy,
 		.texture_upload = &render_null_texture_upload,
